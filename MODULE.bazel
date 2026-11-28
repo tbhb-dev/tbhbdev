@@ -211,6 +211,12 @@ local_path_override(
     path = "lib/rules/diagrams/structurizr",
 )
 
+bazel_dep(name = "tbhb_rules_gft", version = "0.0.0")
+local_path_override(
+    module_name = "tbhb_rules_gft",
+    path = "lib/rules/formal/gft",
+)
+
 bazel_dep(name = "tbhb_rules_tla", version = "0.0.0")
 local_path_override(
     module_name = "tbhb_rules_tla",

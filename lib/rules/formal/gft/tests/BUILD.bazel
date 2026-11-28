@@ -1,0 +1,42 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+load("//:defs.bzl", "gft_lint_test")
+
+repo_files()
+
+# The good fixture: seven nodes in two fragments. The bad fixture swaps in a
+# fragment with one known error, a child that is no node.
+COUNTS = {
+    "errors": 0,
+    "fault_tree_leaves": 2,
+    "implicit_dont_act": 2,
+    "nodes": 7,
+    "phases": 2,
+    "state_variables": 2,
+    "triggers": 2,
+}
+
+gft_lint_test(
+    name = "good_test",
+    expect = COUNTS,
+    fault_tree = "testdata/fault_tree.json",
+    state_variables = "testdata/state_variables.json",
+    tree = [
+        "testdata/good/pick_up.json",
+        "testdata/good/merge.json",
+    ],
+)
+
+# Passes only on exactly the one known error.
+gft_lint_test(
+    name = "known_error_test",
+    expect = COUNTS | {"errors": 1},
+    fault_tree = "testdata/fault_tree.json",
+    state_variables = "testdata/state_variables.json",
+    tree = [
+        "testdata/good/pick_up.json",
+        "testdata/bad/merge.json",
+    ],
+)
