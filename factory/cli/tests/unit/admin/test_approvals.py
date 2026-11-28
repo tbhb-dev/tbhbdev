@@ -115,74 +115,50 @@ def test_incomplete_read(missing: str) -> None:
     assert approved_decisions(PATH, current, ruleset(value=False), [APPROVAL]) == ()
 
 
-COMPANION = "tbhb-dev/tbhbdev-private"
-COMPANION_ID = 28093311
-COMPANION_PATH = f"/repos/{COMPANION}/rulesets/{COMPANION_ID}"
+PRIVATE = "tbhb-dev/tbhbdev-private"
+PRIVATE_ID = 28093311
+PRIVATE_PATH = f"/repos/{PRIVATE}/rulesets/{PRIVATE_ID}"
 STRICT = "strict_required_status_checks_policy"
-COMPANION_DECISION = "2026-11-28-open-319"
+OPEN_319 = "2026-11-28-open-319"
 
 
-def companion(threads: bool, strict: bool, **extra: object) -> dict[str, object]:
-    return {
-        **ruleset(value=threads),
-        "rules": [
-            {"type": "pull_request", "parameters": {THREADS: threads, **extra}},
-            {"type": "required_status_checks", "parameters": {STRICT: strict}},
-        ],
-    }
+def companion(*, threads: bool, strict: bool, **extra: object) -> dict[str, object]:
+    pull = {"type": "pull_request", "parameters": {THREADS: threads, **extra}}
+    checks = {"type": "required_status_checks", "parameters": {STRICT: strict}}
+    return {**ruleset(value=threads), "rules": [pull, checks]}
 
 
-COMPANION_CURRENT = {
+PRIVATE_CURRENT = {
     **companion(threads=True, strict=True),
-    "id": COMPANION_ID,
-    "source": COMPANION,
+    "id": PRIVATE_ID,
+    "source": PRIVATE,
     "source_type": "Repository",
-    "current_user_can_bypass": "never",
 }
 
 
 def test_packaged_list_names_the_companion_changes() -> None:
-    assert [
-        Approval(
-            COMPANION,
-            COMPANION_ID,
-            rule,
-            parameter,
-            value=False,
-            decision=COMPANION_DECISION,
-        )
-        for rule, parameter in [
+    expected = [
+        Approval(PRIVATE, PRIVATE_ID, rule, name, value=False, decision=OPEN_319)
+        for rule, name in [
             ("pull_request", THREADS),
             ("required_status_checks", STRICT),
         ]
-    ] == [a for a in load_approvals() if a.repository == COMPANION]
+    ]
+    assert [a for a in load_approvals() if a.repository == PRIVATE] == expected
 
 
 @pytest.mark.parametrize(
-    "wanted",
-    [(False, True), (True, False), (False, False)],
-    ids=["threads", "strict", "both"],
+    ("threads", "strict"), [(False, True), (True, False), (False, False)]
 )
-def test_companion_change_is_approved(wanted: tuple[bool, bool]) -> None:
-    body = companion(*wanted)
-    assert approved_decisions(
-        COMPANION_PATH, COMPANION_CURRENT, body, load_approvals()
-    ) == (COMPANION_DECISION,)
-
-
-@pytest.mark.parametrize("wanted", [(False, True), (True, False), (False, False)])
-def test_companion_change_is_not_approved_on_the_monorepo(
-    wanted: tuple[bool, bool],
-) -> None:
-    current = {**COMPANION_CURRENT, "id": RULESET_ID, "source": REPOSITORY}
-    assert COMPANION_DECISION not in approved_decisions(
-        PATH, current, companion(*wanted), load_approvals()
-    )
+def test_companion_change(*, threads: bool, strict: bool) -> None:
+    body = companion(threads=threads, strict=strict)
+    approved = approved_decisions(PRIVATE_PATH, PRIVATE_CURRENT, body, load_approvals())
+    assert approved == (OPEN_319,)
+    current = {**PRIVATE_CURRENT, "id": RULESET_ID, "source": REPOSITORY}
+    on_monorepo = approved_decisions(PATH, current, body, load_approvals())
+    assert OPEN_319 not in on_monorepo
 
 
 def test_companion_change_with_another_parameter_is_refused() -> None:
     body = companion(threads=False, strict=False, require_last_push_approval=False)
-    assert (
-        approved_decisions(COMPANION_PATH, COMPANION_CURRENT, body, load_approvals())
-        == ()
-    )
+    assert not approved_decisions(PRIVATE_PATH, PRIVATE_CURRENT, body, load_approvals())
