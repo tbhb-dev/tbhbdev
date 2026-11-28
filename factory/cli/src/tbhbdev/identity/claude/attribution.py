@@ -3,8 +3,6 @@
 
 """Resolve the identity of the Claude agent making a commit."""
 
-from __future__ import annotations
-
 from pathlib import Path
 lazy from collections.abc import Mapping
 

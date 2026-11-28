@@ -1,7 +1,5 @@
 """Run the version, repository, and resource probes in a shell."""
 
-from __future__ import annotations
-
 import subprocess
 import sys
 from dataclasses import replace

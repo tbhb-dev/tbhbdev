@@ -1,7 +1,5 @@
 """Read and export the committed changes and output of a run."""
 
-from __future__ import annotations
-
 import sys
 from typing import TYPE_CHECKING
 

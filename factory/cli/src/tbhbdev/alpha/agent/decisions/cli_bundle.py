@@ -1,7 +1,5 @@
 """Pack a CLI build and its dependency pins into a deterministic tar."""
 
-from __future__ import annotations
-
 import hashlib
 import io
 import re

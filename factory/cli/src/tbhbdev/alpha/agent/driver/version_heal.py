@@ -1,7 +1,5 @@
 """Synchronize a version mismatch once before the driver launches a run."""
 
-from __future__ import annotations
-
 import os
 import subprocess  # nosec B404
 import sys

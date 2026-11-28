@@ -1,7 +1,5 @@
 """Configure a host-owned mirror and fetch the requested refs."""
 
-from __future__ import annotations
-
 import re
 import subprocess  # nosec B404
 lazy from pathlib import Path

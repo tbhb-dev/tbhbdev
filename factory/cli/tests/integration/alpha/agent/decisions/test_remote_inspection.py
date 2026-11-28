@@ -1,7 +1,5 @@
 """Inspect Git history and export patches from scratch repositories."""
 
-from __future__ import annotations
-
 import json
 import shlex
 import subprocess

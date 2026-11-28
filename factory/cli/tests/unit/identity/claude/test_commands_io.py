@@ -3,8 +3,6 @@
 
 """Tests for identity claude commands."""
 
-from __future__ import annotations
-
 import itertools
 import json
 import os

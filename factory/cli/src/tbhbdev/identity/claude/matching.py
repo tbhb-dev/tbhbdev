@@ -3,8 +3,6 @@
 
 """Match pending Claude commands against process command lines."""
 
-from __future__ import annotations
-
 from typing import cast
 
 from tbhbdev.identity import commands as shell_commands

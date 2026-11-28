@@ -1,7 +1,5 @@
 """Keep clone-side host git confined to preparation, with no later callers."""
 
-from __future__ import annotations
-
 import ast
 from pathlib import Path
 lazy from collections.abc import Iterator

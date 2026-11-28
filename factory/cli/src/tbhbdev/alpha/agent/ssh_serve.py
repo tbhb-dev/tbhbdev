@@ -1,7 +1,5 @@
 """A bounded, forced-command SSH interface to one host run."""
 
-from __future__ import annotations
-
 import json
 import os
 import pwd

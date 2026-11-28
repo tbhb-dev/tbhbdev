@@ -3,8 +3,6 @@
 
 """Capture edits against Git worktrees and load their receipts."""
 
-from __future__ import annotations
-
 import os
 import time
 import uuid

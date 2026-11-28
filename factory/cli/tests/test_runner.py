@@ -1,7 +1,5 @@
 """Tests for tbhbdev.runner, the main of tools built from argparse subparsers."""
 
-from __future__ import annotations
-
 import argparse
 from typing import NoReturn, override
 

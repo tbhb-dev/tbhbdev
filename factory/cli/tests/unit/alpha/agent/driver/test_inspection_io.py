@@ -1,7 +1,5 @@
 """Exercise coordinator inspection through fake tools and run records."""
 
-from __future__ import annotations
-
 import pytest
 from agent_driver_example import (
     Remote,

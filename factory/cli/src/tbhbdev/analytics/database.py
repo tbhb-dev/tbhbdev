@@ -1,7 +1,5 @@
 """Owner connections and serialized transactional analytics migrations."""
 
-from __future__ import annotations
-
 import re
 from importlib.resources import files
 from pathlib import Path

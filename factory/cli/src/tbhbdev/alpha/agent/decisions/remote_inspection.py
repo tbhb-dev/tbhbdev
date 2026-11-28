@@ -1,7 +1,5 @@
 """Remote Git inspection and patch export scripts."""
 
-from __future__ import annotations
-
 import shlex
 from pathlib import PurePosixPath
 

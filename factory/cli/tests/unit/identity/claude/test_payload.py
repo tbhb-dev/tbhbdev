@@ -4,8 +4,6 @@
 
 """Tests for identity claude payload."""
 
-from __future__ import annotations
-
 from tbhbdev.identity.claude import payload as claude_payload
 
 

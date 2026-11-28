@@ -1,7 +1,5 @@
 """Exercise coordinator cleanup through fake tools and run records."""
 
-from __future__ import annotations
-
 import datetime as dt
 import json
 import os
