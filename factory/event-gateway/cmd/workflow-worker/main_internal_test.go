@@ -5,8 +5,15 @@ package main
 
 import (
 	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"crypto/x509"
+	"encoding/pem"
 	"errors"
 	"log/slog"
+	"math/big"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -83,7 +90,12 @@ func TestRunDialFailureNamesAddress(t *testing.T) {
 func TestRunUsageErrors(t *testing.T) {
 	t.Parallel()
 
-	for _, args := range [][]string{{"-bogus"}, {"extra"}} {
+	for _, args := range [][]string{
+		{"-bogus"},
+		{"extra"},
+		{"-tls-cert", "client.pem"},
+		{"-tls-key", "client.key"},
+	} {
 		err := run(t.Context(), slog.New(slog.DiscardHandler), args)
 		if !errors.Is(err, errUsage) {
 			t.Fatalf("run(%v) returned %v, want usage error", args, err)
@@ -97,4 +109,127 @@ func startOptions() sdk.StartWorkflowOptions {
 	options.ID, options.TaskQueue = "ping-hello", devQueue
 
 	return options
+}
+
+func TestConnectionTLSUnsetKeepsPlaintext(t *testing.T) {
+	t.Parallel()
+
+	config, err := connectionTLS("", "", "", "")
+	check(t, err)
+
+	if config != nil {
+		t.Fatalf("connectionTLS with no flags returned %v, want nil", config)
+	}
+}
+
+func TestConnectionTLSBuildsMutualConfig(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	caPath, certPath, keyPath := writeCertificates(t, dir)
+
+	config, err := connectionTLS(caPath, certPath, keyPath, "temporal")
+	check(t, err)
+
+	if config.ServerName != "temporal" {
+		t.Fatalf("ServerName = %q, want temporal", config.ServerName)
+	}
+
+	caPEM, err := os.ReadFile(filepath.Clean(caPath))
+	check(t, err)
+
+	want := x509.NewCertPool()
+	want.AppendCertsFromPEM(caPEM)
+
+	if config.RootCAs == nil || !config.RootCAs.Equal(want) {
+		t.Fatalf("RootCAs = %v, want a pool with the CA", config.RootCAs)
+	}
+
+	if len(config.Certificates) != 1 || len(config.Certificates[0].Certificate) != 1 {
+		t.Fatalf("Certificates = %v, want the client certificate", config.Certificates)
+	}
+}
+
+func TestConnectionTLSRejectsHalfPair(t *testing.T) {
+	t.Parallel()
+
+	for _, pair := range [][2]string{{"client.pem", ""}, {"", "client.key"}} {
+		_, err := connectionTLS("", pair[0], pair[1], "")
+		if !errors.Is(err, errUsage) {
+			t.Fatalf("connectionTLS(cert %q, key %q) returned %v, want usage error", pair[0], pair[1], err)
+		}
+	}
+}
+
+func TestConnectionTLSRejectsBadCA(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join(t.TempDir(), "ca.pem")
+	check(t, os.WriteFile(path, []byte("not a certificate"), 0o600))
+
+	_, err := connectionTLS(path, "", "", "")
+	if err == nil || !strings.Contains(err.Error(), path) {
+		t.Fatalf("connectionTLS returned %v, want an error naming %s", err, path)
+	}
+}
+
+func TestUsageListsTLSFlags(t *testing.T) {
+	t.Parallel()
+
+	for _, name := range []string{"-tls-ca", "-tls-cert", "-tls-key", "-tls-server-name"} {
+		if !strings.Contains(errUsage.Error(), name) {
+			t.Fatalf("usage %q does not list %s", errUsage, name)
+		}
+	}
+}
+
+// writeCertificates makes a CA and a client certificate it signs, and returns their file paths.
+func writeCertificates(t *testing.T, dir string) (string, string, string) {
+	t.Helper()
+
+	var caTemplate x509.Certificate
+
+	caTemplate.SerialNumber = big.NewInt(1)
+	caTemplate.NotBefore, caTemplate.NotAfter = time.Now().Add(-time.Hour), time.Now().Add(time.Hour)
+	caTemplate.IsCA, caTemplate.BasicConstraintsValid = true, true
+	caTemplate.KeyUsage = x509.KeyUsageCertSign
+
+	caPublic, caKey, err := ed25519.GenerateKey(rand.Reader)
+	check(t, err)
+
+	caDER, err := x509.CreateCertificate(rand.Reader, &caTemplate, &caTemplate, caPublic, caKey)
+	check(t, err)
+
+	var clientTemplate x509.Certificate
+
+	clientTemplate.SerialNumber = big.NewInt(2)
+	clientTemplate.NotBefore, clientTemplate.NotAfter = caTemplate.NotBefore, caTemplate.NotAfter
+	clientTemplate.KeyUsage = x509.KeyUsageDigitalSignature
+	clientTemplate.ExtKeyUsage = []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}
+
+	clientPublic, clientKey, err := ed25519.GenerateKey(rand.Reader)
+	check(t, err)
+
+	clientDER, err := x509.CreateCertificate(rand.Reader, &clientTemplate, &caTemplate, clientPublic, caKey)
+	check(t, err)
+
+	keyDER, err := x509.MarshalPKCS8PrivateKey(clientKey)
+	check(t, err)
+
+	caPath := writePEM(t, filepath.Join(dir, "ca.pem"), "CERTIFICATE", caDER)
+	certPath := writePEM(t, filepath.Join(dir, "client.pem"), "CERTIFICATE", clientDER)
+	keyPath := writePEM(t, filepath.Join(dir, "client.key"), "PRIVATE KEY", keyDER)
+
+	return caPath, certPath, keyPath
+}
+
+func writePEM(t *testing.T, path, kind string, der []byte) string {
+	t.Helper()
+
+	var block pem.Block
+
+	block.Type, block.Bytes = kind, der
+	check(t, os.WriteFile(path, pem.EncodeToMemory(&block), 0o600))
+
+	return path
 }

@@ -6,6 +6,8 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"flag"
 	"fmt"
@@ -13,6 +15,7 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
@@ -27,7 +30,8 @@ const (
 	dialInfoWindow = 5 * time.Second
 )
 
-var errUsage = errors.New("usage: workflow-worker [-address HOST:PORT] [-namespace NAME] [-task-queue NAME]")
+var errUsage = errors.New("usage: workflow-worker [-address HOST:PORT] [-namespace NAME] [-task-queue NAME] " +
+	"[-tls-ca FILE] [-tls-cert FILE -tls-key FILE] [-tls-server-name NAME]")
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -42,6 +46,44 @@ func main() {
 	}
 }
 
+// connectionTLS builds the dial TLS settings, or nil for a plaintext dial when no flag is set.
+func connectionTLS(caFile, certFile, keyFile, serverName string) (*tls.Config, error) {
+	if caFile == "" && certFile == "" && keyFile == "" && serverName == "" {
+		return nil, nil //nolint:nilnil // The SDK uses a nil configuration for plaintext.
+	}
+
+	if (certFile == "") != (keyFile == "") {
+		return nil, errUsage
+	}
+
+	config := new(tls.Config)
+	config.MinVersion = tls.VersionTLS12
+	config.ServerName = serverName
+
+	if caFile != "" {
+		pem, err := os.ReadFile(filepath.Clean(caFile))
+		if err != nil {
+			return nil, fmt.Errorf("read Temporal CA: %w", err)
+		}
+
+		config.RootCAs = x509.NewCertPool()
+		if !config.RootCAs.AppendCertsFromPEM(pem) {
+			return nil, fmt.Errorf("%w: no certificate in %s", errUsage, caFile)
+		}
+	}
+
+	if certFile != "" {
+		pair, err := tls.LoadX509KeyPair(certFile, keyFile)
+		if err != nil {
+			return nil, fmt.Errorf("load Temporal client key pair: %w", err)
+		}
+
+		config.Certificates = []tls.Certificate{pair}
+	}
+
+	return config, nil
+}
+
 // run serves the task queue until the context ends, then stops the worker.
 func run(ctx context.Context, logger *slog.Logger, args []string) error {
 	flags := flag.NewFlagSet("workflow-worker", flag.ContinueOnError)
@@ -52,13 +94,24 @@ func run(ctx context.Context, logger *slog.Logger, args []string) error {
 	namespace := flags.String("namespace", "workflows", "Temporal namespace")
 	taskQueue := flags.String("task-queue", "coordination", "task queue to poll")
 
+	tlsCA := flags.String("tls-ca", "", "CA certificate file that signs the Temporal server certificate")
+	tlsCert := flags.String("tls-cert", "", "client certificate file for mutual TLS")
+	tlsKey := flags.String("tls-key", "", "client private key file for mutual TLS")
+	tlsServerName := flags.String("tls-server-name", "", "server name to verify in the Temporal certificate")
+
 	if flags.Parse(args) != nil || flags.NArg() != 0 {
 		return errUsage
+	}
+
+	security, err := connectionTLS(*tlsCA, *tlsCert, *tlsKey, *tlsServerName)
+	if err != nil {
+		return err
 	}
 
 	var options sdk.Options
 
 	options.HostPort, options.Namespace = *address, *namespace
+	options.ConnectionOptions.TLS = security
 	options.ConnectionOptions.GetSystemInfoTimeout = dialInfoWindow
 
 	rpc, err := sdk.DialContext(ctx, options)
