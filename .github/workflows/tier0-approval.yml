@@ -4,28 +4,32 @@
 ---
 name: tier0-approval
 
-# Evaluate mode: computes each pull request's tier and decision and reports
-# them in an artifact and the job summary. It changes nothing in GitHub.
+# Enforce mode: computes each pull request's tier and decision, reports them
+# in an artifact and the job summary, and acts on an approve decision. The
+# tbhb-dev-auto-reviews App posts an APPROVE review at the exact head commit,
+# then the job's own token puts the pull request in the merge queue. A hold
+# decision changes nothing in GitHub. The App token is minted with
+# pull-requests write only and reaches only the step that runs the module.
 # A workflow_run workflow runs from the default branch, so this file takes
 # effect only after it lands there, and it never checks out or runs code from
 # the pull request. The module reads the pull request through the API.
 on:
-  workflow_run:  # zizmor: ignore[dangerous-triggers] -- default-branch code, read-only token
+  workflow_run:  # zizmor: ignore[dangerous-triggers] -- default-branch code, no pull request code runs
     workflows: [ci]
     types: [completed]
 
 permissions: {}
 
 jobs:
-  evaluate:
+  approve:
     if: github.event.workflow_run.event == 'pull_request'
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
       actions: read
       checks: read
-      contents: read
-      pull-requests: read
+      contents: write
+      pull-requests: write
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -45,13 +49,24 @@ jobs:
             echo "$token"
           } >>"$GITHUB_OUTPUT"
 
-      - name: Evaluate the pull request
+      # The installation token is scoped to this repository and downscoped
+      # below the App's grants. Only the next step reads it.
+      - name: Get the approver token
+        id: approver
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc  # v3.4.0
+        with:
+          client-id: ${{ secrets.PIN_APPROVER_CLIENT_ID }}
+          private-key: ${{ secrets.PIN_APPROVER_PRIVATE_KEY }}
+          repositories: ${{ github.event.repository.name }}
+          permission-pull-requests: write
+
+      - name: Approve the pull request
         id: decision
         shell: bash
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.approver.outputs.token }}
           ACTIONS_TOKEN: ${{ github.token }}
-          MODE: evaluate
+          MODE: enforce
           APP_SLUG: tbhb-dev-auto-reviews
           CHECK_WORKFLOWS: conclusion:ci.yml
           MAX_FILES: "20"
@@ -59,7 +74,7 @@ jobs:
           RENOVATE_LOGIN: tbhb-dev-renovate[bot]
           TIER2_PATHS: ${{ steps.map.outputs.paths }}
         run: |
-          [ "$MODE" = evaluate ] || { echo "Only evaluate mode runs here." >&2; exit 1; }
+          [ "$MODE" = enforce ] || { echo "Only enforce mode runs here." >&2; exit 1; }
           TIER0_PATHS=$(printf '%s\n' 'docs/wiki/**' 'docs/research/**' 'docs/spikes/**')
           DESIGN_PATHS='docs/wiki/designs/**'
           DENY_PATHS=$(
@@ -81,3 +96,21 @@ jobs:
           path: tier0-decision.json
           retention-days: 7
           if-no-files-found: error
+
+      - name: Queue the approved pull request
+        if: steps.decision.outputs.decision == 'approve'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ steps.decision.outputs.head_sha }}
+        run: |
+          number=$(jq -r '.pr' tier0-decision.json)
+          [[ $number =~ ^[0-9]+$ ]] || { echo "No pull request number." >&2; exit 1; }
+          node_id=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$number" --jq .node_id)
+          query="mutation(\$id: ID!, \$head: GitObjectID!) {
+            enqueuePullRequest(input: {pullRequestId: \$id, expectedHeadOid: \$head}) {
+              mergeQueueEntry { id }
+            }
+          }"
+          gh api graphql -f query="$query" -f id="$node_id" -f head="$HEAD_SHA"
+          echo "Queued pull request #$number at $HEAD_SHA." >>"$GITHUB_STEP_SUMMARY"
