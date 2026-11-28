@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -26,6 +27,7 @@ const (
 	removeFirst              = "remove 1"
 	pullRequestEvent         = "pull_request"
 	openedBody               = `{"repository":{"full_name":"example/widgets"},"action":"opened"}`
+	badBody                  = "bad"
 )
 
 type queueStub struct {
@@ -196,7 +198,7 @@ func testRecorderRetry(t *testing.T, passes int) {
 	}
 
 	entries, err := queue.Pending(batchSize)
-	if err != nil || len(entries) != 2*(2-passes) || records != 2*passes-1 {
+	if err != nil || len(entries) != 2*(2-passes) || records != 2*passes {
 		t.Fatalf("pending: %v, entries = %v, records = %d", err, entries, records)
 	}
 }
@@ -405,4 +407,175 @@ func checkPass(t *testing.T, test passCase) {
 		(strings.Count(logs.String(), "level=WARN") != 1 || strings.Contains(logs.String(), test.body)) {
 		t.Fatalf("expected one warning without the body, logs = %q", logs.String())
 	}
+}
+
+type memQueue struct {
+	entries []store.Entry
+}
+
+func (q *memQueue) Pending(limit int) ([]store.Entry, error) {
+	return slices.Clone(q.entries[:min(limit, len(q.entries))]), nil
+}
+
+func (q *memQueue) Remove(seq uint64) error {
+	q.entries = slices.DeleteFunc(q.entries, func(entry store.Entry) bool {
+		return entry.Seq == seq
+	})
+
+	return nil
+}
+
+func TestFailingHeadDoesNotBlockQueue(t *testing.T) {
+	t.Parallel()
+
+	queue := &memQueue{
+		entries: []store.Entry{
+			{Delivery: "d1", Event: pullRequestEvent, Body: []byte(badBody), Seq: 1},
+			{Delivery: "d2", Event: pullRequestEvent, Body: []byte("ok-2"), Seq: 2},
+			{Delivery: "d3", Event: pullRequestEvent, Body: []byte("ok-3"), Seq: 3},
+			{Delivery: "d4", Event: pullRequestEvent, Body: []byte("ok-4"), Seq: 4},
+		},
+	}
+
+	var recorded []string
+
+	consumer := worker.New(queue, recorderFunc(func(_ context.Context, _ string, body []byte) error {
+		if string(body) == badBody {
+			return store.ErrCorrupt
+		}
+
+		recorded = append(recorded, string(body))
+
+		return nil
+	}), slog.New(slog.DiscardHandler))
+
+	err := consumer.Pass(t.Context())
+	if err != nil {
+		t.Fatalf("Pass: %v", err)
+	}
+
+	wantRecorded := []string{"ok-2", "ok-3", "ok-4"}
+	if !reflect.DeepEqual(recorded, wantRecorded) {
+		t.Fatalf("recorded = %v, want %v", recorded, wantRecorded)
+	}
+
+	if len(queue.entries) != 1 || queue.entries[0].Seq != 1 {
+		t.Fatalf("remaining entries = %+v, want only seq 1", queue.entries)
+	}
+}
+
+func TestFailingFullBatchDoesNotBlockLaterEntries(t *testing.T) {
+	t.Parallel()
+
+	const validCount = 3
+
+	entries := make([]store.Entry, 0, batchSize+validCount)
+	for seq := uint64(1); seq <= batchSize+validCount; seq++ {
+		body := badBody
+		if seq > batchSize {
+			body = fmt.Sprintf("ok-%d", seq)
+		}
+
+		entries = append(entries, store.Entry{
+			Delivery: fmt.Sprintf("d%d", seq),
+			Event:    pullRequestEvent,
+			Body:     []byte(body),
+			Seq:      seq,
+		})
+	}
+
+	queue := &memQueue{entries: entries}
+
+	var attempts int
+
+	var recorded []string
+
+	consumer := worker.New(queue, recorderFunc(func(_ context.Context, _ string, body []byte) error {
+		attempts++
+
+		if string(body) == badBody {
+			return store.ErrCorrupt
+		}
+
+		recorded = append(recorded, string(body))
+
+		return nil
+	}), slog.New(slog.DiscardHandler))
+
+	err := consumer.Pass(t.Context())
+	if err != nil {
+		t.Fatalf("Pass: %v", err)
+	}
+
+	wantRecorded := []string{"ok-101", "ok-102", "ok-103"}
+	if !reflect.DeepEqual(recorded, wantRecorded) {
+		t.Fatalf("recorded = %v, want %v", recorded, wantRecorded)
+	}
+
+	if attempts != batchSize+validCount || len(queue.entries) != batchSize {
+		t.Fatalf(
+			"attempts = %d (want %d), remaining = %d (want %d)",
+			attempts,
+			batchSize+validCount,
+			len(queue.entries),
+			batchSize,
+		)
+	}
+}
+
+func TestFailedRecordWarningsRateLimited(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+
+		queue := &memQueue{
+			entries: []store.Entry{
+				{Delivery: "d1", Event: pullRequestEvent, Body: []byte(openedBody), Seq: 1},
+			},
+		}
+
+		var logs bytes.Buffer
+
+		var attempts atomic.Int32
+
+		consumer := worker.New(
+			queue,
+			recorderFunc(func(_ context.Context, _ string, _ []byte) error {
+				attempts.Add(1)
+
+				return store.ErrCorrupt
+			}),
+			slog.New(slog.NewTextHandler(&logs, nil)),
+		)
+		done := make(chan error, 1)
+
+		go func() { done <- consumer.Run(ctx, time.Second) }()
+
+		synctest.Wait()
+		time.Sleep(2*time.Minute - time.Millisecond)
+		synctest.Wait()
+
+		cancel()
+
+		err := <-done
+		if err != nil {
+			t.Fatalf("Run: %v", err)
+		}
+
+		const wantAttempts = 120
+		if got := attempts.Load(); got != wantAttempts {
+			t.Fatalf("attempts = %d, want %d", got, wantAttempts)
+		}
+
+		warnings := strings.Count(logs.String(), "level=WARN")
+		if warnings != 2 {
+			t.Fatalf("warnings = %d, want 2; logs = %q", warnings, logs.String())
+		}
+
+		if !strings.Contains(logs.String(), "suppressed=59") {
+			t.Fatalf("expected suppressed failure count in warning, logs = %q", logs.String())
+		}
+	})
 }
