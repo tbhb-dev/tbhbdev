@@ -7,10 +7,28 @@
       - tbhbops_tool_commit is match('^[0-9a-f]{40}$')
       - tbhbops_tool_user != 'tony'
       - tbhbops_tool_user is match('^[a-z_][a-z0-9_-]*[$]?$')
-      - tbhbops_tool_uv_version is match('^[0-9]+[.][0-9]+[.][0-9]+$')
+    fail_msg: Check the account and pins. Ansible never manages the operator's own account.
+    quiet: true
+
+- name: Read the uv pin from the repository's mise.toml
+  ansible.builtin.include_tasks: "{{ role_path }}/../../tasks/uv-pin.yml"
+
+# mise.lock holds the release checksums of the pinned uv, one per platform.
+- name: Take the uv archive checksums from the repository's mise.lock
+  ansible.builtin.set_fact:
+    tbhbops_tool_uv_sha256: >-
+      {{ {'x86_64': lock | regex_search(pattern % 'x64', '\1') | default([], true) | first | default('', true),
+      'aarch64': lock | regex_search(pattern % 'arm64', '\1') | default([], true) | first | default('', true)} }}
+  vars:
+    lock: "{{ lookup('ansible.builtin.file', role_path + '/../../../../mise.lock') }}"
+    pattern: '(?m)^\[tools\.uv\."platforms\.linux-%s"\]\nchecksum = "sha256:([0-9a-f]{64})"$'
+
+- name: Require the uv checksums
+  ansible.builtin.assert:
+    that:
       - tbhbops_tool_uv_sha256.x86_64 is match('^[0-9a-f]{64}$')
       - tbhbops_tool_uv_sha256.aarch64 is match('^[0-9a-f]{64}$')
-    fail_msg: Check the account and pins. Ansible never manages the operator's own account.
+    fail_msg: mise.lock has no linux-x64 and linux-arm64 checksums for the pinned uv.
     quiet: true
 
 - name: Read the tool account

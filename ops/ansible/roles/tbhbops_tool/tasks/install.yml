@@ -9,7 +9,7 @@
     UV_PYTHON_INSTALL_DIR: "{{ tbhbops_tool_home }}/.local/share/tbhbops-tool/python"
   block:
     - name: install | Install the pinned uv archive
-      when: (tbhbops_tool_uv.stdout | default('')).split()[:2] != ['uv', tbhbops_tool_uv_version]
+      when: (tbhbops_tool_uv.stdout | default('')).split()[:2] != ['uv', uv_pin_version]
       block:
         - name: install | Create a uv download directory
           ansible.builtin.tempfile:
@@ -20,7 +20,7 @@
         - name: install | Download the verified uv archive
           ansible.builtin.get_url:
             url: >-
-              https://github.com/astral-sh/uv/releases/download/{{ tbhbops_tool_uv_version
+              https://github.com/astral-sh/uv/releases/download/{{ uv_pin_version
               }}/uv-{{ ansible_facts.architecture }}-unknown-linux-gnu.tar.gz
             dest: "{{ tbhbops_tool_uv_tmp.path }}/uv.tar.gz"
             checksum: "sha256:{{ tbhbops_tool_uv_sha256[ansible_facts.architecture] }}"

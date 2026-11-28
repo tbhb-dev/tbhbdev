@@ -20,7 +20,7 @@ from tbhbops_cli.o11y.smoke import (
     safety,
     telemetry,
 )
-from unit.o11y.smoke.metrics_fixture import alert_evaluation, scheduler_rules
+from unit.o11y.smoke.metrics_fixture import RULES, alert_evaluation, scheduler_rules
 from unit.o11y.smoke.stack_fixture import ROOT, SOURCE, instance_c
 from unit.o11y.smoke.stage_contracts import (
     check_http_failure,
@@ -395,3 +395,30 @@ def test_every_process_failure_names_a_rule(stage: str, match: str) -> None:
 @pytest.mark.parametrize(("stage", "match"), fault_cases("http", STAGES))
 def test_every_http_failure_names_a_rule(stage: str, match: str) -> None:
     check_http_failure(stage, match)
+
+
+def test_temporal_down_alert_rule() -> None:
+    all_rules = [rule for group in RULES["groups"] for rule in group["rules"]]
+    uids = [rule["uid"] for rule in all_rules]
+    assert len(uids) == len(set(uids))
+    temporal_rules = [rule for rule in all_rules if rule["uid"].startswith("temporal-")]
+    assert len(temporal_rules) == 1
+    rule = temporal_rules[0]
+    assert rule["for"] == "5m"
+    assert rule["noDataState"] == "Alerting"
+    assert rule["execErrState"] == "KeepLast"
+    assert rule["labels"] == {}
+    summary: str = rule["annotations"]["summary"]
+    assert summary and len(summary) <= 80
+    query_a, condition = rule["data"]
+    assert query_a["datasourceUid"] == "mimir"
+    assert query_a["model"]["instant"] is True
+    expr: str = " ".join(query_a["model"]["expr"].split())
+    assert 'up{job="temporal-dev"}' in expr
+    assert 'time() - timestamp(up{job="temporal-dev"}) < 90' in expr
+    assert 'label_replace(vector(0), "job", "temporal-dev", "", "")' in expr
+    assert condition["refId"] == rule["condition"]
+    assert condition["model"]["expression"] == query_a["refId"]
+    assert condition["model"]["conditions"] == [
+        {"evaluator": {"type": "lt", "params": [1]}}
+    ]
