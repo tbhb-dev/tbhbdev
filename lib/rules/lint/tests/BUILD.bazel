@@ -159,8 +159,6 @@ pytest_test(
         "//:repo_files",
     ],
     args = [
-        "-o",
-        "pythonpath=lint/tests/unit/affected_targets",
         "lint/tests/unit/affected_targets/test_decide.py",
         "lint/tests/unit/affected_targets/test_edge.py",
         "lint/tests/unit/affected_targets/test_main.py",
