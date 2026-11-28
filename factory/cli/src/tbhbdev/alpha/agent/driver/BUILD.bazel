@@ -48,7 +48,6 @@ cli_py_library(
         "//factory/cli/src/tbhbdev:telemetry",
         "//factory/cli/src/tbhbdev/alpha/agent:model",
         "//factory/cli/src/tbhbdev/alpha/agent:runfiles",
-        "//factory/cli/src/tbhbdev/alpha/agent:signing_parity",
         "//factory/cli/src/tbhbdev/alpha/agent:transport",
     ],
 )

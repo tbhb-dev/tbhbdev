@@ -71,9 +71,7 @@ def parser(prog: str) -> argparse.ArgumentParser:
         help="require a new commit and a push (default for builds); "
         "--no-expect-commit waives both and the Stop hook accepts a clean build",
     )
-    accounts = execute.add_mutually_exclusive_group()
-    accounts.add_argument("--account")
-    accounts.add_argument("--ops", dest="account", action="store_const", const="ops")
+    execute.add_argument("--account")
     execute.add_argument(
         "--model",
         required=True,
@@ -120,9 +118,6 @@ def parser(prog: str) -> argparse.ArgumentParser:
     send.add_argument("--harness", choices=("codex", "claude"))
     send.add_argument("name", metavar="RUN")
     send.add_argument("message", metavar="MESSAGE")
-    verbs.add_parser(
-        "signing-parity", help="check each host's signing key is registered"
-    )
     heal = verbs.add_parser("heal", help="bring named hosts to the latest CLI build")
     heal.add_argument("hosts", nargs="+", metavar="HOST")
     return command
