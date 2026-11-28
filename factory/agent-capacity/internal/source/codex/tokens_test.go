@@ -189,6 +189,68 @@ func TestWindowTokensWithDistinctSessions(t *testing.T) {
 	assert.Equal(t, map[string][4]int64{tokenModel: {160, 26, 100, 0}}, twoRolloutTokens(t, first, second, now, now))
 }
 
+func TestWindowTokensReset(t *testing.T) {
+	t.Parallel()
+
+	now := time.Unix(1000000, 0).UTC()
+	start := now.Add(-4 * time.Hour)
+	data := modelLine("session_meta", tokenModel, start.Add(-time.Hour)) +
+		usageLine(start, 100, 10, 0) +
+		usageLine(start.Add(time.Minute), 250, 25, 0) +
+		usageLine(start.Add(2*time.Minute), 40, 4, 0) +
+		usageLine(now, 90, 9, 0)
+	files := fstest.MapFS{rollout: {Data: []byte(data), ModTime: now, Mode: 0, Sys: nil}}
+	source := Source{files: files, account: primaryAccount}
+	remaining := int64(capacity.WindowTokenBytes)
+
+	assert.Equal(t, map[string][4]int64{tokenModel: {200, 20, 0, 0}},
+		source.windowTokens(t.Context(), now, wantReading("5h", 0.2, now.Add(time.Hour)), &remaining))
+}
+
+//nolint:govet // Keep fixture columns in input and expected order.
+func TestWindowTokensBeforeModel(t *testing.T) {
+	t.Parallel()
+
+	now := time.Unix(1000000, 0).UTC()
+	start := now.Add(-4 * time.Hour)
+	first := usageLine(start, 100, 10, 40)
+	second := usageLine(start.Add(time.Minute), 120, 12, 45)
+	last := usageLine(now, 160, 16, 60)
+
+	for _, testCase := range []struct {
+		name string
+		data string
+		want map[string][4]int64
+	}{
+		{
+			"before and after model",
+			first + second + modelLine("turn_context", tokenModel, start.Add(2*time.Minute)) + last,
+			map[string][4]int64{tokenModel: {100, 16, 60, 0}},
+		},
+		{
+			"before model only",
+			first + modelLine("turn_context", tokenModel, now),
+			map[string][4]int64{tokenModel: {60, 10, 40, 0}},
+		},
+		{
+			"no model line",
+			first + last,
+			map[string][4]int64{},
+		},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			files := fstest.MapFS{rollout: {Data: []byte(testCase.data), ModTime: now, Mode: 0, Sys: nil}}
+			source := Source{files: files, account: primaryAccount}
+			remaining := int64(capacity.WindowTokenBytes)
+
+			assert.Equal(t, testCase.want,
+				source.windowTokens(t.Context(), now, wantReading("5h", 0.2, now.Add(time.Hour)), &remaining))
+		})
+	}
+}
+
 func TestTokenFailures(t *testing.T) {
 	t.Parallel()
 
