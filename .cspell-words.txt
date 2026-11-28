@@ -600,6 +600,7 @@ setpgid
 setpw
 setsid
 settime
+sgconfig
 shellcheck
 shfmt
 shopt
