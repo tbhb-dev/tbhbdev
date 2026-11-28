@@ -329,19 +329,50 @@ def test_shutdown_kills_a_child_that_ignores_terminate_after_the_grace(
 
 def test_shutdown_leaves_a_process_with_a_reused_pid_alone(tmp_path: Path) -> None:
     base = tmp_path / "base"
-    with subprocess.Popen(
-        [sys.executable, "-c", "import time; time.sleep(300)"]
-    ) as other:
+    sleeper = [sys.executable, "-c", "import time; time.sleep(300)"]
+    with subprocess.Popen(sleeper) as proc, subprocess.Popen(sleeper) as other:
         try:
-            reused = (other.pid, "an earlier start")
+            server_row(base, tmp_path, proc.pid, 1, 1)
+            started = process_group.leader_start(proc.pid)
+            assert started is not None
             server = bazel_servers.Server(
-                os.getpid(), belongs=True, started="start", below=(reused,)
+                proc.pid,
+                belongs=True,
+                started=started,
+                below=((other.pid, "an earlier start"),),
             )
-            assert bazel_servers.end_below(server, GRACE) == 0
+            assert bazel_servers.stop_tree(base, server, GRACE) == ("rc=0", 0)
+            assert proc.wait(timeout=5) == -signal.SIGKILL
             assert other.poll() is None
         finally:
+            proc.kill()
             other.kill()
-    assert not base.exists()
+
+
+def test_shutdown_skips_a_child_reused_before_signal_on_macos(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    base = tmp_path / "base"
+    server_row(base, tmp_path, 17, 1, 1)
+    server = bazel_servers.Server(
+        17, belongs=True, started="server-start", below=((23, "child-start"),)
+    )
+    monkeypatch.setattr(bazel_servers, "sys", SimpleNamespace(platform="darwin"))
+    killed: list[tuple[int, int]] = []
+    child_starts = iter(["child-start", "reused"])
+
+    def leader_start(pid: int) -> str | None:
+        if pid == 17:
+            return None if (17, signal.SIGKILL) in killed else "server-start"
+        return next(child_starts, "reused")
+
+    def kill(pid: int, number: int) -> None:
+        killed.append((pid, number))
+
+    monkeypatch.setattr(process_group, "leader_start", leader_start)
+    monkeypatch.setattr(os, "kill", kill)
+    assert bazel_servers.stop_tree(base, server, GRACE) == ("rc=0", 1)
+    assert killed == [(17, signal.SIGKILL)]
 
 
 def test_shutdown_signals_nothing_when_the_server_already_exited(

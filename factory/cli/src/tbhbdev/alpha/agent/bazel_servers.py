@@ -177,7 +177,18 @@ def stop_tree(base: Path, server: Server, grace: float) -> tuple[str, int]:
     """Stop the server, then end the processes it started; count those ended."""
     running = process_group.leader_start(server.pid) == server.started
     result = stop(base, server)
-    return result, end_below(server, grace) if running and result == "rc=0" else 0
+    if not running or result != "rc=0":
+        return result, 0
+    live = _alive(list(server.below))
+    total = len(live)
+    for number, delay in ((signal.SIGTERM, grace), (signal.SIGKILL, 0.2)):
+        for pid, started in live:
+            with suppress(OSError):
+                _send(pid, started, number)
+        deadline = time.monotonic() + delay
+        while (live := _alive(live)) and time.monotonic() < deadline:
+            time.sleep(0.02)
+    return result, total - len(live)
 
 
 def stop(base: Path, server: Server) -> str:
@@ -204,26 +215,10 @@ def _alive(procs: list[tuple[int, str]]) -> list[tuple[int, str]]:
     return [(p, s) for p, s in procs if process_group.leader_start(p) == s]
 
 
-def end_below(server: Server, grace: float) -> int:
-    """Terminate, then kill after the grace, the recorded processes still alive.
-
-    A process whose start identity changed is a reused pid and is left alone.
-    """
-    live = _alive(list(server.below))
-    total = len(live)
-    for number, delay in ((signal.SIGTERM, grace), (signal.SIGKILL, 0.2)):
-        for pid, started in live:
-            with suppress(OSError):
-                _send(pid, started, number)
-        deadline = time.monotonic() + delay
-        while (live := _alive(live)) and time.monotonic() < deadline:
-            time.sleep(0.02)
-    return total - len(live)
-
-
 def _send(pid: int, started: str, number: signal.Signals) -> None:
     if sys.platform != "linux":
-        os.kill(pid, number)
+        if process_group.leader_start(pid) == started:
+            os.kill(pid, number)
         return
     fd = os.pidfd_open(pid)
     try:
