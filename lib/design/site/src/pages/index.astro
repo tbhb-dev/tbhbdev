@@ -1,0 +1,20 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+import Page from "../layouts/Page.astro";
+import { storybooks } from "../storybooks.ts";
+---
+
+<Page title="tbhb.dev design system">
+  <h1>tbhb.dev design system</h1>
+  <p><a href="/tokens/">Tokens</a></p>
+  <h2>Storybooks</h2>
+  <ul>
+    {
+      storybooks.map(({ name, path }) => (
+        <li><a href={`/storybook/${path}/`}>{name}</a></li>
+      ))
+    }
+  </ul>
+</Page>

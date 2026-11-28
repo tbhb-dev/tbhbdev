@@ -72,6 +72,13 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "loop_queue",
+    srcs = ["loop_queue.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
     name = "message",
     srcs = ["message.py"],
     imports = ["../.."],

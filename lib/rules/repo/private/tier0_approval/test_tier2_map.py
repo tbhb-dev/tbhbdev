@@ -69,8 +69,8 @@ def test_real_map_lists_the_gate_paths() -> None:
         ".github/workflows/**",
         "lib/rules/repo/private/tier0_approval/**",
         "factory/cli/src/tbhbdev/merge/**",
-        "factory/cli/src/tbhbdev/alpha/review_data/**",
-        "factory/cli/src/tbhbdev/alpha/review_prompt_data/**",
+        "factory/cli/src/tbhbdev/review/review_data/**",
+        "factory/cli/src/tbhbdev/review/review_prompt_data/**",
     } <= set(paths)
 
 
@@ -80,10 +80,10 @@ def test_real_map_lists_the_gate_paths() -> None:
         (".github/workflows/ci.yml", True),
         ("factory/cli/src/tbhbdev/merge/github.py", True),
         (
-            "factory/cli/src/tbhbdev/alpha/review_data/PULL_REQUEST_REVIEW_CHECKLIST.md",
+            "factory/cli/src/tbhbdev/review/review_data/PULL_REQUEST_REVIEW_CHECKLIST.md",
             True,
         ),
-        ("factory/cli/src/tbhbdev/alpha/review_prompt_data/tier-2-a.txt", True),
+        ("factory/cli/src/tbhbdev/review/review_prompt_data/tier-2-a.txt", True),
         ("lib/rules/repo/private/tier0_approval/__main__.py", True),
         ("docs/README.md", False),
     ],
