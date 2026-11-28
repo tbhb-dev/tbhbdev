@@ -130,7 +130,10 @@ cli_py_library(
     srcs = ["environment.py"],
     imports = ["../../../.."],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = ["//factory/cli/src/tbhbdev/alpha/agent:model"],
+    deps = [
+        "//factory/cli/src/tbhbdev/alpha/agent:model",
+        "//factory/cli/src/tbhbdev/alpha/agent/bundle:home",
+    ],
 )
 
 cli_py_library(
@@ -177,6 +180,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/alpha/agent:model",
         "//factory/cli/src/tbhbdev/alpha/agent:process_group",
         "//factory/cli/src/tbhbdev/alpha/agent:runfiles",
+        "//factory/cli/src/tbhbdev/alpha/agent/bundle:home",
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:run_state",
         "//factory/cli/src/tbhbdev/alpha/identity/commit:policy",
         "//factory/cli/src/tbhbdev/alpha/install:hooks",
@@ -231,6 +235,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/alpha/agent:credentials",
         "//factory/cli/src/tbhbdev/alpha/agent:host_tools",
         "//factory/cli/src/tbhbdev/alpha/agent:model",
+        "//factory/cli/src/tbhbdev/alpha/agent/bundle:home",
     ],
 )
 
@@ -309,6 +314,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/alpha/agent:runfiles",
         "//factory/cli/src/tbhbdev/alpha/agent:worktree_checkout",
         "//factory/cli/src/tbhbdev/alpha/agent:worktree_errors",
+        "//factory/cli/src/tbhbdev/alpha/agent/bundle:home",
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:repo",
         "//factory/cli/src/tbhbdev/alpha/install:hooks",
         "//factory/cli/src/tbhbdev/alpha/install:trust",

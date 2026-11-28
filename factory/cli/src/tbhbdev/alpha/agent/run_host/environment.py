@@ -5,6 +5,7 @@ from __future__ import annotations
 import shlex
 from pathlib import PurePosixPath
 
+from tbhbdev.alpha.agent.bundle import home as bundle_home
 from tbhbdev.alpha.agent.model import (
     AgyPolicy,
     ClaudePolicy,
@@ -58,8 +59,10 @@ def _guard_hooks(command: str) -> dict[str, object]:
 
 
 def _guard_command(host: Host, home: str) -> str:
-    """Run `tbhbdev alpha guard-agent-model` from the host's configured binary."""
-    program = host.tbhbdev or resolve(home, ".local/bin/tbhbdev")
+    """Choose the binary for the Claude model guard."""
+    program = bundle_home.program()
+    if program == "tbhbdev":
+        program = host.tbhbdev or resolve(home, ".local/bin/tbhbdev")
     return f"{shlex.quote(program)} alpha guard-agent-model"
 
 

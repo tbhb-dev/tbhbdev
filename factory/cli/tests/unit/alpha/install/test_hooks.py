@@ -1,6 +1,7 @@
 """Tests for install hooks."""
 
 from typing import TYPE_CHECKING, cast
+lazy from pathlib import Path
 
 import pytest
 
@@ -31,6 +32,17 @@ def commands(groups: list[Json]) -> list[str]:
 )
 def test_ours(entry: object, *, expected: bool) -> None:
     assert hooks.ours(entry) is expected
+
+
+def test_command_defaults_to_tbhbdev() -> None:
+    assert hooks.command("x") == "tbhbdev alpha x # tbhbdev alpha install"
+
+
+def test_command_quotes_the_program(tmp_path: Path) -> None:
+    program = tmp_path / "state with spaces/agent-runs/n.cli/bin/tbhbdev"
+    command = hooks.command("x", program=str(program))
+    assert command == f"'{program}' alpha x # tbhbdev alpha install"
+    assert hooks.ours({"command": command})
 
 
 def test_every_command_is_marked_and_runs_tbhbdev_alpha_from_path() -> None:

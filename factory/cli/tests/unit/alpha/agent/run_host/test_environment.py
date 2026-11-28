@@ -1,11 +1,13 @@
 """Construct harness settings and hook variables without reading the host."""
 
 import dataclasses
+lazy from pathlib import Path
 
 import pytest
 from agent_example import LINUX, MACOS, paths, settings
 from test_alpha_agent_request import BUILD
 
+from tbhbdev.alpha.agent.bundle import home
 from tbhbdev.alpha.agent.decisions import request
 from tbhbdev.alpha.agent.model import (
     ClaudePolicy,
@@ -44,8 +46,18 @@ def test_codex_environment_and_hook_overrides(host: Host, lang: str) -> None:
     assert not [key for key in hooks if key.startswith("GIT_")]
 
 
-def test_claude_guard_uses_the_supplied_command() -> None:
-    host = dataclasses.replace(LINUX, tbhbdev="/example/tools with spaces/tbhbdev")
+@pytest.mark.parametrize("shipped", [False, True])
+def test_claude_guard_uses_the_supplied_command(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, shipped: bool
+) -> None:
+    program = str(tmp_path / "tools with spaces/tbhbdev")
+    host = dataclasses.replace(LINUX, tbhbdev=program)
+    if shipped:
+        bundle = tmp_path / "state with spaces/agent-runs/n.cli"
+        monkeypatch.setattr(
+            home, "module_file", lambda: str(bundle / "lib/tbhbdev/__init__.py")
+        )
+        program = f"{bundle}/bin/tbhbdev"
     value = request.parse(
         BUILD
         | {
@@ -65,10 +77,7 @@ def test_claude_guard_uses_the_supplied_command() -> None:
                 "hooks": [
                     {
                         "type": "command",
-                        "command": (
-                            "'/example/tools with spaces/tbhbdev' "
-                            "alpha guard-agent-model"
-                        ),
+                        "command": f"'{program}' alpha guard-agent-model",
                         "onFailure": "block",
                     }
                 ],

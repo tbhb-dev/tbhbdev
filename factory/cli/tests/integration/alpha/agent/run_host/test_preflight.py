@@ -15,6 +15,7 @@ from run_host_fixtures import (
     HOST_FIXTURES,
     RESOLVE,
     preparation,
+    shipped_bundle,
 )
 
 from tbhbdev.alpha.agent import (
@@ -79,6 +80,41 @@ def test_preflight_announces_access(
     expected = "unsandboxed full access authorized_by=tbhb-dev/example-repo#1\n"
     assert capsys.readouterr().err == expected
     assert run.files.path("log").read_text() == expected
+
+
+@pytest.mark.parametrize(
+    ("harness", "profile"), [("codex", None), ("claude", "primary")]
+)
+@pytest.mark.parametrize("shipped", [False, True])
+def test_preflight_run_path(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    harness: str,
+    profile: str | None,
+    *,
+    shipped: bool,
+) -> None:
+    run = make_run(tmp_path, harness=harness, claude_profile=profile, reason="example")
+    bundle = shipped_bundle(tmp_path, monkeypatch) if shipped else None
+    inherited = str(tmp_path / "inherited")
+    monkeypatch.setenv("PATH", inherited)
+    account_path = (
+        f"{run.home}/.local/bin:{run.home}/.local/gh-bin:"
+        f"{run.home}/.bun/bin:{run.home}/.npm-global/bin:"
+        "/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+    )
+    prefix = f"{bundle}/bin:" if shipped else ""
+    expected_log = [f"run-path: tbhbdev={bundle}/bin/tbhbdev"] if shipped else []
+
+    host_preflight.preflight(run)
+    value, _ = host_preflight.resolve_harness(run, host_paths.planned_paths(run))
+    assert value.tool_path == prefix + account_path
+    assert value.env["PATH"] == f"{prefix}{inherited}:{account_path}"
+    assert [
+        line
+        for line in run.files.path("log").read_text().splitlines()
+        if line.startswith("run-path:")
+    ] == expected_log
 
 
 @pytest.mark.parametrize("harness", Harness)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
+import hashlib
 import json
 import subprocess
 import tomllib
@@ -22,6 +23,7 @@ from agent_host_example import (
 from run_host_fixtures import (
     HOST_FIXTURES,
     preparation,
+    shipped_bundle,
 )
 
 from tbhbdev.alpha.agent import (
@@ -43,7 +45,6 @@ from tbhbdev.alpha.agent.run_host import paths as host_paths
 from tbhbdev.alpha.agent.run_host import preflight as host_preflight
 from tbhbdev.alpha.agent.run_host import state
 from tbhbdev.alpha.agent.run_host import workspace as host_workspace
-from tbhbdev.alpha.install.hooks import stop_hooks as stop
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -200,11 +201,18 @@ def test_prepare_uses_one_worktree_and_private_destinations(
         assert_stop_config(copied_auth.parent)
 
 
-def assert_stop_config(home: Path) -> None:
-    path = home / "hooks.json"
-    assert json.loads(path.read_text()) == {"hooks": stop("codex")}
+def assert_stop_config(codex_home: Path, program: str = "tbhbdev") -> None:
+    path = codex_home / "hooks.json"
+    command = f"{program} alpha run-stop-hook codex # tbhbdev alpha install"
+    handler = {"type": "command", "command": command, "timeout": 600}
+    assert json.loads(path.read_text()) == {"hooks": {"Stop": [{"hooks": [handler]}]}}
     config = tomllib.loads(path.with_name("config.toml").read_text())
-    assert config["hooks"]["state"].keys() == {f"{path}:stop:0:0"}
+    hashed = {"event_name": "stop", "hooks": [handler | {"async": False}]}
+    compact = json.dumps(hashed, separators=(",", ":"), sort_keys=True)
+    digest = hashlib.sha256(compact.encode()).hexdigest()
+    assert config["hooks"]["state"] == {
+        f"{path}:stop:0:0": {"trusted_hash": f"sha256:{digest}"}
+    }
 
 
 def otel_run(
@@ -262,12 +270,15 @@ def test_codex_run_config_holds_the_otel_table(
     assert config_path.stat().st_mode & 0o777 == 0o600
 
 
+@pytest.mark.parametrize("shipped", [False, True])
 def test_codex_run_without_an_endpoint_writes_stop_config(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, shipped: bool
 ) -> None:
     run = otel_run(tmp_path, monkeypatch, Harness.CODEX)
+    bundle = shipped_bundle(tmp_path, monkeypatch) if shipped else None
+    program = f"'{bundle}/bin/tbhbdev'" if bundle is not None else "tbhbdev"
     result = host_workspace.prepare_workspace(run)
-    assert_stop_config(Path(result.paths.codex_home))
+    assert_stop_config(Path(result.paths.codex_home), program)
 
 
 def test_claude_run_writes_no_codex_config(
