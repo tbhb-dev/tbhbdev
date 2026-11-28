@@ -1,0 +1,4 @@
+{"started":{"command":"test"}}
+{"structuredCommandLine":{"commandLineLabel":"original","sections":[{"sectionLabel":"residual","chunkList":{"chunk":["//factory/..."]}}]}}
+{"testSummary":{"totalRunCount":2,"overallStatus":"FAILED"}}
+{"buildMetrics":
