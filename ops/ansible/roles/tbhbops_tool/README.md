@@ -64,7 +64,7 @@ Before writing the marker, `Ansible` requires successful `~/.local/bin/tbhbops -
 
 ## Download checks
 
-Defaults cite the published `.tar.gz.sha256` files from the [`uv` 0.13.8 release](https://github.com/astral-sh/`uv`/releases/tag/0.13.8). When installation needs a different `uv` version, `get_url` verifies the Linux `glibc` archive before extraction. Both x86_64 and aarch64 use `uv` 0.13.8, matching `mise.lock`. Package and Python downloads need working HTTPS.
+The role installs the `uv` that the repository's `mise.toml` pins, and takes the sha256 of each Linux `glibc` archive from the `linux-x64` and `linux-arm64` entries in `mise.lock`. The controller reads both files from the checkout holding the role. When the installed `uv` reports another version, `get_url` verifies the archive against that checksum before extraction. Package and Python downloads need working HTTPS.
 
 ## Check mode
 
