@@ -1,0 +1,130 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load("@npm_bazel_r2_cache//:defs.bzl", "npm_link_all_packages")
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+load("@tbhb_rules_cloudflare//:defs.bzl", "worker_bundle")
+load(
+    "@tbhb_rules_typescript//:defs.bzl",
+    "biome_test",
+    "depcruise_test",
+    "eslint_test",
+    "knip_test",
+    "pnpm_audit_test",
+    "stryker_test",
+    "tsc_test",
+    "vitest_test",
+)
+
+package(default_visibility = ["//factory:__subpackages__"])
+
+repo_files(visibility = ["//factory:__pkg__"])
+
+# The Worker's own npm packages, which the TypeScript checks read.
+npm_link_all_packages(name = "node_modules")
+
+# The Worker project: its sources, tests and tool configs.
+WORKER = glob(["src/**"]) + [
+    ".dependency-cruiser.cjs",
+    "biome.json",
+    "eslint.config.mjs",
+    "knip.json",
+    "package.json",
+    "pnpm-workspace.yaml",
+    "stryker.config.mjs",
+    "tsconfig.json",
+    "vitest.config.mjs",
+    "wrangler.jsonc",
+]
+
+# The handler's sources, for //factory/bazel-r2-cache/e2e:check_test, which serves them from Node.
+filegroup(
+    name = "worker_srcs",
+    srcs = glob(
+        ["src/*.ts"],
+        exclude = ["src/*.test.ts"],
+    ),
+    visibility = ["//factory/bazel-r2-cache/e2e:__pkg__"],
+)
+
+worker_bundle(
+    name = "staging_bundle",
+    srcs = WORKER,
+    env = "stg",
+)
+
+worker_bundle(
+    name = "production_bundle",
+    srcs = WORKER,
+    env = "prd",
+)
+
+build_test(
+    name = "bundles_test",
+    targets = [
+        ":production_bundle",
+        ":staging_bundle",
+    ],
+)
+
+# TypeScript checks run over a copy of the Worker and its pinned packages.
+tsc_test(
+    name = "tsc_test",
+    srcs = WORKER,
+    node_modules = [":node_modules"],
+    strip_prefix = package_name(),
+)
+
+biome_test(
+    name = "biome_test",
+    srcs = WORKER,
+    strip_prefix = package_name(),
+)
+
+eslint_test(
+    name = "eslint_test",
+    srcs = WORKER,
+    node_modules = [":node_modules"],
+    strip_prefix = package_name(),
+)
+
+knip_test(
+    name = "knip_test",
+    srcs = WORKER,
+    node_modules = [":node_modules"],
+    strip_prefix = package_name(),
+)
+
+depcruise_test(
+    name = "depcruise_test",
+    srcs = WORKER,
+    node_modules = [":node_modules"],
+    strip_prefix = package_name(),
+)
+
+vitest_test(
+    name = "vitest_test",
+    srcs = WORKER,
+    node_modules = [":node_modules"],
+    strip_prefix = package_name(),
+)
+
+# stryker.config.mjs sets concurrency 2; the tag gives the test those CPUs.
+stryker_test(
+    name = "stryker_test",
+    srcs = WORKER,
+    node_modules = [":node_modules"],
+    strip_prefix = package_name(),
+    tags = ["cpu:2"],
+)
+
+pnpm_audit_test(
+    name = "pnpm_audit_test",
+    srcs = [
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+    ],
+    strip_prefix = package_name(),
+)
