@@ -1,0 +1,83 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+name: tier0-approval
+
+# Evaluate mode: computes each pull request's tier and decision and reports
+# them in an artifact and the job summary. It changes nothing in GitHub.
+# A workflow_run workflow runs from the default branch, so this file takes
+# effect only after it lands there, and it never checks out or runs code from
+# the pull request. The module reads the pull request through the API.
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  evaluate:
+    if: github.event.workflow_run.event == 'pull_request'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Read the tier 2 path map
+        id: map
+        shell: bash
+        run: |
+          paths=$(python3 lib/rules/repo/private/tier0_approval/tier2_map.py AGENTS.md)
+          [[ -n $paths ]] || { echo "The tier 2 path map is empty." >&2; exit 1; }
+          token=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
+          {
+            echo "paths<<$token"
+            echo "$paths"
+            echo "$token"
+          } >>"$GITHUB_OUTPUT"
+
+      - name: Evaluate the pull request
+        id: decision
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACTIONS_TOKEN: ${{ github.token }}
+          MODE: evaluate
+          APP_SLUG: tbhb-dev-auto-reviews
+          CHECK_WORKFLOWS: conclusion:ci.yml
+          MAX_FILES: "20"
+          DESIGN_GO_SHA: ""
+          RENOVATE_LOGIN: tbhb-dev-renovate[bot]
+          TIER2_PATHS: ${{ steps.map.outputs.paths }}
+        run: |
+          [ "$MODE" = evaluate ] || { echo "Only evaluate mode runs here." >&2; exit 1; }
+          TIER0_PATHS=$(printf '%s\n' 'docs/wiki/**' 'docs/research/**' 'docs/spikes/**')
+          DESIGN_PATHS='docs/wiki/designs/**'
+          DENY_PATHS=$(
+            printf '%s\n' 'docs/wiki/designs/**' 'docs/wiki/adrs/**' 'factory/docs/**'
+            echo "$TIER2_PATHS"
+          )
+          export TIER0_PATHS DESIGN_PATHS DENY_PATHS
+          python3 lib/rules/repo/private/tier0_approval/__main__.py
+          {
+            echo '### Tier 0 evaluation'
+            jq -r '"- tier: \(.tier)", "- tier_reason: \(.tier_reason)",
+              "- decision: \(.decision)", "- reason: \(.reason)"' tier0-decision.json
+          } >>"$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the decision
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: tier0-decision
+          path: tier0-decision.json
+          retention-days: 7
+          if-no-files-found: error
