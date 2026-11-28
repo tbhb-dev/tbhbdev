@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -22,8 +23,11 @@ var (
 	errTailUsage = errors.New(
 		"usage: event-gateway events tail [-url URL] [-provider P] [-event E] [-from SEQ] [-interval D]",
 	)
-	errTailURL         = errors.New("set EVENT_GATEWAY_URL or -url to a valid HTTP or HTTPS URL")
-	errTailToken       = errors.New("set EVENT_GATEWAY_TOKEN to a gateway read token")
+	errTailURL   = errors.New("set EVENT_GATEWAY_URL or -url to a valid HTTP or HTTPS URL")
+	errTailToken = errors.New("set EVENT_GATEWAY_TOKEN to a gateway read token")
+)
+
+var (
 	errTailUnavailable = errors.New("gateway read API unavailable")
 	errTailRequest     = errors.New("gateway read request failed")
 )
@@ -42,17 +46,21 @@ func runEvents(ctx context.Context, out io.Writer, handler slog.Handler, args []
 	flags := flag.NewFlagSet("events tail", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	address := flags.String("url", os.Getenv(gatewayURLEnv), "gateway URL")
-	provider := flags.String("provider", "", "provider filter")
-	event := flags.String("event", "", "event filter")
+	provider := flags.String(channelProviderKey, "", "provider filter")
+	event := flags.String(channelEventKey, "", "event filter")
 	interval := flags.Duration("interval", time.Second, "poll interval")
-	var cursor *uint64
+
+	var after uint64
+
+	starting := true
+
 	flags.Func("from", "read events after this sequence", func(value string) error {
 		sequence, err := strconv.ParseUint(value, decimal, 64)
 		if err != nil {
 			return errTailUsage
 		}
 
-		cursor = &sequence
+		after, starting = sequence, false
 
 		return nil
 	})
@@ -71,11 +79,14 @@ func runEvents(ctx context.Context, out io.Writer, handler slog.Handler, args []
 		return errTailToken
 	}
 
+	endpoint.Path = "/" + strings.TrimPrefix(endpoint.Path, "/")
 	endpoint = endpoint.JoinPath(eventsPath)
 	query := endpoint.Query()
-	for key, value := range map[string]string{"provider": *provider, "event": *event} {
-		query.Del(key)
-		if value != "" {
+
+	for key, value := range map[string]string{channelProviderKey: *provider, channelEventKey: *event} {
+		if value == "" {
+			query.Del(key)
+		} else {
 			query.Set(key, value)
 		}
 	}
@@ -83,26 +94,24 @@ func runEvents(ctx context.Context, out io.Writer, handler slog.Handler, args []
 	endpoint.RawQuery = query.Encode()
 	tail := eventTail{endpoint: endpoint, token: token, interval: *interval}
 
-	return tail.follow(ctx, out, slog.New(handler), cursor)
+	return tail.follow(ctx, out, slog.New(handler), after, starting)
 }
 
-func (tail eventTail) follow(ctx context.Context, out io.Writer, logger *slog.Logger, from *uint64) error {
-	var after uint64
-	starting, outage := from == nil, false
-	if from != nil {
-		after = *from
-	}
-
+func (tail eventTail) follow(
+	ctx context.Context,
+	out io.Writer,
+	logger *slog.Logger,
+	after uint64,
+	starting bool,
+) error {
+	outage := false
 	encoder := json.NewEncoder(out)
+
 	for {
 		page, err := tail.poll(ctx, after, starting)
-		if ctx.Err() != nil {
-			return nil
-		}
-
 		switch {
 		case errors.Is(err, errTailUnavailable):
-			if !outage {
+			if !outage && ctx.Err() == nil {
 				logger.WarnContext(ctx, err.Error())
 			}
 
@@ -111,19 +120,14 @@ func (tail eventTail) follow(ctx context.Context, out io.Writer, logger *slog.Lo
 			return err
 		default:
 			outage = false
-			if page.Gap != nil {
-				logger.WarnContext(ctx, fmt.Sprintf("missing events %d to %d", page.Gap["from"], page.Gap["to"]))
-			}
 
-			if !starting {
-				for _, event := range page.Events {
-					if encodeErr := encoder.Encode(event); encodeErr != nil {
-						return fmt.Errorf("write event: %w", encodeErr)
-					}
-				}
+			writeErr := page.writeTail(ctx, logger, encoder, starting)
+			if writeErr != nil {
+				return writeErr
 			}
 
 			after = page.LastSeq
+
 			if len(page.Events) == pageLimit {
 				continue
 			}
@@ -139,31 +143,55 @@ func (tail eventTail) follow(ctx context.Context, out io.Writer, logger *slog.Lo
 	}
 }
 
+func (page *eventPage) writeTail(ctx context.Context, logger *slog.Logger, encoder *json.Encoder, starting bool) error {
+	if page.Gap != nil {
+		logger.WarnContext(ctx, fmt.Sprintf("missing events %d to %d", page.Gap["from"], page.Gap["to"]))
+	}
+
+	if starting {
+		return nil
+	}
+
+	for _, event := range page.Events {
+		err := encoder.Encode(event)
+		if err != nil {
+			return fmt.Errorf("write event: %w", err)
+		}
+	}
+
+	return nil
+}
+
 func (tail eventTail) poll(ctx context.Context, after uint64, starting bool) (eventPage, error) {
 	endpoint := *tail.endpoint
 	query := endpoint.Query()
 	query.Set("after", strconv.FormatUint(after, decimal))
+
 	if starting {
 		// Only the unfiltered feed can establish the stream's current end.
-		query.Del("provider")
-		query.Del("event")
+		query.Del(channelProviderKey)
+		query.Del(channelEventKey)
 	}
 
 	endpoint.RawQuery = query.Encode()
+
 	ctx, cancel := context.WithTimeout(ctx, writeTimeout)
 	defer cancel()
 
-	var page eventPage
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint.String(), nil)
-	if err != nil {
-		return page, errTailURL
-	}
+	var (
+		page    eventPage
+		request http.Request
+	)
 
-	request.Header.Set("Authorization", "Bearer "+tail.token)
-	response, err := http.DefaultTransport.RoundTrip(request)
+	request.Method = http.MethodGet
+	request.URL = &endpoint
+	request.Header = http.Header{"Authorization": {"Bearer " + tail.token}}
+
+	response, err := http.DefaultTransport.RoundTrip(request.WithContext(ctx))
 	if err != nil {
 		return page, errTailUnavailable
 	}
+
 	defer func() { _ = response.Body.Close() }()
 
 	switch {
@@ -175,7 +203,8 @@ func (tail eventTail) poll(ctx context.Context, after uint64, starting bool) (ev
 		return page, fmt.Errorf("%w (HTTP %d)", errTailRequest, response.StatusCode)
 	}
 
-	if json.NewDecoder(response.Body).Decode(&page) != nil {
+	decodeErr := json.NewDecoder(response.Body).Decode(&page)
+	if decodeErr != nil {
 		return page, errTailUnavailable
 	}
 
