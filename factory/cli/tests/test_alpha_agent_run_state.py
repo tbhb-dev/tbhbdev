@@ -1,7 +1,5 @@
 """Lifecycle tables use literal file contents, identities, kinds and times."""
 
-from __future__ import annotations
-
 import pytest
 
 from tbhbdev.alpha.agent.decisions import run_state as state

@@ -4,8 +4,6 @@
 
 """Tests for identity payload."""
 
-from __future__ import annotations
-
 from tbhbdev.identity import payload
 lazy from tbhbdev.identity.records import Json
 

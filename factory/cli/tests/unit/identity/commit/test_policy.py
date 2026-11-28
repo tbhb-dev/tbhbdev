@@ -4,8 +4,6 @@
 
 """Tests for identity commit policy."""
 
-from __future__ import annotations
-
 import pytest
 
 from tbhbdev.identity.commit import policy as commit_policy
