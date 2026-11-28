@@ -13,7 +13,7 @@ lazy from test_admin_request import Fake
 
 from tbhbdev.admin import command as admin
 from tbhbdev.admin.audit import RefusedError
-from tbhbdev.alpha import gh_app_args
+from tbhbdev.gh_app import args as gh_app_args
 lazy from tbhbdev.admin import request
 
 fake = admin_fake

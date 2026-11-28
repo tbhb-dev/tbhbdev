@@ -25,14 +25,15 @@ import os
 import sys
 
 from tbhbdev import secrets
-from tbhbdev.alpha import gh_app_runtime, gh_app_signing
-from tbhbdev.alpha.gh_app_api import (
+from tbhbdev.gh_app import runtime as gh_app_runtime
+from tbhbdev.gh_app import signing as gh_app_signing
+from tbhbdev.gh_app.api import (
     InstallationMissingError,
     Minted,
     exchange_token,
     token_body,
 )
-from tbhbdev.alpha.gh_app_args import (
+from tbhbdev.gh_app.args import (
     USAGE,
     Args,
     HelpRequestedError,
@@ -40,13 +41,13 @@ from tbhbdev.alpha.gh_app_args import (
     parse_args,
     split_repo,
 )
-from tbhbdev.alpha.gh_app_runtime import (
+from tbhbdev.gh_app.runtime import (
     RUN_ENV,
     Env,
     GhAppError,
     Reader,
 )
-from tbhbdev.alpha.gh_app_state import (
+from tbhbdev.gh_app.state import (
     EXPIRES_FILE,
     HOSTS_FILE,
     cooldown_message,
