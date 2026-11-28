@@ -29,6 +29,7 @@ from tbhbdev.alpha.pull_request.attribution import description, live_pr, pr_trai
 from tbhbdev.alpha.pull_request.checks import checks
 from tbhbdev.alpha.pull_request.delete_branch import delete_pr_branch
 from tbhbdev.alpha.pull_request.hook import hook
+from tbhbdev.alpha.pull_request.loop import loop
 from tbhbdev.alpha.pull_request.metadata import gh_args, target_of_pr
 from tbhbdev.alpha.pull_request.prose import LINTERS
 from tbhbdev.alpha.pull_request.ready import ready
@@ -128,6 +129,8 @@ def main(
         return hook(args.harness)
     if args.command == "rerun":
         return (rerun_stuck if args.stuck else rerun)(args.pr)
+    if args.command == "loop":
+        return loop(args.repo, args.pr)
     by_pr = {
         "delete-branch": delete_pr_branch,
         "checks": checks,
