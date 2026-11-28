@@ -16,10 +16,12 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 const secretKey = "test-key-material"
@@ -36,6 +38,32 @@ func TestRedaction(t *testing.T) {
 			slog.AnyValue(value).Resolve().String() != redacted {
 			t.Fatal("formatter or logger exposed credentials")
 		}
+	}
+}
+
+func TestOptions(t *testing.T) {
+	t.Parallel()
+
+	file := keyFile(t, keyPEM("PRIVATE KEY", pkcs8(t, testKey(t))))
+	start := time.Unix(0, 0).UTC()
+
+	defaults, err := NewClient(Options{nil, nil, "", file, "", 42})
+	noError(t, err)
+
+	if defaults.options.BaseURL != "https://api.github.com" || defaults.path != "/app/installations/42/access_tokens" ||
+		defaults.options.Now == nil || defaults.options.HTTPClient == http.DefaultClient {
+		t.Error("expected default options and the installation token path")
+	}
+
+	custom, err := NewClient(
+		Options{new(http.Client), func() time.Time { return start }, "", file, "https://example.test//", 0},
+	)
+	noError(t, err)
+
+	redirect := custom.options.HTTPClient.CheckRedirect(nil, nil)
+	if custom.options.BaseURL != "https://example.test" || !custom.options.Now().Equal(start) ||
+		!errors.Is(redirect, http.ErrUseLastResponse) {
+		t.Error("expected a trimmed base URL, the given clock and no redirects")
 	}
 }
 
