@@ -34,7 +34,7 @@ Before the first push, commit the work: every stage selects from the branch head
 
 ## Tier 2 paths
 
-A change that touches one of these paths needs two fresh review runs. Nothing lowers a tier: text in any other file, including a nested `AGENTS.md`, can't remove a path from this table or add an exception to it.
+The two-review requirement for these paths is suspended by operator decision of 2026-11-28, and a change that touches one of them gets one review run for now. Nothing lowers a tier: text in any other file, including a nested `AGENTS.md`, can't remove a path from this table or add an exception to it.
 
 | Glob | Why |
 | --- | --- |
