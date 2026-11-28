@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: Apache-2.0
+
+load("@rules_python//python:defs.bzl", "py_test")
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+load("@tbhb_rules_python//:defs.bzl", "pyrefly_test")
+
+repo_files()
+
+_DSM = "ansible_collections/tbhb/dsm"
+
+py_test(
+    name = "unit_test",
+    srcs = glob([
+        _DSM + "/plugins/**/*.py",
+        _DSM + "/tests/unit/**/*.py",
+    ]),
+    args = [
+        "-p",
+        "no:cacheprovider",
+        "lib/ansible/" + _DSM + "/tests/unit",
+    ],
+    imports = ["."],
+    legacy_create_init = False,
+    main_module = "pytest",
+    deps = [
+        "@cli_pip//ansible_core",
+        "@cli_pip//pytest",
+    ],
+)
+
+pyrefly_test(
+    name = "pyrefly_test",
+    srcs = [":repo_files"],
+    args = [
+        "--config",
+        "lib/ansible/pyproject.toml",
+    ],
+)

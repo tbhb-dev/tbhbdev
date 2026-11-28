@@ -1,5 +1,4 @@
 ---
-ops_tbhbdev_uv_version: "0.13.6"
 # The full commit of tbhb-dev/tools that `uv tool install` builds. A different
 # value reinstalls tbhbdev at that commit.
 ops_tbhbdev_commit: 3bf88eef651da2b8a56b3c7fd82ffc9032828c84

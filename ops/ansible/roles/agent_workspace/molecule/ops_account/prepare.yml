@@ -18,6 +18,7 @@
       loop:
         - /home/ops/.local/bin
         - /home/ops/fixture/tbhbdev
+        - /home/ops/fixture/no-mise
         - "{{ ['/home/ops/.config', 'tbhbdev', 'secrets'] | join('/') }}"
     - name: Install command fixtures
       ansible.builtin.copy:
@@ -26,6 +27,19 @@
         owner: ops
         mode: '0700'
       loop: [uv, mise]
+    # The existing uv answers 0.13.8; the role must replace it with the repository pin.
+    - name: Stage uv for the mise fixture
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../default/files/uv"
+        dest: /home/ops/fixture/uv
+        owner: ops
+        mode: '0700'
+    - name: Stage a 0.13.8 uv on a PATH that has no mise
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../default/files/uv"
+        dest: /home/ops/fixture/no-mise/uv
+        owner: ops
+        mode: '0700'
     - name: Install the isolated secrets fixture
       ansible.builtin.copy:
         dest: /home/ops/fixture/tbhbdev/secrets.py
