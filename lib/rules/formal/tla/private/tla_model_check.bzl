@@ -8,9 +8,6 @@ load("@tbhb_rules//shell:defs.bzl", "SHELL_ATTRS", "SHELL_TOOLCHAINS", "shell_ex
 
 visibility(["//"])
 
-# The exit statuses TLC ends with, by what it found.
-_EXPECTED = ["ok", "invariant", "property"]
-
 def _java(ctx):
     # Run the actual launcher beside its runtime libraries, rather than the
     # hub symlink. Keep the entire runtime in action inputs and runfiles.
@@ -21,8 +18,6 @@ def _java(ctx):
     fail("the JRE hub must include bin/java and its runtime tree")
 
 def _model_check_impl(ctx):
-    if ctx.attr.violates and ctx.attr.expect == "ok":
-        fail("violates names what TLC must report, so it needs expect = \"invariant\" or \"property\"")
     java, runtime = _java(ctx)
     sources = [ctx.file.spec, ctx.file.config] + ctx.files.modules
     script = ctx.actions.declare_file(ctx.label.name + ".sh")
@@ -50,7 +45,7 @@ _tla_model_check_test = rule(
     toolchains = SHELL_TOOLCHAINS,
     attrs = SHELL_ATTRS | {
         "config": attr.label(allow_single_file = [".cfg"], mandatory = True),
-        "expect": attr.string(mandatory = True, values = _EXPECTED),
+        "expect": attr.string(mandatory = True, values = ["ok", "invariant", "property"]),
         "modules": attr.label_list(allow_files = [".tla"]),
         "spec": attr.label(allow_single_file = [".tla"], mandatory = True),
         "violates": attr.string(),
@@ -93,10 +88,6 @@ def tla_model_check_test(name, spec, config, modules = [], expect = "ok", violat
             Not allowed with expect = "ok".
         **kwargs: Common test attributes, including tags and visibility.
     """
-    if expect not in _EXPECTED:
-        fail("expect must be one of {}, got {}".format(_EXPECTED, repr(expect)))
-    if violates != None and not violates:
-        fail("violates must name an invariant or property")
     if violates and expect == "ok":
         fail("violates needs expect = \"invariant\" or \"property\": a model that holds reports no violation")
     _tla_model_check_test(

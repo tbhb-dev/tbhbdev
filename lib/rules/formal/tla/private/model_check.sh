@@ -26,10 +26,6 @@ case $expect in
 ok) want=0 ;;
 invariant) want=12 ;;
 property) want=13 ;;
-*)
-  echo "tla_model_check_test: error: unknown expectation: $expect" >&2
-  exit 2
-  ;;
 esac
 
 status=0
