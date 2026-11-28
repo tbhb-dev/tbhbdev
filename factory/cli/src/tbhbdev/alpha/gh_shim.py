@@ -84,9 +84,9 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from tbhbdev import userconfig
-from tbhbdev.alpha.gh_app_runtime import RUN_ENV
 from tbhbdev.alpha.guard.gh_poll.decision import POLL_REASON
 from tbhbdev.alpha.repo import git
+from tbhbdev.gh_app.runtime import RUN_ENV
 from tbhbdev.identity.commit.policy import AGENT_EMAIL
 from tbhbdev.identity.storage import locked, write_private_json
 

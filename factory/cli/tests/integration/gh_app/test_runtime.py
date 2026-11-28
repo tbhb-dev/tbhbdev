@@ -9,10 +9,8 @@ from pathlib import Path
 import pytest
 
 from tbhbdev import secrets
-from tbhbdev.alpha import (
-    gh_app_runtime,
-)
 from tbhbdev.alpha.agent import host_tools
+from tbhbdev.gh_app import runtime as gh_app_runtime
 
 
 def test_state_root() -> None:

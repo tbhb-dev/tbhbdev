@@ -15,7 +15,8 @@ import httpx2
 from tbhbdev import github_tls, secrets
 from tbhbdev.admin import approvals, policy, policy_paths
 from tbhbdev.admin.audit import Audit, RefusedError, record
-from tbhbdev.alpha import gh_app_api, gh_app_runtime
+from tbhbdev.gh_app import api as gh_app_api
+from tbhbdev.gh_app import runtime as gh_app_runtime
 
 MAX_RESPONSE = 1024 * 1024
 HTTP_OK = 200

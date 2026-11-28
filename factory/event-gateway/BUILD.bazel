@@ -35,6 +35,8 @@ GO_TARGETS = [
     "//factory/event-gateway/cmd/workflow-worker",
     "//factory/event-gateway/cmd/workflow-worker:workflow-worker_test",
     "//factory/event-gateway/deploy:deploy_test",
+    "//factory/event-gateway/internal/compact",
+    "//factory/event-gateway/internal/compact:compact_test",
     "//factory/event-gateway/internal/devserver",
     "//factory/event-gateway/internal/eventfields",
     "//factory/event-gateway/internal/eventfields:eventfields_test",
