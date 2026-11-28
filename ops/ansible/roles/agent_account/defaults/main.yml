@@ -5,6 +5,11 @@ agent_account_keys: []
 agent_account_bazel_disk_cache_max_size: 50G
 agent_account_bazel_disk_cache_max_age: 7d
 agent_account_bazel_resource_fraction: '.25'
+# Per-host Bazel limits, in MB and jobs, for hosts where a resident virtual
+# machine takes part of the memory. Empty renders nothing; both must be set to
+# render the host-memory-limits block. Inventory supplies the values.
+agent_account_bazel_memory_mb: ''
+agent_account_bazel_jobs: ''
 # Enables the read-only remote cache block in ~/.bazelrc and installs its
 # credential helper under ~/.config/bazel-cache/. The token file is placed
 # separately before turning this on.

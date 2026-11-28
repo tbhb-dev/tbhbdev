@@ -36,6 +36,8 @@ Set `agent_account_bazel_resource_fraction` to change the default fraction of `.
 
 Set `agent_account_bazel_remote_cache` to `true` to append the shared remote cache block to `~/.bazelrc` and install the credential helper at `~/.config/bazel-cache/credential-helper` with mode `0700`. The block keeps uploads off with `--noremote_upload_local_results`, and because this role doesn't write the secret, place the mode `0600` token file at `~/.config/bazel-cache/token` before enabling the variable.
 
+Operators put per-host `agent_account_bazel_memory_mb` and `agent_account_bazel_jobs` values in inventory, and the role then renders a `host-memory-limits` block after the cache lines. It renders the block only when both are set, and ignores one set alone.
+
 ## Tests
 
 Molecule runs scenarios for a fresh account, migration of an existing account, a user ID clash, and a group ID clash. The existing-account scenario checks that check mode preserves the fixture, convergence migrates it, a repeat run leaves the account unchanged, outside paths and symlink targets keep their old groups, and a shared `devel` group survives. It also checks the rendered Bazel settings and the disk cache directory's ownership and mode.
