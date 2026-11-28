@@ -1377,6 +1377,7 @@ filegroup(
         "//factory/cli/tests/unit/alpha/guard:package_files",
         "//factory/cli/tests/unit/alpha/host:package_files",
         "//factory/cli/tests/unit/alpha/pull_request:package_files",
+        "//factory/cli/tests/unit/bazel:package_files",
         "//factory/cli/tests/unit/build_launch:package_files",
         "//factory/cli/tests/unit/identity:package_files",
         "//factory/cli/tests/unit/install:package_files",
