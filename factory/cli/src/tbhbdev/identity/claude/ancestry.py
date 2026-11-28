@@ -3,8 +3,6 @@
 
 """Read the process ancestry of a Claude command."""
 
-from __future__ import annotations
-
 import os
 from pathlib import Path
 

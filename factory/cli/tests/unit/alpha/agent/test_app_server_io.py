@@ -1,7 +1,5 @@
 """Exercise the run host's steering relay with fake app-server streams."""
 
-from __future__ import annotations
-
 import asyncio
 import io
 import json

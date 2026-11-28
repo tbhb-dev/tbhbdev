@@ -1,7 +1,5 @@
 """The forced-command protocol uses only disposable state and fake accounts."""
 
-from __future__ import annotations
-
 import io
 import json
 import os

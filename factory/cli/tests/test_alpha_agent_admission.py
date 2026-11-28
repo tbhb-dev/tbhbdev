@@ -1,7 +1,5 @@
 """Host admission uses actual leases under an isolated state directory."""
 
-from __future__ import annotations
-
 import errno
 import os
 import pwd

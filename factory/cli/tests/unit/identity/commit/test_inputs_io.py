@@ -3,8 +3,6 @@
 
 """Tests for identity commit inputs."""
 
-from __future__ import annotations
-
 import json
 import os
 lazy from pathlib import Path

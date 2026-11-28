@@ -4,8 +4,6 @@ conftest.py points XDG_CONFIG_HOME at the test's scratch directory, so no
 test reads the real user config.
 """
 
-from __future__ import annotations
-
 import tomllib
 from typing import TYPE_CHECKING
 

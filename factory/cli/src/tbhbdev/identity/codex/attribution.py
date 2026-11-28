@@ -3,8 +3,6 @@
 
 """Resolve the identities of committing Codex threads."""
 
-from __future__ import annotations
-
 lazy from collections.abc import Mapping
 
 from tbhbdev.identity.codex.payload import codex_ident

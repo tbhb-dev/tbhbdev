@@ -1,7 +1,5 @@
 """Agent config parsing is a table over literal values, with no file read."""
 
-from __future__ import annotations
-
 import copy
 import dataclasses
 from typing import cast

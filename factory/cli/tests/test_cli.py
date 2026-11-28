@@ -1,7 +1,5 @@
 """Tests for the `tbhbdev` command's dispatch to its tools."""
 
-from __future__ import annotations
-
 import subprocess
 import sys
 from typing import TYPE_CHECKING

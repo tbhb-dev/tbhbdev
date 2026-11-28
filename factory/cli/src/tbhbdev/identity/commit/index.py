@@ -3,8 +3,6 @@
 
 """Parse the Git index snapshot used for attribution."""
 
-from __future__ import annotations
-
 
 def index_blobs(output: str) -> dict[str, str]:
     """Stage-zero Git index entries keyed by path."""

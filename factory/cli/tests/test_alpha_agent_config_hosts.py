@@ -1,7 +1,5 @@
 """Agent config `[[host]]` entries, the host limits and the sandbox host options."""
 
-from __future__ import annotations
-
 import copy
 from typing import cast
 

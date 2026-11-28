@@ -1,7 +1,5 @@
 """Parse an already gathered analytics table without reading configuration."""
 
-from __future__ import annotations
-
 from dataclasses import fields
 from itertools import combinations
 from typing import TYPE_CHECKING

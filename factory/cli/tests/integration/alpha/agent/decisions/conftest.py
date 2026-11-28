@@ -1,7 +1,5 @@
 """Isolate the run state and executable paths for remote script tests."""
 
-from __future__ import annotations
-
 lazy from pathlib import Path
 
 import pytest

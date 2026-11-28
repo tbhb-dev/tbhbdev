@@ -1,7 +1,5 @@
 """Tests for the fakes in conftest.py."""
 
-from __future__ import annotations
-
 import os
 import shutil
 import subprocess

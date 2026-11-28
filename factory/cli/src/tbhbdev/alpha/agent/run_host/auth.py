@@ -1,7 +1,5 @@
 """Recover refreshed Codex credentials and stop the signing agent."""
 
-from __future__ import annotations
-
 import shutil
 from contextlib import suppress
 from datetime import UTC, datetime, timedelta

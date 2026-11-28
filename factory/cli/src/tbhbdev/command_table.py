@@ -3,8 +3,6 @@
 
 """Lazy mapping from command names to entry-point callables."""
 
-from __future__ import annotations
-
 from collections.abc import MutableMapping
 from typing import override
 lazy from collections.abc import Callable, Iterator, Mapping

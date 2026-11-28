@@ -3,8 +3,6 @@
 
 """Parse Claude hook payloads and Bash edit reports."""
 
-from __future__ import annotations
-
 import re
 from typing import cast
 
