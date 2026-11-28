@@ -95,7 +95,7 @@ COMMAND_MODULES = {
     "gh-shim": ("tbhbdev.alpha.gh_shim", "main"),
     "agent-env": ("tbhbdev.alpha.gh_shim", "agent_env"),
     "pr": ("tbhbdev.alpha.pull_request.command", "main"),
-    "review": ("tbhbdev.alpha.review", "main"),
+    "review": ("tbhbdev.review.review", "main"),
     "issue": ("tbhbdev.alpha.close", "main"),
     "gh-app": ("tbhbdev.gh_app.command", "main"),
     "repo": ("tbhbdev.alpha.repo_bootstrap", "main"),

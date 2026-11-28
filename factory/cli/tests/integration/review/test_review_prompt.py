@@ -11,13 +11,13 @@ import pytest
 from cue_fixtures import review_cue as review_cue  # noqa: PLC0414
 
 from tbhbdev import content_review
-from tbhbdev.alpha import review_doc, review_prompt
-from tbhbdev.alpha.review_doc import ReviewError
+from tbhbdev.review import review_doc, review_prompt
+from tbhbdev.review.review_doc import ReviewError
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from tbhbdev.alpha.review_doc import Tier, Variant
+    from tbhbdev.review.review_doc import Tier, Variant
 
 HEAD = "192837465a" * 4
 BASE_REVIEWED = "b52a076891" * 4
@@ -41,7 +41,7 @@ LENSES = {
 
 def _resource(name: str) -> str:
     return (
-        files("tbhbdev.alpha")
+        files("tbhbdev.review")
         .joinpath("review_prompt_data", f"{name}.txt")
         .read_text(encoding="utf-8")
     )
@@ -153,7 +153,7 @@ def test_installed_lens_ids() -> None:
 def test_archive_preserves_resource_names_and_encoding(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    package = files("tbhbdev.alpha")
+    package = files("tbhbdev.review")
     archive_path = tmp_path / "resources.zip"
     with zipfile.ZipFile(archive_path, "w") as archive:
         for item in package.joinpath("review_prompt_data").iterdir():
@@ -167,7 +167,7 @@ def test_archive_preserves_resource_names_and_encoding(
     with zipfile.ZipFile(archive_path) as archive:
 
         def package_files(package_name: str) -> zipfile.Path:
-            assert package_name == "tbhbdev.alpha"
+            assert package_name == "tbhbdev.review"
             return zipfile.Path(archive)
 
         read_text = zipfile.Path.read_text

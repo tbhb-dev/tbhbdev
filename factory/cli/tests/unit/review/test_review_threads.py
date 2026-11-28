@@ -1,10 +1,10 @@
 """Tests for listing and changing pull request review threads."""
 
 import pytest
-from test_alpha_review_doc import FakeApi
+from integration.review.test_review_doc import FakeApi
 
-from tbhbdev.alpha import review, review_threads
 from tbhbdev.alpha.pull_request import repository as pr_repository
+from tbhbdev.review import review, review_threads
 
 REPO = "tbhb-dev/tbhbdev"
 NUMBER = 7

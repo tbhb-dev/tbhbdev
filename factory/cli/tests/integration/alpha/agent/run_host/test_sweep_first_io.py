@@ -125,7 +125,6 @@ def test_a_slot_full_launch_sweeps_once_and_is_refused(
     run = make_run(tmp_path, max_concurrent_runs=1)
     with admission.reserve(admission.ROOT, run.host, run.request.profile, 3):
         harness = Harness(monkeypatch)
-        with pytest.raises(admission.SlotFullError):
-            execution.execute(run, "brief")
+        assert execution.execute(run, "brief") == 200
     assert harness.events == ["sweep", "reserve"]
-    assert log(run) == ""
+    assert "no agent slot available" in log(run)

@@ -14,7 +14,6 @@ from typing import TYPE_CHECKING, cast
 import httpx2
 
 from tbhbdev import github_tls
-from tbhbdev.alpha import review, review_doc
 from tbhbdev.alpha.agent import credentials, runfiles
 from tbhbdev.alpha.agent.decisions import repo
 from tbhbdev.alpha.agent.decisions import request as requests
@@ -27,6 +26,7 @@ from tbhbdev.identity import models as identity_models
 from tbhbdev.identity import records as identity_records
 from tbhbdev.identity import trailers as identity_trailers
 from tbhbdev.identity.commit import grammar as identity_commit_grammar
+from tbhbdev.review import review, review_doc
 
 if TYPE_CHECKING:
     from tbhbdev.alpha.agent.run_host.state import Prepared, Run

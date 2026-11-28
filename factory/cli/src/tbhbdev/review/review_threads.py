@@ -5,12 +5,12 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING, TypedDict, cast
 
-from tbhbdev.alpha.review_doc import ReviewError
+from tbhbdev.review.review_doc import ReviewError
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-    from tbhbdev.alpha.review_doc import Api
+    from tbhbdev.review.review_doc import Api
 
 THREADS = """\
 query($owner: String!, $repo: String!, $pr: Int!, $after: String) {
