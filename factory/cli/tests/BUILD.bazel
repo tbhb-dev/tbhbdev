@@ -682,6 +682,15 @@ cli_py_test(
 )
 
 cli_py_test(
+    name = "test_alpha_pr_loop_behind",
+    srcs = ["test_alpha_pr_loop_behind.py"],
+    deps = [
+        ":conftest",
+        "//factory/cli/src/tbhbdev/alpha:pr_loop_behind",
+    ],
+)
+
+cli_py_test(
     name = "test_alpha_pr_loop_decide",
     srcs = ["test_alpha_pr_loop_decide.py"],
     deps = [
