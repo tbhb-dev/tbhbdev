@@ -2,7 +2,7 @@
 
 import pytest
 
-from tbhbdev.alpha import build_overlap as bo
+from tbhbdev.build_launch import overlap as bo
 
 
 def test_parse_touches_strips_backticks_and_commas() -> None:
