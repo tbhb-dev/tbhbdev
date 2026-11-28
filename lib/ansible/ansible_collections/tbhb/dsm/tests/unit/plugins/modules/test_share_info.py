@@ -4,10 +4,37 @@
 from __future__ import annotations
 
 from ansible_collections.tbhb.dsm.plugins.modules import share_info
-from ansible_collections.tbhb.dsm.tests.unit.conftest import (
-    SHARES_REPLY,
-    permission_reply,
-)
+
+SHARES_REPLY = {
+    "success": True,
+    "data": {
+        "total": 2,
+        "shares": [
+            {
+                "name": "projects",
+                "desc": "Project files",
+                "vol_path": "/volume1",
+                "uuid": "uuid-1",
+                "is_usb_share": False,
+            },
+            {
+                "name": "archive",
+                "desc": "",
+                "vol_path": "/volume2",
+                "uuid": "uuid-2",
+                "is_usb_share": False,
+            },
+        ],
+    },
+}
+
+
+def permission_reply(items, total=None):
+    return {
+        "success": True,
+        "data": {"items": items, "total": len(items) if total is None else total},
+    }
+
 
 USER_ITEMS = [
     {

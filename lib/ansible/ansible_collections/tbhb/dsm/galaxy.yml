@@ -12,8 +12,8 @@ description: >-
   Read-only modules for Synology DSM that run synowebapi on the managed node.
 license:
   - Apache-2.0
-repository: https://github.com/tbhb-dev/ansible
-issues: https://github.com/tbhb-dev/ansible/issues
+repository: https://github.com/tbhb-dev/tbhbdev
+issues: https://github.com/tbhb-dev/tbhbdev/issues
 tags:
   - synology
   - dsm

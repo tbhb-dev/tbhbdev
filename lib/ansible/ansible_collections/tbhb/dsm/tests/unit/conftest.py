@@ -71,52 +71,6 @@ MEMBERS = {
         },
     },
 }
-SHARES_REPLY = {
-    "success": True,
-    "data": {
-        "total": 2,
-        "shares": [
-            {
-                "name": "projects",
-                "desc": "Project files",
-                "vol_path": "/volume1",
-                "uuid": "uuid-1",
-                "is_usb_share": False,
-            },
-            {
-                "name": "archive",
-                "desc": "",
-                "vol_path": "/volume2",
-                "uuid": "uuid-2",
-                "is_usb_share": False,
-            },
-        ],
-    },
-}
-QUOTA_REPLY = {
-    "success": True,
-    "data": {
-        "user_quota": [
-            {
-                "volume": "/volume1",
-                "quota_status": "normal",
-                "deduped": False,
-                "support_share_quota": True,
-                "shares": [
-                    {"name": "projects", "description": "Project files", "quota": 1024},
-                    {"name": "archive", "description": "", "quota": 0},
-                ],
-            }
-        ]
-    },
-}
-
-
-def permission_reply(items, total=None):
-    return {
-        "success": True,
-        "data": {"items": items, "total": len(items) if total is None else total},
-    }
 
 
 class FakeDsm:

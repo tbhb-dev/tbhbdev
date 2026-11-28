@@ -646,6 +646,7 @@ synctest
 synoacltool
 synoshare
 synouser
+synowebapi
 sysctls
 syslimits
 sysrq

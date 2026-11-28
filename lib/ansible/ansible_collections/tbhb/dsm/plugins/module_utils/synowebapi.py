@@ -12,6 +12,10 @@ from __future__ import annotations
 
 import json
 import re
+from typing import TYPE_CHECKING, NoReturn
+
+if TYPE_CHECKING:
+    from ansible.module_utils.basic import AnsibleModule
 
 DEFAULT_BINARY = "synowebapi"
 # DSM keeps its command line tools here, which a non-login shell may not have
@@ -164,7 +168,7 @@ class SynoWebApi:
         return parse_reply(api, method, stdout)
 
 
-def fail_json_from_error(module, exc):
+def fail_json_from_error(module: AnsibleModule, exc: SynoWebApiError) -> NoReturn:
     """Fail the module with a message, plus the DSM error code when there is one."""
     details = {}
     if isinstance(exc, SynoWebApiApiError):

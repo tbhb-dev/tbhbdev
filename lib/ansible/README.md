@@ -1,19 +1,9 @@
-# ansible
+# Ansible collections
 
-Ansible collections for UniFi and Synology DSM, published under the `tbhb` namespace. Each collection is `tbhb.<collection>`, and its modules are `tbhb.<collection>.<module>`.
+The [`tbhb.dsm` collection](ansible_collections/tbhb/dsm/README.md) provides read-only Ansible modules for Synology DiskStation Manager (DSM). Its unit tests use simulated API replies and run without a storage appliance.
 
-The modules are tested against fake APIs, so the tests run offline and need no controller or NAS.
+Run the collection checks from the repository root.
 
-## Collections
-
-| Collection | Modules |
-| --- | --- |
-| `tbhb.dsm` | `user_info`, `group_info`, `share_info`, `share_quota_info` |
-
-`tbhb.dsm` reads Synology DSM state by running `synowebapi --exec` on the NAS. It lives in `ansible_collections/tbhb/dsm/`, because `ansible-test` needs that path. See its README for the options and requirements.
-
-Continuous integration runs `ansible-test sanity` and `ansible-test units` on every pull request.
-
-## License
-
-Apache-2.0. See `LICENSE`.
+```sh
+bazelisk test --config=ci //lib/ansible/...
+```

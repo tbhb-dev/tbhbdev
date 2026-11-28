@@ -4,7 +4,24 @@
 from __future__ import annotations
 
 from ansible_collections.tbhb.dsm.plugins.modules import share_quota_info
-from ansible_collections.tbhb.dsm.tests.unit.conftest import QUOTA_REPLY
+
+QUOTA_REPLY = {
+    "success": True,
+    "data": {
+        "user_quota": [
+            {
+                "volume": "/volume1",
+                "quota_status": "normal",
+                "deduped": False,
+                "support_share_quota": True,
+                "shares": [
+                    {"name": "projects", "description": "Project files", "quota": 1024},
+                    {"name": "archive", "description": "", "quota": 0},
+                ],
+            }
+        ]
+    },
+}
 
 
 def test_reads_user_quota(fake_dsm, run_module):
