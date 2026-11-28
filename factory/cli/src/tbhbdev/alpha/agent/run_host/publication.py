@@ -28,6 +28,10 @@ NO_PR = 11
 NO_PUSH_MOVED = 12
 
 
+SLOT_FULL = 200
+REVIEW_RESERVE = 201
+
+
 def post_review(run: Run, prepared: Prepared) -> int:
     if run.files.uncertain:
         run.files.write("log", "review not posted: harness shutdown unconfirmed\n")

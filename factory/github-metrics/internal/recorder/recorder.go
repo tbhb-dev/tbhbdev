@@ -79,6 +79,7 @@ type Recorder struct {
 	ciJobFailures                        metric.Int64Counter
 	cycleTime, ciJobQueue, ciJobRun      metric.Float64Histogram
 	mainRed                              metric.Int64Gauge
+	review                               reviewInstruments
 	ledger                               Ledger
 	log                                  *slog.Logger
 	now                                  func() time.Time
@@ -164,6 +165,11 @@ func New(meter metric.Meter, ledger Ledger, log *slog.Logger) (*Recorder, error)
 	}
 
 	err := recorder.setupDurations(meter)
+	if err != nil {
+		return nil, err
+	}
+
+	err = recorder.setupReviewInstruments(meter)
 	if err != nil {
 		return nil, err
 	}
@@ -589,24 +595,13 @@ func (r *Recorder) milestone(
 	when time.Time,
 	record func(),
 ) (Result, error) {
-	var skip Result
+	skip, err := r.checkEligibility(when, closed.Repair)
+	if err != nil {
+		return "", err
+	}
 
-	switch {
-	case r.now().Sub(when) >= maxAge || !when.After(r.ledger.Created()):
-		skip = ResultTooOld
-	case closed.Repair:
-		floor, err := r.ledger.RepairFloor()
-		if err != nil {
-			return "", fmt.Errorf("read repair floor: %w", err)
-		}
-
-		if !when.After(floor) {
-			if name == milestoneMerged {
-				return ResultPreFloor, nil
-			}
-
-			skip = ResultPreFloor
-		}
+	if skip == ResultPreFloor && name == milestoneMerged {
+		return ResultPreFloor, nil
 	}
 
 	claimed, err := r.ledger.ClaimMilestone(closed.NodeID + "\x00" + name)

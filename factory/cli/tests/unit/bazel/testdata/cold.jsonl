@@ -1,0 +1,4 @@
+{"started":{"command":"build"}}
+{"structuredCommandLine":{"commandLineLabel":"original","sections":[{"sectionLabel":"residual","chunkList":{"chunk":["//...","-//factory/experimental/..."]}}]}}
+{"finished":{"exitCode":{"name":"SUCCESS"}}}
+{"buildMetrics":{"actionSummary":{"actionsExecuted":"12","actionCacheStatistics":{"misses":12}},"timingMetrics":{"wallTimeInMs":"810","analysisPhaseTimeInMs":"430","executionPhaseTimeInMs":"290"}}}

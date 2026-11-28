@@ -1,0 +1,3 @@
+{"started":{"command":"build"}}
+{"structuredCommandLine":{"commandLineLabel":"original","sections":[{"sectionLabel":"residual","chunkList":{"chunk":["//factory:broken"]}}]}}
+{"finished":{"exitCode":{"name":"BUILD_FAILURE","code":1}}}
