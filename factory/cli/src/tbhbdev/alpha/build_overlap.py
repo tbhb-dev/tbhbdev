@@ -1,8 +1,11 @@
 """Refuse a build when an open pull request changes a file it touches."""
 
 import re
-from collections.abc import Collection, Mapping
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Collection, Mapping
 
 type Overlap = tuple[int, str, list[str]]
 
@@ -36,15 +39,18 @@ def parse_touches(brief_text: str) -> list[str]:
     """Read the paths on the first line that starts with `Touches:`."""
     found = _TOUCHES.search(brief_text)
     if found is None:
-        raise ValueError("brief has no line starting with 'Touches:'")
+        msg = "brief has no line starting with 'Touches:'"
+        raise ValueError(msg)
     line = found.group(1)
     note = _NOTE.search(line)
     if note is not None:
-        raise ValueError(f"Touches line has text that is not a path: {note.group()}")
+        msg = f"Touches line has text that is not a path: {note.group()}"
+        raise ValueError(msg)
     tokens = line.replace("`", "").replace(",", " ").split()
     for token in tokens:
         if _PATH.fullmatch(token) is None:
-            raise ValueError(f"Touches line has text that is not a path: {token}")
+            msg = f"Touches line has text that is not a path: {token}"
+            raise ValueError(msg)
     return tokens
 
 
