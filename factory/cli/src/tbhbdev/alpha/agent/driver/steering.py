@@ -1,7 +1,5 @@
 """Send a validated message to the recorded run."""
 
-from __future__ import annotations
-
 from typing import TYPE_CHECKING
 
 from tbhbdev.alpha.agent import transport

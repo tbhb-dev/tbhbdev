@@ -5,8 +5,6 @@ the default git host. The clone is `Code/<git host>/<org>/<repo>`. Nothing here
 checks that the clone exists.
 """
 
-from __future__ import annotations
-
 import re
 from typing import TYPE_CHECKING
 

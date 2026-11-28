@@ -3,8 +3,6 @@
 
 """Select stampable Markdown documents from the staged diff."""
 
-from __future__ import annotations
-
 from pathlib import PurePosixPath
 
 BARE_DOCS = {"AGENTS.md", "CLAUDE.md", "index.md", "log.md"}

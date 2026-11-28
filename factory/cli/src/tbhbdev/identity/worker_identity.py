@@ -5,8 +5,6 @@ with no tmux pane counts as the worker only when an ancestor process runs that
 executable. Any lookup failure or loop means no match.
 """
 
-from __future__ import annotations
-
 import argparse
 import ctypes
 import os

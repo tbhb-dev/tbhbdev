@@ -1,7 +1,5 @@
 """Sanitize and label failures during run preparation."""
 
-from __future__ import annotations
-
 import os
 import re
 import subprocess  # nosec B404

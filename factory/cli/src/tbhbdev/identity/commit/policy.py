@@ -3,8 +3,6 @@
 
 """Define Git identities and the session rules for agent commits."""
 
-from __future__ import annotations
-
 import re
 
 from tbhbdev.identity.trailers import KEY_GEN

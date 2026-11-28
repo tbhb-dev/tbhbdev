@@ -10,8 +10,6 @@ command-line guard (``guard_git_hooks``) refuses plain force, and this hook
 logs ``old -> new`` on stderr for every rewrite it allows.
 """
 
-from __future__ import annotations
-
 import os
 import re
 import subprocess  # nosec B404

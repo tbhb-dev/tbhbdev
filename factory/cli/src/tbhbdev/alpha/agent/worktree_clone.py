@@ -1,7 +1,5 @@
 """Create a standalone run clone and prepare its Git metadata."""
 
-from __future__ import annotations
-
 lazy from pathlib import Path
 
 from tbhbdev.alpha.agent import gh_refresh, worktree_git

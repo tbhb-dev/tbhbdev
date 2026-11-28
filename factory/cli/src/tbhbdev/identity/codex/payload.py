@@ -3,8 +3,6 @@
 
 """Parse Codex patch calls and rollout metadata."""
 
-from __future__ import annotations
-
 import re
 lazy from collections.abc import Mapping
 

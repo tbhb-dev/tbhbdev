@@ -1,7 +1,5 @@
 """Install and verify the Git hooks for a run clone."""
 
-from __future__ import annotations
-
 import os
 import shlex
 import stat

@@ -3,8 +3,6 @@
 
 """Resolve and store Antigravity sessions and their edit receipts."""
 
-from __future__ import annotations
-
 import json
 from pathlib import Path
 lazy from collections.abc import Mapping

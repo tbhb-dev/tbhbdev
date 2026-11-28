@@ -1,7 +1,5 @@
 """Build a full-access harness environment and settings from run values."""
 
-from __future__ import annotations
-
 import shlex
 from pathlib import PurePosixPath
 
