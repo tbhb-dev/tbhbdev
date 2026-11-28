@@ -1,0 +1,18 @@
+load("@rules_python//python:defs.bzl", "py_test")
+
+py_test(
+    name = "temporal_tests",
+    srcs = ["tests/test_compose.py"],
+    args = [
+        "-p",
+        "no:cacheprovider",
+        "ops/apps/temporal/tests",
+    ],
+    data = ["compose.yaml"],
+    legacy_create_init = False,
+    main_module = "pytest",
+    deps = [
+        "@cli_pip//pytest",
+        "@cli_pip//pyyaml",
+    ],
+)
