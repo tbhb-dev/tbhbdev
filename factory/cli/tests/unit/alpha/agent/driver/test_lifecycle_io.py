@@ -6,6 +6,7 @@ import dataclasses
 import json
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
+from unittest.mock import DEFAULT, Mock
 
 import pytest
 from driver_scenarios import (
@@ -404,6 +405,57 @@ def test_kill_grace_and_poll_bounds(
         remote_run.session("sample", "kill-session", CONFIG.sockets_dir),
         remote_run.fallback("sample", CONFIG.sockets_dir),
     ]
+
+
+@pytest.mark.parametrize("operation", ["shell", "read"])
+@pytest.mark.parametrize("exhausted", [False, True])
+def test_kill_retries_failed_transport(
+    remote: Remote, monkeypatch: pytest.MonkeyPatch, operation: str, exhausted: bool
+) -> None:
+    assert launch(remote) == 0
+    run = metadata.load(CONFIG, "sample")
+    attempts = [
+        transport.TransportError,
+        transport.TransportError if exhausted else DEFAULT,
+    ]
+    shell = Mock(
+        return_value="", side_effect=attempts if operation == "shell" else None
+    )
+    read = Mock(
+        return_value=transport.Reading(
+            "ended", 143, launched=True, session=False, text=""
+        ),
+        side_effect=attempts if operation == "read" else None,
+    )
+    monkeypatch.setattr(transport, "shell", shell)
+    monkeypatch.setattr(transport, "read", read)
+
+    if exhausted:
+        with pytest.raises(
+            model.Invalid,
+            match=r"sample: could not reach host example-linux\. Stop not confirmed\.",
+        ):
+            lifecycle.kill(CONFIG, run)
+    else:
+        assert lifecycle.kill(CONFIG, run) == 0
+
+    assert shell.call_count == (2 if operation == "shell" else 1)
+    assert read.call_count == (2 if operation == "read" else int(not exhausted))
+
+
+def test_kill_does_not_retry_collision(
+    remote: Remote, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert launch(remote) == 0
+    run = metadata.load(CONFIG, "sample")
+    shell = Mock(side_effect=transport.CollisionError)
+    read = Mock(side_effect=AssertionError("unexpected read after collision"))
+    monkeypatch.setattr(transport, "shell", shell)
+    monkeypatch.setattr(transport, "read", read)
+
+    with pytest.raises(transport.CollisionError):
+        lifecycle.kill(CONFIG, run)
+    shell.assert_called_once()
 
 
 def test_wait_tmux_error_expires_without_rc(
