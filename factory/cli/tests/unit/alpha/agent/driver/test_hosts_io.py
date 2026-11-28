@@ -221,6 +221,39 @@ def test_exec_refuses_a_busy_named_host_and_lists_alternatives(
     assert not metadata.metadata_path("sample").exists()
 
 
+def slot_probes(host: Remote) -> int:
+    return sum(
+        "# tbhbdev-check-slot" in str(record["args"])
+        for record in host.records("ssh", limits=True)
+    )
+
+
+def test_a_full_named_host_is_refused_at_the_probe(
+    host: Remote, capsys: pytest.CaptureFixture[str]
+) -> None:
+    host.configure(full_slot_hosts=["example-linux"])
+    assert launch(host) == 1
+    assert "example-linux: no free slot" in capsys.readouterr().err
+    assert slot_probes(host) == 1
+    assert host.records("ssh") == []
+    assert not metadata.metadata_path("sample").exists()
+
+
+@pytest.mark.parametrize("probe_rc", [0, 1, 73])
+def test_a_named_host_that_is_not_full_proceeds(host: Remote, probe_rc: int) -> None:
+    host.configure(slot_rc_by_host={"example-linux": probe_rc})
+    assert launch(host) == 0
+    assert slot_probes(host) == 1
+    assert metadata.metadata_path("sample").exists()
+
+
+def test_ignore_limits_skips_the_named_host_slot_check(host: Remote) -> None:
+    host.configure(full_slot_hosts=["example-linux"])
+    assert launch(host, "--ignore-limits") == 0
+    assert slot_probes(host) == 0
+    assert metadata.metadata_path("sample").exists()
+
+
 def assert_pool_probes(host: Remote) -> None:
     probes: list[str] = []
     for record in host.records("ssh", limits=True):

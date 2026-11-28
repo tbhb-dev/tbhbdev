@@ -2,6 +2,7 @@
 # Copyright Tony Burns
 
 load("@rules_python//python:defs.bzl", "py_binary", "py_library")
+load("@tbhb_rules_python//:defs.bzl", "import_linter_test")
 
 # gazelle:python_root
 # gazelle:python_generation_mode project
@@ -72,4 +73,14 @@ py_library(
     imports = ["."],  # keep
     visibility = ["//ops/packages:__subpackages__"],
     deps = ["@cli_pip//pyyaml"],
+)
+
+# The import contracts in ../pyproject.toml read the sources, not the build
+# graph, so the check copies every module.
+import_linter_test(
+    name = "import_linter_test",
+    srcs = [
+        "//ops/packages:tbhbops/pyproject.toml",
+    ] + glob(["tbhbops/**/*.py"]),
+    chdir = "ops/packages/tbhbops",
 )
