@@ -72,6 +72,8 @@ if ((count == 0)); then
   exit 1
 fi
 
+# The process substitution's status is not read, so a masked one is harmless.
+# shellcheck disable=SC2312
 while IFS= read -r dir; do
   [[ -n $dir ]] && problems+=("$dir/: top-level directory is not in the layout")
 done < <(printf '%s\n' ${unknown[@]+"${unknown[@]}"} | LC_ALL=C sort)
