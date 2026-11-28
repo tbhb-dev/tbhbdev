@@ -591,3 +591,69 @@ def test_start_ref_already_published_cases(
         assert git(origin, "rev-parse", REF) == tip
         assert not run.files.path("log").exists()
         assert pulls.call_args_list == []
+
+
+@pytest.mark.parametrize("change", ["replayed republish"])
+def test_replayed_republish_keeps_published_head(
+    checkout: tuple[Path, str, Mock], pulls: Mock
+) -> None:
+    workspace, base, remote = checkout
+    run, ready = launched_run(workspace, base, start_ref=START_REF)
+    (workspace / "work.txt").write_text("work\n")
+    local = commit(workspace, "topic work")
+
+    upstream = workspace.parent / "clone"
+    git(upstream, "fetch", "origin", START_REF)
+    git(upstream, "switch", "--detach", "FETCH_HEAD")
+    (upstream / "upstream.txt").write_text("upstream\n")
+    moved = commit(upstream, "advance topic")
+    git(upstream, "push", "origin", f"HEAD:{START_REF}")
+    git(upstream, "fetch", str(workspace), REF)
+    git(
+        upstream,
+        "-c",
+        "user.name=Example",
+        "-c",
+        "user.email=example@example.com",
+        "cherry-pick",
+        "FETCH_HEAD",
+    )
+    replayed = git(upstream, "rev-parse", "HEAD")
+    git(upstream, "push", "origin", f"HEAD:{START_REF}")
+    run.files.write("head", replayed)
+    run.files.write("branch", "topic")
+    run.files.write("log", f"republish: replayed onto {moved[:12]} and pushed\n")
+    pulls.configure_mock(side_effect=replies(""))
+
+    assert git(workspace, "rev-parse", "HEAD") == local != replayed
+    rescue.on_fault(run, ready, 0)
+
+    assert run.files.path("head").read_text() == replayed
+    assert "fault publication:" not in run.files.path("log").read_text()
+    assert not any(call.args[1] == "push" for call in remote.call_args_list)
+    assert pulls.call_args_list == []
+    assert not run.files.path("pr").exists()
+
+
+@pytest.mark.parametrize("change", ["earlier start ref publication"])
+def test_run_end_advances_earlier_published_start_ref(
+    checkout: tuple[Path, str, Mock], pulls: Mock
+) -> None:
+    workspace, base, remote = checkout
+    run, ready = launched_run(workspace, base, start_ref=START_REF)
+    first = commit(workspace, "first topic commit")
+    assert rescue.publish(run, workspace) == "published"
+    assert run.files.path("branch").read_text() == "topic"
+    tip = commit(workspace, "later topic commit")
+    pulls.configure_mock(side_effect=replies(""))
+
+    rescue.on_fault(run, ready, 0)
+
+    assert git(workspace.parent / "origin", "rev-parse", START_REF) == tip
+    assert run.files.path("head").read_text() == tip
+    assert [
+        call.args[-1] for call in remote.call_args_list if call.args[1] == "push"
+    ] == [
+        f"{first}:{START_REF}",
+        f"{tip}:{START_REF}",
+    ]

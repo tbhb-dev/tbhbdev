@@ -31,12 +31,15 @@ def on_fault(run: Run, prepared: Prepared | None, rc: int) -> None:
     if not all(run.files.path(name).exists() for name in ("launched", "base")):
         return
     branch = run.files.path("branch")
-    if (
-        run.request.start_ref
-        and branch.exists()
-        and f"refs/heads/{branch.read_text().strip()}" != run.request.start_ref
-    ):
-        return
+    if (start_ref := run.request.start_ref) and branch.exists():
+        if f"refs/heads/{branch.read_text().strip()}" != start_ref:
+            return
+        # Republish records its replayed tip without updating the worktree.
+        log = run.files.path("log")
+        if log.exists():
+            with log.open() as lines:
+                if any(line.startswith("republish: replayed onto ") for line in lines):
+                    return
     workspace = Path(prepared.paths.worktree)
     result = "kept local: harness shutdown unconfirmed"
     if not run.files.uncertain:
@@ -132,7 +135,19 @@ def publish_commit(run: Run, directory: Path, ref: str, base: str, tip: str) -> 
     if current == f"{tip}\t{remote_ref}":
         return "nothing to publish"
     if start_ref and current != f"{base}\t{start_ref}":
-        return "kept local: start ref moved"
+        branch = run.files.path("branch")
+        previous, _, current_ref = current.partition("\t")
+        if (
+            current_ref != start_ref
+            or not branch.exists()
+            or f"refs/heads/{branch.read_text().strip()}" != start_ref
+        ):
+            return "kept local: start ref moved"
+        try:
+            push.history_git(directory, "merge-base", "--is-ancestor", previous, tip)
+        except subprocess.CalledProcessError as exc:
+            message = "start ref moved"
+            raise Invalid(message) from exc
     # Run checkout refs are writable by the harness. Fetch the default branch
     # from the publication remote and pin its tip in the protected repository.
     git(
