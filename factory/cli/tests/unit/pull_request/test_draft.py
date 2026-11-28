@@ -11,7 +11,7 @@ from unit.pull_request.pr_draft_samples import (
     structure,
 )
 
-from tbhbdev.alpha.identity.trailers import format_value
+from tbhbdev.identity.trailers import format_value
 from tbhbdev.pull_request import body as pr_body
 
 

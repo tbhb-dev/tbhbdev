@@ -14,7 +14,7 @@ from unit.pull_request.pr_test_support import REAL, World
 from unit.pull_request.pr_test_support import world as world  # noqa: PLC0414
 
 from tbhbdev.alpha import review, review_doc
-from tbhbdev.alpha.identity.commit.grammar import LINE
+from tbhbdev.identity.commit.grammar import LINE
 from tbhbdev.pull_request import baseline as pr_baseline
 from tbhbdev.pull_request import body as pr_body
 from tbhbdev.pull_request import prose as pr_prose

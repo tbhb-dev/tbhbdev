@@ -142,3 +142,15 @@ cli_py_test(
         "//factory/cli/tests:conftest",
     ],
 )
+
+cli_py_test(
+    name = "test_record_export_io",
+    srcs = ["test_record_export_io.py"],
+    imports = ["../../../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/alpha/agent/run_host:record_export",
+        "//factory/cli/tests:agent_host_example",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)

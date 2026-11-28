@@ -85,3 +85,6 @@
 
 - name: Publish the named Tailscale Services
   ansible.builtin.import_tasks: serve.yml
+
+- name: Configure the workflow namespace
+  ansible.builtin.import_tasks: namespace.yml

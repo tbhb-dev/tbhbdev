@@ -32,9 +32,9 @@ from unit.pull_request.pr_test_support import (
     write_draft,
 )
 
-from tbhbdev.alpha.identity import attribution as identity_attribution
-from tbhbdev.alpha.identity.records import sha256_64
-from tbhbdev.alpha.identity.trailers import format_value, merge_pr_trailers
+from tbhbdev.identity import attribution as identity_attribution
+from tbhbdev.identity.records import sha256_64
+from tbhbdev.identity.trailers import format_value, merge_pr_trailers
 from tbhbdev.pull_request import attribution as pr_attribution
 from tbhbdev.pull_request import draft as pr_draft
 from tbhbdev.pull_request import draft_io as pr_draft_io

@@ -4,10 +4,10 @@
 
 from urllib.parse import quote
 
-from tbhbdev.alpha.identity.commit.policy import AGENT_EMAIL
-from tbhbdev.alpha.identity.models import SLUGS
-from tbhbdev.alpha.identity.records import HASH_RE
-from tbhbdev.alpha.identity.trailers import ATTR_PAIR, llm_trailers
+from tbhbdev.identity.commit.policy import AGENT_EMAIL
+from tbhbdev.identity.models import SLUGS
+from tbhbdev.identity.records import HASH_RE
+from tbhbdev.identity.trailers import ATTR_PAIR, llm_trailers
 from tbhbdev.merge.evidence import (
     EvidenceError,
     PullRequest,

@@ -19,6 +19,13 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "ci_fix_failures",
+    srcs = ["ci_fix_failures.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
     name = "close",
     srcs = ["close.py"],
     imports = ["../.."],
@@ -26,12 +33,12 @@ cli_py_library(
     deps = [
         ":content_issues",
         ":opened",
-        ":worker_identity",
         "//factory/cli/src/tbhbdev:issue_import",
         "//factory/cli/src/tbhbdev:userconfig",
         "//factory/cli/src/tbhbdev/alpha/agent:settings",
-        "//factory/cli/src/tbhbdev/alpha/identity:trailers",
-        "//factory/cli/src/tbhbdev/alpha/identity/commit:grammar",
+        "//factory/cli/src/tbhbdev/identity:trailers",
+        "//factory/cli/src/tbhbdev/identity:worker_identity",
+        "//factory/cli/src/tbhbdev/identity/commit:grammar",
         "//factory/cli/src/tbhbdev/pull_request:attribution",
         "//factory/cli/src/tbhbdev/pull_request:description",
         "//factory/cli/src/tbhbdev/pull_request:github",
@@ -51,8 +58,8 @@ cli_py_library(
         ":repo",
         "//factory/cli/src/tbhbdev:userconfig",
         "//factory/cli/src/tbhbdev/alpha/guard/gh_poll:decision",
-        "//factory/cli/src/tbhbdev/alpha/identity:storage",
-        "//factory/cli/src/tbhbdev/alpha/identity/commit:policy",
+        "//factory/cli/src/tbhbdev/identity:storage",
+        "//factory/cli/src/tbhbdev/identity/commit:policy",
     ],
 )
 
@@ -62,18 +69,32 @@ cli_py_library(
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        "//factory/cli/src/tbhbdev/alpha/identity:attribution",
-        "//factory/cli/src/tbhbdev/alpha/identity:models",
-        "//factory/cli/src/tbhbdev/alpha/identity:records",
-        "//factory/cli/src/tbhbdev/alpha/identity:sessions",
-        "//factory/cli/src/tbhbdev/alpha/identity:storage",
-        "//factory/cli/src/tbhbdev/alpha/identity/antigravity:session",
+        "//factory/cli/src/tbhbdev/identity:attribution",
+        "//factory/cli/src/tbhbdev/identity:models",
+        "//factory/cli/src/tbhbdev/identity:records",
+        "//factory/cli/src/tbhbdev/identity:sessions",
+        "//factory/cli/src/tbhbdev/identity:storage",
+        "//factory/cli/src/tbhbdev/identity/antigravity:session",
     ],
+)
+
+cli_py_library(
+    name = "pr_loop_behind",
+    srcs = ["pr_loop_behind.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
 )
 
 cli_py_library(
     name = "pr_loop_decide",
     srcs = ["pr_loop_decide.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
+    name = "pr_loop_refusals",
+    srcs = ["pr_loop_refusals.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
 )
@@ -91,7 +112,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/alpha/agent:settings",
         "//factory/cli/src/tbhbdev/alpha/agent:signing_keys",
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:host_names",
-        "//factory/cli/src/tbhbdev/alpha/identity/commit:policy",
+        "//factory/cli/src/tbhbdev/identity/commit:policy",
     ],
 )
 
@@ -118,7 +139,7 @@ cli_py_library(
     srcs = ["repo.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = ["//factory/cli/src/tbhbdev/alpha/identity:trailers"],
+    deps = ["//factory/cli/src/tbhbdev/identity:trailers"],
 )
 
 cli_py_library(
@@ -185,8 +206,8 @@ cli_py_library(
     deps = [
         ":review_inline",
         "//factory/cli/src/tbhbdev:content_review",
-        "//factory/cli/src/tbhbdev/alpha/identity:trailers",
-        "//factory/cli/src/tbhbdev/alpha/identity/commit:grammar",
+        "//factory/cli/src/tbhbdev/identity:trailers",
+        "//factory/cli/src/tbhbdev/identity/commit:grammar",
         "//factory/cli/src/tbhbdev/pull_request:frontmatter",
         "//factory/cli/src/tbhbdev/pull_request:prose",
         "//factory/cli/src/tbhbdev/pull_request:tools",
@@ -237,8 +258,8 @@ cli_py_library(
         ":repo",
         "//factory/cli/src/tbhbdev/alpha/agent:push",
         "//factory/cli/src/tbhbdev/alpha/agent:runfiles",
-        "//factory/cli/src/tbhbdev/alpha/identity:records",
-        "//factory/cli/src/tbhbdev/alpha/identity:storage",
+        "//factory/cli/src/tbhbdev/identity:records",
+        "//factory/cli/src/tbhbdev/identity:storage",
         "//factory/cli/src/tbhbdev/pull_request:size_gate",
     ],
 )
@@ -266,10 +287,10 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":terminal",
-        "//factory/cli/src/tbhbdev/alpha/identity:trailers",
-        "//factory/cli/src/tbhbdev/alpha/identity/commit:grammar",
-        "//factory/cli/src/tbhbdev/alpha/identity/commit:picking",
-        "//factory/cli/src/tbhbdev/alpha/identity/commit:policy",
+        "//factory/cli/src/tbhbdev/identity:trailers",
+        "//factory/cli/src/tbhbdev/identity/commit:grammar",
+        "//factory/cli/src/tbhbdev/identity/commit:picking",
+        "//factory/cli/src/tbhbdev/identity/commit:policy",
     ],
 )
 
@@ -293,25 +314,13 @@ cli_py_library(
     ],
 )
 
-cli_py_library(
-    name = "worker_identity",
-    srcs = ["worker_identity.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-)
-
 filegroup(
     name = "package_files",
     srcs = glob(
         ["**"],
-        # The dispatcher is collected through identity/dispatcher.py.
-        exclude = [
-            "BUILD.bazel",
-            "identity.py",
-        ],
+        exclude = ["BUILD.bazel"],
     ) + [
         "//factory/cli/src/tbhbdev/alpha/guard:package_files",
-        "//factory/cli/src/tbhbdev/alpha/identity:package_files",
         "//factory/cli/src/tbhbdev/alpha/install:package_files",
     ],
     visibility = ["//factory/cli:__pkg__"],
@@ -358,8 +367,8 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/alpha/guard/op:command",
         "//factory/cli/src/tbhbdev/alpha/guard/scripts:command",
         "//factory/cli/src/tbhbdev/alpha/host:command",
-        "//factory/cli/src/tbhbdev/alpha/identity:dispatcher",
         "//factory/cli/src/tbhbdev/alpha/install:command",
+        "//factory/cli/src/tbhbdev/identity:dispatcher",
         "//factory/cli/src/tbhbdev/merge:command",
         "//factory/cli/src/tbhbdev/merge:remove",
         "//factory/cli/src/tbhbdev/monorepo:command",

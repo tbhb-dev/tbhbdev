@@ -62,10 +62,10 @@ cli_py_library(
         ":queue",
         ":review_gate",
         ":rules",
-        "//factory/cli/src/tbhbdev/alpha/identity:models",
-        "//factory/cli/src/tbhbdev/alpha/identity:records",
-        "//factory/cli/src/tbhbdev/alpha/identity:trailers",
-        "//factory/cli/src/tbhbdev/alpha/identity/commit:policy",
+        "//factory/cli/src/tbhbdev/identity:models",
+        "//factory/cli/src/tbhbdev/identity:records",
+        "//factory/cli/src/tbhbdev/identity:trailers",
+        "//factory/cli/src/tbhbdev/identity/commit:policy",
         "//factory/cli/src/tbhbdev/pull_request:metadata",
         "//factory/cli/src/tbhbdev/pull_request:tools",
     ],
@@ -87,7 +87,7 @@ cli_py_library(
     deps = [
         ":body",
         ":message",
-        "//factory/cli/src/tbhbdev/alpha/identity/commit:grammar",
+        "//factory/cli/src/tbhbdev/identity/commit:grammar",
         "//factory/cli/src/tbhbdev/pull_request:body",
         "//factory/cli/src/tbhbdev/pull_request:description",
         "//factory/cli/src/tbhbdev/pull_request:prose",
@@ -125,7 +125,7 @@ cli_py_library(
     srcs = ["review_gate.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = ["//factory/cli/src/tbhbdev/alpha/identity:trailers"],
+    deps = ["//factory/cli/src/tbhbdev/identity:trailers"],
 )
 
 cli_py_library(
@@ -143,7 +143,7 @@ cli_py_library(
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        "//factory/cli/src/tbhbdev/alpha/identity:storage",
+        "//factory/cli/src/tbhbdev/identity:storage",
         "//factory/cli/src/tbhbdev/pull_request:tools",
     ],
 )

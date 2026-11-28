@@ -14,7 +14,7 @@ import sys
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from tbhbdev.alpha.identity.storage import locked, user_store
+from tbhbdev.identity.storage import locked, user_store
 from tbhbdev.pull_request.tools import GH, find_tool, run
 
 if TYPE_CHECKING:

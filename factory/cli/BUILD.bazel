@@ -101,10 +101,12 @@ filegroup(
         "//factory/cli/src/tbhbdev/alpha/host:package_files",
         "//factory/cli/src/tbhbdev/analytics:package_files",
         "//factory/cli/src/tbhbdev/analytics/decisions:package_files",
+        "//factory/cli/src/tbhbdev/identity:package_files",
         "//factory/cli/src/tbhbdev/merge:package_files",
         "//factory/cli/src/tbhbdev/monorepo:package_files",
         "//factory/cli/src/tbhbdev/pull_request:package_files",
         "//factory/cli/src/tbhbdev/read:package_files",
+        "//factory/cli/src/tbhbdev/run_end:package_files",
     ],
     visibility = ["//factory/cli/tests:__pkg__"],
 )

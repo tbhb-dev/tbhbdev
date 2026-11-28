@@ -14,7 +14,7 @@ from agent_example import settings
 
 from tbhbdev import userconfig
 from tbhbdev.alpha import close, opened
-from tbhbdev.alpha.identity import trailers as identity_trailers
+from tbhbdev.identity import trailers as identity_trailers
 from tbhbdev.pull_request import attribution, repository, tools
 
 if TYPE_CHECKING:

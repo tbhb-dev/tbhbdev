@@ -34,10 +34,11 @@ from typing import TYPE_CHECKING
 
 from tbhbdev import issue_import, userconfig
 from tbhbdev.alpha import content_issues as content
-from tbhbdev.alpha import opened, worker_identity
+from tbhbdev.alpha import opened
 from tbhbdev.alpha.agent import settings as agent_settings
-from tbhbdev.alpha.identity import trailers as identity_trailers
-from tbhbdev.alpha.identity.commit import grammar as identity_commit_grammar
+from tbhbdev.identity import trailers as identity_trailers
+from tbhbdev.identity import worker_identity
+from tbhbdev.identity.commit import grammar as identity_commit_grammar
 from tbhbdev.pull_request import attribution as pr_attribution
 from tbhbdev.pull_request import description as pr_description
 from tbhbdev.pull_request import github as pr_github

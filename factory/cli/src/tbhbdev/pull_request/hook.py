@@ -6,10 +6,10 @@ import os
 import sys
 from pathlib import Path
 
-from tbhbdev.alpha.identity import payload, records
-from tbhbdev.alpha.identity.antigravity import payload as agy_payload
-from tbhbdev.alpha.identity.codex import payload as codex_payload
 from tbhbdev.alpha.repo import hook_cwd, in_tbhb_dev, read_hook_stdin
+from tbhbdev.identity import payload, records
+from tbhbdev.identity.antigravity import payload as agy_payload
+from tbhbdev.identity.codex import payload as codex_payload
 from tbhbdev.pull_request import draft_io as pr_draft_io
 from tbhbdev.pull_request import tools as pr_tools
 from tbhbdev.pull_request.arguments import ANTIGRAVITY, CODEX

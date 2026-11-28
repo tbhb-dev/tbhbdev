@@ -5,8 +5,8 @@
 import re
 from typing import TYPE_CHECKING, cast
 
-from tbhbdev.alpha.identity.records import as_dict
-from tbhbdev.alpha.identity.trailers import merge_pr_trailers
+from tbhbdev.identity.records import as_dict
+from tbhbdev.identity.trailers import merge_pr_trailers
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence

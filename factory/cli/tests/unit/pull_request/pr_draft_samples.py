@@ -3,7 +3,7 @@
 
 """In-memory draft examples and section policy for pull request tests."""
 
-from tbhbdev.alpha.identity.commit.grammar import LINE
+from tbhbdev.identity.commit.grammar import LINE
 from tbhbdev.pull_request import body as pr_body
 from tbhbdev.pull_request import draft as pr_draft
 from tbhbdev.pull_request import frontmatter

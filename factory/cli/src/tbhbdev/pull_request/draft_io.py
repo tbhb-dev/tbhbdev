@@ -8,7 +8,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
-from tbhbdev.alpha.identity.commit.grammar import LINE
+from tbhbdev.identity.commit.grammar import LINE
 from tbhbdev.pull_request import baseline, frontmatter, prose
 from tbhbdev.pull_request.draft import (
     Checked,

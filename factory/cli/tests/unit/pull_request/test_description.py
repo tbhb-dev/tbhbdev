@@ -15,8 +15,8 @@ from unit.pull_request.pr_draft_samples import (
     structure,
 )
 
-from tbhbdev.alpha.identity.commit.grammar import check_message
-from tbhbdev.alpha.identity.trailers import (
+from tbhbdev.identity.commit.grammar import check_message
+from tbhbdev.identity.trailers import (
     format_value,
     identity_key,
     merge_pr_trailers,

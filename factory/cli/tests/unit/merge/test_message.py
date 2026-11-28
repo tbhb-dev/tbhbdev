@@ -6,7 +6,7 @@
 import pytest
 from unit.merge.examples import ASSIST, GEN, OPENED
 
-from tbhbdev.alpha.identity.commit.grammar import LINE, check_message
+from tbhbdev.identity.commit.grammar import LINE, check_message
 from tbhbdev.merge.message import (
     Message,
     assemble,

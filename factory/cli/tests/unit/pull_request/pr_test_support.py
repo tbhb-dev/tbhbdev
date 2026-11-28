@@ -26,8 +26,8 @@ from fake_tool import (
 from unit.pull_request.pr_draft_samples import BASE
 
 from tbhbdev.alpha import tool_pins
-from tbhbdev.alpha.identity import records, sessions
-from tbhbdev.alpha.identity.claude import ancestry
+from tbhbdev.identity import records, sessions
+from tbhbdev.identity.claude import ancestry
 from tbhbdev.pull_request import baseline as pr_baseline
 from tbhbdev.pull_request import command as pr_command
 from tbhbdev.pull_request import prose as pr_prose

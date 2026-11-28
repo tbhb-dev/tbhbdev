@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import stat
 import sys
@@ -14,6 +15,20 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+
+type AttributeValue = str | int | float
+
+_REASON_VALUES = frozenset({"load", "memory", "pressure", "heal", "unreadable"})
+_NUMERIC_KEYS = frozenset(
+    {
+        "tbhb.agent.host.load",
+        "tbhb.agent.host.cpus",
+        "tbhb.agent.host.memory_available_kib",
+        "tbhb.agent.host.pressure",
+        "tbhb.agent.host.recent_admitted",
+        "tbhb.agent.host.held_slots",
+    }
+)
 
 _KEYS = ("OTEL_EXPORTER_OTLP_ENDPOINT", "TBHB_TELEMETRY_ALLOW_HOSTS")
 _MANAGED_SETTINGS = {
@@ -96,11 +111,30 @@ def _report(sources: dict[str, str]) -> None:
                 stderr.flush()
 
 
-def attributes(**values: str) -> None:
+def attributes(**values: AttributeValue) -> None:
     with suppress(Exception):
         import tbhb_telemetry  # noqa: PLC0415 -- exec-only optional instrumentation
 
-        tbhb_telemetry.set_attributes(**values)
+        tbhb_telemetry.set_attributes(
+            **{k: v for k, v in values.items() if isinstance(v, str)}
+        )
+        extra = {
+            k: v
+            for k, v in values.items()
+            if (k == "tbhb.agent.reason" and isinstance(v, str) and v in _REASON_VALUES)
+            or (
+                k in _NUMERIC_KEYS
+                and isinstance(v, int | float)
+                and not isinstance(v, bool)
+                and math.isfinite(v)
+            )
+        }
+        state = getattr(tbhb_telemetry, "_state", None)
+        if extra and state is not None:
+            for key, value in extra.items():
+                state.attributes[key] = value
+                if state.root is not None:
+                    state.root.set_attribute(key, value)
 
 
 def command(main: Callable[[], int]) -> int:
