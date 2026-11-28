@@ -1,0 +1,114 @@
+"""Locate and install tools pinned in a checkout's mise configuration."""
+
+import os
+import shutil
+import subprocess  # nosec B404
+import tomllib
+from pathlib import Path
+from typing import cast
+
+# These mise keys differ from the names of their executables.
+_KEYS = {"cog": "cocogitto", "ryl": "github:owenlamont/ryl", "scc": "aqua:boyter/scc"}
+
+
+def _executable(path: Path) -> str | None:
+    return str(path) if path.is_file() and os.access(path, os.X_OK) else None
+
+
+def _run_mise(args: list[str], top: Path, timeout: int) -> tuple[str, str]:
+    try:
+        result = subprocess.run(  # nosec B603
+            args, cwd=top, capture_output=True, text=True, check=False, timeout=timeout
+        )
+    except OSError:
+        return "", "mise not found"
+    except subprocess.TimeoutExpired:
+        return "", f"mise {args[1]} exited 124: timed out after {timeout} seconds"
+    if not result.returncode:
+        return result.stdout.strip(), ""
+
+    lines = result.stderr.strip().splitlines()
+    detail = lines[-1] if lines else "no stderr"
+    # mise prints a generic footer after the actionable locked-mode diagnostic.
+    locked = next(
+        (line for line in reversed(lines) if "No lockfile URL found" in line), ""
+    )
+    if locked:
+        detail = f"{locked.strip()} (check mise.lock)"
+    return "", f"mise {args[1]} exited {result.returncode}: {detail}"
+
+
+def resolve(name: str, top: Path, *, unwrapped: bool = False) -> str:
+    """Return an absolute executable path or report why it is unavailable."""
+    top = top.absolute()
+    config = top / "mise.toml"
+    key = _KEYS.get(name, name)
+    try:
+        with config.open("rb") as stream:
+            pins = cast("dict[str, str]", tomllib.load(stream).get("tools", {}))
+    except FileNotFoundError:
+        pins = {}
+    pin = pins.get(key)
+
+    home = Path.home()
+    data = Path(os.environ.get("XDG_DATA_HOME") or home / ".local/share")
+    root = Path(os.environ.get("MISE_DATA_DIR") or data / "mise").absolute()
+    shims = (root / "shims").resolve()
+    reason = "mise not found"
+    if pin is not None:
+        directory = root / "installs" / key.replace(":", "-").replace("/", "-") / pin
+        candidates = (
+            directory / name,
+            directory / "bin" / name,
+            directory / ".mise-bins" / name,
+            directory / "node_modules/.bin" / name,
+            *sorted(directory.glob(f"*/{name}")),
+        )
+        for candidate in candidates:
+            if executable := _executable(candidate):
+                return executable
+
+        search = (
+            *os.get_exec_path(),
+            str(home / ".local/bin"),
+            "/opt/homebrew/bin",
+            "/usr/local/bin",
+        )
+        if mise := shutil.which("mise", path=os.pathsep.join(search)):
+            spec = f"{key}@{pin}"
+            mise = str(Path(mise).absolute())
+            _, reason = _run_mise([mise, "install", spec], top, 600)
+            if not reason:
+                output, problem = _run_mise(
+                    [mise, "which", name, f"--tool={spec}"], top, 10
+                )
+                location = Path(output)
+                if (
+                    location.is_absolute()
+                    and not location.parent.resolve().is_relative_to(shims)
+                    and (executable := _executable(location))
+                ):
+                    return executable
+                reason = "mise install exited 0: " + (
+                    problem or "mise which did not return an executable install path"
+                )
+
+    shim = top / ".bazel_env/bin" / (f"{name}-raw" if unwrapped else name)
+    if executable := _executable(shim):
+        return executable
+    if pin is not None:
+        message = (
+            f"{name} {pin} (pinned in {config}) is not installed "
+            f"and could not be installed: {reason}"
+        )
+        raise SystemExit(message)
+
+    path = os.pathsep.join(
+        directory
+        for directory in os.get_exec_path()
+        if Path(directory).resolve() != shims
+    )
+    if executable := shutil.which(name, path=path):
+        return str(Path(executable).absolute())
+    message = f"{name} not found"
+    raise SystemExit(message)
