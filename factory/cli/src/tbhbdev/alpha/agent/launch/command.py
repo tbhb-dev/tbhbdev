@@ -13,7 +13,7 @@ from pathlib import Path
 from tbhbdev import userconfig
 from tbhbdev.alpha import worker_identity
 from tbhbdev.alpha.agent import cli_bundle, settings, transport
-from tbhbdev.alpha.agent.decisions import request
+from tbhbdev.alpha.agent.decisions import host_names, request
 from tbhbdev.alpha.agent.driver import arguments, metadata, reviews, startup
 from tbhbdev.alpha.agent.driver import launch as driver_launch
 from tbhbdev.alpha.agent.driver.decisions import launch as plan
@@ -53,6 +53,9 @@ def _parser(prog: str) -> argparse.ArgumentParser:
 
 def _execute(args: argparse.Namespace) -> int:
     loaded = settings.load()
+    if host_names.contains_host_name(args.name, settings.known_host_names(loaded)):
+        message = "run name contains a host name"
+        raise ValueError(message)
     plan.check_steer(args)
     run = driver_launch.prepare(loaded, args)
     review = run.request.profile is Profile.REVIEW
