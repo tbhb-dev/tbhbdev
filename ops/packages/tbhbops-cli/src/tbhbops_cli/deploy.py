@@ -6,7 +6,7 @@ import subprocess  # nosec B404: argv only, no shell
 import sys
 import urllib.parse
 from pathlib import Path
-from typing import TYPE_CHECKING, TextIO
+from typing import TYPE_CHECKING, TextIO, cast
 lazy import argparse
 
 from tbhbops.deploy.config import load_sender, service, text
@@ -29,6 +29,8 @@ QUOTE_SAFE = ""
 HOST_PUNCTUATION = ".-"
 
 if TYPE_CHECKING:
+    from tbhbops.deploy.protocol import Json
+
     from tbhbops_cli.cli import System
 
 
@@ -60,10 +62,13 @@ def resolve(server: connect.Connect, reference: str) -> bytes:
         "secret reference",
     )
     vault, item, field = parts
-    listed = server.call("GET", "/v1/vaults", "listing vaults")
-    vaults = mapping(decode(json.dumps({"items": listed}).encode())).get("items")
-    require(isinstance(vaults, list), "vault listing")
-    vaults = array(vaults)
+    listed = cast(
+        # typing.cast ignores its type argument at runtime.
+        "Json",  # pragma: no mutate
+        server.call("GET", "/v1/vaults", "listing vaults"),
+    )
+    require(isinstance(listed, list), "vault listing")
+    vaults = array(listed)
     matches = [
         mapping(entry)
         for entry in vaults
@@ -72,7 +77,11 @@ def resolve(server: connect.Connect, reference: str) -> bytes:
     require(len(matches) == 1, "secret vault lookup")
     vault_id = urllib.parse.quote(text(matches[0].get("id")), safe=QUOTE_SAFE)
     base = f"/v1/vaults/{vault_id}/items"
-    listed = decode(json.dumps(server.call("GET", base, "listing items")).encode())
+    listed = cast(
+        # typing.cast ignores its type argument at runtime.
+        "Json",  # pragma: no mutate
+        server.call("GET", base, "listing items"),
+    )
     require(isinstance(listed, list), "item listing")
     listed = array(listed)
     items = [
@@ -83,8 +92,10 @@ def resolve(server: connect.Connect, reference: str) -> bytes:
     require(len(items) == 1, "secret item lookup")
     item_id = urllib.parse.quote(text(items[0].get("id")), safe=QUOTE_SAFE)
     body = mapping(
-        decode(
-            json.dumps(server.call("GET", f"{base}/{item_id}", "reading item")).encode()
+        cast(
+            # typing.cast ignores its type argument at runtime.
+            "Json",  # pragma: no mutate
+            server.call("GET", f"{base}/{item_id}", "reading item"),
         )
     )
     fields = body.get("fields")
