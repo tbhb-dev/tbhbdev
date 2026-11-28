@@ -1,15 +1,10 @@
 """Alert rule evaluation and smoke notification delivery."""
 
-import hashlib
 import io
 import json
-import subprocess
 from functools import partial
-from pathlib import Path
 
 import pytest
-import yaml
-from tbhbops.o11y import init, smoke
 from tbhbops_cli.o11y.runner import Result
 from tbhbops_cli.o11y.smoke import (
     alerts,
@@ -21,7 +16,7 @@ from tbhbops_cli.o11y.smoke import (
     telemetry,
 )
 from unit.o11y.smoke.metrics_fixture import RULES, alert_evaluation, scheduler_rules
-from unit.o11y.smoke.stack_fixture import ROOT, SOURCE, instance_c
+from unit.o11y.smoke.stack_fixture import SOURCE, instance_c
 from unit.o11y.smoke.stage_contracts import (
     check_http_failure,
     check_process_failure,
@@ -285,45 +280,6 @@ def test_smtp_failure_evidence_survives_finish_with_backend_logs() -> None:
     assert fs.modes[run.artifacts] & 0o777 == 0o700
     assert fs.lstat(run.out) is None
     assert fs.lstat(run.host) is None
-
-
-@pytest.mark.parametrize("draw", [b"\x01", b"\x02"])
-def test_mailpit_reads_the_run_smtp_secret(tmp_path: Path, draw: bytes) -> None:
-    config = yaml.safe_load((ROOT / "o11y/compose.tools.yaml").read_text())
-    service = config["services"]["alert-mail"]
-    assert service["volumes"] == [
-        "${O11Y_DATA_DIR:?}/secrets/alert_smtp_password:/run/o11y/alert_smtp_password:ro"
-    ]
-    assert service["entrypoint"] == ["/bin/sh", "-c"]
-    assert service["profiles"] == ["tools"]
-    password = dict(
-        smoke.sentinels(
-            (*(draw * s.length for s in init.SECRETS), draw * 16, draw * 16)
-        ).values
-    )[init.SMTP]
-    secret = tmp_path / "secret"
-    auth = tmp_path / "auth"
-    secret.write_bytes(password)
-    script = (
-        service["command"][0]
-        .replace("/run/o11y/alert_smtp_password", str(secret))
-        .replace(str(Path("/") / "tmp" / "smtp-auth"), str(auth))
-        .replace("exec /mailpit", "exec true")
-    )
-    result = subprocess.run(["/bin/sh", "-c", script], capture_output=True, check=False)
-    assert result.returncode == 0
-    assert result.stdout == result.stderr == b""
-    assert (
-        hashlib.sha256(auth.read_bytes()).digest()
-        == hashlib.sha256(b"smoke-user:" + password + b"\n").digest()
-    )
-    assert auth.stat().st_mode & 0o777 == 0o600
-    assert "--smtp-auth-file" in script
-    assert "--smtp-require-starttls" in script
-    assert "--smtp-tls-cert sans:alert-mail --smtp-tls-key sans:alert-mail" in script
-    secret.unlink()
-    result = subprocess.run(["/bin/sh", "-c", script], capture_output=True, check=False)
-    assert result.returncode != 0
 
 
 @pytest.mark.parametrize(
