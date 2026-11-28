@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+file_format: definition/2
+attribute_groups:
+  - id: tbhb.run.roles
+    visibility: internal
+    annotations:
+      expects_commit: {triage: false, review: false, build: true, ci_fix: true, merge_main: true}
+    attributes:
+      - ref: tbhb.run.role
