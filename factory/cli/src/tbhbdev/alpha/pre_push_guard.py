@@ -46,6 +46,7 @@ SAFE = (
 )
 HOOK_ARGUMENTS = 2
 RUN_START_REF_ENV = "TBHBDEV_RUN_START_REF"
+RUN_START_COMMIT_ENV = "TBHBDEV_RUN_START_COMMIT"
 RUN_START_TIP_ENV = "TBHBDEV_RUN_START_TIP"
 PUSHED_TIPS_FILE = "tbhbdev-pushed-tips"
 PROTECTED = frozenset({"refs/heads/main", "refs/heads/master"})
@@ -213,8 +214,8 @@ def agent_commit_problems(
 ) -> list[str]:
     """Check signatures for newly pushed agent commits.
 
-    ``exclude`` holds tips whose history is already present on the remote. A failed
-    listing or a range over RANGE_LIMIT refuses the push.
+    ``exclude`` holds remote tips and, for a managed run, its starting commit.
+    A failed listing or a range over RANGE_LIMIT refuses the push.
     """
     code, shas = pushed_commits(local, exclude, directory)
     if code:
@@ -354,6 +355,14 @@ def preflight_problems(
     ]
 
 
+def known_tips(run_name: str) -> list[str]:
+    """Remote tips, plus a managed run's start commit, whose history is not new."""
+    tips = remote_tips()
+    if run_name and (start_commit := os.environ.get(RUN_START_COMMIT_ENV)):
+        tips.append(start_commit)
+    return tips
+
+
 def push_problems(
     remote: str, lines: Sequence[str], *, agent_push: bool, run_name: str
 ) -> list[str]:
@@ -369,7 +378,7 @@ def push_problems(
             ):
                 return ["push refused because the branch name contains a host name"]
         rows.append((local, ref, old))
-    tips = remote_tips()
+    tips = known_tips(run_name)
     keys = SigningKeys()
     problems = preflight_problems(rows, agent_push=agent_push)
     start_ref = os.environ.get(RUN_START_REF_ENV) if run_name else None

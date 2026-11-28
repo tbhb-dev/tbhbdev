@@ -128,6 +128,7 @@ def test_unshipped_run_preserves_hook_text(tmp_path: Path) -> None:
     run_env = {
         "TBHBDEV_RUN_NAME": "example",
         "TBHBDEV_RUN_START_REF": "",
+        "TBHBDEV_RUN_START_COMMIT": "a" * 40,
         "TBHBDEV_RUN_START_TIP": "a" * 40,
         "TBHBDEV_RUN_LOG": str(tmp_path / "state/tbhbdev/agent-runs/example.log"),
     }
