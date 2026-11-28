@@ -524,3 +524,21 @@ func checkSessionReply(ctx context.Context, t *testing.T, conn *websocket.Conn, 
 
 	return reply
 }
+
+func TestSessionEcho(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithTimeout(t.Context(), shutdownTimeout)
+	defer cancel()
+
+	conn := dialSession(ctx, t, sessionReplayServer(t, testStore(t, retention)).URL)
+	checkSessionReply(ctx, t, conn, `{"type":"echo","id":"early"}`, codeKey, badFrame)
+	checkSessionReply(ctx, t, conn, `{"type":"hello"}`, typeKey, helloKind)
+
+	reply := checkSessionReply(ctx, t, conn, `{"type":"echo","id":"e1"}`, typeKey, "echo")
+	checkEqual(t, string(reply["id"]), `"e1"`)
+
+	long := `{"type":"echo","id":"` + strings.Repeat("x", idLimit+1) + `"}`
+	reply = checkSessionReply(ctx, t, conn, long, typeKey, "echo")
+	checkEqual(t, reply["id"] == nil, true)
+}
