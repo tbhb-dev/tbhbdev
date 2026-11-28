@@ -70,8 +70,8 @@ def limit_until(text: str, now: float) -> float:
         zone = ZoneInfo(found["zone"])
         local = datetime.fromtimestamp(now, zone)
         hour = int(found["hour"]) % 12 + (12 if found["half"] == "pm" else 0)
-        clock = {"hour": hour, "minute": int(found["min"] or 0), "second": 0}
-        reset = local.replace(microsecond=0, **clock)
+        minute = int(found["min"] or 0)
+        reset = local.replace(hour=hour, minute=minute, second=0, microsecond=0)
         if found["mon"]:
             month = list(calendar.month_abbr).index(found["mon"])
             reset = reset.replace(month=month, day=int(found["day"]))

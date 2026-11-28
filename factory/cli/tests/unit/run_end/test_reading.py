@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from tbhbdev.alpha import run_end
+from tbhbdev.run_end import reading as run_end
 
 
 @pytest.mark.parametrize(
