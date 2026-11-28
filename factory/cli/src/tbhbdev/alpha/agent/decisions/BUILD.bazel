@@ -125,7 +125,7 @@ cli_py_library(
     deps = [
         ":repo",
         "//factory/cli/src/tbhbdev/alpha/agent:model",
-        "//factory/cli/src/tbhbdev/alpha/identity:models",
+        "//factory/cli/src/tbhbdev/identity:models",
     ],
 )
 
