@@ -24,7 +24,7 @@ cli_py_test(
     deps = [
         "//factory/cli/src/tbhbdev/alpha:command",
         "//factory/cli/src/tbhbdev/alpha:command_modules",
-        "//factory/cli/src/tbhbdev/alpha/install:hooks",
+        "//factory/cli/src/tbhbdev/install:hooks",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],

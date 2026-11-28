@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+# Import provenance for the tbhbdev Vale vocabulary.
+repo = "tbhb-dev/vale-tbhb-dev"
+commit = "037f210b79d5c55cd9c94e74bf71ba17581a2791"
+dest = ".vale/config/vocabularies/tbhbdev"
+
+[copy]
+"styles/config/vocabularies/tbhbdev/accept.txt" = ".vale/config/vocabularies/tbhbdev/accept.txt"
+"styles/config/vocabularies/tbhbdev/reject.txt" = ".vale/config/vocabularies/tbhbdev/reject.txt"
+
+[drop]
+".github/workflows/ci.yml" = "The source's CI job. The monorepo's own CI replaces it."
+".github/workflows/release.yml" = "The source's release job published tbhbdev.zip. Nothing is released from the monorepo, and the source repository is archived."
+".gitignore" = "Root configuration of the source repository. The monorepo's .gitignore un-ignores the imported folders."
+".vale.ini" = "Config of the source repository. The monorepo's .vale.ini is the config."
+"LICENSE" = "The monorepo's LICENSE and REUSE.toml cover the imported files (same Apache-2.0 license)."
+"README.md" = "Imported by the map in .vale/tbhbdev."
+"mise.lock" = "Tool pins of the source repository. The monorepo's mise.toml pins vale 3.28.1."
+"mise.toml" = "Tool pins and tasks of the source repository. The monorepo's mise.toml pins vale 3.28.1."
+"styles/config/views/TbhbdevCommit.yml" = "Imported by the map in .vale/config/views."
+"styles/tbhbdev/Acronyms.yml" = "Imported by the map in .vale/tbhbdev."
+"styles/tbhbdev/IssueReferences.yml" = "Imported by the map in .vale/tbhbdev."
+"styles/tbhbdev/LineReferences.yml" = "Imported by the map in .vale/tbhbdev."
+"styles/tbhbdev/Semicolons.yml" = "Imported by the map in .vale/tbhbdev."
+"tests/Acronyms.test.yml" = "The rule tests need Vale's own test command, which no existing Vale test target of the monorepo runs (the vale_test rule lints prose and cannot run it). Dropped, not wired."
+"tests/COMMIT_EDITMSG" = "The rule tests need Vale's own test command, which no existing Vale test target of the monorepo runs (the vale_test rule lints prose and cannot run it). Dropped, not wired."
+"tests/IssueReferences.test.yml" = "The rule tests need Vale's own test command, which no existing Vale test target of the monorepo runs (the vale_test rule lints prose and cannot run it). Dropped, not wired."
+"tests/LineReferences.test.yml" = "The rule tests need Vale's own test command, which no existing Vale test target of the monorepo runs (the vale_test rule lints prose and cannot run it). Dropped, not wired."
+"tests/Semicolons.test.yml" = "The rule tests need Vale's own test command, which no existing Vale test target of the monorepo runs (the vale_test rule lints prose and cannot run it). Dropped, not wired."
+"tests/frontmatter.md" = "The rule tests need Vale's own test command, which no existing Vale test target of the monorepo runs (the vale_test rule lints prose and cannot run it). Dropped, not wired."
+"tools/build-package.sh" = "Builds the tbhbdev.zip archive. The monorepo reads the folders directly, with no archive."
+"tools/test-package.sh" = "Installs the tbhbdev.zip archive in a sample repository. There is no archive to install."

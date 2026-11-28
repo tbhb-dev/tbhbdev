@@ -1,0 +1,7 @@
+---
+extends: existence
+message: "Replace '%s' with a link to the relevant line."
+level: error
+nonword: true
+tokens:
+  - '(?<![\w./:@\\-])(?:/?[\w.-]+(?:/[\w.-]+)+|[\w.-]+\.[A-Za-z][\w-]*|README|LICENSE|Makefile|Dockerfile):[0-9]+\b'

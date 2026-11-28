@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+# Import provenance for the tbhbdev Vale rules.
+repo = "tbhb-dev/vale-tbhb-dev"
+commit = "037f210b79d5c55cd9c94e74bf71ba17581a2791"
+dest = ".vale/tbhbdev"
+
+[copy]
+"styles/tbhbdev/Acronyms.yml" = ".vale/tbhbdev/Acronyms.yml"
+"styles/tbhbdev/IssueReferences.yml" = ".vale/tbhbdev/IssueReferences.yml"
+"styles/tbhbdev/LineReferences.yml" = ".vale/tbhbdev/LineReferences.yml"
+"styles/tbhbdev/Semicolons.yml" = ".vale/tbhbdev/Semicolons.yml"
+
+[rewrite."README.md"]
+dest = ".vale/tbhbdev/README.md"
+replace = [
+  ["## Install\n\nUse Vale 3.28.1 or later. Replace `vX.Y.Z` with a published tag, keep any\nexisting packages and styles in their lists, and run `vale sync`.\n\n```ini\nStylesPath = styles\nPackages = https://github.com/tbhb-dev/vale-tbhb-dev/releases/download/vX.Y.Z/tbhbdev.zip\n\n[*.{md,mdx}]\nBasedOnStyles = Vale, tbhbdev\n\n[COMMIT_EDITMSG]\nBasedOnStyles = tbhbdev\nView = TbhbdevCommit\n```\n\n", ""],
+  ["## Test and build\n\nRun `mise run check` to lint `README.md` and test the package. The tests\nexercise each rule and install the archive in a sample repository.\nRun `mise run build-package` to produce `tbhbdev.zip`.\nPushing a `v*` tag publishes that archive at the tagged release.\n\n", ""],
+  ["### Markdown front matter", "## Markdown front matter"],
+  ["### Commit messages", "## Commit messages"],
+  ["[accept]: styles/config/vocabularies/tbhbdev/accept.txt", "[accept]: ../config/vocabularies/tbhbdev/accept.txt"],
+  ["[reject]: styles/config/vocabularies/tbhbdev/reject.txt", "[reject]: ../config/vocabularies/tbhbdev/reject.txt"],
+  ["[acronyms]: styles/tbhbdev/Acronyms.yml", "[acronyms]: Acronyms.yml"],
+]
+
+[drop]
+".github/workflows/ci.yml" = "The source's CI job. The monorepo's own CI replaces it."
+".github/workflows/release.yml" = "The source's release job published tbhbdev.zip. Nothing is released from the monorepo, and the source repository is archived."
+".gitignore" = "Root configuration of the source repository. The monorepo's .gitignore un-ignores the imported folders."
+".vale.ini" = "Config of the source repository. The monorepo's .vale.ini is the config."
+"LICENSE" = "The monorepo's LICENSE and REUSE.toml cover the imported files (same Apache-2.0 license)."
+"mise.lock" = "Tool pins of the source repository. The monorepo's mise.toml pins vale 3.28.1."
+"mise.toml" = "Tool pins and tasks of the source repository. The monorepo's mise.toml pins vale 3.28.1."
+"styles/config/views/TbhbdevCommit.yml" = "Imported by the map in .vale/config/views."
+"styles/config/vocabularies/tbhbdev/accept.txt" = "Imported by the map in .vale/config/vocabularies/tbhbdev."
+"styles/config/vocabularies/tbhbdev/reject.txt" = "Imported by the map in .vale/config/vocabularies/tbhbdev."
+"tests/Acronyms.test.yml" = "The rule tests need Vale's own test command, which no existing Vale test target of the monorepo runs (the vale_test rule lints prose and cannot run it). Dropped, not wired."
+"tests/COMMIT_EDITMSG" = "The rule tests need Vale's own test command, which no existing Vale test target of the monorepo runs (the vale_test rule lints prose and cannot run it). Dropped, not wired."
+"tests/IssueReferences.test.yml" = "The rule tests need Vale's own test command, which no existing Vale test target of the monorepo runs (the vale_test rule lints prose and cannot run it). Dropped, not wired."
+"tests/LineReferences.test.yml" = "The rule tests need Vale's own test command, which no existing Vale test target of the monorepo runs (the vale_test rule lints prose and cannot run it). Dropped, not wired."
+"tests/Semicolons.test.yml" = "The rule tests need Vale's own test command, which no existing Vale test target of the monorepo runs (the vale_test rule lints prose and cannot run it). Dropped, not wired."
+"tests/frontmatter.md" = "The rule tests need Vale's own test command, which no existing Vale test target of the monorepo runs (the vale_test rule lints prose and cannot run it). Dropped, not wired."
+"tools/build-package.sh" = "Builds the tbhbdev.zip archive. The monorepo reads the folders directly, with no archive."
+"tools/test-package.sh" = "Installs the tbhbdev.zip archive in a sample repository. There is no archive to install."

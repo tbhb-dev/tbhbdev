@@ -35,11 +35,18 @@ exports_files([
     ".vale.ini",
     ".vale/config/vocabularies/project/accept.txt",
     ".vale/config/vocabularies/project/reject.txt",
+    ".vale/config/vocabularies/tbhbdev/accept.txt",
+    ".vale/config/vocabularies/tbhbdev/reject.txt",
+    ".vale/config/views/TbhbdevCommit.yml",
     ".vale/project/Acronyms.yml",
     ".vale/project/CoinedTerms.yml",
     ".vale/project/Colons.yml",
     ".vale/project/HeadingTitleCase.yml",
     ".vale/project/WordList.yml",
+    ".vale/tbhbdev/Acronyms.yml",
+    ".vale/tbhbdev/IssueReferences.yml",
+    ".vale/tbhbdev/LineReferences.yml",
+    ".vale/tbhbdev/Semicolons.yml",
     "mise.toml",
     "tombi.toml",
 ])
@@ -231,6 +238,7 @@ filegroup(
     srcs = glob([
         ".vale/config/**",
         ".vale/project/**",
+        ".vale/tbhbdev/**",
     ]) + [
         ".cspell.jsonc",
         ".cspell-words.txt",

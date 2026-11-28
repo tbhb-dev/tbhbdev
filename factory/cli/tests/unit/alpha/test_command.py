@@ -9,7 +9,7 @@ from unittest.mock import Mock
 import pytest
 
 from tbhbdev.alpha import command, command_modules
-from tbhbdev.alpha.install import hooks
+from tbhbdev.install import hooks
 
 
 def registered_commands(config: object) -> list[list[str]]:
