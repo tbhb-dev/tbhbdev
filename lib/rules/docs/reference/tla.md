@@ -47,7 +47,7 @@ Any other exit, or a different one, fails the test. The failure prints the expec
 
 With `expect = "invariant"`, the output must also say `Invariant <name> is violated`.
 
-TLC 1.7.4 prints `Temporal properties were violated` for a temporal property and doesn't name it. With `expect = "property"`, the test reads the config and requires `violates` to be the one name under `PROPERTY` or `PROPERTIES`. Exit 13 then comes from that property. Line comments (`\*`) in the config are skipped. Block comments are not supported.
+TLC 1.7.4 prints `Temporal properties were violated` for a temporal property and doesn't name it. With `expect = "property"`, the test reads the config and requires `violates` to be the one name under `PROPERTY` or `PROPERTIES`. Exit 13 then comes from that property. The check drops line comments (`\*`) from the config and can't read block comments.
 
 A seeded configuration passes on its own counterexample, and a different violated invariant or a config that lists other properties fails the test.
 
