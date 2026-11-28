@@ -106,17 +106,23 @@ def ro_bind(value: str, root: Path) -> Path:
     return path
 
 
+def secret_reference(reference: str) -> tuple[str, str, str]:
+    parts = reference.removeprefix("op://").split("/")
+    require(
+        reference.startswith("op://") and len(parts) == REF_COMPONENTS and all(parts),
+        "secret reference",
+    )
+    vault, item, field = parts
+    return vault, item, field
+
+
 def secret(row: dict[str, Json], root: Path) -> Secret:
     mapping(row, {"name", "op", "target", "mode", "uid", "gid"})
     require(set(row) == {"name", "op", "target", "mode", "uid", "gid"}, "secret keys")
     name, op, target = (text(row[key]) for key in ("name", "op", "target"))
     require(NAME.fullmatch(name) is not None, "secret name")
     require(name != "metadata.json", "reserved secret name")
-    parts = op.removeprefix("op://").split("/")
-    require(
-        op.startswith("op://") and len(parts) == REF_COMPONENTS and all(parts),
-        "secret reference",
-    )
+    secret_reference(op)
     require(relative(target) == target and "/" in target, "secret target")
     require(
         target.split("/")[0] not in {"deploy", "incoming", "releases"},
