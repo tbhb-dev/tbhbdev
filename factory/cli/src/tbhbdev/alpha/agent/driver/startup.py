@@ -32,6 +32,25 @@ def recover_transfer(settings: Settings, run: Run) -> None:
         pass
 
 
+def finish(settings: Settings, run: Run, reading: transport.Reading) -> int:
+    # The host may still be closing its pane after committing the rc.
+    close_session(settings, run)
+    print(
+        f"{run.name}: rc={reading.rc}"
+        f"{sandbox(run.request.authorized_by)}"
+        f"\n{reading.text}",
+        end="",
+    )
+    if reading.rc and not reading.launched:
+        # A refusal before the harness starts must release both claims
+        # so the name can be used again. Keep the refusal log in trash.
+        clean(settings, run, force=True)
+    if reading.launched and reading.rc in {SLOT_FULL, REVIEW_RESERVE}:
+        # The harness can return these codes after acquiring a slot.
+        return 1
+    return reading.rc or 0
+
+
 def poll_launch(settings: Settings, run: Run, deadline: float) -> int:
     poll_deadline = deadline
     while True:
@@ -50,22 +69,7 @@ def poll_launch(settings: Settings, run: Run, deadline: float) -> int:
             expired=time.monotonic() >= poll_deadline,
         )
         if action == "finished":
-            # The host may still be closing its pane after committing the rc.
-            close_session(settings, run)
-            print(
-                f"{run.name}: rc={reading.rc}"
-                f"{sandbox(run.request.authorized_by)}"
-                f"\n{reading.text}",
-                end="",
-            )
-            if reading.rc and not reading.launched:
-                # A refusal before the harness starts must release both claims
-                # so the name can be used again. Keep the refusal log in trash.
-                clean(settings, run, force=True)
-            if reading.launched and reading.rc in {SLOT_FULL, REVIEW_RESERVE}:
-                # The harness can return these codes after acquiring a slot.
-                return 1
-            return reading.rc or 0
+            return finish(settings, run, reading)
         if action == "launched":
             print(
                 launched(
