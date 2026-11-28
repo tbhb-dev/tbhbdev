@@ -38,6 +38,7 @@ MAX_HOURS_BEHIND = 6
 MIN_FREE_PERCENT = 15
 MAX_INODE_PERCENT = 80
 PINS_FILE = "mise.toml"
+REPAIR_FAILURES = ("needs-hands:", "failed:")
 
 
 @dataclass(frozen=True)
@@ -203,66 +204,72 @@ def write(path: Path, data: dict[str, object]) -> None:
         Path(name).unlink(missing_ok=True)
 
 
-def _repair(clone: Path, home: Path, *, dry_run: bool, json_output: bool) -> int:
-    host, _ = _host()
-    admitted, _ = admission.active_count(admission.ROOT, host.accounts)
-    before = run_all(
-        clone, home, fetch=False if admitted or dry_run else repair.refresh_clone
-    )
+def _attempt_repair(clone: Path, hint: str, action: Callable[[Path], str]) -> str:
+    try:
+        return action(clone)
+    except TimeoutError:
+        return f"failed: {hint} timed out"
+    except OSError as exc:
+        reason = str(exc)
+        return reason if reason.startswith(REPAIR_FAILURES) else f"failed: {hint}"
+
+
+def _repair_results(
+    clone: Path, before: list[Check], *, dry_run: bool, admitted: int
+) -> dict[str, str]:
     hints = {check.repair for check in before if not check.ok}
     if "install-tools" in hints:
         hints.add("fetch-clone")
     results = {hint: f"not repaired: {hint}" for hint in hints}
-    deferred = f"deferred: {admitted} admitted" if admitted else ""
-    if not admitted:
-        for hint, action in (
-            ("fetch-clone", repair.fetch_clone),
-            ("install-tools", repair.install_tools),
-        ):
-            if hint not in hints:
-                continue
-            if dry_run:
-                results[hint] = f"would run: {hint}"
-            elif hint != "install-tools" or results["fetch-clone"] == "repaired":
-                try:
-                    results[hint] = action(clone)
-                except TimeoutError:
-                    results[hint] = f"failed: {hint} timed out"
-                except OSError as exc:
-                    reason = str(exc)
-                    results[hint] = (
-                        reason
-                        if reason.startswith(("needs-hands:", "failed:"))
-                        else f"failed: {hint}"
-                    )
-    after = before if admitted or dry_run else run_all(clone, home, fetch=False)
-    fit = all(check.ok for check in after)
-    rows = [
-        (
-            old,
-            new,
-            results.get("fetch-clone" if old.name == "clone" else old.repair, ""),
-        )
-        for old, new in zip(before, after, strict=True)
-    ]
+    if admitted:
+        return results
+    for hint, action in (
+        ("fetch-clone", repair.fetch_clone),
+        ("install-tools", repair.install_tools),
+    ):
+        if hint not in hints:
+            continue
+        if dry_run:
+            results[hint] = f"would run: {hint}"
+        elif hint != "install-tools" or results["fetch-clone"] == "repaired":
+            results[hint] = _attempt_repair(clone, hint, action)
+    return results
+
+
+def _print_repair(
+    rows: list[tuple[Check, Check, str]], *, fit: bool, deferred: str, json_output: bool
+) -> None:
     if json_output:
         checks = [
             {"before": asdict(old), "after": asdict(new), "repair": result}
             for old, new, result in rows
         ]
-        sys.stdout.write(
-            json.dumps({"fit": fit, "status": deferred, "checks": checks}) + "\n"
-        )
-    elif deferred:
-        sys.stdout.write(deferred + "\n")
-    else:
-        for old, new, result in rows:
-            first, last = ("ok" if check.ok else "FAIL" for check in (old, new))
-            row = f"{old.name:<10} {first} {old.value} -> {last} {new.value}  {result}"
-            sys.stdout.write(row.rstrip() + "\n")
-    failed = any(
-        value.startswith(("failed:", "needs-hands:")) for value in results.values()
-    )
+        print(json.dumps({"fit": fit, "status": deferred, "checks": checks}))
+        return
+    if deferred:
+        print(deferred)
+        return
+    for old, new, result in rows:
+        first, last = ("ok" if check.ok else "FAIL" for check in (old, new))
+        row = f"{old.name:<10} {first} {old.value} -> {last} {new.value}  {result}"
+        print(row.rstrip())
+
+
+def _repair(clone: Path, home: Path, *, dry_run: bool, json_output: bool) -> int:
+    host, _ = _host()
+    admitted, _ = admission.active_count(admission.ROOT, host.accounts)
+    fetch = False if admitted or dry_run else repair.refresh_clone
+    before = run_all(clone, home, fetch=fetch)
+    result = _repair_results(clone, before, dry_run=dry_run, admitted=admitted)
+    deferred = f"deferred: {admitted} admitted" if admitted else ""
+    after = run_all(clone, home, fetch=False) if fetch else before
+    fit = all(check.ok for check in after)
+    rows = [
+        (old, new, result.get("fetch-clone" if old.name == "clone" else old.repair, ""))
+        for old, new in zip(before, after, strict=True)
+    ]
+    _print_repair(rows, fit=fit, deferred=deferred, json_output=json_output)
+    failed = any(value.startswith(REPAIR_FAILURES) for value in result.values())
     return int(bool(admitted) or not fit or failed)
 
 

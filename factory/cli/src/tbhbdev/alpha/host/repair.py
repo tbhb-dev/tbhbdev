@@ -20,7 +20,8 @@ TOOLS_SECONDS = 600
 REFSPEC = "+refs/heads/main:refs/remotes/origin/main"
 
 
-def _run(clone: Path, argv: list[str], seconds: float) -> tuple[int, str]:
+def run_command(clone: Path, argv: list[str], seconds: float) -> tuple[int, str]:
+    """Run one repair command with a deadline for its process group."""
     env = {
         **os.environ,
         "GIT_TERMINAL_PROMPT": "0",
@@ -38,17 +39,17 @@ def _run(clone: Path, argv: list[str], seconds: float) -> tuple[int, str]:
     ) as child:
         try:
             out, _ = child.communicate(timeout=max(0, seconds))
-        except (subprocess.TimeoutExpired, KeyboardInterrupt) as exc:
-            with suppress(ProcessLookupError):
-                os.killpg(child.pid, signal.SIGKILL)
-            if isinstance(exc, subprocess.TimeoutExpired):
-                raise TimeoutError from None
-            raise
+        except subprocess.TimeoutExpired:
+            raise TimeoutError from None
+        finally:
+            if child.returncode is None:
+                with suppress(ProcessLookupError):
+                    os.killpg(child.pid, signal.SIGKILL)
     return child.returncode, out.strip("\n")
 
 
 def _git(clone: Path, deadline: float, *args: str) -> tuple[int, str]:
-    return _run(
+    return run_command(
         clone,
         [
             "git",
@@ -143,7 +144,7 @@ def fetch_clone(clone: Path) -> str:
 
 def install_tools(clone: Path) -> str:
     """Run the check-tools installer in the clone under one deadline."""
-    code, _ = _run(
+    code, _ = run_command(
         clone,
         [
             sys.executable,

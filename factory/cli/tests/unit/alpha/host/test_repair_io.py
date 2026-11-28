@@ -18,9 +18,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
-OFF_PIN = hc.Check(
-    "tools", ok=False, value="off pin", limit="-", repair="install-tools"
-)
+OFF_PIN = hc.Check("tools", ok=False, value="off pin", limit="", repair="install-tools")
 
 
 def git(path: Path, *args: str) -> str:
@@ -37,13 +35,11 @@ def repos(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path]:
     git(origin, "init", "-q", "-b", "main")
     (origin / "mise.toml").write_text('[tools]\nruff = "1.2.0"\n')
     git(origin, "add", ".")
-    monkeypatch.setenv("GIT_AUTHOR_DATE", "2026-01-01T00:00:00Z")
     monkeypatch.setenv("GIT_COMMITTER_DATE", "2026-01-01T00:00:00Z")
     git(origin, "commit", "-qm", "base")
     clone = tmp_path / "Code/github.com/tbhb-dev/tbhbdev"
     clone.parent.mkdir(parents=True)
     git(tmp_path, "clone", "-q", str(origin), str(clone))
-    monkeypatch.setenv("GIT_AUTHOR_DATE", "2026-01-01T07:00:00Z")
     monkeypatch.setenv("GIT_COMMITTER_DATE", "2026-01-01T07:00:00Z")
     for name in ("cli", "disk", "inode", "tools"):
         verdict = hc.Check(name, ok=True, value="ok", limit="-")
@@ -67,17 +63,21 @@ def test_fast_forward_and_install(
     (origin / "mise.toml").write_text('[tools]\nruff = "2.0.0"\n')
     git(origin, "commit", "-qam", "new pin")
 
-    def install(cwd: Path) -> str:
-        assert (cwd / "mise.toml").read_text() == (origin / "mise.toml").read_text()
-        return "repaired"
+    run = hc.repair.run_command
+    installer = Mock(return_value=(0, ""))
 
-    installer = Mock(side_effect=install)
+    def run_or_install(cwd: Path, argv: list[str], seconds: float) -> tuple[int, str]:
+        if argv[0] == "git":
+            return run(cwd, argv, seconds)
+        assert (cwd / "mise.toml").read_text() == (origin / "mise.toml").read_text()
+        return installer(cwd)
+
     monkeypatch.setattr(
         hc,
         "tools_check",
         Mock(side_effect=[OFF_PIN, hc.Check("tools", ok=True, value="ok", limit="-")]),
     )
-    monkeypatch.setattr(hc.repair, "install_tools", installer)
+    monkeypatch.setattr(hc.repair, "run_command", run_or_install)
     assert hc.main(["repair", "--json"], "p") == 0
     installer.assert_called_once_with(clone)
     assert git(clone, "rev-parse", "main") == git(origin, "rev-parse", "main")
@@ -88,7 +88,10 @@ def test_fast_forward_and_install(
     assert checks["tools"]["after"]["ok"]
 
 
-@pytest.mark.parametrize("condition", ["dirty", "other-branch", "diverged", "missing"])
+@pytest.mark.parametrize(
+    "condition",
+    ["dirty", "other-branch", "diverged", "missing", "git-dir", "no-origin"],
+)
 def test_needs_hands(
     repos: tuple[Path, Path],
     monkeypatch: pytest.MonkeyPatch,
@@ -105,12 +108,19 @@ def test_needs_hands(
     elif condition == "diverged":
         monkeypatch.setenv("GIT_COMMITTER_DATE", "2026-01-01T00:00:00Z")
         git(clone, "commit", "-qm", "local", "--allow-empty")
-    else:
+    elif condition == "missing":
         clone.rename(clone.with_name("moved"))
+    elif condition == "git-dir":
+        monkeypatch.setattr(hc.repo, "clone_path", Mock(return_value=clone / ".git"))
+    else:
+        git(clone, "remote", "remove", "origin")
     existing = clone.exists()
     before = git(clone, "rev-parse", "main") if existing else ""
+    monkeypatch.setattr(hc, "tools_check", Mock(return_value=OFF_PIN))
+    monkeypatch.setattr(hc.repair, "install_tools", Mock(side_effect=AssertionError))
     assert hc.main(["repair"], "p") == 1
-    assert "needs-hands:" in capsys.readouterr().out
+    expected = "failed:" if condition == "no-origin" else "needs-hands:"
+    assert expected in capsys.readouterr().out
     assert clone.exists() is existing
     if existing:
         assert git(clone, "rev-parse", "main") == before
