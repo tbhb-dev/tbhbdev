@@ -2,29 +2,12 @@
 # Copyright Tony Burns
 
 load("@aspect_rules_js//js:defs.bzl", "js_test")
-load("@bazel_lib//lib:copy_file.bzl", "copy_file")
 load("@bazel_lib//lib:copy_to_directory.bzl", "copy_to_directory")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@tbhb_rules//repo:defs.bzl", "repo_files")
 
 # This package's files, chained into //:repo_files for the whole-tree checks.
 repo_files()
-
-copy_file(
-    name = "pages_workflow",
-    src = "//:.github/workflows/pages.yml",
-    out = "pages-workflow.yml",
-)
-
-js_test(
-    name = "pages_runners_test",
-    args = ["$(rootpath :pages_workflow)"],
-    data = [
-        "runner-policy.mjs",
-        ":pages_workflow",
-    ],
-    entry_point = "pages_runners_test.mjs",
-)
 
 js_test(
     name = "runner_policy_test",
@@ -45,24 +28,24 @@ write_file(
 
 # The whole of design.tbhb.dev as GitHub Pages serves it: the Astro site at
 # the root, each Storybook under /storybook/<framework>/, and .nojekyll.
-# `bazel build //pages` writes it, and the pages workflow uploads it.
+# `bazel build //lib/design/pages` writes it.
 copy_to_directory(
     name = "pages",
     srcs = [
         ":nojekyll",
-        "//site:dist",
-        "//storybook/astro:dist",
-        "//storybook/html:dist",
-        "//storybook/react:dist",
-        "//storybook/web-components:dist",
+        "//lib/design/site:dist",
+        "//lib/design/storybook/astro:dist",
+        "//lib/design/storybook/html:dist",
+        "//lib/design/storybook/react:dist",
+        "//lib/design/storybook/web-components:dist",
     ],
     replace_prefixes = {
-        "pages/.nojekyll": ".nojekyll",
-        "site/dist": "",
-        "storybook/astro/dist": "storybook/astro",
-        "storybook/html/dist": "storybook/html",
-        "storybook/react/dist": "storybook/react",
-        "storybook/web-components/dist": "storybook/web-components",
+        "lib/design/pages/.nojekyll": ".nojekyll",
+        "lib/design/site/dist": "",
+        "lib/design/storybook/astro/dist": "storybook/astro",
+        "lib/design/storybook/html/dist": "storybook/html",
+        "lib/design/storybook/react/dist": "storybook/react",
+        "lib/design/storybook/web-components/dist": "storybook/web-components",
     },
 )
 

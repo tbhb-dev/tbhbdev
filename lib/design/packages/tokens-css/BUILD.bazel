@@ -16,21 +16,21 @@ exports_files(["package.json"])
 # property is --tbhb-*, so it never collides with a page's own.
 tokens_css(
     name = "css",
-    srcs = ["//packages/tokens"],
+    srcs = ["//lib/design/packages/tokens"],
     out = "tokens.css",
     prefix = "tbhb",
-    resolver = "//packages/tokens:tokens.resolver.json",
+    resolver = "//lib/design/packages/tokens:tokens.resolver.json",
 )
 
 # Every palette scale, solid and alpha, whether or not a theme uses it, for
 # pages that show the palettes themselves, such as the Storybooks' Colors.
 tokens_css(
     name = "all_css",
-    srcs = ["//packages/tokens"],
+    srcs = ["//lib/design/packages/tokens"],
     out = "all.css",
     palette = "",
     prefix = "tbhb",
-    resolver = "//packages/tokens:tokens.resolver.json",
+    resolver = "//lib/design/packages/tokens:tokens.resolver.json",
 )
 
 # The package as the workspace links it: a dependency on @tbhb-dev/tokens-css

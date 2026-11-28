@@ -20,11 +20,11 @@ js_binary(
 # Every palette value in one module, for the Storybooks' Colors page.
 js_run_binary(
     name = "palettes_js",
-    srcs = ["//packages/tokens:palette_files"],
+    srcs = ["//lib/design/packages/tokens:palette_files"],
     outs = ["palettes.js"],
     args = [
         package_name() + "/palettes.js",
-        "$(rootpaths //packages/tokens:palette_files)",
+        "$(rootpaths //lib/design/packages/tokens:palette_files)",
     ],
     tool = ":palettes_js_tool",
 )
@@ -38,11 +38,11 @@ js_binary(
 
 js_run_binary(
     name = "colors_js",
-    srcs = ["//packages/tokens:color_file"],
+    srcs = ["//lib/design/packages/tokens:color_file"],
     outs = ["colors.js"],
     args = [
         package_name() + "/colors.js",
-        "$(rootpath //packages/tokens:color_file)",
+        "$(rootpath //lib/design/packages/tokens:color_file)",
     ],
     tool = ":colors_js_tool",
 )

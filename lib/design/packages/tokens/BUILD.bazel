@@ -78,7 +78,7 @@ TOKENS = glob(["**/*.tokens.json"])
 filegroup(
     name = "tokens",
     srcs = TOKENS,
-    visibility = ["//packages/tokens-css:__pkg__"],
+    visibility = ["//lib/design/packages/tokens-css:__pkg__"],
 )
 
 # The palette files in the output tree, for tools that run there, such as
@@ -86,14 +86,14 @@ filegroup(
 copy_to_bin(
     name = "palette_files",
     srcs = ["base/palettes/" + f for f in radix_palette_files(SCALES) if f.endswith(".json")],
-    visibility = ["//packages/tokens-js:__pkg__"],
+    visibility = ["//lib/design/packages/tokens-js:__pkg__"],
 )
 
 # Semantic source in the output tree, for tokens-js's documentation metadata.
 copy_to_bin(
     name = "color_file",
     srcs = ["semantic/color.tokens.json"],
-    visibility = ["//packages/tokens-js:__pkg__"],
+    visibility = ["//lib/design/packages/tokens-js:__pkg__"],
 )
 
 # Every theme × mode resolves, and text meets WCAG AA on the surfaces it

@@ -11,14 +11,14 @@ repo_files()
 # runs with its prefix as its base path, so the proxy forwards paths as
 # they are.
 SERVERS = {
-    "/": "//site:dev",
-    "/storybook/astro/": "//storybook/astro:dev",
-    "/storybook/html/": "//storybook/html:dev",
-    "/storybook/react/": "//storybook/react:dev",
-    "/storybook/web-components/": "//storybook/web-components:dev",
+    "/": "//lib/design/site:dev",
+    "/storybook/astro/": "//lib/design/storybook/astro:dev",
+    "/storybook/html/": "//lib/design/storybook/html:dev",
+    "/storybook/react/": "//lib/design/storybook/react:dev",
+    "/storybook/web-components/": "//lib/design/storybook/web-components:dev",
 }
 
-# `bazel run //dev -- --port 4300` serves every dev server behind one port.
+# `bazel run //lib/design/dev -- --port 4300` serves every dev server behind one port.
 # It suits a background job: no prompts, no browser, one "ready" line, and
 # exit 0 on SIGINT or SIGTERM. The routes go in env, not args, so a program
 # that starts the binary directly keeps them.
@@ -34,8 +34,8 @@ js_binary(
 # The proxy over a copy of every server's sources: it refuses a bad
 # argument, serves / and each Storybook once every server answers, and exits
 # 0 on SIGTERM.
-SOURCES = ["//site:sources"] + [
-    "//storybook/{}:sources".format(framework)
+SOURCES = ["//lib/design/site:sources"] + [
+    "//lib/design/storybook/{}:sources".format(framework)
     for framework in [
         "astro",
         "html",

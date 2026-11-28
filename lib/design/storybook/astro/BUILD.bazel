@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-load("@npm//:defs.bzl", "npm_link_all_packages")
+load("@npm_design//:defs.bzl", "npm_link_all_packages")
 load("@tbhb_rules//repo:defs.bzl", "repo_files")
 load("@tbhb_rules_storybook//:defs.bzl", "storybook_build", "storybook_dev", "storybook_test")
 
@@ -18,11 +18,11 @@ SRCS = glob([
     "src/**",
 ]) + ["package.json"]
 
-# This Storybook's sources, for //dev:dev_test's copy of the workspace.
+# This Storybook's sources, for //lib/design/dev:dev_test's copy of the workspace.
 filegroup(
     name = "sources",
     srcs = SRCS,
-    visibility = ["//dev:__pkg__"],
+    visibility = ["//lib/design/dev:__pkg__"],
 )
 
 # The static Storybook, served at /storybook/astro/ on design.tbhb.dev.
@@ -31,7 +31,7 @@ storybook_build(
     srcs = SRCS,
     framework = "astro",
     node_modules = ":node_modules",
-    visibility = ["//pages:__pkg__"],
+    visibility = ["//lib/design/pages:__pkg__"],
 )
 
 # Every story rendered in the pinned Chromium, with the a11y check failing
@@ -43,11 +43,11 @@ storybook_test(
     node_modules = ":node_modules",
 )
 
-# `bazel run //storybook/astro:dev` serves this Storybook alone; `bazel run
-# //dev` serves it at /storybook/astro/ beside the site.
+# `bazel run //lib/design/storybook/astro:dev` serves this Storybook alone; `bazel run
+# //lib/design/dev` serves it at /storybook/astro/ beside the site.
 storybook_dev(
     name = "dev",
     framework = "astro",
     node_modules = ":node_modules",
-    visibility = ["//dev:__pkg__"],
+    visibility = ["//lib/design/dev:__pkg__"],
 )
