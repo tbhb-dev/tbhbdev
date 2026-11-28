@@ -158,6 +158,46 @@ def test_failed_install_reports_stderr(
     )
 
 
+@pytest.mark.parametrize(
+    ("failure", "detail"),
+    [
+        (FileNotFoundError(), "mise not found"),
+        (
+            subprocess.TimeoutExpired("mise install", 600),
+            "mise install exited 124: timed out after 600 seconds",
+        ),
+    ],
+)
+def test_install_process_failure_is_reported(
+    checkout: Path, monkeypatch: pytest.MonkeyPatch, failure: Exception, detail: str
+) -> None:
+    executable(checkout.parent / "bin/mise")
+    monkeypatch.setattr(subprocess, "run", Mock(side_effect=failure))
+
+    with pytest.raises(SystemExit, match=detail):
+        resolve("vale", checkout)
+
+
+def test_install_without_an_executable_is_reported(
+    checkout: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    mise = executable(checkout.parent / "bin/mise")
+    spec = "vale@3.28.1"
+    missing = checkout.parent / "missing-vale"
+    run = Mock(
+        side_effect=[
+            subprocess.CompletedProcess([str(mise), "install", spec], 0, "", ""),
+            subprocess.CompletedProcess(
+                [str(mise), "which", "vale", f"--tool={spec}"], 0, str(missing), ""
+            ),
+        ]
+    )
+    monkeypatch.setattr(subprocess, "run", run)
+
+    with pytest.raises(SystemExit, match="mise which did not return an executable"):
+        resolve("vale", checkout)
+
+
 def test_unpinned_tool_prefers_bazel_then_path(checkout: Path) -> None:
     path = executable(checkout.parent / "bin/helper")
     shim = executable(checkout / ".bazel_env/bin/helper")
@@ -165,3 +205,14 @@ def test_unpinned_tool_prefers_bazel_then_path(checkout: Path) -> None:
     assert resolve("helper", checkout) == str(shim)
     shim.unlink()
     assert resolve("helper", checkout) == str(path)
+
+
+def test_missing_config_ignores_mise_shims(
+    checkout: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (checkout / "mise.toml").unlink()
+    shim = executable(checkout.parent / "mise/shims/vale")
+    monkeypatch.setenv("PATH", str(shim.parent))
+
+    with pytest.raises(SystemExit, match=r"^vale not found$"):
+        resolve("vale", checkout)
