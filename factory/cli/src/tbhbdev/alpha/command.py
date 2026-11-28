@@ -94,7 +94,7 @@ COMMAND_MODULES = {
     "guard-agent-model": ("tbhbdev.alpha.guard.agent_model", "main"),
     "gh-shim": ("tbhbdev.alpha.gh_shim", "main"),
     "agent-env": ("tbhbdev.alpha.gh_shim", "agent_env"),
-    "pr": ("tbhbdev.alpha.pull_request.command", "main"),
+    "pr": ("tbhbdev.pull_request.command", "main"),
     "review": ("tbhbdev.alpha.review", "main"),
     "issue": ("tbhbdev.alpha.close", "main"),
     "gh-app": ("tbhbdev.alpha.gh_app_command", "main"),

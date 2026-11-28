@@ -38,12 +38,12 @@ from tbhbdev.alpha import opened, worker_identity
 from tbhbdev.alpha.agent import settings as agent_settings
 from tbhbdev.alpha.identity import trailers as identity_trailers
 from tbhbdev.alpha.identity.commit import grammar as identity_commit_grammar
-from tbhbdev.alpha.pull_request import attribution as pr_attribution
-from tbhbdev.alpha.pull_request import description as pr_description
-from tbhbdev.alpha.pull_request import github as pr_github
-from tbhbdev.alpha.pull_request import metadata as pr_metadata
-from tbhbdev.alpha.pull_request import repository as pr_repository
-from tbhbdev.alpha.pull_request import tools as pr_tools
+from tbhbdev.pull_request import attribution as pr_attribution
+from tbhbdev.pull_request import description as pr_description
+from tbhbdev.pull_request import github as pr_github
+from tbhbdev.pull_request import metadata as pr_metadata
+from tbhbdev.pull_request import repository as pr_repository
+from tbhbdev.pull_request import tools as pr_tools
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence

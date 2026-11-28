@@ -7,9 +7,6 @@ import sys
 from typing import TYPE_CHECKING
 
 from tbhbdev.alpha.install.git.hooks import require_git_hooks
-from tbhbdev.alpha.pull_request.publish import scan_secrets
-from tbhbdev.alpha.pull_request.repository import repo_visibility
-from tbhbdev.alpha.pull_request.tools import GH
 from tbhbdev.merge import write
 from tbhbdev.merge.compose import build_message
 from tbhbdev.merge.github import check_repository, queue_state, verify_head
@@ -18,6 +15,9 @@ from tbhbdev.merge.options import build_parser, merge_args, preview
 from tbhbdev.merge.queue import queue_removal, queue_result
 from tbhbdev.merge.renovate import renovate_body
 from tbhbdev.merge.rules import requires_queue
+from tbhbdev.pull_request.publish import scan_secrets
+from tbhbdev.pull_request.repository import repo_visibility
+from tbhbdev.pull_request.tools import GH
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

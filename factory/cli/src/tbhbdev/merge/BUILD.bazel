@@ -38,9 +38,9 @@ cli_py_library(
         ":rules",
         ":write",
         "//factory/cli/src/tbhbdev/alpha/install/git:hooks",
-        "//factory/cli/src/tbhbdev/alpha/pull_request:publish",
-        "//factory/cli/src/tbhbdev/alpha/pull_request:repository",
-        "//factory/cli/src/tbhbdev/alpha/pull_request:tools",
+        "//factory/cli/src/tbhbdev/pull_request:publish",
+        "//factory/cli/src/tbhbdev/pull_request:repository",
+        "//factory/cli/src/tbhbdev/pull_request:tools",
     ],
 )
 
@@ -66,8 +66,8 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/alpha/identity:records",
         "//factory/cli/src/tbhbdev/alpha/identity:trailers",
         "//factory/cli/src/tbhbdev/alpha/identity/commit:policy",
-        "//factory/cli/src/tbhbdev/alpha/pull_request:metadata",
-        "//factory/cli/src/tbhbdev/alpha/pull_request:tools",
+        "//factory/cli/src/tbhbdev/pull_request:metadata",
+        "//factory/cli/src/tbhbdev/pull_request:tools",
     ],
 )
 
@@ -88,10 +88,10 @@ cli_py_library(
         ":body",
         ":message",
         "//factory/cli/src/tbhbdev/alpha/identity/commit:grammar",
-        "//factory/cli/src/tbhbdev/alpha/pull_request:body",
-        "//factory/cli/src/tbhbdev/alpha/pull_request:description",
-        "//factory/cli/src/tbhbdev/alpha/pull_request:prose",
-        "//factory/cli/src/tbhbdev/alpha/pull_request:tools",
+        "//factory/cli/src/tbhbdev/pull_request:body",
+        "//factory/cli/src/tbhbdev/pull_request:description",
+        "//factory/cli/src/tbhbdev/pull_request:prose",
+        "//factory/cli/src/tbhbdev/pull_request:tools",
     ],
 )
 
@@ -144,7 +144,7 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         "//factory/cli/src/tbhbdev/alpha/identity:storage",
-        "//factory/cli/src/tbhbdev/alpha/pull_request:tools",
+        "//factory/cli/src/tbhbdev/pull_request:tools",
     ],
 )
 
@@ -158,7 +158,7 @@ cli_py_library(
         ":github",
         ":rules",
         ":write",
-        "//factory/cli/src/tbhbdev/alpha/pull_request:metadata",
-        "//factory/cli/src/tbhbdev/alpha/pull_request:tools",
+        "//factory/cli/src/tbhbdev/pull_request:metadata",
+        "//factory/cli/src/tbhbdev/pull_request:tools",
     ],
 )

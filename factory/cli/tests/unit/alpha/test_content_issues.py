@@ -9,7 +9,7 @@ import pytest
 
 from tbhbdev.alpha import content_issues as cw
 from tbhbdev.alpha.close import main as close_main
-from tbhbdev.alpha.pull_request import repository as pr_repository
+from tbhbdev.pull_request import repository as pr_repository
 
 type Call = tuple[str, str, cw.Json | None]
 REF = cw.IssueRef("example", "demo", 7)

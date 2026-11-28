@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("//factory/cli/tests:pytest.bzl", "cli_py_test")
+
+package(default_testonly = True)
+
+filegroup(
+    name = "package_files",
+    testonly = False,
+    srcs = glob(["*.py"]),
+    visibility = ["//factory/cli/tests:__pkg__"],
+)
+
+cli_py_test(
+    name = "test_size_gate",
+    srcs = ["test_size_gate.py"],
+    imports = ["../.."],
+    path_tools = ["@tbhb_rules_scc//:scc"],
+    deps = [
+        "//factory/cli/src/tbhbdev/pull_request:attribution",
+        "//factory/cli/src/tbhbdev/pull_request:command",
+        "//factory/cli/src/tbhbdev/pull_request:draft",
+        "//factory/cli/src/tbhbdev/pull_request:draft_io",
+        "//factory/cli/src/tbhbdev/pull_request:github",
+        "//factory/cli/src/tbhbdev/pull_request:publish",
+        "//factory/cli/src/tbhbdev/pull_request:repository",
+        "//factory/cli/src/tbhbdev/pull_request:size_gate",
+        "//factory/cli/src/tbhbdev/pull_request:sizing",
+        "//factory/cli/src/tbhbdev/pull_request:tools",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)

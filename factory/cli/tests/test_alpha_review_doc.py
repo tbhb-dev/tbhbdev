@@ -11,12 +11,12 @@ from cue_fixtures import review_cue as review_cue  # noqa: PLC0414
 
 from tbhbdev.alpha import review as cli
 from tbhbdev.alpha import review_doc as review
-from tbhbdev.alpha.pull_request import attribution as pr_attribution
-from tbhbdev.alpha.pull_request import prose as pr_prose
-from tbhbdev.alpha.pull_request import repository as pr_repository
-from tbhbdev.alpha.pull_request import tools as pr_tools
-from tbhbdev.alpha.pull_request.prose import lint as lint_review_prose
 from tbhbdev.alpha.review_doc import Existing, ReviewDoc
+from tbhbdev.pull_request import attribution as pr_attribution
+from tbhbdev.pull_request import prose as pr_prose
+from tbhbdev.pull_request import repository as pr_repository
+from tbhbdev.pull_request import tools as pr_tools
+from tbhbdev.pull_request.prose import lint as lint_review_prose
 
 if TYPE_CHECKING:
     from pathlib import Path
