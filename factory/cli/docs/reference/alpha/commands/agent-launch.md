@@ -16,7 +16,7 @@ generated:
 
 # Agent launch
 
-`agent launch` is not ready yet. This run-folder contract describes what later pull requests add. For each run, the driver sends its build of `tbhbdev` to the host so the host can start the run from that build.
+`agent launch` isn't ready yet. This run-folder contract describes what later pull requests add. For each run, the driver sends its build of `tbhbdev` to the host so the host can start the run from that build.
 
 `NAME` is the run name. The following paths are relative to the run state folder.
 
