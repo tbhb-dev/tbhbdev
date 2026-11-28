@@ -242,6 +242,13 @@ func (cfg *serveConfig) start(
 	handler.store = store
 	handler.telemetry = signals
 
+	providers := []string{"github"}
+	if grafana != nil {
+		providers = append(providers, grafanaProvider)
+	}
+
+	signals.logStarting(ctx, cfg, providers)
+
 	webhook := gatewayHTTP(cfg.listen, withGrafana(grafana, handler, store, signals))
 
 	return runWithTargets(ctx, store, signals, targets, func(ctx context.Context) error {

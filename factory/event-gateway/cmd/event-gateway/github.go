@@ -5,7 +5,6 @@ package main
 
 import (
 	"bytes"
-	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
@@ -147,74 +146,106 @@ func (h *githubWebhook) receive(response http.ResponseWriter, request *http.Requ
 	ctx, span := h.telemetry.tracer.Start(request.Context(), "github webhook")
 	defer span.End()
 
-	event, status := h.ingest(response, request.WithContext(ctx))
-	h.telemetry.record(ctx, span, event, status)
+	result := h.ingest(response, request.WithContext(ctx))
+	h.telemetry.record(ctx, span, result.event, result.status)
+	h.telemetry.logWebhook(ctx, result)
 
-	if status == http.StatusRequestEntityTooLarge {
-		http.Error(response, "GitHub webhook body exceeds the store limit", status)
+	if result.status == http.StatusRequestEntityTooLarge {
+		http.Error(response, "GitHub webhook body exceeds the store limit", result.status)
 
 		return
 	}
 
-	response.WriteHeader(status)
+	response.WriteHeader(result.status)
 }
 
-func (h *githubWebhook) ingest(response http.ResponseWriter, request *http.Request) (string, int) {
+// ingestResult is what one POST left behind: the validated event name for
+// metrics, the delivery metadata for the log line, and the response status.
+type ingestResult struct {
+	meta      envelope
+	event     string
+	status    int
+	duplicate bool
+}
+
+func (h *githubWebhook) ingest(response http.ResponseWriter, request *http.Request) ingestResult {
 	receivedAt := time.Now().UTC()
 	signature := request.Header.Get("X-Hub-Signature-256")
+	delivery := request.Header.Get(deliveryHeader)
 
 	// The signature covers the body, not the headers, so only a well-formed
 	// event name is recorded.
 	event := request.Header.Get(eventHeader)
+
+	var result ingestResult
+
+	result.meta.Provider, result.meta.Event, result.meta.Delivery = "github", event, delivery
+
 	if !githubEvent.MatchString(event) {
 		event = ""
 	}
 
 	digest, err := decodeSignature(signature)
 	if err != nil {
-		return "", http.StatusUnauthorized
+		result.status = http.StatusUnauthorized
+
+		return result
 	}
 
 	body, err := io.ReadAll(http.MaxBytesReader(response, request.Body, maxPayload))
 	if err != nil {
-		_, tooLarge := errors.AsType[*http.MaxBytesError](err)
-		if tooLarge {
-			return event, http.StatusRequestEntityTooLarge
+		result.event, result.status = event, http.StatusBadRequest
+
+		if _, tooLarge := errors.AsType[*http.MaxBytesError](err); tooLarge {
+			result.status = http.StatusRequestEntityTooLarge
 		}
 
-		return event, http.StatusBadRequest
+		return result
 	}
 
 	if !verifySignature(h.secret, body, digest) {
-		return "", http.StatusUnauthorized
+		result.status = http.StatusUnauthorized
+
+		return result
 	}
 
-	delivery := request.Header.Get(deliveryHeader)
+	result.event = event
 
 	err = validateEvent(event, body)
 	if err != nil {
-		return event, h.publishStatus(request.Context(), err)
+		result.status = publishStatus(err)
+
+		return result
 	}
 
 	if !githubDelivery.MatchString(delivery) {
-		return event, http.StatusBadRequest
+		result.status = http.StatusBadRequest
+
+		return result
 	}
 
 	normalized, err := normalizeGitHub(event, delivery, receivedAt, body, h.bodyCap)
 	if err != nil {
-		return event, http.StatusBadRequest
+		result.status = http.StatusBadRequest
+
+		return result
 	}
+
+	result.meta = normalized
 
 	if event == "ping" {
-		return event, http.StatusAccepted
+		result.status = http.StatusAccepted
+
+		return result
 	}
 
-	err = h.store.publish(request.Context(), normalized)
+	result.duplicate, err = h.store.publishDeduped(request.Context(), normalized)
+	result.status = publishStatus(err)
 
-	return event, h.publishStatus(request.Context(), err)
+	return result
 }
 
-func (h *githubWebhook) publishStatus(ctx context.Context, err error) int {
+func publishStatus(err error) int {
 	switch {
 	case err == nil:
 		return http.StatusAccepted
@@ -223,12 +254,8 @@ func (h *githubWebhook) publishStatus(ctx context.Context, err error) int {
 	case errors.Is(err, nats.ErrMaxPayload):
 		return http.StatusRequestEntityTooLarge
 	case errors.Is(err, errBodyConflict):
-		h.telemetry.logger.WarnContext(ctx, "GitHub delivery already has a different body")
-
 		return http.StatusConflict
 	default:
-		h.telemetry.logger.ErrorContext(ctx, "GitHub event storage unavailable")
-
 		return http.StatusServiceUnavailable
 	}
 }
