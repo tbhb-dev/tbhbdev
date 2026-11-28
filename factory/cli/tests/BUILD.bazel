@@ -1383,6 +1383,7 @@ filegroup(
         "//factory/cli/tests/unit/identity:package_files",
         "//factory/cli/tests/unit/merge:package_files",
         "//factory/cli/tests/unit/read:package_files",
+        "//factory/cli/tests/unit/run_end:package_files",
     ],
     visibility = ["//factory/cli:__pkg__"],
 )
