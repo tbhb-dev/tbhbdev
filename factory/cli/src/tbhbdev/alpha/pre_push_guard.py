@@ -355,6 +355,14 @@ def preflight_problems(
     ]
 
 
+def known_tips(run_name: str) -> list[str]:
+    """Remote tips, plus a managed run's start commit, whose history is not new."""
+    tips = remote_tips()
+    if run_name and (start_commit := os.environ.get(RUN_START_COMMIT_ENV)):
+        tips.append(start_commit)
+    return tips
+
+
 def push_problems(
     remote: str, lines: Sequence[str], *, agent_push: bool, run_name: str
 ) -> list[str]:
@@ -370,9 +378,7 @@ def push_problems(
             ):
                 return ["push refused because the branch name contains a host name"]
         rows.append((local, ref, old))
-    tips = remote_tips()
-    if run_name and (start_commit := os.environ.get(RUN_START_COMMIT_ENV)):
-        tips.append(start_commit)
+    tips = known_tips(run_name)
     keys = SigningKeys()
     problems = preflight_problems(rows, agent_push=agent_push)
     start_ref = os.environ.get(RUN_START_REF_ENV) if run_name else None
