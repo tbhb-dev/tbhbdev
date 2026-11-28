@@ -1636,3 +1636,13 @@ cli_py_test(
         "@cli_pip//pytest",
     ],
 )
+
+cli_py_test(
+    name = "test_pr_loop_review_brief",
+    srcs = ["test_pr_loop_review_brief.py"],
+    deps = [
+        ":conftest",
+        "//factory/cli/src/tbhbdev:pr_loop_review_brief",
+        "@cli_pip//pytest",
+    ],
+)
