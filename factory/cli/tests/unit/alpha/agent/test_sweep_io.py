@@ -353,6 +353,7 @@ def test_failing_run_and_foreign_owner_isolated(env: _Env) -> None:
     r = env.r
     _, b_bad = env.mk("bad-run")
     _, b_ok = env.mk("good-run")
+    _, b_err = env.mk("err-run", "ended")
     (r / "bad-run.pgid").write_text("{corrupt")
     (r / "sym-lock.run.lock").mkdir()
     bad_b = b_ok.parent / ("0" * 32)
@@ -361,14 +362,16 @@ def test_failing_run_and_foreign_owner_isolated(env: _Env) -> None:
     real_rm = bazel_cache.remove_unused_base
 
     def flaky(home: Path, b: Path) -> bool:
-        if b == bad_b:
+        if b in {bad_b, b_err}:
             raise OSError(str(b))
         return real_rm(home, b)
 
     env.mp.setattr(bazel_cache, "remove_unused_base", flaky)
     rc, out, err = env.run()
-    assert (rc, "bad-run" in err, str(bad_b) in err) == (0, True, True)
-    env.check(out, (1, 0, 1, 3), ko=1)
+    assert (rc, "bad-run" in err, str(bad_b) in err, str(b_err) in err) == (
+        0, True, True, True,
+    )  # fmt: skip
+    env.check(out, (1, 0, 1, 4), ko=2)
     assert (b_bad.is_dir(), b_ok.exists()) == (True, False)
     assert (r / "good-run.phase").read_text() == "ended"
     env.mp.setattr(os, "getuid", Mock(return_value=os.getuid() + 1))
