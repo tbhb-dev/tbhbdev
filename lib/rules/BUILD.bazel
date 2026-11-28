@@ -69,6 +69,7 @@ _VALE_STYLES = [
         ".cspell-words.txt",
         ".cspell.jsonc",
         ".github/actions/affected-targets/affected_targets/__init__.py",
+        ".github/actions/affected-targets/affected_targets/__main__.py",
         ".github/actions/affected-targets/affected_targets/decide.py",
         ".github/actions/affected-targets/affected_targets/edge.py",
         ".github/schemas/pull-request-draft.schema.json",
@@ -370,6 +371,7 @@ repo_layout_test(
     name = "repo_layout_test",
     srcs = [":repo_files"],
     top_level_dirs = [
+        ".github",
         "ansible",
         "astro",
         "cloudflare",

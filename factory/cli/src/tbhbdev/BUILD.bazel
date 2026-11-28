@@ -237,7 +237,10 @@ py_binary(
     imports = [".."],
     legacy_create_init = False,
     main = "__main__.py",
-    visibility = ["//factory/cli:__subpackages__"],
+    visibility = [
+        "//:__pkg__",
+        "//factory/cli:__subpackages__",
+    ],
     deps = [
         ":cli",
         "//factory/cli/src/tbhbdev/alpha:command_modules",

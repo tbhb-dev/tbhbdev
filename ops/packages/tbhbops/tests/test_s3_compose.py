@@ -84,10 +84,31 @@ def test_object_store_compose() -> None:
         assert volume["bind"] == {"create_host_path": False}
 
 
+LEGO_IMAGE = r"goacme/lego:v5\.[0-9]+\.[0-9]+@sha256:[0-9a-f]{64}"
+# Test data: a digest-shaped value, not a real image.
+DIGEST = "sha256:" + "0123456789abcdef" * 4
+
+
+@pytest.mark.parametrize(
+    ("image", "accepted"),
+    [
+        (f"goacme/lego:v5.7.0@{DIGEST}", True),
+        (f"goacme/lego:v5.12.3@{DIGEST}", True),
+        ("goacme/lego:v5.7.0", False),
+        (f"goacme/lego:v4.9.0@{DIGEST}", False),
+        (f"goacme/lego:v6.0.0@{DIGEST}", False),
+        (f"goacme/lego:latest@{DIGEST}", False),
+        (f"other/lego:v5.7.0@{DIGEST}", False),
+    ],
+)
+def test_lego_image_pattern(image: str, accepted: bool) -> None:
+    assert bool(re.fullmatch(LEGO_IMAGE, image)) is accepted
+
+
 def test_certificate_service_compose() -> None:
     lego = _services()["lego"]
     image = _text(lego["image"])
-    assert re.fullmatch(r"goacme/lego:v5\.7\.0@sha256:[0-9a-f]{64}", image)
+    assert re.fullmatch(LEGO_IMAGE, image)
     assert lego["profiles"] == ["cert"]
     assert lego["cap_drop"] == ["ALL"]
     assert lego.get("cap_add", []) == []

@@ -13,6 +13,8 @@ argument_specs:
           backoff. A journald drop-in keeps the journal on disk, up to 4G. The host_audit role
           sets auditd's log_group to adm, which lets Alloy read audit.log, so it runs first.
           When host_telemetry_recorder_log is on, the role also ships the system-call recorder's log file.
+          Host metrics go out through a second unit, alloy-otel-metrics, because Alloy 1.21.3
+          has no otelcol.receiver.hostmetrics. It queues to disk and retires alloy-hostmetrics.
     options:
       host_telemetry_alloy_version:
         type: str
@@ -48,3 +50,19 @@ argument_specs:
         type: str
         default: kcall
         description: The stream label of the recorder's records.
+      host_telemetry_metrics_interval:
+        type: str
+        default: 30s
+        description: How often the host metrics scrape, as a duration.
+      host_telemetry_host_class:
+        type: str
+        default: ""
+        description: The host.class attribute. Empty means agent-host.
+      host_telemetry_metrics_exclude_mount_points:
+        type: list
+        elements: str
+        description: Regular expressions, searched against mount points, that the filesystem scraper skips.
+      host_telemetry_metrics_exclude_fs_types:
+        type: list
+        elements: str
+        description: Filesystem types the filesystem scraper skips, matched exactly.

@@ -21,6 +21,9 @@
     - agent_reconverge
     - codex_cli
     - claude_code
+    - role: agy_cli
+      vars:
+        agy_cli_activate: true
     - docker_engine
     - kvm_host
     - lab_agent

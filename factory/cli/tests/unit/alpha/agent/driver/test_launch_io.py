@@ -164,6 +164,14 @@ def test_launch_stream_and_metadata(
         "ignore_limits": False,
         "cli_commit": build_commit,
         "cli_sha256": digest,
+        "admission": {
+            "load": 0.5,
+            "cpus": 4,
+            "memory_available_kib": 6_291_456,
+            "pressure": None,
+            "recent_admitted": 0,
+            "held_slots": 0,
+        },
     }
     assert len(record["owner"]) == 32
     assert (remote.state / "sample.owner").read_text() == record["owner"] + "\n"

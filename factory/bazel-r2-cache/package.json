@@ -1,0 +1,9 @@
+{
+  "name": "bazel-r2-cache",
+  "private": true,
+  "type": "module",
+  "description": "A Bazel HTTP remote cache served by a Cloudflare Worker over R2.",
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261022.1"
+  }
+}

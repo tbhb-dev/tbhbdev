@@ -126,6 +126,7 @@ deletelocalsnapshots
 deltag
 deltatocumulative
 demilestoned
+depcruise
 depguard
 depset
 deptry
@@ -304,6 +305,7 @@ keygen
 keyrings
 killall
 killpg
+knip
 kvstore
 kwonlyargs
 kworker
@@ -710,6 +712,7 @@ unresolve
 unsandboxed
 unsets
 unstampable
+unstub
 unvalidated
 unwritable
 uploadpack
