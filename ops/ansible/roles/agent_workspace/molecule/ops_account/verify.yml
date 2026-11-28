@@ -39,6 +39,22 @@
           {{ lookup('ansible.builtin.file', playbook_dir ~ '/../../../../../../mise.toml')
           | regex_search('(?m)^uv = "([0-9.]+)"$', '\1') | first }}
       failed_when: agent_workspace_fixture_uv.stdout != 'uv ' ~ agent_workspace_fixture_pin
+    # A Linux lab account has no mise: the uv step must finish and keep its uv.
+    - name: Run the uv step with no mise on PATH and a 0.13.8 uv
+      become: true
+      become_user: ops
+      ansible.builtin.command:
+        argv:
+          - /bin/bash
+          - -c
+          - "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../../files/uv.sh') }}"
+          - workspace-uv
+          - 99.0.0
+      environment:
+        PATH: /home/ops/fixture/no-mise:/usr/bin:/bin
+      register: agent_workspace_fixture_no_mise
+      changed_when: false
+      failed_when: agent_workspace_fixture_no_mise.stdout != 'kept'
     - name: Check tbhbdev was installed from the private clone with the pinned uv
       become: true
       become_user: ops
