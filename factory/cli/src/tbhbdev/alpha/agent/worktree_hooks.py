@@ -15,9 +15,9 @@ from tbhbdev.alpha import pre_push_guard, preflight_gate
 from tbhbdev.alpha.agent import host_tools, runfiles, worktree_errors
 from tbhbdev.alpha.agent.bundle import home
 from tbhbdev.alpha.agent.model import Invalid
-from tbhbdev.alpha.install.scripts import IDENTITY_HOOKS, SHIM_MARK, pre_push_shim
 from tbhbdev.alpha.repo import TBHB_DEV_ORIGIN
 from tbhbdev.identity.commit.policy import RUN_HOOK_ENV
+from tbhbdev.install.scripts import IDENTITY_HOOKS, SHIM_MARK, pre_push_shim
 
 RUN_IDENTITY_SHIM = """#!/bin/sh
 {mark}
