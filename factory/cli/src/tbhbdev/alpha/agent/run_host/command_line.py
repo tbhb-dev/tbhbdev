@@ -19,6 +19,9 @@ from tbhbdev.alpha.agent.model import (
 
 _AGY_BUILD_NOTE = (
     "Run shell commands in {worktree} unless the task names another directory."
+    " Run every command in the foreground under `timeout`."
+    " Never start a command in the background and wait for it."
+    " When your work is pushed, end your turn."
 )
 # The variables a harness gets through its own mechanism, in this order.
 _HANDOFF = (

@@ -99,6 +99,34 @@ def test_full_access_arguments(harness: Harness, profile: Profile) -> None:
         assert command[-1].endswith("\n--literal brief")
 
 
+def test_agy_build_text_names_the_worktree_and_forbids_background_waits() -> None:
+    value = request.parse(BUILD | {"harness": "agy", "timeout": 60})
+    files = paths("agent")
+    policy = environment.build(settings(), LINUX, value, files, "/example/bin")
+    command = command_line.harness(
+        value,
+        policy,
+        worktree=files.worktree,
+        executable="/example/tool",
+        final_message="/example/final",
+        stop_hooks={},
+        agy_project="/example/project",
+        agy_brief="the brief",
+    )
+    text = command[command.index("--print") + 1]
+    assert text.startswith(
+        f"Run shell commands in {files.worktree} unless the task names another"
+        " directory."
+    )
+    assert text.endswith("\n\nthe brief")
+    for sentence in (
+        "Run every command in the foreground under `timeout`.",
+        "Never start a command in the background and wait for it.",
+        "When your work is pushed, end your turn.",
+    ):
+        assert sentence in text
+
+
 def test_agy_project_uses_the_supplied_run_facts() -> None:
     assert json.loads(command_line.agy_project("sample", "/repo", (), 600)) == {
         "name": "agent-sample",
