@@ -10,7 +10,7 @@ from dataclasses import replace
 from importlib import metadata as pkg
 from pathlib import Path
 
-from tbhbdev import userconfig
+from tbhbdev import telemetry, userconfig
 from tbhbdev.alpha import worker_identity
 from tbhbdev.alpha.agent import cli_bundle, settings, transport
 from tbhbdev.alpha.agent.decisions import request
@@ -55,6 +55,7 @@ def _execute(args: argparse.Namespace) -> int:
     loaded = settings.load()
     plan.check_steer(args)
     run = driver_launch.prepare(loaded, args)
+    driver_launch.launch_attributes(run)
     review = run.request.profile is Profile.REVIEW
     if review:
         run.request = replace(run.request, commit=plan.resolve_ref(args.ref, ""))
@@ -111,6 +112,8 @@ def main(argv: list[str], prog: str) -> int:
     except SystemExit as exc:
         return int(exc.code or 0)
     try:
-        return _execute(args)
+        result = _execute(args)
     except _REFUSALS as exc:
         raise Invalid(str(exc)) from exc
+    telemetry.attributes(**{"tbhb.agent.outcome": "ok" if result == 0 else "failed"})
+    return result

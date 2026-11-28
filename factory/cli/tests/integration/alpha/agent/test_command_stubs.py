@@ -3,29 +3,105 @@
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
-from unittest.mock import Mock
 
+import pytest
+import tbhb_telemetry
 from agent_cli_example import run_agent
-lazy import pytest
+from agent_example import LINUX, settings
+
+from tbhbdev.alpha.agent import cli_bundle, transport
+from tbhbdev.alpha.agent import settings as agent_settings
+from tbhbdev.alpha.agent.driver import startup
+from tbhbdev.alpha.agent.launch import ship
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from pathlib import Path
+
+    from opentelemetry.sdk.trace import ReadableSpan
 
 
-def test_launch_command_runs_inside_telemetry(monkeypatch: pytest.MonkeyPatch) -> None:
-    launch = Mock(return_value=7)
+def _record_spans(monkeypatch: pytest.MonkeyPatch) -> list[ReadableSpan]:
+    exported: list[ReadableSpan] = []
 
-    def run_with_telemetry(main: Callable[[], int]) -> int:
-        launch.assert_not_called()
-        return main()
+    def capture(batch: list[ReadableSpan], endpoint: str) -> None:
+        assert endpoint == "http://collector.example.test:4318"
+        exported.extend(batch)
 
-    telemetry = Mock(side_effect=run_with_telemetry)
-    monkeypatch.setattr("tbhbdev.alpha.agent.launch.command.main", launch)
-    monkeypatch.setattr("tbhbdev.telemetry.command", telemetry)
+    monkeypatch.setenv("OTEL_SDK_DISABLED", "false")
+    monkeypatch.setenv(
+        "OTEL_EXPORTER_OTLP_ENDPOINT", "http://collector.example.test:4318"
+    )
+    monkeypatch.setenv("TBHB_TELEMETRY_ALLOW_HOSTS", "collector.example.test")
+    monkeypatch.setattr(tbhb_telemetry, "_export", capture)
+    return exported
 
-    assert run_agent(["launch", "--host", "example"]) == 7
-    telemetry.assert_called_once()
-    launch.assert_called_once_with(["--host", "example"], "tbhbdev alpha agent launch")
+
+def _noop(*_args: object, **_kwargs: object) -> str:
+    return ""
+
+
+@pytest.mark.usefixtures("isolated_home")
+@pytest.mark.parametrize(("rc", "outcome"), [(0, "ok"), (7, "failed")])
+def test_launch_command_exports_span(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    rc: int,
+    outcome: str,
+) -> None:
+    spans = _record_spans(monkeypatch)
+    prompt = tmp_path / "brief.md"
+    prompt.write_text("Carry out the task.\n", encoding="utf-8")
+
+    def poll(*_args: object) -> int:
+        return rc
+
+    monkeypatch.setattr(agent_settings, "load", settings)
+    monkeypatch.setattr(
+        cli_bundle, "installed", lambda: (b"bundle", "0" * 40, "a" * 64)
+    )
+    monkeypatch.setattr(ship, "send", _noop)
+    monkeypatch.setattr(transport, "call", _noop)
+    monkeypatch.setattr(startup, "poll_launch", poll)
+
+    argv = [
+        "launch",
+        "--host",
+        LINUX.name,
+        "--repo",
+        "example-org/example-repo",
+        "--model",
+        "launch-model",
+        "--effort",
+        "high",
+        "--profile",
+        "build",
+        "sample-launch",
+        str(prompt),
+    ]
+    assert run_agent(argv) == rc
+    assert len(spans) == 1
+    attrs = dict(spans[0].attributes or {})
+    assert attrs["tbhb.agent.outcome"] == outcome
+    assert attrs["tbhb.agent.host"] == LINUX.name
+    assert attrs["tbhb.agent.harness"] == "codex"
+    assert attrs["tbhb.agent.model"] == "launch-model"
+    assert attrs["tbhb.agent.profile"] == "build"
+    assert attrs["tbhb.run.id"] == "sample-launch"
+
+
+@pytest.mark.usefixtures("isolated_home")
+def test_launch_invalid_exports_failed_span(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    spans = _record_spans(monkeypatch)
+    assert run_agent(["launch"]) == 1
+    assert capsys.readouterr().err.endswith(
+        "tbhbdev alpha agent launch: --host is required\n"
+    )
+    assert len(spans) == 1
+    attrs = dict(spans[0].attributes or {})
+    assert attrs["tbhb.agent.outcome"] == "failed"
 
 
 def test_launch_command_requires_host(capsys: pytest.CaptureFixture[str]) -> None:
