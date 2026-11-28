@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
-if uv --version >/dev/null 2>&1; then
+# $1 is the uv version the repository pins. Any other uv is replaced.
+case $(uv --version 2>/dev/null || true) in
+"uv $1" | "uv $1 "*)
   echo ok
   exit
-fi
+  ;;
+esac
 tool="uv@$1"
 mise install "$tool" >&2
 binary=$(mise which uv --tool "$tool")

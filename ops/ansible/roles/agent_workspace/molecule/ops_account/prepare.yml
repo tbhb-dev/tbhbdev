@@ -26,6 +26,13 @@
         owner: ops
         mode: '0700'
       loop: [uv, mise]
+    # The existing uv answers 0.13.8; the role must replace it with the repository pin.
+    - name: Stage uv for the mise fixture
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../default/files/uv"
+        dest: /home/ops/fixture/uv
+        owner: ops
+        mode: '0700'
     - name: Install the isolated secrets fixture
       ansible.builtin.copy:
         dest: /home/ops/fixture/tbhbdev/secrets.py
