@@ -6,6 +6,10 @@
       - agent_reconverge_account is match('^[a-z_][a-z0-9_-]{0,31}$')
       - agent_reconverge_clone is match('^[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*$')
       - "'..' not in agent_reconverge_clone.split('/')"
+      - >-
+        agent_reconverge_config_dir == ''
+        or agent_reconverge_config_dir is match('^[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*$')
+      - "'..' not in agent_reconverge_config_dir.split('/')"
       - agent_reconverge_interval_seconds > 0
     quiet: true
 
@@ -44,7 +48,10 @@
 
 - name: Look for the existing reconverge script
   ansible.builtin.stat:
-    path: "{{ agent_reconverge_identity.home }}/{{ agent_reconverge_clone }}/tony/reconverge.sh"
+    path: >-
+      {{ agent_reconverge_identity.home }}/{{ agent_reconverge_clone }}
+      {{- ('/' ~ agent_reconverge_config_dir) if agent_reconverge_config_dir else '' -}}
+      /tony/reconverge.sh
   register: agent_reconverge_script
 
 - name: Report a missing reconverge script

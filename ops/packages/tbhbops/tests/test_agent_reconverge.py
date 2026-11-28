@@ -118,6 +118,57 @@ def test_macos_plist(account: str, home: str, clone: str, interval: int) -> None
     }
 
 
+CLONE = "Code/github.com/example-org/account-config"
+CONFIG_DIR = "factory/account-config"
+
+
+def test_linux_unit_with_config_dir() -> None:
+    service = configparser.ConfigParser(interpolation=None)
+    service.read_string(
+        render(
+            "reconverge-agent.service.j2",
+            agent_reconverge_clone=CLONE,
+            agent_reconverge_config_dir=CONFIG_DIR,
+        )
+    )
+    root = f"%h/{CLONE}/{CONFIG_DIR}"
+    assert service["Service"]["execstart"] == (
+        f'"{root}/tony/reconverge.sh" --account agent --repo "{root}"'
+    )
+
+
+def test_macos_plist_with_config_dir() -> None:
+    text = render(
+        "dev.tbhb.reconverge.agent.plist.j2",
+        agent_reconverge_identity={"home": "/Users/example-user"},
+        agent_reconverge_clone=CLONE,
+        agent_reconverge_config_dir=CONFIG_DIR,
+    )
+    root = f"$HOME/{CLONE}/{CONFIG_DIR}"
+    assert plistlib.loads(text.encode())["ProgramArguments"] == [
+        "/bin/bash",
+        "-c",
+        f'exec "{root}/tony/reconverge.sh" --account agent --repo "{root}"',
+    ]
+
+
+@pytest.mark.parametrize("config_dir", ["", CONFIG_DIR])
+def test_script_stat_path_follows_config_dir(config_dir: str) -> None:
+    templar = Templar(
+        loader=DataLoader(),
+        variables=DEFAULTS
+        | {
+            "agent_reconverge_identity": {"home": "/home/example-user"},
+            "agent_reconverge_clone": CLONE,
+            "agent_reconverge_config_dir": config_dir,
+        },
+    )
+    folder = f"/{config_dir}" if config_dir else ""
+    assert templar.template(
+        trust_as_template(MAIN[5]["ansible.builtin.stat"]["path"])
+    ) == (f"/home/example-user/{CLONE}{folder}/tony/reconverge.sh")
+
+
 @pytest.mark.parametrize("playbook", ["agent-accounts", "lab-hosts", "lab-macos"])
 def test_playbook_order(playbook: str) -> None:
     plays = yaml.safe_load(
@@ -244,10 +295,6 @@ def test_planned_account_guard(*, check: bool, new: bool, account: str) -> None:
 
 def test_missing_script_does_not_gate_installation() -> None:
     main = MAIN
-    assert main[5]["ansible.builtin.stat"]["path"] == (
-        "{{ agent_reconverge_identity.home }}/{{ agent_reconverge_clone }}"
-        "/tony/reconverge.sh"
-    )
     assert main[6]["when"] == "not agent_reconverge_script.stat.exists"
     assert main[7]["when"] == "ansible_facts.system == 'Linux'"
     assert main[8]["when"] == "ansible_facts.system == 'Darwin'"
@@ -266,6 +313,11 @@ def test_missing_script_does_not_gate_installation() -> None:
         {"agent_reconverge_clone": "../outside"},
         {"agent_reconverge_clone": "Code/../outside"},
         {"agent_reconverge_clone": "Code/$(command)"},
+        {"agent_reconverge_config_dir": CONFIG_DIR},
+        {"agent_reconverge_config_dir": "/absolute"},
+        {"agent_reconverge_config_dir": "../outside"},
+        {"agent_reconverge_config_dir": "a/../b"},
+        {"agent_reconverge_config_dir": "a/$(command)"},
         {"agent_reconverge_interval_seconds": 0},
         {"agent_reconverge_interval_seconds": -1},
         {"ansible_facts": {"system": "Windows"}},
@@ -294,5 +346,6 @@ def test_input_validation(overrides: dict[str, object]) -> None:
                 "agent_reconverge_account": "builder",
                 "agent_reconverge_interval_seconds": 60,
             },
+            {"agent_reconverge_config_dir": CONFIG_DIR},
         )
     )

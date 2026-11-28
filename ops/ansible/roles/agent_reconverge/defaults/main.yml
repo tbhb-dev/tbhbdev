@@ -1,5 +1,6 @@
 ---
 agent_reconverge_account: agent
+agent_reconverge_config_dir: ""
 agent_reconverge_interval_seconds: 900
 agent_reconverge_macos_python_version: "3.13.18"
 agent_reconverge_macos_python_url: "https://github.com/astral-sh/python-build-standalone/releases/download/20261124/\
