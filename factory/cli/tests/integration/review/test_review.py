@@ -13,11 +13,11 @@ from jsonschema import Draft202012Validator
 from unit.alpha.pull_request.pr_test_support import REAL, World
 from unit.alpha.pull_request.pr_test_support import world as world  # noqa: PLC0414
 
-from tbhbdev.alpha.identity.commit.grammar import LINE
 from tbhbdev.alpha.pull_request import baseline as pr_baseline
 from tbhbdev.alpha.pull_request import body as pr_body
 from tbhbdev.alpha.pull_request import prose as pr_prose
 from tbhbdev.alpha.pull_request.frontmatter import parse_frontmatter
+from tbhbdev.identity.commit.grammar import LINE
 from tbhbdev.review import review, review_doc
 
 pytestmark = pytest.mark.usefixtures("review_cue")  # noqa: V107

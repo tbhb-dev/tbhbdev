@@ -9,6 +9,7 @@ _TEST_ROOT = "factory/cli/tests"
 
 _IMPORTED_TESTS = [
     "test_admin_request",
+    "test_alpha_agent_config",
     "test_alpha_agent_credentials",
     "test_alpha_agent_git_parent",
     "test_alpha_agent_request",

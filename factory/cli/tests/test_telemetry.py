@@ -586,7 +586,7 @@ def test_launch_span_contains_only_allowed_data(
     assert span.start_time is not None
     assert span.end_time > span.start_time
     attributes = dict(span.attributes or {})
-    expected = {
+    expected: dict[str, str | int | float] = {
         "tbhb.agent.host": "example-linux",
         "tbhb.agent.harness": "codex",
         "tbhb.agent.model": "example-model",
@@ -594,6 +594,17 @@ def test_launch_span_contains_only_allowed_data(
         "tbhb.run.id": "sample",
         "tbhb.agent.outcome": "failed" if outcome == "exception" else outcome,
     }
+    if outcome == "refused":
+        expected.update(
+            {
+                "tbhb.agent.reason": "load",
+                "tbhb.agent.host.load": 1000.0,
+                "tbhb.agent.host.cpus": 4,
+                "tbhb.agent.host.memory_available_kib": 900,
+                "tbhb.agent.host.recent_admitted": 0,
+                "tbhb.agent.host.held_slots": 0,
+            }
+        )
     assert {k: v for k, v in attributes.items() if k in expected} == expected
     assert set(attributes) == set(expected) | {
         "process.executable.name",
@@ -669,3 +680,37 @@ def test_non_exec_does_not_import_telemetry(args: list[str]) -> None:
     subprocess.run(
         [sys.executable, "-c", script], check=True, capture_output=True, timeout=10
     )
+
+
+def test_admission_attributes_filter_unknown_and_work_before_materialize(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    spans: list[ReadableSpan] = []
+
+    def export(batch: list[ReadableSpan], _endpoint: str) -> None:
+        spans.extend(batch)
+
+    monkeypatch.setenv("OTEL_SDK_DISABLED", "false")
+    monkeypatch.setenv(ENDPOINT, URL)
+    monkeypatch.setenv(ALLOW_HOSTS, COLLECTOR)
+    monkeypatch.setattr(tbhb_telemetry, "_export", export)
+
+    def main() -> int:
+        telemetry.attributes(
+            **{
+                "tbhb.agent.reason": "pressure",
+                "tbhb.agent.host.load": 2.5,
+                "tbhb.agent.host.cpus": True,
+                "tbhb.agent.host.pressure": float("nan"),
+                "tbhb.agent.unknown": "dropped",
+            }
+        )
+        return 0
+
+    assert tbhb_telemetry.command("tbhbdev", version="0", main=main) == 0
+    attributes = dict(spans[0].attributes or {})
+    assert attributes["tbhb.agent.reason"] == "pressure"
+    assert attributes["tbhb.agent.host.load"] == 2.5
+    assert "tbhb.agent.host.cpus" not in attributes
+    assert "tbhb.agent.host.pressure" not in attributes
+    assert "tbhb.agent.unknown" not in attributes

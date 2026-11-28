@@ -8,10 +8,10 @@ from typing import TYPE_CHECKING
 from unit.alpha.pull_request.pr_draft_samples import structure
 from unit.alpha.pull_request.pr_test_support import FIXTURE, World, run_main
 
-from tbhbdev.alpha.identity.commit.grammar import LINE
 from tbhbdev.alpha.pull_request import body as pr_body
 from tbhbdev.alpha.pull_request import draft_io as pr_draft_io
 from tbhbdev.alpha.pull_request import frontmatter
+from tbhbdev.identity.commit.grammar import LINE
 
 if TYPE_CHECKING:
     import pytest

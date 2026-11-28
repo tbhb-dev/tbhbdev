@@ -13,11 +13,11 @@ from agent_driver_example import Remote, setup
 from agent_example import LINUX, MARKER, settings
 from driver_scenarios import set_clock
 
-from tbhbdev import version
+from tbhbdev import telemetry, version
 from tbhbdev.alpha import version_check
 from tbhbdev.alpha.agent import admission, transport
 from tbhbdev.alpha.agent import settings as agent_settings
-from tbhbdev.alpha.agent.decisions import remote_host
+from tbhbdev.alpha.agent.decisions import limits, remote_host
 from tbhbdev.alpha.agent.driver import hosts, launcher, metadata
 from tbhbdev.alpha.agent.model import Host, Invalid, Profile, Settings
 
@@ -518,8 +518,8 @@ def _ranked(monkeypatch: pytest.MonkeyPatch, slots: dict[str, str | None]) -> li
 
     monkeypatch.setattr(transport, "shell", shell)
     args = Mock(profile="build", account=None)
-    ranked, _ = hosts.usable_hosts(config, LINUX.os, args, 1e9)
-    return [entry.name for _, entry, _ in ranked]
+    ranked, _, _ = hosts.usable_hosts(config, LINUX.os, args, 1e9)
+    return [entry.name for _, entry, _, _ in ranked]
 
 
 def test_a_confirmed_free_slot_ranks_ahead_of_a_timed_out_check(
@@ -541,3 +541,92 @@ def test_a_host_answering_full_is_absent_from_the_ranking(
 ) -> None:
     slots = {"host-full": admission.SLOT_FULL, "host-slow": None, "host-free": ""}
     assert _ranked(monkeypatch, slots) == ["host-free", "host-slow"]
+
+
+@pytest.mark.parametrize(
+    ("probe", "reason", "numbers"),
+    [
+        (
+            ("9 4 12582912 6291456 100 0 1.5 -", "3 1"),
+            "load",
+            (9.0, 4, 6_291_456, 1.5, 1, 3),
+        ),
+        (
+            ("0.5 4 33554432 12582912 0 0 0.2 -", "4 2"),
+            "memory",
+            (0.5, 4, 12_582_912, 0.2, 2, 4),
+        ),
+        (
+            ("0.5 4 33554432 16777216 100 90 12.5 -", "2 1"),
+            "pressure",
+            (0.5, 4, 16_777_216, 12.5, 1, 2),
+        ),
+        (("garbage", None), "unreadable", None),
+    ],
+)
+def test_refusal_records_reason_and_host_numbers(
+    host: Remote,
+    monkeypatch: pytest.MonkeyPatch,
+    probe: tuple[str, str | None],
+    reason: str,
+    numbers: tuple[float, int, int, float, int, int] | None,
+) -> None:
+    recorded: dict[str, str | int | float] = {}
+    monkeypatch.setattr(telemetry, "attributes", recorded.update)
+    host.configure(limits=probe[0], admitted=probe[1])
+    assert launch(host) == 1
+    assert (recorded["tbhb.agent.outcome"], recorded["tbhb.agent.reason"]) == (
+        "refused",
+        reason,
+    )
+    expected: dict[str, int | float | None] = (
+        {}
+        if numbers is None
+        else {
+            f"tbhb.agent.host.{k}": v
+            for k, v in limits.AdmissionReading(*numbers).to_dict().items()
+        }
+    )
+    assert {
+        k: v for k, v in recorded.items() if k.startswith("tbhb.agent.host.")
+    } == expected
+
+
+def test_heal_and_auto_select_refusals_record_reason(
+    host: Remote, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    recorded: dict[str, str | int | float] = {}
+    monkeypatch.setattr(telemetry, "attributes", recorded.update)
+    with monkeypatch.context() as patch:
+        _stale_shell(patch, fail_host="example-linux")
+        assert launch(host) == 1
+    assert (recorded["tbhb.agent.outcome"], recorded["tbhb.agent.reason"]) == (
+        "refused",
+        "heal",
+    )
+    assert not any(k.startswith("tbhb.agent.host.") for k in recorded)
+
+    recorded.clear()
+    only = dataclasses.replace(LINUX, name="host-1", auto_select=True)
+    config = dataclasses.replace(CONFIG, hosts=(only,))
+    monkeypatch.setattr(agent_settings, "load", lambda: config)
+    host.configure(limits="9 4 12582912 6291456 100 0 2.0 -", admitted="3 1")
+    assert launch(host, target=None) == 1
+    assert (recorded["tbhb.agent.outcome"], recorded["tbhb.agent.reason"]) == (
+        "refused",
+        "load",
+    )
+    assert recorded["tbhb.agent.host.load"] == 9.0
+    assert recorded["tbhb.agent.host.held_slots"] == 3
+
+
+@pytest.mark.parametrize("target", ["example-idle", None])
+def test_admitted_launch_copies_reading_into_run_record(
+    host_pool: Remote, target: str | None
+) -> None:
+    host_pool.configure(limits="1.5 32 33554432 16777216 100 0 0.75 -", admitted="3 1")
+    assert launch(host_pool, target=target) == 0
+    expected = limits.AdmissionReading(1.5, 32, 16_777_216, 0.75, 1, 3)
+    raw = json.loads(metadata.metadata_path("sample").read_text())
+    assert raw["admission"] == expected.to_dict()
+    assert metadata.load(agent_settings.load(), "sample").admission == expected

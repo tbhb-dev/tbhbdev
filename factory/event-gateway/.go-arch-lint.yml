@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
-# cspell:words eventfields temporaltarget
+# cspell:words devserver eventfields temporaltarget
 
 ---
 # Import contracts for the event-gateway Go module.
@@ -13,6 +13,7 @@ allow:
 components:
   cmd: {in: cmd/*}
   deploy: {in: deploy}
+  devserver: {in: internal/devserver}
   eventfields: {in: internal/eventfields}
   filter: {in: internal/filter}
   routing: {in: internal/routing}
@@ -38,11 +39,14 @@ vendors:
       - google.golang.org/protobuf/proto
 
 deps:
+  devserver:
+    mayDependOn: [devserver]
+    canUse: [temporal]
   deploy:
     mayDependOn: [deploy]  # no imports from the module; go-arch-lint rejects an empty list
   cmd:
-    mayDependOn: [cmd, eventfields, filter, routing, temporaltarget]
-    canUse: [mcp, nats, telemetry, websocket]
+    mayDependOn: [cmd, devserver, eventfields, filter, routing, temporaltarget]
+    canUse: [mcp, nats, telemetry, temporal, websocket]
   eventfields:
     mayDependOn: [eventfields, filter]
   filter:
@@ -50,5 +54,5 @@ deps:
   routing:
     mayDependOn: [routing, filter]
   temporaltarget:
-    mayDependOn: [temporaltarget, eventfields, routing]
+    mayDependOn: [temporaltarget, devserver, eventfields, routing]
     canUse: [temporal]

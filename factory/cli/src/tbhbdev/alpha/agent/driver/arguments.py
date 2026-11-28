@@ -2,9 +2,9 @@
 
 import argparse
 
-from tbhbdev.alpha import worker_identity
 from tbhbdev.alpha.agent.decisions import config
 from tbhbdev.alpha.agent.model import Os
+from tbhbdev.identity import worker_identity
 
 
 def duration(text: str) -> int:

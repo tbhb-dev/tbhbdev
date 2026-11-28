@@ -119,6 +119,60 @@
   when: not host_telemetry_repo_pending
   notify: Restart Alloy
 
+# Alloy 1.21.3 has no otelcol.receiver.hostmetrics, so host metrics run in
+# a second process, `alloy otel`, with its own queue.
+- name: Write the host metrics configuration
+  ansible.builtin.template:
+    src: otel-metrics.yaml.j2
+    dest: /etc/alloy/otel-metrics.yaml
+    owner: root
+    group: alloy
+    mode: "0640"
+  when: not host_telemetry_repo_pending
+  notify: Restart Alloy host metrics
+
+- name: Install the host metrics unit
+  ansible.builtin.template:
+    src: alloy-otel-metrics.service.j2
+    dest: /etc/systemd/system/alloy-otel-metrics.service
+    owner: root
+    group: root
+    mode: "0644"
+  when: not host_telemetry_repo_pending
+  notify:
+    - Reload systemd
+    - Restart Alloy host metrics
+
+# Retire the hand-made unit in the run that starts the new one, so no
+# series is sent twice.
+- name: Look for the hand-made host metrics unit
+  ansible.builtin.stat:
+    path: /etc/systemd/system/alloy-hostmetrics.service
+  register: host_telemetry_old_unit
+  check_mode: false
+
+- name: Stop the hand-made host metrics unit
+  ansible.builtin.systemd_service:
+    name: alloy-hostmetrics
+    state: stopped
+    enabled: false
+  when: host_telemetry_run and host_telemetry_old_unit.stat.exists
+
+- name: Remove the hand-made host metrics unit
+  ansible.builtin.file:
+    path: /etc/systemd/system/alloy-hostmetrics.service
+    state: absent
+  notify: Reload systemd
+
+- name: Remove the hand-made host metrics configuration
+  ansible.builtin.file:
+    path: /etc/alloy/hostmetrics.yaml
+    state: absent
+
+# systemd must know the new unit before it starts.
+- name: Apply the unit changes now
+  ansible.builtin.meta: flush_handlers
+
 - name: Create journald's drop-in directory
   ansible.builtin.file:
     path: /etc/systemd/journald.conf.d
@@ -145,6 +199,13 @@
 - name: Run Alloy
   ansible.builtin.systemd_service:
     name: alloy
+    enabled: true
+    state: started
+  when: host_telemetry_run and not host_telemetry_repo_pending
+
+- name: Run Alloy's host metrics
+  ansible.builtin.systemd_service:
+    name: alloy-otel-metrics
     enabled: true
     state: started
   when: host_telemetry_run and not host_telemetry_repo_pending
