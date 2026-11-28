@@ -7,6 +7,7 @@ import os
 import sys
 
 from tbhbdev.alpha.agent import credentials, host_tools
+from tbhbdev.alpha.agent.bundle import home
 from tbhbdev.alpha.agent.model import Policy, Profile, RunPaths
 from tbhbdev.alpha.agent.run_host import environment
 from tbhbdev.alpha.agent.run_host.paths import planned_paths
@@ -16,6 +17,7 @@ lazy from tbhbdev.alpha.agent.run_host.state import Run
 def preflight(run: Run) -> None:
     announce_access(run)
     resolve_harness(run, planned_paths(run))
+    run.files.write("log", f"run-path: tbhbdev={home.program()}\n")
     if run.request.profile is Profile.REVIEW:
         references = next(
             c for c in run.settings.credentials if c.account == run.request.account
@@ -30,9 +32,12 @@ def announce_access(run: Run) -> None:
 
 
 def resolve_harness(run: Run, paths: RunPaths) -> tuple[Policy, str]:
-    tool_search = ":".join(host_tools.account_path(paths.home))
+    bundle_bin = home.bin_dir()
+    shipped = () if bundle_bin is None else (str(bundle_bin),)
+    account = host_tools.account_path(paths.home)
+    tool_search = ":".join((*shipped, *account))
     value = environment.build(run.settings, run.host, run.request, paths, tool_search)
-    search_path = ":".join((os.environ.get("PATH", os.defpath), value.tool_path))
+    search_path = ":".join((*shipped, os.environ.get("PATH", os.defpath), *account))
     executable = host_tools.resolve(
         run.request.harness.value, search_path, follow_symlinks=False
     )

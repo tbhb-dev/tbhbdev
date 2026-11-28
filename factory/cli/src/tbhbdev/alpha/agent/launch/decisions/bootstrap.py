@@ -21,12 +21,11 @@ cli = Path(sys.argv[1])
 site = Path(sysconfig.get_path("purelib"))
 (site / "tbhbdev-bundle.pth").write_text(f"{cli / 'lib'}\n", encoding="utf-8")
 python = shlex.quote(str(cli / "venv/bin/python"))
-for name, args in (("tbhbdev", ""), ("gh", " alpha gh-shim")):
-    entry = cli / "bin" / name
-    entry.write_text(
-        f'#!/bin/sh\nexec {python} -I -m tbhbdev{args} "$@"\n', encoding="utf-8"
-    )
-    entry.chmod(0o700)
+entry = cli / "bin" / "tbhbdev"
+entry.write_text(
+    f'#!/bin/sh\nexec {python} -I -m tbhbdev "$@"\n', encoding="utf-8"
+)
+entry.chmod(0o700)
 PY
 """
 

@@ -1,5 +1,6 @@
 """Hook registrations for Claude Code, Codex and Antigravity."""
 
+import shlex
 from typing import TYPE_CHECKING, cast
 
 if TYPE_CHECKING:
@@ -26,14 +27,14 @@ def ours(entry: object) -> bool:
     return isinstance(text, str) and text.endswith(MARK)
 
 
-def command(args: str) -> str:
-    """A marked harness hook command that runs `tbhbdev alpha ARGS` from PATH."""
-    return f"tbhbdev alpha {args} {MARK}"
+def command(args: str, *, program: str = "tbhbdev") -> str:
+    """A marked harness hook command."""
+    return f"{shlex.quote(program)} alpha {args} {MARK}"
 
 
-def handler(args: str, timeout: int | None = None) -> Json:
+def handler(args: str, timeout: int | None = None, *, program: str = "tbhbdev") -> Json:
     """One command hook handler."""
-    entry: Json = {"type": "command", "command": command(args)}
+    entry: Json = {"type": "command", "command": command(args, program=program)}
     if timeout is not None:
         entry["timeout"] = timeout
     return entry
@@ -46,14 +47,14 @@ def group(matcher: str | None, *handlers: Json) -> Json:
     return entry
 
 
-def stop_hooks(harness: str) -> dict[str, list[Json]]:
+def stop_hooks(harness: str, *, program: str = "tbhbdev") -> dict[str, list[Json]]:
     """The Stop event shared by the user and private run configurations."""
     timeout = {
         "claude": HARNESS_TIMEOUT,
         "codex": CODEX_TIMEOUT,
         "antigravity": AGY_TIMEOUT,
     }
-    stop = handler(f"run-stop-hook {harness}", timeout[harness])
+    stop = handler(f"run-stop-hook {harness}", timeout[harness], program=program)
     return {"Stop": [stop if harness == "antigravity" else group(None, stop)]}
 
 

@@ -17,6 +17,7 @@ from tbhbdev.alpha.agent import (
     process_group,
     runfiles,
 )
+from tbhbdev.alpha.agent.bundle import home
 from tbhbdev.alpha.agent.decisions import run_state
 from tbhbdev.alpha.agent.model import AgyPolicy, Harness, Policy, RunPaths
 from tbhbdev.alpha.agent.run_host import (
@@ -129,7 +130,7 @@ def harness_command(
         worktree=paths.worktree,
         executable=executable,
         final_message=str(run.tmpdir / "out.final"),
-        stop_hooks=stop_hooks("claude")
+        stop_hooks=stop_hooks("claude", program=home.program())
         if run.request.harness is Harness.CLAUDE
         else {},
         agy_project=project,

@@ -19,6 +19,7 @@ from run_host_fixtures import (
 from tbhbdev.alpha.agent import (
     host_tools,
 )
+from tbhbdev.alpha.agent.bundle import home
 from tbhbdev.alpha.agent.model import (
     Harness,
     Invalid,
@@ -77,7 +78,42 @@ def test_preflight_announces_access(
     host_preflight.preflight(run)
     expected = "unsandboxed full access authorized_by=tbhb-dev/example-repo#1\n"
     assert capsys.readouterr().err == expected
-    assert run.files.path("log").read_text() == expected
+    assert run.files.path("log").read_text() == expected + "run-path: tbhbdev=tbhbdev\n"
+
+
+@pytest.mark.parametrize("harness", [Harness.CODEX, Harness.CLAUDE])
+@pytest.mark.parametrize("shipped", [False, True])
+def test_preflight_run_path(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, harness: Harness, *, shipped: bool
+) -> None:
+    run = make_run(
+        tmp_path,
+        harness=harness.value,
+        claude_profile="primary" if harness is Harness.CLAUDE else None,
+        reason="example",
+    )
+    bundle = tmp_path / "state/agent-runs/n.cli"
+    module = bundle / "lib/tbhbdev/__init__.py" if shipped else tmp_path / "__init__.py"
+    monkeypatch.setattr(home, "module_file", constant(str(module)))
+    inherited = str(tmp_path / "inherited")
+    monkeypatch.setenv("PATH", inherited)
+    account_path = (
+        f"{run.home}/.local/bin:{run.home}/.local/gh-bin:"
+        f"{run.home}/.bun/bin:{run.home}/.npm-global/bin:"
+        "/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+    )
+    prefix = f"{bundle}/bin:" if shipped else ""
+    program = f"{bundle}/bin/tbhbdev" if shipped else "tbhbdev"
+
+    host_preflight.preflight(run)
+    value, _ = host_preflight.resolve_harness(run, host_paths.planned_paths(run))
+    assert value.tool_path == prefix + account_path
+    assert value.env["PATH"] == f"{prefix}{inherited}:{account_path}"
+    assert [
+        line
+        for line in run.files.path("log").read_text().splitlines()
+        if line.startswith("run-path:")
+    ] == [f"run-path: tbhbdev={program}"]
 
 
 @pytest.mark.parametrize("harness", Harness)

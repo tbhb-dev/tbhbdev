@@ -44,7 +44,7 @@ def test_receive_checks_digest_before_unpacking_and_installing() -> None:
     assert script.endswith("trap - EXIT\n")
 
 
-def test_receive_writes_isolated_entry_points() -> None:
+def test_receive_writes_only_the_isolated_tbhbdev_entry_point() -> None:
     script = bootstrap.receive("run", "sockets", "0" * 64, "3.15")
     marker = '"$cli/venv/bin/python" -I - "$cli" <<\'PY\'\n'
     entry_points = script.split(marker)[1].split("\nPY\n")[0]
@@ -53,8 +53,9 @@ def test_receive_writes_isolated_entry_points() -> None:
     assert '(site / "tbhbdev-bundle.pth").write_text' in entry_points
     assert "cli / 'lib'" in entry_points
     assert 'shlex.quote(str(cli / "venv/bin/python"))' in entry_points
-    assert '(("tbhbdev", ""), ("gh", " alpha gh-shim"))' in entry_points
-    assert r'#!/bin/sh\nexec {python} -I -m tbhbdev{args} "$@"\n' in entry_points
+    assert 'entry = cli / "bin" / "tbhbdev"' in entry_points
+    assert '"gh"' not in entry_points
+    assert r'#!/bin/sh\nexec {python} -I -m tbhbdev "$@"\n' in entry_points
     assert "entry.chmod(0o700)" in entry_points
 
 

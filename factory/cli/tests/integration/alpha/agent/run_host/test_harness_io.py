@@ -37,6 +37,7 @@ from tbhbdev.alpha.agent import (
     render,
     runfiles,
 )
+from tbhbdev.alpha.agent.bundle import home
 from tbhbdev.alpha.agent.model import (
     Harness,
     Invalid,
@@ -54,6 +55,39 @@ from tbhbdev.alpha.identity.commit.policy import RUN_MODEL_ENV
 __all__ = ["pytestmark"]
 
 pytestmark = HOST_FIXTURES
+
+
+@pytest.mark.parametrize("shipped", [False, True])
+def test_claude_settings_name_the_stop_hook_program(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, shipped: bool
+) -> None:
+    run = make_run(
+        tmp_path, harness="claude", claude_profile="primary", reason="example"
+    )
+    prepared = preparation(run)
+    run.files.write("prompt", "example task")
+    program = "tbhbdev"
+    if shipped:
+        bundle = tmp_path / "state with spaces/agent-runs/n.cli"
+        monkeypatch.setattr(
+            home, "module_file", constant(str(bundle / "lib/tbhbdev/__init__.py"))
+        )
+        program = f"'{bundle}/bin/tbhbdev'"
+    value, executable = host_preflight.resolve_harness(run, prepared.paths)
+    command = host_harness.harness_command(run, prepared, value, executable)
+    settings = json.loads(command[command.index("--settings") + 1])
+    stop = f"{program} alpha run-stop-hook claude # tbhbdev alpha install"
+    assert settings["hooks"]["Stop"] == [
+        {
+            "hooks": [
+                {
+                    "type": "command",
+                    "command": stop,
+                    "timeout": 10,
+                }
+            ]
+        }
+    ]
 
 
 def test_hook_tools_checks_the_exact_run_directory(
