@@ -8,6 +8,25 @@
     mode: '0700'
     follow: false
 
+- name: bazel | Create the remote cache config directory
+  ansible.builtin.file:
+    path: "{{ agent_account_home }}/.config/bazel-cache"
+    state: directory
+    owner: '24368'
+    group: "{{ '24368' if agent_account_primary_group == 'agent' else '33835' }}"
+    mode: '0700'
+    follow: false
+  when: agent_account_bazel_remote_cache
+
+- name: bazel | Install the remote cache credential helper
+  ansible.builtin.copy:
+    src: credential-helper.sh
+    dest: "{{ agent_account_home }}/.config/bazel-cache/credential-helper"
+    owner: '24368'
+    group: "{{ '24368' if agent_account_primary_group == 'agent' else '33835' }}"
+    mode: '0700'
+  when: agent_account_bazel_remote_cache
+
 - name: bazel | Write the agent's Bazel settings
   ansible.builtin.template:
     src: bazelrc.j2
