@@ -1,6 +1,6 @@
 """Exercise review finding citations and their diff anchors."""
 
-from tbhbdev.alpha import review_inline
+from tbhbdev.review import review_inline
 
 IN_DIFF = "F1: P2 correctness The cache retains stale records. `cache.py:11`"
 DIFF = {

@@ -13,7 +13,6 @@ load(":pytest.bzl", "cli_py_test")
 # gazelle:resolve py test_alpha_agent_git_parent :test_alpha_agent_git_parent_support
 # gazelle:resolve py test_alpha_agent_request :test_alpha_agent_request_support
 # gazelle:resolve py test_alpha_agent_settings :test_alpha_agent_settings_support
-# gazelle:resolve py test_alpha_review_doc :test_alpha_review_doc_support
 
 package(default_testonly = True)
 
@@ -257,7 +256,6 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/alpha:gh_app_command",
         "//factory/cli/src/tbhbdev/alpha:pre_push_guard",
         "//factory/cli/src/tbhbdev/alpha:repo_bootstrap",
-        "//factory/cli/src/tbhbdev/alpha:review",
         "//factory/cli/src/tbhbdev/alpha:run_stop_hook",
         "//factory/cli/src/tbhbdev/alpha:verify_range",
         "//factory/cli/src/tbhbdev/alpha:version_check",
@@ -277,6 +275,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/alpha/pull_request:command",
         "//factory/cli/src/tbhbdev/merge:command",
         "//factory/cli/src/tbhbdev/monorepo:command",
+        "//factory/cli/src/tbhbdev/review",
         "//factory/cli/tests:test_alpha_agent_settings_support",
         "@cli_pip//pytest",
     ],
@@ -516,8 +515,6 @@ cli_py_test(
         ":conftest",
         ":cue_fixtures",
         "//factory/cli/src/tbhbdev:content_review",
-        "//factory/cli/src/tbhbdev/alpha:review",
-        "//factory/cli/src/tbhbdev/alpha:review_doc",
         "//factory/cli/src/tbhbdev/alpha:run_stop_hook",
         "//factory/cli/src/tbhbdev/alpha/agent:credentials",
         "//factory/cli/src/tbhbdev/alpha/agent:model",
@@ -525,6 +522,8 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/alpha/agent:runfiles",
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:request",
         "//factory/cli/src/tbhbdev/alpha/identity/commit:grammar",
+        "//factory/cli/src/tbhbdev/review",
+        "//factory/cli/src/tbhbdev/review:review_doc",
         "@cli_pip//httpx2",
         "@cli_pip//pytest",
     ],
@@ -762,79 +761,6 @@ cli_py_test(
         "@cli_pip//cryptography",
         "@cli_pip//httpx",
         "@cli_pip//httpx2",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_alpha_review",
-    srcs = ["test_alpha_review.py"],
-    data = ["//:cli_check_inputs"],
-    deps = [
-        ":conftest",
-        ":cue_fixtures",
-        "//factory/cli/src/tbhbdev/alpha:review",
-        "//factory/cli/src/tbhbdev/alpha:review_doc",
-        "//factory/cli/src/tbhbdev/alpha/identity/commit:grammar",
-        "//factory/cli/src/tbhbdev/alpha/pull_request:baseline",
-        "//factory/cli/src/tbhbdev/alpha/pull_request:body",
-        "//factory/cli/src/tbhbdev/alpha/pull_request:frontmatter",
-        "//factory/cli/src/tbhbdev/alpha/pull_request:prose",
-        "//factory/cli/tests/unit/alpha/pull_request:pr_test_support",
-        "@cli_pip//jsonschema",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_alpha_review_doc",
-    srcs = ["test_alpha_review_doc.py"],
-    deps = [
-        ":conftest",
-        ":cue_fixtures",
-        "//factory/cli/src/tbhbdev/alpha:review",
-        "//factory/cli/src/tbhbdev/alpha:review_doc",
-        "//factory/cli/src/tbhbdev/alpha/pull_request:attribution",
-        "//factory/cli/src/tbhbdev/alpha/pull_request:prose",
-        "//factory/cli/src/tbhbdev/alpha/pull_request:repository",
-        "//factory/cli/src/tbhbdev/alpha/pull_request:tools",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_alpha_review_policy",
-    srcs = ["test_alpha_review_policy.py"],
-    deps = [
-        ":conftest",
-        "//factory/cli/src/tbhbdev/alpha:review",
-        "//factory/cli/src/tbhbdev/alpha:review_policy",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_alpha_review_prompt",
-    srcs = ["test_alpha_review_prompt.py"],
-    deps = [
-        ":conftest",
-        ":cue_fixtures",
-        "//factory/cli/src/tbhbdev:content_review",
-        "//factory/cli/src/tbhbdev/alpha:review_doc",
-        "//factory/cli/src/tbhbdev/alpha:review_prompt",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_alpha_review_threads",
-    srcs = ["test_alpha_review_threads.py"],
-    deps = [
-        ":conftest",
-        "//factory/cli/src/tbhbdev/alpha:review",
-        "//factory/cli/src/tbhbdev/alpha:review_threads",
-        "//factory/cli/src/tbhbdev/alpha/pull_request:repository",
-        "//factory/cli/tests:test_alpha_review_doc_support",
         "@cli_pip//pytest",
     ],
 )
@@ -1253,17 +1179,6 @@ cli_py_test(
 )
 
 cli_py_test(
-    name = "test_review_data",
-    srcs = ["test_review_data.py"],
-    deps = [
-        ":conftest",
-        "//factory/cli/src/tbhbdev/alpha:review",
-        "@cli_pip//jsonschema",
-        "@cli_pip//pyyaml",
-    ],
-)
-
-cli_py_test(
     name = "test_runner",
     srcs = ["test_runner.py"],
     deps = [
@@ -1356,6 +1271,7 @@ filegroup(
         "//factory/cli/tests/integration/alpha/agent/run_host:package_files",
         "//factory/cli/tests/integration/alpha/identity:test_dispatcher_timestamps_io.py",
         "//factory/cli/tests/integration/monorepo:package_files",
+        "//factory/cli/tests/integration/review:package_files",
         "//factory/cli/tests/unit:test_command_table.py",
         "//factory/cli/tests/unit:test_content_decision_record.py",
         "//factory/cli/tests/unit/admin:package_files",
@@ -1373,6 +1289,7 @@ filegroup(
         "//factory/cli/tests/unit/alpha/pull_request:package_files",
         "//factory/cli/tests/unit/merge:package_files",
         "//factory/cli/tests/unit/read:package_files",
+        "//factory/cli/tests/unit/review:package_files",
     ],
     visibility = ["//factory/cli:__pkg__"],
 )
