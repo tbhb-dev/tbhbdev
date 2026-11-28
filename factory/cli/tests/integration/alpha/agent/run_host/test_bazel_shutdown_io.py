@@ -239,3 +239,156 @@ def test_discovery_refuses_unconfirmed_server_metadata(
 
 def test_shutdown_bazel_skips_without_a_workspace(tmp_path: Path) -> None:
     assert host_bazel_shutdown.shutdown_bazel(make_run(tmp_path), None) == {}
+
+
+GRACE = 0.3
+SPAWN_CHILD = (
+    "import subprocess, sys, time\n"
+    "child = subprocess.Popen([sys.executable, '-c', sys.argv[1]], "
+    "start_new_session=True, stdout=subprocess.PIPE, text=True)\n"
+    "print(child.pid, child.stdout.readline().strip(), flush=True)\n"
+    "time.sleep(300)\n"
+)
+STAY = "import time; print('ready', flush=True); time.sleep(300)"
+IGNORE = "import signal; signal.signal(signal.SIGTERM, signal.SIG_IGN); " + STAY
+
+
+def gone(pid: int) -> bool:
+    return process_group.leader_start(pid) is None
+
+
+def wait_gone(pid: int) -> bool:
+    deadline = time.monotonic() + 5
+    while not gone(pid) and time.monotonic() < deadline:
+        time.sleep(0.02)
+    return gone(pid)
+
+
+def start_server(
+    base: Path, workspace: Path, child_code: str
+) -> tuple[subprocess.Popen[str], int, str]:
+    """Start a real server process with a real child in its own session."""
+    process = subprocess.Popen(
+        [sys.executable, "-c", SPAWN_CHILD, child_code],
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    assert process.stdout is not None
+    child, ready = process.stdout.readline().split()
+    assert ready == "ready"
+    rows = [
+        server_row(base, workspace, process.pid, os.getpid(), os.getpgrp()),
+        f"{os.getuid()} {child} {process.pid} {child} child",
+    ]
+    return process, int(child), "\n".join(rows)
+
+
+def test_shutdown_ends_the_processes_the_server_started(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run, prepared = bazel_run(tmp_path)
+    base = prepared.bases[0]
+    workspace = Path(prepared.paths.worktree)
+    server, child, rows = start_server(base, workspace, STAY)
+    try:
+        monkeypatch.setattr(bazel_servers, "listing", constant(rows))
+        snapshot = bazel_servers.find(workspace)
+        assert [pid for pid, _ in snapshot[base.resolve()].below] == [child]
+        run.bazel_shutdown = host_bazel_shutdown.shutdown_bazel(
+            run, prepared, servers=snapshot
+        )
+        assert wait_gone(child)
+        assert server.wait(timeout=5) == -signal.SIGKILL
+        log = run.files.path("log").read_text()
+        assert log.count("bazel shutdown: ended 1 server processes\n") == 1
+    finally:
+        server.kill()
+        server.wait()
+        if not gone(child):
+            os.kill(child, signal.SIGKILL)
+
+
+def test_shutdown_kills_a_child_that_ignores_terminate_after_the_grace(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    base = tmp_path / "base"
+    server, child, rows = start_server(base, tmp_path, IGNORE)
+    try:
+        monkeypatch.setattr(bazel_servers, "listing", constant(rows))
+        found = bazel_servers.find(tmp_path)[base.resolve()]
+        begin = time.monotonic()
+        assert bazel_servers.stop_tree(base, found, GRACE) == ("rc=0", 1)
+        assert time.monotonic() - begin >= GRACE
+        assert wait_gone(child)
+    finally:
+        server.kill()
+        server.wait()
+        if not gone(child):
+            os.kill(child, signal.SIGKILL)
+
+
+def test_shutdown_leaves_a_process_with_a_reused_pid_alone(tmp_path: Path) -> None:
+    base = tmp_path / "base"
+    sleeper = [sys.executable, "-c", "import time; time.sleep(300)"]
+    with subprocess.Popen(sleeper) as proc, subprocess.Popen(sleeper) as other:
+        try:
+            server_row(base, tmp_path, proc.pid, 1, 1)
+            started = process_group.leader_start(proc.pid)
+            assert started is not None
+            server = bazel_servers.Server(
+                proc.pid,
+                belongs=True,
+                started=started,
+                below=((other.pid, "an earlier start"),),
+            )
+            assert bazel_servers.stop_tree(base, server, GRACE) == ("rc=0", 0)
+            assert proc.wait(timeout=5) == -signal.SIGKILL
+            assert other.poll() is None
+        finally:
+            proc.kill()
+            other.kill()
+
+
+def test_shutdown_skips_a_child_reused_before_signal_on_macos(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    base = tmp_path / "base"
+    server_row(base, tmp_path, 17, 1, 1)
+    server = bazel_servers.Server(
+        17, belongs=True, started="server-start", below=((23, "child-start"),)
+    )
+    monkeypatch.setattr(bazel_servers, "sys", SimpleNamespace(platform="darwin"))
+    killed: list[tuple[int, int]] = []
+    child_starts = iter(["child-start", "reused"])
+
+    def leader_start(pid: int) -> str | None:
+        if pid == 17:
+            return None if (17, signal.SIGKILL) in killed else "server-start"
+        return next(child_starts, "reused")
+
+    def kill(pid: int, number: int) -> None:
+        killed.append((pid, number))
+
+    monkeypatch.setattr(process_group, "leader_start", leader_start)
+    monkeypatch.setattr(os, "kill", kill)
+    assert bazel_servers.stop_tree(base, server, GRACE) == ("rc=0", 1)
+    assert killed == [(17, signal.SIGKILL)]
+
+
+def test_shutdown_signals_nothing_when_the_server_already_exited(
+    tmp_path: Path,
+) -> None:
+    base = tmp_path / "base"
+    with subprocess.Popen(
+        [sys.executable, "-c", "import time; time.sleep(300)"]
+    ) as other:
+        try:
+            below = ((other.pid, process_group.leader_start(other.pid) or ""),)
+            gone_server = bazel_servers.Server(
+                2**22 + 1, belongs=True, started="start", below=below
+            )
+            server_row(base, tmp_path, gone_server.pid, 1, 1)
+            assert bazel_servers.stop_tree(base, gone_server, GRACE) == ("rc=0", 0)
+            assert other.poll() is None
+        finally:
+            other.kill()

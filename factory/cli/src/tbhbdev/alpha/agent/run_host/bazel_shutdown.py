@@ -48,6 +48,7 @@ def shutdown_bazel(
         if base not in previous or server.belongs
     )
     stopped: BazelShutdown = {}
+    ended = 0
     for base, server in targets.items():
         if server is not None and not server.belongs:
             continue
@@ -57,7 +58,14 @@ def shutdown_bazel(
             and (status := bazel_cache.owned_base(run.home, path)) is not None
         ):
             identity = (status.st_dev, status.st_ino)
-        result = bazel_servers.stop(path, server) if server is not None else "rc=0"
+        result, count = "rc=0", 0
+        if server is not None:
+            result, count = bazel_servers.stop_tree(
+                path, server, run.settings.kill_grace_seconds
+            )
+        ended += count
         run.files.write("log", f"bazel shutdown: {str(path)!r} ({result})\n")
         stopped[path] = (result, identity)
+    if ended:
+        run.files.write("log", f"bazel shutdown: ended {ended} server processes\n")
     return stopped
