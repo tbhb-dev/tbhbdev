@@ -34,6 +34,8 @@ On macOS, the role preserves account behavior, preflight checks, and the existin
 
 Set `agent_account_bazel_resource_fraction` to change the default fraction of `.25` for CPU, memory, and job limits. Garbage collection uses a size limit of `50G` and an age limit of `7d` for unused entries. Configure those limits with `agent_account_bazel_disk_cache_max_size` and `agent_account_bazel_disk_cache_max_age`. Lab Macs in the `lab_macos` inventory group use `20G`. A host variable can override that size.
 
+Set `agent_account_bazel_remote_cache` to `true` to add the read-only remote cache block to `~/.bazelrc` and install the credential helper at `~/.config/bazel-cache/credential-helper` with mode `0700`. The block always keeps uploads off with `--noremote_upload_local_results`. Place the mode `0600` token file at `~/.config/bazel-cache/token` before turning `agent_account_bazel_remote_cache` on. This role doesn't write the token file.
+
 ## Tests
 
 Molecule runs scenarios for a fresh account, migration of an existing account, a user ID clash, and a group ID clash. The existing-account scenario checks that check mode preserves the fixture, convergence migrates it, a repeat run leaves the account unchanged, outside paths and symlink targets keep their old groups, and a shared `devel` group survives. It also checks the rendered Bazel settings and the disk cache directory's ownership and mode.
