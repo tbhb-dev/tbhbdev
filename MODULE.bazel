@@ -53,7 +53,7 @@ bazel_dep(name = "rules_python_gazelle_plugin", version = "2.5.1")
 bazel_dep(name = "buildifier_prebuilt", version = "10.1.0")
 bazel_dep(name = "rules_shell", version = "0.6.1")
 
-# The Go vanity Worker's packages and lock refresh tool.
+# Factory Worker packages and lock refresh tool.
 npm = use_extension("@aspect_rules_js//npm:extensions.bzl", "npm")
 npm.npm_translate_lock(
     name = "npm_go_vanity",
@@ -61,7 +61,16 @@ npm.npm_translate_lock(
     lifecycle_hooks = {"*": []},
     pnpm_lock = "//factory/go-vanity:pnpm-lock.yaml",
 )
-use_repo(npm, "npm_go_vanity")
+npm.npm_translate_lock(
+    name = "npm_bazel_r2_cache",
+    data = [
+        "//factory/bazel-r2-cache:package.json",
+        "//factory/bazel-r2-cache:pnpm-workspace.yaml",
+    ],
+    lifecycle_hooks = {"*": []},
+    pnpm_lock = "//factory/bazel-r2-cache:pnpm-lock.yaml",
+)
+use_repo(npm, "npm_bazel_r2_cache", "npm_go_vanity")
 
 pnpm = use_extension("@aspect_rules_js//npm:extensions.bzl", "pnpm", dev_dependency = True)
 pnpm.pnpm(

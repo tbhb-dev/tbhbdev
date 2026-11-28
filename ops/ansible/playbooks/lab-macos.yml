@@ -13,3 +13,6 @@
     - agent_reconverge
     - codex_cli
     - claude_code
+    - role: agy_cli
+      vars:
+        agy_cli_activate: true

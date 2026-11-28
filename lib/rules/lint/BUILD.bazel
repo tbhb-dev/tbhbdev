@@ -9,7 +9,6 @@ load("//lint/private:commit_identity.bzl", "commit_identity")
 load("//lint/private:commit_messages.bzl", "commit_messages")
 load("//lint/private:gitleaks_text.bzl", "gitleaks_text")
 load("//lint/private:pr_size.bzl", "pr_size", "pr_size_count")
-load("//lint/private:review_policy.bzl", "review_policy_test")
 load("//repo:defs.bzl", "repo_files")
 load("//runtime:defs.bzl", "python_tool")
 
@@ -190,12 +189,10 @@ pr_size_count(
     visibility = ["//visibility:public"],
 )
 
-# The org floor for the review policy files. See //lint/private:review_policy.bzl.
-review_policy_test(
+# The monorepo check uses the CLI and policy files from the main repository.
+test_suite(
     name = "review_policy_test",
-    srcs = ["//:review_policy_files"],
-    # Requires the tbhbdev review-policy source from the tools import.
-    target_compatible_with = ["@platforms//:incompatible"],
+    tests = ["@@//:review_policy_test"],
 )
 
 sh_test(

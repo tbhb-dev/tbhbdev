@@ -1,0 +1,24 @@
+---
+argument_specs:
+  main:
+    short_description: Install a pinned Antigravity CLI release for the agent account
+    options:
+      agy_cli_account:
+        type: str
+        default: agent
+        description: The agent account is the only installation target.
+      agy_cli_version:
+        type: str
+        default: 1.5.19
+        description: The release version.
+      agy_cli_build:
+        type: str
+        default: "4821414830800896"
+        description: The vendor build number for the release.
+      agy_cli_activate:
+        type: bool
+        default: false
+        description: Create the active link if the path is empty.
+      agy_cli_sha512:
+        type: dict
+        description: The archive hashes for darwin_arm64 and linux_amd64.

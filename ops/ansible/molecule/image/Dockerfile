@@ -93,6 +93,8 @@ FROM base AS codex_cli
 
 FROM base AS claude_code
 
+FROM base AS agy_cli
+
 FROM base AS ops_tbhbdev
 
 FROM base AS connect_token
