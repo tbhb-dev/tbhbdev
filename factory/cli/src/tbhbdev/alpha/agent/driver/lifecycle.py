@@ -14,6 +14,8 @@ from tbhbdev.alpha.agent.driver.decisions.lifecycle import answer_state, state
 from tbhbdev.alpha.agent.model import Invalid
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from tbhbdev.alpha.agent.driver.decisions.metadata import Run
     from tbhbdev.alpha.agent.model import Settings
 
@@ -179,16 +181,30 @@ def close_session(settings: Settings, run: Run) -> None:
     )
 
 
+def _retry_stop_call[Result](run: Run, call: Callable[[], Result]) -> Result:
+    with suppress(transport.TransportError):
+        return call()
+    try:
+        return call()
+    except transport.TransportError as exc:
+        message = (
+            f"{run.name}: could not reach host {run.host.name}. Stop not confirmed."
+        )
+        raise Invalid(message) from exc
+
+
 def kill(settings: Settings, run: Run) -> int:
-    close_session(settings, run)
+    _retry_stop_call(run, lambda: close_session(settings, run))
     deadline = time.monotonic() + settings.kill_grace_seconds + 2
     while True:
-        remaining = deadline - time.monotonic()
-        reading = transport.read(
-            settings,
-            run.host,
-            (run.name, run.owner),
-            timeout=min(30, max(1, remaining)),
+        reading = _retry_stop_call(
+            run,
+            lambda: transport.read(
+                settings,
+                run.host,
+                (run.name, run.owner),
+                timeout=min(30, max(1, deadline - time.monotonic())),
+            ),
         )
         action = rules.kill(
             reading.rc, session=reading.session, expired=time.monotonic() >= deadline
