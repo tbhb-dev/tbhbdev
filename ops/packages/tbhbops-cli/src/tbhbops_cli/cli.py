@@ -32,6 +32,7 @@ from tbhbops_cli import (
     deploy,
     gitleaks,
     inventory,
+    play,
     s3,
     sources,
 )
@@ -87,6 +88,7 @@ class System:
     platform: str = sys.platform
     engine_hostname: str = field(default_factory=socket.gethostname)
     ports: Ports = field(default_factory=LocalPorts)
+    stream: play.Stream = play.stream_process
 
 
 def real_system() -> System:
@@ -161,6 +163,7 @@ def parser() -> argparse.ArgumentParser:
         help="the directory for failure logs; default dns-smoke-artifacts",
     )
     o11y_command.add_parser(groups)
+    play.parser(groups)
     s3.add_parser(groups)
     return top
 
@@ -285,6 +288,8 @@ def run(argv: list[str] | None, system: System, out: TextIO, err: TextIO) -> int
         if args.group in {"deploy", "dns"}:
             dispatch = deploy.dispatch if args.group == "deploy" else dns_smoke.dispatch
             return dispatch(args, system, out)
+        if args.group == "play":
+            return play.dispatch(args, system, out, err)
         if args.group == "s3":
             return s3.dispatch(args, system)
         if args.group == "o11y":
