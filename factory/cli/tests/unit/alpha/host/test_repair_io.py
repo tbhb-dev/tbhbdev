@@ -7,7 +7,7 @@ import json
 import os
 import subprocess
 from types import SimpleNamespace
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 from unittest.mock import Mock
 
 import pytest
@@ -70,7 +70,7 @@ def test_fast_forward_and_install(
         if argv[0] == "git":
             return run(cwd, argv, seconds)
         assert (cwd / "mise.toml").read_text() == (origin / "mise.toml").read_text()
-        return installer(cwd)
+        return cast("tuple[int, str]", installer(cwd))
 
     monkeypatch.setattr(
         hc,
