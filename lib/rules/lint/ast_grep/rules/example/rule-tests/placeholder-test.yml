@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+id: example-placeholder
+valid:
+  - answer = 42
+invalid:
+  - ast_grep_example_placeholder()

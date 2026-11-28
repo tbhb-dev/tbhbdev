@@ -104,6 +104,23 @@ class GroupingTest(unittest.TestCase):
             }
             self.check(BAZEL, rules_pin, "pins")
 
+    def test_ast_grep_archives(self):
+        for platform in [
+            "linux_arm64",
+            "linux_x86_64",
+            "macos_arm64",
+            "windows_x86_64",
+        ]:
+            update = {
+                "manager": "bazel",
+                "packageName": "ast-grep/ast-grep",
+                "depName": f"tbhb_rules_ast_grep_{platform}",
+                "datasource": "github-releases",
+                "updateType": "patch",
+            }
+            resolved = self.check(BAZEL, update, "ast-grep", schedule=None)
+            self.assertEqual(resolved["rebaseWhen"], "conflicted")
+
     def test_separate_groups(self):
         major = {
             "manager": "github-actions",

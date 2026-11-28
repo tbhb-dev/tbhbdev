@@ -419,6 +419,15 @@ decision_records_test(
 )
 
 test_suite(
+    name = "ast_grep_tests",
+    tests = [
+        "//lint/ast_grep:changed_test",
+        "//lint/ast_grep:example_rule_test",
+        "//lint/ast_grep:full_test",
+    ],
+)
+
+test_suite(
     name = "required_status_checks_tests",
     tests = [
         "//lint/private/required_status_checks:pytest_test",
