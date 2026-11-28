@@ -50,6 +50,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/alpha/agent:runfiles",
         "//factory/cli/src/tbhbdev/alpha/agent:signing_parity",
         "//factory/cli/src/tbhbdev/alpha/agent:transport",
+        "//factory/cli/src/tbhbdev/alpha/agent/run_host:publication",
     ],
 )
 
@@ -203,6 +204,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:remote_shell",
         "//factory/cli/src/tbhbdev/alpha/agent/driver/decisions:lifecycle",
         "//factory/cli/src/tbhbdev/alpha/agent/driver/decisions:output",
+        "//factory/cli/src/tbhbdev/alpha/agent/run_host:publication",
     ],
 )
 

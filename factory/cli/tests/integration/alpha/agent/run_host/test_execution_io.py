@@ -71,6 +71,28 @@ __all__ = ["pytestmark"]
 pytestmark = HOST_FIXTURES
 
 
+@pytest.mark.parametrize(
+    ("reason", "rc"),
+    [
+        ("no agent slot available (max_concurrent_runs=2)", 200),
+        ("remaining agent capacity is reserved for reviews", 201),
+    ],
+)
+def test_execute_records_slot_refusal(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, reason: str, rc: int
+) -> None:
+    run = make_run(tmp_path)
+    message = f"{run.host.name}: {reason}"
+    reserve = Mock(side_effect=host_execution.admission.SlotFullError(message))
+    monkeypatch.setattr(host_execution.admission, "reserve", reserve)
+    monkeypatch.setattr(host_execution.sweep_first, "run_sweep", Mock())
+
+    assert host_execution.execute(run, "example") == rc
+    assert run.files.path("rc").read_text() == f"{rc}\n"
+    assert run.files.path("log").read_text() == f"run refused: {message}\n"
+    assert not run.files.path("launched").exists()
+
+
 @pytest.mark.parametrize("hook_tools", ["missing", "directory", "file"])
 def test_preflight_prepares_and_stops_signing_without_launch(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, hook_tools: str

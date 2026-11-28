@@ -44,6 +44,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/alpha/agent:signing_parity",
         "//factory/cli/src/tbhbdev/alpha/agent:transport",
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:run_state",
+        "//factory/cli/src/tbhbdev/alpha/agent/driver:dispatch",
         "//factory/cli/src/tbhbdev/alpha/agent/driver:metadata",
         "//factory/cli/tests:agent_cli_example",
         "//factory/cli/tests:conftest",

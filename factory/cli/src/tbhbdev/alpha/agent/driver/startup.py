@@ -12,6 +12,7 @@ from tbhbdev.alpha.agent.driver.decisions import lifecycle as rules
 from tbhbdev.alpha.agent.driver.decisions.output import launched, sandbox
 from tbhbdev.alpha.agent.driver.lifecycle import close_session, kill
 from tbhbdev.alpha.agent.driver.metadata import not_owner
+from tbhbdev.alpha.agent.run_host.publication import REVIEW_RESERVE, SLOT_FULL
 
 if TYPE_CHECKING:
     from tbhbdev.alpha.agent.driver.decisions.metadata import Run
@@ -61,6 +62,9 @@ def poll_launch(settings: Settings, run: Run, deadline: float) -> int:
                 # A refusal before the harness starts must release both claims
                 # so the name can be used again. Keep the refusal log in trash.
                 clean(settings, run, force=True)
+            if reading.launched and reading.rc in {SLOT_FULL, REVIEW_RESERVE}:
+                # The harness can return these codes after acquiring a slot.
+                return 1
             return reading.rc or 0
         if action == "launched":
             print(
