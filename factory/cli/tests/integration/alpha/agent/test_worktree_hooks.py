@@ -47,42 +47,6 @@ hooks=$(/example/prek list --hook-stage {stage}) || exit $?
 [ -n "$hooks" ] || exit 0
 exec /example/prek hook-impl --hook-type {stage} -- "$@"
 """
-PATH_PRE_PUSH_HOOK = """#!{python}
-# tbhbdev alpha agent identity hook (tbhbdev alpha install)
-import os
-import pathlib
-import re
-import shutil
-import subprocess
-import sys
-
-payload = sys.stdin.buffer.read()
-run_env = {run_env!r}
-status = 0
-if shutil.which("tbhbdev"):
-    status = subprocess.run(
-        ["tbhbdev", "alpha", "pre-push-guard", *sys.argv[1:]],
-        input=payload, env=os.environ | run_env, check=False,
-    ).returncode
-else:
-    target = sys.argv[2].strip() if len(sys.argv) > 2 else ""
-    if not target:
-        print("pre-push: cannot determine the push destination", file=sys.stderr)
-    org_target = re.fullmatch({pattern!r}, target, re.IGNORECASE | re.ASCII)
-    if not target or run_env or org_target:
-        print("pre-push: tbhbdev is not on PATH; push refused", file=sys.stderr)
-        print(
-            "pre-push: install tbhbdev on PATH and run "
-            "tbhbdev alpha install",
-            file=sys.stderr,
-        )
-        status = 1
-next_hook = pathlib.Path(__file__).with_name("pre-push.prek")
-if next_hook.is_file():
-    result = subprocess.run([str(next_hook), *sys.argv[1:]], input=payload, check=False)
-    status = status or result.returncode
-sys.exit(status)
-"""
 REFERENCE_TRANSACTION_HOOK = r"""#!/bin/sh
 [ "$1" = prepared ] || exit 0
 branch=refs/heads/agent/example
@@ -158,19 +122,69 @@ def test_unshipped_run_preserves_hook_text(tmp_path: Path) -> None:
     ):
         destination = name if name == "pre-commit" else f"{name}.prek"
         assert (hooks / destination).read_text() == PREK_HOOK.format(stage=name)
-    assert (hooks / "pre-push").read_text() == PATH_PRE_PUSH_HOOK.format(
-        python=Path(sys.base_prefix, "bin", "python3"),
-        run_env={
-            "TBHBDEV_RUN_NAME": "example",
-            "TBHBDEV_RUN_START_REF": "",
-            "TBHBDEV_RUN_START_TIP": "a" * 40,
-            "TBHBDEV_RUN_LOG": str(tmp_path / "state/tbhbdev/agent-runs/example.log"),
-        },
-        pattern=(
-            r"[\s]*((https|ssh|git\+ssh)://([^@/\s]+@)?(ssh\.)?github\.com(:[0-9]+)?/"
-            r"|[^@/:\s]+@github\.com:)tbhb-dev/[^/\s]+/?[\s]*"
-        ),
+    run_env = {
+        "TBHBDEV_RUN_NAME": "example",
+        "TBHBDEV_RUN_START_REF": "",
+        "TBHBDEV_RUN_START_TIP": "a" * 40,
+        "TBHBDEV_RUN_LOG": str(tmp_path / "state/tbhbdev/agent-runs/example.log"),
+    }
+    pattern = (
+        r"[\s]*((https|ssh|git\+ssh)://([^@/\s]+@)?(ssh\.)?github\.com(:[0-9]+)?/"
+        r"|[^@/:\s]+@github\.com:)tbhb-dev/[^/\s]+/?[\s]*"
     )
+    expected_pre_push = "\n".join(
+        (
+            f"#!{Path(sys.base_prefix, 'bin', 'python3')}",
+            "# tbhbdev alpha agent identity hook (tbhbdev alpha install)",
+            "import os",
+            "import pathlib",
+            "import re",
+            "import shutil",
+            "import subprocess",
+            "import sys",
+            "",
+            "payload = sys.stdin.buffer.read()",
+            f"run_env = {run_env!r}",
+            "status = 0",
+            'if shutil.which("tbhbdev"):',
+            "    status = subprocess.run(",
+            '        ["tbhbdev", "alpha", "pre-push-guard", *sys.argv[1:]],',
+            "        input=payload, env=os.environ | run_env, check=False,",
+            "    ).returncode",
+            "else:",
+            '    target = sys.argv[2].strip() if len(sys.argv) > 2 else ""',
+            "    if not target:",
+            (
+                '        print("pre-push: cannot determine the push destination", '
+                "file=sys.stderr)"
+            ),
+            (
+                f"    org_target = re.fullmatch({pattern!r}, target, "
+                "re.IGNORECASE | re.ASCII)"
+            ),
+            "    if not target or run_env or org_target:",
+            (
+                '        print("pre-push: tbhbdev is not on PATH; push refused", '
+                "file=sys.stderr)"
+            ),
+            "        print(",
+            '            "pre-push: install tbhbdev on PATH and run "',
+            '            "tbhbdev alpha install",',
+            "            file=sys.stderr,",
+            "        )",
+            "        status = 1",
+            'next_hook = pathlib.Path(__file__).with_name("pre-push.prek")',
+            "if next_hook.is_file():",
+            (
+                "    result = subprocess.run([str(next_hook), *sys.argv[1:]], "
+                "input=payload, check=False)"
+            ),
+            "    status = status or result.returncode",
+            "sys.exit(status)",
+            "",
+        )
+    )
+    assert (hooks / "pre-push").read_text() == expected_pre_push
     assert (hooks / "reference-transaction").read_text() == REFERENCE_TRANSACTION_HOOK
 
 
