@@ -20,10 +20,16 @@ func TestParseAndRender(t *testing.T) {
 	t.Parallel()
 
 	for _, test := range []struct{ name, input, want string }{
-		{"member order", `{ "z":1, "a":[3,2,1], "m":{"y":1.0,"b":12345678901234567890,"a":1e2}, "z":-0 }`,
-			`{"z":1,"a":[3,2,1],"m":{"y":1.0,"b":12345678901234567890,"a":1e2},"z":-0}`},
-		{"string escaping", `{"a<b":"<b>R&D</b> \"quoted\" \\ \n é € \u0000 \u2028"}`,
-			`{"a<b":"<b>R&D</b> \"quoted\" \\ \n é € \u0000 \u2028"}`},
+		{
+			"member order",
+			`{ "z":1, "a":[3,2,1], "m":{"y":1.0,"b":12345678901234567890,"a":1e2}, "z":-0 }`,
+			`{"z":1,"a":[3,2,1],"m":{"y":1.0,"b":12345678901234567890,"a":1e2},"z":-0}`,
+		},
+		{
+			"string escaping",
+			`{"a<b":"<b>R&D</b> \"quoted\" \\ \n é € \u0000 \u2028"}`,
+			`{"a<b":"<b>R&D</b> \"quoted\" \\ \n é € \u0000 \u2028"}`,
+		},
 		{"root array", ` [ true, false, null, "a", {}, [] ] `, `[true,false,null,"a",{},[]]`},
 		{"root string", ` "text" `, `"text"`},
 		{"root number", " -1.5e3 ", "-1.5e3"},

@@ -195,9 +195,12 @@ func writeString(out *bytes.Buffer, text string) {
 	enc := json.NewEncoder(out)
 	enc.SetEscapeHTML(false)
 
-	if enc.Encode(text) == nil {
-		out.Truncate(out.Len() - 1)
+	err := enc.Encode(text)
+	if err != nil {
+		return
 	}
+
+	out.Truncate(out.Len() - 1)
 }
 
 // rewrite replaces each member of an object with the members that `rewriter`
