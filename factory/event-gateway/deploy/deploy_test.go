@@ -74,7 +74,8 @@ func fixture(t *testing.T) string {
 	write(
 		"docker",
 		"#!/bin/sh\ncd \"${0%/*}\" || exit 1\n"+
-			"printf '%s\\0' \"${EVENT_GATEWAY_IMAGE:-}\" \"${EVENT_GATEWAY_SESSION_BIND:-}\" \"$@\" > record\n",
+			"printf '%s\\0' \"${EVENT_GATEWAY_IMAGE:-}\" \"${EVENT_GATEWAY_SESSION_BIND:-}\" \"$@\" > record\n"+
+			"printf '%s' \"${EVENT_GATEWAY_OTLP_ENDPOINT-unset}\" > otlp\n",
 		0o700,
 	)
 	write("sudo", "#!/bin/sh\nexec env -i PATH=\"$PATH\" \"$@\"\n", 0o700)
@@ -232,6 +233,88 @@ func TestUpRequiresSecrets(t *testing.T) {
 				checkRefused(t, mutate, "secrets/"+name+" must be", digest)
 			})
 		}
+	}
+}
+
+// otlpSeen returns what Compose got for EVENT_GATEWAY_OTLP_ENDPOINT, or
+// "unset" when the variable was absent from its environment.
+func otlpSeen(t *testing.T, dir string) string {
+	t.Helper()
+
+	root, err := os.OpenRoot(dir)
+
+	must(t, err)
+	defer func() { must(t, root.Close()) }()
+
+	got, err := root.ReadFile("otlp")
+	must(t, err)
+
+	return string(got)
+}
+
+func TestUpPassesOTLPEndpoint(t *testing.T) {
+	t.Parallel()
+
+	for name, sudo := range map[string]bool{"plain": false, "sudo": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			for _, endpoint := range []string{
+				"https://otlp.example.ts.net:4318",
+				"https://collector.example/base",
+				"http://localhost:4318",
+				"http://127.0.0.1:4318",
+				"http://[::1]:4318/",
+			} {
+				env := []string{bindEnv, "EVENT_GATEWAY_OTLP_ENDPOINT=" + endpoint}
+				if sudo {
+					env = append(env, "DEPLOY_DOCKER_SUDO=1")
+				}
+
+				res := runUp(t, nil, env, repo+"@"+digest)
+				if got := otlpSeen(t, res.dir); res.code != 0 || got != endpoint {
+					t.Errorf("endpoint %q: exit %d, compose saw %q: %s", endpoint, res.code, got, res.output)
+				}
+			}
+
+			// Unset reaches Compose as empty, which the gateway treats as no collector.
+			env := []string{bindEnv}
+			if sudo {
+				env = append(env, "DEPLOY_DOCKER_SUDO=1")
+			}
+
+			res := runUp(t, nil, env, repo+"@"+digest)
+			if got := otlpSeen(t, res.dir); res.code != 0 || got != "" {
+				t.Errorf("unset endpoint: exit %d, compose saw %q: %s", res.code, got, res.output)
+			}
+		})
+	}
+}
+
+// TestUpRefusesOTLPEndpoint covers values the gateway rejects at startup
+// (cmd/event-gateway/otlp.go), including the tailnet collector's http URL.
+func TestUpRefusesOTLPEndpoint(t *testing.T) {
+	t.Parallel()
+
+	for name, endpoint := range map[string]string{
+		"tailnet http":    "http://otlp.example.ts.net:4318",
+		"private http ip": "http://100.64.0.2:4318",
+		"loopback prefix": "http://127.0.0.1.example:4318",
+		"ftp":             "ftp://localhost:4318",
+		"no scheme":       "otlp.example:4318",
+		"userinfo":        "https://user:pass@otlp.example",
+		"query":           "https://otlp.example?x=1",
+		"fragment":        "https://otlp.example#x",
+		"whitespace":      "https://otlp.example :4318",
+		"newline":         "https://otlp.example\nhttp://x",
+		"no host":         "https://",
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			env := []string{bindEnv, "EVENT_GATEWAY_OTLP_ENDPOINT=" + endpoint}
+			checkEnvRefused(t, nil, env, "EVENT_GATEWAY_OTLP_ENDPOINT must be", repo+"@"+digest)
+		})
 	}
 }
 

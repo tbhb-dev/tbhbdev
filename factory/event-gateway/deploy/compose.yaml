@@ -28,7 +28,11 @@
 #
 # EVENT_GATEWAY_OTLP_ENDPOINT is optional. Empty or unset, the gateway gets
 # `-otlp-endpoint=` and `serve` treats that as no collector; set it to the
-# collector base URL (https, or http on a loopback host) to export telemetry.
+# collector base URL to export telemetry. up.sh passes it through, also under
+# sudo, and refuses a value the gateway would reject at startup: it must be
+# https, or http on a loopback host. Loopback inside the container is the
+# container's own, so a collector on another host, such as the tailnet one,
+# needs https.
 #
 # The tunnel connector makes outbound connections only. Its route is set in
 # Cloudflare, because a token-run connector takes its routes from there. That

@@ -18,6 +18,14 @@
 # other than 0.0.0.0 (IPv4 only; a hostname, an IPv6 address, a port or a CIDR
 # suffix is refused).
 #
+# EVENT_GATEWAY_OTLP_ENDPOINT is optional and is passed to Compose, also under
+# sudo. Empty or unset means no collector. Otherwise it must be a base URL the
+# gateway accepts (cmd/event-gateway/otlp.go): https, or http on localhost, a
+# 127.x.x.x address or [::1], with no userinfo, query or fragment. Anything
+# else is refused here, because the gateway would exit at startup. Loopback
+# inside the container is the container's own, so a collector on another host,
+# such as the tailnet one, needs https.
+#
 # Nothing but `--pull never` may follow the image. Without sudo,
 # COMPOSE_PROJECT_NAME, COMPOSE_PROFILES, DOCKER_HOST, DOCKER_CONTEXT and
 # DOCKER_CONFIG keep their effect, so the caller must control them. An image id
@@ -25,7 +33,7 @@
 #
 # The host needs grep, dirname and find besides the shell and docker.
 #
-# Usage: EVENT_GATEWAY_SESSION_BIND=<ipv4> [DEPLOY_DOCKER_SUDO=1] deploy/up.sh <image> [--pull never]
+# Usage: EVENT_GATEWAY_SESSION_BIND=<ipv4> [EVENT_GATEWAY_OTLP_ENDPOINT=<url>] [DEPLOY_DOCKER_SUDO=1] deploy/up.sh <image> [--pull never]
 set -eu
 
 # The character classes below mean ASCII only, whatever the caller's locale.
@@ -77,6 +85,25 @@ if ! printf '%s\n' "$bind" | grep -Eq "^$octet\\.$octet\\.$octet\\.$octet\$"; th
   exit 2
 fi
 
+otlp=${EVENT_GATEWAY_OTLP_ENDPOINT:-}
+
+if [ -n "$otlp" ]; then
+  host='([^/:@?#[:space:]]+|\[[0-9a-fA-F:]+\])'
+  loopback='(localhost|127(\.[0-9]{1,3}){3}|\[::1\])'
+  rest='(:[0-9]+)?(/[^?#[:space:]]*)?'
+
+  # As for the image, case sees the whole string, so a newline can't hide a second line from grep.
+  case $otlp in
+  *[[:space:]]*) otlp_space=1 ;;
+  *) otlp_space=0 ;;
+  esac
+
+  if [ "$otlp_space" = 1 ] || ! printf '%s\n' "$otlp" | grep -Eq "^(https://$host|http://$loopback)$rest\$"; then
+    echo "up.sh: EVENT_GATEWAY_OTLP_ENDPOINT must be an https URL, or an http URL on localhost, 127.x.x.x or [::1], with no userinfo, query or fragment, got '$otlp'" >&2
+    exit 2
+  fi
+fi
+
 for name in github_webhook_secret event_gateway_session_tokens tunnel_token; do
   file=$deploy_dir/secrets/$name
   # find prints the path only when the file matches; a missing file prints nothing.
@@ -90,8 +117,9 @@ done
 # sudo resets the environment, so env sets the compose variables after it.
 if [ "${DEPLOY_DOCKER_SUDO:-0}" = 1 ]; then
   sudo env "EVENT_GATEWAY_IMAGE=$image" "EVENT_GATEWAY_SESSION_BIND=$bind" \
+    "EVENT_GATEWAY_OTLP_ENDPOINT=$otlp" \
     docker compose -f "$deploy_dir/compose.yaml" up -d --force-recreate "$@"
 else
-  EVENT_GATEWAY_IMAGE=$image EVENT_GATEWAY_SESSION_BIND=$bind \
+  EVENT_GATEWAY_IMAGE=$image EVENT_GATEWAY_SESSION_BIND=$bind EVENT_GATEWAY_OTLP_ENDPOINT=$otlp \
     docker compose -f "$deploy_dir/compose.yaml" up -d --force-recreate "$@"
 fi
