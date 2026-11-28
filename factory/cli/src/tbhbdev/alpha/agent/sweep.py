@@ -27,6 +27,7 @@ if TYPE_CHECKING:
 
 DISK_ALERT, END_RC, END_REASON = 90, 137, "process gone"
 MIN_AGE, _MIN_WORKTREE_PARTS = 2 * 3600, 4
+RUN_FILES_RETENTION = 7 * 24 * 3600
 
 
 @dataclass(frozen=True)
@@ -307,6 +308,8 @@ def _checkout_state(wt: Path, *, dry_run: bool) -> str:
 
 
 def _remove_run_records(runs_dir: Path, name: str) -> None:
+    if _lstat_ok(runs_dir / f"{name}{runfiles_names.KEEP}") is not None:
+        return
     bazel_cache.remove_owned_dir(runs_dir, runs_dir / name)
     with suppress(OSError):
         fd = os.open(runs_dir, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
@@ -396,6 +399,22 @@ def main(argv: list[str], prog: str) -> int:
     c = sweep_checkouts(
         s.ended_runs, home=home, runs_dir=s.runs_dir, live=s.live, dry_run=args.dry_run
     )
+    cutoff = time.time() - RUN_FILES_RETENTION
+    prefix = "dry-run: " if args.dry_run else ""
+    for name, run in s.ended_runs.items():
+        if run.ended is None or run.ended >= cutoff:
+            continue
+        if run.worktree is not None and _lstat_ok(run.worktree) is not None:
+            continue
+        if _lstat_ok(s.runs_dir / f"{name}{runfiles_names.KEEP}") is not None:
+            continue
+        if any(
+            (s.runs_dir / f"{name}{suffix}").exists(follow_symlinks=False)
+            for suffix in ("", *runfiles_names.SUFFIXES)
+        ):
+            print(f"{prefix}remove run files {name}")
+            if not args.dry_run:
+                _remove_run_records(s.runs_dir, name)
     u = shutil.disk_usage(home)
     disk = (u.used * 100) // max(u.total, 1)
     ch = f"checkouts_removed={c.removed} checkouts_kept_unpushed={c.kept_unpushed}"

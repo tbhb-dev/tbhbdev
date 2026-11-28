@@ -148,13 +148,13 @@ def test_recent_base_without_pid_survives(env: _Env, args: tuple[str, ...]) -> N
     assert old.exists() == bool(args)
 
 
-@pytest.mark.parametrize("old", [True, False])
+@pytest.mark.parametrize(("old", "keep"), [(True, False), (False, False), (True, True)])
 def test_sweep_removes_shipped_build_records_with_the_checkout(
-    env: _Env, *, old: bool
+    env: _Env, *, old: bool, keep: bool
 ) -> None:
     tree = env.r / "example"
     tree.mkdir()
-    ended = time.time() - (3 * 3600 if old else 0)
+    ended = time.time() - (8 * 86400 if old else 0)
     runfiles.append(
         env.r,
         {"run": "example", "state": "ended", "worktree": str(tree), "ended": ended},
@@ -166,15 +166,89 @@ def test_sweep_removes_shipped_build_records_with_the_checkout(
     archive.write_text("example archive")
     record = env.r / "example.build"
     record.write_text("example record")
+    marker = env.r / "example.keep"
+    if keep:
+        marker.touch()
     env.mp.setattr(
         "tbhbdev.alpha.agent.sweep._checkout_state", Mock(return_value="remove")
     )
 
-    assert env.run()[0] == 0
+    index = env.r / runfiles.INDEX
+    before = index.read_bytes()
+    rc, out, _ = env.run()
+
+    assert rc == 0
+    assert index.read_bytes() == before
+    assert "remove run files" not in out
     assert tree.exists() is (not old)
-    assert folder.exists() is (not old)
-    assert archive.exists() is (not old)
-    assert record.exists() is (not old)
+    assert marker.exists() is keep
+    for path in (folder, archive, record):
+        assert path.exists() is (keep or not old)
+
+
+@pytest.mark.parametrize(
+    ("dry_run", "had_worktree"), [(False, True), (False, False), (True, True)]
+)
+def test_sweep_prunes_old_run_files_without_a_worktree(
+    env: _Env, *, dry_run: bool, had_worktree: bool
+) -> None:
+    row = {"run": "expired", "state": "ended", "ended": time.time() - 8 * 86400}
+    worktree = {"worktree": str(env.h / "removed-worktree")} if had_worktree else {}
+    runfiles.append(env.r, {**row, **worktree})
+    index = env.r / runfiles.INDEX
+    before = index.read_bytes()
+    log = env.r / "expired.log"
+    log.write_text("run log\n")
+    folder = env.r / "expired"
+    folder.mkdir()
+    args = ("--dry-run",) if dry_run else ()
+
+    rc, out, _ = env.run(*args)
+
+    assert rc == 0
+    assert index.read_bytes() == before
+    prefix = "dry-run: " if dry_run else ""
+    assert f"{prefix}remove run files expired" in out.splitlines()
+    assert log.exists() is dry_run
+    assert folder.exists() is dry_run
+    if dry_run:
+        assert log.read_text() == "run log\n"
+    else:
+        assert "remove run files" not in env.run()[1]
+        assert index.read_bytes() == before
+
+
+@pytest.mark.parametrize(
+    "name", ["recent", "present", "kept", "locked", "live-group", "unknown-end"]
+)
+def test_sweep_preserves_ineligible_run_files(env: _Env, name: str) -> None:
+    days = 6 if name == "recent" else 8
+    ended = {} if name == "unknown-end" else {"ended": time.time() - days * 86400}
+    tree = env.h / "worktree"
+    if name == "present":
+        tree.mkdir()
+    runfiles.append(
+        env.r, {"run": name, "state": "ended", "worktree": str(tree), **ended}
+    )
+    index = env.r / runfiles.INDEX
+    before = index.read_bytes()
+    log = env.r / f"{name}.log"
+    log.write_text("run log\n")
+    if name == "kept":
+        (env.r / f"{name}.keep").touch()
+    if name == "live-group":
+        env.mp.setattr(process_group, "leader_start", Mock(return_value="example"))
+        process_group.record(runfiles.RunFiles(env.r, name), os.getpid())
+
+    with (env.r / f"{name}.run.lock").open("w") as lock:
+        if name == "locked":
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        rc, out, _ = env.run()
+
+    assert rc == 0
+    assert index.read_bytes() == before
+    assert log.read_text() == "run log\n"
+    assert "remove run files" not in out
 
 
 def test_old_base_of_run_started_after_snapshot_survives(env: _Env) -> None:
