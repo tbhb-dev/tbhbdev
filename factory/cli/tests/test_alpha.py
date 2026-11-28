@@ -23,10 +23,8 @@ from tbhbdev import cli
 from tbhbdev.alpha import (
     brief,
     close,
-    gh_app_command,
     pre_push_guard,
     repo_bootstrap,
-    review,
     run_stop_hook,
     verify_range,
     version_check,
@@ -36,9 +34,11 @@ from tbhbdev.alpha.agent import command as agent
 from tbhbdev.alpha.agent import ssh_serve
 from tbhbdev.alpha.agent.run_host import dispatcher
 from tbhbdev.alpha.pull_request import command as pr_command
+from tbhbdev.gh_app import command as gh_app_command
 from tbhbdev.identity import dispatcher as identity_dispatcher
 from tbhbdev.install import command as install
 from tbhbdev.merge import command as squash_merge
+from tbhbdev.review import review
 
 if TYPE_CHECKING:
     from collections.abc import Callable

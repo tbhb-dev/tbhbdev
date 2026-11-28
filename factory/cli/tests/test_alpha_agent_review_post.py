@@ -15,11 +15,12 @@ import pytest
 from cue_fixtures import review_cue as review_cue  # noqa: PLC0414
 
 from tbhbdev import content_review
-from tbhbdev.alpha import review, review_doc, run_stop_hook
+from tbhbdev.alpha import run_stop_hook
 from tbhbdev.alpha.agent import credentials, review_post, runfiles
 from tbhbdev.alpha.agent.decisions import request as requests
 from tbhbdev.alpha.agent.model import Harness, Invalid, Profile, RunKind, RunRequest
 from tbhbdev.identity.commit import grammar as identity_commit_grammar
+from tbhbdev.review import review, review_doc
 
 if TYPE_CHECKING:
     from pathlib import Path

@@ -3,11 +3,9 @@
 from tbhbdev.alpha import (
     brief,
     close,
-    gh_app_command,
     gh_shim,
     pre_push_guard,
     repo_bootstrap,
-    review,
     run_stop_hook,
     session_context,
     verify_range,
@@ -28,18 +26,20 @@ from tbhbdev.alpha.guard.op import command as guard_op
 from tbhbdev.alpha.guard.scripts import command as guard_scripts
 from tbhbdev.alpha.host import command as host
 from tbhbdev.alpha.pull_request import command as pull_request
+from tbhbdev.gh_app import command as gh_app
 from tbhbdev.identity import dispatcher as identity
 from tbhbdev.install import command as install
 from tbhbdev.merge import command as merge
 from tbhbdev.merge import remove as merge_queue_remove
 from tbhbdev.monorepo import command as monorepo
+from tbhbdev.review import review
 
 __all__ = [
     "agent",
     "agent_model",
     "brief",
     "close",
-    "gh_app_command",
+    "gh_app",
     "gh_config_dir",
     "gh_shim",
     "guard_gh_poll",
