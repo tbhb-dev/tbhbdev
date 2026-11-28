@@ -105,6 +105,20 @@ def check_limits(
     return reading
 
 
+def slot_is_full(
+    settings: Settings, host: Host, profile: Profile, timeout: float
+) -> bool | None:
+    """Ask the host whether a slot is taken; None when it could not answer."""
+    if timeout <= 0:
+        return None
+    with suppress(transport.TransportError, transport.CollisionError):
+        slot = transport.shell(
+            settings, host, remote_host.check_slot(host, profile), timeout=timeout
+        )
+        return slot.strip() == admission.SLOT_FULL
+    return None
+
+
 def usable_hosts(
     settings: Settings,
     system: Os,
@@ -156,19 +170,10 @@ def usable_hosts(
         # An older host may lack the probe until version synchronization.
         # The launch still checks capacity when it claims a slot.
         entry = (reading.load, host, decision.message, reading)
-        group = unconfirmed
-        slot_timeout = probe_deadline - time.monotonic()
-        if slot_timeout > 0:
-            with suppress(transport.TransportError, transport.CollisionError):
-                slot = transport.shell(
-                    settings,
-                    host,
-                    remote_host.check_slot(host, profile),
-                    timeout=slot_timeout,
-                )
-                if slot.strip() == admission.SLOT_FULL:
-                    continue
-                group = confirmed
+        full = slot_is_full(settings, host, profile, probe_deadline - time.monotonic())
+        if full:
+            continue
+        group = unconfirmed if full is None else confirmed
         group.append(entry)
     ranked = [
         *sorted(confirmed, key=lambda entry: entry[0]),
@@ -208,13 +213,21 @@ def check_named_host(
     settings: Settings, args: argparse.Namespace, run: Run, deadline: float
 ) -> limits.AdmissionReading | None:
     try:
-        return check_limits(
+        reading = check_limits(
             settings,
             run.host,
             run.request.profile,
             ignore=run.ignore_limits,
             timeout=deadline - time.monotonic(),
         )
+        if not run.ignore_limits and slot_is_full(
+            settings,
+            run.host,
+            run.request.profile,
+            min(30, deadline - time.monotonic()),
+        ):
+            message = f"{run.host.name}: no free slot"
+            raise Invalid(message)  # noqa: TRY301
     except Invalid as exc:
         usable, _, _ = usable_hosts(
             settings, run.host.os, args, deadline, exclude=run.host.name
@@ -224,6 +237,8 @@ def check_named_host(
         if isinstance(exc, RefusalError):
             raise RefusalError(message, reason=exc.reason, reading=exc.reading) from exc
         raise Invalid(message) from exc
+    else:
+        return reading
 
 
 def launch_host(
