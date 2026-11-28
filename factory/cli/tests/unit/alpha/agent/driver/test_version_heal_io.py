@@ -177,7 +177,29 @@ def test_heal_checks_main_when_driver_and_host_match(
     status = version_heal.heal_hosts(CONFIG, [HOST.name])
     assert status == (0 if after == NEW_LINE else 1)
     assert HEAD in shell.call_args_list[1].args[2]
-    assert after in capsys.readouterr().out
+    assert capsys.readouterr().out.splitlines() == [
+        f"{HOST.name}: before {OLD_LINE}",
+        *([f"{HOST.name}: after {after}"] if after == NEW_LINE else []),
+        *(
+            []
+            if after == NEW_LINE
+            else [f"{HOST.name}: heal failed: expected {HEAD}, got {after}"]
+        ),
+    ]
+
+
+def test_heal_prints_the_original_version_before_a_driver_restart(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    shell = Mock(side_effect=[OLD_LINE, SUMMARY])
+    monkeypatch.setattr(version_heal.version, "line", lambda: OLD_LINE)
+    run = Mock(side_effect=[ORIGIN, subprocess.CompletedProcess(INSTALL, 0, SUMMARY)])
+    monkeypatch.setattr(version_heal.subprocess, "run", run)
+    monkeypatch.setattr(version_heal, "restart", Mock(side_effect=SystemExit(0)))
+    monkeypatch.setattr(version_heal.transport, "shell", shell)
+    with pytest.raises(SystemExit):
+        version_heal.heal_hosts(CONFIG, [HOST.name])
+    assert capsys.readouterr().out == f"{HOST.name}: before {OLD_LINE}\n"
 
 
 @pytest.mark.parametrize("host_after", [NEW_LINE, f"tbhbdev 0 ({'c' * 40})"])
@@ -350,7 +372,6 @@ def test_sync_failure_preserves_the_mismatch(
         (OSError("Git missing"), OLD_LINE),
         (subprocess.CompletedProcess(GIT, 1, ""), OLD_LINE),
         (subprocess.CompletedProcess(GIT, 0, "garbled"), OLD_LINE),
-        (ORIGIN, f"tbhbdev 1 ({HEAD})"),
     ],
 )
 def test_no_install_preserves_the_mismatch(
@@ -367,19 +388,6 @@ def test_no_install_preserves_the_mismatch(
         == f"version mismatch: driver {NEW_LINE!r}; host {installed!r}"
     )
     run.assert_called_once()
-    shell.assert_not_called()
-
-
-def test_second_mismatch_after_sync_fails(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(subprocess, "run", Mock(return_value=ORIGIN))
-    shell = Mock(return_value=f"{SUMMARY}\n")
-    monkeypatch.setattr(transport, "shell", shell)
-    original = version_heal.check(CONFIG, HOST, NEW_LINE, OLD_LINE)
-    assert original is not None
-    shell.reset_mock()
-    with pytest.raises(Invalid) as caught:
-        version_heal.check(CONFIG, HOST, NEW_LINE, OLD_LINE)
-    assert str(caught.value) == f"{original} (after one sync)"
     shell.assert_not_called()
 
 

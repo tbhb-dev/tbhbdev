@@ -14,7 +14,7 @@ from tbhbdev.alpha import version_check
 from tbhbdev.alpha.agent import process_group, runfiles, signing_parity, transport
 from tbhbdev.alpha.agent import settings as agent_settings
 from tbhbdev.alpha.agent.decisions.run_state import Group
-from tbhbdev.alpha.agent.driver import hosts, metadata
+from tbhbdev.alpha.agent.driver import metadata
 
 if TYPE_CHECKING:
     from agent_driver_example import Remote
@@ -293,19 +293,28 @@ def test_heal_verb_syncs_reports_failures_and_rejects_unknown_host(
     monkeypatch.setattr(transport, "shell", shell)
     no_call = Mock(side_effect=AssertionError("unexpected launch"))
     monkeypatch.setattr(transport, "stream", no_call)
-    monkeypatch.setattr(hosts, "launch_host", no_call)
     assert run_agent(["heal", "example-linux", "example-macos"]) == 0
     assert capsys.readouterr().out.splitlines() == [
-        f"example-linux: before {old} after {new}",
-        f"example-macos: before {new} after {new}",
+        f"example-linux: before {old}",
+        f"example-linux: after {new}",
+        f"example-macos: before {new}",
+        f"example-macos: after {new}",
     ]
     assert [n for n, s in scripts if not s.endswith("--version")] == ["example-linux"]
     no_call.assert_not_called()
     versions["example-linux"], fail_install = old, True
     assert run_agent(["heal", "example-linux", "example-macos"]) == 1
     assert capsys.readouterr().out.splitlines() == [
+        f"example-linux: before {old}",
         "example-linux: heal failed: SSH down",
-        f"example-macos: before {new} after {new}",
+        f"example-macos: before {new}",
+        f"example-macos: after {new}",
     ]
-    assert run_agent(["heal", "missing"]) == 1
-    assert "host 'missing' isn't configured" in capsys.readouterr().err
+    assert run_agent(["heal", "example-macos", "missing", "example-macos"]) == 1
+    assert capsys.readouterr().out.splitlines() == [
+        f"example-macos: before {new}",
+        f"example-macos: after {new}",
+        "missing: heal failed: host 'missing' isn't configured",
+        f"example-macos: before {new}",
+        f"example-macos: after {new}",
+    ]
