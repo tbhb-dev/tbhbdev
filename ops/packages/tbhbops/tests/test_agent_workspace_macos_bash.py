@@ -34,6 +34,16 @@ def _find_task(module: str) -> dict[str, object]:
     return task
 
 
+def _find_blockinfile(filename: str) -> dict[str, object]:
+    [task] = [
+        t["ansible.builtin.blockinfile"]
+        for t in MACOS_BASH[0]["block"]
+        if "ansible.builtin.blockinfile" in t
+        and Path(t["ansible.builtin.blockinfile"]["path"]).name == filename
+    ]
+    return task
+
+
 def _write_fake_mise(bin_dir: Path, real_bash: str) -> None:
     mise = bin_dir / "mise"
     mise.write_text(
@@ -124,9 +134,7 @@ def test_macos_bash_block_runs_as_each_account_with_distinct_marker() -> None:
         for t in ca_account[-1]["block"]
         if "ansible.builtin.blockinfile" in t
     )
-    bash_marker = _find_task("ansible.builtin.blockinfile")[
-        "ansible.builtin.blockinfile"
-    ]["marker"]
+    bash_marker = _find_blockinfile(".zprofile")["marker"]
     assert bash_marker != ca_marker
     assert "{mark}" in bash_marker
 
@@ -180,18 +188,15 @@ def test_zsh_login_puts_local_bin_first_and_runs_bash_5(tmp_path: Path) -> None:
     _write_fake_mise(bin_dir, real_bash)
     assert _run_bash_script(home, bin_dir, "apply").returncode == 0
 
-    profile = _find_task("ansible.builtin.blockinfile")["ansible.builtin.blockinfile"]
-    profile_name = Path(profile["path"]).name
     for name in (".zshenv", ".zprofile"):
-        (home / name).write_text(
-            profile["block"] if name == profile_name else "", encoding="utf-8"
-        )
+        (home / name).write_text(_find_blockinfile(name)["block"], encoding="utf-8")
     # Model macOS path_helper putting the system directories ahead of inherited entries.
     system_profile = tmp_path / "zprofile"
     system_profile.write_text('export PATH="/bin:/usr/bin:$PATH"\n', encoding="utf-8")
 
     probe_cmd = (
         '. "$HOME/.zshenv"; . "$1"; . "$HOME/.zprofile"; '
+        'printf "%s\\n" "$PATH"; '
         '. "$HOME/.zprofile"; '
         'printf "%s\\n" "$PATH"; '
         "command -v bash; "
@@ -206,10 +211,9 @@ def test_zsh_login_puts_local_bin_first_and_runs_bash_5(tmp_path: Path) -> None:
         timeout=30,
     )
     assert probe.returncode == 0, probe.stderr
-    path_line, bash_path, assoc_output = probe.stdout.splitlines()
-    entries = path_line.split(":")
-    assert entries[0] == str(home / ".local/bin")
-    assert entries.count(str(home / ".local/bin")) == 1
+    first_path, path_line, bash_path, assoc_output = probe.stdout.splitlines()
+    assert path_line == first_path
+    assert path_line.split(":")[0] == str(home / ".local/bin")
     assert bash_path == str(home / ".local/bin/bash")
     assert assoc_output == "1"
 
@@ -242,8 +246,29 @@ def test_zshenv_convergence_removes_hand_edit_without_touching_managed_block() -
     ):
         assert not pattern.search(preserved), f"unexpected match for {preserved!r}"
 
-    block = _find_task("ansible.builtin.blockinfile")["ansible.builtin.blockinfile"][
-        "block"
-    ]
-    for line in block.splitlines():
-        assert not pattern.search(line)
+    for name in (".zshenv", ".zprofile"):
+        for line in str(_find_blockinfile(name)["block"]).splitlines():
+            assert not pattern.search(line)
+
+
+def test_zshenv_and_zprofile_both_carry_the_managed_local_bin_guard() -> None:
+    zshenv = _find_blockinfile(".zshenv")
+    zprofile = _find_blockinfile(".zprofile")
+    for task in (zshenv, zprofile):
+        assert task["marker"] == "# {mark} ANSIBLE MANAGED agent_workspace"
+        assert 'export PATH="$HOME/.local/bin${PATH:+:$PATH}"' in task["block"]
+        assert '"$HOME/.local/bin"|"$HOME/.local/bin:"*) ;;' in task["block"]
+    assert zshenv["mode"] == "{{ agent_workspace_zshenv.stat.mode | default('0600') }}"
+    assert zprofile["block"] == zshenv["block"]
+
+
+def test_zshenv_managed_block_follows_unmanaged_line_removal() -> None:
+    tasks = MACOS_BASH[0]["block"]
+    removal = next(i for i, t in enumerate(tasks) if "ansible.builtin.lineinfile" in t)
+    managed = next(
+        i
+        for i, t in enumerate(tasks)
+        if "ansible.builtin.blockinfile" in t
+        and Path(t["ansible.builtin.blockinfile"]["path"]).name == ".zshenv"
+    )
+    assert removal < managed

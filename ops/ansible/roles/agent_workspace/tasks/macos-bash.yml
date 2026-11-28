@@ -51,6 +51,18 @@
         state: absent
       when: agent_workspace_zshenv.stat.exists
 
+    - name: macos-bash | Put ~/.local/bin first on PATH for non-login zsh
+      ansible.builtin.blockinfile:  # cspell:disable-line
+        path: "{{ agent_workspace_bash_home }}/.zshenv"
+        marker: "# {mark} ANSIBLE MANAGED agent_workspace"
+        block: |
+          case "$PATH" in
+            "$HOME/.local/bin"|"$HOME/.local/bin:"*) ;;
+            *) export PATH="$HOME/.local/bin${PATH:+:$PATH}" ;;
+          esac
+        create: true
+        mode: "{{ agent_workspace_zshenv.stat.mode | default('0600') }}"
+
     - name: macos-bash | Put ~/.local/bin first on PATH after the system login profile
       ansible.builtin.blockinfile:  # cspell:disable-line
         path: "{{ agent_workspace_bash_home }}/.zprofile"
