@@ -682,6 +682,16 @@ cli_py_test(
 )
 
 cli_py_test(
+    name = "test_alpha_pr_loop_decide",
+    srcs = ["test_alpha_pr_loop_decide.py"],
+    deps = [
+        ":conftest",
+        "//factory/cli/src/tbhbdev/alpha:pr_loop_decide",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
     name = "test_alpha_pre_push_guard",
     srcs = ["test_alpha_pre_push_guard.py"],
     deps = [
