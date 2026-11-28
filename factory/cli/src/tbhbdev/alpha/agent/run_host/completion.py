@@ -122,7 +122,7 @@ def record_index(
 
 
 def run_outcome(run: Run) -> dict[str, dict[str, object]]:
-    """The end record's usage, phase seconds and published state; never raises."""
+    """The end record's usage, phases, published state and limit; never raises."""
     phases: dict[str, object] = {
         "setup": run.setup_seconds,
         "model": run.model_seconds,
@@ -132,23 +132,35 @@ def run_outcome(run: Run) -> dict[str, dict[str, object]]:
         # The run raised in setup: that is how long it ran before it stopped.
         phases["setup"] = time.monotonic() - run.begun
     usage: dict[str, object] = dict(run_usage.unreported())
+    notice: dict[str, str | None] | None = None
     with suppress(Exception):
+        out = (
+            _read_tail(run.files.path("out"), OUTPUT_LIMIT)
+            if run.request.harness is Harness.CLAUDE
+            else ""
+        )
         usage = dict(
             run_usage.parse(
                 run.request.harness,
                 _read_tail(run.files.path("log"), run_usage.LOG_TAIL_BYTES),
-                _read_tail(run.files.path("out"), OUTPUT_LIMIT)
-                if run.request.harness is Harness.CLAUDE
-                else "",
+                out,
             )
         )
+        notice = run_usage.limit_notice(out)
     published: dict[str, object] = {"branch": None, "pr": None}
     with suppress(Exception):
         published = {
             "branch": _read_tail(run.files.path("branch"), 256).strip() or None,
             "pr": _pr_number(_read_tail(run.files.path("pr"), 256)),
         }
-    return {"usage": usage, "phase_seconds": phases, "published": published}
+    outcome: dict[str, dict[str, object]] = {
+        "usage": usage,
+        "phase_seconds": phases,
+        "published": published,
+    }
+    if notice is not None:
+        outcome["ended_for"] = dict(notice)
+    return outcome
 
 
 def _read_tail(path: Path, limit: int) -> str:

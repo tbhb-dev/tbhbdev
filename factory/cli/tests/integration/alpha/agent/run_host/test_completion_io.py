@@ -311,3 +311,27 @@ def test_publication_seconds_run_from_the_end_of_the_wait(
     monkeypatch.setattr(host_publication, "require_commit", constant(0))
     assert host_execution.run_and_check(run, preparation(run), ExitStack()) == 0
     assert run.publication_seconds == 4.5
+
+
+def test_claude_limit_line_records_ended_for_in_index(tmp_path: Path) -> None:
+    run = make_run(
+        tmp_path, harness="claude", claude_profile="primary", reason="example"
+    )
+    run.files.write("out", "You've hit your weekly limit \xb7 resets 3am (UTC)\n")
+    assert host_completion.finish(run, None, None, 1) == 1
+    assert end_row(run)["ended_for"] == {"limit": "weekly", "resets": "3am (UTC)"}
+
+
+def test_claude_normal_result_omits_ended_for_in_index(tmp_path: Path) -> None:
+    run = make_run(
+        tmp_path, harness="claude", claude_profile="primary", reason="example"
+    )
+    result = {
+        "type": "result",
+        "usage": {"input_tokens": 10, "output_tokens": 5},
+    }
+    run.files.write("out", json.dumps(result) + "\n")
+    assert host_completion.finish(run, None, None, 0) == 0
+    row = end_row(run)
+    assert "ended_for" not in row
+    assert row["usage"]["source"] == "claude result"  # type: ignore[index]

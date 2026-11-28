@@ -104,3 +104,38 @@ def test_agy_reports_nothing_even_for_a_result_object() -> None:
 )
 def test_garbage_reports_nothing_and_never_raises(harness: Harness, text: str) -> None:
     assert run_usage.parse(harness, text, text) == NOTHING
+
+
+LIMIT_LINE = "You've hit your weekly limit \xb7 resets 3am (UTC)"
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (LIMIT_LINE, {"limit": "weekly", "resets": "3am (UTC)"}),
+        (f"{LIMIT_LINE}\n", {"limit": "weekly", "resets": "3am (UTC)"}),
+        ("You've hit your weekly limit\n", {"limit": "weekly", "resets": None}),
+        (
+            "You've hit your daily limit \xb7 resets 5pm (UTC)",
+            {"limit": "daily", "resets": "5pm (UTC)"},
+        ),
+    ],
+)
+def test_limit_notice_reads_kind_and_reset_text(
+    text: str, expected: dict[str, str | None]
+) -> None:
+    assert run_usage.limit_notice(text) == expected
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "",
+        "plain answer\n\nVERDICT: GO\n",
+        json.dumps({"type": "result", "result": LIMIT_LINE}),
+        f"Note:\n{LIMIT_LINE}\n",
+        "You've hit your weekly limit \xb7 resets ",
+    ],
+)
+def test_non_notice_output_gives_no_limit_notice(text: str) -> None:
+    assert run_usage.limit_notice(text) is None

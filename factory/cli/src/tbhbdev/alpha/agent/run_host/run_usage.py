@@ -1,4 +1,4 @@
-"""Read the tokens and cost a harness reports, from text it already wrote."""
+"""Read the usage and limit notices a harness wrote in its run output."""
 
 from __future__ import annotations
 
@@ -13,6 +13,8 @@ type Value = int | float | str
 
 # Codex prints the count on the line after the label, with thousands separators.
 _CODEX_TOKENS = re.compile(r"^tokens used\n([0-9][0-9,]*)$", re.MULTILINE)
+# Claude writes one plain line to `.out` when an account hits a usage limit.
+_LIMIT_NOTICE = re.compile(r"You've hit your (\S+) limit(?: \xb7 resets (\S.*))?")
 
 
 def _number(value: object) -> int | float | None:
@@ -31,6 +33,14 @@ def _record(source: str, **figures: object) -> dict[str, Value]:
 
 def unreported() -> dict[str, Value]:
     return _record(NOT_REPORTED)
+
+
+def limit_notice(out: str) -> dict[str, str | None] | None:
+    """The provider limit notice in a run's output, or None when absent."""
+    match = _LIMIT_NOTICE.fullmatch(out.rstrip("\r\n"))
+    if match is None:
+        return None
+    return {"limit": match.group(1), "resets": match.group(2)}
 
 
 def parse(harness: Harness, log_tail: str, out: str) -> dict[str, Value]:
