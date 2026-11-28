@@ -1,0 +1,94 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@npm_design//:defs.bzl", "npm_link_all_packages")
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+load(
+    "@tbhb_rules_typescript//:defs.bzl",
+    "biome_test",
+    "depcruise_test",
+    "eslint_test",
+    "knip_test",
+    "stryker_test",
+    "tsc_test",
+    "vitest_test",
+)
+
+repo_files()
+
+# The workspace's npm store. rules_js keeps every package of the lock here,
+# and each package's own npm_link_all_packages links from it.
+npm_link_all_packages(name = "node_modules")
+
+# npm_translate_lock in MODULE.bazel reads these.
+exports_files([
+    "package.json",
+    "pnpm-workspace.yaml",
+])
+
+# The TypeScript gates check the workspace, with its libraries linked
+# alongside the tools supplied by tbhb_rules_typescript.
+TYPESCRIPT_NODE_MODULES = [
+    ":node_modules",
+    "//lib/design/site:node_modules",
+    "//lib/design/storybook/astro:node_modules",
+    "//lib/design/storybook/html:node_modules",
+    "//lib/design/storybook/react:node_modules",
+    "//lib/design/storybook/web-components:node_modules",
+]
+
+tsc_test(
+    name = "tsc_test",
+    srcs = [":repo_files"],
+    node_modules = TYPESCRIPT_NODE_MODULES,
+    strip_prefix = package_name(),
+)
+
+biome_test(
+    name = "biome_test",
+    srcs = [":repo_files"],
+    strip_prefix = package_name(),
+)
+
+eslint_test(
+    name = "eslint_test",
+    srcs = [":repo_files"],
+    node_modules = TYPESCRIPT_NODE_MODULES,
+    strip_prefix = package_name(),
+)
+
+knip_test(
+    name = "knip_test",
+    srcs = [":repo_files"],
+    node_modules = TYPESCRIPT_NODE_MODULES,
+    strip_prefix = package_name(),
+)
+
+depcruise_test(
+    name = "depcruise_test",
+    srcs = [":repo_files"],
+    dirs = [
+        "dev",
+        "packages",
+        "pages",
+        "site",
+        "storybook",
+    ],
+    node_modules = TYPESCRIPT_NODE_MODULES,
+    strip_prefix = package_name(),
+)
+
+vitest_test(
+    name = "vitest_test",
+    srcs = [":repo_files"],
+    node_modules = TYPESCRIPT_NODE_MODULES,
+    strip_prefix = package_name(),
+)
+
+stryker_test(
+    name = "stryker_test",
+    srcs = [":repo_files"],
+    node_modules = TYPESCRIPT_NODE_MODULES,
+    strip_prefix = package_name(),
+    tags = ["cpu:2"],
+)

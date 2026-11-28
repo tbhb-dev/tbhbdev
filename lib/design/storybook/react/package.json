@@ -1,0 +1,19 @@
+{
+  "name": "@tbhb-dev/storybook-react",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The React Storybook, served at design.tbhb.dev/storybook/react/.",
+  "license": "Apache-2.0",
+  "dependencies": {
+    "@tbhb-dev/tokens-css": "workspace:*",
+    "@tbhb-dev/tokens-js": "workspace:*",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "@tbhb-dev/components": "workspace:*"
+  },
+  "devDependencies": {
+    "vite": "8.3.8",
+    "@types/react": "19.3.0"
+  }
+}
