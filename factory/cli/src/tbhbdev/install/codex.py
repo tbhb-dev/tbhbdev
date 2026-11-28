@@ -3,7 +3,7 @@
 import sys
 from typing import TYPE_CHECKING
 
-from tbhbdev.alpha.identity.codex.rollout import codex_home
+from tbhbdev.identity.codex.rollout import codex_home
 from tbhbdev.install.environment import with_environment
 from tbhbdev.install.files import read_text, write_config
 from tbhbdev.install.model import PROG, InstallError

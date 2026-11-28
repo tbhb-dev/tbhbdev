@@ -80,7 +80,7 @@ commands:
 
 
 COMMAND_MODULES = {
-    "identity": ("tbhbdev.alpha.identity.dispatcher", "run"),
+    "identity": ("tbhbdev.identity.dispatcher", "run"),
     "guard-gh-pr": ("tbhbdev.alpha.guard.gh_pr.command", "main"),
     "guard-op": ("tbhbdev.alpha.guard.op.command", "main"),
     "state-guard": ("tbhbdev.alpha.guard.state", "main"),

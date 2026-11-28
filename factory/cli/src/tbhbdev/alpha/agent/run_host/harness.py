@@ -27,7 +27,7 @@ from tbhbdev.alpha.agent.run_host import (
     preflight,
     telemetry,
 )
-from tbhbdev.alpha.identity.commit.policy import RUN_MODEL_ENV
+from tbhbdev.identity.commit.policy import RUN_MODEL_ENV
 from tbhbdev.install.hooks import stop_hooks
 
 if TYPE_CHECKING:
