@@ -1,0 +1,15 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Alloy host metrics (OpenTelemetry engine)
+Wants=network-online.target
+After=network-online.target
+
+# No sandboxing, so the alloy user can stat every mount, /tmp included.
+[Service]
+Restart=always
+User=alloy
+WorkingDirectory=/var/lib/alloy
+ExecStart=/usr/bin/alloy otel --disable-reporting --config=file:/etc/alloy/otel-metrics.yaml
+
+[Install]
+WantedBy=multi-user.target

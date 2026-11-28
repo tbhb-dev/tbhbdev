@@ -28,10 +28,12 @@ locked = true
 # warning that doesn't matter here. The shims are built when `test -x
 # .bazel_env/bin/gitleaks` succeeds. Run commands through `mise exec` or
 # `mise run` to get the directory on PATH. Without the shim, the Git hooks
-# require gitleaks at the pinned version on PATH.
+# run gitleaks at the version pinned below through `mise exec`.
 _.path = [".bazel_env/bin"]
 
 [tools]
 bazelisk = "1.30.0"
+# Fallback for the gitleaks git hooks when .bazel_env/bin/gitleaks is absent.
+gitleaks = "8.30.1"
 # Runs the git hooks that `tbhbdev alpha install` installs.
 prek = "0.5.10"

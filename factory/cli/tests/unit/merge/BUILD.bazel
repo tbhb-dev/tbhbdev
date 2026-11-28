@@ -29,7 +29,7 @@ cli_py_test(
         ":examples",
         ":fake_github",
         "//factory/cli/src/tbhbdev/alpha:secret_scan",
-        "//factory/cli/src/tbhbdev/alpha/identity/commit:policy",
+        "//factory/cli/src/tbhbdev/identity/commit:policy",
         "//factory/cli/src/tbhbdev/merge:command",
         "//factory/cli/src/tbhbdev/merge:github",
         "//factory/cli/tests:conftest",
@@ -49,7 +49,7 @@ cli_py_test(
     deps = [
         ":conftest",
         ":fake_github",
-        "//factory/cli/src/tbhbdev/alpha/identity:storage",
+        "//factory/cli/src/tbhbdev/identity:storage",
         "//factory/cli/src/tbhbdev/merge:command",
         "//factory/cli/src/tbhbdev/merge:remove",
         "//factory/cli/src/tbhbdev/merge:write",
@@ -81,7 +81,7 @@ cli_py_test(
         ":conftest",
         ":examples",
         ":fake_github",
-        "//factory/cli/src/tbhbdev/alpha/identity/commit:grammar",
+        "//factory/cli/src/tbhbdev/identity/commit:grammar",
         "//factory/cli/src/tbhbdev/merge:body",
         "//factory/cli/src/tbhbdev/merge:compose",
         "//factory/cli/src/tbhbdev/merge:github",
@@ -139,9 +139,9 @@ cli_py_test(
     deps = [
         ":conftest",
         ":examples",
-        "//factory/cli/src/tbhbdev/alpha/identity/commit:grammar",
         "//factory/cli/src/tbhbdev/alpha/pull_request:body",
         "//factory/cli/src/tbhbdev/alpha/pull_request:description",
+        "//factory/cli/src/tbhbdev/identity/commit:grammar",
         "//factory/cli/src/tbhbdev/merge:message",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
@@ -192,12 +192,23 @@ cli_py_test(
     imports = ["../.."],
     deps = [
         ":conftest",
-        "//factory/cli/src/tbhbdev/alpha/identity:models",
-        "//factory/cli/src/tbhbdev/alpha/identity:records",
-        "//factory/cli/src/tbhbdev/alpha/identity:trailers",
+        "//factory/cli/src/tbhbdev/identity:models",
+        "//factory/cli/src/tbhbdev/identity:records",
+        "//factory/cli/src/tbhbdev/identity:trailers",
         "//factory/cli/src/tbhbdev/merge:review_gate",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_standup",
+    srcs = ["test_standup.py"],
+    imports = ["../.."],
+    deps = [
+        ":conftest",
+        "//factory/cli/src/tbhbdev/merge:standup",
+        "//factory/cli/tests:conftest",
     ],
 )
 

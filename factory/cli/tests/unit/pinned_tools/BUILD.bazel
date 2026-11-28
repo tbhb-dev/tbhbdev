@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("//factory/cli/tests:pytest.bzl", "cli_py_test")
+
+package(default_testonly = True)
+
+cli_py_test(
+    name = "test_resolve",
+    srcs = ["test_resolve.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/pinned_tools:resolve",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)

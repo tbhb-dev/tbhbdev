@@ -11,8 +11,8 @@ from unit.alpha.pull_request.pr_draft_samples import (
     structure,
 )
 
-from tbhbdev.alpha.identity.trailers import format_value
 from tbhbdev.alpha.pull_request import body as pr_body
+from tbhbdev.identity.trailers import format_value
 
 
 def test_minimal_draft_passes() -> None:

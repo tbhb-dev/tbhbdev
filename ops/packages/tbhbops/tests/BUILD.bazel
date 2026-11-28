@@ -120,7 +120,9 @@ ops_py_test(
 )
 
 HOST_AND_SERVICES_TESTS = [
+    "test_agent_account_bazel_remote_cache.py",
     "test_agent_reconverge.py",
+    "test_agent_workspace_macos_bash.py",
     "test_authorized_lines.py",
     "test_bazel_output_base_reaper.py",
     "test_bazel_server_reaper.py",
@@ -143,6 +145,7 @@ HOST_AND_SERVICES_TESTS = [
     "test_s3_store.py",
     "test_tailnet_addresses.py",
     "test_tailnet_policy.py",
+    "test_temporal_volumes.py",
     "test_windows_ops_admin_key.py",
     "test_windows_update_policy.py",
 ]

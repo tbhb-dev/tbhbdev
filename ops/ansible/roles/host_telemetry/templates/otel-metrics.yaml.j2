@@ -1,0 +1,90 @@
+# {{ ansible_managed }}
+# Host metrics for alloy-otel-metrics.service.
+receivers:
+  hostmetrics:
+    collection_interval: {{ host_telemetry_metrics_interval | tojson }}
+    scrapers:
+      cpu: {}
+      memory: {}
+      load: {}
+      paging: {}
+      disk: {}
+      network: {}
+      processes: {}
+      filesystem:
+        # Without this the scraper skips tmpfs, so /tmp has no series.
+        include_virtual_filesystems: true
+        exclude_mount_points:
+          match_type: regexp
+          mount_points: {{ host_telemetry_metrics_exclude_mount_points | tojson }}
+        exclude_fs_types:
+          match_type: strict
+          fs_types: {{ host_telemetry_metrics_exclude_fs_types | tojson }}
+{% if host_telemetry_scrape_temporal %}
+  prometheus/temporal:
+    config:
+      scrape_configs:
+        - job_name: temporal-dev
+          scrape_interval: {{ host_telemetry_metrics_interval | tojson }}
+          static_configs:
+            - targets: [{{ (host_telemetry_temporal_metrics_host ~ ':' ~ host_telemetry_temporal_metrics_port) | tojson }}]
+{% endif %}
+
+processors:
+  resourcedetection:
+    detectors: [system]
+    system:
+      hostname_sources: [os]
+      resource_attributes:
+        host.id:
+          enabled: true
+        os.type:
+          enabled: true
+  resource:
+    attributes:
+      - key: host.class
+        value: {{ (host_telemetry_host_class | default('agent-host', true)) | tojson }}
+        action: upsert
+{% if host_telemetry_scrape_temporal %}
+  resource/temporal:
+    attributes:
+      - key: service.name
+        value: temporal-dev
+        action: upsert
+      - key: host.class
+        value: {{ (host_telemetry_host_class | default('agent-host', true)) | tojson }}
+        action: upsert
+{% endif %}
+  batch: {}
+
+extensions:
+  file_storage/metrics:
+    directory: /var/lib/alloy/otel-metrics
+    create_directory: true
+
+exporters:
+  otlphttp:
+    endpoint: {{ host_telemetry_otlp_endpoint | tojson }}
+    retry_on_failure:
+      enabled: true
+      initial_interval: 5s
+      max_interval: 5m
+      max_elapsed_time: 0s
+    sending_queue:
+      enabled: true
+      storage: file_storage/metrics
+      queue_size: 10000
+
+service:
+  extensions: [file_storage/metrics]
+  pipelines:
+    metrics:
+      receivers: [hostmetrics]
+      processors: [resourcedetection, resource, batch]
+      exporters: [otlphttp]
+{% if host_telemetry_scrape_temporal %}
+    metrics/temporal:
+      receivers: [prometheus/temporal]
+      processors: [resourcedetection, resource/temporal, batch]
+      exporters: [otlphttp]
+{% endif %}

@@ -30,12 +30,12 @@ from unit.alpha.pull_request.pr_test_support import (
 )
 
 from tbhbdev.alpha import opened
-from tbhbdev.alpha.identity import records, sessions
-from tbhbdev.alpha.identity.claude import commands
-from tbhbdev.alpha.identity.trailers import format_value
 from tbhbdev.alpha.pull_request import attribution as pr_attribution
 from tbhbdev.alpha.pull_request.draft import DRAFT
 from tbhbdev.alpha.secret_scan import REPO_RULES, without_name_rules
+from tbhbdev.identity import records, sessions
+from tbhbdev.identity.claude import commands
+from tbhbdev.identity.trailers import format_value
 
 agent = pr_test_support.agent
 draft_world = pr_test_support.draft_world
