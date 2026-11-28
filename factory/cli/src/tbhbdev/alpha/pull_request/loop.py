@@ -131,35 +131,18 @@ def _observe(pr: Mapping[str, object], state: Mapping[str, object]) -> Observed:
 def loop(repo: str, number: int) -> int:
     """Print the next PR-loop step for ``repo`` pull request ``number``."""
     if not NAME_WITH_OWNER.fullmatch(repo) or number <= 0:
-        print(
-            f"tbhbdev alpha pr loop: invalid arguments: {repo!r} {number}",
-            file=sys.stderr,
-        )
+        print(f"tbhbdev alpha pr loop: bad args: {repo!r} {number}", file=sys.stderr)
         return BAD_ARGUMENTS
     name = repo.split("/", 1)[1]
-    done = pr_tools.run(
-        [
-            pr_tools.find_tool(GH),
-            "pr",
-            "view",
-            str(number),
-            "-R",
-            repo,
-            "--json",
-            _PR_FIELDS,
-        ]
-    )
+    argv = [pr_tools.find_tool(GH), "pr", "view", str(number), "-R", repo]
+    done = pr_tools.run([*argv, "--json", _PR_FIELDS])
     data = pr_github.gh_data(done)
     if not isinstance(data, dict):
         detail = " ".join((done.stderr or done.stdout).split())[:_ERROR_LIMIT]
         print(f"NEEDS-MODEL {name}#{number} gh pr view failed: {detail}")
         return 0
-    path = (
-        runfiles.state_home(Path.home())
-        / "tbhbdev"
-        / "pr-loop"
-        / f"{name}-{number}.json"
-    )
+    base = runfiles.state_home(Path.home()) / "tbhbdev" / "pr-loop"
+    path = base / f"{name}-{number}.json"
     state: dict[str, object] = json.loads(path.read_text()) if path.is_file() else {}
     recorded = Recorded(
         rounds=_as_int(state.get("rounds")),

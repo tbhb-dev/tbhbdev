@@ -15,17 +15,15 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
     from pathlib import Path
 
-REPO = "tbhb-dev/tbhbdev"
-REPO_NAME = "tbhbdev"
-PR_NUMBER = 42
-HEAD = "abcd1234abcd1234abcd1234abcd1234abcd1234"
-OLD_HEAD = "dcba4321dcba4321dcba4321dcba4321dcba4321"
+REPO, NAME, PR = "tbhb-dev/tbhbdev", "tbhbdev", 42
+HEAD, OLD = "abcd1234abcd1234", "dcba4321dcba4321"
 NOW = datetime(2026, 11, 28, 17, 0, 0, tzinfo=UTC)
-EXPECTED_FIELDS = (
-    "state,headRefOid,isDraft,mergeable,reviewDecision,statusCheckRollup,reviews"
-)
-
-type _RunRecord = tuple[str, int | None, datetime] | Exception
+FIELDS = "state,headRefOid,isDraft,mergeable,reviewDecision,statusCheckRollup,reviews"
+LAUNCH, NM, WAIT, MERGE = "ACT:launch_review", "NEEDS-MODEL", "WAIT", "ACT:merge"
+R1, NO_CI = "launch review round 1", "CI not finished"
+NO_JUDGE, BAD_REV = "no judged head recorded", "review ended badly"
+OUT_MSG = "CI fix or merge-main run still out"
+type _Rec = tuple[str, int | None, int] | Exception
 
 
 class _Clock(datetime):
@@ -35,13 +33,11 @@ class _Clock(datetime):
         return NOW
 
 
-def _check(
-    status: str, conclusion: str | None, name: str = "conclusion"
-) -> dict[str, object]:
-    return {"name": name, "status": status, "conclusion": conclusion}
+def _chk(status: str, conc: str | None, name: str = "conclusion") -> dict[str, object]:
+    return {"name": name, "status": status, "conclusion": conc}
 
 
-def _review(state: str, oid: str | None, at: str = "") -> dict[str, object]:
+def _rev(state: str, oid: str | None, at: str = "") -> dict[str, object]:
     commit = None if oid is None else {"oid": oid}
     return {"state": state, "submittedAt": at, "commit": commit}
 
@@ -53,11 +49,15 @@ def _pr(**overrides: object) -> dict[str, object]:
         "isDraft": False,
         "mergeable": "MERGEABLE",
         "reviewDecision": "",
-        "statusCheckRollup": [_check("COMPLETED", "SUCCESS")],
+        "statusCheckRollup": [_chk("COMPLETED", "SUCCESS")],
         "reviews": [],
     }
     base.update(overrides)
     return base
+
+
+def _out(kind: str, reason: str) -> str:
+    return f"{kind} {NAME}#{PR} abcd1234 {reason}\n"
 
 
 @dataclass
@@ -66,12 +66,10 @@ class _Env:
     tmp_path: Path
     capsys: pytest.CaptureFixture[str]
 
-    def fake_gh(
-        self, *, stdout: str = "", stderr: str = "", returncode: int = 0
-    ) -> list[list[str]]:
+    def fake_gh(self, out: str = "", err: str = "", rc: int = 0) -> list[list[str]]:
         seen: list[list[str]] = []
 
-        def find_tool(name: str, *, unwrapped: bool = False) -> str:
+        def find(name: str, *, unwrapped: bool = False) -> str:
             del unwrapped
             return name
 
@@ -80,66 +78,57 @@ class _Env:
         ) -> subprocess.CompletedProcess[str]:
             del cwd, stdin
             seen.append(list(argv))
-            return subprocess.CompletedProcess(argv, returncode, stdout, stderr)
+            return subprocess.CompletedProcess(argv, rc, out, err)
 
-        self.monkeypatch.setattr(loop.pr_tools, "find_tool", find_tool)
+        self.monkeypatch.setattr(loop.pr_tools, "find_tool", find)
         self.monkeypatch.setattr(loop.pr_tools, "run", run)
         return seen
 
-    def fake_runs(self, records: Mapping[str, _RunRecord]) -> None:
-        def load_settings() -> SimpleNamespace:
+    def fake_runs(self, records: Mapping[str, _Rec]) -> None:
+        def load_cfg() -> SimpleNamespace:
             return SimpleNamespace()
 
-        def load_metadata(_settings: object, name: str) -> SimpleNamespace:
+        def load_meta(_cfg: object, name: str) -> SimpleNamespace:
             entry = records.get(name)
             if entry is None:
                 raise FileNotFoundError(name)
             if isinstance(entry, Exception):
                 raise entry
-            return SimpleNamespace(
-                name=name,
-                host=SimpleNamespace(name="h"),
-                owner="owner",
-                started=entry[2].isoformat(),
-            )
+            started = (NOW - timedelta(seconds=entry[2])).isoformat()
+            host = SimpleNamespace(name="h")
+            return SimpleNamespace(name=name, host=host, owner="o", started=started)
 
-        def read_transport(
-            _settings: object, _host: object, target: tuple[str, str]
+        def read_run(
+            _cfg: object, _host: object, target: tuple[str, str]
         ) -> SimpleNamespace:
             entry = records[target[0]]
             assert not isinstance(entry, Exception)
             phase, rc, _ = entry
-            return SimpleNamespace(
-                phase=phase, rc=rc, launched=True, session=phase != "ended", text=""
-            )
+            return SimpleNamespace(phase=phase, rc=rc, session=phase != "ended")
 
-        self.monkeypatch.setattr(loop.agent_settings, "load", load_settings)
-        self.monkeypatch.setattr(loop.agent_metadata, "load", load_metadata)
-        self.monkeypatch.setattr(loop.agent_transport, "read", read_transport)
+        self.monkeypatch.setattr(loop.agent_settings, "load", load_cfg)
+        self.monkeypatch.setattr(loop.agent_metadata, "load", load_meta)
+        self.monkeypatch.setattr(loop.agent_transport, "read", read_run)
 
     def run(
         self,
         *,
         pr: Mapping[str, object] | None = None,
         state: Mapping[str, object] | None = None,
-        runs: Mapping[str, _RunRecord] | None = None,
+        runs: Mapping[str, _Rec] | None = None,
     ) -> tuple[int, str, list[list[str]]]:
         if state is not None:
-            path = (
-                self.tmp_path / "tbhbdev" / "pr-loop" / f"{REPO_NAME}-{PR_NUMBER}.json"
-            )
+            path = self.tmp_path / "tbhbdev" / "pr-loop" / f"{NAME}-{PR}.json"
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(json.dumps(state))
         self.fake_runs(runs or {})
-        seen = self.fake_gh(stdout=json.dumps(_pr() if pr is None else pr))
-        return loop.loop(REPO, PR_NUMBER), self.capsys.readouterr().out, seen
+        seen = self.fake_gh(json.dumps(_pr() if pr is None else pr))
+        return loop.loop(REPO, PR), self.capsys.readouterr().out, seen
 
 
 @pytest.fixture
 def env(
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> _Env:
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
     monkeypatch.setattr(loop, "datetime", _Clock)
@@ -148,250 +137,183 @@ def env(
 
 def test_missing_state_starts_at_round_zero_without_writing(env: _Env) -> None:
     code, out, seen = env.run()
-    assert (code, out) == (
-        0,
-        "ACT:launch_review tbhbdev#42 abcd1234 launch review round 1\n",
-    )
-    assert seen == [
-        ["gh", "pr", "view", str(PR_NUMBER), "-R", REPO, "--json", EXPECTED_FIELDS]
-    ]
+    assert (code, out) == (0, _out(LAUNCH, R1))
+    assert seen == [["gh", "pr", "view", str(PR), "-R", REPO, "--json", FIELDS]]
     assert not (env.tmp_path / "tbhbdev").exists()
 
 
 def test_cli_dispatch_wires_loop_subcommand(env: _Env) -> None:
     env.fake_runs({})
-    env.fake_gh(stdout=json.dumps(_pr(state="MERGED")))
-    assert command.main(["loop", REPO, str(PR_NUMBER)]) == 0
-    assert env.capsys.readouterr().out == "DONE tbhbdev#42 abcd1234 PR merged\n"
+    env.fake_gh(json.dumps(_pr(state="MERGED")))
+    assert command.main(["loop", REPO, str(PR)]) == 0
+    assert env.capsys.readouterr().out == _out("DONE", "PR merged")
 
 
 @pytest.mark.parametrize(
-    ("pr_overrides", "expected"),
+    ("overrides", "kind", "reason"),
     [
-        ({"state": "MERGED"}, "DONE tbhbdev#42 abcd1234 PR merged\n"),
-        (
-            {"statusCheckRollup": [_check("IN_PROGRESS", None)]},
-            "WAIT tbhbdev#42 abcd1234 CI not finished\n",
-        ),
-        (
-            {"statusCheckRollup": [_check("COMPLETED", "FAILURE")]},
-            "NEEDS-MODEL tbhbdev#42 abcd1234 CI FAILURE\n",
-        ),
-        ({"isDraft": True}, "ACT:mark_ready tbhbdev#42 abcd1234 mark ready\n"),
+        ({"state": "MERGED"}, "DONE", "PR merged"),
+        ({"statusCheckRollup": [_chk("IN_PROGRESS", None)]}, WAIT, NO_CI),
+        ({"statusCheckRollup": [_chk("COMPLETED", "FAILURE")]}, NM, "CI FAILURE"),
+        ({"isDraft": True}, "ACT:mark_ready", "mark ready"),
     ],
 )
-def test_printed_lines_for_done_wait_needs_model_and_act(
-    env: _Env, pr_overrides: dict[str, object], expected: str
+def test_printed_lines_for_each_step_kind(
+    env: _Env, overrides: dict[str, object], kind: str, reason: str
 ) -> None:
-    assert env.run(pr=_pr(**pr_overrides))[:2] == (0, expected)
+    assert env.run(pr=_pr(**overrides))[:2] == (0, _out(kind, reason))
 
 
 @pytest.mark.parametrize(
-    ("state", "pr_overrides", "runs", "expected"),
+    ("state", "overrides", "runs", "expected"),
     [
-        (
-            {"rounds": 2, "ignored": {"nested": True}},
-            {},
-            {},
-            "ACT:launch_review tbhbdev#42 abcd1234 launch review round 3\n",
-        ),
+        ({"rounds": 2, "extra": 1}, {}, {}, _out(LAUNCH, "launch review round 3")),
         (
             {"rounds": 3, "extra_round": 1},
             {},
             {},
-            "ACT:launch_review tbhbdev#42 abcd1234 launch review round 4\n",
+            _out(LAUNCH, "launch review round 4"),
         ),
         (
             {"review_head": HEAD, "review_run": "r1"},
             {},
-            {"r1": ("running", None, NOW - timedelta(minutes=5))},
-            "WAIT tbhbdev#42 abcd1234 review running\n",
+            {"r1": ("running", None, 300)},
+            _out(WAIT, "review running"),
         ),
         (
             {"judged_head": HEAD},
             {"reviewDecision": "APPROVED"},
             {},
-            "ACT:merge tbhbdev#42 abcd1234 merge\n",
+            _out(MERGE, "merge"),
         ),
         (
-            {"judged_head": HEAD, "hold": "operator"},
+            {"judged_head": HEAD, "hold": "op"},
             {"reviewDecision": "APPROVED"},
             {},
-            "NEEDS-MODEL tbhbdev#42 abcd1234 HELD, not merged\n",
+            _out(NM, "HELD, not merged"),
         ),
         (
             {"rounds": 1, "review_head": HEAD, "review_run": "r1", "rereview": "yes"},
             {"reviewDecision": "CHANGES_REQUESTED"},
-            {"r1": ("ended", 0, NOW - timedelta(minutes=10))},
-            "ACT:launch_review tbhbdev#42 abcd1234 launch review round 2\n",
+            {"r1": ("ended", 0, 600)},
+            _out(LAUNCH, "launch review round 2"),
         ),
         (
             {"mm_head": HEAD},
             {"mergeable": "CONFLICTING"},
             {},
-            "WAIT tbhbdev#42 abcd1234 merge-main already attempted at this head\n",
+            _out(WAIT, "merge-main already attempted at this head"),
         ),
     ],
 )
 def test_recorded_state_keys_map_and_ignore_unknown(
     env: _Env,
     state: dict[str, object],
-    pr_overrides: dict[str, object],
-    runs: dict[str, _RunRecord],
+    overrides: dict[str, object],
+    runs: dict[str, _Rec],
     expected: str,
 ) -> None:
-    assert env.run(pr=_pr(**pr_overrides), state=state, runs=runs)[:2] == (0, expected)
+    assert env.run(pr=_pr(**overrides), state=state, runs=runs)[:2] == (0, expected)
 
 
 @pytest.mark.parametrize(
-    ("rollup", "expected"),
+    ("rollup", "kind", "reason"),
     [
         (
             [
-                _check("COMPLETED", "FAILURE"),
-                _check("COMPLETED", "SUCCESS"),
-                _check("COMPLETED", "FAILURE", "lint"),
+                _chk("COMPLETED", "FAILURE"),
+                _chk("COMPLETED", "SUCCESS"),
+                _chk("COMPLETED", "FAILURE", "lint"),
             ],
-            "ACT:launch_review tbhbdev#42 abcd1234 launch review round 1\n",
+            LAUNCH,
+            R1,
         ),
         (
-            [_check("COMPLETED", "SUCCESS"), _check("COMPLETED", "FAILURE")],
-            "NEEDS-MODEL tbhbdev#42 abcd1234 CI FAILURE\n",
+            [_chk("COMPLETED", "SUCCESS"), _chk("COMPLETED", "FAILURE")],
+            NM,
+            "CI FAILURE",
         ),
-        (
-            [_check("COMPLETED", "SUCCESS", "lint")],
-            "WAIT tbhbdev#42 abcd1234 CI not finished\n",
-        ),
-        ([], "WAIT tbhbdev#42 abcd1234 CI not finished\n"),
+        ([_chk("COMPLETED", "SUCCESS", "lint")], WAIT, NO_CI),
+        ([], WAIT, NO_CI),
     ],
 )
 def test_ci_picks_last_conclusion_entry_or_none(
-    env: _Env, rollup: list[dict[str, object]], expected: str
+    env: _Env, rollup: list[dict[str, object]], kind: str, reason: str
 ) -> None:
-    assert env.run(pr=_pr(statusCheckRollup=rollup))[:2] == (0, expected)
+    assert env.run(pr=_pr(statusCheckRollup=rollup))[:2] == (0, _out(kind, reason))
 
 
 @pytest.mark.parametrize(
-    ("reviews", "expected"),
+    ("reviews", "kind", "reason"),
     [
         (
             [
-                _review("APPROVED", OLD_HEAD, "2026-11-28T15:00:00Z"),
-                _review("APPROVED", HEAD, "2026-11-28T16:00:00Z"),
-                _review("COMMENTED", OLD_HEAD, "2026-11-28T16:30:00Z"),
+                _rev("APPROVED", OLD, "2026-11-28T15:00:00Z"),
+                _rev("APPROVED", HEAD, "2026-11-28T16:00:00Z"),
+                _rev("COMMENTED", OLD, "2026-11-28T16:30:00Z"),
             ],
-            "ACT:merge tbhbdev#42 abcd1234 merge\n",
+            MERGE,
+            "merge",
         ),
         (
             [
-                _review("APPROVED", HEAD, "2026-11-28T15:00:00Z"),
-                _review("APPROVED", OLD_HEAD, "2026-11-28T16:00:00Z"),
+                _rev("APPROVED", HEAD, "2026-11-28T15:00:00Z"),
+                _rev("APPROVED", OLD, "2026-11-28T16:00:00Z"),
             ],
-            "NEEDS-MODEL tbhbdev#42 abcd1234 no judged head recorded\n",
+            NM,
+            NO_JUDGE,
         ),
-        (
-            [_review("COMMENTED", HEAD)],
-            "NEEDS-MODEL tbhbdev#42 abcd1234 no judged head recorded\n",
-        ),
-        (
-            [_review("APPROVED", None)],
-            "NEEDS-MODEL tbhbdev#42 abcd1234 no judged head recorded\n",
-        ),
+        ([_rev("COMMENTED", HEAD)], NM, NO_JUDGE),
+        ([_rev("APPROVED", None)], NM, NO_JUDGE),
     ],
 )
 def test_approved_at_head_checks_newest_approved_review(
-    env: _Env, reviews: list[dict[str, object]], expected: str
+    env: _Env, reviews: list[dict[str, object]], kind: str, reason: str
 ) -> None:
     assert env.run(pr=_pr(reviewDecision="APPROVED", reviews=reviews))[:2] == (
         0,
-        expected,
+        _out(kind, reason),
     )
 
 
 @pytest.mark.parametrize(
-    ("state", "runs", "expected"),
+    ("state", "runs", "kind", "reason"),
     [
-        (
-            {"fix_run": "f1"},
-            {"f1": ("running", None, NOW - timedelta(minutes=2))},
-            "WAIT tbhbdev#42 abcd1234 CI fix or merge-main run still out\n",
-        ),
-        (
-            {"fix_run": "f1"},
-            {"f1": ("ended", 0, NOW - timedelta(minutes=2))},
-            "ACT:launch_review tbhbdev#42 abcd1234 launch review round 1\n",
-        ),
-        (
-            {"mm_run": "m1"},
-            {"m1": ("shims", None, NOW - timedelta(minutes=1))},
-            "WAIT tbhbdev#42 abcd1234 CI fix or merge-main run still out\n",
-        ),
-        (
-            {"mm_run": "m1"},
-            {},
-            "ACT:launch_review tbhbdev#42 abcd1234 launch review round 1\n",
-        ),
+        ({"fix_run": "f1"}, {"f1": ("running", None, 120)}, WAIT, OUT_MSG),
+        ({"fix_run": "f1"}, {"f1": ("ended", 0, 120)}, LAUNCH, R1),
+        ({"mm_run": "m1"}, {"m1": ("shims", None, 60)}, WAIT, OUT_MSG),
+        ({"mm_run": "m1"}, {}, LAUNCH, R1),
     ],
 )
 def test_fix_and_merge_main_runs_report_out_until_ended(
-    env: _Env, state: dict[str, object], runs: dict[str, _RunRecord], expected: str
+    env: _Env, state: dict[str, object], runs: dict[str, _Rec], kind: str, reason: str
 ) -> None:
-    assert env.run(state=state, runs=runs)[:2] == (0, expected)
+    assert env.run(state=state, runs=runs)[:2] == (0, _out(kind, reason))
 
 
 @pytest.mark.parametrize(
     ("review_run", "runs", "decision", "expected"),
     [
-        (None, {}, "", "ACT:launch_review tbhbdev#42 abcd1234 launch review round 1\n"),
+        (None, {}, "", _out(LAUNCH, R1)),
+        ("r1", {"r1": ("running", None, 1800)}, "", _out(WAIT, "review running")),
+        ("r1", {"r1": ("running", None, 1801)}, "", _out(NM, "review stalled")),
+        ("r1", {"r1": ("ended", 0, 2400)}, "APPROVED", _out(MERGE, "merge")),
         (
             "r1",
-            {"r1": ("running", None, NOW - timedelta(minutes=30))},
+            {"r1": ("ended", 0, 2400)},
             "",
-            "WAIT tbhbdev#42 abcd1234 review running\n",
+            _out(NM, "review ended without a decision"),
         ),
-        (
-            "r1",
-            {"r1": ("running", None, NOW - timedelta(minutes=30, seconds=1))},
-            "",
-            "NEEDS-MODEL tbhbdev#42 abcd1234 review stalled\n",
-        ),
-        (
-            "r1",
-            {"r1": ("ended", 0, NOW - timedelta(minutes=40))},
-            "APPROVED",
-            "ACT:merge tbhbdev#42 abcd1234 merge\n",
-        ),
-        (
-            "r1",
-            {"r1": ("ended", 0, NOW - timedelta(minutes=40))},
-            "",
-            "NEEDS-MODEL tbhbdev#42 abcd1234 review ended without a decision\n",
-        ),
-        (
-            "r1",
-            {"r1": ("ended", 1, NOW - timedelta(minutes=10))},
-            "",
-            "NEEDS-MODEL tbhbdev#42 abcd1234 review ended badly\n",
-        ),
-        (
-            "r1",
-            {"r1": ("ended", None, NOW - timedelta(minutes=10))},
-            "",
-            "NEEDS-MODEL tbhbdev#42 abcd1234 review ended badly\n",
-        ),
-        ("r1", {}, "", "NEEDS-MODEL tbhbdev#42 abcd1234 review ended badly\n"),
-        (
-            "r1",
-            {"r1": ValueError("bad metadata")},
-            "",
-            "NEEDS-MODEL tbhbdev#42 abcd1234 review ended badly\n",
-        ),
+        ("r1", {"r1": ("ended", 1, 600)}, "", _out(NM, BAD_REV)),
+        ("r1", {"r1": ("ended", None, 600)}, "", _out(NM, BAD_REV)),
+        ("r1", {}, "", _out(NM, BAD_REV)),
+        ("r1", {"r1": ValueError("bad")}, "", _out(NM, BAD_REV)),
     ],
 )
 def test_review_run_phases_including_stall_line_and_unreadable(
     env: _Env,
     review_run: str | None,
-    runs: dict[str, _RunRecord],
+    runs: dict[str, _Rec],
     decision: str,
     expected: str,
 ) -> None:
@@ -405,7 +327,7 @@ def test_review_run_phases_including_stall_line_and_unreadable(
 
 
 @pytest.mark.parametrize(
-    ("returncode", "stdout", "stderr", "expected_detail"),
+    ("rc", "out", "err", "detail"),
     [
         (1, "", "gh: Not Found\n(HTTP 404)\n", "gh: Not Found (HTTP 404)"),
         (1, "", "x" * 250, "x" * 200),
@@ -413,12 +335,12 @@ def test_review_run_phases_including_stall_line_and_unreadable(
     ],
 )
 def test_failed_gh_read_prints_needs_model(
-    env: _Env, returncode: int, stdout: str, stderr: str, expected_detail: str
+    env: _Env, rc: int, out: str, err: str, detail: str
 ) -> None:
-    env.fake_gh(stdout=stdout, stderr=stderr, returncode=returncode)
-    assert loop.loop(REPO, PR_NUMBER) == 0
-    assert env.capsys.readouterr().out == (
-        f"NEEDS-MODEL {REPO_NAME}#{PR_NUMBER} gh pr view failed: {expected_detail}\n"
+    env.fake_gh(out=out, err=err, rc=rc)
+    assert loop.loop(REPO, PR) == 0
+    assert (
+        env.capsys.readouterr().out == f"{NM} {NAME}#{PR} gh pr view failed: {detail}\n"
     )
 
 
