@@ -16,3 +16,12 @@ host_telemetry_otlp_service: otlp
 # Start Alloy and restart journald. Molecule turns this off, because its
 # container has no systemd running.
 host_telemetry_run: true
+
+# Ship the system-call recorder's log file as its own Loki stream. Off, so
+# a host outside the Linux agent host class never gets the block. The
+# recorder's installer lives outside this repository; the path and labels
+# are its contract.
+host_telemetry_recorder_log: false
+host_telemetry_recorder_log_path: /var/log/agent-kcall/kcall.jsonl
+host_telemetry_recorder_log_service_name: agent-kcall
+host_telemetry_recorder_log_stream: kcall
