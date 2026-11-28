@@ -43,6 +43,7 @@ def resolve(name: str, top: Path, *, unwrapped: bool = False) -> str:
     top = top.absolute()
     config = top / "mise.toml"
     key = _KEYS.get(name, name)
+    pins: dict[str, str]
     try:
         with config.open("rb") as stream:
             pins = cast("dict[str, str]", tomllib.load(stream).get("tools", {}))
