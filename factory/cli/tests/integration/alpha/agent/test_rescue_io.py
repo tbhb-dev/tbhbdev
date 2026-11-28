@@ -362,12 +362,7 @@ def test_fault_draft(
 ) -> None:
     workspace, base, remote = checkout
     rc = 11 if change == "already pushed" else 124
-    run = make_run(workspace.parent)
-    run.bazel_shutdown = {}
-    ready = preparation(run)
-    ready = replace(ready, paths=replace(ready.paths, worktree=str(workspace)))
-    run.files.write("launched", "\n")
-    run.files.write("base", base)
+    run, ready = launched_run(workspace, base)
     subject = "host-x" if change == "title finding" else "build work"
     if change == "large":
         (workspace / "large.py").write_text("n = 1\n" * 401)
@@ -403,6 +398,9 @@ def test_fault_draft(
     if refusal:
         assert not run.files.path("pr").exists()
         assert f"draft pull request: not opened: {refusal}" in log
+        if change == "large":
+            assert git(workspace.parent / "origin", "rev-parse", REF) == tip
+            assert run.files.path("branch").read_text() == BRANCH
     else:
         assert str(requests[1].url) == PULLS
         payload = json.loads(requests[1].content)
@@ -420,3 +418,169 @@ def replies(change: str) -> list[httpx2.Response | Exception]:
     number = 0 if change == "invalid number" else 31
     status = 403 if change == "post denied" else 201
     return [first, httpx2.Response(status, json={"number": number})]
+
+
+def launched_run(
+    workspace: Path, base: str, *, start_ref: str | None = None
+) -> tuple[state.Run, state.Prepared]:
+    run = make_run(workspace.parent, start_ref=start_ref, fetch_refs=[START_REF])
+    run.bazel_shutdown = {}
+    ready = preparation(run)
+    ready = replace(ready, paths=replace(ready.paths, worktree=str(workspace)))
+    run.files.write("launched", "\n")
+    run.files.write("base", base)
+    return run, ready
+
+
+@pytest.mark.parametrize(
+    ("change", "rc", "earlier_publish", "dirty"),
+    [
+        ("refused gate rc 9", 9, False, False),
+        ("interrupted rc 143", 143, False, False),
+        ("hook left no new tip rc 0", 0, False, True),
+        ("later commit after earlier publish rc 9", 9, True, False),
+        ("later commit after earlier publish rc 0", 0, True, False),
+        ("later commit after earlier publish rc 143", 143, True, False),
+    ],
+)
+def test_run_end_publishes_unpublished_head(
+    checkout: tuple[Path, str, Mock],
+    rc: int,
+    *,
+    earlier_publish: bool,
+    dirty: bool,
+    pulls: Mock,
+) -> None:
+    workspace, base, remote = checkout
+    origin = workspace.parent / "origin"
+    run, ready = launched_run(workspace, base)
+    if earlier_publish:
+        (workspace / "first.txt").write_text("first\n")
+        commit(workspace, "earlier commit")
+        git(workspace, "push", "origin", REF)
+        run.files.write("branch", BRANCH)
+    (workspace / "work.txt").write_text("work\n")
+    tip = commit(workspace, "build work")
+    if rc == 9:
+        run.files.write("head", tip)
+    if dirty:
+        (workspace / "untracked.txt").write_text("untracked\n")
+    pulls.configure_mock(side_effect=replies(""))
+
+    assert completion.finish(run, ready, None, rc) == rc
+
+    assert git(origin, "rev-parse", REF) == tip
+    assert run.files.path("head").read_text() == tip
+    assert run.files.path("branch").read_text() == BRANCH
+    assert run.files.path("pr").read_text().strip() == "31"
+    log = run.files.path("log").read_text()
+    assert "fault publication: published\n" in log
+    assert "draft pull request: opened 31\n" in log
+    assert any(call.args[1] == "push" for call in remote.call_args_list)
+    requests = [call.args[0] for call in pulls.call_args_list]
+    assert [request.method for request in requests] == ["GET", "POST"]
+    payload = json.loads(requests[1].content)
+    assert payload["draft"] is True
+    assert f"ended with code {rc}" in payload["body"]
+
+
+@pytest.mark.parametrize(
+    ("change", "rc", "has_pr", "opens_draft"),
+    [
+        ("already on origin rc 11 with branch file", 11, False, True),
+        ("already on origin rc 0 with pr file", 0, True, False),
+        ("already on origin rc 0 without pr file", 0, False, True),
+    ],
+)
+def test_head_already_on_origin_makes_no_second_push(
+    checkout: tuple[Path, str, Mock],
+    rc: int,
+    *,
+    has_pr: bool,
+    opens_draft: bool,
+    pulls: Mock,
+) -> None:
+    workspace, base, remote = checkout
+    run, ready = launched_run(workspace, base)
+    (workspace / "work.txt").write_text("work\n")
+    tip = commit(workspace, "build work")
+    git(workspace, "push", "origin", REF)
+    run.files.write("head", tip)
+    run.files.write("branch", BRANCH)
+    if has_pr:
+        run.files.write("pr", "31\n")
+    pulls.configure_mock(side_effect=replies(""))
+
+    assert completion.finish(run, ready, None, rc) == rc
+
+    assert not any(call.args[1] == "push" for call in remote.call_args_list)
+    requests = [call.args[0] for call in pulls.call_args_list]
+    assert [request.method for request in requests] == (
+        ["GET", "POST"] if opens_draft else []
+    )
+    log = run.files.path("log").read_text() if run.files.path("log").exists() else ""
+    if rc == 0:
+        assert "fault publication:" not in log
+    else:
+        assert "fault publication: nothing to publish\n" in log
+    assert ("draft pull request: opened 31\n" in log) is opens_draft
+
+
+@pytest.mark.parametrize(
+    ("change", "rc"), [("scan refused rc 0", 0), ("scan refused rc 9", 9)]
+)
+def test_refused_scan_keeps_head_local_with_reason_logged(
+    checkout: tuple[Path, str, Mock],
+    rc: int,
+    pulls: Mock,
+) -> None:
+    workspace, base, remote = checkout
+    origin = workspace.parent / "origin"
+    run, ready = launched_run(workspace, base)
+    (workspace / "secret.txt").write_text("host-x\n")
+    tip = commit(workspace, "add secret")
+    pulls.configure_mock(side_effect=replies(""))
+
+    assert completion.finish(run, ready, None, rc) == rc
+
+    assert not any(call.args[1] == "push" for call in remote.call_args_list)
+    assert not git(origin, "for-each-ref", REF)
+    assert not run.files.path("pr").exists()
+    assert pulls.call_args_list == []
+    log = run.files.path("log").read_text()
+    assert (
+        f"fault publication: {FOUND} in commit {tip[:7]} (rule tailnet-host-1)\n" in log
+    )
+
+
+@pytest.mark.parametrize(
+    "change", ["start ref already published", "republish separate"]
+)
+def test_start_ref_already_published_cases(
+    checkout: tuple[Path, str, Mock],
+    change: str,
+    pulls: Mock,
+) -> None:
+    workspace, base, remote = checkout
+    origin = workspace.parent / "origin"
+    run, ready = launched_run(workspace, base, start_ref=START_REF)
+    (workspace / "work.txt").write_text("work\n")
+    tip = commit(workspace, "topic work")
+    run.files.write("head", tip)
+    if change == "start ref already published":
+        git(workspace, "push", "origin", f"HEAD:{START_REF}")
+        run.files.write("branch", "topic")
+        pulls.configure_mock(side_effect=replies(""))
+        assert completion.finish(run, ready, None, 11) == 11
+        assert not any(call.args[1] == "push" for call in remote.call_args_list)
+        log = run.files.path("log").read_text()
+        assert "fault publication: nothing to publish\n" in log
+        assert "draft pull request: opened 31\n" in log
+    else:
+        git(workspace, "push", "origin", f"HEAD:{REF}")
+        run.files.write("branch", BRANCH)
+        assert completion.finish(run, ready, None, 12) == 12
+        assert not any(call.args[1] == "push" for call in remote.call_args_list)
+        assert git(origin, "rev-parse", REF) == tip
+        assert not run.files.path("log").exists()
+        assert pulls.call_args_list == []

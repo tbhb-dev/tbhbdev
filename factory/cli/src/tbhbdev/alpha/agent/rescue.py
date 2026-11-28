@@ -25,21 +25,31 @@ VENDORED_RULES = "lib/rules/lint/gitleaks/base.toml"
 
 
 def on_fault(run: Run, prepared: Prepared | None, rc: int) -> None:
-    """Save failed build work and log the publication result."""
-    if rc == 0 or prepared is None or run.request.profile is not Profile.BUILD:
-        return
-    if run.files.path("branch").exists():
+    """Save and publish unpublished build work at run end."""
+    if prepared is None or run.request.profile is not Profile.BUILD:
         return
     if not all(run.files.path(name).exists() for name in ("launched", "base")):
         return
+    branch = run.files.path("branch")
+    if (
+        run.request.start_ref
+        and branch.exists()
+        and f"refs/heads/{branch.read_text().strip()}" != run.request.start_ref
+    ):
+        return
+    workspace = Path(prepared.paths.worktree)
     result = "kept local: harness shutdown unconfirmed"
     if not run.files.uncertain:
-        result = publish(run, Path(prepared.paths.worktree))
+        result = publish(run, workspace, save_dirty=rc != 0)
+    if rc == 0 and result == "nothing to publish":
+        if not run.files.path("pr").exists():
+            draft_pr.open_draft(run, workspace, rc, result)
+        return
     run.files.write("log", f"fault publication: {result}\n")
-    draft_pr.open_draft(run, Path(prepared.paths.worktree), rc, result)
+    draft_pr.open_draft(run, workspace, rc, result)
 
 
-def publish(run: Run, workspace: Path) -> str:
+def publish(run: Run, workspace: Path, *, save_dirty: bool = True) -> str:
     """Pin the exact commit to scan and publish to the run's destination."""
     ref = f"refs/heads/agent/{run.files.name}"
     failure = "could not save the run checkout"
@@ -49,7 +59,11 @@ def publish(run: Run, workspace: Path) -> str:
         parent = refs.get("HEAD", refs.get("detached HEAD", ""))
         on_branch = checkout == f"ref: {ref}"
         with push.publication(run.files.root, workspace, parent) as directory:
-            saved = save_checkout(directory, workspace, ref if on_branch else "HEAD")
+            saved = (
+                save_checkout(directory, workspace, ref if on_branch else "HEAD")
+                if save_dirty
+                else None
+            )
             tip = saved or parent
             if saved or (on_branch and tip != base):
                 run.files.write("head", tip)
@@ -115,10 +129,10 @@ def publish_commit(run: Run, directory: Path, ref: str, base: str, tip: str) -> 
     token = credentials.fresh_token(request, account)
     git = partial(push.remote_git, directory, token=token)
     current = git("ls-remote", "--refs", url, remote_ref)
-    if start_ref and current != f"{base}\t{start_ref}":
-        return "kept local: start ref moved"
     if current == f"{tip}\t{remote_ref}":
         return "nothing to publish"
+    if start_ref and current != f"{base}\t{start_ref}":
+        return "kept local: start ref moved"
     # Run checkout refs are writable by the harness. Fetch the default branch
     # from the publication remote and pin its tip in the protected repository.
     git(
