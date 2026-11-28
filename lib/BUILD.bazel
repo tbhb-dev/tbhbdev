@@ -19,6 +19,7 @@ package_group(
 filegroup(
     name = "repo_files",
     srcs = glob(["**"]) + [
+        "//lib/ansible:repo_files",
         "//lib/renovate-config:repo_files",
         "//lib/telemetry:repo_files",
     ],

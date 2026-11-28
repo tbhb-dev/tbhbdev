@@ -1,0 +1,15 @@
+---
+# The uv release the repository pins in mise.toml, read on the controller from
+# the checkout that holds the role. Roles that run a repository tool at its pin
+# include this and use uv_pin_version.
+- name: uv-pin | Take the uv version from the repository's mise.toml
+  ansible.builtin.set_fact:
+    uv_pin_version: >-
+      {{ lookup('ansible.builtin.file', role_path + '/../../../../mise.toml')
+      | regex_search('(?m)^uv = "([0-9]+\.[0-9]+\.[0-9]+)"$', '\1') | default([], true) | first | default('', true) }}
+
+- name: uv-pin | Require a pinned uv version
+  ansible.builtin.assert:
+    that: uv_pin_version | length > 0
+    fail_msg: "{{ role_path }}/../../../../mise.toml has no uv = \"X.Y.Z\" pin."
+    quiet: true
