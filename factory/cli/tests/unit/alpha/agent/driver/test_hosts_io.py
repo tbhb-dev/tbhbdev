@@ -172,7 +172,10 @@ def test_exec_preserves_preflight_time_after_a_slow_probe(
 def test_exec_without_host_keeps_the_idle_host_when_its_slot_probe_fails(
     host_pool: Remote, probe_rc: int
 ) -> None:
-    host_pool.configure(slot_rc_by_host={"example-idle": probe_rc})
+    host_pool.configure(
+        slot_rc_by_host={"example-idle": probe_rc},
+        full_slot_hosts=["example-active"],
+    )
     assert launch(host_pool, target=None) == 0
     record = json.loads(metadata.metadata_path("sample").read_text())
     assert record["host"] == "example-idle"
@@ -477,3 +480,52 @@ def test_failed_heal_and_once_per_invocation(
     assert launch(host, target=None) == 0
     assert metadata.load(config, "sample").host.name == "host-2"
     assert [n for n, step in events if step == "install"] == ["host-1", "host-1"]
+
+
+def _ranked(monkeypatch: pytest.MonkeyPatch, slots: dict[str, str | None]) -> list[str]:
+    """Rank hosts loaded 1, 2, ... in the order of SLOTS; None times out."""
+    pool = tuple(
+        dataclasses.replace(LINUX, name=name, auto_select=True) for name in slots
+    )
+    config = dataclasses.replace(CONFIG, hosts=pool)
+    head = "a" * 40
+    monkeypatch.setattr(version, "line", lambda: f"tbhbdev 0 ({head})")
+    monkeypatch.setattr(version_check, "latest", Mock(return_value=head))
+
+    def shell(
+        _settings: Settings, t: Host, script: str, *_: object, **__: object
+    ) -> str:
+        if script.endswith("--version"):
+            return f"tbhbdev 0 ({head})"
+        if "# tbhbdev-limits" in script:
+            return f"{1 + list(slots).index(t.name)} 4 12582912 6291456 0 0 - -"
+        if (slot := slots[t.name]) is None:
+            message = "slot check timed out"
+            raise transport.TransportError(message)
+        return slot
+
+    monkeypatch.setattr(transport, "shell", shell)
+    args = Mock(profile="build", account=None)
+    ranked = hosts.usable_hosts(config, LINUX.os, args, 1e9)
+    return [entry.name for _, entry, _ in ranked]
+
+
+def test_a_confirmed_free_slot_ranks_ahead_of_a_timed_out_check(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    slots = {"host-light": None, "host-heavy": ""}
+    assert _ranked(monkeypatch, slots) == ["host-heavy", "host-light"]
+
+
+def test_hosts_whose_slot_checks_all_time_out_rank_by_load(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    slots = {"host-b": None, "host-a": None, "host-c": None}
+    assert _ranked(monkeypatch, slots) == ["host-b", "host-a", "host-c"]
+
+
+def test_a_host_answering_full_is_absent_from_the_ranking(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    slots = {"host-full": admission.SLOT_FULL, "host-slow": None, "host-free": ""}
+    assert _ranked(monkeypatch, slots) == ["host-free", "host-slow"]
