@@ -20,11 +20,11 @@ Pass a bare playbook name such as `lab-hosts` to resolve `ops/ansible/playbooks/
 
 ### Check before applying
 
-Every run defaults to check-and-diff mode (`--check --diff`) and prints the active mode on its first line. Checking first catches host drift and sizing mismatches against the live target before anything changes on disk.
+Every run defaults to check-and-diff mode (`--check --diff`). The first line states the mode. Checking first catches host drift and sizing mismatches against the live target before anything changes on disk.
 
-Output streams live while the play runs, and `tbhbops play` ends with a `changed tasks:` block listing each task that reported a change next to its hosts. A clean check finishes with `changed tasks: none` and exit status `0`, which shows the target already matches the play.
+Output streams live while the play runs, and `tbhbops play` ends with a `changed tasks:` block listing each task that reported a change next to its hosts. A clean check ends with `changed tasks: none` and exit status `0`. That confirms the target already matches the play.
 
-After the check output shows the expected changes, re-run the same command with `--apply` to drop `--check` while keeping `--diff`:
+After the check output shows the expected changes, re-run with `--apply` to drop `--check` while keeping `--diff`:
 
 ```sh
 tbhbops play <playbook> --limit <pattern> --inventory-dir <dir> --apply
@@ -32,7 +32,7 @@ tbhbops play <playbook> --limit <pattern> --inventory-dir <dir> --apply
 
 ### Where to run it
 
-Run `tbhbops play` from a machine that has the controller session key for the ops account on the target. Today's run hosts don't carry a controller key, so an automated run host can't connect to lab targets. The command removes `SSH_AUTH_SOCK` from the child environment for Ansible so SSH uses the configured key instead of an inherited agent socket.
+Run `tbhbops play` from a machine that has the controller session key for the ops account on the target. Today's run hosts don't have a controller key, so an automated run host can't connect to lab targets. The command removes `SSH_AUTH_SOCK` from the child environment for Ansible so SSH uses the configured key instead of an inherited agent socket.
 
 ### Common first failures
 
