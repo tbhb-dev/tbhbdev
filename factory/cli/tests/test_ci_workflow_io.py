@@ -507,7 +507,9 @@ def prose_repo(tmp_path: Path) -> tuple[str, dict[str, str]]:
     (tmp_path / script).write_bytes((WORKSPACE / script).read_bytes())
     (tmp_path / ".vale.ini").touch()
     (tmp_path / ".vale/project").mkdir(parents=True)
+    (tmp_path / ".vale/tbhbdev").mkdir(parents=True)
     (tmp_path / ".vale/config/vocabularies").mkdir(parents=True)
+    (tmp_path / ".vale/config/views").mkdir(parents=True)
     skip_list.write_text(f"# Example import\n\n{imported_copy}\n")
 
     subprocess.run(["git", "init", "--quiet"], cwd=tmp_path, check=True)

@@ -51,10 +51,15 @@ def _check_impl(ctx):
     ctx.actions.expand_template(
         template = ctx.file._runner,
         output = script,
-        substitutions = {"@@COUNTER@@": ctx.executable.counter.short_path},
+        substitutions = {
+            "@@COUNTER@@": ctx.executable.counter.short_path,
+            "@@GIT@@": ctx.executable._git.short_path,
+        },
         is_executable = True,
     )
-    runfiles = ctx.runfiles(files = [ctx.executable.counter]).merge(ctx.attr.counter[DefaultInfo].default_runfiles)
+    runfiles = ctx.runfiles(files = [ctx.executable.counter, ctx.executable._git])
+    for tool in [ctx.attr.counter, ctx.attr._git]:
+        runfiles = runfiles.merge(tool[DefaultInfo].default_runfiles)
     executable, runfiles = shell_executable(ctx, script, runfiles)
     return [DefaultInfo(executable = executable, runfiles = runfiles)]
 
@@ -64,6 +69,7 @@ pr_size = rule(
     toolchains = SHELL_TOOLCHAINS,
     attrs = SHELL_ATTRS | {
         "counter": attr.label(default = "//lint:pr_size_count", executable = True, cfg = "target"),
+        "_git": attr.label(default = "@tbhb_rules_git//:git", executable = True, cfg = "target", allow_files = True),
         "_runner": attr.label(default = ":pr_size_check.sh.tpl", allow_single_file = True),
     },
 )

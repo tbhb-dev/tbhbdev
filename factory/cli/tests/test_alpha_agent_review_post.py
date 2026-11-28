@@ -19,7 +19,7 @@ from tbhbdev.alpha import review, review_doc, run_stop_hook
 from tbhbdev.alpha.agent import credentials, review_post, runfiles
 from tbhbdev.alpha.agent.decisions import request as requests
 from tbhbdev.alpha.agent.model import Harness, Invalid, Profile, RunKind, RunRequest
-from tbhbdev.alpha.identity.commit import grammar as identity_commit_grammar
+from tbhbdev.identity.commit import grammar as identity_commit_grammar
 
 if TYPE_CHECKING:
     from pathlib import Path

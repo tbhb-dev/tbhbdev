@@ -10,7 +10,7 @@ from driver_run_example import BUILD
 
 from tbhbdev.alpha.agent.driver.decisions import launch
 from tbhbdev.alpha.agent.model import Harness, Invalid, Profile
-from tbhbdev.alpha.identity.models import AGY_MODELS
+from tbhbdev.identity.models import AGY_MODELS
 
 CONFIG = settings()
 COMMIT = "0123456789abcdef0123456789abcdef01234567"

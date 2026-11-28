@@ -1,0 +1,89 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+load("@tbhb_rules//testing:defs.bzl", "expect_failure_test")
+load("//:defs.bzl", "tla_model_check_test")
+
+repo_files()
+
+# The bounded counter, in three configurations: one that holds, one that
+# breaks an invariant and one that breaks a temporal property.
+
+tla_model_check_test(
+    name = "holds_test",
+    config = "holds.cfg",
+    expect = "ok",
+    modules = ["CounterBounds.tla"],
+    spec = "Counter.tla",
+)
+
+tla_model_check_test(
+    name = "invariant_test",
+    config = "invariant.cfg",
+    expect = "invariant",
+    modules = ["CounterBounds.tla"],
+    spec = "Counter.tla",
+    violates = "BelowMax",
+)
+
+tla_model_check_test(
+    name = "property_test",
+    config = "property.cfg",
+    expect = "property",
+    modules = ["CounterBounds.tla"],
+    spec = "Counter.tla",
+    violates = "ReachesMax",
+)
+
+# Wrong expectations must fail: each target is manual, so it runs only inside
+# its proof.
+tla_model_check_test(
+    name = "invariant_declared_ok",
+    config = "invariant.cfg",
+    expect = "ok",
+    modules = ["CounterBounds.tla"],
+    spec = "Counter.tla",
+    tags = ["manual"],
+)
+
+expect_failure_test(
+    name = "rejects_violation_declared_ok",
+    exit_status = 1,
+    pattern = "^tla_model_check_test: expected TLC to exit 0 \\(ok\\), but it exited 12$",
+    test = ":invariant_declared_ok",
+)
+
+tla_model_check_test(
+    name = "invariant_wrong_name",
+    config = "invariant.cfg",
+    expect = "invariant",
+    modules = ["CounterBounds.tla"],
+    spec = "Counter.tla",
+    tags = ["manual"],
+    violates = "Bounded",
+)
+
+expect_failure_test(
+    name = "rejects_other_violated_name",
+    exit_status = 1,
+    pattern = "^tla_model_check_test: TLC output does not say: Invariant Bounded is violated$",
+    test = ":invariant_wrong_name",
+)
+
+tla_model_check_test(
+    name = "property_wrong_name",
+    config = "property.cfg",
+    expect = "property",
+    modules = ["CounterBounds.tla"],
+    spec = "Counter.tla",
+    tags = ["manual"],
+    violates = "Bounded",
+)
+
+expect_failure_test(
+    name = "rejects_other_listed_property",
+    exit_status = 1,
+    pattern = "^tla_model_check_test: TLC does not name a violated property, so the config must list only PROPERTY Bounded; it lists: ReachesMax$",
+    test = ":property_wrong_name",
+)

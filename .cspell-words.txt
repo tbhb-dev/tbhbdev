@@ -31,6 +31,7 @@ auditctl
 auditd
 augenrules
 auid
+authid
 autoinstall
 autolaunch
 autoupdater
@@ -113,6 +114,7 @@ cpus
 cpython
 cquery
 creat
+createdb
 CREATEROLE
 cuda
 cwds
@@ -155,6 +157,7 @@ dseditgroup
 DTCG
 dugite
 dumpable
+dumpall
 dumpxml
 dunder
 dupl
@@ -292,9 +295,11 @@ inodes
 installondemand
 internetsystemsconsortium
 ionice
+isready
 itimer
 jitconfig
 journalctl
+jsonlog
 jsonproto
 junitxml
 kbdinteractiveauthentication
@@ -463,6 +468,7 @@ percentunit
 perfsprint
 permitrootlogin
 pflag
+pgdata
 PGDATABASE
 PGHOST
 pgid
@@ -494,6 +500,7 @@ presubmit
 pretooluse
 procargs
 programdata
+prometheuscommunity
 promtool
 proname
 pronamespace
@@ -639,6 +646,7 @@ synctest
 synoacltool
 synoshare
 synouser
+synowebapi
 sysctls
 syslimits
 sysrq
@@ -652,6 +660,7 @@ tbhbdev
 tbhbops
 tcgetpgrp
 tcsetpgrp
+tdbg
 telemetrygen
 tempfail
 temproot

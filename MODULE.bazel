@@ -193,6 +193,12 @@ local_path_override(
     path = "lib/rules/diagrams/structurizr",
 )
 
+bazel_dep(name = "tbhb_rules_tla", version = "0.0.0")
+local_path_override(
+    module_name = "tbhb_rules_tla",
+    path = "lib/rules/formal/tla",
+)
+
 bazel_dep(name = "tbhb_rules_go", version = "0.0.0")
 local_path_override(
     module_name = "tbhb_rules_go",

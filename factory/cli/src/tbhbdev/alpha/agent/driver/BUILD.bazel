@@ -134,9 +134,9 @@ cli_py_library(
     imports = ["../../../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        "//factory/cli/src/tbhbdev/alpha:worker_identity",
         "//factory/cli/src/tbhbdev/alpha/agent:model",
         "//factory/cli/src/tbhbdev/alpha/agent/driver/decisions:launcher",
+        "//factory/cli/src/tbhbdev/identity:worker_identity",
     ],
 )
 
@@ -236,7 +236,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:remote_shell",
         "//factory/cli/src/tbhbdev/alpha/agent/driver/decisions:hosts",
         "//factory/cli/src/tbhbdev/alpha/agent/driver/decisions:launch",
-        "//factory/cli/src/tbhbdev/alpha/install:cli_build",
+        "//factory/cli/src/tbhbdev/install:cli_build",
     ],
 )
 
@@ -252,8 +252,8 @@ cli_py_library(
     imports = ["../../../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        "//factory/cli/src/tbhbdev/alpha:worker_identity",
         "//factory/cli/src/tbhbdev/alpha/agent:model",
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:config",
+        "//factory/cli/src/tbhbdev/identity:worker_identity",
     ],
 )
