@@ -6,6 +6,8 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"path/filepath"
@@ -42,7 +44,12 @@ func startServedMCPClient(t *testing.T) (*mcp.ClientSession, chan *jsonrpc.Reque
 	checkError(t, err)
 	t.Cleanup(func() {
 		checkError(t, session.Close())
-		checkError(t, <-stopped)
+
+		// Closing the client can land while the server writes a notice; that write reports a closed pipe.
+		stopErr := <-stopped
+		if !errors.Is(stopErr, io.ErrClosedPipe) {
+			checkError(t, stopErr)
+		}
 	})
 
 	return session, notifications
