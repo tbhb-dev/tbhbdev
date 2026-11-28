@@ -34,7 +34,7 @@ On macOS, the role preserves account behavior, preflight checks, and the existin
 
 Set `agent_account_bazel_resource_fraction` to change the default fraction of `.25` for CPU, memory, and job limits. Garbage collection uses a size limit of `50G` and an age limit of `7d` for unused entries. Configure those limits with `agent_account_bazel_disk_cache_max_size` and `agent_account_bazel_disk_cache_max_age`. Lab Macs in the `lab_macos` inventory group use `20G`. A host variable can override that size.
 
-Set `agent_account_bazel_remote_cache` to `true` to add the read-only remote cache block to `~/.bazelrc` and install the credential helper at `~/.config/bazel-cache/credential-helper` with mode `0700`. The block always keeps uploads off with `--noremote_upload_local_results`. Place the mode `0600` token file at `~/.config/bazel-cache/token` before turning `agent_account_bazel_remote_cache` on. This role doesn't write the token file.
+Set `agent_account_bazel_remote_cache` to `true` to append the shared remote cache block to `~/.bazelrc` and install the credential helper at `~/.config/bazel-cache/credential-helper` with mode `0700`. The block keeps uploads off with `--noremote_upload_local_results`, and because this role doesn't write the secret, place the mode `0600` token file at `~/.config/bazel-cache/token` before enabling the variable.
 
 ## Tests
 
