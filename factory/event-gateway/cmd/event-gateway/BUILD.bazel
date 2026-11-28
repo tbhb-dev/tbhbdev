@@ -98,6 +98,7 @@ go_test(
         "runner_internal_test.go",
         "session_internal_test.go",
         "store_internal_test.go",
+        "tail_internal_test.go",
         "targets_internal_test.go",
     ],
     embed = [":event-gateway_lib"],
