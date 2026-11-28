@@ -6,6 +6,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
@@ -386,8 +387,69 @@ func exerciseServe(t *testing.T, file string, grafanaStatus int, flags ...string
 		t.Fatal("gateway did not shut down after context cancellation")
 	}
 
-	checkEqual(t, strings.Contains(logs.String(), fixtureKey), false)
-	checkEqual(t, strings.Contains(logs.String(), "private test payload"), false)
+	checkServeLogs(t, logs.String(), address, dir, len(flags) > 0)
+}
+
+// checkServeLogs expects one startup line and one accepted-webhook line, and no secret or payload.
+func checkServeLogs(t *testing.T, output, listen, storeDir string, withExtras bool) {
+	t.Helper()
+
+	for _, forbidden := range []string{fixtureKey, readFixture, "private test payload"} {
+		checkEqual(t, strings.Contains(output, forbidden), false)
+	}
+
+	var started struct {
+		Msg           string   `json:"msg"`
+		Listen        string   `json:"listen"`
+		SessionListen string   `json:"session_listen"`
+		ReadListen    string   `json:"read_listen"`
+		StoreDir      string   `json:"store_dir"`
+		Providers     []string `json:"providers"`
+	}
+
+	var accepted webhookLog
+
+	var starts, hooks int
+
+	for line := range strings.SplitSeq(strings.TrimSpace(output), "\n") {
+		switch {
+		case strings.Contains(line, `"event gateway starting"`):
+			starts++
+
+			checkError(t, json.Unmarshal([]byte(line), &started))
+		case strings.Contains(line, `"webhook received"`):
+			hooks++
+
+			checkError(t, json.Unmarshal([]byte(line), &accepted))
+		}
+	}
+
+	wantSession, wantProviders := "", "github"
+	if withExtras {
+		wantSession, wantProviders = "127.0.0.1:0", "github,grafana"
+	}
+
+	checkEqual(t, starts, 1)
+	checkEqual(t, started.Listen, listen)
+	checkEqual(t, started.ReadListen, "127.0.0.1:0")
+	checkEqual(t, started.SessionListen, wantSession)
+	checkEqual(t, started.StoreDir, storeDir)
+	checkEqual(t, strings.Join(started.Providers, ","), wantProviders)
+
+	checkEqual(t, hooks, 1)
+	checkEqual(t, accepted.Provider, "github")
+	checkEqual(t, accepted.Event, "push")
+	checkEqual(t, accepted.Delivery, "serve-test")
+	checkEqual(t, accepted.Outcome, outcomeAccepted)
+}
+
+func TestServeEmptyOTLPEndpoint(t *testing.T) {
+	t.Parallel()
+
+	var cfg serveConfig
+
+	checkError(t, cfg.parse(io.Discard, []string{"-otlp-endpoint="}))
+	checkEqual(t, cfg.otlp.Endpoint, "")
 }
 
 func expectHTTPStatus(t *testing.T, client *http.Client, req *http.Request, status int) {

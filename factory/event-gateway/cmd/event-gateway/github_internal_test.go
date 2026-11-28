@@ -286,9 +286,9 @@ func TestGitHubIngestEvent(t *testing.T) {
 				test.edit(req)
 			}
 
-			event, status := hook.ingest(httptest.NewRecorder(), req)
-			checkEqual(t, event, test.want)
-			checkEqual(t, status, test.status)
+			got := hook.ingest(httptest.NewRecorder(), req)
+			checkEqual(t, got.event, test.want)
+			checkEqual(t, got.status, test.status)
 		})
 	}
 }
@@ -370,4 +370,102 @@ func TestNewTelemetryNilProviders(t *testing.T) {
 		bodyCap:   defaultBodyCap,
 	}
 	expectStatus(t, hook.ServeHTTP, signedRequest(t.Context(), issuesEvent, "1", "{}"), http.StatusAccepted)
+}
+
+type webhookLog struct {
+	Repository *string `json:"repository"`
+	Level      string  `json:"level"`
+	Msg        string  `json:"msg"`
+	Provider   string  `json:"provider"`
+	Event      string  `json:"event"`
+	Delivery   string  `json:"delivery"`
+	Outcome    string  `json:"outcome"`
+	Reason     string  `json:"reason"`
+	Status     int     `json:"status"`
+}
+
+func checkWebhookLog(t *testing.T, output string, want webhookLog) {
+	t.Helper()
+
+	checkEqual(t, strings.Count(output, "\n"), 1)
+
+	var got webhookLog
+	checkError(t, json.Unmarshal([]byte(output), &got))
+	checkEqual(t, len(got.Delivery) <= logFieldCap, true)
+	checkEqual(t, reflect.DeepEqual(got, want), true)
+}
+
+func TestGitHubWebhookLogging(t *testing.T) {
+	t.Parallel()
+
+	const (
+		levelInfo = "INFO"
+		delivery  = "delivery-1"
+		body     = `{"repository":{"full_name":"example/repository"},"secret":"github-body-secret-fixture"}`
+	)
+
+	var logs bytes.Buffer
+
+	hook := &githubWebhook{
+		store:     testStore(t, retention),
+		telemetry: newTelemetry(slog.NewJSONHandler(&logs, nil), nil, nil),
+		secret:    []byte(fixtureKey),
+		bodyCap:   defaultBodyCap,
+	}
+
+	ctx := t.Context()
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+
+	rawDelivery := "bad-\n\x00\x1f\x7f-" + strings.Repeat("d", 70)
+	sanitizedDelivery := "bad-____-" + strings.Repeat("d", 55)
+	badSig := signedRequest(ctx, issuesEvent, rawDelivery, body)
+	badSig.Header.Set("X-Hub-Signature-256", "sha256="+strings.Repeat("a", sha256.Size*2))
+
+	oversized := signedRequest(ctx, issuesEvent, "delivery-3", body)
+	oversizeBody(oversized)
+
+	repo := "example/repository"
+
+	for _, test := range []struct {
+		req                              *http.Request
+		repo                             *string
+		level, delivery, outcome, reason string
+		status                           int
+	}{
+		{
+			signedRequest(ctx, issuesEvent, delivery, body),
+			&repo, levelInfo, delivery, outcomeAccepted, "", http.StatusAccepted,
+		},
+		{
+			signedRequest(ctx, issuesEvent, delivery, body),
+			&repo, levelInfo, delivery, outcomeDuplicate, "", http.StatusAccepted,
+		},
+		{
+			signedRequest(ctx, issuesEvent, delivery, body+" "),
+			&repo, "WARN", delivery, outcomeRejected, "body_conflict", http.StatusConflict,
+		},
+		{badSig, nil, levelInfo, sanitizedDelivery, outcomeRejected, "bad_signature", http.StatusUnauthorized},
+		{signedRequest(ctx, issuesEvent, "delivery-2", "{"), nil, levelInfo, "delivery-2", outcomeRejected, "bad_body", http.StatusBadRequest},
+		{oversized, nil, levelInfo, "delivery-3", outcomeRejected, "size_cap", http.StatusRequestEntityTooLarge},
+		{
+			signedRequest(canceled, issuesEvent, "d-4", body),
+			&repo, "ERROR", "d-4", outcomeRejected, "store_unavailable", http.StatusServiceUnavailable,
+		},
+	} {
+		logs.Reset()
+
+		sig := strings.TrimPrefix(test.req.Header.Get("X-Hub-Signature-256"), "sha256=")
+		expectStatus(t, hook.ServeHTTP, test.req, test.status)
+
+		output := logs.String()
+		for _, forbidden := range []string{"github-body-secret-fixture", sig, rawDelivery} {
+			checkEqual(t, strings.Contains(output, forbidden), false)
+		}
+
+		checkWebhookLog(t, output, webhookLog{
+			Repository: test.repo, Level: test.level, Msg: "webhook received", Provider: "github", Event: issuesEvent,
+			Delivery: test.delivery, Outcome: test.outcome, Reason: test.reason, Status: test.status,
+		})
+	}
 }

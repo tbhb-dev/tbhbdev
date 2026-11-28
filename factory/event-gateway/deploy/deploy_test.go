@@ -328,8 +328,6 @@ func TestComposeSettings(t *testing.T) {
 		"\n    security_opt:\n      - no-new-privileges:true\n",
 		"\n    restart: unless-stopped\n",
 		"\n    networks:\n      - edge\n",
-		"\n      driver: local\n",
-		"\n        max-size: \"10m\"\n        max-file: \"3\"\n",
 	}
 
 	for block, wants := range map[string][]string{
@@ -338,7 +336,8 @@ func TestComposeSettings(t *testing.T) {
 			"\n    command:\n      - serve\n      - -listen\n      - \":8080\"\n      - -session-listen\n" +
 				"      - \":8081\"\n      - -read-token-file\n      - /run/secrets/event_gateway_session_tokens\n" +
 				"      - -github-secret-file\n      - /run/secrets/github_webhook_secret\n" +
-				"      - -store-dir\n      - /data/nats\n",
+				"      - -store-dir\n      - /data/nats\n      - -otlp-endpoint=${EVENT_GATEWAY_OTLP_ENDPOINT:-}\n",
+			"\n    logging:\n      driver: journald\n      options:\n        tag: event-gateway\n",
 			"\n    ports:\n      # yamllint disable-line rule:line-length\n      - \"" +
 				"${EVENT_GATEWAY_SESSION_BIND:?set the host address for the session port, for example a tailnet address}" +
 				":8081:8081\"\n    volumes:\n      - data:/data\n",
@@ -352,6 +351,7 @@ func TestComposeSettings(t *testing.T) {
 			"\n    runtime: runc\n", "\n    secrets:\n      - tunnel_token\n",
 			"\n      - --token-file\n      - /run/secrets/tunnel_token\n",
 			"\n    depends_on:\n      gateway:\n        condition: service_healthy\n",
+			"\n    logging:\n      driver: local\n      options:\n        max-size: \"10m\"\n        max-file: \"3\"\n",
 		}, hardening...),
 	} {
 		for _, want := range wants {
