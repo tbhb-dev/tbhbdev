@@ -47,31 +47,34 @@ hooks=$(/example/prek list --hook-stage {stage}) || exit $?
 [ -n "$hooks" ] || exit 0
 exec /example/prek hook-impl --hook-type {stage} -- "$@"
 """
-REFERENCE_TRANSACTION_HOOK = r"""#!/bin/sh
-[ "$1" = prepared ] || exit 0
-branch=refs/heads/agent/example
-start=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-start_ref=''
-while read -r _old new ref; do
-  case "$ref" in
-    "$branch")
-      case "$new" in
-        *[!0]*)
-          if [ -z "$start_ref" ] && ! git merge-base --is-ancestor "$start" "$new"; then
-            printf 'reference-transaction: %s must descend from %s\n' \
-              "$branch" "$start" >&2
-            exit 1
-          fi
-          ;;
-      esac
-      ;;
-    refs/heads/*)
-      printf 'reference-transaction: %s may only update %s\n' "$ref" "$branch" >&2
-      exit 1
-      ;;
-  esac
-done
-"""
+REFERENCE_TRANSACTION_HOOK = (
+    "#!/bin/sh\n"
+    '[ "$1" = prepared ] || exit 0\n'
+    "branch=refs/heads/agent/example\n"
+    "start=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
+    "start_ref=''\n"
+    "while read -r _old new ref; do\n"
+    '  case "$ref" in\n'
+    '    "$branch")\n'
+    '      case "$new" in\n'
+    "        *[!0]*)\n"
+    '          if [ -z "$start_ref" ] && '
+    '! git merge-base --is-ancestor "$start" "$new"; then\n'
+    "            printf 'reference-transaction: %s must descend from %s\\n' \\\n"
+    '              "$branch" "$start" >&2\n'
+    "            exit 1\n"
+    "          fi\n"
+    "          ;;\n"
+    "      esac\n"
+    "      ;;\n"
+    "    refs/heads/*)\n"
+    "      printf 'reference-transaction: %s may only update %s\\n' "
+    '"$ref" "$branch" >&2\n'
+    "      exit 1\n"
+    "      ;;\n"
+    "  esac\n"
+    "done\n"
+)
 
 
 def test_hook_installation_is_repeatable_private_and_read_only(
