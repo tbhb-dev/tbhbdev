@@ -153,15 +153,20 @@ pytest_test(
     name = "affected_targets_decide_test",
     srcs = [
         "//:.github/actions/affected-targets/affected_targets/__init__.py",
+        "//:.github/actions/affected-targets/affected_targets/__main__.py",
         "//:.github/actions/affected-targets/affected_targets/decide.py",
         "//:.github/actions/affected-targets/affected_targets/edge.py",
         "//:repo_files",
     ],
     args = [
+        "-o",
+        "pythonpath=lint/tests/unit/affected_targets",
         "lint/tests/unit/affected_targets/test_decide.py",
         "lint/tests/unit/affected_targets/test_edge.py",
+        "lint/tests/unit/affected_targets/test_main.py",
     ],
     coverage = [
+        "affected_targets.__main__",
         "affected_targets.decide",
         "affected_targets.edge",
     ],
