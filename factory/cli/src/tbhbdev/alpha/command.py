@@ -126,12 +126,14 @@ def _run(
         if hook:
             sys.stderr.write(f"{prog}: cannot start: {type(exc).__name__}: {exc}\n")
             return 2
-        if not isinstance(exc, ModuleNotFoundError) or exc.name is None:
-            raise
-        if not (module_name == exc.name or module_name.startswith(f"{exc.name}.")):
-            raise
-        sys.stderr.write(f"{prog}: cannot load module {module_name!r}\n")
-        return 1
+        if (
+            isinstance(exc, ModuleNotFoundError)
+            and (missing := exc.name) is not None
+            and (module_name == missing or module_name.startswith(f"{missing}."))
+        ):
+            sys.stderr.write(f"{prog}: cannot load module {module_name!r}\n")
+            return 1
+        raise
     return command(*args, **kwargs)
 
 
