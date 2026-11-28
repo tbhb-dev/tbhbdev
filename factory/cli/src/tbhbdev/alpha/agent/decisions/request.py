@@ -23,7 +23,7 @@ from tbhbdev.alpha.agent.model import (
     RunKind,
     RunRequest,
 )
-from tbhbdev.alpha.identity import models as identity
+from tbhbdev.identity import models as identity
 
 _COMMIT = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 _MODEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")

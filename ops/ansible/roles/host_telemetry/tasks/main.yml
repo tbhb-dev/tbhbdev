@@ -19,14 +19,38 @@
       http://{{ host_telemetry_otlp_service }}.{{ (host_telemetry_ts_status.stdout | from_json).MagicDNSSuffix }}:4318
   when: host_telemetry_otlp_endpoint | length == 0
 
+- name: Read the Tailscale IPv4 address for Temporal metrics
+  ansible.builtin.command:
+    argv: [tailscale, ip, "-4"]
+  register: host_telemetry_temporal_ts_ip
+  changed_when: false
+  check_mode: false
+  when:
+    - host_telemetry_scrape_temporal
+    - host_telemetry_temporal_metrics_host | length == 0
+
+- name: Set the Temporal metrics host from Tailscale
+  ansible.builtin.set_fact:
+    host_telemetry_temporal_metrics_host: "{{ host_telemetry_temporal_ts_ip.stdout | trim }}"
+  when:
+    - host_telemetry_scrape_temporal
+    - host_telemetry_temporal_metrics_host | length == 0
+
 - name: Check the settings
   ansible.builtin.assert:
     that:
       - host_telemetry_alloy_version is match('^[0-9][0-9A-Za-z.+~-]*$')
       - host_telemetry_otlp_endpoint is match('^https?://[^/\s"]+$')
+      - >-
+        not host_telemetry_scrape_temporal or
+        host_telemetry_temporal_metrics_host is match('^[A-Za-z0-9._-]+$')
+      - >-
+        not host_telemetry_scrape_temporal or
+        (host_telemetry_temporal_metrics_port | int >= 1 and
+        host_telemetry_temporal_metrics_port | int <= 65535)
     fail_msg: >-
-      host_telemetry_alloy_version must be an apt package version and host_telemetry_otlp_endpoint
-      an http or https URL without a path
+      host_telemetry_alloy_version must be an apt package version, host_telemetry_otlp_endpoint
+      an http or https URL without a path, and Temporal scrape settings must be a valid host and port
     quiet: true
 
 - name: Create the apt keyring directory
@@ -119,6 +143,60 @@
   when: not host_telemetry_repo_pending
   notify: Restart Alloy
 
+# Alloy 1.21.3 has no otelcol.receiver.hostmetrics, so host metrics run in
+# a second process, `alloy otel`, with its own queue.
+- name: Write the host metrics configuration
+  ansible.builtin.template:
+    src: otel-metrics.yaml.j2
+    dest: /etc/alloy/otel-metrics.yaml
+    owner: root
+    group: alloy
+    mode: "0640"
+  when: not host_telemetry_repo_pending
+  notify: Restart Alloy host metrics
+
+- name: Install the host metrics unit
+  ansible.builtin.template:
+    src: alloy-otel-metrics.service.j2
+    dest: /etc/systemd/system/alloy-otel-metrics.service
+    owner: root
+    group: root
+    mode: "0644"
+  when: not host_telemetry_repo_pending
+  notify:
+    - Reload systemd
+    - Restart Alloy host metrics
+
+# Retire the hand-made unit in the run that starts the new one, so no
+# series is sent twice.
+- name: Look for the hand-made host metrics unit
+  ansible.builtin.stat:
+    path: /etc/systemd/system/alloy-hostmetrics.service
+  register: host_telemetry_old_unit
+  check_mode: false
+
+- name: Stop the hand-made host metrics unit
+  ansible.builtin.systemd_service:
+    name: alloy-hostmetrics
+    state: stopped
+    enabled: false
+  when: host_telemetry_run and host_telemetry_old_unit.stat.exists
+
+- name: Remove the hand-made host metrics unit
+  ansible.builtin.file:
+    path: /etc/systemd/system/alloy-hostmetrics.service
+    state: absent
+  notify: Reload systemd
+
+- name: Remove the hand-made host metrics configuration
+  ansible.builtin.file:
+    path: /etc/alloy/hostmetrics.yaml
+    state: absent
+
+# systemd must know the new unit before it starts.
+- name: Apply the unit changes now
+  ansible.builtin.meta: flush_handlers
+
 - name: Create journald's drop-in directory
   ansible.builtin.file:
     path: /etc/systemd/journald.conf.d
@@ -145,6 +223,13 @@
 - name: Run Alloy
   ansible.builtin.systemd_service:
     name: alloy
+    enabled: true
+    state: started
+  when: host_telemetry_run and not host_telemetry_repo_pending
+
+- name: Run Alloy's host metrics
+  ansible.builtin.systemd_service:
+    name: alloy-otel-metrics
     enabled: true
     state: started
   when: host_telemetry_run and not host_telemetry_repo_pending

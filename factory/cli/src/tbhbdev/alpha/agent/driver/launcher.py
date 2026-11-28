@@ -5,9 +5,9 @@ from __future__ import annotations
 import os
 import subprocess  # nosec B404
 
-from tbhbdev.alpha import worker_identity
 from tbhbdev.alpha.agent.driver.decisions import launcher as rules
 from tbhbdev.alpha.agent.model import Invalid
+from tbhbdev.identity import worker_identity
 
 TMUX_TIMEOUT_SECONDS = 5
 

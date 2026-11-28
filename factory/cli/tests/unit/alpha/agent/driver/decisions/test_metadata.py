@@ -6,6 +6,7 @@ import pytest
 from agent_example import LINUX, settings
 from driver_run_example import BUILD
 
+from tbhbdev.alpha.agent.decisions.limits import AdmissionReading
 from tbhbdev.alpha.agent.driver.decisions.metadata import (
     Run,
     check_name,
@@ -27,7 +28,8 @@ def test_bad_name(name: str) -> None:
 
 
 @pytest.mark.parametrize("older_record", [False, True])
-def test_record(older_record: bool) -> None:
+@pytest.mark.parametrize("pressure", [None, 2.5])
+def test_record(older_record: bool, pressure: float | None) -> None:
     expected = Run(
         "sample",
         LINUX,
@@ -37,11 +39,12 @@ def test_record(older_record: bool) -> None:
     )
     expected.launched_by = ("tools", "session-1")
     expected.ignore_limits = True
+    expected.admission = AdmissionReading(1.25, 8, 12_582_912, pressure, 1, 3)
     fields = record_fields(expected)
     assert fields["cleaning"] is False
     if older_record:
         fields["cleaning"] = True
-        for name in ("launcher", "launcher_session", "ignore_limits"):
+        for name in ("launcher", "launcher_session", "ignore_limits", "admission"):
             del fields[name]
     saved = parse_record(settings(), "sample", json.dumps(fields))
     assert saved.host == expected.host
@@ -50,3 +53,15 @@ def test_record(older_record: bool) -> None:
     assert saved.owner == expected.owner
     assert saved.launched_by == ((None, None) if older_record else expected.launched_by)
     assert saved.ignore_limits is (not older_record)
+    assert saved.admission == (None if older_record else expected.admission)
+
+
+@pytest.mark.parametrize("field", ["load", "cpus"])
+def test_invalid_admission_reading_fails_parse(field: str) -> None:
+    fields = record_fields(Run("sample", LINUX, BUILD, "today", "owner"))
+    fields["admission"] = {
+        **AdmissionReading(1.0, 8, 1000, None, 0, 0).to_dict(),
+        field: "bad",
+    }
+    with pytest.raises(TypeError, match="admission"):
+        parse_record(settings(), "sample", json.dumps(fields))

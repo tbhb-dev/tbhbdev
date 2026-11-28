@@ -1,0 +1,171 @@
+"""Render the agent account's Bazel settings and check the remote cache helper."""
+
+import json
+import shlex
+import subprocess
+from pathlib import Path
+
+import jinja2
+import pytest
+import yaml
+from ansible.parsing.dataloader import DataLoader
+from ansible.template import Templar, trust_as_template
+
+ROOT = next(path for path in Path(__file__).parents if (path / "ansible").is_dir())
+ROLE = ROOT / "ansible/roles/agent_account"
+DEFAULTS = yaml.safe_load((ROLE / "defaults/main.yml").read_text(encoding="utf-8"))
+ARGUMENT_SPECS = yaml.safe_load(
+    (ROLE / "meta/argument_specs.yml").read_text(encoding="utf-8")
+)
+BAZEL_TASKS = yaml.safe_load((ROLE / "tasks/bazel.yml").read_text(encoding="utf-8"))
+TEMPLATE = ROLE / "templates/bazelrc.j2"
+HELPER_SCRIPT = ROLE / "files/credential-helper.sh"
+
+BASE_BAZELRC = (
+    "# Managed by Ansible (agent_account).\n"
+    "build --local_resources=cpu=HOST_CPUS*.25\n"
+    "build --local_resources=memory=HOST_RAM*.25\n"
+    "build --jobs=HOST_CPUS*.25\n"
+    "startup --host_jvm_args=-Xmx3g\n"
+    "startup --max_idle_secs=900\n"
+    "build --disk_cache={home}/.cache/bazel-disk\n"
+    "build --experimental_disk_cache_gc_max_size=50G\n"
+    "build --experimental_disk_cache_gc_max_age=7d\n"
+)
+
+
+def render(**variables: object) -> str:
+    # Ansible's template module trims block newlines and keeps the trailing one.
+    environment = jinja2.Environment(
+        trim_blocks=True,
+        keep_trailing_newline=True,
+        undefined=jinja2.StrictUndefined,
+    )
+    environment.filters["quote"] = shlex.quote
+    template = environment.from_string(TEMPLATE.read_text(encoding="utf-8"))
+    return template.render(DEFAULTS | variables)
+
+
+def test_remote_cache_defaults_to_off_in_defaults_and_argument_specs() -> None:
+    assert DEFAULTS["agent_account_bazel_remote_cache"] is False
+    option = ARGUMENT_SPECS["argument_specs"]["main"]["options"][
+        "agent_account_bazel_remote_cache"
+    ]
+    assert option["type"] == "bool"
+    assert option["default"] is False
+
+
+def test_bazelrc_with_remote_cache_off_is_unchanged() -> None:
+    assert DEFAULTS["agent_account_bazel_remote_cache"] is False
+    rendered = render(agent_account_home="/home/agent")
+    assert rendered == BASE_BAZELRC.format(home="/home/agent")
+    assert "remote_cache" not in rendered
+
+
+@pytest.mark.parametrize("home", ["/home/agent", "/Users/agent"])
+def test_bazelrc_with_remote_cache_on_renders_read_only_block(home: str) -> None:
+    rendered = render(
+        agent_account_home=home,
+        agent_account_bazel_remote_cache=True,
+    )
+    expected_block = (
+        "common --remote_cache=https://bazel-cache.tbhb.dev\n"
+        f"common --credential_helper=bazel-cache.tbhb.dev={home}/.config/bazel-cache/credential-helper\n"
+        "common --remote_header=Bazel-Cache-Repository=tbhb-dev/tbhbdev\n"
+        "common --noremote_upload_local_results\n"
+        "common --remote_timeout=120\n"
+        "common --remote_retries=3\n"
+    )
+    assert rendered == BASE_BAZELRC.format(home=home) + expected_block
+
+
+def test_bazel_tasks_install_credential_helper_when_enabled() -> None:
+    dir_tasks = [
+        task
+        for task in BAZEL_TASKS
+        if task.get("ansible.builtin.file", {}).get("path")
+        == "{{ agent_account_home }}/.config/bazel-cache"
+    ]
+    assert len(dir_tasks) == 1
+    dir_task = dir_tasks[0]
+    assert dir_task["ansible.builtin.file"]["state"] == "directory"
+    assert dir_task["ansible.builtin.file"]["owner"] == "24368"
+    assert (
+        dir_task["ansible.builtin.file"]["group"]
+        == "{{ '24368' if agent_account_primary_group == 'agent' else '33835' }}"
+    )
+    assert dir_task["ansible.builtin.file"]["mode"] == "0700"
+    assert dir_task["ansible.builtin.file"]["follow"] is False
+
+    copy_tasks = [
+        task
+        for task in BAZEL_TASKS
+        if task.get("ansible.builtin.copy", {}).get("dest")
+        == "{{ agent_account_home }}/.config/bazel-cache/credential-helper"
+    ]
+    assert len(copy_tasks) == 1
+    copy_task = copy_tasks[0]
+    assert copy_task["ansible.builtin.copy"]["src"] == HELPER_SCRIPT.name
+    assert copy_task["ansible.builtin.copy"]["owner"] == "24368"
+    assert (
+        copy_task["ansible.builtin.copy"]["group"]
+        == "{{ '24368' if agent_account_primary_group == 'agent' else '33835' }}"
+    )
+    assert copy_task["ansible.builtin.copy"]["mode"] == "0700"
+
+    for task in (dir_task, copy_task):
+        condition = task["when"]
+        off_templar = Templar(
+            loader=DataLoader(),
+            variables=DEFAULTS | {"agent_account_bazel_remote_cache": False},
+        )
+        on_templar = Templar(
+            loader=DataLoader(),
+            variables=DEFAULTS | {"agent_account_bazel_remote_cache": True},
+        )
+        assert not off_templar.evaluate_conditional(trust_as_template(condition))
+        assert on_templar.evaluate_conditional(trust_as_template(condition))
+
+
+def test_credential_helper_prints_json_header_from_token_file(tmp_path: Path) -> None:
+    helper = tmp_path / "credential-helper"
+    helper.write_text(HELPER_SCRIPT.read_text(encoding="utf-8"), encoding="utf-8")
+    helper.chmod(0o700)
+    token_file = tmp_path / "token"
+    token_file.write_text("example-read-token\n", encoding="utf-8")
+    token_file.chmod(0o600)
+
+    result = subprocess.run(
+        [str(helper), "get"],
+        input='{"uri":"https://bazel-cache.tbhb.dev/ac/0123456789abcdef"}\n',
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode == 0
+    assert json.loads(result.stdout) == {
+        "headers": {"Authorization": ["Bearer example-read-token"]}
+    }
+
+
+@pytest.mark.parametrize("content", [None, "", "\n"])
+def test_credential_helper_fails_when_token_is_missing_or_empty(
+    tmp_path: Path, content: str | None
+) -> None:
+    helper = tmp_path / "credential-helper"
+    helper.write_text(HELPER_SCRIPT.read_text(encoding="utf-8"), encoding="utf-8")
+    helper.chmod(0o700)
+    if content is not None:
+        token_file = tmp_path / "token"
+        token_file.write_text(content, encoding="utf-8")
+        token_file.chmod(0o600)
+
+    result = subprocess.run(
+        [str(helper), "get"],
+        input='{"uri":"https://bazel-cache.tbhb.dev/ac/0123456789abcdef"}\n',
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode != 0
+    assert result.stdout == ""
