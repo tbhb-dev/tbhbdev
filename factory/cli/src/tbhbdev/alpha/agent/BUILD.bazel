@@ -414,7 +414,6 @@ cli_py_library(
         ":push",
         ":runfiles",
         ":settings",
-        ":sweep_bazel_bases",
         ":worktree_git",
         "//factory/cli/src/tbhbdev:userconfig",
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:run_state",
@@ -432,17 +431,5 @@ cli_py_library(
         ":credentials",
         ":model",
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:repo",
-    ],
-)
-
-cli_py_library(
-    name = "sweep_bazel_bases",
-    srcs = ["sweep_bazel_bases.py"],
-    imports = ["../../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        ":bazel_servers",
-        ":process_group",
-        "//factory/cli/src/tbhbdev/alpha/agent/run_host:bazel_cache",
     ],
 )

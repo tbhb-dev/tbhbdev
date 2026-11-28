@@ -23,7 +23,6 @@ from tbhbdev.alpha.agent import (
     push,
     runfiles,
     settings,
-    sweep_bazel_bases,
 )
 from tbhbdev.alpha.agent.decisions import run_state, runfiles_names
 from tbhbdev.alpha.agent.model import DEFAULT_BAZEL_BASE_MIN_AGE_DAYS, NAME, Invalid
@@ -218,11 +217,11 @@ class _Sweeper:
         cands = self._bases(ew, prot)
         stopped = self._stop_ended(cands, ew, prot)
         self._remove_bases(cands, stopped)
-        ctx = sweep_bazel_bases.IdleContext(
+        ctx = bazel_cache.IdleContext(
             self.home, self.srvs, commands, self.min_age_days, self.dry_run,
             self._say, self._err,
         )  # fmt: skip
-        self.outputs += sweep_bazel_bases.prune(outputs, prot, set(cands), ctx)
+        self.outputs += bazel_cache.prune_idle_bases(outputs, prot, set(cands), ctx)
 
     def _remove_bases(self, cands: dict[Path, Path], stopped: set[Path]) -> None:
         for res, base in sorted(cands.items()):
