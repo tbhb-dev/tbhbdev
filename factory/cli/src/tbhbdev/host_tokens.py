@@ -3,8 +3,6 @@
 
 """Names, lifetimes, and rotation decisions for agent host Connect tokens."""
 
-from __future__ import annotations
-
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING

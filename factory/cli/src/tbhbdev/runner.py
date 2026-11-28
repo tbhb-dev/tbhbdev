@@ -4,8 +4,6 @@ Each subparser sets `run` to its handler. A usage error exits 2, as argparse
 does; the tool's own error prints as `PROG: message` and exits 1.
 """
 
-from __future__ import annotations
-
 import sys
 from typing import TYPE_CHECKING
 

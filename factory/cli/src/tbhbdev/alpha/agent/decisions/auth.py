@@ -1,7 +1,5 @@
 """Validate refreshed auth as data before replacing the launch source."""
 
-from __future__ import annotations
-
 import json
 from datetime import datetime
 

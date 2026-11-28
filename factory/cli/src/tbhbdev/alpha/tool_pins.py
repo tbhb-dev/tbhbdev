@@ -1,7 +1,5 @@
 """Check the versions of tools used by commits and pull requests."""
 
-from __future__ import annotations
-
 import json
 import os
 import re

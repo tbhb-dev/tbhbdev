@@ -3,8 +3,6 @@
 
 """Read Git state for amends, rebases and cherry-picks."""
 
-from __future__ import annotations
-
 from pathlib import Path
 
 from tbhbdev.alpha import repo as git_repo

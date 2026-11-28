@@ -3,8 +3,6 @@
 
 """Record Claude sessions, shell commands and edits from hooks."""
 
-from __future__ import annotations
-
 import time
 lazy from collections.abc import Mapping
 lazy from pathlib import Path

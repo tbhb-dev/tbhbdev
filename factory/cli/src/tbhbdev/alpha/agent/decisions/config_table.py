@@ -4,8 +4,6 @@ A `Table` is one parsed config table with its label, so an error names the key a
 `[agent.sandbox] audit_dir must be ...`.
 """
 
-from __future__ import annotations
-
 import re
 from dataclasses import dataclass
 from enum import StrEnum

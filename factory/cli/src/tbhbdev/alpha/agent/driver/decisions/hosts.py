@@ -1,7 +1,5 @@
 """Resolve configured hosts and accounts for the coordinator."""
 
-from __future__ import annotations
-
 from dataclasses import replace
 from typing import TYPE_CHECKING
 

@@ -5,8 +5,6 @@ validate them from values passed in, and no type here reads a file or runs a
 process.
 """
 
-from __future__ import annotations
-
 import re
 from dataclasses import dataclass
 from enum import StrEnum

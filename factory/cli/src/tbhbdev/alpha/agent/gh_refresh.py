@@ -1,7 +1,5 @@
 """Refresh a build run's GitHub installation token from the host process."""
 
-from __future__ import annotations
-
 import os
 import selectors
 import shlex

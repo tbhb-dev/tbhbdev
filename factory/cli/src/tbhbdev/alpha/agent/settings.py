@@ -4,8 +4,6 @@ This is the only module that reads config. It reads the `[agent]` table once
 and hands it to `decisions/config.py`, which validates it.
 """
 
-from __future__ import annotations
-
 import socket
 
 from tbhbdev import userconfig

@@ -1,7 +1,5 @@
 """Encode the index entry for a run and its outcome."""
 
-from __future__ import annotations
-
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
