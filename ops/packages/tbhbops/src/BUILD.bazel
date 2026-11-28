@@ -8,6 +8,12 @@ load("@rules_python//python:defs.bzl", "py_binary", "py_library")
 # gazelle:python_default_visibility //ops/packages:__subpackages__
 
 py_binary(
+    name = "bazel_output_base_reaper",
+    srcs = ["tbhbops/bazel_output_base_reaper.py"],
+    visibility = ["//ops/packages:__subpackages__"],
+)
+
+py_binary(
     name = "bazel_server_reaper",
     srcs = ["tbhbops/bazel_server_reaper.py"],
     visibility = ["//ops/packages:__subpackages__"],
@@ -24,6 +30,7 @@ py_library(
     srcs = [
         "tbhbops/__init__.py",
         "tbhbops/authorized_lines.py",
+        "tbhbops/bazel_output_base_reaper.py",
         "tbhbops/bazel_server_reaper.py",
         "tbhbops/deploy/__init__.py",
         "tbhbops/deploy/activation.py",
