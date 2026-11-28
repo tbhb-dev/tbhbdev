@@ -53,6 +53,7 @@ bazelversion
 bbolt
 bged
 BINDIR
+Björn
 bkmg
 bootcmd
 bootout
@@ -107,6 +108,7 @@ complexipy
 confcutdir
 confdir
 conftest
+Consolas
 coredns
 corefile
 covmap
@@ -192,6 +194,7 @@ fakeop
 fakeoperator
 favail
 fchmod
+fieldsets
 fifos
 filegroup
 fileobj
@@ -314,6 +317,7 @@ knip
 kvstore
 kwonlyargs
 kworker
+labelledby
 labop
 launchoperator
 ldconfig
@@ -365,6 +369,7 @@ memfd
 meminfo
 memorystatus
 memswap
+Menlo
 milestoned
 mkey
 mkfifo
@@ -409,6 +414,7 @@ nofile
 nogo
 noheadings
 nohup
+nojekyll
 nolint
 nolintlint
 nologin
@@ -443,6 +449,7 @@ NXDOMAIN
 objectname
 objstore
 ofoo
+oklab
 oklch
 oldifs
 onepassword
@@ -451,6 +458,7 @@ oneshot
 onexc
 opam
 opuser
+Ottosson
 overlayfs
 ovmf
 owenlamont
@@ -556,6 +564,7 @@ rollouts
 rollup
 rolname
 rootlesskit
+rootpaths
 rtcfile
 rtcsync
 rumdl
@@ -577,6 +586,7 @@ sctp
 Sddl
 sdists
 seccomp
+Segoe
 selectattr
 SERVFAIL
 sess
@@ -624,6 +634,7 @@ strerror
 strikethrough
 structurizr
 stubtool
+stylesheet
 subaddress
 subagentstart
 subdirs
