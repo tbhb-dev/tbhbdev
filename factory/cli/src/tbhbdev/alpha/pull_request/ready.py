@@ -64,7 +64,7 @@ def ready(numbers: Sequence[int]) -> int:
     Raises:
         SystemExit: A pull request's author isn't this agent's account.
     """
-    repo = pr_repository.origin_repository()
+    repo = pr_repository.origin_repository(allow_push_fallback=True)
     for number in numbers:
         require_own_author(number, repo)
         # `gh pr ready` never reads stdin, so an inherited stdin behaves like the

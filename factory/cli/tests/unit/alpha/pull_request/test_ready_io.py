@@ -3,6 +3,8 @@
 
 """Tests for pull request ready."""
 
+from typing import TYPE_CHECKING
+
 import pytest
 from fake_tool import PR_ORIGIN as ORIGIN
 from unit.alpha.pull_request import pr_test_support
@@ -12,6 +14,9 @@ from unit.alpha.pull_request.pr_test_support import (
     ready_cases,
     run_main,
 )
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 host_names = pr_test_support.host_names
 world = pr_test_support.world
@@ -37,6 +42,20 @@ def test_ready_marks_the_pull_request_ready(world: World) -> None:
         ["pr", "ready", "45", "--repo", READY_REPO],
     ]
     assert [c["stdin"] for c in world.calls("gh")] == ["", "", ""]
+
+
+def test_ready_uses_origin_push_url_for_a_mirror(world: World, tmp_path: Path) -> None:
+    pr_test_support.remote_default(world, tmp_path, "main")
+    world.git("config", "remote.origin.pushurl", ORIGIN)
+    world.fake("gh", cases=ready_cases())
+
+    assert run_main("ready", "45") == 0
+    assert gh_argvs(world) == [
+        ["repo", "view", ORIGIN, "--json", "nameWithOwner,url"],
+        [*READY_VIEW.split(), ".author.login"],
+        READY_ME.split(),
+        ["pr", "ready", "45", "--repo", READY_REPO],
+    ]
 
 
 def test_ready_accepts_a_pull_request_the_driver_opened(world: World) -> None:
