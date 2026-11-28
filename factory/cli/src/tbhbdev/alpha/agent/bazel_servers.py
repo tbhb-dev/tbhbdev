@@ -10,6 +10,7 @@ import subprocess  # nosec B404
 import sys
 import time
 from collections import defaultdict
+from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -32,6 +33,8 @@ class Server:
     pid: int
     belongs: bool
     started: str
+    # Processes below the server, each with its start identity.
+    below: tuple[tuple[int, str], ...] = ()
 
 
 def listing(uid: int) -> str:
@@ -67,13 +70,15 @@ def _processes(uid: int) -> dict[int, Process]:
     return processes
 
 
-def _run_pids(processes: dict[int, Process], group: int | None) -> set[int]:
+def _children(processes: dict[int, Process]) -> defaultdict[int, list[int]]:
     children: defaultdict[int, list[int]] = defaultdict(list)
-    pending = [os.getpid()]
     for pid, process in processes.items():
         children[process.parent].append(pid)
-        if process.group == group:
-            pending.append(pid)
+    return children
+
+
+def _descendants(children: defaultdict[int, list[int]], roots: list[int]) -> set[int]:
+    pending = list(roots)
     owned = set(pending)
     while pending:
         for pid in children[pending.pop()]:
@@ -81,6 +86,20 @@ def _run_pids(processes: dict[int, Process], group: int | None) -> set[int]:
                 owned.add(pid)
                 pending.append(pid)
     return owned
+
+
+def _run_pids(processes: dict[int, Process], group: int | None) -> set[int]:
+    roots = [os.getpid()]
+    roots.extend(pid for pid, p in processes.items() if p.group == group)
+    return _descendants(_children(processes), roots)
+
+
+def _below(
+    children: defaultdict[int, list[int]], server: int
+) -> tuple[tuple[int, str], ...]:
+    tree = _descendants(children, [server]) - {server}
+    starts = ((pid, process_group.leader_start(pid)) for pid in sorted(tree))
+    return tuple((pid, started) for pid, started in starts if started is not None)
 
 
 def pid_text(base: Path) -> str:
@@ -142,10 +161,23 @@ def running() -> dict[Path, tuple[Server, Path]]:
 def find(worktree: Path, group: int | None = None) -> dict[Path, Server]:
     processes = _processes(os.getuid())
     owned = _run_pids(processes, group)
+    children = _children(processes)
     return {
-        b: Server(pid, pid in owned or ws.is_relative_to(worktree), started)
+        b: Server(
+            pid,
+            pid in owned or ws.is_relative_to(worktree),
+            started,
+            _below(children, pid),
+        )
         for b, (pid, ws, started) in _scan(processes).items()
     }
+
+
+def stop_tree(base: Path, server: Server, grace: float) -> tuple[str, int]:
+    """Stop the server, then end the processes it started; count those ended."""
+    running = process_group.leader_start(server.pid) == server.started
+    result = stop(base, server)
+    return result, end_below(server, grace) if running and result == "rc=0" else 0
 
 
 def stop(base: Path, server: Server) -> str:
@@ -156,7 +188,7 @@ def stop(base: Path, server: Server) -> str:
     if started != server.started:
         return "rc=0" if started is None else "server changed"
     try:
-        _kill(server)
+        _send(server.pid, server.started, signal.SIGKILL)
     except ProcessLookupError:
         return "rc=0"
     except PermissionError:
@@ -168,13 +200,34 @@ def stop(base: Path, server: Server) -> str:
     return "server alive"
 
 
-def _kill(server: Server) -> None:
+def _alive(procs: list[tuple[int, str]]) -> list[tuple[int, str]]:
+    return [(p, s) for p, s in procs if process_group.leader_start(p) == s]
+
+
+def end_below(server: Server, grace: float) -> int:
+    """Terminate, then kill after the grace, the recorded processes still alive.
+
+    A process whose start identity changed is a reused pid and is left alone.
+    """
+    live = _alive(list(server.below))
+    total = len(live)
+    for number, delay in ((signal.SIGTERM, grace), (signal.SIGKILL, 0.2)):
+        for pid, started in live:
+            with suppress(OSError):
+                _send(pid, started, number)
+        deadline = time.monotonic() + delay
+        while (live := _alive(live)) and time.monotonic() < deadline:
+            time.sleep(0.02)
+    return total - len(live)
+
+
+def _send(pid: int, started: str, number: signal.Signals) -> None:
     if sys.platform != "linux":
-        os.kill(server.pid, signal.SIGKILL)
+        os.kill(pid, number)
         return
-    fd = os.pidfd_open(server.pid)
+    fd = os.pidfd_open(pid)
     try:
-        if process_group.leader_start(server.pid) == server.started:
-            signal.pidfd_send_signal(fd, signal.SIGKILL)
+        if process_group.leader_start(pid) == started:
+            signal.pidfd_send_signal(fd, number)
     finally:
         os.close(fd)
