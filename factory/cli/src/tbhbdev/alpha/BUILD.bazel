@@ -79,6 +79,14 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "pr_loop_review_brief",
+    srcs = ["pr_loop_review_brief.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [":pr_loop_decide"],
+)
+
+cli_py_library(
     name = "pre_push_guard",
     srcs = ["pre_push_guard.py"],
     imports = ["../.."],
