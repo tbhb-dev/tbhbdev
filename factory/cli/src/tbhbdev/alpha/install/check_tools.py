@@ -20,14 +20,13 @@ def install_check_tools(*, dry_run: bool) -> int:
     directory = home / ".local" / "bin"
     env = os.environ | {"PATH": os.pathsep.join(account_path(str(home)))}
     try:
-        pins, problems = tool_pins.check_tools(top, env, home)
+        _, problems = tool_pins.check_tools(top, env, home)
         if not problems:
             return 0
-        specs = {key: f"{key}@{version}" for key, version in pins.items()}
         if dry_run:
             print(f"would install and link pinned check tools in {directory}")
             return 0
-        install_and_link(top, directory, specs, tuple(problems))
+        install_checkout(top, directory, tuple(problems))
     except (InstallError, OSError, TypeError, ValueError) as exc:
         print(f"{PROG}: could not install pinned check tools: {exc}", file=sys.stderr)
         return 1
@@ -35,21 +34,29 @@ def install_check_tools(*, dry_run: bool) -> int:
     return 0
 
 
-def install_and_link(
-    top: Path, directory: Path, specs: dict[str, str], mismatches: tuple[str, ...]
+def install_checkout(
+    top: Path, directory: Path, mismatches: tuple[str, ...] | None
 ) -> None:
+    """Install a checkout's pins and link the requested tools in directory."""
+    try:
+        pins = tool_pins.read_pins(top)
+    except (TypeError, ValueError) as exc:
+        raise InstallError(str(exc)) from exc
+    specs = {key: f"{key}@{version}" for key, version in pins.items()}
+    search = os.pathsep.join((*os.get_exec_path(), *account_path(str(Path.home()))))
+    env = os.environ | {"PATH": search}
     done = tool_pins.tool_command(
-        ["mise", "install", *specs.values()], cwd=top, timeout=600
+        ["mise", "install", *specs.values()], env=env, cwd=top, timeout=600
     )
     if done.returncode:
         message = "mise install failed. Check the repository's mise configuration."
         raise InstallError(message)
     directory.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=directory) as staging:
-        for key in mismatches:
+        for key in specs if mismatches is None else mismatches:
             name = tool_pins.CHECK_TOOLS[key]
             result = tool_pins.tool_command(
-                ["mise", "which", name, f"--tool={specs[key]}"], cwd=top
+                ["mise", "which", name, f"--tool={specs[key]}"], env=env, cwd=top
             )
             source = Path(result.stdout.strip())
             if result.returncode or not source.is_absolute():

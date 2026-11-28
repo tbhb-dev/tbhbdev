@@ -14,6 +14,7 @@ def scratch_cwd(
 ) -> None:
     if request.path.stem not in {
         "test_worktree_checkout",
+        "test_worktree_checkout_tools",
         "test_worktree_clone",
         "test_worktree_git",
         "test_worktree_hooks",

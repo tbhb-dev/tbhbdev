@@ -59,7 +59,20 @@ def test_invalid_pin_is_rejected(tmp_path: Path, config: str) -> None:
         host_tools.require_check_tools(tmp_path, {"PATH": str(tmp_path)})
 
 
-def test_target_refusal_lists_every_problem_on_one_line(tmp_path: Path) -> None:
+def test_matching_account_tool_cannot_replace_an_exact_install(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("MISE_DATA_DIR", str(tmp_path / "mise"))
+    (tmp_path / "mise.toml").write_text('[tools]\nruff = "1.2.3"\n')
+    write_fake(tmp_path / "ruff", "", version="1.2.3")
+    with pytest.raises(Invalid, match=r"ruff missing, expected pinned version 1\.2\.3"):
+        host_tools.require_check_tools(tmp_path, {"PATH": str(tmp_path)})
+
+
+def test_target_refusal_lists_every_problem_on_one_line(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
     (tmp_path / "mise.toml").write_text(
         '[tools]\nnode = "1.2.3"\nvale = "2.3.4"\ngo = "3.4.5"\n'
     )
@@ -71,8 +84,10 @@ def test_target_refusal_lists_every_problem_on_one_line(tmp_path: Path) -> None:
     )
     with pytest.raises(Invalid, match=f"^{re.escape(message)}$"):
         host_tools.require_check_tools(tmp_path, {"PATH": str(tmp_path)})
-    write_fake(tmp_path / "node", "print('v1.2.3')\n")
-    write_fake(tmp_path / "vale", "print('vale version 2.3.4')\n")
+    for name, version in (("node", "1.2.3"), ("vale", "2.3.4")):
+        executable = tmp_path / "mise/installs" / name / version / name
+        executable.parent.mkdir(parents=True)
+        write_fake(executable, "", version=version)
     host_tools.require_check_tools(tmp_path, {"PATH": str(tmp_path)})
 
 
@@ -81,8 +96,25 @@ def test_version_probe_handles_unusable_executable(tmp_path: Path) -> None:
     node.write_text("#!/missing/interpreter\n")
     node.chmod(0o755)
     assert tool_pins.version_reports(
-        {"node": "1.2.3"}, {"PATH": str(tmp_path)}, tmp_path
+        {"node": str(node)}, {"PATH": str(tmp_path)}, tmp_path
     ) == {"node": ""}
+
+
+def test_installed_tools_use_exact_versions_and_backend_directories(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
+    root = tmp_path / "mise/installs"
+    node = root / "node/1.2.3/bin/node"
+    scc = root / "aqua-boyter-scc/4.5.6/scc"
+    for path in (node, scc):
+        path.parent.mkdir(parents=True)
+        write_fake(path, "")
+    (node.parents[2] / "latest").symlink_to(node.parents[1], target_is_directory=True)
+    assert tool_pins.installed_tools(
+        {"node": "1.2.3", "aqua:boyter/scc": "4.5.6"}, tmp_path
+    ) == {"node": str(node), "scc": str(scc)}
+    assert tool_pins.installed_tools({"node": "2.0.0"}, tmp_path) == {}
 
 
 def test_tool_command_bounds_a_hung_program() -> None:

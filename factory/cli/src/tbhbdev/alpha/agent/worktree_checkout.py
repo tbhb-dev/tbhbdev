@@ -8,6 +8,7 @@ import stat
 import subprocess  # nosec B404
 from contextlib import ExitStack
 from pathlib import Path
+from tempfile import TemporaryDirectory
 lazy from collections.abc import Callable, Mapping
 
 from tbhbdev.alpha.agent import (
@@ -22,6 +23,8 @@ from tbhbdev.alpha.agent import (
 from tbhbdev.alpha.agent.decisions import repo
 from tbhbdev.alpha.agent.decisions.request import check_fetch_refs
 from tbhbdev.alpha.agent.model import Invalid, Profile, RunRequest
+from tbhbdev.alpha.install.model import InstallError
+lazy from tbhbdev.alpha.install import check_tools
 
 
 def discard_unlaunched(workspace: Path) -> None:
@@ -38,6 +41,36 @@ def ensure_clone_directory(clone: Path) -> None:
     with worktree_errors.preparation_step("repo clone directory"):
         # The run's clone is standalone, so the account's own clone is only a parent.
         clone.mkdir(parents=True, exist_ok=True)
+
+
+def prepare_check_tools(
+    worktree: Path, name: str, env: Mapping[str, str] | None
+) -> None:
+    try:
+        host_tools.require_check_tools(worktree, env)
+    except Invalid as refusal:
+        outcome = "installed"
+        failure = None
+        try:
+            with TemporaryDirectory(dir=worktree / ".git") as links:
+                check_tools.install_checkout(worktree, Path(links), None)
+        except (InstallError, OSError, TimeoutError) as exc:
+            failure = worktree_errors.safe_preparation_detail(str(exc))
+            outcome = f"failed: {failure}"
+        try:
+            host_tools.require_check_tools(worktree, env)
+        except Invalid:
+            if failure is None:
+                outcome = "installed, but the pins still differ"
+                raise
+        finally:
+            with worktree_errors.preparation_step("check tool install log"):
+                logs = runfiles.state_home(Path.home()) / "tbhbdev" / "agent-runs"
+                runfiles.RunFiles(logs, name).write(
+                    "log", f"pinned check tools install attempt: {outcome}\n"
+                )
+        if failure is not None:
+            raise refusal from None
 
 
 def create(
@@ -115,6 +148,6 @@ def create(
             worktree_clone.prepare_git(worktree)
         if request.profile is Profile.BUILD:
             # A review never commits, so the tools its commit hooks use may differ.
-            host_tools.require_check_tools(worktree, hook_env)
+            prepare_check_tools(worktree, name, hook_env)
         discard.pop_all()
     return worktree
