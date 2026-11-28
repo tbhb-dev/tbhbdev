@@ -1,0 +1,28 @@
+---
+- name: Prepare
+  hosts: all
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Create the agent account
+      ansible.builtin.user:
+        name: agent
+        create_home: true
+        shell: /bin/bash
+
+    - name: Prepare the hand-installed executable
+      when: "'hand_placed' in group_names"
+      become: true
+      become_user: agent
+      block:
+        - name: Create the command directory
+          ansible.builtin.file:
+            path: /home/agent/.local/bin
+            state: directory
+            mode: "0755"
+
+        - name: Write the existing command
+          ansible.builtin.copy:
+            dest: /home/agent/.local/bin/agy
+            content: "{{ agy_cli_hand_placed_script }}"
+            mode: "0755"
