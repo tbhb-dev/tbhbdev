@@ -13,6 +13,7 @@ _IMPORTED_TESTS = [
     "test_alpha_agent_git_parent",
     "test_alpha_agent_request",
     "test_alpha_agent_settings",
+    "test_alpha_repo_bootstrap",
     "test_alpha_review_doc",
 ]
 
