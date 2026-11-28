@@ -37,15 +37,16 @@ def run_command(clone: Path, argv: list[str], seconds: float) -> tuple[int, str]
         start_new_session=True,
         text=True,
     ) as child:
+        out = None
         try:
             out, _ = child.communicate(timeout=max(0, seconds))
         except subprocess.TimeoutExpired:
             raise TimeoutError from None
         finally:
-            if child.returncode is None:
+            if out is None:
                 with suppress(ProcessLookupError):
                     os.killpg(child.pid, signal.SIGKILL)
-    return child.returncode, out.strip("\n")
+    return child.returncode, (out or "").strip("\n")
 
 
 def _git(clone: Path, deadline: float, *args: str) -> tuple[int, str]:
