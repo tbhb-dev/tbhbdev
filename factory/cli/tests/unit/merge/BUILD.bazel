@@ -205,7 +205,11 @@ cli_py_test(
     name = "test_standup",
     srcs = ["test_standup.py"],
     imports = ["../.."],
-    deps = ["//factory/cli/src/tbhbdev/merge:standup"],
+    deps = [
+        ":conftest",
+        "//factory/cli/src/tbhbdev/merge:standup",
+        "//factory/cli/tests:conftest",
+    ],
 )
 
 cli_py_test(
