@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 from tbhbdev.alpha.agent.model import Os
 
@@ -14,6 +14,39 @@ if TYPE_CHECKING:
 _FIELDS = 8
 _UNKNOWN = "-"
 MAX_SWAP_IN_PAGES_PER_SECOND = 1000
+
+type Reason = Literal["load", "memory", "pressure", "heal", "unreadable"]
+
+
+@dataclass(frozen=True)
+class Decision:
+    """The refusal flag, display message, and refusal reason when refused."""
+
+    refuse: bool
+    message: str
+    reason: Reason | None = None
+
+
+@dataclass(frozen=True)
+class AdmissionReading:
+    """The host numbers judged by the admission probe."""
+
+    load: float
+    cpus: int
+    memory_available_kib: int
+    pressure: float | None
+    recent_admitted: int
+    held_slots: int
+
+    def to_dict(self) -> dict[str, int | float | None]:
+        return {
+            "load": self.load,
+            "cpus": self.cpus,
+            "memory_available_kib": self.memory_available_kib,
+            "pressure": self.pressure,
+            "recent_admitted": self.recent_admitted,
+            "held_slots": self.held_slots,
+        }
 
 
 @dataclass(frozen=True)
@@ -131,21 +164,61 @@ def _reservation(available: int, memory_mib: int, recent: int) -> str | None:
 
 def _problems(
     host: Host, found: Reading, memory_mib: int, recent: int
-) -> tuple[list[str], list[str]]:
+) -> tuple[list[str], list[str], Reason | None]:
     limit = found.cpus if host.load_limit is None else host.load_limit
     memory = 100 * found.memory_available / found.memory_total
     problems: list[str] = []
+    reasons: list[Reason] = []
     if found.load >= limit:
         problems.append(f"load {found.load:g} >= limit {limit}")
+        reasons.append("load")
     if memory < host.min_memory_available_percent:
         problems.append(
             f"memory available {memory:.0f}% < {host.min_memory_available_percent}%"
         )
+        reasons.append("memory")
     if reservation := _reservation(found.memory_available, memory_mib, recent):
         problems.append(reservation)
+        reasons.append("memory")
     refusals, notes = _pressure(host, found)
-    problems.extend(refusals)
-    return problems, notes
+    if refusals:
+        problems.extend(refusals)
+        reasons.append("pressure")
+    return problems, notes, reasons[0] if reasons else None
+
+
+def judge(
+    host: Host,
+    found: Reading | str,
+    memory_mib: int,
+    *,
+    recent: int,
+    ignore: bool,
+) -> Decision:
+    """Whether to refuse the launch, the message to print, and the refusal reason.
+
+    FOUND is the reading, or the cause of a failed read. RECENT is the count of
+    admitted runs claimed within the admission window, which the host's
+    available memory can't yet reflect; older runs are already subtracted from
+    it. A warn-only host and IGNORE turn a refusal into a warning.
+    """
+    notes: list[str] = []
+    if isinstance(found, str):
+        problems = [f"cannot read host limits: {found}"]
+        reason: Reason | None = "unreadable"
+    else:
+        problems, notes, reason = _problems(host, found, memory_mib, recent)
+    if not problems:
+        warning = f"warning: {host.name}: " + "; ".join(notes) if notes else ""
+        return Decision(refuse=False, message=warning, reason=None)
+    message = f"{host.name}: " + "; ".join(problems + notes)
+    if host.limits_warn_only or ignore:
+        return Decision(refuse=False, message=f"warning: {message}", reason=None)
+    return Decision(
+        refuse=True,
+        message=f"{message}; pass --ignore-limits to launch anyway",
+        reason=reason,
+    )
 
 
 def decide(
@@ -156,21 +229,6 @@ def decide(
     recent: int,
     ignore: bool,
 ) -> tuple[bool, str]:
-    """Whether to refuse the launch, and the message to print, empty if none.
-
-    FOUND is the reading, or the cause of a failed read. RECENT is the count of
-    admitted runs claimed within the admission window, which the host's
-    available memory can't yet reflect; older runs are already subtracted from
-    it. A warn-only host and IGNORE turn a refusal into a warning.
-    """
-    notes: list[str] = []
-    if isinstance(found, str):
-        problems = [f"cannot read host limits: {found}"]
-    else:
-        problems, notes = _problems(host, found, memory_mib, recent)
-    if not problems:
-        return False, f"warning: {host.name}: " + "; ".join(notes) if notes else ""
-    message = f"{host.name}: " + "; ".join(problems + notes)
-    if host.limits_warn_only or ignore:
-        return False, f"warning: {message}"
-    return True, f"{message}; pass --ignore-limits to launch anyway"
+    """Whether to refuse the launch, and the message to print, empty if none."""
+    decision = judge(host, found, memory_mib, recent=recent, ignore=ignore)
+    return decision.refuse, decision.message

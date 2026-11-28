@@ -45,11 +45,17 @@ def main(argv: list[str], prog: str) -> int:
         command_prog = f"{prog} {verb}"
         if verb not in {"launch", "run"}:
             return command(host_argv, command_prog)
-        try:
-            return command(host_argv, command_prog)
-        except Invalid as exc:
-            sys.stderr.write(f"{command_prog}: {exc}\n")
-            return 1
+
+        def invoke() -> int:
+            try:
+                return command(host_argv, command_prog)
+            except Invalid as exc:
+                sys.stderr.write(f"{command_prog}: {exc}\n")
+                return 1
+
+        if verb == "launch":
+            return telemetry.command(invoke)
+        return invoke()
     try:
         args = arguments.parser(prog).parse_args(argv) if argv else None
     except SystemExit as exc:

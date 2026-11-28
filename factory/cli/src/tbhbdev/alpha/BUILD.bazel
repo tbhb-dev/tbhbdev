@@ -19,6 +19,13 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "ci_fix_failures",
+    srcs = ["ci_fix_failures.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
     name = "close",
     srcs = ["close.py"],
     imports = ["../.."],
@@ -79,8 +86,8 @@ cli_py_library(
 )
 
 cli_py_library(
-    name = "standup_merges",
-    srcs = ["standup_merges.py"],
+    name = "pr_loop_refusals",
+    srcs = ["pr_loop_refusals.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
 )
@@ -500,4 +507,11 @@ cli_py_library(
         ":gh_app_args",
         ":gh_app_runtime",
     ],
+)
+
+cli_py_library(
+    name = "standup_merges",
+    srcs = ["standup_merges.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
 )

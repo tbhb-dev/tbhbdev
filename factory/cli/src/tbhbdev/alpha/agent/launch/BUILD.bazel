@@ -24,6 +24,7 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":ship",
+        "//factory/cli/src/tbhbdev:telemetry",
         "//factory/cli/src/tbhbdev:userconfig",
         "//factory/cli/src/tbhbdev/alpha:worker_identity",
         "//factory/cli/src/tbhbdev/alpha/agent:cli_bundle",

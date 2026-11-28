@@ -45,6 +45,7 @@ type tokenEvent struct {
 type sessionTokens struct {
 	model    string
 	previous [4]int64
+	pending  [4]int64
 	baseline bool
 }
 
@@ -166,7 +167,7 @@ func readTokenLine(reader *bufio.Reader) ([]byte, bool, error) {
 
 func (s *sessionTokens) consider(event tokenEvent, start time.Time, totals windowTokenTotals) {
 	if event.Type == "turn_context" || event.Type == "session_meta" {
-		s.setContext(event, start)
+		s.setContext(event, start, totals)
 
 		return
 	}
@@ -195,28 +196,54 @@ func (s *sessionTokens) consider(event tokenEvent, start time.Time, totals windo
 		usage.CacheWrite,
 	}
 
-	sample := tokenSample{model: s.model, counts: current}
-	_, counted := totals.seen[sample]
-
-	if !s.baseline && s.model != "" && !counted {
-		counts := totals.counts[s.model]
-		for i, count := range current {
-			counts[i] += count - s.previous[i]
-		}
-
-		totals.counts[s.model] = counts
-		totals.seen[sample] = struct{}{}
-	}
-
 	// For a session crossing the start, omit the first in-window sample.
 	// A copied sample still sets the previous counts for the fork.
+	previous := s.previous
 	s.previous = current
-	s.baseline = false
+
+	if s.baseline {
+		s.baseline = false
+
+		return
+	}
+
+	if s.model == "" {
+		// Tokens recorded before a model line remain unattributed if the file ends without one.
+		for i, count := range current {
+			s.pending[i] += max(count-previous[i], 0)
+		}
+
+		return
+	}
+
+	sample := tokenSample{model: s.model, counts: current}
+	if _, counted := totals.seen[sample]; counted {
+		return
+	}
+
+	counts := totals.counts[s.model]
+	for i, count := range current {
+		counts[i] += max(count-previous[i], 0)
+	}
+
+	totals.counts[s.model] = counts
+	totals.seen[sample] = struct{}{}
 }
 
-func (s *sessionTokens) setContext(event tokenEvent, start time.Time) {
+func (s *sessionTokens) setContext(event tokenEvent, start time.Time, totals windowTokenTotals) {
 	if event.Payload.Model != "" {
 		s.model = event.Payload.Model
+
+		var zeroCounts [4]int64
+		if s.pending != zeroCounts {
+			counts := totals.counts[s.model]
+			for i, count := range s.pending {
+				counts[i] += count
+			}
+
+			totals.counts[s.model] = counts
+			s.pending = zeroCounts
+		}
 	}
 
 	began := event.Timestamp

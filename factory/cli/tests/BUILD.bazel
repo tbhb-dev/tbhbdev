@@ -636,6 +636,15 @@ cli_py_test(
 )
 
 cli_py_test(
+    name = "test_alpha_ci_fix_failures",
+    srcs = ["test_alpha_ci_fix_failures.py"],
+    deps = [
+        ":conftest",
+        "//factory/cli/src/tbhbdev/alpha:ci_fix_failures",
+    ],
+)
+
+cli_py_test(
     name = "test_alpha_close",
     srcs = ["test_alpha_close.py"],
     pyi_deps = ["//factory/cli/src/tbhbdev/alpha/agent:model"],
@@ -692,11 +701,12 @@ cli_py_test(
 )
 
 cli_py_test(
-    name = "test_alpha_standup_merges",
-    srcs = ["test_alpha_standup_merges.py"],
+    name = "test_alpha_pr_loop_refusals",
+    srcs = ["test_alpha_pr_loop_refusals.py"],
     deps = [
         ":conftest",
-        "//factory/cli/src/tbhbdev/alpha:standup_merges",
+        "//factory/cli/src/tbhbdev/alpha:pr_loop_refusals",
+        "@cli_pip//pytest",
     ],
 )
 
@@ -1562,5 +1572,14 @@ cli_py_test(
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev:__init__",
+    ],
+)
+
+cli_py_test(
+    name = "test_alpha_standup_merges",
+    srcs = ["test_alpha_standup_merges.py"],
+    deps = [
+        ":conftest",
+        "//factory/cli/src/tbhbdev/alpha:standup_merges",
     ],
 )
