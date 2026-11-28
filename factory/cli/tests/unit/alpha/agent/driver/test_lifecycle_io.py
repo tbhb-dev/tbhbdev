@@ -6,7 +6,7 @@ import dataclasses
 import json
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
-from unittest.mock import Mock
+from unittest.mock import DEFAULT, Mock
 
 import pytest
 from driver_scenarios import (
@@ -414,17 +414,19 @@ def test_kill_retries_failed_transport(
 ) -> None:
     assert launch(remote) == 0
     run = metadata.load(CONFIG, "sample")
-    shell = Mock(return_value="")
+    attempts = [
+        transport.TransportError,
+        transport.TransportError if exhausted else DEFAULT,
+    ]
+    shell = Mock(
+        return_value="", side_effect=attempts if operation == "shell" else None
+    )
     read = Mock(
         return_value=transport.Reading(
             "ended", 143, launched=True, session=False, text=""
-        )
+        ),
+        side_effect=attempts if operation == "read" else None,
     )
-    failing = {"shell": shell, "read": read}[operation]
-    failing.side_effect = [
-        transport.TransportError,
-        transport.TransportError if exhausted else failing.return_value,
-    ]
     monkeypatch.setattr(transport, "shell", shell)
     monkeypatch.setattr(transport, "read", read)
 
