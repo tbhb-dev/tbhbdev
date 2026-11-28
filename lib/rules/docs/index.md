@@ -21,6 +21,7 @@ Hand-written documentation for tbhb_rules, as an OKF v0.2 bundle. The rules for 
 * [Review severity and finding ids](reference/review-severity.md) - Severity ratings, evidence requirements, and finding ids for review reports.
 * [Swift module reference](reference/swift.md) - Swift and Apple build macros, pinned tools, quality checks, and the smoke consumer.
 * [Temporary files](reference/temporary-files.md) - Temporary file paths and the shell source check.
+* [TLA+ macro reference](reference/tla.md) - The TLA+ model-check test macro, TLC exit codes, the violates check, and the pinned TLC version.
 
 ## Architecture content rules
 
