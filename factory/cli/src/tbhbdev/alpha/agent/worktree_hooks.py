@@ -13,6 +13,7 @@ lazy from collections.abc import Mapping
 
 from tbhbdev.alpha import pre_push_guard, preflight_gate
 from tbhbdev.alpha.agent import host_tools, runfiles, worktree_errors
+from tbhbdev.alpha.agent.bundle import home
 from tbhbdev.alpha.agent.model import Invalid
 from tbhbdev.alpha.identity.commit.policy import RUN_HOOK_ENV
 from tbhbdev.alpha.install.scripts import IDENTITY_HOOKS, SHIM_MARK, pre_push_shim
@@ -21,11 +22,11 @@ from tbhbdev.alpha.repo import TBHB_DEV_ORIGIN
 RUN_IDENTITY_SHIM = """#!/bin/sh
 {mark}
 export {run_env}=1
-if ! command -v tbhbdev >/dev/null 2>&1; then
+{program_check}
   echo "{hook}: tbhbdev is required on PATH for commit identity" >&2
   exit 1
 fi
-tbhbdev alpha identity {verb} "$@" || exit $?
+{command} alpha identity {verb} "$@" || exit $?
 exec "$(dirname "$0")/{hook}.prek" "$@"
 """
 RUN_PREK_SHIM = """#!/bin/sh
@@ -79,9 +80,24 @@ def install_hooks(
     for name in PREK_STAGES:
         hook = hooks / (name if name == "pre-commit" else f"{name}.prek")
         scripts[hook] = RUN_PREK_SHIM.format(prek=prek, stage=name)
+    program = home.program()
+    command = program
+    program_check = "if ! command -v tbhbdev >/dev/null 2>&1; then"
+    if program != "tbhbdev":
+        command = '"$program"'
+        program_check = (
+            f"program={shlex.quote(program)}\n"
+            'if [ ! -x "$program" ] && '
+            "! program=$(command -v tbhbdev 2>/dev/null); then"
+        )
     for name, verb in IDENTITY_HOOKS:
         scripts[hooks / name] = RUN_IDENTITY_SHIM.format(
-            mark=SHIM_MARK, verb=verb, hook=name, run_env=RUN_HOOK_ENV
+            mark=SHIM_MARK,
+            verb=verb,
+            hook=name,
+            run_env=RUN_HOOK_ENV,
+            program_check=program_check,
+            command=command,
         )
     run_logs = runfiles.state_home(Path.home()) / "tbhbdev" / "agent-runs"
     scripts[hooks / "pre-push"] = pre_push_shim(
@@ -93,6 +109,7 @@ def install_hooks(
             pre_push_guard.RUN_START_TIP_ENV: start,
             preflight_gate.RUN_LOG_ENV: str(run_logs / f"{run_name}.log"),
         },
+        program=program,
     )
     scripts[hooks / "reference-transaction"] = RUN_REFERENCE_TRANSACTION.format(
         branch=shlex.quote(f"refs/heads/agent/{run_name}"),
@@ -135,7 +152,7 @@ def verify_run_hooks(workspace: Path, env: Mapping[str, str]) -> None:
         message = "effective core.hooksPath does not select the run's hooks"
         raise Invalid(message)
     try:
-        probe(["tbhbdev", "alpha", "identity", "trailer", "--dry-run"])
+        probe([home.program(), "alpha", "identity", "trailer", "--dry-run"])
     except subprocess.CalledProcessError:
         message = (
             "tbhbdev alpha identity trailer --dry-run failed in the run environment"

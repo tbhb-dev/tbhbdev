@@ -60,9 +60,9 @@ import sys
 payload = sys.stdin.buffer.read()
 run_env = {run_env!r}
 status = 0
-if shutil.which("tbhbdev"):
+{program_check}
     status = subprocess.run(
-        ["tbhbdev", "alpha", "pre-push-guard", *sys.argv[1:]],
+        [{command}, "alpha", "pre-push-guard", *sys.argv[1:]],
         input=payload, env=os.environ | run_env, check=False,
     ).returncode
 else:
@@ -86,10 +86,31 @@ sys.exit(status)
 """
 
 
-def pre_push_shim(python: PurePath, pattern: str, run_env: Mapping[str, str]) -> str:
+def pre_push_shim(
+    python: PurePath,
+    pattern: str,
+    run_env: Mapping[str, str],
+    *,
+    program: str = "tbhbdev",
+) -> str:
     """Render the pre-push guard and its chained prek hook."""
+    command = '"tbhbdev"'
+    program_check = 'if shutil.which("tbhbdev"):'
+    if program != "tbhbdev":
+        command = "program"
+        program_check = (
+            f"program = {program!r}\n"
+            "program = program if os.access(program, os.X_OK) "
+            'else shutil.which("tbhbdev")\n'
+            "if program:"
+        )
     return PRE_PUSH_SHIM.format(
-        python=python, mark=SHIM_MARK, pattern=pattern, run_env=dict(run_env)
+        python=python,
+        mark=SHIM_MARK,
+        pattern=pattern,
+        run_env=dict(run_env),
+        program_check=program_check,
+        command=command,
     )
 
 

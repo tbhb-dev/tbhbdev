@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import os
+import shlex
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -12,6 +14,7 @@ import pytest
 from agent_host_example import (
     HostGitOptions,
     commit,
+    constant,
     git,
     repository,
     run_request,
@@ -22,9 +25,89 @@ from tbhbdev.alpha.agent import (
     worktree_hooks,
 )
 from tbhbdev.alpha.agent.model import Invalid
-from tbhbdev.alpha.identity.commit import policy as identity_commit_policy
-from tbhbdev.alpha.install import scripts as git_templates
-from tbhbdev.alpha.repo import TBHB_DEV_ORIGIN
+
+IDENTITY_HOOKS = (
+    ("prepare-commit-msg", "trailer"),
+    ("commit-msg", "check"),
+    ("post-commit", "consume"),
+)
+PATH_IDENTITY_HOOK = """#!/bin/sh
+# tbhbdev alpha agent identity hook (tbhbdev alpha install)
+export TBHBDEV_REQUIRE_IDENTITY=1
+if ! command -v tbhbdev >/dev/null 2>&1; then
+  echo "{hook}: tbhbdev is required on PATH for commit identity" >&2
+  exit 1
+fi
+tbhbdev alpha identity {verb} "$@" || exit $?
+exec "$(dirname "$0")/{hook}.prek" "$@"
+"""
+PREK_HOOK = """#!/bin/sh
+[ -f .pre-commit-config.yaml ] || [ -f prek.toml ] || exit 0
+hooks=$(/example/prek list --hook-stage {stage}) || exit $?
+[ -n "$hooks" ] || exit 0
+exec /example/prek hook-impl --hook-type {stage} -- "$@"
+"""
+PATH_PRE_PUSH_HOOK = """#!{python}
+# tbhbdev alpha agent identity hook (tbhbdev alpha install)
+import os
+import pathlib
+import re
+import shutil
+import subprocess
+import sys
+
+payload = sys.stdin.buffer.read()
+run_env = {run_env!r}
+status = 0
+if shutil.which("tbhbdev"):
+    status = subprocess.run(
+        ["tbhbdev", "alpha", "pre-push-guard", *sys.argv[1:]],
+        input=payload, env=os.environ | run_env, check=False,
+    ).returncode
+else:
+    target = sys.argv[2].strip() if len(sys.argv) > 2 else ""
+    if not target:
+        print("pre-push: cannot determine the push destination", file=sys.stderr)
+    org_target = re.fullmatch({pattern!r}, target, re.IGNORECASE | re.ASCII)
+    if not target or run_env or org_target:
+        print("pre-push: tbhbdev is not on PATH; push refused", file=sys.stderr)
+        print(
+            "pre-push: install tbhbdev on PATH and run "
+            "tbhbdev alpha install",
+            file=sys.stderr,
+        )
+        status = 1
+next_hook = pathlib.Path(__file__).with_name("pre-push.prek")
+if next_hook.is_file():
+    result = subprocess.run([str(next_hook), *sys.argv[1:]], input=payload, check=False)
+    status = status or result.returncode
+sys.exit(status)
+"""
+REFERENCE_TRANSACTION_HOOK = r"""#!/bin/sh
+[ "$1" = prepared ] || exit 0
+branch=refs/heads/agent/example
+start=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+start_ref=''
+while read -r _old new ref; do
+  case "$ref" in
+    "$branch")
+      case "$new" in
+        *[!0]*)
+          if [ -z "$start_ref" ] && ! git merge-base --is-ancestor "$start" "$new"; then
+            printf 'reference-transaction: %s must descend from %s\n' \
+              "$branch" "$start" >&2
+            exit 1
+          fi
+          ;;
+      esac
+      ;;
+    refs/heads/*)
+      printf 'reference-transaction: %s may only update %s\n' "$ref" "$branch" >&2
+      exit 1
+      ;;
+  esac
+done
+"""
 
 
 def test_hook_installation_is_repeatable_private_and_read_only(
@@ -58,32 +141,130 @@ def test_hook_installation_is_repeatable_private_and_read_only(
         "post-commit.prek",
     }
     assert all(p.stat().st_mode & 0o777 == 0o555 for p in hooks.iterdir())
-    for name, verb in git_templates.IDENTITY_HOOKS:
-        assert (hooks / name).read_text() == worktree_hooks.RUN_IDENTITY_SHIM.format(
-            mark=git_templates.SHIM_MARK,
-            verb=verb,
-            hook=name,
-            run_env=identity_commit_policy.RUN_HOOK_ENV,
+
+
+def test_unshipped_run_preserves_hook_text(tmp_path: Path) -> None:
+    (tmp_path / ".git").mkdir()
+    worktree_hooks.install_hooks(tmp_path, "example", "a" * 40)
+    hooks = tmp_path / ".git/hooks"
+    for name, verb in IDENTITY_HOOKS:
+        assert (hooks / name).read_text() == PATH_IDENTITY_HOOK.format(
+            verb=verb, hook=name
         )
     for name in (
         "pre-commit",
         "pre-push",
-        *(p[0] for p in git_templates.IDENTITY_HOOKS),
+        *(name for name, _ in IDENTITY_HOOKS),
     ):
         destination = name if name == "pre-commit" else f"{name}.prek"
-        assert (hooks / destination).read_text() == worktree_hooks.RUN_PREK_SHIM.format(
-            prek="/example/prek", stage=name
-        )
-    assert (hooks / "pre-push").read_text() == git_templates.pre_push_shim(
-        Path(sys.base_prefix, "bin", "python3"),
-        TBHB_DEV_ORIGIN.pattern,
-        {
+        assert (hooks / destination).read_text() == PREK_HOOK.format(stage=name)
+    assert (hooks / "pre-push").read_text() == PATH_PRE_PUSH_HOOK.format(
+        python=Path(sys.base_prefix, "bin", "python3"),
+        run_env={
             "TBHBDEV_RUN_NAME": "example",
             "TBHBDEV_RUN_START_REF": "",
             "TBHBDEV_RUN_START_TIP": "a" * 40,
             "TBHBDEV_RUN_LOG": str(tmp_path / "state/tbhbdev/agent-runs/example.log"),
         },
+        pattern=(
+            r"[\s]*((https|ssh|git\+ssh)://([^@/\s]+@)?(ssh\.)?github\.com(:[0-9]+)?/"
+            r"|[^@/:\s]+@github\.com:)tbhb-dev/[^/\s]+/?[\s]*"
+        ),
     )
+    assert (hooks / "reference-transaction").read_text() == REFERENCE_TRANSACTION_HOOK
+
+
+def patch_shipped_program(path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    bundle = path / "state/agent-runs/n.cli"
+    monkeypatch.setattr(
+        "tbhbdev.alpha.agent.bundle.home.module_file",
+        constant(str(bundle / "lib/tbhbdev/__init__.py")),
+    )
+    return bundle / "bin/tbhbdev"
+
+
+@pytest.fixture
+def shipped_program(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    return patch_shipped_program(tmp_path / "with space", monkeypatch)
+
+
+def test_shipped_run_hook_text(tmp_path: Path, shipped_program: Path) -> None:
+    (tmp_path / ".git").mkdir()
+    worktree_hooks.install_hooks(tmp_path, "example", "a" * 40)
+    hooks = tmp_path / ".git/hooks"
+    for name, verb in IDENTITY_HOOKS:
+        text = (hooks / name).read_text()
+        assert f"program={shlex.quote(str(shipped_program))}\n" in text
+        assert "command -v tbhbdev" in text
+        assert f'"$program" alpha identity {verb} "$@"' in text
+    pre_push = (hooks / "pre-push").read_text()
+    assert f"program = {str(shipped_program)!r}\n" in pre_push
+    assert 'os.access(program, os.X_OK) else shutil.which("tbhbdev")' in pre_push
+
+
+@pytest.mark.parametrize(
+    ("name", "refusal"),
+    [
+        ("prepare-commit-msg", "tbhbdev is required on PATH for commit identity"),
+        ("pre-push", "tbhbdev is not on PATH; push refused"),
+    ],
+)
+def test_shipped_hook_prefers_bundle_then_falls_back_or_refuses(
+    tmp_path: Path, shipped_program: Path, name: str, refusal: str
+) -> None:
+    (tmp_path / ".git").mkdir()
+    worktree_hooks.install_hooks(tmp_path, "example", "a" * 40)
+    path_bin = tmp_path / "bin"
+    path_bin.mkdir()
+    dirname = shutil.which("dirname")
+    assert dirname is not None
+    (path_bin / "dirname").symlink_to(dirname)
+    path_program = path_bin / "tbhbdev"
+    shipped_program.parent.mkdir(parents=True)
+    for program, marker in ((shipped_program, "bundle"), (path_program, "path")):
+        program.write_text(f'#!/bin/sh\nprintf "%s\\n" {marker} > "$HOOK_MARKER"\n')
+        program.chmod(0o755)
+    marker_file = tmp_path / "marker"
+    hook = tmp_path / ".git/hooks" / name
+    # The Bazel Python interpreter path can exceed the shebang length limit.
+    command = [sys.executable, hook] if name == "pre-push" else [hook]
+    env = {"PATH": str(path_bin), "HOOK_MARKER": str(marker_file)}
+    for program, marker in ((shipped_program, "bundle"), (path_program, "path")):
+        result = subprocess.run(
+            command, input="", capture_output=True, text=True, env=env, check=False
+        )
+        assert result.returncode == 0, result.stderr
+        assert marker_file.read_text() == f"{marker}\n"
+        marker_file.unlink()
+        program.unlink()
+    result = subprocess.run(
+        command, input="", capture_output=True, text=True, env=env, check=False
+    )
+    assert result.returncode == 1
+    assert refusal in result.stderr
+    assert not marker_file.exists()
+
+
+@pytest.mark.parametrize("shipped", [False, True])
+def test_run_hook_probe_uses_run_program(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, shipped: bool
+) -> None:
+    program = "tbhbdev"
+    if shipped:
+        program = str(patch_shipped_program(tmp_path, monkeypatch))
+    hooks = tmp_path / ".git/hooks"
+    calls: list[list[str]] = []
+
+    def probe(command: list[str], **_options: Unpack[HostGitOptions]) -> str:
+        calls.append(command)
+        return str(hooks)
+
+    monkeypatch.setattr(subprocess, "check_output", probe)
+    worktree_hooks.verify_run_hooks(tmp_path, {})
+    assert calls == [
+        ["git", "rev-parse", "--path-format=absolute", "--git-path", "hooks"],
+        [program, "alpha", "identity", "trailer", "--dry-run"],
+    ]
 
 
 @pytest.mark.parametrize(
