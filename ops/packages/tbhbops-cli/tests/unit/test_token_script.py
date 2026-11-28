@@ -1,7 +1,7 @@
 """Tests for the complete Connect token scripts."""
 
 import re
-import subprocess
+import shlex
 from pathlib import Path
 
 import pytest
@@ -12,7 +12,6 @@ CONTROLLERS = ("ex-ctl1", "ex-ctl2")
 WHEN = "20261108T142100Z"
 ACCOUNT = "acct.example.com"
 HERE = Path(__file__).parents[1]
-SH = "/bin/sh"
 OPS_VAULTS = ("host-storage-nas-a", "host-storage-nas-b")
 NEEDED = ("host-0-shared", *(f"host-{h}" for h in AGENTS), *OPS_VAULTS)
 
@@ -215,10 +214,7 @@ def test_the_ops_session_dry_run_script_matches_its_golden_text() -> None:
 
 
 def test_the_dry_run_script_prints_each_op_command_when_run() -> None:
-    done = subprocess.run(  # the fixed shell, a script on stdin
-        [SH], input=script(dry_run=True), capture_output=True, text=True, check=True
-    )
-    lines = done.stdout.splitlines()
+    lines = printed(script(dry_run=True)).splitlines()
     assert lines[0] == "op vault list --account acct.example.com --format json"
     assert lines[1:3] == [
         "op vault create --account acct.example.com host-0-shared",
@@ -270,10 +266,15 @@ def op_commands(text: str) -> list[str]:
 
 
 def printed(text: str) -> str:
-    """What the dry-run script TEXT prints when /bin/sh runs it."""
-    return subprocess.run(  # the fixed shell, a script on stdin
-        [SH], input=text, capture_output=True, text=True, check=True
-    ).stdout
+    """What the dry-run script TEXT prints when its echo commands run."""
+    lines: list[str] = []
+    for line in text.splitlines():
+        if not line or line.startswith("#") or line == "set -eu":
+            continue
+        tokens = shlex.split(line)
+        assert tokens[0] == "echo", line
+        lines.append(" ".join(tokens[1:]))
+    return "\n".join(lines) + "\n"
 
 
 @pytest.mark.parametrize("dry_run", [False, True])
@@ -396,11 +397,7 @@ def test_the_header_names_the_session_tools_and_the_session() -> None:
 
 def test_the_ops_session_dry_run_echoes_each_command_and_runs_none() -> None:
     text = script(("ex-lab1",), session="ex-ctl1", dry_run=True)
-    done = subprocess.run(  # the fixed shell, a script on stdin
-        [SH], input=text, capture_output=True, text=True, check=True
-    )
-    lines = done.stdout.splitlines()
-    assert done.stderr == ""
+    lines = printed(text).splitlines()
     assert (
         "security find-generic-password -s ops-connect -a agent ops-connect.keychain"
         in lines

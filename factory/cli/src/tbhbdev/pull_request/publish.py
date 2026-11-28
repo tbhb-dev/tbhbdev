@@ -2,8 +2,6 @@
 # Copyright Tony Burns
 """Scan pull request text, create the pull request, and record its opener."""
 
-from __future__ import annotations
-
 import sys
 from typing import TYPE_CHECKING
 

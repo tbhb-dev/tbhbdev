@@ -1,7 +1,5 @@
 """Clean up ended runs' records, Bazel servers, outputs, and checkouts."""
 
-from __future__ import annotations
-
 import argparse
 import fcntl
 import json

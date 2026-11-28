@@ -3,8 +3,6 @@
 
 """Record Codex session and edit hook events."""
 
-from __future__ import annotations
-
 from dataclasses import replace
 from pathlib import Path
 lazy from collections.abc import Mapping

@@ -3,8 +3,6 @@
 
 """Stamp and validate commit messages from the Git hooks."""
 
-from __future__ import annotations
-
 import sys
 from pathlib import Path
 lazy from collections.abc import Mapping

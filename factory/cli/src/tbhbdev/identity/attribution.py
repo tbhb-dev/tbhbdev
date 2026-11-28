@@ -3,8 +3,6 @@
 
 """Select the active harness and resolve its committing identity."""
 
-from __future__ import annotations
-
 lazy from collections.abc import Mapping
 
 from tbhbdev.identity.antigravity.session import agy_committer

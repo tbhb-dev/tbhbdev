@@ -1,7 +1,5 @@
 """Decide how to interpret and act on run state."""
 
-from __future__ import annotations
-
 from tbhbdev.alpha.agent.model import Invalid
 
 

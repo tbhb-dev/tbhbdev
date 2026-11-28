@@ -3,8 +3,6 @@
 
 """Hash session IDs and read values from identity records."""
 
-from __future__ import annotations
-
 import hashlib
 import json
 import re

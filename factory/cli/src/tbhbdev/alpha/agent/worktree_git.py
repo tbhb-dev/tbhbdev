@@ -1,7 +1,5 @@
 """Run Git with host-controlled options during clone preparation."""
 
-from __future__ import annotations
-
 import os
 import subprocess  # nosec B404
 from functools import partial

@@ -1,7 +1,5 @@
 """Read the host configuration and request before starting a run."""
 
-from __future__ import annotations
-
 import sys
 import time
 from pathlib import Path

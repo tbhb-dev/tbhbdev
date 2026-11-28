@@ -1,7 +1,5 @@
 """Record once per tool kind which build served a hook in a launch run."""
 
-from __future__ import annotations
-
 import os
 import re
 from contextlib import suppress
