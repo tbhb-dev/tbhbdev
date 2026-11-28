@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+"""Goal-function tree checks: CUE schemas for the tree data and a lint, as a test."""
+
+module(
+    name = "tbhb_rules_gft",
+    version = "0.0.0",
+    bazel_compatibility = [">=9.0.0"],
+)
+
+bazel_dep(name = "bazel_skylib", version = "1.9.2")
+bazel_dep(name = "platforms", version = "1.1.0")
+bazel_dep(name = "rules_shell", version = "0.6.1")
+bazel_dep(name = "tbhb_rules")
+local_path_override(
+    module_name = "tbhb_rules",
+    path = "../..",
+)
+
+# The pinned CUE checks each data file against its schema. The lint itself
+# runs on the pinned Python of tbhb_rules, with no packages.
+tools = use_extension("@tbhb_rules//pins:extensions.bzl", "tools")
+use_repo(tools, "tbhb_rules_cue")
+
+runtime = use_extension("@tbhb_rules//runtime:extensions.bzl", "runtime")
+use_repo(runtime, "tbhb_rules_python_runtime")
+
+# ruff_test, pyrefly_test, pytest_test and the ruff formatter, for this
+# module's own Python (private/*.py). Inside this repository it is the
+# sibling module.
+bazel_dep(name = "tbhb_rules_python", version = "0.0.0")
+local_path_override(
+    module_name = "tbhb_rules_python",
+    path = "../../python",
+)
+
+bazel_dep(name = "buildifier_prebuilt", version = "10.1.0", dev_dependency = True)
+
+# The gates check this module's Python from its own project: pyproject.toml
+# and uv.lock here, used only when this module is the root.
+python = use_extension("@tbhb_rules_python//:extensions.bzl", "python", dev_dependency = True)
+python.project()
