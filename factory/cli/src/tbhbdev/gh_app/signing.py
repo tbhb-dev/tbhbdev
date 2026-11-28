@@ -10,10 +10,10 @@ from cryptography.exceptions import UnsupportedAlgorithm
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
-from tbhbdev.alpha.gh_app_runtime import GhAppError, fill
+from tbhbdev.gh_app.runtime import GhAppError, fill
 
 if TYPE_CHECKING:
-    from tbhbdev.alpha.gh_app_runtime import Env
+    from tbhbdev.gh_app.runtime import Env
 
 PEM_PATTERN = re.compile(
     r"-----BEGIN ([A-Z0-9 ]+)-----(.*?)-----END \1-----", re.DOTALL

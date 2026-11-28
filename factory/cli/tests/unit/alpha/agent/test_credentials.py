@@ -9,9 +9,10 @@ import agent_host_example as ex
 import pytest
 
 from tbhbdev import secrets
-from tbhbdev.alpha import gh_app_api, gh_app_runtime
 from tbhbdev.alpha.agent import credentials
 from tbhbdev.alpha.agent.model import Invalid
+from tbhbdev.gh_app import api as gh_app_api
+from tbhbdev.gh_app import runtime as gh_app_runtime
 
 if TYPE_CHECKING:
     from pathlib import Path

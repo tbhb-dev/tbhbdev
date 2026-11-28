@@ -1,0 +1,121 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("//factory/cli:python.bzl", "cli_py_library")
+load("//factory/cli/tests:pytest.bzl", "cli_py_test")
+
+package(default_testonly = True)
+
+filegroup(
+    name = "package_files",
+    testonly = False,
+    srcs = glob(["*.py"]),
+    visibility = ["//factory/cli/tests:__pkg__"],
+)
+
+cli_py_library(
+    name = "fakes",
+    srcs = ["fakes.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli/tests:__subpackages__"],
+    deps = [
+        "//factory/cli/src/tbhbdev:secrets",
+        "//factory/cli/src/tbhbdev/gh_app:command",
+        "//factory/cli/src/tbhbdev/gh_app:runtime",
+        "@cli_pip//httpx2",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_library(
+    name = "conftest",
+    testonly = True,
+    srcs = ["conftest.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli/tests:__subpackages__"],
+    deps = [
+        ":fakes",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_api",
+    srcs = ["test_api.py"],
+    imports = ["../.."],
+    deps = [
+        ":conftest",
+        ":fakes",
+        "//factory/cli/src/tbhbdev/gh_app:api",
+        "//factory/cli/src/tbhbdev/gh_app:runtime",
+        "//factory/cli/src/tbhbdev/gh_app:signing",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//certifi",
+        "@cli_pip//cryptography",
+        "@cli_pip//httpx2",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_command",
+    srcs = ["test_command.py"],
+    imports = ["../.."],
+    deps = [
+        ":conftest",
+        ":fakes",
+        "//factory/cli/src/tbhbdev:secrets",
+        "//factory/cli/src/tbhbdev/gh_app:api",
+        "//factory/cli/src/tbhbdev/gh_app:args",
+        "//factory/cli/src/tbhbdev/gh_app:command",
+        "//factory/cli/src/tbhbdev/gh_app:runtime",
+        "//factory/cli/src/tbhbdev/gh_app:signing",
+        "//factory/cli/src/tbhbdev/gh_app:state",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//httpx2",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_runtime",
+    srcs = ["test_runtime.py"],
+    imports = ["../.."],
+    deps = [
+        ":conftest",
+        "//factory/cli/src/tbhbdev:secrets",
+        "//factory/cli/src/tbhbdev/alpha/agent:host_tools",
+        "//factory/cli/src/tbhbdev/gh_app:runtime",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_signing",
+    srcs = ["test_signing.py"],
+    imports = ["../.."],
+    deps = [
+        ":conftest",
+        ":fakes",
+        "//factory/cli/src/tbhbdev/alpha/agent:host_tools",
+        "//factory/cli/src/tbhbdev/gh_app:runtime",
+        "//factory/cli/src/tbhbdev/gh_app:signing",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_state",
+    srcs = ["test_state.py"],
+    imports = ["../.."],
+    deps = [
+        ":conftest",
+        ":fakes",
+        "//factory/cli/src/tbhbdev/gh_app:args",
+        "//factory/cli/src/tbhbdev/gh_app:state",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
