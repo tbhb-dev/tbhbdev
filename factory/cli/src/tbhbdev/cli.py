@@ -8,6 +8,7 @@ lazily so invoking one tool or `--help`/`--version` does not load the rest.
 
 from __future__ import annotations
 
+import os
 import sys
 lazy from collections.abc import Mapping, MutableMapping, Sequence
 
@@ -22,7 +23,11 @@ lazy from tbhbdev import (
 )
 lazy from tbhbdev.admin import command as admin_command
 lazy from tbhbdev.alpha import command as alpha_command
+lazy from tbhbdev.alpha.agent.bundle import stamp
 lazy from tbhbdev.analytics import command as analytics_command
+
+_RUN_LOG_ENV = "TBHBDEV_RUN_LOG"
+_RUN_STAMP_DIR_ENV = "TBHBDEV_RUN_STAMP_DIR"
 
 Tool = Command
 
@@ -50,6 +55,8 @@ def usage(tools: Mapping[str, Tool]) -> str:
 def main(argv: Sequence[str] | None = None) -> int:
     """Run the tool argv names, passing it the rest of argv."""
     args = list(sys.argv[1:] if argv is None else argv)
+    if os.environ.get(_RUN_LOG_ENV) and os.environ.get(_RUN_STAMP_DIR_ENV):
+        stamp.record(args)
     if args and args[0] in {"-V", "--version"}:
         sys.stdout.write(version.line() + "\n")
         return 0

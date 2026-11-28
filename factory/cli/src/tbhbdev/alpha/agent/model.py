@@ -174,6 +174,7 @@ class RunPaths:
     codex_home: str
     audit_dir: str
     signing_socket: str | None = None
+    run_log: str | None = None
 
 
 @dataclass(frozen=True)

@@ -190,6 +190,7 @@ def test_prepare_uses_one_worktree_and_private_destinations(
     assert result.paths.tmpdir == str(run.tmpdir)
     assert result.paths.codex_home == host_paths.planned_paths(run).codex_home
     assert result.paths.signing_socket is None
+    assert result.paths.run_log == str(run.files.path("log"))
     assert result.paths.audit_dir == str(run.home / run.settings.sandbox.audit_dir)
     assert Path(result.paths.audit_dir).is_dir()
     assert result.auth_before == ("example-auth" if harness is Harness.CODEX else None)
