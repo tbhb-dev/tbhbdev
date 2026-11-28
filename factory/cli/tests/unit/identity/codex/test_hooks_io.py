@@ -3,8 +3,6 @@
 
 """Tests for identity codex hooks."""
 
-from __future__ import annotations
-
 import json
 import subprocess
 from typing import cast

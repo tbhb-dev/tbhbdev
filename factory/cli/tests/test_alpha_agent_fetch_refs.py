@@ -1,7 +1,5 @@
 """Named refs are checked before transport and again at the host boundary."""
 
-from __future__ import annotations
-
 import dataclasses
 import json
 from typing import TYPE_CHECKING

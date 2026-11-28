@@ -1,7 +1,5 @@
 """Test coordinator launch decisions with literal values."""
 
-from __future__ import annotations
-
 import dataclasses
 
 import pytest

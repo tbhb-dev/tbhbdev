@@ -3,8 +3,6 @@
 
 """Tests for identity documents staging."""
 
-from __future__ import annotations
-
 import subprocess
 lazy from pathlib import Path
 

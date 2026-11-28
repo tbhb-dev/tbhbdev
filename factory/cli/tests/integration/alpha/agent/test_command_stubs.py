@@ -1,7 +1,5 @@
 """The public CLI dispatches both bundle commands."""
 
-from __future__ import annotations
-
 from typing import TYPE_CHECKING
 
 import pytest

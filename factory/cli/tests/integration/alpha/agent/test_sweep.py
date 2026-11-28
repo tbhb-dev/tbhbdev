@@ -1,7 +1,5 @@
 """Exercise run-end checkout sweep rules with real temporary Git repositories."""
 
-from __future__ import annotations
-
 import fcntl
 import json
 import os

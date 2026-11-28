@@ -1,7 +1,5 @@
 """Tests for `tbhbdev --version` and the build identity it reports."""
 
-from __future__ import annotations
-
 import json
 import sys
 from importlib import metadata

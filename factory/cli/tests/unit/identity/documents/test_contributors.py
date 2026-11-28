@@ -4,8 +4,6 @@
 
 """Tests for identity documents contributors."""
 
-from __future__ import annotations
-
 from unit.identity.identity_examples import (
     AT1,
     AT2,

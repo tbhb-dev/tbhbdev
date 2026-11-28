@@ -1,7 +1,5 @@
 """Agent send failures through the CLI."""
 
-from __future__ import annotations
-
 import asyncio
 import io
 import sys
