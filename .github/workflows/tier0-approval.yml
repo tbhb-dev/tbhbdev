@@ -10,7 +10,7 @@ name: tier0-approval
 # effect only after it lands there, and it never checks out or runs code from
 # the pull request. The module reads the pull request through the API.
 on:
-  workflow_run:
+  workflow_run:  # zizmor: ignore[dangerous-triggers] -- default-branch code, read-only token
     workflows: [ci]
     types: [completed]
 
