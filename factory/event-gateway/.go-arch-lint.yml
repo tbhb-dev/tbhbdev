@@ -12,6 +12,7 @@ allow:
 
 components:
   cmd: {in: cmd/*}
+  compact: {in: internal/compact}
   deploy: {in: deploy}
   devserver: {in: internal/devserver}
   eventfields: {in: internal/eventfields}
@@ -39,6 +40,8 @@ vendors:
       - google.golang.org/protobuf/proto
 
 deps:
+  compact:
+    mayDependOn: [compact]
   devserver:
     mayDependOn: [devserver]
     canUse: [temporal]
