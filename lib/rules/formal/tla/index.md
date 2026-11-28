@@ -1,3 +1,3 @@
 # TLA+ model checks
 
-* [TLA+ model checks](README.md) - Run the TLC model checker on a TLA+ specification as a Bazel test.
+* [TLA+ model checks](README.md) - Run the TLA+ model checker on a specification as a Bazel test.
