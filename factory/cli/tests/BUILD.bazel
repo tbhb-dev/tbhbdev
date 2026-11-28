@@ -1300,7 +1300,6 @@ cli_py_test(
     deps = [
         ":agent_host_example",
         ":conftest",
-        ":stub_fixtures",
         "//factory/cli/src/tbhbdev:secrets",
         "//factory/cli/src/tbhbdev/alpha/agent:credentials",
         "@cli_pip//cryptography",
@@ -1571,7 +1570,7 @@ cli_py_test(
     deps = [
         ":conftest",
         ":stub_fixtures",
-        "//factory/cli/src/tbhbdev:secrets_token",
+        "//factory/cli/src/tbhbdev:secrets",
         "@cli_pip//pytest",
     ],
 )
