@@ -8,29 +8,14 @@ if TYPE_CHECKING:
 
 type _Kind = Literal["done", "wait", "needs_model", "requeue"]
 type _Event = dict[str, str | int]
-
-
-class QueueEntry(TypedDict):
-    """The merge queue entry of a pull request."""
-
-    position: int
-    state: str
-
-
-class QueueView(TypedDict):
-    """The pull request object of the merge queue read."""
-
-    state: str
-    merged: bool
-    headRefOid: str  # noqa: V107 -- GraphQL key read by subscript.
-    mergeQueueEntry: QueueEntry | None  # noqa: V107 -- GraphQL key read by subscript.
+type _Json = dict[str, object]
 
 
 class Recorded(TypedDict, total=False):
     """The loop state keys this module reads."""
 
     head: str
-    ejected: int  # noqa: V107 -- loop state key read by get.
+    ejected: int
     ejections: int
     requeue: str
     history: list[_Event]
@@ -50,28 +35,29 @@ def _iso(now: datetime) -> str:
     return now.isoformat(timespec="seconds")
 
 
-def queue_step(view: QueueView | None, recorded: Recorded, now: datetime) -> QueueStep:
+def queue_step(view: _Json | None, recorded: Recorded, now: datetime) -> QueueStep:
     """Read the merge queue state of a queued pull request."""
     if view is None:
         head = recorded.get("head", "")[:8]
         return QueueStep("needs_model", f"merge queue read failed at {head}", {}, ())
-    head = view["headRefOid"][:8]
+    head = str(view["headRefOid"])[:8]
     if view["merged"] or view["state"] == "MERGED":
         return QueueStep("done", f"state=MERGED head={head}", {"done": 1}, ())
     if view["state"] != "OPEN":
         return QueueStep("done", f"state={view['state']} head={head}", {"done": 1}, ())
     entry = view["mergeQueueEntry"]
-    if entry:
+    ejected = recorded.get("ejected")
+    if isinstance(entry, dict):
         reason = (
             f"in the merge queue at {head} "
             f"(position {entry['position']}, {entry['state']})"
         )
-        removes = ("ejected",) if recorded.get("ejected") else ()
+        removes = ("ejected",) if ejected else ()
         return QueueStep("wait", reason, {}, removes)
 
     ejections = recorded.get("ejections", 0)
     updates: dict[str, object] = {}
-    if not recorded.get("ejected"):
+    if not ejected:
         ejections += 1
         updates = {"ejected": 1, "ejected_at": _iso(now), "ejections": ejections}
     requeue = recorded.get("requeue")

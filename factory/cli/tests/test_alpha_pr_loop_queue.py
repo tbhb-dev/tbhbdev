@@ -7,15 +7,15 @@ from tbhbdev.alpha import pr_loop_queue as queue
 HEAD = "abcd1234abcd1234"
 NOW = datetime(2026, 11, 28, 12, 30, 45, 999, tzinfo=UTC)
 NOW_ISO = "2026-11-28T12:30:45+00:00"
-ENTRY = queue.QueueEntry(position=2, state="QUEUED")
+ENTRY: dict[str, object] = {"position": 2, "state": "QUEUED"}
 
 
 def _view(
     *,
     state: str = "OPEN",
     merged: bool = False,
-    entry: queue.QueueEntry | None = None,
-) -> queue.QueueView:
+    entry: dict[str, object] | None = None,
+) -> dict[str, object]:
     return {
         "state": state,
         "merged": merged,
