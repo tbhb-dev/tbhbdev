@@ -20,6 +20,24 @@ if TYPE_CHECKING:
     from tbhbdev.alpha.agent.driver.decisions.metadata import Run
     from tbhbdev.alpha.agent.model import Host, Os, Settings
 
+type Probe = tuple[limits.AdmissionReading | None, limits.Decision]
+type UsableEntry = tuple[float, Host, str, limits.AdmissionReading]
+
+
+class RefusalError(Invalid):
+    """A host-probe refusal carrying its structured reason and judged numbers."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        reason: limits.Reason,
+        reading: limits.AdmissionReading | None,
+    ) -> None:
+        super().__init__(message)
+        self.reason = reason
+        self.reading = reading
+
 
 def read_limits(
     settings: Settings,
@@ -28,7 +46,7 @@ def read_limits(
     *,
     ignore: bool,
     timeout: float,
-) -> tuple[limits.Reading | str, bool, str]:
+) -> Probe:
     """Heal if needed, then read and judge the host's limits in one SSH call."""
     if host.max_concurrent_runs == 0:
         message = f"{host.name}: max_concurrent_runs is 0"
@@ -38,22 +56,34 @@ def read_limits(
         mismatch, error = failed
         cause = f"heal failed: {error}"
         detail = f"{mismatch}; {cause}" if mismatch else cause
-        return cause, True, f"{host.name}: {detail}"
+        return None, limits.Decision(
+            refuse=True, message=f"{host.name}: {detail}", reason="heal"
+        )
     try:
-        found, _, recent = limits.parse_probe(
+        found, held_slots, recent = limits.parse_probe(
             transport.shell(settings, host, remote_host.limits(host), timeout=timeout)
         )
     except transport.TransportError as exc:
-        found, recent = str(exc), 0
+        found, held_slots, recent = str(exc), 0, 0
     memory_mib = (
         settings.review_memory_mib
         if profile is Profile.REVIEW
         else settings.run_memory_mib
     )
-    refuse, message = limits.decide(
-        host, found, memory_mib, recent=recent, ignore=ignore
+    decision = limits.judge(host, found, memory_mib, recent=recent, ignore=ignore)
+    reading = (
+        limits.AdmissionReading(
+            found.load,
+            found.cpus,
+            found.memory_available,
+            found.pressure,
+            recent,
+            held_slots,
+        )
+        if isinstance(found, limits.Reading)
+        else None
     )
-    return found, refuse, message
+    return reading, decision
 
 
 def check_limits(
@@ -63,15 +93,16 @@ def check_limits(
     *,
     ignore: bool,
     timeout: float = 30,
-) -> None:
-    """Refuse or warn based on one host reading."""
-    _, refuse, message = read_limits(
+) -> limits.AdmissionReading | None:
+    """Refuse or warn based on one host reading, returning the parsed reading."""
+    reading, decision = read_limits(
         settings, host, profile, ignore=ignore, timeout=timeout
     )
-    if refuse:
-        raise Invalid(message)
-    if message:
-        print(message, file=sys.stderr)
+    if decision.reason is not None:
+        raise RefusalError(decision.message, reason=decision.reason, reading=reading)
+    if decision.message:
+        print(decision.message, file=sys.stderr)
+    return reading
 
 
 def usable_hosts(
@@ -81,17 +112,19 @@ def usable_hosts(
     deadline: float,
     *,
     exclude: str | None = None,
-) -> tuple[list[tuple[float, Host, str]], list[str]]:
+) -> tuple[list[UsableEntry], list[str], Probe | None]:
     """Return eligible hosts, confirmed free slots first, each by 1-minute load.
 
     The second item lists the failed heals that dropped a host, one line each.
+    The third item is the last failed heal or limits probe, if any.
 
     A host whose slot check timed out, failed, or had no time left ranks after
     every host whose slot check answered not full.
     """
-    confirmed: list[tuple[float, Host, str]] = []
-    unconfirmed: list[tuple[float, Host, str]] = []
+    confirmed: list[UsableEntry] = []
+    unconfirmed: list[UsableEntry] = []
     causes: list[str] = []
+    refusal: Probe | None = None
     profile = Profile(args.profile)
     account = args.account
     eligible = candidates(settings, system, account, exclude)
@@ -105,22 +138,24 @@ def usable_hosts(
             settings, host, probe_deadline - now, probe_deadline
         )
         if failed is not None:
-            causes.append(f"{host.name}: {failed[1]}")
+            cause = f"{host.name}: {failed[1]}"
+            causes.append(cause)
+            refusal = (
+                None,
+                limits.Decision(refuse=True, message=cause, reason="heal"),
+            )
             continue
         if (timeout := probe_deadline - time.monotonic()) <= 0:
             continue
-        found, refuse, message = read_limits(
-            settings,
-            host,
-            profile,
-            ignore=False,
-            timeout=timeout,
+        reading, decision = read_limits(
+            settings, host, profile, ignore=False, timeout=timeout
         )
-        if refuse or not isinstance(found, limits.Reading):
+        if decision.refuse or reading is None:
+            refusal = (reading, decision)
             continue
         # An older host may lack the probe until version synchronization.
         # The launch still checks capacity when it claims a slot.
-        entry = (found.load, host, message)
+        entry = (reading.load, host, decision.message, reading)
         group = unconfirmed
         slot_timeout = probe_deadline - time.monotonic()
         if slot_timeout > 0:
@@ -139,17 +174,17 @@ def usable_hosts(
         *sorted(confirmed, key=lambda entry: entry[0]),
         *sorted(unconfirmed, key=lambda entry: entry[0]),
     ]
-    return ranked, causes
+    return ranked, causes, refusal
 
 
 def select_exec_host(
     settings: Settings, args: argparse.Namespace, deadline: float
-) -> Host:
+) -> tuple[Host, limits.AdmissionReading]:
     if args.ignore_limits:
         message = "--ignore-limits requires --host"
         raise Invalid(message)
     # Reserve half the launch wait for preflight and startup on the selected host.
-    usable, causes = usable_hosts(
+    usable, causes, refusal = usable_hosts(
         settings, args.os, args, deadline - settings.launch_wait_seconds / 2
     )
     if not usable:
@@ -160,18 +195,20 @@ def select_exec_host(
                 *causes,
             ]
         )
+        if refusal is not None and refusal[1].reason is not None:
+            raise RefusalError(message, reason=refusal[1].reason, reading=refusal[0])
         raise Invalid(message)
-    _, host, message = usable[0]
+    _, host, message, reading = usable[0]
     if message:
         print(message, file=sys.stderr)
-    return host
+    return host, reading
 
 
 def check_named_host(
     settings: Settings, args: argparse.Namespace, run: Run, deadline: float
-) -> None:
+) -> limits.AdmissionReading | None:
     try:
-        check_limits(
+        return check_limits(
             settings,
             run.host,
             run.request.profile,
@@ -179,22 +216,39 @@ def check_named_host(
             timeout=deadline - time.monotonic(),
         )
     except Invalid as exc:
-        usable, _ = usable_hosts(
+        usable, _, _ = usable_hosts(
             settings, run.host.os, args, deadline, exclude=run.host.name
         )
-        names = ", ".join(host.name for _, host, _ in usable)
+        names = ", ".join(host.name for _, host, _, _ in usable)
         message = f"{exc}; available alternatives: {names or 'none'}"
+        if isinstance(exc, RefusalError):
+            raise RefusalError(message, reason=exc.reason, reading=exc.reading) from exc
         raise Invalid(message) from exc
 
 
 def launch_host(
     settings: Settings, args: argparse.Namespace, run: Run | None, deadline: float
-) -> Host:
+) -> tuple[Host, limits.AdmissionReading | None]:
     try:
         if run is None:
             return select_exec_host(settings, args, deadline)
-        check_named_host(settings, args, run, deadline)
+        reading = check_named_host(settings, args, run, deadline)
+    except RefusalError as exc:
+        numbers: dict[str, telemetry.AttributeValue] = (
+            {
+                f"tbhb.agent.host.{k}": v
+                for k, v in exc.reading.to_dict().items()
+                if v is not None
+            }
+            if exc.reading is not None
+            else {}
+        )
+        telemetry.attributes(
+            **{"tbhb.agent.outcome": "refused", "tbhb.agent.reason": exc.reason},
+            **numbers,
+        )
+        raise
     except Invalid:
         telemetry.attributes(**{"tbhb.agent.outcome": "refused"})
         raise
-    return run.host
+    return run.host, reading

@@ -6,6 +6,7 @@ import json
 from typing import TYPE_CHECKING
 
 from tbhbdev.alpha.agent.decisions import request
+from tbhbdev.alpha.agent.decisions.limits import AdmissionReading
 from tbhbdev.alpha.agent.driver.decisions.hosts import select_host
 from tbhbdev.alpha.agent.model import NAME, Invalid
 
@@ -33,6 +34,7 @@ class Run:
         self.ignore_limits = False
         self.cli_commit: str | None = None
         self.cli_sha256: str | None = None
+        self.admission: AdmissionReading | None = None
 
 
 def check_name(name: str) -> None:
@@ -53,11 +55,41 @@ def record_fields(run: Run) -> dict[str, object]:
         "ignore_limits": run.ignore_limits,
         "cli_commit": run.cli_commit,
         "cli_sha256": run.cli_sha256,
+        "admission": None if run.admission is None else run.admission.to_dict(),
     }
 
 
 def _maybe_text(value: object) -> str | None:
     return value if isinstance(value, str) else None
+
+
+def _real(value: object) -> float:
+    if isinstance(value, int | float) and not isinstance(value, bool):
+        return float(value)
+    message = "invalid admission reading"
+    raise TypeError(message)
+
+
+def _whole(value: object) -> int:
+    if type(value) is int:
+        return value
+    message = "invalid admission reading"
+    raise TypeError(message)
+
+
+def _maybe_admission(value: object) -> AdmissionReading | None:
+    if not isinstance(value, dict):
+        return None
+    data: dict[str, object] = value
+    pressure = data["pressure"]
+    return AdmissionReading(
+        _real(data["load"]),
+        _whole(data["cpus"]),
+        _whole(data["memory_available_kib"]),
+        None if pressure is None else _real(pressure),
+        _whole(data["recent_admitted"]),
+        _whole(data["held_slots"]),
+    )
 
 
 def parse_record(settings: Settings, name: str, text: str) -> Run:
@@ -74,10 +106,12 @@ def parse_record(settings: Settings, name: str, text: str) -> Run:
     ignore_limits = record.pop("ignore_limits", False)
     cli_commit = _maybe_text(record.pop("cli_commit", None))
     cli_sha256 = _maybe_text(record.pop("cli_sha256", None))
+    admission = _maybe_admission(record.pop("admission", None))
     run = request.parse(record)
     result = Run(name, host, run, started, owner)
     result.launched_by = launched_by
     result.ignore_limits = bool(ignore_limits)
     result.cli_commit = cli_commit
     result.cli_sha256 = cli_sha256
+    result.admission = admission
     return result
