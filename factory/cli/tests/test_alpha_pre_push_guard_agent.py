@@ -1,7 +1,5 @@
 """Push checks for agent-signed commits and agent-run pushes."""
 
-from __future__ import annotations
-
 import io
 import json
 import os

@@ -1,7 +1,5 @@
 """Exercise local run-end sweep rules, dry-run, isolation, and summary exit codes."""
 
-from __future__ import annotations
-
 import fcntl
 import json
 import os

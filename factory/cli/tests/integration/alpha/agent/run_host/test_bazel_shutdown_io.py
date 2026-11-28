@@ -1,7 +1,5 @@
 """Stop Bazel servers that belong to a finished run."""
 
-from __future__ import annotations
-
 import dataclasses
 import os
 import signal

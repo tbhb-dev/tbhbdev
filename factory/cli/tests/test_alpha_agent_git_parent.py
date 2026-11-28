@@ -1,7 +1,5 @@
 """Real copying clones and git plants exercise the harness parent's environment."""
 
-from __future__ import annotations
-
 import dataclasses
 import fnmatch
 import itertools

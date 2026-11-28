@@ -1,7 +1,5 @@
 """The public scan_text wrapper turns the scan's refusals into ScanRefused."""
 
-from __future__ import annotations
-
 from typing import TYPE_CHECKING
 
 import pytest

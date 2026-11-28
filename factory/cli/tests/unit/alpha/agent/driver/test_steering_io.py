@@ -1,7 +1,5 @@
 """Exercise coordinator steering through fake tools and run records."""
 
-from __future__ import annotations
-
 import base64
 from typing import TYPE_CHECKING
 

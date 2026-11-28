@@ -1,7 +1,5 @@
 """Host orchestration with fake credentials and disposable launch processes."""
 
-from __future__ import annotations
-
 from pathlib import Path
 
 import pytest

@@ -8,8 +8,6 @@ on 127.0.0.1. `plain` turns argparse color off for tests that compare help
 and usage exactly.
 """
 
-from __future__ import annotations
-
 import inspect
 import json
 import os

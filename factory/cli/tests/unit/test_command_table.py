@@ -3,8 +3,6 @@
 
 """Unit tests for the lazy command table."""
 
-from __future__ import annotations
-
 import pytest
 
 from tbhbdev.command_table import CommandTable

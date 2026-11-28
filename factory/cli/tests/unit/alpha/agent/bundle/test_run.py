@@ -1,7 +1,5 @@
 """The bundled run entry point records its build under the dispatcher's lock."""
 
-from __future__ import annotations
-
 import json
 from importlib import metadata
 from pathlib import Path

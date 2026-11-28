@@ -1,7 +1,5 @@
 """Exercise CLI import contract violations and stale exceptions."""
 
-from __future__ import annotations
-
 import shutil
 import subprocess
 import sys
