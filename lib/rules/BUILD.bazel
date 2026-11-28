@@ -72,6 +72,7 @@ _VALE_STYLES = [
         ".github/actions/affected-targets/affected_targets/decide.py",
         ".github/actions/affected-targets/affected_targets/edge.py",
         ".github/schemas/pull-request-draft.schema.json",
+        ".github/workflows/tier0-approval.yml",
         ".gitignore",
         ".vale.ini",
     ]
