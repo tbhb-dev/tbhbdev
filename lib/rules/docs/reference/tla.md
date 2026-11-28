@@ -23,15 +23,15 @@ tla_model_check_test(
 
 ## Arguments
 
-- `spec` is the root `.tla` file. `modules` lists the other `.tla` files it extends. TLC finds modules by filename, beside the specification, so the test copies every input into one scratch directory. Two inputs can't share a filename.
-- `config` is one `.cfg` file. A target checks one configuration, so a specification with many configurations has many targets.
+- `spec` is the root `.tla` file. `modules` lists the other `.tla` files it extends. TLC finds modules by filename, beside the specification. The test copies every input into one scratch directory and fails on a repeated filename.
+- `config` is one `.cfg` file. A target checks one configuration. Give each configuration of a specification its own target.
 - `expect` is `"ok"` (the default), `"invariant"` or `"property"`.
 - `violates` names the invariant or property that the counterexample must violate. The macro refuses it with `expect = "ok"`.
 - Other keywords, such as `tags` and `size`, go to the test.
 
 ## What TLC runs with
 
-TLC runs as `tlc2.TLC -deadlock -workers auto`. The `-deadlock` flag turns deadlock checking off, so a model that stops is not an error. TLC keeps its state directory under `TEST_TMPDIR` and ignores the Java option variables of the environment.
+TLC runs as `tlc2.TLC -deadlock -workers auto`. The `-deadlock` flag turns deadlock checking off, so a model that stops isn't an error. TLC keeps its state directory under `TEST_TMPDIR` and ignores the Java option variables of the environment.
 
 ## Exit codes
 
@@ -47,12 +47,12 @@ Any other exit, or a different one, fails the test. The failure prints the expec
 
 With `expect = "invariant"`, the output must also say `Invariant <name> is violated`.
 
-TLC 1.7.4 prints `Temporal properties were violated` for a temporal property and gives no name. With `expect = "property"`, the test reads the config and requires `violates` to be the sole name under `PROPERTY` or `PROPERTIES`, so exit 13 can come from that property alone. The test skips line comments (`\*`) in the config and has no support for block comments.
+TLC 1.7.4 prints `Temporal properties were violated` for a temporal property and doesn't name it. With `expect = "property"`, the test reads the config and requires `violates` to be the one name under `PROPERTY` or `PROPERTIES`. Exit 13 then comes from that property. The config reader ignores line comments (`\*`) and doesn't support block comments.
 
-A seeded configuration passes on its own counterexample and on no other. A model that violates a different invariant fails, and so does a config that lists other properties.
+A seeded configuration passes on its own counterexample, and a different violated invariant or a config that lists other properties fails the test.
 
 ## Tool pins
 
-- `pins/extensions.bzl` pins `tla2tools.jar` as an `http_file` with a Secure Hash Algorithm 256 digest, at release v1.7.4 (TLC 2.19). The jar runs on the pinned Temurin runtime that Structurizr uses, so the platforms match the runtime: Linux and macOS, on x86_64 and on arm64.
+- `pins/extensions.bzl` pins `tla2tools.jar` as an `http_file` with a Secure Hash Algorithm 256 digest, at release v1.7.4 (TLC 2.19). The jar runs on the pinned Temurin runtime that Structurizr uses, which covers Linux and macOS (x86_64 and arm64).
 - v1.7.4 is the latest stable release. The v1.8.0 prerelease is a jar that its maintainers rebuild in place, so a digest pinned to it stops matching.
 - To update the pin, download the release asset outside the source tree, compute its digest, and change the URL and digest together. Use `override_repo` on the `tools` extension to replace the `tbhb_rules_tla2tools` hub.
