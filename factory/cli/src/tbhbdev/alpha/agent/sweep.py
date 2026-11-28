@@ -430,12 +430,13 @@ def main(argv: list[str], prog: str) -> int:
         args = parser.parse_args(argv)
     except SystemExit as exc:
         return int(exc.code or 0)
+    home = Path.home()
     try:
         min_age_days = settings.bazel_base_min_age_days()
     except userconfig.ConfigError as exc:
         print(f"{prog}: {exc}", file=sys.stderr)
         return 1
-    s = _Sweeper(home := Path.home(), dry_run=args.dry_run, min_age_days=min_age_days)
+    s = _Sweeper(home, dry_run=args.dry_run, min_age_days=min_age_days)
     s.inspect_runs()
     s.sweep_bazel()
     c = sweep_checkouts(
