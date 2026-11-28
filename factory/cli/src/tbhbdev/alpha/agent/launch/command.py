@@ -13,7 +13,7 @@ from pathlib import Path
 from tbhbdev import telemetry, userconfig
 from tbhbdev.alpha.agent import cli_bundle, settings, transport
 from tbhbdev.alpha.agent.decisions import host_names, request
-from tbhbdev.alpha.agent.driver import arguments, metadata, reviews, startup
+from tbhbdev.alpha.agent.driver import arguments, hosts, metadata, reviews, startup
 from tbhbdev.alpha.agent.driver import launch as driver_launch
 from tbhbdev.alpha.agent.driver.decisions import launch as plan
 from tbhbdev.alpha.agent.driver.decisions import prompt as brief
@@ -71,6 +71,9 @@ def _execute(args: argparse.Namespace) -> int:
     bundle, run.cli_commit, digest = cli_bundle.installed()
     run.cli_sha256 = digest
     deadline = time.monotonic() + loaded.launch_wait_seconds
+    # The launch ships its own bundle, so the host is judged but never healed.
+    _, run.admission = hosts.launch_host(loaded, args, run, deadline, heal=False)
+    telemetry.attributes(**hosts.reading_attributes(run.admission))
     with metadata.launch_lock():
         if review:
             reviews.refuse_live_duplicate(loaded, run)

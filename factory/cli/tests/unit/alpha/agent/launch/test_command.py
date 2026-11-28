@@ -28,6 +28,7 @@ PROG = "tbhbdev alpha agent launch"
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
 DIGEST = "b" * 64
 BUNDLE = b"packed-cli-archive"
+QUIET = "0.5 4 33554432 16777216 100 0 - -"
 
 
 def launch_argv(prompt: Path, *extra: str, profile: str = "build") -> list[str]:
@@ -62,6 +63,7 @@ def brief(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, isolated_home: Path) 
     path.write_text("Carry out the example.\n")
     monkeypatch.setattr(agent_settings, "load", settings)
     monkeypatch.setattr(cli_bundle, "installed", lambda: (BUNDLE, COMMIT, DIGEST))
+    monkeypatch.setattr(transport, "shell", lambda *_a, **_k: QUIET)
     return path
 
 
