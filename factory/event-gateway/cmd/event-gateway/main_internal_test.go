@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -398,14 +399,7 @@ func checkServeLogs(t *testing.T, output, listen, storeDir string, withExtras bo
 		checkEqual(t, strings.Contains(output, forbidden), false)
 	}
 
-	var started struct {
-		Msg           string   `json:"msg"`
-		Listen        string   `json:"listen"`
-		SessionListen string   `json:"session_listen"`
-		ReadListen    string   `json:"read_listen"`
-		StoreDir      string   `json:"store_dir"`
-		Providers     []string `json:"providers"`
-	}
+	var started map[string]any
 
 	var accepted webhookLog
 
@@ -424,20 +418,20 @@ func checkServeLogs(t *testing.T, output, listen, storeDir string, withExtras bo
 		}
 	}
 
-	wantSession, wantProviders := "", "github"
+	wantSession, wantProviders := "", "[github]"
 	if withExtras {
-		wantSession, wantProviders = "127.0.0.1:0", "github,grafana"
+		wantSession, wantProviders = "127.0.0.1:0", "[github grafana]"
 	}
 
 	checkEqual(t, starts, 1)
-	checkEqual(t, started.Listen, listen)
-	checkEqual(t, started.ReadListen, "127.0.0.1:0")
-	checkEqual(t, started.SessionListen, wantSession)
-	checkEqual(t, started.StoreDir, storeDir)
-	checkEqual(t, strings.Join(started.Providers, ","), wantProviders)
+	checkEqual(t, started["listen"], any(listen))
+	checkEqual(t, started["read_listen"], any("127.0.0.1:0"))
+	checkEqual(t, started["session_listen"], any(wantSession))
+	checkEqual(t, started["store_dir"], any(storeDir))
+	checkEqual(t, fmt.Sprint(started["providers"]), wantProviders)
 
 	checkEqual(t, hooks, 1)
-	checkEqual(t, accepted.Provider, "github")
+	checkEqual(t, accepted.Provider, githubProvider)
 	checkEqual(t, accepted.Event, "push")
 	checkEqual(t, accepted.Delivery, "serve-test")
 	checkEqual(t, accepted.Outcome, outcomeAccepted)

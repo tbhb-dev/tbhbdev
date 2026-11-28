@@ -20,7 +20,10 @@ import (
 	"github.com/nats-io/nats.go"
 )
 
-const defaultBodyCap = 5 << 20
+const (
+	defaultBodyCap = 5 << 20
+	githubProvider = "github"
+)
 
 const (
 	webhookPath    = "/webhooks/github"
@@ -162,8 +165,8 @@ func (h *githubWebhook) receive(response http.ResponseWriter, request *http.Requ
 // ingestResult is what one POST left behind: the validated event name for
 // metrics, the delivery metadata for the log line, and the response status.
 type ingestResult struct {
-	meta      envelope
 	event     string
+	meta      envelope
 	status    int
 	duplicate bool
 }
@@ -179,7 +182,7 @@ func (h *githubWebhook) ingest(response http.ResponseWriter, request *http.Reque
 
 	var result ingestResult
 
-	result.meta.Provider, result.meta.Event, result.meta.Delivery = "github", event, delivery
+	result.meta.Provider, result.meta.Event, result.meta.Delivery = githubProvider, event, delivery
 
 	if !githubEvent.MatchString(event) {
 		event = ""
@@ -293,7 +296,7 @@ func normalizeGitHub(event, delivery string, receivedAt time.Time, body []byte, 
 
 	message := envelope{
 		Type:       "event",
-		Provider:   "github",
+		Provider:   githubProvider,
 		Event:      event,
 		Delivery:   delivery,
 		Repository: scope.Repository.FullName,

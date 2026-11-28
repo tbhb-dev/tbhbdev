@@ -401,7 +401,7 @@ func TestGitHubWebhookLogging(t *testing.T) {
 	const (
 		levelInfo = "INFO"
 		delivery  = "delivery-1"
-		body     = `{"repository":{"full_name":"example/repository"},"secret":"github-body-secret-fixture"}`
+		body      = `{"repository":{"full_name":"example/repository"},"secret":"github-body-secret-fixture"}`
 	)
 
 	var logs bytes.Buffer
@@ -446,7 +446,10 @@ func TestGitHubWebhookLogging(t *testing.T) {
 			&repo, "WARN", delivery, outcomeRejected, "body_conflict", http.StatusConflict,
 		},
 		{badSig, nil, levelInfo, sanitizedDelivery, outcomeRejected, "bad_signature", http.StatusUnauthorized},
-		{signedRequest(ctx, issuesEvent, "delivery-2", "{"), nil, levelInfo, "delivery-2", outcomeRejected, "bad_body", http.StatusBadRequest},
+		{
+			signedRequest(ctx, issuesEvent, "delivery-2", "{"),
+			nil, levelInfo, "delivery-2", outcomeRejected, "bad_body", http.StatusBadRequest,
+		},
 		{oversized, nil, levelInfo, "delivery-3", outcomeRejected, "size_cap", http.StatusRequestEntityTooLarge},
 		{
 			signedRequest(canceled, issuesEvent, "d-4", body),
@@ -464,8 +467,15 @@ func TestGitHubWebhookLogging(t *testing.T) {
 		}
 
 		checkWebhookLog(t, output, webhookLog{
-			Repository: test.repo, Level: test.level, Msg: "webhook received", Provider: "github", Event: issuesEvent,
-			Delivery: test.delivery, Outcome: test.outcome, Reason: test.reason, Status: test.status,
+			Repository: test.repo,
+			Level:      test.level,
+			Msg:        "webhook received",
+			Provider:   githubProvider,
+			Event:      issuesEvent,
+			Delivery:   test.delivery,
+			Outcome:    test.outcome,
+			Reason:     test.reason,
+			Status:     test.status,
 		})
 	}
 }

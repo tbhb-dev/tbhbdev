@@ -242,7 +242,7 @@ func (cfg *serveConfig) start(
 	handler.store = store
 	handler.telemetry = signals
 
-	providers := []string{"github"}
+	providers := []string{githubProvider}
 	if grafana != nil {
 		providers = append(providers, grafanaProvider)
 	}
