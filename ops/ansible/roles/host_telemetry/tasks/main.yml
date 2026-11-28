@@ -19,14 +19,38 @@
       http://{{ host_telemetry_otlp_service }}.{{ (host_telemetry_ts_status.stdout | from_json).MagicDNSSuffix }}:4318
   when: host_telemetry_otlp_endpoint | length == 0
 
+- name: Read the Tailscale IPv4 address for Temporal metrics
+  ansible.builtin.command:
+    argv: [tailscale, ip, "-4"]
+  register: host_telemetry_temporal_ts_ip
+  changed_when: false
+  check_mode: false
+  when:
+    - host_telemetry_scrape_temporal
+    - host_telemetry_temporal_metrics_host | length == 0
+
+- name: Set the Temporal metrics host from Tailscale
+  ansible.builtin.set_fact:
+    host_telemetry_temporal_metrics_host: "{{ host_telemetry_temporal_ts_ip.stdout | trim }}"
+  when:
+    - host_telemetry_scrape_temporal
+    - host_telemetry_temporal_metrics_host | length == 0
+
 - name: Check the settings
   ansible.builtin.assert:
     that:
       - host_telemetry_alloy_version is match('^[0-9][0-9A-Za-z.+~-]*$')
       - host_telemetry_otlp_endpoint is match('^https?://[^/\s"]+$')
+      - >-
+        not host_telemetry_scrape_temporal or
+        host_telemetry_temporal_metrics_host is match('^[A-Za-z0-9._-]+$')
+      - >-
+        not host_telemetry_scrape_temporal or
+        (host_telemetry_temporal_metrics_port | int >= 1 and
+        host_telemetry_temporal_metrics_port | int <= 65535)
     fail_msg: >-
-      host_telemetry_alloy_version must be an apt package version and host_telemetry_otlp_endpoint
-      an http or https URL without a path
+      host_telemetry_alloy_version must be an apt package version, host_telemetry_otlp_endpoint
+      an http or https URL without a path, and Temporal scrape settings must be a valid host and port
     quiet: true
 
 - name: Create the apt keyring directory
