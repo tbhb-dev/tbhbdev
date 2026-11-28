@@ -15,7 +15,7 @@ from tbhbdev.alpha.repo import git
 REFUSE = False
 RUN_LOG_ENV = "TBHBDEV_RUN_LOG"
 PREFLIGHT = "lib/rules/lint/preflight/preflight.py"
-RERUN = "; run: bazelisk run //:preflight"
+RERUN = "; CI is the full check"
 
 
 def _record_problem(sha: str, tree: str, path: Path, missing: str) -> str:
