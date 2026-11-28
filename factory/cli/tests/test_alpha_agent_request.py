@@ -1,7 +1,5 @@
 """The run request: a table over literal fields, and the JSON round trip."""
 
-from __future__ import annotations
-
 import dataclasses
 import json
 

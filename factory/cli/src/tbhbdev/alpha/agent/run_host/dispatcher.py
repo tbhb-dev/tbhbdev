@@ -1,7 +1,5 @@
 """Claim a run and record failures at the host command boundary."""
 
-from __future__ import annotations
-
 import argparse
 import signal
 import socket

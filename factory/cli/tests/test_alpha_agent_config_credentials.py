@@ -1,7 +1,5 @@
 """Agent config credential references, signing keys and the Apps."""
 
-from __future__ import annotations
-
 import copy
 from typing import cast
 

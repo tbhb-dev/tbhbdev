@@ -4,8 +4,6 @@
 
 """Tests for identity codex payload."""
 
-from __future__ import annotations
-
 import json
 
 from hypothesis import given, settings

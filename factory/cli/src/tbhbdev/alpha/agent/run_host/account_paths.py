@@ -1,7 +1,5 @@
 """Check path relationships for account configuration."""
 
-from __future__ import annotations
-
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 

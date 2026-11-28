@@ -3,8 +3,6 @@
 
 """Dispatch the identity CLI commands and report hook failures."""
 
-from __future__ import annotations
-
 import sys
 lazy import traceback
 lazy from collections.abc import Mapping

@@ -1,7 +1,5 @@
 """Exercise the host-side GitHub token refresher through Git and gh."""
 
-from __future__ import annotations
-
 import os
 import socket
 import subprocess

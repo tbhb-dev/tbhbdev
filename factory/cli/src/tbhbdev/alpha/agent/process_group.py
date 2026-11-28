@@ -1,7 +1,5 @@
 """Launch and stop only groups created by this supervisor."""
 
-from __future__ import annotations
-
 import ctypes
 import json
 import multiprocessing

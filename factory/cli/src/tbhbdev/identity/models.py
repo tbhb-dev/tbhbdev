@@ -2,8 +2,6 @@
 # Copyright Tony Burns
 """Normalize model, version, effort and surface values from known harnesses."""
 
-from __future__ import annotations
-
 import re
 from dataclasses import dataclass
 from pathlib import PurePath

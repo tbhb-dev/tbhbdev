@@ -169,3 +169,59 @@ def test_credential_helper_fails_when_token_is_missing_or_empty(
     )
     assert result.returncode != 0
     assert result.stdout == ""
+
+
+MEMORY_BLOCK = (
+    "# BEGIN host-memory-limits (managed by Ansible): this host only; "
+    "later lines win over the quarter-of-host lines above\n"
+    "build --local_resources=memory={memory}\n"
+    "build --jobs={jobs}\n"
+    "# END host-memory-limits\n"
+)
+
+
+@pytest.mark.parametrize(
+    "name", ["agent_account_bazel_memory_mb", "agent_account_bazel_jobs"]
+)
+def test_host_memory_variables_default_to_unset(name: str) -> None:
+    assert DEFAULTS[name] == ""
+    option = ARGUMENT_SPECS["argument_specs"]["main"]["options"][name]
+    assert option["default"] == ""
+
+
+def test_bazelrc_with_host_memory_limits_renders_block_after_cache_block() -> None:
+    rendered = render(
+        agent_account_home="/home/agent",
+        agent_account_bazel_remote_cache=True,
+        agent_account_bazel_memory_mb=24576,
+        agent_account_bazel_jobs=6,
+    )
+    block = MEMORY_BLOCK.format(memory=24576, jobs=6)
+    assert rendered.endswith(block)
+    assert rendered.index("--remote_retries=3") < rendered.index("BEGIN")
+
+
+def test_bazelrc_with_host_memory_limits_and_no_cache_block() -> None:
+    rendered = render(
+        agent_account_home="/home/agent",
+        agent_account_bazel_memory_mb="24576",
+        agent_account_bazel_jobs="6",
+    )
+    assert rendered == BASE_BAZELRC.format(home="/home/agent") + MEMORY_BLOCK.format(
+        memory=24576, jobs=6
+    )
+
+
+@pytest.mark.parametrize(
+    "variables",
+    [
+        {},
+        {"agent_account_bazel_memory_mb": 24576},
+        {"agent_account_bazel_jobs": 6},
+    ],
+)
+def test_bazelrc_without_both_host_memory_values_renders_no_block(
+    variables: dict[str, object],
+) -> None:
+    rendered = render(agent_account_home="/home/agent", **variables)
+    assert rendered == BASE_BAZELRC.format(home="/home/agent")

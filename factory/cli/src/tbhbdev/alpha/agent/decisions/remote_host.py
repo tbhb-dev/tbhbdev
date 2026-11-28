@@ -1,7 +1,5 @@
 """Remote agent version, admission, limits, and repository probes."""
 
-from __future__ import annotations
-
 import shlex
 from typing import TYPE_CHECKING
 

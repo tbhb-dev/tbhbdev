@@ -1,7 +1,5 @@
 """The host entry point for a bundled agent run."""
 
-from __future__ import annotations
-
 import sys
 from contextlib import suppress
 from importlib import metadata

@@ -3,8 +3,6 @@
 
 """Tests for identity receipts."""
 
-from __future__ import annotations
-
 import dataclasses
 import subprocess
 lazy from pathlib import Path

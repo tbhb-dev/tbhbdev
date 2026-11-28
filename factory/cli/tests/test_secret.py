@@ -1,7 +1,5 @@
 """Tests for `tbhbdev secret`, against a fake Connect API on 127.0.0.1."""
 
-from __future__ import annotations
-
 import io
 import sys
 from typing import TYPE_CHECKING, cast

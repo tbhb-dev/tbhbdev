@@ -4,8 +4,6 @@
 
 """Tests for identity claude transcript."""
 
-from __future__ import annotations
-
 from unit.identity.identity_examples import EARLIER, EARLIER_TS, OPUS
 
 from tbhbdev.identity.claude import transcript as claude_transcript
