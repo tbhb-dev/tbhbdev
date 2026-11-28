@@ -32,7 +32,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/alpha/identity:records",
         "//factory/cli/src/tbhbdev/alpha/identity:sessions",
         "//factory/cli/src/tbhbdev/alpha/identity/codex:hooks",
-        "//factory/cli/src/tbhbdev/alpha/install:hooks",
+        "//factory/cli/src/tbhbdev/install:hooks",
         "//factory/cli/tests:conftest",
         "//factory/cli/tests/unit/alpha/identity:conftest",
         "//factory/cli/tests/unit/alpha/identity:identity_examples",

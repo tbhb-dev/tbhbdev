@@ -54,7 +54,7 @@ cli_py_library(
     ],
     extra_deps = [
         "//factory/cli/src/tbhbdev:cli",
-        "//factory/cli/src/tbhbdev/alpha/install:command",
+        "//factory/cli/src/tbhbdev/install:command",
     ],
     imports = ["../../.."],
     visibility = ["//factory/cli/tests:__subpackages__"],

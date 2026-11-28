@@ -6,10 +6,10 @@ import os
 import sys
 from typing import TYPE_CHECKING
 
-from tbhbdev.alpha.install.git.hooks import require_git_hooks
 from tbhbdev.alpha.pull_request.publish import scan_secrets
 from tbhbdev.alpha.pull_request.repository import repo_visibility
 from tbhbdev.alpha.pull_request.tools import GH
+from tbhbdev.install.git.hooks import require_git_hooks
 from tbhbdev.merge import write
 from tbhbdev.merge.compose import build_message
 from tbhbdev.merge.github import check_repository, queue_state, verify_head

@@ -17,7 +17,7 @@ from fake_tool import pythonpath, write_fake, write_test_hooks
 import tbhbdev.alpha.pre_push_guard as pg
 from tbhbdev.alpha import gh_shim
 from tbhbdev.alpha.agent import host_tools, worktree_hooks
-from tbhbdev.alpha.install.git import shims as install
+from tbhbdev.install.git import shims as install
 
 ZERO = "0" * 40
 PRIVATE = "fixturerepo"

@@ -26,7 +26,7 @@ from tbhbdev.alpha.agent.decisions import remote_shell
 from tbhbdev.alpha.agent.driver import metadata, startup, version_heal
 from tbhbdev.alpha.agent.driver.inputs import checked_prompt
 from tbhbdev.alpha.agent.model import Invalid
-from tbhbdev.alpha.install import cli_build
+from tbhbdev.install import cli_build
 
 CONFIG = settings()
 HOST = CONFIG.hosts[0]

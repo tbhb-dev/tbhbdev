@@ -320,7 +320,6 @@ filegroup(
     ) + [
         "//factory/cli/src/tbhbdev/alpha/guard:package_files",
         "//factory/cli/src/tbhbdev/alpha/identity:package_files",
-        "//factory/cli/src/tbhbdev/alpha/install:package_files",
     ],
     visibility = ["//factory/cli:__pkg__"],
 )
@@ -373,8 +372,8 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/alpha/guard/scripts:command",
         "//factory/cli/src/tbhbdev/alpha/host:command",
         "//factory/cli/src/tbhbdev/alpha/identity:dispatcher",
-        "//factory/cli/src/tbhbdev/alpha/install:command",
         "//factory/cli/src/tbhbdev/alpha/pull_request:command",
+        "//factory/cli/src/tbhbdev/install:command",
         "//factory/cli/src/tbhbdev/merge:command",
         "//factory/cli/src/tbhbdev/merge:remove",
         "//factory/cli/src/tbhbdev/monorepo:command",

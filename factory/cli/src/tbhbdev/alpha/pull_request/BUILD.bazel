@@ -105,7 +105,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/alpha/agent:settings",
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:host_names",
         "//factory/cli/src/tbhbdev/alpha/identity:records",
-        "//factory/cli/src/tbhbdev/alpha/install/git:hooks",
+        "//factory/cli/src/tbhbdev/install/git:hooks",
     ],
 )
 
