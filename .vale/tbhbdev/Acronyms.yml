@@ -1,0 +1,35 @@
+---
+extends: conditional
+message: "Spell out '%s' on first use."
+level: error
+first: '\b[A-Z]{2,}(?=s?\b)'
+second: '(?:\b[A-Za-z][a-z-]+ ){2,}\(([A-Z]{2,})\)'
+exceptions:
+  - ACL
+  - ADR
+  - AES
+  - ANSI
+  - ASCII
+  - EOF
+  - FIFO
+  - HMAC
+  - JVM
+  - KVM
+  - LAN
+  - LVM
+  - MCP
+  - NAS
+  - NIC
+  - NUL
+  - OIDC
+  - OOM
+  - OTLP
+  - PID
+  - PNG
+  - SHA
+  - TLS
+  - VLAN
+  - VPN
+  - WSL
+
+  # pm's existing acronym exceptions go here.

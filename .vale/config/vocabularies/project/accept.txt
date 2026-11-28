@@ -10,6 +10,7 @@
 (?i)revert
 (?i)style
 (?i)test
+[Aa]nsible
 [Cc]onfigs
 [Ff]ormatters
 [Ff]rontmatter

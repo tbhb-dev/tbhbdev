@@ -1,0 +1,5 @@
+{"started":{"command":"test"}}
+{"structuredCommandLine":{"commandLineLabel":"original","sections":[{"sectionLabel":"residual","chunkList":{"chunk":["//factory/cli/tests/unit:small"]}}]}}
+{"testSummary":{"totalRunCount":1,"overallStatus":"PASSED","totalNumCached":1}}
+{"finished":{"exitCode":{"name":"SUCCESS"}}}
+{"buildMetrics":{"actionSummary":{"actionsExecuted":"3","runnerCount":[{"name":"total","count":3},{"name":"disk cache hit","count":1},{"name":"internal","count":2}],"actionCacheStatistics":{"hits":7,"misses":3}}}}

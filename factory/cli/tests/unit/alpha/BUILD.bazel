@@ -24,6 +24,7 @@ cli_py_test(
     deps = [
         "//factory/cli/src/tbhbdev/alpha:command",
         "//factory/cli/src/tbhbdev/alpha:command_modules",
+        "//factory/cli/src/tbhbdev/install:hooks",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
@@ -73,27 +74,6 @@ cli_py_test(
     deps = [
         "//factory/cli/src/tbhbdev/alpha:preflight_gate",
         "//factory/cli/src/tbhbdev/alpha:repo",
-        "//factory/cli/tests:conftest",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_review_inline",
-    srcs = ["test_review_inline.py"],
-    imports = ["../.."],
-    deps = [
-        "//factory/cli/src/tbhbdev/alpha:review_inline",
-        "//factory/cli/tests:conftest",
-    ],
-)
-
-cli_py_test(
-    name = "test_review_doc",
-    srcs = ["test_review_doc.py"],
-    imports = ["../.."],
-    deps = [
-        "//factory/cli/src/tbhbdev/alpha:review_doc",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],

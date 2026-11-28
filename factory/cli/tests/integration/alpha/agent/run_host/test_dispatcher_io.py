@@ -55,8 +55,9 @@ def test_run_host_refuses_when_host_has_zero_slots(config_file: Path) -> None:
         json.dumps(request.to_dict(run_request(max_concurrent_runs=0))),
     )
     files.write("prompt", "example")
-    assert host_dispatcher.main(["example", "--host", "example-linux"], "run-host") == 1
-    assert files.path("rc").read_text() == "1\n"
+    arguments = ["example", "--host", "example-linux"]
+    assert host_dispatcher.main(arguments, "run-host") == 200
+    assert files.path("rc").read_text() == "200\n"
     assert "max_concurrent_runs=0" in files.path("log").read_text()
 
 

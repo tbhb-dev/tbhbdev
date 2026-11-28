@@ -49,6 +49,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/alpha/agent:model",
         "//factory/cli/src/tbhbdev/alpha/agent:runfiles",
         "//factory/cli/src/tbhbdev/alpha/agent:transport",
+        "//factory/cli/src/tbhbdev/alpha/agent/run_host:publication",
     ],
 )
 
@@ -202,6 +203,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:remote_shell",
         "//factory/cli/src/tbhbdev/alpha/agent/driver/decisions:lifecycle",
         "//factory/cli/src/tbhbdev/alpha/agent/driver/decisions:output",
+        "//factory/cli/src/tbhbdev/alpha/agent/run_host:publication",
     ],
 )
 
@@ -235,7 +237,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:remote_shell",
         "//factory/cli/src/tbhbdev/alpha/agent/driver/decisions:hosts",
         "//factory/cli/src/tbhbdev/alpha/agent/driver/decisions:launch",
-        "//factory/cli/src/tbhbdev/alpha/install:cli_build",
+        "//factory/cli/src/tbhbdev/install:cli_build",
     ],
 )
 

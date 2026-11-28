@@ -40,6 +40,7 @@ RULES = (
     "o11y-metrics-queries-failing",
     "o11y-rustfs-memory",
     "o11y-service-down",
+    "temporal-dev-down",
 )
 CONTACT_POINT_COUNT = 2
 SOURCES = ("loki", "mimir", "tempo")

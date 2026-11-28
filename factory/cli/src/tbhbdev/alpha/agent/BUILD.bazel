@@ -144,8 +144,6 @@ cli_py_library(
         "//factory/cli/src/tbhbdev:content_review",
         "//factory/cli/src/tbhbdev:github_tls",
         "//factory/cli/src/tbhbdev/alpha:gh_app_api",
-        "//factory/cli/src/tbhbdev/alpha:review",
-        "//factory/cli/src/tbhbdev/alpha:review_doc",
         "//factory/cli/src/tbhbdev/alpha:size_gate",
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:repo",
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:request",
@@ -154,6 +152,8 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/identity:records",
         "//factory/cli/src/tbhbdev/identity:trailers",
         "//factory/cli/src/tbhbdev/identity/commit:grammar",
+        "//factory/cli/src/tbhbdev/review",
+        "//factory/cli/src/tbhbdev/review:review_doc",
         "@cli_pip//httpx2",
     ],
 )
@@ -287,8 +287,8 @@ cli_py_library(
         ":worktree_mirror",
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:repo",
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:request",
-        "//factory/cli/src/tbhbdev/alpha/install:check_tools",
-        "//factory/cli/src/tbhbdev/alpha/install:model",
+        "//factory/cli/src/tbhbdev/install:check_tools",
+        "//factory/cli/src/tbhbdev/install:model",
     ],
 )
 
@@ -335,8 +335,8 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/alpha:preflight_gate",
         "//factory/cli/src/tbhbdev/alpha:repo",
         "//factory/cli/src/tbhbdev/alpha/agent/bundle:home",
-        "//factory/cli/src/tbhbdev/alpha/install:scripts",
         "//factory/cli/src/tbhbdev/identity/commit:policy",
+        "//factory/cli/src/tbhbdev/install:scripts",
     ],
 )
 

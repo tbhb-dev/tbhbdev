@@ -10,10 +10,6 @@ argument_specs:
         description: >-
           HTTPS tailnet hostnames in failover order, written to [connect] endpoints in the tbhbdev
           config, which is the only key `tbhbdev secret read` needs from it. Inventory supplies them.
-      ops_tbhbdev_uv_version:
-        type: str
-        default: "0.13.6"
-        description: The uv release mise installs.
       ops_tbhbdev_commit:
         type: str
         default: 3bf88eef651da2b8a56b3c7fd82ffc9032828c84

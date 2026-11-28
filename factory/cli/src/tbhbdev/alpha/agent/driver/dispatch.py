@@ -14,6 +14,7 @@ from tbhbdev.alpha.agent.driver.launch import execute
 from tbhbdev.alpha.agent.driver.metadata import not_owner
 from tbhbdev.alpha.agent.driver.steering import send
 from tbhbdev.alpha.agent.model import Invalid
+from tbhbdev.alpha.agent.run_host.publication import REVIEW_RESERVE, SLOT_FULL
 
 if TYPE_CHECKING:
     import argparse
@@ -27,9 +28,18 @@ def dispatch(settings: Settings, args: argparse.Namespace) -> int:
         return version_heal.heal_hosts(settings, args.hosts)
     if args.verb == "exec":
         result = execute(settings, args)
-        telemetry.attributes(
-            **{"tbhb.agent.outcome": "ok" if result == 0 else "failed"}
-        )
+        outcomes = {
+            0: {"tbhb.agent.outcome": "ok"},
+            SLOT_FULL: {
+                "tbhb.agent.outcome": "refused",
+                "tbhb.agent.reason": "slot-full",
+            },
+            REVIEW_RESERVE: {
+                "tbhb.agent.outcome": "refused",
+                "tbhb.agent.reason": "reserve",
+            },
+        }
+        telemetry.attributes(**outcomes.get(result, {"tbhb.agent.outcome": "failed"}))
         return result
     try:
         run = metadata.load(settings, args.name)

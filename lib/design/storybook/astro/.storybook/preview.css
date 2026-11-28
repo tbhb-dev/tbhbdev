@@ -1,0 +1,151 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright Tony Burns */
+
+body {
+  background: var(--tbhb-color-background);
+  color: var(--tbhb-color-text);
+  font-family: var(--tbhb-font-family-sans);
+}
+
+/* The Colors and Color scales pages. */
+.tbhb-page {
+  max-width: 76rem;
+  margin-inline: auto;
+  padding: var(--tbhb-space-4);
+}
+
+.tbhb-grid {
+  display: grid;
+  grid-template-columns: 9rem repeat(12, minmax(0, 1fr));
+  gap: var(--tbhb-space-1);
+  align-items: center;
+}
+
+.tbhb-use,
+.tbhb-step,
+.tbhb-name {
+  font-size: var(--tbhb-font-size-1);
+  color: var(--tbhb-color-text-muted);
+}
+
+.tbhb-use,
+.tbhb-step {
+  text-align: center;
+}
+
+.tbhb-use {
+  border-bottom: 1px solid var(--tbhb-color-border-subtle);
+  padding-bottom: var(--tbhb-space-1);
+}
+
+.tbhb-swatch {
+  display: block;
+  width: 100%;
+  height: 2.5rem;
+  border: 0;
+  padding: 0;
+  border-radius: var(--tbhb-radius-2);
+  background: var(--tbhb-swatch);
+}
+
+button.tbhb-swatch {
+  cursor: pointer;
+}
+
+button.tbhb-swatch:focus-visible {
+  outline: 2px solid var(--tbhb-color-text);
+  outline-offset: 2px;
+}
+
+/* An alpha step over a checkerboard, so its transparency shows. */
+.tbhb-alpha {
+  background:
+    linear-gradient(var(--tbhb-swatch), var(--tbhb-swatch)),
+    repeating-conic-gradient(
+      var(--tbhb-color-element-active) 0 25%,
+      var(--tbhb-color-background) 0 50%
+    )
+    0 0 / 12px 12px;
+}
+
+.tbhb-mode {
+  background: var(--tbhb-color-background);
+  color: var(--tbhb-color-text);
+  padding: var(--tbhb-space-2);
+  border-radius: var(--tbhb-radius-3);
+  margin-block: var(--tbhb-space-2);
+}
+
+.tbhb-mode .tbhb-name {
+  color: var(--tbhb-color-text-muted);
+}
+
+.tbhb-toggle {
+  display: flex;
+  gap: var(--tbhb-space-3);
+  border: 1px solid var(--tbhb-color-border);
+  border-radius: var(--tbhb-radius-3);
+  margin-block: var(--tbhb-space-4);
+}
+
+.tbhb-colors:has(input[value="alpha"]:checked) .tbhb-solid,
+.tbhb-colors:has(input[value="solid"]:checked) .tbhb-alpha {
+  display: none;
+}
+
+.tbhb-dialog {
+  width: min(32rem, calc(100vw - 2 * var(--tbhb-space-4)));
+  border: 1px solid var(--tbhb-color-border);
+  border-radius: var(--tbhb-radius-4);
+  padding: var(--tbhb-space-4);
+  background: var(--tbhb-color-surface);
+  color: var(--tbhb-color-text);
+}
+
+.tbhb-dialog::backdrop {
+  background: oklch(0 0 0 / 0.5);
+}
+
+.tbhb-dialog-preview {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--tbhb-space-1);
+}
+
+.tbhb-dialog-preview .tbhb-swatch {
+  height: 8rem;
+}
+
+.tbhb-dialog h2 {
+  margin-block: var(--tbhb-space-3) var(--tbhb-space-2);
+}
+
+.tbhb-dialog h3 {
+  margin-block: var(--tbhb-space-3) var(--tbhb-space-1);
+  font-size: var(--tbhb-font-size-2);
+  border-top: 1px solid var(--tbhb-color-border-subtle);
+  padding-top: var(--tbhb-space-3);
+}
+
+.tbhb-dialog dl {
+  display: grid;
+  grid-template-columns: 9rem 1fr;
+  gap: var(--tbhb-space-1) var(--tbhb-space-3);
+  margin: 0;
+}
+
+.tbhb-dialog dt {
+  color: var(--tbhb-color-text-muted);
+}
+
+.tbhb-dialog dd {
+  margin: 0;
+  font-family: var(--tbhb-font-family-mono);
+  font-size: var(--tbhb-font-size-2);
+  overflow-wrap: anywhere;
+}
+
+.tbhb-dialog form {
+  margin-top: var(--tbhb-space-4);
+  text-align: end;
+}

@@ -31,6 +31,7 @@ auditctl
 auditd
 augenrules
 auid
+authid
 autoinstall
 autolaunch
 autoupdater
@@ -52,6 +53,7 @@ bazelversion
 bbolt
 bged
 BINDIR
+Björn
 bkmg
 bootcmd
 bootout
@@ -106,6 +108,7 @@ complexipy
 confcutdir
 confdir
 conftest
+Consolas
 coredns
 corefile
 covmap
@@ -113,6 +116,7 @@ cpus
 cpython
 cquery
 creat
+createdb
 CREATEROLE
 cuda
 cwds
@@ -155,6 +159,7 @@ dseditgroup
 DTCG
 dugite
 dumpable
+dumpall
 dumpxml
 dunder
 dupl
@@ -189,6 +194,7 @@ fakeop
 fakeoperator
 favail
 fchmod
+fieldsets
 fifos
 filegroup
 fileobj
@@ -292,9 +298,11 @@ inodes
 installondemand
 internetsystemsconsortium
 ionice
+isready
 itimer
 jitconfig
 journalctl
+jsonlog
 jsonproto
 junitxml
 kbdinteractiveauthentication
@@ -309,6 +317,7 @@ knip
 kvstore
 kwonlyargs
 kworker
+labelledby
 labop
 launchoperator
 ldconfig
@@ -360,6 +369,7 @@ memfd
 meminfo
 memorystatus
 memswap
+Menlo
 milestoned
 mkey
 mkfifo
@@ -404,6 +414,7 @@ nofile
 nogo
 noheadings
 nohup
+nojekyll
 nolint
 nolintlint
 nologin
@@ -438,6 +449,7 @@ NXDOMAIN
 objectname
 objstore
 ofoo
+oklab
 oklch
 oldifs
 onepassword
@@ -446,6 +458,7 @@ oneshot
 onexc
 opam
 opuser
+Ottosson
 overlayfs
 ovmf
 owenlamont
@@ -463,6 +476,7 @@ percentunit
 perfsprint
 permitrootlogin
 pflag
+pgdata
 PGDATABASE
 PGHOST
 pgid
@@ -494,6 +508,7 @@ presubmit
 pretooluse
 procargs
 programdata
+prometheuscommunity
 promtool
 proname
 pronamespace
@@ -549,6 +564,7 @@ rollouts
 rollup
 rolname
 rootlesskit
+rootpaths
 rtcfile
 rtcsync
 rumdl
@@ -570,6 +586,7 @@ sctp
 Sddl
 sdists
 seccomp
+Segoe
 selectattr
 SERVFAIL
 sess
@@ -617,6 +634,7 @@ strerror
 strikethrough
 structurizr
 stubtool
+stylesheet
 subaddress
 subagentstart
 subdirs
@@ -639,6 +657,7 @@ synctest
 synoacltool
 synoshare
 synouser
+synowebapi
 sysctls
 syslimits
 sysrq
@@ -652,6 +671,7 @@ tbhbdev
 tbhbops
 tcgetpgrp
 tcsetpgrp
+tdbg
 telemetrygen
 tempfail
 temproot

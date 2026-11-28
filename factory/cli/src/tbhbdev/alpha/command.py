@@ -95,7 +95,7 @@ COMMAND_MODULES = {
     "gh-shim": ("tbhbdev.alpha.gh_shim", "main"),
     "agent-env": ("tbhbdev.alpha.gh_shim", "agent_env"),
     "pr": ("tbhbdev.alpha.pull_request.command", "main"),
-    "review": ("tbhbdev.alpha.review", "main"),
+    "review": ("tbhbdev.review.review", "main"),
     "issue": ("tbhbdev.alpha.close", "main"),
     "gh-app": ("tbhbdev.alpha.gh_app_command", "main"),
     "repo": ("tbhbdev.alpha.repo_bootstrap", "main"),
@@ -105,7 +105,7 @@ COMMAND_MODULES = {
     "monorepo": ("tbhbdev.monorepo.command", "main"),
     "verify-range": ("tbhbdev.alpha.verify_range", "main"),
     "version-check": ("tbhbdev.alpha.version_check", "main"),
-    "install": ("tbhbdev.alpha.install.command", "main"),
+    "install": ("tbhbdev.install.command", "main"),
     "pre-push-guard": ("tbhbdev.alpha.pre_push_guard", "main"),
     "agent": ("tbhbdev.alpha.agent.command", "main"),
     "run-stop-hook": ("tbhbdev.alpha.run_stop_hook", "main"),
@@ -113,28 +113,37 @@ COMMAND_MODULES = {
 }
 
 
-def _run(name: str, prog: str, /, *args: object, **kwargs: object) -> int:
+def _run(
+    name: str, prog: str, /, *args: object, hook: bool = False, **kwargs: object
+) -> int:
+    # The harness blocks an action only on exit 2, so a hook that cannot start
+    # must exit 2 rather than let the action it should judge go ahead.
     module_name, function_name = COMMAND_MODULES[name]
     try:
         module = importlib.import_module(module_name)
-    except ModuleNotFoundError as exc:
-        missing = exc.name
-        if missing is None or not (
-            module_name == missing or module_name.startswith(f"{missing}.")
+        command = cast("Callable[..., int]", getattr(module, function_name))
+    except Exception as exc:
+        if hook:
+            sys.stderr.write(f"{prog}: cannot start: {type(exc).__name__}: {exc}\n")
+            return 2
+        if (
+            isinstance(exc, ModuleNotFoundError)
+            and (missing := exc.name) is not None
+            and (module_name == missing or module_name.startswith(f"{missing}."))
         ):
-            raise
-        sys.stderr.write(f"{prog}: cannot load module {module_name!r}\n")
-        return 1
-    command = cast("Callable[..., int]", getattr(module, function_name))
+            sys.stderr.write(f"{prog}: cannot load module {module_name!r}\n")
+            return 1
+        raise
     return command(*args, **kwargs)
 
 
 def _standard(name: str, argv: list[str], prog: str) -> int:
-    return _run(name, prog, argv, prog)
+    hook = name == "run-stop-hook" or (name == "install" and "--hook" in argv)
+    return _run(name, prog, argv, prog, hook=hook)
 
 
 def _hook(name: str, _argv: list[str], prog: str) -> int:
-    return _run(name, prog)
+    return _run(name, prog, hook=True)
 
 
 def _keyword_prog(name: str, argv: list[str], prog: str) -> int:
@@ -142,14 +151,14 @@ def _keyword_prog(name: str, argv: list[str], prog: str) -> int:
 
 
 def identity_command(argv: list[str], prog: str) -> int:
-    return _run("identity", prog, argv, os.environ)
+    return _run("identity", prog, argv, os.environ, hook=argv[:1] == ["record"])
 
 
 def pr(argv: list[str], prog: str) -> int:
     # Every close goes through close.py's checks: agent session, open PR, ledger.
     if argv[:1] == ["close"]:
         return _run("issue", prog, ["pr", *argv], prog=prog)
-    return _run("pr", prog, argv, prog=prog)
+    return _run("pr", prog, argv, prog=prog, hook=argv[:1] == ["hook"])
 
 
 def issue(argv: list[str], prog: str) -> int:
