@@ -1,0 +1,78 @@
+---
+- name: Verify
+  hosts: all
+  become: true
+  vars_files:
+    - ../../defaults/main.yml
+  vars:
+    agy_cli_verify_active_path: /home/agent/.local/bin/agy
+    agy_cli_verify_installed_path: "/home/agent/.local/share/agy/{{ agy_cli_version }}/antigravity"
+  tasks:
+    - name: Run the pinned binary as the agent
+      ansible.builtin.command:
+        argv:
+          - >-
+            {{ agy_cli_verify_installed_path if 'hand_placed' in group_names
+            else agy_cli_verify_active_path }}
+          - --version
+      become: true
+      become_user: agent
+      register: agy_cli_verified_version
+      changed_when: false
+
+    - name: Inspect the active command
+      ansible.builtin.stat:
+        path: "{{ agy_cli_verify_active_path }}"
+      register: agy_cli_verified_active
+
+    - name: Require the correct active entry
+      ansible.builtin.assert:
+        that: >-
+          (agy_cli_verified_active.stat.isreg and
+          agy_cli_verified_active.stat.checksum == (agy_cli_hand_placed_script | hash('sha1')))
+          if 'hand_placed' in group_names else
+          (agy_cli_verified_active.stat.islnk | default(false) and
+          agy_cli_verified_active.stat.lnk_source == agy_cli_verify_installed_path)
+        quiet: true
+
+    - name: Inspect the installed binary
+      ansible.builtin.stat:
+        path: "{{ agy_cli_verify_installed_path }}"
+      register: agy_cli_verified_binary
+
+    - name: Require the pinned version and agent ownership
+      ansible.builtin.assert:
+        that:
+          - agy_cli_version in agy_cli_verified_version.stdout
+          - agy_cli_verified_binary.stat.mode == '0755'
+          - agy_cli_verified_binary.stat.pw_name == 'agent'
+        quiet: true
+
+    - name: Find files owned by root
+      ansible.builtin.command:
+        argv: [find, /home/agent, -user, root]
+      register: agy_cli_root_owned
+      changed_when: false
+
+    - name: Require the home to have no root-owned files
+      ansible.builtin.assert:
+        that: agy_cli_root_owned.stdout == ''
+        quiet: true
+
+    - name: Reject platforms without a pinned hash
+      block:
+        - name: Apply the role with an unsupported platform
+          ansible.builtin.include_role:
+            name: agy_cli
+          vars:
+            agy_cli_platform: unsupported
+
+        - name: Fail if the role succeeds
+          ansible.builtin.fail:
+            msg: The role accepted an unsupported platform.
+      rescue:
+        - name: Require the platform assertion
+          ansible.builtin.assert:
+            that: >-
+              ansible_failed_result.msg == 'agy_cli requires Apple silicon macOS or Linux x86_64 with a pinned hash.'
+            quiet: true
