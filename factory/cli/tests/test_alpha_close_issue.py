@@ -10,12 +10,15 @@ from unittest.mock import Mock, call
 
 import pytest
 from test_alpha_close import ENV
-from test_alpha_close import gh as gh  # noqa: PLC0414
+from test_alpha_close import gh as close_gh
 
 from tbhbdev.alpha import close
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+
+gh = close_gh
 
 
 @pytest.mark.parametrize(
