@@ -89,7 +89,7 @@ def test_first_ejection_counts_from_zero() -> None:
 
 
 def test_second_ejected_pass_does_not_count_again() -> None:
-    recorded: queue.Recorded = {"ejected": 1, "ejected_at": "earlier", "ejections": 1}
+    recorded: queue.Recorded = {"ejected": 1, "ejections": 1}
 
     step = queue.queue_step(_view(), recorded, NOW)
 
