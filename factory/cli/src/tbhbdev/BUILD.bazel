@@ -196,9 +196,8 @@ cli_py_library(
     imports = [".."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
+        ":secrets_token",
         ":userconfig",
-        "//factory/cli/src/tbhbdev/alpha/agent:host_tools",
-        "//factory/cli/src/tbhbdev/alpha/agent:model",
         "@cli_pip//cryptography",
         "@cli_pip//httpx",
         "@cli_pip//httpx2",
@@ -285,4 +284,15 @@ cli_py_library(
     srcs = ["command_table.py"],
     imports = [".."],
     visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
+    name = "secrets_token",
+    srcs = ["secrets_token.py"],
+    imports = [".."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        "//factory/cli/src/tbhbdev/alpha/agent:host_tools",
+        "//factory/cli/src/tbhbdev/alpha/agent:model",
+    ],
 )

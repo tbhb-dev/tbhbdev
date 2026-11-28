@@ -51,6 +51,7 @@ _IO_TESTS = [
     "test_host",
     "test_secret",
     "test_secrets",
+    "test_secrets_token",
     "test_telemetry",
 ]
 

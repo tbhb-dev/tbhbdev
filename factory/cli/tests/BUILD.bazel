@@ -1564,3 +1564,14 @@ cli_py_test(
         "//factory/cli/src/tbhbdev:__init__",
     ],
 )
+
+cli_py_test(
+    name = "test_secrets_token",
+    srcs = ["test_secrets_token.py"],
+    deps = [
+        ":conftest",
+        ":stub_fixtures",
+        "//factory/cli/src/tbhbdev:secrets_token",
+        "@cli_pip//pytest",
+    ],
+)
