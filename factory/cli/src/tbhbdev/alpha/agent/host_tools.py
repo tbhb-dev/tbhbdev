@@ -45,10 +45,12 @@ def account_path(home: str) -> tuple[str, ...]:
     )
 
 
-def pinned_check_tools(workspace: Path) -> tuple[dict[str, str], dict[str, str]]:
+def pinned_check_tools(
+    workspace: Path, home: Path
+) -> tuple[dict[str, str], dict[str, str]]:
     try:
         pins = tool_pins.read_pins(workspace)
-        return pins, tool_pins.installed_tools(pins, Path.home())
+        return pins, tool_pins.installed_tools(pins, home)
     except (OSError, TypeError, ValueError) as exc:
         message = "could not read the check tool pins from mise.toml"
         raise Invalid(message) from exc
@@ -62,7 +64,8 @@ def check_tool_path(executables: Mapping[str, str], path: str) -> str:
 def require_check_tools(workspace: Path, env: Mapping[str, str] | None) -> None:
     if env is None:
         return
-    pins, installed = pinned_check_tools(workspace)
+    home = Path.home()
+    pins, installed = pinned_check_tools(workspace, home)
     missing = {
         key: pin
         for key, pin in pins.items()
@@ -71,7 +74,7 @@ def require_check_tools(workspace: Path, env: Mapping[str, str] | None) -> None:
     # Preserve the version in a refusal when the account has a different one.
     account = tool_pins.path_tools(missing, env["PATH"])
     probe_env = {**env, "PATH": check_tool_path(installed, env["PATH"])}
-    reports = tool_pins.version_reports(account | installed, probe_env, Path.home())
+    reports = tool_pins.version_reports(account | installed, probe_env, home)
     for key, pin in missing.items():
         name = tool_pins.CHECK_TOOLS[key]
         if (

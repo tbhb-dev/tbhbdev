@@ -56,15 +56,21 @@ def test_repair_installs_pins_and_links_versions(
     assert (directory / "scc").readlink() == scc
 
 
-def test_checkout_installer_uses_the_given_pins(world: World) -> None:
+def test_checkout_installer_uses_the_given_pins(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
     top = world.repo / "checkout"
     top.mkdir()
     (top / "mise.toml").write_text('[tools]\nruff = "1.2.3"\n')
     (world.repo / "mise.toml").write_text('[tools]\nruff = "9.9.9"\n')
     ruff = world.bin / "pinned-ruff"
     write_fake(ruff, "", version="1.2.3")
+    account_bin = world.home / ".local/bin"
+    account_bin.mkdir(parents=True)
+    # The launch shell's PATH can omit a directory that holds mise.
+    monkeypatch.setenv("PATH", str(world.bin))
     write_fake(
-        world.bin / "mise",
+        account_bin / "mise",
         "from pathlib import Path\nimport sys\n"
         f"assert Path.cwd() == Path({str(top)!r})\n"
         "match sys.argv[1:]:\n"
@@ -75,6 +81,14 @@ def test_checkout_installer_uses_the_given_pins(world: World) -> None:
     directory = top / "links"
     check_tools.install_checkout(top, directory, ("ruff",))
     assert (directory / "ruff").readlink() == ruff
+
+
+def test_checkout_installer_rejects_invalid_pins(world: World) -> None:
+    top = world.repo / "checkout"
+    top.mkdir()
+    (top / "mise.toml").write_text('[tools]\nruff = "latest"\n')
+    with pytest.raises(check_tools.InstallError, match="must specify an exact version"):
+        check_tools.install_checkout(top, top / "links", None)
 
 
 @pytest.mark.parametrize("body", ["raise SystemExit(1)", "print('not absolute')"])

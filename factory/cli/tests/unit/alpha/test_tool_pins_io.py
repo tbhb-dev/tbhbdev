@@ -59,6 +59,16 @@ def test_invalid_pin_is_rejected(tmp_path: Path, config: str) -> None:
         host_tools.require_check_tools(tmp_path, {"PATH": str(tmp_path)})
 
 
+def test_matching_account_tool_cannot_replace_an_exact_install(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("MISE_DATA_DIR", str(tmp_path / "mise"))
+    (tmp_path / "mise.toml").write_text('[tools]\nruff = "1.2.3"\n')
+    write_fake(tmp_path / "ruff", "", version="1.2.3")
+    with pytest.raises(Invalid, match=r"ruff missing, expected pinned version 1\.2\.3"):
+        host_tools.require_check_tools(tmp_path, {"PATH": str(tmp_path)})
+
+
 def test_target_refusal_lists_every_problem_on_one_line(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

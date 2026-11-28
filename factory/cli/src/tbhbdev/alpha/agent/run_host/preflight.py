@@ -34,7 +34,9 @@ def resolve_harness(run: Run, paths: RunPaths) -> tuple[Policy, str]:
     account_path = ":".join(host_tools.account_path(paths.home))
     pinned: dict[str, str] = {}
     if run.request.profile is Profile.BUILD:
-        _, pinned = host_tools.pinned_check_tools(Path(paths.worktree))
+        _, pinned = host_tools.pinned_check_tools(
+            Path(paths.worktree), Path(paths.home)
+        )
     tool_search = host_tools.check_tool_path(pinned, account_path)
     value = environment.build(run.settings, run.host, run.request, paths, tool_search)
     search_path = host_tools.check_tool_path(

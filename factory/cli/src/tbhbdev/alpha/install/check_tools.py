@@ -43,8 +43,10 @@ def install_checkout(
     except (TypeError, ValueError) as exc:
         raise InstallError(str(exc)) from exc
     specs = {key: f"{key}@{version}" for key, version in pins.items()}
+    search = os.pathsep.join((*os.get_exec_path(), *account_path(str(Path.home()))))
+    env = os.environ | {"PATH": search}
     done = tool_pins.tool_command(
-        ["mise", "install", *specs.values()], cwd=top, timeout=600
+        ["mise", "install", *specs.values()], env=env, cwd=top, timeout=600
     )
     if done.returncode:
         message = "mise install failed. Check the repository's mise configuration."
@@ -54,7 +56,7 @@ def install_checkout(
         for key in specs if mismatches is None else mismatches:
             name = tool_pins.CHECK_TOOLS[key]
             result = tool_pins.tool_command(
-                ["mise", "which", name, f"--tool={specs[key]}"], cwd=top
+                ["mise", "which", name, f"--tool={specs[key]}"], env=env, cwd=top
             )
             source = Path(result.stdout.strip())
             if result.returncode or not source.is_absolute():

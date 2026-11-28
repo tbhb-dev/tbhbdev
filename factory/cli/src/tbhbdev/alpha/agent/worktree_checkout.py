@@ -59,18 +59,18 @@ def prepare_check_tools(
             outcome = f"failed: {failure}"
         try:
             host_tools.require_check_tools(worktree, env)
-            if failure is not None:
-                raise refusal from None
         except Invalid:
             if failure is None:
                 outcome = "installed, but the pins still differ"
-            raise
+                raise
         finally:
             with worktree_errors.preparation_step("check tool install log"):
                 logs = runfiles.state_home(Path.home()) / "tbhbdev" / "agent-runs"
                 runfiles.RunFiles(logs, name).write(
                     "log", f"pinned check tools install attempt: {outcome}\n"
                 )
+        if failure is not None:
+            raise refusal from None
 
 
 def create(
