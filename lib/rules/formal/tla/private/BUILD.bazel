@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@bazel_skylib//:bzl_library.bzl", "bzl_library")
+load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+
+repo_files()
+
+sh_binary(
+    name = "runner",
+    srcs = ["model_check.sh"],
+    visibility = ["//visibility:public"],
+)
+
+bzl_library(
+    name = "tla_model_check",
+    srcs = ["tla_model_check.bzl"],
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "@bazel_skylib//lib:shell",
+        "@tbhb_rules//shell:defs",
+    ],
+)

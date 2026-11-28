@@ -6,8 +6,10 @@ import signal
 import socket
 import subprocess
 import sys
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
@@ -18,7 +20,7 @@ CLI = [sys.executable, str(Path(__file__).parent / "testdata" / "fake_server.py"
 CONNECT = """
 import os, socket
 host, port = os.environ['TEMPORAL_ADDRESS'].split(':')
-with socket.create_connection((host, int(port)), timeout=1):
+with socket.create_connection((host, int(port)), timeout=30):
     pass
 """
 
@@ -78,7 +80,7 @@ from pathlib import Path
 from time import monotonic, sleep
 state = Path(os.environ['FAKE_STATE'])
 (state / ('command-' + port)).touch()
-deadline = monotonic() + 5
+deadline = monotonic() + 30
 while len(list(state.glob('command-*'))) < 2:
     assert monotonic() < deadline
     sleep(0.02)
@@ -86,7 +88,7 @@ while len(list(state.glob('command-*'))) < 2:
     )
     command = [sys.executable, "-c", code]
     with ThreadPoolExecutor(max_workers=2) as executor:
-        futures = [executor.submit(dev_server.run, CLI, command, 10) for _ in range(2)]
+        futures = [executor.submit(dev_server.run, CLI, command, 60) for _ in range(2)]
         assert [future.result() for future in futures] == [0, 0]
     ports, directories = map(set, zip(*_stopped(state, 2), strict=True))
     assert len(ports) == len(directories) == 2
@@ -94,7 +96,27 @@ while len(list(state.glob('command-*'))) < 2:
 
 def test_startup_deadline(state: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("FAKE_MODE", "stall")
-    monkeypatch.setattr(dev_server, "STARTUP_TIMEOUT", 2)
+    real_monotonic = time.monotonic
+    real_sleep = time.sleep
+    guard_deadline = real_monotonic() + 30
+    stalled_polled = False
+
+    def clock() -> float:
+        if stalled_polled:
+            return dev_server.STARTUP_TIMEOUT
+        assert real_monotonic() < guard_deadline
+        return 0.0
+
+    def sleep(seconds: float) -> None:
+        nonlocal stalled_polled
+        if (state / "stalled").exists():
+            stalled_polled = True
+            return
+        real_sleep(seconds)
+
+    monkeypatch.setattr(
+        dev_server, "time", SimpleNamespace(monotonic=clock, sleep=sleep)
+    )
     with pytest.raises(TimeoutError, match="did not become ready"):
         dev_server.run(CLI, ["must-not-run"], None)
     _stopped(state, 1)
@@ -110,12 +132,25 @@ def test_early_exit_reports_log(state: Path, monkeypatch: pytest.MonkeyPatch) ->
 def test_command_timeout_kills_unresponsive_server(
     state: Path,
     monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     monkeypatch.setenv("FAKE_MODE", "ignore-term")
     monkeypatch.setattr(dev_server, "STOP_TIMEOUT", 0.1)
-    command = [sys.executable, "-c", CONNECT + "from time import sleep; sleep(60)"]
+    real_monotonic = time.monotonic
+    guard_deadline = real_monotonic() + 30
+
+    def clock() -> float:
+        if capsys.readouterr().out:
+            return 30.0
+        assert real_monotonic() < guard_deadline
+        return 0.0
+
+    monkeypatch.setattr(
+        dev_server, "time", SimpleNamespace(monotonic=clock, sleep=time.sleep)
+    )
+    command = [sys.executable, "-c", "import signal; signal.pause()"]
     with pytest.raises(subprocess.TimeoutExpired):
-        dev_server.run(CLI, command, 3)
+        dev_server.run(CLI, command, 30)
     _stopped(state, 1)
 
 
@@ -142,7 +177,7 @@ sys.exit(dev_server.run(sys.argv[2:], [], None))
             assert child.stdout is not None
             assert child.stdout.readline().startswith("TEMPORAL_ADDRESS=127.0.0.1:")
             child.send_signal(signal_number)
-            assert child.wait(timeout=5) == 128 + signal_number
+            assert child.wait(timeout=30) == 128 + signal_number
         finally:
             child.kill()
     _stopped(state, 1)

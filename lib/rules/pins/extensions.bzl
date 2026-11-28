@@ -688,6 +688,15 @@ def _tools_impl(mctx):
         url = "https://github.com/plantuml/plantuml/releases/download/v1.2026.10/plantuml-mit-1.2026.10.jar",
     )
 
+    # TLC runs on the pinned JRE too. v1.7.4 is the last stable release: the
+    # v1.8.0 prerelease's jar is rebuilt in place, so its digest does not hold.
+    http_file(
+        name = "tbhb_rules_tla2tools_jar",
+        downloaded_file_path = "tla2tools.jar",
+        sha256 = "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+        url = "https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar",
+    )
+
     http_archive(
         name = "tbhb_rules_jre_linux_x86_64",
         build_file_content = _EXPORT_TREE.format("bin/java"),
@@ -756,6 +765,17 @@ def _tools_impl(mctx):
             "linux_x86_64": "@tbhb_rules_plantuml_jar//file:plantuml.jar",
             "macos_arm64": "@tbhb_rules_plantuml_jar//file:plantuml.jar",
             "macos_x86_64": "@tbhb_rules_plantuml_jar//file:plantuml.jar",
+        },
+    )
+
+    _tool_files_hub(
+        name = "tbhb_rules_tla2tools",
+        tool = "tla2tools",
+        files = {
+            "linux_arm64": "@tbhb_rules_tla2tools_jar//file:tla2tools.jar",
+            "linux_x86_64": "@tbhb_rules_tla2tools_jar//file:tla2tools.jar",
+            "macos_arm64": "@tbhb_rules_tla2tools_jar//file:tla2tools.jar",
+            "macos_x86_64": "@tbhb_rules_tla2tools_jar//file:tla2tools.jar",
         },
     )
 

@@ -35,9 +35,9 @@ from tbhbdev.alpha import command as alpha
 from tbhbdev.alpha.agent import command as agent
 from tbhbdev.alpha.agent import ssh_serve
 from tbhbdev.alpha.agent.run_host import dispatcher
-from tbhbdev.alpha.identity import dispatcher as identity_dispatcher
 from tbhbdev.alpha.install import command as install
 from tbhbdev.alpha.pull_request import command as pr_command
+from tbhbdev.identity import dispatcher as identity_dispatcher
 from tbhbdev.merge import command as squash_merge
 
 if TYPE_CHECKING:

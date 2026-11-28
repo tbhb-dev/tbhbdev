@@ -88,10 +88,11 @@ def execute(settings: Settings, args: argparse.Namespace) -> int:
     prompt = checked_prompt(args)
     schema = checked_schema(args)
     deadline = time.monotonic() + settings.launch_wait_seconds
-    host = launch_host(settings, args, run, deadline)
+    host, reading = launch_host(settings, args, run, deadline)
     if run is None:
         run = prepare(settings, args, host=host)
         launch_attributes(run)
+    run.admission = reading
     ref = args.ref or "HEAD"
     resolve = (
         run.request.profile is Profile.REVIEW and plan.COMMIT.fullmatch(ref) is None

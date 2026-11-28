@@ -9,7 +9,7 @@ import subprocess
 import pytest
 from unit.merge.fake_github import TARGET, Tools, amend, queue_data, run_main
 
-from tbhbdev.alpha.identity.storage import user_store
+from tbhbdev.identity.storage import user_store
 from tbhbdev.merge import command, remove, write
 
 NODE = "PR_node12"

@@ -54,7 +54,7 @@ from unit.alpha.pull_request.pr_test_support import (
     write_draft,
 )
 
-from tbhbdev.alpha.identity.commit.policy import AGENT_EMAIL
+from tbhbdev.identity.commit.policy import AGENT_EMAIL
 
 agent = pr_test_support.agent
 draft_world = pr_test_support.draft_world

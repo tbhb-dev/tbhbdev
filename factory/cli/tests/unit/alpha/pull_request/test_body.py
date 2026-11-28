@@ -8,8 +8,8 @@ from hypothesis import given
 from hypothesis import strategies as st
 from unit.alpha.pull_request.pr_draft_samples import GEN_LINE, SECTIONS
 
-from tbhbdev.alpha.identity.commit.grammar import LINE
 from tbhbdev.alpha.pull_request import body as pr_body
+from tbhbdev.identity.commit.grammar import LINE
 
 
 @pytest.mark.parametrize(
