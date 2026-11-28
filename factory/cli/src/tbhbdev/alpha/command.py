@@ -105,7 +105,7 @@ COMMAND_MODULES = {
     "monorepo": ("tbhbdev.monorepo.command", "main"),
     "verify-range": ("tbhbdev.alpha.verify_range", "main"),
     "version-check": ("tbhbdev.alpha.version_check", "main"),
-    "install": ("tbhbdev.alpha.install.command", "main"),
+    "install": ("tbhbdev.install.command", "main"),
     "pre-push-guard": ("tbhbdev.alpha.pre_push_guard", "main"),
     "agent": ("tbhbdev.alpha.agent.command", "main"),
     "run-stop-hook": ("tbhbdev.alpha.run_stop_hook", "main"),

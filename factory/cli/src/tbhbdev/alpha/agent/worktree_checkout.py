@@ -23,8 +23,8 @@ from tbhbdev.alpha.agent import (
 from tbhbdev.alpha.agent.decisions import repo
 from tbhbdev.alpha.agent.decisions.request import check_fetch_refs
 from tbhbdev.alpha.agent.model import Invalid, Profile, RunRequest
-from tbhbdev.alpha.install.model import InstallError
-lazy from tbhbdev.alpha.install import check_tools
+from tbhbdev.install.model import InstallError
+lazy from tbhbdev.install import check_tools
 
 
 def discard_unlaunched(workspace: Path) -> None:

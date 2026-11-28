@@ -39,5 +39,5 @@ cli_py_library(
     srcs = ["repair.py"],
     imports = ["../../.."],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = ["//factory/cli/src/tbhbdev/alpha/install:check_tools"],
+    deps = ["//factory/cli/src/tbhbdev/install:check_tools"],
 )
