@@ -520,7 +520,7 @@ def test_a_confirmed_free_slot_ranks_ahead_of_a_timed_out_check(
 def test_hosts_whose_slot_checks_all_time_out_rank_by_load(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    slots = {"host-b": None, "host-a": None, "host-c": None}
+    slots: dict[str, str | None] = {"host-b": None, "host-a": None, "host-c": None}
     assert _ranked(monkeypatch, slots) == ["host-b", "host-a", "host-c"]
 
 
