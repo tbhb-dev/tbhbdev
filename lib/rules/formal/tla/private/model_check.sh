@@ -2,11 +2,12 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-# Usage: model_check.sh JAVA JAR EXPECT VIOLATES CONFIG SPEC [MODULE...]
+# Usage: model_check.sh JAVA JAR EXPECT VIOLATES CONFIG SPEC STATES DEPTH [MODULE...]
+# STATES and DEPTH are numbers TLC must report, or empty for no check.
 set -euo pipefail
 
-java=$1 jar=$2 expect=$3 violates=$4 config=$5 spec=$6
-shift 6
+java=$1 jar=$2 expect=$3 violates=$4 config=$5 spec=$6 states=$7 depth=$8
+shift 8
 
 scratch=$(mktemp -d "${TEST_TMPDIR:-${TMPDIR:-/tmp}}/tla.XXXXXX")
 trap 'rm -rf "$scratch"' EXIT
@@ -71,6 +72,24 @@ if [[ -n $violates ]]; then
       cat "$scratch/tlc.log"
       exit 1
     fi
+  fi
+fi
+
+# Exact numbers from the final summary. TLC writes them without separators.
+if [[ -n $states ]]; then
+  found=$(sed -n 's/^[0-9]* states generated, \([0-9]*\) distinct states found.*/\1/p' "$scratch/tlc.log" | tail -n 1)
+  if [[ $found != "$states" ]]; then
+    echo "tla_model_check_test: expected $states distinct states, but TLC found ${found:-none}"
+    cat "$scratch/tlc.log"
+    exit 1
+  fi
+fi
+if [[ -n $depth ]]; then
+  reached=$(sed -n 's/^The depth of the complete state graph search is \([0-9]*\)\./\1/p' "$scratch/tlc.log" | tail -n 1)
+  if [[ $reached != "$depth" ]]; then
+    echo "tla_model_check_test: expected depth $depth, but TLC reached depth ${reached:-none}"
+    cat "$scratch/tlc.log"
+    exit 1
   fi
 fi
 
