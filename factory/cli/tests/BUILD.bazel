@@ -682,6 +682,16 @@ cli_py_test(
 )
 
 cli_py_test(
+    name = "test_alpha_build_overlap",
+    srcs = ["test_alpha_build_overlap.py"],
+    deps = [
+        ":conftest",
+        "//factory/cli/src/tbhbdev/alpha:build_overlap",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
     name = "test_alpha_pr_loop_decide",
     srcs = ["test_alpha_pr_loop_decide.py"],
     deps = [
