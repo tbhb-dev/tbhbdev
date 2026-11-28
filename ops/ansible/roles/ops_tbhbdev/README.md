@@ -21,7 +21,7 @@ generated:
 
 ## Tasks
 
-1. The `uv` installer requires `/opt/homebrew/bin/mise` and runs `mise install uv@<version>` when `mise where` reports that version missing. `ops_tbhbdev_uv_version` defaults to `0.13.6`. Mise stays inactive for `ops`, and the `PATH` is the same as before.
+1. The `uv` installer requires `/opt/homebrew/bin/mise` and runs `mise install uv@<version>` when `mise where` reports that version missing. The version is the `uv` pin in the repository's `mise.toml`, which the controller reads from the checkout holding the role. Mise stays inactive for `ops`, and the `PATH` is the same as before.
 2. `tbhbdev`: the role reads `direct_url.json` from the dist-info under `~/.local/share/uv/tools/tbhbdev` and compares `vcs_info.commit_id` with `ops_tbhbdev_commit`, which defaults to commit `3bf88eef651da2b8a56b3c7fd82ffc9032828c84` of `tbhb-dev/tools`. Any other record, or none, runs `mise exec uv@<version> -- uv tool install --reinstall git+https://github.com/tbhb-dev/tools@<commit>`. That task reports `changed` for `tbhbdev` when it installs the tool. Pin a full 40 character commit, because the comparison is exact.
 3. The `tbhbdev` configuration file gets `[connect] endpoints` from `ops_tbhbdev_connect_endpoints`, which the inventory sets for `operator_macs`. The file has mode 0600 in a 0700 directory. `tbhbdev secret read` requires one configuration key. It reads the token from the keychain `ops-connect.keychain` under service `ops-connect` and account `agent`, which the role leaves alone.
 

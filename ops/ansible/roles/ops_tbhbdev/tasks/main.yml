@@ -3,7 +3,6 @@
   ansible.builtin.assert:
     that:
       - ansible_facts.system == 'Darwin'
-      - ops_tbhbdev_uv_version is match('^[0-9]+\.[0-9]+\.[0-9]+$')
       - ops_tbhbdev_commit is match('^[0-9a-f]{40}$')
       - ops_tbhbdev_source is match('^https://[^\s@]+$')
       - ops_tbhbdev_connect_endpoints | length > 0
@@ -13,10 +12,13 @@
     fail_msg: tbhbdev needs a pinned release and commit, and HTTPS tailnet hostnames without ports or addresses
     quiet: true
 
+- name: Read the uv pin from the repository's mise.toml
+  ansible.builtin.include_tasks: "{{ role_path }}/../../tasks/uv-pin.yml"
+
 # mise where exits 1 when the version is missing. Other failures stop the play.
 - name: Look for the pinned uv
   ansible.builtin.command:
-    argv: ["{{ ops_tbhbdev_mise }}", where, "uv@{{ ops_tbhbdev_uv_version }}"]
+    argv: ["{{ ops_tbhbdev_mise }}", where, "uv@{{ uv_pin_version }}"]
     chdir: "{{ ops_tbhbdev_home }}"
   register: ops_tbhbdev_uv
   changed_when: false
@@ -25,7 +27,7 @@
 
 - name: Install the pinned uv through mise
   ansible.builtin.command:
-    argv: ["{{ ops_tbhbdev_mise }}", install, "uv@{{ ops_tbhbdev_uv_version }}"]
+    argv: ["{{ ops_tbhbdev_mise }}", install, "uv@{{ uv_pin_version }}"]
     chdir: "{{ ops_tbhbdev_home }}"
   when: ops_tbhbdev_uv.rc != 0
   changed_when: true
@@ -58,7 +60,7 @@
     argv:
       - "{{ ops_tbhbdev_mise }}"
       - exec
-      - "uv@{{ ops_tbhbdev_uv_version }}"
+      - "uv@{{ uv_pin_version }}"
       - --
       - uv
       - tool
