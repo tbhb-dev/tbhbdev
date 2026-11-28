@@ -12,7 +12,6 @@ from typing import cast
 import yaml
 from jsonschema import Draft202012Validator
 
-from tbhbdev.alpha import review_doc, review_policy, review_threads
 from tbhbdev.content_review import check_review
 from tbhbdev.pull_request import attribution as pr_attribution
 from tbhbdev.pull_request import body as pr_body
@@ -21,6 +20,7 @@ from tbhbdev.pull_request import github as pr_github
 from tbhbdev.pull_request import prose as pr_prose
 from tbhbdev.pull_request import repository as pr_repository
 from tbhbdev.pull_request import tools as pr_tools
+from tbhbdev.review import review_doc, review_policy, review_threads
 
 SCHEMA = {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -41,7 +41,7 @@ SCHEMA = {
 H1_ALERT = "rumdl: [MD041] First line in file should be a level 1 heading"
 HEAD = re.compile(r"[0-9a-fA-F]{40}")
 TEMPLATE = (
-    files("tbhbdev.alpha")
+    files("tbhbdev.review")
     .joinpath("review_data", "PULL_REQUEST_REVIEW_TEMPLATE.md")
     .read_text(encoding="utf-8")
 )

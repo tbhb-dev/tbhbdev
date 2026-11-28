@@ -14,12 +14,47 @@ from tbhbdev.alpha import version_check
 from tbhbdev.alpha.agent import process_group, runfiles, signing_parity, transport
 from tbhbdev.alpha.agent import settings as agent_settings
 from tbhbdev.alpha.agent.decisions.run_state import Group
-from tbhbdev.alpha.agent.driver import metadata
+from tbhbdev.alpha.agent.driver import dispatch, metadata
 
 if TYPE_CHECKING:
     from agent_driver_example import Remote
 
     from tbhbdev.alpha.agent.model import Host
+
+
+@pytest.mark.parametrize(
+    ("rc", "launched", "expected"),
+    [
+        (200, False, (200, "refused", "slot-full")),
+        (201, False, (201, "refused", "reserve")),
+        (200, True, (1, "failed", None)),
+        (201, True, (1, "failed", None)),
+        (1, False, (1, "failed", None)),
+        (0, True, (0, "ok", None)),
+    ],
+)
+def test_exec_dispatch_records_outcome(
+    remote: Remote,
+    monkeypatch: pytest.MonkeyPatch,
+    rc: int,
+    launched: bool,
+    expected: tuple[int, str, str | None],
+) -> None:
+    records = {"rc": f"{rc}\n"}
+    if launched:
+        records["launched"] = ""
+    remote.configure(launch=records)
+    attributes = Mock()
+    monkeypatch.setattr(dispatch.telemetry, "attributes", attributes)
+
+    exit_status, outcome, reason = expected
+    assert launch(remote) == exit_status
+    if launched:
+        assert (remote.state / "sample.rc").read_text() == f"{rc}\n"
+    wanted = {"tbhb.agent.outcome": outcome}
+    if reason is not None:
+        wanted["tbhb.agent.reason"] = reason
+    attributes.assert_called_with(**wanted)
 
 
 def test_signing_parity_dispatches_with_loaded_settings(

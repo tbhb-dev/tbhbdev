@@ -7,7 +7,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from tbhbdev.alpha import review_doc
+from tbhbdev.review import review_doc
 
 if TYPE_CHECKING:
     from collections.abc import Callable

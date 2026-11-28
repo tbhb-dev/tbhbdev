@@ -1,0 +1,114 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("//factory/cli:python.bzl", "cli_py_library")
+
+filegroup(
+    name = "package_files",
+    srcs = glob(
+        ["**"],
+        exclude = ["BUILD.bazel"],
+    ),
+    visibility = ["//factory/cli:__pkg__"],
+)
+
+cli_py_library(
+    name = "__init__",
+    srcs = ["__init__.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
+    name = "review",
+    srcs = ["review.py"],
+    data = [":review_data"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":review_doc",
+        ":review_policy",
+        ":review_threads",
+        "//factory/cli/src/tbhbdev:content_review",
+        "//factory/cli/src/tbhbdev/pull_request:attribution",
+        "//factory/cli/src/tbhbdev/pull_request:body",
+        "//factory/cli/src/tbhbdev/pull_request:frontmatter",
+        "//factory/cli/src/tbhbdev/pull_request:github",
+        "//factory/cli/src/tbhbdev/pull_request:prose",
+        "//factory/cli/src/tbhbdev/pull_request:repository",
+        "//factory/cli/src/tbhbdev/pull_request:tools",
+        "@cli_pip//jsonschema",
+        "@cli_pip//pyyaml",
+    ],
+)
+
+cli_py_library(
+    name = "review_doc",
+    srcs = ["review_doc.py"],
+    data = [":review_data"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":review_inline",
+        "//factory/cli/src/tbhbdev:content_review",
+        "//factory/cli/src/tbhbdev/identity:trailers",
+        "//factory/cli/src/tbhbdev/identity/commit:grammar",
+        "//factory/cli/src/tbhbdev/pull_request:frontmatter",
+        "//factory/cli/src/tbhbdev/pull_request:prose",
+        "//factory/cli/src/tbhbdev/pull_request:tools",
+    ],
+)
+
+cli_py_library(
+    name = "review_inline",
+    srcs = ["review_inline.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = ["//factory/cli/src/tbhbdev:content_model"],
+)
+
+cli_py_library(
+    name = "review_policy",
+    srcs = ["review_policy.py"],
+    data = [":review_data"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        "//factory/cli/src/tbhbdev/pull_request:frontmatter",
+        "@cli_pip//jsonschema",
+    ],
+)
+
+cli_py_library(
+    name = "review_prompt",
+    srcs = ["review_prompt.py"],
+    data = [":review_prompt_data"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":review",
+        ":review_doc",
+        ":review_policy",
+        "//factory/cli/src/tbhbdev/pull_request:frontmatter",
+    ],
+)
+
+cli_py_library(
+    name = "review_threads",
+    srcs = ["review_threads.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [":review_doc"],
+)
+
+filegroup(
+    name = "review_data",
+    srcs = glob(["review_data/**"]),
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+filegroup(
+    name = "review_prompt_data",
+    srcs = glob(["review_prompt_data/**"]),
+    visibility = ["//factory/cli:__subpackages__"],
+)
