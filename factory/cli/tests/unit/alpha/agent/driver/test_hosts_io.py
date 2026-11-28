@@ -469,7 +469,7 @@ def test_failed_heal_and_once_per_invocation(
     with pytest.raises(Invalid, match="load 9 >= limit 4"):
         hosts.check_limits(config, h1, Profile.BUILD, ignore=False)
     args = Mock(profile="build", account=None)
-    assert not hosts.usable_hosts(config, h1.os, args, 1e9)
+    assert not hosts.usable_hosts(config, h1.os, args, 1e9)[0]
     assert [n for n, step in events if step == "install"] == ["host-1", "host-2"]
 
     events = _stale_shell(monkeypatch, fail_host="host-1")
@@ -480,6 +480,18 @@ def test_failed_heal_and_once_per_invocation(
     assert launch(host, target=None) == 0
     assert metadata.load(config, "sample").host.name == "host-2"
     assert [n for n, step in events if step == "install"] == ["host-1", "host-1"]
+
+
+def test_the_refusal_names_the_host_and_the_heal_cause(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    only = dataclasses.replace(LINUX, name="host-1", auto_select=True)
+    config = dataclasses.replace(CONFIG, hosts=(only,))
+    monkeypatch.setattr(agent_settings, "load", lambda: config)
+    _stale_shell(monkeypatch, fail_host="host-1")
+    args = Mock(os=LINUX.os, ignore_limits=False, profile="build", account=None)
+    with pytest.raises(Invalid, match=r"host limits; host-1: network down"):
+        hosts.select_exec_host(config, args, 1e9)
 
 
 def _ranked(monkeypatch: pytest.MonkeyPatch, slots: dict[str, str | None]) -> list[str]:
@@ -506,7 +518,7 @@ def _ranked(monkeypatch: pytest.MonkeyPatch, slots: dict[str, str | None]) -> li
 
     monkeypatch.setattr(transport, "shell", shell)
     args = Mock(profile="build", account=None)
-    ranked = hosts.usable_hosts(config, LINUX.os, args, 1e9)
+    ranked, _ = hosts.usable_hosts(config, LINUX.os, args, 1e9)
     return [entry.name for _, entry, _ in ranked]
 
 

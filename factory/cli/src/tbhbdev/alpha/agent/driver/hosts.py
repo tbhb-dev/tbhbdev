@@ -81,14 +81,17 @@ def usable_hosts(
     deadline: float,
     *,
     exclude: str | None = None,
-) -> list[tuple[float, Host, str]]:
+) -> tuple[list[tuple[float, Host, str]], list[str]]:
     """Return eligible hosts, confirmed free slots first, each by 1-minute load.
+
+    The second item lists the failed heals that dropped a host, one line each.
 
     A host whose slot check timed out, failed, or had no time left ranks after
     every host whose slot check answered not full.
     """
     confirmed: list[tuple[float, Host, str]] = []
     unconfirmed: list[tuple[float, Host, str]] = []
+    causes: list[str] = []
     profile = Profile(args.profile)
     account = args.account
     eligible = candidates(settings, system, account, exclude)
@@ -102,6 +105,7 @@ def usable_hosts(
             settings, host, probe_deadline - now, probe_deadline
         )
         if failed is not None:
+            causes.append(f"{host.name}: {failed[1]}")
             continue
         if (timeout := probe_deadline - time.monotonic()) <= 0:
             continue
@@ -131,10 +135,11 @@ def usable_hosts(
                     continue
                 group = confirmed
         group.append(entry)
-    return [
+    ranked = [
         *sorted(confirmed, key=lambda entry: entry[0]),
         *sorted(unconfirmed, key=lambda entry: entry[0]),
     ]
+    return ranked, causes
 
 
 def select_exec_host(
@@ -144,13 +149,16 @@ def select_exec_host(
         message = "--ignore-limits requires --host"
         raise Invalid(message)
     # Reserve half the launch wait for preflight and startup on the selected host.
-    usable = usable_hosts(
+    usable, causes = usable_hosts(
         settings, args.os, args, deadline - settings.launch_wait_seconds / 2
     )
     if not usable:
-        message = (
-            f"no usable {args.os} hosts for automatic selection; "
-            "check auto_select and host limits"
+        message = "; ".join(
+            [
+                f"no usable {args.os} hosts for automatic selection",
+                "check auto_select and host limits",
+                *causes,
+            ]
         )
         raise Invalid(message)
     _, host, message = usable[0]
@@ -171,7 +179,7 @@ def check_named_host(
             timeout=deadline - time.monotonic(),
         )
     except Invalid as exc:
-        usable = usable_hosts(
+        usable, _ = usable_hosts(
             settings, run.host.os, args, deadline, exclude=run.host.name
         )
         names = ", ".join(host.name for _, host, _ in usable)

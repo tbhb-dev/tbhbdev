@@ -122,9 +122,6 @@ def sync(
         raise LookupError(message)
     host_commit = version_check.parse_stamp(installed) or version.UNKNOWN
     driver_commit = version_check.parse_stamp(local) or version.UNKNOWN
-    if host_commit == driver_commit == head and local != installed:
-        message = "host and driver already match origin main"
-        raise LookupError(message)
     install = cli_build.script(head, version_check.REPO_URL)
     if host_commit != head:
         # SSH drops stdout on a nonzero exit. Carry the status in-band.
@@ -185,21 +182,25 @@ def heal_hosts(settings: Settings, names: Sequence[str]) -> int:
     """Sync each named host to origin main and print before/after versions."""
     local, failed = version.line(), False
     try:
-        for host in [select_host(settings, name, None) for name in names]:
+        for name in names:
             try:
-                before = after = _installed(settings, host)
+                host = select_host(settings, name, None)
+                before = _installed(settings, host)
+                # A driver update restarts this run, so keep the original version.
+                print(f"{name}: before {before}", flush=True)
                 head = sync(settings, host, local, before)
+                after = before
                 if version_check.parse_stamp(before) != head:
                     after = _installed(settings, host)
-            except (LookupError, OSError, subprocess.SubprocessError) as exc:
-                print(f"{host.name}: heal failed: {exc}")
+            except (Invalid, LookupError, OSError, subprocess.SubprocessError) as exc:
+                print(f"{name}: heal failed: {exc}")
                 failed = True
                 continue
             if version_check.parse_stamp(after) != head:
-                print(f"{host.name}: heal failed: expected {head}, got {after}")
+                print(f"{name}: heal failed: expected {head}, got {after}")
                 failed = True
             else:
-                print(f"{host.name}: before {before} after {after}")
+                print(f"{name}: after {after}")
     finally:
         os.environ.pop(_RETRY, None)
     return 1 if failed else 0
@@ -223,9 +224,7 @@ def check(settings: Settings, host: Host, local: str, installed: str) -> str | N
         except LookupError:
             raise mismatch from None
         except (OSError, subprocess.SubprocessError) as exc:
-            _ATTEMPTED[key] = (str(mismatch), str(exc))
             message = f"{mismatch} (version sync failed: {exc})"
             raise Invalid(message) from None
-        _ATTEMPTED[key] = (str(mismatch), None)
         return str(mismatch)
     return None
