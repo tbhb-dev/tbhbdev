@@ -9,11 +9,11 @@ load(":pytest.bzl", "cli_py_test")
 # gazelle:map_kind py_test cli_py_test //factory/cli/tests:pytest.bzl
 # gazelle:resolve py coverage @cli_pip//coverage
 # gazelle:resolve py test_admin_request :test_admin_request_support
+# gazelle:resolve py test_alpha_agent_config :test_alpha_agent_config_support
 # gazelle:resolve py test_alpha_agent_credentials //factory/cli/tests:test_alpha_agent_credentials_support
 # gazelle:resolve py test_alpha_agent_git_parent :test_alpha_agent_git_parent_support
 # gazelle:resolve py test_alpha_agent_request :test_alpha_agent_request_support
 # gazelle:resolve py test_alpha_agent_settings :test_alpha_agent_settings_support
-# gazelle:resolve py test_alpha_repo_bootstrap :test_alpha_repo_bootstrap_support
 # gazelle:resolve py test_alpha_review_doc :test_alpha_review_doc_support
 
 package(default_testonly = True)
@@ -692,11 +692,30 @@ cli_py_test(
 )
 
 cli_py_test(
+    name = "test_alpha_pr_loop_behind",
+    srcs = ["test_alpha_pr_loop_behind.py"],
+    deps = [
+        ":conftest",
+        "//factory/cli/src/tbhbdev/alpha:pr_loop_behind",
+    ],
+)
+
+cli_py_test(
     name = "test_alpha_pr_loop_decide",
     srcs = ["test_alpha_pr_loop_decide.py"],
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev/alpha:pr_loop_decide",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_alpha_pr_loop_refusals",
+    srcs = ["test_alpha_pr_loop_refusals.py"],
+    deps = [
+        ":conftest",
+        "//factory/cli/src/tbhbdev/alpha:pr_loop_refusals",
         "@cli_pip//pytest",
     ],
 )
@@ -1567,13 +1586,48 @@ cli_py_test(
 )
 
 cli_py_test(
+    name = "test_alpha_agent_config_credentials",
+    srcs = ["test_alpha_agent_config_credentials.py"],
+    deps = [
+        ":conftest",
+        "//factory/cli/src/tbhbdev/alpha/agent/decisions:config",
+        "//factory/cli/tests:test_alpha_agent_config_support",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_alpha_agent_config_hosts",
+    srcs = ["test_alpha_agent_config_hosts.py"],
+    deps = [
+        ":conftest",
+        "//factory/cli/src/tbhbdev/alpha/agent:model",
+        "//factory/cli/src/tbhbdev/alpha/agent/decisions:config",
+        "//factory/cli/tests:test_alpha_agent_config_support",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_alpha_agent_config_otel",
+    srcs = ["test_alpha_agent_config_otel.py"],
+    deps = [
+        ":conftest",
+        "//factory/cli/src/tbhbdev/alpha/agent:model",
+        "//factory/cli/src/tbhbdev/alpha/agent/decisions:config",
+        "//factory/cli/tests:test_alpha_agent_config_support",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
     name = "test_alpha_repo_bootstrap_create",
     srcs = ["test_alpha_repo_bootstrap_create.py"],
     deps = [
         ":conftest",
+        ":test_alpha_repo_bootstrap",
         "//factory/cli/src/tbhbdev/alpha:repo_bootstrap",
         "//factory/cli/src/tbhbdev/alpha:repo_settings",
-        "//factory/cli/tests:test_alpha_repo_bootstrap_support",
         "@cli_pip//pytest",
     ],
 )
@@ -1583,8 +1637,8 @@ cli_py_test(
     srcs = ["test_alpha_repo_bootstrap_gh.py"],
     deps = [
         ":conftest",
+        ":test_alpha_repo_bootstrap",
         "//factory/cli/src/tbhbdev/alpha:repo_bootstrap",
-        "//factory/cli/tests:test_alpha_repo_bootstrap_support",
         "@cli_pip//pytest",
     ],
 )
@@ -1594,8 +1648,8 @@ cli_py_test(
     srcs = ["test_alpha_repo_bootstrap_log.py"],
     deps = [
         ":conftest",
+        ":test_alpha_repo_bootstrap",
         "//factory/cli/src/tbhbdev/alpha:repo_bootstrap",
-        "//factory/cli/tests:test_alpha_repo_bootstrap_support",
         "@cli_pip//pytest",
     ],
 )
