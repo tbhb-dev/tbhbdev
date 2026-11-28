@@ -24,12 +24,6 @@ if TYPE_CHECKING:
 OLD, YOUNG = 3 * 86400, 3600
 
 
-def _age(path: Path, seconds: float = OLD) -> Path:
-    stamp = time.time() - seconds
-    os.utime(path, (stamp, stamp))
-    return path
-
-
 class _Env:
     def __init__(
         self, home: Path, mp: pytest.MonkeyPatch, cap: pytest.CaptureFixture[str]
@@ -51,7 +45,9 @@ class _Env:
         if pid is not None:
             (path / "server").mkdir(exist_ok=True)
             (path / "server/server.pid.txt").write_text(pid)
-        return _age(path, age)
+        stamp = time.time() - age
+        os.utime(path, (stamp, stamp))
+        return path
 
     def config(self, text: str) -> None:
         path = userconfig.path()
@@ -83,9 +79,7 @@ def test_old_idle_base_removed_on_linux_and_macos(env: _Env, *, darwin: bool) ->
     root = env.root(darwin=darwin)
     no_pid = env.base(root, "a" * 32)
     dead_pid = env.base(root, "b" * 32, pid="999999999\n")
-
     rc, lines, err = env.run()
-
     assert (rc, err, no_pid.exists(), dead_pid.exists()) == (0, "", False, False)
     assert f"remove bazel output {no_pid} (idle)" in lines
     assert f"remove bazel output {dead_pid} (idle)" in lines
@@ -93,30 +87,23 @@ def test_old_idle_base_removed_on_linux_and_macos(env: _Env, *, darwin: bool) ->
 
 def test_live_server_and_cmdline_bases_kept(env: _Env) -> None:
     root = env.root()
-    live_pid = env.base(root, "1" * 32, pid=f"{os.getpid()}\n")
-    cmdline_eq = env.base(root, "2" * 32)
-    cmdline_sp = env.base(root, "3" * 32)
+    live = env.base(root, "1" * 32, pid=f"{os.getpid()}\n")
+    eq_base = env.base(root, "2" * 32)
+    sp_base = env.base(root, "3" * 32)
     env.mp.setattr(process_group, "leader_start", Mock(return_value="started"))
     uid = os.getuid()
-    rows = "\n".join(
-        [
-            f"{uid} 4001 1 1 bazel --output_base={cmdline_eq} test //...",
-            f"{uid} 4002 1 1 bazel --output_base {cmdline_sp} build //...",
-        ]
+    rows = (
+        f"{uid} 4001 1 1 bazel --output_base={eq_base} test //...\n"
+        f"{uid} 4002 1 1 bazel --output_base {sp_base} build //..."
     )
     env.mp.setattr(bazel_servers, "listing", Mock(return_value=rows))
-
     rc, lines, err = env.run()
-
-    assert (rc, err) == (0, "")
-    assert (live_pid.is_dir(), cmdline_eq.is_dir(), cmdline_sp.is_dir()) == (
-        True,
-        True,
-        True,
-    )
-    assert f"keep bazel output {live_pid} (server alive)" in lines
-    assert f"keep bazel output {cmdline_eq} (output base in use)" in lines
-    assert f"keep bazel output {cmdline_sp} (output base in use)" in lines
+    assert (rc, err, live.is_dir(), eq_base.is_dir(), sp_base.is_dir()) == (
+        0, "", True, True, True,
+    )  # fmt: skip
+    assert f"keep bazel output {live} (server alive)" in lines
+    assert f"keep bazel output {eq_base} (output base in use)" in lines
+    assert f"keep bazel output {sp_base} (output base in use)" in lines
 
 
 def test_young_base_kept(env: _Env) -> None:
@@ -128,7 +115,7 @@ def test_young_base_kept(env: _Env) -> None:
 
 def test_install_cache_disk_cache_and_non_hex_names_kept(env: _Env) -> None:
     root = env.root()
-    names = [
+    names = (
         "install",
         "cache",
         "bazel-disk-cache",
@@ -136,18 +123,15 @@ def test_install_cache_disk_cache_and_non_hex_names_kept(env: _Env) -> None:
         "a" * 31,
         "a" * 33,
         "g" * 32,
-        "not-hex-at-all",
+        "not-hex",
+    )
+    dirs = [env.base(root, n) for n in names] + [
+        env.base(root.parent, "bazel-disk-cache")
     ]
-    dirs = [env.base(root, name) for name in names]
-    dirs.append(env.base(root.parent, "bazel-disk-cache"))
-
     rc, lines, err = env.run()
-
     assert (rc, err) == (0, "")
     joined = "\n".join(lines)
-    for directory in dirs:
-        assert directory.is_dir()
-        assert str(directory) not in joined
+    assert all(d.is_dir() and str(d) not in joined for d in dirs)
 
 
 def test_unreadable_pid_files_kept(env: _Env) -> None:
@@ -162,7 +146,6 @@ def test_unreadable_pid_files_kept(env: _Env) -> None:
         rc, lines, err = env.run()
     finally:
         locked.chmod(0o600)
-
     assert (rc, err) == (0, "")
     for base in (no_perm, corrupt, neg_pid, overflow):
         assert base.is_dir()
@@ -171,11 +154,8 @@ def test_unreadable_pid_files_kept(env: _Env) -> None:
 
 def test_dry_run_lists_removed_and_kept_without_deleting(env: _Env) -> None:
     root = env.root()
-    old_idle = env.base(root, "a" * 32)
-    young = env.base(root, "b" * 32, age=YOUNG)
-
+    old_idle, young = env.base(root, "a" * 32), env.base(root, "b" * 32, age=YOUNG)
     rc, lines, err = env.run("--dry-run")
-
     assert (rc, err, old_idle.is_dir(), young.is_dir()) == (0, "", True, True)
     assert f"dry-run: remove bazel output {old_idle} (idle)" in lines
     assert f"dry-run: keep bazel output {young} (younger than 2d)" in lines
@@ -184,12 +164,12 @@ def test_dry_run_lists_removed_and_kept_without_deleting(env: _Env) -> None:
 def test_min_age_days_config_and_errors(env: _Env) -> None:
     root = env.root()
     env.config("[agent]\nbazel_base_min_age_days = 5\n")
-    three_days = env.base(root, "a" * 32, age=3 * 86400)
-    six_days = env.base(root, "b" * 32, age=6 * 86400)
+    three_d = env.base(root, "a" * 32, age=3 * 86400)
+    six_d = env.base(root, "b" * 32, age=6 * 86400)
     rc, lines, err = env.run()
-    assert (rc, err, three_days.is_dir(), six_days.exists()) == (0, "", True, False)
-    assert f"keep bazel output {three_days} (younger than 5d)" in lines
-    assert f"remove bazel output {six_days} (idle)" in lines
+    assert (rc, err, three_d.is_dir(), six_d.exists()) == (0, "", True, False)
+    assert f"keep bazel output {three_d} (younger than 5d)" in lines
+    assert f"remove bazel output {six_d} (idle)" in lines
 
     env.config('[op]\naccount = "example"\n')
     old_idle = env.base(root, "7" * 32)
