@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import os
 import shutil
 from collections import deque
 from contextlib import contextmanager
@@ -44,14 +45,41 @@ def account_path(home: str) -> tuple[str, ...]:
     )
 
 
-def require_check_tools(workspace: Path, env: Mapping[str, str] | None) -> None:
-    if env is None:
-        return
+def pinned_check_tools(workspace: Path) -> tuple[dict[str, str], dict[str, str]]:
     try:
-        _, problems = tool_pins.check_tools(workspace, env, Path.home())
+        pins = tool_pins.read_pins(workspace)
+        return pins, tool_pins.installed_tools(pins, Path.home())
     except (OSError, TypeError, ValueError) as exc:
         message = "could not read the check tool pins from mise.toml"
         raise Invalid(message) from exc
+
+
+def check_tool_path(executables: Mapping[str, str], path: str) -> str:
+    directories = dict.fromkeys(str(Path(tool).parent) for tool in executables.values())
+    return os.pathsep.join((*directories, path))
+
+
+def require_check_tools(workspace: Path, env: Mapping[str, str] | None) -> None:
+    if env is None:
+        return
+    pins, installed = pinned_check_tools(workspace)
+    missing = {
+        key: pin
+        for key, pin in pins.items()
+        if tool_pins.CHECK_TOOLS[key] not in installed
+    }
+    # Preserve the version in a refusal when the account has a different one.
+    account = tool_pins.path_tools(missing, env["PATH"])
+    probe_env = {**env, "PATH": check_tool_path(installed, env["PATH"])}
+    reports = tool_pins.version_reports(account | installed, probe_env, Path.home())
+    for key, pin in missing.items():
+        name = tool_pins.CHECK_TOOLS[key]
+        if (
+            name in reports
+            and tool_pins.version_problem(name, pin, reports[name]) is None
+        ):
+            del reports[name]
+    problems = tool_pins.pin_problems(pins, reports)
     if problems:
         details = ", ".join(problems.values())
         message = (
