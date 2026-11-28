@@ -364,8 +364,6 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/alpha:gh_app_signing",
         "//factory/cli/src/tbhbdev/alpha/agent:credentials",
         "//factory/cli/src/tbhbdev/alpha/agent:model",
-        "//factory/cli/src/tbhbdev/alpha/agent:process_group",
-        "//factory/cli/src/tbhbdev/alpha/agent:runfiles",
         "@cli_pip//cryptography",
         "@cli_pip//httpx2",
         "@cli_pip//pytest",
@@ -1553,5 +1551,30 @@ cli_py_test(
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev:__init__",
+    ],
+)
+
+cli_py_test(
+    name = "test_alpha_agent_credentials_auth",
+    srcs = ["test_alpha_agent_credentials_auth.py"],
+    deps = [
+        ":conftest",
+        "//factory/cli/src/tbhbdev/alpha/agent:credentials",
+        "//factory/cli/src/tbhbdev/alpha/agent:runfiles",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_alpha_agent_credentials_signing_io",
+    srcs = ["test_alpha_agent_credentials_signing_io.py"],
+    deps = [
+        ":agent_host_example",
+        ":conftest",
+        "//factory/cli/src/tbhbdev/alpha/agent:credentials",
+        "//factory/cli/src/tbhbdev/alpha/agent:model",
+        "//factory/cli/src/tbhbdev/alpha/agent:process_group",
+        "//factory/cli/tests:test_alpha_agent_credentials_support",
+        "@cli_pip//pytest",
     ],
 )
