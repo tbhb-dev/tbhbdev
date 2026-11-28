@@ -1,0 +1,35 @@
+---
+# The production Temporal server's Postgres volumes, both new. The dev
+# server's temporal-dev volume is untouched: nothing here names it, and
+# lvm_volume only ever creates a volume it doesn't find.
+
+- name: Mount the Postgres data volume
+  ansible.builtin.include_role:
+    name: lvm_volume
+  vars:
+    lvm_volume_vg: "{{ temporal_volumes_vg }}"
+    lvm_volume_lv: temporal-pgdata
+    lvm_volume_size: "{{ temporal_volumes_data_size }}"
+    lvm_volume_path: "{{ temporal_volumes_data_path }}"
+
+- name: Mount the Postgres log volume
+  ansible.builtin.include_role:
+    name: lvm_volume
+  vars:
+    lvm_volume_vg: "{{ temporal_volumes_vg }}"
+    lvm_volume_lv: temporal-pglogs
+    lvm_volume_size: "{{ temporal_volumes_logs_size }}"
+    lvm_volume_path: "{{ temporal_volumes_logs_path }}"
+    lvm_volume_owner: "{{ temporal_volumes_logs_owner }}"
+    lvm_volume_mode: "0700"
+
+# Compose bind-mounts this directory and fails when it is missing, and
+# Postgres fails on an unmounted volume instead of starting empty. 999 is
+# the Postgres image's user.
+- name: Create the Postgres data directory
+  ansible.builtin.file:
+    path: "{{ temporal_volumes_data_path }}/pgdata"
+    state: directory
+    owner: "999"
+    group: "999"
+    mode: "0700"
