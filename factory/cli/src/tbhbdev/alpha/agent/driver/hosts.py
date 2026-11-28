@@ -82,8 +82,13 @@ def usable_hosts(
     *,
     exclude: str | None = None,
 ) -> list[tuple[float, Host, str]]:
-    """Return eligible hosts in increasing order of 1-minute load."""
-    usable: list[tuple[float, Host, str]] = []
+    """Return eligible hosts, confirmed free slots first, each by 1-minute load.
+
+    A host whose slot check timed out, failed, or had no time left ranks after
+    every host whose slot check answered not full.
+    """
+    confirmed: list[tuple[float, Host, str]] = []
+    unconfirmed: list[tuple[float, Host, str]] = []
     profile = Profile(args.profile)
     account = args.account
     eligible = candidates(settings, system, account, exclude)
@@ -111,6 +116,8 @@ def usable_hosts(
             continue
         # An older host may lack the probe until version synchronization.
         # The launch still checks capacity when it claims a slot.
+        entry = (found.load, host, message)
+        group = unconfirmed
         slot_timeout = probe_deadline - time.monotonic()
         if slot_timeout > 0:
             with suppress(transport.TransportError, transport.CollisionError):
@@ -122,8 +129,12 @@ def usable_hosts(
                 )
                 if slot.strip() == admission.SLOT_FULL:
                     continue
-        usable.append((found.load, host, message))
-    return sorted(usable, key=lambda entry: entry[0])
+                group = confirmed
+        group.append(entry)
+    return [
+        *sorted(confirmed, key=lambda entry: entry[0]),
+        *sorted(unconfirmed, key=lambda entry: entry[0]),
+    ]
 
 
 def select_exec_host(
