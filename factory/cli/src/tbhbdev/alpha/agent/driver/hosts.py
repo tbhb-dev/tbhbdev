@@ -209,6 +209,18 @@ def select_exec_host(
     return host, reading
 
 
+def check_slot(settings: Settings, run: Run, deadline: float) -> None:
+    """Refuse a named host whose slot check answers full, unless limits are ignored."""
+    if not run.ignore_limits and slot_is_full(
+        settings,
+        run.host,
+        run.request.profile,
+        min(30, deadline - time.monotonic()),
+    ):
+        message = f"{run.host.name}: no free slot"
+        raise Invalid(message)
+
+
 def check_named_host(
     settings: Settings, args: argparse.Namespace, run: Run, deadline: float
 ) -> limits.AdmissionReading | None:
@@ -220,14 +232,7 @@ def check_named_host(
             ignore=run.ignore_limits,
             timeout=deadline - time.monotonic(),
         )
-        if not run.ignore_limits and slot_is_full(
-            settings,
-            run.host,
-            run.request.profile,
-            min(30, deadline - time.monotonic()),
-        ):
-            message = f"{run.host.name}: no free slot"
-            raise Invalid(message)  # noqa: TRY301
+        check_slot(settings, run, deadline)
     except Invalid as exc:
         usable, _, _ = usable_hosts(
             settings, run.host.os, args, deadline, exclude=run.host.name
