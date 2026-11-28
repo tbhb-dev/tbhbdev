@@ -33,6 +33,7 @@ const (
 	tokenRevoked      = websocket.StatusCode(4401)
 	badFrame          = "bad_message"
 	helloKind         = "hello"
+	echoKind          = "echo"
 	typeKey           = "type"
 	subsKey           = "subscriptions"
 	resumeKey         = "resume_after"
@@ -189,6 +190,7 @@ func (api *sessionAPI) run(ctx context.Context, peer *session, hash [sha256.Size
 }
 
 // sessionReply sends the subscription count for hello and echoes valid request IDs.
+// An echo frame after hello gets an echo reply that carries only the ID.
 type sessionReply map[string]any
 
 type sessionObject map[string]json.RawMessage
@@ -205,6 +207,8 @@ func (s *session) command(ctx context.Context, frame sessionFrame, waiting bool)
 	switch {
 	case kind == "ping":
 		reply = sessionReply{typeKey: "pong"}
+	case kind == echoKind && !waiting:
+		reply = sessionReply{typeKey: echoKind}
 	case kind == helloKind && waiting:
 		reply = s.hello(ctx, object)
 	}
