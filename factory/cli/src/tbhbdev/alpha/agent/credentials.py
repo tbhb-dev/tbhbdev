@@ -13,10 +13,11 @@ from typing import TYPE_CHECKING
 import yaml
 
 from tbhbdev import secrets
-from tbhbdev.alpha import gh_app_api, gh_app_runtime
 from tbhbdev.alpha.agent import host_tools, process_group, runfiles
 from tbhbdev.alpha.agent.decisions import auth, config, repo
 from tbhbdev.alpha.agent.model import Harness, Invalid, Profile
+from tbhbdev.gh_app import api as gh_app_api
+from tbhbdev.gh_app import runtime as gh_app_runtime
 
 if TYPE_CHECKING:
     from collections.abc import Callable

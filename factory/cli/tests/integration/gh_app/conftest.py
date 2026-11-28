@@ -5,7 +5,7 @@
 import subprocess
 
 import pytest
-from integration.alpha.gh_app_fakes import Key
+from integration.gh_app.fakes import Key
 
 
 @pytest.fixture(scope="module")
