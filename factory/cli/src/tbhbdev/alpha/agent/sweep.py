@@ -27,6 +27,7 @@ if TYPE_CHECKING:
 
 DISK_ALERT, END_RC, END_REASON = 90, 137, "process gone"
 MIN_AGE, _MIN_WORKTREE_PARTS = 2 * 3600, 4
+RUN_FILES_RETENTION = 7 * 24 * 3600
 
 
 @dataclass(frozen=True)
@@ -227,6 +228,27 @@ class _Sweeper:
             except OSError as exc:
                 self._err(f"remove bazel output {base}", exc)
 
+    def _prune_run_files(self, name: str, run: EndedRun, cutoff: float) -> None:
+        if run.ended is None or run.ended >= cutoff:
+            return
+        if run.worktree is not None and _lstat_ok(run.worktree) is not None:
+            return
+        if _lstat_ok(self.runs_dir / f"{name}{runfiles_names.KEEP}") is not None:
+            return
+        if not any(
+            (self.runs_dir / f"{name}{suffix}").exists(follow_symlinks=False)
+            for suffix in ("", *runfiles_names.SUFFIXES)
+        ):
+            return
+        self._say("remove run files", name)
+        if not self.dry_run:
+            _remove_run_records(self.runs_dir, name)
+
+    def prune_run_files(self) -> None:
+        cutoff = time.time() - RUN_FILES_RETENTION
+        for name, run in self.ended_runs.items():
+            self._prune_run_files(name, run, cutoff)
+
 
 _FETCH = ("fetch", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules")
 _GIT_OPTS = [x for v in GIT_OVERRIDES for x in ("-c", v)]
@@ -307,6 +329,8 @@ def _checkout_state(wt: Path, *, dry_run: bool) -> str:
 
 
 def _remove_run_records(runs_dir: Path, name: str) -> None:
+    if _lstat_ok(runs_dir / f"{name}{runfiles_names.KEEP}") is not None:
+        return
     bazel_cache.remove_owned_dir(runs_dir, runs_dir / name)
     with suppress(OSError):
         fd = os.open(runs_dir, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
@@ -396,6 +420,7 @@ def main(argv: list[str], prog: str) -> int:
     c = sweep_checkouts(
         s.ended_runs, home=home, runs_dir=s.runs_dir, live=s.live, dry_run=args.dry_run
     )
+    s.prune_run_files()
     u = shutil.disk_usage(home)
     disk = (u.used * 100) // max(u.total, 1)
     ch = f"checkouts_removed={c.removed} checkouts_kept_unpushed={c.kept_unpushed}"
