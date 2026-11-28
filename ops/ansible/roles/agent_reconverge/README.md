@@ -24,10 +24,15 @@ On failure the job logs its error and leaves settings unchanged.
 | --- | --- | --- |
 | `agent_reconverge_account` | `agent` | Account that runs the job |
 | `agent_reconverge_clone` | From inventory | Clone path relative to the account home |
+| `agent_reconverge_config_dir` | empty | Folder inside the clone, relative to it, that holds the account configuration (the folder that contains `tony/`). Empty means the clone root |
 | `agent_reconverge_interval_seconds` | `900` | Positive interval in seconds |
 | `agent_reconverge_macos_python_version` | `3.13.18` | Full `CPython` version for the macOS daemon |
 | `agent_reconverge_macos_python_url` | python-build-standalone release `20261124` | arm64 macOS `install_only` archive URL |
 | `agent_reconverge_macos_python_sha256` | Release `SHA256SUMS` entry | Archive digest checked before extraction |
+
+## Configuration folder
+
+By default the job is `<clone>/tony/reconverge.sh --account <account>`. With a non-empty `agent_reconverge_config_dir`, the job is `<clone>/<config_dir>/tony/reconverge.sh --account <account> --repo <clone>/<config_dir>`. The role asserts that the folder matches the clone pattern and has no `..` segment. The role still never clones or fetches. A host switches checkouts by pointing `agent_reconverge_clone` and `agent_reconverge_config_dir` at the new checkout and applying. Keep the old checkout until one clean pass.
 
 ## Linux timer
 

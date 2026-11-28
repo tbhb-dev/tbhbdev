@@ -11,6 +11,12 @@ argument_specs:
         type: str
         required: true
         description: Existing agent-config clone path relative to the account home.
+      agent_reconverge_config_dir:
+        type: str
+        default: ""
+        description: >-
+          Folder inside the clone, relative to it, that holds the account configuration
+          (the folder that contains tony). Empty means the clone root.
       agent_reconverge_interval_seconds:
         type: int
         default: 900

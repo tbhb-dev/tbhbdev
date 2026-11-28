@@ -3,5 +3,6 @@ Description=Reconverge the {{ agent_reconverge_account }} account settings
 
 [Service]
 Type=oneshot
-ExecStart="%h/{{ agent_reconverge_clone }}/tony/reconverge.sh" --account {{ agent_reconverge_account }}
+{% set root = '%h/' ~ agent_reconverge_clone ~ ('/' ~ agent_reconverge_config_dir if agent_reconverge_config_dir else '') -%}
+ExecStart="{{ root }}/tony/reconverge.sh" --account {{ agent_reconverge_account }}{{ (' --repo "' ~ root ~ '"') if agent_reconverge_config_dir else '' }}
 SuccessExitStatus=0 1

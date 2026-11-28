@@ -12,7 +12,8 @@
     <array>
         <string>/bin/bash</string>
         <string>-c</string>
-        <string>exec "$HOME/{{ agent_reconverge_clone | e }}/tony/reconverge.sh" --account {{ agent_reconverge_account | e }}</string>
+        <string>{% set root = ('$HOME/' ~ agent_reconverge_clone ~ ('/' ~ agent_reconverge_config_dir if agent_reconverge_config_dir else '')) | e -%}
+exec "{{ root }}/tony/reconverge.sh" --account {{ agent_reconverge_account | e }}{{ (' --repo "' ~ root ~ '"') if agent_reconverge_config_dir else '' }}</string>
     </array>
     <key>EnvironmentVariables</key>
     <dict>
