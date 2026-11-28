@@ -18,6 +18,7 @@ load(":test_partition.bzl", "pytest_partition_test")
 
 package(default_testonly = True)
 
+# keep
 py_library(
     name = "bazel_test_io",
     srcs = ["bazel_test_io.py"],
