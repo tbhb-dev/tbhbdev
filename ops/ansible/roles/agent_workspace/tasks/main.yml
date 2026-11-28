@@ -11,6 +11,7 @@
       - agent_workspace_connect_endpoints | length > 0
       - agent_workspace_gitleaks_ref is match(('^op://' ~ '[^/]+/[^/]+/[^/]+$'))
       - agent_workspace_uv_version is match('^[0-9]+\.[0-9]+\.[0-9]+$')
+      - agent_workspace_bash_version is match('^[0-9]+(\.[0-9]+)+$')
     quiet: true
 
 - name: Require tailnet hostnames for Connect
@@ -20,6 +21,17 @@
       - "'.' not in item or item is not match('^https://[0-9.]+$')"
     quiet: true
   loop: "{{ agent_workspace_connect_endpoints }}"
+
+- name: Provide bash 5 through mise for macOS workspace accounts
+  ansible.builtin.include_tasks: macos-bash.yml
+  loop: "{{ [agent_workspace_user, 'ops'] | unique }}"
+  loop_control:
+    loop_var: agent_workspace_bash_account
+  vars:
+    agent_workspace_bash_home: >-
+      {{ agent_workspace_home if agent_workspace_bash_account == agent_workspace_user
+      else '/Users/' + agent_workspace_bash_account }}
+  when: ansible_facts.system == 'Darwin'
 
 - name: Maintain the agent workspace
   become: true

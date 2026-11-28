@@ -5,6 +5,7 @@ agent_workspace_home: "{{ ('/Users/' if ansible_facts.system == 'Darwin' else '/
 agent_workspace_repos: []
 agent_workspace_private_clones: true
 agent_workspace_uv_version: "0.13.8"
+agent_workspace_bash_version: "5.3"
 agent_workspace_tools: "{{ agent_workspace_root }}/github.com/tbhb-dev/tools"
 agent_workspace_path: "{{ agent_workspace_home }}/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
 agent_workspace_lookup_command: env -u SSH_AUTH_SOCK tbhbdev secret read

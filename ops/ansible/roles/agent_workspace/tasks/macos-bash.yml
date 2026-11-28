@@ -1,0 +1,57 @@
+---
+- name: macos-bash | Configure bash 5 and ~/.local/bin PATH for the account
+  become: true
+  become_user: "{{ agent_workspace_bash_account }}"
+  environment:
+    HOME: "{{ agent_workspace_bash_home }}"
+    PATH: "{{ agent_workspace_bash_home }}/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+    SSH_AUTH_SOCK: ""
+  block:
+    - name: macos-bash | Pin conda:bash through mise and link ~/.local/bin/bash
+      ansible.builtin.command:
+        argv:
+          - /bin/bash
+          - -c
+          - "{{ lookup('ansible.builtin.file', role_path + '/files/bash.sh') }}"
+          - workspace-bash
+          - "{{ agent_workspace_bash_version }}"
+          - "{{ 'check' if ansible_check_mode else 'apply' }}"
+        chdir: "{{ agent_workspace_bash_home }}"
+      register: agent_workspace_bash_install
+      check_mode: false
+      changed_when: agent_workspace_bash_install.stdout == 'changed'
+
+    - name: macos-bash | Read ~/.zshenv permissions
+      ansible.builtin.stat:
+        path: "{{ agent_workspace_bash_home }}/.zshenv"
+        get_checksum: false
+      register: agent_workspace_zshenv
+
+    - name: macos-bash | Require ~/.zshenv to be a regular file
+      ansible.builtin.assert:
+        that: not agent_workspace_zshenv.stat.exists or agent_workspace_zshenv.stat.isreg
+        quiet: true
+
+    - name: macos-bash | Remove unmanaged ~/.local/bin PATH line from ~/.zshenv
+      vars:
+        agent_workspace_zshenv_home: "{{ agent_workspace_bash_home | regex_escape }}"
+        agent_workspace_zshenv_entry: '(?:\$HOME|\$\{HOME\}|~|{{ agent_workspace_zshenv_home }})\/\.local\/bin'
+        agent_workspace_zshenv_suffix: '(?::(?:\$PATH|\$\{PATH\})|\$\{PATH:\+:\$PATH\})'
+        agent_workspace_path_val: '{{ agent_workspace_zshenv_entry }}{{ agent_workspace_zshenv_suffix }}'
+      ansible.builtin.lineinfile:
+        path: "{{ agent_workspace_bash_home }}/.zshenv"
+        regexp: '^\s*(?:export\s+)?PATH=(?:(["'']){{ agent_workspace_path_val }}\1|{{ agent_workspace_path_val }})\s*$'
+        state: absent
+      when: agent_workspace_zshenv.stat.exists
+
+    - name: macos-bash | Put ~/.local/bin first on PATH in ~/.zshenv
+      ansible.builtin.blockinfile:  # cspell:disable-line
+        path: "{{ agent_workspace_bash_home }}/.zshenv"
+        marker: "# {mark} ANSIBLE MANAGED agent_workspace"
+        block: |
+          case "$PATH" in
+            "$HOME/.local/bin"|"$HOME/.local/bin:"*) ;;
+            *) export PATH="$HOME/.local/bin${PATH:+:$PATH}" ;;
+          esac
+        create: true
+        mode: "{{ agent_workspace_zshenv.stat.mode | default('0600') }}"
