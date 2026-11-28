@@ -1380,6 +1380,7 @@ filegroup(
         "//factory/cli/tests/unit/alpha/host:package_files",
         "//factory/cli/tests/unit/alpha/install:package_files",
         "//factory/cli/tests/unit/alpha/pull_request:package_files",
+        "//factory/cli/tests/unit/build_launch:package_files",
         "//factory/cli/tests/unit/identity:package_files",
         "//factory/cli/tests/unit/merge:package_files",
         "//factory/cli/tests/unit/read:package_files",
