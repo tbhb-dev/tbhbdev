@@ -2,7 +2,7 @@
 
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from unittest.mock import Mock
 
 from tbhbdev.alpha.agent.run_host import draft_pr
 
@@ -34,7 +34,7 @@ def test_open_draft_skips_kept_local_publication() -> None:
     def record(name: str, text: str) -> None:
         written.append((name, text))
 
-    run: Any = SimpleNamespace(files=SimpleNamespace(write=record))
+    run = Mock(files=SimpleNamespace(write=record))
     draft_pr.open_draft(
         run,
         Path("workspace"),

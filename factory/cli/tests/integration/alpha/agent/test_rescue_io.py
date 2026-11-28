@@ -363,24 +363,7 @@ def test_fault_draft(
     workspace, base, remote = checkout
     rc = 11 if change == "already pushed" else 124
     run, ready = launched_run(workspace, base)
-    subject = "host-x" if change == "title finding" else "build work"
-    if change == "large":
-        (workspace / "large.py").write_text("n = 1\n" * 401)
-    tip = commit(workspace, subject)
-    if change in ("already pushed", "without token"):
-        git(workspace, "push", "origin", REF)
-    error = OSError if change == "already pushed" else None
-    if change in ("already pushed", "dirty with commit"):
-        monkeypatch.setattr(draft_pr.attribution, "opened_by", constant(("root", None)))
-        monkeypatch.setattr(draft_pr.opened, "record_opened", Mock(side_effect=error))
-    if change == "dirty with commit":
-        staged = workspace / ".git/tbhbdev-preflight" / f"{tip}.stages"
-        staged.parent.mkdir()
-        tree = git(workspace, "rev-parse", "HEAD^{tree}")
-        staged.write_text(f"tree {tree}\ngazelle PASS\n")
-        second = commit(workspace, "next change")
-        (staged.parent / f"{second}.stages").touch()
-        (workspace / "tracked").write_text("unfinished\n")
+    tip, subject = prepare_fault_draft_checkout(workspace, change, monkeypatch)
     pulls.configure_mock(side_effect=replies(change))
     tokens, header = {"without token": ([None, None], None)}.get(
         change, (["rescue", "fresh"], "Bearer fresh")
@@ -410,6 +393,30 @@ def test_fault_draft(
         assert "draft pull request: opened 31" in log
         if change == "dirty with commit":
             assert "gazelle" in payload["body"]
+
+
+def prepare_fault_draft_checkout(
+    workspace: Path, change: str, monkeypatch: pytest.MonkeyPatch
+) -> tuple[str, str]:
+    subject = "host-x" if change == "title finding" else "build work"
+    if change == "large":
+        (workspace / "large.py").write_text("n = 1\n" * 401)
+    tip = commit(workspace, subject)
+    if change in ("already pushed", "without token"):
+        git(workspace, "push", "origin", REF)
+    error = OSError if change == "already pushed" else None
+    if change in ("already pushed", "dirty with commit"):
+        monkeypatch.setattr(draft_pr.attribution, "opened_by", constant(("root", None)))
+        monkeypatch.setattr(draft_pr.opened, "record_opened", Mock(side_effect=error))
+    if change == "dirty with commit":
+        staged = workspace / ".git/tbhbdev-preflight" / f"{tip}.stages"
+        staged.parent.mkdir()
+        tree = git(workspace, "rev-parse", "HEAD^{tree}")
+        staged.write_text(f"tree {tree}\ngazelle PASS\n")
+        second = commit(workspace, "next change")
+        (staged.parent / f"{second}.stages").touch()
+        (workspace / "tracked").write_text("unfinished\n")
+    return tip, subject
 
 
 def replies(change: str) -> list[httpx2.Response | Exception]:
