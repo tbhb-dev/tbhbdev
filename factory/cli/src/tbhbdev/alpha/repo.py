@@ -18,7 +18,7 @@ import sys
 from pathlib import Path
 from typing import cast
 
-from tbhbdev.alpha.identity.trailers import utc
+from tbhbdev.identity.trailers import utc
 
 type Json = dict[str, object]
 

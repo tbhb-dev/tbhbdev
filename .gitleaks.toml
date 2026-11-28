@@ -177,10 +177,9 @@ regexTarget = "line"
 regexes = ['''"AWREL_CONNECT_TOKEN_FILE": "\$\{HOME\}/\.config/awrel/prd-connect-token"''']
 
 [[rules.allowlists]]
-description = "The alpha agent identity hook finds Codex's session logs under CODEX_HOME, defaulting to Codex's own home directory; it names the directory, not a credential"
-paths = ['''^factory/cli/src/tbhbdev/alpha/identity\.py$''']
+description = "Git history includes a Codex home directory fallback that names only the directory"
 regexTarget = "line"
-regexes = ['''^    return Path\(env\.get\("CODEX_HOME"\) or Path\("~/\.codex"\)\.expanduser\(\)\)$''']
+regexes = ['''(?m)^    return Path\(env\.get\("CODEX_HOME"\) or Path\("~/\.codex"\)\.expanduser\(\)\)$''']
 
 [[rules.allowlists]]
 description = "The import map records two tracked project configuration paths"

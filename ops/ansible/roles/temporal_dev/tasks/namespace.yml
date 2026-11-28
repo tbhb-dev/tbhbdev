@@ -1,0 +1,77 @@
+---
+- name: namespace | Wait for the Temporal frontend
+  ansible.builtin.command:
+    argv:
+      - "{{ temporal_dev_install }}/temporal"
+      - operator
+      - cluster
+      - health
+      - --address
+      - "{{ temporal_dev_address.stdout }}:7233"
+      - --command-timeout
+      - 5s
+  register: temporal_dev_namespace_health
+  until: temporal_dev_namespace_health.rc == 0
+  retries: 10
+  delay: 3
+  changed_when: false
+  check_mode: false
+
+- name: namespace | Read the workflow namespace
+  ansible.builtin.command:
+    argv:
+      - "{{ temporal_dev_install }}/temporal"
+      - operator
+      - namespace
+      - describe
+      - --address
+      - "{{ temporal_dev_address.stdout }}:7233"
+      - --namespace
+      - "{{ temporal_dev_namespace }}"
+      - --output
+      - json
+  register: temporal_dev_namespace_state
+  failed_when: >-
+    temporal_dev_namespace_state.rc != 0 and
+    ('Namespace ' ~ temporal_dev_namespace ~ ' is not found') not in temporal_dev_namespace_state.stderr
+  changed_when: false
+  check_mode: false
+
+- name: namespace | Create the workflow namespace
+  ansible.builtin.command:
+    argv:
+      - "{{ temporal_dev_install }}/temporal"
+      - operator
+      - namespace
+      - create
+      - --address
+      - "{{ temporal_dev_address.stdout }}:7233"
+      - --namespace
+      - "{{ temporal_dev_namespace }}"
+      - --retention
+      - "{{ temporal_dev_namespace_retention_hours }}h"
+  when:
+    - not ansible_check_mode
+    - temporal_dev_namespace_state.rc != 0
+  changed_when: true
+
+- name: namespace | Update workflow retention
+  ansible.builtin.command:
+    argv:
+      - "{{ temporal_dev_install }}/temporal"
+      - operator
+      - namespace
+      - update
+      - --address
+      - "{{ temporal_dev_address.stdout }}:7233"
+      - --namespace
+      - "{{ temporal_dev_namespace }}"
+      - --retention
+      - "{{ temporal_dev_namespace_retention_hours }}h"
+  when:
+    - not ansible_check_mode
+    - temporal_dev_namespace_state.rc == 0
+    - >-
+      (temporal_dev_namespace_state.stdout | from_json).config.workflowExecutionRetentionTtl !=
+      (temporal_dev_namespace_retention_hours * 3600 ~ 's')
+  changed_when: true
