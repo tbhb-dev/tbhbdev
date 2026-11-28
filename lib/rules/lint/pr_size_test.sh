@@ -276,4 +276,47 @@ mkdir -p factory/cli/src/tbhbdev/subject factory/cli/src/tbhbdev/alpha/sub
 "$git" rm -q factory/cli/src/tbhbdev/alpha/delete_me.py
 commit
 alpha_check 0 agent/feature-work
-printf 'PASS: both limits, boundaries, free lines, exemptions, Bazel, Renovate, the root-commit baseline and the temporary alpha-growth gate\n'
+# Flat-test gate: refuse a new test_*.py directly in factory/cli/tests/ on
+# ordinary branches; tests/unit/ and deeper paths, edits, moves and deletes pass.
+flat_check() {
+  local expected=$1 head_branch=$2 expected_path=${3:-} status=0 output
+  local repo=$PWD
+  output=$(cd "$runfiles" && PR_SIZE_HEAD_BRANCH="$head_branch" PR_SIZE_POLICY_BASE="$base" \
+    BUILD_WORKSPACE_DIRECTORY="$repo" "$checker" "$base" HEAD 2>&1) || status=$?
+  echo "$output"
+  [[ $status == "$expected" ]] || exit 1
+  if ((expected)); then
+    [[ $output == *'flat test file'* && $output == *'factory/cli/tests/unit/'* ]] || exit 1
+    [[ $output == *"$expected_path"* ]] || exit 1
+  fi
+}
+new_repo flat_tests
+mkdir -p .github factory/cli/tests/unit
+printf 'agent/tbhbdev-cleanup-*\n' >.github/pr-size-exempt-branches.txt
+printf 'def test_old(): pass\n' >factory/cli/tests/test_existing.py
+printf 'def test_move(): pass\n' >factory/cli/tests/test_move_me.py
+printf 'def test_delete(): pass\n' >factory/cli/tests/test_delete_me.py
+commit
+base=$("$git" rev-parse HEAD)
+# A new flat test fails on an ordinary branch and passes on an exempt one.
+printf 'def test_new(): pass\n' >factory/cli/tests/test_new.py
+commit
+flat_check 1 agent/feature-work factory/cli/tests/test_new.py
+flat_check 0 agent/tbhbdev-cleanup-tests
+# A new test under tests/unit/ or a nested folder passes.
+"$git" reset -q --hard "$base"
+mkdir -p factory/cli/tests/unit/deep factory/cli/tests/test_dir
+printf 'def test_new(): pass\n' >factory/cli/tests/unit/test_new.py
+printf 'def test_new(): pass\n' >factory/cli/tests/unit/deep/test_new.py
+printf 'def test_new(): pass\n' >factory/cli/tests/test_dir/helper.py
+commit
+flat_check 0 agent/feature-work
+# Editing, moving into tests/unit/ and deleting a flat test pass.
+"$git" reset -q --hard "$base"
+mkdir -p factory/cli/tests/unit
+printf 'def test_old(): assert True\n' >factory/cli/tests/test_existing.py
+"$git" mv factory/cli/tests/test_move_me.py factory/cli/tests/unit/test_move_me.py
+"$git" rm -q factory/cli/tests/test_delete_me.py
+commit
+flat_check 0 agent/feature-work
+printf 'PASS: both limits, boundaries, free lines, exemptions, Bazel, Renovate, the root-commit baseline, the temporary alpha-growth gate and the flat-test gate\n'
