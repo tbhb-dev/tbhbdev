@@ -1,7 +1,5 @@
 """Launch limits over host numbers; no I/O."""
 
-from __future__ import annotations
-
 import math
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal

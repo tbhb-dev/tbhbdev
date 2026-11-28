@@ -1,7 +1,5 @@
 """Push checks against disposable repositories and a bare remote."""
 
-from __future__ import annotations
-
 import io
 import os
 import subprocess

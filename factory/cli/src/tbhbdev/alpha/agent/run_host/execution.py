@@ -1,7 +1,5 @@
 """Coordinate the stages of a host run and its completion."""
 
-from __future__ import annotations
-
 import os
 import shutil
 import subprocess  # nosec B404

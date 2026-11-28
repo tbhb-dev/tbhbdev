@@ -3,8 +3,6 @@
 
 """Validate the syntax and order of commit identity trailers."""
 
-from __future__ import annotations
-
 import re
 
 from tbhbdev.identity.models import EFFORTS, SLUGS

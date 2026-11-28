@@ -1,7 +1,5 @@
 """Best-effort telemetry for agent launches, loaded only during exec."""
 
-from __future__ import annotations
-
 import json
 import math
 import os

@@ -4,8 +4,11 @@
 """Check the Grafana dashboard against the launch trace contract."""
 
 import json
+import re
 import unittest
 from pathlib import Path
+
+_NAME_PATTERN = re.compile(r'\{ name =~ "([^"]+)" \}')
 
 
 class DashboardTest(unittest.TestCase):
@@ -18,7 +21,12 @@ class DashboardTest(unittest.TestCase):
         self.assertTrue(targets)
         for target in targets:
             self.assertEqual(target["datasource"]["uid"], "tempo")
-            self.assertIn("tbhbdev alpha agent exec", target["query"])
+            match = _NAME_PATTERN.search(target["query"])
+            if match is None:
+                self.fail(f"missing span name selector in query: {target['query']!r}")
+            pattern = f"^(?:{match.group(1)})$"
+            self.assertRegex("tbhbdev alpha agent launch", pattern)
+            self.assertRegex("tbhbdev alpha agent exec", pattern)
 
 
 if __name__ == "__main__":

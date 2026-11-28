@@ -3,8 +3,6 @@
 
 """Isolated repositories and harness fixtures for identity hook tests."""
 
-from __future__ import annotations
-
 import io
 import json
 import os

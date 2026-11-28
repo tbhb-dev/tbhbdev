@@ -1,7 +1,5 @@
 """Store and retrieve private local run records."""
 
-from __future__ import annotations
-
 import fcntl
 import json
 import os

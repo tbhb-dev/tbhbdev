@@ -1,7 +1,5 @@
 """The agent CLI refuses a run name before contacting the selected host."""
 
-from __future__ import annotations
-
 import socket
 from typing import TYPE_CHECKING
 

@@ -1,7 +1,5 @@
 """Opt-in check of the Codex project configuration trust override."""
 
-from __future__ import annotations
-
 import os
 import shutil
 import subprocess

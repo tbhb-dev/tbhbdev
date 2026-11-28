@@ -1,7 +1,5 @@
 """Check that the gather step packs the installed CLI and pins its dependencies."""
 
-from __future__ import annotations
-
 import hashlib
 import io
 import json

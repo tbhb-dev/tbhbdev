@@ -1,7 +1,5 @@
 """Post a review run's draft as a GitHub review, host-side."""
 
-from __future__ import annotations
-
 import io
 import json
 from dataclasses import replace

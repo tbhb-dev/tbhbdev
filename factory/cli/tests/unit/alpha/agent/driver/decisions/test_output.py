@@ -1,7 +1,5 @@
 """Check how the coordinator formats launch and status results."""
 
-from __future__ import annotations
-
 from tbhbdev.alpha.agent.driver.decisions import output
 
 

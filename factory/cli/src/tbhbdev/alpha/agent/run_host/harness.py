@@ -1,7 +1,5 @@
 """Launch the harness and shut down its process group."""
 
-from __future__ import annotations
-
 import json
 import subprocess  # nosec B404
 import time

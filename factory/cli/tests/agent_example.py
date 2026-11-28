@@ -1,7 +1,5 @@
 """Literal settings, hosts, and paths for agent tests."""
 
-from __future__ import annotations
-
 from typing import TYPE_CHECKING
 
 from tbhbdev.alpha.agent import model, transport

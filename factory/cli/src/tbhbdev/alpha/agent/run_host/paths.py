@@ -1,7 +1,5 @@
 """Resolve the host paths used for a run."""
 
-from __future__ import annotations
-
 from pathlib import Path
 
 from tbhbdev.alpha.agent import runfiles

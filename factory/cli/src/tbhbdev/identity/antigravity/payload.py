@@ -3,8 +3,6 @@
 
 """Read Antigravity edit tool names and paths from hook payloads."""
 
-from __future__ import annotations
-
 import json
 
 from tbhbdev.identity.records import Json, as_dict, as_str

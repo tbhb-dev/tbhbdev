@@ -1,7 +1,5 @@
 """Launch telemetry must preserve the coordinator's result and output."""
 
-from __future__ import annotations
-
 import io
 import json
 import os

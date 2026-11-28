@@ -4,8 +4,6 @@ Any named session may launch reviews, including for its own repository.
 Review tier rules live in briefs; this check only requires a session name.
 """
 
-from __future__ import annotations
-
 import re
 
 from tbhbdev.alpha.agent.model import Invalid, Profile

@@ -1,7 +1,5 @@
 """Reading the launching session's name and id from the harness."""
 
-from __future__ import annotations
-
 import os
 import subprocess  # nosec B404
 

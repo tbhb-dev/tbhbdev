@@ -1,7 +1,5 @@
 """Run index records reach the collector without delaying or exposing run logs."""
 
-from __future__ import annotations
-
 import dataclasses
 import http.client
 import json

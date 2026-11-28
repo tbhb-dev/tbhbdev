@@ -1,7 +1,5 @@
 """Archive remote run files and local records."""
 
-from __future__ import annotations
-
 import json
 import shutil
 from contextlib import suppress

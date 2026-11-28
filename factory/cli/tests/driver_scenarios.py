@@ -1,7 +1,5 @@
 """Shared test inputs and clocks for coordinator I/O tests."""
 
-from __future__ import annotations
-
 import itertools
 from pathlib import PurePosixPath
 from types import SimpleNamespace
