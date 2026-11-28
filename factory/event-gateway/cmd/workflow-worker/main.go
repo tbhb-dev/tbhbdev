@@ -46,14 +46,15 @@ func main() {
 	}
 }
 
-// connectionTLS builds the dial TLS settings, or nil for a plaintext dial when no flag is set.
-func connectionTLS(caFile, certFile, keyFile, serverName string) (*tls.Config, error) {
+// setTLS gives the dial options TLS settings from the flags. It leaves them
+// plaintext when no flag is set.
+func setTLS(options *sdk.Options, caFile, certFile, keyFile, serverName string) error {
 	if caFile == "" && certFile == "" && keyFile == "" && serverName == "" {
-		return nil, nil //nolint:nilnil // The SDK uses a nil configuration for plaintext.
+		return nil
 	}
 
 	if (certFile == "") != (keyFile == "") {
-		return nil, errUsage
+		return errUsage
 	}
 
 	config := new(tls.Config)
@@ -63,25 +64,27 @@ func connectionTLS(caFile, certFile, keyFile, serverName string) (*tls.Config, e
 	if caFile != "" {
 		pem, err := os.ReadFile(filepath.Clean(caFile))
 		if err != nil {
-			return nil, fmt.Errorf("read Temporal CA: %w", err)
+			return fmt.Errorf("read Temporal CA: %w", err)
 		}
 
 		config.RootCAs = x509.NewCertPool()
 		if !config.RootCAs.AppendCertsFromPEM(pem) {
-			return nil, fmt.Errorf("%w: no certificate in %s", errUsage, caFile)
+			return fmt.Errorf("%w: no certificate in %s", errUsage, caFile)
 		}
 	}
 
 	if certFile != "" {
 		pair, err := tls.LoadX509KeyPair(certFile, keyFile)
 		if err != nil {
-			return nil, fmt.Errorf("load Temporal client key pair: %w", err)
+			return fmt.Errorf("load Temporal client key pair: %w", err)
 		}
 
 		config.Certificates = []tls.Certificate{pair}
 	}
 
-	return config, nil
+	options.ConnectionOptions.TLS = config
+
+	return nil
 }
 
 // run serves the task queue until the context ends, then stops the worker.
@@ -103,15 +106,15 @@ func run(ctx context.Context, logger *slog.Logger, args []string) error {
 		return errUsage
 	}
 
-	security, err := connectionTLS(*tlsCA, *tlsCert, *tlsKey, *tlsServerName)
+	var options sdk.Options
+
+	options.HostPort, options.Namespace = *address, *namespace
+
+	err := setTLS(&options, *tlsCA, *tlsCert, *tlsKey, *tlsServerName)
 	if err != nil {
 		return err
 	}
 
-	var options sdk.Options
-
-	options.HostPort, options.Namespace = *address, *namespace
-	options.ConnectionOptions.TLS = security
 	options.ConnectionOptions.GetSystemInfoTimeout = dialInfoWindow
 
 	rpc, err := sdk.DialContext(ctx, options)

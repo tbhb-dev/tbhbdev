@@ -111,25 +111,32 @@ func startOptions() sdk.StartWorkflowOptions {
 	return options
 }
 
-func TestConnectionTLSUnsetKeepsPlaintext(t *testing.T) {
+func TestSetTLSUnsetKeepsPlaintext(t *testing.T) {
 	t.Parallel()
 
-	config, err := connectionTLS("", "", "", "")
-	check(t, err)
+	var options sdk.Options
 
-	if config != nil {
-		t.Fatalf("connectionTLS with no flags returned %v, want nil", config)
+	check(t, setTLS(&options, "", "", "", ""))
+
+	if options.ConnectionOptions.TLS != nil {
+		t.Fatalf("setTLS with no flags set %v, want nil", options.ConnectionOptions.TLS)
 	}
 }
 
-func TestConnectionTLSBuildsMutualConfig(t *testing.T) {
+func TestSetTLSBuildsMutualConfig(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
 	caPath, certPath, keyPath := writeCertificates(t, dir)
 
-	config, err := connectionTLS(caPath, certPath, keyPath, "temporal")
-	check(t, err)
+	var options sdk.Options
+
+	check(t, setTLS(&options, caPath, certPath, keyPath, "temporal"))
+
+	config := options.ConnectionOptions.TLS
+	if config == nil {
+		t.Fatal("setTLS left the TLS config nil")
+	}
 
 	if config.ServerName != "temporal" {
 		t.Fatalf("ServerName = %q, want temporal", config.ServerName)
@@ -150,26 +157,30 @@ func TestConnectionTLSBuildsMutualConfig(t *testing.T) {
 	}
 }
 
-func TestConnectionTLSRejectsHalfPair(t *testing.T) {
+func TestSetTLSRejectsHalfPair(t *testing.T) {
 	t.Parallel()
 
 	for _, pair := range [][2]string{{"client.pem", ""}, {"", "client.key"}} {
-		_, err := connectionTLS("", pair[0], pair[1], "")
+		var options sdk.Options
+
+		err := setTLS(&options, "", pair[0], pair[1], "")
 		if !errors.Is(err, errUsage) {
-			t.Fatalf("connectionTLS(cert %q, key %q) returned %v, want usage error", pair[0], pair[1], err)
+			t.Fatalf("setTLS(cert %q, key %q) returned %v, want usage error", pair[0], pair[1], err)
 		}
 	}
 }
 
-func TestConnectionTLSRejectsBadCA(t *testing.T) {
+func TestSetTLSRejectsBadCA(t *testing.T) {
 	t.Parallel()
 
 	path := filepath.Join(t.TempDir(), "ca.pem")
 	check(t, os.WriteFile(path, []byte("not a certificate"), 0o600))
 
-	_, err := connectionTLS(path, "", "", "")
+	var options sdk.Options
+
+	err := setTLS(&options, path, "", "", "")
 	if err == nil || !strings.Contains(err.Error(), path) {
-		t.Fatalf("connectionTLS returned %v, want an error naming %s", err, path)
+		t.Fatalf("setTLS returned %v, want an error naming %s", err, path)
 	}
 }
 
