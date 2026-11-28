@@ -174,7 +174,7 @@ def test_agent_create_refuses_before_contacting_github(
     assert world.calls("gh") == world.calls("gh.repo") == []
     assert capsys.readouterr().err == (
         f"push-gate: refused {sha}: no preflight result for {sha}; "
-        "run: bazelisk run //:preflight\n"
+        "CI is the full check\n"
     )
 
 

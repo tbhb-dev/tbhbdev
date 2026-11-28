@@ -17,6 +17,12 @@ from lint.preflight import preflight
 HEAD, TREE, BASE = "a" * 40, "b" * 40, "c" * 40
 OTHER_BASE = "f" * 40
 LIVE_STAGES = ("gitleaks-text", "agent-capacity-vulnerabilities")
+RUN_ENV = "TBHBDEV_AGENT_RUN"
+
+
+@pytest.fixture(autouse=True)
+def outside_agent_run(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv(RUN_ENV, raising=False)
 
 
 def test_checks_for_changed_paths() -> None:
@@ -228,6 +234,53 @@ def test_single_check_records_pass_and_clears_on_failure(
     _argv(monkeypatch, "--check", "prose")
     assert asyncio.run(preflight.main()) == 1
     assert not stages.exists()
+
+
+def test_bare_call_in_an_agent_run_refuses_before_any_stage(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _setup_fake_repo(tmp_path, monkeypatch)
+    ran = _record_ran(monkeypatch)
+    monkeypatch.setenv(RUN_ENV, "1")
+    _argv(monkeypatch)
+
+    assert asyncio.run(preflight.main()) == 1
+
+    captured = capsys.readouterr()
+    assert ran == []
+    assert captured.out == ""
+    assert captured.err == (
+        "Run only the affected tests: "
+        "bazelisk run //:preflight -- --check affected-tests. "
+        "CI is the full check.\n"
+    )
+
+
+def test_bare_call_outside_an_agent_run_selects_stages(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _setup_fake_repo(tmp_path, monkeypatch)
+    ran = _record_ran(monkeypatch)
+    _argv(monkeypatch)
+
+    assert asyncio.run(preflight.main()) == 0
+
+    assert ran == list(preflight.checks_for(["tracked"], has_draft=False))
+
+
+def test_single_stage_in_an_agent_run_still_runs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _setup_fake_repo(tmp_path, monkeypatch)
+    ran = _record_ran(monkeypatch)
+    monkeypatch.setenv(RUN_ENV, "1")
+    _argv(monkeypatch, "--check", "affected-tests")
+
+    assert asyncio.run(preflight.main()) == 0
+
+    assert ran == ["affected-tests"]
 
 
 def test_full_run_skips_earlier_passed_stages(

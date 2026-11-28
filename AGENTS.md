@@ -9,7 +9,7 @@ Write the simplest code that serves the actual callers. The operator and the age
 
 Leave out code for cases outside that scope. Skip options, layers, and abstractions with one user. Record any doubt about whether a case can occur under Decisions in the PR body.
 
-Before every push, run `bazelisk run //:preflight` at the branch head. Every check must pass. If every other check passes and `cli-coverage` stops because the temporary filesystem reached its file count limit, you may push after recording the cause under Decisions in the PR body. Repeat `bazelisk run //:preflight -- --check cli-coverage` where the filesystem has room. Fix the code when a check fails for any other reason. Never change the check to make it pass.
+Before the first push, commit the work: every stage selects from the branch head and refuses to start while tracked changes are uncommitted. Then, at that commit, run only the tests your change affects (`bazelisk run //:preflight -- --check affected-tests`) and the format and lint stages for the changed files (`gazelle`, `prose` and `lint-baselines`, each as `bazelisk run //:preflight -- --check <stage>`), then push. When a stage fails, fix the code, commit again and re-run that stage. CI is the full check. Re-run one stage locally only when CI names it as failing, with `bazelisk run //:preflight -- --check <stage>`. Never start the whole local check from a run: a bare `bazelisk run //:preflight` exits with that advice. Fix the code when a check fails. Never change the check to make it pass.
 
 ## Layout and dependency rule
 

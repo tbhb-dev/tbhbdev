@@ -188,7 +188,7 @@ def test_push_preflight_gate(
         assert rev_parse.call_args.args[-1] == f"{pushed}^{{tree}}"
         assert err.startswith(f"push-gate: {label} {pushed}")
         assert log.read_text(encoding="utf-8") == err.splitlines()[0] + "\n"
-        assert ("bazelisk run //:preflight" in err) is not recorded
+        assert ("CI is the full check" in err) is not recorded
     else:
         rev_parse.assert_not_called()
         assert err == ""

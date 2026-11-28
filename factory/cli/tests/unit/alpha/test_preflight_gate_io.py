@@ -57,9 +57,7 @@ def test_problem(pr_checkout: Path, case: str, reason: str) -> None:
         (records / (base if case == "other" else sha)).write_text(
             sample, encoding="utf-8"
         )
-    expected = (
-        reason.format(sha=sha) + "; run: bazelisk run //:preflight" if reason else ""
-    )
+    expected = reason.format(sha=sha) + "; CI is the full check" if reason else ""
     assert preflight_gate.problem(sha) == expected
 
 
@@ -70,7 +68,7 @@ def test_problem_reports_git_errors(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(preflight_gate.subprocess, "run", Mock(return_value=probe))
 
     assert preflight_gate.problem(sha) == (
-        f"no preflight result for {sha}; run: bazelisk run //:preflight"
+        f"no preflight result for {sha}; CI is the full check"
     )
 
 
@@ -96,7 +94,7 @@ def test_stage_record_does_not_satisfy_gate(pr_checkout: Path) -> None:
     (records / f"{head}.stages").write_text(
         f"base {base}\ngazelle PASS\n", encoding="utf-8"
     )
-    no_result = f"no preflight result for {head}; run: bazelisk run //:preflight"
+    no_result = f"no preflight result for {head}; CI is the full check"
 
     assert preflight_gate.problem(head) == no_result
 

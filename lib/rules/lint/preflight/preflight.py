@@ -17,6 +17,11 @@ from typing import NamedTuple
 
 DEFAULT_BASE = "origin/main"
 SELECTION = "selection"
+RUN_ENV = "TBHBDEV_AGENT_RUN"  # Set by exec in every agent run's environment.
+RUN_REFUSAL = (
+    "Run only the affected tests: "
+    "bazelisk run //:preflight -- --check affected-tests. CI is the full check."
+)
 CLI_COVERAGE_INPUTS = {"factory/cli/BUILD.bazel", "factory/cli/combine_coverage.sh"}
 # A selected label under the CLI package; select.sh may spell the main
 # repository with a leading @@.
@@ -466,6 +471,9 @@ async def main() -> int:
     parser.add_argument("base", nargs="?", default=DEFAULT_BASE)
     parser.add_argument("--check", choices=checks_for(["BUILD.bazel"], has_draft=True))
     args = parser.parse_args()
+    if os.environ.get(RUN_ENV) and not args.check:
+        say(RUN_REFUSAL)
+        return 1
     os.chdir(os.environ.get("BUILD_WORKSPACE_DIRECTORY", "."))
     # Keep the Bazel Python launcher's import policy scoped to this process.
     os.environ.pop("PYTHONSAFEPATH", None)
