@@ -70,12 +70,14 @@ def sections(text: str) -> list[tuple[str, str | None]]:
 def floor_required() -> list[str]:
     """Load the floor's three files; return the template's required sections."""
     text = (
-        files("tbhbdev.alpha")
+        files("tbhbdev.review")
         .joinpath("review_data", TEMPLATE.name)
         .read_text(encoding="utf-8")
     )
     for name in (CHECKLIST.name, DRAFT_SCHEMA.name):
-        files("tbhbdev.alpha").joinpath("review_data", name).read_text(encoding="utf-8")
+        files("tbhbdev.review").joinpath("review_data", name).read_text(
+            encoding="utf-8"
+        )
     return [name for name, kind in sections(text) if kind == "Required"]
 
 

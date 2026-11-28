@@ -7,15 +7,15 @@ from importlib.resources import files
 from string import Template
 from typing import TYPE_CHECKING, cast
 
-from tbhbdev.alpha import review
 from tbhbdev.alpha.pull_request.frontmatter import parse_frontmatter
-from tbhbdev.alpha.review_doc import ReviewError
-from tbhbdev.alpha.review_policy import CHECKLIST
+from tbhbdev.review import review
+from tbhbdev.review.review_doc import ReviewError
+from tbhbdev.review.review_policy import CHECKLIST
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-    from tbhbdev.alpha.review_doc import Tier, Variant
+    from tbhbdev.review.review_doc import Tier, Variant
 
 _PROMPTS = {
     (1, "a"): "tier-1.txt",
@@ -35,7 +35,7 @@ _UNFILLED = re.compile(r"\{[^{}\n]+\}|\$(?:\{|[A-Za-z_])")
 def _load(name: str, *, directory: str = "review_prompt_data") -> str:
     try:
         return (
-            files("tbhbdev.alpha")
+            files("tbhbdev.review")
             .joinpath(directory, name)
             .read_text(
                 encoding="utf-8",  # pragma: no mutate -- Codec names ignore case.

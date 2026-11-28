@@ -109,6 +109,7 @@ filegroup(
         "//factory/cli/src/tbhbdev/merge:package_files",
         "//factory/cli/src/tbhbdev/monorepo:package_files",
         "//factory/cli/src/tbhbdev/read:package_files",
+        "//factory/cli/src/tbhbdev/review:package_files",
         "//factory/cli/src/tbhbdev/run_end:package_files",
     ],
     visibility = ["//factory/cli/tests:__pkg__"],

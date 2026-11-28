@@ -7,12 +7,12 @@ from importlib.resources import files
 import yaml
 from jsonschema import Draft202012Validator
 
-from tbhbdev.alpha import review
+from tbhbdev.review import review
 
 
 def test_template_matches_constant() -> None:
     template = (
-        files("tbhbdev.alpha")
+        files("tbhbdev.review")
         .joinpath("review_data", "PULL_REQUEST_REVIEW_TEMPLATE.md")
         .read_text(encoding="utf-8")
     )
@@ -21,7 +21,7 @@ def test_template_matches_constant() -> None:
 
 def test_draft_schema_is_valid_and_matches_constant() -> None:
     schema = json.loads(
-        files("tbhbdev.alpha")
+        files("tbhbdev.review")
         .joinpath("review_data", "pull-request-review-draft.schema.json")
         .read_text(encoding="utf-8")
     )
@@ -31,7 +31,7 @@ def test_draft_schema_is_valid_and_matches_constant() -> None:
 
 def _checklist() -> str:
     return (
-        files("tbhbdev.alpha")
+        files("tbhbdev.review")
         .joinpath("review_data", "PULL_REQUEST_REVIEW_CHECKLIST.md")
         .read_text(encoding="utf-8")
     )

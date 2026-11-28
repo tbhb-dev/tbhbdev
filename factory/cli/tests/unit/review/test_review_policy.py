@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 import pytest
 
-from tbhbdev.alpha import review, review_policy
+from tbhbdev.review import review, review_policy
 
 if TYPE_CHECKING:
     from pathlib import Path
