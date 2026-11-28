@@ -216,6 +216,7 @@ def test_host_sync_retries_review_preflight(
             OLD_LINE,
             SUMMARY,
             "0 4 12582912 6291456 0 0 - -",
+            "",
             f"{host_after}\n{HEAD}\trefs/heads/topic\n",
         ]
     )
@@ -234,7 +235,8 @@ def test_host_sync_retries_review_preflight(
     run.assert_called_once()
     assert run.call_args.args == (GIT,)
     assert run.call_args.kwargs["env"]["GIT_TERMINAL_PROMPT"] == "0"
-    probe, install, limits_call, preflight = [c.args for c in shell.call_args_list]
+    calls = [c.args for c in shell.call_args_list]
+    probe, install, limits_call, _slot, preflight = calls
     assert "--version" in probe[2]
     assert "# tbhbdev-limits" in limits_call[2]
     assert "ls-remote" in preflight[2]
@@ -420,7 +422,8 @@ def test_sync_guards(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     for attr in ("stream", "call"):
         monkeypatch.setattr(transport, attr, Mock())
     monkeypatch.setattr(startup, "poll_launch", Mock(return_value=0))
-    replies = [NEW_LINE, "0 4 12582912 6291456 0 0 - -", OLD_LINE, SUMMARY, NEW_LINE]
+    limits_reply = "0 4 12582912 6291456 0 0 - -"
+    replies = [NEW_LINE, limits_reply, "", OLD_LINE, SUMMARY, NEW_LINE]
     monkeypatch.setattr(transport, "shell", Mock(side_effect=replies))
     prompt = tmp_path / "brief.md"
     prompt.write_text("Build.\n")
