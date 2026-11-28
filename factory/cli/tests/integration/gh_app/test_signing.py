@@ -9,7 +9,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from integration.alpha.gh_app_fakes import (
+from integration.gh_app.fakes import (
     APP_ID,
     APP_VAULT,
     BEGIN,
@@ -27,11 +27,9 @@ from integration.alpha.gh_app_fakes import (
     run,
 )
 
-from tbhbdev.alpha import (
-    gh_app_runtime,
-    gh_app_signing,
-)
 from tbhbdev.alpha.agent import host_tools
+from tbhbdev.gh_app import runtime as gh_app_runtime
+from tbhbdev.gh_app import signing as gh_app_signing
 
 _disable_network = pytest.fixture(autouse=True)(block_network)
 

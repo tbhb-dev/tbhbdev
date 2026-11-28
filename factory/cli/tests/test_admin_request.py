@@ -20,7 +20,8 @@ from tbhbdev import secrets
 from tbhbdev.admin import command as admin
 from tbhbdev.admin import policy, request
 from tbhbdev.admin.audit import Audit, RefusedError
-from tbhbdev.alpha import gh_app_api, gh_app_runtime
+from tbhbdev.gh_app import api as gh_app_api
+from tbhbdev.gh_app import runtime as gh_app_runtime
 
 if TYPE_CHECKING:
     from collections.abc import Callable
