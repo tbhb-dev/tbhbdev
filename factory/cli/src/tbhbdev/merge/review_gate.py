@@ -11,7 +11,7 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, TypedDict
 
-from tbhbdev.alpha.identity.trailers import KEY_GEN
+from tbhbdev.identity.trailers import KEY_GEN
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Sequence

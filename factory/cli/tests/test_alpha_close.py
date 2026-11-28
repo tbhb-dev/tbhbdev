@@ -14,8 +14,8 @@ from agent_example import settings
 
 from tbhbdev import userconfig
 from tbhbdev.alpha import close, opened
-from tbhbdev.alpha.identity import trailers as identity_trailers
 from tbhbdev.alpha.pull_request import attribution, repository, tools
+from tbhbdev.identity import trailers as identity_trailers
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

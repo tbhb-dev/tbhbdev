@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("//factory/cli/tests:pytest.bzl", "cli_py_test")
+
+filegroup(
+    name = "package_files",
+    srcs = glob(["*.py"]),
+    visibility = ["//factory/cli/tests/unit/identity:__pkg__"],
+)
+
+cli_py_test(
+    name = "test_payload",
+    srcs = ["test_payload.py"],
+    imports = ["../../.."],
+    deps = ["//factory/cli/src/tbhbdev/identity/antigravity:payload"],
+)
+
+cli_py_test(
+    name = "test_session_io",
+    srcs = ["test_session_io.py"],
+    imports = ["../../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/identity:attribution",
+        "//factory/cli/src/tbhbdev/identity:dispatcher",
+        "//factory/cli/src/tbhbdev/identity:models",
+        "//factory/cli/src/tbhbdev/identity:records",
+        "//factory/cli/src/tbhbdev/identity:sessions",
+        "//factory/cli/src/tbhbdev/identity:storage",
+        "//factory/cli/src/tbhbdev/identity:trailers",
+        "//factory/cli/src/tbhbdev/identity/antigravity:session",
+        "//factory/cli/src/tbhbdev/identity/commit:hooks",
+        "//factory/cli/tests:conftest",
+        "//factory/cli/tests/unit/identity:conftest",
+        "//factory/cli/tests/unit/identity:identity_examples",
+        "//factory/cli/tests/unit/identity:identity_fixtures",
+        "@cli_pip//pytest",
+    ],
+)

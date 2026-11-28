@@ -4,12 +4,12 @@ import sys
 from pathlib import Path
 
 from tbhbdev.alpha.gh_shim import AGENT_MARKERS
-from tbhbdev.alpha.identity.commit.policy import AGENT_EMAIL
 from tbhbdev.alpha.install.files import free_name, stamp
 from tbhbdev.alpha.install.git.prek import prek_install, prek_run
 from tbhbdev.alpha.install.model import PROG, InstallError
 from tbhbdev.alpha.install.scripts import SHIM_MARK, identity_shim, pre_push_shim
 from tbhbdev.alpha.repo import TBHB_DEV_ORIGIN, TBHB_DEV_ORIGIN_ERE
+from tbhbdev.identity.commit.policy import AGENT_EMAIL
 
 # The identity shims this command and the old install script write.
 SHIM_MARKS = (

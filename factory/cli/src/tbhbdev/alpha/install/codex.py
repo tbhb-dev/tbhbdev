@@ -3,12 +3,12 @@
 import sys
 from typing import TYPE_CHECKING
 
-from tbhbdev.alpha.identity.codex.rollout import codex_home
 from tbhbdev.alpha.install.environment import with_environment
 from tbhbdev.alpha.install.files import read_text, write_config
 from tbhbdev.alpha.install.model import PROG, InstallError
 from tbhbdev.alpha.install.settings import config_diff
 from tbhbdev.alpha.install.trust import our_hashes, trusted_text
+from tbhbdev.identity.codex.rollout import codex_home
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

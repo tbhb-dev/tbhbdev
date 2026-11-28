@@ -26,13 +26,13 @@ from fake_tool import (
 from unit.alpha.pull_request.pr_draft_samples import BASE
 
 from tbhbdev.alpha import size_gate, tool_pins
-from tbhbdev.alpha.identity import records, sessions
-from tbhbdev.alpha.identity.claude import ancestry
 from tbhbdev.alpha.pull_request import baseline as pr_baseline
 from tbhbdev.alpha.pull_request import command as pr_command
 from tbhbdev.alpha.pull_request import prose as pr_prose
 from tbhbdev.alpha.pull_request import repository as pr_repository
 from tbhbdev.alpha.pull_request import tools as pr_tools
+from tbhbdev.identity import records, sessions
+from tbhbdev.identity.claude import ancestry
 
 # Tests can run from the project or a copy made by mutmut.
 REAL = Path(__file__).resolve().parents[4]

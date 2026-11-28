@@ -103,6 +103,7 @@ filegroup(
         "//factory/cli/src/tbhbdev/analytics:package_files",
         "//factory/cli/src/tbhbdev/analytics/decisions:package_files",
         "//factory/cli/src/tbhbdev/build_launch:package_files",
+        "//factory/cli/src/tbhbdev/identity:package_files",
         "//factory/cli/src/tbhbdev/merge:package_files",
         "//factory/cli/src/tbhbdev/monorepo:package_files",
         "//factory/cli/src/tbhbdev/read:package_files",
