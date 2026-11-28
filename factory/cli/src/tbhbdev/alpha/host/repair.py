@@ -13,7 +13,7 @@ import time
 from contextlib import suppress
 from pathlib import Path
 
-from tbhbdev.alpha.install import check_tools
+from tbhbdev.install import check_tools
 
 FETCH_SECONDS = 120
 TOOLS_SECONDS = 600

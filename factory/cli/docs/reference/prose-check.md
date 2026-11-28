@@ -20,7 +20,7 @@ check_prose(text: str, what: str, *, root: Path) -> None
 ```
 
 - `text` is the Markdown to check and `what` names it in the refusal message.
-- `root` is the repository root, which holds `.vale.ini`, `.vale/`, `.cspell.jsonc`, `.cspell-words.txt` and `.rumdl.toml`.
+- `root` is the repository root, which holds `.vale.ini`, `.vale/` (the project style, the shared `tbhbdev` style and vocabulary, and the synced packages), `.cspell.jsonc`, `.cspell-words.txt` and `.rumdl.toml`.
 
 The function calls `tbhbdev.pull_request.prose.lint` with `root` as the working directory, because `lint` finds the repository root from there. It lints the text as `.github/PULL_REQUEST_DRAFT.md`, the uncommitted worktree draft path that `pr check` uses, so the globs in the three configs match and a vale style missing from `.vale/` is synced first. The working directory is restored afterwards.
 
