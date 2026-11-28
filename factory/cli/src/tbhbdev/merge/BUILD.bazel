@@ -162,3 +162,10 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/alpha/pull_request:tools",
     ],
 )
+
+cli_py_library(
+    name = "standup",
+    srcs = ["standup.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)

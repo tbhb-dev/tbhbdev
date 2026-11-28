@@ -515,10 +515,3 @@ cli_py_library(
         ":gh_app_runtime",
     ],
 )
-
-cli_py_library(
-    name = "standup_merges",
-    srcs = ["standup_merges.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-)

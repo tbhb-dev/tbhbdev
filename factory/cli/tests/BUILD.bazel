@@ -1619,12 +1619,3 @@ cli_py_test(
         "@cli_pip//pytest",
     ],
 )
-
-cli_py_test(
-    name = "test_alpha_standup_merges",
-    srcs = ["test_alpha_standup_merges.py"],
-    deps = [
-        ":conftest",
-        "//factory/cli/src/tbhbdev/alpha:standup_merges",
-    ],
-)

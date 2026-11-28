@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime
 
-from tbhbdev.alpha import standup_merges as merges
+from tbhbdev.merge import standup as merges
 
 LOG = (
     "@0123456789abcdef\t2026-11-28T10:00:00Z\tfeat: add a thing (#123)\n"
