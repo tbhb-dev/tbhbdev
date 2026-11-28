@@ -207,7 +207,6 @@ func TestWindowTokensReset(t *testing.T) {
 		source.windowTokens(t.Context(), now, wantReading("5h", 0.2, now.Add(time.Hour)), &remaining))
 }
 
-//nolint:govet // Keep fixture columns in input and expected order.
 func TestWindowTokensBeforeModel(t *testing.T) {
 	t.Parallel()
 
@@ -218,24 +217,24 @@ func TestWindowTokensBeforeModel(t *testing.T) {
 	last := usageLine(now, 160, 16, 60)
 
 	for _, testCase := range []struct {
+		want map[string][4]int64
 		name string
 		data string
-		want map[string][4]int64
 	}{
 		{
+			map[string][4]int64{tokenModel: {100, 16, 60, 0}},
 			"before and after model",
 			first + second + modelLine("turn_context", tokenModel, start.Add(2*time.Minute)) + last,
-			map[string][4]int64{tokenModel: {100, 16, 60, 0}},
 		},
 		{
+			map[string][4]int64{tokenModel: {60, 10, 40, 0}},
 			"before model only",
 			first + modelLine("turn_context", tokenModel, now),
-			map[string][4]int64{tokenModel: {60, 10, 40, 0}},
 		},
 		{
+			map[string][4]int64{},
 			"no model line",
 			first + last,
-			map[string][4]int64{},
 		},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
