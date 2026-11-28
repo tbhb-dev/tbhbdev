@@ -169,7 +169,6 @@ cli_py_test(
         ":conftest",
         "//factory/cli/src/tbhbdev/merge:loop_queue",
         "//factory/cli/tests:conftest",
-        "@cli_pip//pytest",
     ],
 )
 
