@@ -147,6 +147,71 @@ def test_cli(monkeypatch: pytest.MonkeyPatch) -> None:
     assert "tbhbdev.alpha.gone" in hc.cli_check().value
 
 
+@pytest.mark.parametrize(
+    ("missing", "credential"),
+    [("codex", "present"), (None, "absent"), (None, "unreadable"), (None, "present")],
+)
+def test_check_launch_requirements(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    missing: str | None,
+    credential: str,
+) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("PATH", str(tmp_path))
+    monkeypatch.setattr(
+        hc.host_tools, "account_path", Mock(return_value=(str(tmp_path),))
+    )
+    for name in ("codex", "claude", "agy"):
+        if name != missing:
+            write_fake(tmp_path / name, "")
+    ready = hc.Check("disk", ok=True, value="ok", limit="-")
+    monkeypatch.setattr(hc, "run_all", Mock(return_value=[ready]))
+    monkeypatch.setattr(hc.getpass, "getuser", lambda: "a")
+    references = SimpleNamespace(
+        account="a",
+        gh=None if credential == "absent" else "vault/item/field",
+        pull_requests_app_client_id=None,
+        pull_requests_app_pem=None,
+        reviews_app_client_id=None,
+        reviews_app_pem=None,
+    )
+    monkeypatch.setattr(
+        hc.settings, "load", lambda: SimpleNamespace(credentials=(references,))
+    )
+    marker = os.urandom(16).hex()
+
+    def read(_reference: str) -> str:
+        if credential == "unreadable":
+            raise OSError(marker)
+        return marker
+
+    monkeypatch.setattr(hc.credentials.secrets, "read", read)
+    fit = missing is None and credential == "present"
+    code = hc.main(["check", "--json", "--no-fetch"], "p")
+    output = capsys.readouterr()
+    state = (tmp_path / ".local/state/tbhbdev/host-fitness.json").read_text()
+    if any(marker in value for value in (output.out, output.err, state)):
+        pytest.fail("host fitness exposed the credential", pytrace=False)
+    assert code == int(not fit)
+    report = json.loads(output.out)
+    assert report == json.loads(state)
+    assert report["fit"] is fit
+    checks = {row["name"]: row for row in report["checks"]}
+    for name in ("codex", "claude", "agy"):
+        found = checks[f"harness-{name}"]
+        assert (found["ok"], found["repair"]) == (
+            name != missing,
+            "install-harness" if name == missing else "none",
+        )
+    found = checks["push-credential"]
+    assert (found["ok"], found["repair"]) == (
+        credential == "present",
+        "none" if credential == "present" else "configure-push-credential",
+    )
+
+
 @pytest.mark.parametrize(("fit", "code"), [(True, 0), (False, 1)])
 def test_exit_codes(
     tmp_path: Path,
@@ -156,6 +221,12 @@ def test_exit_codes(
     code: int,
 ) -> None:
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr(hc.host_tools, "resolve", Mock(return_value="/bin/harness"))
+    references = SimpleNamespace(account=hc.getpass.getuser())
+    monkeypatch.setattr(
+        hc.settings, "load", lambda: SimpleNamespace(credentials=(references,))
+    )
+    monkeypatch.setattr(hc.credentials, "push_token", Mock(return_value="opaque"))
     found = [
         hc.Check("c0", ok=True, value="v", limit="l"),
         hc.Check("c1", ok=fit, value="v", limit="l", repair="clean-tmp"),
@@ -168,7 +239,7 @@ def test_exit_codes(
     state = tmp_path / ".local/state/tbhbdev/host-fitness.json"
     written = json.loads(state.read_text())
     assert written["fit"] is fit
-    assert [c["name"] for c in written["checks"]] == ["c0", "c1"]
+    assert [c["name"] for c in written["checks"][:2]] == ["c0", "c1"]
     assert {"checked_at", "revision", "seconds"} <= written.keys()
     out = capsys.readouterr().out
     assert (json.loads(out) == written) if fit else "c1" in out

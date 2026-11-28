@@ -16,6 +16,7 @@ import subprocess  # nosec B404
 import sys
 import tempfile
 import time
+from contextlib import suppress
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from importlib import import_module, metadata
@@ -24,9 +25,10 @@ from typing import TYPE_CHECKING
 
 from tbhbdev import userconfig, version
 from tbhbdev.alpha import command, tool_pins
-from tbhbdev.alpha.agent import admission, host_tools, settings
+from tbhbdev.alpha.agent import admission, credentials, host_tools, settings
+from tbhbdev.alpha.agent.bundle import home as bundle_home
 from tbhbdev.alpha.agent.decisions import limits, remote_host, repo
-from tbhbdev.alpha.agent.model import DEFAULT_RUN_MEMORY_MIB, Host, Os
+from tbhbdev.alpha.agent.model import DEFAULT_RUN_MEMORY_MIB, Harness, Host, Invalid, Os
 from tbhbdev.alpha.host import repair
 
 if TYPE_CHECKING:
@@ -38,6 +40,7 @@ MAX_HOURS_BEHIND = 6
 MIN_FREE_PERCENT = 15
 MAX_INODE_PERCENT = 80
 PINS_FILE = "mise.toml"
+REPOSITORY = "tbhb-dev/tbhbdev"
 REPAIR_FAILURES = ("needs-hands:", "failed:")
 
 
@@ -282,10 +285,50 @@ def main(argv: list[str], prog: str) -> int:
     args = parser.parse_args(argv)
     home, start = Path.home(), time.monotonic()
     try:
-        clone = Path(repo.clone_path(home, "tbhb-dev/tbhbdev"))
+        clone = Path(repo.clone_path(home, REPOSITORY))
         if args.verb == "repair":
             return _repair(clone, home, dry_run=args.dry_run, json_output=args.json)
         found = run_all(clone, home, fetch=not args.no_fetch)
+        pinned: dict[str, str] = {}
+        with suppress(Invalid):
+            _, pinned = host_tools.pinned_check_tools(clone, home)
+        bundle_bin = bundle_home.bin_dir()
+        shipped = () if bundle_bin is None else (str(bundle_bin),)
+        search = host_tools.harness_path(
+            ":".join(host_tools.account_path(str(home))), shipped, pinned
+        )
+        for harness in Harness:
+            executable = None
+            with suppress(Invalid, OSError):
+                executable = host_tools.resolve(
+                    harness.value, search, follow_symlinks=False
+                )
+            found.append(
+                _verdict(
+                    f"harness-{harness.value}",
+                    executable or "unavailable",
+                    "executable",
+                    "install-harness",
+                    ok=executable is not None,
+                )
+            )
+        usable = False
+        with suppress(userconfig.ConfigError, Invalid):
+            account = getpass.getuser()
+            references = next(
+                (c for c in settings.load().credentials if c.account == account), None
+            )
+            if references is not None:
+                usable = bool(credentials.push_token(REPOSITORY, references))
+        found.append(
+            _verdict(
+                "push-credential",
+                "available" if usable else "unavailable",
+                "usable by build runs",
+                "configure-push-credential",
+                ok=usable,
+            )
+        )
         report: dict[str, object] = {
             "checked_at": datetime.now(UTC).isoformat(timespec="seconds"),
             "revision": revision(),
