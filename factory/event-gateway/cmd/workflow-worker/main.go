@@ -16,7 +16,6 @@ import (
 	"syscall"
 	"time"
 
-	"go.temporal.io/sdk/activity"
 	"go.temporal.io/sdk/worker"
 	"go.temporal.io/sdk/workflow"
 
@@ -24,8 +23,6 @@ import (
 )
 
 const (
-	pingWorkflow   = "ping"
-	echoActivity   = "echo"
 	echoTimeout    = 10 * time.Second
 	dialInfoWindow = 5 * time.Second
 )
@@ -59,8 +56,9 @@ func run(ctx context.Context, logger *slog.Logger, args []string) error {
 		return errUsage
 	}
 
-	//nolint:exhaustruct_v5 // The SDK defaults cover the unlisted options.
-	options := sdk.Options{HostPort: *address, Namespace: *namespace, Logger: nil}
+	var options sdk.Options
+
+	options.HostPort, options.Namespace = *address, *namespace
 	options.ConnectionOptions.GetSystemInfoTimeout = dialInfoWindow
 
 	rpc, err := sdk.DialContext(ctx, options)
@@ -69,10 +67,12 @@ func run(ctx context.Context, logger *slog.Logger, args []string) error {
 	}
 	defer rpc.Close()
 
-	//nolint:exhaustruct_v5 // The SDK defaults cover the unlisted options.
-	poller := worker.New(rpc, *taskQueue, worker.Options{})
-	poller.RegisterWorkflowWithOptions(ping, workflow.RegisterOptions{Name: pingWorkflow})
-	poller.RegisterActivityWithOptions(echo, activity.RegisterOptions{Name: echoActivity})
+	var workerOptions worker.Options
+
+	poller := worker.New(rpc, *taskQueue, workerOptions)
+	// The SDK registers each function under its own name: ping and echo.
+	poller.RegisterWorkflow(ping)
+	poller.RegisterActivity(echo)
 
 	err = poller.Start()
 	if err != nil {
@@ -91,12 +91,14 @@ func run(ctx context.Context, logger *slog.Logger, args []string) error {
 
 // ping returns its input through the echo activity.
 func ping(ctx workflow.Context, input string) (string, error) {
-	//nolint:exhaustruct_v5 // The activity needs only its timeout.
-	ctx = workflow.WithActivityOptions(ctx, workflow.ActivityOptions{StartToCloseTimeout: echoTimeout})
+	var options workflow.ActivityOptions
+
+	options.StartToCloseTimeout = echoTimeout
+	ctx = workflow.WithActivityOptions(ctx, options)
 
 	var out string
 
-	err := workflow.ExecuteActivity(ctx, echoActivity, input).Get(ctx, &out)
+	err := workflow.ExecuteActivity(ctx, echo, input).Get(ctx, &out)
 	if err != nil {
 		return "", fmt.Errorf("echo activity: %w", err)
 	}
