@@ -23,6 +23,7 @@ const (
 	checkSuite  = "check_suite"
 	workflowJob = "workflow_job"
 	workflowRun = "workflow_run"
+	ciPath      = `,"workflow_path":"ci.yml"`
 	success     = `,"conclusion":["success"]`
 )
 
@@ -43,7 +44,7 @@ func TestParse(t *testing.T) {
 		{workflowJob, "", ""},
 		{checkRun, `,"name":"CI Run"`, `,"name":"CI Run"`},
 		{workflowRun, `,"action":["z","a","z"]` + path, `,"action":["a","z"]` + path},
-		{workflowRun, `,"workflow_path":"ci.yml"`, `,"workflow_path":"ci.yml"`},
+		{workflowRun, ciPath, ciPath},
 		{workflowJob, `,"conclusion":["success","failure","success"]`, `,"conclusion":["failure","success"]`},
 		{checkSuite, success, success},
 		{
@@ -149,9 +150,9 @@ func TestMatches(t *testing.T) {
 		{workflowRun, `,"conclusion":["failure"]`, workflow, false},
 		{workflowRun, `,"name":"CI"`, workflow, true},
 		{workflowRun, `,"name":"Release"`, workflow, false},
-		{workflowRun, `,"workflow_path":"ci.yml"`, workflow, true},
+		{workflowRun, ciPath, workflow, true},
 		{workflowRun, `,"workflow_path":"release.yml"`, workflow, false},
-		{workflowRun, `,"action":["completed"],"name":"CI","workflow_path":"ci.yml"` + success, workflow, true},
+		{workflowRun, `,"action":["completed"],"name":"CI"` + ciPath + success, workflow, true},
 		{issues, bugLabel, `{"issue":{"labels":[5,{"name":8},{"name":"docs"},{"name":"Bug"}]}}`, true},
 		{issues, bugLabel, `{"action":"opened","label":{"name":"Bug"},"issue":{"labels":[{"name":"bug"}]}}`, false},
 		{"issue_comment", numberSeven, `{"issue":{"number":7,"pull_request":{}},"pull_request":{"number":8}}`, true},
@@ -164,6 +165,7 @@ func TestMatches(t *testing.T) {
 	} {
 		sub := mustParse(t, githubSub(test.event, test.filters))
 		fields := filter.Extract(test.event, []byte(test.payload))
+
 		if got := sub.Matches("github", test.event, "ORG/Repo", fields); got != test.want {
 			t.Fatalf("match %s with %s on %s = %t, want %t", test.event, test.filters, test.payload, got, test.want)
 		}
