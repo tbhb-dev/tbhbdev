@@ -106,6 +106,7 @@ def install_hooks(
         {
             pre_push_guard.RUN_NAME_ENV: run_name,
             pre_push_guard.RUN_START_REF_ENV: start_ref or "",
+            pre_push_guard.RUN_START_COMMIT_ENV: start,
             pre_push_guard.RUN_START_TIP_ENV: start,
             preflight_gate.RUN_LOG_ENV: str(run_logs / f"{run_name}.log"),
         },

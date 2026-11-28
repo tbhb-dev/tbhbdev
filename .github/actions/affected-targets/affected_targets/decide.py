@@ -25,6 +25,7 @@ PATTERNS = (
             "storybook",
             "structurizr",
             "swift",
+            "tla",
             "tokens",
             "typescript",
         ]

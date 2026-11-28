@@ -14,6 +14,8 @@ from pathlib import Path
 
 
 def main() -> None:
+    if delay := float(os.environ.get("FAKE_STARTUP_DELAY", "0")):
+        time.sleep(delay)
     assert sys.argv[1:3] == ["server", "start-dev"]
     parser = argparse.ArgumentParser()
     parser.add_argument("--ip", choices=["127.0.0.1"], required=True)
@@ -52,6 +54,8 @@ def main() -> None:
             listener.listen()
         if mode not in {"stall", "probe"}:
             print(f"Temporal Server: localhost:{args.port}", flush=True)
+        if mode == "stall":
+            (state / "stalled").touch()
         if mode == "standalone":
             connection, _ = listeners[0].accept()
             connection.close()

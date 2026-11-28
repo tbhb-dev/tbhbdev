@@ -19,6 +19,13 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "ci_fix_failures",
+    srcs = ["ci_fix_failures.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
     name = "close",
     srcs = ["close.py"],
     imports = ["../.."],
@@ -72,8 +79,8 @@ cli_py_library(
 )
 
 cli_py_library(
-    name = "build_overlap",
-    srcs = ["build_overlap.py"],
+    name = "pr_loop_behind",
+    srcs = ["pr_loop_behind.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
 )
@@ -81,6 +88,13 @@ cli_py_library(
 cli_py_library(
     name = "pr_loop_decide",
     srcs = ["pr_loop_decide.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
+    name = "pr_loop_refusals",
+    srcs = ["pr_loop_refusals.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
 )
@@ -500,4 +514,11 @@ cli_py_library(
         ":gh_app_args",
         ":gh_app_runtime",
     ],
+)
+
+cli_py_library(
+    name = "build_overlap",
+    srcs = ["build_overlap.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
 )
