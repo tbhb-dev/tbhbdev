@@ -24,3 +24,12 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [":build_events"],
 )
+
+filegroup(
+    name = "package_files",
+    srcs = glob(
+        ["**"],
+        exclude = ["BUILD.bazel"],
+    ),
+    visibility = ["//factory/cli:__pkg__"],
+)

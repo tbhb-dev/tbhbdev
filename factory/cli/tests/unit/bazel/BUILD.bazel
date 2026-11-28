@@ -5,6 +5,16 @@ load("//factory/cli/tests:pytest.bzl", "cli_py_test")
 
 package(default_testonly = True)
 
+filegroup(
+    name = "package_files",
+    testonly = False,
+    srcs = glob(
+        ["**"],
+        exclude = ["BUILD.bazel"],
+    ),
+    visibility = ["//factory/cli/tests:__pkg__"],
+)
+
 cli_py_test(
     name = "test_build_events",
     srcs = ["test_build_events.py"],
