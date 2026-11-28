@@ -39,8 +39,8 @@ lint_vale() (
   trap 'rm -rf -- "$work"' EXIT
   mkdir -p "$work/.vale/config"
   cp .vale.ini "$work/"
-  cp -R .vale/project "$work/.vale/"
-  cp -R .vale/config/vocabularies "$work/.vale/config/"
+  cp -R .vale/project .vale/tbhbdev "$work/.vale/"
+  cp -R .vale/config/vocabularies .vale/config/views "$work/.vale/config/"
 
   # Vale searches global styles before the project's freshly synced styles.
   local flags=(--no-global "--config=$work/.vale.ini")
