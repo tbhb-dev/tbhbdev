@@ -1,0 +1,4 @@
+---
+# Scrape the Temporal dev server's local Prometheus metrics endpoint on hosts
+# in the temporal_dev group.
+host_telemetry_scrape_temporal: true
