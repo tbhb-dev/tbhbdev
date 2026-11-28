@@ -2,5 +2,8 @@
   "name": "bazel-r2-cache",
   "private": true,
   "type": "module",
-  "description": "A Bazel HTTP remote cache served by a Cloudflare Worker over R2. The tools (TypeScript, Biome, ESLint, Vitest, Stryker) come from tbhb_rules_typescript, and wrangler from tbhb_rules_cloudflare, not from here."
+  "description": "A Bazel HTTP remote cache served by a Cloudflare Worker over R2.",
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261022.1"
+  }
 }

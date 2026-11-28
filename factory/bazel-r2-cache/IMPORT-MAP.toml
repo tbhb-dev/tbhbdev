@@ -1,30 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-# Frozen import provenance.
+# Frozen import provenance and monorepo adaptations.
 repo = "tbhb-dev/bazel-r2-cache"
 commit = "b49586c304098b25404af8a1ee7a6ab2740805a9"
 dest = "factory/bazel-r2-cache"
 
 [copy]
 ".dependency-cruiser.cjs" = "factory/bazel-r2-cache/.dependency-cruiser.cjs"
-"BUILD.bazel" = "factory/bazel-r2-cache/BUILD.bazel"
 "biome.json" = "factory/bazel-r2-cache/biome.json"
-"e2e/BUILD.bazel" = "factory/bazel-r2-cache/e2e/BUILD.bazel"
 "e2e/check.mjs" = "factory/bazel-r2-cache/e2e/check.mjs"
 "e2e/check.test.mjs" = "factory/bazel-r2-cache/e2e/check.test.mjs"
 "e2e/main.mjs" = "factory/bazel-r2-cache/e2e/main.mjs"
-"e2e/vitest.config.mjs" = "factory/bazel-r2-cache/e2e/vitest.config.mjs"
 "eslint.config.mjs" = "factory/bazel-r2-cache/eslint.config.mjs"
 "knip.json" = "factory/bazel-r2-cache/knip.json"
-"package.json" = "factory/bazel-r2-cache/package.json"
-"pnpm-lock.yaml" = "factory/bazel-r2-cache/pnpm-lock.yaml"
 "pnpm-workspace.yaml" = "factory/bazel-r2-cache/pnpm-workspace.yaml"
 "src/auth.test.ts" = "factory/bazel-r2-cache/src/auth.test.ts"
 "src/auth.ts" = "factory/bazel-r2-cache/src/auth.ts"
 "src/cache.test.ts" = "factory/bazel-r2-cache/src/cache.test.ts"
 "src/cache.ts" = "factory/bazel-r2-cache/src/cache.ts"
-"src/deploy.test.mjs" = "factory/bazel-r2-cache/src/deploy.test.mjs"
 "src/digest.test.ts" = "factory/bazel-r2-cache/src/digest.test.ts"
 "src/digest.ts" = "factory/bazel-r2-cache/src/digest.ts"
 "src/index.ts" = "factory/bazel-r2-cache/src/index.ts"
@@ -32,13 +26,796 @@ dest = "factory/bazel-r2-cache"
 "src/keys.ts" = "factory/bazel-r2-cache/src/keys.ts"
 "src/testing.ts" = "factory/bazel-r2-cache/src/testing.ts"
 "stryker.config.mjs" = "factory/bazel-r2-cache/stryker.config.mjs"
-"tsconfig.json" = "factory/bazel-r2-cache/tsconfig.json"
 "vitest.config.mjs" = "factory/bazel-r2-cache/vitest.config.mjs"
 "wrangler.jsonc" = "factory/bazel-r2-cache/wrangler.jsonc"
 
+[rewrite."BUILD.bazel"]
+dest = "factory/bazel-r2-cache/BUILD.bazel"
+replace = [
+  [
+    '''
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@bazel_env.bzl", "bazel_env")
+load("@bazelrc-preset.bzl", "bazelrc_preset")
+load("@buildifier_prebuilt//:rules.bzl", "buildifier", "buildifier_test")
+load("@npm//:defs.bzl", "npm_link_all_packages")
+load("@tbhb_rules//format:defs.bzl", "format", "format_test")
+load(
+    "@tbhb_rules//lint:defs.bzl",
+    "actionlint_test",
+    "codeowners_test",
+    "cspell_test",
+    "editorconfig_checker_test",
+    "gitleaks_history",
+    "gitleaks_test",
+    "okf_docs_test",
+    "reuse_test",
+    "rumdl_test",
+    "ryl_test",
+    "shellcheck_test",
+    "shfmt_test",
+    "tombi_test",
+    "vale_sync",
+    "vale_test",
+    "zizmor_test",
+)
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+load("@tbhb_rules_cloudflare//:defs.bzl", "worker_deploy", "worker_types_test")
+load(
+    "@tbhb_rules_typescript//:defs.bzl",
+    "biome_test",
+    "depcruise_test",
+    "eslint_test",
+    "knip_test",
+    "stryker_test",
+    "tsc_test",
+    "vitest_test",
+)
+load("//:vale_packages.bzl", "VALE_PACKAGES")
+
+# Generates preset.bazelrc, which .bazelrc imports. The content depends on the
+# Bazel version that runs the generator; the committed copy matches
+# .bazelversion, and `preset.update_test` fails when it is stale.
+bazelrc_preset(
+    name = "preset",
+)
+
+# buildifier: `//:buildifier` formats and applies lint fixes in place,
+# `//:buildifier.check` fails on any formatting or lint difference, and the
+# test below makes `bazel test //...` fail on the same findings. Every
+# available warning is on. `bazel-*` convenience symlinks, the Python and
+# tool caches and scratch space hold no Starlark that this
+# repository owns.
+BUILDIFIER_EXCLUDES = [
+    "./.git/*",
+    "./.venv/*",
+    "./.mise/*",
+    "./bazel-*",
+    "./.bazel-*",
+    "./node_modules/*",
+    "./tmp/*",
+]
+
+buildifier(
+    name = "buildifier",
+    exclude_patterns = BUILDIFIER_EXCLUDES,
+    lint_mode = "fix",
+    lint_warnings = ["all"],
+    mode = "fix",
+)
+
+buildifier(
+    name = "buildifier.check",
+    exclude_patterns = BUILDIFIER_EXCLUDES,
+    lint_mode = "warn",
+    lint_warnings = ["all"],
+    mode = "diff",
+)
+
+buildifier_test(
+    name = "buildifier_test",
+    exclude_patterns = BUILDIFIER_EXCLUDES,
+    lint_mode = "warn",
+    lint_warnings = ["all"],
+    no_sandbox = True,
+    workspace = "//:MODULE.bazel",
+)
+
+# Every file of the repository, for the whole-tree checks below. Each package
+# calls repo_files() too, so the chain covers the tree. Directories that hold
+# no source are ignored in REPO.bazel; these are the gitignored loose files
+# that can sit in a working checkout.
+repo_files(
+    exclude = [
+        "**/.DS_Store",
+        ".bazelrc.user",
+        ".coverage*",
+        ".env*",
+        ".claude/settings.local.json",
+        ".github/PULL_REQUEST_DRAFT.md",
+        "coverage.*",
+        "mise.local.toml",
+        # Synced Vale packages: only the project's own style is tracked.
+        ".vale/Google/**",
+        ".vale/write-good/**",
+        ".vale/proselint/**",
+        ".vale/ai-tells/**",
+        ".vale/ai-tells-experimental/**",
+        ".vale/config/scripts/**",
+        ".vale/config/templates/**",
+    ],
+)
+
+# The Worker's own npm packages, which the TypeScript checks read.
+npm_link_all_packages(name = "node_modules")
+
+# The Worker project: its sources, tests and tool configs.
+WORKER = glob(["src/**"]) + [
+    ".dependency-cruiser.cjs",
+    "biome.json",
+    "eslint.config.mjs",
+    "knip.json",
+    "package.json",
+    "pnpm-workspace.yaml",
+    "stryker.config.mjs",
+    "tsconfig.json",
+    "vitest.config.mjs",
+    "worker-configuration.d.ts",
+    "wrangler.jsonc",
+]
+
+# The handler's sources, for //e2e:check_test, which serves them from Node.
+filegroup(
+    name = "worker_srcs",
+    srcs = glob(
+        ["src/*.ts"],
+        exclude = ["src/*.test.ts"],
+    ),
+    visibility = ["//e2e:__pkg__"],
+)
+
+# The committed `Env` and runtime types, exactly what the pinned wrangler
+# writes; `bazel run //:worker_types_test.update` regenerates them.
+worker_types_test(
+    name = "worker_types_test",
+    srcs = WORKER,
+)
+
+# `bazel run //:deploy_stg` (then prd) deploys the Worker: the new version
+# runs //e2e:check at 0% through the version override, then again on the
+# live URL after it takes all traffic. The workflow supplies the Cloudflare
+# credentials and the token secrets (five required, one optional) from
+# 1Password; the check sees only E2E_TOKEN. Each environment's first deploy
+# is a manual bootstrap.
+TOKEN_SECRETS = {
+    "E2E_TOKEN": "E2E_TOKEN",
+    "HOST_TOKENS": "HOST_TOKENS",
+    "MAIN_TOKEN": "MAIN_TOKEN",
+    "PR_TOKEN": "PR_TOKEN",
+    "READ_TOKENS": "READ_TOKENS",
+}
+
+# An empty value keeps the Worker's existing secret.
+OPTIONAL_TOKEN_SECRETS = {"REPO_MAIN_TOKENS": "REPO_MAIN_TOKENS"}
+
+worker_deploy(
+    name = "deploy_stg",
+    srcs = WORKER,
+    env = "stg",
+    optional_secrets = OPTIONAL_TOKEN_SECRETS,
+    pass_env = ["E2E_TOKEN"],
+    post_deploy = ["//e2e:check"],
+    pre_deploy = ["//e2e:check"],
+    secrets = TOKEN_SECRETS,
+    url = "https://bazel-cache-stg.tbhb.dev",
+)
+
+worker_deploy(
+    name = "deploy_prd",
+    srcs = WORKER,
+    env = "prd",
+    optional_secrets = OPTIONAL_TOKEN_SECRETS,
+    pass_env = ["E2E_TOKEN"],
+    post_deploy = ["//e2e:check"],
+    pre_deploy = ["//e2e:check"],
+    secrets = TOKEN_SECRETS,
+    url = "https://bazel-cache.tbhb.dev",
+)
+
+# The TypeScript gates, from tbhb_rules_typescript, each over a copy of the
+# Worker project with its node_modules linked in. The Worker imports no npm
+# package yet, and its types come from worker-configuration.d.ts.
+tsc_test(
+    name = "tsc_test",
+    srcs = WORKER,
+    node_modules = [":node_modules"],
+)
+
+biome_test(
+    name = "biome_test",
+    srcs = WORKER,
+)
+
+eslint_test(
+    name = "eslint_test",
+    srcs = WORKER,
+    node_modules = [":node_modules"],
+)
+
+knip_test(
+    name = "knip_test",
+    srcs = WORKER,
+    node_modules = [":node_modules"],
+)
+
+depcruise_test(
+    name = "depcruise_test",
+    srcs = WORKER,
+    node_modules = [":node_modules"],
+)
+
+# Deploy configuration read by src/deploy.test.mjs to keep Worker secrets in sync.
+DEPLOY_CONFIG = [
+    ".github/workflows/deploy.yml",
+    "BUILD.bazel",
+]
+
+vitest_test(
+    name = "vitest_test",
+    srcs = WORKER + DEPLOY_CONFIG,
+    node_modules = [":node_modules"],
+)
+
+# stryker.config.mjs sets concurrency 2; the tag gives the test those CPUs.
+stryker_test(
+    name = "stryker_test",
+    srcs = WORKER + DEPLOY_CONFIG,
+    node_modules = [":node_modules"],
+    tags = ["cpu:2"],
+)
+
+# Whole-tree gates over //:repo_files, from tbhb_rules. Each test runs its
+# tool over a dereferenced copy of the tree, so it is hermetic and cached,
+# and fails when it scanned nothing.
+gitleaks_test(
+    name = "gitleaks_test",
+    srcs = [":repo_files"],
+    config = ".gitleaks.toml",
+)
+
+# `bazel run //:gitleaks_history` scans every commit. History is not a
+# declared input, so it cannot be a cached test; CI runs it.
+gitleaks_history(
+    name = "gitleaks_history",
+    config = ".gitleaks.toml",
+)
+
+ryl_test(
+    name = "ryl_test",
+    srcs = [":repo_files"],
+    config = ".ryl.toml",
+    data = [".rylignore"],
+)
+
+tombi_test(
+    name = "tombi_test",
+    srcs = [":repo_files"],
+    config = "tombi.toml",
+)
+
+rumdl_test(
+    name = "rumdl_test",
+    srcs = [":repo_files"],
+    config = ".rumdl.toml",
+)
+
+editorconfig_checker_test(
+    name = "editorconfig_checker_test",
+    srcs = [":repo_files"],
+    config = ".editorconfig-checker.json",
+)
+
+actionlint_test(
+    name = "actionlint_test",
+    srcs = [":repo_files"],
+    config = ".github/actionlint.yaml",
+)
+
+# Offline audits. The online ones need a token and the network; CI runs
+# them outside the test graph.
+zizmor_test(
+    name = "zizmor_test",
+    srcs = [":repo_files"],
+    config = ".github/zizmor.yml",
+)
+
+# Shell scripts, found by extension and shebang. The tree has none today;
+# allow_empty keeps the gate in place for the next script someone adds.
+shellcheck_test(
+    name = "shellcheck_test",
+    srcs = [":repo_files"],
+    allow_empty = True,
+)
+
+# shfmt reads its style from .editorconfig.
+shfmt_test(
+    name = "shfmt_test",
+    srcs = [":repo_files"],
+    allow_empty = True,
+)
+
+# Every CODEOWNERS pattern still matches a file. GitHub's owner and syntax
+# validation needs its API, so CI runs that outside the test graph.
+codeowners_test(
+    name = "codeowners_test",
+    srcs = [":repo_files"],
+)
+
+# docs/ as an OKF v0.2 bundle, and every Markdown file's frontmatter, against
+# the schemas in docs/schemas.
+okf_docs_test(
+    name = "okf_docs_test",
+    srcs = [":repo_files"],
+)
+
+# Copyright and licensing information on every file (REUSE.toml, LICENSES/).
+reuse_test(
+    name = "reuse_test",
+    srcs = [":repo_files"],
+)
+
+cspell_test(
+    name = "cspell_test",
+    srcs = [":repo_files"],
+    config = ".cspell.jsonc",
+    data = [".cspell-words.txt"],
+)
+
+# Vale style packages, in .vale.ini's `Packages` order.
+# Markdown, against the pinned packages, offline.
+vale_test(
+    name = "vale_test",
+    srcs = [":repo_files"],
+    include = [
+        "*.md",
+    ],
+    config = ".vale.ini",
+    packages = VALE_PACKAGES,
+)
+
+# `bazel run //:vale_sync` writes the same packages into .vale/, for editors
+# and for running vale by hand.
+vale_sync(
+    name = "vale_sync",
+    config = ".vale.ini",
+    packages = VALE_PACKAGES,
+)
+
+# Formatters. `bazel run //:format` rewrites the workspace in place,
+# `bazel run //:format.check` only reports, and //:format_test makes
+# `bazel test //...` fail on any unformatted file.
+FORMATTERS = [
+    "@tbhb_rules//format:buildifier",
+    "@tbhb_rules//format:rumdl",
+    "@tbhb_rules//format:ryl",
+    "@tbhb_rules//format:shfmt",
+    "@tbhb_rules//format:tombi",
+]
+
+format(
+    name = "format",
+    formatters = FORMATTERS,
+)
+
+format_test(
+    name = "format_test",
+    srcs = [":repo_files"],
+    formatters = FORMATTERS,
+)
+
+# `bazel run //:bazel_env` puts shims for the Bazel-pinned tools in
+# .bazel_env/bin, which mise and direnv add to PATH. Git hooks call them
+# directly, so a commit never waits on the Bazel server.
+bazel_env(
+    name = "bazel_env",
+    tools = {
+        "actionlint": "@tbhb_rules_actionlint//:actionlint",
+        "buildifier": "@buildifier_prebuilt//:buildifier",
+        "cog": "@tbhb_rules_cog//:cog",
+        "cspell": "@tbhb_rules//lint/private/cspell",
+        "editorconfig-checker": "@tbhb_rules_editorconfig_checker//:editorconfig-checker",
+        "git": "@tbhb_rules_git//:git",
+        "gitleaks": "@tbhb_rules//lint:gitleaks",
+        "rumdl": "@tbhb_rules_rumdl//:rumdl",
+        "ryl": "@tbhb_rules_ryl//:ryl",
+        "shellcheck": "@tbhb_rules_shellcheck//:shellcheck",
+        "shfmt": "@tbhb_rules_shfmt//:shfmt",
+        "tombi": "@tbhb_rules_tombi//:tombi",
+        "vale": "@tbhb_rules_vale//:vale",
+        "zizmor": "@tbhb_rules_zizmor//:zizmor",
+    },
+)
+''',
+    '''
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load("@npm_bazel_r2_cache//:defs.bzl", "npm_link_all_packages")
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+load("@tbhb_rules_cloudflare//:defs.bzl", "worker_bundle")
+load(
+    "@tbhb_rules_typescript//:defs.bzl",
+    "biome_test",
+    "depcruise_test",
+    "eslint_test",
+    "knip_test",
+    "pnpm_audit_test",
+    "stryker_test",
+    "tsc_test",
+    "vitest_test",
+)
+
+package(default_visibility = ["//factory:__subpackages__"])
+
+repo_files(visibility = ["//factory:__pkg__"])
+
+# The Worker's own npm packages, which the TypeScript checks read.
+npm_link_all_packages(name = "node_modules")
+
+# The Worker project: its sources, tests and tool configs.
+WORKER = glob(["src/**"]) + [
+    ".dependency-cruiser.cjs",
+    "biome.json",
+    "eslint.config.mjs",
+    "knip.json",
+    "package.json",
+    "pnpm-workspace.yaml",
+    "stryker.config.mjs",
+    "tsconfig.json",
+    "vitest.config.mjs",
+    "wrangler.jsonc",
+]
+
+# The handler's sources, for //factory/bazel-r2-cache/e2e:check_test, which serves them from Node.
+filegroup(
+    name = "worker_srcs",
+    srcs = glob(
+        ["src/*.ts"],
+        exclude = ["src/*.test.ts"],
+    ),
+    visibility = ["//factory/bazel-r2-cache/e2e:__pkg__"],
+)
+
+worker_bundle(
+    name = "staging_bundle",
+    srcs = WORKER,
+    env = "stg",
+)
+
+worker_bundle(
+    name = "production_bundle",
+    srcs = WORKER,
+    env = "prd",
+)
+
+build_test(
+    name = "bundles_test",
+    targets = [
+        ":production_bundle",
+        ":staging_bundle",
+    ],
+)
+
+# TypeScript checks run over a copy of the Worker and its pinned packages.
+tsc_test(
+    name = "tsc_test",
+    srcs = WORKER,
+    node_modules = [":node_modules"],
+    strip_prefix = package_name(),
+)
+
+biome_test(
+    name = "biome_test",
+    srcs = WORKER,
+    strip_prefix = package_name(),
+)
+
+eslint_test(
+    name = "eslint_test",
+    srcs = WORKER,
+    node_modules = [":node_modules"],
+    strip_prefix = package_name(),
+)
+
+knip_test(
+    name = "knip_test",
+    srcs = WORKER,
+    node_modules = [":node_modules"],
+    strip_prefix = package_name(),
+)
+
+depcruise_test(
+    name = "depcruise_test",
+    srcs = WORKER,
+    node_modules = [":node_modules"],
+    strip_prefix = package_name(),
+)
+
+vitest_test(
+    name = "vitest_test",
+    srcs = WORKER,
+    node_modules = [":node_modules"],
+    strip_prefix = package_name(),
+)
+
+# stryker.config.mjs sets concurrency 2; the tag gives the test those CPUs.
+stryker_test(
+    name = "stryker_test",
+    srcs = WORKER,
+    node_modules = [":node_modules"],
+    strip_prefix = package_name(),
+    tags = ["cpu:2"],
+)
+
+pnpm_audit_test(
+    name = "pnpm_audit_test",
+    srcs = [
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+    ],
+    strip_prefix = package_name(),
+)
+''',
+  ],
+]
+
 [rewrite."README.md"]
 dest = "factory/bazel-r2-cache/README.md"
-replace = [[" The documentation is in [docs/](docs/index.md).", ""]]
+replace = [
+  [
+    '''
+# bazel-r2-cache
+
+''',
+    '''
+# Bazel R2 cache
+
+''',
+  ],
+  [
+    '''
+
+## Getting started
+
+```sh
+mise install
+bazelisk run //:bazel_env
+tbhbdev alpha install
+bazelisk test //...
+```
+
+`bazelisk test //...` runs every lint, audit, and test gate. The documentation is in [docs/](docs/index.md).
+
+## Using the cache in CI
+
+A repository's Bazel job calls `.github/actions/remote-cache`, pinned by commit, and passes both tokens. The action picks one by the event:
+
+''',
+    '''
+
+## Build and test
+
+Run the Worker checks from the monorepo root.
+
+```sh
+bazelisk test --config=ci //factory/bazel-r2-cache/...
+```
+
+The suite builds the staging and production bundles and tests the Worker against an in-memory store. The project uses the shared TypeScript and Cloudflare rules in `lib/rules`.
+
+`wrangler types` generates `worker-configuration.d.ts`. The type check uses the pinned `@cloudflare/workers-types` release dated October 22, 2026, and the Worker declares its own binding types. Deployment stays in the standalone repository.
+
+## Use the cache in CI
+
+Pin the standalone repository's `.github/actions/remote-cache` action by commit and pass both tokens. The action chooses a token based on the GitHub event.
+
+''',
+  ],
+  [
+    '''
+| `pull_request` | The org's PR token | `owner/repo/number` |
+| Anything else | None: the job builds without the cache | None |
+
+''',
+    '''
+| `pull_request` | The org's PR token | `owner/repo/number` |
+| Anything else | None. The job builds without the cache. | None |
+
+''',
+  ],
+  [
+    '''
+
+The action also caps how long one cache call can stall a build. It writes `common:ci --remote_timeout` and `--remote_retries` lines to `~/.bazelrc`, which Bazel reads after the repository's rc files, so they override the preset's `--remote_timeout=3600` under `--config=ci`. A plain `common` line would lose, because `--config=ci` expands after it. The defaults are 120 seconds and 3 retries; pass `remote-timeout` or `remote-retries` (whole numbers) only to change them. Bazel applies the timeout to each HTTP read and write, not to a whole transfer, so a large upload on a slow link still finishes as long as bytes keep moving. A call that stalls fails after 120 seconds. `--remote_local_fallback` covers remote execution, not HTTP cache failures: a failed cache read counts as a miss and a failed upload only logs a warning. With `--remote_timeout=120` and `--remote_retries=3`, a stalled lookup can take up to about 480 seconds plus backoff before it gives up.
+
+The Worker binds a token from its `REPO_MAIN_TOKENS` mapping to the repository's `ac/main/<owner>/<repo>/` namespace, so pass that token and not the legacy shared main token. A merge queue run then writes the same entries a push to `main` would.
+
+''',
+    '''
+
+To cap stalls during a cache call, the action writes `common:ci --remote_timeout` and `--remote_retries` to `~/.bazelrc`. Bazel reads that file after the repository's rc files, so the settings override the preset's `--remote_timeout=3600`. Bazel expands `--config=ci` after plain `common` lines, so the action uses the `common:ci` scope.
+
+The defaults are 120 seconds and three retries. Set `remote-timeout` or `remote-retries` to whole numbers to override them. Bazel applies the timeout to each HTTP read and write. An upload can continue as long as bytes keep moving, and a stalled call fails after 120 seconds. With the defaults, a stalled lookup can take about 480 seconds plus backoff.
+
+When a cache read fails, Bazel treats it as a miss. A failed upload logs a warning. The `--remote_local_fallback` flag applies to remote execution.
+
+Pass the repository's token from `REPO_MAIN_TOKENS` to scope writes to its `ac/main/<owner>/<repo>/` namespace. A merge queue run then writes the same entries a push to `main` would.
+
+''',
+  ],
+  [
+    '''
+
+A merge queue run builds code that no push to `main` has reviewed yet, and it writes with the main token. A repository that adopts a merge queue must therefore require approval, with stale-review dismissal, before a pull request can be queued. Without that, a change nobody approved could write main entries.
+
+The main token is a secret of the main-only `cache` environment. A job that reads it on a merge queue run needs `environment: cache`, and the environment's deployment branch rules must allow the queue's `gh-readonly-queue/main/*` refs, or GitHub refuses the job.
+''',
+    '''
+
+Before a pull request can enter the merge queue, require approval and dismiss stale reviews. The queue builds the proposed merge and writes with the repository's main token, so unapproved changes could otherwise write main entries.
+
+The main token is a secret of the main-only `cache` environment. To read it from a merge queue run, set `environment: cache` and allow the queue's `gh-readonly-queue/main/*` refs in the environment's deployment branch rules.
+''',
+  ],
+]
+
+[rewrite."e2e/BUILD.bazel"]
+dest = "factory/bazel-r2-cache/e2e/BUILD.bazel"
+replace = [
+  [
+    '''
+
+repo_files()
+
+''',
+    '''
+
+package(default_visibility = ["//factory:__subpackages__"])
+
+repo_files(visibility = ["//factory/bazel-r2-cache:__pkg__"])
+
+''',
+  ],
+  [
+    '''
+    entry_point = "main.mjs",
+    visibility = ["//:__pkg__"],
+)
+
+# The check against the Worker's own entry point, from an in-memory store,
+# with coverage.
+vitest_test(
+    name = "check_test",
+    srcs = glob(["*.mjs"]) + ["//:worker_srcs"],
+    config = "vitest.config.mjs",
+    node_modules = ["//:node_modules"],
+)
+''',
+    '''
+    entry_point = "main.mjs",
+    visibility = ["//factory/bazel-r2-cache:__pkg__"],
+)
+
+# The check against the Worker's own entry point, with coverage.
+vitest_test(
+    name = "check_test",
+    srcs = glob(["*.mjs"]) + ["//factory/bazel-r2-cache:worker_srcs"],
+    config = "vitest.config.mjs",
+    node_modules = ["//factory/bazel-r2-cache:node_modules"],
+    strip_prefix = "factory/bazel-r2-cache",
+)
+''',
+  ],
+]
+
+[rewrite."e2e/vitest.config.mjs"]
+dest = "factory/bazel-r2-cache/e2e/vitest.config.mjs"
+replace = [
+  [
+    '''
+
+// The deploy check's tests. They import the Worker from src/, so the root is
+// the repository's; //:vitest_test covers the Worker itself.
+export default defineConfig({
+''',
+    '''
+
+// The deploy check tests import the Worker from src/, so use the Worker project root.
+export default defineConfig({
+''',
+  ],
+]
+
+[rewrite."package.json"]
+dest = "factory/bazel-r2-cache/package.json"
+replace = [
+  [
+    '''
+  "type": "module",
+  "description": "A Bazel HTTP remote cache served by a Cloudflare Worker over R2. The tools (TypeScript, Biome, ESLint, Vitest, Stryker) come from tbhb_rules_typescript, and wrangler from tbhb_rules_cloudflare, not from here."
+}
+''',
+    '''
+  "type": "module",
+  "description": "A Bazel HTTP remote cache served by a Cloudflare Worker over R2.",
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261022.1"
+  }
+}
+''',
+  ],
+]
+
+[rewrite."pnpm-lock.yaml"]
+dest = "factory/bazel-r2-cache/pnpm-lock.yaml"
+replace = [
+  [
+    '''
+
+  .: {}
+''',
+    '''
+
+  .:
+    devDependencies:
+      '@cloudflare/workers-types':
+        specifier: 5.20261022.1
+        version: 5.20261022.1
+
+packages:
+
+  '@cloudflare/workers-types@5.20261022.1':
+    resolution: {integrity: sha512-irp6lxKgWTnIquva6iSaJhV9vCdGlhLIw3+vVOj1Glge38LnKb3jMQiB53gaUB+EgN47JVVg58kJ703V/00JYw==}
+
+snapshots:
+
+  '@cloudflare/workers-types@5.20261022.1': {}
+''',
+  ],
+]
+
+[rewrite."tsconfig.json"]
+dest = "factory/bazel-r2-cache/tsconfig.json"
+replace = [
+  [
+    '''
+    "lib": ["es2024"],
+    "types": [],
+    "strict": true,
+''',
+    '''
+    "lib": ["es2024"],
+    "types": ["@cloudflare/workers-types"],
+    "strict": true,
+''',
+  ],
+  [
+    '''
+  },
+  "include": ["src", "worker-configuration.d.ts"]
+}
+''',
+    '''
+  },
+  "include": ["src"]
+}
+''',
+  ],
+]
 
 [drop]
 ".bazelignore" = "root configuration (.bazel*)"
@@ -95,6 +872,7 @@ replace = [[" The documentation is in [docs/](docs/index.md).", ""]]
 "mise.lock" = "root configuration (mise.*)"
 "mise.toml" = "root configuration (mise.*)"
 "preset.bazelrc" = "root configuration (preset.bazelrc)"
+"src/deploy.test.mjs" = "Tests the standalone deployment workflow, which remains in the standalone repository."
 "tombi.toml" = "root configuration (tombi.toml)"
 "vale_packages.bzl" = "The monorepo pins prose lint packages."
 "worker-configuration.d.ts" = "generated by wrangler types; the Worker uses the published Cloudflare types package"

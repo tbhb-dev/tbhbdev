@@ -4,8 +4,7 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 
-// The deploy check's tests. They import the Worker from src/, so the root is
-// the repository's; //:vitest_test covers the Worker itself.
+// The deploy check tests import the Worker from src/, so use the Worker project root.
 export default defineConfig({
   test: {
     root: fileURLToPath(new URL("..", import.meta.url)),

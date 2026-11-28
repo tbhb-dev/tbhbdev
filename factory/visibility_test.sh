@@ -19,7 +19,7 @@ grep -qF '"//lib:__subpackages__"' lib/BUILD.bazel
 grep -qF '"//products:__subpackages__"' lib/BUILD.bazel
 
 shopt -s nullglob
-for bf in factory/BUILD.bazel factory/*/BUILD.bazel; do
+for bf in factory/BUILD.bazel factory/*/BUILD.bazel factory/bazel-r2-cache/e2e/BUILD.bazel; do
   grep -qF 'package(default_visibility = ["//factory:__subpackages__"])' "$bf"
   if grep -F "//products" "$bf" >/dev/null; then exit 1; fi
 done
