@@ -11,7 +11,6 @@ from importlib import metadata as pkg
 from pathlib import Path
 
 from tbhbdev import telemetry, userconfig
-from tbhbdev.alpha import worker_identity
 from tbhbdev.alpha.agent import cli_bundle, settings, transport
 from tbhbdev.alpha.agent.decisions import host_names, request
 from tbhbdev.alpha.agent.driver import arguments, metadata, reviews, startup
@@ -22,6 +21,7 @@ from tbhbdev.alpha.agent.driver.decisions.output import sandbox
 from tbhbdev.alpha.agent.launch import ship
 from tbhbdev.alpha.agent.launch.decisions import bootstrap
 from tbhbdev.alpha.agent.model import Invalid, Profile
+from tbhbdev.identity import worker_identity
 
 _OPTIONAL = ("--ref", "--start-ref", "--reason", "--claude-profile")
 _EXTRA = ("--unsandboxed", "--schema", "--variant", "--role")

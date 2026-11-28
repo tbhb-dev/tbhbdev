@@ -10,12 +10,12 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Literal, Protocol, cast
 
 from tbhbdev.alpha import review_inline
-from tbhbdev.alpha.identity import trailers as identity_trailers
-from tbhbdev.alpha.identity.commit import grammar as identity_commit_grammar
 from tbhbdev.alpha.pull_request import frontmatter
 from tbhbdev.alpha.pull_request import prose as pr_prose
 from tbhbdev.alpha.pull_request import tools as pr_tools
 from tbhbdev.content_review import check_review
+from tbhbdev.identity import trailers as identity_trailers
+from tbhbdev.identity.commit import grammar as identity_commit_grammar
 
 if TYPE_CHECKING:
     from collections.abc import Callable

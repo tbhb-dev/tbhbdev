@@ -6,8 +6,8 @@ from typing import TYPE_CHECKING, Literal, TypedDict
 import pytest
 
 from tbhbdev.alpha import verify_range
-from tbhbdev.alpha.identity.commit import policy as identity_commit_policy
 from tbhbdev.alpha.verify_range import main as verify_main
+from tbhbdev.identity.commit import policy as identity_commit_policy
 
 if TYPE_CHECKING:
     from pathlib import Path

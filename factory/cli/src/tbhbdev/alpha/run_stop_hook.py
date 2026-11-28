@@ -11,10 +11,10 @@ from pathlib import Path
 from typing import TYPE_CHECKING, NotRequired, TypedDict, cast
 
 from tbhbdev.alpha.agent import push, runfiles
-from tbhbdev.alpha.identity.records import as_str, parse_line
-from tbhbdev.alpha.identity.storage import read_tail
 from tbhbdev.alpha.repo import git, read_hook_stdin
 from tbhbdev.alpha.size_gate import SIZE_REVIEW, size_verdict
+from tbhbdev.identity.records import as_str, parse_line
+from tbhbdev.identity.storage import read_tail
 
 if TYPE_CHECKING:
     from tbhbdev.alpha.agent.model import RunRequest

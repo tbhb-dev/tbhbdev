@@ -15,6 +15,8 @@ argument_specs:
           When host_telemetry_recorder_log is on, the role also ships the system-call recorder's log file.
           Host metrics go out through a second unit, alloy-otel-metrics, because Alloy 1.21.3
           has no otelcol.receiver.hostmetrics. It queues to disk and retires alloy-hostmetrics.
+          When host_telemetry_scrape_temporal is on, alloy-otel-metrics also scrapes Temporal's
+          local Prometheus endpoint and tags the series with service.name=temporal-dev.
     options:
       host_telemetry_alloy_version:
         type: str
@@ -66,3 +68,17 @@ argument_specs:
         type: list
         elements: str
         description: Filesystem types the filesystem scraper skips, matched exactly.
+      host_telemetry_scrape_temporal:
+        type: bool
+        default: false
+        description: Scrape the local Temporal dev server's Prometheus metrics endpoint when true.
+      host_telemetry_temporal_metrics_host:
+        type: str
+        default: ""
+        description: >-
+          Host or IP of Temporal's local metrics listener. Empty reads the node's Tailscale IPv4
+          address via tailscale ip -4 when host_telemetry_scrape_temporal is true.
+      host_telemetry_temporal_metrics_port:
+        type: int
+        default: 9233
+        description: Port of Temporal's local metrics listener, scraped when host_telemetry_scrape_temporal is true.
