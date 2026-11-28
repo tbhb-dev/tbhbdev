@@ -1,23 +1,70 @@
 """Summarize Bazel's newline-delimited Build Event Protocol JSON."""
 
 import json
-from typing import TYPE_CHECKING, Any
+import re
+from collections import defaultdict
+from itertools import chain
+from typing import TYPE_CHECKING, cast
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Callable, Iterable
+
+type Event = dict[str, object]
+
+# Number of residual arguments that are target patterns for each command.
+PATTERN_LIMITS: dict[str | None, int | None] = {
+    "build": None,
+    "test": None,
+    "coverage": None,
+    "fetch": None,
+    "mobile-install": None,
+    "run": 1,
+}
 
 
-def _number(value: int | str | None) -> int | None:
+def _number(value: object) -> int | None:
     # Protobuf JSON writes int64 fields as decimal strings.
-    return int(value) if value is not None else None
+    return int(cast("int | str", value)) if value is not None else None
+
+
+def _message(event: Event, field: str) -> Event:
+    return cast("Event", event.get(field, {}))
+
+
+def _repeated(events: Iterable[Event], field: str) -> Iterable[Event]:
+    return chain.from_iterable(
+        cast("list[Event]", event.get(field, ())) for event in events
+    )
+
+
+def _collect(groups: defaultdict[str, list[Event]], event: Event, *names: str) -> None:
+    for name in names:
+        if name in event:
+            groups[name].append(_message(event, name))
+
+
+def _first(events: Iterable[Event]) -> Event:
+    return next(iter(events), {})
+
+
+def _sections(command_lines: Iterable[Event], label: str) -> Iterable[Event]:
+    return (
+        section
+        for section in _repeated(command_lines, "sections")
+        if section.get("sectionLabel") == label
+    )
+
+
+def _count(
+    tests: list[Event], field: str, matches: Callable[[Event], bool]
+) -> int | None:
+    results = [matches(test) for test in tests if field in test]
+    return sum(results) if results else None
 
 
 def summarize(lines: Iterable[str]) -> dict[str, object]:
     """Summarize the events available in a complete or interrupted build."""
-    payloads: dict[str, dict[str, Any]] = {}
-    command_lines: list[dict[str, Any]] = []
-    tests: list[dict[str, Any]] = []
-    expanded_patterns: list[str] = []
+    groups: defaultdict[str, list[Event]] = defaultdict(list)
     skipped_lines = 0
 
     for line in lines:
@@ -27,89 +74,78 @@ def summarize(lines: Iterable[str]) -> dict[str, object]:
             skipped_lines += 1
             continue
 
-        for name in ("started", "finished", "buildMetrics"):
-            if name in event:
-                payloads[name] = event[name]
+        _collect(
+            groups,
+            event,
+            "started",
+            "finished",
+            "buildMetrics",
+            "structuredCommandLine",
+            "testSummary",
+        )
+        _collect(groups, _message(event, "id"), "pattern", "patternSkipped")
 
-        if "structuredCommandLine" in event:
-            command_lines.append(event["structuredCommandLine"])
-        if "testSummary" in event:
-            tests.append(event["testSummary"])
-
-        event_id = event.get("id", {})
-        for name in ("pattern", "patternSkipped"):
-            expanded_patterns.extend(event_id.get(name, {}).get("pattern", []))
-
-    sections = [
-        (command_line.get("commandLineLabel"), section)
-        for command_line in command_lines
-        for section in command_line.get("sections", [])
-    ]
-    residual = next(
-        (
-            section.get("chunkList", {}).get("chunk")
-            for label, section in sections
-            if label == "original" and section.get("sectionLabel") == "residual"
-        ),
-        None,
-    )
+    command = cast("str | None", _first(groups["started"]).get("command"))
+    command_lines = {
+        line.get("commandLineLabel"): line for line in groups["structuredCommandLine"]
+    }
+    original = command_lines.get("original", {})
+    chunks = _message(_first(_sections([original], "residual")), "chunkList")
+    residual = cast("list[str]", chunks.get("chunk", []))
+    options = _sections(command_lines.values(), "command options")
     pattern_file = any(
         option.get("optionName") == "target_pattern_file"
-        for _, section in sections
-        if section.get("sectionLabel") == "command options"
-        for option in section.get("optionList", {}).get("option", [])
+        for option in _repeated((_message(s, "optionList") for s in options), "option")
     )
-    patterns = residual or expanded_patterns or None
-    build_class = None
-    if patterns and any(
-        pattern in {"//...", "..."}
-        or (pattern.startswith("@") and pattern.partition("//")[2] == "...")
-        for pattern in patterns
-    ):
-        build_class = "wide"
-    elif pattern_file:
-        build_class = "affected"
-    elif patterns is not None:
-        build_class = "narrow"
 
-    metrics = payloads.get("buildMetrics", {})
-    timing = metrics.get("timingMetrics", {})
-    actions = metrics.get("actionSummary", {})
-    cache = actions.get("actionCacheStatistics", {})
-    runners = actions.get("runnerCount")
+    # Query residuals can contain expressions, and run can pass arguments to a binary.
+    residual = residual[: PATTERN_LIMITS.get(command, 0)]
+    expanded = list(
+        chain.from_iterable(
+            cast("list[str]", event["pattern"])
+            for event in groups["pattern"] + groups["patternSkipped"]
+        )
+    )
+    patterns = residual or expanded or None
 
-    exit_code = payloads.get("finished", {}).get("exitCode", {})
-    code = 0 if exit_code.get("name") == "SUCCESS" else exit_code.get("code")
-    cache_counts = [
-        test["totalNumCached"] == test.get("totalRunCount")
-        for test in tests
-        if "totalNumCached" in test
-    ]
-    statuses = [test["overallStatus"] for test in tests if "overallStatus" in test]
+    wide = any(re.fullmatch(r"(?:@[^/]*//|//)?\.\.\.", p) for p in patterns or ())
+    classes = (("wide", wide), ("affected", pattern_file))
+
+    metrics = _first(groups["buildMetrics"])
+    timing = _message(metrics, "timingMetrics")
+    actions = _message(metrics, "actionSummary")
+    cache = _message(actions, "actionCacheStatistics")
+    runners = {
+        runner["name"]: runner["count"]
+        for runner in _repeated([actions], "runnerCount")
+    }
+    exit_code = _message(_first(groups["finished"]), "exitCode")
+    code = exit_code.get("code", {"SUCCESS": 0}.get(cast("str", exit_code.get("name"))))
+    tests = groups["testSummary"]
 
     return {
-        "command": payloads.get("started", {}).get("command"),
+        "command": command,
         "patterns": patterns,
-        "class": build_class,
+        "class": next((name for name, applies in classes if applies), "narrow"),
         "exit_code": code,
         "wall_ms": _number(timing.get("wallTimeInMs")),
         "analysis_ms": _number(timing.get("analysisPhaseTimeInMs")),
         "execution_ms": _number(timing.get("executionPhaseTimeInMs")),
         "actions_executed": _number(actions.get("actionsExecuted")),
-        "runners": (
-            {runner["name"]: runner["count"] for runner in runners}
-            if runners is not None
-            else None
-        ),
+        "runners": runners or None,
         "action_cache_hits": cache.get("hits"),
         "action_cache_misses": cache.get("misses"),
-        "tests_total": len(tests) if tests else None,
-        "tests_cached": sum(cache_counts) if cache_counts else None,
-        "tests_failed": (
-            sum(status not in {"PASSED", "FLAKY"} for status in statuses)
-            if statuses
-            else None
+        "tests_total": len(tests) or None,
+        "tests_cached": _count(
+            tests,
+            "totalNumCached",
+            lambda test: test["totalNumCached"] == test.get("totalRunCount"),
         ),
-        "finished": "finished" in payloads,
+        "tests_failed": _count(
+            tests,
+            "overallStatus",
+            lambda test: test["overallStatus"] not in {"PASSED", "FLAKY"},
+        ),
+        "finished": bool(groups["finished"]),
         "skipped_lines": skipped_lines,
     }

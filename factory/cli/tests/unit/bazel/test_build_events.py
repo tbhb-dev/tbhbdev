@@ -89,17 +89,51 @@ def test_interrupted_run() -> None:
     ],
 )
 def test_classification(pattern: str, expected: str) -> None:
-    event = {"id": {"pattern": {"pattern": [pattern]}}, "expanded": {}}
+    event = {"id": {"pattern": {"pattern": [pattern]}}}
     summary = build_events.summarize([json.dumps(event)])
 
     assert summary["patterns"] == [pattern]
     assert summary["class"] == expected
 
 
+@pytest.mark.parametrize(
+    ("verb", "residual", "expanded", "expected"),
+    [
+        ("run", ["//factory:tool", "REDACTED"], [], ["//factory:tool"]),
+        (
+            "cquery",
+            ["filter('private text', //factory:tool)"],
+            ["//factory:tool"],
+            ["//factory:tool"],
+        ),
+        ("query", ["filter('private text', //factory:tool)"], [], None),
+    ],
+)
+def test_only_target_patterns(
+    verb: str, residual: list[str], expanded: list[str], expected: list[str] | None
+) -> None:
+    section = {"sectionLabel": "residual", "chunkList": {"chunk": residual}}
+    events = (
+        {"started": {"command": verb}},
+        {
+            "structuredCommandLine": {
+                "commandLineLabel": "original",
+                "sections": [section],
+            }
+        },
+        {"id": {"pattern": {"pattern": expanded}}},
+    )
+
+    summary = build_events.summarize(map(json.dumps, events))
+
+    assert summary["command"] == verb
+    assert summary["patterns"] == expected
+
+
 def test_empty_stream() -> None:
     summary = build_events.summarize([])
 
     assert summary["patterns"] is None
-    assert summary["class"] is None
+    assert summary["class"] == "narrow"
     assert summary["finished"] is False
     assert summary["skipped_lines"] == 0
