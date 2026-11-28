@@ -10,3 +10,14 @@
     name: alloy
     state: restarted
   when: host_telemetry_run
+
+- name: Reload systemd
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  when: host_telemetry_run
+
+- name: Restart Alloy host metrics
+  ansible.builtin.systemd_service:
+    name: alloy-otel-metrics
+    state: restarted
+  when: host_telemetry_run
