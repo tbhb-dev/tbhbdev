@@ -105,7 +105,7 @@ def test_identity_trailer_does_not_import_unrelated_modules(tmp_path: Path) -> N
     script = (
         "import sys; from tbhbdev.cli import main; "
         "assert main(['alpha', 'identity', 'trailer', '--dry-run']) == 0; "
-        "assert 'tbhbdev.alpha.identity.dispatcher' in sys.modules; "
+        "assert 'tbhbdev.identity.dispatcher' in sys.modules; "
         f"loaded = [m for m in {forbidden!r} if m in sys.modules]; "
         "assert not loaded, f'unexpected imports: {loaded}'"
     )
