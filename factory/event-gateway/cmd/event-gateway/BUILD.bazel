@@ -91,6 +91,7 @@ go_test(
         "mcp_internal_test.go",
         "mcp_live_internal_test.go",
         "mcp_state_internal_test.go",
+        "mcp_status_internal_test.go",
         "otlp_internal_test.go",
         "parked_internal_test.go",
         "parked_socket_internal_test.go",
