@@ -11,7 +11,7 @@ These Ansible modules report settings from DiskStation Manager (DSM). Ansible ru
 | `tbhb.dsm.share_info` | Shared folders, with the access of named users and groups |
 | `tbhb.dsm.share_quota_info` | The quota of a user or group on each share |
 
-The four modules report settings and support check mode. Run `ansible-doc tbhb.dsm.<module>` for options, examples, and return values.
+These modules support check mode. Run `ansible-doc tbhb.dsm.<module>` for options, examples, and return values.
 
 ## Requirements
 
