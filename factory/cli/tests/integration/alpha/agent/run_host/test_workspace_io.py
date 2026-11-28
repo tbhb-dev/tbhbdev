@@ -23,6 +23,7 @@ from agent_host_example import (
 from run_host_fixtures import (
     HOST_FIXTURES,
     preparation,
+    shipped_bundle,
 )
 
 from tbhbdev.alpha.agent import (
@@ -32,7 +33,6 @@ from tbhbdev.alpha.agent import (
     worktree_checkout,
     worktree_mirror,
 )
-from tbhbdev.alpha.agent.bundle import home
 from tbhbdev.alpha.agent.model import (
     Harness,
     Invalid,
@@ -275,13 +275,8 @@ def test_codex_run_without_an_endpoint_writes_stop_config(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, shipped: bool
 ) -> None:
     run = otel_run(tmp_path, monkeypatch, Harness.CODEX)
-    program = "tbhbdev"
-    if shipped:
-        bundle = tmp_path / "state with spaces/agent-runs/n.cli"
-        monkeypatch.setattr(
-            home, "module_file", constant(str(bundle / "lib/tbhbdev/__init__.py"))
-        )
-        program = f"'{bundle}/bin/tbhbdev'"
+    bundle = shipped_bundle(tmp_path, monkeypatch) if shipped else None
+    program = f"'{bundle}/bin/tbhbdev'" if bundle is not None else "tbhbdev"
     result = host_workspace.prepare_workspace(run)
     assert_stop_config(Path(result.paths.codex_home), program)
 

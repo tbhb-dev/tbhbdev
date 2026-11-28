@@ -17,7 +17,9 @@ lazy from tbhbdev.alpha.agent.run_host.state import Run
 def preflight(run: Run) -> None:
     announce_access(run)
     resolve_harness(run, planned_paths(run))
-    run.files.write("log", f"run-path: tbhbdev={home.program()}\n")
+    program = home.program()
+    if program != "tbhbdev":
+        run.files.write("log", f"run-path: tbhbdev={program}\n")
     if run.request.profile is Profile.REVIEW:
         references = next(
             c for c in run.settings.credentials if c.account == run.request.account

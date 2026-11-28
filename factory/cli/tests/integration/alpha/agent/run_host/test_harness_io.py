@@ -26,6 +26,7 @@ from run_host_fixtures import (
     Child,
     bazel_run,
     preparation,
+    shipped_bundle,
 )
 
 from tbhbdev.alpha import run_stop_hook
@@ -37,7 +38,6 @@ from tbhbdev.alpha.agent import (
     render,
     runfiles,
 )
-from tbhbdev.alpha.agent.bundle import home
 from tbhbdev.alpha.agent.model import (
     Harness,
     Invalid,
@@ -66,13 +66,8 @@ def test_claude_settings_name_the_stop_hook_program(
     )
     prepared = preparation(run)
     run.files.write("prompt", "example task")
-    program = "tbhbdev"
-    if shipped:
-        bundle = tmp_path / "state with spaces/agent-runs/n.cli"
-        monkeypatch.setattr(
-            home, "module_file", constant(str(bundle / "lib/tbhbdev/__init__.py"))
-        )
-        program = f"'{bundle}/bin/tbhbdev'"
+    bundle = shipped_bundle(tmp_path, monkeypatch) if shipped else None
+    program = f"'{bundle}/bin/tbhbdev'" if bundle is not None else "tbhbdev"
     value, executable = host_preflight.resolve_harness(run, prepared.paths)
     command = host_harness.harness_command(run, prepared, value, executable)
     settings = json.loads(command[command.index("--settings") + 1])

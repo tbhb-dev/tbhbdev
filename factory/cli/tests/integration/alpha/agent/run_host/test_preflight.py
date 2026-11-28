@@ -14,12 +14,12 @@ from run_host_fixtures import (
     HOST_FIXTURES,
     RESOLVE,
     preparation,
+    shipped_bundle,
 )
 
 from tbhbdev.alpha.agent import (
     host_tools,
 )
-from tbhbdev.alpha.agent.bundle import home
 from tbhbdev.alpha.agent.model import (
     Harness,
     Invalid,
@@ -78,23 +78,23 @@ def test_preflight_announces_access(
     host_preflight.preflight(run)
     expected = "unsandboxed full access authorized_by=tbhb-dev/example-repo#1\n"
     assert capsys.readouterr().err == expected
-    assert run.files.path("log").read_text() == expected + "run-path: tbhbdev=tbhbdev\n"
+    assert run.files.path("log").read_text() == expected
 
 
-@pytest.mark.parametrize("harness", [Harness.CODEX, Harness.CLAUDE])
+@pytest.mark.parametrize(
+    ("harness", "profile"), [("codex", None), ("claude", "primary")]
+)
 @pytest.mark.parametrize("shipped", [False, True])
 def test_preflight_run_path(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, harness: Harness, *, shipped: bool
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    harness: str,
+    profile: str | None,
+    *,
+    shipped: bool,
 ) -> None:
-    run = make_run(
-        tmp_path,
-        harness=harness.value,
-        claude_profile="primary" if harness is Harness.CLAUDE else None,
-        reason="example",
-    )
-    bundle = tmp_path / "state/agent-runs/n.cli"
-    module = bundle / "lib/tbhbdev/__init__.py" if shipped else tmp_path / "__init__.py"
-    monkeypatch.setattr(home, "module_file", constant(str(module)))
+    run = make_run(tmp_path, harness=harness, claude_profile=profile, reason="example")
+    bundle = shipped_bundle(tmp_path, monkeypatch) if shipped else None
     inherited = str(tmp_path / "inherited")
     monkeypatch.setenv("PATH", inherited)
     account_path = (
@@ -103,7 +103,7 @@ def test_preflight_run_path(
         "/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
     )
     prefix = f"{bundle}/bin:" if shipped else ""
-    program = f"{bundle}/bin/tbhbdev" if shipped else "tbhbdev"
+    expected_log = [f"run-path: tbhbdev={bundle}/bin/tbhbdev"] if shipped else []
 
     host_preflight.preflight(run)
     value, _ = host_preflight.resolve_harness(run, host_paths.planned_paths(run))
@@ -113,7 +113,7 @@ def test_preflight_run_path(
         line
         for line in run.files.path("log").read_text().splitlines()
         if line.startswith("run-path:")
-    ] == [f"run-path: tbhbdev={program}"]
+    ] == expected_log
 
 
 @pytest.mark.parametrize("harness", Harness)
