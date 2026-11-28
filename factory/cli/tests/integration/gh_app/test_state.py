@@ -11,7 +11,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from integration.alpha.gh_app_fakes import (
+from integration.gh_app.fakes import (
     APP_VAULT,
     EXPIRES,
     EXPIRES_EPOCH,
@@ -29,10 +29,8 @@ from integration.alpha.gh_app_fakes import (
     seed,
 )
 
-from tbhbdev.alpha import (
-    gh_app_args,
-    gh_app_state,
-)
+from tbhbdev.gh_app import args as gh_app_args
+from tbhbdev.gh_app import state as gh_app_state
 
 _disable_network = pytest.fixture(autouse=True)(block_network)
 

@@ -12,7 +12,7 @@ lazy import argparse
 from tbhbdev import userconfig
 from tbhbdev.admin.audit import RefusedError
 from tbhbdev.admin.request import Runtime, Settings, call, default_runtime
-from tbhbdev.alpha import gh_app_args
+from tbhbdev.gh_app import args as gh_app_args
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

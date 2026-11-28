@@ -15,7 +15,7 @@ from tbhbdev.alpha.agent import credentials, host_tools, push, rescue
 from tbhbdev.alpha.agent.decisions import repo
 from tbhbdev.alpha.agent.model import Invalid
 from tbhbdev.alpha.agent.run_host import publication_plan
-from tbhbdev.alpha.gh_app_runtime import GhAppError
+from tbhbdev.gh_app.runtime import GhAppError
 
 if TYPE_CHECKING:
     from collections.abc import Callable
