@@ -30,16 +30,8 @@ def on_fault(run: Run, prepared: Prepared | None, rc: int) -> None:
         return
     if not all(run.files.path(name).exists() for name in ("launched", "base")):
         return
-    branch = run.files.path("branch")
-    if (start_ref := run.request.start_ref) and branch.exists():
-        if f"refs/heads/{branch.read_text().strip()}" != start_ref:
-            return
-        # Republish records its replayed tip without updating the worktree.
-        log = run.files.path("log")
-        if log.exists():
-            with log.open() as lines:
-                if any(line.startswith("republish: replayed onto ") for line in lines):
-                    return
+    if moved_on(run):
+        return
     workspace = Path(prepared.paths.worktree)
     result = "kept local: harness shutdown unconfirmed"
     if not run.files.uncertain:
@@ -50,6 +42,21 @@ def on_fault(run: Run, prepared: Prepared | None, rc: int) -> None:
         return
     run.files.write("log", f"fault publication: {result}\n")
     draft_pr.open_draft(run, workspace, rc, result)
+
+
+def moved_on(run: Run) -> bool:
+    """Tell whether the run's branch left its start ref or was replayed."""
+    branch = run.files.path("branch")
+    if not ((start_ref := run.request.start_ref) and branch.exists()):
+        return False
+    if f"refs/heads/{branch.read_text().strip()}" != start_ref:
+        return True
+    # Republish records its replayed tip without updating the worktree.
+    log = run.files.path("log")
+    if not log.exists():
+        return False
+    with log.open() as lines:
+        return any(line.startswith("republish: replayed onto ") for line in lines)
 
 
 def publish(run: Run, workspace: Path, *, save_dirty: bool = True) -> str:
