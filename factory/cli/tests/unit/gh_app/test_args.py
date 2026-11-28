@@ -6,9 +6,7 @@ from dataclasses import replace
 
 import pytest
 
-from tbhbdev.alpha import (
-    gh_app_args,
-)
+from tbhbdev.gh_app import args as gh_app_args
 
 REPO = "acme/widget"
 
