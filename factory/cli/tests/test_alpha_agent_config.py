@@ -712,3 +712,14 @@ def test_a_codex_subagent_model_needs_no_web_search_table() -> None:
     assert parsed.codex == model.Codex(
         model.WebSearch.LIVE, model.WebSearch.LIVE, "example-small"
     )
+
+
+def test_bazel_base_min_age_days_defaults_to_two_and_rejects_nonpositive() -> None:
+    assert config.parse(GOOD).bazel_base_min_age_days == 2
+    parsed = config.parse(edited("bazel_base_min_age_days", value=7))
+    assert parsed.bazel_base_min_age_days == 7
+    for bad in (0, -1, True, "2"):
+        assert (
+            refused(edited("bazel_base_min_age_days", value=bad))
+            == f"[agent] bazel_base_min_age_days {POSITIVE}"
+        )

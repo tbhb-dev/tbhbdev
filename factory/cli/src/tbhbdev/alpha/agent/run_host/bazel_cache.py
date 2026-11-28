@@ -8,6 +8,7 @@ import os
 import re
 import shutil
 import stat
+import sys
 import time
 from contextlib import suppress
 from pathlib import Path
@@ -24,21 +25,32 @@ _HEX_BASE = re.compile(r"^[0-9a-f]{32}$")
 _STARTUP_SECONDS = 60
 
 
+def account_cache_root(home: Path) -> Path:
+    """The invoking account's Bazel cache root for the current platform."""
+    user = f"_bazel_{getpass.getuser()}"
+    rel = "Library/Caches/bazel" if sys.platform == "darwin" else ".cache/bazel"
+    return home / rel / user
+
+
 def _bazel_roots(home: Path) -> tuple[tuple[Path, Path], ...]:
     """The (trusted anchor, cache root) pairs of the agent's own Bazel caches."""
     user = f"_bazel_{getpass.getuser()}"
     return (
-        (home, home / ".cache/bazel" / user),
+        (home, account_cache_root(home)),
         (VAR_TMP, VAR_TMP / user),
     )
 
 
-def output_bases(home: Path) -> list[Path]:
-    out: list[Path] = []
+def output_bases(home: Path) -> list[tuple[Path, os.stat_result]]:
+    out: list[tuple[Path, os.stat_result]] = []
     for _, root in _bazel_roots(home):
         with suppress(OSError):
-            entries = (e for e in sorted(root.iterdir()) if _HEX_BASE.fullmatch(e.name))
-            out.extend(e for e in entries if owned_base(home, e))
+            out.extend(
+                (entry, status)
+                for entry in sorted(root.iterdir())
+                if _HEX_BASE.fullmatch(entry.name)
+                and (status := owned_base(home, entry))
+            )
     return out
 
 

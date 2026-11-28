@@ -15,6 +15,7 @@ from typing import cast
 
 from tbhbdev.alpha.agent.decisions.config_table import Table, parse_duration
 from tbhbdev.alpha.agent.model import (
+    DEFAULT_BAZEL_BASE_MIN_AGE_DAYS,
     DEFAULT_CODEX_SUBAGENT_MODEL,
     DEFAULT_MAX_CONCURRENT_RUNS,
     DEFAULT_RUN_MEMORY_MIB,
@@ -35,7 +36,13 @@ from tbhbdev.alpha.agent.model import (
 
 # `parse_duration` lives in `config_table`, which `Table` needs; callers keep
 # reading it here.
-__all__ = ["find_profile", "hosts", "parse", "parse_duration"]
+__all__ = [
+    "bazel_base_min_age_days",
+    "find_profile",
+    "hosts",
+    "parse",
+    "parse_duration",
+]
 
 _PROGRAMS = ("bash", "zsh")
 _MAX_PERCENT = 100
@@ -367,6 +374,16 @@ def _check_host_accounts(settings: Settings) -> None:
                 raise Invalid(message)
 
 
+def bazel_base_min_age_days(agent: dict[str, object]) -> int:
+    """Minimum age in days before sweeping an idle Bazel output base."""
+    root = Table("[agent]", agent)
+    return (
+        root.integer("bazel_base_min_age_days")
+        if "bazel_base_min_age_days" in agent
+        else DEFAULT_BAZEL_BASE_MIN_AGE_DAYS
+    )
+
+
 def parse(agent: dict[str, object]) -> Settings:
     """The settings in AGENT, the user config's `[agent]` table.
 
@@ -383,6 +400,7 @@ def parse(agent: dict[str, object]) -> Settings:
         "max_run_minutes",
         "run_memory_mib",
         "review_memory_mib",
+        "bazel_base_min_age_days",
         "sockets_dir",
         "otel",
         "sandbox",
@@ -426,6 +444,7 @@ def parse(agent: dict[str, object]) -> Settings:
         if "review_memory_mib" in agent
         else run_memory_mib,
         worker_path=_worker_path(root),
+        bazel_base_min_age_days=bazel_base_min_age_days(agent),
     )
     _check_host_accounts(settings)
     return settings

@@ -13,9 +13,13 @@ from collections import defaultdict
 from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from tbhbdev.alpha.agent import host_tools, process_group, runfiles
 from tbhbdev.alpha.agent.model import Invalid
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 MEMORY_DISK = Path("/dev") / "shm"
 _OUTPUT_BASE = re.compile(r" --output_base=(/.*?) --workspace_directory=")
@@ -153,9 +157,21 @@ def _scan(processes: dict[int, Process]) -> dict[Path, tuple[int, Path, str]]:
     return servers
 
 
-def running() -> dict[Path, tuple[Server, Path]]:
-    found = _scan(_processes(os.getuid())).items()
-    return {b: (Server(p, belongs=True, started=s), w) for b, (p, w, s) in found}
+def running() -> tuple[dict[Path, tuple[Server, Path]], tuple[str, ...]]:
+    processes = _processes(os.getuid())
+    found = _scan(processes).items()
+    servers = {b: (Server(p, belongs=True, started=s), w) for b, (p, w, s) in found}
+    return servers, tuple(p.command for p in processes.values())
+
+
+def names_output_base(commands: Sequence[str], base: Path) -> bool:
+    """Return whether any process command line names BASE as its output base."""
+    targets = dict.fromkeys((str(base), str(base.resolve())))
+    patterns = tuple(
+        re.compile(rf"(?:^|\s)--output_base(?:=|\s+){re.escape(p)}(?:/|\s|$)")
+        for p in targets
+    )
+    return any(pat.search(cmd) for cmd in commands for pat in patterns)
 
 
 def find(worktree: Path, group: int | None = None) -> dict[Path, Server]:

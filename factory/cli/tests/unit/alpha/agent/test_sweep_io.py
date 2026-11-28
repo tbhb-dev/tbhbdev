@@ -26,7 +26,7 @@ if TYPE_CHECKING:
 
 
 def _age(base: Path) -> None:
-    past = time.time() - 3600
+    past = time.time() - 3 * 86400
     os.utime(base, (past, past))
 
 

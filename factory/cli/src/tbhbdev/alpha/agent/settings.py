@@ -10,7 +10,7 @@ import socket
 
 from tbhbdev import userconfig
 from tbhbdev.alpha.agent.decisions import config
-from tbhbdev.alpha.agent.model import Invalid, Settings
+from tbhbdev.alpha.agent.model import DEFAULT_BAZEL_BASE_MIN_AGE_DAYS, Invalid, Settings
 
 
 def load() -> Settings:
@@ -49,3 +49,19 @@ def known_host_names(configured: Settings | None = None) -> set[str]:
         message = "cannot read known host names"
         raise userconfig.ConfigError(message) from exc
     return {local, *(host.name for host in hosts)}
+
+
+def bazel_base_min_age_days() -> int:
+    """Read optional `[agent] bazel_base_min_age_days`, defaulting to 2 days."""
+    try:
+        table = userconfig.optional_table("agent")
+    except (userconfig.ConfigError, OSError, UnicodeError) as exc:
+        message = f"{userconfig.path()}: config cannot be read: {exc}"
+        raise userconfig.ConfigError(message) from exc
+    if table is None:
+        return DEFAULT_BAZEL_BASE_MIN_AGE_DAYS
+    try:
+        return config.bazel_base_min_age_days(table)
+    except Invalid as exc:
+        message = f"{userconfig.path()}: {exc}"
+        raise userconfig.ConfigError(message) from exc
