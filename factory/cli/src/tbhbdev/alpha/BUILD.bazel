@@ -19,6 +19,13 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "ci_fix_failures",
+    srcs = ["ci_fix_failures.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
     name = "close",
     srcs = ["close.py"],
     imports = ["../.."],
