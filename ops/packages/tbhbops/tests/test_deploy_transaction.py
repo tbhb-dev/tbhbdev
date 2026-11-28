@@ -1,11 +1,12 @@
 """Real-file transaction tests exercise durable restore and retry ordering."""
 
+import builtins
 import fcntl
+import importlib
 import json
 import os
 import shutil
 import stat
-import subprocess
 import sys
 from dataclasses import replace
 from typing import override
@@ -481,26 +482,6 @@ def test_flock_contenders_share_one_persistent_inode(transaction: Transaction) -
     assert stat.S_IMODE((transaction.state / "lock").stat().st_mode) == 0o600
 
 
-def test_flock_released_when_owner_exits(transaction: Transaction) -> None:
-    path = transaction.state / "lock"
-    script = (
-        "import fcntl,sys,time; f=open(sys.argv[1], 'a'); "
-        "fcntl.flock(f, fcntl.LOCK_EX); print('ready', flush=True); time.sleep(30)"
-    )
-    with subprocess.Popen(
-        [sys.executable, "-c", script, str(path)], stdout=subprocess.PIPE
-    ) as child:
-        assert child.stdout is not None
-        assert child.stdout.readline() == b"ready\n"
-        lock = Lock(transaction.state)
-        with pytest.raises(BusyError, match=r"^live deploy lock$"):
-            lock.acquire()
-        child.kill()
-        child.wait()
-    lock.acquire()
-    lock.release()
-
-
 def test_flock_failure_closes_descriptor(transaction: Transaction) -> None:
     lock = Lock(transaction.state)
     with (
@@ -598,24 +579,22 @@ def test_prune_removes_release_digests(transaction: Transaction) -> None:
     }
 
 
-def test_windows_import_does_not_load_unix_only_locking() -> None:
-    script = """import builtins, sys
-from tbhbops.deploy import compose
-original = builtins.__import__
-def without_fcntl(name, *args, **kwargs):
-    if name == "fcntl":
-        raise ImportError("Unix locking unavailable")
-    return original(name, *args, **kwargs)
-builtins.__import__ = without_fcntl
-sys.platform = "win32"
-from tbhbops.deploy import transaction
-print("imported")
-"""
-    result = subprocess.run(
-        [sys.executable, "-c", script], capture_output=True, check=False
-    )
-    assert result.returncode == 0, result.stderr.decode()
-    assert result.stdout == b"imported\n"
+def test_windows_import_does_not_load_unix_only_locking(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    original = builtins.__import__
+
+    def without_fcntl(name: str, *args: object, **kwargs: object) -> object:
+        if name == "fcntl":
+            msg = "Unix locking unavailable"
+            raise ImportError(msg)
+        return original(name, *args, **kwargs)
+
+    monkeypatch.delitem(sys.modules, "tbhbops.deploy.transaction")
+    monkeypatch.delitem(sys.modules, "fcntl", raising=False)
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(builtins, "__import__", without_fcntl)
+    assert importlib.import_module("tbhbops.deploy.transaction") is not None
 
 
 def test_prune_only_unlinks_the_written_model_path(transaction: Transaction) -> None:

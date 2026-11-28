@@ -16,6 +16,73 @@ test = ["ansible-core==2.22.0", "jinja2>=3.1.6", "pyyaml>=6.0.3", "uv>=0.13.0,<0
 [tool.pytest]
 addopts = ["-ra", "--strict-markers", "--strict-config", "--import-mode=importlib"]
 
+[tool.importlinter]
+root_packages = ["tbhbops"]
+include_external_packages = true
+exclude_type_checking_imports = true
+unmatched_ignore_imports_alerting = "error"
+
+# Each layer imports only the layers below it; `|` marks modules that are
+# independent of each other. The standalone launchers and the leaf modules
+# nothing else imports are left out.
+[[tool.importlinter.contracts]]
+id = "ops-layers"
+name = "tbhbops import layers"
+type = "layers"
+layers = [
+  "tbhbops.authorized_lines",
+  "tbhbops.deploy.entrypoint",
+  "tbhbops.deploy.receiver",
+  "tbhbops.deploy.activation",
+  "tbhbops.deploy.transaction",
+  "tbhbops.deploy.compose | tbhbops.deploy.staging",
+  "tbhbops.deploy.daemon | tbhbops.deploy.model | tbhbops.deploy.receiver_io",
+  "tbhbops.deploy.mounts",
+  "tbhbops.deploy.model_fields",
+  "tbhbops.deploy.config",
+  "tbhbops.deploy.filesystem | tbhbops.deploy.command",
+  "tbhbops.deploy.protocol",
+  "tbhbops.o11y.smoke_capacity | tbhbops.o11y.smoke | tbhbops.o11y.smoke_access | tbhbops.o11y.smoke_export | tbhbops.o11y.smoke_filter",
+  "tbhbops.o11y.smoke_query",
+  "tbhbops.o11y.receipt",
+  "tbhbops.o11y.validate | tbhbops.o11y.init",
+  "tbhbops.tailnet_addresses",
+]
+
+# The model and pure parsing modules decide and validate; they take their
+# input as values and never run a command, open a socket or call a server.
+# Only direct imports count: config reaches the filesystem module for its
+# path checks, and the model modules read config.
+[[tool.importlinter.contracts]]
+id = "ops-decisions"
+name = "Model and validation imports"
+type = "forbidden"
+allow_indirect_imports = true
+source_modules = [
+  "tbhbops.deploy.model",
+  "tbhbops.deploy.model_fields",
+  "tbhbops.o11y.validate",
+  "tbhbops.o11y.render",
+]
+forbidden_modules = [
+  "subprocess",
+  "socket",
+  "shutil",
+  "http",
+  "urllib",
+  "tbhbops.deploy.command",
+  "tbhbops.deploy.daemon",
+  "tbhbops.deploy.filesystem",
+  "tbhbops.deploy.receiver_io",
+  "tbhbops.deploy.staging",
+  "tbhbops.deploy.transaction",
+  "tbhbops.deploy.activation",
+  "tbhbops.deploy.compose",
+  "tbhbops.deploy.receiver",
+  "tbhbops.deploy.entrypoint",
+  "tbhbops.op_connect",
+]
+
 # mutmut runs from this directory, because it maps a mutated file to its
 # module name only under src/.
 [tool.mutmut]

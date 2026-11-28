@@ -50,7 +50,7 @@ if name == "ssh":
         if admitted is not None:
             print(admitted)
         sys.exit(control.get("limits_rc", 0))
-    plan = control.get("ssh", [])
+    plan = [] if "# tbhbdev-check-slot" in args[-1] else control.get("ssh", [])
     if plan:
         item = plan.pop(0)
         (root / "control.json").write_text(json.dumps(control))

@@ -25,6 +25,7 @@ services:
         source: ${POSTGRES_LOG_DIR:?Set the Postgres log directory}
         target: /var/log/postgresql
         bind: {create_host_path: false}
+      - ./roles.sql:/etc/postgresql/roles.sql:ro
     command:
       - postgres
       - -c
