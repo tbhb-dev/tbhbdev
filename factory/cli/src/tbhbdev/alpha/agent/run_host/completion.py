@@ -11,12 +11,13 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 lazy import subprocess  # nosec B404
 
-from tbhbdev.alpha.agent import process_group, rescue, runfiles
+from tbhbdev.alpha.agent import process_group, rescue
 from tbhbdev.alpha.agent.model import Harness, Invalid
 from tbhbdev.alpha.agent.run_host import (
     auth,
     bazel_cache,
     bazel_shutdown,
+    record_export,
     run_usage,
 )
 from tbhbdev.alpha.agent.run_host.index import IndexRun, index_entry
@@ -123,7 +124,7 @@ def record_index(
         else run.request.claude_profile,
     )
     ended = time.time() if rc is not None else None
-    runfiles.append(run.files.root, index_entry(facts, rc, ended=ended) | details)
+    record_export.append(run, index_entry(facts, rc, ended=ended) | details)
 
 
 def run_outcome(run: Run, rc: int) -> dict[str, object]:

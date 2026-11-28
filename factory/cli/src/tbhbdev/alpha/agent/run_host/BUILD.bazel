@@ -86,11 +86,11 @@ cli_py_library(
         ":bazel_shutdown",
         ":index",
         ":paths",
+        ":record_export",
         ":run_usage",
         "//factory/cli/src/tbhbdev/alpha/agent:model",
         "//factory/cli/src/tbhbdev/alpha/agent:process_group",
         "//factory/cli/src/tbhbdev/alpha/agent:rescue",
-        "//factory/cli/src/tbhbdev/alpha/agent:runfiles",
     ],
 )
 
@@ -384,6 +384,18 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/alpha/pull_request:metadata",
         "//factory/cli/src/tbhbdev/alpha/pull_request:publish",
         "//factory/cli/src/tbhbdev/alpha/pull_request:sizing",
+        "@cli_pip//httpx2",
+    ],
+)
+
+cli_py_library(
+    name = "record_export",
+    srcs = ["record_export.py"],
+    imports = ["../../../.."],
+    pyi_deps = [":state"],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        "//factory/cli/src/tbhbdev/alpha/agent:runfiles",
         "@cli_pip//httpx2",
     ],
 )
