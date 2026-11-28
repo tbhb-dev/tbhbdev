@@ -93,10 +93,9 @@ class _Sweeper:
         home: Path,
         *,
         dry_run: bool,
-        bazel_base_min_age_days: int = DEFAULT_BAZEL_BASE_MIN_AGE_DAYS,
+        min_age_days: int = DEFAULT_BAZEL_BASE_MIN_AGE_DAYS,
     ) -> None:
-        self.home, self.dry_run = home, dry_run
-        self.bazel_base_min_age_days = bazel_base_min_age_days
+        self.home, self.dry_run, self.min_age_days = home, dry_run, min_age_days
         self.runs_dir = runfiles.state_home(home) / runfiles_names.DIRECTORY
         self.ended = self.servers = self.outputs = self.errors = 0
         self.live: list[Path | None] = []
@@ -220,14 +219,9 @@ class _Sweeper:
         stopped = self._stop_ended(cands, ew, prot)
         self._remove_bases(cands, stopped)
         ctx = sweep_bazel_bases.IdleContext(
-            home=self.home,
-            servers=self.srvs,
-            commands=commands,
-            min_age_days=self.bazel_base_min_age_days,
-            dry_run=self.dry_run,
-            say=self._say,
-            err=self._err,
-        )
+            self.home, self.srvs, commands, self.min_age_days, self.dry_run,
+            self._say, self._err,
+        )  # fmt: skip
         self.outputs += sweep_bazel_bases.prune(outputs, prot, set(cands), ctx)
 
     def _remove_bases(self, cands: dict[Path, Path], stopped: set[Path]) -> None:
@@ -442,11 +436,7 @@ def main(argv: list[str], prog: str) -> int:
     except userconfig.ConfigError as exc:
         print(f"{prog}: {exc}", file=sys.stderr)
         return 1
-    s = _Sweeper(
-        home := Path.home(),
-        dry_run=args.dry_run,
-        bazel_base_min_age_days=min_age_days,
-    )
+    s = _Sweeper(home := Path.home(), dry_run=args.dry_run, min_age_days=min_age_days)
     s.inspect_runs()
     s.sweep_bazel()
     c = sweep_checkouts(
