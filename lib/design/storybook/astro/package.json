@@ -1,0 +1,17 @@
+{
+  "name": "@tbhb-dev/storybook-astro",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The Astro Storybook, served at design.tbhb.dev/storybook/astro/.",
+  "license": "Apache-2.0",
+  "dependencies": {
+    "@tbhb-dev/tokens-css": "workspace:*",
+    "@tbhb-dev/tokens-js": "workspace:*",
+    "astro": "7.4.13",
+    "@tbhb-dev/components": "workspace:*"
+  },
+  "devDependencies": {
+    "vite": "8.3.8"
+  }
+}
