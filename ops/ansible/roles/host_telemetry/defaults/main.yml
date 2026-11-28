@@ -16,3 +16,69 @@ host_telemetry_otlp_service: otlp
 # Start Alloy and restart journald. Molecule turns this off, because its
 # container has no systemd running.
 host_telemetry_run: true
+
+# Ship the system-call recorder's log file as its own Loki stream. Off, so
+# a host outside the Linux agent host class never gets the block. The
+# recorder's installer lives outside this repository; the path and labels
+# are its contract.
+host_telemetry_recorder_log: false
+host_telemetry_recorder_log_path: /var/log/agent-kcall/kcall.jsonl
+host_telemetry_recorder_log_service_name: agent-kcall
+host_telemetry_recorder_log_stream: kcall
+
+# How often the host metrics scrape. They run in a second unit, since Alloy
+# 1.21.3 has no otelcol.receiver.hostmetrics.
+host_telemetry_metrics_interval: 30s
+
+# The host.class resource attribute. Empty means agent-host.
+host_telemetry_host_class: ""
+
+# Mount points the filesystem scraper skips, as regular expressions that
+# search the path. Virtual filesystems are included so a tmpfs /tmp reports,
+# so these drop the noise: pseudo mounts, /run's children, overlays, WSL's mounts.
+host_telemetry_metrics_exclude_mount_points:
+  - ^/proc(/|$)
+  - ^/sys(/|$)
+  - ^/dev(/|$)
+  - ^/run/
+  - ^/snap/
+  - ^/var/lib/(docker|containers)/.
+  - ^/mnt/wslg?(/|$)
+  - ^/usr/lib/wsl/
+
+# Filesystem types the scraper skips, matched exactly. Matches the live
+# hostmetrics configuration so virtual filesystems under /sys and Docker
+# overlays do not log permission-denied scrape errors while tmpfs stays in.
+host_telemetry_metrics_exclude_fs_types:
+  - debugfs
+  - tracefs
+  - securityfs
+  - bpf
+  - pstore
+  - fusectl
+  - configfs
+  - cgroup
+  - cgroup2
+  - proc
+  - sysfs
+  - devpts
+  - mqueue
+  - hugetlbfs
+  - autofs
+  - binfmt_misc
+  - nsfs
+  - devtmpfs
+  - selinuxfs
+  - rpc_pipefs
+  - efivarfs
+  - ramfs
+  - overlay
+
+# Scrape the local Temporal dev server's Prometheus metrics endpoint through
+# alloy-otel-metrics and tag them with service.name=temporal-dev. Off by
+# default so every other host class gets an unchanged metrics configuration.
+host_telemetry_scrape_temporal: false
+# Empty reads the node's Tailscale IPv4 address from `tailscale ip -4`, which
+# is the address temporal_dev binds.
+host_telemetry_temporal_metrics_host: ""
+host_telemetry_temporal_metrics_port: 9233

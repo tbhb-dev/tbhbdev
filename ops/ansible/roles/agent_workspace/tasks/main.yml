@@ -10,8 +10,10 @@
       - agent_workspace_connect_vaults | length > 0
       - agent_workspace_connect_endpoints | length > 0
       - agent_workspace_gitleaks_ref is match(('^op://' ~ '[^/]+/[^/]+/[^/]+$'))
-      - agent_workspace_uv_version is match('^[0-9]+\.[0-9]+\.[0-9]+$')
     quiet: true
+
+- name: Read the uv pin from the repository's mise.toml
+  ansible.builtin.include_tasks: "{{ role_path }}/../../tasks/uv-pin.yml"
 
 - name: Require tailnet hostnames for Connect
   ansible.builtin.assert:
@@ -20,6 +22,17 @@
       - "'.' not in item or item is not match('^https://[0-9.]+$')"
     quiet: true
   loop: "{{ agent_workspace_connect_endpoints }}"
+
+- name: Provide bash 5 through mise for macOS workspace accounts
+  ansible.builtin.include_tasks: macos-bash.yml
+  loop: "{{ [agent_workspace_user, 'ops'] | unique }}"
+  loop_control:
+    loop_var: agent_workspace_bash_account
+  vars:
+    agent_workspace_bash_home: >-
+      {{ agent_workspace_home if agent_workspace_bash_account == agent_workspace_user
+      else '/Users/' + agent_workspace_bash_account }}
+  when: ansible_facts.system == 'Darwin'
 
 - name: Maintain the agent workspace
   become: true
@@ -58,14 +71,14 @@
         - agent_workspace_repo.workspace | default(true) | bool
         - agent_workspace_private_clones or (agent_workspace_repo.public | default(false) | bool)
 
-    - name: Provide uv through mise when the account has no uv
+    - name: Provide the repository's uv pin through mise
       ansible.builtin.command:
         argv:
           - /bin/bash
           - -c
           - "{{ lookup('ansible.builtin.file', role_path + '/files/uv.sh') }}"
           - workspace-uv
-          - "{{ agent_workspace_uv_version }}"
+          - "{{ uv_pin_version }}"
         chdir: "{{ agent_workspace_home }}"
       register: agent_workspace_uv_install
       changed_when: agent_workspace_uv_install.stdout == 'changed'

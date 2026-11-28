@@ -34,10 +34,6 @@ argument_specs:
         type: bool
         default: true
         description: Maintain repos without public true; disable until the account has GitHub credentials.
-      agent_workspace_uv_version:
-        type: str
-        default: "0.13.8"
-        description: Pinned uv version to install through mise when the account has no working uv on PATH.
       agent_workspace_tools:
         type: path
         description: >-

@@ -1,0 +1,144 @@
+---
+- name: Check the host platform
+  ansible.builtin.assert:
+    that: agy_cli_platform in agy_cli_sha512 and agy_cli_platform in agy_cli_assets
+    fail_msg: agy_cli requires Apple silicon macOS or Linux x86_64 with a pinned hash.
+    quiet: true
+
+- name: Check the account and release pin
+  ansible.builtin.assert:
+    that:
+      - agy_cli_account == 'agent'
+      - agy_cli_version is match('^[0-9]+[.][0-9]+[.][0-9]+$')
+      - agy_cli_build is match('^[0-9]+$')
+      - agy_cli_sha512[agy_cli_platform] is match('^[a-f0-9]{128}$')
+    fail_msg: Use the agent account and supply a version, numeric build, and SHA-512 hash.
+    quiet: true
+
+# Python reads the account database on both Linux and macOS.
+- name: Find the agent home
+  ansible.builtin.command:
+    argv:
+      - python3
+      - -c
+      - import os,pwd,sys; print(os.path.realpath(pwd.getpwnam(sys.argv[1]).pw_dir))
+      - "{{ agy_cli_account }}"
+  register: agy_cli_passwd
+  changed_when: false
+  check_mode: false
+  failed_when: false
+
+- name: Note a missing agent account
+  ansible.builtin.debug:
+    msg: The agent account is missing. Installation waits for the next run.
+  when: agy_cli_passwd.rc != 0
+
+- name: Install beside the other versions
+  when: agy_cli_passwd.rc == 0
+  become: true
+  become_user: "{{ agy_cli_account }}"
+  block:
+    - name: Check the agent home
+      ansible.builtin.assert:
+        that: agy_cli_home is match('^/[^ ]+$') and agy_cli_home | basename == agy_cli_account
+        fail_msg: The agent account must have its own absolute home directory.
+        quiet: true
+
+    - name: Create the version directory
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        mode: "0755"
+        follow: false
+      loop:
+        - "{{ agy_cli_home }}/.local"
+        - "{{ agy_cli_home }}/.local/share"
+        - "{{ agy_cli_home }}/.local/share/agy"
+        - "{{ agy_cli_dir }}"
+      register: agy_cli_version_dir
+
+    - name: Download the pinned release archive
+      ansible.builtin.get_url:
+        url: >-
+          https://storage.googleapis.com/antigravity-public/antigravity-cli/{{ agy_cli_version }}-{{ agy_cli_build }}/{{
+          agy_cli_assets[agy_cli_platform] }}
+        dest: "{{ agy_cli_archive_path }}"
+        checksum: sha512:{{ agy_cli_sha512[agy_cli_platform] }}
+        mode: "0644"
+      register: agy_cli_download
+      when: not (ansible_check_mode and agy_cli_version_dir is changed)
+
+    - name: Unpack the binary
+      ansible.builtin.shell:
+        cmd: |
+          set -eu
+          staging=$(mktemp {{ (agy_cli_dir ~ '/.antigravity.XXXXXX') | quote }})
+          trap 'rm -f "$staging"' EXIT
+          tar -xOzf {{ agy_cli_archive_path | quote }} > "$staging"
+          chmod 0755 "$staging"
+          mv -f "$staging" {{ agy_cli_binary | quote }}
+        creates: "{{ agy_cli_binary }}"
+      register: agy_cli_unpacked
+      when: not (ansible_check_mode and (agy_cli_version_dir is changed or agy_cli_download is changed))
+
+    - name: Set executable permissions
+      ansible.builtin.file:
+        path: "{{ agy_cli_binary }}"
+        mode: "0755"
+      when: >-
+        not (ansible_check_mode and (agy_cli_version_dir is changed or
+        agy_cli_download is changed or agy_cli_unpacked is changed))
+
+    - name: Read the installed version
+      ansible.builtin.command:
+        argv: ["{{ agy_cli_binary }}", --version]
+      register: agy_cli_reported
+      changed_when: false
+      when: not ansible_check_mode
+
+    - name: Require the pinned version
+      ansible.builtin.assert:
+        that: agy_cli_version in agy_cli_reported.stdout
+        fail_msg: Expected {{ agy_cli_version }} from the installed binary. Got {{ agy_cli_reported.stdout }}.
+        quiet: true
+      when: not ansible_check_mode
+
+    - name: Inspect the active path
+      ansible.builtin.stat:
+        path: "{{ agy_cli_active_path }}"
+        follow: false
+        get_checksum: false
+      register: agy_cli_active
+
+    - name: Check the preserved executable
+      when: agy_cli_active.stat.isreg | default(false)
+      block:
+        - name: Report the existing executable
+          ansible.builtin.debug:
+            msg: Kept the existing executable at {{ agy_cli_active_path }}.
+
+        - name: Run the existing executable
+          ansible.builtin.command:
+            argv: ["{{ agy_cli_active_path }}", --version]
+          changed_when: false
+          when: not ansible_check_mode
+
+    - name: Activate the installed version
+      when: agy_cli_activate | bool and not agy_cli_active.stat.exists
+      block:
+        - name: Create the link directory
+          ansible.builtin.file:
+            path: "{{ agy_cli_active_path | dirname }}"
+            state: directory
+            mode: "0755"
+            follow: false
+
+        - name: Create the active link without replacing any entry
+          ansible.builtin.command:
+            argv:
+              - python3
+              - -c
+              - import os,sys; os.symlink(*sys.argv[1:])
+              - "{{ agy_cli_binary }}"
+              - "{{ agy_cli_active_path }}"
+            creates: "{{ agy_cli_active_path }}"

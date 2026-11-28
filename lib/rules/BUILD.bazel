@@ -17,6 +17,8 @@ load(
     "okf_docs_test",
     "rumdl_test",
     "ryl_test",
+    "shellcheck_test",
+    "shfmt_test",
     "tombi_test",
     "tree_check_test",
 )
@@ -67,9 +69,11 @@ _VALE_STYLES = [
         ".cspell-words.txt",
         ".cspell.jsonc",
         ".github/actions/affected-targets/affected_targets/__init__.py",
+        ".github/actions/affected-targets/affected_targets/__main__.py",
         ".github/actions/affected-targets/affected_targets/decide.py",
         ".github/actions/affected-targets/affected_targets/edge.py",
         ".github/schemas/pull-request-draft.schema.json",
+        ".github/workflows/tier0-approval.yml",
         ".gitignore",
         ".vale.ini",
     ]
@@ -100,7 +104,7 @@ exports_files(
 # directories are listed in REPO.bazel; these are the gitignored files that
 # can sit at the root of a working checkout.
 # The nested modules (ansible/, astro/, cloudflare/, diagrams/d2/,
-# diagrams/structurizr/, go/, playwright/, python/, storybook/, swift/,
+# diagrams/structurizr/, formal/tla/, go/, playwright/, python/, storybook/, swift/,
 # tokens/, typescript/) and the e2e consumers are .bazelignored workspaces of their own, with their own checks.
 repo_files(
     exclude = [
@@ -118,6 +122,7 @@ repo_files(
         "cloudflare/**",
         "diagrams/d2/**",
         "diagrams/structurizr/**",
+        "formal/tla/**",
         "e2e/**",
         "go/**",
         "playwright/**",
@@ -274,55 +279,27 @@ tree_check_test(
     tool_args = ["--tree"],
 )
 
-# Shell scripts. A shebang-based selection rule is planned for lint/; until
-# it lands, the scripts are listed here.
-SHELL_SCRIPTS = [
-    "format/private/format.sh.tpl",
-    "lint/private/codeowners.sh",
-    "lint/private/codeowners_errors.sh",
-    "lint/private/cspell.sh.tpl",
-    "lint/private/content/index.sh.tpl",
-    "lint/private/commit_identity.sh.tpl",
-    "lint/private/commit_messages.sh.tpl",
-    "lint/private/gitleaks_history.sh.tpl",
-    "lint/private/gitleaks_text.sh.tpl",
-    "lint/private/shell_select.sh",
-    "lint/private/tree_check.sh.tpl",
-    "lint/private/vale.sh",
-    "lint/private/vale_sync.sh.tpl",
-    "lint/tests/fake_tool.sh",
-    "pins/git_wrapper.sh",
-    "pins/tests/git_exec_path_test.sh",
-    "pins/tests/git_network_test.sh",
-    "quality/private/mutation_gate.sh.tpl",
-    "repo/tests/affected_targets_test.sh",
-    "repo/tests/cache_fetch_test.sh",
-    "repo/tests/codeowners_errors_test.sh",
-    "repo/tests/mktemp_test.sh",
-    "repo/tests/cpu_quota_test.sh",
-    "repo/tests/fetch_workspace_test.sh",
-    "repo/tests/mutation_nightly_test.sh",
-    "testing/private/expect_failure.sh.tpl",
-    "testing/tests/subject.sh",
-    "tools/lock_cooldown_test.sh",
-]
-
-tree_check_test(
+# Shell scripts are found by name (*.sh, *.bash, *.bats) and by shebang, so a
+# new script is checked without being listed. shfmt reads its style from
+# .editorconfig.
+shellcheck_test(
     name = "shellcheck_test",
     srcs = [":repo_files"],
-    tool = "@tbhb_rules_shellcheck//:shellcheck",
-    tool_args = [
-        "-o",
-        "check-extra-masked-returns",
-    ] + SHELL_SCRIPTS,
+    exclude = [
+        # SC2034: the mktemp fixtures assign variables they never use, on
+        # purpose; the mktemp test greps them as text.
+        "repo/tests/testdata/mktemp/*",
+    ],
 )
 
-# shfmt reads its style from .editorconfig.
-tree_check_test(
+shfmt_test(
     name = "shfmt_test",
     srcs = [":repo_files"],
-    tool = "@tbhb_rules_shfmt//:shfmt",
-    tool_args = ["-d"] + SHELL_SCRIPTS,
+    exclude = [
+        # The messy fixture is badly formatted on purpose; the format tests
+        # expect shfmt to rewrite it.
+        "format/tests/testdata/messy/bad.sh",
+    ],
 )
 
 # Formatting: `bazel run //:format` rewrites, `bazel run //:format.check`
@@ -362,6 +339,7 @@ FORMAT_EXCLUDE = [
     "cloudflare/*",
     "diagrams/d2/*",
     "diagrams/structurizr/*",
+    "formal/tla/*",
     "go/*",
     "playwright/*",
     "pnpm-lock.yaml",
@@ -388,13 +366,14 @@ format_test(
 )
 
 # A new top-level directory is a deliberate change. ansible/, astro/,
-# cloudflare/, diagrams/ (diagrams/d2/ and diagrams/structurizr/), e2e/, go/,
+# cloudflare/, diagrams/ (diagrams/d2/ and diagrams/structurizr/), e2e/, formal/ (formal/tla/), go/,
 # playwright/, python/, storybook/, swift/, tokens/ and typescript/ hold .bazelignored workspaces
 # outside :repo_files, so they are listed but not seen here.
 repo_layout_test(
     name = "repo_layout_test",
     srcs = [":repo_files"],
     top_level_dirs = [
+        ".github",
         "ansible",
         "astro",
         "cloudflare",
@@ -402,6 +381,7 @@ repo_layout_test(
         "diagrams",
         "docs",
         "e2e",
+        "formal",
         "format",
         "go",
         "lint",

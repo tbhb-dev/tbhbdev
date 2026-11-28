@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@aspect_rules_js//js:defs.bzl", "js_binary")
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+load("@tbhb_rules_typescript//:defs.bzl", "vitest_test")
+
+package(default_visibility = ["//factory:__subpackages__"])
+
+repo_files(visibility = ["//factory/bazel-r2-cache:__pkg__"])
+
+# The deploys' pre- and post-deploy check against a deployed Worker.
+js_binary(
+    name = "check",
+    data = ["check.mjs"],
+    entry_point = "main.mjs",
+    visibility = ["//factory/bazel-r2-cache:__pkg__"],
+)
+
+# The check against the Worker's own entry point, with coverage.
+vitest_test(
+    name = "check_test",
+    srcs = glob(["*.mjs"]) + ["//factory/bazel-r2-cache:worker_srcs"],
+    config = "vitest.config.mjs",
+    node_modules = ["//factory/bazel-r2-cache:node_modules"],
+    strip_prefix = "factory/bazel-r2-cache",
+)

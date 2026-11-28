@@ -3,14 +3,18 @@
 
 """Git, process, download, and finish primitives for affected Bazel targets."""
 
+import errno
 import hashlib
 import os
 import platform
+import re
 import secrets
 import signal
 import subprocess
+import tempfile
 import time
 import urllib.request
+from collections import deque
 from pathlib import Path
 
 from affected_targets import decide
@@ -193,3 +197,156 @@ def finish(mode, reason, want, target_file, *, ran, cwd, env, stdout, stderr):
         with Path(summary).open("a", encoding="utf-8") as handle:
             handle.write(decide.summary_text(count, reason))
     show(f"affected-targets: {count}: {reason}", stdout)
+
+
+class StepFailed(Exception):
+    """A tool step failed or produced unusable output."""
+
+
+def select(cwd, env, target_file, head, stderr):
+    base = env.get("BASE_SHA", "")
+    hint = "is missing from the checkout (check out with fetch-depth: 0)"
+    if env.get("EVENT") == "workflow_dispatch":
+        ref = base or "HEAD^"
+        verify = ("rev-parse", "--verify", "--end-of-options", f"{ref}^{{commit}}")
+        commit = git(*verify, cwd=cwd, env=env)
+        if commit.returncode:
+            return "all", f"the dispatch base '{ref}' {hint}", False
+        base = os.fsdecode(commit.stdout).rstrip("\n")
+    if git("cat-file", "-e", f"{base}^{{commit}}", cwd=cwd, env=env).returncode:
+        return "all", f"the base '{base}' {hint}", False
+
+    changed = target_file.with_name("changed")
+    cmd = ("-c", "core.quotePath=false", "diff", "-z", "--raw", "--no-renames")
+    args = ("--no-relative", "--ignore-submodules=none", f"--output={changed}")
+    diff = git(*cmd, *args, base, head, cwd=cwd, env=env, stderr=subprocess.STDOUT)
+    show(diff.stdout.decode("utf-8", "replace"), stderr)
+    if diff.returncode:
+        return "all", "git diff failed", False
+    reason, checks = decide.classify(os.fsdecode(changed.read_bytes()))
+    if reason:
+        return "all", reason, False
+
+    td = env.get("TD")
+    if td is None:
+        td = download(target_file.with_name("target-determinator"))
+    if not td:
+        return "all", "target-determinator is unavailable on this runner", False
+    minutes = env.get("TIMEOUT_MINUTES") or "15"
+    if not re.fullmatch(r"[1-9][0-9]*", minutes):
+        return "all", f"timeout-minutes '{minutes}' is not a whole number", False
+    seconds = int(env.get("TIMEOUT_SECONDS") or int(minutes) * 60)
+    if not clean(cwd, env):
+        reason = "has changes or flagged index entries, or git failed"
+        return "all", f"the checkout of {head} {reason}", False
+
+    opts = re.findall(r"[^ \t]+", env.get("BAZEL_OPTS", ""))
+    opts.append("--skip_incompatible_explicit_targets")
+    isolated = stripped_env(env)
+    expires = time.monotonic() + seconds
+    log_path = target_file.with_name("target-determinator.log")
+    with log_path.open("a+b", buffering=0) as log:
+
+        def run(step, *cmd, directory=cwd):
+            # Capturing to a file lets the leader exit even if a child keeps stdout.
+            with tempfile.TemporaryFile() as output:
+                left = expires - time.monotonic()
+                try:
+                    status, _ = deadline(
+                        cmd,
+                        left,
+                        cwd=directory,
+                        env=isolated,
+                        stdout=output,
+                        stderr=log,
+                    )
+                except OSError as error:
+                    log.write(os.fsencode(f"{error}\n"))
+                    status = {errno.ENOENT: 127}.get(error.errno, 126)
+                if status:
+                    raise StepFailed(step, status)
+                output.seek(0)
+                return output.read()
+
+        def candidates(step, directory, *flags):
+            cmd = ("bazelisk", *flags, "query")
+            scope = f"kind('.*_test rule|test_suite rule', {decide.SCOPE})"
+            manual_query = f"attr(tags, '{decide.MANUAL}', {scope})"
+            args = (*cmd, "--output=streamed_jsonproto", manual_query)
+            raw = run(step, *args, directory=directory)
+            try:
+                manual = decide.manual_labels(raw.decode())
+            except (ValueError, KeyError, TypeError) as error:
+                log.write(os.fsencode(f"{error}\n"))
+                raise StepFailed(step, 1) from error
+            expr = decide.candidate_query(manual, env.get("QUERY", ""))
+            args = (*cmd, "--strict_test_suite", "--output=label", expr)
+            return run(step, *args, directory=directory)
+
+        try:
+            affected = []
+            selected = candidates("the query of candidate tests", cwd)
+            if selected:
+                prefix = git("rev-parse", "--show-prefix", cwd=cwd, env=env, stderr=log)
+                if prefix.returncode:
+                    raise StepFailed("locating the Bazel workspace", prefix.returncode)
+                worktree = target_file.with_name("base")
+                added = False
+                try:
+                    cmd = ("git", "worktree", "add", "--quiet", "--detach")
+                    run("creating the base worktree", *cmd, worktree, base)
+                    added = True
+                    directory = worktree / os.fsdecode(prefix.stdout).removesuffix("\n")
+                    before = candidates(
+                        "the query of base candidate tests", directory, "--batch"
+                    )
+                finally:
+                    cmd = ("worktree", "remove", "--force", str(worktree))
+                    removed = git(*cmd, cwd=cwd, env=isolated, stderr=log)
+                    if removed.returncode and (added or worktree.exists()):
+                        raise StepFailed("removing the base worktree", 1)
+                if set(selected.splitlines()) - set(before.splitlines()):
+                    reason = (
+                        "the candidate query found tests newly runnable at the head"
+                    )
+                    return "all", reason, True
+                flags = ["-verbose", "-bazel", "bazelisk", "-nocache_results"]
+                flags += [
+                    "-delete-cached-worktree",
+                    "-before-query-error-behavior=fatal",
+                ]
+                targets = decide.label_set(os.fsdecode(selected).splitlines())
+                td_opts = [f"-bazel-opts={opt}" for opt in opts]
+                cmd = (td, *flags, "-targets", targets, *td_opts, base)
+                raw = run("target-determinator", *cmd)
+                log.write(raw)
+                labels = os.fsdecode(raw).splitlines()
+                affected = {line.partition(" Changes:")[0] for line in labels}
+            if checks:
+                step = "the query of workspace checks"
+                expr = f"kind('.*_test rule', set({' '.join(sorted(checks))}))"
+                cmd = ("bazelisk", "query", "--consistent_labels", "--output=label")
+                raw = run(step, *cmd, expr)
+                if raw.count(b"\n") != len(checks):
+                    raise StepFailed(step, 1)
+                affected = decide.combine(affected, os.fsdecode(raw).splitlines())
+            else:
+                affected = sorted(affected, key=os.fsencode)
+            target_file.write_text(decide.lines(affected), encoding="utf-8")
+            if affected:
+                cmd = ("bazelisk", "cquery", "--output=jsonproto", *opts)
+                expr = f"attr(tags, '{decide.MANUAL}', {decide.label_set(affected)})"
+                raw = run("the cquery of manual tags", *cmd, expr)
+                if not decide.tags_safe(os.fsdecode(raw)):
+                    reason = (
+                        "an affected test is tagged manual, or its tags are unreadable"
+                    )
+                    return "all", reason, True
+        except StepFailed as error:
+            log.seek(0)
+            show(b"".join(deque(log, maxlen=40)).decode("utf-8", "replace"), stderr)
+            step, status = error.args
+            if status == 124:
+                return "all", f"{step} timed out after {seconds} seconds", True
+            return "all", f"{step} failed with exit status {status}", True
+    return "selected", f"target-determinator compared {base} with {head}", True

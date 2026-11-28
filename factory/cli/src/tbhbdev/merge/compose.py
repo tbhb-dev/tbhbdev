@@ -2,7 +2,6 @@
 # Copyright Tony Burns
 """Read commit linter and Git results while building a merge message."""
 
-from tbhbdev.alpha.identity.commit.grammar import LINE, check_message
 from tbhbdev.alpha.pull_request.body import (
     FENCE,
     INLINE_CODE,
@@ -15,6 +14,7 @@ from tbhbdev.alpha.pull_request.body import (
 from tbhbdev.alpha.pull_request.description import OPENED_LINE
 from tbhbdev.alpha.pull_request.prose import title_problems
 from tbhbdev.alpha.pull_request.tools import GIT, find_tool, run
+from tbhbdev.identity.commit.grammar import LINE, check_message
 from tbhbdev.merge.body import WIDTH, Syntax, render_body
 from tbhbdev.merge.message import (
     Message,

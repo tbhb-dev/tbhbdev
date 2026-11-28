@@ -7,8 +7,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from tbhbdev.alpha.identity.antigravity.payload import agy_edit_path, agy_tool
 from tbhbdev.alpha.repo import hook_cwd
+from tbhbdev.identity.antigravity.payload import agy_edit_path, agy_tool
 
 if TYPE_CHECKING:
     from collections.abc import Iterator

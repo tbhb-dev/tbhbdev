@@ -10,11 +10,10 @@ file's path.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
-from enum import StrEnum
 from pathlib import PurePosixPath
-from typing import NoReturn, cast
+from typing import cast
 
+from tbhbdev.alpha.agent.decisions.config_table import Table, parse_duration
 from tbhbdev.alpha.agent.model import (
     DEFAULT_CODEX_SUBAGENT_MODEL,
     DEFAULT_MAX_CONCURRENT_RUNS,
@@ -34,34 +33,12 @@ from tbhbdev.alpha.agent.model import (
     WebSearch,
 )
 
-_DURATION = re.compile(r"([0-9]+)([smh]?)")
-_UNIT_SECONDS = {"": 1, "s": 1, "m": 60, "h": 3600}
-_MAX_SECONDS = 7 * 24 * 3600
-_REFERENCE_PART = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
-_SIGNING_REFERENCE = re.compile(
-    rf"{_REFERENCE_PART.pattern}/{_REFERENCE_PART.pattern}/"
-    r"[A-Za-z0-9](?:[A-Za-z0-9._ -]*[A-Za-z0-9._-])?\?ssh-format=openssh"
-)
-_REFERENCE_PARTS = 3
+# `parse_duration` lives in `config_table`, which `Table` needs; callers keep
+# reading it here.
+__all__ = ["find_profile", "hosts", "parse", "parse_duration"]
+
 _PROGRAMS = ("bash", "zsh")
 _MAX_PERCENT = 100
-
-
-def parse_duration(value: object) -> int | None:
-    """The seconds in VALUE, or None when it isn't a duration of 1 s to 7 days.
-
-    VALUE is bare seconds, as an integer or a string, or a string such as
-    `900s`, `15m` or `1h`.
-    """
-    if type(value) is int:
-        return value if 0 < value <= _MAX_SECONDS else None
-    if not isinstance(value, str):
-        return None
-    found = _DURATION.fullmatch(value)
-    if found is None:
-        return None
-    seconds = int(found[1]) * _UNIT_SECONDS[found[2]]
-    return seconds if 0 < seconds <= _MAX_SECONDS else None
 
 
 def find_profile(
@@ -71,115 +48,7 @@ def find_profile(
     return next((p for p in profiles if p.name.lower() == name.lower()), None)
 
 
-@dataclass(frozen=True)
-class _Table:
-    """One config table and its label, as `[agent.sandbox]`."""
-
-    label: str
-    values: dict[str, object]
-
-    def fail(self, key: str, why: str) -> NoReturn:
-        message = f"{self.label} {key} {why}"
-        raise Invalid(message)
-
-    def only(self, *keys: str) -> None:
-        unknown = self.values.keys() - set(keys)
-        if unknown:
-            self.fail(", ".join(sorted(unknown)), "not recognized")
-
-    def value(self, key: str) -> object:
-        if key not in self.values:
-            self.fail(key, "is required")
-        return self.values[key]
-
-    def table(self, key: str) -> _Table:
-        value = self.value(key)
-        if not isinstance(value, dict):
-            self.fail(key, "must be a table")
-        values: dict[str, object] = value
-        return _Table(f"{self.label.removesuffix(']')}.{key}]", values)
-
-    def text(self, key: str) -> str:
-        value = self.value(key)
-        if not isinstance(value, str) or not value.strip():
-            self.fail(key, "must be a non-blank string")
-        return value
-
-    def path(self, key: str) -> str:
-        value = self.text(key)
-        if _bad_path(value):
-            self.fail(key, "must not contain a NUL or '..' part")
-        return value
-
-    def strings(self, key: str) -> tuple[str, ...]:
-        value = self.value(key)
-        entries: list[object] = value if isinstance(value, list) else []
-        if not entries or not all(isinstance(e, str) and e.strip() for e in entries):
-            self.fail(key, "must be a non-empty list of non-blank strings")
-        return tuple(str(e) for e in entries)
-
-    def paths(self, key: str) -> tuple[str, ...]:
-        entries = self.strings(key)
-        if any(_bad_path(e) for e in entries):
-            self.fail(key, "must not contain a NUL or '..' part")
-        return entries
-
-    def integer(self, key: str) -> int:
-        value = self.value(key)
-        if type(value) is not int or value <= 0:
-            self.fail(key, "must be a positive integer")
-        return value
-
-    def nonnegative(self, key: str, default: int) -> int:
-        value = self.values.get(key, default)
-        if type(value) is not int or value < 0:
-            self.fail(key, "must be a non-negative integer")
-        return value
-
-    def duration(self, key: str) -> int:
-        seconds = parse_duration(self.value(key))
-        if seconds is None:
-            why = "must be bare seconds or a number ending in s, m or h, up to 7 days"
-            self.fail(key, why)
-        return seconds
-
-    def flag(self, key: str, *, default: bool) -> bool:
-        value = self.values.get(key, default)
-        if not isinstance(value, bool):
-            self.fail(key, "must be true or false")
-        return value
-
-    def reference(self, key: str) -> str:
-        value = self.value(key)
-        if key == "signing" and isinstance(value, str) and value.startswith("/"):
-            return self.path(key)
-        parts = value.split("/") if isinstance(value, str) else []
-        if (
-            key == "signing"
-            and isinstance(value, str)
-            and _SIGNING_REFERENCE.fullmatch(value)
-            and ".." not in parts[2]
-        ):
-            return value
-        if len(parts) != _REFERENCE_PARTS or not all(
-            _REFERENCE_PART.fullmatch(p) for p in parts
-        ):
-            self.fail(key, "must be a vault/item/field reference")
-        return str(value)
-
-    def choice[E: StrEnum](self, key: str, kind: type[E]) -> E:
-        value = self.value(key)
-        members = {member.value: member for member in kind}
-        if not isinstance(value, str) or value not in members:
-            self.fail(key, f"must be one of {', '.join(members)}")
-        return members[value]
-
-
-def _bad_path(text: str) -> bool:
-    return "\x00" in text or ".." in text.split("/")
-
-
-def _write_roots(table: _Table, key: str = "write_roots") -> tuple[str, ...]:
+def _write_roots(table: Table, key: str = "write_roots") -> tuple[str, ...]:
     entries = table.paths(key)
     if any(
         e.startswith("~") or PurePosixPath(e).parent == PurePosixPath(e)
@@ -192,7 +61,7 @@ def _write_roots(table: _Table, key: str = "write_roots") -> tuple[str, ...]:
     return entries
 
 
-def _host_path(table: _Table) -> tuple[str, ...]:
+def _host_path(table: Table) -> tuple[str, ...]:
     if "host_path" not in table.values:
         return ()
     entries = _write_roots(table, "host_path")
@@ -201,7 +70,7 @@ def _host_path(table: _Table) -> tuple[str, ...]:
     return entries
 
 
-def _network_domains(table: _Table) -> tuple[str, ...]:
+def _network_domains(table: Table) -> tuple[str, ...]:
     if table.values.get("network_domains") == []:
         return ()
     if "network_domains" not in table.values:
@@ -223,7 +92,7 @@ _OTEL_URL = re.compile(
 MAX_PORT = 65535
 
 
-def _otel_endpoint(root: _Table, network_domains: tuple[str, ...]) -> str | None:
+def _otel_endpoint(root: Table, network_domains: tuple[str, ...]) -> str | None:
     """The base URL a harness exports telemetry to, which carries no credential.
 
     The URL has no path, so a token can't ride in it, and its host must be one
@@ -244,7 +113,7 @@ def _otel_endpoint(root: _Table, network_domains: tuple[str, ...]) -> str | None
     return endpoint
 
 
-def _worker_path(root: _Table) -> str | None:
+def _worker_path(root: Table) -> str | None:
     """The registered worker executable, which has no default."""
     if "worker" not in root.values:
         return None
@@ -256,7 +125,7 @@ def _worker_path(root: _Table) -> str | None:
     return path
 
 
-def _sandbox(table: _Table) -> Sandbox:
+def _sandbox(table: Table) -> Sandbox:
     table.only(
         "audit_dir",
         "path",
@@ -280,7 +149,7 @@ def _sandbox(table: _Table) -> Sandbox:
     )
 
 
-def _codex(table: _Table | None) -> Codex:
+def _codex(table: Table | None) -> Codex:
     if table is None:
         return Codex(WebSearch.LIVE, WebSearch.LIVE)
     table.only("web_search", "subagent_model")
@@ -300,17 +169,17 @@ def _codex(table: _Table | None) -> Codex:
     )
 
 
-def _search(table: _Table, key: str) -> WebSearch:
+def _search(table: Table, key: str) -> WebSearch:
     return table.choice(key, WebSearch) if key in table.values else WebSearch.LIVE
 
 
-def _check_name(table: _Table, key: str, text: str, pattern: re.Pattern[str]) -> str:
+def _check_name(table: Table, key: str, text: str, pattern: re.Pattern[str]) -> str:
     if not pattern.fullmatch(text):
         table.fail(key, f"must match {pattern.pattern}")
     return text
 
 
-def _reviews_app(table: _Table) -> tuple[str | None, str | None]:
+def _reviews_app(table: Table) -> tuple[str | None, str | None]:
     keys = ("reviews_app_client_id", "reviews_app_pem")
     if not table.values.keys() & set(keys):
         return None, None
@@ -320,14 +189,14 @@ def _reviews_app(table: _Table) -> tuple[str | None, str | None]:
     )
 
 
-def _pull_requests_app(table: _Table) -> tuple[str | None, str | None]:
+def _pull_requests_app(table: Table) -> tuple[str | None, str | None]:
     keys = ("pull_requests_app_client_id", "pull_requests_app_pem")
     if not table.values.keys() & set(keys):
         return None, None
     return table.reference(keys[0]), table.reference(keys[1])
 
 
-def _credentials(table: _Table) -> tuple[Credentials, ...]:
+def _credentials(table: Table) -> tuple[Credentials, ...]:
     if not table.values:
         table.fail("account", "is required")
     accounts: list[Credentials] = []
@@ -363,7 +232,7 @@ def _credentials(table: _Table) -> tuple[Credentials, ...]:
     return tuple(accounts)
 
 
-def _claude(table: _Table) -> Claude:
+def _claude(table: Table) -> Claude:
     table.only("default_profile", "profiles")
     default = table.text("default_profile")
     profiles = table.table("profiles")
@@ -386,7 +255,7 @@ def _claude(table: _Table) -> Claude:
 
 def hosts(agent: dict[str, object]) -> tuple[Host, ...]:
     """Validate the host entries in the agent configuration."""
-    root = _Table("[agent]", agent)
+    root = Table("[agent]", agent)
     value = root.value("host")
     if not isinstance(value, list) or not value:
         root.fail("host", "must be a non-empty array of tables")
@@ -395,7 +264,7 @@ def hosts(agent: dict[str, object]) -> tuple[Host, ...]:
         if not isinstance(entry, dict):
             root.fail("host", "must be a non-empty array of tables")
         values: dict[str, object] = entry
-        table = _Table("[[agent.host]]", values)
+        table = Table("[[agent.host]]", values)
         host = _host(table)
         if any(h.name == host.name for h in found):
             table.fail("name", f"{host.name!r} is defined twice")
@@ -406,7 +275,7 @@ def hosts(agent: dict[str, object]) -> tuple[Host, ...]:
 _PRESSURE_LEVELS = (1, 2, 4)
 
 
-def _percent(table: _Table, key: str, default: int) -> int:
+def _percent(table: Table, key: str, default: int) -> int:
     if key not in table.values:
         return default
     value = table.integer(key)
@@ -415,7 +284,7 @@ def _percent(table: _Table, key: str, default: int) -> int:
     return value
 
 
-def _pressure_level(table: _Table) -> int:
+def _pressure_level(table: Table) -> int:
     if "max_memory_pressure_level" not in table.values:
         return 4
     value = table.integer("max_memory_pressure_level")
@@ -425,7 +294,7 @@ def _pressure_level(table: _Table) -> int:
     return value
 
 
-def _host(table: _Table) -> Host:
+def _host(table: Table) -> Host:
     table.only(
         "name",
         "os",
@@ -505,7 +374,7 @@ def parse(agent: dict[str, object]) -> Settings:
         Invalid: A key is missing, unknown or invalid. The message names the
             table and the key.
     """
-    root = _Table("[agent]", agent)
+    root = Table("[agent]", agent)
     root.only(
         "launch_wait_seconds",
         "agy_timeout",

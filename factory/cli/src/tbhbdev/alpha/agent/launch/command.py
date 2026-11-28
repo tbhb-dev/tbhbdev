@@ -10,10 +10,9 @@ from dataclasses import replace
 from importlib import metadata as pkg
 from pathlib import Path
 
-from tbhbdev import userconfig
-from tbhbdev.alpha import worker_identity
+from tbhbdev import telemetry, userconfig
 from tbhbdev.alpha.agent import cli_bundle, settings, transport
-from tbhbdev.alpha.agent.decisions import request
+from tbhbdev.alpha.agent.decisions import host_names, request
 from tbhbdev.alpha.agent.driver import arguments, metadata, reviews, startup
 from tbhbdev.alpha.agent.driver import launch as driver_launch
 from tbhbdev.alpha.agent.driver.decisions import launch as plan
@@ -22,6 +21,7 @@ from tbhbdev.alpha.agent.driver.decisions.output import sandbox
 from tbhbdev.alpha.agent.launch import ship
 from tbhbdev.alpha.agent.launch.decisions import bootstrap
 from tbhbdev.alpha.agent.model import Invalid, Profile
+from tbhbdev.identity import worker_identity
 
 _OPTIONAL = ("--ref", "--start-ref", "--reason", "--claude-profile")
 _EXTRA = ("--unsandboxed", "--schema", "--variant", "--role")
@@ -53,8 +53,12 @@ def _parser(prog: str) -> argparse.ArgumentParser:
 
 def _execute(args: argparse.Namespace) -> int:
     loaded = settings.load()
+    if host_names.contains_host_name(args.name, settings.known_host_names(loaded)):
+        message = "run name contains a host name"
+        raise ValueError(message)
     plan.check_steer(args)
     run = driver_launch.prepare(loaded, args)
+    driver_launch.launch_attributes(run)
     review = run.request.profile is Profile.REVIEW
     if review:
         run.request = replace(run.request, commit=plan.resolve_ref(args.ref, ""))
@@ -111,6 +115,8 @@ def main(argv: list[str], prog: str) -> int:
     except SystemExit as exc:
         return int(exc.code or 0)
     try:
-        return _execute(args)
+        result = _execute(args)
     except _REFUSALS as exc:
         raise Invalid(str(exc)) from exc
+    telemetry.attributes(**{"tbhb.agent.outcome": "ok" if result == 0 else "failed"})
+    return result

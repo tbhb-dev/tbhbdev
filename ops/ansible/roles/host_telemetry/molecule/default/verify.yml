@@ -53,3 +53,31 @@
           - host_telemetry_config_stat.stat.mode == '0640'
           - "'--disable-reporting' in (host_telemetry_default_raw.content | b64decode)"
           - "'--stability.level=public-preview' in (host_telemetry_default_raw.content | b64decode)"
+
+    - name: Check the recorder's log stream
+      vars:
+        config: "{{ host_telemetry_config_raw.content | b64decode }}"
+      ansible.builtin.assert:
+        that:
+          - "'// BEGIN agent-kcall (hotfix, see ops hotfix ledger)' in config.splitlines()"
+          - "'// END agent-kcall' in config.splitlines()"
+          - "'__path__     = \"/var/log/agent-kcall/kcall.jsonl\",' in config"
+
+    - name: Read the host metrics collector configuration
+      ansible.builtin.slurp:
+        src: /etc/alloy/otel-metrics.yaml
+      register: host_telemetry_metrics_raw
+
+    - name: Check the Temporal scrape in the metrics collector
+      vars:
+        metrics: "{{ host_telemetry_metrics_raw.content | b64decode | from_yaml }}"
+        scrape: "{{ metrics.receivers['prometheus/temporal'].config.scrape_configs[0] }}"
+      ansible.builtin.assert:
+        that:
+          - scrape.job_name == 'temporal-dev'
+          - scrape.static_configs[0].targets == ['localhost:9233']
+          - >-
+            {'key': 'service.name', 'value': 'temporal-dev', 'action': 'upsert'} in
+            metrics.processors['resource/temporal'].attributes
+          - metrics.service.pipelines['metrics/temporal'].receivers == ['prometheus/temporal']
+          - metrics.service.pipelines['metrics/temporal'].exporters == ['otlphttp']

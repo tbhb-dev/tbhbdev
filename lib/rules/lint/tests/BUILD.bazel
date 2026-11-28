@@ -3,9 +3,8 @@
 
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("@tbhb_rules_python//:defs.bzl", "pytest_test")
-load("//lint:defs.bzl", "cspell_test", "gitleaks_history", "gitleaks_test", "rumdl_test", "shellcheck_test", "shfmt_test", "vale_test")
+load("//lint:defs.bzl", "cspell_test", "gitleaks_history", "gitleaks_test", "rumdl_test", "shellcheck_test", "shfmt_test", "tree_check_test", "vale_test")
 load("//lint/private:gitleaks_tool.bzl", "gitleaks_tool")
-load("//lint/private:review_policy.bzl", "review_policy_test")
 load("//repo:defs.bzl", "repo_files")
 load("//testing:defs.bzl", "expect_failure_test")
 load(":commit_identity_crlf.bzl", "commit_identity_crlf_test")
@@ -153,6 +152,7 @@ pytest_test(
     name = "affected_targets_decide_test",
     srcs = [
         "//:.github/actions/affected-targets/affected_targets/__init__.py",
+        "//:.github/actions/affected-targets/affected_targets/__main__.py",
         "//:.github/actions/affected-targets/affected_targets/decide.py",
         "//:.github/actions/affected-targets/affected_targets/edge.py",
         "//:repo_files",
@@ -160,8 +160,10 @@ pytest_test(
     args = [
         "lint/tests/unit/affected_targets/test_decide.py",
         "lint/tests/unit/affected_targets/test_edge.py",
+        "lint/tests/unit/affected_targets/test_main.py",
     ],
     coverage = [
+        "affected_targets.__main__",
         "affected_targets.decide",
         "affected_targets.edge",
     ],
@@ -710,14 +712,19 @@ genrule(
 )
 
 [
-    review_policy_test(
+    tree_check_test(
         name = "proof_review_policy_" + case,
         srcs = [":review_policy_invalid_tree"],
-        path = path,
         strip_prefix = "lint/tests/review_policy",
         tags = PROOF_TAGS,
-        # Requires the tbhbdev review-policy source from the tools import.
-        target_compatible_with = ["@platforms//:incompatible"],
+        tool = "@@//:review_policy_cli",
+        tool_args = [
+            "alpha",
+            "review",
+            "policy",
+            "check",
+            path,
+        ],
     )
     for case, path in {
         "finding": ".",
@@ -729,8 +736,6 @@ genrule(
     expect_failure_test(
         name = "review_policy_{}_fails_test".format(case),
         pattern = pattern,
-        # Requires the tbhbdev review-policy source from the tools import.
-        target_compatible_with = ["@platforms//:incompatible"],
         test = ":proof_review_policy_" + case,
     )
     for case, pattern in {

@@ -61,7 +61,7 @@ cli_py_library(
     imports = [".."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        "//factory/cli/src/tbhbdev/alpha/identity:models",
+        "//factory/cli/src/tbhbdev/identity:models",
         "@cli_pip//httpx2",
     ],
 )
@@ -237,7 +237,10 @@ py_binary(
     imports = [".."],
     legacy_create_init = False,
     main = "__main__.py",
-    visibility = ["//factory/cli:__subpackages__"],
+    visibility = [
+        "//:__pkg__",
+        "//factory/cli:__subpackages__",
+    ],
     deps = [
         ":cli",
         "//factory/cli/src/tbhbdev/alpha:command_modules",

@@ -1,0 +1,42 @@
+---
+dependency:
+  name: galaxy
+  enabled: false
+driver:
+  name: docker
+platforms:
+  - name: agy-cli-fresh-${MOLECULE_RUN_ID:-local}
+    image: ${MOLECULE_IMAGE}
+    pre_build_image: true
+    platform: linux/amd64
+    command: sleep infinity
+  - name: agy-cli-hand-placed-${MOLECULE_RUN_ID:-local}
+    image: ${MOLECULE_IMAGE}
+    pre_build_image: true
+    platform: linux/amd64
+    command: sleep infinity
+    groups: [hand_placed]
+prerun: false
+provisioner:
+  name: ansible
+  connection_options:
+    ansible_connection: community.docker.docker_api
+  inventory:
+    group_vars:
+      hand_placed:
+        agy_cli_hand_placed_script: |
+          #!/bin/sh
+          printf '%s\n' '2.0.0'
+verifier:
+  name: ansible
+scenario:
+  test_sequence:
+    - destroy
+    - syntax
+    - create
+    - prepare
+    - check
+    - converge
+    - idempotence
+    - verify
+    - destroy

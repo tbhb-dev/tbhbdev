@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import shlex
+import socket
 from importlib import metadata as pkg
 from typing import TYPE_CHECKING, NoReturn
 
@@ -73,6 +74,20 @@ def test_main_without_host_refuses(
         command.main(launch_argv(brief)[2:], PROG)
     assert not metadata.metadata_path("sample").exists()
     assert command.main(["--help"], PROG) == 0
+
+
+@pytest.mark.parametrize("name", ["prepare-EXAMPLE-MACOS", "prepare-EXAMPLEHOST01"])
+def test_host_name_in_run_name_refuses_before_saving_or_shipping(
+    brief: Path, monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    monkeypatch.setattr(socket, "gethostname", lambda: "examplehost01.example.test")
+    monkeypatch.setattr(ship, "send", forbid)
+    monkeypatch.setattr(transport, "call", forbid)
+    argv = launch_argv(brief)
+    argv[-2] = name
+    with pytest.raises(Invalid, match="run name contains a host name"):
+        command.main(argv, PROG)
+    assert not metadata.metadata_path(name).exists()
 
 
 @pytest.mark.parametrize(

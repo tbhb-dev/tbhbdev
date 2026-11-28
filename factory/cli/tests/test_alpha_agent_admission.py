@@ -23,35 +23,42 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
-def test_builds_leave_one_slot_for_reviews(tmp_path: Path) -> None:
+def test_builds_may_use_every_slot_up_to_the_shared_cap(tmp_path: Path) -> None:
     host = replace(LINUX, max_concurrent_runs=3)
     alternate_account = replace(host, account=host.accounts[-1])
     root = tmp_path / "admission"
     with ExitStack() as slots:
-        for _ in range(2):
+        for _ in range(3):
             slots.enter_context(
                 admission.reserve(root, host, Profile.BUILD, host.max_concurrent_runs)
             )
-        with (
-            pytest.raises(Invalid, match="reserved for reviews"),
-            admission.reserve(root, host, Profile.BUILD, host.max_concurrent_runs),
-        ):
-            pytest.fail("build claimed the review slot")
-        with (
-            admission.reserve(
-                root,
-                alternate_account,
-                Profile.REVIEW,
-                alternate_account.max_concurrent_runs,
-            ),
-            pytest.raises(Invalid, match="max_concurrent_runs=3"),
-            admission.reserve(root, host, Profile.REVIEW, host.max_concurrent_runs),
-        ):
-            pytest.fail("review exceeded the host limit")
-        with admission.reserve(root, host, Profile.REVIEW, host.max_concurrent_runs):
-            assert not (root / "review-1").exists()
+        assert (root / "build-2").exists()
+        for profile in Profile:
+            with (
+                pytest.raises(Invalid, match="no agent slot available"),
+                admission.reserve(
+                    root,
+                    alternate_account,
+                    profile,
+                    alternate_account.max_concurrent_runs,
+                ),
+            ):
+                pytest.fail(f"a {profile} exceeded the host limit")
     with admission.reserve(root, host, Profile.BUILD, host.max_concurrent_runs):
-        assert not (root / "build-2").exists()
+        assert not (root / "build-3").exists()
+
+
+def test_a_review_and_builds_share_the_cap(tmp_path: Path) -> None:
+    host = replace(LINUX, max_concurrent_runs=3)
+    root = tmp_path / "admission"
+    with (
+        admission.reserve(root, host, Profile.REVIEW, host.max_concurrent_runs),
+        admission.reserve(root, host, Profile.BUILD, host.max_concurrent_runs),
+        admission.reserve(root, host, Profile.BUILD, host.max_concurrent_runs),
+        pytest.raises(Invalid, match="max_concurrent_runs=3"),
+        admission.reserve(root, host, Profile.BUILD, host.max_concurrent_runs),
+    ):
+        pytest.fail("a build exceeded the shared cap")
 
 
 def test_reviews_can_use_shared_capacity(tmp_path: Path) -> None:
@@ -207,7 +214,7 @@ def test_the_request_cap_overrides_the_host_default(tmp_path: Path) -> None:
         pytest.fail("the second slot must be refused")
 
 
-def test_check_slot_respects_the_review_reservation(
+def test_check_slot_reports_full_only_at_the_shared_cap(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     root = tmp_path / "admission"
@@ -219,11 +226,13 @@ def test_check_slot_respects_the_review_reservation(
     assert not (root / "build-0").exists()
     with admission.reserve(root, LINUX, Profile.BUILD, 2):
         assert agent.main(build, "example agent") == 0
-        assert capsys.readouterr().out == "full\n"
+        assert capsys.readouterr().out == ""
         assert agent.main(review, "example agent") == 0
         assert capsys.readouterr().out == ""
         assert not (root / "review-0").exists()
-        with admission.reserve(root, LINUX, Profile.REVIEW, 2):
+        with admission.reserve(root, LINUX, Profile.BUILD, 2):
+            assert agent.main(build, "example agent") == 0
+            assert capsys.readouterr().out == "full\n"
             assert agent.main(review, "example agent") == 0
             assert capsys.readouterr().out == "full\n"
 
