@@ -32,7 +32,10 @@ exports_files(
 GO_TARGETS = [
     "//factory/event-gateway/cmd/event-gateway",
     "//factory/event-gateway/cmd/event-gateway:event-gateway_test",
+    "//factory/event-gateway/cmd/workflow-worker",
+    "//factory/event-gateway/cmd/workflow-worker:workflow-worker_test",
     "//factory/event-gateway/deploy:deploy_test",
+    "//factory/event-gateway/internal/devserver",
     "//factory/event-gateway/internal/eventfields",
     "//factory/event-gateway/internal/eventfields:eventfields_test",
     "//factory/event-gateway/internal/filter",

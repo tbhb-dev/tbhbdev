@@ -160,9 +160,6 @@ def _available(
                 f"{host_name}: no agent slot available (max_concurrent_runs={limit})"
             )
             raise SlotFullError(message)
-        if profile is Profile.BUILD and len(builds) >= max(limit - 1, 1):
-            message = f"{host_name}: remaining agent capacity is reserved for reviews"
-            raise SlotFullError(message)
         yield directory, builds if profile is Profile.BUILD else reviews
 
 

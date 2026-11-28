@@ -220,3 +220,60 @@ def test_decide_charges_only_recent_runs_in_the_memory_reservation() -> None:
     assert short[0]
     assert f"< reservation {mib} MiB;" in short[1]
     assert "recently admitted" not in short[1]
+
+
+@pytest.mark.parametrize(
+    ("host", "found", "memory_mib", "recent", "expected_reason"),
+    [
+        (LINUX, limits.Reading(8.0, 8, 1000, 500, 100, 10, 0.5), 0, 0, "load"),
+        (LINUX, limits.Reading(1.0, 8, 1000, 100, 100, 10, 0.5), 0, 0, "memory"),
+        (
+            dataclasses.replace(LINUX, min_memory_available_percent=0),
+            limits.Reading(1.0, 8, 64 * 1024 * 1024, 6144 * 1024, 0, 0, 0.5),
+            6144,
+            1,
+            "memory",
+        ),
+        (LINUX, dataclasses.replace(FULL_SWAP, pressure=10.0), 0, 0, "pressure"),
+        (MAC, dataclasses.replace(FULL_SWAP, pressure=4.0), 0, 0, "pressure"),
+        (
+            LINUX,
+            dataclasses.replace(FULL_SWAP, pressure=None, swap_in=1000.0),
+            0,
+            0,
+            "pressure",
+        ),
+        (LINUX, dataclasses.replace(FULL_SWAP, pressure=None), 0, 0, "pressure"),
+        (LINUX, "unparsable output", 0, 0, "unreadable"),
+    ],
+)
+def test_judge_returns_structured_reason_with_same_message(
+    host: Host,
+    found: limits.Reading | str,
+    memory_mib: int,
+    recent: int,
+    expected_reason: limits.Reason,
+) -> None:
+    refuse, message = limits.decide(
+        host, found, memory_mib, recent=recent, ignore=False
+    )
+    decision = limits.judge(host, found, memory_mib, recent=recent, ignore=False)
+    assert decision == limits.Decision(
+        refuse=refuse, message=message, reason=expected_reason
+    )
+    assert decision.refuse is True
+
+
+def test_judge_returns_no_reason_when_admitted_or_ignored() -> None:
+    assert limits.judge(LINUX, FINE, 0, recent=0, ignore=False) == limits.Decision(
+        refuse=False, message="", reason=None
+    )
+    busy = limits.Reading(9.0, 8, 1000, 500, 0, 0, None)
+    warn_only = dataclasses.replace(LINUX, limits_warn_only=True)
+    for decision in (
+        limits.judge(LINUX, busy, 0, recent=0, ignore=True),
+        limits.judge(warn_only, "cause", 0, recent=0, ignore=False),
+    ):
+        assert decision.refuse is False
+        assert decision.reason is None
+        assert decision.message.startswith("warning: example-linux: ")

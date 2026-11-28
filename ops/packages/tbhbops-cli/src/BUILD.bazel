@@ -12,6 +12,7 @@ py_library(
     srcs = [
         "tbhbops_cli/__init__.py",
         "tbhbops_cli/cli.py",
+        "tbhbops_cli/cli_connect.py",
         "tbhbops_cli/common.py",
         "tbhbops_cli/config.py",
         "tbhbops_cli/connect.py",
