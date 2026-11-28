@@ -1,0 +1,9 @@
+[Unit]
+Description=Sweep ended agent runs
+
+[Service]
+Type=oneshot
+Environment=PATH={{ agent_account_home }}/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart={{ agent_account_home }}/.local/bin/tbhbdev alpha agent sweep
+StandardOutput=append:{{ agent_account_home }}/.local/state/tbhbdev/agent-sweep.log
+StandardError=append:{{ agent_account_home }}/.local/state/tbhbdev/agent-sweep.log

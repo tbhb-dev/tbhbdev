@@ -29,6 +29,7 @@ py_library(
     name = "src",
     srcs = [
         "tbhbops/__init__.py",
+        "tbhbops/agent_sweep_schedule.py",
         "tbhbops/authorized_lines.py",
         "tbhbops/bazel_output_base_reaper.py",
         "tbhbops/bazel_server_reaper.py",
