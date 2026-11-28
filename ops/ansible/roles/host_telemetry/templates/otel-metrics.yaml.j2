@@ -20,6 +20,15 @@ receivers:
         exclude_fs_types:
           match_type: strict
           fs_types: {{ host_telemetry_metrics_exclude_fs_types | tojson }}
+{% if host_telemetry_scrape_temporal %}
+  prometheus/temporal:
+    config:
+      scrape_configs:
+        - job_name: temporal-dev
+          scrape_interval: {{ host_telemetry_metrics_interval | tojson }}
+          static_configs:
+            - targets: [{{ (host_telemetry_temporal_metrics_host ~ ':' ~ host_telemetry_temporal_metrics_port) | tojson }}]
+{% endif %}
 
 processors:
   resourcedetection:
@@ -36,6 +45,16 @@ processors:
       - key: host.class
         value: {{ (host_telemetry_host_class | default('agent-host', true)) | tojson }}
         action: upsert
+{% if host_telemetry_scrape_temporal %}
+  resource/temporal:
+    attributes:
+      - key: service.name
+        value: temporal-dev
+        action: upsert
+      - key: host.class
+        value: {{ (host_telemetry_host_class | default('agent-host', true)) | tojson }}
+        action: upsert
+{% endif %}
   batch: {}
 
 extensions:
@@ -63,3 +82,9 @@ service:
       receivers: [hostmetrics]
       processors: [resourcedetection, resource, batch]
       exporters: [otlphttp]
+{% if host_telemetry_scrape_temporal %}
+    metrics/temporal:
+      receivers: [prometheus/temporal]
+      processors: [resourcedetection, resource/temporal, batch]
+      exporters: [otlphttp]
+{% endif %}

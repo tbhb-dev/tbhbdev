@@ -408,6 +408,25 @@ def test_metrics_queries_failing_probe_and_routing(
     )
 
 
+def test_temporal_dev_down_alert_rule() -> None:
+    rules = yaml.safe_load(
+        (repo_tree() / "config/grafana/provisioning/alerting/rules.yaml").read_text()
+    )
+    by_uid = [rule["uid"] for group in rules["groups"] for rule in group["rules"]]
+    assert len(by_uid) == len(set(by_uid))
+    group = next(g for g in rules["groups"] if g["name"] == "temporal")
+    (rule,) = group["rules"]
+    assert rule["uid"] == "temporal-dev-down"
+    assert (rule["for"], rule["noDataState"], rule["labels"]) == ("5m", "Alerting", {})
+    query, threshold = rule["data"]
+    assert query["datasourceUid"] == "mimir"
+    assert 'up{job="temporal-dev"}' in query["model"]["expr"]
+    assert "< 90" in query["model"]["expr"]
+    assert threshold["model"]["conditions"] == [
+        {"evaluator": {"type": "lt", "params": [1]}}
+    ]
+
+
 @pytest.mark.parametrize(
     ("value", "expected"),
     [
