@@ -498,8 +498,11 @@ def test_exec_spends_one_startup_budget(
             assert timeout == 110
             steps.append("limits")
             return "0.5 4 12582912 6291456 100 0 - -"
+        if script == remote_host.check_slot(CONFIG.hosts[0], model.Profile.BUILD):
+            steps.append("slot")
+            return ""
         assert script == remote_host.installed(CONFIG.hosts[0])
-        assert timeout == 100
+        assert timeout == 90
         steps.append("preflight")
         return version.line() + "\n"
 
@@ -514,7 +517,7 @@ def test_exec_spends_one_startup_budget(
         assert settings == CONFIG
         assert host == CONFIG.hosts[0]
         assert name == "sample"
-        assert timeout == 90
+        assert timeout == 80
         assert inputs.owner == metadata.load(CONFIG, "sample").owner
         assert inputs.schema is None
         assert inputs.prompt.endswith("Carry out the example.\n")
@@ -533,7 +536,7 @@ def test_exec_spends_one_startup_budget(
         assert host == CONFIG.hosts[0]
         assert stdin == transport.Stdin(metadata.load(CONFIG, "sample").owner)
         assert argv == remote_run.start("sample", CONFIG.sockets_dir, CONFIG.hosts[0])
-        assert timeout == 80
+        assert timeout == 70
         steps.append("start")
         return ""
 
@@ -547,7 +550,7 @@ def test_exec_spends_one_startup_budget(
         assert settings == CONFIG
         assert host == CONFIG.hosts[0]
         assert name == ("sample", metadata.load(CONFIG, "sample").owner)
-        assert timeout == 70
+        assert timeout == 60
         steps.append("poll")
         return transport.Reading("running", None, launched=True, session=True, text="")
 
@@ -556,7 +559,9 @@ def test_exec_spends_one_startup_budget(
     monkeypatch.setattr(transport, "call", call)
     monkeypatch.setattr(transport, "read", read)
     assert launch(remote) == 0
-    assert steps == ["version", "limits", "preflight", "stream", "start", "poll"]
+    assert steps == [
+        "version", "limits", "slot", "preflight", "stream", "start", "poll",
+    ]  # fmt: skip
 
 
 def test_explicit_codex_harness(remote: Remote) -> None:

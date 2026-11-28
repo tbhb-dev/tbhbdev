@@ -68,7 +68,7 @@ def _probe(monkeypatch: pytest.MonkeyPatch, answer: str) -> list[str]:
 
     def shell(_settings: object, _host: object, script: str, **_kw: object) -> str:
         scripts.append(script)
-        return answer
+        return "" if script.startswith("# tbhbdev-check-slot\n") else answer
 
     monkeypatch.setattr(transport, "shell", shell)
     return scripts
@@ -79,7 +79,10 @@ def test_admitted_launch_saves_the_probe_reading_and_tags_the_span(
 ) -> None:
     scripts = _probe(monkeypatch, PROBE)
     assert command.main(_argv(prompt), PROG) == 0
-    assert len(scripts) == 1
+    assert [script.splitlines()[0] for script in scripts] == [
+        "# tbhbdev-limits",
+        "# tbhbdev-check-slot",
+    ]
     raw = json.loads(metadata.metadata_path("sample").read_text())
     assert raw["admission"] == READING.to_dict()
     assert metadata.load(agent_settings.load(), "sample").admission == READING

@@ -82,7 +82,7 @@ def test_launch_deadline(
     remote: Remote, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     # Leave time for the input calls, then cross the deadline during polling.
-    ticks = iter([0, 0, 0, 0, 0, 0, 120, 120, 120, 134, 134, 134])
+    ticks = iter([0, 0, 0, 0, 0, 0, 0, 120, 120, 120, 134, 134, 134])
     set_clock(monkeypatch, lambda: next(ticks))
     remote.configure(launch={"phase": "preparing"}, kill_rc="124\n")
     assert launch(remote) == 1
@@ -240,7 +240,7 @@ def test_unsandboxed_unconfirmed_reports_sandbox(
 
         monkeypatch.setattr(transport, "call", lost_reply)
     else:
-        ticks = iter([0, 0, 0, 0, 0, 0, 120, 120, 120, 134, 134, 134])
+        ticks = iter([0, 0, 0, 0, 0, 0, 0, 120, 120, 120, 134, 134, 134])
         set_clock(monkeypatch, lambda: next(ticks))
         remote.configure(launch={"phase": "preparing"}, kill_rc="124\n")
     assert launch(remote, "--account", "ops", "--unsandboxed", "o/r#1") == (
