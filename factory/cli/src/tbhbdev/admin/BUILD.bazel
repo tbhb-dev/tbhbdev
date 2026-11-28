@@ -50,8 +50,8 @@ cli_py_library(
         ":policy_paths",
         "//factory/cli/src/tbhbdev:github_tls",
         "//factory/cli/src/tbhbdev:secrets",
-        "//factory/cli/src/tbhbdev/alpha:gh_app_api",
-        "//factory/cli/src/tbhbdev/alpha:gh_app_runtime",
+        "//factory/cli/src/tbhbdev/gh_app:api",
+        "//factory/cli/src/tbhbdev/gh_app:runtime",
         "@cli_pip//httpx2",
     ],
 )
@@ -74,7 +74,7 @@ cli_py_library(
         ":audit",
         ":request",
         "//factory/cli/src/tbhbdev:userconfig",
-        "//factory/cli/src/tbhbdev/alpha:gh_app_args",
+        "//factory/cli/src/tbhbdev/gh_app:args",
     ],
 )
 

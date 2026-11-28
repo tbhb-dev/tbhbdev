@@ -6,12 +6,12 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from tbhbdev.alpha.gh_app_args import parse_epoch, split_repo
-from tbhbdev.alpha.gh_app_runtime import fill
+from tbhbdev.gh_app.args import parse_epoch, split_repo
+from tbhbdev.gh_app.runtime import fill
 
 if TYPE_CHECKING:
-    from tbhbdev.alpha.gh_app_api import Minted
-    from tbhbdev.alpha.gh_app_args import Args
+    from tbhbdev.gh_app.api import Minted
+    from tbhbdev.gh_app.args import Args
 
 REUSE_MARGIN = 600
 ALL_REPOS_DIR = "+all"
