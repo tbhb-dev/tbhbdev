@@ -145,6 +145,7 @@ HOST_AND_SERVICES_TESTS = [
     "test_s3_store.py",
     "test_tailnet_addresses.py",
     "test_tailnet_policy.py",
+    "test_temporal_volumes.py",
     "test_windows_ops_admin_key.py",
     "test_windows_update_policy.py",
 ]

@@ -1,0 +1,82 @@
+---
+name: temporal
+
+x-hardening: &hardening
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+
+services:
+  postgres:
+    <<: *hardening
+    image: postgres:16@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a
+    # The deployment creates and owns the data directory for this user.
+    user: "999:999"
+    mem_limit: 4g
+    environment:
+      POSTGRES_PASSWORD_FILE: /run/secrets/pg
+      PGDATA: /var/lib/postgresql/data/pgdata
+    volumes:
+      - type: bind
+        source: ${TEMPORAL_VOLUME:?Set the Temporal volume}/pgdata
+        target: /var/lib/postgresql/data/pgdata
+        bind: {create_host_path: false}
+      - ./.secrets/pg:/run/secrets/pg:ro
+      - type: bind
+        source: ${POSTGRES_LOG_DIR:?Set the Postgres log directory}
+        target: /var/log/postgresql
+        bind: {create_host_path: false}
+    command:
+      - postgres
+      - -c
+      - max_connections=200
+      - -c
+      - shared_buffers=1GB
+      - -c
+      - logging_collector=on
+      - -c
+      - log_destination=jsonlog
+      - -c
+      - log_directory=/var/log/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  schema:
+    <<: *hardening
+    image: temporalio/admin-tools:1.32.2@sha256:4a95866efba29d7e17ab012df5232795e8b0ad0f7d5f9d1ec4df321f7792a754
+    mem_limit: 256m
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./schema-job.sh:/etc/temporal/schema-job.sh:ro
+    env_file: ./.secrets/temporal.env
+    command: ["sh", "/etc/temporal/schema-job.sh"]
+
+  temporal:
+    <<: *hardening
+    image: temporalio/server:1.32.2@sha256:7bf69188a6232fea14869b9cef3d94aa82a1601d99517f7e86c71f22da4e0670
+    mem_limit: 2g
+    depends_on:
+      schema:
+        condition: service_completed_successfully
+    volumes:
+      - ./dynamicconfig/docker.yaml:/etc/temporal/config/dynamicconfig/docker.yaml:ro
+    # The deployment supplies POSTGRES_SEEDS with the database credentials.
+    env_file: ./.secrets/temporal.env
+    environment:
+      DB: postgres12
+      # The history shard count is fixed after the first start.
+      NUM_HISTORY_SHARDS: "128"
+      TEMPORAL_ALLOW_NO_AUTH: "true"
+    healthcheck:
+      test: ["CMD-SHELL", 'nc -z -w 2 "$$HOSTNAME" 7233']
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+networks:
+  default: {}
