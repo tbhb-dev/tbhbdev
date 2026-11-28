@@ -29,7 +29,7 @@ tla_model_check_test(
 - `config` is one `.cfg` file. A target checks one configuration. Give each configuration of a specification its own target.
 - `expect` is `"ok"` (the default), `"invariant"` or `"property"`.
 - `violates` names the invariant or property that the counterexample must violate. The macro refuses it with `expect = "ok"`.
-- `distinct_states` and `depth` are numbers that TLC's final summary must report exactly. The macro refuses them unless `expect = "ok"`, because a violation stops TLC before it has a complete state graph.
+- `distinct_states` and `depth` are numbers that TLC's final summary must report. The macro refuses them unless `expect = "ok"`, because a violation stops TLC before it has a complete state graph.
 - Other keywords, such as `tags` and `size`, go to the test.
 
 ## What TLC runs with
