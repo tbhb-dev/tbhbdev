@@ -7,7 +7,7 @@ load("@gazelle//:def.bzl", "gazelle", "gazelle_binary", "gazelle_test")
 load("@rules_go//go:def.bzl", "nogo")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
-load("@tbhb_rules//lint:defs.bzl", "actionlint_test", "gitleaks_history")
+load("@tbhb_rules//lint:defs.bzl", "actionlint_test", "gitleaks_history", "tree_check_test")
 
 exports_files([
     "AGENTS.md",
@@ -147,6 +147,41 @@ actionlint_test(
 gitleaks_history(
     name = "gitleaks_history",
     config = ".gitleaks.toml",
+)
+
+# Keep the scan tree nonempty when the repository inherits the org floor.
+filegroup(
+    name = "review_policy_files",
+    srcs = ["AGENTS.md"] + [
+        path
+        for path in glob([".github/**"])
+        if path in [
+            ".github/PULL_REQUEST_REVIEW_CHECKLIST.md",
+            ".github/PULL_REQUEST_REVIEW_TEMPLATE.md",
+            ".github/pull_request_review.toml",
+            ".github/schemas/pull-request-review-draft.schema.json",
+        ]
+    ],
+)
+
+alias(
+    name = "review_policy_cli",
+    testonly = True,
+    actual = "//factory/cli/src/tbhbdev:tbhbdev_bin",
+    visibility = ["@tbhb_rules//lint/tests:__pkg__"],
+)
+
+tree_check_test(
+    name = "review_policy_test",
+    srcs = [":review_policy_files"],
+    tool = ":review_policy_cli",
+    tool_args = [
+        "alpha",
+        "review",
+        "policy",
+        "check",
+    ],
+    visibility = ["@tbhb_rules//lint:__pkg__"],
 )
 
 # Repository filegroup consumed by //factory:visibility_test.
