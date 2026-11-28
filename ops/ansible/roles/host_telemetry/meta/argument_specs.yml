@@ -12,6 +12,7 @@ argument_specs:
           Alloy keeps its file positions and a queue on disk, and retries a failed send with
           backoff. A journald drop-in keeps the journal on disk, up to 4G. The host_audit role
           sets auditd's log_group to adm, which lets Alloy read audit.log, so it runs first.
+          When host_telemetry_recorder_log is on, the role also ships the system-call recorder's log file.
     options:
       host_telemetry_alloy_version:
         type: str
@@ -31,3 +32,19 @@ argument_specs:
         type: bool
         default: true
         description: Start Alloy and restart journald. False only where systemd isn't running.
+      host_telemetry_recorder_log:
+        type: bool
+        default: false
+        description: Ship the system-call recorder's log file as its own stream when true.
+      host_telemetry_recorder_log_path:
+        type: str
+        default: /var/log/agent-kcall/kcall.jsonl
+        description: The recorder's log file, read when host_telemetry_recorder_log is true.
+      host_telemetry_recorder_log_service_name:
+        type: str
+        default: agent-kcall
+        description: The service_name label of the recorder's records.
+      host_telemetry_recorder_log_stream:
+        type: str
+        default: kcall
+        description: The stream label of the recorder's records.

@@ -127,3 +127,18 @@ otelcol.exporter.otlphttp "default" {
     queue_size = 10000
   }
 }
+{% if host_telemetry_recorder_log %}
+
+
+// BEGIN agent-kcall (hotfix, see ops hotfix ledger)
+loki.source.file "agent_kcall" {
+  targets = [{
+    __path__     = "{{ host_telemetry_recorder_log_path }}",
+    host         = constants.hostname,
+    service_name = "{{ host_telemetry_recorder_log_service_name }}",
+    stream       = "{{ host_telemetry_recorder_log_stream }}",
+  }]
+  forward_to = [otelcol.receiver.loki.default.receiver]
+}
+// END agent-kcall
+{% endif %}

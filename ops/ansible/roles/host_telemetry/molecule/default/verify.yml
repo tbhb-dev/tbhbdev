@@ -53,3 +53,12 @@
           - host_telemetry_config_stat.stat.mode == '0640'
           - "'--disable-reporting' in (host_telemetry_default_raw.content | b64decode)"
           - "'--stability.level=public-preview' in (host_telemetry_default_raw.content | b64decode)"
+
+    - name: Check the recorder's log stream
+      vars:
+        config: "{{ host_telemetry_config_raw.content | b64decode }}"
+      ansible.builtin.assert:
+        that:
+          - "'// BEGIN agent-kcall (hotfix, see ops hotfix ledger)' in config.splitlines()"
+          - "'// END agent-kcall' in config.splitlines()"
+          - "'__path__     = \"/var/log/agent-kcall/kcall.jsonl\",' in config"
