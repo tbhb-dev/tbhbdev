@@ -9,6 +9,7 @@ load(":test_partition.bzl", "pytest_partition_test")
 # gazelle:python_generation_mode package
 # gazelle:python_generation_mode_per_package_require_test_entry_point false
 # gazelle:map_kind py_test ops_py_test //ops/packages:pytest.bzl
+# gazelle:exclude bazel_test_io.py
 # gazelle:exclude integration
 # gazelle:exclude testdata
 # gazelle:exclude unit
@@ -16,6 +17,15 @@ load(":test_partition.bzl", "pytest_partition_test")
 # gazelle:exclude *_test.py
 
 package(default_testonly = True)
+
+# keep
+py_library(
+    name = "bazel_test_io",
+    srcs = ["bazel_test_io.py"],
+    imports = ["."],
+    visibility = ["//ops/packages:__subpackages__"],
+    deps = ["@cli_pip//pytest"],
+)
 
 py_library(
     name = "tests",
@@ -58,6 +68,8 @@ py_library(
         "test_deploy_filesystem.py",
         "test_deploy_protocol.py",
     ],
+    # Share execution requirements with deployment_unit_test, which precompiles the same sources.
+    tags = ["block-network"],
     deps = [
         ":tests",
         "//ops/packages/tbhbops/src",
@@ -94,15 +106,18 @@ ops_py_test(
     deps = TEST_DEPS + [":deploy_test_fixtures"],
 )
 
-DEPLOYMENT_UNIT_TESTS = glob([
-    "test_deploy_*.py",
-    "unit/**/test_*.py",
-])
+DEPLOYMENT_UNIT_TESTS = [
+    "test_deploy_config.py",
+    "test_deploy_filesystem.py",
+    "test_deploy_protocol.py",
+    "test_deploy_transaction.py",
+] + glob(["unit/**/test_*.py"])
 
 ops_py_test(
     name = "deployment_unit_test",
     timeout = "moderate",
     srcs = DEPLOYMENT_UNIT_TESTS,
+    block_io = True,
     data = TEST_DATA,
     paths = DEPLOYMENT_UNIT_TESTS,
     deps = TEST_DEPS + [":deploy_test_fixtures"],
@@ -129,6 +144,8 @@ HOST_AND_SERVICES_TESTS = [
     "test_ca_backup.py",
     "test_chrony_nts.py",
     "test_connect_endpoints.py",
+    "test_deploy_runner_guard.py",
+    "test_deploy_runner_shim.py",
     "test_dns.py",
     "test_dns_smoke.py",
     "test_event_gateway_deploy.py",

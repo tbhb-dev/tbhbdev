@@ -20,8 +20,6 @@ check runs without configuration.
                   a name alone, with no `=`, has no role
 """
 
-from __future__ import annotations
-
 import os
 import re
 import tomllib

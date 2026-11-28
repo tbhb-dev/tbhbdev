@@ -3,8 +3,6 @@
 
 """Build generated and assisted frontmatter entries from identities."""
 
-from __future__ import annotations
-
 from tbhbdev.identity.documents.frontmatter import (
     ContributorKey,
     Entry,

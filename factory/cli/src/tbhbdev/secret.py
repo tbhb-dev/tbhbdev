@@ -7,8 +7,6 @@ value, from stdin or `--file`, so no value ever sits in argv. `delete` needs
 `--yes`.
 """
 
-from __future__ import annotations
-
 import argparse
 import json
 import sys

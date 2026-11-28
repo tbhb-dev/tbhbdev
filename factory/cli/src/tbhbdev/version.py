@@ -11,8 +11,6 @@ the build only when `direct_url.json` doesn't (a wheel install has no
 `vcs_info`), so a stray copy in a checkout can't mask what an install records.
 """
 
-from __future__ import annotations
-
 import json
 import re
 from importlib import import_module, metadata

@@ -1,7 +1,5 @@
 """Apply duplicate review limits to recorded runs."""
 
-from __future__ import annotations
-
 from datetime import datetime
 from typing import TYPE_CHECKING
 

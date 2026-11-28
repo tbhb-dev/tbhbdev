@@ -11,6 +11,63 @@ dependencies = [
 [project.scripts]
 tbhbops = "tbhbops_cli.cli:main"
 
+[tool.importlinter]
+root_packages = ["tbhbops_cli"]
+include_external_packages = true
+exclude_type_checking_imports = true
+unmatched_ignore_imports_alerting = "error"
+
+# Each layer imports only the layers below it; `|` marks modules that are
+# independent of each other. Modules import `cli` only for the `System`
+# type, under TYPE_CHECKING, which the check leaves out.
+[[tool.importlinter.contracts]]
+id = "ops-cli-layers"
+name = "tbhbops-cli import layers"
+type = "layers"
+layers = [
+  "tbhbops_cli.cli",
+  "tbhbops_cli.cli_connect | tbhbops_cli.deploy | tbhbops_cli.s3 | tbhbops_cli.sources | tbhbops_cli.o11y.command",
+  "tbhbops_cli.o11y.smoke.command",
+  "tbhbops_cli.o11y.smoke.alerts | tbhbops_cli.o11y.smoke.bootstrap | tbhbops_cli.o11y.smoke.capacity | tbhbops_cli.o11y.smoke.diagnostics | tbhbops_cli.o11y.smoke.exports | tbhbops_cli.o11y.smoke.lifecycle | tbhbops_cli.o11y.smoke.monitoring",
+  "tbhbops_cli.o11y.smoke.telemetry | tbhbops_cli.o11y.smoke.setup | tbhbops_cli.o11y.smoke.grafana | tbhbops_cli.o11y.validate | tbhbops_cli.config | tbhbops_cli.token_script | tbhbops_cli.inventory",
+  "tbhbops_cli.o11y.smoke.queries | tbhbops_cli.o11y.smoke.readiness | tbhbops_cli.connect | tbhbops_cli.token_keychain | tbhbops_cli.token_vaults",
+  "tbhbops_cli.o11y.smoke.transport | tbhbops_cli.token_policy | tbhbops_cli.token_shell | tbhbops_cli.gitleaks",
+  "tbhbops_cli.o11y.smoke.runtime",
+  "tbhbops_cli.o11y.smoke.safety",
+  "tbhbops_cli.o11y.receipt | tbhbops_cli.o11y.render | tbhbops_cli.o11y.init",
+  "tbhbops_cli.o11y.http | tbhbops_cli.o11y.polling | tbhbops_cli.o11y.runner | tbhbops_cli.o11y.ports | tbhbops_cli.o11y.filesystem | tbhbops_cli.common",
+]
+
+# The token modules render and decide scripts from values; they never run a
+# command, open a socket or call a server. Only direct imports count: the
+# policy reads `common`, which holds the http helpers.
+[[tool.importlinter.contracts]]
+id = "ops-cli-decisions"
+name = "Token decision imports"
+type = "forbidden"
+allow_indirect_imports = true
+source_modules = [
+  "tbhbops_cli.token_keychain",
+  "tbhbops_cli.token_policy",
+  "tbhbops_cli.token_script",
+  "tbhbops_cli.token_shell",
+  "tbhbops_cli.token_vaults",
+]
+forbidden_modules = [
+  "subprocess",
+  "socket",
+  "shutil",
+  "http",
+  "urllib",
+  "tbhbops_cli.cli",
+  "tbhbops_cli.deploy",
+  "tbhbops_cli.sources",
+  "tbhbops_cli.o11y.filesystem",
+  "tbhbops_cli.o11y.http",
+  "tbhbops_cli.o11y.ports",
+  "tbhbops_cli.o11y.runner",
+]
+
 # mutmut runs from this directory, because it maps a mutated file to its
 # module name only under src/.
 [tool.mutmut]

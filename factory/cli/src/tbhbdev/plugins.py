@@ -8,8 +8,6 @@ Plugins load on first use, not at import. A plugin that fails to load is
 reported on stderr once and skipped, so the built-in commands keep working.
 """
 
-from __future__ import annotations
-
 import functools
 import sys
 from importlib.metadata import entry_points

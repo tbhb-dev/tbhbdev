@@ -1,7 +1,5 @@
 """Validate the run request against the selected host."""
 
-from __future__ import annotations
-
 import dataclasses
 import json
 from typing import TYPE_CHECKING

@@ -111,7 +111,7 @@ func TestLoadErrors(t *testing.T) {
 		{matchConfig(grafana + `,"repository":["org/re*"]`), "repository: invalid entry"},
 		{matchConfig(github + `,"event":"push","action":["opened"]`), pushError},
 		{matchConfig(github + `,"event":["issues","push"],"number":[7]`), ruleErr + " " + pushError},
-		{matchConfig(github + `,"event":"workflow_run","workflow_path":"ci.yml"`), `event "workflow_run"`},
+		{matchConfig(github + `,"event":"workflow_run","workflow_path":"ci yml"`), `event "workflow_run"`},
 	} {
 		_, err := routing.Load([]byte(test.raw))
 		if err == nil || !strings.Contains(err.Error(), test.want) {

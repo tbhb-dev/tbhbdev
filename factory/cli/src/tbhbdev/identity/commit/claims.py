@@ -3,8 +3,6 @@
 
 """Claim edit receipts for a staged tree and consume them after commit."""
 
-from __future__ import annotations
-
 from typing import cast
 lazy from pathlib import Path
 

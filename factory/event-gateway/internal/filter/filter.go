@@ -85,16 +85,10 @@ func Parse(raw json.RawMessage) (Subscription, error) {
 		return Subscription{}, err
 	}
 
-	if sub.Provider == github {
-		switch {
-		// check_suite allows conclusion only. The other three also allow name.
-		case strings.Contains(conclusionEvents, " "+sub.Event+" ") && sub.Name == "" && len(sub.Conclusion) == 0:
-			return Subscription{}, &Error{Code: badSubscription, Message: "missing required filter for " + sub.Event}
-		case sub.Event == "" || sub.Repository == "":
-			return Subscription{}, &Error{
-				Code:    badSubscription,
-				Message: "github subscription is missing event and repository",
-			}
+	if sub.Provider == github && (sub.Event == "" || sub.Repository == "") {
+		return Subscription{}, &Error{
+			Code:    badSubscription,
+			Message: "github subscription is missing event and repository",
 		}
 	}
 

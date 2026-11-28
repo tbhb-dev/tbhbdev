@@ -3,8 +3,6 @@
 
 """Read Git index and session data for commit attribution."""
 
-from __future__ import annotations
-
 lazy from pathlib import Path
 
 from tbhbdev.alpha import repo as git_repo
