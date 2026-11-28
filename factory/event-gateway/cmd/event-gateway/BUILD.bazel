@@ -30,6 +30,7 @@ go_library(
         "session.go",
         "session_live.go",
         "store.go",
+        "tail.go",
         "targets.go",
         "telemetry.go",
     ],

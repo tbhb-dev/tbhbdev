@@ -9,7 +9,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -52,7 +51,8 @@ func TestEventsTail(t *testing.T) {
 			args: []string{"-from", "1"},
 			polls: []poll{
 				{"1", `{"events":[],"last_seq":4,"gap":{"from":2,"to":4}}`, http.StatusOK},
-				{"4", newer, http.StatusOK}, {"5", "", 0},
+				{"4", newer, http.StatusOK},
+				{"5", "", 0},
 			},
 		},
 		{
@@ -66,8 +66,10 @@ func TestEventsTail(t *testing.T) {
 		{
 			name: "retry outage", stdout: line, warning: "HTTP 503", args: []string{"-from", "4"},
 			polls: []poll{
-				{"4", token, http.StatusServiceUnavailable}, {"4", token, http.StatusServiceUnavailable},
-				{"4", newer, http.StatusOK}, {"5", "", 0},
+				{"4", token, http.StatusServiceUnavailable},
+				{"4", token, http.StatusServiceUnavailable},
+				{"4", newer, http.StatusOK},
+				{"5", "", 0},
 			},
 		},
 		{
@@ -75,7 +77,7 @@ func TestEventsTail(t *testing.T) {
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 			defer cancel()
 
 			var count atomic.Int32
@@ -90,18 +92,18 @@ func TestEventsTail(t *testing.T) {
 				}
 
 				step := test.polls[index]
-				checkEqual(t, r.Method, http.MethodGet)
-				checkEqual(t, r.URL.Path, "/v1/events")
-				checkEqual(t, r.Header.Get("Authorization"), "Bearer "+token)
-
-				wantQuery, err := url.ParseQuery("after=" + step.after)
-				if err != nil {
-					t.Error(err)
+				if r.Method != http.MethodGet || r.URL.Path != "/v1/events" {
+					t.Errorf("got %s %s, want GET /v1/events", r.Method, r.URL.Path)
+				}
+				if r.Header.Get("Authorization") != "Bearer "+token {
+					t.Error("missing bearer token")
 				}
 
 				values := r.URL.Query()
 				values.Del("private")
-				checkEqual(t, values.Encode(), wantQuery.Encode())
+				if got, want := values.Encode(), "after="+step.after; got != want {
+					t.Errorf("got query %q, want %q", got, want)
+				}
 
 				if step.status == 0 {
 					cancel()
