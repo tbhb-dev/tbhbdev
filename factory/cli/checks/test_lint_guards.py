@@ -31,15 +31,15 @@ CONFIG = CLI / "pyproject.toml"
         ),
         (
             "cli-decisions",
-            "alpha.identity.commands",
-            "tbhbdev.alpha.identity.dispatcher",
-            "from tbhbdev.alpha.identity import dispatcher",
+            "identity.commands",
+            "tbhbdev.identity.dispatcher",
+            "from tbhbdev.identity import dispatcher",
         ),
         (
             "cli-decisions",
-            "alpha.identity.models",
-            "tbhbdev.alpha.identity.dispatcher",
-            "from tbhbdev.alpha.identity import dispatcher",
+            "identity.models",
+            "tbhbdev.identity.dispatcher",
+            "from tbhbdev.identity import dispatcher",
         ),
     ],
 )
