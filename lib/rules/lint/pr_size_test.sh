@@ -220,4 +220,60 @@ commit
 base=$("$git" rev-parse HEAD)
 big
 skip check 1 401 401
-printf 'PASS: both limits, boundaries, free lines, exemptions, Bazel, Renovate and the root-commit baseline\n'
+# Temporary alpha-growth gate: refuse newly added Python files under alpha on
+# ordinary branches while allowing edits, moves, deletes and exempt branches.
+alpha_check() {
+  local expected=$1 head_branch=$2 expected_path=${3:-} status=0 output
+  local repo=$PWD
+  output=$(cd "$runfiles" && PR_SIZE_HEAD_BRANCH="$head_branch" PR_SIZE_POLICY_BASE="$base" \
+    BUILD_WORKSPACE_DIRECTORY="$repo" "$checker" "$base" HEAD 2>&1) || status=$?
+  echo "$output"
+  [[ $status == "$expected" ]] || exit 1
+  if ((expected)); then
+    [[ $output == *'temporary'* && $output == *'alpha package is gone'* ]] || exit 1
+    [[ $output == *'tbhbdev/<package>/'* && $output == *'alpha/command_modules.py'* ]] || exit 1
+    [[ $output == *"$expected_path"* ]] || exit 1
+  fi
+}
+new_repo alpha_growth
+mkdir -p .github factory/cli/src/tbhbdev/alpha
+printf 'agent/tbhbdev-cleanup-*\nagent/tbhbdev-split-*\n' >.github/pr-size-exempt-branches.txt
+printf 'x = 1\n' >factory/cli/src/tbhbdev/alpha/existing.py
+printf 'x = 2\n' >factory/cli/src/tbhbdev/alpha/move_me.py
+printf 'x = 3\n' >factory/cli/src/tbhbdev/alpha/delete_me.py
+printf 'x = 4\n' >factory/cli/src/tbhbdev/alpha/rename_me.py
+commit
+base=$("$git" rev-parse HEAD)
+# New source file under alpha fails on an ordinary branch and passes on exempt branches.
+printf 'y = 1\n' >factory/cli/src/tbhbdev/alpha/new_module.py
+commit
+alpha_check 1 agent/feature-work factory/cli/src/tbhbdev/alpha/new_module.py
+alpha_check 0 agent/tbhbdev-cleanup-move
+alpha_check 0 agent/tbhbdev-split-cli
+# New test under tests/*/alpha/ and flat tests/test_alpha_*.py also fail on ordinary branches.
+"$git" reset -q --hard "$base"
+mkdir -p factory/cli/tests/unit/alpha
+printf 'def test_new(): pass\n' >factory/cli/tests/unit/alpha/test_new.py
+commit
+alpha_check 1 agent/feature-work factory/cli/tests/unit/alpha/test_new.py
+alpha_check 0 agent/tbhbdev-cleanup-tests
+"$git" reset -q --hard "$base"
+mkdir -p factory/cli/tests
+printf 'def test_flat(): pass\n' >factory/cli/tests/test_alpha_flat.py
+commit
+alpha_check 1 agent/feature-work factory/cli/tests/test_alpha_flat.py
+alpha_check 0 agent/tbhbdev-split-tests
+# Editing an existing alpha file passes on an ordinary branch.
+"$git" reset -q --hard "$base"
+printf 'x = 10\n' >factory/cli/src/tbhbdev/alpha/existing.py
+commit
+alpha_check 0 agent/feature-work
+# Moving a file out of alpha, renaming within alpha, and deleting under alpha pass.
+"$git" reset -q --hard "$base"
+mkdir -p factory/cli/src/tbhbdev/subject factory/cli/src/tbhbdev/alpha/sub
+"$git" mv factory/cli/src/tbhbdev/alpha/move_me.py factory/cli/src/tbhbdev/subject/move_me.py
+"$git" mv factory/cli/src/tbhbdev/alpha/rename_me.py factory/cli/src/tbhbdev/alpha/sub/rename_me.py
+"$git" rm -q factory/cli/src/tbhbdev/alpha/delete_me.py
+commit
+alpha_check 0 agent/feature-work
+printf 'PASS: both limits, boundaries, free lines, exemptions, Bazel, Renovate, the root-commit baseline and the temporary alpha-growth gate\n'

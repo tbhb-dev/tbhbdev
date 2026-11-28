@@ -10,7 +10,7 @@ cli_py_test(
     deps = [
         "//factory/cli/src/tbhbdev/alpha/agent:model",
         "//factory/cli/src/tbhbdev/alpha/agent/driver/decisions:launch",
-        "//factory/cli/src/tbhbdev/alpha/identity:models",
+        "//factory/cli/src/tbhbdev/identity:models",
         "//factory/cli/tests:agent_example",
         "//factory/cli/tests:conftest",
         "//factory/cli/tests:driver_run_example",
@@ -81,6 +81,7 @@ cli_py_test(
     imports = ["../../../../.."],
     deps = [
         "//factory/cli/src/tbhbdev/alpha/agent:model",
+        "//factory/cli/src/tbhbdev/alpha/agent/decisions:limits",
         "//factory/cli/src/tbhbdev/alpha/agent/driver/decisions:metadata",
         "//factory/cli/tests:agent_example",
         "//factory/cli/tests:conftest",

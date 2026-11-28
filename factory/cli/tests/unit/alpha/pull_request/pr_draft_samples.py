@@ -3,11 +3,11 @@
 
 """In-memory draft examples and section policy for pull request tests."""
 
-from tbhbdev.alpha.identity.commit.grammar import LINE
 from tbhbdev.alpha.pull_request import body as pr_body
 from tbhbdev.alpha.pull_request import draft as pr_draft
 from tbhbdev.alpha.pull_request import frontmatter
 from tbhbdev.alpha.pull_request.draft import check_body, check_head, checked_draft
+from tbhbdev.identity.commit.grammar import LINE
 
 H = "sha-256-64:"
 
