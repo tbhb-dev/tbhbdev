@@ -1,7 +1,5 @@
 """Validate the target and message of a steering request."""
 
-from __future__ import annotations
-
 from tbhbdev.alpha.agent.driver.decisions.credentials import check_secret
 from tbhbdev.alpha.agent.model import Harness, Invalid
 

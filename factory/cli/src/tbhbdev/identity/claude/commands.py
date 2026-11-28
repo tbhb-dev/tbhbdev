@@ -3,8 +3,6 @@
 
 """Persist pending Claude commands for commit attribution."""
 
-from __future__ import annotations
-
 import time
 import uuid
 lazy from collections.abc import Iterator

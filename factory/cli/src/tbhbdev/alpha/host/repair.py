@@ -3,8 +3,6 @@
 
 """Bounded repairs for the account clone and its pinned check tools."""
 
-from __future__ import annotations
-
 import os
 import signal
 import subprocess  # nosec B404

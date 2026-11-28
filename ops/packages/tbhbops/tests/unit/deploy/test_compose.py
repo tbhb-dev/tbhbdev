@@ -2,7 +2,6 @@
 
 import hashlib
 import json
-import sys
 from dataclasses import replace
 from pathlib import Path
 from unittest.mock import Mock, call, patch
@@ -631,7 +630,8 @@ def test_oversized_inspect_cannot_block_stop(engine: Engine) -> None:
     def daemon(argv: list[str]) -> bytes:
         calls.append(argv)
         if argv[1] == "inspect":
-            return Command()([sys.executable, "-c", "print('x' * (1024**2 + 1))"])
+            msg = "child stdout limit"
+            raise CommandError(msg)
         if argv[1:3] == ["ps", "-aq"]:
             return b"abc"
         return b""

@@ -1,7 +1,5 @@
 """Wait for, check, and stop remote runs."""
 
-from __future__ import annotations
-
 import time
 from contextlib import suppress
 from typing import TYPE_CHECKING

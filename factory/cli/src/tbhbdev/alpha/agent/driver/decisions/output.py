@@ -1,7 +1,5 @@
 """Format coordinator status and safety messages."""
 
-from __future__ import annotations
-
 from pathlib import PurePosixPath
 
 from tbhbdev.alpha.agent.decisions import repo

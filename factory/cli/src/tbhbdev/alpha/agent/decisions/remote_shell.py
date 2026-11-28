@@ -1,7 +1,5 @@
 """Shared shell fragments for remote agent commands."""
 
-from __future__ import annotations
-
 import shlex
 
 from tbhbdev.alpha.agent.decisions import runfiles_names as files
