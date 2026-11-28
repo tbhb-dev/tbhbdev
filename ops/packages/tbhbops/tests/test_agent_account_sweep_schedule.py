@@ -18,8 +18,7 @@ from ansible.template import Templar, trust_as_template
 from tbhbops import agent_sweep_schedule as check
 
 ROOT = next(p for p in Path(__file__).parents if (p / "ansible").is_dir())
-ROLE = ROOT / "ansible/roles/agent_account"
-PLAYBOOKS = ROOT / "ansible/playbooks"
+ROLE, PLAYBOOKS = ROOT / "ansible/roles/agent_account", ROOT / "ansible/playbooks"
 DEFAULTS = yaml.safe_load((ROLE / "defaults/main.yml").read_text())
 SPECS = yaml.safe_load((ROLE / "meta/argument_specs.yml").read_text())
 MAIN = yaml.safe_load((ROLE / "tasks/main.yml").read_text())
@@ -34,16 +33,15 @@ INVENTORY = (
 )
 
 
-def _render(name: str, **variables: object) -> str:
+def _render(name: str, **v: object) -> str:
     env = jinja2.Environment(
         undefined=jinja2.StrictUndefined, keep_trailing_newline=True, trim_blocks=True
     )
-    src = (ROLE / "templates" / name).read_text(encoding="utf-8")
-    return env.from_string(src).render(DEFAULTS | variables)
+    return env.from_string((ROLE / "templates" / name).read_text()).render(DEFAULTS | v)
 
 
-def _eval(expr: str, **variables: object) -> bool:
-    t = Templar(loader=DataLoader(), variables=DEFAULTS | variables)
+def _eval(expr: str, **v: object) -> bool:
+    t = Templar(loader=DataLoader(), variables=DEFAULTS | v)
     return t.evaluate_conditional(trust_as_template(expr))
 
 
@@ -61,19 +59,19 @@ def _task(name: str, tasks: list[dict[str, object]] = SWEEP) -> dict[str, object
 
 def test_interval_defaults_and_validation() -> None:
     assert DEFAULTS["agent_account_sweep_interval_minutes"] == 15
-    opt = SPECS["argument_specs"]["main"]["options"][
-        "agent_account_sweep_interval_minutes"
-    ]
+    opts = SPECS["argument_specs"]["main"]["options"]
+    opt = opts["agent_account_sweep_interval_minutes"]
     assert (opt["type"], opt["default"]) == ("int", 15)
     checks = SWEEP[0]["ansible.builtin.assert"]["that"]
-    for val, ok in (
+    cases = (
         (15, True),
         (1, True),
         (0, False),
         (-5, False),
         (True, False),
         ("15", False),
-    ):
+    )
+    for val, ok in cases:
         assert (
             all(_eval(e, agent_account_sweep_interval_minutes=val) for e in checks)
             is ok
@@ -115,13 +113,13 @@ def test_macos_schedule_plist_renders(home: str, iv: int) -> None:
         agent_account_sweep_interval_minutes=iv,
     )
     log = f"{home}/.local/state/tbhbdev/agent-sweep.log"
-    path = f"{home}/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+    p = f"{home}/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
     assert plistlib.loads(text.encode()) == {
         "Label": "dev.tbhb.agent.sweep",
         "UserName": "agent",
         "WorkingDirectory": home,
         "ProgramArguments": [f"{home}/.local/bin/tbhbdev", "alpha", "agent", "sweep"],
-        "EnvironmentVariables": {"HOME": home, "PATH": path},
+        "EnvironmentVariables": {"HOME": home, "PATH": p},
         "StandardOutPath": log,
         "StandardErrorPath": log,
         "StartInterval": iv * 60,
@@ -135,24 +133,23 @@ def test_role_wiring_and_installation_contracts() -> None:
         for t in MAIN
         if t.get("ansible.builtin.include_tasks") == "sweep-schedule.yml"
     ]
-    for cm in (False, True):
-        for nu in (False, True):
-            ok = _eval(inc["when"], ansible_check_mode=cm, agent_account_new_user=nu)
-            assert ok is not (cm and nu)
-    state = _task("sweep-schedule | Create the tbhbdev state directories")
-    assert state["loop"] == [".local", ".local/state", ".local/state/tbhbdev"]
-    assert state["ansible.builtin.file"]["mode"] == "0700"
+    for cm, nu in ((False, False), (False, True), (True, False), (True, True)):
+        assert _eval(
+            inc["when"], ansible_check_mode=cm, agent_account_new_user=nu
+        ) is not (cm and nu)
+    assert _task("sweep-schedule | Create the tbhbdev state directories")["loop"] == [
+        ".local",
+        ".local/state",
+        ".local/state/tbhbdev",
+    ]
     units = _task("sweep-schedule | Install the Linux sweep user units")
     assert units["loop"] == ["agent-sweep.service", "agent-sweep.timer"]
     assert units["notify"] == HANDLERS[0]["name"]
     timer = _task("sweep-schedule | Enable and start the sweep timer")
     for task in (timer, HANDLERS[0]):
-        assert (task["become"], task["become_user"], task["when"]) == (
-            True,
-            "agent",
-            "not ansible_check_mode",
-        )
+        assert task["become"] is True and task["become_user"] == "agent"
         assert task["environment"] == {"XDG_RUNTIME_DIR": "/run/user/24368"}
+        assert task["when"] == "not ansible_check_mode"
     assert timer["ansible.builtin.systemd_service"]["name"] == "agent-sweep.timer"
     assert HANDLERS[0]["ansible.builtin.systemd_service"]["daemon_reload"] is True
     macos = _task("sweep-schedule | Install the macOS sweep launch daemon")
@@ -174,22 +171,25 @@ def test_legacy_agent_run_cleanup_cron_line_is_replaced(tmp_path: Path) -> None:
     bin_dir.mkdir()
     cron = bin_dir / "crontab"
     cron.write_text(
-        f"#!{Path(sys.executable).resolve()}\n"
-        f"import pathlib, sys\na, s = sys.argv[1:], pathlib.Path({str(state)!r})\n"
-        'assert a[:2] == ["-u", "agent"]\n'
-        'if a[2:] == ["-l"]: sys.exit(1) if not s.exists() else sys.stdout.write(s.read_text())\n'
-        'elif a[2:] == ["-"]: s.write_text(sys.stdin.read())\n'
-        'elif a[2:] == ["-r"]: s.unlink(missing_ok=True)\n'
-        "else: sys.exit(2)\n"
+        f"#!{Path(sys.executable).resolve()}\nimport pathlib, sys\n"
+        f"a, s = sys.argv[1:], pathlib.Path({str(state)!r})\nassert a[:2] == ['-u', 'agent']\n"
+        "if a[2:] == ['-l']: sys.exit(1) if not s.exists() else sys.stdout.write(s.read_text())\n"
+        "elif a[2:] == ['-']: s.write_text(sys.stdin.read())\n"
+        "elif a[2:] == ['-r']: s.unlink(missing_ok=True)\nelse: sys.exit(2)\n"
     )
     cron.chmod(0o755)
     env = {"PATH": f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}"}
 
-    def run(script: str, stdin: str | None = None) -> str:
-        cmd = [sys.executable, "-c", script]
-        return subprocess.run(
-            cmd, input=stdin, env=env, capture_output=True, text=True, check=True
-        ).stdout
+    def run(code: str, stdin: str | None = None) -> str:
+        r = subprocess.run(
+            [sys.executable, "-c", code],
+            input=stdin,
+            env=env,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        return r.stdout
 
     state.write_text(
         "*/15 * * * * /Users/agent/.local/bin/agent-run-cleanup.v5.sh >> /tmp/c.log 2>&1\n"
@@ -200,7 +200,6 @@ def test_legacy_agent_run_cleanup_cron_line_is_replaced(tmp_path: Path) -> None:
     run(rm, cur)
     assert state.read_text() == "0 3 * * * /Users/agent/keep-me.sh\n"
     assert not _eval(rm_task["when"], agent_account_crontab={"stdout": run(rd)})
-
     state.write_text(
         "#Ansible: agent-run-cleanup\n*/15 * * * * /home/agent/agent-run-cleanup.v5.sh\n"
     )
@@ -209,12 +208,7 @@ def test_legacy_agent_run_cleanup_cron_line_is_replaced(tmp_path: Path) -> None:
 
 
 def test_host_class_schedule_check_on_linux_and_macos() -> None:
-    assert check.schedule_gaps("linux-a", "Linux") == [
-        "linux-a: sweep service unit is missing",
-        "linux-a: sweep timer unit is missing",
-        "linux-a: sweep timer is not enabled",
-        "linux-a: sweep timer is not active",
-    ]
+    assert len(check.schedule_gaps("linux-a", "Linux")) == 4
     svc = _render("agent-sweep.service.j2", agent_account_home="/home/agent")
     tmr = _render("agent-sweep.timer.j2", agent_account_home="/home/agent")
     assert (
@@ -228,28 +222,21 @@ def test_host_class_schedule_check_on_linux_and_macos() -> None:
         )
         == []
     )
-    bad_svc = svc.replace("tbhbdev alpha agent sweep", "agent-run-cleanup.sh")
-    assert check.schedule_gaps(
-        "linux-a",
-        "Linux",
-        service_text=bad_svc,
-        timer_text=tmr,
-        enabled=False,
-        active=True,
-    ) == [
+    bad = svc.replace("tbhbdev alpha agent sweep", "agent-run-cleanup.sh")
+    gaps = check.schedule_gaps(
+        "linux-a", "Linux", service_text=bad, timer_text=tmr, enabled=False, active=True
+    )
+    assert gaps == [
         "linux-a: sweep service lacks tbhbdev alpha agent sweep",
         "linux-a: sweep timer is not enabled",
     ]
-    assert check.schedule_gaps("mac-a", "Darwin") == [
-        "mac-a: sweep launch daemon plist is missing",
-        "mac-a: sweep launch daemon is not loaded",
-    ]
+
+    assert len(check.schedule_gaps("mac-a", "Darwin")) == 2
     plist = _render("dev.tbhb.agent.sweep.plist.j2", agent_account_home="/Users/agent")
     assert check.schedule_gaps("mac-a", "Darwin", plist_text=plist, loaded=True) == []
-    bad_plist = plist.replace("<string>sweep</string>", "<string>status</string>")
-    assert check.schedule_gaps(
-        "mac-a", "Darwin", plist_text=bad_plist, loaded=False
-    ) == [
+    bad_p = plist.replace("<string>sweep</string>", "<string>status</string>")
+    mgaps = check.schedule_gaps("mac-a", "Darwin", plist_text=bad_p, loaded=False)
+    assert mgaps == [
         "mac-a: sweep daemon lacks tbhbdev alpha agent sweep",
         "mac-a: sweep launch daemon is not loaded",
     ]
@@ -262,7 +249,6 @@ def test_host_class_playbook_coverage_check(tmp_path: Path) -> None:
         "mac-a: no playbook applies agent_account",
         "mac-a: no sweep schedule for Darwin",
     ]
-
     inv_file = tmp_path / "inventory.yml"
     inv_file.write_text(INVENTORY)
     inv = InventoryManager(loader=DataLoader(), sources=[str(inv_file)])

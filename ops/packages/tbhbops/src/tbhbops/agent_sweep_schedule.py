@@ -38,16 +38,16 @@ def _ini(text: str) -> configparser.ConfigParser | None:
 
 def _linux_gaps(
     host: str,
-    service_text: str | None,
-    timer_text: str | None,
+    svc_text: str | None,
+    tmr_text: str | None,
     *,
     enabled: bool,
     active: bool,
 ) -> list[str]:
     gaps: list[str] = []
-    if service_text is None:
+    if svc_text is None:
         gaps.append(f"{host}: sweep service unit is missing")
-    elif (svc := _ini(service_text)) is None:
+    elif (svc := _ini(svc_text)) is None:
         gaps.append(f"{host}: sweep service unit is invalid")
     else:
         try:
@@ -57,15 +57,13 @@ def _linux_gaps(
         else:
             if not _runs_sweep(argv):
                 gaps.append(f"{host}: sweep service lacks tbhbdev alpha agent sweep")
-    if timer_text is None:
+    if tmr_text is None:
         gaps.append(f"{host}: sweep timer unit is missing")
-    elif (tmr := _ini(timer_text)) is None:
+    elif (tmr := _ini(tmr_text)) is None:
         gaps.append(f"{host}: sweep timer unit is invalid")
     else:
-        match = _DURATION.fullmatch(
-            tmr.get("Timer", "OnUnitActiveSec", fallback="").strip()
-        )
-        if match is None or int(match["value"]) <= 0:
+        raw = tmr.get("Timer", "OnUnitActiveSec", fallback="").strip()
+        if not ((m := _DURATION.fullmatch(raw)) and int(m["value"]) > 0):
             gaps.append(f"{host}: sweep timer has no valid interval")
     if not enabled:
         gaps.append(f"{host}: sweep timer is not enabled")
@@ -91,12 +89,11 @@ def _macos_gaps(host: str, plist_text: str | None, *, loaded: bool) -> list[str]
             if data.get("UserName") != "agent":
                 gaps.append(f"{host}: sweep daemon does not run as agent")
             args = data.get("ProgramArguments")
-            ok_args = (
+            if not (
                 isinstance(args, list)
                 and all(isinstance(x, str) for x in args)
                 and _runs_sweep(args)
-            )
-            if not ok_args:
+            ):
                 gaps.append(f"{host}: sweep daemon lacks tbhbdev alpha agent sweep")
             iv = data.get("StartInterval")
             if not isinstance(iv, int) or isinstance(iv, bool) or iv <= 0:
@@ -128,16 +125,14 @@ def schedule_gaps(
 
 
 def playbook_coverage_gaps(
-    hosts: Mapping[str, str],
-    covered_hosts: Iterable[str],
-    role_systems: Iterable[str],
+    hosts: Mapping[str, str], covered: Iterable[str], systems: Iterable[str]
 ) -> list[str]:
     """Return Unix agent hosts lacking an `agent_account` play or OS schedule."""
-    covered, systems = set(covered_hosts), set(role_systems)
+    cov, sys_set = set(covered), set(systems)
     gaps: list[str] = []
     for host in sorted(hosts):
-        if host not in covered:
+        if host not in cov:
             gaps.append(f"{host}: no playbook applies agent_account")
-        if hosts[host] not in systems:
+        if hosts[host] not in sys_set:
             gaps.append(f"{host}: no sweep schedule for {hosts[host]}")
     return gaps
