@@ -3,6 +3,7 @@
 import pytest
 
 from tbhbdev.admin.approvals import Approval, approved_decisions, rule_decisions
+from tbhbdev.admin.request import load_approvals
 
 REPOSITORY = "tbhb-dev/tbhbdev"
 RULESET_ID = 28092610
@@ -112,3 +113,76 @@ def test_empty_list_refuses_the_change() -> None:
 def test_incomplete_read(missing: str) -> None:
     current = {key: value for key, value in CURRENT.items() if key != missing}
     assert approved_decisions(PATH, current, ruleset(value=False), [APPROVAL]) == ()
+
+
+COMPANION = "tbhb-dev/tbhbdev-private"
+COMPANION_ID = 28093311
+COMPANION_PATH = f"/repos/{COMPANION}/rulesets/{COMPANION_ID}"
+STRICT = "strict_required_status_checks_policy"
+COMPANION_DECISION = "2026-11-28-open-319"
+
+
+def companion(threads: bool, strict: bool, **extra: object) -> dict[str, object]:
+    return {
+        **ruleset(value=threads),
+        "rules": [
+            {"type": "pull_request", "parameters": {THREADS: threads, **extra}},
+            {"type": "required_status_checks", "parameters": {STRICT: strict}},
+        ],
+    }
+
+
+COMPANION_CURRENT = {
+    **companion(threads=True, strict=True),
+    "id": COMPANION_ID,
+    "source": COMPANION,
+    "source_type": "Repository",
+    "current_user_can_bypass": "never",
+}
+
+
+def test_packaged_list_names_the_companion_changes() -> None:
+    assert [
+        Approval(
+            COMPANION,
+            COMPANION_ID,
+            rule,
+            parameter,
+            value=False,
+            decision=COMPANION_DECISION,
+        )
+        for rule, parameter in [
+            ("pull_request", THREADS),
+            ("required_status_checks", STRICT),
+        ]
+    ] == [a for a in load_approvals() if a.repository == COMPANION]
+
+
+@pytest.mark.parametrize(
+    "wanted",
+    [(False, True), (True, False), (False, False)],
+    ids=["threads", "strict", "both"],
+)
+def test_companion_change_is_approved(wanted: tuple[bool, bool]) -> None:
+    body = companion(*wanted)
+    assert approved_decisions(
+        COMPANION_PATH, COMPANION_CURRENT, body, load_approvals()
+    ) == (COMPANION_DECISION,)
+
+
+@pytest.mark.parametrize("wanted", [(False, True), (True, False), (False, False)])
+def test_companion_change_is_not_approved_on_the_monorepo(
+    wanted: tuple[bool, bool],
+) -> None:
+    current = {**COMPANION_CURRENT, "id": RULESET_ID, "source": REPOSITORY}
+    assert COMPANION_DECISION not in approved_decisions(
+        PATH, current, companion(*wanted), load_approvals()
+    )
+
+
+def test_companion_change_with_another_parameter_is_refused() -> None:
+    body = companion(threads=False, strict=False, require_last_push_approval=False)
+    assert (
+        approved_decisions(COMPANION_PATH, COMPANION_CURRENT, body, load_approvals())
+        == ()
+    )
