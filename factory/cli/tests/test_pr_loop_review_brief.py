@@ -2,7 +2,7 @@
 
 import pytest
 
-from tbhbdev.alpha.pr_loop_review_brief import review_brief
+from tbhbdev.pr_loop_review_brief import review_brief
 
 HEAD = "abcd1234abcd1234abcd1234abcd1234abcd1234"
 PREVIOUS_HEAD = "dcba4321dcba4321dcba4321dcba4321dcba4321"

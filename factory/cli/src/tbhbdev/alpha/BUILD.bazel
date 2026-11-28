@@ -515,11 +515,3 @@ cli_py_library(
         ":gh_app_runtime",
     ],
 )
-
-cli_py_library(
-    name = "pr_loop_review_brief",
-    srcs = ["pr_loop_review_brief.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [":pr_loop_decide"],
-)

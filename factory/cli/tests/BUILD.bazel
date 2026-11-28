@@ -1621,11 +1621,11 @@ cli_py_test(
 )
 
 cli_py_test(
-    name = "test_alpha_pr_loop_review_brief",
-    srcs = ["test_alpha_pr_loop_review_brief.py"],
+    name = "test_pr_loop_review_brief",
+    srcs = ["test_pr_loop_review_brief.py"],
     deps = [
         ":conftest",
-        "//factory/cli/src/tbhbdev/alpha:pr_loop_review_brief",
+        "//factory/cli/src/tbhbdev:pr_loop_review_brief",
         "@cli_pip//pytest",
     ],
 )
