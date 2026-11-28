@@ -14,8 +14,9 @@ _IMPORTED_TESTS = [
     "test_alpha_agent_git_parent",
     "test_alpha_agent_request",
     "test_alpha_agent_settings",
+    "test_alpha_close",
     "test_alpha_pre_push_guard",
-    "test_alpha_review_doc",
+    "test_review_doc",
 ]
 
 # Existing tests that fail with the I/O guard on. Remove entries here and in
@@ -33,15 +34,13 @@ _IO_TESTS = [
     "test_alpha_agent_ssh_serve",
     "test_alpha_agent_transport",
     "test_alpha_close",
+    "test_alpha_close_issue",
     "test_alpha_gh_shim",
     "test_alpha_opened",
     "test_alpha_pre_push_guard",
     "test_alpha_pre_push_guard_agent",
     "test_alpha_repo",
     "test_alpha_repo_token",
-    "test_alpha_review",
-    "test_alpha_review_doc",
-    "test_alpha_review_prompt",
     "test_alpha_run_stop_hook",
     "test_alpha_secret_scan",
     "test_alpha_size_gate",
