@@ -33,11 +33,14 @@ coverage.xml
 # vale sync packages
 .vale/*
 !.vale/project/
+!.vale/tbhbdev/
 !.vale/config/
 .vale/config/*
 !.vale/config/vocabularies/
+!.vale/config/views/
 .vale/config/vocabularies/*
 !.vale/config/vocabularies/project/
+!.vale/config/vocabularies/tbhbdev/
 
 .mutation/
 .rumdl_cache/
