@@ -240,3 +240,32 @@ def test_playbook_resolution_and_real_stream(play_fixture: PlayFixture) -> None:
         seen.append,
     )
     assert (status, seen) == (5, ["streamed-ok\n"])
+
+
+def test_changed_summary_attributes_lab_handlers(play_fixture: PlayFixture) -> None:
+    play_fixture.install_collections()
+    play_fixture.responses.append(
+        (
+            0,
+            (
+                "TASK [lab_grub : Show the GRUB menu at boot] *****\n",
+                "changed: [host-a]\n",
+                "RUNNING HANDLER [docker_engine : Restart Docker] *****\n",
+                "changed: [host-b]\n",
+                "RUNNING HANDLER [lab_grub : Regenerate the GRUB config] *****\n",
+                "changed: [host-a]\n",
+            ),
+        )
+    )
+
+    code, out, err = play_fixture.run_play(
+        "lab-hosts", "--limit", "host-a,host-b", "--apply"
+    )
+
+    assert (code, err) == (0, "")
+    lines = out.splitlines()
+    assert lines[lines.index("changed tasks:") + 1 :] == [
+        "  lab_grub : Show the GRUB menu at boot (host-a)",
+        "  docker_engine : Restart Docker (host-b)",
+        "  lab_grub : Regenerate the GRUB config (host-a)",
+    ]

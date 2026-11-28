@@ -17,7 +17,7 @@ type Stream = Callable[[Sequence[str], Mapping[str, str], Callable[[str], None]]
 
 INVENTORY_ENV = "TBHBOPS_INVENTORY_DIR"
 REFUSAL_EXIT = 2
-TASK_RE = re.compile(r"^TASK \[(?P<name>.+)\](?:\s*\*+)?\s*$")
+TASK_RE = re.compile(r"^(?:TASK|RUNNING HANDLER) \[(?P<name>.+)\](?:\s*\*+)?\s*$")
 CHANGED_RE = re.compile(r"^changed:\s*\[(?P<host>[^\]]+)\]")
 
 
