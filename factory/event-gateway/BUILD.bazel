@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
-# cspell:words eventfields temporaltarget
+# cspell:words eventfields redelivery temporaltarget
 
 load("@tbhb_rules//format:defs.bzl", "format_test")
 load("@tbhb_rules//repo:defs.bzl", "repo_files")
@@ -42,6 +42,8 @@ GO_TARGETS = [
     "//factory/event-gateway/internal/eventfields:eventfields_test",
     "//factory/event-gateway/internal/filter",
     "//factory/event-gateway/internal/filter:filter_test",
+    "//factory/event-gateway/internal/redelivery",
+    "//factory/event-gateway/internal/redelivery:redelivery_test",
     "//factory/event-gateway/internal/routing",
     "//factory/event-gateway/internal/routing:routing_test",
     "//factory/event-gateway/internal/temporaltarget",
