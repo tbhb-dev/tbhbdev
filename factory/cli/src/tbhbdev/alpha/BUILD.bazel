@@ -508,10 +508,3 @@ cli_py_library(
         ":gh_app_runtime",
     ],
 )
-
-cli_py_library(
-    name = "pr_loop_queue",
-    srcs = ["pr_loop_queue.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-)

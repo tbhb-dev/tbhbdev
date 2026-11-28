@@ -162,6 +162,18 @@ cli_py_test(
 )
 
 cli_py_test(
+    name = "test_loop_queue",
+    srcs = ["test_loop_queue.py"],
+    imports = ["../.."],
+    deps = [
+        ":conftest",
+        "//factory/cli/src/tbhbdev/merge:loop_queue",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
     name = "test_queue",
     srcs = ["test_queue.py"],
     imports = ["../.."],

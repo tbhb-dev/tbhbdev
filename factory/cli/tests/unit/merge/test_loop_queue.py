@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime
 
-from tbhbdev.alpha import pr_loop_queue as queue
+from tbhbdev.merge import loop_queue as queue
 
 HEAD = "abcd1234abcd1234"
 NOW = datetime(2026, 11, 28, 12, 30, 45, 999, tzinfo=UTC)

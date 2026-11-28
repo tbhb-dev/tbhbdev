@@ -1574,12 +1574,3 @@ cli_py_test(
         "//factory/cli/src/tbhbdev:__init__",
     ],
 )
-
-cli_py_test(
-    name = "test_alpha_pr_loop_queue",
-    srcs = ["test_alpha_pr_loop_queue.py"],
-    deps = [
-        ":conftest",
-        "//factory/cli/src/tbhbdev/alpha:pr_loop_queue",
-    ],
-)
