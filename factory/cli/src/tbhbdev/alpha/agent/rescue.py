@@ -150,11 +150,7 @@ def publish_commit(run: Run, directory: Path, ref: str, base: str, tip: str) -> 
             or f"refs/heads/{branch.read_text().strip()}" != start_ref
         ):
             return "kept local: start ref moved"
-        try:
-            push.history_git(directory, "merge-base", "--is-ancestor", previous, tip)
-        except subprocess.CalledProcessError as exc:
-            message = "start ref moved"
-            raise Invalid(message) from exc
+        push.history_git(directory, "merge-base", "--is-ancestor", previous, tip)
     # Run checkout refs are writable by the harness. Fetch the default branch
     # from the publication remote and pin its tip in the protected repository.
     git(
