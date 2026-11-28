@@ -31,16 +31,30 @@ def test_services_share_one_network(compose: dict[str, Any]) -> None:
 
 def test_host_paths_are_required(compose: dict[str, Any]) -> None:
     volumes = compose["services"]["postgres"]["volumes"]
-    sources = {
-        bind["target"]: bind["source"] for bind in volumes if isinstance(bind, dict)
-    }
+    binds = {bind["target"]: bind for bind in volumes if isinstance(bind, dict)}
     assert re.fullmatch(
         r"\$\{TEMPORAL_VOLUME:\?[^}]*\}/pgdata",
-        sources["/var/lib/postgresql/data/pgdata"],
+        binds["/var/lib/postgresql/data/pgdata"]["source"],
     )
+    assert binds["/var/lib/postgresql/data/pgdata"]["bind"] == {
+        "create_host_path": False
+    }
     assert re.fullmatch(
-        r"\$\{POSTGRES_LOG_DIR:\?[^}]*\}", sources["/var/log/postgresql"]
+        r"\$\{POSTGRES_LOG_DIR:\?[^}]*\}",
+        binds["/var/log/postgresql"]["source"],
     )
+    assert binds["/var/log/postgresql"]["bind"] == {"create_host_path": False}
+
+
+def test_file_mounts_are_read_only(compose: dict[str, Any]) -> None:
+    postgres_volumes = compose["services"]["postgres"]["volumes"]
+    schema_volumes = compose["services"]["schema"]["volumes"]
+    assert "./roles.sql:/etc/postgresql/roles.sql:ro" in postgres_volumes
+    assert "./schema-job.sh:/etc/temporal/schema-job.sh:ro" in schema_volumes
+    for service in compose["services"].values():
+        for volume in service.get("volumes", []):
+            if isinstance(volume, str):
+                assert volume.endswith(":ro")
 
 
 def test_server_environment(compose: dict[str, Any]) -> None:
