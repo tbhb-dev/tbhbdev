@@ -1,5 +1,9 @@
 """Describe the state of a build at its fault exit."""
 
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock
+
 from tbhbdev.alpha.agent.run_host import draft_pr
 
 SAVE = "rescue: save failed run work"
@@ -17,7 +21,24 @@ def test_body() -> None:
     assert saved.index("hit the time limit") < saved.index("gazelle, lint")
     assert saved.index("gazelle, lint") < saved.index(unfinished)
     assert saved.index(unfinished) < saved.index("has not passed review")
-    other = draft_pr.body(11, [], saved=False).lower()
-    assert "ended with code 11" in other
-    assert "no record of a pre-push check" in other
-    assert unfinished not in other
+    for rc in (0, 9, 11, 143):
+        other = draft_pr.body(rc, [], saved=False).lower()
+        assert f"ended with code {rc}" in other
+        assert "no record of a pre-push check" in other
+        assert unfinished not in other
+
+
+def test_open_draft_skips_kept_local_publication() -> None:
+    written: list[tuple[str, str]] = []
+
+    def record(name: str, text: str) -> None:
+        written.append((name, text))
+
+    run = Mock(files=SimpleNamespace(write=record))
+    draft_pr.open_draft(
+        run,
+        Path("workspace"),
+        9,
+        "kept local: secret scan found a secret",
+    )
+    assert written == []
