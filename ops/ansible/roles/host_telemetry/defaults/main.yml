@@ -73,3 +73,12 @@ host_telemetry_metrics_exclude_fs_types:
   - efivarfs
   - ramfs
   - overlay
+
+# Scrape the local Temporal dev server's Prometheus metrics endpoint through
+# alloy-otel-metrics and tag them with service.name=temporal-dev. Off by
+# default so every other host class gets an unchanged metrics configuration.
+host_telemetry_scrape_temporal: false
+# Empty reads the node's Tailscale IPv4 address from `tailscale ip -4`, which
+# is the address temporal_dev binds.
+host_telemetry_temporal_metrics_host: ""
+host_telemetry_temporal_metrics_port: 9233
