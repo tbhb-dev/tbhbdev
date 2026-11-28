@@ -14,7 +14,6 @@
           - -c
           - "{{ lookup('ansible.builtin.file', role_path + '/files/bash.sh') }}"
           - workspace-bash
-          - "{{ agent_workspace_bash_version }}"
           - "{{ 'check' if ansible_check_mode else 'apply' }}"
         chdir: "{{ agent_workspace_bash_home }}"
       register: agent_workspace_bash_install
@@ -27,9 +26,17 @@
         get_checksum: false
       register: agent_workspace_zshenv
 
-    - name: macos-bash | Require ~/.zshenv to be a regular file
+    - name: macos-bash | Read ~/.zprofile permissions
+      ansible.builtin.stat:
+        path: "{{ agent_workspace_bash_home }}/.zprofile"
+        get_checksum: false
+      register: agent_workspace_zprofile
+
+    - name: macos-bash | Require regular zsh startup files
       ansible.builtin.assert:
-        that: not agent_workspace_zshenv.stat.exists or agent_workspace_zshenv.stat.isreg
+        that:
+          - not agent_workspace_zshenv.stat.exists or agent_workspace_zshenv.stat.isreg
+          - not agent_workspace_zprofile.stat.exists or agent_workspace_zprofile.stat.isreg
         quiet: true
 
     - name: macos-bash | Remove unmanaged ~/.local/bin PATH line from ~/.zshenv
@@ -44,9 +51,9 @@
         state: absent
       when: agent_workspace_zshenv.stat.exists
 
-    - name: macos-bash | Put ~/.local/bin first on PATH in ~/.zshenv
+    - name: macos-bash | Put ~/.local/bin first on PATH after the system login profile
       ansible.builtin.blockinfile:  # cspell:disable-line
-        path: "{{ agent_workspace_bash_home }}/.zshenv"
+        path: "{{ agent_workspace_bash_home }}/.zprofile"
         marker: "# {mark} ANSIBLE MANAGED agent_workspace"
         block: |
           case "$PATH" in
@@ -54,4 +61,4 @@
             *) export PATH="$HOME/.local/bin${PATH:+:$PATH}" ;;
           esac
         create: true
-        mode: "{{ agent_workspace_zshenv.stat.mode | default('0600') }}"
+        mode: "{{ agent_workspace_zprofile.stat.mode | default('0600') }}"

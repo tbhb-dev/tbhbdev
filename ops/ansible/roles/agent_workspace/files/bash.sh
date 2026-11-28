@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
-version=$1
-mode=$2
+mode=$1
+version=5.3
 tool="conda:bash@$version"
 link="$HOME/.local/bin/bash"
 

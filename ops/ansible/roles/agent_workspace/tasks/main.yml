@@ -11,7 +11,6 @@
       - agent_workspace_connect_endpoints | length > 0
       - agent_workspace_gitleaks_ref is match(('^op://' ~ '[^/]+/[^/]+/[^/]+$'))
       - agent_workspace_uv_version is match('^[0-9]+\.[0-9]+\.[0-9]+$')
-      - agent_workspace_bash_version is match('^[0-9]+(\.[0-9]+)+$')
     quiet: true
 
 - name: Require tailnet hostnames for Connect

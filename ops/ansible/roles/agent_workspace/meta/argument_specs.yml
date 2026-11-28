@@ -38,12 +38,6 @@ argument_specs:
         type: str
         default: "0.13.8"
         description: Pinned uv version to install through mise when the account has no working uv on PATH.
-      agent_workspace_bash_version:
-        type: str
-        default: "5.3"
-        description: >-
-          Pinned conda:bash version to install globally through mise and link into ~/.local/bin/bash
-          for the workspace account and ops on macOS.
       agent_workspace_tools:
         type: path
         description: >-

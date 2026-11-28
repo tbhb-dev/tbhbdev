@@ -1,11 +1,10 @@
-"""Check macOS bash 5 installation, symlinking, and ~/.zshenv PATH management."""
+"""Check macOS bash 5 installation, symlinking, and login PATH management."""
 
 # cspell:ignore blockinfile
 
 import os
 import re
 import shutil
-import stat
 import subprocess
 from pathlib import Path
 
@@ -70,11 +69,11 @@ esac
 
 
 def _run_bash_script(
-    home: Path, bin_dir: Path, version: str, mode: str
+    home: Path, bin_dir: Path, mode: str
 ) -> subprocess.CompletedProcess[str]:
     script = (ROLE / "files/bash.sh").read_text(encoding="utf-8")
     return subprocess.run(
-        ["/bin/bash", "-c", script, "workspace-bash", version, mode],
+        ["/bin/bash", "-c", script, "workspace-bash", mode],
         cwd=home,
         env={
             "HOME": str(home),
@@ -84,40 +83,6 @@ def _run_bash_script(
         text=True,
         check=False,
         timeout=30,
-    )
-
-
-def test_default_pins_exact_bash_version() -> None:
-    assert DEFAULTS["agent_workspace_bash_version"] == "5.3"
-    specs = yaml.safe_load(
-        (ROLE / "meta/argument_specs.yml").read_text(encoding="utf-8")
-    )
-    options = specs["argument_specs"]["main"]["options"]
-    assert options["agent_workspace_bash_version"]["default"] == "5.3"
-
-
-@pytest.mark.parametrize(
-    ("version", "valid"),
-    [
-        ("5.3", True),
-        ("5.3.0", True),
-        ("latest", False),
-        ("5", False),
-        ("5.3; touch /tmp/bad", False),
-        ("", False),
-    ],
-)
-def test_bash_version_validation(version: str, valid: bool) -> None:
-    assertions = [
-        item
-        for item in MAIN[0]["ansible.builtin.assert"]["that"]
-        if "agent_workspace_bash_version" in item
-    ]
-    assert assertions
-    templar = _templar(agent_workspace_bash_version=version)
-    assert (
-        all(templar.evaluate_conditional(trust_as_template(i)) for i in assertions)
-        is valid
     )
 
 
@@ -144,7 +109,7 @@ def test_macos_bash_targets_workspace_user_and_ops(
     assert accounts == expected_accounts
 
 
-def test_macos_bash_block_runs_as_each_account_with_distinct_zshenv_marker() -> None:
+def test_macos_bash_block_runs_as_each_account_with_distinct_marker() -> None:
     outer = MACOS_BASH[0]
     assert outer["become"] is True
     assert outer["become_user"] == "{{ agent_workspace_bash_account }}"
@@ -175,13 +140,13 @@ def test_bash_script_installs_links_and_is_idempotent(tmp_path: Path) -> None:
     bin_dir.mkdir()
     _write_fake_mise(bin_dir, real_bash)
 
-    preview = _run_bash_script(home, bin_dir, "5.3", "check")
+    preview = _run_bash_script(home, bin_dir, "check")
     assert preview.returncode == 0, preview.stderr
     assert preview.stdout.strip() == "changed"
     assert not (home / ".local/bin/bash").exists()
     assert not (home / ".config/mise/config.toml").exists()
 
-    first = _run_bash_script(home, bin_dir, "5.3", "apply")
+    first = _run_bash_script(home, bin_dir, "apply")
     assert first.returncode == 0, first.stderr
     assert first.stdout.strip() == "changed"
     link = home / ".local/bin/bash"
@@ -193,48 +158,48 @@ def test_bash_script_installs_links_and_is_idempotent(tmp_path: Path) -> None:
     )
 
     for mode in ("apply", "check"):
-        repeat = _run_bash_script(home, bin_dir, "5.3", mode)
+        repeat = _run_bash_script(home, bin_dir, mode)
         assert repeat.returncode == 0, repeat.stderr
         assert repeat.stdout.strip() == "ok"
 
     link.unlink()
     link.symlink_to("/bin/bash")
-    repair = _run_bash_script(home, bin_dir, "5.3", "apply")
+    repair = _run_bash_script(home, bin_dir, "apply")
     assert repair.returncode == 0, repair.stderr
     assert repair.stdout.strip() == "changed"
     assert os.readlink(link) == str(expected_target)
 
 
-def test_zshenv_block_puts_local_bin_first_and_runs_bash_5(tmp_path: Path) -> None:
+def test_zsh_login_puts_local_bin_first_and_runs_bash_5(tmp_path: Path) -> None:
     real_bash = shutil.which("bash")
     assert real_bash is not None
-    home = tmp_path / "Users" / "agent"
+    home = tmp_path / "Users" / "ops"
     home.mkdir(parents=True)
     bin_dir = tmp_path / "tools-bin"
     bin_dir.mkdir()
     _write_fake_mise(bin_dir, real_bash)
-    assert _run_bash_script(home, bin_dir, "5.3", "apply").returncode == 0
+    assert _run_bash_script(home, bin_dir, "apply").returncode == 0
 
-    old_bin = tmp_path / "old-bin"
-    old_bin.mkdir()
-    fake_old_bash = old_bin / "bash"
-    fake_old_bash.write_text("#!/bin/sh\nexit 99\n", encoding="utf-8")
-    fake_old_bash.chmod(stat.S_IRWXU)
-
-    block = _find_task("ansible.builtin.blockinfile")["ansible.builtin.blockinfile"][
-        "block"
-    ]
-    (home / ".zshenv").write_text(block, encoding="utf-8")
+    profile = _find_task("ansible.builtin.blockinfile")["ansible.builtin.blockinfile"]
+    profile_name = Path(profile["path"]).name
+    for name in (".zshenv", ".zprofile"):
+        (home / name).write_text(
+            profile["block"] if name == profile_name else "", encoding="utf-8"
+        )
+    # Model macOS path_helper putting the system directories ahead of inherited entries.
+    system_profile = tmp_path / "zprofile"
+    system_profile.write_text('export PATH="/bin:/usr/bin:$PATH"\n', encoding="utf-8")
 
     probe_cmd = (
-        '. "$HOME/.zshenv"; . "$HOME/.zshenv"; '
+        '. "$HOME/.zshenv"; . "$1"; . "$HOME/.zprofile"; '
+        '. "$HOME/.zprofile"; '
         'printf "%s\\n" "$PATH"; '
         "command -v bash; "
         "bash -c 'declare -A x; x[a]=1; echo ${x[a]}'"
     )
     probe = subprocess.run(
-        ["/bin/sh", "-c", probe_cmd],
-        env={"HOME": str(home), "PATH": f"{old_bin}:/usr/bin:/bin"},
+        ["/bin/sh", "-c", probe_cmd, "zsh-login", str(system_profile)],
+        env={"HOME": str(home), "PATH": str(bin_dir)},
         capture_output=True,
         text=True,
         check=False,
