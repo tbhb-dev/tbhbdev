@@ -59,32 +59,22 @@ def _task(name: str, tasks: list[dict[str, object]] = SWEEP) -> dict[str, object
 
 def test_interval_defaults_and_validation() -> None:
     assert DEFAULTS["agent_account_sweep_interval_minutes"] == 15
-    opts = SPECS["argument_specs"]["main"]["options"]
-    opt = opts["agent_account_sweep_interval_minutes"]
+    opt = SPECS["argument_specs"]["main"]["options"][
+        "agent_account_sweep_interval_minutes"
+    ]
     assert (opt["type"], opt["default"]) == ("int", 15)
-    checks = SWEEP[0]["ansible.builtin.assert"]["that"]
-    cases = (
-        (15, True),
-        (1, True),
-        (0, False),
-        (-5, False),
-        (True, False),
-        ("15", False),
-    )
-    for val, ok in cases:
-        assert (
-            all(_eval(e, agent_account_sweep_interval_minutes=val) for e in checks)
-            is ok
-        )
+    expr = SWEEP[0]["ansible.builtin.assert"]["that"][0]
+    for val in (15, 1):
+        assert _eval(expr, agent_account_sweep_interval_minutes=val)
+    for val in (0, -5, True, "15"):
+        assert not _eval(expr, agent_account_sweep_interval_minutes=val)
 
 
 @pytest.mark.parametrize(("home", "iv"), [("/home/agent", 15), ("/srv/agent", 30)])
 def test_linux_schedule_units_render(home: str, iv: int) -> None:
     v = {"agent_account_home": home, "agent_account_sweep_interval_minutes": iv}
-    svc, tmr = (
-        configparser.ConfigParser(interpolation=None),
-        configparser.ConfigParser(),
-    )
+    svc = configparser.ConfigParser(interpolation=None)
+    tmr = configparser.ConfigParser()
     svc.read_string(_render("agent-sweep.service.j2", **v))
     tmr.read_string(_render("agent-sweep.timer.j2", **v))
     log = f"{home}/.local/state/tbhbdev/agent-sweep.log"
@@ -107,11 +97,8 @@ def test_linux_schedule_units_render(home: str, iv: int) -> None:
     ("home", "iv"), [("/Users/agent", 15), ("/Volumes/Agent & Build/agent", 30)]
 )
 def test_macos_schedule_plist_renders(home: str, iv: int) -> None:
-    text = _render(
-        "dev.tbhb.agent.sweep.plist.j2",
-        agent_account_home=home,
-        agent_account_sweep_interval_minutes=iv,
-    )
+    v = {"agent_account_home": home, "agent_account_sweep_interval_minutes": iv}
+    text = _render("dev.tbhb.agent.sweep.plist.j2", **v)
     log = f"{home}/.local/state/tbhbdev/agent-sweep.log"
     p = f"{home}/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
     assert plistlib.loads(text.encode()) == {
@@ -128,20 +115,16 @@ def test_macos_schedule_plist_renders(home: str, iv: int) -> None:
 
 
 def test_role_wiring_and_installation_contracts() -> None:
-    [inc] = [
-        t
-        for t in MAIN
-        if t.get("ansible.builtin.include_tasks") == "sweep-schedule.yml"
-    ]
+    key = "ansible.builtin.include_tasks"
+    [inc] = [t for t in MAIN if t.get(key) == "sweep-schedule.yml"]
     for cm, nu in ((False, False), (False, True), (True, False), (True, True)):
-        assert _eval(
-            inc["when"], ansible_check_mode=cm, agent_account_new_user=nu
-        ) is not (cm and nu)
-    assert _task("sweep-schedule | Create the tbhbdev state directories")["loop"] == [
-        ".local",
-        ".local/state",
-        ".local/state/tbhbdev",
-    ]
+        ok = _eval(inc["when"], ansible_check_mode=cm, agent_account_new_user=nu)
+        assert ok is not (cm and nu)
+    state_dirs = [".local", ".local/state", ".local/state/tbhbdev"]
+    assert (
+        _task("sweep-schedule | Create the tbhbdev state directories")["loop"]
+        == state_dirs
+    )
     units = _task("sweep-schedule | Install the Linux sweep user units")
     assert units["loop"] == ["agent-sweep.service", "agent-sweep.timer"]
     assert units["notify"] == HANDLERS[0]["name"]
@@ -153,10 +136,7 @@ def test_role_wiring_and_installation_contracts() -> None:
     assert timer["ansible.builtin.systemd_service"]["name"] == "agent-sweep.timer"
     assert HANDLERS[0]["ansible.builtin.systemd_service"]["daemon_reload"] is True
     macos = _task("sweep-schedule | Install the macOS sweep launch daemon")
-    assert (
-        macos["ansible.builtin.include_tasks"]
-        == "{{ role_path }}/../../tasks/launch-daemon.yml"
-    )
+    assert macos[key] == "{{ role_path }}/../../tasks/launch-daemon.yml"
     assert macos["vars"]["launch_daemon_label"] == "dev.tbhb.agent.sweep"
     assert macos["when"] == "ansible_facts.system == 'Darwin'"
 
@@ -211,22 +191,11 @@ def test_host_class_schedule_check_on_linux_and_macos() -> None:
     assert len(check.schedule_gaps("linux-a", "Linux")) == 4
     svc = _render("agent-sweep.service.j2", agent_account_home="/home/agent")
     tmr = _render("agent-sweep.timer.j2", agent_account_home="/home/agent")
-    assert (
-        check.schedule_gaps(
-            "linux-a",
-            "Linux",
-            service_text=svc,
-            timer_text=tmr,
-            enabled=True,
-            active=True,
-        )
-        == []
-    )
+    ok_kw = {"service_text": svc, "timer_text": tmr, "enabled": True, "active": True}
+    assert check.schedule_gaps("linux-a", "Linux", **ok_kw) == []
     bad = svc.replace("tbhbdev alpha agent sweep", "agent-run-cleanup.sh")
-    gaps = check.schedule_gaps(
-        "linux-a", "Linux", service_text=bad, timer_text=tmr, enabled=False, active=True
-    )
-    assert gaps == [
+    bad_kw = ok_kw | {"service_text": bad, "enabled": False}
+    assert check.schedule_gaps("linux-a", "Linux", **bad_kw) == [
         "linux-a: sweep service lacks tbhbdev alpha agent sweep",
         "linux-a: sweep timer is not enabled",
     ]
@@ -235,8 +204,7 @@ def test_host_class_schedule_check_on_linux_and_macos() -> None:
     plist = _render("dev.tbhb.agent.sweep.plist.j2", agent_account_home="/Users/agent")
     assert check.schedule_gaps("mac-a", "Darwin", plist_text=plist, loaded=True) == []
     bad_p = plist.replace("<string>sweep</string>", "<string>status</string>")
-    mgaps = check.schedule_gaps("mac-a", "Darwin", plist_text=bad_p, loaded=False)
-    assert mgaps == [
+    assert check.schedule_gaps("mac-a", "Darwin", plist_text=bad_p, loaded=False) == [
         "mac-a: sweep daemon lacks tbhbdev alpha agent sweep",
         "mac-a: sweep launch daemon is not loaded",
     ]

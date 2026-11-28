@@ -65,10 +65,8 @@ def _linux_gaps(
         raw = tmr.get("Timer", "OnUnitActiveSec", fallback="").strip()
         if not ((m := _DURATION.fullmatch(raw)) and int(m["value"]) > 0):
             gaps.append(f"{host}: sweep timer has no valid interval")
-    if not enabled:
-        gaps.append(f"{host}: sweep timer is not enabled")
-    if not active:
-        gaps.append(f"{host}: sweep timer is not active")
+    gaps += [f"{host}: sweep timer is not enabled"] if not enabled else []
+    gaps += [f"{host}: sweep timer is not active"] if not active else []
     return gaps
 
 
@@ -89,17 +87,17 @@ def _macos_gaps(host: str, plist_text: str | None, *, loaded: bool) -> list[str]
             if data.get("UserName") != "agent":
                 gaps.append(f"{host}: sweep daemon does not run as agent")
             args = data.get("ProgramArguments")
-            if not (
+            ok_args = (
                 isinstance(args, list)
                 and all(isinstance(x, str) for x in args)
                 and _runs_sweep(args)
-            ):
+            )
+            if not ok_args:
                 gaps.append(f"{host}: sweep daemon lacks tbhbdev alpha agent sweep")
             iv = data.get("StartInterval")
             if not isinstance(iv, int) or isinstance(iv, bool) or iv <= 0:
                 gaps.append(f"{host}: sweep daemon has no valid StartInterval")
-    if not loaded:
-        gaps.append(f"{host}: sweep launch daemon is not loaded")
+    gaps += [f"{host}: sweep launch daemon is not loaded"] if not loaded else []
     return gaps
 
 
@@ -131,8 +129,12 @@ def playbook_coverage_gaps(
     cov, sys_set = set(covered), set(systems)
     gaps: list[str] = []
     for host in sorted(hosts):
-        if host not in cov:
-            gaps.append(f"{host}: no playbook applies agent_account")
-        if hosts[host] not in sys_set:
-            gaps.append(f"{host}: no sweep schedule for {hosts[host]}")
+        gaps += (
+            [f"{host}: no playbook applies agent_account"] if host not in cov else []
+        )
+        gaps += (
+            [f"{host}: no sweep schedule for {hosts[host]}"]
+            if hosts[host] not in sys_set
+            else []
+        )
     return gaps
