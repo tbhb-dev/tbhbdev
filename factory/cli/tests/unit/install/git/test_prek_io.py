@@ -3,30 +3,32 @@
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from unit.install.conftest import World
 
 
 import pytest
 from fake_tool import write_fake
 
-from tbhbdev.install import model
 from tbhbdev.install.git import prek
 
 
-def test_find_prek(
-    world: World, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+def test_find_prek_at_the_checkout_pin(
+    world: World, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    assert prek.find_prek() == ["prek"]
-    only_mise = tmp_path / "only_mise"
-    only_mise.mkdir()
-    write_fake(only_mise / "mise", "")
-    monkeypatch.setenv("PATH", str(only_mise))
-    assert prek.find_prek() == ["mise", "exec", "--", "prek"]
-    monkeypatch.setenv("PATH", str(tmp_path / "nothing"))
-    with pytest.raises(model.InstallError, match=r"^prek not found; install it"):
-        prek.find_prek()
+    (world.repo / "mise.toml").write_text('[tools]\nprek = "1.2.3"\n')
+    data = world.home / "mise"
+    monkeypatch.setenv("MISE_DATA_DIR", str(data))
+    pinned = data / "installs/prek/1.2.3/prek"
+    pinned.parent.mkdir(parents=True)
+    write_fake(pinned, "")
+
+    assert prek.find_prek(world.repo) == [str(pinned)]
+    pinned.unlink()
+    write_fake(world.bin / "mise", "raise SystemExit(1)\n")
+    with pytest.raises(
+        prek.InstallError, match=r"^prek 1.2.3 .*could not be installed"
+    ):
+        prek.find_prek(world.repo)
     assert world.prek_calls() == []
 
 
@@ -37,8 +39,6 @@ def test_prek_install_passes_output_through(
     assert capsys.readouterr() == ("prek installed pre-push\n", "")
     assert world.prek_calls() == [["install", "--hook-type", "pre-push"]]
     (world.bin / "prek.fail").write_text("")
-    with pytest.raises(
-        model.InstallError, match=r"^prek install --hook-type x failed$"
-    ):
+    with pytest.raises(prek.InstallError, match=r"^prek install --hook-type x failed$"):
         prek.prek_install(["prek"], world.repo, "--hook-type", "x")
     assert capsys.readouterr() == ("", "prek: boom\n")

@@ -45,7 +45,10 @@ cli_py_library(
     srcs = ["prek.py"],
     imports = ["../../.."],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = ["//factory/cli/src/tbhbdev/install:model"],
+    deps = [
+        "//factory/cli/src/tbhbdev/install:model",
+        "//factory/cli/src/tbhbdev/pinned_tools:resolve",
+    ],
 )
 
 cli_py_library(
