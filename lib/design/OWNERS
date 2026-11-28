@@ -1,0 +1,3 @@
+# The tbhb.dev design system: tokens, components, the site and four Storybooks.
+# Depends on the TypeScript, Astro, Playwright, Storybook and tokens rules in lib/rules.
+@tbhb

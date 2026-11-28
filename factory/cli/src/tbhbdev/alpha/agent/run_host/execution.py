@@ -42,7 +42,20 @@ def execute(run: Run, text: str, *, preflight_only: bool = False) -> int:
                 run.request.max_concurrent_runs,
             )
             sweep_first.run_sweep(run)
-            stack.enter_context(admission.reserve(*slot))
+            try:
+                stack.enter_context(admission.reserve(*slot))
+            except admission.SlotFullError as exc:
+                rc = (
+                    publication.REVIEW_RESERVE
+                    if str(exc).endswith("reserved for reviews")
+                    else publication.SLOT_FULL
+                )
+                with process_group.ignore_signals():
+                    try:
+                        run.files.write("log", f"run refused: {exc}\n")
+                    finally:
+                        run.files.write("rc", f"{rc}\n")
+                return rc
         return _execute(run, text, stack, preflight_only=preflight_only)
 
 
