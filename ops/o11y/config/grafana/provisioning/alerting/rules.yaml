@@ -965,3 +965,39 @@ groups:
               expression: A
               conditions:
                 - evaluator: {type: gt, params: [0]}
+
+  - orgId: 1
+    name: temporal
+    folder: o11y
+    interval: 1m
+    rules:
+      - uid: temporal-dev-down
+        title: Temporal dev server down
+        condition: C
+        for: 5m
+        noDataState: Alerting
+        execErrState: KeepLast
+        labels: {}
+        annotations:
+          summary: Temporal dev server has been down for 5 minutes.
+          description: >-
+            Its scrape fails, or it has sent nothing for 90 seconds. Check
+            temporal-dev.service and alloy-otel-metrics.service on the host.
+        data:
+          - refId: A
+            datasourceUid: mimir
+            relativeTimeRange: {from: 600, to: 0}
+            model:
+              refId: A
+              instant: true
+              expr: >-
+                min by (job) (up{job="temporal-dev"} and time() - timestamp(up{job="temporal-dev"}) < 90)
+                or label_replace(vector(0), "job", "temporal-dev", "", "")
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: lt, params: [1]}

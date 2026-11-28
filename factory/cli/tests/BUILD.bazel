@@ -14,6 +14,7 @@ load(":pytest.bzl", "cli_py_test")
 # gazelle:resolve py test_alpha_agent_git_parent :test_alpha_agent_git_parent_support
 # gazelle:resolve py test_alpha_agent_request :test_alpha_agent_request_support
 # gazelle:resolve py test_alpha_agent_settings :test_alpha_agent_settings_support
+# gazelle:resolve py test_alpha_pre_push_guard :test_alpha_pre_push_guard_support
 # gazelle:resolve py test_alpha_review_doc :test_alpha_review_doc_support
 
 package(default_testonly = True)
@@ -1381,6 +1382,7 @@ filegroup(
         "//factory/cli/tests/unit/identity:package_files",
         "//factory/cli/tests/unit/merge:package_files",
         "//factory/cli/tests/unit/read:package_files",
+        "//factory/cli/tests/unit/run_end:package_files",
     ],
     visibility = ["//factory/cli:__pkg__"],
 )
@@ -1595,6 +1597,17 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/alpha/agent:model",
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:config",
         "//factory/cli/tests:test_alpha_agent_config_support",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_alpha_pre_push_guard_agent",
+    srcs = ["test_alpha_pre_push_guard_agent.py"],
+    deps = [
+        ":conftest",
+        "//factory/cli/src/tbhbdev/alpha:pre_push_guard",
+        "//factory/cli/tests:test_alpha_pre_push_guard_support",
         "@cli_pip//pytest",
     ],
 )

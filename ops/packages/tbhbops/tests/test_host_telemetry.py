@@ -1,5 +1,6 @@
 """Check the host telemetry templates: journal labels and host metrics."""
 
+import hashlib
 import re
 from pathlib import Path
 
@@ -103,7 +104,9 @@ def _render(name: str, **extra: object) -> str:
         **extra,
     }
     template = (ROLE / "templates" / name).read_text(encoding="utf-8")
-    rendered: object = Template(template).render(**variables)
+    rendered: object = Template(
+        template, trim_blocks=True, keep_trailing_newline=True
+    ).render(**variables)
     assert isinstance(rendered, str)
     return rendered
 
@@ -219,3 +222,93 @@ def test_role_declares_the_metrics_variables() -> None:
         assert f"host_telemetry_metrics_{name}" in defaults
     assert "host_telemetry_host_class" in spec
     assert defaults["host_telemetry_host_class"] == ""
+
+
+BASELINE_OTEL_METRICS_SHA256 = (
+    "b99768778e7e6e4ca189cc33cf206aae6dcbb73e47a9013d1930cdfad80ace15"
+)
+TEMPORAL_ROLE = ROLE.parent / "temporal_dev"
+
+
+def test_temporal_dev_unit_exports_metrics_on_its_own_address() -> None:
+    role_vars = _load(TEMPORAL_ROLE / "vars/main.yml")
+    port = role_vars["temporal_dev_metrics_port"]
+    assert type(port) is int
+    assert 1024 <= port <= 65535
+    assert port not in {7233, 8233}
+    unit = Template(
+        (TEMPORAL_ROLE / "templates/temporal-dev.service.j2").read_text(
+            encoding="utf-8"
+        ),
+        trim_blocks=True,
+        keep_trailing_newline=True,
+    ).render(
+        **role_vars,
+        ansible_managed="Ansible managed",
+        temporal_dev_address={"stdout": "192.0.2.10"},
+    )
+    exec_line = next(
+        line for line in unit.splitlines() if line.startswith("ExecStart=")
+    )
+    assert "--ip 192.0.2.10" in exec_line
+    assert "--port 7233" in exec_line
+    assert "--ui-port 8233" in exec_line
+    assert f"--metrics-port {port}" in exec_line
+    assert "IPAddressDeny=any" in unit
+    assert "IPAddressAllow=localhost 192.0.2.10/32" in unit
+
+
+def test_temporal_scrape_is_off_by_default_and_byte_identical_to_baseline() -> None:
+    rendered = _render("otel-metrics.yaml.j2")
+    assert hashlib.sha256(rendered.encode("utf-8")).hexdigest() == (
+        BASELINE_OTEL_METRICS_SHA256
+    )
+    assert "temporal" not in rendered
+
+
+def test_temporal_scrape_configures_prometheus_receiver_and_service_name() -> None:
+    config = _metrics(
+        host_telemetry_scrape_temporal=True,
+        host_telemetry_temporal_metrics_host="192.0.2.10",
+    )
+    receivers = _mapping(config["receivers"])
+    prom = _mapping(receivers["prometheus/temporal"])
+    scrapes = _mappings(_mapping(prom["config"])["scrape_configs"])
+    assert len(scrapes) == 1
+    assert scrapes[0]["job_name"] == "temporal-dev"
+    assert scrapes[0]["scrape_interval"] == "30s"
+    assert scrapes[0]["static_configs"] == [{"targets": ["192.0.2.10:9233"]}]
+    processors = _mapping(config["processors"])
+    temporal_attrs = _mappings(_mapping(processors["resource/temporal"])["attributes"])
+    assert temporal_attrs == [
+        {"key": "service.name", "value": "temporal-dev", "action": "upsert"},
+        {"key": "host.class", "value": "agent-host", "action": "upsert"},
+    ]
+    pipelines = _mapping(_mapping(config["service"])["pipelines"])
+    assert _mapping(pipelines["metrics"])["receivers"] == ["hostmetrics"]
+    assert _mapping(pipelines["metrics/temporal"]) == {
+        "receivers": ["prometheus/temporal"],
+        "processors": ["resourcedetection", "resource/temporal", "batch"],
+        "exporters": ["otlphttp"],
+    }
+
+
+def test_role_declares_temporal_scrape_variables_and_group_var() -> None:
+    spec = (ROLE / "meta/argument_specs.yml").read_text(encoding="utf-8")
+    defaults = _load(ROLE / "defaults/main.yml")
+    temporal_vars = _load(TEMPORAL_ROLE / "vars/main.yml")
+    for name in (
+        "host_telemetry_scrape_temporal",
+        "host_telemetry_temporal_metrics_host",
+        "host_telemetry_temporal_metrics_port",
+    ):
+        assert name in spec
+        assert name in defaults
+    assert defaults["host_telemetry_scrape_temporal"] is False
+    assert defaults["host_telemetry_temporal_metrics_host"] == ""
+    assert (
+        defaults["host_telemetry_temporal_metrics_port"]
+        == temporal_vars["temporal_dev_metrics_port"]
+    )
+    group_vars = _load(ROLE.parents[1] / "playbooks/group_vars/temporal_dev.yml")
+    assert group_vars["host_telemetry_scrape_temporal"] is True
