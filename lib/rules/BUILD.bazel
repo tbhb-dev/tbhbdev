@@ -395,6 +395,7 @@ repo_layout_test(
     name = "repo_layout_test",
     srcs = [":repo_files"],
     top_level_dirs = [
+        ".github",
         "ansible",
         "astro",
         "cloudflare",
