@@ -36,7 +36,7 @@ Set `agent_account_bazel_resource_fraction` to change the default fraction of `.
 
 Set `agent_account_bazel_remote_cache` to `true` to append the shared remote cache block to `~/.bazelrc` and install the credential helper at `~/.config/bazel-cache/credential-helper` with mode `0700`. The block keeps uploads off with `--noremote_upload_local_results`, and because this role doesn't write the secret, place the mode `0600` token file at `~/.config/bazel-cache/token` before enabling the variable.
 
-Operators put per-host `agent_account_bazel_memory_mb` and `agent_account_bazel_jobs` values in inventory. When both are set, the role renders a `host-memory-limits` block after the cache lines. With only one set, the role leaves the block out.
+Operators put the per-host `agent_account_bazel_memory_mb` and `agent_account_bazel_jobs` values in inventory.
 
 ## Tests
 
