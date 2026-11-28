@@ -15,7 +15,7 @@ from tbhbdev.alpha.agent.model import (
     RunKind,
     RunRequest,
 )
-from tbhbdev.alpha.identity import models as identity
+from tbhbdev.identity import models as identity
 
 if TYPE_CHECKING:
     import argparse

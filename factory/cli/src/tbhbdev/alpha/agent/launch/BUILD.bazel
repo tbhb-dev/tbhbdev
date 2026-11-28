@@ -26,7 +26,6 @@ cli_py_library(
         ":ship",
         "//factory/cli/src/tbhbdev:telemetry",
         "//factory/cli/src/tbhbdev:userconfig",
-        "//factory/cli/src/tbhbdev/alpha:worker_identity",
         "//factory/cli/src/tbhbdev/alpha/agent:cli_bundle",
         "//factory/cli/src/tbhbdev/alpha/agent:model",
         "//factory/cli/src/tbhbdev/alpha/agent:settings",
@@ -42,6 +41,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/alpha/agent/driver/decisions:output",
         "//factory/cli/src/tbhbdev/alpha/agent/driver/decisions:prompt",
         "//factory/cli/src/tbhbdev/alpha/agent/launch/decisions:bootstrap",
+        "//factory/cli/src/tbhbdev/identity:worker_identity",
     ],
 )
 

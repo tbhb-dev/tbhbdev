@@ -1,0 +1,40 @@
+---
+type: Readme
+title: The host telemetry role
+description: Where run telemetry goes from a Linux agent host, and how to check that a run arrived.
+tags: [ansible, telemetry, ops]
+status: draft
+generated:
+  - role: generated
+    harness: claude-code
+    model: anthropic:claude-sonnet-5-5
+    surface: cli
+    at: "2026-11-28T18:30:00Z"
+---
+
+`host_telemetry` installs Grafana Alloy on a Linux agent host and sends its logs and host metrics to the tailnet's OpenTelemetry Protocol (OTLP) service. This page records the endpoint that run telemetry uses. It records nothing about other accounts' live settings, which are unverified.
+
+## Scope
+
+The role targets Ubuntu agent hosts (`meta/main.yml`). macOS is outside the role.
+
+## Endpoint
+
+The role derives its default endpoint, `http://otlp.<MagicDNS suffix>:4318`, from `tailscale status --json` on the host (`defaults/main.yml`, `tasks/main.yml`). The account config's `[agent.otel] endpoint` should match it. Codex appends `/v1/traces` and `/v1/metrics` to that URL in its private config.
+
+## Paths
+
+- Codex exports traces and metrics straight to that tailnet service over HTTP on port 4318.
+- Alloy has no listener on loopback 4317 or 4318, so Codex doesn't pass through it.
+- Alloy sends logs to the same service over HTTP on 4318. A separate unit, `alloy-otel-metrics`, sends host metrics.
+- The launcher falls back to loopback port 4318 for its own telemetry when `OTEL_EXPORTER_OTLP_ENDPOINT` and `TBHB_TELEMETRY_ENDPOINT` are both unset. Those variables are independent of `[agent.otel]`.
+
+## Check a run
+
+After a run, search Tempo for its trace:
+
+```text
+{ resource.service.name = "codex_exec" && resource.tbhb.run.id = "RUN_NAME" }
+```
+
+Replace `RUN_NAME` with the run's name.
