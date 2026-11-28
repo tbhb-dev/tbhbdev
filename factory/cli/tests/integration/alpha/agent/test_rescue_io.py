@@ -34,6 +34,8 @@ REPO = "tbhb-dev/example-repo"
 FOUND = "kept local: secret scan found a secret"
 UNAVAILABLE = "kept local: secret scan unavailable"
 PULLS = f"https://api.github.com/repos/{REPO}/pulls"
+SAVE_FAILURE = "kept local: could not save the run checkout"
+PUBLISH_FAILURE = "kept local: could not publish the run branch"
 
 
 @pytest.fixture(autouse=True)
@@ -123,9 +125,22 @@ def mock_scan_failure(monkeypatch: pytest.MonkeyPatch, change: str) -> None:
         ("no private canary", UNAVAILABLE),
         ("silent error", UNAVAILABLE),
         ("scan error", UNAVAILABLE),
-        ("checkout error", "kept local: could not save the run checkout"),
-        ("symlink index", "kept local: could not save the run checkout"),
-        ("start ref rewrite", "kept local: could not publish the run branch"),
+        (
+            "checkout error",
+            f"{SAVE_FAILURE}: CalledProcessError: exit status 128",
+        ),
+        (
+            "symlink index",
+            f"{SAVE_FAILURE}: OSError: unexpected symlink in run Git metadata",
+        ),
+        (
+            "invalid merge head",
+            f"{SAVE_FAILURE}: ValueError: invalid run MERGE_HEAD",
+        ),
+        (
+            "start ref rewrite",
+            f"{PUBLISH_FAILURE}: CalledProcessError: exit status 1",
+        ),
         ("switched", "kept local: checkout left the run branch"),
         ("uncertain", "kept local: harness shutdown unconfirmed"),
         ("already pushed", "nothing to publish"),
@@ -187,6 +202,64 @@ def assert_fault_draft_lookup(pulls: Mock, change: str, result: str) -> None:
     assert [call.args[0].method for call in pulls.call_args_list] == ["GET"] * expected
     if change == "start ref":
         assert pulls.call_args.args[0].url.params["head"] == "tbhb-dev:topic"
+
+
+@pytest.mark.parametrize(
+    ("error", "cause"),
+    [
+        (
+            rescue.GhAppError("installation unavailable"),
+            "GhAppError: installation unavailable",
+        ),
+        (ValueError("x" * 400), "ValueError: " + "x" * 400),
+        (
+            subprocess.TimeoutExpired(["git", "push", "private argument"], 30),
+            "TimeoutExpired: timed out after 30 seconds",
+        ),
+    ],
+)
+def test_publish_reports_failure_cause(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error: Exception, cause: str
+) -> None:
+    workspace, _ = repository(tmp_path)
+    base = git(workspace, "rev-parse", "HEAD")
+    git(workspace, "switch", "-c", BRANCH)
+    commit(workspace, "build work")
+    run, _ = launched_run(workspace, base)
+    monkeypatch.setattr(rescue, "publish_commit", Mock(side_effect=error))
+
+    assert rescue.publish(run, workspace) == f"{PUBLISH_FAILURE}: {cause}"[:300]
+
+
+@pytest.mark.parametrize("change", ["pending merge"])
+def test_pending_merge_excludes_main_history(checkout: tuple[Path, str, Mock]) -> None:
+    workspace, base, _ = checkout
+    upstream = workspace.parent / "clone"
+    git(upstream, "pull", "--ff-only")
+    (upstream / "upstream").write_text("host-x")
+    main = commit(upstream, "advance main")
+    git(upstream, "push", "origin", "main")
+    (workspace / "work").write_text("build work")
+    before = commit(workspace, "build work")
+    git(workspace, "fetch", "origin", "main")
+    git(
+        workspace,
+        "-c",
+        "user.name=Example",
+        "-c",
+        "user.email=example@example.com",
+        "merge",
+        "--no-commit",
+        main,
+    )
+    run, _ = launched_run(workspace, base)
+
+    assert rescue.publish(run, workspace) == "published"
+
+    tip = git(workspace, "rev-parse", "HEAD")
+    assert git(workspace, "show", "-s", "--format=%P", tip) == f"{before} {main}"
+    assert git(workspace, "show", "-s", "--format=%s", tip) == draft_pr.SAVE
+    assert git(workspace.parent / "origin", "rev-parse", REF) == tip
 
 
 @pytest.fixture
@@ -335,6 +408,8 @@ def change_checkout(workspace: Path, change: str) -> None:
     if change == "symlink index":
         index = workspace / ".git/index"
         index.symlink_to(index.rename(index.with_name("original-index")))
+    if change == "invalid merge head":
+        (workspace / ".git/MERGE_HEAD").write_text("invalid\n")
 
 
 @pytest.mark.parametrize(
@@ -442,6 +517,7 @@ def launched_run(
 @pytest.mark.parametrize(
     ("change", "rc", "earlier_publish", "dirty"),
     [
+        ("secret scan refusal rc 3", 3, False, False),
         ("refused gate rc 9", 9, False, False),
         ("interrupted rc 143", 143, False, False),
         ("hook left no new tip rc 0", 0, False, True),
@@ -481,7 +557,8 @@ def test_run_end_publishes_unpublished_head(
     assert run.files.path("branch").read_text() == BRANCH
     assert run.files.path("pr").read_text().strip() == "31"
     log = run.files.path("log").read_text()
-    assert "fault publication: published\n" in log
+    exit_note = f" (run exit code was {rc})" if rc else ""
+    assert f"fault publication: published{exit_note}\n" in log
     assert "draft pull request: opened 31\n" in log
     assert any(call.args[1] == "push" for call in remote.call_args_list)
     requests = [call.args[0] for call in pulls.call_args_list]
