@@ -252,42 +252,48 @@ func otlpSeen(t *testing.T, dir string) string {
 	return string(got)
 }
 
+func checkOTLP(t *testing.T, sudo bool, endpoint, want string) {
+	t.Helper()
+
+	env := []string{bindEnv}
+	if endpoint != "" {
+		env = append(env, "EVENT_GATEWAY_OTLP_ENDPOINT="+endpoint)
+	}
+
+	if sudo {
+		env = append(env, "DEPLOY_DOCKER_SUDO=1")
+	}
+
+	res := runUp(t, nil, env, repo+"@"+digest)
+	if got := otlpSeen(t, res.dir); res.code != 0 || got != want {
+		t.Errorf(
+			"endpoint %q (sudo %t): exit %d, compose saw %q, want %q: %s",
+			endpoint,
+			sudo,
+			res.code,
+			got,
+			want,
+			res.output,
+		)
+	}
+}
+
 func TestUpPassesOTLPEndpoint(t *testing.T) {
 	t.Parallel()
 
-	for name, sudo := range map[string]bool{"plain": false, "sudo": true} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
+	for _, sudo := range []bool{false, true} {
+		for _, endpoint := range []string{
+			"https://otlp.example.ts.net:4318",
+			"https://collector.example/base",
+			"http://localhost:4318",
+			"http://127.0.0.1:4318",
+			"http://[::1]:4318/",
+		} {
+			checkOTLP(t, sudo, endpoint, endpoint)
+		}
 
-			for _, endpoint := range []string{
-				"https://otlp.example.ts.net:4318",
-				"https://collector.example/base",
-				"http://localhost:4318",
-				"http://127.0.0.1:4318",
-				"http://[::1]:4318/",
-			} {
-				env := []string{bindEnv, "EVENT_GATEWAY_OTLP_ENDPOINT=" + endpoint}
-				if sudo {
-					env = append(env, "DEPLOY_DOCKER_SUDO=1")
-				}
-
-				res := runUp(t, nil, env, repo+"@"+digest)
-				if got := otlpSeen(t, res.dir); res.code != 0 || got != endpoint {
-					t.Errorf("endpoint %q: exit %d, compose saw %q: %s", endpoint, res.code, got, res.output)
-				}
-			}
-
-			// Unset reaches Compose as empty, which the gateway treats as no collector.
-			env := []string{bindEnv}
-			if sudo {
-				env = append(env, "DEPLOY_DOCKER_SUDO=1")
-			}
-
-			res := runUp(t, nil, env, repo+"@"+digest)
-			if got := otlpSeen(t, res.dir); res.code != 0 || got != "" {
-				t.Errorf("unset endpoint: exit %d, compose saw %q: %s", res.code, got, res.output)
-			}
-		})
+		// Unset reaches Compose as empty, which the gateway treats as no collector.
+		checkOTLP(t, sudo, "", "")
 	}
 }
 
@@ -296,25 +302,21 @@ func TestUpPassesOTLPEndpoint(t *testing.T) {
 func TestUpRefusesOTLPEndpoint(t *testing.T) {
 	t.Parallel()
 
-	for name, endpoint := range map[string]string{
-		"tailnet http":    "http://otlp.example.ts.net:4318",
-		"private http ip": "http://100.64.0.2:4318",
-		"loopback prefix": "http://127.0.0.1.example:4318",
-		"ftp":             "ftp://localhost:4318",
-		"no scheme":       "otlp.example:4318",
-		"userinfo":        "https://user:pass@otlp.example",
-		"query":           "https://otlp.example?x=1",
-		"fragment":        "https://otlp.example#x",
-		"whitespace":      "https://otlp.example :4318",
-		"newline":         "https://otlp.example\nhttp://x",
-		"no host":         "https://",
+	for _, endpoint := range []string{
+		"http://otlp.example.ts.net:4318",
+		"http://100.64.0.2:4318",
+		"http://127.0.0.1.example:4318",
+		"ftp://localhost:4318",
+		"otlp.example:4318",
+		"https://user:pass@otlp.example",
+		"https://otlp.example?x=1",
+		"https://otlp.example#x",
+		"https://otlp.example :4318",
+		"https://otlp.example\nhttp://x",
+		"https://",
 	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-
-			env := []string{bindEnv, "EVENT_GATEWAY_OTLP_ENDPOINT=" + endpoint}
-			checkEnvRefused(t, nil, env, "EVENT_GATEWAY_OTLP_ENDPOINT must be", repo+"@"+digest)
-		})
+		env := []string{bindEnv, "EVENT_GATEWAY_OTLP_ENDPOINT=" + endpoint}
+		checkEnvRefused(t, nil, env, "EVENT_GATEWAY_OTLP_ENDPOINT must be", repo+"@"+digest)
 	}
 }
 
