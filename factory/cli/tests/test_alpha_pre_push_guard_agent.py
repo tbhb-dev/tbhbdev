@@ -11,24 +11,15 @@ from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
-from test_alpha_pre_push_guard import (
-    ZERO,
-    commit,
-    git,
-    guard,
-    origin_url,
-)
-from test_alpha_pre_push_guard import (
-    isolated_agent_environment as isolated_agent_environment,  # noqa: PLC0414
-)
-from test_alpha_pre_push_guard import (
-    repo as repo,  # noqa: PLC0414
-)
-from test_alpha_pre_push_guard import (
-    signing_key_request as signing_key_request,  # noqa: PLC0414
-)
+import test_alpha_pre_push_guard as shared
+from test_alpha_pre_push_guard import ZERO, commit, git, guard, origin_url
 
 import tbhbdev.alpha.pre_push_guard as pg
+
+# Fixtures the shared module defines, bound here so pytest finds them.
+isolated_agent_environment = shared.isolated_agent_environment
+repo = shared.repo
+signing_key_request = shared.signing_key_request
 
 AGENT = "tbhb.dev Agent"
 AGENT_MAIL = "agent@tonyburns.net"
