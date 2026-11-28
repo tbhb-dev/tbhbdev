@@ -18,6 +18,7 @@ go_library(
         "mcp.go",
         "mcp_gateway.go",
         "mcp_state.go",
+        "mcp_status.go",
         "mcp_watch.go",
         "otlp.go",
         "parked.go",

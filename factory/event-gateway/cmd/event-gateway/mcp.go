@@ -73,11 +73,11 @@ func serveMCP(ctx context.Context, logHandler slog.Handler, stdin io.ReadCloser,
 		MaxLineLength: 0,
 	}
 	notifier := &notifyingTransport{inner: transport, conn: nil, mu: sync.Mutex{}}
-	initialized, stopGateway := startMCPGateway(runCtx, subs, notifier, logger)
+	gateway, initialized, stopGateway := startMCPGateway(runCtx, subs, notifier, logger)
 
 	defer stopGateway()
 
-	server := newMCPServer(logger, subs, notifier, initialized)
+	server := newMCPServer(logger, subs, notifier, gateway, initialized)
 
 	// Let the SDK handle EOF and report any transport error.
 	err := server.Run(ctx, notifier)
@@ -149,6 +149,7 @@ func newMCPServer(
 	logger *slog.Logger,
 	subs *mcpSubscriptions,
 	notifier *notifyingTransport,
+	gateway *mcpGateway,
 	initialized func(context.Context, *mcp.InitializedRequest),
 ) *mcp.Server {
 	//nolint:exhaustruct_v5 // Keep SDK defaults for unused protocol features.
@@ -189,7 +190,9 @@ func newMCPServer(
 		Description: "Send a self-test event and confirm it reaches this session. " +
 			"This proves delivery to the client over stdio but does not prove the gateway connection.",
 		InputSchema: json.RawMessage(noArgumentsSchema),
-	}, notifier.checkDelivery)
+	}, func(ctx context.Context, req *mcp.CallToolRequest, _ json.RawMessage) (*mcp.CallToolResult, any, error) {
+		return notifier.checkDelivery(ctx, req.Session, subs, gateway)
+	})
 
 	return server
 }
@@ -288,33 +291,9 @@ func (t *notifyingTransport) deliverChannel(ctx context.Context, session *mcp.Se
 	return t.Notify(ctx, channelMethod, data)
 }
 
-func (t *notifyingTransport) checkDelivery(
-	ctx context.Context, req *mcp.CallToolRequest, _ json.RawMessage,
-) (*mcp.CallToolResult, any, error) {
-	for _, event := range []string{"self_test", "echo"} {
-		err := t.deliverChannel(ctx, req.Session, channelEvent{
-			provider: mcpServerName, event: event, delivery: "", repository: nil,
-			payload: json.RawMessage(`{"message":"Local stdio delivery test"}`),
-		})
-		if err != nil {
-			return nil, nil, err
-		}
-	}
-
-	return nil, map[string]string{"status": "Sent self_test and echo over stdio."}, nil
-}
-
 type channelNotice struct {
 	Level string `json:"level"`
 	Text  string `json:"text"`
-}
-
-func gatewayConnectionLost() channelNotice {
-	return channelNotice{Level: channelWarning, Text: "Gateway connection lost."}
-}
-
-func gatewayReconnected() channelNotice {
-	return channelNotice{Level: "info", Text: "Gateway reconnected."}
 }
 
 func gatewayGap(from, to uint64) channelNotice {

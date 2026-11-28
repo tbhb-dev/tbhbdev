@@ -19,21 +19,6 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-type deliveryStatusView struct {
-	LastOutage *struct {
-		Start    string `json:"start"`
-		End      string `json:"end"`
-		Duration string `json:"duration"`
-	} `json:"lastOutage"`
-	Cursor            *uint64 `json:"cursor"`
-	ConnectionState   string  `json:"connectionState"`
-	ConnectedSince    string  `json:"connectedSince"`
-	DisconnectedSince string  `json:"disconnectedSince"`
-	StateFile         string  `json:"stateFile"`
-	Subscriptions     int     `json:"subscriptions"`
-	Persistence       bool    `json:"persistence"`
-}
-
 func startServedMCPClient(t *testing.T) (*mcp.ClientSession, chan *jsonrpc.Request) {
 	t.Helper()
 
@@ -47,10 +32,11 @@ func startServedMCPClient(t *testing.T) (*mcp.ClientSession, chan *jsonrpc.Reque
 	go func() { stopped <- serveMCP(ctx, slog.DiscardHandler, serverIn, serverOut) }()
 
 	notifications := make(chan *jsonrpc.Request, liveTestBuffer)
-	//nolint:exhaustruct_v5 // Use SDK defaults for the test client.
-	client := mcp.NewClient(&mcp.Implementation{Name: claudeCodeClient, Version: version}, &mcp.ClientOptions{
-		Logger: slog.New(slog.DiscardHandler),
-	})
+	impl := new(mcp.Implementation)
+	impl.Name, impl.Version = claudeCodeClient, version
+	opts := new(mcp.ClientOptions)
+	opts.Logger = slog.New(slog.DiscardHandler)
+	client := mcp.NewClient(impl, opts)
 	ioTransport := &mcp.IOTransport{Reader: clientIn, Writer: clientOut, MaxLineLength: 0}
 	session, err := client.Connect(ctx, captureMCPTransport{transport: ioTransport, notifications: notifications}, nil)
 	checkError(t, err)
@@ -62,7 +48,7 @@ func startServedMCPClient(t *testing.T) (*mcp.ClientSession, chan *jsonrpc.Reque
 	return session, notifications
 }
 
-func callDeliveryStatus(t *testing.T, session *mcp.ClientSession) (deliveryStatusView, string) {
+func callDeliveryStatus(t *testing.T, session *mcp.ClientSession) (checkDeliveryResult, string) {
 	t.Helper()
 
 	res := callMCPTool(t, session, checkDeliveryTool, "")
@@ -71,7 +57,7 @@ func callDeliveryStatus(t *testing.T, session *mcp.ClientSession) (deliveryStatu
 	raw, err := json.Marshal(res.StructuredContent)
 	checkError(t, err)
 
-	return sessionJSON[deliveryStatusView](raw), string(raw)
+	return sessionJSON[checkDeliveryResult](raw), string(raw)
 }
 
 func waitChannelNotice(ctx context.Context, t *testing.T, notifications <-chan *jsonrpc.Request) channelNotice {
@@ -156,11 +142,11 @@ func TestMCPCheckDeliveryStatusUnconfiguredAndStopped(t *testing.T) {
 
 	session, notifications := startServedMCPClient(t)
 	lost := waitChannelNotice(ctx, t, notifications)
-	checkEqual(t, lost.Level == channelWarning && strings.HasPrefix(lost.Text, "Gateway connection lost at "), true)
+	checkEqual(t, lost.Level == channelWarning && strings.HasPrefix(lost.Text, lostNoticePrefix), true)
 	server.Close()
 
 	view, _ = callDeliveryStatus(t, session)
-	checkEqual(t, view.ConnectionState, "disconnected")
+	checkEqual(t, view.ConnectionState, gatewayStateDisconnected)
 	checkRFC3339(t, view.DisconnectedSince)
 }
 
@@ -185,13 +171,13 @@ func TestMCPGatewayOutageAndReconnectNotice(t *testing.T) {
 
 	session, notifications := startServedMCPClient(t)
 	lost := waitChannelNotice(ctx, t, notifications)
-	checkEqual(t, strings.HasPrefix(lost.Text, "Gateway connection lost at "), true)
+	checkEqual(t, strings.HasPrefix(lost.Text, lostNoticePrefix), true)
 
 	reconnected := waitChannelNotice(ctx, t, notifications)
-	checkEqual(t, reconnected.Level == "info" && strings.HasPrefix(reconnected.Text, "Gateway reconnected after "), true)
+	checkEqual(t, reconnected.Level == "info" && strings.HasPrefix(reconnected.Text, reconnectedNoticePrefix), true)
 
 	view, _ := callDeliveryStatus(t, session)
-	checkEqual(t, view.ConnectionState == "connected" && view.LastOutage != nil, true)
+	checkEqual(t, view.ConnectionState == gatewayStateConnected && view.LastOutage != nil, true)
 	checkRFC3339(t, view.LastOutage.Start)
 	checkRFC3339(t, view.LastOutage.End)
 
