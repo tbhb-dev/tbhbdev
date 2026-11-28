@@ -8,7 +8,6 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
-from tbhbdev.alpha.identity.commit.grammar import LINE
 from tbhbdev.alpha.pull_request import baseline, frontmatter, prose
 from tbhbdev.alpha.pull_request.draft import (
     Checked,
@@ -16,6 +15,7 @@ from tbhbdev.alpha.pull_request.draft import (
     check_head,
     checked_draft,
 )
+from tbhbdev.identity.commit.grammar import LINE
 
 
 def check_text(text: str) -> Checked:
