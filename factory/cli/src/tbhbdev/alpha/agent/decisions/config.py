@@ -7,8 +7,6 @@ the key, as `[agent.sandbox] audit_dir must be ...`. The caller adds the config
 file's path.
 """
 
-from __future__ import annotations
-
 import re
 from pathlib import PurePosixPath
 from typing import cast

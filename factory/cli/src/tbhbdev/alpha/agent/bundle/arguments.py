@@ -1,7 +1,5 @@
 """Read the host command's arguments and shape the build record."""
 
-from __future__ import annotations
-
 import json
 
 DIGEST_OPTION = "--cli-sha256"

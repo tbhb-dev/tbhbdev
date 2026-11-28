@@ -3,8 +3,6 @@
 
 """Read and write commit trailers and their recorded start times."""
 
-from __future__ import annotations
-
 lazy from pathlib import Path
 
 from tbhbdev.alpha import repo as git_repo

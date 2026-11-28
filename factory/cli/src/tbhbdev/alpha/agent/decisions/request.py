@@ -6,8 +6,6 @@ built. Both refuse an unknown version, a field of the wrong format, a Claude
 run without its reason or profile, and an invalid authorization reference.
 """
 
-from __future__ import annotations
-
 import re
 from datetime import date
 from enum import StrEnum

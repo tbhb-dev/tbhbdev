@@ -5,17 +5,46 @@ load("//ops/packages:pytest.bzl", "ops_py_test")
 
 package(default_testonly = True)
 
+TOKEN_IO_TESTS = [
+    "test_token_keychain.py",
+    "test_token_vaults.py",
+]
+
+UNIT_TESTS = glob(
+    ["**/test_*.py"],
+    exclude = TOKEN_IO_TESTS,
+)
+
 ops_py_test(
     name = "unit_test",
-    srcs = [
-        "test_token_keychain.py",
-        "test_token_policy.py",
-        "test_token_script.py",
-        "test_token_shell.py",
-        "test_token_vaults.py",
+    srcs = glob(
+        ["**/*.py"],
+        exclude = TOKEN_IO_TESTS,
+    ),
+    block_io = True,
+    data = [
+        "//ops:o11y_fixtures",
+        "//ops/packages/tbhbops-cli/tests:o11y_testdata",
+        "//ops/packages/tbhbops-cli/tests:token_golden",
     ],
-    data = ["//ops/packages/tbhbops-cli/tests:token_golden"],
     imports = [".."],
+    paths = UNIT_TESTS,
+    deps = [
+        "//ops/packages/tbhbops-cli/src",
+        "//ops/packages/tbhbops-cli/tests:o11y_test_helpers",
+        "//ops/packages/tbhbops/src",
+        "@cli_pip//pytest",
+        "@cli_pip//pyyaml",
+    ],
+)
+
+# Shell-runner tests for generated token scripts; moving both files exceeds the
+# 400-line no-renames PR size cap, so they run unblocked here until moved.
+ops_py_test(
+    name = "token_io_test",
+    srcs = TOKEN_IO_TESTS,
+    imports = [".."],
+    paths = TOKEN_IO_TESTS,
     deps = [
         "//ops/packages/tbhbops-cli/src",
         "@cli_pip//pytest",

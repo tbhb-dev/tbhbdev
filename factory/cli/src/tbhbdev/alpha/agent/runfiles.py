@@ -1,7 +1,5 @@
 """Private run files and the host's append-only index."""
 
-from __future__ import annotations
-
 import fcntl
 import json
 import os

@@ -3,8 +3,6 @@
 
 """Decide which attribution a cherry-pick keeps or requires."""
 
-from __future__ import annotations
-
 import re
 
 from tbhbdev.identity.trailers import KEY_GEN, Trailer, llm_trailers

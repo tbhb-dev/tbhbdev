@@ -1,7 +1,5 @@
 """Prepare a launch and transfer it to the selected host."""
 
-from __future__ import annotations
-
 import json
 import secrets
 import time

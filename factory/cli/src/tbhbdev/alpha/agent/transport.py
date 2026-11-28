@@ -1,7 +1,5 @@
 """Bounded ssh calls and one private input stream; no lifecycle decisions."""
 
-from __future__ import annotations
-
 import asyncio
 import io
 import re
