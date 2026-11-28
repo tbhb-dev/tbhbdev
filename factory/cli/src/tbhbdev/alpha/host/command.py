@@ -20,12 +20,17 @@ from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from importlib import import_module, metadata
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from tbhbdev import userconfig, version
 from tbhbdev.alpha import command, tool_pins
-from tbhbdev.alpha.agent import host_tools, settings
+from tbhbdev.alpha.agent import admission, host_tools, settings
 from tbhbdev.alpha.agent.decisions import limits, remote_host, repo
 from tbhbdev.alpha.agent.model import DEFAULT_RUN_MEMORY_MIB, Host, Os
+from tbhbdev.alpha.host import repair
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 # Each limit is one constant; change it here.
 MAX_COMMITS_BEHIND = 50
@@ -33,7 +38,6 @@ MAX_HOURS_BEHIND = 6
 MIN_FREE_PERCENT = 15
 MAX_INODE_PERCENT = 80
 PINS_FILE = "mise.toml"
-REFSPEC = "+refs/heads/main:refs/remotes/origin/main"
 
 
 @dataclass(frozen=True)
@@ -84,15 +88,18 @@ def cli_check() -> Check:
     return _verdict("cli", value, "known revision", "reinstall-cli", ok=ok)
 
 
-def clone_check(clone: Path, *, fetch: bool) -> Check:
+def clone_check(clone: Path, *, fetch: bool | Callable[[Path], None]) -> Check:
     """The clone has an origin whose main it is not too far behind, after a fetch."""
     limit = f"{MAX_COMMITS_BEHIND} commits, {MAX_HOURS_BEHIND} hours"
     if not clone.is_dir():
         return _verdict("clone", "missing", limit, "fetch-clone", ok=False)
     try:
-        _git(clone, "remote", "get-url", "origin")
-        if fetch:
-            _git(clone, "fetch", "-q", "--no-tags", "origin", REFSPEC)
+        if callable(fetch):
+            fetch(clone)
+        else:
+            _git(clone, "remote", "get-url", "origin")
+            if fetch:
+                _git(clone, "fetch", "-q", "--no-tags", "origin", repair.REFSPEC)
         behind = int(_git(clone, "rev-list", "--count", "main..origin/main"))
         times = _git(clone, "show", "-s", "--format=%ct", "main", "origin/main").split()
         hours = max(0, int(times[1]) - int(times[0])) / 3600 if behind else 0
@@ -171,7 +178,9 @@ def load_checks() -> list[Check]:
     ]
 
 
-def run_all(clone: Path, home: Path, *, fetch: bool) -> list[Check]:
+def run_all(
+    clone: Path, home: Path, *, fetch: bool | Callable[[Path], None]
+) -> list[Check]:
     return [
         cli_check(),
         clone_check(clone, fetch=fetch),
@@ -194,15 +203,81 @@ def write(path: Path, data: dict[str, object]) -> None:
         Path(name).unlink(missing_ok=True)
 
 
+def _repair(clone: Path, home: Path, *, dry_run: bool, json_output: bool) -> int:
+    host, _ = _host()
+    admitted, _ = admission.active_count(admission.ROOT, host.accounts)
+    before = run_all(
+        clone, home, fetch=False if admitted or dry_run else repair.refresh_clone
+    )
+    hints = {check.repair for check in before if not check.ok}
+    if "install-tools" in hints:
+        hints.add("fetch-clone")
+    results = {hint: f"not repaired: {hint}" for hint in hints}
+    deferred = f"deferred: {admitted} admitted" if admitted else ""
+    if not admitted:
+        for hint, action in (
+            ("fetch-clone", repair.fetch_clone),
+            ("install-tools", repair.install_tools),
+        ):
+            if hint not in hints:
+                continue
+            if dry_run:
+                results[hint] = f"would run: {hint}"
+            elif hint != "install-tools" or results["fetch-clone"] == "repaired":
+                try:
+                    results[hint] = action(clone)
+                except TimeoutError:
+                    results[hint] = f"failed: {hint} timed out"
+                except OSError as exc:
+                    reason = str(exc)
+                    results[hint] = (
+                        reason
+                        if reason.startswith(("needs-hands:", "failed:"))
+                        else f"failed: {hint}"
+                    )
+    after = before if admitted or dry_run else run_all(clone, home, fetch=False)
+    fit = all(check.ok for check in after)
+    rows = [
+        (
+            old,
+            new,
+            results.get("fetch-clone" if old.name == "clone" else old.repair, ""),
+        )
+        for old, new in zip(before, after, strict=True)
+    ]
+    if json_output:
+        checks = [
+            {"before": asdict(old), "after": asdict(new), "repair": result}
+            for old, new, result in rows
+        ]
+        sys.stdout.write(
+            json.dumps({"fit": fit, "status": deferred, "checks": checks}) + "\n"
+        )
+    elif deferred:
+        sys.stdout.write(deferred + "\n")
+    else:
+        for old, new, result in rows:
+            first, last = ("ok" if check.ok else "FAIL" for check in (old, new))
+            row = f"{old.name:<10} {first} {old.value} -> {last} {new.value}  {result}"
+            sys.stdout.write(row.rstrip() + "\n")
+    failed = any(
+        value.startswith(("failed:", "needs-hands:")) for value in results.values()
+    )
+    return int(bool(admitted) or not fit or failed)
+
+
 def main(argv: list[str], prog: str) -> int:
     parser = argparse.ArgumentParser(prog=prog)
-    parser.add_argument("verb", choices=["check"])
+    parser.add_argument("verb", choices=["check", "repair"])
     parser.add_argument("--json", action="store_true")
-    parser.add_argument("--no-fetch", action="store_true")
+    mode = "--dry-run" if "repair" in argv else "--no-fetch"
+    parser.add_argument(mode, action="store_true")
     args = parser.parse_args(argv)
     home, start = Path.home(), time.monotonic()
     try:
         clone = Path(repo.clone_path(home, "tbhb-dev/tbhbdev"))
+        if args.verb == "repair":
+            return _repair(clone, home, dry_run=args.dry_run, json_output=args.json)
         found = run_all(clone, home, fetch=not args.no_fetch)
         report: dict[str, object] = {
             "checked_at": datetime.now(UTC).isoformat(timespec="seconds"),
