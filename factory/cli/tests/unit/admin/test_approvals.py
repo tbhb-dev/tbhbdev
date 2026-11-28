@@ -3,6 +3,7 @@
 import pytest
 
 from tbhbdev.admin.approvals import Approval, approved_decisions, rule_decisions
+from tbhbdev.admin.request import load_approvals
 
 REPOSITORY = "tbhb-dev/tbhbdev"
 RULESET_ID = 28092610
@@ -112,3 +113,52 @@ def test_empty_list_refuses_the_change() -> None:
 def test_incomplete_read(missing: str) -> None:
     current = {key: value for key, value in CURRENT.items() if key != missing}
     assert approved_decisions(PATH, current, ruleset(value=False), [APPROVAL]) == ()
+
+
+PRIVATE = "tbhb-dev/tbhbdev-private"
+PRIVATE_ID = 28093311
+PRIVATE_PATH = f"/repos/{PRIVATE}/rulesets/{PRIVATE_ID}"
+STRICT = "strict_required_status_checks_policy"
+OPEN_319 = "2026-11-28-open-319"
+
+
+def companion(*, threads: bool, strict: bool, **extra: object) -> dict[str, object]:
+    pull = {"type": "pull_request", "parameters": {THREADS: threads, **extra}}
+    checks = {"type": "required_status_checks", "parameters": {STRICT: strict}}
+    return {**ruleset(value=threads), "rules": [pull, checks]}
+
+
+PRIVATE_CURRENT = {
+    **companion(threads=True, strict=True),
+    "id": PRIVATE_ID,
+    "source": PRIVATE,
+    "source_type": "Repository",
+}
+
+
+def test_packaged_list_names_the_companion_changes() -> None:
+    expected = [
+        Approval(PRIVATE, PRIVATE_ID, rule, name, value=False, decision=OPEN_319)
+        for rule, name in [
+            ("pull_request", THREADS),
+            ("required_status_checks", STRICT),
+        ]
+    ]
+    assert [a for a in load_approvals() if a.repository == PRIVATE] == expected
+
+
+@pytest.mark.parametrize(
+    ("threads", "strict"), [(False, True), (True, False), (False, False)]
+)
+def test_companion_change(*, threads: bool, strict: bool) -> None:
+    body = companion(threads=threads, strict=strict)
+    approved = approved_decisions(PRIVATE_PATH, PRIVATE_CURRENT, body, load_approvals())
+    assert approved == (OPEN_319,)
+    current = {**PRIVATE_CURRENT, "id": RULESET_ID, "source": REPOSITORY}
+    on_monorepo = approved_decisions(PATH, current, body, load_approvals())
+    assert OPEN_319 not in on_monorepo
+
+
+def test_companion_change_with_another_parameter_is_refused() -> None:
+    body = companion(threads=False, strict=False, require_last_push_approval=False)
+    assert not approved_decisions(PRIVATE_PATH, PRIVATE_CURRENT, body, load_approvals())
