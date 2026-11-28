@@ -19,7 +19,11 @@ const (
 	review      = "pull_request_review"
 	numberSeven = `,"number":[7]`
 	bugLabel    = `,"label":["Bug"]`
+	checkRun    = "check_run"
+	checkSuite  = "check_suite"
+	workflowJob = "workflow_job"
 	workflowRun = "workflow_run"
+	ciPath      = `,"workflow_path":"ci.yml"`
 	success     = `,"conclusion":["success"]`
 )
 
@@ -34,10 +38,15 @@ func TestParse(t *testing.T) {
 
 	for _, test := range []struct{ event, filters, want string }{
 		{"push", `,"unknown":1e999`, ""},
-		{"check_run", `,"name":"CI Run"`, `,"name":"CI Run"`},
+		{checkRun, "", ""},
+		{checkSuite, "", ""},
+		{workflowRun, "", ""},
+		{workflowJob, "", ""},
+		{checkRun, `,"name":"CI Run"`, `,"name":"CI Run"`},
 		{workflowRun, `,"action":["z","a","z"]` + path, `,"action":["a","z"]` + path},
-		{"workflow_job", `,"conclusion":["success","failure","success"]`, `,"conclusion":["failure","success"]`},
-		{"check_suite", success, success},
+		{workflowRun, ciPath, ciPath},
+		{workflowJob, `,"conclusion":["success","failure","success"]`, `,"conclusion":["failure","success"]`},
+		{checkSuite, success, success},
 		{
 			issues, `,"number":[9007199254740991,7,1,7],"label":["team: Ops","Bug","Bug"]`,
 			`,"number":[1,7,9007199254740991],"label":["Bug","team: Ops"]`,
@@ -90,8 +99,6 @@ func TestParseScopeErrors(t *testing.T) {
 		`{"provider":"github","event":"push\n"}`, `{"provider":"github","repository":"org/repo\n"}`,
 		`{"provider":"github","repository":"org"}`, `{"provider":"github","event":"push"}`, `{` + scope + `}`,
 		`{"provider":"github","event":"issues","number":[7]}`, `{` + scope + `,"action":["opened"]}`,
-		githubSub("check_run", ""), githubSub("check_suite", ""), githubSub("workflow_job", ""),
-		githubSub(workflowRun, `,"workflow_path":"ci.yml"`),
 	} {
 		expectCode(t, raw, "bad_subscription")
 	}
@@ -100,13 +107,16 @@ func TestParseScopeErrors(t *testing.T) {
 func TestParseFilterErrors(t *testing.T) {
 	t.Parallel()
 
+	expectCode(t, githubSub(checkSuite, `,"name":"CI"`), "bad_subscription")
+
 	for _, test := range []struct {
 		field, event, valid string
 		invalid             []string
 	}{
 		{"action", issues, `["opened"]`, []string{`[]`, `[0]`, `["opened\n"]`, `["a","a","a","a","a","a","a","a","a"]`}},
-		{"conclusion", "check_suite", `["success"]`, []string{`["Success"]`}},
-		{"name", "check_run", `"test"`, []string{`"test\t"`, `"test\n"`}},
+		{"conclusion", checkSuite, `["success"]`, []string{`["Success"]`}},
+		{"action", workflowJob, `["in_progress"]`, []string{`["in progress"]`}},
+		{"name", checkRun, `"test"`, []string{`"test\t"`, `"test\n"`}},
 		{"workflow_path", workflowRun, `"ci.yml"`, []string{`"ci.txt\n"`, `"a b"`}},
 		{"number", issues, `[7]`, []string{`[0]`, `[-1]`, `[1.5]`, `["7"]`, `[9007199254740992]`, `[7,7,7,7,7,7,7,7,7]`}},
 		{"label", pullRequest, `["team: Ops"]`, []string{`[null]`, `[7]`, `["Bug\n"]`}},
@@ -132,15 +142,17 @@ func TestMatches(t *testing.T) {
 		event, filters, payload string
 		want                    bool
 	}{
+		{checkSuite, "", `{"action":"completed","check_suite":{"conclusion":"failure"}}`, true},
+		{checkSuite, "", `{"action":"requested","check_suite":{"conclusion":null}}`, true},
 		{workflowRun, `,"action":["completed"]`, workflow, true},
 		{workflowRun, `,"action":["created"]`, workflow, false},
 		{workflowRun, success, workflow, true},
 		{workflowRun, `,"conclusion":["failure"]`, workflow, false},
 		{workflowRun, `,"name":"CI"`, workflow, true},
 		{workflowRun, `,"name":"Release"`, workflow, false},
-		{workflowRun, `,"workflow_path":"ci.yml"`, workflow, true},
+		{workflowRun, ciPath, workflow, true},
 		{workflowRun, `,"workflow_path":"release.yml"`, workflow, false},
-		{workflowRun, `,"action":["completed"],"name":"CI","workflow_path":"ci.yml"` + success, workflow, true},
+		{workflowRun, `,"action":["completed"],"name":"CI"` + ciPath + success, workflow, true},
 		{issues, bugLabel, `{"issue":{"labels":[5,{"name":8},{"name":"docs"},{"name":"Bug"}]}}`, true},
 		{issues, bugLabel, `{"action":"opened","label":{"name":"Bug"},"issue":{"labels":[{"name":"bug"}]}}`, false},
 		{"issue_comment", numberSeven, `{"issue":{"number":7,"pull_request":{}},"pull_request":{"number":8}}`, true},
@@ -151,14 +163,9 @@ func TestMatches(t *testing.T) {
 		{review, numberSeven + bugLabel, `{"pull_request":{"number":7,"labels":[{"name":"Bug"}]}}`, true},
 		{review, numberSeven, `{"pull_request_review":{"number":7},"pull_request":{"number":1e999}}`, false},
 	} {
-		var sub filter.Subscription
-
-		err := json.Unmarshal([]byte(githubSub(test.event, test.filters)), &sub)
-		if err != nil {
-			t.Fatal(err)
-		}
-
+		sub := mustParse(t, githubSub(test.event, test.filters))
 		fields := filter.Extract(test.event, []byte(test.payload))
+
 		if got := sub.Matches("github", test.event, "ORG/Repo", fields); got != test.want {
 			t.Fatalf("match %s with %s on %s = %t, want %t", test.event, test.filters, test.payload, got, test.want)
 		}
