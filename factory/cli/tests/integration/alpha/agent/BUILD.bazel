@@ -68,6 +68,21 @@ cli_py_test(
 )
 
 cli_py_test(
+    name = "test_worktree_checkout_tools",
+    srcs = ["test_worktree_checkout_tools.py"],
+    imports = ["../../.."],
+    deps = [
+        ":conftest",
+        "//factory/cli/src/tbhbdev/alpha/agent:worktree_checkout",
+        "//factory/cli/tests:agent_host_example",
+        "//factory/cli/tests:conftest",
+        "//factory/cli/tests:fake_tool",
+        "//factory/cli/tests/integration/alpha:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
     name = "test_worktree_clone",
     srcs = ["test_worktree_clone.py"],
     imports = ["../../.."],
@@ -129,12 +144,9 @@ cli_py_test(
     imports = ["../../.."],
     deps = [
         ":conftest",
-        "//factory/cli/src/tbhbdev/alpha:repo",
         "//factory/cli/src/tbhbdev/alpha/agent:model",
         "//factory/cli/src/tbhbdev/alpha/agent:worktree_checkout",
         "//factory/cli/src/tbhbdev/alpha/agent:worktree_hooks",
-        "//factory/cli/src/tbhbdev/alpha/identity/commit:policy",
-        "//factory/cli/src/tbhbdev/alpha/install:scripts",
         "//factory/cli/tests:agent_host_example",
         "//factory/cli/tests:conftest",
         "//factory/cli/tests/integration/alpha:conftest",

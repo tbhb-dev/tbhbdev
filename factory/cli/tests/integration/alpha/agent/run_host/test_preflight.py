@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
+import shutil
 from pathlib import Path
 
 import pytest
@@ -246,6 +247,26 @@ def test_full_access_keeps_the_mise_shim_refusal(
     monkeypatch.setenv("PATH", str(directory))
     with pytest.raises(Invalid, match=f"host executable {name} is a mise shim"):
         host_preflight.resolve_harness(run, host_paths.planned_paths(run))
+
+
+def test_build_harness_prefers_the_tools_pinned_by_its_checkout(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = make_run(tmp_path)
+    paths = preparation(run).paths
+    (Path(paths.worktree) / "mise.toml").write_text('[tools]\nruff = "1.2.3"\n')
+    monkeypatch.delenv("XDG_DATA_HOME", raising=False)
+    monkeypatch.delenv("MISE_DATA_DIR", raising=False)
+    account = run.home / ".local/bin/ruff"
+    pinned = run.home / ".local/share/mise/installs/ruff/1.2.3/ruff"
+    for tool in (account, pinned):
+        tool.parent.mkdir(parents=True, exist_ok=True)
+        tool.write_text("#!/bin/sh\n")
+        tool.chmod(0o755)
+    monkeypatch.setenv("PATH", str(account.parent))
+    value, _ = host_preflight.resolve_harness(run, paths)
+    assert shutil.which("ruff", path=value.tool_path) == str(pinned)
+    assert shutil.which("ruff", path=value.env["PATH"]) == str(pinned)
 
 
 def test_full_access_is_available_behind_the_existing_gate(tmp_path: Path) -> None:
