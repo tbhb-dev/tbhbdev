@@ -6,6 +6,7 @@ import shlex
 from pathlib import PurePosixPath
 
 from tbhbdev.alpha.agent.bundle import home as bundle_home
+from tbhbdev.alpha.agent.bundle import stamp as bundle_stamp
 from tbhbdev.alpha.agent.model import (
     AgyPolicy,
     ClaudePolicy,
@@ -26,6 +27,7 @@ MACOS_LANG = "en_US.UTF-8"
 XDIST_WORKERS = "4"
 GH_CONFIG_SUBDIR = "gh"
 DOCKER_CONFIG_SUBDIR = "docker"
+STAMP_DIR_SUBDIR = "hook-builds"
 _CLAUDE_SUBAGENT_ENV = {"CLAUDE_CODE_FORK_SUBAGENT": "0"}
 
 
@@ -110,6 +112,9 @@ def environment(
         env["CODEX_HOME"] = paths.codex_home
     if paths.signing_socket is not None:
         env["SSH_AUTH_SOCK"] = paths.signing_socket
+    if paths.run_log is not None:
+        env[bundle_stamp.LOG_ENV] = paths.run_log
+        env[bundle_stamp.DIR_ENV] = resolve(paths.tmpdir, STAMP_DIR_SUBDIR)
     return env
 
 

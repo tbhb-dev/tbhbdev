@@ -81,6 +81,7 @@ cli_py_library(
         ":version",
         "//factory/cli/src/tbhbdev/admin:command",
         "//factory/cli/src/tbhbdev/alpha:command",
+        "//factory/cli/src/tbhbdev/alpha/agent/bundle:stamp",
         "//factory/cli/src/tbhbdev/analytics:command",
     ],
 )

@@ -16,6 +16,12 @@ if TYPE_CHECKING:
 USAGE = cli.usage(cli.TOOLS)
 
 
+@pytest.fixture(autouse=True)
+def clean_stamp_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("TBHBDEV_RUN_LOG", raising=False)
+    monkeypatch.delenv("TBHBDEV_RUN_STAMP_DIR", raising=False)
+
+
 def test_no_arguments_prints_usage_to_stderr_and_fails(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
@@ -139,3 +145,27 @@ def test_help_does_not_import_any_tool_modules(tmp_path: Path) -> None:
         check=False,
     )
     assert result.returncode == 0, result.stderr
+
+
+def test_main_records_build_stamp_without_changing_tool_outcome(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    log = tmp_path / "run.log"
+    monkeypatch.setenv("TBHBDEV_RUN_LOG", str(log))
+    monkeypatch.setenv("TBHBDEV_RUN_STAMP_DIR", str(tmp_path / "stamps"))
+
+    def tool(_argv: list[str], _prog: str) -> int:
+        sys.stdout.write("tool output\n")
+        return 7
+
+    monkeypatch.setitem(cli.TOOLS, "fake", tool)
+
+    assert cli.main(["fake", "arg"]) == 7
+    captured = capsys.readouterr()
+    assert captured.out == "tool output\n"
+    assert captured.err == ""
+    lines = log.read_text(encoding="utf-8").splitlines()
+    assert len(lines) == 1
+    assert lines[0].startswith("hook-build: kind=fake commit=")

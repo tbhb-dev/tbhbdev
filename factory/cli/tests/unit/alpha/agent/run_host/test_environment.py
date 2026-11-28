@@ -7,7 +7,7 @@ import pytest
 from agent_example import LINUX, MACOS, paths, settings
 from test_alpha_agent_request import BUILD
 
-from tbhbdev.alpha.agent.bundle import home
+from tbhbdev.alpha.agent.bundle import home, stamp
 from tbhbdev.alpha.agent.decisions import request
 from tbhbdev.alpha.agent.model import (
     ClaudePolicy,
@@ -90,3 +90,32 @@ def test_policy_refuses_an_account_the_host_does_not_enable() -> None:
     value = request.parse(BUILD | {"account": "other"})
     with pytest.raises(Invalid, match="isn't one of the accounts"):
         environment.build(settings(), LINUX, value, paths("other"), "/example/bin")
+
+
+@pytest.mark.parametrize("harness", Harness)
+def test_stamp_variables_are_set_only_when_run_log_is_present(harness: Harness) -> None:
+    value = request.parse(
+        BUILD
+        | {
+            "harness": harness.value,
+            "claude_profile": "primary" if harness is Harness.CLAUDE else None,
+            "reason": "task" if harness is Harness.CLAUDE else None,
+            "timeout": 900 if harness is Harness.AGY else None,
+            "unsandboxed": True,
+        }
+    )
+    run_log = "/example/state/tbhbdev/agent-runs/run1.log"
+    files = dataclasses.replace(paths("agent"), run_log=run_log)
+    policy = environment.build(settings(), LINUX, value, files, "/example/bin")
+    expected_dir = f"{files.tmpdir}/{environment.STAMP_DIR_SUBDIR}"
+    assert policy.env[stamp.LOG_ENV] == run_log
+    assert policy.env[stamp.DIR_ENV] == expected_dir
+    hooks = environment.hook_environment(policy)
+    assert hooks[stamp.LOG_ENV] == run_log
+    assert hooks[stamp.DIR_ENV] == expected_dir
+
+    without_log = environment.build(
+        settings(), LINUX, value, paths("agent"), "/example/bin"
+    )
+    assert stamp.LOG_ENV not in without_log.env
+    assert stamp.DIR_ENV not in without_log.env

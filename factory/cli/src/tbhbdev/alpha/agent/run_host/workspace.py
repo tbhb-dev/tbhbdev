@@ -43,6 +43,7 @@ def prepare_workspace(run: Run) -> Prepared:
         signing_socket=str(run.tmpdir / "ssh.sock")
         if delivery.signing is not None
         else None,
+        run_log=str(run.files.path("log")),
     )
     with worktree_errors.preparation_step("audit directory"):
         runfiles.private_dir(Path(paths.audit_dir))
