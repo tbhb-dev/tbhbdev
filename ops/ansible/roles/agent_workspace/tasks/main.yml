@@ -21,6 +21,17 @@
     quiet: true
   loop: "{{ agent_workspace_connect_endpoints }}"
 
+- name: Provide bash 5 through mise for macOS workspace accounts
+  ansible.builtin.include_tasks: macos-bash.yml
+  loop: "{{ [agent_workspace_user, 'ops'] | unique }}"
+  loop_control:
+    loop_var: agent_workspace_bash_account
+  vars:
+    agent_workspace_bash_home: >-
+      {{ agent_workspace_home if agent_workspace_bash_account == agent_workspace_user
+      else '/Users/' + agent_workspace_bash_account }}
+  when: ansible_facts.system == 'Darwin'
+
 - name: Maintain the agent workspace
   become: true
   become_user: "{{ agent_workspace_user }}"
