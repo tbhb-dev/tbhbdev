@@ -219,37 +219,16 @@ class _Sweeper:
         cands = self._bases(ew, prot)
         stopped = self._stop_ended(cands, ew, prot)
         self._remove_bases(cands, stopped)
-        self._prune_idle_bases(outputs, prot, set(cands), commands)
-
-    def _prune_idle_bases(
-        self,
-        outputs: Sequence[tuple[Path, os.stat_result]],
-        prot: set[Path],
-        handled: set[Path],
-        commands: Sequence[str],
-    ) -> None:
-        policy = sweep_bazel_bases.IdlePolicy(
+        ctx = sweep_bazel_bases.IdleContext(
+            home=self.home,
             servers=self.srvs,
             commands=commands,
             min_age_days=self.bazel_base_min_age_days,
-            now=time.time(),
+            dry_run=self.dry_run,
+            say=self._say,
+            err=self._err,
         )
-        for base, status in outputs:
-            if (res := base.resolve()) in handled:
-                continue
-            if res in prot:
-                self._say("keep bazel output", f"{base} (live run)")
-                continue
-            reason = sweep_bazel_bases.keep_reason(base, res, status, policy)
-            if reason is not None:
-                self._say("keep bazel output", f"{base} ({reason})")
-                continue
-            try:
-                if self.dry_run or bazel_cache.remove_unused_base(self.home, base):
-                    self._say("remove bazel output", f"{base} (idle)")
-                    self.outputs += 1
-            except OSError as exc:
-                self._err(f"remove bazel output {base}", exc)
+        self.outputs += sweep_bazel_bases.prune(outputs, prot, set(cands), ctx)
 
     def _remove_bases(self, cands: dict[Path, Path], stopped: set[Path]) -> None:
         for res, base in sorted(cands.items()):
