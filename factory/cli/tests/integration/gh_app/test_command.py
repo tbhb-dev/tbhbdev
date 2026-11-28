@@ -11,7 +11,7 @@ lazy from types import ModuleType
 
 import httpx2
 import pytest
-from integration.alpha.gh_app_fakes import (
+from integration.gh_app.fakes import (
     APP_VAULT,
     NOW,
     REPO,
@@ -30,14 +30,12 @@ from integration.alpha.gh_app_fakes import (
 )
 
 from tbhbdev import secrets
-from tbhbdev.alpha import (
-    gh_app_api,
-    gh_app_args,
-    gh_app_command,
-    gh_app_runtime,
-    gh_app_signing,
-    gh_app_state,
-)
+from tbhbdev.gh_app import api as gh_app_api
+from tbhbdev.gh_app import args as gh_app_args
+from tbhbdev.gh_app import command as gh_app_command
+from tbhbdev.gh_app import runtime as gh_app_runtime
+from tbhbdev.gh_app import signing as gh_app_signing
+from tbhbdev.gh_app import state as gh_app_state
 
 _disable_network = pytest.fixture(autouse=True)(block_network)
 

@@ -1,0 +1,92 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("//factory/cli:python.bzl", "cli_py_library")
+
+filegroup(
+    name = "package_files",
+    srcs = glob(
+        ["**"],
+        exclude = ["BUILD.bazel"],
+    ),
+    visibility = ["//factory/cli:__pkg__"],
+)
+
+cli_py_library(
+    name = "__init__",
+    srcs = ["__init__.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
+    name = "api",
+    srcs = ["api.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":args",
+        ":runtime",
+        ":signing",
+        "//factory/cli/src/tbhbdev:github_tls",
+        "@cli_pip//httpx2",
+    ],
+)
+
+cli_py_library(
+    name = "args",
+    srcs = ["args.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
+    name = "command",
+    srcs = ["command.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":api",
+        ":args",
+        ":runtime",
+        ":signing",
+        ":state",
+        "//factory/cli/src/tbhbdev:secrets",
+    ],
+)
+
+cli_py_library(
+    name = "runtime",
+    srcs = ["runtime.py"],
+    imports = ["../.."],
+    pyi_deps = ["@cli_pip//httpx2"],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        "//factory/cli/src/tbhbdev:secrets",
+        "//factory/cli/src/tbhbdev/alpha/agent:host_tools",
+        "//factory/cli/src/tbhbdev/alpha/agent:model",
+    ],
+)
+
+cli_py_library(
+    name = "signing",
+    srcs = ["signing.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":runtime",
+        "@cli_pip//cryptography",
+    ],
+)
+
+cli_py_library(
+    name = "state",
+    srcs = ["state.py"],
+    imports = ["../.."],
+    pyi_deps = [":api"],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":args",
+        ":runtime",
+    ],
+)

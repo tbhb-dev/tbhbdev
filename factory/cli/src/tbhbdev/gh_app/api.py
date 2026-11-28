@@ -8,14 +8,14 @@ from typing import TYPE_CHECKING
 import httpx2
 
 from tbhbdev import github_tls
-from tbhbdev.alpha.gh_app_args import split_repo
-from tbhbdev.alpha.gh_app_runtime import GhAppError
-from tbhbdev.alpha.gh_app_signing import sign_in_memory
+from tbhbdev.gh_app.args import split_repo
+from tbhbdev.gh_app.runtime import GhAppError
+from tbhbdev.gh_app.signing import sign_in_memory
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
-    from tbhbdev.alpha.gh_app_runtime import Env
+    from tbhbdev.gh_app.runtime import Env
 
 type Json = dict[str, object]
 # A run this long of token characters in a failure message may be a credential.
