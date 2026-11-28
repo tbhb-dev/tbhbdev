@@ -61,11 +61,11 @@ cli_py_library(
         ":process_group",
         ":runfiles",
         "//factory/cli/src/tbhbdev:secrets",
-        "//factory/cli/src/tbhbdev/alpha:gh_app_api",
-        "//factory/cli/src/tbhbdev/alpha:gh_app_runtime",
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:auth",
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:config",
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:repo",
+        "//factory/cli/src/tbhbdev/gh_app:api",
+        "//factory/cli/src/tbhbdev/gh_app:runtime",
         "@cli_pip//pyyaml",
     ],
 )
@@ -143,7 +143,6 @@ cli_py_library(
         ":runfiles",
         "//factory/cli/src/tbhbdev:content_review",
         "//factory/cli/src/tbhbdev:github_tls",
-        "//factory/cli/src/tbhbdev/alpha:gh_app_api",
         "//factory/cli/src/tbhbdev/alpha:review",
         "//factory/cli/src/tbhbdev/alpha:review_doc",
         "//factory/cli/src/tbhbdev/alpha:size_gate",
@@ -154,6 +153,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/alpha/identity:trailers",
         "//factory/cli/src/tbhbdev/alpha/identity/commit:grammar",
         "//factory/cli/src/tbhbdev/alpha/pull_request:frontmatter",
+        "//factory/cli/src/tbhbdev/gh_app:api",
         "@cli_pip//httpx2",
     ],
 )
@@ -394,11 +394,11 @@ cli_py_library(
         ":host_tools",
         ":model",
         ":push",
-        "//factory/cli/src/tbhbdev/alpha:gh_app_runtime",
         "//factory/cli/src/tbhbdev/alpha:pre_push_guard",
         "//factory/cli/src/tbhbdev/alpha:secret_scan",
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:repo",
         "//factory/cli/src/tbhbdev/alpha/agent/run_host:draft_pr",
+        "//factory/cli/src/tbhbdev/gh_app:runtime",
     ],
 )
 

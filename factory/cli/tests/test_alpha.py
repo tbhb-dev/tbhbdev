@@ -23,7 +23,6 @@ from tbhbdev import cli
 from tbhbdev.alpha import (
     brief,
     close,
-    gh_app_command,
     pre_push_guard,
     repo_bootstrap,
     review,
@@ -38,6 +37,7 @@ from tbhbdev.alpha.agent.run_host import dispatcher
 from tbhbdev.alpha.identity import dispatcher as identity_dispatcher
 from tbhbdev.alpha.install import command as install
 from tbhbdev.alpha.pull_request import command as pr_command
+from tbhbdev.gh_app import command as gh_app_command
 from tbhbdev.merge import command as squash_merge
 
 if TYPE_CHECKING:

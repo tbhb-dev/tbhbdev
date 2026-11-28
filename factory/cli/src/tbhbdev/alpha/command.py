@@ -97,7 +97,7 @@ COMMAND_MODULES = {
     "pr": ("tbhbdev.alpha.pull_request.command", "main"),
     "review": ("tbhbdev.alpha.review", "main"),
     "issue": ("tbhbdev.alpha.close", "main"),
-    "gh-app": ("tbhbdev.alpha.gh_app_command", "main"),
+    "gh-app": ("tbhbdev.gh_app.command", "main"),
     "repo": ("tbhbdev.alpha.repo_bootstrap", "main"),
     "host": ("tbhbdev.alpha.host.command", "main"),
     "merge": ("tbhbdev.merge.command", "main"),

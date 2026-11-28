@@ -13,8 +13,8 @@ import httpx2
 lazy import pytest
 
 from tbhbdev import secrets
-from tbhbdev.alpha import gh_app_runtime
-lazy from tbhbdev.alpha import gh_app_command
+from tbhbdev.gh_app import runtime as gh_app_runtime
+lazy from tbhbdev.gh_app import command as gh_app_command
 
 NOW = 1_800_000_000
 # The token a fake GitHub mints lives an hour past the fake clock.

@@ -28,10 +28,12 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 
 from tbhbdev import secrets
-from tbhbdev.alpha import gh_app_api, gh_app_runtime, gh_app_signing
 from tbhbdev.alpha.agent import credentials, process_group, runfiles
 from tbhbdev.alpha.agent.model import Credentials, Harness, Invalid, Profile
-from tbhbdev.alpha.gh_app_runtime import run_openssl
+from tbhbdev.gh_app import api as gh_app_api
+from tbhbdev.gh_app import runtime as gh_app_runtime
+from tbhbdev.gh_app import signing as gh_app_signing
+from tbhbdev.gh_app.runtime import run_openssl
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
