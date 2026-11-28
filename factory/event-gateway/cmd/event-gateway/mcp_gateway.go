@@ -40,24 +40,26 @@ var (
 
 func startMCPGateway(
 	ctx context.Context, subscriptions *mcpSubscriptions, notifier *notifyingTransport, logger *slog.Logger,
-) (func(context.Context, *mcp.InitializedRequest), func()) {
+) (*mcpGateway, func(context.Context, *mcp.InitializedRequest), func()) {
 	endpoint, token := os.Getenv(gatewayURLEnv), os.Getenv(gatewayTokenEnv)
 	if endpoint == "" || token == "" {
-		return nil, func() {}
+		return nil, nil, func() {}
 	}
 
+	gateway := new(mcpGateway)
 	ctx, cancel := context.WithCancel(ctx)
 
 	var worker sync.WaitGroup
 
-	return func(_ context.Context, req *mcp.InitializedRequest) {
+	return gateway, func(_ context.Context, req *mcp.InitializedRequest) {
 			worker.Go(func() {
-				err := runMCPGateway(ctx, logger, endpoint, token, subscriptions, func(event channelEvent) bool {
+				notify := func(event channelEvent) bool {
 					deliveryErr := notifier.deliverChannel(ctx, req.Session, event)
 					logger.DebugContext(ctx, "gateway notification", "delivered", deliveryErr == nil)
 
 					return deliveryErr == nil
-				}, waitGatewayRetry)
+				}
+				err := runMCPGateway(ctx, logger, endpoint, token, subscriptions, gateway, notify, waitGatewayRetry)
 				logger.DebugContext(ctx, "gateway client stopped", "failed", err != nil)
 			})
 		}, func() {
@@ -73,6 +75,7 @@ func runMCPGateway(
 	logger *slog.Logger,
 	endpoint, token string,
 	subscriptions *mcpSubscriptions,
+	gateway *mcpGateway,
 	notify func(channelEvent) bool,
 	wait func(context.Context, time.Duration) bool,
 ) error {
@@ -87,18 +90,13 @@ func runMCPGateway(
 	}
 
 	delay := gatewayRetryMin
-	ready, recovering := false, false
 
 	var deliveries gatewayDeliveries
 
 	deliveries.ids = make(map[string]struct{}, gatewayDeliveryLimit)
 	receive := func(kind websocket.MessageType, data []byte) {
-		ready = true
-
-		if recovering {
-			notify(gatewayReconnected().channelEvent())
-
-			recovering = false
+		if lostAt, at, reconnected := gateway.onReady(); reconnected {
+			notify(gatewayReconnected(lostAt, at).channelEvent())
 		}
 
 		if kind == websocket.MessageText {
@@ -117,6 +115,8 @@ func runMCPGateway(
 
 		switch {
 		case errors.Is(err, errGatewayToken):
+			gateway.onDisconnected()
+
 			return rejectGatewayToken(notify)
 		case errors.Is(err, errGatewayRedial):
 			continue
@@ -124,11 +124,10 @@ func runMCPGateway(
 			return err
 		}
 
-		if ready {
-			notify(gatewayConnectionLost().channelEvent())
+		if lostAt, wasConnected := gateway.onDisconnected(); wasConnected {
+			notify(gatewayConnectionLost(lostAt).channelEvent())
 
 			delay = gatewayRetryMin
-			ready, recovering = false, true
 		}
 
 		logger.DebugContext(ctx, "gateway retry scheduled", "delay_seconds", int(delay/time.Second))
