@@ -1,0 +1,6 @@
+{
+  "Services": {
+    "svc:temporal-frontend": {"TCP": {"7233": {"TCPForward": "temporal:7233"}}},
+    "svc:temporal-ui": {"TCP": {"443": {"TCPForward": "ui-tls:8443"}}}
+  }
+}
