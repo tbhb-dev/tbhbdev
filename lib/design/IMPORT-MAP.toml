@@ -8,9 +8,7 @@ dest = "lib/design"
 
 [copy]
 ".dependency-cruiser.cjs" = "lib/design/.dependency-cruiser.cjs"
-"BUILD.bazel" = "lib/design/BUILD.bazel"
 "biome.json" = "lib/design/biome.json"
-"dev/BUILD.bazel" = "lib/design/dev/BUILD.bazel"
 "dev/dev_test.mjs" = "lib/design/dev/dev_test.mjs"
 "dev/proxy.mjs" = "lib/design/dev/proxy.mjs"
 "dev/routing.mjs" = "lib/design/dev/routing.mjs"
@@ -24,9 +22,7 @@ dest = "lib/design"
 "packages/components/src/button.test.ts" = "lib/design/packages/components/src/button.test.ts"
 "packages/components/src/button.ts" = "lib/design/packages/components/src/button.ts"
 "packages/components/src/env.d.ts" = "lib/design/packages/components/src/env.d.ts"
-"packages/tokens-css/BUILD.bazel" = "lib/design/packages/tokens-css/BUILD.bazel"
 "packages/tokens-css/package.json" = "lib/design/packages/tokens-css/package.json"
-"packages/tokens-js/BUILD.bazel" = "lib/design/packages/tokens-js/BUILD.bazel"
 "packages/tokens-js/color-groups.mjs" = "lib/design/packages/tokens-js/color-groups.mjs"
 "packages/tokens-js/color-groups.test.mjs" = "lib/design/packages/tokens-js/color-groups.test.mjs"
 "packages/tokens-js/colors.d.ts" = "lib/design/packages/tokens-js/colors.d.ts"
@@ -38,7 +34,6 @@ dest = "lib/design"
 "packages/tokens-js/palettes.d.ts" = "lib/design/packages/tokens-js/palettes.d.ts"
 "packages/tokens-js/palettes_js.mjs" = "lib/design/packages/tokens-js/palettes_js.mjs"
 "packages/tokens-js/palettes_js.test.mjs" = "lib/design/packages/tokens-js/palettes_js.test.mjs"
-"packages/tokens/BUILD.bazel" = "lib/design/packages/tokens/BUILD.bazel"
 "packages/tokens/base/duration.tokens.json" = "lib/design/packages/tokens/base/duration.tokens.json"
 "packages/tokens/base/easing.tokens.json" = "lib/design/packages/tokens/base/easing.tokens.json"
 "packages/tokens/base/font.tokens.json" = "lib/design/packages/tokens/base/font.tokens.json"
@@ -173,17 +168,13 @@ dest = "lib/design"
 "packages/tokens/semantic/color.tokens.json" = "lib/design/packages/tokens/semantic/color.tokens.json"
 "packages/tokens/semantic/themes/tbhb.tokens.json" = "lib/design/packages/tokens/semantic/themes/tbhb.tokens.json"
 "packages/tokens/tokens.resolver.json" = "lib/design/packages/tokens/tokens.resolver.json"
-"pages/BUILD.bazel" = "lib/design/pages/BUILD.bazel"
 "pages/pages_paths_test.mjs" = "lib/design/pages/pages_paths_test.mjs"
-"pages/pages_runners_test.mjs" = "lib/design/pages/pages_runners_test.mjs"
 "pages/pages_test.mjs" = "lib/design/pages/pages_test.mjs"
-"pages/path-policy.mjs" = "lib/design/pages/path-policy.mjs"
 "pages/path_policy_test.mjs" = "lib/design/pages/path_policy_test.mjs"
 "pages/runner-policy.mjs" = "lib/design/pages/runner-policy.mjs"
 "pages/runner_policy_test.mjs" = "lib/design/pages/runner_policy_test.mjs"
 "pnpm-lock.yaml" = "lib/design/pnpm-lock.yaml"
 "pnpm-workspace.yaml" = "lib/design/pnpm-workspace.yaml"
-"site/BUILD.bazel" = "lib/design/site/BUILD.bazel"
 "site/astro.config.mjs" = "lib/design/site/astro.config.mjs"
 "site/package.json" = "lib/design/site/package.json"
 "site/src/layouts/Page.astro" = "lib/design/site/src/layouts/Page.astro"
@@ -198,7 +189,6 @@ dest = "lib/design"
 "storybook/astro/.storybook/swatch-dialog.ts" = "lib/design/storybook/astro/.storybook/swatch-dialog.ts"
 "storybook/astro/.storybook/swatch-values.test.ts" = "lib/design/storybook/astro/.storybook/swatch-values.test.ts"
 "storybook/astro/.storybook/swatch-values.ts" = "lib/design/storybook/astro/.storybook/swatch-values.ts"
-"storybook/astro/BUILD.bazel" = "lib/design/storybook/astro/BUILD.bazel"
 "storybook/astro/package.json" = "lib/design/storybook/astro/package.json"
 "storybook/astro/src/Button.astro" = "lib/design/storybook/astro/src/Button.astro"
 "storybook/astro/src/ColorScales.astro" = "lib/design/storybook/astro/src/ColorScales.astro"
@@ -216,7 +206,6 @@ dest = "lib/design"
 "storybook/html/.storybook/swatch-dialog.ts" = "lib/design/storybook/html/.storybook/swatch-dialog.ts"
 "storybook/html/.storybook/swatch-values.test.ts" = "lib/design/storybook/html/.storybook/swatch-values.test.ts"
 "storybook/html/.storybook/swatch-values.ts" = "lib/design/storybook/html/.storybook/swatch-values.ts"
-"storybook/html/BUILD.bazel" = "lib/design/storybook/html/BUILD.bazel"
 "storybook/html/package.json" = "lib/design/storybook/html/package.json"
 "storybook/html/src/button-check.ts" = "lib/design/storybook/html/src/button-check.ts"
 "storybook/html/src/button.stories.ts" = "lib/design/storybook/html/src/button.stories.ts"
@@ -231,7 +220,6 @@ dest = "lib/design"
 "storybook/react/.storybook/swatch-dialog.ts" = "lib/design/storybook/react/.storybook/swatch-dialog.ts"
 "storybook/react/.storybook/swatch-values.test.ts" = "lib/design/storybook/react/.storybook/swatch-values.test.ts"
 "storybook/react/.storybook/swatch-values.ts" = "lib/design/storybook/react/.storybook/swatch-values.ts"
-"storybook/react/BUILD.bazel" = "lib/design/storybook/react/BUILD.bazel"
 "storybook/react/package.json" = "lib/design/storybook/react/package.json"
 "storybook/react/src/Button.stories.tsx" = "lib/design/storybook/react/src/Button.stories.tsx"
 "storybook/react/src/ColorScales.stories.tsx" = "lib/design/storybook/react/src/ColorScales.stories.tsx"
@@ -247,7 +235,6 @@ dest = "lib/design"
 "storybook/web-components/.storybook/swatch-dialog.ts" = "lib/design/storybook/web-components/.storybook/swatch-dialog.ts"
 "storybook/web-components/.storybook/swatch-values.test.ts" = "lib/design/storybook/web-components/.storybook/swatch-values.test.ts"
 "storybook/web-components/.storybook/swatch-values.ts" = "lib/design/storybook/web-components/.storybook/swatch-values.ts"
-"storybook/web-components/BUILD.bazel" = "lib/design/storybook/web-components/BUILD.bazel"
 "storybook/web-components/package.json" = "lib/design/storybook/web-components/package.json"
 "storybook/web-components/src/button-check.ts" = "lib/design/storybook/web-components/src/button-check.ts"
 "storybook/web-components/src/button.stories.ts" = "lib/design/storybook/web-components/src/button.stories.ts"
@@ -264,6 +251,120 @@ dest = "lib/design"
 dest = "lib/design/README.md"
 replace = [
   ["See [AGENTS.md](AGENTS.md) for the setup and the rules.", "See the repository's `AGENTS.md` for the setup and the rules."],
+  ["This repository is the design system for tbhb.dev projects.", "This folder is the design system for tbhb.dev projects."],
+  ["See the repository's `AGENTS.md` for the setup and the rules.", "See the repository's `AGENTS.md` for the setup and the rules. The folder's dependencies stay inside `lib/`."],
+  ["Bazel runs every gate from tbhb-dev/rules: `bazelisk test //...`. The TypeScript checks arrive with the first package source.", "The TypeScript, Astro, Storybook and token checks come from `lib/rules`: `bazelisk test //lib/design/...`. The Storybook tests need a Chromium that can start, so they run in CI."],
+]
+
+[rewrite."dev/BUILD.bazel"]
+dest = "lib/design/dev/BUILD.bazel"
+replace = [
+  ["    \"/\": \"//site:dev\",\n    \"/storybook/astro/\": \"//storybook/astro:dev\",\n    \"/storybook/html/\": \"//storybook/html:dev\",\n    \"/storybook/react/\": \"//storybook/react:dev\",\n    \"/storybook/web-components/\": \"//storybook/web-components:dev\",\n", "    \"/\": \"//lib/design/site:dev\",\n    \"/storybook/astro/\": \"//lib/design/storybook/astro:dev\",\n    \"/storybook/html/\": \"//lib/design/storybook/html:dev\",\n    \"/storybook/react/\": \"//lib/design/storybook/react:dev\",\n    \"/storybook/web-components/\": \"//lib/design/storybook/web-components:dev\",\n"],
+  ["# `bazel run //dev -- --port 4300` serves every dev server behind one port.\n", "# `bazel run //lib/design/dev -- --port 4300` serves every dev server behind one port.\n"],
+  ["SOURCES = [\"//site:sources\"] + [\n    \"//storybook/{}:sources\".format(framework)\n", "SOURCES = [\"//lib/design/site:sources\"] + [\n    \"//lib/design/storybook/{}:sources\".format(framework)\n"],
+]
+
+[rewrite."packages/tokens-css/BUILD.bazel"]
+dest = "lib/design/packages/tokens-css/BUILD.bazel"
+replace = [
+  ["tokens_css(\n    name = \"css\",\n    srcs = [\"//packages/tokens\"],\n    out = \"tokens.css\",\n    prefix = \"tbhb\",\n", "tokens_css(\n    name = \"css\",\n    srcs = [\"//lib/design/packages/tokens\"],\n    out = \"tokens.css\",\n    prefix = \"tbhb\",\n"],
+  ["    out = \"tokens.css\",\n    prefix = \"tbhb\",\n    resolver = \"//packages/tokens:tokens.resolver.json\",\n)\n\n", "    out = \"tokens.css\",\n    prefix = \"tbhb\",\n    resolver = \"//lib/design/packages/tokens:tokens.resolver.json\",\n)\n\n"],
+  ["tokens_css(\n    name = \"all_css\",\n    srcs = [\"//packages/tokens\"],\n    out = \"all.css\",\n    palette = \"\",\n", "tokens_css(\n    name = \"all_css\",\n    srcs = [\"//lib/design/packages/tokens\"],\n    out = \"all.css\",\n    palette = \"\",\n"],
+  ["    palette = \"\",\n    prefix = \"tbhb\",\n    resolver = \"//packages/tokens:tokens.resolver.json\",\n)\n\n", "    palette = \"\",\n    prefix = \"tbhb\",\n    resolver = \"//lib/design/packages/tokens:tokens.resolver.json\",\n)\n\n"],
+]
+
+[rewrite."packages/tokens-js/BUILD.bazel"]
+dest = "lib/design/packages/tokens-js/BUILD.bazel"
+replace = [
+  ["    srcs = [\"//packages/tokens:palette_files\"],\n", "    srcs = [\"//lib/design/packages/tokens:palette_files\"],\n"],
+  ["        \"$(rootpaths //packages/tokens:palette_files)\",\n", "        \"$(rootpaths //lib/design/packages/tokens:palette_files)\",\n"],
+  ["    srcs = [\"//packages/tokens:color_file\"],\n", "    srcs = [\"//lib/design/packages/tokens:color_file\"],\n"],
+  ["        \"$(rootpath //packages/tokens:color_file)\",\n", "        \"$(rootpath //lib/design/packages/tokens:color_file)\",\n"],
+]
+
+[rewrite."packages/tokens/BUILD.bazel"]
+dest = "lib/design/packages/tokens/BUILD.bazel"
+replace = [
+  ["    srcs = TOKENS,\n    visibility = [\"//packages/tokens-css:__pkg__\"],\n)\n", "    srcs = TOKENS,\n    visibility = [\"//lib/design/packages/tokens-css:__pkg__\"],\n)\n"],
+  ["    srcs = [\"base/palettes/\" + f for f in radix_palette_files(SCALES) if f.endswith(\".json\")],\n    visibility = [\"//packages/tokens-js:__pkg__\"],\n)\n", "    srcs = [\"base/palettes/\" + f for f in radix_palette_files(SCALES) if f.endswith(\".json\")],\n    visibility = [\"//lib/design/packages/tokens-js:__pkg__\"],\n)\n"],
+  ["    srcs = [\"semantic/color.tokens.json\"],\n    visibility = [\"//packages/tokens-js:__pkg__\"],\n)\n", "    srcs = [\"semantic/color.tokens.json\"],\n    visibility = [\"//lib/design/packages/tokens-js:__pkg__\"],\n)\n"],
+]
+
+[rewrite."pages/BUILD.bazel"]
+dest = "lib/design/pages/BUILD.bazel"
+replace = [
+  ["load(\"@bazel_lib//lib:copy_file.bzl\", \"copy_file\")\n", ""],
+  ["\ncopy_file(\n    name = \"pages_workflow\",\n    src = \"//:.github/workflows/pages.yml\",\n    out = \"pages-workflow.yml\",\n)\n\njs_test(\n    name = \"pages_runners_test\",\n    args = [\"$(rootpath :pages_workflow)\"],\n    data = [\n        \"runner-policy.mjs\",\n        \":pages_workflow\",\n    ],\n    entry_point = \"pages_runners_test.mjs\",\n)\n", ""],
+  ["# `bazel build //pages` writes it, and the pages workflow uploads it.\n", "# `bazel build //lib/design/pages` writes it.\n"],
+  ["        \"//site:dist\",\n        \"//storybook/astro:dist\",\n        \"//storybook/html:dist\",\n        \"//storybook/react:dist\",\n        \"//storybook/web-components:dist\",\n", "        \"//lib/design/site:dist\",\n        \"//lib/design/storybook/astro:dist\",\n        \"//lib/design/storybook/html:dist\",\n        \"//lib/design/storybook/react:dist\",\n        \"//lib/design/storybook/web-components:dist\",\n"],
+  ["        \"pages/.nojekyll\": \".nojekyll\",\n        \"site/dist\": \"\",\n        \"storybook/astro/dist\": \"storybook/astro\",\n        \"storybook/html/dist\": \"storybook/html\",\n        \"storybook/react/dist\": \"storybook/react\",\n        \"storybook/web-components/dist\": \"storybook/web-components\",\n", "        \"lib/design/pages/.nojekyll\": \".nojekyll\",\n        \"lib/design/site/dist\": \"\",\n        \"lib/design/storybook/astro/dist\": \"storybook/astro\",\n        \"lib/design/storybook/html/dist\": \"storybook/html\",\n        \"lib/design/storybook/react/dist\": \"storybook/react\",\n        \"lib/design/storybook/web-components/dist\": \"storybook/web-components\",\n"],
+]
+
+[rewrite."pages/path-policy.mjs"]
+dest = "lib/design/pages/path-policy.mjs"
+replace = [
+  ["// Keep the live deployment's shell check in pages.yml in sync with these.\n", "// Keep a deployment's shell check in sync with these.\n"],
+]
+
+[rewrite."site/BUILD.bazel"]
+dest = "lib/design/site/BUILD.bazel"
+replace = [
+  ["\nload(\"@npm//:defs.bzl\", \"npm_link_all_packages\")\nload(\"@tbhb_rules//repo:defs.bzl\", \"repo_files\")\n", "\nload(\"@npm_design//:defs.bzl\", \"npm_link_all_packages\")\nload(\"@tbhb_rules//repo:defs.bzl\", \"repo_files\")\n"],
+  ["\n# The site's sources, for //dev:dev_test's copy of the workspace.\nfilegroup(\n", "\n# The site's sources, for //lib/design/dev:dev_test's copy of the workspace.\nfilegroup(\n"],
+  ["    srcs = SITE,\n    visibility = [\"//dev:__pkg__\"],\n)\n", "    srcs = SITE,\n    visibility = [\"//lib/design/dev:__pkg__\"],\n)\n"],
+  ["    node_modules = \":node_modules\",\n    strip_prefix = \"site\",\n)\n", "    node_modules = \":node_modules\",\n    strip_prefix = package_name(),\n)\n"],
+  ["\n# `bazel run //site:dev` serves the site alone; `bazel run //dev` serves it\n# with the Storybooks behind one port.\n", "\n# `bazel run //lib/design/site:dev` serves the site alone; `bazel run //lib/design/dev` serves it\n# with the Storybooks behind one port.\n"],
+  ["    node_modules = \":node_modules\",\n    visibility = [\"//dev:__pkg__\"],\n)\n", "    node_modules = \":node_modules\",\n    visibility = [\"//lib/design/dev:__pkg__\"],\n)\n"],
+]
+
+[rewrite."storybook/astro/BUILD.bazel"]
+dest = "lib/design/storybook/astro/BUILD.bazel"
+replace = [
+  ["\nload(\"@npm//:defs.bzl\", \"npm_link_all_packages\")\nload(\"@tbhb_rules//repo:defs.bzl\", \"repo_files\")\n", "\nload(\"@npm_design//:defs.bzl\", \"npm_link_all_packages\")\nload(\"@tbhb_rules//repo:defs.bzl\", \"repo_files\")\n"],
+  ["\n# This Storybook's sources, for //dev:dev_test's copy of the workspace.\nfilegroup(\n", "\n# This Storybook's sources, for //lib/design/dev:dev_test's copy of the workspace.\nfilegroup(\n"],
+  ["    srcs = SRCS,\n    visibility = [\"//dev:__pkg__\"],\n)\n", "    srcs = SRCS,\n    visibility = [\"//lib/design/dev:__pkg__\"],\n)\n"],
+  ["    node_modules = \":node_modules\",\n    visibility = [\"//pages:__pkg__\"],\n)\n", "    node_modules = \":node_modules\",\n    visibility = [\"//lib/design/pages:__pkg__\"],\n)\n"],
+  ["\n# `bazel run //storybook/astro:dev` serves this Storybook alone; `bazel run\n# //dev` serves it at /storybook/astro/ beside the site.\nstorybook_dev(\n", "\n# `bazel run //lib/design/storybook/astro:dev` serves this Storybook alone; `bazel run\n# //lib/design/dev` serves it at /storybook/astro/ beside the site.\nstorybook_dev(\n"],
+  ["    node_modules = \":node_modules\",\n    visibility = [\"//dev:__pkg__\"],\n)\n", "    node_modules = \":node_modules\",\n    visibility = [\"//lib/design/dev:__pkg__\"],\n)\n"],
+]
+
+[rewrite."storybook/html/BUILD.bazel"]
+dest = "lib/design/storybook/html/BUILD.bazel"
+replace = [
+  ["\nload(\"@npm//:defs.bzl\", \"npm_link_all_packages\")\nload(\"@tbhb_rules//repo:defs.bzl\", \"repo_files\")\n", "\nload(\"@npm_design//:defs.bzl\", \"npm_link_all_packages\")\nload(\"@tbhb_rules//repo:defs.bzl\", \"repo_files\")\n"],
+  ["\n# This Storybook's sources, for //dev:dev_test's copy of the workspace.\nfilegroup(\n", "\n# This Storybook's sources, for //lib/design/dev:dev_test's copy of the workspace.\nfilegroup(\n"],
+  ["    srcs = SRCS,\n    visibility = [\"//dev:__pkg__\"],\n)\n", "    srcs = SRCS,\n    visibility = [\"//lib/design/dev:__pkg__\"],\n)\n"],
+  ["    node_modules = \":node_modules\",\n    visibility = [\"//pages:__pkg__\"],\n)\n", "    node_modules = \":node_modules\",\n    visibility = [\"//lib/design/pages:__pkg__\"],\n)\n"],
+  ["\n# `bazel run //storybook/html:dev` serves this Storybook alone; `bazel run\n# //dev` serves it at /storybook/html/ beside the site.\nstorybook_dev(\n", "\n# `bazel run //lib/design/storybook/html:dev` serves this Storybook alone; `bazel run\n# //lib/design/dev` serves it at /storybook/html/ beside the site.\nstorybook_dev(\n"],
+  ["    node_modules = \":node_modules\",\n    visibility = [\"//dev:__pkg__\"],\n)\n", "    node_modules = \":node_modules\",\n    visibility = [\"//lib/design/dev:__pkg__\"],\n)\n"],
+]
+
+[rewrite."storybook/react/BUILD.bazel"]
+dest = "lib/design/storybook/react/BUILD.bazel"
+replace = [
+  ["\nload(\"@npm//:defs.bzl\", \"npm_link_all_packages\")\nload(\"@tbhb_rules//repo:defs.bzl\", \"repo_files\")\n", "\nload(\"@npm_design//:defs.bzl\", \"npm_link_all_packages\")\nload(\"@tbhb_rules//repo:defs.bzl\", \"repo_files\")\n"],
+  ["\n# This Storybook's sources, for //dev:dev_test's copy of the workspace.\nfilegroup(\n", "\n# This Storybook's sources, for //lib/design/dev:dev_test's copy of the workspace.\nfilegroup(\n"],
+  ["    srcs = SRCS,\n    visibility = [\"//dev:__pkg__\"],\n)\n", "    srcs = SRCS,\n    visibility = [\"//lib/design/dev:__pkg__\"],\n)\n"],
+  ["    node_modules = \":node_modules\",\n    visibility = [\"//pages:__pkg__\"],\n)\n", "    node_modules = \":node_modules\",\n    visibility = [\"//lib/design/pages:__pkg__\"],\n)\n"],
+  ["\n# `bazel run //storybook/react:dev` serves this Storybook alone; `bazel run\n# //dev` serves it at /storybook/react/ beside the site.\nstorybook_dev(\n", "\n# `bazel run //lib/design/storybook/react:dev` serves this Storybook alone; `bazel run\n# //lib/design/dev` serves it at /storybook/react/ beside the site.\nstorybook_dev(\n"],
+  ["    node_modules = \":node_modules\",\n    visibility = [\"//dev:__pkg__\"],\n)\n", "    node_modules = \":node_modules\",\n    visibility = [\"//lib/design/dev:__pkg__\"],\n)\n"],
+]
+
+[rewrite."storybook/web-components/BUILD.bazel"]
+dest = "lib/design/storybook/web-components/BUILD.bazel"
+replace = [
+  ["\nload(\"@npm//:defs.bzl\", \"npm_link_all_packages\")\nload(\"@tbhb_rules//repo:defs.bzl\", \"repo_files\")\n", "\nload(\"@npm_design//:defs.bzl\", \"npm_link_all_packages\")\nload(\"@tbhb_rules//repo:defs.bzl\", \"repo_files\")\n"],
+  ["\n# This Storybook's sources, for //dev:dev_test's copy of the workspace.\nfilegroup(\n", "\n# This Storybook's sources, for //lib/design/dev:dev_test's copy of the workspace.\nfilegroup(\n"],
+  ["    srcs = SRCS,\n    visibility = [\"//dev:__pkg__\"],\n)\n", "    srcs = SRCS,\n    visibility = [\"//lib/design/dev:__pkg__\"],\n)\n"],
+  ["    node_modules = \":node_modules\",\n    visibility = [\"//pages:__pkg__\"],\n)\n", "    node_modules = \":node_modules\",\n    visibility = [\"//lib/design/pages:__pkg__\"],\n)\n"],
+  ["\n# `bazel run //storybook/web-components:dev` serves this Storybook alone; `bazel run\n# //dev` serves it at /storybook/web-components/ beside the site.\nstorybook_dev(\n", "\n# `bazel run //lib/design/storybook/web-components:dev` serves this Storybook alone; `bazel run\n# //lib/design/dev` serves it at /storybook/web-components/ beside the site.\nstorybook_dev(\n"],
+  ["    node_modules = \":node_modules\",\n    visibility = [\"//dev:__pkg__\"],\n)\n", "    node_modules = \":node_modules\",\n    visibility = [\"//lib/design/dev:__pkg__\"],\n)\n"],
+]
+
+[rewrite."BUILD.bazel"]
+dest = "lib/design/BUILD.bazel"
+replace = [
+  ["# SPDX-License-Identifier: Apache-2.0\n# Copyright Tony Burns\n\nload(\"@bazel_env.bzl\", \"bazel_env\")\nload(\"@bazelrc-preset.bzl\", \"bazelrc_preset\")\nload(\"@buildifier_prebuilt//:rules.bzl\", \"buildifier\", \"buildifier_test\")\nload(\"@npm//:defs.bzl\", \"npm_link_all_packages\")\nload(\"@tbhb_rules//format:defs.bzl\", \"format\", \"format_test\")\nload(\n    \"@tbhb_rules//lint:defs.bzl\",\n    \"actionlint_test\",\n    \"codeowners_test\",\n    \"cspell_test\",\n    \"editorconfig_checker_test\",\n    \"gitleaks_history\",\n    \"gitleaks_test\",\n    \"reuse_test\",\n    \"rumdl_test\",\n    \"ryl_test\",\n    \"shellcheck_test\",\n    \"shfmt_test\",\n    \"tombi_test\",\n    \"vale_sync\",\n    \"vale_test\",\n    \"zizmor_test\",\n)\nload(\"@tbhb_rules//repo:defs.bzl\", \"repo_files\", \"repo_layout_test\")\nload(\"@tbhb_rules//testing:defs.bzl\", \"expect_failure_test\")\nload(\n    \"@tbhb_rules_typescript//:defs.bzl\",\n    \"biome_test\",\n    \"depcruise_test\",\n    \"eslint_test\",\n    \"knip_test\",\n    \"stryker_test\",\n    \"tsc_test\",\n    \"vitest_test\",\n)\n\n# Every file of the repository, for the whole-tree checks below. Ignored\n# directories are listed in REPO.bazel; these are the gitignored files that\n# can sit at the root of a working checkout.\nrepo_files(\n    exclude = [\n        \".DS_Store\",\n        \"**/.DS_Store\",\n        \".bazelrc.user\",\n        \".coverage*\",\n        \".env*\",\n        \".github/PULL_REQUEST_DRAFT.md\",\n        \"coverage.*\",\n        \"mise.local.toml\",\n    ],\n)\n\n# The workspace's npm store. rules_js keeps every package of the lock here,\n# and each package's own npm_link_all_packages links from it.\nnpm_link_all_packages(name = \"node_modules\")\n\nexports_files([\".github/workflows/pages.yml\"])\n\n# The TypeScript gates check the repository, with the workspace libraries\n# linked alongside the tools supplied by tbhb_rules_typescript.\nTYPESCRIPT_NODE_MODULES = [\n    \":node_modules\",\n    \"//site:node_modules\",\n    \"//storybook/astro:node_modules\",\n    \"//storybook/html:node_modules\",\n    \"//storybook/react:node_modules\",\n    \"//storybook/web-components:node_modules\",\n]\n\ntsc_test(\n    name = \"tsc_test\",\n    srcs = [\":repo_files\"],\n    node_modules = TYPESCRIPT_NODE_MODULES,\n)\n\nbiome_test(\n    name = \"biome_test\",\n    srcs = [\":repo_files\"],\n)\n\neslint_test(\n    name = \"eslint_test\",\n    srcs = [\":repo_files\"],\n    node_modules = TYPESCRIPT_NODE_MODULES,\n)\n\nknip_test(\n    name = \"knip_test\",\n    srcs = [\":repo_files\"],\n    node_modules = TYPESCRIPT_NODE_MODULES,\n)\n\ndepcruise_test(\n    name = \"depcruise_test\",\n    srcs = [\":repo_files\"],\n    dirs = [\n        \"dev\",\n        \"packages\",\n        \"pages\",\n        \"site\",\n        \"storybook\",\n    ],\n    node_modules = TYPESCRIPT_NODE_MODULES,\n)\n\nvitest_test(\n    name = \"vitest_test\",\n    srcs = [\":repo_files\"],\n    node_modules = TYPESCRIPT_NODE_MODULES,\n)\n\nstryker_test(\n    name = \"stryker_test\",\n    srcs = [\":repo_files\"],\n    node_modules = TYPESCRIPT_NODE_MODULES,\n    tags = [\"cpu:2\"],\n)\n\n# Generates preset.bazelrc, which .bazelrc imports. The content depends on the\n# Bazel version that runs the generator; the committed copy matches\n# .bazelversion, and `preset.update_test` fails when it is stale.\nbazelrc_preset(\n    name = \"preset\",\n)\n\n# buildifier: `//:buildifier` formats and applies lint fixes in place,\n# `//:buildifier.check` fails on any formatting or lint difference, and the\n# test below makes `bazel test //...` fail on the same findings. Every\n# available warning is on. `bazel-*` convenience symlinks, agent worktrees,\n# and the Python and tool caches hold no Starlark that this repository owns.\nBUILDIFIER_EXCLUDES = [\n    \"./.git/*\",\n    \"./.venv/*\",\n    \"./.mise/*\",\n    \"./bazel-*\",\n    \"./.bazel-*\",\n    \"./.worktrees/*\",\n    \"./tmp/*\",\n]\n\nbuildifier(\n    name = \"buildifier\",\n    exclude_patterns = BUILDIFIER_EXCLUDES,\n    lint_mode = \"fix\",\n    lint_warnings = [\"all\"],\n    mode = \"fix\",\n)\n\nbuildifier(\n    name = \"buildifier.check\",\n    exclude_patterns = BUILDIFIER_EXCLUDES,\n    lint_mode = \"warn\",\n    lint_warnings = [\"all\"],\n    mode = \"diff\",\n)\n\nbuildifier_test(\n    name = \"buildifier_test\",\n    exclude_patterns = BUILDIFIER_EXCLUDES,\n    lint_mode = \"warn\",\n    lint_warnings = [\"all\"],\n    no_sandbox = True,\n    workspace = \"//:MODULE.bazel\",\n)\n\n# The repository's shape. Only these top-level directories may exist; add a\n# new one here in the change that first uses it.\nrepo_layout_test(\n    name = \"repo_layout_test\",\n    srcs = [\":repo_files\"],\n    top_level_dirs = [\n        \".claude\",\n        \".codex\",\n        \".github\",\n        \".vale\",\n        \"LICENSES\",\n        \"dev\",\n        \"packages\",\n        \"pages\",\n        \"site\",\n        \"storybook\",\n    ],\n)\n\n# Scans the git history: `bazel run //:gitleaks_history`, which CI runs.\n# The working tree is //:gitleaks_test's job.\ngitleaks_history(\n    name = \"gitleaks_history\",\n    config = \".gitleaks.toml\",\n)\n\n# This repository's gates, from @tbhb_rules. Each one checks the whole tree.\ngitleaks_test(\n    name = \"gitleaks_test\",\n    srcs = [\":repo_files\"],\n    config = \".gitleaks.toml\",\n)\n\nreuse_test(\n    name = \"reuse_test\",\n    srcs = [\":repo_files\"],\n)\n\nryl_test(\n    name = \"ryl_test\",\n    srcs = [\":repo_files\"],\n    config = \".ryl.toml\",\n)\n\ntombi_test(\n    name = \"tombi_test\",\n    srcs = [\":repo_files\"],\n    config = \"tombi.toml\",\n)\n\nrumdl_test(\n    name = \"rumdl_test\",\n    srcs = [\":repo_files\"],\n    config = \".rumdl.toml\",\n)\n\neditorconfig_checker_test(\n    name = \"editorconfig_checker_test\",\n    srcs = [\":repo_files\"],\n    config = \".editorconfig-checker.json\",\n)\n\nactionlint_test(\n    name = \"actionlint_test\",\n    srcs = [\":repo_files\"],\n)\n\nzizmor_test(\n    name = \"zizmor_test\",\n    srcs = [\":repo_files\"],\n    config = \".github/zizmor.yml\",\n)\n\n# Shell scripts are selected by extension and by shebang. shfmt reads its\n# style from .editorconfig.\nshellcheck_test(\n    name = \"shellcheck_test\",\n    srcs = [\":repo_files\"],\n)\n\nshfmt_test(\n    name = \"shfmt_test\",\n    srcs = [\":repo_files\"],\n)\n\ncodeowners_test(\n    name = \"codeowners_test\",\n    srcs = [\":repo_files\"],\n)\n\ncspell_test(\n    name = \"cspell_test\",\n    srcs = [\":repo_files\"],\n    config = \".cspell.jsonc\",\n    data = [\".cspell-words.txt\"],\n)\n\n# The packages .vale.ini lists, pinned in MODULE.bazel, in the config's\n# order. `bazel run //:vale_sync` writes them into .vale/ for editors.\nVALE_PACKAGES = {\n    \"Google\": \"@vale_google//file\",\n    \"ai-tells\": \"@vale_ai_tells//file\",\n    \"ai-tells-experimental\": \"@vale_ai_tells_experimental//file\",\n    \"proselint\": \"@vale_proselint//file\",\n    \"write-good\": \"@vale_write_good//file\",\n}\n\nvale_test(\n    name = \"vale_test\",\n    srcs = [\":repo_files\"],\n    config = \".vale.ini\",\n    packages = VALE_PACKAGES,\n)\n\nvale_sync(\n    name = \"vale_sync\",\n    config = \".vale.ini\",\n    packages = VALE_PACKAGES,\n)\n\n# Formatting: `bazel run //:format` rewrites, `bazel run //:format.check`\n# checks the working tree, and format_test is the cached check in `bazel\n# test //...`.\nFORMATTERS = [\n    \"@tbhb_rules//format:buildifier\",\n    \"@tbhb_rules//format:rumdl\",\n    \"@tbhb_rules//format:ryl\",\n    \"@tbhb_rules//format:shfmt\",\n    \"@tbhb_rules//format:tombi\",\n]\n\n# Test fixtures hold deliberately malformed files, which no formatter may\n# fix.\nFORMAT_EXCLUDE = [\n    \"*/testdata/*\",\n]\n\nformat(\n    name = \"format\",\n    exclude = FORMAT_EXCLUDE,\n    formatters = FORMATTERS,\n)\n\nformat_test(\n    name = \"format_test\",\n    srcs = [\":repo_files\"],\n    exclude = FORMAT_EXCLUDE,\n    formatters = FORMATTERS,\n)\n\n# Proof that the public-ipv4 rule in .gitleaks.toml fires, and that it leaves\n# non-public ranges alone. The addresses are assembled at build time, so no\n# public literal sits in a tracked file.\ngenrule(\n    name = \"planted_public_ipv4\",\n    outs = [\"proofs/public_ipv4/hosts.txt\"],\n    cmd = \"printf 'resolver %s.%s.%s.%s\\\\n' 8 8 4 4 > $@\",\n)\n\ngitleaks_test(\n    name = \"proof_public_ipv4\",\n    srcs = [\n        \".gitleaks.toml\",\n        \":planted_public_ipv4\",\n    ],\n    config = \".gitleaks.toml\",\n    tags = [\"manual\"],\n)\n\nexpect_failure_test(\n    name = \"public_ipv4_is_found\",\n    pattern = \"public-ipv4\",\n    test = \":proof_public_ipv4\",\n)\n\ngenrule(\n    name = \"planted_private_ipv4\",\n    outs = [\"proofs/private_ipv4/hosts.txt\"],\n    cmd = \"printf '%s\\\\n' 10.0.0.1 100.64.0.1 127.0.0.1 169.254.0.1 172.16.0.1 192.168.1.1 192.0.2.1 198.51.100.1 203.0.113.1 255.255.255.255 v1.2.3.4 > $@\",\n)\n\ngitleaks_test(\n    name = \"private_ipv4_is_allowed\",\n    srcs = [\n        \".gitleaks.toml\",\n        \":planted_private_ipv4\",\n    ],\n    config = \".gitleaks.toml\",\n)\n\n# `bazel run //:bazel_env` puts shims for the Bazel-pinned tools in\n# .bazel_env/bin, which mise adds to PATH. Git hooks call them directly, so\n# a commit never waits on the Bazel server.\nbazel_env(\n    name = \"bazel_env\",\n    tools = {\n        \"actionlint\": \"@tbhb_rules_actionlint//:actionlint\",\n        \"buildifier\": \"@buildifier_prebuilt//:buildifier\",\n        \"cog\": \"@tbhb_rules_cog//:cog\",\n        # The cspell_test pin, for `tbhbdev alpha pr`'s draft lint.\n        \"cspell\": \"@tbhb_rules//lint/private/cspell\",\n        \"editorconfig-checker\": \"@tbhb_rules_editorconfig_checker//:editorconfig-checker\",\n        \"gitleaks\": \"@tbhb_rules//lint:gitleaks\",\n        \"rumdl\": \"@tbhb_rules_rumdl//:rumdl\",\n        \"ryl\": \"@tbhb_rules_ryl//:ryl\",\n        \"shellcheck\": \"@tbhb_rules_shellcheck//:shellcheck\",\n        \"shfmt\": \"@tbhb_rules_shfmt//:shfmt\",\n        \"tombi\": \"@tbhb_rules_tombi//:tombi\",\n        \"vale\": \"@tbhb_rules_vale//:vale\",\n        \"zizmor\": \"@tbhb_rules_zizmor//:zizmor\",\n    },\n)\n", "# SPDX-License-Identifier: Apache-2.0\n# Copyright Tony Burns\n\nload(\"@npm_design//:defs.bzl\", \"npm_link_all_packages\")\nload(\"@tbhb_rules//repo:defs.bzl\", \"repo_files\")\nload(\n    \"@tbhb_rules_typescript//:defs.bzl\",\n    \"biome_test\",\n    \"depcruise_test\",\n    \"eslint_test\",\n    \"knip_test\",\n    \"stryker_test\",\n    \"tsc_test\",\n    \"vitest_test\",\n)\n\nrepo_files()\n\n# The workspace's npm store. rules_js keeps every package of the lock here,\n# and each package's own npm_link_all_packages links from it.\nnpm_link_all_packages(name = \"node_modules\")\n\n# npm_translate_lock in MODULE.bazel reads these.\nexports_files([\n    \"package.json\",\n    \"pnpm-workspace.yaml\",\n])\n\n# The TypeScript gates check the workspace, with its libraries linked\n# alongside the tools supplied by tbhb_rules_typescript.\nTYPESCRIPT_NODE_MODULES = [\n    \":node_modules\",\n    \"//lib/design/site:node_modules\",\n    \"//lib/design/storybook/astro:node_modules\",\n    \"//lib/design/storybook/html:node_modules\",\n    \"//lib/design/storybook/react:node_modules\",\n    \"//lib/design/storybook/web-components:node_modules\",\n]\n\ntsc_test(\n    name = \"tsc_test\",\n    srcs = [\":repo_files\"],\n    node_modules = TYPESCRIPT_NODE_MODULES,\n    strip_prefix = package_name(),\n)\n\nbiome_test(\n    name = \"biome_test\",\n    srcs = [\":repo_files\"],\n    strip_prefix = package_name(),\n)\n\neslint_test(\n    name = \"eslint_test\",\n    srcs = [\":repo_files\"],\n    node_modules = TYPESCRIPT_NODE_MODULES,\n    strip_prefix = package_name(),\n)\n\nknip_test(\n    name = \"knip_test\",\n    srcs = [\":repo_files\"],\n    node_modules = TYPESCRIPT_NODE_MODULES,\n    strip_prefix = package_name(),\n)\n\ndepcruise_test(\n    name = \"depcruise_test\",\n    srcs = [\":repo_files\"],\n    dirs = [\n        \"dev\",\n        \"packages\",\n        \"pages\",\n        \"site\",\n        \"storybook\",\n    ],\n    node_modules = TYPESCRIPT_NODE_MODULES,\n    strip_prefix = package_name(),\n)\n\nvitest_test(\n    name = \"vitest_test\",\n    srcs = [\":repo_files\"],\n    node_modules = TYPESCRIPT_NODE_MODULES,\n    strip_prefix = package_name(),\n)\n\nstryker_test(\n    name = \"stryker_test\",\n    srcs = [\":repo_files\"],\n    node_modules = TYPESCRIPT_NODE_MODULES,\n    strip_prefix = package_name(),\n    tags = [\"cpu:2\"],\n)\n"],
 ]
 
 [drop]
@@ -317,3 +418,4 @@ LICENSE = "root configuration (LICENSE)"
 "preset.bazelrc" = "root configuration (preset.bazelrc)"
 "size-check.sh" = "root configuration (size-check.sh); the old repository's own file-size gate script"
 "tombi.toml" = "root configuration (tombi.toml)"
+"pages/pages_runners_test.mjs" = "reads the Pages workflow, which isn't imported"
