@@ -5,7 +5,6 @@ import re
 from pathlib import Path
 from typing import cast
 
-import pytest
 import yaml
 
 from repo.private.tier0_approval import tier2_map
@@ -54,26 +53,62 @@ def test_tier2_paths_come_from_the_map_only() -> None:
     assert env["TIER2_PATHS"].startswith("${{ steps.")
 
 
-def test_mode_is_the_evaluate_literal() -> None:
+def test_mode_is_the_enforce_literal() -> None:
     step = step_named("DENY_PATHS=")
-    assert cast("dict[str, str]", step["env"])["MODE"] == "evaluate"
+    assert cast("dict[str, str]", step["env"])["MODE"] == "enforce"
     assert "inputs." not in TEXT
     assert "vars." not in TEXT
 
 
-@pytest.mark.parametrize(
-    "forbidden",
-    [
-        "gh pr review",
-        "--approve",
-        "enqueue",
-        "merge",
-        "secrets.",
-        "environment:",
-    ],
-)
-def test_the_workflow_only_reports(forbidden: str) -> None:
-    assert forbidden not in TEXT.lower()
+def test_the_app_token_comes_from_the_approver_secrets() -> None:
+    (mint,) = (s for s in steps() if "create-github-app-token" in str(s.get("uses")))
+    options = cast("dict[str, str]", mint["with"])
+    assert options["client-id"] == "${{ secrets.PIN_APPROVER_CLIENT_ID }}"
+    assert options["private-key"] == "${{ secrets.PIN_APPROVER_PRIVATE_KEY }}"
+    permissions = {k: v for k, v in options.items() if k.startswith("permission-")}
+    assert permissions == {"permission-pull-requests": "write"}
+    assert sorted(set(re.findall(r"secrets\.(\w+)", TEXT))) == [
+        "PIN_APPROVER_CLIENT_ID",
+        "PIN_APPROVER_PRIVATE_KEY",
+    ]
+
+
+def credentials(step: Step) -> dict[str, str]:
+    env = cast("dict[str, str]", step["env"])
+    return {k: v for k, v in env.items() if k.endswith("TOKEN")}
+
+
+def test_only_the_approval_step_gets_the_app_token() -> None:
+    output = "steps.app.outputs.token"
+    holders = [s for s in steps() if output in str(s)]
+    assert holders == [step_named("DENY_PATHS=")]
+    assert credentials(holders[0]) == {
+        "GH_TOKEN": "${{ " + output + " }}",
+        "ACTIONS_TOKEN": "${{ github.token }}",
+    }
+    assert TEXT.count(output) == 1
+
+
+def test_the_queue_step_follows_an_approve_decision_with_the_job_token() -> None:
+    step = step_named("gh pr merge")
+    assert step["if"] == "steps.decision.outputs.decision == 'approve'"
+    assert credentials(step) == {"GH_TOKEN": "${{ github.token }}"}
+    run = str(step["run"])
+    assert '--match-head-commit "$HEAD_SHA"' in run
+    assert "--auto" in run
+    assert steps().index(step) == steps().index(step_named("DENY_PATHS=")) + 1
+    # Neither the module nor any other step merges or reviews through the CLI.
+    assert [s for s in steps() if "gh pr merge" in str(s.get("run", ""))] == [step]
+    assert "gh pr review" not in TEXT
+    assert "--approve" not in TEXT
+
+
+def test_the_jobs_run_only_for_the_default_branch_workflow_run() -> None:
+    for job in jobs().values():
+        condition = str(job["if"])
+        assert "github.event.workflow_run.event == 'pull_request'" in condition
+        assert "github.event.repository.default_branch" in condition
+        assert "github.ref" in condition
 
 
 def test_the_trigger_is_workflow_run_alone() -> None:
@@ -83,13 +118,15 @@ def test_the_trigger_is_workflow_run_alone() -> None:
     assert "pull_request" not in TEXT.replace("'pull_request'", "")
 
 
-def test_job_permissions_are_read_only() -> None:
+def test_job_permissions_are_the_least_that_queue_needs() -> None:
     assert WORKFLOW["permissions"] == {}
     for job in jobs().values():
-        permissions = cast("dict[str, str]", job["permissions"])
-        assert permissions
-        assert set(permissions.values()) == {"read"}
-    assert "write" not in TEXT
+        assert job["permissions"] == {
+            "actions": "read",
+            "checks": "read",
+            "contents": "write",
+            "pull-requests": "write",
+        }
 
 
 def test_no_step_checks_out_the_pull_request() -> None:
@@ -102,5 +139,5 @@ def test_no_step_checks_out_the_pull_request() -> None:
         assert options["persist-credentials"] is False
         assert "ref" not in options
         assert "repository" not in options
-    assert "head_sha" not in TEXT
-    assert "head_branch" not in TEXT
+    assert "workflow_run.head_sha" not in TEXT
+    assert "workflow_run.head_branch" not in TEXT
