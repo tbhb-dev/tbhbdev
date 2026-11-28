@@ -25,8 +25,9 @@ from typing import TYPE_CHECKING, Literal
 import httpx2
 
 from tbhbdev import secrets
-from tbhbdev.alpha import gh_app_api, gh_app_runtime
-lazy from tbhbdev.alpha.gh_app_api import Minted
+from tbhbdev.gh_app import api as gh_app_api
+from tbhbdev.gh_app import runtime as gh_app_runtime
+lazy from tbhbdev.gh_app.api import Minted
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence

@@ -23,7 +23,7 @@ from agent_host_example import (
 from fake_tool import pythonpath, write_fake
 
 from tbhbdev import secrets
-from tbhbdev.alpha import gh_app_api, pre_push_guard, run_stop_hook
+from tbhbdev.alpha import pre_push_guard, run_stop_hook
 from tbhbdev.alpha.agent import (
     credentials,
     gh_refresh,
@@ -36,6 +36,7 @@ from tbhbdev.alpha.agent import (
     worktree_mirror,
 )
 from tbhbdev.alpha.agent.model import Invalid
+from tbhbdev.gh_app import api as gh_app_api
 
 URL = "https://github.com/tbhb-dev/example-repo.git"
 

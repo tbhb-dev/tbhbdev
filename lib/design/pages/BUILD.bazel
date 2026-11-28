@@ -1,0 +1,74 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@aspect_rules_js//js:defs.bzl", "js_test")
+load("@bazel_lib//lib:copy_to_directory.bzl", "copy_to_directory")
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+
+# This package's files, chained into //:repo_files for the whole-tree checks.
+repo_files()
+
+js_test(
+    name = "runner_policy_test",
+    data = [
+        "runner-policy.mjs",
+    ],
+    entry_point = "runner_policy_test.mjs",
+)
+
+# GitHub Pages runs Jekyll over an artifact without this file, and Jekyll
+# drops the directories whose names start with an underscore, such as
+# Astro's _astro/.
+write_file(
+    name = "nojekyll",
+    out = ".nojekyll",
+    content = [],
+)
+
+# The whole of design.tbhb.dev as GitHub Pages serves it: the Astro site at
+# the root, each Storybook under /storybook/<framework>/, and .nojekyll.
+# `bazel build //lib/design/pages` writes it.
+copy_to_directory(
+    name = "pages",
+    srcs = [
+        ":nojekyll",
+        "//lib/design/site:dist",
+        "//lib/design/storybook/astro:dist",
+        "//lib/design/storybook/html:dist",
+        "//lib/design/storybook/react:dist",
+        "//lib/design/storybook/web-components:dist",
+    ],
+    replace_prefixes = {
+        "lib/design/pages/.nojekyll": ".nojekyll",
+        "lib/design/site/dist": "",
+        "lib/design/storybook/astro/dist": "storybook/astro",
+        "lib/design/storybook/html/dist": "storybook/html",
+        "lib/design/storybook/react/dist": "storybook/react",
+        "lib/design/storybook/web-components/dist": "storybook/web-components",
+    },
+)
+
+# The artifact holds the site's index page and .nojekyll at its root.
+js_test(
+    name = "pages_test",
+    args = ["$(rootpath :pages)"],
+    data = [":pages"],
+    entry_point = "pages_test.mjs",
+)
+
+js_test(
+    name = "pages_paths_test",
+    args = ["$(rootpath :pages)"],
+    data = [
+        "path-policy.mjs",
+        ":pages",
+    ],
+    entry_point = "pages_paths_test.mjs",
+)
+
+js_test(
+    name = "path_policy_test",
+    data = ["path-policy.mjs"],
+    entry_point = "path_policy_test.mjs",
+)

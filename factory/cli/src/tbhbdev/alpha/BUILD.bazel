@@ -54,10 +54,10 @@ cli_py_library(
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        ":gh_app_runtime",
         ":repo",
         "//factory/cli/src/tbhbdev:userconfig",
         "//factory/cli/src/tbhbdev/alpha/guard/gh_poll:decision",
+        "//factory/cli/src/tbhbdev/gh_app:runtime",
         "//factory/cli/src/tbhbdev/identity:storage",
         "//factory/cli/src/tbhbdev/identity/commit:policy",
     ],
@@ -167,9 +167,9 @@ cli_py_library(
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        ":gh_app_api",
-        ":gh_app_runtime",
         "//factory/cli/src/tbhbdev:secrets",
+        "//factory/cli/src/tbhbdev/gh_app:api",
+        "//factory/cli/src/tbhbdev/gh_app:runtime",
         "@cli_pip//httpx2",
     ],
 )
@@ -259,7 +259,6 @@ cli_py_library(
     deps = [
         ":brief",
         ":close",
-        ":gh_app_command",
         ":gh_shim",
         ":pre_push_guard",
         ":repo_bootstrap",
@@ -279,6 +278,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/alpha/guard/op:command",
         "//factory/cli/src/tbhbdev/alpha/guard/scripts:command",
         "//factory/cli/src/tbhbdev/alpha/host:command",
+        "//factory/cli/src/tbhbdev/gh_app:command",
         "//factory/cli/src/tbhbdev/identity:dispatcher",
         "//factory/cli/src/tbhbdev/install:command",
         "//factory/cli/src/tbhbdev/merge:command",
@@ -320,77 +320,5 @@ cli_py_library(
         "//factory/cli/src/tbhbdev:content_model",
         "//factory/cli/src/tbhbdev:content_vet",
         "//factory/cli/src/tbhbdev/pull_request:tools",
-    ],
-)
-
-cli_py_library(
-    name = "gh_app_api",
-    srcs = ["gh_app_api.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        ":gh_app_args",
-        ":gh_app_runtime",
-        ":gh_app_signing",
-        "//factory/cli/src/tbhbdev:github_tls",
-        "@cli_pip//httpx2",
-    ],
-)
-
-cli_py_library(
-    name = "gh_app_args",
-    srcs = ["gh_app_args.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-)
-
-cli_py_library(
-    name = "gh_app_command",
-    srcs = ["gh_app_command.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        ":gh_app_api",
-        ":gh_app_args",
-        ":gh_app_runtime",
-        ":gh_app_signing",
-        ":gh_app_state",
-        "//factory/cli/src/tbhbdev:secrets",
-    ],
-)
-
-cli_py_library(
-    name = "gh_app_runtime",
-    srcs = ["gh_app_runtime.py"],
-    imports = ["../.."],
-    pyi_deps = ["@cli_pip//httpx2"],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        "//factory/cli/src/tbhbdev:secrets",
-        "//factory/cli/src/tbhbdev/alpha/agent:host_tools",
-        "//factory/cli/src/tbhbdev/alpha/agent:model",
-    ],
-)
-
-cli_py_library(
-    name = "gh_app_signing",
-    srcs = ["gh_app_signing.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        ":gh_app_runtime",
-        "@cli_pip//cryptography",
-    ],
-)
-
-cli_py_library(
-    name = "gh_app_state",
-    srcs = ["gh_app_state.py"],
-    imports = ["../.."],
-    pyi_deps = [":gh_app_api"],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        ":gh_app_args",
-        ":gh_app_runtime",
     ],
 )

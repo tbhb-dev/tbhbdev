@@ -17,7 +17,7 @@ import pytest
 
 from tbhbdev.admin import policy, request
 from tbhbdev.admin.audit import GENESIS, Audit, RefusedError, record
-from tbhbdev.alpha import gh_app_runtime
+from tbhbdev.gh_app import runtime as gh_app_runtime
 
 
 def unchained(lines: list[str]) -> list[dict[str, object]]:

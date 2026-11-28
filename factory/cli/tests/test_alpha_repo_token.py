@@ -22,8 +22,8 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 
 from tbhbdev import secrets
-from tbhbdev.alpha import gh_app_api
 from tbhbdev.alpha import repo_token as rt
+from tbhbdev.gh_app import api as gh_app_api
 
 if TYPE_CHECKING:
     from collections.abc import Callable
