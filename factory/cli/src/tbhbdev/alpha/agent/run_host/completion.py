@@ -26,6 +26,11 @@ if TYPE_CHECKING:
     from tbhbdev.alpha.agent.run_host.state import Prepared, Run
 
 OUTPUT_LIMIT = 4 * 1024 * 1024
+_ERROR_TAIL_BYTES = 256 * 1024
+_ERROR_TAIL_LINES = 20
+_ERROR_TAIL_LINE_CHARS = 300
+_NO_ERROR_TAIL_RCS = frozenset({0, 124, 143})
+_BAZEL_LOG_PREFIXES = ("bazel shutdown:", "bazel cleanup:")
 
 
 def finish(
@@ -73,7 +78,7 @@ def finish(
         audit_summary(run, prepared, rc)
     except OSError, ValueError:
         run.files.write("log", "audit summary write failed\n")
-    outcome = run_outcome(run)
+    outcome = run_outcome(run, rc)
     try:
         record_index(
             run,
@@ -121,8 +126,8 @@ def record_index(
     runfiles.append(run.files.root, index_entry(facts, rc, ended=ended) | details)
 
 
-def run_outcome(run: Run) -> dict[str, dict[str, object]]:
-    """The end record's usage, phases, published state and limit; never raises."""
+def run_outcome(run: Run, rc: int) -> dict[str, object]:
+    """The end record's usage, phases, published state, limit and error tail."""
     phases: dict[str, object] = {
         "setup": run.setup_seconds,
         "model": run.model_seconds,
@@ -133,33 +138,47 @@ def run_outcome(run: Run) -> dict[str, dict[str, object]]:
         phases["setup"] = time.monotonic() - run.begun
     usage: dict[str, object] = dict(run_usage.unreported())
     notice: dict[str, str | None] | None = None
+    tail: list[str] = []
     with suppress(Exception):
         out = (
             _read_tail(run.files.path("out"), OUTPUT_LIMIT)
             if run.request.harness is Harness.CLAUDE
             else ""
         )
+        want_tail = rc not in _NO_ERROR_TAIL_RCS
+        log = _read_tail(
+            run.files.path("log"),
+            _ERROR_TAIL_BYTES if want_tail else run_usage.LOG_TAIL_BYTES,
+        )
         usage = dict(
             run_usage.parse(
                 run.request.harness,
-                _read_tail(run.files.path("log"), run_usage.LOG_TAIL_BYTES),
+                log[-run_usage.LOG_TAIL_BYTES :],
                 out,
             )
         )
         notice = run_usage.limit_notice(out)
+        if want_tail:
+            tail = [
+                line[:_ERROR_TAIL_LINE_CHARS]
+                for line in log.splitlines()
+                if line.strip() and not line.startswith(_BAZEL_LOG_PREFIXES)
+            ][-_ERROR_TAIL_LINES:]
     published: dict[str, object] = {"branch": None, "pr": None}
     with suppress(Exception):
         published = {
             "branch": _read_tail(run.files.path("branch"), 256).strip() or None,
             "pr": _pr_number(_read_tail(run.files.path("pr"), 256)),
         }
-    outcome: dict[str, dict[str, object]] = {
+    outcome: dict[str, object] = {
         "usage": usage,
         "phase_seconds": phases,
         "published": published,
     }
     if notice is not None:
         outcome["ended_for"] = dict(notice)
+    if tail:
+        outcome["error_tail"] = tail
     return outcome
 
 

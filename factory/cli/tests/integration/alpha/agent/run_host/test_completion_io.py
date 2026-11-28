@@ -299,6 +299,7 @@ def test_unreadable_log_keeps_the_rc_and_the_row(
     row = end_row(run)
     assert row["rc"] == 7
     assert row["usage"]["total_tokens"] == NOT_REPORTED  # type: ignore[index]
+    assert "error_tail" not in row
 
 
 def test_publication_seconds_run_from_the_end_of_the_wait(
@@ -335,3 +336,34 @@ def test_claude_normal_result_omits_ended_for_in_index(tmp_path: Path) -> None:
     row = end_row(run)
     assert "ended_for" not in row
     assert row["usage"]["source"] == "claude result"  # type: ignore[index]
+
+
+def test_failed_run_records_last_20_non_bazel_log_lines(tmp_path: Path) -> None:
+    run = make_run(tmp_path)
+    harness_lines = [f"harness line {i}" for i in range(1, 31)]
+    log_lines = [
+        *harness_lines[:25],
+        "",
+        "   ",
+        *harness_lines[25:],
+        "bazel shutdown: '/example/base' (rc=0)",
+        "bazel cleanup: freed {'bytes': 1, 'inodes': 1, 'bases': 1}",
+    ]
+    run.files.write("log", "\n".join(log_lines) + "\n")
+    assert host_completion.finish(run, None, None, 101) == 101
+    assert end_row(run)["error_tail"] == harness_lines[-20:]
+
+
+@pytest.mark.parametrize("rc", [0, 124, 143])
+def test_normal_or_signal_exit_omits_error_tail(tmp_path: Path, rc: int) -> None:
+    run = make_run(tmp_path)
+    run.files.write("log", "harness line 1\nharness line 2\n")
+    assert host_completion.finish(run, None, None, rc) == rc
+    assert "error_tail" not in end_row(run)
+
+
+def test_error_tail_truncates_long_lines_to_300_chars(tmp_path: Path) -> None:
+    run = make_run(tmp_path)
+    run.files.write("log", "x" * 500 + "\n")
+    assert host_completion.finish(run, None, None, 101) == 101
+    assert end_row(run)["error_tail"] == ["x" * 300]
