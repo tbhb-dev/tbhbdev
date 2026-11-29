@@ -3,6 +3,8 @@
 from pathlib import Path
 
 import yaml
+from ansible.parsing.dataloader import DataLoader
+from ansible.template import Templar, trust_as_template
 from jinja2 import Template
 
 # Mutmut runs this test from a deeper copy under packages/tbhbops/mutants.
@@ -12,6 +14,8 @@ TEMPLATE = next(
     for path in Path(__file__).parents
     if (path / TEMPLATE_PATH).is_file()
 )
+TELEMETRY_TASKS = TEMPLATE.parents[1] / "tasks"
+ACL_TASKS = "run-log-acl.yml"
 RUNS_DIR = "/home/agent/.local/state/tbhbdev/agent-runs"
 
 
@@ -60,11 +64,9 @@ def test_the_run_log_directory_comes_from_the_variable() -> None:
 
 
 def test_run_log_acls_grant_only_traverse_and_read_access() -> None:
-    main = TEMPLATE.parents[1] / "tasks/main.yml"
-    tasks = yaml.safe_load(main.read_text(encoding="utf-8"))
-    acl = next(
-        task for task in tasks if task["name"] == "Grant Alloy access to run logs"
-    )
+    main = yaml.safe_load((TELEMETRY_TASKS / "main.yml").read_text(encoding="utf-8"))
+    assert any(task.get("ansible.builtin.include_tasks") == ACL_TASKS for task in main)
+    acl = yaml.safe_load((TELEMETRY_TASKS / ACL_TASKS).read_text(encoding="utf-8"))[0]
     assert "host_telemetry_run_log_acl" in acl["when"]
 
     setup = next(task for task in acl["block"] if "block" in task)
@@ -74,3 +76,77 @@ def test_run_log_acls_grant_only_traverse_and_read_access() -> None:
         if task.get("ansible.builtin.command", {}).get("argv", [])[:1] == ["setfacl"]
     ]
     assert entries == ["u:alloy:--x", "u:alloy:r-x,d:u:alloy:r--,d:m::---,d:g::---"]
+
+
+def test_account_setup_restores_the_run_log_acl_after_the_mode_resets() -> None:
+    main = TEMPLATE.parents[2] / "agent_account/tasks/main.yml"
+    tasks = yaml.safe_load(main.read_text(encoding="utf-8"))
+    home = next(
+        i
+        for i, task in enumerate(tasks)
+        if task["name"] == "Set the agent home's ownership and mode"
+    )
+    sweep = next(
+        i
+        for i, task in enumerate(tasks)
+        if task.get("ansible.builtin.include_tasks") == "sweep-schedule.yml"
+    )
+    restore = next(
+        i
+        for i, task in enumerate(tasks)
+        if task.get("ansible.builtin.include_role")
+        == {"name": "host_telemetry", "tasks_from": ACL_TASKS}
+    )
+    assert home < sweep < restore
+
+
+def test_existing_run_logs_get_an_effective_read_acl() -> None:
+    acl = yaml.safe_load((TELEMETRY_TASKS / ACL_TASKS).read_text(encoding="utf-8"))[0]
+    setup = next(task for task in acl["block"] if "block" in task)
+    existing = next(
+        task
+        for task in setup["block"]
+        if task["name"] == "run-log-acl | Grant Alloy read access to existing run logs"
+    )
+    assert existing["become_user"] == "agent"
+    assert setup["block"].index(existing) > next(
+        i
+        for i, task in enumerate(setup["block"])
+        if task["name"]
+        == "run-log-acl | Grant discovery and inheritable log read access"
+    )
+    find, read, grant = existing["block"]
+    assert find["ansible.builtin.find"] == {
+        "paths": "{{ host_telemetry_run_log_dir }}",
+        "patterns": "*.log",
+        "file_type": "file",
+        "hidden": True,
+        "recurse": False,
+        "follow": False,
+    }
+    assert read["loop"] == f"{{{{ {find['register']}.files }}}}"
+    assert grant["loop"] == f"{{{{ {read['register']}.results }}}}"
+    assert grant["ansible.builtin.command"]["argv"] == [
+        "setfacl",
+        "-m",
+        "u:alloy:r--",
+        "-P",
+        "--",
+        "{{ item.item.path }}",
+    ]
+    needs_acl = grant["vars"]["acl_needs_update"]
+    for entry, expected in [
+        ("user:alloy:r--", False),
+        ("user:alloy:r--\t#effective:---", True),
+        ("group::---", True),
+    ]:
+        templar = Templar(
+            loader=DataLoader(),
+            variables={
+                "item": {"stdout_lines": [entry]},
+                "acl_needs_update": trust_as_template(needs_acl),
+            },
+        )
+        assert (
+            templar.evaluate_conditional(trust_as_template(grant["when"])) is expected
+        )

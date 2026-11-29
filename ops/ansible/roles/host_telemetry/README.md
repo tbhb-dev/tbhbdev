@@ -56,6 +56,8 @@ directory lets Alloy discover files. When the parent chain exists and the run
 log directory is missing, the role creates it with mode `0700` and assigns
 ownership to `agent` and its primary group.
 
+On Linux, account setup restores Alloy's access after setting directory
+modes. The role gives Alloy read access to existing `*.log` files.
 New files inherit an Alloy read entry with a closed permission mask. The
 launcher sets the log file to mode `0640` to enable that entry. Other run
 files keep the mask closed.
