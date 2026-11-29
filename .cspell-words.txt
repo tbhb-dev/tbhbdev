@@ -4,6 +4,7 @@ abce
 acked
 addopts
 adjtimex
+adrs
 afakt
 afenc
 afixture
