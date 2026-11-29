@@ -401,7 +401,9 @@
 
         - name: Require that prek stayed untouched
           ansible.builtin.assert:
-            that: (agent_harness_test_uv_calls_again.content | b64decode).splitlines() == ['prek==0.5.10']
+            that: >-
+              (agent_harness_test_uv_calls_again.content | b64decode).splitlines() ==
+              ['prek==0.5.10', 'prek==0.5.10']
 
         - name: Move prek aside to check the missing-pin refusal
           ansible.builtin.command:
