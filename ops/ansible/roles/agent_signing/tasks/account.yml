@@ -43,6 +43,8 @@
         - path: "{{ agent_signing_bin }}"
         - path: "{{ agent_signing_directory }}"
           mode: "0700"
+        - path: "{{ agent_signing_guard_directory }}"
+          mode: "0700"
       loop_control:
         label: "{{ item.path }}"
 
@@ -109,6 +111,16 @@
             gpgsign = true
         mode: "0644"
       when: agent_signing_keyed
+
+    # A copy of the public half, so it matches the account key on every run. Creating the
+    # key stays with the keygen task above; an account with no key gets no copy.
+    - name: account | Place the public key where the push guard reads it
+      ansible.builtin.copy:
+        src: "{{ agent_signing_public_key }}"
+        dest: "{{ agent_signing_guard_key }}"
+        remote_src: true
+        mode: "0644"
+      when: agent_signing_have[agent_signing_public_key] or agent_signing_keyed
 
     - name: account | Read the public half to register it
       ansible.builtin.slurp:

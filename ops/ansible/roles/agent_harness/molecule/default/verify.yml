@@ -54,7 +54,7 @@
           - agent_harness_x.shell_environment_policy.set.SSH_AUTH_SOCK == ''
           - agent_harness_c.env.GIT_CONFIG_COUNT == '2'
           - agent_harness_c.env.GIT_CONFIG_KEY_0 == 'user.signingkey'
-          - agent_harness_c.env.GIT_CONFIG_VALUE_0 == agent_harness_h + '/.config/devtools/agent-signing-key.pub'
+          - agent_harness_c.env.GIT_CONFIG_VALUE_0 == agent_harness_h + '/.config/tbhbdev/agent-signing-key.pub'
           - agent_harness_c.env.GIT_CONFIG_KEY_1 == 'gpg.ssh.program'
           - agent_harness_c.env.GIT_CONFIG_VALUE_1 == agent_harness_h + '/.local/bin/ssh-sign'
           - agent_harness_c.env.GIT_AUTHOR_NAME == 'tbhb.dev Agent'
