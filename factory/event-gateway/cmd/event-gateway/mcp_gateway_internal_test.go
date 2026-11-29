@@ -437,7 +437,7 @@ func TestMCPGatewayDeliveryLimit(t *testing.T) {
 	deliveries.ids = make(map[string]struct{})
 	count := 0
 	forward := func(data string) {
-		forwardGatewayFrame(sessionJSON[sessionObject]([]byte(data)), subs, &deliveries, func(channelEvent) bool {
+		forwardGatewayFrame(sessionJSON[sessionObject]([]byte(data)), subs, &deliveries, new(mcpGateway), func(channelEvent) bool {
 			count++
 
 			return true
@@ -683,11 +683,14 @@ func checkMCPGatewayLifetime(t *testing.T, name string) {
 	initialized(ctx, &mcp.InitializedRequest{Session: peer, Params: nil, Extra: nil})
 
 	if name == claudeCodeClient {
-		select {
-		case req := <-notifications:
-			checkEqual(t, readChannelNotification(t, req).Meta[channelEventKey], "notice")
-		case <-ctx.Done():
-			t.Fatal("gateway notification did not arrive")
+		// The restored notice comes first, then the gap notice.
+		for range 2 {
+			select {
+			case req := <-notifications:
+				checkEqual(t, readChannelNotification(t, req).Meta[channelEventKey], "notice")
+			case <-ctx.Done():
+				t.Fatal("gateway notification did not arrive")
+			}
 		}
 
 		stop()
