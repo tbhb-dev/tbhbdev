@@ -20,11 +20,11 @@ generated:
 
 Codex `codex_cli_version` goes to `codex_cli_account`, which defaults to `agent`. A check refuses `root` and `tony`. Tasks run as the account through `become_user`, so no file under its home ends up root-owned, and `~/.codex` is off limits. Reading the account's home from the host's account database, the role skips a host that lacks the account until the next run.
 
-Each version unpacks into `~/.local/share/codex/<version>/`, with the executables `codex-<platform>` and `codex-code-mode-host-<platform>` inside. The role downloads each release archive against its sha256 pin in `codex_cli_sha256` and `codex_cli_host_sha256`, then runs `tar -xzf`, which the macOS and Linux tars both accept, and sets the binary modes to `0755`. After it unpacks the archive, `<binary> --version` must end with the version. The role never deletes an old version.
+Each version unpacks into `~/.local/share/codex/<version>/`, with the executables `codex-<platform>` and `codex-code-mode-host-<platform>` inside. The role downloads each release archive against its sha256 pin in `codex_cli_sha256` and `codex_cli_host_sha256`, then runs `tar -xzf`, which the macOS and Linux tars both accept, and sets the binary modes to `0755`. After it unpacks the archive, `<binary> --version` must end with the version. The role never deletes an old version. Codex looks for `codex-code-mode-host`, with no platform suffix, in the directory of its running executable. The role links that name in every version directory to `codex-code-mode-host-<platform>`, including versions it never activates.
 
 Check mode reports pending directories and the active link without installing anything. When the run would create the version directory, it skips the download and unpack steps that depend on it. It also skips setting the binary mode until the binary exists, and skips the version check in check mode.
 
-The active version is the symlink `~/.local/bin/codex`, with `~/.local/bin/codex-code-mode-host` beside it. By default the role leaves both alone. Setting `codex_cli_activate: true` points them at the pinned version.
+The active version is the symlink `~/.local/bin/codex`. By default the role leaves it alone. Setting `codex_cli_activate: true` points it at the pinned version.
 
 ## Switching versions and rolling back
 
@@ -44,7 +44,7 @@ The role skips other accounts on purpose. To install for one yourself, read the 
 - **Asset URL:** `https://github.com/openai/codex/releases/download/rust-v<version>/codex-<platform>.tar.gz`
 - **Install path:** `~/.local/share/codex/<version>/`, with the executable `codex-<platform>` inside after `tar -xzf`.
 - **Check:** the archive's `sha256sum` equals `<sha256>` before unpacking, and `~/.local/share/codex/<version>/codex-<platform> --version` ends with `<version>`.
-- **Code-mode host:** the same steps with `codex-code-mode-host-<platform>.tar.gz` and the pin in `codex_cli_host_sha256`, linked as `~/.local/bin/codex-code-mode-host`.
+- **Code-mode host:** the same steps with `codex-code-mode-host-<platform>.tar.gz` and the pin in `codex_cli_host_sha256`. Then `ln -sfn codex-code-mode-host-<platform> ~/.local/share/codex/<version>/codex-code-mode-host`, the name Codex looks for beside its executable.
 - **Symlink:** `ln -sfn ~/.local/share/codex/<version>/codex-<platform> ~/.local/bin/codex`, after `mkdir -p ~/.local/bin`. Skip it to install without switching.
 
 ## Verification scope

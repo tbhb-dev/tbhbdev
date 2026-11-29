@@ -8,9 +8,11 @@ argument_specs:
           into <home>/.local/share/codex/<version>/ for the agent account. It leaves other versions
           alone and never deletes one.
       - >-
-          The active version is the link <home>/.local/bin/codex, with the link
-          <home>/.local/bin/codex-code-mode-host beside it. The role changes them only when
-          codex_cli_activate is true. A host without the account skips the install until the next run.
+          The active version is the link <home>/.local/bin/codex. The role changes it only when
+          codex_cli_activate is true. Each version directory also gets a codex-code-mode-host link
+          to the unpacked host, the name Codex looks for beside its executable.
+      - >-
+          A host without the account skips the install until the next run.
     options:
       codex_cli_account:
         type: str
@@ -24,8 +26,8 @@ argument_specs:
         type: bool
         default: false
         description: >-
-          Points <home>/.local/bin/codex and codex-code-mode-host at codex_cli_version. The default
-          installs the version and leaves the links as they are.
+          Points <home>/.local/bin/codex at codex_cli_version. The default
+          installs the version and leaves the link as it is.
       codex_cli_sha256:
         type: dict
         description: >-

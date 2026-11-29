@@ -19,8 +19,9 @@ codex_cli_sha256:
   x86_64-unknown-linux-musl: 01baa2e47809f8597be5b2f8abd4e4dfe3fb5bcb6e504c2fbaaad97056c15e8d
   aarch64-unknown-linux-musl: bcf50b836385e51bd2976ab2bbe92b1b08a1cbe37712eb8dbe378aa78d24871c
 # The release's second asset, codex-code-mode-host-<key>.tar.gz, holds one
-# executable, codex-code-mode-host-<key>. Codex runs it beside the codex
-# command, so it is pinned and installed with the same version.
+# executable, codex-code-mode-host-<key>. Codex runs it from beside its own
+# executable under the unsuffixed name, so it is pinned and installed with the
+# same version, with a codex-code-mode-host link beside it.
 codex_cli_host_sha256:
   aarch64-apple-darwin: 7a05606c29b08cc44b50689e9aa3ec17f766a726abd6105cc9fa5306ee6335a7
   x86_64-unknown-linux-musl: d78619030c1b8d0a4d9c9c67667c1bfa23ad9d9edc63d87ffeaa86796f3d868c
@@ -36,3 +37,7 @@ codex_cli_home: "{{ codex_cli_passwd.stdout | trim }}"
 codex_cli_dir: "{{ codex_cli_home }}/.local/share/codex/{{ codex_cli_version }}"
 codex_cli_binary: "{{ codex_cli_dir }}/codex-{{ codex_cli_platform }}"
 codex_cli_host_binary: "{{ codex_cli_dir }}/codex-code-mode-host-{{ codex_cli_platform }}"
+# Codex looks for the host under this unsuffixed name, in the directory of the
+# running executable. That is the version directory, since ~/.local/bin/codex
+# links into it.
+codex_cli_host_link: "{{ codex_cli_dir }}/codex-code-mode-host"

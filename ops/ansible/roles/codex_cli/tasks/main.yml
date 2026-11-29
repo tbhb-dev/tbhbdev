@@ -120,6 +120,17 @@
         not (ansible_check_mode and (codex_cli_version_dir is changed or
         codex_cli_host_archive is changed or codex_cli_host_unpacked is changed))
 
+    # Codex resolves the host as codex-code-mode-host beside its running
+    # executable, so every version directory needs the unsuffixed name, not
+    # only the active one. The relative target keeps the directory movable.
+    - name: Link the code-mode host under the name Codex looks for
+      ansible.builtin.file:
+        src: "codex-code-mode-host-{{ codex_cli_platform }}"
+        dest: "{{ codex_cli_host_link }}"
+        state: link
+        # In check mode the predicted host has not been unpacked yet.
+        force: "{{ ansible_check_mode }}"
+
     - name: Check the version
       ansible.builtin.command:
         argv: ["{{ codex_cli_binary }}", "--version"]
@@ -151,13 +162,5 @@
         dest: "{{ codex_cli_home }}/.local/bin/codex"
         state: link
         # In check mode the predicted binary has not been unpacked yet.
-        force: "{{ ansible_check_mode }}"
-      when: codex_cli_activate | bool
-
-    - name: Point the code-mode host link at this version
-      ansible.builtin.file:
-        src: "{{ codex_cli_host_binary }}"
-        dest: "{{ codex_cli_home }}/.local/bin/codex-code-mode-host"
-        state: link
         force: "{{ ansible_check_mode }}"
       when: codex_cli_activate | bool
