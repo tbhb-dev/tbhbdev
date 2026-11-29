@@ -54,6 +54,8 @@ As the Codex account’s user, run `agent-capacity probe --vendor=codex --accoun
 
 Run `agent-capacity probe --vendor=claude --account=work --events-file=/path/to/events.jsonl` with the Claude account selected by `CLAUDE_CONFIG_DIR` or `HOME`. The probe runs a one-turn Haiku prompt with a two-minute timeout. It stores only `rate_limit_event` lines and keeps the previous file if the command fails or returns no events. Give the file to `agent-capacity serve --claude-transcripts=/path/to/events.jsonl --claude-account=work`.
 
+The Claude probe needs no running Claude Code session. For a series that doesn't depend on a session, run it from a host timer, such as every 15 minutes, under the account's own login. A reading stops contributing once its reset time has passed and it is more than 6 hours old, so a stopped timer ends the series.
+
 The gauges `agent.capacity.window.utilization`, `agent.capacity.window.reset_time`, and `agent.capacity.snapshot.age` include the vendor, source, and account alias labels. Antigravity readings add `agent.plan.bucket`.
 
 ## Claude transcripts
