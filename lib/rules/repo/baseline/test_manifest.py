@@ -51,6 +51,24 @@ def test_commit_msg_hooks_match_seed_configs() -> None:
         assert hooks == set(manifest["kind"][kind]["hooks"]["commit-msg"]), kind
 
 
+@pytest.mark.parametrize("kind", ["chezmoi", "docs", "go", "python"])
+def test_commit_subject_hook_runs_through_the_shim(kind: str) -> None:
+    seed = ROOT / "seed" / kind / "pre-commit-config.yaml"
+    config = yaml.safe_load(seed.read_text())
+    hook = next(
+        hook
+        for repo in config["repos"]
+        for hook in repo["hooks"]
+        if hook["id"] == "commit-subject"
+    )
+    assert hook["entry"] == (
+        'bash -c \'[ -f "$(git rev-parse --git-path MERGE_HEAD)" ] || '
+        '.bazel_env/bin/commit-subject "$1"\' --'
+    )
+    assert "bazelisk" not in hook["entry"]
+    assert '"commit-subject": "@tbhb_rules//lint:commit_subject"' in seed.read_text()
+
+
 @pytest.mark.parametrize(
     "directive",
     ["common --enable_platform_specific_config", "common:windows --enable_runfiles"],
