@@ -15,8 +15,9 @@ import (
 )
 
 const (
-	version      = "dev"
-	serveCommand = "serve"
+	version       = "dev"
+	serveCommand  = "serve"
+	eventsCommand = "events"
 )
 
 func main() {
@@ -58,6 +59,8 @@ func run(ctx context.Context, out io.Writer, logHandler slog.Handler, args []str
 		return runParked(ctx, out, args[1:], requestParked)
 	case mcpCommand:
 		return runMCP(ctx, logHandler, args[1:])
+	case eventsCommand:
+		return runEvents(ctx, out, logHandler, args[1:])
 	default:
 		return errUsage
 	}

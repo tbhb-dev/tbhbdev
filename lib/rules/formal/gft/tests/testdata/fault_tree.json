@@ -1,0 +1,30 @@
+{
+  "top_events": [
+    "TOP-STALL"
+  ],
+  "events": [
+    {
+      "id": "TOP-STALL",
+      "description": "The loop stalls",
+      "gate": "OR",
+      "children": [
+        "LEAF-STALE-ISSUE",
+        "LEAF-STUCK-QUEUE"
+      ]
+    },
+    {
+      "id": "LEAF-STALE-ISSUE",
+      "description": "A claimed issue never moves",
+      "variables": [
+        "issue"
+      ]
+    },
+    {
+      "id": "LEAF-STUCK-QUEUE",
+      "description": "The merge queue holds the pull request forever",
+      "variables": [
+        "pr"
+      ]
+    }
+  ]
+}
