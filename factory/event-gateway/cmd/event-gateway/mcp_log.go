@@ -4,6 +4,7 @@
 package main
 
 import (
+	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -46,19 +47,19 @@ func openRotatingLog(path string) (*rotatingLog, error) {
 func (l *rotatingLog) reopen() error {
 	err := os.MkdirAll(filepath.Dir(l.path), gatewayLogDirMode)
 	if err != nil {
-		return err //nolint:wrapcheck // The caller only checks whether the log opened.
+		return fmt.Errorf("open gateway log: %w", err)
 	}
 
 	file, err := os.OpenFile(l.path, os.O_WRONLY|os.O_CREATE|os.O_APPEND, gatewayLogFileMode)
 	if err != nil {
-		return err //nolint:wrapcheck // The caller only checks whether the log opened.
+		return fmt.Errorf("open gateway log: %w", err)
 	}
 
 	info, err := file.Stat()
 	if err != nil {
 		file.Close()
 
-		return err //nolint:wrapcheck // The caller only checks whether the log opened.
+		return fmt.Errorf("open gateway log: %w", err)
 	}
 
 	l.file, l.size = file, int(info.Size())
@@ -79,21 +80,30 @@ func (l *rotatingLog) Write(data []byte) (int, error) {
 		}
 
 		if err != nil {
-			return 0, err //nolint:wrapcheck // The logger drops lines it cannot write.
+			return 0, fmt.Errorf("rotate gateway log: %w", err)
 		}
 	}
 
 	n, err := l.file.Write(data)
 	l.size += n
 
-	return n, err //nolint:wrapcheck // The logger drops lines it cannot write.
+	if err != nil {
+		return n, fmt.Errorf("write gateway log: %w", err)
+	}
+
+	return n, nil
 }
 
 func (l *rotatingLog) Close() error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 
-	return l.file.Close() //nolint:wrapcheck // Closing the log is best effort.
+	err := l.file.Close()
+	if err != nil {
+		return fmt.Errorf("close gateway log: %w", err)
+	}
+
+	return nil
 }
 
 // gatewayLogPath is the client log file under the state directory, or "" without one.
