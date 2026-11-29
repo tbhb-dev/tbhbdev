@@ -106,6 +106,7 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":gh_shim",
+        ":pre_push_rules",
         ":preflight_gate",
         "//factory/cli/src/tbhbdev:userconfig",
         "//factory/cli/src/tbhbdev/alpha/agent:settings",
@@ -116,6 +117,13 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/repo:location",
         "//factory/cli/src/tbhbdev/run_telemetry:refusals",
     ],
+)
+
+cli_py_library(
+    name = "pre_push_rules",
+    srcs = ["pre_push_rules.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
 )
 
 cli_py_library(

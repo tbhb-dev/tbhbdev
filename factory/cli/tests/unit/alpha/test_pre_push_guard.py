@@ -8,6 +8,7 @@ from unittest.mock import Mock
 import pytest
 
 from tbhbdev.alpha import pre_push_guard as pg
+from tbhbdev.alpha import pre_push_rules as rule_names
 from tbhbdev.alpha import preflight_gate
 
 if TYPE_CHECKING:
@@ -248,11 +249,11 @@ def rules(problems: list[pg.Refusal]) -> list[str]:
 @pytest.mark.parametrize(
     "case",
     [
-        ("b", "c", SPLIT, pg.SPLIT_ONCE_RULE),
-        ("0", "c", SPLIT, pg.RUN_DELETION_RULE),
-        ("b", "0", "agent/other", pg.RUN_BRANCH_RULE),
-        ("b", "0", "fix/topic", pg.START_REF_MISSING_RULE),
-        ("c", "d", "fix/topic", pg.TIP_CHANGED_RULE),
+        ("b", "c", SPLIT, rule_names.SPLIT_ONCE),
+        ("0", "c", SPLIT, rule_names.RUN_DELETION),
+        ("b", "0", "agent/other", rule_names.RUN_BRANCH),
+        ("b", "0", "fix/topic", rule_names.START_REF_MISSING),
+        ("c", "d", "fix/topic", rule_names.TIP_CHANGED),
     ],
 )
 def test_each_push_problem_names_its_rule(
@@ -266,15 +267,15 @@ def test_a_missing_git_directory_names_its_rule(
     monkeypatch: pytest.MonkeyPatch, push: Callable[..., list[pg.Refusal]]
 ) -> None:
     monkeypatch.setattr(pg, "git", Mock(return_value=(128, "")))
-    assert rules(push("b", "a")) == [pg.GIT_DIR_RULE]
+    assert rules(push("b", "a")) == [rule_names.GIT_DIR]
 
 
 @pytest.mark.parametrize(
     "case",
     [
-        ("refs/heads/main", False, "", None, pg.PROTECTED_RULE),
-        ("refs/heads/fix/x", False, "", None, pg.AGENT_BRANCH_RULE),
-        ("refs/heads/fix/x", True, "", None, pg.AGENT_DELETION_RULE),
+        ("refs/heads/main", False, "", None, rule_names.PROTECTED),
+        ("refs/heads/fix/x", False, "", None, rule_names.AGENT_BRANCH),
+        ("refs/heads/fix/x", True, "", None, rule_names.AGENT_DELETION),
     ],
 )
 def test_each_destination_problem_names_its_rule(
@@ -309,7 +310,7 @@ def test_a_failed_preflight_names_its_rule(monkeypatch: pytest.MonkeyPatch) -> N
     monkeypatch.setattr(preflight_gate, "check", Mock(return_value="no result"))
     rows = [("b" * 40, "refs/heads/agent/x", "0" * 40)]
     problems = pg.preflight_problems(rows, agent_push=True)
-    assert rules(problems) == [pg.PREFLIGHT_RULE]
+    assert rules(problems) == [rule_names.PREFLIGHT]
     assert problems == ["refs/heads/agent/x: no result"]
 
 
@@ -335,8 +336,8 @@ def test_main_sends_one_refusal_line_per_problem(
         "inspect_push",
         Mock(
             return_value=[
-                pg.Refusal(pg.PROTECTED_RULE, "first"),
-                pg.Refusal(pg.TIP_CHANGED_RULE, "second"),
+                pg.Refusal(rule_names.PROTECTED, "first"),
+                pg.Refusal(rule_names.TIP_CHANGED, "second"),
             ]
         ),
     )
@@ -345,7 +346,7 @@ def test_main_sends_one_refusal_line_per_problem(
         monkeypatch.delenv(variable, raising=False)
     assert pg.main(["origin", "url"], "guard") == 1
     assert capsys.readouterr().err == "first\nsecond\n"
-    assert sent == [(pg.PROTECTED_RULE, pg.TOOL), (pg.TIP_CHANGED_RULE, pg.TOOL)]
+    assert sent == [(rule_names.PROTECTED, pg.TOOL), (rule_names.TIP_CHANGED, pg.TOOL)]
 
 
 def test_main_names_a_failed_inspection(
@@ -359,4 +360,4 @@ def test_main_names_a_failed_inspection(
         monkeypatch.delenv(variable, raising=False)
     assert pg.main(["origin", "url"], "guard") == 1
     assert capsys.readouterr().err == "pre-push-guard: bad; push refused\n"
-    assert sent == [(pg.INSPECTION_RULE, pg.TOOL)]
+    assert sent == [(rule_names.INSPECTION, pg.TOOL)]

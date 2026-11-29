@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from tbhbdev import userconfig
+from tbhbdev.alpha import pre_push_rules as rules
 from tbhbdev.alpha import preflight_gate
 from tbhbdev.alpha.agent import settings
 from tbhbdev.alpha.agent.decisions import host_names
@@ -56,24 +57,6 @@ AGENT_KEY = Path(".config/tbhbdev/agent-signing-key.pub")
 FINGERPRINT = re.compile(r"SHA256:\S+")
 RANGE_LIMIT = 1000
 TOOL = "git-push"
-SIGNATURE_RULE = "push-agent-signature"
-COMMIT_LIST_RULE = "push-commit-list"
-COMMIT_LIMIT_RULE = "push-commit-limit"
-RUN_BRANCH_RULE = "push-run-branch"
-PROTECTED_RULE = "push-protected-branch"
-RUN_DELETION_RULE = "push-run-deletion"
-AGENT_DELETION_RULE = "push-agent-deletion"
-AGENT_BRANCH_RULE = "push-agent-branch"
-NON_FAST_FORWARD_RULE = "push-non-fast-forward"
-ANCESTRY_RULE = "push-ancestry-check"
-START_REF_MISSING_RULE = "push-start-ref-missing"
-GIT_DIR_RULE = "push-git-dir"
-TIP_CHANGED_RULE = "push-tip-changed"
-PREFLIGHT_RULE = "push-preflight"
-HOST_NAME_RULE = "push-host-name-branch"
-SPLIT_ONCE_RULE = "push-split-once"
-INSPECTION_RULE = "push-inspection"
-UNREADABLE_RULE = "push-unreadable"
 # SHA-1 repositories write `gpgsig`, SHA-256 repositories `gpgsig-sha256`.
 SIGNATURE_HEADER = re.compile(rb"gpgsig(-sha256)? ")
 
@@ -134,7 +117,7 @@ class SigningKeys:
         )
         commit = sha[:7] if self.short_sha else sha
         return Refusal(
-            SIGNATURE_RULE,
+            rules.SIGNATURE,
             f"{ref}: agent commit {commit} lacks a valid agent signature{fallback}; "
             "push refused",
         )
@@ -241,13 +224,13 @@ def agent_commit_problems(
     if code:
         return [
             Refusal(
-                COMMIT_LIST_RULE,
+                rules.COMMIT_LIST,
                 f"{ref}: cannot list the commits to push; push refused",
             )
         ]
     if len(shas) > RANGE_LIMIT:
         message = f"{ref}: the push adds over {RANGE_LIMIT} commits; push refused"
-        return [Refusal(COMMIT_LIMIT_RULE, message)]
+        return [Refusal(rules.COMMIT_LIMIT, message)]
     problems: list[Refusal] = []
     for sha in shas:
         raw = commit_bytes(sha, directory)
@@ -291,28 +274,28 @@ def destination_problem(
     branch = start_ref or f"refs/heads/agent/{run_name}"
     split = split_ref(run_name) if start_ref else None
     if run_name and ref.startswith("refs/heads/") and ref not in (branch, split):
-        return Refusal(RUN_BRANCH_RULE, f"{ref}: this run may only push {branch}")
+        return Refusal(rules.RUN_BRANCH, f"{ref}: this run may only push {branch}")
     if ref in PROTECTED:
         message = (
             "push to a protected branch refused; "
             "push a new branch and open a pull request"
         )
-        return Refusal(PROTECTED_RULE, f"{ref}: {message}")
+        return Refusal(rules.PROTECTED, f"{ref}: {message}")
     if deleting and ref in (start_ref, split) and run_name:
         return Refusal(
-            RUN_DELETION_RULE,
+            rules.RUN_DELETION,
             f"{ref}: deletion refused; this run may only update its start ref "
             "or create its split ref",
         )
     if agent_push and ref.startswith("refs/heads/") and ref != start_ref:
         if deleting and not ref.startswith(AGENT_BRANCH_PREFIX):
             return Refusal(
-                AGENT_DELETION_RULE,
+                rules.AGENT_DELETION,
                 f"{ref}: deletion refused; agents may delete only agent/ branches",
             )
         if not ref.startswith(AGENT_BRANCH_PREFIXES):
             return Refusal(
-                AGENT_BRANCH_RULE,
+                rules.AGENT_BRANCH,
                 f"{ref}: push refused; push to an agent/<name> branch instead",
             )
     return None
@@ -338,7 +321,7 @@ def update_problems(
         if fetched_tip(remote, ref, start_ref) != old:
             problems.append(
                 Refusal(
-                    NON_FAST_FORWARD_RULE,
+                    rules.NON_FAST_FORWARD,
                     f"{ref}: non-fast-forward push refused; the remote tip is not "
                     "the fetched one, so fetch and push with --force-with-lease",
                 )
@@ -348,7 +331,7 @@ def update_problems(
         else:
             problems.append(
                 Refusal(
-                    ANCESTRY_RULE,
+                    rules.ANCESTRY,
                     f"{ref}: git merge-base could not check ancestry; push refused",
                 )
             )
@@ -370,17 +353,17 @@ def ref_problems(
         return update_problems(remote, row, tips, keys, start_ref)
     if not old.strip("0"):
         message = f"{ref}: the start ref must already exist; push refused"
-        return [Refusal(START_REF_MISSING_RULE, message)]
+        return [Refusal(rules.START_REF_MISSING, message)]
     code, git_dir = git(*SAFE, "rev-parse", "--absolute-git-dir")
     if code:
         message = f"{ref}: cannot find the git directory; push refused"
-        return [Refusal(GIT_DIR_RULE, message)]
+        return [Refusal(rules.GIT_DIR, message)]
     # Outside the read-only hooks directory, so the guard can append to it.
     pushed_tips = Path(git_dir) / PUSHED_TIPS_FILE
     own = pushed_tips.read_text("utf-8").split() if pushed_tips.exists() else []
     if old not in (os.environ.get(RUN_START_TIP_ENV), *own):
         message = f"{ref}: remote tip changed since fetch; push refused"
-        return [Refusal(TIP_CHANGED_RULE, message)]
+        return [Refusal(rules.TIP_CHANGED, message)]
     problems = update_problems(remote, row, tips, keys, start_ref)
     if not problems:
         # A recorded sha cannot be a stale accept: the remote shows it as its
@@ -397,7 +380,7 @@ def preflight_problems(
     if not agent_push:
         return []
     return [
-        Refusal(PREFLIGHT_RULE, f"{ref}: {reason}")
+        Refusal(rules.PREFLIGHT, f"{ref}: {reason}")
         for local, ref, _ in rows
         if ref.startswith("refs/heads/")
         and local.strip("0")
@@ -436,7 +419,7 @@ def push_problems(
     rows = _push_rows(lines)
     if rows is None:
         message = "push refused because the branch name contains a host name"
-        return [Refusal(HOST_NAME_RULE, message)]
+        return [Refusal(rules.HOST_NAME, message)]
     tips = known_tips(run_name)
     keys = SigningKeys()
     problems = preflight_problems(rows, agent_push=agent_push)
@@ -452,7 +435,7 @@ def push_problems(
         )
         if not problem and ref == split_ref(run_name) and row[2].strip("0"):
             problem = Refusal(
-                SPLIT_ONCE_RULE,
+                rules.SPLIT_ONCE,
                 f"{ref}: the split ref may only be created once; push refused",
             )
         if problem:
@@ -491,10 +474,10 @@ def main(argv: list[str], prog: str) -> int:
     try:
         problems = inspect_push(argv[0], argv[1], sys.stdin.read().splitlines())
     except (InspectionError, OSError, userconfig.ConfigError) as exc:
-        problems = [Refusal(INSPECTION_RULE, f"pre-push-guard: {exc}; push refused")]
+        problems = [Refusal(rules.INSPECTION, f"pre-push-guard: {exc}; push refused")]
     except ValueError:
         message = "pre-push-guard: cannot inspect push; push refused"
-        problems = [Refusal(UNREADABLE_RULE, message)]
+        problems = [Refusal(rules.UNREADABLE, message)]
     for problem in problems:
         send_refusal(problem.rule, TOOL)
         print(problem, file=sys.stderr)
