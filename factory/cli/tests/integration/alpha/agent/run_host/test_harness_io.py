@@ -37,6 +37,7 @@ from tbhbdev.alpha.agent import (
     runfiles,
 )
 from tbhbdev.alpha.agent.model import (
+    AgyPolicy,
     Harness,
     Invalid,
     Os,
@@ -697,6 +698,25 @@ def test_stop_harness_shuts_servers_down_after_stopping_the_group(
     assert run.bazel_shutdown == {}
 
 
+@pytest.mark.parametrize(
+    ("timeout", "max_run_minutes", "expected"),
+    [(1800, None, 1800), (1800, 10, 600), (300, 10, 300)],
+)
+def test_agy_project_file_uses_run_timeout(
+    tmp_path: Path, timeout: int, max_run_minutes: int | None, expected: int
+) -> None:
+    run = make_run(tmp_path, harness=Harness.AGY.value, timeout=timeout)
+    run = dataclasses.replace(
+        run,
+        settings=dataclasses.replace(run.settings, max_run_minutes=max_run_minutes),
+    )
+    prepared = preparation(run)
+    path = host_harness._agy_project(  # noqa: SLF001
+        run, prepared, AgyPolicy(grants=())
+    )
+    assert json.loads(Path(path).read_text())["timeout"] == expected
+
+
 def check_launch_contract(
     run: state.Run, prepared: state.Prepared, spec: process_group.Launch
 ) -> None:
@@ -727,7 +747,7 @@ def check_launch_contract(
             "name": "agent-example",
             "path": prepared.paths.worktree,
             "permissions": [],
-            "timeout": 900,
+            "timeout": 60,
         }
         assert spec.command[spec.command.index("--project") + 1] == str(
             run.tmpdir / "agy-project.json"
