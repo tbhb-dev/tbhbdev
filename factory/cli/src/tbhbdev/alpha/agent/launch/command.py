@@ -28,7 +28,7 @@ _EXTRA = ("--unsandboxed", "--schema", "--variant", "--role")
 _REFUSALS = (userconfig.ConfigError, OSError, ValueError, pkg.PackageNotFoundError)
 
 
-def parser(prog: str) -> argparse.ArgumentParser:
+def build_parser(prog: str) -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog=prog)
     for flag in ("--host", "--repo", "--model", "--effort"):
         p.add_argument(flag, required=True)
@@ -112,7 +112,7 @@ def main(argv: list[str], prog: str) -> int:
         message = "--host is required"
         raise Invalid(message)
     try:
-        args = parser(prog).parse_args(argv)
+        args = build_parser(prog).parse_args(argv)
     except SystemExit as exc:
         return int(exc.code or 0)
     try:
