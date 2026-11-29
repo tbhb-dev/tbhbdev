@@ -5,13 +5,13 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, NoReturn, override
 
+from tbhbdev.gh_app.state import parse_epoch
+
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
 APP_PATTERN = re.compile(r"[a-z0-9][a-z0-9-]*[a-z0-9]")
 REPO_PATTERN = re.compile(r"[A-Za-z0-9._-]+/[A-Za-z0-9._-]+")
-# Eleven digits reach the year 5138, which datetime still formats.
-EPOCH_PATTERN = re.compile(r"[0-9]{1,11}", re.ASCII)
 PERMISSION_PATTERN = re.compile(r"[a-z][a-z_]*:(?:read|write)", re.ASCII)
 # GitHub's repository permission names, so a typo fails before any network call.
 PERMISSION_NAMES = frozenset(
@@ -81,16 +81,6 @@ class Parser(argparse.ArgumentParser):
     @override
     def print_help(self, *_args: object, **_kwargs: object) -> None:
         raise HelpRequestedError
-
-
-def parse_epoch(text: str | None) -> int | None:
-    """The epoch TEXT holds, or None when it isn't whole seconds."""
-    if text is None:
-        return None
-    stripped = text.strip()
-    if not EPOCH_PATTERN.fullmatch(stripped):
-        return None
-    return int(stripped)
 
 
 def parse_args(argv: Sequence[str]) -> Args:

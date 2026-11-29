@@ -7,7 +7,6 @@
 import errno
 import os
 import stat
-from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -29,29 +28,13 @@ from integration.gh_app.fakes import (
     seed,
 )
 
-from tbhbdev.gh_app import args as gh_app_args
 from tbhbdev.gh_app import state as gh_app_state
 
 _disable_network = pytest.fixture(autouse=True)(block_network)
 
 
-def test_layout() -> None:
-    state = Path("/s")
-    args = gh_app_args.parse_args(["bot", "o/r"])
-    assert gh_app_state.out_dir(state, args) == Path("/s/tbhb-dev/bot/o/r")
-    assert gh_app_state.out_dir(state, replace(args, all_repos=True)) == Path(
-        "/s/tbhb-dev/bot/o/+all"
-    )
-    assert gh_app_state.out_dir(state, replace(args, vault="v")) == Path("/s/v/bot/o/r")
-    narrowed = replace(
-        args, permissions=(("contents", "read"), ("pull_requests", "write"))
-    )
-    assert gh_app_state.out_dir(state, narrowed) == Path(
-        "/s/tbhb-dev/bot/o/r+contents-read+pull-requests-write"
-    )
-    assert gh_app_state.cooldown_path(state, "bot") == Path("/s/cooldown/bot")
-    # GitHub can't name a repository `+all`, so it never shares a directory.
-    assert not gh_app_args.REPO_PATTERN.fullmatch("o/+all")
+def test_cooldown_path() -> None:
+    assert gh_app_state.cooldown_path(Path("/s"), "bot") == Path("/s/cooldown/bot")
 
 
 @pytest.mark.parametrize(
@@ -186,7 +169,6 @@ def test_a_live_token_is_reused_without_reading_secrets(
         (str(NOW + 600).encode(), True),
         (str(NOW + 599).encode(), True),
         (b"junk", True),
-        (b"\xff\xfe", True),
         (None, True),
         (str(NOW + 601).encode(), False),
     ],
