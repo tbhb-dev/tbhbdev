@@ -24,6 +24,7 @@ lazy from tbhbdev.alpha import command as alpha_command
 lazy from tbhbdev.alpha.agent.bundle import stamp
 lazy from tbhbdev.analytics import command as analytics_command
 lazy from tbhbdev.bazel import command as bazel_command
+lazy from tbhbdev.run_telemetry import tool_calls
 lazy from tbhbdev.session_archive import fetch
 
 _RUN_LOG_ENV = "TBHBDEV_RUN_LOG"
@@ -43,6 +44,7 @@ TOOLS: MutableMapping[str, Tool] = CommandTable(
         "issue": lambda: issue.main,
         "secret": lambda: secret.main,
         "session-archive": lambda: fetch.main,
+        "tool-call": lambda: tool_calls.main,
     }
 )
 
