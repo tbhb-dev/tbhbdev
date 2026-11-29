@@ -289,7 +289,7 @@ func connectMCPWithSubscriptions(
 	logger := slog.New(slog.DiscardHandler)
 	in, out := mcp.NewInMemoryTransports()
 	notifier := &notifyingTransport{inner: in, conn: nil, mu: sync.Mutex{}}
-	server := newMCPServer(logger, subs, notifier, nil)
+	server := newMCPServer(logger, subs, notifier, nil, nil)
 	peer, err := server.Connect(ctx, notifier, nil)
 	checkError(t, err)
 	t.Cleanup(func() { checkError(t, peer.Close()) })
@@ -469,7 +469,7 @@ func TestMCPChannelBeforeClientName(t *testing.T) {
 	for _, init := range []*mcp.InitializeParams{nil, new(mcp.InitializeParams)} {
 		in, _ := mcp.NewInMemoryTransports()
 		notifier := &notifyingTransport{inner: in, conn: nil, mu: sync.Mutex{}}
-		server := newMCPServer(slog.New(slog.DiscardHandler), new(mcpSubscriptions), notifier, nil)
+		server := newMCPServer(slog.New(slog.DiscardHandler), new(mcpSubscriptions), notifier, nil, nil)
 		//nolint:exhaustruct_v5 // Only the client's initialization state matters here.
 		opts := &mcp.ServerSessionOptions{State: &mcp.ServerSessionState{InitializeParams: init}}
 		peer, err := server.Connect(t.Context(), notifier, opts)
@@ -543,12 +543,18 @@ func TestMCPChannelNotice(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 
+	lostAt := time.Date(2026, 11, 28, 20, 0, 0, 0, time.UTC)
+	reconnectedAt := lostAt.Add(5 * time.Second)
+
 	for _, test := range []struct {
 		notice  channelNotice
 		content string
 	}{
-		{gatewayConnectionLost(), `{"level":"warning","text":"Gateway connection lost."}`},
-		{gatewayReconnected(), `{"level":"info","text":"Gateway reconnected."}`},
+		{gatewayConnectionLost(lostAt), `{"level":"warning","text":"Gateway connection lost at 2026-11-28T20:00:00Z."}`},
+		{
+			gatewayReconnected(lostAt, reconnectedAt),
+			`{"level":"info","text":"Gateway reconnected after 5s (lost at 2026-11-28T20:00:00Z)."}`,
+		},
 		{gatewayGap(3, 5), `{"level":"warning","text":"Gateway events 3 through 5 are no longer available."}`},
 	} {
 		checkError(t, notifier.deliverChannel(ctx, peer, test.notice.channelEvent()))

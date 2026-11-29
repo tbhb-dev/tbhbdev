@@ -4,6 +4,7 @@ py_test(
     name = "temporal_tests",
     srcs = [
         "tests/test_compose.py",
+        "tests/test_namespaces_job.py",
         "tests/test_schema_job.py",
     ],
     args = [
@@ -13,8 +14,11 @@ py_test(
     ],
     data = [
         "compose.yaml",
+        "namespaces-job.sh",
         "roles.sql",
         "schema-job.sh",
+        "serve.json",
+        "ui-tls.conf",
     ],
     legacy_create_init = False,
     main_module = "pytest",

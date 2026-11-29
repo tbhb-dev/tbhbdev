@@ -22,6 +22,8 @@ The model follows Johnson and Breckenridge's “Goal-Function Tree Modeling for 
 
 This repository is rebuilding the model from the operator's verification package of 2026-11-27. Keep the model fixed until the rebuild reproduces every value below.
 
+This repository now holds the `Orchestrator` specification and its seven checks in `specs/tla/`. They reproduce the two TLA+ rows of the table below.
+
 ## Verification baseline
 
 | Method | Check | Expected |

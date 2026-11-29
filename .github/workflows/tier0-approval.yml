@@ -4,13 +4,15 @@
 ---
 name: tier0-approval
 
-# Evaluate mode: computes each pull request's tier and decision and reports
-# them in an artifact and the job summary. It changes nothing in GitHub.
+# Enforce mode: a green tier 0 pull request is approved at its exact head by
+# the tbhb-dev-auto-reviews App, then queued for merge with the job token. The
+# App token goes to the approval step alone and the App only approves. The
+# decision and the reason go to an artifact and the job summary.
 # A workflow_run workflow runs from the default branch, so this file takes
 # effect only after it lands there, and it never checks out or runs code from
 # the pull request. The module reads the pull request through the API.
 on:
-  workflow_run:  # zizmor: ignore[dangerous-triggers] -- default-branch code, read-only token
+  workflow_run:  # zizmor: ignore[dangerous-triggers] -- default-branch code, never runs PR code
     workflows: [ci]
     types: [completed]
 
@@ -18,14 +20,16 @@ permissions: {}
 
 jobs:
   evaluate:
-    if: github.event.workflow_run.event == 'pull_request'
+    if: >-
+      github.event.workflow_run.event == 'pull_request'
+      && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
       actions: read
       checks: read
-      contents: read
-      pull-requests: read
+      contents: write
+      pull-requests: write
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -45,13 +49,24 @@ jobs:
             echo "$token"
           } >>"$GITHUB_OUTPUT"
 
-      - name: Evaluate the pull request
+      # Only the approval step below reads this token. Pull requests write is
+      # the one permission the App holds.
+      - name: Mint the approver token
+        id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.PIN_APPROVER_CLIENT_ID }}
+          private-key: ${{ secrets.PIN_APPROVER_PRIVATE_KEY }}
+          repositories: ${{ github.event.repository.name }}
+          permission-pull-requests: write
+
+      - name: Evaluate and approve the pull request
         id: decision
         shell: bash
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.app.outputs.token }}
           ACTIONS_TOKEN: ${{ github.token }}
-          MODE: evaluate
+          MODE: enforce
           APP_SLUG: tbhb-dev-auto-reviews
           CHECK_WORKFLOWS: conclusion:ci.yml
           MAX_FILES: "20"
@@ -59,7 +74,7 @@ jobs:
           RENOVATE_LOGIN: tbhb-dev-renovate[bot]
           TIER2_PATHS: ${{ steps.map.outputs.paths }}
         run: |
-          [ "$MODE" = evaluate ] || { echo "Only evaluate mode runs here." >&2; exit 1; }
+          [ "$MODE" = enforce ] || { echo "Only enforce mode runs here." >&2; exit 1; }
           TIER0_PATHS=$(printf '%s\n' 'docs/wiki/**' 'docs/research/**' 'docs/spikes/**')
           DESIGN_PATHS='docs/wiki/designs/**'
           DENY_PATHS=$(
@@ -73,6 +88,18 @@ jobs:
             jq -r '"- tier: \(.tier)", "- tier_reason: \(.tier_reason)",
               "- decision: \(.decision)", "- reason: \(.reason)"' tier0-decision.json
           } >>"$GITHUB_STEP_SUMMARY"
+
+      # The job token starts the merge. A hold decision skips this step.
+      - name: Queue the approved pull request
+        if: steps.decision.outputs.decision == 'approve'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ steps.decision.outputs.head_sha }}
+        run: |
+          pr=$(jq -r '.pr' tier0-decision.json)
+          gh pr merge "$pr" --repo "$GITHUB_REPOSITORY" --merge \
+            --match-head-commit "$HEAD_SHA"
 
       - name: Upload the decision
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
