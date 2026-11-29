@@ -9,11 +9,14 @@ import httpx2
 from tbhbdev.alpha.agent import runfiles
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from tbhbdev.alpha.agent.run_host.state import Run
 
 _SERVICE_NAME = "tbhbdev-run-host"
 _SEND_TIMEOUT_SECONDS = 0.25
 _EXPORT_FAILURE_LOG = "run record telemetry export failed\n"
+FAILURES = (httpx2.HTTPError, OSError)
 
 
 def _string_attr(key: str, value: str) -> dict[str, object]:
@@ -28,7 +31,7 @@ def _sanitize(entry: dict[str, object]) -> dict[str, object]:
     return exported
 
 
-def _payload(run: Run, entry: dict[str, object]) -> bytes:
+def _payload(resource: Mapping[str, str], entry: dict[str, object]) -> bytes:
     exit_code = entry.get("exit_code")
     kind = "start" if exit_code is None else "end"
     attributes = [_string_attr("tbhb.record", kind)]
@@ -43,9 +46,7 @@ def _payload(run: Run, entry: dict[str, object]) -> bytes:
                 "resource": {
                     "attributes": [
                         _string_attr("service.name", _SERVICE_NAME),
-                        _string_attr("host.name", run.host.name),
-                        _string_attr("tbhb.account", run.request.account),
-                        _string_attr("tbhb.run.id", run.files.name),
+                        *(_string_attr(k, v) for k, v in resource.items()),
                     ]
                 },
                 "scopeLogs": [
@@ -66,6 +67,21 @@ def _payload(run: Run, entry: dict[str, object]) -> bytes:
     return json.dumps(body).encode()
 
 
+def send(endpoint: str, resource: Mapping[str, str], entry: dict[str, object]) -> None:
+    """Post ENTRY to ENDPOINT without a run; RESOURCE names its host, account, run.
+
+    Raises:
+        FAILURES: The collector is unreachable, slow, or refuses the record.
+    """
+    response = httpx2.post(
+        f"{endpoint.removesuffix('/')}/v1/logs",
+        content=_payload(resource, entry),
+        headers={"Content-Type": "application/json"},
+        timeout=_SEND_TIMEOUT_SECONDS,
+    )
+    response.raise_for_status()
+
+
 def append(run: Run, entry: dict[str, object]) -> None:
     """Append ENTRY to the run index and export a redacted copy if configured."""
     entry = runfiles.canonical_record(entry)
@@ -73,13 +89,12 @@ def append(run: Run, entry: dict[str, object]) -> None:
     endpoint = run.settings.otel_endpoint
     if endpoint is None:
         return
+    resource = {
+        "host.name": run.host.name,
+        "tbhb.account": run.request.account,
+        "tbhb.run.id": run.files.name,
+    }
     try:
-        response = httpx2.post(
-            f"{endpoint.removesuffix('/')}/v1/logs",
-            content=_payload(run, entry),
-            headers={"Content-Type": "application/json"},
-            timeout=_SEND_TIMEOUT_SECONDS,
-        )
-        response.raise_for_status()
-    except httpx2.HTTPError, OSError:
+        send(endpoint, resource, entry)
+    except FAILURES:
         run.files.write("log", _EXPORT_FAILURE_LOG)
