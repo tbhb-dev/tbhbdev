@@ -113,7 +113,7 @@ def test_reload_failure_restores_protection(
     "title",
     [
         "Freshness and source",
-        "Projected utilization at reset (3 h or 12 h of data, capped at 100%)",
+        "Projected utilization at reset (3 h of data since the last reset, capped at 100%)",
         "Utilization history by account and window",
         "Claude Code tokens per second (fleet total)",
         "Claude Code cost per hour (fleet total)",
@@ -284,7 +284,7 @@ def test_capacity_metadata_requires_all_labels_and_fresh_windows() -> None:
 
 
 def test_capacity_projection_and_burn_boundaries() -> None:
-    title = "Projected utilization at reset (3 h or 12 h of data, capped at 100%)"
+    title = "Projected utilization at reset (3 h of data since the last reset, capped at 100%)"
     projected = {"labels": {"agent_plan_window": "7d"}, "values": [None]}
     assert cap.panel_ok(title, [projected])
     for value in (None, float("nan")):
