@@ -18,6 +18,12 @@ filegroup(
     srcs = glob(["o11y/**"]),
 )
 
+filegroup(
+    name = "loop_runs_dashboard",
+    srcs = ["o11y/config/grafana/dashboards/agents/loop-runs.json"],
+    visibility = ["//lib/telemetry/tests/unit:__pkg__"],
+)
+
 py_test(
     name = "ca_tests",
     srcs = glob(["apps/ca/tests/test_*.py"]),
