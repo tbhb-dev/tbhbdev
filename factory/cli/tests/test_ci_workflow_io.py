@@ -611,15 +611,32 @@ done
 
 
 @pytest.mark.parametrize(
-    ("source", "accepted"),
-    [("x = 1\n", True), ("x=1\n", False)],
+    ("unformatted_path", "checked_paths", "accepted"),
+    [
+        (None, ["new.py"], True),
+        ("new.py", ["new.py"], False),
+        ("design_report/testdata/src/pkg/b.py", ["new.py"], True),
+        ("design_report/mutants/src/pkg/b.py", ["new.py"], True),
+        ("lib/rules/repo/baseline/files/b.py", ["new.py"], True),
+        ("lib/rules/repo/baseline/kinds/b.py", ["new.py"], True),
+        ("lib/rules/repo/baseline/visibility/b.py", ["new.py"], True),
+        ("lib/rules/repo/baseline/seed/b.py", ["new.py"], True),
+        ("src/pkg/b.py", ["new.py", "src/pkg/b.py"], False),
+    ],
 )
 def test_ci_ruff_format_fails_unformatted_python_without_changes(
-    format_repo: tuple[Path, dict[str, str]], source: str, accepted: bool
+    format_repo: tuple[Path, dict[str, str]],
+    unformatted_path: str | None,
+    checked_paths: list[str],
+    accepted: bool,
 ) -> None:
     repo, env = format_repo
-    (repo / "new.py").write_text(source)
+    (repo / "new.py").write_text("x = 1\n")
     (repo / "notes.md").write_text("x=1\n")
+    if unformatted_path is not None:
+        unformatted = repo / unformatted_path
+        unformatted.parent.mkdir(parents=True, exist_ok=True)
+        unformatted.write_text("x=1\n")
     subprocess.run(["git", "add", "--all"], cwd=repo, check=True)
     subprocess.run(
         [*GIT, "commit", "--quiet", "-m", "head"],
@@ -649,8 +666,8 @@ def test_ci_ruff_format_fails_unformatted_python_without_changes(
         text=True,
     )
 
+    assert run.stdout.splitlines() == [f"checked {path}" for path in checked_paths]
     assert (run.returncode == 0) == accepted, run.stderr
-    assert run.stdout.splitlines() == ["checked new.py"]
     status = subprocess.run(
         ["git", "status", "--porcelain"],
         cwd=repo,
