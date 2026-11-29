@@ -26,7 +26,8 @@ It attempts every rerun even if one fails, and returns the first failure's exit 
 `pr close N --reason TEXT` closes it after the agent-session, open-state and opened-ledger checks, in origin's repository.
 `pr delete-branch N` deletes only the head branch of a closed or merged pull request in origin's GitHub repository.
 It refuses fork heads, `main`, protected branches, and unreadable metadata.
-`pr delete-orphan-branch BRANCH --expect SHA` deletes an origin branch that has no pull request, without a managed run.
+`pr delete-orphan-branch BRANCH --expect SHA` deletes an origin branch that has no pull request.
+It runs only from a managed run (one with `TBHBDEV_RUN_NAME` set) or by the operator, and the pre-push guard refuses the delete from any other agent session.
 It refuses `main`, invalid names, protected branches, a branch whose tip isn't `SHA`, a branch with an open or merged pull request, and unreadable branch or pull request metadata.
 
 `tbhbdev alpha pr rebase N [N...]` asks Renovate to rebase open pull requests in the repository named by `origin`.
