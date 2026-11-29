@@ -627,3 +627,47 @@ func TestTranscriptNamedSymlinks(t *testing.T) {
 		assert.Equal(t, now, got[0].ObservedAt.UTC())
 	}
 }
+
+func TestTranscriptLabelFollowsLogin(t *testing.T) {
+	t.Parallel()
+
+	now := time.Unix(100000, 0).UTC()
+	dir := t.TempDir()
+	name := filepath.Join(dir, "events.jsonl")
+	require.NoError(t, os.WriteFile(name, []byte(transcriptEventLine), 0o600))
+	require.NoError(t, os.Chtimes(name, now, now))
+
+	login := filepath.Join(dir, "login")
+	registry, err := RegisterTranscripts(name, login)
+	require.NoError(t, err)
+
+	for _, test := range []struct {
+		content string
+		account string
+		failed  bool
+	}{
+		{"work\n", "work", false},
+		{"play\n", "play", false},
+		{"private@example.invalid\n", "", true},
+	} {
+		require.NoError(t, os.WriteFile(login, []byte(test.content), 0o600))
+		got, failures := registry.Read(t.Context(), now)
+
+		if test.failed {
+			assert.Empty(t, got)
+			assert.Len(t, failures, 1)
+
+			continue
+		}
+
+		assert.Empty(t, failures)
+		require.Len(t, got, 1)
+		assert.Equal(t, test.account, got[0].Account)
+	}
+
+	require.NoError(t, os.Remove(login))
+
+	got, failures := registry.Read(t.Context(), now)
+	assert.Empty(t, got)
+	assert.Len(t, failures, 1)
+}

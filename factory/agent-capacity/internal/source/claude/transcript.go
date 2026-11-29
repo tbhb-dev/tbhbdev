@@ -25,6 +25,7 @@ const (
 	// The longest plan window; capacity.Freshness drops a reading once its reset has passed and it is over 6 hours old.
 	transcriptRetainedFor = 7 * 24 * time.Hour
 	transcriptClockSkew   = 5 * time.Minute
+	loginBytes            = 64
 )
 
 // TranscriptSource keeps only window readings from explicitly named files.
@@ -44,13 +45,14 @@ func (transcriptFiles) Open(name string) (fs.File, error) {
 	return file, errors.Join(err)
 }
 
-// RegisterTranscripts returns no source without explicit transcript paths.
+// RegisterTranscripts returns no source without explicit transcript paths. An account that is an absolute path names
+// a login file: each read takes the label from the alias that file holds, so a login switch changes the label.
 func RegisterTranscripts(paths, account string) (capacity.Registry, error) {
 	if paths == "" {
 		return nil, nil
 	}
 
-	if !spool.ValidIdentity("claude", account) {
+	if !filepath.IsAbs(account) && !spool.ValidIdentity("claude", account) {
 		return nil, capacity.ErrInvalidReading
 	}
 
@@ -64,6 +66,16 @@ func RegisterTranscripts(paths, account string) (capacity.Registry, error) {
 
 // Read skips unreadable files and chooses the newest valid event per window.
 func (s TranscriptSource) Read(ctx context.Context, now time.Time) ([]capacity.Reading, error) {
+	if filepath.IsAbs(s.account) {
+		alias, err := readLogin(s.account)
+		if err != nil {
+			return nil, err
+		}
+
+		// The receiver is a copy, so the label holds for this read only.
+		s.account = alias
+	}
+
 	latest := map[string]capacity.Reading{}
 
 	for _, name := range s.paths {
@@ -78,6 +90,25 @@ func (s TranscriptSource) Read(ctx context.Context, now time.Time) ([]capacity.R
 	}
 
 	return s.withTokens(now, latest), nil
+}
+
+// readLogin returns the alias the login file holds, or an invalid reading when the file is missing or holds anything
+// but an alias, so a reading never carries a stale or private label.
+func readLogin(name string) (string, error) {
+	file, err := os.Open(name)
+	if err != nil {
+		return "", capacity.ErrInvalidReading
+	}
+	defer file.Close()
+
+	data, err := io.ReadAll(io.LimitReader(file, loginBytes))
+	alias := strings.TrimSpace(string(data))
+
+	if err != nil || !spool.ValidIdentity("claude", alias) {
+		return "", capacity.ErrInvalidReading
+	}
+
+	return alias, nil
 }
 
 // withTokens adds token totals to each window reading, in window order. A reading only gets tokens once the
