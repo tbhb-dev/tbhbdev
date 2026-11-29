@@ -251,12 +251,19 @@ def fetched_tip(remote: str, ref: str, start_ref: str | None) -> str:
     return "" if code else out
 
 
+def split_ref(run_name: str) -> str:
+    """The one new branch a start-ref run may create, for a split-off pull request."""
+    return f"refs/heads/agent/{run_name}-split"
+
+
 def destination_problem(
     ref: str, *, deleting: bool, agent_push: bool, run_name: str, start_ref: str | None
 ) -> str:
     """The refusal for a disallowed push destination, or empty when allowed."""
     if run_name and ref.startswith("refs/heads/"):
         branch = start_ref or f"refs/heads/agent/{run_name}"
+        if start_ref and ref == split_ref(run_name):
+            branch = ref
         if ref != branch:
             return f"{ref}: this run may only push {branch}"
     if ref in PROTECTED:
@@ -265,8 +272,11 @@ def destination_problem(
             "push a new branch and open a pull request"
         )
         return f"{ref}: {message}"
-    if ref == start_ref and deleting:
-        return f"{ref}: deletion refused; this run may only update its start ref"
+    if deleting and ref in (start_ref, split_ref(run_name)) and run_name:
+        return (
+            f"{ref}: deletion refused; this run may only update its start ref "
+            "or create its split ref"
+        )
     if agent_push and ref.startswith("refs/heads/") and ref != start_ref:
         if deleting and not ref.startswith(AGENT_BRANCH_PREFIX):
             return f"{ref}: deletion refused; agents may delete only agent/ branches"
@@ -389,6 +399,8 @@ def push_problems(
             run_name=run_name,
             start_ref=start_ref,
         )
+        if not problem and ref == split_ref(run_name) and row[2].strip("0"):
+            problem = f"{ref}: the split ref may only be created once; push refused"
         if problem:
             problems.append(problem)
         else:
