@@ -4,13 +4,14 @@
 
 """Check that relative and in-page links in tracked Markdown files resolve.
 
-Usage: check_markdown_links.py ROOT [--git GIT]
+Usage: check_markdown_links.py ROOT [--git GIT] [--advisory]
 ROOT may be a file in the repository root; a Bazel runfiles symlink to it
 stands for the real directory. With --git the tracked files come from
 `GIT ls-files` in ROOT; without it every file under ROOT counts as tracked
 (for fixture trees). ROOT may hold a `.markdown-links.toml` of path-glob
 exclusions, each with a reason. Problems print as `path:line: message`. Exit
-0 when clean, 1 on problems, 2 when the check could not run.
+0 when clean, 1 on problems, 2 when the check could not run. With --advisory,
+problems print a warning and exit 0.
 """
 
 import argparse
@@ -286,6 +287,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("root", type=Path)
     parser.add_argument("--git")
+    parser.add_argument("--advisory", action="store_true")
     args = parser.parse_args(argv)
     root = args.root.resolve()
     if root.is_file():
@@ -299,6 +301,13 @@ def main(argv: list[str] | None = None) -> int:
         sys.stderr.write(f"check_markdown_links: {error}\n")
         return 2
     sys.stdout.write("".join(f"{error}\n" for error in errors))
+    if errors and args.advisory:
+        noun = "problem" if len(errors) == 1 else "problems"
+        sys.stderr.write(
+            f"check_markdown_links: warning: {len(errors)} {noun} found;"
+            " advisory, not failing\n"
+        )
+        return 0
     return 1 if errors else 0
 
 

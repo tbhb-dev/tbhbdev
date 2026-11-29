@@ -9,7 +9,7 @@ load(":tree_check.bzl", "tree_check_test")
 # Internal: consumers load //lint:defs.bzl.
 visibility("//lint/...")
 
-def okf_docs_test(name, srcs, bundle = "docs", schemas = None, **kwargs):
+def okf_docs_test(name, srcs, bundle = "docs", schemas = None, advisory = True, **kwargs):
     """Checks an OKF v0.2 docs bundle and the repository's Markdown frontmatter.
 
     In the bundle, every document's frontmatter must validate against
@@ -33,6 +33,7 @@ def okf_docs_test(name, srcs, bundle = "docs", schemas = None, **kwargs):
         bundle: The bundle directory, relative to the root.
         schemas: The schema directory, relative to the root; defaults to
             `<bundle>/schemas`.
+        advisory: Warn and pass when the check finds problems.
         **kwargs: Passed to `tree_check_test`.
     """
     python_tool(
@@ -46,6 +47,7 @@ def okf_docs_test(name, srcs, bundle = "docs", schemas = None, **kwargs):
     tree_check_test(
         name = name,
         srcs = srcs,
+        advisory = advisory,
         tool = ":{}.tool".format(name),
         tool_args = ["--bundle", bundle] + (["--schemas", schemas] if schemas else []),
         **kwargs

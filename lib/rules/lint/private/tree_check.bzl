@@ -50,6 +50,7 @@ def _tree_check_impl(ctx):
         template = ctx.file._runner,
         output = script,
         substitutions = {
+            "@@ADVISORY@@": "1" if ctx.attr.advisory else "",
             "@@CACHE_MANIFEST@@": cache_manifest.short_path,
             "@@GIT_ROOT@@": "1" if ctx.attr.git_root else "",
             "@@MANIFEST@@": manifest.short_path,
@@ -89,9 +90,13 @@ tree_check_test = rule(
 Fails when the copy holds fewer than `min_files` files or zero bytes, and,
 if `output_guard` is set, when the tool exits 0 and its combined output
 does not match it; a tool that fails has reported its own failure.
+With `advisory`, a tool that exits 1 only warns.
 Both failures say what was scanned, so a check that silently stopped seeing
 its inputs is diagnosable.""",
     attrs = SHELL_ATTRS | {
+        "advisory": attr.bool(
+            doc = "Warn and pass when the tool exits 1, its code for problems found. Any other failure still fails.",
+        ),
         "cache_files": attr.label_keyed_string_dict(
             allow_files = True,
             doc = "Files to place under a private `XDG_CACHE_HOME`, keyed to their path inside it.",

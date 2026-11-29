@@ -6,7 +6,7 @@
 load("@rules_testing//lib:analysis_test.bzl", "analysis_test", "test_suite")
 load("@rules_testing//lib:truth.bzl", "matching")
 load("@rules_testing//lib:util.bzl", "util")
-load("//lint:defs.bzl", "bats_test", "gitleaks_test", "rumdl_test", "tombi_test", "tree_check_test")
+load("//lint:defs.bzl", "bats_test", "decision_records_test", "gitleaks_test", "okf_docs_test", "rumdl_test", "tombi_test", "tree_check_test")
 
 _ROOT = "lint/tests/testdata/root"
 
@@ -40,6 +40,7 @@ def _test_layout_impl(env, target):
     )
     manifest.content().equals("a.txt\ncfg.toml\n")
     env.expect.that_target(target).action_named("TemplateExpand").substitutions().contains_at_least({
+        "@@ADVISORY@@": "",
         "@@GIT_ROOT@@": "",
         "@@MIN_FILES@@": "1",
         "@@OUTPUT_GUARD@@": "''",
@@ -218,6 +219,29 @@ def _test_gitleaks_without_private_config_impl(env, target):
     env.expect.that_collection(target[RunEnvironmentInfo].inherited_environment).contains_exactly([])
     env.expect.that_dict(target[testing.ExecutionInfo].requirements).contains_exactly({})
 
+def _test_doc_checks_are_advisory(name):
+    for check, macro in {"decision_records": decision_records_test, "okf_docs": okf_docs_test}.items():
+        util.helper_target(
+            macro,
+            name = "{}_{}_subject".format(name, check),
+            srcs = ["testdata/root/a.txt"],
+            tags = ["manual"],
+        )
+    analysis_test(
+        name = name,
+        impl = _test_doc_checks_are_advisory_impl,
+        targets = {
+            "decision_records": name + "_decision_records_subject",
+            "okf_docs": name + "_okf_docs_subject",
+        },
+    )
+
+def _test_doc_checks_are_advisory_impl(env, targets):
+    for target in [targets.okf_docs, targets.decision_records]:
+        env.expect.that_target(target).action_named("TemplateExpand").substitutions().contains_at_least({
+            "@@ADVISORY@@": "1",
+        })
+
 def tree_check_test_suite(name):
     test_suite(
         name = name,
@@ -236,5 +260,6 @@ def tree_check_test_suite(name):
             _test_tombi_schemas,
             _test_bats_uses_pinned_git,
             _test_rumdl_owns_its_root,
+            _test_doc_checks_are_advisory,
         ],
     )
