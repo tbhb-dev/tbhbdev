@@ -139,7 +139,10 @@ filegroup(
 filegroup(
     name = "agent_docs",
     srcs = glob(["docs/reference/alpha/**"]),
-    visibility = ["//factory/cli/tests:__pkg__"],
+    visibility = [
+        "//factory/cli/tests:__pkg__",
+        "//factory/cli/tests/integration/monorepo:__pkg__",
+    ],
 )
 
 CLI_CHECK_INPUTS = [
