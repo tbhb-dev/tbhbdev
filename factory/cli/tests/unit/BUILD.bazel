@@ -6,6 +6,11 @@ load("//factory/cli/tests:pytest.bzl", "cli_py_test")
 exports_files([
     "test_command_table.py",
     "test_content_decision_record.py",
+    "test_host_tokens.py",
+    "test_plugins.py",
+    "test_pr_loop_review_brief.py",
+    "test_prose_check.py",
+    "test_runner.py",
 ])
 
 cli_py_test(
@@ -25,6 +30,62 @@ cli_py_test(
     imports = [".."],
     deps = [
         "//factory/cli/src/tbhbdev:command_table",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_runner",
+    srcs = ["test_runner.py"],
+    imports = [".."],
+    deps = [
+        "//factory/cli/src/tbhbdev:runner",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_host_tokens",
+    srcs = ["test_host_tokens.py"],
+    imports = [".."],
+    deps = [
+        "//factory/cli/src/tbhbdev:host_tokens",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_pr_loop_review_brief",
+    srcs = ["test_pr_loop_review_brief.py"],
+    imports = [".."],
+    deps = [
+        "//factory/cli/src/tbhbdev:pr_loop_review_brief",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_plugins",
+    srcs = ["test_plugins.py"],
+    imports = [".."],
+    deps = [
+        "//factory/cli/src/tbhbdev:plugins",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_prose_check",
+    srcs = ["test_prose_check.py"],
+    imports = [".."],
+    deps = [
+        "//factory/cli/src/tbhbdev:prose_check",
+        "//factory/cli/src/tbhbdev/pull_request:draft",
+        "//factory/cli/src/tbhbdev/pull_request:prose",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
