@@ -93,6 +93,8 @@ decisions_open: 1
 
 Use `draft`, `decided` or `superseded` for status and keep the count synchronized with the D headings. Keep the title to eight words or fewer. The README should stay within about 250 lines.
 
+Embed every mock-up as an SVG or PNG image. Render a text mock-up to an image first.
+
 Name each appendix `[A-Z]-<kebab>.md`. Add `type: Design Appendix` and `parent: README.md` frontmatter and a `[Design](README.md)` link back. Link each appendix from the README.
 
 Complete [the writing checklist](WRITING.md) before asking for [review](REVIEW.md).

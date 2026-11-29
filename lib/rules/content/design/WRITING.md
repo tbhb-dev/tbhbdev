@@ -29,5 +29,6 @@ Start with [the template](TEMPLATE.md). Complete these checks across the README 
 - [ ] Give every risk a mitigation or a first build that tests it. Give every plan step an owner and a Done when check anyone can run. Remove meetings that only confirm documented behavior.
 - [ ] Check the operator's standing rules and preserve credential, spending, authority, stop, and review controls. Explicitly identify decisions that would change a rule.
 - [ ] Remove private host names, paths, repository names, network details, and other private information from public designs. Paraphrase tbhb instead of quoting verbatim.
+- [ ] Draw every mock-up as an SVG or PNG image and embed it in the design. A text mock-up is only a source: render it to an image, because Obsidian's reading width breaks 120-column text.
 - [ ] Use paragraphs of at most three sentences, bullets for lists of three or more items, plain words, and paths in backticks. Define each term at first use and use its name consistently.
 - [ ] Ask an independent reviewer to read every file and check primary sources at the current commit. Resolve blocking findings before presenting the design to tbhb.
