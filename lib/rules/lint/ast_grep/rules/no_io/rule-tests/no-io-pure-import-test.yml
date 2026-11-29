@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+id: no-io-pure-import
+valid:
+  - import re
+  - from collections.abc import Sequence
+  - from urllib.parse import quote
+  - from urllib import parse
+  - import socketserver_helpers
+  - import httpx_stub
+  - from shutil_like import copy
+invalid:
+  - import subprocess
+  - import socket
+  - import ssl
+  - import http
+  - import http.client
+  - import urllib.request
+  - import httpx
+  - import tempfile
+  - import shutil
+  - import re, shutil
+  - import subprocess as sp
+  - from subprocess import run
+  - from socket import socket
+  - from ssl import create_default_context
+  - from http.client import HTTPSConnection
+  - from urllib.request import urlopen
+  - from urllib import request
+  - from urllib import parse, request
+  - from httpx import Client
+  - from tempfile import TemporaryDirectory
+  - from shutil import which

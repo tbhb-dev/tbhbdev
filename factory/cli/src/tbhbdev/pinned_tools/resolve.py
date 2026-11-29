@@ -15,6 +15,23 @@ def _executable(path: Path) -> str | None:
     return str(path) if path.is_file() and os.access(path, os.X_OK) else None
 
 
+def installed_executable(root: Path, key: str, pin: str, name: str) -> str | None:
+    """Find an executable in the install directory for an exact mise pin."""
+    directory = root / "installs" / key.replace(":", "-").replace("/", "-") / pin
+    # Mise uses bin directories, backend bin links, and extracted archives.
+    candidates = (
+        directory / name,
+        directory / "bin" / name,
+        directory / ".mise-bins" / name,
+        directory / "node_modules/.bin" / name,
+        *sorted(directory.glob(f"*/{name}")),
+    )
+    for candidate in candidates:
+        if executable := _executable(candidate):
+            return executable
+    return None
+
+
 def _run_mise(args: list[str], top: Path, timeout: int) -> tuple[str, str]:
     try:
         result = subprocess.run(  # nosec B603
@@ -38,6 +55,36 @@ def _run_mise(args: list[str], top: Path, timeout: int) -> tuple[str, str]:
     return "", f"mise {args[1]} exited {result.returncode}: {detail}"
 
 
+def _install_with_mise(
+    name: str, spec: str, top: Path, home: Path, shims: Path
+) -> tuple[str, str]:
+    search = (
+        *os.get_exec_path(),
+        str(home / ".local/bin"),
+        "/opt/homebrew/bin",
+        "/usr/local/bin",
+    )
+    mise = shutil.which("mise", path=os.pathsep.join(search))
+    if mise is None:
+        return "", "mise not found"
+    mise = str(Path(mise).absolute())
+    _, reason = _run_mise([mise, "install", spec], top, 600)
+    if reason:
+        return "", reason
+
+    output, problem = _run_mise([mise, "which", name, f"--tool={spec}"], top, 10)
+    location = Path(output)
+    if (
+        location.is_absolute()
+        and not location.parent.resolve().is_relative_to(shims)
+        and (executable := _executable(location))
+    ):
+        return executable, ""
+    return "", "mise install exited 0: " + (
+        problem or "mise which did not return an executable install path"
+    )
+
+
 def resolve(name: str, top: Path, *, unwrapped: bool = False) -> str:
     """Return an absolute executable path or report why it is unavailable."""
     top = top.absolute()
@@ -55,44 +102,13 @@ def resolve(name: str, top: Path, *, unwrapped: bool = False) -> str:
     data = Path(os.environ.get("XDG_DATA_HOME") or home / ".local/share")
     root = Path(os.environ.get("MISE_DATA_DIR") or data / "mise").absolute()
     shims = (root / "shims").resolve()
-    reason = "mise not found"
+    reason = ""
     if pin is not None:
-        directory = root / "installs" / key.replace(":", "-").replace("/", "-") / pin
-        candidates = (
-            directory / name,
-            directory / "bin" / name,
-            directory / ".mise-bins" / name,
-            directory / "node_modules/.bin" / name,
-            *sorted(directory.glob(f"*/{name}")),
-        )
-        for candidate in candidates:
-            if executable := _executable(candidate):
-                return executable
-
-        search = (
-            *os.get_exec_path(),
-            str(home / ".local/bin"),
-            "/opt/homebrew/bin",
-            "/usr/local/bin",
-        )
-        if mise := shutil.which("mise", path=os.pathsep.join(search)):
-            spec = f"{key}@{pin}"
-            mise = str(Path(mise).absolute())
-            _, reason = _run_mise([mise, "install", spec], top, 600)
-            if not reason:
-                output, problem = _run_mise(
-                    [mise, "which", name, f"--tool={spec}"], top, 10
-                )
-                location = Path(output)
-                if (
-                    location.is_absolute()
-                    and not location.parent.resolve().is_relative_to(shims)
-                    and (executable := _executable(location))
-                ):
-                    return executable
-                reason = "mise install exited 0: " + (
-                    problem or "mise which did not return an executable install path"
-                )
+        if executable := installed_executable(root, key, pin, name):
+            return executable
+        executable, reason = _install_with_mise(name, f"{key}@{pin}", top, home, shims)
+        if executable:
+            return executable
 
     shim = top / ".bazel_env/bin" / (f"{name}-raw" if unwrapped else name)
     if executable := _executable(shim):

@@ -86,6 +86,30 @@ def run_install() -> subprocess.CompletedProcess[str]:
     )
 
 
+@pytest.mark.parametrize("system_python", [True, False])
+def test_script_uses_checkout_uv_pin(
+    home: Path, monkeypatch: pytest.MonkeyPatch, *, system_python: bool
+) -> None:
+    checkout = home / "checkout"
+    working = checkout / "subdir"
+    working.mkdir(parents=True)
+    (checkout / ".git").touch()
+    monkeypatch.chdir(working)
+    (checkout / "mise.toml").write_text('[tools]\nuv = "1.2.3"\n')
+    data = home / "mise"
+    monkeypatch.setenv("MISE_DATA_DIR", str(data))
+    pinned = data / "installs/uv/1.2.3/bin/uv"
+    pinned.parent.mkdir(parents=True)
+    executable(pinned, FAKE_UV)
+    account_bin = home / ".local/bin"
+    executable(account_bin / "uv", "#!/bin/sh\nexit 1\n")
+    if not system_python:
+        executable(account_bin / "python3", "#!/bin/sh\nexit 1\n")
+        (home / OLD_ENV / "bin/python").symlink_to(sys.executable)
+
+    assert run_install().returncode == 0
+
+
 def test_script_carries_over_receipt_requirements(home: Path) -> None:
     assert run_install().returncode == 0
     build = home / BUILDS / REVISION
