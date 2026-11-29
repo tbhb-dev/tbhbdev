@@ -345,9 +345,8 @@ func (r *Recorder) recordEvent(ctx context.Context, repository, event, action st
 	r.events.Add(ctx, 1, eventAttrs)
 }
 
-// recordPullRequest handles a closed or reopened delivery. For a PR created
-// at or before the repair floor, a reopen claims ended to guard against
-// counting a first close the old recorder may already have counted.
+// recordPullRequest handles closes and reopens. Reopening a PR created at or before
+// the repair floor claims ended in case the old recorder counted the first close.
 func (r *Recorder) recordPullRequest(
 	ctx context.Context,
 	repository, action string,
@@ -368,7 +367,8 @@ func (r *Recorder) recordPullRequest(
 		return nil
 	}
 
-	if _, err = r.ledger.ClaimMilestone(request.NodeID + "\x00" + milestoneEnded); err != nil {
+	_, err = r.ledger.ClaimMilestone(request.NodeID + "\x00" + milestoneEnded)
+	if err != nil {
 		return fmt.Errorf("claim ended milestone: %w", err)
 	}
 
