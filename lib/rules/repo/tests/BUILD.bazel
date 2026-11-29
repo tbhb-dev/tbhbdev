@@ -160,6 +160,25 @@ sh_test(
     }),
 )
 
+# The root .bazelrc imports the generated preset, so --config=ci sets the
+# flags CI relies on.
+sh_test(
+    name = "root_bazelrc_ci_test",
+    srcs = ["root_bazelrc_ci_test.sh"],
+    data = [
+        "//:preset.bazelrc",
+        "@@//:.bazelrc",
+    ],
+    env = {
+        "BAZELRC_RLOCATIONPATH": "$(rlocationpath @@//:.bazelrc)",
+        "PRESET_RLOCATIONPATH": "$(rlocationpath //:preset.bazelrc)",
+    },
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+)
+
 sh_test(
     name = "cache_fetch_test",
     srcs = ["cache_fetch_test.sh"],

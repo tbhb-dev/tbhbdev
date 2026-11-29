@@ -35,6 +35,12 @@ exports_files([
     "tombi.toml",
 ])
 
+# The generated preset, so the root .bazelrc test can read it.
+exports_files(
+    ["preset.bazelrc"],
+    visibility = ["//repo/tests:__pkg__"],
+)
+
 exports_files(
     [
         "check_lint_baselines.py",
