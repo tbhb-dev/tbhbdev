@@ -646,7 +646,7 @@ func TestTranscriptLabelFollowsLogin(t *testing.T) {
 		account string
 		failed  bool
 	}{
-		{"work\n", "work", false},
+		{"home\n", "home", false},
 		{"play\n", "play", false},
 		{"private@example.invalid\n", "", true},
 	} {
@@ -668,6 +668,13 @@ func TestTranscriptLabelFollowsLogin(t *testing.T) {
 	require.NoError(t, os.Remove(login))
 
 	got, failures := registry.Read(t.Context(), now)
+	assert.Empty(t, got)
+	assert.Len(t, failures, 1)
+
+	// A login path that opens but cannot be read is invalid too.
+	require.NoError(t, os.Mkdir(login, 0o700))
+
+	got, failures = registry.Read(t.Context(), now)
 	assert.Empty(t, got)
 	assert.Len(t, failures, 1)
 }
