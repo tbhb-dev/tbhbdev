@@ -7,54 +7,9 @@ load("@rules_python//python:defs.bzl", "py_library", "py_test")
 
 _TEST_ROOT = "factory/cli/tests"
 
-_IMPORTED_TESTS = [
-    "test_admin_request",
-    "test_alpha_agent_config",
-    "test_alpha_agent_credentials",
-    "test_alpha_agent_git_parent",
-    "test_alpha_agent_request",
-    "test_alpha_agent_settings",
-    "test_alpha_close",
-    "test_alpha_pre_push_guard",
-    "test_alpha_repo_bootstrap",
-    "test_review_doc",
-]
-
-# Existing tests that fail with the I/O guard on. Remove entries here and in
-# io_test_baseline.txt as tests become isolated. Live and I/O filenames are
-# recognized separately.
-_IO_TESTS = [
-    "test_agy_otel",
-    "test_alpha_agent_credentials",
-    "test_alpha_agent_git_parent",
-    "test_alpha_agent_ownership",
-    "test_alpha_agent_process_group",
-    "test_alpha_agent_push",
-    "test_alpha_agent_review_post",
-    "test_alpha_agent_runfiles",
-    "test_alpha_agent_ssh_serve",
-    "test_alpha_agent_transport",
-    "test_alpha_close",
-    "test_alpha_close_issue",
-    "test_alpha_gh_shim",
-    "test_alpha_opened",
-    "test_alpha_pre_push_guard",
-    "test_alpha_pre_push_guard_agent",
-    "test_alpha_repo_token",
-    "test_alpha_run_stop_hook",
-    "test_alpha_secret_scan",
-    "test_alpha_verify_range",
-    "test_cli",
-    "test_conftest",
-    "test_content_vet",
-    "test_cue_runtime",
-    "test_gitleaks_check",
-    "test_host",
-    "test_secret",
-    "test_secrets",
-    "test_secrets_token",
-    "test_telemetry",
-]
+# Tag a target "io" while it still fails with the I/O guard on; the tagged names
+# may only shrink (see io_test_baseline.txt). Tag it "imported" when other tests
+# import it. Live and I/O filenames are recognized separately.
 
 def cli_py_test(name, srcs, deps = [], data = [], extra_deps = [], pyi_deps = [], path_tools = [], tags = [], imports = ["."], **kwargs):
     """Run pytest on this file, and expose importable test helpers separately.
@@ -67,7 +22,7 @@ def cli_py_test(name, srcs, deps = [], data = [], extra_deps = [], pyi_deps = []
         extra_deps: Imports used by subprocesses or package initializers.
         pyi_deps: Type-only imports from Gazelle.
         path_tools: Tools this test finds on PATH, in addition to CUE.
-        tags: Additional tags for the pytest target.
+        tags: Additional tags for the pytest target: "io" and "imported" record its I/O and import status.
         imports: Python import roots relative to the test package.
         **kwargs: Additional py_test attributes.
     """
@@ -77,12 +32,12 @@ def cli_py_test(name, srcs, deps = [], data = [], extra_deps = [], pyi_deps = []
     filename = srcs[0]
     io_test = (
         (package + "/").startswith(_TEST_ROOT + "/integration/") or
-        name in _IO_TESTS or
+        "io" in tags or
         filename.endswith("_io.py") or
         "_live" in filename
     )
-    tags = tags + (["io"] if io_test else ["block-network"])
-    if name in _IMPORTED_TESTS:
+    tags = tags + ([] if "io" in tags else ["io"] if io_test else ["block-network"])
+    if "imported" in tags:
         # Rules that precompile the same source must share execution requirements.
         py_library(
             name = name + "_support",

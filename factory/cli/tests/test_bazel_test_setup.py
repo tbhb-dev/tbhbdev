@@ -95,20 +95,25 @@ def test_redirects_home_and_xdg(tmp_path: Path) -> None:
         assert Path(os.environ[variable]) == tmp_path / variable.lower(), variable
 
 
+def io_tagged_targets() -> list[str]:
+    build = Path(__file__).with_name("BUILD.bazel").read_text(encoding="utf-8")
+    names: list[str] = []
+    for node in ast.walk(ast.parse(build)):
+        if not (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "cli_py_test"
+        ):
+            continue
+        arguments = {kw.arg: kw.value for kw in node.keywords}
+        if "io" in ast.literal_eval(arguments.get("tags", ast.List(elts=[]))):
+            names.append(ast.literal_eval(arguments["name"]))
+    return names
+
+
 def test_io_baseline_can_only_shrink() -> None:
-    source = Path(__file__).with_name("pytest.bzl").read_text(encoding="utf-8")
-    assignment = next(
-        node
-        for node in ast.parse(source).body
-        if isinstance(node, ast.Assign)
-        and any(
-            isinstance(target, ast.Name) and target.id == "_IO_TESTS"
-            for target in node.targets
-        )
-    )
-    names: list[str] = ast.literal_eval(assignment.value)
-    exceptions = set(names)
-    assert len(exceptions) == len(names), "Duplicate CLI test I/O exceptions"
+    names = io_tagged_targets()
+    assert names, "No CLI test target is tagged io"
     baseline = Path(__file__).with_name("io_test_baseline.txt")
-    added = exceptions.difference(baseline.read_text(encoding="utf-8").splitlines())
+    added = set(names).difference(baseline.read_text(encoding="utf-8").splitlines())
     assert not added, f"New CLI test I/O exceptions: {sorted(added)}"
