@@ -74,5 +74,5 @@ def test_a_failed_copy_raises(tmp_path: Path) -> None:
     home = tmp_path / "codex-home"
     write(home / "sessions/rollout-a.jsonl", "plain\n")
     blocker = write(tmp_path / "state", "not a directory\n")
-    with pytest.raises(OSError):  # noqa: PT011 -- the caller logs the error class
+    with pytest.raises(NotADirectoryError):
         keep.keep_rollouts(home, blocker / "run" / "codex")
