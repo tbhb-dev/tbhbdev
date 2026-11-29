@@ -816,7 +816,7 @@ cli_py_test(
         ":conftest",
         "//factory/cli/src/tbhbdev/alpha:close",
         "//factory/cli/src/tbhbdev/alpha:session_context",
-        "//factory/cli/src/tbhbdev/alpha/agent/driver:arguments",
+        "//factory/cli/src/tbhbdev/alpha/agent/launch:command",
         "//factory/cli/src/tbhbdev/merge:options",
         "//factory/cli/src/tbhbdev/pull_request:arguments",
         "@cli_pip//pytest",
