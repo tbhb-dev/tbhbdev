@@ -14,11 +14,8 @@ from integration.gh_app.fakes import (
     BEGIN,
     END,
     NOW,
-    Github,
     Key,
-    app_store,
     block_network,
-    env_for,
     mode,
 )
 
@@ -125,7 +122,12 @@ def verify(jwt: str, key: Key, tmp_path: Path) -> subprocess.CompletedProcess[by
 def signing_env(
     tmp_path: Path, openssl: gh_app_runtime.OpenSsl = gh_app_runtime.run_openssl
 ) -> gh_app_runtime.Env:
-    return env_for(tmp_path, app_store(""), Github(), openssl=openssl)
+    return gh_app_runtime.Env(
+        tmp_path / "state",
+        lambda: NOW,
+        lambda: pytest.fail("signing reads no vault"),
+        openssl,
+    )
 
 
 def test_the_jwt_is_a_real_rs256_signature(tmp_path: Path, rsa: Key) -> None:
