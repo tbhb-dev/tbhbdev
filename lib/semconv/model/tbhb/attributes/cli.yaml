@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+file_format: definition/2
+attributes:
+  - key: tbhb.cli.command
+    type: string
+    stability: development
+    brief: The command a CLI trace records.
+    annotations: {identifier: true, metrics: false}
+  - key: tbhb.export.dropped
+    type: int
+    stability: development
+    brief: Traces dropped before export.
+    annotations: {metrics: false}
+  - key: tbhb.account
+    type: string
+    stability: development
+    brief: The operating system account the agent ran under.
+    annotations: {identifier: true, metrics: false}

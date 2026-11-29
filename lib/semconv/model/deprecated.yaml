@@ -1,0 +1,91 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+file_format: definition/2
+attributes:
+  - key: tbhb.agent.host
+    type: string
+    stability: development
+    brief: Renamed.
+    deprecated: {reason: renamed, renamed_to: host.name}
+  - key: tbhb.agent.model
+    type: string
+    stability: development
+    brief: Renamed.
+    deprecated: {reason: renamed, renamed_to: gen_ai.request.model}
+  - key: tbhb.agent.harness
+    type: string
+    stability: development
+    brief: Renamed.
+    deprecated: {reason: renamed, renamed_to: tbhb.run.harness}
+  - key: tbhb.agent.profile
+    type: string
+    stability: development
+    brief: Renamed.
+    deprecated: {reason: renamed, renamed_to: tbhb.run.profile}
+  - key: tbhb.agent.outcome
+    type: string
+    stability: development
+    brief: Renamed.
+    deprecated: {reason: renamed, renamed_to: tbhb.run.outcome}
+  - key: tbhb.agent.reason
+    type: string
+    stability: development
+    brief: Renamed.
+    deprecated: {reason: renamed, renamed_to: tbhb.run.refusal_reason}
+  - key: tbhb.agent.effort
+    type: string
+    stability: development
+    brief: Renamed.
+    deprecated: {reason: renamed, renamed_to: tbhb.run.effort}
+  - key: tbhb.agent.finished_reason
+    type: string
+    stability: development
+    brief: Renamed.
+    deprecated: {reason: renamed, renamed_to: tbhb.run.finished_reason}
+  - key: tbhb.agent.turns
+    type: int
+    stability: development
+    brief: Renamed.
+    deprecated: {reason: renamed, renamed_to: tbhb.run.turns}
+  - key: tbhb.agent.step.index
+    type: int
+    stability: development
+    brief: Renamed.
+    deprecated: {reason: renamed, renamed_to: tbhb.run.step.index}
+  - key: tbhb.agent.record.dropped_states
+    type: int
+    stability: development
+    brief: Renamed.
+    deprecated: {reason: renamed, renamed_to: tbhb.run.record.dropped_states}
+  - key: tbhb.agent.host.load
+    type: double
+    stability: development
+    brief: Renamed.
+    deprecated: {reason: renamed, renamed_to: tbhb.run.host.load}
+  - key: tbhb.agent.host.cpus
+    type: int
+    stability: development
+    brief: Renamed.
+    deprecated: {reason: renamed, renamed_to: tbhb.run.host.cpus}
+  - key: tbhb.agent.host.memory_available_kib
+    type: int
+    stability: development
+    brief: Renamed.
+    deprecated: {reason: renamed, renamed_to: tbhb.run.host.memory_available_kib}
+  - key: tbhb.agent.host.pressure
+    type: double
+    stability: development
+    brief: Renamed.
+    deprecated: {reason: renamed, renamed_to: tbhb.run.host.pressure}
+  - key: tbhb.agent.host.recent_admitted
+    type: int
+    stability: development
+    brief: Renamed.
+    deprecated: {reason: renamed, renamed_to: tbhb.run.host.recent_admitted}
+  - key: tbhb.agent.host.held_slots
+    type: int
+    stability: development
+    brief: Renamed.
+    deprecated: {reason: renamed, renamed_to: tbhb.run.host.held_slots}
