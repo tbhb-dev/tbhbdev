@@ -37,7 +37,6 @@ from tbhbdev.alpha.agent import (
     runfiles,
 )
 from tbhbdev.alpha.agent.model import (
-    AgyPolicy,
     Harness,
     Invalid,
     Os,
@@ -703,7 +702,11 @@ def test_stop_harness_shuts_servers_down_after_stopping_the_group(
     [(1800, None, 1800), (1800, 10, 600), (300, 10, 300)],
 )
 def test_agy_project_file_uses_run_timeout(
-    tmp_path: Path, timeout: int, max_run_minutes: int | None, expected: int
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    timeout: int,
+    max_run_minutes: int | None,
+    expected: int,
 ) -> None:
     run = make_run(tmp_path, harness=Harness.AGY.value, timeout=timeout)
     run = dataclasses.replace(
@@ -711,10 +714,29 @@ def test_agy_project_file_uses_run_timeout(
         settings=dataclasses.replace(run.settings, max_run_minutes=max_run_minutes),
     )
     prepared = preparation(run)
-    path = host_harness._agy_project(  # noqa: SLF001
-        run, prepared, AgyPolicy(grants=())
-    )
-    assert json.loads(Path(path).read_text())["timeout"] == expected
+    run.files.write("prompt", render.brief("example task"))
+    child = Child()
+    seen: list[object] = []
+
+    def launch(spec: process_group.Launch, **kwargs: object) -> Child:
+        project = Path(spec.command[spec.command.index("--project") + 1])
+        seen.append(json.loads(project.read_text())["timeout"])
+        cast("Callable[[Child], None]", kwargs["started"])(child)
+        return child
+
+    def record(_files: runfiles.RunFiles, _pid: int) -> None:
+        return None
+
+    def stop(_pid: int, _grace: float, *_args: object) -> None:
+        return None
+
+    monkeypatch.setattr(process_group, "launch_owned", launch)
+    monkeypatch.setattr(process_group, "record", record)
+    monkeypatch.setattr(process_group, "stop_started", stop)
+    monkeypatch.setattr(sys, "stdin", sys.__stdin__)
+    with ExitStack() as stack:
+        host_harness.run_harness(run, prepared, stack)
+    assert seen == [expected]
 
 
 def check_launch_contract(
