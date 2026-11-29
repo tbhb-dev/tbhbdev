@@ -83,7 +83,6 @@ cli_py_library(
     name = "state",
     srcs = ["state.py"],
     imports = ["../.."],
-    pyi_deps = [":api"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":runtime",
