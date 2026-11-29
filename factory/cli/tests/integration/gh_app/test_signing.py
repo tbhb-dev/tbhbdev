@@ -11,20 +11,15 @@ from pathlib import Path
 import pytest
 from integration.gh_app.fakes import (
     APP_ID,
-    APP_VAULT,
     BEGIN,
     END,
     NOW,
-    REPO,
     Github,
     Key,
-    Store,
     app_store,
     block_network,
     env_for,
     mode,
-    out_path,
-    run,
 )
 
 from tbhbdev.alpha.agent import host_tools
@@ -127,39 +122,25 @@ def verify(jwt: str, key: Key, tmp_path: Path) -> subprocess.CompletedProcess[by
     )
 
 
-def test_the_jwt_is_a_real_rs256_signature(
-    capsys: pytest.CaptureFixture[str], tmp_path: Path, rsa: Key
-) -> None:
-    github = Github()
-    store = Store(
-        {
-            f"op://{APP_VAULT}/github-app-bot/app_id": f" {APP_ID}\n",
-            f"op://{APP_VAULT}/github-app-bot/private_key": rsa.pem,
-        }
-    )
-    run(capsys, env_for(tmp_path, store, github), "bot", REPO, "--vault", APP_VAULT)
-    head, payload, _ = github.jwt.split(".")
+def signing_env(
+    tmp_path: Path, openssl: gh_app_runtime.OpenSsl = gh_app_runtime.run_openssl
+) -> gh_app_runtime.Env:
+    return env_for(tmp_path, app_store(""), Github(), openssl=openssl)
+
+
+def test_the_jwt_is_a_real_rs256_signature(tmp_path: Path, rsa: Key) -> None:
+    jwt = gh_app_signing.sign(signing_env(tmp_path), APP_ID, rsa.pem)
+    head, payload, signature = jwt.split(".")
     assert decode(head) == {"alg": "RS256", "typ": "JWT"}
     assert decode(payload) == {"iat": NOW - 60, "exp": NOW + 540, "iss": APP_ID}
-    assert verify(github.jwt, rsa, tmp_path).returncode == 0
-    head, payload, signature = github.jwt.split(".")
+    assert verify(jwt, rsa, tmp_path).returncode == 0
     assert verify(f"{head}x.{payload}.{signature}", rsa, tmp_path).returncode != 0
 
 
-def test_a_flattened_key_is_rebuilt_before_signing(
-    capsys: pytest.CaptureFixture[str], tmp_path: Path, rsa: Key
-) -> None:
-    github = Github()
-    flat = rsa.pem.replace("\n", " ")
-    code, _, _ = run(capsys, env_for(tmp_path, app_store(flat), github), "bot", REPO)
-    assert code == 0
-    assert verify(github.jwt, rsa, tmp_path).returncode == 0
-
-
 def test_the_key_never_reaches_argv_and_its_file_is_private_and_gone(
-    capsys: pytest.CaptureFixture[str], tmp_path: Path, rsa: Key
+    tmp_path: Path, rsa: Key
 ) -> None:
-    calls: list[tuple[list[str], int | None]] = []
+    calls: list[list[str]] = []
     keyfiles: list[Path] = []
 
     def spy(
@@ -172,21 +153,18 @@ def test_the_key_never_reaches_argv_and_its_file_is_private_and_gone(
         assert keyfile.read_text() == rsa.pem
         assert rsa.body[:30] not in " ".join(argv)
         assert rsa.body[:30].encode() not in (data or b"")
-        calls.append((argv, None))
+        calls.append(argv)
         return gh_app_runtime.run_openssl(argv, data)
 
-    env = env_for(tmp_path, app_store(rsa.pem), Github(), openssl=spy)
-    assert run(capsys, env, "bot", REPO)[0] == 0
-    assert [argv[:2] for argv, _ in calls] == [["pkey", "-in"], ["dgst", "-sha256"]]
-    assert calls[0][0][3:] == ["-noout", "-text"]
-    assert calls[1][0][2] == "-sign"
+    gh_app_signing.sign(signing_env(tmp_path, spy), APP_ID, rsa.pem)
+    assert [argv[:2] for argv in calls] == [["pkey", "-in"], ["dgst", "-sha256"]]
+    assert calls[0][3:] == ["-noout", "-text"]
+    assert calls[1][2] == "-sign"
     assert len({k.parent for k in keyfiles}) == 1
     assert not keyfiles[0].parent.exists()
 
 
-def test_the_key_file_is_gone_after_a_parse_failure(
-    capsys: pytest.CaptureFixture[str], tmp_path: Path
-) -> None:
+def test_the_key_file_is_gone_after_a_parse_failure(tmp_path: Path) -> None:
     seen: list[Path] = []
 
     def spy(
@@ -195,22 +173,14 @@ def test_the_key_file_is_gone_after_a_parse_failure(
         seen.append(Path(argv[2]))
         return gh_app_runtime.run_openssl(argv, data)
 
-    github = Github()
-    env = env_for(tmp_path, app_store("not a key"), github, openssl=spy)
-    code, out, err = run(capsys, env, "bot", REPO)
-    assert (code, out, err) == (1, "", "private_key does not parse\n")
-    assert github.requests == []
+    with pytest.raises(gh_app_runtime.GhAppError, match="private_key does not parse"):
+        gh_app_signing.sign(signing_env(tmp_path, spy), APP_ID, "not a key")
     assert not seen[0].parent.exists()
-    assert not out_path(tmp_path).exists()
 
 
 @pytest.mark.parametrize(("returncode", "stdout"), [(1, b"sig"), (0, b"")])
 def test_a_failed_signature_is_an_error(
-    capsys: pytest.CaptureFixture[str],
-    tmp_path: Path,
-    rsa: Key,
-    returncode: int,
-    stdout: bytes,
+    tmp_path: Path, rsa: Key, returncode: int, stdout: bytes
 ) -> None:
     def fake(
         argv: list[str], _data: bytes | None = None
@@ -219,26 +189,19 @@ def test_a_failed_signature_is_an_error(
             return subprocess.CompletedProcess(argv, 0, RSA_TEXT, b"")
         return subprocess.CompletedProcess(argv, returncode, stdout, b"")
 
-    github = Github()
-    env = env_for(tmp_path, app_store(rsa.pem), github, openssl=fake)
-    assert run(capsys, env, "bot", REPO) == (1, "", "cannot sign the JWT\n")
-    assert github.requests == []
+    with pytest.raises(gh_app_runtime.GhAppError, match="cannot sign the JWT"):
+        gh_app_signing.sign(signing_env(tmp_path, fake), APP_ID, rsa.pem)
 
 
 def test_openssl_missing_is_an_error(
-    capsys: pytest.CaptureFixture[str],
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-    rsa: Key,
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, rsa: Key
 ) -> None:
     monkeypatch.setattr(host_tools, "search", lambda: str(tmp_path))
-    env = env_for(tmp_path, app_store(rsa.pem), Github())
-    assert run(capsys, env, "bot", REPO) == (1, "", "openssl isn't installed\n")
+    with pytest.raises(gh_app_runtime.GhAppError, match="openssl isn't installed"):
+        gh_app_signing.sign(signing_env(tmp_path), APP_ID, rsa.pem)
 
 
-def test_an_ec_key_is_refused_before_any_signature_or_request(
-    capsys: pytest.CaptureFixture[str], tmp_path: Path, ec_key: Key
-) -> None:
+def test_an_ec_key_is_refused_before_any_signature(tmp_path: Path, ec_key: Key) -> None:
     assert ec_key.pem.startswith("-----BEGIN " + "PRIVATE KEY-----")
     calls: list[str] = []
 
@@ -248,13 +211,13 @@ def test_an_ec_key_is_refused_before_any_signature_or_request(
         calls.append(argv[0])
         return gh_app_runtime.run_openssl(argv, data)
 
-    github = Github()
-    env = env_for(tmp_path, app_store(ec_key.pem), github, openssl=spy)
-    code, out, err = run(capsys, env, "bot", REPO)
-    assert (code, out, err) == (1, "", "the app private key is not an RSA key\n")
+    with pytest.raises(gh_app_runtime.GhAppError, match="not an RSA key") as caught:
+        gh_app_signing.sign(signing_env(tmp_path, spy), APP_ID, ec_key.pem)
     assert calls == ["pkey"]
-    assert github.requests == []
-    assert ec_key.body[:30] not in err
-    assert not out_path(tmp_path).exists()
-    dry = run(capsys, env, "bot", REPO, "--dry-run")
-    assert dry == (1, "", "the app private key is not an RSA key\n")
+    assert ec_key.body[:30] not in str(caught.value)
+
+
+def test_a_flattened_key_is_rebuilt_before_signing(tmp_path: Path, rsa: Key) -> None:
+    key = gh_app_signing.rebuild_pem(rsa.pem.replace("\n", " "))
+    jwt = gh_app_signing.sign(signing_env(tmp_path), APP_ID, key)
+    assert verify(jwt, rsa, tmp_path).returncode == 0

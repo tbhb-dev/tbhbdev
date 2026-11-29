@@ -1,18 +1,15 @@
 """Persist GitHub App token and cooldown state on disk."""
 
 import os
+import re
 import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING
 
-from tbhbdev.gh_app.args import parse_epoch, split_repo
 from tbhbdev.gh_app.runtime import fill
 
-if TYPE_CHECKING:
-    from tbhbdev.gh_app.api import Minted
-    from tbhbdev.gh_app.args import Args
-
+# Eleven digits reach the year 5138, which datetime still formats.
+EPOCH_PATTERN = re.compile(r"[0-9]{1,11}", re.ASCII)
 REUSE_MARGIN = 600
 ALL_REPOS_DIR = "+all"
 HOSTS_FILE = "hosts.yml"
@@ -20,17 +17,14 @@ SLUG_FILE = "app-slug"
 EXPIRES_FILE = "expires-at"
 
 
-def out_dir(state: Path, args: Args) -> Path:
-    owner, name = split_repo(args.repo)
-    # A narrowed token has its own directory: `+` can't appear in a repository name.
-    narrowed = "".join(f"+{n.replace('_', '-')}-{v}" for n, v in args.permissions)
-    return (
-        state
-        / args.vault
-        / args.app
-        / owner
-        / ((ALL_REPOS_DIR if args.all_repos else name) + narrowed)
-    )
+def parse_epoch(text: str | None) -> int | None:
+    """The epoch TEXT holds, or None when it isn't whole seconds."""
+    if text is None:
+        return None
+    stripped = text.strip()
+    if not EPOCH_PATTERN.fullmatch(stripped):
+        return None
+    return int(stripped)
 
 
 def cooldown_path(state: Path, app: str) -> Path:
@@ -76,7 +70,7 @@ def render_hosts(app: str, token: str) -> str:
 def read_text(path: Path) -> str | None:
     try:
         return path.read_bytes().decode()
-    except OSError, UnicodeDecodeError:
+    except OSError:
         return None
 
 
@@ -105,12 +99,3 @@ def sync_dir(directory: Path) -> None:
 def make_dir(path: Path) -> None:
     path.mkdir(parents=True, exist_ok=True)
     path.chmod(0o700)
-
-
-def store_token(args: Args, out: Path, minted: Minted) -> None:
-    make_dir(out)
-    write_file(out / HOSTS_FILE, render_hosts(args.app, minted.token))
-    write_file(out / SLUG_FILE, f"{args.app}\n")
-    # Last, so that no reader sees a new expiry beside an old token.
-    expires = 0 if args.fresh else minted.expires_at
-    write_file(out / EXPIRES_FILE, f"{expires}\n")

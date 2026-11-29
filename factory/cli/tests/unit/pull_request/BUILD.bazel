@@ -193,8 +193,10 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/identity/commit:grammar",
         "//factory/cli/src/tbhbdev/pull_request:body",
         "//factory/cli/src/tbhbdev/pull_request:description",
+        "//factory/cli/src/tbhbdev/pull_request:draft",
         "//factory/cli/tests:conftest",
         "@cli_pip//hypothesis",
+        "@cli_pip//pytest",
     ],
 )
 

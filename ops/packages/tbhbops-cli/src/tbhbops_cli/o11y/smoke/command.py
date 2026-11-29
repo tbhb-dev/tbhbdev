@@ -14,6 +14,7 @@ from tbhbops_cli.common import CliError
 from tbhbops_cli.o11y import init as initialization
 from tbhbops_cli.o11y import render
 from tbhbops_cli.o11y import validate as validation
+from tbhbops_cli.o11y.runner import Result
 from tbhbops_cli.o11y.smoke.runtime import Smoke, environment
 from tbhbops_cli.o11y.smoke.safety import SmokeError, require, safe_path
 lazy from tbhbops_cli.o11y.smoke import (
@@ -32,7 +33,7 @@ lazy from tbhbops_cli.o11y.smoke import (
 
 if TYPE_CHECKING:
     import argparse
-    from collections.abc import Generator
+    from collections.abc import Callable, Generator
     from typing import TextIO
 
     from tbhbops_cli.cli import System
@@ -140,7 +141,7 @@ def _dispatch(
     ) as exc:
         _failure(run, out, _operation_failure(exc, run))
     finally:
-        _finish(run, temporary, fs, status, out)
+        finish(run, temporary, fs, status, out)
     return status
 
 
@@ -174,11 +175,61 @@ def _execute(run: Smoke, source: Path) -> None:
     diagnostics.scans(run)
 
 
-def _finish(
+FIXTURES = ("readiness-unhealthy", "readiness-failed", "readiness-consumer")
+
+
+def cleanup(run: Smoke) -> bool:
+    passed = True
+
+    def attempt(call: Callable[[], object]) -> None:
+        nonlocal passed
+        try:
+            result = call()
+            if isinstance(result, Result) and result.code != 0:
+                passed = False
+        except BaseException:  # noqa: BLE001  # attempt every remaining cleanup even after a signal
+            passed = False
+
+    if run.image:
+        attempt(
+            lambda: run.compose(
+                ["down", "-v", "--remove-orphans"], tools=True, dummy=True
+            )
+        )
+        for name in FIXTURES:
+            attempt(lambda name=name: remove_fixture(run, name))
+        attempt(lambda: remove_data(run))
+    attempt(lambda: render.remove_tree(run.fs, run.host))
+    if run.output_ready:
+        attempt(lambda: render.remove_tree(run.fs, run.out))
+    return passed
+
+
+def remove_data(run: Smoke) -> Result:
+    # A bind mount root cannot itself be removed. Remove its children,
+    # then let the host remove the empty private directory.
+    paths = (
+        [run.destination + "/" + name for name in run.fs.list_dir(run.data)]
+        if run.linux
+        else [run.destination]
+    )
+    return run.utility(["rm", "-rf", *paths])
+
+
+def remove_fixture(run: Smoke, name: str) -> None:
+    # down --remove-orphans already removes project fixtures. A missing name
+    # is expected here; down's status remains the required engine evidence.
+    run.run(["docker", "rm", "-f", run.project + "-" + name])
+
+
+def finish(
     run: Smoke | None, temporary: Path | None, fs: Filesystem, status: int, out: TextIO
 ) -> None:
     if run is not None:
-        diagnostics.finish(run, status, out)
+        diagnostics.finish(run, status)
+        if not cleanup(run):
+            run.emit(smoke.MESSAGES["smoke_diagnostics_cleanup_failed"])
+        out.write("".join(run.transcript))
     elif temporary is not None:
         try:
             render.remove_tree(fs, temporary)

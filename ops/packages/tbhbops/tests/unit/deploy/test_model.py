@@ -13,19 +13,22 @@ from ...deploy_model import RELEASE, changed_kitchen, kitchen, minimal
 
 
 def test_normalized_minimal(deploy_service: Service) -> None:
-    assert model.validate(minimal(command=None, entrypoint=None), deploy_service) == ()
+    assert (
+        model.validate(minimal(command=None, entrypoint=None), deploy_service) is None
+    )
     assert (
         model.validate(minimal(command=["true"], entrypoint=["sh"]), deploy_service)
-        == ()
+        is None
     )
     assert (
         model.validate({**minimal(), "x-inert": {"privileged": True}}, deploy_service)
-        == ()
+        is None
     )
 
 
 def test_all_normalized_forms(deploy_service: Service) -> None:
-    sources = model.validate(kitchen(), deploy_service)
+    model.validate(kitchen(), deploy_service)
+    sources = mounts.retained(kitchen())
     assert len(sources) == 5
     assert sum(source.writable for source in sources) == 1
     writable = {source.path for source in sources if source.writable}
@@ -34,9 +37,9 @@ def test_all_normalized_forms(deploy_service: Service) -> None:
         model.validate(
             minimal(runtime="runc"), replace(deploy_service, runc_exceptions=("web",))
         )
-        == ()
+        is None
     )
-    assert model.validate(minimal(cpus=1), deploy_service) == ()
+    assert model.validate(minimal(cpus=1), deploy_service) is None
 
 
 @pytest.mark.parametrize(
@@ -229,11 +232,11 @@ def test_top_values_refuse(
 def test_network_options_independently(deploy_service: Service) -> None:
     value = minimal(networks={"default": {"aliases": ["web"]}})
     value["networks"] = {"default": {"name": "o11y_default"}}
-    assert model.validate(value, deploy_service) == ()
+    assert model.validate(value, deploy_service) is None
     value = minimal(networks={"default": {"ipv4_address": "203.0.113.66"}})
     value["networks"] = {"default": {"name": "o11y_default"}}
     allowed = replace(deploy_service, networks={"default": "203.0.113.64/27"})
-    assert model.validate(value, allowed) == ()
+    assert model.validate(value, allowed) is None
 
 
 @pytest.mark.parametrize(
@@ -269,7 +272,7 @@ def test_host_mode_and_target_port_boundaries(
         "published": "8080",
         "protocol": "tcp",
     }
-    assert model.validate(minimal(ports=[port]), deploy_service) == ()
+    assert model.validate(minimal(ports=[port]), deploy_service) is None
 
 
 def test_network_entries_after_an_empty_entry_are_checked(
@@ -333,7 +336,7 @@ def test_image_allow_list_accepts_digest_with_optional_tag(
             minimal(image=repo + tag + "@sha256:" + "a" * 64),
             replace(deploy_service, images=(repo,)),
         )
-        == ()
+        is None
     )
 
 
@@ -356,7 +359,8 @@ def test_read_only_sources_need_exact_permission(
     else:
         candidate = minimal()
         candidate[kind] = {"key": {"file": str(path)}}
-    sources = model.validate(candidate, deploy_service)
+    model.validate(candidate, deploy_service)
+    sources = mounts.retained(candidate)
     with pytest.raises(RefusalError, match=r"^unlisted read-only source$"):
         mounts.paths(sources, (), set(), deploy_service, RELEASE)
     mounts.paths(sources, (), set(), replace(deploy_service, ro_binds=(path,)), RELEASE)
@@ -402,7 +406,8 @@ def test_o11y_golden_allow_lists(deploy_service: Service) -> None:
         model.validate(fixture["model"], allowed)
     for service in fixture["model"]["services"].values():
         service["runtime"] = "runsc"
-    sources = model.validate(fixture["model"], allowed)
+    model.validate(fixture["model"], allowed)
+    sources = mounts.retained(fixture["model"])
     mounts.paths(
         sources,
         (),

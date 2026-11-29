@@ -38,6 +38,7 @@ RUN_REFERENCE_TRANSACTION = r"""#!/bin/sh
 branch={branch}
 start={start}
 start_ref={start_ref}
+split={split}
 while read -r _old new ref; do
   case "$ref" in
     "$branch")
@@ -50,6 +51,14 @@ while read -r _old new ref; do
           fi
           ;;
       esac
+      ;;
+    "$split")
+      case "$new" in *[!0]*) deleting= ;; *) deleting=1 ;; esac
+      if [ -z "$start_ref" ] || [ -n "$deleting" ] ||
+         git show-ref --verify --quiet "$ref"; then
+        printf 'reference-transaction: %s may only be created\n' "$ref" >&2
+        exit 1
+      fi
       ;;
     refs/heads/*)
       printf 'reference-transaction: %s may only update %s\n' "$ref" "$branch" >&2
@@ -112,6 +121,7 @@ def install_hooks(
     )
     scripts[hooks / "reference-transaction"] = RUN_REFERENCE_TRANSACTION.format(
         branch=shlex.quote(f"refs/heads/agent/{run_name}"),
+        split=shlex.quote(pre_push_guard.split_ref(run_name)),
         start=shlex.quote(start),
         start_ref=shlex.quote(start_ref or ""),
     )

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-"""Check the Grafana dashboard against the launch trace contract."""
+"""Check the Grafana dashboards against the launch trace contract."""
 
 import json
 import re
@@ -12,6 +12,11 @@ _NAME_PATTERN = re.compile(r'\{ name =~ "([^"]+)" \}')
 _OPS = Path(__file__).parents[4] / "ops/o11y/config/grafana"
 _LOOP_HEALTH = _OPS / "dashboards/agents/loop-health.json"
 _PRIVATE = re.compile(r"Plans/|Reports/|Issues/|Decisions/|\.(?:local|lan|ts\.net)\b")
+_LOOP_RUNS = "ops/o11y/config/grafana/dashboards/agents/loop-runs.json"
+_PENDING = "Shows no data until "
+_RUNS_PRIVATE = re.compile(
+    r"\.(?:dev|net|com|lan|local|internal)\b|https?://|(?:Plans|Reports|Issues|Decisions)/"
+)
 
 
 class DashboardTest(unittest.TestCase):
@@ -42,6 +47,63 @@ class DashboardTest(unittest.TestCase):
         for key in ("host", "harness", "model", "profile", "outcome"):
             self.assertIn(f"by (span.tbhb.agent.{key})", queries)
         self.assertIn("duration", queries)
+
+
+class LoopRunsDashboardTest(unittest.TestCase):
+    def setUp(self):
+        path = Path(__file__).parents[4] / _LOOP_RUNS
+        self.text = path.read_text()
+        self.dashboard = json.loads(self.text)
+        self.panels = self.dashboard["panels"]
+
+    def queries(self, panel):
+        return "\n".join(t.get("query") or t["expr"] for t in panel["targets"])
+
+    def test_repo_and_host_are_variables(self):
+        names = {v["name"] for v in self.dashboard["templating"]["list"]}
+        self.assertLessEqual({"repo", "host", "runId"}, names)
+        self.assertIn("${host:pipe}", self.text)
+        self.assertIn("${repo}", self.text)
+        self.assertIsNone(_RUNS_PRIVATE.search(self.text))
+
+    def test_panels_have_unique_ids_and_known_datasources(self):
+        ids = [panel["id"] for panel in self.panels]
+        self.assertEqual(len(ids), len(set(ids)))
+        for panel in self.panels:
+            self.assertIn(panel["datasource"]["uid"], {"tempo", "mimir"})
+            self.assertTrue(panel["description"])
+
+    def test_pending_panels_name_their_issue(self):
+        pending = [p for p in self.panels if p["description"].startswith(_PENDING)]
+        self.assertGreaterEqual(len(pending), 4)
+        for panel in pending:
+            self.assertIn("traces_spanmetrics_", self.queries(panel))
+            self.assertIn("issue", panel["description"].split(".")[0])
+
+    def test_runs_today_panels_read_launch_spans(self):
+        today = [p for p in self.panels if not p["description"].startswith(_PENDING)]
+        self.assertGreaterEqual(len(today), 3)
+        for panel in today:
+            self.assertEqual(panel["datasource"]["uid"], "tempo")
+            query = self.queries(panel)
+            self.assertTrue(
+                "tbhbdev alpha agent (exec|launch)" in query or "$runId" in query,
+                query,
+            )
+
+    def test_drill_down_follows_the_run_id(self):
+        table, *_ = self.panels
+        links = json.dumps(table["fieldConfig"]["overrides"])
+        self.assertIn("var-runId=${__value.raw}", links)
+        why = next(p for p in self.panels if "why" in p["title"].lower())
+        query = self.queries(why)
+        self.assertIn('span.tbhb.run.id = "$runId"', query)
+        for field in (
+            "span.tbhb.agent.outcome",
+            "span.process.exit.code",
+            "span.error.type",
+        ):
+            self.assertIn(field, query)
 
 
 class LoopHealthTest(unittest.TestCase):

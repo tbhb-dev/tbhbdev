@@ -2,7 +2,11 @@
 # Copyright Tony Burns
 """Decide whether a 1Password invocation names the configured account."""
 
-from tbhbdev.alpha.guard.op.file_calls import Argv
+from tbhbdev import userconfig
+
+
+class Argv(list[str]):
+    """Literal argv: a flag may take a value computed by the generating code."""
 
 
 def argv_account(words: Argv) -> bool:
@@ -32,6 +36,11 @@ def allowed(words: list[str], account: str) -> bool:
         if isinstance(words, Argv)
         else valid_account(words, account)
     )
+
+
+def configured_account() -> str:
+    """The account the user config names for 1Password."""
+    return userconfig.string("op", "account")
 
 
 def message(command: str, account: str) -> str:

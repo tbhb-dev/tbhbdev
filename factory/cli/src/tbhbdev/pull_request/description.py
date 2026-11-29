@@ -5,11 +5,12 @@
 import re
 from typing import TYPE_CHECKING, cast
 
+from tbhbdev.identity.commit.grammar import check_value
 from tbhbdev.identity.records import as_dict
 from tbhbdev.identity.trailers import merge_pr_trailers
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Sequence
 
     from tbhbdev.pull_request.draft import Checked
 
@@ -64,8 +65,6 @@ def description(
     posting: str | None,
     found: Sequence[tuple[str, str]],
     opened_by: str | None = None,
-    *,
-    check_value: Callable[[str], str | None],
 ) -> str:
     """The final body: the description plus the trailers as its last paragraph.
 

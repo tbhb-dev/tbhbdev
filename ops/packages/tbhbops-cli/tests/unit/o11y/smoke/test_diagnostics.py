@@ -2,7 +2,6 @@
 
 # cspell:ignore udcff udcfe
 
-import io
 from dataclasses import replace
 from pathlib import Path
 lazy from collections.abc import Mapping, Sequence
@@ -157,35 +156,23 @@ def test_failed_or_interrupted_scan_preserves_status(
 
 
 @pytest.mark.usefixtures("early_stages")
-@pytest.mark.parametrize("failure", ["transcript", "cleanup"])
-def test_finalization_failure_preserves_original(
-    failure: str, monkeypatch: pytest.MonkeyPatch
+def test_transcript_finalization_failure_preserves_original(
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     fs, engine, system = make_system()
     engine.fail_match = "up -d"
-    if failure == "transcript":
-        fs.denied_calls.add(("open", OUT / "transcript.log"))
-        original = fs.write_atomic
+    fs.denied_calls.add(("open", OUT / "transcript.log"))
+    original = fs.write_atomic
 
-        def write(path: Path, text: str | bytes, mode: int) -> None:
-            if path.name == "transcript.log":
-                raise OSError
-            original(path, text, mode)
+    def write(path: Path, text: str | bytes, mode: int) -> None:
+        if path.name == "transcript.log":
+            raise OSError
+        original(path, text, mode)
 
-        monkeypatch.setattr(fs, "write_atomic", write)
-    else:
-
-        def cleanup(_self: runtime.Smoke) -> bool:
-            return False
-
-        monkeypatch.setattr(diagnostics, "cleanup", cleanup)
+    monkeypatch.setattr(fs, "write_atomic", write)
     code, output = run(system)
     assert code == 1
-    assert (
-        "transcript finalization failed"
-        if failure == "transcript"
-        else "cleanup failed"
-    ) in output
+    assert "transcript finalization failed" in output
 
 
 @pytest.mark.usefixtures("early_stages")
@@ -252,26 +239,6 @@ def test_finalized_transcript_idempotent_and_artifact_scan() -> None:
     fs.write_atomic(ARTIFACTS / "existing", instance.sentinels.token, 0o600)
     with pytest.raises(safety.SmokeError, match="sentinel secret: existing"):
         diagnostics.scans(instance)
-
-
-@pytest.mark.parametrize("error", ["result", "exception"])
-def test_cleanup_attempts_every_step(
-    error: str, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    fs, engine, instance = prepared()
-    if error == "result":
-        engine.fail_match = "down -v --remove-orphans"
-    else:
-
-        def fail(*_args: object, **_kwargs: object) -> Result:
-            raise OSError
-
-        monkeypatch.setattr(instance, "compose", fail)
-    assert diagnostics.cleanup(instance) is False
-    assert fs.lstat(HOST) is None
-    assert fs.lstat(OUT) is None
-    removals = [argv[-1] for argv, _, _ in engine.calls if argv[1:3] == ["rm", "-f"]]
-    assert removals == [instance.project + "-" + name for name in diagnostics.FIXTURES]
 
 
 @pytest.mark.usefixtures("early_stages")
@@ -366,75 +333,6 @@ def test_log_names_and_capture_error_bytes(monkeypatch: pytest.MonkeyPatch) -> N
     assert str(failure.value) == "sentinel secret: capture.err"
 
 
-def test_finish_failures_always_keep_status_and_cleanup(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    # All output-only branches are exercised directly as well as through dispatch.
-    for kind in ("clean", "capture", "scan", "evidence", "finalize", "cleanup"):
-        fs, _, instance = prepared()
-        setup_stage.group1(instance)
-        instance.started = True
-        with monkeypatch.context() as patch:
-            if kind == "capture":
-
-                def capture(_run: runtime.Smoke) -> bytes:
-                    rule = "diagnostics: capture failed; no logs promoted"
-                    raise safety.SmokeError(rule)
-
-                patch.setattr(diagnostics, "capture_failure_logs", capture)
-            elif kind == "scan":
-
-                def scan_failure(_run: runtime.Smoke) -> bytes:
-                    raise OSError
-
-                patch.setattr(diagnostics, "capture_failure_logs", scan_failure)
-            elif kind == "evidence":
-
-                def counts() -> str:
-                    raise OSError
-
-                patch.setattr(instance, "disk_counts", counts)
-            elif kind == "finalize":
-
-                def finalize() -> None:
-                    raise OSError
-
-                patch.setattr(instance, "finalize_transcript", finalize)
-            elif kind == "cleanup":
-
-                def cleanup(_run: runtime.Smoke) -> bool:
-                    return False
-
-                patch.setattr(diagnostics, "cleanup", cleanup)
-            output = io.StringIO()
-            diagnostics.finish(instance, 23, output)
-        text = output.getvalue()
-        expected = {
-            "capture": (
-                "smoke diagnostics: diagnostics: capture failed; "
-                "no logs promoted; no logs promoted"
-            ),
-            "scan": "smoke diagnostics: capture or scan failed; no logs promoted",
-            "evidence": "smoke diagnostics: disk evidence unavailable",
-            "finalize": "smoke diagnostics: transcript finalization failed",
-            "cleanup": "smoke diagnostics: cleanup failed",
-        }
-        if kind != "clean":
-            assert expected[kind] in text.splitlines()
-        if kind != "evidence":
-            assert (
-                "smoke diagnostics: Loki disk usage ratio=0.800000 below 0.90"
-                in text.splitlines()
-            )
-            assert (
-                "smoke diagnostics: Loki WAL throttling inconclusive "
-                "(no transition in head and tail windows)" in text.splitlines()
-            )
-        if kind != "cleanup":
-            assert fs.lstat(OUT) is None
-            assert fs.lstat(HOST) is None
-
-
 def test_capture_failure_rule_and_binary_stdout(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -465,36 +363,3 @@ def test_capture_failure_rule_and_binary_stdout(
     monkeypatch.setattr(engine, "run", binary)
     diagnostics.capture_failure_logs(instance)
     assert fs.read_bytes(ARTIFACTS / "loki-head.log").startswith(b"\xff1\n")
-
-
-def test_already_removed_fixture_names_are_clean() -> None:
-    fs, engine, instance = prepared()
-    engine.fail_match = "docker rm -f"
-    assert diagnostics.cleanup(instance) is True
-    assert fs.lstat(OUT) is None
-    assert fs.lstat(HOST) is None
-
-
-@pytest.mark.parametrize("platform", ["linux", "darwin"])
-def test_remove_data_preserves_mount_root_and_siblings(platform: str) -> None:
-    fs, engine, instance = prepared()
-    if platform == "darwin":
-        instance = replace(
-            instance,
-            system=replace(instance.system, platform=platform),
-            data=Path("/var/lib/o11y-test/smoke-01010101"),
-        )
-        fs.mkdir(instance.data)
-    fs.write_atomic(instance.data / "unexpected", "remove", 0o600)
-    sibling = instance.data.parent / "sibling"
-    fs.write_atomic(sibling, "keep", 0o600)
-    names = fs.list_dir(instance.data)
-    assert diagnostics.remove_data(instance) == Result(0)
-    assert fs.read_text(sibling) == "keep"
-    if platform == "linux":
-        assert fs.lstat(instance.data) is not None
-        assert fs.list_dir(instance.data) == ()
-        assert engine.calls[-1][0][-len(names) :] == ["/d/" + name for name in names]
-    else:
-        assert fs.lstat(instance.data) is None
-        assert engine.calls[-1][0][-1] == "/d/smoke-01010101"

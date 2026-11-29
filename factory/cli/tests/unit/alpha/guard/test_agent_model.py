@@ -141,7 +141,7 @@ def test_only_the_file_tail_is_read(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     filler = entry(None, "user") + " " * 1000
-    lines = [entry("claude-opus-5-5")] + [filler] * (guard.TAIL // 1000 + 10)
+    lines = [entry("claude-opus-5-5")] + [filler] * 300  # past the 256 KiB tail
     path = transcript(tmp_path, *lines)
     code, _, err = run(fork_payload(path), monkeypatch, capsys)
     assert (code, err) == (2, guard.reason_fork(None) + "\n")
