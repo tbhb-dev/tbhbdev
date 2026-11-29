@@ -121,6 +121,7 @@ For the main status gauge, the receiver keeps the value in memory and updates it
 | Instrument | Unit | Value |
 | --- | --- | --- |
 | `github.main.red` | None | `1` when the latest `conclusion` check on the default branch failed or timed out, `0` otherwise, keyed by `repository` |
+| `github.check.in_progress_seconds` | `s` | Seconds since the oldest in-progress `check_run` with the same `repository` and check `name` started. A completed or queued run leaves the series, and a restart clears it |
 
 The receiver keeps each recorded queue entry in the store until an export that included it succeeds. The `github_metrics.queue.unexported` gauge reports the count of entries that wait for that export.
 

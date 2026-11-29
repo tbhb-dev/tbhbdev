@@ -83,14 +83,18 @@ type Recorder struct {
 	ledger                               Ledger
 	log                                  *slog.Logger
 	now                                  func() time.Time
+	checks                               checkAges
 }
 
 type checkRun struct {
 	Name       string `json:"name"`
 	Conclusion string `json:"conclusion"`
+	Status     string `json:"status"`
+	StartedAt  string `json:"started_at"` //nolint:tagliatelle // GitHub uses this field name.
 	CheckSuite struct {
 		HeadBranch string `json:"head_branch"` //nolint:tagliatelle // GitHub uses this field name.
 	} `json:"check_suite"` //nolint:tagliatelle // GitHub uses this field name.
+	ID int64 `json:"id"`
 }
 
 type workflowJob struct {
@@ -174,6 +178,11 @@ func New(meter metric.Meter, ledger Ledger, log *slog.Logger) (*Recorder, error)
 		return nil, err
 	}
 
+	err = recorder.setupCheckAges(meter)
+	if err != nil {
+		return nil, err
+	}
+
 	recorder.mainRed, err = meter.Int64Gauge("github.main.red")
 	if err != nil {
 		return nil, fmt.Errorf("create github.main.red gauge: %w", err)
@@ -234,6 +243,7 @@ func (r *Recorder) Record(ctx context.Context, event string, body []byte) error 
 	r.recordEvent(ctx, repository, event, delivery.Action)
 
 	if event == "check_run" {
+		r.trackCheckRun(repository, delivery.CheckRun)
 		r.recordCheckRun(
 			ctx,
 			attribute.String("repository", repository),

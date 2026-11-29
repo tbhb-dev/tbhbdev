@@ -10,6 +10,7 @@ repo_files(visibility = ["//factory/github-metrics:__subpackages__"])
 go_library(
     name = "recorder",
     srcs = [
+        "checkage.go",
         "claim.go",
         "recorder.go",
         "review.go",
@@ -27,6 +28,7 @@ go_library(
 go_test(
     name = "recorder_test",
     srcs = [
+        "checkage_test.go",
         "closed_test.go",
         "export_test.go",
         "recorder_test.go",
