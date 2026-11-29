@@ -7,6 +7,8 @@ import pytest
 from tbhbdev.alpha.guard import git_hooks as guard
 
 DENIED = [
+    "chmod -x .git/hooks/pre-push",
+    "cp /tmp/h .git/hooks/pre-push",
     "git -c core.hooksPath=/tmp/h push origin x",
     "git -c core.hookspath=/dev/null push",
     "git --config-env=core.hooksPath=HOOKS push",
@@ -74,6 +76,18 @@ ALLOWED = [
     "git config unset core.hooksPath",
     "git -c\x75ser.name=x log",
 ]
+
+
+HOOK_FILE_READS = [
+    "ls .git/hooks",
+    "cat .git/hooks/pre-push",
+    "grep -n hooksPath .git/hooks/pre-push",
+]
+
+
+@pytest.mark.parametrize("command", HOOK_FILE_READS)
+def test_hook_file_reads_pass(command: str) -> None:
+    assert guard.verdict(command) is None
 
 
 @pytest.mark.parametrize("command", DENIED)

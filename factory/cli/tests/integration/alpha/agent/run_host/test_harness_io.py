@@ -81,6 +81,17 @@ def test_claude_settings_name_the_stop_hook_program(
             ]
         }
     ]
+    assert settings["hooks"]["PreToolUse"][1:] == [
+        {
+            "matcher": "Bash",
+            "hooks": [
+                {
+                    "type": "command",
+                    "command": f"{program} alpha guard-gh-poll # tbhbdev alpha install",
+                }
+            ],
+        }
+    ]
 
 
 def test_hook_tools_checks_the_exact_run_directory(

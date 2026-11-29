@@ -13,6 +13,8 @@ command makes git skip or swap them:
                                          alone) pass
     export GIT_CONFIG_PARAMETERS=...     ``export`` and ``declare`` naming the key
     git ... --no-verify                  also ``--no-ve`` and ``commit -n``
+    any command naming ``.git/hooks``    except a read such as ``ls`` or ``cat``:
+                                         a copy, edit or ``chmod`` of a hook
 
 It also gates ``git push`` rewrites. ``--force-with-lease`` (with or without
 ``=REF:SHA``) to a branch that isn't main or master passes. A plain
@@ -67,11 +69,14 @@ HOOK_COMMANDS = {
     "revert",
     "pull",
 }
+HOOK_DIR = ".git/hooks"
+# Programs that only look at a hook file; every other program may change it.
+HOOK_READERS = {"ls", "cat", "head", "tail", "stat", "file", "grep", "rg", "wc", "diff"}
 REASON = Refusal(
     "git-hooks",
     "Blocked: never bypass a git hook or guard. Do not use `-c core.hooksPath`, "
-    "write core.hooksPath or pass `--no-verify`. If a push is refused, push the "
-    "work to a new branch and open a pull request.",
+    "write core.hooksPath, change a hook file or pass `--no-verify`. If a push "
+    "is refused, push the work to a new branch and open a pull request.",
 )
 
 
@@ -241,8 +246,17 @@ def skips_verification(name: str, rest: list[str]) -> bool:
     return name == "commit" and any(SHORT_N.fullmatch(word) for word in flags)
 
 
+def edits_hook_files(words: list[str]) -> bool:
+    """Whether a command names the run's hooks directory and is not a plain read."""
+    return program_of(words) not in HOOK_READERS and any(
+        HOOK_DIR in word for word in words
+    )
+
+
 def bypasses(words: list[str]) -> bool:
     """Whether a simple command skips or redirects git hooks."""
+    if edits_hook_files(words):
+        return True
     if program_of(words) in SETTERS and names_key(words):
         return True
     if program_of(words) != "git":

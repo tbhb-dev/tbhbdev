@@ -103,9 +103,14 @@ def _claude(
     request: RunRequest, detail: ClaudePolicy, stop_hooks: Mapping[str, object]
 ) -> tuple[str, ...]:
     own = cast("dict[str, object]", detail.settings.get("hooks", {}))
+    # An event both sides name keeps the policy's groups and adds ours.
+    merged = {
+        event: [*cast("list[object]", own.get(event, [])), *cast("list[object]", ours)]
+        for event, ours in stop_hooks.items()
+    }
     options = detail.settings | {
         "disableAllHooks": False,
-        "hooks": {**own, **stop_hooks},
+        "hooks": {**own, **merged},
     }
     settings = json.dumps(options, separators=(",", ":"), sort_keys=True)
     return (
