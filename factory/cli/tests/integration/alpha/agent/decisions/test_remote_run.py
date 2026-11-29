@@ -42,15 +42,16 @@ def test_tmux_error_never_writes_rc(host: Path, error: str, os_name: str) -> Non
         os.environ["PATH"] = str(host / "bin")
     result = execute(remote_run.fallback("sample", settings().sockets_dir))
     assert result.returncode == 75
-    assert not (host / "state/tbhbdev/agent-runs/sample.rc").exists()
+    assert not (host / "state/tbhbdev/agent-runs/sample.exit_code").exists()
 
 
-def test_session_is_checked_before_rc(host: Path) -> None:
+@pytest.mark.parametrize("suffix", ["rc", "exit_code"])
+def test_session_is_checked_before_exit_code(host: Path, suffix: str) -> None:
     write_standalone_fake(
         host / "bin/tmux",
         "import os, sys\nfrom pathlib import Path\n"
         "root = Path(os.environ['XDG_STATE_HOME'])\n"
-        "(root / 'tbhbdev/agent-runs/sample.rc').write_text('0')\n"
+        f"(root / 'tbhbdev/agent-runs/sample.{suffix}').write_text('0')\n"
         'sys.stderr.write("can\'t find session: ag-sample\\n")\nsys.exit(1)\n',
     )
     result = execute(remote_run.read("sample", settings().sockets_dir))
@@ -62,8 +63,8 @@ def test_session_is_checked_before_rc(host: Path) -> None:
     "case",
     [
         (".phase", b"running\n0\n1\n1", False, None),
-        (".rc", b"256", False, None),
-        (".rc", b"x", False, None),
+        (".exit_code", b"256", False, None),
+        (".exit_code", b"x", False, None),
         (".out", b"answer\xff", True, "answer\ufffd"),
         (".log", b"\x1b[31m hello\x07", False, "[31m hello"),
         (".log", None, False, None),

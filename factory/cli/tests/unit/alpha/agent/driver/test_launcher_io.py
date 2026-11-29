@@ -10,7 +10,8 @@ from agent_driver_example import Remote, execution_arguments, setup
 from agent_example import settings
 
 from tbhbdev.alpha.agent import settings as agent_settings
-from tbhbdev.alpha.agent.driver import launcher, metadata
+from tbhbdev.alpha.agent.driver import metadata
+from tbhbdev.alpha.agent.launch import launcher
 from tbhbdev.alpha.agent.model import Invalid
 
 if TYPE_CHECKING:

@@ -32,7 +32,7 @@ def main(argv: list[str], prog: str) -> int:
         # A filesystem error during cleanup must preserve the dispatcher's result.
         with suppress(OSError):
             files = intake.files_for(name)
-            if files.path("rc").is_file(follow_symlinks=False):
+            if files.exit_code_path().is_file(follow_symlinks=False):
                 cli = files.root / f"{name}{runfiles_names.CLI}"
                 bazel_cache.remove_owned_dir(files.root.parent.parent, cli)
     return result

@@ -28,6 +28,42 @@ ast_grep_test(
     rule_dir = ":example_rules",
 )
 
+filegroup(
+    name = "no_io_rules",
+    srcs = glob(["rules/no_io/**/*.yml"]),
+    visibility = ["//visibility:public"],
+)
+
+ast_grep_test(
+    name = "no_io_rule_test",
+    rule_dir = ":no_io_rules",
+)
+
+ast_grep_lint(
+    name = "no_io_planted",
+    srcs = glob(["rules/no_io/testdata/**/*.py"]),
+    rule_dirs = [":no_io_rules"],
+)
+
+sh_test(
+    name = "no_io_planted_test",
+    srcs = ["rules/no_io/planted_test.sh"],
+    data = [
+        ":no_io_planted",
+        "@tbhb_rules_git//:git",
+    ] + glob(["rules/no_io/testdata/**/*.py"]),
+    env = {
+        "FIXTURE_RLOCATIONPATH": "$(rlocationpath rules/no_io/testdata/tests/unit/planted_io.py)",
+        "GIT_RLOCATIONPATH": "$(rlocationpath @tbhb_rules_git//:git)",
+        "LINT_RLOCATIONPATH": "$(rlocationpath :no_io_planted)",
+    },
+    # Tech debt: validate the ast-grep and Git subprocesses on Windows and remove this exclusion.
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+)
+
 ast_grep_lint(
     name = "clean",
     srcs = ["testdata/clean.py"],

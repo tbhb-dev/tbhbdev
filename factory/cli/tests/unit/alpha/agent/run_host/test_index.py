@@ -21,6 +21,6 @@ def test_index_entry_contains_the_run_and_outcome(rc: int | None) -> None:
     assert entry["repo"] == value.repo
     assert entry["started"] == 10.0
     assert entry["ended"] == ended
-    assert entry["rc"] == rc
+    assert entry["exit_code"] == rc
     assert entry["claude_profile"] == "primary"
     assert entry["state"] == ("running" if rc is None else "ended")

@@ -472,7 +472,7 @@ def test_stream_transport_failure_never_kills(
     assert launch(remote) == 1
     assert "not owner" in capsys.readouterr().err
     assert not metadata.metadata_path("sample").exists()
-    assert not (remote.state / "sample.rc").exists()
+    assert not (remote.state / "sample.exit_code").exists()
 
 
 def test_exec_spends_one_startup_budget(
@@ -580,7 +580,7 @@ def test_review_version_mismatch_precedes_clone_read(
     assert remote.records("git") == []
 
 
-@pytest.mark.parametrize("existing", ["session", ".rc", ".launched"])
+@pytest.mark.parametrize("existing", ["session", ".exit_code", ".launched"])
 def test_remote_name_collision_preserves_other_run(
     remote: Remote, capsys: pytest.CaptureFixture[str], existing: str
 ) -> None:
@@ -666,6 +666,6 @@ def test_lost_start_reply_keeps_unreachable_run_reachable(
     assert not any("kill-session" in str(r) for r in remote.records("tmux"))
     assert command("status") == 0
     assert "phase=unknown" in capsys.readouterr().out
-    remote.file(".rc", "7\n")
+    remote.file(".exit_code", "7\n")
     remote.configure(session=False)
     assert command("wait") == 7

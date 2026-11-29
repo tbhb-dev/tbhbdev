@@ -34,19 +34,19 @@ def finish(settings: Settings, run: Run, reading: transport.Reading) -> int:
     # The host may still be closing its pane after committing the rc.
     close_session(settings, run)
     print(
-        f"{run.name}: rc={reading.rc}"
+        f"{run.name}: exit_code={reading.exit_code}"
         f"{sandbox(run.request.authorized_by)}"
         f"\n{reading.text}",
         end="",
     )
-    if reading.rc and not reading.launched:
+    if reading.exit_code and not reading.launched:
         # A refusal before the harness starts must release both claims
         # so the name can be used again. Keep the refusal log in trash.
         clean(settings, run, force=True)
-    if reading.launched and reading.rc in {SLOT_FULL, REVIEW_RESERVE}:
+    if reading.launched and reading.exit_code in {SLOT_FULL, REVIEW_RESERVE}:
         # The harness can return these codes after acquiring a slot.
         return 1
-    return reading.rc or 0
+    return reading.exit_code or 0
 
 
 def poll_launch(settings: Settings, run: Run, deadline: float) -> int:
@@ -62,7 +62,7 @@ def poll_launch(settings: Settings, run: Run, deadline: float) -> int:
             reading.phase, deadline, shims.SHIM_SECONDS
         )
         action = rules.launch(
-            reading.rc,
+            reading.exit_code,
             launched=reading.launched,
             expired=time.monotonic() >= poll_deadline,
         )
