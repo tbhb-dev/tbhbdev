@@ -149,7 +149,13 @@ def test_cli(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.mark.parametrize(
     ("missing", "credential"),
-    [("codex", "present"), (None, "absent"), (None, "unreadable"), (None, "present")],
+    [
+        ("codex", "present"),
+        (None, "unconfigured"),
+        (None, "absent"),
+        (None, "unreadable"),
+        (None, "present"),
+    ],
 )
 def test_check_launch_requirements(
     tmp_path: Path,
@@ -170,7 +176,7 @@ def test_check_launch_requirements(
     monkeypatch.setattr(hc, "run_all", Mock(return_value=[ready]))
     monkeypatch.setattr(hc.getpass, "getuser", lambda: "a")
     references = SimpleNamespace(
-        account="a",
+        account="other" if credential == "unconfigured" else "a",
         gh=None if credential == "absent" else "vault/item/field",
         pull_requests_app_client_id=None,
         pull_requests_app_pem=None,
