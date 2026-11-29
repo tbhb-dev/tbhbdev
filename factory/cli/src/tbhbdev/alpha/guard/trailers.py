@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 from tbhbdev.alpha.guard.shell_commands import program_of, simple_commands
 from tbhbdev.guard.git_command import subcommand
+from tbhbdev.guard.payload import Refusal
 
 if TYPE_CHECKING:
     from tbhbdev.repo.location import Json
@@ -71,21 +72,22 @@ def signs_off(arguments: list[str]) -> bool:
     return False
 
 
-def commit_trailer_reason(command: str) -> str | None:
+def commit_trailer_reason(command: str) -> Refusal | None:
     """Why COMMAND, a `git commit` that adds a sign-off trailer, is blocked."""
     for _, words in simple_commands(command):
         if program_of(words) != "git":
             continue
         index, name = subcommand(words)
         if name == "commit" and signs_off(words[index + 1 :]):
-            return (
+            return Refusal(
+                "agent-commit-trailer",
                 "state-guard: agent commits carry no Signed-off-by or "
-                "Co-authored-by trailer and no -s or --signoff. Remove it."
+                "Co-authored-by trailer and no -s or --signoff. Remove it.",
             )
     return None
 
 
-def pre_tool_reason(data: Json) -> str | None:
+def pre_tool_reason(data: Json) -> Refusal | None:
     """Why the PreToolUse call DATA describes is blocked, or None."""
     tool = data.get("tool_name")
     raw = data.get("tool_input")

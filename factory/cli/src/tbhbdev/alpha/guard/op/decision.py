@@ -3,6 +3,7 @@
 """Decide whether a 1Password invocation names the configured account."""
 
 from tbhbdev import userconfig
+from tbhbdev.guard.payload import Refusal
 
 
 class Argv(list[str]):
@@ -43,11 +44,15 @@ def configured_account() -> str:
     return userconfig.string("op", "account")
 
 
-def message(command: str, account: str) -> str:
+def message(command: str, account: str) -> Refusal:
     """Describe the account requirement for an offending invocation."""
     if not account:
-        return f"`{command}` is blocked. Set [op] account in the user config."
-    return (
+        return Refusal(
+            "op-account-unset",
+            f"`{command}` is blocked. Set [op] account in the user config.",
+        )
+    return Refusal(
+        "op-account-flag",
         f"`{command}` is blocked. Use the configured account {account}: "
-        f"add --account {account}."
+        f"add --account {account}.",
     )

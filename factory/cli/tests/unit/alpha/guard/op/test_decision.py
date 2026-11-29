@@ -62,3 +62,8 @@ def test_account_values(words: list[str], expected: bool) -> None:
 )
 def test_argv_flags(words: list[str], expected: bool) -> None:
     assert guard.argv_account(guard.Argv(words)) is expected
+
+
+def test_message_names_its_rule() -> None:
+    assert guard.message("op read x", "").rule == "op-account-unset"
+    assert guard.message("op read x", ACCOUNT).rule == "op-account-flag"

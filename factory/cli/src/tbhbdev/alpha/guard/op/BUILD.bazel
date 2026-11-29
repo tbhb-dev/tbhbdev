@@ -30,7 +30,10 @@ cli_py_library(
     srcs = ["decision.py"],
     imports = ["../../../.."],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = ["//factory/cli/src/tbhbdev:userconfig"],
+    deps = [
+        "//factory/cli/src/tbhbdev:userconfig",
+        "//factory/cli/src/tbhbdev/guard:payload",
+    ],
 )
 
 cli_py_library(

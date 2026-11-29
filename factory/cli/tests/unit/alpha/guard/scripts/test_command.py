@@ -156,4 +156,4 @@ def test_refusal_record_names_the_tool(
         else tool(home, name, file_path=f"{TMP_ROOT}/a.sh")
     )
     assert run_hook(monkeypatch, home, payload) == 0
-    assert sent == [("unnamed", name)]
+    assert sent == [("script-location", name)]

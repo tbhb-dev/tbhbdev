@@ -16,8 +16,10 @@ cli_py_library(
     imports = ["../../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
+        "//factory/cli/src/tbhbdev/guard:payload",
         "//factory/cli/src/tbhbdev/identity/claude:logs",
         "//factory/cli/src/tbhbdev/repo:location",
+        "//factory/cli/src/tbhbdev/run_telemetry:refusals",
     ],
 )
 
@@ -41,6 +43,7 @@ cli_py_library(
     deps = [
         ":shell_commands",
         "//factory/cli/src/tbhbdev/guard:git_command",
+        "//factory/cli/src/tbhbdev/guard:payload",
     ],
 )
 
@@ -49,7 +52,11 @@ cli_py_library(
     srcs = ["ops_no_lazy_stop.py"],
     imports = ["../../.."],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = ["//factory/cli/src/tbhbdev/repo:location"],
+    deps = [
+        "//factory/cli/src/tbhbdev/guard:payload",
+        "//factory/cli/src/tbhbdev/repo:location",
+        "//factory/cli/src/tbhbdev/run_telemetry:refusals",
+    ],
 )
 
 cli_py_library(
@@ -79,6 +86,7 @@ cli_py_library(
         ":trailers",
         "//factory/cli/src/tbhbdev:userconfig",
         "//factory/cli/src/tbhbdev/repo:location",
+        "//factory/cli/src/tbhbdev/run_telemetry:refusals",
     ],
 )
 
@@ -91,6 +99,7 @@ cli_py_library(
     deps = [
         ":shell_commands",
         "//factory/cli/src/tbhbdev/guard:git_command",
+        "//factory/cli/src/tbhbdev/guard:payload",
     ],
 )
 
