@@ -34,6 +34,13 @@ repos:
     hooks:
       # Lint and format the staged files with the same pins and configs as
       # the Bazel gates.
+      # A linked worktree needs its own fresh .bazel_env shims.
+      - id: bazel-env
+        name: bazel_env (worktree shims)
+        language: system
+        entry: bash .github/bazel-env-hook.sh .bazel_env/bin/gitleaks .gitleaks.toml //:bazel_env
+        pass_filenames: false
+        always_run: true
       - id: gitleaks
         name: gitleaks (staged changes)
         language: system

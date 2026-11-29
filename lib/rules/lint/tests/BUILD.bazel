@@ -137,6 +137,18 @@ pytest_test(
 )
 
 pytest_test(
+    name = "bazel_env_hook_test",
+    srcs = ["//:repo_files"],
+    args = ["lint/tests/test_bazel_env_hook.py"],
+    coverage = None,
+    # Tech debt (AGENTS.md): validate the Bash hook fixture on Windows.
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+)
+
+pytest_test(
     name = "gitleaks_hook_pin_test",
     srcs = ["//:repo_files"],
     args = ["lint/tests/test_gitleaks_hook.py::test_hook_pin"],
