@@ -145,10 +145,4 @@ def description(
     opened_by: str | None = None,
 ) -> str:
     """Render the description using the posting session's attribution."""
-    return format_description(
-        checked,
-        posting_value(env),
-        found,
-        opened_by,
-        check_value=grammar.check_value,
-    )
+    return format_description(checked, posting_value(env), found, opened_by)
