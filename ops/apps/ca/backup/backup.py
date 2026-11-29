@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
-"""Back up the staged CA project; requires Python 3.11+ and OpenSSL."""
+"""Back up the staged CA project; requires Python 3.14+ and OpenSSL."""
 
-# ruff: noqa: S603, T201
 import argparse
 import hashlib
 import re
@@ -133,7 +132,9 @@ def backup(project: Path, destination: Path, key: Path) -> Path:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--project", type=Path, default=Path("/srv/example-storage/docker/ca"))
+    parser.add_argument(
+        "--project", type=Path, default=Path("/srv/example-storage/docker/ca")
+    )
     parser.add_argument("--destination", type=Path, required=True)
     parser.add_argument("--key-file", type=Path, required=True)
     args = parser.parse_args(argv)

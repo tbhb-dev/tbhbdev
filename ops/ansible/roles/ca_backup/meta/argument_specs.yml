@@ -5,8 +5,8 @@ argument_specs:
     options:
       ca_backup_python:
         type: path
-        default: /usr/local/bin/python3.11
-        description: Trusted host Python executable, version 3.11 or newer.
+        default: /usr/local/bin/python3.14
+        description: Trusted host Python executable, version 3.14 or newer.
       ca_backup_staging:
         type: path
         required: true
