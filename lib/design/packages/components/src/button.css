@@ -22,8 +22,20 @@ button {
   cursor: pointer;
 }
 
+button:focus-visible {
+  outline: var(--tbhb-space-1) solid var(--tbhb-color-accent-text);
+  outline-offset: var(--tbhb-space-1);
+}
+
 button:hover:enabled {
   background: var(--tbhb-color-accent-solid-hover);
+}
+
+:host button:disabled {
+  background: var(--tbhb-color-element);
+  border-color: var(--tbhb-color-border-strong);
+  color: var(--tbhb-color-text-muted);
+  cursor: not-allowed;
 }
 
 :host([variant="soft"]) button {
@@ -41,16 +53,4 @@ button:hover:enabled {
 :host([variant="soft"]) button:hover:enabled,
 :host([variant="outline"]) button:hover:enabled {
   background: var(--tbhb-color-accent-subtle);
-}
-
-button:focus-visible {
-  outline: var(--tbhb-space-1) solid var(--tbhb-color-accent-text);
-  outline-offset: var(--tbhb-space-1);
-}
-
-:host button:disabled {
-  background: var(--tbhb-color-element);
-  border-color: var(--tbhb-color-border-strong);
-  color: var(--tbhb-color-text-muted);
-  cursor: not-allowed;
 }
