@@ -23,28 +23,28 @@ if TYPE_CHECKING:
 
     from tbhbdev.monorepo.source import Blob
 
-# Root configuration that the shared roots of the monorepo replace, from the
-# root of tbhb-dev/tbhbdev. A pattern matches the whole path, and `*` stays
-# within one folder.
+# Root configuration and agent-harness files that the shared roots of the
+# monorepo replace, from the root of tbhb-dev/tbhbdev. A pattern matches the
+# whole path, and `*` stays within one folder.
 ROOT_CONFIG = (
     ".bazel*",
+    ".claude/**",
+    ".codex/**",
     ".cspell*",
     ".editorconfig*",
     ".gitattributes",
+    ".github/**",
     ".gitignore",
     ".gitleaks.toml",
-    ".github/CODEOWNERS",
-    ".github/actionlint.yaml",
-    ".github/renovate.json*",
-    ".github/rulesets/*",
-    ".github/workflows/*",
-    ".github/zizmor.yml",
+    ".mcp.json",
     ".pre-commit-config.yaml",
     ".python-version",
     ".rumdl.toml",
     ".ryl*",
     ".vale*",
     ".vale/**",
+    "AGENTS.md",
+    "CLAUDE.md",
     "LICENSE",
     "LICENSES/**",
     "MODULE.bazel*",
