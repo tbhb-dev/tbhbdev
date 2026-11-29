@@ -642,10 +642,10 @@ func TestTranscriptDynamicAccountAndCapped(t *testing.T) {
 
 	now := time.Unix(100000, 0).UTC()
 	name := filepath.Join(t.TempDir(), "events.jsonl")
-	cappedLine := `{"timestamp":"1970-01-02T03:46:40Z","type":"rate_limit_event",` +
+	cappedFiveHour := `{"timestamp":"1970-01-02T03:46:40Z","type":"rate_limit_event",` +
 		`"rate_limit_info":{"unifiedWindows":` +
-		`{"seven_day":{"utilization":0.75,"resetsAt":200000,"status":"rejected"}}}}`
-	require.NoError(t, os.WriteFile(name, []byte(cappedLine), 0o600))
+		`{"five_hour":{"utilization":0.75,"resetsAt":150000,"status":"rejected"}}}}`
+	require.NoError(t, os.WriteFile(name, []byte(cappedFiveHour+"\n"), 0o600))
 	require.NoError(t, os.Chtimes(name, now, now))
 
 	registry, err := RegisterTranscripts(name, "")
@@ -655,10 +655,190 @@ func TestTranscriptDynamicAccountAndCapped(t *testing.T) {
 	got, failures := registry.Read(t.Context(), now)
 	assert.Empty(t, failures)
 	require.Len(t, got, 1)
+	assert.Equal(t, "5h", got[0].Window)
 	assert.Equal(t, "unknown", got[0].Account)
 	assert.InDelta(t, 1.0, got[0].UsedRatio, 0)
 
-	// Signed-in claude-secondary resolves at read time.
+	// Signed-in claude-primary binds a newly observed window to claude-primary, while the earlier window stays unknown.
+	require.NoError(
+		t,
+		os.WriteFile(
+			filepath.Join(configDir, ".claude.json"),
+			[]byte(`{"oauthAccount":{"accountUuid":"`+syntheticPrimaryUUID+`"}}`),
+			0o600,
+		),
+	)
+
+	sevenDayA := `{"timestamp":"1970-01-02T03:46:41Z","type":"rate_limit_event",` +
+		`"rate_limit_info":{"unifiedWindows":` +
+		`{"seven_day":{"utilization":0.25,"resetsAt":200000,"status":"allowed"}}}}`
+	require.NoError(t, os.WriteFile(name, []byte(cappedFiveHour+"\n"+sevenDayA+"\n"), 0o600))
+	require.NoError(t, os.Chtimes(name, now, now))
+
+	second, failures := registry.Read(t.Context(), now)
+	assert.Empty(t, failures)
+	require.Len(t, second, 2)
+	assert.Equal(t, "unknown", second[0].Account)
+	assert.Equal(t, "claude-primary", second[1].Account)
+
+	// Switching login to claude-secondary keeps the bound label for the same (window, ResetAt).
+	require.NoError(
+		t,
+		os.WriteFile(
+			filepath.Join(configDir, ".claude.json"),
+			[]byte(`{"oauthAccount":{"accountUuid":"`+syntheticSecondaryUUID+`"}}`),
+			0o600,
+		),
+	)
+
+	third, failures := registry.Read(t.Context(), now)
+	assert.Empty(t, failures)
+	require.Len(t, third, 2)
+	assert.Equal(t, "unknown", third[0].Account)
+	assert.Equal(t, "claude-primary", third[1].Account)
+
+	// A new event with a different resetsAt binds to the newly signed-in account.
+	sevenDayB := `{"timestamp":"1970-01-02T03:46:42Z","type":"rate_limit_event",` +
+		`"rate_limit_info":{"unifiedWindows":` +
+		`{"seven_day":{"utilization":0.5,"resetsAt":300000,"status":"allowed"}}}}`
+	require.NoError(t, os.WriteFile(name, []byte(cappedFiveHour+"\n"+sevenDayA+"\n"+sevenDayB+"\n"), 0o600))
+	require.NoError(t, os.Chtimes(name, now, now))
+
+	fourth, failures := registry.Read(t.Context(), now)
+	assert.Empty(t, failures)
+	require.Len(t, fourth, 2)
+	assert.Equal(t, "unknown", fourth[0].Account)
+	assert.Equal(t, "claude-secondary", fourth[1].Account)
+}
+
+func TestTranscriptExplicitAccountBypassesStore(t *testing.T) {
+	const (
+		syntheticPrimaryUUID   = "00000000-0000-4000-8000-000000000001"
+		syntheticAccountsTable = `{"` + syntheticPrimaryUUID + `":"claude-primary"}`
+	)
+
+	configDir := t.TempDir()
+	t.Setenv("CLAUDE_CONFIG_DIR", configDir)
+	t.Setenv("AGENT_CAPACITY_CLAUDE_ACCOUNTS", syntheticAccountsTable)
+	require.NoError(
+		t,
+		os.WriteFile(
+			filepath.Join(configDir, ".claude.json"),
+			[]byte(`{"oauthAccount":{"accountUuid":"`+syntheticPrimaryUUID+`"}}`),
+			0o600,
+		),
+	)
+
+	now := time.Unix(100000, 0).UTC()
+	name := filepath.Join(t.TempDir(), "events.jsonl")
+	require.NoError(t, os.WriteFile(name, []byte(transcriptEventLine+"\n"), 0o600))
+	require.NoError(t, os.Chtimes(name, now, now))
+
+	registry, err := RegisterTranscripts(name, transcriptAccount)
+	require.NoError(t, err)
+
+	got, failures := registry.Read(t.Context(), now)
+	assert.Empty(t, failures)
+	require.Len(t, got, 1)
+	assert.Equal(t, transcriptAccount, got[0].Account)
+
+	source, ok := registry[0].Source.(TranscriptSource)
+	require.True(t, ok)
+	source.accounts.lock.Lock()
+	defer source.accounts.lock.Unlock()
+
+	assert.Empty(t, source.accounts.bindings)
+}
+
+func TestTranscriptPrunesExpiredAccountBindings(t *testing.T) {
+	const (
+		syntheticPrimaryUUID   = "00000000-0000-4000-8000-000000000001"
+		syntheticAccountsTable = `{"` + syntheticPrimaryUUID + `":"claude-primary"}`
+	)
+
+	configDir := t.TempDir()
+	t.Setenv("CLAUDE_CONFIG_DIR", configDir)
+	t.Setenv("AGENT_CAPACITY_CLAUDE_ACCOUNTS", syntheticAccountsTable)
+	require.NoError(
+		t,
+		os.WriteFile(
+			filepath.Join(configDir, ".claude.json"),
+			[]byte(`{"oauthAccount":{"accountUuid":"`+syntheticPrimaryUUID+`"}}`),
+			0o600,
+		),
+	)
+
+	now := time.Unix(100000, 0).UTC()
+	name := filepath.Join(t.TempDir(), "events.jsonl")
+	require.NoError(t, os.WriteFile(name, []byte(transcriptEventLine+"\n"), 0o600))
+	require.NoError(t, os.Chtimes(name, now, now))
+
+	registry, err := RegisterTranscripts(name, "")
+	require.NoError(t, err)
+
+	got, failures := registry.Read(t.Context(), now)
+	assert.Empty(t, failures)
+	require.Len(t, got, 1)
+	assert.Equal(t, "claude-primary", got[0].Account)
+
+	source, ok := registry[0].Source.(TranscriptSource)
+	require.True(t, ok)
+	source.accounts.lock.Lock()
+	require.Len(t, source.accounts.bindings, 1)
+	source.accounts.lock.Unlock()
+
+	// At reset time (200000), the window is expired and its binding is pruned.
+	afterReset := time.Unix(200000, 0).UTC()
+	expired, failures := registry.Read(t.Context(), afterReset)
+	assert.Empty(t, failures)
+	assert.Empty(t, expired)
+
+	source.accounts.lock.Lock()
+	defer source.accounts.lock.Unlock()
+
+	assert.Empty(t, source.accounts.bindings)
+}
+
+func TestTranscriptTokensOnlyUsesCurrentAccount(t *testing.T) {
+	const (
+		syntheticPrimaryUUID   = "00000000-0000-4000-8000-000000000001"
+		syntheticSecondaryUUID = "00000000-0000-4000-8000-000000000002"
+		syntheticAccountsTable = `{"` + syntheticPrimaryUUID + `":"claude-primary","` +
+			syntheticSecondaryUUID + `":"claude-secondary"}`
+	)
+
+	configDir := t.TempDir()
+	t.Setenv("CLAUDE_CONFIG_DIR", configDir)
+	t.Setenv("AGENT_CAPACITY_CLAUDE_ACCOUNTS", syntheticAccountsTable)
+	require.NoError(
+		t,
+		os.WriteFile(
+			filepath.Join(configDir, ".claude.json"),
+			[]byte(`{"oauthAccount":{"accountUuid":"`+syntheticPrimaryUUID+`"}}`),
+			0o600,
+		),
+	)
+
+	now := time.Date(2026, 2, 1, 12, 0, 0, 0, time.UTC)
+	dir := t.TempDir()
+	usageLine := `{"type":"assistant","timestamp":"2026-02-01T11:30:00Z",` +
+		`"message":{"id":"msg-1","model":"claude-sonnet-4-6",` +
+		`"usage":{"input_tokens":10,"output_tokens":5,"cache_read_input_tokens":0,"cache_creation_input_tokens":0}}}`
+	transcript := filepath.Join(dir, "session.jsonl")
+	require.NoError(t, os.WriteFile(transcript, []byte(usageLine+"\n"), 0o600))
+	require.NoError(t, os.Chtimes(transcript, now, now))
+
+	registry, err := RegisterTranscripts(dir, "")
+	require.NoError(t, err)
+
+	got, failures := registry.Read(t.Context(), now)
+	assert.Empty(t, failures)
+	require.Len(t, got, 2)
+	assert.True(t, got[0].TokensOnly)
+	assert.Equal(t, "claude-primary", got[0].Account)
+	assert.Equal(t, "claude-primary", got[1].Account)
+
+	// Switching login updates tokens-only readings immediately without storing rolling windows.
 	require.NoError(
 		t,
 		os.WriteFile(
@@ -670,23 +850,30 @@ func TestTranscriptDynamicAccountAndCapped(t *testing.T) {
 
 	second, failures := registry.Read(t.Context(), now)
 	assert.Empty(t, failures)
-	require.Len(t, second, 1)
+	require.Len(t, second, 2)
 	assert.Equal(t, "claude-secondary", second[0].Account)
+	assert.Equal(t, "claude-secondary", second[1].Account)
 
-	// Earlier reading kept its own label; switching login only relabels later reads.
-	assert.Equal(t, "unknown", got[0].Account)
-	require.NoError(
-		t,
-		os.WriteFile(
-			filepath.Join(configDir, ".claude.json"),
-			[]byte(`{"oauthAccount":{"accountUuid":"`+syntheticPrimaryUUID+`"}}`),
-			0o600,
-		),
-	)
+	source, ok := registry[0].Source.(TranscriptSource)
+	require.True(t, ok)
+	source.accounts.lock.Lock()
+	defer source.accounts.lock.Unlock()
 
-	third, failures := registry.Read(t.Context(), now)
-	assert.Empty(t, failures)
-	require.Len(t, third, 1)
-	assert.Equal(t, "claude-primary", third[0].Account)
-	assert.Equal(t, "claude-secondary", second[0].Account)
+	assert.Empty(t, source.accounts.bindings)
+
+	// A directly constructed TranscriptSource without an account store still resolves the current account.
+	direct := TranscriptSource{
+		files: fstest.MapFS{"events.jsonl": {
+			Data:    []byte(transcriptEventLine),
+			Mode:    0o600,
+			ModTime: time.Unix(100000, 0).UTC(),
+			Sys:     nil,
+		}},
+		paths:   []string{"events.jsonl"},
+		account: "",
+	}
+	directReadings, err := direct.Read(t.Context(), time.Unix(100000, 0).UTC())
+	require.NoError(t, err)
+	require.Len(t, directReadings, 1)
+	assert.Equal(t, "claude-secondary", directReadings[0].Account)
 }

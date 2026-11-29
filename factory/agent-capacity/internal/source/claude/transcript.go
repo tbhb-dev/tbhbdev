@@ -12,7 +12,9 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/tbhb-dev/tbhbdev/factory/agent-capacity/internal/capacity"
@@ -30,10 +32,49 @@ const (
 // TranscriptSource keeps only window readings from explicitly named files.
 type TranscriptSource struct {
 	//exhaustruct:optional
-	index   *tokenIndex // Keeps parsed token usage between collections; a source without one reports no tokens.
-	files   fs.FS
+	index *tokenIndex // Keeps parsed token usage between collections; a source without one reports no tokens.
+	//exhaustruct:optional
+	accounts *accountStore // Binds dynamic account labels to quota windows until they reset.
+	files    fs.FS
+	account  string
+	paths    []string
+}
+
+type accountBinding struct {
+	resetAt time.Time
 	account string
-	paths   []string
+}
+
+type accountStore struct {
+	bindings map[string]accountBinding
+	lock     sync.Mutex
+}
+
+func newAccountStore() *accountStore {
+	return &accountStore{bindings: map[string]accountBinding{}, lock: sync.Mutex{}}
+}
+
+func (store *accountStore) bind(now time.Time, current string, latest map[string]capacity.Reading) {
+	store.lock.Lock()
+	defer store.lock.Unlock()
+
+	for key, entry := range store.bindings {
+		if !entry.resetAt.After(now) {
+			delete(store.bindings, key)
+		}
+	}
+
+	for name, reading := range latest {
+		key := reading.Window + "|" + strconv.FormatInt(reading.ResetAt.Unix(), 10)
+		if entry, ok := store.bindings[key]; ok {
+			reading.Account = entry.account
+		} else {
+			store.bindings[key] = accountBinding{account: current, resetAt: reading.ResetAt}
+			reading.Account = current
+		}
+
+		latest[name] = reading
+	}
 }
 
 type transcriptFiles struct{}
@@ -57,7 +98,8 @@ func RegisterTranscripts(paths, account string) (capacity.Registry, error) {
 	return capacity.Registry{{
 		Name: capacity.ClaudeTranscript,
 		Source: TranscriptSource{
-			files: transcriptFiles{}, paths: strings.Split(paths, ","), account: account, index: newTokenIndex(),
+			files: transcriptFiles{}, paths: strings.Split(paths, ","), account: account,
+			index: newTokenIndex(), accounts: newAccountStore(),
 		},
 	}}, nil
 }
@@ -80,6 +122,10 @@ func (s TranscriptSource) Read(ctx context.Context, now time.Time) ([]capacity.R
 		for _, path := range mainPaths(resolved.files, name) {
 			resolved.readTranscript(path, now, latest)
 		}
+	}
+
+	if s.account == "" && resolved.accounts != nil {
+		resolved.accounts.bind(now, resolved.account, latest)
 	}
 
 	return resolved.withTokens(now, latest), nil

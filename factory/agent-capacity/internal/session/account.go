@@ -179,8 +179,13 @@ func (options Options) environment() []string {
 
 	env := []string{"PATH=" + os.Getenv("PATH"), "TERM=xterm-256color", "HOME=" + filepath.Join(dir, "home")}
 	if options.Vendor == vendorClaude {
-		return append(env, "XDG_CONFIG_HOME="+filepath.Join(dir, "home", ".config"),
+		env = append(env, "XDG_CONFIG_HOME="+filepath.Join(dir, "home", ".config"),
 			"CLAUDE_CONFIG_DIR="+filepath.Join(dir, "config"), "CLAUDE_CODE_AUTO_COMPACT_WINDOW=100000")
+		if accounts := os.Getenv("AGENT_CAPACITY_CLAUDE_ACCOUNTS"); accounts != "" {
+			env = append(env, "AGENT_CAPACITY_CLAUDE_ACCOUNTS="+accounts)
+		}
+
+		return env
 	}
 
 	return append(

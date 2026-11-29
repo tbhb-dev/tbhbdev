@@ -15,6 +15,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -679,6 +680,23 @@ func TestEnvironmentContents(t *testing.T) {
 	}
 }
 
+func TestEnvironmentForwardsClaudeAccounts(t *testing.T) {
+	const want = `AGENT_CAPACITY_CLAUDE_ACCOUNTS={"00000000-0000-4000-8000-000000000001":"sample"}`
+
+	t.Setenv("AGENT_CAPACITY_CLAUDE_ACCOUNTS", `{"00000000-0000-4000-8000-000000000001":"sample"}`)
+
+	if !slices.Contains(setup(t, vendorClaude).options.environment(), want) ||
+		slices.Contains(setup(t, vendorCodex).options.environment(), want) {
+		t.Fatal("unexpected environment with accounts set")
+	}
+
+	t.Setenv("AGENT_CAPACITY_CLAUDE_ACCOUNTS", "")
+
+	if slices.Contains(setup(t, vendorClaude).options.environment(), want) {
+		t.Fatal("unexpected environment with accounts empty")
+	}
+}
+
 func TestLoginForwardsVendorAndUsesAliasEnvironment(t *testing.T) {
 	t.Parallel()
 
@@ -970,26 +988,6 @@ func TestSuccessfulCodexSessionKeepsWeeklyRollouts(t *testing.T) {
 		if err != nil {
 			t.Error(err)
 		}
-	}
-}
-
-func TestStatusLineCommandQuoting(t *testing.T) {
-	t.Parallel()
-
-	data, err := RenderSettings(vendorClaude, fixtureAlias, "/opt/it's/agent", "/var/spool dir/it's")
-	must(t, err)
-
-	var settings struct {
-		StatusLine struct {
-			Command string `json:"command"`
-		} `json:"statusLine"`
-	}
-	must(t, json.Unmarshal(data, &settings))
-
-	wantCommand := `'/opt/it'"'"'s/agent' statusline --vendor=claude '--account=sample' ` +
-		`'--spool-dir=/var/spool dir/it'"'"'s'`
-	if settings.StatusLine.Command != wantCommand {
-		t.Fatal(settings.StatusLine.Command)
 	}
 }
 

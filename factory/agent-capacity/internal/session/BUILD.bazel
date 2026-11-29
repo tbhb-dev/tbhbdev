@@ -37,6 +37,7 @@ go_library(
 go_test(
     name = "session_test",
     srcs = [
+        "account_test.go",
         "lifecycle_test.go",
         "session_test.go",
         "starttime_darwin_test.go",
