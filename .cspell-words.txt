@@ -560,6 +560,7 @@ rgrp
 riscv
 rlocation
 rlocationpath
+rlocationpaths
 rollouts
 rollup
 rolname
