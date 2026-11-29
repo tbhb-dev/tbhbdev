@@ -15,6 +15,7 @@ AGENTS = (
     "o11y-agents-loop-health",
     "o11y-agents-loop-pr-flow",
     "o11y-agents-loop-runs",
+    "o11y-agents-run-inside",
     "o11y-agents-runs",
     "o11y-agents-traces",
 )
@@ -28,6 +29,7 @@ DASHBOARD_FILES: dict[str, str] = {
     "o11y-agents-loop-health": "loop-health.json",
     "o11y-agents-loop-pr-flow": "loop-pr-flow.json",
     "o11y-agents-loop-runs": "loop-runs.json",
+    "o11y-agents-run-inside": "run-inside.json",
     "o11y-agents-runs": "runs.json",
     "o11y-agents-traces": "traces.json",
     GITHUB_ACTIVITY: "github-activity.json",

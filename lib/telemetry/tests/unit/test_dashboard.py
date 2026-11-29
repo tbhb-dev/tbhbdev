@@ -187,5 +187,60 @@ class LoopPrFlowDashboardTest(unittest.TestCase):
         self.assertNotRegex(text, r"tbhb-dev/|\.ts\.net|/home/")
 
 
+class RunInsideDashboardTest(unittest.TestCase):
+    def setUp(self):
+        path = _OPS / "dashboards/agents/run-inside.json"
+        self.text = path.read_text()
+        self.dashboard = json.loads(self.text)
+        self.panels = self.dashboard["panels"]
+
+    def queries(self, panel):
+        return "\n".join(t["expr"] for t in panel["targets"])
+
+    def panel(self, title):
+        return next(p for p in self.panels if p["title"] == title)
+
+    def test_picker_lists_run_names_of_the_last_seven_days(self):
+        self.assertEqual(self.dashboard["time"]["from"], "now-7d")
+        picker = next(
+            v for v in self.dashboard["templating"]["list"] if v["name"] == "run"
+        )
+        self.assertEqual(picker["datasource"]["uid"], "loki")
+        self.assertIn("tbhb_run_id", picker["definition"])
+        self.assertEqual(picker["refresh"], 2)
+
+    def test_panels_read_run_records_from_loki(self):
+        self.assertGreaterEqual(len(self.panels), 6)
+        ids = [panel["id"] for panel in self.panels]
+        self.assertEqual(len(ids), len(set(ids)))
+        for panel in self.panels:
+            self.assertTrue(panel["description"])
+            for target in panel["targets"]:
+                self.assertEqual(target["datasource"]["uid"], "loki")
+            self.assertIn('service_name="tbhbdev-run-host"', self.queries(panel))
+            self.assertIn('tbhb_record="end"', self.queries(panel))
+        self.assertIsNone(_RUNS_PRIVATE.search(self.text))
+
+    def test_run_panels_follow_the_picker(self):
+        phases = self.queries(self.panel("Phase seconds"))
+        for phase in ("setup", "model", "publication"):
+            self.assertIn(f"unwrap phase_seconds_{phase}", phases)
+        ended = self.queries(self.panel("How the run ended"))
+        for field in ("exit_code", "end_reason", "published_pr"):
+            self.assertIn(field, ended)
+        for title in ("Phase seconds", "How the run ended"):
+            self.assertIn('run="$run"', self.queries(self.panel(title)))
+
+    def test_fleet_panels_cover_first_push_and_lost_runs(self):
+        first_push = self.queries(self.panel("Seconds to first push"))
+        self.assertIn('published_branch!=""', first_push)
+        self.assertNotIn("$run", first_push)
+        lost = self.panel("Lost runs by reason")
+        self.assertIn("sum by (end_reason)", self.queries(lost))
+        self.assertTrue(lost["description"].startswith("Shows no data until"))
+        pushes = self.queries(self.panel("Pushes and PRs"))
+        self.assertIn("published_pr", pushes)
+
+
 if __name__ == "__main__":
     unittest.main()
