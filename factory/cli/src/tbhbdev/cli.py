@@ -23,6 +23,7 @@ lazy from tbhbdev.admin import command as admin_command
 lazy from tbhbdev.alpha import command as alpha_command
 lazy from tbhbdev.alpha.agent.bundle import stamp
 lazy from tbhbdev.analytics import command as analytics_command
+lazy from tbhbdev.session_archive import fetch
 
 _RUN_LOG_ENV = "TBHBDEV_RUN_LOG"
 _RUN_STAMP_DIR_ENV = "TBHBDEV_RUN_STAMP_DIR"
@@ -39,6 +40,7 @@ TOOLS: MutableMapping[str, Tool] = CommandTable(
         "cue": lambda: cue_runtime.main,
         "issue": lambda: issue.main,
         "secret": lambda: secret.main,
+        "session-archive": lambda: fetch.main,
     }
 )
 
