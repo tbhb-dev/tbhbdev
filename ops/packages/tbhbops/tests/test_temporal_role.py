@@ -1,10 +1,14 @@
 """Check the Temporal role's start-up order against a fake Docker."""
 
+import json
 import stat
 import subprocess
+from dataclasses import dataclass
 from pathlib import Path
 
 import jinja2
+import jinja2.nativetypes
+import pytest
 import yaml
 
 ANSIBLE = next(
@@ -15,23 +19,52 @@ ANSIBLE = next(
 TASKS = ANSIBLE / "roles" / "temporal" / "tasks"
 FAKE = """#!/bin/sh
 printf '%s\\n' "$*" >> "$FAKE_DOCKER_LOG"
-case "$*" in *schema_version*) exit "${FAKE_SCHEMA_RC:-0}" ;; esac
+case "$*" in
+*schema_version*) exit "${FAKE_SCHEMA_RC:-0}" ;;
+*"ps --all"*) printf '%s\\n' "$FAKE_PS" ;;
+esac
 """
+SERVICES = ["postgres", "temporal", "ui", "ui-tls", "ts"]
+
+
+def _container(service: str, state: str = "running", health: str = "healthy") -> dict:
+    return {"Service": service, "State": state, "Health": health}
+
+
+def _lines(containers: list[dict]) -> str:
+    return "\n".join(json.dumps(container) for container in containers)
+
+
+HEALTHY = _lines([_container(service) for service in SERVICES])
 
 
 def _load(name: str) -> list[dict]:
     return yaml.safe_load((TASKS / name).read_text())
 
 
-def _run_up(tmp_path: Path, schema_rc: int) -> list[str]:
-    """Run each up.yml command through a fake docker and return what it logged."""
+@dataclass
+class Run:
+    commands: list[str]
+    failed: bool
+
+
+def _run_up(tmp_path: Path, schema_rc: int = 0, ps: str = HEALTHY) -> Run:
+    """Run each up.yml command through a fake docker and return what it logged.
+
+    A task fails the role when its command exits non-zero, unless the task
+    says otherwise, or when its single `until` attempt is false.
+    """
     docker = tmp_path / "docker"
     docker.write_text(FAKE)
     docker.chmod(docker.stat().st_mode | stat.S_IEXEC)
     log = tmp_path / "log"
     log.touch()
     environment = jinja2.Environment(undefined=jinja2.StrictUndefined)
+    environment.filters["from_json"] = json.loads
+    native = jinja2.nativetypes.NativeEnvironment(undefined=jinja2.StrictUndefined)
+    native.filters["from_json"] = json.loads
     variables: dict = {"temporal_root": str(tmp_path)}
+    failed = False
     for task in _load("up.yml"):
         if "when" in task and not environment.compile_expression(task["when"])(
             **variables
@@ -47,34 +80,103 @@ def _run_up(tmp_path: Path, schema_rc: int) -> list[str]:
             argv,
             cwd=tmp_path,
             check=False,
-            env={"FAKE_DOCKER_LOG": str(log), "FAKE_SCHEMA_RC": str(schema_rc)},
+            capture_output=True,
+            text=True,
+            env={
+                "FAKE_DOCKER_LOG": str(log),
+                "FAKE_SCHEMA_RC": str(schema_rc),
+                "FAKE_PS": ps,
+            },
         )
         if "register" in task:
-            variables[task["register"]] = {"rc": result.returncode}
-    return [line.removeprefix("compose ") for line in log.read_text().splitlines()]
+            variables[task["register"]] = {
+                "rc": result.returncode,
+                "stdout": result.stdout,
+                "stdout_lines": result.stdout.splitlines(),
+            }
+        for name, expression in task.get("vars", {}).items():
+            variables[name] = (
+                native.from_string(expression).render(**variables)
+                if isinstance(expression, str)
+                else expression
+            )
+        failed = ("failed_when" not in task and result.returncode != 0) or not all(
+            environment.compile_expression(condition)(**variables)
+            for condition in task.get("until", [])
+        )
+        if failed:
+            break
+    commands = [line.removeprefix("compose ") for line in log.read_text().splitlines()]
+    return Run(commands, failed)
 
 
 PROBE = "exec -T postgres psql -U postgres -d temporal -tAc SELECT 1 FROM schema_version LIMIT 1"
 SCHEMA = "run --rm --no-deps schema"
 BEFORE_SCHEMA = ["up -d --wait postgres", PROBE]
+PS = "ps --all --format json"
+HEALTH = (
+    "run --rm --no-deps --volume {root}/certs/ui-client:/certs:ro"
+    " --entrypoint temporal namespaces operator cluster health"
+    " --address temporal:7233 --tls --tls-ca-path /certs/ca.pem"
+    " --tls-cert-path /certs/client.pem --tls-key-path /certs/client-key.pem"
+    " --tls-server-name temporal"
+)
 AFTER_SCHEMA = ["up -d --wait --remove-orphans", "run --rm namespaces"]
+
+
+def _gate(tmp_path: Path) -> list[str]:
+    return [PS, HEALTH.format(root=tmp_path)]
 
 
 def test_a_database_without_a_schema_runs_init_then_update_then_up_then_namespaces(
     tmp_path: Path,
 ) -> None:
-    assert _run_up(tmp_path, schema_rc=1) == [
-        *BEFORE_SCHEMA,
-        SCHEMA,
-        SCHEMA,
-        *AFTER_SCHEMA,
-    ]
+    assert _run_up(tmp_path, schema_rc=1) == Run(
+        [*BEFORE_SCHEMA, SCHEMA, SCHEMA, *AFTER_SCHEMA, *_gate(tmp_path)], failed=False
+    )
 
 
 def test_a_database_with_a_schema_skips_init_and_still_updates_before_up(
     tmp_path: Path,
 ) -> None:
-    assert _run_up(tmp_path, schema_rc=0) == [*BEFORE_SCHEMA, SCHEMA, *AFTER_SCHEMA]
+    assert _run_up(tmp_path, schema_rc=0) == Run(
+        [*BEFORE_SCHEMA, SCHEMA, *AFTER_SCHEMA, *_gate(tmp_path)], failed=False
+    )
+
+
+def test_a_json_array_of_containers_passes_the_gate(tmp_path: Path) -> None:
+    array = json.dumps([_container(service) for service in SERVICES])
+    assert _run_up(tmp_path, ps=array).commands[-2:] == _gate(tmp_path)
+
+
+@pytest.mark.parametrize(
+    "broken",
+    [
+        _container("ui", health="unhealthy"),
+        _container("ui", health="starting"),
+        _container("ui", state="exited", health=""),
+        _container("ui", state="restarting"),
+    ],
+)
+def test_one_container_not_running_and_healthy_fails_before_the_health_command(
+    tmp_path: Path, broken: dict
+) -> None:
+    containers = [_container(s) for s in SERVICES if s != broken["Service"]]
+    run = _run_up(tmp_path, ps=_lines([*containers, broken]))
+    assert run.failed
+    assert run.commands[-1] == PS
+
+
+def test_a_missing_long_running_container_fails_the_gate(tmp_path: Path) -> None:
+    containers = [_container(service) for service in SERVICES[:-1]]
+    run = _run_up(tmp_path, ps=_lines(containers))
+    assert run.failed
+    assert run.commands[-1] == PS
+
+
+def test_the_gate_runs_after_the_namespace_job(tmp_path: Path) -> None:
+    commands = _run_up(tmp_path).commands
+    assert commands.index("run --rm namespaces") < commands.index(PS)
 
 
 def test_check_mode_runs_none_of_the_steps() -> None:
