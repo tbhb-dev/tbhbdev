@@ -2,7 +2,7 @@
 # Copyright Tony Burns
 """Exercise Git global option parsing."""
 
-from tbhbdev.alpha.guard.git_command import subcommand
+from tbhbdev.guard.git_command import subcommand
 
 
 def test_global_flags_before_the_verb() -> None:

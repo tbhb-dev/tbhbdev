@@ -2,7 +2,7 @@
 # Copyright Tony Burns
 """Exercise the harness payload and denial shapes."""
 
-from tbhbdev.alpha.guard.payload import command_of, decision
+from tbhbdev.guard.payload import command_of, decision
 
 
 def test_command_payloads() -> None:

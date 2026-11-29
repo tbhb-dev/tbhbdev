@@ -6,11 +6,6 @@ import re
 import shlex
 from urllib.parse import parse_qs, urlsplit
 
-from tbhbdev.alpha.guard.gh_options import (
-    API_FIELD_FLAGS,
-    API_VALUE_FLAGS,
-    after_global_options,
-)
 from tbhbdev.alpha.guard.gh_poll.token import (
     REPEATERS,
     UNSET_REASON,
@@ -19,13 +14,18 @@ from tbhbdev.alpha.guard.gh_poll.token import (
     split_string,
     unwrap,
 )
-from tbhbdev.alpha.guard.options import flag_values, split_args
 from tbhbdev.alpha.guard.shell_commands import (
     KEYWORDS,
     BodyScanner,
     inner_script,
     program_of,
 )
+from tbhbdev.guard.gh_options import (
+    API_FIELD_FLAGS,
+    API_VALUE_FLAGS,
+    after_global_options,
+)
+from tbhbdev.guard.options import flag_values, split_args
 
 SELF_MATCHING_PGREP = "pgrep -f"
 

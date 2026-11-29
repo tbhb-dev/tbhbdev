@@ -5,16 +5,16 @@
 import re
 from typing import NamedTuple
 
-from tbhbdev.alpha.guard.gh_options import (
-    API_FIELD_FLAGS,
-    API_VALUE_FLAGS,
-    after_global_options,
-)
-from tbhbdev.alpha.guard.options import flag_values, split_args
 from tbhbdev.alpha.guard.shell_commands import (
     program_of,
     simple_commands,
 )
+from tbhbdev.guard.gh_options import (
+    API_FIELD_FLAGS,
+    API_VALUE_FLAGS,
+    after_global_options,
+)
+from tbhbdev.guard.options import flag_values, split_args
 
 SUBCOMMANDS = ("create", "edit", "merge", "ready", "close")
 
