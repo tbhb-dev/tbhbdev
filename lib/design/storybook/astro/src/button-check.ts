@@ -22,6 +22,34 @@ function luminance(color: string) {
   return red * 0.2126 + green * 0.7152 + blue * 0.0722;
 }
 
+function checkDisabledColors(button: HTMLButtonElement, mode: string) {
+  const colors = [
+    ["background-color", "--tbhb-color-element"],
+    ["border-color", "--tbhb-color-border-strong"],
+    ["color", "--tbhb-color-text-muted"],
+  ] as const;
+  const reference = document.createElement("span");
+  reference.hidden = true;
+  for (const [property, token] of colors) {
+    reference.style.setProperty(property, `var(${token})`);
+  }
+  button.after(reference);
+  try {
+    const actual = getComputedStyle(button);
+    const expected = getComputedStyle(reference);
+    for (const [property, token] of colors) {
+      const actualColor = actual.getPropertyValue(property);
+      const expectedColor = expected.getPropertyValue(property);
+      assert(
+        actualColor === expectedColor,
+        `${mode} disabled ${property} should use ${token} (${expectedColor}), got ${actualColor}`,
+      );
+    }
+  } finally {
+    reference.remove();
+  }
+}
+
 /** Browser checks shared by every button story, including both token modes. */
 export async function checkButton({
   canvasElement,
@@ -46,6 +74,10 @@ export async function checkButton({
   try {
     for (const value of ["light", "dark"]) {
       root.setAttribute("data-mode", value);
+      if (button.disabled) {
+        checkDisabledColors(button, value);
+        continue;
+      }
       const style = getComputedStyle(button);
       const foreground = luminance(style.color);
       const background = luminance(style.backgroundColor);
@@ -53,16 +85,14 @@ export async function checkButton({
         (Math.max(foreground, background) + 0.05) /
         (Math.min(foreground, background) + 0.05);
       assert(
-        button.disabled || contrast >= 4.5,
+        contrast >= 4.5,
         `${value} text contrast is AA: ${String(contrast)}`,
       );
-      if (!button.disabled) {
-        host.focus();
-        assert(
-          host.shadowRoot?.activeElement === button,
-          "Focus delegates to the native button",
-        );
-      }
+      host.focus();
+      assert(
+        host.shadowRoot?.activeElement === button,
+        "Focus delegates to the native button",
+      );
     }
   } finally {
     if (mode === null) root.removeAttribute("data-mode");
