@@ -697,6 +697,48 @@ def test_stop_harness_shuts_servers_down_after_stopping_the_group(
     assert run.bazel_shutdown == {}
 
 
+@pytest.mark.parametrize(
+    ("timeout", "max_run_minutes", "expected"),
+    [(1800, None, 1800), (1800, 10, 600), (300, 10, 300)],
+)
+def test_agy_project_file_uses_run_timeout(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    timeout: int,
+    max_run_minutes: int | None,
+    expected: int,
+) -> None:
+    run = make_run(tmp_path, harness=Harness.AGY.value, timeout=timeout)
+    run = dataclasses.replace(
+        run,
+        settings=dataclasses.replace(run.settings, max_run_minutes=max_run_minutes),
+    )
+    prepared = preparation(run)
+    run.files.write("prompt", render.brief("example task"))
+    child = Child()
+    seen: list[object] = []
+
+    def launch(spec: process_group.Launch, **kwargs: object) -> Child:
+        project = Path(spec.command[spec.command.index("--project") + 1])
+        seen.append(json.loads(project.read_text())["timeout"])
+        cast("Callable[[Child], None]", kwargs["started"])(child)
+        return child
+
+    def record(_files: runfiles.RunFiles, _pid: int) -> None:
+        return None
+
+    def stop(_pid: int, _grace: float, *_args: object) -> None:
+        return None
+
+    monkeypatch.setattr(process_group, "launch_owned", launch)
+    monkeypatch.setattr(process_group, "record", record)
+    monkeypatch.setattr(process_group, "stop_started", stop)
+    monkeypatch.setattr(sys, "stdin", sys.__stdin__)
+    with ExitStack() as stack:
+        host_harness.run_harness(run, prepared, stack)
+    assert seen == [expected]
+
+
 def check_launch_contract(
     run: state.Run, prepared: state.Prepared, spec: process_group.Launch
 ) -> None:
@@ -727,7 +769,7 @@ def check_launch_contract(
             "name": "agent-example",
             "path": prepared.paths.worktree,
             "permissions": [],
-            "timeout": 900,
+            "timeout": 60,
         }
         assert spec.command[spec.command.index("--project") + 1] == str(
             run.tmpdir / "agy-project.json"
