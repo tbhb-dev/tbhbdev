@@ -71,8 +71,8 @@ def test_clone_unusable(tmp_path: Path) -> None:
         assert (result.ok, result.repair) == (False, "fetch-clone")
 
 
-def install_pin(home: Path, version: str, *, name: str = "ruff") -> None:
-    executable = home / ".local/share/mise/installs" / name / version / name
+def install_pin(home: Path, version: str) -> None:
+    executable = home / ".local/share/mise/installs/ruff" / version / "ruff"
     executable.parent.mkdir(parents=True)
     write_fake(executable, "", version=version)
 
