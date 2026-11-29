@@ -2,7 +2,6 @@
 # Copyright Tony Burns
 """Delete an origin branch that has no open or merged pull request."""
 
-from typing import cast
 from urllib.parse import quote
 
 from tbhbdev.pull_request import github as pr_github
@@ -26,7 +25,7 @@ def require_deletable_name(branch: str) -> None:
 
 def require_at(branch: str, data: object, expected: str) -> None:
     """Refuse to delete a branch whose tip is not the expected commit."""
-    commit = cast("dict[str, object]", data).get("commit")  # pragma: no mutate
+    commit = data.get("commit") if isinstance(data, dict) else None
     sha = commit.get("sha") if isinstance(commit, dict) else None
     if not expected or sha != expected:
         message = f"branch {branch} is not at the expected commit"
@@ -50,28 +49,33 @@ def require_no_live_pr(repo: str, branch: str) -> None:
             raise SystemExit(message)
 
 
-def delete_orphan_branch(branch: str, expected: str) -> int:
-    """Delete an unprotected origin branch that has no open or merged PR.
-
-    The branch must still point at the expected commit, so a branch that
-    gained work since it was inspected stays.
-
-    Raises:
-        SystemExit: The branch is unsafe to delete or can't be read.
-    """
-    require_deletable_name(branch)
-    repo = pr_repository.origin_repository()
-    ref = quote(branch, safe="")
+def _branch_data(repo: str, ref: str) -> object:
     done = pr_tools.run(
         [
             pr_tools.find_tool(GH),
             *["api", "--hostname", "github.com", f"repos/{repo}/branches/{ref}"],
         ]
     )
-    data = pr_github.gh_data(done)
+    return pr_github.gh_data(done)
+
+
+def delete_orphan_branch(branch: str, expected: str) -> int:
+    """Delete an unprotected origin branch that has no open or merged PR.
+
+    Reading the tip again just before the REST delete narrows the race
+    window. A push between the final read and the delete can still be lost.
+
+    Raises:
+        SystemExit: The branch is unsafe to delete or can't be read.
+    """
+    require_deletable_name(branch)
+    repo = pr_repository.origin_repository(allow_push_fallback=True)
+    ref = quote(branch, safe="")
+    data = _branch_data(repo, ref)
     require_unprotected(branch, data)
     require_at(branch, data, expected)
     require_no_live_pr(repo, branch)
+    require_at(branch, _branch_data(repo, ref), expected)
     return pr_github.invoke_gh(
         [
             *[GH, "api", "--hostname", "github.com", "--method", "DELETE"],

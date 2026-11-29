@@ -188,7 +188,9 @@ cli_py_test(
     imports = ["../.."],
     deps = [
         ":pr_test_support",
+        "//factory/cli/src/tbhbdev/pull_request:tools",
         "//factory/cli/tests:conftest",
+        "//factory/cli/tests:fake_tool",
         "@cli_pip//pytest",
     ],
 )
