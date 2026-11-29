@@ -111,9 +111,10 @@ def test_cached_worktree_shim_passes_after_remedy(worktree: Path) -> None:
     bazelisk = worktree.parent / "bazelisk"
     bazelisk.write_text(f'#!/bin/sh\n[ "$*" = "run {LABEL} -- update-symlink" ]\n')
     bazelisk.chmod(0o755)
-    assert _run(worktree).returncode == 1
+    failure = _run(worktree)
+    assert failure.returncode == 1, failure
     subprocess.run(
-        ["bash", "-c", REMEDY],
+        ["bash", "-c", failure.stderr.splitlines()[-1]],
         cwd=worktree,
         env=GIT_ENV | {"PATH": f"{bazelisk.parent}{os.pathsep}{GIT_ENV['PATH']}"},
         check=True,

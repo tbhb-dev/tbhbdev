@@ -35,6 +35,6 @@ if [[ -e $shim && -r $stamp ]] && checksum=$("${checksum_command[@]}" <"$config"
 fi
 
 printf 'bazel_env: %s.\nRun this command from the worktree, then commit again:\n' "$problem" >&2
-printf 'bazelisk run %q -- update-symlink && test -e %q && %s < %q > "$(git rev-parse --git-path worktree-env-ok)"\n' \
+printf "bazelisk run %q -- update-symlink && test -e %q && %s < %q > \"\$(git rev-parse --git-path worktree-env-ok)\"\n" \
   "$label" "$shim" "${checksum_command[*]}" "$config" >&2
 exit 1
