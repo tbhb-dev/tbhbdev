@@ -56,12 +56,12 @@ def test_acl_run_directory_keeps_its_mask(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root = tmp_path / "runs"
-    assert runfiles._has_run_log_acl(root) is False  # noqa: SLF001
+    assert runfiles.has_run_log_acl(root) is False
     root.mkdir(mode=0o700)
-    assert runfiles._has_run_log_acl(root) is False  # noqa: SLF001
+    assert runfiles.has_run_log_acl(root) is False
     root.chmod(0o750)
     monkeypatch.setattr(runfiles.shutil, "which", lambda _name: None)
-    assert runfiles._has_run_log_acl(root) is False  # noqa: SLF001
+    assert runfiles.has_run_log_acl(root) is False
     monkeypatch.setattr(runfiles.shutil, "which", lambda name: name)
     for code, out, expected in (
         (0, "user::rwx\n", False),
@@ -75,7 +75,7 @@ def test_acl_run_directory_keeps_its_mask(
                 [], code, out
             ),
         )
-        assert runfiles._has_run_log_acl(root) is expected  # noqa: SLF001
+        assert runfiles.has_run_log_acl(root) is expected
     assert runfiles.RunFiles(root, "run-1").root == root
     assert root.stat().st_mode & 0o777 == 0o750
 

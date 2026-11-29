@@ -40,7 +40,7 @@ def private_dir(path: Path) -> Path:
     return path
 
 
-def _has_run_log_acl(path: Path) -> bool:
+def has_run_log_acl(path: Path) -> bool:
     with suppress(FileNotFoundError):
         if path.stat().st_mode == stat.S_IFDIR | _RUN_DIR_ACL_MODE and (
             getfacl := shutil.which("getfacl")
@@ -143,7 +143,7 @@ class RunFiles:
             message = f"run name {name!r} must match {NAME.pattern}"
             raise Invalid(message)
         # chmod 0700 would clear the mask and disable the named ACL entry.
-        self.root = root if _has_run_log_acl(root) else private_dir(root)
+        self.root = root if has_run_log_acl(root) else private_dir(root)
         self.name = name
         self.uncertain = False
 
