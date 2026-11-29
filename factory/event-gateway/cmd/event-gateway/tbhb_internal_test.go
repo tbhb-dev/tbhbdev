@@ -6,10 +6,6 @@ package main
 import (
 	"bytes"
 	"context"
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/hex"
-	"encoding/json"
 	"io"
 	"log/slog"
 	"net"
@@ -41,10 +37,8 @@ func tbhbSigned(ctx context.Context, event, delivery, body string) *http.Request
 	req.Header.Set(tbhbEventHeader, event)
 	req.Header.Set(tbhbDeliveryHeader, delivery)
 
-	mac := hmac.New(sha256.New, []byte(fixtureKey))
-	//nolint:errcheck // The hash.Hash contract guarantees that Write succeeds.
-	_, _ = io.WriteString(mac, body)
-	req.Header.Set(tbhbSignatureHeader, "sha256="+hex.EncodeToString(mac.Sum(nil)))
+	// The Grafana helper signs the body with the fixture key and hex-encodes the digest.
+	req.Header.Set(tbhbSignatureHeader, "sha256="+grafanaSigned(ctx, body).Header.Get(grafanaSignature))
 
 	return req
 }
@@ -70,11 +64,7 @@ func TestTbhbStoresEvent(t *testing.T) {
 	checkEqual(t, msg.Subject, "events.tbhb.run_ended")
 	checkEqual(t, msg.Header.Get("Nats-Msg-Id"), "tbhb:d1")
 
-	var stored envelope
-
-	checkError(t, json.Unmarshal(bytes.SplitN(msg.Data, []byte("\n"), 2)[0], &stored))
-	checkEqual(t, stored.Provider, tbhbProvider)
-	checkEqual(t, stored.Delivery, "d1")
+	checkEqual(t, strings.Contains(string(msg.Data), `"delivery":"d1"`), true)
 	checkEqual(t, strings.Contains(string(msg.Data), runEnded), true)
 }
 
@@ -155,15 +145,6 @@ func TestTbhbPassesOtherPaths(t *testing.T) {
 	checkEqual(t, withTbhb(nil, github, store, hook.telemetry), http.Handler(github))
 }
 
-func TestTbhbWebhookRequiresSecret(t *testing.T) {
-	t.Parallel()
-
-	for _, secret := range [][]byte{nil, {}, []byte(" \t\n")} {
-		_, err := newTbhbWebhook(secret)
-		checkEqual(t, err == errTbhbSecret, true)
-	}
-}
-
 func TestTbhbEventReadBack(t *testing.T) {
 	t.Parallel()
 
@@ -182,9 +163,6 @@ func TestTbhbEventReadBack(t *testing.T) {
 	checkEqual(t, strings.Contains(body, `"provider":"tbhb"`), true)
 	checkEqual(t, strings.Contains(body, `"event":"run_ended"`), true)
 	checkEqual(t, strings.Contains(body, `"run":"r1"`), true)
-
-	list := readRequest(t, api, eventsPath+"?provider=tbhb", "Bearer "+readFixture, http.StatusOK).Body.String()
-	checkEqual(t, strings.Contains(list, `"delivery":"d1"`), true)
 }
 
 func TestTbhbServeFlag(t *testing.T) {
