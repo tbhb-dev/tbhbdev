@@ -1,0 +1,111 @@
+---
+# Runs as the agent account, so nothing under its home ends up root-owned.
+# The role never acts on any other account.
+- name: Check the account name
+  ansible.builtin.assert:
+    that:
+      - cue_cli_account not in ['root', 'tony']
+      - cue_cli_version is match('^[0-9]+[.][0-9]+[.][0-9]+$')
+      - cue_cli_platform in cue_cli_sha256
+    fail_msg: >-
+      cue_cli_account must be the agent account, never root or tony, and the version a plain x.y.z;
+      the host must be Apple silicon macOS or Linux on x86_64 or aarch64
+    quiet: true
+
+# getent is missing on macOS, and Python 3 is on every agent host.
+- name: Find the account's home
+  ansible.builtin.command:
+    argv:
+      - python3
+      - -c
+      - import pwd,sys; print(pwd.getpwnam(sys.argv[1]).pw_dir)
+      - "{{ cue_cli_account }}"
+  register: cue_cli_passwd
+  changed_when: false
+  check_mode: false
+  failed_when: false
+
+# agent_account creates the account earlier in the same play on a first run,
+# so a missing account here means a host that skipped it.
+- name: Note a missing account
+  ansible.builtin.debug:
+    msg: "{{ cue_cli_account }} doesn't exist yet, so cue waits for the next run"
+  when: cue_cli_passwd.rc != 0
+
+- name: Install for the account
+  when: cue_cli_passwd.rc == 0
+  become: true
+  become_user: "{{ cue_cli_account }}"
+  block:
+    - name: Check the home
+      ansible.builtin.assert:
+        that: cue_cli_home is match('^/[^ ]+$') and cue_cli_home is not match('.*/(root|tony)$')
+        fail_msg: "{{ cue_cli_home }} is not a home this role installs into"
+        quiet: true
+
+    - name: Create the version and link directories
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        mode: "0755"
+      loop:
+        - "{{ cue_cli_home }}/.local"
+        - "{{ cue_cli_home }}/.local/bin"
+        - "{{ cue_cli_home }}/.local/share"
+        - "{{ cue_cli_home }}/.local/share/cue"
+        - "{{ cue_cli_dir }}"
+      register: cue_cli_version_dir
+
+    # The checksum pins the archive, so a changed asset fails the download.
+    - name: Download the release archive
+      ansible.builtin.get_url:
+        url: https://github.com/cue-lang/cue/releases/download/v{{ cue_cli_version }}/{{ cue_cli_archive_name }}
+        dest: "{{ cue_cli_dir }}/{{ cue_cli_archive_name }}"
+        checksum: sha256:{{ cue_cli_sha256[cue_cli_platform] }}
+        mode: "0644"
+      register: cue_cli_archive
+      when: not (ansible_check_mode and cue_cli_version_dir is changed)
+
+    # A check run can't unpack an archive it would only download.
+    - name: Unpack the binary
+      ansible.builtin.command:
+        argv:
+          - tar
+          - -xzf
+          - "{{ cue_cli_dir }}/{{ cue_cli_archive_name }}"
+          - -C
+          - "{{ cue_cli_dir }}"
+          - cue
+        creates: "{{ cue_cli_dir }}/cue"
+      register: cue_cli_unpacked
+      when: not (ansible_check_mode and (cue_cli_version_dir is changed or cue_cli_archive is changed))
+
+    - name: Make the binary executable
+      ansible.builtin.file:
+        path: "{{ cue_cli_dir }}/cue"
+        mode: "0755"
+      when: >-
+        not (ansible_check_mode and (cue_cli_version_dir is changed or
+        cue_cli_archive is changed or cue_cli_unpacked is changed))
+
+    - name: Check the version
+      ansible.builtin.command:
+        argv: ["{{ cue_cli_dir }}/cue", version]
+      register: cue_cli_reported
+      changed_when: false
+      when: not ansible_check_mode
+
+    - name: Require the pinned version
+      ansible.builtin.assert:
+        that: cue_cli_reported.stdout is search('(?m)^cue version v' ~ (cue_cli_version | regex_escape) ~ '$')
+        fail_msg: "{{ cue_cli_dir }}/cue reports {{ cue_cli_reported.stdout }}, not v{{ cue_cli_version }}"
+        quiet: true
+      when: not ansible_check_mode
+
+    - name: Point the cue link at this version
+      ansible.builtin.file:
+        src: "{{ cue_cli_dir }}/cue"
+        dest: "{{ cue_cli_home }}/.local/bin/cue"
+        state: link
+        # In check mode the predicted binary has not been unpacked yet.
+        force: "{{ ansible_check_mode }}"
