@@ -12,6 +12,7 @@ exclude = [
   "tmp",
   "LICENSE",
   "lib/rules/lint/tests/content/testdata",
+  "factory/cli/src/tbhbdev/pm/schemas/testdata",
 ]
 
 [MD003]

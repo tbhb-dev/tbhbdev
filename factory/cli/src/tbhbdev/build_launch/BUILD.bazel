@@ -27,6 +27,14 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "room",
+    srcs = ["room.py"],
+    imports = ["../.."],
+    pyi_deps = ["@cli_pip//httpx2"],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
     name = "brief",
     srcs = ["brief.py"],
     imports = ["../.."],

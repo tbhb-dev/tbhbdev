@@ -1,0 +1,109 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@rules_python//python:defs.bzl", "py_test")
+
+# The imported `pm` issue schemas and their test files. Nothing reads them yet.
+# Files in testdata/<variant>/ are named <case>.valid.md or <case>.invalid.md.
+# The test below vets each one against the shared schemas and the variant's
+# schema, and fails when a valid file is refused or an invalid file is accepted.
+filegroup(
+    name = "schema_files",
+    srcs = glob(["schemas/*.cue"]),
+)
+
+filegroup(
+    name = "schema_testdata",
+    srcs = glob(["schemas/testdata/*/*.md"]),
+)
+
+genrule(
+    name = "vet_schemas_main",
+    outs = ["vet_schemas.py"],
+    cmd = """cat > $@ <<'EOF'
+\"\"\"Vet each pm testdata file against its variant schema.\"\"\"
+
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import yaml
+
+from tbhbdev.content_model import normalize
+
+SHARED = Path("factory/cli/schemas")
+PM = Path("factory/cli/src/tbhbdev/pm/schemas")
+# The only files without front matter are defect files.
+DEFAULT_METADATA = {
+    "type": "Defect",
+    "area": "area:reports",
+    "fields": {"work-type": "Planned", "severity": "SEV3"},
+    "assignees": [],
+}
+
+
+def vets(cue: str, path: Path) -> bool:
+    text = path.read_text(encoding="utf-8")
+    metadata, body = DEFAULT_METADATA, text
+    if text.startswith("---\\n"):
+        _, front, body = text.split("---\\n", 2)
+        metadata = yaml.safe_load(front)
+    variant = path.parent.name
+    draft = normalize(
+        body.lstrip("\\n"), object="issue", variant=variant, metadata=metadata
+    )
+    done = subprocess.run(
+        [
+            cue,
+            "vet",
+            "-c",
+            "-d",
+            "#Variant",
+            *(str(SHARED / name) for name in ("core.cue", "issue.cue", "taxonomy.cue")),
+            str(PM / "issue-sections.cue"),
+            str(PM / f"issue.{variant}.cue"),
+            "json:",
+            "-",
+        ],
+        input=json.dumps(draft),
+        capture_output=True,
+        encoding="utf-8",
+        check=False,
+    )
+    return done.returncode == 0
+
+
+def main() -> int:
+    cue = str(Path(sys.argv[1]).resolve())
+    files = sorted(PM.glob("testdata/*/*.md"))
+    wrong = [
+        f"{path}: {'refused' if valid else 'accepted'}"
+        for path in files
+        if vets(cue, path) != (valid := path.name.endswith(".valid.md"))
+    ]
+    print(f"vetted {len(files)} files, {len(wrong)} wrong")
+    print("\\n".join(wrong))
+    return 1 if wrong or not files else 0
+
+
+sys.exit(main())
+EOF""",
+)
+
+py_test(
+    name = "vet_schemas_test",
+    srcs = [":vet_schemas_main"],
+    args = ["$(rootpath @cue_test_tool//:cue)"],
+    data = [
+        ":schema_files",
+        ":schema_testdata",
+        "//factory/cli:schemas",
+        "@cue_test_tool//:cue",
+    ],
+    main = "vet_schemas.py",
+    deps = [
+        "//factory/cli/src/tbhbdev:content_model",
+        "@cli_pip//pyyaml",
+    ],
+)
