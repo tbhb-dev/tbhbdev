@@ -12,6 +12,7 @@ AGENTS = (
     "o11y-agents-capacity",
     "o11y-agents-claude-code",
     "o11y-agents-codex",
+    "o11y-agents-loop-pr-flow",
     "o11y-agents-runs",
     "o11y-agents-traces",
 )
@@ -21,6 +22,7 @@ DASHBOARD_FILES: dict[str, str] = {
     "o11y-agents-capacity": "capacity.json",
     "o11y-agents-claude-code": "claude-code.json",
     "o11y-agents-codex": "codex.json",
+    "o11y-agents-loop-pr-flow": "loop-pr-flow.json",
     "o11y-agents-runs": "runs.json",
     "o11y-agents-traces": "traces.json",
     "o11y-github-activity": "github-activity.json",
