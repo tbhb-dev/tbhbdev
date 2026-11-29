@@ -36,6 +36,18 @@ tla_model_check_test(
     violates = "ReachesMax",
 )
 
+# The state count and the depth of a model that holds: the bounded counter
+# visits four states and reaches depth four.
+tla_model_check_test(
+    name = "counts_test",
+    config = "holds.cfg",
+    depth = 4,
+    distinct_states = 4,
+    expect = "ok",
+    modules = ["CounterBounds.tla"],
+    spec = "Counter.tla",
+)
+
 # Wrong expectations must fail: each target is manual, so it runs only inside
 # its proof.
 tla_model_check_test(
@@ -86,4 +98,38 @@ expect_failure_test(
     exit_status = 1,
     pattern = "^tla_model_check_test: TLC does not name a violated property, so the config must list only PROPERTY Bounded; it lists: ReachesMax$",
     test = ":property_wrong_name",
+)
+
+tla_model_check_test(
+    name = "wrong_state_count",
+    config = "holds.cfg",
+    distinct_states = 5,
+    expect = "ok",
+    modules = ["CounterBounds.tla"],
+    spec = "Counter.tla",
+    tags = ["manual"],
+)
+
+expect_failure_test(
+    name = "rejects_other_state_count",
+    exit_status = 1,
+    pattern = "^tla_model_check_test: expected 5 distinct states, but TLC found 4$",
+    test = ":wrong_state_count",
+)
+
+tla_model_check_test(
+    name = "wrong_depth",
+    config = "holds.cfg",
+    depth = 3,
+    expect = "ok",
+    modules = ["CounterBounds.tla"],
+    spec = "Counter.tla",
+    tags = ["manual"],
+)
+
+expect_failure_test(
+    name = "rejects_other_depth",
+    exit_status = 1,
+    pattern = "^tla_model_check_test: expected depth 3, but TLC reached depth 4$",
+    test = ":wrong_depth",
 )
