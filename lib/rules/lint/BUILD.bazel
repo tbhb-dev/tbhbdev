@@ -149,7 +149,10 @@ python_tool(
     visibility = ["//visibility:public"],
 )
 
-exports_files(["preflight/preflight.py"])
+exports_files([
+    "cspell_advisory.py",
+    "preflight/preflight.py",
+])
 
 bzl_library(
     name = "defs",

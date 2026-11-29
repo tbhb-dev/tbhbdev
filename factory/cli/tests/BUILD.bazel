@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
+load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("//factory/cli:python.bzl", "cli_py_library")
 load(":pytest.bzl", "cli_py_test")
 
@@ -1013,10 +1014,17 @@ cli_py_test(
     ],
 )
 
+copy_file(
+    name = "cspell_advisory_fixture",
+    src = "@tbhb_rules//lint:cspell_advisory.py",
+    out = "cspell_advisory_fixture.py",
+)
+
 cli_py_test(
     name = "test_ci_workflow_io",
     srcs = ["test_ci_workflow_io.py"],
     data = [
+        ":cspell_advisory_fixture",
         "//:.github/prose-lint.sh",
         "//:.github/workflows/ci.yml",
         "//:.pre-commit-config.yaml",

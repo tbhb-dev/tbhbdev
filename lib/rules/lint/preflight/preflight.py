@@ -373,7 +373,11 @@ async def prose() -> None:
     exclusions = [f":(exclude,literal){path}" for path in skipped]
     files = await run("git", "ls-files", "-z", "--", "*.md", *exclusions, capture=True)
     failures = []
-    for tool in (("vale",), ("cspell", "--no-progress"), ("rumdl", "check")):
+    for tool in (
+        ("vale",),
+        ("python3", "lib/rules/lint/cspell_advisory.py", "--no-progress"),
+        ("rumdl", "check"),
+    ):
         try:
             if tool == ("vale",):
                 await run("mise", "exec", "--", "vale", "sync")

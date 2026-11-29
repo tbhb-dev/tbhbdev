@@ -153,7 +153,7 @@ PROOF_REASONS = {
     for proof, pattern in PROOF_REASONS.items()
 ]
 
-# Spelling: a clean tree passes, and a planted misspelling is found.
+# Spelling: a clean tree passes, and a planted misspelling only warns.
 cspell_test(
     name = "cspell_clean",
     srcs = glob(
@@ -168,18 +168,12 @@ cspell_test(
     strip_prefix = "testdata/clean_cspell",
 )
 
+# An unknown word is advisory: the check passes with a warning.
 cspell_test(
-    name = "proof_cspell",
+    name = "cspell_unknown_word_advisory",
     srcs = glob(["testdata/proofs/cspell_bad/**"]),
     config = "testdata/proofs/cspell_bad/.cspell.jsonc",
     strip_prefix = "testdata/proofs/cspell_bad",
-    tags = PROOF_TAGS,
-)
-
-expect_failure_test(
-    name = "proof_cspell_fails",
-    pattern = "notes\\.md:3:[0-9]+ - Unknown word \\(sentance\\)",
-    test = ":proof_cspell",
 )
 
 # Verify shared vocabulary through an external rules module.
@@ -197,16 +191,8 @@ expect_failure_test(
 ]
 
 cspell_test(
-    name = "proof_cspell_possessive",
+    name = "cspell_possessive_advisory_test",
     srcs = ["testdata/vocabulary/bad.md"],
-    tags = PROOF_TAGS,
-)
-
-expect_failure_test(
-    name = "cspell_possessive_fails_test",
-    # cspell:disable-next-line
-    pattern = "bad\\.md:3:[0-9]+ - Unknown word \\(Renovatte\\)",
-    test = ":proof_cspell_possessive",
 )
 
 # Vale must report the misspelled base while allowing the check to pass.
