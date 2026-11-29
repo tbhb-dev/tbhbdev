@@ -41,9 +41,9 @@ cli_py_library(
         ":content_model",
         ":runner",
         "//factory/cli/src/tbhbdev/alpha:content_issues",
+        "//factory/cli/src/tbhbdev/alpha:repo_bootstrap",
         "//factory/cli/src/tbhbdev/alpha/pull_request:frontmatter",
         "//factory/cli/src/tbhbdev/alpha/pull_request:repository",
-        "//factory/cli/src/tbhbdev/repo:bootstrap",
     ],
 )
 

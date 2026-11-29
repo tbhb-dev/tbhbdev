@@ -5,6 +5,7 @@ from tbhbdev.alpha import (
     close,
     gh_shim,
     pre_push_guard,
+    repo_bootstrap,
     run_stop_hook,
     session_context,
     verify_range,
@@ -31,7 +32,6 @@ from tbhbdev.install import command as install
 from tbhbdev.merge import command as merge
 from tbhbdev.merge import remove as merge_queue_remove
 from tbhbdev.monorepo import command as monorepo
-from tbhbdev.repo import bootstrap as repo_bootstrap
 from tbhbdev.review import review
 
 __all__ = [

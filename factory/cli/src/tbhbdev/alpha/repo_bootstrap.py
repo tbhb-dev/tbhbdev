@@ -3,7 +3,7 @@
 The settings come from the ``repo-settings.toml`` that an installed plugin
 supplies, so they change only by a pull request in that plugin's repository.
 This module reads the config, calls ``gh``, appends the log and prints; every
-decision about the settings is a pure function in ``settings``.
+decision about the settings is a pure function in ``repo_settings``.
 
 The only calls it makes are ``GET`` and ``PATCH`` on ``repos/OWNER/REPO`` and
 ``POST`` on ``orgs/ORG/repos``, all through ``gh api`` with ``GH_CONFIG_DIR``
@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from tbhbdev import gh_agent, plugins
-from tbhbdev.repo import settings
+from tbhbdev.alpha import repo_settings as settings
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence

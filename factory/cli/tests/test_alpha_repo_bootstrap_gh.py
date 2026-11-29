@@ -8,10 +8,10 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from unit.repo import test_bootstrap as support
-from unit.repo.test_bootstrap import NOT_FOUND, PROG, REPO, existing, gh_for, run
+import test_alpha_repo_bootstrap as support
+from test_alpha_repo_bootstrap import NOT_FOUND, PROG, REPO, existing, gh_for, run
 
-import tbhbdev.repo.bootstrap as rb
+import tbhbdev.alpha.repo_bootstrap as rb
 
 home = support.home
 plugin = support.plugin

@@ -7,8 +7,8 @@ import json
 from typing import TYPE_CHECKING
 
 import pytest
-from unit.repo import test_bootstrap as support
-from unit.repo.test_bootstrap import (
+import test_alpha_repo_bootstrap as support
+from test_alpha_repo_bootstrap import (
     GOOD,
     PROG,
     REPO,
@@ -18,8 +18,8 @@ from unit.repo.test_bootstrap import (
     run,
 )
 
-import tbhbdev.repo.bootstrap as rb
-from tbhbdev.repo import settings as rs
+import tbhbdev.alpha.repo_bootstrap as rb
+from tbhbdev.alpha import repo_settings as rs
 
 if TYPE_CHECKING:
     from pathlib import Path
