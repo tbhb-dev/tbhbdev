@@ -8,7 +8,7 @@ from contextlib import suppress
 from tbhbdev.alpha.guard.gh_poll.decision import inspect
 from tbhbdev.alpha.guard.git_hooks import verdict
 from tbhbdev.alpha.guard.payload import command_of, decision
-from tbhbdev.alpha.repo import read_hook_stdin
+from tbhbdev.repo.location import read_hook_stdin
 
 
 def main() -> int:

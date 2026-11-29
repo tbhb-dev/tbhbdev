@@ -1,0 +1,105 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("//factory/cli/tests:pytest.bzl", "cli_py_test")
+
+# gazelle:resolve py test_bootstrap //factory/cli/tests/unit/repo:test_bootstrap_support
+
+package(default_testonly = True)
+
+filegroup(
+    name = "package_files",
+    testonly = False,
+    srcs = glob(["*.py"]),
+    visibility = ["//factory/cli/tests:__pkg__"],
+)
+
+cli_py_test(
+    name = "test_bootstrap",
+    srcs = ["test_bootstrap.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/repo:bootstrap",
+        "//factory/cli/src/tbhbdev/repo:settings",
+        "//factory/cli/tests:conftest",
+        "//factory/cli/tests:repo_settings_example",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_bootstrap_create",
+    srcs = ["test_bootstrap_create.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/repo:bootstrap",
+        "//factory/cli/src/tbhbdev/repo:settings",
+        "//factory/cli/tests:conftest",
+        "//factory/cli/tests/unit/repo:test_bootstrap_support",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_bootstrap_gh",
+    srcs = ["test_bootstrap_gh.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/repo:bootstrap",
+        "//factory/cli/tests:conftest",
+        "//factory/cli/tests/unit/repo:test_bootstrap_support",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_bootstrap_log",
+    srcs = ["test_bootstrap_log.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/repo:bootstrap",
+        "//factory/cli/tests:conftest",
+        "//factory/cli/tests/unit/repo:test_bootstrap_support",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_location_io",
+    srcs = ["test_location_io.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/repo:location",
+        "//factory/cli/tests:conftest",
+        "//factory/cli/tests:origin_urls",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_settings",
+    srcs = ["test_settings.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/repo:settings",
+        "//factory/cli/tests:conftest",
+        "//factory/cli/tests:repo_settings_example",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_token_io",
+    srcs = ["test_token_io.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev:secrets",
+        "//factory/cli/src/tbhbdev/gh_app:api",
+        "//factory/cli/src/tbhbdev/repo:token",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//cryptography",
+        "@cli_pip//httpx",
+        "@cli_pip//httpx2",
+        "@cli_pip//pytest",
+    ],
+)

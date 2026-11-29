@@ -17,9 +17,9 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":decision",
-        "//factory/cli/src/tbhbdev/alpha:repo",
         "//factory/cli/src/tbhbdev/alpha/guard:git_hooks",
         "//factory/cli/src/tbhbdev/alpha/guard:payload",
+        "//factory/cli/src/tbhbdev/repo:location",
     ],
 )
 

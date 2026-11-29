@@ -11,9 +11,9 @@ from unit.identity.identity_examples import OTHER, SESSION_HASH
 from unit.identity.identity_fixtures import AGENT, run_git, stage
 lazy import pytest
 
-from tbhbdev.alpha import repo as git_repo
 from tbhbdev.identity import models, sessions
 from tbhbdev.identity.commit import inputs as commit_inputs
+from tbhbdev.repo import location as git_repo
 
 
 def committer_of(

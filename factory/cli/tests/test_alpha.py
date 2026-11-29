@@ -24,7 +24,6 @@ from tbhbdev.alpha import (
     brief,
     close,
     pre_push_guard,
-    repo_bootstrap,
     run_stop_hook,
     verify_range,
     version_check,
@@ -38,6 +37,7 @@ from tbhbdev.gh_app import command as gh_app_command
 from tbhbdev.identity import dispatcher as identity_dispatcher
 from tbhbdev.install import command as install
 from tbhbdev.merge import command as squash_merge
+from tbhbdev.repo import bootstrap as repo_bootstrap
 from tbhbdev.review import review
 
 if TYPE_CHECKING:

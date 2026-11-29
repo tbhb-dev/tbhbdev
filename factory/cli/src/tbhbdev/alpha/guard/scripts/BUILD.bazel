@@ -17,8 +17,8 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":filesystem",
-        "//factory/cli/src/tbhbdev/alpha:repo",
         "//factory/cli/src/tbhbdev/alpha/guard:payload",
+        "//factory/cli/src/tbhbdev/repo:location",
     ],
 )
 
@@ -39,7 +39,7 @@ cli_py_library(
         ":decision",
         ":paths",
         ":writes",
-        "//factory/cli/src/tbhbdev/alpha:repo",
+        "//factory/cli/src/tbhbdev/repo:location",
     ],
 )
 
@@ -54,7 +54,7 @@ cli_py_library(
     name = "writes",
     srcs = ["writes.py"],
     imports = ["../../../.."],
-    pyi_deps = ["//factory/cli/src/tbhbdev/alpha:repo"],
+    pyi_deps = ["//factory/cli/src/tbhbdev/repo:location"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":paths",

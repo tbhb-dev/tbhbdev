@@ -26,9 +26,9 @@ from unit.identity.identity_fixtures import (
 )
 lazy import pytest
 
-from tbhbdev.alpha import repo as git_repo
 from tbhbdev.identity import models, receipts, records, sessions, storage
 from tbhbdev.identity.claude import commands as claude_commands
+from tbhbdev.repo import location as git_repo
 
 
 def test_rel_to_repo(repo: Path, plain_checkout: Path, tmp_path: Path) -> None:
