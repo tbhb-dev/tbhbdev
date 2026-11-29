@@ -74,6 +74,20 @@ def test_seed_ci_runs_on_merge_group(kind: str) -> None:
     assert any(key.value == "merge_group" for key, _ in events.value)
 
 
+@pytest.mark.parametrize("kind", ["chezmoi", "docs", "go", "python"])
+def test_seed_ci_checks_out_the_sibling_tbhbdev(kind: str) -> None:
+    override = (ROOT / "seed" / kind / "MODULE.bazel.baseline").read_text()
+    assert 'path = "../tbhbdev/lib/rules/python"' in override
+    path = ROOT / "seed" / kind / ".github" / "workflows" / "ci.yml"
+    workflow = yaml.safe_load(path.read_text(encoding="utf-8"))
+    steps = workflow["jobs"]["bazel"]["steps"]
+    names = [step.get("name") for step in steps]
+    sibling = steps[names.index("Check out the sibling tbhbdev")]
+    assert names.index("Check out the sibling tbhbdev") < names.index("Test")
+    assert "../tbhbdev" in sibling["run"]
+    assert "{{rules_sha}}" in sibling["run"]
+
+
 @pytest.mark.parametrize(
     "name", [".pre-commit-config.yaml", ".pre-commit-config.yml", "prek.toml"]
 )

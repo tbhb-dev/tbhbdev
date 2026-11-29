@@ -10,6 +10,8 @@ from tbhbdev.identity.commit import grammar as trailer_grammar
 from tbhbdev.identity.commit import picking as identity_commit_picking
 from tbhbdev.identity.commit import policy as identity_policy
 
+SUBJECT_LIMIT = 72
+
 
 def problems(
     author: str, committer: str, parents: int, *, signed: bool, message: str
@@ -40,6 +42,11 @@ def problems(
         identity_trailers.llm_trailers(message), own=True
     ):
         reasons.append(f"missing {identity_trailers.KEY_GEN} trailer with model=")
+    subject_length = len(message.lstrip("\n").partition("\n")[0])
+    if subject_length > SUBJECT_LIMIT:
+        reasons.append(
+            f"subject is {subject_length} characters; the limit is {SUBJECT_LIMIT}"
+        )
     if parents != 1:
         reasons.append(f"expected one parent, found {parents}")
     return reasons

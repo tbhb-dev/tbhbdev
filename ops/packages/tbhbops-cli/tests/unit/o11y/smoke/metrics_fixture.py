@@ -219,6 +219,7 @@ class HttpC(Http):
                         "o11y-agents-claude-code",
                         "o11y-agents-codex",
                         "o11y-agents-loop-health",
+                        "o11y-agents-loop-pr-flow",
                         "o11y-agents-loop-runs",
                         "o11y-agents-runs",
                         "o11y-agents-traces",

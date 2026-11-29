@@ -103,9 +103,7 @@ def test_a_missing_gitleaks_stops_before_gh(
 ) -> None:
     (world.bin / "gitleaks").unlink()
     write_draft(world)
-    with pytest.raises(
-        SystemExit, match=r"missing tools: gitleaks|gitleaks not found in \.bazel_env"
-    ):
+    with pytest.raises(SystemExit, match="gitleaks not found"):
         run_main(*argv)
     assert [call["argv"][:2] for call in world.calls("gh")] in (  # type: ignore[index]
         [],

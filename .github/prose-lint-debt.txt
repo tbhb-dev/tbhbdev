@@ -75,3 +75,6 @@ lib/rules/repo/tests/testdata/markdown_links/clean/README.md
 products/README.md
 README.md
 third_party/README.md
+
+# Published verbatim as test data: the table text is not edited for prose rules.
+lib/semconv/tests/fixtures/fault-table.md
