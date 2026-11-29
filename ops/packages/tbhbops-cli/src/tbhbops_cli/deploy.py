@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, TextIO, cast
 lazy import argparse
 
-from tbhbops.deploy.config import load_sender, service, text
+from tbhbops.deploy.config import load_sender, secret_reference, service, text
 from tbhbops.deploy.entrypoint import receive
 from tbhbops.deploy.protocol import (
     RefusalError,
@@ -24,7 +24,6 @@ from tbhbops.deploy.protocol import (
 from tbhbops_cli import connect
 from tbhbops_cli.common import CliError
 
-REF_PARTS = 3
 QUOTE_SAFE = ""
 HOST_PUNCTUATION = ".-"
 
@@ -56,12 +55,7 @@ def parser(groups: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
 
 
 def resolve(server: connect.Connect, reference: str) -> bytes:
-    parts = reference.removeprefix("op://").split("/")
-    require(
-        reference.startswith("op://") and len(parts) == REF_PARTS and all(parts),
-        "secret reference",
-    )
-    vault, item, field = parts
+    vault, item, field = secret_reference(reference)
     listed = cast(
         # typing.cast ignores its type argument at runtime.
         "Json",  # pragma: no mutate

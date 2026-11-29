@@ -1,7 +1,5 @@
 """Host paths and script interpreters are resolved before execution."""
 
-from __future__ import annotations
-
 import dataclasses
 from pathlib import Path
 

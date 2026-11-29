@@ -4,8 +4,6 @@
 
 """Tests for identity claude matching."""
 
-from __future__ import annotations
-
 import pytest
 
 from tbhbdev.identity import records

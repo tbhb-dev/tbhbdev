@@ -16,6 +16,7 @@ load(":pytest.bzl", "cli_py_test")
 # gazelle:resolve py test_alpha_agent_settings :test_alpha_agent_settings_support
 # gazelle:resolve py test_alpha_close :test_alpha_close_support
 # gazelle:resolve py test_alpha_pre_push_guard :test_alpha_pre_push_guard_support
+# gazelle:resolve py test_alpha_repo_bootstrap :test_alpha_repo_bootstrap_support
 # gazelle:resolve py test_alpha_review_doc :test_alpha_review_doc_support
 
 package(default_testonly = True)
@@ -1591,11 +1592,45 @@ cli_py_test(
 )
 
 cli_py_test(
+    name = "test_alpha_repo_bootstrap_create",
+    srcs = ["test_alpha_repo_bootstrap_create.py"],
+    deps = [
+        ":conftest",
+        "//factory/cli/src/tbhbdev/alpha:repo_bootstrap",
+        "//factory/cli/src/tbhbdev/alpha:repo_settings",
+        "//factory/cli/tests:test_alpha_repo_bootstrap_support",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
     name = "test_admin_audit_receiver_imports",
     srcs = ["test_admin_audit_receiver_imports.py"],
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev/admin:audit_receiver",
+    ],
+)
+
+cli_py_test(
+    name = "test_alpha_repo_bootstrap_gh",
+    srcs = ["test_alpha_repo_bootstrap_gh.py"],
+    deps = [
+        ":conftest",
+        "//factory/cli/src/tbhbdev/alpha:repo_bootstrap",
+        "//factory/cli/tests:test_alpha_repo_bootstrap_support",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_alpha_repo_bootstrap_log",
+    srcs = ["test_alpha_repo_bootstrap_log.py"],
+    deps = [
+        ":conftest",
+        "//factory/cli/src/tbhbdev/alpha:repo_bootstrap",
+        "//factory/cli/tests:test_alpha_repo_bootstrap_support",
+        "@cli_pip//pytest",
     ],
 )
 

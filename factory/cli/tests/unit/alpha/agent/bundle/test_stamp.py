@@ -1,7 +1,5 @@
 """Each tool kind logs its serving build once per launch run."""
 
-from __future__ import annotations
-
 import json
 from importlib import metadata
 from types import SimpleNamespace

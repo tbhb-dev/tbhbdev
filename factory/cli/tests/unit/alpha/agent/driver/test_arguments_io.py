@@ -2,8 +2,6 @@
 
 # gazelle:include_pytest_conftest false
 
-from __future__ import annotations
-
 import pytest
 
 from tbhbdev.alpha.agent.driver.arguments import parser

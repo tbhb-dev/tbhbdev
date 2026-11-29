@@ -1,7 +1,5 @@
 """Process groups are exercised in isolated supervisors, including a real PTY."""
 
-from __future__ import annotations
-
 import ctypes
 import json
 import multiprocessing

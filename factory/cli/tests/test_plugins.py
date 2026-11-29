@@ -1,7 +1,5 @@
 """Tests for config files from entry points."""
 
-from __future__ import annotations
-
 from importlib.metadata import EntryPoint
 from typing import TYPE_CHECKING
 

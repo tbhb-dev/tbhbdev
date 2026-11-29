@@ -4,8 +4,6 @@
 
 """Shared identity values used by attribution tests."""
 
-from __future__ import annotations
-
 import json
 from dataclasses import replace
 

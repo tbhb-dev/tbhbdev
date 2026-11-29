@@ -3,8 +3,6 @@
 
 """Tests for identity codex attribution."""
 
-from __future__ import annotations
-
 lazy from pathlib import Path
 
 from unit.identity.identity_fixtures import (

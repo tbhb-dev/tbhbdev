@@ -3,8 +3,6 @@
 
 """Tests for identity commit message."""
 
-from __future__ import annotations
-
 import dataclasses
 lazy from pathlib import Path
 

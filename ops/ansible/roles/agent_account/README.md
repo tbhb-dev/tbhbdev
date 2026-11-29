@@ -20,6 +20,8 @@ generated:
 
 An empty `agent_exec_launch_keys` mapping doesn't add exec launch lines. Separate from the lab launch key, the existing controller key pairs remain available. The role maintains `authorized_keys` as an exclusive list.
 
+The role also schedules `tbhbdev alpha agent sweep` every `agent_account_sweep_interval_minutes` (default `15`) as a systemd user timer on Linux and a `launchd` daemon on macOS, logging to `~/.local/state/tbhbdev/agent-sweep.log` and removing any legacy `agent-run-cleanup` cron line.
+
 ## Linux account migration
 
 On Linux, the account has user ID 24368 and its own primary group, `agent`, with group ID 24368. Group ownership of the home and deployment configuration uses that ID. An existing account with primary group ID 33835 migrates without moving its home or replacing its supplementary groups. The role limits changes to paths carrying the `devel` group ID inside the home and workspace, using `find -P` and `chgrp -h` without following symlinks. Set `agent_workspace_root` to override the workspace path. Otherwise the role resolves the configured workspace path relative to the home, using `Code` by default. File ownership by other groups stays the same. Removal of `devel` requires an empty group with no primary or supplementary members.
@@ -35,6 +37,8 @@ On macOS, the role preserves account behavior, preflight checks, and the existin
 Set `agent_account_bazel_resource_fraction` to change the default fraction of `.25` for CPU, memory, and job limits. Garbage collection uses a size limit of `50G` and an age limit of `7d` for unused entries. Configure those limits with `agent_account_bazel_disk_cache_max_size` and `agent_account_bazel_disk_cache_max_age`. Lab Macs in the `lab_macos` inventory group use `20G`. A host variable can override that size.
 
 Set `agent_account_bazel_remote_cache` to `true` to append the shared remote cache block to `~/.bazelrc` and install the credential helper at `~/.config/bazel-cache/credential-helper` with mode `0700`. The block keeps uploads off with `--noremote_upload_local_results`, and because this role doesn't write the secret, place the mode `0600` token file at `~/.config/bazel-cache/token` before enabling the variable.
+
+Operators put the per-host `agent_account_bazel_memory_mb` and `agent_account_bazel_jobs` values in inventory.
 
 ## Tests
 

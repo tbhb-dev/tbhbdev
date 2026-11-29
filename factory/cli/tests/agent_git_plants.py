@@ -1,7 +1,5 @@
 """Disposable git configurations that execute an observable monitor."""
 
-from __future__ import annotations
-
 import shlex
 lazy from pathlib import Path
 

@@ -1,7 +1,5 @@
 """Scratch run files and shell execution for remote script tests."""
 
-from __future__ import annotations
-
 import os
 import shlex
 import subprocess

@@ -1,0 +1,12 @@
+{
+  "variables": [
+    {
+      "id": "issue",
+      "description": "Where the issue is in its life: open, claimed or done."
+    },
+    {
+      "id": "pr",
+      "description": "Where the pull request is: open, approved, queued or merged."
+    }
+  ]
+}

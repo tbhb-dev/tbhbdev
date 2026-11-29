@@ -17,7 +17,7 @@ collections:
     version: 3.9.2
     source: https://galaxy.ansible.com/api/
   - name: community.docker
-    version: 5.4.0
+    version: 5.4.1
     source: https://galaxy.ansible.com/api/
   - name: community.library_inventory_filtering_v1
     version: 1.1.5

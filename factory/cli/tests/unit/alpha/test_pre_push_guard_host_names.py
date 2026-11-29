@@ -1,7 +1,5 @@
 """The push guard checks names when a push creates a branch."""
 
-from __future__ import annotations
-
 import io
 import sys
 from typing import TYPE_CHECKING

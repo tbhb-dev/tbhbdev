@@ -18,6 +18,20 @@ argument_specs:
         type: str
         default: '.25'
         description: Fraction of host CPU and memory Bazel may use and of host CPUs allowed as concurrent jobs.
+      agent_account_bazel_memory_mb:
+        type: str
+        default: ''
+        description: >-
+          Memory limit in MB for this host, rendered as --local_resources=memory in a
+          host-memory-limits block after the quarter-of-host lines. Empty renders no block;
+          the block needs agent_account_bazel_jobs as well. Inventory supplies the value.
+      agent_account_bazel_jobs:
+        type: str
+        default: ''
+        description: >-
+          Job limit for this host, rendered as --jobs in the host-memory-limits block.
+          Empty renders no block; the block needs agent_account_bazel_memory_mb as well.
+          Inventory supplies the value.
       agent_account_bazel_remote_cache:
         type: bool
         default: false
@@ -74,3 +88,9 @@ argument_specs:
         description: >-
           Public keys authorized for agent, installed exclusively. An empty list skips the task
           and leaves authorized_keys untouched, so an unset list cannot lock the agent out.
+      agent_account_sweep_interval_minutes:
+        type: int
+        default: 15
+        description: >-
+          Interval in minutes between periodic tbhbdev alpha agent sweep runs
+          for the agent account.

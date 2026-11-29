@@ -1,0 +1,10 @@
+[Unit]
+Description=Sweep ended agent runs every {{ agent_account_sweep_interval_minutes }} minutes
+
+[Timer]
+OnActiveSec=1min
+OnUnitActiveSec={{ agent_account_sweep_interval_minutes }}min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

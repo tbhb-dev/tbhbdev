@@ -1,7 +1,5 @@
 """Refresh a disposable Codex auth copy using the run-host write-back path."""
 
-from __future__ import annotations
-
 import dataclasses
 from contextlib import contextmanager
 from pathlib import Path
