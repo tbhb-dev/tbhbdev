@@ -36,12 +36,12 @@ cli_py_library(
     deps = [
         ":payload",
         ":rollout",
-        "//factory/cli/src/tbhbdev/alpha:repo",
         "//factory/cli/src/tbhbdev/identity:models",
         "//factory/cli/src/tbhbdev/identity:payload",
         "//factory/cli/src/tbhbdev/identity:receipts",
         "//factory/cli/src/tbhbdev/identity:records",
         "//factory/cli/src/tbhbdev/identity:sessions",
+        "//factory/cli/src/tbhbdev/repo:location",
     ],
 )
 

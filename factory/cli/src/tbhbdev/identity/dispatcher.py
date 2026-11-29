@@ -7,7 +7,6 @@ import sys
 lazy import traceback
 lazy from collections.abc import Mapping
 
-lazy from tbhbdev.alpha.repo import hook_cwd, in_tbhb_dev, read_hook_stdin
 lazy from tbhbdev.identity.antigravity.session import record_agy, save_agy_session
 lazy from tbhbdev.identity.claude.hooks import handle_claude
 lazy from tbhbdev.identity.codex.hooks import handle_codex
@@ -20,6 +19,7 @@ lazy from tbhbdev.identity.models import CLAUDE, CODEX, SLUGS, detect
 lazy from tbhbdev.identity.payload import parse_stdin
 lazy from tbhbdev.identity.records import AttributionError
 lazy from tbhbdev.identity.storage import state_dir
+lazy from tbhbdev.repo.location import hook_cwd, in_tbhb_dev, read_hook_stdin
 
 
 def cmd_record(harness: str, env: Mapping[str, str]) -> int:

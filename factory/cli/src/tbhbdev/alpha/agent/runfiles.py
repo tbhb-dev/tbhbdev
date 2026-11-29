@@ -3,6 +3,7 @@
 import fcntl
 import json
 import os
+import re
 import stat
 import tempfile
 from contextlib import contextmanager
@@ -177,3 +178,23 @@ def append_text(path: Path, text: str) -> None:
         out.write(text)
         out.flush()
         os.fsync(out.fileno())
+
+
+_RECORD_LIMIT = 512
+_HEX_OID = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
+
+
+def _read_record(runs_dir: Path, name: str, suffix: str) -> str | None:
+    try:
+        return read_owned(runs_dir / f"{name}{suffix}", _RECORD_LIMIT, suffix).strip()
+    except OSError, ValueError:
+        return None
+
+
+def read_published_head(runs_dir: Path, name: str) -> str | None:
+    """Return the verified published commit OID from run records."""
+    branch = _read_record(runs_dir, name, runfiles_names.BRANCH)
+    recorded = _read_record(runs_dir, name, runfiles_names.HEAD)
+    if not branch or recorded is None or not _HEX_OID.fullmatch(recorded):
+        return None
+    return recorded

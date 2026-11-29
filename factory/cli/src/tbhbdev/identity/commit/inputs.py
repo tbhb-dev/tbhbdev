@@ -5,13 +5,13 @@
 
 lazy from pathlib import Path
 
-from tbhbdev.alpha import repo as git_repo
 from tbhbdev.identity.claude.logs import transcript_model
 from tbhbdev.identity.commit.index import index_blobs
 from tbhbdev.identity.commit.roles import enrich_ident
 from tbhbdev.identity.models import CLAUDE, Committer, Ident
 from tbhbdev.identity.receipts import blob_of
 from tbhbdev.identity.sessions import load_record
+from tbhbdev.repo import location as git_repo
 
 
 def staged_info(cwd: Path | None = None) -> tuple[list[str], dict[str, str]]:

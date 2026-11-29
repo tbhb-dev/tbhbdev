@@ -5,12 +5,12 @@
 
 from pathlib import Path
 
-from tbhbdev.alpha import repo as git_repo
 from tbhbdev.identity import commands as shell_commands
 from tbhbdev.identity.claude import ancestry as process_ancestry
 from tbhbdev.identity.commit.picking import cherry_pick_problem, pick_source
 from tbhbdev.identity.commit.policy import ident_email
 from tbhbdev.identity.trailers import Trailer, llm_trailers
+from tbhbdev.repo import location as git_repo
 
 
 def amended_trailers(top: Path) -> list[Trailer]:

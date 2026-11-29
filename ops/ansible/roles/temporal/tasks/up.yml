@@ -1,0 +1,54 @@
+---
+- name: up | Start Postgres and wait for it to be healthy
+  ansible.builtin.command:
+    argv: [docker, compose, up, -d, --wait, postgres]
+    chdir: "{{ temporal_root }}"
+  changed_when: false
+
+# A missing database and a missing schema table both mean the first run.
+- name: up | Look for the Temporal schema
+  ansible.builtin.command:
+    argv:
+      - docker
+      - compose
+      - exec
+      - -T
+      - postgres
+      - psql
+      - -U
+      - postgres
+      - -d
+      - temporal
+      - -tAc
+      - SELECT 1 FROM schema_version LIMIT 1
+    chdir: "{{ temporal_root }}"
+  register: temporal_schema
+  failed_when: false
+  changed_when: false
+
+# The schema job creates and sets up a missing schema, then updates it.
+- name: up | Run the first-run init job
+  ansible.builtin.command:
+    argv: [docker, compose, run, --rm, --no-deps, schema]
+    chdir: "{{ temporal_root }}"
+  when: temporal_schema.rc != 0
+  changed_when: true
+
+- name: up | Update the schema before the server starts
+  ansible.builtin.command:
+    argv: [docker, compose, run, --rm, --no-deps, schema]
+    chdir: "{{ temporal_root }}"
+  changed_when: false
+
+- name: up | Start the Compose project and wait for health
+  ansible.builtin.command:
+    argv: [docker, compose, up, -d, --wait, --remove-orphans]
+    chdir: "{{ temporal_root }}"
+  register: temporal_up
+  changed_when: temporal_up.stderr is search('Created|Recreated|Started')
+
+- name: up | Create the namespaces once the server is up
+  ansible.builtin.command:
+    argv: [docker, compose, run, --rm, namespaces]
+    chdir: "{{ temporal_root }}"
+  changed_when: false

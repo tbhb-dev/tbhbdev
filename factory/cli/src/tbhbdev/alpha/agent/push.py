@@ -269,3 +269,31 @@ def publication(root: Path, workspace: Path, commit: str) -> Generator[Path]:
         )
         (directory / "HEAD").write_text(commit + "\n")
         yield directory
+
+
+_PROBE_FETCH = (
+    "fetch",
+    "--no-tags",
+    "--no-write-fetch-head",
+    "--no-recurse-submodules",
+)
+
+
+def remote_contains(
+    objects: Path, remote: str, head: str, git: Callable[..., str]
+) -> bool:
+    """Fetch REMOTE branches into a bare probe sharing OBJECTS and test HEAD."""
+    with tempfile.TemporaryDirectory(prefix="sweep-git-") as temporary:
+        probe = Path(temporary)
+        (probe / "refs/have").mkdir(parents=True)
+        (probe / "objects/info").mkdir(parents=True)
+        (probe / "objects/info/alternates").write_text(f"{objects}\n")
+        (probe / "config").write_text(
+            "[core]\nrepositoryformatversion = 0\nbare = true\n"
+        )
+        (probe / "HEAD").write_text("ref: refs/have/head\n")
+        (probe / "refs/have/head").write_text(f"{head}\n")
+        refspec = "+refs/heads/*:refs/remotes/origin/*"
+        git(probe, *_PROBE_FETCH, "--prune", "--end-of-options", remote, refspec)
+        query = ("for-each-ref", "--contains", head, "--format=%(refname)")
+        return bool(git(probe, *query, "refs/remotes/origin"))

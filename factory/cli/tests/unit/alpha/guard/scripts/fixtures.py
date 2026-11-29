@@ -9,7 +9,7 @@ from tbhbdev.alpha.guard.scripts.paths import Place, normalize
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from tbhbdev.alpha.repo import Json
+    from tbhbdev.repo.location import Json
 
 
 SHEBANG = "#!/bin/sh\n"

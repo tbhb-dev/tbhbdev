@@ -6,7 +6,7 @@ import sys
 
 from tbhbdev import userconfig
 from tbhbdev.alpha.guard.trailers import pre_tool_reason
-from tbhbdev.alpha.repo import Json, read_hook_stdin
+from tbhbdev.repo.location import Json, read_hook_stdin
 
 TABLE = "harness"
 

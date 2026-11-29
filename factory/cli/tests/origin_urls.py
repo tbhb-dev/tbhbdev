@@ -1,6 +1,6 @@
 """Origin URLs for the tbhb-dev origin check, shared by its tests.
 
-test_alpha_repo checks repo.is_tbhb_dev_url against these, and the identity
+test_location_io checks location.is_tbhb_dev_url against these, and the identity
 installer's parity test runs the shim's shell pattern over
 the same rows, so the two checks must agree on every one.
 """

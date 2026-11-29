@@ -164,6 +164,7 @@ HOST_AND_SERVICES_TESTS = [
     "test_tailnet_addresses.py",
     "test_tailnet_policy.py",
     "test_temporal.py",
+    "test_temporal_role.py",
     "test_temporal_volumes.py",
     "test_temporal_worker.py",
     "test_windows_ops_admin_key.py",
