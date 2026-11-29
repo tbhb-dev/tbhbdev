@@ -47,11 +47,11 @@ The operator decided D1, D2, and D3, and ops decided D4 to D14, all on 2026-11-2
 - [D11](D-decisions.md#d11-how-do-operators-observe-temporal): an Alloy container in the project collects the Temporal metrics, logs, and traces, and the shared instance covers Postgres.
 - [D12](D-decisions.md#d12-which-versions-run-and-how-are-they-pinned): server 1.32.2, every image pinned by digest, and the shared instance stays on a Postgres version that Temporal lists.
 - [D13](D-decisions.md#d13-how-much-memory-does-each-container-get): a memory limit on each Temporal container.
-- [D14](D-decisions.md#d14-does-the-server-connect-through-pgbouncer): Temporal connects straight to the shared instance, not through its PgBouncer.
+- [D14](D-decisions.md#d14-does-the-server-connect-through-pgbouncer): no. Temporal connects straight to the shared instance and skips its PgBouncer.
 
 ## Proposal
 
-The data host runs one Docker Compose project, `temporal`, beside the shared Postgres instance. ops reviews and merges its files. No container publishes a host port, and the project runs no Postgres of its own:
+The data host runs one Docker Compose project, `temporal`, beside the shared Postgres instance. ops reviews and merges its files. No container publishes a host port, and the project has no Postgres of its own:
 
 | Container | Image | Runs |
 | --- | --- | --- |
@@ -77,7 +77,7 @@ The roles:
 
 ### Process and database instance
 
-One process runs all four services. The expected load, a small number of workflows an hour, doesn't need a split ([D4](D-decisions.md#d4-does-temporal-run-as-one-process-or-as-separate-services)). Its databases `temporal` and `temporal_visibility` live in the shared Postgres instance on the data host, each with its own role ([D9](D-decisions.md#d9-where-does-the-temporal-database-live)). The cost is a shared failure domain: an upgrade, crash, or full volume of that instance stops Temporal too. The instance must stay on a Postgres major that Temporal lists as tested, which is 16 today ([D12](D-decisions.md#d12-which-versions-run-and-how-are-they-pinned), [appendix A](A-evidence.md#versions)).
+One process runs all four services. The expected load, a small number of workflows an hour, doesn't need a split ([D4](D-decisions.md#d4-does-temporal-run-as-one-process-or-as-separate-services)). Its databases `temporal` and `temporal_visibility` live in the shared Postgres instance on the data host, each with its own role ([D9](D-decisions.md#d9-where-does-the-temporal-database-live)). An upgrade, crash, or full volume of that instance now stops Temporal too. Temporal must list the Postgres major of the instance as tested, and 16 is the newest it lists today ([D12](D-decisions.md#d12-which-versions-run-and-how-are-they-pinned), [appendix A](A-evidence.md#versions)).
 
 The volume, its sizes, and its paths belong to the shared instance and come from the deployment-specifics document.
 
@@ -105,7 +105,7 @@ ops creates `workflows` with 14 days of retention and `sandbox` with 1 day, thro
 
 ### Observability
 
-An Alloy container in the project scrapes the metrics endpoint of Temporal and container metrics, reads the container logs of Temporal, and sends everything over the existing OTLP path to Mimir and Loki. Traces from Temporal go to Tempo over OTLP. The shared instance's own collector covers Postgres. One Grafana dashboard covers the service, and alert rules route like the existing ones ([D11](D-decisions.md#d11-how-do-operators-observe-temporal)). [Appendix C](C-deployment.md#observability) lists the metrics, alerts, and health checks.
+An Alloy container in the project scrapes the metrics endpoint of Temporal and container metrics. It reads the container logs of Temporal and sends everything over the existing OTLP path to Mimir and Loki. Traces from Temporal go to Tempo over OTLP. The shared instance's own collector covers Postgres. One Grafana dashboard covers the service, and alert rules route like the existing ones ([D11](D-decisions.md#d11-how-do-operators-observe-temporal)). [Appendix C](C-deployment.md#observability) lists the metrics, alerts, and health checks.
 
 ### Backups
 

@@ -23,15 +23,15 @@ None.
 ### D14. Does the server connect through PgBouncer?
 
 - **Decided:** 2026-11-24, by ops. Amended 2026-11-29, when tbhb moved Temporal onto the shared Postgres instance.
-- **Rule:** no. Temporal connects straight to the Postgres port of the shared instance, not through the PgBouncer of that instance. This design doesn't run a PgBouncer exporter. The pool maximums of Temporal count against the connection limit of the shared instance.
-- **Why:** the connection pools of Temporal have fixed maximums in its persistence config, so the server never opens more connections than it is set to. PgBouncer would add a hop for no gain.
+- **Rule:** no. Temporal connects straight to the Postgres port of the shared instance and skips its PgBouncer, so this design needs no PgBouncer exporter. The pool maximums of Temporal count against the connection limit of the shared instance.
+- **Why:** the connection pools of Temporal have fixed maximums in its persistence config, and the server never opens more connections than that. PgBouncer would add a hop for no gain.
 - **Undo:** two-way door. Point `POSTGRES_SEEDS` at PgBouncer later.
 - **Record:** the pull request that amends this decision.
 
 ### D13. How much memory does each container get?
 
 - **Decided:** 2026-11-24, by ops. Amended 2026-11-29.
-- **Rule:** the server gets 2G, and Alloy gets 512M. The UI, the proxy, and the sidecar get 256M each, and the one-shot jobs get 256M. This project runs no Postgres container, so the memory of the databases comes from the budget of the shared Postgres instance, which grows by the share that Temporal needs. Nobody has measured these, and plan step 8 checks peak use against them.
+- **Rule:** the server gets 2G, and Alloy gets 512M. The UI, the proxy, and the sidecar get 256M each, and the one-shot jobs get 256M. This project has no Postgres container. The memory of the databases comes from the budget of the shared Postgres instance, which grows by the share that Temporal needs. Nobody has measured these, and plan step 8 checks peak use against them.
 - **Why:** limits keep Temporal containers from starving the shared Postgres instance on the same host, and the shared instance sizes its own memory for both workloads.
 - **Undo:** two-way door. Change a limit in a reviewed pull request.
 - **Record:** the pull request that amends this decision.
@@ -39,7 +39,7 @@ None.
 ### D12. Which versions run, and how are they pinned?
 
 - **Decided:** 2026-11-24, by ops. Amended 2026-11-29.
-- **Rule:** the Temporal server and `admin-tools` images at 1.32.2, the UI at its newest release at build, and nginx and Alloy at the versions the observability stack pins. Every image pins its digest at build. Renovate proposes bumps, and ops merges the server and `admin-tools` bumps together. The shared Postgres instance sets the Postgres version and its exporter. That version must stay one that Temporal lists as tested, which is 16 today, and ops checks this before any Postgres major upgrade.
+- **Rule:** the Temporal server and `admin-tools` images at 1.32.2, the UI at its newest release at build, and nginx and Alloy at the versions the observability stack pins. Every image pins its digest at build. Renovate proposes bumps, and ops merges the server and `admin-tools` bumps together. The shared Postgres instance sets the Postgres version and its exporter. Temporal must list that version as tested, and 16 is the newest that it lists today. Ops checks this before any Postgres major upgrade.
 - **Undo:** two-way door, inside the upgrade rules of D5.
 - **Record:** the pull request that amends this decision.
 
@@ -51,9 +51,9 @@ None.
   - **Logs:** the standard output of Temporal goes to Loki through Alloy. The Postgres logs come from the shared instance.
   - **Traces:** the server exports OpenTelemetry spans over OTLP to Tempo, through its `OTEL_` environment variables.
   - **Dashboard:** one Grafana dashboard, built live and then backported into the dashboard files of the observability stack as the capacity dashboards were.
-  - **Alerts:** alert-routing through the existing notification policy covers server down, persistence latency, and task backlog. The alerts of the shared Postgres instance cover instance down, volume fill, backup failure, and connection saturation, and they count Temporal's connections.
+  - **Alerts:** alert-routing through the existing notification policy covers server down, persistence latency, and task backlog. The alerts of the shared Postgres instance cover instance down, volume fill, backup failure, and connection saturation, and they count the connections of Temporal.
   - **Health:** health checks in Compose on every long-running container, which the health gate of the deploy reads as the gate of the observability role does.
-- **Why:** it matches the shared Postgres design, keeps the scrape inside the project network, and doesn't collect the same Postgres signals twice.
+- **Why:** it matches the shared Postgres design and keeps the scrape inside the project network. Postgres signals reach Mimir and Loki once.
 - **Undo:** two-way door. Remove the Alloy container and the dashboard.
 - **Record:** the pull request that amends this decision.
 
@@ -67,15 +67,15 @@ None.
 ### D9. Where does the Temporal database live?
 
 - **Decided:** 2026-11-24, by ops. Reversed 2026-11-29 by tbhb: the first decision chose a dedicated Postgres instance.
-- **Rule:** the shared Postgres instance on the data host hosts the databases `temporal` and `temporal_visibility`, each with its own role. This design runs no Postgres container and no Temporal logical volume. The deployment-specifics document states sizes and paths.
-- **Why:** one instance is less to run, back up, and watch than two, and the gateway and Temporal then share one set of operations. The cost is that an upgrade, a crash, or a full volume of the shared instance stops Temporal too, and the two workloads share one connection limit.
+- **Rule:** the shared Postgres instance on the data host hosts the databases `temporal` and `temporal_visibility`, each with its own role. This design has no Postgres container and no Temporal logical volume. The deployment-specifics document states sizes and paths.
+- **Why:** one instance is less work to run than two, and the gateway and Temporal share one set of operations. An upgrade, a crash, or a full volume of the shared instance now stops Temporal too, and the two workloads share one connection limit.
 - **Undo:** two-way door until data grows. Dump the two databases and restore them into a dedicated instance.
 - **Record:** the pull request that amends this decision.
 
 ### D8. How are the databases backed up?
 
 - **Decided:** 2026-11-24, by ops. Amended 2026-11-29.
-- **Rule:** the nightly encrypted dump job of the shared Postgres instance covers `temporal` and `temporal_visibility` in custom format, plus the roles, and goes to the object store on another host, which keeps 7 daily copies and 4 weekly copies. An extra `pg_dump` of both Temporal databases precedes every Temporal upgrade, and goes away within 24 hours of the checks passing. A restore drill that lists the workflows follows the first backup and every minor upgrade of Temporal.
+- **Rule:** the nightly encrypted dump job of the shared Postgres instance covers `temporal` and `temporal_visibility` in custom format, plus the roles. The dumps go to the object store on another host, which keeps 7 daily copies and 4 weekly copies. An extra `pg_dump` of both Temporal databases precedes every Temporal upgrade, and goes away within 24 hours of the checks passing. A restore drill that lists the workflows follows the first backup and every minor upgrade of Temporal.
 - **Why:** a dump restores into a fresh instance anywhere, and the object store runs on another host. A snapshot of the shared volume would cover the gateway data too, so the pre-upgrade copy is a dump of the two databases.
 - **Undo:** two-way door. Stop the job for these databases and delete their dumps.
 - **Record:** the pull request that amends this decision.
