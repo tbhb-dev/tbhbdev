@@ -281,7 +281,7 @@
       "id": 114,
       "title": "Last successful snapshot age",
       "type": "stat",
-      "description": "Source observation age in seconds by vendor and account. Query: max by (agent_plan_vendor, agent_account) (agent_capacity_snapshot_age_seconds{agent_capacity_source=~\"claude_statusline|claude_transcript|codex_rollout|codex_probe|agy_statusline\"}). The collector exports each reading for at most six hours without a new observation. No series means unknown.",
+      "description": "Age in seconds of the freshest source observation by vendor and account, so an idle source does not read as a stopped producer. Query: min by (agent_plan_vendor, agent_account) (agent_capacity_snapshot_age_seconds{agent_capacity_source=~\"claude_statusline|claude_transcript|codex_rollout|codex_probe|agy_statusline\"}). The collector exports each reading for at most six hours without a new observation. No series means unknown.",
       "gridPos": {
         "h": 4,
         "w": 24,
@@ -295,7 +295,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max by (agent_plan_vendor, agent_account) (agent_capacity_snapshot_age_seconds{agent_capacity_source=~\"claude_statusline|claude_transcript|codex_rollout|codex_probe|agy_statusline\"})",
+          "expr": "min by (agent_plan_vendor, agent_account) (agent_capacity_snapshot_age_seconds{agent_capacity_source=~\"claude_statusline|claude_transcript|codex_rollout|codex_probe|agy_statusline\"})",
           "instant": true,
           "range": false,
           "format": "time_series",
