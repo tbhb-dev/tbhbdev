@@ -2,9 +2,12 @@
 description: Vale, cspell and rumdl check of prose before it is posted.
 generated:
   - role: generated
-    harness: codex
-    model: openai:gpt-6
-    at: "2026-11-23T03:01:39Z"
+    harness: claude-code:2.1.330
+    model: anthropic:claude-sonnet-5-5
+    effort: high
+    surface: sdk-cli
+    session: sha-256-64:3ec47fd6776a937b
+    at: "2026-11-29T02:37:33Z"
 status: stable
 tags: [prose]
 title: Prose check
