@@ -114,6 +114,9 @@ func TestMCPGatewayLogFailures(t *testing.T) {
 
 	_, err = log.Write(bytes.Repeat([]byte("x"), gatewayLogLimit+1))
 	checkEqual(t, err != nil, true)
+
+	_, err = openRotatingLog(filepath.Join(blocked, "sub", gatewayLogName))
+	checkEqual(t, err != nil, true)
 }
 
 func TestMCPGatewayWithoutStateDir(t *testing.T) {
