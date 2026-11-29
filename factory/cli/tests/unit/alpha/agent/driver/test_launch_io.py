@@ -401,10 +401,12 @@ def test_review_ref(remote: Remote, ref: str) -> None:
             {
                 "args": [
                     *shlex.split(remote_shell.GIT_FLAGS)[1:],
+                    "-c",
+                    "credential.helper=!gh auth git-credential",
                     "ls-remote",
                     "--exit-code",
                     "--",
-                    "git@github.com:example-org/example-repo.git",
+                    "https://github.com/example-org/example-repo.git",
                     ref,
                     ref + "^{}",
                 ],
