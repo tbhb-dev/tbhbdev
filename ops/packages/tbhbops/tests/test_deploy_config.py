@@ -401,6 +401,20 @@ def test_secret_reference_prefix_and_components(reference: str) -> None:
         config.secret(row, Path("/srv/o11y"))
 
 
+def test_secret_reference_parts() -> None:
+    assert config.secret_reference("op:\x2f/vault/item/field") == (
+        "vault",
+        "item",
+        "field",
+    )
+
+
+@pytest.mark.parametrize("reference", ["plain", "op:\x2f/vault/item"])
+def test_reference_refuses(reference: str) -> None:
+    with pytest.raises(RefusalError, match=r"^secret reference$"):
+        config.secret_reference(reference)
+
+
 @pytest.mark.parametrize(
     ("probe", "reason"),
     [
