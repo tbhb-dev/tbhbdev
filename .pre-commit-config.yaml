@@ -135,7 +135,7 @@ repos:
       - id: cspell
         name: cspell
         language: system
-        entry: mise exec -- cspell --no-progress --
+        entry: mise exec -- python3 lib/rules/lint/cspell_advisory.py --no-progress --
         types: [markdown]
         stages: [pre-push]
         require_serial: true

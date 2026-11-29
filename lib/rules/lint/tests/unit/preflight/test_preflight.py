@@ -1086,7 +1086,14 @@ def test_prose_skips_vale_after_a_failed_sync_but_runs_the_other_tools(
     ran = [command[3:] for command in commands if command[:3] == ("mise", "exec", "--")]
     assert ran == [
         ("vale", "sync"),
-        ("xargs", "-0", "-r", "cspell", "--no-progress"),
+        (
+            "xargs",
+            "-0",
+            "-r",
+            "python3",
+            "lib/rules/lint/cspell_advisory.py",
+            "--no-progress",
+        ),
         ("xargs", "-0", "-r", "rumdl", "check"),
     ]
 

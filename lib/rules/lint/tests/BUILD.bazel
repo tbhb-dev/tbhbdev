@@ -123,6 +123,13 @@ gitleaks_tool(name = "gitleaks_optional")
 PROOF_TAGS = ["manual"]
 
 pytest_test(
+    name = "cspell_advisory_test",
+    srcs = ["//:repo_files"],
+    args = ["lint/tests/unit/test_cspell_advisory.py"],
+    coverage = ["lint.cspell_advisory"],
+)
+
+pytest_test(
     name = "actionlint_labels_test",
     srcs = ["//:repo_files"],
     args = ["lint/tests/test_actionlint_labels.py"],
