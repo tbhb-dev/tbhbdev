@@ -11,56 +11,10 @@ cli_py_library(
 )
 
 cli_py_library(
-    name = "brief",
-    srcs = ["brief.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = ["//factory/cli/src/tbhbdev/alpha/agent/driver/decisions:prompt"],
-)
-
-cli_py_library(
     name = "ci_fix_failures",
     srcs = ["ci_fix_failures.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
-)
-
-cli_py_library(
-    name = "close",
-    srcs = ["close.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        ":content_issues",
-        ":opened",
-        "//factory/cli/src/tbhbdev:issue_import",
-        "//factory/cli/src/tbhbdev:userconfig",
-        "//factory/cli/src/tbhbdev/alpha/agent:settings",
-        "//factory/cli/src/tbhbdev/identity:trailers",
-        "//factory/cli/src/tbhbdev/identity:worker_identity",
-        "//factory/cli/src/tbhbdev/identity/commit:grammar",
-        "//factory/cli/src/tbhbdev/pull_request:attribution",
-        "//factory/cli/src/tbhbdev/pull_request:description",
-        "//factory/cli/src/tbhbdev/pull_request:github",
-        "//factory/cli/src/tbhbdev/pull_request:metadata",
-        "//factory/cli/src/tbhbdev/pull_request:repository",
-        "//factory/cli/src/tbhbdev/pull_request:tools",
-    ],
-)
-
-cli_py_library(
-    name = "gh_shim",
-    srcs = ["gh_shim.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        "//factory/cli/src/tbhbdev:userconfig",
-        "//factory/cli/src/tbhbdev/alpha/guard/gh_poll:decision",
-        "//factory/cli/src/tbhbdev/gh_app:runtime",
-        "//factory/cli/src/tbhbdev/identity:storage",
-        "//factory/cli/src/tbhbdev/identity/commit:policy",
-        "//factory/cli/src/tbhbdev/repo:location",
-    ],
 )
 
 cli_py_library(
@@ -105,12 +59,12 @@ cli_py_library(
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        ":gh_shim",
         ":preflight_gate",
         "//factory/cli/src/tbhbdev:userconfig",
         "//factory/cli/src/tbhbdev/alpha/agent:settings",
         "//factory/cli/src/tbhbdev/alpha/agent:signing_keys",
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:host_names",
+        "//factory/cli/src/tbhbdev/gh_app:shim",
         "//factory/cli/src/tbhbdev/guard:payload",
         "//factory/cli/src/tbhbdev/guard:push_rules",
         "//factory/cli/src/tbhbdev/identity/commit:policy",
@@ -253,9 +207,6 @@ cli_py_library(
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        ":brief",
-        ":close",
-        ":gh_shim",
         ":pre_push_guard",
         ":repo_bootstrap",
         ":run_stop_hook",
@@ -274,12 +225,15 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/alpha/guard/op:command",
         "//factory/cli/src/tbhbdev/alpha/guard/scripts:command",
         "//factory/cli/src/tbhbdev/alpha/host:command",
+        "//factory/cli/src/tbhbdev/build_launch:brief",
         "//factory/cli/src/tbhbdev/gh_app:command",
+        "//factory/cli/src/tbhbdev/gh_app:shim",
         "//factory/cli/src/tbhbdev/identity:dispatcher",
         "//factory/cli/src/tbhbdev/install:command",
         "//factory/cli/src/tbhbdev/merge:command",
         "//factory/cli/src/tbhbdev/merge:remove",
         "//factory/cli/src/tbhbdev/monorepo:command",
+        "//factory/cli/src/tbhbdev/pull_request:close",
         "//factory/cli/src/tbhbdev/pull_request:command",
         "//factory/cli/src/tbhbdev/review",
     ],
@@ -304,17 +258,4 @@ cli_py_library(
     srcs = ["worktree_sweep.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
-)
-
-cli_py_library(
-    name = "content_issues",
-    srcs = ["content_issues.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        ":secret_scan",
-        "//factory/cli/src/tbhbdev:content_model",
-        "//factory/cli/src/tbhbdev:content_vet",
-        "//factory/cli/src/tbhbdev/pull_request:tools",
-    ],
 )

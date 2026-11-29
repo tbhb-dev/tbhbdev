@@ -33,9 +33,9 @@ from textwrap import indent
 from typing import TYPE_CHECKING
 
 from tbhbdev import issue_import, userconfig
-from tbhbdev.alpha import content_issues as content
 from tbhbdev.alpha import opened
 from tbhbdev.alpha.agent import settings as agent_settings
+from tbhbdev.content import issues as content
 from tbhbdev.identity import trailers as identity_trailers
 from tbhbdev.identity import worker_identity
 from tbhbdev.identity.commit import grammar as identity_commit_grammar

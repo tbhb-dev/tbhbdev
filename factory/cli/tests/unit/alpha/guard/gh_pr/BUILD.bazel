@@ -9,12 +9,12 @@ cli_py_test(
     data = ["//factory/cli/tests:alpha_testdata"],
     imports = ["../../../.."],
     deps = [
-        "//factory/cli/src/tbhbdev/alpha:close",
         "//factory/cli/src/tbhbdev/alpha:command",
         "//factory/cli/src/tbhbdev/alpha/guard/gh_pr:command",
         "//factory/cli/src/tbhbdev/alpha/guard/gh_pr:decision",
         "//factory/cli/src/tbhbdev/merge:options",
         "//factory/cli/src/tbhbdev/pull_request:arguments",
+        "//factory/cli/src/tbhbdev/pull_request:close",
         "//factory/cli/tests:conftest",
         "@cli_pip//hypothesis",
         "@cli_pip//pytest",

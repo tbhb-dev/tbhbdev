@@ -3,7 +3,7 @@
 import tomllib
 from typing import TYPE_CHECKING
 
-from tbhbdev.alpha import gh_shim
+from tbhbdev.gh_app import shim as gh_shim
 from tbhbdev.install import hooks, trust
 
 if TYPE_CHECKING:

@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 import pytest
 from unit.install.conftest import World, make_repo
 
-from tbhbdev.alpha import gh_shim
+from tbhbdev.gh_app import shim as gh_shim
 from tbhbdev.install import session
 
 if TYPE_CHECKING:

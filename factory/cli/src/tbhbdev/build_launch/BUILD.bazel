@@ -33,3 +33,11 @@ cli_py_library(
     pyi_deps = ["@cli_pip//httpx2"],
     visibility = ["//factory/cli:__subpackages__"],
 )
+
+cli_py_library(
+    name = "brief",
+    srcs = ["brief.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = ["//factory/cli/src/tbhbdev/alpha/agent/driver/decisions:prompt"],
+)

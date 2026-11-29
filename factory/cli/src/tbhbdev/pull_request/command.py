@@ -10,7 +10,7 @@ from tbhbdev import userconfig
 from tbhbdev.alpha import preflight_gate
 from tbhbdev.alpha.agent import settings
 from tbhbdev.alpha.agent.decisions import host_names
-from tbhbdev.alpha.gh_shim import agent_operation
+from tbhbdev.gh_app.shim import agent_operation
 from tbhbdev.identity.records import AttributionError
 from tbhbdev.install.git.hooks import require_git_hooks
 

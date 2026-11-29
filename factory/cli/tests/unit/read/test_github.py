@@ -6,7 +6,7 @@ from unittest.mock import Mock
 import httpx2
 import pytest
 
-from tbhbdev.alpha import gh_shim
+from tbhbdev.gh_app import shim as gh_shim
 from tbhbdev.read import github
 
 FAKE = "fake-read-value"  # Stub credential.

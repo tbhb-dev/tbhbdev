@@ -88,3 +88,18 @@ cli_py_library(
         ":runtime",
     ],
 )
+
+cli_py_library(
+    name = "shim",
+    srcs = ["shim.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":runtime",
+        "//factory/cli/src/tbhbdev:userconfig",
+        "//factory/cli/src/tbhbdev/alpha/guard/gh_poll:decision",
+        "//factory/cli/src/tbhbdev/identity:storage",
+        "//factory/cli/src/tbhbdev/identity/commit:policy",
+        "//factory/cli/src/tbhbdev/repo:location",
+    ],
+)

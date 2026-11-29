@@ -5,7 +5,7 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from tbhbdev.alpha.gh_shim import bin_dir
+from tbhbdev.gh_app.shim import bin_dir
 from tbhbdev.install.git.hooks import install_git_hooks
 from tbhbdev.install.model import PROG
 from tbhbdev.install.scripts import path_export

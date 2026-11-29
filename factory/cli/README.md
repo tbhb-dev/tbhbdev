@@ -32,7 +32,7 @@ uv tool install "git+https://github.com/tbhb-dev/tbhbdev#subdirectory=factory/cl
 - `issue import FILE --check` validates staged GitHub issue blocks.
 - `alpha` holds the interim agent tools that the tbhb-dev repositories used to carry in `tools/interim`. They may change or go away without notice. `tbhbdev alpha version-check` compares the installed build across hosts.
 
-Plugins can use `tbhbdev.alpha.content_issues` to write GitHub issues and project data with secret scanning and audit logs. See [Content writes](docs/reference/content.md).
+Plugins can use `tbhbdev.content.issues` to write GitHub issues and project data with secret scanning and audit logs. See [Content writes](docs/reference/content.md).
 
 ## Agent SSH interface
 

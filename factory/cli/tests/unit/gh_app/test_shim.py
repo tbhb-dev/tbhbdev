@@ -27,7 +27,7 @@ import pytest
 from fake_tool import pythonpath, write_fake
 
 from tbhbdev import userconfig
-from tbhbdev.alpha import gh_shim
+from tbhbdev.gh_app import shim as gh_shim
 
 EXECVE = os.execve
 SRC = Path(gh_shim.__file__).parents[2]

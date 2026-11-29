@@ -9,10 +9,10 @@ from typing import TYPE_CHECKING
 from unittest.mock import Mock, call
 
 import pytest
-from test_alpha_close import ENV
-from test_alpha_close import gh as close_gh
+from unit.pull_request.test_close import ENV
+from unit.pull_request.test_close import gh as close_gh
 
-from tbhbdev.alpha import close
+from tbhbdev.pull_request import close
 
 if TYPE_CHECKING:
     from pathlib import Path
