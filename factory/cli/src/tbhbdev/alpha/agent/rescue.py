@@ -82,8 +82,6 @@ def publish(run: Run, workspace: Path, *, save_dirty: bool = True) -> str:
                 return "kept local: checkout left the run branch"
             if tip == base:
                 return "nothing to publish"
-            if not push.history_git(directory, "diff", "--name-only", base, tip):
-                return "no work to rescue"
             failure = "could not publish the run branch"
             return publish_commit(run, directory, ref, base, tip)
     except Invalid as exc:
@@ -161,8 +159,14 @@ def publish_commit(run: Run, directory: Path, ref: str, base: str, tip: str) -> 
     token = credentials.fresh_token(request, account)
     git = partial(push.remote_git, directory, token=token)
     current = git("ls-remote", "--refs", url, remote_ref)
-    if current == f"{tip}\t{remote_ref}":
-        return "nothing to publish"
+    if reason := _remote_skip(
+        directory,
+        base,
+        tip,
+        at_tip=current == f"{tip}\t{remote_ref}",
+        at_start=current == (f"{base}\t{start_ref}" if start_ref else ""),
+    ):
+        return reason
     if start_ref and current != f"{base}\t{start_ref}":
         branch = run.files.path("branch")
         previous, _, current_ref = current.partition("\t")
@@ -202,6 +206,22 @@ def publish_commit(run: Run, directory: Path, ref: str, base: str, tip: str) -> 
     git("push", "--no-follow-tags", "--recurse-submodules=no", "--", url, refspec)
     run.files.write("branch", remote_ref.removeprefix("refs/heads/"))
     return "published"
+
+
+def _remote_skip(
+    directory: Path,
+    base: str,
+    tip: str,
+    *,
+    at_tip: bool,
+    at_start: bool,
+) -> str | None:
+    """Return a skip status when the remote already matches or has no diff."""
+    if at_tip:
+        return "nothing to publish"
+    if at_start and not push.history_git(directory, "diff", "--name-only", base, tip):
+        return "no work to rescue"
+    return None
 
 
 def scan(directory: Path, base: str, tip: str, exclude: list[str]) -> str | None:

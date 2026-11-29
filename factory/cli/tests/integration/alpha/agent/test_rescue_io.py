@@ -145,6 +145,9 @@ def mock_scan_failure(monkeypatch: pytest.MonkeyPatch, change: str) -> None:
         ("uncertain", "kept local: harness shutdown unconfirmed"),
         ("already pushed", "nothing to publish"),
         ("empty commit", "no work to rescue"),
+        ("reverted after push", "published"),
+        ("start ref empty commit", "no work to rescue"),
+        ("start ref reverted after push", "published"),
         ("nothing", "nothing to publish"),
         ("base only", "nothing to publish"),
         ("clean exit", ""),
@@ -170,6 +173,8 @@ def test_fault_publication(
     files.write("base", base)
     if change == "base only":
         files.write("head", base)
+    if change == "start ref reverted after push":
+        files.write("branch", "topic")
     files.uncertain = change == "uncertain"
     run = Mock(state.Run, files=files, request=request, settings=host_settings())
     ready = Mock(spec=state.Prepared, paths=Mock(worktree=str(workspace)))
@@ -391,12 +396,17 @@ def change_checkout(workspace: Path, change: str) -> None:
         (workspace / ".gitleaks.toml").touch()
     notes = workspace / "notes"
     secrets = {"vendored secret": "test-value", "earlier private secret": "host-x"}
-    if change != "empty commit":
+    if change not in ("empty commit", "start ref empty commit"):
         notes.write_text(secrets.get(change, "repo-x"))
     if change == "unsigned":
         env = dict(os.environ, GIT_AUTHOR_EMAIL=pre_push_guard.AGENT_EMAIL)
         commit(workspace, "unsigned work", env=env)
-    commits = ("already pushed", "earlier private secret", "empty commit")
+    commits = (
+        "already pushed",
+        "earlier private secret",
+        "empty commit",
+        "reverted after push",
+    )
     if change.startswith("start ref") or change in commits:
         commit(workspace, "build work")
     if change == "earlier private secret":
@@ -404,6 +414,11 @@ def change_checkout(workspace: Path, change: str) -> None:
         commit(workspace, "remove test value")
     if change == "already pushed":
         git(workspace, "push", "origin", REF)
+    if change in ("reverted after push", "start ref reverted after push"):
+        dest = START_REF if change.startswith("start ref") else REF
+        git(workspace, "push", "origin", f"HEAD:{dest}")
+        notes.unlink()
+        commit(workspace, "revert build work")
     if change == "checkout error":
         (workspace / ".git/index.lock").touch()
     if change == "symlink index":
