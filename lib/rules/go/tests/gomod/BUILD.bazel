@@ -22,6 +22,7 @@ go_mod_scan_test(
     go_mod = "//tests/gomod/tidy:go.mod",
     go_sum = "//tests/gomod/tidy:go.sum",
     proxy = "@gomod_fixture_proxy//:proxy",
+    visibility = ["//tests/analysis:__pkg__"],
 )
 
 # Proofs. Each wrapped test is manual and must fail for the stated reason.
