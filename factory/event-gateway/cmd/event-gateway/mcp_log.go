@@ -50,9 +50,12 @@ func (l *rotatingLog) Write(data []byte) (int, error) {
 
 	if l.size+len(data) > gatewayLogLimit {
 		_ = l.file.Close()
-		_ = os.Rename(l.path, l.path+gatewayLogBackup)
 
-		err := l.reopen()
+		err := os.Rename(l.path, l.path+gatewayLogBackup)
+		if err == nil {
+			err = l.reopen()
+		}
+
 		if err != nil {
 			return 0, fmt.Errorf("rotate gateway log: %w", err)
 		}
