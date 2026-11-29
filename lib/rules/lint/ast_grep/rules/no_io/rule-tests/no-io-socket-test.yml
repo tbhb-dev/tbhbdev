@@ -5,8 +5,8 @@
 id: no-io-socket
 valid:
   - |
-    def test_error():
-        error = socket.timeout()
+      def test_error():
+          error = socket.timeout()
   - host = socket.gethostname
 invalid:
   - socket.socket(socket.AF_INET)

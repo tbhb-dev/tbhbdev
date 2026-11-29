@@ -206,6 +206,7 @@ FMEA
 fontconfig
 forc
 forcepathstyle
+forkpty
 frontmatter
 frsize
 fsfe
@@ -226,6 +227,8 @@ getfacl
 getfixturevalue
 getgrall
 getgrgid
+gethostbyaddr
+gethostbyname
 gethostname
 getitimer
 getpgid
@@ -331,6 +334,7 @@ libvirtd
 lightningcss
 lineinfile
 listfiles
+listdir
 listlocalsnapshotdates
 listy
 LLMX
@@ -374,6 +378,7 @@ milestoned
 mkey
 mkfifo
 mktree
+monkeypatch
 mountpoint
 mrap
 msgfile
@@ -621,6 +626,7 @@ softwaresystem
 softwareupdate
 sourcedir
 spanmetrics
+spawnp
 spiffe
 srcs
 sshcommand

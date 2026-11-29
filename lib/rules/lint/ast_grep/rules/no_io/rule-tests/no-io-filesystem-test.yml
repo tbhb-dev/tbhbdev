@@ -5,19 +5,19 @@
 id: no-io-filesystem
 valid:
   - |
-    def test_fake(fake_files):
-        fake_files.write_text("data")
+      def test_fake(fake_files):
+          fake_files.write_text("data")
   - path = PurePath("a") / "b"
   - os.path.join("a", "b")
   - path.mkdir()
 invalid:
   - open("data.txt")
   - |
-    def test_files(tmp_path):
-        pass
+      def test_files(tmp_path):
+          pass
   - |
-    def test_files(tmp_path_factory: pytest.TempPathFactory):
-        pass
+      def test_files(tmp_path_factory: pytest.TempPathFactory):
+          pass
   - Path("data.txt").read_text()
   - Path("data.txt").write_bytes(b"")
   - Path.cwd()
