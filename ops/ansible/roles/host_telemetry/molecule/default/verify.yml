@@ -63,6 +63,17 @@
           - "'// END agent-kcall' in config.splitlines()"
           - "'__path__     = \"/var/log/agent-kcall/kcall.jsonl\",' in config"
 
+    - name: Check the run log source
+      vars:
+        config: "{{ host_telemetry_config_raw.content | b64decode }}"
+      ansible.builtin.assert:
+        that:
+          - "'__path__     = \"/home/agent/.local/state/tbhbdev/agent-runs/*.log\",' in config"
+          - "'service_name = \"tbhbdev-run-log\",' in config"
+          - "'stage.structured_metadata {' in config"
+          - "'values = {run = \"\"}' in config"
+          - "'stage.labels' not in config"
+
     - name: Read the host metrics collector configuration
       ansible.builtin.slurp:
         src: /etc/alloy/otel-metrics.yaml

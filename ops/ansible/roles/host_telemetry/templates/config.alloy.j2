@@ -73,6 +73,31 @@ loki.source.file "audit" {
   forward_to = [otelcol.receiver.loki.default.receiver]
 }
 
+// Every line of each agent run log goes out as its own service. The run name
+// comes from the file name and travels as structured metadata, so it adds no
+// label and no stream.
+loki.source.file "run_logs" {
+  targets = [{
+    __path__     = "{{ host_telemetry_run_log_dir }}/*.log",
+    host         = constants.hostname,
+    service_name = "tbhbdev-run-log",
+  }]
+  forward_to = [loki.process.run_logs.receiver]
+}
+
+loki.process "run_logs" {
+  stage.regex {
+    expression = ".*/(?P<run>[^/]+)\\.log$"
+    source     = "filename"
+  }
+
+  stage.structured_metadata {
+    values = {run = ""}
+  }
+
+  forward_to = [otelcol.receiver.loki.default.receiver]
+}
+
 otelcol.receiver.loki "default" {
   output {
     logs = [otelcol.processor.transform.default.input]
