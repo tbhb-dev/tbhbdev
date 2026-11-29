@@ -10,7 +10,7 @@ load("@rules_testing//lib:truth.bzl", "matching")
 load("@rules_testing//lib:unit_test.bzl", "unit_test")
 load("@rules_testing//lib:util.bzl", "util")
 load("@tbhb_rules//quality:defs.bzl", "mutation_os_constraints")
-load("//:defs.bzl", "GolangciLintInfo", "go_arch_lint_test", "go_deadcode_test", "go_mod_tidy_test", "golangci_lint_aspect_factory", "gomutants_test")
+load("//:defs.bzl", "GolangciLintInfo", "go_arch_lint_test", "go_deadcode_test", "go_mod_scan_test", "go_mod_tidy_test", "golangci_lint_aspect_factory", "gomutants_test")
 load("//private:golangci_lint.bzl", "main_repo_label")
 load("//private:gomutants.bzl", "default_flags")
 load("//tests/golangci:linters.bzl", "fixture_lint", "fixture_lint_test")
@@ -156,6 +156,31 @@ def _test_tidy_proxy_not_a_proxy(name):
         expect_failure = True,
     )
 
+def _test_scan_tags(name):
+    # scan_test is a real (not manual) target: the rule must tag it so.
+    analysis_test(name = name, impl = _expect_scan_tags, target = "//tests/gomod:scan_test")
+
+def _expect_scan_tags(env, target):
+    tags = env.expect.that_target(target).tags()
+    tags.contains_at_least(["requires-network", "external"])
+    tags.contains_none_of(["manual"])
+
+def _test_scan_source_outside_module(name):
+    util.helper_target(
+        go_mod_scan_test,
+        name = name + "_subject",
+        srcs = ["//tests/gomod/untidy:main.go"],
+        go_mod = "//tests/gomod/tidy:go.mod",
+        go_sum = "//tests/gomod/tidy:go.sum",
+        proxy = "@gomod_fixture_proxy//:proxy",
+    )
+    analysis_test(
+        name = name,
+        impl = _expect_failure("tests/gomod/untidy/main.go is not in the module directory *tests/gomod/tidy/"),
+        target = name + "_subject",
+        expect_failure = True,
+    )
+
 def _test_main_repo_label(name):
     unit_test(name = name, impl = _test_main_repo_label_impl)
 
@@ -297,6 +322,8 @@ def analysis_test_suite(name):
             _test_lint_src_reaching_nothing,
             _test_main_repo_label,
             _test_rule_kinds,
+            _test_scan_source_outside_module,
+            _test_scan_tags,
             _test_tidy_proxy_not_a_proxy,
             _test_tidy_source_outside_module,
         ],
