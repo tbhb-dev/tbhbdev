@@ -689,3 +689,52 @@ func TestExportKeepsEntriesRecordedAfterCollection(t *testing.T) {
 		t.Fatalf("queued after export = %+v, want only seq %d", queue.entries, late.Seq)
 	}
 }
+
+// exportingQueue runs a hook after it copies a batch, as an export on the
+// exporter goroutine can between the copy and the worker reading the batch.
+type exportingQueue struct {
+	memQueue
+
+	afterCopy func()
+}
+
+func (q *exportingQueue) Pending(limit int) ([]store.Entry, error) {
+	entries, err := q.memQueue.Pending(limit)
+	if q.afterCopy != nil {
+		hook := q.afterCopy
+		q.afterCopy = nil
+
+		hook()
+	}
+
+	return entries, err
+}
+
+func TestExportDuringPollDoesNotCountTwice(t *testing.T) {
+	t.Parallel()
+
+	queue := &exportingQueue{memQueue: *heldQueue(), afterCopy: nil}
+
+	var records int
+
+	consumer := heldWorker(queue, &records)
+
+	err := consumer.Pass(t.Context())
+	if err != nil || records != 2 {
+		t.Fatalf("first Pass: err = %v, records = %d, want nil and 2", err, records)
+	}
+
+	// The next poll copies both entries, then an export removes them.
+	queue.afterCopy = func() {
+		consumer.Collect()
+		consumer.Exported()
+	}
+
+	err = consumer.Pass(t.Context())
+	if err != nil || records != 2 || len(queue.entries) != 0 {
+		t.Fatalf(
+			"second Pass: err = %v, records = %d, queued = %d, want nil, 2 and 0",
+			err, records, len(queue.entries),
+		)
+	}
+}

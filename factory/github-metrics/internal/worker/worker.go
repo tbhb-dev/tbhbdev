@@ -8,6 +8,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"maps"
 	"strings"
 	"sync"
 	"time"
@@ -134,12 +135,16 @@ func (w *Worker) Pass(ctx context.Context) error {
 	failed := make(map[uint64]struct{})
 
 	for ctx.Err() == nil {
-		entries, err := w.queue.Pending(len(failed) + w.heldCount() + batchSize)
+		// Snapshot the held entries before reading the queue. An export that
+		// removes an entry after this read can't make the batch record it again.
+		held := w.heldSnapshot()
+
+		entries, err := w.queue.Pending(len(failed) + len(held) + batchSize)
 		if err != nil {
 			return fmt.Errorf("worker pending: %w", err)
 		}
 
-		attempted, err := w.drainBatch(ctx, entries, failed)
+		attempted, err := w.drainBatch(ctx, entries, failed, held)
 		if err != nil || !attempted {
 			return err
 		}
@@ -151,12 +156,15 @@ func (w *Worker) Pass(ctx context.Context) error {
 func (w *Worker) drainBatch(
 	ctx context.Context,
 	entries []store.Entry,
-	failed map[uint64]struct{},
+	failed, held map[uint64]struct{},
 ) (bool, error) {
 	attempted := false
 
 	for _, entry := range entries {
-		if _, skip := failed[entry.Seq]; skip || w.isHeld(entry.Seq) {
+		_, failedBefore := failed[entry.Seq]
+		_, heldBefore := held[entry.Seq]
+
+		if failedBefore || heldBefore {
 			continue
 		}
 
@@ -187,20 +195,13 @@ func (w *Worker) drainBatch(
 	return attempted, nil
 }
 
-func (w *Worker) heldCount() int {
+// heldSnapshot copies the held entries. Only the worker adds to the set, so a
+// snapshot taken before a queue read covers every held entry that read returns.
+func (w *Worker) heldSnapshot() map[uint64]struct{} {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 
-	return len(w.held)
-}
-
-func (w *Worker) isHeld(seq uint64) bool {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-
-	_, held := w.held[seq]
-
-	return held
+	return maps.Clone(w.held)
 }
 
 // holdEntry keeps a recorded entry queued when the worker waits for exports.
