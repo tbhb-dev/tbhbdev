@@ -47,6 +47,7 @@ bzl_library(
     deps = [
         "//private:deadcode",
         "//private:go_arch_lint",
+        "//private:go_mod_scan",
         "//private:go_mod_tidy",
         "//private:gobco",
         "//private:golangci_lint",

@@ -29,7 +29,7 @@ def outside_agent_run(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_checks_for_changed_paths() -> None:
     always = preflight.checks_for([], has_draft=False)
     expected = (
-        "actionlint agent-capacity-images agent-capacity-modules "
+        "actionlint agent-capacity-images "
         "agent-capacity-vulnerabilities design-report gazelle "
         "github-metrics-vulnerabilities gitleaks-history lint-baselines "
         "module-tidy pr-size prose"
@@ -1106,48 +1106,6 @@ def test_design_report_writes_the_report_into_the_scratch_directory(
 
     assert (tmp_path / "design-report.md").read_text(encoding="utf-8") == "report\n"
     assert not any("bash" in command for command in events)
-
-
-@pytest.mark.parametrize(
-    ("scanner_exit", "report", "passes"),
-    [
-        (0, "{}", True),
-        (1, "{}", True),
-        (2, "{}", False),
-        (0, "", False),
-    ],
-)
-def test_agent_capacity_modules_tolerates_findings_but_not_failures(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    scanner_exit: int,
-    report: str,
-    passes: bool,
-) -> None:
-    monkeypatch.chdir(tmp_path)
-    (tmp_path / "factory/agent-capacity").mkdir(parents=True)
-    for name in ("go.mod", "go.sum"):
-        (tmp_path / "factory/agent-capacity" / name).write_text("", encoding="utf-8")
-    scratch = tmp_path / "scratch"
-    scratch.mkdir()
-
-    async def fake_run(*command: object, **_kwargs: object) -> bytes:
-        if "sarif" in command:
-            (scratch / "gomodscan.sarif").write_text(report, encoding="utf-8")
-            if scanner_exit:
-                raise preflight.CheckError(str(scanner_exit), scanner_exit)
-        return b""
-
-    monkeypatch.setattr(preflight, "run", fake_run)
-    monkeypatch.setattr(
-        preflight, "git", AsyncMock(return_value="ssh://host/org/tbhbdev.git")
-    )
-
-    if passes:
-        asyncio.run(preflight.check("agent-capacity-modules", REVISIONS, scratch))
-    else:
-        with pytest.raises(preflight.CheckError):
-            asyncio.run(preflight.check("agent-capacity-modules", REVISIONS, scratch))
 
 
 def test_pr_size_on_a_stack_measures_against_the_shared_base(
