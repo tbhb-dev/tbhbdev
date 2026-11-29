@@ -773,39 +773,77 @@ func TestMCPGatewayTokenFileRereadOnEachConnection(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 
+	const first, second = "first-token", "second-token"
+
 	var (
 		guard   sync.Mutex
 		headers []string
+		notices []channelNotice
+		waits   int
 	)
 
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
-		guard.Lock()
+		header := req.Header.Get(authorization)
 
-		headers = append(headers, req.Header.Get(authorization))
+		guard.Lock()
+		headers = append(headers, header)
 		guard.Unlock()
-		writer.WriteHeader(http.StatusServiceUnavailable)
+
+		if header != "Bearer "+first {
+			writer.WriteHeader(http.StatusServiceUnavailable)
+
+			return
+		}
+
+		options := new(websocket.AcceptOptions)
+		options.Subprotocols = []string{sessionProtocol}
+
+		conn, err := websocket.Accept(writer, req, options)
+		if err != nil {
+			t.Error("gateway upgrade failed")
+
+			return
+		}
+
+		receiveGatewayHello(ctx, t, conn, "", "")
+		checkEqual(t, conn.Write(ctx, websocket.MessageBinary, []byte("ready")) == nil, true)
+		checkEqual(t, conn.Close(tokenRevoked, first) == nil, true)
 	}))
 	t.Cleanup(server.Close)
 
 	file := filepath.Join(t.TempDir(), "token")
-	checkError(t, os.WriteFile(file, []byte("first-token\n"), 0o600))
+	checkError(t, os.WriteFile(file, []byte(first+"\n"), 0o600))
 
-	waits := 0
 	gateway := new(mcpGateway)
 	err := runMCPGateway(ctx, slog.New(slog.DiscardHandler), server.URL+sessionPath,
-		gatewayCredentials{token: "", file: file}, new(mcpSubscriptions), gateway, rejectTestNotification(t),
-		func(context.Context, time.Duration) bool {
+		gatewayCredentials{token: "", file: file}, new(mcpSubscriptions), gateway,
+		func(event channelEvent) bool {
+			notices = append(notices, sessionJSON[channelNotice](event.payload))
+
+			return true
+		}, func(_ context.Context, delay time.Duration) bool {
 			waits++
+
+			var status checkDeliveryResult
+
+			gateway.fillStatus(&status)
 
 			switch waits {
 			case 1:
-				checkError(t, os.WriteFile(file, []byte("second-token"), 0o600))
+				checkEqual(t, status.ConnectionState, gatewayStateDisconnected)
 			case 2:
+				guard.Lock()
+				requests := len(headers)
+				guard.Unlock()
+
+				checkEqual(t, requests, 1)
+				checkEqual(t, delay, 2*time.Second)
+				checkEqual(t, status.Reason, "Waiting for a replacement token in EVENT_GATEWAY_TOKEN_FILE.")
+				checkError(t, os.WriteFile(file, []byte(second), 0o600))
+			case 3:
+				checkEqual(t, status.Reason, "")
 				checkError(t, os.Remove(file))
 			default:
-				var status checkDeliveryResult
-
-				gateway.fillStatus(&status)
 				checkEqual(t, status.Reason, "EVENT_GATEWAY_TOKEN_FILE cannot be read or is empty.")
 
 				return false
@@ -813,8 +851,20 @@ func TestMCPGatewayTokenFileRereadOnEachConnection(t *testing.T) {
 
 			return true
 		})
+
+	for _, token := range []string{first, second} {
+		checkEqual(t, strings.Contains(fmt.Sprint(err), token), false)
+		checkEqual(t, strings.Contains(fmt.Sprint(notices), token), false)
+	}
+
 	checkError(t, err)
-	checkEqual(t, slices.Equal(headers, []string{"Bearer first-token", "Bearer second-token"}), true)
+
+	guard.Lock()
+	got := slices.Clone(headers)
+	guard.Unlock()
+	checkEqual(t, slices.Equal(got, []string{"Bearer " + first, "Bearer " + second}), true)
+	want := []channelNotice{{Level: channelWarning, Text: "Gateway token was rejected."}}
+	checkEqual(t, slices.Equal(notices, want), true)
 }
 
 func TestMCPGatewayTokenVariableOverridesFile(t *testing.T) {
