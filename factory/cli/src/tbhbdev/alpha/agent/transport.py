@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from tbhbdev.alpha.agent import worktree_errors
 from tbhbdev.alpha.agent.decisions import argv, remote_run
 from tbhbdev.alpha.agent.decisions import runfiles_names as files
 from tbhbdev.alpha.agent.model import Invalid
@@ -140,7 +141,7 @@ def call_bytes(
         keepalive=30,
     )
     try:
-        code, output = asyncio.run(
+        code, output, stderr = asyncio.run(
             asyncio.wait_for(execute(args, data), max(0.001, timeout))
         )
     except (OSError, TimeoutError) as exc:
@@ -151,11 +152,16 @@ def call_bytes(
         raise CollisionError(message)
     if code:
         message = f"{host.name}: remote command failed ({code})"
+        if stderr.strip():
+            detail = worktree_errors.safe_preparation_detail(
+                stderr.decode(errors="replace")
+            )
+            message = f"{message}: {detail}"
         raise TransportError(message)
     return output
 
 
-async def execute(args: tuple[str, ...], data: bytes) -> tuple[int, bytes]:
+async def execute(args: tuple[str, ...], data: bytes) -> tuple[int, bytes, bytes]:
     """Execute argv directly and reap the owned ssh process on a deadline."""
     process = await asyncio.create_subprocess_exec(
         *args,
@@ -164,12 +170,12 @@ async def execute(args: tuple[str, ...], data: bytes) -> tuple[int, bytes]:
         stderr=asyncio.subprocess.PIPE,
     )
     try:
-        output, _ = await process.communicate(data)
+        output, stderr = await process.communicate(data)
     except asyncio.CancelledError:
         process.kill()
         await process.wait()
         raise
-    return process.returncode or 0, output
+    return process.returncode or 0, output, stderr
 
 
 def shell(

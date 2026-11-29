@@ -41,7 +41,7 @@ def fixed_reading(monkeypatch: pytest.MonkeyPatch, payload: str) -> None:
 def test_transport_exceptions(
     monkeypatch: pytest.MonkeyPatch, error: Exception
 ) -> None:
-    async def fail(*_args: object, **_kwargs: object) -> tuple[int, bytes]:
+    async def fail(*_args: object, **_kwargs: object) -> tuple[int, bytes, bytes]:
         raise error
 
     monkeypatch.setattr(transport, "execute", fail)
@@ -55,7 +55,7 @@ def test_transport_exceptions(
 def test_transport_bounds(
     monkeypatch: pytest.MonkeyPatch, timeout: float, expected: float
 ) -> None:
-    async def run(args: tuple[str, ...], data: bytes) -> tuple[int, bytes]:
+    async def run(args: tuple[str, ...], data: bytes) -> tuple[int, bytes, bytes]:
         expected_argv = shlex.split(
             "/usr/bin/ssh -o BatchMode=yes -o ConnectTimeout=15 "
             "-o ServerAliveInterval=30 "
@@ -63,11 +63,11 @@ def test_transport_bounds(
         )
         assert args == (*expected_argv, "/bin/bash -c true")
         assert data == b"owner-1\nexample"
-        return 0, b"example-output\xff"
+        return 0, b"example-output\xff", b""
 
     async def wait_for(
-        future: Awaitable[tuple[int, bytes]], seconds: float
-    ) -> tuple[int, bytes]:
+        future: Awaitable[tuple[int, bytes, bytes]], seconds: float
+    ) -> tuple[int, bytes, bytes]:
         assert seconds == expected
         return await future
 
@@ -80,9 +80,29 @@ def test_transport_bounds(
     )
 
 
+def test_failed_fetch_shows_git_error_without_token(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def fail(_args: tuple[str, ...], _data: bytes) -> tuple[int, bytes, bytes]:
+        error = (
+            "fatal: unable to access "
+            "'https://x-access-token:example-secret@github.com/example-org/r.git/'"
+            ": couldn't find remote ref refs/heads/example-missing\n"
+        )
+        return 128, b"", error.encode()
+
+    monkeypatch.setattr(transport, "execute", fail)
+    with pytest.raises(transport.TransportError) as caught:
+        transport.call(settings(), LINUX, ("true",))
+    message = str(caught.value)
+    assert message.startswith("example-linux: remote command failed (128): fatal:")
+    assert "couldn't find remote ref refs/heads/example-missing" in message
+    assert "example-secret" not in message
+
+
 def test_remote_failure(monkeypatch: pytest.MonkeyPatch) -> None:
-    async def fail(_args: tuple[str, ...], _data: bytes) -> tuple[int, bytes]:
-        return 255, b"private remote output"
+    async def fail(_args: tuple[str, ...], _data: bytes) -> tuple[int, bytes, bytes]:
+        return 255, b"private remote output", b""
 
     monkeypatch.setattr(transport, "execute", fail)
     with pytest.raises(transport.TransportError) as caught:
@@ -222,7 +242,7 @@ def test_read_budget(
 def test_call_uses_fixed_connection_settings(monkeypatch: pytest.MonkeyPatch) -> None:
     config = settings()
 
-    async def run(args: tuple[str, ...], data: bytes) -> tuple[int, bytes]:
+    async def run(args: tuple[str, ...], data: bytes) -> tuple[int, bytes, bytes]:
         expected = shlex.split(
             "/usr/bin/ssh -o BatchMode=yes -o ConnectTimeout=15 "
             "-o ServerAliveInterval=30 "
@@ -230,11 +250,11 @@ def test_call_uses_fixed_connection_settings(monkeypatch: pytest.MonkeyPatch) ->
         )
         assert args == (*expected, "/bin/bash -c true")
         assert data == b""
-        return 0, b""
+        return 0, b"", b""
 
     async def wait_for(
-        future: Awaitable[tuple[int, bytes]], seconds: float
-    ) -> tuple[int, bytes]:
+        future: Awaitable[tuple[int, bytes, bytes]], seconds: float
+    ) -> tuple[int, bytes, bytes]:
         assert seconds == 30
         return await future
 
@@ -256,7 +276,7 @@ def test_exec_streams_stdin_and_captures_both_outputs(
     )
     assert asyncio.run(
         transport.execute((str(program), "argument"), b"example-input")
-    ) == (0, b"example-input")
+    ) == (0, b"example-input", b"example-error")
     assert capfd.readouterr() == ("", "")
 
 
@@ -328,8 +348,8 @@ def test_invalid_status_fields_have_a_named_error(
 
 
 def test_collision_is_not_a_transport_failure(monkeypatch: pytest.MonkeyPatch) -> None:
-    async def refuse(_args: tuple[str, ...], _data: bytes) -> tuple[int, bytes]:
-        return 73, b"untrusted output"
+    async def refuse(_args: tuple[str, ...], _data: bytes) -> tuple[int, bytes, bytes]:
+        return 73, b"untrusted output", b""
 
     monkeypatch.setattr(transport, "execute", refuse)
     with pytest.raises(transport.CollisionError) as caught:
@@ -381,4 +401,4 @@ def test_read_invalid_utf8_status(monkeypatch: pytest.MonkeyPatch, field: str) -
 def test_execute_preserves_nonzero_status(tmp_path: Path) -> None:
     program = tmp_path / "example-tool"
     write_standalone_fake(program, "import sys\nprint('failed')\nsys.exit(9)\n")
-    assert asyncio.run(transport.execute((str(program),), b"")) == (9, b"failed\n")
+    assert asyncio.run(transport.execute((str(program),), b"")) == (9, b"failed\n", b"")

@@ -18,6 +18,7 @@ py_test(
     data = [
         "//lib/telemetry:agents_live_dashboard",
         "//ops:loop_health_files",
+        "//ops:o11y_fixtures",
     ],
     legacy_create_init = False,
 )

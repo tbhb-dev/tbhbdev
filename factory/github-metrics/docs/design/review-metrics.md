@@ -57,7 +57,7 @@ Steps:
 
 1. Drop a first line that starts with `SUPERSEDED:` and note that it existed.
 2. Split the body on lines that start with `##` and a space. Require `Summary` and `Verification`, and accept `Findings` and `Suggestions`.
-3. Strip the leading dash and space from each bullet in `Findings`, then match it against the same expression as `#FindingPrefix`. Accept gaps in the bullet numbers. If the section starts with an `Inline findings:` count, add each `P<n> <kind> <count>` pair to the counts from the bullets. The optional finding range gives the comment numbers. An inline count can be the entire section.
+3. Strip the leading marker and space from each bullet in `Findings`. The accepted markers are `-`, `+`, and `*`, the same as the schema. Then match the rest against the same expression as `#FindingPrefix`. Accept gaps in the bullet numbers. If the section starts with an `Inline findings:` count, add each `P<n> <kind> <count>` pair to the counts from the bullets. The optional finding range gives the comment numbers. An inline count can be the entire section.
 4. Read the last line that starts with `Generated-by: LLM` and split its attribute list on semicolons and equals signs.
 
 A malformed bullet in `Findings`, a malformed inline count, or a missing required section sets `Parsed` to false, and the review then counts zero findings. A partial count would hide template drift behind plausible numbers. The fixed reasons are `no_sections`, `bad_finding`, and `no_trailer`. A missing trailer blanks the trailer fields and leaves the findings counted. A human review in free text fails as `no_sections`.
