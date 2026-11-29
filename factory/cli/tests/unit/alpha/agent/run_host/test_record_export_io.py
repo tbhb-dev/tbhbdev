@@ -139,3 +139,42 @@ def test_without_endpoint_only_appends_index(
     assert not received
     assert json.loads((run.files.root / "index.jsonl").read_text()) == entry
     assert not run.files.path("log").exists()
+
+
+def test_append_ended_resource_comes_from_the_host_row(
+    tmp_path: Path,
+    collector: tuple[str, list[tuple[str, str, bytes]], threading.Event],
+) -> None:
+    endpoint, received, answer = collector
+    answer.set()
+    entry: dict[str, object] = {
+        "run": "lost",
+        "host": "example-host",
+        "account": "example-account",
+        "exit_code": 137,
+        "ended": 1001,
+    }
+
+    record_export.append_ended(tmp_path, endpoint, entry)
+
+    [(_, _, payload)] = received
+    [resource] = json.loads(payload)["resourceLogs"]
+    attributes = {
+        attr["key"]: attr["value"]["stringValue"]
+        for attr in resource["resource"]["attributes"]
+    }
+    assert attributes == {
+        "service.name": "tbhbdev-run-host",
+        "host.name": "example-host",
+        "tbhb.account": "example-account",
+        "tbhb.run.id": "lost",
+    }
+
+
+@pytest.mark.parametrize("missing", ["host", "account", "run"])
+def test_append_ended_requires_every_identifier(tmp_path: Path, missing: str) -> None:
+    entry: dict[str, object] = {"run": "lost", "host": "h", "account": "a"}
+    del entry[missing]
+
+    with pytest.raises(KeyError, match=missing):
+        record_export.append_ended(tmp_path, "http://127.0.0.1:9", entry)
