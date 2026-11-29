@@ -1,0 +1,9 @@
+$ git rev-parse --abbrev-ref HEAD
+agent/tbhbdev-stackpri-8818
+$ git merge-base --is-ancestor origin/fetched/heads/agent/tbhbdev-gatewayc-1e4e HEAD; echo ancestor_exit_code=$?
+ancestor_exit_code=1
+$ git log --oneline -4
+e794edef chore(deps): update @cloudflare/workers-types to v5.20261124.2 (#575)
+2b947143 fix(cli): relaunch a fix run once after a rejected push (#574)
+04849386 refactor(cli): move alpha groups C and D and repo modules (#571)
+7949f125 chore(deps): update @cloudflare/workers-types to v5.20261124.2
