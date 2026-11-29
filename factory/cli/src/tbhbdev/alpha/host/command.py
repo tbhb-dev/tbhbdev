@@ -115,14 +115,14 @@ def clone_check(clone: Path, *, fetch: bool | Callable[[Path], None]) -> Check:
 
 
 def tools_check(clone: Path, home: Path) -> Check:
-    """Every check tool on the account's path is at the pin in origin/main."""
+    """Every check tool is installed at the pin in origin/main."""
     limit = f"pins in origin/main:{PINS_FILE}"
     env = {"PATH": ":".join(host_tools.account_path(str(home))), "HOME": str(home)}
     try:
         text = _git(clone, "show", f"origin/main:{PINS_FILE}")
         with tempfile.TemporaryDirectory() as top:
             (Path(top) / PINS_FILE).write_text(text)
-            pins, problems = tool_pins.check_tools(Path(top), env, home)
+            pins, problems = tool_pins.installed_check_tools(Path(top), env, home)
     except (OSError, ValueError, TypeError) as exc:
         value = f"cannot read pins: {exc}"
         return _verdict("tools", value, limit, "fetch-clone", ok=False)

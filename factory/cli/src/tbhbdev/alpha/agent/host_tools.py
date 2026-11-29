@@ -57,8 +57,7 @@ def pinned_check_tools(
 
 
 def check_tool_path(executables: Mapping[str, str], path: str) -> str:
-    directories = dict.fromkeys(str(Path(tool).parent) for tool in executables.values())
-    return os.pathsep.join((*directories, path))
+    return tool_pins.check_tool_path(executables, path)
 
 
 def harness_path(

@@ -21,7 +21,7 @@ in_repo config user.email fixture@example.com
 in_repo commit -qm baseline --allow-empty
 in_repo switch -qc topic
 mkdir -p "$repo/$fixtures"
-cp -R "$fixture_dir/tests" "$repo/$fixtures/"
+cp -R "$fixture_dir/tests" "$fixture_dir/factory" "$repo/$fixtures/"
 in_repo add .
 in_repo commit -qm topic
 
@@ -32,5 +32,7 @@ printf '%s\n' "$output"
 for rule in subprocess socket filesystem git sleep; do
   [[ $output == *"error[no-io-$rule]"* ]]
 done
+[[ $output == *"error[no-io-pure-import]"* ]]
 [[ $output == *tests/unit/planted_io.py:* ]]
+[[ $output == *factory/cli/src/tbhbdev/pull_request/frontmatter.py:* ]]
 [[ $output != *tests/integration/* ]]

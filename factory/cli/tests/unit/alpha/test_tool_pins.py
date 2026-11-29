@@ -130,3 +130,16 @@ def test_require_version_refuses_wrong_version_and_missing_executable(
     assert str(missing.value) == (
         f"cannot check cspell version at /missing/cspell (pin {expected}): no such file"
     )
+
+
+def test_check_tool_path_deduplicates_and_prepends_directories() -> None:
+    executables = {
+        "node": "/mise/node/20/bin/node",
+        "npm": "/mise/node/20/bin/npm",
+        "cspell": "/mise/cspell/1/bin/cspell",
+    }
+    assert (
+        tool_pins.check_tool_path(executables, "/usr/bin:/bin")
+        == "/mise/node/20/bin:/mise/cspell/1/bin:/usr/bin:/bin"
+    )
+    assert tool_pins.check_tool_path({}, "/usr/bin:/bin") == "/usr/bin:/bin"

@@ -1,26 +1,22 @@
 """Find and run prek for Git hook installation."""
 
-import shutil
 import subprocess  # nosec B404
 import sys
 from typing import TYPE_CHECKING
 
 from tbhbdev.install.model import InstallError
+from tbhbdev.pinned_tools.resolve import resolve
 
 if TYPE_CHECKING:
     from pathlib import Path
 
 
-def find_prek() -> list[str]:
-    """How to run prek: from PATH, else through mise."""
-    # On a case-insensitive filesystem, as macOS has by default, which("PREK")
-    # finds prek too, so the two `which` lines are exempt from mutation.
-    if shutil.which("prek"):  # pragma: no mutate
-        return ["prek"]
-    if shutil.which("mise"):  # pragma: no mutate
-        return ["mise", "exec", "--", "prek"]
-    message = "prek not found; install it, or install mise"
-    raise InstallError(message)
+def find_prek(top: Path) -> list[str]:
+    """Find the prek executable for this work tree."""
+    try:
+        return [resolve("prek", top)]
+    except (SystemExit, OSError, ValueError) as exc:
+        raise InstallError(str(exc)) from exc
 
 
 def prek_run(
