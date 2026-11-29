@@ -52,38 +52,6 @@ cli_py_library(
 )
 
 cli_py_library(
-    name = "repo_bootstrap",
-    srcs = ["repo_bootstrap.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        ":repo_settings",
-        "//factory/cli/src/tbhbdev:gh_agent",
-        "//factory/cli/src/tbhbdev:plugins",
-    ],
-)
-
-cli_py_library(
-    name = "repo_settings",
-    srcs = ["repo_settings.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-)
-
-cli_py_library(
-    name = "repo_token",
-    srcs = ["repo_token.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        "//factory/cli/src/tbhbdev:secrets",
-        "//factory/cli/src/tbhbdev/gh_app:api",
-        "//factory/cli/src/tbhbdev/gh_app:runtime",
-        "@cli_pip//httpx2",
-    ],
-)
-
-cli_py_library(
     name = "run_stop_hook",
     srcs = ["run_stop_hook.py"],
     imports = ["../.."],
@@ -100,54 +68,11 @@ cli_py_library(
 )
 
 cli_py_library(
-    name = "secret_scan",
-    srcs = ["secret_scan.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = ["@cli_pip//tomlkit"],
-)
-
-cli_py_library(
     name = "session_context",
     srcs = ["session_context.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = ["//factory/cli/src/tbhbdev:userconfig"],
-)
-
-cli_py_library(
-    name = "verify_range",
-    srcs = ["verify_range.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        ":terminal",
-        "//factory/cli/src/tbhbdev/identity:trailers",
-        "//factory/cli/src/tbhbdev/identity/commit:grammar",
-        "//factory/cli/src/tbhbdev/identity/commit:picking",
-        "//factory/cli/src/tbhbdev/identity/commit:policy",
-    ],
-)
-
-cli_py_library(
-    name = "tool_pins",
-    srcs = ["tool_pins.py"],
-    data = ["pr-tool-versions.json"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = ["//factory/cli/src/tbhbdev/pinned_tools:resolve"],
-)
-
-cli_py_library(
-    name = "version_check",
-    srcs = ["version_check.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        ":session_context",
-        "//factory/cli/src/tbhbdev:userconfig",
-        "//factory/cli/src/tbhbdev:version",
-    ],
 )
 
 filegroup(
@@ -168,12 +93,8 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":pre_push_guard",
-        ":repo_bootstrap",
         ":run_stop_hook",
         ":session_context",
-        ":verify_range",
-        ":version_check",
-        ":worktree_sweep",
         "//factory/cli/src/tbhbdev/alpha/agent:command",
         "//factory/cli/src/tbhbdev/alpha/guard:agent_model",
         "//factory/cli/src/tbhbdev/alpha/guard:gh_config_dir",
@@ -184,17 +105,21 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/alpha/guard/gh_pr:command",
         "//factory/cli/src/tbhbdev/alpha/guard/op:command",
         "//factory/cli/src/tbhbdev/alpha/guard/scripts:command",
-        "//factory/cli/src/tbhbdev/alpha/host:command",
         "//factory/cli/src/tbhbdev/build_launch:brief",
         "//factory/cli/src/tbhbdev/gh_app:command",
         "//factory/cli/src/tbhbdev/gh_app:shim",
+        "//factory/cli/src/tbhbdev/host:command",
         "//factory/cli/src/tbhbdev/identity:dispatcher",
+        "//factory/cli/src/tbhbdev/identity:verify_range",
         "//factory/cli/src/tbhbdev/install:command",
+        "//factory/cli/src/tbhbdev/install:version_check",
         "//factory/cli/src/tbhbdev/merge:command",
         "//factory/cli/src/tbhbdev/merge:remove",
         "//factory/cli/src/tbhbdev/monorepo:command",
+        "//factory/cli/src/tbhbdev/monorepo:worktree_sweep",
         "//factory/cli/src/tbhbdev/pull_request:close",
         "//factory/cli/src/tbhbdev/pull_request:command",
+        "//factory/cli/src/tbhbdev/repo:bootstrap",
         "//factory/cli/src/tbhbdev/review",
     ],
 )
@@ -202,20 +127,6 @@ cli_py_library(
 cli_py_library(
     name = "command",
     srcs = ["command.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-)
-
-cli_py_library(
-    name = "terminal",
-    srcs = ["terminal.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-)
-
-cli_py_library(
-    name = "worktree_sweep",
-    srcs = ["worktree_sweep.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
 )

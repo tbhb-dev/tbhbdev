@@ -18,7 +18,7 @@ from unit.pull_request.pr_test_support import (
     write_draft,
 )
 
-from tbhbdev.alpha import tool_pins
+from tbhbdev.pinned_tools import pins as tool_pins
 from tbhbdev.pull_request import tools as pr_tools
 
 draft_world = pr_test_support.draft_world

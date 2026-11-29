@@ -77,7 +77,7 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":model",
-        "//factory/cli/src/tbhbdev/alpha:tool_pins",
+        "//factory/cli/src/tbhbdev/pinned_tools:pins",
         "//factory/cli/src/tbhbdev/pinned_tools:resolve",
     ],
 )
@@ -220,10 +220,10 @@ cli_py_library(
     deps = [
         ":model",
         ":worktree_errors",
-        "//factory/cli/src/tbhbdev/alpha:terminal",
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:argv",
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:remote_run",
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:runfiles_names",
+        "//factory/cli/src/tbhbdev/guard:terminal",
     ],
 )
 
@@ -383,10 +383,10 @@ cli_py_library(
         ":model",
         ":push",
         "//factory/cli/src/tbhbdev/alpha:pre_push_guard",
-        "//factory/cli/src/tbhbdev/alpha:secret_scan",
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:repo",
         "//factory/cli/src/tbhbdev/alpha/agent/run_host:draft_pr",
         "//factory/cli/src/tbhbdev/gh_app:runtime",
+        "//factory/cli/src/tbhbdev/guard:secret_scan",
     ],
 )
 

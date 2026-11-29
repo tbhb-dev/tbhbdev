@@ -28,7 +28,7 @@ cli_py_test(
         ":conftest",
         ":examples",
         ":fake_github",
-        "//factory/cli/src/tbhbdev/alpha:secret_scan",
+        "//factory/cli/src/tbhbdev/guard:secret_scan",
         "//factory/cli/src/tbhbdev/identity/commit:policy",
         "//factory/cli/src/tbhbdev/merge:command",
         "//factory/cli/src/tbhbdev/merge:github",
@@ -249,7 +249,7 @@ cli_py_library(
     deps = [
         ":examples",
         ":fake_github",
-        "//factory/cli/src/tbhbdev/alpha:tool_pins",
+        "//factory/cli/src/tbhbdev/pinned_tools:pins",
         "//factory/cli/tests:fake_tool",
         "@cli_pip//pytest",
     ],

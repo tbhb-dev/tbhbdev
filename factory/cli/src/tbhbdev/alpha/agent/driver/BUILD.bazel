@@ -91,11 +91,11 @@ cli_py_library(
     pyi_deps = ["//factory/cli/src/tbhbdev/alpha/agent/driver/decisions:metadata"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        "//factory/cli/src/tbhbdev/alpha:terminal",
         "//factory/cli/src/tbhbdev/alpha/agent:model",
         "//factory/cli/src/tbhbdev/alpha/agent:transport",
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:remote_inspection",
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:remote_run",
+        "//factory/cli/src/tbhbdev/guard:terminal",
     ],
 )
 
@@ -202,12 +202,12 @@ cli_py_library(
     pyi_deps = ["//factory/cli/src/tbhbdev/alpha/agent/driver/decisions:metadata"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        "//factory/cli/src/tbhbdev/alpha:terminal",
         "//factory/cli/src/tbhbdev/alpha/agent:model",
         "//factory/cli/src/tbhbdev/alpha/agent:transport",
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:remote_host",
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:remote_shell",
         "//factory/cli/src/tbhbdev/alpha/agent/driver/decisions:steering",
+        "//factory/cli/src/tbhbdev/guard:terminal",
     ],
 )
 
@@ -218,7 +218,6 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         "//factory/cli/src/tbhbdev:version",
-        "//factory/cli/src/tbhbdev/alpha:version_check",
         "//factory/cli/src/tbhbdev/alpha/agent:model",
         "//factory/cli/src/tbhbdev/alpha/agent:transport",
         "//factory/cli/src/tbhbdev/alpha/agent:worktree_errors",
@@ -228,6 +227,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/alpha/agent/driver/decisions:hosts",
         "//factory/cli/src/tbhbdev/alpha/agent/launch/decisions:launch",
         "//factory/cli/src/tbhbdev/install:cli_build",
+        "//factory/cli/src/tbhbdev/install:version_check",
     ],
 )
 

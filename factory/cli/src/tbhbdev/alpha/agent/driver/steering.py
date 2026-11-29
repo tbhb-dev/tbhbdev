@@ -6,7 +6,7 @@ from tbhbdev.alpha.agent import transport
 from tbhbdev.alpha.agent.decisions import remote_host, remote_shell
 from tbhbdev.alpha.agent.driver.decisions.steering import check_send
 from tbhbdev.alpha.agent.model import Invalid
-from tbhbdev.alpha.terminal import terminal_text
+from tbhbdev.guard.terminal import terminal_text
 
 if TYPE_CHECKING:
     from tbhbdev.alpha.agent.driver.decisions.metadata import Run

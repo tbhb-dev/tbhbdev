@@ -10,7 +10,7 @@ from typing import cast
 
 import pytest
 
-from tbhbdev.alpha import tool_pins
+from tbhbdev.pinned_tools import pins as tool_pins
 
 WORKSPACE = next(
     parent.parent

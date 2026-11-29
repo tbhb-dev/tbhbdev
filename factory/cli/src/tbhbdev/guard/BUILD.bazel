@@ -58,3 +58,18 @@ cli_py_library(
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
 )
+
+cli_py_library(
+    name = "secret_scan",
+    srcs = ["secret_scan.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = ["@cli_pip//tomlkit"],
+)
+
+cli_py_library(
+    name = "terminal",
+    srcs = ["terminal.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)

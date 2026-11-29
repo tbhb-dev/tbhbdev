@@ -10,10 +10,10 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
-import test_alpha_repo_bootstrap as support
-from test_alpha_repo_bootstrap import PROG, REPO, existing, gh_for, run
+import unit.repo.test_bootstrap as support
+from unit.repo.test_bootstrap import PROG, REPO, existing, gh_for, run
 
-import tbhbdev.alpha.repo_bootstrap as rb
+import tbhbdev.repo.bootstrap as rb
 
 home = support.home
 plugin = support.plugin

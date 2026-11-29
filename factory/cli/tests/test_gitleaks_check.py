@@ -6,7 +6,7 @@ import pytest
 from fake_tool import write_private_config
 
 from tbhbdev import gitleaks_check
-from tbhbdev.alpha import secret_scan
+from tbhbdev.guard import secret_scan
 
 if TYPE_CHECKING:
     from pathlib import Path

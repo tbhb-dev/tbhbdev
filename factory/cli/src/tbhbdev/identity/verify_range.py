@@ -4,7 +4,7 @@ import argparse
 import subprocess  # nosec B404
 import sys
 
-from tbhbdev.alpha.terminal import terminal_text
+from tbhbdev.guard.terminal import terminal_text
 from tbhbdev.identity import trailers as identity_trailers
 from tbhbdev.identity.commit import grammar as trailer_grammar
 from tbhbdev.identity.commit import picking as identity_commit_picking
