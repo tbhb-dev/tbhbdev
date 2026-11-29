@@ -106,15 +106,15 @@ func (r *Recorder) trackJob(repository, action string, body json.RawMessage) {
 	}
 }
 
-func (r *Recorder) forgetCheckRun(id int64) {
-	if id == 0 {
+func (r *Recorder) forgetCheckRun(runID int64) {
+	if runID == 0 {
 		return
 	}
 
 	r.checks.mu.Lock()
 	defer r.checks.mu.Unlock()
 
-	delete(r.checks.runs, id)
+	delete(r.checks.runs, runID)
 }
 
 // observeCheckAges reports the oldest age for each repository and check name.

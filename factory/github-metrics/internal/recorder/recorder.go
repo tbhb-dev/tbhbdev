@@ -226,11 +226,11 @@ func (r *Recorder) Record(ctx context.Context, event string, body []byte) error 
 	}
 
 	if event == "workflow_job" {
-		if delivery.Action == actionCompleted {
+		if delivery.Action != actionCompleted {
+			r.trackJob(repository, delivery.Action, delivery.WorkflowJob)
+		} else {
 			return r.recordJob(ctx, repository, delivery.Repository.DefaultBranch, delivery.WorkflowJob)
 		}
-
-		r.trackJob(repository, delivery.Action, delivery.WorkflowJob)
 	}
 
 	r.recordEvent(ctx, repository, event, delivery.Action)
@@ -391,7 +391,7 @@ func (r *Recorder) recordJob(
 	defer r.forgetCheckRun(job.ID)
 
 	if err != nil || job.ID == 0 {
-		return nil //nolint:nilerr // Invalid job data may leave the queue.
+		return nil
 	}
 
 	claimed, err := r.claim(ctx, strconv.FormatInt(job.ID, 10)+"\x00ci_job")

@@ -143,7 +143,7 @@ func TestCheckRunInProgressAge(t *testing.T) {
 func TestWorkflowJobCheckAgeLifecycle(t *testing.T) {
 	t.Parallel()
 
-	const id = 7
+	const jobID = 7
 
 	consumer, reader := newRecorder(t)
 	hourAgo := clockNow().Add(-time.Hour)
@@ -154,16 +154,16 @@ func TestWorkflowJobCheckAgeLifecycle(t *testing.T) {
 		body        []byte
 		want        float64
 	}{
-		{"check queued", checkRunEvent, checkRunDelivery("created", "queued", id, hourAgo), 0},
-		{"job started", workflowJobEvent, workflowJobDelivery(statusInProgress, id, hourAgo), 3600},
-		{"job completed", workflowJobEvent, workflowJobDelivery(completedAction, id, time.Time{}), 0},
-		{"no start time", workflowJobEvent, workflowJobDelivery(statusInProgress, id, time.Time{}), 0},
+		{"check queued", checkRunEvent, checkRunDelivery("created", "queued", jobID, hourAgo), 0},
+		{"job started", workflowJobEvent, workflowJobDelivery(statusInProgress, jobID, hourAgo), 3600},
+		{"job completed", workflowJobEvent, workflowJobDelivery(completedAction, jobID, time.Time{}), 0},
+		{"no start time", workflowJobEvent, workflowJobDelivery(statusInProgress, jobID, time.Time{}), 0},
 		{"no job id", workflowJobEvent, workflowJobDelivery(statusInProgress, 0, hourAgo), 0},
-		{"check started", checkRunEvent, checkRunDelivery("created", statusInProgress, id, hourAgo), 3600},
-		{"same job started", workflowJobEvent, workflowJobDelivery(statusInProgress, id, minuteAgo), 60},
-		{"job waiting", workflowJobEvent, workflowJobDelivery("waiting", id, time.Time{}), 0},
-		{"job restarted", workflowJobEvent, workflowJobDelivery(statusInProgress, id, hourAgo), 3600},
-		{"completion redelivered", workflowJobEvent, workflowJobDelivery(completedAction, id, time.Time{}), 0},
+		{"check started", checkRunEvent, checkRunDelivery("created", statusInProgress, jobID, hourAgo), 3600},
+		{"same job started", workflowJobEvent, workflowJobDelivery(statusInProgress, jobID, minuteAgo), 60},
+		{"job waiting", workflowJobEvent, workflowJobDelivery("waiting", jobID, time.Time{}), 0},
+		{"job restarted", workflowJobEvent, workflowJobDelivery(statusInProgress, jobID, hourAgo), 3600},
+		{"completion redelivered", workflowJobEvent, workflowJobDelivery(completedAction, jobID, time.Time{}), 0},
 	} {
 		err := consumer.Record(t.Context(), step.event, step.body)
 		if err != nil {
@@ -204,24 +204,26 @@ func TestWorkflowJobAgeGrows(t *testing.T) {
 func TestWorkflowJobClaimErrorClearsCheckAge(t *testing.T) {
 	t.Parallel()
 
-	const id = 7
+	const jobID = 7
 
 	ledger := newLedger(func(l *fakeLedger) { l.claimErr = errClaim })
 	consumer, reader := newRecorderWith(t, ledger)
+
 	err := consumer.Record(t.Context(), workflowJobEvent,
-		workflowJobDelivery(statusInProgress, id, clockNow().Add(-time.Hour)),
+		workflowJobDelivery(statusInProgress, jobID, clockNow().Add(-time.Hour)),
 	)
 	if err != nil {
 		t.Fatal(err)
 	}
 
+	want := map[string]float64{buildName: time.Hour.Seconds()}
 	ledger.onClaim = func() {
-		if got := inProgressAges(t, reader)[buildName]; got != time.Hour.Seconds() {
-			t.Fatalf("age during claim = %v, want %v", got, time.Hour.Seconds())
+		if ages := inProgressAges(t, reader); !maps.Equal(ages, want) {
+			t.Fatalf("ages during claim = %v, want %v", ages, want)
 		}
 	}
 
-	err = consumer.Record(t.Context(), workflowJobEvent, workflowJobDelivery(completedAction, id, time.Time{}))
+	err = consumer.Record(t.Context(), workflowJobEvent, workflowJobDelivery(completedAction, jobID, time.Time{}))
 	if !errors.Is(err, errClaim) {
 		t.Fatalf("completion error = %v, want %v", err, errClaim)
 	}
