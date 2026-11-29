@@ -21,44 +21,29 @@ const (
 		syntheticSecondaryUUID + `":"claude-secondary"}`
 )
 
+func writeAccountConfig(t *testing.T, dir, content string) {
+	t.Helper()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, ".claude.json"), []byte(content), 0o600))
+}
+
 func TestResolveAccount(t *testing.T) {
 	configDir := t.TempDir()
 	t.Setenv("CLAUDE_CONFIG_DIR", configDir)
 	t.Setenv("AGENT_CAPACITY_CLAUDE_ACCOUNTS", syntheticAccountsTable)
 
 	// V1: fixture identity for claude-secondary gives the label claude-secondary.
-	require.NoError(
-		t,
-		os.WriteFile(
-			filepath.Join(configDir, ".claude.json"),
-			[]byte(`{"oauthAccount":{"accountUuid":"`+syntheticSecondaryUUID+`"}}`),
-			0o600,
-		),
-	)
+	writeAccountConfig(t, configDir, `{"oauthAccount":{"accountUuid":"`+syntheticSecondaryUUID+`"}}`)
 	assert.Equal(t, "claude-secondary", claude.ResolveAccount())
 
-	// Unmapped UUID gets unknown.
-	require.NoError(
-		t,
-		os.WriteFile(
-			filepath.Join(configDir, ".claude.json"),
-			[]byte(`{"oauthAccount":{"accountUuid":"00000000-0000-4000-8000-000000000099"}}`),
-			0o600,
-		),
-	)
-	assert.Equal(t, "unknown", claude.ResolveAccount())
-
-	// Missing oauthAccount, missing accountUuid, or empty UUID gets unknown.
-	for _, content := range []string{`{}`, `{"oauthAccount":{}}`, `{"oauthAccount":{"accountUuid":""}}`} {
-		require.NoError(t, os.WriteFile(filepath.Join(configDir, ".claude.json"), []byte(content), 0o600))
+	// Unmapped, missing, empty, or malformed config gets unknown.
+	for _, content := range []string{
+		`{"oauthAccount":{"accountUuid":"00000000-0000-4000-8000-000000000099"}}`,
+		`{}`, `{"oauthAccount":{}}`, `{"oauthAccount":{"accountUuid":""}}`, `{`,
+	} {
+		writeAccountConfig(t, configDir, content)
 		assert.Equal(t, "unknown", claude.ResolveAccount())
 	}
 
-	// Malformed JSON gets unknown.
-	require.NoError(t, os.WriteFile(filepath.Join(configDir, ".claude.json"), []byte(`{`), 0o600))
-	assert.Equal(t, "unknown", claude.ResolveAccount())
-
-	// Missing config file gets unknown.
 	require.NoError(t, os.Remove(filepath.Join(configDir, ".claude.json")))
 	assert.Equal(t, "unknown", claude.ResolveAccount())
 
@@ -66,23 +51,14 @@ func TestResolveAccount(t *testing.T) {
 	homeDir := t.TempDir()
 	t.Setenv("CLAUDE_CONFIG_DIR", "")
 	t.Setenv("HOME", homeDir)
-	require.NoError(
-		t,
-		os.WriteFile(
-			filepath.Join(homeDir, ".claude.json"),
-			[]byte(`{"oauthAccount":{"accountUuid":"`+syntheticPrimaryUUID+`"}}`),
-			0o600,
-		),
-	)
+	writeAccountConfig(t, homeDir, `{"oauthAccount":{"accountUuid":"`+syntheticPrimaryUUID+`"}}`)
 	assert.Equal(t, "claude-primary", claude.ResolveAccount())
 
 	// Missing or invalid table gets unknown.
-	t.Setenv("AGENT_CAPACITY_CLAUDE_ACCOUNTS", "")
-	assert.Equal(t, "unknown", claude.ResolveAccount())
-	t.Setenv("AGENT_CAPACITY_CLAUDE_ACCOUNTS", `{`)
-	assert.Equal(t, "unknown", claude.ResolveAccount())
-	t.Setenv("AGENT_CAPACITY_CLAUDE_ACCOUNTS", `{"`+syntheticPrimaryUUID+`":"bad@alias"}`)
-	assert.Equal(t, "unknown", claude.ResolveAccount())
+	for _, table := range []string{"", `{`, `{"` + syntheticPrimaryUUID + `":"bad@alias"}`} {
+		t.Setenv("AGENT_CAPACITY_CLAUDE_ACCOUNTS", table)
+		assert.Equal(t, "unknown", claude.ResolveAccount())
+	}
 
 	// Unresolvable home directory gets unknown.
 	t.Setenv("HOME", "")
