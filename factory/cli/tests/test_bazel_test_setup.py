@@ -95,20 +95,31 @@ def test_redirects_home_and_xdg(tmp_path: Path) -> None:
         assert Path(os.environ[variable]) == tmp_path / variable.lower(), variable
 
 
-def test_io_baseline_can_only_shrink() -> None:
-    build = Path(__file__).with_name("BUILD.bazel").read_text(encoding="utf-8")
+def io_tagged_targets() -> list[str]:
+    root = Path(__file__).parent
     names: list[str] = []
-    for node in ast.walk(ast.parse(build)):
-        if not (
-            isinstance(node, ast.Call)
-            and isinstance(node.func, ast.Name)
-            and node.func.id == "cli_py_test"
-        ):
-            continue
-        arguments = {kw.arg: kw.value for kw in node.keywords}
-        if "io" in ast.literal_eval(arguments.get("tags", ast.List(elts=[]))):
-            names.append(ast.literal_eval(arguments["name"]))
-    assert names, "No CLI test target is tagged io"
+    for build in sorted(root.rglob("BUILD.bazel")):
+        package = "//factory/cli/tests" + "".join(
+            f"/{part}" for part in build.parent.relative_to(root).parts
+        )
+        for node in ast.walk(ast.parse(build.read_text(encoding="utf-8"))):
+            if not (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Name)
+                and node.func.id == "cli_py_test"
+            ):
+                continue
+            arguments = {kw.arg: kw.value for kw in node.keywords}
+            if "io" in ast.literal_eval(arguments.get("tags", ast.List(elts=[]))):
+                names.append(f"{package}:{ast.literal_eval(arguments['name'])}")
+    return names
+
+
+def test_io_baseline_can_only_shrink() -> None:
+    names = io_tagged_targets()
+    assert any("/unit/alpha/agent/run_host:" in name for name in names), (
+        "The nested run-host package is not read"
+    )
     baseline = Path(__file__).with_name("io_test_baseline.txt")
-    added = set(names).difference(baseline.read_text(encoding="utf-8").splitlines())
+    added = set(names).difference(baseline.read_text(encoding="utf-8").split())
     assert not added, f"New CLI test I/O exceptions: {sorted(added)}"

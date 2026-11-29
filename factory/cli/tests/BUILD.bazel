@@ -3,7 +3,7 @@
 
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("//factory/cli:python.bzl", "cli_py_library")
-load(":pytest.bzl", "cli_py_test")
+load(":pytest.bzl", "IO_PACKAGES", "cli_py_test")
 
 # gazelle:python_root
 # gazelle:python_resolve_sibling_imports true
@@ -962,7 +962,7 @@ cli_py_test(
     data = [
         "BUILD.bazel",
         "io_test_baseline.txt",
-    ],
+    ] + ["//%s:io_build_file" % package for package in IO_PACKAGES],
     deps = ["@cli_pip//pytest"],
 )
 

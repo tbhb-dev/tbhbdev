@@ -7,9 +7,16 @@ load("@rules_python//python:defs.bzl", "py_library", "py_test")
 
 _TEST_ROOT = "factory/cli/tests"
 
-# Tag a target "io" while it still fails with the I/O guard on; the tagged names
-# may only shrink (see io_test_baseline.txt). Tag it "imported" when other tests
-# import it. Live and I/O filenames are recognized separately.
+# Nested packages that may tag a target "io"; test_bazel_test_setup reads each BUILD file.
+IO_PACKAGES = [
+    _TEST_ROOT + "/unit/alpha/agent/run_host",
+    _TEST_ROOT + "/unit/gh_app",
+    _TEST_ROOT + "/unit/pull_request",
+]
+
+# Tag a target "io" while it still fails with the I/O guard on; the tagged labels
+# in any package under this root may only shrink (see io_test_baseline.txt).
+# Tag it "imported" when other tests import it. Live and I/O filenames are recognized separately.
 
 def cli_py_test(name, srcs, deps = [], data = [], extra_deps = [], pyi_deps = [], path_tools = [], tags = [], imports = ["."], **kwargs):
     """Run pytest on this file, and expose importable test helpers separately.
@@ -30,6 +37,15 @@ def cli_py_test(name, srcs, deps = [], data = [], extra_deps = [], pyi_deps = []
     deps = deps + extra_deps
     package = native.package_name()
     filename = srcs[0]
+    if "io" in tags and package != _TEST_ROOT:
+        if package not in IO_PACKAGES:
+            fail("Add %s to IO_PACKAGES so the io baseline check reads its BUILD file." % package)
+        if not native.existing_rule("io_build_file"):
+            native.filegroup(
+                name = "io_build_file",
+                srcs = ["BUILD.bazel"],
+                visibility = ["//" + _TEST_ROOT + ":__pkg__"],
+            )
     io_test = (
         (package + "/").startswith(_TEST_ROOT + "/integration/") or
         "io" in tags or
