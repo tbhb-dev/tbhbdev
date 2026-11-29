@@ -81,13 +81,6 @@ def enrich_ident(
     return ident
 
 
-def pick_roles(
-    committer: Committer, *, edited: bool
-) -> tuple[list[Ident], list[Ident]]:
-    """A picker wrote none of the change: it assists when it edited, else no one."""
-    return [], [committer.ident] if edited else []
-
-
 def committing(
     edits: list[tuple[Path, Json]], staged: set[str], unstaged: Mapping[str, str]
 ) -> list[tuple[Path, Json]]:

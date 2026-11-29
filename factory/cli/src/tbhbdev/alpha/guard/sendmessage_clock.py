@@ -45,5 +45,9 @@ def main(*, now: datetime | None = None) -> int:
     now = now or datetime.now(UTC)
     reason = verdict(message, now)
     if reason:
-        print(json.dumps(decision(reason, antigravity=False)))
+        print(
+            json.dumps(
+                decision(reason, rule="unnamed", tool="SendMessage", antigravity=False)
+            )
+        )
     return 0

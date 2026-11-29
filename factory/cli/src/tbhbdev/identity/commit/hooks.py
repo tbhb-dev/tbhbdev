@@ -34,7 +34,6 @@ from tbhbdev.identity.commit.replay import (
 from tbhbdev.identity.commit.roles import (
     committing,
     decide,
-    pick_roles,
     with_run_model,
 )
 from tbhbdev.identity.diagnostics import PROG
@@ -105,7 +104,8 @@ def cmd_trailer(msgfile: str, source: str | None, env: Mapping[str, str]) -> int
     gen, assisted = decide(committer, [rec for _, rec in edits], staged, blobs)
     inherited = kept + (llm_trailers(text) if replaying else [])
     if picked:
-        gen, assisted = pick_roles(committer, edited=bool(edits))
+        # A picker wrote none of the change: it assists when it edited.
+        gen, assisted = list[Ident](), [committer.ident] * bool(edits)
         kept = [*kept, *usable_trailers(picked[1])]
     elif not edits and any(key == KEY_GEN for key, _ in inherited):
         gen, assisted = list[Ident](), list[Ident]()
