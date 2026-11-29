@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+id: no-io-subprocess
+language: Python
+severity: error
+files:
+  - "**/tests/unit/**"
+message: Unit tests must not start subprocesses; fake the process boundary.
+rule:
+  any:
+    - pattern: subprocess.$FUNC($$$ARGS)
+    - pattern: os.$FUNC($$$ARGS)
+constraints:
+  FUNC:
+    regex: "^(Popen|run|call|check_call|check_output|getoutput|getstatusoutput|system|popen|fork\
+      |forkpty|exec[a-z_]+|spawn[a-z_]+|posix_spawnp?)$"
