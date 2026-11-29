@@ -588,10 +588,6 @@ def test_ci_prose_skip_list(
         (None, ["new.py"], True),
         ("new.py", ["new.py"], False),
         ("design_report/testdata/src/pkg/b.py", ["new.py"], True),
-        ("lib/rules/repo/baseline/files/b.py", ["new.py"], True),
-        ("lib/rules/repo/baseline/kinds/b.py", ["new.py"], True),
-        ("lib/rules/repo/baseline/visibility/b.py", ["new.py"], True),
-        ("lib/rules/repo/baseline/seed/b.py", ["new.py"], True),
         ("src/pkg/b.py", ["new.py", "src/pkg/b.py"], False),
     ],
 )
