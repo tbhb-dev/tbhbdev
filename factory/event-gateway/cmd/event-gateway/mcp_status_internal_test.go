@@ -195,8 +195,9 @@ func TestMCPGatewayOutageAndReconnectNotice(t *testing.T) {
 	checkEqual(t, strings.Contains(reconnected.Text, view.LastOutage.Start), true)
 }
 
-//nolint:paralleltest // The gateway fixture sets process-wide environment variables.
 func TestMCPCheckDeliveryStatusMissingSettings(t *testing.T) {
+	t.Setenv(gatewayURLEnv, "")
+
 	ctx, cancel := context.WithTimeout(t.Context(), mcpTestTimeout)
 	defer cancel()
 

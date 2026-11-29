@@ -764,7 +764,6 @@ func TestMCPGatewayTokenVariableOverridesFile(t *testing.T) {
 	checkEqual(t, requests.Load(), 1)
 }
 
-//nolint:paralleltest // The gateway fixture sets process-wide environment variables.
 func TestMCPGatewayStartsWithTokenFile(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
