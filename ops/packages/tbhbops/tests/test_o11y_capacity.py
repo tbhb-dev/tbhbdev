@@ -496,3 +496,24 @@ def test_translate_rule_keys_and_paused() -> None:
             translate(rule)
     rule = GROUP["rules"][0]
     assert translate({**rule, "isPaused": False}) == translate(rule)
+
+
+class TestCapacitySeriesHaveOsUserLabel:
+    """The os.user resource attribute reaches capacity series as os_user."""
+
+    def test_alloy_keeps_os_user_resource_attribute(self) -> None:
+        config = (CONFIG.parent / "alloy/config.alloy").read_text()
+        block = config.split('otelcol.processor.transform "resource" {')[1]
+        statement = next(
+            line
+            for line in block.splitlines()
+            if line.lstrip().startswith("statements = [`keep_keys(")
+        )
+        assert '"host.name", "os.user"]' in statement
+
+    def test_mimir_promotes_os_user_resource_attribute(self) -> None:
+        limits = yaml.safe_load((CONFIG.parent / "mimir/config.yaml").read_text())[
+            "limits"
+        ]
+        promoted = limits["promote_otel_resource_attributes"].split(",")
+        assert [name.strip() for name in promoted] == ["host.name", "os.user"]

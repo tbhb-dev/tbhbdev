@@ -40,7 +40,7 @@ otelcol.processor.transform "resource" {
 
 	metric_statements {
 		context    = "resource"
-		statements = [`keep_keys(attributes, ["service.name", "service.namespace", "service.instance.id", "host.name"])`]
+		statements = [`keep_keys(attributes, ["service.name", "service.namespace", "service.instance.id", "host.name", "os.user"])`]
 	}
 
 	metric_statements {
