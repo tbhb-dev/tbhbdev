@@ -1,0 +1,31 @@
+---
+- name: Verify
+  hosts: all
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Look for the bridge file and the netplan files
+      ansible.builtin.stat:
+        path: "{{ item }}"
+      loop:
+        - /etc/netplan/60-br-lab.yaml
+        - /etc/netplan/00-installer-config.yaml
+        - /etc/netplan/00-installer-config.yaml.orig
+      register: kvm_host_stats
+
+    - name: Check that the role wrote no bridge or netplan file
+      ansible.builtin.assert:
+        that:
+          - kvm_host_stats.results | map(attribute='stat.exists') | unique | list == [false]
+        quiet: true
+
+    - name: Read the KVM setting
+      ansible.builtin.slurp:
+        src: /etc/modprobe.d/kvm-amd.conf
+      register: kvm_host_modprobe
+
+    - name: Check that the role still did the rest
+      ansible.builtin.assert:
+        that:
+          - kvm_host_modprobe.content | b64decode == 'options kvm_amd nested=1\n'
+        quiet: true
