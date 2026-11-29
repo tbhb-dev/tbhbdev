@@ -176,3 +176,10 @@
 - name: Schedule periodic agent run sweeps
   ansible.builtin.include_tasks: sweep-schedule.yml
   when: not (ansible_check_mode and agent_account_new_user)
+
+# The home and sweep directory mode changes clear the access ACL mask.
+- name: Restore Alloy's access to the run logs
+  ansible.builtin.include_role:
+    name: host_telemetry
+    tasks_from: run-log-acl.yml
+  when: ansible_facts.system == 'Linux'

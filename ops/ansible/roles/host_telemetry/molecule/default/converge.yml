@@ -9,5 +9,6 @@
         host_telemetry_run: false
         host_telemetry_otlp_endpoint: http://otlp.example.example.invalid:4318
         host_telemetry_recorder_log: true
+        host_telemetry_run_log_acl: true
         host_telemetry_scrape_temporal: true
         host_telemetry_temporal_metrics_host: localhost

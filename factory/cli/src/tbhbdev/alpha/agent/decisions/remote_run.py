@@ -5,7 +5,12 @@ from typing import TYPE_CHECKING
 
 from tbhbdev.alpha.agent.decisions import runfiles_names as files
 from tbhbdev.alpha.agent.decisions.remote_host import program
-from tbhbdev.alpha.agent.decisions.remote_shell import FILE_HELPERS, owned, socket_root
+from tbhbdev.alpha.agent.decisions.remote_shell import (
+    ENSURE_RUN_DIR,
+    FILE_HELPERS,
+    owned,
+    socket_root,
+)
 
 if TYPE_CHECKING:
     from tbhbdev.alpha.agent.model import Host
@@ -20,8 +25,9 @@ def transfer(name: str, sockets_dir: str) -> str:
         socket_root(sockets_dir)
         + f"""tmux_state has-session ag-{name}
 test "$present" -eq 0 || exit 73
-mkdir -p "$d" && chmod 700 "$d" || exit "$?"
-# The owner, stdin's first line, is the atomic name claim before the archive.
+"""
+        + ENSURE_RUN_DIR
+        + f"""# Read the owner from stdin and claim the name before extraction.
 IFS= read -r given || exit 73
 test -n "$given" || exit 73
 set -C

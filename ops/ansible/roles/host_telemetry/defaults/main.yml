@@ -26,6 +26,12 @@ host_telemetry_recorder_log_path: /var/log/agent-kcall/kcall.jsonl
 host_telemetry_recorder_log_service_name: agent-kcall
 host_telemetry_recorder_log_stream: kcall
 
+# The run account's directory of run logs, one <run>.log file per run.
+# Alloy sends every line of each as service tbhbdev-run-log.
+host_telemetry_run_log_dir: /home/agent/.local/state/tbhbdev/agent-runs
+host_telemetry_run_log_acl: false
+host_telemetry_run_log_acl_home: /home/agent
+
 # How often the host metrics scrape. They run in a second unit, since Alloy
 # 1.21.3 has no otelcol.receiver.hostmetrics.
 host_telemetry_metrics_interval: 30s

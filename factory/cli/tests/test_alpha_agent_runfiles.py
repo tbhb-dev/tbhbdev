@@ -40,12 +40,75 @@ def test_private_request_and_snapshot(tmp_path: Path) -> None:
 
 def test_host_log_appends_without_replacing_prior_output(tmp_path: Path) -> None:
     files = runfiles.RunFiles(tmp_path, "example")
-    files.write("log", "harness output\n")
+    previous = os.umask(0o077)
+    try:
+        files.write("log", "harness output\n")
+    finally:
+        os.umask(previous)
     inode = files.path("log").stat().st_ino
     files.write("log", "host cleanup\n")
     assert files.path("log").stat().st_ino == inode
     assert files.path("log").read_text() == "harness output\nhost cleanup\n"
-    assert files.path("log").stat().st_mode & 0o777 == 0o600
+    assert files.path("log").stat().st_mode & 0o777 == 0o640
+
+
+def test_acl_run_directory_keeps_its_mask(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "runs"
+    assert runfiles.has_run_log_acl(root) is False
+    root.mkdir(mode=0o700)
+    assert runfiles.has_run_log_acl(root) is False
+    root.chmod(0o750)
+
+    def missing(_name: str) -> None:
+        return None
+
+    def found(name: str) -> str:
+        return name
+
+    monkeypatch.setattr(runfiles.shutil, "which", missing)
+    assert runfiles.has_run_log_acl(root) is False
+    monkeypatch.setattr(runfiles.shutil, "which", found)
+    for code, out, expected in (
+        (0, "user::rwx\n", False),
+        (1, runfiles.runfiles_names.ALLOY_ACCESS_ACL, False),
+        (0, runfiles.runfiles_names.ALLOY_ACCESS_ACL + "\n", True),
+    ):
+
+        def getfacl(
+            _argv: list[str],
+            code: int = code,
+            out: str = out,
+            **_options: object,
+        ) -> subprocess.CompletedProcess[str]:
+            return subprocess.CompletedProcess([], code, out)
+
+        monkeypatch.setattr(runfiles.subprocess, "run", getfacl)
+        assert runfiles.has_run_log_acl(root) is expected
+    assert runfiles.RunFiles(root, "run-1").root == root
+    assert root.stat().st_mode & 0o777 == 0o750
+
+
+def test_log_open_failure_closes_the_descriptor(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    opened: list[int] = []
+    real_open = os.open
+
+    def record(path: str, flags: int, mode: int) -> int:
+        opened.append(real_open(path, flags, mode))
+        return opened[-1]
+
+    def refuse(_fd: int, _mode: int) -> None:
+        raise PermissionError
+
+    monkeypatch.setattr(os, "open", record)
+    monkeypatch.setattr(os, "fchmod", refuse)
+    with pytest.raises(PermissionError):
+        runfiles.open_log(tmp_path / "run.log")
+    with pytest.raises(OSError, match="Bad file descriptor"):
+        os.fstat(opened[0])
 
 
 @pytest.mark.parametrize("name", ["", "../x", "x/y", "-x", "x" * 65])

@@ -66,7 +66,7 @@ def run_harness(
     streams = (
         stack.enter_context(run.files.path("prompt").open()),
         stack.enter_context(run.files.path("out").open("w")),
-        stack.enter_context(run.files.path("log").open("a")),
+        stack.enter_context(runfiles.open_log(run.files.path("log"))),
     )
     if time.monotonic() >= run.deadline:
         raise TimeoutError
