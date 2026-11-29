@@ -67,7 +67,7 @@ def line(data: Json) -> str:
     )
 
 
-def main(argv: Sequence[str], prog: str) -> int:  # noqa: ARG001 -- tool signature
+def main(_argv: Sequence[str], _prog: str) -> int:
     """Send the line for the shell call on stdin to the run's log endpoint."""
     data = read_hook_stdin()
     if as_dict(data.get("tool_input")) is not None:
