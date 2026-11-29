@@ -2,8 +2,9 @@
 # Copyright Tony Burns
 """The review-gate check of a pull request, as a pure function.
 
-A pull request passes at its current head when the reviews App approved it
-at least once, never requested changes, and the conclusion check succeeded.
+A pull request passes at its current head when the reviews App's latest
+approving or changes-requesting review there approves it, and the conclusion
+check succeeded.
 An approval from a run that wrote a commit does not count.
 """
 
@@ -18,6 +19,8 @@ if TYPE_CHECKING:
     from re import Pattern
 
 MIN_APPROVALS = 1
+
+DECISIVE_STATES = frozenset({"APPROVED", "CHANGES_REQUESTED"})
 
 HEAD_SHA = re.compile(r"[0-9a-f]{40}")
 
@@ -102,14 +105,19 @@ def author_launches(
 def review_reasons(
     app: str, pull: Pull, launches: set[str], attribution: Attribution
 ) -> list[str]:
-    """The reasons the App's reviews do not approve the current head."""
+    """The reasons the App's latest review does not approve the current head."""
     reasons: list[str] = []
     same_run: list[str] = []
     approvals = 0
     login = app.casefold()
-    for review in pull.reviews:
-        if review["login"].casefold() != login or review["commit_id"] != pull.head:
-            continue
+    decisive = [
+        review
+        for review in pull.reviews
+        if review["login"].casefold() == login
+        and review["commit_id"] == pull.head
+        and review["state"] in DECISIVE_STATES
+    ]
+    for review in decisive[-1:]:
         if review["state"] == "CHANGES_REQUESTED":
             reasons.append(f"review {review['id']} requests changes at the head")
         elif review["state"] == "APPROVED":
