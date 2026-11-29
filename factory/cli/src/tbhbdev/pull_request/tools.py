@@ -2,7 +2,6 @@
 # Copyright Tony Burns
 """Resolve tools and run commands in the worktree."""
 
-import os
 import shutil
 import subprocess  # nosec B404
 from contextlib import contextmanager
@@ -11,9 +10,9 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import TYPE_CHECKING
 
-from tbhbdev.alpha import tool_pins
 from tbhbdev.alpha.agent import gh_refresh
 from tbhbdev.alpha.agent.model import Invalid
+from tbhbdev.pinned_tools.resolve import resolve
 from tbhbdev.repo.location import git as repo_git
 
 if TYPE_CHECKING:
@@ -28,6 +27,8 @@ GIT = "git"
 COG = "cog"
 GITLEAKS = "gitleaks"
 MISE = "mise"
+# Tools that stay on PATH; every other tool runs at its pin from the resolver.
+PATH_TOOLS = frozenset({GH, GIT})
 
 
 _TOOL_PATHS: ContextVar[Mapping[tuple[str, bool], str]] = ContextVar(
@@ -50,16 +51,27 @@ def root(cwd: Path | None = None) -> Path:
 
 
 def find_tool(name: str, *, unwrapped: bool = False) -> str:
-    """Find a tool in the worktree's Bazel shims, on PATH, or through mise.
+    """Find a tool: gh and git on PATH or through mise, the rest at their pin.
 
     ``unwrapped`` selects the raw shim. The gitleaks text scan writes its own
     config with ``[extend]``, which the rules wrapper refuses.
     """
-    found = _TOOL_PATHS.get().get((name, unwrapped)) or _locate_tool(
-        name, unwrapped=unwrapped
+    return _TOOL_PATHS.get().get((name, unwrapped)) or _locate(
+        name, root(), unwrapped=unwrapped
     )
-    if found:
+
+
+def _locate(name: str, top: Path, *, unwrapped: bool) -> str:
+    if name not in PATH_TOOLS:
+        return resolve(name, top, unwrapped=unwrapped)
+    if shim := shutil.which(str(top / BAZEL_ENV / "bin" / name)):
+        return shim
+    if found := shutil.which(name):
         return found
+    if mise := shutil.which(MISE):
+        done = run([mise, "which", name])
+        if done.returncode == 0 and done.stdout.strip():
+            return done.stdout.strip()
     message = (
         f"{name} not found in .bazel_env, on PATH or through `mise which`; "
         "run `bazelisk run //:bazel_env` or `mise install`"
@@ -67,44 +79,12 @@ def find_tool(name: str, *, unwrapped: bool = False) -> str:
     raise SystemExit(message)
 
 
-def _locate_tool(name: str, *, unwrapped: bool) -> str | None:
-    """Return the selected executable after checking its version or pin, if any."""
-    shim_name = f"{name}-raw" if unwrapped else name
-    if shim := shutil.which(str(root() / BAZEL_ENV / "bin" / shim_name)):
-        return tool_pins.require_reported_version(name, shim)
-    path = None
-    if unwrapped:
-        entries = os.environ.get("PATH", "").split(os.pathsep)
-        path = os.pathsep.join(e for e in entries if BAZEL_ENV not in e)
-    found = shutil.which(name, path=path)
-    if found:
-        return tool_pins.require_version(name, found)
-    mise = shutil.which(MISE, path=path)
-    if mise:
-        done = run([mise, "which", name])
-        if done.returncode == 0 and done.stdout.strip():
-            return tool_pins.require_version(name, done.stdout.strip())
-    return None
-
-
 def find_tools(
     names: Sequence[str], *, unwrapped: Collection[str] = ()
 ) -> dict[str, str]:
-    """Resolve each tool or report all missing tools together."""
-    paths: dict[str, str] = {}
-    missing: list[str] = []
-    for name in names:
-        if found := _locate_tool(name, unwrapped=name in unwrapped):
-            paths[name] = found
-        else:
-            missing.append(name)
-    if missing:
-        message = (
-            f"missing tools: {', '.join(missing)}; "
-            "run `bazelisk run //:bazel_env` or `mise install`"
-        )
-        raise SystemExit(message)
-    return paths
+    """Locate each tool; the first one that cannot be found stops the command."""
+    top = root()
+    return {name: _locate(name, top, unwrapped=name in unwrapped) for name in names}
 
 
 def _refresh_for_gh(argv: Sequence[str]) -> None:
