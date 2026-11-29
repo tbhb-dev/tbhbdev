@@ -18,6 +18,7 @@ import (
 
 	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/recorder"
 	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/review"
+	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/store"
 )
 
 const (
@@ -218,6 +219,23 @@ func TestRecordReviewOrdersAndPreFloor(t *testing.T) {
 			t.Fatalf("webhook after pre-floor = %v, %v", hookOut, err)
 		}
 	})
+}
+
+func TestRecordReviewPlainClaimIgnoresOwner(t *testing.T) {
+	t.Parallel()
+
+	ledger := newLedger(nil)
+	consumer, reader := newRecorderWith(t, ledger)
+	owned := store.WithOwner(t.Context(), 7)
+
+	first, err1 := consumer.RecordReview(owned, sampleReview())
+	second, err2 := consumer.RecordReview(owned, sampleReview())
+
+	if err1 != nil || err2 != nil || first.Review != recorder.ResultRecorded ||
+		second.Review != recorder.ResultAlreadyCounted || len(ledger.owners) != 0 ||
+		collectCounters(t, reader)[reviewsMetric][sampleReviewSeries] != 1 {
+		t.Fatalf("first=(%v,%v) second=(%v,%v) owners=%v", first, err1, second, err2, ledger.owners)
+	}
 }
 
 func checkReviewOrder(t *testing.T, repairFirst bool) {
