@@ -92,6 +92,14 @@
     },
 
     {
+      description: "ast-grep archives move together",
+      matchManagers: ["bazel"],
+      matchDepNames: ["tbhb_rules_ast_grep_*"],
+      groupName: "ast-grep",
+      rebaseWhen: "conflicted",
+    },
+
+    {
       description: "git (dugite-native), every platform in one PR",
       matchDatasources: ["custom.dugite"],
       groupName: "git (dugite-native)",

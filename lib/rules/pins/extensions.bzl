@@ -51,6 +51,35 @@ def _tools_impl(mctx):
         url = "https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_arm64.tar.gz",
     )
 
+    # GitHub publishes the SHA-256 of each ast-grep ZIP in release metadata.
+    http_archive(
+        name = "tbhb_rules_ast_grep_macos_arm64",
+        build_file_content = _EXPORT.format("ast-grep"),
+        sha256 = "ea4f4082d25e5f8e0450add6fd488dd008a373c90483cc2031759c8431f1dcfb",
+        url = "https://github.com/ast-grep/ast-grep/releases/download/0.51.2/app-aarch64-apple-darwin.zip",
+    )
+
+    http_archive(
+        name = "tbhb_rules_ast_grep_linux_x86_64",
+        build_file_content = _EXPORT.format("ast-grep"),
+        sha256 = "40604c21c38d4c7581c56bdddeef277c56bf3c0113620aa96e78ae87e82366df",
+        url = "https://github.com/ast-grep/ast-grep/releases/download/0.51.2/app-x86_64-unknown-linux-gnu.zip",
+    )
+
+    http_archive(
+        name = "tbhb_rules_ast_grep_linux_arm64",
+        build_file_content = _EXPORT.format("ast-grep"),
+        sha256 = "c3ab2bd43959db28621dc1551c13ea5fe5db4c1fc7b18086dade6b65042c78d0",
+        url = "https://github.com/ast-grep/ast-grep/releases/download/0.51.2/app-aarch64-unknown-linux-gnu.zip",
+    )
+
+    http_archive(
+        name = "tbhb_rules_ast_grep_windows_x86_64",
+        build_file_content = _EXPORT.format("ast-grep.exe"),
+        sha256 = "7d5a83bf2f9a4020dc529df371537c860e7a665e52789ac67ef231123a6b4a7e",
+        url = "https://github.com/ast-grep/ast-grep/releases/download/0.51.2/app-x86_64-pc-windows-msvc.zip",
+    )
+
     http_archive(
         name = "tbhb_rules_bats_source",
         build_file_content = _EXPORT.format("bin/bats"),
@@ -484,6 +513,17 @@ def _tools_impl(mctx):
             "linux_x86_64": "@tbhb_rules_actionlint_linux_x86_64//:actionlint",
             "macos_arm64": "@tbhb_rules_actionlint_macos_arm64//:actionlint",
             "windows_x86_64": "@tbhb_rules_actionlint_windows_x86_64//:actionlint.exe",
+        },
+    )
+
+    _tool_hub(
+        name = "tbhb_rules_ast_grep",
+        tool = "ast-grep",
+        binaries = {
+            "linux_arm64": "@tbhb_rules_ast_grep_linux_arm64//:ast-grep",
+            "linux_x86_64": "@tbhb_rules_ast_grep_linux_x86_64//:ast-grep",
+            "macos_arm64": "@tbhb_rules_ast_grep_macos_arm64//:ast-grep",
+            "windows_x86_64": "@tbhb_rules_ast_grep_windows_x86_64//:ast-grep.exe",
         },
     )
 
