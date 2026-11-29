@@ -204,14 +204,24 @@ def assert_stop_config(codex_home: Path, program: str = "tbhbdev") -> None:
     path = codex_home / "hooks.json"
     command = f"{program} alpha run-stop-hook codex # tbhbdev alpha install"
     handler = {"type": "command", "command": command, "timeout": 600}
-    assert json.loads(path.read_text()) == {"hooks": {"Stop": [{"hooks": [handler]}]}}
+    guard = {
+        "type": "command",
+        "command": f"{program} alpha guard-gh-poll # tbhbdev alpha install",
+        "timeout": 600,
+    }
+    assert json.loads(path.read_text()) == {
+        "hooks": {
+            "Stop": [{"hooks": [handler]}],
+            "PreToolUse": [{"matcher": "^Bash$", "hooks": [guard]}],
+        }
+    }
     config = tomllib.loads(path.with_name("config.toml").read_text())
     hashed = {"event_name": "stop", "hooks": [handler | {"async": False}]}
     compact = json.dumps(hashed, separators=(",", ":"), sort_keys=True)
     digest = hashlib.sha256(compact.encode()).hexdigest()
-    assert config["hooks"]["state"] == {
-        f"{path}:stop:0:0": {"trusted_hash": f"sha256:{digest}"}
-    }
+    state = config["hooks"]["state"]
+    assert state[f"{path}:stop:0:0"] == {"trusted_hash": f"sha256:{digest}"}
+    assert f"{path}:pre_tool_use:0:0" in state
 
 
 def otel_run(

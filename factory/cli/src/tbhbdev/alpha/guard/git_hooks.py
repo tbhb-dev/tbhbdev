@@ -13,6 +13,8 @@ command makes git skip or swap them:
                                          alone) pass
     export GIT_CONFIG_PARAMETERS=...     ``export`` and ``declare`` naming the key
     git ... --no-verify                  also ``--no-ve`` and ``commit -n``
+    any command naming ``.git/hooks``    except a read such as ``ls`` or ``cat``:
+                                         a copy, edit or ``chmod`` of a hook
 
 It also gates ``git push`` rewrites. ``--force-with-lease`` (with or without
 ``=REF:SHA``) to a branch that isn't main or master passes. A plain
@@ -34,6 +36,7 @@ from tbhbdev.alpha.guard.shell_commands import (
     simple_commands,
 )
 from tbhbdev.guard.git_command import subcommand
+from tbhbdev.guard.payload import Refusal
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -66,17 +69,22 @@ HOOK_COMMANDS = {
     "revert",
     "pull",
 }
-REASON = (
+HOOK_DIR = ".git/hooks"
+# Programs that only look at a hook file; every other program may change it.
+HOOK_READERS = {"ls", "cat", "head", "tail", "stat", "file", "grep", "rg", "wc", "diff"}
+REASON = Refusal(
+    "git-hooks",
     "Blocked: never bypass a git hook or guard. Do not use `-c core.hooksPath`, "
-    "write core.hooksPath or pass `--no-verify`. If a push is refused, push the "
-    "work to a new branch and open a pull request."
+    "write core.hooksPath, change a hook file or pass `--no-verify`. If a push "
+    "is refused, push the work to a new branch and open a pull request.",
 )
 
 
-PUSH_REASON = (
+PUSH_REASON = Refusal(
+    "git-force-push",
     "Blocked: never force-push. Only `--force-with-lease` to a branch other "
     "than main or master is allowed; no `--force`, `-f`, `--mirror`, `+REF` "
-    "refspec or push to main or master. Push a new branch and open a pull request."
+    "refspec or push to main or master. Push a new branch and open a pull request.",
 )
 PROTECTED_BRANCHES = {"main", "master"}
 # Push options whose next word is a value, so it is not a refspec.
@@ -149,7 +157,7 @@ def targets_protected(targets: list[str]) -> bool:
     return False
 
 
-def push_reason(name: str, rest: list[str]) -> str | None:
+def push_reason(name: str, rest: list[str]) -> Refusal | None:
     """The deny reason for a push that rewrites or targets protected history."""
     if name != "push":
         return None
@@ -238,8 +246,17 @@ def skips_verification(name: str, rest: list[str]) -> bool:
     return name == "commit" and any(SHORT_N.fullmatch(word) for word in flags)
 
 
+def edits_hook_files(words: list[str]) -> bool:
+    """Whether a command names the run's hooks directory and is not a plain read."""
+    return program_of(words) not in HOOK_READERS and any(
+        HOOK_DIR in word for word in words
+    )
+
+
 def bypasses(words: list[str]) -> bool:
     """Whether a simple command skips or redirects git hooks."""
+    if edits_hook_files(words):
+        return True
     if program_of(words) in SETTERS and names_key(words):
         return True
     if program_of(words) != "git":
@@ -253,7 +270,7 @@ def bypasses(words: list[str]) -> bool:
     return name == "config" and names_key(rest) and writes_key(rest)
 
 
-def verdict(text: str) -> str | None:
+def verdict(text: str) -> Refusal | None:
     """The deny reason for a command, or None to allow it."""
     lower = text.lower()
     if assigns_key(lower):

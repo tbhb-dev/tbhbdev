@@ -15,6 +15,7 @@ from tbhbdev.repo.location import hook_cwd
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
+    from tbhbdev.guard.payload import Refusal
     from tbhbdev.repo.location import Json
 
 
@@ -40,7 +41,7 @@ def work_tree_names(path: str) -> list[str] | None:
     return None
 
 
-def first_refusal(data: Json, env: Mapping[str, str]) -> str | None:
+def first_refusal(data: Json, env: Mapping[str, str]) -> Refusal | None:
     """The deny message for the first refused write of a tool call, or None."""
     tmpdir = env.get("TMPDIR")
     place = Place(
