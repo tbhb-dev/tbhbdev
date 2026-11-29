@@ -8,7 +8,7 @@ from contextlib import suppress
 from pathlib import Path
 from typing import cast
 
-from tbhbdev.alpha.repo import read_hook_stdin
+from tbhbdev.repo.location import read_hook_stdin
 
 PAT = re.compile(
     r"\bunverified\b|\bnot verified\b|\bhaven'?t (?:checked|verified|read)\b|"

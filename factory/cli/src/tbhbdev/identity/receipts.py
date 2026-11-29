@@ -8,10 +8,10 @@ import time
 import uuid
 from pathlib import Path
 
-from tbhbdev.alpha import repo as git_repo
 from tbhbdev.identity import storage
 from tbhbdev.identity.records import Json, hx
 from tbhbdev.identity.storage import Repo, write_json
+from tbhbdev.repo import location as git_repo
 lazy from tbhbdev.identity.models import Ident
 
 EDITS = "edits"

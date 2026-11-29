@@ -42,10 +42,11 @@ def run_harness(
         | prepared.delivery.env
         | telemetry.resource_attributes(
             run.settings.otel_endpoint,
+            run.request,
             host=run.host.name,
-            account=run.request.account,
             run_name=run.files.name,
         )
+        | telemetry.claude_export(run.settings.otel_endpoint, run.request.harness)
         | {RUN_MODEL_ENV: run.request.model}
     )
     command = harness_command(run, prepared, value, executable)

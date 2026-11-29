@@ -188,11 +188,11 @@ cli_py_library(
         ":draft",
         ":draft_io",
         ":tools",
-        "//factory/cli/src/tbhbdev/alpha:repo",
         "//factory/cli/src/tbhbdev/identity:payload",
         "//factory/cli/src/tbhbdev/identity:records",
         "//factory/cli/src/tbhbdev/identity/antigravity:payload",
         "//factory/cli/src/tbhbdev/identity/codex:payload",
+        "//factory/cli/src/tbhbdev/repo:location",
     ],
 )
 
@@ -323,10 +323,10 @@ cli_py_library(
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        "//factory/cli/src/tbhbdev/alpha:repo",
         "//factory/cli/src/tbhbdev/alpha:tool_pins",
         "//factory/cli/src/tbhbdev/alpha/agent:gh_refresh",
         "//factory/cli/src/tbhbdev/alpha/agent:model",
+        "//factory/cli/src/tbhbdev/repo:location",
     ],
 )
 

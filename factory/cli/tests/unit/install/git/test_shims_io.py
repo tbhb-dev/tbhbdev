@@ -10,11 +10,11 @@ from fake_tool import write_fake
 from origin_urls import OTHER_URLS, TBHB_DEV_URLS
 from unit.install.conftest import ORIGIN, World, git
 
-from tbhbdev.alpha import repo
 from tbhbdev.install import model
 from tbhbdev.install import scripts as git_templates
 from tbhbdev.install.git import hooks as git_hooks
 from tbhbdev.install.git import shims as git_shims
+from tbhbdev.repo import location
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -346,8 +346,8 @@ def test_the_shims_pattern_agrees_with_repo(
     done = run_shim(world, "commit-msg", None)
     assert done.returncode in {0, 1}
     shell = done.returncode == 1
-    assert repo.is_tbhb_dev_url(url) is expected
-    assert repo.in_tbhb_dev(world.repo) is expected
+    assert location.is_tbhb_dev_url(url) is expected
+    assert location.in_tbhb_dev(world.repo) is expected
     assert shell is expected
 
 

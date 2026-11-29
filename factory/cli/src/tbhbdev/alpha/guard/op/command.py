@@ -12,8 +12,8 @@ from tbhbdev.alpha.guard.op.edits import writes
 from tbhbdev.alpha.guard.op.file_calls import file_calls
 from tbhbdev.alpha.guard.op.shell_calls import shell_calls
 from tbhbdev.alpha.guard.payload import command_of, decision
-from tbhbdev.alpha.repo import read_hook_stdin
 from tbhbdev.identity.antigravity.payload import agy_tool
+from tbhbdev.repo.location import read_hook_stdin
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
