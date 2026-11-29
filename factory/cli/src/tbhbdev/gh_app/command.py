@@ -111,19 +111,6 @@ def request_token(env: Env, args: Args, jwt: str) -> Minted:
         raise GhAppError(message) from None
 
 
-def out_dir(state: Path, args: Args) -> Path:
-    owner, name = split_repo(args.repo)
-    # A narrowed token has its own directory: `+` can't appear in a repository name.
-    narrowed = "".join(f"+{n.replace('_', '-')}-{v}" for n, v in args.permissions)
-    return (
-        state
-        / args.vault
-        / args.app
-        / owner
-        / ((ALL_REPOS_DIR if args.all_repos else name) + narrowed)
-    )
-
-
 def store_token(args: Args, out: Path, minted: Minted) -> None:
     make_dir(out)
     write_file(out / HOSTS_FILE, render_hosts(args.app, minted.token))
@@ -134,7 +121,16 @@ def store_token(args: Args, out: Path, minted: Minted) -> None:
 
 
 def mint(args: Args, env: Env) -> int:
-    out = out_dir(env.state, args)
+    owner, name = split_repo(args.repo)
+    # A narrowed token has its own directory: `+` can't appear in a repository name.
+    narrowed = "".join(f"+{n.replace('_', '-')}-{v}" for n, v in args.permissions)
+    out = (
+        env.state
+        / args.vault
+        / args.app
+        / owner
+        / ((ALL_REPOS_DIR if args.all_repos else name) + narrowed)
+    )
     now = env.now()
     # Reuse calls neither GitHub nor the vault, so a cooldown doesn't stop it.
     if (
