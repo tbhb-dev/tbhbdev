@@ -852,3 +852,63 @@ def test_new_missing_output_directory(
     assert output.out == ""
     assert "No such file" in output.err
     assert str(file) in output.err
+
+
+@pytest.mark.parametrize(
+    "described",
+    [
+        "The guard rule refuses a git push made with --no-verify.",
+        "The guard rule refuses a git commit --no-verify.",
+        "The issue quotes `git commit --no-verify` in the guard rule it describes.",
+        "```issue\na git commit made with --no-verify\n```",
+    ],
+)
+def test_described_skip_flag_is_accepted(described: str) -> None:
+    assert brief.check(FILLED + "\n" + described + "\n") == []
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (
+            "Run git commit --no-verify.",
+            [
+                "forbidden instruction: --no-verify",
+                "forbidden instruction: git commit hook bypass",
+                BYPASS_CONFLICT,
+            ],
+        ),
+        (
+            (
+                "```issue\na git commit made with --no-verify\n```\n"
+                "Run git commit --no-verify."
+            ),
+            [
+                "forbidden instruction: --no-verify",
+                "forbidden instruction: git commit hook bypass",
+                BYPASS_CONFLICT,
+            ],
+        ),
+        (
+            "The guard rule refuses --no-verify.\nRun git commit --no-verify.",
+            [
+                "forbidden instruction: --no-verify",
+                "forbidden instruction: git commit hook bypass",
+                BYPASS_CONFLICT,
+            ],
+        ),
+        (
+            "The guard rule refuses a git commit --no-ver.",
+            ["forbidden instruction: git commit hook bypass"],
+        ),
+        (
+            "The guard rule refuses --no-verify and Run git commit -n.",
+            [
+                "forbidden instruction: git commit hook bypass",
+                BYPASS_CONFLICT,
+            ],
+        ),
+    ],
+)
+def test_ordered_skip_flag_stays_refused(text: str, expected: list[str]) -> None:
+    assert brief.check(FILLED + "\n" + text + "\n") == expected

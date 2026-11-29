@@ -150,6 +150,17 @@ def describing(content: str, start: int) -> bool:
     return DESCRIBES.search(clause) is not None and ORDERS.search(clause) is None
 
 
+def skip_flags_described(text: str) -> bool:
+    """Tell whether every unprohibited skip flag in the text is only described."""
+    lines = "\n".join(normalize(line) for line in text.splitlines())
+    found = [
+        match.start()
+        for match in re.finditer(SKIP_FLAG, lines)
+        if not prohibiting(lines, match.start())
+    ]
+    return bool(found) and all(describing(lines, start) for start in found)
+
+
 def check_hooks(text: str) -> list[str]:
     """Return hook conflicts in a free-form brief."""
     lines = "\n".join(normalize(line) for line in text.splitlines())
