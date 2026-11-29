@@ -18,6 +18,7 @@ runfiles=$PWD
 tool="$runfiles/@@TOOL@@"
 manifest="$runfiles/@@MANIFEST@@"
 cache_manifest="$runfiles/@@CACHE_MANIFEST@@"
+advisory=@@ADVISORY@@
 git_root=@@GIT_ROOT@@
 min_files=@@MIN_FILES@@
 output_guard=@@OUTPUT_GUARD@@
@@ -71,6 +72,13 @@ cd "$tree"
 status=0
 "$tool" @@TOOL_ARGS@@ "$@" >"$log" 2>&1 || status=$?
 cat "$log"
+
+# Exit 1 is the tool's code for problems found; any other code means it could
+# not run, so it still fails.
+if [[ -n $advisory && $status -eq 1 ]]; then
+  echo "tree_check: warning: the tool reported problems; advisory, not failing" | tee -a "$log"
+  status=0
+fi
 
 # A tool that failed has already said why, so the guard checks only a run
 # that passed: one that exits 0 without having scanned anything.

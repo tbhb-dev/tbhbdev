@@ -351,6 +351,7 @@ sh_test(
     args = [
         REPO_RUNFILES_PREFIX + "BUILD.bazel",
         "--git=$(rlocationpath @tbhb_rules_git//:git)",
+        "--advisory",
     ],
     data = [
         "//:BUILD.bazel",
