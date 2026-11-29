@@ -316,17 +316,6 @@ def test_disabled_host_refuses_without_probing(
     assert not metadata.metadata_path("sample").exists()
 
 
-@pytest.fixture
-def stop_switch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    config = tmp_path / "xdg-config" / "tbhbdev"
-    config.mkdir(parents=True)
-    state = tmp_path / "operator-state"
-    state.mkdir()
-    (config / "config.toml").write_text(f'[operator]\nstate_dir = "{state}"\n')
-    monkeypatch.setenv("XDG_CONFIG_HOME", str(config.parent))
-    return state / "factory.stopped"
-
-
 def test_launch_refuses_while_the_stop_switch_exists(
     brief: Path,
     stop_switch: Path,

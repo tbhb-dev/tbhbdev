@@ -157,6 +157,17 @@ def isolated_home(
     return home
 
 
+@pytest.fixture
+def stop_switch(tmp_path: Path, isolated_home: Path) -> Path:
+    """Configure an operator state directory and return its stop switch path."""
+    config = isolated_home / ".xdg-config" / "tbhbdev"
+    config.mkdir(parents=True)
+    state = tmp_path / "operator-state"
+    state.mkdir()
+    (config / "config.toml").write_text(f'[operator]\nstate_dir = "{state}"\n')
+    return state / "factory.stopped"
+
+
 @pytest.fixture(autouse=True)
 def no_operator_credentials(
     tmp_path: Path,
