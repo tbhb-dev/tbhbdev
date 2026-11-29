@@ -1,0 +1,123 @@
+---
+- name: sweep-schedule | Check the sweep interval
+  ansible.builtin.assert:
+    that:
+      - >-
+        agent_account_sweep_interval_minutes is integer
+        and agent_account_sweep_interval_minutes is not boolean
+        and agent_account_sweep_interval_minutes > 0
+    fail_msg: agent_account_sweep_interval_minutes must be a positive integer
+    quiet: true
+
+- name: sweep-schedule | Create the tbhbdev state directories
+  ansible.builtin.file:
+    path: "{{ agent_account_home }}/{{ item }}"
+    state: directory
+    owner: '24368'
+    group: "{{ '24368' if agent_account_primary_group == 'agent' else '33835' }}"
+    mode: '0700'
+    follow: false
+  loop: [.local, .local/state, .local/state/tbhbdev]
+
+- name: sweep-schedule | Install the Linux sweep units
+  when: ansible_facts.system == 'Linux'
+  block:
+    - name: sweep-schedule | Create the Linux systemd user unit directories
+      ansible.builtin.file:
+        path: "{{ agent_account_home }}/{{ item }}"
+        state: directory
+        owner: '24368'
+        group: '24368'
+        mode: '0700'
+        follow: false
+      loop: [.config, .config/systemd, .config/systemd/user]
+
+    - name: sweep-schedule | Install the Linux sweep user units
+      ansible.builtin.template:
+        src: "{{ item }}.j2"
+        dest: "{{ agent_account_home }}/.config/systemd/user/{{ item }}"
+        owner: '24368'
+        group: '24368'
+        mode: '0644'
+      loop: [agent-sweep.service, agent-sweep.timer]
+      notify: Reload the agent sweep timer
+
+    - name: sweep-schedule | Enable lingering for agent
+      ansible.builtin.command:
+        argv: [loginctl, enable-linger, agent]
+        creates: /var/lib/systemd/linger/agent
+
+    - name: sweep-schedule | Start the agent user manager
+      ansible.builtin.systemd_service:
+        name: user@24368.service
+        state: started
+      when: not ansible_check_mode
+
+- name: sweep-schedule | Load the changed sweep units
+  ansible.builtin.meta: flush_handlers
+
+- name: sweep-schedule | Enable the Linux sweep timer
+  when: ansible_facts.system == 'Linux'
+  block:
+    - name: sweep-schedule | Enable and start the sweep timer
+      become: true
+      become_user: agent
+      environment:
+        XDG_RUNTIME_DIR: /run/user/24368
+      ansible.builtin.systemd_service:
+        name: agent-sweep.timer
+        scope: user
+        enabled: true
+        state: started
+      when: not ansible_check_mode
+
+- name: sweep-schedule | Install the macOS sweep launch daemon
+  ansible.builtin.include_tasks: "{{ role_path }}/../../tasks/launch-daemon.yml"
+  vars:
+    launch_daemon_label: dev.tbhb.agent.sweep
+    launch_daemon_source: "{{ role_path }}/templates/dev.tbhb.agent.sweep.plist.j2"
+  when: ansible_facts.system == 'Darwin'
+
+# Replace hand-copied or legacy agent-run-cleanup cron lines without touching
+# unrelated entries or failing when crontab is absent.
+- name: sweep-schedule | Read the agent crontab
+  ansible.builtin.command:
+    argv:
+      - python3
+      - -c
+      - >-
+          import shutil, subprocess, sys;
+          crontab = shutil.which('crontab');
+          sys.exit(0) if crontab is None else None;
+          res = subprocess.run([crontab, '-u', 'agent', '-l'], capture_output=True, text=True);
+          sys.stdout.write(res.stdout) if res.returncode == 0 else None
+  register: agent_account_crontab
+  check_mode: false
+  changed_when: false
+
+- name: sweep-schedule | Report planned legacy agent-run-cleanup cron removal
+  ansible.builtin.debug:
+    msg: Would remove legacy agent-run-cleanup cron line(s) for agent.
+  changed_when: true
+  when:
+    - ansible_check_mode
+    - "'agent-run-cleanup' in agent_account_crontab.stdout"
+
+- name: sweep-schedule | Remove legacy agent-run-cleanup cron lines
+  ansible.builtin.command:
+    argv:
+      - python3
+      - -c
+      - |
+          import shutil, subprocess, sys
+          crontab = shutil.which('crontab')
+          if crontab is None:
+              sys.exit(0)
+          kept = [line for line in sys.stdin.read().splitlines() if 'agent-run-cleanup' not in line]
+          if any(line.strip() for line in kept):
+              subprocess.run([crontab, '-u', 'agent', '-'], input='\n'.join(kept) + '\n', text=True, check=True)
+          else:
+              subprocess.run([crontab, '-u', 'agent', '-r'], check=True)
+    stdin: "{{ agent_account_crontab.stdout }}"
+  changed_when: true
+  when: "'agent-run-cleanup' in agent_account_crontab.stdout"

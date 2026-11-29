@@ -1,7 +1,5 @@
 """Hook shim detection and Bazel outcomes without running Bazel."""
 
-from __future__ import annotations
-
 import re
 import subprocess
 from typing import TYPE_CHECKING

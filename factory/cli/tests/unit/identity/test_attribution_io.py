@@ -3,8 +3,6 @@
 
 """Tests for identity attribution."""
 
-from __future__ import annotations
-
 lazy from pathlib import Path
 
 import pytest

@@ -1,7 +1,5 @@
 """Exercise remote run claims, sessions, status, and logs."""
 
-from __future__ import annotations
-
 import os
 import shlex
 import subprocess

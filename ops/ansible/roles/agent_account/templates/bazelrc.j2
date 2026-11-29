@@ -15,3 +15,9 @@ common --noremote_upload_local_results
 common --remote_timeout=120
 common --remote_retries=3
 {% endif %}
+{% if (agent_account_bazel_memory_mb | default('', true) | string) and (agent_account_bazel_jobs | default('', true) | string) %}
+# BEGIN host-memory-limits (managed by Ansible): this host only; later lines win over the quarter-of-host lines above
+build --local_resources=memory={{ agent_account_bazel_memory_mb }}
+build --jobs={{ agent_account_bazel_jobs }}
+# END host-memory-limits
+{% endif %}

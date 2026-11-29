@@ -77,6 +77,16 @@ TICKED_REBASE_LINE = REBASE_LINE.replace("- [ ]", "- [x]")
 TICKED_REBASE_BODY = REBASE_BODY.replace(REBASE_LINE, TICKED_REBASE_LINE)
 
 
+# The line as Renovate writes it, with one leading space.
+INDENTED_REBASE_LINE = f" {REBASE_LINE}"
+
+
+INDENTED_TICKED_REBASE_LINE = f" {TICKED_REBASE_LINE}"
+
+
+INDENTED_REBASE_BODY = REBASE_BODY.replace(REBASE_LINE, INDENTED_REBASE_LINE)
+
+
 def replace_once(text: str, old: str, new: str) -> str:
     assert old in text
     return text.replace(old, new, 1)

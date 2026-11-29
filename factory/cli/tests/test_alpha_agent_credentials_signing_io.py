@@ -1,7 +1,5 @@
 """SSH signing key validation and disposable signing agent lifecycle."""
 
-from __future__ import annotations
-
 import dataclasses
 import os
 import signal

@@ -1,7 +1,5 @@
 """Repo resolution is a table over literal arguments, with no file touched."""
 
-from __future__ import annotations
-
 from pathlib import PurePosixPath
 
 import pytest
