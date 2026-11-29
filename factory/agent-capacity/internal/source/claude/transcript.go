@@ -49,7 +49,7 @@ func (transcriptFiles) Open(name string) (fs.File, error) {
 
 // RegisterTranscripts returns no source without explicit transcript paths. An account that is an absolute path names
 // a login file: each read takes the label from the alias that file holds, so a login switch changes the label.
-// In login file mode, the source reports only events and tokens dated at or after the file's last change.
+// In login file mode, the source skips rate-limit events and token usage from before the file's last change.
 func RegisterTranscripts(paths, account string) (capacity.Registry, error) {
 	if paths == "" {
 		return nil, nil
@@ -95,7 +95,8 @@ func (s TranscriptSource) Read(ctx context.Context, now time.Time) ([]capacity.R
 	return s.withTokens(now, latest), nil
 }
 
-// readLogin returns the login file's alias and modification time. An unreadable or invalid file yields an invalid reading.
+// readLogin returns the login file's alias and modification time.
+// An unreadable or invalid file yields an invalid reading.
 func readLogin(files fs.FS, name string) (string, time.Time, error) {
 	file, err := files.Open(name)
 	if err != nil {

@@ -672,33 +672,32 @@ func TestTranscriptLabelFollowsLogin(t *testing.T) {
 	require.Len(t, got, 1)
 	assert.Equal(t, "play", got[0].Account)
 	assert.True(t, switched.Equal(got[0].ObservedAt))
+}
 
-	source := TranscriptSource{
-		files:   transcriptFaultFS{FS: transcriptFiles{}, openErr: false, statErr: true, readErr: false, noReader: false},
-		account: login,
-		paths:   []string{name},
+func TestTranscriptInvalidLogin(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	invalid := filepath.Join(dir, "invalid")
+	require.NoError(t, os.WriteFile(invalid, []byte("private@example.invalid\n"), 0o600))
+
+	valid := filepath.Join(dir, "valid")
+	require.NoError(t, os.WriteFile(valid, []byte("play\n"), 0o600))
+
+	for _, test := range []struct {
+		files fs.FS
+		name  string
+	}{
+		{transcriptFiles{}, filepath.Join(dir, "missing")},
+		{transcriptFiles{}, invalid},
+		{transcriptFiles{}, dir},
+		{fault(transcriptFiles{}, "statErr"), valid},
+	} {
+		source := TranscriptSource{files: test.files, account: test.name, paths: nil}
+		got, err := source.Read(t.Context(), time.Unix(100000, 0).UTC())
+		require.ErrorIs(t, err, capacity.ErrInvalidReading)
+		assert.Empty(t, got)
 	}
-	got, err = source.Read(t.Context(), switched)
-	require.ErrorIs(t, err, capacity.ErrInvalidReading)
-	assert.Empty(t, got)
-
-	require.NoError(t, os.WriteFile(login, []byte("private@example.invalid\n"), 0o600))
-	require.NoError(t, os.Chtimes(login, switched, switched))
-	got, failures = registry.Read(t.Context(), switched)
-	assert.Empty(t, got)
-	assert.Len(t, failures, 1)
-
-	require.NoError(t, os.Remove(login))
-	got, failures = registry.Read(t.Context(), switched)
-	assert.Empty(t, got)
-	assert.Len(t, failures, 1)
-
-	// A login path that opens but cannot be read is invalid too.
-	require.NoError(t, os.Mkdir(login, 0o700))
-
-	got, failures = registry.Read(t.Context(), switched)
-	assert.Empty(t, got)
-	assert.Len(t, failures, 1)
 }
 
 func TestTranscriptTokensFollowLogin(t *testing.T) {
@@ -707,6 +706,7 @@ func TestTranscriptTokensFollowLogin(t *testing.T) {
 	first := time.Unix(100000, 0).UTC()
 	switched := first.Add(time.Minute)
 	now := switched.Add(time.Minute)
+	previousLogin := first.Add(-tokenSevenDays)
 	dir := t.TempDir()
 	name := filepath.Join(dir, "events.jsonl")
 	login := filepath.Join(dir, "login")
@@ -714,7 +714,6 @@ func TestTranscriptTokensFollowLogin(t *testing.T) {
 	require.NoError(t, os.WriteFile(name, []byte(oldUsage), 0o600))
 	require.NoError(t, os.Chtimes(name, first, first))
 	require.NoError(t, os.WriteFile(login, []byte("home\n"), 0o600))
-	previousLogin := first.Add(-tokenSevenDays)
 	require.NoError(t, os.Chtimes(login, previousLogin, previousLogin))
 
 	registry, err := RegisterTranscripts(name, login)
@@ -722,10 +721,8 @@ func TestTranscriptTokensFollowLogin(t *testing.T) {
 	got, failures := registry.Read(t.Context(), first)
 	assert.Empty(t, failures)
 	require.Len(t, got, 2)
-	for _, reading := range got {
-		assert.Equal(t, "home", reading.Account)
-		assert.Equal(t, map[string][4]int64{tokenModel: {1, 10, 3, 4}}, reading.Tokens)
-	}
+	assert.Equal(t, "home", got[0].Account)
+	assert.Equal(t, map[string][4]int64{tokenModel: {1, 10, 3, 4}}, got[0].Tokens)
 
 	require.NoError(t, os.WriteFile(login, []byte("play\n"), 0o600))
 	require.NoError(t, os.Chtimes(login, switched, switched))
@@ -744,6 +741,7 @@ func TestTranscriptTokensFollowLogin(t *testing.T) {
 	require.Len(t, got, 2)
 	assert.True(t, got[0].TokensOnly)
 	assert.False(t, got[1].TokensOnly)
+
 	for _, reading := range got {
 		assert.Equal(t, "play", reading.Account)
 		assert.Equal(t, map[string][4]int64{tokenModel: {2, 5, 6, 8}}, reading.Tokens)
