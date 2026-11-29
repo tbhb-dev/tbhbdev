@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from argparse import Namespace
 from typing import TYPE_CHECKING
 from unittest.mock import Mock
 
@@ -17,6 +18,8 @@ from tbhbdev.alpha.agent.decisions.run_state import Group
 from tbhbdev.alpha.agent.driver import dispatch, metadata
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from agent_driver_example import Remote
 
     from tbhbdev.alpha.agent.model import Host
@@ -343,3 +346,31 @@ def test_heal_verb_syncs_reports_failures_and_rejects_unknown_host(
         f"example-macos: before {new}",
         f"example-macos: after {new}",
     ]
+
+
+def test_exec_refuses_while_the_stop_switch_exists(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    config = tmp_path / "xdg-config" / "tbhbdev"
+    config.mkdir(parents=True)
+    state = tmp_path / "operator-state"
+    state.mkdir()
+    (config / "config.toml").write_text(f'[operator]\nstate_dir = "{state}"\n')
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(config.parent))
+    attributes = Mock()
+    monkeypatch.setattr(dispatch.telemetry, "attributes", attributes)
+    ran = Mock(return_value=0)
+    monkeypatch.setattr(dispatch, "execute", ran)
+    args = Namespace(verb="exec")
+    (state / "factory.stopped").touch()
+    assert dispatch.dispatch(CONFIG, args) == 1
+    assert "the factory is stopped" in capsys.readouterr().err
+    attributes.assert_called_once_with(
+        **{"tbhb.agent.outcome": "refused", "tbhb.agent.reason": "factory-stopped"}
+    )
+    ran.assert_not_called()
+    (state / "factory.stopped").unlink()
+    assert dispatch.dispatch(CONFIG, args) == 0
+    ran.assert_called_once()

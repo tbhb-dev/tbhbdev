@@ -8,6 +8,7 @@ import shlex
 import socket
 from importlib import metadata as pkg
 from typing import TYPE_CHECKING, NoReturn
+from unittest.mock import Mock
 
 import pytest
 from agent_example import LINUX, settings
@@ -313,3 +314,49 @@ def test_disabled_host_refuses_without_probing(
     with pytest.raises(Invalid, match="max_concurrent_runs is 0"):
         command.main(launch_argv(brief), PROG)
     assert not metadata.metadata_path("sample").exists()
+
+
+@pytest.fixture
+def stop_switch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    config = tmp_path / "xdg-config" / "tbhbdev"
+    config.mkdir(parents=True)
+    state = tmp_path / "operator-state"
+    state.mkdir()
+    (config / "config.toml").write_text(f'[operator]\nstate_dir = "{state}"\n')
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(config.parent))
+    return state / "factory.stopped"
+
+
+def test_launch_refuses_while_the_stop_switch_exists(
+    brief: Path,
+    stop_switch: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    stop_switch.touch()
+    tags: dict[str, object] = {}
+    monkeypatch.setattr(telemetry, "attributes", tags.update)
+    monkeypatch.setattr(transport, "shell", forbid)
+    monkeypatch.setattr(ship, "send", forbid)
+    monkeypatch.setattr(transport, "call", forbid)
+    assert command.main(launch_argv(brief), PROG) == 1
+    err = capsys.readouterr().err
+    assert f"the factory is stopped: remove {stop_switch}" in err
+    assert tags == {
+        "tbhb.agent.outcome": "refused",
+        "tbhb.agent.reason": "factory-stopped",
+    }
+    assert not metadata.metadata_path("sample").exists()
+
+
+def test_launch_starts_once_the_stop_switch_is_removed(
+    brief: Path, stop_switch: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    stop_switch.touch()
+    execute = Mock(return_value=0)
+    monkeypatch.setattr(command, "_execute", execute)
+    assert command.main(launch_argv(brief), PROG) == 1
+    execute.assert_not_called()
+    stop_switch.unlink()
+    assert command.main(launch_argv(brief), PROG) == 0
+    execute.assert_called_once()

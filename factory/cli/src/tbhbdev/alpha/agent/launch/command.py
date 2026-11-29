@@ -13,7 +13,14 @@ from pathlib import Path
 from tbhbdev import telemetry, userconfig
 from tbhbdev.alpha.agent import cli_bundle, settings, transport
 from tbhbdev.alpha.agent.decisions import host_names, request
-from tbhbdev.alpha.agent.driver import arguments, hosts, metadata, reviews, startup
+from tbhbdev.alpha.agent.driver import (
+    arguments,
+    dispatch,
+    hosts,
+    metadata,
+    reviews,
+    startup,
+)
 from tbhbdev.alpha.agent.driver import launch as driver_launch
 from tbhbdev.alpha.agent.driver.decisions import prompt as brief
 from tbhbdev.alpha.agent.driver.decisions.output import sandbox
@@ -116,8 +123,12 @@ def main(argv: list[str], prog: str) -> int:
     except SystemExit as exc:
         return int(exc.code or 0)
     try:
-        result = _execute(args)
+        stopped = dispatch.refuse_while_stopped()
+        result = _execute(args) if stopped is None else stopped
     except _REFUSALS as exc:
         raise Invalid(str(exc)) from exc
-    telemetry.attributes(**{"tbhb.agent.outcome": "ok" if result == 0 else "failed"})
+    if stopped is None:
+        telemetry.attributes(
+            **{"tbhb.agent.outcome": "ok" if result == 0 else "failed"}
+        )
     return result

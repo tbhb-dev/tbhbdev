@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import sys
+from pathlib import Path
 from typing import TYPE_CHECKING
 
-from tbhbdev import telemetry
+from tbhbdev import telemetry, userconfig
 from tbhbdev.alpha.agent import runfiles, transport
 from tbhbdev.alpha.agent.driver import lifecycle as life
 from tbhbdev.alpha.agent.driver import metadata, version_heal
@@ -21,12 +23,38 @@ if TYPE_CHECKING:
 
     from tbhbdev.alpha.agent.model import Settings
 
+SWITCH = "factory.stopped"
+
+
+def refuse_while_stopped() -> int | None:
+    """Return 1 and mark the span refused while the operator stop switch exists.
+
+    The switch is `factory.stopped` in the `[operator] state_dir` folder of the
+    user config. Without that key there is no switch to find. The file is
+    looked up on every call, so removing it lets the next launch start.
+    """
+    folder = userconfig.optional_string("operator", "state_dir")
+    switch = None if folder is None else Path(folder) / SWITCH
+    if switch is None or not switch.exists():
+        return None
+    telemetry.attributes(
+        **{"tbhb.agent.outcome": "refused", "tbhb.agent.reason": "factory-stopped"}
+    )
+    print(
+        f"the factory is stopped: remove {switch} to start runs again",
+        file=sys.stderr,
+    )
+    return 1
+
 
 def dispatch(settings: Settings, args: argparse.Namespace) -> int:
     version_heal.reset()
     if args.verb == "heal":
         return version_heal.heal_hosts(settings, args.hosts)
     if args.verb == "exec":
+        stopped = refuse_while_stopped()
+        if stopped is not None:
+            return stopped
         result = execute(settings, args)
         outcomes = {
             0: {"tbhb.agent.outcome": "ok"},

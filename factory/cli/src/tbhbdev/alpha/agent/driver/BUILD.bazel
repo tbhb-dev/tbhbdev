@@ -46,6 +46,7 @@ cli_py_library(
         ":steering",
         ":version_heal",
         "//factory/cli/src/tbhbdev:telemetry",
+        "//factory/cli/src/tbhbdev:userconfig",
         "//factory/cli/src/tbhbdev/alpha/agent:model",
         "//factory/cli/src/tbhbdev/alpha/agent:runfiles",
         "//factory/cli/src/tbhbdev/alpha/agent:transport",
