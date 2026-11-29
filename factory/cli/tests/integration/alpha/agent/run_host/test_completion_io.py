@@ -360,6 +360,32 @@ def test_normal_or_signal_exit_omits_error_tail(tmp_path: Path, rc: int) -> None
     assert "error_tail" not in end_row(run)
 
 
+QUOTA_LOG = (
+    "error: Individual quota reached, Resets in 15m\n"
+    'AGY_ERROR RESOURCE_EXHAUSTED (code 429) {"retryable":true}\n'
+    "harness exited 3\n"
+    "fault publication: nothing to publish\n"
+)
+
+
+def test_quota_error_at_the_end_of_the_log_ends_the_run_for_quota(
+    tmp_path: Path,
+) -> None:
+    run = make_run(tmp_path)
+    run.files.write("log", QUOTA_LOG)
+    assert host_completion.finish(run, None, None, 3) == 3
+    row = end_row(run)
+    assert row["exit_code"] == 3
+    assert row["end_reason"] == "quota"
+
+
+def test_other_harness_failure_has_no_end_reason(tmp_path: Path) -> None:
+    run = make_run(tmp_path)
+    run.files.write("log", "harness line 1\nharness exited 3\n")
+    assert host_completion.finish(run, None, None, 3) == 3
+    assert "end_reason" not in end_row(run)
+
+
 def test_error_tail_truncates_long_lines_to_300_chars(tmp_path: Path) -> None:
     run = make_run(tmp_path)
     run.files.write("log", "x" * 500 + "\n")
