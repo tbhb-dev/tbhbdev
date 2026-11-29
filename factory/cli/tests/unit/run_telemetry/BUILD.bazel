@@ -33,3 +33,25 @@ cli_py_test(
         "@cli_pip//pytest",
     ],
 )
+
+cli_py_test(
+    name = "test_refusals",
+    srcs = ["test_refusals.py"],
+    imports = ["../.."],
+    pyi_deps = ["@cli_pip//pytest"],
+    deps = [
+        "//factory/cli/src/tbhbdev/run_telemetry:refusals",
+        "//factory/cli/tests:conftest",
+    ],
+)
+
+cli_py_test(
+    name = "test_tool_calls",
+    srcs = ["test_tool_calls.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/run_telemetry:tool_calls",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)

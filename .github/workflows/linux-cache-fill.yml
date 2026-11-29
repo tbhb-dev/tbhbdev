@@ -1,0 +1,56 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+name: linux-cache-fill
+
+# Fills the Bazel remote cache with Linux results for every target. Affected-
+# target CI and `--build_tests_only` leave some of `//...` unbuilt, such as
+# binary links that hosts build often. Only a push to main gets the main
+# token, so only this trigger writes the namespace that agent hosts read. It
+# is not a required check and the ci workflow's `conclusion` job does not
+# wait for it. To revert, delete this file.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  linux:
+    name: linux cache fill
+    runs-on: ubuntu-26.04
+    timeout-minutes: 40
+    # The `cache` environment holds BAZEL_CACHE_TOKEN, the main token.
+    environment: cache
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Set up Bazel for CI
+        uses: ./.github/actions/setup-bazel-ci
+        with:
+          disk-cache: "false"
+          cache-save: "false"
+
+      - name: Use the remote cache
+        uses: tbhb-dev/bazel-r2-cache/.github/actions/remote-cache@bdd7e71f0281998f10a52f253bcf4b9ec81396e8  # main
+        with:
+          main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
+
+      - name: Build
+        shell: bash
+        run: bazel build --config=ci //...
+
+      - name: Test
+        shell: bash
+        run: bazel test --config=ci --build_tests_only //...

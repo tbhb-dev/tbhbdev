@@ -382,3 +382,71 @@ def test_shell_tool_selection(
     assert bool(invoke(monkeypatch, capsys, payload)) == (
         tool in {"Bash", "shell", "run_command"}
     )
+
+
+def record_tools(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    sent: list[str] = []
+
+    def stub(_rule: str, tool: str) -> None:
+        sent.append(tool)
+
+    monkeypatch.setattr("tbhbdev.guard.payload.send_refusal", stub)
+    return sent
+
+
+@pytest.mark.parametrize(
+    ("payload", "name"),
+    [
+        ({"tool_name": "Bash", "tool_input": {"command": "op read x"}}, "Bash"),
+        (
+            {
+                "tool_name": "Write",
+                "tool_input": {
+                    "file_path": "/nonexistent/x.sh",
+                    "content": "op read x",
+                },
+            },
+            "Write",
+        ),
+    ],
+)
+def test_refusal_record_names_the_tool(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    payload: dict[str, object],
+    name: str,
+) -> None:
+    sent = record_tools(monkeypatch)
+    assert "permissionDecision" in invoke(monkeypatch, capsys, payload)
+    assert sent == [name]
+
+
+def test_refusal_record_without_a_readable_tool_is_unknown(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    sent = record_tools(monkeypatch)
+
+    def unreadable() -> Never:
+        raise ValueError
+
+    def found(self: guard.Check, _calls: Iterator[list[str]]) -> set[str]:
+        self.found = "op read x"
+        raise ValueError
+
+    monkeypatch.setattr(guard, "read_hook_stdin", unreadable)
+    assert guard.main() == 0
+    assert sent == []
+
+    def writes_one(_data: object) -> list[tuple[str, str, str]]:
+        return [("x.sh", "", "op read x")]
+
+    def file_calls_one(*_args: str) -> Iterator[list[str]]:
+        return iter([["op"]])
+
+    monkeypatch.setattr(guard, "read_hook_stdin", lambda: {"tool_input": {}})
+    monkeypatch.setattr(guard, "writes", writes_one)
+    monkeypatch.setattr(guard, "file_calls", file_calls_one)
+    monkeypatch.setattr(guard.Check, "offenders", found)
+    assert guard.main() == 0
+    assert "permissionDecision" in capsys.readouterr().out
+    assert sent == ["unknown"]

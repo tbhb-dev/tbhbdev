@@ -579,3 +579,163 @@ func TestFailedRecordWarningsRateLimited(t *testing.T) {
 		}
 	})
 }
+
+func heldQueue() *memQueue {
+	return &memQueue{
+		entries: []store.Entry{
+			{Delivery: "d1", Event: pullRequestEvent, Body: []byte("ok-1"), Seq: 1},
+			{Delivery: "d2", Event: pullRequestEvent, Body: []byte("ok-2"), Seq: 2},
+		},
+	}
+}
+
+func heldWorker(queue worker.Queue, records *int) *worker.Worker {
+	consumer := worker.New(queue, countRecords(records), slog.New(slog.DiscardHandler))
+	consumer.HoldUntilExported()
+
+	return consumer
+}
+
+func TestCrashBeforeExportKeepsEntries(t *testing.T) {
+	t.Parallel()
+
+	queue := heldQueue()
+
+	var records int
+
+	consumer := heldWorker(queue, &records)
+
+	err := consumer.Pass(t.Context())
+	if err != nil {
+		t.Fatalf("Pass: %v", err)
+	}
+
+	// A crash here drops the worker and its counters. The store keeps both entries.
+	if records != 2 || len(queue.entries) != 2 {
+		t.Fatalf("records = %d, queued = %d, want 2 and 2", records, len(queue.entries))
+	}
+
+	// The next pass in the same process does not count the held entries twice.
+	err = consumer.Pass(t.Context())
+	if err != nil || records != 2 {
+		t.Fatalf("second Pass: err = %v, records = %d, want nil and 2", err, records)
+	}
+
+	// A restarted worker records them again from the store.
+	var restarted int
+
+	err = heldWorker(queue, &restarted).Pass(t.Context())
+	if err != nil || restarted != 2 {
+		t.Fatalf("restart Pass: err = %v, records = %d, want nil and 2", err, restarted)
+	}
+}
+
+func TestBadEndpointKeepsEntriesUntilExport(t *testing.T) {
+	t.Parallel()
+
+	queue := heldQueue()
+
+	var records int
+
+	consumer := heldWorker(queue, &records)
+
+	err := consumer.Pass(t.Context())
+	if err != nil {
+		t.Fatalf("Pass: %v", err)
+	}
+
+	// An export that fails never calls Exported, so the entries stay queued.
+	if got := consumer.Collect(); got != 2 || len(queue.entries) != 2 {
+		t.Fatalf("collected = %d, queued = %d, want 2 and 2", got, len(queue.entries))
+	}
+
+	// The next export succeeds and covers what the failed one did.
+	consumer.Collect()
+	consumer.Exported()
+
+	if len(queue.entries) != 0 {
+		t.Fatalf("queued after export = %+v, want none", queue.entries)
+	}
+}
+
+func TestExportKeepsEntriesRecordedAfterCollection(t *testing.T) {
+	t.Parallel()
+
+	queue := heldQueue()
+	late := queue.entries[1]
+	queue.entries = queue.entries[:1]
+
+	var records int
+
+	consumer := heldWorker(queue, &records)
+
+	err := consumer.Pass(t.Context())
+	if err != nil {
+		t.Fatalf("Pass: %v", err)
+	}
+
+	consumer.Collect()
+
+	queue.entries = append(queue.entries, late)
+
+	err = consumer.Pass(t.Context())
+	if err != nil {
+		t.Fatalf("Pass: %v", err)
+	}
+
+	consumer.Exported()
+
+	if len(queue.entries) != 1 || queue.entries[0].Seq != late.Seq {
+		t.Fatalf("queued after export = %+v, want only seq %d", queue.entries, late.Seq)
+	}
+}
+
+// exportingQueue runs a hook after it copies a batch, as an export on the
+// exporter goroutine can between the copy and the worker reading the batch.
+type exportingQueue struct {
+	afterCopy func()
+	queue     *memQueue
+}
+
+func (q *exportingQueue) Remove(seq uint64) error { return q.queue.Remove(seq) }
+
+func (q *exportingQueue) Pending(limit int) ([]store.Entry, error) {
+	entries, err := q.queue.Pending(limit)
+	if q.afterCopy != nil {
+		hook := q.afterCopy
+		q.afterCopy = nil
+
+		hook()
+	}
+
+	return entries, err
+}
+
+func TestExportDuringPollDoesNotCountTwice(t *testing.T) {
+	t.Parallel()
+
+	queue := &exportingQueue{afterCopy: nil, queue: heldQueue()}
+
+	var records int
+
+	consumer := heldWorker(queue, &records)
+
+	err := consumer.Pass(t.Context())
+	if err != nil || records != 2 {
+		t.Fatalf("first Pass: err = %v, records = %d, want nil and 2", err, records)
+	}
+
+	// The next poll copies both entries, then an export removes them.
+	queue.afterCopy = func() {
+		consumer.Collect()
+		consumer.Exported()
+	}
+
+	err = consumer.Pass(t.Context())
+	if err != nil || records != 2 || len(queue.queue.entries) != 0 {
+		t.Fatalf(
+			"second Pass: err = %v, records = %d, queued = %d, want nil, 2 and 0",
+			err, records, len(queue.queue.entries),
+		)
+	}
+}

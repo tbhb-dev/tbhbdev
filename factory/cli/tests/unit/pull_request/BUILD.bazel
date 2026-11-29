@@ -111,10 +111,8 @@ cli_py_test(
     srcs = ["test_branch_rules.py"],
     imports = ["../.."],
     deps = [
-        ":pr_draft_samples",
         "//factory/cli/src/tbhbdev/pull_request:branch_rules",
         "//factory/cli/tests:conftest",
-        "@cli_pip//pytest",
     ],
 )
 

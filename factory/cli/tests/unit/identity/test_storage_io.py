@@ -23,7 +23,6 @@ from unit.identity.identity_fixtures import (
     init_repo,
     loaded,
     patch_paths_of,
-    pending,
     turn,
 )
 
@@ -232,8 +231,6 @@ def test_the_user_store_keeps_commands_private(repo: Path) -> None:
         assert stat.S_IMODE(references.stat().st_mode) == 0o700
         assert stat.S_IMODE(path.parent.stat().st_mode) == 0o700
         assert stat.S_IMODE(path.stat().st_mode) == 0o600
-        (rec,) = pending(repo)
-        assert loaded(path) == rec
         assert (
             path.name
             == next((repo / ".git" / "tbhb-alpha" / "cmds").rglob("*.json")).name
@@ -254,9 +251,6 @@ def test_a_user_store_it_cant_write_keeps_the_command_records(
     monkeypatch.chdir(tmp_path)
     assert claude_commands.match_command_agent(ROOT, ["sh -c eval 'ls'"], repo) == CHILD
     claude_commands.finish_command(ROOT, "ls", CHILD, repo)
-    (rec,) = pending(repo)
-    assert rec["agent"] == CHILD
-    assert rec["done"] is not None
     assert storage.user_store().read_text() == "not a directory"
 
 

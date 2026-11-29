@@ -104,6 +104,7 @@ cli_py_test(
     name = "test_telemetry",
     srcs = ["test_telemetry.py"],
     imports = ["../../../.."],
+    tags = ["io"],
     deps = [
         "//factory/cli/src/tbhbdev/alpha/agent:model",
         "//factory/cli/src/tbhbdev/alpha/agent/run_host:telemetry",

@@ -1,7 +1,8 @@
 ---
 # Root installs the packages and the KVM setting, stages the bridge in
 # netplan, and defines the libvirt network on it. The network is applied
-# only when kvm_host_apply_network says so.
+# only when kvm_host_apply_network says so. With kvm_host_bridge false the
+# role leaves the bridge, netplan and the libvirt network alone.
 
 - name: Check the port's MAC address
   ansible.builtin.assert:
@@ -12,6 +13,7 @@
       {{ kvm_host_bridge_port }} is missing from the host's facts or has no MAC address, and the bridge
       must take over the port's MAC so its DHCP reservation still matches
     quiet: true
+  when: kvm_host_bridge is string
 
 - name: Install the KVM and libvirt packages
   ansible.builtin.apt:
@@ -38,6 +40,7 @@
 
 - name: Stage the lab bridge
   ansible.builtin.include_tasks: network.yml
+  when: kvm_host_bridge is string
 
 - name: Start libvirt and define its lab network
   ansible.builtin.include_tasks: libvirt.yml

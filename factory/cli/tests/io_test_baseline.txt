@@ -23,7 +23,6 @@ test_conftest
 test_content_vet
 test_cue_runtime
 test_gitleaks_check
-test_host
 test_secret
 test_secrets
 test_secrets_token
