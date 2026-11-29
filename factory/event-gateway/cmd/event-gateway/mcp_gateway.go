@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"os"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -26,10 +27,14 @@ import (
 const (
 	gatewayURLEnv        = "EVENT_GATEWAY_URL"
 	gatewayTokenEnv      = "EVENT_GATEWAY_TOKEN"
+	gatewayTokenFileEnv  = "EVENT_GATEWAY_TOKEN_FILE"
 	gatewayRetryMin      = time.Second
 	gatewayRetryMax      = 30 * time.Second
 	gatewayRetryFactor   = 2
 	gatewayDeliveryLimit = 1000
+	gatewayNoURL         = "EVENT_GATEWAY_URL is not set."
+	gatewayNoToken       = "Neither EVENT_GATEWAY_TOKEN nor EVENT_GATEWAY_TOKEN_FILE is set."
+	gatewayUnreadable    = "EVENT_GATEWAY_TOKEN_FILE cannot be read or is empty."
 )
 
 var (
@@ -38,15 +43,45 @@ var (
 	errGatewayRedial = errors.New("gateway subscriptions changed")
 )
 
+// gatewayCredentials holds the token variable, which wins, and the token file path.
+type gatewayCredentials struct {
+	token, file string
+}
+
+// read returns the token, or the reason there is none. The reason never carries the token.
+func (c gatewayCredentials) read() (token, reason string) {
+	if c.token != "" {
+		return c.token, ""
+	}
+
+	if c.file == "" {
+		return "", gatewayNoToken
+	}
+
+	data, err := os.ReadFile(c.file)
+	token = strings.TrimSpace(string(data))
+
+	if err != nil || token == "" {
+		return "", gatewayUnreadable
+	}
+
+	return token, ""
+}
+
 func startMCPGateway(
 	ctx context.Context, subscriptions *mcpSubscriptions, notifier *notifyingTransport, logger *slog.Logger,
 ) (*mcpGateway, func(context.Context, *mcp.InitializedRequest), func()) {
-	endpoint, token := os.Getenv(gatewayURLEnv), os.Getenv(gatewayTokenEnv)
-	if endpoint == "" || token == "" {
-		return nil, nil, func() {}
+	endpoint := os.Getenv(gatewayURLEnv)
+	credentials := gatewayCredentials{token: os.Getenv(gatewayTokenEnv), file: os.Getenv(gatewayTokenFileEnv)}
+	_, missing := credentials.read()
+
+	if endpoint == "" {
+		missing = gatewayNoURL
 	}
 
 	gateway := new(mcpGateway)
+	gateway.notConfigured, gateway.reason = missing != "", missing
+
 	ctx, cancel := context.WithCancel(ctx)
 
 	var worker sync.WaitGroup
@@ -59,7 +94,13 @@ func startMCPGateway(
 
 					return deliveryErr == nil
 				}
-				err := runMCPGateway(ctx, logger, endpoint, token, subscriptions, gateway, notify, waitGatewayRetry)
+				if missing != "" {
+					notify(gatewayNotConfigured(missing).channelEvent())
+
+					return
+				}
+
+				err := runMCPGateway(ctx, logger, endpoint, credentials, subscriptions, gateway, notify, waitGatewayRetry)
 				logger.DebugContext(ctx, "gateway client stopped", "failed", err != nil)
 			})
 		}, func() {
@@ -73,7 +114,8 @@ func startMCPGateway(
 func runMCPGateway(
 	ctx context.Context,
 	logger *slog.Logger,
-	endpoint, token string,
+	endpoint string,
+	credentials gatewayCredentials,
 	subscriptions *mcpSubscriptions,
 	gateway *mcpGateway,
 	notify func(channelEvent) bool,
@@ -82,7 +124,6 @@ func runMCPGateway(
 	warnInsecureGateway(ctx, logger, endpoint)
 
 	options := new(websocket.DialOptions)
-	options.HTTPHeader = http.Header{"Authorization": {"Bearer " + token}}
 	options.Subprotocols = []string{sessionProtocol}
 	//nolint:exhaustruct_v5 // Keep the default transport and reject redirects.
 	options.HTTPClient = &http.Client{
@@ -105,7 +146,17 @@ func runMCPGateway(
 	}
 
 	for ctx.Err() == nil {
-		err := runGatewayConnection(ctx, logger, endpoint, options, subscriptions, receive)
+
+		var err error
+
+		// Read the token on each connection so a rotated file takes effect.
+		token, missing := credentials.read()
+		if missing == "" {
+			options.HTTPHeader = http.Header{"Authorization": {"Bearer " + token}}
+			err = runGatewayConnection(ctx, logger, endpoint, options, subscriptions, receive)
+		} else {
+			gateway.setReason(missing)
+		}
 
 		select {
 		case <-ctx.Done():

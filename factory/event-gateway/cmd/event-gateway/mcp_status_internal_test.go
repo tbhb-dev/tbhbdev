@@ -10,6 +10,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -192,4 +193,47 @@ func TestMCPGatewayOutageAndReconnectNotice(t *testing.T) {
 	checkError(t, err)
 	checkEqual(t, duration > 0 && strings.Contains(reconnected.Text, view.LastOutage.Duration), true)
 	checkEqual(t, strings.Contains(reconnected.Text, view.LastOutage.Start), true)
+}
+
+//nolint:paralleltest // The gateway fixture sets process-wide environment variables.
+func TestMCPCheckDeliveryStatusMissingSettings(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), mcpTestTimeout)
+	defer cancel()
+
+	setMCPStateKeys(t, [3]string{})
+
+	tokenFile := filepath.Join(t.TempDir(), "token")
+	checkError(t, os.WriteFile(tokenFile, []byte(readFixture+"\n"), 0o600))
+
+	for _, test := range []struct{ name, url, token, file, reason string }{
+		{"endpoint", "", mcpFixture, "", "EVENT_GATEWAY_URL is not set."},
+		{"endpoint with file", "", "", tokenFile, "EVENT_GATEWAY_URL is not set."},
+		{
+			"token", "ws://example.invalid", "", "",
+			"Neither EVENT_GATEWAY_TOKEN nor EVENT_GATEWAY_TOKEN_FILE is set.",
+		},
+		{
+			"file", "ws://example.invalid", "", filepath.Join(t.TempDir(), "missing"),
+			"EVENT_GATEWAY_TOKEN_FILE cannot be read or is empty.",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Setenv(gatewayURLEnv, test.url)
+			t.Setenv(gatewayTokenEnv, test.token)
+			t.Setenv(gatewayTokenFileEnv, test.file)
+
+			session, notifications := startServedMCPClient(t)
+			notice := waitChannelNotice(ctx, t, notifications)
+			checkEqual(t, notice.Level, channelWarning)
+			checkEqual(t, notice.Text, "Gateway is not configured. "+test.reason)
+
+			// Only the check_delivery self-test events may follow the one notice.
+			view, raw := callDeliveryStatus(t, session)
+			checkEqual(t, len(notifications), 2)
+			checkEqual(t, view.ConnectionState, gatewayStateNotConfigured)
+			checkEqual(t, view.Reason, test.reason)
+			checkEqual(t, strings.Contains(raw+notice.Text, mcpFixture), false)
+			checkEqual(t, strings.Contains(raw+notice.Text, readFixture), false)
+		})
+	}
 }

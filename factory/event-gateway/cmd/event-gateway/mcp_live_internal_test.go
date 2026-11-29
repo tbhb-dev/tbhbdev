@@ -77,7 +77,7 @@ func TestMCPGatewayLiveSubscriptions(t *testing.T) {
 
 	done := make(chan error, 1)
 	go func() {
-		done <- runMCPGateway(ctx, slog.New(slog.DiscardHandler), server.URL+sessionPath, readFixture, subs,
+		done <- runMCPGateway(ctx, slog.New(slog.DiscardHandler), server.URL+sessionPath, gatewayCredentials{token: readFixture, file: ""}, subs,
 			new(mcpGateway),
 			func(event channelEvent) bool {
 				return notifier.deliverChannel(ctx, peer, event) == nil
@@ -173,7 +173,7 @@ func TestMCPGatewayLiveCursorReconnect(t *testing.T) {
 	done := make(chan error, 1)
 
 	go func() {
-		done <- runMCPGateway(ctx, slog.New(slog.DiscardHandler), server.URL+sessionPath, readFixture, subs,
+		done <- runMCPGateway(ctx, slog.New(slog.DiscardHandler), server.URL+sessionPath, gatewayCredentials{token: readFixture, file: ""}, subs,
 			new(mcpGateway),
 			func(event channelEvent) bool {
 				if event.provider == mcpServerName {
@@ -257,7 +257,7 @@ func TestMCPGatewayNoOpSubscribe(t *testing.T) {
 	done := make(chan error, 1)
 
 	go func() {
-		done <- runMCPGateway(ctx, slog.New(slog.DiscardHandler), server.URL+sessionPath, mcpFixture, subs,
+		done <- runMCPGateway(ctx, slog.New(slog.DiscardHandler), server.URL+sessionPath, gatewayCredentials{token: mcpFixture, file: ""}, subs,
 			new(mcpGateway),
 			func(event channelEvent) bool {
 				delivered <- event
