@@ -5,6 +5,9 @@ agent_signing_directory: "{{ agent_signing_home }}/.config/devtools"
 agent_signing_private_key: "{{ agent_signing_directory }}/agent-signing-key"
 agent_signing_public_key: "{{ agent_signing_private_key }}.pub"
 agent_signing_config: "{{ agent_signing_directory }}/signing.env"
+# The push guard and agent_harness read the public key here.
+agent_signing_guard_directory: "{{ agent_signing_home }}/.config/tbhbdev"
+agent_signing_guard_key: "{{ agent_signing_guard_directory }}/agent-signing-key.pub"
 agent_signing_bin: "{{ agent_signing_home }}/.local/bin"
 agent_signing_program: "{{ agent_signing_bin }}/ssh-sign"
 # The Go names for the architectures facts report.
