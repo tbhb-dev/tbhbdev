@@ -6,12 +6,13 @@
 import json
 
 import pytest
-from unit.merge.examples import ASSIST, GEN, OPENED
+from unit.merge.examples import ASSIST, GEN, OPENED, SECTIONS
 from unit.merge.fake_github import Tools, read_back
 
+from tbhbdev.alpha.agent.run_host.draft_pr import body as rescue_body
 from tbhbdev.identity.commit.grammar import check_message
 from tbhbdev.merge.body import WIDTH
-from tbhbdev.merge.compose import build_message
+from tbhbdev.merge.compose import build_message, require_final_body
 from tbhbdev.merge.github import fetch
 
 
@@ -199,3 +200,24 @@ def test_final_trailer_block_is_kept_verbatim_and_last() -> None:
     message = message_of(body)
     assert message.endswith(f"\n\n{GEN}\n{ASSIST}\n")
     assert read_back(message) == f"{GEN}\n{ASSIST}\n"
+
+
+def test_the_rescue_placeholder_is_refused() -> None:
+    with pytest.raises(SystemExit, match="still the rescue placeholder"):
+        require_final_body(rescue_body(124, [], saved=True))
+    with pytest.raises(SystemExit, match="still the rescue placeholder"):
+        require_final_body(rescue_body(9, ["lint"], saved=False) + SECTIONS)
+
+
+@pytest.mark.parametrize("gap", ["Why", "Behavior change", "Verification"])
+def test_a_body_missing_a_section_is_refused_by_name(gap: str) -> None:
+    sections = ["Why", "Behavior change", "Verification"]
+    body = "".join(f"## {name}\n\ntext\n\n" for name in sections if name != gap)
+    with pytest.raises(SystemExit, match=f"lacks {gap}; "):
+        require_final_body(body)
+    with pytest.raises(SystemExit, match=f"lacks {gap}; "):
+        require_final_body(body + f"## {gap}\n\n")
+
+
+def test_a_body_with_the_three_sections_is_accepted() -> None:
+    require_final_body(SECTIONS)

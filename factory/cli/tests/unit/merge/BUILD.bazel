@@ -48,6 +48,7 @@ cli_py_test(
     imports = ["../.."],
     deps = [
         ":conftest",
+        ":examples",
         ":fake_github",
         "//factory/cli/src/tbhbdev/identity:storage",
         "//factory/cli/src/tbhbdev/merge:command",
@@ -81,6 +82,7 @@ cli_py_test(
         ":conftest",
         ":examples",
         ":fake_github",
+        "//factory/cli/src/tbhbdev/alpha/agent/run_host:draft_pr",
         "//factory/cli/src/tbhbdev/identity/commit:grammar",
         "//factory/cli/src/tbhbdev/merge:body",
         "//factory/cli/src/tbhbdev/merge:compose",
@@ -244,6 +246,7 @@ cli_py_library(
     imports = ["../.."],
     visibility = ["//factory/cli/tests:__subpackages__"],
     deps = [
+        ":examples",
         ":fake_github",
         "//factory/cli/src/tbhbdev/alpha:tool_pins",
         "//factory/cli/tests:fake_tool",

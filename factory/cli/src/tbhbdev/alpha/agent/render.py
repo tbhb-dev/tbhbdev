@@ -1,6 +1,7 @@
 """The brief a harness receives, from literal text."""
 
 from tbhbdev.alpha.agent.model import Harness, Profile
+from tbhbdev.pull_request.body import UNFINISHED_MARK
 
 FINAL_ONLY = (
     "Report results only in your final answer. "
@@ -36,6 +37,12 @@ BUILD_PUBLICATION = (
     "`gh repo view --json defaultBranchRef --jq .defaultBranchRef.name`. "
     "Then run `tbhbdev alpha pr create` with your draft."
 )
+REWRITE_RESCUE_BODY = (
+    "If the pull request body starts with the line "
+    f"`{UNFINISHED_MARK}`, rescue opened it: before the last push, write the real "
+    "body with Why, Behavior change and Verification sections using "
+    "`tbhbdev alpha pr edit`."
+)
 REVIEW_PUBLICATION = (
     "Use the pull request number for N. Run `tbhbdev alpha review draft N`, "
     "and set `commit_id` to the run's pinned checkout commit. "
@@ -66,6 +73,7 @@ def brief(
             "Commit your changes locally and update the existing pull request branch.\n"
             f"{BUILD_TIME_LIMIT} "
             "Push as soon as the first re-run of what failed passes.\n"
+            f"{REWRITE_RESCUE_BODY}\n"
             f"For a fast-forward, run `git push origin HEAD:{start_ref}`.\n"
             "To publish a rewrite, use a lease with the fetched commit.\n"
             "```sh\n"

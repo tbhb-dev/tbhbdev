@@ -19,6 +19,7 @@ from tbhbdev.alpha.agent.decisions.runfiles_names import PR
 from tbhbdev.alpha.agent.run_host.publication_plan import branch_name
 from tbhbdev.identity.commit import grammar
 from tbhbdev.pull_request import attribution, publish, size_gate, sizing
+from tbhbdev.pull_request.body import UNFINISHED_MARK
 from tbhbdev.pull_request.description import trailer_lines
 from tbhbdev.pull_request.draft import Checked
 from tbhbdev.pull_request.metadata import remote_head
@@ -48,7 +49,7 @@ def body(rc: int, checks: Sequence[str], *, saved: bool) -> str:
     )
     save = "The last commit is an automatic save of unfinished work. " if saved else ""
     return (
-        f"The run {fault} (exit_code={rc}).\n\n{checked}\n\n"
+        f"{UNFINISHED_MARK}\n\nThe run {fault} (exit_code={rc}).\n\n{checked}\n\n"
         f"{save}The branch has not passed review."
     )
 

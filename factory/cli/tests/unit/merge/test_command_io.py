@@ -17,8 +17,10 @@ from unit.merge.examples import (
     ASSIST,
     GEN,
     OPENED,
+    RENDERED,
     RENOVATE_AUTHOR,
     RENOVATE_BODY,
+    SECTIONS,
 )
 from unit.merge.fake_github import (
     APPROVED_HEAD,
@@ -200,9 +202,9 @@ def test_a_renovate_pr_merges_with_the_update_list(tools: Tools) -> None:
 def test_only_the_renovate_app_gets_the_short_body(
     tools: Tools, author: object
 ) -> None:
-    tools.view(body="## Why\n\nBecause.\n", author=author)
+    tools.view(body=SECTIONS, author=author)
     assert run_main("6") == 0
-    assert tools.calls()[1]["stdin"] == "Why\nBecause.\n"
+    assert tools.calls()[1]["stdin"] == RENDERED
 
 
 @pytest.mark.parametrize(
@@ -260,11 +262,11 @@ def test_runs_as_tbhbdev_alpha_merge(tmp_path: Path) -> None:
 
 
 def test_a_body_with_opened_by_merges_without_it(tools: Tools) -> None:
-    tools.view(body=f"## Why\n\nw\n\n{OPENED}\n{GEN}\n")
+    tools.view(body=f"{SECTIONS}\n{OPENED}\n{GEN}\n")
     assert main(["7"]) == 0
     merge = tools.calls()[-1]
     assert cast("list[str]", merge["argv"])[:2] == ["pr", "merge"]
-    assert merge["stdin"] == f"Why\nw\n\n{GEN}\n"
+    assert merge["stdin"] == f"{RENDERED}\n{GEN}\n"
 
 
 @pytest.mark.parametrize("argv", [("12",), ("12", "--dry-run")])
@@ -348,12 +350,12 @@ def test_invalid_pr_trailers_refuse_before_preview_or_merge(
 
 @pytest.mark.parametrize("block", [GEN, ASSIST, f"{GEN}\n{ASSIST}"])
 def test_an_agent_pr_merges_with_its_body_trailers(tools: Tools, block: str) -> None:
-    tools.view(commits=AGENT_COMMITS, body=f"## Why\n\nw\n\n{block}\n")
+    tools.view(commits=AGENT_COMMITS, body=f"{SECTIONS}\n{block}\n")
     assert main(["12"]) == 0
     view, merge = tools.calls()
     assert cast("list[str]", view["argv"])[-1] == VIEW_FIELDS
     assert "commits" in VIEW_FIELDS.split(",")
-    assert merge["stdin"] == f"Why\nw\n\n{block}\n"
+    assert merge["stdin"] == f"{RENDERED}\n{block}\n"
     assert read_back(f"fix: x\n\n{merge['stdin']}") == f"{block}\n"
 
 
@@ -364,9 +366,9 @@ def test_an_agent_pr_merges_with_its_body_trailers(tools: Tools, block: str) -> 
 def test_a_non_agent_pr_needs_no_trailer_block(
     tools: Tools, commits: list[dict[str, object]]
 ) -> None:
-    tools.view(commits=commits, body="## Why\n\nw\n")
+    tools.view(commits=commits, body=SECTIONS)
     assert main(["12"]) == 0
-    assert tools.calls()[1]["stdin"] == "Why\nw\n"
+    assert tools.calls()[1]["stdin"] == RENDERED
 
 
 def test_renovate_keeps_its_path_even_with_an_agent_commit(tools: Tools) -> None:
@@ -382,12 +384,12 @@ def test_renovate_keeps_its_path_even_with_an_agent_commit(tools: Tools) -> None
 def test_dry_run_preview_is_exact(
     tools: Tools, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    tools.view(title="fix: x", body="## Why\n\nw\n")
+    tools.view(title="fix: x", body=SECTIONS)
     assert main(["12", "--dry-run"]) == 0
     assert capsys.readouterr().out == (
         "gh pr merge 12 --merge --subject 'fix: x (#12)' "
         f"--body-file - --match-head-commit {APPROVED_HEAD}\n\n"
-        "fix: x (#12)\n\nWhy\nw\n"
+        f"fix: x (#12)\n\n{RENDERED}"
     )
 
 
@@ -429,12 +431,12 @@ def test_main_reports_every_refusal_before_scanning_or_printing(
 def test_main_passes_the_full_message_and_target_visibility_to_the_scan(
     tools: Tools, dry_run: bool
 ) -> None:
-    tools.view(title="fix: x", body="## Why\n\nw\n")
+    tools.view(title="fix: x", body=SECTIONS)
     amend(tools, repo_out="PRIVATE\n")
     args = ["37", "--dry-run"] if dry_run else ["37"]
     assert main(args) == 0
     (scanned,) = tools.scanned()
-    assert scanned["stdin"] == "fix: x (#37)\n\nWhy\nw\n"
+    assert scanned["stdin"] == f"fix: x (#37)\n\n{RENDERED}"
     assert scan_config(tools) != full_config()
 
 
@@ -456,7 +458,7 @@ def test_a_default_form_subject_refuses_the_merge_method(tools: Tools) -> None:
 def test_merge_queue_dry_run_prints_the_cleaned_message(
     tools: Tools, capsys: pytest.CaptureFixture[str], method: str
 ) -> None:
-    tools.view(title="fix: tidy", body="A plain body.\n")
+    tools.view(title="fix: tidy", body=SECTIONS)
     amend(
         tools,
         rules_out=queue_rules(method),
@@ -467,7 +469,7 @@ def test_merge_queue_dry_run_prints_the_cleaned_message(
     assert capsys.readouterr().out == (
         "gh pr merge 12 --merge --subject 'fix: tidy (#12)' "
         f"--body-file - --match-head-commit {APPROVED_HEAD}\n\n"
-        "fix: tidy (#12)\n\nA plain body.\n"
+        f"fix: tidy (#12)\n\n{RENDERED}"
     )
     _, before = tools.calls()
     assert cast("list[str]", before["argv"])[-1] == "number=12"
@@ -511,7 +513,7 @@ def test_merge_queue_reports_the_result_using_the_previous_removal(
     code: int | str,
     output: str,
 ) -> None:
-    tools.view(title="fix: tidy", body="A plain body.\n")
+    tools.view(title="fix: tidy", body=SECTIONS)
     amend(
         tools,
         rules_out=queue_rules("MERGE"),
@@ -575,6 +577,6 @@ def test_merge_queue_enqueues_with_the_matched_head(
             "--match-head-commit",
             APPROVED_HEAD,
         ],
-        "stdin": "A plain body.\n",
+        "stdin": RENDERED,
     }
     assert before == after

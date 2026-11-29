@@ -7,6 +7,7 @@ import json
 import subprocess
 
 import pytest
+from unit.merge.examples import SECTIONS
 from unit.merge.fake_github import TARGET, Tools, amend, queue_data, run_main
 
 from tbhbdev.identity.storage import user_store
@@ -37,7 +38,7 @@ def dequeues(tools: Tools) -> list[dict[str, object]]:
 @pytest.fixture
 def listed(queued_tools: Tools) -> Tools:
     queued_tools.view(
-        id=NODE, title="fix: tidy", body="A plain body.\n", baseRefName="release/One"
+        id=NODE, title="fix: tidy", body=SECTIONS, baseRefName="release/One"
     )
     amend(
         queued_tools,

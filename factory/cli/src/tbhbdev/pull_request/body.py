@@ -23,6 +23,8 @@ REF_DEF = re.compile(r"^ {0,3}\[[^\]]+\]:.*$", re.MULTILINE)
 URL = re.compile(r"<?https?://[^\s>]*>?")
 HUMAN_TRAILER = re.compile(r"(?:Signed-off-by|Co-authored-by):", re.IGNORECASE)
 DRAFT_OPENED = re.compile(r"\s*opened-by\s*:", re.IGNORECASE)
+# The first line of the body rescue writes; a merge refuses a body that keeps it.
+UNFINISHED_MARK = "Unfinished rescue draft: replace this body before merging."
 OPENED_MESSAGE = "the script writes Opened-by; remove this line"
 LIST_ITEM = re.compile(r" *(?:[-*+]|\d+[.)]) +\S")
 

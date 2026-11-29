@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 
 from tbhbdev.install.git.hooks import require_git_hooks
 from tbhbdev.merge import write
-from tbhbdev.merge.compose import build_message
+from tbhbdev.merge.compose import build_message, require_final_body
 from tbhbdev.merge.github import check_repository, queue_state, verify_head
 from tbhbdev.merge.message import require_clean_message
 from tbhbdev.merge.options import build_parser, merge_args, preview
@@ -37,6 +37,8 @@ def main(argv: Sequence[str] | None = None, prog: str | None = None) -> int:
         request.title, number, body, agent=request.agent and not request.renovate
     )
     require_clean_message(message, number)
+    if not request.renovate:
+        require_final_body(request.body)
     # A MERGE queue keeps the explicit subject and body. Remember the last
     # removal so a previous event cannot be mistaken for this merge result.
     previous_removal = queue_removal(queue_state(target, number))[0] if queued else ""

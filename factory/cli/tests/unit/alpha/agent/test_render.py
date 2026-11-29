@@ -107,3 +107,7 @@ def test_start_ref_brief_uses_an_explicit_lease() -> None:
     assert brief.index(TIME_LIMIT) < brief.index("example")
     assert brief.index(push_early) < brief.index("example")
     assert "pr create" not in brief
+    assert "write the real body" in brief
+    assert "`tbhbdev alpha pr edit`" in brief
+    assert render.UNFINISHED_MARK in brief
+    assert "write the real body" not in render.brief("example", profile=Profile.BUILD)
