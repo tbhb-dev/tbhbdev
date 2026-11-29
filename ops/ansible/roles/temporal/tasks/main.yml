@@ -29,3 +29,8 @@
 
 - name: Render the environment and secret files
   ansible.builtin.include_tasks: render.yml
+
+# Starting containers has no dry run, and later steps read earlier results.
+- name: Start the project and run its jobs
+  ansible.builtin.include_tasks: up.yml
+  when: not ansible_check_mode
