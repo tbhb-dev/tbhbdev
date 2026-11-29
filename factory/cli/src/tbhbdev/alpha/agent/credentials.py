@@ -180,6 +180,15 @@ def github_token(
         except TOKEN_ERRORS:
             message = "reviews App token unavailable; review refused"
             raise Invalid(message) from None
+    return push_token(request.repo, references, build_permissions)
+
+
+def push_token(
+    repository: str,
+    references: Credentials,
+    permissions: dict[str, str] = PUSH_PERMISSIONS,
+) -> str | None:
+    """Read or mint the build account's GitHub credential."""
     if references.gh:
         if has_app_references(references):
             message = (
@@ -193,7 +202,7 @@ def github_token(
     ):
         return None
     try:
-        return pull_requests_token(references, request.repo, build_permissions)
+        return pull_requests_token(references, repository, permissions)
     except _TokenStepError as error:
         message = (
             "pull-requests App token unavailable; build refused "

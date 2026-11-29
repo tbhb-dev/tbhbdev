@@ -1,0 +1,143 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+file_format: definition/2
+attributes:
+  - key: tbhb.run.id
+    type: string
+    stability: development
+    brief: Name of the run, unique across runs.
+    annotations: {identifier: true, metrics: false}
+  - key: tbhb.run.role
+    type:
+      members:
+        - id: triage
+          value: triage
+          stability: development
+          brief: Sorts new work.
+          annotations: {expects_commit: false}
+        - id: review
+          value: review
+          stability: development
+          brief: Reviews a pull request.
+          annotations: {expects_commit: false}
+        - id: build
+          value: build
+          stability: development
+          brief: Builds a change.
+          annotations: {expects_commit: true}
+        - id: ci_fix
+          value: ci_fix
+          stability: development
+          brief: Fixes a failing check.
+          annotations: {expects_commit: true}
+        - id: merge_main
+          value: merge_main
+          stability: development
+          brief: Merges main into a branch.
+          annotations: {expects_commit: true}
+    stability: development
+    brief: What the run is for.
+    annotations: {metrics: true}
+  - key: tbhb.run.profile
+    type:
+      members:
+        - {id: build, value: build, stability: development, brief: A build profile.}
+        - {id: review, value: review, stability: development, brief: A review profile.}
+    stability: development
+    brief: The profile the run launched with.
+    annotations: {metrics: true}
+  - key: tbhb.run.harness
+    type:
+      members:
+        - {id: codex, value: codex, stability: development, brief: Codex.}
+        - {id: claude, value: claude, stability: development, brief: Claude Code.}
+        - {id: agy, value: agy, stability: development, brief: Antigravity.}
+    stability: development
+    brief: The agent harness the run launched.
+    annotations: {metrics: true}
+  - key: tbhb.run.outcome
+    type:
+      members:
+        - {id: ok, value: ok, stability: development, brief: The launcher exited with code zero.}
+        - {id: refused, value: refused, stability: development, brief: A host limit refused the launch.}
+        - {id: failed, value: failed, stability: development, brief: The launch failed.}
+    stability: development
+    brief: How the launch ended.
+    annotations: {metrics: true}
+  - key: tbhb.run.refusal_reason
+    type:
+      members:
+        - {id: load, value: load, stability: development, brief: Host load.}
+        - {id: memory, value: memory, stability: development, brief: Host memory.}
+        - {id: pressure, value: pressure, stability: development, brief: Host pressure.}
+        - {id: heal, value: heal, stability: development, brief: A host heal was needed.}
+        - {id: unreadable, value: unreadable, stability: development, brief: The host probe was unreadable.}
+    stability: development
+    brief: Why a host limit refused the launch.
+    annotations: {metrics: true}
+  - key: tbhb.run.effort
+    type:
+      members:
+        - {id: low, value: low, stability: development, brief: Low effort.}
+        - {id: medium, value: medium, stability: development, brief: Medium effort.}
+        - {id: high, value: high, stability: development, brief: High effort.}
+        - {id: other, value: other, stability: development, brief: Any other effort.}
+    stability: development
+    brief: The reasoning effort the model ran with.
+    annotations: {metrics: true}
+  - key: tbhb.run.finished_reason
+    type:
+      members:
+        - {id: print_timeout, value: print_timeout, stability: development, brief: Print mode timed out.}
+        - {id: interrupted, value: interrupted, stability: development, brief: The run was interrupted.}
+        - {id: error, value: error, stability: development, brief: The run ended in error.}
+    stability: development
+    brief: Why a run that did not complete finished.
+    annotations: {metrics: true}
+  - key: tbhb.run.turns
+    type: int
+    stability: development
+    brief: Turns the run took.
+    annotations: {metrics: false}
+  - key: tbhb.run.step.index
+    type: int
+    stability: development
+    brief: Position of a step in its run.
+    annotations: {metrics: false}
+  - key: tbhb.run.record.dropped_states
+    type: int
+    stability: development
+    brief: States dropped while recording.
+    annotations: {metrics: false}
+  - key: tbhb.run.host.load
+    type: double
+    stability: development
+    brief: Host load average at launch.
+    annotations: {metrics: false}
+  - key: tbhb.run.host.cpus
+    type: int
+    stability: development
+    brief: Logical CPUs on the host.
+    annotations: {metrics: false}
+  - key: tbhb.run.host.memory_available_kib
+    type: int
+    stability: development
+    brief: Host memory available in KiB.
+    annotations: {metrics: false}
+  - key: tbhb.run.host.pressure
+    type: double
+    stability: development
+    brief: Host pressure at launch.
+    annotations: {metrics: false}
+  - key: tbhb.run.host.recent_admitted
+    type: int
+    stability: development
+    brief: Runs the host admitted recently.
+    annotations: {metrics: false}
+  - key: tbhb.run.host.held_slots
+    type: int
+    stability: development
+    brief: Run slots the host holds.
+    annotations: {metrics: false}

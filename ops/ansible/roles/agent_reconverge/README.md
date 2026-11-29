@@ -26,8 +26,8 @@ On failure the job logs its error and leaves settings unchanged.
 | `agent_reconverge_clone` | From inventory | Clone path relative to the account home |
 | `agent_reconverge_config_dir` | empty | Folder inside the clone, relative to it, that holds the account configuration (the folder that contains `tony/`). Empty means the clone root |
 | `agent_reconverge_interval_seconds` | `900` | Positive interval in seconds |
-| `agent_reconverge_macos_python_version` | `3.13.18` | Full `CPython` version for the macOS daemon |
-| `agent_reconverge_macos_python_url` | python-build-standalone release `20261124` | arm64 macOS `install_only` archive URL |
+| `agent_reconverge_macos_python_version` | `3.14.10` | Full `CPython` version for the macOS daemon |
+| `agent_reconverge_macos_python_url` | `CPython` `3.14.10` from python-build-standalone release `20261124` | arm64 macOS `install_only` archive URL |
 | `agent_reconverge_macos_python_sha256` | Release `SHA256SUMS` entry | Archive digest checked before extraction |
 
 ## Configuration folder
@@ -42,7 +42,7 @@ Linux uses `~/.config/systemd/user/reconverge-agent.service` and `reconverge-age
 
 macOS uses the root-owned `0644` LaunchDaemon `/Library/LaunchDaemons/dev.tbhb.reconverge.agent.plist` in the system domain. It sets `UserName` to the account and `WorkingDirectory` and `HOME` to its home. Putting `/Library/tbhb-python/bin` before `/opt/homebrew/bin:/usr/bin:/bin` gives the job a `python3` with `tomllib`. The job runs at load and every 900 seconds by default. Applying the role reloads the daemon after a change to its property list and starts an unloaded daemon.
 
-The role verifies the archive's checksum and extracts it to `/Library/tbhb-python/3.13.18/python` as root. It checks that the extracted tree is root-owned and has no group or world writable files or directories before linking it into the daemon's PATH and at `/usr/local/bin/python3.13`. Update the version, URL, and digest together when changing the pin. Check mode skips the install.
+The role verifies the archive's checksum and extracts it to `/Library/tbhb-python/3.14.10/python` as root. It checks that the extracted tree is root-owned and has no group or world writable files or directories before linking it into the daemon's PATH and at `/usr/local/bin/python3.14`. Update the version, URL, and digest together when changing the pin. Check mode skips the install.
 
 ## Preview and removal
 

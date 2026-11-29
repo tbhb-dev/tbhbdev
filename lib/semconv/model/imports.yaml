@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+file_format: definition/2
+attribute_groups:
+  - id: tbhb.imports
+    visibility: internal
+    attributes:
+      - ref: deployment.environment.name
+      - ref: error.type
+      - ref: gen_ai.operation.name
+      - ref: gen_ai.provider.name
+      - ref: gen_ai.request.model
+      - ref: gen_ai.usage.input_tokens
+      - ref: gen_ai.usage.output_tokens
+      - ref: host.name
+      - ref: process.exit.code
+      - ref: service.name
+      - ref: service.namespace
+      - ref: service.version
+      - ref: telemetry.sdk.name

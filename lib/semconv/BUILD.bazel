@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@rules_python//python:defs.bzl", "py_test")
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+
+package(default_visibility = ["//lib:__subpackages__"])
+
+repo_files()
+
+py_test(
+    name = "test_registry",
+    srcs = ["tests/test_registry.py"],
+    data = glob(["model/**/*.yaml"]),
+    legacy_create_init = False,
+    deps = ["@cli_pip//pyyaml"],
+)

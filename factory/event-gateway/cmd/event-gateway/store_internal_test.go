@@ -41,7 +41,7 @@ func TestStoreDeliveryDuplicates(t *testing.T) {
 	received := time.Now().UTC()
 	message := envelope{
 		Type:       "event",
-		Provider:   "github",
+		Provider:   githubProvider,
 		Event:      event,
 		Delivery:   delivery,
 		Repository: &repository,
@@ -115,7 +115,7 @@ func TestEventExpiry(t *testing.T) {
 	store := testStore(t, maxAge)
 	message := envelope{
 		Type:       "event",
-		Provider:   "github",
+		Provider:   githubProvider,
 		Event:      issuesEvent,
 		Delivery:   delivery,
 		Repository: nil,

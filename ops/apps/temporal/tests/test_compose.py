@@ -20,6 +20,7 @@ def test_services_are_hardened(compose: dict[str, Any]) -> None:
         "postgres",
         "schema",
         "temporal",
+        "namespaces",
         "ui",
         "ui-tls",
         "ts",
@@ -65,6 +66,19 @@ def test_file_mounts_are_read_only(compose: dict[str, Any]) -> None:
         for volume in service.get("volumes", []):
             if isinstance(volume, str):
                 assert volume.endswith(":ro")
+
+
+def test_namespace_job_runs_once_after_the_server_is_healthy(
+    compose: dict[str, Any],
+) -> None:
+    job = compose["services"]["namespaces"]
+    assert job["image"].startswith("temporalio/admin-tools:1.32.2@sha256:")
+    assert job["image"] == compose["services"]["schema"]["image"]
+    assert job["restart"] == "no"
+    assert job["depends_on"] == {"temporal": {"condition": "service_healthy"}}
+    assert "./namespaces-job.sh:/etc/temporal/namespaces-job.sh:ro" in job["volumes"]
+    assert "./certs/namespaces-client:/certs:ro" in job["volumes"]
+    assert job["command"] == ["sh", "/etc/temporal/namespaces-job.sh"]
 
 
 def test_server_environment(compose: dict[str, Any]) -> None:
