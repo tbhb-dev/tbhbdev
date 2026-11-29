@@ -508,6 +508,12 @@ def prose_repo(tmp_path: Path) -> tuple[str, dict[str, str]]:
     skip_list.parent.mkdir()
     script = Path(".github/prose-lint.sh")
     (tmp_path / script).write_bytes((WORKSPACE / script).read_bytes())
+    wrapper = Path("lib/rules/lint/cspell_advisory.py")
+    source = WORKSPACE / wrapper
+    if not source.is_file():
+        source = Path(__file__).with_name("cspell_advisory_fixture.py")
+    (tmp_path / wrapper).parent.mkdir(parents=True)
+    (tmp_path / wrapper).write_bytes(source.read_bytes())
     (tmp_path / ".vale.ini").touch()
     (tmp_path / ".vale/project").mkdir(parents=True)
     (tmp_path / ".vale/tbhbdev").mkdir(parents=True)
@@ -523,6 +529,9 @@ for path in "$@"; do
     [[ $path == *.md ]] || continue
     printf '%s: %s\n' "${0##*/}" "$path"
     if grep -qF 'A prose finding.' "$path"; then
+        if [[ ${0##*/} == cspell && -n ${CSPELL_TEST_ISSUE:-} ]]; then
+            printf '%s:1:1 - %s\n' "$path" "$CSPELL_TEST_ISSUE"
+        fi
         exit 1
     fi
 done
@@ -533,6 +542,10 @@ done
         tool = bin_dir / name
         tool.write_text(fake_linter)
         tool.chmod(0o755)
+
+    python = bin_dir / "python3"
+    python.write_text(f'#!/bin/bash\nexec {shlex.quote(sys.executable)} "$@"\n')
+    python.chmod(0o755)
 
     mise = bin_dir / "mise"
     mise.write_text(
@@ -711,9 +724,16 @@ def _prose_hook(name: str) -> dict[object, object]:
     pytest.fail(f"Missing {name} hook")
 
 
-@pytest.mark.parametrize("name", ["cspell", "rumdl"])
+@pytest.mark.parametrize(
+    ("name", "issue", "status"),
+    [("cspell", "", 1), ("cspell", "Unknown word (adrs)", 0), ("rumdl", "", 1)],
+)
 def test_prose_hook_checks_listed_markdown(
-    tmp_path: Path, prose_repo: tuple[str, dict[str, str]], name: str
+    tmp_path: Path,
+    prose_repo: tuple[str, dict[str, str]],
+    name: str,
+    issue: str,
+    status: int,
 ) -> None:
     imported_copy, env = prose_repo
     hook = _prose_hook(name)
@@ -731,13 +751,17 @@ def test_prose_hook_checks_listed_markdown(
     run = subprocess.run(
         [*shlex.split(entry), imported_copy],
         cwd=tmp_path,
-        env=env,
+        env={**env, "CSPELL_TEST_ISSUE": issue},
         check=False,
         capture_output=True,
         text=True,
     )
-    assert run.stdout.splitlines() == [f"{name}: {imported_copy}"]
-    assert run.returncode == 1
+    expected = [f"{name}: {imported_copy}"]
+    if issue:
+        expected.append(f"{imported_copy}:1:1 - {issue}")
+        assert "1 unknown word found" in run.stderr
+    assert run.stdout.splitlines() == expected, run.stderr
+    assert run.returncode == status, run.stderr
 
 
 def test_rumdl_hook_rejects_untracked_debt_without_files(
