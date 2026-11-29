@@ -11,15 +11,37 @@ dest = ".vale/tbhbdev"
 "styles/tbhbdev/IssueReferences.yml" = ".vale/tbhbdev/IssueReferences.yml"
 "styles/tbhbdev/LineReferences.yml" = ".vale/tbhbdev/LineReferences.yml"
 "styles/tbhbdev/Semicolons.yml" = ".vale/tbhbdev/Semicolons.yml"
-"tests/Acronyms.test.yml" = ".vale/tbhbdev/tests/Acronyms.test.yml"
-"tests/IssueReferences.test.yml" = ".vale/tbhbdev/tests/IssueReferences.test.yml"
-"tests/LineReferences.test.yml" = ".vale/tbhbdev/tests/LineReferences.test.yml"
-"tests/Semicolons.test.yml" = ".vale/tbhbdev/tests/Semicolons.test.yml"
 
 # The //:vale_rule_tests target runs these cases with Vale's own test command.
 # Each file's `rule` path drops the `styles/tbhbdev/` prefix: the rules sit one
 # folder up from the tests here, and two long lines are wrapped for the YAML
 # line-length limit.
+
+[rewrite."tests/Acronyms.test.yml"]
+dest = ".vale/tbhbdev/tests/Acronyms.test.yml"
+replace = [
+  ["  rule: ../styles/tbhbdev/Acronyms.yml", "  rule: ../Acronyms.yml"],
+  ["    TLS, VPN, LAN, VLAN, NIC, FIFO, JVM, PID, OOM, EOF, KVM, LVM, ASCII, ANSI, NUL, PNG, SHA, AES, HMAC, OIDC, ACL, OTLP, MCP, ADR, WSL, NAS.", "    TLS, VPN, LAN, VLAN, NIC, FIFO, JVM, PID, OOM, EOF, KVM, LVM, ASCII, ANSI, NUL, PNG, SHA, AES,\n    HMAC, OIDC, ACL, OTLP, MCP, ADR, WSL, NAS."],
+]
+
+[rewrite."tests/IssueReferences.test.yml"]
+dest = ".vale/tbhbdev/tests/IssueReferences.test.yml"
+replace = [
+  ["  rule: ../styles/tbhbdev/IssueReferences.yml", "  rule: ../IssueReferences.yml"],
+]
+
+[rewrite."tests/LineReferences.test.yml"]
+dest = ".vale/tbhbdev/tests/LineReferences.test.yml"
+replace = [
+  ["  rule: ../styles/tbhbdev/LineReferences.yml", "  rule: ../LineReferences.yml"],
+  ["  input: See [the source line](https://github.com/tbhb-dev/vale-tbhb-dev/blob/main/README.md#L4), run `cat src/app.py:123` at 12:30, or connect to 127.0.0.1:8080.", "  input: >-\n    See [the source line](https://github.com/tbhb-dev/vale-tbhb-dev/blob/main/README.md#L4),\n    run `cat src/app.py:123` at 12:30, or connect to 127.0.0.1:8080."],
+]
+
+[rewrite."tests/Semicolons.test.yml"]
+dest = ".vale/tbhbdev/tests/Semicolons.test.yml"
+replace = [
+  ["  rule: ../styles/tbhbdev/Semicolons.yml", "  rule: ../Semicolons.yml"],
+]
 
 [rewrite."README.md"]
 dest = ".vale/tbhbdev/README.md"
