@@ -342,7 +342,9 @@ func TestMCPTools(t *testing.T) {
 	init := session.InitializeResult()
 	checkEqual(t, init.ServerInfo.Name, "event-gateway")
 	checkEqual(t, init.ProtocolVersion, "2025-11-25")
-	checkEqual(t, init.Capabilities.Logging != nil, true) //nolint:staticcheck // Check the legacy logging capability.
+	advertised, err := json.Marshal(init.Capabilities)
+	checkError(t, err)
+	checkEqual(t, strings.Contains(string(advertised), `"logging":{}`), true)
 	checkEqual(t, init.Capabilities.Tools.ListChanged, false)
 	capabilities, err := json.Marshal(init.Capabilities.Experimental)
 	checkError(t, err)
@@ -691,13 +693,11 @@ func TestMCPNoticeLogging(t *testing.T) {
 	t.Cleanup(func() { checkError(t, peer.Close()) })
 
 	logs := make(chan *mcp.LoggingMessageParams, 4)
-	//nolint:exhaustruct_v5 // Use SDK defaults for the test client.
-	client := mcp.NewClient(&mcp.Implementation{Name: "test", Version: version}, &mcp.ClientOptions{
-		Logger: logger,
-		LoggingMessageHandler: func(_ context.Context, req *mcp.LoggingMessageRequest) {
-			logs <- req.Params
-		},
-	})
+	options := new(mcp.ClientOptions)
+	options.Logger = logger
+	options.LoggingMessageHandler = func(_ context.Context, req *mcp.LoggingMessageRequest) { logs <- req.Params }
+
+	client := mcp.NewClient(&mcp.Implementation{Name: "test", Version: version}, options)
 	session, err := client.Connect(ctx, out, nil)
 	checkError(t, err)
 	t.Cleanup(func() { checkError(t, session.Close()) })
@@ -724,7 +724,7 @@ func TestMCPNoticeLogging(t *testing.T) {
 		case got := <-logs:
 			checkEqual(t, string(got.Level), want.level)
 			checkEqual(t, got.Logger, mcpServerName)
-			checkEqual(t, got.Data.(string), want.text) //nolint:forcetypeassert // The data is the notice text.
+			checkEqual[any](t, got.Data, want.text)
 		case <-ctx.Done():
 			t.Fatal(ctx.Err())
 		}

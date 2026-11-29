@@ -304,9 +304,9 @@ func logGatewayNotice(ctx context.Context, session *mcp.ServerSession, event cha
 	}
 
 	notice := sessionJSON[channelNotice](event.payload)
-	//nolint:exhaustruct_v5,staticcheck // Logging is deprecated but still advertised.
+	//nolint:staticcheck // Logging is deprecated but still advertised.
 	_ = session.Log(ctx, &mcp.LoggingMessageParams{
-		Level: mcp.LoggingLevel(notice.Level), Logger: mcpServerName, Data: notice.Text,
+		Meta: nil, Level: mcp.LoggingLevel(notice.Level), Logger: mcpServerName, Data: notice.Text,
 	})
 }
 
