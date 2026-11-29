@@ -31,13 +31,6 @@ button:hover:enabled {
   background: var(--tbhb-color-accent-solid-hover);
 }
 
-:host button:disabled {
-  background: var(--tbhb-color-element);
-  border-color: var(--tbhb-color-border-strong);
-  color: var(--tbhb-color-text-muted);
-  cursor: not-allowed;
-}
-
 :host([variant="soft"]) button {
   background: var(--tbhb-color-accent-subtle);
   border-color: var(--tbhb-color-accent-text);
@@ -48,6 +41,13 @@ button:hover:enabled {
   background: var(--tbhb-color-background);
   border-color: var(--tbhb-color-accent-text);
   color: var(--tbhb-color-accent-text);
+}
+
+:host button:disabled {
+  background: var(--tbhb-color-element);
+  border-color: var(--tbhb-color-border-strong);
+  color: var(--tbhb-color-text-muted);
+  cursor: not-allowed;
 }
 
 :host([variant="soft"]) button:hover:enabled,
