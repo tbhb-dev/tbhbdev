@@ -119,5 +119,13 @@ jobs:
           disk-cache: ${{ github.workflow }}-${{ github.job }}
           targets: //factory/agent-capacity:gomutants_test
 
+      # The step stops 15 minutes before the job does, so it ends with a
+      # conclusion and the elapsed time instead of being cut off with none.
       - name: Run the full mutation gate
-        run: bazelisk test --config=ci //factory/agent-capacity:gomutants_test
+        timeout-minutes: 75
+        run: |
+          record() {
+            echo "agent-capacity gomutants_test: ${SECONDS}s, exit $1" >>"$GITHUB_STEP_SUMMARY"
+          }
+          trap 'record $?' EXIT
+          bazelisk test --config=ci //factory/agent-capacity:gomutants_test

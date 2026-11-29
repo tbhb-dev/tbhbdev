@@ -59,4 +59,23 @@ for scenario in success query_failure empty test_failure; do
     exit 1
   }
 done
-echo 'PASS: mutation runs, query errors, empty selections and test failures'
+# The agent-capacity gate step must end with a result before its job is cut
+# off, and leave its elapsed time behind: a job cancelled at its own limit
+# records no conclusion for the step it was running.
+job_minutes=$(awk '/^  agent-capacity-mutation:$/ { job = 1; next }
+  job && /^  [a-z]/ { exit }
+  job && /^    timeout-minutes: / { print $2; exit }' "$workflow")
+step_minutes=$(awk '/^  agent-capacity-mutation:$/ { job = 1; next }
+  job && /^  [a-z]/ { exit }
+  job && /^      - name: Run the full mutation gate$/ { step = 1; next }
+  step && /^      - name:/ { exit }
+  step && /^        timeout-minutes: / { print $2; exit }' "$workflow")
+[[ -n $job_minutes && -n $step_minutes && $step_minutes -le $((job_minutes - 10)) ]] || {
+  echo "FAIL: gate step timeout '${step_minutes:-none}' leaves under 10 minutes of the job's '${job_minutes:-none}'" >&2
+  exit 1
+}
+awk '/^  agent-capacity-mutation:$/ { job = 1 } job && /GITHUB_STEP_SUMMARY/ { found = 1 } END { exit !found }' "$workflow" || {
+  echo 'FAIL: the agent-capacity gate records no timing' >&2
+  exit 1
+}
+echo 'PASS: mutation runs, query errors, empty selections, test failures and the gate step limit'
