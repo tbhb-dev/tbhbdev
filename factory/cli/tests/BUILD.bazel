@@ -203,6 +203,7 @@ cli_py_test(
 cli_py_test(
     name = "test_admin_request",
     srcs = ["test_admin_request.py"],
+    tags = ["imported"],
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev:secrets",
@@ -236,6 +237,7 @@ cli_py_test(
     name = "test_agy_otel",
     srcs = ["test_agy_otel.py"],
     data = [":agy_testdata"],
+    tags = ["io"],
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev:agy",
@@ -333,6 +335,7 @@ cli_py_test(
 cli_py_test(
     name = "test_alpha_agent_config",
     srcs = ["test_alpha_agent_config.py"],
+    tags = ["imported"],
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev/alpha/agent:model",
@@ -359,6 +362,10 @@ cli_py_test(
 cli_py_test(
     name = "test_alpha_agent_credentials",
     srcs = ["test_alpha_agent_credentials.py"],
+    tags = [
+        "imported",
+        "io",
+    ],
     deps = [
         ":agent_host_example",
         ":conftest",
@@ -397,6 +404,10 @@ cli_py_test(
 cli_py_test(
     name = "test_alpha_agent_git_parent",
     srcs = ["test_alpha_agent_git_parent.py"],
+    tags = [
+        "imported",
+        "io",
+    ],
     deps = [
         ":agent_git_plants",
         ":agent_host_example",
@@ -450,6 +461,7 @@ cli_py_test(
 cli_py_test(
     name = "test_alpha_agent_ownership",
     srcs = ["test_alpha_agent_ownership.py"],
+    tags = ["io"],
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev/alpha/agent:ownership",
@@ -461,6 +473,7 @@ cli_py_test(
 cli_py_test(
     name = "test_alpha_agent_process_group",
     srcs = ["test_alpha_agent_process_group.py"],
+    tags = ["io"],
     deps = [
         ":agent_host_example",
         ":conftest",
@@ -475,6 +488,7 @@ cli_py_test(
 cli_py_test(
     name = "test_alpha_agent_push",
     srcs = ["test_alpha_agent_push.py"],
+    tags = ["io"],
     deps = [
         ":agent_host_example",
         ":conftest",
@@ -502,6 +516,7 @@ cli_py_test(
 cli_py_test(
     name = "test_alpha_agent_request",
     srcs = ["test_alpha_agent_request.py"],
+    tags = ["imported"],
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev/alpha/agent:model",
@@ -514,6 +529,7 @@ cli_py_test(
     name = "test_alpha_agent_review_post",
     srcs = ["test_alpha_agent_review_post.py"],
     pyi_deps = ["//factory/cli/src/tbhbdev/alpha/agent/run_host:state"],
+    tags = ["io"],
     deps = [
         ":conftest",
         ":cue_fixtures",
@@ -545,6 +561,7 @@ cli_py_test(
 cli_py_test(
     name = "test_alpha_agent_runfiles",
     srcs = ["test_alpha_agent_runfiles.py"],
+    tags = ["io"],
     deps = [
         ":agent_host_example",
         ":conftest",
@@ -559,6 +576,7 @@ cli_py_test(
 cli_py_test(
     name = "test_alpha_agent_settings",
     srcs = ["test_alpha_agent_settings.py"],
+    tags = ["imported"],
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev:userconfig",
@@ -583,6 +601,7 @@ cli_py_test(
 cli_py_test(
     name = "test_alpha_agent_ssh_serve",
     srcs = ["test_alpha_agent_ssh_serve.py"],
+    tags = ["io"],
     deps = [
         ":agent_host_example",
         ":conftest",
@@ -615,6 +634,7 @@ cli_py_test(
 cli_py_test(
     name = "test_alpha_agent_transport",
     srcs = ["test_alpha_agent_transport.py"],
+    tags = ["io"],
     deps = [
         ":agent_driver_example",
         ":agent_example",
@@ -650,6 +670,10 @@ cli_py_test(
     name = "test_alpha_close",
     srcs = ["test_alpha_close.py"],
     pyi_deps = ["//factory/cli/src/tbhbdev/alpha/agent:model"],
+    tags = [
+        "imported",
+        "io",
+    ],
     deps = [
         ":agent_example",
         ":conftest",
@@ -669,6 +693,7 @@ cli_py_test(
     srcs = ["test_alpha_gh_shim.py"],
     data = ["//factory/cli/src/tbhbdev:module_entrypoint"],
     extra_deps = ["//factory/cli/src/tbhbdev:cli"],
+    tags = ["io"],
     deps = [
         ":conftest",
         ":fake_tool",
@@ -681,6 +706,7 @@ cli_py_test(
 cli_py_test(
     name = "test_alpha_opened",
     srcs = ["test_alpha_opened.py"],
+    tags = ["io"],
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev/alpha:opened",
@@ -724,6 +750,10 @@ cli_py_test(
 cli_py_test(
     name = "test_alpha_pre_push_guard",
     srcs = ["test_alpha_pre_push_guard.py"],
+    tags = [
+        "imported",
+        "io",
+    ],
     deps = [
         ":conftest",
         ":fake_tool",
@@ -750,6 +780,7 @@ cli_py_test(
 cli_py_test(
     name = "test_alpha_repo_bootstrap",
     srcs = ["test_alpha_repo_bootstrap.py"],
+    tags = ["imported"],
     deps = [
         ":conftest",
         ":repo_settings_example",
@@ -773,6 +804,7 @@ cli_py_test(
 cli_py_test(
     name = "test_alpha_repo_token",
     srcs = ["test_alpha_repo_token.py"],
+    tags = ["io"],
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev:secrets",
@@ -788,6 +820,7 @@ cli_py_test(
 cli_py_test(
     name = "test_alpha_run_stop_hook",
     srcs = ["test_alpha_run_stop_hook.py"],
+    tags = ["io"],
     deps = [
         ":agent_host_example",
         ":conftest",
@@ -801,6 +834,7 @@ cli_py_test(
     srcs = ["test_alpha_secret_scan.py"],
     data = ["//:cli_check_inputs"],
     path_tools = ["@tbhb_rules_gitleaks//:gitleaks"],
+    tags = ["io"],
     deps = [
         ":conftest",
         ":fake_tool",
@@ -826,6 +860,7 @@ cli_py_test(
 cli_py_test(
     name = "test_alpha_verify_range",
     srcs = ["test_alpha_verify_range.py"],
+    tags = ["io"],
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev/alpha:verify_range",
@@ -1012,8 +1047,8 @@ cli_py_test(
     name = "test_bazel_test_setup",
     srcs = ["test_bazel_test_setup.py"],
     data = [
+        "BUILD.bazel",
         "io_test_baseline.txt",
-        "pytest.bzl",
     ],
     deps = ["@cli_pip//pytest"],
 )
@@ -1050,6 +1085,7 @@ cli_py_test(
     srcs = ["test_cli.py"],
     data = ["//factory/cli/src/tbhbdev:module_entrypoint"],
     extra_deps = ["//factory/cli/src/tbhbdev/identity:dispatcher"],
+    tags = ["io"],
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev:cli",
@@ -1061,6 +1097,7 @@ cli_py_test(
     name = "test_conftest",
     srcs = ["test_conftest.py"],
     pyi_deps = ["@cli_pip//pytest"],
+    tags = ["io"],
     deps = [
         ":conftest",
         ":stub_fixtures",
@@ -1084,6 +1121,7 @@ cli_py_test(
     name = "test_content_vet",
     srcs = ["test_content_vet.py"],
     data = ["//factory/cli:schemas"],
+    tags = ["io"],
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev:content_model",
@@ -1096,6 +1134,7 @@ cli_py_test(
 cli_py_test(
     name = "test_cue_runtime",
     srcs = ["test_cue_runtime.py"],
+    tags = ["io"],
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev:cue_runtime",
@@ -1107,6 +1146,7 @@ cli_py_test(
 cli_py_test(
     name = "test_gitleaks_check",
     srcs = ["test_gitleaks_check.py"],
+    tags = ["io"],
     deps = [
         ":conftest",
         ":fake_tool",
@@ -1130,6 +1170,7 @@ cli_py_test(
 cli_py_test(
     name = "test_secret",
     srcs = ["test_secret.py"],
+    tags = ["io"],
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev:cli",
@@ -1142,6 +1183,7 @@ cli_py_test(
 cli_py_test(
     name = "test_secrets",
     srcs = ["test_secrets.py"],
+    tags = ["io"],
     deps = [
         ":agent_host_example",
         ":conftest",
@@ -1159,6 +1201,7 @@ cli_py_test(
     srcs = ["test_telemetry.py"],
     extra_deps = ["//factory/cli/src/tbhbdev:cli"],
     pyi_deps = ["@cli_pip//opentelemetry_sdk"],
+    tags = ["io"],
     deps = [
         ":agent_cli_example",
         ":agent_driver_example",
@@ -1470,6 +1513,7 @@ cli_py_test(
 cli_py_test(
     name = "test_alpha_pre_push_guard_agent",
     srcs = ["test_alpha_pre_push_guard_agent.py"],
+    tags = ["io"],
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev/alpha:pre_push_guard",
@@ -1506,6 +1550,7 @@ cli_py_test(
 cli_py_test(
     name = "test_alpha_close_issue",
     srcs = ["test_alpha_close_issue.py"],
+    tags = ["io"],
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev/alpha:close",
@@ -1517,6 +1562,7 @@ cli_py_test(
 cli_py_test(
     name = "test_secrets_token",
     srcs = ["test_secrets_token.py"],
+    tags = ["io"],
     deps = [
         ":conftest",
         ":stub_fixtures",
