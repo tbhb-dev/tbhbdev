@@ -46,7 +46,7 @@ func TestNewHTTPClient(t *testing.T) {
 func TestSetupWithoutEndpoint(t *testing.T) {
 	t.Setenv(endpointEnv, "")
 
-	shutdown, meter, err := telemetry.Setup(t.Context(), "test-service", "test-version", &watcher{})
+	shutdown, meter, err := telemetry.Setup(t.Context(), "test-service", "test-version", new(watcher))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -144,7 +144,7 @@ func TestSetupReportsSuccessfulExportOnly(t *testing.T) {
 			t.Setenv(endpointEnv, server.URL)
 			t.Setenv("OTEL_METRIC_EXPORT_INTERVAL", "3600000")
 
-			watch := &watcher{}
+			watch := new(watcher)
 
 			shutdown, _, err := telemetry.Setup(t.Context(), "test-service", "test-version", watch)
 			if err != nil {
@@ -174,7 +174,7 @@ func recordTestMetric(t *testing.T) func(context.Context) error {
 	t.Setenv("OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE", "delta")
 	t.Setenv("OTEL_METRIC_EXPORT_INTERVAL", "3600000")
 
-	shutdown, meter, err := telemetry.Setup(t.Context(), "test-service", "test-version", &watcher{})
+	shutdown, meter, err := telemetry.Setup(t.Context(), "test-service", "test-version", new(watcher))
 	if err != nil {
 		t.Fatal(err)
 	}

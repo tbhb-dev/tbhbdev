@@ -130,7 +130,7 @@ func serve(
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
 
-	relay := &exportRelay{}
+	relay := new(exportRelay)
 
 	shutdownTelemetry, meter, err := telemetry.Setup(ctx, "github-metrics", version, relay)
 	if err != nil {
@@ -147,11 +147,7 @@ func serve(
 		return errors.Join(err, shutdownTelemetry(shutdownCtx))
 	}
 
-	queueWorker := worker.New(repo, consumer, log)
-	if endpoint != "" {
-		queueWorker.HoldUntilExported()
-		relay.worker.Store(queueWorker)
-	}
+	queueWorker := newWorker(repo, consumer, log, relay, endpoint != "")
 
 	workerErr := startWorker(ctx, stop, queueWorker)
 	reconcileErr := startReconciler(ctx, loop, stop)
@@ -206,6 +202,24 @@ func (r *exportRelay) Exported() {
 	if queueWorker != nil {
 		queueWorker.Exported()
 	}
+}
+
+// newWorker builds the queue worker; when telemetry is exported it holds queued
+// entries until the relay reports an export.
+func newWorker(
+	repo *store.Bolt,
+	consumer worker.Recorder,
+	log *slog.Logger,
+	relay *exportRelay,
+	exporting bool,
+) *worker.Worker {
+	queueWorker := worker.New(repo, consumer, log)
+	if exporting {
+		queueWorker.HoldUntilExported()
+		relay.worker.Store(queueWorker)
+	}
+
+	return queueWorker
 }
 
 func startWorker(ctx context.Context, stop context.CancelFunc, w *worker.Worker) <-chan error {
