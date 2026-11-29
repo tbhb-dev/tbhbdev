@@ -3,7 +3,13 @@
 import shlex
 from typing import TYPE_CHECKING
 
-from tbhbdev.alpha.agent.decisions.remote_shell import PREFIX, ROOT, owned, socket_root
+from tbhbdev.alpha.agent.decisions.remote_shell import (
+    ENSURE_RUN_DIR,
+    PREFIX,
+    ROOT,
+    owned,
+    socket_root,
+)
 from tbhbdev.alpha.agent.model import NAME, Invalid
 
 if TYPE_CHECKING:
@@ -41,8 +47,9 @@ def receive(name: str, sockets_dir: str, sha256: str, python: str) -> str:
         socket_root(sockets_dir)
         + f"""tmux_state has-session ag-{name}
 test "$present" -eq 0 || exit 73
-mkdir -p "$d" && chmod 700 "$d" || exit "$?"
-# Claim the name before extracting any input.
+"""
+        + ENSURE_RUN_DIR
+        + f"""# Claim the name before extracting any input.
 IFS= read -r given || exit 73
 test -n "$given" || exit 73
 set -C

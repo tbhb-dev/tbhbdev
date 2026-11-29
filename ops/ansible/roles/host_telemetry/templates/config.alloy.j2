@@ -83,6 +83,11 @@ loki.source.file "run_logs" {
     service_name = "tbhbdev-run-log",
   }]
   forward_to = [loki.process.run_logs.receiver]
+
+  file_match {
+    enabled     = true
+    sync_period = "10s"
+  }
 }
 
 loki.process "run_logs" {

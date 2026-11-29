@@ -46,3 +46,16 @@ Alloy sends every line of each run log under `host_telemetry_run_log_dir` as ser
 ```text
 {service_name="tbhbdev-run-log"} |= "remote cache" | run = "RUN_NAME"
 ```
+
+## Run log permissions
+
+Linux agent hosts enable `host_telemetry_run_log_acl`, which defaults to false.
+This setting gives Alloy traverse access from `host_telemetry_run_log_acl_home`
+through the parent of `host_telemetry_run_log_dir`. Read access on the run log
+directory lets Alloy discover files. When the parent chain exists and the run
+log directory is missing, the role creates it with mode `0700` and assigns
+ownership to `agent` and its primary group.
+
+New files inherit an Alloy read entry with a closed permission mask. The
+launcher sets the log file to mode `0640` to enable that entry. Other run
+files keep the mask closed.

@@ -1,6 +1,12 @@
 """The coordinator's file contract with run-host, relative to the run directory."""
 
 DIRECTORY = "tbhbdev/agent-runs"
+# The access ACL installed by the Linux host telemetry role on a private run directory.
+ALLOY_ACCESS_ACL = """user::rwx
+user:alloy:r-x
+group::---
+mask::r-x
+other::---"""
 REQUEST = ".request.json"
 PROMPT = ".prompt"
 SCHEMA = ".schema.json"

@@ -1,3 +1,4 @@
 ---
 # The recorder's installer is outside this repository; its log path and labels are its contract.
 host_telemetry_recorder_log: true
+host_telemetry_run_log_acl: true

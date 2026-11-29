@@ -4,9 +4,11 @@ import fcntl
 import json
 import os
 import re
+import shutil
 import stat
+import subprocess  # nosec B404
 import tempfile
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -15,11 +17,14 @@ from tbhbdev.alpha.agent.model import NAME, Invalid
 
 if TYPE_CHECKING:
     from collections.abc import Generator
+    from typing import TextIO
 
     from tbhbdev.alpha.agent.model import RunRequest
 
 INDEX = "index.jsonl"
 INDEX_LOCK = "index.lock"
+_RUN_LOG_MODE = 0o640
+_RUN_DIR_ACL_MODE = 0o750
 
 
 def state_home(home: Path) -> Path:
@@ -33,6 +38,31 @@ def private_dir(path: Path) -> Path:
     path.mkdir(mode=0o700, parents=True, exist_ok=True)
     path.chmod(0o700)
     return path
+
+
+def _has_run_log_acl(path: Path) -> bool:
+    with suppress(FileNotFoundError):
+        if path.stat().st_mode == stat.S_IFDIR | _RUN_DIR_ACL_MODE and (
+            getfacl := shutil.which("getfacl")
+        ):
+            acl = subprocess.run(  # nosec B603
+                [
+                    getfacl,
+                    "--omit-header",
+                    "--absolute-names",
+                    "--access",
+                    "--",
+                    str(path),
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            return (
+                acl.returncode == 0
+                and acl.stdout.rstrip() == runfiles_names.ALLOY_ACCESS_ACL
+            )
+    return False
 
 
 def atomic(path: Path, text: str) -> None:
@@ -112,7 +142,8 @@ class RunFiles:
         if not NAME.fullmatch(name):
             message = f"run name {name!r} must match {NAME.pattern}"
             raise Invalid(message)
-        self.root = private_dir(root)
+        # chmod 0700 would clear the mask and disable the named ACL entry.
+        self.root = root if _has_run_log_acl(root) else private_dir(root)
         self.name = name
         self.uncertain = False
 
@@ -172,9 +203,29 @@ def latest(root: Path) -> dict[str, dict[str, object]]:
         return index_entries(path.read_text()) if path.exists() else {}
 
 
+def _log_fd(path: str, flags: int) -> int:
+    fd = os.open(path, flags | os.O_NOFOLLOW, 0o600)
+    try:
+        if stat.S_IMODE(os.fstat(fd).st_mode) != _RUN_LOG_MODE:
+            os.fchmod(fd, _RUN_LOG_MODE)
+    except BaseException:
+        os.close(fd)
+        raise
+    return fd
+
+
+def open_log(path: Path) -> TextIO:
+    """Open a run log and enable read access for its inherited Alloy ACL."""
+    return open(path, "a", encoding="utf-8", opener=_log_fd)
+
+
 def append_text(path: Path, text: str) -> None:
-    fd = os.open(path, os.O_CREAT | os.O_APPEND | os.O_WRONLY, 0o600)
-    with os.fdopen(fd, "a") as out:
+    if path.suffix == runfiles_names.LOG:
+        stream = open_log(path)
+    else:
+        fd = os.open(path, os.O_CREAT | os.O_APPEND | os.O_WRONLY, 0o600)
+        stream = os.fdopen(fd, "a")
+    with stream as out:
         out.write(text)
         out.flush()
         os.fsync(out.fileno())
