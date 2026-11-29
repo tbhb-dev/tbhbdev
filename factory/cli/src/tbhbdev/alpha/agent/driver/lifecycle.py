@@ -27,7 +27,7 @@ def _phase(files: runfiles.RunFiles) -> str | None:
 def status_local(files: runfiles.RunFiles) -> int:
     rc = "unknown"
     with suppress(FileNotFoundError):
-        rc = str(int(runfiles.read_owned(files.path("rc"), 64, "return code")))
+        rc = str(int(runfiles.read_owned(files.exit_code_path(), 64, "return code")))
     trash = (files.root / "trash").glob(f"????????T????????????Z-{files.name}")
     phase = _phase(files)
     if files.path("keep").is_file():
@@ -41,7 +41,7 @@ def status_local(files: runfiles.RunFiles) -> int:
     elif phase is None:
         message = f"{files.name}: unknown run; local record absent"
         raise Invalid(message)
-    print(f"{files.name}: phase={phase} rc={rc} (local record absent)")
+    print(f"{files.name}: phase={phase} exit_code={rc} (local record absent)")
     return 0
 
 
@@ -49,7 +49,7 @@ def kill_local(files: runfiles.RunFiles, wait_seconds: int) -> int:
     deadline = time.monotonic() + wait_seconds
     while True:
         with runfiles.try_lock(files.path("run.lock")) as unlocked:
-            if files.path("rc").is_file():
+            if files.exit_code_path().is_file():
                 print("already finished")
                 return 0
             if not run_state.setup_record(
@@ -97,7 +97,7 @@ def wait(settings: Settings, run: Run) -> int:
             )
             if result is not None:
                 print(
-                    f"{run.name}: rc=unreachable"
+                    f"{run.name}: exit_code=unreachable"
                     + output.sandbox(run.request.authorized_by)
                 )
                 print(output.INSPECTION_WARNING)
@@ -105,15 +105,15 @@ def wait(settings: Settings, run: Run) -> int:
         else:
             failed_since = None
             result = rules.wait(
-                reading.rc,
+                reading.exit_code,
                 session=reading.session,
                 failed_seconds=0,
                 unreachable=unreachable,
             )
             if result is not None:
-                rc = answer_state(reading.rc)
+                rc = answer_state(reading.exit_code)
                 print(
-                    f"{run.name}: rc={rc}"
+                    f"{run.name}: exit_code={rc}"
                     f"{output.sandbox(run.request.authorized_by)}\n{reading.text}",
                     end="",
                 )
@@ -138,7 +138,7 @@ def status(settings: Settings, run: Run) -> int:
             output.status(
                 run.name,
                 phase="unknown",
-                rc="unknown",
+                exit_code="unknown",
                 target=(
                     run.host.name,
                     run.host.account,
@@ -150,14 +150,14 @@ def status(settings: Settings, run: Run) -> int:
             + " host unreachable, run state unknown"
         )
         return 1
-    rc = state(reading.rc, session=reading.session)
-    if reading.rc and reading.text:
+    rc = state(reading.exit_code, session=reading.session)
+    if reading.exit_code and reading.text:
         rc += f" ({reading.text.rstrip()})"
     print(
         output.status(
             run.name,
             phase=reading.phase,
-            rc=rc,
+            exit_code=rc,
             target=(
                 run.host.name,
                 run.host.account,
@@ -205,7 +205,9 @@ def kill(settings: Settings, run: Run) -> int:
             ),
         )
         action = rules.kill(
-            reading.rc, session=reading.session, expired=time.monotonic() >= deadline
+            reading.exit_code,
+            session=reading.session,
+            expired=time.monotonic() >= deadline,
         )
         if action == "finished":
             return 0

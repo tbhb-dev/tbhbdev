@@ -58,9 +58,10 @@ def read(
     header = (
         owned(name)
         + socket_root(sockets_dir)
-        + f"""tmux_state has-session ag-{name}
-field "$d/{name}{files.PHASE}" 756e6b6e6f776e
-field "$d/{name}{files.RC}" -
+        + f"tmux_state has-session ag-{name}\n"
+        + _exit_code_path(name)
+        + f"""field "$d/{name}{files.PHASE}" 756e6b6e6f776e
+field "$exit_code_path" -
 safe_file "$d/{name}{files.LAUNCHED}"
 if test -f "$d/{name}{files.LAUNCHED}"; then printf '1\\n'; else printf '0\\n'; fi
 printf '%s\\n' "$present"
@@ -94,20 +95,33 @@ elif test -f {output}; then tail -c 65536 {output}; fi
 """
 
 
-def run_rc(name: str) -> str:
-    path = f'"$d/{name}{files.RC}"'
-    return f"""safe_file {path}
-rc=
-if test -f {path}; then rc=$(head -c 5 {path}) || exit "$?"; fi
-case "$rc" in ''|[0-9]|[0-9][0-9]|[0-9][0-9][0-9]) ;; *) exit 65 ;; esac
+def _exit_code_path(name: str) -> str:
+    return f"""exit_code_path="$d/{name}{files.EXIT_CODE}"
+safe_file "$exit_code_path"
+if test ! -f "$exit_code_path"; then
+    exit_code_path="$d/{name}{files.LEGACY_EXIT_CODE}"
+    safe_file "$exit_code_path"
+fi
 """
+
+
+def run_exit_code(name: str) -> str:
+    return (
+        _exit_code_path(name)
+        + """exit_code=
+if test -f "$exit_code_path"; then
+    exit_code=$(head -c 5 "$exit_code_path") || exit "$?"
+fi
+case "$exit_code" in ''|[0-9]|[0-9][0-9]|[0-9][0-9][0-9]) ;; *) exit 65 ;; esac
+"""
+    )
 
 
 def failed_log(name: str) -> str:
     log = f'"$d/{name}{files.LOG}"'
     return (
-        run_rc(name)
-        + f"""case "$rc" in ''|0) ;; *)
+        run_exit_code(name)
+        + f"""case "$exit_code" in ''|0) ;; *)
     safe_file {log}
     if test -f {log}; then tail -c 65536 {log}; fi
     exit "$?"
@@ -123,18 +137,17 @@ def run_log(name: str) -> str:
 def fallback(name: str, sockets_dir: str) -> str:
     rc, pending, marker = (
         f'"$d/{name}{suffix}"'
-        for suffix in (files.RC, files.RC_PENDING, files.FALLBACK)
+        for suffix in (files.EXIT_CODE, files.EXIT_CODE_PENDING, files.FALLBACK)
     )
     return (
         owned(name)
         + socket_root(sockets_dir)
-        + f"""tmux_state has-session ag-{name}
-test "$present" -eq 0 || exit 1
-safe_file {rc}
-safe_file {pending}
+        + f'tmux_state has-session ag-{name}\ntest "$present" -eq 0 || exit 1\n'
+        + _exit_code_path(name)
+        + f"""safe_file {pending}
 safe_file {marker}
 set -C
-if test ! -f {rc}; then
+if test ! -f "$exit_code_path"; then
     if test ! -f {marker}; then ( : > {marker} ) || exit "$?"; fi
     if test -f {pending}; then
         test ! -L "$d/trash" || exit 65

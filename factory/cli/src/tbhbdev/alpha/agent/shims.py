@@ -73,7 +73,7 @@ def _build(workspace: Path, tool: str, directory: Path, names: set[str]) -> None
             result.stderr.decode(errors="replace")
         )
         message = (
-            f"hook shims: {command} failed (rc={result.returncode}); "
+            f"hook shims: {command} failed (exit_code={result.returncode}); "
             f"missing {', '.join(missing)}: {detail}"
         )
         raise Invalid(message)
