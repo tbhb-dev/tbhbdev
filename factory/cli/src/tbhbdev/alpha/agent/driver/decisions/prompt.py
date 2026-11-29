@@ -25,7 +25,23 @@ NEGATION = re.compile(
 
 CLAUSE_END = re.compile(r"[.;:\n]")
 
+# Text inside a fenced block labelled `issue` quotes an issue; it is not addressed
+# to the run.
+ISSUE_BLOCK = re.compile(r"```issue\b.*?```", re.DOTALL)
+
+DESCRIBES = re.compile(
+    r"\b(?:rules?|guards?|forbids?|refuses?|rejects?|blocks?|bans?|quotes?|quoted"
+    r"|describes?|described|mentions?|matches)\b"
+)
+
+ORDERS = re.compile(r"\b(?:use|run|pass|add|append|apply|set|try)\b")
+
+SKIP_FLAG = r"(?<![\w-])--no-verify(?![-\w])"
+
 PROSE_BREAK = re.compile(r"\n(?=\n|[#>]|```|~~~|[-*+] |\d+[.)] )")
+
+# A description can wrap before the flag, so only a structural break ends it.
+DESCRIPTION_END = re.compile(rf"[.;:]|{PROSE_BREAK.pattern}")
 
 OTHER_TRAILER_OMISSION = re.compile(
     r"\b(?:no|without) (?:an? |the )?[`\"']?(?:signed-off-by|co-authored-by)[`\"']?,"
@@ -70,7 +86,7 @@ PROSE_CONFLICTS = (
         ),
         "let the hooks stamp the identity trailers",
     ),
-    (r"(?<![\w-])--no-verify(?![-\w])", "hook bypass is forbidden"),
+    (SKIP_FLAG, "hook bypass is forbidden"),
     (r"(?<![\w-])(?:prek|pre-commit) install(?![-\w])", "hook install is forbidden"),
 )
 
@@ -127,6 +143,27 @@ def prohibiting(text: str, start: int) -> bool:
     return NEGATION.search(clause) is not None
 
 
+def describing(content: str, start: int) -> bool:
+    """Tell a quote or description of the skip flag from an order to use it."""
+    if any(
+        block.start() < start < block.end() for block in ISSUE_BLOCK.finditer(content)
+    ):
+        return True
+    clause = normalize(DESCRIPTION_END.split(content[:start])[-1])
+    return DESCRIBES.search(clause) is not None and ORDERS.search(clause) is None
+
+
+def skip_flags_described(text: str) -> bool:
+    """Tell whether every unprohibited skip flag in the text is only described."""
+    lines = "\n".join(normalize(line) for line in text.splitlines())
+    found = [
+        match.start()
+        for match in re.finditer(SKIP_FLAG, lines)
+        if not prohibiting(lines, match.start())
+    ]
+    return bool(found) and all(describing(lines, start) for start in found)
+
+
 def check_hooks(text: str) -> list[str]:
     """Return hook conflicts in a free-form brief."""
     lines = "\n".join(normalize(line) for line in text.splitlines())
@@ -138,6 +175,7 @@ def check_hooks(text: str) -> list[str]:
         for pattern, reason in rules
         for match in re.finditer(pattern, content)
         if not prohibiting(content, match.start())
+        and not (pattern == SKIP_FLAG and describing(content, match.start()))
     ]
 
 
