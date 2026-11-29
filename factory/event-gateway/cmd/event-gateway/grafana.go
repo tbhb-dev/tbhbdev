@@ -214,7 +214,7 @@ func normalizeGrafana(raw json.RawMessage, delivery string, receivedAt time.Time
 	repository := kind + "/" + scopeID
 
 	return envelope{
-		Type:       "event",
+		Type:       eventEnvelopeType,
 		Provider:   grafanaProvider,
 		Event:      "alert." + status,
 		Delivery:   delivery,

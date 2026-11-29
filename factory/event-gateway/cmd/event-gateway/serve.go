@@ -44,6 +44,7 @@ type serveConfig struct {
 	secretFile *string
 	grafSecret *string
 	grafFile   *string
+	tbhbFile   *string
 	readListen string
 	wsListen   string
 	tokenFile  string
@@ -84,6 +85,11 @@ func (cfg *serveConfig) parse(out io.Writer, args []string) error {
 	})
 	flags.Func("grafana-secret-file", "Grafana secret file; enables the Grafana route", func(value string) error {
 		cfg.grafFile = &value
+
+		return nil
+	})
+	flags.Func("tbhb-secret-file", "tbhb event secret file; enables the tbhb route", func(value string) error {
+		cfg.tbhbFile = &value
 
 		return nil
 	})
@@ -212,6 +218,11 @@ func serve(ctx context.Context, out io.Writer, logHandler slog.Handler, args []s
 		return err
 	}
 
+	tbhbSecret, err := cfg.loadTbhbSecret()
+	if err != nil {
+		return err
+	}
+
 	return cfg.withParked(ctx, targets, func(parked parkedService) error {
 		options := storeOptions(cfg.storeDir)
 		options.JetStreamMaxMemory = cfg.maxMemory
@@ -224,13 +235,13 @@ func serve(ctx context.Context, out io.Writer, logHandler slog.Handler, args []s
 
 		closeStore = stop
 
-		return cfg.start(ctx, logHandler, store, targets, tokens, handler, grafana, parked)
+		return cfg.start(ctx, logHandler, store, targets, tokens, handler, grafana, tbhbSecret, parked)
 	})
 }
 
 func (cfg *serveConfig) start(
 	ctx context.Context, logHandler slog.Handler, store eventStore, targets []runnerTarget, tokens *readTokens,
-	handler *githubWebhook, grafana *grafanaWebhook, parked parkedService,
+	handler *githubWebhook, grafana *grafanaWebhook, tbhbSecret []byte, parked parkedService,
 ) error {
 	signals, closeSignals, err := openTelemetry(ctx, logHandler, cfg.otlp)
 	if err != nil {
@@ -247,9 +258,14 @@ func (cfg *serveConfig) start(
 		providers = append(providers, grafanaProvider)
 	}
 
+	if len(tbhbSecret) > 0 {
+		providers = append(providers, tbhbProvider)
+	}
+
 	signals.logStarting(ctx, cfg, providers)
 
-	webhook := gatewayHTTP(cfg.listen, withGrafana(grafana, handler, store, signals))
+	hooks := withGrafana(grafana, handler, store, signals)
+	webhook := gatewayHTTP(cfg.listen, withTbhb(tbhbSecret, hooks, store, signals))
 
 	return runWithTargets(ctx, store, signals, targets, func(ctx context.Context) error {
 		return cfg.runHTTP(ctx, tokens, store, signals, append(parked(store), webhook))

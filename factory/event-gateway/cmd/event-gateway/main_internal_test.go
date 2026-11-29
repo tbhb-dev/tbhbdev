@@ -344,27 +344,7 @@ func exerciseServe(t *testing.T, file string, grafanaStatus int, flags ...string
 	var client http.Client
 
 	t.Cleanup(client.CloseIdleConnections)
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+address+healthPath, nil)
-	checkError(t, err)
-
-	for {
-		response, requestErr := client.Do(req)
-		if requestErr == nil {
-			checkError(t, response.Body.Close())
-			checkEqual(t, response.StatusCode, http.StatusOK)
-
-			break
-		}
-
-		select {
-		case serveErr := <-done:
-			t.Fatalf("gateway stopped before serving /healthz: %v", serveErr)
-		case <-ctx.Done():
-			t.Fatal(ctx.Err())
-		case <-time.After(10 * time.Millisecond):
-		}
-	}
+	waitForGateway(ctx, t, &client, address, done)
 
 	const body = `{"repository":{"full_name":"example/repository"},"message":"private test payload"}`
 
@@ -375,7 +355,7 @@ func exerciseServe(t *testing.T, file string, grafanaStatus int, flags ...string
 	webhook.Host = address
 	expectHTTPStatus(t, &client, webhook, http.StatusAccepted)
 
-	req, err = http.NewRequestWithContext(ctx, http.MethodPost, "http://"+address+grafanaPath, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://"+address+grafanaPath, nil)
 	checkError(t, err)
 	expectHTTPStatus(t, &client, req, grafanaStatus)
 
@@ -389,6 +369,31 @@ func exerciseServe(t *testing.T, file string, grafanaStatus int, flags ...string
 	}
 
 	checkServeLogs(t, logs.String(), address, dir, len(flags) > 0)
+}
+
+func waitForGateway(ctx context.Context, t *testing.T, client *http.Client, address string, done <-chan error) {
+	t.Helper()
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+address+healthPath, nil)
+	checkError(t, err)
+
+	for {
+		response, requestErr := client.Do(req)
+		if requestErr == nil {
+			checkError(t, response.Body.Close())
+			checkEqual(t, response.StatusCode, http.StatusOK)
+
+			return
+		}
+
+		select {
+		case serveErr := <-done:
+			t.Fatalf("gateway stopped before serving /healthz: %v", serveErr)
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
 }
 
 // checkServeLogs expects one startup line and one accepted-webhook line, and no secret or payload.
