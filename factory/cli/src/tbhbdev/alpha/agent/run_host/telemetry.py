@@ -3,6 +3,8 @@
 import json
 import shlex
 
+from tbhbdev.alpha.agent.model import Harness, RunRequest
+
 _ENV_OVERRIDE = "shell_environment_policy.set."
 
 
@@ -30,18 +32,53 @@ def otel_config(endpoint: str) -> str:
 
 
 def resource_attributes(
-    endpoint: str | None, *, host: str, account: str, run_name: str
+    endpoint: str | None, request: RunRequest, *, host: str, run_name: str
 ) -> dict[str, str]:
-    """OpenTelemetry resource attributes that name the host and the account.
+    """OpenTelemetry resource attributes that name the host, account and run.
 
-    A run without a configured endpoint gets none, so it stays as it was.
+    They also name the repository, the run kind, the harness and the model, so
+    one query can group runs by any of them. The request parser limits each
+    value to characters that need no escaping here. A run without a configured
+    endpoint gets none, so it stays as it was.
     """
     if endpoint is None:
         return {}
+    pairs = {
+        "host.name": host,
+        "tbhb.account": request.account,
+        "tbhb.run.id": run_name,
+        "tbhb.repo": request.repo,
+        "tbhb.run.kind": str(request.kind),
+        "tbhb.harness": str(request.harness),
+        "tbhb.model": request.model,
+    }
     return {
-        "OTEL_RESOURCE_ATTRIBUTES": (
-            f"host.name={host},tbhb.account={account},tbhb.run.id={run_name}"
+        "OTEL_RESOURCE_ATTRIBUTES": ",".join(
+            f"{key}={value}" for key, value in pairs.items()
         )
+    }
+
+
+def claude_export(endpoint: str | None, harness: Harness) -> dict[str, str]:
+    """The environment that turns on Claude Code's built-in OTLP export.
+
+    Model requests and tool results leave as metrics and log events, and
+    ENDPOINT is a base URL that the exporter extends with each signal's path.
+    The two `OTEL_LOG_*` flags are set to `0` rather than left unset, so that
+    neither prompt text nor tool arguments leave the host whatever the
+    surrounding environment holds. The variables carry no header, so no secret.
+    A run that isn't a Claude run, or has no endpoint, gets none.
+    """
+    if endpoint is None or harness is not Harness.CLAUDE:
+        return {}
+    return {
+        "CLAUDE_CODE_ENABLE_TELEMETRY": "1",
+        "OTEL_METRICS_EXPORTER": "otlp",
+        "OTEL_LOGS_EXPORTER": "otlp",
+        "OTEL_EXPORTER_OTLP_PROTOCOL": "http/protobuf",
+        "OTEL_EXPORTER_OTLP_ENDPOINT": endpoint.removesuffix("/"),
+        "OTEL_LOG_USER_PROMPTS": "0",
+        "OTEL_LOG_TOOL_DETAILS": "0",
     }
 
 

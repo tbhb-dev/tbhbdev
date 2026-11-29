@@ -295,6 +295,7 @@ cli_py_library(
     srcs = ["telemetry.py"],
     imports = ["../../../.."],
     visibility = ["//factory/cli:__subpackages__"],
+    deps = ["//factory/cli/src/tbhbdev/alpha/agent:model"],
 )
 
 cli_py_library(
