@@ -24,7 +24,7 @@ def main() -> int:
             )
         if message:
             denial = decision(
-                message, rule="unnamed", tool="Bash", antigravity=antigravity
+                message, rule=message.rule, tool="Bash", antigravity=antigravity
             )
             print(json.dumps(denial))
     except Exception:  # noqa: BLE001  # fail open on any crash

@@ -601,3 +601,18 @@ def test_measurement_listing_is_denied_without_an_exception() -> None:
 
 def test_listing_after_a_redirect_is_denied() -> None:
     assert guard.inspect(">out gh run list")[0] == guard.POLL_REASON
+
+
+@pytest.mark.parametrize(
+    ("command", "rule"),
+    [
+        ("gh run watch 42", "gh-poll"),
+        ("xargs gh run view", "gh-repeat-listing"),
+        (f"unset {TOKEN}", "unset-service-token"),
+        (f"env -u {TOKEN} true", "unset-service-token"),
+    ],
+)
+def test_refusal_names_its_rule(command: str, rule: str) -> None:
+    message = guard.inspect(command)[0]
+    assert message is not None
+    assert message.rule == rule
