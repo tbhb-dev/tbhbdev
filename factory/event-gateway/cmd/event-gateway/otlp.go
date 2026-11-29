@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -55,7 +56,7 @@ const (
 )
 
 var (
-	errOTLPEndpoint = errors.New("OTLP endpoint requires HTTPS or loopback HTTP, with no query or fragment")
+	errOTLPEndpoint = errors.New("OTLP endpoint requires HTTPS or HTTP on loopback or a .ts.net host, with no query or fragment")
 	errCollectorCA  = errors.New("OTLP CA file must contain PEM certificates")
 	errOTLPExport   = errors.New("OTLP export failed")
 )
@@ -155,7 +156,7 @@ func newOTLPWriter(cfg otlpConfig) (*otlpWriter, error) {
 		return nil, errOTLPEndpoint
 	}
 
-	if endpoint.Scheme != "https" && (endpoint.Scheme != "http" || !loopbackHost(endpoint.Hostname())) {
+	if endpoint.Scheme != "https" && (endpoint.Scheme != "http" || !plainHTTPHost(endpoint.Hostname())) {
 		return nil, errOTLPEndpoint
 	}
 
@@ -190,6 +191,14 @@ func newOTLPWriter(cfg otlpConfig) (*otlpWriter, error) {
 	}
 
 	return &otlpWriter{endpoint: endpoint, headers: headers, client: client}, nil
+}
+
+// plainHTTPHost reports whether a collector at host may be reached over plain
+// http: a loopback host, or a tailnet MagicDNS name (one label or more, then .ts.net).
+func plainHTTPHost(host string) bool {
+	const tailnetSuffix = ".ts.net"
+
+	return loopbackHost(host) || (len(host) > len(tailnetSuffix) && strings.HasSuffix(host, tailnetSuffix))
 }
 
 func loopbackHost(host string) bool {

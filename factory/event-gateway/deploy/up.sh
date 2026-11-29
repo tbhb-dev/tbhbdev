@@ -21,10 +21,11 @@
 # EVENT_GATEWAY_OTLP_ENDPOINT is optional and is passed to Compose, also under
 # sudo. Empty or unset means no collector. Otherwise it must be a base URL the
 # gateway accepts (cmd/event-gateway/otlp.go): https, or http on localhost, a
-# 127.x.x.x address or [::1], with no userinfo, query or fragment. Anything
-# else is refused here, because the gateway would exit at startup. Loopback
-# inside the container is the container's own, so a collector on another host,
-# such as the tailnet one, needs https.
+# 127.x.x.x address, [::1] or a tailnet MagicDNS host (*.ts.net), with no
+# userinfo, query or fragment. Anything else is refused here, because the
+# gateway would exit at startup. Loopback inside the container is the
+# container's own, so a collector on another host needs the tailnet name or
+# https.
 #
 # Nothing but `--pull never` may follow the image. Without sudo,
 # COMPOSE_PROJECT_NAME, COMPOSE_PROFILES, DOCKER_HOST, DOCKER_CONTEXT and
@@ -90,6 +91,7 @@ otlp=${EVENT_GATEWAY_OTLP_ENDPOINT:-}
 if [ -n "$otlp" ]; then
   host='([^/:@?#[:space:]]+|\[[0-9a-fA-F:]+\])'
   loopback='(localhost|127(\.[0-9]{1,3}){3}|\[::1\])'
+  tailnet='[^/:@?#[:space:]]+\.ts\.net'
   rest='(:[0-9]+)?(/[^?#[:space:]]*)?'
 
   # As for the image, case sees the whole string, so a newline can't hide a second line from grep.
@@ -98,8 +100,8 @@ if [ -n "$otlp" ]; then
   *) otlp_space=0 ;;
   esac
 
-  if [ "$otlp_space" = 1 ] || ! printf '%s\n' "$otlp" | grep -Eq "^(https://$host|http://$loopback)$rest\$"; then
-    echo "up.sh: EVENT_GATEWAY_OTLP_ENDPOINT must be an https URL, or an http URL on localhost, 127.x.x.x or [::1], with no userinfo, query or fragment, got '$otlp'" >&2
+  if [ "$otlp_space" = 1 ] || ! printf '%s\n' "$otlp" | grep -Eq "^(https://$host|http://($loopback|$tailnet))$rest\$"; then
+    echo "up.sh: EVENT_GATEWAY_OTLP_ENDPOINT must be an https URL, or an http URL on localhost, 127.x.x.x, [::1] or a .ts.net host, with no userinfo, query or fragment, got '$otlp'" >&2
     exit 2
   fi
 fi

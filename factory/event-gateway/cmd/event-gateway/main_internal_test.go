@@ -446,6 +446,16 @@ func TestServeEmptyOTLPEndpoint(t *testing.T) {
 	checkEqual(t, cfg.otlp.Endpoint, "")
 }
 
+func TestOTLPEndpointTailnetHTTP(t *testing.T) {
+	t.Parallel()
+
+	_, err := newOTLPWriter(otlpConfig{Endpoint: "http://otlp.example.ts.net:4318", Headers: nil, CAFile: ""})
+	checkError(t, err)
+
+	_, err = newOTLPWriter(otlpConfig{Endpoint: "http://otlp.example.com:4318", Headers: nil, CAFile: ""})
+	checkEqual(t, errors.Is(err, errOTLPEndpoint), true)
+}
+
 func expectHTTPStatus(t *testing.T, client *http.Client, req *http.Request, status int) {
 	t.Helper()
 

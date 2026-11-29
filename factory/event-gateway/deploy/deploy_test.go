@@ -288,6 +288,7 @@ func TestUpPassesOTLPEndpoint(t *testing.T) {
 			"http://localhost:4318",
 			"http://127.0.0.1:4318",
 			"http://[::1]:4318/",
+			"http://otlp.example.ts.net:4318",
 		} {
 			checkOTLP(t, sudo, endpoint, endpoint)
 		}
@@ -298,13 +299,13 @@ func TestUpPassesOTLPEndpoint(t *testing.T) {
 }
 
 // TestUpRefusesOTLPEndpoint covers values the gateway rejects at startup
-// (cmd/event-gateway/otlp.go), including the tailnet collector's http URL.
+// (cmd/event-gateway/otlp.go).
 func TestUpRefusesOTLPEndpoint(t *testing.T) {
 	t.Parallel()
 
 	for _, endpoint := range []string{
-		"http://otlp.example.ts.net:4318",
 		"http://100.64.0.2:4318",
+		"http://otlp.example.com:4318",
 		"http://127.0.0.1.example:4318",
 		"ftp://localhost:4318",
 		"otlp.example:4318",
