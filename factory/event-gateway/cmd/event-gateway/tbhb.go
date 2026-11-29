@@ -22,56 +22,51 @@ const (
 
 var errTbhbSecret = errors.New("the tbhb webhook secret is required and must contain a non-whitespace character")
 
-// loadTbhbWebhook reads the secret file. An empty or unreadable secret fails
-// startup.
-func loadTbhbWebhook(secretFile string) (*tbhbWebhook, error) {
-	secret, err := readSecret(nil, &secretFile, "")
+// loadTbhbSecret leaves the route disabled when the flag is absent. An empty or
+// unreadable secret fails startup when the flag is set.
+func (cfg *serveConfig) loadTbhbSecret() ([]byte, error) {
+	if cfg.tbhbFile == nil {
+		return []byte{}, nil
+	}
+
+	secret, err := readSecret(nil, cfg.tbhbFile, "")
 	if err != nil {
 		return nil, err
 	}
 
-	return newTbhbWebhook(secret)
+	if len(bytes.TrimSpace(secret)) == 0 {
+		return nil, errTbhbSecret
+	}
+
+	return secret, nil
 }
 
-// tbhbWebhook takes tbhb's own events on the tbhb route and passes every other
-// path on.
 type tbhbWebhook struct {
-	next      http.Handler
 	store     eventStore
 	telemetry telemetry
 	secret    []byte
 }
 
-func newTbhbWebhook(secret []byte) (*tbhbWebhook, error) {
-	if len(bytes.TrimSpace(secret)) == 0 {
-		return nil, errTbhbSecret
-	}
-
-	// Serve opens and attaches the store, telemetry and next handler after validating the secret.
-	hook := new(tbhbWebhook)
-	hook.secret = secret
-
-	return hook, nil
-}
-
 // withTbhb puts the tbhb route in front of the other handlers when enabled.
-func withTbhb(tbhb *tbhbWebhook, next http.Handler, store eventStore, signals telemetry) http.Handler {
-	if tbhb == nil {
+func withTbhb(secret []byte, next http.Handler, store eventStore, signals telemetry) http.Handler {
+	if len(secret) == 0 {
 		return next
 	}
 
-	tbhb.store, tbhb.telemetry, tbhb.next = store, signals, next
+	hook := tbhbWebhook{store: store, telemetry: signals, secret: secret}
 
-	return tbhb
+	return http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+		if request.URL.EscapedPath() == tbhbPath {
+			hook.ServeHTTP(response, request)
+
+			return
+		}
+
+		next.ServeHTTP(response, request)
+	})
 }
 
 func (h *tbhbWebhook) ServeHTTP(response http.ResponseWriter, request *http.Request) {
-	if request.URL.EscapedPath() != tbhbPath {
-		h.next.ServeHTTP(response, request)
-
-		return
-	}
-
 	if request.Method != http.MethodPost {
 		response.WriteHeader(http.StatusMethodNotAllowed)
 
@@ -114,7 +109,7 @@ func (h *tbhbWebhook) ingest(response http.ResponseWriter, request *http.Request
 	}
 
 	message := envelope{
-		Type:       "event",
+		Type:       eventEnvelopeType,
 		Provider:   tbhbProvider,
 		Event:      event,
 		Delivery:   delivery,

@@ -25,6 +25,8 @@ const (
 	githubProvider = "github"
 )
 
+const eventEnvelopeType = "event"
+
 const (
 	webhookPath    = "/webhooks/github"
 	healthPath     = "/healthz"
@@ -295,7 +297,7 @@ func normalizeGitHub(event, delivery string, receivedAt time.Time, body []byte, 
 	}
 
 	message := envelope{
-		Type:       "event",
+		Type:       eventEnvelopeType,
 		Provider:   githubProvider,
 		Event:      event,
 		Delivery:   delivery,

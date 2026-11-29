@@ -218,12 +218,9 @@ func serve(ctx context.Context, out io.Writer, logHandler slog.Handler, args []s
 		return err
 	}
 
-	var tbhb *tbhbWebhook
-	if cfg.tbhbFile != nil {
-		tbhb, err = loadTbhbWebhook(*cfg.tbhbFile)
-		if err != nil {
-			return err
-		}
+	tbhbSecret, err := cfg.loadTbhbSecret()
+	if err != nil {
+		return err
 	}
 
 	return cfg.withParked(ctx, targets, func(parked parkedService) error {
@@ -238,13 +235,13 @@ func serve(ctx context.Context, out io.Writer, logHandler slog.Handler, args []s
 
 		closeStore = stop
 
-		return cfg.start(ctx, logHandler, store, targets, tokens, handler, grafana, tbhb, parked)
+		return cfg.start(ctx, logHandler, store, targets, tokens, handler, grafana, tbhbSecret, parked)
 	})
 }
 
 func (cfg *serveConfig) start(
 	ctx context.Context, logHandler slog.Handler, store eventStore, targets []runnerTarget, tokens *readTokens,
-	handler *githubWebhook, grafana *grafanaWebhook, tbhb *tbhbWebhook, parked parkedService,
+	handler *githubWebhook, grafana *grafanaWebhook, tbhbSecret []byte, parked parkedService,
 ) error {
 	signals, closeSignals, err := openTelemetry(ctx, logHandler, cfg.otlp)
 	if err != nil {
@@ -261,13 +258,14 @@ func (cfg *serveConfig) start(
 		providers = append(providers, grafanaProvider)
 	}
 
-	if tbhb != nil {
+	if len(tbhbSecret) > 0 {
 		providers = append(providers, tbhbProvider)
 	}
 
 	signals.logStarting(ctx, cfg, providers)
 
-	webhook := gatewayHTTP(cfg.listen, withTbhb(tbhb, withGrafana(grafana, handler, store, signals), store, signals))
+	hooks := withGrafana(grafana, handler, store, signals)
+	webhook := gatewayHTTP(cfg.listen, withTbhb(tbhbSecret, hooks, store, signals))
 
 	return runWithTargets(ctx, store, signals, targets, func(ctx context.Context) error {
 		return cfg.runHTTP(ctx, tokens, store, signals, append(parked(store), webhook))

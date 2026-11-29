@@ -6,6 +6,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"net"
@@ -18,16 +19,21 @@ import (
 	"time"
 )
 
-const runEnded = `{"run":"r1","status":"succeeded"}`
+const (
+	runEndedEvent = "run_ended"
+	runEndedBody  = `{"run":"r1","status":"succeeded"}`
+)
 
 func tbhbHook(t *testing.T) (*tbhbWebhook, eventStore) {
 	t.Helper()
 
 	store := testStore(t, retention)
-	hook, err := newTbhbWebhook([]byte(fixtureKey))
-	checkError(t, err)
 
-	hook.store, hook.telemetry = store, newTelemetry(slog.DiscardHandler, nil, nil)
+	hook := &tbhbWebhook{
+		store:     store,
+		telemetry: newTelemetry(slog.DiscardHandler, nil, nil),
+		secret:    []byte(fixtureKey),
+	}
 
 	return hook, store
 }
@@ -57,7 +63,7 @@ func TestTbhbStoresEvent(t *testing.T) {
 
 	hook, store := tbhbHook(t)
 
-	expectStatus(t, hook.ServeHTTP, tbhbSigned(t.Context(), "run_ended", "d1", runEnded), http.StatusAccepted)
+	expectStatus(t, hook.ServeHTTP, tbhbSigned(t.Context(), runEndedEvent, "d1", runEndedBody), http.StatusAccepted)
 
 	msg, err := store.stream.GetMsg(t.Context(), 1)
 	checkError(t, err)
@@ -65,7 +71,7 @@ func TestTbhbStoresEvent(t *testing.T) {
 	checkEqual(t, msg.Header.Get("Nats-Msg-Id"), "tbhb:d1")
 
 	checkEqual(t, strings.Contains(string(msg.Data), `"delivery":"d1"`), true)
-	checkEqual(t, strings.Contains(string(msg.Data), runEnded), true)
+	checkEqual(t, strings.Contains(string(msg.Data), runEndedBody), true)
 }
 
 func TestTbhbSignature(t *testing.T) {
@@ -74,16 +80,16 @@ func TestTbhbSignature(t *testing.T) {
 	hook, store := tbhbHook(t)
 	ctx := t.Context()
 
-	missing := tbhbSigned(ctx, "run_ended", "d1", runEnded)
+	missing := tbhbSigned(ctx, runEndedEvent, "d1", runEndedBody)
 	missing.Header.Del(tbhbSignatureHeader)
 
-	wrong := tbhbSigned(ctx, "run_ended", "d2", runEnded)
+	wrong := tbhbSigned(ctx, runEndedEvent, "d2", runEndedBody)
 	wrong.Header.Set(tbhbSignatureHeader, "sha256="+zeroDigest)
 
-	bare := tbhbSigned(ctx, "run_ended", "d3", runEnded)
+	bare := tbhbSigned(ctx, runEndedEvent, "d3", runEndedBody)
 	bare.Header.Set(tbhbSignatureHeader, zeroDigest)
 
-	other := tbhbSigned(ctx, "run_ended", "d4", runEnded)
+	other := tbhbSigned(ctx, runEndedEvent, "d4", runEndedBody)
 	other.Body = io.NopCloser(strings.NewReader(`{"run":"r2"}`))
 
 	for _, req := range []*http.Request{missing, wrong, bare, other} {
@@ -99,11 +105,11 @@ func TestTbhbDuplicates(t *testing.T) {
 	hook, store := tbhbHook(t)
 	ctx := t.Context()
 
-	expectStatus(t, hook.ServeHTTP, tbhbSigned(ctx, "run_ended", "d1", runEnded), http.StatusAccepted)
-	expectStatus(t, hook.ServeHTTP, tbhbSigned(ctx, "run_ended", "d1", runEnded), http.StatusAccepted)
+	expectStatus(t, hook.ServeHTTP, tbhbSigned(ctx, runEndedEvent, "d1", runEndedBody), http.StatusAccepted)
+	expectStatus(t, hook.ServeHTTP, tbhbSigned(ctx, runEndedEvent, "d1", runEndedBody), http.StatusAccepted)
 	checkEqual(t, storedCount(t, store), uint64(1))
 
-	expectStatus(t, hook.ServeHTTP, tbhbSigned(ctx, "run_ended", "d1", `{"run":"r2"}`), http.StatusConflict)
+	expectStatus(t, hook.ServeHTTP, tbhbSigned(ctx, runEndedEvent, "d1", `{"run":"r2"}`), http.StatusConflict)
 	checkEqual(t, storedCount(t, store), uint64(1))
 }
 
@@ -114,24 +120,28 @@ func TestTbhbRejectsBadRequests(t *testing.T) {
 	ctx := t.Context()
 
 	for _, test := range []struct{ event, delivery, body string }{
-		{"run.ended", "d1", runEnded},
-		{"", "d2", runEnded},
-		{"run ended", "d3", runEnded},
-		{"*", "d4", runEnded},
-		{"run_ended", "", runEnded},
-		{"run_ended", "d5", "not json"},
-		{"run_ended", "d6", ""},
+		{"run.ended", "d1", runEndedBody},
+		{"", "d2", runEndedBody},
+		{"run ended", "d3", runEndedBody},
+		{"*", "d4", runEndedBody},
+		{runEndedEvent, "", runEndedBody},
+		{runEndedEvent, "d5", `{"run":`},
+		{runEndedEvent, "d6", ""},
 	} {
 		expectStatus(t, hook.ServeHTTP, tbhbSigned(ctx, test.event, test.delivery, test.body), http.StatusBadRequest)
 	}
 
-	checkEqual(t, storedCount(t, store), uint64(0))
-
 	get := httptest.NewRequestWithContext(ctx, http.MethodGet, tbhbPath, nil)
 	expectStatus(t, hook.ServeHTTP, get, http.StatusMethodNotAllowed)
 
-	huge := tbhbSigned(ctx, "run_ended", "d7", strings.Repeat("x", maxPayload+1))
+	huge := tbhbSigned(ctx, runEndedEvent, "d7", strings.Repeat("x", maxPayload+1))
 	expectStatus(t, hook.ServeHTTP, huge, http.StatusRequestEntityTooLarge)
+
+	broken := tbhbSigned(ctx, runEndedEvent, "d8", runEndedBody)
+	broken.Body = io.NopCloser(failingBody{})
+	expectStatus(t, hook.ServeHTTP, broken, http.StatusBadRequest)
+
+	checkEqual(t, storedCount(t, store), uint64(0))
 }
 
 func TestTbhbPassesOtherPaths(t *testing.T) {
@@ -139,7 +149,7 @@ func TestTbhbPassesOtherPaths(t *testing.T) {
 
 	hook, store := tbhbHook(t)
 	github := testWebhook(t, store, defaultBodyCap)
-	handler := withTbhb(hook, github, store, hook.telemetry)
+	handler := withTbhb(hook.secret, github, store, hook.telemetry)
 
 	expectStatus(t, handler.ServeHTTP, signedRequest(t.Context(), "push", "g1", `{"message":"x"}`), http.StatusAccepted)
 	checkEqual(t, withTbhb(nil, github, store, hook.telemetry), http.Handler(github))
@@ -149,7 +159,7 @@ func TestTbhbEventReadBack(t *testing.T) {
 	t.Parallel()
 
 	hook, store := tbhbHook(t)
-	expectStatus(t, hook.ServeHTTP, tbhbSigned(t.Context(), "run_ended", "d1", runEnded), http.StatusAccepted)
+	expectStatus(t, hook.ServeHTTP, tbhbSigned(t.Context(), runEndedEvent, "d1", runEndedBody), http.StatusAccepted)
 
 	var tokens readTokens
 
@@ -186,6 +196,7 @@ func TestTbhbServeFlag(t *testing.T) {
 	var logs bytes.Buffer
 
 	done := make(chan error, 1)
+
 	go func() {
 		args := []string{
 			serveCommand, "-listen=" + address, storeDirFlag + dir, "-github-secret-file=" + secret,
@@ -197,27 +208,11 @@ func TestTbhbServeFlag(t *testing.T) {
 	var client http.Client
 
 	t.Cleanup(client.CloseIdleConnections)
+	waitForGateway(ctx, t, &client, address, done)
 
-	req := tbhbSigned(ctx, "run_ended", "serve-1", runEnded)
+	req := tbhbSigned(ctx, runEndedEvent, "serve-1", runEndedBody)
 	req.RequestURI, req.URL.Scheme, req.URL.Host, req.Host = "", "http", address, address
-
-	for {
-		response, requestErr := client.Do(req.Clone(ctx))
-		if requestErr == nil {
-			checkError(t, response.Body.Close())
-			checkEqual(t, response.StatusCode, http.StatusAccepted)
-
-			break
-		}
-
-		select {
-		case serveErr := <-done:
-			t.Fatalf("gateway stopped before accepting the event: %v", serveErr)
-		case <-ctx.Done():
-			t.Fatal(ctx.Err())
-		case <-time.After(10 * time.Millisecond):
-		}
-	}
+	expectHTTPStatus(t, &client, req, http.StatusAccepted)
 
 	cancel()
 	checkError(t, <-done)
@@ -235,9 +230,15 @@ func TestTbhbSecretFile(t *testing.T) {
 	blank := filepath.Join(t.TempDir(), "blank")
 	checkError(t, os.WriteFile(blank, []byte(" \n"), 0o600))
 
-	_, err := loadTbhbWebhook(blank)
-	checkEqual(t, err == errTbhbSecret, true)
-
-	_, err = loadTbhbWebhook(blank + ".missing")
-	checkEqual(t, err != nil, true)
+	for _, test := range []struct {
+		want error
+		file string
+	}{
+		{errTbhbSecret, blank},
+		{os.ErrNotExist, blank + ".missing"},
+	} {
+		args := []string{serveCommand, "-github-secret=" + fixtureKey, "-tbhb-secret-file=" + test.file}
+		err := run(t.Context(), io.Discard, slog.DiscardHandler, args)
+		checkEqual(t, errors.Is(err, test.want), true)
+	}
 }
