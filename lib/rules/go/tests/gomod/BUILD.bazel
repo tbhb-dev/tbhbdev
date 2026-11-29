@@ -67,6 +67,10 @@ PROOF_REASONS = {
     expect_failure_test(
         name = proof + "_fails",
         pattern = pattern,
+        tags = [
+            "requires-network",
+            "external",
+        ] if proof == "proof_retracted" else [],
         test = ":" + proof,
     )
     for proof, pattern in PROOF_REASONS.items()
