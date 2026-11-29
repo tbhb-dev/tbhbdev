@@ -604,6 +604,50 @@ def winner_tests(stale_labels: dict[str, str]) -> list[Document]:
     return tests
 
 
+def test_capacity_projection_uses_freshest_host(tmp_path: Path) -> None:
+    expr = PANELS[120]["targets"][0]["expr"]
+    suffix = (
+        ', "capacity_key", "|", "agent_plan_vendor", '
+        '"agent_plan_window", "agent_account")'
+    )
+    assert PANELS[110]["targets"][3]["expr"] == "label_join(" + expr + suffix
+    labels = (
+        '{agent_plan_vendor="anthropic",agent_plan_window="7d",agent_account="primary"}'
+    )
+
+    def host(name: str, use: str, age: str) -> list[Document]:
+        return [
+            series(UTIL, use, host_name=name),
+            series(RESET, "24400x48", host_name=name),
+            series(AGE, age, host_name=name),
+        ]
+
+    def case(series_list: list[Document], value: float) -> Document:
+        return {
+            "interval": "5m",
+            "input_series": series_list,
+            "promql_expr_test": [
+                {
+                    "expr": f"round({expr}, 0.001)",
+                    "eval_time": "4h",
+                    "exp_samples": [{"labels": labels, "value": value}],
+                }
+            ],
+        }
+
+    # Flat use at 0 projects 0. A stale host at 0.9 is not spliced into the
+    # fresher host, which rises 0.001 per step: 0.248 + 10000 s of slope.
+    flat = case(host("fixture-a", "0x48", "10x48"), 0)
+    spliced = case(
+        [
+            *host("fixture-a", "0.9x48", "5000x48"),
+            *host("fixture-b", "0.2+0.001x48", "10x48"),
+        ],
+        0.281,
+    )
+    check_promtool(tmp_path, {"tests": [flat, spliced]})
+
+
 def capacity_reset_path(rule: Document, freshness: str, *, reset: bool) -> Document:
     stale: bool = rule["uid"] == "o11y-capacity-stale"
     labels = {k: v for k, v in KEYS.items() if not stale or k != "agent_plan_window"}
