@@ -158,7 +158,6 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/identity:models",
         "//factory/cli/src/tbhbdev/identity/commit:roles",
         "//factory/cli/tests/unit/identity:identity_examples",
-        "@cli_pip//pytest",
     ],
 )
 
