@@ -62,6 +62,26 @@
         group: "{{ agent_workspace_group.stdout }}"
         mode: '0700'
 
+    # mise refuses a repository's mise.toml until it is trusted. Every clone
+    # and every worktree under the workspace root is read, so the root is the
+    # one trusted path.
+    - name: Create the account's mise config folder
+      ansible.builtin.file:
+        path: "{{ agent_workspace_home }}/.config/mise"
+        state: directory
+        owner: "{{ agent_workspace_user }}"
+        group: "{{ agent_workspace_group.stdout }}"
+        mode: '0700'
+
+    - name: Mark the clones and worktrees folder as trusted by mise
+      ansible.builtin.copy:
+        dest: "{{ agent_workspace_home }}/.config/mise/settings.toml"
+        content: |
+          trusted_config_paths = {{ [agent_workspace_root] | to_json }}
+        owner: "{{ agent_workspace_user }}"
+        group: "{{ agent_workspace_group.stdout }}"
+        mode: '0600'
+
     - name: Maintain safe workspace clones
       ansible.builtin.include_tasks: clone.yml
       loop: "{{ agent_workspace_repos }}"
