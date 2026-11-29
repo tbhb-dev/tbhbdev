@@ -69,7 +69,7 @@ def prepare_workspace(run: Run) -> Prepared:
 def prepare_codex_config(home: Path, endpoint: str | None) -> None:
     text = telemetry.otel_config(endpoint) if endpoint is not None else ""
     path = home / "hooks.json"
-    config = {"hooks": hooks.stop_hooks("codex", program=bundle_home.program())}
+    config = {"hooks": hooks.run_hooks("codex", program=bundle_home.program())}
     runfiles.atomic(path, json.dumps(config))
     text = trust.trusted_text(text, path, trust.our_hashes(path, config))
     runfiles.atomic(home / "config.toml", text)

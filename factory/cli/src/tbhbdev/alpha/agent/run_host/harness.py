@@ -26,7 +26,7 @@ from tbhbdev.alpha.agent.run_host import (
     telemetry,
 )
 from tbhbdev.identity.commit.policy import RUN_MODEL_ENV
-from tbhbdev.install.hooks import stop_hooks
+from tbhbdev.install.hooks import run_hooks
 
 if TYPE_CHECKING:
     from tbhbdev.alpha.agent.run_host.state import Prepared, Run
@@ -130,7 +130,7 @@ def harness_command(
         worktree=paths.worktree,
         executable=executable,
         final_message=str(run.tmpdir / "out.final"),
-        stop_hooks=stop_hooks("claude", program=home.program())
+        stop_hooks=run_hooks("claude", program=home.program())
         if run.request.harness is Harness.CLAUDE
         else {},
         agy_project=project,

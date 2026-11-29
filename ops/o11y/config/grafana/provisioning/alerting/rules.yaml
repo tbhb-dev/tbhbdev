@@ -1338,3 +1338,39 @@ groups:
               expression: A
               conditions:
                 - evaluator: {type: gt, params: [0]}
+
+      # Runs that end at their time limit (exit code 124) fell from 22 to 0
+      # after the launch fixes, so one again means a regression. The query
+      # counts the end lines of the last hour by run name. No data and a
+      # failed query both stay quiet; Loki's own scrape going down trips
+      # the service-down rule.
+      - uid: run-time-limit-end
+        title: Run ended at its time limit
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: OK
+        labels: {service: agent-loop, severity: high, env: prd}
+        annotations:
+          summary: "Run {{ $labels.tbhb_run_id }} ended at its time limit."
+          description: >-
+            A run ended with exit code 124 in the last hour. Open the
+            run's trace to see where it spent its time.
+        data:
+          - refId: A
+            datasourceUid: loki
+            relativeTimeRange: {from: 3600, to: 0}
+            model:
+              refId: A
+              queryType: instant
+              expr: >-
+                sum by (tbhb_run_id) (count_over_time({service_name="tbhbdev-run-host"}
+                | tbhb_record="end" | process_exit_code="124" [1h]))
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}

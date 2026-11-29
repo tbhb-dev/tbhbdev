@@ -212,3 +212,24 @@ def test_other_tools_and_unreadable_input_pass(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     assert run(stdin, monkeypatch, capsys) == (0, "", "")
+
+
+@pytest.mark.parametrize(
+    ("subagent_type", "rule"),
+    [("general-purpose", "agent-model-missing"), ("fork", "agent-model-fork")],
+)
+def test_each_refusal_names_its_rule(
+    subagent_type: str,
+    rule: str,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    sent: list[tuple[str, str]] = []
+
+    def stub(rule: str, tool: str) -> None:
+        sent.append((rule, tool))
+
+    monkeypatch.setattr(guard, "send_refusal", stub)
+    stdin = payload("Agent", {"subagent_type": subagent_type})
+    assert run(stdin, monkeypatch, capsys)[0] == 2
+    assert sent == [(rule, "Agent")]

@@ -109,3 +109,16 @@ def test_the_signoff_check_and_session_start_run_outside_a_repository(
     monkeypatch.chdir(tmp_path)
     assert run(bash("git commit -s")) == (2, "", TRAILER_MESSAGE)
     assert run({"hook_event_name": "SessionStart"}) == (0, "", "")
+
+
+def test_the_trailer_refusal_names_its_rule(
+    run: Runner, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sent: list[tuple[str, str]] = []
+
+    def stub(rule: str, tool: str) -> None:
+        sent.append((rule, tool))
+
+    monkeypatch.setattr("tbhbdev.alpha.guard.state.send_refusal", stub)
+    assert run(bash("git commit -s -m x"))[0] == 2
+    assert sent == [("agent-commit-trailer", "Bash")]
