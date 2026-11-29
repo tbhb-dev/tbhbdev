@@ -28,6 +28,11 @@ DASHBOARD_FILES: dict[str, str] = {
 }
 RULES = (
     "ca-backup-unhealthy",
+    "host-fs-inodes-high",
+    "host-fs-space-high",
+    "host-load-high",
+    "host-memory-low",
+    "host-metrics-absent",
     "o11y-alloy-export",
     "o11y-capacity-exhaustion",
     "o11y-capacity-shed",

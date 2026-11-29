@@ -1001,3 +1001,163 @@ groups:
               expression: A
               conditions:
                 - evaluator: {type: lt, params: [1]}
+
+  # Host rules over the hostmetrics receiver's series (see the
+  # host_telemetry role). Real filesystems only: the type list leaves out
+  # read-only and virtual mounts that are always full. The absence rule
+  # watches the fleet, not one host.
+  - orgId: 1
+    name: host-basics
+    folder: o11y
+    interval: 1m
+    rules:
+      - uid: host-fs-space-high
+        title: Host filesystem nearly full
+        condition: C
+        for: 15m
+        noDataState: OK
+        execErrState: KeepLast
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.host_name }} {{ $labels.mountpoint }} is over 90% full."
+          description: Free space on the host or remove what fills the mount.
+        data:
+          - refId: A
+            datasourceUid: mimir
+            relativeTimeRange: {from: 600, to: 0}
+            model:
+              refId: A
+              instant: true
+              expr: >-
+                max by (host_name, mountpoint) (
+                system_filesystem_usage_bytes{state="used", mode="rw",
+                type!~"squashfs|iso9660|overlay|9p|drvfs|rootfs|devfs|devicefs|autofs"}
+                / ignoring(state) sum without (state) (
+                system_filesystem_usage_bytes{state=~"used|free", mode="rw",
+                type!~"squashfs|iso9660|overlay|9p|drvfs|rootfs|devfs|devicefs|autofs"}))
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0.9]}
+
+      - uid: host-fs-inodes-high
+        title: Host filesystem inodes nearly used up
+        condition: C
+        for: 15m
+        noDataState: OK
+        execErrState: KeepLast
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.host_name }} {{ $labels.mountpoint }} has used over 90% of its inodes."
+          description: Look for directories holding very many small files.
+        data:
+          - refId: A
+            datasourceUid: mimir
+            relativeTimeRange: {from: 600, to: 0}
+            model:
+              refId: A
+              instant: true
+              expr: >-
+                max by (host_name, mountpoint) (
+                system_filesystem_inodes_usage{state="used", mode="rw",
+                type!~"squashfs|iso9660|overlay|9p|drvfs|rootfs|devfs|devicefs|autofs"}
+                / ignoring(state) sum without (state) (
+                system_filesystem_inodes_usage{state=~"used|free", mode="rw",
+                type!~"squashfs|iso9660|overlay|9p|drvfs|rootfs|devfs|devicefs|autofs"}))
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0.9]}
+
+      - uid: host-memory-low
+        title: Host memory low
+        condition: C
+        for: 15m
+        noDataState: OK
+        execErrState: KeepLast
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.host_name }} has under 10% of its memory available."
+          description: Available memory counts free, inactive and reclaimable cache pages.
+        data:
+          - refId: A
+            datasourceUid: mimir
+            relativeTimeRange: {from: 600, to: 0}
+            model:
+              refId: A
+              instant: true
+              expr: >-
+                sum by (host_name) (system_memory_usage_bytes{state=~"free|inactive|cached|buffered|slab_reclaimable"})
+                / sum by (host_name) (system_memory_usage_bytes)
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: lt, params: [0.1]}
+
+      - uid: host-load-high
+        title: Host load high
+        condition: C
+        for: 15m
+        noDataState: OK
+        execErrState: KeepLast
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.host_name }} has a one-minute load above twice its logical CPUs."
+          description: Look for runaway processes on the host.
+        data:
+          - refId: A
+            datasourceUid: mimir
+            relativeTimeRange: {from: 600, to: 0}
+            model:
+              refId: A
+              instant: true
+              expr: >-
+                system_cpu_load_average_1m / on(host_name) clamp_min(system_cpu_logical_count, 1)
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [2]}
+
+      - uid: host-metrics-absent
+        title: Host metrics absent
+        condition: C
+        for: 10m
+        noDataState: Alerting
+        execErrState: KeepLast
+        labels: {severity: warning}
+        annotations:
+          summary: No host has sent load metrics for 10 minutes.
+          description: Check alloy-otel-metrics.service on the hosts and the collector they send to.
+        data:
+          - refId: A
+            datasourceUid: mimir
+            relativeTimeRange: {from: 600, to: 0}
+            model:
+              refId: A
+              instant: true
+              expr: >-
+                count(count_over_time(system_cpu_load_average_1m[10m])) or vector(0)
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: lt, params: [1]}
