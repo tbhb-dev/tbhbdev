@@ -152,6 +152,8 @@ def tbhb_ios_application(
         deps = deps,
         flag_set = flag_set,
         copts = copts,
+        tags = kwargs.get("tags"),
+        target_compatible_with = kwargs.get("target_compatible_with"),
     )
     ios_application(
         name = name,
@@ -205,6 +207,8 @@ def tbhb_ios_unit_test(
         deps = deps,
         flag_set = flag_set,
         copts = copts,
+        tags = kwargs.get("tags"),
+        target_compatible_with = kwargs.get("target_compatible_with"),
     )
     if runner == None:
         ios_xctestrun_runner(
@@ -212,6 +216,8 @@ def tbhb_ios_unit_test(
             create_simulator_action = Label("@tbhb_rules_swift//private/simulator:create_simulator"),
             device_type = device_type,
             os_version = os_version,
+            tags = kwargs.get("tags"),
+            target_compatible_with = kwargs.get("target_compatible_with"),
         )
         runner = ":" + name + "_runner"
     ios_unit_test(
@@ -257,6 +263,8 @@ def tbhb_macos_application(
         deps = deps,
         flag_set = flag_set,
         copts = copts,
+        tags = kwargs.get("tags"),
+        target_compatible_with = kwargs.get("target_compatible_with"),
     )
     macos_application(
         name = name,
@@ -300,6 +308,8 @@ def tbhb_macos_unit_test(
         deps = deps,
         flag_set = flag_set,
         copts = copts,
+        tags = kwargs.get("tags"),
+        target_compatible_with = kwargs.get("target_compatible_with"),
     )
     macos_unit_test(
         name = name,

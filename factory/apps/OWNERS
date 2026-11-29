@@ -1,0 +1,3 @@
+# Native iOS and macOS apps for the tbhb-dev agent system.
+# Depends on the Swift and Apple rules in lib/rules.
+@tbhb
