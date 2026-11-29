@@ -403,10 +403,7 @@ cli_py_test(
 cli_py_test(
     name = "test_alpha_agent_git_parent",
     srcs = ["test_alpha_agent_git_parent.py"],
-    tags = [
-        "imported",
-        "io",
-    ],
+    tags = ["io"],
     deps = [
         ":agent_git_plants",
         ":agent_host_example",
