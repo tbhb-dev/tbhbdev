@@ -24,7 +24,7 @@ Clones live under the run account's home at `<home>/Code/github.com/<org>/<repo>
 
 The role makes `<home>/Code` at 0700. Its owner is the account and its group is the account's primary group. Each clone belongs to the same owner and group, and Git sets the file modes inside it. Other users, the operator included, can't read the workspace. When the operator needs the logs, `sudo` reads them. Clones that already exist in the tony account's home stay in place, and the role leaves them alone.
 
-List clones in `agent_workspace_repos` as entries with a `name` of `org/repo` on GitHub. `public: true` marks a repository public and does not change how it clones. Set `anonymous: true` to clone and fetch over HTTPS with an empty credential helper and `GIT_TERMINAL_PROMPT=0`. These repositories clone without `gh` or a GitHub credential. Public fetches use the HTTPS URL even when the origin of an existing clone uses another transport. Repositories without `anonymous` keep the `gh auth git-credential` helper and need credentials in `GH_CONFIG_DIR`.
+List clones in `agent_workspace_repos` as entries with a `name` of `org/repo` on GitHub. `public: true` marks a repository public and doesn't change how it clones. Set `anonymous: true` to clone and fetch over HTTPS with an empty credential helper and `GIT_TERMINAL_PROMPT=0`. These repositories clone without `gh` or a GitHub credential. Public fetches use the HTTPS URL even when the origin of an existing clone uses another transport. Repositories without `anonymous` keep the `gh auth git-credential` helper and need credentials in `GH_CONFIG_DIR`.
 
 Set `workspace: false` on an entry to exclude it from cloning and `workspace.repos`. Entries without this key remain in the workspace.
 
