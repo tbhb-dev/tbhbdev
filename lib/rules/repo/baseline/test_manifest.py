@@ -2,6 +2,7 @@
 # Copyright Tony Burns
 
 import json
+import re
 import tomllib
 from pathlib import Path
 
@@ -86,6 +87,17 @@ def test_seed_ci_checks_out_the_sibling_tbhbdev(kind: str) -> None:
     assert names.index("Check out the sibling tbhbdev") < names.index("Test")
     assert "../tbhbdev" in sibling["run"]
     assert "{{rules_sha}}" in sibling["run"]
+
+
+@pytest.mark.parametrize("kind", ["chezmoi", "docs", "go", "python"])
+def test_seed_ci_calls_actions_that_exist(kind: str) -> None:
+    path = ROOT / "seed" / kind / ".github" / "workflows" / "ci.yml"
+    called = re.findall(
+        r"uses: tbhb-dev/tbhbdev/lib/rules/(\S+?)@", path.read_text(encoding="utf-8")
+    )
+    assert ".github/actions/ci-conclusion" in called
+    for action in called:
+        assert (ROOT.parents[1] / action / "action.yml").is_file(), action
 
 
 @pytest.mark.parametrize(

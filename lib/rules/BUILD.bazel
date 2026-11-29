@@ -98,6 +98,12 @@ exports_files(
     visibility = ["//repo/tests:__pkg__"],
 )
 
+# The action the seed workflows call, so the seed test can check the path.
+exports_files(
+    [".github/actions/ci-conclusion/action.yml"],
+    visibility = ["//repo/tests:__pkg__"],
+)
+
 exports_files(
     ["pyproject.toml"],
     visibility = [
