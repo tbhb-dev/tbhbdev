@@ -27,7 +27,8 @@ CLI_COVERAGE_INPUTS = {"factory/cli/BUILD.bazel", "factory/cli/combine_coverage.
 # repository with a leading @@.
 CLI_TARGET = re.compile(r"(@@)?//factory/cli([:/]|$)")
 clock = time.monotonic
-CI_CHECKS = Path("lib/rules/lint/ci_checks.sh")
+PROSE_DEBT = Path(".github/prose-lint-debt.txt")
+SCANNER_REVISION = "1d7083e6ee351b0b4d7705c9c2346ad45d43127c"
 AFFECTED = Path(".github/actions/affected-targets")
 DRAFT = Path(".github/PULL_REQUEST_DRAFT.md")
 BAZEL_TEST = ("bazelisk", "test", "--config=ci")
@@ -90,6 +91,10 @@ def summary(results: list[tuple[str, Outcome]], base: str) -> str:
 class CheckError(Exception):
     """A check command exited unsuccessfully."""
 
+    def __init__(self, message: str = "", returncode: int = 1) -> None:
+        super().__init__(message)
+        self.returncode = returncode
+
 
 class Revisions(NamedTuple):
     base: str
@@ -130,7 +135,7 @@ async def run(
         raise
     if process.returncode:
         message = f"{shlex.join(map(str, command))} exited {process.returncode}"
-        raise CheckError(message)
+        raise CheckError(message, process.returncode)
     return output or b""
 
 
@@ -345,25 +350,142 @@ async def affected_tests(
     )
 
 
-async def check_with_base(
-    name: str, revisions: Revisions, scratch: Path, script: Path
-) -> None:
-    base, _merge_base, head, ref = revisions
+async def module_tidy() -> None:
+    await run("bazelisk", "mod", "tidy")
+    await run("git", "diff", "--exit-code", "--", "MODULE.bazel", "MODULE.bazel.lock")
+
+
+async def prose() -> None:
+    debt = (
+        await asyncio.to_thread(PROSE_DEBT.read_text, encoding="utf-8")
+    ).splitlines()
+    skipped = [path for path in debt if path and not path.startswith("#")]
+    for path in skipped:
+        if not path.endswith(".md") or not await asyncio.to_thread(Path(path).is_file):
+            message = (
+                f"Prose skip list entry must name an existing Markdown file: {path}"
+            )
+            raise CheckError(message)
+    if skipped:
+        await run(
+            "git", "--literal-pathspecs", "ls-files", "--error-unmatch", "--", *skipped
+        )
+    exclusions = [f":(exclude,literal){path}" for path in skipped]
+    files = await run("git", "ls-files", "-z", "--", "*.md", *exclusions, capture=True)
+    failures = []
+    for tool in (("vale",), ("cspell", "--no-progress"), ("rumdl", "check")):
+        try:
+            if tool == ("vale",):
+                await run("mise", "exec", "--", "vale", "sync")
+            await run("mise", "exec", "--", "xargs", "-0", "-r", *tool, stdin=files)
+        except CheckError as error:
+            failures.append(str(error))
+    if failures:
+        raise CheckError("; ".join(failures))
+
+
+async def pr_size(revisions: Revisions, checkout: Path) -> None:
+    policy_base, _merge_base, head, ref = revisions
+    base = policy_base
+    if ref != DEFAULT_BASE:
+        shared_base = await git("merge-base", base, head)
+        shared_default = await git("merge-base", DEFAULT_BASE, head)
+        try:
+            tree = await git(
+                "merge-tree",
+                "--write-tree",
+                "--no-messages",
+                shared_base,
+                shared_default,
+            )
+        except CheckError as error:
+            if error.returncode != 1:
+                raise
+            base = shared_default
+        else:
+            commit = ("-c", "user.name=CI", "-c", "user.email=ci", "commit-tree")
+            base = await git(
+                *commit, tree, "-m", "Shared base and default branch changes"
+            )
+            head = await git(
+                *commit, f"{head}^{{tree}}", "-p", base, "-m", "Pull request head tree"
+            )
+    branch = await git("branch", "--show-current")
+    env = {
+        **os.environ,
+        "PR_SIZE_HEAD_BRANCH": branch,
+        "PR_SIZE_POLICY_BASE": policy_base,
+    }
+    target = "@tbhb_rules//lint:pr_size"
+    await run(*BAZEL_RUN, target, "--", base, head, cwd=checkout, env=env)
+
+
+async def design_report(checkout: Path, scratch: Path) -> None:
+    tool, root = "lib.rules.lint.private.design_report", Path.cwd()
+    await run(sys.executable, "-m", "unittest", f"{tool}.test_design_report")
+    report = await run(
+        sys.executable,
+        "-m",
+        f"{tool}.design_report",
+        checkout / "factory/cli",
+        root / "factory/cli",
+        cwd=scratch,
+        env={**os.environ, "PYTHONPATH": str(root)},
+        capture=True,
+    )
+    await asyncio.to_thread((scratch / "design-report.md").write_bytes, report)
+
+
+async def check_with_base(name: str, revisions: Revisions, scratch: Path) -> None:
     checkout = scratch / "base"
-    await run("git", "worktree", "add", "--quiet", "--detach", checkout, base)
+    await run("git", "worktree", "add", "--quiet", "--detach", checkout, revisions.base)
     try:
         if name == "pr-size":
-            branch = await git("branch", "--show-current")
-            args = (base, head, ref, DEFAULT_BASE, branch)
             try:
-                await run("bash", script, name, *args, cwd=checkout)
+                await pr_size(revisions, checkout)
             finally:
                 await shutdown_bazel(checkout)
-            return
-        env = {**os.environ, "PYTHON": sys.executable}
-        await run("bash", script, name, checkout, scratch, env=env)
+        else:
+            await design_report(checkout, scratch)
     finally:
         await run("git", "worktree", "remove", "--force", checkout)
+
+
+async def agent_capacity_modules(scratch: Path) -> None:
+    origin = await git("remote", "get-url", "--push", "origin")
+    scanner, vendor = scratch / "gomodscan", scratch / "vendored"
+    report = scratch / "gomodscan.sarif"
+    await run("git", "init", "--quiet", scanner)
+    await run(
+        "git",
+        "-C",
+        scanner,
+        "fetch",
+        "--quiet",
+        "--depth=1",
+        f"{origin.rpartition('/')[0]}/gomodscan.git",
+        SCANNER_REVISION,
+        seconds=120,
+    )
+    await run("git", "-C", scanner, "checkout", "--quiet", "--detach", "FETCH_HEAD")
+    module = Path.cwd() / "factory/agent-capacity"
+    vendor.mkdir()
+    for name in ("go.mod", "go.sum"):
+        await asyncio.to_thread(shutil.copy, module / name, vendor)
+    go = (*BAZEL_RUN, "@rules_go//go", "--")
+    env = {**os.environ, "GOWORK": "off"}
+    await run(*go, "-C", module, "mod", "vendor", "-o", vendor / "vendor", env=env)
+    binary = scanner / "gomodscan"
+    build = ("-C", scanner, "build", "-mod=readonly", "-o", binary, "./cmd/gomodscan")
+    await run(*go, *build, env={**env, "CGO_ENABLED": "0"})
+    try:
+        await run(binary, "-format", "sarif", "-o", report, cwd=vendor)
+    except CheckError as error:
+        if error.returncode > 1:  # Exit 1 means the scan found vulnerabilities.
+            raise
+    if not await asyncio.to_thread(lambda: report.is_file() and report.stat().st_size):
+        message = "Module scan produced no SARIF report."
+        raise CheckError(message)
 
 
 async def check(
@@ -377,7 +499,6 @@ async def check(
     if name in FIXED_COMMANDS:
         await run(*FIXED_COMMANDS[name])
         return
-    script = Path.cwd() / CI_CHECKS
     match name:
         case "affected-tests":
             await affected_tests(
@@ -391,21 +512,18 @@ async def check(
         case "gitleaks-text":
             draft = await asyncio.to_thread(DRAFT.read_bytes)
             await run(*BAZEL_RUN, "@tbhb_rules//lint:gitleaks_text", stdin=draft)
-        case "module-tidy" | "prose":
-            prefix = ("mise", "exec", "--") if name == "prose" else ()
-            await run(*prefix, "bash", script, name, scratch)
+        case "module-tidy":
+            await module_tidy()
+        case "prose":
+            await prose()
         case "agent-capacity-vulnerabilities":
             target = "//factory/agent-capacity:govulncheck"
             report = scratch / "agent-capacity.sarif"
             await run(*BAZEL_RUN, target, "--", f"--sarif={report}")
         case "agent-capacity-modules":
-            scanner, vendor = scratch / "gomodscan", scratch / "vendored"
-            await run("bash", script, "scanner-checkout", scanner, seconds=120)
-            await run("bash", script, "vendor", vendor)
-            report = scratch / "gomodscan.sarif"
-            await run("bash", script, "modules", scanner, vendor, report)
+            await agent_capacity_modules(scratch)
         case "pr-size" | "design-report":
-            await check_with_base(name, revisions, scratch, script)
+            await check_with_base(name, revisions, scratch)
         case _:
             raise OSError(errno.EINVAL, "unknown check", name)
 
