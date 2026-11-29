@@ -35,7 +35,7 @@ Add both valid and invalid cases. Store their YAML files in the directory named 
 
 ## No-I/O rules for unit tests
 
-`//lint/ast_grep:no_io_rules` is a public `filegroup` of five rules that flag I/O in files under `tests/unit`: `no-io-subprocess`, `no-io-socket`, `no-io-filesystem`, `no-io-git` and `no-io-sleep`. Each rule matches one kind of I/O: process starts, socket use, real filesystem access, git commands, or sleeps. Files outside `tests/unit` never match.
+`//lint/ast_grep:no_io_rules` is a public `filegroup` of five rules that flag I/O in files under `tests/unit`: `no-io-subprocess`, `no-io-socket`, `no-io-filesystem`, `no-io-git` and `no-io-sleep`. Each rule matches one kind of I/O, named in its ID. Files outside `tests/unit` never match.
 
 Existing unit tests still use I/O, so scan new and changed files:
 
