@@ -305,11 +305,10 @@ def select(cwd, env, target_file, head, stderr):
                     removed = git(*cmd, cwd=cwd, env=isolated, stderr=log)
                     if removed.returncode and (added or worktree.exists()):
                         raise StepFailed("removing the base worktree", 1)
-                if set(selected.splitlines()) - set(before.splitlines()):
-                    reason = (
-                        "the candidate query found tests newly runnable at the head"
-                    )
-                    return "all", reason, True
+                # A test newly runnable at the head joins the selection itself.
+                new_tests = set(os.fsdecode(selected).splitlines()) - set(
+                    os.fsdecode(before).splitlines()
+                )
                 flags = ["-verbose", "-bazel", "bazelisk", "-nocache_results"]
                 flags += [
                     "-delete-cached-worktree",
@@ -321,7 +320,9 @@ def select(cwd, env, target_file, head, stderr):
                 raw = run("target-determinator", *cmd)
                 log.write(raw)
                 labels = os.fsdecode(raw).splitlines()
-                affected = {line.partition(" Changes:")[0] for line in labels}
+                affected = {
+                    line.partition(" Changes:")[0] for line in labels
+                } | new_tests
             if checks:
                 step = "the query of workspace checks"
                 expr = f"kind('.*_test rule', set({' '.join(sorted(checks))}))"

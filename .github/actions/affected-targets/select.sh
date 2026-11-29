@@ -279,12 +279,12 @@ check_base_candidates() {
   ((status == 0)) || return "$status"
 
   # An unchanged test may be newly runnable through a suite. Hashing its
-  # rule and dependencies at both revisions would miss that change.
+  # rule and dependencies at both revisions would miss that change, so each
+  # newly runnable test joins the selection itself.
   step='comparing candidate tests'
   LC_ALL=C sort -u -o "$out/base-candidates" "$out/base-candidates" || return
   LC_ALL=C sort -u -o "$out/candidates" "$out/candidates" || return
   LC_ALL=C comm -13 "$out/base-candidates" "$out/candidates" >"$out/new-candidates" || return
-  [[ ! -s $out/new-candidates ]] || finish all 'the candidate query found tests newly runnable at the head'
 }
 
 select_targets() {
@@ -308,7 +308,7 @@ select_targets() {
     # Verbose stdout includes optional reasons and can repeat a label for different configurations.
     step='reading target-determinator explanations'
     cat "$td_output" >>"$log" || return
-    LC_ALL=C sed 's/ Changes:.*//' "$td_output" | LC_ALL=C sort -u >"$file" || return
+    LC_ALL=C sed 's/ Changes:.*//' "$td_output" | LC_ALL=C sort -u - "$out/new-candidates" >"$file" || return
   fi
   if ((workspace_check_count)); then
     step='the query of workspace checks'

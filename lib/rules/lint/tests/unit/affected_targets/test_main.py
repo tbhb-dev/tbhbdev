@@ -47,8 +47,10 @@ elif "--output=streamed_jsonproto" in args:
     if mode == "bad-json":
         print("invalid JSON")
 else:
-    if mode != "empty" and (mode != "new" or args[0] != "--batch"):
+    if mode != "empty":
         print("//go:cmd_test\n//go:lib_test")
+    if mode == "new" and args[0] != "--batch":
+        print("//go:new_test")
 """
 
 
@@ -165,7 +167,6 @@ def test_dispatch(scratch: Scratch, base: str, count: str) -> None:
         ({"TIMEOUT_MINUTES": "1.5"}, "is not a whole number"),
         ({"FAKE": "fail"}, "target-determinator failed with exit status 3"),
         ({"FAKE": "base-fail"}, "base candidate tests failed with exit status 6"),
-        ({"FAKE": "new"}, "tests newly runnable at the head"),
         ({"FAKE": "bad-json"}, "candidate tests failed with exit status 1"),
         ({"FAKE": "bad-tags"}, "tags are unreadable"),
         ({"FAKE": "missing-check"}, "workspace checks failed with exit status 1"),
@@ -177,6 +178,12 @@ def test_fallback(scratch: Scratch, env: dict[str, str], reason: str) -> None:
     values, _ = result(scratch, **env)
     assert (values["all"], values["count"]) == ("true", "all")
     assert reason in values["reason"]
+
+
+def test_added_test_selects_itself(scratch: Scratch) -> None:
+    values, targets = result(scratch, FAKE="new")
+    assert (values["all"], values["count"]) == ("false", "4")
+    assert targets == "//:gazelle_test\n//go:cmd_test\n//go:lib_test\n//go:new_test\n"
 
 
 def test_checkout_behind_event_head(scratch: Scratch) -> None:

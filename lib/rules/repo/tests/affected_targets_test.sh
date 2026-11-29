@@ -35,7 +35,8 @@ for name in GITHUB_OUTPUT GITHUB_STEP_SUMMARY GITHUB_ENV GITHUB_PATH GITHUB_STAT
   [[ -z ${!name+set} ]] || echo "$name" >>"$ENV_LOG"
 done
 if [[ ${0##*/} == bazelisk ]]; then
-  [[ $1 != --batch ]] || shift
+  batch=''
+  [[ $1 != --batch ]] || { batch=1 && shift; }
   if [[ $1 == query ]]; then
     if [[ $2 == --consistent_labels ]]; then
       [[ ${FAKE_WORKSPACE:-} != empty ]] || exit 0
@@ -74,8 +75,11 @@ if [[ ${0##*/} == bazelisk ]]; then
       fi
       exit 0
     fi
-    printf '%s\n' //go:{cmd,lib,manual}_test @tbhb_rules_d2//private:inputs_test \
-      @tbhb_rules_structurizr//private:{d2,manual}_test //diagrams:integration_test
+    candidates=$(printf '%s\n' //go:{cmd,lib,manual}_test @tbhb_rules_d2//private:inputs_test \
+      @tbhb_rules_structurizr//private:{d2,manual}_test //diagrams:integration_test)
+    # The base lacks //go:lib_test, as when the change adds that test target.
+    [[ $FAKE_QUERY != added || -z $batch ]] || candidates=$(grep -vx //go:lib_test <<<"$candidates")
+    echo "$candidates"
     if [[ $FAKE == cli_leaf && ${!#} != *'except set(//factory/cli:mutmut_test)'* ]]; then
       echo //factory/cli:mutmut_test
     fi
@@ -330,6 +334,10 @@ while IFS= read -r pattern; do
 done <<<"$fallback"
 grep -Fq -- 'except set(@tbhb_rules//tools:mutmut_test @tbhb_rules_go//tests/self:gomutants_test @tbhb_rules_python//private:mutmut_test)' \
   "$QUERY_LOG" || fail 'candidate query did not exclude mutation tests before hashing'
+# A test target the base lacks adds itself to the selection; nothing else is added.
+FAKE_QUERY=added FAKE=none run 'added test target' pull_request "$docs_head" false 2
+[[ $targets == $'//:gazelle_test\n//go:lib_test' ]] || fail 'added test target: wrong targets'
+[[ $reason == target-determinator* ]] || fail 'added test target: wrong reason'
 FAKE_QUERY=fail run 'candidate query failure' pull_request "$docs_head"
 [[ $reason == *'candidate tests failed with exit status 6' ]] || fail 'candidate query failure: status missing'
 
@@ -425,7 +433,7 @@ suite_base=$(commit lib/rules/diagrams/d2/private/manual.sh)
 echo 'test_suite(name = "suite", tests = ["//private:manual_test"])' >lib/rules/diagrams/d2/BUILD.bazel
 suite_head=$(commit)
 BASE_SHA=$suite_base FAKE_QUERY=suite FAKE=none run 'suite enables an unchanged manual test' pull_request "$suite_head"
-[[ $reason == 'the candidate query found tests newly runnable at the head' ]] || fail 'suite membership: wrong reason'
+[[ $reason == 'an affected test is tagged manual, or its tags are unreadable' ]] || fail 'suite membership: wrong reason'
 cat >lib/rules/diagrams/d2/BUILD.bazel <<'BUILD'
 filegroup(name = "not_test")
 test_suite(name = "suite", tests = ["//private:manual_test", ":not_test"])
