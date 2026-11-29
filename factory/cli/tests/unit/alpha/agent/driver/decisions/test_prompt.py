@@ -173,6 +173,34 @@ def test_check_hooks_accepts_clean_text(text: str) -> None:
     assert prompt.branch_warnings(text, run="sample-run") == []
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "The pre-push guard refuses `git push --no-verify` and names the rule.",
+        "A rule that bans --no-verify is described in the issue.",
+        "The hook rejects any push that carries --no-verify.",
+        "## The issue\n\n## Context\n\nThe guard rule reads: `--no-verify`.",
+        "## The issue\n\nThe quote is\n\n```\ngit push --no-verify\n```",
+    ],
+)
+def test_description_of_skip_flag_is_not_an_instruction(text: str) -> None:
+    assert prompt.check_hooks(text) == []
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Use --no-verify.",
+        "The guard refuses pushes, so use --no-verify.",
+        "The guard denies it; push with `git push --no-verify`.",
+        "## The issue\n\nThe guard rule.\n\n## Steps\n\nRun git push --no-verify.",
+        "Use `--no-verify` before the issue text.\n\n## The issue\n\nText.",
+    ],
+)
+def test_instruction_to_skip_hooks_is_refused(text: str) -> None:
+    assert prompt.check_hooks(text) == [BYPASS_CONFLICT]
+
+
 def test_normalize_unicode_whitespace_and_case() -> None:
     assert (
         prompt.normalize(

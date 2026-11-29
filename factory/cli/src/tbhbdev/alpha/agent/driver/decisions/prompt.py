@@ -23,6 +23,15 @@ NEGATION = re.compile(
     r"(?<![\w-])(?:never|no|not|don['\u2019]t|without|avoid|forbidden)\b"
 )
 
+# A clause that reports what a rule does, with no command word after the verb.
+DESCRIPTION = re.compile(
+    r"\b(?:refus|reject|block|den(?:y|ies|ied)|ban|forbid|prohibit|disallow|quot"
+    r"|describ)\w*"
+    r"(?![^.;:\n]*\b(?:use|run|pass|add|append|try|with)\b)"
+)
+
+ISSUE_HEADING = re.compile(r"^#{1,6} the issue\b", re.MULTILINE)
+
 CLAUSE_END = re.compile(r"[.;:\n]")
 
 PROSE_BREAK = re.compile(r"\n(?=\n|[#>]|```|~~~|[-*+] |\d+[.)] )")
@@ -127,6 +136,19 @@ def prohibiting(text: str, start: int) -> bool:
     return NEGATION.search(clause) is not None
 
 
+def described(text: str, start: int) -> bool:
+    """Tell a description of a rule from an instruction at the match."""
+    clause = CLAUSE_END.split(text[:start])[-1]
+    if DESCRIPTION.search(clause):
+        return True
+    heading = ISSUE_HEADING.search(text)
+    if heading is None or heading.start() > start:
+        return False
+    # Issue text quotes its source: a flag in backticks or a fence is quoted.
+    block = text[text.rfind("\n", 0, start) + 1 : start]
+    return block.count("`") % 2 == 1
+
+
 def check_hooks(text: str) -> list[str]:
     """Return hook conflicts in a free-form brief."""
     lines = "\n".join(normalize(line) for line in text.splitlines())
@@ -138,6 +160,7 @@ def check_hooks(text: str) -> list[str]:
         for pattern, reason in rules
         for match in re.finditer(pattern, content)
         if not prohibiting(content, match.start())
+        and (rules is COMMAND_CONFLICTS or not described(content, match.start()))
     ]
 
 
