@@ -121,16 +121,6 @@ def version_reports(
     return reports
 
 
-def check_tools(
-    top: Path, env: Mapping[str, str], cwd: Path
-) -> tuple[dict[str, str], dict[str, str]]:
-    """Return the check-tool pins and any differences on the account's PATH."""
-    pins = read_pins(top)
-    return pins, pin_problems(
-        pins, version_reports(path_tools(pins, env["PATH"]), env, cwd)
-    )
-
-
 def installed_check_tools(
     top: Path, env: Mapping[str, str], home: Path
 ) -> tuple[dict[str, str], dict[str, str]]:
