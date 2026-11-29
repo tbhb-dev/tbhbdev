@@ -1115,15 +1115,21 @@ def test_design_report_writes_the_report_into_the_scratch_directory(
     assert not any("bash" in command for command in events)
 
 
-def test_pr_size_on_a_stack_measures_against_the_shared_base(
+def test_pr_size_after_a_stack_conflict_measures_from_the_default_branch_merge_base(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     commands = _record_commands(monkeypatch)
+    merge_bases = {
+        "base-sha": "stack-merge-base",
+        preflight.DEFAULT_BASE: "default-merge-base",
+    }
 
     async def fake_git(*args: str) -> str:
         if args[0] == "merge-tree":
             raise preflight.CheckError(returncode=1)
-        return {"merge-base": "shared", "branch": "agent/x"}.get(args[0], "")
+        if args[0] == "merge-base":
+            return merge_bases[args[1]]
+        return {"branch": "agent/x"}.get(args[0], "")
 
     monkeypatch.setattr(preflight, "git", fake_git)
     stacked = preflight.Revisions("base-sha", "merge-sha", "head-sha", "origin/stack")
@@ -1131,4 +1137,4 @@ def test_pr_size_on_a_stack_measures_against_the_shared_base(
     asyncio.run(preflight.check("pr-size", stacked, tmp_path))
 
     measured = next(command for command in commands if PR_SIZE_TARGET in command)
-    assert measured[-2:] == ("shared", "head-sha")
+    assert measured[-2:] == ("default-merge-base", "head-sha")
