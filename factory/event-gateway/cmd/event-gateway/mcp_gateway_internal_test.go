@@ -159,13 +159,8 @@ func TestMCPGatewayFrames(t *testing.T) {
 	state := new(mcpSubscriptions)
 	state.subs = subs
 	state.advanceCursor(0)
-	err := runMCPGateway(
-		ctx,
-		slog.New(slog.DiscardHandler),
-		server.URL+sessionPath,
-		gatewayCredentials{token: mcpFixture, file: ""},
-		state,
-		new(mcpGateway),
+	err := runMCPGateway(ctx, slog.New(slog.DiscardHandler), server.URL+sessionPath,
+		gatewayCredentials{token: mcpFixture, file: ""}, state, new(mcpGateway),
 		func(event channelEvent) bool {
 			messages = append(messages, channelParams(event))
 
@@ -175,8 +170,7 @@ func TestMCPGatewayFrames(t *testing.T) {
 			cancel()
 
 			return false
-		},
-	)
+		})
 	checkEqual(t, err == nil, true)
 	checkEqual(t, requests.Load(), 1)
 	checkEqual(t, len(messages), 3)
@@ -266,13 +260,8 @@ func TestMCPGatewayReconnect(t *testing.T) {
 
 	options := &slog.HandlerOptions{Level: slog.LevelDebug, AddSource: false, ReplaceAttr: nil}
 	logger := slog.New(slog.NewTextHandler(&logs, options))
-	err = runMCPGateway(
-		ctx,
-		logger,
-		server.URL+sessionPath,
-		gatewayCredentials{token: mcpFixture, file: ""},
-		&subs,
-		new(mcpGateway),
+	err = runMCPGateway(ctx, logger, server.URL+sessionPath,
+		gatewayCredentials{token: mcpFixture, file: ""}, &subs, new(mcpGateway),
 		func(event channelEvent) bool {
 			notices = append(notices, sessionJSON[channelNotice](event.payload))
 
@@ -287,8 +276,7 @@ func TestMCPGatewayReconnect(t *testing.T) {
 			}
 
 			return len(seconds) <= 10
-		},
-	)
+		})
 	checkEqual(t, errors.Is(err, errGatewayToken), true)
 	checkEqual(t, requests.Load(), 11)
 	checkEqual(t, slices.Equal(seconds, []time.Duration{1, 2, 1, 2, 4, 8, 16, 30, 30, 1}), true)
@@ -344,20 +332,14 @@ func TestMCPGatewayImport(t *testing.T) {
 	})
 
 	retries := 0
-	err := runMCPGateway(
-		ctx,
-		logger,
-		server.URL+sessionPath,
-		gatewayCredentials{token: mcpFixture, file: ""},
-		subs,
-		new(mcpGateway),
+	err := runMCPGateway(ctx, logger, server.URL+sessionPath,
+		gatewayCredentials{token: mcpFixture, file: ""}, subs, new(mcpGateway),
 		func(channelEvent) bool { return true },
 		func(context.Context, time.Duration) bool {
 			retries++
 
 			return retries < len(steps)
-		},
-	)
+		})
 	checkError(t, err)
 	checkEqual(t, requests.Load(), int32(len(steps)))
 }
@@ -411,13 +393,8 @@ func TestMCPGatewayResume(t *testing.T) {
 		retries  int
 	)
 
-	err = runMCPGateway(
-		ctx,
-		logger,
-		server.URL+sessionPath,
-		gatewayCredentials{token: mcpFixture, file: ""},
-		loadMCPSubscriptions(ctx, logger),
-		new(mcpGateway),
+	err = runMCPGateway(ctx, logger, server.URL+sessionPath,
+		gatewayCredentials{token: mcpFixture, file: ""}, loadMCPSubscriptions(ctx, logger), new(mcpGateway),
 		func(event channelEvent) bool {
 			messages = append(messages, string(event.payload))
 
@@ -431,8 +408,7 @@ func TestMCPGatewayResume(t *testing.T) {
 			retries++
 
 			return retries < len(steps)
-		},
-	)
+		})
 	checkError(t, err)
 	checkEqual(t, requests.Load(), int32(len(steps)))
 	checkEqual(t, len(messages), 7)
@@ -495,33 +471,21 @@ func TestMCPGatewayCancelBackoff(t *testing.T) {
 		checkEqual(t, waitGatewayRetry(ctx, time.Millisecond), true)
 
 		endpoint := "ws://" + mcpFixture + "@example.invalid:invalid"
-		err := runMCPGateway(
-			ctx,
-			slog.New(slog.DiscardHandler),
-			endpoint,
-			gatewayCredentials{token: mcpFixture, file: ""},
-			new(mcpSubscriptions),
-			new(mcpGateway),
+		err := runMCPGateway(ctx, slog.New(slog.DiscardHandler), endpoint,
+			gatewayCredentials{token: mcpFixture, file: ""}, new(mcpSubscriptions), new(mcpGateway),
 			rejectTestNotification(t),
 			func(waitCtx context.Context, delay time.Duration) bool {
 				checkEqual(t, delay, time.Second)
 				time.AfterFunc(time.Millisecond, cancel)
 
 				return waitGatewayRetry(waitCtx, delay)
-			},
-		)
+			})
 		checkEqual(t, err == nil, true)
 		checkEqual(t, ctx.Err() != nil, true)
-		err = runMCPGateway(
-			ctx,
-			slog.New(slog.DiscardHandler),
-			"",
-			gatewayCredentials{token: mcpFixture, file: ""},
+		err = runMCPGateway(ctx, slog.New(slog.DiscardHandler), "",
+			gatewayCredentials{token: mcpFixture, file: ""}, nil, nil,
 			nil,
-			nil,
-			nil,
-			nil,
-		)
+			nil)
 		checkEqual(t, err == nil, true)
 	})
 }
@@ -533,16 +497,10 @@ func TestMCPGatewayRedirect(t *testing.T) {
 	defer cancel()
 
 	server, requests := fakeMCPGateway(t, []int{http.StatusFound, http.StatusUnauthorized}, nil)
-	err := runMCPGateway(
-		ctx,
-		slog.New(slog.DiscardHandler),
-		server.URL+sessionPath,
-		gatewayCredentials{token: mcpFixture, file: ""},
-		new(mcpSubscriptions),
-		new(mcpGateway),
+	err := runMCPGateway(ctx, slog.New(slog.DiscardHandler), server.URL+sessionPath,
+		gatewayCredentials{token: mcpFixture, file: ""}, new(mcpSubscriptions), new(mcpGateway),
 		rejectTestNotification(t),
-		func(context.Context, time.Duration) bool { return false },
-	)
+		func(context.Context, time.Duration) bool { return false })
 	checkEqual(t, err == nil, true)
 	checkEqual(t, requests.Load(), 1)
 }
@@ -587,13 +545,8 @@ func TestMCPGatewayRejection(t *testing.T) {
 			)
 
 			logger := slog.New(slog.DiscardHandler)
-			err := runMCPGateway(
-				ctx,
-				logger,
-				server.URL+sessionPath,
-				gatewayCredentials{token: mcpFixture, file: ""},
-				&subs,
-				new(mcpGateway),
+			err := runMCPGateway(ctx, logger, server.URL+sessionPath,
+				gatewayCredentials{token: mcpFixture, file: ""}, &subs, new(mcpGateway),
 				func(event channelEvent) bool {
 					notices = append(notices, channelParams(event))
 
@@ -603,8 +556,7 @@ func TestMCPGatewayRejection(t *testing.T) {
 					t.Error("token rejection scheduled a retry")
 
 					return false
-				},
-			)
+				})
 			checkEqual(t, strings.Contains(fmt.Sprint(err), mcpFixture), false)
 			checkEqual(t, errors.Unwrap(err) == nil, true)
 			checkEqual(t, errors.Is(err, errGatewayToken), true)
@@ -659,16 +611,10 @@ func TestMCPGatewayInvalidHello(t *testing.T) {
 		sub.Provider = provider
 		subs := new(mcpSubscriptions)
 		subs.subs = []filter.Subscription{sub}
-		err := runMCPGateway(
-			ctx,
-			slog.New(slog.DiscardHandler),
-			server.URL+sessionPath,
-			gatewayCredentials{token: mcpFixture, file: ""},
-			subs,
-			new(mcpGateway),
+		err := runMCPGateway(ctx, slog.New(slog.DiscardHandler), server.URL+sessionPath,
+			gatewayCredentials{token: mcpFixture, file: ""}, subs, new(mcpGateway),
 			rejectTestNotification(t),
-			waitGatewayRetry,
-		)
+			waitGatewayRetry)
 		checkEqual(t, errors.Is(err, errGatewayHello), true)
 	}
 }
@@ -765,6 +711,71 @@ func rejectTestNotification(t *testing.T) func(channelEvent) bool {
 
 		return false
 	}
+}
+
+func TestMCPGatewayRetriesUnauthorizedFileToken(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+
+	wantDelays := []time.Duration{1, 2, 4, 8, 16, 30, 30}
+	statuses := make([]int, len(wantDelays))
+	for i := range statuses {
+		statuses[i] = http.StatusUnauthorized
+	}
+
+	statuses = append(statuses, http.StatusSwitchingProtocols)
+	server, requests := fakeMCPGateway(t, statuses, func(conn *websocket.Conn) {
+		receiveGatewayHello(ctx, t, conn, "", "")
+		checkError(t, conn.Write(ctx, websocket.MessageText, []byte(`{"type":"gap","from":3,"to":5}`)))
+	})
+	file := filepath.Join(t.TempDir(), "token")
+	checkError(t, os.WriteFile(file, []byte(mcpFixture+"\n"), 0o600))
+
+	gateway := new(mcpGateway)
+
+	var (
+		notices []channelNotice
+		delays  []time.Duration
+		reasons []string
+	)
+
+	err := runMCPGateway(ctx, slog.New(slog.DiscardHandler), server.URL+sessionPath,
+		gatewayCredentials{token: "", file: file}, new(mcpSubscriptions), gateway,
+		func(event channelEvent) bool {
+			notice := sessionJSON[channelNotice](event.payload)
+			notices = append(notices, notice)
+
+			if notice == gatewayGap(3, 5) {
+				var status checkDeliveryResult
+
+				gateway.fillStatus(&status)
+				checkEqual(t, status.ConnectionState, gatewayStateConnected)
+				checkEqual(t, status.Reason, "")
+				cancel()
+			}
+
+			return true
+		}, func(_ context.Context, delay time.Duration) bool {
+			var status checkDeliveryResult
+
+			gateway.fillStatus(&status)
+			delays = append(delays, delay/time.Second)
+			reasons = append(reasons, status.Reason)
+
+			return len(delays) <= len(wantDelays)
+		})
+	checkError(t, err)
+	checkEqual(t, int(requests.Load()), len(statuses))
+	checkEqual(t, slices.Equal(delays, wantDelays), true)
+
+	for _, reason := range reasons {
+		checkEqual(t, reason, "Gateway token was rejected. Retrying with EVENT_GATEWAY_TOKEN_FILE.")
+	}
+
+	want := []channelNotice{{Level: channelWarning, Text: "Gateway token was rejected."}, gatewayGap(3, 5)}
+	checkEqual(t, slices.Equal(notices, want), true)
 }
 
 func TestMCPGatewayTokenFileRereadOnEachConnection(t *testing.T) {
