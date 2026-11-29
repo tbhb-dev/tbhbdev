@@ -15,6 +15,8 @@ py_test(
         "compose.yaml",
         "roles.sql",
         "schema-job.sh",
+        "serve.json",
+        "ui-tls.conf",
     ],
     legacy_create_init = False,
     main_module = "pytest",
