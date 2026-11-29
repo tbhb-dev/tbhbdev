@@ -49,7 +49,7 @@ type gatewayCredentials struct {
 }
 
 // read returns the token, or the reason there is none. The reason never carries the token.
-func (c gatewayCredentials) read() (token, reason string) {
+func (c gatewayCredentials) read() (string, string) {
 	if c.token != "" {
 		return c.token, ""
 	}
@@ -59,7 +59,7 @@ func (c gatewayCredentials) read() (token, reason string) {
 	}
 
 	data, err := os.ReadFile(c.file)
-	token = strings.TrimSpace(string(data))
+	token := strings.TrimSpace(string(data))
 
 	if err != nil || token == "" {
 		return "", gatewayUnreadable
@@ -100,7 +100,16 @@ func startMCPGateway(
 					return
 				}
 
-				err := runMCPGateway(ctx, logger, endpoint, credentials, subscriptions, gateway, notify, waitGatewayRetry)
+				err := runMCPGateway(
+					ctx,
+					logger,
+					endpoint,
+					credentials,
+					subscriptions,
+					gateway,
+					notify,
+					waitGatewayRetry,
+				)
 				logger.DebugContext(ctx, "gateway client stopped", "failed", err != nil)
 			})
 		}, func() {
@@ -146,17 +155,7 @@ func runMCPGateway(
 	}
 
 	for ctx.Err() == nil {
-
-		var err error
-
-		// Read the token on each connection so a rotated file takes effect.
-		token, missing := credentials.read()
-		if missing == "" {
-			options.HTTPHeader = http.Header{"Authorization": {"Bearer " + token}}
-			err = runGatewayConnection(ctx, logger, endpoint, options, subscriptions, receive)
-		} else {
-			gateway.setReason(missing)
-		}
+		err := connectGateway(ctx, logger, endpoint, credentials, options, subscriptions, gateway, receive)
 
 		select {
 		case <-ctx.Done():
@@ -191,6 +190,29 @@ func runMCPGateway(
 	}
 
 	return nil
+}
+
+// connectGateway reads the token on each connection so a rotated file takes effect.
+func connectGateway(
+	ctx context.Context,
+	logger *slog.Logger,
+	endpoint string,
+	credentials gatewayCredentials,
+	options *websocket.DialOptions,
+	subscriptions *mcpSubscriptions,
+	gateway *mcpGateway,
+	receive func(websocket.MessageType, []byte),
+) error {
+	token, missing := credentials.read()
+	if missing != "" {
+		gateway.setReason(missing)
+
+		return nil
+	}
+
+	options.HTTPHeader = http.Header{"Authorization": {"Bearer " + token}}
+
+	return runGatewayConnection(ctx, logger, endpoint, options, subscriptions, receive)
 }
 
 func warnInsecureGateway(ctx context.Context, logger *slog.Logger, endpoint string) {

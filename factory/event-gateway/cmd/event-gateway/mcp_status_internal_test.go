@@ -198,23 +198,27 @@ func TestMCPGatewayOutageAndReconnectNotice(t *testing.T) {
 func TestMCPCheckDeliveryStatusMissingSettings(t *testing.T) {
 	t.Setenv(gatewayURLEnv, "")
 
-	ctx, cancel := context.WithTimeout(t.Context(), mcpTestTimeout)
-	defer cancel()
-
 	setMCPStateKeys(t, [3]string{})
 
 	tokenFile := filepath.Join(t.TempDir(), "token")
 	checkError(t, os.WriteFile(tokenFile, []byte(readFixture+"\n"), 0o600))
 
+	emptyFile := filepath.Join(t.TempDir(), "empty")
+	checkError(t, os.WriteFile(emptyFile, []byte(" \n"), 0o600))
+
 	for _, test := range []struct{ name, url, token, file, reason string }{
 		{"endpoint", "", mcpFixture, "", "EVENT_GATEWAY_URL is not set."},
 		{"endpoint with file", "", "", tokenFile, "EVENT_GATEWAY_URL is not set."},
 		{
-			"token", "ws://example.invalid", "", "",
+			"token", insecureGatewayURL, "", "",
 			"Neither EVENT_GATEWAY_TOKEN nor EVENT_GATEWAY_TOKEN_FILE is set.",
 		},
 		{
-			"file", "ws://example.invalid", "", filepath.Join(t.TempDir(), "missing"),
+			"file", insecureGatewayURL, "", filepath.Join(t.TempDir(), "missing"),
+			"EVENT_GATEWAY_TOKEN_FILE cannot be read or is empty.",
+		},
+		{
+			"empty file", insecureGatewayURL, "", emptyFile,
 			"EVENT_GATEWAY_TOKEN_FILE cannot be read or is empty.",
 		},
 	} {
@@ -222,6 +226,9 @@ func TestMCPCheckDeliveryStatusMissingSettings(t *testing.T) {
 			t.Setenv(gatewayURLEnv, test.url)
 			t.Setenv(gatewayTokenEnv, test.token)
 			t.Setenv(gatewayTokenFileEnv, test.file)
+
+			ctx, cancel := context.WithTimeout(t.Context(), mcpTestTimeout)
+			defer cancel()
 
 			session, notifications := startServedMCPClient(t)
 			notice := waitChannelNotice(ctx, t, notifications)
