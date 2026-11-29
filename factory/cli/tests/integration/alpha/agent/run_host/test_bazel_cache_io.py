@@ -200,7 +200,7 @@ def test_cleanup_keeps_a_base_whose_server_restarted_after_shutdown(
     run, prepared = bazel_run(tmp_path)
     base = make_base(prepared)
     stopped = host_bazel_shutdown.shutdown_bazel(run, prepared)
-    assert stopped[base][0] == "rc=0"
+    assert stopped[base][0] == "exit_code=0"
     (base / "server").mkdir()
     (base / "server/server.pid.txt").write_text(str(os.getpid()))
     assert host_bazel_cache.cleanup_bazel(run, prepared, stopped)["bases"] == 0

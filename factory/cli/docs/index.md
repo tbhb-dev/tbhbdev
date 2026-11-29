@@ -25,6 +25,7 @@ okf_version: "0.2"
 * [Alpha commands](reference/alpha/commands.md) - Interim agent commands, installation, and harness hooks.
 * [Agent configuration](reference/alpha/agent-configuration.md) - Agent settings, run requests, and host preparation.
 * [Agent isolation limits](reference/alpha/agent-isolation-limits.md) - Agent isolation constraints, coordination, and cleanup.
+* [agy brain directories](reference/alpha/agy-brain-directories.md) - How an agy run maps to its brain directory, and which brain files a reader may open.
 * [Secret scan](reference/alpha/secret-scan.md) - Secret scanning for pull request and merge messages.
 * [No self-approval](reference/alpha/no-self-approval.md) - Pull request authorship, approval guards, and closing commands.
 * [Review drafts](reference/alpha/review-drafts.md) - Drafting and checking pull request reviews.

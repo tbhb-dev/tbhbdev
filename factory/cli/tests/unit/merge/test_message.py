@@ -6,8 +6,6 @@
 import pytest
 from unit.merge.examples import ASSIST, GEN, OPENED
 
-from tbhbdev.alpha.pull_request.body import Line, scan, trailer_problems
-from tbhbdev.alpha.pull_request.description import OPENED_LINE
 from tbhbdev.identity.commit.grammar import LINE, check_message
 from tbhbdev.merge.message import (
     Message,
@@ -19,6 +17,8 @@ from tbhbdev.merge.message import (
     require_clean_message,
     split_trailers,
 )
+from tbhbdev.pull_request.body import Line, scan, trailer_problems
+from tbhbdev.pull_request.description import OPENED_LINE
 
 
 def test_a_trailer_git_cannot_read_back_fails() -> None:

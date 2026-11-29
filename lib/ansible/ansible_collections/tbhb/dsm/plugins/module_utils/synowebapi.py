@@ -8,6 +8,7 @@ shapes used here come from the community ``N4S4/synology-api`` wrapper and
 are cited in each module; anything not confirmed there is marked unverified.
 """
 
+# AnsibleModule is TYPE_CHECKING-only and the collection declares no Python floor.
 from __future__ import annotations
 
 import json

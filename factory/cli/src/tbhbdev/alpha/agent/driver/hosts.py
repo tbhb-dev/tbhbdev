@@ -39,6 +39,12 @@ class RefusalError(Invalid):
         self.reading = reading
 
 
+def _require_enabled(host: Host) -> None:
+    if host.max_concurrent_runs == 0:
+        message = f"{host.name}: max_concurrent_runs is 0"
+        raise Invalid(message)
+
+
 def read_limits(
     settings: Settings,
     host: Host,
@@ -48,9 +54,7 @@ def read_limits(
     timeout: float,
 ) -> Probe:
     """Heal if needed, then read and judge the host's limits in one SSH call."""
-    if host.max_concurrent_runs == 0:
-        message = f"{host.name}: max_concurrent_runs is 0"
-        raise Invalid(message)
+    _require_enabled(host)
     failed = version_heal.heal_candidate(settings, host, timeout)
     if failed is not None:
         mismatch, error = failed
@@ -59,6 +63,19 @@ def read_limits(
         return None, limits.Decision(
             refuse=True, message=f"{host.name}: {detail}", reason="heal"
         )
+    return probe_limits(settings, host, profile, ignore=ignore, timeout=timeout)
+
+
+def probe_limits(
+    settings: Settings,
+    host: Host,
+    profile: Profile,
+    *,
+    ignore: bool,
+    timeout: float,
+) -> Probe:
+    """Read and judge the host's limits in one SSH call, without healing it."""
+    _require_enabled(host)
     try:
         found, held_slots, recent = limits.parse_probe(
             transport.shell(settings, host, remote_host.limits(host), timeout=timeout)
@@ -86,6 +103,16 @@ def read_limits(
     return reading, decision
 
 
+def enforce(probe: Probe) -> limits.AdmissionReading | None:
+    """Refuse or warn based on one judged reading, returning the parsed reading."""
+    reading, decision = probe
+    if decision.reason is not None:
+        raise RefusalError(decision.message, reason=decision.reason, reading=reading)
+    if decision.message:
+        print(decision.message, file=sys.stderr)
+    return reading
+
+
 def check_limits(
     settings: Settings,
     host: Host,
@@ -95,14 +122,7 @@ def check_limits(
     timeout: float = 30,
 ) -> limits.AdmissionReading | None:
     """Refuse or warn based on one host reading, returning the parsed reading."""
-    reading, decision = read_limits(
-        settings, host, profile, ignore=ignore, timeout=timeout
-    )
-    if decision.reason is not None:
-        raise RefusalError(decision.message, reason=decision.reason, reading=reading)
-    if decision.message:
-        print(decision.message, file=sys.stderr)
-    return reading
+    return enforce(read_limits(settings, host, profile, ignore=ignore, timeout=timeout))
 
 
 def slot_is_full(
@@ -222,18 +242,29 @@ def check_slot(settings: Settings, run: Run, deadline: float) -> None:
 
 
 def check_named_host(
-    settings: Settings, args: argparse.Namespace, run: Run, deadline: float
+    settings: Settings,
+    args: argparse.Namespace,
+    run: Run,
+    deadline: float,
+    *,
+    heal: bool = True,
 ) -> limits.AdmissionReading | None:
     try:
-        reading = check_limits(
-            settings,
-            run.host,
-            run.request.profile,
-            ignore=run.ignore_limits,
-            timeout=deadline - time.monotonic(),
+        read = read_limits if heal else probe_limits
+        reading = enforce(
+            read(
+                settings,
+                run.host,
+                run.request.profile,
+                ignore=run.ignore_limits,
+                timeout=deadline - time.monotonic(),
+            )
         )
         check_slot(settings, run, deadline)
     except Invalid as exc:
+        if not heal:
+            # Listing alternatives heals them; the caller picks the next host.
+            raise
         usable, _, _ = usable_hosts(
             settings, run.host.os, args, deadline, exclude=run.host.name
         )
@@ -246,26 +277,34 @@ def check_named_host(
         return reading
 
 
+def reading_attributes(
+    reading: limits.AdmissionReading | None,
+) -> dict[str, telemetry.AttributeValue]:
+    """Return the `tbhb.agent.host.*` span attributes for one host reading."""
+    if reading is None:
+        return {}
+    return {
+        f"tbhb.agent.host.{k}": v for k, v in reading.to_dict().items() if v is not None
+    }
+
+
 def launch_host(
-    settings: Settings, args: argparse.Namespace, run: Run | None, deadline: float
+    settings: Settings,
+    args: argparse.Namespace,
+    run: Run | None,
+    deadline: float,
+    *,
+    heal: bool = True,
 ) -> tuple[Host, limits.AdmissionReading | None]:
+    """Judge the launch host; `heal=False` leaves a named host's version alone."""
     try:
         if run is None:
             return select_exec_host(settings, args, deadline)
-        reading = check_named_host(settings, args, run, deadline)
+        reading = check_named_host(settings, args, run, deadline, heal=heal)
     except RefusalError as exc:
-        numbers: dict[str, telemetry.AttributeValue] = (
-            {
-                f"tbhb.agent.host.{k}": v
-                for k, v in exc.reading.to_dict().items()
-                if v is not None
-            }
-            if exc.reading is not None
-            else {}
-        )
         telemetry.attributes(
             **{"tbhb.agent.outcome": "refused", "tbhb.agent.reason": exc.reason},
-            **numbers,
+            **reading_attributes(exc.reading),
         )
         raise
     except Invalid:

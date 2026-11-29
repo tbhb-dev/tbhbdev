@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+id: no-io-sleep
+valid:
+  - clock.advance(5)
+  - await asyncio.gather(task)
+invalid:
+  - time.sleep(1)
+  - await asyncio.sleep(0.1)
+  - from time import sleep
+  - from asyncio import sleep

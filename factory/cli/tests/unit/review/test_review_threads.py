@@ -3,7 +3,7 @@
 import pytest
 from integration.review.test_review_doc import FakeApi
 
-from tbhbdev.alpha.pull_request import repository as pr_repository
+from tbhbdev.pull_request import repository as pr_repository
 from tbhbdev.review import review, review_threads
 
 REPO = "tbhb-dev/tbhbdev"

@@ -547,7 +547,7 @@ def test_affected_tests_skip_cli_py_tests_when_coverage_runs(
     path = (
         "ops/templates/a.j2"
         if mode == "other-path"
-        else "factory/cli/src/tbhbdev/alpha/size_gate.py"
+        else "factory/cli/src/tbhbdev/pull_request/size_gate.py"
     )
     commands: list[tuple[str | Path, ...]] = []
     tested: list[str] = []

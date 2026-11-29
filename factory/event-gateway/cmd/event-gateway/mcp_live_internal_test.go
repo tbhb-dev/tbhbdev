@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -77,6 +78,7 @@ func TestMCPGatewayLiveSubscriptions(t *testing.T) {
 	done := make(chan error, 1)
 	go func() {
 		done <- runMCPGateway(ctx, slog.New(slog.DiscardHandler), server.URL+sessionPath, readFixture, subs,
+			new(mcpGateway),
 			func(event channelEvent) bool {
 				return notifier.deliverChannel(ctx, peer, event) == nil
 			},
@@ -172,9 +174,10 @@ func TestMCPGatewayLiveCursorReconnect(t *testing.T) {
 
 	go func() {
 		done <- runMCPGateway(ctx, slog.New(slog.DiscardHandler), server.URL+sessionPath, readFixture, subs,
+			new(mcpGateway),
 			func(event channelEvent) bool {
 				if event.provider == mcpServerName {
-					if string(event.payload) == string(gatewayReconnected().channelEvent().payload) {
+					if strings.HasPrefix(sessionJSON[channelNotice](event.payload).Text, reconnectedNoticePrefix) {
 						reconnected <- struct{}{}
 					}
 
@@ -255,6 +258,7 @@ func TestMCPGatewayNoOpSubscribe(t *testing.T) {
 
 	go func() {
 		done <- runMCPGateway(ctx, slog.New(slog.DiscardHandler), server.URL+sessionPath, mcpFixture, subs,
+			new(mcpGateway),
 			func(event channelEvent) bool {
 				delivered <- event
 

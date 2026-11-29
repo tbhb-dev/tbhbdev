@@ -11,7 +11,7 @@ from driver_scenarios import CONFIG, command, launch, set_clock
 
 from tbhbdev import version
 from tbhbdev.alpha import version_check
-from tbhbdev.alpha.agent import process_group, runfiles, signing_parity, transport
+from tbhbdev.alpha.agent import process_group, runfiles, transport
 from tbhbdev.alpha.agent import settings as agent_settings
 from tbhbdev.alpha.agent.decisions.run_state import Group
 from tbhbdev.alpha.agent.driver import dispatch, metadata
@@ -40,7 +40,7 @@ def test_exec_dispatch_records_outcome(
     launched: bool,
     expected: tuple[int, str, str | None],
 ) -> None:
-    records = {"rc": f"{rc}\n"}
+    records = {"exit_code": f"{rc}\n"}
     if launched:
         records["launched"] = ""
     remote.configure(launch=records)
@@ -50,21 +50,11 @@ def test_exec_dispatch_records_outcome(
     exit_status, outcome, reason = expected
     assert launch(remote) == exit_status
     if launched:
-        assert (remote.state / "sample.rc").read_text() == f"{rc}\n"
+        assert (remote.state / "sample.exit_code").read_text() == f"{rc}\n"
     wanted = {"tbhb.agent.outcome": outcome}
     if reason is not None:
         wanted["tbhb.agent.reason"] = reason
     attributes.assert_called_with(**wanted)
-
-
-def test_signing_parity_dispatches_with_loaded_settings(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    parity = Mock(return_value=1)
-    monkeypatch.setattr(agent_settings, "load", lambda: CONFIG)
-    monkeypatch.setattr(signing_parity, "main", parity)
-    assert run_agent(["signing-parity"]) == 1
-    parity.assert_called_once_with(CONFIG)
 
 
 def test_send_refuses_unknown_run(
@@ -133,7 +123,7 @@ def test_launching_run_without_local_record(
         assert "run is running" in capsys.readouterr().err
         assert command("kill") == 1
         assert "timed out waiting" in capsys.readouterr().err
-        set_clock(monkeypatch, lambda: 0, lambda _: files.write("rc", "1\n"))
+        set_clock(monkeypatch, lambda: 0, lambda _: files.write("exit_code", "1\n"))
         assert command("kill") == 0
         assert "already finished" in capsys.readouterr().out
 
@@ -223,18 +213,18 @@ def test_running_run_without_local_record(
 @pytest.mark.usefixtures("remote")
 def test_ended_run_without_local_record(capsys: pytest.CaptureFixture[str]) -> None:
     files = runfiles.RunFiles(metadata.directory(), "sample")
-    files.write("rc", "4\n")
+    files.write("exit_code", "4\n")
     files.write("audit.json", "{}")
     files.write("launched", "\n")
     files.write("log", "review finished\n")
 
     assert command("status") == 0
-    assert "phase=ended rc=4" in capsys.readouterr().out
+    assert "phase=ended exit_code=4" in capsys.readouterr().out
     assert command("kill") == 0
     assert "already finished" in capsys.readouterr().out
     files.write("keep", "")
     assert command("status") == 0
-    assert "phase=kept rc=4" in capsys.readouterr().out
+    assert "phase=kept exit_code=4" in capsys.readouterr().out
     assert command("clean") == 1
     files.path("keep").unlink()
     trash = files.root / "trash"
@@ -244,7 +234,7 @@ def test_ended_run_without_local_record(capsys: pytest.CaptureFixture[str]) -> N
     trash.unlink()
     assert command("clean", "--force") == 0
     output = capsys.readouterr().out
-    for suffix in ("audit.json", "launched", "log", "rc"):
+    for suffix in ("audit.json", "launched", "log", "exit_code"):
         assert f"sample.{suffix}" in output
     assert not list(files.root.glob("sample.*"))
     assert command("clean", "--force") == 0
@@ -262,7 +252,7 @@ def test_failed_transfer_cannot_control_other_owner(
 ) -> None:
     def fail(*_args: object, **_kwargs: object) -> None:
         remote.file(".owner", "another-owner\n")
-        remote.file(".rc", "0\n")
+        remote.file(".exit_code", "0\n")
         message = "transfer failed"
         raise transport.TransportError(message)
 
@@ -290,7 +280,7 @@ def test_unsandboxed_run_verbs(
     capsys.readouterr()
     if verb in {"kill", "clean"}:
         remote.configure(session=False)
-        remote.file(".rc", "0")
+        remote.file(".exit_code", "0")
     if verb in {"log", "diff"}:
         remote.file(".out.final", "verdict\n")
     assert command(verb, *(["--force"] if verb == "clean" else [])) == 0

@@ -36,7 +36,7 @@ def clean(
         except transport.CollisionError:
             pass
         else:
-            check_clean(reading.rc, session=reading.session, force=force)
+            check_clean(reading.exit_code, session=reading.session, force=force)
             ownerless_only = False
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
     moved = transport.shell(
@@ -80,7 +80,7 @@ def clean_local(files: runfiles.RunFiles, *, force: bool) -> int:
         paths = [path for path in names if path.exists(follow_symlinks=False)]
         if not paths:
             return 0
-        rc = 0 if files.path("rc").is_file() else None
+        rc = 0 if files.exit_code_path().is_file() else None
         check_clean(rc, session=running, force=force)
         trash = files.root / "trash"
         _plain(files.root.parent, files.root, trash)

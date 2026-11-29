@@ -23,7 +23,7 @@ argument_specs:
         description: Positive interval between reconverge runs in seconds.
       agent_reconverge_macos_python_version:
         type: str
-        default: "3.13.18"
+        default: "3.14.10"
         description: Full CPython version of the pinned macOS archive.
       agent_reconverge_macos_python_url:
         type: str

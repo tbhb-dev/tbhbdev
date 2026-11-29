@@ -52,7 +52,7 @@ def execute(run: Run, text: str, *, preflight_only: bool = False) -> int:
                     try:
                         run.files.write("log", f"run refused: {exc}\n")
                     finally:
-                        run.files.write("rc", f"{rc}\n")
+                        run.files.write("exit_code", f"{rc}\n")
                 return rc
         return _execute(run, text, stack, preflight_only=preflight_only)
 

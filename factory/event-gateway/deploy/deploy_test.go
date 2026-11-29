@@ -74,7 +74,8 @@ func fixture(t *testing.T) string {
 	write(
 		"docker",
 		"#!/bin/sh\ncd \"${0%/*}\" || exit 1\n"+
-			"printf '%s\\0' \"${EVENT_GATEWAY_IMAGE:-}\" \"${EVENT_GATEWAY_SESSION_BIND:-}\" \"$@\" > record\n",
+			"printf '%s\\0' \"${EVENT_GATEWAY_IMAGE:-}\" \"${EVENT_GATEWAY_SESSION_BIND:-}\" \"$@\" > record\n"+
+			"printf '%s' \"${EVENT_GATEWAY_OTLP_ENDPOINT-unset}\" > otlp\n",
 		0o700,
 	)
 	write("sudo", "#!/bin/sh\nexec env -i PATH=\"$PATH\" \"$@\"\n", 0o700)
@@ -235,6 +236,92 @@ func TestUpRequiresSecrets(t *testing.T) {
 	}
 }
 
+// otlpSeen returns what Compose got for EVENT_GATEWAY_OTLP_ENDPOINT, or
+// "unset" when the variable was absent from its environment.
+func otlpSeen(t *testing.T, dir string) string {
+	t.Helper()
+
+	root, err := os.OpenRoot(dir)
+
+	must(t, err)
+	defer func() { must(t, root.Close()) }()
+
+	got, err := root.ReadFile("otlp")
+	must(t, err)
+
+	return string(got)
+}
+
+func checkOTLP(t *testing.T, sudo bool, endpoint, want string) {
+	t.Helper()
+
+	env := []string{bindEnv}
+	if endpoint != "" {
+		env = append(env, "EVENT_GATEWAY_OTLP_ENDPOINT="+endpoint)
+	}
+
+	if sudo {
+		env = append(env, "DEPLOY_DOCKER_SUDO=1")
+	}
+
+	res := runUp(t, nil, env, repo+"@"+digest)
+	if got := otlpSeen(t, res.dir); res.code != 0 || got != want {
+		t.Errorf(
+			"endpoint %q (sudo %t): exit %d, compose saw %q, want %q: %s",
+			endpoint,
+			sudo,
+			res.code,
+			got,
+			want,
+			res.output,
+		)
+	}
+}
+
+func TestUpPassesOTLPEndpoint(t *testing.T) {
+	t.Parallel()
+
+	for _, sudo := range []bool{false, true} {
+		for _, endpoint := range []string{
+			"https://otlp.example.ts.net:4318",
+			"https://collector.example/base",
+			"http://localhost:4318",
+			"http://127.0.0.1:4318",
+			"http://[::1]:4318/",
+			"http://otlp.example.ts.net:4318",
+		} {
+			checkOTLP(t, sudo, endpoint, endpoint)
+		}
+
+		// Unset reaches Compose as empty, which the gateway treats as no collector.
+		checkOTLP(t, sudo, "", "")
+	}
+}
+
+// TestUpRefusesOTLPEndpoint covers values the gateway rejects at startup
+// (cmd/event-gateway/otlp.go).
+func TestUpRefusesOTLPEndpoint(t *testing.T) {
+	t.Parallel()
+
+	for _, endpoint := range []string{
+		"http://100.64.0.2:4318",
+		"http://otlp.example.com:4318",
+		"http://.ts.net:4318",
+		"http://127.0.0.1.example:4318",
+		"ftp://localhost:4318",
+		"otlp.example:4318",
+		"https://user:pass@otlp.example",
+		"https://otlp.example?x=1",
+		"https://otlp.example#x",
+		"https://otlp.example :4318",
+		"https://otlp.example\nhttp://x",
+		"https://",
+	} {
+		env := []string{bindEnv, "EVENT_GATEWAY_OTLP_ENDPOINT=" + endpoint}
+		checkEnvRefused(t, nil, env, "EVENT_GATEWAY_OTLP_ENDPOINT must be", repo+"@"+digest)
+	}
+}
+
 func TestUpRequiresSessionBind(t *testing.T) {
 	t.Parallel()
 
@@ -328,8 +415,6 @@ func TestComposeSettings(t *testing.T) {
 		"\n    security_opt:\n      - no-new-privileges:true\n",
 		"\n    restart: unless-stopped\n",
 		"\n    networks:\n      - edge\n",
-		"\n      driver: local\n",
-		"\n        max-size: \"10m\"\n        max-file: \"3\"\n",
 	}
 
 	for block, wants := range map[string][]string{
@@ -338,7 +423,8 @@ func TestComposeSettings(t *testing.T) {
 			"\n    command:\n      - serve\n      - -listen\n      - \":8080\"\n      - -session-listen\n" +
 				"      - \":8081\"\n      - -read-token-file\n      - /run/secrets/event_gateway_session_tokens\n" +
 				"      - -github-secret-file\n      - /run/secrets/github_webhook_secret\n" +
-				"      - -store-dir\n      - /data/nats\n",
+				"      - -store-dir\n      - /data/nats\n      - -otlp-endpoint=${EVENT_GATEWAY_OTLP_ENDPOINT:-}\n",
+			"\n    logging:\n      driver: journald\n      options:\n        tag: event-gateway\n",
 			"\n    ports:\n      # yamllint disable-line rule:line-length\n      - \"" +
 				"${EVENT_GATEWAY_SESSION_BIND:?set the host address for the session port, for example a tailnet address}" +
 				":8081:8081\"\n    volumes:\n      - data:/data\n",
@@ -352,6 +438,7 @@ func TestComposeSettings(t *testing.T) {
 			"\n    runtime: runc\n", "\n    secrets:\n      - tunnel_token\n",
 			"\n      - --token-file\n      - /run/secrets/tunnel_token\n",
 			"\n    depends_on:\n      gateway:\n        condition: service_healthy\n",
+			"\n    logging:\n      driver: local\n      options:\n        max-size: \"10m\"\n        max-file: \"3\"\n",
 		}, hardening...),
 	} {
 		for _, want := range wants {

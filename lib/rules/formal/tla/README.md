@@ -30,4 +30,4 @@ tla_model_check_test(
 
 Temporal Logic Checker (TLC) runs from a pinned `tla2tools.jar` on the pinned Java runtime, with deadlock checking off, `-workers auto`, and its state directory under `TEST_TMPDIR`. Targets run on Linux and macOS (x86_64 and arm64).
 
-A test passes when TLC exits as `expect` says: `"ok"` for 0, `"invariant"` for 12, `"property"` for 13. Any other exit fails the test and prints the TLC output. See `docs/reference/tla.md` for `violates`, the exit codes, and the pinned version.
+A test passes when TLC exits as `expect` says: `"ok"` for 0, `"invariant"` for 12, `"property"` for 13. Any other exit fails the test and prints the TLC output. Optional `distinct_states` and `depth` also require the numbers in TLC's final summary. See `docs/reference/tla.md` for `violates`, the exit codes, and the pinned version.

@@ -9,8 +9,6 @@ and Synology publishes no guide for these APIs, so each shape is only as good
 as that wrapper. Host names, addresses and accounts are reserved example values.
 """
 
-from __future__ import annotations
-
 import json
 
 import pytest

@@ -30,3 +30,25 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:remote_shell",
     ],
 )
+
+cli_py_library(
+    name = "launch",
+    srcs = ["launch.py"],
+    imports = ["../../../../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":launcher",
+        "//factory/cli/src/tbhbdev/alpha/agent:model",
+        "//factory/cli/src/tbhbdev/alpha/agent/decisions:config",
+        "//factory/cli/src/tbhbdev/alpha/agent/decisions:request",
+        "//factory/cli/src/tbhbdev/identity:models",
+    ],
+)
+
+cli_py_library(
+    name = "launcher",
+    srcs = ["launcher.py"],
+    imports = ["../../../../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = ["//factory/cli/src/tbhbdev/alpha/agent:model"],
+)

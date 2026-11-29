@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+id: no-io-socket
+valid:
+  - |
+      def test_error():
+          error = socket.timeout()
+  - host = socket.gethostname
+invalid:
+  - socket.socket(socket.AF_INET)
+  - socket.create_connection(("localhost", 80))
+  - socket.socketpair()
+  - socket.getaddrinfo("localhost", 80)
+  - socket.create_server(("localhost", 0))

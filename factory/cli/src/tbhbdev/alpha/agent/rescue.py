@@ -40,7 +40,8 @@ def on_fault(run: Run, prepared: Prepared | None, rc: int) -> None:
         if not run.files.path("pr").exists():
             draft_pr.open_draft(run, workspace, rc, result)
         return
-    run.files.write("log", f"fault publication: {result}\n")
+    exit_note = f" (exit_code={rc})" if result == "published" and rc else ""
+    run.files.write("log", f"fault publication: {result}{exit_note}\n")
     draft_pr.open_draft(run, workspace, rc, result)
 
 
@@ -85,16 +86,24 @@ def publish(run: Run, workspace: Path, *, save_dirty: bool = True) -> str:
             return publish_commit(run, directory, ref, base, tip)
     except Invalid as exc:
         return f"kept local: {exc}"
-    except (*FAILURES, GhAppError):
-        return f"kept local: {failure}"
+    except (*FAILURES, GhAppError) as exc:
+        # Subprocess exceptions include the command in their default text.
+        if isinstance(exc, subprocess.CalledProcessError):
+            detail = f"exit status {exc.returncode}"
+        elif isinstance(exc, subprocess.TimeoutExpired):
+            detail = f"timed out after {exc.timeout} seconds"
+        else:
+            detail = str(exc)
+        return f"kept local: {failure}: {type(exc).__name__}: {detail}"[:300]
 
 
 def save_checkout(directory: Path, checkout: Path, ref: str) -> str | None:
     """Stage with private Git metadata and save the snapshot under a ref lock."""
     index = checkout / ".git/index"
     objects = checkout / ".git/objects"
+    merge_head = checkout / ".git/MERGE_HEAD"
     destination = checkout / ".git" / ref
-    paths = (index, objects, destination.parent, *objects.iterdir())
+    paths = (index, objects, merge_head, destination.parent, *objects.iterdir())
     if any(path.resolve() != path for path in paths):
         message = "unexpected symlink in run Git metadata"
         raise OSError(message)
@@ -102,8 +111,16 @@ def save_checkout(directory: Path, checkout: Path, ref: str) -> str | None:
     env = {"GIT_INDEX_FILE": str(index), "GIT_OBJECT_DIRECTORY": str(objects)}
     git = partial(push.history_git, directory, *location, extra_env=env)
     status = ("status", "--porcelain", "-uall", "--ignore-submodules=dirty")
-    if not git("--no-optional-locks", *status):
+    merging = merge_head.is_file()
+    if not merging and not git("--no-optional-locks", *status):
         return None
+    if merging:
+        parents = merge_head.read_text()
+        if not re.fullmatch(r"(?:[0-9a-f]{40}\n)+", parents):
+            message = "invalid run MERGE_HEAD"
+            raise ValueError(message)
+        (directory / "MERGE_HEAD").write_text(parents)
+        (directory / "MERGE_MODE").write_text("no-ff")
     destination.parent.mkdir(parents=True, exist_ok=True)
     lock = destination.with_name(destination.name + ".lock")
     stream = lock.open("x")

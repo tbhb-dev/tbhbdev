@@ -46,7 +46,9 @@ def refuse_live_duplicate(settings: Settings, run: Run) -> None:
             continue
         try:
             ended = (
-                transport.read(settings, other.host, (other.name, other.owner)).rc
+                transport.read(
+                    settings, other.host, (other.name, other.owner)
+                ).exit_code
                 is not None
             )
         except transport.TransportError:

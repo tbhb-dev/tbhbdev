@@ -107,12 +107,12 @@ class _Sweeper:
         if self.dry_run:
             return now
         f = runfiles.RunFiles(self.runs_dir, name)
-        rc = int(raw.strip()) if (raw := _read_opt(f.path("rc"))) else END_RC
+        rc = int(raw.strip()) if (raw := _read_opt(f.exit_code_path())) else END_RC
         f.write("log", f"sweep: marked ended ({END_REASON})\n")
         f.write("phase", "ended")
-        f.write("rc", f"{rc}\n")
+        f.write("exit_code", f"{rc}\n")
         if entry is not None:
-            end = {"state": "ended", "ended": now, "rc": rc}
+            end = {"state": "ended", "ended": now, "exit_code": rc}
             runfiles.append(self.runs_dir, {**entry, **end, "end_reason": END_REASON})
         return now
 
@@ -131,7 +131,9 @@ class _Sweeper:
                 return
             ph = (_read_opt(d / f"{name}.phase") or "").strip()
             idx = bool(entry and entry.get("state") == "running")
-            mid = ph not in {"", "ended", "unknown"} and not _read_opt(d / f"{name}.rc")
+            mid = ph not in {"", "ended", "unknown"} and not _read_opt(
+                runfiles.exit_code_path(d, name)
+            )
             if idx or ph == "running" or mid:
                 ended_at = self._mark_ended(name, entry)
             self.ended_runs[name] = EndedRun(wt, ended_at)
@@ -143,7 +145,7 @@ class _Sweeper:
         if not self._owned_runs_dir():
             return {}
         raw = _read_opt(self.runs_dir / runfiles.INDEX, 64 << 20) or ""
-        return {str(d["run"]): d for d in map(json.loads, raw.splitlines())}
+        return runfiles.index_entries(raw)
 
     def _owned_runs_dir(self) -> bool:
         try:
@@ -160,14 +162,20 @@ class _Sweeper:
         index = self._index()
         names = {n for n in index if NAME.fullmatch(n)}
         for e in self.runs_dir.iterdir():
-            for s in (".phase", ".pgid", ".run.lock", ".rc"):
+            for s in (
+                ".phase",
+                ".pgid",
+                ".run.lock",
+                runfiles_names.EXIT_CODE,
+                runfiles_names.LEGACY_EXIT_CODE,
+            ):
                 if e.name.endswith(s) and NAME.fullmatch(k := e.name.removesuffix(s)):
                     names.add(k)
         for name in sorted(names):
             self._inspect_one(name, index.get(name))
 
     def _stop(self, base: Path, srv: bazel_servers.Server) -> bool:
-        if self.dry_run or (out := bazel_servers.stop(base, srv)) == "rc=0":
+        if self.dry_run or (out := bazel_servers.stop(base, srv)) == "exit_code=0":
             self._say("stop bazel server", f"{srv.pid} ({base})")
             self.servers += 1
             return True

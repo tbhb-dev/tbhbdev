@@ -12,10 +12,8 @@ from typing import TYPE_CHECKING
 from tbhbdev import telemetry, version
 from tbhbdev.alpha.agent import cli_bundle, transport
 from tbhbdev.alpha.agent.decisions import remote_host, remote_run, request
-from tbhbdev.alpha.agent.driver import launcher, startup, version_heal
-from tbhbdev.alpha.agent.driver.decisions import launch as plan
+from tbhbdev.alpha.agent.driver import startup, version_heal
 from tbhbdev.alpha.agent.driver.decisions.hosts import select_host
-from tbhbdev.alpha.agent.driver.decisions.launcher import check as check_launcher
 from tbhbdev.alpha.agent.driver.decisions.metadata import Run, check_name
 from tbhbdev.alpha.agent.driver.decisions.output import sandbox
 from tbhbdev.alpha.agent.driver.hosts import launch_host
@@ -28,6 +26,9 @@ from tbhbdev.alpha.agent.driver.metadata import (
     save,
 )
 from tbhbdev.alpha.agent.driver.reviews import refuse_live_duplicate
+from tbhbdev.alpha.agent.launch import launcher
+from tbhbdev.alpha.agent.launch.decisions import launch as plan
+from tbhbdev.alpha.agent.launch.decisions.launcher import check as check_launcher
 from tbhbdev.alpha.agent.model import Invalid, Profile
 
 if TYPE_CHECKING:

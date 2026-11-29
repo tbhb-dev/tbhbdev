@@ -29,6 +29,8 @@ def _model_check_impl(ctx):
         ctx.attr.violates,
         ctx.file.config.short_path,
         ctx.file.spec.short_path,
+        ctx.attr.distinct_states,
+        ctx.attr.depth,
     ] + [module.short_path for module in ctx.files.modules]
     ctx.actions.write(
         output = script,
@@ -45,6 +47,8 @@ _tla_model_check_test = rule(
     toolchains = SHELL_TOOLCHAINS,
     attrs = SHELL_ATTRS | {
         "config": attr.label(allow_single_file = [".cfg"], mandatory = True),
+        "depth": attr.string(),
+        "distinct_states": attr.string(),
         "expect": attr.string(mandatory = True, values = ["ok", "invariant", "property"]),
         "modules": attr.label_list(allow_files = [".tla"]),
         "spec": attr.label(allow_single_file = [".tla"], mandatory = True),
@@ -55,7 +59,7 @@ _tla_model_check_test = rule(
     },
 )
 
-def tla_model_check_test(name, spec, config, modules = [], expect = "ok", violates = None, **kwargs):
+def tla_model_check_test(name, spec, config, modules = [], expect = "ok", violates = None, distinct_states = None, depth = None, **kwargs):
     """Runs TLC on one configuration of a TLA+ specification, as a test.
 
     TLC runs from the pinned tla2tools.jar on the pinned JRE, with deadlock
@@ -74,6 +78,12 @@ def tla_model_check_test(name, spec, config, modules = [], expect = "ok", violat
     violated`), so a seeded configuration passes only on its own
     counterexample.
 
+    With `distinct_states` or `depth`, a passing model must also report
+    exactly those numbers in TLC's final summary (`N distinct states found`
+    and `The depth of the complete state graph search is N`). Both need
+    `expect = "ok"`: a violation stops TLC before it has a complete state
+    graph.
+
     One target checks one configuration. Targets run on Linux and macOS, on
     x86_64 and arm64: the platforms the pinned JRE covers.
 
@@ -86,12 +96,19 @@ def tla_model_check_test(name, spec, config, modules = [], expect = "ok", violat
         expect: "ok", "invariant" or "property".
         violates: The invariant or property that must be reported violated.
             Not allowed with expect = "ok".
+        distinct_states: The number of distinct states TLC must report.
+            Only with expect = "ok".
+        depth: The search depth TLC must report. Only with expect = "ok".
         **kwargs: Common test attributes, including tags and visibility.
     """
     if violates and expect == "ok":
         fail("violates needs expect = \"invariant\" or \"property\": a model that holds reports no violation")
+    if (distinct_states != None or depth != None) and expect != "ok":
+        fail("distinct_states and depth need expect = \"ok\": a violation stops TLC before it has a complete state graph")
     _tla_model_check_test(
         name = name,
+        distinct_states = str(distinct_states) if distinct_states != None else "",
+        depth = str(depth) if depth != None else "",
         spec = spec,
         config = config,
         modules = modules,

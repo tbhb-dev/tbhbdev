@@ -1,8 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-from __future__ import annotations
-
 import pytest
 from ansible_collections.tbhb.dsm.plugins.module_utils import synowebapi as sw
 from ansible_collections.tbhb.dsm.plugins.module_utils.synowebapi import (
@@ -14,6 +12,10 @@ from ansible_collections.tbhb.dsm.plugins.module_utils.synowebapi import (
     build_command,
     parse_reply,
 )
+
+
+def test_ansible_module_annotation_is_deferred():
+    assert sw.fail_json_from_error.__annotations__["module"] == "AnsibleModule"
 
 
 class FakeModule:

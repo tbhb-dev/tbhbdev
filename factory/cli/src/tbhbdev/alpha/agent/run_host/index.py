@@ -45,7 +45,7 @@ def index_entry(
         "worktree": run.worktree,
         "started": run.started,
         "ended": ended,
-        "rc": rc,
+        "exit_code": rc,
         "cleaned": None,
         "kept": False,
         "claude_profile": run.claude_profile,

@@ -18,6 +18,8 @@ tla_model_check_test(
     modules = [],
     expect = "ok",
     violates = None,
+    distinct_states = None,
+    depth = None,
 )
 ```
 
@@ -27,6 +29,7 @@ tla_model_check_test(
 - `config` is one `.cfg` file. A target checks one configuration. Give each configuration of a specification its own target.
 - `expect` is `"ok"` (the default), `"invariant"` or `"property"`.
 - `violates` names the invariant or property that the counterexample must violate. The macro refuses it with `expect = "ok"`.
+- `distinct_states` and `depth` are numbers that TLC's final summary must report. The macro refuses them unless `expect = "ok"`, because a violation stops TLC before it has a complete state graph.
 - Other keywords, such as `tags` and `size`, go to the test.
 
 ## What TLC runs with
@@ -50,6 +53,10 @@ With `expect = "invariant"`, the output must also say `Invariant <name> is viola
 TLC 1.7.4 prints `Temporal properties were violated` for a temporal property and doesn't name it. With `expect = "property"`, the test reads the config and requires `violates` to be the one name under `PROPERTY` or `PROPERTIES`. Exit 13 then comes from that property. The check drops line comments (`\*`) from the config and can't read block comments.
 
 A seeded configuration passes on its own counterexample, and a different violated invariant or a config that lists other properties fails the test.
+
+## The state count and depth
+
+With `distinct_states`, the summary line `N states generated, M distinct states found` must have `M` equal to the number given. With `depth`, the line `The depth of the complete state graph search is N.` must match. A mismatch fails the test with the expected and found numbers, then the full TLC output. Use them to pin the size of a design check, so a change to a specification that shrinks or grows its state space shows up as a failure.
 
 ## Tool pins
 

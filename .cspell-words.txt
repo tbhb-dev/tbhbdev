@@ -4,6 +4,7 @@ abce
 acked
 addopts
 adjtimex
+adrs
 afakt
 afenc
 afixture
@@ -206,6 +207,7 @@ FMEA
 fontconfig
 forc
 forcepathstyle
+forkpty
 frontmatter
 frsize
 fsfe
@@ -226,6 +228,8 @@ getfacl
 getfixturevalue
 getgrall
 getgrgid
+gethostbyaddr
+gethostbyname
 gethostname
 getitimer
 getpgid
@@ -331,6 +335,7 @@ libvirtd
 lightningcss
 lineinfile
 listfiles
+listdir
 listlocalsnapshotdates
 listy
 LLMX
@@ -345,6 +350,7 @@ loglevel
 logname
 lookback
 losetup
+lseek
 lvchange
 lvextend
 lvol
@@ -374,6 +380,7 @@ milestoned
 mkey
 mkfifo
 mktree
+monkeypatch
 mountpoint
 mrap
 msgfile
@@ -560,6 +567,7 @@ rgrp
 riscv
 rlocation
 rlocationpath
+rlocationpaths
 rollouts
 rollup
 rolname
@@ -600,6 +608,7 @@ setpgid
 setpw
 setsid
 settime
+sgconfig
 shellcheck
 shfmt
 shopt
@@ -619,11 +628,15 @@ softwaresystem
 softwareupdate
 sourcedir
 spanmetrics
+spawnp
+spawnv
+spawnvp
 spiffe
 srcs
 sshcommand
 stampable
 starlark
+startfile
 statusline
 statuslines
 statvfs

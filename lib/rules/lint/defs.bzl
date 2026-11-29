@@ -3,6 +3,8 @@
 
 """Public API for lint rules."""
 
+load("//lint/ast_grep:ast_grep.bzl", _ast_grep_test = "ast_grep_test")
+load("//lint/private:ast_grep.bzl", _ast_grep_lint = "ast_grep_lint")
 load(
     "//lint/private:checks.bzl",
     _actionlint_test = "actionlint_test",
@@ -29,6 +31,8 @@ load("//lint/private:tree_check.bzl", _tree_check_test = "tree_check_test")
 load("//lint/private:vale.bzl", _vale_sync = "vale_sync", _vale_test = "vale_test")
 
 actionlint_test = _actionlint_test
+ast_grep_lint = _ast_grep_lint
+ast_grep_test = _ast_grep_test
 bats_test = _bats_test
 claude_settings_test = _claude_settings_test
 codeowners_test = _codeowners_test

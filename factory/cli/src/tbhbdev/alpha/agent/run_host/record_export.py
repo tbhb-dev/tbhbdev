@@ -29,7 +29,13 @@ def _sanitize(entry: dict[str, object]) -> dict[str, object]:
 
 
 def _payload(run: Run, entry: dict[str, object]) -> bytes:
-    kind = "start" if entry.get("rc") is None else "end"
+    exit_code = entry.get("exit_code")
+    kind = "start" if exit_code is None else "end"
+    attributes = [_string_attr("tbhb.record", kind)]
+    if exit_code is not None:
+        attributes.append(
+            {"key": "process.exit.code", "value": {"intValue": str(exit_code)}}
+        )
     now = str(time.time_ns())
     body = {
         "resourceLogs": [
@@ -49,7 +55,7 @@ def _payload(run: Run, entry: dict[str, object]) -> bytes:
                                 "timeUnixNano": now,
                                 "observedTimeUnixNano": now,
                                 "body": {"stringValue": json.dumps(_sanitize(entry))},
-                                "attributes": [_string_attr("tbhb.record", kind)],
+                                "attributes": attributes,
                             }
                         ]
                     }
@@ -62,6 +68,7 @@ def _payload(run: Run, entry: dict[str, object]) -> bytes:
 
 def append(run: Run, entry: dict[str, object]) -> None:
     """Append ENTRY to the run index and export a redacted copy if configured."""
+    entry = runfiles.canonical_record(entry)
     runfiles.append(run.files.root, entry)
     endpoint = run.settings.otel_endpoint
     if endpoint is None:

@@ -98,7 +98,7 @@ def lab_keys() -> list[str]:
 
 def render(keys: list[str] | None = None) -> str:
     """Render the autoinstall template the way Ansible's template module does."""
-    env = Environment(  # noqa: S701 - the output is YAML, not HTML
+    env = Environment(
         undefined=StrictUndefined, trim_blocks=True, keep_trailing_newline=True
     )
     source = (ROLE / "templates" / "autoinstall-user-data.yml.j2").read_text(
@@ -469,11 +469,11 @@ def test_script_falls_back_to_uv(mac: Mac) -> None:
     result = mac.go()
     assert result.returncode == 0, result.stderr
     assert "offers no Command Line Tools label" in result.stdout
-    assert "uv-managed Python 3.13" in result.stdout
-    assert "uv python install 3.13" in mac.calls()
+    assert "uv-managed Python 3.14" in result.stdout
+    assert "uv python install 3.14" in mac.calls()
     assert (
         "Set ansible_python_interpreter for this host to "
-        "/Users/ops/.local/share/uv/python/cpython-3.13/bin/python3"
+        "/Users/ops/.local/share/uv/python/cpython-3.14/bin/python3"
     ) in result.stdout
     assert mac.db().users["ops"] == 24369
 
@@ -482,8 +482,8 @@ def test_script_fallback_dry_run_installs_nothing(mac: Mac) -> None:
     (mac.state / "offer.txt").write_text(NONE_OFFERED)
     result = mac.go("--dry-run")
     assert result.returncode == 0
-    assert "would install a uv-managed Python 3.13 for ops" in result.stdout
-    assert "uv python install 3.13" not in mac.calls()
+    assert "would install a uv-managed Python 3.14 for ops" in result.stdout
+    assert "uv python install 3.14" not in mac.calls()
 
 
 def test_script_fallback_without_uv_changes_nothing(mac: Mac) -> None:

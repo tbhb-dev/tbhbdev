@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import shlex
 import socket
@@ -11,9 +12,11 @@ from typing import TYPE_CHECKING, NoReturn
 import pytest
 from agent_example import LINUX, settings
 
+from tbhbdev import telemetry
 from tbhbdev.alpha.agent import cli_bundle, transport
 from tbhbdev.alpha.agent import settings as agent_settings
-from tbhbdev.alpha.agent.driver import metadata, startup
+from tbhbdev.alpha.agent.decisions import limits
+from tbhbdev.alpha.agent.driver import metadata, startup, version_heal
 from tbhbdev.alpha.agent.launch import command, ship
 from tbhbdev.alpha.agent.launch.decisions import bootstrap
 from tbhbdev.alpha.agent.model import Invalid
@@ -28,6 +31,9 @@ PROG = "tbhbdev alpha agent launch"
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
 DIGEST = "b" * 64
 BUNDLE = b"packed-cli-archive"
+QUIET = "0.5 4 33554432 16777216 100 0 - -"
+BUSY = "9 4 33554432 16777216 100 0 0.75 -\n3 1"
+READING = limits.AdmissionReading(9.0, 4, 16_777_216, 0.75, 1, 3)
 
 
 def launch_argv(prompt: Path, *extra: str, profile: str = "build") -> list[str]:
@@ -55,6 +61,10 @@ def zero(*_args: object, **_kwargs: object) -> int:
     return 0
 
 
+def quiet(*_args: object, **_kwargs: object) -> str:
+    return QUIET
+
+
 @pytest.fixture
 def brief(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, isolated_home: Path) -> Path:
     assert isolated_home.is_dir()
@@ -62,6 +72,7 @@ def brief(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, isolated_home: Path) 
     path.write_text("Carry out the example.\n")
     monkeypatch.setattr(agent_settings, "load", settings)
     monkeypatch.setattr(cli_bundle, "installed", lambda: (BUNDLE, COMMIT, DIGEST))
+    monkeypatch.setattr(transport, "shell", quiet)
     return path
 
 
@@ -243,3 +254,62 @@ def test_transfer_and_poll_errors(
     monkeypatch.setattr(startup, "unconfirmed", unc)
     assert command.main(launch_argv(brief), PROG) == 1
     assert unconfirmed == [("sample", "unreachable")]
+
+
+@pytest.fixture
+def admitting(brief: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, object]:
+    assert brief.is_file()
+    monkeypatch.setattr(ship, "send", noop)
+    monkeypatch.setattr(transport, "call", noop)
+    monkeypatch.setattr(startup, "poll_launch", zero)
+    monkeypatch.setattr(version_heal, "heal_candidate", forbid)
+    tags: dict[str, object] = {}
+    monkeypatch.setattr(telemetry, "attributes", tags.update)
+    return tags
+
+
+def probe(monkeypatch: pytest.MonkeyPatch, answer: str) -> list[str]:
+    scripts: list[str] = []
+
+    def shell(_settings: object, _host: object, script: str, **_kw: object) -> str:
+        scripts.append(script.splitlines()[0])
+        return answer
+
+    monkeypatch.setattr(transport, "shell", shell)
+    return scripts
+
+
+def test_busy_host_refuses_with_reason_and_numbers_before_saving(
+    brief: Path, admitting: dict[str, object], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    probe(monkeypatch, BUSY)
+    monkeypatch.setattr(ship, "send", forbid)
+    with pytest.raises(Invalid, match="load 9 >= limit 4"):
+        command.main(launch_argv(brief), PROG)
+    assert admitting["tbhb.agent.reason"] == "load"
+    assert admitting["tbhb.agent.host.held_slots"] == 3
+    assert not metadata.metadata_path("sample").exists()
+
+
+def test_ignore_limits_records_the_reading_and_tags_the_span_without_healing(
+    brief: Path, admitting: dict[str, object], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    scripts = probe(monkeypatch, BUSY)
+    assert command.main(launch_argv(brief, "--ignore-limits"), PROG) == 0
+    assert scripts == ["# tbhbdev-limits"]
+    assert metadata.load(settings(), "sample").admission == READING
+    assert admitting["tbhb.agent.host.load"] == 9.0
+    assert "tbhb.agent.reason" not in admitting
+
+
+def test_disabled_host_refuses_without_probing(
+    brief: Path, admitting: dict[str, object], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert not admitting
+    off = dataclasses.replace(LINUX, max_concurrent_runs=0)
+    cfg = dataclasses.replace(settings(), hosts=(off,))
+    monkeypatch.setattr(agent_settings, "load", lambda: cfg)
+    monkeypatch.setattr(transport, "shell", forbid)
+    with pytest.raises(Invalid, match="max_concurrent_runs is 0"):
+        command.main(launch_argv(brief), PROG)
+    assert not metadata.metadata_path("sample").exists()

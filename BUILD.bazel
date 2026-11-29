@@ -226,6 +226,7 @@ filegroup(
             "tmp/**",
         ],
     ) + [
+        "//docs/models/pr-loop:repo_files",
         "//factory:repo_files",
         "//lib:repo_files",
     ],
