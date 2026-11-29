@@ -32,9 +32,9 @@ cli_py_test(
     srcs = ["test_command.py"],
     data = ["testdata/pattern-file.jsonl"],
     imports = ["../.."],
-    pyi_deps = ["@cli_pip//pytest"],
     deps = [
         "//factory/cli/src/tbhbdev/bazel:command",
         "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
     ],
 )
