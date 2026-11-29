@@ -17,7 +17,7 @@ cli_py_test(
     srcs = ["test_github.py"],
     imports = ["../.."],
     deps = [
-        "//factory/cli/src/tbhbdev/alpha:gh_shim",
+        "//factory/cli/src/tbhbdev/gh_app:shim",
         "//factory/cli/src/tbhbdev/read:github",
         "//factory/cli/tests:conftest",
         "@cli_pip//httpx2",

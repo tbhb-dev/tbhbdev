@@ -10,9 +10,10 @@ lazy from pathlib import Path
 
 import pytest
 
-from tbhbdev.alpha import close, session_context
+from tbhbdev.alpha import session_context
 from tbhbdev.alpha.agent.launch import command as launch_command
 from tbhbdev.merge import options as squash_merge
+from tbhbdev.pull_request import close
 from tbhbdev.pull_request.arguments import build_parser as pr_parser
 
 NOW = datetime(2026, 1, 2, 3, 4, tzinfo=UTC)

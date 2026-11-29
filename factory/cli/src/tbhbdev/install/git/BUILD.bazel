@@ -25,7 +25,7 @@ cli_py_library(
         ":lock",
         ":prek",
         ":shims",
-        "//factory/cli/src/tbhbdev/alpha:gh_shim",
+        "//factory/cli/src/tbhbdev/gh_app:shim",
         "//factory/cli/src/tbhbdev/install:model",
         "//factory/cli/src/tbhbdev/install:scripts",
         "//factory/cli/src/tbhbdev/repo:location",
@@ -58,7 +58,7 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":prek",
-        "//factory/cli/src/tbhbdev/alpha:gh_shim",
+        "//factory/cli/src/tbhbdev/gh_app:shim",
         "//factory/cli/src/tbhbdev/identity/commit:policy",
         "//factory/cli/src/tbhbdev/install:files",
         "//factory/cli/src/tbhbdev/install:model",

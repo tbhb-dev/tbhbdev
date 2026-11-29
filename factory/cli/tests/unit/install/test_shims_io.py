@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 import pytest
 from unit.install.expectations import shim_path
 
-from tbhbdev.alpha import gh_shim
+from tbhbdev.gh_app import shim as gh_shim
 from tbhbdev.install import scripts, shims
 
 if TYPE_CHECKING:
