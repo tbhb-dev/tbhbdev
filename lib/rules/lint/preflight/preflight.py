@@ -28,7 +28,6 @@ CLI_COVERAGE_INPUTS = {"factory/cli/BUILD.bazel", "factory/cli/combine_coverage.
 CLI_TARGET = re.compile(r"(@@)?//factory/cli([:/]|$)")
 clock = time.monotonic
 PROSE_DEBT = Path(".github/prose-lint-debt.txt")
-SCANNER_REVISION = "1d7083e6ee351b0b4d7705c9c2346ad45d43127c"
 AFFECTED = Path(".github/actions/affected-targets")
 DRAFT = Path(".github/PULL_REQUEST_DRAFT.md")
 BAZEL_TEST = ("bazelisk", "test", "--config=ci")
@@ -64,7 +63,6 @@ ALWAYS = (
     "design-report",
     "prose",
     "agent-capacity-vulnerabilities",
-    "agent-capacity-modules",
     "module-tidy",
 )
 
@@ -455,43 +453,6 @@ async def check_with_base(name: str, revisions: Revisions, scratch: Path) -> Non
         await run("git", "worktree", "remove", "--force", checkout)
 
 
-async def agent_capacity_modules(scratch: Path) -> None:
-    origin = await git("remote", "get-url", "--push", "origin")
-    scanner, vendor = scratch / "gomodscan", scratch / "vendored"
-    report = scratch / "gomodscan.sarif"
-    await run("git", "init", "--quiet", scanner)
-    await run(
-        "git",
-        "-C",
-        scanner,
-        "fetch",
-        "--quiet",
-        "--depth=1",
-        f"{origin.rpartition('/')[0]}/gomodscan.git",
-        SCANNER_REVISION,
-        seconds=120,
-    )
-    await run("git", "-C", scanner, "checkout", "--quiet", "--detach", "FETCH_HEAD")
-    module = Path.cwd() / "factory/agent-capacity"
-    vendor.mkdir()
-    for name in ("go.mod", "go.sum"):
-        await asyncio.to_thread(shutil.copy, module / name, vendor)
-    go = (*BAZEL_RUN, "@rules_go//go", "--")
-    env = {**os.environ, "GOWORK": "off"}
-    await run(*go, "-C", module, "mod", "vendor", "-o", vendor / "vendor", env=env)
-    binary = scanner / "gomodscan"
-    build = ("-C", scanner, "build", "-mod=readonly", "-o", binary, "./cmd/gomodscan")
-    await run(*go, *build, env={**env, "CGO_ENABLED": "0"})
-    try:
-        await run(binary, "-format", "sarif", "-o", report, cwd=vendor)
-    except CheckError as error:
-        if error.returncode > 1:  # Exit 1 means the scan found vulnerabilities.
-            raise
-    if not await asyncio.to_thread(lambda: report.is_file() and report.stat().st_size):
-        message = "Module scan produced no SARIF report."
-        raise CheckError(message)
-
-
 async def check(
     name: str,
     revisions: Revisions,
@@ -524,8 +485,6 @@ async def check(
             target = "//factory/agent-capacity:govulncheck"
             report = scratch / "agent-capacity.sarif"
             await run(*BAZEL_RUN, target, "--", f"--sarif={report}")
-        case "agent-capacity-modules":
-            await agent_capacity_modules(scratch)
         case "pr-size" | "design-report":
             await check_with_base(name, revisions, scratch)
         case _:
@@ -627,7 +586,7 @@ async def main() -> int:
         await record_result(revisions, [(name, True) for name in selected])
     word = "pass" if passed else "fail"
     say(f"Preflight finished in {clock() - started:.0f} s: {word}")
-    reports = {"design-report.md", "gomodscan.sarif", "agent-capacity.sarif"}
+    reports = {"design-report.md", "agent-capacity.sarif"}
     if not passed or reports.intersection(await asyncio.to_thread(os.listdir, scratch)):
         sys.stdout.write(f"Preflight files: {scratch}\n")
     else:

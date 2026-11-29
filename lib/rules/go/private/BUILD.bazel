@@ -34,6 +34,7 @@ exports_files(
         "go_arch_lint.sh.tpl",
         "golangci_lint.sh",
         "golangci_lint_merge.sh",
+        "go_mod_scan.sh.tpl",
         "go_mod_tidy.sh.tpl",
         "gobco_test.sh.tpl",
         "govulncheck_test.sh.tpl",
@@ -61,6 +62,13 @@ bzl_library(
         ":golangci_lint",
         "@rules_go//go:def",
     ],
+)
+
+bzl_library(
+    name = "go_mod_scan",
+    srcs = ["go_mod_scan.bzl"],
+    visibility = ["//:__subpackages__"],
+    deps = ["@bazel_skylib//lib:shell"],
 )
 
 bzl_library(
