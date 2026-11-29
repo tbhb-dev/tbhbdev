@@ -61,3 +61,18 @@ PROOF_REASONS = {
     )
     for proof, pattern in PROOF_REASONS.items()
 ]
+
+# A schema that cannot be loaded means the check could not run, so it fails
+# even with the default advisory = True.
+okf_docs_test(
+    name = "proof_invalid_schema",
+    srcs = glob(["testdata/bad_schema/**"]),
+    strip_prefix = "lint/tests/okf_docs/testdata/bad_schema",
+    tags = ["manual"],
+)
+
+expect_failure_test(
+    name = "proof_invalid_schema_fails",
+    pattern = "invalid schema: 5 is not valid under any",
+    test = ":proof_invalid_schema",
+)

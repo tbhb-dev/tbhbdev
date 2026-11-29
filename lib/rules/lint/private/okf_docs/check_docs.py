@@ -6,8 +6,10 @@ Usage: check_docs.py [--bundle DIR] [--schemas DIR] [ROOT]
 
 ROOT defaults to the current directory, BUNDLE to docs and SCHEMAS to
 BUNDLE/schemas, both relative to ROOT. Two checks run, and every failure is
-printed as `path: problem` before the script exits 1. okf_docs_test runs it
-at the root of a copy of the tree, so the files checked are the test's srcs.
+printed as `path: problem` before the script exits 1. A schema that cannot be
+loaded exits 2 instead: the check could not run, which okf_docs_test never
+treats as advisory. okf_docs_test runs it at the root of a copy of the tree,
+so the files checked are the test's srcs.
 
 The bundle check covers ROOT/BUNDLE as an OKF v0.2 bundle. Every Markdown
 file other than index.md needs frontmatter that validates against
@@ -279,7 +281,9 @@ def main(argv: list[str] | None = None) -> int:
         index = load_validator(schemas / INDEX_SCHEMA)
     except SchemaError as exc:
         print(f"invalid schema: {exc.message}")
-        return 1
+        # Exit 2 means the check could not run. tree_check downgrades only
+        # exit 1 (problems found) when advisory, so this always fails.
+        return 2
     errors = check_bundle(root, doc, index, bundle) + check_repo(root, doc, bundle)
     for error in errors:
         print(error)
