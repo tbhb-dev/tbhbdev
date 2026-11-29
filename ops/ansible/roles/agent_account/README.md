@@ -42,7 +42,7 @@ Operators put the per-host `agent_account_bazel_memory_mb` and `agent_account_ba
 
 ## Stop switch folder
 
-Set `agent_account_operator_state_dir` to the folder the watcher writes `factory.stopped` into, for example `/var/lib/example/state`. The role renders it as `state_dir` under `[operator]` in the agent's `config.toml`, and `tbhbdev alpha agent` launch commands read it to find the stop file. The value must equal the watcher's state folder. Inventory supplies it. The role's default is empty, and while `agent_account_tbhbdev_config` is not empty an empty value fails the config tasks, because a config without the key leaves launches unstopped. An empty `agent_account_tbhbdev_config` still preserves the existing config.
+Inventory sets `agent_account_operator_state_dir` to the folder where the watcher writes `factory.stopped`, such as `/var/lib/example/state`. The role renders it as `state_dir` under `[operator]` in the agent's `config.toml`, and the launch commands in `tbhbdev alpha agent` read it to find the stop file. Keep it equal to the folder the watcher uses. The default is empty. When `agent_account_tbhbdev_config` has content, an empty value fails the config tasks, since a config without the key leaves launches unstopped. An empty `agent_account_tbhbdev_config` still preserves the existing config.
 
 ## Tests
 
