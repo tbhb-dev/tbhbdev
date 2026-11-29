@@ -38,6 +38,7 @@ type fakeLedger struct {
 	floor    time.Time
 	floorErr error
 	claimErr error
+	putErr   error
 	onClaim  func()
 	claimed  map[string]bool
 	owners   map[string]uint64

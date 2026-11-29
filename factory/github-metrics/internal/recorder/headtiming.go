@@ -78,7 +78,7 @@ type pullRequest struct {
 func pushKey(repository, sha string) string { return repository + "\x00" + sha }
 
 // recordPush remembers when a head commit was pushed.
-func (r *Recorder) recordPush(repository string, request pullRequest) error {
+func (r *Recorder) recordPush(ctx context.Context, repository string, request pullRequest) error {
 	pushed := parseTime(request.UpdatedAt)
 	if request.Head.SHA == "" || pushed.IsZero() {
 		return nil
@@ -90,7 +90,39 @@ func (r *Recorder) recordPush(repository string, request pullRequest) error {
 		return fmt.Errorf("record push time: %w", err)
 	}
 
+	return r.drainPending(ctx, repository, request.Head.SHA, pushed)
+}
+
+// drainPending records the stages that reached the recorder before the push.
+func (r *Recorder) drainPending(
+	ctx context.Context, repository, sha string, pushed time.Time,
+) error {
+	for _, stage := range headStages() {
+		waiting, found, err := r.ledger.ReviewPR(pendingKey(repository, sha, stage))
+		if err != nil {
+			return fmt.Errorf("read pending %s time: %w", stage, err)
+		}
+
+		if !found {
+			continue
+		}
+
+		err = r.measureHeadTime(ctx, repository, sha, stage, pushed, waiting.UpdatedAt)
+		if err != nil {
+			return err
+		}
+	}
+
 	return nil
+}
+
+// headStages lists the stages that a head commit is timed through.
+func headStages() []string { return []string{"result", "approval", "merge"} }
+
+// pendingKey names the ledger record of a stage that arrived before its push.
+// The record's UpdatedAt holds the end of the stage.
+func pendingKey(repository, sha, stage string) string {
+	return pushKey(repository, sha) + "\x00pending_" + stage
 }
 
 // recordHeadTiming remembers when a head commit was pushed and records the
@@ -103,7 +135,7 @@ func (r *Recorder) recordHeadTiming(
 
 	switch {
 	case event == eventPullRequest && (action == "opened" || action == "synchronize"):
-		return r.recordPush(repository, request)
+		return r.recordPush(ctx, repository, request)
 	case event == eventPullRequest && action == actionClosed && request.Merged:
 		return r.recordHeadTime(ctx, repository, request.Head.SHA, "merge", parseTime(request.MergedAt))
 	case event == "check_run" && action == actionCompleted && delivery.CheckRun.Name == "conclusion":
@@ -118,6 +150,7 @@ func (r *Recorder) recordHeadTiming(
 }
 
 // recordHeadTime records one stage of a head commit once, from its push to end.
+// A stage that arrives before its push waits in the ledger until the push comes.
 func (r *Recorder) recordHeadTime(
 	ctx context.Context, repository, sha, stage string, end time.Time,
 ) error {
@@ -130,7 +163,39 @@ func (r *Recorder) recordHeadTime(
 		return fmt.Errorf("read push time: %w", err)
 	}
 
-	if !found || end.Before(pushed.UpdatedAt) {
+	if !found {
+		return r.keepPending(repository, sha, stage, end)
+	}
+
+	return r.measureHeadTime(ctx, repository, sha, stage, pushed.UpdatedAt, end)
+}
+
+// keepPending remembers the first end of a stage whose push has not arrived.
+func (r *Recorder) keepPending(repository, sha, stage string, end time.Time) error {
+	key := pendingKey(repository, sha, stage)
+
+	_, found, err := r.ledger.ReviewPR(key)
+	if err != nil {
+		return fmt.Errorf("read pending %s time: %w", stage, err)
+	}
+
+	if found {
+		return nil
+	}
+
+	err = r.ledger.PutReviewPR(key, store.ReviewPR{ReadyAt: time.Time{}, UpdatedAt: end})
+	if err != nil {
+		return fmt.Errorf("keep %s time: %w", stage, err)
+	}
+
+	return nil
+}
+
+// measureHeadTime records one stage of a head commit once, from pushed to end.
+func (r *Recorder) measureHeadTime(
+	ctx context.Context, repository, sha, stage string, pushed, end time.Time,
+) error {
+	if end.Before(pushed) {
 		return nil
 	}
 
@@ -148,7 +213,7 @@ func (r *Recorder) recordHeadTime(
 		return nil
 	}
 
-	seconds := end.Sub(pushed.UpdatedAt).Seconds()
+	seconds := end.Sub(pushed).Seconds()
 	r.headPush.Record(ctx, seconds, metric.WithAttributes(
 		attribute.String("repository", repository), attribute.String("stage", stage),
 	))
