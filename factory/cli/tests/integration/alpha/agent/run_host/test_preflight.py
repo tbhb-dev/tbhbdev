@@ -2,6 +2,7 @@
 
 import dataclasses
 import shutil
+import stat
 from pathlib import Path
 
 import pytest
@@ -247,22 +248,74 @@ def test_full_access_keeps_the_mise_shim_refusal(
         host_preflight.resolve_harness(run, host_paths.planned_paths(run))
 
 
+def fake_mise(directory: Path, *, fail: bool = False) -> Path:
+    """A `mise` that records each call and, unless it fails, installs ruff 1.2.3."""
+    calls = directory / "mise-calls"
+    script = directory / "bin/mise"
+    script.parent.mkdir(parents=True, exist_ok=True)
+    install = (
+        'echo "mise install failed: no network" >&2\nexit 7\n'
+        if fail
+        else f"mkdir -p {directory}/data/installs/ruff/1.2.3\n"
+        f"printf '#!/bin/sh\\n' > {directory}/data/installs/ruff/1.2.3/ruff\n"
+        f"chmod +x {directory}/data/installs/ruff/1.2.3/ruff\n"
+    )
+    head = f'#!/bin/sh\nPATH=/usr/bin:/bin\necho "$PWD $*" >> {calls}\n'
+    script.write_text(head + install)
+    script.chmod(script.stat().st_mode | stat.S_IXUSR)
+    return calls
+
+
+@pytest.mark.parametrize("profile", ["build", "review"])
+def test_every_profile_installs_the_checkouts_pins_before_its_harness_starts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, profile: str
+) -> None:
+    run = make_run(
+        tmp_path, profile=profile, commit="0" * 40 if profile == "review" else None
+    )
+    paths = preparation(run).paths
+    (Path(paths.worktree) / "mise.toml").write_text('[tools]\nruff = "1.2.3"\n')
+    calls = fake_mise(tmp_path)
+    monkeypatch.setenv("MISE_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("PATH", str(tmp_path / "bin"))
+    value, _ = host_preflight.resolve_harness(run, paths)
+    installed = tmp_path / "data/installs/ruff/1.2.3/ruff"
+    assert calls.read_text() == f"{paths.worktree} install\n"
+    assert shutil.which("ruff", path=value.env["PATH"]) == str(installed)
+
+
+def test_a_failed_pin_install_refuses_the_run_with_the_install_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = make_run(tmp_path, profile="review", commit="0" * 40)
+    paths = preparation(run).paths
+    (Path(paths.worktree) / "mise.toml").write_text('[tools]\nruff = "1.2.3"\n')
+    fake_mise(tmp_path, fail=True)
+    monkeypatch.setenv("PATH", str(tmp_path / "bin"))
+    with pytest.raises(Invalid) as caught:
+        host_preflight.resolve_harness(run, paths)
+    assert str(caught.value) == (
+        f"could not install the mise pins in {paths.worktree}: "
+        "mise install exited 7: mise install failed: no network"
+    )
+
+
 def test_build_harness_prefers_the_tools_pinned_by_its_checkout(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     run = make_run(tmp_path)
     paths = preparation(run).paths
     (Path(paths.worktree) / "mise.toml").write_text('[tools]\nruff = "1.2.3"\n')
+    fake_mise(tmp_path / "mise")
     monkeypatch.delenv("XDG_DATA_HOME", raising=False)
-    monkeypatch.delenv("MISE_DATA_DIR", raising=False)
+    monkeypatch.setenv("MISE_DATA_DIR", str(tmp_path / "mise/data"))
     account = run.home / ".local/bin/ruff"
-    pinned = run.home / ".local/share/mise/installs/ruff/1.2.3/ruff"
-    for tool in (account, pinned):
-        tool.parent.mkdir(parents=True, exist_ok=True)
-        tool.write_text("#!/bin/sh\n")
-        tool.chmod(0o755)
-    monkeypatch.setenv("PATH", str(account.parent))
+    account.parent.mkdir(parents=True, exist_ok=True)
+    account.write_text("#!/bin/sh\n")
+    account.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{account.parent}:{tmp_path}/mise/bin")
     value, _ = host_preflight.resolve_harness(run, paths)
+    pinned = tmp_path / "mise/data/installs/ruff/1.2.3/ruff"
     assert shutil.which("ruff", path=value.tool_path) == str(pinned)
     assert shutil.which("ruff", path=value.env["PATH"]) == str(pinned)
 

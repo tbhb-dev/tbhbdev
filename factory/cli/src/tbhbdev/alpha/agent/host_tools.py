@@ -16,6 +16,7 @@ if TYPE_CHECKING:
 
 from tbhbdev.alpha import tool_pins
 from tbhbdev.alpha.agent.model import Invalid, Os, Settings
+from tbhbdev.pinned_tools import resolve as pinned_resolve
 
 _SEARCH: ContextVar[str] = ContextVar(
     "host_search", default="/usr/bin:/bin:/usr/sbin:/sbin"
@@ -54,6 +55,13 @@ def pinned_check_tools(
     except (OSError, TypeError, ValueError) as exc:
         message = "could not read the check tool pins from mise.toml"
         raise Invalid(message) from exc
+
+
+def install_pins(workspace: Path, home: Path) -> None:
+    """Install the checkout's mise pins, or refuse the run with mise's reason."""
+    if reason := pinned_resolve.install_pins(workspace, home):
+        message = f"could not install the mise pins in {workspace}: {reason}"
+        raise Invalid(message)
 
 
 def check_tool_path(executables: Mapping[str, str], path: str) -> str:
