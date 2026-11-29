@@ -27,12 +27,18 @@ func ResolveAccount() string {
 		return unknownAccount
 	}
 
-	var cfg struct {
-		OAuthAccount *struct {
-			AccountUUID string `json:"accountUuid"` //nolint:tagliatelle // Claude config uses camelCase.
-		} `json:"oauthAccount"` //nolint:tagliatelle // Claude config uses camelCase.
+	var root map[string]json.RawMessage
+	if json.Unmarshal(data, &root) != nil {
+		return unknownAccount
 	}
-	if json.Unmarshal(data, &cfg) != nil || cfg.OAuthAccount == nil || cfg.OAuthAccount.AccountUUID == "" {
+
+	var oauth map[string]json.RawMessage
+	if json.Unmarshal(root["oauthAccount"], &oauth) != nil {
+		return unknownAccount
+	}
+
+	var uuid string
+	if json.Unmarshal(oauth["accountUuid"], &uuid) != nil || uuid == "" {
 		return unknownAccount
 	}
 
@@ -46,7 +52,7 @@ func ResolveAccount() string {
 		return unknownAccount
 	}
 
-	label, found := table[cfg.OAuthAccount.AccountUUID]
+	label, found := table[uuid]
 	if !found || !spool.ValidAlias(label) {
 		return unknownAccount
 	}
