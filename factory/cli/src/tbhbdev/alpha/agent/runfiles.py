@@ -159,16 +159,16 @@ def append(root: Path, line: dict[str, object]) -> None:
         append_text(root / INDEX, json.dumps(line) + "\n")
 
 
+def index_entries(text: str) -> dict[str, dict[str, object]]:
+    rows = map(json.loads, text.splitlines())
+    return {str(row["run"]): canonical_record(row) for row in rows}
+
+
 def latest(root: Path) -> dict[str, dict[str, object]]:
     """Reduce the index to its last line per run, without rewriting it."""
-    result: dict[str, dict[str, object]] = {}
     with locked(root / INDEX_LOCK):
         path = root / INDEX
-        if path.exists():
-            for text in path.read_text().splitlines():
-                line = json.loads(text)
-                result[line["run"]] = canonical_record(line)
-    return result
+        return index_entries(path.read_text()) if path.exists() else {}
 
 
 def append_text(path: Path, text: str) -> None:

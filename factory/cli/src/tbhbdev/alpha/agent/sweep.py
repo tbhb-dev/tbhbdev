@@ -151,10 +151,7 @@ class _Sweeper:
         if not self._owned_runs_dir():
             return {}
         raw = _read_opt(self.runs_dir / runfiles.INDEX, 64 << 20) or ""
-        return {
-            str(row["run"]): runfiles.canonical_record(row)
-            for row in map(json.loads, raw.splitlines())
-        }
+        return runfiles.index_entries(raw)
 
     def _owned_runs_dir(self) -> bool:
         try:
