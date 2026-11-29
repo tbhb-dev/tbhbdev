@@ -5,12 +5,14 @@
 import json
 from typing import TYPE_CHECKING
 
-from tbhbdev.guard.payload import command_of, decision
+import pytest
+
+from tbhbdev.guard.payload import command_of, decision, tool_of
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-    import pytest
+    from tbhbdev.repo.location import Json
 
 
 def test_command_payloads() -> None:
@@ -73,3 +75,17 @@ def test_send_failure_keeps_the_denial(monkeypatch: pytest.MonkeyPatch) -> None:
         "decision": "deny",
         "reason": "blocked",
     }
+
+
+def test_tool_names() -> None:
+    assert tool_of({"tool_name": "Edit"}) == "Edit"
+    assert tool_of({"tool_name": "apply_patch", "tool_input": {}}) == "apply_patch"
+    assert tool_of({"toolCall": {"name": "run_command"}}) == "run_command"
+    assert tool_of({"toolName": "write_file"}) == "write_file"
+
+
+@pytest.mark.parametrize(
+    "data", [{}, {"tool_name": ""}, {"tool_name": 3}, {"toolCall": "x"}]
+)
+def test_tool_name_missing_is_unknown(data: Json) -> None:
+    assert tool_of(data) == "unknown"

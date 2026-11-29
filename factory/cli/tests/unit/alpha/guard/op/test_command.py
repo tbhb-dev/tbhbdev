@@ -382,3 +382,61 @@ def test_shell_tool_selection(
     assert bool(invoke(monkeypatch, capsys, payload)) == (
         tool in {"Bash", "shell", "run_command"}
     )
+
+
+@pytest.mark.parametrize(
+    ("payload", "name"),
+    [
+        ({"tool_name": "Bash", "tool_input": {"command": "op read x"}}, "Bash"),
+        (
+            {
+                "tool_name": "Write",
+                "tool_input": {
+                    "file_path": "/nonexistent/x.sh",
+                    "content": "op read x",
+                },
+            },
+            "Write",
+        ),
+    ],
+)
+def test_refusal_record_names_the_tool(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    payload: dict[str, object],
+    name: str,
+) -> None:
+    sent: list[str] = []
+    monkeypatch.setattr(
+        "tbhbdev.guard.payload.send_refusal", lambda _rule, tool: sent.append(tool)
+    )
+    assert "permissionDecision" in invoke(monkeypatch, capsys, payload)
+    assert sent == [name]
+
+
+def test_refusal_record_without_a_readable_tool_is_unknown(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    sent: list[str] = []
+    monkeypatch.setattr(
+        "tbhbdev.guard.payload.send_refusal", lambda _rule, tool: sent.append(tool)
+    )
+
+    def unreadable() -> Never:
+        raise ValueError
+
+    def found(self: guard.Check, _calls: Iterator[list[str]]) -> set[str]:
+        self.found = "op read x"
+        raise ValueError
+
+    monkeypatch.setattr(guard, "read_hook_stdin", unreadable)
+    assert guard.main() == 0
+    assert sent == []
+
+    monkeypatch.setattr(guard, "read_hook_stdin", lambda: {"tool_input": {}})
+    monkeypatch.setattr(guard, "writes", lambda _data: [("x.sh", "", "op read x")])
+    monkeypatch.setattr(guard, "file_calls", lambda *_args: iter([["op"]]))
+    monkeypatch.setattr(guard.Check, "offenders", found)
+    assert guard.main() == 0
+    assert "permissionDecision" in capsys.readouterr().out
+    assert sent == ["unknown"]

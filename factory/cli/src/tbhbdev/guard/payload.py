@@ -4,6 +4,7 @@
 
 from typing import TYPE_CHECKING
 
+from tbhbdev.identity.antigravity.payload import agy_tool
 from tbhbdev.run_telemetry.refusals import send_refusal
 
 if TYPE_CHECKING:
@@ -20,6 +21,15 @@ def command_of(data: Json) -> tuple[str, bool]:
     inputs = data.get("tool_input")
     text = inputs.get("command") if isinstance(inputs, dict) else None
     return (text if isinstance(text, str) else ""), False
+
+
+def tool_of(data: Json) -> str:
+    """The tool name in a Claude, Codex or Antigravity payload, else `unknown`."""
+    try:
+        name = agy_tool(data)[0]
+    except Exception:  # noqa: BLE001  # a label never breaks a guard
+        return "unknown"
+    return name if isinstance(name, str) and name else "unknown"
 
 
 def decision(message: str, *, rule: str, tool: str, antigravity: bool) -> Json:

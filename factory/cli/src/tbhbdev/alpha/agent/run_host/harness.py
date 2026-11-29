@@ -46,6 +46,7 @@ def run_harness(
             host=run.host.name,
             run_name=run.files.name,
         )
+        | telemetry.refusal_endpoint(run.settings.otel_endpoint)
         | telemetry.claude_export(run.settings.otel_endpoint, run.request.harness)
         | {RUN_MODEL_ENV: run.request.model}
     )

@@ -102,3 +102,30 @@ def test_poll_hook_denies_force_push(
     out = json.loads(capsys.readouterr().out)
     assert out["hookSpecificOutput"]["permissionDecision"] == "deny"
     assert out["hookSpecificOutput"]["permissionDecisionReason"] == PUSH_REASON
+
+
+@pytest.mark.parametrize(
+    ("payload", "name"),
+    [
+        ({"tool_name": "Bash", "tool_input": {"command": "gh run list"}}, "Bash"),
+        (
+            {
+                "toolCall": {
+                    "name": "run_command",
+                    "args": {"CommandLine": "gh run list"},
+                }
+            },
+            "run_command",
+        ),
+    ],
+)
+def test_refusal_record_names_the_tool(
+    payload: dict[str, object], name: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sent: list[str] = []
+    monkeypatch.setattr(
+        "tbhbdev.guard.payload.send_refusal", lambda _rule, tool: sent.append(tool)
+    )
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload)))
+    assert guard.main() == 0
+    assert sent == [name]

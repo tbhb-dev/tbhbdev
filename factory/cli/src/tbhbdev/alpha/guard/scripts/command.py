@@ -6,7 +6,7 @@ import json
 import os
 
 from tbhbdev.alpha.guard.scripts.filesystem import first_refusal
-from tbhbdev.guard.payload import command_of, decision
+from tbhbdev.guard.payload import command_of, decision, tool_of
 from tbhbdev.repo.location import read_hook_stdin
 
 
@@ -21,7 +21,7 @@ def main() -> int:
                     decision(
                         message,
                         rule="unnamed",
-                        tool="Write",
+                        tool=tool_of(data),
                         antigravity=command_of(data)[1],
                     )
                 )

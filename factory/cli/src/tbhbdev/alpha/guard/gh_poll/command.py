@@ -7,7 +7,7 @@ from contextlib import suppress
 
 from tbhbdev.alpha.guard.gh_poll.decision import inspect
 from tbhbdev.alpha.guard.git_hooks import verdict
-from tbhbdev.guard.payload import command_of, decision
+from tbhbdev.guard.payload import command_of, decision, tool_of
 from tbhbdev.repo.location import read_hook_stdin
 
 
@@ -21,7 +21,10 @@ def main() -> int:
             print(
                 json.dumps(
                     decision(
-                        message, rule="unnamed", tool="Bash", antigravity=antigravity
+                        message,
+                        rule="unnamed",
+                        tool=tool_of(data),
+                        antigravity=antigravity,
                     )
                 )
             )

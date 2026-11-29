@@ -22,7 +22,6 @@ cli_py_library(
         ":shell_calls",
         "//factory/cli/src/tbhbdev:userconfig",
         "//factory/cli/src/tbhbdev/guard:payload",
-        "//factory/cli/src/tbhbdev/identity/antigravity:payload",
         "//factory/cli/src/tbhbdev/repo:location",
     ],
 )
