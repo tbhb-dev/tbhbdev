@@ -16,7 +16,9 @@ import (
 	"syscall"
 	"time"
 
+	"go.opentelemetry.io/contrib/bridges/otelslog"
 	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/log"
 	"go.opentelemetry.io/otel/metric"
 
 	"github.com/tbhb-dev/tbhbdev/factory/agent-capacity/internal/capacity"
@@ -51,9 +53,32 @@ func run() int {
 	defer stop()
 
 	logger := slog.New(slog.NewJSONHandler(os.Stderr, nil))
+
+	logs, err := export.NewLogProvider(ctx)
+	if err != nil {
+		logger.ErrorContext(ctx, "log setup failed", "class", capacity.ErrorClass(err))
+	} else {
+		logger = collectorLogger(os.Stderr, logs)
+
+		defer func() {
+			shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)
+			defer cancel()
+
+			_ = logs.Shutdown(shutdownCtx) //nolint:errcheck // Nowhere is left to report a failed log flush.
+		}()
+	}
+
 	runtime := newRuntime(ctx, logger)
 
 	return runtime.Run(ctx, os.Args[1:], os.Stdout, logger)
+}
+
+// collectorLogger writes JSON lines to stderr and sends each record to the OpenTelemetry log provider.
+func collectorLogger(stderr io.Writer, provider log.LoggerProvider) *slog.Logger {
+	return slog.New(slog.NewMultiHandler(
+		slog.NewJSONHandler(stderr, nil),
+		otelslog.NewHandler(logScope, otelslog.WithLoggerProvider(provider)),
+	))
 }
 
 func newRuntime(ctx context.Context, logger *slog.Logger) Runtime {
@@ -78,7 +103,10 @@ func newRuntime(ctx context.Context, logger *slog.Logger) Runtime {
 	}
 }
 
-const shutdownTimeout = 5 * time.Second
+const (
+	shutdownTimeout = 5 * time.Second
+	logScope        = "github.com/tbhb-dev/tbhbdev/factory/agent-capacity"
+)
 
 var errArguments = errors.New("invalid arguments")
 
@@ -134,7 +162,7 @@ func (r Runtime) Run(ctx context.Context, args []string, out io.Writer, logger *
 		return 1
 	}
 
-	collector, err := export.New(provider.Meter("github.com/tbhb-dev/tbhbdev/factory/agent-capacity"), time.Now)
+	collector, err := export.New(provider.Meter(logScope), time.Now)
 	if err == nil {
 		ticker := time.NewTicker(options.interval)
 		defer ticker.Stop()

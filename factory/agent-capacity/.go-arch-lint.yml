@@ -24,6 +24,9 @@ components:
 vendors:
   otel: {in: go.opentelemetry.io/otel/**}
   otel-root: {in: go.opentelemetry.io/otel}
+  otel-contrib: {in: go.opentelemetry.io/contrib/**}
+  otel-proto: {in: go.opentelemetry.io/proto/**}
+  protobuf: {in: google.golang.org/protobuf/**}
   testify: {in: github.com/stretchr/testify/**}
   pty: {in: github.com/creack/pty}
   sys: {in: golang.org/x/sys/**}
@@ -32,13 +35,13 @@ vendors:
 deps:
   cmd:
     mayDependOn: [cmd, capacity, export, codex, spool, claude, agy, session]
-    canUse: [otel, otel-root, testify]
+    canUse: [otel, otel-root, otel-contrib, testify]
   capacity:
     mayDependOn: [capacity]
     canUse: [testify]
   export:
     mayDependOn: [capacity, export]
-    canUse: [otel, testify]
+    canUse: [otel, otel-contrib, otel-proto, protobuf, testify]
   codex:
     mayDependOn: [capacity, codex, spool]
     canUse: [testify]
