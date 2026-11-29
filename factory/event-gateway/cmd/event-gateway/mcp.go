@@ -36,6 +36,7 @@ const (
 	channelProviderKey    = "provider"
 	channelRepositoryKey  = "repository"
 	channelTruncated      = "true"
+	channelInfo           = "info"
 	channelWarning        = "warning"
 	claudeCodeClient      = "claude-code"
 	mcpServerName         = "event-gateway"
@@ -163,7 +164,7 @@ func newMCPServer(
 	server := mcp.NewServer(&mcp.Implementation{Name: mcpServerName, Version: version}, &mcp.ServerOptions{
 		Logger:             logger,
 		InitializedHandler: initialized,
-		Instructions: mcpInstructions,
+		Instructions:       mcpInstructions,
 		Capabilities: &mcp.ServerCapabilities{
 			Experimental: map[string]any{channelCapability: map[string]any{}},
 			Logging:      &mcp.LoggingCapabilities{}, //nolint:staticcheck // Advertise logging for the negotiated protocols.
@@ -298,16 +299,17 @@ func (t *notifyingTransport) deliverChannel(ctx context.Context, session *mcp.Se
 }
 
 // logGatewayNotice also sends a notice as an MCP logging message, which the client sees once it sets a level.
-func logGatewayNotice(ctx context.Context, session *mcp.ServerSession, event channelEvent) {
+func logGatewayNotice(ctx context.Context, logger *slog.Logger, session *mcp.ServerSession, event channelEvent) {
 	if event.provider != mcpServerName || event.event != "notice" {
 		return
 	}
 
 	notice := sessionJSON[channelNotice](event.payload)
 	//nolint:staticcheck // Logging is deprecated but still advertised.
-	_ = session.Log(ctx, &mcp.LoggingMessageParams{
+	err := session.Log(ctx, &mcp.LoggingMessageParams{
 		Meta: nil, Level: mcp.LoggingLevel(notice.Level), Logger: mcpServerName, Data: notice.Text,
 	})
+	logger.DebugContext(ctx, "MCP notice logging", "error", err)
 }
 
 type channelNotice struct {

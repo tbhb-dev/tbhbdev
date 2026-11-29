@@ -167,13 +167,13 @@ func gatewayNotConfigured(reason string) channelNotice {
 
 func gatewayRestored(count int) channelNotice {
 	return channelNotice{
-		Level: "info", Text: fmt.Sprintf("Restored %d subscriptions after a restart.", count),
+		Level: channelInfo, Text: fmt.Sprintf("Restored %d subscriptions after a restart.", count),
 	}
 }
 
 func gatewayReconnected(lostAt, at time.Time) channelNotice {
 	return channelNotice{
-		Level: "info",
+		Level: channelInfo,
 		Text: fmt.Sprintf("Gateway reconnected after %s (lost at %s).",
 			at.Sub(lostAt).Round(time.Millisecond), lostAt.UTC().Format(time.RFC3339)),
 	}

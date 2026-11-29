@@ -284,7 +284,7 @@ func TestMCPGatewayReconnect(t *testing.T) {
 	checkEqual(t, slices.Equal(noticeCounts, []int{0, 0, 1, 1, 1, 1, 1, 1, 1, 4}), true)
 	checkEqual(t, len(notices), 5)
 	checkEqual(t, notices[0].Level == channelWarning && strings.HasPrefix(notices[0].Text, lostNoticePrefix), true)
-	checkEqual(t, notices[1].Level == "info" && strings.HasPrefix(notices[1].Text, reconnectedNoticePrefix), true)
+	checkEqual(t, notices[1].Level == channelInfo && strings.HasPrefix(notices[1].Text, reconnectedNoticePrefix), true)
 	checkEqual(t, notices[2], gatewayGap(8, 13))
 	checkEqual(t, notices[3].Level == channelWarning && strings.HasPrefix(notices[3].Text, lostNoticePrefix), true)
 	checkEqual(t, notices[4], channelNotice{Level: channelWarning, Text: rejectedNotice})

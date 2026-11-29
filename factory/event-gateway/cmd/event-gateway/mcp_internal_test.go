@@ -685,50 +685,88 @@ func TestMCPNoticeLogging(t *testing.T) {
 	defer cancel()
 
 	logger := slog.New(slog.DiscardHandler)
-	in, out := mcp.NewInMemoryTransports()
-	notifier := &notifyingTransport{inner: in, conn: nil, mu: sync.Mutex{}}
+	serverIn, clientOut := mcpTestPipe(t)
+	clientIn, serverOut := mcpTestPipe(t)
+	serverTransport := &mcp.IOTransport{Reader: serverIn, Writer: serverOut, MaxLineLength: 0}
+	notifier := &notifyingTransport{inner: serverTransport, conn: nil, mu: sync.Mutex{}}
 	server := newMCPServer(logger, new(mcpSubscriptions), notifier, nil, nil)
 	peer, err := server.Connect(ctx, notifier, nil)
 	checkError(t, err)
 	t.Cleanup(func() { checkError(t, peer.Close()) })
 
-	logs := make(chan *mcp.LoggingMessageParams, 4)
-	options := new(mcp.ClientOptions)
-	options.Logger = logger
-	options.LoggingMessageHandler = func(_ context.Context, req *mcp.LoggingMessageRequest) { logs <- req.Params }
-
-	client := mcp.NewClient(&mcp.Implementation{Name: "test", Version: version}, options)
-	session, err := client.Connect(ctx, out, nil)
+	clientTransport := &mcp.IOTransport{Reader: clientIn, Writer: clientOut, MaxLineLength: 0}
+	client, err := clientTransport.Connect(ctx)
 	checkError(t, err)
-	t.Cleanup(func() { checkError(t, session.Close()) })
+	t.Cleanup(func() { checkError(t, client.Close()) })
+
+	sendMCPTestCall(ctx, t, client, mcpTestInit)
+	checkError(t, client.Write(ctx, &jsonrpc.Request{
+		ID: jsonrpc.ID{}, Method: "notifications/initialized", Params: nil, Extra: nil,
+	}))
 
 	// Nothing is logged until the client picks a level.
-	logGatewayNotice(ctx, peer, gatewayGap(3, 5).channelEvent())
-	checkError(t, session.SetLoggingLevel(ctx, &mcp.SetLoggingLevelParams{Level: "info"}))
+	logGatewayNotice(ctx, logger, peer, gatewayGap(3, 5).channelEvent())
+	sendMCPTestCall(ctx, t, client, `{"jsonrpc":"2.0","id":2,"method":"logging/setLevel","params":{"level":"info"}}`)
 
 	lostAt := time.Date(2026, 11, 28, 20, 0, 0, 0, time.UTC)
-	logGatewayNotice(ctx, peer, gatewayConnectionLost(lostAt).channelEvent())
-	logGatewayNotice(ctx, peer, gatewayReconnected(lostAt, lostAt.Add(5*time.Second)).channelEvent())
-	logGatewayNotice(ctx, peer, gatewayGap(3, 5).channelEvent())
-	// A webhook event is not a notice.
-	logGatewayNotice(ctx, peer, channelEvent{
-		provider: "github", event: "push", delivery: "d1", repository: nil, payload: json.RawMessage(`{}`),
-	})
+	logGatewayNotice(ctx, logger, peer, gatewayConnectionLost(lostAt).channelEvent())
+	logGatewayNotice(ctx, logger, peer, gatewayReconnected(lostAt, lostAt.Add(5*time.Second)).channelEvent())
+	logGatewayNotice(ctx, logger, peer, gatewayGap(3, 5).channelEvent())
+
+	webhook := gatewayGap(3, 5).channelEvent()
+	webhook.provider = githubProvider
+	logGatewayNotice(ctx, logger, peer, webhook)
+
+	other := gatewayGap(3, 5).channelEvent()
+	other.event = pushEvent
+	logGatewayNotice(ctx, logger, peer, other)
+
+	checkError(t, peer.Close())
 
 	for _, want := range []struct{ level, text string }{
-		{"warning", "Gateway connection lost at 2026-11-28T20:00:00Z."},
-		{"info", "Gateway reconnected after 5s (lost at 2026-11-28T20:00:00Z)."},
-		{"warning", "Gateway events 3 through 5 are no longer available."},
+		{channelWarning, "Gateway connection lost at 2026-11-28T20:00:00Z."},
+		{channelInfo, "Gateway reconnected after 5s (lost at 2026-11-28T20:00:00Z)."},
+		{channelWarning, "Gateway events 3 through 5 are no longer available."},
 	} {
-		select {
-		case got := <-logs:
-			checkEqual(t, string(got.Level), want.level)
-			checkEqual(t, got.Logger, mcpServerName)
-			checkEqual[any](t, got.Data, want.text)
-		case <-ctx.Done():
-			t.Fatal(ctx.Err())
+		message, readErr := client.Read(ctx)
+		checkError(t, readErr)
+
+		req, ok := message.(*jsonrpc.Request)
+		if !ok {
+			t.Fatalf("expected a logging notification, got %T", message)
 		}
+
+		checkEqual(t, req.Method, "notifications/message")
+
+		var got struct {
+			Level  string `json:"level"`
+			Logger string `json:"logger"`
+			Data   string `json:"data"`
+		}
+		checkError(t, json.Unmarshal(req.Params, &got))
+		checkEqual(t, got.Level, want.level)
+		checkEqual(t, got.Logger, mcpServerName)
+		checkEqual(t, got.Data, want.text)
 	}
 
-	checkEqual(t, len(logs), 0)
+	_, err = client.Read(ctx)
+	checkEqual(t, err, io.EOF)
+}
+
+func sendMCPTestCall(ctx context.Context, t *testing.T, client mcp.Connection, call string) {
+	t.Helper()
+
+	request, err := jsonrpc.DecodeMessage([]byte(call))
+	checkError(t, err)
+	checkError(t, client.Write(ctx, request))
+
+	message, err := client.Read(ctx)
+	checkError(t, err)
+
+	response, ok := message.(*jsonrpc.Response)
+	if !ok {
+		t.Fatalf("expected an MCP response, got %T", message)
+	}
+
+	checkError(t, response.Error)
 }

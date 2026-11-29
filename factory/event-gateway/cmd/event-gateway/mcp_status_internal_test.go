@@ -182,7 +182,11 @@ func TestMCPGatewayOutageAndReconnectNotice(t *testing.T) {
 	checkEqual(t, strings.HasPrefix(lost.Text, lostNoticePrefix), true)
 
 	reconnected := waitChannelNotice(ctx, t, notifications)
-	checkEqual(t, reconnected.Level == "info" && strings.HasPrefix(reconnected.Text, reconnectedNoticePrefix), true)
+	checkEqual(
+		t,
+		reconnected.Level == channelInfo && strings.HasPrefix(reconnected.Text, reconnectedNoticePrefix),
+		true,
+	)
 
 	view, _ := callDeliveryStatus(t, session)
 	checkEqual(t, view.ConnectionState == gatewayStateConnected && view.LastOutage != nil, true)

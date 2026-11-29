@@ -102,7 +102,7 @@ func startMCPGateway(
 	return gateway, func(_ context.Context, req *mcp.InitializedRequest) {
 			worker.Go(func() {
 				notify := func(event channelEvent) bool {
-					logGatewayNotice(ctx, req.Session, event)
+					logGatewayNotice(ctx, logger, req.Session, event)
 
 					deliveryErr := notifier.deliverChannel(ctx, req.Session, event)
 					logger.DebugContext(ctx, "gateway notification", "delivered", deliveryErr == nil)
