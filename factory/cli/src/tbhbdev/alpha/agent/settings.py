@@ -5,7 +5,6 @@ and hands it to `decisions/config.py`, which validates it.
 """
 
 import socket
-from contextlib import suppress
 
 from tbhbdev import userconfig
 from tbhbdev.alpha.agent.decisions import config
@@ -48,13 +47,6 @@ def known_host_names(configured: Settings | None = None) -> set[str]:
         message = "cannot read known host names"
         raise userconfig.ConfigError(message) from exc
     return {local, *(host.name for host in hosts)}
-
-
-def otel_endpoint() -> str | None:
-    """Read the log endpoint, or None when it is unset or the config is unusable."""
-    with suppress(userconfig.ConfigError):
-        return load().otel_endpoint
-    return None
 
 
 def bazel_base_min_age_days() -> int:

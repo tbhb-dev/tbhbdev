@@ -115,7 +115,10 @@ class _Sweeper:
         if entry is not None:
             end = {"state": "ended", "ended": now, "exit_code": rc}
             record = {**entry, **end, "end_reason": END_REASON}
-            record_export.append_ended(self.runs_dir, settings.otel_endpoint(), record)
+            endpoint = None
+            with suppress(userconfig.ConfigError):
+                endpoint = settings.load().otel_endpoint
+            record_export.append_ended(self.runs_dir, endpoint, record)
         return now
 
     def _inspect_one(self, name: str, entry: dict[str, object] | None) -> None:
