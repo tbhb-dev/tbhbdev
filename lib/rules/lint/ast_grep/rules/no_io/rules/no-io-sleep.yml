@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+id: no-io-sleep
+language: Python
+severity: error
+files:
+  - "**/tests/unit/**"
+message: Unit tests must not sleep; inject a clock and advance it.
+rule:
+  any:
+    - pattern: time.sleep($$$ARGS)
+    - pattern: asyncio.sleep($$$ARGS)
+    - pattern: from time import sleep
+    - pattern: from asyncio import sleep

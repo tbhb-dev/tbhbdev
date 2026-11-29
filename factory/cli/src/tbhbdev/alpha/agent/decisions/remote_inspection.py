@@ -5,7 +5,7 @@ from pathlib import PurePosixPath
 
 from tbhbdev.alpha.agent.decisions import repo
 from tbhbdev.alpha.agent.decisions import runfiles_names as files
-from tbhbdev.alpha.agent.decisions.remote_run import failed_log, run_rc
+from tbhbdev.alpha.agent.decisions.remote_run import failed_log, run_exit_code
 from tbhbdev.alpha.agent.decisions.remote_shell import (
     FILE_HELPERS,
     GIT,
@@ -199,8 +199,8 @@ def export_patch(repository: str, name: str) -> str:
     return (
         owned(name)
         + FILE_HELPERS
-        + run_rc(name)
-        + 'test -n "$rc" || exit 65\n'
+        + run_exit_code(name)
+        + 'test -n "$exit_code" || exit 65\n'
         + f'safe_file {phase}\ntest "$(head -c 7 {phase})" = ended || exit 65\n'
         + worktree_patch(repository, name, export=True)
     )
@@ -219,9 +219,9 @@ def inspect(repository: str, name: str, *, limit: int | None) -> str:
     fallback = ""
     if limit is None:
         patch = worktree_patch(repository, name, export=False)
-        before = run_rc(name) + "export rc d\n"
+        before = run_exit_code(name) + "export exit_code d\n"
         fallback = (
-            'if test "${rc:-0}" -ne 0 || '
+            'if test "${exit_code:-0}" -ne 0 || '
             f"! pushed=$({MIRROR_GIT} ls-remote --end-of-options origin {branch}) "
             '|| test -z "$pushed"; then\n'
             f'{patch}    exit "$?"\n'

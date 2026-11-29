@@ -29,7 +29,7 @@ MAX_RC = 255
 @dataclass(frozen=True)
 class Reading:
     phase: str
-    rc: int | None
+    exit_code: int | None
     launched: bool
     session: bool
     text: str
@@ -245,7 +245,7 @@ def read(  # noqa: PLR0913 -- keep the log, answer, and reason views explicit
     if rc != "-":
         rc = bytes.fromhex(rc).decode(errors="replace").removesuffix("\n")
         if re.fullmatch(r"[0-9]{1,3}", rc) is None or int(rc) > MAX_RC:
-            message = f"{name}: rc=invalid"
+            message = f"{name}: exit_code=invalid"
             raise Invalid(message)
         value = int(rc)
     return Reading(phase, value, launched == "1", session == "1", terminal_text(tail))

@@ -86,7 +86,7 @@ def test_execute_posts_only_after_a_successful_review(  # noqa: PLR0913
         assert actual is run
         assert ready is prepared
         assert Path(ready.paths.worktree).is_dir()
-        assert not run.files.path("rc").exists()
+        assert not run.files.path("exit_code").exists()
         return posted
 
     post = Mock(side_effect=record_review)
@@ -97,7 +97,7 @@ def test_execute_posts_only_after_a_successful_review(  # noqa: PLR0913
         == expected
     )
     assert post.call_count == int(should_post)
-    assert run.files.path("rc").read_text() == f"{expected}\n"
+    assert run.files.path("exit_code").read_text() == f"{expected}\n"
     if uncertain:
         assert (
             "review not posted: harness shutdown unconfirmed"
@@ -154,9 +154,9 @@ def test_review_post_failure_sets_the_completion_status(
         monkeypatch.setattr(review_post, "posted", Mock(side_effect=failure))
 
     assert host_execution.execute(run, "example") == rc
-    assert run.files.path("rc").read_text() == f"{rc}\n"
+    assert run.files.path("exit_code").read_text() == f"{rc}\n"
     assert run.files.path("phase").read_text() == "ended"
-    assert runfiles.latest(run.files.root)[run.files.name]["rc"] == rc
+    assert runfiles.latest(run.files.root)[run.files.name]["exit_code"] == rc
     assert not run.files.path("review").exists()
     if log is None:
         assert not run.files.path("log").exists()
@@ -218,8 +218,8 @@ def test_execute_checks_required_build_results(  # noqa: PLR0913, PLR0917
 
     monkeypatch.setattr(push, "run", publish)
     assert host_execution.execute(run, "example") == expected
-    assert run.files.path("rc").read_text() == f"{expected}\n"
-    assert runfiles.latest(run.files.root)["example"]["rc"] == expected
+    assert run.files.path("exit_code").read_text() == f"{expected}\n"
+    assert runfiles.latest(run.files.root)["example"]["exit_code"] == expected
     log = run.files.path("log")
     message = "no new commit: the build required one (--expect-commit)\n"
     assert (log.exists() and message in log.read_text().splitlines(keepends=True)) is (
@@ -320,7 +320,7 @@ def test_execute_reports_pull_request_verification_failure(
     monkeypatch.setattr(httpx2, "get", lookup)
 
     assert host_execution.execute(run, "example") == 11
-    assert run.files.path("rc").read_text() == "11\n"
+    assert run.files.path("exit_code").read_text() == "11\n"
     assert run.files.path("branch").read_text() == "agent/example"
     assert not run.files.path("pr").exists()
     assert f"no pull request: {reason}\n" in run.files.path("log").read_text()
@@ -396,7 +396,7 @@ def test_execute_rejects_a_stale_head_when_requiring_a_commit(
     run.files.write("head", "a" * 40)
 
     assert host_execution.execute(run, "example") == 6
-    assert run.files.path("rc").read_text() == "6\n"
+    assert run.files.path("exit_code").read_text() == "6\n"
     assert "no new commit: the build required one (--expect-commit)" in (
         run.files.path("log").read_text().splitlines()
     )

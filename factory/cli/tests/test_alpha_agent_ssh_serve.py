@@ -156,17 +156,20 @@ def test_unknown(command: str, monkeypatch: pytest.MonkeyPatch) -> None:
     assert ssh_serve.main([], "ssh-serve") == 3
 
 
-@pytest.mark.parametrize("finished", [False, True])
+@pytest.mark.parametrize("suffix", [None, "rc", "exit_code"])
 def test_result(
-    finished: bool, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    suffix: str | None,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
+    finished = suffix is not None
     monkeypatch.setenv("SSH_ORIGINAL_COMMAND", "result example")
     files = files_for("example")
     files.write("request.json", "{}")
     files.write("phase", "ended" if finished else "running")
     files.write("log", "".join(f"line {n}\n" for n in range(210)))
-    if finished:
-        files.write("rc", "4\n")
+    if suffix is not None:
+        files.write(suffix, "4\n")
         files.write("out.final", "answer")
         files.write("branch", "agent/example")
         files.write("head", "a" * 40)
@@ -176,7 +179,7 @@ def test_result(
         **build_info.identities(),
         "v": 1,
         "name": "example",
-        "rc": 4 if finished else None,
+        "exit_code": 4 if finished else None,
         "state": "ended" if finished else "running",
         "report": "answer" if finished else None,
         "log_tail": "".join(f"line {n}\n" for n in range(10, 210)),
@@ -186,16 +189,19 @@ def test_result(
     }
 
 
-@pytest.mark.parametrize("finished", [False, True])
+@pytest.mark.parametrize("suffix", [None, "rc", "exit_code"])
 def test_kill(
-    finished: bool, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    suffix: str | None,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
+    finished = suffix is not None
     monkeypatch.setenv("SSH_ORIGINAL_COMMAND", "kill example")
     files = files_for("example")
     files.write("request.json", "{}")
     files.write("pgid", json.dumps({"pgid": 98765, "boot": "boot", "start": "start"}))
-    if finished:
-        files.write("rc", "0")
+    if suffix is not None:
+        files.write(suffix, "0")
     calls: list[int] = []
     monkeypatch.setattr(process_group, "identity", group_identity)
 
@@ -307,7 +313,7 @@ def test_result_before_first_phase(
         **build_info.identities(),
         "v": 1,
         "name": "example",
-        "rc": None,
+        "exit_code": None,
         "state": None,
         "report": None,
         "log_tail": "",

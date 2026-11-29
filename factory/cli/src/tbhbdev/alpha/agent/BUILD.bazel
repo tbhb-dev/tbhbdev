@@ -166,6 +166,7 @@ cli_py_library(
     deps = [
         ":model",
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:request",
+        "//factory/cli/src/tbhbdev/alpha/agent/decisions:runfiles_names",
     ],
 )
 

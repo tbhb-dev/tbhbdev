@@ -105,10 +105,13 @@ fi
 """
     )
     if not force:
-        command += f"""fallback="$d/{name}{files.FALLBACK}"
-if test "$orphan" -eq 0 && {{ test -e "$fallback" || test -L "$fallback"; }}; then
-    printf '%s\\n' 'clean refused: fallback rc requires --force' >&2
-    exit 65
+        command += f"""if test "$orphan" -eq 0; then
+    for marker in "$d/{name}{files.FALLBACK}" "$d/{name}{files.LEGACY_FALLBACK}"; do
+        if test -e "$marker" || test -L "$marker"; then
+            printf '%s\\n' 'clean refused: fallback exit code requires --force' >&2
+            exit 65
+        fi
+    done
 fi
 """
     command += (

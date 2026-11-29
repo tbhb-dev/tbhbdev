@@ -191,7 +191,7 @@ def stop_tree(base: Path, server: Server, grace: float) -> tuple[str, int]:
     """Stop the server, then end the processes it started; count those ended."""
     running = process_group.leader_start(server.pid) == server.started
     result = stop(base, server)
-    if not running or result != "rc=0":
+    if not running or result != "exit_code=0":
         return result, 0
     live = _alive(list(server.below))
     total = len(live)
@@ -211,16 +211,16 @@ def stop(base: Path, server: Server) -> str:
         return "server changed"
     started = process_group.leader_start(server.pid)
     if started != server.started:
-        return "rc=0" if started is None else "server changed"
+        return "exit_code=0" if started is None else "server changed"
     try:
         _send(server.pid, server.started, signal.SIGKILL)
     except ProcessLookupError:
-        return "rc=0"
+        return "exit_code=0"
     except PermissionError:
         return "permission denied"
     for _ in range(10):
         if process_group.leader_start(server.pid) != server.started:
-            return "rc=0"
+            return "exit_code=0"
         time.sleep(0.02)
     return "server alive"
 

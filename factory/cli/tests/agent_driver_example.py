@@ -111,7 +111,7 @@ elif name == "tmux":
         launch = control.get("launch", {"launched": ""})
         for suffix, text in launch.items():
             (run / ("sample." + suffix)).write_text(text)
-        if "rc" in launch:
+        if "exit_code" in launch:
             control["session"] = False
     elif verb == "kill-session":
         if not control.get("session", False):
@@ -119,7 +119,7 @@ elif name == "tmux":
             sys.exit(1)
         control["session"] = False
         if control.get("kill_rc") is not None:
-            (run / "sample.rc").write_text(control["kill_rc"])
+            (run / "sample.exit_code").write_text(control["kill_rc"])
     else:
         raise AssertionError(args)
     (root / "control.json").write_text(json.dumps(control))

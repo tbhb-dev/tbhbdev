@@ -93,7 +93,7 @@ def _execute(args: argparse.Namespace, build: str | None) -> int:
 
 
 def refuse_started(files: runfiles.RunFiles) -> None:
-    if files.path("rc").exists() or files.path("pgid").exists():
+    if files.exit_code_path().exists() or files.path("pgid").exists():
         message = f"run {files.name!r} has already started"
         raise RunExistsError(message)
 
@@ -130,10 +130,10 @@ def _record_failure(files: runfiles.RunFiles, exc: Exception) -> None:
             )
             files.write("log", f"run refused: {reason}\n")
         finally:
-            files.write("rc", f"{_failure_rc(exc)}\n")
+            files.write("exit_code", f"{_failure_rc(exc)}\n")
 
 
 def _recorded_rc(files: runfiles.RunFiles) -> int | None:
     """The status `execute` already wrote, when a signal hit before main saw it."""
-    path = files.path("rc")
+    path = files.exit_code_path()
     return int(path.read_text()) if path.exists() else None
