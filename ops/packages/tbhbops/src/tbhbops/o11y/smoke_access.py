@@ -53,6 +53,7 @@ RULES = (
     "o11y-metrics-queries-failing",
     "o11y-rustfs-memory",
     "o11y-service-down",
+    "run-time-limit-end",
     "temporal-dev-down",
 )
 CONTACT_POINT_COUNT = 2
