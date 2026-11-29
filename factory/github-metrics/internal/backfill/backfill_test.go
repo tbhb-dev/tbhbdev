@@ -139,6 +139,40 @@ func TestListCapAndEmpty(t *testing.T) {
 	}
 }
 
+func TestListResumesFromResumeURL(t *testing.T) {
+	t.Parallel()
+
+	var calls atomic.Int32
+
+	client, server := newClient(t, func(resp http.ResponseWriter, req *http.Request) {
+		page := int(calls.Add(1)) + 1
+		want := firstPage + "&page=" + strconv.Itoa(page)
+
+		if req.URL.RequestURI() != want {
+			t.Errorf("request = %q, want %q", req.URL.RequestURI(), want)
+		}
+
+		if page < 3 {
+			resp.Header().Set("Link", "<https://"+req.Host+firstPage+"&page="+
+				strconv.Itoa(page+1)+`>; rel="next"`)
+		}
+
+		write(t, resp, fmt.Sprintf(`[{"number":%d}]`, page))
+	})
+
+	result, err := backfill.List(t.Context(), client, "o/r", backfill.Options{
+		MaxRequests: 2,
+		ResumeURL:   server.URL + firstPage + "&page=2",
+	})
+	if err != nil || result.Truncated || result.ResumeURL != "" || calls.Load() != 2 {
+		t.Fatalf("result = %+v, err = %v, calls = %d", result, err, calls.Load())
+	}
+
+	if len(result.Records) != 2 || result.Records[0].Number != 2 || result.Records[1].Number != 3 {
+		t.Errorf("records = %+v", result.Records)
+	}
+}
+
 func TestListNotModified(t *testing.T) {
 	t.Parallel()
 
