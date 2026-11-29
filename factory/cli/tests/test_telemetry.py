@@ -476,7 +476,9 @@ def timed_launch(args: list[str], monkeypatch: pytest.MonkeyPatch) -> tuple[int,
     execute = transport.execute
     transport_time = 0.0
 
-    async def timed_execute(argv: tuple[str, ...], data: bytes) -> tuple[int, bytes]:
+    async def timed_execute(
+        argv: tuple[str, ...], data: bytes
+    ) -> tuple[int, bytes, bytes]:
         nonlocal transport_time
         start = time.monotonic()
         try:
