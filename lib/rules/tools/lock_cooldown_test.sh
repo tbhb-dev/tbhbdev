@@ -44,6 +44,6 @@ if "$uv" lock --check --offline --exclude-newer '6 days' >span.log 2>&1; then
   echo "uv accepted a changed cooldown span" >&2
   exit 1
 fi
-grep -q 'change of exclude newer span from .*P5D.* to .*P6D' span.log
+grep -q 'Exclude-newer span changed from .*P5D.* to .*P6D' span.log
 cmp "$fixture/uv.lock" uv.lock
 echo "PASS: later clocks preserve the lock; a changed span fails --check"
