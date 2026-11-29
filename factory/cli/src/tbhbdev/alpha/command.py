@@ -46,6 +46,8 @@ commands:
                a run of only this PR with a job in progress over an hour,
                cancelled first and rerun in full
                | delete-branch N: delete a finished PR's head branch on origin
+               | delete-orphan-branch BRANCH --expect SHA: delete an origin branch
+               with no open or merged PR, when it is still at SHA
                | close N --reason TEXT: close a pull request
   review       draft N [--force] | check N: the review draft
   issue        close N --reason completed|not-planned: close an issue

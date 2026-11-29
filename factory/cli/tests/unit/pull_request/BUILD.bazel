@@ -182,6 +182,19 @@ cli_py_test(
 )
 
 cli_py_test(
+    name = "test_delete_orphan_branch_io",
+    srcs = ["test_delete_orphan_branch_io.py"],
+    data = ["//:cli_check_inputs"],
+    imports = ["../.."],
+    deps = [
+        ":pr_test_support",
+        "//factory/cli/tests:conftest",
+        "//factory/cli/tests:fake_tool",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
     name = "test_description",
     srcs = ["test_description.py"],
     imports = ["../.."],
