@@ -1217,7 +1217,6 @@ cli_py_test(
     deps = [
         ":agent_host_example",
         ":conftest",
-        ":stub_fixtures",
         "//factory/cli/src/tbhbdev:secrets",
         "//factory/cli/src/tbhbdev/alpha/agent:credentials",
         "@cli_pip//cryptography",
@@ -1577,6 +1576,17 @@ cli_py_test(
         ":conftest",
         "//factory/cli/src/tbhbdev/alpha:close",
         "//factory/cli/tests:test_alpha_close_support",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_secrets_token",
+    srcs = ["test_secrets_token.py"],
+    deps = [
+        ":conftest",
+        ":stub_fixtures",
+        "//factory/cli/src/tbhbdev:secrets",
         "@cli_pip//pytest",
     ],
 )

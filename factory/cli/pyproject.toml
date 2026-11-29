@@ -77,7 +77,7 @@ layers = [
   "tbhbdev.cli",
   "tbhbdev.admin | tbhbdev.analytics | tbhbdev.adr | tbhbdev.agy | tbhbdev.issue | tbhbdev.secret | tbhbdev.prose_check | tbhbdev.gitleaks_check",
   "tbhbdev.alpha : tbhbdev.gh_app : tbhbdev.identity : tbhbdev.install : tbhbdev.merge : tbhbdev.monorepo : tbhbdev.read : tbhbdev.review",
-  "tbhbdev.runner : tbhbdev.userconfig : tbhbdev.secrets : tbhbdev.telemetry : tbhbdev.gh_agent : tbhbdev.plugins : tbhbdev.content_decision_record : tbhbdev.content_review : tbhbdev.content_vet : tbhbdev.cue_runtime",
+  "tbhbdev.runner : tbhbdev.userconfig : tbhbdev.secrets : tbhbdev.secrets_connect : tbhbdev.telemetry : tbhbdev.gh_agent : tbhbdev.plugins : tbhbdev.content_decision_record : tbhbdev.content_review : tbhbdev.content_vet : tbhbdev.cue_runtime",
   "tbhbdev.version | tbhbdev.adr_decision | tbhbdev.issue_import",
   "tbhbdev.content_model",
 ]
@@ -134,6 +134,7 @@ forbidden_modules = [
   "tbhbdev.runner",
   "tbhbdev.userconfig",
   "tbhbdev.secrets",
+  "tbhbdev.secrets_connect",
   "tbhbdev.identity.antigravity.session",
   "tbhbdev.identity.attribution",
   "tbhbdev.identity.claude.ancestry",
