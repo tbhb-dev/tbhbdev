@@ -189,7 +189,6 @@ cli_py_test(
     deps = [
         ":pr_test_support",
         "//factory/cli/tests:conftest",
-        "//factory/cli/tests:fake_tool",
         "@cli_pip//pytest",
     ],
 )
