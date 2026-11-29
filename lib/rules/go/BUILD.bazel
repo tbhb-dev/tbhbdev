@@ -16,6 +16,7 @@ load(
     "tombi_test",
 )
 load("@tbhb_rules//repo:defs.bzl", "repo_files")
+load("//:defs.bzl", "go_mod_scan_test")
 load("//private:formatter_include.bzl", "formatter_include")
 
 # `bazel run //:gazelle` writes the Go rules of this module's own code
@@ -98,6 +99,51 @@ LINT_CONFIGS = [
     )
     for config in LINT_CONFIGS
 ]
+
+# The scan of this module's own dependencies. It asks pkg.go.dev and OSV.
+go_mod_scan_test(
+    name = "go_mod_scan_test",
+    srcs = [":repo_files"],
+    go_mod = ":go.mod",
+    go_sum = ":go.sum",
+    proxy = "@self_go_mod_proxy//:proxy",
+)
+
+# Every go.mod outside the fixtures needs a go_mod_scan_test: a module
+# nobody scans goes unwatched. SCANNED_GO_MODS lists the go.mod files
+# (relative to this directory) that have one. A go.mod outside tests/ and
+# e2e/ that is not listed makes scanned_go_mods_test fail until it gets a
+# scan target and an entry here.
+SCANNED_GO_MODS = ["go.mod"]
+
+genrule(
+    name = "found_go_mods",
+    srcs = [
+        ":go.mod",
+        ":repo_files",
+    ],
+    outs = ["found_go_mods.txt"],
+    cmd = """
+root=$$(dirname $(execpath :go.mod))
+for f in $(execpaths :repo_files); do
+  case "$$f" in
+    */go.mod) echo "$$f" | sed "s|^$$root/||" ;;
+  esac
+done | grep -v -e '^tests/' -e '^e2e/' | sort > $@
+""",
+)
+
+genrule(
+    name = "scanned_go_mods",
+    outs = ["scanned_go_mods.txt"],
+    cmd = "printf '%s\\n' " + " ".join(SCANNED_GO_MODS) + " | sort > $@",
+)
+
+diff_test(
+    name = "scanned_go_mods_test",
+    file1 = ":found_go_mods",
+    file2 = ":scanned_go_mods",
+)
 
 # The parent module's whole-tree checks, over this module's files.
 gitleaks_test(
