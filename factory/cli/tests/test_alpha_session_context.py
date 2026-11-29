@@ -174,7 +174,7 @@ def test_the_reminder_lists_the_top_commands_with_real_argument_shapes() -> None
     pr_parser("x").parse_args(["ready", "7"])
     close.build_parser("x").parse_args(["pr", "close", "7", "--reason", "why"])
     squash_merge.build_parser("x").parse_args(["7"])
-    launch_command._parser("x").parse_args(  # noqa: SLF001
+    launch_command.parser("x").parse_args(
         [
             "--host",
             "H",
