@@ -88,7 +88,6 @@ class _Sweeper:
         min_age_days: int = DEFAULT_BAZEL_BASE_MIN_AGE_DAYS,
     ) -> None:
         self.home, self.dry_run, self.min_age_days = home, dry_run, min_age_days
-        self.endpoint = settings.otel_endpoint()
         self.runs_dir = runfiles.state_home(home) / runfiles_names.DIRECTORY
         self.ended = self.servers = self.outputs = self.errors = 0
         self.live: list[Path | None] = []
@@ -116,8 +115,7 @@ class _Sweeper:
         if entry is not None:
             end = {"state": "ended", "ended": now, "exit_code": rc}
             record = {**entry, **end, "end_reason": END_REASON}
-            runfiles.append(self.runs_dir, record)
-            record_export.export_indexed(self.endpoint, record)
+            record_export.append_ended(self.runs_dir, settings.otel_endpoint(), record)
         return now
 
     def _inspect_one(self, name: str, entry: dict[str, object] | None) -> None:

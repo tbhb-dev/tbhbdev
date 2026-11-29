@@ -11,6 +11,7 @@ from tbhbdev.alpha.agent import runfiles
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
+    from pathlib import Path
 
     from tbhbdev.alpha.agent.run_host.state import Run
 
@@ -95,12 +96,13 @@ def append(run: Run, entry: dict[str, object]) -> None:
         run.files.write("log", _EXPORT_FAILURE_LOG)
 
 
-def export_indexed(endpoint: str | None, entry: dict[str, object]) -> None:
-    """Export an index ENTRY that a run host did not write, if ENDPOINT is set.
+def append_ended(root: Path, endpoint: str | None, entry: dict[str, object]) -> None:
+    """Append ENTRY to the index in ROOT and export it to ENDPOINT, if set.
 
     The sweep has no run, so the entry's own host, account, and run name stand in.
     A failed send is dropped: the entry is already in the local index.
     """
+    runfiles.append(root, entry)
     if endpoint is None:
         return
     resource = {
