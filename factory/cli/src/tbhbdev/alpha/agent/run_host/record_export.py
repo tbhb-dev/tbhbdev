@@ -106,9 +106,9 @@ def append_ended(root: Path, endpoint: str | None, entry: dict[str, object]) -> 
     if endpoint is None:
         return
     resource = {
-        "host.name": str(entry.get("host", "")),
-        "tbhb.account": str(entry.get("account", "")),
-        "tbhb.run.id": str(entry.get("run", "")),
+        "host.name": str(entry["host"]),
+        "tbhb.account": str(entry["account"]),
+        "tbhb.run.id": str(entry["run"]),
     }
     with suppress(httpx2.HTTPError, OSError):
         _send(endpoint, resource, entry)

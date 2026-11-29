@@ -52,7 +52,15 @@ class _Env:
         b = bazel_cache.bazel_bases(self.h, str(wt))[0]
         b.mkdir(parents=True, exist_ok=True)
         _age(b)
-        row = json.dumps({"run": name, "worktree": str(wt), "state": st})
+        row = json.dumps(
+            {
+                "run": name,
+                "host": "example-host",
+                "account": "example-account",
+                "worktree": str(wt),
+                "state": st,
+            }
+        )
         with (self.r / runfiles.INDEX).open("a") as out:
             out.write(row + "\n")
         (self.r / f"{name}.phase").write_text(st)
