@@ -108,6 +108,8 @@ class _Sweeper:
         if self.dry_run:
             return now
         f = runfiles.RunFiles(self.runs_dir, name)
+        # Record the exit code the run saved; END_RC (137) is only the fallback
+        # for a run that saved none.
         rc = int(raw.strip()) if (raw := _read_opt(f.exit_code_path())) else END_RC
         f.write("log", f"sweep: marked ended ({END_REASON})\n")
         f.write("phase", "ended")
