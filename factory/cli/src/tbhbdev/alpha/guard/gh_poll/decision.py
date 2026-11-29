@@ -231,11 +231,6 @@ def self_matching(program: str, words: list[str]) -> bool:
     return full and not any("[" in word for word in args)
 
 
-def inspect(text: str, *, repeated: bool = False) -> tuple[str | None, set[str]]:
-    """The deny reason for a shell command, or None, and the programs it runs."""
-    return scan_commands(text, repeated=repeated)
-
-
 def checked(
     command: list[str], body: str | None, *, repeated: bool = False
 ) -> tuple[str | None, set[str]]:
@@ -246,8 +241,8 @@ def checked(
     return denial(command, body, repeated=repeated)
 
 
-def scan_commands(text: str, *, repeated: bool = False) -> tuple[str | None, set[str]]:
-    """Scan each command of a shell text for a denial.
+def inspect(text: str, *, repeated: bool = False) -> tuple[str | None, set[str]]:
+    """The deny reason for a shell text, or None, and the programs it runs.
 
     Each open loop collects the programs run from its keyword to its
     ``done``; an outer loop also collects its inner loops' programs.

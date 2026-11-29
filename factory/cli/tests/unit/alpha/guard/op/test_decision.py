@@ -5,7 +5,6 @@
 import pytest
 
 from tbhbdev.alpha.guard.op import decision as guard
-from tbhbdev.alpha.guard.op.file_calls import Argv
 from tbhbdev.alpha.guard.op.shell_calls import shell_calls
 
 ACCOUNT = "example.1password.com"
@@ -62,4 +61,4 @@ def test_account_values(words: list[str], expected: bool) -> None:
     ],
 )
 def test_argv_flags(words: list[str], expected: bool) -> None:
-    assert guard.argv_account(Argv(words)) is expected
+    assert guard.argv_account(guard.Argv(words)) is expected
