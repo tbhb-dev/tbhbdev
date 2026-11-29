@@ -82,6 +82,8 @@ def publish(run: Run, workspace: Path, *, save_dirty: bool = True) -> str:
                 return "kept local: checkout left the run branch"
             if tip == base:
                 return "nothing to publish"
+            if not push.history_git(directory, "diff", "--name-only", base, tip):
+                return "no work to rescue"
             failure = "could not publish the run branch"
             return publish_commit(run, directory, ref, base, tip)
     except Invalid as exc:

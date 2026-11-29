@@ -144,7 +144,7 @@ def mock_scan_failure(monkeypatch: pytest.MonkeyPatch, change: str) -> None:
         ("switched", "kept local: checkout left the run branch"),
         ("uncertain", "kept local: harness shutdown unconfirmed"),
         ("already pushed", "nothing to publish"),
-        ("empty commit", "published"),
+        ("empty commit", "no work to rescue"),
         ("nothing", "nothing to publish"),
         ("base only", "nothing to publish"),
         ("clean exit", ""),
@@ -224,6 +224,7 @@ def test_publish_reports_failure_cause(
     workspace, _ = repository(tmp_path)
     base = git(workspace, "rev-parse", "HEAD")
     git(workspace, "switch", "-c", BRANCH)
+    (workspace / "work.txt").write_text("work\n")
     commit(workspace, "build work")
     run, _ = launched_run(workspace, base)
     monkeypatch.setattr(rescue, "publish_commit", Mock(side_effect=error))
@@ -399,7 +400,7 @@ def change_checkout(workspace: Path, change: str) -> None:
     if change.startswith("start ref") or change in commits:
         commit(workspace, "build work")
     if change == "earlier private secret":
-        notes.unlink()
+        notes.write_text("clean")
         commit(workspace, "remove test value")
     if change == "already pushed":
         git(workspace, "push", "origin", REF)
@@ -476,6 +477,7 @@ def prepare_fault_draft_checkout(
     subject = "host-x" if change == "title finding" else "build work"
     if change == "large":
         (workspace / "large.py").write_text("n = 1\n" * 401)
+    (workspace / "work.txt").write_text("work\n")
     tip = commit(workspace, subject)
     if change in ("already pushed", "without token"):
         git(workspace, "push", "origin", REF)
@@ -718,9 +720,11 @@ def test_run_end_advances_earlier_published_start_ref(
 ) -> None:
     workspace, base, remote = checkout
     run, ready = launched_run(workspace, base, start_ref=START_REF)
+    (workspace / "first.txt").write_text("first\n")
     first = commit(workspace, "first topic commit")
     assert rescue.publish(run, workspace) == "published"
     assert run.files.path("branch").read_text() == "topic"
+    (workspace / "later.txt").write_text("later\n")
     tip = commit(workspace, "later topic commit")
     pulls.configure_mock(side_effect=replies(""))
 
