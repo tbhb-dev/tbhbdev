@@ -30,6 +30,8 @@ from tbhbops_cli.common import CliError, Run
 OP_TOKEN = "OP_CONNECT_TOKEN"  # nosec B105  # a variable's name
 GITHUB_TOKEN = "TBHBOPS_GITHUB_TOKEN"  # nosec B105  # a variable's name
 OP_HOST = "OP_CONNECT_HOST"
+# Optional: the host's own token, scoped to write only the scan config's vault.
+WRITE_TOKEN = "OP_CONNECT_WRITE_TOKEN"  # nosec B105  # a variable's name
 ENVIRONMENT = (
     (
         OP_TOKEN,
@@ -54,6 +56,7 @@ class Credentials:
     op_token: str
     github_token: str
     op_host: str
+    write_token: str | None = None
 
 
 @dataclass(frozen=True)
@@ -83,7 +86,9 @@ def credentials(env: Mapping[str, str]) -> Credentials:
             "under their own session until they exist"
         )
         raise CliError(message)
-    return Credentials(env[OP_TOKEN], env[GITHUB_TOKEN], env[OP_HOST])
+    return Credentials(
+        env[OP_TOKEN], env[GITHUB_TOKEN], env[OP_HOST], env.get(WRITE_TOKEN) or None
+    )
 
 
 def connect_credentials(env: Mapping[str, str], run: Run) -> tuple[str, str]:
