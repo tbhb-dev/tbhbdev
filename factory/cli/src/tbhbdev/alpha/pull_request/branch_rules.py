@@ -52,14 +52,19 @@ def rebase_body(
         raise SystemExit(msg)
     (index,) = matches
     line = lines[index]
-    if line.startswith(REBASE_CHECKED):
+    # Renovate indents the line with a space, so look past leading whitespace.
+    box = line.lstrip(" \t")
+    indent = line[: len(line) - len(box)]
+    if box.startswith(REBASE_CHECKED):
         return None
-    if not line.startswith(REBASE_UNCHECKED):
+    if not box.startswith(REBASE_UNCHECKED):
         msg = f"PR {number}: malformed Renovate rebase checkbox line"
         raise SystemExit(msg)
     updated = replace_checkbox(body, line)
     # The prefix through the changed line and the suffix cover the entire body.
-    prefix = "".join(lines[:index]) + REBASE_CHECKED + line[len(REBASE_UNCHECKED) :]
+    prefix = (
+        "".join(lines[:index]) + indent + REBASE_CHECKED + box[len(REBASE_UNCHECKED) :]
+    )
     if (
         len(updated) != len(body)
         or not updated.startswith(prefix)
