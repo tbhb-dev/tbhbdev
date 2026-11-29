@@ -142,6 +142,7 @@ cli_py_test(
     imports = ["../../../.."],
     deps = [
         "//factory/cli/src/tbhbdev/alpha/agent/run_host:draft_pr",
+        "//factory/cli/src/tbhbdev/pull_request:body",
         "//factory/cli/tests:conftest",
     ],
 )
