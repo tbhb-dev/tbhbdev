@@ -10,7 +10,6 @@ repo_files(visibility = ["//factory/github-metrics:__subpackages__"])
 go_library(
     name = "store",
     srcs = [
-        "owner.go",
         "review_prs.go",
         "store.go",
     ],

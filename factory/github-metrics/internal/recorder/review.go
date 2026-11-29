@@ -67,20 +67,16 @@ func (r *Recorder) RecordReview(ctx context.Context, rev Review) (ReviewOutcome,
 
 	var err error
 
-	out.Review, err = r.claimReview(
-		ctx, rev.ReviewNodeID, "review", rev.SubmittedAt, rev.Repair,
-		func() { r.observeReview(ctx, repo, state, rev) },
-	)
+	out.Review, err = r.claimReview(rev.ReviewNodeID, "review", rev.SubmittedAt, rev.Repair, func() {
+		r.observeReview(ctx, repo, state, rev)
+	})
 	if err != nil || !rev.Repair || !rev.FirstReview || rev.PRNodeID == "" {
 		return out, err
 	}
 
-	out.FirstReview, err = r.claimReview(
-		ctx, rev.PRNodeID, "first_review", rev.SubmittedAt, true,
-		func() {
-			r.review.firstReviews.Add(ctx, 1, metric.WithAttributes(repo, attribute.String("state", state)))
-		},
-	)
+	out.FirstReview, err = r.claimReview(rev.PRNodeID, "first_review", rev.SubmittedAt, true, func() {
+		r.review.firstReviews.Add(ctx, 1, metric.WithAttributes(repo, attribute.String("state", state)))
+	})
 
 	return out, err
 }
@@ -107,7 +103,6 @@ func (r *Recorder) checkEligibility(when time.Time, repair bool) (Result, error)
 }
 
 func (r *Recorder) claimReview(
-	ctx context.Context,
 	nodeID, name string, when time.Time, repair bool, record func(),
 ) (Result, error) {
 	skip, err := r.checkEligibility(when, repair)
@@ -115,7 +110,7 @@ func (r *Recorder) claimReview(
 		return skip, err
 	}
 
-	claimed, err := r.claim(ctx, nodeID+"\x00"+name)
+	claimed, err := r.ledger.ClaimMilestone(nodeID + "\x00" + name)
 	if err != nil {
 		return "", fmt.Errorf("claim %s milestone: %w", name, err)
 	}
