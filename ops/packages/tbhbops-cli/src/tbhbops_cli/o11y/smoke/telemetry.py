@@ -5,10 +5,11 @@ from typing import TYPE_CHECKING
 from tbhbops.o11y import smoke_query as query
 from tbhbops.o11y.receipt import decode
 
+from tbhbops_cli.o11y import receipt
 from tbhbops_cli.o11y.polling import poll
 from tbhbops_cli.o11y.smoke import queries, readiness
 from tbhbops_cli.o11y.smoke.safety import present, require
-from tbhbops_cli.o11y.smoke.transport import HTTP_OK, OTLP, request
+from tbhbops_cli.o11y.smoke.transport import GRAFANA, HTTP_OK, OTLP, request
 
 if TYPE_CHECKING:
     from tbhbops_cli.o11y.smoke.runtime import Smoke
@@ -94,3 +95,16 @@ def group11(run: Smoke) -> None:
         "ok 11: delta sums accumulate, cumulative sums pass through, "
         "restart resets conversion and Mimir discards none"
     )
+
+
+def helper_receipt(run: Smoke, group: str, *, traces: bool = False) -> None:
+    lines, passed = receipt.receipt(
+        run.system,
+        OTLP,
+        GRAFANA,
+        signals="traces" if traces else "traces,logs,metrics",
+        safe_failures=True,
+    )
+    for line in lines:
+        run.emit(line)
+    require(passed, group + ": receipt")

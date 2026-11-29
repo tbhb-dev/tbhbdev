@@ -46,6 +46,7 @@ from unit.o11y.smoke.runtime_fixture import (
     Ports,
     interrupt,
     make_system,
+    prepared,
     run,
 )
 from unit.o11y.smoke.stack_fixture import SOURCE as STACK_SOURCE
@@ -536,11 +537,11 @@ def test_dispatch_failure_is_retained_in_transcript(
         else:
             raise error
 
-    def finish(instance: runtime.Smoke, code: int, output: io.StringIO) -> None:
+    def finish(instance: runtime.Smoke, code: int) -> None:
         assert instance.transcript[-1] == expected
         assert code == status
         finished.append(code)
-        original(instance, code, output)
+        original(instance, code)
 
     monkeypatch.setattr(bootstrap, "group2", group2)
     monkeypatch.setattr(diagnostics, "finish", finish)
@@ -819,3 +820,125 @@ def test_flow_order(monkeypatch: pytest.MonkeyPatch) -> None:
         "finalize_transcript",
         "scans",
     ]
+
+
+@pytest.mark.parametrize("error", ["result", "exception"])
+def test_cleanup_attempts_every_step(
+    error: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fs, engine, instance = prepared()
+    if error == "result":
+        engine.fail_match = "down -v --remove-orphans"
+    else:
+
+        def fail(*_args: object, **_kwargs: object) -> Result:
+            raise OSError
+
+        monkeypatch.setattr(instance, "compose", fail)
+    assert command.cleanup(instance) is False
+    assert fs.lstat(HOST) is None
+    assert fs.lstat(OUT) is None
+    removals = [argv[-1] for argv, _, _ in engine.calls if argv[1:3] == ["rm", "-f"]]
+    assert removals == [instance.project + "-" + name for name in command.FIXTURES]
+
+
+def test_finish_failures_always_keep_status_and_cleanup(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # All output-only branches are exercised directly as well as through dispatch.
+    for kind in ("clean", "capture", "scan", "evidence", "finalize", "cleanup"):
+        fs, _, instance = prepared()
+        setup_stage.group1(instance)
+        instance.started = True
+        with monkeypatch.context() as patch:
+            if kind == "capture":
+
+                def capture(_run: runtime.Smoke) -> bytes:
+                    rule = "diagnostics: capture failed; no logs promoted"
+                    raise safety.SmokeError(rule)
+
+                patch.setattr(diagnostics, "capture_failure_logs", capture)
+            elif kind == "scan":
+
+                def scan_failure(_run: runtime.Smoke) -> bytes:
+                    raise OSError
+
+                patch.setattr(diagnostics, "capture_failure_logs", scan_failure)
+            elif kind == "evidence":
+
+                def counts() -> str:
+                    raise OSError
+
+                patch.setattr(instance, "disk_counts", counts)
+            elif kind == "finalize":
+
+                def finalize() -> None:
+                    raise OSError
+
+                patch.setattr(instance, "finalize_transcript", finalize)
+            elif kind == "cleanup":
+
+                def cleanup(_run: runtime.Smoke) -> bool:
+                    return False
+
+                patch.setattr(command, "cleanup", cleanup)
+            output = io.StringIO()
+            command.finish(instance, None, fs, 23, output)
+        text = output.getvalue()
+        expected = {
+            "capture": (
+                "smoke diagnostics: diagnostics: capture failed; "
+                "no logs promoted; no logs promoted"
+            ),
+            "scan": "smoke diagnostics: capture or scan failed; no logs promoted",
+            "evidence": "smoke diagnostics: disk evidence unavailable",
+            "finalize": "smoke diagnostics: transcript finalization failed",
+            "cleanup": "smoke diagnostics: cleanup failed",
+        }
+        if kind != "clean":
+            assert expected[kind] in text.splitlines()
+        if kind != "evidence":
+            assert (
+                "smoke diagnostics: Loki disk usage ratio=0.800000 below 0.90"
+                in text.splitlines()
+            )
+            assert (
+                "smoke diagnostics: Loki WAL throttling inconclusive "
+                "(no transition in head and tail windows)" in text.splitlines()
+            )
+        if kind != "cleanup":
+            assert fs.lstat(OUT) is None
+            assert fs.lstat(HOST) is None
+
+
+def test_already_removed_fixture_names_are_clean() -> None:
+    fs, engine, instance = prepared()
+    engine.fail_match = "docker rm -f"
+    assert command.cleanup(instance) is True
+    assert fs.lstat(OUT) is None
+    assert fs.lstat(HOST) is None
+
+
+@pytest.mark.parametrize("platform", ["linux", "darwin"])
+def test_remove_data_preserves_mount_root_and_siblings(platform: str) -> None:
+    fs, engine, instance = prepared()
+    if platform == "darwin":
+        instance = replace(
+            instance,
+            system=replace(instance.system, platform=platform),
+            data=Path("/var/lib/o11y-test/smoke-01010101"),
+        )
+        fs.mkdir(instance.data)
+    fs.write_atomic(instance.data / "unexpected", "remove", 0o600)
+    sibling = instance.data.parent / "sibling"
+    fs.write_atomic(sibling, "keep", 0o600)
+    names = fs.list_dir(instance.data)
+    assert command.remove_data(instance) == Result(0)
+    assert fs.read_text(sibling) == "keep"
+    if platform == "linux":
+        assert fs.lstat(instance.data) is not None
+        assert fs.list_dir(instance.data) == ()
+        assert engine.calls[-1][0][-len(names) :] == ["/d/" + name for name in names]
+    else:
+        assert fs.lstat(instance.data) is None
+        assert engine.calls[-1][0][-1] == "/d/smoke-01010101"
