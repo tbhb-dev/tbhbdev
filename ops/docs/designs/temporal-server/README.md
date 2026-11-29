@@ -77,7 +77,7 @@ The roles:
 
 ### Process and database instance
 
-One process runs all four services. The expected load, a small number of workflows an hour, doesn't need a split ([D4](D-decisions.md#d4-does-temporal-run-as-one-process-or-as-separate-services)). Its databases `temporal` and `temporal_visibility` live in the shared Postgres instance on the data host, each with its own role ([D9](D-decisions.md#d9-where-does-the-temporal-database-live)). An upgrade, crash, or full volume of that instance now stops Temporal too. The Postgres major of the instance needs a place on the tested list of Temporal, which stops at 16 today ([D12](D-decisions.md#d12-which-versions-run-and-how-are-they-pinned), [appendix A](A-evidence.md#versions)).
+One process runs all four services. A small number of workflows an hour, the expected load, doesn't need a split ([D4](D-decisions.md#d4-does-temporal-run-as-one-process-or-as-separate-services)). Its databases `temporal` and `temporal_visibility` live in the shared Postgres instance on the data host, each with its own role ([D9](D-decisions.md#d9-where-does-the-temporal-database-live)). An upgrade, crash, or full volume of that instance now stops Temporal too. Temporal lists tested Postgres majors, and the one the instance runs needs a place on that list, which stops at 16 today ([D12](D-decisions.md#d12-which-versions-run-and-how-are-they-pinned), [appendix A](A-evidence.md#versions)).
 
 The volume, its sizes, and its paths belong to the shared instance and come from the deployment-specifics document.
 
