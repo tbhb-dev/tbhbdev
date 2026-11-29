@@ -1,0 +1,12 @@
+---
+- name: Reload the agent sweep timer
+  become: true
+  become_user: agent
+  environment:
+    XDG_RUNTIME_DIR: /run/user/24368
+  ansible.builtin.systemd_service:
+    name: agent-sweep.timer
+    scope: user
+    daemon_reload: true
+    state: restarted
+  when: not ansible_check_mode

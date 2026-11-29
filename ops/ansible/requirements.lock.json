@@ -11,9 +11,9 @@
       "version": "3.9.2"
     },
     "community.docker": {
-      "sha256": "098e671822180a4170af061eca281df431e0747c7d66450bc75e9adb727abe19",
-      "url": "https://galaxy.ansible.com/api/v3/plugin/ansible/content/published/collections/artifacts/community-docker-5.4.0.tar.gz",
-      "version": "5.4.0"
+      "sha256": "3e12510403160aaac50b3b11c99aca73c99b28bc4d34995fedcdb2494cde0a5f",
+      "url": "https://galaxy.ansible.com/api/v3/plugin/ansible/content/published/collections/artifacts/community-docker-5.4.1.tar.gz",
+      "version": "5.4.1"
     },
     "community.general": {
       "sha256": "816291784a3369a888119a6a5d00593beec44d919605ac6553b0a54274470beb",

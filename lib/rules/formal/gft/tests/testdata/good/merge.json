@@ -1,0 +1,44 @@
+{
+  "fragment": "merge",
+  "nodes": [
+    {
+      "id": "MERGE",
+      "function": "Merge the pull request",
+      "output": {
+        "pr": "merged"
+      },
+      "gate": "AND",
+      "children": [
+        "MERGE-DECIDE",
+        "MERGE-RESPOND"
+      ],
+      "detection": true
+    },
+    {
+      "id": "MERGE-DECIDE",
+      "function": "Decide whether the pull request may merge",
+      "output": {
+        "pr": [
+          "approved",
+          "green"
+        ]
+      },
+      "role": "decide",
+      "implicit_dont_act": true,
+      "triggers": [
+        {
+          "id": "TRG-STUCK-QUEUE",
+          "leaf": "LEAF-STUCK-QUEUE"
+        }
+      ]
+    },
+    {
+      "id": "MERGE-RESPOND",
+      "function": "Enqueue the pull request",
+      "output": {
+        "pr": "queued"
+      },
+      "role": "respond"
+    }
+  ]
+}
