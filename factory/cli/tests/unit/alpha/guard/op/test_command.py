@@ -9,6 +9,7 @@ import pytest
 
 from tbhbdev import userconfig
 from tbhbdev.alpha.guard.op import command as guard
+from tbhbdev.alpha.guard.op.decision import SERVICE_TOKEN
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping
@@ -26,6 +27,7 @@ def configured(table: str, key: str) -> str:
 @pytest.fixture(autouse=True)
 def account(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(userconfig, "string", configured)
+    monkeypatch.setenv(SERVICE_TOKEN, "token")
 
 
 FILES = [
