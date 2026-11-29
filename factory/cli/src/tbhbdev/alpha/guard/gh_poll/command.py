@@ -16,15 +16,13 @@ def main() -> int:
     with suppress(Exception):  # fail open on any crash
         data = read_hook_stdin()
         text, antigravity = command_of(data)
+        tool = tool_of(data)
         message = inspect(text)[0] or verdict(text)
         if message:
             print(
                 json.dumps(
                     decision(
-                        message,
-                        rule="unnamed",
-                        tool=tool_of(data),
-                        antigravity=antigravity,
+                        message, rule="unnamed", tool=tool, antigravity=antigravity
                     )
                 )
             )

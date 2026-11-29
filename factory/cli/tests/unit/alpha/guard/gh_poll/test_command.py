@@ -5,6 +5,7 @@
 import io
 import json
 import sys
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -12,6 +13,9 @@ from tbhbdev.alpha.guard.gh_poll import command as guard
 from tbhbdev.alpha.guard.gh_poll.decision import POLL_REASON
 from tbhbdev.alpha.guard.gh_poll.token import UNSET_REASON
 from tbhbdev.alpha.guard.git_hooks import PUSH_REASON
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
 
 TOKEN = "OP_SERVICE_" + "ACCOUNT_TOKEN"
 
@@ -104,16 +108,6 @@ def test_poll_hook_denies_force_push(
     assert out["hookSpecificOutput"]["permissionDecisionReason"] == PUSH_REASON
 
 
-def record_tools(monkeypatch: pytest.MonkeyPatch) -> list[str]:
-    sent: list[str] = []
-
-    def stub(_rule: str, tool: str) -> None:
-        sent.append(tool)
-
-    monkeypatch.setattr("tbhbdev.guard.payload.send_refusal", stub)
-    return sent
-
-
 @pytest.mark.parametrize(
     ("payload", "name"),
     [
@@ -132,7 +126,14 @@ def record_tools(monkeypatch: pytest.MonkeyPatch) -> list[str]:
 def test_refusal_record_names_the_tool(
     payload: dict[str, object], name: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    sent = record_tools(monkeypatch)
+    monkeypatch.setenv("TBHB_TELEMETRY_ENDPOINT", "http://collector")
+    monkeypatch.delenv("OTEL_EXPORTER_OTLP_ENDPOINT", raising=False)
+    bodies: list[str] = []
+
+    def stub(_endpoint: str | None, _keys: Mapping[str, str], body: str) -> None:
+        bodies.append(body)
+
+    monkeypatch.setattr("tbhbdev.run_telemetry.records.send", stub)
     monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload)))
     assert guard.main() == 0
-    assert sent == [name]
+    assert [json.loads(body)["tool"] for body in bodies] == [name]
