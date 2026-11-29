@@ -87,6 +87,13 @@ func (fake *runFake) FirstEnd(
 	return fake.end(item)
 }
 
+// endOfPages returns an end lookup that finds no end and reports pages pages.
+func endOfPages(pages int) func(reconcile.ClosedPR) (reconcile.End, error) {
+	return func(reconcile.ClosedPR) (reconcile.End, error) {
+		return reconcile.End{At: time.Time{}, State: "", Pages: pages}, nil
+	}
+}
+
 func (fake *runFake) Repositories(context.Context) ([]reconcile.Repository, bool, error) {
 	repos := make([]reconcile.Repository, 0, len(fake.repos))
 	for _, name := range fake.repos {
@@ -604,9 +611,7 @@ func TestRunRetriesWatermarkWrite(t *testing.T) {
 	previous := now.Add(-time.Hour)
 	fake.watermarks = map[string]time.Time{listedRepo: previous}
 	fake.writeErr = io.ErrClosedPipe
-	fake.end = func(reconcile.ClosedPR) (reconcile.End, error) {
-		return reconcile.End{At: time.Time{}, State: "", Pages: 0}, nil
-	}
+	fake.end = endOfPages(0)
 
 	got, err := reconcile.Run(t.Context(), rig.lister, &fake, &fake, &fake, runClock(now))
 	if !errors.Is(err, io.ErrClosedPipe) || got.Result != reconcile.RunPartial ||
@@ -699,9 +704,7 @@ func TestRunAmbiguousEndRecordsMergeOnly(t *testing.T) {
 	item := closedItem(now, true)
 	fake.repos = []string{firstRepo}
 	fake.watermarks = make(map[string]time.Time)
-	fake.end = func(reconcile.ClosedPR) (reconcile.End, error) {
-		return reconcile.End{At: time.Time{}, State: "", Pages: 3}, nil
-	}
+	fake.end = endOfPages(3)
 	fake.walk = walkOf(now, item)
 	fake.record = func(got recorder.ClosedPR) (recorder.Outcome, error) {
 		if !got.EndedAt.IsZero() || got.EndedState != "" || !got.Merged ||
