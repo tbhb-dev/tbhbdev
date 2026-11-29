@@ -27,6 +27,7 @@ uv tool install "git+https://github.com/tbhb-dev/tbhbdev#subdirectory=factory/cl
 - The library function `tbhbdev.gitleaks_check.scan_text` scans text with gitleaks and raises `ScanRefused` on a finding or a failure. See [gitleaks check](docs/reference/gitleaks-check.md).
 - The library function `tbhbdev.prose_check.check_prose` runs vale, cspell and rumdl on text and raises `ProseRefused` on a finding or a failure. See [Prose check](docs/reference/prose-check.md).
 - `secret` reads and manages 1Password items through the `tbhbdev.secrets` library.
+- `session-archive fetch` copies each ended Codex and Claude run's session files and a manifest into `$XDG_STATE_HOME/tbhbdev/sessions/raw/RUN/`, and marks agy runs `unsupported`.
 - `host` manages agent hosts from the operator's Mac.
 - `issue import FILE --check` validates staged GitHub issue blocks.
 - `alpha` holds the interim agent tools that the tbhb-dev repositories used to carry in `tools/interim`. They may change or go away without notice. `tbhbdev alpha version-check` compares the installed build across hosts.

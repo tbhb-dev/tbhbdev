@@ -19,10 +19,10 @@ def keep_rollouts(codex_home: Path, destination: Path) -> None:
     for directory, _, names in os.walk(sessions):
         for name in sorted(names):
             if name.startswith("rollout-") and name.endswith(_SUFFIXES):
-                _copy(Path(directory) / name, destination)
+                copy_file(Path(directory) / name, destination)
 
 
-def _copy(source: Path, destination: Path) -> None:
+def copy_file(source: Path, destination: Path) -> None:
     if source.is_symlink():
         return
     for directory in (destination.parent, destination):
