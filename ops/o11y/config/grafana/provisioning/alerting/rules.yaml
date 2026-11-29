@@ -944,7 +944,7 @@ groups:
         noDataState: OK
         execErrState: OK
         labels: {service: agent-capacity}
-        record: {metric: agent_capacity:window_hours_to_reset, from: A, target_datasource_uid: mimir}
+        record: {metric: agent_capacity:window_hours_to_reset, from: A, targetDatasourceUid: mimir}
         data:
           - refId: A
             datasourceUid: mimir
@@ -972,7 +972,7 @@ groups:
         noDataState: OK
         execErrState: OK
         labels: {service: agent-capacity}
-        record: {metric: agent_capacity:window_projected_hours_to_full:3h, from: A, target_datasource_uid: mimir}
+        record: {metric: agent_capacity:window_projected_hours_to_full:3h, from: A, targetDatasourceUid: mimir}
         data:
           - refId: A
             datasourceUid: mimir
@@ -994,7 +994,7 @@ groups:
         noDataState: OK
         execErrState: OK
         labels: {service: agent-capacity}
-        record: {metric: agent_capacity:window_projected_hours_to_full:6h, from: A, target_datasource_uid: mimir}
+        record: {metric: agent_capacity:window_projected_hours_to_full:6h, from: A, targetDatasourceUid: mimir}
         data:
           - refId: A
             datasourceUid: mimir

@@ -535,3 +535,6 @@ def test_capacity_projection_rules_provisioned() -> None:
         "agent_capacity:window_projected_hours_to_full:3h",
         "agent_capacity:window_projected_hours_to_full:6h",
     ]
+    records = [r["record"] for r in group["rules"][:3]]
+    assert [rec["targetDatasourceUid"] for rec in records] == ["mimir"] * 3
+    assert all("target_datasource_uid" not in rec for rec in records)
