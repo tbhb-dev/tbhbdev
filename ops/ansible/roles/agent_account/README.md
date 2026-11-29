@@ -38,7 +38,9 @@ CPU, memory, and job limits are a fixed `.25` of the host. Garbage collection dr
 
 Set `agent_account_bazel_remote_cache` to `true` to append the shared remote cache block to `~/.bazelrc` and install the credential helper at `~/.config/bazel-cache/credential-helper` with mode `0700`. The block keeps uploads off with `--noremote_upload_local_results`, and because this role doesn't write the secret, place the mode `0600` token file at `~/.config/bazel-cache/token` before enabling the variable.
 
-The role declares the gate a repo hook calls as two variables. `agent_account_bazel_gate_command` is the command, `bazelisk run //:preflight` by default, and `agent_account_bazel_gate_busy_exit_code` is the exit code the gate returns when another gate run already holds the checkout, `75` (`EX_TEMPFAIL`) by default. A hook treats that code as "try again later", not as a failure. The role renders no file from either value.
+A repo hook calls the gate through two variables, and the role renders no file from them. `agent_account_bazel_gate_command` is the command, `bazelisk run //:preflight` by default.
+
+When another gate run already holds the checkout, the gate exits with `agent_account_bazel_gate_busy_exit_code`, `75` (`EX_TEMPFAIL`) by default. A hook retries later on that code and fails on any other non-zero one.
 
 Operators put the per-host `agent_account_bazel_memory_mb` and `agent_account_bazel_jobs` values in inventory.
 
