@@ -14,8 +14,10 @@ import pytest
 
 FAKE = r"""
 import os
+import shlex
 import subprocess
 import sys
+from pathlib import Path
 
 args = sys.argv[1:]
 if os.path.basename(sys.argv[0]) == "git":
@@ -29,14 +31,34 @@ assert not any("GITHUB_" + key in os.environ for key in
                ("OUTPUT", "STEP_SUMMARY", "ENV", "PATH", "STATE"))
 assert sys.stdin.read() == ""
 mode = os.getenv("FAKE", "")
+
+def candidates(*, batch):
+    labels = [] if mode in ("empty", "only-new", "new-manual") else [
+        "//go:cmd_test", "//go:lib_test",
+    ]
+    if not batch and mode in ("new", "new-and-affected", "only-new", "new-manual"):
+        labels.append("//go:new_test")
+    return labels
+
 if os.path.basename(sys.argv[0]) == "td":
+    targets = args[args.index("-targets") + 1]
+    Path(os.environ["TD_TARGETS"]).write_text(targets, encoding="utf-8")
+    if "-before-query-error-behavior=fatal" in args:
+        assert set(shlex.split(targets[4:-1])) <= set(candidates(batch=True))
     if mode == "fail":
         subprocess.run(["git", "checkout", "-q", args[-1]], check=True)
         sys.exit(3)
     assert "-bazel-opts=--keep_going" in args
-    print("//go:lib_test Changes: FileContents\n//go:cmd_test\n//go:lib_test")
+    if mode == "new-and-affected":
+        print("//go:lib_test Changes: FileContents")
+    elif mode != "new":
+        print("//go:lib_test Changes: FileContents\n//go:cmd_test\n//go:lib_test")
 elif args[0] == "cquery":
-    print("[]" if mode == "bad-tags" else "{}")
+    if mode == "new-manual" and '"//go:new_test"' in args[-1]:
+        print('{"results":[{"target":{"rule":{"attribute":'
+              '[{"name":"tags","stringListValue":["manual"]}]}}}]}')
+    else:
+        print("[]" if mode == "bad-tags" else "{}")
 elif "--consistent_labels" in args:
     if mode != "missing-check":
         print("@@//:gazelle_test")
@@ -47,8 +69,8 @@ elif "--output=streamed_jsonproto" in args:
     if mode == "bad-json":
         print("invalid JSON")
 else:
-    if mode != "empty" and (mode != "new" or args[0] != "--batch"):
-        print("//go:cmd_test\n//go:lib_test")
+    for label in candidates(batch=args[0] == "--batch"):
+        print(label)
 """
 
 
@@ -101,6 +123,7 @@ def scratch(tmp_path: Path) -> Scratch:
         "PATH": os.pathsep.join((str(tools), os.environ["PATH"])),
         "RUNNER_TEMP": str(tmp_path),
         "TD": str(td),
+        "TD_TARGETS": str(tmp_path / "td-targets"),
         "EVENT": "pull_request",
         "BAZEL_OPTS": "--config=ci\t--keep_going",
         "GITHUB_OUTPUT": str(tmp_path / "output"),
@@ -149,8 +172,12 @@ def test_dispatch(scratch: Scratch, base: str, count: str) -> None:
     env = {"EVENT": "workflow_dispatch", "BASE_SHA": base}
     values, _ = result(scratch, **env, FAKE="empty" if base else "")
     assert values["count"] == count
-    compared = scratch.head if base else scratch.base
-    assert values["reason"].startswith(f"target-determinator compared {compared} ")
+    reason = (
+        "no candidate tests in common between base and head"
+        if base
+        else f"target-determinator compared {scratch.base} with {scratch.head}"
+    )
+    assert values["reason"] == reason
 
 
 @pytest.mark.parametrize(
@@ -165,7 +192,6 @@ def test_dispatch(scratch: Scratch, base: str, count: str) -> None:
         ({"TIMEOUT_MINUTES": "1.5"}, "is not a whole number"),
         ({"FAKE": "fail"}, "target-determinator failed with exit status 3"),
         ({"FAKE": "base-fail"}, "base candidate tests failed with exit status 6"),
-        ({"FAKE": "new"}, "tests newly runnable at the head"),
         ({"FAKE": "bad-json"}, "candidate tests failed with exit status 1"),
         ({"FAKE": "bad-tags"}, "tags are unreadable"),
         ({"FAKE": "missing-check"}, "workspace checks failed with exit status 1"),
@@ -177,6 +203,35 @@ def test_fallback(scratch: Scratch, env: dict[str, str], reason: str) -> None:
     values, _ = result(scratch, **env)
     assert (values["all"], values["count"]) == ("true", "all")
     assert reason in values["reason"]
+
+
+@pytest.mark.parametrize(
+    ("mode", "existing"), [("new", ""), ("new-and-affected", "//go:lib_test\n")]
+)
+def test_added_test_selects_itself(scratch: Scratch, mode: str, existing: str) -> None:
+    values, targets = result(scratch, FAKE=mode)
+    assert values["all"] == "false"
+    assert targets == f"//:gazelle_test\n{existing}//go:new_test\n"
+    assert values["count"] == str(len(targets.splitlines()))
+    requested = Path(scratch.env["TD_TARGETS"]).read_text(encoding="utf-8")
+    assert requested == 'set("//go:cmd_test" "//go:lib_test")'
+
+
+def test_only_new_test_skips_determinator(scratch: Scratch) -> None:
+    values, targets = result(scratch, FAKE="only-new")
+    assert (values["all"], values["count"]) == ("false", "2")
+    assert values["reason"] == "no candidate tests in common between base and head"
+    assert targets == "//:gazelle_test\n//go:new_test\n"
+    assert not Path(scratch.env["TD_TARGETS"]).exists()
+
+
+def test_new_manual_test_falls_back(scratch: Scratch) -> None:
+    values, _ = result(scratch, FAKE="new-manual")
+    assert values["all"] == "true"
+    assert (
+        values["reason"]
+        == "an affected test is tagged manual, or its tags are unreadable"
+    )
 
 
 def test_checkout_behind_event_head(scratch: Scratch) -> None:
