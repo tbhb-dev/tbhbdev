@@ -9,6 +9,7 @@
   vars:
     agent_account_launch_controller: true
     agent_account_operator: root
+    agent_account_operator_state_dir: /var/lib/example/state
     agent_account_keys:
       - "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMBxMcLBO2dNsuwi0clAzEHghsyOUtwtQU2PXYShQKQa molecule-test"
   pre_tasks:

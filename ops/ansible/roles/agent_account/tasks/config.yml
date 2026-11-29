@@ -1,4 +1,15 @@
 ---
+- name: config | Require the operator state folder
+  ansible.builtin.assert:
+    that:
+      - agent_account_operator_state_dir is string
+      - agent_account_operator_state_dir | length > 0
+      - agent_account_operator_state_dir is match('^/[A-Za-z0-9_./ -]*\\Z')
+    fail_msg: >-
+      agent_account_operator_state_dir must be the absolute folder the watcher writes
+      factory.stopped into; without it launches ignore the stop
+    quiet: true
+
 - name: config | Check the Connect endpoint names
   ansible.builtin.assert:
     that:

@@ -40,6 +40,10 @@ Set `agent_account_bazel_remote_cache` to `true` to append the shared remote cac
 
 Operators put the per-host `agent_account_bazel_memory_mb` and `agent_account_bazel_jobs` values in inventory.
 
+## Stop switch folder
+
+Set `agent_account_operator_state_dir` to the folder the watcher writes `factory.stopped` into, for example `/var/lib/example/state`. The role renders it as `state_dir` under `[operator]` in the agent's `config.toml`, and `tbhbdev alpha agent` launch commands read it to find the stop file. The value must equal the watcher's state folder. Inventory supplies it. The role's default is empty, and while `agent_account_tbhbdev_config` is not empty an empty value fails the config tasks, because a config without the key leaves launches unstopped. An empty `agent_account_tbhbdev_config` still preserves the existing config.
+
 ## Tests
 
 Molecule runs scenarios for a fresh account, migration of an existing account, a user ID clash, and a group ID clash. The existing-account scenario checks that check mode preserves the fixture, convergence migrates it, a repeat run leaves the account unchanged, outside paths and symlink targets keep their old groups, and a shared `devel` group survives. It also checks the rendered Bazel settings and the disk cache directory's ownership and mode.

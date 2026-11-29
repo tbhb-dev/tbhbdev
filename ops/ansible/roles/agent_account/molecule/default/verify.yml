@@ -20,6 +20,7 @@
               assert config['connect']['endpoints'] == [
                   'https://op-connect.example.example.invalid', 'https://connect.other.example.invalid']
               assert config['workspace']['repos'] == ['fixture/repo']
+              assert config['operator']['state_dir'] == '/var/lib/example/state'
               profiles = config['agent']['claude']['profiles']
               assert profiles == {
                   'primary': {'token': 'host-0-shared/primary/token'},
@@ -119,6 +120,7 @@
     - ../../../../inventory/host_vars/host-d.yml
   vars:
     agent_account_primary_group: devel
+    agent_account_operator_state_dir: /var/lib/example/state
     agent_account_user:
       changed: false
     agent_account_claude_profiles:
@@ -185,8 +187,10 @@
               }
               assert config['agent'] == expected
               linux = tomllib.loads(pathlib.Path(
-                  '"{{ ['/'.join(('/home', 'agent', '.config')), 'tbhbdev', 'config.toml'] | join('/') }}"').read_text())
-              for table in ('connect', 'workspace'):
+                  '"{{ ['/'.join(('/home', 'agent', '.config')), 'tbhbdev', 'config.toml']
+                  | join('/') }}"').read_text())
+              assert config['operator'] == {'state_dir': '/var/lib/example/state'}
+              for table in ('connect', 'workspace', 'operator'):
                   assert config[table] == linux[table]
               assert config['agent']['claude']['profiles']['primary'] == linux['agent']['claude']['profiles']['primary']
           - "{{ lookup('ansible.builtin.file', 'agent.toml') }}"
@@ -201,6 +205,33 @@
           - agent_account_macos_config.stat.pw_name == 'agent'
           - agent_account_macos_config.stat.gr_name == 'devel'
           - agent_account_macos_config.stat.mode == '0600'
+
+# An unset state folder must stop the role instead of leaving launches unstopped.
+- name: Verify the empty operator state folder is refused
+  hosts: all
+  gather_facts: false
+  become: true
+  vars:
+    agent_account_operator_state_dir: ''
+    agent_account_tbhbdev_config:
+      connect:
+        endpoints: [https://op-connect]
+  tasks:
+    - name: Reject the empty state folder
+      block:
+        - name: Try the config tasks without a state folder
+          ansible.builtin.include_role:
+            name: agent_account
+            tasks_from: config
+        - name: Fail if the empty state folder was accepted
+          ansible.builtin.fail:
+            msg: The empty state folder was accepted.
+      rescue:
+        - name: Require the state folder failure
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_task.name == 'config | Require the operator state folder'
+              - "'agent_account_operator_state_dir' in ansible_failed_result.msg"
 
 # These checks run only inside Molecule's disposable container.
 - name: Verify launch key adoption and mismatch refusal

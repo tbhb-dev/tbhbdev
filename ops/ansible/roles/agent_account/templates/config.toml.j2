@@ -28,7 +28,8 @@
 {% endif %}
 {% endfor %}
 {% endmacro %}
-{% for table, values in agent_account_tbhbdev_config.items() %}
+{% set tables = agent_account_tbhbdev_config | combine({'operator': (agent_account_tbhbdev_config.operator | default({})) | combine({'state_dir': agent_account_operator_state_dir})}) %}
+{% for table, values in tables.items() %}
 {{ render_table(table, values) -}}
 {% endfor %}
 {% for name, ref in agent_account_claude_profiles.items() %}
