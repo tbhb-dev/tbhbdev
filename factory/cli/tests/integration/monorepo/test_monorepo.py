@@ -28,15 +28,21 @@ WORKSPACE = next(
     if parent.name == "factory"
 )
 APP = b"print('hello')\n"
-AGENTS = b"Read tbhb-dev/tbhbdev for the rules.\n"
+GUIDE = b"Read tbhb-dev/tbhbdev for the rules.\n"
 SOURCE_FILES: dict[str, bytes] = {
     "README.md": b"Clone https://github.com/tbhb-dev/tbhbdev as a record.\n",
     "src/app.py": APP,
     "bin/run.sh": b"#!/bin/sh\necho run\n",
-    "AGENTS.md": AGENTS,
+    "docs/guide.md": GUIDE,
     "uv.lock": b"lock\n",
     ".github/workflows/ci.yml": b"uses: tbhb-dev/rules/x.yml@abc\n",
     "LICENSES/a.txt": b"license\n",
+    ".claude/settings.json": b"{}\n",
+    ".codex/config.toml": b"model = 'x'\n",
+    ".mcp.json": b"{}\n",
+    ".github/PULL_REQUEST_TEMPLATE.md": b"template\n",
+    "CLAUDE.md": b"Claude rules\n",
+    "AGENTS.md": b"Agent rules\n",
 }
 
 
@@ -135,7 +141,18 @@ def test_map_copies_and_drops(src: Src, capsys: Capsys) -> None:
     assert copied["link"] == f"{DEST}/link"
     assert copied["README.md"] == f"{DEST}/README.md"
     dropped = cast("dict[str, str]", data["drop"])
-    assert set(dropped) == {"uv.lock", ".github/workflows/ci.yml", "LICENSES/a.txt"}
+    assert set(dropped) == {
+        "uv.lock",
+        ".github/workflows/ci.yml",
+        "LICENSES/a.txt",
+        ".claude/settings.json",
+        ".codex/config.toml",
+        ".mcp.json",
+        ".github/PULL_REQUEST_TEMPLATE.md",
+        "CLAUDE.md",
+        "AGENTS.md",
+    }
+    assert "docs/guide.md" in copied
     assert dropped["uv.lock"] == "root configuration (uv.lock)"
     assert load(out).drop == dropped
 
@@ -209,7 +226,7 @@ def test_import_copies_byte_for_byte_in_one_commit(
     message = git(mono, "log", "-1", "--format=%B")
     assert message.startswith(f"feat({DEST}): import tbhbdev at {commit[:7]}\n")
     assert f"Source repository: tbhb-dev/tbhbdev\nSource commit: {commit}\n" in message
-    assert "Copied 5 files, rewrote 0 and dropped 3." in message
+    assert "Copied 5 files, rewrote 0 and dropped 9." in message
     assert verify_exit(src, made, mono) == 0
     assert "verify: 0 problems" in capsys.readouterr().out
 
@@ -233,15 +250,17 @@ def test_rewrite_applies_replacements_and_verify_recomputes_them(
     src: Src, mono: Path, tmp_path: Path, capsys: Capsys
 ) -> None:
     path, commit = src
-    made = rewritten(src, tmp_path, "tbhb-dev/tbhbdev", "AGENTS.md")
+    made = rewritten(src, tmp_path, "tbhb-dev/tbhbdev", "docs/guide.md")
     assert run_import(f"{path}@{commit}", made, mono) == 0
-    assert (mono / DEST / "AGENTS.md").read_bytes() == (b"Read x for the rules.\n")
+    assert (mono / DEST / "docs/guide.md").read_bytes() == (b"Read x for the rules.\n")
     assert "rewrote 1" in git(mono, "log", "-1", "--format=%B")
     capsys.readouterr()
     assert verify_exit(src, made, mono) == 0
-    (mono / DEST / "AGENTS.md").write_bytes(AGENTS)
+    (mono / DEST / "docs/guide.md").write_bytes(GUIDE)
     assert verify_exit(src, made, mono) == 1
-    assert f"{DEST}/AGENTS.md: differs from AGENTS.md" in capsys.readouterr().out
+    assert (
+        f"{DEST}/docs/guide.md: differs from docs/guide.md" in capsys.readouterr().out
+    )
 
 
 def test_a_stale_replacement_leaves_nothing_behind(
@@ -256,7 +275,7 @@ def test_a_stale_replacement_leaves_nothing_behind(
     )
     assert git(mono, "rev-parse", "HEAD") == before
     assert not (mono / DEST / "src/app.py").exists()
-    assert not (mono / DEST / "AGENTS.md").exists()
+    assert not (mono / DEST / "docs/guide.md").exists()
     assert verify_exit(src, made, mono) == 1
     assert "replacement 'nowhere'" in capsys.readouterr().out
 
@@ -355,13 +374,13 @@ def test_verify_reports_each_kind_of_difference(mono: Path, imported: Imported) 
     (folder / "bin/run.sh").chmod(0o644)
     (folder / "link").unlink()
     (folder / "link").write_text("not a link")
-    (folder / "AGENTS.md").unlink()
-    (folder / "AGENTS.md").mkdir()
+    (folder / "docs/guide.md").unlink()
+    (folder / "docs/guide.md").mkdir()
     out = "\n".join(imported.problems())
     assert f"{DEST}/src/app.py: missing from the tree" in out
     assert f"{DEST}/bin/run.sh: mode 100644, source has 100755" in out
     assert f"{DEST}/link: mode 100644, source has 120000" in out
-    assert f"{DEST}/AGENTS.md: missing from the tree" in out
+    assert f"{DEST}/docs/guide.md: missing from the tree" in out
     assert "verify: 4 problems" in out
 
 
@@ -483,7 +502,7 @@ def test_verify_collects_map_gaps_and_other_differences(
         mapping.rewrite["ghost"] = Rewrite(f"{DEST}/ghost", [])
     else:
         mapping.drop["ghost"] = "absent"
-    for name in ("AGENTS.md", "README.md"):
+    for name in ("docs/guide.md", "README.md"):
         del mapping.copy[name]
         mapping.rewrite[name] = Rewrite(f"{DEST}/{name}", [("missing text", "new")])
     imported.mapping.write_text(dump(mapping))
@@ -496,9 +515,9 @@ def test_verify_collects_map_gaps_and_other_differences(
         "ghost: in the map but not in the source",
         f"{DEST}/ghost: not produced by the map",
         f"{DEST}/link: not produced by the map",
-        "AGENTS.md: replacement 'missing text' isn't in the file",
         "README.md: replacement 'missing text' isn't in the file",
         f"{DEST}/bin/run.sh: missing from the tree",
+        "docs/guide.md: replacement 'missing text' isn't in the file",
         f"{DEST}/src/app.py: differs from src/app.py",
         "verify: 9 problems",
     ]
@@ -521,7 +540,7 @@ def test_verify_rejects_file_instead_of_destination_folder(
         ("lstat", ".", "cannot scan"),
         ("lstat", "unexpected.txt", "cannot scan"),
         ("lstat", "src/app.py", "cannot scan"),
-        ("read_bytes", "AGENTS.md", "cannot read"),
+        ("read_bytes", "docs/guide.md", "cannot read"),
         ("readlink", "link", "cannot read"),
     ],
 )
