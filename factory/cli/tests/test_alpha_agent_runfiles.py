@@ -52,6 +52,55 @@ def test_host_log_appends_without_replacing_prior_output(tmp_path: Path) -> None
     assert files.path("log").stat().st_mode & 0o777 == 0o640
 
 
+def test_acl_run_directory_keeps_its_mask(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "runs"
+    assert runfiles._has_run_log_acl(root) is False  # noqa: SLF001
+    root.mkdir(mode=0o700)
+    assert runfiles._has_run_log_acl(root) is False  # noqa: SLF001
+    root.chmod(0o750)
+    monkeypatch.setattr(runfiles.shutil, "which", lambda _name: None)
+    assert runfiles._has_run_log_acl(root) is False  # noqa: SLF001
+    monkeypatch.setattr(runfiles.shutil, "which", lambda name: name)
+    for code, out, expected in (
+        (0, "user::rwx\n", False),
+        (1, runfiles.runfiles_names.ALLOY_ACCESS_ACL, False),
+        (0, runfiles.runfiles_names.ALLOY_ACCESS_ACL + "\n", True),
+    ):
+        monkeypatch.setattr(
+            runfiles.subprocess,
+            "run",
+            lambda *_a, code=code, out=out, **_k: subprocess.CompletedProcess(
+                [], code, out
+            ),
+        )
+        assert runfiles._has_run_log_acl(root) is expected  # noqa: SLF001
+    assert runfiles.RunFiles(root, "run-1").root == root
+    assert root.stat().st_mode & 0o777 == 0o750
+
+
+def test_log_open_failure_closes_the_descriptor(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    opened: list[int] = []
+    real_open = os.open
+
+    def record(*args: int | str) -> int:
+        opened.append(real_open(*args))
+        return opened[-1]
+
+    def refuse(_fd: int, _mode: int) -> None:
+        raise PermissionError
+
+    monkeypatch.setattr(os, "open", record)
+    monkeypatch.setattr(os, "fchmod", refuse)
+    with pytest.raises(PermissionError):
+        runfiles.open_log(tmp_path / "run.log")
+    with pytest.raises(OSError, match="Bad file descriptor"):
+        os.fstat(opened[0])
+
+
 @pytest.mark.parametrize("name", ["", "../x", "x/y", "-x", "x" * 65])
 def test_invalid_run_name(tmp_path: Path, name: str) -> None:
     with pytest.raises(Invalid) as caught:
