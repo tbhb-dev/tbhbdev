@@ -78,6 +78,7 @@ cli_py_library(
     deps = [
         ":model",
         "//factory/cli/src/tbhbdev/alpha:tool_pins",
+        "//factory/cli/src/tbhbdev/pinned_tools:resolve",
     ],
 )
 
