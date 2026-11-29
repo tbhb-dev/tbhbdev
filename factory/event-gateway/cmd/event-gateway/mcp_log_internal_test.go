@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -91,12 +92,107 @@ func TestMCPGatewayLogRotation(t *testing.T) {
 
 	reopened, err := openRotatingLog(path)
 	checkError(t, err)
-	checkEqual(t, reopened.size > 0, true)
+	info, err := os.Stat(path)
+	checkError(t, err)
+	checkEqual(t, info.Size() > 0, true)
 	checkError(t, reopened.Close())
 	checkEqual(t, reopened.Close() != nil, true)
 
 	_, err = reopened.Write([]byte("x"))
 	checkEqual(t, err != nil, true)
+}
+
+func TestMCPGatewayLogSharedRotation(t *testing.T) {
+	t.Parallel()
+
+	if runtime.GOOS == "windows" {
+		t.Skip("rotation requires renaming a file while another descriptor is open")
+	}
+
+	dir := t.TempDir()
+	path := filepath.Join(dir, gatewayLogName)
+
+	var writers [2]*rotatingLog
+
+	for index := range writers {
+		log, err := openRotatingLog(path)
+		checkError(t, err)
+		t.Cleanup(func() { checkError(t, log.Close()) })
+
+		writers[index] = log
+	}
+
+	// Different chunk sizes stagger when writers would rotate with private size counters.
+	const quarter = gatewayLogLimit / 4
+
+	sizes := [2]int{quarter + 1, quarter}
+
+	var lastChunks [2][]byte
+
+	for index, marker := range []byte("abcdefghijklmnopqrstuvwxy") {
+		writer := index % len(writers)
+		chunk := bytes.Repeat([]byte{marker}, sizes[writer])
+		_, err := writers[writer].Write(chunk)
+		checkError(t, err)
+
+		lastChunks[writer] = chunk
+	}
+
+	root, err := os.OpenRoot(dir)
+	checkError(t, err)
+	t.Cleanup(func() { checkError(t, root.Close()) })
+
+	main, err := root.ReadFile(gatewayLogName)
+	checkError(t, err)
+	checkEqual(t, len(main) <= gatewayLogLimit, true)
+
+	backup, err := root.ReadFile(gatewayLogName + gatewayLogBackup)
+	checkError(t, err)
+	checkEqual(t, len(backup) <= gatewayLogLimit, true)
+
+	_, err = root.Stat(gatewayLogName + ".2")
+	checkEqual(t, os.IsNotExist(err), true)
+
+	for writer, chunk := range lastChunks {
+		if !bytes.Contains(main, chunk) && !bytes.Contains(backup, chunk) {
+			t.Errorf("last chunk from writer %d is missing from both log files", writer)
+		}
+	}
+}
+
+func TestMCPGatewayLogReopensAfterExternalRename(t *testing.T) {
+	t.Parallel()
+
+	if runtime.GOOS == "windows" {
+		t.Skip("the external rename requires moving an open file")
+	}
+
+	dir := t.TempDir()
+	path := filepath.Join(dir, gatewayLogName)
+	log, err := openRotatingLog(path)
+	checkError(t, err)
+	t.Cleanup(func() { checkError(t, log.Close()) })
+
+	_, err = log.Write([]byte("before\n"))
+	checkError(t, err)
+
+	root, err := os.OpenRoot(dir)
+	checkError(t, err)
+	t.Cleanup(func() { checkError(t, root.Close()) })
+
+	moved := gatewayLogName + ".moved"
+	checkError(t, root.Rename(gatewayLogName, moved))
+
+	_, err = log.Write([]byte("after\n"))
+	checkError(t, err)
+
+	current, err := root.ReadFile(gatewayLogName)
+	checkError(t, err)
+	checkEqual(t, string(current), "after\n")
+
+	previous, err := root.ReadFile(moved)
+	checkError(t, err)
+	checkEqual(t, string(previous), "before\n")
 }
 
 func TestMCPGatewayLogFailures(t *testing.T) {
@@ -106,9 +202,15 @@ func TestMCPGatewayLogFailures(t *testing.T) {
 	closeLog := new(mcpGateway).openLog(dir)
 	closeLog()
 
+	path := filepath.Join(dir, gatewayLogName)
+	checkError(t, os.Mkdir(path+gatewayLogLock, gatewayLogDirMode))
+	_, err := openRotatingLog(path)
+	checkEqual(t, err != nil, true)
+
 	blocked := filepath.Join(dir, "blocked")
 	log, err := openRotatingLog(filepath.Join(blocked, gatewayLogName))
 	checkError(t, err)
+	t.Cleanup(func() { _ = log.Close() })
 	checkError(t, os.RemoveAll(blocked))
 	checkError(t, os.WriteFile(blocked, nil, gatewayLogFileMode))
 
@@ -116,6 +218,49 @@ func TestMCPGatewayLogFailures(t *testing.T) {
 	checkEqual(t, err != nil, true)
 
 	_, err = openRotatingLog(filepath.Join(blocked, "sub", gatewayLogName))
+	checkEqual(t, err != nil, true)
+}
+
+func TestMCPGatewayLogWriteFailures(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	path := filepath.Join(dir, gatewayLogName)
+	log, err := openRotatingLog(path)
+	checkError(t, err)
+	t.Cleanup(func() { checkError(t, log.Close()) })
+
+	backup := path + gatewayLogBackup
+	checkError(t, os.Mkdir(backup, gatewayLogDirMode))
+	_, err = log.Write(bytes.Repeat([]byte("x"), gatewayLogLimit+1))
+	checkEqual(t, err != nil, true)
+
+	checkError(t, os.Remove(backup))
+	_, err = log.Write([]byte("retry\n"))
+	checkError(t, err)
+
+	readOnly, err := os.Open(path)
+	checkError(t, err)
+	checkError(t, log.file.Close())
+	log.file = readOnly
+
+	_, err = log.Write([]byte("unwritable\n"))
+	checkEqual(t, err != nil, true)
+}
+
+func TestMCPGatewayLogLockFailure(t *testing.T) {
+	t.Parallel()
+
+	if runtime.GOOS != "linux" {
+		t.Skip("exercise flock failure on Linux")
+	}
+
+	log, err := openRotatingLog(filepath.Join(t.TempDir(), gatewayLogName))
+	checkError(t, err)
+	t.Cleanup(func() { _ = log.Close() })
+	checkError(t, log.lockFile.Close())
+
+	_, err = log.Write([]byte("unlocked\n"))
 	checkEqual(t, err != nil, true)
 }
 

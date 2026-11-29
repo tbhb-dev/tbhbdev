@@ -4,6 +4,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -15,6 +16,7 @@ const (
 	gatewayLogName     = "gateway.log"
 	gatewayLogLimit    = 1 << 20
 	gatewayLogBackup   = ".1"
+	gatewayLogLock     = ".lock"
 	gatewayLogDirMode  = 0o700
 	gatewayLogFileMode = 0o600
 
@@ -32,26 +34,63 @@ type gatewayOutcomes struct {
 
 // rotatingLog keeps the log file within gatewayLogLimit and one backup.
 type rotatingLog struct {
-	file *os.File
-	path string
-	size int
-	mu   sync.Mutex
+	file     *os.File
+	lockFile *os.File
+	path     string
+	mu       sync.Mutex
 }
 
 func openRotatingLog(path string) (*rotatingLog, error) {
-	log := &rotatingLog{file: nil, path: path, size: 0, mu: sync.Mutex{}}
+	err := os.MkdirAll(filepath.Dir(path), gatewayLogDirMode)
+	if err != nil {
+		return nil, fmt.Errorf("open gateway log: %w", err)
+	}
 
-	return log, log.reopen()
+	log := &rotatingLog{file: nil, lockFile: nil, path: path, mu: sync.Mutex{}}
+
+	err = log.reopen()
+	if err != nil {
+		return nil, err
+	}
+
+	log.lockFile, err = os.OpenFile(path+gatewayLogLock, os.O_WRONLY|os.O_CREATE, gatewayLogFileMode)
+	if err != nil {
+		_ = log.file.Close()
+
+		return nil, fmt.Errorf("open gateway log lock: %w", err)
+	}
+
+	return log, nil
 }
 
 func (l *rotatingLog) Write(data []byte) (int, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 
-	if l.size+len(data) > gatewayLogLimit {
+	if l.lockFile == nil {
+		return 0, fmt.Errorf("write gateway log: %w", os.ErrClosed)
+	}
+
+	err := lockGatewayLog(l.lockFile)
+	if err != nil {
+		return 0, fmt.Errorf("write gateway log: %w", err)
+	}
+
+	written, err := l.writeLocked(data)
+
+	return written, errors.Join(err, unlockGatewayLog(l.lockFile))
+}
+
+func (l *rotatingLog) writeLocked(data []byte) (int, error) {
+	info, err := l.currentInfo()
+	if err != nil {
+		return 0, fmt.Errorf("write gateway log: %w", err)
+	}
+
+	if info.Size()+int64(len(data)) > gatewayLogLimit {
 		_ = l.file.Close()
 
-		err := os.Rename(l.path, l.path+gatewayLogBackup)
+		err = os.Rename(l.path, l.path+gatewayLogBackup)
 		if err == nil {
 			err = l.reopen()
 		}
@@ -62,8 +101,6 @@ func (l *rotatingLog) Write(data []byte) (int, error) {
 	}
 
 	written, err := l.file.Write(data)
-	l.size += written
-
 	if err != nil {
 		return written, fmt.Errorf("write gateway log: %w", err)
 	}
@@ -71,11 +108,33 @@ func (l *rotatingLog) Write(data []byte) (int, error) {
 	return written, nil
 }
 
+func (l *rotatingLog) currentInfo() (os.FileInfo, error) {
+	info, fileErr := l.file.Stat()
+
+	pathInfo, pathErr := os.Stat(l.path)
+	if fileErr == nil && pathErr == nil && os.SameFile(info, pathInfo) {
+		return info, nil
+	}
+
+	_ = l.file.Close()
+
+	err := l.reopen()
+	if err != nil {
+		return nil, err
+	}
+
+	info, err = l.file.Stat()
+
+	return info, os.NewSyscallError("stat gateway log", err)
+}
+
 func (l *rotatingLog) Close() error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 
-	err := l.file.Close()
+	err := errors.Join(l.file.Close(), l.lockFile.Close())
+	l.lockFile = nil
+
 	if err != nil {
 		return fmt.Errorf("close gateway log: %w", err)
 	}
@@ -84,22 +143,12 @@ func (l *rotatingLog) Close() error {
 }
 
 func (l *rotatingLog) reopen() error {
-	err := os.MkdirAll(filepath.Dir(l.path), gatewayLogDirMode)
+	file, err := os.OpenFile(l.path, os.O_WRONLY|os.O_CREATE|os.O_APPEND, gatewayLogFileMode)
 	if err != nil {
 		return fmt.Errorf("open gateway log: %w", err)
 	}
 
-	l.size = 0
-
-	info, statErr := os.Stat(l.path)
-	if statErr == nil {
-		l.size = int(info.Size())
-	}
-
-	l.file, err = os.OpenFile(l.path, os.O_WRONLY|os.O_CREATE|os.O_APPEND, gatewayLogFileMode)
-	if err != nil {
-		return fmt.Errorf("open gateway log: %w", err)
-	}
+	l.file = file
 
 	return nil
 }
