@@ -39,6 +39,7 @@ def build_parser(prog: str) -> argparse.ArgumentParser:
     p.add_argument("--profile", choices=("build", "review"), required=True)
     p.add_argument("--harness", choices=("codex", "claude", "agy"), default="codex")
     p.add_argument("--fetch-ref", action="append", default=[])
+    p.add_argument("--attr", action="append", default=[], metavar="KEY=VALUE")
     p.add_argument("--expect-commit", action=argparse.BooleanOptionalAction)
     p.add_argument("--account")
     p.add_argument("--timeout", type=arguments.duration)
@@ -56,6 +57,7 @@ def _execute(args: argparse.Namespace) -> int:
         raise ValueError(message)
     plan.check_steer(args)
     run = driver_launch.prepare(loaded, args)
+    run.request = plan.with_attributes(run.request, args.attr)
     driver_launch.launch_attributes(run)
     review = run.request.profile is Profile.REVIEW
     if review:

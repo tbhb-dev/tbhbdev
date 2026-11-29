@@ -168,6 +168,53 @@ def test_successful_launch_saves_ships_starts_and_polls_in_order(
     assert recorded["start"] == (cfg, LINUX, start, owner)
 
 
+def test_attr_flags_reach_the_launch_record_and_the_shipped_request(
+    brief: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    shipped: list[transport.Inputs] = []
+
+    def capture(*args: object) -> None:
+        assert isinstance(args[4], transport.Inputs)
+        shipped.append(args[4])
+
+    monkeypatch.setattr(ship, "send", capture)
+    monkeypatch.setattr(transport, "call", noop)
+    monkeypatch.setattr(startup, "poll_launch", zero)
+    argv = launch_argv(
+        brief,
+        "--attr",
+        "tbhb.brief.template=ci-fix",
+        "--attr",
+        "tbhb.run.loop=7",
+    )
+    assert command.main(argv, PROG) == 0
+    expected = {"tbhb.brief.template": "ci-fix", "tbhb.run.loop": "7"}
+    record = json.loads(metadata.metadata_path("sample").read_text())
+    assert record["attributes"] == expected
+    assert json.loads(shipped[0].request)["attributes"] == expected
+    loaded = metadata.load(settings(), "sample")
+    assert loaded.request.attributes == tuple(expected.items())
+
+
+@pytest.mark.parametrize(
+    ("attr", "match"),
+    [
+        ("tbhb.other.key=x", "tbhb.brief"),
+        ("service.name=x", "tbhb.brief"),
+        ("tbhb.brief.template", "KEY=VALUE"),
+        ("tbhb.brief.template=a,b=c", "value"),
+    ],
+)
+def test_attr_outside_the_allowed_keys_refuses_before_saving(
+    brief: Path, monkeypatch: pytest.MonkeyPatch, attr: str, match: str
+) -> None:
+    monkeypatch.setattr(ship, "send", forbid)
+    monkeypatch.setattr(transport, "call", forbid)
+    with pytest.raises(Invalid, match=match):
+        command.main(launch_argv(brief, "--attr", attr), PROG)
+    assert not metadata.metadata_path("sample").exists()
+
+
 def test_launch_passes_schema_warnings_and_review_commit(
     brief: Path,
     tmp_path: Path,

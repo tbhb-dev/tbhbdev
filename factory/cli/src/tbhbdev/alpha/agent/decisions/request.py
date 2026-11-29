@@ -31,6 +31,9 @@ _CHAT = re.compile(r"operator-chat-([0-9]{4})-([0-9]{2})-([0-9]{2})")
 _REASON_LIMIT = 200
 _FETCH_REF = re.compile(r"refs/(?:pull/[0-9]+/head|heads/[A-Za-z0-9._/-]+)")
 _FETCH_REF_LIMIT = 8
+_ATTRIBUTE_KEY = re.compile(r"tbhb\.(?:brief|run)\.[A-Za-z0-9_.-]{1,64}")
+# A value needs no escaping in OTEL_RESOURCE_ATTRIBUTES.
+_ATTRIBUTE_VALUE = re.compile(r"[A-Za-z0-9._:/@+-]{1,128}")
 _FIELDS = frozenset(
     {
         "kind",
@@ -55,6 +58,7 @@ _FIELDS = frozenset(
         "max_concurrent_runs",
         "expect_commit",
         "no_commit",
+        "attributes",
     }
 )
 
@@ -63,6 +67,7 @@ _REQUIRED_FIELDS = _FIELDS - {
     "start_ref",
     "max_concurrent_runs",
     "no_commit",
+    "attributes",
 }
 
 
@@ -131,6 +136,20 @@ def _check_commit(request: RunRequest) -> None:
         _fail("commit", "applies only to a review run")
 
 
+def check_attributes(attributes: tuple[tuple[str, str], ...]) -> None:
+    keys = [key for key, _ in attributes]
+    for key, value in attributes:
+        if not _ATTRIBUTE_KEY.fullmatch(key):
+            _fail("attributes", f"key {key!r} must be tbhb.brief.* or tbhb.run.*")
+        if not _ATTRIBUTE_VALUE.fullmatch(value):
+            _fail(
+                "attributes",
+                f"value of {key} must match {_ATTRIBUTE_VALUE.pattern}",
+            )
+    if len(set(keys)) != len(keys):
+        _fail("attributes", "must not repeat a key")
+
+
 def valid_fetch_ref(ref: str) -> bool:
     """Return whether --fetch-ref accepts this ref name."""
     return (
@@ -171,6 +190,7 @@ def validate(request: RunRequest) -> None:
     repo.parts(request.repo)
     check_start_ref(request)
     check_fetch_refs(request.fetch_refs)
+    check_attributes(request.attributes)
     _matches("commit", request.commit, _COMMIT)
     _matches("model", request.model, _MODEL)
     _matches("effort", request.effort, _EFFORT)
@@ -228,6 +248,8 @@ def to_dict(request: RunRequest) -> dict[str, object]:
         data["start_ref"] = request.start_ref
     if request.no_commit:
         data["no_commit"] = True
+    if request.attributes:
+        data["attributes"] = dict(request.attributes)
     return data
 
 
@@ -280,6 +302,20 @@ def _fetch_refs(value: object) -> tuple[str, ...]:
     return tuple(refs)
 
 
+def _attributes(value: object) -> tuple[tuple[str, str], ...]:
+    if value is None:
+        return ()
+    if not isinstance(value, dict):
+        _fail("attributes", "must be an object of strings")
+    entries: dict[object, object] = value
+    pairs: list[tuple[str, str]] = []
+    for key, text in entries.items():
+        if not isinstance(key, str) or not isinstance(text, str):
+            _fail("attributes", "must be an object of strings")
+        pairs.append((key, text))
+    return tuple(pairs)
+
+
 def parse(data: dict[str, object]) -> RunRequest:
     """The request DATA holds, the JSON object that `to_dict` writes.
 
@@ -330,6 +366,7 @@ def parse(data: dict[str, object]) -> RunRequest:
         max_concurrent_runs=_maybe_number(data, "max_concurrent_runs"),
         expect_commit=_flag(data, "expect_commit"),
         no_commit=_flag(data, "no_commit"),
+        attributes=_attributes(data.get("attributes")),
     )
     validate(request)
     return request
