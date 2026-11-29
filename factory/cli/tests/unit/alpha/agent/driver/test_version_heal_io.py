@@ -463,11 +463,13 @@ def test_the_launching_side_lists_the_ref(lookup_git: Path) -> None:
     assert text == f"{LOOKUP_COMMIT}\trefs/pull/2/head\n"
     lines = lookup_git.with_name("git.args").read_text().splitlines()
     assert lines[0] == "/"
+    assert "credential.helper=!gh auth git-credential" in lines
+    assert not any(line.startswith("git@") for line in lines)
     assert lines[-6:] == [
         "ls-remote",
         "--exit-code",
         "--",
-        "git@github.com:example-org/example-repo.git",
+        "https://github.com/example-org/example-repo.git",
         "refs/pull/2/head",
         "refs/pull/2/head^{}",
     ]
@@ -476,13 +478,13 @@ def test_the_launching_side_lists_the_ref(lookup_git: Path) -> None:
 def test_a_failed_lookup_shows_the_stderr(lookup_git: Path) -> None:
     lookup_git.with_name("git.fail").write_text(
         "Warning: Permanently added 'github.com' to the list of known hosts.\n"
-        "git@github.com: Permission denied (publickey).\n"
+        "remote: Repository not found.\n"
     )
     with pytest.raises(Invalid) as caught:
         version_heal.listing("example-org/example-repo", "refs/pull/2/head")
     message = str(caught.value)
     assert message.startswith("ref lookup failed (128): ")
-    assert "Permission denied (publickey)." in message
+    assert "Repository not found." in message
 
 
 def test_a_slow_lookup_times_out(monkeypatch: pytest.MonkeyPatch) -> None:

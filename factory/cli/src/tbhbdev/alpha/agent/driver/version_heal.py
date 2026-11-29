@@ -32,7 +32,10 @@ _PROBE_MARKER = "# tbhbdev-heal-probe\n"
 # TemporaryDirectory creates the private cwd under this fixed parent.
 _TEMP_ROOT = "/tmp"  # noqa: S108  # nosec B108
 _LOOKUP_SECONDS = 30
+# The launching account's HTTPS credential: `gh` reads its own config.
+_CREDENTIAL_HELPER = "credential.helper=!gh auth git-credential"
 _NETWORK_ENV = ("HTTPS_PROXY", "SSL_CERT_FILE", "GIT_SSL_CAINFO")
+_LOOKUP_ENV = ("HOME", "GH_CONFIG_DIR", "XDG_CONFIG_HOME", *_NETWORK_ENV)
 _ATTEMPTED: dict[tuple[str, str], tuple[str | None, str | None]] = {}
 
 
@@ -233,10 +236,12 @@ def check(settings: Settings, host: Host, local: str, installed: str) -> str | N
 def listing(repository: str, ref: str) -> str:
     """The `ls-remote` lines for REF and its peeled tag, as the launching account."""
     git_host, owner, project = repo.parts(repository)
-    url = f"git@{git_host}:{owner}/{project}.git"
+    url = f"https://{git_host}/{owner}/{project}.git"
     command = (
         transport.executable("git"),
         *shlex.split(remote_shell.GIT_FLAGS)[1:],
+        "-c",
+        _CREDENTIAL_HELPER,
         "ls-remote",
         "--exit-code",
         "--",
@@ -244,9 +249,7 @@ def listing(repository: str, ref: str) -> str:
         ref,
         ref + "^{}",
     )
-    env = {
-        key: os.environ[key] for key in ("HOME", "SSH_AUTH_SOCK") if key in os.environ
-    }
+    env = {key: os.environ[key] for key in _LOOKUP_ENV if key in os.environ}
     env.update(
         PATH=os.pathsep.join(
             ("/usr/bin", "/bin", "/usr/local/bin", "/opt/homebrew/bin")
@@ -257,8 +260,6 @@ def listing(repository: str, ref: str) -> str:
         GIT_NO_LAZY_FETCH="1",
         GIT_CONFIG_NOSYSTEM="1",
         GIT_ASKPASS="/bin/false",
-        SSH_ASKPASS="/bin/false",
-        GIT_SSH_COMMAND="ssh -o BatchMode=yes",
     )
     try:
         done = subprocess.run(  # nosec B603
