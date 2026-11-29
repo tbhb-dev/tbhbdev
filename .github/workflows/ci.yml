@@ -689,7 +689,7 @@ jobs:
       # workspace's MODULE.bazel names a module that no override provides.
       - name: Resolve the workspace
         working-directory: ${{ matrix.dir }}
-        run: bazelisk query --config=ci //:all
+        run: bazelisk query --config=ci //...
 
       - name: Test the workspace
         working-directory: ${{ matrix.dir }}
