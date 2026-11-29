@@ -105,7 +105,7 @@ def cmd_trailer(msgfile: str, source: str | None, env: Mapping[str, str]) -> int
     inherited = kept + (llm_trailers(text) if replaying else [])
     if picked:
         # A picker wrote none of the change: it assists when it edited.
-        gen, assisted = list[Ident](), [committer.ident] if edits else []
+        gen, assisted = list[Ident](), [committer.ident] * bool(edits)
         kept = [*kept, *usable_trailers(picked[1])]
     elif not edits and any(key == KEY_GEN for key, _ in inherited):
         gen, assisted = list[Ident](), list[Ident]()
