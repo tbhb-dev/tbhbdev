@@ -23,7 +23,6 @@ a repr.
 
 import os
 import sys
-from typing import TYPE_CHECKING
 
 from tbhbdev import secrets
 from tbhbdev.gh_app import runtime as gh_app_runtime
@@ -62,9 +61,6 @@ from tbhbdev.gh_app.state import (
     reusable,
     write_file,
 )
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 EXIT_FAILURE = 1
 EXIT_USAGE = 2
@@ -111,15 +107,6 @@ def request_token(env: Env, args: Args, jwt: str) -> Minted:
         raise GhAppError(message) from None
 
 
-def store_token(args: Args, out: Path, minted: Minted) -> None:
-    make_dir(out)
-    write_file(out / HOSTS_FILE, render_hosts(args.app, minted.token))
-    write_file(out / SLUG_FILE, f"{args.app}\n")
-    # Last, so that no reader sees a new expiry beside an old token.
-    expires = 0 if args.fresh else minted.expires_at
-    write_file(out / EXPIRES_FILE, f"{expires}\n")
-
-
 def mint(args: Args, env: Env) -> int:
     owner, name = split_repo(args.repo)
     # A narrowed token has its own directory: `+` can't appear in a repository name.
@@ -152,7 +139,13 @@ def mint(args: Args, env: Env) -> int:
             "signed a JWT and made no request\n"
         )
         return 0
-    store_token(args, out, request_token(env, args, jwt))
+    minted = request_token(env, args, jwt)
+    make_dir(out)
+    write_file(out / HOSTS_FILE, render_hosts(args.app, minted.token))
+    write_file(out / SLUG_FILE, f"{args.app}\n")
+    # Last, so that no reader sees a new expiry beside an old token.
+    expires = 0 if args.fresh else minted.expires_at
+    write_file(out / EXPIRES_FILE, f"{expires}\n")
     sys.stdout.write(f"{out}\n")
     return 0
 
