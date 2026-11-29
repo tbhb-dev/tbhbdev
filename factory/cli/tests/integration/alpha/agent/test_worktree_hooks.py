@@ -51,6 +51,7 @@ REFERENCE_TRANSACTION_HOOK = (
     "branch=refs/heads/agent/example\n"
     "start=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
     "start_ref=''\n"
+    "split=refs/heads/agent/example-split\n"
     "while read -r _old new ref; do\n"
     '  case "$ref" in\n'
     '    "$branch")\n'
@@ -64,6 +65,15 @@ REFERENCE_TRANSACTION_HOOK = (
     "          fi\n"
     "          ;;\n"
     "      esac\n"
+    "      ;;\n"
+    '    "$split")\n'
+    '      case "$new" in *[!0]*) deleting= ;; *) deleting=1 ;; esac\n'
+    '      if [ -z "$start_ref" ] || [ -n "$deleting" ] ||\n'
+    '         git show-ref --verify --quiet "$ref"; then\n'
+    "        printf 'reference-transaction: %s may only be created\\n' "
+    '"$ref" >&2\n'
+    "        exit 1\n"
+    "      fi\n"
     "      ;;\n"
     "    refs/heads/*)\n"
     "      printf 'reference-transaction: %s may only update %s\\n' "
@@ -397,6 +407,56 @@ def test_run_reference_transaction(
     git(path, "branch", "-D", "agent/example")
     assert git(path, "for-each-ref", branch) == ""
     assert git(path, "rev-parse", "point^") == upstream
+
+
+def test_start_ref_run_creates_the_split_ref_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seed, clone = repository(tmp_path)
+    ref = "refs/heads/fix/topic"
+    git(seed, "push", "origin", f"HEAD:{ref}")
+    request = run_request(start_ref=ref, fetch_refs=[ref])
+    path = worktree_checkout.create(clone, "example", request)
+    tool = tmp_path / "bin" / "tbhbdev"
+    tool.parent.mkdir()
+    tool.write_text("#!/bin/sh\nexit 0\n")
+    tool.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tool.parent}:{os.environ['PATH']}")
+    split = "refs/heads/agent/example-split"
+
+    git(path, "branch", "agent/example-split")
+    head = git(path, "rev-parse", "HEAD")
+    assert git(path, "rev-parse", split) == head
+    git(path, "config", "user.name", "Example")
+    git(path, "config", "user.email", "example@example.test")
+    git(path, "config", "commit.gpgsign", "false")
+    git(path, "commit", "--allow-empty", "-qm", "later")
+    for args in (
+        ("update-ref", split, "HEAD"),
+        ("branch", "-D", "agent/example-split"),
+        ("branch", "agent/example-other"),
+    ):
+        result = subprocess.run(
+            ["git", *args], cwd=path, capture_output=True, text=True, check=False
+        )
+        assert result.returncode != 0
+        assert "reference-transaction: refs/heads/agent/example-" in result.stderr
+
+
+def test_run_without_a_start_ref_cannot_create_the_split_ref(
+    tmp_path: Path,
+) -> None:
+    _, clone = repository(tmp_path)
+    path = worktree_checkout.create(clone, "example", run_request())
+    result = subprocess.run(
+        ["git", "branch", "agent/example-split"],
+        cwd=path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode != 0
+    assert "may only be created" in result.stderr
 
 
 def test_hook_lock_covers_nested_directories_and_data(tmp_path: Path) -> None:

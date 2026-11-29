@@ -18,7 +18,7 @@ It logs `REF rewritten OLD -> NEW` on stderr for each rewrite it allows.
 Because the hook cannot see which flag was used, the command-line guard (`guard-gh-poll`) allows only `git push --force-with-lease` to branches other than `main` and `master`, and denies `--force`, `-f`, `--mirror`, `+REF` refspecs and `--force-if-includes` without a lease.
 The installed pre-push hook runs it before prek with the same arguments and input.
 In a run clone, the hook sets `TBHBDEV_RUN_NAME`. By default, the guard accepts only `refs/heads/agent/NAME` as a branch destination.
-For a build with `--start-ref`, the guard accepts only updates to the selected branch at its tip from run preparation. For a rewrite it checks `refs/remotes/REMOTE/fetched/heads/BRANCH`.
+For a build with `--start-ref`, the guard accepts only updates to the selected branch at its tip from run preparation. For a rewrite it checks `refs/remotes/REMOTE/fetched/heads/BRANCH`. It also lets that run create one new branch, `agent/RUN-split`, for a stacked pull request; it refuses a second push, an update, a deletion and any other new branch.
 Nonempty `SKIP` or `PREK_SKIP` refuses the push.
 Install fails when a foreign pre-push hook exists and asks you to move it aside.
 No setting bypasses the guard.
