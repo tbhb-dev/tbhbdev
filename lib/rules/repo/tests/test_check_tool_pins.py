@@ -70,3 +70,51 @@ def test_main_exit_codes(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> 
     tools, extensions = write(tmp_path, {"url": URL, "sha256": "cd" * 32})
     assert checker.main([str(tools), str(extensions)]) == 1
     assert "differs" in capsys.readouterr().out
+
+
+def write_call_sites(tmp_path: Path, mise: str, source: str) -> tuple[Path, Path]:
+    config = tmp_path / "mise.toml"
+    config.write_text(mise)
+    src = tmp_path / "src"
+    src.mkdir()
+    (src / "module.py").write_text(source)
+    return src, config
+
+
+def test_call_sites_accept_pinned_and_allowed_tools(tmp_path: Path) -> None:
+    src, config = write_call_sites(
+        tmp_path,
+        '[tools]\nruff = "1.2.3"\ncocogitto = "7.0.0"\n"aqua:boyter/scc" = "4.1.0"\n',
+        "import shutil\nimport subprocess\n"
+        'subprocess.run(["ruff", "check"])\n'
+        'subprocess.run(("/usr/bin/git", "status"))\n'
+        'shutil.which("cog")\nshutil.which("scc")\n',
+    )
+    assert checker.call_site_errors(src, config) == []
+
+
+def test_call_sites_reject_a_tool_outside_mise_and_the_allow_list(
+    tmp_path: Path,
+) -> None:
+    src, config = write_call_sites(
+        tmp_path,
+        '[tools]\nruff = "1.2.3"\n',
+        'import shutil\nimport subprocess\nsubprocess.run(["jq", "."])\n'
+        'shutil.which("curl")\n',
+    )
+    assert checker.call_site_errors(src, config) == [
+        f"{src / 'module.py'}:3: jq is not pinned in {config} or allowed",
+        f"{src / 'module.py'}:4: curl is not pinned in {config} or allowed",
+    ]
+
+
+def test_main_checks_call_sites_when_given_a_source_directory(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    tools, extensions = write(tmp_path, {"url": URL, "sha256": SHA})
+    src, config = write_call_sites(
+        tmp_path, "[tools]\n", 'import subprocess\nsubprocess.run(["jq"])\n'
+    )
+    args = [str(tools), str(extensions), str(src), str(config)]
+    assert checker.main(args) == 1
+    assert "jq is not pinned" in capsys.readouterr().out
