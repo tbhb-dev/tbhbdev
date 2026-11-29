@@ -124,22 +124,19 @@ class _Sweeper:
     def _inspect_one(self, name: str, entry: dict[str, object] | None) -> None:
         wt = _worktree(entry)
         raw_end = entry.get("ended") if entry is not None else None
-        ended_at = (
-            float(raw_end)
-            if isinstance(raw_end, int | float) and not isinstance(raw_end, bool)
-            else None
-        )
+        ended_at = None
+        if isinstance(raw_end, int | float) and not isinstance(raw_end, bool):
+            ended_at = float(raw_end)
         try:
             d = self.runs_dir
             if _lock_held(d / f"{name}.run.lock") or _group_alive(d / f"{name}.pgid"):
                 self.live.append(wt)
                 return
             ph = (_read_opt(d / f"{name}.phase") or "").strip()
-            idx = bool(entry and entry.get("state") == "running")
             mid = ph not in {"", "ended", "unknown"} and not _read_opt(
                 runfiles.exit_code_path(d, name)
             )
-            if idx or ph == "running" or mid:
+            if (entry and entry.get("state") == "running") or ph == "running" or mid:
                 ended_at = self._mark_ended(name, entry)
             self.ended_runs[name] = EndedRun(wt, ended_at)
         except (Invalid, OSError, ValueError, TypeError, KeyError) as exc:
