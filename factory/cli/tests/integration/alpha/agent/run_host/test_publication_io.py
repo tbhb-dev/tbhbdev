@@ -10,6 +10,7 @@ from unittest.mock import ANY, Mock, call
 import httpx2
 import pytest
 from agent_host_example import (
+    commit,
     constant,
     git,
     make_run,
@@ -433,3 +434,35 @@ def test_origin_contains_recorded_commit(
         lookup.assert_called_once_with(run, f"compare/{commit}...{tip}?per_page=1")
     else:
         lookup.assert_not_called()
+
+
+@pytest.mark.parametrize("landed", [True, False])
+def test_require_commit_checks_the_commit_the_run_pushed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, landed: bool
+) -> None:
+    run = make_run(tmp_path, expect_commit=True)
+    _, clone = repository(tmp_path / "repo")
+    git(clone, "switch", "-c", "agent/example")
+    base = git(clone, "rev-parse", "HEAD").strip()
+    run.files.write("base", base)
+    (clone / "tracked").write_text("build\n")
+    built = commit(clone, "build").strip()
+    run.files.write("head", built)
+    git(clone, "reset", "--hard", base)
+    (clone / "tracked").write_text("fix\n")
+    pushed = commit(clone, "fix").strip()
+    prepared = preparation(run)
+    prepared = dataclasses.replace(
+        prepared, paths=dataclasses.replace(prepared.paths, worktree=str(clone))
+    )
+
+    def contains(_run: state.Run, commit: str) -> bool:
+        return landed and commit == pushed
+
+    monkeypatch.setattr(host_publication, "origin_contains", contains)
+    monkeypatch.setattr(
+        host_publication, "require_pull_request", constant(0), raising=True
+    )
+
+    assert host_publication.require_commit(run, prepared, 0) == (0 if landed else 9)
+    assert run.files.path("head").read_text().strip() == (pushed if landed else built)

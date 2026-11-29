@@ -7,7 +7,7 @@ from pathlib import Path
 import httpx2
 
 from tbhbdev import github_tls
-from tbhbdev.alpha.agent import credentials, review_post
+from tbhbdev.alpha.agent import credentials, push, review_post
 from tbhbdev.alpha.agent.decisions import repo
 from tbhbdev.alpha.agent.run_host import publication_plan, republish
 from tbhbdev.alpha.agent.run_host.state import Prepared, Run, RunInterruptedError
@@ -129,6 +129,17 @@ def require_pull_request(run: Run, prepared: Prepared, branch: str) -> int:
     return NO_PR
 
 
+def checked_out_commit(run: Run, prepared: Prepared, recorded: str) -> str | None:
+    """Return the commit checked out in the run, when it is newer than the record."""
+    try:
+        refs, _ = push.local_refs(Path(prepared.paths.worktree))
+        base = run.files.path("base").read_text().strip()
+    except OSError, ValueError:
+        return None
+    tip = refs.get("HEAD") or refs.get("detached HEAD")
+    return tip if tip not in (None, recorded, base) else None
+
+
 def require_commit(run: Run, prepared: Prepared, rc: int) -> int:
     if rc or not run.request.expect_commit:
         return rc
@@ -137,7 +148,13 @@ def require_commit(run: Run, prepared: Prepared, rc: int) -> int:
             "log", "no new commit: the build required one (--expect-commit)\n"
         )
         return NO_COMMIT
-    published = origin_contains(run, head.read_text().strip())
+    recorded = head.read_text().strip()
+    published = origin_contains(run, recorded)
+    if not published and (pushed := checked_out_commit(run, prepared, recorded)):
+        # The run may have pushed a later commit than the one recorded as head.
+        if landed := origin_contains(run, pushed):
+            run.files.write("head", pushed)
+        published = landed or published
     branch = publication_plan.branch_name(run.files.name, run.request.start_ref)
     if published:
         run.files.write("branch", branch)
