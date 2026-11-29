@@ -87,14 +87,17 @@ def publish(run: Run, workspace: Path, *, save_dirty: bool = True) -> str:
     except Invalid as exc:
         return f"kept local: {exc}"
     except (*FAILURES, GhAppError) as exc:
-        # Subprocess exceptions include the command in their default text.
-        if isinstance(exc, subprocess.CalledProcessError):
-            detail = f"exit status {exc.returncode}"
-        elif isinstance(exc, subprocess.TimeoutExpired):
-            detail = f"timed out after {exc.timeout} seconds"
-        else:
-            detail = str(exc)
+        detail = _error_detail(exc)
         return f"kept local: {failure}: {type(exc).__name__}: {detail}"[:300]
+
+
+def _error_detail(exc: Exception) -> str:
+    """Format an exception without leaking subprocess command arguments."""
+    if isinstance(exc, subprocess.CalledProcessError):
+        return f"exit status {exc.returncode}"
+    if isinstance(exc, subprocess.TimeoutExpired):
+        return f"timed out after {exc.timeout} seconds"
+    return str(exc)
 
 
 def save_checkout(directory: Path, checkout: Path, ref: str) -> str | None:
@@ -156,8 +159,14 @@ def publish_commit(run: Run, directory: Path, ref: str, base: str, tip: str) -> 
     token = credentials.fresh_token(request, account)
     git = partial(push.remote_git, directory, token=token)
     current = git("ls-remote", "--refs", url, remote_ref)
-    if current == f"{tip}\t{remote_ref}":
-        return "nothing to publish"
+    if reason := _remote_skip(
+        directory,
+        base,
+        tip,
+        at_tip=current == f"{tip}\t{remote_ref}",
+        at_start=current == (f"{base}\t{start_ref}" if start_ref else ""),
+    ):
+        return reason
     if start_ref and current != f"{base}\t{start_ref}":
         branch = run.files.path("branch")
         previous, _, current_ref = current.partition("\t")
@@ -197,6 +206,22 @@ def publish_commit(run: Run, directory: Path, ref: str, base: str, tip: str) -> 
     git("push", "--no-follow-tags", "--recurse-submodules=no", "--", url, refspec)
     run.files.write("branch", remote_ref.removeprefix("refs/heads/"))
     return "published"
+
+
+def _remote_skip(
+    directory: Path,
+    base: str,
+    tip: str,
+    *,
+    at_tip: bool,
+    at_start: bool,
+) -> str | None:
+    """Return a skip status when the remote already matches or has no diff."""
+    if at_tip:
+        return "nothing to publish"
+    if at_start and not push.history_git(directory, "diff", "--name-only", base, tip):
+        return "no work to rescue"
+    return None
 
 
 def scan(directory: Path, base: str, tip: str, exclude: list[str]) -> str | None:

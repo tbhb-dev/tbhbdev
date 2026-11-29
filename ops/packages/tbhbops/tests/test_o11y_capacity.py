@@ -187,9 +187,11 @@ def test_capacity_snapshot_age_contract() -> None:
     assert target["range"] is False
     assert target["legendFormat"] == "{{agent_plan_vendor}} / {{agent_account}}"
     assert target["expr"] == (
-        "max by (agent_plan_vendor, agent_account) (" + AGE + "{" + SOURCE + "})"
+        "min by (agent_plan_vendor, agent_account) (" + AGE + "{" + SOURCE + "})"
     )
     assert AGE in panel["description"]
+    assert "min by (" in panel["description"]
+    assert "max by (" not in panel["description"]
     assert DASHBOARD["version"] == 6
     for panel in DASHBOARD["panels"]:
         for target in panel.get("targets", []):
