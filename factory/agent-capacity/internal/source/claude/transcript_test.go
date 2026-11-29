@@ -629,6 +629,13 @@ func TestTranscriptNamedSymlinks(t *testing.T) {
 }
 
 func TestTranscriptDynamicAccountAndCapped(t *testing.T) {
+	const (
+		syntheticPrimaryUUID   = "00000000-0000-4000-8000-000000000001"
+		syntheticSecondaryUUID = "00000000-0000-4000-8000-000000000002"
+		syntheticAccountsTable = `{"` + syntheticPrimaryUUID + `":"claude-primary","` +
+			syntheticSecondaryUUID + `":"claude-secondary"}`
+	)
+
 	configDir := t.TempDir()
 	t.Setenv("CLAUDE_CONFIG_DIR", configDir)
 	t.Setenv("AGENT_CAPACITY_CLAUDE_ACCOUNTS", syntheticAccountsTable)

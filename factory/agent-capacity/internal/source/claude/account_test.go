@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package claude
+package claude_test
 
 import (
 	"os"
@@ -10,6 +10,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/tbhb-dev/tbhbdev/factory/agent-capacity/internal/source/claude"
 )
 
 const (
@@ -33,7 +35,7 @@ func TestResolveAccount(t *testing.T) {
 			0o600,
 		),
 	)
-	assert.Equal(t, "claude-secondary", ResolveAccount())
+	assert.Equal(t, "claude-secondary", claude.ResolveAccount())
 
 	// Unmapped UUID gets unknown.
 	require.NoError(
@@ -44,19 +46,21 @@ func TestResolveAccount(t *testing.T) {
 			0o600,
 		),
 	)
-	assert.Equal(t, "unknown", ResolveAccount())
+	assert.Equal(t, "unknown", claude.ResolveAccount())
 
-	// Missing oauthAccount or empty UUID gets unknown.
-	require.NoError(t, os.WriteFile(filepath.Join(configDir, ".claude.json"), []byte(`{}`), 0o600))
-	assert.Equal(t, "unknown", ResolveAccount())
+	// Missing oauthAccount, missing accountUuid, or empty UUID gets unknown.
+	for _, content := range []string{`{}`, `{"oauthAccount":{}}`, `{"oauthAccount":{"accountUuid":""}}`} {
+		require.NoError(t, os.WriteFile(filepath.Join(configDir, ".claude.json"), []byte(content), 0o600))
+		assert.Equal(t, "unknown", claude.ResolveAccount())
+	}
 
 	// Malformed JSON gets unknown.
 	require.NoError(t, os.WriteFile(filepath.Join(configDir, ".claude.json"), []byte(`{`), 0o600))
-	assert.Equal(t, "unknown", ResolveAccount())
+	assert.Equal(t, "unknown", claude.ResolveAccount())
 
 	// Missing config file gets unknown.
 	require.NoError(t, os.Remove(filepath.Join(configDir, ".claude.json")))
-	assert.Equal(t, "unknown", ResolveAccount())
+	assert.Equal(t, "unknown", claude.ResolveAccount())
 
 	// Fallback to HOME/.claude.json when CLAUDE_CONFIG_DIR is empty.
 	homeDir := t.TempDir()
@@ -70,13 +74,17 @@ func TestResolveAccount(t *testing.T) {
 			0o600,
 		),
 	)
-	assert.Equal(t, "claude-primary", ResolveAccount())
+	assert.Equal(t, "claude-primary", claude.ResolveAccount())
 
 	// Missing or invalid table gets unknown.
 	t.Setenv("AGENT_CAPACITY_CLAUDE_ACCOUNTS", "")
-	assert.Equal(t, "unknown", ResolveAccount())
+	assert.Equal(t, "unknown", claude.ResolveAccount())
 	t.Setenv("AGENT_CAPACITY_CLAUDE_ACCOUNTS", `{`)
-	assert.Equal(t, "unknown", ResolveAccount())
+	assert.Equal(t, "unknown", claude.ResolveAccount())
 	t.Setenv("AGENT_CAPACITY_CLAUDE_ACCOUNTS", `{"`+syntheticPrimaryUUID+`":"bad@alias"}`)
-	assert.Equal(t, "unknown", ResolveAccount())
+	assert.Equal(t, "unknown", claude.ResolveAccount())
+
+	// Unresolvable home directory gets unknown.
+	t.Setenv("HOME", "")
+	assert.Equal(t, "unknown", claude.ResolveAccount())
 }

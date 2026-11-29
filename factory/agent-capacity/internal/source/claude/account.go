@@ -66,7 +66,7 @@ func claudeConfigPath() (string, bool) {
 	}
 
 	home, err := os.UserHomeDir()
-	if err != nil || home == "" {
+	if err != nil {
 		return "", false
 	}
 
