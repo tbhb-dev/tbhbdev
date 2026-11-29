@@ -290,6 +290,29 @@ def test_service_refuses(key: str, value: Json, reason: str) -> None:
     assert str(caught.value) == reason
 
 
+def test_secret_reference_parses_vault_item_field() -> None:
+    assert config.secret_reference("op:\x2f/vault/item/field") == (
+        "vault",
+        "item",
+        "field",
+    )
+
+
+@pytest.mark.parametrize(
+    "reference",
+    [
+        "plain",
+        "http://vault/item/field",
+        "op:\x2f/vault/item",
+        "op:\x2f/vault/item/field/extra",
+        "op:\x2f//item/field",
+    ],
+)
+def test_secret_reference_refuses_other_spellings(reference: str) -> None:
+    with pytest.raises(RefusalError, match=r"^secret reference$"):
+        config.secret_reference(reference)
+
+
 @pytest.mark.parametrize(
     ("key", "value", "reason"),
     [
