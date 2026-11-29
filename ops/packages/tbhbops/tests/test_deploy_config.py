@@ -120,6 +120,25 @@ def test_retained_limit_default_and_override() -> None:
         config.service(model, "o11y")
 
 
+def test_retained_limit_ceiling() -> None:
+    model = document()
+    model["max_retained_mib"] = config.MAX_RETAINED_MIB
+    assert config.service(model, "o11y").max_retained_mib == config.MAX_RETAINED_MIB
+    model["max_retained_mib"] = config.MAX_RETAINED_MIB + 1
+    with pytest.raises(RefusalError, match=r"^retained limit above ceiling$"):
+        config.service(model, "o11y")
+
+
+@pytest.mark.parametrize("value", [-1, 1.5, "512", True, None])
+def test_retained_limit_rejects_negative_and_non_integer(value: Json) -> None:
+    model = document()
+    model["max_retained_mib"] = value
+    with pytest.raises(
+        RefusalError, match=r"^(expected integer|integer below minimum)$"
+    ):
+        config.service(model, "o11y")
+
+
 @pytest.mark.parametrize("value", ["", "Mixed text", "é"])
 def test_text_preserves_string(value: str) -> None:
     assert config.text(value) == value
