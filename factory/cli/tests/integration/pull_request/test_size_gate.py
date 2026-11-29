@@ -223,41 +223,10 @@ def test_only_verified_imports_are_exempt(
     assert counts.failed == ("code" if expected[1] > 400 else None)
 
 
-@pytest.mark.parametrize(
-    ("name", "history", "expected"),
-    [
-        (
-            "source.py",
-            (
-                "parent = 1\n",
-                "main = 1\n",
-                "parent = 1\nmain = 1\nresolution = 1\n",
-                "child = 1\n" * 400,
-            ),
-            sg.SizeCounts(402, 400, 402, 1500, "code"),
-        ),
-        (
-            "config.toml",
-            (
-                'value = """\nparent\n"""\n',
-                'value = """\nmain\n"""\n',
-                'value = """\n=======\nmain\n"""\n',
-                "# child\n" * 1500,
-            ),
-            sg.SizeCounts(0, 400, 1501, 1500, "raw"),
-        ),
-    ],
-    ids=["code-limit", "literal-separator"],
-)
-def test_stacked_count_includes_child_lines_in_a_resolved_conflict(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    name: str,
-    history: tuple[str, str, str, str],
-    expected: sg.SizeCounts,
+def test_stacked_conflict_counts_against_parent(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.chdir(tmp_path)
-    parent, main, resolved, additions = history
 
     def git(*args: str) -> None:
         subprocess.run(["git", *args], capture_output=True, check=True)
@@ -266,28 +235,28 @@ def test_stacked_count_includes_child_lines_in_a_resolved_conflict(
     git("config", "user.name", "test")
     git("config", "user.email", "test@example.invalid")
     git("commit", "-qm", "root", "--allow-empty")
-    source = tmp_path / name
+    source = tmp_path / "source.py"
     git("switch", "-qc", "parent")
-    source.write_text(parent)
-    git("add", name)
+    source.write_text("parent = 1\n")
+    git("add", "source.py")
     git("commit", "-qm", "parent work")
     git("switch", "-q", "main")
-    source.write_text(main)
-    git("add", name)
+    source.write_text("main = 1\n")
+    git("add", "source.py")
     git("commit", "-qm", "main work")
 
     git("switch", "-qc", "child", "parent")
     with pytest.raises(subprocess.CalledProcessError) as conflict:
         git("merge", "--no-edit", "main")
     assert conflict.value.returncode == 1
-    source.write_text(resolved)
-    git("add", name)
+    source.write_text("parent = 1\nmain = 1\n")
+    git("add", "source.py")
     git("commit", "-qm", "merge main")
-    with source.open("a") as out:
-        out.write(additions)
+    source.write_text("parent = 1\nmain = 1\n" + "child = 1\n" * 10)
     git("commit", "-qam", "child work")
 
-    assert sg.size_counts("parent", "HEAD", default_ref="main") == expected
+    with pytest.raises(sg.SizeCountError, match="main conflicts with parent"):
+        sg.size_counts("parent", "HEAD", default_ref="main")
 
 
 @pytest.mark.parametrize(
