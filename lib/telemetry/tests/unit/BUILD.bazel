@@ -15,7 +15,12 @@ repo_files(testonly = False)
 py_test(
     name = "test_dashboard",
     srcs = ["test_dashboard.py"],
-    data = ["//lib/telemetry:agents_live_dashboard"],
+    data = [
+        "//lib/telemetry:agents_live_dashboard",
+        "//ops:loop_health_files",
+        "//ops:loop_runs_dashboard",
+        "//ops:o11y_fixtures",
+    ],
     legacy_create_init = False,
 )
 

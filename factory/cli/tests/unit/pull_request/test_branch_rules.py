@@ -33,10 +33,14 @@ REBASE_LOGIN = "tbhb-dev-renovate[bot]"
         ),
     ],
 )
-def test_rebase_verifies_the_whole_body_before_writing(rewritten: str) -> None:
+def test_rebase_verifies_the_whole_body_before_writing(
+    monkeypatch: pytest.MonkeyPatch, rewritten: str
+) -> None:
+    def tick(_body: str, _line: str) -> str:
+        return rewritten
+
+    monkeypatch.setattr(pr_branch_rules, "tick_rebase_checkbox", tick)
     with pytest.raises(
         SystemExit, match=r"^PR 8: cannot verify a checkbox-only change$"
     ):
-        pr_branch_rules.rebase_body(
-            8, REBASE_BODY, replace_checkbox=lambda _body, _line: rewritten
-        )
+        pr_branch_rules.rebase_body(8, REBASE_BODY)

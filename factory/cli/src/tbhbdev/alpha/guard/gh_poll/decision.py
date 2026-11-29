@@ -6,11 +6,6 @@ import re
 import shlex
 from urllib.parse import parse_qs, urlsplit
 
-from tbhbdev.alpha.guard.gh_options import (
-    API_FIELD_FLAGS,
-    API_VALUE_FLAGS,
-    after_global_options,
-)
 from tbhbdev.alpha.guard.gh_poll.token import (
     REPEATERS,
     UNSET_REASON,
@@ -19,13 +14,18 @@ from tbhbdev.alpha.guard.gh_poll.token import (
     split_string,
     unwrap,
 )
-from tbhbdev.alpha.guard.options import flag_values, split_args
 from tbhbdev.alpha.guard.shell_commands import (
     KEYWORDS,
     BodyScanner,
     inner_script,
     program_of,
 )
+from tbhbdev.guard.gh_options import (
+    API_FIELD_FLAGS,
+    API_VALUE_FLAGS,
+    after_global_options,
+)
+from tbhbdev.guard.options import flag_values, split_args
 
 SELF_MATCHING_PGREP = "pgrep -f"
 
@@ -231,11 +231,6 @@ def self_matching(program: str, words: list[str]) -> bool:
     return full and not any("[" in word for word in args)
 
 
-def inspect(text: str, *, repeated: bool = False) -> tuple[str | None, set[str]]:
-    """The deny reason for a shell command, or None, and the programs it runs."""
-    return scan_commands(text, repeated=repeated)
-
-
 def checked(
     command: list[str], body: str | None, *, repeated: bool = False
 ) -> tuple[str | None, set[str]]:
@@ -246,8 +241,8 @@ def checked(
     return denial(command, body, repeated=repeated)
 
 
-def scan_commands(text: str, *, repeated: bool = False) -> tuple[str | None, set[str]]:
-    """Scan each command of a shell text for a denial.
+def inspect(text: str, *, repeated: bool = False) -> tuple[str | None, set[str]]:
+    """The deny reason for a shell text, or None, and the programs it runs.
 
     Each open loop collects the programs run from its keyword to its
     ``done``; an outer loop also collects its inner loops' programs.

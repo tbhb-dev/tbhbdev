@@ -3,10 +3,7 @@
 """Validate pull request branch actions and their text."""
 
 import re
-from typing import TYPE_CHECKING, cast
-
-if TYPE_CHECKING:
-    from collections.abc import Callable
+from typing import cast
 
 DRIVER_APP_AUTHOR = "app/tbhb-dev-agent-pull-requests"
 
@@ -31,12 +28,7 @@ def tick_rebase_checkbox(body: str, line: str) -> str:
     return body.replace(line, line.replace(REBASE_UNCHECKED, REBASE_CHECKED, 1))
 
 
-def rebase_body(
-    number: int,
-    body: str,
-    *,
-    replace_checkbox: Callable[[str, str], str] = tick_rebase_checkbox,
-) -> str | None:
+def rebase_body(number: int, body: str) -> str | None:
     """Check the marker and verify the rewritten body, including line endings.
 
     Raises:
@@ -60,7 +52,7 @@ def rebase_body(
     if not box.startswith(REBASE_UNCHECKED):
         msg = f"PR {number}: malformed Renovate rebase checkbox line"
         raise SystemExit(msg)
-    updated = replace_checkbox(body, line)
+    updated = tick_rebase_checkbox(body, line)
     # The prefix through the changed line and the suffix cover the entire body.
     prefix = (
         "".join(lines[:index]) + indent + REBASE_CHECKED + box[len(REBASE_UNCHECKED) :]

@@ -299,16 +299,18 @@ def test_capacity_inventory_nan_unknown() -> None:
         + ") * NaN)"
     )
     assert all(fallback in t["expr"] for t in PANELS[110]["targets"][1:])
+    unknown = {"text": "unknown"}
+    nan = {"type": "special", "options": {"match": "nan", "result": unknown}}
+    # A reset time of 0 makes "reset - now" about -1.8e9 seconds.
+    zero_reset = {
+        "type": "range",
+        "options": {"from": -1e12, "to": -1e9, "result": unknown},
+    }
     for override in PANELS[110]["fieldConfig"]["overrides"]:
-        assert {
-            "id": "mappings",
-            "value": [
-                {
-                    "type": "special",
-                    "options": {"match": "nan", "result": {"text": "unknown"}},
-                }
-            ],
-        } in override["properties"]
+        extra = (
+            [zero_reset] if override["matcher"]["options"] == "Time to reset" else []
+        )
+        assert {"id": "mappings", "value": [nan, *extra]} in override["properties"]
 
 
 def check_promtool(
@@ -519,3 +521,22 @@ class TestCapacitySeriesHaveOsUserLabel:
         ]
         promoted = limits["promote_otel_resource_attributes"].split(",")
         assert [name.strip() for name in promoted] == ["host.name", "os.user"]
+
+
+def test_capacity_projection_rules_provisioned() -> None:
+    group = next(g for g in RULES["groups"] if g["name"] == "agent-capacity-projection")
+    assert (group["folder"], group["interval"], group["orgId"]) == ("o11y", "3m", 1)
+    assert [r["uid"] for r in group["rules"]] == [
+        "ac-proj-reset-hours",
+        "ac-proj-full-3h",
+        "ac-proj-full-6h",
+        "ac-projection-6h",
+    ]
+    assert [r["record"]["metric"] for r in group["rules"][:3]] == [
+        "agent_capacity:window_hours_to_reset",
+        "agent_capacity:window_projected_hours_to_full:3h",
+        "agent_capacity:window_projected_hours_to_full:6h",
+    ]
+    records = [r["record"] for r in group["rules"][:3]]
+    assert [rec["targetDatasourceUid"] for rec in records] == ["mimir"] * 3
+    assert all("target_datasource_uid" not in rec for rec in records)

@@ -14,6 +14,7 @@ from tbhbops.deploy.protocol import Json, mapping, relative, require, strings
 MAX_PORT = 65535
 MAX_MODE = 0o777
 MODE_LIMIT = MAX_MODE + 1
+MAX_RETAINED_MIB = 102400
 REF_COMPONENTS = 3
 SERVICE = re.compile(r"[a-z][a-z0-9-]{0,31}")
 NAME = re.compile(r"[A-Za-z0-9_.-]+")
@@ -215,6 +216,8 @@ def service(value: Json, name: str) -> Service:
     secrets = tuple(secret(row, root) for row in rows(model["secrets"]))
     require(len({s.name for s in secrets}) == len(secrets), "duplicate secret name")
     require(len({s.target for s in secrets}) == len(secrets), "duplicate secret target")
+    retained = integer(model.get("max_retained_mib", 512), 1)
+    require(retained <= MAX_RETAINED_MIB, "retained limit above ceiling")
     return Service(
         name,
         root,
@@ -232,7 +235,7 @@ def service(value: Json, name: str) -> Service:
         secrets,
         tuple(repository(image) for image in strings(model["images"])),
         tuple(ro_bind(path, root) for path in strings(model["ro_binds"])),
-        integer(model.get("max_retained_mib", 512), 1),
+        retained,
     )
 
 

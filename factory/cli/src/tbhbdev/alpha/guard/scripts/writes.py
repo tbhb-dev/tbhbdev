@@ -10,8 +10,6 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, override
 
-from tbhbdev.alpha.guard.options import flag_values, split_args
-from tbhbdev.alpha.guard.payload import command_of
 from tbhbdev.alpha.guard.scripts.paths import Place, normalize
 from tbhbdev.alpha.guard.shell_commands import (
     BodyScanner,
@@ -19,6 +17,8 @@ from tbhbdev.alpha.guard.shell_commands import (
     program_of,
     skip_prefix,
 )
+from tbhbdev.guard.options import flag_values, split_args
+from tbhbdev.guard.payload import command_of
 from tbhbdev.identity.antigravity.payload import agy_edit_path, agy_tool
 
 if TYPE_CHECKING:

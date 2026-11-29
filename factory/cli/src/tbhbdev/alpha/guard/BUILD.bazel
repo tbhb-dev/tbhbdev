@@ -27,24 +27,10 @@ cli_py_library(
     imports = ["../../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        ":payload",
         ":shell_commands",
+        "//factory/cli/src/tbhbdev/guard:payload",
         "//factory/cli/src/tbhbdev/repo:location",
     ],
-)
-
-cli_py_library(
-    name = "gh_options",
-    srcs = ["gh_options.py"],
-    imports = ["../../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-)
-
-cli_py_library(
-    name = "git_command",
-    srcs = ["git_command.py"],
-    imports = ["../../.."],
-    visibility = ["//factory/cli:__subpackages__"],
 )
 
 cli_py_library(
@@ -53,8 +39,8 @@ cli_py_library(
     imports = ["../../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        ":git_command",
         ":shell_commands",
+        "//factory/cli/src/tbhbdev/guard:git_command",
     ],
 )
 
@@ -67,20 +53,12 @@ cli_py_library(
 )
 
 cli_py_library(
-    name = "payload",
-    srcs = ["payload.py"],
-    imports = ["../../.."],
-    pyi_deps = ["//factory/cli/src/tbhbdev/repo:location"],
-    visibility = ["//factory/cli:__subpackages__"],
-)
-
-cli_py_library(
     name = "sendmessage_clock",
     srcs = ["sendmessage_clock.py"],
     imports = ["../../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        ":payload",
+        "//factory/cli/src/tbhbdev/guard:payload",
         "//factory/cli/src/tbhbdev/repo:location",
     ],
 )
@@ -111,16 +89,9 @@ cli_py_library(
     pyi_deps = ["//factory/cli/src/tbhbdev/repo:location"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        ":git_command",
         ":shell_commands",
+        "//factory/cli/src/tbhbdev/guard:git_command",
     ],
-)
-
-cli_py_library(
-    name = "options",
-    srcs = ["options.py"],
-    imports = ["../../.."],
-    visibility = ["//factory/cli:__subpackages__"],
 )
 
 filegroup(

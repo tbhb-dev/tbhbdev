@@ -104,6 +104,7 @@ filegroup(
         "//factory/cli/src/tbhbdev/bazel:package_files",
         "//factory/cli/src/tbhbdev/build_launch:package_files",
         "//factory/cli/src/tbhbdev/gh_app:package_files",
+        "//factory/cli/src/tbhbdev/guard:package_files",
         "//factory/cli/src/tbhbdev/identity:package_files",
         "//factory/cli/src/tbhbdev/install:package_files",
         "//factory/cli/src/tbhbdev/merge:package_files",
@@ -113,6 +114,7 @@ filegroup(
         "//factory/cli/src/tbhbdev/repo:package_files",
         "//factory/cli/src/tbhbdev/review:package_files",
         "//factory/cli/src/tbhbdev/run_end:package_files",
+        "//factory/cli/src/tbhbdev/run_telemetry:package_files",
         "//factory/cli/src/tbhbdev/session_archive:package_files",
     ],
     visibility = ["//factory/cli/tests:__pkg__"],
@@ -139,7 +141,10 @@ filegroup(
 filegroup(
     name = "agent_docs",
     srcs = glob(["docs/reference/alpha/**"]),
-    visibility = ["//factory/cli/tests:__pkg__"],
+    visibility = [
+        "//factory/cli/tests:__pkg__",
+        "//factory/cli/tests/integration/monorepo:__pkg__",
+    ],
 )
 
 CLI_CHECK_INPUTS = [

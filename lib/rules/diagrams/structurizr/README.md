@@ -29,7 +29,7 @@ structurizr_workspace(
 
 Run `bazel run :architecture` to update committed exports and `bazel test :architecture_test` to check validation, inspection, and freshness. `:architecture.renders` contains JSON, PlantUML text, SVG and PNG exports.
 
-The pinned tools render with a headless Java runtime and Smetana. They use the four IBM Plex Sans faces bundled in `fonts/` under the SIL Open Font License 1.1. On Linux, a generated font configuration lists only the bundled font directory and a scratch cache, and rendering requires `libfontconfig` and `libfreetype`. On macOS the JVM uses its native font manager. The renderer checks each bundled TrueType file through the JVM’s fontconfig mappings or registration on Linux and through registration on macOS. Each SVG must specify IBM Plex Sans. The stubbed JVM test exercises those checks on both paths.
+The pinned tools render with a headless Java runtime and Smetana. They use the four IBM Plex Sans faces bundled in `third_party/fonts/` under the SIL Open Font License 1.1. On Linux, a generated font configuration lists only the bundled font directory and a scratch cache, and rendering requires `libfontconfig` and `libfreetype`. On macOS the JVM uses its native font manager. The renderer checks each bundled TrueType file through the JVM’s fontconfig mappings or registration on Linux and through registration on macOS. Each SVG must specify IBM Plex Sans. The stubbed JVM test exercises those checks on both paths.
 
 The freshness test compares JSON and SVG bytes. The PNG test compares bytes on Linux x86_64, where the update target writes PNGs. Missing and orphan SVGs and PNGs fail on every platform. The Java virtual machine uses Coordinated Universal Time (UTC) and the en_US.UTF-8 locale.
 

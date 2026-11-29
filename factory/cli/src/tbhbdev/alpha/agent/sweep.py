@@ -18,7 +18,7 @@ from tbhbdev import userconfig
 from tbhbdev.alpha.agent import bazel_servers, process_group, push, runfiles, settings
 from tbhbdev.alpha.agent.decisions import run_state, runfiles_names
 from tbhbdev.alpha.agent.model import DEFAULT_BAZEL_BASE_MIN_AGE_DAYS, NAME, Invalid
-from tbhbdev.alpha.agent.run_host import bazel_cache
+from tbhbdev.alpha.agent.run_host import bazel_cache, record_export
 from tbhbdev.alpha.agent.worktree_git import GIT_OVERRIDES
 
 if TYPE_CHECKING:
@@ -114,7 +114,8 @@ class _Sweeper:
         f.write("exit_code", f"{rc}\n")
         if entry is not None:
             end = {"state": "ended", "ended": now, "exit_code": rc}
-            runfiles.append(self.runs_dir, {**entry, **end, "end_reason": END_REASON})
+            record = {**entry, **end, "end_reason": END_REASON}
+            record_export.append_ended(self.runs_dir, settings.otel_endpoint(), record)
         return now
 
     def _inspect_one(self, name: str, entry: dict[str, object] | None) -> None:

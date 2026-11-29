@@ -5,7 +5,7 @@
 import json
 
 from tbhbdev.alpha.guard.gh_pr.decision import approval_message, repository_message
-from tbhbdev.alpha.guard.payload import command_of, decision
+from tbhbdev.guard.payload import command_of, decision
 from tbhbdev.repo.location import hook_cwd, in_tbhb_dev, read_hook_stdin
 
 
@@ -18,12 +18,15 @@ def main() -> int:
             message = approval_message(text)
         except Exception:  # noqa: BLE001 -- still run the repository guard
             message = None
+        if not message:
+            message = repository_message(
+                text, in_repository=in_tbhb_dev(hook_cwd(data))
+            )
         if message:
-            print(json.dumps(decision(message, antigravity=antigravity)))
-            return 0
-        message = repository_message(text, in_repository=in_tbhb_dev(hook_cwd(data)))
-        if message:
-            print(json.dumps(decision(message, antigravity=antigravity)))
+            denial = decision(
+                message, rule="unnamed", tool="Bash", antigravity=antigravity
+            )
+            print(json.dumps(denial))
     except Exception:  # noqa: BLE001  # fail open on any crash
         return 0
     return 0

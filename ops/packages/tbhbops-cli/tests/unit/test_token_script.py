@@ -307,31 +307,6 @@ def test_a_script_for_an_ordinary_host_creates_only_its_own_vaults() -> None:
     assert names.group(1) == "host-0-shared host-ex-lab1"
 
 
-def test_a_vault_name_with_a_space_is_quoted_in_the_vault_loop() -> None:
-    text = token_script.commands(
-        "srv",
-        ("a b",),
-        ("a b",),
-        (),
-        WHEN,
-        account=ACCOUNT,
-        ops_hosts=(),
-        dry_run=False,
-    )
-    assert "for name in host-0-shared 'host-a b'; do\n" in text
-    dry = token_script.commands(
-        "srv",
-        ("a b",),
-        ("a b",),
-        (),
-        WHEN,
-        account=ACCOUNT,
-        ops_hosts=(),
-        dry_run=True,
-    )
-    assert printed(dry).count(f"op vault create --account {ACCOUNT} 'host-a b'\n") == 1
-
-
 SESSION_NAME = "ops-session:ex-ctl1:20261108T142100Z"
 
 

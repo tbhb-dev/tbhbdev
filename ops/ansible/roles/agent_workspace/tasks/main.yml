@@ -69,7 +69,7 @@
         loop_var: agent_workspace_repo
       when:
         - agent_workspace_repo.workspace | default(true) | bool
-        - agent_workspace_private_clones or (agent_workspace_repo.public | default(false) | bool)
+        - agent_workspace_private_clones or (agent_workspace_repo.anonymous | default(false) | bool)
 
     - name: Provide the repository's uv pin through mise
       ansible.builtin.command:

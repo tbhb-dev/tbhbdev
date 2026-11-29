@@ -74,6 +74,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/alpha/agent/run_host:bazel_cache",
         "//factory/cli/tests:agent_cli_example",
         "//factory/cli/tests:conftest",
+        "@cli_pip//httpx2",
         "@cli_pip//pytest",
     ],
 )

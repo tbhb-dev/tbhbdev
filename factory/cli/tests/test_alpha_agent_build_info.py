@@ -52,6 +52,20 @@ def test_tools_commit(
     assert build_info.tools_commit() == expected["tools_commit"]
 
 
+def test_tools_commit_installed_under_unrelated_repository(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / ".git").mkdir()
+    installed = (
+        tmp_path / ".venv/lib/python3.15/site-packages/tbhbdev/alpha/agent"
+    ) / "build_info.py"
+    monkeypatch.setattr(build_info, "SOURCE", installed)
+    git = Mock(return_value="c" * 40 + "\n")
+    monkeypatch.setattr(subprocess, "check_output", git)
+    assert build_info.tools_commit() == "unknown"
+    git.assert_not_called()
+
+
 @pytest.mark.parametrize(
     "error",
     [OSError(), subprocess.SubprocessError(), subprocess.TimeoutExpired("git", 5)],

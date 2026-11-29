@@ -1,0 +1,279 @@
+{
+  "uid": "o11y-agents-loop-runs",
+  "title": "Loop runs",
+  "tags": [
+    "o11y",
+    "agents"
+  ],
+  "description": "Loop runs and why a run ended. The Runs table links to a drill-down of the picked run. Panels that read span metrics show no data until their issue lands; each says which.",
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "5m",
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "host",
+        "label": "Host (tbhb.agent.host)",
+        "type": "query",
+        "datasource": {
+          "type": "tempo",
+          "uid": "tempo"
+        },
+        "query": {
+          "type": 1,
+          "label": "tbhb.agent.host",
+          "refId": "TempoDatasourceVariableQueryEditor-VariableQuery"
+        },
+        "refresh": 2,
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".*",
+        "current": {
+          "selected": true,
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        }
+      },
+      {
+        "name": "repo",
+        "label": "Repo (regex)",
+        "type": "textbox",
+        "query": ".*",
+        "description": "Regex over tbhb.repo; spans without it always match."
+      },
+      {
+        "name": "runId",
+        "label": "Run (tbhb.run.id)",
+        "type": "textbox",
+        "query": "",
+        "description": "Click a run in the table, or paste a run ID."
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "table",
+      "title": "Runs",
+      "description": "Launch spans in the range, newest first. Click a run to read why it ended below.",
+      "datasource": {
+        "type": "tempo",
+        "uid": "tempo"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "tempo",
+            "uid": "tempo"
+          },
+          "queryType": "traceql",
+          "query": "{ name =~ \"tbhbdev alpha agent (exec|launch)\" && span.tbhb.agent.host =~ \"${host:pipe}\" && (span.tbhb.repo =~ \"${repo}\" || span.tbhb.repo = nil) } | select(duration, span.tbhb.agent.host, span.tbhb.agent.harness, span.tbhb.agent.model, span.tbhb.agent.profile, span.tbhb.agent.outcome, span.tbhb.run.id)",
+          "limit": 50,
+          "tableType": "traces"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".*run\\.id$"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Why did this run end",
+                    "url": "/d/o11y-agents-loop-runs/loop-runs?${__url_time_range}&${host:queryparam}&${repo:queryparam}&var-runId=${__value.raw}"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Runs by outcome",
+      "description": "Launch spans per interval by tbhb.agent.outcome.",
+      "datasource": {
+        "type": "tempo",
+        "uid": "tempo"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 10,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "tempo",
+            "uid": "tempo"
+          },
+          "queryType": "traceql",
+          "query": "{ name =~ \"tbhbdev alpha agent (exec|launch)\" && span.tbhb.agent.host =~ \"${host:pipe}\" && (span.tbhb.repo =~ \"${repo}\" || span.tbhb.repo = nil) } | count_over_time() by (span.tbhb.agent.outcome)"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "table",
+      "title": "Why did run $runId end",
+      "description": "Every span of the picked run with its status, exit code, error type and outcome. The finished and refusal reason columns fill once runs record them.",
+      "datasource": {
+        "type": "tempo",
+        "uid": "tempo"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 18,
+        "w": 24,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "tempo",
+            "uid": "tempo"
+          },
+          "queryType": "traceql",
+          "query": "{ span.tbhb.run.id = \"$runId\" } | select(status, statusMessage, duration, span.tbhb.agent.outcome, span.process.exit.code, span.error.type, span.tbhb.run.finished_reason, span.tbhb.run.refusal_reason)",
+          "limit": 50,
+          "tableType": "spans"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Runs by role",
+      "description": "Shows no data until the issue that makes loop runs carry tbhb.run.role lands. Span metrics count calls by tbhb_run_role.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 27,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mimir"
+          },
+          "expr": "sum by (tbhb_run_role) (rate(traces_spanmetrics_calls_total{tbhb_run_role!=\"\"}[$__rate_interval]))",
+          "legendFormat": "__auto"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Loop step p95 duration",
+      "description": "Shows no data until the issue that makes the loop emit tbhb.loop.step spans lands. Span metrics latency by tbhb_loop_step.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 27,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mimir"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le, tbhb_loop_step) (rate(traces_spanmetrics_latency_bucket{tbhb_loop_step!=\"\"}[$__rate_interval])))",
+          "legendFormat": "__auto"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Faults by type",
+      "description": "Shows no data until the issue that makes the loop record tbhb.fault.type lands. Span metrics calls by tbhb_fault_type.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 35,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mimir"
+          },
+          "expr": "sum by (tbhb_fault_type) (increase(traces_spanmetrics_calls_total{tbhb_fault_type!=\"\"}[$__rate_interval]))",
+          "legendFormat": "__auto"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Pipeline results",
+      "description": "Shows no data until the issue that makes the loop record cicd.pipeline.result lands. Span metrics calls by cicd_pipeline_result.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 35,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mimir"
+          },
+          "expr": "sum by (cicd_pipeline_result) (increase(traces_spanmetrics_calls_total{cicd_pipeline_result!=\"\"}[$__rate_interval]))",
+          "legendFormat": "__auto"
+        }
+      ]
+    }
+  ]
+}

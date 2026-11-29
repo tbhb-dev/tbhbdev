@@ -120,9 +120,7 @@ def _structured(key: str, item: Json, model: dict[str, Json], allowed: Service) 
         model_fields.plain(key, item)
 
 
-def _service(
-    name: str, value: Json, model: dict[str, Json], allowed: Service
-) -> list[mounts.Source]:
+def _service(name: str, value: Json, model: dict[str, Json], allowed: Service) -> None:
     service = mapping(value, SERVICE_KEYS)
     image = re.fullmatch(
         r"([^@]+?)(?::[A-Za-z0-9_][A-Za-z0-9_.-]*)?@sha256:[0-9a-f]{64}",
@@ -135,10 +133,9 @@ def _service(
         image,
     ).group(1)
     require(repository(repo) in allowed.images, "unlisted image repository")
-    paths: list[mounts.Source] = []
     for key, item in service.items():
         if key in {"env_file", "volumes"}:
-            paths.extend(mounts.service_sources(key, item, model))
+            mounts.check_service_sources(key, item, model)
         else:
             _structured(key, item, model, allowed)
     model_fields.required_limits(service)
@@ -154,7 +151,6 @@ def _service(
     for host in strings(service.get("extra_hosts", [])):
         require("=" in host and bool(host.partition("=")[0]), "extra host")
         ipaddress.ip_address(host.split("=", 1)[1])
-    return paths
 
 
 def _network(key: str, network: dict[str, Json], allowed: Service) -> None:
@@ -184,7 +180,7 @@ def _named(model: dict[str, Json], allowed: Service) -> None:
                 _network(key, resource, allowed)
 
 
-def validate(value: Json, allowed: Service) -> tuple[mounts.Source, ...]:
+def validate(value: Json, allowed: Service) -> None:
     result = mapping(value)
     require(
         all(
@@ -197,9 +193,7 @@ def validate(value: Json, allowed: Service) -> tuple[mounts.Source, ...]:
     require(result.get("name") == allowed.name, "project name")
     services = mapping(result.get("services"))
     require(bool(services), "empty services")
-    paths = []
     for name, entry in services.items():
-        paths.extend(_service(name, entry, result, allowed))
+        _service(name, entry, result, allowed)
     _named(result, allowed)
-    paths.extend(mounts.file_sources(result))
-    return tuple(paths)
+    mounts.check_file_sources(result)

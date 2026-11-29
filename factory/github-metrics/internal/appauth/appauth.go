@@ -248,7 +248,7 @@ func (s *Source) fetch(ctx context.Context) (string, error) {
 		return s.failure(ctx, "sign", 0)
 	}
 
-	const requestBody = `{"permissions":{"metadata":"read","pull_requests":"read"}}`
+	const requestBody = `{"permissions":{"actions":"read","metadata":"read","pull_requests":"read"}}`
 
 	req, err := http.NewRequestWithContext(
 		ctx,

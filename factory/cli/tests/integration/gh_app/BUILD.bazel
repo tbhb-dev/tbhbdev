@@ -113,7 +113,6 @@ cli_py_test(
     deps = [
         ":conftest",
         ":fakes",
-        "//factory/cli/src/tbhbdev/gh_app:args",
         "//factory/cli/src/tbhbdev/gh_app:state",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",

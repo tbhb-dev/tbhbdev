@@ -8,7 +8,6 @@ from typing import TYPE_CHECKING
 import httpx2
 
 from tbhbdev import github_tls
-from tbhbdev.gh_app.args import split_repo
 from tbhbdev.gh_app.runtime import GhAppError
 from tbhbdev.gh_app.signing import sign_in_memory
 
@@ -43,7 +42,7 @@ class Minted:
 def lookup_paths(repo: str) -> list[str]:
     if "/" not in repo:
         return [f"/orgs/{repo}/installation"]
-    owner, _ = split_repo(repo)
+    owner = repo.partition("/")[0]
     return [f"/repos/{repo}/installation", f"/orgs/{owner}/installation"]
 
 
@@ -53,7 +52,7 @@ def token_body(
     all_repos: bool,
     permissions: Mapping[str, str] | tuple[tuple[str, str], ...] = (),
 ) -> Json:
-    body: Json = {} if all_repos else {"repositories": [split_repo(repo)[1]]}
+    body: Json = {} if all_repos else {"repositories": [repo.partition("/")[2]]}
     if permissions:
         body["permissions"] = dict(permissions)
     return body

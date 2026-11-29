@@ -7,7 +7,7 @@ import re
 from contextlib import suppress
 from datetime import UTC, datetime
 
-from tbhbdev.alpha.guard.payload import decision
+from tbhbdev.guard.payload import decision
 from tbhbdev.repo.location import read_hook_stdin
 
 LIMIT_MIN = 5
@@ -45,5 +45,9 @@ def main(*, now: datetime | None = None) -> int:
     now = now or datetime.now(UTC)
     reason = verdict(message, now)
     if reason:
-        print(json.dumps(decision(reason, antigravity=False)))
+        print(
+            json.dumps(
+                decision(reason, rule="unnamed", tool="SendMessage", antigravity=False)
+            )
+        )
     return 0

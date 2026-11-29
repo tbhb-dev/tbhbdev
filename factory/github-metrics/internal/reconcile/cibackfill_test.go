@@ -231,3 +231,53 @@ func parseCILogs(t *testing.T, logs string) map[string][]map[string]any {
 
 	return entries
 }
+
+// TestCIBackfillKeepsBasePath checks that every request, including the ones
+// for the repository and the jobs, stays under the API base path.
+func TestCIBackfillKeepsBasePath(t *testing.T) {
+	t.Parallel()
+
+	const prefix = "/api/v3"
+
+	var (
+		logs  bytes.Buffer
+		calls atomic.Int32
+	)
+
+	inner := history(t, "success", &calls)
+	server := httptest.NewTLSServer(http.HandlerFunc(func(resp http.ResponseWriter, req *http.Request) {
+		if !strings.HasPrefix(req.URL.Path, prefix+"/repos/") {
+			t.Errorf("path = %s, want the %s prefix", req.URL.Path, prefix)
+			resp.WriteHeader(http.StatusNotFound)
+
+			return
+		}
+
+		inner(resp, req)
+	}))
+
+	defer server.Close()
+
+	client, err := ghclient.New(
+		server.URL+prefix+"/",
+		server.Client(),
+		budget.New(),
+		fakeTokens{},
+		ghclient.NewETags(),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	claims := ledger{claims: map[string]bool{"2\x00ci_job": true}, err: nil}
+
+	ci.BackfillCI(
+		t.Context(),
+		client,
+		claims,
+		slog.New(slog.NewJSONHandler(&logs, nil)),
+		ci.CIConfig{Repository: listedRepo, Days: 7},
+		time.Date(2000, time.January, 1, 1, 0, 0, 0, time.UTC),
+	)
+	checkLogs(t, "success", calls.Load(), claims, logs.String())
+}

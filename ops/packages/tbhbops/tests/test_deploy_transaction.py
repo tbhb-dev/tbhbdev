@@ -40,8 +40,7 @@ class FakeEngine(Engine):
         self.calls.append("remove")
 
     @override
-    def up(self, release: str, *, recreate: bool) -> None:
-        assert recreate
+    def up(self, release: str) -> None:
         self.calls.append("up " + release)
         if self.fail_up:
             raise CommandError
@@ -415,7 +414,7 @@ def test_restored_recovery_retains_journal_after_failed_up(
         pytest.raises(RefusalError, match=r"^recovery still pending$"),
     ):
         transaction.recover()
-    up.assert_called_once_with("b" * 40, recreate=True)
+    up.assert_called_once_with("b" * 40)
     assert transaction.journal() is not None
 
 

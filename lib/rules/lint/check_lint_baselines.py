@@ -26,6 +26,7 @@ type TomlDocument = dict[str, object]
 
 MODULE_LIMIT = "max-module-lines"
 TEST_LIMIT = "max-test-lines"
+IGNORED_DRAFT = ".github/PULL_REQUEST_DRAFT.md"
 CONFIG_PATH = re.compile(r"factory/[^/]+/(pyproject\.toml|go-lint-baselines\.toml)")
 NOQA = re.compile(r"#\s*(?:(?:ruff|flake8):\s*)?noqa\b(?::\s*(.*))?", re.IGNORECASE)
 CODES = re.compile(r"[A-Z]+\d+(?:[\s,]+[A-Z]+\d+)*", re.IGNORECASE)
@@ -224,11 +225,26 @@ def read_configs(root: Path, revision: str) -> dict[str, Ceilings]:
     return configs
 
 
+def added_draft(root: Path, base: str, head: str) -> list[str]:
+    added = git_output(
+        root,
+        "diff",
+        "--name-only",
+        "--diff-filter=A",
+        "-z",
+        base,
+        head,
+        "--",
+        IGNORED_DRAFT,
+    )
+    return [f"{IGNORED_DRAFT}: ignored draft file added"] if added else []
+
+
 def check(root: Path, base: str, head: str) -> list[str]:
     base = git_output(root, "merge-base", "--", base, head).decode().strip()
     old_configs = read_configs(root, base)
     configs = read_configs(root, head)
-    errors = []
+    errors = added_draft(root, base, head)
     for config in sorted(old_configs.keys() | configs.keys()):
         if config not in configs:
             errors.append(f"{config}: missing from {head}")

@@ -15,7 +15,7 @@ dependencies = [
   "referencing==0.37.0",
   "pyyaml==6.0.4",
   "reuse[charset-normalizer]==6.3.0",
-  "tomlkit==0.15.2",
+  "tomlkit==0.15.3",
 ]
 
 [tool.uv]

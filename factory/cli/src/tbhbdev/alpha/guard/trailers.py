@@ -5,8 +5,8 @@
 import re
 from typing import TYPE_CHECKING
 
-from tbhbdev.alpha.guard.git_command import subcommand
 from tbhbdev.alpha.guard.shell_commands import program_of, simple_commands
+from tbhbdev.guard.git_command import subcommand
 
 if TYPE_CHECKING:
     from tbhbdev.repo.location import Json

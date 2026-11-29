@@ -87,17 +87,14 @@ def publish(run: Run, workspace: Path, *, save_dirty: bool = True) -> str:
     except Invalid as exc:
         return f"kept local: {exc}"
     except (*FAILURES, GhAppError) as exc:
-        detail = _error_detail(exc)
+        # Never format subprocess errors with str(): it would leak command arguments.
+        if isinstance(exc, subprocess.CalledProcessError):
+            detail = f"exit status {exc.returncode}"
+        elif isinstance(exc, subprocess.TimeoutExpired):
+            detail = f"timed out after {exc.timeout} seconds"
+        else:
+            detail = str(exc)
         return f"kept local: {failure}: {type(exc).__name__}: {detail}"[:300]
-
-
-def _error_detail(exc: Exception) -> str:
-    """Format an exception without leaking subprocess command arguments."""
-    if isinstance(exc, subprocess.CalledProcessError):
-        return f"exit status {exc.returncode}"
-    if isinstance(exc, subprocess.TimeoutExpired):
-        return f"timed out after {exc.timeout} seconds"
-    return str(exc)
 
 
 def save_checkout(directory: Path, checkout: Path, ref: str) -> str | None:

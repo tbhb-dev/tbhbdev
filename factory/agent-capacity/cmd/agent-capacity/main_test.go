@@ -10,6 +10,8 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -39,6 +41,7 @@ const (
 	extraArgument    = "extra"
 	invalidCommand   = "invalid command"
 	invalidInterval  = "--interval=invalid"
+	zeroInterval     = "--interval=0"
 	testAccount      = "work_2-a"
 	codexSource      = "codex_rollout"
 	readClass        = "read"
@@ -60,6 +63,11 @@ func TestProcess(t *testing.T) {
 	executable, err := os.Executable()
 	require.NoError(t, err)
 
+	sink := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, _ *http.Request) {
+		response.WriteHeader(http.StatusOK)
+	}))
+	t.Cleanup(sink.Close)
+
 	for _, testCase := range []struct {
 		output  string
 		message string
@@ -77,6 +85,7 @@ func TestProcess(t *testing.T) {
 			os.Environ(),
 			processTest+"=1",
 			"OTEL_EXPORTER_OTLP_METRICS_PROTOCOL=unknown",
+			"OTEL_EXPORTER_OTLP_LOGS_ENDPOINT="+sink.URL,
 			"AGENT_CAPACITY_SPOOL_DIR="+t.TempDir(),
 		)
 
@@ -119,7 +128,7 @@ func TestParseInterval(t *testing.T) {
 		nil,
 		{versionCommand},
 		{serveCommand, invalidInterval},
-		{serveCommand, "--interval=0"},
+		{serveCommand, zeroInterval},
 		{serveCommand, "--interval=-1ns"},
 		{serveCommand, extraArgument},
 		{serveCommand, "--endpoint=unused"},
@@ -367,7 +376,7 @@ func runCases() []runCase {
 			output:      "",
 		},
 		{
-			args:        []string{serveCommand, "--interval=0"},
+			args:        []string{serveCommand, zeroInterval},
 			setupErr:    false,
 			meterErr:    false,
 			shutdownErr: false,

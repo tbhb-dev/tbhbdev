@@ -14,6 +14,10 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
+DELETION = (
+    "deletion refused; this run may only update its start ref or create its split ref"
+)
+
 
 @pytest.mark.parametrize(
     "case",
@@ -24,7 +28,7 @@ if TYPE_CHECKING:
             "fix/topic",
             "0a",
             0,
-            "deletion refused; this run may only update its start ref",
+            DELETION,
         ),
         ("fix/topic", "b0", 0, "the start ref must already exist; push refused"),
         ("fix/topic", "ba", 1, ""),
@@ -132,6 +136,44 @@ def test_recorded_tip_is_not_accepted_for_another_ref(
     row = ("c" * 40, "refs/heads/agent/example", "b" * 40)
     assert pg.ref_problems("origin", row, [], pg.SigningKeys(), None) == []
     assert (tmp_path / pg.PUSHED_TIPS_FILE).read_text("utf-8") == "b" * 40 + "\n"
+
+
+SPLIT = "agent/example-split"
+
+
+def test_start_ref_run_creates_the_split_ref_once(
+    push: Callable[..., list[str]],
+) -> None:
+    assert push("b", "0", SPLIT) == []
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        ("b", "c", SPLIT, "the split ref may only be created once; push refused"),
+        ("0", "c", SPLIT, DELETION),
+        ("b", "0", "agent/other", "this run may only push refs/heads/fix/topic"),
+        ("b", "0", "agent/example", "this run may only push refs/heads/fix/topic"),
+    ],
+)
+def test_split_ref_refusals(
+    push: Callable[..., list[str]], case: tuple[str, str, str, str]
+) -> None:
+    local, old, branch, expected = case
+    assert push(local, old, branch) == [f"refs/heads/{branch}: {expected}"]
+
+
+def test_run_without_a_start_ref_cannot_push_a_split_ref() -> None:
+    problem = pg.destination_problem(
+        f"refs/heads/{SPLIT}",
+        deleting=False,
+        agent_push=True,
+        run_name="example",
+        start_ref=None,
+    )
+    assert problem == (
+        f"refs/heads/{SPLIT}: this run may only push refs/heads/agent/example"
+    )
 
 
 @pytest.mark.parametrize("ref", ["refs/heads/main", "refs/heads/master"])

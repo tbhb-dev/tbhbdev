@@ -20,9 +20,7 @@ cli_py_library(
         ":edits",
         ":file_calls",
         ":shell_calls",
-        "//factory/cli/src/tbhbdev:userconfig",
-        "//factory/cli/src/tbhbdev/alpha/guard:payload",
-        "//factory/cli/src/tbhbdev/identity/antigravity:payload",
+        "//factory/cli/src/tbhbdev/guard:payload",
         "//factory/cli/src/tbhbdev/repo:location",
     ],
 )
@@ -32,7 +30,7 @@ cli_py_library(
     srcs = ["decision.py"],
     imports = ["../../../.."],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = [":file_calls"],
+    deps = ["//factory/cli/src/tbhbdev:userconfig"],
 )
 
 cli_py_library(
@@ -52,6 +50,7 @@ cli_py_library(
     imports = ["../../../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
+        ":decision",
         ":shell_calls",
         "@cli_pip//pyyaml",
     ],
@@ -63,8 +62,8 @@ cli_py_library(
     imports = ["../../../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        "//factory/cli/src/tbhbdev/alpha/guard:options",
         "//factory/cli/src/tbhbdev/alpha/guard:shell_commands",
+        "//factory/cli/src/tbhbdev/guard:options",
     ],
 )
 

@@ -279,12 +279,13 @@ check_base_candidates() {
   ((status == 0)) || return "$status"
 
   # An unchanged test may be newly runnable through a suite. Hashing its
-  # rule and dependencies at both revisions would miss that change.
+  # rule and dependencies at both revisions would miss that change, so each
+  # newly runnable test joins the selection itself.
   step='comparing candidate tests'
   LC_ALL=C sort -u -o "$out/base-candidates" "$out/base-candidates" || return
   LC_ALL=C sort -u -o "$out/candidates" "$out/candidates" || return
   LC_ALL=C comm -13 "$out/base-candidates" "$out/candidates" >"$out/new-candidates" || return
-  [[ ! -s $out/new-candidates ]] || finish all 'the candidate query found tests newly runnable at the head'
+  LC_ALL=C comm -12 "$out/base-candidates" "$out/candidates" >"$out/common-candidates" || return
 }
 
 select_targets() {
@@ -299,16 +300,23 @@ select_targets() {
   query_candidates . "$scope" >"$out/candidates" || return
   if [[ -s $out/candidates ]]; then
     check_base_candidates "$scope" || return
-    targets=$(label_set "$out/candidates") || return
+    if [[ -s $out/common-candidates ]]; then
+      targets=$(label_set "$out/common-candidates") || return
 
-    # The determinator hashes configured dependencies in local overrides too.
-    run_step target-determinator "$TD" -verbose -bazel bazelisk \
-      -nocache_results -delete-cached-worktree -before-query-error-behavior=fatal \
-      -targets "$targets" "${opts[@]/#/-bazel-opts=}" "$BASE_SHA" >"$td_output" || return
-    # Verbose stdout includes optional reasons and can repeat a label for different configurations.
-    step='reading target-determinator explanations'
-    cat "$td_output" >>"$log" || return
-    LC_ALL=C sed 's/ Changes:.*//' "$td_output" | LC_ALL=C sort -u >"$file" || return
+      # The determinator queries the same labels at both revisions and hashes
+      # configured dependencies in local overrides too.
+      run_step target-determinator "$TD" -verbose -bazel bazelisk \
+        -nocache_results -delete-cached-worktree -before-query-error-behavior=fatal \
+        -targets "$targets" "${opts[@]/#/-bazel-opts=}" "$BASE_SHA" >"$td_output" || return
+      # Verbose stdout includes optional reasons and can repeat a label for different configurations.
+      step='reading target-determinator explanations'
+      cat "$td_output" >>"$log" || return
+      LC_ALL=C sed 's/ Changes:.*//' "$td_output" | LC_ALL=C sort -u - "$out/new-candidates" >"$file" || return
+      selection_reason="target-determinator compared $BASE_SHA with $head"
+    else
+      step='writing newly runnable tests'
+      cat "$out/new-candidates" >"$file" || return
+    fi
   fi
   if ((workspace_check_count)); then
     step='the query of workspace checks'
@@ -333,8 +341,9 @@ select_targets() {
 : >"$file"
 : >"$log"
 status=0
+selection_reason='no candidate tests in common between base and head'
 select_targets || status=$?
-[[ $status != 0 ]] || finish selected "target-determinator compared $BASE_SHA with $head"
+[[ $status != 0 ]] || finish selected "$selection_reason"
 # The log comes from the change too.
 tail -n 40 "$log" | show >&2
 [[ $status != 124 ]] || finish all "$step timed out after $seconds seconds"

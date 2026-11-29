@@ -141,13 +141,12 @@ func splitSections(body string) (map[string][]string, bool, bool) {
 }
 
 func parseFindings(lines []string) (map[Key]int, bool) {
-	for len(lines) > 0 && strings.TrimSpace(lines[0]) == "" {
-		lines = lines[1:]
-	}
-
-	if len(lines) == 0 {
+	start := slices.IndexFunc(lines, func(line string) bool { return strings.TrimSpace(line) != "" })
+	if start < 0 {
 		return nil, false
 	}
+
+	lines = lines[start:]
 
 	counts, total := make(map[Key]int), 0
 
@@ -165,10 +164,13 @@ func parseFindings(lines []string) (map[Key]int, bool) {
 			continue
 		}
 
-		bullet, hasBullet := strings.CutPrefix(line, "- ")
+		// A finding is a `-`, `+`, or `*` list marker and a space, then the finding text.
+		if len(line) < 2 || !strings.ContainsRune("-+*", rune(line[0])) || line[1] != ' ' {
+			return nil, false
+		}
 
-		match := findingPattern.FindStringSubmatch(bullet)
-		if !hasBullet || match == nil {
+		match := findingPattern.FindStringSubmatch(line[2:])
+		if match == nil {
 			return nil, false
 		}
 

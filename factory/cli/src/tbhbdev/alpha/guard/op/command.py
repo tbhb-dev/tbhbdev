@@ -6,13 +6,11 @@ import json
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from tbhbdev import userconfig
-from tbhbdev.alpha.guard.op.decision import allowed, message
+from tbhbdev.alpha.guard.op.decision import allowed, configured_account, message
 from tbhbdev.alpha.guard.op.edits import writes
 from tbhbdev.alpha.guard.op.file_calls import file_calls
 from tbhbdev.alpha.guard.op.shell_calls import shell_calls
-from tbhbdev.alpha.guard.payload import command_of, decision
-from tbhbdev.identity.antigravity.payload import agy_tool
+from tbhbdev.guard.payload import command_of, decision, tool_of
 from tbhbdev.repo.location import read_hook_stdin
 
 if TYPE_CHECKING:
@@ -26,12 +24,13 @@ class Check:
     found: str = ""
     account: str = ""
     antigravity: bool = False
+    tool: str = "unknown"
 
     def offenders(self, calls: Iterator[list[str]]) -> set[str]:
         bad: set[str] = set()
         for words in calls:
             self.found = " ".join(words)
-            self.account = userconfig.string("op", "account")
+            self.account = configured_account()
             if not allowed(words, self.account):
                 bad.add(self.found)
         return bad
@@ -43,10 +42,10 @@ def main() -> int:
     try:
         data = read_hook_stdin()
         text, check.antigravity = command_of(data)
-        tool = agy_tool(data)[0]
+        check.tool = tool_of(data)
         bad = (
             check.offenders(shell_calls(text))
-            if tool in {"Bash", "shell", "run_command"}
+            if check.tool in {"Bash", "shell", "run_command"}
             else set()
         )
         for path, before, after in writes(data):
@@ -59,5 +58,11 @@ def main() -> int:
         if not check.found:
             return 0
         reason = message(check.found, check.account)
-    print(json.dumps(decision(reason, antigravity=check.antigravity)))
+    print(
+        json.dumps(
+            decision(
+                reason, rule="unnamed", tool=check.tool, antigravity=check.antigravity
+            )
+        )
+    )
     return 0

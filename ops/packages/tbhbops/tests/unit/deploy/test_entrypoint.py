@@ -3,7 +3,6 @@
 import io
 import json
 import os
-import sys
 from unittest.mock import Mock, call, patch
 lazy from pathlib import Path
 
@@ -156,12 +155,6 @@ def test_entry_refusal_record_exact(
         )
         + "\n"
     )
-
-
-def test_entry_unix_guard(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(sys, "platform", "win32")
-    with pytest.raises(RefusalError, match=r"^receive requires Unix$"):
-        entrypoint.receive(io.StringIO())
 
 
 def test_missing_original_command_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:

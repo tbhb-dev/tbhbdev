@@ -50,6 +50,41 @@ def test_retained_bytes_boundary(receiver: Receiver, extra: int) -> None:
     assert (previous / "other").read_bytes() == b"x"
 
 
+def test_retained_bytes_unreadable_directory_refuses(receiver: Receiver) -> None:
+    seed_previous(receiver)
+    locked = receiver.service.root / "releases" / PREVIOUS / "locked"
+    locked.mkdir()
+    real_scandir = os.scandir
+
+    def scandir(path: str | int) -> object:
+        if path == str(locked):
+            raise PermissionError(13, "denied", str(path))
+        return real_scandir(path)
+
+    with patch.object(os, "scandir", side_effect=scandir):
+        assert receiver.run() == 2
+    assert result(receiver)["reason"] == "retained bytes unreadable"
+    assert not (receiver.service.root / "releases" / RELEASE).exists()
+    assert not list((receiver.service.root / "incoming").iterdir())
+
+
+def test_retained_bytes_skip_symlinks_and_count_hardlinks_once(
+    receiver: Receiver,
+) -> None:
+    seed_previous(receiver)
+    receiver.service = replace(receiver.service, max_retained_mib=1)
+    previous = receiver.service.root / "releases" / PREVIOUS
+    outside = receiver.service.root / "outside"
+    outside.mkdir()
+    (outside / "big").write_bytes(b"x" * 1024**2)
+    (previous / "dir-link").symlink_to(outside)
+    (previous / "file-link").symlink_to(outside / "big")
+    (previous / "data").write_bytes(b"x" * 400_000)
+    os.link(previous / "data", previous / "again")
+    assert receiver.run() == 0
+    assert result(receiver)["outcome"] == "ok"
+
+
 def test_release_conflict_and_policy_cleanup(receiver: Receiver) -> None:
     engine(receiver).fail_at = {"parse"}
     assert receiver.run() == 2

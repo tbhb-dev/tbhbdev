@@ -10,6 +10,17 @@ from tbhbdev import version
 # Tests point this at a fake checkout. Patching __file__ instead would make
 # coverage file the module's code under the fake path.
 SOURCE = Path(__file__)
+# Only this layout is the tbhbdev checkout; an installed copy sits under
+# site-packages, possibly inside an unrelated repository.
+CHECKOUT_LAYOUT = (
+    "factory",
+    "cli",
+    "src",
+    "tbhbdev",
+    "alpha",
+    "agent",
+    "build_info.py",
+)
 
 
 def wheel_commit() -> str:
@@ -26,18 +37,21 @@ def wheel_commit() -> str:
 
 
 def tools_commit() -> str:
+    source = SOURCE.resolve()
+    if source.parts[-7:] != CHECKOUT_LAYOUT:
+        return version.UNKNOWN
+    checkout = source.parents[6]
+    if not (checkout / ".git").exists():
+        return version.UNKNOWN
     try:
-        for checkout in SOURCE.resolve().parents:
-            if (checkout / ".git").exists():
-                return subprocess.check_output(  # nosec B603 B607
-                    ["git", "-C", str(checkout), "rev-parse", "HEAD"],
-                    text=True,
-                    stderr=subprocess.DEVNULL,
-                    timeout=5,
-                ).strip()
+        return subprocess.check_output(  # nosec B603 B607
+            ["git", "-C", str(checkout), "rev-parse", "HEAD"],
+            text=True,
+            stderr=subprocess.DEVNULL,
+            timeout=5,
+        ).strip()
     except OSError, subprocess.SubprocessError:
         return version.UNKNOWN
-    return version.UNKNOWN
 
 
 def identities() -> dict[str, str]:

@@ -1,12 +1,12 @@
 # Managed by Ansible (agent_account).
-build --local_resources=cpu=HOST_CPUS*{{ agent_account_bazel_resource_fraction }}
-build --local_resources=memory=HOST_RAM*{{ agent_account_bazel_resource_fraction }}
-build --jobs=HOST_CPUS*{{ agent_account_bazel_resource_fraction }}
+build --local_resources=cpu=HOST_CPUS*.25
+build --local_resources=memory=HOST_RAM*.25
+build --jobs=HOST_CPUS*.25
 startup --host_jvm_args=-Xmx3g
 startup --max_idle_secs=900
 build --disk_cache={{ (agent_account_home ~ '/.cache/bazel-disk') | quote }}
 build --experimental_disk_cache_gc_max_size={{ agent_account_bazel_disk_cache_max_size }}
-build --experimental_disk_cache_gc_max_age={{ agent_account_bazel_disk_cache_max_age }}
+build --experimental_disk_cache_gc_max_age=7d
 {% if agent_account_bazel_remote_cache %}
 common --remote_cache=https://bazel-cache.tbhb.dev
 common --credential_helper=bazel-cache.tbhb.dev={{ (agent_account_home ~ '/.config/bazel-cache/credential-helper') | quote }}

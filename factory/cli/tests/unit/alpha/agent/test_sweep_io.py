@@ -13,6 +13,7 @@ from types import SimpleNamespace
 from typing import TYPE_CHECKING
 from unittest.mock import Mock
 
+import httpx2
 import pytest
 from agent_cli_example import run_agent
 
@@ -126,6 +127,54 @@ def test_end_index_rewrites_the_exit_code(env: _Env, key: str) -> None:
     assert row["exit_code"] == 0
     assert "rc" not in row
     assert (env.r / "stale.exit_code").read_text() == "0\n"
+
+
+def _lost_run(env: _Env, post: Mock) -> None:
+    env.mp.setattr(
+        "tbhbdev.alpha.agent.settings.otel_endpoint", Mock(return_value="http://log")
+    )
+    env.mp.setattr(httpx2, "post", post)
+    env.mk("lost")
+
+
+def test_lost_run_end_record_is_sent(env: _Env) -> None:
+    post = Mock()
+    _lost_run(env, post)
+
+    rc, _, _ = env.run()
+
+    assert rc == 0
+    post.assert_called_once()
+    assert post.call_args.args == ("http://log/v1/logs",)
+    [resource] = json.loads(post.call_args.kwargs["content"])["resourceLogs"]
+    [record] = resource["scopeLogs"][0]["logRecords"]
+    assert {"key": "process.exit.code", "value": {"intValue": "137"}} in record[
+        "attributes"
+    ]
+    body = json.loads(record["body"]["stringValue"])
+    assert (body["run"], body["end_reason"]) == ("lost", "process gone")
+
+
+def test_dry_run_sends_nothing(env: _Env) -> None:
+    post = Mock()
+    _lost_run(env, post)
+
+    env.run("--dry-run")
+
+    post.assert_not_called()
+
+
+@pytest.mark.parametrize("failure", [OSError("refused"), httpx2.ConnectError("down")])
+def test_send_failure_leaves_the_sweep_unchanged(env: _Env, failure: Exception) -> None:
+    _lost_run(env, Mock(side_effect=failure))
+
+    rc, out, err = env.run()
+
+    assert rc == 0
+    env.check(out, (1, 0, 1, 0), ko=1)
+    assert err == ""
+    assert (env.r / "lost.exit_code").read_text() == "137\n"
+    assert runfiles.latest(env.r)["lost"]["end_reason"] == "process gone"
 
 
 def test_live_kept_dead_marked_ended_and_orphans_cleaned(env: _Env) -> None:

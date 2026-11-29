@@ -29,11 +29,16 @@ argument_specs:
           public:
             type: bool
             default: false
+            description: >-
+              The repository is public. This marks visibility only and does not change how the role clones it.
+          anonymous:
+            type: bool
+            default: false
             description: Clone and fetch anonymously over HTTPS without a credential helper or terminal prompt.
       agent_workspace_private_clones:
         type: bool
         default: true
-        description: Maintain repos without public true; disable until the account has GitHub credentials.
+        description: Maintain repos without anonymous true; disable until the account has GitHub credentials.
       agent_workspace_tools:
         type: path
         description: >-

@@ -251,6 +251,26 @@ def test_dry_run_still_validates_the_key(
     )
 
 
+def test_out_dir_layout() -> None:
+    state = Path("/s")
+    args = gh_app_args.parse_args(["bot", "o/r"])
+    assert gh_app_command.out_dir(state, args) == Path("/s/tbhb-dev/bot/o/r")
+    assert gh_app_command.out_dir(state, replace(args, all_repos=True)) == Path(
+        "/s/tbhb-dev/bot/o/+all"
+    )
+    assert gh_app_command.out_dir(state, replace(args, vault="v")) == Path(
+        "/s/v/bot/o/r"
+    )
+    narrowed = replace(
+        args, permissions=(("contents", "read"), ("pull_requests", "write"))
+    )
+    assert gh_app_command.out_dir(state, narrowed) == Path(
+        "/s/tbhb-dev/bot/o/r+contents-read+pull-requests-write"
+    )
+    # GitHub can't name a repository `+all`, so it never shares a directory.
+    assert not gh_app_args.REPO_PATTERN.fullmatch("o/+all")
+
+
 @pytest.mark.parametrize(
     "module",
     [

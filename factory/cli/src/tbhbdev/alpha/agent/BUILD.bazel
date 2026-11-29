@@ -215,6 +215,7 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":model",
+        ":worktree_errors",
         "//factory/cli/src/tbhbdev/alpha:terminal",
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:argv",
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:remote_run",
@@ -402,6 +403,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:run_state",
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:runfiles_names",
         "//factory/cli/src/tbhbdev/alpha/agent/run_host:bazel_cache",
+        "//factory/cli/src/tbhbdev/alpha/agent/run_host:record_export",
     ],
 )
 

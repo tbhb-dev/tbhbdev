@@ -11,7 +11,7 @@ from tbhbops.o11y import smoke_query as query
 
 from tbhbops_cli.o11y import render
 from tbhbops_cli.o11y.polling import poll
-from tbhbops_cli.o11y.smoke import queries, readiness
+from tbhbops_cli.o11y.smoke import queries, readiness, telemetry
 from tbhbops_cli.o11y.smoke.safety import require, scan_path
 from tbhbops_cli.o11y.smoke.transport import HTTP_OK, request
 
@@ -141,7 +141,7 @@ def group9(run: Smoke) -> None:
         readiness.wait_ready(run, service, 9)
     owner(run, 9)
     health(run, 9)
-    queries.helper_receipt(run, "9")
+    telemetry.helper_receipt(run, "9")
     run.emit(
         "ok 9: Compose restart and direct container starts recover "
         "readiness, health, owner role and receipts"

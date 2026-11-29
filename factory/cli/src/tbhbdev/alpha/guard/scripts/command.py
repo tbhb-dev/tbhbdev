@@ -5,8 +5,8 @@
 import json
 import os
 
-from tbhbdev.alpha.guard.payload import command_of, decision
 from tbhbdev.alpha.guard.scripts.filesystem import first_refusal
+from tbhbdev.guard.payload import command_of, decision, tool_of
 from tbhbdev.repo.location import read_hook_stdin
 
 
@@ -16,7 +16,16 @@ def main() -> int:
         data = read_hook_stdin()
         message = first_refusal(data, os.environ)
         if message:
-            print(json.dumps(decision(message, antigravity=command_of(data)[1])))
+            print(
+                json.dumps(
+                    decision(
+                        message,
+                        rule="unnamed",
+                        tool=tool_of(data),
+                        antigravity=command_of(data)[1],
+                    )
+                )
+            )
     except Exception:  # noqa: BLE001  # fail open on any crash
         return 0
     return 0

@@ -19,12 +19,11 @@ def test_cross_release_writable_set(deploy_service: Service) -> None:
     with pytest.raises(RefusalError, match=r"^writable retained path$"):
         mounts.paths((writable,), (nested,), {writable.path}, deploy_service, RELEASE)
     mounts.paths((writable,), (writable,), {writable.path}, deploy_service, RELEASE)
-    with pytest.raises(RefusalError, match=r"^incomplete writable set$"):
-        mounts.paths((writable,), (), set(), deploy_service, RELEASE)
 
 
 def test_exact_model_sources(deploy_service: Service) -> None:
-    assert model.validate(kitchen(), deploy_service) == (
+    model.validate(kitchen(), deploy_service)
+    assert mounts.retained(kitchen()) == (
         mounts.Source(Path("/srv/o11y/data/secrets/token"), file=True, env=True),
         mounts.Source(Path("/srv/o11y/data/web"), writable=True),
         mounts.Source(Path(f"/srv/o11y/releases/{RELEASE}/config")),
@@ -74,7 +73,8 @@ def test_bind_without_read_only_is_writable(deploy_service: Service) -> None:
             }
         ]
     )
-    assert model.validate(candidate, deploy_service) == (
+    model.validate(candidate, deploy_service)
+    assert mounts.retained(candidate) == (
         mounts.Source(Path("/srv/o11y/data/web"), writable=True),
     )
 

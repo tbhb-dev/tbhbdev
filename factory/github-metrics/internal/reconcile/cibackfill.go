@@ -61,7 +61,7 @@ func BackfillCI(
 
 	log.InfoContext(ctx, "ci backfill started", "repository", cfg.Repository, "days", cfg.Days)
 
-	err := state.walk(ctx, "/repos/"+cfg.Repository+"/actions/runs?per_page=100&created="+
+	err := state.walk(ctx, "repos/"+cfg.Repository+"/actions/runs?per_page=100&created="+
 		url.QueryEscape(">="+state.start.Format(time.RFC3339)), runPageLimit, state.recordRuns)
 	if err == nil {
 		err = ctx.Err()
@@ -148,7 +148,7 @@ func (p *ciPass) recordRuns(ctx context.Context, body []byte) error {
 		}
 
 		if p.defaultBranch == "" {
-			response, readErr := p.client.Get(ctx, budget.Backfill, "/repos/"+p.repository)
+			response, readErr := p.client.Get(ctx, budget.Backfill, "repos/"+p.repository)
 
 			p.pages++
 
@@ -168,7 +168,7 @@ func (p *ciPass) recordRuns(ctx context.Context, body []byte) error {
 			p.defaultBranch = repo.DefaultBranch
 		}
 
-		err = p.walk(ctx, "/repos/"+p.repository+"/actions/runs/"+strconv.FormatInt(run.ID, 10)+
+		err = p.walk(ctx, "repos/"+p.repository+"/actions/runs/"+strconv.FormatInt(run.ID, 10)+
 			"/jobs?per_page=100&filter=all", jobPageLimit, func(ctx context.Context, body []byte) error {
 			return p.recordJobs(ctx, body, run.Event)
 		})

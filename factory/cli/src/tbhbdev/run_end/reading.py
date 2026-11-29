@@ -9,7 +9,6 @@ from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 FALLBACK_WAIT = 5 * 60 * 60
-_NAME = re.compile(r"[\w.-]+")
 _LOOP = re.compile(r"(?P<repo>[\w.-]+?)-(?P<pr>\d+)-loop-r\d+-[0-9a-f]{4}")
 _TIED = re.compile(r"[a-z0-9-]+-\d+-")
 _WEEKLY_LIMIT = re.compile(r"hit your weekly limit", re.IGNORECASE)
@@ -38,9 +37,6 @@ class Status:
 
 def read_run_name(name: str) -> RunName:
     """The repository and pull request a loop run's name carries, if any."""
-    if _NAME.fullmatch(name) is None:
-        msg = f"invalid run name: {name!r}"
-        raise ValueError(msg)
     loop = _LOOP.fullmatch(name)
     repo, pr = (loop["repo"], int(loop["pr"])) if loop else (None, None)
     return RunName(repo, pr, _TIED.match(name) is not None)

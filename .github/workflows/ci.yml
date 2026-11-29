@@ -248,6 +248,9 @@ jobs:
     name: gitleaks
     runs-on: ubuntu-26.04
     timeout-minutes: 10
+    # Same cache environment as bazel: a push to main or a merge_group run
+    # writes the remote cache with the main token.
+    environment: ${{ (github.event_name == 'push' || github.event_name == 'merge_group') && 'cache' || '' }}
     steps:
       - name: Harden the runner
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c  # v2.23.0
@@ -265,6 +268,12 @@ jobs:
         with:
           bazelisk-version: 1.30.0
           bazelisk-cache: true
+
+      - name: Use the remote cache
+        uses: tbhb-dev/bazel-r2-cache/.github/actions/remote-cache@bdd7e71f0281998f10a52f253bcf4b9ec81396e8  # main
+        with:
+          main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
+          pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
 
       - name: Scan Git history and pull request text
         env:
@@ -303,6 +312,12 @@ jobs:
         with:
           bazelisk-version: 1.30.0
           bazelisk-cache: true
+
+      - name: Use the remote cache
+        uses: tbhb-dev/bazel-r2-cache/.github/actions/remote-cache@bdd7e71f0281998f10a52f253bcf4b9ec81396e8  # main
+        with:
+          main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
+          pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
 
       - name: Count added lines
         env:
@@ -388,7 +403,7 @@ jobs:
       - name: Set up the prose tools
         uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78  # v5.3.0
         with:
-          version: 2026.11.12
+          version: 2026.11.13
 
       - name: Lint prose
         shell: bash
@@ -592,6 +607,45 @@ jobs:
         working-directory: lib/rules/ansible/e2e
         run: bazelisk test --config=ci //ansible:all
 
+  ruff-format:
+    name: ruff-format
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - name: Harden the runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c  # v2.23.0
+        with:
+          egress-policy: audit
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up ruff
+        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78  # v5.3.0
+        with:
+          version: 2026.11.13
+
+      # Read-only: this fails a run on an unformatted file and never rewrites one.
+      # The pathspec exclusions mirror the exclusions in .pre-commit-config.yaml.
+      - name: Check Python formatting
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || inputs.base }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}
+        shell: bash
+        run: |
+          git diff --name-only --diff-filter=d -z "${BASE_SHA:-$HEAD_SHA^}...$HEAD_SHA" \
+            -- '*.py' '*.pyi' ':(exclude)factory/cli/tests/conftest.py' \
+            ':(exclude,glob)**/testdata/**' \
+            ':(exclude,glob)**/mutants/**' \
+            ':(exclude,glob)lib/rules/repo/baseline/files/**' \
+            ':(exclude,glob)lib/rules/repo/baseline/kinds/**' \
+            ':(exclude,glob)lib/rules/repo/baseline/visibility/**' \
+            ':(exclude,glob)lib/rules/repo/baseline/seed/**' |
+            xargs -0 --no-run-if-empty mise exec -- ruff format --check --force-exclude
+
   conclusion:
     name: conclusion
     if: always()
@@ -602,6 +656,7 @@ jobs:
       - gazelle-current
       - gitleaks
       - prose
+      - ruff-format
       - pr-size
       - agent-capacity
       - event-gateway

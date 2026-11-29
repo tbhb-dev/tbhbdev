@@ -124,6 +124,8 @@ For the main status gauge, the receiver keeps the value in memory and updates it
 
 The receiver keeps each recorded queue entry in the store until an export that included it succeeds. The `github_metrics.queue.unexported` gauge reports the count of entries that wait for that export.
 
+While it records a queue entry, the worker ties each milestone claim to the entry's queue number. A replay of the same entry claims the key again and records the observation. A claim from any other entry blocks a duplicate. The reconciler and the backfill use plain claims.
+
 After a receiver restart, a repository needs its first main `conclusion` check before it appears again.
 
 The histogram for cycle time measures from the start of the first agent run that contributed to the PR until the PR ends.

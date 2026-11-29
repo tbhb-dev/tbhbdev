@@ -3,7 +3,6 @@
 import json
 import os
 import re
-import sys
 import time
 from pathlib import Path
 from typing import TextIO
@@ -50,7 +49,6 @@ def identity_fields(
 
 
 def receive(out: TextIO, *, rollback: str | None = None) -> int:
-    require(sys.platform != "win32", "receive requires Unix")
     started = time.monotonic()
     # None and the empty-string mutant are both false before assignment.
     wanted: Request | None = None  # pragma: no mutate

@@ -24,11 +24,6 @@ def test_read_run_name(
     assert (run.repo, run.pr, run.tied) == (repo, pr, tied)
 
 
-def test_invalid_run_name() -> None:
-    with pytest.raises(ValueError, match="run name"):
-        run_end.read_run_name("my/repo-224-loop-r1-dd4e")
-
-
 @pytest.mark.parametrize(
     ("line", "phase", "rc", "ended"),
     [

@@ -137,3 +137,19 @@ def test_empty_stream() -> None:
     assert summary["class"] == "narrow"
     assert summary["finished"] is False
     assert summary["skipped_lines"] == 0
+
+
+def test_build_without_targets() -> None:
+    lines = [
+        '{"started":{"command":"build"}}',
+        '{"id":{"pattern":{}},"expanded":{}}',
+        '{"id":{"patternSkipped":{}},"expanded":{}}',
+        '{"finished":{"exitCode":{"name":"SUCCESS"}}}',
+    ]
+
+    summary = build_events.summarize(lines)
+
+    assert summary["command"] == "build"
+    assert summary["patterns"] is None
+    assert summary["class"] == "narrow"
+    assert summary["exit_code"] == 0
