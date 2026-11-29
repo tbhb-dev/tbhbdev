@@ -5,10 +5,10 @@
 import sys
 from typing import TYPE_CHECKING, cast
 
-from tbhbdev.alpha import opened
 from tbhbdev.identity import attribution, models
 from tbhbdev.identity.commit import grammar
 from tbhbdev.identity.trailers import format_value
+from tbhbdev.pull_request import opened
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence

@@ -48,20 +48,8 @@ cli_py_test(
     imports = ["../.."],
     deps = [
         "//factory/cli/src/tbhbdev/alpha:pre_push_guard",
-        "//factory/cli/src/tbhbdev/alpha:preflight_gate",
         "//factory/cli/src/tbhbdev/guard:push_rules",
-        "//factory/cli/tests:conftest",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_preflight_gate_io",
-    srcs = ["test_preflight_gate_io.py"],
-    imports = ["../.."],
-    deps = [
-        "//factory/cli/src/tbhbdev/alpha:preflight_gate",
-        "//factory/cli/src/tbhbdev/repo:location",
+        "//factory/cli/src/tbhbdev/pull_request:preflight_gate",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],

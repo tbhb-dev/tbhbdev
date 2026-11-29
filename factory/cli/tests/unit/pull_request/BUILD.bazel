@@ -153,11 +153,11 @@ cli_py_test(
         ":pr_draft_samples",
         ":pr_test_support",
         "//factory/cli/src/tbhbdev:userconfig",
-        "//factory/cli/src/tbhbdev/alpha:preflight_gate",
         "//factory/cli/src/tbhbdev/identity/commit:policy",
         "//factory/cli/src/tbhbdev/pull_request:command",
         "//factory/cli/src/tbhbdev/pull_request:draft",
         "//factory/cli/src/tbhbdev/pull_request:draft_io",
+        "//factory/cli/src/tbhbdev/pull_request:preflight_gate",
         "//factory/cli/src/tbhbdev/pull_request:publish",
         "//factory/cli/src/tbhbdev/pull_request:sizing",
         "//factory/cli/src/tbhbdev/pull_request:tools",
@@ -325,7 +325,6 @@ cli_py_test(
     deps = [
         ":pr_draft_samples",
         ":pr_test_support",
-        "//factory/cli/src/tbhbdev/alpha:opened",
         "//factory/cli/src/tbhbdev/alpha:secret_scan",
         "//factory/cli/src/tbhbdev/identity:records",
         "//factory/cli/src/tbhbdev/identity:sessions",
@@ -333,6 +332,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/identity/claude:commands",
         "//factory/cli/src/tbhbdev/pull_request:attribution",
         "//factory/cli/src/tbhbdev/pull_request:draft",
+        "//factory/cli/src/tbhbdev/pull_request:opened",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
@@ -522,10 +522,10 @@ cli_py_test(
     ],
     deps = [
         "//factory/cli/src/tbhbdev:userconfig",
-        "//factory/cli/src/tbhbdev/alpha:opened",
         "//factory/cli/src/tbhbdev/identity:trailers",
         "//factory/cli/src/tbhbdev/pull_request:attribution",
         "//factory/cli/src/tbhbdev/pull_request:close",
+        "//factory/cli/src/tbhbdev/pull_request:opened",
         "//factory/cli/src/tbhbdev/pull_request:repository",
         "//factory/cli/src/tbhbdev/pull_request:tools",
         "//factory/cli/tests:agent_example",
@@ -542,6 +542,34 @@ cli_py_test(
     deps = [
         ":test_close",
         "//factory/cli/src/tbhbdev/pull_request:close",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_opened",
+    srcs = ["test_opened.py"],
+    imports = ["../.."],
+    tags = ["io"],
+    deps = [
+        "//factory/cli/src/tbhbdev/identity:models",
+        "//factory/cli/src/tbhbdev/identity:records",
+        "//factory/cli/src/tbhbdev/identity:sessions",
+        "//factory/cli/src/tbhbdev/identity/claude:ancestry",
+        "//factory/cli/src/tbhbdev/pull_request:opened",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_preflight_gate_io",
+    srcs = ["test_preflight_gate_io.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/pull_request:preflight_gate",
+        "//factory/cli/src/tbhbdev/repo:location",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],

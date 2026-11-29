@@ -5,7 +5,7 @@ from typing import Literal
 
 import pytest
 
-from tbhbdev.alpha import pr_loop_decide as loop
+from tbhbdev.merge import loop_decide as loop
 
 HEAD = "abcd1234abcd1234"
 OLD_HEAD = "dcba4321dcba4321"

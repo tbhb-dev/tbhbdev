@@ -11,11 +11,11 @@ from pathlib import Path
 
 import pytest
 
-from tbhbdev.alpha import opened
 from tbhbdev.identity import models as identity_models
 from tbhbdev.identity import records as identity_records
 from tbhbdev.identity import sessions as identity_sessions
 from tbhbdev.identity.claude import ancestry as identity_claude_ancestry
+from tbhbdev.pull_request import opened
 
 ROOT = identity_records.sha256_64("session-raw")
 OTHER = identity_records.sha256_64("other-raw")

@@ -12,13 +12,13 @@ from typing import TYPE_CHECKING
 import httpx2
 
 from tbhbdev import github_tls
-from tbhbdev.alpha import opened, secret_scan
+from tbhbdev.alpha import secret_scan
 from tbhbdev.alpha.agent import credentials, host_tools, push, runfiles
 from tbhbdev.alpha.agent.decisions import repo
 from tbhbdev.alpha.agent.decisions.runfiles_names import PR
 from tbhbdev.alpha.agent.run_host.publication_plan import branch_name
 from tbhbdev.identity.commit import grammar
-from tbhbdev.pull_request import attribution, publish, size_gate, sizing
+from tbhbdev.pull_request import attribution, opened, publish, size_gate, sizing
 from tbhbdev.pull_request.body import UNFINISHED_MARK
 from tbhbdev.pull_request.description import trailer_lines
 from tbhbdev.pull_request.draft import Checked

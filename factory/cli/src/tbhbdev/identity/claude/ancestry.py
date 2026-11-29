@@ -6,7 +6,7 @@
 import os
 from pathlib import Path
 
-from tbhbdev.alpha.process import process_row
+from tbhbdev.identity.process import process_row
 
 ANCESTRY_LIMIT = 16
 

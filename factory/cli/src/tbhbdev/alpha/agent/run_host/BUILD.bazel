@@ -370,7 +370,6 @@ cli_py_library(
     deps = [
         ":publication_plan",
         "//factory/cli/src/tbhbdev:github_tls",
-        "//factory/cli/src/tbhbdev/alpha:opened",
         "//factory/cli/src/tbhbdev/alpha:secret_scan",
         "//factory/cli/src/tbhbdev/alpha/agent:credentials",
         "//factory/cli/src/tbhbdev/alpha/agent:host_tools",
@@ -384,6 +383,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/pull_request:description",
         "//factory/cli/src/tbhbdev/pull_request:draft",
         "//factory/cli/src/tbhbdev/pull_request:metadata",
+        "//factory/cli/src/tbhbdev/pull_request:opened",
         "//factory/cli/src/tbhbdev/pull_request:publish",
         "//factory/cli/src/tbhbdev/pull_request:size_gate",
         "//factory/cli/src/tbhbdev/pull_request:sizing",

@@ -245,3 +245,14 @@ cli_py_test(
         "@cli_pip//pytest",
     ],
 )
+
+cli_py_test(
+    name = "test_process",
+    srcs = ["test_process.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/identity:process",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)

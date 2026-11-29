@@ -5,8 +5,9 @@
 import sys
 from typing import TYPE_CHECKING
 
-from tbhbdev.alpha import opened, secret_scan
+from tbhbdev.alpha import secret_scan
 from tbhbdev.pull_request import github as pr_github
+from tbhbdev.pull_request import opened
 from tbhbdev.pull_request import tools as pr_tools
 from tbhbdev.pull_request.publication import (
     created_ref,

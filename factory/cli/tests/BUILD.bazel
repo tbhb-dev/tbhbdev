@@ -654,36 +654,11 @@ cli_py_test(
 )
 
 cli_py_test(
-    name = "test_alpha_opened",
-    srcs = ["test_alpha_opened.py"],
-    tags = ["io"],
-    deps = [
-        ":conftest",
-        "//factory/cli/src/tbhbdev/alpha:opened",
-        "//factory/cli/src/tbhbdev/identity:models",
-        "//factory/cli/src/tbhbdev/identity:records",
-        "//factory/cli/src/tbhbdev/identity:sessions",
-        "//factory/cli/src/tbhbdev/identity/claude:ancestry",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
     name = "test_alpha_pr_loop_behind",
     srcs = ["test_alpha_pr_loop_behind.py"],
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev/alpha:pr_loop_behind",
-    ],
-)
-
-cli_py_test(
-    name = "test_alpha_pr_loop_decide",
-    srcs = ["test_alpha_pr_loop_decide.py"],
-    deps = [
-        ":conftest",
-        "//factory/cli/src/tbhbdev/alpha:pr_loop_decide",
-        "@cli_pip//pytest",
     ],
 )
 
@@ -713,16 +688,6 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/gh_app:shim",
         "//factory/cli/src/tbhbdev/install/git:shims",
         "@cli_pip//httpx2",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_alpha_process",
-    srcs = ["test_alpha_process.py"],
-    deps = [
-        ":conftest",
-        "//factory/cli/src/tbhbdev/alpha:process",
         "@cli_pip//pytest",
     ],
 )

@@ -12,9 +12,8 @@ import pytest
 from agent_example import settings
 
 from tbhbdev import userconfig
-from tbhbdev.alpha import opened
 from tbhbdev.identity import trailers as identity_trailers
-from tbhbdev.pull_request import attribution, close, repository, tools
+from tbhbdev.pull_request import attribution, close, opened, repository, tools
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
