@@ -23,6 +23,7 @@ import (
 const maxAge = 24 * time.Hour
 
 const (
+	eventPullRequest = "pull_request"
 	actionClosed     = "closed"
 	actionCompleted  = "completed"
 	failure          = "failure"
@@ -173,6 +174,17 @@ func New(meter metric.Meter, ledger Ledger, log *slog.Logger) (*Recorder, error)
 	return &recorder, nil
 }
 
+// deliveryBody is the part of a delivery that every event shares.
+type deliveryBody struct {
+	headEvent
+
+	Repository struct {
+		FullName      string `json:"full_name"`      //nolint:tagliatelle // GitHub uses this field name.
+		DefaultBranch string `json:"default_branch"` //nolint:tagliatelle // GitHub uses this field name.
+	} `json:"repository"`
+	WorkflowJob json.RawMessage `json:"workflow_job"` //nolint:tagliatelle // GitHub uses this field name.
+}
+
 // Record counts a delivery or a drop before allowing its removal from the queue.
 func (r *Recorder) Record(ctx context.Context, event string, body []byte) error {
 	if event == "" {
@@ -181,14 +193,7 @@ func (r *Recorder) Record(ctx context.Context, event string, body []byte) error 
 		return nil
 	}
 
-	var delivery struct {
-		Repository struct {
-			FullName      string `json:"full_name"`      //nolint:tagliatelle // GitHub uses this field name.
-			DefaultBranch string `json:"default_branch"` //nolint:tagliatelle // GitHub uses this field name.
-		} `json:"repository"`
-		WorkflowJob json.RawMessage `json:"workflow_job"` //nolint:tagliatelle // GitHub uses this field name.
-		headEvent
-	}
+	var delivery deliveryBody
 
 	err := json.Unmarshal(body, &delivery)
 	if err != nil {
@@ -246,7 +251,7 @@ func (r *Recorder) Record(ctx context.Context, event string, body []byte) error 
 }
 
 func tracksPullRequest(event, action string) bool {
-	return event == "pull_request" && (action == actionClosed || action == "reopened")
+	return event == eventPullRequest && (action == actionClosed || action == "reopened")
 }
 
 // RecordClosed counts the merge and the first end of a closed PR once each.
@@ -286,20 +291,20 @@ func (r *Recorder) RecordClosed(ctx context.Context, closed ClosedPR) (Outcome, 
 
 //nolint:mnd // The histograms have fixed duration buckets in seconds.
 func (r *Recorder) setupDurations(meter metric.Meter) error {
-	var err error
+	for _, histogram := range []struct {
+		target *metric.Float64Histogram
+		name   string
+	}{
+		{&r.cycleTime, "github.pr.cycle_time"},
+		{&r.headPush, "github.pr.head.push_seconds"},
+	} {
+		instrument, err := meter.Float64Histogram(histogram.name, metric.WithUnit("s"),
+			metric.WithExplicitBucketBoundaries(longDurationBuckets()...))
+		if err != nil {
+			return fmt.Errorf("create %s histogram: %w", histogram.name, err)
+		}
 
-	r.cycleTime, err = meter.Float64Histogram("github.pr.cycle_time", metric.WithUnit("s"),
-		metric.WithExplicitBucketBoundaries(
-			60, 300, 600, 900, 1800, 3600, 7200, 14400, 28800,
-			86400, 172800, 259200, 345600, 432000, 518400, 604800, 1209600, 2592000,
-		))
-	if err != nil {
-		return fmt.Errorf("create github.pr.cycle_time histogram: %w", err)
-	}
-
-	r.headPush, err = newHeadPush(meter)
-	if err != nil {
-		return err
+		*histogram.target = instrument
 	}
 
 	for _, histogram := range []struct {
@@ -480,7 +485,7 @@ func jobEventClass(branch, defaultBranch string) string {
 	case branch == defaultBranch:
 		return "push"
 	default:
-		return "pull_request"
+		return eventPullRequest
 	}
 }
 

@@ -34,8 +34,11 @@ func (stubLedger) Created() time.Time                  { return time.Time{} }
 func (s stubLedger) RepairFloor() (time.Time, error)   { return s.floor, s.floorErr }
 func (stubLedger) ClaimMilestone(string) (bool, error) { return true, nil }
 
-func (stubLedger) ReviewPR(string) (store.ReviewPR, bool, error) { return store.ReviewPR{}, false, nil }
-func (stubLedger) PutReviewPR(string, store.ReviewPR) error      { return nil }
+func (stubLedger) ReviewPR(string) (store.ReviewPR, bool, error) {
+	return store.ReviewPR{ReadyAt: time.Time{}, UpdatedAt: time.Time{}}, false, nil
+}
+
+func (stubLedger) PutReviewPR(string, store.ReviewPR) error { return nil }
 
 func TestLogRepairFloor(t *testing.T) {
 	t.Parallel()

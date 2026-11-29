@@ -15,6 +15,7 @@ import (
 
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 
+	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/recorder"
 	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/store"
 )
 
@@ -22,6 +23,9 @@ const (
 	headSHA        = "0123abcd"
 	headTimingLog  = "head timing"
 	headTimingName = "github.pr.head.push_seconds"
+	stageResult    = "result"
+	stageApproval  = "approval"
+	stageMerge     = "merge"
 )
 
 func (f *fakeLedger) ReviewPR(key string) (store.ReviewPR, bool, error) {
@@ -87,6 +91,18 @@ func headSeconds(t *testing.T, reader *sdkmetric.ManualReader) map[string][2]flo
 	return got
 }
 
+// recordAll sends each delivery to the recorder.
+func recordAll(t *testing.T, consumer *recorder.Recorder, deliveries [][2]string) {
+	t.Helper()
+
+	for _, delivery := range deliveries {
+		err := consumer.Record(t.Context(), delivery[0], []byte(delivery[1]))
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func TestRecordHeadTiming(t *testing.T) {
 	t.Parallel()
 
@@ -96,16 +112,10 @@ func TestRecordHeadTiming(t *testing.T) {
 	deliveries := headDeliveries(headSHA, 10, 25, 40)
 
 	// A replay of every delivery must not record a second time.
-	for range 2 {
-		for _, delivery := range deliveries {
-			err := consumer.Record(t.Context(), delivery[0], []byte(delivery[1]))
-			if err != nil {
-				t.Fatal(err)
-			}
-		}
-	}
+	recordAll(t, consumer, deliveries)
+	recordAll(t, consumer, deliveries)
 
-	want := map[string][2]float64{"result": {1, 600}, "approval": {1, 1500}, "merge": {1, 2400}}
+	want := map[string][2]float64{stageResult: {1, 600}, stageApproval: {1, 1500}, stageMerge: {1, 2400}}
 
 	got := headSeconds(t, reader)
 	for stage, value := range want {
@@ -114,7 +124,7 @@ func TestRecordHeadTiming(t *testing.T) {
 		}
 	}
 
-	for _, stage := range []string{"result", "approval", "merge"} {
+	for _, stage := range []string{stageResult, stageApproval, stageMerge} {
 		line := fmt.Sprintf(`"msg":%q,"repository":%q,"head_sha":%q,"stage":%q`,
 			headTimingLog, repositoryName, headSHA, stage)
 		if !strings.Contains(logs.String(), line) || strings.Count(logs.String(), line) != 1 {
@@ -127,53 +137,28 @@ func TestRecordHeadTimingSkips(t *testing.T) {
 	t.Parallel()
 
 	for _, test := range []struct {
-		name  string
-		edit  func(index int, body string) string
-		stage string
+		name, stage, old, replacement string
+		index, recorded               int
 	}{
-		{"push never seen", func(index int, body string) string {
-			if index == 0 {
-				return `{"action":"labeled"}`
-			}
-
-			return body
-		}, ""},
-		{"review is not an approval", func(index int, body string) string {
-			return strings.Replace(body, "APPROVED", "COMMENTED", 1)
-		}, "approval"},
-		{"check is not the conclusion", func(index int, body string) string {
-			return strings.Replace(body, `"name":"conclusion"`, `"name":"build"`, 1)
-		}, "result"},
-		{"closed without a merge", func(index int, body string) string {
-			return strings.Replace(body, `"merged":true`, `"merged":false`, 1)
-		}, "merge"},
-		{"result before the push", func(index int, body string) string {
-			return strings.Replace(body, at(10), at(-5), 1)
-		}, "result"},
+		{"push never seen", "", `"synchronize"`, `"labeled"`, 0, 0},
+		{"review is not an approval", stageApproval, "APPROVED", "COMMENTED", 2, 2},
+		{"check is not the conclusion", stageResult, `"name":"conclusion"`, `"name":"build"`, 1, 2},
+		{"closed without a merge", stageMerge, `"merged":true`, `"merged":false`, 3, 2},
+		{"result before the push", stageResult, at(10), at(-5), 1, 2},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
 			consumer, reader := newRecorder(t)
 
-			for index, delivery := range headDeliveries(headSHA, 10, 25, 40) {
-				err := consumer.Record(t.Context(), delivery[0], []byte(test.edit(index, delivery[1])))
-				if err != nil {
-					t.Fatal(err)
-				}
-			}
+			deliveries := headDeliveries(headSHA, 10, 25, 40)
+			deliveries[test.index][1] = strings.Replace(deliveries[test.index][1], test.old, test.replacement, 1)
+
+			recordAll(t, consumer, deliveries)
 
 			got := headSeconds(t, reader)
-			if test.stage == "" {
-				if len(got) != 0 {
-					t.Fatalf("recorded %v without a known push", got)
-				}
-
-				return
-			}
-
-			if _, found := got[test.stage]; found || len(got) != 2 {
-				t.Fatalf("stage %s recorded or others missing: %v", test.stage, got)
+			if _, found := got[test.stage]; found || len(got) != test.recorded {
+				t.Fatalf("stage %q recorded or others missing: %v", test.stage, got)
 			}
 		})
 	}
@@ -183,7 +168,10 @@ func TestRecordHeadTimingTooOld(t *testing.T) {
 	t.Parallel()
 
 	ledger := newLedger(nil)
-	ledger.prs["example/widgets\x00"+headSHA] = store.ReviewPR{UpdatedAt: clockNow().Add(-72 * time.Hour)}
+	ledger.prs["example/widgets\x00"+headSHA] = store.ReviewPR{
+		ReadyAt:   time.Time{},
+		UpdatedAt: clockNow().Add(-72 * time.Hour),
+	}
 	consumer, reader := newRecorderWith(t, ledger)
 
 	body := fmt.Sprintf(`{"repository":{"full_name":%q},"action":"submitted","review":`+
@@ -198,5 +186,4 @@ func TestRecordHeadTimingTooOld(t *testing.T) {
 	if got := headSeconds(t, reader); len(got) != 0 {
 		t.Fatalf("recorded a milestone older than a day: %v", got)
 	}
-
 }
