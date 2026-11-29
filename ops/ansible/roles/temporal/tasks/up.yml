@@ -52,3 +52,57 @@
     argv: [docker, compose, run, --rm, namespaces]
     chdir: "{{ temporal_root }}"
   changed_when: false
+
+# Compose emits one JSON object per line; older versions emit a JSON array.
+# The jobs run with --rm, so only long-running containers remain after them.
+- name: up | Wait for every long-running container to be running and healthy
+  vars:
+    temporal_long_running: [postgres, temporal, ui, ui-tls, ts]
+    temporal_containers: >-
+      {{ temporal_ps.stdout | from_json
+        if temporal_ps.stdout.strip().startswith('[')
+        else temporal_ps.stdout_lines | map('from_json') | list }}
+  ansible.builtin.command:
+    argv: [docker, compose, ps, --all, --format, json]
+    chdir: "{{ temporal_root }}"
+  register: temporal_ps
+  changed_when: false
+  until:
+    - temporal_containers | map(attribute='Service') | sort | list == temporal_long_running | sort
+    - temporal_containers | rejectattr('State', 'equalto', 'running') | list | length == 0
+    - temporal_containers | map(attribute='Health') | reject('in', ['', 'healthy']) | list | length == 0
+  retries: 30
+  delay: 10
+
+# The server image has no Temporal command-line tool, so the job image runs it
+# on the project network with the UI client certificates over the namespace
+# job's mount.
+- name: up | Check the cluster health over mutual TLS
+  ansible.builtin.command:
+    argv:
+      - docker
+      - compose
+      - run
+      - --rm
+      - --no-deps
+      - --volume
+      - "{{ temporal_root }}/certs/ui-client:/certs:ro"
+      - --entrypoint
+      - temporal
+      - namespaces
+      - operator
+      - cluster
+      - health
+      - --address
+      - temporal:7233
+      - --tls
+      - --tls-ca-path
+      - /certs/ca.pem
+      - --tls-cert-path
+      - /certs/client.pem
+      - --tls-key-path
+      - /certs/client-key.pem
+      - --tls-server-name
+      - temporal
+    chdir: "{{ temporal_root }}"
+  changed_when: false
