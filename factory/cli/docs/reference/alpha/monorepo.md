@@ -49,7 +49,7 @@ Subjects read `feat(FOLDER): import REPO at SHORT`, with the repository name and
 
 ## Verify
 
-`verify CLONE@COMMIT --map MAP --tree MONOREPO` is the command that the monorepo's required `import` job runs. It reads the source at the commit and the files in the tree. Its output is one line for each problem, then `verify: N problems`. Exit code 0 means no problems, 1 means problems, and 2 means the command couldn't run.
+`verify CLONE@COMMIT --map MAP --tree MONOREPO` checks an import against its source. CI doesn't run it: a person or agent runs it by hand on an import pull request. It reads the source at the commit and the files in the tree. Its output is one line for each problem, then `verify: N problems`. Exit code 0 means no problems, 1 means problems, and 2 means the command couldn't run.
 
 It checks that:
 
