@@ -604,7 +604,9 @@ func TestRunRetriesWatermarkWrite(t *testing.T) {
 	previous := now.Add(-time.Hour)
 	fake.watermarks = map[string]time.Time{listedRepo: previous}
 	fake.writeErr = io.ErrClosedPipe
-	fake.end = func(reconcile.ClosedPR) (reconcile.End, error) { return reconcile.End{}, nil }
+	fake.end = func(reconcile.ClosedPR) (reconcile.End, error) {
+		return reconcile.End{At: time.Time{}, State: "", Pages: 0}, nil
+	}
 
 	got, err := reconcile.Run(t.Context(), rig.lister, &fake, &fake, &fake, runClock(now))
 	if !errors.Is(err, io.ErrClosedPipe) || got.Result != reconcile.RunPartial ||
