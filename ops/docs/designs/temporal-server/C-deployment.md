@@ -28,35 +28,11 @@ x-hardening: &hardening
   security_opt: [no-new-privileges:true]
 
 services:
-  postgres:
-    <<: *hardening
-    image: postgres:16  # pin by digest at build
-    user: "999:999"  # a root start needs capabilities that cap_drop removes; ops pre-owns the data directory
-    mem_limit: 4g
-    environment:
-      POSTGRES_PASSWORD_FILE: /run/secrets/pg
-      PGDATA: /var/lib/postgresql/data/pgdata
-    volumes:
-      - type: bind
-        source: ${TEMPORAL_VOLUME:?}/pgdata
-        target: /var/lib/postgresql/data/pgdata
-        bind: {create_host_path: false}
-      - ./.secrets/pg:/run/secrets/pg:ro
-      - ${POSTGRES_LOG_DIR:?}:/var/log/postgresql
-    command: ["postgres", "-c", "max_connections=200", "-c", "shared_buffers=1GB",
-              "-c", "logging_collector=on", "-c", "log_destination=jsonlog",
-              "-c", "log_directory=/var/log/postgresql"]
-    healthcheck:
-      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "postgres"]
-      interval: 10s
-      timeout: 5s
-      retries: 12
-
   schema:
     <<: *hardening
     image: temporalio/admin-tools:1.32.2  # pin by digest at build
+    mem_limit: 256m
     restart: "no"
-    depends_on: {postgres: {condition: service_healthy}}
     volumes:
       - ./schema-job.sh:/etc/temporal/schema-job.sh:ro
     env_file: ./.secrets/temporal.env
@@ -72,7 +48,6 @@ services:
     env_file: ./.secrets/temporal.env
     environment:
       DB: postgres12
-      POSTGRES_SEEDS: postgres
       NUM_HISTORY_SHARDS: "128"          # D3, fixed after first start
       PROMETHEUS_ENDPOINT: ":8000"  # project network only
       TEMPORAL_TLS_REQUIRE_CLIENT_AUTH: "true"
@@ -98,6 +73,7 @@ services:
   ui:
     <<: *hardening
     image: temporalio/ui  # newest release at build, pin by digest
+    mem_limit: 256m
     volumes:
       - ./certs/ui-client:/certs:ro
     environment:
@@ -112,38 +88,40 @@ services:
   ui-tls:
     <<: *hardening
     image: nginxinc/nginx-unprivileged  # the observability stack's nginx version, pin by digest at build
+    mem_limit: 256m
     volumes:
       - ./ui-tls.conf:/etc/nginx/conf.d/default.conf:ro
       - ./certs/ui-proxy:/etc/nginx/certs:ro
     healthcheck:
       test: ["CMD", "nginx", "-t"]
 
-  postgres-exporter:
-    <<: *hardening
-    image: prometheuscommunity/postgres-exporter:v0.21.1  # pin by digest at build
-
   alloy:
     <<: *hardening
     image: grafana/alloy  # the observability stack's pin
-    user: "999:999"  # read Postgres logs as their owner, with all capabilities dropped
-    volumes:
-      - ${POSTGRES_LOG_DIR:?}:/var/log/postgresql:ro
+    mem_limit: 512m
 
   ts:
+    <<: *hardening
     image: tailscale/tailscale  # the version the other apps pin
+    mem_limit: 256m
     environment:
       TS_SERVE_CONFIG: /config/serve.json
     volumes:
       - ./serve.json:/config/serve.json:ro
 ```
 
-`TEMPORAL_VOLUME` is the host mount point of the dedicated volume. ops creates its `pgdata` subdirectory and owns it as the Postgres user. If that subdirectory is missing, the bind fails. On the host, `.secrets/pg` comes from the secret item for the Postgres superuser, readable by that user, and `.secrets/temporal.env` comes from the item for the app role, with `POSTGRES_USER`, `POSTGRES_PWD`, and `SQL_PASSWORD` for the schema tool.
+| Container | Memory limit (D13) |
+| --- | --- |
+| Server | 2G |
+| Alloy | 512M |
+| UI, proxy, and sidecar | 256M each |
+| One-shot jobs | 256M each |
 
-`POSTGRES_LOG_DIR` is a small mounted log volume, writable by Postgres. Alloy runs as the same user ID 999 to read the mode 0600 logs through its read-only mount, with all capabilities dropped.
+Connection settings for the server and the `schema` and `init` jobs come from `.secrets/temporal.env`. Set `POSTGRES_SEEDS=<shared-postgres-host>` and `DB_PORT=5432`. In the shared Postgres project, publish port 5432 on an address the Temporal project network can reach. Limit access to approved clients. This connects straight to Postgres and skips PgBouncer ([D14](D-decisions.md#d14-does-the-server-connect-through-pgbouncer)). Set `POSTGRES_USER=temporal`. Pass its password as `POSTGRES_PWD` for the server and `SQL_PASSWORD` for the jobs.
 
-Before the first `init` or `schema` job, ops runs a first-run `psql -U postgres -d postgres` step inside the `postgres` container as user ID 999. It runs `SET password_encryption = 'scram-sha-256'`, then `CREATE ROLE temporal LOGIN CREATEDB PASSWORD :'temporal_password'`, `CREATE ROLE temporal_exporter LOGIN PASSWORD :'exporter_password'`, and `GRANT pg_monitor TO temporal_exporter`. The deploy supplies the two `psql` password variables from each role's own secret item. Inside the SQL, they appear as quoted literals.
+Before the first deploy, ops connects with `psql` as the shared instance's administrative role. Run `SET password_encryption = 'scram-sha-256'` and `CREATE ROLE temporal LOGIN PASSWORD :'temporal_password'`, using the password from the vault. Then run `CREATE ROLE temporal_visibility NOLOGIN`. Give each database its matching role as owner and grant `temporal` membership in `temporal_visibility` so the login can manage both schemas. If `temporal-sql-tool create` needs to create a missing database, grant `temporal` `CREATEDB` for that step. Assign the new database to its matching owner and revoke `CREATEDB` afterward.
 
-Step 5 writes `schema-job.sh`: on the first deploy the `init` job runs `temporal-sql-tool --plugin postgres12 --ep postgres -p 5432 -u temporal --db <database> create` and `setup-schema -v 0.0` with the same connection flags for both databases. The schema job runs `temporal-sql-tool --plugin postgres12 --ep postgres -p 5432 -u temporal --db <database> update-schema -d /etc/temporal/schema/postgresql/v12/<schema>/versioned` for `temporal` (schema `temporal`) and `temporal_visibility` (schema `visibility`), then exits with the command's status. That job uses the app role and password from the environment. The Postgres health check runs `pg_isready`, satisfying the schema job's `service_healthy` dependency.
+As a pre-deploy check, connect from the Temporal project network as `temporal` and run `SELECT 1` against both databases. Step 5 writes `schema-job.sh`. For a missing database, `init` runs `temporal-sql-tool --plugin postgres12 --ep "$POSTGRES_SEEDS" -p "$DB_PORT" -u temporal --db <database> create`. To set up both schemas, `init` runs `setup-schema -v 0.0` with the same connection flags. On every deploy, the schema job runs `temporal-sql-tool --plugin postgres12 --ep "$POSTGRES_SEEDS" -p "$DB_PORT" -u temporal --db <database> update-schema -d /etc/temporal/schema/postgresql/v12/<schema>/versioned` for `temporal` (schema `temporal`) and `temporal_visibility` (schema `visibility`). Both updates must succeed.
 
 Inside the project, the server keeps its default ports: 7233 to 7239 for gRPC and 6933 to 6939 for membership. The network hides them from everything outside it. Together, the frontend and internode blocks take their client-auth setting from one server variable. Its `server.pem` has both server and client usages and the Compose service name `temporal` as a subject alternative name. The template also uses it for internode connections and for client connections from the built-in worker. On its side, the UI mounts its own client certificate and key and verifies the frontend certificate against the name `temporal` in that certificate. Step 2 includes the name of the frontend service in the server certificate for remote clients.
 
@@ -179,7 +157,13 @@ server {
 
 ## Credentials
 
-Git holds secret references and nothing else. The vault has five items, which are the Postgres superuser, the `temporal` role, the exporter's role, the object store key, and the backup passphrase. The deployment-specifics document gives the name of each reference. Postgres uses Salted Challenge Response Authentication Mechanism (SCRAM) authentication for every role. Certificates come from the internal CA, and each private key stays on the host that uses it.
+The Temporal vault has three items.
+
+- The password for the `temporal` role.
+- The object store key.
+- The backup passphrase.
+
+Git stores the references listed in the deployment-specifics document. The shared instance manages its Postgres superuser and exporter credentials. Postgres uses Salted Challenge Response Authentication Mechanism (SCRAM) authentication for every login role. Certificates come from the internal CA. Each private key stays on the host that uses it.
 
 ## Certificate renewal
 
@@ -187,42 +171,37 @@ CA leaves last 72 hours by default. A systemd timer on the data host renews the 
 
 ## Observability
 
-Alloy in the project collects everything and sends it over the OpenTelemetry Protocol (OTLP) to the observability host's receiver, with a queue on disk.
+Alloy in the project sends the signals below to the observability host over the OpenTelemetry Protocol (OTLP), with a queue on disk. For both Temporal databases, the shared instance's collector provides Postgres metrics and logs. It also collects file system metrics for the shared data volume ([D11](D-decisions.md#d11-how-do-operators-observe-temporal)).
 
 | Signal | Source | Destination |
 | --- | --- | --- |
-| Metrics | `temporal:8000/metrics`, `postgres-exporter:9187/metrics`, `cAdvisor` for the containers, and file system metrics for the Temporal volume | Mimir |
-| Logs | Postgres `jsonlog` files from the mounted log volume, and the Temporal server's logs from Docker | Loki |
+| Metrics | `temporal:8000/metrics` and `cAdvisor` for the containers | Mimir |
+| Logs | The Temporal server's logs from Docker | Loki |
 | Traces | The server's OpenTelemetry spans | Tempo |
 
-Some series to watch: `service_requests`, `service_latency`, `persistence_latency`, `persistence_errors`, `no_poller_tasks`, task queue backlog, `pg_database_size_bytes`, and `pg_stat_activity_count` against `max_connections`. Because Temporal documents names without the suffixes its Prometheus reporter adds, step 5 reads the exposed names before it writes the alert rules.
+Watch `service_requests`, `service_latency`, `persistence_latency`, `persistence_errors`, `no_poller_tasks`, and task queue backlog. Temporal documents the series names without the suffixes its Prometheus reporter adds. Step 5 reads the exposed names before it writes the alert rules.
 
-One dashboard, `Temporal`, shows the server, Postgres, and container panels. ops builds it live in Grafana, then backports its JSON into the dashboard files of the observability stack.
+In Grafana, the `Temporal` dashboard shows server and container panels and links to the shared instance's dashboard for Postgres panels. ops builds it live, then backports its JSON into the dashboard files of the observability stack.
 
 | Alert | Condition | For |
 | --- | --- | --- |
-| Instance down | `up` is 0 for the server or the exporter | 5 minutes |
-| Volume fill | The Temporal volume or the volume group's free space below 15% | 30 minutes |
-| Backup failure | No successful backup for 36 hours, or a failed last run | Immediately |
-| Connection saturation | Postgres connections over 80% of `max_connections` | 10 minutes |
+| Server down | `up` is 0 for the Temporal server | 5 minutes |
 | Persistence latency | The ninety-fifth percentile of `persistence_latency` over 1 second | 10 minutes |
 | Task backlog | Task queue backlog growing with no polling workers | 15 minutes |
+
+For Postgres downtime, volume fill, backup failure, and connection saturation, use the shared instance's alerts. They include the connections from Temporal.
 
 The health gate of the deploy waits until every long-running container reports `running` and `healthy` in `docker compose ps`, as the observability role's health tasks do. For the server, the Compose check uses the image's Alpine `nc` for a TCP check of `temporal:7233`. Separately, the deploy runs `temporal operator cluster health` from the matching `temporalio/admin-tools:1.32.2` image on the Compose project network, mounting the UI client certificate directory read-only at `/certs` and passing `--address temporal:7233 --tls --tls-ca-path /certs/ca.pem --tls-cert-path /certs/client.pem --tls-key-path /certs/client-key.pem --tls-server-name temporal`. The server image lacks a Temporal command-line tool.
 
 ## Backups
 
-1. A systemd timer runs `pg_dump -Fc` on each database as the app role and `pg_dumpall --roles-only` as the Postgres superuser at night, from a Postgres 16 container on the project network. Each role's password comes from its existing secret item. The app role can't read `pg_authid` for the roles dump.
-2. It encrypts the files with the backup passphrase and writes a checksum beside each one.
-3. It uploads them to the Temporal bucket in the object store, on another host.
-4. The bucket's expiry rules keep 7 daily and 4 weekly sets.
-5. A status timer reports the last result over OTLP, and the backup alert reads it.
+Each night, the shared Postgres instance's dump job backs up `temporal` and `temporal_visibility` in custom format (`pg_dump -Fc`) along with the roles. It encrypts the files and writes checksums. Uploads go to the object store on another host, which keeps 7 daily and 4 weekly copies ([D8](D-decisions.md#d8-how-are-the-databases-backed-up)).
 
-Before each upgrade, ops runs a `CHECKPOINT`. It takes a capped snapshot of the Temporal volume and removes the snapshot within 24 hours after the checks pass. A same-disk snapshot never counts as a backup.
+Before each Temporal upgrade, run an extra `pg_dump -Fc` for each database. Upgrade one minor version at a time, schema first. For a rollback, stop Temporal and restore both databases from the pre-upgrade dumps before starting the previous server version. Delete both dumps within 24 hours of a successful upgrade check.
 
 ## Restore drill
 
-On a scratch machine with Docker, the drill downloads the newest set. It checks and decrypts the set. Then it loads the roles file with `psql` into a fresh Postgres 16 first, because `pg_dump` omits cluster-wide roles. The drill then reinstalls each role's current SCRAM verifier from the credential store with `ALTER ROLE ... PASSWORD`, replacing any stale verifier in the dump, and restores the databases with `pg_restore`. Against the restore, it starts the same server version with `NUM_HISTORY_SHARDS=128` and no tailnet access, and the drill passes when `temporal workflow list --namespace workflows` returns the dumped workflows.
+Run the drill after the first backup and each Temporal minor upgrade. On a scratch machine with Docker, download the shared instance's latest nightly set. Check and decrypt it. Load the Temporal roles from the roles dump with `psql` into a fresh Postgres 16 because `pg_dump` omits cluster-wide roles. Use `ALTER ROLE ... PASSWORD` to refresh the `temporal` login's SCRAM verifier from the credential store. Restore both databases with `pg_restore` and start the same server version with `NUM_HISTORY_SHARDS=128` and no tailnet access. The drill passes when `temporal workflow list --namespace workflows` returns the dumped workflows.
 
 ## Deployment placeholders
 
@@ -230,6 +209,7 @@ Each name in angle brackets below stands for a deployment value that this design
 
 | Placeholder | What it stands for | Used in |
 | --- | --- | --- |
+| `<shared-postgres-host>` | The host name that reaches port 5432 of the shared Postgres instance from the Temporal network | [C-deployment](C-deployment.md) |
 | `<ui-domain>` | The public DNS name that serves the Web UI over HTTPS, and the name on the proxy's certificate | [README](README.md), [C-deployment](C-deployment.md), [D-decisions](D-decisions.md) |
 | `<ui-service-name>` | The name of the UI Tailscale Service, which is also the UI's label on the tailnet | [README](README.md), [C-deployment](C-deployment.md), [D-decisions](D-decisions.md) |
 | `<frontend-service-name>` | The name of the frontend Tailscale Service that clients dial | [C-deployment](C-deployment.md) |
