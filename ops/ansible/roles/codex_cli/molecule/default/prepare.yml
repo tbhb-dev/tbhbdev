@@ -3,9 +3,34 @@
   hosts: all
   become: true
   gather_facts: false
+  vars_files:
+    - ../../defaults/main.yml
   tasks:
     - name: Create the agent account
       ansible.builtin.user:
         name: agent
         create_home: true
         shell: /bin/bash
+
+    - name: Read the agent account home
+      ansible.builtin.getent:
+        database: passwd
+        key: agent
+
+    - name: Simulate a hand-installed code-mode host
+      become: true
+      become_user: agent
+      vars:
+        codex_cli_home: "{{ ansible_facts.getent_passwd['agent'][4] }}"
+      block:
+        - name: Create the version directory as the agent
+          ansible.builtin.file:
+            path: "{{ codex_cli_dir }}"
+            state: directory
+            mode: "0755"
+
+        - name: Place a regular file at the code-mode host link path
+          ansible.builtin.copy:
+            content: "Hand-installed code-mode host\n"
+            dest: "{{ codex_cli_host_link }}"
+            mode: "0755"

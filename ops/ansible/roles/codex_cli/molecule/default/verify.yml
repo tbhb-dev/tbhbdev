@@ -52,6 +52,23 @@
       vars:
         codex_cli_home: "{{ ansible_facts.getent_passwd['agent'][4] }}"
 
+    - name: Read the code-mode host link itself
+      ansible.builtin.stat:
+        path: "{{ codex_cli_host_link }}"
+        follow: false
+      register: codex_cli_verified_host_link
+      vars:
+        codex_cli_home: "{{ ansible_facts.getent_passwd['agent'][4] }}"
+
+    - name: Require the code-mode host link to point to the platform executable
+      ansible.builtin.assert:
+        that:
+          - codex_cli_verified_host_link.stat.islnk | default(false)
+          - codex_cli_verified_host_link.stat.lnk_source == codex_cli_host_binary
+        quiet: true
+      vars:
+        codex_cli_home: "{{ ansible_facts.getent_passwd['agent'][4] }}"
+
     - name: Require an executable code-mode host owned by the agent beside codex
       ansible.builtin.assert:
         that:
