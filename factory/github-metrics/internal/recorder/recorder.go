@@ -17,6 +17,8 @@ import (
 
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
+
+	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/store"
 )
 
 // maxAge is how old a milestone may be and still count, as appendix A step 5 says.
@@ -33,6 +35,12 @@ const (
 	failedStepsLimit = 8
 )
 
+// longDurationBuckets are the bucket bounds in seconds for times that run to days.
+var longDurationBuckets = []float64{
+	60, 300, 600, 900, 1800, 3600, 7200, 14400, 28800,
+	86400, 172800, 259200, 345600, 432000, 518400, 604800, 1209600, 2592000,
+}
+
 // ErrNoLedger means New got no ledger to claim milestones in.
 var ErrNoLedger = errors.New("recorder needs a ledger")
 
@@ -45,6 +53,10 @@ type Ledger interface {
 	RepairFloor() (time.Time, error)
 	// ClaimMilestone returns true and keeps the key when it was absent.
 	ClaimMilestone(key string) (bool, error)
+	// ReviewPR reads the record under a key. It returns false when absent.
+	ReviewPR(key string) (store.ReviewPR, bool, error)
+	// PutReviewPR keeps the later time of each field under a key.
+	PutReviewPR(key string, record store.ReviewPR) error
 }
 
 // Result says what RecordClosed did with one milestone.
@@ -80,6 +92,7 @@ type Recorder struct {
 	cycleTime, ciJobQueue, ciJobRun      metric.Float64Histogram
 	mainRed                              metric.Int64Gauge
 	review                               reviewInstruments
+	headPush                             metric.Float64Histogram
 	ledger                               Ledger
 	log                                  *slog.Logger
 	now                                  func() time.Time
@@ -120,7 +133,11 @@ type pullRequest struct {
 	CreatedAt string `json:"created_at"` //nolint:tagliatelle // GitHub uses this field name.
 	MergedAt  string `json:"merged_at"`  //nolint:tagliatelle // GitHub uses this field name.
 	ClosedAt  string `json:"closed_at"`  //nolint:tagliatelle // GitHub uses this field name.
-	Merged    bool   `json:"merged"`
+	UpdatedAt string `json:"updated_at"` //nolint:tagliatelle // GitHub uses this field name.
+	Head      struct {
+		SHA string `json:"sha"`
+	} `json:"head"`
+	Merged bool `json:"merged"`
 }
 
 // New creates the instruments used to record deliveries. The ledger claims
@@ -197,6 +214,11 @@ func (r *Recorder) Record(ctx context.Context, event string, body []byte) error 
 		CheckRun    checkRun        `json:"check_run"`    //nolint:tagliatelle // GitHub uses this field name.
 		PullRequest pullRequest     `json:"pull_request"` //nolint:tagliatelle // GitHub uses this field name.
 		WorkflowJob json.RawMessage `json:"workflow_job"` //nolint:tagliatelle // GitHub uses this field name.
+		Review      struct {
+			State       string `json:"state"`
+			CommitID    string `json:"commit_id"`    //nolint:tagliatelle // GitHub uses this field name.
+			SubmittedAt string `json:"submitted_at"` //nolint:tagliatelle // GitHub uses this field name.
+		} `json:"review"`
 	}
 
 	err := json.Unmarshal(body, &delivery)
@@ -223,6 +245,15 @@ func (r *Recorder) Record(ctx context.Context, event string, body []byte) error 
 		if err != nil {
 			return err
 		}
+	}
+
+	err = r.recordHeadTiming(ctx, repository, event, delivery.Action, headEvent{
+		pullRequest: delivery.PullRequest, checkRun: delivery.CheckRun,
+		reviewState: delivery.Review.State, reviewSHA: delivery.Review.CommitID,
+		reviewAt: delivery.Review.SubmittedAt,
+	})
+	if err != nil {
+		return err
 	}
 
 	if event == "workflow_job" {
@@ -293,12 +324,15 @@ func (r *Recorder) setupDurations(meter metric.Meter) error {
 	var err error
 
 	r.cycleTime, err = meter.Float64Histogram("github.pr.cycle_time", metric.WithUnit("s"),
-		metric.WithExplicitBucketBoundaries(
-			60, 300, 600, 900, 1800, 3600, 7200, 14400, 28800,
-			86400, 172800, 259200, 345600, 432000, 518400, 604800, 1209600, 2592000,
-		))
+		metric.WithExplicitBucketBoundaries(longDurationBuckets...))
 	if err != nil {
 		return fmt.Errorf("create github.pr.cycle_time histogram: %w", err)
+	}
+
+	r.headPush, err = meter.Float64Histogram("github.pr.head.push_seconds", metric.WithUnit("s"),
+		metric.WithExplicitBucketBoundaries(longDurationBuckets...))
+	if err != nil {
+		return fmt.Errorf("create github.pr.head.push_seconds histogram: %w", err)
 	}
 
 	for _, histogram := range []struct {
