@@ -10,11 +10,14 @@
         argv:
           - uv
           - build
+          - --directory
+          - "{{ tbhbops_tool_source.path }}"
           - --all-packages
           - --wheel
           - --out-dir
           - "{{ tbhbops_tool_source.path }}/dist"
-        chdir: "{{ tbhbops_tool_source.path }}"
+        # Start outside the archive for the same reason as the export step.
+        chdir: /
       changed_when: false
 
     - name: build | Find the library wheel
