@@ -1,8 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-from __future__ import annotations
-
 DOCUMENTATION = r"""
 module: share_info
 short_description: Read the shared folders of a Synology DSM NAS

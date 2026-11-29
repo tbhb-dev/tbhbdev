@@ -3,8 +3,6 @@
 
 """One bounded, best-effort trace for a synchronous CLI command."""
 
-from __future__ import annotations
-
 import functools
 import ipaddress
 import json
@@ -80,7 +78,7 @@ def _counter(delta=0, reason=None, url=None):
         file = directory / "drops.count"
         try:
             count = int(file.read_text())
-        except (FileNotFoundError, ValueError):
+        except FileNotFoundError, ValueError:
             count = 0
         if reason:
             with (directory / "drops.jsonl").open("a") as log:

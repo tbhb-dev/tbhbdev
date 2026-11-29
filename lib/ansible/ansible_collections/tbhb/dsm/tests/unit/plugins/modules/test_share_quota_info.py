@@ -1,8 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-from __future__ import annotations
-
 from ansible_collections.tbhb.dsm.plugins.modules import share_quota_info
 
 QUOTA_REPLY = {

@@ -12,16 +12,16 @@ from typing import TYPE_CHECKING
 import httpx2
 
 from tbhbdev import github_tls
-from tbhbdev.alpha import opened, secret_scan, size_gate
+from tbhbdev.alpha import opened, secret_scan
 from tbhbdev.alpha.agent import credentials, host_tools, push, runfiles
 from tbhbdev.alpha.agent.decisions import repo
 from tbhbdev.alpha.agent.decisions.runfiles_names import PR
 from tbhbdev.alpha.agent.run_host.publication_plan import branch_name
-from tbhbdev.alpha.pull_request import attribution, publish, sizing
-from tbhbdev.alpha.pull_request.description import trailer_lines
-from tbhbdev.alpha.pull_request.draft import Checked
-from tbhbdev.alpha.pull_request.metadata import remote_head
 from tbhbdev.identity.commit import grammar
+from tbhbdev.pull_request import attribution, publish, size_gate, sizing
+from tbhbdev.pull_request.description import trailer_lines
+from tbhbdev.pull_request.draft import Checked
+from tbhbdev.pull_request.metadata import remote_head
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
