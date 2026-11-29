@@ -36,6 +36,25 @@
           - codex_cli_verified_binary.stat.pw_name == 'agent'
         quiet: true
 
+    - name: Read the code-mode host link
+      ansible.builtin.stat:
+        path: "{{ ansible_facts.getent_passwd['agent'][4] }}/.local/bin/codex-code-mode-host"
+        follow: true
+      register: codex_cli_verified_host
+
+    - name: Require an executable code-mode host owned by the agent
+      ansible.builtin.assert:
+        that:
+          - codex_cli_verified_host.stat.exists
+          - codex_cli_verified_host.stat.mode == '0755'
+          - codex_cli_verified_host.stat.pw_name == 'agent'
+        quiet: true
+
+    - name: Require a sha256 pin for the code-mode host on every platform
+      ansible.builtin.assert:
+        that: codex_cli_host_sha256.keys() | sort == codex_cli_sha256.keys() | sort
+        quiet: true
+
     - name: Find files in the home that root owns
       ansible.builtin.command:
         argv: [find, "{{ ansible_facts.getent_passwd['agent'][4] }}", -user, root]
