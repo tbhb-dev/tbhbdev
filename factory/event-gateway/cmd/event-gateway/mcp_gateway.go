@@ -178,13 +178,15 @@ func runMCPGateway(
 		default:
 		}
 
-		switch {
-		case errors.Is(err, errGatewayToken), errors.Is(err, errGatewayUnauthorized):
-			delay = rejectGatewayToken(gateway, notify, delay, rejection != previous)
+		rejected := errors.Is(err, errGatewayToken) || errors.Is(err, errGatewayUnauthorized)
 
-			if credentials.token != "" {
-				return errGatewayToken
-			}
+		switch {
+		case rejected && credentials.token != "":
+			rejectGatewayToken(gateway, notify, delay, true)
+
+			return errGatewayToken
+		case rejected:
+			delay = rejectGatewayToken(gateway, notify, delay, rejection != previous)
 		case errors.Is(err, errGatewayRedial):
 			continue
 		case err != nil:

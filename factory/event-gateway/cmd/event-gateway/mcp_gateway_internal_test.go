@@ -38,6 +38,7 @@ const (
 	lostNoticePrefix        = "Gateway connection lost at "
 	reconnectedNoticePrefix = "Gateway reconnected after "
 	insecureGatewayURL      = "ws://example.invalid"
+	rejectedNotice          = "Gateway token was rejected."
 )
 
 func fakeMCPGateway(
@@ -286,7 +287,7 @@ func TestMCPGatewayReconnect(t *testing.T) {
 	checkEqual(t, notices[1].Level == "info" && strings.HasPrefix(notices[1].Text, reconnectedNoticePrefix), true)
 	checkEqual(t, notices[2], gatewayGap(8, 13))
 	checkEqual(t, notices[3].Level == channelWarning && strings.HasPrefix(notices[3].Text, lostNoticePrefix), true)
-	checkEqual(t, notices[4], channelNotice{Level: channelWarning, Text: "Gateway token was rejected."})
+	checkEqual(t, notices[4], channelNotice{Level: channelWarning, Text: rejectedNotice})
 	checkEqual(t, strings.Contains(logs.String(), "gateway retry scheduled"), true)
 	checkEqual(t, strings.Contains(logs.String(), mcpFixture), false)
 }
@@ -720,11 +721,7 @@ func TestMCPGatewayRetriesUnauthorizedFileToken(t *testing.T) {
 	defer cancel()
 
 	wantDelays := []time.Duration{1, 2, 4, 8, 16, 30, 30}
-	statuses := make([]int, len(wantDelays))
-	for i := range statuses {
-		statuses[i] = http.StatusUnauthorized
-	}
-
+	statuses := slices.Repeat([]int{http.StatusUnauthorized}, len(wantDelays))
 	statuses = append(statuses, http.StatusSwitchingProtocols)
 	server, requests := fakeMCPGateway(t, statuses, func(conn *websocket.Conn) {
 		receiveGatewayHello(ctx, t, conn, "", "")
@@ -761,6 +758,7 @@ func TestMCPGatewayRetriesUnauthorizedFileToken(t *testing.T) {
 			var status checkDeliveryResult
 
 			gateway.fillStatus(&status)
+
 			delays = append(delays, delay/time.Second)
 			reasons = append(reasons, status.Reason)
 
@@ -774,7 +772,7 @@ func TestMCPGatewayRetriesUnauthorizedFileToken(t *testing.T) {
 		checkEqual(t, reason, "Gateway token was rejected. Retrying with EVENT_GATEWAY_TOKEN_FILE.")
 	}
 
-	want := []channelNotice{{Level: channelWarning, Text: "Gateway token was rejected."}, gatewayGap(3, 5)}
+	want := []channelNotice{{Level: channelWarning, Text: rejectedNotice}, gatewayGap(3, 5)}
 	checkEqual(t, slices.Equal(notices, want), true)
 }
 
@@ -876,7 +874,7 @@ func TestMCPGatewayTokenFileRereadOnEachConnection(t *testing.T) {
 	guard.Unlock()
 	checkEqual(t, slices.Equal(got, []string{"Bearer " + first, "Bearer " + second}), true)
 
-	want := []channelNotice{{Level: channelWarning, Text: "Gateway token was rejected."}}
+	want := []channelNotice{{Level: channelWarning, Text: rejectedNotice}}
 	checkEqual(t, slices.Equal(notices, want), true)
 }
 
