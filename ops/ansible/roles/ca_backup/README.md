@@ -16,7 +16,9 @@ generated:
 
 <!-- cspell:words mktemp -->
 
-Run the [backup playbook](../../playbooks/ca-backup.yml) from the merged revision. Inventory connects as `ops`. Before staging, the role checks `/usr/local/bin/python3.14` and stages the programs and `SHA256SUMS` in `/srv/example-storage/docker/ca-backup-staging`. Set parent directory permissions to allow `ops` to create the staging directory.
+Run `nas-accounts.yml` first so the `nas_python` role installs the interpreter that the root `cron` job runs by absolute path from the `ops` home directory.
+
+Run the [backup playbook](../../playbooks/ca-backup.yml) from the merged revision. Inventory connects as `ops`. Before staging, the role checks that `/home/ops/.local/bin/python3.14` runs Python 3.14 or newer, then stages the programs and `SHA256SUMS` in `/srv/example-storage/docker/ca-backup-staging`. Set parent directory permissions to allow `ops` to create the staging directory.
 
 Backups exclude `ts-state/`. A restored CA host rejoins the `Tailscale` network through first enrollment. Follow the CA deployment instructions in the companion.
 
@@ -64,6 +66,6 @@ Backups exclude `ts-state/`. A restored CA host rejoins the `Tailscale` network 
    ```sh
    export PATH=/usr/local/bin:/usr/bin:/bin
    umask 077
-   result=success; /usr/local/bin/python3.14 /var/lib/ca-backup/backup.py --project /srv/example-storage/docker/ca --destination /srv/example-storage/docker/ca-backup/archives --key-file /srv/example-storage/docker/ca-backup.key || result=failure
-   SERVICE_RESULT="$result" /usr/local/bin/python3.14 /var/lib/ca-backup/status.py record --state /var/lib/ca-backup && /usr/local/bin/python3.14 /var/lib/ca-backup/status.py publish --state /var/lib/ca-backup --endpoint http://192.0.2.55:4318/v1/metrics && [ "$result" = success ]
+   result=success; /home/ops/.local/bin/python3.14 /var/lib/ca-backup/backup.py --project /srv/example-storage/docker/ca --destination /srv/example-storage/docker/ca-backup/archives --key-file /srv/example-storage/docker/ca-backup.key || result=failure
+   SERVICE_RESULT="$result" /home/ops/.local/bin/python3.14 /var/lib/ca-backup/status.py record --state /var/lib/ca-backup && /home/ops/.local/bin/python3.14 /var/lib/ca-backup/status.py publish --state /var/lib/ca-backup --endpoint http://192.0.2.55:4318/v1/metrics && [ "$result" = success ]
    ```

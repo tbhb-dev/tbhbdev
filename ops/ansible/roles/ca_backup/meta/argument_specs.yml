@@ -5,8 +5,9 @@ argument_specs:
     options:
       ca_backup_python:
         type: path
-        default: /usr/local/bin/python3.14
-        description: Trusted host Python executable, version 3.14 or newer.
+        default: /home/ops/.local/bin/python3.14
+        description: >-
+          Python interpreter that the nas_python role installs for the connecting ops account, version 3.14 or newer.
       ca_backup_staging:
         type: path
         required: true
