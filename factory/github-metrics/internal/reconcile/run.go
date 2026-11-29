@@ -244,17 +244,19 @@ func recordItems(
 	result *RunResult,
 ) (readOutcome, error) {
 	for _, item := range items {
-		if item.ClosedAt.IsZero() {
-			result.Skipped++
-
-			continue
-		}
-
 		end, err := events.FirstEnd(ctx, item.Repository, item.Number, priority)
 		result.Pages += end.Pages
 
 		if err != nil {
 			return handleReadError(result, err), nil
+		}
+
+		// An open pull request with no close event has nothing to repair. One
+		// that closed and reopened still has its first end.
+		if end.At.IsZero() && item.ClosedAt.IsZero() {
+			result.Skipped++
+
+			continue
 		}
 
 		if end.At.IsZero() {

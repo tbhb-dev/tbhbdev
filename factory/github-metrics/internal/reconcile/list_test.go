@@ -149,7 +149,7 @@ func TestUpdatedStopsAtStopTime(t *testing.T) {
 		t.Fatalf("got = %+v, err = %v, requests = %v", got, err, fake.requests)
 	}
 
-	// The open item has no close time, so it is skipped, but it moves Newest.
+	// The open item has no close time, but it stays in the walk and moves Newest.
 	newest := time.Date(2026, time.January, 2, 4, 0, 0, 0, time.UTC)
 	if !got.Newest.Equal(newest) {
 		t.Errorf("newest = %v, want %v", got.Newest, newest)
@@ -161,8 +161,9 @@ func TestUpdatedStopsAtStopTime(t *testing.T) {
 func checkStoppedItems(t *testing.T, items []reconcile.ClosedPR) {
 	t.Helper()
 
-	if len(items) != 2 || items[0].NodeID != "N3" || items[1].NodeID != "N2" ||
-		!items[1].Merged || items[0].Merged || items[1].Repository != "o/r" {
+	if len(items) != 3 || items[0].NodeID != "open" || items[1].NodeID != "N3" ||
+		items[2].NodeID != "N2" || !items[2].Merged || items[1].Merged || items[0].Merged ||
+		!items[0].ClosedAt.IsZero() || items[2].Repository != "o/r" {
 		t.Errorf("stopped items = %+v", items)
 	}
 }

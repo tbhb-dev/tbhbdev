@@ -32,6 +32,9 @@ const (
 	listedRepo = "o/r"
 
 	closedState = "closed"
+
+	// neverClosed is the number of an open pull request with no close event.
+	neverClosed = 99
 )
 
 type runClock time.Time
@@ -148,12 +151,19 @@ func TestRunRepairsMerges(t *testing.T) {
 	fake.repos = []string{firstRepo, nextRepo, lastRepo}
 	fake.watermarks = map[string]time.Time{firstRepo: merged, lastRepo: old}
 	fake.walk = repairWalk(t, walks, now, merged)
+	fake.end = func(item reconcile.ClosedPR) (reconcile.End, error) {
+		if item.Number == neverClosed {
+			return reconcile.End{At: time.Time{}, State: "", Pages: 1}, nil
+		}
+
+		return ended(item), nil
+	}
 
 	calls := 0
 	fake.record = repairRecord(t, &fake, items, results, &calls)
 
 	want := reconcile.RunResult{
-		Result: reconcile.RunPartial, Repositories: 3, Pages: 57, NotModified: 1, Truncated: 1,
+		Result: reconcile.RunPartial, Repositories: 3, Pages: 58, NotModified: 1, Truncated: 1,
 		Recorded: 1, AlreadyCounted: 1, TooOld: 1, PreFloor: 1, Skipped: 1,
 		EndedRecorded: 1, EndedAlreadyCounted: 1, EndedTooOld: 1, EndedPreFloor: 1, Ambiguous: 0,
 	}
@@ -245,11 +255,11 @@ func repairItems(created, merged, now time.Time, count int) []reconcile.ClosedPR
 		})
 	}
 
-	// An item with a merge time and no close time has nothing to record.
-	var missingClose reconcile.ClosedPR
+	// An open item that never closed has no first end, so there is nothing to record.
+	var open reconcile.ClosedPR
 
-	missingClose.MergedAt = merged
-	items = append(items, missingClose)
+	open.Number = neverClosed
+	items = append(items, open)
 
 	return items
 }
@@ -594,6 +604,7 @@ func TestRunRetriesWatermarkWrite(t *testing.T) {
 	previous := now.Add(-time.Hour)
 	fake.watermarks = map[string]time.Time{listedRepo: previous}
 	fake.writeErr = io.ErrClosedPipe
+	fake.end = func(reconcile.ClosedPR) (reconcile.End, error) { return reconcile.End{}, nil }
 
 	got, err := reconcile.Run(t.Context(), rig.lister, &fake, &fake, &fake, runClock(now))
 	if !errors.Is(err, io.ErrClosedPipe) || got.Result != reconcile.RunPartial ||
@@ -820,5 +831,35 @@ func TestRunRepositoryList(t *testing.T) {
 				t.Errorf("result = %+v, err = %v, walked = %v", got, err, fake.walked)
 			}
 		})
+	}
+}
+
+// TestRunRepairsReopenedClose checks that a pull request that was closed and
+// then reopened still has its missed first end recorded while it is open.
+func TestRunRepairsReopenedClose(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, time.January, 2, 12, 0, 0, 0, time.UTC)
+	reopened := closedItem(now, false)
+	reopened.ClosedAt = time.Time{}
+
+	var (
+		fake   runFake
+		record []recorder.ClosedPR
+	)
+
+	fake.repos = []string{firstRepo}
+	fake.watermarks = make(map[string]time.Time)
+	fake.walk = walkOf(now, reopened)
+	fake.record = func(got recorder.ClosedPR) (recorder.Outcome, error) {
+		record = append(record, got)
+
+		return recorder.Outcome{Merged: "", Ended: recorder.ResultRecorded}, nil
+	}
+
+	got, err := reconcile.Run(t.Context(), &fake, &fake, &fake, &fake, runClock(now))
+	if err != nil || got.EndedRecorded != 1 || got.Skipped != 0 || len(record) != 1 ||
+		record[0].Merged || !record[0].EndedAt.Equal(ended(reopened).At) {
+		t.Fatalf("result = %+v, err = %v, recorded = %+v", got, err, record)
 	}
 }
