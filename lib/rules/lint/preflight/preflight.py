@@ -348,11 +348,6 @@ async def affected_tests(
     )
 
 
-async def module_tidy() -> None:
-    await run("bazelisk", "mod", "tidy")
-    await run("git", "diff", "--exit-code", "--", "MODULE.bazel", "MODULE.bazel.lock")
-
-
 async def prose() -> None:
     debt = (
         await asyncio.to_thread(PROSE_DEBT.read_text, encoding="utf-8")
@@ -478,7 +473,10 @@ async def check(
             draft = await asyncio.to_thread(DRAFT.read_bytes)
             await run(*BAZEL_RUN, "@tbhb_rules//lint:gitleaks_text", stdin=draft)
         case "module-tidy":
-            await module_tidy()
+            await run("bazelisk", "mod", "tidy")
+            await run(
+                "git", "diff", "--exit-code", "--", "MODULE.bazel", "MODULE.bazel.lock"
+            )
         case "prose":
             await prose()
         case "agent-capacity-vulnerabilities":
