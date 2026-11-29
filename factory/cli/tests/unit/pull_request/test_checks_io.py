@@ -17,14 +17,6 @@ host_names = pr_test_support.host_names
 world = pr_test_support.world
 
 
-def typed(jobs: list[dict[str, object]] | None) -> list[dict[str, object]] | None:
-    """GraphQL names each node's type; mark a bare job by the key it carries."""
-    return jobs and [
-        {"__typename": "StatusContext" if "state" in job else "CheckRun", **job}
-        for job in jobs
-    ]
-
-
 def check_page(jobs: object) -> dict[str, object]:
     return {
         "data": {
@@ -40,143 +32,373 @@ def check_page(jobs: object) -> dict[str, object]:
     [
         (
             [
-                {"name": "lint", "status": "COMPLETED", "conclusion": "SUCCESS"},
-                {"name": "unit tests", "status": "COMPLETED", "conclusion": "SUCCESS"},
+                {
+                    "__typename": "CheckRun",
+                    "name": "lint",
+                    "status": "COMPLETED",
+                    "conclusion": "SUCCESS",
+                },
+                {
+                    "__typename": "CheckRun",
+                    "name": "unit tests",
+                    "status": "COMPLETED",
+                    "conclusion": "SUCCESS",
+                },
             ],
             "lint: SUCCESS\nunit tests: SUCCESS\n",
             0,
         ),
         (
             [
-                {"name": "lint", "status": "COMPLETED", "conclusion": "FAILURE"},
-                {"name": "unit tests", "status": "COMPLETED", "conclusion": "SUCCESS"},
+                {
+                    "__typename": "CheckRun",
+                    "name": "lint",
+                    "status": "COMPLETED",
+                    "conclusion": "FAILURE",
+                },
+                {
+                    "__typename": "CheckRun",
+                    "name": "unit tests",
+                    "status": "COMPLETED",
+                    "conclusion": "SUCCESS",
+                },
             ],
             "lint: FAILURE\nunit tests: SUCCESS\n",
             1,
         ),
         (
-            [{"name": "tests", "status": "QUEUED", "conclusion": ""}],
-            "tests: PENDING\n",
-            3,
-        ),
-        (
-            [{"name": "tests", "status": "IN_PROGRESS", "conclusion": ""}],
-            "tests: PENDING\n",
-            3,
-        ),
-        (
-            [{"name": "tests", "status": "WAITING", "conclusion": ""}],
-            "tests: PENDING\n",
-            3,
-        ),
-        (
-            [{"name": "tests", "status": "REQUESTED", "conclusion": ""}],
-            "tests: PENDING\n",
-            3,
-        ),
-        (
-            [{"name": "tests", "status": "PENDING", "conclusion": ""}],
-            "tests: PENDING\n",
-            3,
-        ),
-        (
-            [{"name": "tests", "status": "IN_PROGRESS", "conclusion": None}],
+            [
+                {
+                    "__typename": "CheckRun",
+                    "name": "tests",
+                    "status": "QUEUED",
+                    "conclusion": "",
+                }
+            ],
             "tests: PENDING\n",
             3,
         ),
         (
             [
-                {"name": "a", "status": "COMPLETED", "conclusion": "SUCCESS"},
-                {"name": "b", "status": "QUEUED", "conclusion": None},
+                {
+                    "__typename": "CheckRun",
+                    "name": "tests",
+                    "status": "IN_PROGRESS",
+                    "conclusion": "",
+                }
+            ],
+            "tests: PENDING\n",
+            3,
+        ),
+        (
+            [
+                {
+                    "__typename": "CheckRun",
+                    "name": "tests",
+                    "status": "WAITING",
+                    "conclusion": "",
+                }
+            ],
+            "tests: PENDING\n",
+            3,
+        ),
+        (
+            [
+                {
+                    "__typename": "CheckRun",
+                    "name": "tests",
+                    "status": "REQUESTED",
+                    "conclusion": "",
+                }
+            ],
+            "tests: PENDING\n",
+            3,
+        ),
+        (
+            [
+                {
+                    "__typename": "CheckRun",
+                    "name": "tests",
+                    "status": "PENDING",
+                    "conclusion": "",
+                }
+            ],
+            "tests: PENDING\n",
+            3,
+        ),
+        (
+            [
+                {
+                    "__typename": "CheckRun",
+                    "name": "tests",
+                    "status": "IN_PROGRESS",
+                    "conclusion": None,
+                }
+            ],
+            "tests: PENDING\n",
+            3,
+        ),
+        (
+            [
+                {
+                    "__typename": "CheckRun",
+                    "name": "a",
+                    "status": "COMPLETED",
+                    "conclusion": "SUCCESS",
+                },
+                {
+                    "__typename": "CheckRun",
+                    "name": "b",
+                    "status": "QUEUED",
+                    "conclusion": None,
+                },
             ],
             "a: SUCCESS\nb: PENDING\n",
             3,
         ),
         (
             [
-                {"name": "a", "status": "COMPLETED", "conclusion": "FAILURE"},
-                {"name": "b", "status": "QUEUED", "conclusion": None},
+                {
+                    "__typename": "CheckRun",
+                    "name": "a",
+                    "status": "COMPLETED",
+                    "conclusion": "FAILURE",
+                },
+                {
+                    "__typename": "CheckRun",
+                    "name": "b",
+                    "status": "QUEUED",
+                    "conclusion": None,
+                },
             ],
             "a: FAILURE\nb: PENDING\n",
             1,
         ),
         (
-            [{"name": "optional", "status": "COMPLETED", "conclusion": "SKIPPED"}],
+            [
+                {
+                    "__typename": "CheckRun",
+                    "name": "optional",
+                    "status": "COMPLETED",
+                    "conclusion": "SKIPPED",
+                }
+            ],
             "optional: SKIPPED\n",
             0,
         ),
         (
-            [{"name": "optional", "status": "COMPLETED", "conclusion": "NEUTRAL"}],
+            [
+                {
+                    "__typename": "CheckRun",
+                    "name": "optional",
+                    "status": "COMPLETED",
+                    "conclusion": "NEUTRAL",
+                }
+            ],
             "optional: NEUTRAL\n",
             0,
         ),
-        ([{"context": "external CI", "state": "SUCCESS"}], "external CI: SUCCESS\n", 0),
-        ([{"context": "external CI", "state": "FAILURE"}], "external CI: FAILURE\n", 1),
-        ([{"context": "external CI", "state": "ERROR"}], "external CI: ERROR\n", 1),
         (
-            [{"context": "external CI", "state": "EXPECTED"}],
+            [
+                {
+                    "__typename": "StatusContext",
+                    "context": "external CI",
+                    "state": "SUCCESS",
+                }
+            ],
+            "external CI: SUCCESS\n",
+            0,
+        ),
+        (
+            [
+                {
+                    "__typename": "StatusContext",
+                    "context": "external CI",
+                    "state": "FAILURE",
+                }
+            ],
+            "external CI: FAILURE\n",
+            1,
+        ),
+        (
+            [
+                {
+                    "__typename": "StatusContext",
+                    "context": "external CI",
+                    "state": "ERROR",
+                }
+            ],
+            "external CI: ERROR\n",
+            1,
+        ),
+        (
+            [
+                {
+                    "__typename": "StatusContext",
+                    "context": "external CI",
+                    "state": "EXPECTED",
+                }
+            ],
             "external CI: EXPECTED\n",
             1,
         ),
-        ([{"context": "external CI", "state": "PENDING"}], "external CI: PENDING\n", 3),
         (
-            [{"name": "tests", "status": "COMPLETED", "conclusion": "TIMED_OUT"}],
+            [
+                {
+                    "__typename": "StatusContext",
+                    "context": "external CI",
+                    "state": "PENDING",
+                }
+            ],
+            "external CI: PENDING\n",
+            3,
+        ),
+        (
+            [
+                {
+                    "__typename": "CheckRun",
+                    "name": "tests",
+                    "status": "COMPLETED",
+                    "conclusion": "TIMED_OUT",
+                }
+            ],
             "tests: TIMED_OUT\n",
             1,
         ),
         (
-            [{"name": "tests", "status": "COMPLETED", "conclusion": "CANCELLED"}],
+            [
+                {
+                    "__typename": "CheckRun",
+                    "name": "tests",
+                    "status": "COMPLETED",
+                    "conclusion": "CANCELLED",
+                }
+            ],
             "tests: CANCELLED\n",
             1,
         ),
         (
-            [{"name": "tests", "status": "COMPLETED", "conclusion": "ACTION_REQUIRED"}],
+            [
+                {
+                    "__typename": "CheckRun",
+                    "name": "tests",
+                    "status": "COMPLETED",
+                    "conclusion": "ACTION_REQUIRED",
+                }
+            ],
             "tests: ACTION_REQUIRED\n",
             1,
         ),
         (
-            [{"name": "tests", "status": "COMPLETED", "conclusion": "STARTUP_FAILURE"}],
+            [
+                {
+                    "__typename": "CheckRun",
+                    "name": "tests",
+                    "status": "COMPLETED",
+                    "conclusion": "STARTUP_FAILURE",
+                }
+            ],
             "tests: STARTUP_FAILURE\n",
             1,
         ),
         (
-            [{"name": "tests", "status": "COMPLETED", "conclusion": "STALE"}],
+            [
+                {
+                    "__typename": "CheckRun",
+                    "name": "tests",
+                    "status": "COMPLETED",
+                    "conclusion": "STALE",
+                }
+            ],
             "tests: STALE\n",
             1,
         ),
         (
-            [{"name": "tests", "status": "COMPLETED", "conclusion": "success"}],
+            [
+                {
+                    "__typename": "CheckRun",
+                    "name": "tests",
+                    "status": "COMPLETED",
+                    "conclusion": "success",
+                }
+            ],
             "tests: success\n",
             1,
         ),
         (
-            [{"name": "tests", "status": "COMPLETED", "conclusion": "MYSTERY"}],
+            [
+                {
+                    "__typename": "CheckRun",
+                    "name": "tests",
+                    "status": "COMPLETED",
+                    "conclusion": "MYSTERY",
+                }
+            ],
             "tests: MYSTERY\n",
             1,
         ),
         (
-            [{"name": "tests", "status": "COMPLETED", "conclusion": ""}],
+            [
+                {
+                    "__typename": "CheckRun",
+                    "name": "tests",
+                    "status": "COMPLETED",
+                    "conclusion": "",
+                }
+            ],
             "tests: (none)\n",
             1,
         ),
         (
-            [{"name": "tests", "status": "COMPLETED", "conclusion": None}],
+            [
+                {
+                    "__typename": "CheckRun",
+                    "name": "tests",
+                    "status": "COMPLETED",
+                    "conclusion": None,
+                }
+            ],
             "tests: (none)\n",
             1,
         ),
         (
-            [{"name": "tests", "status": "in_progress", "conclusion": ""}],
+            [
+                {
+                    "__typename": "CheckRun",
+                    "name": "tests",
+                    "status": "in_progress",
+                    "conclusion": "",
+                }
+            ],
             "tests: in_progress\n",
             1,
         ),
         (
-            [{"name": "tests", "status": "MYSTERY", "conclusion": ""}],
+            [
+                {
+                    "__typename": "CheckRun",
+                    "name": "tests",
+                    "status": "MYSTERY",
+                    "conclusion": "",
+                }
+            ],
             "tests: MYSTERY\n",
             1,
         ),
-        ([{"name": "tests"}], "tests: (none)\n", 1),
+        ([{"__typename": "CheckRun", "name": "tests"}], "tests: (none)\n", 1),
         *[
-            ([{"name": "tests", "status": status, "conclusion": "FAILURE"}], out, 1)
+            (
+                [
+                    {
+                        "__typename": "CheckRun",
+                        "name": "tests",
+                        "status": status,
+                        "conclusion": "FAILURE",
+                    }
+                ],
+                out,
+                1,
+            )
             for status, out in [
                 ("SUCCESS", "tests: SUCCESS\n"),
                 ("NEUTRAL", "tests: NEUTRAL\n"),
@@ -184,7 +406,18 @@ def check_page(jobs: object) -> dict[str, object]:
             ]
         ],
         *[
-            ([{"context": "ci", "state": state, "conclusion": "SUCCESS"}], out, 1)
+            (
+                [
+                    {
+                        "__typename": "StatusContext",
+                        "context": "ci",
+                        "state": state,
+                        "conclusion": "SUCCESS",
+                    }
+                ],
+                out,
+                1,
+            )
             for state, out in [
                 ("NEUTRAL", "ci: NEUTRAL\n"),
                 ("SKIPPED", "ci: SKIPPED\n"),
@@ -193,26 +426,60 @@ def check_page(jobs: object) -> dict[str, object]:
         ],
         (
             [
-                {"name": "slow", "status": "QUEUED"},
-                {"name": "tests", "status": "COMPLETED", "conclusion": "SUCCESS"},
+                {"__typename": "CheckRun", "name": "slow", "status": "QUEUED"},
+                {
+                    "__typename": "CheckRun",
+                    "name": "tests",
+                    "status": "COMPLETED",
+                    "conclusion": "SUCCESS",
+                },
             ],
             "slow: PENDING\ntests: SUCCESS\n",
             3,
         ),
         (
             [
-                {"name": "tests", "status": "COMPLETED", "conclusion": "SUCCESS"},
-                {"name": "slow", "status": "QUEUED"},
-                {"name": "other", "status": "COMPLETED", "conclusion": "SUCCESS"},
+                {
+                    "__typename": "CheckRun",
+                    "name": "tests",
+                    "status": "COMPLETED",
+                    "conclusion": "SUCCESS",
+                },
+                {"__typename": "CheckRun", "name": "slow", "status": "QUEUED"},
+                {
+                    "__typename": "CheckRun",
+                    "name": "other",
+                    "status": "COMPLETED",
+                    "conclusion": "SUCCESS",
+                },
             ],
             "tests: SUCCESS\nslow: PENDING\nother: SUCCESS\n",
             3,
         ),
-        ([{"name": "tests", "status": ["QUEUED"]}], "tests: (none)\n", 1),
-        ([{"name": "tests", "status": {"a": 1}}], "tests: (none)\n", 1),
-        ([{"context": "ci", "state": ["PENDING"]}], "ci: (none)\n", 1),
         (
-            [{"name": "tests", "status": "COMPLETED", "conclusion": "PENDING"}],
+            [{"__typename": "CheckRun", "name": "tests", "status": ["QUEUED"]}],
+            "tests: (none)\n",
+            1,
+        ),
+        (
+            [{"__typename": "CheckRun", "name": "tests", "status": {"a": 1}}],
+            "tests: (none)\n",
+            1,
+        ),
+        (
+            [{"__typename": "StatusContext", "context": "ci", "state": ["PENDING"]}],
+            "ci: (none)\n",
+            1,
+        ),
+        (
+            [
+                {
+                    "__typename": "CheckRun",
+                    "name": "tests",
+                    "status": "COMPLETED",
+                    "conclusion": "PENDING",
+                }
+            ],
             "tests: PENDING\n",
             1,
         ),
@@ -257,7 +524,17 @@ def check_page(jobs: object) -> dict[str, object]:
             "external CI: SUCCESS\n",
             0,
         ),
-        ([{"context": "external CI", "state": "mystery"}], "external CI: mystery\n", 1),
+        (
+            [
+                {
+                    "__typename": "StatusContext",
+                    "context": "external CI",
+                    "state": "mystery",
+                }
+            ],
+            "external CI: mystery\n",
+            1,
+        ),
     ],
 )
 def test_checks_prints_the_head_and_each_job(
@@ -275,7 +552,7 @@ def test_checks_prints_the_head_and_each_job(
             "pr view": {"rc": 0, "stdout": json.dumps(data), "stderr": ""},
             "api graphql": {
                 "rc": 0,
-                "stdout": json.dumps([check_page(typed(jobs))]),
+                "stdout": json.dumps([check_page(jobs)]),
                 "stderr": "",
             },
         },
