@@ -12,6 +12,7 @@
         - .config/devtools/signing.env
         - .config/devtools
         - .local/bin/ssh-sign
+        - .config/tbhbdev/agent-signing-key.pub
       register: agent_signing_test_stats
 
     - name: Check the agent's files, owners and modes
@@ -25,6 +26,9 @@
           - agent_signing_test_stats.results[3].stat.mode == '0700'
           - agent_signing_test_stats.results[4].stat.mode == '0755'
           - agent_signing_test_stats.results[4].stat.pw_name == 'agent'
+          - agent_signing_test_stats.results[5].stat.mode == '0644'
+          - agent_signing_test_stats.results[5].stat.pw_name == 'agent'
+          - agent_signing_test_stats.results[5].stat.checksum == agent_signing_test_stats.results[1].stat.checksum
 
     # The tagged program exits 0 and the later commit's exits 1, so this proves the build used the tag.
     - name: Run the installed program

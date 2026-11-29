@@ -9,7 +9,7 @@
       - .local
       - .local/bin
       - .config
-      - .config/devtools
+      - .config/tbhbdev
       - .claude
       - .codex
       - Code
@@ -58,7 +58,7 @@
               [[tools.prek]]
               version = "0.5.10"
               backend = "aqua:j178/prek"
-          - path: .config/devtools/agent-signing-key.pub
+          - path: .config/tbhbdev/agent-signing-key.pub
             content: "fixture public key; no signing is performed\n"
           - path: .claude/settings.json
             content: >-

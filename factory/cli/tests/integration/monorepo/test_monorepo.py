@@ -1,6 +1,7 @@
 """Small real repositories exercise map, import and verify without a network."""
 
 import os
+import re
 import shutil
 import subprocess
 import tomllib
@@ -9,6 +10,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
 import pytest
+import yaml
 
 from tbhbdev.monorepo import source
 from tbhbdev.monorepo.command import main
@@ -20,6 +22,11 @@ if TYPE_CHECKING:
 PROG = "tbhbdev alpha monorepo"
 ORIGIN = "https://github.com/tbhb-dev/tbhbdev.git"
 DEST = "factory/tbhbdev"
+WORKSPACE = next(
+    parent.parent
+    for parent in Path(__file__).resolve().parents
+    if parent.name == "factory"
+)
 APP = b"print('hello')\n"
 AGENTS = b"Read tbhb-dev/tbhbdev for the rules.\n"
 SOURCE_FILES: dict[str, bytes] = {
@@ -653,3 +660,16 @@ def test_the_command_line_parses_and_dispatches(
     assert "import a public repository" not in capsys.readouterr().err
     assert run() == 2
     assert run("verify") == 2
+
+
+def test_help_and_docs_name_only_jobs_that_ci_has(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    workflow = yaml.safe_load((WORKSPACE / ".github/workflows/ci.yml").read_text())
+    jobs = set(workflow["jobs"])
+    assert run("--help") == 0
+    help_text = capsys.readouterr().out
+    docs = (WORKSPACE / "factory/cli/docs/reference/alpha/monorepo.md").read_text()
+    for text in (help_text, docs):
+        named = set(re.findall(r"`([\w-]+)` job\b", " ".join(text.split())))
+        assert named <= jobs

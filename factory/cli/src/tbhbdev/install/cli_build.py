@@ -1,6 +1,9 @@
 """Build and verify a uv tool environment before switching the live entry point."""
 
+import inspect
 import shlex
+
+from tbhbdev.pinned_tools import resolve
 
 # This program runs even when the host's installed CLI cannot be imported.
 _INSTALL = r'''
@@ -114,6 +117,9 @@ def install(revision, source, live, builds, log, lock):
     if build.is_symlink():
         raise ValueError("build directory is a symlink")
     if not already_live and not verified.is_file():
+        cwd = Path.cwd()
+        top = next((p for p in (cwd, *cwd.parents) if (p / ".git").exists()), cwd)
+        uv = resolve("uv", top)
         # uv entry points contain absolute paths. Retry unfinished builds in place.
         if build.exists():
             shutil.rmtree(build)
@@ -122,7 +128,7 @@ def install(revision, source, live, builds, log, lock):
         )
         # Keep the lock held if uv outlives a cancelled installer.
         subprocess.run(
-            ["uv", "tool", "install", "--no-config", source, *extras(live)],
+            [uv, "tool", "install", "--no-config", source, *extras(live)],
             env=env, stdout=log, stderr=log, check=True, pass_fds=(lock.fileno(),),
         )
     elif not already_live and extras(live) != extras(entry):
@@ -173,7 +179,7 @@ def main(revision, source):
             try:
                 install(revision, source, live, builds, log, lock)
                 after, result = revision, "ok"
-            except Exception:
+            except (Exception, SystemExit):
                 traceback.print_exc(file=log)
     finally:
         print(f"{before} {after} {result} {time.monotonic() - started:.1f}s")
@@ -188,11 +194,16 @@ def script(revision: str, repo_url: str) -> str:
     """Return the standalone installer for the account that executes it."""
     source = f"git+{repo_url}@{revision}#subdirectory=factory/cli"
     args = shlex.join((revision, source))
+    resolver = inspect.getsource(resolve)
     return (
         "python=python3\n"
         'if ! "$python" -I -c "import tomllib" >/dev/null 2>&1; then\n'
-        '    python=$(uv python find --no-project --offline ">=3.11") ||\n'
-        "        { echo 'unknown unknown failed 0.0s'; exit 1; }\n"
+        '    entry=$(readlink "$HOME/.local/bin/tbhbdev") ||\n'
+        '        { echo "unknown unknown failed 0.0s"; exit 1; }\n'
+        '    bin=$(dirname "$entry")\n'
+        '    python="$bin/python"\n'
+        '    if ! test -x "$python"; then python="$bin/../tbhbdev/bin/python"; fi\n'
+        '    test -x "$python" || { echo "unknown unknown failed 0.0s"; exit 1; }\n'
         "fi\n"
-        f"exec \"$python\" -I - {args} <<'PY'\n{_INSTALL}PY\n"
+        f"exec \"$python\" -I - {args} <<'PY'\n{resolver}{_INSTALL}PY\n"
     )

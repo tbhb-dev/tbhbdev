@@ -1,59 +1,72 @@
-"""Install pinned versions through mise and expose them on the account's PATH."""
+"""Install the check tools pinned by the checkout."""
 
 from typing import TYPE_CHECKING
 
 import pytest
 from fake_tool import write_fake
 
-from tbhbdev.install import check_tools, command
+from tbhbdev.install import check_tools
 
 if TYPE_CHECKING:
     from unit.install.conftest import World
 
 
-def test_command_leaves_matching_check_tools_alone(
-    world: World, capsys: pytest.CaptureFixture[str]
+def test_installed_pin_passes_with_older_vale_on_path(
+    world: World, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    (world.repo / "mise.toml").write_text('[tools]\nnode = "1.2.3"\n')
-    directory = world.home / ".local" / "bin"
+    (world.repo / "mise.toml").write_text('[tools]\nvale = "3.28.1"\n')
+    data = world.home / "mise"
+    monkeypatch.setenv("MISE_DATA_DIR", str(data))
+    pinned = data / "installs/vale/3.28.1/bin/vale"
+    pinned.parent.mkdir(parents=True)
+    write_fake(pinned, "", version="vale version 3.28.1")
+    directory = world.home / ".local/bin"
     directory.mkdir(parents=True)
-    node = directory / "node"
-    write_fake(node, "print('v1.2.3')\n")
-    before = node.stat().st_mtime_ns
+    older = directory / "vale"
+    write_fake(older, "", version="vale version 3.0.0")
+    before = {path.name: path.read_bytes() for path in directory.iterdir()}
     write_fake(world.bin / "mise", "raise SystemExit('unexpected mise call')\n")
-    assert command.main([], "p") == 0
-    assert "pinned check tool" not in capsys.readouterr().out
-    assert node.stat().st_mtime_ns == before
-    assert not node.is_symlink()
+
+    assert check_tools.install_check_tools(dry_run=True) == 0
+    assert "would install" not in capsys.readouterr().out
+    assert check_tools.install_check_tools(dry_run=False) == 0
+    assert {path.name: path.read_bytes() for path in directory.iterdir()} == before
+    assert not older.is_symlink()
 
 
-def test_repair_installs_pins_and_links_versions(
-    world: World, capsys: pytest.CaptureFixture[str]
+def test_missing_vale_is_installed_at_the_checkout_pin(
+    world: World, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    (world.repo / "mise.toml").write_text(
-        '[tools]\nnode = "1.2.3"\n"aqua:boyter/scc" = "4.5.6"\n'
-    )
-    node, scc = world.bin / "new-node", world.bin / "new-scc"
-    write_fake(node, "print('v1.2.3')\n")
-    write_fake(scc, "print('scc version 4.5.6')\n")
-    (world.bin / "node").symlink_to(node)
+    (world.repo / "mise.toml").write_text('[tools]\nvale = "3.28.1"\n')
+    data = world.home / "mise"
+    monkeypatch.setenv("MISE_DATA_DIR", str(data))
+    pinned = data / "installs/vale/3.28.1/vale"
+    log = world.home / "mise.log"
+    write_fake(world.bin / "vale", "", version="vale version 3.28.1")
     write_fake(
         world.bin / "mise",
-        "import sys\n"
+        "import sys\nfrom pathlib import Path\n"
+        f"target = Path({str(pinned)!r})\n"
+        f"with Path({str(log)!r}).open('a') as log:\n"
+        "    print(' '.join(sys.argv[1:]), file=log)\n"
         "match sys.argv[1:]:\n"
-        "    case ['install', 'node@1.2.3', 'aqua:boyter/scc@4.5.6']: pass\n"
-        f"    case ['which', 'node', '--tool=node@1.2.3']: print({str(node)!r})\n"
-        "    case ['which', 'scc', '--tool=aqua:boyter/scc@4.5.6']:\n"
-        f"        print({str(scc)!r})\n"
+        "    case ['install', 'vale@3.28.1']:\n"
+        "        target.parent.mkdir(parents=True)\n"
+        "        target.touch()\n"
+        "        target.chmod(0o755)\n"
+        "    case ['which', 'vale', '--tool=vale@3.28.1']: print(target)\n"
         "    case _: sys.exit(1)\n",
     )
-    directory = world.home / ".local" / "bin"
+
     assert check_tools.install_check_tools(dry_run=True) == 0
-    assert "would install and link pinned check tools" in capsys.readouterr().out
-    assert not directory.exists()
+    assert "would install pinned check tools" in capsys.readouterr().out
+    assert not log.exists()
     assert check_tools.install_check_tools(dry_run=False) == 0
-    assert (directory / "node").readlink() == node
-    assert (directory / "scc").readlink() == scc
+    assert log.read_text().splitlines() == [
+        "install vale@3.28.1",
+        "which vale --tool=vale@3.28.1",
+    ]
+    assert not (world.home / ".local/bin").exists()
 
 
 def test_checkout_installer_uses_the_given_pins(

@@ -18,6 +18,15 @@ filegroup(
     srcs = glob(["o11y/**"]),
 )
 
+filegroup(
+    name = "loop_health_files",
+    srcs = [
+        "o11y/config/grafana/dashboards/agents/loop-health.json",
+        "o11y/config/grafana/provisioning/alerting/rules.yaml",
+    ],
+    visibility = ["//lib/telemetry:__subpackages__"],
+)
+
 py_test(
     name = "ca_tests",
     srcs = glob(["apps/ca/tests/test_*.py"]),

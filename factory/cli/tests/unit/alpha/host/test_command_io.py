@@ -71,16 +71,56 @@ def test_clone_unusable(tmp_path: Path) -> None:
         assert (result.ok, result.repair) == (False, "fetch-clone")
 
 
-@pytest.mark.parametrize(("have", "ok"), [("1.2.0", True), ("1.3.0", False)])
-def test_tools(repos: tuple[Path, Path], tmp_path: Path, have: str, ok: bool) -> None:
+def install_pin(home: Path, version: str) -> None:
+    executable = home / ".local/share/mise/installs/ruff" / version / "ruff"
+    executable.parent.mkdir(parents=True)
+    write_fake(executable, "", version=version)
+
+
+@pytest.fixture
+def mise_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    monkeypatch.delenv("XDG_DATA_HOME", raising=False)
+    monkeypatch.delenv("MISE_DATA_DIR", raising=False)
+    return tmp_path / "home"
+
+
+@pytest.mark.parametrize("on_path", ["1.1.0", "1.2.0", None])
+def test_tools_follow_the_pinned_install_not_the_path(
+    repos: tuple[Path, Path], mise_home: Path, tmp_path: Path, on_path: str | None
+) -> None:
     clone = repos[1]
     (clone / "mise.toml").write_text('[tools]\nruff = "9.9.9"\n')  # only origin counts
-    home = tmp_path / "home"
-    (home / ".local/bin").mkdir(parents=True)
-    write_fake(home / ".local/bin/ruff", "", version=have)
-    result = hc.tools_check(clone, home)
-    assert (result.ok, result.repair) == (ok, "none" if ok else "install-tools")
-    assert not hc.tools_check(tmp_path / "none", home).ok
+    install_pin(mise_home, "1.2.0")
+    if on_path:
+        (mise_home / ".local/bin").mkdir(parents=True)
+        write_fake(mise_home / ".local/bin/ruff", "", version=on_path)
+    result = hc.tools_check(clone, mise_home)
+    assert (result.ok, result.repair) == (True, "none")
+    assert not hc.tools_check(tmp_path / "none", mise_home).ok
+
+
+@pytest.mark.parametrize("on_path", [None, "1.2.0"])
+def test_tools_not_installed_need_the_install_repair(
+    repos: tuple[Path, Path], mise_home: Path, on_path: str | None
+) -> None:
+    (mise_home / ".local/bin").mkdir(parents=True)
+    if on_path:
+        write_fake(mise_home / ".local/bin/ruff", "", version=on_path)
+    result = hc.tools_check(repos[1], mise_home)
+    assert (result.ok, result.repair) == (False, "install-tools")
+    assert "ruff missing, expected pinned version 1.2.0" in result.value
+
+
+def test_tools_installed_at_another_version_need_the_install_repair(
+    repos: tuple[Path, Path], mise_home: Path
+) -> None:
+    install_pin(mise_home, "1.2.0")
+    write_fake(
+        mise_home / ".local/share/mise/installs/ruff/1.2.0/ruff", "", version="1.3.0"
+    )
+    result = hc.tools_check(repos[1], mise_home)
+    assert (result.ok, result.repair) == (False, "install-tools")
+    assert "ruff reports 1.3.0" in result.value
 
 
 @pytest.mark.parametrize(
