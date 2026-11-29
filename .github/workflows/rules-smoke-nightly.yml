@@ -1,0 +1,63 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+name: rules-smoke-nightly
+
+# Pull requests skip the apple and swift smoke consumers because macOS is off
+# on them, so a break shows only after a merge to main. This runs both
+# nightly, and on demand, so a failure shows before the next push to main.
+on:
+  schedule:
+    - cron: "47 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  smoke:
+    name: "smoke (${{ matrix.workspace }})"
+    # The newest hosted arm64 image in actions/runner-images' list.
+    runs-on: xcode-27
+    timeout-minutes: 45
+    strategy:
+      # A failing consumer fails its own job; the other still runs and reports.
+      fail-fast: false
+      matrix:
+        workspace:
+          - lib/rules/apple/e2e/smoke
+          - lib/rules/swift/e2e/smoke
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ matrix.workspace }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Select Xcode 27.2
+        run: sudo xcode-select -s /Applications/Xcode_27.2.app
+
+      - name: Set up Bazel for CI
+        uses: ./.github/actions/setup-bazel-ci
+        with:
+          disk-cache: ${{ github.workflow }}-${{ matrix.workspace }}
+          cache-save: false
+          # The workspace fetches what it needs when it runs.
+          targets: ""
+          working-directory: ${{ matrix.workspace }}
+
+      # Module resolution fails here, before any test runs, when the
+      # workspace's MODULE.bazel names a module that no override provides.
+      - name: Resolve the workspace
+        run: bazelisk query --config=ci //...
+
+      - name: Test the workspace
+        run: bazelisk test --config=ci //...
