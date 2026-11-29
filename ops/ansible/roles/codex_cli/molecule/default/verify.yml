@@ -36,6 +36,57 @@
           - codex_cli_verified_binary.stat.pw_name == 'agent'
         quiet: true
 
+    # Codex looks for the unsuffixed host in the directory of the running
+    # executable, which is where ~/.local/bin/codex resolves to.
+    - name: Read the codex link itself
+      ansible.builtin.stat:
+        path: "{{ ansible_facts.getent_passwd['agent'][4] }}/.local/bin/codex"
+        follow: false
+      register: codex_cli_verified_codex_link
+
+    - name: Read the code-mode host link beside the codex executable
+      ansible.builtin.stat:
+        path: "{{ codex_cli_host_link }}"
+        follow: true
+      register: codex_cli_verified_host
+      vars:
+        codex_cli_home: "{{ ansible_facts.getent_passwd['agent'][4] }}"
+
+    - name: Read the code-mode host link itself
+      ansible.builtin.stat:
+        path: "{{ codex_cli_host_link }}"
+        follow: false
+      register: codex_cli_verified_host_link
+      vars:
+        codex_cli_home: "{{ ansible_facts.getent_passwd['agent'][4] }}"
+
+    - name: Require the code-mode host link to point to the platform executable
+      ansible.builtin.assert:
+        that:
+          - codex_cli_verified_host_link.stat.islnk | default(false)
+          - codex_cli_verified_host_link.stat.lnk_source == codex_cli_host_binary
+        quiet: true
+      vars:
+        codex_cli_home: "{{ ansible_facts.getent_passwd['agent'][4] }}"
+
+    - name: Require an executable code-mode host owned by the agent beside codex
+      ansible.builtin.assert:
+        that:
+          - codex_cli_verified_host.stat.exists
+          - codex_cli_verified_host.stat.isreg
+          - codex_cli_verified_host.stat.mode == '0755'
+          - codex_cli_verified_host.stat.pw_name == 'agent'
+          - codex_cli_verified_host.stat.path | dirname == codex_cli_verified_codex_link.stat.lnk_source | dirname
+          - codex_cli_verified_host.stat.path | basename == 'codex-code-mode-host'
+        quiet: true
+      vars:
+        codex_cli_home: "{{ ansible_facts.getent_passwd['agent'][4] }}"
+
+    - name: Require a sha256 pin for the code-mode host on every platform
+      ansible.builtin.assert:
+        that: codex_cli_host_sha256.keys() | sort == codex_cli_sha256.keys() | sort
+        quiet: true
+
     - name: Find files in the home that root owns
       ansible.builtin.command:
         argv: [find, "{{ ansible_facts.getent_passwd['agent'][4] }}", -user, root]
