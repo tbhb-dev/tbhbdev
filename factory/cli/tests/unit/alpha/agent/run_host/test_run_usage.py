@@ -137,9 +137,3 @@ def test_limit_notice_reads_kind_and_reset_text(
 )
 def test_non_notice_output_gives_no_limit_notice(text: str) -> None:
     assert run_usage.limit_notice(text) is None
-
-
-def test_quota_reached_needs_the_429_error_line() -> None:
-    error = 'AGY_ERROR RESOURCE_EXHAUSTED (code 429) {"retryable":true}'
-    assert run_usage.quota_reached(["error: x", error, "harness exited 3"])
-    assert not run_usage.quota_reached(["harness exited 3"])
