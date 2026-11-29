@@ -286,6 +286,23 @@ describe("the repository header", () => {
       );
     });
 
+    it.each(["o/r", "o/..", "o"])(
+      "ignores the header %j on upload",
+      async (repo) => {
+        const response = await handle(
+          request("PUT", `/ac/${HELLO}`, { token, repo, body: "x" }),
+          env,
+        );
+        if (token === "host-secret") {
+          expect(response.status).toBe(200);
+          expect(stored(`ac/host/${HELLO}`)).toBe("x");
+        } else {
+          expect(response.status).toBe(403);
+          expect(await response.text()).toBe("forbidden");
+        }
+      },
+    );
+
     it.each(["o/r", "o/.."])("ignores the blob header %j", async (repo) => {
       put(`cas/${HELLO}`, "hello");
       const response = await handle(
