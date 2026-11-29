@@ -106,10 +106,10 @@ def ro_bind(value: str, root: Path) -> Path:
     return path
 
 
-def secret_reference(value: str) -> tuple[str, str, str]:
-    parts = value.removeprefix("op://").split("/")
+def secret_reference(reference: str) -> tuple[str, str, str]:
+    parts = reference.removeprefix("op://").split("/")
     require(
-        value.startswith("op://") and len(parts) == REF_COMPONENTS and all(parts),
+        reference.startswith("op://") and len(parts) == REF_COMPONENTS and all(parts),
         "secret reference",
     )
     vault, item, field = parts

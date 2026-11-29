@@ -171,6 +171,28 @@ def test_secret_requires_each_key(key: str) -> None:
         config.secret(row, Path("/srv/o11y"))
 
 
+def test_secret_reference_splits_vault_item_and_field() -> None:
+    assert config.secret_reference("op:\x2f/vault/item/field") == (
+        "vault",
+        "item",
+        "field",
+    )
+
+
+@pytest.mark.parametrize(
+    "reference",
+    [
+        "vault/item/field",
+        "op:\x2fitem/field",
+        "op:\x2fvault/item/field/extra",
+        "op:\x2fvault//field",
+    ],
+)
+def test_secret_reference_refuses_other_shapes(reference: str) -> None:
+    with pytest.raises(RefusalError, match=r"^secret reference$"):
+        config.secret_reference(reference)
+
+
 @pytest.mark.parametrize("mode", [0, 0o400, 0o755])
 def test_secret_metadata_is_preserved(mode: int) -> None:
     row: dict[str, Json] = {
