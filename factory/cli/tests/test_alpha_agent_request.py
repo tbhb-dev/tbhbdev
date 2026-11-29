@@ -347,6 +347,19 @@ def test_durations_must_be_positive(key: str, bad: int) -> None:
     )
 
 
+@pytest.mark.parametrize("bad", [["a"], {"tbhb.run.x": 1}])
+def test_attributes_must_be_an_object_of_strings(bad: object) -> None:
+    assert refused(made(BUILD, attributes=bad)) == (
+        "request attributes must be an object of strings"
+    )
+
+
+def test_attributes_must_not_repeat_a_key() -> None:
+    pair = ("tbhb.run.x", "1")
+    with pytest.raises(Invalid, match="must not repeat"):
+        request.check_attributes((pair, pair))
+
+
 def test_one_second_is_a_valid_duration() -> None:
     parsed = request.parse(made(AGY, timeout=1, startup_deadline_seconds=1))
     assert (parsed.timeout, parsed.startup_deadline_seconds) == (1, 1)

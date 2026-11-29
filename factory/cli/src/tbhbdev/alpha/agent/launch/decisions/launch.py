@@ -132,6 +132,20 @@ def check_options(args: argparse.Namespace, profile: Profile) -> bool:
     return reviewer
 
 
+def with_attributes(run: RunRequest, items: list[str]) -> RunRequest:
+    """RUN with the `--attr KEY=VALUE` ITEMS, in the order given, validated."""
+    pairs: list[tuple[str, str]] = []
+    for item in items:
+        key, equals, value = item.partition("=")
+        if not equals:
+            message = f"--attr {item!r} must be KEY=VALUE"
+            raise Invalid(message)
+        pairs.append((key, value))
+    run = replace(run, attributes=tuple(pairs))
+    request.check_attributes(run.attributes)
+    return run
+
+
 def launch_request(
     settings: Settings, args: argparse.Namespace, host: Host
 ) -> RunRequest:
