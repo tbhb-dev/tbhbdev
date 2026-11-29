@@ -34,7 +34,8 @@ REQUIRED_SECTIONS = ("Why", "Behavior change", "Verification")
 
 def require_final_body(body: str) -> None:
     """Refuse a body that still marks the work unfinished or lacks a section."""
-    if UNFINISHED_MARK in body:
+    first = next((line for line in body.splitlines() if line.strip()), "")
+    if first.strip() == UNFINISHED_MARK:
         error = "not merging: the PR body is still the rescue placeholder"
         raise SystemExit(error)
     lines, _ = scan(body.splitlines(), 1)

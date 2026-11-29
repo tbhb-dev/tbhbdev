@@ -14,6 +14,7 @@ from tbhbdev.identity.commit.grammar import check_message
 from tbhbdev.merge.body import WIDTH
 from tbhbdev.merge.compose import build_message, require_final_body
 from tbhbdev.merge.github import fetch
+from tbhbdev.pull_request.body import UNFINISHED_MARK
 
 
 def message_of(body: str, title: str = "fix: x", number: int = 7) -> str:
@@ -221,3 +222,19 @@ def test_a_body_missing_a_section_is_refused_by_name(gap: str) -> None:
 
 def test_a_body_with_the_three_sections_is_accepted() -> None:
     require_final_body(SECTIONS)
+
+
+def test_a_body_quoting_the_marker_is_accepted() -> None:
+    inline = f"Rescue starts with `{UNFINISHED_MARK}`\n\n"
+    fenced = f"```\n{UNFINISHED_MARK}\n```\n\n"
+    require_final_body(SECTIONS + inline)
+    require_final_body(inline + SECTIONS)
+    require_final_body(fenced + SECTIONS)
+    require_final_body(SECTIONS + fenced)
+
+
+@pytest.mark.parametrize("pad", ["\n\n", "", "  "])
+def test_a_marker_first_line_is_refused_despite_padding(pad: str) -> None:
+    body = f"{pad}{UNFINISHED_MARK}{pad.strip(chr(10))}\n\n{SECTIONS}"
+    with pytest.raises(SystemExit, match="still the rescue placeholder"):
+        require_final_body(body)
