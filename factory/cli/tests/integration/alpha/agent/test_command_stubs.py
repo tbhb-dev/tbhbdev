@@ -38,6 +38,10 @@ def _noop(*_args: object, **_kwargs: object) -> str:
     return ""
 
 
+def _quiet(*_args: object, **_kwargs: object) -> str:
+    return "0.5 4 33554432 16777216 100 0 - -"
+
+
 @pytest.mark.usefixtures("isolated_home")
 @pytest.mark.parametrize(("rc", "outcome"), [(0, "ok"), (7, "failed")])
 def test_launch_command_exports_span(
@@ -59,6 +63,7 @@ def test_launch_command_exports_span(
     )
     monkeypatch.setattr(ship, "send", _noop)
     monkeypatch.setattr(transport, "call", _noop)
+    monkeypatch.setattr(transport, "shell", _quiet)
     monkeypatch.setattr(startup, "poll_launch", poll)
 
     argv = [
