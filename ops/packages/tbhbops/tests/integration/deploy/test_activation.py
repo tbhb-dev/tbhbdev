@@ -159,7 +159,7 @@ def test_rollback_recreates_the_recorded_release(receiver: Receiver) -> None:
     ):
         assert activation(receiver, transaction).rollback() == (1, "rolled_back")
     progress.assert_called_once_with("rollback")
-    up.assert_called_once_with(PREVIOUS, recreate=True)
+    up.assert_called_once_with(PREVIOUS)
 
 
 def test_rollback_without_prior_release_returns_failed_status(

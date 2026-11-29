@@ -7,7 +7,6 @@ import sys
 import time
 from dataclasses import dataclass, field
 
-from tbhbops.deploy.command import CommandError
 from tbhbops.deploy.protocol import require
 
 
@@ -53,4 +52,4 @@ class Signals:
     def check(self) -> None:
         if self.stopped:
             message = "stop signal"
-            raise CommandError(message)
+            raise InterruptedError(message)

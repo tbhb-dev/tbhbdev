@@ -157,11 +157,9 @@ def test_up_rechecks_and_force_recreates(
     fs.write(engine.model_path(RELEASE), json.dumps(fake.model).encode())
     checked: list[str] = []
     monkeypatch.setattr(engine, "health", checked.append)
-    engine.up(RELEASE, recreate=True)
+    engine.up(RELEASE)
     assert "--force-recreate" in fake.calls[-1][0]
-    engine.up(RELEASE, recreate=False)
-    assert "--force-recreate" not in fake.calls[-1][0]
-    assert checked == [RELEASE, RELEASE]
+    assert checked == [RELEASE]
 
 
 def healthy() -> Json:
@@ -253,8 +251,7 @@ def test_exact_run_command(engine: Engine) -> None:
     ]
 
 
-@pytest.mark.parametrize("recreate", [False, True])
-def test_up_call_order_and_arguments(engine: Engine, recreate: bool) -> None:
+def test_up_call_order_and_arguments(engine: Engine) -> None:
     candidate: Json = {"name": "o11y"}
     with (
         patch.object(engine, "stored", return_value=candidate) as stored,
@@ -267,12 +264,11 @@ def test_up_call_order_and_arguments(engine: Engine, recreate: bool) -> None:
         manager.attach_mock(paths, "paths")
         manager.attach_mock(run, "run")
         manager.attach_mock(health, "health")
-        engine.up(RELEASE, recreate=recreate)
-    flags = ("--force-recreate",) if recreate else ()
+        engine.up(RELEASE)
     assert manager.mock_calls == [
         call.stored(RELEASE),
         call.paths(candidate, RELEASE, live=False),
-        call.run(RELEASE, "up", "-d", "--wait", "--remove-orphans", *flags),
+        call.run(RELEASE, "up", "-d", "--wait", "--remove-orphans", "--force-recreate"),
         call.health(RELEASE),
     ]
 
@@ -675,7 +671,7 @@ def test_restart_ignores_oversized_failed_candidate_environment(engine: Engine) 
         patch.object(engine, "containers", side_effect=containers),
         patch.object(engine, "health"),
     ):
-        engine.up(RELEASE, recreate=True)
+        engine.up(RELEASE)
     assert inspections == []
     fake = engine.command
     assert isinstance(fake, FakeCommand)
@@ -690,7 +686,7 @@ def test_tightened_policy_keeps_retained_release_usable(
     before = replace(
         engine.service, images=(*engine.service.images, "registry.example/retired")
     )
-    assert model.validate(old, before) == ()
+    assert model.validate(old, before) is None
     with pytest.raises(RefusalError, match="unlisted image"):
         model.validate(old, engine.service)
     prior = "b" * 40
@@ -703,7 +699,7 @@ def test_tightened_policy_keeps_retained_release_usable(
     if operation == "deploy":
         engine.parse(RELEASE)
     elif operation == "rollback":
-        engine.up(prior, recreate=True)
+        engine.up(prior)
         assert any("--force-recreate" in argv for argv, _ in fake.calls)
     else:
         fs.mkdir(engine.service.root / "incoming")
