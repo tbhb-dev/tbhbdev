@@ -248,6 +248,9 @@ jobs:
     name: gitleaks
     runs-on: ubuntu-26.04
     timeout-minutes: 10
+    # Same cache environment as bazel: a push to main or a merge_group run
+    # writes the remote cache with the main token.
+    environment: ${{ (github.event_name == 'push' || github.event_name == 'merge_group') && 'cache' || '' }}
     steps:
       - name: Harden the runner
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c  # v2.23.0
@@ -265,6 +268,12 @@ jobs:
         with:
           bazelisk-version: 1.30.0
           bazelisk-cache: true
+
+      - name: Use the remote cache
+        uses: tbhb-dev/bazel-r2-cache/.github/actions/remote-cache@bdd7e71f0281998f10a52f253bcf4b9ec81396e8  # main
+        with:
+          main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
+          pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
 
       - name: Scan Git history and pull request text
         env:
@@ -303,6 +312,12 @@ jobs:
         with:
           bazelisk-version: 1.30.0
           bazelisk-cache: true
+
+      - name: Use the remote cache
+        uses: tbhb-dev/bazel-r2-cache/.github/actions/remote-cache@bdd7e71f0281998f10a52f253bcf4b9ec81396e8  # main
+        with:
+          main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
+          pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
 
       - name: Count added lines
         env:
