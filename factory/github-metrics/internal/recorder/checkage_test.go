@@ -4,7 +4,9 @@
 package recorder_test
 
 import (
+	"errors"
 	"fmt"
+	"maps"
 	"testing"
 	"time"
 
@@ -25,6 +27,18 @@ func checkRunDelivery(action, status string, id int, startedAt time.Time) []byte
 			`"check_run":{"id":%d,"name":"build","status":%q,"started_at":%q}}`,
 		action, id, status, startedAt.Format(time.RFC3339),
 	)
+}
+
+func workflowJobDelivery(action string, id int, startedAt time.Time) []byte {
+	body := fmt.Appendf(nil,
+		`{"repository":{"full_name":"example/widgets"},"action":%q,"workflow_job":{"id":%d,"name":"build"`,
+		action, id,
+	)
+	if !startedAt.IsZero() {
+		body = fmt.Appendf(body, `,"started_at":%q`, startedAt.Format(time.RFC3339))
+	}
+
+	return append(body, '}', '}')
 }
 
 // inProgressAges returns the in-progress gauge points by check name.
@@ -126,7 +140,48 @@ func TestCheckRunInProgressAge(t *testing.T) {
 	}
 }
 
-func TestCheckRunAgeGrows(t *testing.T) {
+func TestWorkflowJobCheckAgeLifecycle(t *testing.T) {
+	t.Parallel()
+
+	const id = 7
+
+	consumer, reader := newRecorder(t)
+	hourAgo := clockNow().Add(-time.Hour)
+	minuteAgo := clockNow().Add(-time.Minute)
+
+	for _, step := range []struct {
+		name, event string
+		body        []byte
+		want        float64
+	}{
+		{"check queued", checkRunEvent, checkRunDelivery("created", "queued", id, hourAgo), 0},
+		{"job started", workflowJobEvent, workflowJobDelivery(statusInProgress, id, hourAgo), 3600},
+		{"job completed", workflowJobEvent, workflowJobDelivery(completedAction, id, time.Time{}), 0},
+		{"no start time", workflowJobEvent, workflowJobDelivery(statusInProgress, id, time.Time{}), 0},
+		{"no job id", workflowJobEvent, workflowJobDelivery(statusInProgress, 0, hourAgo), 0},
+		{"check started", checkRunEvent, checkRunDelivery("created", statusInProgress, id, hourAgo), 3600},
+		{"same job started", workflowJobEvent, workflowJobDelivery(statusInProgress, id, minuteAgo), 60},
+		{"job waiting", workflowJobEvent, workflowJobDelivery("waiting", id, time.Time{}), 0},
+		{"job restarted", workflowJobEvent, workflowJobDelivery(statusInProgress, id, hourAgo), 3600},
+		{"completion redelivered", workflowJobEvent, workflowJobDelivery(completedAction, id, time.Time{}), 0},
+	} {
+		err := consumer.Record(t.Context(), step.event, step.body)
+		if err != nil {
+			t.Fatalf("%s: %v", step.name, err)
+		}
+
+		want := map[string]float64{}
+		if step.want != 0 {
+			want[buildName] = step.want
+		}
+
+		if ages := inProgressAges(t, reader); !maps.Equal(ages, want) {
+			t.Fatalf("%s: ages = %v, want %v", step.name, ages, want)
+		}
+	}
+}
+
+func TestWorkflowJobAgeGrows(t *testing.T) {
 	t.Parallel()
 
 	consumer, reader := newRecorder(t)
@@ -134,7 +189,7 @@ func TestCheckRunAgeGrows(t *testing.T) {
 
 	consumer.SetClock(func() time.Time { return now })
 
-	err := consumer.Record(t.Context(), checkRunEvent, checkRunDelivery("created", statusInProgress, 7, now))
+	err := consumer.Record(t.Context(), workflowJobEvent, workflowJobDelivery(statusInProgress, 7, now))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,5 +198,35 @@ func TestCheckRunAgeGrows(t *testing.T) {
 
 	if got := inProgressAges(t, reader)[buildName]; got != time.Hour.Seconds() {
 		t.Fatalf("age = %v, want %v", got, time.Hour.Seconds())
+	}
+}
+
+func TestWorkflowJobClaimErrorClearsCheckAge(t *testing.T) {
+	t.Parallel()
+
+	const id = 7
+
+	ledger := newLedger(func(l *fakeLedger) { l.claimErr = errClaim })
+	consumer, reader := newRecorderWith(t, ledger)
+	err := consumer.Record(t.Context(), workflowJobEvent,
+		workflowJobDelivery(statusInProgress, id, clockNow().Add(-time.Hour)),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ledger.onClaim = func() {
+		if got := inProgressAges(t, reader)[buildName]; got != time.Hour.Seconds() {
+			t.Fatalf("age during claim = %v, want %v", got, time.Hour.Seconds())
+		}
+	}
+
+	err = consumer.Record(t.Context(), workflowJobEvent, workflowJobDelivery(completedAction, id, time.Time{}))
+	if !errors.Is(err, errClaim) {
+		t.Fatalf("completion error = %v, want %v", err, errClaim)
+	}
+
+	if ages := inProgressAges(t, reader); len(ages) != 0 {
+		t.Fatalf("ages after claim error = %v, want no points", ages)
 	}
 }
