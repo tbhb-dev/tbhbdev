@@ -6,6 +6,9 @@ package main
 import (
 	"bytes"
 	"context"
+	"net/http"
+	"net/http/httptest"
+	"os"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -46,4 +49,35 @@ func TestCollectorLogsReachOTelProvider(t *testing.T) {
 	assert.Equal(t, "source read failed", exported.records[0].Body().AsString())
 	assert.Equal(t, 1, exported.records[0].AttributesLen())
 	assertLogs(t, &stderr, "source read failed")
+}
+
+func TestRunExportLogs(t *testing.T) {
+	origArgs := os.Args
+
+	t.Cleanup(func() { os.Args = origArgs })
+
+	status := http.StatusOK
+	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, _ *http.Request) {
+		response.WriteHeader(status)
+	}))
+	t.Cleanup(server.Close)
+
+	t.Setenv("OTEL_EXPORTER_OTLP_LOGS_ENDPOINT", server.URL)
+	t.Setenv("OTEL_EXPORTER_OTLP_LOGS_PROTOCOL", "")
+	t.Setenv("OTEL_EXPORTER_OTLP_PROTOCOL", "")
+
+	os.Args = []string{"agent-capacity"}
+	assert.Equal(t, 1, run())
+
+	os.Args = []string{"agent-capacity", versionCommand}
+	assert.Equal(t, 0, run())
+
+	os.Args = []string{"agent-capacity", serveCommand, "--interval=0"}
+	assert.Equal(t, 1, run())
+
+	status = http.StatusBadRequest
+	assert.Equal(t, 1, run())
+
+	t.Setenv("OTEL_EXPORTER_OTLP_LOGS_PROTOCOL", "unknown")
+	assert.Equal(t, 1, run())
 }

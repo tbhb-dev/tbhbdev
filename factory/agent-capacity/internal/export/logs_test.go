@@ -4,6 +4,7 @@
 package export_test
 
 import (
+	"context"
 	"io"
 	"log/slog"
 	"math"
@@ -15,6 +16,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.opentelemetry.io/contrib/bridges/otelslog"
+	"go.opentelemetry.io/otel/sdk/resource"
 	"google.golang.org/protobuf/proto"
 
 	logexport "go.opentelemetry.io/proto/otlp/collector/logs/v1"
@@ -74,12 +76,34 @@ func TestLogProviderPostsRecords(t *testing.T) {
 	assert.WithinDuration(t, time.Now(), time.Unix(0, logTime(logs[0].GetTimeUnixNano())), time.Minute)
 }
 
-func TestLogProviderProtocol(t *testing.T) {
-	t.Setenv("OTEL_EXPORTER_OTLP_PROTOCOL", unknownProtocol)
-	t.Setenv("OTEL_EXPORTER_OTLP_LOGS_PROTOCOL", "")
+func TestLogProviderEnvironment(t *testing.T) {
+	for _, testCase := range []struct {
+		general, logs string
+		valid         bool
+	}{
+		{"", "", true},
+		{"", "http/protobuf", true},
+		{grpcProtocol, "", true},
+		{unknownProtocol, grpcProtocol, true},
+		{unknownProtocol, "", false},
+	} {
+		t.Setenv("OTEL_EXPORTER_OTLP_PROTOCOL", testCase.general)
+		t.Setenv("OTEL_EXPORTER_OTLP_LOGS_PROTOCOL", testCase.logs)
+		t.Setenv("OTEL_RESOURCE_ATTRIBUTES", "")
 
+		provider, err := export.NewLogProvider(t.Context())
+		if testCase.valid {
+			require.NoError(t, err)
+			require.NoError(t, provider.Shutdown(context.Background()))
+		} else {
+			require.ErrorIs(t, err, export.ErrProtocol)
+			assert.Nil(t, provider)
+		}
+	}
+
+	t.Setenv("OTEL_RESOURCE_ATTRIBUTES", "malformed")
 	provider, err := export.NewLogProvider(t.Context())
-	require.ErrorIs(t, err, export.ErrProtocol)
+	require.ErrorIs(t, err, resource.ErrPartialResource)
 	assert.Nil(t, provider)
 }
 
