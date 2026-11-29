@@ -60,8 +60,9 @@ if [[ -n $default_ref ]]; then
     range="$shared_merge..$head"
   else
     [[ $? == 1 ]] || exit 1
-    # Conflict markers can match literal additions. Count from the shared default commit.
-    range="$shared_default..$head"
+    # Counting from the shared default commit would include the parent's lines.
+    echo "pr_size_count: $default_ref conflicts with $base; resolve the conflict between the default branch and the parent before counting" >&2
+    exit 1
   fi
 fi
 work=$(mktemp -d "${TMPDIR:-/tmp}/pr-size.XXXXXX")
