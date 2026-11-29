@@ -126,7 +126,7 @@ def test_delete_orphan_branch_reports_when_the_lease_fails(
     error: str,
 ) -> None:
     world.fake("gh", cases=orphan_cases(), stdout="deleted\n")
-    git_push.return_value = CompletedProcess([], 1, "", error)
+    git_push.configure_mock(return_value=CompletedProcess([], 1, "", error))
     with pytest.raises(
         SystemExit, match=r"^branch agent/topic moved\. Nothing was deleted\.$"
     ):
@@ -141,7 +141,7 @@ def test_delete_orphan_branch_keeps_other_push_errors(
 ) -> None:
     world.fake("gh", cases=orphan_cases(), stdout="deleted\n")
     error = "refs/heads/feature/lease: deletion refused by the pre-push guard\n"
-    git_push.return_value = CompletedProcess([], 1, "", error)
+    git_push.configure_mock(return_value=CompletedProcess([], 1, "", error))
 
     assert run_delete() == 1
     assert capsys.readouterr().err == error
