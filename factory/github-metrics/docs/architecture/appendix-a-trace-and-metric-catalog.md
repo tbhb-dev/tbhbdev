@@ -122,6 +122,8 @@ For the main status gauge, the receiver keeps the value in memory and updates it
 | --- | --- | --- |
 | `github.main.red` | None | `1` when the latest `conclusion` check on the default branch failed or timed out, `0` otherwise, keyed by `repository` |
 
+The receiver keeps each recorded queue entry in the store until an export that included it succeeds. The `github_metrics.queue.unexported` gauge reports how many entries wait for that export.
+
 After a receiver restart, a repository needs its first main `conclusion` check before it appears again.
 
 The histogram for cycle time measures from the start of the first agent run that contributed to the PR until the PR ends.

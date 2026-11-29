@@ -32,6 +32,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -129,7 +130,9 @@ func serve(
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
 
-	shutdownTelemetry, meter, err := telemetry.Setup(ctx, "github-metrics", version)
+	relay := &exportRelay{}
+
+	shutdownTelemetry, meter, err := telemetry.Setup(ctx, "github-metrics", version, relay)
 	if err != nil {
 		return fmt.Errorf("set up telemetry: %w", err)
 	}
@@ -144,7 +147,13 @@ func serve(
 		return errors.Join(err, shutdownTelemetry(shutdownCtx))
 	}
 
-	workerErr := startWorker(ctx, stop, worker.New(repo, consumer, log))
+	queueWorker := worker.New(repo, consumer, log)
+	if endpoint != "" {
+		queueWorker.HoldUntilExported()
+		relay.worker.Store(queueWorker)
+	}
+
+	workerErr := startWorker(ctx, stop, queueWorker)
 	reconcileErr := startReconciler(ctx, loop, stop)
 
 	serveErr := make(chan error, 1)
@@ -175,6 +184,28 @@ func serve(
 		<-reconcileErr,
 		shutdownTelemetry(shutdownCtx),
 	)
+}
+
+// exportRelay hands the export cycle to the worker, which the telemetry set-up
+// must precede.
+type exportRelay struct {
+	worker atomic.Pointer[worker.Worker]
+}
+
+func (r *exportRelay) Collect() int64 {
+	queueWorker := r.worker.Load()
+	if queueWorker == nil {
+		return 0
+	}
+
+	return queueWorker.Collect()
+}
+
+func (r *exportRelay) Exported() {
+	queueWorker := r.worker.Load()
+	if queueWorker != nil {
+		queueWorker.Exported()
+	}
 }
 
 func startWorker(ctx context.Context, stop context.CancelFunc, w *worker.Worker) <-chan error {
