@@ -5,7 +5,7 @@ argument_specs:
     description:
       - >-
           Downloads the cue release archive for the host's platform, checks its sha256, and unpacks
-          it into <home>/.local/share/cue/<version>/ for the agent account. It leaves other versions
+          it into ~/.local/share/tbhbdev/cue/<version>/ for the agent account. It leaves other versions
           alone and never deletes one. The link <home>/.local/bin/cue points at the pinned version.
       - >-
           A host without the account skips the install until the next run.

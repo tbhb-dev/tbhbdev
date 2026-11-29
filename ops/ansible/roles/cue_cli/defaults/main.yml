@@ -1,6 +1,6 @@
 ---
 # cue, installed for the agent account only. Each version unpacks into
-# <home>/.local/share/cue/<version>/, and <home>/.local/bin/cue links to it.
+# <home>/.local/share/tbhbdev/cue/<version>/, and <home>/.local/bin/cue links to it.
 # The version matches the cue pin in the repository's mise.toml, which the
 # repository's own checks run.
 cue_cli_account: agent
@@ -20,5 +20,5 @@ cue_cli_platform: >-
   else 'unsupported' }}
 # The account's home, which the role reads from the host's account database.
 cue_cli_home: "{{ cue_cli_passwd.stdout | trim }}"
-cue_cli_dir: "{{ cue_cli_home }}/.local/share/cue/{{ cue_cli_version }}"
+cue_cli_dir: "{{ cue_cli_home }}/.local/share/tbhbdev/cue/{{ cue_cli_version }}"
 cue_cli_archive_name: "cue_v{{ cue_cli_version }}_{{ cue_cli_platform }}.tar.gz"

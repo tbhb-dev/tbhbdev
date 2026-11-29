@@ -46,3 +46,10 @@ def test_cue_is_pinned_at_every_platform() -> None:
     assert set(defaults["cue_cli_sha256"]) == PLATFORMS
     for digest in defaults["cue_cli_sha256"].values():
         assert re.fullmatch("[0-9a-f]{64}", digest)
+
+
+def test_cue_installs_in_the_review_runtime_data_directory() -> None:
+    defaults = yaml.safe_load((ROLE / "defaults/main.yml").read_text("utf-8"))
+    assert defaults["cue_cli_dir"].endswith(
+        "/.local/share/tbhbdev/cue/{{ cue_cli_version }}"
+    )

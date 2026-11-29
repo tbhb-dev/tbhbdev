@@ -52,7 +52,8 @@
         - "{{ cue_cli_home }}/.local"
         - "{{ cue_cli_home }}/.local/bin"
         - "{{ cue_cli_home }}/.local/share"
-        - "{{ cue_cli_home }}/.local/share/cue"
+        - "{{ cue_cli_home }}/.local/share/tbhbdev"
+        - "{{ cue_cli_home }}/.local/share/tbhbdev/cue"
         - "{{ cue_cli_dir }}"
       register: cue_cli_version_dir
 

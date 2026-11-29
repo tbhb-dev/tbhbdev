@@ -12,7 +12,7 @@ status: draft
 
 CUE `cue_cli_version` goes to `cue_cli_account`, which defaults to `agent`. A check refuses `root` and `tony`. Tasks run as the account through `become_user`, so no file under its home ends up root-owned. Reading the account's home from the host's account database, the role skips a host that lacks the account until the next run.
 
-Unpacking puts the binary at `~/.local/share/cue/<version>/cue`. A sha256 pin in `cue_cli_sha256` guards the release archive download. `tar -xzf`, which the macOS and Linux tars both accept, unpacks it, and the binary gets mode `0755`. Once unpacked, `cue version` must report the pinned version. Old versions stay in place, and the symlink `~/.local/bin/cue` points at the pinned one.
+Unpacking puts the binary at `~/.local/share/tbhbdev/cue/<version>/cue`. The role assumes `XDG_DATA_HOME` is unset for the agent account so the review validator looks in this directory. A sha256 pin in `cue_cli_sha256` guards the release archive download. `tar -xzf`, which the macOS and Linux tars both accept, unpacks it, and the binary gets mode `0755`. Once unpacked, `cue version` must report the pinned version. Old versions stay in place, and the symlink `~/.local/bin/cue` points at the pinned one.
 
 Check mode reports pending directories and the link without installing anything.
 
