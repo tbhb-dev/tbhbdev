@@ -6,7 +6,7 @@
     "o11y",
     "agents"
   ],
-  "timezone": "browser",
+  "timezone": "America/New_York",
   "schemaVersion": 39,
   "version": 1,
   "refresh": "1m",
