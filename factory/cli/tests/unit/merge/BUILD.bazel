@@ -87,6 +87,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/merge:body",
         "//factory/cli/src/tbhbdev/merge:compose",
         "//factory/cli/src/tbhbdev/merge:github",
+        "//factory/cli/src/tbhbdev/pull_request:body",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
