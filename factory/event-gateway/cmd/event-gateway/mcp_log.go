@@ -39,32 +39,9 @@ type rotatingLog struct {
 }
 
 func openRotatingLog(path string) (*rotatingLog, error) {
-	log := &rotatingLog{path: path}
+	log := &rotatingLog{file: nil, path: path, size: 0, mu: sync.Mutex{}}
 
 	return log, log.reopen()
-}
-
-func (l *rotatingLog) reopen() error {
-	err := os.MkdirAll(filepath.Dir(l.path), gatewayLogDirMode)
-	if err != nil {
-		return fmt.Errorf("open gateway log: %w", err)
-	}
-
-	file, err := os.OpenFile(l.path, os.O_WRONLY|os.O_CREATE|os.O_APPEND, gatewayLogFileMode)
-	if err != nil {
-		return fmt.Errorf("open gateway log: %w", err)
-	}
-
-	info, err := file.Stat()
-	if err != nil {
-		file.Close()
-
-		return fmt.Errorf("open gateway log: %w", err)
-	}
-
-	l.file, l.size = file, int(info.Size())
-
-	return nil
 }
 
 func (l *rotatingLog) Write(data []byte) (int, error) {
@@ -72,26 +49,23 @@ func (l *rotatingLog) Write(data []byte) (int, error) {
 	defer l.mu.Unlock()
 
 	if l.size+len(data) > gatewayLogLimit {
-		l.file.Close()
+		_ = l.file.Close()
+		_ = os.Rename(l.path, l.path+gatewayLogBackup)
 
-		err := os.Rename(l.path, l.path+gatewayLogBackup)
-		if err == nil {
-			err = l.reopen()
-		}
-
+		err := l.reopen()
 		if err != nil {
 			return 0, fmt.Errorf("rotate gateway log: %w", err)
 		}
 	}
 
-	n, err := l.file.Write(data)
-	l.size += n
+	written, err := l.file.Write(data)
+	l.size += written
 
 	if err != nil {
-		return n, fmt.Errorf("write gateway log: %w", err)
+		return written, fmt.Errorf("write gateway log: %w", err)
 	}
 
-	return n, nil
+	return written, nil
 }
 
 func (l *rotatingLog) Close() error {
@@ -101,6 +75,27 @@ func (l *rotatingLog) Close() error {
 	err := l.file.Close()
 	if err != nil {
 		return fmt.Errorf("close gateway log: %w", err)
+	}
+
+	return nil
+}
+
+func (l *rotatingLog) reopen() error {
+	err := os.MkdirAll(filepath.Dir(l.path), gatewayLogDirMode)
+	if err != nil {
+		return fmt.Errorf("open gateway log: %w", err)
+	}
+
+	l.size = 0
+
+	info, statErr := os.Stat(l.path)
+	if statErr == nil {
+		l.size = int(info.Size())
+	}
+
+	l.file, err = os.OpenFile(l.path, os.O_WRONLY|os.O_CREATE|os.O_APPEND, gatewayLogFileMode)
+	if err != nil {
+		return fmt.Errorf("open gateway log: %w", err)
 	}
 
 	return nil
@@ -127,7 +122,7 @@ func (g *mcpGateway) openLog(path string) func() {
 	opts.Level = slog.LevelDebug
 	g.events, g.logPath = slog.New(slog.NewTextHandler(log, opts)), path
 
-	return func() { log.Close() }
+	return func() { _ = log.Close() }
 }
 
 // record counts the outcome of one event and logs it without the payload.

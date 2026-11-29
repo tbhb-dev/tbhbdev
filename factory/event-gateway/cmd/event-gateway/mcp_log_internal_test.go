@@ -21,6 +21,8 @@ import (
 )
 
 func TestMCPGatewayEventLog(t *testing.T) {
+	t.Parallel()
+
 	path := filepath.Join(t.TempDir(), "logs", gatewayLogName)
 	gateway := new(mcpGateway)
 	closeLog := gateway.openLog(path)
@@ -31,8 +33,10 @@ func TestMCPGatewayEventLog(t *testing.T) {
 	delivered := true
 	notify := func(channelEvent) bool { return delivered }
 	forward := func(delivery string) {
-		frame := `{"type":"event","provider":"github","delivery":"` + delivery + `","payload":{"secret":"payload-text"}}`
-		forwardGatewayFrame(sessionJSON[sessionObject]([]byte(frame)), new(mcpSubscriptions), &deliveries, gateway, notify)
+		frame := `{"type":"event","provider":"github","delivery":"` + delivery +
+			`","payload":{"secret":"payload-text"}}`
+		event := sessionJSON[sessionObject]([]byte(frame))
+		forwardGatewayFrame(event, new(mcpSubscriptions), &deliveries, gateway, notify)
 	}
 
 	forward("d1")
@@ -45,19 +49,25 @@ func TestMCPGatewayEventLog(t *testing.T) {
 
 	checkEqual(t, gateway.outcomes, gatewayOutcomes{Delivered: 1, Duplicate: 1, Failed: 1})
 
-	data, err := os.ReadFile(path)
+	root, err := os.OpenRoot(filepath.Dir(path))
+	checkError(t, err)
+
+	data, err := root.ReadFile(gatewayLogName)
 	checkError(t, err)
 
 	lines := strings.Split(strings.TrimSpace(string(data)), "\n")
 	checkEqual(t, len(lines), 3)
 
-	for index, want := range []string{"outcome=delivered delivery=d1", "outcome=duplicate delivery=d1", "outcome=failed delivery=d2"} {
+	wants := []string{"outcome=delivered delivery=d1", "outcome=duplicate delivery=d1", "outcome=failed delivery=d2"}
+	for index, want := range wants {
 		checkEqual(t, strings.Contains(lines[index], want), true)
 		checkEqual(t, strings.Contains(lines[index], "payload-text"), false)
 	}
 }
 
 func TestMCPGatewayLogRotation(t *testing.T) {
+	t.Parallel()
+
 	path := filepath.Join(t.TempDir(), gatewayLogName)
 	log, err := openRotatingLog(path)
 	checkError(t, err)
@@ -78,6 +88,47 @@ func TestMCPGatewayLogRotation(t *testing.T) {
 
 	_, err = os.Stat(path + ".2")
 	checkEqual(t, os.IsNotExist(err), true)
+
+	reopened, err := openRotatingLog(path)
+	checkError(t, err)
+	checkEqual(t, reopened.size > 0, true)
+	checkError(t, reopened.Close())
+	checkEqual(t, reopened.Close() != nil, true)
+
+	_, err = reopened.Write([]byte("x"))
+	checkEqual(t, err != nil, true)
+}
+
+func TestMCPGatewayLogFailures(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	closeLog := new(mcpGateway).openLog(dir)
+	closeLog()
+
+	blocked := filepath.Join(dir, "blocked")
+	log, err := openRotatingLog(filepath.Join(blocked, gatewayLogName))
+	checkError(t, err)
+	checkError(t, os.RemoveAll(blocked))
+	checkError(t, os.WriteFile(blocked, nil, gatewayLogFileMode))
+
+	_, err = log.Write(bytes.Repeat([]byte("x"), gatewayLogLimit+1))
+	checkEqual(t, err != nil, true)
+}
+
+func TestMCPGatewayWithoutStateDir(t *testing.T) {
+	t.Setenv(mcpStateHomeEnv, "")
+	t.Setenv("HOME", "")
+	t.Setenv(gatewayURLEnv, "")
+	t.Setenv(gatewayTokenEnv, "")
+	checkEqual(t, gatewayLogPath(), "")
+
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+
+	_, _, notifier := connectMCPClient(t, claudeCodeClient, make(chan *jsonrpc.Request, 1))
+	_, _, stop := startMCPGateway(ctx, new(mcpSubscriptions), notifier, slog.New(slog.DiscardHandler))
+	stop()
 }
 
 func TestMCPCheckDeliveryOutcomesAndLogPath(t *testing.T) {
@@ -90,7 +141,7 @@ func TestMCPCheckDeliveryOutcomesAndLogPath(t *testing.T) {
 	session, _ := startServedMCPClient(t)
 	view, _ := callDeliveryStatus(t, session)
 	checkEqual(t, view.LogFile, filepath.Join(stateDir, mcpServerName, gatewayLogName))
-	checkEqual(t, view.Outcomes, gatewayOutcomes{})
+	checkEqual(t, view.Outcomes, gatewayOutcomes{Delivered: 0, Duplicate: 0, Failed: 0})
 
 	gateway := new(mcpGateway)
 	gateway.record(gatewayDelivered, "d1")
@@ -119,7 +170,8 @@ func TestMCPGatewayRestoredNotice(t *testing.T) {
 	checkEqual(t, subs.restored, 0)
 
 	for index := range restored {
-		sub, err := filter.Parse([]byte(strings.Replace(mcpStateTestSubscription, "owner/repo", "owner/repo"+strconv.Itoa(index), 1)))
+		repo := "owner/repo" + strconv.Itoa(index)
+		sub, err := filter.Parse([]byte(strings.Replace(mcpStateTestSubscription, "owner/repo", repo, 1)))
 		checkError(t, err)
 		checkEqual(t, subs.set(sub, true), true)
 	}
