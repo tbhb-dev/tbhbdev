@@ -2,6 +2,7 @@
 # Copyright Tony Burns
 
 import os
+import shutil
 import subprocess
 import tomllib
 from pathlib import Path
@@ -15,6 +16,11 @@ SOURCE = BASELINE / "files/.github/worktree-env-hook.sh"
 SHIM = ".bazel_env/bin/gitleaks"
 CONFIG = ".gitleaks.toml"
 LABEL = "//:bazel_env"
+CHECKSUM = "sha256sum" if shutil.which("sha256sum") else "shasum -a 256"
+REMEDY = (
+    f"bazelisk run {LABEL} -- update-symlink && test -e {SHIM} "
+    f'&& {CHECKSUM} < {CONFIG} > "$(git rev-parse --git-path worktree-env-ok)"'
+)
 GIT_ENV = {
     "GIT_AUTHOR_NAME": "t",
     "GIT_AUTHOR_EMAIL": "t@example.com",
@@ -83,7 +89,7 @@ def test_missing_worktree_shim_fails(worktree: Path, main_checkout: Path) -> Non
     result = _run(worktree)
     assert result.returncode == 1, result
     assert f"{SHIM} is missing in this worktree" in result.stderr
-    assert f"bazelisk run {LABEL}" in result.stderr
+    assert REMEDY in result.stderr.splitlines()
 
 
 def test_stale_worktree_shim_fails(worktree: Path) -> None:
@@ -91,7 +97,39 @@ def test_stale_worktree_shim_fails(worktree: Path) -> None:
     result = _run(worktree)
     assert result.returncode == 1, result
     assert f"{SHIM} is older than {CONFIG}" in result.stderr
-    assert f"bazelisk run {LABEL}" in result.stderr
+    assert REMEDY in result.stderr.splitlines()
+
+
+def test_cached_worktree_shim_passes_after_remedy(worktree: Path) -> None:
+    # Bazel exposes the generated script through a symlink to its output tree.
+    output = worktree.parent / "output"
+    shim = _install_shim(output, mtime=1000)
+    (worktree / SHIM).parent.parent.symlink_to(output / ".bazel_env")
+    shim.chmod(0o555)
+    before = shim.stat().st_mtime_ns
+
+    bazelisk = worktree.parent / "bazelisk"
+    bazelisk.write_text(f'#!/bin/sh\n[ "$*" = "run {LABEL} -- update-symlink" ]\n')
+    bazelisk.chmod(0o755)
+    assert _run(worktree).returncode == 1
+    subprocess.run(
+        ["bash", "-c", REMEDY],
+        cwd=worktree,
+        env=GIT_ENV | {"PATH": f"{bazelisk.parent}{os.pathsep}{GIT_ENV['PATH']}"},
+        check=True,
+    )
+    assert shim.stat().st_mtime_ns == before
+    result = _run(worktree)
+    assert result.returncode == 0, result
+
+    (worktree / CONFIG).write_text("title = 'changed'\n")
+    assert _run(worktree).returncode == 1
+
+    (worktree / CONFIG).write_text("title = 'x'\n")
+    shim.unlink()
+    result = _run(worktree)
+    assert result.returncode == 1, result
+    assert f"{SHIM} is missing in this worktree" in result.stderr
 
 
 def test_main_checkout_is_not_checked(main_checkout: Path) -> None:

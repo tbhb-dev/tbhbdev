@@ -16,12 +16,25 @@ fi
 
 if [[ ! -e $shim ]]; then
   problem="$shim is missing in this worktree"
-elif [[ $shim -ot $config ]]; then
-  problem="$shim is older than $config"
+elif [[ ! $shim -ot $config ]]; then
+  exit 0
 else
+  problem="$shim is older than $config"
+fi
+
+# .bazel_env points into Bazel's output tree. Keep the stamp in this
+# worktree's Git directory so the remedy only reads the generated shim.
+stamp=$git_dir/worktree-env-ok
+checksum_command=(sha256sum)
+if ! command -v sha256sum >/dev/null; then
+  checksum_command=(shasum -a 256)
+fi
+if [[ -e $shim && -r $stamp ]] && checksum=$("${checksum_command[@]}" <"$config") &&
+  [[ $(<"$stamp") == "$checksum" ]]; then
   exit 0
 fi
 
-printf 'bazel_env: %s.\nRun this worktree'\''s own bazelisk run %s, then commit again.\n' \
-  "$problem" "$label" >&2
+printf 'bazel_env: %s.\nRun this command from the worktree, then commit again:\n' "$problem" >&2
+printf 'bazelisk run %q -- update-symlink && test -e %q && %s < %q > "$(git rev-parse --git-path worktree-env-ok)"\n' \
+  "$label" "$shim" "${checksum_command[*]}" "$config" >&2
 exit 1
