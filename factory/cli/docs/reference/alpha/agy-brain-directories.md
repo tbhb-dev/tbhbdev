@@ -23,7 +23,9 @@ Read the conversation id from the first source that has it:
 - `conversationId` in a hook payload. The payload's `artifactDirectoryPath` is `<brain>/<conversation id>/`, so its parent is the brain root. `tbhbdev alpha identity record antigravity` keeps that root as `brain_root` in the session record, beside `started_at` and `launch`.
 - `conversation_id` in the output of `agy --output-format json`, and in the `init` event of `--output-format stream-json`.
 
-`agent exec` starts agy with `--print` and no output format, so a run's output and log don't contain the id today. A reader takes the id from the session record, or the run host adds `--output-format json` to the launch. This page changes the launch in neither way.
+The session record doesn't hold the raw conversation id: `save_agy_session` hashes the id with `sha256_64` and stores `brain_root`, `started_at` and `launch` instead, so a reader can't recover the UUID from it.
+
+`agent exec` starts agy with `--print` and no output format, so a run's output and log don't contain the id today. Without a hook environment variable, a hook payload, or JSON output (`--output-format json` or `--output-format stream-json`) on the launch, no source holds the raw id, and this page doesn't change the launch.
 
 Don't match by time. In 24 hours on the Linux run hosts, runs touched 255 brain directories and 257 agy runs ended. Runs overlap, and a subagent adds a directory of its own.
 
