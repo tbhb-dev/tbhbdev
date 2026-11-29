@@ -27,10 +27,19 @@ okf_docs_test(
     strip_prefix = PREFIX,
 )
 
+# A planted problem only warns; the guard needs the warning in the output.
+okf_docs_test(
+    name = "advisory_test",
+    srcs = CLEAN + [PLANTED["unlisted"]],
+    output_guard = "advisory, not failing",
+    strip_prefix = PREFIX,
+)
+
 [
     okf_docs_test(
         name = "proof_" + proof,
         srcs = CLEAN + [planted],
+        advisory = False,
         strip_prefix = PREFIX,
         tags = ["manual"],
     )

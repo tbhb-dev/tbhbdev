@@ -41,10 +41,19 @@ decision_records_test(
     strip_prefix = PREFIX,
 )
 
+# A planted problem only warns; the guard needs the warning in the output.
+decision_records_test(
+    name = "advisory_test",
+    srcs = CLEAN + [PLANTED["bad_name"]],
+    output_guard = "advisory, not failing",
+    strip_prefix = PREFIX,
+)
+
 [
     decision_records_test(
         name = "proof_" + proof,
         srcs = CLEAN + [planted],
+        advisory = False,
         strip_prefix = PREFIX,
         tags = ["manual"],
     )
