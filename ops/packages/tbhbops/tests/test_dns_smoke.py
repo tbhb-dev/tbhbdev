@@ -233,6 +233,18 @@ def test_compose_settings_and_no_image_version_coupling() -> None:
     assert str(unpinned.value) == "CoreDNS image must be digest-pinned"
 
 
+def test_compose_rotates_logs_and_mounts_directories() -> None:
+    service = yaml.safe_load(COMPOSE)["services"]["coredns"]
+    assert service["logging"] == {
+        "driver": "json-file",
+        "options": {"max-size": "10m", "max-file": "3"},
+    }
+    assert [volume.rpartition(":")[0] for volume in service["volumes"]] == [
+        "${DNS_CONFIG_DIR:?Set the companion DNS config directory}:/etc/coredns",
+        "${DNS_ZONES_DIR:?Set the companion DNS zone directory}:/zones",
+    ]
+
+
 def test_render_and_records() -> None:
     rendered = smoke.render_tailnet_zone(TEMPLATE)
     assert smoke.zone_records(rendered) == {
