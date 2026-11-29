@@ -437,11 +437,13 @@ func TestMCPGatewayDeliveryLimit(t *testing.T) {
 	deliveries.ids = make(map[string]struct{})
 	count := 0
 	forward := func(data string) {
-		forwardGatewayFrame(sessionJSON[sessionObject]([]byte(data)), subs, &deliveries, new(mcpGateway), func(channelEvent) bool {
+		notify := func(channelEvent) bool {
 			count++
 
 			return true
-		})
+		}
+
+		forwardGatewayFrame(sessionJSON[sessionObject]([]byte(data)), subs, &deliveries, new(mcpGateway), notify)
 	}
 
 	forward(`{"type":"event","provider":"github"}`)

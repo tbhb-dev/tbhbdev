@@ -88,7 +88,6 @@ func (g *mcpGateway) onDisconnected() (time.Time, bool) {
 
 type checkDeliveryResult struct {
 	LastOutage        *gatewayOutage  `json:"lastOutage,omitempty"`
-	Outcomes          gatewayOutcomes `json:"outcomes"`
 	Cursor            *uint64         `json:"cursor,omitempty"`
 	Status            string          `json:"status"`
 	Reason            string          `json:"reason,omitempty"`
@@ -97,6 +96,7 @@ type checkDeliveryResult struct {
 	DisconnectedSince string          `json:"disconnectedSince,omitempty"`
 	StateFile         string          `json:"stateFile,omitempty"`
 	LogFile           string          `json:"logFile,omitempty"`
+	Outcomes          gatewayOutcomes `json:"outcomes"`
 	Subscriptions     int             `json:"subscriptions"`
 	Persistence       bool            `json:"persistence"`
 }
@@ -140,7 +140,8 @@ func (t *notifyingTransport) checkDelivery(
 	result := checkDeliveryResult{
 		LastOutage: nil, Cursor: cursor, Status: "Sent self_test and echo over stdio.", Reason: "",
 		ConnectionState: gatewayStateNotConfigured, ConnectedSince: "", DisconnectedSince: "",
-		StateFile: "", Outcomes: gatewayOutcomes{}, LogFile: "", Subscriptions: len(list), Persistence: subs.state.file != "",
+		StateFile: "", LogFile: "", Outcomes: gatewayOutcomes{Delivered: 0, Duplicate: 0, Failed: 0},
+		Subscriptions: len(list), Persistence: subs.state.file != "",
 	}
 
 	if result.Persistence {
