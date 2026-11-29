@@ -26,7 +26,7 @@ def dashboards() -> dict[str, bytes]:
         "/api/search?type=dash-db": packed(
             [
                 {"uid": uid, "folderUid": a.FOLDER if uid in a.AGENTS else ""}
-                for uid in (*a.AGENTS, "o11y-github-activity", a.HEALTH)
+                for uid in (*a.AGENTS, a.GITHUB_ACTIVITY, a.HEALTH)
             ]
         ),
         f"/api/folders/{a.FOLDER}": packed({"uid": a.FOLDER, "title": "Agents"}),
@@ -41,7 +41,7 @@ def dashboards() -> dict[str, bytes]:
                     },
                 }
             )
-            for uid in (*a.AGENTS, "o11y-github-activity", a.HEALTH)
+            for uid in (*a.AGENTS, a.GITHUB_ACTIVITY, a.HEALTH)
         },
     }
 
@@ -58,7 +58,7 @@ def test_ops_inventory() -> None:
         json.loads(p.read_text())["uid"]: p.name
         for p in (root / "config/grafana/dashboards").rglob("*.json")
     }
-    assert set(actual) == {*a.AGENTS, a.HEALTH, "o11y-github-activity"}
+    assert set(actual) == {*a.AGENTS, a.HEALTH, a.GITHUB_ACTIVITY}
     assert actual == a.DASHBOARD_FILES
     assert a.SOURCES == ("loki", "mimir", "tempo")
     assert a.OWNER == "owner@example.invalid"
