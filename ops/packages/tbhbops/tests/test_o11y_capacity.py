@@ -138,10 +138,11 @@ def test_capacity_six_hour_inventory_join() -> None:
     assert "last_over_time(" + RESET in reset
     assert "last_over_time(" + UTIL in reset
     assert ")) - time()" in reset
-    assert "[6h:5m]) > 0" in panel["targets"][3]["expr"]
-    assert "[24h:5m]) > 0" in panel["targets"][3]["expr"]
-    assert "[6h:5m]) >= 36" in panel["targets"][3]["expr"]
-    assert "[24h:5m]) >= 144" in panel["targets"][3]["expr"]
+    projection = panel["targets"][3]["expr"]
+    assert "[3h:5m]) > 0" in projection
+    assert "[3h:5m]) == 0" in projection
+    assert "[3h:5m]) >= 36" in projection
+    assert "[24h:5m]" not in projection
     assert [t["id"] for t in panel["transformations"]] == ["joinByField", "organize"]
     assert panel["transformations"][0]["options"] == {
         "byField": "capacity_key",
@@ -196,7 +197,8 @@ def test_capacity_snapshot_age_contract() -> None:
     for panel in DASHBOARD["panels"]:
         for target in panel.get("targets", []):
             assert all(label not in target["expr"] for label in ("instance", "job"))
-            assert ("host_name" in target["expr"]) == (panel["id"] == 132)
+            projected = (panel["id"], target["refId"]) in {(110, "D"), (120, "A")}
+            assert ("host_name" in target["expr"]) == (projected or panel["id"] == 132)
 
 
 def test_capacity_history_contract() -> None:

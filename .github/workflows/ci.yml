@@ -638,12 +638,7 @@ jobs:
         run: |
           git diff --name-only --diff-filter=d -z "${BASE_SHA:-$HEAD_SHA^}...$HEAD_SHA" \
             -- '*.py' '*.pyi' ':(exclude)factory/cli/tests/conftest.py' \
-            ':(exclude,glob)**/testdata/**' \
-            ':(exclude,glob)**/mutants/**' \
-            ':(exclude,glob)lib/rules/repo/baseline/files/**' \
-            ':(exclude,glob)lib/rules/repo/baseline/kinds/**' \
-            ':(exclude,glob)lib/rules/repo/baseline/visibility/**' \
-            ':(exclude,glob)lib/rules/repo/baseline/seed/**' |
+            ':(exclude,glob)**/testdata/**' |
             xargs -0 --no-run-if-empty mise exec -- ruff format --check --force-exclude
 
   conclusion:

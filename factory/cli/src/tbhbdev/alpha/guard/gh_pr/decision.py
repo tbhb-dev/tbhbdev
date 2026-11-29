@@ -15,6 +15,22 @@ from tbhbdev.guard.gh_options import (
     after_global_options,
 )
 from tbhbdev.guard.options import flag_values, split_args
+from tbhbdev.guard.payload import Refusal
+
+REVIEW_APPROVE_RULE = "gh-pr-review-approve"
+API_APPROVE_RULE = "gh-api-approve"
+RETIRED_APPROVAL_RULE = "retired-approval-command"
+BRANCH_DELETE_RULE = "gh-api-branch-delete"
+REVIEW_THREAD_RULE = "gh-api-review-thread"
+ISSUE_CLOSE_RULE = "gh-issue-close"
+RUN_RERUN_RULE = "gh-run-rerun"
+PR_CLOSE_RULE = "gh-pr-close"
+PR_CREATE_RULE = "gh-pr-create"
+PR_EDIT_RULE = "gh-pr-edit"
+PR_READY_UNDO_RULE = "gh-pr-ready-undo"
+PR_READY_RULE = "gh-pr-ready"
+PR_MERGE_RULE = "gh-pr-merge"
+
 
 SUBCOMMANDS = ("create", "edit", "merge", "ready", "close")
 
@@ -145,22 +161,22 @@ def posts_approve(args: list[str]) -> bool:
     return any(APPROVE_FIELD.fullmatch(field) for field in fields)
 
 
-def gh_approval(rest: list[str]) -> str | None:
-    """The approval route described by the words after gh, if any."""
+def gh_approval(rest: list[str]) -> Refusal | None:
+    """The approval route described by the words after gh, if any, with its rule."""
     rest = after_global_options(rest)
     if rest[:2] == ["pr", "review"]:
         flags, _ = split_args(rest[2:], REVIEW_VALUE_FLAGS)
         if any(approves(word) for word in flags):
-            return "`gh pr review --approve`"
+            return Refusal(REVIEW_APPROVE_RULE, "`gh pr review --approve`")
     if rest[:1] == ["api"]:
         args = rest[1:]
         endpoints = split_args(args, API_VALUE_FLAGS)[1]
         if endpoints and REVIEWS.fullmatch(endpoints[0]) and posts_approve(args):
-            return "a `gh api` APPROVE review"
+            return Refusal(API_APPROVE_RULE, "a `gh api` APPROVE review")
     return None
 
 
-def approval_message(text: str) -> str | None:
+def approval_message(text: str) -> Refusal | None:
     """The deny message for the first approval route in a shell command."""
     for _, words in simple_commands(text):
         program = program_of(words)
@@ -168,45 +184,50 @@ def approval_message(text: str) -> str | None:
         if program == "gh":
             route = gh_approval(words[1:])
         elif program.partition("-") == ("tbhb", "-", "approve"):
-            route = "the retired approval command"
+            route = Refusal(RETIRED_APPROVAL_RULE, "the retired approval command")
         if route:
-            return f"{GH_RULE} The hook blocks {route}."
+            return Refusal(route.rule, f"{GH_RULE} The hook blocks {route}.")
     return None
 
 
-def other_hint(found: Match, number: str) -> str | None:
+def other_hint(found: Match, number: str) -> Refusal | None:
     """The block message for a close, rerun or branch delete; None for others."""
     if found.group == "api":
-        return (
+        return Refusal(
+            BRANCH_DELETE_RULE,
             "A `gh api` branch delete is blocked. For a closed or merged PR, run "
-            f"`tbhbdev alpha pr delete-branch {number}` instead."
+            f"`tbhbdev alpha pr delete-branch {number}` instead.",
         )
     if found.group == "graphql":
-        return (
+        return Refusal(
+            REVIEW_THREAD_RULE,
             "A `gh api graphql` review thread mutation is blocked. From the repository "
             f"clone, run `tbhbdev alpha review {found.sub} <PR> <THREAD>`. Use "
-            "`tbhbdev alpha review threads <PR>` to find the thread ID."
+            "`tbhbdev alpha review threads <PR>` to find the thread ID.",
         )
     blocked = f"`gh {found.group} {found.sub}` is blocked."
     if found.group == "issue":
-        return (
+        return Refusal(
+            ISSUE_CLOSE_RULE,
             f"{blocked} From the repository clone, run `tbhbdev alpha issue close "
-            f"{number} --reason completed|not-planned [--comment TEXT]` (no --repo)."
+            f"{number} --reason completed|not-planned [--comment TEXT]` (no --repo).",
         )
     if found.group == "run":
-        return (
+        return Refusal(
+            RUN_RERUN_RULE,
             f"{blocked} Run `tbhbdev alpha pr rerun N`, where N is the pull request "
-            "number, to rerun the failed jobs of its latest run."
+            "number, to rerun the failed jobs of its latest run.",
         )
     if found.sub == "close":
-        return (
+        return Refusal(
+            PR_CLOSE_RULE,
             f"{blocked} From the repository clone, run `tbhbdev alpha pr close "
-            f"{number} --reason TEXT` (no --repo)."
+            f"{number} --reason TEXT` (no --repo).",
         )
     return None
 
 
-def hint(found: Match) -> str:
+def hint(found: Match) -> Refusal:
     """The block message: what was blocked and the command to run instead."""
     number = next((m[1] for w in found.args if (m := PR_NUMBER.fullmatch(w))), "<N>")
     other = other_hint(found, number)
@@ -214,29 +235,39 @@ def hint(found: Match) -> str:
         return other
     blocked = f"`gh {found.group} {found.sub}` is blocked."
     if found.sub == "create":
-        return (
+        return Refusal(
+            PR_CREATE_RULE,
             f"{blocked} Write {DRAFT} from {TEMPLATE}, check it with "
-            "`tbhbdev alpha pr check`, then open the PR with `tbhbdev alpha pr create`."
+            "`tbhbdev alpha pr check`, then open the PR with "
+            "`tbhbdev alpha pr create`.",
         )
     if found.sub == "edit":
-        return (
+        return Refusal(
+            PR_EDIT_RULE,
             f"{blocked} Update {DRAFT}, then run "
-            f"`tbhbdev alpha pr edit {DRAFT} --pr {number}`."
+            f"`tbhbdev alpha pr edit {DRAFT} --pr {number}`.",
         )
     if found.sub == "ready" and "--undo" in found.args:
-        return (
+        return Refusal(
+            PR_READY_UNDO_RULE,
             f"{blocked} `tbhbdev alpha pr ready` has no undo. Ask the operator to "
-            "return the PR to draft."
+            "return the PR to draft.",
         )
     if found.sub == "ready":
-        return f"{blocked} Run `tbhbdev alpha pr ready {number}` instead."
-    return (
+        return Refusal(
+            PR_READY_RULE, f"{blocked} Run `tbhbdev alpha pr ready {number}` instead."
+        )
+    return Refusal(
+        PR_MERGE_RULE,
         f"{blocked} Once the PR is approved, run `tbhbdev alpha merge {number}` "
-        "(add `--dry-run` to preview the commit message first)."
+        "(add `--dry-run` to preview the commit message first).",
     )
 
 
-def repository_message(text: str, *, in_repository: bool) -> str | None:
+def repository_message(text: str, *, in_repository: bool) -> Refusal | None:
     """The reason for a command restricted in a tbhb-dev repository."""
     found = find(text) if in_repository else None
-    return f"{HINT_LINE}\n{hint(found)}\n{FOOTER}" if found else None
+    if not found:
+        return None
+    refusal = hint(found)
+    return Refusal(refusal.rule, f"{HINT_LINE}\n{refusal}\n{FOOTER}")

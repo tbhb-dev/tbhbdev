@@ -137,3 +137,26 @@ def test_refusal_record_names_the_tool(
     monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload)))
     assert guard.main() == 0
     assert [json.loads(body)["tool"] for body in bodies] == [name]
+
+
+@pytest.mark.parametrize(
+    ("command", "rule"),
+    [
+        ("gh run list", "gh-poll"),
+        (f"unset {TOKEN}", "unset-service-token"),
+        ("git push --force", "git-hooks"),
+    ],
+)
+def test_refusal_record_names_the_rule(
+    command: str, rule: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sent: list[str] = []
+
+    def stub(rule: str, _tool: str) -> None:
+        sent.append(rule)
+
+    monkeypatch.setattr("tbhbdev.guard.payload.send_refusal", stub)
+    payload = {"tool_name": "Bash", "tool_input": {"command": command}}
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload)))
+    assert guard.main() == 0
+    assert sent == [rule]

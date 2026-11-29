@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from tbhbdev.guard.payload import command_of, decision, tool_of
+from tbhbdev.guard.payload import Refusal, command_of, decision, tool_of
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -89,3 +89,10 @@ def test_tool_names() -> None:
 )
 def test_tool_name_missing_is_unknown(data: Json) -> None:
     assert tool_of(data) == "unknown"
+
+
+def test_refusal_is_its_message_with_a_rule() -> None:
+    refusal = Refusal("a-rule", "blocked")
+    assert refusal == "blocked"
+    assert refusal.rule == "a-rule"
+    assert f"{refusal}!" == "blocked!"

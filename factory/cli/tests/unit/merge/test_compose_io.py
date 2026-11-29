@@ -6,13 +6,15 @@
 import json
 
 import pytest
-from unit.merge.examples import ASSIST, GEN, OPENED
+from unit.merge.examples import ASSIST, GEN, OPENED, SECTIONS
 from unit.merge.fake_github import Tools, read_back
 
+from tbhbdev.alpha.agent.run_host.draft_pr import body as rescue_body
 from tbhbdev.identity.commit.grammar import check_message
 from tbhbdev.merge.body import WIDTH
-from tbhbdev.merge.compose import build_message
+from tbhbdev.merge.compose import build_message, require_final_body
 from tbhbdev.merge.github import fetch
+from tbhbdev.pull_request.body import UNFINISHED_MARK
 
 
 def message_of(body: str, title: str = "fix: x", number: int = 7) -> str:
@@ -199,3 +201,40 @@ def test_final_trailer_block_is_kept_verbatim_and_last() -> None:
     message = message_of(body)
     assert message.endswith(f"\n\n{GEN}\n{ASSIST}\n")
     assert read_back(message) == f"{GEN}\n{ASSIST}\n"
+
+
+def test_the_rescue_placeholder_is_refused() -> None:
+    with pytest.raises(SystemExit, match="still the rescue placeholder"):
+        require_final_body(rescue_body(124, [], saved=True))
+    with pytest.raises(SystemExit, match="still the rescue placeholder"):
+        require_final_body(rescue_body(9, ["lint"], saved=False) + SECTIONS)
+
+
+@pytest.mark.parametrize("gap", ["Why", "Behavior change", "Verification"])
+def test_a_body_missing_a_section_is_refused_by_name(gap: str) -> None:
+    sections = ["Why", "Behavior change", "Verification"]
+    body = "".join(f"## {name}\n\ntext\n\n" for name in sections if name != gap)
+    with pytest.raises(SystemExit, match=f"lacks {gap}; "):
+        require_final_body(body)
+    with pytest.raises(SystemExit, match=f"lacks {gap}; "):
+        require_final_body(body + f"## {gap}\n\n")
+
+
+def test_a_body_with_the_three_sections_is_accepted() -> None:
+    require_final_body(SECTIONS)
+
+
+def test_a_body_quoting_the_marker_is_accepted() -> None:
+    inline = f"Rescue starts with `{UNFINISHED_MARK}`\n\n"
+    fenced = f"```\n{UNFINISHED_MARK}\n```\n\n"
+    require_final_body(SECTIONS + inline)
+    require_final_body(inline + SECTIONS)
+    require_final_body(fenced + SECTIONS)
+    require_final_body(SECTIONS + fenced)
+
+
+@pytest.mark.parametrize("pad", ["\n\n", "", "  "])
+def test_a_marker_first_line_is_refused_despite_padding(pad: str) -> None:
+    body = f"{pad}{UNFINISHED_MARK}{pad.strip(chr(10))}\n\n{SECTIONS}"
+    with pytest.raises(SystemExit, match="still the rescue placeholder"):
+        require_final_body(body)

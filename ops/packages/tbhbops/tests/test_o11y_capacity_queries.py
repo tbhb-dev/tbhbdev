@@ -604,6 +604,93 @@ def winner_tests(stale_labels: dict[str, str]) -> list[Document]:
     return tests
 
 
+def test_capacity_projection_uses_freshest_host(tmp_path: Path) -> None:
+    expr = PANELS[120]["targets"][0]["expr"]
+    suffix = (
+        ', "capacity_key", "|", "agent_plan_vendor", '
+        '"agent_plan_window", "agent_account")'
+    )
+    assert PANELS[110]["targets"][3]["expr"] == "label_join(" + expr + suffix
+
+    def host(
+        use: str, age: str, reset: str = "24400x48", **labels: str
+    ) -> list[Document]:
+        return [
+            series(UTIL, use, **labels),
+            series(RESET, reset, **labels),
+            series(AGE, age, **labels),
+        ]
+
+    def case(
+        name: str, inputs: list[Document], projections: dict[str, float]
+    ) -> Document:
+        return {
+            "name": name,
+            "interval": "5m",
+            "input_series": inputs,
+            "promql_expr_test": [
+                {
+                    "expr": f"round({expr}, 0.001)",
+                    "eval_time": "4h",
+                    "exp_samples": [
+                        {
+                            "labels": (
+                                '{agent_plan_vendor="anthropic",agent_account="primary",'
+                                f'agent_plan_window="{window}"}}'
+                            ),
+                            "value": value,
+                        }
+                        for window, value in projections.items()
+                    ],
+                }
+            ],
+        }
+
+    # Flat use at 0 projects 0. A stale host at 0.9 is not spliced into the
+    # fresher host, which rises 0.001 per step: 0.248 + 10000 s of slope.
+    flat = case("flat zero", host("0x48", "10x48"), {"7d": 0})
+    spliced = case(
+        "stale host",
+        [
+            *host("0.9x48", "5000x48"),
+            *host("0.2+0.001x48", "10x48", host_name="fixture-b"),
+        ],
+        {"7d": 0.281},
+    )
+    per_window = case(
+        "freshest host per window",
+        [
+            *host("0.6x48", "1x48"),
+            *host("0.9x48", "5000x48", agent_plan_window="5h"),
+            *host(
+                "0.2+0.001x48", "10x48", host_name="fixture-b", agent_plan_window="5h"
+            ),
+        ],
+        {"5h": 0.281, "7d": 0.6},
+    )
+    # A keeps its full history and its reset time when B starts reporting at 2h.
+    carried = case(
+        "carried history survives another host's fresh samples",
+        [
+            *host(
+                "0.2+0.001x48",
+                "10x48",
+                agent_plan_bucket="quota",
+                agent_capacity_freshness="carried",
+            ),
+            *host(
+                "_x23 0.9x24",
+                "_x23 20x24",
+                "_x23 18000x24",
+                host_name="fixture-b",
+                agent_plan_bucket="quota",
+            ),
+        ],
+        {"7d": 0.281},
+    )
+    check_promtool(tmp_path, {"tests": [flat, spliced, per_window, carried]})
+
+
 def capacity_reset_path(rule: Document, freshness: str, *, reset: bool) -> Document:
     stale: bool = rule["uid"] == "o11y-capacity-stale"
     labels = {k: v for k, v in KEYS.items() if not stale or k != "agent_plan_window"}

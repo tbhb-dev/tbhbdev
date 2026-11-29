@@ -147,7 +147,7 @@ def smoke(run: Smoke, source: Path) -> None:
     )
     for title in (
         "Freshness and source",
-        "Projected utilization at reset (3 h or 12 h of data, capped at 100%)",
+        "Projected utilization at reset (3 h of data since the last reset, capped at 100%)",
         "Utilization history by account and window",
         "Claude Code tokens per second (fleet total)",
         "Claude Code cost per hour (fleet total)",
@@ -185,7 +185,7 @@ def panel_ok(title: str, rows: list[Document] | None) -> bool:
             )
         if (
             title
-            == "Projected utilization at reset (3 h or 12 h of data, capped at 100%)"
+            == "Projected utilization at reset (3 h of data since the last reset, capped at 100%)"
         ):
             return bool(rows) and all(
                 r["labels"]["agent_plan_window"]
