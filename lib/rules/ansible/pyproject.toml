@@ -34,7 +34,7 @@ exclude-newer = "5 days"
 package = false
 # The uv that @tbhb_rules//runtime/private:versions.bzl pins, exactly, so a
 # different uv refuses to run rather than rewriting uv.lock.
-required-version = "==0.13.9"
+required-version = "==0.13.10"
 
 [tool.pyrefly]
 project-includes = ["private"]
