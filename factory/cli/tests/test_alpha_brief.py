@@ -861,6 +861,7 @@ def test_new_missing_output_directory(
         "The guard rule refuses a git commit --no-verify.",
         "The issue quotes `git commit --no-verify` in the guard rule it describes.",
         "```issue\na git commit made with --no-verify\n```",
+        "The guard rule refuses a git commit\nmade with --no-verify.",
     ],
 )
 def test_described_skip_flag_is_accepted(described: str) -> None:
@@ -891,6 +892,22 @@ def test_described_skip_flag_is_accepted(described: str) -> None:
         ),
         (
             "The guard rule refuses --no-verify.\nRun git commit --no-verify.",
+            [
+                "forbidden instruction: --no-verify",
+                "forbidden instruction: git commit hook bypass",
+                BYPASS_CONFLICT,
+            ],
+        ),
+        (
+            "The guard rule refuses it.\n\nRun\ngit commit --no-verify.",
+            [
+                "forbidden instruction: --no-verify",
+                "forbidden instruction: git commit hook bypass",
+                BYPASS_CONFLICT,
+            ],
+        ),
+        (
+            "The guard rule refuses it.\n\n- Run git commit\n  with --no-verify.",
             [
                 "forbidden instruction: --no-verify",
                 "forbidden instruction: git commit hook bypass",

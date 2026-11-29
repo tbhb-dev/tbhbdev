@@ -40,6 +40,9 @@ SKIP_FLAG = r"(?<![\w-])--no-verify(?![-\w])"
 
 PROSE_BREAK = re.compile(r"\n(?=\n|[#>]|```|~~~|[-*+] |\d+[.)] )")
 
+# A description can wrap before the flag, so only a structural break ends it.
+DESCRIPTION_END = re.compile(rf"[.;:]|{PROSE_BREAK.pattern}")
+
 OTHER_TRAILER_OMISSION = re.compile(
     r"\b(?:no|without) (?:an? |the )?[`\"']?(?:signed-off-by|co-authored-by)[`\"']?,"
 )
@@ -146,7 +149,7 @@ def describing(content: str, start: int) -> bool:
         block.start() < start < block.end() for block in ISSUE_BLOCK.finditer(content)
     ):
         return True
-    clause = normalize(CLAUSE_END.split(content[:start])[-1])
+    clause = normalize(DESCRIPTION_END.split(content[:start])[-1])
     return DESCRIBES.search(clause) is not None and ORDERS.search(clause) is None
 
 
