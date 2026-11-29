@@ -153,9 +153,7 @@ def call_bytes(
     if code:
         message = f"{host.name}: remote command failed ({code})"
         if stderr.strip():
-            detail = worktree_errors.safe_preparation_detail(
-                stderr.decode(errors="replace")
-            )
+            detail = worktree_errors.safe_stderr_detail(stderr.decode(errors="replace"))
             message = f"{message}: {detail}"
         raise TransportError(message)
     return output
