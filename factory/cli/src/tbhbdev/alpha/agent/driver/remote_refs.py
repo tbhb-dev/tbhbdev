@@ -43,7 +43,7 @@ def listing(repository: str, ref: str) -> str:
         GIT_SSH_COMMAND="ssh -o BatchMode=yes",
     )
     try:
-        done = subprocess.run(
+        done = subprocess.run(  # nosec B603
             command,
             env=env,
             cwd="/",
