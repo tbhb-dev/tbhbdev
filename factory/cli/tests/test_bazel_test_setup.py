@@ -95,13 +95,14 @@ def test_redirects_home_and_xdg(tmp_path: Path) -> None:
         assert Path(os.environ[variable]) == tmp_path / variable.lower(), variable
 
 
-def io_tagged_targets() -> list[str]:
-    root = Path(__file__).parent
+def io_tagged_targets(
+    packages: list[str], root: Path = Path(__file__).parent
+) -> list[str]:
+    test_package = "factory/cli/tests"
     names: list[str] = []
-    for build in sorted(root.rglob("BUILD.bazel")):
-        package = "//factory/cli/tests" + "".join(
-            f"/{part}" for part in build.parent.relative_to(root).parts
-        )
+    for package in [test_package, *packages]:
+        build = root / Path(package).relative_to(test_package) / "BUILD.bazel"
+        assert build.is_file(), f"Missing CLI test BUILD file: //{package}:BUILD.bazel"
         for node in ast.walk(ast.parse(build.read_text(encoding="utf-8"))):
             if not (
                 isinstance(node, ast.Call)
@@ -111,15 +112,55 @@ def io_tagged_targets() -> list[str]:
                 continue
             arguments = {kw.arg: kw.value for kw in node.keywords}
             if "io" in ast.literal_eval(arguments.get("tags", ast.List(elts=[]))):
-                names.append(f"{package}:{ast.literal_eval(arguments['name'])}")
+                names.append(f"//{package}:{ast.literal_eval(arguments['name'])}")
     return names
 
 
-def test_io_baseline_can_only_shrink() -> None:
-    names = io_tagged_targets()
-    assert any("/unit/alpha/agent/run_host:" in name for name in names), (
-        "The nested run-host package is not read"
-    )
-    baseline = Path(__file__).with_name("io_test_baseline.txt")
+def assert_io_baseline(names: list[str], baseline: Path) -> None:
     added = set(names).difference(baseline.read_text(encoding="utf-8").split())
     assert not added, f"New CLI test I/O exceptions: {sorted(added)}"
+
+
+def test_io_baseline_can_only_shrink() -> None:
+    names = io_tagged_targets(os.environ["IO_PACKAGES"].split())
+    assert_io_baseline(names, Path(__file__).with_name("io_test_baseline.txt"))
+
+
+@pytest.fixture
+def nested_io_build(tmp_path: Path) -> Path:
+    (tmp_path / "BUILD.bazel").write_text("", encoding="utf-8")
+    (tmp_path / "io_test_baseline.txt").write_text("", encoding="utf-8")
+    build = tmp_path / "unit" / "nested" / "BUILD.bazel"
+    build.parent.mkdir(parents=True)
+    return build
+
+
+def test_io_baseline_allows_package_without_io_tags(
+    tmp_path: Path, nested_io_build: Path
+) -> None:
+    nested_io_build.write_text('cli_py_test(name = "test_example")\n', encoding="utf-8")
+    names = io_tagged_targets(["factory/cli/tests/unit/nested"], root=tmp_path)
+    assert names == []
+    assert_io_baseline(names, tmp_path / "io_test_baseline.txt")
+
+
+def test_io_baseline_rejects_new_nested_io_target(
+    tmp_path: Path, nested_io_build: Path
+) -> None:
+    nested_io_build.write_text(
+        'cli_py_test(name = "test_example", tags = ["io"])\n', encoding="utf-8"
+    )
+    package = "factory/cli/tests/unit/nested"
+    names = io_tagged_targets([package], root=tmp_path)
+    assert names == [f"//{package}:test_example"]
+    with pytest.raises(AssertionError, match="New CLI test I/O exceptions"):
+        assert_io_baseline(names, tmp_path / "io_test_baseline.txt")
+
+
+def test_io_baseline_reports_missing_package_build(
+    tmp_path: Path, nested_io_build: Path
+) -> None:
+    package = "factory/cli/tests/unit/nested"
+    assert not nested_io_build.exists()
+    with pytest.raises(AssertionError, match=rf"//{package}:BUILD\.bazel"):
+        io_tagged_targets([package], root=tmp_path)

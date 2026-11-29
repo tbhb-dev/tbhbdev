@@ -18,7 +18,7 @@ IO_PACKAGES = [
 # in any package under this root may only shrink (see io_test_baseline.txt).
 # Tag it "imported" when other tests import it. Live and I/O filenames are recognized separately.
 
-def cli_py_test(name, srcs, deps = [], data = [], extra_deps = [], pyi_deps = [], path_tools = [], tags = [], imports = ["."], **kwargs):
+def cli_py_test(name, srcs, deps = [], data = [], extra_deps = [], pyi_deps = [], path_tools = [], tags = [], imports = ["."], env = {}, **kwargs):
     """Run pytest on this file, and expose importable test helpers separately.
 
     Args:
@@ -31,21 +31,21 @@ def cli_py_test(name, srcs, deps = [], data = [], extra_deps = [], pyi_deps = []
         path_tools: Tools this test finds on PATH, in addition to CUE.
         tags: Additional tags for the pytest target: "io" and "imported" record its I/O and import status.
         imports: Python import roots relative to the test package.
+        env: Additional environment variables for pytest.
         **kwargs: Additional py_test attributes.
     """
     _ = pyi_deps
     deps = deps + extra_deps
     package = native.package_name()
     filename = srcs[0]
-    if "io" in tags and package != _TEST_ROOT:
-        if package not in IO_PACKAGES:
-            fail("Add %s to IO_PACKAGES so the io baseline check reads its BUILD file." % package)
-        if not native.existing_rule("io_build_file"):
-            native.filegroup(
-                name = "io_build_file",
-                srcs = ["BUILD.bazel"],
-                visibility = ["//" + _TEST_ROOT + ":__pkg__"],
-            )
+    if "io" in tags and package != _TEST_ROOT and package not in IO_PACKAGES:
+        fail("Add %s to IO_PACKAGES so the io baseline check reads its BUILD file." % package)
+    if package in IO_PACKAGES and not native.existing_rule("io_build_file"):
+        native.filegroup(
+            name = "io_build_file",
+            srcs = ["BUILD.bazel"],
+            visibility = ["//" + _TEST_ROOT + ":__pkg__"],
+        )
     io_test = (
         (package + "/").startswith(_TEST_ROOT + "/integration/") or
         "io" in tags or
@@ -65,7 +65,7 @@ def cli_py_test(name, srcs, deps = [], data = [], extra_deps = [], pyi_deps = []
         )
 
     tools = ["@cue_test_tool//:cue"] + path_tools
-    env = {
+    env = env | {
         "CLI_TEST_TOOLS": " ".join(["$(rootpath %s)" % tool for tool in tools]),
     }
     py_test(

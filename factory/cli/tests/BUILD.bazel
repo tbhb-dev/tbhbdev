@@ -963,6 +963,7 @@ cli_py_test(
         "BUILD.bazel",
         "io_test_baseline.txt",
     ] + ["//%s:io_build_file" % package for package in IO_PACKAGES],
+    env = {"IO_PACKAGES": " ".join(IO_PACKAGES)},
     deps = ["@cli_pip//pytest"],
 )
 
