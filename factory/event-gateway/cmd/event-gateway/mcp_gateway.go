@@ -332,6 +332,7 @@ func runGatewayConnection(
 
 func rejectGatewayToken(gateway *mcpGateway, notify func(channelEvent) bool, delay time.Duration) time.Duration {
 	_, wasConnected := gateway.onDisconnected()
+
 	notify((channelNotice{Level: channelWarning, Text: "Gateway token was rejected."}).channelEvent())
 
 	if wasConnected {
