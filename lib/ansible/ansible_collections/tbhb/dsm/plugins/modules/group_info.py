@@ -1,8 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-from __future__ import annotations
-
 DOCUMENTATION = r"""
 module: group_info
 short_description: Read the local groups of a Synology DSM NAS

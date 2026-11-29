@@ -1,8 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-from __future__ import annotations
-
 import pytest
 from ansible_collections.tbhb.dsm.plugins.module_utils import synowebapi as sw
 from ansible_collections.tbhb.dsm.plugins.module_utils.synowebapi import (
