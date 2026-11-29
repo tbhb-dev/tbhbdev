@@ -1,6 +1,5 @@
 """Record the nightly service result and send it to the metrics collector."""
 
-# ruff: noqa: INP001
 import argparse
 import json
 import os
@@ -10,8 +9,9 @@ from typing import NamedTuple
 from urllib.parse import urlsplit
 from urllib.request import ProxyHandler, Request, build_opener
 
-FAILED = "ca_backup_last_run_failed"
-REFERENCE = "ca_backup_last_success_or_start_timestamp_seconds"
+SERVICE = "ca_backup"
+FAILED = f"{SERVICE}_last_run_failed"
+REFERENCE = f"{SERVICE}_last_success_or_start_timestamp_seconds"
 
 
 class Status(NamedTuple):
@@ -40,7 +40,7 @@ def record(state: Path, result: str) -> None:
     pending.replace(state / "status.json")
 
 
-def publish(state: Path, endpoint: str) -> None:
+def publish(state: Path, endpoint: str, service: str = SERVICE) -> None:
     if urlsplit(endpoint).scheme not in {"http", "https"}:
         message = "The metrics endpoint must use HTTP or HTTPS"
         raise ValueError(message)
@@ -61,21 +61,31 @@ def publish(state: Path, endpoint: str) -> None:
                 ]
             },
         }
-        for name, value in zip((FAILED, REFERENCE), status, strict=True)
+        for name, value in zip(
+            (
+                f"{service}_last_run_failed",
+                f"{service}_last_success_or_start_timestamp_seconds",
+            ),
+            status,
+            strict=True,
+        )
     ]
     payload = {
         "resourceMetrics": [
             {
                 "resource": {
                     "attributes": [
-                        {"key": "service.name", "value": {"stringValue": "ca-backup"}}
+                        {
+                            "key": "service.name",
+                            "value": {"stringValue": service.replace("_", "-")},
+                        }
                     ]
                 },
                 "scopeMetrics": [{"metrics": metrics}],
             }
         ]
     }
-    request = Request(  # noqa: S310  # nosec B310 - HTTP(S) only
+    request = Request(  # nosec B310 - HTTP(S) only
         endpoint,
         data=json.dumps(payload).encode(),
         headers={"Content-Type": "application/json"},
@@ -87,7 +97,7 @@ def publish(state: Path, endpoint: str) -> None:
             json.load(response).get("partialSuccess", {}).get("rejectedDataPoints", 0)
         )
     if int(rejected):
-        message = "The metrics collector rejected CA backup status"
+        message = f"The metrics collector rejected {service} status"
         raise RuntimeError(message)
 
 
@@ -98,11 +108,12 @@ def main() -> None:
     reporter = mode.add_parser("publish")
     reporter.add_argument("--state", type=Path, required=True)
     reporter.add_argument("--endpoint", required=True)
+    reporter.add_argument("--service", default=SERVICE)
     args = parser.parse_args()
     if args.mode == "record":
         record(args.state, os.environ["SERVICE_RESULT"])
     else:
-        publish(args.state, args.endpoint)
+        publish(args.state, args.endpoint, args.service)
 
 
 if __name__ == "__main__":
