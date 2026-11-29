@@ -131,7 +131,8 @@ def test_end_index_rewrites_the_exit_code(env: _Env, key: str) -> None:
 
 def _lost_run(env: _Env, post: Mock) -> None:
     env.mp.setattr(
-        "tbhbdev.alpha.agent.settings.otel_endpoint", Mock(return_value="http://log")
+        "tbhbdev.alpha.agent.settings.load",
+        Mock(return_value=SimpleNamespace(otel_endpoint="http://log")),
     )
     env.mp.setattr(httpx2, "post", post)
     env.mk("lost")
@@ -153,6 +154,20 @@ def test_lost_run_end_record_is_sent(env: _Env) -> None:
     ]
     body = json.loads(record["body"]["stringValue"])
     assert (body["run"], body["end_reason"]) == ("lost", "process gone")
+
+
+def test_lost_run_with_unusable_config_sends_nothing(env: _Env) -> None:
+    post = Mock()
+    _lost_run(env, post)
+    env.mp.setattr(
+        "tbhbdev.alpha.agent.settings.load",
+        Mock(side_effect=userconfig.ConfigError("unusable")),
+    )
+
+    rc, _, _ = env.run()
+
+    assert rc == 0
+    post.assert_not_called()
 
 
 def test_dry_run_sends_nothing(env: _Env) -> None:
