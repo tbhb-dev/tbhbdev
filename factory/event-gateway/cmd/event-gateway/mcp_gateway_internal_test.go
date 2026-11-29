@@ -786,6 +786,7 @@ func TestMCPGatewayTokenFileRereadOnEachConnection(t *testing.T) {
 		header := req.Header.Get(authorization)
 
 		guard.Lock()
+
 		headers = append(headers, header)
 		guard.Unlock()
 
@@ -863,6 +864,7 @@ func TestMCPGatewayTokenFileRereadOnEachConnection(t *testing.T) {
 	got := slices.Clone(headers)
 	guard.Unlock()
 	checkEqual(t, slices.Equal(got, []string{"Bearer " + first, "Bearer " + second}), true)
+
 	want := []channelNotice{{Level: channelWarning, Text: "Gateway token was rejected."}}
 	checkEqual(t, slices.Equal(notices, want), true)
 }

@@ -35,7 +35,7 @@ const (
 	gatewayNoURL         = "EVENT_GATEWAY_URL is not set."
 	gatewayNoToken       = "Neither EVENT_GATEWAY_TOKEN nor EVENT_GATEWAY_TOKEN_FILE is set."
 	gatewayUnreadable    = "EVENT_GATEWAY_TOKEN_FILE cannot be read or is empty."
-	gatewayAwaitingToken = "Waiting for a replacement token in EVENT_GATEWAY_TOKEN_FILE."
+	gatewayRotateReason  = "Waiting for a replacement token in EVENT_GATEWAY_TOKEN_FILE."
 )
 
 var (
@@ -219,7 +219,7 @@ func connectGateway(
 
 		return rejectedToken, nil
 	case token == rejectedToken:
-		gateway.setReason(gatewayAwaitingToken)
+		gateway.setReason(gatewayRotateReason)
 
 		return rejectedToken, nil
 	case rejectedToken != "":
