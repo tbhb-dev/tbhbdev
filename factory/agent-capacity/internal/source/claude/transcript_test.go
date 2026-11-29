@@ -634,19 +634,6 @@ const (
 	testAccountsTable = `{"` + testPrimaryUUID + `":"claude-primary","` + testSecondaryUUID + `":"claude-secondary"}`
 )
 
-func setupClaudeAccounts(t *testing.T, uuid string) string {
-	t.Helper()
-
-	configDir := t.TempDir()
-	t.Setenv("CLAUDE_CONFIG_DIR", configDir)
-	t.Setenv("AGENT_CAPACITY_CLAUDE_ACCOUNTS", testAccountsTable)
-	if uuid != "" {
-		writeClaudeLogin(t, configDir, uuid)
-	}
-
-	return configDir
-}
-
 func writeClaudeLogin(t *testing.T, configDir, uuid string) {
 	t.Helper()
 
@@ -661,7 +648,10 @@ func writeDatedFile(t *testing.T, path, content string, ts time.Time) {
 }
 
 func TestTranscriptDynamicAccountAndCapped(t *testing.T) {
-	configDir := setupClaudeAccounts(t, "")
+	configDir := t.TempDir()
+	t.Setenv("CLAUDE_CONFIG_DIR", configDir)
+	t.Setenv("AGENT_CAPACITY_CLAUDE_ACCOUNTS", testAccountsTable)
+
 	now := time.Unix(100000, 0).UTC()
 	name := filepath.Join(t.TempDir(), "events.jsonl")
 	cappedFiveHour := `{"timestamp":"1970-01-02T03:46:40Z","type":"rate_limit_event",` +
@@ -680,6 +670,7 @@ func TestTranscriptDynamicAccountAndCapped(t *testing.T) {
 
 	// Signed-in claude-primary binds a newly observed window; earlier window stays unknown.
 	writeClaudeLogin(t, configDir, testPrimaryUUID)
+
 	sevenDayA := `{"timestamp":"1970-01-02T03:46:41Z","type":"rate_limit_event",` +
 		`"rate_limit_info":{"unifiedWindows":{"seven_day":{"utilization":0.25,"resetsAt":200000,"status":"allowed"}}}}`
 	writeDatedFile(t, name, cappedFiveHour+"\n"+sevenDayA+"\n", now)
@@ -710,7 +701,11 @@ func TestTranscriptDynamicAccountAndCapped(t *testing.T) {
 }
 
 func TestTranscriptExplicitAccountAndPruning(t *testing.T) {
-	setupClaudeAccounts(t, testPrimaryUUID)
+	configDir := t.TempDir()
+	t.Setenv("CLAUDE_CONFIG_DIR", configDir)
+	t.Setenv("AGENT_CAPACITY_CLAUDE_ACCOUNTS", testAccountsTable)
+	writeClaudeLogin(t, configDir, testPrimaryUUID)
+
 	now := time.Unix(100000, 0).UTC()
 	name := filepath.Join(t.TempDir(), "events.jsonl")
 	writeDatedFile(t, name, transcriptEventLine+"\n", now)
@@ -722,8 +717,8 @@ func TestTranscriptExplicitAccountAndPruning(t *testing.T) {
 	require.Len(t, got, 1)
 	assert.Equal(t, transcriptAccount, got[0].Account)
 
-	explicitSrc, ok := explicit[0].Source.(TranscriptSource)
-	require.True(t, ok)
+	explicitSrc, isTranscript := explicit[0].Source.(TranscriptSource)
+	require.True(t, isTranscript)
 	explicitSrc.accounts.lock.Lock()
 	assert.Empty(t, explicitSrc.accounts.bindings)
 	explicitSrc.accounts.lock.Unlock()
@@ -735,8 +730,8 @@ func TestTranscriptExplicitAccountAndPruning(t *testing.T) {
 	require.Len(t, got, 1)
 	assert.Equal(t, "claude-primary", got[0].Account)
 
-	dynamicSrc, ok := dynamic[0].Source.(TranscriptSource)
-	require.True(t, ok)
+	dynamicSrc, isTranscript := dynamic[0].Source.(TranscriptSource)
+	require.True(t, isTranscript)
 	dynamicSrc.accounts.lock.Lock()
 	require.Len(t, dynamicSrc.accounts.bindings, 1)
 	dynamicSrc.accounts.lock.Unlock()
@@ -748,11 +743,16 @@ func TestTranscriptExplicitAccountAndPruning(t *testing.T) {
 
 	dynamicSrc.accounts.lock.Lock()
 	defer dynamicSrc.accounts.lock.Unlock()
+
 	assert.Empty(t, dynamicSrc.accounts.bindings)
 }
 
 func TestTranscriptTokensOnlyUsesCurrentAccount(t *testing.T) {
-	configDir := setupClaudeAccounts(t, testPrimaryUUID)
+	configDir := t.TempDir()
+	t.Setenv("CLAUDE_CONFIG_DIR", configDir)
+	t.Setenv("AGENT_CAPACITY_CLAUDE_ACCOUNTS", testAccountsTable)
+	writeClaudeLogin(t, configDir, testPrimaryUUID)
+
 	now := time.Date(2026, 2, 1, 12, 0, 0, 0, time.UTC)
 	dir := t.TempDir()
 	usageLine := `{"type":"assistant","timestamp":"2026-02-01T11:30:00Z","message":{"id":"msg-1",` +
@@ -780,6 +780,7 @@ func TestTranscriptTokensOnlyUsesCurrentAccount(t *testing.T) {
 	require.True(t, ok)
 	source.accounts.lock.Lock()
 	defer source.accounts.lock.Unlock()
+
 	assert.Empty(t, source.accounts.bindings)
 
 	// A directly constructed TranscriptSource without an account store still resolves the current account.
