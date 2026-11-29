@@ -3,8 +3,6 @@
 agent_account_primary_group: "{{ 'agent' if ansible_facts.system == 'Linux' else 'devel' }}"
 agent_account_keys: []
 agent_account_bazel_disk_cache_max_size: 50G
-agent_account_bazel_disk_cache_max_age: 7d
-agent_account_bazel_resource_fraction: '.25'
 # Per-host Bazel limits, in MB and jobs, for hosts where a resident virtual
 # machine takes part of the memory. Empty renders nothing; both must be set to
 # render the host-memory-limits block. Inventory supplies the values.
