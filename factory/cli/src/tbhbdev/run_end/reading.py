@@ -29,7 +29,7 @@ class RunName:
 @dataclass(frozen=True)
 class Status:
     phase: str | None
-    rc: str | None
+    exit_code: str | None
 
     @property
     def ended(self) -> bool:
@@ -47,9 +47,9 @@ def read_run_name(name: str) -> RunName:
 
 
 def read_status(line: str) -> Status:
-    """The phase and exit code of a run's `phase=… rc=…` status line."""
+    """The phase and exit code of a run's `phase=… exit_code=…` status line."""
     fields = dict(word.split("=", 1) for word in line.split() if "=" in word)
-    return Status(fields.get("phase"), fields.get("rc"))
+    return Status(fields.get("phase"), fields.get("exit_code", fields.get("rc")))
 
 
 def limit_message(harness: str, text: str) -> str | None:

@@ -160,7 +160,7 @@ def test_republish(
 ) -> None:
     run, origin, head, moved, remote = scene
     assert execution.execute(run, "example") == rc
-    assert run.files.path("rc").read_text() == f"{rc}\n"
+    assert run.files.path("exit_code").read_text() == f"{rc}\n"
     log = run.files.path("log").read_text()
     assert snippet in log
     bp = run.files.path("branch")

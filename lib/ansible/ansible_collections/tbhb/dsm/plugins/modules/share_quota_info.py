@@ -1,8 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-from __future__ import annotations
-
 DOCUMENTATION = r"""
 module: share_quota_info
 short_description: Read the share quotas of a user or group on a Synology DSM NAS

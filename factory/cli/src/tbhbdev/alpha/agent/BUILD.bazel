@@ -143,15 +143,15 @@ cli_py_library(
         ":runfiles",
         "//factory/cli/src/tbhbdev:content_review",
         "//factory/cli/src/tbhbdev:github_tls",
-        "//factory/cli/src/tbhbdev/alpha:size_gate",
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:repo",
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:request",
-        "//factory/cli/src/tbhbdev/alpha/pull_request:frontmatter",
         "//factory/cli/src/tbhbdev/gh_app:api",
         "//factory/cli/src/tbhbdev/identity:models",
         "//factory/cli/src/tbhbdev/identity:records",
         "//factory/cli/src/tbhbdev/identity:trailers",
         "//factory/cli/src/tbhbdev/identity/commit:grammar",
+        "//factory/cli/src/tbhbdev/pull_request:frontmatter",
+        "//factory/cli/src/tbhbdev/pull_request:size_gate",
         "//factory/cli/src/tbhbdev/review",
         "//factory/cli/src/tbhbdev/review:review_doc",
         "@cli_pip//httpx2",
@@ -166,6 +166,7 @@ cli_py_library(
     deps = [
         ":model",
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:request",
+        "//factory/cli/src/tbhbdev/alpha/agent/decisions:runfiles_names",
     ],
 )
 
@@ -189,23 +190,6 @@ cli_py_library(
     deps = [
         ":model",
         ":worktree_errors",
-    ],
-)
-
-cli_py_library(
-    name = "signing_parity",
-    srcs = ["signing_parity.py"],
-    imports = ["../../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        ":credentials",
-        ":host_tools",
-        ":model",
-        ":settings",
-        ":signing_keys",
-        ":transport",
-        "//factory/cli/src/tbhbdev/alpha/agent/decisions:remote_host",
-        "//factory/cli/src/tbhbdev/alpha/agent/decisions:remote_shell",
     ],
 )
 
@@ -273,7 +257,6 @@ cli_py_library(
         ":app_server",
         ":model",
         ":settings",
-        ":signing_parity",
         ":ssh_serve",
         ":sweep",
         "//factory/cli/src/tbhbdev:telemetry",

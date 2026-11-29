@@ -1001,3 +1001,162 @@ groups:
               expression: A
               conditions:
                 - evaluator: {type: lt, params: [1]}
+
+  # These queries assume OpenTelemetry host metrics with host_name and,
+  # for filesystems, mountpoint. Memory availability includes reclaimable pages.
+  - orgId: 1
+    name: host-basics
+    folder: o11y
+    interval: 1m
+    rules:
+      - uid: host-fs-inodes-high
+        title: Filesystem inodes over 70 percent
+        condition: C
+        for: 5m
+        noDataState: OK
+        execErrState: KeepLast
+        labels: {env: prd, service: host-metrics, severity: warning}
+        annotations:
+          summary: A filesystem has used more than 70 percent of its inodes.
+          description: Series labels name the host and, for filesystems, the mount point.
+        data:
+          - refId: A
+            datasourceUid: mimir
+            relativeTimeRange: {from: 600, to: 0}
+            model:
+              refId: A
+              instant: true
+              # macOS reports devfs, devicefs and autofs mounts. Both filesystem
+              # queries use mode to drop read-only mounts.
+              expr: >-
+                sum by (host_name,mountpoint) (system_filesystem_inodes_usage{state="used",
+                type!~"squashfs|iso9660|overlay|9p|drvfs|rootfs|devfs|devicefs|autofs",mode="rw"})
+                / sum by (host_name,mountpoint) (system_filesystem_inodes_usage{state=~"used|free",
+                type!~"squashfs|iso9660|overlay|9p|drvfs|rootfs|devfs|devicefs|autofs",mode="rw"})
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0.7]}
+
+      - uid: host-fs-space-high
+        title: Filesystem space over 85 percent
+        condition: C
+        for: 5m
+        noDataState: OK
+        execErrState: KeepLast
+        labels: {env: prd, service: host-metrics, severity: warning}
+        annotations:
+          summary: A filesystem is more than 85 percent full.
+          description: Series labels name the host and, for filesystems, the mount point.
+        data:
+          - refId: A
+            datasourceUid: mimir
+            relativeTimeRange: {from: 600, to: 0}
+            model:
+              refId: A
+              instant: true
+              expr: >-
+                sum by (host_name,mountpoint) (system_filesystem_usage_bytes{state="used",
+                type!~"squashfs|iso9660|overlay|9p|drvfs|rootfs|devfs|devicefs|autofs",mode="rw"})
+                / sum by (host_name,mountpoint) (system_filesystem_usage_bytes{state=~"used|free",
+                type!~"squashfs|iso9660|overlay|9p|drvfs|rootfs|devfs|devicefs|autofs",mode="rw"})
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0.85]}
+
+      - uid: host-load-high
+        title: Load per core over 2
+        condition: C
+        for: 15m
+        noDataState: OK
+        execErrState: KeepLast
+        labels: {env: prd, service: host-metrics, severity: warning}
+        annotations:
+          summary: The 5 minute load average per logical core has been over 2 for 15 minutes.
+          description: Series labels name the host and, for filesystems, the mount point.
+        data:
+          - refId: A
+            datasourceUid: mimir
+            relativeTimeRange: {from: 600, to: 0}
+            model:
+              refId: A
+              instant: true
+              expr: >-
+                system_cpu_load_average_5m
+                / on (host_name) group_left () max by (host_name) (system_cpu_logical_count)
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [2]}
+
+      - uid: host-memory-low
+        title: Memory available under 10 percent
+        condition: C
+        for: 5m
+        noDataState: OK
+        execErrState: KeepLast
+        labels: {env: prd, service: host-metrics, severity: warning}
+        annotations:
+          summary: Free plus reclaimable memory is under 10 percent of total.
+          description: Series labels name the host and, for filesystems, the mount point.
+        data:
+          - refId: A
+            datasourceUid: mimir
+            relativeTimeRange: {from: 600, to: 0}
+            model:
+              refId: A
+              instant: true
+              expr: >-
+                1 - (sum by (host_name)
+                (system_memory_usage_bytes{state=~"free|inactive|cached|buffered|slab_reclaimable"})
+                / sum by (host_name) (system_memory_usage_bytes))
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0.9]}
+
+      - uid: host-metrics-absent
+        title: Host metrics absent for 10 minutes
+        condition: C
+        for: 10m
+        noDataState: OK
+        execErrState: KeepLast
+        labels: {env: prd, service: host-metrics, severity: warning}
+        annotations:
+          summary: A host that sent host metrics in the last 2 days has sent none for 10 minutes.
+          description: Series labels name the host and, for filesystems, the mount point.
+        data:
+          - refId: A
+            datasourceUid: mimir
+            relativeTimeRange: {from: 600, to: 0}
+            model:
+              refId: A
+              instant: true
+              expr: >-
+                count by (host_name) (last_over_time(system_cpu_load_average_1m[2d]))
+                unless count by (host_name) (system_cpu_load_average_1m)
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}

@@ -71,7 +71,7 @@ def test_build_requires_referenced_shim_and_sanitizes_error(
     )
     monkeypatch.setattr(shims.subprocess, "run", Mock(return_value=result))
     expected = (
-        f"hook shims: bazel run //:bazel_env failed (rc={rc}); "
+        f"hook shims: bazel run //:bazel_env failed (exit_code={rc}); "
         "missing .bazel_env/bin/gitleaks: failed \ufffd"
     )
     with pytest.raises(Invalid, match=re.escape(expected)) as caught:

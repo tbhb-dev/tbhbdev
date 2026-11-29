@@ -35,7 +35,7 @@ def test_socket_directory_refuses_unsafe_paths(host: Path, bad: str) -> None:
     assert execute(remote_run.read("sample", settings().sockets_dir)).returncode == 65
 
 
-@pytest.mark.parametrize("suffix", [".keep", ".rc.pending"])
+@pytest.mark.parametrize("suffix", [".keep", ".exit_code.pending"])
 def test_exclusive_markers_refuse_symlinks(host: Path, suffix: str) -> None:
     target = host / "other-file"
     target.write_text("preserve")

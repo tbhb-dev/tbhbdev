@@ -446,7 +446,7 @@ def test_fault_draft(
     )
     monkeypatch.setattr(rescue.credentials, "github_token", Mock(side_effect=tokens))
     assert completion.finish(run, ready, None, rc) == rc
-    assert run.files.path("rc").read_text() == f"{rc}\n"
+    assert run.files.path("exit_code").read_text() == f"{rc}\n"
     assert remote.call_args_list[0].kwargs["token"] == tokens[0]
     requests = [call.args[0] for call in pulls.call_args_list]
     posted = not refusal or change in ("post denied", "invalid number")
@@ -559,7 +559,7 @@ def test_run_end_publishes_unpublished_head(
     assert run.files.path("branch").read_text() == BRANCH
     assert run.files.path("pr").read_text().strip() == "31"
     log = run.files.path("log").read_text()
-    exit_note = f" (run exit code was {rc})" if rc else ""
+    exit_note = f" (exit_code={rc})" if rc else ""
     assert f"fault publication: published{exit_note}\n" in log
     assert "draft pull request: opened 31\n" in log
     assert any(call.args[1] == "push" for call in remote.call_args_list)
@@ -567,7 +567,7 @@ def test_run_end_publishes_unpublished_head(
     assert [request.method for request in requests] == ["GET", "POST"]
     payload = json.loads(requests[1].content)
     assert payload["draft"] is True
-    assert f"ended with code {rc}" in payload["body"]
+    assert f"exit_code={rc}" in payload["body"]
 
 
 @pytest.mark.parametrize(

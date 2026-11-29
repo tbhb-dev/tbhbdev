@@ -40,7 +40,7 @@ def on_fault(run: Run, prepared: Prepared | None, rc: int) -> None:
         if not run.files.path("pr").exists():
             draft_pr.open_draft(run, workspace, rc, result)
         return
-    exit_note = f" (run exit code was {rc})" if result == "published" and rc else ""
+    exit_note = f" (exit_code={rc})" if result == "published" and rc else ""
     run.files.write("log", f"fault publication: {result}{exit_note}\n")
     draft_pr.open_draft(run, workspace, rc, result)
 

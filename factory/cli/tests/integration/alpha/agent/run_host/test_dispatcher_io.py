@@ -55,7 +55,7 @@ def test_run_host_refuses_when_host_has_zero_slots(config_file: Path) -> None:
     files.write("prompt", "example")
     arguments = ["example", "--host", "example-linux"]
     assert host_dispatcher.main(arguments, "run-host") == 200
-    assert files.path("rc").read_text() == "200\n"
+    assert files.path("exit_code").read_text() == "200\n"
     assert "max_concurrent_runs=0" in files.path("log").read_text()
 
 
@@ -110,10 +110,10 @@ def test_command_refuses_invalid_input(
         assert (
             files.path("rc").read_text() == "0"
             if case == "rc"
-            else not files.path("rc").exists()
+            else not files.path("exit_code").exists()
         )
     else:
-        assert files.path("rc").read_text() == "1\n"
+        assert files.path("exit_code").read_text() == "1\n"
         assert files.path("log").read_text() == f"run refused: {details[case]}\n"
 
 
@@ -225,7 +225,7 @@ sys.exit(dispatcher.main(["example"], "example run-host"))
         output, _ = supervisor.communicate(timeout=10)
         assert supervisor.returncode == 143, output
         files = runfiles.RunFiles(tmp_path / "runs", "example")
-        assert files.path("rc").read_text() == "143\n"
+        assert files.path("exit_code").read_text() == "143\n"
         assert files.path("phase").read_text() == "ended"
         assert (
             tmp_path / "home" / ".codex" / "auth.json"
@@ -266,7 +266,7 @@ def test_invalid_name_has_no_completion_location(
 ) -> None:
     config_file.write_text(EXAMPLE)
     assert host_dispatcher.main([name, "--host", "example-linux"], "example") == 1
-    assert not list(tmp_path.rglob("*.rc"))
+    assert not list(tmp_path.rglob("*.exit_code"))
 
 
 def test_load_interrupt_is_recorded_before_handlers_restore(
@@ -280,7 +280,7 @@ def test_load_interrupt_is_recorded_before_handlers_restore(
     previous = signal.getsignal(signal.SIGHUP)
     assert host_dispatcher.main(["example"], "example") == 143
     root = Path(os.environ["XDG_STATE_HOME"]) / "tbhbdev" / "agent-runs"
-    assert (root / "example.rc").read_text() == "143\n"
+    assert (root / "example.exit_code").read_text() == "143\n"
     assert (
         root / "example.log"
     ).read_text() == "run refused: interrupted during load\n"
@@ -291,7 +291,7 @@ def test_missing_name_exits_one_without_rc(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     assert host_dispatcher.main([], "example") == 1
-    assert not list(tmp_path.rglob("*.rc"))
+    assert not list(tmp_path.rglob("*.exit_code"))
     assert capsys.readouterr() == ("", "example: run name is required\n")
 
 
@@ -306,7 +306,7 @@ def test_signal_after_the_run_is_recorded_keeps_its_result(
         os.kill(os.getpid(), signal.SIGTERM)
 
     def execute(run: state.Run, *_args: object, **_kwargs: object) -> int:
-        run.files.write("rc", "7\n")
+        run.files.write("exit_code", "7\n")
         return 7
 
     monkeypatch.setattr(host_intake, "files_for", constant(run.files))
@@ -314,7 +314,7 @@ def test_signal_after_the_run_is_recorded_keeps_its_result(
     monkeypatch.setattr(host_tools, "configured", configured)
     monkeypatch.setattr(host_execution, "_execute", execute)
     assert host_dispatcher.main(["example"], "example") == 7
-    assert run.files.path("rc").read_text() == "7\n"
+    assert run.files.path("exit_code").read_text() == "7\n"
 
 
 @pytest.mark.parametrize("request_file", [False, True])
@@ -441,7 +441,7 @@ def test_late_temporary_cleanup_keeps_finished_records(
         assert preflight_only is False
         run.files.write("log", "harness log\n")
         run.files.write("phase", "ended")
-        run.files.write("rc", "7\n")
+        run.files.write("exit_code", "7\n")
         return 7
 
     monkeypatch.setattr(tempfile.TemporaryDirectory, "cleanup", fail_cleanup)
@@ -449,7 +449,7 @@ def test_late_temporary_cleanup_keeps_finished_records(
     monkeypatch.setattr(host_intake, "load", constant((run, "task")))
     monkeypatch.setattr(host_execution, "execute", execute)
     assert host_dispatcher.main(["example"], "example") == 7
-    assert run.files.path("rc").read_text() == "7\n"
+    assert run.files.path("exit_code").read_text() == "7\n"
     assert run.files.path("phase").read_text() == "ended"
     assert run.files.path("log").read_text() == build_info.line() + "\nharness log\n"
 
@@ -508,7 +508,7 @@ def test_main_with_owned_flag_requires_the_drivers_file(
         assert calls == []
         assert "no usable owner file" in capsys.readouterr().err
         assert not files.path("log").exists()
-        assert not files.path("rc").exists()
+        assert not files.path("exit_code").exists()
 
 
 def test_main_with_request_refuses_an_existing_owner(
@@ -521,7 +521,7 @@ def test_main_with_request_refuses_an_existing_owner(
     assert host_dispatcher.main(["example", "request.json"], "run-host") == 1
     assert "already has an owner" in capsys.readouterr().err
     assert not files.path("log").exists()
-    assert not files.path("rc").exists()
+    assert not files.path("exit_code").exists()
 
 
 def test_lock_acquisition_failure_writes_nothing(
@@ -540,7 +540,7 @@ def test_lock_acquisition_failure_writes_nothing(
     assert host_dispatcher.main(["example"], "run-host") == 1
     assert "lock unavailable" in capsys.readouterr().err
     assert files.path("log").read_text() == "original output\n"
-    assert not files.path("rc").exists()
+    assert not files.path("exit_code").exists()
 
 
 def test_temp_directory_failure_leaves_log_and_rc(
@@ -558,7 +558,7 @@ def test_temp_directory_failure_leaves_log_and_rc(
     assert host_dispatcher.main(["example"], "run-host") == 1
     assert "temp directory unavailable" in capsys.readouterr().err
     assert "temp directory unavailable" in files.path("log").read_text()
-    assert files.path("rc").read_text().strip() == "1"
+    assert files.path("exit_code").read_text().strip() == "1"
 
 
 def test_failure_records_are_written_while_the_lock_is_held(
@@ -608,7 +608,7 @@ def test_interrupted_second_admission_leaves_the_completed_run_alone(
             return
         # The earlier run finished while this one waited for the lock.
         files.write("log", "original output\n")
-        files.write("rc", "0\n")
+        files.write("exit_code", "0\n")
         try:
             real(checked)
         except RunExistsError:
@@ -617,7 +617,7 @@ def test_interrupted_second_admission_leaves_the_completed_run_alone(
     monkeypatch.setattr(host_dispatcher, "refuse_started", admit)
     assert host_dispatcher.main(["example"], "run-host") == 143
     assert files.path("log").read_text() == "original output\n"
-    assert files.path("rc").read_text() == "0\n"
+    assert files.path("exit_code").read_text() == "0\n"
 
 
 @pytest.mark.parametrize("expected", [1, 7])
@@ -639,7 +639,7 @@ def test_interrupt_while_releasing_the_lock_keeps_the_recorded_result(
         return run, "example task"
 
     def execute(*_args: object, **_kwargs: object) -> int:
-        run.files.write("rc", "7\n")
+        run.files.write("exit_code", "7\n")
         return 7
 
     monkeypatch.setattr(host_intake, "files_for", constant(run.files))
@@ -647,7 +647,7 @@ def test_interrupt_while_releasing_the_lock_keeps_the_recorded_result(
     monkeypatch.setattr(host_intake, "load", load)
     monkeypatch.setattr(host_execution, "execute", execute)
     assert host_dispatcher.main(["example"], "run-host") == expected
-    assert run.files.path("rc").read_text() == f"{expected}\n"
+    assert run.files.path("exit_code").read_text() == f"{expected}\n"
 
 
 def test_signal_after_recording_a_failure_keeps_the_recorded_result(
@@ -668,7 +668,7 @@ def test_signal_after_recording_a_failure_keeps_the_recorded_result(
     monkeypatch.setattr(host_dispatcher, "_record_failure", record_then_terminate)
     monkeypatch.setattr(host_intake, "load", load)
     assert host_dispatcher.main(["example"], "run-host") == 1
-    assert files.path("rc").read_text().strip() == "1"
+    assert files.path("exit_code").read_text().strip() == "1"
 
 
 def test_waiter_interrupted_before_the_lock_leaves_the_run_alone(
@@ -692,7 +692,7 @@ def test_waiter_interrupted_before_the_lock_leaves_the_run_alone(
     monkeypatch.setattr(runfiles, "locked", waiting)
     assert host_dispatcher.main(["example"], "run-host") == 143
     assert files.path("log").read_text() == "original output\n"
-    assert not files.path("rc").exists()
+    assert not files.path("exit_code").exists()
 
 
 @pytest.mark.parametrize("present", [False, True])
