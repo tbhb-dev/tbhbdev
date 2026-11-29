@@ -141,13 +141,12 @@ func splitSections(body string) (map[string][]string, bool, bool) {
 }
 
 func parseFindings(lines []string) (map[Key]int, bool) {
-	for len(lines) > 0 && strings.TrimSpace(lines[0]) == "" {
-		lines = lines[1:]
-	}
-
-	if len(lines) == 0 {
+	start := slices.IndexFunc(lines, func(line string) bool { return strings.TrimSpace(line) != "" })
+	if start < 0 {
 		return nil, false
 	}
+
+	lines = lines[start:]
 
 	counts, total := make(map[Key]int), 0
 
