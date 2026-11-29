@@ -36,6 +36,7 @@ from tbhbdev.alpha.guard.shell_commands import (
     simple_commands,
 )
 from tbhbdev.guard.git_command import subcommand
+from tbhbdev.guard.payload import Refusal
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -71,17 +72,19 @@ HOOK_COMMANDS = {
 HOOK_DIR = ".git/hooks"
 # Programs that only look at a hook file; every other program may change it.
 HOOK_READERS = {"ls", "cat", "head", "tail", "stat", "file", "grep", "rg", "wc", "diff"}
-REASON = (
+REASON = Refusal(
+    "git-hooks",
     "Blocked: never bypass a git hook or guard. Do not use `-c core.hooksPath`, "
     "write core.hooksPath, change a hook file or pass `--no-verify`. If a push "
-    "is refused, push the work to a new branch and open a pull request."
+    "is refused, push the work to a new branch and open a pull request.",
 )
 
 
-PUSH_REASON = (
+PUSH_REASON = Refusal(
+    "git-force-push",
     "Blocked: never force-push. Only `--force-with-lease` to a branch other "
     "than main or master is allowed; no `--force`, `-f`, `--mirror`, `+REF` "
-    "refspec or push to main or master. Push a new branch and open a pull request."
+    "refspec or push to main or master. Push a new branch and open a pull request.",
 )
 PROTECTED_BRANCHES = {"main", "master"}
 # Push options whose next word is a value, so it is not a refspec.
@@ -154,7 +157,7 @@ def targets_protected(targets: list[str]) -> bool:
     return False
 
 
-def push_reason(name: str, rest: list[str]) -> str | None:
+def push_reason(name: str, rest: list[str]) -> Refusal | None:
     """The deny reason for a push that rewrites or targets protected history."""
     if name != "push":
         return None
@@ -267,7 +270,7 @@ def bypasses(words: list[str]) -> bool:
     return name == "config" and names_key(rest) and writes_key(rest)
 
 
-def verdict(text: str) -> str | None:
+def verdict(text: str) -> Refusal | None:
     """The deny reason for a command, or None to allow it."""
     lower = text.lower()
     if assigns_key(lower):

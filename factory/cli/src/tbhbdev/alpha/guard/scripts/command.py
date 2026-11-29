@@ -20,7 +20,7 @@ def main() -> int:
                 json.dumps(
                     decision(
                         message,
-                        rule="unnamed",
+                        rule=message.rule,
                         tool=tool_of(data),
                         antigravity=command_of(data)[1],
                     )

@@ -93,6 +93,7 @@ def test_hook_file_reads_pass(command: str) -> None:
 @pytest.mark.parametrize("command", DENIED)
 def test_denied(command: str) -> None:
     assert guard.verdict(command) == guard.REASON
+    assert guard.REASON.rule == "git-hooks"
 
 
 @pytest.mark.parametrize("command", ALLOWED)
@@ -159,6 +160,7 @@ PUSH_ALLOWED = [
 @pytest.mark.parametrize("command", PUSH_DENIED)
 def test_push_denied(command: str) -> None:
     assert guard.verdict(command) == guard.PUSH_REASON
+    assert guard.PUSH_REASON.rule == "git-force-push"
 
 
 @pytest.mark.parametrize("command", PUSH_ALLOWED)

@@ -38,6 +38,8 @@ CPU, memory, and job limits are a fixed `.25` of the host. Garbage collection dr
 
 Set `agent_account_bazel_remote_cache` to `true` to append the shared remote cache block to `~/.bazelrc` and install the credential helper at `~/.config/bazel-cache/credential-helper` with mode `0700`. The block keeps uploads off with `--noremote_upload_local_results`, and because this role doesn't write the secret, place the mode `0600` token file at `~/.config/bazel-cache/token` before enabling the variable.
 
+A repo hook calls the gate with `agent_account_bazel_gate_command`, `bazelisk run //:preflight`, and treats `agent_account_bazel_gate_busy_exit_code`, `75`, as busy.
+
 Operators put the per-host `agent_account_bazel_memory_mb` and `agent_account_bazel_jobs` values in inventory.
 
 ## Tests

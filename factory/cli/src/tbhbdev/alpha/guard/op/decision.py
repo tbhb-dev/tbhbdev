@@ -5,6 +5,7 @@
 import os
 
 from tbhbdev import userconfig
+from tbhbdev.guard.payload import Refusal
 
 # Split so the secret scanner's rule for that variable name skips this file.
 SERVICE_TOKEN = "OP_SERVICE_ACCOUNT_" + "TOKEN"
@@ -55,16 +56,21 @@ def configured_account() -> str:
     return userconfig.string("op", "account")
 
 
-def message(command: str, account: str) -> str:
+def message(command: str, account: str) -> Refusal:
     """Describe the token or account requirement for an offending invocation."""
     if not token_path():
-        return (
+        return Refusal(
+            "op-token-required",
             f"`{command}` is blocked. It would use the 1Password app. "
-            f"Set {SERVICE_TOKEN}, or OP_CONNECT_HOST and OP_CONNECT_TOKEN."
+            f"Set {SERVICE_TOKEN}, or OP_CONNECT_HOST and OP_CONNECT_TOKEN.",
         )
     if not account:
-        return f"`{command}` is blocked. Set [op] account in the user config."
-    return (
+        return Refusal(
+            "op-account-unset",
+            f"`{command}` is blocked. Set [op] account in the user config.",
+        )
+    return Refusal(
+        "op-account-flag",
         f"`{command}` is blocked. Use the configured account {account}: "
-        f"add --account {account}."
+        f"add --account {account}.",
     )
