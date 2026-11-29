@@ -16,6 +16,7 @@ if TYPE_CHECKING:
 
 
 ACCOUNT = "example.1password.com"
+SERVICE_TOKEN = "OP_SERVICE_ACCOUNT_" + "TOKEN"
 
 
 def configured(table: str, key: str) -> str:
@@ -26,6 +27,7 @@ def configured(table: str, key: str) -> str:
 @pytest.fixture(autouse=True)
 def account(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(userconfig, "string", configured)
+    monkeypatch.setenv(SERVICE_TOKEN, "token")
 
 
 FILES = [
