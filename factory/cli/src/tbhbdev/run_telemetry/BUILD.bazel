@@ -31,3 +31,15 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [":records"],
 )
+
+cli_py_library(
+    name = "tool_calls",
+    srcs = ["tool_calls.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":records",
+        "//factory/cli/src/tbhbdev/identity:records",
+        "//factory/cli/src/tbhbdev/repo:location",
+    ],
+)
