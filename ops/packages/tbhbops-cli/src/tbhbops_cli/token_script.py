@@ -133,7 +133,7 @@ def _header(
 
 
 def _granted(
-    plans: Iterable[Sequence[Grant]], *, with_ops: bool, stores: Iterable[str] = ()
+    plans: Iterable[Sequence[Grant]], *, with_ops: bool, stores: Iterable[str]
 ) -> list[str]:
     """The vaults, besides host-0-shared, the server must grant for PLANS, sorted.
 
