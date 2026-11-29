@@ -1,10 +1,12 @@
 """A run-free sender posts one record to a local collector, whatever it answers."""
 
+import http.client
 import json
 import socket
 import threading
 import time
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import ThreadingHTTPServer
+from socketserver import StreamRequestHandler
 from typing import TYPE_CHECKING, override
 
 import pytest
@@ -22,22 +24,16 @@ class Collector(ThreadingHTTPServer):
         self.received: list[tuple[str, bytes]] = []
         collector = self
 
-        class Handler(BaseHTTPRequestHandler):
-            def serve(self) -> None:
-                size = int(self.headers["Content-Length"])
-                body = self.rfile.read(size)
-                collector.received.append((self.path, body))
-                time.sleep(delay)
-                self.send_response(status)
-                self.send_header("Content-Length", "0")
-                self.end_headers()
-
-            # http.server calls this by name, which vulture can't see.
-            do_POST = serve  # noqa: N815, V107
-
+        class Handler(StreamRequestHandler):
             @override
-            def log_message(self, format: str, *args: object) -> None:
-                pass
+            def handle(self) -> None:
+                path = self.rfile.readline().decode().split(" ")[1]
+                headers = http.client.parse_headers(self.rfile)
+                body = self.rfile.read(int(headers["Content-Length"]))
+                collector.received.append((path, body))
+                time.sleep(delay)
+                reply = f"HTTP/1.1 {status} X\r\nContent-Length: 0\r\n\r\n"
+                self.wfile.write(reply.encode())
 
         super().__init__(("127.0.0.1", 0), Handler)
 
