@@ -473,6 +473,47 @@ func checkClaim(t *testing.T, repo *store.Bolt, key string, want bool) {
 	}
 }
 
+func TestClaimMilestoneForOwner(t *testing.T) {
+	t.Parallel()
+
+	const (
+		key    = "42\x00ci_job"
+		oldKey = "PR_old\x00merged"
+	)
+
+	path := filepath.Join(t.TempDir(), "store.db")
+	repo := open(t, path)
+
+	checkOwnedClaim(t, repo, key, 7, true)
+	// The entry that made the claim wins it again after a restart.
+	closeStore(t, repo)
+
+	repo = open(t, path)
+	checkOwnedClaim(t, repo, key, 7, true)
+	checkOwnedClaim(t, repo, key, 8, false)
+	checkClaim(t, repo, key, false)
+
+	// A stamp-only value from an older store blocks every claim.
+	err := repo.Database().Update(func(txn *bolt.Tx) error {
+		return txn.Bucket([]byte("milestones")).Put([]byte(oldKey), []byte("2026-11-15T12:00:00Z"))
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	checkOwnedClaim(t, repo, oldKey, 7, false)
+	checkClaim(t, repo, oldKey, false)
+}
+
+func checkOwnedClaim(t *testing.T, repo *store.Bolt, key string, owner uint64, want bool) {
+	t.Helper()
+
+	claimed, err := repo.ClaimMilestoneFor(key, owner)
+	if err != nil || claimed != want {
+		t.Fatalf("ClaimMilestoneFor(%q, %d) = %t, %v, want %t, nil", key, owner, claimed, err, want)
+	}
+}
+
 func TestConcurrentMilestoneClaims(t *testing.T) {
 	t.Parallel()
 

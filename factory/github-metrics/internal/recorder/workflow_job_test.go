@@ -5,6 +5,7 @@ package recorder_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -494,4 +495,33 @@ func TestWorkflowJobClaimSkips(t *testing.T) {
 			checkMetrics(t, reader, map[string]map[string]string{})
 		})
 	}
+}
+
+func TestWorkflowJobClaimTiedToQueueEntry(t *testing.T) {
+	t.Parallel()
+
+	body := `{"action":"completed","workflow_job":{"id":42,"conclusion":"success",` +
+		`"created_at":"2026-11-15T11:59:45Z","started_at":"2026-11-15T12:00:00Z",` +
+		`"completed_at":"2026-11-15T12:01:00Z"}}`
+
+	runClaimCases(t, func(t *testing.T, contexts []context.Context, wins int) {
+		t.Helper()
+
+		var logs bytes.Buffer
+
+		consumer, _ := newRecorderWithLogger(
+			t, newLedger(nil), slog.New(slog.NewJSONHandler(&logs, nil)),
+		)
+
+		for _, ctx := range contexts {
+			err := consumer.Record(ctx, workflowJobEvent, []byte(body))
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		if got := strings.Count(logs.String(), finishedMessage); got != wins {
+			t.Fatalf("finished logs = %d, want %d: %s", got, wins, &logs)
+		}
+	})
 }

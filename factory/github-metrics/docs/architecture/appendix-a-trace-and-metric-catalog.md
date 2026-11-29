@@ -122,6 +122,8 @@ For the main status gauge, the receiver keeps the value in memory and updates it
 | --- | --- | --- |
 | `github.main.red` | None | `1` when the latest `conclusion` check on the default branch failed or timed out, `0` otherwise, keyed by `repository` |
 
+While it records a queue entry, the worker ties each milestone claim to the entry's queue number. A replay of the same entry claims the key again and records the observation. A claim from any other entry blocks a duplicate. The reconciler and the backfill use plain claims.
+
 After a receiver restart, a repository needs its first main `conclusion` check before it appears again.
 
 The histogram for cycle time measures from the start of the first agent run that contributed to the PR until the PR ends.
