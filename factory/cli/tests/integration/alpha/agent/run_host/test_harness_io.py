@@ -113,7 +113,12 @@ def test_launch_uses_the_policy_and_marks_only_after_spawn(
         reason="example" if harness is Harness.CLAUDE else None,
     )
     run = dataclasses.replace(
-        run, settings=dataclasses.replace(run.settings, max_run_minutes=1)
+        run,
+        settings=dataclasses.replace(
+            run.settings,
+            max_run_minutes=1,
+            otel_endpoint="http://otlp.example.net:4318",
+        ),
     )
     prepared = preparation(run)
     env = (
@@ -701,6 +706,15 @@ def check_launch_contract(
     assert "EXAMPLE_PARENT_MARKER" not in spec.env
     assert "EXAMPLE_TMUX_MARKER" not in spec.env
     assert spec.env[RUN_MODEL_ENV] == run.request.model
+    attributes = spec.env["OTEL_RESOURCE_ATTRIBUTES"].split(",")
+    assert f"tbhb.harness={run.request.harness}" in attributes
+    assert f"tbhb.run.id={run.files.name}" in attributes
+    if run.request.harness is Harness.CLAUDE:
+        assert spec.env["CLAUDE_CODE_ENABLE_TELEMETRY"] == "1"
+        assert spec.env["OTEL_LOG_USER_PROMPTS"] == "0"
+        assert spec.env["OTEL_LOG_TOOL_DETAILS"] == "0"
+    else:
+        assert "CLAUDE_CODE_ENABLE_TELEMETRY" not in spec.env
     assert json.loads(spec.env[run_stop_hook.ENV])["workspace"] == spec.cwd
     assert "example-claude" not in repr(spec.command)
     stdin, stdout, stderr = cast("tuple[TextIO, TextIO, TextIO]", spec.streams)
