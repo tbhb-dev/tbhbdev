@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 from tbhbdev.alpha.agent.run_host import draft_pr
+from tbhbdev.pull_request.body import UNFINISHED_MARK
 
 SAVE = "rescue: save failed run work"
 
@@ -18,6 +19,7 @@ def test_title() -> None:
 def test_body() -> None:
     saved = draft_pr.body(124, ["gazelle", "lint"], saved=True).lower()
     unfinished = "the last commit is an automatic save of unfinished work"
+    assert saved.startswith(UNFINISHED_MARK.lower())
     assert saved.index("hit the time limit") < saved.index("gazelle, lint")
     assert saved.index("gazelle, lint") < saved.index(unfinished)
     assert saved.index(unfinished) < saved.index("has not passed review")

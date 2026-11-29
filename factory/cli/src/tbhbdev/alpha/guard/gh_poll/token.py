@@ -12,6 +12,7 @@ from tbhbdev.alpha.guard.shell_commands import (
     WRAPPERS,
     program_of,
 )
+from tbhbdev.guard.payload import Refusal
 
 REPEATERS = {"xargs", "parallel"}
 
@@ -22,7 +23,13 @@ REDIRECT = re.compile(r"\d*(?:>>?|<|>&|&>)")
 TOKEN = "OP_SERVICE_" + "ACCOUNT_TOKEN"
 
 
-UNSET_REASON = f"Don't unset {TOKEN}. Leave the environment as the harness gives it."
+UNSET_RULE = "unset-service-token"
+
+
+UNSET_REASON = Refusal(
+    UNSET_RULE,
+    f"Don't unset {TOKEN}. Leave the environment as the harness gives it.",
+)
 
 
 ENV_LONG = {

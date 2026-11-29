@@ -251,21 +251,28 @@ def test_dry_run_still_validates_the_key(
     )
 
 
-def test_out_dir_layout() -> None:
-    state = Path("/s")
-    args = gh_app_args.parse_args(["bot", "o/r"])
-    assert gh_app_command.out_dir(state, args) == Path("/s/tbhb-dev/bot/o/r")
-    assert gh_app_command.out_dir(state, replace(args, all_repos=True)) == Path(
-        "/s/tbhb-dev/bot/o/+all"
+def test_the_cache_path_layout(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path, rsa: Key
+) -> None:
+    store = app_store(rsa.pem, vault="v")
+    env = env_for(tmp_path, store, Github())
+    assert run(capsys, env, "bot", REPO, "--vault", "v") == (
+        0,
+        f"{out_path(tmp_path, 'widget', vault='v')}\n",
+        "",
     )
-    assert gh_app_command.out_dir(state, replace(args, vault="v")) == Path(
-        "/s/v/bot/o/r"
+    narrowed = run(
+        capsys,
+        env_for(tmp_path, app_store(rsa.pem), Github()),
+        "bot",
+        REPO,
+        "--permissions",
+        "contents:read,pull_requests:write",
     )
-    narrowed = replace(
-        args, permissions=(("contents", "read"), ("pull_requests", "write"))
-    )
-    assert gh_app_command.out_dir(state, narrowed) == Path(
-        "/s/tbhb-dev/bot/o/r+contents-read+pull-requests-write"
+    assert narrowed == (
+        0,
+        f"{out_path(tmp_path, 'widget+contents-read+pull-requests-write')}\n",
+        "",
     )
     # GitHub can't name a repository `+all`, so it never shares a directory.
     assert not gh_app_args.REPO_PATTERN.fullmatch("o/+all")

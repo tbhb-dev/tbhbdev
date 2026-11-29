@@ -31,17 +31,23 @@ from tbhbdev.alpha.guard.shell_commands import (
     simple_commands,
     skip_prefix,
 )
-from tbhbdev.guard.payload import command_of, decision
+from tbhbdev.guard.payload import Refusal, command_of, decision
 from tbhbdev.repo.location import read_hook_stdin
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
 VARIABLE = "GH_CONFIG_DIR"
-REASON = "gh is blocked: set GH_CONFIG_DIR to a nonempty value before running gh."
-REASON_OVERRIDE = (
+UNSET_RULE = "gh-config-dir-unset"
+REASON = Refusal(
+    UNSET_RULE,
+    "gh is blocked: set GH_CONFIG_DIR to a nonempty value before running gh.",
+)
+OVERRIDE_RULE = "gh-config-dir-override"
+REASON_OVERRIDE = Refusal(
+    OVERRIDE_RULE,
     "The command is blocked: it sets, unsets or blanks GH_CONFIG_DIR. Leave the "
-    "variable as the session set it."
+    "variable as the session set it.",
 )
 # Builtins that set or remove a variable named in their arguments.
 MUTATORS = {"export", "unset", "declare", "typeset", "readonly", "local"}
@@ -121,7 +127,7 @@ def overrides_variable(text: str, own: str, home: str) -> bool:
     return False
 
 
-def verdict(text: str, own: str, home: str) -> str | None:
+def verdict(text: str, own: str, home: str) -> Refusal | None:
     """The deny reason for a command, or None to allow it."""
     if overrides_variable(text, own, home):
         return REASON_OVERRIDE
@@ -139,7 +145,7 @@ def main() -> int:
             print(
                 json.dumps(
                     decision(
-                        reason, rule="unnamed", tool="Bash", antigravity=antigravity
+                        reason, rule=reason.rule, tool="Bash", antigravity=antigravity
                     )
                 )
             )

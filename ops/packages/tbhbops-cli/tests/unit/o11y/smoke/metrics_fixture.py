@@ -415,7 +415,7 @@ class HttpC(Http):
             ]
         elif (
             title
-            == "Projected utilization at reset (3 h or 12 h of data, capped at 100%)"
+            == "Projected utilization at reset (3 h of data since the last reset, capped at 100%)"
         ):
             rows = [frame({"agent_plan_window": "7d"}, [None])]
         elif title == "Utilization history by account and window":

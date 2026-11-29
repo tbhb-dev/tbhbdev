@@ -2,13 +2,27 @@
 # Copyright Tony Burns
 """Read commands and format guard decisions in the harness payload format."""
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Self
 
 from tbhbdev.identity.antigravity.payload import agy_tool
 from tbhbdev.run_telemetry.refusals import send_refusal
 
 if TYPE_CHECKING:
     from tbhbdev.repo.location import Json
+
+
+class Refusal(str):
+    """A refusal message that carries the name of the rule that refused."""
+
+    __slots__ = ("rule",)
+
+    rule: str
+
+    def __new__(cls, rule: str, message: str) -> Self:
+        """The message text, tagged with ``rule``."""
+        refusal = super().__new__(cls, message)
+        refusal.rule = rule
+        return refusal
 
 
 def command_of(data: Json) -> tuple[str, bool]:

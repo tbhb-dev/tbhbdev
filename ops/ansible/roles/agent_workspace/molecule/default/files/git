@@ -5,7 +5,7 @@ case " $* " in
 	[[ $GIT_TERMINAL_PROMPT == 0 ]]
 	[[ " $* " == *' -c credential.helper= '* ]]
 	[[ " $* " != *'gh auth git-credential'* ]]
-	[[ " $* " == *' https://github.com/fixture/'* ]]
+	[[ " $* " == *' https://github.com/fixture/'* || " $* " == *' https://github.com/tbhb-dev/tbhbdev.git '* ]]
 	;;
 esac
 exec /usr/bin/git "$@"
