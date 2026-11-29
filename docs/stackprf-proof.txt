@@ -1,0 +1,135 @@
+$ git rev-parse --abbrev-ref HEAD
+agent/tbhbdev-stackprh-fd51
+$ git rev-parse HEAD
+e794edef534e0cf6981580b4a0fc659794fa0522
+$ git branch -a
+* agent/tbhbdev-stackprh-fd51
+  remotes/origin/fetched/heads/agent/ac-projection-rules-into-main
+  remotes/origin/fetched/heads/agent/ast-grep-lint-port-6313
+  remotes/origin/fetched/heads/agent/build-ref-warn-usdhosv07
+  remotes/origin/fetched/heads/agent/build-refuse-brief-branch-usdhosv07
+  remotes/origin/fetched/heads/agent/build-tbhbdev-import-renovate-config
+  remotes/origin/fetched/heads/agent/constitution-docs-3
+  remotes/origin/fetched/heads/agent/event-gateway-service-logs-9-5fca
+  remotes/origin/fetched/heads/agent/future-floor-ops-hosts-8dc6
+  remotes/origin/fetched/heads/agent/lane-agent-send-2-usdhosv07
+  remotes/origin/fetched/heads/agent/run-problems-a-usdhosv04
+  remotes/origin/fetched/heads/agent/run-problems-b-usdhowv01
+  remotes/origin/fetched/heads/agent/scaffold-pr1
+  remotes/origin/fetched/heads/agent/secdebt-ssh-guard-usdhosv05
+  remotes/origin/fetched/heads/agent/tbhbdev-addastgr-53fb
+  remotes/origin/fetched/heads/agent/tbhbdev-affected-rules-build1-usdhosv05
+  remotes/origin/fetched/heads/agent/tbhbdev-agentlau-0430
+  remotes/origin/fetched/heads/agent/tbhbdev-alloysen-6aa9
+  remotes/origin/fetched/heads/agent/tbhbdev-amendtem-1561
+  remotes/origin/fetched/heads/agent/tbhbdev-audit-cli-guards-usdhosv03
+  remotes/origin/fetched/heads/agent/tbhbdev-baseline-5ace
+  remotes/origin/fetched/heads/agent/tbhbdev-bounddep-a92e
+  remotes/origin/fetched/heads/agent/tbhbdev-build-overlap-5c42
+  remotes/origin/fetched/heads/agent/tbhbdev-capacity-bf46
+  remotes/origin/fetched/heads/agent/tbhbdev-ci-trailer-check-1-usdhosv06
+  remotes/origin/fetched/heads/agent/tbhbdev-claudeca-8069
+  remotes/origin/fetched/heads/agent/tbhbdev-cleanup-delete-unused-agent-options-fe7d-7808
+  remotes/origin/fetched/heads/agent/tbhbdev-cleanup-move-pull-request-d4f7-9dc0
+  remotes/origin/fetched/heads/agent/tbhbdev-cleanup-move-review-a1c4-2bb3
+  remotes/origin/fetched/heads/agent/tbhbdev-cleanup-ops-infra-a52e
+  remotes/origin/fetched/heads/agent/tbhbdev-cleanup-ops-standalone-commands-1510
+  remotes/origin/fetched/heads/agent/tbhbdev-cleanup-split-secrets-8d41-5e7a
+  remotes/origin/fetched/heads/agent/tbhbdev-cleanup-split-test-pre-push-guard-f725-36b2
+  remotes/origin/fetched/heads/agent/tbhbdev-cleanup-split-test-repo-bootstrap-31e8-da84
+  remotes/origin/fetched/heads/agent/tbhbdev-cli-gazelle2-usdhosv03
+  remotes/origin/fetched/heads/agent/tbhbdev-commandg-4514
+  remotes/origin/fetched/heads/agent/tbhbdev-deletepr-1af4
+  remotes/origin/fetched/heads/agent/tbhbdev-dropowne-ef59
+  remotes/origin/fetched/heads/agent/tbhbdev-fixrunpu-59d9
+  remotes/origin/fetched/heads/agent/tbhbdev-gateever-99ee
+  remotes/origin/fetched/heads/agent/tbhbdev-gatewayc-1e4e
+  remotes/origin/fetched/heads/agent/tbhbdev-guard-test-io-1-usdhosv03
+  remotes/origin/fetched/heads/agent/tbhbdev-hardenba-2463
+  remotes/origin/fetched/heads/agent/tbhbdev-hook-import-error-blocks-87ee-46e5
+  remotes/origin/fetched/heads/agent/tbhbdev-host-repair-clone-and-tools-5591
+  remotes/origin/fetched/heads/agent/tbhbdev-import-github-metrics-1-usdhosv05
+  remotes/origin/fetched/heads/agent/tbhbdev-import-tools-usdhosv03
+  remotes/origin/fetched/heads/agent/tbhbdev-importda-c2dc
+  remotes/origin/fetched/heads/agent/tbhbdev-install-pinned-resolver-1adc
+  remotes/origin/fetched/heads/agent/tbhbdev-launch-admission-record-faa2
+  remotes/origin/fetched/heads/agent/tbhbdev-launch-run-path-starts-with-shipped-build-5ffd
+  remotes/origin/fetched/heads/agent/tbhbdev-launcher-3b8c
+  remotes/origin/fetched/heads/agent/tbhbdev-loopheal-fd16
+  remotes/origin/fetched/heads/agent/tbhbdev-loopruns-b082
+  remotes/origin/fetched/heads/agent/tbhbdev-macos-alert-fp-e38d
+  remotes/origin/fetched/heads/agent/tbhbdev-mergeacc-f371
+  remotes/origin/fetched/heads/agent/tbhbdev-monorepo-4839
+  remotes/origin/fetched/heads/agent/tbhbdev-movether-ab53
+  remotes/origin/fetched/heads/agent/tbhbdev-no-hypotheticals-rule-1-usdhosv07
+  remotes/origin/fetched/heads/agent/tbhbdev-ops-packages-ci-usdhosv07
+  remotes/origin/fetched/heads/agent/tbhbdev-ops-packages-event-gateway-rescue-1129
+  remotes/origin/fetched/heads/agent/tbhbdev-ops-play-entry-point-41ea-90e0
+  remotes/origin/fetched/heads/agent/tbhbdev-ops-restore-reaper-units-7846
+  remotes/origin/fetched/heads/agent/tbhbdev-pinned-tools-cf74
+  remotes/origin/fetched/heads/agent/tbhbdev-pr-check-sizing-usdhosv05
+  remotes/origin/fetched/heads/agent/tbhbdev-pr-loop-model-gft-lint-f6e1
+  remotes/origin/fetched/heads/agent/tbhbdev-pr-loop-model-home-5a30
+  remotes/origin/fetched/heads/agent/tbhbdev-pre-push-check-finishes-in-a-run-6619
+  remotes/origin/fetched/heads/agent/tbhbdev-publish-own-changes-81f5
+  remotes/origin/fetched/heads/agent/tbhbdev-push-gate-record-c98b
+  remotes/origin/fetched/heads/agent/tbhbdev-push-retries-once-after-the-branch-moved-02c9
+  remotes/origin/fetched/heads/agent/tbhbdev-push-scan-a-usdhowv01
+  remotes/origin/fetched/heads/agent/tbhbdev-raiseops-6504
+  remotes/origin/fetched/heads/agent/tbhbdev-receiver-5dbc
+  remotes/origin/fetched/heads/agent/tbhbdev-rescue-run-end-cleanup-79e6
+  remotes/origin/fetched/heads/agent/tbhbdev-rescueop-2012
+  remotes/origin/fetched/heads/agent/tbhbdev-restores-6476
+  remotes/origin/fetched/heads/agent/tbhbdev-reviewla-7dbc
+  remotes/origin/fetched/heads/agent/tbhbdev-root-agent-config-1-usdhosv05
+  remotes/origin/fetched/heads/agent/tbhbdev-run-checks-only-what-its-change-affects-192b
+  remotes/origin/fetched/heads/agent/tbhbdev-run-end-cleanup-before-admission-420d
+  remotes/origin/fetched/heads/agent/tbhbdev-run-host-collector-matches-role-066e
+  remotes/origin/fetched/heads/agent/tbhbdev-run-records-to-loki-8627
+  remotes/origin/fetched/heads/agent/tbhbdev-select-build-files-1-usdhosv06
+  remotes/origin/fetched/heads/agent/tbhbdev-size-gate-import-rule-1-usdhosv07
+  remotes/origin/fetched/heads/agent/tbhbdev-split-guards-all-dbdd
+  remotes/origin/fetched/heads/agent/tbhbdev-split-identity-2b-usdhosv05
+  remotes/origin/fetched/heads/agent/tbhbdev-split-identity-b390
+  remotes/origin/fetched/heads/agent/tbhbdev-split-install-1-usdhosv06
+  remotes/origin/fetched/heads/agent/tbhbdev-split-pull-request-1-usdhosv07
+  remotes/origin/fetched/heads/agent/tbhbdev-split-pull-request-all-2e85
+  remotes/origin/fetched/heads/agent/tbhbdev-start-ref-rewrite-usdhosv03
+  remotes/origin/fetched/heads/agent/tbhbdev-taskdotf-caf3
+  remotes/origin/fetched/heads/agent/tbhbdev-telemetr-6cdd
+  remotes/origin/fetched/heads/agent/tbhbdev-time-limit-publishes-a-draft-pr-fc24
+  remotes/origin/fetched/heads/agent/tbhbdev-undo-driver-push-usdhosv05
+  remotes/origin/fetched/heads/agent/tools-area-path-a-usdhosv05
+  remotes/origin/fetched/heads/agent/tools-hooks-a-build2-usdhosv04
+  remotes/origin/fetched/heads/agent/tools-identity-deadline-a-usdhosv05
+  remotes/origin/fetched/heads/renovate/biomejs-biome-2.x
+  remotes/origin/fetched/heads/renovate/community.docker-5.x
+  remotes/origin/fetched/heads/renovate/cue-langcue
+  remotes/origin/fetched/heads/renovate/wrangler-4.x
+  remotes/origin/fetched/pull/12/head
+  remotes/origin/fetched/pull/16/head
+  remotes/origin/fetched/pull/17/head
+  remotes/origin/fetched/pull/18/head
+  remotes/origin/fetched/pull/20/head
+  remotes/origin/fetched/pull/23/head
+  remotes/origin/fetched/pull/30/head
+  remotes/origin/fetched/pull/32/head
+  remotes/origin/fetched/pull/37/head
+  remotes/origin/fetched/pull/4/head
+  remotes/origin/fetched/pull/45/head
+  remotes/origin/fetched/pull/46/head
+  remotes/origin/fetched/pull/48/head
+  remotes/origin/fetched/pull/51/head
+  remotes/origin/fetched/pull/514/head
+  remotes/origin/fetched/pull/6/head
+  remotes/origin/fetched/pull/9/head
+  remotes/origin/main
+  remotes/origin/tbhbdev-review
+$ git rev-parse origin/fetched/heads/agent/tbhbdev-gatewayc-1e4e
+ee24a5031d1bca0631760bdc08d22308a0b04f84
+$ git merge-base --is-ancestor origin/fetched/heads/agent/tbhbdev-gatewayc-1e4e HEAD; echo ancestor_exit_code=$?
+ancestor_exit_code=1
+$ git log --oneline -3
+e794edef chore(deps): update @cloudflare/workers-types to v5.20261124.2 (#575)
+2b947143 fix(cli): relaunch a fix run once after a rejected push (#574)
+04849386 refactor(cli): move alpha groups C and D and repo modules (#571)
