@@ -83,14 +83,7 @@ type Recorder struct {
 	ledger                               Ledger
 	log                                  *slog.Logger
 	now                                  func() time.Time
-}
-
-type checkRun struct {
-	Name       string `json:"name"`
-	Conclusion string `json:"conclusion"`
-	CheckSuite struct {
-		HeadBranch string `json:"head_branch"` //nolint:tagliatelle // GitHub uses this field name.
-	} `json:"check_suite"` //nolint:tagliatelle // GitHub uses this field name.
+	checks                               checkAges
 }
 
 type workflowJob struct {
@@ -174,6 +167,11 @@ func New(meter metric.Meter, ledger Ledger, log *slog.Logger) (*Recorder, error)
 		return nil, err
 	}
 
+	err = recorder.setupCheckAges(meter)
+	if err != nil {
+		return nil, err
+	}
+
 	recorder.mainRed, err = meter.Int64Gauge("github.main.red")
 	if err != nil {
 		return nil, fmt.Errorf("create github.main.red gauge: %w", err)
@@ -227,13 +225,18 @@ func (r *Recorder) Record(ctx context.Context, event string, body []byte) error 
 		}
 	}
 
-	if event == "workflow_job" && delivery.Action == actionCompleted {
-		return r.recordJob(ctx, repository, delivery.Repository.DefaultBranch, delivery.WorkflowJob)
+	if event == "workflow_job" {
+		if delivery.Action != actionCompleted {
+			r.trackJob(repository, delivery.Action, delivery.WorkflowJob)
+		} else {
+			return r.recordJob(ctx, repository, delivery.Repository.DefaultBranch, delivery.WorkflowJob)
+		}
 	}
 
 	r.recordEvent(ctx, repository, event, delivery.Action)
 
 	if event == "check_run" {
+		r.trackCheckRun(repository, delivery.CheckRun)
 		r.recordCheckRun(
 			ctx,
 			attribute.String("repository", repository),
@@ -376,39 +379,6 @@ func (r *Recorder) recordPullRequest(
 	return nil
 }
 
-func (r *Recorder) recordCheckRun(
-	ctx context.Context, repo attribute.KeyValue, action, defaultBranch string, run checkRun,
-) {
-	const conclusion = "conclusion"
-
-	for _, known := range []string{
-		"success", failure, "cancelled", "skipped", "neutral",
-		"timed_out", "action_required", "stale", "startup_failure",
-	} {
-		r.conclusions.Add(ctx, 0, metric.WithAttributes(repo,
-			attribute.String(conclusion, known)))
-	}
-
-	if action != actionCompleted {
-		return
-	}
-
-	r.conclusions.Add(ctx, 1, metric.WithAttributes(repo,
-		attribute.String(conclusion, run.Conclusion)))
-
-	if run.Name != conclusion || run.Conclusion == "" ||
-		defaultBranch == "" || run.CheckSuite.HeadBranch != defaultBranch {
-		return
-	}
-
-	var red int64
-	if run.Conclusion == failure || run.Conclusion == "timed_out" {
-		red = 1
-	}
-
-	r.mainRed.Record(ctx, red, metric.WithAttributes(repo))
-}
-
 func (r *Recorder) recordJob(
 	ctx context.Context,
 	repository, defaultBranch string,
@@ -417,8 +387,11 @@ func (r *Recorder) recordJob(
 	var job workflowJob
 
 	err := json.Unmarshal(body, &job)
+	// Forget the run after the claim attempt, including when the claim fails.
+	defer r.forgetCheckRun(job.ID)
+
 	if err != nil || job.ID == 0 {
-		return nil //nolint:nilerr // Invalid job data may leave the queue.
+		return nil
 	}
 
 	claimed, err := r.claim(ctx, strconv.FormatInt(job.ID, 10)+"\x00ci_job")
