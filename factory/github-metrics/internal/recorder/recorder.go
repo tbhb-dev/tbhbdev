@@ -363,13 +363,11 @@ func (r *Recorder) recordPullRequest(
 		return fmt.Errorf("read repair floor: %w", err)
 	}
 
-	if parseTime(request.CreatedAt).After(floor) {
-		return nil
-	}
-
-	_, err = r.ledger.ClaimMilestone(request.NodeID + "\x00" + milestoneEnded)
-	if err != nil {
-		return fmt.Errorf("claim ended milestone: %w", err)
+	if !parseTime(request.CreatedAt).After(floor) {
+		_, err = r.ledger.ClaimMilestone(request.NodeID + "\x00" + milestoneEnded)
+		if err != nil {
+			return fmt.Errorf("claim ended milestone: %w", err)
+		}
 	}
 
 	return nil
