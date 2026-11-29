@@ -56,6 +56,10 @@ func write(t *testing.T, resp http.ResponseWriter, body string) {
 	}
 }
 
+func capped(maxRequests int) backfill.Options {
+	return backfill.Options{MaxRequests: maxRequests, ResumeURL: ""}
+}
+
 func TestListThreePages(t *testing.T) {
 	t.Parallel()
 
@@ -81,7 +85,7 @@ func TestListThreePages(t *testing.T) {
 		write(t, resp, fmt.Sprintf(`[{"number":%d},{"number":%d}]`, page*2, page*2+1))
 	})
 
-	result, err := backfill.List(t.Context(), client, "o/r", backfill.Options{MaxRequests: 3})
+	result, err := backfill.List(t.Context(), client, "o/r", capped(3))
 	if err != nil || result.Truncated || result.ResumeURL != "" || calls.Load() != 3 {
 		t.Fatalf("result = %+v, err = %v, calls = %d", result, err, calls.Load())
 	}
@@ -123,7 +127,7 @@ func TestListCapAndEmpty(t *testing.T) {
 				t.Context(),
 				client,
 				"o/r",
-				backfill.Options{MaxRequests: 1},
+				capped(1),
 			)
 			wantResume := ""
 
@@ -164,8 +168,12 @@ func TestListResumesFromResumeURL(t *testing.T) {
 		MaxRequests: 2,
 		ResumeURL:   server.URL + firstPage + "&page=2",
 	})
-	if err != nil || result.Truncated || result.ResumeURL != "" || calls.Load() != 2 {
-		t.Fatalf("result = %+v, err = %v, calls = %d", result, err, calls.Load())
+	if err != nil || result.Truncated || result.ResumeURL != "" {
+		t.Fatalf("result = %+v, err = %v", result, err)
+	}
+
+	if calls.Load() != 2 {
+		t.Fatalf("calls = %d, want 2", calls.Load())
 	}
 
 	if len(result.Records) != 2 || result.Records[0].Number != 2 || result.Records[1].Number != 3 {
@@ -189,12 +197,12 @@ func TestListNotModified(t *testing.T) {
 		write(t, resp, `[{"number":1}]`)
 	})
 
-	first, err := backfill.List(t.Context(), client, "o/r", backfill.Options{MaxRequests: 1})
+	first, err := backfill.List(t.Context(), client, "o/r", capped(1))
 	if err != nil || len(first.Records) != 1 {
 		t.Fatalf("first = %+v, err = %v", first, err)
 	}
 
-	result, err := backfill.List(t.Context(), client, "o/r", backfill.Options{MaxRequests: 1})
+	result, err := backfill.List(t.Context(), client, "o/r", capped(1))
 	if err != nil || len(result.Records) != 0 || result.Truncated || result.ResumeURL != "" {
 		t.Fatalf("result = %+v, err = %v", result, err)
 	}
@@ -203,7 +211,7 @@ func TestListNotModified(t *testing.T) {
 func TestListZeroCap(t *testing.T) {
 	t.Parallel()
 
-	_, err := backfill.List(t.Context(), nil, "o/r", backfill.Options{MaxRequests: 0})
+	_, err := backfill.List(t.Context(), nil, "o/r", capped(0))
 	if !errors.Is(err, backfill.ErrMaxRequests) {
 		t.Fatalf("err = %v", err)
 	}
@@ -220,7 +228,7 @@ func TestListFields(t *testing.T) {
 			{"number":8,"merged_at":null,"closed_at":null}]`)
 	})
 
-	result, err := backfill.List(t.Context(), client, "o/r", backfill.Options{MaxRequests: 1})
+	result, err := backfill.List(t.Context(), client, "o/r", capped(1))
 	if err != nil || len(result.Records) != 2 {
 		t.Fatalf("result = %+v, err = %v", result, err)
 	}
@@ -244,7 +252,7 @@ func TestListWrapsClientError(t *testing.T) {
 		resp.WriteHeader(http.StatusNotFound)
 	})
 
-	_, err := backfill.List(t.Context(), client, "o/r", backfill.Options{MaxRequests: 1})
+	_, err := backfill.List(t.Context(), client, "o/r", capped(1))
 
 	var status *ghclient.StatusError
 	if !errors.As(err, &status) || status.Status != http.StatusNotFound {
