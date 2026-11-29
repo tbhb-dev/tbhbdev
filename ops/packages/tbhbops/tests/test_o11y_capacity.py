@@ -299,16 +299,18 @@ def test_capacity_inventory_nan_unknown() -> None:
         + ") * NaN)"
     )
     assert all(fallback in t["expr"] for t in PANELS[110]["targets"][1:])
+    unknown = {"text": "unknown"}
+    nan = {"type": "special", "options": {"match": "nan", "result": unknown}}
+    # A reset time of 0 makes "reset - now" about -1.8e9 seconds.
+    zero_reset = {
+        "type": "range",
+        "options": {"from": -1e12, "to": -1e9, "result": unknown},
+    }
     for override in PANELS[110]["fieldConfig"]["overrides"]:
-        assert {
-            "id": "mappings",
-            "value": [
-                {
-                    "type": "special",
-                    "options": {"match": "nan", "result": {"text": "unknown"}},
-                }
-            ],
-        } in override["properties"]
+        extra = (
+            [zero_reset] if override["matcher"]["options"] == "Time to reset" else []
+        )
+        assert {"id": "mappings", "value": [nan, *extra]} in override["properties"]
 
 
 def check_promtool(
