@@ -166,6 +166,18 @@ cli_py_test(
 )
 
 cli_py_test(
+    name = "test_remote_refs_io",
+    srcs = ["test_remote_refs_io.py"],
+    imports = ["../../../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/alpha/agent:model",
+        "//factory/cli/src/tbhbdev/alpha/agent:transport",
+        "//factory/cli/src/tbhbdev/alpha/agent/driver:remote_refs",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
     name = "test_reviews_io",
     srcs = ["test_reviews_io.py"],
     imports = ["../../../.."],
@@ -233,6 +245,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:remote_shell",
         "//factory/cli/src/tbhbdev/alpha/agent/driver:inputs",
         "//factory/cli/src/tbhbdev/alpha/agent/driver:metadata",
+        "//factory/cli/src/tbhbdev/alpha/agent/driver:remote_refs",
         "//factory/cli/src/tbhbdev/alpha/agent/driver:startup",
         "//factory/cli/src/tbhbdev/alpha/agent/driver:version_heal",
         "//factory/cli/src/tbhbdev/install:cli_build",

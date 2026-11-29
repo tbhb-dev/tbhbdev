@@ -83,24 +83,6 @@ def test_scripts_have_fixed_path_socket_and_git_environment() -> None:
     assert "agent-mirror.lock" not in scripts[-1]
     assert remote_host.installed(LINUX).endswith('"$HOME/.local/bin/tbhbdev" --version')
     assert "-lc" not in remote_run.start("sample", config.sockets_dir, LINUX)[2]
-    for script in [
-        remote_host.preflight("example-org/example-repo", "main", "example", LINUX),
-    ]:
-        for line in script.splitlines():
-            if " git " in line:
-                assert 'env -i PATH="$PATH" HOME="$HOME" LANG=C LC_ALL=C' in line
-                assert (
-                    "GIT_TERMINAL_PROMPT=0 GIT_NO_LAZY_FETCH=1 GIT_CONFIG_NOSYSTEM=1"
-                    in line
-                )
-                assert "GIT_ASKPASS=/bin/false SSH_ASKPASS=/bin/false" in line
-                assert "-c core.fsmonitor=false -c core.sshCommand=ssh" in line
-                assert "-c credential.helper= -c core.askPass=" in line
-                assert "-c protocol.ext.allow=never -c core.pager=cat" in line
-                assert ('SSH_AUTH_SOCK="${SSH_AUTH_SOCK:-}"' in line) == (
-                    "ls-remote" in line
-                )
-        assert "worktree remove" not in script
 
 
 @pytest.mark.parametrize("path", [".private/sockets", "~/.private/sockets"])

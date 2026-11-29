@@ -23,7 +23,7 @@ from tbhbdev.alpha import version_check
 from tbhbdev.alpha.agent import settings as agent_settings
 from tbhbdev.alpha.agent import transport
 from tbhbdev.alpha.agent.decisions import remote_shell
-from tbhbdev.alpha.agent.driver import metadata, startup, version_heal
+from tbhbdev.alpha.agent.driver import metadata, remote_refs, startup, version_heal
 from tbhbdev.alpha.agent.driver.inputs import checked_prompt
 from tbhbdev.alpha.agent.model import Invalid
 from tbhbdev.install import cli_build
@@ -217,13 +217,16 @@ def test_host_sync_retries_review_preflight(
             SUMMARY,
             "0 4 12582912 6291456 0 0 - -",
             "",
-            f"{host_after}\n{HEAD}\trefs/heads/topic\n",
+            f"{host_after}\n",
         ]
     )
     stream = Mock()
     monkeypatch.setattr(subprocess, "run", run)
     monkeypatch.setattr(version, "line", lambda: NEW_LINE)
     monkeypatch.setattr(transport, "shell", shell)
+    monkeypatch.setattr(
+        remote_refs, "listing", Mock(return_value=f"{HEAD}\trefs/heads/topic\n")
+    )
     monkeypatch.setattr(transport, "stream", stream)
     monkeypatch.setattr(transport, "call", Mock())
     monkeypatch.setattr(startup, "poll_launch", Mock(return_value=0))
@@ -239,7 +242,7 @@ def test_host_sync_retries_review_preflight(
     probe, install, limits_call, _slot, preflight = calls
     assert "--version" in probe[2]
     assert "# tbhbdev-limits" in limits_call[2]
-    assert "ls-remote" in preflight[2]
+    assert preflight[2].endswith("--version")
     assert install[:2] == (CONFIG, HOST)
     command = install[2]
     assert command.startswith(remote_shell.PREFIX)

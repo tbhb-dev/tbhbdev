@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 from tbhbdev import telemetry, version
 from tbhbdev.alpha.agent import cli_bundle, transport
 from tbhbdev.alpha.agent.decisions import remote_host, remote_run, request
-from tbhbdev.alpha.agent.driver import startup, version_heal
+from tbhbdev.alpha.agent.driver import remote_refs, startup, version_heal
 from tbhbdev.alpha.agent.driver.decisions.hosts import select_host
 from tbhbdev.alpha.agent.driver.decisions.metadata import Run, check_name
 from tbhbdev.alpha.agent.driver.decisions.output import sandbox
@@ -97,23 +97,21 @@ def execute(settings: Settings, args: argparse.Namespace) -> int:
         run.request.profile is Profile.REVIEW and plan.COMMIT.fullmatch(ref) is None
     )
     local_version = version.line()
-    script = (
-        remote_host.preflight(run.request.repo, ref, local_version, run.host)
-        if resolve
-        else remote_host.installed(run.host)
-    )
+    script = remote_host.installed(run.host)
     preflight = transport.shell(
         settings, run.host, script, timeout=deadline - time.monotonic()
     )
-    host_version, _, refs = preflight.partition("\n")
+    host_version = preflight.partition("\n")[0]
     mismatch = version_heal.check(settings, run.host, local_version, host_version)
     if mismatch is not None:
         deadline = time.monotonic() + settings.launch_wait_seconds
         preflight = transport.shell(
             settings, run.host, script, timeout=deadline - time.monotonic()
         )
-        host_version, _, refs = preflight.partition("\n")
+        host_version = preflight.partition("\n")[0]
         plan.check_retry(local_version, host_version, mismatch)
+    # The run host's account can't read a private repository; this one can.
+    refs = remote_refs.listing(run.request.repo, ref) if resolve else ""
     if run.request.profile is Profile.REVIEW:
         run.request = replace(run.request, commit=plan.resolve_ref(ref, refs))
     with suppress(Invalid, OSError, metadata.PackageNotFoundError):

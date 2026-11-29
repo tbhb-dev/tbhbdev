@@ -16,28 +16,6 @@ from tbhbdev.alpha.agent.decisions import (
 )
 
 
-def test_preflight_ref_contract(host: Path) -> None:
-    write_standalone_fake(host / "bin/version", "print('example version')\n")
-    write_standalone_fake(
-        host / "bin/git",
-        "import os, sys\nfrom pathlib import Path\n"
-        f"assert Path.cwd() == Path({str(host)!r})\n"
-        "assert sys.argv[-6:] == ['ls-remote', '--exit-code', '--',\n"
-        "    'git@github.com:example-org/example-repo.git', 'topic', 'topic^{}']\n"
-        "assert 'protocol.ext.allow=never' in sys.argv\n"
-        "assert os.environ['GIT_NO_LAZY_FETCH'] == '1'\n"
-        "assert os.environ['LANG'] == os.environ['LC_ALL'] == 'C'\n"
-        "print('commit\\ttopic')\n",
-    )
-    config = replace(LINUX, tbhbdev=str(host / "bin/version"))
-    script = remote_host.preflight(
-        "example-org/example-repo", "topic", "example version", config
-    )
-    result = execute(script)
-    assert result.returncode == 0, result.stderr
-    assert result.stdout == b"example version\ncommit\ttopic\n"
-
-
 def test_script_prints_the_numbers_of_this_host() -> None:
     script = remote_host.limits()
     assert script.startswith("# tbhbdev-limits\n")
