@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from tbhbdev.alpha.terminal import terminal_text
+from tbhbdev.guard.terminal import terminal_text
 from tbhbdev.monorepo import pathmap
 from tbhbdev.monorepo.source import (
     EXECUTABLE,

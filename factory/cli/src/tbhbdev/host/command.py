@@ -24,12 +24,13 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from tbhbdev import userconfig, version
-from tbhbdev.alpha import command, tool_pins
+from tbhbdev.alpha import command
 from tbhbdev.alpha.agent import admission, credentials, host_tools, settings
 from tbhbdev.alpha.agent.bundle import home as bundle_home
 from tbhbdev.alpha.agent.decisions import limits, remote_host, repo
 from tbhbdev.alpha.agent.model import DEFAULT_RUN_MEMORY_MIB, Harness, Host, Invalid, Os
-from tbhbdev.alpha.host import repair
+from tbhbdev.host import repair
+from tbhbdev.pinned_tools import pins as tool_pins
 
 if TYPE_CHECKING:
     from collections.abc import Callable

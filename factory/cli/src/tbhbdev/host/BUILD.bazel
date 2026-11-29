@@ -9,21 +9,20 @@ filegroup(
 cli_py_library(
     name = "__init__",
     srcs = ["__init__.py"],
-    imports = ["../../.."],
+    imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
 )
 
 cli_py_library(
     name = "command",
     srcs = ["command.py"],
-    imports = ["../../.."],
+    imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":repair",
         "//factory/cli/src/tbhbdev:userconfig",
         "//factory/cli/src/tbhbdev:version",
         "//factory/cli/src/tbhbdev/alpha:command",
-        "//factory/cli/src/tbhbdev/alpha:tool_pins",
         "//factory/cli/src/tbhbdev/alpha/agent:admission",
         "//factory/cli/src/tbhbdev/alpha/agent:credentials",
         "//factory/cli/src/tbhbdev/alpha/agent:host_tools",
@@ -33,13 +32,14 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:limits",
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:remote_host",
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:repo",
+        "//factory/cli/src/tbhbdev/pinned_tools:pins",
     ],
 )
 
 cli_py_library(
     name = "repair",
     srcs = ["repair.py"],
-    imports = ["../../.."],
+    imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = ["//factory/cli/src/tbhbdev/install:check_tools"],
 )

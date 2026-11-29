@@ -57,6 +57,13 @@ cli_py_library(
         ":pathmap",
         ":source",
         ":verify",
-        "//factory/cli/src/tbhbdev/alpha:terminal",
+        "//factory/cli/src/tbhbdev/guard:terminal",
     ],
+)
+
+cli_py_library(
+    name = "worktree_sweep",
+    srcs = ["worktree_sweep.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
 )

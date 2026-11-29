@@ -1,0 +1,22 @@
+diff --git a/MODULE.bazel b/MODULE.bazel
+index b992116..46e58d6 100644
+--- a/MODULE.bazel
++++ b/MODULE.bazel
+@@ -13,7 +13,7 @@ bazel_dep(name = "gazelle", version = "0.54.0")
+ # branch. All three tbhb_rules* modules move together. Local development
+ # points at a clone instead, with
+ # `common --override_module=tbhb_rules=../rules` in .bazelrc.user.
+-bazel_dep(name = "tbhb_rules", version = "0.0.0", dev_dependency = True)
++bazel_dep(name = "tbhb_rules", version = "0.0.0")
+ git_override(
+     module_name = "tbhb_rules",
+     commit = "431be578eed96a29d2467b9652feb5ac5c361ee6",
+@@ -74,7 +74,7 @@ go_sdk.nogo(
+ # Tool binaries: tbhb_rules' pins, one hub repository per tool. This module
+ # refers to the same labels for its own targets and its bazel_env shims, so
+ # each tool has one pin; override_repo swaps one if gomodscan ever needs to.
+-tools = use_extension("@tbhb_rules//pins:extensions.bzl", "tools")
++tools = use_extension("@tbhb_rules//pins:extensions.bzl", "tools", dev_dependency = True)
+ use_repo(
+     tools,
+     "tbhb_rules_actionlint",

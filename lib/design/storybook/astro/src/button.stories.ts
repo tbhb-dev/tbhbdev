@@ -21,4 +21,6 @@ export const Solid = {};
 export const Soft = { args: { variant: "soft" } };
 export const Outline = { args: { variant: "outline" } };
 export const Disabled = { args: { disabled: true } };
+export const DisabledSoft = { args: { variant: "soft", disabled: true } };
+export const DisabledOutline = { args: { variant: "outline", disabled: true } };
 export const SubmitInAForm = { args: { submit: true } };

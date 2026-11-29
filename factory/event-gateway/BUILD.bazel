@@ -8,6 +8,7 @@ load(
     "@tbhb_rules_go//:defs.bzl",
     "go_arch_lint_test",
     "go_deadcode_test",
+    "go_mod_scan_test",
     "go_mod_tidy_test",
     "gobco_test",
     "govulncheck",
@@ -68,6 +69,14 @@ go_arch_lint_test(
     srcs = GO_TARGETS,
     config = ":.go-arch-lint.yml",
     go_mod = ":go.mod",
+)
+
+go_mod_scan_test(
+    name = "go_mod_scan_test",
+    srcs = [":repo_files"],
+    go_mod = ":go.mod",
+    go_sum = ":go.sum",
+    proxy = "@event_gateway_go_mod_proxy//:proxy",
 )
 
 go_mod_tidy_test(

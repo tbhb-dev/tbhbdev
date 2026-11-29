@@ -29,7 +29,7 @@ from unit.pull_request.pr_test_support import (
     write_draft,
 )
 
-from tbhbdev.alpha.secret_scan import REPO_RULES, without_name_rules
+from tbhbdev.guard.secret_scan import REPO_RULES, without_name_rules
 from tbhbdev.identity import records, sessions
 from tbhbdev.identity.claude import commands
 from tbhbdev.identity.trailers import format_value

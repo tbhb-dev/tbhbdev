@@ -26,3 +26,35 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = ["//factory/cli/src/tbhbdev/identity:trailers"],
 )
+
+cli_py_library(
+    name = "bootstrap",
+    srcs = ["bootstrap.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":settings",
+        "//factory/cli/src/tbhbdev:gh_agent",
+        "//factory/cli/src/tbhbdev:plugins",
+    ],
+)
+
+cli_py_library(
+    name = "settings",
+    srcs = ["settings.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
+    name = "token",
+    srcs = ["token.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        "//factory/cli/src/tbhbdev:secrets",
+        "//factory/cli/src/tbhbdev/gh_app:api",
+        "//factory/cli/src/tbhbdev/gh_app:runtime",
+        "@cli_pip//httpx2",
+    ],
+)

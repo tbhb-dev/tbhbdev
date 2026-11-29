@@ -4,8 +4,7 @@ import argparse
 import os
 import subprocess  # nosec B404
 
-from tbhbdev.alpha import version_check
-from tbhbdev.install import cli_build
+from tbhbdev.install import cli_build, version_check
 from tbhbdev.install.arguments import build_parser
 from tbhbdev.install.check_tools import install_check_tools
 from tbhbdev.install.config import install_config

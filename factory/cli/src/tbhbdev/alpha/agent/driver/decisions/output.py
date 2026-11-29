@@ -3,7 +3,7 @@
 from pathlib import PurePosixPath
 
 from tbhbdev.alpha.agent.decisions import repo
-from tbhbdev.alpha.terminal import terminal_text
+from tbhbdev.guard.terminal import terminal_text
 
 INSPECTION_WARNING = (
     "Don't run git inside a run clone: it is agent-written. "

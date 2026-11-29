@@ -11,10 +11,10 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 import pytest
-from repo_settings_example import DEFAULTS, EXAMPLE
+from unit.repo.repo_settings_example import DEFAULTS, EXAMPLE
 
-import tbhbdev.alpha.repo_bootstrap as rb
-from tbhbdev.alpha import repo_settings as rs
+import tbhbdev.repo.bootstrap as rb
+from tbhbdev.repo import settings as rs
 
 if TYPE_CHECKING:
     from pathlib import Path

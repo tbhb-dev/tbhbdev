@@ -26,6 +26,8 @@ The role makes `<home>/Code` at 0700. Its owner is the account and its group is 
 
 List clones in `agent_workspace_repos` as entries with a `name` of `org/repo` on GitHub. `public: true` marks a repository public and doesn't change how it clones. Set `anonymous: true` to clone and fetch over HTTPS with an empty credential helper and `GIT_TERMINAL_PROMPT=0`. These repositories clone without `gh` or a GitHub credential. Public fetches use the HTTPS URL even when the origin of an existing clone uses another transport. Repositories without `anonymous` keep the `gh auth git-credential` helper and need credentials in `GH_CONFIG_DIR`.
 
+The role writes `<home>/.config/mise/settings.toml` for the run account with `trusted_config_paths` set to the workspace root (`<home>/Code`). Mise then loads the `mise.toml` of every clone and every worktree under it without a per-worktree `mise trust`. The role replaces the whole content of that file on each run, so keep other mise settings in `config.toml`.
+
 The role adds `.worktrees` once to `.git/info/exclude` in the `tbhb-dev/tbhbdev` clone, so agent worktrees don't show as untracked files.
 
 Set `workspace: false` on an entry to exclude it from cloning and `workspace.repos`. Entries without this key remain in the workspace.

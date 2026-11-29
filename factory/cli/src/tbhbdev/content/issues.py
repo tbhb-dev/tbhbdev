@@ -8,9 +8,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, cast
 
-from tbhbdev.alpha import secret_scan
 from tbhbdev.content_model import Json, Refused, normalize
 from tbhbdev.content_vet import check_close, format_refusal
+from tbhbdev.guard import secret_scan
 from tbhbdev.pull_request.tools import find_tool, root
 
 if TYPE_CHECKING:

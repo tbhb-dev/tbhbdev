@@ -36,7 +36,7 @@ from unit.merge.fake_github import (
     run_main,
 )
 
-from tbhbdev.alpha.secret_scan import REPO_RULES, without_name_rules
+from tbhbdev.guard.secret_scan import REPO_RULES, without_name_rules
 from tbhbdev.identity.commit.policy import AGENT_EMAIL
 from tbhbdev.merge import command
 from tbhbdev.merge.command import main

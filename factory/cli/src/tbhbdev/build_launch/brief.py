@@ -11,9 +11,11 @@ from collections import defaultdict
 from pathlib import Path
 
 from tbhbdev.alpha.agent.driver.decisions.prompt import (
+    SKIP_FLAG,
     branch_warnings,
     check_hooks,
     normalize,
+    skip_flags_described,
 )
 
 HOOK_RULE = (
@@ -67,10 +69,11 @@ REQUIRED_HEADINGS = (
 )
 PROHIBITION_REPLACEMENT = ""
 SPACE = " "
+FLAG = "--no-verify"
 FORBIDDEN = (
     "prek install",
     "pre-commit install",
-    "--no-verify",
+    FLAG,
     "SKIP=",
     "PREK_SKIP=",
     "core.hooksPath",
@@ -211,6 +214,26 @@ def check_template_fields(found: dict[str, str]) -> list[str]:
     ]
 
 
+def check_forbidden(text: str, found: dict[str, str]) -> list[str]:
+    """Report forbidden instructions, allowing a described skip flag."""
+    remaining = instruction_text(found)
+    described = skip_flags_described(text)
+    problems = [
+        f"forbidden instruction: {forbidden}"
+        for forbidden in FORBIDDEN
+        if normalize(forbidden) in remaining and not (described and forbidden == FLAG)
+    ]
+    problems.extend(
+        f"forbidden instruction: {label}"
+        for label, pattern in FORBIDDEN_REGEX
+        if any(
+            not (described and re.search(SKIP_FLAG, match[0]))
+            for match in re.finditer(normalize(pattern), remaining)
+        )
+    )
+    return problems
+
+
 def check(text: str) -> list[str]:
     """Return missing safeguards, placeholders and forbidden instructions."""
     found = sections(text)
@@ -245,17 +268,7 @@ def check(text: str) -> list[str]:
         f"unfilled placeholder: {placeholder}"
         for placeholder in re.findall(r"(?<!\$)\{[A-Z][A-Z0-9_]*\}", text)
     )
-    remaining = instruction_text(found)
-    problems.extend(
-        f"forbidden instruction: {forbidden}"
-        for forbidden in FORBIDDEN
-        if normalize(forbidden) in remaining
-    )
-    problems.extend(
-        f"forbidden instruction: {label}"
-        for label, pattern in FORBIDDEN_REGEX
-        if re.search(normalize(pattern), remaining)
-    )
+    problems.extend(check_forbidden(text, found))
     problems.extend(check_hooks(text))
     return problems
 
