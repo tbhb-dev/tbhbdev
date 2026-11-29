@@ -22,6 +22,6 @@ else
   exit 0
 fi
 
-printf 'bazel_env: %s.\nRun this worktree'\''s own `bazelisk run %s`, then commit again.\n' \
+printf 'bazel_env: %s.\nRun this worktree'\''s own bazelisk run %s, then commit again.\n' \
   "$problem" "$label" >&2
 exit 1
