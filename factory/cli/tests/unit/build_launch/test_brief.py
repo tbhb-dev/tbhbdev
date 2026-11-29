@@ -5,9 +5,9 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from tbhbdev.alpha import brief
 from tbhbdev.alpha.agent.driver.decisions import prompt
-from tbhbdev.alpha.brief import main
+from tbhbdev.build_launch import brief
+from tbhbdev.build_launch.brief import main
 
 if TYPE_CHECKING:
     from pathlib import Path

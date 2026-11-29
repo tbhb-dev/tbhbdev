@@ -136,7 +136,7 @@ def test_identity_trailer_does_not_import_unrelated_modules(tmp_path: Path) -> N
     forbidden = (
         "tbhbdev.adr",
         "tbhbdev.alpha.agent",
-        "tbhbdev.alpha.content_issues",
+        "tbhbdev.content.issues",
         "tbhbdev.cue_runtime",
         "httpx2",
         "jsonschema",

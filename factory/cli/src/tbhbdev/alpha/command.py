@@ -94,11 +94,11 @@ COMMAND_MODULES = {
     "guard-ops-no-lazy-stop": ("tbhbdev.alpha.guard.ops_no_lazy_stop", "main"),
     "guard-scripts": ("tbhbdev.alpha.guard.scripts.command", "main"),
     "guard-agent-model": ("tbhbdev.alpha.guard.agent_model", "main"),
-    "gh-shim": ("tbhbdev.alpha.gh_shim", "main"),
-    "agent-env": ("tbhbdev.alpha.gh_shim", "agent_env"),
+    "gh-shim": ("tbhbdev.gh_app.shim", "main"),
+    "agent-env": ("tbhbdev.gh_app.shim", "agent_env"),
     "pr": ("tbhbdev.pull_request.command", "main"),
     "review": ("tbhbdev.review.review", "main"),
-    "issue": ("tbhbdev.alpha.close", "main"),
+    "issue": ("tbhbdev.pull_request.close", "main"),
     "gh-app": ("tbhbdev.gh_app.command", "main"),
     "repo": ("tbhbdev.alpha.repo_bootstrap", "main"),
     "host": ("tbhbdev.alpha.host.command", "main"),
@@ -111,7 +111,7 @@ COMMAND_MODULES = {
     "pre-push-guard": ("tbhbdev.alpha.pre_push_guard", "main"),
     "agent": ("tbhbdev.alpha.agent.command", "main"),
     "run-stop-hook": ("tbhbdev.alpha.run_stop_hook", "main"),
-    "brief": ("tbhbdev.alpha.brief", "main"),
+    "brief": ("tbhbdev.build_launch.brief", "main"),
 }
 
 

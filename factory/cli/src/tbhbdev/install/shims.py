@@ -4,7 +4,7 @@ import os
 import stat
 import sys
 
-from tbhbdev.alpha.gh_shim import bin_dir, wrapper_text
+from tbhbdev.gh_app.shim import bin_dir, wrapper_text
 from tbhbdev.install.model import PROG
 from tbhbdev.install.scripts import SSH_SHIM_MARK, SSH_SHIM_TEXT
 
