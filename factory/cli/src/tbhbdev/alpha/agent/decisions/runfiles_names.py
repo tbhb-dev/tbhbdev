@@ -18,11 +18,13 @@ PR = ".pr"
 REVIEW = ".review"
 BASE = ".base"
 HEAD = ".head"
-RC = ".rc"
+EXIT_CODE = ".exit_code"
+LEGACY_EXIT_CODE = ".rc"
 KEEP = ".keep"
-RC_PENDING = ".rc.pending"
+EXIT_CODE_PENDING = ".exit_code.pending"
 RUN_LOCK = ".run.lock"
-FALLBACK = ".rc.fallback"
+FALLBACK = ".exit_code.fallback"
+LEGACY_FALLBACK = ".rc.fallback"
 OWNER = ".owner"
 AUDIT = ".audit.json"
 SUFFIXES = (
@@ -44,9 +46,12 @@ SUFFIXES = (
     BASE,
     HEAD,
     KEEP,
-    RC_PENDING,
+    EXIT_CODE_PENDING,
+    ".rc.pending",
     FALLBACK,
-    RC,
+    LEGACY_FALLBACK,
+    EXIT_CODE,
+    LEGACY_EXIT_CODE,
     AUDIT,
     RUN_LOCK,
     OWNER,  # Keep ownership until every other file is archived.

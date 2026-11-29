@@ -32,15 +32,17 @@ def test_invalid_run_name() -> None:
 @pytest.mark.parametrize(
     ("line", "phase", "rc", "ended"),
     [
+        ("phase=ended exit_code=0", "ended", "0", True),
         ("phase=ended rc=0", "ended", "0", True),
-        ("phase=ended rc=1 elapsed=12", "ended", "1", True),
+        ("phase=ended rc=1 exit_code=0", "ended", "0", True),
+        ("phase=ended exit_code=1 elapsed=12", "ended", "1", True),
         ("phase=running", "running", None, False),
         ("phase=ended_extra other_rc=1", "ended_extra", None, False),
     ],
 )
 def test_read_status(line: str, phase: str, rc: str | None, *, ended: bool) -> None:
     status = run_end.read_status(line)
-    assert (status.phase, status.rc, status.ended) == (phase, rc, ended)
+    assert (status.phase, status.exit_code, status.ended) == (phase, rc, ended)
 
 
 @pytest.mark.parametrize(

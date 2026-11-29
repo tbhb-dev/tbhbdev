@@ -36,9 +36,9 @@ def test_refused_launch_leaves_no_metadata(
 ) -> None:
     if full_access:
         monkeypatch.setattr(coordinator, "prepare", PREPARE)
-    remote.configure(launch={"rc": "1\n", "log": reason + "\n"})
+    remote.configure(launch={"exit_code": "1\n", "log": reason + "\n"})
     assert launch(remote) == 1
-    assert capsys.readouterr() == (f"sample: rc=1\n{reason}\n", "")
+    assert capsys.readouterr() == (f"sample: exit_code=1\n{reason}\n", "")
     assert not metadata.metadata_path("sample").exists()
     assert not (remote.state / "sample.owner").exists()
     trash = next((remote.state / "trash").iterdir())
@@ -53,7 +53,7 @@ def test_refused_launch_leaves_no_metadata(
 def test_completed_launch_keeps_metadata(
     remote: Remote, rc: int, launched: bool
 ) -> None:
-    records = {"rc": f"{rc}\n"}
+    records = {"exit_code": f"{rc}\n"}
     if launched:
         records["launched"] = ""
     remote.configure(launch=records)
@@ -64,9 +64,11 @@ def test_completed_launch_keeps_metadata(
 
 @pytest.mark.parametrize("rc", [0, 7])
 def test_rc_first(remote: Remote, capsys: pytest.CaptureFixture[str], rc: int) -> None:
-    remote.configure(launch={"rc": f"{rc}\n", "log": "setup stopped\n", "launched": ""})
+    remote.configure(
+        launch={"exit_code": f"{rc}\n", "log": "setup stopped\n", "launched": ""}
+    )
     assert launch(remote) == rc
-    assert capsys.readouterr() == (f"sample: rc={rc}\nsetup stopped\n", "")
+    assert capsys.readouterr() == (f"sample: exit_code={rc}\nsetup stopped\n", "")
     assert remote.records("tmux")[-1]["args"] == [
         "-S",
         str(remote.root / "sockets/agents"),
@@ -90,7 +92,7 @@ def test_launch_deadline(
         "launch unconfirmed host=example-linux phase=preparing"
         in capsys.readouterr().out
     )
-    assert (remote.state / "sample.rc").read_text() == "124\n"
+    assert (remote.state / "sample.exit_code").read_text() == "124\n"
 
 
 def test_launch_polls_then_acknowledges(remote: Remote) -> None:

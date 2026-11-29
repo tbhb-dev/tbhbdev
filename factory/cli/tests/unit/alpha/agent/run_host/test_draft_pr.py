@@ -23,7 +23,7 @@ def test_body() -> None:
     assert saved.index(unfinished) < saved.index("has not passed review")
     for rc in (0, 9, 11, 143):
         other = draft_pr.body(rc, [], saved=False).lower()
-        assert f"ended with code {rc}" in other
+        assert f"exit_code={rc}" in other
         assert "no record of a pre-push check" in other
         assert unfinished not in other
 

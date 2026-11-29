@@ -36,14 +36,14 @@ def test_unsandboxed_run_is_visible(
     verb: str,
 ) -> None:
     if verb == "finished":
-        remote.configure(launch={"rc": "0"})
+        remote.configure(launch={"exit_code": "0"})
     assert launch(remote, "--account", "ops", "--unsandboxed", "o/r#1") == 0
     suffix = " sandbox=none authorized_by=o/r#1"
     assert suffix in capsys.readouterr().out
     if verb == "finished":
         return
     if verb == "wait":
-        remote.file(".rc", "0")
+        remote.file(".exit_code", "0")
         remote.configure(session=False)
     if verb == "unreachable":
         remote.configure(ssh=[{"rc": 255}] * 10)
@@ -60,14 +60,14 @@ def test_wait_success(
 ) -> None:
     assert launch(remote) == 0
     capsys.readouterr()
-    remote.file(".rc", "4\n")
+    remote.file(".exit_code", "4\n")
     remote.file(".out", "stream answer\n")
     if final:
         remote.file(".out.final", "final answer\n")
     expected = kept()
     assert command("wait") == 4
     assert capsys.readouterr() == (
-        "sample: rc=4\n"
+        "sample: exit_code=4\n"
         + ("final answer\n" if final else "stream answer\n")
         + "\n"
         + output.INSPECTION_WARNING
@@ -86,7 +86,7 @@ def test_wait_unreachable(
     ticking(monkeypatch)
     assert command("wait") == 75
     assert capsys.readouterr() == (
-        "sample: rc=unreachable\n" + output.INSPECTION_WARNING + "\n",
+        "sample: exit_code=unreachable\n" + output.INSPECTION_WARNING + "\n",
         "",
     )
 
@@ -98,7 +98,7 @@ def test_wait_unknown(remote: Remote, capsys: pytest.CaptureFixture[str]) -> Non
     expected = kept()
     assert command("wait") == 1
     assert capsys.readouterr() == (
-        "sample: rc=unknown\n\n" + output.INSPECTION_WARNING + "\n" + expected,
+        "sample: exit_code=unknown\n\n" + output.INSPECTION_WARNING + "\n" + expected,
         "",
     )
 
@@ -124,7 +124,7 @@ def test_status(
     remote.configure(session=session)
     remote.file(".phase", "running\n")
     if rc is not None:
-        remote.file(".rc", rc)
+        remote.file(".exit_code", rc)
     before = len(remote.records("ssh"))
     assert command("status") == 0
     assert len(remote.records("ssh")) == before + 1
@@ -132,7 +132,7 @@ def test_status(
     assert output.err == ""
     started = json.loads(metadata.metadata_path("sample").read_text())["started"]
     assert output.out == (
-        f"sample: phase=running rc={expected} host=example-linux "
+        f"sample: phase=running exit_code={expected} host=example-linux "
         f"account=agent started={started} launcher=tools\n"
     )
 
@@ -155,7 +155,7 @@ def test_status_reports_an_unreachable_host_with_the_local_record(
     started = json.loads(metadata.metadata_path("sample").read_text())["started"]
     assert output.err == ""
     assert output.out == (
-        f"sample: phase=unknown rc=unknown host=example-linux "
+        f"sample: phase=unknown exit_code=unknown host=example-linux "
         f"account=agent started={started} launcher=tools"
         " host unreachable, run state unknown\n"
     )
@@ -179,14 +179,14 @@ def test_status_shows_the_last_publication_reason(
     assert launch(remote) == 0
     capsys.readouterr()
     remote.file(".phase", "finished\n")
-    remote.file(".rc", f"{rc}\n")
+    remote.file(".exit_code", f"{rc}\n")
     remote.file(
         ".log",
         "ordinary log text\n" * 4200 + f"push skipped: earlier\n{reason}\ncleanup\n",
     )
     assert command("status") == 0
     output = capsys.readouterr().out
-    assert output.startswith(f"sample: phase=finished rc={rc} ({reason}) ")
+    assert output.startswith(f"sample: phase=finished exit_code={rc} ({reason}) ")
     assert "earlier" not in output
     assert "cleanup" not in output
 
@@ -195,10 +195,10 @@ def test_kill_host_rc(remote: Remote) -> None:
     assert launch(remote) == 0
     remote.configure(kill_rc="143\n")
     assert command("kill") == 0
-    assert (remote.state / "sample.rc").read_text() == "143\n"
-    assert not (remote.state / "sample.rc.pending").exists()
+    assert (remote.state / "sample.exit_code").read_text() == "143\n"
+    assert not (remote.state / "sample.exit_code.pending").exists()
     assert not any(
-        ".rc.fallback" in str(record["args"]) for record in remote.records("ssh")
+        ".exit_code.fallback" in str(record["args"]) for record in remote.records("ssh")
     )
 
 
@@ -206,8 +206,8 @@ def test_kill_fallback(remote: Remote, monkeypatch: pytest.MonkeyPatch) -> None:
     assert launch(remote) == 0
     ticking(monkeypatch)
     assert command("kill") == 0
-    assert (remote.state / "sample.rc").read_text() == "137\n"
-    assert (remote.state / "sample.rc").stat().st_mode & 0o777 == 0o600
+    assert (remote.state / "sample.exit_code").read_text() == "137\n"
+    assert (remote.state / "sample.exit_code").stat().st_mode & 0o777 == 0o600
 
 
 def test_wait_retries_and_resets_failure_time(
@@ -229,7 +229,7 @@ def test_wait_retries_and_resets_failure_time(
     expected = kept()
     assert command("wait") == 0
     assert capsys.readouterr() == (
-        "sample: rc=0\nanswer\n\n" + output.INSPECTION_WARNING + "\n" + expected,
+        "sample: exit_code=0\nanswer\n\n" + output.INSPECTION_WARNING + "\n" + expected,
         "",
     )
 
@@ -244,7 +244,7 @@ def test_kill_refuses_live_session(
     assert (
         "session still exists; return code left to run-host" in capsys.readouterr().err
     )
-    assert not (remote.state / "sample.rc").exists()
+    assert not (remote.state / "sample.exit_code").exists()
 
 
 def test_kill_waits_for_host_rc(
@@ -257,7 +257,7 @@ def test_kill_waits_for_host_rc(
     ticking(monkeypatch, 1)
     assert command("kill") == 0
     assert not any(
-        ".rc.fallback" in str(record["args"]) for record in remote.records("ssh")
+        ".exit_code.fallback" in str(record["args"]) for record in remote.records("ssh")
     )
 
 
@@ -308,7 +308,7 @@ def test_wait_poll_and_transport_budget(
     assert timeouts == [30, 20, 30, 20]
     assert sleeps == [30] * 3
     assert capsys.readouterr() == (
-        "sample: rc=0\nanswer\n\n" + output.INSPECTION_WARNING + "\n" + expected,
+        "sample: exit_code=0\nanswer\n\n" + output.INSPECTION_WARNING + "\n" + expected,
         "",
     )
 
@@ -343,7 +343,7 @@ def test_wait_defaults_and_failure_deadline(
     monkeypatch.setattr(transport, "read", read)
     assert command("wait") == 75
     assert capsys.readouterr() == (
-        "sample: rc=unreachable\n" + output.INSPECTION_WARNING + "\n",
+        "sample: exit_code=unreachable\n" + output.INSPECTION_WARNING + "\n",
         "",
     )
     assert sleeps == [30]
@@ -463,25 +463,25 @@ def test_wait_tmux_error_expires_without_rc(
     remote.configure(tmux_error="unrelated failure")
     ticking(monkeypatch, 240)
     assert command("wait") == 75
-    assert not (remote.state / "sample.rc").exists()
+    assert not (remote.state / "sample.exit_code").exists()
 
 
 def test_kill_ignores_stale_pending(
     remote: Remote, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     assert launch(remote) == 0
-    remote.file(".rc.pending", "old partial result")
+    remote.file(".exit_code.pending", "old partial result")
     ticking(monkeypatch)
     assert command("kill") == 0
-    assert (remote.state / "sample.rc").read_text() == "137\n"
-    assert (remote.state / "sample.rc.fallback").is_file()
+    assert (remote.state / "sample.exit_code").read_text() == "137\n"
+    assert (remote.state / "sample.exit_code.fallback").is_file()
 
 
 def test_inspection_warning(remote: Remote, capsys: pytest.CaptureFixture[str]) -> None:
     assert launch(remote) == 0
     capsys.readouterr()
     remote.configure(session=False)
-    remote.file(".rc", "0")
+    remote.file(".exit_code", "0")
     assert command("wait") == 0
     assert (
         "Don't run git inside a run clone: it is agent-written. "
@@ -495,7 +495,7 @@ def test_wait_keeps_an_unsandboxed_success(
     assert launch(remote, "--account", "ops", "--unsandboxed", "o/r#1") == 0
     capsys.readouterr()
     remote.configure(session=False)
-    remote.file(".rc", "0\n")
+    remote.file(".exit_code", "0\n")
     expected = kept()
     assert command("wait") == 0
     assert expected in capsys.readouterr().out

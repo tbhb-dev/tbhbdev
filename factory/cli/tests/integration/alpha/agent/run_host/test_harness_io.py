@@ -405,7 +405,7 @@ def test_signal_at_launch_handoff_records_and_stops_child(
         assert host_execution.execute(run, "example") == 143
     assert events == ["recorded", "stopped"]
     assert child.waits == [None]
-    assert run.files.path("rc").read_text() == "143\n"
+    assert run.files.path("exit_code").read_text() == "143\n"
 
 
 @pytest.mark.parametrize("steer", [False, True])

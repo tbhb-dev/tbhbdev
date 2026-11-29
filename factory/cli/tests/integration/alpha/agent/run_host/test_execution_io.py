@@ -86,7 +86,7 @@ def test_execute_records_slot_refusal(
     monkeypatch.setattr(host_execution.sweep_first, "run_sweep", Mock())
 
     assert host_execution.execute(run, "example") == rc
-    assert run.files.path("rc").read_text() == f"{rc}\n"
+    assert run.files.path("exit_code").read_text() == f"{rc}\n"
     assert run.files.path("log").read_text() == f"run refused: {message}\n"
     assert not run.files.path("launched").exists()
 
@@ -173,9 +173,9 @@ def test_preflight_prepares_and_stops_signing_without_launch(
         f"preflight: .bazel_env {status}\n"
         f"preflight ok: {run.home.parent / 'host-bin' / 'true'}\n"
     )
-    assert run.files.path("rc").read_text() == "0\n"
+    assert run.files.path("exit_code").read_text() == "0\n"
     assert run.files.path("phase").read_text() == "ended"
-    assert runfiles.latest(run.files.root)["example"]["rc"] == 0
+    assert runfiles.latest(run.files.root)["example"]["exit_code"] == 0
     assert not run.files.path("launched").exists()
 
 
@@ -240,7 +240,7 @@ def test_startup_deadline_stops_the_recorded_setup_group(
         )
         assert host_execution.execute(run, "example") == 124
         pid, group = json.loads(ready.readline())
-    assert run.files.path("rc").read_text() == "124\n"
+    assert run.files.path("exit_code").read_text() == "124\n"
     assert not run.files.path("launched").exists()
     assert json.loads(run.files.path("pgid").read_text())["pgid"] == group
     assert process_group.leader_start(pid) is None
@@ -270,7 +270,7 @@ def test_claude_review_reaches_preparation(
     monkeypatch.setattr(process_group, "prepare", prepare)
     run.files.receive(run.request)
     assert host_execution.execute(run, "example") == 1
-    assert run.files.path("rc").read_text() == "1\n"
+    assert run.files.path("exit_code").read_text() == "1\n"
     assert reached == [True]
     assert "preparation reached" in run.files.path("log").read_text()
     assert not (run.tmpdir / "ssh.sock").exists()
@@ -291,7 +291,7 @@ def test_failed_launch_still_records_completion(
 
     monkeypatch.setattr(process_group, "launch_owned", launch)
     assert host_execution.execute(run, "example") == 1
-    assert run.files.path("rc").read_text() == "1\n"
+    assert run.files.path("exit_code").read_text() == "1\n"
     assert not run.files.path("launched").exists()
 
 
@@ -380,7 +380,7 @@ def test_exec_removes_its_pytest_tree_after_each_outcome(
     monkeypatch.setattr(process_group, "record", constant(None))
     monkeypatch.setattr(process_group, "stop_owned", constant(value=True))
     assert host_dispatcher.main(["example"], "run-host") == rc
-    assert run.files.path("rc").read_text() == f"{rc}\n"
+    assert run.files.path("exit_code").read_text() == f"{rc}\n"
     assert len(run_dirs) == 1
     assert not run_dirs[0].exists()
     assert other_file.read_text() == "keep"
@@ -428,7 +428,7 @@ def test_run_builds_required_shims_before_harness(
     call = Mock(side_effect=build)
     monkeypatch.setattr(shims.subprocess, "run", call)
     assert host_execution.execute(run, "example") == expected
-    assert run.files.path("rc").read_text() == f"{expected}\n"
+    assert run.files.path("exit_code").read_text() == f"{expected}\n"
     assert not base.exists()
     if enabled:
         assert runtime.events == ["group-stopped", "auth"]
@@ -523,7 +523,7 @@ def test_codex_preflight_without_github_reference(
     assert host_execution.execute(run, "example", preflight_only=True) == 0
     assert len(commands) == 1
     assert f"preflight ok: {commands[0][0]}\n" in run.files.path("log").read_text()
-    assert run.files.path("rc").read_text() == "0\n"
+    assert run.files.path("exit_code").read_text() == "0\n"
     assert not run.files.path("launched").exists()
 
 
@@ -571,7 +571,7 @@ def test_finish_orders_cleanup_auth_agent_index_and_atomic_rc(
     observed = Mock()
 
     def publish(*_args: object) -> None:
-        observed(*(run.files.path(name).read_text() for name in ("phase", "rc")))
+        observed(*(run.files.path(name).read_text() for name in ("phase", "exit_code")))
 
     monkeypatch.setattr(rescue, "on_fault", publish)
     assert host_execution.execute(run, "example") == code
@@ -588,7 +588,7 @@ def test_finish_orders_cleanup_auth_agent_index_and_atomic_rc(
         line = runfiles.latest(run.files.root)["example"]
         assert line["worktree"] == prepared.paths.worktree
         assert line["state"] == "ended"
-        assert line["rc"] == code
+        assert line["exit_code"] == code
         assert line["trace_id"] is None
         assert line["v"] == 2
     else:
@@ -617,7 +617,7 @@ def test_finish_orders_cleanup_auth_agent_index_and_atomic_rc(
         ]
         assert entries[0]["worktree"] == prepared.paths.worktree
         assert entries[0]["state"] == "running"
-        assert entries[0]["rc"] is None
+        assert entries[0]["exit_code"] is None
 
 
 def test_bazel_shims_use_the_configured_tool_path(

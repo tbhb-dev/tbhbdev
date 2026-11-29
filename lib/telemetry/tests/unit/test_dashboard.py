@@ -28,6 +28,18 @@ class DashboardTest(unittest.TestCase):
             self.assertRegex("tbhbdev alpha agent launch", pattern)
             self.assertRegex("tbhbdev alpha agent exec", pattern)
 
+    def test_launch_queries_cover_every_dimension(self):
+        path = Path(__file__).parents[2] / "dashboards/agents-live.json"
+        dashboard = json.loads(path.read_text())
+        queries = "\n".join(
+            target["query"]
+            for panel in dashboard["panels"]
+            for target in panel["targets"]
+        )
+        for key in ("host", "harness", "model", "profile", "outcome"):
+            self.assertIn(f"by (span.tbhb.agent.{key})", queries)
+        self.assertIn("duration", queries)
+
 
 if __name__ == "__main__":
     unittest.main()

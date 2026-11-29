@@ -297,7 +297,7 @@ def test_valid_status_boundaries(
         LINUX,
         ("sample", "example-owner"),
     )
-    assert reading.rc == int(rc)
+    assert reading.exit_code == int(rc)
     assert reading.phase == phase.removesuffix("\n")
     assert reading.text == "answer\tline\n"
 
@@ -308,10 +308,10 @@ def test_valid_status_boundaries(
         ("RUNNING", "30", "phase"),
         ("", "30", "phase"),
         ("a" * 33, "30", "phase"),
-        ("running", "", "rc"),
-        ("running", b"-1".hex(), "rc"),
-        ("running", b"0000".hex(), "rc"),
-        ("running", b"1\n0".hex(), "rc"),
+        ("running", "", "exit_code"),
+        ("running", b"-1".hex(), "exit_code"),
+        ("running", b"0000".hex(), "exit_code"),
+        ("running", b"1\n0".hex(), "exit_code"),
     ],
 )
 def test_invalid_status_fields_have_a_named_error(
@@ -365,10 +365,10 @@ def test_read_absent_rc_and_default_view(
     )
 
 
-@pytest.mark.parametrize("field", ["phase", "rc"])
+@pytest.mark.parametrize("field", ["phase", "exit_code"])
 def test_read_invalid_utf8_status(monkeypatch: pytest.MonkeyPatch, field: str) -> None:
     phase = "ff" if field == "phase" else b"finished".hex()
-    rc = "ff" if field == "rc" else "30"
+    rc = "ff" if field == "exit_code" else "30"
     fixed_reading(monkeypatch, f"{phase}\n{rc}\n0\n0\n")
     with pytest.raises(model.Invalid, match=f"^sample: {field}=invalid$"):
         transport.read(

@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+id: no-io-git
+valid:
+  - command = ["tool", "status"]
+  - command = ["git", "status"]
+  - repo = FakeRepo()
+  - subcommand(["git", "-C", "work", "--no-pager", "commit"])
+  - assert subcommand(["git", "-c", "key=value"]) == (3, "")
+  - found == [(["A=1"], ["git", "commit"])]
+invalid:
+  - subprocess.run(["git", "status"])
+  - subprocess.run(["git", "status"], check=True)
+  - subprocess.run(args=["git", "status"])
+  - run(("git", "-C", path, "log"))
+  - subprocess.check_output(["git", "log"])
+  - Popen(["git", "status"])
+  - import git
+  - from git import Repo
+  - import pygit2
+  - import dulwich

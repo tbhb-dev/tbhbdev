@@ -12,14 +12,14 @@ from tbhbdev.alpha.agent.decisions import remote_cleanup
 
 
 @pytest.mark.parametrize(
-    "step", ["worktree", "sample.phase", "sample.rc", "sample.owner"]
+    "step", ["worktree", "sample.phase", "sample.exit_code", "sample.owner"]
 )
 def test_clean_retries_each_step(host: Path, step: str) -> None:
     clone_in(host)
     no_session(host)
     state = host / "state/tbhbdev/agent-runs"
     (state / "sample.phase").write_text("ended\n")
-    (state / "sample.rc").write_text("0\n")
+    (state / "sample.exit_code").write_text("0\n")
     marker = host / "failed"
     write_standalone_fake(
         host / "bin/mv",
@@ -68,7 +68,7 @@ def test_clean_preserves_an_ownerless_detached_group(host: Path) -> None:
     state = host / "state/tbhbdev/agent-runs"
     (state / "sample.owner").unlink()
     group = state / "sample.pgid"
-    (state / "sample.rc").write_text("137\n")
+    (state / "sample.exit_code").write_text("137\n")
     (state / "sample.build").write_text("example record")
     (state / "sample.cli.tar").write_text("example archive")
     folder = state / "sample.cli"
@@ -93,13 +93,14 @@ def test_clean_preserves_an_ownerless_detached_group(host: Path) -> None:
     assert (trash / "sample.build").read_text() == "example record"
 
 
-def test_clean_checks_flags_fallback_and_missing_clone(host: Path) -> None:
+@pytest.mark.parametrize("key", ["rc", "exit_code"])
+def test_clean_checks_flags_fallback_and_missing_clone(host: Path, key: str) -> None:
     no_session(host)
     state = host / "state/tbhbdev/agent-runs"
-    (state / "sample.rc.fallback").write_text("")
+    (state / f"sample.{key}.fallback").write_text("")
     assert execute(cleanup()).returncode == 65
     assert execute(cleanup(force=True)).returncode == 0
-    assert (state / "trash/stamp-sample/sample.rc.fallback").is_file()
+    assert (state / f"trash/stamp-sample/sample.{key}.fallback").is_file()
 
 
 @pytest.mark.parametrize("destination", ["worktree", "sample.phase"])

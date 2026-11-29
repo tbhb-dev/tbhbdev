@@ -680,7 +680,7 @@ def test_unproven_stop_records_unknown_without_raising(
     assert groups.stop_owned(files, 23, 0.25) is False
     assert files.path("phase").read_text() == "unknown"
     assert {p.suffix for p in tmp_path.glob("example.*")} == {".phase", ".log"}
-    assert not files.path("rc").exists()
+    assert not files.path("exit_code").exists()
     assert writes == [
         ("phase", "unknown"),
         ("log", "run group stop unproven; phase unknown\n"),

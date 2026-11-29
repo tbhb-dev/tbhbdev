@@ -43,7 +43,7 @@ def test_run_host_state_requires_an_absolute_override(
         )
         == 1
     )
-    assert (state / "tbhbdev/agent-runs/example.rc").read_text() == "1\n"
+    assert (state / "tbhbdev/agent-runs/example.exit_code").read_text() == "1\n"
     assert str(state / "tbhbdev/agent-runs") in created
     assert paths.planned_paths(run).codex_home == str(
         state / "tbhbdev/agent-codex/example"

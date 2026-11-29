@@ -668,7 +668,7 @@ def test_diff_falls_back_when_origin_is_unavailable(host: Path, rc: int) -> None
         host / "state/tbhbdev/agent-mirrors/github.com/example-org/example-repo.git"
     )
     git_in(mirror, "config", "remote.origin.url", str(host / "missing.git"))
-    (host / "state/tbhbdev/agent-runs/sample.rc").write_text(f"{rc}\n")
+    (host / "state/tbhbdev/agent-runs/sample.exit_code").write_text(f"{rc}\n")
     result = fallback_diff()
     assert result.returncode == 0, result.stderr
     assert b"+offline change\n" in result.stdout
@@ -727,7 +727,7 @@ def test_patch_export_refuses_unconfirmed_shutdown(host: Path) -> None:
     git_in(tree, "add", "example")
     commit_in(tree, "unpublished change")
     state = host / "state/tbhbdev/agent-runs"
-    (state / "sample.rc").write_text("124\n")
+    (state / "sample.exit_code").write_text("124\n")
     (state / "sample.phase").write_text("unknown")
 
     result = execute(
@@ -777,7 +777,7 @@ def test_finished_build_exports_complete_patch_offline(
     assert run_agent(args) == 1
     assert not capsysbinary.readouterr().out
 
-    (state / "sample.rc").write_text("0\n")
+    (state / "sample.exit_code").write_text("0\n")
     assert run_agent(args) == 0
     output = capsysbinary.readouterr().out
     if history == "empty merge":

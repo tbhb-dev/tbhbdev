@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+id: no-io-git
+language: Python
+severity: error
+files:
+  - "**/tests/unit/**"
+message: Unit tests must not run git or open repositories; fake the repository.
+rule:
+  any:
+    - all:
+        - kind: call
+        - has:
+            field: function
+            any:
+              - kind: identifier
+                regex: "^(run|call|check_call|check_output|Popen|spawn|spawnv|spawnvp\
+                  |execv|execvp|execvpe|system|getoutput|getstatusoutput)$"
+              - kind: attribute
+                has:
+                  field: attribute
+                  kind: identifier
+                  regex: "^(run|call|check_call|check_output|Popen|spawn|spawnv|spawnvp\
+                    |execv|execvp|execvpe|system|getoutput|getstatusoutput)$"
+        - has:
+            field: arguments
+            has:
+              any:
+                - pattern: '[$GIT, $$$ARGS]'
+                - pattern: '($GIT, $$$ARGS)'
+                - kind: keyword_argument
+                  all:
+                    - has:
+                        field: name
+                        kind: identifier
+                        regex: ^args$
+                    - has:
+                        field: value
+                        any:
+                          - pattern: '[$GIT, $$$ARGS]'
+                          - pattern: '($GIT, $$$ARGS)'
+    - pattern: import $MODULE
+    - pattern: from $MODULE import $$$NAMES
+constraints:
+  GIT:
+    regex: ^["']git["']$
+  MODULE:
+    regex: ^(git|pygit2|dulwich)(\.\w+)*$

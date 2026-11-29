@@ -18,7 +18,8 @@ from tbhbdev.alpha import version_check
 from tbhbdev.alpha.agent import admission, transport
 from tbhbdev.alpha.agent import settings as agent_settings
 from tbhbdev.alpha.agent.decisions import limits, remote_host
-from tbhbdev.alpha.agent.driver import hosts, launcher, metadata
+from tbhbdev.alpha.agent.driver import hosts, metadata
+from tbhbdev.alpha.agent.launch import launcher
 from tbhbdev.alpha.agent.model import Host, Invalid, Profile, Settings
 
 if TYPE_CHECKING:
