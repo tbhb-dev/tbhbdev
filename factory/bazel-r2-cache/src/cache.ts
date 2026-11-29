@@ -170,7 +170,12 @@ export async function handle(
   // Only the pr role reads the pull request; the others ignore it.
   const pr = prHeader === null ? null : pullRequest(prHeader);
   let repo = identity.repo;
-  if (kind === "ac" && (role === "read" || role === "host")) {
+  // Only lookups use the repository; an upload never reads the header.
+  if (
+    kind === "ac" &&
+    (role === "read" || role === "host") &&
+    request.method !== "PUT"
+  ) {
     const repoHeader = request.headers.get(REPO_HEADER);
     if (repoHeader !== null) {
       repo = repository(repoHeader);
