@@ -145,10 +145,11 @@ def test_refusal_record_names_the_tool(
     home: Path, monkeypatch: pytest.MonkeyPatch, name: str
 ) -> None:
     sent: list[tuple[str, str]] = []
-    monkeypatch.setattr(
-        "tbhbdev.guard.payload.send_refusal",
-        lambda rule, tool: sent.append((rule, tool)),
-    )
+
+    def stub(rule: str, tool: str) -> None:
+        sent.append((rule, tool))
+
+    monkeypatch.setattr("tbhbdev.guard.payload.send_refusal", stub)
     payload = (
         bash(home, "echo x > ~/.cache/a.sh")
         if name == "Bash"

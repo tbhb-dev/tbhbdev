@@ -38,10 +38,11 @@ cli_py_test(
     name = "test_payload",
     srcs = ["test_payload.py"],
     imports = ["../.."],
-    pyi_deps = ["@cli_pip//pytest"],
+    pyi_deps = ["//factory/cli/src/tbhbdev/repo:location"],
     deps = [
         "//factory/cli/src/tbhbdev/guard:payload",
         "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
     ],
 )
 

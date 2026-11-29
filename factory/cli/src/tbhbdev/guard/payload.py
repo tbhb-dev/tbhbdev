@@ -25,10 +25,7 @@ def command_of(data: Json) -> tuple[str, bool]:
 
 def tool_of(data: Json) -> str:
     """The tool name in a Claude, Codex or Antigravity payload, else `unknown`."""
-    try:
-        name = agy_tool(data)[0]
-    except Exception:  # noqa: BLE001  # a label never breaks a guard
-        return "unknown"
+    name = agy_tool(data)[0]
     return name if isinstance(name, str) and name else "unknown"
 
 

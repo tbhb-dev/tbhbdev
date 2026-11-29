@@ -104,6 +104,16 @@ def test_poll_hook_denies_force_push(
     assert out["hookSpecificOutput"]["permissionDecisionReason"] == PUSH_REASON
 
 
+def record_tools(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    sent: list[str] = []
+
+    def stub(_rule: str, tool: str) -> None:
+        sent.append(tool)
+
+    monkeypatch.setattr("tbhbdev.guard.payload.send_refusal", stub)
+    return sent
+
+
 @pytest.mark.parametrize(
     ("payload", "name"),
     [
@@ -122,10 +132,7 @@ def test_poll_hook_denies_force_push(
 def test_refusal_record_names_the_tool(
     payload: dict[str, object], name: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    sent: list[str] = []
-    monkeypatch.setattr(
-        "tbhbdev.guard.payload.send_refusal", lambda _rule, tool: sent.append(tool)
-    )
+    sent = record_tools(monkeypatch)
     monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload)))
     assert guard.main() == 0
     assert sent == [name]
