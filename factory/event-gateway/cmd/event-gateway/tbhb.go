@@ -22,14 +22,10 @@ const (
 
 var errTbhbSecret = errors.New("the tbhb webhook secret is required and must contain a non-whitespace character")
 
-// tbhbHandler returns nil unless the secret file flag is set. An empty or
-// unreadable secret then fails startup.
-func (cfg *serveConfig) tbhbHandler() (*tbhbWebhook, error) {
-	if cfg.tbhbFile == nil {
-		return nil, nil //nolint:nilnil // A nil handler means the route is disabled.
-	}
-
-	secret, err := readSecret(nil, cfg.tbhbFile, "")
+// loadTbhbWebhook reads the secret file. An empty or unreadable secret fails
+// startup.
+func loadTbhbWebhook(secretFile string) (*tbhbWebhook, error) {
+	secret, err := readSecret(nil, &secretFile, "")
 	if err != nil {
 		return nil, err
 	}

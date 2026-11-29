@@ -218,9 +218,12 @@ func serve(ctx context.Context, out io.Writer, logHandler slog.Handler, args []s
 		return err
 	}
 
-	tbhb, err := cfg.tbhbHandler()
-	if err != nil {
-		return err
+	var tbhb *tbhbWebhook
+	if cfg.tbhbFile != nil {
+		tbhb, err = loadTbhbWebhook(*cfg.tbhbFile)
+		if err != nil {
+			return err
+		}
 	}
 
 	return cfg.withParked(ctx, targets, func(parked parkedService) error {

@@ -246,14 +246,20 @@ func TestTbhbServeFlag(t *testing.T) {
 	checkEqual(t, strings.Contains(logs.String(), `"providers":["github","tbhb"]`), true)
 }
 
-func TestTbhbOffWithoutSecretFile(t *testing.T) {
+func TestTbhbSecretFile(t *testing.T) {
 	t.Parallel()
 
 	var cfg serveConfig
 
 	checkError(t, cfg.parse(io.Discard, nil))
+	checkEqual(t, cfg.tbhbFile == nil, true)
 
-	hook, err := cfg.tbhbHandler()
-	checkError(t, err)
-	checkEqual(t, hook == nil, true)
+	blank := filepath.Join(t.TempDir(), "blank")
+	checkError(t, os.WriteFile(blank, []byte(" \n"), 0o600))
+
+	_, err := loadTbhbWebhook(blank)
+	checkEqual(t, err == errTbhbSecret, true)
+
+	_, err = loadTbhbWebhook(blank + ".missing")
+	checkEqual(t, err != nil, true)
 }
