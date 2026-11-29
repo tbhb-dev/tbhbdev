@@ -128,3 +128,10 @@ def test_the_specs_require_every_variable_the_tasks_check() -> None:
     ]["main"]["options"]
     assert all(option["required"] for option in options.values())
     assert set(INPUTS) | {"temporal_lookup_command"} == set(options)
+
+
+def test_playbook_applies_the_role_to_the_temporal_group() -> None:
+    plays = yaml.safe_load((ANSIBLE / "playbooks/temporal.yml").read_text())
+    assert plays[0]["hosts"] == "temporal"
+    assert plays[0]["become"] is True
+    assert plays[0]["roles"] == ["temporal"]

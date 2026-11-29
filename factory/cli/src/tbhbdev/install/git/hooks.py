@@ -48,7 +48,6 @@ def install_git_hooks(cwd: Path | None, *, dry_run: bool) -> int:
     hooks = common / "hooks"
     try:
         require_pre_push_hook(hooks)
-        prek = find_prek()
         if dry_run:
             names = ", ".join(name for name, _ in IDENTITY_HOOKS)
             print(
@@ -56,6 +55,7 @@ def install_git_hooks(cwd: Path | None, *, dry_run: bool) -> int:
                 f" and the {names} identity hooks in {hooks}"
             )
             return 0
+        prek = find_prek(top)
         hooks.mkdir(exist_ok=True)
         with hooks_lock(hooks, LOCK_WAIT):
             require_pre_push_hook(hooks)

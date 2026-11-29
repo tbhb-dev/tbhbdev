@@ -1160,3 +1160,64 @@ groups:
               expression: A
               conditions:
                 - evaluator: {type: gt, params: [0]}
+
+  - orgId: 1
+    name: agent-loop
+    folder: o11y
+    interval: 1m
+    rules:
+      - uid: loop-heartbeat
+        title: Loop heartbeat missing
+        condition: C
+        for: 10m
+        noDataState: Alerting
+        execErrState: KeepLast
+        labels: {service: agent-loop, severity: high, env: prd}
+        annotations:
+          summary: No agent launch or exec span in the last hour.
+          description: Check the loop's scheduler and the Tempo span metrics generator.
+        data:
+          - refId: A
+            datasourceUid: mimir
+            relativeTimeRange: {from: 3600, to: 0}
+            model:
+              refId: A
+              instant: true
+              expr: >-
+                sum(increase(traces_spanmetrics_calls_total{span_name=~"tbhbdev alpha agent (exec|launch)"}[1h]))
+                or vector(0)
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: lt, params: [1]}
+
+      - uid: loop-fatal
+        title: Loop fault FATAL
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: KeepLast
+        labels: {service: agent-loop, severity: critical, env: prd}
+        annotations:
+          summary: "A FATAL fault in the loop for role {{ $labels.tbhb_run_role }}."
+          description: Open the Loop health dashboard and follow the trace of the faulted run.
+        data:
+          - refId: A
+            datasourceUid: mimir
+            relativeTimeRange: {from: 600, to: 0}
+            model:
+              refId: A
+              instant: true
+              expr: sum by (tbhb_run_role) (increase(traces_spanmetrics_calls_total{tbhb_fault_type="FATAL"}[10m]))
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}
