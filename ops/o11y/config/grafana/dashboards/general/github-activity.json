@@ -1,7 +1,7 @@
 {
   "uid": "o11y-github-activity",
   "title": "GitHub activity",
-  "description": "GitHub deliveries, merges and check results from the github-metrics receiver. Counters are cumulative since the receiver started, so every panel uses increase(). No title, branch, login or body is exported.",
+  "description": "GitHub deliveries, merges and check results from the github-metrics receiver. Counters are cumulative since the receiver started, so every panel subtracts the value one window earlier, counting a new counter from zero. No title, branch, login or body is exported.",
   "tags": [
     "o11y",
     "github"
@@ -67,7 +67,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(increase(github_events_total[24h]))",
+          "expr": "sum((increase(github_events_total[24h]) and (github_events_total offset 24h)) or (github_events_total unless (github_events_total offset 24h)))",
           "legendFormat": "Events, 24h",
           "instant": true,
           "range": false
@@ -123,7 +123,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(increase(github_pr_merges_total[24h]))",
+          "expr": "sum((increase(github_pr_merges_total[24h]) and (github_pr_merges_total offset 24h)) or (github_pr_merges_total unless (github_pr_merges_total offset 24h)))",
           "legendFormat": "PR merges, 24h",
           "instant": true,
           "range": false
@@ -179,7 +179,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(increase(github_check_conclusions_total{conclusion=\"success\"}[24h]))",
+          "expr": "sum((increase(github_check_conclusions_total{conclusion=\"success\"}[24h]) and (github_check_conclusions_total{conclusion=\"success\"} offset 24h)) or (github_check_conclusions_total{conclusion=\"success\"} unless (github_check_conclusions_total{conclusion=\"success\"} offset 24h)))",
           "legendFormat": "Check successes, 24h",
           "instant": true,
           "range": false
@@ -235,7 +235,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(increase(github_check_conclusions_total{conclusion=\"failure\"}[24h]))",
+          "expr": "sum((increase(github_check_conclusions_total{conclusion=\"failure\"}[24h]) and (github_check_conclusions_total{conclusion=\"failure\"} offset 24h)) or (github_check_conclusions_total{conclusion=\"failure\"} unless (github_check_conclusions_total{conclusion=\"failure\"} offset 24h)))",
           "legendFormat": "Check failures, 24h",
           "instant": true,
           "range": false
@@ -291,7 +291,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(increase(github_events_dropped_total[24h]))",
+          "expr": "sum((increase(github_events_dropped_total[24h]) and (github_events_dropped_total offset 24h)) or (github_events_dropped_total unless (github_events_dropped_total offset 24h)))",
           "legendFormat": "Dropped, 24h",
           "instant": true,
           "range": false
@@ -301,7 +301,7 @@
     {
       "id": 6,
       "title": "Events per hour by repository",
-      "description": "increase over one hour, per repository. Counters reset when the receiver restarts; the metrics start at 2026-11-15 22:19Z.",
+      "description": "Change over one hour, per repository. Counters reset when the receiver restarts; the metrics start at 2026-11-15 22:19Z.",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
@@ -342,7 +342,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (repository) (increase(github_events_total[1h]))",
+          "expr": "sum by (repository) ((increase(github_events_total[1h]) and (github_events_total offset 1h)) or (github_events_total unless (github_events_total offset 1h)))",
           "legendFormat": "{{repository}}"
         }
       ]
@@ -391,7 +391,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (repository) (increase(github_pr_merges_total[1d]))",
+          "expr": "sum by (repository) ((increase(github_pr_merges_total[1d]) and (github_pr_merges_total offset 1d)) or (github_pr_merges_total unless (github_pr_merges_total offset 1d)))",
           "legendFormat": "{{repository}}"
         }
       ]
@@ -444,7 +444,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (conclusion) (increase(github_check_conclusions_total[1h]))",
+          "expr": "sum by (conclusion) ((increase(github_check_conclusions_total[1h]) and (github_check_conclusions_total offset 1h)) or (github_check_conclusions_total unless (github_check_conclusions_total offset 1h)))",
           "legendFormat": "{{conclusion}}"
         }
       ]
@@ -493,7 +493,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (reason) (increase(github_events_dropped_total[1h]))",
+          "expr": "sum by (reason) ((increase(github_events_dropped_total[1h]) and (github_events_dropped_total offset 1h)) or (github_events_dropped_total unless (github_events_dropped_total offset 1h)))",
           "legendFormat": "{{reason}}"
         }
       ]

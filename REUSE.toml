@@ -32,6 +32,7 @@ path = [
   ".vale/config/vocabularies/tbhbdev/*.txt",
   ".vale/config/views/*.yml",
   ".vale/tbhbdev/*.yml",
+  ".vale/tbhbdev/tests/*.yml",
 ]
 SPDX-FileCopyrightText = "Tony Burns"
 SPDX-License-Identifier = "Apache-2.0"

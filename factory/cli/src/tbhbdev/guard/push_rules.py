@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+"""The rule name each pre-push guard refusal sends with its refusal record."""
+
+SIGNATURE = "push-agent-signature"
+COMMIT_LIST = "push-commit-list"
+COMMIT_LIMIT = "push-commit-limit"
+RUN_BRANCH = "push-run-branch"
+PROTECTED = "push-protected-branch"
+RUN_DELETION = "push-run-deletion"
+AGENT_DELETION = "push-agent-deletion"
+AGENT_BRANCH = "push-agent-branch"
+NON_FAST_FORWARD = "push-non-fast-forward"
+ANCESTRY = "push-ancestry-check"
+START_REF_MISSING = "push-start-ref-missing"
+GIT_DIR = "push-git-dir"
+TIP_CHANGED = "push-tip-changed"
+PREFLIGHT = "push-preflight"
+HOST_NAME = "push-host-name-branch"
+SPLIT_ONCE = "push-split-once"
+INSPECTION = "push-inspection"
+UNREADABLE = "push-unreadable"

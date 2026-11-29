@@ -3,8 +3,7 @@
 import shlex
 from typing import TYPE_CHECKING
 
-from tbhbdev.alpha.agent.decisions import repo
-from tbhbdev.alpha.agent.decisions.remote_shell import GIT_SSH, PREFIX
+from tbhbdev.alpha.agent.decisions.remote_shell import PREFIX
 
 if TYPE_CHECKING:
     from tbhbdev.alpha.agent.model import Host, Profile
@@ -108,18 +107,4 @@ printf "%s %s %s\n" "$n" "$q" "$swap_in"
         + PREFIX
         + f'if test "$(uname -s)" = Darwin; then\n{macos}else\n{linux}fi\n'
         + admitted
-    )
-
-
-def preflight(repository: str, ref: str, expected_version: str, host: Host) -> str:
-    git_host, owner, project = repo.parts(repository)
-    url = f"git@{git_host}:{owner}/{project}.git"
-    return (
-        PREFIX + f'installed=$({program(host)} --version) || exit "$?"\n'
-        "printf '%s\\n' \"$installed\"\n"
-        f'test "$installed" = {shlex.quote(expected_version)} || exit 0\n'
-        'cd "$HOME" || exit "$?"\n'
-        + GIT_SSH
-        + f" ls-remote --exit-code -- {shlex.quote(url)} {shlex.quote(ref)} "
-        f"{shlex.quote(ref + '^{}')}"
     )

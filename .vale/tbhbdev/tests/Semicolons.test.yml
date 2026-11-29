@@ -1,0 +1,10 @@
+---
+- name: flags semicolons in prose
+  rule: ../Semicolons.yml
+  input: The file changed; rerun the check.
+  contains: tbhbdev.Semicolons
+
+- name: skips semicolons in inline code
+  rule: ../Semicolons.yml
+  input: Run `start; stop` to test the fallback.
+  want: ''

@@ -100,6 +100,25 @@ def test_failed_fetch_shows_git_error_without_token(
     assert "example-secret" not in message
 
 
+def test_failed_remote_step_shows_every_stderr_line(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def fail(_args: tuple[str, ...], _data: bytes) -> tuple[int, bytes, bytes]:
+        error = (
+            "Warning: Permanently added 'github.com' to the list of known hosts.\n"
+            "git@github.com: Permission denied (publickey).\n"
+            "fatal: Could not read from remote repository.\n"
+        )
+        return 128, b"", error.encode()
+
+    monkeypatch.setattr(transport, "execute", fail)
+    with pytest.raises(transport.TransportError) as caught:
+        transport.call(settings(), LINUX, ("true",))
+    message = str(caught.value)
+    assert "Permission denied (publickey)." in message
+    assert "fatal: Could not read from remote repository." in message
+
+
 def test_remote_failure(monkeypatch: pytest.MonkeyPatch) -> None:
     async def fail(_args: tuple[str, ...], _data: bytes) -> tuple[int, bytes, bytes]:
         return 255, b"private remote output", b""
