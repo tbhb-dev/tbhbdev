@@ -45,17 +45,17 @@ type Runtime struct {
 }
 
 func main() {
-	os.Exit(run())
+	os.Exit(run(os.Args[1:]))
 }
 
-func run() int {
+func run(args []string) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
 	logger := slog.New(slog.NewJSONHandler(os.Stderr, nil))
 
 	// Only the long-running collector exports logs. The commands that hooks start stay quick and local.
-	if len(os.Args) > 1 && os.Args[1] == "serve" {
+	if len(args) > 0 && args[0] == "serve" {
 		var flush func()
 
 		logger, flush = exportLogs(ctx, logger)
@@ -64,7 +64,7 @@ func run() int {
 
 	runtime := newRuntime(ctx, logger)
 
-	return runtime.Run(ctx, os.Args[1:], os.Stdout, logger)
+	return runtime.Run(ctx, args, os.Stdout, logger)
 }
 
 // exportLogs tees the logger into an OpenTelemetry log provider. If setup fails, it keeps the stderr logger.

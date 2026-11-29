@@ -41,6 +41,7 @@ const (
 	extraArgument    = "extra"
 	invalidCommand   = "invalid command"
 	invalidInterval  = "--interval=invalid"
+	zeroInterval     = "--interval=0"
 	testAccount      = "work_2-a"
 	codexSource      = "codex_rollout"
 	readClass        = "read"
@@ -127,7 +128,7 @@ func TestParseInterval(t *testing.T) {
 		nil,
 		{versionCommand},
 		{serveCommand, invalidInterval},
-		{serveCommand, "--interval=0"},
+		{serveCommand, zeroInterval},
 		{serveCommand, "--interval=-1ns"},
 		{serveCommand, extraArgument},
 		{serveCommand, "--endpoint=unused"},
@@ -375,7 +376,7 @@ func runCases() []runCase {
 			output:      "",
 		},
 		{
-			args:        []string{serveCommand, "--interval=0"},
+			args:        []string{serveCommand, zeroInterval},
 			setupErr:    false,
 			meterErr:    false,
 			shutdownErr: false,

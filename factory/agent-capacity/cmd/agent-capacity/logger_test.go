@@ -8,7 +8,6 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -52,10 +51,6 @@ func TestCollectorLogsReachOTelProvider(t *testing.T) {
 }
 
 func TestRunExportLogs(t *testing.T) {
-	origArgs := os.Args
-
-	t.Cleanup(func() { os.Args = origArgs })
-
 	status := http.StatusOK
 	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, _ *http.Request) {
 		response.WriteHeader(status)
@@ -66,18 +61,16 @@ func TestRunExportLogs(t *testing.T) {
 	t.Setenv("OTEL_EXPORTER_OTLP_LOGS_PROTOCOL", "")
 	t.Setenv("OTEL_EXPORTER_OTLP_PROTOCOL", "")
 
-	os.Args = []string{"agent-capacity"}
-	assert.Equal(t, 1, run())
+	assert.Equal(t, 1, run(nil))
+	assert.Equal(t, 0, run([]string{versionCommand}))
 
-	os.Args = []string{"agent-capacity", versionCommand}
-	assert.Equal(t, 0, run())
-
-	os.Args = []string{"agent-capacity", serveCommand, "--interval=0"}
-	assert.Equal(t, 1, run())
+	args := []string{serveCommand, zeroInterval}
+	assert.Equal(t, 1, run(args))
 
 	status = http.StatusBadRequest
-	assert.Equal(t, 1, run())
+
+	assert.Equal(t, 1, run(args))
 
 	t.Setenv("OTEL_EXPORTER_OTLP_LOGS_PROTOCOL", "unknown")
-	assert.Equal(t, 1, run())
+	assert.Equal(t, 1, run(args))
 }

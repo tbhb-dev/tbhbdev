@@ -78,27 +78,30 @@ func TestLogProviderPostsRecords(t *testing.T) {
 
 func TestLogProviderEnvironment(t *testing.T) {
 	for _, testCase := range []struct {
+		wantErr       error
 		general, logs string
-		valid         bool
 	}{
-		{"", "", true},
-		{"", "http/protobuf", true},
-		{grpcProtocol, "", true},
-		{unknownProtocol, grpcProtocol, true},
-		{unknownProtocol, "", false},
+		{nil, "", ""},
+		{nil, "", httpProtocol},
+		{nil, grpcProtocol, ""},
+		{nil, unknownProtocol, grpcProtocol},
+		{export.ErrProtocol, unknownProtocol, ""},
 	} {
 		t.Setenv("OTEL_EXPORTER_OTLP_PROTOCOL", testCase.general)
 		t.Setenv("OTEL_EXPORTER_OTLP_LOGS_PROTOCOL", testCase.logs)
 		t.Setenv("OTEL_RESOURCE_ATTRIBUTES", "")
 
 		provider, err := export.NewLogProvider(t.Context())
-		if testCase.valid {
-			require.NoError(t, err)
-			require.NoError(t, provider.Shutdown(context.Background()))
-		} else {
-			require.ErrorIs(t, err, export.ErrProtocol)
+		require.ErrorIs(t, err, testCase.wantErr)
+
+		if testCase.wantErr != nil {
 			assert.Nil(t, provider)
+
+			continue
 		}
+
+		require.NotNil(t, provider)
+		require.NoError(t, provider.Shutdown(context.Background()))
 	}
 
 	t.Setenv("OTEL_RESOURCE_ATTRIBUTES", "malformed")
