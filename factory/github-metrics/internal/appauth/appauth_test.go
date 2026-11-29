@@ -135,9 +135,9 @@ func verifyPermissions(t *testing.T, req *http.Request) {
 	const readPermission = "read"
 
 	permissions := payload["permissions"]
-	if len(payload) != 1 || len(permissions) != 2 ||
+	if len(payload) != 1 || len(permissions) != 3 || permissions["actions"] != readPermission ||
 		permissions["metadata"] != readPermission || permissions["pull_requests"] != readPermission {
-		t.Error("expected only metadata and pull request read permissions")
+		t.Error("expected only actions, metadata and pull request read permissions")
 	}
 }
 

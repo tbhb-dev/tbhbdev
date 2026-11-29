@@ -385,13 +385,11 @@ func (r *Recorder) recordCheckRun(
 ) {
 	const conclusion = "conclusion"
 
-	checkName := attribute.String("check_name", run.Name)
-
 	for _, known := range []string{
 		"success", failure, "cancelled", "skipped", "neutral",
 		"timed_out", "action_required", "stale", "startup_failure",
 	} {
-		r.conclusions.Add(ctx, 0, metric.WithAttributes(repo, checkName,
+		r.conclusions.Add(ctx, 0, metric.WithAttributes(repo,
 			attribute.String(conclusion, known)))
 	}
 
@@ -399,7 +397,7 @@ func (r *Recorder) recordCheckRun(
 		return
 	}
 
-	r.conclusions.Add(ctx, 1, metric.WithAttributes(repo, checkName,
+	r.conclusions.Add(ctx, 1, metric.WithAttributes(repo,
 		attribute.String(conclusion, run.Conclusion)))
 
 	if run.Name != conclusion || run.Conclusion == "" ||

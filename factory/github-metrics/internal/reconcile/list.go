@@ -46,7 +46,8 @@ type Repository struct {
 	ID       int64  `json:"id"`
 }
 
-// ClosedPR is the list item of a pull request that has a close time. It
+// ClosedPR is the list item of a pull request. A reopened pull request has no
+// close time, but it may have closed before, so it stays in the walk. It
 // decodes straight from a list item.
 type ClosedPR struct {
 	CreatedAt time.Time `json:"created_at"` //nolint:tagliatelle // GitHub field name.
@@ -81,7 +82,7 @@ type Walked struct {
 	// Newest is the latest `updated_at` seen. It is zero after an error, a
 	// truncated walk, or a 304, so a caller can't advance a watermark from it.
 	Newest time.Time
-	// Items holds the pull requests with a close time, newest update first.
+	// Items holds the pull requests read, open or closed, newest update first.
 	Items []ClosedPR
 	// Pages counts fetched pull request pages, including a 304 or a decode failure.
 	Pages int
@@ -315,11 +316,9 @@ func absorb(walked *Walked, repo string, page []ClosedPR, stop time.Time) bool {
 			walked.Newest = item.UpdatedAt
 		}
 
-		if !item.ClosedAt.IsZero() {
-			item.Repository = repo
-			item.Merged = !item.MergedAt.IsZero()
-			walked.Items = append(walked.Items, item)
-		}
+		item.Repository = repo
+		item.Merged = !item.MergedAt.IsZero()
+		walked.Items = append(walked.Items, item)
 	}
 
 	return false

@@ -352,7 +352,6 @@ func otherDeliveryCases() []deliveryCase {
 				},
 				"github.check.conclusions": {
 					repositoryKey: unknownRepository,
-					"check_name":  buildName,
 					conclusionKey: successResult,
 				},
 			},
@@ -509,8 +508,8 @@ func checkFirstObservations(t *testing.T, reader *sdkmetric.ManualReader) {
 
 	after := collectCounters(t, reader)
 	if after["github.pr.merges"]["repository=example/widgets"] != 1 ||
-		after["github.check.conclusions"]["check_name=build,conclusion=success,repository=example/widgets"] != 1 ||
-		after["github.check.conclusions"]["check_name=build,conclusion=failure,repository=example/widgets"] != 0 ||
+		after["github.check.conclusions"]["conclusion=success,repository=example/widgets"] != 1 ||
+		after["github.check.conclusions"]["conclusion=failure,repository=example/widgets"] != 0 ||
 		after[droppedName]["reason=empty_event"] != 1 ||
 		after[droppedName]["reason=bad_body"] != 1 {
 		t.Fatalf("counters after first real Add = %v", after)
