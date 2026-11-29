@@ -11,8 +11,10 @@ if TYPE_CHECKING:
     from tbhbdev.repo.location import Json
 
 
-class Refusal(str):  # noqa: SLOT000 -- str allows no nonempty __slots__
+class Refusal(str):
     """A refusal message that carries the name of the rule that refused."""
+
+    __slots__ = ("rule",)
 
     rule: str
 
