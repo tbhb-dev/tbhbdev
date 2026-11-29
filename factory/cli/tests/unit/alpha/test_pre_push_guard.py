@@ -73,7 +73,9 @@ def test_start_ref_push(
 
 
 @pytest.fixture
-def push(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Callable[..., list[str]]:
+def push(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Callable[..., list[pg.Refusal]]:
     """Push ``local`` over ``old``; the launch pin is a and git dir is tmp_path."""
     monkeypatch.setenv(pg.RUN_START_REF_ENV, "refs/heads/fix/topic")
     monkeypatch.setenv(pg.RUN_START_TIP_ENV, "a" * 40)
@@ -82,7 +84,7 @@ def push(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Callable[..., list[
         monkeypatch.setattr(pg, name, Mock(return_value=[]))
     monkeypatch.setattr(pg, "git", Mock(return_value=(0, str(tmp_path))))
 
-    def run(local: str, old: str, branch: str = "fix/topic") -> list[str]:
+    def run(local: str, old: str, branch: str = "fix/topic") -> list[pg.Refusal]:
         row = f"HEAD {local * 40} refs/heads/{branch} {old * 40}"
         return pg.push_problems("origin", [row], agent_push=True, run_name="example")
 
@@ -93,7 +95,7 @@ REFUSED = ["refs/heads/fix/topic: remote tip changed since fetch; push refused"]
 
 
 def test_second_push_after_an_own_push_is_accepted(
-    tmp_path: Path, push: Callable[..., list[str]]
+    tmp_path: Path, push: Callable[..., list[pg.Refusal]]
 ) -> None:
     assert push("b", "a") == []
     assert push("c", "b") == []
@@ -102,7 +104,7 @@ def test_second_push_after_an_own_push_is_accepted(
 
 
 def test_tip_moved_by_someone_else_is_refused(
-    tmp_path: Path, push: Callable[..., list[str]]
+    tmp_path: Path, push: Callable[..., list[pg.Refusal]]
 ) -> None:
     assert push("b", "a") == []
     assert push("c", "d") == REFUSED
@@ -110,14 +112,14 @@ def test_tip_moved_by_someone_else_is_refused(
 
 
 def test_push_that_fails_after_the_guard_keeps_the_launch_pin(
-    push: Callable[..., list[str]],
+    push: Callable[..., list[pg.Refusal]],
 ) -> None:
     assert push("b", "a") == []  # recorded, but the push never landed
     assert push("c", "a") == []  # the remote still shows the pin
 
 
 def test_start_ref_push_without_a_git_directory_is_refused(
-    monkeypatch: pytest.MonkeyPatch, push: Callable[..., list[str]]
+    monkeypatch: pytest.MonkeyPatch, push: Callable[..., list[pg.Refusal]]
 ) -> None:
     monkeypatch.setattr(pg, "git", Mock(return_value=(128, "")))
     assert push("b", "a") == [
@@ -126,7 +128,7 @@ def test_start_ref_push_without_a_git_directory_is_refused(
 
 
 def test_recorded_tip_is_not_accepted_for_another_ref(
-    tmp_path: Path, push: Callable[..., list[str]]
+    tmp_path: Path, push: Callable[..., list[pg.Refusal]]
 ) -> None:
     assert push("b", "a") == []
     problems = push("c", "b", "agent/example")
@@ -142,7 +144,7 @@ SPLIT = "agent/example-split"
 
 
 def test_start_ref_run_creates_the_split_ref_once(
-    push: Callable[..., list[str]],
+    push: Callable[..., list[pg.Refusal]],
 ) -> None:
     assert push("b", "0", SPLIT) == []
 
@@ -157,7 +159,7 @@ def test_start_ref_run_creates_the_split_ref_once(
     ],
 )
 def test_split_ref_refusals(
-    push: Callable[..., list[str]], case: tuple[str, str, str, str]
+    push: Callable[..., list[pg.Refusal]], case: tuple[str, str, str, str]
 ) -> None:
     local, old, branch, expected = case
     assert push(local, old, branch) == [f"refs/heads/{branch}: {expected}"]
@@ -178,9 +180,11 @@ def test_run_without_a_start_ref_cannot_push_a_split_ref() -> None:
 
 @pytest.mark.parametrize("ref", ["refs/heads/main", "refs/heads/master"])
 def test_protected_branch_cannot_be_updated_as_start_ref(ref: str) -> None:
-    assert "push to a protected branch refused" in pg.destination_problem(
+    problem = pg.destination_problem(
         ref, deleting=False, agent_push=True, run_name="example", start_ref=ref
     )
+    assert problem is not None
+    assert "push to a protected branch refused" in problem
 
 
 @pytest.mark.parametrize(
@@ -235,3 +239,124 @@ def test_push_preflight_gate(
         rev_parse.assert_not_called()
         assert err == ""
         assert not log.exists()
+
+
+def rules(problems: list[pg.Refusal]) -> list[str]:
+    return [problem.rule for problem in problems]
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        ("b", "c", SPLIT, pg.SPLIT_ONCE_RULE),
+        ("0", "c", SPLIT, pg.RUN_DELETION_RULE),
+        ("b", "0", "agent/other", pg.RUN_BRANCH_RULE),
+        ("b", "0", "fix/topic", pg.START_REF_MISSING_RULE),
+        ("c", "d", "fix/topic", pg.TIP_CHANGED_RULE),
+    ],
+)
+def test_each_push_problem_names_its_rule(
+    push: Callable[..., list[pg.Refusal]], case: tuple[str, str, str, str]
+) -> None:
+    local, old, branch, rule = case
+    assert rules(push(local, old, branch)) == [rule]
+
+
+def test_a_missing_git_directory_names_its_rule(
+    monkeypatch: pytest.MonkeyPatch, push: Callable[..., list[pg.Refusal]]
+) -> None:
+    monkeypatch.setattr(pg, "git", Mock(return_value=(128, "")))
+    assert rules(push("b", "a")) == [pg.GIT_DIR_RULE]
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        ("refs/heads/main", False, "", None, pg.PROTECTED_RULE),
+        ("refs/heads/fix/x", False, "", None, pg.AGENT_BRANCH_RULE),
+        ("refs/heads/fix/x", True, "", None, pg.AGENT_DELETION_RULE),
+    ],
+)
+def test_each_destination_problem_names_its_rule(
+    case: tuple[str, bool, str, str | None, str],
+) -> None:
+    ref, deleting, run_name, start_ref, rule = case
+    problem = pg.destination_problem(
+        ref,
+        deleting=deleting,
+        agent_push=True,
+        run_name=run_name,
+        start_ref=start_ref,
+    )
+    assert problem is not None
+    assert problem.rule == rule
+
+
+def test_a_destination_that_is_allowed_has_no_problem() -> None:
+    assert (
+        pg.destination_problem(
+            "refs/heads/agent/x",
+            deleting=False,
+            agent_push=True,
+            run_name="",
+            start_ref=None,
+        )
+        is None
+    )
+
+
+def test_a_failed_preflight_names_its_rule(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(preflight_gate, "check", Mock(return_value="no result"))
+    rows = [("b" * 40, "refs/heads/agent/x", "0" * 40)]
+    problems = pg.preflight_problems(rows, agent_push=True)
+    assert rules(problems) == [pg.PREFLIGHT_RULE]
+    assert problems == ["refs/heads/agent/x: no result"]
+
+
+@pytest.fixture
+def sent(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, str]]:
+    """The refusal records ``main`` sends, as (rule, tool)."""
+    records: list[tuple[str, str]] = []
+
+    def stub(rule: str, tool: str) -> None:
+        records.append((rule, tool))
+
+    monkeypatch.setattr(pg, "send_refusal", stub)
+    return records
+
+
+def test_main_sends_one_refusal_line_per_problem(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    sent: list[tuple[str, str]],
+) -> None:
+    monkeypatch.setattr(
+        pg,
+        "inspect_push",
+        Mock(
+            return_value=[
+                pg.Refusal(pg.PROTECTED_RULE, "first"),
+                pg.Refusal(pg.TIP_CHANGED_RULE, "second"),
+            ]
+        ),
+    )
+    monkeypatch.setattr(sys, "stdin", io.StringIO(""))
+    for variable in ("SKIP", "PREK_SKIP"):
+        monkeypatch.delenv(variable, raising=False)
+    assert pg.main(["origin", "url"], "guard") == 1
+    assert capsys.readouterr().err == "first\nsecond\n"
+    assert sent == [(pg.PROTECTED_RULE, pg.TOOL), (pg.TIP_CHANGED_RULE, pg.TOOL)]
+
+
+def test_main_names_a_failed_inspection(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    sent: list[tuple[str, str]],
+) -> None:
+    monkeypatch.setattr(pg, "inspect_push", Mock(side_effect=pg.InspectionError("bad")))
+    monkeypatch.setattr(sys, "stdin", io.StringIO(""))
+    for variable in ("SKIP", "PREK_SKIP"):
+        monkeypatch.delenv(variable, raising=False)
+    assert pg.main(["origin", "url"], "guard") == 1
+    assert capsys.readouterr().err == "pre-push-guard: bad; push refused\n"
+    assert sent == [(pg.INSPECTION_RULE, pg.TOOL)]

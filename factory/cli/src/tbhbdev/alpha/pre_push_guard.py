@@ -26,8 +26,10 @@ from tbhbdev.alpha.agent import settings
 from tbhbdev.alpha.agent.decisions import host_names
 from tbhbdev.alpha.agent.signing_keys import public_keys
 from tbhbdev.alpha.gh_shim import RUN_NAME_ENV, agent_operation, session_root
+from tbhbdev.guard.payload import Refusal
 from tbhbdev.identity.commit.policy import AGENT_EMAIL
 from tbhbdev.repo.location import git, is_tbhb_dev_url
+from tbhbdev.run_telemetry.refusals import send_refusal
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -53,6 +55,25 @@ AGENT_BRANCH_PREFIXES = (AGENT_BRANCH_PREFIX, "refs/heads/renovate/")
 AGENT_KEY = Path(".config/tbhbdev/agent-signing-key.pub")
 FINGERPRINT = re.compile(r"SHA256:\S+")
 RANGE_LIMIT = 1000
+TOOL = "git-push"
+SIGNATURE_RULE = "push-agent-signature"
+COMMIT_LIST_RULE = "push-commit-list"
+COMMIT_LIMIT_RULE = "push-commit-limit"
+RUN_BRANCH_RULE = "push-run-branch"
+PROTECTED_RULE = "push-protected-branch"
+RUN_DELETION_RULE = "push-run-deletion"
+AGENT_DELETION_RULE = "push-agent-deletion"
+AGENT_BRANCH_RULE = "push-agent-branch"
+NON_FAST_FORWARD_RULE = "push-non-fast-forward"
+ANCESTRY_RULE = "push-ancestry-check"
+START_REF_MISSING_RULE = "push-start-ref-missing"
+GIT_DIR_RULE = "push-git-dir"
+TIP_CHANGED_RULE = "push-tip-changed"
+PREFLIGHT_RULE = "push-preflight"
+HOST_NAME_RULE = "push-host-name-branch"
+SPLIT_ONCE_RULE = "push-split-once"
+INSPECTION_RULE = "push-inspection"
+UNREADABLE_RULE = "push-unreadable"
 # SHA-1 repositories write `gpgsig`, SHA-256 repositories `gpgsig-sha256`.
 SIGNATURE_HEADER = re.compile(rb"gpgsig(-sha256)? ")
 
@@ -99,22 +120,23 @@ class SigningKeys:
         except OSError, HTTPException, ValueError, KeyError, TypeError:
             return None
 
-    def refusal(self, signer: str, ref: str, sha: str) -> str:
-        """Explain why a signature was refused, or return empty when it passed."""
+    def refusal(self, signer: str, ref: str, sha: str) -> Refusal | None:
+        """Explain why a signature was refused, or return None when it passed."""
         if signer and signer == self.local:
-            return ""
+            return None
         registered = self.registered
         if signer in (registered or ()):
-            return ""
+            return None
         fallback = (
             " (could not fetch GitHub signing keys, checked the local key only)"
             if registered is None
             else ""
         )
         commit = sha[:7] if self.short_sha else sha
-        return (
+        return Refusal(
+            SIGNATURE_RULE,
             f"{ref}: agent commit {commit} lacks a valid agent signature{fallback}; "
-            "push refused"
+            "push refused",
         )
 
 
@@ -209,7 +231,7 @@ def agent_commit_problems(
     exclude: list[str],
     keys: SigningKeys,
     directory: Path | None = None,
-) -> list[str]:
+) -> list[Refusal]:
     """Check signatures for newly pushed agent commits.
 
     ``exclude`` holds remote tips and, for a managed run, its starting commit.
@@ -217,10 +239,16 @@ def agent_commit_problems(
     """
     code, shas = pushed_commits(local, exclude, directory)
     if code:
-        return [f"{ref}: cannot list the commits to push; push refused"]
+        return [
+            Refusal(
+                COMMIT_LIST_RULE,
+                f"{ref}: cannot list the commits to push; push refused",
+            )
+        ]
     if len(shas) > RANGE_LIMIT:
-        return [f"{ref}: the push adds over {RANGE_LIMIT} commits; push refused"]
-    problems: list[str] = []
+        message = f"{ref}: the push adds over {RANGE_LIMIT} commits; push refused"
+        return [Refusal(COMMIT_LIMIT_RULE, message)]
+    problems: list[Refusal] = []
     for sha in shas:
         raw = commit_bytes(sha, directory)
         headers = raw.partition(b"\n\n")[0].split(b"\n")
@@ -258,29 +286,36 @@ def split_ref(run_name: str) -> str:
 
 def destination_problem(
     ref: str, *, deleting: bool, agent_push: bool, run_name: str, start_ref: str | None
-) -> str:
-    """The refusal for a disallowed push destination, or empty when allowed."""
+) -> Refusal | None:
+    """The refusal for a disallowed push destination, or None when allowed."""
     branch = start_ref or f"refs/heads/agent/{run_name}"
     split = split_ref(run_name) if start_ref else None
     if run_name and ref.startswith("refs/heads/") and ref not in (branch, split):
-        return f"{ref}: this run may only push {branch}"
+        return Refusal(RUN_BRANCH_RULE, f"{ref}: this run may only push {branch}")
     if ref in PROTECTED:
         message = (
             "push to a protected branch refused; "
             "push a new branch and open a pull request"
         )
-        return f"{ref}: {message}"
+        return Refusal(PROTECTED_RULE, f"{ref}: {message}")
     if deleting and ref in (start_ref, split) and run_name:
-        return (
+        return Refusal(
+            RUN_DELETION_RULE,
             f"{ref}: deletion refused; this run may only update its start ref "
-            "or create its split ref"
+            "or create its split ref",
         )
     if agent_push and ref.startswith("refs/heads/") and ref != start_ref:
         if deleting and not ref.startswith(AGENT_BRANCH_PREFIX):
-            return f"{ref}: deletion refused; agents may delete only agent/ branches"
+            return Refusal(
+                AGENT_DELETION_RULE,
+                f"{ref}: deletion refused; agents may delete only agent/ branches",
+            )
         if not ref.startswith(AGENT_BRANCH_PREFIXES):
-            return f"{ref}: push refused; push to an agent/<name> branch instead"
-    return ""
+            return Refusal(
+                AGENT_BRANCH_RULE,
+                f"{ref}: push refused; push to an agent/<name> branch instead",
+            )
+    return None
 
 
 def update_problems(
@@ -289,7 +324,7 @@ def update_problems(
     tips: Sequence[str],
     keys: SigningKeys,
     start_ref: str | None,
-) -> list[str]:
+) -> list[Refusal]:
     """The signature and fast-forward refusals for one pushed ref."""
     local, ref, old = row
     exclude = known_objects([*tips, old] if old.strip("0") else list(tips))
@@ -302,14 +337,20 @@ def update_problems(
     if ancestry:
         if fetched_tip(remote, ref, start_ref) != old:
             problems.append(
-                f"{ref}: non-fast-forward push refused; the remote tip is not "
-                "the fetched one, so fetch and push with --force-with-lease"
+                Refusal(
+                    NON_FAST_FORWARD_RULE,
+                    f"{ref}: non-fast-forward push refused; the remote tip is not "
+                    "the fetched one, so fetch and push with --force-with-lease",
+                )
             )
         elif ancestry == 1:
             print(f"pre-push-guard: {ref} rewritten {old} -> {local}", file=sys.stderr)
         else:
             problems.append(
-                f"{ref}: git merge-base could not check ancestry; push refused"
+                Refusal(
+                    ANCESTRY_RULE,
+                    f"{ref}: git merge-base could not check ancestry; push refused",
+                )
             )
     return problems
 
@@ -320,7 +361,7 @@ def ref_problems(
     tips: Sequence[str],
     keys: SigningKeys,
     start_ref: str | None,
-) -> list[str]:
+) -> list[Refusal]:
     """The refusals for one pushed ref: LOCAL, REF, and the remote's OLD value."""
     local, ref, old = row
     if not local.strip("0"):
@@ -328,15 +369,18 @@ def ref_problems(
     if ref != start_ref:
         return update_problems(remote, row, tips, keys, start_ref)
     if not old.strip("0"):
-        return [f"{ref}: the start ref must already exist; push refused"]
+        message = f"{ref}: the start ref must already exist; push refused"
+        return [Refusal(START_REF_MISSING_RULE, message)]
     code, git_dir = git(*SAFE, "rev-parse", "--absolute-git-dir")
     if code:
-        return [f"{ref}: cannot find the git directory; push refused"]
+        message = f"{ref}: cannot find the git directory; push refused"
+        return [Refusal(GIT_DIR_RULE, message)]
     # Outside the read-only hooks directory, so the guard can append to it.
     pushed_tips = Path(git_dir) / PUSHED_TIPS_FILE
     own = pushed_tips.read_text("utf-8").split() if pushed_tips.exists() else []
     if old not in (os.environ.get(RUN_START_TIP_ENV), *own):
-        return [f"{ref}: remote tip changed since fetch; push refused"]
+        message = f"{ref}: remote tip changed since fetch; push refused"
+        return [Refusal(TIP_CHANGED_RULE, message)]
     problems = update_problems(remote, row, tips, keys, start_ref)
     if not problems:
         # A recorded sha cannot be a stale accept: the remote shows it as its
@@ -349,11 +393,11 @@ def ref_problems(
 
 def preflight_problems(
     rows: Sequence[tuple[str, str, str]], *, agent_push: bool
-) -> list[str]:
+) -> list[Refusal]:
     if not agent_push:
         return []
     return [
-        f"{ref}: {reason}"
+        Refusal(PREFLIGHT_RULE, f"{ref}: {reason}")
         for local, ref, _ in rows
         if ref.startswith("refs/heads/")
         and local.strip("0")
@@ -388,10 +432,11 @@ def _push_rows(lines: Sequence[str]) -> list[tuple[str, str, str]] | None:
 
 def push_problems(
     remote: str, lines: Sequence[str], *, agent_push: bool, run_name: str
-) -> list[str]:
+) -> list[Refusal]:
     rows = _push_rows(lines)
     if rows is None:
-        return ["push refused because the branch name contains a host name"]
+        message = "push refused because the branch name contains a host name"
+        return [Refusal(HOST_NAME_RULE, message)]
     tips = known_tips(run_name)
     keys = SigningKeys()
     problems = preflight_problems(rows, agent_push=agent_push)
@@ -406,7 +451,10 @@ def push_problems(
             start_ref=start_ref,
         )
         if not problem and ref == split_ref(run_name) and row[2].strip("0"):
-            problem = f"{ref}: the split ref may only be created once; push refused"
+            problem = Refusal(
+                SPLIT_ONCE_RULE,
+                f"{ref}: the split ref may only be created once; push refused",
+            )
         if problem:
             problems.append(problem)
         else:
@@ -414,7 +462,7 @@ def push_problems(
     return problems
 
 
-def inspect_push(remote: str, target: str, lines: Sequence[str]) -> list[str]:
+def inspect_push(remote: str, target: str, lines: Sequence[str]) -> list[Refusal]:
     """Require managed identity for agent pushes to the org."""
     if not target.strip():
         message = "cannot determine the push destination"
@@ -443,9 +491,11 @@ def main(argv: list[str], prog: str) -> int:
     try:
         problems = inspect_push(argv[0], argv[1], sys.stdin.read().splitlines())
     except (InspectionError, OSError, userconfig.ConfigError) as exc:
-        problems = [f"pre-push-guard: {exc}; push refused"]
+        problems = [Refusal(INSPECTION_RULE, f"pre-push-guard: {exc}; push refused")]
     except ValueError:
-        problems = ["pre-push-guard: cannot inspect push; push refused"]
+        message = "pre-push-guard: cannot inspect push; push refused"
+        problems = [Refusal(UNREADABLE_RULE, message)]
     for problem in problems:
+        send_refusal(problem.rule, TOOL)
         print(problem, file=sys.stderr)
     return int(bool(problems))
