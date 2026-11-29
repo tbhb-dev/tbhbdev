@@ -868,51 +868,32 @@ def test_described_skip_flag_is_accepted(described: str) -> None:
     assert brief.check(FILLED + "\n" + described + "\n") == []
 
 
+ALL_REFUSED = [
+    "forbidden instruction: --no-verify",
+    "forbidden instruction: git commit hook bypass",
+    BYPASS_CONFLICT,
+]
+
+
 @pytest.mark.parametrize(
     ("text", "expected"),
     [
-        (
-            "Run git commit --no-verify.",
-            [
-                "forbidden instruction: --no-verify",
-                "forbidden instruction: git commit hook bypass",
-                BYPASS_CONFLICT,
-            ],
-        ),
+        ("Run git commit --no-verify.", ALL_REFUSED),
         (
             (
                 "```issue\na git commit made with --no-verify\n```\n"
                 "Run git commit --no-verify."
             ),
-            [
-                "forbidden instruction: --no-verify",
-                "forbidden instruction: git commit hook bypass",
-                BYPASS_CONFLICT,
-            ],
+            ALL_REFUSED,
         ),
         (
             "The guard rule refuses --no-verify.\nRun git commit --no-verify.",
-            [
-                "forbidden instruction: --no-verify",
-                "forbidden instruction: git commit hook bypass",
-                BYPASS_CONFLICT,
-            ],
+            ALL_REFUSED,
         ),
-        (
-            "The guard rule refuses it.\n\nRun\ngit commit --no-verify.",
-            [
-                "forbidden instruction: --no-verify",
-                "forbidden instruction: git commit hook bypass",
-                BYPASS_CONFLICT,
-            ],
-        ),
+        ("The guard rule refuses it.\n\nRun\ngit commit --no-verify.", ALL_REFUSED),
         (
             "The guard rule refuses it.\n\n- Run git commit\n  with --no-verify.",
-            [
-                "forbidden instruction: --no-verify",
-                "forbidden instruction: git commit hook bypass",
-                BYPASS_CONFLICT,
-            ],
+            ALL_REFUSED,
         ),
         (
             "The guard rule refuses a git commit --no-ver.",
