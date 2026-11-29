@@ -3,6 +3,7 @@
 
 ---
 name: tbhb
+schema_url: https://tbhb.dev/schemas/semconv/0.1.0
 description: Names of the attributes, spans, metrics and events the agent loop emits.
 stability: development
 # The GenAI registry v0.1.0 depends on semantic conventions v1.45.0, so this

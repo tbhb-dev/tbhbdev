@@ -61,12 +61,13 @@ class RegistryTest(unittest.TestCase):
                 self.assertNotIn("identifier", attr["annotations"], key)
 
     def test_roles_set_expects_commit(self):
-        group = _load("tbhb/roles.yaml")["attribute_groups"][0]
-        expected = group["annotations"]["expects_commit"]
         role = next(a for a in _live() if a["key"] == "tbhb.run.role")
-        roles = {m["id"] for m in role["type"]["members"]}
-        self.assertEqual(expected, {r: r in _COMMITTING for r in roles})
-        self.assertEqual(len(roles), 5)
+        expects_commit = {
+            member["id"]: member["annotations"]["expects_commit"]
+            for member in role["type"]["members"]
+        }
+        self.assertEqual(expects_commit, {r: r in _COMMITTING for r in expects_commit})
+        self.assertEqual(len(expects_commit), 5)
 
     def test_deprecated_names_replace_every_live_agent_name(self):
         known = {a["key"] for a in _live()} | set(_imported())

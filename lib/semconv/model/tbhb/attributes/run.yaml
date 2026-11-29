@@ -12,11 +12,31 @@ attributes:
   - key: tbhb.run.role
     type:
       members:
-        - {id: triage, value: triage, stability: development, brief: Sorts new work.}
-        - {id: review, value: review, stability: development, brief: Reviews a pull request.}
-        - {id: build, value: build, stability: development, brief: Builds a change.}
-        - {id: ci_fix, value: ci_fix, stability: development, brief: Fixes a failing check.}
-        - {id: merge_main, value: merge_main, stability: development, brief: Merges main into a branch.}
+        - id: triage
+          value: triage
+          stability: development
+          brief: Sorts new work.
+          annotations: {expects_commit: false}
+        - id: review
+          value: review
+          stability: development
+          brief: Reviews a pull request.
+          annotations: {expects_commit: false}
+        - id: build
+          value: build
+          stability: development
+          brief: Builds a change.
+          annotations: {expects_commit: true}
+        - id: ci_fix
+          value: ci_fix
+          stability: development
+          brief: Fixes a failing check.
+          annotations: {expects_commit: true}
+        - id: merge_main
+          value: merge_main
+          stability: development
+          brief: Merges main into a branch.
+          annotations: {expects_commit: true}
     stability: development
     brief: What the run is for.
     annotations: {metrics: true}
