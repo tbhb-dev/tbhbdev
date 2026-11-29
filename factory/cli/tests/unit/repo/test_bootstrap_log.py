@@ -10,8 +10,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
-import test_bootstrap as support
-from test_bootstrap import PROG, REPO, existing, gh_for, run
+from unit.repo import test_bootstrap as support
+from unit.repo.test_bootstrap import PROG, REPO, existing, gh_for, run
 
 import tbhbdev.repo.bootstrap as rb
 

@@ -7,8 +7,8 @@ import json
 from typing import TYPE_CHECKING
 
 import pytest
-import test_bootstrap as support
-from test_bootstrap import (
+from unit.repo import test_bootstrap as support
+from unit.repo.test_bootstrap import (
     GOOD,
     PROG,
     REPO,

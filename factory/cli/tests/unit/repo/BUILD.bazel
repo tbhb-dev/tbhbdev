@@ -3,7 +3,7 @@
 
 load("//factory/cli/tests:pytest.bzl", "cli_py_test")
 
-# gazelle:resolve py test_bootstrap //factory/cli/tests/unit/repo:test_bootstrap_support
+# gazelle:resolve py unit.repo.test_bootstrap //factory/cli/tests/unit/repo:test_bootstrap_support
 
 package(default_testonly = True)
 
