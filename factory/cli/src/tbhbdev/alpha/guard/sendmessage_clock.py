@@ -7,7 +7,7 @@ import re
 from contextlib import suppress
 from datetime import UTC, datetime
 
-from tbhbdev.guard.payload import decision
+from tbhbdev.guard.payload import Refusal, decision
 from tbhbdev.repo.location import read_hook_stdin
 
 LIMIT_MIN = 5
@@ -15,7 +15,7 @@ MINUTES_PER_DAY = 1440
 STAMP = re.compile(r"\s*\[?([01]\d|2[0-3]):([0-5]\d)Z\b")
 
 
-def verdict(message: str, now: datetime) -> str | None:
+def verdict(message: str, now: datetime) -> Refusal | None:
     """The denial reason for a leading stamp outside the UTC time window."""
     stamp = STAMP.match(message)
     if stamp is None:
@@ -23,11 +23,12 @@ def verdict(message: str, now: datetime) -> str | None:
     stamp_min = int(stamp[1]) * 60 + int(stamp[2])
     diff = abs(stamp_min - (now.hour * 60 + now.minute))
     if min(diff, MINUTES_PER_DAY - diff) > LIMIT_MIN:
-        return (
+        return Refusal(
+            "message-clock",
             f"Clock stamp(s) {stamp[0]} are more than {LIMIT_MIN} minutes from now "
             f"({now:%H:%MZ}). "
             "Read `date -u` in this step and use that time, or drop the stamp. "
-            "If the stamp is a quoted past event, rephrase it as an event name."
+            "If the stamp is a quoted past event, rephrase it as an event name.",
         )
     return None
 
@@ -47,7 +48,9 @@ def main(*, now: datetime | None = None) -> int:
     if reason:
         print(
             json.dumps(
-                decision(reason, rule="unnamed", tool="SendMessage", antigravity=False)
+                decision(
+                    reason, rule=reason.rule, tool="SendMessage", antigravity=False
+                )
             )
         )
     return 0

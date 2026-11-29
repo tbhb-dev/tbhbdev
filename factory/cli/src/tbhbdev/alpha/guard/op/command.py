@@ -61,7 +61,7 @@ def main() -> int:
     print(
         json.dumps(
             decision(
-                reason, rule="unnamed", tool=check.tool, antigravity=check.antigravity
+                reason, rule=reason.rule, tool=check.tool, antigravity=check.antigravity
             )
         )
     )

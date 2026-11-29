@@ -71,11 +71,19 @@ def test_argv_flags(words: list[str], expected: bool) -> None:
     assert guard.argv_account(guard.Argv(words)) is expected
 
 
+def test_message_names_its_rule(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(guard.SERVICE_TOKEN, "t")
+    assert guard.message("op read x", "").rule == "op-account-unset"
+    assert guard.message("op read x", ACCOUNT).rule == "op-account-flag"
+
+
 def test_guard_op_refuses_app_path(monkeypatch: pytest.MonkeyPatch) -> None:
     words = ["op", "read", "x", "--account", ACCOUNT]
     assert not guard.allowed(words, ACCOUNT)
     assert not guard.allowed(guard.Argv(words), ACCOUNT)
-    assert "1Password app" in guard.message("op read x", ACCOUNT)
+    refusal = guard.message("op read x", ACCOUNT)
+    assert "1Password app" in refusal
+    assert refusal.rule == "op-token-required"
     monkeypatch.setenv("OP_CONNECT_HOST", "https://connect.example")
     assert not guard.allowed(words, ACCOUNT)
 

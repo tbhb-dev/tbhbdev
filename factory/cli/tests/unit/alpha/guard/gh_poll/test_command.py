@@ -144,7 +144,8 @@ def test_refusal_record_names_the_tool(
     [
         ("gh run list", "gh-poll"),
         (f"unset {TOKEN}", "unset-service-token"),
-        ("git push --force", "git-hooks"),
+        ("git push --force", "git-force-push"),
+        ("git commit --no-verify", "git-hooks"),
     ],
 )
 def test_refusal_record_names_the_rule(
