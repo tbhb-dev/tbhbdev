@@ -5,7 +5,9 @@
 """Tests for deleting an origin branch that has no pull request."""
 
 import json
+from subprocess import CompletedProcess
 from typing import TYPE_CHECKING
+from unittest.mock import Mock
 
 import pytest
 from fake_tool import PR_ORIGIN as ORIGIN
@@ -23,14 +25,29 @@ from tbhbdev.pull_request import tools as pr_tools
 if TYPE_CHECKING:
     from collections.abc import Sequence
     from pathlib import Path
-    from subprocess import CompletedProcess
 
 host_names = pr_test_support.host_names
 world = pr_test_support.world
 
 SHA = "a" * 40
-DELETE_API = ["api", "--hostname", "github.com", "--method", "DELETE"]
+BRANCH_REF = "refs/heads/agent/topic"
 PR_LIST = "pr list --repo github.com/tbhb-dev/example --head agent/topic"
+
+
+@pytest.fixture(autouse=True)
+def git_push(monkeypatch: pytest.MonkeyPatch) -> Mock:
+    push = Mock(return_value=CompletedProcess([], 0, "", ""))
+    run = pr_tools.run
+
+    def run_offline(
+        argv: Sequence[str], *, cwd: Path | None = None, stdin: str = ""
+    ) -> CompletedProcess[str]:
+        if list(argv[:2]) == [pr_tools.git_executable(), "push"]:
+            return push(*argv[1:])
+        return run(argv, cwd=cwd, stdin=stdin)
+
+    monkeypatch.setattr(pr_tools, "run", run_offline)
+    return push
 
 
 def orphan_cases(
@@ -65,7 +82,7 @@ def test_delete_orphan_branch_requires_a_branch_and_an_expected_head() -> None:
 
 @pytest.mark.parametrize("prs", [[], [{"number": 4, "state": "CLOSED"}]])
 def test_delete_orphan_branch_deletes_a_branch_with_no_live_pr(
-    world: World, prs: list[dict[str, object]]
+    world: World, git_push: Mock, prs: list[dict[str, object]]
 ) -> None:
     world.fake("gh", cases=orphan_cases(prs), stdout="deleted\n")
     assert run_delete() == 0
@@ -73,59 +90,75 @@ def test_delete_orphan_branch_deletes_a_branch_with_no_live_pr(
         ["repo", "view", ORIGIN, "--json", "nameWithOwner,url"],
         BRANCH_LOOKUP.split(),
         [*PR_LIST.split(), "--state", "all", "--json", "number,state"],
-        BRANCH_LOOKUP.split(),
-        [
-            *DELETE_API,
-            "repos/tbhb-dev/example/git/refs/heads/agent%2Ftopic",
-        ],
     ]
+    git_push.assert_called_once_with(
+        "push", f"--force-with-lease={BRANCH_REF}:{SHA}", "origin", f":{BRANCH_REF}"
+    )
 
 
-def test_delete_orphan_branch_uses_origin_push_url_for_a_mirror(world: World) -> None:
+def test_delete_orphan_branch_uses_origin_push_url_for_a_mirror(
+    world: World, git_push: Mock
+) -> None:
     world.git("remote", "set-url", "origin", str(world.root.parent / "mirror.git"))
     world.git("config", "remote.origin.pushurl", ORIGIN)
     cases = orphan_cases()
     cases[f"repo view {ORIGIN}"] = cases.pop("repo view")
-    cases["api --hostname github.com --method DELETE"] = {
-        "rc": 0,
-        "stdout": "",
-        "stderr": "",
-    }
     world.fake("gh", cases=cases, rc=1)
 
     assert run_delete() == 0
     assert gh_argvs(world)[0] == ["repo", "view", ORIGIN, "--json", "nameWithOwner,url"]
-    assert deleted(world)
+    git_push.assert_called_once()
+    assert not deleted(world)
 
 
-@pytest.mark.parametrize("head", ["b" * 40, None])
-def test_delete_orphan_branch_refuses_when_the_final_read_cannot_confirm_the_tip(
+@pytest.mark.parametrize(
+    "error",
+    [
+        "! [rejected] agent/topic (stale info)",
+        "error: the lease did not match",
+        f"remote: cannot lock ref '{BRANCH_REF}': is at {'b' * 40} but expected {SHA}",
+    ],
+)
+def test_delete_orphan_branch_reports_when_the_lease_fails(
     world: World,
-    monkeypatch: pytest.MonkeyPatch,
+    git_push: Mock,
     capsys: pytest.CaptureFixture[str],
-    head: object,
+    error: str,
 ) -> None:
     world.fake("gh", cases=orphan_cases(), stdout="deleted\n")
-    run = pr_tools.run
-
-    def change_after_listing(
-        argv: Sequence[str], *, cwd: Path | None = None, stdin: str = ""
-    ) -> CompletedProcess[str]:
-        done = run(argv, cwd=cwd, stdin=stdin)
-        if list(argv[1:3]) == ["pr", "list"]:
-            cases = orphan_cases(head=head)
-            if head is None:
-                cases[BRANCH_LOOKUP] = {"rc": 1, "stdout": "", "stderr": "unreadable"}
-            world.fake("gh", cases=cases, stdout="deleted\n")
-        return done
-
-    monkeypatch.setattr(pr_tools, "run", change_after_listing)
+    git_push.return_value = CompletedProcess([], 1, "", error)
     with pytest.raises(
-        SystemExit, match=r"^branch agent/topic is not at the expected commit$"
+        SystemExit, match=r"^branch agent/topic moved\. Nothing was deleted\.$"
     ):
         run_delete()
+    git_push.assert_called_once()
     assert not deleted(world)
     assert capsys.readouterr().out == ""
+
+
+def test_delete_orphan_branch_keeps_other_push_errors(
+    world: World, git_push: Mock, capsys: pytest.CaptureFixture[str]
+) -> None:
+    world.fake("gh", cases=orphan_cases(), stdout="deleted\n")
+    error = "refs/heads/feature/lease: deletion refused by the pre-push guard\n"
+    git_push.return_value = CompletedProcess([], 1, "", error)
+
+    assert run_delete() == 1
+    assert capsys.readouterr().err == error
+    assert not deleted(world)
+
+
+@pytest.mark.parametrize("expected", [SHA[:7], "g" * 40])
+def test_delete_orphan_branch_refuses_an_invalid_expectation(
+    world: World, git_push: Mock, expected: str
+) -> None:
+    world.fake("gh", cases=orphan_cases())
+    with pytest.raises(
+        SystemExit, match=r"^--expect must be a 40-digit hexadecimal SHA$"
+    ):
+        run_delete(sha=expected)
+    assert gh_argvs(world) == []
+    git_push.assert_not_called()
 
 
 @pytest.mark.parametrize("state", ["OPEN", "MERGED"])
@@ -161,14 +194,18 @@ def test_delete_orphan_branch_refuses_unsafe_names(world: World, branch: str) ->
 
 @pytest.mark.parametrize("head", ["b" * 40, None, ""])
 def test_delete_orphan_branch_refuses_a_head_that_differs(
-    world: World, head: object
+    world: World, git_push: Mock, head: object
 ) -> None:
     world.fake("gh", cases=orphan_cases(head=head))
     with pytest.raises(
         SystemExit, match=r"^branch agent/topic is not at the expected commit$"
     ):
         run_delete()
-    assert not deleted(world)
+    assert gh_argvs(world) == [
+        ["repo", "view", ORIGIN, "--json", "nameWithOwner,url"],
+        BRANCH_LOOKUP.split(),
+    ]
+    git_push.assert_not_called()
 
 
 @pytest.mark.parametrize("output", ["not JSON", "{}"])
