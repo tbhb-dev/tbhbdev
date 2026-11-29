@@ -28,6 +28,7 @@ from tbhbdev.pull_request.arguments import build_parser
 from tbhbdev.pull_request.attribution import description, live_pr, pr_trailers
 from tbhbdev.pull_request.checks import checks
 from tbhbdev.pull_request.delete_branch import delete_pr_branch
+from tbhbdev.pull_request.delete_orphan_branch import delete_orphan_branch
 from tbhbdev.pull_request.hook import hook
 from tbhbdev.pull_request.metadata import gh_args, target_of_pr
 from tbhbdev.pull_request.prose import LINTERS
@@ -128,6 +129,8 @@ def main(
         return hook(args.harness)
     if args.command == "rerun":
         return (rerun_stuck if args.stuck else rerun)(args.pr)
+    if args.command == "delete-orphan-branch":
+        return delete_orphan_branch(args.branch, args.expect)
     by_pr = {
         "delete-branch": delete_pr_branch,
         "checks": checks,

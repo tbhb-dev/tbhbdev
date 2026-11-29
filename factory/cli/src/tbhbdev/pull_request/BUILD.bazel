@@ -87,6 +87,7 @@ cli_py_library(
         ":attribution",
         ":checks",
         ":delete_branch",
+        ":delete_orphan_branch",
         ":draft_io",
         ":github",
         ":hook",
@@ -106,6 +107,19 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:host_names",
         "//factory/cli/src/tbhbdev/identity:records",
         "//factory/cli/src/tbhbdev/install/git:hooks",
+    ],
+)
+
+cli_py_library(
+    name = "delete_orphan_branch",
+    srcs = ["delete_orphan_branch.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":branch_rules",
+        ":github",
+        ":repository",
+        ":tools",
     ],
 )
 
