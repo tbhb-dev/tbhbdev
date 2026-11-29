@@ -156,6 +156,7 @@ driftfile
 drwx
 DRYRUN
 dseditgroup
+DSOMM
 DTCG
 dugite
 dumpable
@@ -370,6 +371,7 @@ meminfo
 memorystatus
 memswap
 Menlo
+METR
 milestoned
 mkey
 mkfifo
@@ -581,6 +583,7 @@ rustup
 rwxpd
 rylignore
 saddr
+SAMM
 sandboxed
 sarif
 sctp
@@ -623,6 +626,7 @@ sourcedir
 spanmetrics
 spiffe
 srcs
+SSDF
 sshcommand
 stampable
 starlark
@@ -649,6 +653,7 @@ subshell
 subtests
 subuid
 surrogateescape
+SVPG
 swapless
 swapusage
 swiftc
