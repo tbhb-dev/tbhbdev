@@ -35,12 +35,6 @@ const (
 	failedStepsLimit = 8
 )
 
-// longDurationBuckets are the bucket bounds in seconds for times that run to days.
-var longDurationBuckets = []float64{
-	60, 300, 600, 900, 1800, 3600, 7200, 14400, 28800,
-	86400, 172800, 259200, 345600, 432000, 518400, 604800, 1209600, 2592000,
-}
-
 // ErrNoLedger means New got no ledger to claim milestones in.
 var ErrNoLedger = errors.New("recorder needs a ledger")
 
@@ -127,19 +121,6 @@ func JobEventClass(
 	return jobEventClass(branch, defaultBranch)
 }
 
-type pullRequest struct {
-	Body      string `json:"body"`
-	NodeID    string `json:"node_id"`    //nolint:tagliatelle // GitHub uses this field name.
-	CreatedAt string `json:"created_at"` //nolint:tagliatelle // GitHub uses this field name.
-	MergedAt  string `json:"merged_at"`  //nolint:tagliatelle // GitHub uses this field name.
-	ClosedAt  string `json:"closed_at"`  //nolint:tagliatelle // GitHub uses this field name.
-	UpdatedAt string `json:"updated_at"` //nolint:tagliatelle // GitHub uses this field name.
-	Head      struct {
-		SHA string `json:"sha"`
-	} `json:"head"`
-	Merged bool `json:"merged"`
-}
-
 // New creates the instruments used to record deliveries. The ledger claims
 // each milestone before it counts.
 func New(meter metric.Meter, ledger Ledger, log *slog.Logger) (*Recorder, error) {
@@ -210,15 +191,8 @@ func (r *Recorder) Record(ctx context.Context, event string, body []byte) error 
 			FullName      string `json:"full_name"`      //nolint:tagliatelle // GitHub uses this field name.
 			DefaultBranch string `json:"default_branch"` //nolint:tagliatelle // GitHub uses this field name.
 		} `json:"repository"`
-		Action      string          `json:"action"`
-		CheckRun    checkRun        `json:"check_run"`    //nolint:tagliatelle // GitHub uses this field name.
-		PullRequest pullRequest     `json:"pull_request"` //nolint:tagliatelle // GitHub uses this field name.
 		WorkflowJob json.RawMessage `json:"workflow_job"` //nolint:tagliatelle // GitHub uses this field name.
-		Review      struct {
-			State       string `json:"state"`
-			CommitID    string `json:"commit_id"`    //nolint:tagliatelle // GitHub uses this field name.
-			SubmittedAt string `json:"submitted_at"` //nolint:tagliatelle // GitHub uses this field name.
-		} `json:"review"`
+		headEvent
 	}
 
 	err := json.Unmarshal(body, &delivery)
@@ -247,11 +221,7 @@ func (r *Recorder) Record(ctx context.Context, event string, body []byte) error 
 		}
 	}
 
-	err = r.recordHeadTiming(ctx, repository, event, delivery.Action, headEvent{
-		pullRequest: delivery.PullRequest, checkRun: delivery.CheckRun,
-		reviewState: delivery.Review.State, reviewSHA: delivery.Review.CommitID,
-		reviewAt: delivery.Review.SubmittedAt,
-	})
+	err = r.recordHeadTiming(ctx, repository, event, delivery.headEvent)
 	if err != nil {
 		return err
 	}
@@ -324,15 +294,17 @@ func (r *Recorder) setupDurations(meter metric.Meter) error {
 	var err error
 
 	r.cycleTime, err = meter.Float64Histogram("github.pr.cycle_time", metric.WithUnit("s"),
-		metric.WithExplicitBucketBoundaries(longDurationBuckets...))
+		metric.WithExplicitBucketBoundaries(
+			60, 300, 600, 900, 1800, 3600, 7200, 14400, 28800,
+			86400, 172800, 259200, 345600, 432000, 518400, 604800, 1209600, 2592000,
+		))
 	if err != nil {
 		return fmt.Errorf("create github.pr.cycle_time histogram: %w", err)
 	}
 
-	r.headPush, err = meter.Float64Histogram("github.pr.head.push_seconds", metric.WithUnit("s"),
-		metric.WithExplicitBucketBoundaries(longDurationBuckets...))
+	r.headPush, err = newHeadPush(meter)
 	if err != nil {
-		return fmt.Errorf("create github.pr.head.push_seconds histogram: %w", err)
+		return err
 	}
 
 	for _, histogram := range []struct {

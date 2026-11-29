@@ -15,11 +15,50 @@ import (
 	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/store"
 )
 
+// longDurationBuckets are the bucket bounds in seconds for times that run to days.
+var longDurationBuckets = []float64{
+	60, 300, 600, 900, 1800, 3600, 7200, 14400, 28800,
+	86400, 172800, 259200, 345600, 432000, 518400, 604800, 1209600, 2592000,
+}
+
 // headEvent holds the fields of one delivery that time a head commit.
+//
+//nolint:tagliatelle // GitHub uses these field names.
 type headEvent struct {
-	pullRequest                      pullRequest
-	checkRun                         checkRun
-	reviewState, reviewSHA, reviewAt string
+	Action      string      `json:"action"`
+	CheckRun    checkRun    `json:"check_run"`
+	PullRequest pullRequest `json:"pull_request"`
+	Review      struct {
+		State       string `json:"state"`
+		CommitID    string `json:"commit_id"`
+		SubmittedAt string `json:"submitted_at"`
+	} `json:"review"`
+}
+
+// pullRequest is the part of a pull request that the recorder reads.
+//
+//nolint:tagliatelle // GitHub uses these field names.
+type pullRequest struct {
+	Body      string `json:"body"`
+	NodeID    string `json:"node_id"`
+	CreatedAt string `json:"created_at"`
+	MergedAt  string `json:"merged_at"`
+	ClosedAt  string `json:"closed_at"`
+	UpdatedAt string `json:"updated_at"`
+	Head      struct {
+		SHA string `json:"sha"`
+	} `json:"head"`
+	Merged bool `json:"merged"`
+}
+
+func newHeadPush(meter metric.Meter) (metric.Float64Histogram, error) {
+	histogram, err := meter.Float64Histogram("github.pr.head.push_seconds", metric.WithUnit("s"),
+		metric.WithExplicitBucketBoundaries(longDurationBuckets...))
+	if err != nil {
+		return nil, fmt.Errorf("create github.pr.head.push_seconds histogram: %w", err)
+	}
+
+	return histogram, nil
 }
 
 // pushKey names the ledger record of a head commit's push. The record's
@@ -30,9 +69,9 @@ func pushKey(repository, sha string) string { return repository + "\x00" + sha }
 // time from that push to the first check result, the first approval and the
 // merge. A head whose push the service never saw has no time to record.
 func (r *Recorder) recordHeadTiming(
-	ctx context.Context, repository, event, action string, delivery headEvent,
+	ctx context.Context, repository, event string, delivery headEvent,
 ) error {
-	request := delivery.pullRequest
+	request, action, review := delivery.PullRequest, delivery.Action, delivery.Review
 
 	switch {
 	case event == "pull_request" && (action == "opened" || action == "synchronize"):
@@ -49,12 +88,12 @@ func (r *Recorder) recordHeadTiming(
 		return nil
 	case event == "pull_request" && action == actionClosed && request.Merged:
 		return r.recordHeadTime(ctx, repository, request.Head.SHA, "merge", parseTime(request.MergedAt))
-	case event == "check_run" && action == actionCompleted && delivery.checkRun.Name == "conclusion":
-		run := delivery.checkRun
+	case event == "check_run" && action == actionCompleted && delivery.CheckRun.Name == "conclusion":
+		run := delivery.CheckRun
 
 		return r.recordHeadTime(ctx, repository, run.HeadSHA, "result", parseTime(run.CompletedAt))
-	case event == "pull_request_review" && action == "submitted" && strings.EqualFold(delivery.reviewState, "approved"):
-		return r.recordHeadTime(ctx, repository, delivery.reviewSHA, "approval", parseTime(delivery.reviewAt))
+	case event == "pull_request_review" && action == "submitted" && strings.EqualFold(review.State, "approved"):
+		return r.recordHeadTime(ctx, repository, review.CommitID, "approval", parseTime(review.SubmittedAt))
 	default:
 		return nil
 	}
