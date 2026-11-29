@@ -8,12 +8,14 @@ name: release-event-gateway
 # subdirectory, so Go resolves a version only from a tag with that prefix.
 # Each merge to main that changes the module cuts the next patch version as an
 # annotated tag, starting at v0.1.0. A repository ruleset restricts creation of
-# these tags to this workflow.
+# these tags to this workflow. README-only changes, such as a Renovate bump of
+# the pinned version, do not cut a tag.
 on:
   push:
     branches: [main]
     paths:
       - factory/event-gateway/**
+      - '!factory/event-gateway/README.md'
       - .github/workflows/release-event-gateway.yml
 
 permissions: {}
