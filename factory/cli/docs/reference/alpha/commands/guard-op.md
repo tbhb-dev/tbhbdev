@@ -16,7 +16,8 @@ type: Reference
 
 # Guard op
 
-`guard-op` refuses `op` calls that go through the 1Password app: it needs the 1Password service account token variable, or `OP_CONNECT_HOST` and `OP_CONNECT_TOKEN`, in the environment.
+`guard-op` refuses `op` calls that go through the 1Password app.
+A call passes only when the environment holds the 1Password service account token variable. A Connect host and token pair also passes.
 It also requires the configured `[op] account` flag on shell calls and proposed writes in every directory.
 `PreToolUse` covers Claude `Bash` and `Write|Edit|MultiEdit|NotebookEdit`, Codex `Bash`/`shell`/`apply_patch` and Antigravity `run_command`/edit tools.
 The guard scans shell files, Markdown shell fences, Python command expressions, and YAML command fields.
