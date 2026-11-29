@@ -129,15 +129,23 @@ def require_pull_request(run: Run, prepared: Prepared, branch: str) -> int:
     return NO_PR
 
 
-def checked_out_commit(run: Run, prepared: Prepared, recorded: str) -> str | None:
-    """Return the commit checked out in the run, when it is newer than the record."""
+def local_candidate_tips(
+    run: Run, prepared: Prepared, recorded: str
+) -> tuple[str, ...]:
+    """Return distinct local tips to check for publication, ordered by ref name."""
     try:
         refs, _ = push.local_refs(Path(prepared.paths.worktree))
         base = run.files.path("base").read_text().strip()
     except OSError, ValueError:
-        return None
-    tip = refs.get("HEAD") or refs.get("detached HEAD")
-    return tip if tip not in (None, recorded, base) else None
+        return ()
+    return tuple(
+        dict.fromkeys(
+            tip
+            for name, tip in sorted(refs.items())
+            if (name.startswith("refs/heads/") or name == "detached HEAD")
+            and tip not in (recorded, base)
+        )
+    )
 
 
 def require_commit(run: Run, prepared: Prepared, rc: int) -> int:
@@ -150,11 +158,14 @@ def require_commit(run: Run, prepared: Prepared, rc: int) -> int:
         return NO_COMMIT
     recorded = head.read_text().strip()
     published = origin_contains(run, recorded)
-    if not published and (pushed := checked_out_commit(run, prepared, recorded)):
-        # The run may have pushed a later commit than the one recorded as head.
-        if landed := origin_contains(run, pushed):
-            run.files.write("head", pushed)
-        published = landed or published
+    if not published:
+        for candidate in local_candidate_tips(run, prepared, recorded):
+            if (landed := origin_contains(run, candidate)) is False:
+                continue
+            published = landed
+            if landed:
+                run.files.write("head", candidate)
+                break
     branch = publication_plan.branch_name(run.files.name, run.request.start_ref)
     if published:
         run.files.write("branch", branch)
