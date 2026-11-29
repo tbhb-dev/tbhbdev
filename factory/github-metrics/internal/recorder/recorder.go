@@ -368,8 +368,7 @@ func (r *Recorder) recordPullRequest(
 		return nil
 	}
 
-	_, err = r.ledger.ClaimMilestone(request.NodeID + "\x00" + milestoneEnded)
-	if err != nil {
+	if _, err = r.ledger.ClaimMilestone(request.NodeID + "\x00" + milestoneEnded); err != nil {
 		return fmt.Errorf("claim ended milestone: %w", err)
 	}
 
