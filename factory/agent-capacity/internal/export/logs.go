@@ -22,7 +22,22 @@ func NewLogProvider(ctx context.Context) (*sdklog.LoggerProvider, error) {
 		return nil, err
 	}
 
-	exporter, err := newLogExporter(ctx)
+	var exporter sdklog.Exporter
+
+	protocol := os.Getenv("OTEL_EXPORTER_OTLP_LOGS_PROTOCOL")
+	if protocol == "" {
+		protocol = os.Getenv("OTEL_EXPORTER_OTLP_PROTOCOL")
+	}
+
+	switch protocol {
+	case "grpc":
+		exporter, err = otlploggrpc.New(ctx)
+	case "", "http/protobuf":
+		exporter, err = otlploghttp.New(ctx)
+	default:
+		err = ErrProtocol
+	}
+
 	if err != nil {
 		return nil, fmt.Errorf("create log exporter: %w", err)
 	}
@@ -31,22 +46,4 @@ func NewLogProvider(ctx context.Context) (*sdklog.LoggerProvider, error) {
 		sdklog.WithResource(res),
 		sdklog.WithProcessor(sdklog.NewBatchProcessor(exporter)),
 	), nil
-}
-
-//nolint:ireturn,wrapcheck // Both SDK transports implement Exporter. NewLogProvider wraps setup errors.
-func newLogExporter(ctx context.Context) (sdklog.Exporter, error) {
-	protocol := os.Getenv("OTEL_EXPORTER_OTLP_LOGS_PROTOCOL")
-	if protocol == "" {
-		protocol = os.Getenv("OTEL_EXPORTER_OTLP_PROTOCOL")
-	}
-
-	if protocol == "grpc" {
-		return otlploggrpc.New(ctx)
-	}
-
-	if protocol != "" && protocol != "http/protobuf" {
-		return nil, ErrProtocol
-	}
-
-	return otlploghttp.New(ctx)
 }

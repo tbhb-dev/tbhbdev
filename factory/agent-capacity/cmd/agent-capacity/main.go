@@ -54,23 +54,38 @@ func run() int {
 
 	logger := slog.New(slog.NewJSONHandler(os.Stderr, nil))
 
-	logs, err := export.NewLogProvider(ctx)
-	if err != nil {
-		logger.ErrorContext(ctx, "log setup failed", "class", capacity.ErrorClass(err))
-	} else {
-		logger = collectorLogger(os.Stderr, logs)
+	// Only the long-running collector exports logs. The commands that hooks start stay quick and local.
+	if len(os.Args) > 1 && os.Args[1] == "serve" {
+		var flush func()
 
-		defer func() {
-			shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)
-			defer cancel()
-
-			_ = logs.Shutdown(shutdownCtx) //nolint:errcheck // Nowhere is left to report a failed log flush.
-		}()
+		logger, flush = exportLogs(ctx, logger)
+		defer flush()
 	}
 
 	runtime := newRuntime(ctx, logger)
 
 	return runtime.Run(ctx, os.Args[1:], os.Stdout, logger)
+}
+
+// exportLogs tees the logger into an OpenTelemetry log provider. If setup fails, it keeps the stderr logger.
+// The returned function flushes the provider.
+func exportLogs(ctx context.Context, stderr *slog.Logger) (*slog.Logger, func()) {
+	logs, err := export.NewLogProvider(ctx)
+	if err != nil {
+		stderr.ErrorContext(ctx, "log setup failed", "class", capacity.ErrorClass(err))
+
+		return stderr, func() {}
+	}
+
+	return collectorLogger(os.Stderr, logs), func() {
+		shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)
+		defer cancel()
+
+		shutdownErr := logs.Shutdown(shutdownCtx)
+		if shutdownErr != nil {
+			stderr.ErrorContext(ctx, "log shutdown failed", "class", capacity.ErrorClass(shutdownErr))
+		}
+	}
 }
 
 // collectorLogger writes JSON lines to stderr and sends each record to the OpenTelemetry log provider.

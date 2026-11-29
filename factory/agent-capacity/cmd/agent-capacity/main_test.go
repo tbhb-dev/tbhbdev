@@ -10,6 +10,8 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -60,6 +62,11 @@ func TestProcess(t *testing.T) {
 	executable, err := os.Executable()
 	require.NoError(t, err)
 
+	sink := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, _ *http.Request) {
+		response.WriteHeader(http.StatusOK)
+	}))
+	t.Cleanup(sink.Close)
+
 	for _, testCase := range []struct {
 		output  string
 		message string
@@ -77,6 +84,7 @@ func TestProcess(t *testing.T) {
 			os.Environ(),
 			processTest+"=1",
 			"OTEL_EXPORTER_OTLP_METRICS_PROTOCOL=unknown",
+			"OTEL_EXPORTER_OTLP_LOGS_ENDPOINT="+sink.URL,
 			"AGENT_CAPACITY_SPOOL_DIR="+t.TempDir(),
 		)
 
