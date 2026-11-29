@@ -18,6 +18,7 @@ WORKSPACE = next(
     for parent in Path(__file__).resolve().parents
     if parent.name == "factory"
 )
+GIT = ["git", "-c", "user.name=t", "-c", "user.email=t@example.com"]
 SHA256SUM = f"""sha256sum() {{
     {shlex.quote(sys.executable)} -I -S -c '
 import hashlib
@@ -579,6 +580,98 @@ def test_ci_prose_skip_list(
             "Prose skip list entry must name an existing Markdown file: removed.md"
             in run.stderr
         )
+
+
+@pytest.fixture
+def format_repo(tmp_path: Path) -> tuple[Path, dict[str, str]]:
+    subprocess.run(["git", "init", "--quiet"], cwd=tmp_path, check=True)
+    (tmp_path / "old.py").write_text("x=1\n")
+    subprocess.run(["git", "add", "--all"], cwd=tmp_path, check=True)
+    subprocess.run([*GIT, "commit", "--quiet", "-m", "base"], cwd=tmp_path, check=True)
+
+    fake_ruff = r"""#!/bin/bash
+[[ $1 == format && $2 == --check ]] || exit 2
+for path in "${@:3}"; do
+    [[ $path == --* ]] && continue
+    printf 'checked %s\n' "$path"
+    ! grep -qF 'x=1' "$path" || exit 1
+done
+"""
+    bin_dir = tmp_path.parent / f"{tmp_path.name}-bin"
+    bin_dir.mkdir()
+    ruff = bin_dir / "ruff"
+    ruff.write_text(fake_ruff)
+    ruff.chmod(0o755)
+    mise = bin_dir / "mise"
+    mise.write_text(
+        '#!/bin/bash\n[[ $1 == exec && $2 == -- ]] || exit 2\nshift 2\nexec "$@"\n'
+    )
+    mise.chmod(0o755)
+    return tmp_path, {**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}"}
+
+
+@pytest.mark.parametrize(
+    ("source", "accepted"),
+    [("x = 1\n", True), ("x=1\n", False)],
+)
+def test_ci_ruff_format_fails_unformatted_python_without_changes(
+    format_repo: tuple[Path, dict[str, str]], source: str, accepted: bool
+) -> None:
+    repo, env = format_repo
+    (repo / "new.py").write_text(source)
+    (repo / "notes.md").write_text("x=1\n")
+    subprocess.run(["git", "add", "--all"], cwd=repo, check=True)
+    subprocess.run(
+        [*GIT, "commit", "--quiet", "-m", "head"],
+        cwd=repo,
+        check=True,
+    )
+    head = subprocess.run(
+        ["git", "rev-parse", "HEAD"],
+        cwd=repo,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+    base = f"{head}^"
+    step = next(
+        step
+        for step in _workflow_steps(_workflow_jobs()["ruff-format"])
+        if "run" in step
+    )
+
+    run = subprocess.run(
+        _shell_command(step),
+        cwd=repo,
+        env={**env, "BASE_SHA": base, "HEAD_SHA": head},
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+
+    assert (run.returncode == 0) == accepted, run.stderr
+    assert run.stdout.splitlines() == ["checked new.py"]
+    status = subprocess.run(
+        ["git", "status", "--porcelain"],
+        cwd=repo,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    assert status.stdout == ""
+
+
+def test_ci_ruff_format_runs_on_pull_requests_and_the_merge_queue() -> None:
+    workflow = _workflow_jobs()
+    job = _mapping(workflow["ruff-format"])
+    assert "if" not in job
+    assert "ruff-format" in _list(_mapping(workflow["conclusion"])["needs"])
+    step = next(step for step in _workflow_steps(job) if "run" in step)
+    env = _mapping(step["env"])
+    assert "github.event.pull_request.base.sha" in str(env["BASE_SHA"])
+    assert "github.event.merge_group.base_sha" in str(env["BASE_SHA"])
+    assert "github.event.merge_group.head_sha" in str(env["HEAD_SHA"])
+    assert "--check" in str(step["run"])
 
 
 def _pre_commit_config() -> dict[object, object]:

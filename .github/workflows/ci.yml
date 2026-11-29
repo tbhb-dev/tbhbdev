@@ -592,6 +592,39 @@ jobs:
         working-directory: lib/rules/ansible/e2e
         run: bazelisk test --config=ci //ansible:all
 
+  ruff-format:
+    name: ruff-format
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - name: Harden the runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c  # v2.23.0
+        with:
+          egress-policy: audit
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up ruff
+        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78  # v5.3.0
+        with:
+          version: 2026.11.12
+
+      # Read-only: this fails a run on an unformatted file and never rewrites one.
+      # It checks the Python files the change touches, as the commit hook does.
+      - name: Check Python formatting
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || inputs.base }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}
+        shell: bash
+        run: |
+          git diff --name-only --diff-filter=d -z "${BASE_SHA:-$HEAD_SHA^}...$HEAD_SHA" \
+            -- '*.py' '*.pyi' ':(exclude)factory/cli/tests/conftest.py' |
+            xargs -0 --no-run-if-empty mise exec -- ruff format --check --force-exclude
+
   conclusion:
     name: conclusion
     if: always()
@@ -602,6 +635,7 @@ jobs:
       - gazelle-current
       - gitleaks
       - prose
+      - ruff-format
       - pr-size
       - agent-capacity
       - event-gateway
