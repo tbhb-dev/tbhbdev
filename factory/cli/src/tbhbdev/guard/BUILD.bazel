@@ -51,3 +51,10 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/run_telemetry:refusals",
     ],
 )
+
+cli_py_library(
+    name = "push_rules",
+    srcs = ["push_rules.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)

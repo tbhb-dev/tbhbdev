@@ -61,8 +61,8 @@ cli_py_test(
     imports = ["../.."],
     deps = [
         "//factory/cli/src/tbhbdev/alpha:pre_push_guard",
-        "//factory/cli/src/tbhbdev/alpha:pre_push_rules",
         "//factory/cli/src/tbhbdev/alpha:preflight_gate",
+        "//factory/cli/src/tbhbdev/guard:push_rules",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
