@@ -47,8 +47,11 @@ func newTbhbWebhook(secret []byte) (*tbhbWebhook, error) {
 		return nil, errTbhbSecret
 	}
 
-	//nolint:exhaustruct_v5 // Serve opens and attaches the store, telemetry and next handler after validating the secret.
-	return &tbhbWebhook{secret: secret}, nil
+	// Serve opens and attaches the store, telemetry and next handler after validating the secret.
+	hook := new(tbhbWebhook)
+	hook.secret = secret
+
+	return hook, nil
 }
 
 // withTbhb puts the tbhb route in front of the other handlers when enabled.
