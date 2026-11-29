@@ -167,7 +167,7 @@ def test_unproven_harness_stop_keeps_rc_and_withholds_auth(
     monkeypatch.setattr(process_group, "stop_started", denied)
     assert host_execution.execute(run, "example") == 7
     assert run.files.path("phase").read_text() == "unknown"
-    assert run.files.path("rc").read_text() == "7\n"
+    assert run.files.path("exit_code").read_text() == "7\n"
     log = run.files.path("log").read_text().splitlines()
     assert log[0] == "unsandboxed full access authorized_by=None"
     assert log[1].startswith("argv: ")

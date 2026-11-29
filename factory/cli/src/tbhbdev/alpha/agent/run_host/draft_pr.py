@@ -40,14 +40,17 @@ def title(subjects: Sequence[str]) -> str:
 
 def body(rc: int, checks: Sequence[str], *, saved: bool) -> str:
     """Describe the fault, checks and review status in that order."""
-    fault = "hit the time limit" if rc == TIME_LIMIT else f"ended with code {rc}"
+    fault = "hit the time limit" if rc == TIME_LIMIT else "ended"
     checked = (
         f"Recorded passing pre-push checks were {', '.join(checks)}."
         if checks
         else "There is no record of a pre-push check."
     )
     save = "The last commit is an automatic save of unfinished work. " if saved else ""
-    return f"The run {fault}.\n\n{checked}\n\n{save}The branch has not passed review."
+    return (
+        f"The run {fault} (exit_code={rc}).\n\n{checked}\n\n"
+        f"{save}The branch has not passed review."
+    )
 
 
 def open_draft(run: Run, workspace: Path, rc: int, publication: str) -> None:

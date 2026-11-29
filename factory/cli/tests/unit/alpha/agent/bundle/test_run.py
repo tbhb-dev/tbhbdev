@@ -96,7 +96,7 @@ def test_removes_the_shipped_cli_only_after_a_result(
     def finish(active: StubRun, _text: str, *, preflight_only: bool = False) -> int:
         del preflight_only
         if finished:
-            active.files.write("rc", "7\n")
+            active.files.write("exit_code", "7\n")
         return 7
 
     monkeypatch.setattr(run.dispatcher.execution, "execute", finish)
@@ -119,7 +119,7 @@ def test_refused_rerun_preserves_the_build_record(
     assert len(started) == 1
 
 
-@pytest.mark.parametrize("marker", ["rc", "pgid"])
+@pytest.mark.parametrize("marker", ["rc", "exit_code", "pgid"])
 def test_refused_owned_rerun_preserves_the_build_record(
     started: list[tuple[argparse.Namespace, bool]],
     capsys: pytest.CaptureFixture[str],

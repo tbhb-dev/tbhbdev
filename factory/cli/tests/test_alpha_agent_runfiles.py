@@ -89,16 +89,18 @@ def test_rc_is_replaced_only_after_complete_flush(
     assert events == ["sync", "replace", "directory-sync"]
 
 
-def test_index_keeps_last_line(tmp_path: Path) -> None:
+@pytest.mark.parametrize("key", ["rc", "exit_code"])
+def test_index_keeps_last_line(tmp_path: Path, key: str) -> None:
     assert runfiles.latest(tmp_path) == {}
     lines: list[dict[str, object]] = [
         {"v": 1, "run": "a", "state": "running", "trace_id": None},
         {"v": 1, "run": "b", "state": "running", "trace_id": None},
-        {"v": 1, "run": "a", "state": "ended", "trace_id": None},
+        {"v": 1, "run": "a", "state": "ended", "trace_id": None, key: 0},
     ]
     for line in lines:
         runfiles.append(tmp_path, line)
-    assert runfiles.latest(tmp_path) == {"a": lines[2], "b": lines[1]}
+    ended = {"v": 1, "run": "a", "state": "ended", "trace_id": None, "exit_code": 0}
+    assert runfiles.latest(tmp_path) == {"a": ended, "b": lines[1]}
     assert [
         json.loads(line) for line in (tmp_path / "index.jsonl").read_text().splitlines()
     ] == lines

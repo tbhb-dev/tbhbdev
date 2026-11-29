@@ -54,7 +54,7 @@ def test_a_second_live_review_of_the_same_commit_is_refused(remote: Remote) -> N
 def test_a_review_may_start_when_the_first_has_ended(remote: Remote) -> None:
     second = recorded_review(remote)
     remote.file(".phase", "finished\n")
-    remote.file(".rc", "0\n")
+    remote.file(".exit_code", "0\n")
     reviews.refuse_live_duplicate(CONFIG, second)
 
 

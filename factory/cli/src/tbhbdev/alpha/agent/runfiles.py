@@ -9,7 +9,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from tbhbdev.alpha.agent.decisions import request
+from tbhbdev.alpha.agent.decisions import request, runfiles_names
 from tbhbdev.alpha.agent.model import NAME, Invalid
 
 if TYPE_CHECKING:
@@ -118,6 +118,9 @@ class RunFiles:
     def path(self, suffix: str) -> Path:
         return self.root / f"{self.name}.{suffix}"
 
+    def exit_code_path(self) -> Path:
+        return exit_code_path(self.root, self.name)
+
     def write(self, suffix: str, text: str) -> None:
         if suffix == "log":
             append_text(self.path(suffix), text)
@@ -134,6 +137,22 @@ class RunFiles:
             os.fsync(out.fileno())
 
 
+def exit_code_path(root: Path, name: str) -> Path:
+    path = root / f"{name}{runfiles_names.EXIT_CODE}"
+    if path.exists(follow_symlinks=False):
+        return path
+    return root / f"{name}{runfiles_names.LEGACY_EXIT_CODE}"
+
+
+def canonical_record(line: dict[str, object]) -> dict[str, object]:
+    """Read the legacy exit code while preserving an explicit new value."""
+    legacy_key = runfiles_names.LEGACY_EXIT_CODE.removeprefix(".")
+    if legacy_key in line:
+        line = line.copy()
+        line.setdefault("exit_code", line.pop(legacy_key))
+    return line
+
+
 def append(root: Path, line: dict[str, object]) -> None:
     """Open the index only after acquiring its stable lock."""
     with locked(root / INDEX_LOCK):
@@ -148,7 +167,7 @@ def latest(root: Path) -> dict[str, dict[str, object]]:
         if path.exists():
             for text in path.read_text().splitlines():
                 line = json.loads(text)
-                result[line["run"]] = line
+                result[line["run"]] = canonical_record(line)
     return result
 
 

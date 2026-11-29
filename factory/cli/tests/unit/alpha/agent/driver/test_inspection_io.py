@@ -52,7 +52,7 @@ def test_timed_out_log_reads_the_run_log_without_git(
 ) -> None:
     options = ["--unsandboxed", "o/r#1"] if unsandboxed else []
     assert launch(remote, *options) == 0
-    remote.file(".rc", "124\n")
+    remote.file(".exit_code", "124\n")
     remote.file(".log", "harness exited 124\n")
     remote.file(".out.final", "partial answer\n")
     capsys.readouterr()

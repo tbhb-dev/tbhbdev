@@ -68,7 +68,7 @@ def finish(
             except OSError:
                 process_group.unknown(run.files)
             finally:
-                run.files.write("rc", f"{rc}\n")
+                run.files.write("exit_code", f"{rc}\n")
     with suppress(Exception), ExitStack() as publication:
         publication.callback(run.files.write, "log", "fault publication failed\n")
         rescue.on_fault(run, prepared, rc)
@@ -104,7 +104,7 @@ def audit_summary(run: Run, prepared: Prepared | None, rc: int) -> None:
                 ).hexdigest()
     run.files.write(
         "audit.json",
-        json.dumps({"rc": rc, "files": files}) + "\n",
+        json.dumps({"exit_code": rc, "files": files}) + "\n",
     )
 
 
