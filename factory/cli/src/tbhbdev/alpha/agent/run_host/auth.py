@@ -10,6 +10,7 @@ lazy import subprocess  # nosec B404
 from tbhbdev.alpha.agent import credentials, process_group, runfiles
 from tbhbdev.alpha.agent.model import Harness
 from tbhbdev.alpha.agent.run_host.paths import planned_paths
+from tbhbdev.session_archive import keep
 
 if TYPE_CHECKING:
     from tbhbdev.alpha.agent.run_host.state import Prepared, Run
@@ -44,6 +45,12 @@ def finish_auth(run: Run, prepared: Prepared | None) -> str | None:
         if reason is not None:
             recovered = recover_auth(run, destination)
             reason = f"{reason.rstrip()}; recovery: {recovered}\n"
+    kept = runfiles.state_home(run.home) / "tbhbdev" / "sessions" / "kept"
+    try:
+        keep.keep_rollouts(Path(paths.codex_home), kept / run.files.name / "codex")
+    except OSError as error:
+        run.files.write("log", f"codex rollout copy failed: {type(error).__name__}\n")
+        return reason
     with suppress(FileNotFoundError):
         shutil.rmtree(paths.codex_home)
     return reason

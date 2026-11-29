@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("//factory/cli/tests:pytest.bzl", "cli_py_test")
+
+package(default_testonly = True)
+
+filegroup(
+    name = "package_files",
+    testonly = False,
+    srcs = glob(["*.py"]),
+    visibility = ["//factory/cli/tests:__pkg__"],
+)
+
+cli_py_test(
+    name = "test_keep",
+    srcs = ["test_keep.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/session_archive:keep",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
