@@ -27,10 +27,10 @@ from unit.identity.identity_fixtures import (
     turn,
 )
 
-from tbhbdev.alpha import repo as git_repo
 from tbhbdev.identity import records, sessions, storage
 from tbhbdev.identity.claude import commands as claude_commands
 from tbhbdev.identity.codex import rollout as codex_rollout
+from tbhbdev.repo import location as git_repo
 
 
 def test_read_hash_vectors_from_json() -> None:

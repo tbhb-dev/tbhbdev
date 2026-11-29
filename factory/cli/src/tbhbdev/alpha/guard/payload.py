@@ -5,7 +5,7 @@
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from tbhbdev.alpha.repo import Json
+    from tbhbdev.repo.location import Json
 
 
 def command_of(data: Json) -> tuple[str, bool]:

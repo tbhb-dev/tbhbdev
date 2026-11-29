@@ -87,6 +87,7 @@ ansible_syntax_check_test(
         "playbooks/o11y.yml",
         "playbooks/ops-tbhbdev.yml",
         "playbooks/runner-pool.yml",
+        "playbooks/temporal-worker.yml",
         "playbooks/ssh-keys.yml",
         "playbooks/ssh-keys-proof.yml",
         "playbooks/windows-accounts.yml",

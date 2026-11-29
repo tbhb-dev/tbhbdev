@@ -150,11 +150,11 @@ def test_timed_out_run_kills_bazel_and_removes_its_output_base(
     [
         ("pidfile changed", "server changed"),
         ("pid reused", "server changed"),
-        ("exited", "rc=0"),
-        ("disappeared", "rc=0"),
+        ("exited", "exit_code=0"),
+        ("disappeared", "exit_code=0"),
         ("denied", "permission denied"),
         ("running", "server alive"),
-        ("reused while opening", "rc=0"),
+        ("reused while opening", "exit_code=0"),
     ],
 )
 def test_stop_bazel_validates_the_process_and_bounds_the_wait(
@@ -315,7 +315,7 @@ def test_shutdown_kills_a_child_that_ignores_terminate_after_the_grace(
         monkeypatch.setattr(bazel_servers, "listing", constant(rows))
         found = bazel_servers.find(tmp_path)[base.resolve()]
         begin = time.monotonic()
-        assert bazel_servers.stop_tree(base, found, GRACE) == ("rc=0", 1)
+        assert bazel_servers.stop_tree(base, found, GRACE) == ("exit_code=0", 1)
         assert time.monotonic() - begin >= GRACE
         assert wait_gone(child)
     finally:
@@ -339,7 +339,7 @@ def test_shutdown_leaves_a_process_with_a_reused_pid_alone(tmp_path: Path) -> No
                 started=started,
                 below=((other.pid, "an earlier start"),),
             )
-            assert bazel_servers.stop_tree(base, server, GRACE) == ("rc=0", 0)
+            assert bazel_servers.stop_tree(base, server, GRACE) == ("exit_code=0", 0)
             assert proc.wait(timeout=5) == -signal.SIGKILL
             assert other.poll() is None
         finally:
@@ -369,7 +369,7 @@ def test_shutdown_skips_a_child_reused_before_signal_on_macos(
 
     monkeypatch.setattr(process_group, "leader_start", leader_start)
     monkeypatch.setattr(os, "kill", kill)
-    assert bazel_servers.stop_tree(base, server, GRACE) == ("rc=0", 1)
+    assert bazel_servers.stop_tree(base, server, GRACE) == ("exit_code=0", 1)
     assert killed == [(17, signal.SIGKILL)]
 
 
@@ -386,7 +386,10 @@ def test_shutdown_signals_nothing_when_the_server_already_exited(
                 2**22 + 1, belongs=True, started="start", below=below
             )
             server_row(base, tmp_path, gone_server.pid, 1, 1)
-            assert bazel_servers.stop_tree(base, gone_server, GRACE) == ("rc=0", 0)
+            assert bazel_servers.stop_tree(base, gone_server, GRACE) == (
+                "exit_code=0",
+                0,
+            )
             assert other.poll() is None
         finally:
             other.kill()

@@ -27,7 +27,7 @@ umask 022
 ops_id=24369
 sudoers_line='ops ALL=(ALL:ALL) NOPASSWD: ALL'
 # The version the plan names for a uv-managed Python on a host with no system one.
-python_version=3.13
+python_version=3.14
 root=${OPS_FIRST_RUN_ROOT:-}
 marker=$root/tmp/.com.apple.dt.CommandLineTools.installondemand.in-progress
 home=$root/Users/ops

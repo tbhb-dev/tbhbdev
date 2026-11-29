@@ -66,7 +66,7 @@ def test_clean_refuses_unpushed_build_worktree(
         "unpublished change",
     )
     commit = git_in(tree, "rev-parse", "HEAD")
-    remote.file(".rc", "0")
+    remote.file(".exit_code", "0")
     remote.file(".out.final", "unread output\n")
     path = metadata.metadata_path("sample")
     before = path.read_bytes()
@@ -95,7 +95,7 @@ def test_unsandboxed_force_clean_of_an_ended_run_only_moves_to_trash(
 ) -> None:
     assert launch(remote, "--account", "ops", "--unsandboxed", "o/r#1") == 0
     remote.configure(session=False)
-    remote.file(".rc", "0")
+    remote.file(".exit_code", "0")
     before = {tool: remote.records(tool) for tool in ("ssh", "git", "tmux")}
     capsys.readouterr()
     assert command("clean", "--force") == 0
@@ -130,7 +130,7 @@ def test_clean_running(remote: Remote, capsys: pytest.CaptureFixture[str]) -> No
 def test_clean(remote: Remote) -> None:
     assert launch(remote) == 0
     remote.configure(session=False)
-    remote.file(".rc", "0")
+    remote.file(".exit_code", "0")
     assert command("clean", "--force") == 0
     assert not (remote.local / "tbhbdev/agent-runs/sample.json").exists()
     assert list((remote.local / "tbhbdev/agent-runs/trash").glob("*/sample.json"))
@@ -160,7 +160,7 @@ def finish_run_files(remote: Remote) -> None:
     for suffix in runfiles_names.SUFFIXES:
         if suffix == runfiles_names.CLI:
             (remote.state / f"sample{suffix}").mkdir()
-        elif suffix not in {".owner", ".rc.fallback"}:
+        elif suffix not in {".owner", ".exit_code.fallback"}:
             remote.file(suffix, "finished" if suffix == ".phase" else "0")
 
 
@@ -195,7 +195,7 @@ def test_clean_moves_every_run_file_with_one_utc_stamp(
     assert sorted(p.name for p in trash.iterdir() if p.name != "worktree") == sorted(
         "sample" + suffix
         for suffix in runfiles_names.SUFFIXES
-        if suffix != ".rc.fallback"
+        if suffix != ".exit_code.fallback"
     )
     assert all(
         p.read_text() == ("finished" if p.suffix == ".phase" else "0")
@@ -210,10 +210,10 @@ def test_cleaned_run_archives_late_files(
 ) -> None:
     assert launch(remote) == 0
     remote.configure(session=False)
-    remote.file(".rc", "0\n")
+    remote.file(".exit_code", "0\n")
     with runfiles.locked(remote.state / "sample.run.lock"):
         assert command("clean", "--force") == 1
-        assert (remote.state / "sample.rc").is_file()
+        assert (remote.state / "sample.exit_code").is_file()
     assert command("clean", "--force") == 0
     assert not metadata.metadata_path("sample").exists()
     assert not list(remote.state.glob("sample.*"))
@@ -245,7 +245,7 @@ def test_clean_without_remote_clone(remote: Remote, finished: bool) -> None:
     clone = remote.root / "home/Code/github.com/example-org/example-repo"
     clone.rename(remote.root / "saved-clone")
     if finished:
-        remote.file(".rc", "0")
+        remote.file(".exit_code", "0")
     assert command("clean", "--force") == 0
     assert not metadata.metadata_path("sample").exists()
     assert remote.records("git") == []
@@ -260,7 +260,7 @@ def test_clean_allows_name_reuse(remote: Remote, *, ownerless: bool) -> None:
         (remote.state / "sample.owner").unlink()
         remote.configure(branch=False)
     else:
-        remote.file(".rc", "0\n")
+        remote.file(".exit_code", "0\n")
     for suffix in (".branch", ".pr", ".head"):
         remote.file(suffix, "previous run\n")
     options = () if ownerless else ("--force",)
@@ -317,7 +317,7 @@ def test_lost_clean_reply_cannot_clean_new_owner(
 ) -> None:
     assert launch(remote) == 0
     remote.configure(session=False)
-    remote.file(".rc", "0\n")
+    remote.file(".exit_code", "0\n")
     original = transport.shell
 
     def lose(
@@ -331,7 +331,7 @@ def test_lost_clean_reply_cannot_clean_new_owner(
         result = original(config, host, script, stdin, timeout=timeout)
         if 'trash="$d/trash/' in script:
             remote.file(".owner", "new-owner\n")
-            remote.file(".rc", "0\n")
+            remote.file(".exit_code", "0\n")
             message = "lost clean reply"
             raise transport.TransportError(message)
         return result
@@ -355,7 +355,7 @@ def test_clean_retry_after_rc_was_trashed(
 ) -> None:
     assert launch(remote) == 0
     remote.configure(session=False)
-    remote.file(".rc", "0\n")
+    remote.file(".exit_code", "0\n")
     path = metadata.metadata_path("sample")
     before = path.read_bytes()
     original = transport.shell
@@ -369,7 +369,7 @@ def test_clean_retry_after_rc_was_trashed(
         timeout: float = 30,
     ) -> str:
         if 'trash="$d/trash/' in script:
-            (remote.state / "sample.rc").rename(remote.root / "saved-rc")
+            (remote.state / "sample.exit_code").rename(remote.root / "saved-rc")
             message = "failed before owner move"
             raise transport.TransportError(message)
         return original(config, host, script, stdin, timeout=timeout)
@@ -398,7 +398,7 @@ def test_unsandboxed_force_clean_refuses_live_session(
 def _local_run(home: Path, *, worktree: bool) -> tuple[runfiles.RunFiles, Path]:
     files = runfiles.RunFiles(metadata.directory(), "sample")
     files.write("request.json", json.dumps(request.to_dict(BUILD)))
-    files.write("rc", "0\n")
+    files.write("exit_code", "0\n")
     clone = home / "Code" / "github.com" / "example-org" / "example-repo"
     tree = clone / ".worktrees" / "agent-sample"
     if worktree:
@@ -435,7 +435,7 @@ def test_local_clean_archives_the_shipped_build(
     (folder / "example.txt").write_text("example build")
 
     if running:
-        files.path("rc").unlink()
+        files.path("exit_code").unlink()
         with runfiles.locked(files.path("run.lock")):
             assert command("clean") == 1
         assert "run is running; clean refused" in capsys.readouterr().err

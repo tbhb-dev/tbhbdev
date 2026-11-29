@@ -15,13 +15,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from tbhbdev import userconfig
-from tbhbdev.alpha.agent import (
-    bazel_servers,
-    process_group,
-    push,
-    runfiles,
-    settings,
-)
+from tbhbdev.alpha.agent import bazel_servers, process_group, push, runfiles, settings
 from tbhbdev.alpha.agent.decisions import run_state, runfiles_names
 from tbhbdev.alpha.agent.model import DEFAULT_BAZEL_BASE_MIN_AGE_DAYS, NAME, Invalid
 from tbhbdev.alpha.agent.run_host import bazel_cache
@@ -31,8 +25,9 @@ if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
 DISK_ALERT, END_RC, END_REASON = 90, 137, "process gone"
-MIN_AGE, _MIN_WORKTREE_PARTS = 2 * 3600, 4
+MIN_AGE, _MIN_WORKTREE_PARTS, _MIRROR_PARTS = 2 * 3600, 4, 6
 RUN_FILES_RETENTION = 7 * 24 * 3600
+_CHECKOUT_DIRS = ("Code", ".worktrees")
 
 
 @dataclass(frozen=True)
@@ -113,12 +108,12 @@ class _Sweeper:
         if self.dry_run:
             return now
         f = runfiles.RunFiles(self.runs_dir, name)
-        rc = int(raw.strip()) if (raw := _read_opt(f.path("rc"))) else END_RC
+        rc = int(raw.strip()) if (raw := _read_opt(f.exit_code_path())) else END_RC
         f.write("log", f"sweep: marked ended ({END_REASON})\n")
         f.write("phase", "ended")
-        f.write("rc", f"{rc}\n")
+        f.write("exit_code", f"{rc}\n")
         if entry is not None:
-            end = {"state": "ended", "ended": now, "rc": rc}
+            end = {"state": "ended", "ended": now, "exit_code": rc}
             runfiles.append(self.runs_dir, {**entry, **end, "end_reason": END_REASON})
         return now
 
@@ -137,7 +132,9 @@ class _Sweeper:
                 return
             ph = (_read_opt(d / f"{name}.phase") or "").strip()
             idx = bool(entry and entry.get("state") == "running")
-            mid = ph not in {"", "ended", "unknown"} and not _read_opt(d / f"{name}.rc")
+            mid = ph not in {"", "ended", "unknown"} and not _read_opt(
+                runfiles.exit_code_path(d, name)
+            )
             if idx or ph == "running" or mid:
                 ended_at = self._mark_ended(name, entry)
             self.ended_runs[name] = EndedRun(wt, ended_at)
@@ -149,7 +146,7 @@ class _Sweeper:
         if not self._owned_runs_dir():
             return {}
         raw = _read_opt(self.runs_dir / runfiles.INDEX, 64 << 20) or ""
-        return {str(d["run"]): d for d in map(json.loads, raw.splitlines())}
+        return runfiles.index_entries(raw)
 
     def _owned_runs_dir(self) -> bool:
         try:
@@ -166,14 +163,20 @@ class _Sweeper:
         index = self._index()
         names = {n for n in index if NAME.fullmatch(n)}
         for e in self.runs_dir.iterdir():
-            for s in (".phase", ".pgid", ".run.lock", ".rc"):
+            for s in (
+                ".phase",
+                ".pgid",
+                ".run.lock",
+                runfiles_names.EXIT_CODE,
+                runfiles_names.LEGACY_EXIT_CODE,
+            ):
                 if e.name.endswith(s) and NAME.fullmatch(k := e.name.removesuffix(s)):
                     names.add(k)
         for name in sorted(names):
             self._inspect_one(name, index.get(name))
 
     def _stop(self, base: Path, srv: bazel_servers.Server) -> bool:
-        if self.dry_run or (out := bazel_servers.stop(base, srv)) == "rc=0":
+        if self.dry_run or (out := bazel_servers.stop(base, srv)) == "exit_code=0":
             self._say("stop bazel server", f"{srv.pid} ({base})")
             self.servers += 1
             return True
@@ -228,12 +231,8 @@ class _Sweeper:
             try:
                 if self.dry_run:
                     live = res not in stopped and bazel_cache.server_alive(base)
-                    status = bazel_cache.owned_base(self.home, base)
-                    ok = (
-                        not live
-                        and status is not None
-                        and bazel_cache.old_enough(status)
-                    )
+                    st = bazel_cache.owned_base(self.home, base)
+                    ok = not live and st is not None and bazel_cache.old_enough(st)
                 else:
                     ok = bazel_cache.remove_unused_base(self.home, base)
                 if ok:
@@ -242,36 +241,33 @@ class _Sweeper:
             except OSError as exc:
                 self._err(f"remove bazel output {base}", exc)
 
-    def _prune_run_files(self, name: str, run: EndedRun, cutoff: float) -> None:
-        if run.ended is None or run.ended >= cutoff:
-            return
-        if run.worktree is not None and _lstat_ok(run.worktree) is not None:
-            return
-        if _lstat_ok(self.runs_dir / f"{name}{runfiles_names.KEEP}") is not None:
-            return
-        if not any(
-            (self.runs_dir / f"{name}{suffix}").exists(follow_symlinks=False)
-            for suffix in ("", *runfiles_names.SUFFIXES)
-        ):
-            return
-        self._say("remove run files", name)
-        if not self.dry_run:
-            _remove_run_records(self.runs_dir, name)
-
     def prune_run_files(self) -> None:
         cutoff = time.time() - RUN_FILES_RETENTION
         for name, run in self.ended_runs.items():
-            self._prune_run_files(name, run, cutoff)
+            if run.ended is None or run.ended >= cutoff:
+                continue
+            if run.worktree is not None and _lstat_ok(run.worktree) is not None:
+                continue
+            if _lstat_ok(self.runs_dir / f"{name}{runfiles_names.KEEP}") is not None:
+                continue
+            if not any(
+                (self.runs_dir / f"{name}{s}").exists(follow_symlinks=False)
+                for s in ("", *runfiles_names.SUFFIXES)
+            ):
+                continue
+            self._say("remove run files", name)
+            if not self.dry_run:
+                _remove_run_records(self.runs_dir, name)
 
 
-_FETCH = ("fetch", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules")
+_COMMON = ("rev-parse", "--path-format=absolute", "--git-common-dir")
 _GIT_OPTS = [x for v in GIT_OVERRIDES for x in ("-c", v)]
 _GIT_ENV = dict.fromkeys(("GIT_NO_REPLACE_OBJECTS", "GIT_NO_LAZY_FETCH"), "1")
 _GIT_ENV |= dict.fromkeys(("GIT_ASKPASS", "SSH_ASKPASS"), "/bin/false")
 
 
 def _git(wt: Path, *args: str) -> str:
-    net = args[0] in {"fetch", "ls-remote"}
+    net = args[0] == "fetch"
     flag = "http.followRedirects=false" if net else "protocol.allow=never"
     out = push.history_git(wt, *_GIT_OPTS, "-c", flag, *args, extra_env=_GIT_ENV)
     return out.strip()
@@ -293,10 +289,7 @@ def _checkout_anchor(home: Path, runs_dir: Path, wt: Path) -> Path | None:
     for b in dict.fromkeys((home, home.resolve())):
         if wt.is_relative_to(b):
             p = wt.relative_to(b).parts
-            if len(p) >= _MIN_WORKTREE_PARTS and (p[0], p[-2]) == (
-                "Code",
-                ".worktrees",
-            ):
+            if len(p) >= _MIN_WORKTREE_PARTS and (p[0], p[-2]) == _CHECKOUT_DIRS:
                 return b
     for b in dict.fromkeys((runs_dir, runs_dir.resolve())):
         if wt.is_relative_to(b) and wt != b:
@@ -316,30 +309,46 @@ def _eligible_anchor(
     return anchor
 
 
-def _commit_on_remote(wt: Path, head: str, *, dry_run: bool) -> bool:
+def _mirror_contains(anchor: Path, runs_dir: Path, wt: Path, head: str) -> bool:
+    p = wt.relative_to(anchor).parts
+    if len(p) != _MIRROR_PARTS or (p[0], p[-2]) != _CHECKOUT_DIRS:
+        return False
+    mirrors = runs_dir.parent / "agent-mirrors"
+    mirror = mirrors / p[1].lower() / p[2] / f"{p[3]}.git"
+    if (opened := bazel_cache.open_owned_dir(mirrors, mirror)) is None:
+        return False
+    os.close(opened[0])
+    q = ("for-each-ref", "--contains", head, "--count=1", "--format=%(refname)")
+    with suppress(subprocess.SubprocessError, OSError):
+        return bool(_git(mirror, "--git-dir", str(mirror), *q, "refs/heads"))
+    return False
+
+
+def _commit_on_remote(anchor: Path, runs: Path, name: str, wt: Path, head: str) -> bool:
+    if _mirror_contains(anchor, runs, wt, head):
+        return True
+    if (rec := runfiles.read_published_head(runs, name)) is not None:
+        if head == rec:
+            return True
+        with suppress(subprocess.SubprocessError, OSError):
+            _git(wt, "merge-base", "--is-ancestor", head, rec)
+            return True
     remote = _git(wt, "remote", "get-url", "--push", "origin")
-    if dry_run:
-        out = _git(wt, "ls-remote", "--heads", "--end-of-options", remote)
-        tips = sorted({ln.split("\t", 1)[0] for ln in out.splitlines() if "\t" in ln})
-        rev = ("rev-list", "--ignore-missing", "-n", "1", f"--ancestry-path={head}")
-        return head in tips or (
-            bool(tips) and bool(_git(wt, *rev, f"^{head}", *tips, "--"))
-        )
-    refspec = "+refs/heads/*:refs/remotes/origin/*"
-    _git(wt, *_FETCH, "--prune", "--end-of-options", remote, refspec)
-    q = ("for-each-ref", "--contains", head, "--format=%(refname)")
-    return bool(_git(wt, *q, "refs/remotes/origin"))
+    obj = Path(_git(wt, *_COMMON)) / "objects"
+    return push.remote_contains(obj, remote, head, _git)
 
 
-def _checkout_state(wt: Path, *, dry_run: bool) -> str:
+def _checkout_state(wt: Path, anchor: Path, runs_dir: Path, name: str) -> str:
     try:
         head = _git(wt, "rev-parse", "--verify", "HEAD^{commit}")
         st = ("status", "--porcelain", "--untracked-files=normal", "--ignored=no")
         if _git(wt, *st) or _git(wt, "stash", "list"):
             return "unpushed"
-        return "remove" if _commit_on_remote(wt, head, dry_run=dry_run) else "unpushed"
+        if _commit_on_remote(anchor, runs_dir, name, wt, head):
+            return "remove"
     except subprocess.SubprocessError, OSError:
         return "other"
+    return "unpushed"
 
 
 def _remove_run_records(runs_dir: Path, name: str) -> None:
@@ -368,8 +377,7 @@ def _remove_checkout(anchor: Path, wt: Path, runs_dir: Path, name: str) -> bool:
     common: Path | None = None
     if (dot := wt / ".git").is_file() and not dot.is_symlink():
         with suppress(subprocess.SubprocessError, OSError):
-            q = ("rev-parse", "--path-format=absolute", "--git-common-dir")
-            common = Path(_git(wt, *q))
+            common = Path(_git(wt, *_COMMON))
     if not bazel_cache.remove_owned_dir(anchor, wt):
         return False
     if common is not None:
@@ -407,7 +415,7 @@ def sweep_checkouts(
         if anchor is None or run.ended is None or run.ended >= cutoff:
             other += 1
             continue
-        state = _checkout_state(wt, dry_run=dry_run)
+        state = _checkout_state(wt, anchor, runs_dir, name)
         if state == "unpushed":
             unpushed += 1
             print(f"{prefix}keep checkout {name} (unpushed work)")

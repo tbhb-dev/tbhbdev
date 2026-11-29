@@ -14,7 +14,7 @@ from tbhbdev.alpha import version_check
 from tbhbdev.alpha.agent import transport
 from tbhbdev.alpha.agent.decisions import remote_host, remote_shell
 from tbhbdev.alpha.agent.driver.decisions.hosts import select_host
-from tbhbdev.alpha.agent.driver.decisions.launch import check_retry, same_version
+from tbhbdev.alpha.agent.launch.decisions.launch import check_retry, same_version
 from tbhbdev.alpha.agent.model import Invalid
 from tbhbdev.install import cli_build
 

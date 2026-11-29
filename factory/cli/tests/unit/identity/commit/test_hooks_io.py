@@ -63,13 +63,13 @@ from unit.identity.identity_fixtures import (
     write_transcript,
 )
 
-from tbhbdev.alpha import repo as git_repo
 from tbhbdev.identity import dispatcher, records, sessions, storage
 from tbhbdev.identity import trailers as identity_trailers
 from tbhbdev.identity.claude import ancestry as claude_ancestry
 from tbhbdev.identity.commit import grammar as commit_grammar
 from tbhbdev.identity.commit import hooks as commit_hooks
 from tbhbdev.identity.commit import policy as commit_policy
+from tbhbdev.repo import location as git_repo
 
 
 def test_foreign_root_session_supplies_the_commit_trailer_model(

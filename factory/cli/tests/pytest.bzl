@@ -16,6 +16,7 @@ _IMPORTED_TESTS = [
     "test_alpha_agent_settings",
     "test_alpha_close",
     "test_alpha_pre_push_guard",
+    "test_alpha_repo_bootstrap",
     "test_review_doc",
 ]
 
@@ -39,11 +40,9 @@ _IO_TESTS = [
     "test_alpha_opened",
     "test_alpha_pre_push_guard",
     "test_alpha_pre_push_guard_agent",
-    "test_alpha_repo",
     "test_alpha_repo_token",
     "test_alpha_run_stop_hook",
     "test_alpha_secret_scan",
-    "test_alpha_size_gate",
     "test_alpha_verify_range",
     "test_cli",
     "test_conftest",
@@ -53,6 +52,7 @@ _IO_TESTS = [
     "test_host",
     "test_secret",
     "test_secrets",
+    "test_secrets_token",
     "test_telemetry",
 ]
 

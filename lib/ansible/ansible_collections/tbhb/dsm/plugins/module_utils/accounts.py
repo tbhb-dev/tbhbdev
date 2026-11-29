@@ -8,8 +8,6 @@ Source for both calls: the community N4S4/synology-api wrapper, core_group.py
 API versions are unverified: the wrapper reads them from the NAS at runtime.
 """
 
-from __future__ import annotations
-
 
 def list_groups(client):
     """Return the local groups as a list of ``{name, gid, description}`` dicts."""

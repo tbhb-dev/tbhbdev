@@ -22,6 +22,7 @@ filegroup(
         "//lib/ansible:repo_files",
         "//lib/design:repo_files",
         "//lib/renovate-config:repo_files",
+        "//lib/semconv:repo_files",
         "//lib/telemetry:repo_files",
     ],
     visibility = ["//:__pkg__"],

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import os
 import shutil
 from collections import deque
 from contextlib import contextmanager
@@ -57,6 +58,13 @@ def pinned_check_tools(
 
 def check_tool_path(executables: Mapping[str, str], path: str) -> str:
     return tool_pins.check_tool_path(executables, path)
+
+
+def harness_path(
+    account: str, shipped: tuple[str, ...], pinned: Mapping[str, str]
+) -> str:
+    inherited = ":".join((os.environ.get("PATH", os.defpath), account))
+    return ":".join((*shipped, check_tool_path(pinned, inherited)))
 
 
 def require_check_tools(workspace: Path, env: Mapping[str, str] | None) -> None:

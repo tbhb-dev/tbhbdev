@@ -54,11 +54,15 @@ while IFS= read -r report; do
 done <"$temp/reports"
 
 cd factory/cli
+# A cached test result can come from a commit that still had a module this
+# commit deleted. Its raw data names the module, and coverage.py fails with
+# "No source for code" on it. --ignore-errors drops such files from the reports.
+# The diff below still fails on any source file with no measured data.
 export COVERAGE_FILE="$temp/.coverage"
 "$coverage" combine "$temp"
-"$coverage" json --fail-under=0 --include='src/tbhbdev/*' -o "$temp/report.json"
+"$coverage" json --ignore-errors --fail-under=0 --include='src/tbhbdev/*' -o "$temp/report.json"
 find src/tbhbdev -type f -name '*.py' | LC_ALL=C sort >"$temp/source"
 jq -r '.files | keys[]' "$temp/report.json" | LC_ALL=C sort >"$temp/measured"
 diff -u "$temp/source" "$temp/measured"
-"$coverage" lcov --fail-under=0 --include='src/tbhbdev/*' -o "$logs/factory/cli/coverage.lcov"
-"$coverage" report --fail-under=100 --include='src/tbhbdev/*'
+"$coverage" lcov --ignore-errors --fail-under=0 --include='src/tbhbdev/*' -o "$logs/factory/cli/coverage.lcov"
+"$coverage" report --ignore-errors --fail-under=100 --include='src/tbhbdev/*'

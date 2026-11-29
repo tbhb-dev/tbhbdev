@@ -9,12 +9,12 @@ from hashlib import sha256
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, Protocol, cast
 
-from tbhbdev.alpha.pull_request import frontmatter
-from tbhbdev.alpha.pull_request import prose as pr_prose
-from tbhbdev.alpha.pull_request import tools as pr_tools
 from tbhbdev.content_review import check_review
 from tbhbdev.identity import trailers as identity_trailers
 from tbhbdev.identity.commit import grammar as identity_commit_grammar
+from tbhbdev.pull_request import frontmatter
+from tbhbdev.pull_request import prose as pr_prose
+from tbhbdev.pull_request import tools as pr_tools
 from tbhbdev.review import review_inline
 
 if TYPE_CHECKING:

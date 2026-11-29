@@ -6,10 +6,10 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from tbhbdev.alpha.gh_shim import bin_dir
-from tbhbdev.alpha.repo import hook_cwd, in_tbhb_dev, read_hook_stdin
 from tbhbdev.install.git.hooks import install_git_hooks
 from tbhbdev.install.model import PROG
 from tbhbdev.install.scripts import path_export
+from tbhbdev.repo.location import hook_cwd, in_tbhb_dev, read_hook_stdin
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

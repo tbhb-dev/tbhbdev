@@ -56,7 +56,7 @@ def shutdown_bazel(
             and (status := bazel_cache.owned_base(run.home, path)) is not None
         ):
             identity = (status.st_dev, status.st_ino)
-        result, count = "rc=0", 0
+        result, count = "exit_code=0", 0
         if server is not None:
             result, count = bazel_servers.stop_tree(
                 path, server, run.settings.kill_grace_seconds

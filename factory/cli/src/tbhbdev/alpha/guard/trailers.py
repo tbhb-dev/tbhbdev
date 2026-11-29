@@ -9,7 +9,7 @@ from tbhbdev.alpha.guard.git_command import subcommand
 from tbhbdev.alpha.guard.shell_commands import program_of, simple_commands
 
 if TYPE_CHECKING:
-    from tbhbdev.alpha.repo import Json
+    from tbhbdev.repo.location import Json
 
 
 TRAILER = re.compile(r"(?i)(signed-off-by|co-authored-by)\s*:")

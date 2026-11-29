@@ -4,7 +4,7 @@ import dataclasses
 import stat
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import cast
+from typing import TYPE_CHECKING, cast
 lazy import subprocess
 lazy from collections.abc import Callable
 
@@ -34,6 +34,9 @@ from tbhbdev.alpha.agent.run_host import preflight as host_preflight
 from tbhbdev.alpha.agent.run_host import workspace as host_workspace
 
 __all__ = ["pytestmark"]
+
+if TYPE_CHECKING:
+    from tbhbdev.alpha.agent.run_host.state import Prepared, Run
 
 pytestmark = HOST_FIXTURES
 
@@ -167,7 +170,7 @@ def test_unproven_harness_stop_keeps_rc_and_withholds_auth(
     monkeypatch.setattr(process_group, "stop_started", denied)
     assert host_execution.execute(run, "example") == 7
     assert run.files.path("phase").read_text() == "unknown"
-    assert run.files.path("rc").read_text() == "7\n"
+    assert run.files.path("exit_code").read_text() == "7\n"
     log = run.files.path("log").read_text().splitlines()
     assert log[0] == "unsandboxed full access authorized_by=None"
     assert log[1].startswith("argv: ")
@@ -197,3 +200,41 @@ def test_finish_removes_private_state_codex_home(
     monkeypatch.setattr(credentials, "auth_write_back", write_back)
     assert host_completion.finish(run, prepared, None, 0) == int(failure)
     assert directory.exists() is failure
+
+
+def prepare_with_rollout(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> tuple[Run, Prepared, Path]:
+    run = make_run(tmp_path)
+    workspace = runfiles.private_dir(run.home / "worktree")
+    monkeypatch.setattr(worktree_checkout, "create", constant(workspace))
+    monkeypatch.setattr(push, "head", constant("a" * 40))
+    monkeypatch.setattr(credentials, "auth_write_back", constant(None))
+    prepared = host_workspace.prepare_workspace(run)
+    rollout = Path(prepared.paths.codex_home) / "sessions" / "rollout-a.jsonl"
+    rollout.parent.mkdir()
+    rollout.write_text("rollout\n")
+    return run, prepared, tmp_path / "state" / "tbhbdev" / "sessions" / "kept"
+
+
+def test_finish_keeps_the_rollout_before_removing_codex_home(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run, prepared, kept = prepare_with_rollout(tmp_path, monkeypatch)
+    assert host_completion.finish(run, prepared, None, 0) == 0
+    copy = kept / run.files.name / "codex" / "rollout-a.jsonl"
+    assert copy.read_text() == "rollout\n"
+    assert not Path(prepared.paths.codex_home).exists()
+
+
+@pytest.mark.parametrize("rc", [0, 3])
+def test_failed_keep_retains_codex_home_and_the_exit_status(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, rc: int
+) -> None:
+    run, prepared, kept = prepare_with_rollout(tmp_path, monkeypatch)
+    kept.parent.mkdir(parents=True, exist_ok=True)
+    kept.write_text("not a directory\n")
+    assert host_completion.finish(run, prepared, None, rc) == rc
+    assert (Path(prepared.paths.codex_home) / "sessions" / "rollout-a.jsonl").exists()
+    log = run.files.path("log").read_text()
+    assert "codex rollout copy failed: NotADirectoryError" in log

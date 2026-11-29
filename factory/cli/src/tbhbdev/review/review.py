@@ -12,14 +12,14 @@ from typing import cast
 import yaml
 from jsonschema import Draft202012Validator
 
-from tbhbdev.alpha.pull_request import attribution as pr_attribution
-from tbhbdev.alpha.pull_request import body as pr_body
-from tbhbdev.alpha.pull_request import frontmatter
-from tbhbdev.alpha.pull_request import github as pr_github
-from tbhbdev.alpha.pull_request import prose as pr_prose
-from tbhbdev.alpha.pull_request import repository as pr_repository
-from tbhbdev.alpha.pull_request import tools as pr_tools
 from tbhbdev.content_review import check_review
+from tbhbdev.pull_request import attribution as pr_attribution
+from tbhbdev.pull_request import body as pr_body
+from tbhbdev.pull_request import frontmatter
+from tbhbdev.pull_request import github as pr_github
+from tbhbdev.pull_request import prose as pr_prose
+from tbhbdev.pull_request import repository as pr_repository
+from tbhbdev.pull_request import tools as pr_tools
 from tbhbdev.review import review_doc, review_policy, review_threads
 
 SCHEMA = {

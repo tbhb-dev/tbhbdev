@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+name: tbhb
+schema_url: https://tbhb.dev/schemas/semconv/0.1.0
+description: Names of the attributes, spans, metrics and events the agent loop emits.
+stability: development
+# The GenAI registry v0.1.0 depends on semantic conventions v1.45.0, so this
+# one dependency brings both name sets.
+dependencies:
+  - schema_url: https://opentelemetry.io/schemas/semconv-genai-dev/0.1.0-dev
+    registry_path: https://github.com/open-telemetry/semantic-conventions-genai.git@v0.1.0[model]

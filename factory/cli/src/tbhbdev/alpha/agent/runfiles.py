@@ -3,13 +3,14 @@
 import fcntl
 import json
 import os
+import re
 import stat
 import tempfile
 from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from tbhbdev.alpha.agent.decisions import request
+from tbhbdev.alpha.agent.decisions import request, runfiles_names
 from tbhbdev.alpha.agent.model import NAME, Invalid
 
 if TYPE_CHECKING:
@@ -118,6 +119,9 @@ class RunFiles:
     def path(self, suffix: str) -> Path:
         return self.root / f"{self.name}.{suffix}"
 
+    def exit_code_path(self) -> Path:
+        return exit_code_path(self.root, self.name)
+
     def write(self, suffix: str, text: str) -> None:
         if suffix == "log":
             append_text(self.path(suffix), text)
@@ -134,22 +138,38 @@ class RunFiles:
             os.fsync(out.fileno())
 
 
+def exit_code_path(root: Path, name: str) -> Path:
+    path = root / f"{name}{runfiles_names.EXIT_CODE}"
+    if path.exists(follow_symlinks=False):
+        return path
+    return root / f"{name}{runfiles_names.LEGACY_EXIT_CODE}"
+
+
+def canonical_record(line: dict[str, object]) -> dict[str, object]:
+    """Read the legacy exit code while preserving an explicit new value."""
+    legacy_key = runfiles_names.LEGACY_EXIT_CODE.removeprefix(".")
+    if legacy_key in line:
+        line = line.copy()
+        line.setdefault("exit_code", line.pop(legacy_key))
+    return line
+
+
 def append(root: Path, line: dict[str, object]) -> None:
     """Open the index only after acquiring its stable lock."""
     with locked(root / INDEX_LOCK):
         append_text(root / INDEX, json.dumps(line) + "\n")
 
 
+def index_entries(text: str) -> dict[str, dict[str, object]]:
+    rows = map(json.loads, text.splitlines())
+    return {str(row["run"]): canonical_record(row) for row in rows}
+
+
 def latest(root: Path) -> dict[str, dict[str, object]]:
     """Reduce the index to its last line per run, without rewriting it."""
-    result: dict[str, dict[str, object]] = {}
     with locked(root / INDEX_LOCK):
         path = root / INDEX
-        if path.exists():
-            for text in path.read_text().splitlines():
-                line = json.loads(text)
-                result[line["run"]] = line
-    return result
+        return index_entries(path.read_text()) if path.exists() else {}
 
 
 def append_text(path: Path, text: str) -> None:
@@ -158,3 +178,23 @@ def append_text(path: Path, text: str) -> None:
         out.write(text)
         out.flush()
         os.fsync(out.fileno())
+
+
+_RECORD_LIMIT = 512
+_HEX_OID = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
+
+
+def _read_record(runs_dir: Path, name: str, suffix: str) -> str | None:
+    try:
+        return read_owned(runs_dir / f"{name}{suffix}", _RECORD_LIMIT, suffix).strip()
+    except OSError, ValueError:
+        return None
+
+
+def read_published_head(runs_dir: Path, name: str) -> str | None:
+    """Return the verified published commit OID from run records."""
+    branch = _read_record(runs_dir, name, runfiles_names.BRANCH)
+    recorded = _read_record(runs_dir, name, runfiles_names.HEAD)
+    if not branch or recorded is None or not _HEX_OID.fullmatch(recorded):
+        return None
+    return recorded

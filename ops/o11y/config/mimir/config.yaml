@@ -61,7 +61,7 @@ limits:
   compactor_blocks_retention_period: 365d
   max_global_exemplars_per_user: 100000
   otel_metric_suffixes_enabled: true
-  promote_otel_resource_attributes: "host.name"
+  promote_otel_resource_attributes: "host.name,os.user"
   ingestion_rate: 20000
   ingestion_burst_size: 400000
   max_global_series_per_user: 500000

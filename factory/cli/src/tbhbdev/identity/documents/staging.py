@@ -8,10 +8,10 @@ import subprocess  # nosec B404
 import sys
 lazy from pathlib import Path
 
-from tbhbdev.alpha import repo as git_repo
 from tbhbdev.identity.diagnostics import PROG
 from tbhbdev.identity.documents.frontmatter import Entry, stamp_text
 from tbhbdev.identity.documents.selection import stampable_docs
+from tbhbdev.repo import location as git_repo
 
 MERGE_HEAD = "MERGE_HEAD"
 

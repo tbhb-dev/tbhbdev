@@ -50,23 +50,29 @@ def collector() -> Iterator[tuple[str, list[tuple[str, str, bytes]], threading.E
             worker.join()
 
 
+@pytest.mark.parametrize("field", ["rc", "exit_code"])
 @pytest.mark.parametrize("kind", ["start", "end"])
 def test_sends_one_record(
     tmp_path: Path,
     collector: tuple[str, list[tuple[str, str, bytes]], threading.Event],
     kind: str,
+    field: str,
 ) -> None:
     endpoint, received, answer = collector
     answer.set()
     run = make_run(tmp_path)
     run.settings = dataclasses.replace(run.settings, otel_endpoint=endpoint + "/")
-    entry: dict[str, object] = {"run": run.files.name, "rc": None, "started": 1000}
-    exported = entry.copy()
+    code = 0 if kind == "end" else None
+    entry: dict[str, object] = {"run": run.files.name, "started": 1000}
     if kind == "end":
-        entry.update(rc=1, ended=1001, error_tail=["private", "é"])
-        exported.update(rc=1, ended=1001, error_tail_bytes=10)
+        entry.update(ended=1001, error_tail=["private", "é"])
+    stored = entry | {"exit_code": code}
+    exported = stored.copy()
+    if kind == "end":
+        del exported["error_tail"]
+        exported["error_tail_bytes"] = 10
 
-    record_export.append(run, entry)
+    record_export.append(run, entry | {field: code})
 
     [(path, content_type, payload)] = received
     assert (path, content_type) == ("/v1/logs", "application/json")
@@ -82,10 +88,12 @@ def test_sends_one_record(
     }
     [scope] = resource["scopeLogs"]
     [log] = scope["logRecords"]
-    assert log["attributes"] == [{"key": "tbhb.record", "value": {"stringValue": kind}}]
+    attrs = {attr["key"]: attr["value"] for attr in log["attributes"]}
+    assert attrs.pop("tbhb.record") == {"stringValue": kind}
+    assert attrs == ({"process.exit.code": {"intValue": "0"}} if kind == "end" else {})
     assert json.loads(log["body"]["stringValue"]) == exported
     assert b"private" not in payload
-    assert json.loads((run.files.root / "index.jsonl").read_text()) == entry
+    assert json.loads((run.files.root / "index.jsonl").read_text()) == stored
     assert not run.files.path("log").exists()
 
 
@@ -97,7 +105,7 @@ def test_failure_preserves_index_and_logs_once(
 ) -> None:
     endpoint, received, _ = collector
     run = make_run(tmp_path)
-    entry: dict[str, object] = {"run": run.files.name, "rc": 1, "ended": 1001}
+    entry: dict[str, object] = {"run": run.files.name, "exit_code": 1, "ended": 1001}
     with socket.socket() as closed:
         closed.bind(("127.0.0.1", 0))
         if refused:
@@ -124,7 +132,7 @@ def test_without_endpoint_only_appends_index(
     monkeypatch.setenv("OTEL_EXPORTER_OTLP_ENDPOINT", endpoint)
     run = make_run(tmp_path)
     assert run.settings.otel_endpoint is None
-    entry: dict[str, object] = {"run": run.files.name, "rc": None}
+    entry: dict[str, object] = {"run": run.files.name, "exit_code": None}
 
     record_export.append(run, entry)
 

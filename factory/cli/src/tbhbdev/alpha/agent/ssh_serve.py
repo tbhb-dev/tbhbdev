@@ -119,7 +119,7 @@ def optional(path: Path) -> str | None:
 
 
 def result(files: runfiles.RunFiles) -> int:
-    rc = optional(files.path("rc"))
+    rc = optional(files.exit_code_path())
     log = optional(files.path("log")) or ""
     print(
         json.dumps(
@@ -127,7 +127,7 @@ def result(files: runfiles.RunFiles) -> int:
                 **build_info.identities(),
                 "v": 1,
                 "name": files.name,
-                "rc": None if rc is None else int(rc),
+                "exit_code": None if rc is None else int(rc),
                 "state": optional(files.path("phase")),
                 "report": optional(files.path("out.final")),
                 "log_tail": "".join(log.splitlines(keepends=True)[-200:]),
@@ -141,7 +141,7 @@ def result(files: runfiles.RunFiles) -> int:
 
 
 def kill(files: runfiles.RunFiles) -> int:
-    if files.path("rc").exists():
+    if files.exit_code_path().exists():
         print("already finished")
         return 0
     return process_group.kill_recorded(files, process_group.read_record(files))

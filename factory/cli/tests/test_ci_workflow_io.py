@@ -62,9 +62,11 @@ def test_cli_coverage_combines_cached_results(tmp_path: Path) -> None:
     (cli / "src/tbhbdev").mkdir(parents=True)
     (cli / ".coveragerc").write_text("[run]\nrelative_files = true\n")
     events = []
-    for name in ("first", "second"):
+    # A cached result from before a deletion still records the deleted module.
+    for name in ("first", "second", "deleted"):
         source = f"src/tbhbdev/{name}.py"
-        (cli / source).write_text("value = 1\n")
+        if name != "deleted":
+            (cli / source).write_text("value = 1\n")
         raw = tmp_path / name / "test.outputs/.coverage"
         raw.parent.mkdir(parents=True)
         data = CoverageData(basename=str(raw))

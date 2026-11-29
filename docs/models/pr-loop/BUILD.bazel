@@ -1,0 +1,91 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+load("@tbhb_rules_tla//:defs.bzl", "tla_model_check_test")
+
+repo_files()
+
+# The orchestrator specification, one check per configuration. The design
+# configuration must hold. Each seeded weakness must produce the counterexample
+# named here, so a check that stops finding its bug fails the build.
+
+# The design: every invariant and both liveness properties hold. The state
+# count and depth pin the size of the state space.
+tla_model_check_test(
+    name = "orchestrator_design_test",
+    size = "large",
+    timeout = "long",
+    config = "specs/tla/design.cfg",
+    depth = 40,
+    distinct_states = 659202,
+    expect = "ok",
+    spec = "specs/tla/Orchestrator.tla",
+)
+
+# The bot trusts the platform's view of its own approval, a merge of main does
+# not dismiss it, and nothing watches idle PRs: a green PR waits forever.
+tla_model_check_test(
+    name = "orchestrator_bot_bug_test",
+    size = "large",
+    timeout = "long",
+    config = "specs/tla/bot_bug.cfg",
+    expect = "property",
+    spec = "specs/tla/Orchestrator.tla",
+    violates = "Terminates",
+)
+
+# The same bot bug with the idle-PR watchdog: the wait becomes an escalation.
+tla_model_check_test(
+    name = "orchestrator_bot_bug_watchdog_test",
+    size = "large",
+    timeout = "long",
+    config = "specs/tla/bot_bug_watchdog.cfg",
+    expect = "ok",
+    spec = "specs/tla/Orchestrator.tla",
+)
+
+# The tier gate trusts the platform's approval count and a merge of main does
+# not dismiss approvals: a stale approval can satisfy the gate.
+tla_model_check_test(
+    name = "orchestrator_platform_gate_test",
+    size = "large",
+    timeout = "long",
+    config = "specs/tla/platform_gate.cfg",
+    expect = "invariant",
+    spec = "specs/tla/Orchestrator.tla",
+    violates = "MergeSatisfiesTier",
+)
+
+# The same platform gate, where a merge of main does dismiss approvals: either
+# fix alone is enough.
+tla_model_check_test(
+    name = "orchestrator_platform_gate_dismiss_test",
+    size = "large",
+    timeout = "long",
+    config = "specs/tla/platform_gate_dismiss.cfg",
+    expect = "ok",
+    spec = "specs/tla/Orchestrator.tla",
+)
+
+# No goal acknowledges escalations: an escalation can go unanswered.
+tla_model_check_test(
+    name = "orchestrator_no_ack_test",
+    size = "large",
+    timeout = "long",
+    config = "specs/tla/no_ack.cfg",
+    expect = "property",
+    spec = "specs/tla/Orchestrator.tla",
+    violates = "EscalationsAcknowledged",
+)
+
+# Lost CI completion events with nothing to reconcile them: the PR stalls.
+tla_model_check_test(
+    name = "orchestrator_no_reconcile_test",
+    size = "large",
+    timeout = "long",
+    config = "specs/tla/no_reconcile.cfg",
+    expect = "property",
+    spec = "specs/tla/Orchestrator.tla",
+    violates = "Terminates",
+)

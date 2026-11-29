@@ -113,6 +113,21 @@ def env(
     return _Env(isolated_home, runfiles.private_dir(runs), monkeypatch, capsys)
 
 
+@pytest.mark.parametrize("key", ["rc", "exit_code"])
+def test_end_index_rewrites_the_exit_code(env: _Env, key: str) -> None:
+    index = env.r / runfiles.INDEX
+    index.write_text(json.dumps({"run": "stale", "state": "running", key: None}) + "\n")
+    (env.r / f"stale.{key}").write_text("0\n")
+
+    result, _, _ = env.run()
+
+    assert result == 0
+    row = json.loads(index.read_text().splitlines()[-1])
+    assert row["exit_code"] == 0
+    assert "rc" not in row
+    assert (env.r / "stale.exit_code").read_text() == "0\n"
+
+
 def test_live_kept_dead_marked_ended_and_orphans_cleaned(env: _Env) -> None:
     r = env.r
     _, b_lk = env.mk("live-lock")
@@ -143,9 +158,9 @@ def test_live_kept_dead_marked_ended_and_orphans_cleaned(env: _Env) -> None:
     env.check(out, (2, 0, 2, 0), ko=1)
     assert (b_lk.is_dir(), b_pg.is_dir(), custom.is_dir()) == (True, True, True)
     assert (r / "live-lock.phase").read_text() == "running"
-    assert not (r / "live-pgid.rc").exists()
+    assert not (r / "live-pgid.exit_code").exists()
     assert (r / "dead-run.phase").read_text() == "ended"
-    assert (r / "dead-run.rc").read_text() == "137\n"
+    assert (r / "dead-run.exit_code").read_text() == "137\n"
     assert "process gone" in (r / "dead-run.log").read_text()
     assert runfiles.latest(r)["dead-run"]["end_reason"] == "process gone"
     assert (r / "phase-only.phase").read_text() == "ended"
@@ -314,7 +329,9 @@ def test_hung_server_stop_does_not_stop_sweep(env: _Env) -> None:
     wt_ok, b_ok = env.mk("ok-run", "ended")
     env.srvs(_srv(b_h, wt_h, 999_999_998), _srv(b_ok, wt_ok, 999_999_999))
     env.mp.setattr(process_group, "leader_start", Mock(return_value="s"))
-    env.mp.setattr(bazel_servers, "stop", Mock(side_effect=["server alive", "rc=0"]))
+    env.mp.setattr(
+        bazel_servers, "stop", Mock(side_effect=["server alive", "exit_code=0"])
+    )
     rc, out, err = env.run()
     assert (rc, "server alive" in err) == (0, True)
     assert (b_h.is_dir(), b_ok.exists()) == (True, False)
@@ -325,7 +342,7 @@ def test_dry_run_changes_nothing(env: _Env) -> None:
     wt, base = env.mk("dry")
     env.srvs(_srv(base, wt, 5001))
     env.mp.setattr(process_group, "leader_start", Mock(return_value="s"))
-    env.mp.setattr(bazel_servers, "stop", stop := Mock(return_value="rc=0"))
+    env.mp.setattr(bazel_servers, "stop", stop := Mock(return_value="exit_code=0"))
     before = sorted(p.name for p in env.r.iterdir())
     rc, out, _ = env.run("--dry-run")
     assert (rc, sorted(p.name for p in env.r.iterdir())) == (0, before)
@@ -508,3 +525,62 @@ def test_permission_error_vanished_process_and_raced_removal(env: _Env) -> None:
     rc, out, err = env.run()
     assert (rc, err, raced.is_dir()) == (0, "", True)
     assert "remove bazel output" not in out
+
+
+def test_v2_ended_record_dry_run_reports_removable_checkout(env: _Env) -> None:
+    wt = env.h / "Code/github.com/tbhb-dev/example-repo/.worktrees/agent-v2-ended"
+    wt.mkdir(parents=True)
+    ended = time.time() - 3 * 3600
+    row: dict[str, object] = {
+        "v": 2,
+        "run": "v2-ended",
+        "state": "ended",
+        "rc": 0,
+        "worktree": str(wt),
+        "started": ended - 60,
+        "ended": ended,
+        "bazel_shutdown": "rc=0",
+    }
+    runfiles.append(env.r, row)
+    (env.r / "v2-ended.phase").write_text("ended")
+    (env.r / "v2-ended.rc").write_text("0\n")
+    env.mp.setattr(
+        "tbhbdev.alpha.agent.sweep._checkout_state", Mock(return_value="remove")
+    )
+
+    rc, out, err = env.run("--dry-run")
+
+    assert (rc, err, wt.is_dir()) == (0, "", True)
+    assert f"dry-run: remove checkout v2-ended ({wt})" in out.splitlines()
+    summary = "summary: ended=0 servers_stopped=0 outputs_removed=0 checkouts_removed=1"
+    assert summary in out
+
+
+def test_read_published_head_rejects_invalid_records(env: _Env) -> None:
+    sha1, sha256 = "a" * 40, "b" * 64
+    (env.r / "ok.branch").write_text("agent/ok\n")
+    (env.r / "ok.head").write_text(f"{sha1}\n")
+    assert runfiles.read_published_head(env.r, "ok") == sha1
+
+    (env.r / "ok256.branch").write_text("agent/ok256\n")
+    (env.r / "ok256.head").write_text(f"{sha256}\n")
+    assert runfiles.read_published_head(env.r, "ok256") == sha256
+
+    (env.r / "empty-branch.branch").write_text("  \n")
+    (env.r / "empty-branch.head").write_text(f"{sha1}\n")
+    assert runfiles.read_published_head(env.r, "empty-branch") is None
+
+    (env.r / "bad-hex.branch").write_text("agent/bad-hex\n")
+    for bad in ("a" * 39, "A" * 40, "z" * 40, "a" * 600):
+        (env.r / "bad-hex.head").write_text(bad)
+        assert runfiles.read_published_head(env.r, "bad-hex") is None
+
+    (env.r / "sym.branch").write_text("agent/sym\n")
+    target = env.h / "head-target"
+    target.write_text(sha1)
+    (env.r / "sym.head").symlink_to(target)
+    assert runfiles.read_published_head(env.r, "sym") is None
+
+    real_getuid = os.getuid
+    env.mp.setattr(os, "getuid", lambda: real_getuid() + 1)
+    assert runfiles.read_published_head(env.r, "ok") is None

@@ -1,0 +1,55 @@
+---
+argument_specs:
+  main:
+    short_description: Render the environment and secret files of the Temporal server
+    description:
+      - >-
+          Checks that the five secret references name items of one vault and that the Postgres
+          data and log volumes are mounted, then writes the Compose environment file and the
+          secret files, all with mode 0600. The role holds no value of any host, so the caller
+          sets every variable.
+    options:
+      temporal_root:
+        type: path
+        required: true
+        description: Absolute directory of the Compose project; the role writes .env and .secrets beneath it.
+      temporal_data_path:
+        type: path
+        required: true
+        description: Mount point of the Postgres data volume, the TEMPORAL_VOLUME of the project.
+      temporal_logs_path:
+        type: path
+        required: true
+        description: Mount point of the Postgres log volume, the POSTGRES_LOG_DIR of the project.
+      temporal_overlay_host:
+        type: str
+        required: true
+        description: Tailnet host name of the server, the TEMPORAL_OVERLAY_HOST of the project.
+      temporal_secrets_vault:
+        type: str
+        required: true
+        description: Vault that holds all five secret items.
+      temporal_lookup_command:
+        type: str
+        required: true
+        description: Controller command invoked with a quoted reference; it prints the secret.
+      temporal_postgres_ref:
+        type: str
+        required: true
+        description: Controller op:// reference for the Postgres superuser password.
+      temporal_app_ref:
+        type: str
+        required: true
+        description: Controller op:// reference for the temporal role's password.
+      temporal_exporter_ref:
+        type: str
+        required: true
+        description: Controller op:// reference for the exporter role's password.
+      temporal_object_store_ref:
+        type: str
+        required: true
+        description: Controller op:// reference for the object store key.
+      temporal_backup_passphrase_ref:
+        type: str
+        required: true
+        description: Controller op:// reference for the backup passphrase.

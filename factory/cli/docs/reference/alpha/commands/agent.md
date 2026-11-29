@@ -15,8 +15,6 @@ type: Reference
 
 `agent` coordinates runs with `exec`, `send`, `wait`, `status`, `log`, `diff`, `kill`, `keep`, and `clean`.
 
-`signing-parity` checks whether GitHub lists the signing keys for the configured accounts.
-
 `heal HOST...` brings each host to the latest command-line tool build on `main` without checking limits or launching a run, and prints one line per host (`HOST: before <version> after <version>` or `HOST: heal failed: <cause>`). It exits nonzero if any host fails or is unknown.
 
 ## Launch and steer

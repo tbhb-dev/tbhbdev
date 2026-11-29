@@ -7,8 +7,6 @@ import sys
 from pathlib import Path
 lazy from collections.abc import Mapping
 
-from tbhbdev.alpha import repo as git_repo
-from tbhbdev.alpha.repo import branch_created_at
 from tbhbdev.identity import storage
 from tbhbdev.identity.attribution import committer_identity
 from tbhbdev.identity.codex.rollout import refresh_codex
@@ -44,6 +42,8 @@ from tbhbdev.identity.models import Ident, detect
 from tbhbdev.identity.receipts import load_edits
 from tbhbdev.identity.records import AttributionError
 from tbhbdev.identity.trailers import KEY_GEN, llm_trailers, trailer_start
+from tbhbdev.repo import location as git_repo
+from tbhbdev.repo.location import branch_created_at
 
 
 def cmd_trailer(msgfile: str, source: str | None, env: Mapping[str, str]) -> int:

@@ -6,7 +6,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from tbhbdev.alpha.gh_shim import agent_operation
-from tbhbdev.alpha.repo import git, in_tbhb_dev
 from tbhbdev.install.git.lock import LOCK_WAIT, hooks_lock
 from tbhbdev.install.git.prek import find_prek, prek_install
 from tbhbdev.install.git.shims import (
@@ -16,6 +15,7 @@ from tbhbdev.install.git.shims import (
 )
 from tbhbdev.install.model import PROG, InstallError
 from tbhbdev.install.scripts import IDENTITY_HOOKS, SHIM_MARK
+from tbhbdev.repo.location import git, in_tbhb_dev
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

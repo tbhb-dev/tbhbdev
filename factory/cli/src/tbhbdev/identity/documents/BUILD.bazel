@@ -71,7 +71,7 @@ cli_py_library(
     deps = [
         ":frontmatter",
         ":selection",
-        "//factory/cli/src/tbhbdev/alpha:repo",
         "//factory/cli/src/tbhbdev/identity:diagnostics",
+        "//factory/cli/src/tbhbdev/repo:location",
     ],
 )

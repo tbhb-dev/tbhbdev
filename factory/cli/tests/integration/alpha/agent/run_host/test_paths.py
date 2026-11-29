@@ -44,7 +44,7 @@ def test_empty_state_home_uses_home(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("XDG_STATE_HOME", "")
     assert host_dispatcher.main(["example"], "example run-host") == 1
     assert (
-        Path.home() / ".local/state/tbhbdev/agent-runs/example.rc"
+        Path.home() / ".local/state/tbhbdev/agent-runs/example.exit_code"
     ).read_text() == "1\n"
 
 

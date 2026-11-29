@@ -8,7 +8,7 @@ from contextlib import suppress
 from datetime import UTC, datetime
 
 from tbhbdev.alpha.guard.payload import decision
-from tbhbdev.alpha.repo import read_hook_stdin
+from tbhbdev.repo.location import read_hook_stdin
 
 LIMIT_MIN = 5
 MINUTES_PER_DAY = 1440
