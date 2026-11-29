@@ -7,6 +7,8 @@ import pytest
 from tbhbdev.alpha.guard import git_hooks as guard
 
 DENIED = [
+    "chmod -x .git/hooks/pre-push",
+    "cp /tmp/h .git/hooks/pre-push",
     "git -c core.hooksPath=/tmp/h push origin x",
     "git -c core.hookspath=/dev/null push",
     "git --config-env=core.hooksPath=HOOKS push",
