@@ -50,7 +50,7 @@ func RegisterTranscripts(paths, account string) (capacity.Registry, error) {
 		return nil, nil
 	}
 
-	if !spool.ValidIdentity("claude", account) {
+	if account != "" && !spool.ValidIdentity("claude", account) {
 		return nil, capacity.ErrInvalidReading
 	}
 
@@ -64,20 +64,25 @@ func RegisterTranscripts(paths, account string) (capacity.Registry, error) {
 
 // Read skips unreadable files and chooses the newest valid event per window.
 func (s TranscriptSource) Read(ctx context.Context, now time.Time) ([]capacity.Reading, error) {
+	resolved := s
+	if resolved.account == "" {
+		resolved.account = ResolveAccount()
+	}
+
 	latest := map[string]capacity.Reading{}
 
-	for _, name := range s.paths {
+	for _, name := range resolved.paths {
 		err := ctx.Err()
 		if err != nil {
 			return nil, errors.Join(err)
 		}
 
-		for _, path := range mainPaths(s.files, name) {
-			s.readTranscript(path, now, latest)
+		for _, path := range mainPaths(resolved.files, name) {
+			resolved.readTranscript(path, now, latest)
 		}
 	}
 
-	return s.withTokens(now, latest), nil
+	return resolved.withTokens(now, latest), nil
 }
 
 // withTokens adds token totals to each window reading, in window order. A reading only gets tokens once the
@@ -287,9 +292,14 @@ func transcriptReading(value *transcriptWindow, name, account string, observed t
 		return nil
 	}
 
+	used := *value.Utilization
+	if *value.Status == "rejected" {
+		used = 1
+	}
+
 	reading := capacity.Reading{
 		Bucket: "", Vendor: vendorAnthropic, Source: capacity.ClaudeTranscript, Account: account, Window: name,
-		UsedRatio: *value.Utilization, ResetAt: reset.Time, ObservedAt: observed,
+		UsedRatio: used, ResetAt: reset.Time, ObservedAt: observed,
 	}
 
 	if reading.Validate() != nil {

@@ -34,7 +34,8 @@ const (
 )
 
 func TestCapture(t *testing.T) {
-	t.Parallel()
+	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
+	t.Setenv("AGENT_CAPACITY_CLAUDE_ACCOUNTS", "")
 
 	for _, testCase := range []struct{ vendor, input, want string }{
 		{
@@ -71,14 +72,74 @@ func TestCapture(t *testing.T) {
 
 		require.Len(t, got, 1)
 		assert.Equal(t, testCase.vendor, got[0].Vendor)
-		assert.Equal(t, "work", got[0].Account)
+		assert.Equal(t, "unknown", got[0].Account)
 		assert.Equal(t, now.UTC(), got[0].ObservedAt)
 		assert.JSONEq(t, testCase.want, string(got[0].Data))
-		data, err := os.ReadFile(filepath.Join(dir, testCase.vendor+"-work.json"))
+		data, err := os.ReadFile(filepath.Join(dir, testCase.vendor+"-unknown.json"))
 		require.NoError(t, err)
 		assert.NotContains(t, string(data), "private")
 		assert.NotContains(t, string(data), "discard")
 	}
+}
+
+func TestCaptureResolvesSignedInAccount(t *testing.T) {
+	const (
+		primaryUUID   = "00000000-0000-4000-8000-000000000001"
+		secondaryUUID = "00000000-0000-4000-8000-000000000002"
+	)
+
+	configDir := t.TempDir()
+	t.Setenv("CLAUDE_CONFIG_DIR", configDir)
+	t.Setenv(
+		"AGENT_CAPACITY_CLAUDE_ACCOUNTS",
+		`{"`+primaryUUID+`":"claude-primary","`+secondaryUUID+`":"claude-secondary"}`,
+	)
+	require.NoError(
+		t,
+		os.WriteFile(
+			filepath.Join(configDir, ".claude.json"),
+			[]byte(`{"oauthAccount":{"accountUuid":"`+secondaryUUID+`"}}`),
+			0o600,
+		),
+	)
+
+	dir := filepath.Join(t.TempDir(), "spool")
+	firstTime := time.Unix(100000, 0).UTC()
+	require.NoError(
+		t,
+		capture(
+			[]string{claudeFlag, "--account=claude-primary", "--spool-dir=" + dir},
+			strings.NewReader(`{"rate_limits":{"seven_day":{"used_percentage":37,"resets_at":200000}}}`),
+			firstTime,
+		),
+	)
+
+	// Switching login writes a separate spool file and keeps the earlier reading's label.
+	require.NoError(
+		t,
+		os.WriteFile(
+			filepath.Join(configDir, ".claude.json"),
+			[]byte(`{"oauthAccount":{"accountUuid":"`+primaryUUID+`"}}`),
+			0o600,
+		),
+	)
+
+	secondTime := time.Unix(100060, 0).UTC()
+	require.NoError(
+		t,
+		capture(
+			[]string{claudeFlag, "--spool-dir=" + dir},
+			strings.NewReader(`{"rate_limits":{"seven_day":{"used_percentage":12,"resets_at":200000}}}`),
+			secondTime,
+		),
+	)
+
+	got, failures, err := spool.Read(dir, claudeVendor)
+	require.NoError(t, err)
+	assert.Empty(t, failures)
+	require.Len(t, got, 2)
+	assert.Equal(t, "claude-primary", got[0].Account)
+	assert.Equal(t, "claude-secondary", got[1].Account)
 }
 
 type failedInput struct{}
@@ -101,7 +162,6 @@ func TestCaptureFailures(t *testing.T) {
 		{unknownFlag},
 		{claudeFlag, workFlag, "extra"},
 		{"--vendor=invalid", workFlag},
-		{claudeFlag, "--account=work@"},
 	} {
 		require.ErrorIs(
 			t,
@@ -189,10 +249,6 @@ func TestStatuslineProcess(t *testing.T) {
 		},
 		{
 			args: []string{claudeFlag, workFlag, "--spool-dir=" + t.TempDir()}, input: `{`,
-			message: captureFailure, class: invalidClass,
-		},
-		{
-			args: []string{claudeFlag, "--account=@", "--spool-dir=" + t.TempDir()}, input: `{}`,
 			message: captureFailure, class: invalidClass,
 		},
 		{

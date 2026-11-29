@@ -10,6 +10,7 @@ repo_files(visibility = ["//factory/agent-capacity:__pkg__"])
 go_library(
     name = "claude",
     srcs = [
+        "account.go",
         "claude.go",
         "tokens.go",
         "transcript.go",
@@ -25,6 +26,7 @@ go_library(
 go_test(
     name = "claude_test",
     srcs = [
+        "account_test.go",
         "claude_test.go",
         "tokens_test.go",
         "transcript_test.go",

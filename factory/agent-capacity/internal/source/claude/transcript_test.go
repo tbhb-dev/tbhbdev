@@ -627,3 +627,59 @@ func TestTranscriptNamedSymlinks(t *testing.T) {
 		assert.Equal(t, now, got[0].ObservedAt.UTC())
 	}
 }
+
+func TestTranscriptDynamicAccountAndCapped(t *testing.T) {
+	configDir := t.TempDir()
+	t.Setenv("CLAUDE_CONFIG_DIR", configDir)
+	t.Setenv("AGENT_CAPACITY_CLAUDE_ACCOUNTS", syntheticAccountsTable)
+
+	now := time.Unix(100000, 0).UTC()
+	name := filepath.Join(t.TempDir(), "events.jsonl")
+	cappedLine := `{"timestamp":"1970-01-02T03:46:40Z","type":"rate_limit_event",` +
+		`"rate_limit_info":{"unifiedWindows":` +
+		`{"seven_day":{"utilization":0.75,"resetsAt":200000,"status":"rejected"}}}}`
+	require.NoError(t, os.WriteFile(name, []byte(cappedLine), 0o600))
+	require.NoError(t, os.Chtimes(name, now, now))
+
+	registry, err := RegisterTranscripts(name, "")
+	require.NoError(t, err)
+
+	// Unreadable config resolves to unknown, and rejected status reads as full (1.0).
+	got, failures := registry.Read(t.Context(), now)
+	assert.Empty(t, failures)
+	require.Len(t, got, 1)
+	assert.Equal(t, "unknown", got[0].Account)
+	assert.InDelta(t, 1.0, got[0].UsedRatio, 0)
+
+	// Signed-in claude-secondary resolves at read time.
+	require.NoError(
+		t,
+		os.WriteFile(
+			filepath.Join(configDir, ".claude.json"),
+			[]byte(`{"oauthAccount":{"accountUuid":"`+syntheticSecondaryUUID+`"}}`),
+			0o600,
+		),
+	)
+
+	second, failures := registry.Read(t.Context(), now)
+	assert.Empty(t, failures)
+	require.Len(t, second, 1)
+	assert.Equal(t, "claude-secondary", second[0].Account)
+
+	// Earlier reading kept its own label; switching login only relabels later reads.
+	assert.Equal(t, "unknown", got[0].Account)
+	require.NoError(
+		t,
+		os.WriteFile(
+			filepath.Join(configDir, ".claude.json"),
+			[]byte(`{"oauthAccount":{"accountUuid":"`+syntheticPrimaryUUID+`"}}`),
+			0o600,
+		),
+	)
+
+	third, failures := registry.Read(t.Context(), now)
+	assert.Empty(t, failures)
+	require.Len(t, third, 1)
+	assert.Equal(t, "claude-primary", third[0].Account)
+	assert.Equal(t, "claude-secondary", second[0].Account)
+}

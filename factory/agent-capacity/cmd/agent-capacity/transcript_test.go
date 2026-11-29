@@ -32,7 +32,7 @@ func TestTranscriptFlags(t *testing.T) {
 	options, err := parseServe([]string{serveCommand})
 	require.NoError(t, err)
 	assert.Equal(t, "synthetic-env-file", options.claudeTranscripts)
-	assert.Equal(t, "primary", options.claudeAccount)
+	assert.Empty(t, options.claudeAccount)
 	options, err = parseServe(
 		[]string{serveCommand, "--claude-transcripts=one,two", "--claude-account=" + transcriptAccount},
 	)

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/tbhb-dev/tbhbdev/factory/agent-capacity/internal/capacity"
+	"github.com/tbhb-dev/tbhbdev/factory/agent-capacity/internal/source/claude"
 	"github.com/tbhb-dev/tbhbdev/factory/agent-capacity/internal/spool"
 )
 
@@ -40,9 +41,9 @@ func capture(args []string, input io.Reader, now time.Time) error {
 	dir := flags.String("spool-dir", os.Getenv("AGENT_CAPACITY_SPOOL_DIR"), "snapshot directory")
 	vendor := flags.String("vendor", "", "snapshot vendor")
 
-	account := flags.String("account", "", "account alias")
+	_ = flags.String("account", "", "deprecated: account is resolved from Claude config")
 	// Antigravity usage comes from the probe command, not from a status line.
-	if flags.Parse(args) != nil || flags.NArg() != 0 || *vendor != "claude" || !spool.ValidIdentity(*vendor, *account) {
+	if flags.Parse(args) != nil || flags.NArg() != 0 || *vendor != "claude" {
 		return capacity.ErrInvalidReading
 	}
 
@@ -71,7 +72,7 @@ func capture(args []string, input io.Reader, now time.Time) error {
 
 	err = spool.Write(
 		*dir,
-		spool.Snapshot{Vendor: *vendor, Account: *account, ObservedAt: now, Data: subtree},
+		spool.Snapshot{Vendor: *vendor, Account: claude.ResolveAccount(), ObservedAt: now, Data: subtree},
 	)
 	if err != nil {
 		return fmt.Errorf("write snapshot: %w", err)

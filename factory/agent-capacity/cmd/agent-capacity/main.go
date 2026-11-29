@@ -223,7 +223,7 @@ func parseServe(args []string) (serveOptions, error) {
 		os.Getenv("AGENT_CAPACITY_CLAUDE_TRANSCRIPTS"),
 		"transcript files or directories, separated by commas",
 	)
-	claudeAccount := flags.String("claude-account", "primary", "Claude transcript account alias")
+	claudeAccount := flags.String("claude-account", "", "Claude transcript account alias")
 	dir := flags.String("spool-dir", os.Getenv("AGENT_CAPACITY_SPOOL_DIR"), "snapshot directory")
 	interval := flags.Duration("interval", time.Minute, "source read interval")
 
