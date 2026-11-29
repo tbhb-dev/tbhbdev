@@ -102,7 +102,7 @@ def summarize(lines: Iterable[str]) -> dict[str, object]:
     residual = residual[: PATTERN_LIMITS.get(command, 0)]
     expanded = list(
         chain.from_iterable(
-            cast("list[str]", event["pattern"])
+            cast("list[str]", event.get("pattern", ()))
             for event in groups["pattern"] + groups["patternSkipped"]
         )
     )
