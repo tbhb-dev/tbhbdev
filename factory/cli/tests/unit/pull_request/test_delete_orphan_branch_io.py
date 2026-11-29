@@ -29,6 +29,7 @@ host_names = pr_test_support.host_names
 world = pr_test_support.world
 
 SHA = "a" * 40
+DELETE_API = ["api", "--hostname", "github.com", "--method", "DELETE"]
 PR_LIST = "pr list --repo github.com/tbhb-dev/example --head agent/topic"
 
 
@@ -74,11 +75,7 @@ def test_delete_orphan_branch_deletes_a_branch_with_no_live_pr(
         [*PR_LIST.split(), "--state", "all", "--json", "number,state"],
         BRANCH_LOOKUP.split(),
         [
-            "api",
-            "--hostname",
-            "github.com",
-            "--method",
-            "DELETE",
+            *DELETE_API,
             "repos/tbhb-dev/example/git/refs/heads/agent%2Ftopic",
         ],
     ]
