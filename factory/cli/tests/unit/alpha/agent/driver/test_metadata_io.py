@@ -1,7 +1,5 @@
 """Exercise coordinator metadata through fake tools and run records."""
 
-from __future__ import annotations
-
 import datetime as dt
 import fcntl
 import json

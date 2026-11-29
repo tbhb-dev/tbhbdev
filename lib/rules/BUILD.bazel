@@ -104,7 +104,7 @@ exports_files(
 # directories are listed in REPO.bazel; these are the gitignored files that
 # can sit at the root of a working checkout.
 # The nested modules (ansible/, astro/, cloudflare/, diagrams/d2/,
-# diagrams/structurizr/, formal/tla/, go/, playwright/, python/, storybook/, swift/,
+# diagrams/structurizr/, formal/gft/, formal/tla/, go/, playwright/, python/, storybook/, swift/,
 # tokens/, typescript/) and the e2e consumers are .bazelignored workspaces of their own, with their own checks.
 repo_files(
     exclude = [
@@ -122,6 +122,7 @@ repo_files(
         "cloudflare/**",
         "diagrams/d2/**",
         "diagrams/structurizr/**",
+        "formal/gft/**",
         "formal/tla/**",
         "e2e/**",
         "go/**",
@@ -339,6 +340,7 @@ FORMAT_EXCLUDE = [
     "cloudflare/*",
     "diagrams/d2/*",
     "diagrams/structurizr/*",
+    "formal/gft/*",
     "formal/tla/*",
     "go/*",
     "playwright/*",
@@ -366,7 +368,7 @@ format_test(
 )
 
 # A new top-level directory is a deliberate change. ansible/, astro/,
-# cloudflare/, diagrams/ (diagrams/d2/ and diagrams/structurizr/), e2e/, formal/ (formal/tla/), go/,
+# cloudflare/, diagrams/ (diagrams/d2/ and diagrams/structurizr/), e2e/, formal/ (formal/gft/ and formal/tla/), go/,
 # playwright/, python/, storybook/, swift/, tokens/ and typescript/ hold .bazelignored workspaces
 # outside :repo_files, so they are listed but not seen here.
 repo_layout_test(

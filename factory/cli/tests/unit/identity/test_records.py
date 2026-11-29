@@ -4,8 +4,6 @@
 
 """Tests for identity records."""
 
-from __future__ import annotations
-
 import hashlib
 
 import pytest

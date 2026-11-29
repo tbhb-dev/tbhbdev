@@ -2,8 +2,6 @@
 # Copyright Tony Burns
 """Read the facts a finished run leaves: its name, its status line, its limit."""
 
-from __future__ import annotations
-
 import calendar
 import re
 from dataclasses import dataclass

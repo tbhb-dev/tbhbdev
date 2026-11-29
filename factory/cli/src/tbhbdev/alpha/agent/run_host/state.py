@@ -1,7 +1,5 @@
 """Data shared between run-host stages."""
 
-from __future__ import annotations
-
 import dataclasses
 import time
 from dataclasses import dataclass

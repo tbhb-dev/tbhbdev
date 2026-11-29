@@ -1,7 +1,5 @@
 """A real macOS worker is identified by its absolute executable path."""
 
-from __future__ import annotations
-
 import os
 import shutil
 import subprocess

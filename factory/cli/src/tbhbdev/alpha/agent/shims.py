@@ -1,7 +1,5 @@
 """Build the Bazel shims that a worktree's commit hooks require."""
 
-from __future__ import annotations
-
 import re
 import subprocess  # nosec B404
 from pathlib import Path

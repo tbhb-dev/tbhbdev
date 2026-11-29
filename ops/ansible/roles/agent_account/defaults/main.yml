@@ -5,6 +5,11 @@ agent_account_keys: []
 agent_account_bazel_disk_cache_max_size: 50G
 agent_account_bazel_disk_cache_max_age: 7d
 agent_account_bazel_resource_fraction: '.25'
+# Per-host Bazel limits, in MB and jobs, for hosts where a resident virtual
+# machine takes part of the memory. Empty renders nothing; both must be set to
+# render the host-memory-limits block. Inventory supplies the values.
+agent_account_bazel_memory_mb: ''
+agent_account_bazel_jobs: ''
 # Enables the read-only remote cache block in ~/.bazelrc and installs its
 # credential helper under ~/.config/bazel-cache/. The token file is placed
 # separately before turning this on.
@@ -27,3 +32,5 @@ agent_account_chezmoi_sha256:
   amd64: 6e5827598cbfc02d132b04f95b5ea10efb5b79230e2a4a0e52df4af144a8ee9f
   arm64: c9e6a6e71eb5291018e161a8426d7c313cd2e8553c2ca4029511fec2a33bc28c
 agent_account_chezmoi_arch: "{{ 'amd64' if ansible_facts.architecture == 'x86_64' else 'arm64' }}"
+# Minutes between periodic `tbhbdev alpha agent sweep` runs.
+agent_account_sweep_interval_minutes: 15

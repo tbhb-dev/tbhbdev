@@ -3,8 +3,6 @@
 
 """Gather contributors and stamp the documents staged for a commit."""
 
-from __future__ import annotations
-
 import time
 from typing import TYPE_CHECKING
 lazy from collections.abc import Mapping

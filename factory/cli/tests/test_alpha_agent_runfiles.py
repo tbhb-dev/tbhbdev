@@ -1,7 +1,5 @@
 """Private atomic records and writers waiting on the index's stable lock."""
 
-from __future__ import annotations
-
 import fcntl
 import json
 import os

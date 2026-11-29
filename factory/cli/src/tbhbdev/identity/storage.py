@@ -3,8 +3,6 @@
 
 """Read and write private files in the user and worktree stores."""
 
-from __future__ import annotations
-
 import fcntl
 import json
 import os

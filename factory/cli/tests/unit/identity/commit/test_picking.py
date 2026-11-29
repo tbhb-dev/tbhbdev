@@ -4,8 +4,6 @@
 
 """Tests for identity commit picking."""
 
-from __future__ import annotations
-
 import pytest
 from unit.identity.identity_examples import (
     ASSIST_OTHER,

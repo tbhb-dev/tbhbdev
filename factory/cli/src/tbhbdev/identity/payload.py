@@ -3,8 +3,6 @@
 
 """Read fields common to harness hook payloads."""
 
-from __future__ import annotations
-
 from tbhbdev.identity.records import Json, as_dict, as_str, first_str
 
 

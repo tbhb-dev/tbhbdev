@@ -4,8 +4,6 @@
 
 """Tests for identity antigravity payload."""
 
-from __future__ import annotations
-
 import json
 
 from tbhbdev.identity.antigravity import payload as antigravity_payload

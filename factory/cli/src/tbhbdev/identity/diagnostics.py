@@ -3,8 +3,6 @@
 
 """Format identity hook failure reports and exit statuses."""
 
-from __future__ import annotations
-
 PROG = "tbhbdev alpha identity"
 
 

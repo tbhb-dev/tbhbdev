@@ -1,7 +1,5 @@
 """Format run-host telemetry configuration, attributes, and command logs."""
 
-from __future__ import annotations
-
 import json
 import shlex
 

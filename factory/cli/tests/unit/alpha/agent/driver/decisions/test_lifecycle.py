@@ -1,7 +1,5 @@
 """Test coordinator lifecycle decisions with literal values."""
 
-from __future__ import annotations
-
 import pytest
 
 from tbhbdev.alpha.agent.driver.decisions import lifecycle

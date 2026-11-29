@@ -1,7 +1,5 @@
 """The driver's owner file is accepted only when it is private and matches."""
 
-from __future__ import annotations
-
 import os
 import subprocess
 import sys

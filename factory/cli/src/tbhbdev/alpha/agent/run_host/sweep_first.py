@@ -1,7 +1,5 @@
 """Sweep this machine before a run is admitted."""
 
-from __future__ import annotations
-
 import os
 import time
 from contextlib import redirect_stderr, redirect_stdout, suppress

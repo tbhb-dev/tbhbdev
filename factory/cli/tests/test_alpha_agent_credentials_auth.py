@@ -1,7 +1,5 @@
 """Codex auth file copy, bounded validation and locked write-back."""
 
-from __future__ import annotations
-
 import json
 import os
 from contextlib import contextmanager

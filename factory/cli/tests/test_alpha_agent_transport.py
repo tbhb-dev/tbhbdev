@@ -1,7 +1,5 @@
 """Transport failures and bounds, without reaching an external host."""
 
-from __future__ import annotations
-
 import asyncio
 import io
 import os
