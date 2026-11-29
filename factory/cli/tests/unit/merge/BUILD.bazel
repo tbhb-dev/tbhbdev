@@ -260,6 +260,7 @@ cli_py_test(
     srcs = ["test_loop_decide.py"],
     imports = ["../.."],
     deps = [
+        ":conftest",
         "//factory/cli/src/tbhbdev/merge:loop_decide",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
