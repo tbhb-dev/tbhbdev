@@ -41,6 +41,7 @@ cli_py_test(
     deps = [
         "//factory/cli/src/tbhbdev/guard:payload",
         "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
     ],
 )
 

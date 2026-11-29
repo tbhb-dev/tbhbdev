@@ -136,7 +136,13 @@ def main() -> int:
         text, antigravity = command_of(read_hook_stdin())
         reason = verdict(text, os.environ.get(VARIABLE, ""), str(Path.home()))
         if reason:
-            print(json.dumps(decision(reason, antigravity=antigravity)))
+            print(
+                json.dumps(
+                    decision(
+                        reason, rule="unnamed", tool="Bash", antigravity=antigravity
+                    )
+                )
+            )
     except Exception:  # noqa: BLE001  # fail open on any crash
         return 0
     return 0

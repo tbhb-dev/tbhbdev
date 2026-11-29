@@ -23,3 +23,11 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = ["@cli_pip//httpx2"],
 )
+
+cli_py_library(
+    name = "refusals",
+    srcs = ["refusals.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [":records"],
+)

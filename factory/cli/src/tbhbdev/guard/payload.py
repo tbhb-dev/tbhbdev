@@ -4,6 +4,8 @@
 
 from typing import TYPE_CHECKING
 
+from tbhbdev.run_telemetry.refusals import send_refusal
+
 if TYPE_CHECKING:
     from tbhbdev.repo.location import Json
 
@@ -20,8 +22,12 @@ def command_of(data: Json) -> tuple[str, bool]:
     return (text if isinstance(text, str) else ""), False
 
 
-def decision(message: str, *, antigravity: bool) -> Json:
-    """The deny output in the harness's own contract."""
+def decision(message: str, *, rule: str, tool: str, antigravity: bool) -> Json:
+    """The deny output in the harness's own contract.
+
+    Sends one refusal record naming RULE and TOOL; MESSAGE stays out of it.
+    """
+    send_refusal(rule, tool)
     if antigravity:
         return {"decision": "deny", "reason": message}
     return {

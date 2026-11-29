@@ -18,5 +18,11 @@ def main() -> int:
         text, antigravity = command_of(data)
         message = inspect(text)[0] or verdict(text)
         if message:
-            print(json.dumps(decision(message, antigravity=antigravity)))
+            print(
+                json.dumps(
+                    decision(
+                        message, rule="unnamed", tool="Bash", antigravity=antigravity
+                    )
+                )
+            )
     return 0

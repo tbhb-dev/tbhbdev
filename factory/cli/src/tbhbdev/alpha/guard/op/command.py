@@ -59,5 +59,9 @@ def main() -> int:
         if not check.found:
             return 0
         reason = message(check.found, check.account)
-    print(json.dumps(decision(reason, antigravity=check.antigravity)))
+    print(
+        json.dumps(
+            decision(reason, rule="unnamed", tool="Bash", antigravity=check.antigravity)
+        )
+    )
     return 0

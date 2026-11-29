@@ -2,7 +2,15 @@
 # Copyright Tony Burns
 """Exercise the harness payload and denial shapes."""
 
+import json
+from typing import TYPE_CHECKING
+
 from tbhbdev.guard.payload import command_of, decision
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+
+    import pytest
 
 
 def test_command_payloads() -> None:
@@ -18,14 +26,50 @@ def test_command_payloads() -> None:
 
 
 def test_denial_payloads() -> None:
-    assert decision("blocked", antigravity=True) == {
+    assert decision("blocked", rule="unnamed", tool="Bash", antigravity=True) == {
         "decision": "deny",
         "reason": "blocked",
     }
-    assert decision("blocked", antigravity=False) == {
+    assert decision("blocked", rule="unnamed", tool="Bash", antigravity=False) == {
         "hookSpecificOutput": {
             "hookEventName": "PreToolUse",
             "permissionDecision": "deny",
             "permissionDecisionReason": "blocked",
         }
+    }
+
+
+def test_denial_sends_one_refusal_without_the_message(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://collector")
+    bodies: list[str] = []
+
+    def stub(_endpoint: str | None, _keys: Mapping[str, str], body: str) -> None:
+        bodies.append(body)
+
+    monkeypatch.setattr("tbhbdev.run_telemetry.records.send", stub)
+
+    decision("secret text", rule="no-force-push", tool="Bash", antigravity=False)
+
+    [body] = bodies
+    assert json.loads(body) == {
+        "event": "refusal",
+        "rule": "no-force-push",
+        "tool": "Bash",
+    }
+    assert "secret text" not in body
+
+
+def test_send_failure_keeps_the_denial(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://collector")
+
+    def unreachable(*_args: object, **_kwargs: object) -> None:
+        raise OSError
+
+    monkeypatch.setattr("httpx2.post", unreachable)
+
+    assert decision("blocked", rule="unnamed", tool="Bash", antigravity=True) == {
+        "decision": "deny",
+        "reason": "blocked",
     }

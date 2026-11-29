@@ -16,7 +16,16 @@ def main() -> int:
         data = read_hook_stdin()
         message = first_refusal(data, os.environ)
         if message:
-            print(json.dumps(decision(message, antigravity=command_of(data)[1])))
+            print(
+                json.dumps(
+                    decision(
+                        message,
+                        rule="unnamed",
+                        tool="Write",
+                        antigravity=command_of(data)[1],
+                    )
+                )
+            )
     except Exception:  # noqa: BLE001  # fail open on any crash
         return 0
     return 0
