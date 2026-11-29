@@ -1,0 +1,53 @@
+{
+  "fragment": "pick-up",
+  "nodes": [
+    {
+      "id": "PICKUP",
+      "function": "Pick up an issue",
+      "output": {
+        "issue": "claimed"
+      },
+      "gate": "AND",
+      "children": [
+        "PICKUP-SENSE",
+        "PICKUP-DECIDE",
+        "PICKUP-RESPOND"
+      ],
+      "detection": true
+    },
+    {
+      "id": "PICKUP-SENSE",
+      "function": "Read the issue queue",
+      "output": {
+        "issue": [
+          "open",
+          "claimed"
+        ]
+      },
+      "role": "sense"
+    },
+    {
+      "id": "PICKUP-DECIDE",
+      "function": "Decide whether to claim the next issue",
+      "output": {
+        "issue": "claimable"
+      },
+      "role": "decide",
+      "implicit_dont_act": true,
+      "triggers": [
+        {
+          "id": "TRG-STALE-ISSUE",
+          "leaf": "LEAF-STALE-ISSUE"
+        }
+      ]
+    },
+    {
+      "id": "PICKUP-RESPOND",
+      "function": "Claim the issue",
+      "output": {
+        "issue": "claimed"
+      },
+      "role": "respond"
+    }
+  ]
+}

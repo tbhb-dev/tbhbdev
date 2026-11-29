@@ -1,6 +1,7 @@
 """Exercise local run-end sweep rules, dry-run, isolation, and summary exit codes."""
 
 import fcntl
+import getpass
 import json
 import os
 import shutil
@@ -15,6 +16,7 @@ from unittest.mock import Mock
 import pytest
 from agent_cli_example import run_agent
 
+from tbhbdev import userconfig
 from tbhbdev.alpha.agent import bazel_servers, process_group, runfiles
 from tbhbdev.alpha.agent.decisions import runfiles_names
 from tbhbdev.alpha.agent.run_host import bazel_cache
@@ -24,7 +26,7 @@ if TYPE_CHECKING:
 
 
 def _age(base: Path) -> None:
-    past = time.time() - 3600
+    past = time.time() - 3 * 86400
     os.utime(base, (past, past))
 
 
@@ -57,6 +59,30 @@ class _Env:
 
     def srvs(self, *rows: str) -> None:
         self.mp.setattr(bazel_servers, "listing", Mock(return_value="\n".join(rows)))
+
+    def cache_root(self, *, darwin: bool = False) -> Path:
+        self.mp.setattr(sys, "platform", "darwin" if darwin else "linux")
+        rel = "Library/Caches/bazel" if darwin else ".cache/bazel"
+        path = self.h / rel / f"_bazel_{getpass.getuser()}"
+        path.mkdir(parents=True, exist_ok=True)
+        return path
+
+    def idle_base(
+        self, root: Path, name: str, age: float = 3 * 86400, pid: str | None = None
+    ) -> Path:
+        path = root / name
+        path.mkdir(parents=True, exist_ok=True)
+        if pid is not None:
+            (path / "server").mkdir(exist_ok=True)
+            (path / "server/server.pid.txt").write_text(pid)
+        stamp = time.time() - age
+        os.utime(path, (stamp, stamp))
+        return path
+
+    def write_config(self, text: str) -> None:
+        path = userconfig.path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
 
     def run(self, *args: str) -> tuple[int, str, str]:
         rc = run_agent(["sweep", *args])
@@ -325,6 +351,7 @@ def test_failing_run_and_foreign_owner_isolated(env: _Env) -> None:
     r = env.r
     _, b_bad = env.mk("bad-run")
     _, b_ok = env.mk("good-run")
+    _, b_err = env.mk("err-run", "ended")
     (r / "bad-run.pgid").write_text("{corrupt")
     (r / "sym-lock.run.lock").mkdir()
     bad_b = b_ok.parent / ("0" * 32)
@@ -333,15 +360,151 @@ def test_failing_run_and_foreign_owner_isolated(env: _Env) -> None:
     real_rm = bazel_cache.remove_unused_base
 
     def flaky(home: Path, b: Path) -> bool:
-        if b == bad_b:
+        if b in {bad_b, b_err}:
             raise OSError(str(b))
         return real_rm(home, b)
 
     env.mp.setattr(bazel_cache, "remove_unused_base", flaky)
     rc, out, err = env.run()
-    assert (rc, "bad-run" in err, str(bad_b) in err) == (0, True, True)
-    env.check(out, (1, 0, 1, 3), ko=1)
+    assert (rc, "bad-run" in err, str(bad_b) in err, str(b_err) in err) == (
+        0, True, True, True,
+    )  # fmt: skip
+    env.check(out, (1, 0, 1, 4), ko=2)
     assert (b_bad.is_dir(), b_ok.exists()) == (True, False)
     assert (r / "good-run.phase").read_text() == "ended"
     env.mp.setattr(os, "getuid", Mock(return_value=os.getuid() + 1))
     assert "not an owned directory" in env.run()[2]
+
+
+@pytest.mark.parametrize("darwin", [False, True])
+def test_old_idle_base_removed_on_linux_and_macos(env: _Env, *, darwin: bool) -> None:
+    root = env.cache_root(darwin=darwin)
+    no_pid = env.idle_base(root, "a" * 32)
+    dead_pid = env.idle_base(root, "b" * 32, pid="999999999\n")
+    rc, out, err = env.run()
+    lines = out.splitlines()
+    assert (rc, err, no_pid.exists(), dead_pid.exists()) == (0, "", False, False)
+    assert f"remove bazel output {no_pid} (idle)" in lines
+    assert f"remove bazel output {dead_pid} (idle)" in lines
+
+
+def test_live_server_and_cmdline_bases_kept(env: _Env) -> None:
+    root = env.cache_root()
+    live = env.idle_base(root, "1" * 32, pid=f"{os.getpid()}\n")
+    eq_base, sp_base = env.idle_base(root, "2" * 32), env.idle_base(root, "3" * 32)
+    env.mp.setattr(process_group, "leader_start", Mock(return_value="started"))
+    uid = os.getuid()
+    env.srvs(
+        f"{uid} 4001 1 1 bazel --output_base={eq_base} test //...",
+        f"{uid} 4002 1 1 bazel --output_base {sp_base} build //...",
+    )
+    rc, out, err = env.run()
+    lines = out.splitlines()
+    assert (rc, err, live.is_dir(), eq_base.is_dir(), sp_base.is_dir()) == (
+        0, "", True, True, True,
+    )  # fmt: skip
+    assert f"keep bazel output {live} (server alive)" in lines
+    assert f"keep bazel output {eq_base} (output base in use)" in lines
+    assert f"keep bazel output {sp_base} (output base in use)" in lines
+
+
+def test_young_base_kept(env: _Env) -> None:
+    young = env.idle_base(env.cache_root(), "c" * 32, age=3600)
+    rc, out, err = env.run()
+    assert (rc, err, young.is_dir()) == (0, "", True)
+    assert f"keep bazel output {young} (younger than 2d)" in out.splitlines()
+
+
+def test_install_cache_disk_cache_and_non_hex_names_kept(env: _Env) -> None:
+    root = env.cache_root()
+    names = (
+        "install", "cache", "bazel-disk-cache",
+        "A" * 32, "a" * 31, "a" * 33, "g" * 32, "not-hex",
+    )  # fmt: skip
+    dirs = [env.idle_base(root, n) for n in names] + [
+        env.idle_base(root.parent, "bazel-disk-cache")
+    ]
+    rc, out, err = env.run()
+    assert (rc, err) == (0, "")
+    assert all(d.is_dir() and str(d) not in out for d in dirs)
+
+
+def test_unreadable_pid_files_kept(env: _Env) -> None:
+    root = env.cache_root()
+    no_perm = env.idle_base(root, "d" * 32, pid="12345\n")
+    corrupt = env.idle_base(root, "e" * 32, pid="not-a-pid\n")
+    neg_pid = env.idle_base(root, "f" * 32, pid="-1\n")
+    overflow = env.idle_base(root, "0" * 32, pid=f"{1 << 80}\n")
+    locked = no_perm / "server/server.pid.txt"
+    locked.chmod(0)
+    try:
+        rc, out, err = env.run()
+    finally:
+        locked.chmod(0o600)
+    lines = out.splitlines()
+    assert (rc, err) == (0, "")
+    for base in (no_perm, corrupt, neg_pid, overflow):
+        assert base.is_dir()
+        assert f"keep bazel output {base} (unreadable pid file)" in lines
+
+
+def test_dry_run_lists_idle_removed_and_kept_without_deleting(env: _Env) -> None:
+    root = env.cache_root()
+    old_idle = env.idle_base(root, "a" * 32)
+    young = env.idle_base(root, "b" * 32, age=3600)
+    rc, out, err = env.run("--dry-run")
+    lines = out.splitlines()
+    assert (rc, err, old_idle.is_dir(), young.is_dir()) == (0, "", True, True)
+    assert f"dry-run: remove bazel output {old_idle} (idle)" in lines
+    assert f"dry-run: keep bazel output {young} (younger than 2d)" in lines
+
+
+def test_min_age_days_config_and_errors(env: _Env) -> None:
+    root = env.cache_root()
+    env.write_config("[agent]\nbazel_base_min_age_days = 5\n")
+    three_d = env.idle_base(root, "a" * 32, age=3 * 86400)
+    six_d = env.idle_base(root, "b" * 32, age=6 * 86400)
+    rc, out, err = env.run()
+    lines = out.splitlines()
+    assert (rc, err, three_d.is_dir(), six_d.exists()) == (0, "", True, False)
+    assert f"keep bazel output {three_d} (younger than 5d)" in lines
+    assert f"remove bazel output {six_d} (idle)" in lines
+
+    env.write_config('[op]\naccount = "example"\n')
+    old_idle = env.idle_base(root, "7" * 32)
+    rc, out, err = env.run()
+    assert (rc, err, old_idle.exists()) == (0, "", False)
+    assert f"remove bazel output {old_idle} (idle)" in out.splitlines()
+
+    env.write_config("[agent]\nbazel_base_min_age_days = 0\n")
+    rc, _, err = env.run()
+    assert rc == 1
+    assert "bazel_base_min_age_days must be a positive integer" in err
+
+    env.write_config("[agent\n")
+    rc, _, err = env.run()
+    assert (rc, "config cannot be read" in err) == (1, True)
+
+
+def test_permission_error_vanished_process_and_raced_removal(env: _Env) -> None:
+    root = env.cache_root()
+    other_uid = env.idle_base(root, "4" * 32, pid="4242\n")
+    vanished = env.idle_base(root, "5" * 32, pid="4343\n")
+
+    def fake_kill(pid: int, _sig: int) -> None:
+        if pid == 4242:
+            raise PermissionError
+
+    env.mp.setattr(os, "kill", fake_kill)
+    env.mp.setattr(process_group, "leader_start", Mock(return_value=None))
+    rc, out, err = env.run()
+    lines = out.splitlines()
+    assert (rc, err, other_uid.is_dir(), vanished.exists()) == (0, "", True, False)
+    assert f"keep bazel output {other_uid} (server alive)" in lines
+    assert f"remove bazel output {vanished} (idle)" in lines
+
+    raced = env.idle_base(root, "6" * 32)
+    env.mp.setattr(bazel_cache, "remove_unused_base", Mock(return_value=False))
+    rc, out, err = env.run()
+    assert (rc, err, raced.is_dir()) == (0, "", True)
+    assert "remove bazel output" not in out

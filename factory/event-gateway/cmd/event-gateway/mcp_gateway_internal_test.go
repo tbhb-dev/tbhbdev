@@ -32,7 +32,11 @@ import (
 	"github.com/tbhb-dev/tbhbdev/factory/event-gateway/internal/filter"
 )
 
-const mcpFixture = "fixture-mcp-token"
+const (
+	mcpFixture              = "fixture-mcp-token"
+	lostNoticePrefix        = "Gateway connection lost at "
+	reconnectedNoticePrefix = "Gateway reconnected after "
+)
 
 func fakeMCPGateway(
 	t *testing.T, statuses []int, handle func(*websocket.Conn),
@@ -153,7 +157,7 @@ func TestMCPGatewayFrames(t *testing.T) {
 	state := new(mcpSubscriptions)
 	state.subs = subs
 	state.advanceCursor(0)
-	err := runMCPGateway(ctx, slog.New(slog.DiscardHandler), server.URL+sessionPath, mcpFixture, state,
+	err := runMCPGateway(ctx, slog.New(slog.DiscardHandler), server.URL+sessionPath, mcpFixture, state, new(mcpGateway),
 		func(event channelEvent) bool {
 			messages = append(messages, channelParams(event))
 
@@ -166,16 +170,19 @@ func TestMCPGatewayFrames(t *testing.T) {
 		})
 	checkEqual(t, err == nil, true)
 	checkEqual(t, requests.Load(), 1)
+	checkEqual(t, len(messages), 3)
 
 	want := sessionJSON[[]channelParameters]([]byte(`[
 		{"meta":{"provider":"event-gateway","event":"notice","delivery":""},
 		"content":"{\"level\":\"warning\",\"text\":\"Gateway events 3 through 5 are no longer available.\"}"},
 		{"meta":{"provider":"github","event":"issues","delivery":"id","repository":"owner/repo","action":"opened"},
-		"content":"{\"action\":\"opened\",\"body\":\"\\u003c\\u003e\\u0026\"}"},
-		{"meta":{"provider":"event-gateway","event":"notice","delivery":""},
-		"content":"{\"level\":\"warning\",\"text\":\"Gateway connection lost.\"}"}
+		"content":"{\"action\":\"opened\",\"body\":\"\\u003c\\u003e\\u0026\"}"}
 	]`))
-	checkEqual(t, reflect.DeepEqual(messages, want), true)
+	checkEqual(t, reflect.DeepEqual(messages[:2], want), true)
+	checkEqual(t, messages[2].Meta[channelEventKey], "notice")
+
+	lost := sessionJSON[channelNotice]([]byte(messages[2].Content))
+	checkEqual(t, lost.Level == channelWarning && strings.HasPrefix(lost.Text, lostNoticePrefix), true)
 }
 
 func checkMCPGatewayHelloBoundary(t *testing.T, subscriptions []filter.Subscription) {
@@ -250,31 +257,31 @@ func TestMCPGatewayReconnect(t *testing.T) {
 
 	options := &slog.HandlerOptions{Level: slog.LevelDebug, AddSource: false, ReplaceAttr: nil}
 	logger := slog.New(slog.NewTextHandler(&logs, options))
-	err = runMCPGateway(ctx, logger, server.URL+sessionPath, mcpFixture, &subs, func(event channelEvent) bool {
-		notices = append(notices, sessionJSON[channelNotice](event.payload))
+	err = runMCPGateway(ctx, logger, server.URL+sessionPath, mcpFixture, &subs, new(mcpGateway),
+		func(event channelEvent) bool {
+			notices = append(notices, sessionJSON[channelNotice](event.payload))
 
-		return true
-	}, func(_ context.Context, delay time.Duration) bool {
-		seconds = append(seconds, delay/time.Second)
-		noticeCounts = append(noticeCounts, len(notices))
+			return true
+		}, func(_ context.Context, delay time.Duration) bool {
+			seconds = append(seconds, delay/time.Second)
+			noticeCounts = append(noticeCounts, len(notices))
 
-		if len(seconds) == 3 {
-			checkEqual(t, subs.set(sub, true), true)
-		}
+			if len(seconds) == 3 {
+				checkEqual(t, subs.set(sub, true), true)
+			}
 
-		return len(seconds) <= 10
-	})
+			return len(seconds) <= 10
+		})
 	checkEqual(t, errors.Is(err, errGatewayToken), true)
 	checkEqual(t, requests.Load(), 11)
 	checkEqual(t, slices.Equal(seconds, []time.Duration{1, 2, 1, 2, 4, 8, 16, 30, 30, 1}), true)
 	checkEqual(t, slices.Equal(noticeCounts, []int{0, 0, 1, 1, 1, 1, 1, 1, 1, 4}), true)
-	checkEqual(t, slices.Equal(notices, []channelNotice{
-		{Level: channelWarning, Text: "Gateway connection lost."},
-		{Level: "info", Text: "Gateway reconnected."},
-		{Level: channelWarning, Text: "Gateway events 8 through 13 are no longer available."},
-		{Level: channelWarning, Text: "Gateway connection lost."},
-		{Level: channelWarning, Text: "Gateway token was rejected."},
-	}), true)
+	checkEqual(t, len(notices), 5)
+	checkEqual(t, notices[0].Level == channelWarning && strings.HasPrefix(notices[0].Text, lostNoticePrefix), true)
+	checkEqual(t, notices[1].Level == "info" && strings.HasPrefix(notices[1].Text, reconnectedNoticePrefix), true)
+	checkEqual(t, notices[2], gatewayGap(8, 13))
+	checkEqual(t, notices[3].Level == channelWarning && strings.HasPrefix(notices[3].Text, lostNoticePrefix), true)
+	checkEqual(t, notices[4], channelNotice{Level: channelWarning, Text: "Gateway token was rejected."})
 	checkEqual(t, strings.Contains(logs.String(), "gateway retry scheduled"), true)
 	checkEqual(t, strings.Contains(logs.String(), mcpFixture), false)
 }
@@ -320,7 +327,7 @@ func TestMCPGatewayImport(t *testing.T) {
 	})
 
 	retries := 0
-	err := runMCPGateway(ctx, logger, server.URL+sessionPath, mcpFixture, subs,
+	err := runMCPGateway(ctx, logger, server.URL+sessionPath, mcpFixture, subs, new(mcpGateway),
 		func(channelEvent) bool { return true }, func(context.Context, time.Duration) bool {
 			retries++
 
@@ -380,6 +387,7 @@ func TestMCPGatewayResume(t *testing.T) {
 	)
 
 	err = runMCPGateway(ctx, logger, server.URL+sessionPath, mcpFixture, loadMCPSubscriptions(ctx, logger),
+		new(mcpGateway),
 		func(event channelEvent) bool {
 			messages = append(messages, string(event.payload))
 
@@ -395,12 +403,15 @@ func TestMCPGatewayResume(t *testing.T) {
 		})
 	checkError(t, err)
 	checkEqual(t, requests.Load(), int32(len(steps)))
-	checkEqual(t, slices.Equal(messages, []string{
-		`{}`, string(gatewayConnectionLost().channelEvent().payload),
-		string(gatewayReconnected().channelEvent().payload), string(gatewayConnectionLost().channelEvent().payload),
-		string(gatewayReconnected().channelEvent().payload), string(gatewayGap(3, 5).channelEvent().payload),
-		string(gatewayConnectionLost().channelEvent().payload),
-	}), true)
+	checkEqual(t, len(messages), 7)
+	checkEqual(t, messages[0], `{}`)
+	checkEqual(t, messages[5], string(gatewayGap(3, 5).channelEvent().payload))
+
+	for index, prefix := range map[int]string{
+		1: lostNoticePrefix, 2: reconnectedNoticePrefix, 3: lostNoticePrefix, 4: reconnectedNoticePrefix, 6: lostNoticePrefix,
+	} {
+		checkEqual(t, strings.HasPrefix(sessionJSON[channelNotice]([]byte(messages[index])).Text, prefix), true)
+	}
 }
 
 func gatewayTestEvent(seq int, provider, delivery string) string {
@@ -453,7 +464,7 @@ func TestMCPGatewayCancelBackoff(t *testing.T) {
 
 		endpoint := "ws://" + mcpFixture + "@example.invalid:invalid"
 		err := runMCPGateway(ctx, slog.New(slog.DiscardHandler), endpoint, mcpFixture, new(mcpSubscriptions),
-			rejectTestNotification(t),
+			new(mcpGateway), rejectTestNotification(t),
 			func(waitCtx context.Context, delay time.Duration) bool {
 				checkEqual(t, delay, time.Second)
 				time.AfterFunc(time.Millisecond, cancel)
@@ -462,7 +473,8 @@ func TestMCPGatewayCancelBackoff(t *testing.T) {
 			})
 		checkEqual(t, err == nil, true)
 		checkEqual(t, ctx.Err() != nil, true)
-		checkEqual(t, runMCPGateway(ctx, slog.New(slog.DiscardHandler), "", mcpFixture, nil, nil, nil) == nil, true)
+		err = runMCPGateway(ctx, slog.New(slog.DiscardHandler), "", mcpFixture, nil, nil, nil, nil)
+		checkEqual(t, err == nil, true)
 	})
 }
 
@@ -474,7 +486,7 @@ func TestMCPGatewayRedirect(t *testing.T) {
 
 	server, requests := fakeMCPGateway(t, []int{http.StatusFound, http.StatusUnauthorized}, nil)
 	err := runMCPGateway(ctx, slog.New(slog.DiscardHandler), server.URL+sessionPath, mcpFixture,
-		new(mcpSubscriptions), rejectTestNotification(t),
+		new(mcpSubscriptions), new(mcpGateway), rejectTestNotification(t),
 		func(context.Context, time.Duration) bool { return false })
 	checkEqual(t, err == nil, true)
 	checkEqual(t, requests.Load(), 1)
@@ -520,7 +532,7 @@ func TestMCPGatewayRejection(t *testing.T) {
 			)
 
 			logger := slog.New(slog.DiscardHandler)
-			err := runMCPGateway(ctx, logger, server.URL+sessionPath, mcpFixture, &subs,
+			err := runMCPGateway(ctx, logger, server.URL+sessionPath, mcpFixture, &subs, new(mcpGateway),
 				func(event channelEvent) bool {
 					notices = append(notices, channelParams(event))
 
@@ -552,7 +564,7 @@ func TestMCPGatewayRejectionNotice(t *testing.T) {
 	t.Setenv(gatewayURLEnv, server.URL+sessionPath)
 	t.Setenv(gatewayTokenEnv, mcpFixture)
 
-	initialized, stop := startMCPGateway(ctx, new(mcpSubscriptions), notifier, slog.New(slog.DiscardHandler))
+	_, initialized, stop := startMCPGateway(ctx, new(mcpSubscriptions), notifier, slog.New(slog.DiscardHandler))
 	defer stop()
 
 	initialized(ctx, &mcp.InitializedRequest{Session: peer, Params: nil, Extra: nil})
@@ -586,7 +598,7 @@ func TestMCPGatewayInvalidHello(t *testing.T) {
 		subs := new(mcpSubscriptions)
 		subs.subs = []filter.Subscription{sub}
 		err := runMCPGateway(ctx, slog.New(slog.DiscardHandler), server.URL+sessionPath, mcpFixture,
-			subs, rejectTestNotification(t), waitGatewayRetry)
+			subs, new(mcpGateway), rejectTestNotification(t), waitGatewayRetry)
 		checkEqual(t, errors.Is(err, errGatewayHello), true)
 	}
 }
@@ -613,7 +625,8 @@ func checkMCPGatewayLifetime(t *testing.T, name string) {
 		t.Setenv(gatewayURLEnv, test[0])
 		t.Setenv(gatewayTokenEnv, test[1])
 
-		initialized, stop := startMCPGateway(ctx, nil, notifier, logger)
+		gateway, initialized, stop := startMCPGateway(ctx, nil, notifier, logger)
+		checkEqual(t, gateway == nil, true)
 		checkEqual(t, initialized == nil, true)
 		stop()
 	}
@@ -638,11 +651,11 @@ func checkMCPGatewayLifetime(t *testing.T, name string) {
 	t.Setenv(gatewayURLEnv, server.URL+sessionPath)
 	t.Setenv(gatewayTokenEnv, mcpFixture)
 
-	_, stop := startMCPGateway(ctx, nil, notifier, logger)
+	_, _, stop := startMCPGateway(ctx, nil, notifier, logger)
 	stop()
 	checkEqual(t, requests.Load(), 0)
 
-	initialized, stop := startMCPGateway(ctx, loadMCPSubscriptions(ctx, logger), notifier, logger)
+	_, initialized, stop := startMCPGateway(ctx, loadMCPSubscriptions(ctx, logger), notifier, logger)
 	defer stop()
 
 	initialized(ctx, &mcp.InitializedRequest{Session: peer, Params: nil, Extra: nil})
