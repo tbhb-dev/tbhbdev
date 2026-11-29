@@ -10,8 +10,16 @@ valid:
   - path = PurePath("a") / "b"
   - os.path.join("a", "b")
   - path.mkdir()
+  - os.getpid()
+  - os.getenv("HOME")
+  - os.environ["HOME"]
 invalid:
   - open("data.txt")
+  - os.open("lock", os.O_RDWR)
+  - os.close(descriptor)
+  - os.read(fd, 10)
+  - os.write(fd, b"x")
+  - os.fsync(fd)
   - |
       def test_files(tmp_path):
           pass

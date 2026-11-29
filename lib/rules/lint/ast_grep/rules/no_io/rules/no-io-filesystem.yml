@@ -32,4 +32,5 @@ constraints:
       |getmtime|realpath|samefile|glob|iglob|rglob|copy[a-z_]*|move|rmtree|make_archive\
       |unpack_archive|mkdtemp|mkstemp|TemporaryDirectory|TemporaryFile|NamedTemporaryFile\
       |SpooledTemporaryFile|read_text|read_bytes|write_text|write_bytes|touch|iterdir\
-      |resolve|is_file|is_dir|rename|expanduser)$"
+      |resolve|is_file|is_dir|rename|expanduser|open|close|read|write|fdopen|pipe|dup|dup2\
+      |fsync|ftruncate|lseek|utime|chown|mkfifo|mknod|chdir|getcwd|startfile)$"
