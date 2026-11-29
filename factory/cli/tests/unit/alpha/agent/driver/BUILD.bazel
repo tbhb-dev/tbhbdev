@@ -170,9 +170,11 @@ cli_py_test(
     srcs = ["test_remote_refs_io.py"],
     imports = ["../../../.."],
     deps = [
+        ":conftest",
         "//factory/cli/src/tbhbdev/alpha/agent:model",
         "//factory/cli/src/tbhbdev/alpha/agent:transport",
         "//factory/cli/src/tbhbdev/alpha/agent/driver:remote_refs",
+        "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
 )
