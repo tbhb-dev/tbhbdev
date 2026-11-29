@@ -229,3 +229,17 @@ def test_bazelrc_without_both_host_memory_values_renders_no_block(
 ) -> None:
     rendered = render(agent_account_home="/home/agent", **variables)
     assert rendered == BASE_BAZELRC.format(home="/home/agent")
+
+
+def test_gate_command_and_busy_exit_code_are_declared_and_documented() -> None:
+    options = ARGUMENT_SPECS["argument_specs"]["main"]["options"]
+    readme = (ROLE / "README.md").read_text(encoding="utf-8")
+    expected = {
+        "agent_account_bazel_gate_command": ("str", "bazelisk run //:preflight"),
+        "agent_account_bazel_gate_busy_exit_code": ("int", 75),
+    }
+    for name, (kind, value) in expected.items():
+        assert DEFAULTS[name] == value
+        assert (options[name]["type"], options[name]["default"]) == (kind, value)
+        assert f"`{name}`" in readme
+        assert f"`{value}`" in readme
