@@ -15,13 +15,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from tbhbdev import userconfig
-from tbhbdev.alpha.agent import (
-    bazel_servers,
-    process_group,
-    push,
-    runfiles,
-    settings,
-)
+from tbhbdev.alpha.agent import bazel_servers, process_group, push, runfiles, settings
 from tbhbdev.alpha.agent.decisions import run_state, runfiles_names
 from tbhbdev.alpha.agent.model import DEFAULT_BAZEL_BASE_MIN_AGE_DAYS, NAME, Invalid
 from tbhbdev.alpha.agent.run_host import bazel_cache
@@ -242,26 +236,23 @@ class _Sweeper:
             except OSError as exc:
                 self._err(f"remove bazel output {base}", exc)
 
-    def _prune_run_files(self, name: str, run: EndedRun, cutoff: float) -> None:
-        if run.ended is None or run.ended >= cutoff:
-            return
-        if run.worktree is not None and _lstat_ok(run.worktree) is not None:
-            return
-        if _lstat_ok(self.runs_dir / f"{name}{runfiles_names.KEEP}") is not None:
-            return
-        if not any(
-            (self.runs_dir / f"{name}{suffix}").exists(follow_symlinks=False)
-            for suffix in ("", *runfiles_names.SUFFIXES)
-        ):
-            return
-        self._say("remove run files", name)
-        if not self.dry_run:
-            _remove_run_records(self.runs_dir, name)
-
     def prune_run_files(self) -> None:
         cutoff = time.time() - RUN_FILES_RETENTION
         for name, run in self.ended_runs.items():
-            self._prune_run_files(name, run, cutoff)
+            if run.ended is None or run.ended >= cutoff:
+                continue
+            if run.worktree is not None and _lstat_ok(run.worktree) is not None:
+                continue
+            if _lstat_ok(self.runs_dir / f"{name}{runfiles_names.KEEP}") is not None:
+                continue
+            if not any(
+                (self.runs_dir / f"{name}{s}").exists(follow_symlinks=False)
+                for s in ("", *runfiles_names.SUFFIXES)
+            ):
+                continue
+            self._say("remove run files", name)
+            if not self.dry_run:
+                _remove_run_records(self.runs_dir, name)
 
 
 _COMMON = ("rev-parse", "--path-format=absolute", "--git-common-dir")
@@ -331,23 +322,33 @@ def _mirror_contains(anchor: Path, runs_dir: Path, wt: Path, head: str) -> bool:
     return False
 
 
-def _commit_on_remote(anchor: Path, runs_dir: Path, wt: Path, head: str) -> bool:
+def _commit_on_remote(
+    anchor: Path, runs_dir: Path, name: str, wt: Path, head: str
+) -> bool:
     if _mirror_contains(anchor, runs_dir, wt, head):
         return True
+    if (rec := runfiles.read_published_head(runs_dir, name)) is not None:
+        if head == rec:
+            return True
+        with suppress(subprocess.SubprocessError, OSError):
+            _git(wt, "merge-base", "--is-ancestor", head, rec)
+            return True
     remote = _git(wt, "remote", "get-url", "--push", "origin")
     obj = Path(_git(wt, *_COMMON)) / "objects"
     return push.remote_contains(obj, remote, head, _git)
 
 
-def _checkout_state(wt: Path, anchor: Path, runs_dir: Path) -> str:
+def _checkout_state(wt: Path, anchor: Path, runs_dir: Path, name: str) -> str:
     try:
         head = _git(wt, "rev-parse", "--verify", "HEAD^{commit}")
         st = ("status", "--porcelain", "--untracked-files=normal", "--ignored=no")
         if _git(wt, *st) or _git(wt, "stash", "list"):
             return "unpushed"
-        return "remove" if _commit_on_remote(anchor, runs_dir, wt, head) else "unpushed"
+        if _commit_on_remote(anchor, runs_dir, name, wt, head):
+            return "remove"
     except subprocess.SubprocessError, OSError:
         return "other"
+    return "unpushed"
 
 
 def _remove_run_records(runs_dir: Path, name: str) -> None:
@@ -414,7 +415,7 @@ def sweep_checkouts(
         if anchor is None or run.ended is None or run.ended >= cutoff:
             other += 1
             continue
-        state = _checkout_state(wt, anchor, runs_dir)
+        state = _checkout_state(wt, anchor, runs_dir, name)
         if state == "unpushed":
             unpushed += 1
             print(f"{prefix}keep checkout {name} (unpushed work)")

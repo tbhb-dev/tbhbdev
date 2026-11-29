@@ -537,3 +537,33 @@ def test_v2_ended_record_dry_run_reports_removable_checkout(env: _Env) -> None:
     assert f"dry-run: remove checkout v2-ended ({wt})" in out.splitlines()
     summary = "summary: ended=0 servers_stopped=0 outputs_removed=0 checkouts_removed=1"
     assert summary in out
+
+
+def test_read_published_head_rejects_invalid_records(env: _Env) -> None:
+    sha1, sha256 = "a" * 40, "b" * 64
+    (env.r / "ok.branch").write_text("agent/ok\n")
+    (env.r / "ok.head").write_text(f"{sha1}\n")
+    assert runfiles.read_published_head(env.r, "ok") == sha1
+
+    (env.r / "ok256.branch").write_text("agent/ok256\n")
+    (env.r / "ok256.head").write_text(f"{sha256}\n")
+    assert runfiles.read_published_head(env.r, "ok256") == sha256
+
+    (env.r / "empty-branch.branch").write_text("  \n")
+    (env.r / "empty-branch.head").write_text(f"{sha1}\n")
+    assert runfiles.read_published_head(env.r, "empty-branch") is None
+
+    (env.r / "bad-hex.branch").write_text("agent/bad-hex\n")
+    for bad in ("a" * 39, "A" * 40, "z" * 40, "a" * 600):
+        (env.r / "bad-hex.head").write_text(bad)
+        assert runfiles.read_published_head(env.r, "bad-hex") is None
+
+    (env.r / "sym.branch").write_text("agent/sym\n")
+    target = env.h / "head-target"
+    target.write_text(sha1)
+    (env.r / "sym.head").symlink_to(target)
+    assert runfiles.read_published_head(env.r, "sym") is None
+
+    real_getuid = os.getuid
+    env.mp.setattr(os, "getuid", lambda: real_getuid() + 1)
+    assert runfiles.read_published_head(env.r, "ok") is None

@@ -304,3 +304,91 @@ def test_symlinked_host_mirror_is_ignored(env: _Env) -> None:
     git(wt, "remote", "set-url", "origin", str(env.h / "private-no-auth.git"))
     rc, out, _ = env.run("--dry-run")
     assert (rc, wt.is_dir(), _counts(out)) == (0, True, ["0", "0", "1"])
+
+
+def test_published_run_records_allow_removal_when_push_remote_requires_auth(
+    env: _Env,
+) -> None:
+    mirrors = env.r.parent / "agent-mirrors/github.com/tbhb-dev"
+    mirrors.mkdir(parents=True)
+    mirror = mirrors / "example-repo.git"
+    git(mirrors, "clone", "--bare", str(env.origin), str(mirror))
+
+    published = env.mk("private-published")
+    (published / "tracked").write_text("published\n")
+    head = commit(published, "published")
+    (env.r / "private-published.branch").write_text("agent/private-published\n")
+    (env.r / "private-published.head").write_text(f"{head}\n")
+
+    ancestor = env.mk("private-ancestor")
+    (ancestor / "tracked").write_text("c1\n")
+    c1 = commit(ancestor, "c1")
+    (ancestor / "tracked").write_text("c2\n")
+    c2 = commit(ancestor, "c2")
+    git(ancestor, "reset", "--hard", c1)
+    (env.r / "private-ancestor.branch").write_text("agent/private-ancestor\n")
+    (env.r / "private-ancestor.head").write_text(f"{c2}\n")
+
+    for wt in (published, ancestor):
+        git(wt, "config", "remote.origin.url", str(mirror))
+        git(wt, "config", "remote.origin.pushurl", str(env.h / "private-no-auth.git"))
+
+    rc_d, out_d, _ = env.run("--dry-run")
+    assert (rc_d, published.is_dir(), ancestor.is_dir()) == (0, True, True)
+    assert _counts(out_d) == ["2", "0", "0"]
+    rc_r, out_r, _ = env.run()
+    assert (rc_r, published.exists(), ancestor.exists()) == (0, False, False)
+    assert _counts(out_r) == ["2", "0", "0"]
+
+
+def test_published_run_records_keep_extra_commit_invalid_records_and_dirty(
+    env: _Env,
+) -> None:
+    mirrors = env.r.parent / "agent-mirrors/github.com/tbhb-dev"
+    mirrors.mkdir(parents=True)
+    mirror = mirrors / "example-repo.git"
+    git(mirrors, "clone", "--bare", str(env.origin), str(mirror))
+
+    def setup(name: str) -> tuple[Path, str]:
+        wt = env.mk(name)
+        (wt / "tracked").write_text(f"{name}\n")
+        head = commit(wt, name)
+        git(wt, "config", "remote.origin.url", str(mirror))
+        git(wt, "config", "remote.origin.pushurl", str(env.h / "private-no-auth.git"))
+        return wt, head
+
+    extra, extra_head = setup("extra-commit")
+    (env.r / "extra-commit.branch").write_text("agent/extra-commit\n")
+    (env.r / "extra-commit.head").write_text(f"{extra_head}\n")
+    (extra / "tracked").write_text("local after push\n")
+    commit(extra, "local after push")
+
+    no_branch, no_branch_head = setup("no-branch")
+    (env.r / "no-branch.head").write_text(f"{no_branch_head}\n")
+
+    bad_head, _ = setup("bad-head")
+    (env.r / "bad-head.branch").write_text("agent/bad-head\n")
+    (env.r / "bad-head.head").write_text("not-a-hash\n")
+
+    sym_head, sym_commit = setup("sym-head")
+    (env.r / "sym-head.branch").write_text("agent/sym-head\n")
+    target = env.h / "head-target"
+    target.write_text(f"{sym_commit}\n")
+    (env.r / "sym-head.head").symlink_to(target)
+
+    dirty, dirty_head = setup("dirty-published")
+    (env.r / "dirty-published.branch").write_text("agent/dirty-published\n")
+    (env.r / "dirty-published.head").write_text(f"{dirty_head}\n")
+    (dirty / "tracked").write_text("uncommitted\n")
+
+    stashed, stash_head = setup("stash-published")
+    (env.r / "stash-published.branch").write_text("agent/stash-published\n")
+    (env.r / "stash-published.head").write_text(f"{stash_head}\n")
+    (stashed / "tracked").write_text("stashed\n")
+    git(stashed, "stash", "push", "-m", "wip")
+
+    rc, out, _ = env.run()
+    assert rc == 0
+    for wt in (extra, no_branch, bad_head, sym_head, dirty, stashed):
+        assert wt.is_dir()
+    assert _counts(out) == ["0", "2", "4"]
