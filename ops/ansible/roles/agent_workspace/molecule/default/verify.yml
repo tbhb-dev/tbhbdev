@@ -23,6 +23,22 @@
           - agent_workspace_fixture_paths.results | map(attribute='stat.gr_name') | unique | list == ['devel']
           - agent_workspace_fixture_paths.results[2:4] | map(attribute='stat.isdir') | unique | list == [true]
           - agent_workspace_fixture_paths.results[4].stat.executable
+    - name: Create a worktrees folder in the monorepo clone and list what git reports
+      become: true
+      become_user: agent
+      ansible.builtin.shell:
+        cmd: |
+          set -eu
+          clone=/home/example-user/Code/github.com/tbhb-dev/tbhbdev
+          mkdir -p "$clone/.worktrees/branch"
+          touch "$clone/.worktrees/branch/file"
+          git -C "$clone" status --porcelain --untracked-files=all
+          grep -cx '.worktrees' "$clone/.git/info/exclude"
+      register: agent_workspace_fixture_worktrees
+      changed_when: false
+    - name: Check git sees no untracked worktrees entry and the exclude has one line for it
+      ansible.builtin.assert:
+        that: agent_workspace_fixture_worktrees.stdout_lines == ['1']
     - name: Inspect the skipped private clone
       ansible.builtin.stat:
         path: /home/example-user/Code/github.com/fixture/other

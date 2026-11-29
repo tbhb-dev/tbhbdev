@@ -482,3 +482,48 @@ def test_first_approval_route_wins(text: str, verb: str) -> None:
     assert guard.approval_message(text + "; tbhb-approve tools 7") == (
         f"{guard.GH_RULE} The hook blocks {verb}."
     )
+
+
+RESOLVE = "gh api graphql -f 'query=mutation { resolveReviewThread(input: $i) }'"
+
+
+HINT_RULES = [
+    ("gh pr create --title x", "gh-pr-create"),
+    ("gh pr edit 12", "gh-pr-edit"),
+    ("gh pr merge 7 --squash", "gh-pr-merge"),
+    ("gh pr close 5", "gh-pr-close"),
+    ("gh issue close 6", "gh-issue-close"),
+    ("gh run rerun 123 --failed", "gh-run-rerun"),
+    ("gh api -X DELETE repos/a/b/git/refs/heads/x", "gh-api-branch-delete"),
+    (RESOLVE, "gh-api-review-thread"),
+    (RESOLVE.replace("resolve", "unresolve"), "gh-api-review-thread"),
+    ("gh pr ready 399", "gh-pr-ready"),
+    ("gh pr ready 399 --undo", "gh-pr-ready-undo"),
+]  # fmt: skip
+
+
+@pytest.mark.parametrize(("text", "rule"), HINT_RULES)
+def test_hint_names_its_rule(text: str, rule: str) -> None:
+    message = guard.repository_message(text, in_repository=True)
+    assert message is not None
+    assert message.rule == rule
+
+
+APPROVAL_RULES = [
+    ("gh pr review 7 --approve", "gh-pr-review-approve"),
+    ("gh api -X POST repos/o/r/pulls/7/reviews -f event=APPROVE", "gh-api-approve"),
+    ("tbhb-approve 7", "retired-approval-command"),
+]
+
+
+@pytest.mark.parametrize(("text", "rule"), APPROVAL_RULES)
+def test_approval_names_its_rule(text: str, rule: str) -> None:
+    message = guard.approval_message(text)
+    assert message is not None
+    assert message.rule == rule
+
+
+def test_every_refusal_has_its_own_rule() -> None:
+    rules = [rule for _, rule in HINT_RULES + APPROVAL_RULES]
+    assert "unnamed" not in rules
+    assert len(set(rules)) == len(rules) - 1  # the thread pair shares one

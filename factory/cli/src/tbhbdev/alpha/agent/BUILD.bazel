@@ -128,7 +128,10 @@ cli_py_library(
     srcs = ["render.py"],
     imports = ["../../.."],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = [":model"],
+    deps = [
+        ":model",
+        "//factory/cli/src/tbhbdev/pull_request:body",
+    ],
 )
 
 cli_py_library(

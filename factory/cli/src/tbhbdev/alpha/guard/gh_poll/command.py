@@ -7,8 +7,10 @@ from contextlib import suppress
 
 from tbhbdev.alpha.guard.gh_poll.decision import inspect
 from tbhbdev.alpha.guard.git_hooks import verdict
-from tbhbdev.guard.payload import command_of, decision, tool_of
+from tbhbdev.guard.payload import Refusal, command_of, decision, tool_of
 from tbhbdev.repo.location import read_hook_stdin
+
+GIT_HOOKS_RULE = "git-hooks"
 
 
 def main() -> int:
@@ -17,12 +19,14 @@ def main() -> int:
         data = read_hook_stdin()
         text, antigravity = command_of(data)
         tool = tool_of(data)
-        message = inspect(text)[0] or verdict(text)
+        message = inspect(text)[0]
+        if not message and (reason := verdict(text)):
+            message = Refusal(GIT_HOOKS_RULE, reason)
         if message:
             print(
                 json.dumps(
                     decision(
-                        message, rule="unnamed", tool=tool, antigravity=antigravity
+                        message, rule=message.rule, tool=tool, antigravity=antigravity
                     )
                 )
             )

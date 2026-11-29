@@ -8,6 +8,13 @@ from tbhbdev.alpha.guard.op import decision as guard
 from tbhbdev.alpha.guard.op.shell_calls import shell_calls
 
 ACCOUNT = "example.1password.com"
+TOKENS = [guard.SERVICE_TOKEN, "OP_CONNECT_HOST", "OP_CONNECT_TOKEN"]
+
+
+@pytest.fixture(autouse=True)
+def no_tokens(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in TOKENS:
+        monkeypatch.delenv(name, raising=False)
 
 
 @pytest.mark.parametrize(
@@ -62,3 +69,28 @@ def test_account_values(words: list[str], expected: bool) -> None:
 )
 def test_argv_flags(words: list[str], expected: bool) -> None:
     assert guard.argv_account(guard.Argv(words)) is expected
+
+
+def test_guard_op_refuses_app_path(monkeypatch: pytest.MonkeyPatch) -> None:
+    words = ["op", "read", "x", "--account", ACCOUNT]
+    assert not guard.allowed(words, ACCOUNT)
+    assert not guard.allowed(guard.Argv(words), ACCOUNT)
+    assert "1Password app" in guard.message("op read x", ACCOUNT)
+    monkeypatch.setenv("OP_CONNECT_HOST", "https://connect.example")
+    assert not guard.allowed(words, ACCOUNT)
+
+
+@pytest.mark.parametrize(
+    "env",
+    [
+        {guard.SERVICE_TOKEN: "t"},
+        {"OP_CONNECT_HOST": "https://connect.example", "OP_CONNECT_TOKEN": "t"},
+    ],
+)
+def test_guard_op_allows_token_paths(
+    monkeypatch: pytest.MonkeyPatch, env: dict[str, str]
+) -> None:
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    assert guard.allowed(["op", "--account", ACCOUNT], ACCOUNT)
+    assert not guard.allowed(["op", "--account", "wrong"], ACCOUNT)

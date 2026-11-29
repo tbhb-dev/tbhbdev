@@ -15,6 +15,12 @@ ASSIST = "Assisted-by: LLM harness=codex;model=openai:gpt-6.1-sol"
 OPENED = "Opened-by: LLM harness=claude-code:2.1.0;session=sha-256-64:aaaaaaaaaaaaaaaa"
 
 
+SECTIONS = "## Why\n\nw\n\n## Behavior change\n\nb\n\n## Verification\n\nv\n"
+
+
+RENDERED = "Why\nw\n\nBehavior change\nb\n\nVerification\nv\n"
+
+
 RENOVATE_BODY = """\
 This PR contains the following updates:
 
