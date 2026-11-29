@@ -1,7 +1,5 @@
 """Clean up ended runs' records, Bazel servers, outputs, and checkouts."""
 
-from __future__ import annotations
-
 import argparse
 import fcntl
 import json
@@ -16,9 +14,16 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from tbhbdev.alpha.agent import bazel_servers, process_group, push, runfiles
+from tbhbdev import userconfig
+from tbhbdev.alpha.agent import (
+    bazel_servers,
+    process_group,
+    push,
+    runfiles,
+    settings,
+)
 from tbhbdev.alpha.agent.decisions import run_state, runfiles_names
-from tbhbdev.alpha.agent.model import NAME, Invalid
+from tbhbdev.alpha.agent.model import DEFAULT_BAZEL_BASE_MIN_AGE_DAYS, NAME, Invalid
 from tbhbdev.alpha.agent.run_host import bazel_cache
 from tbhbdev.alpha.agent.worktree_git import GIT_OVERRIDES
 
@@ -80,8 +85,14 @@ def _worktree(entry: dict[str, object] | None) -> Path | None:
 
 
 class _Sweeper:
-    def __init__(self, home: Path, *, dry_run: bool) -> None:
-        self.home, self.dry_run = home, dry_run
+    def __init__(
+        self,
+        home: Path,
+        *,
+        dry_run: bool,
+        min_age_days: int = DEFAULT_BAZEL_BASE_MIN_AGE_DAYS,
+    ) -> None:
+        self.home, self.dry_run, self.min_age_days = home, dry_run, min_age_days
         self.runs_dir = runfiles.state_home(home) / runfiles_names.DIRECTORY
         self.ended = self.servers = self.outputs = self.errors = 0
         self.live: list[Path | None] = []
@@ -186,7 +197,8 @@ class _Sweeper:
         return stopped
 
     def sweep_bazel(self) -> None:
-        sv = self.srvs = bazel_servers.running()
+        sv, commands = bazel_servers.running()
+        self.srvs = sv
         outputs = bazel_cache.output_bases(self.home)
         lw = [w.resolve() for w in self.live if w]
         # A run records its worktree before starting the shims. Check again
@@ -202,10 +214,12 @@ class _Sweeper:
         prot = set(self._bases(lw, set())) | in_lw
         cands = self._bases(ew, prot)
         stopped = self._stop_ended(cands, ew, prot)
-        for b in outputs:
-            if (r := b.resolve()) not in prot:
-                cands.setdefault(r, b)
         self._remove_bases(cands, stopped)
+        ctx = bazel_cache.IdleContext(
+            self.home, self.srvs, commands, self.min_age_days, self.dry_run,
+            self._say, self._err,
+        )  # fmt: skip
+        self.outputs += bazel_cache.prune_idle_bases(outputs, prot, set(cands), ctx)
 
     def _remove_bases(self, cands: dict[Path, Path], stopped: set[Path]) -> None:
         for res, base in sorted(cands.items()):
@@ -414,7 +428,13 @@ def main(argv: list[str], prog: str) -> int:
         args = parser.parse_args(argv)
     except SystemExit as exc:
         return int(exc.code or 0)
-    s = _Sweeper(home := Path.home(), dry_run=args.dry_run)
+    home = Path.home()
+    try:
+        min_age_days = settings.bazel_base_min_age_days()
+    except userconfig.ConfigError as exc:
+        print(f"{prog}: {exc}", file=sys.stderr)
+        return 1
+    s = _Sweeper(home, dry_run=args.dry_run, min_age_days=min_age_days)
     s.inspect_runs()
     s.sweep_bazel()
     c = sweep_checkouts(

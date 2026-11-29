@@ -1,7 +1,5 @@
 """Write the final outcome after bounded host cleanup."""
 
-from __future__ import annotations
-
 import hashlib
 import json
 import os

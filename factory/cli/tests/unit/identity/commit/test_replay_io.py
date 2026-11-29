@@ -3,8 +3,6 @@
 
 """Tests for identity commit replay."""
 
-from __future__ import annotations
-
 import subprocess
 from pathlib import Path
 

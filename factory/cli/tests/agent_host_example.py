@@ -1,7 +1,5 @@
 """Temporary repositories and literal requests for host-side agent tests."""
 
-from __future__ import annotations
-
 import dataclasses
 import os
 import subprocess

@@ -6,8 +6,6 @@ its exit status. `tbhbdev <tool> ARGS...` passes ARGS to it unchanged, with
 lazily so invoking one tool or `--help`/`--version` does not load the rest.
 """
 
-from __future__ import annotations
-
 import os
 import sys
 lazy from collections.abc import Mapping, MutableMapping, Sequence

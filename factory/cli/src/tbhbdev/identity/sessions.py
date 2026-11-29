@@ -3,8 +3,6 @@
 
 """Persist harness sessions and claim launch records."""
 
-from __future__ import annotations
-
 import time
 from pathlib import Path
 

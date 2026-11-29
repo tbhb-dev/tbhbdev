@@ -1,7 +1,5 @@
 """Parse resource readings and decide whether to admit a run."""
 
-from __future__ import annotations
-
 import dataclasses
 
 import pytest

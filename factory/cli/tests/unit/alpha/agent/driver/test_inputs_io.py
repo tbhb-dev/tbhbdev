@@ -1,7 +1,5 @@
 """Exercise coordinator inputs through fake tools and run records."""
 
-from __future__ import annotations
-
 import pytest
 from agent_cli_example import run_agent
 from agent_driver_example import (

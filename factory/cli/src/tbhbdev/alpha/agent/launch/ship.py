@@ -1,7 +1,5 @@
 """Transfer the CLI bundle and run inputs."""
 
-from __future__ import annotations
-
 import io
 import sys
 import tarfile

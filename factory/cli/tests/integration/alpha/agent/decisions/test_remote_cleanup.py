@@ -1,7 +1,5 @@
 """Exercise remote cleanup and retention on scratch run files."""
 
-from __future__ import annotations
-
 import json
 import subprocess
 lazy from pathlib import Path

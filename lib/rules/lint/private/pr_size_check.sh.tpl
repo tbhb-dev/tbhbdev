@@ -26,23 +26,33 @@ if [[ $failed != null ]]; then
   echo "pr_size: FAIL: $limit; code=$code/400 raw=$raw/1500; split into stacked PRs" >&2
   status=1
 fi
-# TEMPORARY gate: remove this check when the alpha package is gone.
 if [[ $branch_exempt == false ]]; then
   added_file=$(mktemp "${TMPDIR:-/tmp}/pr-size-alpha.XXXXXX")
   trap 'rm -f "$added_file"' EXIT
   "$git" -C "$BUILD_WORKSPACE_DIRECTORY" diff -M --diff-filter=A --name-only -z "$1...$2" >"$added_file"
   alpha_added=()
+  flat_added=()
   while IFS= read -r -d '' path; do
     case $path in
+    factory/cli/tests/test_*.py)
+      [[ ${path#factory/cli/tests/} == */* ]] || flat_added+=("$path")
+      ;;&
     factory/cli/src/tbhbdev/alpha/*.py | factory/cli/tests/*/alpha/*.py | factory/cli/tests/test_alpha_*.py)
       alpha_added+=("$path")
       ;;
     esac
   done <"$added_file"
+  # TEMPORARY gate: remove this check when the alpha package is gone.
   if ((${#alpha_added[@]})); then
     printf 'pr_size: FAIL: temporary alpha-growth gate (removed when the alpha package is gone): do not add new Python files under alpha:\n' >&2
     printf '  %s\n' "${alpha_added[@]}" >&2
     printf 'Place new modules under tbhbdev/<package>/ named for their subject and tests at the mirrored path; bind a new command with one line in alpha/command_modules.py (an edit, not a new file).\n' >&2
+    status=1
+  fi
+  if ((${#flat_added[@]})); then
+    printf 'pr_size: FAIL: do not add a flat test file directly in factory/cli/tests/:\n' >&2
+    printf '  %s\n' "${flat_added[@]}" >&2
+    printf 'Place the new test under factory/cli/tests/unit/ at the path that mirrors the module under test.\n' >&2
     status=1
   fi
 fi

@@ -1,7 +1,5 @@
 """Check the shared shell and ownership guards on a scratch run."""
 
-from __future__ import annotations
-
 import subprocess
 from pathlib import Path
 from shutil import which

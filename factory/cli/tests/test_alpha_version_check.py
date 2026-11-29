@@ -1,7 +1,5 @@
 """Tests for tbhbdev alpha version-check, with a fake runner and no ssh."""
 
-from __future__ import annotations
-
 import json
 import subprocess
 from pathlib import Path

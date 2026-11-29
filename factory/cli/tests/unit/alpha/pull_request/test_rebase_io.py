@@ -12,6 +12,9 @@ from unittest.mock import Mock
 import pytest
 from unit.alpha.pull_request import pr_test_support
 from unit.alpha.pull_request.pr_draft_samples import (
+    INDENTED_REBASE_BODY,
+    INDENTED_REBASE_LINE,
+    INDENTED_TICKED_REBASE_LINE,
     REBASE_BODY,
     REBASE_LINE,
     TICKED_REBASE_BODY,
@@ -78,6 +81,25 @@ def test_rebase_ticks_only_the_renovate_checkbox(
     assert len(actual) == len(body.encode())
     assert sum(a != b for a, b in zip(actual, body.encode(), strict=True)) == 1
     assert capsys.readouterr() == ("PR 8: ticked the Renovate rebase checkbox\n", "")
+
+
+def test_rebase_ticks_the_line_with_renovates_leading_space(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    assert INDENTED_REBASE_LINE.startswith(" - [ ] <!-- rebase-check -->")
+    _, write = fake_rebase_gh(monkeypatch, rebase_view(body=INDENTED_REBASE_BODY))
+    assert run_main("rebase", "8") == 0
+    expected = INDENTED_REBASE_BODY.replace(
+        INDENTED_REBASE_LINE, INDENTED_TICKED_REBASE_LINE
+    )
+    assert INDENTED_TICKED_REBASE_LINE.startswith(" - [x] <!-- rebase-check -->")
+    actual = cast("str", write.call_args.args[1])
+    assert actual == expected
+    assert len(actual) == len(INDENTED_REBASE_BODY)
+    changed = [
+        (a, b) for a, b in zip(INDENTED_REBASE_BODY, actual, strict=True) if a != b
+    ]
+    assert changed == [(" ", "x")]
 
 
 def test_rebase_leaves_other_checkboxes_on_the_marker_line(
@@ -171,6 +193,21 @@ def test_rebase_already_ticked_writes_nothing(
             "PR 8: the Renovate rebase checkbox is already ticked\n"
             "PR 9: the Renovate rebase checkbox is already ticked\n"
         ),
+        "",
+    )
+
+
+def test_rebase_already_ticked_with_leading_space_writes_nothing(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    body = INDENTED_REBASE_BODY.replace(
+        INDENTED_REBASE_LINE, INDENTED_TICKED_REBASE_LINE
+    )
+    _, write = fake_rebase_gh(monkeypatch, rebase_view(body=body))
+    assert run_main("rebase", "8") == 0
+    write.assert_not_called()
+    assert capsys.readouterr() == (
+        "PR 8: the Renovate rebase checkbox is already ticked\n",
         "",
     )
 

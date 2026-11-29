@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>dev.tbhb.agent.sweep</string>
+    <key>UserName</key>
+    <string>agent</string>
+    <key>WorkingDirectory</key>
+    <string>{{ agent_account_home | e }}</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>{{ agent_account_home | e }}/.local/bin/tbhbdev</string>
+        <string>alpha</string>
+        <string>agent</string>
+        <string>sweep</string>
+    </array>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>HOME</key>
+        <string>{{ agent_account_home | e }}</string>
+        <key>PATH</key>
+        <string>{{ agent_account_home | e }}/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    </dict>
+    <key>StandardOutPath</key>
+    <string>{{ agent_account_home | e }}/.local/state/tbhbdev/agent-sweep.log</string>
+    <key>StandardErrorPath</key>
+    <string>{{ agent_account_home | e }}/.local/state/tbhbdev/agent-sweep.log</string>
+    <key>StartInterval</key>
+    <integer>{{ (agent_account_sweep_interval_minutes | int) * 60 }}</integer>
+    <key>RunAtLoad</key>
+    <true/>
+</dict>
+</plist>

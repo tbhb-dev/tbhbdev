@@ -182,3 +182,15 @@ def test_the_worker_path_loads_from_the_config(config_file: Path) -> None:
     assert settings.load().worker_path == "/opt/worker"
     config_file.write_text(EXAMPLE)
     assert settings.load().worker_path is None
+
+
+def test_bazel_base_min_age_days_loads_optional_setting(config_file: Path) -> None:
+    assert settings.bazel_base_min_age_days() == 2
+    config_file.write_text(EXAMPLE)
+    assert settings.load().bazel_base_min_age_days == 2
+    assert settings.bazel_base_min_age_days() == 2
+    config_file.write_text(
+        EXAMPLE.replace("[agent]\n", "[agent]\nbazel_base_min_age_days = 4\n")
+    )
+    assert settings.load().bazel_base_min_age_days == 4
+    assert settings.bazel_base_min_age_days() == 4

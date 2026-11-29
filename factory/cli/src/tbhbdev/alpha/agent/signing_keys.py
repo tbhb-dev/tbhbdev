@@ -1,7 +1,5 @@
 """Read the agent account's public SSH signing keys from GitHub."""
 
-from __future__ import annotations
-
 import json
 from typing import cast
 

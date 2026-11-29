@@ -5,8 +5,6 @@ validate them from values passed in, and no type here reads a file or runs a
 process.
 """
 
-from __future__ import annotations
-
 import re
 from dataclasses import dataclass
 from enum import StrEnum
@@ -15,6 +13,7 @@ from enum import StrEnum
 REQUEST_VERSION = 2
 DEFAULT_RUN_MEMORY_MIB = 6 * 1024
 DEFAULT_MAX_CONCURRENT_RUNS = 3
+DEFAULT_BAZEL_BASE_MIN_AGE_DAYS = 2
 # The Codex model for a spawned agent that names none: the model that
 # tbhb-dev/wiki `models/README.md` pairs with Sonnet (line 58) and names as the
 # non-trial Codex builder (line 45). Its `gpt-6.2-sol` is unverified (line 73).
@@ -157,6 +156,7 @@ class Settings:
     run_memory_mib: int = DEFAULT_RUN_MEMORY_MIB
     review_memory_mib: int = DEFAULT_RUN_MEMORY_MIB
     worker_path: str | None = None
+    bazel_base_min_age_days: int = DEFAULT_BAZEL_BASE_MIN_AGE_DAYS
 
 
 @dataclass(frozen=True)

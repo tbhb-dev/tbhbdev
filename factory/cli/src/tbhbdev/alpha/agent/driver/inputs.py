@@ -1,7 +1,5 @@
 """Read launch inputs and report validation results."""
 
-from __future__ import annotations
-
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING

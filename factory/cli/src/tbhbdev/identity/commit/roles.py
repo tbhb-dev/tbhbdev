@@ -3,8 +3,6 @@
 
 """Assign trailer credit using the committer and staged edit receipts."""
 
-from __future__ import annotations
-
 from dataclasses import replace
 lazy from collections.abc import Mapping
 lazy from pathlib import Path

@@ -1,7 +1,5 @@
 """The argv builders use literal values and an isolated session-key path."""
 
-from __future__ import annotations
-
 import dataclasses
 from unittest.mock import patch
 lazy from pathlib import Path

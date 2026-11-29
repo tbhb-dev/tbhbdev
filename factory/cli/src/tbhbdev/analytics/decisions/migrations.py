@@ -1,7 +1,5 @@
 """Migration versions and the pending files in filename order."""
 
-from __future__ import annotations
-
 import re
 from typing import TYPE_CHECKING
 

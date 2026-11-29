@@ -1,7 +1,5 @@
 """Coordinate checkout of a fresh workspace from the host mirror."""
 
-from __future__ import annotations
-
 import contextlib
 import shutil
 import stat

@@ -2,9 +2,9 @@
 description: Run coordination, host checks, fetch refs, and build run expectations.
 generated:
   - role: generated
-    harness: codex
-    model: openai:gpt-6
-    at: "2026-11-27T14:44:32Z"
+    harness: antigravity
+    model: google:gemini-4-neon-high
+    at: "2026-11-28T22:18:30Z"
 status: stable
 tags: [alpha]
 title: Agent
@@ -66,3 +66,7 @@ CI fails a pull request whose diff contains the draft.
 
 To push rewritten history, use `--force-with-lease=refs/heads/<branch>:<sha>` with the commit ID from `origin/fetched/heads/<branch>`.
 Git refuses the push if the remote branch has moved since the fetch.
+
+## Sweep
+
+`tbhbdev alpha agent sweep` prunes idle Bazel output bases of the invoking account under `$HOME/Library/Caches/bazel/_bazel_$USER` on macOS and `$HOME/.cache/bazel/_bazel_$USER` on Linux. The step inspects directories whose names are 32 lowercase hex characters and skips `install/`, `cache/`, `bazel-disk-cache`, and every other name. Sweep removes an unowned base when its `server/server.pid.txt` file is missing or holds a dead process ID, no running command line names the base as its output base, and the base directory is older than `[agent] bazel_base_min_age_days` days (default `2`). Any unreadable process ID file keeps the base. Each removed or kept base gets one log line with the reason, and `--dry-run` prints those actions without deleting anything.

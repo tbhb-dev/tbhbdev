@@ -1,7 +1,5 @@
 """Commands for receiving, starting, and removing the CLI bundle."""
 
-from __future__ import annotations
-
 import shlex
 from typing import TYPE_CHECKING
 

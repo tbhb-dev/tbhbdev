@@ -19,6 +19,7 @@ PATTERNS = (
             "astro",
             "cloudflare",
             "d2",
+            "gft",
             "go",
             "playwright",
             "python",

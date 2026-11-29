@@ -1,7 +1,5 @@
 """The run host sweeps the machine once before it admits a run."""
 
-from __future__ import annotations
-
 from contextlib import contextmanager
 from typing import TYPE_CHECKING
 lazy from pathlib import Path

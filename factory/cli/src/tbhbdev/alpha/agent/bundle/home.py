@@ -1,7 +1,5 @@
 """Paths to the active CLI bundle and its programs."""
 
-from __future__ import annotations
-
 from pathlib import Path
 
 import tbhbdev

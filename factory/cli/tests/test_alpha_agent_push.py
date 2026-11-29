@@ -1,7 +1,5 @@
 """Record build history in disposable Git repositories."""
 
-from __future__ import annotations
-
 import os
 import subprocess
 from contextlib import ExitStack

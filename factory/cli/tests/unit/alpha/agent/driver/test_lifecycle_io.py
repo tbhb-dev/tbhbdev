@@ -1,7 +1,5 @@
 """Exercise coordinator lifecycle through fake tools and run records."""
 
-from __future__ import annotations
-
 import dataclasses
 import json
 from types import SimpleNamespace

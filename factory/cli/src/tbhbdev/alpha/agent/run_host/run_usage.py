@@ -1,7 +1,5 @@
 """Read the usage and limit notices a harness wrote in its run output."""
 
-from __future__ import annotations
-
 import json
 import re
 
