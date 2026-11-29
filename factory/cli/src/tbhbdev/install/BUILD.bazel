@@ -137,7 +137,7 @@ cli_py_library(
     deps = [
         ":model",
         ":scripts",
-        "//factory/cli/src/tbhbdev/alpha:gh_shim",
+        "//factory/cli/src/tbhbdev/gh_app:shim",
         "//factory/cli/src/tbhbdev/install/git:hooks",
         "//factory/cli/src/tbhbdev/repo:location",
     ],
@@ -162,7 +162,7 @@ cli_py_library(
     deps = [
         ":model",
         ":scripts",
-        "//factory/cli/src/tbhbdev/alpha:gh_shim",
+        "//factory/cli/src/tbhbdev/gh_app:shim",
     ],
 )
 

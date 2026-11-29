@@ -14,10 +14,8 @@ load(":pytest.bzl", "cli_py_test")
 # gazelle:resolve py test_alpha_agent_git_parent :test_alpha_agent_git_parent_support
 # gazelle:resolve py test_alpha_agent_request :test_alpha_agent_request_support
 # gazelle:resolve py test_alpha_agent_settings :test_alpha_agent_settings_support
-# gazelle:resolve py test_alpha_close :test_alpha_close_support
 # gazelle:resolve py test_alpha_pre_push_guard :test_alpha_pre_push_guard_support
 # gazelle:resolve py test_alpha_repo_bootstrap :test_alpha_repo_bootstrap_support
-# gazelle:resolve py test_alpha_review_doc :test_alpha_review_doc_support
 
 package(default_testonly = True)
 
@@ -257,8 +255,6 @@ cli_py_test(
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev:cli",
-        "//factory/cli/src/tbhbdev/alpha:brief",
-        "//factory/cli/src/tbhbdev/alpha:close",
         "//factory/cli/src/tbhbdev/alpha:command",
         "//factory/cli/src/tbhbdev/alpha:pre_push_guard",
         "//factory/cli/src/tbhbdev/alpha:repo_bootstrap",
@@ -276,11 +272,13 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/alpha/guard/gh_pr:command",
         "//factory/cli/src/tbhbdev/alpha/guard/op:command",
         "//factory/cli/src/tbhbdev/alpha/guard/scripts:command",
+        "//factory/cli/src/tbhbdev/build_launch:brief",
         "//factory/cli/src/tbhbdev/gh_app:command",
         "//factory/cli/src/tbhbdev/identity:dispatcher",
         "//factory/cli/src/tbhbdev/install:command",
         "//factory/cli/src/tbhbdev/merge:command",
         "//factory/cli/src/tbhbdev/monorepo:command",
+        "//factory/cli/src/tbhbdev/pull_request:close",
         "//factory/cli/src/tbhbdev/pull_request:command",
         "//factory/cli/src/tbhbdev/review",
         "//factory/cli/tests:test_alpha_agent_settings_support",
@@ -647,59 +645,11 @@ cli_py_test(
 )
 
 cli_py_test(
-    name = "test_alpha_brief",
-    srcs = ["test_alpha_brief.py"],
-    deps = [
-        ":conftest",
-        "//factory/cli/src/tbhbdev/alpha:brief",
-        "//factory/cli/src/tbhbdev/alpha/agent/driver/decisions:prompt",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
     name = "test_alpha_ci_fix_failures",
     srcs = ["test_alpha_ci_fix_failures.py"],
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev/alpha:ci_fix_failures",
-    ],
-)
-
-cli_py_test(
-    name = "test_alpha_close",
-    srcs = ["test_alpha_close.py"],
-    pyi_deps = ["//factory/cli/src/tbhbdev/alpha/agent:model"],
-    tags = [
-        "imported",
-        "io",
-    ],
-    deps = [
-        ":agent_example",
-        ":conftest",
-        "//factory/cli/src/tbhbdev:userconfig",
-        "//factory/cli/src/tbhbdev/alpha:close",
-        "//factory/cli/src/tbhbdev/alpha:opened",
-        "//factory/cli/src/tbhbdev/identity:trailers",
-        "//factory/cli/src/tbhbdev/pull_request:attribution",
-        "//factory/cli/src/tbhbdev/pull_request:repository",
-        "//factory/cli/src/tbhbdev/pull_request:tools",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_alpha_gh_shim",
-    srcs = ["test_alpha_gh_shim.py"],
-    data = ["//factory/cli/src/tbhbdev:module_entrypoint"],
-    extra_deps = ["//factory/cli/src/tbhbdev:cli"],
-    tags = ["io"],
-    deps = [
-        ":conftest",
-        ":fake_tool",
-        "//factory/cli/src/tbhbdev:userconfig",
-        "//factory/cli/src/tbhbdev/alpha:gh_shim",
-        "@cli_pip//pytest",
     ],
 )
 
@@ -757,10 +707,10 @@ cli_py_test(
     deps = [
         ":conftest",
         ":fake_tool",
-        "//factory/cli/src/tbhbdev/alpha:gh_shim",
         "//factory/cli/src/tbhbdev/alpha:pre_push_guard",
         "//factory/cli/src/tbhbdev/alpha/agent:host_tools",
         "//factory/cli/src/tbhbdev/alpha/agent:worktree_hooks",
+        "//factory/cli/src/tbhbdev/gh_app:shim",
         "//factory/cli/src/tbhbdev/install/git:shims",
         "@cli_pip//httpx2",
         "@cli_pip//pytest",
@@ -848,11 +798,11 @@ cli_py_test(
     srcs = ["test_alpha_session_context.py"],
     deps = [
         ":conftest",
-        "//factory/cli/src/tbhbdev/alpha:close",
         "//factory/cli/src/tbhbdev/alpha:session_context",
         "//factory/cli/src/tbhbdev/alpha/agent/launch:command",
         "//factory/cli/src/tbhbdev/merge:options",
         "//factory/cli/src/tbhbdev/pull_request:arguments",
+        "//factory/cli/src/tbhbdev/pull_request:close",
         "@cli_pip//pytest",
     ],
 )
@@ -1273,6 +1223,7 @@ filegroup(
         "//factory/cli/tests/unit/alpha/host:package_files",
         "//factory/cli/tests/unit/bazel:package_files",
         "//factory/cli/tests/unit/build_launch:package_files",
+        "//factory/cli/tests/unit/content:package_files",
         "//factory/cli/tests/unit/gh_app:package_files",
         "//factory/cli/tests/unit/guard:package_files",
         "//factory/cli/tests/unit/identity:package_files",
@@ -1543,18 +1494,6 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/alpha/agent:model",
         "//factory/cli/src/tbhbdev/alpha/agent:process_group",
         "//factory/cli/tests:test_alpha_agent_credentials_support",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_alpha_close_issue",
-    srcs = ["test_alpha_close_issue.py"],
-    tags = ["io"],
-    deps = [
-        ":conftest",
-        "//factory/cli/src/tbhbdev/alpha:close",
-        "//factory/cli/tests:test_alpha_close_support",
         "@cli_pip//pytest",
     ],
 )

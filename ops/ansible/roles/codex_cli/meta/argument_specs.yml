@@ -9,7 +9,10 @@ argument_specs:
           alone and never deletes one.
       - >-
           The active version is the link <home>/.local/bin/codex. The role changes it only when
-          codex_cli_activate is true. A host without the account skips the install until the next run.
+          codex_cli_activate is true. Each version directory also gets a codex-code-mode-host link
+          to the unpacked host, the name Codex looks for beside its executable.
+      - >-
+          A host without the account skips the install until the next run.
     options:
       codex_cli_account:
         type: str
@@ -17,16 +20,21 @@ argument_specs:
         description: The account that gets Codex. The role refuses root and tony.
       codex_cli_version:
         type: str
-        default: 0.166.0
+        default: 0.171.0
         description: The release, openai/codex rust-v<version>.
       codex_cli_activate:
         type: bool
         default: false
         description: >-
-          Points <home>/.local/bin/codex at codex_cli_version. The default installs the version and
-          leaves the link as it is.
+          Points <home>/.local/bin/codex at codex_cli_version. The default
+          installs the version and leaves the link as it is.
       codex_cli_sha256:
         type: dict
         description: >-
           The sha256 of each release archive, keyed by platform: aarch64-apple-darwin,
           x86_64-unknown-linux-musl and aarch64-unknown-linux-musl. Change it with the version.
+      codex_cli_host_sha256:
+        type: dict
+        description: >-
+          The sha256 of each codex-code-mode-host release archive, keyed by the same platforms as
+          codex_cli_sha256. Change it with the version.

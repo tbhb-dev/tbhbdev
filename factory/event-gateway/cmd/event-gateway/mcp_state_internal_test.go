@@ -302,7 +302,7 @@ func TestMCPStateTools(t *testing.T) {
 	t.Setenv(mcpStateHomeEnv, dir)
 	setMCPStateKeys(t, [3]string{mcpStateTestKey, "", ""})
 	t.Setenv(gatewayTokenEnv, mcpFixture)
-	t.Setenv(gatewayURLEnv, "ws://example.invalid")
+	t.Setenv(gatewayURLEnv, insecureGatewayURL)
 
 	var logs bytes.Buffer
 

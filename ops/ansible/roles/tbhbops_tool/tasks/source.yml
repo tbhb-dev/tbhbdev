@@ -63,6 +63,8 @@
         argv:
           - uv
           - export
+          - --directory
+          - "{{ tbhbops_tool_source.path }}"
           - --package
           - tbhbops-cli
           - --frozen
@@ -74,5 +76,7 @@
           - --no-header
           - --output-file
           - "{{ tbhbops_tool_source.path }}/dist/requirements.txt"
-        chdir: "{{ tbhbops_tool_source.path }}"
+        # The mise shim reads the working directory's mise.toml, which the archive's
+        # copy makes untrusted. Start outside the archive and point uv at it.
+        chdir: /
       changed_when: false

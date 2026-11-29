@@ -38,9 +38,11 @@ type fakeLedger struct {
 	floor    time.Time
 	floorErr error
 	claimErr error
+	putErr   error
 	onClaim  func()
 	claimed  map[string]bool
 	owners   map[string]uint64
+	prs      map[string]store.ReviewPR
 	claims   []string
 }
 
@@ -48,7 +50,7 @@ func newLedger(adjust func(*fakeLedger)) *fakeLedger {
 	var ledger fakeLedger
 
 	ledger.created, ledger.claimed = storeCreated(), map[string]bool{}
-	ledger.owners = map[string]uint64{}
+	ledger.owners, ledger.prs = map[string]uint64{}, map[string]store.ReviewPR{}
 	ledger.floor = clockNow().Add(-3 * time.Hour)
 
 	if adjust != nil {

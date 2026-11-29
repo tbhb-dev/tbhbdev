@@ -24,11 +24,11 @@ generated:
 
 Renovate can't bump `tbhbops_tool_commit`. A tool change needs a manual bump of that default or the caller's override.
 
-An archive of the pinned tree supplies the build source without changing the checkout. Against that archive, `uv export --package tbhbops-cli --frozen --no-dev --no-emit-workspace --no-editable --format requirements-txt --no-header` exports exact third-party versions and hashes from `uv.lock`. Omitting the header keeps temporary paths out of the digest.
+An archive of the pinned tree supplies the build source without changing the checkout. Against that archive, `uv export --directory <archive> --package tbhbops-cli --frozen --no-dev --no-emit-workspace --no-editable --format requirements-txt --no-header` exports exact third-party versions and hashes from `uv.lock`. Omitting the header keeps temporary paths out of the digest. Both `uv` steps start in `/`, outside the archive, so a mise shim ahead of the real `uv` on `PATH` doesn't read the archive's untrusted `mise.toml`.
 
 ## Wheels and requirements
 
-On the controller, `uv build --all-packages --wheel` builds the two workspace wheels. Each must exist before `Ansible` computes its sha256 digest. The final `requirements.txt` combines the export with these local wheel entries:
+On the controller, `uv build --directory <archive> --all-packages --wheel` builds the two workspace wheels. Each must exist before `Ansible` computes its sha256 digest. The final `requirements.txt` combines the export with these local wheel entries:
 
 ```text
 tbhbops @ file:///<absolute host wheel path> --hash=sha256:<digest>

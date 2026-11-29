@@ -30,8 +30,17 @@ type mcpGateway struct {
 	connectedSince time.Time
 	lostAt         time.Time
 	lastOutage     *gatewayOutage
+	reason         string
 	mu             sync.Mutex
 	connected      bool
+	notConfigured  bool
+}
+
+func (g *mcpGateway) setReason(reason string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+
+	g.reason = reason
 }
 
 func (g *mcpGateway) onReady() (time.Time, time.Time, bool) {
@@ -43,7 +52,7 @@ func (g *mcpGateway) onReady() (time.Time, time.Time, bool) {
 	}
 
 	now := time.Now().UTC()
-	g.connected, g.connectedSince = true, now
+	g.connected, g.connectedSince, g.reason = true, now, ""
 
 	if g.lostAt.IsZero() {
 		return time.Time{}, time.Time{}, false
@@ -77,6 +86,7 @@ type checkDeliveryResult struct {
 	LastOutage        *gatewayOutage `json:"lastOutage,omitempty"`
 	Cursor            *uint64        `json:"cursor,omitempty"`
 	Status            string         `json:"status"`
+	Reason            string         `json:"reason,omitempty"`
 	ConnectionState   string         `json:"connectionState"`
 	ConnectedSince    string         `json:"connectedSince,omitempty"`
 	DisconnectedSince string         `json:"disconnectedSince,omitempty"`
@@ -89,9 +99,11 @@ func (g *mcpGateway) fillStatus(result *checkDeliveryResult) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 
-	result.ConnectionState = gatewayStateDisconnected
+	result.ConnectionState, result.Reason = gatewayStateDisconnected, g.reason
 
 	switch {
+	case g.notConfigured:
+		result.ConnectionState = gatewayStateNotConfigured
 	case g.connected:
 		result.ConnectionState, result.ConnectedSince = gatewayStateConnected, g.connectedSince.Format(time.RFC3339)
 	case !g.lostAt.IsZero():
@@ -119,7 +131,7 @@ func (t *notifyingTransport) checkDelivery(
 
 	list, cursor := subs.snapshot()
 	result := checkDeliveryResult{
-		LastOutage: nil, Cursor: cursor, Status: "Sent self_test and echo over stdio.",
+		LastOutage: nil, Cursor: cursor, Status: "Sent self_test and echo over stdio.", Reason: "",
 		ConnectionState: gatewayStateNotConfigured, ConnectedSince: "", DisconnectedSince: "",
 		StateFile: "", Subscriptions: len(list), Persistence: subs.state.file != "",
 	}
@@ -139,6 +151,10 @@ func gatewayConnectionLost(at time.Time) channelNotice {
 	return channelNotice{
 		Level: channelWarning, Text: "Gateway connection lost at " + at.UTC().Format(time.RFC3339) + ".",
 	}
+}
+
+func gatewayNotConfigured(reason string) channelNotice {
+	return channelNotice{Level: channelWarning, Text: "Gateway is not configured. " + reason}
 }
 
 func gatewayReconnected(lostAt, at time.Time) channelNotice {

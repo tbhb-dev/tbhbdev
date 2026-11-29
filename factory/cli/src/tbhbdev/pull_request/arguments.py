@@ -22,6 +22,13 @@ def build_parser(prog: str | None = None) -> argparse.ArgumentParser:
     again.add_argument("pr", type=int)
     again.add_argument("--stuck", action="store_true")
     sub.add_parser("delete-branch").add_argument("pr", type=int)
+    orphan = sub.add_parser(
+        "delete-orphan-branch",
+        help="delete an origin branch with no pull request; needs a managed run"
+        " (TBHBDEV_RUN_NAME) or the operator",
+    )
+    orphan.add_argument("branch")
+    orphan.add_argument("--expect", required=True, metavar="SHA")
     sub.add_parser("checks").add_argument("pr", type=int)
     # `tbhbdev alpha pr close` runs in close.py before this parser sees it, so
     # this entry only lists the verb in --help.

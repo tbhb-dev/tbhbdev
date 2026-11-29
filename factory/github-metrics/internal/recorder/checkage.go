@@ -22,11 +22,13 @@ const statusInProgress = "in_progress"
 
 //nolint:tagliatelle // GitHub uses these field names.
 type checkRun struct {
-	Name       string `json:"name"`
-	Conclusion string `json:"conclusion"`
-	Status     string `json:"status"`
-	StartedAt  string `json:"started_at"`
-	CheckSuite struct {
+	Name        string `json:"name"`
+	Conclusion  string `json:"conclusion"`
+	Status      string `json:"status"`
+	StartedAt   string `json:"started_at"`
+	HeadSHA     string `json:"head_sha"`
+	CompletedAt string `json:"completed_at"`
+	CheckSuite  struct {
 		HeadBranch string `json:"head_branch"`
 	} `json:"check_suite"`
 	ID int64 `json:"id"`

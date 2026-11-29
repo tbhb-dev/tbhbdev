@@ -18,7 +18,7 @@ from unit.install.expectations import (
     trusted_in,
 )
 
-from tbhbdev.alpha import gh_shim
+from tbhbdev.gh_app import shim as gh_shim
 from tbhbdev.install import command, hooks
 
 if TYPE_CHECKING:

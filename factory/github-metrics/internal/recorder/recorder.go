@@ -23,6 +23,7 @@ import (
 const maxAge = 24 * time.Hour
 
 const (
+	eventPullRequest = "pull_request"
 	actionClosed     = "closed"
 	actionCompleted  = "completed"
 	failure          = "failure"
@@ -45,6 +46,7 @@ type Ledger interface {
 	RepairFloor() (time.Time, error)
 	// ClaimMilestone returns true and keeps the key when it was absent.
 	ClaimMilestone(key string) (bool, error)
+	pushRecords
 }
 
 // Result says what RecordClosed did with one milestone.
@@ -80,6 +82,7 @@ type Recorder struct {
 	cycleTime, ciJobQueue, ciJobRun      metric.Float64Histogram
 	mainRed                              metric.Int64Gauge
 	review                               reviewInstruments
+	headPush                             metric.Float64Histogram
 	ledger                               Ledger
 	log                                  *slog.Logger
 	now                                  func() time.Time
@@ -112,15 +115,6 @@ func JobEventClass(
 	branch, defaultBranch string,
 ) string {
 	return jobEventClass(branch, defaultBranch)
-}
-
-type pullRequest struct {
-	Body      string `json:"body"`
-	NodeID    string `json:"node_id"`    //nolint:tagliatelle // GitHub uses this field name.
-	CreatedAt string `json:"created_at"` //nolint:tagliatelle // GitHub uses this field name.
-	MergedAt  string `json:"merged_at"`  //nolint:tagliatelle // GitHub uses this field name.
-	ClosedAt  string `json:"closed_at"`  //nolint:tagliatelle // GitHub uses this field name.
-	Merged    bool   `json:"merged"`
 }
 
 // New creates the instruments used to record deliveries. The ledger claims
@@ -188,16 +182,7 @@ func (r *Recorder) Record(ctx context.Context, event string, body []byte) error 
 		return nil
 	}
 
-	var delivery struct {
-		Repository struct {
-			FullName      string `json:"full_name"`      //nolint:tagliatelle // GitHub uses this field name.
-			DefaultBranch string `json:"default_branch"` //nolint:tagliatelle // GitHub uses this field name.
-		} `json:"repository"`
-		Action      string          `json:"action"`
-		CheckRun    checkRun        `json:"check_run"`    //nolint:tagliatelle // GitHub uses this field name.
-		PullRequest pullRequest     `json:"pull_request"` //nolint:tagliatelle // GitHub uses this field name.
-		WorkflowJob json.RawMessage `json:"workflow_job"` //nolint:tagliatelle // GitHub uses this field name.
-	}
+	var delivery deliveryBody
 
 	err := json.Unmarshal(body, &delivery)
 	if err != nil {
@@ -225,6 +210,11 @@ func (r *Recorder) Record(ctx context.Context, event string, body []byte) error 
 		}
 	}
 
+	err = r.recordHeadTiming(ctx, repository, event, delivery.headEvent)
+	if err != nil {
+		return err
+	}
+
 	if event == "workflow_job" {
 		if delivery.Action != actionCompleted {
 			r.trackJob(repository, delivery.Action, delivery.WorkflowJob)
@@ -250,7 +240,7 @@ func (r *Recorder) Record(ctx context.Context, event string, body []byte) error 
 }
 
 func tracksPullRequest(event, action string) bool {
-	return event == "pull_request" && (action == actionClosed || action == "reopened")
+	return event == eventPullRequest && (action == actionClosed || action == "reopened")
 }
 
 // RecordClosed counts the merge and the first end of a closed PR once each.
@@ -290,15 +280,20 @@ func (r *Recorder) RecordClosed(ctx context.Context, closed ClosedPR) (Outcome, 
 
 //nolint:mnd // The histograms have fixed duration buckets in seconds.
 func (r *Recorder) setupDurations(meter metric.Meter) error {
-	var err error
+	for _, histogram := range []struct {
+		target *metric.Float64Histogram
+		name   string
+	}{
+		{&r.cycleTime, "github.pr.cycle_time"},
+		{&r.headPush, "github.pr.head.push_seconds"},
+	} {
+		instrument, err := meter.Float64Histogram(histogram.name, metric.WithUnit("s"),
+			metric.WithExplicitBucketBoundaries(longDurationBuckets()...))
+		if err != nil {
+			return fmt.Errorf("create %s histogram: %w", histogram.name, err)
+		}
 
-	r.cycleTime, err = meter.Float64Histogram("github.pr.cycle_time", metric.WithUnit("s"),
-		metric.WithExplicitBucketBoundaries(
-			60, 300, 600, 900, 1800, 3600, 7200, 14400, 28800,
-			86400, 172800, 259200, 345600, 432000, 518400, 604800, 1209600, 2592000,
-		))
-	if err != nil {
-		return fmt.Errorf("create github.pr.cycle_time histogram: %w", err)
+		*histogram.target = instrument
 	}
 
 	for _, histogram := range []struct {
@@ -479,7 +474,7 @@ func jobEventClass(branch, defaultBranch string) string {
 	case branch == defaultBranch:
 		return "push"
 	default:
-		return "pull_request"
+		return eventPullRequest
 	}
 }
 

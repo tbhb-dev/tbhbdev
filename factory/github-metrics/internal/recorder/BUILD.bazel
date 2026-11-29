@@ -12,6 +12,7 @@ go_library(
     srcs = [
         "checkage.go",
         "claim.go",
+        "headtiming.go",
         "recorder.go",
         "review.go",
     ],
@@ -31,6 +32,7 @@ go_test(
         "checkage_test.go",
         "closed_test.go",
         "export_test.go",
+        "headtiming_test.go",
         "recorder_test.go",
         "review_test.go",
         "workflow_job_test.go",

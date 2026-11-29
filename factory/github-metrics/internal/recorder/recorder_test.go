@@ -313,7 +313,7 @@ func pullDeliveryCases() []deliveryCase {
 				},
 				"github.pr.merges": {repositoryKey: repositoryName},
 			},
-			"merge",
+			stageMerge,
 			pullRequestEvent,
 			`{"repository":{"full_name":"example/widgets"},"action":"closed",` +
 				`"pull_request":{"node_id":"PR_1","merged":true,"merged_at":"2026-11-15T13:00:00Z",` +

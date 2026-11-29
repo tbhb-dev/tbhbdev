@@ -3,7 +3,7 @@
 import sys
 from pathlib import Path
 
-from tbhbdev.alpha.gh_shim import AGENT_MARKERS
+from tbhbdev.gh_app.shim import AGENT_MARKERS
 from tbhbdev.identity.commit.policy import AGENT_EMAIL
 from tbhbdev.install.files import free_name, stamp
 from tbhbdev.install.git.prek import prek_install, prek_run
