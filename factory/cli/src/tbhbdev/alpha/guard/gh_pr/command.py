@@ -5,7 +5,7 @@
 import json
 
 from tbhbdev.alpha.guard.gh_pr.decision import approval_message, repository_message
-from tbhbdev.alpha.guard.payload import command_of, decision
+from tbhbdev.guard.payload import command_of, decision
 from tbhbdev.repo.location import hook_cwd, in_tbhb_dev, read_hook_stdin
 
 

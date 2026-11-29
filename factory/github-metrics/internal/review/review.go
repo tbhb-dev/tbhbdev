@@ -165,7 +165,7 @@ func parseFindings(lines []string) (map[Key]int, bool) {
 			continue
 		}
 
-		bullet, hasBullet := strings.CutPrefix(line, "- ")
+		bullet, hasBullet := cutBullet(line)
 
 		match := findingPattern.FindStringSubmatch(bullet)
 		if !hasBullet || match == nil {
@@ -181,6 +181,15 @@ func parseFindings(lines []string) (map[Key]int, bool) {
 	}
 
 	return counts, total > 0
+}
+
+// cutBullet strips a `-`, `+`, or `*` list marker and the space after it.
+func cutBullet(line string) (string, bool) {
+	if len(line) > 1 && strings.ContainsRune("-+*", rune(line[0])) && line[1] == ' ' {
+		return line[2:], true
+	}
+
+	return line, false
 }
 
 func parseInline(lines []string, counts map[Key]int) (int, []string, bool) {

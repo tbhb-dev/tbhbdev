@@ -45,6 +45,17 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
+      # MODULE.bazel overrides tbhb_rules_python with the path
+      # ../tbhbdev/lib/rules/python, so Bazel module resolution needs that
+      # sibling at the commit pinned there. actions/checkout cannot write
+      # outside the workspace, so fetch it with git.
+      - name: Check out the sibling tbhbdev
+        run: |
+          git init --quiet ../tbhbdev
+          git -C ../tbhbdev fetch --quiet --depth 1 \
+            https://github.com/tbhb-dev/tbhbdev.git {{rules_sha}}
+          git -C ../tbhbdev checkout --quiet FETCH_HEAD
+
       - name: Set up Bazel for CI
         uses: tbhb-dev/tbhbdev/.github/actions/setup-bazel-ci@{{rules_sha}}  # main
         with:

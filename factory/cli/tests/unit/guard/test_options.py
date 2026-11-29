@@ -4,7 +4,7 @@
 
 import pytest
 
-from tbhbdev.alpha.guard import options as guard
+from tbhbdev.guard import options as guard
 
 REVIEW_VALUE_FLAGS = {"-b", "--body", "-F", "--body-file", "-R", "--repo"}
 

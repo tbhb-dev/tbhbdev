@@ -1,14 +1,16 @@
 """Prepare the service root and publish or clean up release files."""
 
+import os
 import shutil
 import stat
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
+from typing import NoReturn
 
 from tbhbops.deploy import filesystem as fs
 from tbhbops.deploy.config import Service
-from tbhbops.deploy.protocol import Release, require
+from tbhbops.deploy.protocol import RefusalError, Release, require
 
 ROOT_MODE = 0o700
 
@@ -33,6 +35,26 @@ def prepare(service: Service) -> None:
         )
 
 
+def refuse_unreadable(error: OSError) -> NoReturn:
+    raise RefusalError("retained bytes unreadable") from error
+
+
+def retained_bytes(releases: Path) -> int:
+    """Sum regular file sizes, skipping symlinks and counting hardlinks once."""
+    seen: set[tuple[int, int]] = set()
+    total = 0
+    for base, _directories, names in os.walk(releases, onerror=refuse_unreadable):
+        for name in names:
+            try:
+                info = (Path(base) / name).lstat()
+            except OSError as error:
+                refuse_unreadable(error)
+            if stat.S_ISREG(info.st_mode) and (info.st_dev, info.st_ino) not in seen:
+                seen.add((info.st_dev, info.st_ino))
+                total += info.st_size
+    return total
+
+
 @dataclass
 class Staging:
     incoming: Path | None = None
@@ -40,11 +62,7 @@ class Staging:
 
     def publish(self, service: Service, release_name: str, release: Release) -> None:
         destination = service.root / "releases" / release_name
-        retained = sum(
-            path.stat().st_size
-            for path in (service.root / "releases").rglob("*")
-            if path.is_file()
-        )
+        retained = retained_bytes(service.root / "releases")
         added = (
             0
             if destination.exists()

@@ -22,7 +22,6 @@ import re
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from tbhbdev.alpha.guard.payload import command_of, decision
 from tbhbdev.alpha.guard.shell_commands import (
     KEYWORDS,
     SHELLS,
@@ -32,6 +31,7 @@ from tbhbdev.alpha.guard.shell_commands import (
     simple_commands,
     skip_prefix,
 )
+from tbhbdev.guard.payload import command_of, decision
 from tbhbdev.repo.location import read_hook_stdin
 
 if TYPE_CHECKING:

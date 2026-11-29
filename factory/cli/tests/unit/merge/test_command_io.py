@@ -148,7 +148,7 @@ def test_a_finding_in_the_current_body_stops_the_merge(
 def test_a_missing_gitleaks_stops_the_merge(tools: Tools) -> None:
     (tools.bin / "gitleaks").unlink()
     code = run_main("12")
-    assert str(code).startswith("gitleaks not found in .bazel_env")
+    assert str(code) == "gitleaks not found"
     assert [call["argv"][1] for call in tools.calls()] == ["view"]  # type: ignore[index]
 
 

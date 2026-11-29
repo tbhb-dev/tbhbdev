@@ -23,6 +23,7 @@ class Change(TypedDict, total=False):
 PROG = "tbhbdev alpha verify-range"
 TRAILER = "Generated-by: LLM harness=codex;model=test"
 MESSAGE = f"feat: example\n\n{TRAILER}\n"
+LONG_SUBJECT = "feat: " + "x" * 67
 EMAIL = identity_commit_policy.ident_email(identity_commit_policy.AGENT_IDENT)
 
 
@@ -176,6 +177,10 @@ def test_valid_range(repo: Repository, capsys: pytest.CaptureFixture[str]) -> No
                 "author uses a GitHub noreply address",
             ],
         ),
+        (
+            {"message": LONG_SUBJECT + "\n\n" + TRAILER + "\n"},
+            ["subject is 73 characters; the limit is 72"],
+        ),
     ],
 )
 def test_failed_rules(
@@ -197,6 +202,19 @@ def test_failed_rules(
             f"{tip[:7]} FAIL {'; '.join(reasons)} | {subject}\n"
             "verify-range: 1 commits, 1 failed\n"
         ),
+        "",
+    )
+
+
+def test_subject_of_72_characters_passes(
+    repo: Repository, capsys: pytest.CaptureFixture[str]
+) -> None:
+    subject = LONG_SUBJECT[:-1]
+    tip = repo.commit(message=f"{subject}\n\n{TRAILER}\n")
+    assert len(subject) == 72
+    assert verify_range.main([repo.base, tip], PROG) == 0
+    assert capsys.readouterr() == (
+        f"{tip[:7]} ok {subject}\nverify-range: 1 commits, 0 failed\n",
         "",
     )
 

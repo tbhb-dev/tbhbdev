@@ -7,7 +7,7 @@ import re
 from contextlib import suppress
 from datetime import UTC, datetime
 
-from tbhbdev.alpha.guard.payload import decision
+from tbhbdev.guard.payload import decision
 from tbhbdev.repo.location import read_hook_stdin
 
 LIMIT_MIN = 5

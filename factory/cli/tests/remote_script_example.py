@@ -30,10 +30,10 @@ def execute(script: str) -> subprocess.CompletedProcess[bytes]:
     )
 
 
-async def execute_ssh(args: tuple[str, ...], _data: bytes) -> tuple[int, bytes]:
+async def execute_ssh(args: tuple[str, ...], _data: bytes) -> tuple[int, bytes, bytes]:
     command = shlex.split(shlex.split(args[-1])[2])
     result = execute(command[2])
-    return result.returncode, result.stdout
+    return result.returncode, result.stdout, result.stderr
 
 
 def no_session(host: Path) -> None:

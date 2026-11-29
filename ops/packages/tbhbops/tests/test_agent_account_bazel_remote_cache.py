@@ -17,7 +17,11 @@ DEFAULTS = yaml.safe_load((ROLE / "defaults/main.yml").read_text(encoding="utf-8
 ARGUMENT_SPECS = yaml.safe_load(
     (ROLE / "meta/argument_specs.yml").read_text(encoding="utf-8")
 )
-BAZEL_TASKS = yaml.safe_load((ROLE / "tasks/bazel.yml").read_text(encoding="utf-8"))
+BAZEL_TASKS = next(
+    task["block"]
+    for task in yaml.safe_load((ROLE / "tasks/main.yml").read_text(encoding="utf-8"))
+    if task["name"] == "Configure Bazel for the agent"
+)
 TEMPLATE = ROLE / "templates/bazelrc.j2"
 HELPER_SCRIPT = ROLE / "files/credential-helper.sh"
 
