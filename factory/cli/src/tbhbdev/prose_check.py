@@ -4,15 +4,15 @@
 
 ``check_prose`` is the stable entry point for tools that post agent-written
 text. It runs vale, cspell and rumdl the way ``tbhbdev alpha pr check`` does,
-through ``tbhbdev.alpha.pull_request.prose.lint``, so one path decides what prose may
+through ``tbhbdev.pull_request.prose.lint``, so one path decides what prose may
 be posted.
 """
 
 import contextlib
 from typing import TYPE_CHECKING
 
-from tbhbdev.alpha.pull_request import prose as pr_prose
-from tbhbdev.alpha.pull_request.draft import DRAFT
+from tbhbdev.pull_request import prose as pr_prose
+from tbhbdev.pull_request.draft import DRAFT
 
 if TYPE_CHECKING:
     from pathlib import Path

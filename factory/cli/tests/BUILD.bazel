@@ -227,7 +227,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev:adr_decision",
         "//factory/cli/src/tbhbdev:cli",
         "//factory/cli/src/tbhbdev:content_model",
-        "//factory/cli/src/tbhbdev/alpha/pull_request:frontmatter",
+        "//factory/cli/src/tbhbdev/pull_request:frontmatter",
         "@cli_pip//pytest",
     ],
 )
@@ -274,12 +274,12 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/alpha/guard/gh_pr:command",
         "//factory/cli/src/tbhbdev/alpha/guard/op:command",
         "//factory/cli/src/tbhbdev/alpha/guard/scripts:command",
-        "//factory/cli/src/tbhbdev/alpha/pull_request:command",
         "//factory/cli/src/tbhbdev/gh_app:command",
         "//factory/cli/src/tbhbdev/identity:dispatcher",
         "//factory/cli/src/tbhbdev/install:command",
         "//factory/cli/src/tbhbdev/merge:command",
         "//factory/cli/src/tbhbdev/monorepo:command",
+        "//factory/cli/src/tbhbdev/pull_request:command",
         "//factory/cli/src/tbhbdev/review",
         "//factory/cli/tests:test_alpha_agent_settings_support",
         "@cli_pip//pytest",
@@ -656,10 +656,10 @@ cli_py_test(
         "//factory/cli/src/tbhbdev:userconfig",
         "//factory/cli/src/tbhbdev/alpha:close",
         "//factory/cli/src/tbhbdev/alpha:opened",
-        "//factory/cli/src/tbhbdev/alpha/pull_request:attribution",
-        "//factory/cli/src/tbhbdev/alpha/pull_request:repository",
-        "//factory/cli/src/tbhbdev/alpha/pull_request:tools",
         "//factory/cli/src/tbhbdev/identity:trailers",
+        "//factory/cli/src/tbhbdev/pull_request:attribution",
+        "//factory/cli/src/tbhbdev/pull_request:repository",
+        "//factory/cli/src/tbhbdev/pull_request:tools",
         "@cli_pip//pytest",
     ],
 )
@@ -817,28 +817,8 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/alpha:close",
         "//factory/cli/src/tbhbdev/alpha:session_context",
         "//factory/cli/src/tbhbdev/alpha/agent/driver:arguments",
-        "//factory/cli/src/tbhbdev/alpha/pull_request:arguments",
         "//factory/cli/src/tbhbdev/merge:options",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_alpha_size_gate",
-    srcs = ["test_alpha_size_gate.py"],
-    path_tools = ["@tbhb_rules_scc//:scc"],
-    deps = [
-        ":conftest",
-        "//factory/cli/src/tbhbdev/alpha:size_gate",
-        "//factory/cli/src/tbhbdev/alpha/pull_request:attribution",
-        "//factory/cli/src/tbhbdev/alpha/pull_request:command",
-        "//factory/cli/src/tbhbdev/alpha/pull_request:draft",
-        "//factory/cli/src/tbhbdev/alpha/pull_request:draft_io",
-        "//factory/cli/src/tbhbdev/alpha/pull_request:github",
-        "//factory/cli/src/tbhbdev/alpha/pull_request:publish",
-        "//factory/cli/src/tbhbdev/alpha/pull_request:repository",
-        "//factory/cli/src/tbhbdev/alpha/pull_request:sizing",
-        "//factory/cli/src/tbhbdev/alpha/pull_request:tools",
+        "//factory/cli/src/tbhbdev/pull_request:arguments",
         "@cli_pip//pytest",
     ],
 )
@@ -1172,8 +1152,8 @@ cli_py_test(
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev:prose_check",
-        "//factory/cli/src/tbhbdev/alpha/pull_request:draft",
-        "//factory/cli/src/tbhbdev/alpha/pull_request:prose",
+        "//factory/cli/src/tbhbdev/pull_request:draft",
+        "//factory/cli/src/tbhbdev/pull_request:prose",
         "@cli_pip//pytest",
     ],
 )
@@ -1271,6 +1251,7 @@ filegroup(
         "//factory/cli/tests/integration/gh_app:package_files",
         "//factory/cli/tests/integration/identity:package_files",
         "//factory/cli/tests/integration/monorepo:package_files",
+        "//factory/cli/tests/integration/pull_request:package_files",
         "//factory/cli/tests/integration/review:package_files",
         "//factory/cli/tests/unit:test_command_table.py",
         "//factory/cli/tests/unit:test_content_decision_record.py",
@@ -1284,13 +1265,13 @@ filegroup(
         "//factory/cli/tests/unit/alpha/agent/run_host:package_files",
         "//factory/cli/tests/unit/alpha/guard:package_files",
         "//factory/cli/tests/unit/alpha/host:package_files",
-        "//factory/cli/tests/unit/alpha/pull_request:package_files",
         "//factory/cli/tests/unit/bazel:package_files",
         "//factory/cli/tests/unit/build_launch:package_files",
         "//factory/cli/tests/unit/gh_app:package_files",
         "//factory/cli/tests/unit/identity:package_files",
         "//factory/cli/tests/unit/install:package_files",
         "//factory/cli/tests/unit/merge:package_files",
+        "//factory/cli/tests/unit/pull_request:package_files",
         "//factory/cli/tests/unit/read:package_files",
         "//factory/cli/tests/unit/repo:package_files",
         "//factory/cli/tests/unit/review:package_files",
@@ -1337,9 +1318,16 @@ filegroup(
     srcs = glob(["testdata/alpha/**"]),
     visibility = [
         "//factory/cli/tests/unit/alpha/guard/gh_pr:__pkg__",
-        "//factory/cli/tests/unit/alpha/pull_request:__pkg__",
         "//factory/cli/tests/unit/identity:__pkg__",
+    ],
+)
+
+filegroup(
+    name = "pull_request_testdata",
+    srcs = glob(["testdata/pull_request/**"]),
+    visibility = [
         "//factory/cli/tests/unit/merge:__pkg__",
+        "//factory/cli/tests/unit/pull_request:__pkg__",
     ],
 )
 

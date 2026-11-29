@@ -10,14 +10,14 @@ from unittest.mock import patch
 import pytest
 from cue_fixtures import review_cue as review_cue  # noqa: PLC0414
 from jsonschema import Draft202012Validator
-from unit.alpha.pull_request.pr_test_support import REAL, World
-from unit.alpha.pull_request.pr_test_support import world as world  # noqa: PLC0414
+from unit.pull_request.pr_test_support import REAL, World
+from unit.pull_request.pr_test_support import world as world  # noqa: PLC0414
 
-from tbhbdev.alpha.pull_request import baseline as pr_baseline
-from tbhbdev.alpha.pull_request import body as pr_body
-from tbhbdev.alpha.pull_request import prose as pr_prose
-from tbhbdev.alpha.pull_request.frontmatter import parse_frontmatter
 from tbhbdev.identity.commit.grammar import LINE
+from tbhbdev.pull_request import baseline as pr_baseline
+from tbhbdev.pull_request import body as pr_body
+from tbhbdev.pull_request import prose as pr_prose
+from tbhbdev.pull_request.frontmatter import parse_frontmatter
 from tbhbdev.review import review, review_doc
 
 pytestmark = pytest.mark.usefixtures("review_cue")  # noqa: V107
