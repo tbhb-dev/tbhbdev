@@ -349,6 +349,7 @@ loglevel
 logname
 lookback
 losetup
+lseek
 lvchange
 lvextend
 lvol
@@ -627,11 +628,14 @@ softwareupdate
 sourcedir
 spanmetrics
 spawnp
+spawnv
+spawnvp
 spiffe
 srcs
 sshcommand
 stampable
 starlark
+startfile
 statusline
 statuslines
 statvfs
