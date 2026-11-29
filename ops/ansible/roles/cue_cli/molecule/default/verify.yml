@@ -13,6 +13,7 @@
     - name: Read the installed binary at the review validator path
       ansible.builtin.stat:
         path: "{{ ansible_facts.getent_passwd['agent'][4] }}/.local/share/tbhbdev/cue/{{ cue_cli_version }}/cue"
+      become: true
       become_user: agent
       register: cue_cli_verified_install
 
