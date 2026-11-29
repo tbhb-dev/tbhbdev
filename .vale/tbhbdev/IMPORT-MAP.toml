@@ -11,6 +11,15 @@ dest = ".vale/tbhbdev"
 "styles/tbhbdev/IssueReferences.yml" = ".vale/tbhbdev/IssueReferences.yml"
 "styles/tbhbdev/LineReferences.yml" = ".vale/tbhbdev/LineReferences.yml"
 "styles/tbhbdev/Semicolons.yml" = ".vale/tbhbdev/Semicolons.yml"
+"tests/Acronyms.test.yml" = ".vale/tbhbdev/tests/Acronyms.test.yml"
+"tests/IssueReferences.test.yml" = ".vale/tbhbdev/tests/IssueReferences.test.yml"
+"tests/LineReferences.test.yml" = ".vale/tbhbdev/tests/LineReferences.test.yml"
+"tests/Semicolons.test.yml" = ".vale/tbhbdev/tests/Semicolons.test.yml"
+
+# The //:vale_rule_tests target runs these cases with Vale's own test command.
+# Each file's `rule` path drops the `styles/tbhbdev/` prefix: the rules sit one
+# folder up from the tests here, and two long lines are wrapped for the YAML
+# line-length limit.
 
 [rewrite."README.md"]
 dest = ".vale/tbhbdev/README.md"
@@ -35,11 +44,7 @@ replace = [
 "styles/config/views/TbhbdevCommit.yml" = "Imported by the map in .vale/config/views."
 "styles/config/vocabularies/tbhbdev/accept.txt" = "Imported by the map in .vale/config/vocabularies/tbhbdev."
 "styles/config/vocabularies/tbhbdev/reject.txt" = "Imported by the map in .vale/config/vocabularies/tbhbdev."
-"tests/Acronyms.test.yml" = "The rule tests need Vale's own test command, which no existing Vale test target of the monorepo runs (the vale_test rule lints prose and cannot run it). Dropped, not wired."
-"tests/COMMIT_EDITMSG" = "The rule tests need Vale's own test command, which no existing Vale test target of the monorepo runs (the vale_test rule lints prose and cannot run it). Dropped, not wired."
-"tests/IssueReferences.test.yml" = "The rule tests need Vale's own test command, which no existing Vale test target of the monorepo runs (the vale_test rule lints prose and cannot run it). Dropped, not wired."
-"tests/LineReferences.test.yml" = "The rule tests need Vale's own test command, which no existing Vale test target of the monorepo runs (the vale_test rule lints prose and cannot run it). Dropped, not wired."
-"tests/Semicolons.test.yml" = "The rule tests need Vale's own test command, which no existing Vale test target of the monorepo runs (the vale_test rule lints prose and cannot run it). Dropped, not wired."
-"tests/frontmatter.md" = "The rule tests need Vale's own test command, which no existing Vale test target of the monorepo runs (the vale_test rule lints prose and cannot run it). Dropped, not wired."
+"tests/COMMIT_EDITMSG" = "The installed-package test (tools/test-package.sh) lints this fixture, and there is no archive to install. Dropped, not wired."
+"tests/frontmatter.md" = "The installed-package test (tools/test-package.sh) lints this fixture, and there is no archive to install. Dropped, not wired."
 "tools/build-package.sh" = "Builds the tbhbdev.zip archive. The monorepo reads the folders directly, with no archive."
 "tools/test-package.sh" = "Installs the tbhbdev.zip archive in a sample repository. There is no archive to install."

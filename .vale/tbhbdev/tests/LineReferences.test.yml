@@ -1,0 +1,15 @@
+---
+- name: flags line references with and without directories
+  rule: ../LineReferences.yml
+  input: See the changes in src/app.py:123, README.md:4, and Makefile:12.
+  contains:
+    - "Replace 'src/app.py:123'"
+    - "Replace 'README.md:4'"
+    - "Replace 'Makefile:12'"
+
+- name: skips link destinations, inline code, times, and numeric ports
+  rule: ../LineReferences.yml
+  input: >-
+    See [the source line](https://github.com/tbhb-dev/vale-tbhb-dev/blob/main/README.md#L4),
+    run `cat src/app.py:123` at 12:30, or connect to 127.0.0.1:8080.
+  want: ''

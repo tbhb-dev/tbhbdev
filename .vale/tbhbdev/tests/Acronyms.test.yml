@@ -1,0 +1,18 @@
+---
+- name: flags undefined acronyms
+  rule: ../Acronyms.yml
+  input: Enable the QRP and the ZQ modes.
+  contains:
+    - "Spell out 'QRP'"
+    - "Spell out 'ZQ'"
+
+- name: accepts definitions and public exceptions
+  rule: ../Acronyms.yml
+  input: |
+    A queue retry policy (QRP) controls retry intervals.
+
+    Tune the QRPs for predictable latency.
+
+    TLS, VPN, LAN, VLAN, NIC, FIFO, JVM, PID, OOM, EOF, KVM, LVM, ASCII, ANSI, NUL, PNG, SHA, AES,
+    HMAC, OIDC, ACL, OTLP, MCP, ADR, WSL, NAS.
+  want: ''
