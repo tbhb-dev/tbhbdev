@@ -108,7 +108,6 @@ cli_py_library(
         ":hosts",
         ":inputs",
         ":metadata",
-        ":remote_refs",
         ":reviews",
         ":startup",
         ":version_heal",
@@ -157,20 +156,6 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/alpha/agent:runfiles",
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:runfiles_names",
         "//factory/cli/src/tbhbdev/alpha/agent/driver/decisions:metadata",
-    ],
-)
-
-cli_py_library(
-    name = "remote_refs",
-    srcs = ["remote_refs.py"],
-    imports = ["../../../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        "//factory/cli/src/tbhbdev/alpha/agent:model",
-        "//factory/cli/src/tbhbdev/alpha/agent:transport",
-        "//factory/cli/src/tbhbdev/alpha/agent:worktree_errors",
-        "//factory/cli/src/tbhbdev/alpha/agent/decisions:remote_shell",
-        "//factory/cli/src/tbhbdev/alpha/agent/decisions:repo",
     ],
 )
 
@@ -236,8 +221,10 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/alpha:version_check",
         "//factory/cli/src/tbhbdev/alpha/agent:model",
         "//factory/cli/src/tbhbdev/alpha/agent:transport",
+        "//factory/cli/src/tbhbdev/alpha/agent:worktree_errors",
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:remote_host",
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:remote_shell",
+        "//factory/cli/src/tbhbdev/alpha/agent/decisions:repo",
         "//factory/cli/src/tbhbdev/alpha/agent/driver/decisions:hosts",
         "//factory/cli/src/tbhbdev/alpha/agent/launch/decisions:launch",
         "//factory/cli/src/tbhbdev/install:cli_build",

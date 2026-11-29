@@ -23,7 +23,7 @@ from tbhbdev.alpha import version_check
 from tbhbdev.alpha.agent import settings as agent_settings
 from tbhbdev.alpha.agent import transport
 from tbhbdev.alpha.agent.decisions import remote_shell
-from tbhbdev.alpha.agent.driver import metadata, remote_refs, startup, version_heal
+from tbhbdev.alpha.agent.driver import metadata, startup, version_heal
 from tbhbdev.alpha.agent.driver.inputs import checked_prompt
 from tbhbdev.alpha.agent.model import Invalid
 from tbhbdev.install import cli_build
@@ -225,7 +225,7 @@ def test_host_sync_retries_review_preflight(
     monkeypatch.setattr(version, "line", lambda: NEW_LINE)
     monkeypatch.setattr(transport, "shell", shell)
     monkeypatch.setattr(
-        remote_refs, "listing", Mock(return_value=f"{HEAD}\trefs/heads/topic\n")
+        version_heal, "listing", Mock(return_value=f"{HEAD}\trefs/heads/topic\n")
     )
     monkeypatch.setattr(transport, "stream", stream)
     monkeypatch.setattr(transport, "call", Mock())
@@ -431,3 +431,65 @@ def test_sync_guards(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     prompt = tmp_path / "brief.md"
     prompt.write_text("Build.\n")
     assert run_agent(execution_arguments(prompt)) == 0
+
+
+LOOKUP_COMMIT = "a" * 40
+LOOKUP_SCRIPT = """#!/bin/sh
+printf '%s\\n' "$PWD" "$@" > "$0.args"
+if test -f "$0.fail"; then
+    cat "$0.fail" >&2
+    exit 128
+fi
+printf '%s\\trefs/pull/2/head\\n' "$(cat "$0.commit")"
+"""
+
+
+@pytest.fixture
+def lookup_git(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    tool = tmp_path / "git"
+    tool.write_text(LOOKUP_SCRIPT)
+    tool.chmod(0o755)
+    tool.with_name("git.commit").write_text(LOOKUP_COMMIT)
+
+    def executable(_name: str) -> str:
+        return str(tool)
+
+    monkeypatch.setattr(transport, "executable", executable)
+    return tool
+
+
+def test_the_launching_side_lists_the_ref(lookup_git: Path) -> None:
+    text = version_heal.listing("example-org/example-repo", "refs/pull/2/head")
+    assert text == f"{LOOKUP_COMMIT}\trefs/pull/2/head\n"
+    lines = lookup_git.with_name("git.args").read_text().splitlines()
+    assert lines[0] == "/"
+    assert lines[-6:] == [
+        "ls-remote",
+        "--exit-code",
+        "--",
+        "git@github.com:example-org/example-repo.git",
+        "refs/pull/2/head",
+        "refs/pull/2/head^{}",
+    ]
+
+
+def test_a_failed_lookup_shows_the_stderr(lookup_git: Path) -> None:
+    lookup_git.with_name("git.fail").write_text(
+        "Warning: Permanently added 'github.com' to the list of known hosts.\n"
+        "git@github.com: Permission denied (publickey).\n"
+    )
+    with pytest.raises(Invalid) as caught:
+        version_heal.listing("example-org/example-repo", "refs/pull/2/head")
+    message = str(caught.value)
+    assert message.startswith("ref lookup failed (128): ")
+    assert "Permission denied (publickey)." in message
+
+
+def test_a_slow_lookup_times_out(monkeypatch: pytest.MonkeyPatch) -> None:
+    def hang(*_args: object, **_kwargs: object) -> None:
+        command = "git"
+        raise subprocess.TimeoutExpired(command, 30)
+
+    monkeypatch.setattr(subprocess, "run", hang)
+    with pytest.raises(Invalid, match="ref lookup timed out after 30 seconds"):
+        version_heal.listing("example-org/example-repo", "refs/pull/2/head")
