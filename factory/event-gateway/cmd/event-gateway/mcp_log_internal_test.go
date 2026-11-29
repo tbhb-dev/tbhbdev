@@ -105,9 +105,7 @@ func TestMCPGatewayLogRotation(t *testing.T) {
 func TestMCPGatewayLogSharedRotation(t *testing.T) {
 	t.Parallel()
 
-	if runtime.GOOS == "windows" {
-		t.Skip("rotation requires renaming a file while another descriptor is open")
-	}
+	requireOpenLogRename(t)
 
 	dir := t.TempDir()
 	path := filepath.Join(dir, gatewayLogName)
@@ -163,9 +161,7 @@ func TestMCPGatewayLogSharedRotation(t *testing.T) {
 func TestMCPGatewayLogReopensAfterExternalRename(t *testing.T) {
 	t.Parallel()
 
-	if runtime.GOOS == "windows" {
-		t.Skip("the external rename requires moving an open file")
-	}
+	requireOpenLogRename(t)
 
 	dir := t.TempDir()
 	path := filepath.Join(dir, gatewayLogName)
@@ -193,6 +189,14 @@ func TestMCPGatewayLogReopensAfterExternalRename(t *testing.T) {
 	previous, err := root.ReadFile(moved)
 	checkError(t, err)
 	checkEqual(t, string(previous), "before\n")
+}
+
+func requireOpenLogRename(t *testing.T) {
+	t.Helper()
+
+	if runtime.GOOS == "windows" {
+		t.Skip("requires renaming an open log file")
+	}
 }
 
 func TestMCPGatewayLogFailures(t *testing.T) {
@@ -232,14 +236,16 @@ func TestMCPGatewayLogWriteFailures(t *testing.T) {
 
 	backup := path + gatewayLogBackup
 	checkError(t, os.Mkdir(backup, gatewayLogDirMode))
+
 	_, err = log.Write(bytes.Repeat([]byte("x"), gatewayLogLimit+1))
 	checkEqual(t, err != nil, true)
 
 	checkError(t, os.Remove(backup))
+
 	_, err = log.Write([]byte("retry\n"))
 	checkError(t, err)
 
-	readOnly, err := os.Open(path)
+	readOnly, err := os.Open(filepath.Clean(path))
 	checkError(t, err)
 	checkError(t, log.file.Close())
 	log.file = readOnly
