@@ -211,11 +211,15 @@ complexipy_test(
     ],
 )
 
-# The no_io rules apply to tests/unit only. Run the scan with
+# The unit-test no_io rules apply to tests/unit only. Run the scan with
 # `--changed origin/main` until the existing unit tests pass without I/O.
+# no-io-pure-import covers the modules its `files:` list names, under src.
 ast_grep_lint(
     name = "ast_grep_no_io",
-    srcs = ["//factory/cli/tests:package_files"],
+    srcs = [
+        ":source_files",
+        "//factory/cli/tests:package_files",
+    ],
     rule_dirs = ["@tbhb_rules//lint/ast_grep:no_io_rules"],
 )
 
