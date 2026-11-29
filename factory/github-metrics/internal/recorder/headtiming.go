@@ -15,6 +15,14 @@ import (
 	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/store"
 )
 
+// pushRecords keeps the push time of each head commit. The store satisfies it.
+type pushRecords interface {
+	// ReviewPR reads the record under a key. It returns false when absent.
+	ReviewPR(key string) (store.ReviewPR, bool, error)
+	// PutReviewPR keeps the later time of each field under a key.
+	PutReviewPR(key string, record store.ReviewPR) error
+}
+
 // longDurationBuckets are the bucket bounds in seconds for times that run to days.
 var longDurationBuckets = []float64{
 	60, 300, 600, 900, 1800, 3600, 7200, 14400, 28800,

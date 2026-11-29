@@ -17,8 +17,6 @@ import (
 
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
-
-	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/store"
 )
 
 // maxAge is how old a milestone may be and still count, as appendix A step 5 says.
@@ -47,10 +45,7 @@ type Ledger interface {
 	RepairFloor() (time.Time, error)
 	// ClaimMilestone returns true and keeps the key when it was absent.
 	ClaimMilestone(key string) (bool, error)
-	// ReviewPR reads the record under a key. It returns false when absent.
-	ReviewPR(key string) (store.ReviewPR, bool, error)
-	// PutReviewPR keeps the later time of each field under a key.
-	PutReviewPR(key string, record store.ReviewPR) error
+	pushRecords
 }
 
 // Result says what RecordClosed did with one milestone.
