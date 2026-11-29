@@ -9,7 +9,6 @@ import pytest
 
 from tbhbdev import userconfig
 from tbhbdev.alpha.guard.op import command as guard
-from tbhbdev.alpha.guard.op.decision import SERVICE_TOKEN
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping
@@ -17,6 +16,7 @@ if TYPE_CHECKING:
 
 
 ACCOUNT = "example.1password.com"
+SERVICE_TOKEN = "OP_SERVICE_ACCOUNT_" + "TOKEN"
 
 
 def configured(table: str, key: str) -> str:
