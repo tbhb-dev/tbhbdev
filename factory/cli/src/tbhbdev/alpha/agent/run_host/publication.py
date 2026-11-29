@@ -148,6 +148,20 @@ def local_candidate_tips(
     )
 
 
+def verify_build_commit(run: Run, prepared: Prepared, recorded: str) -> bool | None:
+    published = origin_contains(run, recorded)
+    if published:
+        return True
+    for candidate in local_candidate_tips(run, prepared, recorded):
+        landed = origin_contains(run, candidate)
+        if landed:
+            run.files.write("head", candidate)
+            return True
+        if landed is None:
+            published = None
+    return published
+
+
 def require_commit(run: Run, prepared: Prepared, rc: int) -> int:
     if rc or not run.request.expect_commit:
         return rc
@@ -156,16 +170,7 @@ def require_commit(run: Run, prepared: Prepared, rc: int) -> int:
             "log", "no new commit: the build required one (--expect-commit)\n"
         )
         return NO_COMMIT
-    recorded = head.read_text().strip()
-    published = origin_contains(run, recorded)
-    if not published:
-        for candidate in local_candidate_tips(run, prepared, recorded):
-            if (landed := origin_contains(run, candidate)) is False:
-                continue
-            published = landed
-            if landed:
-                run.files.write("head", candidate)
-                break
+    published = verify_build_commit(run, prepared, head.read_text().strip())
     branch = publication_plan.branch_name(run.files.name, run.request.start_ref)
     if published:
         run.files.write("branch", branch)
