@@ -35,12 +35,12 @@ Add both valid and invalid cases. Store their YAML files in the directory named 
 
 ## No-I/O rules for unit tests
 
-The `//lint/ast_grep:no_io_rules` filegroup holds five rules that flag I/O in files under `tests/unit`: `no-io-subprocess`, `no-io-socket`, `no-io-filesystem`, `no-io-git` and `no-io-sleep`. They cover process starts, socket use and host lookups, real filesystem calls and the `tmp_path` fixtures, git invocations and libraries, and sleeps. Files outside `tests/unit` never match.
+`//lint/ast_grep:no_io_rules` is a public `filegroup` of five rules that flag I/O in files under `tests/unit`: `no-io-subprocess`, `no-io-socket`, `no-io-filesystem`, `no-io-git` and `no-io-sleep`. They flag process starts, sockets and host lookups, real filesystem calls and `tmp_path` fixtures, git commands and libraries, and sleeps. Files outside `tests/unit` never match.
 
-Existing unit tests still use I/O, so run the scan on new and changed files only:
+Existing unit tests still use I/O, so scan new and changed files:
 
 ```shell
 bazel run //factory/cli:ast_grep_no_io -- --changed origin/main
 ```
 
-Fake the boundary instead of silencing a finding. `bazel test //lint/ast_grep:no_io_rule_test` checks the cases and `//lint/ast_grep:no_io_planted_test` checks that a planted unit test fails the changed-only scan.
+Fake the boundary instead of suppressing a finding. `bazel test //lint/ast_grep:no_io_rule_test` checks the cases. `//lint/ast_grep:no_io_planted_test` checks that a planted unit test fails the changed-only scan.
