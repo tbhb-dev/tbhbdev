@@ -64,7 +64,7 @@ type transcriptTokens struct {
 }
 
 // windowTokens totals one window, or reports false when the index no longer holds that far back.
-func windowTokens(index *tokenIndex, now time.Time, reading capacity.Reading) (map[string][4]int64, bool) {
+func windowTokens(index *tokenIndex, now, since time.Time, reading capacity.Reading) (map[string][4]int64, bool) {
 	length := tokenFiveHours
 	if reading.Window == "7d" {
 		length = tokenSevenDays
@@ -76,7 +76,15 @@ func windowTokens(index *tokenIndex, now time.Time, reading capacity.Reading) (m
 		end = reading.ResetAt
 	}
 
-	return index.totals(reading.ResetAt.Add(-length), end)
+	start := reading.ResetAt.Add(-length)
+	if !since.IsZero() && start.Before(since) {
+		start = since
+		if end.Before(start) {
+			return nil, true
+		}
+	}
+
+	return index.totals(start, end)
 }
 
 // tokenIndex keeps parsed usage between collections, so each pass reads only the bytes appended since the last one.

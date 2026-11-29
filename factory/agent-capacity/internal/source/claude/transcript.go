@@ -31,7 +31,9 @@ const (
 // TranscriptSource keeps only window readings from explicitly named files.
 type TranscriptSource struct {
 	//exhaustruct:optional
-	index   *tokenIndex // Keeps parsed token usage between collections; a source without one reports no tokens.
+	index *tokenIndex // Keeps parsed token usage between collections; a source without one reports no tokens.
+	//exhaustruct:optional
+	since   time.Time
 	files   fs.FS
 	account string
 	paths   []string
@@ -47,6 +49,7 @@ func (transcriptFiles) Open(name string) (fs.File, error) {
 
 // RegisterTranscripts returns no source without explicit transcript paths. An account that is an absolute path names
 // a login file: each read takes the label from the alias that file holds, so a login switch changes the label.
+// In login file mode, the source reports only events and tokens dated at or after the file's last change.
 func RegisterTranscripts(paths, account string) (capacity.Registry, error) {
 	if paths == "" {
 		return nil, nil
@@ -67,13 +70,13 @@ func RegisterTranscripts(paths, account string) (capacity.Registry, error) {
 // Read skips unreadable files and chooses the newest valid event per window.
 func (s TranscriptSource) Read(ctx context.Context, now time.Time) ([]capacity.Reading, error) {
 	if filepath.IsAbs(s.account) {
-		alias, err := readLogin(s.account)
+		alias, since, err := readLogin(s.files, s.account)
 		if err != nil {
 			return nil, err
 		}
 
-		// The receiver is a copy, so the label holds for this read only.
-		s.account = alias
+		// The receiver is a copy, so the alias and cutoff hold for this read only.
+		s.account, s.since = alias, since
 	}
 
 	latest := map[string]capacity.Reading{}
@@ -92,23 +95,27 @@ func (s TranscriptSource) Read(ctx context.Context, now time.Time) ([]capacity.R
 	return s.withTokens(now, latest), nil
 }
 
-// readLogin returns the alias the login file holds, or an invalid reading when the file is missing or holds anything
-// but an alias, so a reading never carries a stale or private label.
-func readLogin(name string) (string, error) {
-	file, err := os.Open(name)
+// readLogin returns the login file's alias and modification time. An unreadable or invalid file yields an invalid reading.
+func readLogin(files fs.FS, name string) (string, time.Time, error) {
+	file, err := files.Open(name)
 	if err != nil {
-		return "", capacity.ErrInvalidReading
+		return "", time.Time{}, capacity.ErrInvalidReading
 	}
 	defer file.Close()
+
+	info, err := file.Stat()
+	if err != nil {
+		return "", time.Time{}, capacity.ErrInvalidReading
+	}
 
 	data, err := io.ReadAll(io.LimitReader(file, loginBytes))
 	alias := strings.TrimSpace(string(data))
 
 	if err != nil || !spool.ValidIdentity("claude", alias) {
-		return "", capacity.ErrInvalidReading
+		return "", time.Time{}, capacity.ErrInvalidReading
 	}
 
-	return alias, nil
+	return alias, info.ModTime(), nil
 }
 
 // withTokens adds token totals to each window reading, in window order. A reading only gets tokens once the
@@ -134,7 +141,7 @@ func (s TranscriptSource) withTokens(now time.Time, latest map[string]capacity.R
 		}
 
 		if caughtUp {
-			reading.Tokens, _ = windowTokens(s.index, now, reading)
+			reading.Tokens, _ = windowTokens(s.index, now, s.since, reading)
 		}
 
 		if found || len(reading.Tokens) > 0 {
@@ -283,7 +290,7 @@ func (s TranscriptSource) considerTranscript(line []byte, modified, now time.Tim
 		observed = event.Timestamp.Time
 	}
 
-	if observed.After(now.Add(transcriptClockSkew)) {
+	if observed.After(now.Add(transcriptClockSkew)) || (!s.since.IsZero() && observed.Before(s.since)) {
 		return
 	}
 

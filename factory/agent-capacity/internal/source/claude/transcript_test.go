@@ -631,50 +631,121 @@ func TestTranscriptNamedSymlinks(t *testing.T) {
 func TestTranscriptLabelFollowsLogin(t *testing.T) {
 	t.Parallel()
 
-	now := time.Unix(100000, 0).UTC()
+	first := time.Unix(100000, 0).UTC()
+	switched := first.Add(time.Second)
 	dir := t.TempDir()
 	name := filepath.Join(dir, "events.jsonl")
 	require.NoError(t, os.WriteFile(name, []byte(transcriptEventLine), 0o600))
-	require.NoError(t, os.Chtimes(name, now, now))
+	require.NoError(t, os.Chtimes(name, first, first))
 
 	login := filepath.Join(dir, "login")
 	registry, err := RegisterTranscripts(name, login)
 	require.NoError(t, err)
 
-	for _, test := range []struct {
-		content string
-		account string
-		failed  bool
-	}{
-		{"home\n", "home", false},
-		{"play\n", "play", false},
-		{"private@example.invalid\n", "", true},
-	} {
-		require.NoError(t, os.WriteFile(login, []byte(test.content), 0o600))
-		got, failures := registry.Read(t.Context(), now)
+	require.NoError(t, os.WriteFile(login, []byte("home\n"), 0o600))
+	require.NoError(t, os.Chtimes(login, first, first))
+	got, failures := registry.Read(t.Context(), first)
+	assert.Empty(t, failures)
+	require.Len(t, got, 1)
+	assert.Equal(t, "home", got[0].Account)
 
-		if test.failed {
-			assert.Empty(t, got)
-			assert.Len(t, failures, 1)
+	require.NoError(t, os.WriteFile(login, []byte("play\n"), 0o600))
+	require.NoError(t, os.Chtimes(login, switched, switched))
+	got, failures = registry.Read(t.Context(), switched)
+	assert.Empty(t, failures)
+	assert.Empty(t, got)
 
-			continue
-		}
+	plain, err := RegisterTranscripts(name, transcriptAccount)
+	require.NoError(t, err)
+	got, failures = plain.Read(t.Context(), switched)
+	assert.Empty(t, failures)
+	require.Len(t, got, 1)
+	assert.Equal(t, transcriptAccount, got[0].Account)
+	assert.True(t, first.Equal(got[0].ObservedAt))
 
-		assert.Empty(t, failures)
-		require.Len(t, got, 1)
-		assert.Equal(t, test.account, got[0].Account)
+	oldEvent := strings.Replace(transcriptEventLine, `"type":`, `"timestamp":100000,"type":`, 1)
+	newEvent := strings.Replace(transcriptEventLine, `"type":`, `"timestamp":100001,"type":`, 1)
+	require.NoError(t, os.WriteFile(name, []byte(newEvent+"\n"+oldEvent), 0o600))
+	require.NoError(t, os.Chtimes(name, switched, switched))
+	got, failures = registry.Read(t.Context(), switched)
+	assert.Empty(t, failures)
+	require.Len(t, got, 1)
+	assert.Equal(t, "play", got[0].Account)
+	assert.True(t, switched.Equal(got[0].ObservedAt))
+
+	source := TranscriptSource{
+		files:   transcriptFaultFS{FS: transcriptFiles{}, openErr: false, statErr: true, readErr: false, noReader: false},
+		account: login,
+		paths:   []string{name},
 	}
+	got, err = source.Read(t.Context(), switched)
+	require.ErrorIs(t, err, capacity.ErrInvalidReading)
+	assert.Empty(t, got)
+
+	require.NoError(t, os.WriteFile(login, []byte("private@example.invalid\n"), 0o600))
+	require.NoError(t, os.Chtimes(login, switched, switched))
+	got, failures = registry.Read(t.Context(), switched)
+	assert.Empty(t, got)
+	assert.Len(t, failures, 1)
 
 	require.NoError(t, os.Remove(login))
-
-	got, failures := registry.Read(t.Context(), now)
+	got, failures = registry.Read(t.Context(), switched)
 	assert.Empty(t, got)
 	assert.Len(t, failures, 1)
 
 	// A login path that opens but cannot be read is invalid too.
 	require.NoError(t, os.Mkdir(login, 0o700))
 
-	got, failures = registry.Read(t.Context(), now)
+	got, failures = registry.Read(t.Context(), switched)
 	assert.Empty(t, got)
 	assert.Len(t, failures, 1)
+}
+
+func TestTranscriptTokensFollowLogin(t *testing.T) {
+	t.Parallel()
+
+	first := time.Unix(100000, 0).UTC()
+	switched := first.Add(time.Minute)
+	now := switched.Add(time.Minute)
+	dir := t.TempDir()
+	name := filepath.Join(dir, "events.jsonl")
+	login := filepath.Join(dir, "login")
+	oldUsage := tokenLine("old", tokenModel, first, 10)
+	require.NoError(t, os.WriteFile(name, []byte(oldUsage), 0o600))
+	require.NoError(t, os.Chtimes(name, first, first))
+	require.NoError(t, os.WriteFile(login, []byte("home\n"), 0o600))
+	previousLogin := first.Add(-tokenSevenDays)
+	require.NoError(t, os.Chtimes(login, previousLogin, previousLogin))
+
+	registry, err := RegisterTranscripts(name, login)
+	require.NoError(t, err)
+	got, failures := registry.Read(t.Context(), first)
+	assert.Empty(t, failures)
+	require.Len(t, got, 2)
+	for _, reading := range got {
+		assert.Equal(t, "home", reading.Account)
+		assert.Equal(t, map[string][4]int64{tokenModel: {1, 10, 3, 4}}, reading.Tokens)
+	}
+
+	require.NoError(t, os.WriteFile(login, []byte("play\n"), 0o600))
+	require.NoError(t, os.Chtimes(login, switched, switched))
+	got, failures = registry.Read(t.Context(), first)
+	assert.Empty(t, failures)
+	assert.Empty(t, got)
+	got, failures = registry.Read(t.Context(), switched)
+	assert.Empty(t, failures)
+	assert.Empty(t, got)
+
+	usage := oldUsage + tokenLine("boundary", tokenModel, switched, 2) + tokenLine("new", tokenModel, now, 3)
+	require.NoError(t, os.WriteFile(name, []byte(usage+transcriptEventLine), 0o600))
+	require.NoError(t, os.Chtimes(name, now, now))
+	got, failures = registry.Read(t.Context(), now)
+	assert.Empty(t, failures)
+	require.Len(t, got, 2)
+	assert.True(t, got[0].TokensOnly)
+	assert.False(t, got[1].TokensOnly)
+	for _, reading := range got {
+		assert.Equal(t, "play", reading.Account)
+		assert.Equal(t, map[string][4]int64{tokenModel: {2, 5, 6, 8}}, reading.Tokens)
+	}
 }
