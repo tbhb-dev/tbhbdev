@@ -12,7 +12,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from tbhbdev.alpha.host import command as hc
+from tbhbdev.host import command as hc
 
 if TYPE_CHECKING:
     from pathlib import Path

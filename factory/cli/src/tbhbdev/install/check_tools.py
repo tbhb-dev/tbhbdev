@@ -5,9 +5,9 @@ import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from tbhbdev.alpha import tool_pins
 from tbhbdev.alpha.agent.host_tools import account_path
 from tbhbdev.install.model import PROG, InstallError
+from tbhbdev.pinned_tools import pins as tool_pins
 from tbhbdev.pinned_tools.resolve import resolve
 from tbhbdev.repo.location import git, in_tbhb_dev
 

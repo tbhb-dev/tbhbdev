@@ -51,3 +51,17 @@ filegroup(
     srcs = glob(["*.py"]),
     visibility = ["//factory/cli/tests:__pkg__"],
 )
+
+cli_py_test(
+    name = "test_secret_scan_io",
+    srcs = ["test_secret_scan_io.py"],
+    data = ["//:cli_check_inputs"],
+    imports = ["../.."],
+    path_tools = ["@tbhb_rules_gitleaks//:gitleaks"],
+    deps = [
+        "//factory/cli/src/tbhbdev/guard:secret_scan",
+        "//factory/cli/tests:conftest",
+        "//factory/cli/tests:fake_tool",
+        "@cli_pip//pytest",
+    ],
+)

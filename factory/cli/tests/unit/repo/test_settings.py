@@ -7,9 +7,9 @@ import json
 from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
-from repo_settings_example import DEFAULTS, EXAMPLE
+from unit.repo.repo_settings_example import DEFAULTS, EXAMPLE
 
-from tbhbdev.alpha import repo_settings as rs
+from tbhbdev.repo import settings as rs
 
 # Each allowed key with the kind of value it takes, in the order the commands list them.
 KINDS = {

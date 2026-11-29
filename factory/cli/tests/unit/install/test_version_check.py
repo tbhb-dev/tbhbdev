@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from tbhbdev.alpha import version_check
+from tbhbdev.install import version_check
 
 A = "a" * 40
 B = "b" * 40

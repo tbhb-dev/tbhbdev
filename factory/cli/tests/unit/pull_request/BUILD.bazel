@@ -20,10 +20,10 @@ cli_py_library(
     visibility = ["//factory/cli/tests:__subpackages__"],
     deps = [
         ":pr_draft_samples",
-        "//factory/cli/src/tbhbdev/alpha:tool_pins",
         "//factory/cli/src/tbhbdev/identity:records",
         "//factory/cli/src/tbhbdev/identity:sessions",
         "//factory/cli/src/tbhbdev/identity/claude:ancestry",
+        "//factory/cli/src/tbhbdev/pinned_tools:pins",
         "//factory/cli/src/tbhbdev/pull_request:baseline",
         "//factory/cli/src/tbhbdev/pull_request:command",
         "//factory/cli/src/tbhbdev/pull_request:prose",
@@ -325,7 +325,7 @@ cli_py_test(
     deps = [
         ":pr_draft_samples",
         ":pr_test_support",
-        "//factory/cli/src/tbhbdev/alpha:secret_scan",
+        "//factory/cli/src/tbhbdev/guard:secret_scan",
         "//factory/cli/src/tbhbdev/identity:records",
         "//factory/cli/src/tbhbdev/identity:sessions",
         "//factory/cli/src/tbhbdev/identity:trailers",
@@ -423,7 +423,7 @@ cli_py_test(
     imports = ["../.."],
     deps = [
         ":pr_test_support",
-        "//factory/cli/src/tbhbdev/alpha:tool_pins",
+        "//factory/cli/src/tbhbdev/pinned_tools:pins",
         "//factory/cli/src/tbhbdev/pull_request:tools",
         "//factory/cli/tests:conftest",
         "//factory/cli/tests:fake_tool",

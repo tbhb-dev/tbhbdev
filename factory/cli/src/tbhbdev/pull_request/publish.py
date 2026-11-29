@@ -5,7 +5,7 @@
 import sys
 from typing import TYPE_CHECKING
 
-from tbhbdev.alpha import secret_scan
+from tbhbdev.guard import secret_scan
 from tbhbdev.pull_request import github as pr_github
 from tbhbdev.pull_request import opened
 from tbhbdev.pull_request import tools as pr_tools
@@ -21,7 +21,7 @@ if TYPE_CHECKING:
 
 
 def scan_secrets(text: str, what: str, visibility: str) -> None:
-    """Refuse text that gitleaks flags; see ``tbhbdev.alpha.secret_scan``.
+    """Refuse text that gitleaks flags; see ``tbhbdev.guard.secret_scan``.
 
     ``visibility`` is that of the repository the text is posted to, which the
     caller reads once per command, with ``repo_visibility`` or

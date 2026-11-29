@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 from fake_tool import PRIVATE_CONFIG, write_fake, write_private_config
 
-from tbhbdev.alpha import secret_scan
+from tbhbdev.guard import secret_scan
 
 # A committed config with one rule of its own and none of gitleaks' defaults,
 # so each finding below comes from exactly one of the two configs.

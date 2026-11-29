@@ -149,3 +149,17 @@ cli_py_library(
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
 )
+
+cli_py_library(
+    name = "verify_range",
+    srcs = ["verify_range.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":trailers",
+        "//factory/cli/src/tbhbdev/guard:terminal",
+        "//factory/cli/src/tbhbdev/identity/commit:grammar",
+        "//factory/cli/src/tbhbdev/identity/commit:picking",
+        "//factory/cli/src/tbhbdev/identity/commit:policy",
+    ],
+)

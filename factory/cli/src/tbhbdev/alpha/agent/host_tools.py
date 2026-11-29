@@ -14,8 +14,8 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from collections.abc import Generator, Mapping
 
-from tbhbdev.alpha import tool_pins
 from tbhbdev.alpha.agent.model import Invalid, Os, Settings
+from tbhbdev.pinned_tools import pins as tool_pins
 
 _SEARCH: ContextVar[str] = ContextVar(
     "host_search", default="/usr/bin:/bin:/usr/sbin:/sbin"

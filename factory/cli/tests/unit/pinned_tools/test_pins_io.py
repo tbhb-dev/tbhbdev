@@ -8,9 +8,9 @@ from typing import TYPE_CHECKING
 import pytest
 from fake_tool import write_fake
 
-from tbhbdev.alpha import tool_pins
 from tbhbdev.alpha.agent import host_tools
 from tbhbdev.alpha.agent.model import Invalid
+from tbhbdev.pinned_tools import pins as tool_pins
 
 if TYPE_CHECKING:
     from pathlib import Path

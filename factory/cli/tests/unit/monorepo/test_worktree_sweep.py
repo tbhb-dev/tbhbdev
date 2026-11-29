@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from tbhbdev.alpha import command as alpha
-from tbhbdev.alpha import worktree_sweep
+from tbhbdev.monorepo import worktree_sweep
 
 if TYPE_CHECKING:
     from pathlib import Path

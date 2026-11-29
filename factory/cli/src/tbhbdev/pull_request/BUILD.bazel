@@ -249,7 +249,7 @@ cli_py_library(
         ":opened",
         ":publication",
         ":tools",
-        "//factory/cli/src/tbhbdev/alpha:secret_scan",
+        "//factory/cli/src/tbhbdev/guard:secret_scan",
     ],
 )
 
