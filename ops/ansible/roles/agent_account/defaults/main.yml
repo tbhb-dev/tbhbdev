@@ -12,6 +12,11 @@ agent_account_bazel_jobs: ''
 # credential helper under ~/.config/bazel-cache/. The token file is placed
 # separately before turning this on.
 agent_account_bazel_remote_cache: false
+# The command a repo hook runs to call the Bazel gate, and the exit code it
+# returns when another gate run already holds the checkout. The role only
+# declares them; it renders no file from them.
+agent_account_bazel_gate_command: bazelisk run //:preflight
+agent_account_bazel_gate_busy_exit_code: 75
 # Creates the controller's agent-exec launch key in a root-owned directory and
 # delivers it to the operator account, and never replaces one. Only the public
 # half is printed.
