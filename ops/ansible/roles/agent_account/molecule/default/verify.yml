@@ -417,3 +417,62 @@
       loop: "{{ agent_account_refused_adoption.results }}"
       loop_control:
         label: "{{ item.item }}"
+
+# An empty agent_account_tbhbdev_config preserves the existing config, which
+# must carry [operator] state_dir so launches see the stop.
+- name: Verify the preserved config check
+  hosts: all
+  gather_facts: false
+  become: true
+  vars:
+    agent_account_preserved_fixture: /tmp/agent-account-preserved
+  tasks:
+    - name: Use a fixture home without a config
+      ansible.builtin.set_fact:
+        agent_account_home: "{{ agent_account_preserved_fixture }}"
+    - name: Accept a host without a config file
+      ansible.builtin.include_role:
+        name: agent_account
+        tasks_from: config-preserved
+    - name: Create the fixture config directory
+      ansible.builtin.file:
+        path: "{{ agent_account_preserved_fixture }}/.config/tbhbdev"
+        state: directory
+        mode: '0700'
+    - name: Write a preserved config with the stop folder
+      ansible.builtin.copy:
+        dest: "{{ agent_account_preserved_fixture }}/.config/tbhbdev/config.toml"
+        content: |
+          [operator]
+          state_dir = "/var/lib/example/state"
+        mode: '0600'
+    - name: Accept a preserved config with the stop folder
+      ansible.builtin.include_role:
+        name: agent_account
+        tasks_from: config-preserved
+    - name: Write a preserved config without the stop folder
+      ansible.builtin.copy:
+        dest: "{{ agent_account_preserved_fixture }}/.config/tbhbdev/config.toml"
+        content: |
+          [connect]
+          endpoints = ["https://op-connect"]
+        mode: '0600'
+    - name: Reject a preserved config without the stop folder
+      block:
+        - name: Check the preserved config without the stop folder
+          ansible.builtin.include_role:
+            name: agent_account
+            tasks_from: config-preserved
+        - name: Fail if the missing stop folder was accepted
+          ansible.builtin.fail:
+            msg: A preserved config without state_dir was accepted.
+      rescue:
+        - name: Require the missing state_dir failure
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_task.name == 'config-preserved | Require operator state_dir in the existing config'
+              - "'lacks [operator] state_dir' in ansible_failed_result.msg"
+    - name: Remove the fixture home
+      ansible.builtin.file:
+        path: "{{ agent_account_preserved_fixture }}"
+        state: absent

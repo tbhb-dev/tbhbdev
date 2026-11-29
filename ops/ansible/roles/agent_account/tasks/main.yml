@@ -138,6 +138,10 @@
   ansible.builtin.include_tasks: config.yml
   when: agent_account_tbhbdev_config | length > 0
 
+- name: Require the preserved agent config to carry the stop folder
+  ansible.builtin.include_tasks: config-preserved.yml
+  when: agent_account_tbhbdev_config | length == 0
+
 - name: Schedule periodic agent run sweeps
   ansible.builtin.include_tasks: sweep-schedule.yml
   when: not (ansible_check_mode and agent_account_new_user)
