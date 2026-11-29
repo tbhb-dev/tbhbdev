@@ -120,7 +120,7 @@ def review_reasons(
     for review in decisive[-1:]:
         if review["state"] == "CHANGES_REQUESTED":
             reasons.append(f"review {review['id']} requests changes at the head")
-        elif review["state"] == "APPROVED":
+        else:
             attrs = review_attribution(review["body"], attribution)
             if not attribution.known_harness(attrs.get("harness", "")):
                 reasons.append(f"review {review['id']} names no known harness")
