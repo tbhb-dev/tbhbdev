@@ -547,7 +547,7 @@ def test_default_release_bytes(tmp_path: Path) -> None:
     }
     # Snapshot of all rendered bytes and filenames.
     assert hashlib.sha256(model.manifest(files).encode()).hexdigest() == (
-        "f706fa1c01457a66791f670e62d3e56f82fd78d9b288b1f49cee2a0b8014018f"
+        "773d0dc275d354e3e1691980b2a218b6cda77220311acc853c8554db44f2f727"
     )
 
 
