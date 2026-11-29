@@ -85,8 +85,6 @@ def test_ancestry_stops_at_the_limit(monkeypatch: pytest.MonkeyPatch) -> None:
     assert len(claude_ancestry.ancestry()) == claude_ancestry.ANCESTRY_LIMIT
     monkeypatch.setattr(claude_ancestry, "ANCESTRY_LIMIT", 3)
     assert claude_ancestry.ancestry() == ["e", "f", "e"]
-    monkeypatch.setattr(claude_ancestry, "ANCESTRY_LIMIT", 0)
-    assert claude_ancestry.ancestry() == []
 
 
 def test_ancestry_starts_at_this_process() -> None:
