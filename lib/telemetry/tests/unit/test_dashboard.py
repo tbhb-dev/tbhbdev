@@ -9,9 +9,12 @@ import unittest
 from pathlib import Path
 
 _NAME_PATTERN = re.compile(r'\{ name =~ "([^"]+)" \}')
+_OPS = Path(__file__).parents[4] / "ops/o11y/config/grafana"
+_LOOP_HEALTH = _OPS / "dashboards/agents/loop-health.json"
+_PRIVATE = re.compile(r"Plans/|Reports/|Issues/|Decisions/|\.(?:local|lan|ts\.net)\b")
 _LOOP_RUNS = "ops/o11y/config/grafana/dashboards/agents/loop-runs.json"
 _PENDING = "Shows no data until "
-_PRIVATE = re.compile(
+_RUNS_PRIVATE = re.compile(
     r"\.(?:dev|net|com|lan|local|internal)\b|https?://|(?:Plans|Reports|Issues|Decisions)/"
 )
 
@@ -61,7 +64,7 @@ class LoopRunsDashboardTest(unittest.TestCase):
         self.assertLessEqual({"repo", "host", "runId"}, names)
         self.assertIn("${host:pipe}", self.text)
         self.assertIn("${repo}", self.text)
-        self.assertIsNone(_PRIVATE.search(self.text))
+        self.assertIsNone(_RUNS_PRIVATE.search(self.text))
 
     def test_panels_have_unique_ids_and_known_datasources(self):
         ids = [panel["id"] for panel in self.panels]
@@ -101,6 +104,41 @@ class LoopRunsDashboardTest(unittest.TestCase):
             "span.error.type",
         ):
             self.assertIn(field, query)
+
+
+class LoopHealthTest(unittest.TestCase):
+    def setUp(self):
+        self.dashboard = json.loads(_LOOP_HEALTH.read_text())
+        self.panels = self.dashboard["panels"]
+
+    def test_panels_are_runs_today_or_name_their_issue(self):
+        self.assertTrue(self.panels)
+        for panel in self.panels:
+            description = panel["description"]
+            self.assertTrue(
+                description.startswith("Runs today.")
+                or re.search(r"Shows data after tbhbdev/[a-z0-9-]+\.", description),
+                f"panel {panel['title']!r} neither runs today nor names its issue",
+            )
+        self.assertTrue(
+            any(p["description"].startswith("Runs today.") for p in self.panels)
+        )
+
+    def test_repo_and_host_are_variables_and_no_names_leak(self):
+        names = {v["name"] for v in self.dashboard["templating"]["list"]}
+        self.assertLessEqual({"repo", "host"}, names)
+        self.assertIsNone(_PRIVATE.search(_LOOP_HEALTH.read_text()))
+        for panel in self.panels:
+            if panel["datasource"]["uid"] == "tempo":
+                query = panel["targets"][0]["query"]
+                self.assertIn("$repo", query)
+                self.assertIn("$host", query)
+
+    def test_alert_rules_cover_heartbeat_and_fatal(self):
+        rules = (_OPS / "provisioning/alerting/rules.yaml").read_text()
+        for uid in ("loop-heartbeat", "loop-fatal"):
+            self.assertRegex(rules, rf"- uid: {uid}\n")
+        self.assertIn("name: agent-loop", rules)
 
 
 if __name__ == "__main__":

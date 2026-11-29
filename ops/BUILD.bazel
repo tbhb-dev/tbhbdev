@@ -19,6 +19,15 @@ filegroup(
 )
 
 filegroup(
+    name = "loop_health_files",
+    srcs = [
+        "o11y/config/grafana/dashboards/agents/loop-health.json",
+        "o11y/config/grafana/provisioning/alerting/rules.yaml",
+    ],
+    visibility = ["//lib/telemetry:__subpackages__"],
+)
+
+filegroup(
     name = "loop_runs_dashboard",
     srcs = ["o11y/config/grafana/dashboards/agents/loop-runs.json"],
     visibility = ["//lib/telemetry/tests/unit:__pkg__"],

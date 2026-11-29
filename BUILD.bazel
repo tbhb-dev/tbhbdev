@@ -11,6 +11,7 @@ load("@tbhb_rules//lint:defs.bzl", "actionlint_test", "gitleaks_history", "tree_
 
 exports_files([
     "AGENTS.md",
+    ".gitattributes",
     ".gitignore",
     ".go-arch-lint.yml",
     ".golangci.yml",

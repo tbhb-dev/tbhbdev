@@ -6,7 +6,7 @@ agent_harness_home: >-
   + '/' + agent_harness_account.name, true) }}
 agent_harness_repository: >-
   {{ agent_harness_account.repository | default(agent_harness_home + '/Code/github.com/tbhb-dev/tbhbdev', true) }}
-agent_harness_signing_key: "{{ agent_harness_home }}/.config/devtools/agent-signing-key.pub"
+agent_harness_signing_key: "{{ agent_harness_home }}/.config/tbhbdev/agent-signing-key.pub"
 agent_harness_signing_program: "{{ agent_harness_home }}/.local/bin/ssh-sign"
 agent_harness_prerequisite_paths: >-
   {{ ([agent_harness_account.workspace] if agent_harness_account.workspace is defined else []) +

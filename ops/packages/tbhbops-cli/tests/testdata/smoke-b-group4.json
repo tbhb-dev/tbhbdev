@@ -374,6 +374,13 @@
     ],
     [
       "GET",
+      "http://127.0.0.1:13000/api/dashboards/uid/o11y-agents-loop-health",
+      null,
+      {},
+      15
+    ],
+    [
+      "GET",
       "http://127.0.0.1:13000/api/dashboards/uid/o11y-agents-loop-runs",
       null,
       {},

@@ -1,0 +1,9 @@
+---
+# temporal is a placeholder group: the deployment inventory names the host
+# that runs the Temporal server.
+- name: Run the Temporal server
+  hosts: temporal
+  gather_facts: false
+  become: true
+  roles:
+    - temporal
