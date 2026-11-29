@@ -31,6 +31,11 @@ def dump(
         docker,
         "run",
         "--rm",
+        # The plaintext dump goes to stdout: keep it out of Docker's logs.
+        "--log-driver",
+        "none",
+        "--memory",
+        "256m",
         "--network",
         NETWORK,
         "-v",

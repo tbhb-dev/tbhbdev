@@ -134,6 +134,20 @@ def test_passwords_never_appear_in_arguments_or_output(
     assert "-U postgres\n" in seen
 
 
+def test_every_dump_container_has_no_log_driver_and_a_memory_cap(
+    tmp_path: Path, fake_docker: Path
+) -> None:
+    result = _run_backup(tmp_path, fake_docker)
+
+    assert result.returncode == 0, result.stderr
+    calls = (tmp_path / "docker.log").read_text().splitlines()
+    assert len(calls) == 3
+    for call in calls:
+        options = call.split(" postgres:16@", maxsplit=1)[0]
+        assert "--log-driver none" in options
+        assert "--memory 256m" in options
+
+
 @pytest.mark.parametrize("failing", ["temporal", "temporal_visibility", "roles"])
 def test_a_failed_dump_leaves_no_output(
     tmp_path: Path, fake_docker: Path, failing: str
