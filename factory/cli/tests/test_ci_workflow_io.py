@@ -582,12 +582,31 @@ def test_ci_prose_skip_list(
         )
 
 
-@pytest.fixture
-def format_repo(tmp_path: Path) -> tuple[Path, dict[str, str]]:
-    subprocess.run(["git", "init", "--quiet"], cwd=tmp_path, check=True)
-    (tmp_path / "old.py").write_text("x=1\n")
-    subprocess.run(["git", "add", "--all"], cwd=tmp_path, check=True)
-    subprocess.run([*GIT, "commit", "--quiet", "-m", "base"], cwd=tmp_path, check=True)
+@pytest.mark.parametrize(
+    ("unformatted_path", "checked_paths", "accepted"),
+    [
+        (None, ["new.py"], True),
+        ("new.py", ["new.py"], False),
+        ("design_report/testdata/src/pkg/b.py", ["new.py"], True),
+        ("design_report/mutants/src/pkg/b.py", ["new.py"], True),
+        ("lib/rules/repo/baseline/files/b.py", ["new.py"], True),
+        ("lib/rules/repo/baseline/kinds/b.py", ["new.py"], True),
+        ("lib/rules/repo/baseline/visibility/b.py", ["new.py"], True),
+        ("lib/rules/repo/baseline/seed/b.py", ["new.py"], True),
+        ("src/pkg/b.py", ["new.py", "src/pkg/b.py"], False),
+    ],
+)
+def test_ci_ruff_format_fails_unformatted_python_without_changes(
+    tmp_path: Path,
+    unformatted_path: str | None,
+    checked_paths: list[str],
+    accepted: bool,
+) -> None:
+    repo = tmp_path
+    subprocess.run(["git", "init", "--quiet"], cwd=repo, check=True)
+    (repo / "old.py").write_text("x=1\n")
+    subprocess.run(["git", "add", "--all"], cwd=repo, check=True)
+    subprocess.run([*GIT, "commit", "--quiet", "-m", "base"], cwd=repo, check=True)
 
     fake_ruff = r"""#!/bin/bash
 [[ $1 == format && $2 == --check ]] || exit 2
@@ -607,30 +626,7 @@ done
         '#!/bin/bash\n[[ $1 == exec && $2 == -- ]] || exit 2\nshift 2\nexec "$@"\n'
     )
     mise.chmod(0o755)
-    return tmp_path, {**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}"}
-
-
-@pytest.mark.parametrize(
-    ("unformatted_path", "checked_paths", "accepted"),
-    [
-        (None, ["new.py"], True),
-        ("new.py", ["new.py"], False),
-        ("design_report/testdata/src/pkg/b.py", ["new.py"], True),
-        ("design_report/mutants/src/pkg/b.py", ["new.py"], True),
-        ("lib/rules/repo/baseline/files/b.py", ["new.py"], True),
-        ("lib/rules/repo/baseline/kinds/b.py", ["new.py"], True),
-        ("lib/rules/repo/baseline/visibility/b.py", ["new.py"], True),
-        ("lib/rules/repo/baseline/seed/b.py", ["new.py"], True),
-        ("src/pkg/b.py", ["new.py", "src/pkg/b.py"], False),
-    ],
-)
-def test_ci_ruff_format_fails_unformatted_python_without_changes(
-    format_repo: tuple[Path, dict[str, str]],
-    unformatted_path: str | None,
-    checked_paths: list[str],
-    accepted: bool,
-) -> None:
-    repo, env = format_repo
+    env = {**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}"}
     (repo / "new.py").write_text("x = 1\n")
     (repo / "notes.md").write_text("x=1\n")
     if unformatted_path is not None:
