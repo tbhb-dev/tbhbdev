@@ -11,7 +11,7 @@ lazy from pathlib import Path
 import pytest
 
 from tbhbdev.alpha import close, session_context
-from tbhbdev.alpha.agent.driver import arguments as agent_arguments
+from tbhbdev.alpha.agent.launch import command as launch_command
 from tbhbdev.merge import options as squash_merge
 from tbhbdev.pull_request.arguments import build_parser as pr_parser
 
@@ -159,17 +159,23 @@ def test_context_runs_outside_a_repository(
 
 def test_the_reminder_lists_the_top_commands_with_real_argument_shapes() -> None:
     text = session_context.GITHUB_WRITES
-    for named in ("pr create|check", "pr ready N", "merge N", "review draft N"):
+    for named in (
+        "pr create|check",
+        "pr ready N",
+        "merge N",
+        "review draft N",
+        "agent launch",
+    ):
         assert named in text
+    assert "agent exec" not in text
     assert text.endswith("`tbhbdev alpha --help` lists the rest.")
     pr_parser("x").parse_args(["create"])
     pr_parser("x").parse_args(["check"])
     pr_parser("x").parse_args(["ready", "7"])
     close.build_parser("x").parse_args(["pr", "close", "7", "--reason", "why"])
     squash_merge.build_parser("x").parse_args(["7"])
-    agent_arguments.parser("x").parse_args(
+    launch_command._parser("x").parse_args(  # noqa: SLF001
         [
-            "exec",
             "--host",
             "H",
             "--repo",
@@ -180,7 +186,9 @@ def test_the_reminder_lists_the_top_commands_with_real_argument_shapes() -> None
             "E",
             "--profile",
             "build",
+            "--reason",
+            "TEXT",
             "NAME",
-            "FILE",
+            "PROMPT_FILE",
         ]
     )
