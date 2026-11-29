@@ -32,7 +32,7 @@ from tbhbdev.alpha.guard.shell_commands import (
     simple_commands,
     skip_prefix,
 )
-from tbhbdev.alpha.repo import read_hook_stdin
+from tbhbdev.repo.location import read_hook_stdin
 
 if TYPE_CHECKING:
     from collections.abc import Iterator

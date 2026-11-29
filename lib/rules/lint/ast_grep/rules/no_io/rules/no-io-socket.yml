@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+id: no-io-socket
+language: Python
+severity: error
+files:
+  - "**/tests/unit/**"
+message: Unit tests must not open sockets or resolve hosts; fake the network boundary.
+rule:
+  pattern: socket.$FUNC($$$ARGS)
+constraints:
+  FUNC:
+    regex: "^(socket|socketpair|fromfd|create_connection|create_server|getaddrinfo|gethostbyname\
+      |gethostbyname_ex|gethostbyaddr|getfqdn)$"

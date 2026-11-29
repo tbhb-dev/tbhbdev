@@ -15,11 +15,11 @@ from tbhbdev.alpha.agent import cli_bundle, settings, transport
 from tbhbdev.alpha.agent.decisions import host_names, request
 from tbhbdev.alpha.agent.driver import arguments, hosts, metadata, reviews, startup
 from tbhbdev.alpha.agent.driver import launch as driver_launch
-from tbhbdev.alpha.agent.driver.decisions import launch as plan
 from tbhbdev.alpha.agent.driver.decisions import prompt as brief
 from tbhbdev.alpha.agent.driver.decisions.output import sandbox
 from tbhbdev.alpha.agent.launch import ship
 from tbhbdev.alpha.agent.launch.decisions import bootstrap
+from tbhbdev.alpha.agent.launch.decisions import launch as plan
 from tbhbdev.alpha.agent.model import Invalid, Profile
 from tbhbdev.identity import worker_identity
 
@@ -28,7 +28,7 @@ _EXTRA = ("--unsandboxed", "--schema", "--variant", "--role")
 _REFUSALS = (userconfig.ConfigError, OSError, ValueError, pkg.PackageNotFoundError)
 
 
-def _parser(prog: str) -> argparse.ArgumentParser:
+def build_parser(prog: str) -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog=prog)
     for flag in ("--host", "--repo", "--model", "--effort"):
         p.add_argument(flag, required=True)
@@ -112,7 +112,7 @@ def main(argv: list[str], prog: str) -> int:
         message = "--host is required"
         raise Invalid(message)
     try:
-        args = _parser(prog).parse_args(argv)
+        args = build_parser(prog).parse_args(argv)
     except SystemExit as exc:
         return int(exc.code or 0)
     try:

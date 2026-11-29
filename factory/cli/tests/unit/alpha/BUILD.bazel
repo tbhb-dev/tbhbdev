@@ -73,7 +73,7 @@ cli_py_test(
     imports = ["../.."],
     deps = [
         "//factory/cli/src/tbhbdev/alpha:preflight_gate",
-        "//factory/cli/src/tbhbdev/alpha:repo",
+        "//factory/cli/src/tbhbdev/repo:location",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],

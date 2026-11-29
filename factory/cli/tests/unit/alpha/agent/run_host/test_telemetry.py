@@ -5,7 +5,9 @@
 import tomllib
 
 import pytest
+from agent_host_example import run_request
 
+from tbhbdev.alpha.agent.model import Harness
 from tbhbdev.alpha.agent.run_host import telemetry
 
 
@@ -21,15 +23,18 @@ def test_otel_config_derives_signal_paths_from_the_base(
 
 
 @pytest.mark.parametrize("scheme", ["http", "https"])
-def test_resource_attributes_name_host_account_and_run(scheme: str) -> None:
+def test_resource_attributes_name_host_account_run_and_harness(scheme: str) -> None:
+    request = run_request(harness="codex", model="example-model")
     assert telemetry.resource_attributes(
         f"{scheme}://otlp.example.net",
+        request,
         host="example-linux",
-        account="agent",
         run_name="example",
     ) == {
         "OTEL_RESOURCE_ATTRIBUTES": (
-            "host.name=example-linux,tbhb.account=agent,tbhb.run.id=example"
+            f"host.name=example-linux,tbhb.account={request.account},"
+            "tbhb.run.id=example,tbhb.repo=tbhb-dev/example-repo,"
+            "tbhb.run.kind=exec,tbhb.harness=codex,tbhb.model=example-model"
         )
     }
 
@@ -37,10 +42,40 @@ def test_resource_attributes_name_host_account_and_run(scheme: str) -> None:
 def test_resource_attributes_need_an_endpoint() -> None:
     assert (
         telemetry.resource_attributes(
-            None, host="example-linux", account="agent", run_name="example"
+            None, run_request(), host="example-linux", run_name="example"
         )
         == {}
     )
+
+
+@pytest.mark.parametrize("suffix", ["", "/"])
+def test_claude_export_sends_metrics_and_events_to_the_endpoint(suffix: str) -> None:
+    env = telemetry.claude_export("http://otlp.example.net" + suffix, Harness.CLAUDE)
+    assert env["CLAUDE_CODE_ENABLE_TELEMETRY"] == "1"
+    assert env["OTEL_METRICS_EXPORTER"] == "otlp"
+    assert env["OTEL_LOGS_EXPORTER"] == "otlp"
+    assert env["OTEL_EXPORTER_OTLP_PROTOCOL"] == "http/protobuf"
+    assert env["OTEL_EXPORTER_OTLP_ENDPOINT"] == "http://otlp.example.net"
+
+
+def test_claude_export_keeps_prompt_text_and_tool_arguments_off() -> None:
+    env = telemetry.claude_export("http://otlp.example.net", Harness.CLAUDE)
+    assert env["OTEL_LOG_USER_PROMPTS"] == "0"
+    assert env["OTEL_LOG_TOOL_DETAILS"] == "0"
+
+
+@pytest.mark.parametrize(
+    ("endpoint", "harness"),
+    [
+        (None, Harness.CLAUDE),
+        ("http://otlp.example.net", Harness.CODEX),
+        ("http://otlp.example.net", Harness.AGY),
+    ],
+)
+def test_claude_export_is_only_for_a_claude_run_with_an_endpoint(
+    endpoint: str | None, harness: Harness
+) -> None:
+    assert telemetry.claude_export(endpoint, harness) == {}
 
 
 @pytest.mark.parametrize(

@@ -107,7 +107,6 @@ cli_py_library(
     deps = [
         ":hosts",
         ":inputs",
-        ":launcher",
         ":metadata",
         ":reviews",
         ":startup",
@@ -121,22 +120,11 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:remote_run",
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:request",
         "//factory/cli/src/tbhbdev/alpha/agent/driver/decisions:hosts",
-        "//factory/cli/src/tbhbdev/alpha/agent/driver/decisions:launch",
-        "//factory/cli/src/tbhbdev/alpha/agent/driver/decisions:launcher",
         "//factory/cli/src/tbhbdev/alpha/agent/driver/decisions:metadata",
         "//factory/cli/src/tbhbdev/alpha/agent/driver/decisions:output",
-    ],
-)
-
-cli_py_library(
-    name = "launcher",
-    srcs = ["launcher.py"],
-    imports = ["../../../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        "//factory/cli/src/tbhbdev/alpha/agent:model",
-        "//factory/cli/src/tbhbdev/alpha/agent/driver/decisions:launcher",
-        "//factory/cli/src/tbhbdev/identity:worker_identity",
+        "//factory/cli/src/tbhbdev/alpha/agent/launch:launcher",
+        "//factory/cli/src/tbhbdev/alpha/agent/launch/decisions:launch",
+        "//factory/cli/src/tbhbdev/alpha/agent/launch/decisions:launcher",
     ],
 )
 
@@ -236,7 +224,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:remote_host",
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:remote_shell",
         "//factory/cli/src/tbhbdev/alpha/agent/driver/decisions:hosts",
-        "//factory/cli/src/tbhbdev/alpha/agent/driver/decisions:launch",
+        "//factory/cli/src/tbhbdev/alpha/agent/launch/decisions:launch",
         "//factory/cli/src/tbhbdev/install:cli_build",
     ],
 )

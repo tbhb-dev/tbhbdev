@@ -28,13 +28,13 @@ cli_py_library(
         ":payload",
         ":records",
         ":storage",
-        "//factory/cli/src/tbhbdev/alpha:repo",
         "//factory/cli/src/tbhbdev/identity/antigravity:session",
         "//factory/cli/src/tbhbdev/identity/claude:hooks",
         "//factory/cli/src/tbhbdev/identity/codex:hooks",
         "//factory/cli/src/tbhbdev/identity/commit:claims",
         "//factory/cli/src/tbhbdev/identity/commit:hooks",
         "//factory/cli/src/tbhbdev/identity/documents:hooks",
+        "//factory/cli/src/tbhbdev/repo:location",
     ],
 )
 
@@ -102,7 +102,7 @@ cli_py_library(
         ":models",
         ":records",
         ":storage",
-        "//factory/cli/src/tbhbdev/alpha:repo",
+        "//factory/cli/src/tbhbdev/repo:location",
     ],
 )
 
@@ -132,7 +132,7 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":records",
-        "//factory/cli/src/tbhbdev/alpha:repo",
+        "//factory/cli/src/tbhbdev/repo:location",
     ],
 )
 

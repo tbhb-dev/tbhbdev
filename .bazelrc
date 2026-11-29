@@ -7,6 +7,10 @@ common --lockfile_mode=error
 common --check_direct_dependencies=error
 common --enable_platform_specific_config
 common --downloader_config=third_party/zig-downloader.cfg
+# The Zig C toolchain falls back to /tmp/zig-cache when an action has no HOME,
+# and the first account to build owns that directory. A relative prefix puts
+# the cache inside each action's working directory, under Bazel's output base.
+common --repo_env=HERMETIC_CC_TOOLCHAIN_CACHE_PREFIX=zig-cache
 
 # Per-package test time caps (short=60s, moderate=180s, long=300s, eternal=900s).
 test --test_timeout=60,180,300,900

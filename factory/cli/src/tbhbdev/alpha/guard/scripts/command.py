@@ -7,7 +7,7 @@ import os
 
 from tbhbdev.alpha.guard.payload import command_of, decision
 from tbhbdev.alpha.guard.scripts.filesystem import first_refusal
-from tbhbdev.alpha.repo import read_hook_stdin
+from tbhbdev.repo.location import read_hook_stdin
 
 
 def main() -> int:

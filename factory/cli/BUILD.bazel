@@ -5,7 +5,7 @@ load("@rules_python//python:defs.bzl", "py_binary")
 load("@rules_python_gazelle_plugin//manifest:defs.bzl", "gazelle_python_manifest")
 load("@rules_python_gazelle_plugin//modules_mapping:def.bzl", "modules_mapping")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
-load("@tbhb_rules//lint:defs.bzl", "tombi_test", "tree_check_test")
+load("@tbhb_rules//lint:defs.bzl", "ast_grep_lint", "tombi_test", "tree_check_test")
 load(
     "@tbhb_rules_python//:defs.bzl",
     "bandit_test",
@@ -110,9 +110,11 @@ filegroup(
         "//factory/cli/src/tbhbdev/monorepo:package_files",
         "//factory/cli/src/tbhbdev/pull_request:package_files",
         "//factory/cli/src/tbhbdev/read:package_files",
+        "//factory/cli/src/tbhbdev/repo:package_files",
         "//factory/cli/src/tbhbdev/review:package_files",
         "//factory/cli/src/tbhbdev/run_end:package_files",
         "//factory/cli/src/tbhbdev/run_telemetry:package_files",
+        "//factory/cli/src/tbhbdev/session_archive:package_files",
     ],
     visibility = ["//factory/cli/tests:__pkg__"],
 )
@@ -210,6 +212,18 @@ complexipy_test(
         "--config",
         "factory/cli/pyproject.toml",
     ],
+)
+
+# The unit-test no_io rules apply to tests/unit only. Run the scan with
+# `--changed origin/main` until the existing unit tests pass without I/O.
+# no-io-pure-import covers the modules its `files:` list names, under src.
+ast_grep_lint(
+    name = "ast_grep_no_io",
+    srcs = [
+        ":source_files",
+        "//factory/cli/tests:package_files",
+    ],
+    rule_dirs = ["@tbhb_rules//lint/ast_grep:no_io_rules"],
 )
 
 # B101 flags every assert, and asserts are pytest's API.

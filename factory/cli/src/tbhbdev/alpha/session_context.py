@@ -23,8 +23,8 @@ GITHUB_WRITES = (
     "Use `tbhbdev alpha` for GitHub writes, never raw `gh`: "
     "`tbhbdev alpha pr create|check [DRAFT]`, `pr ready N`, "
     "`pr close N --reason TEXT`, `merge N`, `review draft N`, "
-    "`agent exec --host H --repo R --model M --effort E --profile build|review "
-    "NAME PROMPT_FILE`; `tbhbdev alpha --help` lists the rest."
+    "`agent launch --host H --repo R --model M --effort E --profile build|review "
+    "--reason TEXT NAME PROMPT_FILE`; `tbhbdev alpha --help` lists the rest."
 )
 
 
