@@ -16,7 +16,7 @@ argument_specs:
         description: The account that gets cue. The role refuses root and tony.
       cue_cli_version:
         type: str
-        default: 0.17.1
+        default: 0.18.0
         description: The release, cue-lang/cue v<version>.
       cue_cli_sha256:
         type: dict

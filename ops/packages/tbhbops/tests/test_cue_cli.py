@@ -1,6 +1,8 @@
-"""Check that every playbook that installs Codex for the agent also installs cue."""
+"""Check the CUE install role, its release pins, and its playbooks."""
 
+import json
 import re
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -12,6 +14,8 @@ ANSIBLE = next(
     if (path / "ansible" / "roles").is_dir()
 )
 ROLE = ANSIBLE / "roles" / "cue_cli"
+REPO = ANSIBLE.parent.parent
+CUE_PIN = REPO / "factory/cli/src/tbhbdev/cue-pin.json"
 AGENT_PLAYBOOKS = ["agent-accounts.yml", "lab-hosts.yml", "lab-macos.yml"]
 PLATFORMS = {"darwin_arm64", "linux_amd64", "linux_arm64"}
 
@@ -42,10 +46,25 @@ def test_playbooks_that_install_codex_install_cue() -> None:
 
 def test_cue_is_pinned_at_every_platform() -> None:
     defaults = yaml.safe_load((ROLE / "defaults/main.yml").read_text("utf-8"))
-    assert defaults["cue_cli_version"] == "0.17.1"
+    assert defaults["cue_cli_version"] == "0.18.0"
     assert set(defaults["cue_cli_sha256"]) == PLATFORMS
     for digest in defaults["cue_cli_sha256"].values():
         assert re.fullmatch("[0-9a-f]{64}", digest)
+
+
+def test_cue_role_matches_cli_pin() -> None:
+    pin = json.loads(CUE_PIN.read_text("utf-8"))["cue"]
+    defaults = yaml.safe_load((ROLE / "defaults/main.yml").read_text("utf-8"))
+    assert defaults["cue_cli_version"] == pin["version"]
+    assert defaults["cue_cli_sha256"] == {
+        platform: asset["sha256"] for platform, asset in pin["platforms"].items()
+    }
+
+
+def test_mise_cue_matches_cli_pin() -> None:
+    pin = json.loads(CUE_PIN.read_text("utf-8"))["cue"]
+    mise = tomllib.loads((REPO / "mise.toml").read_text("utf-8"))
+    assert mise["tools"]["cue"] == pin["version"]
 
 
 def test_cue_installs_in_the_review_runtime_data_directory() -> None:
