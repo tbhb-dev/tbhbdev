@@ -10,7 +10,6 @@ from tbhbdev.alpha.agent import (
     admission,
     app_server,
     settings,
-    signing_parity,
     ssh_serve,
     sweep,
 )
@@ -36,7 +35,6 @@ def main(argv: list[str], prog: str) -> int:
         "ssh-serve": ssh_serve.main,
         "check-slot": admission.main,
         "admitted": admission.count_main,
-        "signing-fingerprint": signing_parity.host_main,
         "sweep": sweep.main,
     }
     if argv and argv[0] in host_commands:

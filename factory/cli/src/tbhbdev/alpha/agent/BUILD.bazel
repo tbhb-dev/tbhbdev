@@ -193,23 +193,6 @@ cli_py_library(
 )
 
 cli_py_library(
-    name = "signing_parity",
-    srcs = ["signing_parity.py"],
-    imports = ["../../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        ":credentials",
-        ":host_tools",
-        ":model",
-        ":settings",
-        ":signing_keys",
-        ":transport",
-        "//factory/cli/src/tbhbdev/alpha/agent/decisions:remote_host",
-        "//factory/cli/src/tbhbdev/alpha/agent/decisions:remote_shell",
-    ],
-)
-
-cli_py_library(
     name = "ssh_serve",
     srcs = ["ssh_serve.py"],
     imports = ["../../.."],
@@ -273,7 +256,6 @@ cli_py_library(
         ":app_server",
         ":model",
         ":settings",
-        ":signing_parity",
         ":ssh_serve",
         ":sweep",
         "//factory/cli/src/tbhbdev:telemetry",
