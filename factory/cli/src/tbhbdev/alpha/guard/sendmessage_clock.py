@@ -24,7 +24,7 @@ def verdict(message: str, now: datetime) -> Refusal | None:
     diff = abs(stamp_min - (now.hour * 60 + now.minute))
     if min(diff, MINUTES_PER_DAY - diff) > LIMIT_MIN:
         return Refusal(
-            "sendmessage-clock",
+            "message-clock",
             f"Clock stamp(s) {stamp[0]} are more than {LIMIT_MIN} minutes from now "
             f"({now:%H:%MZ}). "
             "Read `date -u` in this step and use that time, or drop the stamp. "

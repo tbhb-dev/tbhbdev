@@ -23,7 +23,7 @@ def test_the_refusal_names_its_rule(monkeypatch: pytest.MonkeyPatch) -> None:
     payload = {"tool_input": {"message": "23:56Z Started"}}
     monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload)))
     assert main(now=NOW) == 0
-    assert sent == ["sendmessage-clock"]
+    assert sent == ["message-clock"]
 
 
 def test_denies_a_leading_stamp_six_minutes_away(
