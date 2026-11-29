@@ -26,8 +26,8 @@ MACOS = ["@platforms//os:macos"]
 # up by a wildcard: name the targets, as the README shows.
 MANUAL = ["manual"]
 
-# The libraries and the iOS app build for iOS too, where the iOS rules'
-# transition changes the operating system, so they accept both.
+# The shared library, iOS app, and iOS test (including its library and runner)
+# accept macOS and iOS because the iOS rules transition to iOS.
 APPLE_OS = select({
     "@platforms//os:ios": [],
     "@platforms//os:macos": [],
@@ -61,7 +61,7 @@ tbhb_ios_unit_test(
     srcs = ["iOS/Tests/DashboardAppTests.swift"],
     module_name = "DashboardIOSAppTests",
     tags = MANUAL,
-    target_compatible_with = MACOS,
+    target_compatible_with = APPLE_OS,
     test_host = ":ios_app",
     deps = [":DashboardKit"],
 )

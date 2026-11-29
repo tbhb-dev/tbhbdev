@@ -4,10 +4,10 @@ Native iOS and macOS apps for the tbhb-dev agent system, imported from the forme
 
 ## Build and test
 
-Xcode runs on macOS alone, so every target here is incompatible on other systems. The `manual` tag on each target makes a wildcard such as `//...` skip it. On a Mac, from the monorepo root, run:
+Xcode runs on macOS. Wildcards skip targets tagged `manual`, including both app tests. On a Mac, run each test target explicitly from the monorepo root.
 
 ```sh
-bazelisk test //factory/apps:all
+bazelisk test //factory/apps:ios_app_test //factory/apps:macos_app_test //factory/apps:swiftlint_test
 ```
 
 The targets use the Swift and Apple rules in `lib/rules/swift`. No target signs anything or uses a provisioning profile.
