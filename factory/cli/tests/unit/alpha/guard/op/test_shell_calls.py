@@ -5,9 +5,14 @@
 import pytest
 
 from tbhbdev.alpha.guard.op import shell_calls as guard
-from tbhbdev.alpha.guard.op.decision import allowed
+from tbhbdev.alpha.guard.op.decision import SERVICE_TOKEN, allowed
 
 ACCOUNT = "example.1password.com"
+
+
+@pytest.fixture(autouse=True)
+def token(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(SERVICE_TOKEN, "token")
 
 
 SHAPES = [

@@ -88,7 +88,7 @@
       ansible.builtin.shell:
         cmd: |
           set -eu
-          for name in repo fresh other; do
+          for name in repo fresh other mono; do
             git init --quiet --bare --initial-branch=main /home/example-user/$name.git
             git clone --quiet /home/example-user/$name.git /home/example-user/seed-$name 2>/dev/null
             (
@@ -106,6 +106,7 @@
           git config --global url./home/example-user/repo.git.insteadOf https://github.com/fixture/repo.git
           git config --global url./home/example-user/fresh.git.insteadOf https://github.com/fixture/fresh.git
           git config --global url./home/example-user/other.git.insteadOf https://github.com/fixture/other.git
+          git config --global url./home/example-user/mono.git.insteadOf https://github.com/tbhb-dev/tbhbdev.git
           mkdir -p /home/example-user/Code/github.com/fixture
           git clone --quiet /home/example-user/repo.git /home/example-user/Code/github.com/fixture/repo
           git -C /home/example-user/Code/github.com/fixture/repo remote set-url origin \
