@@ -5,11 +5,8 @@
 import argparse
 from pathlib import Path
 
+from tbhbdev.identity.models import ANTIGRAVITY, CLAUDE, CODEX
 from tbhbdev.pull_request.draft import DRAFT
-
-CLAUDE = "claude"
-CODEX = "codex"
-ANTIGRAVITY = "antigravity"
 
 
 def build_parser(prog: str | None = None) -> argparse.ArgumentParser:

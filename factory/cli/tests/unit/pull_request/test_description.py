@@ -3,6 +3,7 @@
 
 """Tests for pull request description."""
 
+import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 from unit.pull_request.pr_draft_samples import (
@@ -23,6 +24,7 @@ from tbhbdev.identity.trailers import (
 )
 from tbhbdev.pull_request import body as pr_body
 from tbhbdev.pull_request import description as pr_description
+from tbhbdev.pull_request import draft as pr_draft
 
 
 def value(**attrs: str) -> str:
@@ -126,3 +128,17 @@ def test_an_opened_by_line_does_not_hide_later_trailers() -> None:
         (15, pr_body.OPENED_MESSAGE),
         (16, "the script writes Generated-by and Assisted-by; remove this line"),
     ]
+
+
+def test_description_refuses_a_trailer_that_fails_the_grammar() -> None:
+    checked = pr_draft.Checked([], rendered=["# T", "", "## Why", "x"])
+    with pytest.raises(
+        SystemExit, match=r"^invalid LLM trailer: LLM model=a:m: harness required$"
+    ):
+        pr_description.description(checked, None, [("Generated-by", "LLM model=a:m")])
+
+
+def test_description_appends_the_merged_trailers() -> None:
+    checked = pr_draft.Checked([], rendered=["# T", "", "## Why", "x"])
+    got = pr_description.description(checked, GEN, [], "Opened-by: o")
+    assert got == f"## Why\nx\n\nOpened-by: o\nAssisted-by: {GEN}\n"
