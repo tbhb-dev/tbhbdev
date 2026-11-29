@@ -163,6 +163,14 @@ func validateEvent(name string, payload []byte) error {
 }
 
 func (s eventStore) publish(ctx context.Context, event envelope) error {
+	_, err := s.publishDeduped(ctx, event)
+
+	return err
+}
+
+// publishDeduped stores the event and reports whether the store already held
+// that delivery with the same body.
+func (s eventStore) publishDeduped(ctx context.Context, event envelope) (bool, error) {
 	// Grafana events are alert.<status>, a fixed pair of subject tokens.
 	name := event.Event
 	if event.Provider == grafanaProvider {
@@ -171,7 +179,7 @@ func (s eventStore) publish(ctx context.Context, event envelope) error {
 
 	err := validateEvent(name, event.Payload)
 	if err != nil {
-		return err
+		return false, err
 	}
 
 	sum := sha256.Sum256(event.Payload)
@@ -181,9 +189,9 @@ func (s eventStore) publish(ctx context.Context, event envelope) error {
 	msg.Header.Set(nats.MsgIdHdr, event.Provider+":"+event.Delivery)
 	msg.Header.Set(bodyHashKey, hash)
 
-	err = s.publishChecked(ctx, msg, hash)
+	duplicate, err := s.publishChecked(ctx, msg, hash)
 	if !errors.Is(err, jetstream.ErrMsgNotFound) {
-		return err
+		return duplicate, err
 	}
 
 	// Retention and duplicate eviction run on separate JetStream timers.
@@ -192,30 +200,30 @@ func (s eventStore) publish(ctx context.Context, event envelope) error {
 
 	select {
 	case <-ctx.Done():
-		return fmt.Errorf("wait for duplicate expiry: %w", ctx.Err())
+		return false, fmt.Errorf("wait for duplicate expiry: %w", ctx.Err())
 	case <-wait.C:
 		return s.publishChecked(ctx, msg, hash)
 	}
 }
 
-func (s eventStore) publishChecked(ctx context.Context, msg *nats.Msg, hash string) error {
+func (s eventStore) publishChecked(ctx context.Context, msg *nats.Msg, hash string) (bool, error) {
 	ack, err := s.jet.PublishMsg(ctx, msg, jetstream.WithExpectStream(streamName))
 	if err != nil {
-		return fmt.Errorf("publish event: %w", err)
+		return false, fmt.Errorf("publish event: %w", err)
 	}
 
 	if !ack.Duplicate {
-		return nil
+		return false, nil
 	}
 
 	original, err := s.stream.GetMsg(ctx, ack.Sequence)
 	if err != nil {
-		return fmt.Errorf("read original event: %w", err)
+		return false, fmt.Errorf("read original event: %w", err)
 	}
 
 	if original.Header.Get(bodyHashKey) != hash {
-		return errBodyConflict
+		return false, errBodyConflict
 	}
 
-	return nil
+	return true, nil
 }

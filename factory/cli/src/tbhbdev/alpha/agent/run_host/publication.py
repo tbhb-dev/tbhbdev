@@ -11,7 +11,7 @@ from tbhbdev.alpha.agent import credentials, review_post
 from tbhbdev.alpha.agent.decisions import repo
 from tbhbdev.alpha.agent.run_host import publication_plan, republish
 from tbhbdev.alpha.agent.run_host.state import Prepared, Run, RunInterruptedError
-from tbhbdev.alpha.pull_request.draft import DRAFT
+from tbhbdev.pull_request.draft import DRAFT
 
 NO_COMMIT = 6
 

@@ -18,14 +18,14 @@ from tbhbdev.alpha.agent import credentials, runfiles
 from tbhbdev.alpha.agent.decisions import repo
 from tbhbdev.alpha.agent.decisions import request as requests
 from tbhbdev.alpha.agent.model import Harness, Invalid
-from tbhbdev.alpha.pull_request.frontmatter import parse_frontmatter
-from tbhbdev.alpha.size_gate import SIZE_REVIEW, size_verdict
 from tbhbdev.content_review import check_review
 from tbhbdev.gh_app import api as gh_app_api
 from tbhbdev.identity import models as identity_models
 from tbhbdev.identity import records as identity_records
 from tbhbdev.identity import trailers as identity_trailers
 from tbhbdev.identity.commit import grammar as identity_commit_grammar
+from tbhbdev.pull_request.frontmatter import parse_frontmatter
+from tbhbdev.pull_request.size_gate import SIZE_REVIEW, size_verdict
 from tbhbdev.review import review, review_doc
 
 if TYPE_CHECKING:

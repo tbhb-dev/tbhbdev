@@ -2,18 +2,6 @@
 # Copyright Tony Burns
 """Read commit linter and Git results while building a merge message."""
 
-from tbhbdev.alpha.pull_request.body import (
-    FENCE,
-    INLINE_CODE,
-    fence_flags,
-    heading_of,
-    scan,
-    split_blocks,
-    trailer_problems,
-)
-from tbhbdev.alpha.pull_request.description import OPENED_LINE
-from tbhbdev.alpha.pull_request.prose import title_problems
-from tbhbdev.alpha.pull_request.tools import GIT, find_tool, run
 from tbhbdev.identity.commit.grammar import LINE, check_message
 from tbhbdev.merge.body import WIDTH, Syntax, render_body
 from tbhbdev.merge.message import (
@@ -25,6 +13,18 @@ from tbhbdev.merge.message import (
     drop_opened,
     split_trailers,
 )
+from tbhbdev.pull_request.body import (
+    FENCE,
+    INLINE_CODE,
+    fence_flags,
+    heading_of,
+    scan,
+    split_blocks,
+    trailer_problems,
+)
+from tbhbdev.pull_request.description import OPENED_LINE
+from tbhbdev.pull_request.prose import title_problems
+from tbhbdev.pull_request.tools import GIT, find_tool, run
 
 SYNTAX = Syntax(FENCE, INLINE_CODE, heading_of)
 

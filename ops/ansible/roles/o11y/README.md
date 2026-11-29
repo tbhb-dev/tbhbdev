@@ -82,6 +82,8 @@ Before activation, the role records the old `current` target as `previous`. Star
 
 On failure, rescue stops the candidate before starting the old release with the same health gate. Successful recovery restores `current`. Rescue always fails the play, even after successful recovery. A failed first deployment leaves the stack down and `current` unset. Recovery or shutdown errors identify services to inspect, leaving `current` unset when recovery fails. Data migrations and shared secrets aren't rolled back.
 
+Once the file-provisioned `host-basics` rules exist, delete the copies created through the Grafana API that share their rule IDs.
+
 ## Rollback
 
 The rollback playbook selects `previous` and uses the same transaction. Set `root` and any reserve or retry overrides. Rollback runs without secret reads or a new release ID, and records the replaced release as `previous`.

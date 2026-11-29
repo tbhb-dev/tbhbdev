@@ -12,13 +12,7 @@ from pathlib import Path
 
 from tbhbdev.merge.command import main
 
-FIXTURE = (
-    Path(__file__).parents[2]
-    / "testdata"
-    / "alpha"
-    / "pull_request"
-    / "passing-draft.md"
-)
+FIXTURE = Path(__file__).parents[2] / "testdata" / "pull_request" / "passing-draft.md"
 
 
 TARGET = "tbhb-dev/public-target"

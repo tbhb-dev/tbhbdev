@@ -39,7 +39,7 @@ from tbhbdev.alpha.agent.run_host import preflight as host_preflight
 from tbhbdev.alpha.agent.run_host import publication as host_publication
 from tbhbdev.alpha.agent.run_host import republish as host_republish
 from tbhbdev.alpha.agent.run_host import state
-from tbhbdev.alpha.pull_request.draft import DRAFT
+from tbhbdev.pull_request.draft import DRAFT
 
 __all__ = ["pytestmark"]
 

@@ -11,7 +11,7 @@ from driver_scenarios import CONFIG, command, launch, set_clock
 
 from tbhbdev import version
 from tbhbdev.alpha import version_check
-from tbhbdev.alpha.agent import process_group, runfiles, signing_parity, transport
+from tbhbdev.alpha.agent import process_group, runfiles, transport
 from tbhbdev.alpha.agent import settings as agent_settings
 from tbhbdev.alpha.agent.decisions.run_state import Group
 from tbhbdev.alpha.agent.driver import dispatch, metadata
@@ -55,16 +55,6 @@ def test_exec_dispatch_records_outcome(
     if reason is not None:
         wanted["tbhb.agent.reason"] = reason
     attributes.assert_called_with(**wanted)
-
-
-def test_signing_parity_dispatches_with_loaded_settings(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    parity = Mock(return_value=1)
-    monkeypatch.setattr(agent_settings, "load", lambda: CONFIG)
-    monkeypatch.setattr(signing_parity, "main", parity)
-    assert run_agent(["signing-parity"]) == 1
-    parity.assert_called_once_with(CONFIG)
 
 
 def test_send_refuses_unknown_run(
