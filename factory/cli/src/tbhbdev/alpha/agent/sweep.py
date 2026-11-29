@@ -31,7 +31,7 @@ if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
 DISK_ALERT, END_RC, END_REASON = 90, 137, "process gone"
-MIN_AGE, _MIN_WORKTREE_PARTS = 2 * 3600, 4
+MIN_AGE, _MIN_WORKTREE_PARTS, _MIRROR_PARTS = 2 * 3600, 4, 6
 RUN_FILES_RETENTION = 7 * 24 * 3600
 
 
@@ -264,14 +264,14 @@ class _Sweeper:
             self._prune_run_files(name, run, cutoff)
 
 
-_FETCH = ("fetch", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules")
+_COMMON = ("rev-parse", "--path-format=absolute", "--git-common-dir")
 _GIT_OPTS = [x for v in GIT_OVERRIDES for x in ("-c", v)]
 _GIT_ENV = dict.fromkeys(("GIT_NO_REPLACE_OBJECTS", "GIT_NO_LAZY_FETCH"), "1")
 _GIT_ENV |= dict.fromkeys(("GIT_ASKPASS", "SSH_ASKPASS"), "/bin/false")
 
 
 def _git(wt: Path, *args: str) -> str:
-    net = args[0] in {"fetch", "ls-remote"}
+    net = args[0] == "fetch"
     flag = "http.followRedirects=false" if net else "protocol.allow=never"
     out = push.history_git(wt, *_GIT_OPTS, "-c", flag, *args, extra_env=_GIT_ENV)
     return out.strip()
@@ -316,28 +316,36 @@ def _eligible_anchor(
     return anchor
 
 
-def _commit_on_remote(wt: Path, head: str, *, dry_run: bool) -> bool:
+def _mirror_contains(anchor: Path, runs_dir: Path, wt: Path, head: str) -> bool:
+    p = wt.relative_to(anchor).parts
+    if len(p) != _MIRROR_PARTS or (p[0], p[-2]) != ("Code", ".worktrees"):
+        return False
+    mirrors = runs_dir.parent / "agent-mirrors"
+    mirror = mirrors / p[1].lower() / p[2] / f"{p[3]}.git"
+    if (opened := bazel_cache.open_owned_dir(mirrors, mirror)) is None:
+        return False
+    os.close(opened[0])
+    q = ("for-each-ref", "--contains", head, "--count=1", "--format=%(refname)")
+    with suppress(subprocess.SubprocessError, OSError):
+        return bool(_git(mirror, "--git-dir", str(mirror), *q, "refs/heads"))
+    return False
+
+
+def _commit_on_remote(anchor: Path, runs_dir: Path, wt: Path, head: str) -> bool:
+    if _mirror_contains(anchor, runs_dir, wt, head):
+        return True
     remote = _git(wt, "remote", "get-url", "--push", "origin")
-    if dry_run:
-        out = _git(wt, "ls-remote", "--heads", "--end-of-options", remote)
-        tips = sorted({ln.split("\t", 1)[0] for ln in out.splitlines() if "\t" in ln})
-        rev = ("rev-list", "--ignore-missing", "-n", "1", f"--ancestry-path={head}")
-        return head in tips or (
-            bool(tips) and bool(_git(wt, *rev, f"^{head}", *tips, "--"))
-        )
-    refspec = "+refs/heads/*:refs/remotes/origin/*"
-    _git(wt, *_FETCH, "--prune", "--end-of-options", remote, refspec)
-    q = ("for-each-ref", "--contains", head, "--format=%(refname)")
-    return bool(_git(wt, *q, "refs/remotes/origin"))
+    obj = Path(_git(wt, *_COMMON)) / "objects"
+    return push.remote_contains(obj, remote, head, _git)
 
 
-def _checkout_state(wt: Path, *, dry_run: bool) -> str:
+def _checkout_state(wt: Path, anchor: Path, runs_dir: Path) -> str:
     try:
         head = _git(wt, "rev-parse", "--verify", "HEAD^{commit}")
         st = ("status", "--porcelain", "--untracked-files=normal", "--ignored=no")
         if _git(wt, *st) or _git(wt, "stash", "list"):
             return "unpushed"
-        return "remove" if _commit_on_remote(wt, head, dry_run=dry_run) else "unpushed"
+        return "remove" if _commit_on_remote(anchor, runs_dir, wt, head) else "unpushed"
     except subprocess.SubprocessError, OSError:
         return "other"
 
@@ -368,8 +376,7 @@ def _remove_checkout(anchor: Path, wt: Path, runs_dir: Path, name: str) -> bool:
     common: Path | None = None
     if (dot := wt / ".git").is_file() and not dot.is_symlink():
         with suppress(subprocess.SubprocessError, OSError):
-            q = ("rev-parse", "--path-format=absolute", "--git-common-dir")
-            common = Path(_git(wt, *q))
+            common = Path(_git(wt, *_COMMON))
     if not bazel_cache.remove_owned_dir(anchor, wt):
         return False
     if common is not None:
@@ -407,7 +414,7 @@ def sweep_checkouts(
         if anchor is None or run.ended is None or run.ended >= cutoff:
             other += 1
             continue
-        state = _checkout_state(wt, dry_run=dry_run)
+        state = _checkout_state(wt, anchor, runs_dir)
         if state == "unpushed":
             unpushed += 1
             print(f"{prefix}keep checkout {name} (unpushed work)")

@@ -13,7 +13,7 @@ import pytest
 from agent_cli_example import run_agent
 from agent_host_example import commit, git, repository
 
-from tbhbdev.alpha.agent import bazel_servers, runfiles
+from tbhbdev.alpha.agent import bazel_servers, push, runfiles
 from tbhbdev.alpha.agent.decisions import runfiles_names
 from tbhbdev.alpha.agent.run_host import bazel_cache
 
@@ -218,3 +218,89 @@ def test_local_only_branch_survives_worktree_removal(env: _Env) -> None:
     assert git(env.clone, "rev-parse", "--verify", "refs/heads/local-only") == head
     git(env.clone, "checkout", "local-only")
     assert git(env.clone, "branch", "--show-current") == "local-only"
+
+
+def test_dry_run_matches_real_after_remote_advances(env: _Env) -> None:
+    wt = env.clone / ".worktrees/agent-moved-main"
+    git(wt.parent, "clone", str(env.origin), str(wt))
+    published: dict[str, object] = {"branch": None, "pr": None}
+    row: dict[str, object] = {
+        "v": 2,
+        "kind": "exec",
+        "harness": "claude",
+        "model": "example-model",
+        "account": "agent",
+        "repo": "tbhb-dev/example-repo",
+        "run": "moved-main",
+        "host": "example-host",
+        "worktree": str(wt),
+        "started": OLD - 60,
+        "ended": OLD,
+        "rc": 0,
+        "state": "ended",
+        "published": published,
+    }
+    with (env.r / runfiles.INDEX).open("a") as out:
+        out.write(json.dumps(row) + "\n")
+    (env.r / "moved-main.phase").write_text("ended")
+    (env.r / "moved-main.rc").write_text("0\n")
+    (env.seed / "tracked").write_text("newer upstream\n")
+    commit(env.seed, "newer upstream")
+    git(env.seed, "push", "origin", "main")
+
+    seen: list[tuple[str, ...]] = []
+    real_git = push.history_git
+
+    def checked_git(
+        directory: Path,
+        *args: str,
+        revisions: str | None = None,
+        extra_env: dict[str, str] | None = None,
+    ) -> str:
+        assert not any(arg.startswith("--ancestry-path=") for arg in args)
+        seen.append(args)
+        return real_git(directory, *args, revisions=revisions, extra_env=extra_env)
+
+    env.mp.setattr(push, "history_git", checked_git)
+
+    rc_d, out_d, _ = env.run("--dry-run")
+    assert (rc_d, wt.is_dir(), (wt / ".git/FETCH_HEAD").exists()) == (0, True, False)
+    assert seen
+    assert _counts(out_d) == ["1", "0", "0"]
+    rc_r, out_r, _ = env.run()
+    assert (rc_r, wt.exists(), _counts(out_r)) == (0, False, ["1", "0", "0"])
+
+
+def test_host_mirror_allows_removal_when_push_remote_requires_auth(env: _Env) -> None:
+    mirrors = env.r.parent / "agent-mirrors/github.com/tbhb-dev"
+    mirrors.mkdir(parents=True)
+    mirror = mirrors / "example-repo.git"
+    git(mirrors, "clone", "--bare", str(env.origin), str(mirror))
+
+    clean = env.mk("private-clean")
+    unpushed = env.mk("private-unpushed")
+    (unpushed / "tracked").write_text("local only\n")
+    commit(unpushed, "local only")
+    for wt in (clean, unpushed):
+        git(wt, "config", "remote.origin.url", str(mirror))
+        git(wt, "config", "remote.origin.pushurl", str(env.h / "private-no-auth.git"))
+
+    rc_d, out_d, _ = env.run("--dry-run")
+    assert (rc_d, clean.is_dir(), unpushed.is_dir()) == (0, True, True)
+    assert _counts(out_d) == ["1", "0", "1"]
+    rc_r, out_r, _ = env.run()
+    assert (rc_r, clean.exists(), unpushed.is_dir()) == (0, False, True)
+    assert _counts(out_r) == ["1", "0", "1"]
+
+
+def test_symlinked_host_mirror_is_ignored(env: _Env) -> None:
+    mirrors = env.r.parent / "agent-mirrors/github.com/tbhb-dev"
+    mirrors.mkdir(parents=True)
+    real_mirror = env.h / "outside-mirror.git"
+    git(env.h, "clone", "--bare", str(env.origin), str(real_mirror))
+    (mirrors / "example-repo.git").symlink_to(real_mirror, target_is_directory=True)
+
+    wt = env.mk("sym-mirror-run")
+    git(wt, "remote", "set-url", "origin", str(env.h / "private-no-auth.git"))
+    rc, out, _ = env.run("--dry-run")
+    assert (rc, wt.is_dir(), _counts(out)) == (0, True, ["0", "0", "1"])
