@@ -20,7 +20,7 @@ Back to [the design](README.md).
 | The `temporalio/auto-setup` image | Docker Hub marks it unmaintained, and it doesn't get updates |
 | The development server of Temporal, `temporal server start-dev` | It targets local development, not a long-lived service |
 | Separate frontend, history, matching, and worker containers | It adds four containers and their membership ports for a load one process serves. The same database supports a split later |
-| A second Postgres instance for Temporal on its own volume | The first draft chose it (D9) so that an upgrade, crash, or full volume of the shared instance would leave Temporal running. tbhb reversed it on 2026-11-29: a second instance doubles the backups and the monitoring to run. The shared instance now hosts both databases, with one failure domain and one connection limit |
+| A second Postgres instance for Temporal on its own volume | The first draft chose it (D9) so that an upgrade, crash, or full volume of the shared instance would leave Temporal running. tbhb reversed it on 2026-11-29: a second instance doubles the backups and the monitoring to run. The shared instance now hosts both databases. They share one failure domain and one connection limit |
 | Postgres 17, 18, or 19 for the shared instance | The Temporal documentation lists Postgres up to 16 as tested. A newer major waits for Temporal to list it |
 | Elasticsearch or OpenSearch for visibility | Postgres 12 and later serves advanced visibility, and a search cluster adds a service to run and back up |
 | Base backups with write-ahead log archiving | Point-in-time recovery adds a write-ahead log archive to run and test. ops can add it later without changing the dumps |

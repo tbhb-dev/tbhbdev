@@ -23,8 +23,8 @@ None.
 ### D14. Does the server connect through PgBouncer?
 
 - **Decided:** 2026-11-24, by ops. Amended 2026-11-29, when tbhb moved Temporal onto the shared Postgres instance.
-- **Rule:** no. Temporal connects straight to the Postgres port of the shared instance and skips its PgBouncer, so this design needs no PgBouncer exporter. The pool maximums of Temporal count against the connection limit of the shared instance.
-- **Why:** the connection pools of Temporal have fixed maximums in its persistence config, and the server never opens more connections than that. PgBouncer would add a hop for no gain.
+- **Rule:** no. Temporal connects straight to the Postgres port of the shared instance and skips its PgBouncer, so this design has no PgBouncer exporter. The pool maximums of Temporal count against the connection limit of the shared instance.
+- **Why:** the connection pools of Temporal have fixed maximums in its persistence config, and the server stays within them. PgBouncer would add a hop for no gain.
 - **Undo:** two-way door. Point `POSTGRES_SEEDS` at PgBouncer later.
 - **Record:** the pull request that amends this decision.
 
@@ -53,7 +53,7 @@ None.
   - **Dashboard:** one Grafana dashboard, built live and then backported into the dashboard files of the observability stack as the capacity dashboards were.
   - **Alerts:** alert-routing through the existing notification policy covers server down, persistence latency, and task backlog. The alerts of the shared Postgres instance cover instance down, volume fill, backup failure, and connection saturation, and they count the connections of Temporal.
   - **Health:** health checks in Compose on every long-running container, which the health gate of the deploy reads as the gate of the observability role does.
-- **Why:** it matches the shared Postgres design and keeps the scrape inside the project network. Postgres signals reach Mimir and Loki once.
+- **Why:** it matches the shared Postgres design and keeps the scrape inside the project network. One path sends the Postgres signals to Mimir and Loki.
 - **Undo:** two-way door. Remove the Alloy container and the dashboard.
 - **Record:** the pull request that amends this decision.
 
