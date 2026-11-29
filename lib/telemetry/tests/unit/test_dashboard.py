@@ -79,5 +79,51 @@ class LoopHealthTest(unittest.TestCase):
         self.assertIn("name: agent-loop", rules)
 
 
+_PR_FLOW = Path(__file__).parents[4] / (
+    "ops/o11y/config/grafana/dashboards/agents/loop-pr-flow.json"
+)
+_PENDING_PATTERN = re.compile(r"^No data until the change that .+ lands\.")
+
+
+class LoopPrFlowDashboardTest(unittest.TestCase):
+    def setUp(self):
+        self.dashboard = json.loads(_PR_FLOW.read_text())
+        self.panels = self.dashboard["panels"]
+
+    def test_panels_read_tempo_or_mimir(self):
+        self.assertGreaterEqual(len(self.panels), 4)
+        for panel in self.panels:
+            self.assertIn(panel["datasource"]["uid"], {"tempo", "mimir"})
+            for target in panel["targets"]:
+                self.assertEqual(target["datasource"], panel["datasource"])
+
+    def test_pending_panels_name_their_issue(self):
+        pending = [
+            panel for panel in self.panels if "No data until" in panel["description"]
+        ]
+        self.assertTrue(pending)
+        self.assertLess(len(pending), len(self.panels))
+        for panel in pending:
+            self.assertRegex(panel["description"], _PENDING_PATTERN)
+
+    def test_repo_and_host_are_variables(self):
+        names = {variable["name"] for variable in self.dashboard["templating"]["list"]}
+        self.assertTrue({"repo", "host"} <= names)
+        queries = "\n".join(
+            target["query"] if panel["datasource"]["uid"] == "tempo" else target["expr"]
+            for panel in self.panels
+            for target in panel["targets"]
+        )
+        self.assertIn("${repo:pipe}", queries)
+        self.assertIn("${host:pipe}", queries)
+
+    def test_no_literal_host_or_repo(self):
+        text = _PR_FLOW.read_text()
+        self.assertNotRegex(
+            text, r'(?:host|repository)[\w.]*\s*=~?\s*\\"(?!\$\{|\.\*)[^\\"]'
+        )
+        self.assertNotRegex(text, r"tbhb-dev/|\.ts\.net|/home/")
+
+
 if __name__ == "__main__":
     unittest.main()
