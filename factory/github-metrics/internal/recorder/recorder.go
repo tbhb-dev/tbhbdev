@@ -46,6 +46,8 @@ type Ledger interface {
 	RepairFloor() (time.Time, error)
 	// ClaimMilestone returns true and keeps the key when it was absent.
 	ClaimMilestone(key string) (bool, error)
+	// ClaimMilestoneFor also returns true when the same owner holds the key.
+	ClaimMilestoneFor(key string, owner uint64) (bool, error)
 	pushRecords
 }
 
