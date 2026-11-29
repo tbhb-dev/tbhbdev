@@ -8,6 +8,7 @@ from tempfile import TemporaryDirectory
 from tbhbdev.alpha import tool_pins
 from tbhbdev.alpha.agent.host_tools import account_path
 from tbhbdev.install.model import PROG, InstallError
+from tbhbdev.pinned_tools.resolve import resolve
 from tbhbdev.repo.location import git, in_tbhb_dev
 
 
@@ -16,28 +17,27 @@ def install_check_tools(*, dry_run: bool) -> int:
     if code or not in_tbhb_dev(Path(root)):
         return 0
     top = Path(root)
-    home = Path.home()
-    directory = home / ".local" / "bin"
-    env = os.environ | {"PATH": os.pathsep.join(account_path(str(home)))}
     try:
-        _, problems = tool_pins.check_tools(top, env, home)
-        if not problems:
-            return 0
+        pins = tool_pins.read_pins(top)
         if dry_run:
-            print(f"would install and link pinned check tools in {directory}")
-            return 0
-        install_checkout(top, directory, tuple(problems))
-    except (InstallError, OSError, TypeError, ValueError) as exc:
+            if len(tool_pins.installed_tools(pins, Path.home())) < len(pins):
+                print("would install pinned check tools")
+        else:
+            for key in pins:
+                resolve(tool_pins.CHECK_TOOLS[key], top)
+    except (SystemExit, OSError, TypeError, ValueError) as exc:
         print(f"{PROG}: could not install pinned check tools: {exc}", file=sys.stderr)
         return 1
-    print(f"{PROG}: wrote pinned check tool links in {directory}")
     return 0
 
 
 def install_checkout(
     top: Path, directory: Path, mismatches: tuple[str, ...] | None
 ) -> None:
-    """Install a checkout's pins and link the requested tools in directory."""
+    """Install a checkout's pins and link the requested tools in directory.
+
+    Only worktree preparation uses this; the account install leaves links alone.
+    """
     try:
         pins = tool_pins.read_pins(top)
     except (TypeError, ValueError) as exc:
