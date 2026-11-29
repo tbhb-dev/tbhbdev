@@ -6,7 +6,7 @@
 
 import json
 from subprocess import CompletedProcess
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 from unittest.mock import Mock
 
 import pytest
@@ -43,7 +43,7 @@ def git_push(monkeypatch: pytest.MonkeyPatch) -> Mock:
         argv: Sequence[str], *, cwd: Path | None = None, stdin: str = ""
     ) -> CompletedProcess[str]:
         if list(argv[:2]) == [pr_tools.git_executable(), "push"]:
-            return push(*argv[1:])
+            return cast("CompletedProcess[str]", push(*argv[1:]))
         return run(argv, cwd=cwd, stdin=stdin)
 
     monkeypatch.setattr(pr_tools, "run", run_offline)
