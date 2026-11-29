@@ -29,6 +29,10 @@ DASHBOARD_FILES: dict[str, str] = {
     HEALTH: "stack-health.json",
 }
 RULES = (
+    "ac-proj-full-3h",
+    "ac-proj-full-6h",
+    "ac-proj-reset-hours",
+    "ac-projection-6h",
     "ca-backup-unhealthy",
     "host-fs-inodes-high",
     "host-fs-space-high",
