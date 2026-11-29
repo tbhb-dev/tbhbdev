@@ -117,6 +117,34 @@ def test_installed_tools_use_exact_versions_and_backend_directories(
     assert tool_pins.installed_tools({"node": "2.0.0"}, tmp_path) == {}
 
 
+@pytest.mark.parametrize(
+    ("installed", "problems"),
+    [
+        ("1.2.3", {}),
+        ("1.2.4", {"rumdl": "rumdl reports 1.2.4, expected pinned version 1.2.3"}),
+        (None, {"rumdl": "rumdl missing, expected pinned version 1.2.3"}),
+    ],
+)
+def test_installed_check_tools_ignore_the_path(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    installed: str | None,
+    problems: dict[str, str],
+) -> None:
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
+    (tmp_path / "mise.toml").write_text('[tools]\nrumdl = "1.2.3"\n')
+    write_fake(tmp_path / "rumdl", "", version="1.2.3")  # on PATH, not installed
+    if installed:
+        executable = tmp_path / "mise/installs/rumdl/1.2.3/rumdl"
+        executable.parent.mkdir(parents=True)
+        write_fake(executable, "", version=installed)
+    env = {"PATH": str(tmp_path)}
+    assert tool_pins.installed_check_tools(tmp_path, env, tmp_path) == (
+        {"rumdl": "1.2.3"},
+        problems,
+    )
+
+
 def test_tool_command_bounds_a_hung_program() -> None:
     with pytest.raises(TimeoutError) as caught:
         tool_pins.tool_command(

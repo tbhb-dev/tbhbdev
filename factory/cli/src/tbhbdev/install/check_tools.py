@@ -34,7 +34,10 @@ def install_check_tools(*, dry_run: bool) -> int:
 def install_checkout(
     top: Path, directory: Path, mismatches: tuple[str, ...] | None
 ) -> None:
-    """Install a checkout's pins and link the requested tools in directory."""
+    """Install a checkout's pins and link the requested tools in directory.
+
+    Only worktree preparation uses this; the account install leaves links alone.
+    """
     try:
         pins = tool_pins.read_pins(top)
     except (TypeError, ValueError) as exc:

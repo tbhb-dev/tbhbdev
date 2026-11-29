@@ -131,6 +131,15 @@ def check_tools(
     )
 
 
+def installed_check_tools(
+    top: Path, env: Mapping[str, str], home: Path
+) -> tuple[dict[str, str], dict[str, str]]:
+    """Return the check-tool pins and any differences in their exact installs."""
+    pins = read_pins(top)
+    reports = version_reports(installed_tools(pins, home), env, home)
+    return pins, pin_problems(pins, reports)
+
+
 def tool_command(
     args: list[str],
     *,
