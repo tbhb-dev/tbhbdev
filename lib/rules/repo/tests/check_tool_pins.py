@@ -87,7 +87,11 @@ def call_sites(source: str) -> list[tuple[int, str]]:
             continue
         owner, name, first = node.func.value.id, node.func.attr, node.args[0]
         if owner == "subprocess" and name in PROCESS_CALLS:
-            first = first.elts[0] if isinstance(first, ast.List | ast.Tuple) else None
+            first = (
+                next(iter(first.elts), None)
+                if isinstance(first, ast.List | ast.Tuple)
+                else None
+            )
         elif (owner, name) != ("shutil", "which"):
             continue
         if isinstance(first, ast.Constant) and isinstance(first.value, str):

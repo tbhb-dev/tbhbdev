@@ -118,3 +118,15 @@ def test_main_checks_call_sites_when_given_a_source_directory(
     args = [str(tools), str(extensions), str(src), str(config)]
     assert checker.main(args) == 1
     assert "jq is not pinned" in capsys.readouterr().out
+
+
+def test_call_sites_ignore_calls_without_a_literal_tool() -> None:
+    assert (
+        checker.call_sites(
+            "subprocess.run(command)\n"
+            "subprocess.run([])\n"
+            "subprocess.run(())\n"
+            'shutil.copy("source", "destination")\n'
+        )
+        == []
+    )
