@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, TypedDict
 
 import yaml
 
+from tbhbdev.alpha.guard.op.decision import Argv
 from tbhbdev.alpha.guard.op.shell_calls import shell_calls
 
 if TYPE_CHECKING:
@@ -51,10 +52,6 @@ class Notebook(TypedDict, total=False):
 def literal(value: ast.AST) -> object:
     """A string literal's value, or None for computed expressions."""
     return value.value if isinstance(value, ast.Constant) else None
-
-
-class Argv(list[str]):
-    """Literal argv: a flag may take a value computed by the generating code."""
 
 
 def argv_call(words: list[object]) -> Argv | None:

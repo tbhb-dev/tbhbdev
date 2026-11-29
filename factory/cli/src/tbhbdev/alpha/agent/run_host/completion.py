@@ -178,6 +178,8 @@ def run_outcome(run: Run, rc: int) -> dict[str, object]:
         outcome["ended_for"] = dict(notice)
     if tail:
         outcome["error_tail"] = tail
+        if run_usage.quota_reached(tail):
+            outcome["end_reason"] = "quota"
     return outcome
 
 

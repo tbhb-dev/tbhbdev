@@ -7,9 +7,8 @@ lazy from collections.abc import Sequence
 import yaml
 from tbhbops.o11y import smoke_query as query
 
-from tbhbops_cli.o11y import receipt
 from tbhbops_cli.o11y.smoke.safety import require
-from tbhbops_cli.o11y.smoke.transport import GRAFANA, HTTP_OK, OTLP, request
+from tbhbops_cli.o11y.smoke.transport import HTTP_OK, request
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -28,12 +27,11 @@ def get(run: Smoke, path: str, group: str) -> bytes:
     return body
 
 
-def mimir(run: Smoke, expression: str, *, time: int | None = None) -> bytes:
-    params = {"query": expression}
-    if time is not None:
-        params["time"] = str(time)
+def mimir(run: Smoke, expression: str) -> bytes:
     code, body = request(
-        run, "/api/datasources/proxy/uid/mimir/api/v1/query?" + urlencode(params)
+        run,
+        "/api/datasources/proxy/uid/mimir/api/v1/query?"
+        + urlencode({"query": expression}),
     )
     return body if code == HTTP_OK else b""
 
@@ -59,26 +57,12 @@ def fires(
     uid: str,
     label: str,
     expected: Sequence[str | None],
-    threshold: int | None = None,
 ) -> bool:
-    return query.firing(evaluate(run, uid, threshold), label, expected)
+    return query.firing(evaluate(run, uid), label, expected)
 
 
 def quiet(run: Smoke, uid: str) -> bool:
     return query.quiet(evaluate(run, uid))
-
-
-def helper_receipt(run: Smoke, group: str, *, traces: bool = False) -> None:
-    lines, passed = receipt.receipt(
-        run.system,
-        OTLP,
-        GRAFANA,
-        signals="traces" if traces else "traces,logs,metrics",
-        safe_failures=True,
-    )
-    for line in lines:
-        run.emit(line)
-    require(passed, group + ": receipt")
 
 
 def rule_titles(run: Smoke, source: Path, *, capacity: bool = False) -> tuple[str, ...]:

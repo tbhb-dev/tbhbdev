@@ -104,7 +104,31 @@ def test_stale_approval_at_an_older_head() -> None:
 
 def test_request_changes_at_the_head() -> None:
     blocked = [GOOD, review("agy", state="CHANGES_REQUESTED", number=9)]
-    assert evaluate(blocked) == ["review 9 requests changes at the head"]
+    assert evaluate(blocked) == [
+        "review 9 requests changes at the head",
+        "0 approvals at the head, need 1",
+    ]
+
+
+def test_a_later_approval_clears_an_earlier_request_for_changes() -> None:
+    cleared = [review(state="CHANGES_REQUESTED", number=8), review(number=9)]
+    assert evaluate(cleared) == []
+
+
+def test_a_later_request_for_changes_blocks_an_earlier_approval() -> None:
+    blocked = [review(number=8), review(state="CHANGES_REQUESTED", number=9)]
+    assert evaluate(blocked) == [
+        "review 9 requests changes at the head",
+        "0 approvals at the head, need 1",
+    ]
+
+
+def test_a_comment_after_a_request_for_changes_does_not_clear_it() -> None:
+    kept = [review(state="CHANGES_REQUESTED", number=8), review(state="COMMENTED")]
+    assert evaluate(kept) == [
+        "review 8 requests changes at the head",
+        "0 approvals at the head, need 1",
+    ]
 
 
 def test_request_changes_at_an_older_head_is_ignored() -> None:
@@ -134,7 +158,10 @@ def test_other_review_states_count_for_nothing(state: str) -> None:
 )
 def test_an_approval_without_a_known_harness(body: str) -> None:
     bad = [GOOD, review(number=7, body=body)]
-    assert evaluate(bad) == ["review 7 names no known harness"]
+    assert evaluate(bad) == [
+        "review 7 names no known harness",
+        "0 approvals at the head, need 1",
+    ]
 
 
 @pytest.mark.parametrize(

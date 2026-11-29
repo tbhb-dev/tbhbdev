@@ -331,3 +331,22 @@ def test_go_suppressions_use_merge_base(repo: Path) -> None:
     assert check(repo, base, commit(repo)) == [
         f"{GO_PROJECT}: revive has 1 nolint suppressions (ceiling 0)",
     ]
+
+
+def test_force_added_pr_draft_fails(repo: Path) -> None:
+    draft = ".github/PULL_REQUEST_DRAFT.md"
+    write(repo, ".gitignore", f"{draft}\n")
+    base = commit(repo)
+    write(repo, draft, "Draft body\n")
+    git_output(repo, "add", "-f", draft)
+    git_output(repo, "commit", "-qm", "force-add the draft")
+    head = git_output(repo, "rev-parse", "HEAD").decode().strip()
+    assert check(repo, base, head) == [f"{draft}: ignored draft file added"]
+
+
+def test_pr_draft_already_in_base_is_not_new(repo: Path) -> None:
+    draft = ".github/PULL_REQUEST_DRAFT.md"
+    write(repo, draft, "Draft body\n")
+    base = commit(repo)
+    write(repo, draft, "Edited body\n")
+    assert check(repo, base, commit(repo)) == []

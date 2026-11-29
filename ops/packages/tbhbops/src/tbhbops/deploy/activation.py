@@ -32,7 +32,7 @@ class Activation:
             engine.remove()
             transaction.delete()
             return 3, "failed"
-        engine.up(fs.release_name(text(current)), recreate=True)
+        engine.up(fs.release_name(text(current)))
         transaction.delete()
         return 1, "rolled_back"
 

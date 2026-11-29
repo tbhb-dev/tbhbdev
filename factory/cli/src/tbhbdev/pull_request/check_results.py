@@ -12,16 +12,14 @@ def check_kind(job: object) -> tuple[dict[str, object], str, str]:
     """A rollup entry as a mapping, its kind (CheckRun or StatusContext) and name.
 
     Raises:
-        SystemExit: the entry isn't a mapping, has no usable name or context, or
-            names both without a ``__typename``.
+        SystemExit: the entry isn't a mapping or has no ``__typename`` and
+            usable name or context.
     """
     if not isinstance(job, dict):
         message = f"a check of the rollup isn't an object: {job!r}"
         raise SystemExit(message)
     job = cast("dict[str, object]", job)  # pragma: no mutate
     kind = job.get("__typename")
-    if kind is None and (job.get("name") is None) != (job.get("context") is None):
-        kind = "CheckRun" if job.get("context") is None else "StatusContext"
     name = job.get("context" if kind == "StatusContext" else "name")
     if (
         kind not in ("CheckRun", "StatusContext")

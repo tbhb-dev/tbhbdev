@@ -22,6 +22,7 @@ import (
 
 const (
 	grpcProtocol    = "grpc"
+	httpProtocol    = "http/protobuf"
 	unknownProtocol = "unknown"
 )
 
@@ -31,10 +32,10 @@ func TestProviderEnvironment(t *testing.T) {
 		valid            bool
 	}{
 		{"", "", true},
-		{"http/protobuf", "", true},
+		{httpProtocol, "", true},
 		{grpcProtocol, "", true},
 		{unknownProtocol, grpcProtocol, true},
-		{grpcProtocol, "http/protobuf", true},
+		{grpcProtocol, httpProtocol, true},
 		{unknownProtocol, "", false},
 		{grpcProtocol, unknownProtocol, false},
 	} {

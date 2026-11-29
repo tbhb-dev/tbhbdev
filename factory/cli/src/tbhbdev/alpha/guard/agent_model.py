@@ -14,7 +14,6 @@ other tool, and input it can't read, is allowed.
 """
 
 import sys
-from contextlib import suppress
 
 from tbhbdev.identity.claude.logs import transcript_model
 from tbhbdev.repo.location import Json, read_hook_stdin
@@ -24,7 +23,6 @@ FORK = "fork"
 CHOICE = "Pick sonnet for most work, and opus or fable only for planning and design."
 REASON_MODEL = f"Agent launch refused: add `model` to the call. {CHOICE}"
 COSTLY = ("opus", "fable")
-TAIL = 400 * 1024
 
 
 def reason_fork(model: str | None) -> str:
@@ -62,8 +60,7 @@ def main() -> int:
         and isinstance(raw, dict)
         and raw.get("subagent_type") == FORK
     ):
-        with suppress(ValueError):  # a path with a NUL byte
-            model = transcript_model(data.get("transcript_path"), TAIL)
+        model = transcript_model(data.get("transcript_path"))
     reason = verdict(data, model)
     if reason is None:
         return 0

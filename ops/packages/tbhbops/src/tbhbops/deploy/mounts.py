@@ -18,7 +18,7 @@ class Source:
     env: bool = False
 
 
-def _volume(value: Json, named: dict[str, Json]) -> Source | None:
+def _volume(value: Json, named: dict[str, Json]) -> None:
     volume = mapping(
         value, {"type", "source", "target", "read_only", "bind", "volume", "tmpfs"}
     )
@@ -37,40 +37,30 @@ def _volume(value: Json, named: dict[str, Json]) -> Source | None:
             for item, setting in mapping(volume[key], fields).items():
                 typed(setting, int if item in {"size", "mode"} else bool)
     if kind == "bind":
-        return Source(
-            spelling(text(volume.get("source"))),
-            not bool(volume.get("read_only")),
-        )
-    if kind == "volume":
+        spelling(text(volume.get("source")))
+    elif kind == "volume":
         require(text(volume.get("source")) in named, "foreign volume")
     else:
         require("source" not in volume, "tmpfs source")
-    return None
 
 
-def service_sources(key: str, value: Json, model: dict[str, Json]) -> list[Source]:
-    paths: list[Source] = []
+def check_service_sources(key: str, value: Json, model: dict[str, Json]) -> None:
     for entry in rows(value):
         if key == "env_file":
             mapping(entry, {"path", "required"})
             require(entry.get("required", True) is True, "optional env file")
-            paths.append(Source(spelling(text(entry.get("path"))), file=True, env=True))
+            spelling(text(entry.get("path")))
         else:
-            source = _volume(entry, mapping(model.get("volumes", {})))
-            if source is not None:
-                paths.append(source)
-    return paths
+            _volume(entry, mapping(model.get("volumes", {})))
 
 
-def file_sources(model: dict[str, Json]) -> list[Source]:
-    paths: list[Source] = []
+def check_file_sources(model: dict[str, Json]) -> None:
     for kind in ("secrets", "configs"):
         for entry in mapping(model.get(kind, {})).values():
             file = mapping(entry, {"name", "file"})
             if "name" in file:
                 text(file["name"])
-            paths.append(Source(spelling(text(file.get("file"))), file=True))
-    return paths
+            spelling(text(file.get("file")))
 
 
 def retained(value: Json) -> tuple[Source, ...]:
@@ -120,7 +110,6 @@ def paths(
     # excludes deploy, incoming and releases, but not those two aliases. Docker
     # resolves bind sources; our descriptor mount check refuses symlinks before
     # an alias can bypass the release rules above.
-    candidate_writes = {source.path for source in sources if source.writable}
     for source in sources:
         path = source.path
         require(
@@ -172,4 +161,3 @@ def paths(
                 path.is_relative_to(own) or path in secrets or path in allowed.ro_binds,
                 "unlisted read-only source",
             )
-    require(candidate_writes <= writable, "incomplete writable set")

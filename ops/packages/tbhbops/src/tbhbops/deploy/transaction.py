@@ -259,7 +259,7 @@ class Transaction:
         current = journal["current"]
         if current is not None:
             try:
-                self.engine.up(fs.release_name(text(current)), recreate=True)
+                self.engine.up(fs.release_name(text(current)))
             except CommandError, OSError, RefusalError, ValueError, KeyError, TypeError:
                 message = "recovery still pending"
                 raise RecoveryPendingError(message) from None

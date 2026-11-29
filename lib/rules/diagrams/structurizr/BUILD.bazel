@@ -34,11 +34,11 @@ bzl_library(
 filegroup(
     name = "fonts",
     srcs = [
-        "fonts/IBMPlexSans-Bold.ttf",
-        "fonts/IBMPlexSans-BoldItalic.ttf",
-        "fonts/IBMPlexSans-Italic.ttf",
-        "fonts/IBMPlexSans-Regular.ttf",
-        "fonts/OFL.txt",
+        "third_party/fonts/IBMPlexSans-Bold.ttf",
+        "third_party/fonts/IBMPlexSans-BoldItalic.ttf",
+        "third_party/fonts/IBMPlexSans-Italic.ttf",
+        "third_party/fonts/IBMPlexSans-Regular.ttf",
+        "third_party/fonts/OFL.txt",
     ],
     visibility = ["//:__subpackages__"],
 )

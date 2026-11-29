@@ -14,6 +14,6 @@
       - workspace-clone
       - "{{ agent_workspace_repo.name }}"
       - "{{ agent_workspace_root }}/github.com/{{ agent_workspace_repo.name }}"
-      - "{{ (agent_workspace_repo.public | default(false) | bool) | ternary('true', 'false') }}"
+      - "{{ (agent_workspace_repo.anonymous | default(false) | bool) | ternary('true', 'false') }}"
   register: agent_workspace_clone
   changed_when: agent_workspace_clone.stdout == 'changed'

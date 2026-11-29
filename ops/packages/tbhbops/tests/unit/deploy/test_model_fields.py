@@ -15,7 +15,7 @@ def test_string_map_defaults_do_not_treat_options_as_labels() -> None:
 
 
 def test_valid_empty_resource_and_logging_defaults(deploy_service: Service) -> None:
-    assert model.validate(minimal(deploy={}), deploy_service) == ()
+    assert model.validate(minimal(deploy={}), deploy_service) is None
     with pytest.raises(RefusalError, match=r"^logging driver$"):
         model.validate(minimal(logging={"driver": "journald"}), deploy_service)
 
@@ -42,7 +42,7 @@ def test_ulimits_after_a_numeric_entry_are_checked(deploy_service: Service) -> N
     ],
 )
 def test_stop_grace_bounded_durations(deploy_service: Service, duration: str) -> None:
-    assert model.validate(minimal(stop_grace_period=duration), deploy_service) == ()
+    assert model.validate(minimal(stop_grace_period=duration), deploy_service) is None
 
 
 @pytest.mark.parametrize(
@@ -92,14 +92,14 @@ def test_pid_limit_must_be_positive(deploy_service: Service, pids: int) -> None:
 
 
 def test_pid_limit_accepts_one_process(deploy_service: Service) -> None:
-    assert model.validate(minimal(pids_limit=1), deploy_service) == ()
+    assert model.validate(minimal(pids_limit=1), deploy_service) is None
 
 
 @pytest.mark.parametrize("memory", ["1", "1024", "001024", "1K", "1g", "2M", "1b"])
 def test_memory_limit_alternate_spelling(deploy_service: Service, memory: str) -> None:
     value = minimal(deploy={"resources": {"limits": {"memory": memory}}})
     del mapping(mapping(value["services"])["web"])["mem_limit"]
-    assert model.validate(value, deploy_service) == ()
+    assert model.validate(value, deploy_service) is None
 
 
 @pytest.mark.parametrize("key", ["max-size", "max-file"])
@@ -201,7 +201,7 @@ def test_logging_allows_harmless_options(
             ),
             deploy_service,
         )
-        == ()
+        is None
     )
 
 
@@ -217,7 +217,7 @@ def test_memswap_limit_requires_positive_size(
 def test_memswap_limit_accepts_memory_sizes(
     deploy_service: Service, value: str
 ) -> None:
-    assert model.validate(minimal(memswap_limit=value), deploy_service) == ()
+    assert model.validate(minimal(memswap_limit=value), deploy_service) is None
 
 
 @pytest.mark.parametrize("suffix", ["", "b", "B", "k", "K", "m", "M", "g", "G"])
@@ -245,7 +245,7 @@ def test_resource_size_ceiling_boundaries(
             with pytest.raises(RefusalError, match=r"^size ceiling$"):
                 model.validate(candidate, deploy_service)
         else:
-            assert model.validate(candidate, deploy_service) == ()
+            assert model.validate(candidate, deploy_service) is None
 
 
 @pytest.mark.parametrize(

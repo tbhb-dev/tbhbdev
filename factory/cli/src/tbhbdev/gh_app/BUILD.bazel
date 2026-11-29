@@ -25,7 +25,6 @@ cli_py_library(
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        ":args",
         ":runtime",
         ":signing",
         "//factory/cli/src/tbhbdev:github_tls",
@@ -38,6 +37,7 @@ cli_py_library(
     srcs = ["args.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
+    deps = [":state"],
 )
 
 cli_py_library(
@@ -83,10 +83,8 @@ cli_py_library(
     name = "state",
     srcs = ["state.py"],
     imports = ["../.."],
-    pyi_deps = [":api"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        ":args",
         ":runtime",
     ],
 )

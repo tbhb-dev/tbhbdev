@@ -179,38 +179,3 @@ def pinned_version(name: str) -> str:
         message = f"invalid {name} version pin in {VERSIONS}"
         raise SystemExit(message)
     return version
-
-
-def _run_version(name: str, executable: Path, *, expected: str | None = None) -> str:
-    try:
-        output = reported_version(str(executable))
-    except (OSError, UnicodeError) as exc:
-        pin = f" (pin {expected})" if expected is not None else ""
-        message = f"cannot check {name} version at {executable}{pin}: {exc}"
-        raise SystemExit(message) from exc
-    return output
-
-
-def require_reported_version(name: str, path: str) -> str:
-    """Return the selected path or stop if it cannot report a version."""
-    if name not in PINNED:
-        return path
-    executable = Path(path).absolute()
-    output = _run_version(name, executable)
-    if _parse_version(name, output) is None:
-        message = f"{name} at {executable} reports no version"
-        raise SystemExit(message)
-    return str(executable)
-
-
-def require_version(name: str, path: str) -> str:
-    """Return the selected path or stop if its version cannot be verified."""
-    if name not in PINNED:
-        return path
-    expected = pinned_version(name)
-    executable = Path(path).absolute()
-    output = _run_version(name, executable, expected=expected)
-    if problem := version_problem(name, expected, output):
-        message = f"{name} at {executable} {problem}"
-        raise SystemExit(message)
-    return str(executable)

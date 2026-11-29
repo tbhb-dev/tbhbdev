@@ -18,6 +18,7 @@ HEAD, TREE, BASE = "a" * 40, "b" * 40, "c" * 40
 OTHER_BASE = "f" * 40
 LIVE_STAGES = ("gitleaks-text", "agent-capacity-vulnerabilities")
 RUN_ENV = "TBHBDEV_AGENT_RUN"
+PR_SIZE_TARGET = "@tbhb_rules//lint:pr_size"
 
 
 @pytest.fixture(autouse=True)
@@ -808,7 +809,7 @@ def test_pr_size_shuts_down_bazel_before_worktree_remove(
         *command: object, cwd: object = None, seconds: object = None, **_kwargs: object
     ) -> bytes:
         events.append((command, cwd, seconds))
-        if failure is not None and "pr-size" in command:
+        if failure is not None and PR_SIZE_TARGET in command:
             raise failure
         return b""
 
@@ -852,7 +853,7 @@ def test_pr_size_shutdown_failure_keeps_result_and_removes_worktree(
 
     async def fake_run(*command: object, **_kwargs: object) -> bytes:
         commands.append(command)
-        if check_error is not None and "pr-size" in command:
+        if check_error is not None and PR_SIZE_TARGET in command:
             raise check_error
         if shutdown_error is not None and command == ("bazelisk", "shutdown"):
             raise shutdown_error
@@ -990,7 +991,7 @@ def test_sigterm_runs_shutdown_before_exit(
         is_target = (
             _is_select_command(command)
             if check_name == "affected-tests"
-            else "pr-size" in command
+            else PR_SIZE_TARGET in command
         )
         if is_target:
             loop = asyncio.get_running_loop()
@@ -1021,3 +1022,148 @@ def test_sigterm_runs_shutdown_before_exit(
             (("git", "worktree", "remove", "--force", shutdown_cwd), None)
         )
         assert shutdown_index < remove_index
+
+
+REVISIONS = preflight.Revisions("base-sha", "merge-sha", "head-sha", "origin/main")
+
+
+def _record_commands(
+    monkeypatch: pytest.MonkeyPatch, fail: dict[tuple[str, ...], int] | None = None
+) -> list[tuple[object, ...]]:
+    commands: list[tuple[object, ...]] = []
+
+    async def fake_run(*command: object, **_kwargs: object) -> bytes:
+        commands.append(command)
+        code = (fail or {}).get(tuple(map(str, command[:3])))
+        if code:
+            raise preflight.CheckError(str(code), code)
+        return b""
+
+    monkeypatch.setattr(preflight, "run", fake_run)
+    return commands
+
+
+def test_module_tidy_runs_tidy_then_diffs_the_module_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    commands = _record_commands(monkeypatch)
+
+    asyncio.run(preflight.check("module-tidy", REVISIONS, tmp_path))
+
+    assert commands == [
+        ("bazelisk", "mod", "tidy"),
+        ("git", "diff", "--exit-code", "--", "MODULE.bazel", "MODULE.bazel.lock"),
+    ]
+
+
+def test_prose_rejects_a_skip_entry_that_is_not_a_markdown_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".github").mkdir()
+    (tmp_path / ".github/prose-lint-debt.txt").write_text(
+        "# debt\n\nmissing.md\n", encoding="utf-8"
+    )
+    commands = _record_commands(monkeypatch)
+
+    with pytest.raises(preflight.CheckError, match="existing Markdown file"):
+        asyncio.run(preflight.check("prose", REVISIONS, tmp_path))
+
+    assert commands == []
+
+
+def test_prose_skips_vale_after_a_failed_sync_but_runs_the_other_tools(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".github").mkdir()
+    (tmp_path / ".github/prose-lint-debt.txt").write_text("", encoding="utf-8")
+    commands = _record_commands(monkeypatch, {("mise", "exec", "--"): 1})
+
+    with pytest.raises(preflight.CheckError):
+        asyncio.run(preflight.check("prose", REVISIONS, tmp_path))
+
+    ran = [command[3:] for command in commands if command[:3] == ("mise", "exec", "--")]
+    assert ran == [
+        ("vale", "sync"),
+        ("xargs", "-0", "-r", "cspell", "--no-progress"),
+        ("xargs", "-0", "-r", "rumdl", "check"),
+    ]
+
+
+def test_design_report_writes_the_report_into_the_scratch_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    events: list[tuple[object, ...]] = []
+
+    async def fake_run(*command: object, **kwargs: object) -> bytes:
+        events.append(command)
+        return b"report\n" if kwargs.get("capture") else b""
+
+    monkeypatch.setattr(preflight, "run", fake_run)
+
+    asyncio.run(preflight.check("design-report", REVISIONS, tmp_path))
+
+    assert (tmp_path / "design-report.md").read_text(encoding="utf-8") == "report\n"
+    assert not any("bash" in command for command in events)
+
+
+@pytest.mark.parametrize(
+    ("scanner_exit", "report", "passes"),
+    [
+        (0, "{}", True),
+        (1, "{}", True),
+        (2, "{}", False),
+        (0, "", False),
+    ],
+)
+def test_agent_capacity_modules_tolerates_findings_but_not_failures(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    scanner_exit: int,
+    report: str,
+    passes: bool,
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "factory/agent-capacity").mkdir(parents=True)
+    for name in ("go.mod", "go.sum"):
+        (tmp_path / "factory/agent-capacity" / name).write_text("", encoding="utf-8")
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+
+    async def fake_run(*command: object, **_kwargs: object) -> bytes:
+        if "sarif" in command:
+            (scratch / "gomodscan.sarif").write_text(report, encoding="utf-8")
+            if scanner_exit:
+                raise preflight.CheckError(str(scanner_exit), scanner_exit)
+        return b""
+
+    monkeypatch.setattr(preflight, "run", fake_run)
+    monkeypatch.setattr(
+        preflight, "git", AsyncMock(return_value="ssh://host/org/tbhbdev.git")
+    )
+
+    if passes:
+        asyncio.run(preflight.check("agent-capacity-modules", REVISIONS, scratch))
+    else:
+        with pytest.raises(preflight.CheckError):
+            asyncio.run(preflight.check("agent-capacity-modules", REVISIONS, scratch))
+
+
+def test_pr_size_on_a_stack_measures_against_the_shared_base(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    commands = _record_commands(monkeypatch)
+
+    async def fake_git(*args: str) -> str:
+        if args[0] == "merge-tree":
+            raise preflight.CheckError(returncode=1)
+        return {"merge-base": "shared", "branch": "agent/x"}.get(args[0], "")
+
+    monkeypatch.setattr(preflight, "git", fake_git)
+    stacked = preflight.Revisions("base-sha", "merge-sha", "head-sha", "origin/stack")
+
+    asyncio.run(preflight.check("pr-size", stacked, tmp_path))
+
+    measured = next(command for command in commands if PR_SIZE_TARGET in command)
+    assert measured[-2:] == ("shared", "head-sha")

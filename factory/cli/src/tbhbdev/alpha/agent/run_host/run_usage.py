@@ -13,6 +13,8 @@ type Value = int | float | str
 _CODEX_TOKENS = re.compile(r"^tokens used\n([0-9][0-9,]*)$", re.MULTILINE)
 # Claude writes one plain line to `.out` when an account hits a usage limit.
 _LIMIT_NOTICE = re.compile(r"You've hit your (\S+) limit(?: \xb7 resets (\S.*))?")
+# A harness that hit a retryable provider quota logs this error line (HTTP 429).
+_QUOTA_ERROR = re.compile(r"RESOURCE_EXHAUSTED \(code 429\)")
 
 
 def _number(value: object) -> int | float | None:
@@ -39,6 +41,11 @@ def limit_notice(out: str) -> dict[str, str | None] | None:
     if match is None:
         return None
     return {"limit": match.group(1), "resets": match.group(2)}
+
+
+def quota_reached(log_lines: list[str]) -> bool:
+    """Whether the end of a harness log holds the 429 quota error."""
+    return any(_QUOTA_ERROR.search(line) for line in log_lines)
 
 
 def parse(harness: Harness, log_tail: str, out: str) -> dict[str, Value]:

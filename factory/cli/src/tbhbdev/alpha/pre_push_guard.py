@@ -251,22 +251,30 @@ def fetched_tip(remote: str, ref: str, start_ref: str | None) -> str:
     return "" if code else out
 
 
+def split_ref(run_name: str) -> str:
+    """The one new branch a start-ref run may create, for a split-off pull request."""
+    return f"refs/heads/agent/{run_name}-split"
+
+
 def destination_problem(
     ref: str, *, deleting: bool, agent_push: bool, run_name: str, start_ref: str | None
 ) -> str:
     """The refusal for a disallowed push destination, or empty when allowed."""
-    if run_name and ref.startswith("refs/heads/"):
-        branch = start_ref or f"refs/heads/agent/{run_name}"
-        if ref != branch:
-            return f"{ref}: this run may only push {branch}"
+    branch = start_ref or f"refs/heads/agent/{run_name}"
+    split = split_ref(run_name) if start_ref else None
+    if run_name and ref.startswith("refs/heads/") and ref not in (branch, split):
+        return f"{ref}: this run may only push {branch}"
     if ref in PROTECTED:
         message = (
             "push to a protected branch refused; "
             "push a new branch and open a pull request"
         )
         return f"{ref}: {message}"
-    if ref == start_ref and deleting:
-        return f"{ref}: deletion refused; this run may only update its start ref"
+    if deleting and ref in (start_ref, split) and run_name:
+        return (
+            f"{ref}: deletion refused; this run may only update its start ref "
+            "or create its split ref"
+        )
     if agent_push and ref.startswith("refs/heads/") and ref != start_ref:
         if deleting and not ref.startswith(AGENT_BRANCH_PREFIX):
             return f"{ref}: deletion refused; agents may delete only agent/ branches"
@@ -361,9 +369,8 @@ def known_tips(run_name: str) -> list[str]:
     return tips
 
 
-def push_problems(
-    remote: str, lines: Sequence[str], *, agent_push: bool, run_name: str
-) -> list[str]:
+def _push_rows(lines: Sequence[str]) -> list[tuple[str, str, str]] | None:
+    """Parse push rows, returning None if a new branch contains a host name."""
     rows: list[tuple[str, str, str]] = []
     known_hosts: set[str] | None = None
     for line in lines:
@@ -374,8 +381,17 @@ def push_problems(
             if host_names.contains_host_name(
                 ref.removeprefix("refs/heads/"), known_hosts
             ):
-                return ["push refused because the branch name contains a host name"]
+                return None
         rows.append((local, ref, old))
+    return rows
+
+
+def push_problems(
+    remote: str, lines: Sequence[str], *, agent_push: bool, run_name: str
+) -> list[str]:
+    rows = _push_rows(lines)
+    if rows is None:
+        return ["push refused because the branch name contains a host name"]
     tips = known_tips(run_name)
     keys = SigningKeys()
     problems = preflight_problems(rows, agent_push=agent_push)
@@ -389,6 +405,8 @@ def push_problems(
             run_name=run_name,
             start_ref=start_ref,
         )
+        if not problem and ref == split_ref(run_name) and row[2].strip("0"):
+            problem = f"{ref}: the split ref may only be created once; push refused"
         if problem:
             problems.append(problem)
         else:

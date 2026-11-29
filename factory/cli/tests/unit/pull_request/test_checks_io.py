@@ -17,6 +17,14 @@ host_names = pr_test_support.host_names
 world = pr_test_support.world
 
 
+def typed(jobs: list[dict[str, object]] | None) -> list[dict[str, object]] | None:
+    """GraphQL names each node's type; mark a bare job by the key it carries."""
+    return jobs and [
+        {"__typename": "StatusContext" if "state" in job else "CheckRun", **job}
+        for job in jobs
+    ]
+
+
 def check_page(jobs: object) -> dict[str, object]:
     return {
         "data": {
@@ -267,7 +275,7 @@ def test_checks_prints_the_head_and_each_job(
             "pr view": {"rc": 0, "stdout": json.dumps(data), "stderr": ""},
             "api graphql": {
                 "rc": 0,
-                "stdout": json.dumps([check_page(data["statusCheckRollup"])]),
+                "stdout": json.dumps([check_page(typed(jobs))]),
                 "stderr": "",
             },
         },
@@ -384,6 +392,7 @@ def test_checks_includes_failures_from_later_pages(world: World) -> None:
                         check_page(
                             [
                                 {
+                                    "__typename": "CheckRun",
                                     "name": "first",
                                     "status": "COMPLETED",
                                     "conclusion": "SUCCESS",
@@ -393,6 +402,7 @@ def test_checks_includes_failures_from_later_pages(world: World) -> None:
                         check_page(
                             [
                                 {
+                                    "__typename": "CheckRun",
                                     "name": "last",
                                     "status": "COMPLETED",
                                     "conclusion": "FAILURE",
@@ -414,6 +424,8 @@ def test_checks_includes_failures_from_later_pages(world: World) -> None:
         {"status": "COMPLETED"},
         {"name": ""},
         {"name": 4},
+        {"name": "tests", "status": "COMPLETED", "conclusion": "SUCCESS"},
+        {"context": "ci", "state": "SUCCESS"},
         {"__typename": "StatusContext", "name": "tests", "state": "SUCCESS"},
         {"__typename": "Other", "name": "tests"},
         {"__typename": ["CheckRun"], "name": "tests"},

@@ -23,6 +23,7 @@ a repr.
 
 import os
 import sys
+from typing import TYPE_CHECKING
 
 from tbhbdev import secrets
 from tbhbdev.gh_app import runtime as gh_app_runtime
@@ -48,18 +49,22 @@ from tbhbdev.gh_app.runtime import (
     Reader,
 )
 from tbhbdev.gh_app.state import (
+    ALL_REPOS_DIR,
     EXPIRES_FILE,
     HOSTS_FILE,
+    SLUG_FILE,
     cooldown_message,
     cooldown_path,
     cooldown_until,
     make_dir,
-    out_dir,
     read_text,
+    render_hosts,
     reusable,
-    store_token,
     write_file,
 )
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 EXIT_FAILURE = 1
 EXIT_USAGE = 2
@@ -104,6 +109,28 @@ def request_token(env: Env, args: Args, jwt: str) -> Minted:
         owner, _ = split_repo(args.repo)
         message = f"app {args.app} has no installation for {args.repo} or {owner}"
         raise GhAppError(message) from None
+
+
+def out_dir(state: Path, args: Args) -> Path:
+    owner, name = split_repo(args.repo)
+    # A narrowed token has its own directory: `+` can't appear in a repository name.
+    narrowed = "".join(f"+{n.replace('_', '-')}-{v}" for n, v in args.permissions)
+    return (
+        state
+        / args.vault
+        / args.app
+        / owner
+        / ((ALL_REPOS_DIR if args.all_repos else name) + narrowed)
+    )
+
+
+def store_token(args: Args, out: Path, minted: Minted) -> None:
+    make_dir(out)
+    write_file(out / HOSTS_FILE, render_hosts(args.app, minted.token))
+    write_file(out / SLUG_FILE, f"{args.app}\n")
+    # Last, so that no reader sees a new expiry beside an old token.
+    expires = 0 if args.fresh else minted.expires_at
+    write_file(out / EXPIRES_FILE, f"{expires}\n")
 
 
 def mint(args: Args, env: Env) -> int:
