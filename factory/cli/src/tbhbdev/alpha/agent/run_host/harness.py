@@ -46,7 +46,11 @@ def run_harness(
             host=run.host.name,
             run_name=run.files.name,
         )
-        | telemetry.refusal_endpoint(run.settings.otel_endpoint)
+        | (
+            {"TBHB_TELEMETRY_ENDPOINT": run.settings.otel_endpoint.removesuffix("/")}
+            if run.settings.otel_endpoint is not None
+            else {}
+        )
         | telemetry.claude_export(run.settings.otel_endpoint, run.request.harness)
         | {RUN_MODEL_ENV: run.request.model}
     )

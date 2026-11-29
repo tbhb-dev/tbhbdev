@@ -134,17 +134,3 @@ def test_argv_log_line_keeps_other_overrides() -> None:
     assert telemetry.argv_log_line(command) == (
         "argv: codex -c 'model_reasoning_effort='\"'\"'high'\"'\"'' -m -c"
     )
-
-
-@pytest.mark.parametrize("suffix", ["", "/"])
-def test_refusal_endpoint_is_the_plain_endpoint_without_a_trailing_slash(
-    suffix: str,
-) -> None:
-    # The run host merges it for every harness, so a Codex run gets it too.
-    assert telemetry.refusal_endpoint("http://otlp.example.net" + suffix) == {
-        "TBHB_TELEMETRY_ENDPOINT": "http://otlp.example.net"
-    }
-
-
-def test_refusal_endpoint_needs_an_endpoint() -> None:
-    assert telemetry.refusal_endpoint(None) == {}

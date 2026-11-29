@@ -61,18 +61,6 @@ def resource_attributes(
     }
 
 
-def refusal_endpoint(endpoint: str | None) -> dict[str, str]:
-    """The plain endpoint variable that lets a guard post refusal records.
-
-    Every run with an endpoint gets it, whatever the harness. A Codex run keeps
-    its collector table in `config.toml` and gets no `OTEL_EXPORTER_OTLP_*`
-    variable, which could change how Codex's own exporter behaves.
-    """
-    if endpoint is None:
-        return {}
-    return {"TBHB_TELEMETRY_ENDPOINT": endpoint.removesuffix("/")}
-
-
 def claude_export(endpoint: str | None, harness: Harness) -> dict[str, str]:
     """The environment that turns on Claude Code's built-in OTLP export.
 
