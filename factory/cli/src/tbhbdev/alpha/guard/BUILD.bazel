@@ -16,8 +16,8 @@ cli_py_library(
     imports = ["../../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        "//factory/cli/src/tbhbdev/alpha:repo",
         "//factory/cli/src/tbhbdev/identity/claude:logs",
+        "//factory/cli/src/tbhbdev/repo:location",
     ],
 )
 
@@ -29,7 +29,7 @@ cli_py_library(
     deps = [
         ":payload",
         ":shell_commands",
-        "//factory/cli/src/tbhbdev/alpha:repo",
+        "//factory/cli/src/tbhbdev/repo:location",
     ],
 )
 
@@ -63,14 +63,14 @@ cli_py_library(
     srcs = ["ops_no_lazy_stop.py"],
     imports = ["../../.."],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = ["//factory/cli/src/tbhbdev/alpha:repo"],
+    deps = ["//factory/cli/src/tbhbdev/repo:location"],
 )
 
 cli_py_library(
     name = "payload",
     srcs = ["payload.py"],
     imports = ["../../.."],
-    pyi_deps = ["//factory/cli/src/tbhbdev/alpha:repo"],
+    pyi_deps = ["//factory/cli/src/tbhbdev/repo:location"],
     visibility = ["//factory/cli:__subpackages__"],
 )
 
@@ -81,7 +81,7 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":payload",
-        "//factory/cli/src/tbhbdev/alpha:repo",
+        "//factory/cli/src/tbhbdev/repo:location",
     ],
 )
 
@@ -100,7 +100,7 @@ cli_py_library(
     deps = [
         ":trailers",
         "//factory/cli/src/tbhbdev:userconfig",
-        "//factory/cli/src/tbhbdev/alpha:repo",
+        "//factory/cli/src/tbhbdev/repo:location",
     ],
 )
 
@@ -108,7 +108,7 @@ cli_py_library(
     name = "trailers",
     srcs = ["trailers.py"],
     imports = ["../../.."],
-    pyi_deps = ["//factory/cli/src/tbhbdev/alpha:repo"],
+    pyi_deps = ["//factory/cli/src/tbhbdev/repo:location"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":git_command",

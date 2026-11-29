@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 from tbhbdev.alpha import tool_pins
 from tbhbdev.alpha.agent import gh_refresh
 from tbhbdev.alpha.agent.model import Invalid
-from tbhbdev.alpha.repo import git as repo_git
+from tbhbdev.repo.location import git as repo_git
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Generator, Mapping, Sequence

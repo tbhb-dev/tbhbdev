@@ -7,7 +7,6 @@ import time
 lazy from collections.abc import Mapping
 lazy from pathlib import Path
 
-from tbhbdev.alpha.repo import hook_cwd
 from tbhbdev.identity import commands as shell_commands
 from tbhbdev.identity import sessions
 from tbhbdev.identity.claude.commands import finish_command, record_command
@@ -32,6 +31,7 @@ from tbhbdev.identity.receipts import write_edit
 from tbhbdev.identity.records import Json, as_str, first_str, sha256_64
 from tbhbdev.identity.sessions import load_record, start_fields, write_record
 from tbhbdev.identity.trailers import utc
+from tbhbdev.repo.location import hook_cwd
 
 
 def record_child(data: Json, effort: str | None) -> str:

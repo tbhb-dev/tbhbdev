@@ -110,6 +110,7 @@ filegroup(
         "//factory/cli/src/tbhbdev/monorepo:package_files",
         "//factory/cli/src/tbhbdev/pull_request:package_files",
         "//factory/cli/src/tbhbdev/read:package_files",
+        "//factory/cli/src/tbhbdev/repo:package_files",
         "//factory/cli/src/tbhbdev/review:package_files",
         "//factory/cli/src/tbhbdev/run_end:package_files",
         "//factory/cli/src/tbhbdev/session_archive:package_files",

@@ -748,17 +748,6 @@ cli_py_test(
 )
 
 cli_py_test(
-    name = "test_alpha_repo",
-    srcs = ["test_alpha_repo.py"],
-    deps = [
-        ":conftest",
-        ":origin_urls",
-        "//factory/cli/src/tbhbdev/alpha:repo",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
     name = "test_alpha_repo_bootstrap",
     srcs = ["test_alpha_repo_bootstrap.py"],
     deps = [
@@ -1284,6 +1273,7 @@ filegroup(
         "//factory/cli/tests/unit/merge:package_files",
         "//factory/cli/tests/unit/pull_request:package_files",
         "//factory/cli/tests/unit/read:package_files",
+        "//factory/cli/tests/unit/repo:package_files",
         "//factory/cli/tests/unit/review:package_files",
         "//factory/cli/tests/unit/run_end:package_files",
         "//factory/cli/tests/unit/session_archive:package_files",

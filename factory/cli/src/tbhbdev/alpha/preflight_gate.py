@@ -10,7 +10,7 @@ from contextlib import suppress
 from pathlib import Path
 
 from tbhbdev.alpha.agent import runfiles
-from tbhbdev.alpha.repo import git
+from tbhbdev.repo.location import git
 
 REFUSE = False
 RUN_LOG_ENV = "TBHBDEV_RUN_LOG"
