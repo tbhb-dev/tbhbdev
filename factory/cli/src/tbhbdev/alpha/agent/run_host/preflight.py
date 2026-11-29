@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import dataclasses
-import os
 import sys
 from pathlib import Path
 
@@ -45,10 +44,7 @@ def resolve_harness(run: Run, paths: RunPaths) -> tuple[Policy, str]:
         )
     tool_search = ":".join((*shipped, host_tools.check_tool_path(pinned, account_path)))
     value = environment.build(run.settings, run.host, run.request, paths, tool_search)
-    inherited_path = ":".join((os.environ.get("PATH", os.defpath), account_path))
-    search_path = ":".join(
-        (*shipped, host_tools.check_tool_path(pinned, inherited_path))
-    )
+    search_path = host_tools.harness_path(account_path, shipped, pinned)
     executable = host_tools.resolve(
         run.request.harness.value, search_path, follow_symlinks=False
     )
