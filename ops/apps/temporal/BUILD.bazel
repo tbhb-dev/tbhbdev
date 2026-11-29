@@ -3,6 +3,7 @@ load("@rules_python//python:defs.bzl", "py_test")
 py_test(
     name = "temporal_tests",
     srcs = [
+        "tests/test_backup.py",
         "tests/test_compose.py",
         "tests/test_schema_job.py",
     ],
@@ -12,6 +13,7 @@ py_test(
         "ops/apps/temporal/tests",
     ],
     data = [
+        "backup/backup.py",
         "compose.yaml",
         "roles.sql",
         "schema-job.sh",
