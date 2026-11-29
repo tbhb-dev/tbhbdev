@@ -23,7 +23,6 @@ The author read every source on 2026-11-24. Nothing ran against a Temporal serve
 - **Existing.** `temporalio/ui` has 2.58.1 as `latest`, published 2026-11-06, and the Compose files in the Temporal samples pair server 1.32.2 with UI 2.56.1 ([UI tags](https://hub.docker.com/r/temporalio/ui/tags), [samples `.env`](https://github.com/temporalio/samples-server/blob/main/compose/.env)).
 - **Existing.** The page on persistence in the Temporal documentation lists Postgres 13.18, 14.15, 15.10, and 16.6 as tested, and it doesn't mention a newer major ([persistence](https://docs.temporal.io/temporal-service/persistence)).
 - **Existing.** Postgres 16's current minor is 16.16, supported until 2028-11-09. Postgres 19.0 came out on 2026-11-19 ([versioning policy](https://www.postgresql.org/support/versioning/)).
-- **Existing.** `postgres_exporter` v0.21.1 is the newest release tag on Docker Hub, and its README lists Postgres 13 to 18 as tested in its continuous integration ([exporter tags](https://hub.docker.com/r/prometheuscommunity/postgres-exporter/tags), [README at v0.21.1](https://github.com/prometheus-community/postgres_exporter/blob/v0.21.1/README.md)).
 
 ## Images and process
 
@@ -62,24 +61,19 @@ These come from the template embedded in the v1.32.2 binary ([config_template_em
 ## Postgres
 
 - **Existing.** `pg_dump` makes consistent backups while the database is in use and doesn't block readers or writers. It dumps one database, and `pg_dumpall` covers roles ([`pg_dump`](https://www.postgresql.org/docs/16/app-pgdump.html)).
-- **Existing.** A frozen snapshot of the volume that contains the whole data directory, write-ahead log included, works while the server runs, and the restored copy replays the log as after a crash. A `CHECKPOINT` first shortens that replay ([file system backup](https://www.postgresql.org/docs/16/backup-file.html)).
-- **Existing.** Postgres advises a data directory one level below the mount point of a secondary volume, so that a missing volume fails cleanly ([creating a cluster](https://www.postgresql.org/docs/16/creating-cluster.html)).
 - **Existing.** Temporal lists Postgres 12 and later for advanced visibility on server 1.20 and later ([visibility](https://docs.temporal.io/self-hosted-guide/visibility)).
 - **Unverified.** A custom-format dump restores into an instance of the same or a newer Postgres major.
-- **Unverified.** The official `postgres:16` image's `postgres` user has user ID 999. The image's default entrypoint starts as root and switches to that user, so it needs capabilities that `cap_drop: [ALL]` removes and fails to start. The image documents starting it with `--user` set to the data directory's owner, which skips the switch and works with every capability dropped ([Docker Official Image](https://hub.docker.com/_/postgres), section "Arbitrary `--user` Notice").
 
 ## Observability
 
 - **Existing.** Temporal documents `service_requests`, `service_latency`, `service_error_with_type`, `persistence_requests`, `persistence_errors`, `persistence_latency`, `no_poller_tasks`, `poll_timeouts`, and `workflow_failed` ([cluster metrics](https://docs.temporal.io/references/cluster-metrics)). The exposed suffixes are unverified.
-- **Existing.** `postgres_exporter` listens on 9187 and takes a password file through `--datasource.pass-file`. It works with a role granted `pg_monitor` and names database size `pg_database_size_bytes` ([README](https://github.com/prometheus-community/postgres_exporter/blob/v0.21.1/README.md), [pg_database.go](https://github.com/prometheus-community/postgres_exporter/blob/v0.21.1/collector/pg_database.go)).
 - **Existing.** Grafana Alloy's `otelcol.receiver.prometheus` turns Prometheus metrics into OpenTelemetry metrics for other `otelcol` components ([Alloy reference](https://grafana.com/docs/alloy/latest/reference/components/otelcol/otelcol.receiver.prometheus/)).
 - **Existing.** In ops' own repository, the host telemetry role runs Alloy on each host and reads the journal with relabel rules that set `service_name`. It sends logs over the OpenTelemetry Protocol with a queue on disk. Each scrape that the observability stack defines sets sample, label, and body limits, and its validation refuses a scrape without them. ops read these on 2026-11-24.
 - **Unverified.** The `up` series that a Prometheus scrape writes is still present after the conversion to the OpenTelemetry Protocol and arrives in Mimir under that name.
 - **Existing.** The template logs to standard output at level `info`, set by `LOG_LEVEL`. The log format isn't in the template, and no source confirms it.
 - **Existing.** The Temporal server exports OpenTelemetry spans when `OTEL_TRACES_EXPORTER=otlp` is set, and reads the standard `OTEL_EXPORTER_OTLP_*` variables ([tracing](https://github.com/temporalio/temporal/blob/v1.32.2/docs/development/tracing.md)).
 - **Unverified.** Which server operations produce spans, and whether the UI exports any.
-- **Existing.** Postgres 16 requires `logging_collector=on` for `log_destination=jsonlog`. The collector writes files under `log_directory` ([logging](https://www.postgresql.org/docs/16/runtime-config-logging.html)).
-- **Unverified.** Alloy in the project reads `cAdvisor` and file system metrics for the Temporal volume without extra privileges.
+- **Unverified.** Alloy in the project reads `cAdvisor` metrics without extra privileges.
 - **New.** The Alloy container, the job names, the dashboard, and the alert rules.
 
 ## Patterns this design copies
@@ -97,7 +91,6 @@ These are in ops' own repository, read by ops on 2026-11-24.
 - **Existing.** The leaf template of the CA accepts client certificates only with a service identity URI, and its documentation says that today the policy blocks the issuance of client certificates. It allows six server names. Leaves last 72 hours by default, with a 168-hour cap.
 - **Unverified.** The Temporal server reloads its certificates through `TEMPORAL_TLS_REFRESH_INTERVAL`, and the UI reloads its client certificate without a restart.
 - **Existing.** The backup of the CA runs from a systemd timer. It encrypts and checksums each archive and keeps seven. It reports status over the OpenTelemetry Protocol and alerts after 36 hours without success. A restore drill runs on a scratch machine.
-- **Existing.** A volume role puts one ext4 file system on a new logical volume and never resizes, reformats, or deletes one.
 - **Existing.** The Temporal target of the event gateway dials with host, port, namespace, and certificate files, and keeps events for 7 days (the protocol appendix of the event gateway design).
 - **Existing.** The operator's store decisions of 2026-11-12 give each consumer its own bucket and access key, and plan replication to the backup host.
 - **Existing.** The object store's own documentation, read by ops on 2026-11-24, says it runs one interim store on the storage host and serves the tailnet only. It also says replication isn't set up yet. For that reason, the dump leaves the data host, and a second copy on the backup host waits for the store's replication work.

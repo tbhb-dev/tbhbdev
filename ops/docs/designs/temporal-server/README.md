@@ -62,7 +62,7 @@ The data host runs one Docker Compose project, `temporal`, beside the shared Pos
 | `alloy` | `grafana/alloy`, the version the observability stack pins | Scrapes Temporal and container metrics and collects logs, then sends them over OpenTelemetry Protocol (OTLP) |
 | `ts` | `tailscale/tailscale`, the version the other apps pin | The sidecar that hosts the frontend and UI Tailscale Services |
 
-Renovate proposes bumps, and every image pins its digest at build. The `init` profile creates the databases on the first deploy, and the `backup` profile runs the nightly dump, each as a one-shot job.
+Renovate proposes bumps, and every image pins its digest at build. On the first deploy, use the `init` profile to set up the schemas. Nightly dumps run in the shared Postgres project.
 
 The roles:
 
@@ -128,12 +128,12 @@ The nightly encrypted dump job of the shared Postgres instance covers both Tempo
 | 1 | A pull request to the tailnet policy that makes the new tag the host of the existing frontend and UI services. The same pull request adds the grants of [D1](D-decisions.md#d1-may-ops-add-a-tailnet-tag-two-tailscale-services-and-their-grants-for-temporal) and their policy tests | The policy tests accept each granted path and deny the rest | ops |
 | 2 | CA change: the server name and client issuance for the gateway, workers, UI, and server | A test certificate for each client verifies against the internal root | ops |
 | 3 | 1Password items in a new vault and the Connect token grant | The dry run of the deploy resolves the references | ops, with the grant from the coordinating role |
-| 4 | Postgres change: the `temporal` and `temporal_visibility` databases and their roles in the shared instance, with room in its connection limit and memory | The roles connect directly and see only their own database | ops |
-| 5 | `<app-directory>`, built by a Codex build run. The run writes the Compose file, the proxy and sidecar configuration, the Alloy configuration, the runtime settings file of the server, the backup job, the dashboard, and offline tests | The repository's gates pass and two reviews clear the exact head | ops |
+| 4 | The shared instance gains the two Temporal databases and their roles, with room in its connection limit and memory. Its nightly job backs up both databases | The `temporal` login connects directly to both databases, and the next nightly dump includes them | ops |
+| 5 | `<app-directory>`, built by a Codex build run. The run writes the Compose file, the proxy and sidecar configuration, the Alloy configuration, the runtime settings file of the server, the dashboard, and offline tests | The repository's gates pass and two reviews clear the exact head | ops |
 | 6 | Tailscale Services for the frontend and the UI, after step 1 merges | Both services list the sidecar as their host | Administrator role |
 | 7 | DNS record for `<ui-domain>` through the usual DNS path, with an internal DNS alias to the `svc:<ui-service-name>` service address | The name resolves on the tailnet to the UI service | DNS maintainer |
 | 8 | Deploy from merged main: `init` once, then `up`, then the namespace job | The health gate passes, rerunning the schema job succeeds without changes, and `temporal operator cluster health` succeeds through the frontend service | ops |
-| 9 | Certificate renewal timers, the backup timer, alert rules, and the first restore drill | The drill's scratch server lists the workflows of the restored dump | ops |
+| 9 | Certificate renewal timers, Temporal alert rules, and the first restore drill | The drill's scratch server lists the workflows of the restored dump | ops |
 | 10 | The gateway's Temporal target connects | Step 11b of the plan for the event gateway passes against this server | Gateway maintainer |
 
 ### Later
