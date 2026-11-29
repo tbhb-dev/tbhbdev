@@ -14,6 +14,10 @@ from ansible_collections.tbhb.dsm.plugins.module_utils.synowebapi import (
 )
 
 
+def test_ansible_module_annotation_is_deferred():
+    assert sw.fail_json_from_error.__annotations__["module"] == "AnsibleModule"
+
+
 class FakeModule:
     def __init__(self, rc=0, stdout="", stderr="", path="/usr/syno/bin/synowebapi"):
         self.result = (rc, stdout, stderr)
