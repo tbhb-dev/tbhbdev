@@ -81,7 +81,7 @@ def test_capacity_targets_nan_and_missing_reset(tmp_path: Path) -> None:
     age = PANELS[114]["targets"][0]["expr"]
     tests.append(
         {
-            "name": "source observation age retains accounts and reduces hosts",
+            "name": "source observation age retains accounts and shows the freshest host",
             "interval": "1m",
             "input_series": [
                 series(AGE, "60 stale"),
@@ -97,7 +97,7 @@ def test_capacity_targets_nan_and_missing_reset(tmp_path: Path) -> None:
                             "labels": (
                                 '{agent_plan_vendor="anthropic",agent_account="primary"}'
                             ),
-                            "value": 120,
+                            "value": 60,
                         },
                         {
                             "labels": (
@@ -108,6 +108,58 @@ def test_capacity_targets_nan_and_missing_reset(tmp_path: Path) -> None:
                     ],
                 },
                 {"expr": age, "eval_time": "1m", "exp_samples": []},
+            ],
+        }
+    )
+    tests.append(
+        {
+            "name": "source observation age shows the freshest source per vendor",
+            "interval": "1m",
+            "input_series": [
+                series(
+                    AGE,
+                    "6129x5",
+                    agent_plan_vendor="openai",
+                    agent_capacity_source="codex_rollout",
+                ),
+                series(
+                    AGE,
+                    "224x5",
+                    agent_plan_vendor="openai",
+                    agent_capacity_source="codex_probe",
+                ),
+                series(
+                    AGE,
+                    "6129x5",
+                    agent_plan_vendor="google",
+                    agent_capacity_source="agy_statusline",
+                ),
+                series(
+                    AGE,
+                    "7000x5",
+                    agent_plan_vendor="google",
+                    agent_capacity_source="claude_transcript",
+                ),
+            ],
+            "promql_expr_test": [
+                {
+                    "expr": age,
+                    "eval_time": "0m",
+                    "exp_samples": [
+                        {
+                            "labels": (
+                                '{agent_plan_vendor="google",agent_account="primary"}'
+                            ),
+                            "value": 6129,
+                        },
+                        {
+                            "labels": (
+                                '{agent_plan_vendor="openai",agent_account="primary"}'
+                            ),
+                            "value": 224,
+                        },
+                    ],
+                }
             ],
         }
     )
