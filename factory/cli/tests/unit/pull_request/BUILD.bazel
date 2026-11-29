@@ -540,7 +540,7 @@ cli_py_test(
     imports = ["../.."],
     tags = ["io"],
     deps = [
-        ":test_close_support",
+        ":test_close",
         "//factory/cli/src/tbhbdev/pull_request:close",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
