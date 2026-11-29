@@ -76,6 +76,18 @@ ALLOWED = [
 ]
 
 
+HOOK_FILE_READS = [
+    "ls .git/hooks",
+    "cat .git/hooks/pre-push",
+    "grep -n hooksPath .git/hooks/pre-push",
+]
+
+
+@pytest.mark.parametrize("command", HOOK_FILE_READS)
+def test_hook_file_reads_pass(command: str) -> None:
+    assert guard.verdict(command) is None
+
+
 @pytest.mark.parametrize("command", DENIED)
 def test_denied(command: str) -> None:
     assert guard.verdict(command) == guard.REASON

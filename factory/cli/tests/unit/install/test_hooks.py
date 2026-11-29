@@ -341,3 +341,21 @@ def test_every_harness_config_runs_the_guard(
     assert group["matcher"] == matcher
     (handler,) = cast("list[dict[str, str]]", group["hooks"])
     assert handler["command"] == "tbhbdev alpha guard-gh-pr # tbhbdev alpha install"
+
+
+def test_run_hooks_guard_git_hooks_for_codex_and_claude() -> None:
+    def one(text: str, timeout: int) -> Json:
+        return {"type": "command", "command": hooks.command(text), "timeout": timeout}
+
+    codex = hooks.run_hooks("codex")
+    assert codex["Stop"] == hooks.stop_hooks("codex")["Stop"]
+    assert codex["PreToolUse"] == [
+        {"matcher": "^Bash$", "hooks": [one("guard-gh-poll", 600)]}
+    ]
+    claude = hooks.run_hooks("claude")
+    assert claude["PreToolUse"] == [
+        {
+            "matcher": "Bash",
+            "hooks": [{"type": "command", "command": hooks.command("guard-gh-poll")}],
+        }
+    ]
