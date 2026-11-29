@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+id: no-io-subprocess
+valid:
+  - |
+    def test_error():
+        error = subprocess.CalledProcessError(1, "tool")
+  - |
+    def test_patch(monkeypatch):
+        monkeypatch.setattr(subprocess, "run", fake_run)
+invalid:
+  - subprocess.run(["tool"], check=True)
+  - subprocess.Popen(["tool"])
+  - subprocess.check_output(["tool"])
+  - os.system("tool")
+  - os.popen("tool")
+  - os.execvp("tool", ["tool"])
+  - os.fork()

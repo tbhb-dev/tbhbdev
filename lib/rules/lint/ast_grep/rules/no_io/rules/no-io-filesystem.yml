@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+id: no-io-filesystem
+language: Python
+severity: error
+files:
+  - "**/tests/unit/**"
+message: Unit tests must not touch the real filesystem; use an in-memory fake instead of tmp_path or file calls.
+rule:
+  any:
+    - pattern: open($$$ARGS)
+    - pattern: io.open($$$ARGS)
+    - pattern: Path.cwd()
+    - pattern: shutil.$FUNC($$$ARGS)
+    - pattern: tempfile.$FUNC($$$ARGS)
+    - pattern: glob.$FUNC($$$ARGS)
+    - pattern: os.$FUNC($$$ARGS)
+    - pattern: os.path.$FUNC($$$ARGS)
+    - pattern: Path($$$PATH).$FUNC($$$ARGS)
+    - pattern: pathlib.Path($$$PATH).$FUNC($$$ARGS)
+    - kind: identifier
+      regex: "^(tmp_path|tmp_path_factory|tmpdir|tmpdir_factory|tmp_dir)$"
+      inside:
+        kind: parameters
+        stopBy: end
+constraints:
+  FUNC:
+    regex: "^(listdir|scandir|walk|mkdir|makedirs|remove|unlink|rmdir|removedirs|rename|replace\
+      |stat|lstat|chmod|symlink|link|readlink|truncate|exists|isfile|isdir|islink|getsize\
+      |getmtime|realpath|samefile|glob|iglob|rglob|copy[a-z_]*|move|rmtree|make_archive\
+      |unpack_archive|mkdtemp|mkstemp|TemporaryDirectory|TemporaryFile|NamedTemporaryFile\
+      |SpooledTemporaryFile|read_text|read_bytes|write_text|write_bytes|touch|iterdir\
+      |resolve|is_file|is_dir|rename|expanduser)$"

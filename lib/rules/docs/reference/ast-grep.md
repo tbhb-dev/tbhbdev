@@ -32,3 +32,15 @@ ast_grep_test(
 Put each rule set in its own directory. To share a set with other packages, export a public `filegroup` that consumers can pass in `rule_dirs`. The example rule flags calls to `ast_grep_example_placeholder()`.
 
 Add both valid and invalid cases. Store their YAML files in the directory named in `testConfigs` and include them in the same `filegroup` as the rules. Run `bazel test //:ast_rule_test` to check which cases match. The test skips snapshots.
+
+## No-I/O rules for unit tests
+
+The `//lint/ast_grep:no_io_rules` filegroup holds five rules that flag I/O in files under `tests/unit`: `no-io-subprocess`, `no-io-socket`, `no-io-filesystem`, `no-io-git` and `no-io-sleep`. They cover process starts, socket use and host lookups, real filesystem calls and the `tmp_path` fixtures, git invocations and libraries, and sleeps. Files outside `tests/unit` never match.
+
+Existing unit tests still use I/O, so run the scan on new and changed files only:
+
+```shell
+bazel run //factory/cli:ast_grep_no_io -- --changed origin/main
+```
+
+Fake the boundary instead of silencing a finding. `bazel test //lint/ast_grep:no_io_rule_test` checks the cases and `//lint/ast_grep:no_io_planted_test` checks that a planted unit test fails the changed-only scan.
