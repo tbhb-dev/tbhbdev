@@ -1,5 +1,7 @@
 ---
-# The bridge takes over the port's DHCP. The port keeps no addresses.
+# The bridge takes over the port's DHCP. The port keeps no addresses. False
+# leaves out the bridge, the netplan files and the libvirt network, for a
+# host that uses libvirt's stock network.
 kvm_host_bridge: br-lab
 kvm_host_bridge_port: enp5s0f0np0
 # The port on Management. The bridge file keeps it up with no address, so

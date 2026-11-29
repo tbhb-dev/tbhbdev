@@ -37,11 +37,16 @@ go_binary(
 
 go_test(
     name = "github-metrics_test",
-    srcs = ["main_test.go"],
+    srcs = [
+        "main_test.go",
+        "replay_test.go",
+    ],
     embed = [":github-metrics_lib"],
     visibility = ["//factory/github-metrics:__pkg__"],
     deps = [
         "//factory/github-metrics/internal/recorder",
+        "//factory/github-metrics/internal/store",
+        "//factory/github-metrics/internal/worker",
         "@io_opentelemetry_go_otel_sdk_metric//:metric",
         "@io_opentelemetry_go_otel_sdk_metric//metricdata",
     ],
