@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import base64
-import os
 import shutil
 from collections import deque
 from contextlib import contextmanager
@@ -57,8 +56,7 @@ def pinned_check_tools(
 
 
 def check_tool_path(executables: Mapping[str, str], path: str) -> str:
-    directories = dict.fromkeys(str(Path(tool).parent) for tool in executables.values())
-    return os.pathsep.join((*directories, path))
+    return tool_pins.check_tool_path(executables, path)
 
 
 def require_check_tools(workspace: Path, env: Mapping[str, str] | None) -> None:

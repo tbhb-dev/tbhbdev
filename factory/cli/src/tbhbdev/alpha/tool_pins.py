@@ -121,12 +121,20 @@ def version_reports(
     return reports
 
 
+def check_tool_path(executables: Mapping[str, str], path: str) -> str:
+    """Prepend the unique parent directories of executables to path."""
+    directories = dict.fromkeys(str(Path(tool).parent) for tool in executables.values())
+    return os.pathsep.join(filter(None, (*directories, path)))
+
+
 def installed_check_tools(
     top: Path, env: Mapping[str, str], home: Path
 ) -> tuple[dict[str, str], dict[str, str]]:
     """Return the check-tool pins and any differences in their exact installs."""
     pins = read_pins(top)
-    reports = version_reports(installed_tools(pins, home), env, home)
+    installed = installed_tools(pins, home)
+    probe_env = {**env, "PATH": check_tool_path(installed, env.get("PATH", ""))}
+    reports = version_reports(installed, probe_env, home)
     return pins, pin_problems(pins, reports)
 
 
