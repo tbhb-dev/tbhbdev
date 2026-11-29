@@ -115,6 +115,9 @@ async def run(
     stdin: bytes | None = None,
     capture: bool = False,
 ) -> bytes:
+    if not (hasattr(os, "killpg") and hasattr(signal, "SIGKILL")):
+        message = "Preflight requires POSIX process groups."
+        raise RuntimeError(message)
     process = await asyncio.create_subprocess_exec(
         *command,
         cwd=cwd,
