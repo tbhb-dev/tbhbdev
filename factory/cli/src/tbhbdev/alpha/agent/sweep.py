@@ -27,6 +27,7 @@ if TYPE_CHECKING:
 DISK_ALERT, END_RC, END_REASON = 90, 137, "process gone"
 MIN_AGE, _MIN_WORKTREE_PARTS, _MIRROR_PARTS = 2 * 3600, 4, 6
 RUN_FILES_RETENTION = 7 * 24 * 3600
+_CHECKOUT_DIRS = ("Code", ".worktrees")
 
 
 @dataclass(frozen=True)
@@ -230,12 +231,8 @@ class _Sweeper:
             try:
                 if self.dry_run:
                     live = res not in stopped and bazel_cache.server_alive(base)
-                    status = bazel_cache.owned_base(self.home, base)
-                    ok = (
-                        not live
-                        and status is not None
-                        and bazel_cache.old_enough(status)
-                    )
+                    st = bazel_cache.owned_base(self.home, base)
+                    ok = not live and st is not None and bazel_cache.old_enough(st)
                 else:
                     ok = bazel_cache.remove_unused_base(self.home, base)
                 if ok:
@@ -292,10 +289,7 @@ def _checkout_anchor(home: Path, runs_dir: Path, wt: Path) -> Path | None:
     for b in dict.fromkeys((home, home.resolve())):
         if wt.is_relative_to(b):
             p = wt.relative_to(b).parts
-            if len(p) >= _MIN_WORKTREE_PARTS and (p[0], p[-2]) == (
-                "Code",
-                ".worktrees",
-            ):
+            if len(p) >= _MIN_WORKTREE_PARTS and (p[0], p[-2]) == _CHECKOUT_DIRS:
                 return b
     for b in dict.fromkeys((runs_dir, runs_dir.resolve())):
         if wt.is_relative_to(b) and wt != b:
@@ -317,7 +311,7 @@ def _eligible_anchor(
 
 def _mirror_contains(anchor: Path, runs_dir: Path, wt: Path, head: str) -> bool:
     p = wt.relative_to(anchor).parts
-    if len(p) != _MIRROR_PARTS or (p[0], p[-2]) != ("Code", ".worktrees"):
+    if len(p) != _MIRROR_PARTS or (p[0], p[-2]) != _CHECKOUT_DIRS:
         return False
     mirrors = runs_dir.parent / "agent-mirrors"
     mirror = mirrors / p[1].lower() / p[2] / f"{p[3]}.git"
@@ -330,12 +324,10 @@ def _mirror_contains(anchor: Path, runs_dir: Path, wt: Path, head: str) -> bool:
     return False
 
 
-def _commit_on_remote(
-    anchor: Path, runs_dir: Path, name: str, wt: Path, head: str
-) -> bool:
-    if _mirror_contains(anchor, runs_dir, wt, head):
+def _commit_on_remote(anchor: Path, runs: Path, name: str, wt: Path, head: str) -> bool:
+    if _mirror_contains(anchor, runs, wt, head):
         return True
-    if (rec := runfiles.read_published_head(runs_dir, name)) is not None:
+    if (rec := runfiles.read_published_head(runs, name)) is not None:
         if head == rec:
             return True
         with suppress(subprocess.SubprocessError, OSError):
