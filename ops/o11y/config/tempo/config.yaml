@@ -52,6 +52,17 @@ overrides:
     metrics_generator:
       processors: ["span-metrics", "service-graphs"]
       generate_native_histograms: both
+      processor:
+        span_metrics:
+          # Bounded enums from the semconv registry. A dot in an attribute
+          # name becomes an underscore in the label name. Exemplars ride on
+          # the histograms through send_exemplars in the remote_write above.
+          dimensions:
+            - tbhb.loop.step
+            - tbhb.fault.type
+            - tbhb.run.role
+            - gen_ai.request.model
+            - cicd.pipeline.result
 
 usage_report:
   reporting_enabled: false
