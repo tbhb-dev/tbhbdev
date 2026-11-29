@@ -83,6 +83,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/alpha:command",
         "//factory/cli/src/tbhbdev/alpha/agent/bundle:stamp",
         "//factory/cli/src/tbhbdev/analytics:command",
+        "//factory/cli/src/tbhbdev/bazel:command",
         "//factory/cli/src/tbhbdev/session_archive:fetch",
     ],
 )

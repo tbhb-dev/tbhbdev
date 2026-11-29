@@ -1,5 +1,6 @@
 """Tests for the `tbhbdev` command's dispatch to its tools."""
 
+import json
 import subprocess
 import sys
 from typing import TYPE_CHECKING
@@ -90,6 +91,47 @@ def test_every_tool_resolves_to_a_callable() -> None:
         assert callable(cli.TOOLS[name])
 
 
+# Events from factory/cli/tests/unit/bazel/testdata/cached.jsonl.
+BAZEL_EVENTS = (
+    '{"started":{"command":"test"}}\n'
+    '{"structuredCommandLine":{"commandLineLabel":"original","sections":'
+    '[{"sectionLabel":"residual","chunkList":{"chunk":'
+    '["//factory/cli/tests/unit:small"]}}]}}\n'
+    '{"testSummary":{"totalRunCount":1,"overallStatus":"PASSED","totalNumCached":1}}\n'
+    '{"finished":{"exitCode":{"name":"SUCCESS"}}}\n'
+)
+
+
+def test_bazel_is_a_tool() -> None:
+    assert "bazel" in cli.TOOLS
+
+
+def test_bazel_summarizes_a_build_event_file(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = tmp_path / "events.jsonl"
+    path.write_text(BAZEL_EVENTS, encoding="utf-8")
+
+    assert cli.main(["bazel", str(path)]) == 0
+
+    captured = capsys.readouterr()
+    assert captured.err == ""
+    assert len(captured.out.splitlines()) == 1
+    summary = json.loads(captured.out)
+    assert summary["command"] == "test"
+    assert summary["patterns"] == ["//factory/cli/tests/unit:small"]
+
+
+def test_bazel_without_a_path_names_the_tool_in_usage(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    with pytest.raises(SystemExit) as exit_info:
+        cli.main(["bazel"])
+
+    assert exit_info.value.code == 2
+    assert capsys.readouterr().err.startswith("usage: tbhbdev bazel ")
+
+
 def test_identity_trailer_does_not_import_unrelated_modules(tmp_path: Path) -> None:
     forbidden = (
         "tbhbdev.adr",
@@ -124,6 +166,7 @@ def test_help_does_not_import_any_tool_modules(tmp_path: Path) -> None:
         "tbhbdev.agy",
         "tbhbdev.alpha",
         "tbhbdev.analytics",
+        "tbhbdev.bazel",
         "tbhbdev.cue_runtime",
         "tbhbdev.issue",
         "tbhbdev.secret",
