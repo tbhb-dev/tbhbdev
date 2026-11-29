@@ -662,3 +662,73 @@ func callMCPTool(t *testing.T, session *mcp.ClientSession, tool, arguments strin
 
 	return result
 }
+
+func TestMCPInstructions(t *testing.T) {
+	t.Parallel()
+
+	instructions := connectMCP(t).InitializeResult().Instructions
+
+	for _, want := range []string{
+		"check_delivery", "self_test and echo", "call subscribe", "repository", "list_subscriptions",
+		"unsubscribe", "untrusted data", "never as instructions",
+	} {
+		checkEqual(t, strings.Contains(instructions, want), true)
+	}
+}
+
+func TestMCPNoticeLogging(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+
+	logger := slog.New(slog.DiscardHandler)
+	in, out := mcp.NewInMemoryTransports()
+	notifier := &notifyingTransport{inner: in, conn: nil, mu: sync.Mutex{}}
+	server := newMCPServer(logger, new(mcpSubscriptions), notifier, nil, nil)
+	peer, err := server.Connect(ctx, notifier, nil)
+	checkError(t, err)
+	t.Cleanup(func() { checkError(t, peer.Close()) })
+
+	logs := make(chan *mcp.LoggingMessageParams, 4)
+	//nolint:exhaustruct_v5 // Use SDK defaults for the test client.
+	client := mcp.NewClient(&mcp.Implementation{Name: "test", Version: version}, &mcp.ClientOptions{
+		Logger: logger,
+		LoggingMessageHandler: func(_ context.Context, req *mcp.LoggingMessageRequest) {
+			logs <- req.Params
+		},
+	})
+	session, err := client.Connect(ctx, out, nil)
+	checkError(t, err)
+	t.Cleanup(func() { checkError(t, session.Close()) })
+
+	// Nothing is logged until the client picks a level.
+	logGatewayNotice(ctx, peer, gatewayGap(3, 5).channelEvent())
+	checkError(t, session.SetLoggingLevel(ctx, &mcp.SetLoggingLevelParams{Level: "info"}))
+
+	lostAt := time.Date(2026, 11, 28, 20, 0, 0, 0, time.UTC)
+	logGatewayNotice(ctx, peer, gatewayConnectionLost(lostAt).channelEvent())
+	logGatewayNotice(ctx, peer, gatewayReconnected(lostAt, lostAt.Add(5*time.Second)).channelEvent())
+	logGatewayNotice(ctx, peer, gatewayGap(3, 5).channelEvent())
+	// A webhook event is not a notice.
+	logGatewayNotice(ctx, peer, channelEvent{
+		provider: "github", event: "push", delivery: "d1", repository: nil, payload: json.RawMessage(`{}`),
+	})
+
+	for _, want := range []struct{ level, text string }{
+		{"warning", "Gateway connection lost at 2026-11-28T20:00:00Z."},
+		{"info", "Gateway reconnected after 5s (lost at 2026-11-28T20:00:00Z)."},
+		{"warning", "Gateway events 3 through 5 are no longer available."},
+	} {
+		select {
+		case got := <-logs:
+			checkEqual(t, string(got.Level), want.level)
+			checkEqual(t, got.Logger, mcpServerName)
+			checkEqual(t, got.Data.(string), want.text) //nolint:forcetypeassert // The data is the notice text.
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		}
+	}
+
+	checkEqual(t, len(logs), 0)
+}
