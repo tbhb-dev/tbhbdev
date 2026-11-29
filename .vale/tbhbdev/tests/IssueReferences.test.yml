@@ -1,0 +1,12 @@
+---
+- name: flags bare issue and pull request references
+  rule: ../IssueReferences.yml
+  input: 'See #17 and (#42) for details.'
+  contains:
+    - "Qualify '#17'"
+    - "Qualify '#42'"
+
+- name: skips qualified references and Markdown links
+  rule: ../IssueReferences.yml
+  input: See tbhb-dev/vale-tbhb-dev#17 and [the pull request](https://github.com/tbhb-dev/vale-tbhb-dev/pull/42).
+  want: ''
