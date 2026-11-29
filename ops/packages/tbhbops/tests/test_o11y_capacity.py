@@ -519,3 +519,22 @@ class TestCapacitySeriesHaveOsUserLabel:
         ]
         promoted = limits["promote_otel_resource_attributes"].split(",")
         assert [name.strip() for name in promoted] == ["host.name", "os.user"]
+
+
+def test_capacity_projection_rules_provisioned() -> None:
+    group = next(g for g in RULES["groups"] if g["name"] == "agent-capacity-projection")
+    assert (group["folder"], group["interval"], group["orgId"]) == ("o11y", "3m", 1)
+    assert [r["uid"] for r in group["rules"]] == [
+        "ac-proj-reset-hours",
+        "ac-proj-full-3h",
+        "ac-proj-full-6h",
+        "ac-projection-6h",
+    ]
+    assert [r["record"]["metric"] for r in group["rules"][:3]] == [
+        "agent_capacity:window_hours_to_reset",
+        "agent_capacity:window_projected_hours_to_full:3h",
+        "agent_capacity:window_projected_hours_to_full:6h",
+    ]
+    records = [r["record"] for r in group["rules"][:3]]
+    assert [rec["targetDatasourceUid"] for rec in records] == ["mimir"] * 3
+    assert all("target_datasource_uid" not in rec for rec in records)
