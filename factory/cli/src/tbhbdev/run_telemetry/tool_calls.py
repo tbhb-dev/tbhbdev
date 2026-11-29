@@ -33,9 +33,7 @@ def _head(command: str) -> str:
         words = command.split()
     while words and _ENV_ASSIGNMENT.match(words[0]):
         words.pop(0)
-    if not words:
-        return ""
-    program = PurePath(words[0]).name
+    program = PurePath(*words[:1]).name  # "" when no word is left
     if (
         program in _SUBCOMMAND_PROGRAMS
         and len(words) > 1
