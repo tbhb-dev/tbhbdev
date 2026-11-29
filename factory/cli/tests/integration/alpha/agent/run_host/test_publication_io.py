@@ -505,15 +505,18 @@ def test_require_commit_finds_the_pushed_tip_below_a_local_stack(
     head = run.files.path("head")
     assert head.read_text().strip() == stacked
 
-    contains = Mock(side_effect=lambda _run, tip: landed if tip == pushed else False)
+    def contains(_run: state.Run, tip: str) -> bool | None:
+        return landed if tip == pushed else False
+
+    lookup = Mock(side_effect=contains)
     replay = Mock(return_value=None)
-    monkeypatch.setattr(host_publication, "origin_contains", contains)
+    monkeypatch.setattr(host_publication, "origin_contains", lookup)
     monkeypatch.setattr(host_publication, "require_pull_request", constant(0))
     monkeypatch.setattr(host_republish, "republish", replay)
 
     assert host_publication.require_commit(run, prepared, 0) == (0 if landed else 9)
     assert head.read_text().strip() == (pushed if landed else stacked)
-    assert contains.call_args_list == [call(run, stacked), call(run, pushed)]
+    assert lookup.call_args_list == [call(run, stacked), call(run, pushed)]
     assert replay.call_count == int(landed is False)
     if landed is None:
         assert "push failed: cannot verify topic on origin" in (
