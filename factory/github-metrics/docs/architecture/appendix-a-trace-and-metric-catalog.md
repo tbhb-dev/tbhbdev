@@ -122,7 +122,7 @@ For the main status gauge, the receiver keeps the value in memory and updates it
 | --- | --- | --- |
 | `github.main.red` | None | `1` when the latest `conclusion` check on the default branch failed or timed out, `0` otherwise, keyed by `repository` |
 
-The receiver keeps each recorded queue entry in the store until an export that included it succeeds. The entry's milestone claims belong to it. A restart replays the entry and records it, because the store tied each claim to the entry's queue number. Once the export removes the entry, its claims block any later duplicate. The `github_metrics.queue.unexported` gauge reports the count of entries that wait for that export.
+The receiver keeps each recorded queue entry in the store until an export that included it succeeds. The `github_metrics.queue.unexported` gauge reports the count of entries that wait for that export.
 
 After a receiver restart, a repository needs its first main `conclusion` check before it appears again.
 
@@ -200,7 +200,7 @@ A Grafana dashboard then shows the rule outputs, the open PR count and oldest op
 
 Metrics leave through the SDK's periodic reader every 60 seconds with cumulative aggregation, which keeps running totals in memory instead of a queue of observations. A crash or restart loses every observation recorded since the last export the collector accepted. When exports succeed, a crash or restart loses at most 60 seconds of observations. During a collector outage, though, the loss covers the whole outage, with no time bound.
 
-Memory use doesn't grow during an outage, because cumulative state keeps one total per attribute set, capped at 25,950 series. Without an endpoint, lost observations stay lost, since the worker already committed their milestones and won't record them a second time. With an endpoint, the worker keeps an entry queued until an export that included it succeeds. The store ties each claim to the entry's queue number, and a restart records the entry again. Backends see a counter reset.
+Memory use doesn't grow during an outage, because cumulative state keeps one total per attribute set, capped at 25,950 series. Lost observations stay lost, since the worker already committed their milestones and won't record them a second time. Backends see a counter reset.
 
 ### Store loss and restore
 

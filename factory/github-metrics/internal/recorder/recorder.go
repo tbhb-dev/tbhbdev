@@ -268,7 +268,7 @@ func (r *Recorder) RecordClosed(ctx context.Context, closed ClosedPR) (Outcome, 
 	repo := attribute.String("repository", closed.Repository)
 
 	if closed.Merged && !closed.MergedAt.IsZero() {
-		out.Merged, err = r.milestone(ctx, closed, milestoneMerged, closed.MergedAt, func() {
+		out.Merged, err = r.milestone(closed, milestoneMerged, closed.MergedAt, func() {
 			r.merges.Add(ctx, 0, metric.WithAttributes(repo))
 			r.merges.Add(ctx, 1, metric.WithAttributes(repo))
 		})
@@ -278,8 +278,12 @@ func (r *Recorder) RecordClosed(ctx context.Context, closed ClosedPR) (Outcome, 
 	}
 
 	if !closed.EndedAt.IsZero() && !closed.CreatedAt.IsZero() {
-		out.Ended, err = r.milestone(ctx, closed, milestoneEnded, closed.EndedAt,
-			func() { r.recordCycleTime(ctx, repo, closed) })
+		out.Ended, err = r.milestone(
+			closed,
+			milestoneEnded,
+			closed.EndedAt,
+			func() { r.recordCycleTime(ctx, repo, closed) },
+		)
 	}
 
 	return out, err
@@ -423,7 +427,7 @@ func (r *Recorder) recordJob(
 		return nil //nolint:nilerr // Invalid job data may leave the queue.
 	}
 
-	claimed, err := r.claim(ctx, strconv.FormatInt(job.ID, 10)+"\x00ci_job")
+	claimed, err := r.ledger.ClaimMilestone(strconv.FormatInt(job.ID, 10) + "\x00ci_job")
 	if err != nil {
 		return fmt.Errorf("claim ci job milestone: %w", err)
 	}
@@ -586,7 +590,6 @@ func parseTime(text string) time.Time {
 // milestone applies the eligibility rule to one milestone time, claims it, and
 // calls record only after a true claim.
 func (r *Recorder) milestone(
-	ctx context.Context,
 	closed ClosedPR,
 	name string,
 	when time.Time,
@@ -601,7 +604,7 @@ func (r *Recorder) milestone(
 		return ResultPreFloor, nil
 	}
 
-	claimed, err := r.claim(ctx, closed.NodeID+"\x00"+name)
+	claimed, err := r.ledger.ClaimMilestone(closed.NodeID + "\x00" + name)
 	if err != nil {
 		return "", fmt.Errorf("claim %s milestone: %w", name, err)
 	}

@@ -57,7 +57,7 @@ deps:
     mayDependOn: [budget, ghclient, reconcile, recorder]
     canUse: [otel]
   recorder:
-    mayDependOn: [recorder, review, store]
+    mayDependOn: [recorder, review]
     canUse: [otel]
   review:
     mayDependOn: [review]

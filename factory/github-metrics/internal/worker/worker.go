@@ -217,9 +217,7 @@ func (w *Worker) holdEntry(seq uint64) bool {
 }
 
 func (w *Worker) record(ctx context.Context, entry store.Entry) bool {
-	// The claims that recording makes belong to this entry, so a replay of it
-	// after a crash before export records again.
-	err := w.recorder.Record(store.WithOwner(ctx, entry.Seq), entry.Event, entry.Body)
+	err := w.recorder.Record(ctx, entry.Event, entry.Body)
 	if err == nil {
 		return true
 	}
