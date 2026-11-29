@@ -20,6 +20,7 @@
     - agent_account
     - agent_reconverge
     - codex_cli
+    - cue_cli
     - claude_code
     - role: agy_cli
       vars:
