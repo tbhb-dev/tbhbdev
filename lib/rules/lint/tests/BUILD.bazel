@@ -137,9 +137,9 @@ pytest_test(
 )
 
 pytest_test(
-    name = "bazel_env_hook_test",
+    name = "worktree_env_hook_test",
     srcs = ["//:repo_files"],
-    args = ["lint/tests/test_bazel_env_hook.py"],
+    args = ["lint/tests/test_worktree_env_hook.py"],
     coverage = None,
     # Tech debt (AGENTS.md): validate the Bash hook fixture on Windows.
     target_compatible_with = select({

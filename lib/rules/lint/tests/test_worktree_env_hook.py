@@ -11,7 +11,7 @@ import yaml
 
 ROOT = Path(__file__).absolute().parents[2]
 BASELINE = ROOT / "repo/baseline"
-SOURCE = BASELINE / "files/.github/bazel-env-hook.sh"
+SOURCE = BASELINE / "files/.github/worktree-env-hook.sh"
 SHIM = ".bazel_env/bin/gitleaks"
 CONFIG = ".gitleaks.toml"
 LABEL = "//:bazel_env"
@@ -106,9 +106,9 @@ def test_hook_is_wired(config: Path) -> None:
     (entry,) = (
         entry
         for entry in manifest["file"]
-        if entry["source"] == "files/.github/bazel-env-hook.sh"
+        if entry["source"] == "files/.github/worktree-env-hook.sh"
     )
-    assert entry["path"] == ".github/bazel-env-hook.sh"
+    assert entry["path"] == ".github/worktree-env-hook.sh"
     assert entry["mode"] == "bytes"
     assert entry["visibility"] == "all"
     hooks = {
@@ -119,4 +119,4 @@ def test_hook_is_wired(config: Path) -> None:
     hook = hooks["bazel-env"]
     assert hook["always_run"]
     assert hook["pass_filenames"] is False
-    assert hook["entry"] == f"bash .github/bazel-env-hook.sh {SHIM} {CONFIG} {LABEL}"
+    assert hook["entry"] == f"bash .github/worktree-env-hook.sh {SHIM} {CONFIG} {LABEL}"
