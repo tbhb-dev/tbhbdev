@@ -158,7 +158,7 @@ def test_capacity_smoke_conditions(tmp_path: Path) -> None:
     )
 
 
-def prefer_fresh_checks(bucket: str) -> list[Document]:
+def prefer_fresh_checks(bucket: str, projection: float) -> list[Document]:
     window_labels = (
         '{agent_plan_vendor="openai",agent_plan_window="7d",'
         'agent_account="codex-primary"'
@@ -176,7 +176,7 @@ def prefer_fresh_checks(bucket: str) -> list[Document]:
             ],
         }
         for target, value in zip(
-            PANELS[110]["targets"], (0.82, 0.82, 86400, 0.82), strict=True
+            PANELS[110]["targets"], (0.82, 0.82, 86400, projection), strict=True
         )
     ]
     checks.extend(
@@ -192,7 +192,7 @@ def prefer_fresh_checks(bucket: str) -> list[Document]:
                         else ""
                     )
                     + "}",
-                    "value": 0.82,
+                    "value": projection if panel == 120 else 0.82,
                 }
             ],
         }
@@ -219,7 +219,8 @@ def prefer_fresh_checks(bucket: str) -> list[Document]:
 
 
 @pytest.mark.parametrize("bucket", ["", "weekly"])
-def test_capacity_prefer_fresh(tmp_path: Path, bucket: str) -> None:
+@pytest.mark.parametrize("same_host", [True, False], ids=["same-host", "other-host"])
+def test_capacity_prefer_fresh(tmp_path: Path, bucket: str, same_host: bool) -> None:
     rules = [translate(rule) for rule in GROUP["rules"]]
     tests = []
     for carried in (0.53, 0.95):
@@ -243,15 +244,21 @@ def test_capacity_prefer_fresh(tmp_path: Path, bucket: str) -> None:
                         **labels,
                         agent_capacity_source=source,
                         agent_capacity_freshness=freshness,
-                        host_name="fixture-a" if freshness == "fresh" else "fixture-b",
+                        host_name=(
+                            "fixture-a"
+                            if same_host or freshness == "fresh"
+                            else "fixture-b"
+                        ),
                     )
                 )
         tests.append(
             {
-                "name": f"fresh 0.82 beats newer carried {carried}",
+                "name": f"fresh 0.82 alongside newer carried {carried}",
                 "interval": "1m",
                 "input_series": inputs,
-                "promql_expr_test": prefer_fresh_checks(bucket),
+                "promql_expr_test": prefer_fresh_checks(
+                    bucket, 0.82 if same_host else carried
+                ),
                 "alert_rule_test": [
                     assertion(
                         rule,
