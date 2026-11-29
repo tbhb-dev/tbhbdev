@@ -10,6 +10,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -192,4 +193,55 @@ func TestMCPGatewayOutageAndReconnectNotice(t *testing.T) {
 	checkError(t, err)
 	checkEqual(t, duration > 0 && strings.Contains(reconnected.Text, view.LastOutage.Duration), true)
 	checkEqual(t, strings.Contains(reconnected.Text, view.LastOutage.Start), true)
+}
+
+func TestMCPCheckDeliveryStatusMissingSettings(t *testing.T) {
+	t.Setenv(gatewayURLEnv, "")
+
+	setMCPStateKeys(t, [3]string{})
+
+	tokenFile := filepath.Join(t.TempDir(), "token")
+	checkError(t, os.WriteFile(tokenFile, []byte(readFixture+"\n"), 0o600))
+
+	emptyFile := filepath.Join(t.TempDir(), "empty")
+	checkError(t, os.WriteFile(emptyFile, []byte(" \n"), 0o600))
+
+	for _, test := range []struct{ name, url, token, file, reason string }{
+		{"endpoint", "", mcpFixture, "", "EVENT_GATEWAY_URL is not set."},
+		{"endpoint with file", "", "", tokenFile, "EVENT_GATEWAY_URL is not set."},
+		{
+			"token", insecureGatewayURL, "", "",
+			"Neither EVENT_GATEWAY_TOKEN nor EVENT_GATEWAY_TOKEN_FILE is set.",
+		},
+		{
+			"file", insecureGatewayURL, "", filepath.Join(t.TempDir(), "missing"),
+			"EVENT_GATEWAY_TOKEN_FILE cannot be read or is empty.",
+		},
+		{
+			"empty file", insecureGatewayURL, "", emptyFile,
+			"EVENT_GATEWAY_TOKEN_FILE cannot be read or is empty.",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Setenv(gatewayURLEnv, test.url)
+			t.Setenv(gatewayTokenEnv, test.token)
+			t.Setenv(gatewayTokenFileEnv, test.file)
+
+			ctx, cancel := context.WithTimeout(t.Context(), mcpTestTimeout)
+			defer cancel()
+
+			session, notifications := startServedMCPClient(t)
+			notice := waitChannelNotice(ctx, t, notifications)
+			checkEqual(t, notice.Level, channelWarning)
+			checkEqual(t, notice.Text, "Gateway is not configured. "+test.reason)
+
+			// Only the check_delivery self-test events may follow the one notice.
+			view, raw := callDeliveryStatus(t, session)
+			checkEqual(t, len(notifications), 2)
+			checkEqual(t, view.ConnectionState, gatewayStateNotConfigured)
+			checkEqual(t, view.Reason, test.reason)
+			checkEqual(t, strings.Contains(raw+notice.Text, mcpFixture), false)
+			checkEqual(t, strings.Contains(raw+notice.Text, readFixture), false)
+		})
+	}
 }
