@@ -16,6 +16,10 @@ filegroup(
 filegroup(
     name = "o11y_fixtures",
     srcs = glob(["o11y/**"]),
+    visibility = [
+        "//lib/telemetry/tests/unit:__pkg__",
+        "//ops/packages:__subpackages__",
+    ],
 )
 
 py_test(
