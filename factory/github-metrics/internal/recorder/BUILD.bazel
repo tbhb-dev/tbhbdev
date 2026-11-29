@@ -40,6 +40,7 @@ go_test(
     deps = [
         "//factory/github-metrics/internal/review",
         "//factory/github-metrics/internal/store",
+        "@io_opentelemetry_go_otel//attribute",
         "@io_opentelemetry_go_otel_sdk_metric//:metric",
         "@io_opentelemetry_go_otel_sdk_metric//metricdata",
     ],

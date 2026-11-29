@@ -19,6 +19,18 @@ const checkRunMaxAge = 14 * 24 * time.Hour
 
 const statusInProgress = "in_progress"
 
+//nolint:tagliatelle // GitHub uses these field names.
+type checkRun struct {
+	Name       string `json:"name"`
+	Conclusion string `json:"conclusion"`
+	Status     string `json:"status"`
+	StartedAt  string `json:"started_at"`
+	CheckSuite struct {
+		HeadBranch string `json:"head_branch"`
+	} `json:"check_suite"`
+	ID int64 `json:"id"`
+}
+
 // runKey names the series of one check: its repository and check name.
 type runKey struct{ repository, name string }
 

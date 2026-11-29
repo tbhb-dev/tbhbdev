@@ -86,17 +86,6 @@ type Recorder struct {
 	checks                               checkAges
 }
 
-type checkRun struct {
-	Name       string `json:"name"`
-	Conclusion string `json:"conclusion"`
-	Status     string `json:"status"`
-	StartedAt  string `json:"started_at"` //nolint:tagliatelle // GitHub uses this field name.
-	CheckSuite struct {
-		HeadBranch string `json:"head_branch"` //nolint:tagliatelle // GitHub uses this field name.
-	} `json:"check_suite"` //nolint:tagliatelle // GitHub uses this field name.
-	ID int64 `json:"id"`
-}
-
 type workflowJob struct {
 	CreatedAt    string   `json:"created_at"` //nolint:tagliatelle // GitHub uses this field name.
 	Labels       []string `json:"labels"`
