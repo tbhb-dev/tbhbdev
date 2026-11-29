@@ -31,6 +31,32 @@ matches_tag() {
   regex=${regex%%\'*}
   [[ "[$1]" =~ $regex ]]
 }
+query_candidates() {
+  if [[ $FAKE_QUERY == near_manual && ${!#} != *'attr(tags,'* && ${!#} != *//go:near_manual_test* ]]; then
+    echo //go:near_manual_test
+  fi
+  if [[ $FAKE_QUERY == suite ]]; then
+    suite=$(git show HEAD:lib/rules/diagrams/d2/BUILD.bazel)
+    if [[ $suite == *':not_test'* && $2 == --strict_test_suite ]]; then
+      echo 'ERROR: suite member does not refer to a test or test_suite rule' >&2
+      return 6
+    fi
+    if [[ $suite == *':manual_test'* ]]; then
+      echo @tbhb_rules_d2//private:manual_test
+    fi
+    return 0
+  fi
+  if [[ $FAKE_QUERY != only_new ]]; then
+    printf '%s\n' //go:{cmd,manual}_test @tbhb_rules_d2//private:inputs_test \
+      @tbhb_rules_structurizr//private:{d2,manual}_test //diagrams:integration_test
+  fi
+  if [[ -z $batch || ( $FAKE_QUERY != added && $FAKE_QUERY != only_new ) ]]; then
+    echo //go:lib_test
+  fi
+  if [[ $FAKE == cli_leaf && ${!#} != *'except set(//factory/cli:mutmut_test)'* ]]; then
+    echo //factory/cli:mutmut_test
+  fi
+}
 for name in GITHUB_OUTPUT GITHUB_STEP_SUMMARY GITHUB_ENV GITHUB_PATH GITHUB_STATE; do
   [[ -z ${!name+set} ]] || echo "$name" >>"$ENV_LOG"
 done
@@ -61,27 +87,11 @@ if [[ ${0##*/} == bazelisk ]]; then
       fi
       exit 0
     fi
-    if [[ $FAKE_QUERY == near_manual && ${!#} != *'attr(tags,'* && ${!#} != *//go:near_manual_test* ]]; then
-      echo //go:near_manual_test
-    fi
-    if [[ $FAKE_QUERY == suite ]]; then
-      suite=$(git show HEAD:lib/rules/diagrams/d2/BUILD.bazel)
-      if [[ $suite == *':not_test'* && $2 == --strict_test_suite ]]; then
-        echo 'ERROR: suite member does not refer to a test or test_suite rule' >&2
-        exit 6
-      fi
-      if [[ $suite == *':manual_test'* ]]; then
-        echo @tbhb_rules_d2//private:manual_test
-      fi
-      exit 0
-    fi
-    candidates=$(printf '%s\n' //go:{cmd,lib,manual}_test @tbhb_rules_d2//private:inputs_test \
-      @tbhb_rules_structurizr//private:{d2,manual}_test //diagrams:integration_test)
-    # The base lacks //go:lib_test, as when the change adds that test target.
-    [[ $FAKE_QUERY != added || -z $batch ]] || candidates=$(grep -vx //go:lib_test <<<"$candidates")
-    echo "$candidates"
-    if [[ $FAKE == cli_leaf && ${!#} != *'except set(//factory/cli:mutmut_test)'* ]]; then
-      echo //factory/cli:mutmut_test
+    if [[ -n $batch ]]; then
+      query_candidates "$@" >"$BASE_CANDIDATES" || exit $?
+      cat "$BASE_CANDIDATES"
+    else
+      query_candidates "$@"
     fi
     exit
   fi
@@ -98,6 +108,16 @@ if [[ ${0##*/} == bazelisk ]]; then
   exit
 fi
 printf '%s\n' "$@" >"$ARGS_LOG"
+if [[ " $* " == *' -before-query-error-behavior=fatal '* ]]; then
+  args=("$@")
+  for ((i = 1; i < $#; i++)); do
+    [[ ${args[i-1]} == -targets ]] || continue
+    requested=$(jq -rn --arg targets "${args[i]}" '$targets | scan("\"[^\"]+\"") | fromjson') || exit 1
+    while IFS= read -r label; do
+      [[ -z $label ]] || grep -qxF -- "$label" "$BASE_CANDIDATES" || exit 6
+    done <<<"$requested"
+  done
+fi
 straggle() { (sleep 2 && git checkout -q "$1" && : >"$CHILD_MARK") </dev/null >/dev/null 2>&1 & }
 case $FAKE in
   two)
@@ -120,6 +140,7 @@ case $FAKE in
       '@@tbhb_rules_structurizr+//private:d2_test' //diagrams:integration_test ;;
   rules_tagged) echo '@@tbhb_rules_structurizr+//private:manual_test' ;;
   space) printf '//a:with space\n//b:t\n' ;;
+  cmd) echo //go:cmd_test ;;
   none) ;;
   dispatch)
     for source in lib cmd; do
@@ -147,6 +168,7 @@ export PATH="$scratch/bin:$PATH" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM
 export GIT_CEILING_DIRECTORIES=$scratch GIT_CONFIG_COUNT=1
 export GIT_CONFIG_KEY_0=protocol.file.allow GIT_CONFIG_VALUE_0=always
 export RUNNER_TEMP=$scratch/tmp ARGS_LOG=$scratch/args ENV_LOG=$scratch/env TD=$scratch/fake-td
+export BASE_CANDIDATES=$scratch/base-candidates
 export QUERY_LOG=$scratch/query CQUERY_LOG=$scratch/cquery CHILD_MARK=$scratch/child-ran
 export QUERY='' FAKE_QUERY='' FAKE_CQUERY='' BAZEL_OPTS='--config=ci --keep_going'
 export GITHUB_OUTPUT=$scratch/output GITHUB_STEP_SUMMARY=$scratch/summary
@@ -288,6 +310,7 @@ BASE_SHA=$starlark_base FAKE=none run 'root .bzl formatting edit' pull_request "
 git config --unset diff.relative
 BASE_SHA=$starlark_base FAKE_QUERY=empty run 'empty candidate query' pull_request "$starlark_head" false 2
 [[ $targets == $'//:buildifier_test\n//:gazelle_test' ]] || fail 'empty candidate query: missing workspace checks'
+[[ $reason == 'no candidate tests in common between base and head' ]] || fail 'empty candidate query: wrong reason'
 BASE_SHA=$starlark_base FAKE_WORKSPACE=empty run 'workspace checks not found' pull_request "$starlark_head"
 [[ $reason == 'the query of workspace checks failed with exit status 1' ]] || fail 'workspace checks not found: wrong reason'
 
@@ -338,6 +361,15 @@ grep -Fq -- 'except set(@tbhb_rules//tools:mutmut_test @tbhb_rules_go//tests/sel
 FAKE_QUERY=added FAKE=none run 'added test target' pull_request "$docs_head" false 2
 [[ $targets == $'//:gazelle_test\n//go:lib_test' ]] || fail 'added test target: wrong targets'
 [[ $reason == target-determinator* ]] || fail 'added test target: wrong reason'
+FAKE_QUERY=added FAKE=cmd run 'new and affected existing tests' pull_request "$docs_head" false 3
+[[ $targets == $'//:gazelle_test\n//go:cmd_test\n//go:lib_test' ]] || fail 'new and affected existing tests: wrong targets'
+! grep -Fq '"//go:lib_test"' "$ARGS_LOG" || fail 'target-determinator received the new test'
+rm -f "$ARGS_LOG"
+FAKE_QUERY=only_new FAKE=none run 'only a new test candidate' pull_request "$docs_head" false 2
+[[ $targets == $'//:gazelle_test\n//go:lib_test' ]] || fail 'only a new test candidate: wrong targets'
+[[ $reason == 'no candidate tests in common between base and head' ]] || fail 'only a new test candidate: wrong reason'
+[[ ! -e $ARGS_LOG ]] || fail 'target-determinator ran without shared candidates'
+grep -Fq '"//go:lib_test"' "$CQUERY_LOG" || fail 'cquery missed the new test'
 FAKE_QUERY=fail run 'candidate query failure' pull_request "$docs_head"
 [[ $reason == *'candidate tests failed with exit status 6' ]] || fail 'candidate query failure: status missing'
 
