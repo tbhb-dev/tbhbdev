@@ -47,17 +47,19 @@ type tokenCache struct {
 }
 
 type installationToken struct {
-	ExpiresAt time.Time `json:"expires_at"` //nolint:tagliatelle // GitHub names this field expires_at.
-	Token     string    `json:"token"`
+	ExpiresAt time.Time
+	Token     string
 }
 
 func (installationToken) String() string       { return redacted }
 func (installationToken) GoString() string     { return redacted }
 func (installationToken) LogValue() slog.Value { return slog.StringValue(redacted) }
 
+type keyError string
+
+func (e keyError) Error() string { return string(e) }
+
 // NewClient loads the RSA private key from disk once.
-//
-//nolint:err113 // Key diagnostics report the configured path and discard parser and system details.
 func NewClient(options Options) (*Client, error) {
 	data, err := os.ReadFile(options.KeyFile)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -65,12 +67,12 @@ func NewClient(options Options) (*Client, error) {
 	}
 
 	if err != nil {
-		return nil, fmt.Errorf("read GitHub App key %s", options.KeyFile)
+		return nil, keyError("read GitHub App key " + options.KeyFile)
 	}
 
 	key := parseKey(data)
 	if key == nil {
-		return nil, fmt.Errorf("parse GitHub App RSA key %s", options.KeyFile)
+		return nil, keyError("parse GitHub App RSA key " + options.KeyFile)
 	}
 
 	if options.Now == nil {
@@ -107,17 +109,19 @@ func parseKey(data []byte) *rsa.PrivateKey {
 
 	switch block.Type {
 	case "RSA PRIVATE KEY":
-		//nolint:errcheck // The parser returns a nil key on failure, and the error may include key details.
-		key, _ := x509.ParsePKCS1PrivateKey(block.Bytes)
-
-		return key
+		key, err := x509.ParsePKCS1PrivateKey(block.Bytes)
+		if err == nil {
+			return key
+		}
 	case "PRIVATE KEY":
-		//nolint:errcheck // A failed parse or a non-RSA key produces a nil RSA key below.
-		key, _ := x509.ParsePKCS8PrivateKey(block.Bytes)
-		//nolint:errcheck // A non-RSA key is rejected by returning nil.
-		rsaKey, _ := key.(*rsa.PrivateKey)
+		key, err := x509.ParsePKCS8PrivateKey(block.Bytes)
+		if err != nil {
+			return nil
+		}
 
-		return rsaKey
+		if rsaKey, ok := key.(*rsa.PrivateKey); ok {
+			return rsaKey
+		}
 	}
 
 	return nil

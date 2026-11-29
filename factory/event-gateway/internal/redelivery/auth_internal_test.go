@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// cspell:ignore testpackage
-
-package redelivery //nolint:testpackage // Exercise redaction and signer failures through private state.
+package redelivery
 
 import (
 	"bytes"
