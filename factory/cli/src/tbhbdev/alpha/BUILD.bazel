@@ -18,30 +18,8 @@ cli_py_library(
 )
 
 cli_py_library(
-    name = "opened",
-    srcs = ["opened.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        "//factory/cli/src/tbhbdev/identity:attribution",
-        "//factory/cli/src/tbhbdev/identity:models",
-        "//factory/cli/src/tbhbdev/identity:records",
-        "//factory/cli/src/tbhbdev/identity:sessions",
-        "//factory/cli/src/tbhbdev/identity:storage",
-        "//factory/cli/src/tbhbdev/identity/antigravity:session",
-    ],
-)
-
-cli_py_library(
     name = "pr_loop_behind",
     srcs = ["pr_loop_behind.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-)
-
-cli_py_library(
-    name = "pr_loop_decide",
-    srcs = ["pr_loop_decide.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
 )
@@ -59,7 +37,6 @@ cli_py_library(
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        ":preflight_gate",
         "//factory/cli/src/tbhbdev:userconfig",
         "//factory/cli/src/tbhbdev/alpha/agent:settings",
         "//factory/cli/src/tbhbdev/alpha/agent:signing_keys",
@@ -68,27 +45,10 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/guard:payload",
         "//factory/cli/src/tbhbdev/guard:push_rules",
         "//factory/cli/src/tbhbdev/identity/commit:policy",
+        "//factory/cli/src/tbhbdev/pull_request:preflight_gate",
         "//factory/cli/src/tbhbdev/repo:location",
         "//factory/cli/src/tbhbdev/run_telemetry:refusals",
     ],
-)
-
-cli_py_library(
-    name = "preflight_gate",
-    srcs = ["preflight_gate.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        "//factory/cli/src/tbhbdev/alpha/agent:runfiles",
-        "//factory/cli/src/tbhbdev/repo:location",
-    ],
-)
-
-cli_py_library(
-    name = "process",
-    srcs = ["process.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
 )
 
 cli_py_library(

@@ -1,6 +1,6 @@
 """Render the PR loop's instructions for one review run."""
 
-from tbhbdev.alpha.pr_loop_decide import MAX_ROUNDS
+from tbhbdev.merge.loop_decide import MAX_ROUNDS
 
 NO_TESTS = (
     "Judge the change by reading the diff and the code. Run no tests, no linters, no "

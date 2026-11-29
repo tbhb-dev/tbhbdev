@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from tbhbdev.alpha import process
+from tbhbdev.identity import process
 
 if TYPE_CHECKING:
     import ctypes

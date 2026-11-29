@@ -33,7 +33,6 @@ from textwrap import indent
 from typing import TYPE_CHECKING
 
 from tbhbdev import issue_import, userconfig
-from tbhbdev.alpha import opened
 from tbhbdev.alpha.agent import settings as agent_settings
 from tbhbdev.content import issues as content
 from tbhbdev.identity import trailers as identity_trailers
@@ -43,6 +42,7 @@ from tbhbdev.pull_request import attribution as pr_attribution
 from tbhbdev.pull_request import description as pr_description
 from tbhbdev.pull_request import github as pr_github
 from tbhbdev.pull_request import metadata as pr_metadata
+from tbhbdev.pull_request import opened
 from tbhbdev.pull_request import repository as pr_repository
 from tbhbdev.pull_request import tools as pr_tools
 

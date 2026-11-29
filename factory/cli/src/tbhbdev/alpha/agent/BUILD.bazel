@@ -337,10 +337,10 @@ cli_py_library(
         ":runfiles",
         ":worktree_errors",
         "//factory/cli/src/tbhbdev/alpha:pre_push_guard",
-        "//factory/cli/src/tbhbdev/alpha:preflight_gate",
         "//factory/cli/src/tbhbdev/alpha/agent/bundle:home",
         "//factory/cli/src/tbhbdev/identity/commit:policy",
         "//factory/cli/src/tbhbdev/install:scripts",
+        "//factory/cli/src/tbhbdev/pull_request:preflight_gate",
         "//factory/cli/src/tbhbdev/repo:location",
     ],
 )

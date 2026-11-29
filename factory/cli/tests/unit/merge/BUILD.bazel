@@ -254,3 +254,15 @@ cli_py_library(
         "@cli_pip//pytest",
     ],
 )
+
+cli_py_test(
+    name = "test_loop_decide",
+    srcs = ["test_loop_decide.py"],
+    imports = ["../.."],
+    deps = [
+        ":conftest",
+        "//factory/cli/src/tbhbdev/merge:loop_decide",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
