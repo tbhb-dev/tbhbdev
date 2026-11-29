@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import dataclasses
 import subprocess
+from contextlib import ExitStack
 from pathlib import Path
 from unittest.mock import ANY, Mock, call
 
 import httpx2
 import pytest
 from agent_host_example import (
+    commit,
     constant,
     git,
     make_run,
@@ -433,3 +435,90 @@ def test_origin_contains_recorded_commit(
         lookup.assert_called_once_with(run, f"compare/{commit}...{tip}?per_page=1")
     else:
         lookup.assert_not_called()
+
+
+@pytest.mark.parametrize("landed", [True, False])
+def test_require_commit_checks_the_commit_the_run_pushed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, landed: bool
+) -> None:
+    run = make_run(tmp_path, expect_commit=True)
+    _, clone = repository(tmp_path / "repo")
+    git(clone, "switch", "-c", "agent/example")
+    base = git(clone, "rev-parse", "HEAD").strip()
+    run.files.write("base", base)
+    (clone / "tracked").write_text("build\n")
+    built = commit(clone, "build").strip()
+    run.files.write("head", built)
+    git(clone, "reset", "--hard", base)
+    (clone / "tracked").write_text("fix\n")
+    pushed = commit(clone, "fix").strip()
+    prepared = preparation(run)
+    prepared = dataclasses.replace(
+        prepared, paths=dataclasses.replace(prepared.paths, worktree=str(clone))
+    )
+
+    def contains(_run: state.Run, commit: str) -> bool:
+        return landed and commit == pushed
+
+    monkeypatch.setattr(host_publication, "origin_contains", contains)
+    monkeypatch.setattr(
+        host_publication, "require_pull_request", constant(0), raising=True
+    )
+
+    assert host_publication.require_commit(run, prepared, 0) == (0 if landed else 9)
+    assert run.files.path("head").read_text().strip() == (pushed if landed else built)
+
+
+@pytest.mark.parametrize("landed", [True, False, None])
+def test_require_commit_finds_the_pushed_tip_below_a_local_stack(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, landed: bool | None
+) -> None:
+    run = make_run(
+        tmp_path,
+        expect_commit=True,
+        start_ref="refs/heads/topic",
+        fetch_refs=["refs/heads/topic"],
+    )
+    _, clone = repository(tmp_path / "repo")
+    git(clone, "switch", "-c", "agent/example")
+    git(clone, "branch", "topic")
+    git(clone, "push", "origin", "topic")
+    prepared = preparation(run)
+    prepared = dataclasses.replace(
+        prepared, paths=dataclasses.replace(prepared.paths, worktree=str(clone))
+    )
+
+    def harness(*_args: object) -> int:
+        git(clone, "switch", "topic")
+        (clone / "tracked").write_text("fix\n")
+        commit(clone, "fix")
+        git(clone, "push", "origin", "topic")
+        git(clone, "switch", "-c", "stacked")
+        (clone / "tracked").write_text("stacked\n")
+        commit(clone, "stacked")
+        return 0
+
+    with ExitStack() as stack:
+        assert PUSH_RUN(run, prepared, stack, harness) == 0
+    pushed = git(clone, "rev-parse", "topic")
+    stacked = git(clone, "rev-parse", "stacked")
+    head = run.files.path("head")
+    assert head.read_text().strip() == stacked
+
+    def contains(_run: state.Run, tip: str) -> bool | None:
+        return landed if tip == pushed else False
+
+    lookup = Mock(side_effect=contains)
+    replay = Mock(return_value=None)
+    monkeypatch.setattr(host_publication, "origin_contains", lookup)
+    monkeypatch.setattr(host_publication, "require_pull_request", constant(0))
+    monkeypatch.setattr(host_republish, "republish", replay)
+
+    assert host_publication.require_commit(run, prepared, 0) == (0 if landed else 9)
+    assert head.read_text().strip() == (pushed if landed else stacked)
+    assert lookup.call_args_list == [call(run, stacked), call(run, pushed)]
+    assert replay.call_count == int(landed is False)
+    if landed is None:
+        assert "push failed: cannot verify topic on origin" in (
+            run.files.path("log").read_text().splitlines()
+        )
