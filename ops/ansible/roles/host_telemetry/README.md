@@ -41,7 +41,7 @@ Replace `RUN_NAME` with the run's name.
 
 ## Check a run's log
 
-Alloy sends every line of each run log under `host_telemetry_run_log_dir` as service `tbhbdev-run-log`. The run name rides along as structured metadata (`run`) and adds no label:
+Alloy sends every line of each run log under `host_telemetry_run_log_dir` as service `tbhbdev-run-log`. Alloy attaches the run name as structured metadata (`run`) and doesn't add a label:
 
 ```text
 {service_name="tbhbdev-run-log"} |= "remote cache" | run = "RUN_NAME"
