@@ -2,6 +2,7 @@
 
 import json
 import time
+from contextlib import suppress
 from typing import TYPE_CHECKING
 
 import httpx2
@@ -16,7 +17,6 @@ if TYPE_CHECKING:
 _SERVICE_NAME = "tbhbdev-run-host"
 _SEND_TIMEOUT_SECONDS = 0.25
 _EXPORT_FAILURE_LOG = "run record telemetry export failed\n"
-FAILURES = (httpx2.HTTPError, OSError)
 
 
 def _string_attr(key: str, value: str) -> dict[str, object]:
@@ -67,12 +67,7 @@ def _payload(resource: Mapping[str, str], entry: dict[str, object]) -> bytes:
     return json.dumps(body).encode()
 
 
-def send(endpoint: str, resource: Mapping[str, str], entry: dict[str, object]) -> None:
-    """Post ENTRY to ENDPOINT without a run; RESOURCE names its host, account, run.
-
-    Raises:
-        FAILURES: The collector is unreachable, slow, or refuses the record.
-    """
+def _send(endpoint: str, resource: Mapping[str, str], entry: dict[str, object]) -> None:
     response = httpx2.post(
         f"{endpoint.removesuffix('/')}/v1/logs",
         content=_payload(resource, entry),
@@ -95,6 +90,23 @@ def append(run: Run, entry: dict[str, object]) -> None:
         "tbhb.run.id": run.files.name,
     }
     try:
-        send(endpoint, resource, entry)
-    except FAILURES:
+        _send(endpoint, resource, entry)
+    except httpx2.HTTPError, OSError:
         run.files.write("log", _EXPORT_FAILURE_LOG)
+
+
+def export_indexed(endpoint: str | None, entry: dict[str, object]) -> None:
+    """Export an index ENTRY that a run host did not write, if ENDPOINT is set.
+
+    The sweep has no run, so the entry's own host, account, and run name stand in.
+    A failed send is dropped: the entry is already in the local index.
+    """
+    if endpoint is None:
+        return
+    resource = {
+        "host.name": str(entry.get("host", "")),
+        "tbhb.account": str(entry.get("account", "")),
+        "tbhb.run.id": str(entry.get("run", "")),
+    }
+    with suppress(httpx2.HTTPError, OSError):
+        _send(endpoint, resource, entry)

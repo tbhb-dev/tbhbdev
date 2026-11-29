@@ -86,10 +86,9 @@ class _Sweeper:
         *,
         dry_run: bool,
         min_age_days: int = DEFAULT_BAZEL_BASE_MIN_AGE_DAYS,
-        endpoint: str | None = None,
     ) -> None:
         self.home, self.dry_run, self.min_age_days = home, dry_run, min_age_days
-        self.endpoint = endpoint
+        self.endpoint = settings.otel_endpoint()
         self.runs_dir = runfiles.state_home(home) / runfiles_names.DIRECTORY
         self.ended = self.servers = self.outputs = self.errors = 0
         self.live: list[Path | None] = []
@@ -118,19 +117,8 @@ class _Sweeper:
             end = {"state": "ended", "ended": now, "exit_code": rc}
             record = {**entry, **end, "end_reason": END_REASON}
             runfiles.append(self.runs_dir, record)
-            self._export(name, record)
+            record_export.export_indexed(self.endpoint, record)
         return now
-
-    def _export(self, name: str, record: dict[str, object]) -> None:
-        if self.endpoint is None:
-            return
-        resource = {
-            "host.name": str(record.get("host", "")),
-            "tbhb.account": str(record.get("account", "")),
-            "tbhb.run.id": name,
-        }
-        with suppress(*record_export.FAILURES):
-            record_export.send(self.endpoint, resource, record)
 
     def _inspect_one(self, name: str, entry: dict[str, object] | None) -> None:
         wt = _worktree(entry)
@@ -457,12 +445,7 @@ def main(argv: list[str], prog: str) -> int:
     except userconfig.ConfigError as exc:
         print(f"{prog}: {exc}", file=sys.stderr)
         return 1
-    s = _Sweeper(
-        home,
-        dry_run=args.dry_run,
-        min_age_days=min_age_days,
-        endpoint=settings.otel_endpoint(),
-    )
+    s = _Sweeper(home, dry_run=args.dry_run, min_age_days=min_age_days)
     s.inspect_runs()
     s.sweep_bazel()
     c = sweep_checkouts(

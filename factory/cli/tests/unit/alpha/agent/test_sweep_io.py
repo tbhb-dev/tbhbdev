@@ -129,36 +129,39 @@ def test_end_index_rewrites_the_exit_code(env: _Env, key: str) -> None:
     assert (env.r / "stale.exit_code").read_text() == "0\n"
 
 
-def _lost_run(env: _Env, sender: Mock) -> None:
+def _lost_run(env: _Env, post: Mock) -> None:
     env.mp.setattr(
         "tbhbdev.alpha.agent.settings.otel_endpoint", Mock(return_value="http://log")
     )
-    env.mp.setattr("tbhbdev.alpha.agent.run_host.record_export.send", sender)
+    env.mp.setattr(httpx2, "post", post)
     env.mk("lost")
 
 
 def test_lost_run_end_record_is_sent(env: _Env) -> None:
-    sender = Mock()
-    _lost_run(env, sender)
+    post = Mock()
+    _lost_run(env, post)
 
     rc, _, _ = env.run()
 
     assert rc == 0
-    sender.assert_called_once()
-    endpoint, resource, record = sender.call_args.args
-    assert endpoint == "http://log"
-    assert resource["tbhb.run.id"] == "lost"
-    assert (record["exit_code"], record["end_reason"]) == (137, "process gone")
-    assert runfiles.latest(env.r)["lost"] == record
+    post.assert_called_once()
+    assert post.call_args.args == ("http://log/v1/logs",)
+    [resource] = json.loads(post.call_args.kwargs["content"])["resourceLogs"]
+    [record] = resource["scopeLogs"][0]["logRecords"]
+    assert {"key": "process.exit.code", "value": {"intValue": "137"}} in record[
+        "attributes"
+    ]
+    body = json.loads(record["body"]["stringValue"])
+    assert (body["run"], body["end_reason"]) == ("lost", "process gone")
 
 
 def test_dry_run_sends_nothing(env: _Env) -> None:
-    sender = Mock()
-    _lost_run(env, sender)
+    post = Mock()
+    _lost_run(env, post)
 
     env.run("--dry-run")
 
-    sender.assert_not_called()
+    post.assert_not_called()
 
 
 @pytest.mark.parametrize("failure", [OSError("refused"), httpx2.ConnectError("down")])
