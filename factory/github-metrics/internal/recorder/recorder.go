@@ -174,17 +174,6 @@ func New(meter metric.Meter, ledger Ledger, log *slog.Logger) (*Recorder, error)
 	return &recorder, nil
 }
 
-// deliveryBody is the part of a delivery that every event shares.
-type deliveryBody struct {
-	headEvent
-
-	Repository struct {
-		FullName      string `json:"full_name"`      //nolint:tagliatelle // GitHub uses this field name.
-		DefaultBranch string `json:"default_branch"` //nolint:tagliatelle // GitHub uses this field name.
-	} `json:"repository"`
-	WorkflowJob json.RawMessage `json:"workflow_job"` //nolint:tagliatelle // GitHub uses this field name.
-}
-
 // Record counts a delivery or a drop before allowing its removal from the queue.
 func (r *Recorder) Record(ctx context.Context, event string, body []byte) error {
 	if event == "" {

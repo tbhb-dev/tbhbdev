@@ -5,6 +5,7 @@ package recorder
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -29,6 +30,17 @@ func longDurationBuckets() []float64 {
 		60, 300, 600, 900, 1800, 3600, 7200, 14400, 28800,
 		86400, 172800, 259200, 345600, 432000, 518400, 604800, 1209600, 2592000,
 	}
+}
+
+// deliveryBody is the part of a delivery that every event shares.
+type deliveryBody struct {
+	headEvent
+
+	Repository struct {
+		FullName      string `json:"full_name"`      //nolint:tagliatelle // GitHub uses this field name.
+		DefaultBranch string `json:"default_branch"` //nolint:tagliatelle // GitHub uses this field name.
+	} `json:"repository"`
+	WorkflowJob json.RawMessage `json:"workflow_job"` //nolint:tagliatelle // GitHub uses this field name.
 }
 
 // headEvent holds the fields of one delivery that time a head commit.
