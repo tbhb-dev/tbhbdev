@@ -19,15 +19,28 @@ if command -v cygpath >/dev/null 2>&1; then
 fi
 tool="$runfiles/@@TOOL@@"
 args=(lint --dot --config "$shared" '**')
-if ! command -v cygpath >/dev/null 2>&1; then
-  exec "$tool" "${args[@]}" --no-progress "$@"
-fi
 
-log=$(mktemp "$TEST_TMPDIR/cspell.XXXXXX")
+log=$(mktemp "${TEST_TMPDIR:-${TMPDIR:-/tmp}}/cspell.XXXXXX")
 status=0
 "$tool" "${args[@]}" --no-progress "$@" >"$log" 2>&1 || status=$?
 cat "$log"
-if grep -Eq 'Files checked: 0([,. ]|$)' "$log"; then
+
+# A new word is advisory: when every issue cspell found is an unknown word,
+# warn and pass. Any other issue, such as a forbidden word, still fails.
+if ((status == 1)); then
+  issues=$(grep -Ec ':[0-9]+:[0-9]+ - ' "$log" || true)
+  unknown=$(grep -Ec ':[0-9]+:[0-9]+ - Unknown word \(' "$log" || true)
+  if ((issues > 0 && issues == unknown)); then
+    noun=words
+    if ((unknown == 1)); then
+      noun=word
+    fi
+    echo "cspell: warning: $unknown unknown $noun found; advisory, not failing" >&2
+    status=0
+  fi
+fi
+
+if command -v cygpath >/dev/null 2>&1 && grep -Eq 'Files checked: 0([,. ]|$)' "$log"; then
   echo "cspell: zero files checked on Windows; rerunning with skip reasons" >&2
   # Progress carries skippedReason; --no-progress hides it even with --verbose.
   # Omit the diagnostic summary so it cannot satisfy tree_check's guard.

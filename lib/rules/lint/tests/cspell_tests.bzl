@@ -99,7 +99,8 @@ cp "$fixtures/clean.md" "$dest/clean.md"
 check 0 'Files checked: 1'
 rm "$dest/clean.md"
 cp "$fixtures/bad.md" "$dest/bad.md"
-check 1 '{bad_pattern}'
+check 0 '{bad_pattern}'
+check 0 'cspell: warning: 1 unknown word found; advisory, not failing'
 rm "$dest/bad.md"
 # In-tree discovery and explicit configs still add their local vocabulary.
 for file in clean.md local.md cspell.json words.txt; do

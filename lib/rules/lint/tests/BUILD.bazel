@@ -537,17 +537,11 @@ PROOF_REASONS = {
     ]
 ]
 
+# An unknown word is advisory: the check passes and the parent-config test
+# below asserts the warning it prints.
 cspell_test(
-    name = "proof_cspell_possessive",
+    name = "cspell_possessive_advisory_test",
     srcs = ["testdata/vocabulary/bad.md"],
-    tags = PROOF_TAGS,
-)
-
-expect_failure_test(
-    name = "cspell_possessive_fails_test",
-    # cspell:disable-next-line
-    pattern = "bad\\.md:3:[0-9]+ - Unknown word \\(Renovatte\\)",
-    test = ":proof_cspell_possessive",
 )
 
 # Vale must report the misspelled base while allowing the check to pass.
