@@ -2,7 +2,7 @@
 # Copyright Tony Burns
 """Exercise GitHub global flag parsing."""
 
-from tbhbdev.alpha.guard.gh_options import after_global_options
+from tbhbdev.guard.gh_options import after_global_options
 
 
 def test_global_options_consume_separate_values() -> None:

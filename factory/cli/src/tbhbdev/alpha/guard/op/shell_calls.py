@@ -7,7 +7,6 @@ import shlex
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, override
 
-from tbhbdev.alpha.guard.options import flag_word
 from tbhbdev.alpha.guard.shell_commands import (
     ASSIGNMENT,
     KEYWORDS,
@@ -17,6 +16,7 @@ from tbhbdev.alpha.guard.shell_commands import (
     program_of,
     shell_script,
 )
+from tbhbdev.guard.options import flag_word
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
