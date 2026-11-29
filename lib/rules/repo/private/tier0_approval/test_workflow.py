@@ -95,7 +95,10 @@ def test_the_queue_step_follows_an_approve_decision_with_the_job_token() -> None
     assert credentials(step) == {"GH_TOKEN": "${{ github.token }}"}
     run = str(step["run"])
     assert '--match-head-commit "$HEAD_SHA"' in run
-    assert "--auto" in run
+    # main allows only the merge method, so the queue never squashes or defers.
+    assert "--merge" in run
+    assert "--squash" not in run
+    assert "--auto" not in run
     assert steps().index(step) == steps().index(step_named("DENY_PATHS=")) + 1
     # Neither the module nor any other step merges or reviews through the CLI.
     assert [s for s in steps() if "gh pr merge" in str(s.get("run", ""))] == [step]

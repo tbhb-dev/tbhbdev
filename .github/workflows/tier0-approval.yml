@@ -98,7 +98,7 @@ jobs:
           HEAD_SHA: ${{ steps.decision.outputs.head_sha }}
         run: |
           pr=$(jq -r '.pr' tier0-decision.json)
-          gh pr merge "$pr" --repo "$GITHUB_REPOSITORY" --squash --auto \
+          gh pr merge "$pr" --repo "$GITHUB_REPOSITORY" --merge \
             --match-head-commit "$HEAD_SHA"
 
       - name: Upload the decision
