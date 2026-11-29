@@ -454,6 +454,10 @@ func TestOTLPEndpointTailnetHTTP(t *testing.T) {
 
 	_, err = newOTLPWriter(otlpConfig{Endpoint: "http://otlp.example.com:4318", Headers: nil, CAFile: ""})
 	checkEqual(t, errors.Is(err, errOTLPEndpoint), true)
+
+	// A bare suffix has no host label in front of it.
+	_, err = newOTLPWriter(otlpConfig{Endpoint: "http://.ts.net:4318", Headers: nil, CAFile: ""})
+	checkEqual(t, errors.Is(err, errOTLPEndpoint), true)
 }
 
 func expectHTTPStatus(t *testing.T, client *http.Client, req *http.Request, status int) {

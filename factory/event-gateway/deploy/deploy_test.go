@@ -306,6 +306,7 @@ func TestUpRefusesOTLPEndpoint(t *testing.T) {
 	for _, endpoint := range []string{
 		"http://100.64.0.2:4318",
 		"http://otlp.example.com:4318",
+		"http://.ts.net:4318",
 		"http://127.0.0.1.example:4318",
 		"ftp://localhost:4318",
 		"otlp.example:4318",

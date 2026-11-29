@@ -56,9 +56,11 @@ const (
 )
 
 var (
-	errOTLPEndpoint = errors.New("OTLP endpoint requires HTTPS or HTTP on loopback or a .ts.net host, with no query or fragment")
-	errCollectorCA  = errors.New("OTLP CA file must contain PEM certificates")
-	errOTLPExport   = errors.New("OTLP export failed")
+	errOTLPEndpoint = errors.New(
+		"OTLP endpoint requires HTTPS or HTTP on loopback or a .ts.net host, with no query or fragment",
+	)
+	errCollectorCA = errors.New("OTLP CA file must contain PEM certificates")
+	errOTLPExport  = errors.New("OTLP export failed")
 )
 
 // otlpConfig holds the gateway's explicit collector settings.
