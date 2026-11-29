@@ -3,6 +3,7 @@
 import hashlib
 import json
 import os
+import re
 import time
 from contextlib import ExitStack, suppress
 from pathlib import Path
@@ -29,6 +30,8 @@ _ERROR_TAIL_BYTES = 256 * 1024
 _ERROR_TAIL_LINES = 20
 _ERROR_TAIL_LINE_CHARS = 300
 _NO_ERROR_TAIL_RCS = frozenset({0, 124, 143})
+# A harness that hit a retryable provider quota logs this error line (HTTP 429).
+_QUOTA_ERROR = re.compile(r"RESOURCE_EXHAUSTED \(code 429\)")
 _BAZEL_LOG_PREFIXES = ("bazel shutdown:", "bazel cleanup:")
 
 
@@ -178,7 +181,7 @@ def run_outcome(run: Run, rc: int) -> dict[str, object]:
         outcome["ended_for"] = dict(notice)
     if tail:
         outcome["error_tail"] = tail
-        if run_usage.quota_reached(tail):
+        if any(_QUOTA_ERROR.search(line) for line in tail):
             outcome["end_reason"] = "quota"
     return outcome
 
