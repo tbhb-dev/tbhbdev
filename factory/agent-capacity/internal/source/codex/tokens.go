@@ -16,7 +16,10 @@ import (
 	"github.com/tbhb-dev/tbhbdev/factory/agent-capacity/internal/capacity"
 )
 
-const tokenLineBytes = 32 * 1024 * 1024
+const (
+	tokenLineBytes  = 32 * 1024 * 1024
+	sessionMetaType = "session_meta"
+)
 
 //nolint:tagliatelle // Codex rollout usage fields use snake_case.
 type tokenUsage struct {
@@ -36,8 +39,9 @@ type tokenEvent struct {
 		Info      *struct {
 			Total tokenUsage `json:"total_token_usage"`
 		} `json:"info"`
-		Model string `json:"model"`
-		Type  string `json:"type"`
+		ForkedFromID string `json:"forked_from_id"`
+		Model        string `json:"model"`
+		Type         string `json:"type"`
 	} `json:"payload"`
 	Type string `json:"type"`
 }
@@ -47,6 +51,7 @@ type sessionTokens struct {
 	previous [4]int64
 	pending  [4]int64
 	baseline bool
+	forked   bool
 }
 
 type tokenSample struct {
@@ -166,7 +171,7 @@ func readTokenLine(reader *bufio.Reader) ([]byte, bool, error) {
 }
 
 func (s *sessionTokens) consider(event tokenEvent, start time.Time, totals windowTokenTotals) {
-	if event.Type == "turn_context" || event.Type == "session_meta" {
+	if event.Type == "turn_context" || event.Type == sessionMetaType {
 		s.setContext(event, start, totals)
 
 		return
@@ -217,7 +222,8 @@ func (s *sessionTokens) consider(event tokenEvent, start time.Time, totals windo
 	}
 
 	sample := tokenSample{model: s.model, counts: current}
-	if _, counted := totals.seen[sample]; counted {
+	// Only a fork copies its parent's history; unrelated sessions with equal totals each count.
+	if _, counted := totals.seen[sample]; counted && s.forked {
 		return
 	}
 
@@ -246,12 +252,16 @@ func (s *sessionTokens) setContext(event tokenEvent, start time.Time, totals win
 		}
 	}
 
+	if event.Type == sessionMetaType && event.Payload.ForkedFromID != "" {
+		s.forked = true
+	}
+
 	began := event.Timestamp
 	if !event.Payload.Timestamp.IsZero() {
 		began = event.Payload.Timestamp
 	}
 
-	if event.Type == "session_meta" && began.Before(start) {
+	if event.Type == sessionMetaType && began.Before(start) {
 		s.baseline = true
 	}
 }
