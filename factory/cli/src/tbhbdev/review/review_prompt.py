@@ -7,7 +7,7 @@ from importlib.resources import files
 from string import Template
 from typing import TYPE_CHECKING, cast
 
-from tbhbdev.alpha.pull_request.frontmatter import parse_frontmatter
+from tbhbdev.pull_request.frontmatter import parse_frontmatter
 from tbhbdev.review import review
 from tbhbdev.review.review_doc import ReviewError
 from tbhbdev.review.review_policy import CHECKLIST

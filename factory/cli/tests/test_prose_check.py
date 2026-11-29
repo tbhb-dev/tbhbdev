@@ -8,8 +8,8 @@ from typing import TYPE_CHECKING
 import pytest
 
 from tbhbdev import prose_check
-from tbhbdev.alpha.pull_request import prose as pr_prose
-from tbhbdev.alpha.pull_request.draft import DRAFT
+from tbhbdev.pull_request import prose as pr_prose
+from tbhbdev.pull_request.draft import DRAFT
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
