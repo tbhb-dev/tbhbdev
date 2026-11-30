@@ -12,6 +12,8 @@ lazy from collections.abc import Callable
 import pytest
 from agent_host_example import constant, make_run
 
+from tbhbdev.agent.run_host import bazel_cache as host_bazel_cache
+from tbhbdev.agent.run_host import bazel_shutdown as host_bazel_shutdown
 from tbhbdev.alpha.agent import (
     credentials,
     host_tools,
@@ -25,8 +27,6 @@ from tbhbdev.alpha.agent.model import (
     RunPaths,
 )
 from tbhbdev.alpha.agent.run_host import auth as host_auth
-from tbhbdev.alpha.agent.run_host import bazel_cache as host_bazel_cache
-from tbhbdev.alpha.agent.run_host import bazel_shutdown as host_bazel_shutdown
 from tbhbdev.alpha.agent.run_host import harness as host_harness
 from tbhbdev.alpha.agent.run_host import state
 

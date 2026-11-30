@@ -7,6 +7,7 @@ import pytest
 from agent_example import LINUX, MACOS, paths, settings
 from test_alpha_agent_request import BUILD
 
+from tbhbdev.agent.run_host import environment
 from tbhbdev.alpha.agent.bundle import home, stamp
 from tbhbdev.alpha.agent.decisions import request
 from tbhbdev.alpha.agent.model import (
@@ -18,7 +19,6 @@ from tbhbdev.alpha.agent.model import (
     Profile,
     WebSearch,
 )
-from tbhbdev.alpha.agent.run_host import environment
 
 
 @pytest.mark.parametrize(("host", "lang"), [(LINUX, "C.UTF-8"), (MACOS, "en_US.UTF-8")])

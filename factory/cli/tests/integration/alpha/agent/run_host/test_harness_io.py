@@ -27,6 +27,8 @@ from run_host_fixtures import (
     shipped_bundle,
 )
 
+from tbhbdev.agent.run_host import bazel_shutdown as host_bazel_shutdown
+from tbhbdev.agent.run_host import environment as host_environment
 from tbhbdev.alpha import run_stop_hook
 from tbhbdev.alpha.agent import (
     bazel_servers,
@@ -41,9 +43,7 @@ from tbhbdev.alpha.agent.model import (
     Invalid,
     Os,
 )
-from tbhbdev.alpha.agent.run_host import bazel_shutdown as host_bazel_shutdown
 from tbhbdev.alpha.agent.run_host import dispatcher as host_dispatcher
-from tbhbdev.alpha.agent.run_host import environment as host_environment
 from tbhbdev.alpha.agent.run_host import execution as host_execution
 from tbhbdev.alpha.agent.run_host import harness as host_harness
 from tbhbdev.alpha.agent.run_host import preflight as host_preflight
