@@ -5,6 +5,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 from typing import Unpack
 
@@ -19,11 +20,18 @@ from agent_host_example import (
 )
 
 from tbhbdev.alpha.agent import (
+    host_tools,
+    process_group,
+    runfiles,
     worktree_checkout,
+    worktree_clone,
+    worktree_git,
     worktree_hooks,
+    worktree_mirror,
 )
 from tbhbdev.alpha.agent.model import Invalid
 
+RESOLVE = host_tools.resolve
 IDENTITY_HOOKS = (
     ("prepare-commit-msg", "trailer"),
     ("commit-msg", "check"),
@@ -478,3 +486,31 @@ def test_hook_lock_preserves_executable_type(tmp_path: Path, mode: int) -> None:
     executable.chmod(mode)
     worktree_hooks.install_hooks(tmp_path, "example", "a" * 40)
     assert executable.stat().st_mode & 0o777 == 0o555
+
+
+def test_missing_prek_reaches_supervisor(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    monkeypatch.setenv("PATH", host_tools.search())
+    monkeypatch.setattr(host_tools, "resolve", RESOLVE)
+    monkeypatch.setattr(worktree_git, "git", constant(""))
+    monkeypatch.setattr(worktree_mirror, "configure_mirror", constant(None))
+    monkeypatch.setattr(worktree_mirror, "fetch_commit", constant("a" * 40))
+    monkeypatch.setattr(worktree_clone, "clone_run", constant(None))
+    monkeypatch.setattr(host_tools.shutil, "which", constant(None))
+    monkeypatch.setattr(process_group, "boot_id", constant("example-boot"))
+    (tmp_path / ".worktrees" / "agent-example" / ".git").mkdir(parents=True)
+    files = runfiles.RunFiles(tmp_path / "runs", "example")
+    with pytest.raises(Invalid) as caught:
+        process_group.prepare(
+            lambda: worktree_checkout.create(tmp_path, "example", run_request()),
+            files,
+            time.monotonic() + 5,
+            0,
+        )
+    assert str(caught.value) == (
+        "run preparation failed at hook install: host executable prek was not found "
+        "on PATH [redacted]"
+    )
