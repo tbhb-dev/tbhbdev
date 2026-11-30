@@ -1,7 +1,5 @@
 """Parse, validate, and render review documents for the review App."""
 
-from __future__ import annotations
-
 import re
 import sys
 from dataclasses import dataclass

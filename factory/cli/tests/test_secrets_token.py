@@ -5,8 +5,6 @@ tmp_path (see conftest.py); the Linux token file tests use a real file under a
 test home.
 """
 
-from __future__ import annotations
-
 import json
 import os
 import stat

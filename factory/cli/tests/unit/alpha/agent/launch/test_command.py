@@ -1,7 +1,5 @@
 """The launch entry point packs, saves, ships, starts, and polls."""
 
-from __future__ import annotations
-
 import dataclasses
 import json
 import shlex

@@ -4,8 +4,6 @@ The sandbox writes the draft file. Run-host validates it, adds the run's
 identity to the body and posts it against the pinned commit after the run ends.
 """
 
-from __future__ import annotations
-
 import re
 from dataclasses import dataclass
 from pathlib import Path

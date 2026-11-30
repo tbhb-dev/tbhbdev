@@ -1,7 +1,5 @@
 """Route a coordinator command to the recorded owner and target."""
 
-from __future__ import annotations
-
 from typing import TYPE_CHECKING
 
 from tbhbdev import telemetry

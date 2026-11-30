@@ -8,8 +8,6 @@ Git always receives ``GIT_TERMINAL_PROMPT=0`` to prevent interactive prompts.
 Connect endpoints must be HTTPS URLs with a host.
 """
 
-from __future__ import annotations
-
 import json
 import os
 import shlex

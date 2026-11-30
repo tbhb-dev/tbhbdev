@@ -1,7 +1,5 @@
 """The driver entry point for a bundled agent launch."""
 
-from __future__ import annotations
-
 import argparse
 import json
 import sys

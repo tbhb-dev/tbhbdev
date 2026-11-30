@@ -1,7 +1,5 @@
 """Reading the agent's signing keys refuses redirects, big bodies and failures."""
 
-from __future__ import annotations
-
 import httpx2
 import pytest
 
