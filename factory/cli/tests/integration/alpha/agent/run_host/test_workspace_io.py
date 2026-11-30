@@ -41,8 +41,8 @@ from tbhbdev.alpha.agent.run_host import bazel_cache as host_bazel_cache
 from tbhbdev.alpha.agent.run_host import environment as host_environment
 from tbhbdev.alpha.agent.run_host import paths as host_paths
 from tbhbdev.alpha.agent.run_host import preflight as host_preflight
-from tbhbdev.alpha.agent.run_host import state
 from tbhbdev.alpha.agent.run_host import workspace as host_workspace
+lazy from tbhbdev.agent.run_host import state
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping

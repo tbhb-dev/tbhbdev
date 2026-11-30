@@ -18,7 +18,7 @@ from tbhbdev.alpha.agent import bazel_servers, process_group
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
 
-    from tbhbdev.alpha.agent.run_host.state import BazelShutdown, Prepared, Run
+    from tbhbdev.agent.run_host.state import BazelShutdown, Prepared, Run
 
 _SECONDS_PER_DAY = 86400
 

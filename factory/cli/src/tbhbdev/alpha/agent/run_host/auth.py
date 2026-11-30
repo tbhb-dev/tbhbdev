@@ -13,7 +13,7 @@ from tbhbdev.alpha.agent.run_host.paths import planned_paths
 from tbhbdev.session_archive import keep
 
 if TYPE_CHECKING:
-    from tbhbdev.alpha.agent.run_host.state import Prepared, Run
+    from tbhbdev.agent.run_host.state import Prepared, Run
 
 
 def recover_auth(run: Run, destination: Path) -> Path:

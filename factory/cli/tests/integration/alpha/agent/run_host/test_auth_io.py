@@ -33,7 +33,7 @@ from tbhbdev.alpha.agent.run_host import workspace as host_workspace
 __all__ = ["pytestmark"]
 
 if TYPE_CHECKING:
-    from tbhbdev.alpha.agent.run_host.state import Prepared, Run
+    from tbhbdev.agent.run_host.state import Prepared, Run
 
 pytestmark = HOST_FIXTURES
 

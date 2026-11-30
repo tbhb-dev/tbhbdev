@@ -9,11 +9,11 @@ import pytest
 from agent_host_example import make_run
 from agent_live_evidence import codex_auth
 
+from tbhbdev.agent.run_host.state import Prepared
 from tbhbdev.alpha.agent import credentials
 from tbhbdev.alpha.agent.run_host.harness import harness_command
 from tbhbdev.alpha.agent.run_host.paths import planned_paths
 from tbhbdev.alpha.agent.run_host.preflight import resolve_harness
-from tbhbdev.alpha.agent.run_host.state import Prepared
 
 live_only = pytest.mark.skipif(
     os.environ.get("TBHBDEV_CODEX_TRUST_LIVE") != "1",

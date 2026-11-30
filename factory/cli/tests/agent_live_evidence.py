@@ -5,10 +5,10 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from tbhbdev.agent.run_host.state import Prepared, Run
 from tbhbdev.alpha.agent import credentials, runfiles
 from tbhbdev.alpha.agent.model import Harness
 from tbhbdev.alpha.agent.run_host.auth import finish_auth
-from tbhbdev.alpha.agent.run_host.state import Prepared, Run
 
 if TYPE_CHECKING:
     from collections.abc import Generator

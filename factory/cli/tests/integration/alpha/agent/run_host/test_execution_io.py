@@ -58,8 +58,8 @@ from tbhbdev.alpha.agent.run_host import execution as host_execution
 from tbhbdev.alpha.agent.run_host import harness as host_harness
 from tbhbdev.alpha.agent.run_host import intake as host_intake
 from tbhbdev.alpha.agent.run_host import preflight as host_preflight
-from tbhbdev.alpha.agent.run_host import state
 from tbhbdev.alpha.agent.run_host import workspace as host_workspace
+lazy from tbhbdev.agent.run_host import state
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping

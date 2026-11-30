@@ -19,9 +19,9 @@ from agent_example import settings
 from test_alpha_agent_request import BUILD
 
 from tbhbdev.agent import build_info
+from tbhbdev.agent.run_host import state
 from tbhbdev.alpha.agent import model, runfiles, worktree_git
 from tbhbdev.alpha.agent.decisions import request
-from tbhbdev.alpha.agent.run_host import state
 
 
 class HostGitOptions(TypedDict, closed=True):

@@ -18,7 +18,7 @@ from tbhbdev.alpha.agent.decisions import repo
 from tbhbdev.alpha.agent.model import Harness, Os, RunPaths
 from tbhbdev.alpha.agent.run_host import command_line, environment
 from tbhbdev.alpha.agent.run_host.paths import planned_paths
-lazy from tbhbdev.alpha.agent.run_host.state import Run
+lazy from tbhbdev.agent.run_host.state import Run
 
 
 def real_clone(
