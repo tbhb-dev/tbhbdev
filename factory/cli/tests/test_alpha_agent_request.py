@@ -41,6 +41,7 @@ BUILD: Data = {
     "expect_commit": False,
 }
 REVIEW: Data = {**BUILD, "profile": "review", "commit": COMMIT}
+SCRATCH: Data = {**BUILD, "profile": "scratch", "repo": ""}
 CLAUDE: Data = {
     **BUILD,
     "harness": "claude",
@@ -177,6 +178,26 @@ def test_no_commit_requires_a_build_without_expect_commit(
     )
 
 
+def test_a_scratch_run_has_no_repo_commit_or_fetch_ref() -> None:
+    assert request.parse(SCRATCH).repo == ""
+    assert refused(made(SCRATCH, repo="example-org/example-repo")) == (
+        "request repo applies only to a repository run"
+    )
+    assert refused(made(SCRATCH, commit=COMMIT)) == (
+        "request commit applies only to a review or read run"
+    )
+    assert refused(made(SCRATCH, fetch_refs=["refs/heads/x"])) == (
+        "request fetch_refs applies only to a repository run"
+    )
+    assert refused(made(SCRATCH, expect_commit=True)) == (
+        "request expect_commit applies only to a build run"
+    )
+
+
+def test_a_repository_run_needs_a_repo() -> None:
+    assert refused(made(BUILD, repo="")) == "repo '' has an empty part"
+
+
 def test_unknown_fields_are_named() -> None:
     assert refused(made(BUILD, zeta=1, alpha=2)) == (
         "request has unknown fields: alpha, zeta"
@@ -224,7 +245,7 @@ def test_flags_must_be_booleans(key: str, bad: object) -> None:
     [
         ("kind", "exec"),
         ("harness", "codex, claude, agy"),
-        ("profile", "build, review, read"),
+        ("profile", "build, review, read, scratch"),
     ],
 )
 @pytest.mark.parametrize("bad", ["bad", "EXEC", "", 5, None, ["exec"]])

@@ -77,6 +77,43 @@ def test_wait_success(
     )
 
 
+@pytest.mark.parametrize("rc", [0, 4])
+def test_wait_finished_scratch_run(
+    remote: Remote, capsys: pytest.CaptureFixture[str], rc: int
+) -> None:
+    assert launch(remote) == 0
+    capsys.readouterr()
+    run = metadata.load(CONFIG, "sample")
+    run.request = dataclasses.replace(
+        run.request, repo="", profile=model.Profile.SCRATCH
+    )
+    remote.configure(session=False)
+    remote.file(".phase", "finished\n")
+    remote.file(".exit_code", f"{rc}\n")
+    remote.file(".out.final", "scratch answer\n")
+
+    assert lifecycle.wait(CONFIG, run) == rc
+    assert capsys.readouterr() == (
+        f"sample: exit_code={rc}\nscratch answer\n\n"
+        + output.INSPECTION_WARNING
+        + "\n",
+        "",
+    )
+
+
+def test_wait_finished_repository_run_keeps_worktree(
+    remote: Remote, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert launch(remote) == 0
+    capsys.readouterr()
+    remote.configure(session=False)
+    remote.file(".phase", "finished\n")
+    remote.file(".exit_code", "0\n")
+
+    assert command("wait") == 0
+    assert capsys.readouterr().out.endswith(kept())
+
+
 def test_wait_unreachable(
     remote: Remote, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

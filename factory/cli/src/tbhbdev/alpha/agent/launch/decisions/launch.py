@@ -127,6 +127,21 @@ def check_steer(args: argparse.Namespace) -> None:
         raise Invalid(message)
 
 
+def check_repo(args: argparse.Namespace) -> None:
+    """Refuse a repository option on a scratch run, and a repository run without one."""
+    if args.profile != Profile.SCRATCH:
+        if not args.repo:
+            message = "--repo is required"
+            raise Invalid(message)
+        return
+    if args.repo or args.ref or args.fetch_ref or args.start_ref:
+        message = (
+            "a scratch run takes no repository option: "
+            "--repo, --ref, --fetch-ref or --start-ref"
+        )
+        raise Invalid(message)
+
+
 def check_options(args: argparse.Namespace, profile: Profile) -> bool:
     if profile is Profile.REVIEW and args.expect_commit is not None:
         message = "request expect_commit applies only to a build run"
@@ -163,7 +178,7 @@ def launch_request(
     commit = "0" * 40 if profile in {Profile.REVIEW, Profile.READ} else None
     run = RunRequest(
         kind=RunKind.EXEC,
-        repo=args.repo,
+        repo=args.repo or "",
         commit=commit,
         harness=harness,
         model=args.model,

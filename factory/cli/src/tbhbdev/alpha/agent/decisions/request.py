@@ -71,6 +71,9 @@ _REQUIRED_FIELDS = _FIELDS - {
 }
 
 
+_SCRATCH_REPO = "applies only to a repository run"
+
+
 def _fail(field: str, why: str) -> NoReturn:
     message = f"request {field} {why}"
     raise Invalid(message)
@@ -125,14 +128,15 @@ def review_effort(request: RunRequest) -> str | None:
 
 
 def _check_commit(request: RunRequest) -> None:
-    review = request.profile is not Profile.BUILD
-    if review and request.expect_commit:
+    build = request.profile is Profile.BUILD
+    pinned = request.profile in {Profile.REVIEW, Profile.READ}
+    if not build and request.expect_commit:
         _fail("expect_commit", "applies only to a build run")
-    if request.no_commit and (review or request.expect_commit):
+    if request.no_commit and (not build or request.expect_commit):
         _fail("no_commit", "applies only to a build without expect_commit")
-    if review and request.commit is None:
+    if pinned and request.commit is None:
         _fail("commit", "is required for a review or read run")
-    if not review and request.commit is not None:
+    if not pinned and request.commit is not None:
         _fail("commit", "applies only to a review or read run")
 
 
@@ -181,13 +185,21 @@ def check_start_ref(request: RunRequest) -> None:
         _fail("--start-ref", "must also appear in --fetch-ref")
 
 
+def _check_repo(request: RunRequest) -> None:
+    if request.profile is Profile.SCRATCH:
+        if request.repo or request.fetch_refs:
+            _fail("repo" if request.repo else "fetch_refs", _SCRATCH_REPO)
+    else:
+        repo.parts(request.repo)
+
+
 def validate(request: RunRequest) -> None:
     """Refuse REQUEST unless every field and every rule holds.
 
     Raises:
         Invalid: The message names the field.
     """
-    repo.parts(request.repo)
+    _check_repo(request)
     check_start_ref(request)
     check_fetch_refs(request.fetch_refs)
     check_attributes(request.attributes)

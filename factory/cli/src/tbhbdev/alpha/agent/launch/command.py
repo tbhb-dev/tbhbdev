@@ -36,13 +36,13 @@ _REFUSALS = (userconfig.ConfigError, OSError, ValueError, pkg.PackageNotFoundErr
 
 def build_parser(prog: str) -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog=prog)
-    for flag in ("--host", "--repo", "--model", "--effort"):
+    for flag in ("--host", "--model", "--effort"):
         p.add_argument(flag, required=True)
-    for flag in (*_OPTIONAL, *_EXTRA):
+    for flag in ("--repo", *_OPTIONAL, *_EXTRA):
         p.add_argument(flag)
     for flag in ("--allow-non-gemini", "--ignore-limits", "--steer"):
         p.add_argument(flag, action="store_true")
-    p.add_argument("--profile", choices=("build", "review"), required=True)
+    p.add_argument("--profile", choices=("build", "review", "scratch"), required=True)
     p.add_argument("--harness", choices=("codex", "claude", "agy"), default="codex")
     p.add_argument("--fetch-ref", action="append", default=[])
     p.add_argument("--attr", action="append", default=[], metavar="KEY=VALUE")
@@ -62,6 +62,7 @@ def _execute(args: argparse.Namespace) -> int:
         message = "run name contains a host name"
         raise ValueError(message)
     plan.check_steer(args)
+    plan.check_repo(args)
     if args.profile == "review" and not args.ref:
         args.ref = "HEAD"
     run = driver_launch.prepare(loaded, args)

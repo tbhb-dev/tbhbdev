@@ -435,6 +435,17 @@ def test_origin_contains_recorded_commit(
         lookup.assert_not_called()
 
 
+def test_a_scratch_run_that_commits_nothing_ends_with_exit_code_zero(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = make_run(tmp_path, profile="scratch", repo="")
+    monkeypatch.setattr(
+        host_publication, "origin_contains", Mock(side_effect=AssertionError)
+    )
+    assert host_publication.require_commit(run, preparation(run), 0) == 0
+    assert not run.files.path("head").exists()
+
+
 @pytest.mark.parametrize("landed", [True, False])
 def test_require_commit_checks_the_commit_the_run_pushed(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, landed: bool
