@@ -3,8 +3,6 @@
 
 """Stand-ins for the executables used by the merge command."""
 
-from __future__ import annotations
-
 import json
 import subprocess
 from dataclasses import dataclass

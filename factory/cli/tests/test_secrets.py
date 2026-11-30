@@ -3,8 +3,6 @@
 The Connect token tests are in test_secrets_token.py.
 """
 
-from __future__ import annotations
-
 import dataclasses
 import functools
 import gc

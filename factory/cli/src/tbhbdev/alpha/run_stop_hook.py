@@ -1,7 +1,5 @@
 """Keep a headless run working until it meets its profile's stop condition."""
 
-from __future__ import annotations
-
 import argparse
 import json
 import os

@@ -3,8 +3,6 @@
 
 """Tests for identity documents hooks."""
 
-from __future__ import annotations
-
 import dataclasses
 import time
 from typing import cast

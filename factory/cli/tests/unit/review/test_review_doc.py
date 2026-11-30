@@ -1,7 +1,5 @@
 """Exercise review submission with an injected diff and poster."""
 
-from __future__ import annotations
-
 from typing import TYPE_CHECKING
 from unittest.mock import Mock
 

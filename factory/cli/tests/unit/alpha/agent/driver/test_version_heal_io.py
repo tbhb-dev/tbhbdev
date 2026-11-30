@@ -1,7 +1,5 @@
 """Launch and synchronize versions with injected Git, SSH, uv and exec calls."""
 
-from __future__ import annotations
-
 import argparse
 import os
 import shlex

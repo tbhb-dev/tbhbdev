@@ -18,8 +18,6 @@ Nothing here logs, prints or puts a secret value or a token into an exception
 message.
 """
 
-from __future__ import annotations
-
 import os
 import platform
 import stat

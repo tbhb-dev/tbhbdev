@@ -1,7 +1,5 @@
 """Fake Connect reads, private destinations and GitHub App token minting."""
 
-from __future__ import annotations
-
 import dataclasses
 import json
 from typing import TYPE_CHECKING

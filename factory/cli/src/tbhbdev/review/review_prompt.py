@@ -1,7 +1,5 @@
 """Render a review prompt or draft skeleton from packaged text resources."""
 
-from __future__ import annotations
-
 import re
 from importlib.resources import files
 from string import Template

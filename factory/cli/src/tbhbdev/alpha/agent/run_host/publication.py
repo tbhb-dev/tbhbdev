@@ -1,7 +1,5 @@
 """Verify build publication and publish successful review results."""
 
-from __future__ import annotations
-
 from pathlib import Path
 
 import httpx2
