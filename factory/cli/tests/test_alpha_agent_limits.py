@@ -195,6 +195,24 @@ def test_parse_probe_reads_total_and_recent_counts() -> None:
         assert limits.parse_probe(f"{row}\n{tail}\n") == ("unparsable output", 0, 0)
 
 
+def test_split_unfit_takes_only_a_last_unfit_line() -> None:
+    row = "0.5 4 1000 900 100 0 - -"
+    assert limits.split_unfit(f"{row}\n3 1\nunfit\n") == (f"{row}\n3 1", True)
+    assert limits.split_unfit(f"{row}\nunfit\n") == (row, True)
+    assert limits.split_unfit(f"{row}\n3 1\n") == (f"{row}\n3 1\n", False)
+
+
+def test_an_unfit_host_is_refused_even_when_its_numbers_are_fine() -> None:
+    fine = limits.judge(LINUX, FINE, 0, recent=0, ignore=False)
+    decision = limits.refuse_unfit(LINUX, fine, ignore=False)
+    assert decision.refuse is True
+    assert decision.reason == "unfit"
+    assert decision.message.startswith("example-linux: host fitness check failed")
+    ignored = limits.refuse_unfit(LINUX, fine, ignore=True)
+    assert (ignored.refuse, ignored.reason) == (False, None)
+    assert ignored.message == "warning: example-linux: host fitness check failed"
+
+
 def test_decide_charges_only_recent_runs_in_the_memory_reservation() -> None:
     mib, kib = 6144, 6144 * 1024
     roomy = dataclasses.replace(LINUX, min_memory_available_percent=0)

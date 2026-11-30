@@ -74,10 +74,12 @@ def probe_limits(
 ) -> Probe:
     """Read and judge the host's limits in one SSH call, without healing it."""
     _require_enabled(host)
+    unfit = False
     try:
-        found, held_slots, recent = limits.parse_probe(
+        text, unfit = limits.split_unfit(
             transport.shell(settings, host, remote_host.limits(host), timeout=timeout)
         )
+        found, held_slots, recent = limits.parse_probe(text)
     except transport.TransportError as exc:
         found, held_slots, recent = str(exc), 0, 0
     memory_mib = (
@@ -86,6 +88,8 @@ def probe_limits(
         else settings.run_memory_mib
     )
     decision = limits.judge(host, found, memory_mib, recent=recent, ignore=ignore)
+    if unfit:
+        decision = limits.refuse_unfit(host, decision, ignore=ignore)
     reading = (
         limits.AdmissionReading(
             found.load,

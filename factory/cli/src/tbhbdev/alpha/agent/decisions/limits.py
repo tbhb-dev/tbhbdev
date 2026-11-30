@@ -13,7 +13,9 @@ _FIELDS = 8
 _UNKNOWN = "-"
 MAX_SWAP_IN_PAGES_PER_SECOND = 1000
 
-type Reason = Literal["load", "memory", "pressure", "heal", "unreadable"]
+UNFIT_LINE = "unfit"
+
+type Reason = Literal["load", "memory", "pressure", "heal", "unreadable", "unfit"]
 
 
 @dataclass(frozen=True)
@@ -97,6 +99,18 @@ def parse(text: str) -> Reading | str:
     ):
         return "unparsable output"
     return found
+
+
+def split_unfit(text: str) -> tuple[str, bool]:
+    """TEXT without a final `unfit` line, and whether that line was there.
+
+    The probe prints it when the host's `host-fitness.json` says the host is
+    unfit. A host whose tbhbdev predates the file never prints it.
+    """
+    lines = text.splitlines()
+    if lines and lines[-1] == UNFIT_LINE:
+        return "\n".join(lines[:-1]), True
+    return text, False
 
 
 def parse_probe(text: str) -> tuple[Reading | str, int, int]:
@@ -230,3 +244,23 @@ def decide(
     """Whether to refuse the launch, and the message to print, empty if none."""
     decision = judge(host, found, memory_mib, recent=recent, ignore=ignore)
     return decision.refuse, decision.message
+
+
+def refuse_unfit(host: Host, decision: Decision, *, ignore: bool) -> Decision:
+    """DECISION, or a refusal for an unfit host, which outranks any other reason.
+
+    A warn-only host and IGNORE turn the refusal into a warning.
+    """
+    message = f"{host.name}: host fitness check failed"
+    if host.limits_warn_only or ignore:
+        warning = f"warning: {message}"
+        return Decision(
+            refuse=decision.refuse,
+            message="\n".join(filter(None, [decision.message, warning])),
+            reason=decision.reason,
+        )
+    return Decision(
+        refuse=True,
+        message=f"{message}; pass --ignore-limits to launch anyway",
+        reason="unfit",
+    )
