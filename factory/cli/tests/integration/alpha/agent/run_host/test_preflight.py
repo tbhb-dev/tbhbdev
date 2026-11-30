@@ -27,10 +27,17 @@ from tbhbdev.alpha.agent.model import (
 from tbhbdev.alpha.agent.run_host import harness as host_harness
 from tbhbdev.alpha.agent.run_host import paths as host_paths
 from tbhbdev.alpha.agent.run_host import preflight as host_preflight
+from tbhbdev.bazel import bazel_launchers
 
 __all__ = ["pytestmark"]
 
 pytestmark = HOST_FIXTURES
+
+
+@pytest.fixture(autouse=True)
+def no_host_bazel(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep the host's own Bazel out of the exact PATH assertions."""
+    monkeypatch.setattr(bazel_launchers, "find_real", constant(None))
 
 
 @pytest.mark.parametrize("missing", ["reviews_app_client_id", "reviews_app_pem"])
@@ -114,6 +121,44 @@ def test_preflight_run_path(
         for line in run.files.path("log").read_text().splitlines()
         if line.startswith("run-path:")
     ] == expected_log
+
+
+@pytest.mark.parametrize("harness", ["codex", "claude"])
+def test_run_path_starts_with_the_bazel_launchers(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, harness: str
+) -> None:
+    run = make_run(
+        tmp_path,
+        harness=harness,
+        claude_profile="primary" if harness == "claude" else None,
+        reason="example",
+    )
+    real = tmp_path / "inherited" / "bazelisk"
+    real.parent.mkdir()
+    real.write_text("#!/bin/sh\n", encoding="utf-8")
+    real.chmod(0o755)
+    monkeypatch.setenv("PATH", str(real.parent))
+    monkeypatch.setattr(bazel_launchers, "find_real", constant(str(real)))
+
+    value, _ = host_preflight.resolve_harness(run, host_paths.planned_paths(run))
+
+    launchers = str(run.tmpdir / "bazel-launchers")
+    assert value.env["PATH"].split(":")[0] == launchers
+    assert value.tool_path.split(":")[0] == launchers
+    assert str(real) in (run.tmpdir / "bazel-launchers" / "bazel").read_text()
+
+
+def test_run_path_without_bazel_adds_no_launchers(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = make_run(tmp_path, reason="example")
+    monkeypatch.setenv("PATH", str(tmp_path / "empty"))
+
+    value, _ = host_preflight.resolve_harness(run, host_paths.planned_paths(run))
+
+    assert "bazel-launchers" not in value.env["PATH"]
+    assert "bazel-launchers" not in value.tool_path
+    assert not (run.tmpdir / "bazel-launchers").exists()
 
 
 @pytest.mark.parametrize("harness", Harness)

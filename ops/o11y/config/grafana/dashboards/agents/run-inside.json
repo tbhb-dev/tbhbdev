@@ -297,6 +297,168 @@
           "queryType": "instant"
         }
       ]
+    },
+    {
+      "id": 7,
+      "type": "table",
+      "title": "Bazel invocations",
+      "description": "One row per Bazel invocation of the picked run, from the summary line the Bazel wrapper sends when an invocation ends: target patterns, class (wide, affected or narrow), analysis time in milliseconds, actions executed and action cache hits. Empty for a run that sent none.",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 19,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "{service_name=~\".+\"} | tbhb_run_id=\"$run\" |= \"bazel_invocation\" | json | event=\"bazel_invocation\"",
+          "legendFormat": "__auto",
+          "queryType": "range"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "extractFields",
+          "options": {
+            "source": "Line",
+            "format": "json"
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "includeByName": {
+              "Time": true,
+              "patterns": true,
+              "class": true,
+              "analysis_ms": true,
+              "actions_executed": true,
+              "action_cache_hits": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "bargauge",
+      "title": "Bazel cache hits and misses",
+      "description": "Action cache hits and misses summed over the Bazel invocations of the picked run.",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 27,
+        "w": 8,
+        "h": 6
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "gradient"
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum(sum_over_time({service_name=~\".+\"} | tbhb_run_id=\"$run\" |= \"bazel_invocation\" | json | event=\"bazel_invocation\" | unwrap action_cache_hits [$__range]))",
+          "legendFormat": "hits",
+          "queryType": "instant"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum(sum_over_time({service_name=~\".+\"} | tbhb_run_id=\"$run\" |= \"bazel_invocation\" | json | event=\"bazel_invocation\" | unwrap action_cache_misses [$__range]))",
+          "legendFormat": "misses",
+          "queryType": "instant"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "type": "barchart",
+      "title": "Bazel wide commands per day",
+      "description": "Fleet row, not the picker: Bazel invocations of class wide (a command over every target) per day, over the time range.",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 27,
+        "w": 8,
+        "h": 6
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum(count_over_time({service_name=~\".+\"} |= \"bazel_invocation\" | json | event=\"bazel_invocation\" | class=\"wide\" [1d]))",
+          "legendFormat": "wide",
+          "queryType": "range",
+          "step": "1d"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "type": "timeseries",
+      "title": "Bazel cache hit share",
+      "description": "Fleet row, not the picker: action cache hits as a share of hits plus misses, per day, over the time range.",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 27,
+        "w": 8,
+        "h": 6
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum(sum_over_time({service_name=~\".+\"} |= \"bazel_invocation\" | json | event=\"bazel_invocation\" | unwrap action_cache_hits [1d])) / (sum(sum_over_time({service_name=~\".+\"} |= \"bazel_invocation\" | json | event=\"bazel_invocation\" | unwrap action_cache_hits [1d])) + sum(sum_over_time({service_name=~\".+\"} |= \"bazel_invocation\" | json | event=\"bazel_invocation\" | unwrap action_cache_misses [1d])))",
+          "legendFormat": "hit share",
+          "queryType": "range",
+          "step": "1d"
+        }
+      ]
     }
   ]
 }

@@ -72,7 +72,7 @@ def _hooks(program: str) -> dict[str, object]:
     }
 
 
-def _program(host: Host, home: str) -> str:
+def program(host: Host, home: str) -> str:
     """Choose the binary for the Claude hooks, quoted for the shell."""
     program = bundle_home.program()
     if program == "tbhbdev":
@@ -167,7 +167,7 @@ def build(
         )
         detail = CodexPolicy("never", search, codex.subagent_model)
     elif harness is Harness.CLAUDE:
-        detail = _claude(env, _program(host, paths.home))
+        detail = _claude(env, program(host, paths.home))
     else:
         detail = AgyPolicy()
     return Policy(harness, profile, env, detail, tool_search)

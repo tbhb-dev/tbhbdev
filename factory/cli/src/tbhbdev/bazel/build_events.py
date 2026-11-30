@@ -31,6 +31,14 @@ def _message(event: Event, field: str) -> Event:
     return cast("Event", event.get(field, {}))
 
 
+def _cache_counts(actions: Event) -> dict[str, object]:
+    """Hits and misses; 0 for a field Bazel's proto JSON omits, null with no message."""
+    if "actionCacheStatistics" not in actions:
+        return {"hits": None, "misses": None}
+    cache = _message(actions, "actionCacheStatistics")
+    return {"hits": cache.get("hits", 0), "misses": cache.get("misses", 0)}
+
+
 def _repeated(events: Iterable[Event], field: str) -> Iterable[Event]:
     return chain.from_iterable(
         cast("list[Event]", event.get(field, ())) for event in events
@@ -147,7 +155,7 @@ def summarize(lines: Iterable[str]) -> dict[str, object]:
     metrics = _first(groups["buildMetrics"])
     timing = _message(metrics, "timingMetrics")
     actions = _message(metrics, "actionSummary")
-    cache = _message(actions, "actionCacheStatistics")
+    cache = _cache_counts(actions)
     runners = {
         runner["name"]: runner["count"]
         for runner in _repeated([actions], "runnerCount")
@@ -167,8 +175,8 @@ def summarize(lines: Iterable[str]) -> dict[str, object]:
         "actions_executed": _number(actions.get("actionsExecuted")),
         "runners": runners or None,
         **_action_counts(cast("dict[str, int]", runners)),
-        "action_cache_hits": cache.get("hits"),
-        "action_cache_misses": cache.get("misses"),
+        "action_cache_hits": cache["hits"],
+        "action_cache_misses": cache["misses"],
         "tests_total": len(tests) or None,
         "tests_cached": _count(
             tests,

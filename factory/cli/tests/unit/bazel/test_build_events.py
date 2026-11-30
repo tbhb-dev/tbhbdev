@@ -43,12 +43,32 @@ def test_cold_build() -> None:
     assert summary["class"] == "wide"
     assert summary["patterns"] == ["//...", "-//factory/experimental/..."]
     assert summary["actions_executed"] == 12
-    assert summary["action_cache_hits"] is None
+    assert summary["action_cache_hits"] == 0
     assert summary["action_cache_misses"] == 12
     assert summary["wall_ms"] == 810
     assert summary["analysis_ms"] == 430
     assert summary["execution_ms"] == 290
     assert summary["tests_total"] is None
+
+
+def test_cold_build_reports_zero_hits_not_null() -> None:
+    # Bazel's proto JSON omits zero-valued fields; a null would drop the day in Loki.
+    with (DATA / "cold.jsonl").open(encoding="utf-8") as events:
+        summary = build_events.summarize(events)
+
+    assert summary["action_cache_hits"] == 0
+    assert summary["action_cache_misses"] == 12
+
+
+def test_missing_cache_statistics_stay_null() -> None:
+    events = [
+        json.dumps({"id": {"buildMetrics": {}}, "buildMetrics": {"actionSummary": {}}})
+    ]
+
+    summary = build_events.summarize(events)
+
+    assert summary["action_cache_hits"] is None
+    assert summary["action_cache_misses"] is None
 
 
 def test_remote_and_disk_hits_are_separate_counts() -> None:

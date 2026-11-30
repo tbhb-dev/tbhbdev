@@ -242,6 +242,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/alpha/agent:host_tools",
         "//factory/cli/src/tbhbdev/alpha/agent:model",
         "//factory/cli/src/tbhbdev/alpha/agent/bundle:home",
+        "//factory/cli/src/tbhbdev/bazel:bazel_launchers",
     ],
 )
 
