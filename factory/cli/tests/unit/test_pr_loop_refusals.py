@@ -2,7 +2,7 @@
 
 import pytest
 
-from tbhbdev.alpha import pr_loop_refusals as refusals
+from tbhbdev import pr_loop_refusals as refusals
 
 HEAD = "abcd1234abcd1234"
 OLD_HEAD = "dcba4321dcba4321"

@@ -292,6 +292,20 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "pr_loop_behind",
+    srcs = ["pr_loop_behind.py"],
+    imports = [".."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
+    name = "pr_loop_refusals",
+    srcs = ["pr_loop_refusals.py"],
+    imports = [".."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
     name = "pr_loop_review_brief",
     srcs = ["pr_loop_review_brief.py"],
     imports = [".."],
