@@ -23,11 +23,6 @@ def refusal_reason(*raw: bytes) -> str:
     return SECRET_SHAPED.sub("<redacted>", text)[:WHY_LIMIT]
 
 
-def tick_rebase_checkbox(body: str, line: str) -> str:
-    """Tick the first checkbox on the unique line containing the marker."""
-    return body.replace(line, line.replace(REBASE_UNCHECKED, REBASE_CHECKED, 1))
-
-
 def rebase_body(number: int, body: str) -> str | None:
     """Check the marker and return the body with its checkbox ticked.
 
@@ -51,7 +46,8 @@ def rebase_body(number: int, body: str) -> str | None:
     if not box.startswith(REBASE_UNCHECKED):
         msg = f"PR {number}: malformed Renovate rebase checkbox line"
         raise SystemExit(msg)
-    return tick_rebase_checkbox(body, line)
+    # Tick the first checkbox on the unique line containing the marker.
+    return body.replace(line, line.replace(REBASE_UNCHECKED, REBASE_CHECKED, 1))
 
 
 def own_author_problem(
