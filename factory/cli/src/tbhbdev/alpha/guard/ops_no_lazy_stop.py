@@ -12,6 +12,7 @@ from tbhbdev.guard.payload import Refusal
 from tbhbdev.repo.location import read_hook_stdin
 from tbhbdev.run_telemetry.refusals import send_refusal
 
+HOOK = "guard-ops-no-lazy-stop"
 PAT = re.compile(
     r"\bunverified\b|\bnot verified\b|\bhaven'?t (?:checked|verified|read)\b|"
     r"\bI (?:did not|didn'?t) (?:check|verify|read)\b|\bnot checked\b|"
@@ -68,6 +69,6 @@ def main() -> int:
     )
     reason = verdict(message)
     if reason:
-        send_refusal(reason.rule, "Stop")
+        send_refusal(reason.rule, "Stop", HOOK)
         print(json.dumps({"decision": "block", "reason": reason}))
     return 0

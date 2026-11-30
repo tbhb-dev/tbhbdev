@@ -224,12 +224,12 @@ def test_each_refusal_names_its_rule(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    sent: list[tuple[str, str]] = []
+    sent: list[tuple[str, str, str]] = []
 
-    def stub(rule: str, tool: str) -> None:
-        sent.append((rule, tool))
+    def stub(rule: str, tool: str, hook: str) -> None:
+        sent.append((rule, tool, hook))
 
     monkeypatch.setattr(guard, "send_refusal", stub)
     stdin = payload("Agent", {"subagent_type": subagent_type})
     assert run(stdin, monkeypatch, capsys)[0] == 2
-    assert sent == [(rule, "Agent")]
+    assert sent == [(rule, "Agent", "guard-agent-model")]

@@ -24,6 +24,10 @@ _SUBCOMMAND_PROGRAMS = frozenset(
 )
 _ENV_ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
 _SUBCOMMAND = re.compile(r"[a-z][a-z0-9-]*")
+_FAILURE_STATUS = re.compile(
+    r"^(?:Exit code|Command exited with non-zero status code) (\d+)[^\n]*\n?",
+    re.IGNORECASE,
+)
 
 
 def _head(command: str) -> str:
@@ -48,19 +52,38 @@ def _output_bytes(response: Json) -> int:
     return sum(len(text.encode()) for text in texts if isinstance(text, str))
 
 
+def _failure(error: str) -> tuple[int | None, int]:
+    match = _FAILURE_STATUS.match(error)
+    if match is None:
+        return None, len(error.encode())
+    return int(match[1]), len(error[match.end() :].encode())
+
+
 def line(data: Json) -> str:
     """The record line for the shell call the hook payload DATA describes."""
     command = str((as_dict(data.get("tool_input")) or {}).get("command", ""))
     response = as_dict(data.get("tool_response")) or {}
-    exit_code = response.get("exit_code")
+    response_status = response.get("exit_code")
+    exit_code = response_status if isinstance(response_status, int) else None
+    output_bytes = _output_bytes(response)
+    error = data.get("error")
+    if isinstance(error, str):
+        failure_status, failure_bytes = _failure(error)
+        if exit_code is None:
+            exit_code = failure_status
+        output_bytes += failure_bytes
     return json.dumps(
         {
             "head": _head(command),
             "command_length": len(command),
             "command_hash": sha256_64(command),
-            "exit_code": exit_code if isinstance(exit_code, int) else None,
-            "output_bytes": _output_bytes(response),
-            "cut": bool(response.get("truncated") or response.get("interrupted")),
+            "exit_code": exit_code,
+            "output_bytes": output_bytes,
+            "cut": bool(
+                response.get("truncated")
+                or response.get("interrupted")
+                or data.get("is_interrupt")
+            ),
         }
     )
 

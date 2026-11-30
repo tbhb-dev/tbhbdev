@@ -2,6 +2,7 @@
 # Copyright Tony Burns
 """Read commands and format guard decisions in the harness payload format."""
 
+import json
 from typing import TYPE_CHECKING, Self
 
 from tbhbdev.identity.antigravity.payload import agy_tool
@@ -43,12 +44,14 @@ def tool_of(data: Json) -> str:
     return name if isinstance(name, str) and name else "unknown"
 
 
-def decision(message: str, *, rule: str, tool: str, antigravity: bool) -> Json:
+def decision(
+    message: str, *, rule: str, tool: str, antigravity: bool, hook: str = "unnamed"
+) -> Json:
     """The deny output in the harness's own contract.
 
-    Sends one refusal record naming RULE and TOOL; MESSAGE stays out of it.
+    Sends one refusal record naming RULE, TOOL and HOOK; MESSAGE stays out of it.
     """
-    send_refusal(rule, tool)
+    send_refusal(rule, tool, hook)
     if antigravity:
         return {"decision": "deny", "reason": message}
     return {
@@ -58,3 +61,12 @@ def decision(message: str, *, rule: str, tool: str, antigravity: bool) -> Json:
             "permissionDecisionReason": message,
         }
     }
+
+
+def deny(message: Refusal, *, tool: str, antigravity: bool, hook: str) -> str:
+    """The deny decision for MESSAGE as one JSON line, recorded under its rule."""
+    return json.dumps(
+        decision(
+            message, rule=message.rule, tool=tool, antigravity=antigravity, hook=hook
+        )
+    )

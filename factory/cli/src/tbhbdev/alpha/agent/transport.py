@@ -72,15 +72,11 @@ def executable(name: str) -> str:
 def ssh_argv(
     host: Host,
     remote: tuple[str, ...],
-    *,
-    connect_timeout: int,
-    keepalive: int,
-    keepalive_count_max: int = 3,
 ) -> tuple[str, ...]:
     """The driver's call to HOST, which runs REMOTE in the host's shell.
 
-    It never prompts, gives up connecting after CONNECT_TIMEOUT seconds and
-    probes the connection every KEEPALIVE seconds. When present, the local
+    It never prompts, gives up connecting after 15 seconds and probes the
+    connection every 30 seconds. When present, the local
     machine's session key is the only identity offered, without an SSH agent.
     """
     key = (
@@ -99,11 +95,11 @@ def ssh_argv(
         "-o",
         "BatchMode=yes",
         "-o",
-        f"ConnectTimeout={connect_timeout}",
+        "ConnectTimeout=15",
         "-o",
-        f"ServerAliveInterval={keepalive}",
+        "ServerAliveInterval=30",
         "-o",
-        f"ServerAliveCountMax={keepalive_count_max}",
+        "ServerAliveCountMax=3",
         *identity,
         "-l",
         host.account,
@@ -113,20 +109,17 @@ def ssh_argv(
 
 
 def call(
-    settings: Settings,
+    _settings: Settings,
     host: Host,
     command: tuple[str, ...],
     stdin: Stdin | None = None,
     *,
     timeout: float = 30,
 ) -> str:
-    return call_bytes(settings, host, command, stdin, timeout=timeout).decode(
-        errors="replace"
-    )
+    return call_bytes(host, command, stdin, timeout=timeout).decode(errors="replace")
 
 
 def call_bytes(
-    _settings: Settings,
     host: Host,
     command: tuple[str, ...],
     stdin: Stdin | None = None,
@@ -134,12 +127,7 @@ def call_bytes(
     timeout: float = 30,
 ) -> bytes:
     data = b"" if stdin is None else stdin.encode()
-    args = ssh_argv(
-        host,
-        command,
-        connect_timeout=15,
-        keepalive=30,
-    )
+    args = ssh_argv(host, command)
     try:
         code, output, stderr = asyncio.run(
             asyncio.wait_for(execute(args, data), max(0.001, timeout))

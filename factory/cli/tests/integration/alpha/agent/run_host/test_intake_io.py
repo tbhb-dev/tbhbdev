@@ -11,12 +11,15 @@ import time
 from pathlib import Path
 
 import pytest
+from agent_example import LINUX
+from agent_example import settings as example_settings
 from agent_host_example import (
     constant,
     make_run,
     run_request,
 )
 from run_host_fixtures import HOST_FIXTURES
+from test_alpha_agent_request import BUILD, CLAUDE
 from test_alpha_agent_settings import EXAMPLE
 
 from tbhbdev.alpha.agent import (
@@ -186,3 +189,36 @@ def test_main_keeps_account_path_until_request_loaded(
 
     monkeypatch.setattr(host_intake, "load", load)
     assert host_dispatcher.main(["example"], "example") == 1
+
+
+def test_select_host_uses_the_configured_name() -> None:
+    config = example_settings()
+    assert host_intake.select_host(config.hosts, LINUX.name) == LINUX
+    with pytest.raises(Invalid, match="is not configured"):
+        host_intake.select_host(config.hosts, "missing")
+
+
+def test_claude_profile_uses_the_configured_spelling() -> None:
+    data = CLAUDE | {"claude_profile": "PRIMARY", "unsandboxed": True}
+    parsed = host_intake.parse_request(
+        json.dumps(data), LINUX, example_settings().claude
+    )
+    assert parsed.claude_profile == "primary"
+
+
+@pytest.mark.parametrize(
+    ("value", "error"),
+    [
+        ([], "request must be a JSON object"),
+        (BUILD | {"kind": "start"}, "kind"),
+        (BUILD | {"unsandboxed": False}, "full access is required"),
+        (BUILD | {"unsandboxed": True, "account": "other"}, "is not enabled"),
+        (
+            CLAUDE | {"unsandboxed": True, "claude_profile": "missing"},
+            "is not configured",
+        ),
+    ],
+)
+def test_request_refusals(value: object, error: str) -> None:
+    with pytest.raises(Invalid, match=error):
+        host_intake.parse_request(json.dumps(value), LINUX, example_settings().claude)

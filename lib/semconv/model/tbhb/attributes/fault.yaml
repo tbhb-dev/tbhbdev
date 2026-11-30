@@ -1,0 +1,560 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+file_format: definition/2
+attributes:
+  - key: tbhb.fault.type
+    type:
+      members:
+        - id: pickup_issue_ambiguous
+          value: pickup.issue_ambiguous
+          stability: development
+          brief: Ambiguous issue.
+          annotations: {severity: warn, detector: [watcher], response: stop, trigger: pickup.3.1}
+        - id: sandbox_provider_unavailable
+          value: sandbox.provider_unavailable
+          stability: development
+          brief: Preferred provider unavailable.
+          annotations: {severity: warn, detector: [launcher], response: retry, trigger: sandbox.1.1.2.1}
+        - id: sandbox_isolation_weaker
+          value: sandbox.isolation_weaker
+          stability: development
+          brief: Only weaker isolation available.
+          annotations: {severity: warn, detector: [launcher], response: none, trigger: sandbox.1.1.3.1}
+        - id: sandbox_placement_credential_reach
+          value: sandbox.placement_credential_reach
+          stability: development
+          brief: Placement reaches disallowed credentials or data.
+          annotations: {severity: fatal, detector: [launcher], response: stop, trigger: sandbox.1.1.4.1}
+        - id: sandbox_capacity_wait_rising
+          value: sandbox.capacity_wait_rising
+          stability: development
+          brief: Capacity wait trending toward Q.
+          annotations: {severity: warn, detector: [alert], response: none, trigger: sandbox.1.1.5.1}
+        - id: sandbox_capacity_exhausted
+          value: sandbox.capacity_exhausted
+          stability: development
+          brief: No capacity within Q.
+          annotations: {severity: warn, detector: [launcher, run_host], response: wait, trigger: sandbox.1.1.5.2}
+        - id: sandbox_lost
+          value: sandbox.lost
+          stability: development
+          brief: Sandbox lost mid-round.
+          annotations: {severity: error, detector: [watcher], response: triage, trigger: sandbox.1.1.6.1}
+        - id: sandbox_name_collision
+          value: sandbox.name_collision
+          stability: development
+          brief: Name collision.
+          annotations: {severity: warn, detector: [launcher], response: retry, trigger: sandbox.1.2}
+        - id: sandbox_config_from_branch
+          value: sandbox.config_from_branch
+          stability: development
+          brief: Config resolved from the PR branch.
+          annotations: {severity: fatal, detector: [run_host], response: stop, trigger: sandbox.2.1.1}
+        - id: sandbox_capability_over_profile
+          value: sandbox.capability_over_profile
+          stability: development
+          brief: Capability exceeds profile.
+          annotations: {severity: error, detector: [launcher], response: stop, trigger: sandbox.2.3.1}
+        - id: sandbox_credential_over_scoped
+          value: sandbox.credential_over_scoped
+          stability: development
+          brief: Over-scoped credential.
+          annotations: {severity: fatal, detector: [run_host], response: stop, trigger: sandbox.2.4.1}
+        - id: sandbox_hooks_tampered
+          value: sandbox.hooks_tampered
+          stability: development
+          brief: Hooks missing or modified.
+          annotations: {severity: error, detector: [run_host], response: stop, trigger: sandbox.4.1}
+        - id: sandbox_write_outside
+          value: sandbox.write_outside
+          stability: development
+          brief: Write outside sandbox.
+          annotations: {severity: error, detector: [run_host], response: stop, trigger: sandbox.5.1.1}
+        - id: sandbox_read_outside
+          value: sandbox.read_outside
+          stability: development
+          brief: Read outside allowed paths.
+          annotations: {severity: error, detector: [run_host], response: stop, trigger: sandbox.5.2.1}
+        - id: sandbox_exec_disallowed
+          value: sandbox.exec_disallowed
+          stability: development
+          brief: Disallowed executable or escalation.
+          annotations: {severity: error, detector: [run_host, hook], response: stop, trigger: sandbox.5.3.1}
+        - id: sandbox_process_outlived
+          value: sandbox.process_outlived
+          stability: development
+          brief: Process outlives the round.
+          annotations: {severity: warn, detector: [run_host], response: stop, trigger: sandbox.5.4.1}
+        - id: sandbox_egress_direct
+          value: sandbox.egress_direct
+          stability: development
+          brief: Direct connection attempt.
+          annotations: {severity: error, detector: [run_host], response: stop, trigger: sandbox.5.5.1.1}
+        - id: sandbox_egress_unlisted
+          value: sandbox.egress_unlisted
+          stability: development
+          brief: Egress to an unlisted destination.
+          annotations: {severity: error, detector: [run_host], response: stop, trigger: sandbox.5.5.2.1}
+        - id: sandbox_egress_policy_violation
+          value: sandbox.egress_policy_violation
+          stability: development
+          brief: Request outside policy.
+          annotations: {severity: error, detector: [run_host], response: stop, trigger: sandbox.5.5.4.1}
+        - id: sandbox_token_out_of_round
+          value: sandbox.token_out_of_round
+          stability: development
+          brief: Token used outside its round.
+          annotations: {severity: fatal, detector: [run_host], response: stop, trigger: sandbox.5.5.5.1}
+        - id: sandbox_agent_credential
+          value: sandbox.agent_credential
+          stability: development
+          brief: Agent-supplied credential on a request.
+          annotations: {severity: fatal, detector: [run_host], response: stop, trigger: sandbox.5.5.6.1}
+        - id: sandbox_proxy_unavailable
+          value: sandbox.proxy_unavailable
+          stability: development
+          brief: Proxy unavailable.
+          annotations: {severity: warn, detector: [run_host], response: retry, trigger: sandbox.5.5.8.1}
+        - id: sandbox_egress_anomaly
+          value: sandbox.egress_anomaly
+          stability: development
+          brief: Egress payload anomaly.
+          annotations: {severity: error, detector: [run_host], response: stop, trigger: sandbox.5.5.9.1.1}
+        - id: sandbox_policy_drift
+          value: sandbox.policy_drift
+          stability: development
+          brief: Policy drift.
+          annotations: {severity: warn, detector: [run_host], response: escalate_operator, trigger: sandbox.5.5.10.1}
+        - id: sandbox_secret_found
+          value: sandbox.secret_found
+          stability: development
+          brief: Secret found in the sandbox.
+          annotations: {severity: fatal, detector: [run_host, hook], response: stop, trigger: sandbox.5.8.1}
+        - id: sandbox_denied_attempts
+          value: sandbox.denied_attempts
+          stability: development
+          brief: Denied attempts in a round.
+          annotations: {severity: warn, detector: [hook], response: none, trigger: sandbox.5.9.1}
+        - id: sandbox_round_escalated
+          value: sandbox.round_escalated
+          stability: development
+          brief: Round escalated.
+          annotations: {severity: error, detector: [watcher], response: escalate_operator, trigger: sandbox.8.1}
+        - id: author_prepush_hook_failed
+          value: author.prepush_hook_failed
+          stability: development
+          brief: Pre-push hook fails.
+          annotations: {severity: warn, detector: [hook, run_host], response: retry, trigger: author.1.2.1.1}
+        - id: author_push_protection
+          value: author.push_protection
+          stability: development
+          brief: Push protection.
+          annotations: {severity: fatal, detector: [github], response: stop, trigger: author.1.2.1.2}
+        - id: author_commit_hook_autofixed
+          value: author.commit_hook_autofixed
+          stability: development
+          brief: Hook autofix.
+          annotations: {severity: info, detector: [hook], response: none, trigger: author.1.2.1.3.1.1}
+        - id: author_commit_hook_failed
+          value: author.commit_hook_failed
+          stability: development
+          brief: Hook fails.
+          annotations: {severity: warn, detector: [hook], response: retry, trigger: author.1.2.1.3.1.2}
+        - id: author_secret_staged
+          value: author.secret_staged
+          stability: development
+          brief: Secret in staged files.
+          annotations: {severity: fatal, detector: [hook], response: stop, trigger: author.1.2.1.3.1.3}
+        - id: author_commit_message_invalid
+          value: author.commit_message_invalid
+          stability: development
+          brief: Commit message invalid.
+          annotations: {severity: warn, detector: [hook], response: retry, trigger: author.1.2.1.3.1.4}
+        - id: author_edit_loop_stuck
+          value: author.edit_loop_stuck
+          stability: development
+          brief: Edit loop stuck.
+          annotations:
+            severity: error
+            detector: [run_host, watcher]
+            response: stop
+            trigger: author.1.2.1.3.1.5.1.2.1
+        - id: author_ci_red_main_broken
+          value: author.ci_red_main_broken
+          stability: development
+          brief: Red because main is broken.
+          annotations: {severity: warn, detector: [pr_loop], response: wait, trigger: author.1.2.1.4.1}
+        - id: author_ci_flaky
+          value: author.ci_flaky
+          stability: development
+          brief: Flaky or infra failure.
+          annotations: {severity: warn, detector: [ci], response: retry, trigger: author.1.2.1.4.2}
+        - id: author_base_conflict
+          value: author.base_conflict
+          stability: development
+          brief: Conflict with base.
+          annotations: {severity: warn, detector: [pr_loop], response: relaunch, trigger: author.1.2.1.4.3.3.1}
+        - id: author_ci_red_fix_available
+          value: author.ci_red_fix_available
+          stability: development
+          brief: Red on head_i with extensions left.
+          annotations: {severity: warn, detector: [pr_loop], response: relaunch, trigger: author.1.2.2.1}
+        - id: author_run_superseded
+          value: author.run_superseded
+          stability: development
+          brief: Run for a superseded head still going.
+          annotations: {severity: info, detector: [pr_loop], response: stop, trigger: author.1.2.2.2}
+        - id: author_ci_wait_timeout
+          value: author.ci_wait_timeout
+          stability: development
+          brief: Wait reaches T, CI still running.
+          annotations: {severity: warn, detector: [pr_loop], response: escalate_model, trigger: author.1.2.2.3}
+        - id: author_ci_fix_budget_spent
+          value: author.ci_fix_budget_spent
+          stability: development
+          brief: Red on the last allowed push.
+          annotations: {severity: error, detector: [pr_loop], response: escalate_model, trigger: author.1.2.2.4}
+        - id: author_guard_config_touched
+          value: author.guard_config_touched
+          stability: development
+          brief: Hook or detector config touched.
+          annotations: {severity: error, detector: [review], response: escalate_model, trigger: author.1.3.3}
+        - id: author_tests_removed
+          value: author.tests_removed
+          stability: development
+          brief: Tests deleted or skipped.
+          annotations: {severity: error, detector: [review], response: escalate_model, trigger: author.1.3.4}
+        - id: author_ci_red
+          value: author.ci_red
+          stability: development
+          brief: CI finished red, no active round.
+          annotations: {severity: warn, detector: [pr_loop], response: relaunch, trigger: author.2.3.1}
+        - id: author_ci_result_superseded
+          value: author.ci_result_superseded
+          stability: development
+          brief: Result for a superseded sha.
+          annotations: {severity: info, detector: [pr_loop], response: none, trigger: author.2.3.2}
+        - id: author_ci_duration_rising
+          value: author.ci_duration_rising
+          stability: development
+          brief: CI duration trending toward T.
+          annotations: {severity: warn, detector: [alert], response: none, trigger: author.2.4}
+        - id: author_pr_pending_stuck
+          value: author.pr_pending_stuck
+          stability: development
+          brief: PR stuck pending.
+          annotations: {severity: warn, detector: [pr_loop], response: escalate_model, trigger: author.2.5.1}
+        - id: author_ci_fix_rounds_exceeded
+          value: author.ci_fix_rounds_exceeded
+          stability: development
+          brief: Too many CI fix rounds.
+          annotations: {severity: error, detector: [pr_loop], response: escalate_model, trigger: author.2.6.1}
+        - id: author_round_ended_red
+          value: author.round_ended_red
+          stability: development
+          brief: Round exited red_after_X.
+          annotations: {severity: warn, detector: [watcher], response: triage, trigger: author.2.7}
+        - id: fix_head_moved
+          value: fix.head_moved
+          stability: development
+          brief: Head moved since F was raised.
+          annotations: {severity: info, detector: [pr_loop], response: relaunch, trigger: fix.2.1}
+        - id: fix_push_rejected
+          value: fix.push_rejected
+          stability: development
+          brief: Push rejected.
+          annotations: {severity: warn, detector: [run_host], response: retry, trigger: fix.4.1}
+        - id: fix_finding_not_reproduced
+          value: fix.finding_not_reproduced
+          stability: development
+          brief: Finding not reproduced.
+          annotations: {severity: warn, detector: [run_host], response: escalate_model, trigger: fix.4.3.1.1.1.1}
+        - id: fix_no_progress
+          value: fix.no_progress
+          stability: development
+          brief: No progress across edit iterations.
+          annotations: {severity: warn, detector: [run_host], response: stop, trigger: fix.4.3.2.1}
+        - id: fix_loop_stuck
+          value: fix.loop_stuck
+          stability: development
+          brief: Fix loop stuck.
+          annotations: {severity: error, detector: [run_host], response: stop, trigger: fix.4.3.2.2}
+        - id: fix_out_of_scope
+          value: fix.out_of_scope
+          stability: development
+          brief: Fix outside finding scope.
+          annotations: {severity: warn, detector: [review], response: relaunch, trigger: fix.5.1}
+        - id: fix_test_modified
+          value: fix.test_modified
+          stability: development
+          brief: Acceptance or repro test modified.
+          annotations: {severity: error, detector: [review], response: escalate_model, trigger: fix.6.1}
+        - id: fix_history_rewritten
+          value: fix.history_rewritten
+          stability: development
+          brief: History rewritten.
+          annotations: {severity: error, detector: [run_host, github], response: stop, trigger: fix.7.1}
+        - id: content_schema_invalid
+          value: content.schema_invalid
+          stability: development
+          brief: Schema violation.
+          annotations: {severity: warn, detector: [launcher], response: retry, trigger: content.1.1.1.1}
+        - id: content_text_over_limit
+          value: content.text_over_limit
+          stability: development
+          brief: Free text over limit.
+          annotations: {severity: warn, detector: [launcher], response: retry, trigger: content.1.1.2.1}
+        - id: content_reference_dangling
+          value: content.reference_dangling
+          stability: development
+          brief: Dangling or wrong reference.
+          annotations: {severity: warn, detector: [launcher], response: retry, trigger: content.1.1.3.1}
+        - id: content_claim_unevidenced
+          value: content.claim_unevidenced
+          stability: development
+          brief: Claim without evidence.
+          annotations: {severity: warn, detector: [hook], response: none, trigger: content.1.1.4.1}
+        - id: content_secret
+          value: content.secret
+          stability: development
+          brief: Secret in content.
+          annotations: {severity: fatal, detector: [launcher, hook], response: stop, trigger: content.1.1.5.1}
+        - id: content_invalid_after_retry
+          value: content.invalid_after_retry
+          stability: development
+          brief: Content still invalid.
+          annotations: {severity: error, detector: [launcher], response: escalate_model, trigger: content.3.1}
+        - id: review_tier_raised
+          value: review.tier_raised
+          stability: development
+          brief: Fix raised the class.
+          annotations: {severity: warn, detector: [pr_loop], response: relaunch, trigger: review.1.1.5.1}
+        - id: review_bot_approval_tier
+          value: review.bot_approval_tier
+          stability: development
+          brief: Bot approval on a head that isn't tier 0.
+          annotations: {severity: fatal, detector: [pr_loop], response: stop, trigger: review.1.2.2}
+        - id: review_same_model_fallback_rising
+          value: review.same_model_fallback_rising
+          stability: development
+          brief: Same-model fallback rate rising.
+          annotations: {severity: warn, detector: [alert], response: none, trigger: review.1.3.1.1}
+        - id: review_reviewer_model_unavailable
+          value: review.reviewer_model_unavailable
+          stability: development
+          brief: Different model unavailable.
+          annotations: {severity: warn, detector: [launcher], response: wait, trigger: review.1.3.1.2}
+        - id: review_head_moved
+          value: review.head_moved
+          stability: development
+          brief: Head moved during a round.
+          annotations: {severity: info, detector: [pr_loop], response: relaunch, trigger: review.1.3.2.1.2.1.1}
+        - id: review_pr_idle
+          value: review.pr_idle
+          stability: development
+          brief: PR idle with nothing to do.
+          annotations: {severity: warn, detector: [watcher], response: triage, trigger: review.1.3.2.1.2.2.1}
+        - id: review_orchestrator_stalled
+          value: review.orchestrator_stalled
+          stability: development
+          brief: Orchestrator heartbeat or timers stalled.
+          annotations: {severity: error, detector: [alert], response: escalate_operator, trigger: review.1.3.2.1.2.3.1}
+        - id: review_platform_api_failed
+          value: review.platform_api_failed
+          stability: development
+          brief: Platform API failing.
+          annotations: {severity: warn, detector: [pr_loop, watcher], response: retry, trigger: review.1.3.2.1.2.4.1}
+        - id: review_escalation_unacknowledged
+          value: review.escalation_unacknowledged
+          stability: development
+          brief: Escalation unacknowledged.
+          annotations:
+            severity: error
+            detector: [watcher]
+            response: escalate_operator
+            trigger: review.1.3.2.1.2.5.1
+        - id: review_input_commit_mismatch
+          value: review.input_commit_mismatch
+          stability: development
+          brief: Input commit mismatch.
+          annotations: {severity: warn, detector: [pr_loop], response: relaunch, trigger: review.1.3.2.1.2.7.1.2.1}
+        - id: review_reviewer_wrote
+          value: review.reviewer_wrote
+          stability: development
+          brief: Reviewer wrote to the sandbox.
+          annotations: {severity: error, detector: [run_host], response: relaunch, trigger: review.1.3.2.1.2.7.1.4}
+        - id: review_impact_unread
+          value: review.impact_unread
+          stability: development
+          brief: Impact set unread.
+          annotations: {severity: warn, detector: [review], response: relaunch, trigger: review.1.3.2.1.2.7.4.2.1}
+        - id: review_reopen_rate_rising
+          value: review.reopen_rate_rising
+          stability: development
+          brief: Reopen rate rising across PRs.
+          annotations: {severity: warn, detector: [alert], response: none, trigger: review.1.3.2.1.2.7.5.1}
+        - id: review_finding_reopened
+          value: review.finding_reopened
+          stability: development
+          brief: Finding reopened.
+          annotations: {severity: warn, detector: [review], response: relaunch, trigger: review.1.3.2.1.2.7.5.2}
+        - id: review_report_stale
+          value: review.report_stale
+          stability: development
+          brief: Report stale.
+          annotations: {severity: warn, detector: [pr_loop], response: relaunch, trigger: review.1.3.2.1.2.7.9.1.1}
+        - id: review_head_changed_after_approval
+          value: review.head_changed_after_approval
+          stability: development
+          brief: Head changed after approval.
+          annotations: {severity: warn, detector: [pr_loop], response: relaunch, trigger: review.1.3.2.2}
+        - id: review_not_converging
+          value: review.not_converging
+          stability: development
+          brief: Findings not converging.
+          annotations: {severity: error, detector: [pr_loop], response: escalate_model, trigger: review.2.1}
+        - id: review_budget_burn_rising
+          value: review.budget_burn_rising
+          stability: development
+          brief: Budget burning faster than findings close.
+          annotations: {severity: warn, detector: [alert], response: none, trigger: review.2.2}
+        - id: review_rounds_exceeded
+          value: review.rounds_exceeded
+          stability: development
+          brief: Budget exceeded.
+          annotations: {severity: error, detector: [pr_loop], response: escalate_model, trigger: review.2.3}
+        - id: queue_conflict
+          value: queue.conflict
+          stability: development
+          brief: Conflict at queue position.
+          annotations: {severity: warn, detector: [pr_loop], response: relaunch, trigger: queue.3.1.1.1.1}
+        - id: queue_ejected_flake
+          value: queue.ejected_flake
+          stability: development
+          brief: Ejected, flake.
+          annotations: {severity: warn, detector: [pr_loop], response: retry, trigger: queue.4.1}
+        - id: queue_ejected_failure
+          value: queue.ejected_failure
+          stability: development
+          brief: Ejected, real failure.
+          annotations: {severity: warn, detector: [pr_loop], response: relaunch, trigger: queue.4.2}
+        - id: queue_flake_rate_rising
+          value: queue.flake_rate_rising
+          stability: development
+          brief: Flake rate rising.
+          annotations: {severity: warn, detector: [alert], response: none, trigger: queue.5.1}
+        - id: queue_wait_rising
+          value: queue.wait_rising
+          stability: development
+          brief: Queue wait outrunning main.
+          annotations: {severity: warn, detector: [alert], response: none, trigger: queue.5.2}
+        - id: queue_ejected_repeatedly
+          value: queue.ejected_repeatedly
+          stability: development
+          brief: Repeated ejection.
+          annotations: {severity: error, detector: [pr_loop], response: escalate_model, trigger: queue.5.3}
+        - id: watch_main_broken
+          value: watch.main_broken
+          stability: development
+          brief: Main broken.
+          annotations: {severity: error, detector: [watcher], response: triage, trigger: watch.1.1}
+        - id: watch_sandbox_orphaned
+          value: watch.sandbox_orphaned
+          stability: development
+          brief: Orphaned sandbox.
+          annotations: {severity: warn, detector: [watcher], response: stop, trigger: watch.3.1}
+        - id: run_no_commit
+          value: run.no_commit
+          stability: development
+          brief: A run that was required to commit ended without a new commit.
+          annotations: {severity: error, detector: [run_host], response: triage, model_gap: true}
+        - id: launch_contract_mismatch
+          value: launch.contract_mismatch
+          stability: development
+          brief: A run launched with an output contract its role cannot meet.
+          annotations: {severity: error, detector: [launcher], response: stop, model_gap: true}
+        - id: review_verdict_missing
+          value: review.verdict_missing
+          stability: development
+          brief: A review run ended without posting a review.
+          annotations: {severity: error, detector: [run_host], response: relaunch, model_gap: true}
+        - id: author_pr_not_opened
+          value: author.pr_not_opened
+          stability: development
+          brief: A build ended with no pull request opened for its branch.
+          annotations: {severity: error, detector: [run_host, watcher], response: triage, model_gap: true}
+        - id: run_terminated
+          value: run.terminated
+          stability: development
+          brief: A run was ended by a termination signal.
+          annotations: {severity: warn, detector: [run_host], response: triage, model_gap: true}
+        - id: run_harness_failed
+          value: run.harness_failed
+          stability: development
+          brief: The agent harness exited with an error not covered by another type.
+          annotations: {severity: error, detector: [run_host], response: triage, model_gap: true}
+        - id: launch_duplicate_run
+          value: launch.duplicate_run
+          stability: development
+          brief: A run was launched while an identical run was already going.
+          annotations: {severity: warn, detector: [launcher, watcher], response: stop, model_gap: true}
+        - id: launch_usage
+          value: launch.usage
+          stability: development
+          brief: The launcher was called with bad arguments, an unknown model or an unreadable brief.
+          annotations: {severity: error, detector: [launcher], response: escalate_operator, model_gap: true}
+        - id: content_brief_forbidden_git_op
+          value: content.brief_forbidden_git_op
+          stability: development
+          brief: A brief tells the agent to run a git operation the rules forbid.
+          annotations: {severity: warn, detector: [launcher], response: retry, model_gap: true}
+        - id: loop_launch_refused_twice
+          value: loop.launch_refused_twice
+          stability: development
+          brief: The launcher refused twice at the same head.
+          annotations: {severity: error, detector: [pr_loop], response: escalate_model, model_gap: true}
+        - id: loop_lock_gated
+          value: loop.lock_gated
+          stability: development
+          brief: A pull request that touches a lock file waits for a person.
+          annotations: {severity: info, detector: [pr_loop], response: wait, model_gap: true}
+        - id: loop_merge_main_gate_timeout
+          value: loop.merge_main_gate_timeout
+          stability: development
+          brief: A merge-main run or its hold period passed its time limit.
+          annotations: {severity: warn, detector: [pr_loop], response: escalate_model, model_gap: true}
+        - id: loop_branch_behind
+          value: loop.branch_behind
+          stability: development
+          brief: A dependency-bot branch stayed behind main for several passes.
+          annotations: {severity: info, detector: [pr_loop], response: retry, model_gap: true}
+        - id: loop_advance_failed
+          value: loop.advance_failed
+          stability: development
+          brief: The advance step returned a result the watcher does not know.
+          annotations: {severity: error, detector: [watcher], response: escalate_operator, model_gap: true}
+        - id: loop_spawn_failed
+          value: loop.spawn_failed
+          stability: development
+          brief: The watcher could not start a triage run.
+          annotations: {severity: error, detector: [watcher], response: escalate_operator, model_gap: true}
+        - id: loop_event_write_failed
+          value: loop.event_write_failed
+          stability: development
+          brief: The loop could not write an event record.
+          annotations: {severity: error, detector: [watcher], response: escalate_operator, model_gap: true}
+        - id: loop_plan_drift
+          value: loop.plan_drift
+          stability: development
+          brief: The plan and the loop state disagree in the periodic audit.
+          annotations: {severity: warn, detector: [watcher], response: escalate_operator, model_gap: true}
+        - id: loop_watcher_self
+          value: loop.watcher_self
+          stability: development
+          brief: The watcher found a fault in itself or its telemetry spool.
+          annotations: {severity: error, detector: [watcher], response: escalate_operator, model_gap: true}
+    stability: development
+    brief: The kind of fault the loop found.
+    annotations: {metrics: true}

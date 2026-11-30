@@ -9,6 +9,7 @@ from tbhbdev.alpha.guard.trailers import pre_tool_reason
 from tbhbdev.repo.location import Json, read_hook_stdin
 from tbhbdev.run_telemetry.refusals import send_refusal
 
+HOOK = "state-guard"
 TABLE = "harness"
 
 
@@ -21,7 +22,7 @@ def run(data: Json) -> int:
         return 0
     reason = pre_tool_reason(data)
     if reason:
-        send_refusal(reason.rule, "Bash")
+        send_refusal(reason.rule, "Bash", HOOK)
         print(reason, file=sys.stderr)
         return 2
     return 0

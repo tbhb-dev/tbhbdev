@@ -8,6 +8,8 @@ from tbhbdev.alpha.guard.gh_pr.decision import approval_message, repository_mess
 from tbhbdev.guard.payload import command_of, decision
 from tbhbdev.repo.location import hook_cwd, in_tbhb_dev, read_hook_stdin
 
+HOOK = "guard-gh-pr"
+
 
 def main() -> int:
     """Read the payload on stdin; print a deny decision for a blocked call."""
@@ -24,7 +26,11 @@ def main() -> int:
             )
         if message:
             denial = decision(
-                message, rule=message.rule, tool="Bash", antigravity=antigravity
+                message,
+                rule=message.rule,
+                tool="Bash",
+                antigravity=antigravity,
+                hook=HOOK,
             )
             print(json.dumps(denial))
     except Exception:  # noqa: BLE001  # fail open on any crash

@@ -102,7 +102,7 @@ def fetch_commit(mirror: Path, request: RunRequest, token: str | None = None) ->
     commit = worktree_git.git(
         mirror, "rev-parse", "--verify", "--end-of-options", f"{reference}^{{commit}}"
     )
-    if re.fullmatch(r"[0-9a-f]{40}(?:[0-9a-f]{24})?", commit) is None:
+    if re.fullmatch(r"[0-9a-f]{40}", commit) is None:
         message = "mirror did not resolve a full commit"
         raise Invalid(message)
     return commit

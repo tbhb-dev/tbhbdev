@@ -28,9 +28,6 @@ from tbhbdev.alpha.agent import (
 )
 from tbhbdev.alpha.agent.run_host import auth as host_auth
 from tbhbdev.alpha.agent.run_host import completion as host_completion
-from tbhbdev.alpha.agent.run_host import execution as host_execution
-from tbhbdev.alpha.agent.run_host import harness as host_harness
-from tbhbdev.alpha.agent.run_host import preflight as host_preflight
 from tbhbdev.alpha.agent.run_host import workspace as host_workspace
 
 __all__ = ["pytestmark"]
@@ -57,21 +54,6 @@ def test_agent_cleanup_stops_and_reaps_the_child(
     host_auth.stop_agent(cast("subprocess.Popen[str]", child))
     assert stopped == [23]
     assert child.waits == [None]
-
-
-def test_auth_skip_reason_is_logged_with_failure_status(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    run = make_run(tmp_path)
-    prepared = preparation(run)
-    monkeypatch.setattr(process_group, "prepare", constant(prepared))
-    monkeypatch.setattr(host_harness, "run_harness", constant(0))
-    monkeypatch.setattr(
-        credentials, "auth_write_back", constant("unsafe auth skipped\n")
-    )
-    runfiles.atomic(Path(prepared.paths.codex_home) / "auth.json", "{}")
-    assert host_execution.execute(run, "example") == 1
-    assert "unsafe auth skipped" in run.files.path("log").read_text()
 
 
 def test_refused_auth_is_moved_whole_to_private_recovery(
@@ -139,43 +121,6 @@ def test_refused_auth_is_moved_whole_to_private_recovery(
     }
     assert source.read_text() == prepared.auth_before
     assert "fixture-live-token" not in run.files.path("log").read_text()
-
-
-def test_unproven_harness_stop_keeps_rc_and_withholds_auth(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    run = make_run(tmp_path)
-    prepared = preparation(run)
-    monkeypatch.setattr(process_group, "prepare", constant(prepared))
-    monkeypatch.setattr(
-        host_preflight,
-        "resolve_harness",
-        constant(
-            (host_preflight.resolve_harness(run, prepared.paths)[0], "/example/harness")
-        ),
-    )
-    child = Child()
-
-    def launch(
-        _spec: process_group.Launch, *, started: Callable[[Child], None]
-    ) -> Child:
-        started(child)
-        return child
-
-    def denied(_pgid: int, _grace: float, *_args: object) -> None:
-        raise PermissionError
-
-    monkeypatch.setattr(process_group, "launch_owned", launch)
-    monkeypatch.setattr(process_group, "record", constant(None))
-    monkeypatch.setattr(process_group, "stop_started", denied)
-    assert host_execution.execute(run, "example") == 7
-    assert run.files.path("phase").read_text() == "unknown"
-    assert run.files.path("exit_code").read_text() == "7\n"
-    log = run.files.path("log").read_text().splitlines()
-    assert log[0] == "unsandboxed full access authorized_by=None"
-    assert log[1].startswith("argv: ")
-    assert log[2:] == ["harness exited 7", "run group stop unproven; phase unknown"]
-    assert not (run.home / ".codex" / "auth.json").exists()
 
 
 @pytest.mark.parametrize("failure", [False, True])

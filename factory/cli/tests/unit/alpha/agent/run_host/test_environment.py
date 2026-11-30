@@ -47,7 +47,7 @@ def test_codex_environment_and_hook_overrides(host: Host, lang: str) -> None:
 
 
 @pytest.mark.parametrize("shipped", [False, True])
-def test_claude_guard_uses_the_supplied_command(
+def test_claude_hooks_use_the_supplied_command(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, shipped: bool
 ) -> None:
     program = str(tmp_path / "tools with spaces/tbhbdev")
@@ -70,6 +70,10 @@ def test_claude_guard_uses_the_supplied_command(
     policy = environment.build(settings(), host, value, paths("agent"), "/example/bin")
     assert isinstance(policy.detail, ClaudePolicy)
     assert environment.hook_environment(policy) == policy.env
+    record = {
+        "matcher": "Bash",
+        "hooks": [{"type": "command", "command": f"'{program}' tool-call"}],
+    }
     assert policy.detail.settings["hooks"] == {
         "PreToolUse": [
             {
@@ -82,7 +86,9 @@ def test_claude_guard_uses_the_supplied_command(
                     }
                 ],
             }
-        ]
+        ],
+        "PostToolUse": [record],
+        "PostToolUseFailure": [record],
     }
 
 
