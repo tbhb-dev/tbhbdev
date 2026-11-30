@@ -17,3 +17,8 @@ def test_create_uses_the_default_draft() -> None:
 def test_edit_reads_a_draft_and_pull_request_number() -> None:
     args = build_parser().parse_args(["edit", "draft.md", "--pr", "7"])
     assert (args.command, args.draft, args.pr) == ("edit", Path("draft.md"), 7)
+
+
+def test_triage_reads_a_pull_request_number_and_rerun_count() -> None:
+    args = build_parser().parse_args(["triage", "7", "--reruns", "2"])
+    assert (args.command, args.pr, args.reruns) == ("triage", 7, 2)

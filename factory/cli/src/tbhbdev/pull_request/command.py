@@ -27,6 +27,7 @@ from tbhbdev.pull_request import tools as pr_tools
 from tbhbdev.pull_request.arguments import build_parser
 from tbhbdev.pull_request.attribution import description, live_pr, pr_trailers
 from tbhbdev.pull_request.checks import checks
+from tbhbdev.pull_request.ci_triage import triage_pr
 from tbhbdev.pull_request.delete_branch import delete_pr_branch
 from tbhbdev.pull_request.delete_orphan_branch import delete_orphan_branch
 from tbhbdev.pull_request.hook import hook
@@ -136,6 +137,7 @@ def main(
         "checks": checks,
         "ready": ready,
         "rebase": rebase,
+        "triage": lambda number: triage_pr(number, args.reruns),
     }
     if args.command in by_pr:
         return by_pr[args.command](args.pr)

@@ -45,6 +45,7 @@ commands:
                | rerun N [--stuck]: rerun failed jobs of the head; --stuck reruns
                a run of only this PR with a job in progress over an hour,
                cancelled first and rerun in full
+               | triage N [--reruns K]: classify CI failures at the current head
                | delete-branch N: delete a finished PR's head branch on origin
                | delete-orphan-branch BRANCH --expect SHA: delete an origin branch
                with no open or merged PR, when it is still at SHA
