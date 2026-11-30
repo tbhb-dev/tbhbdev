@@ -51,3 +51,22 @@ def test_run_id_is_none_outside_a_run(monkeypatch: pytest.MonkeyPatch) -> None:
     refusals.send_refusal("no-force-push", "Bash", "unnamed")
 
     assert sent[0]["tbhb.run.id"] == "_none"
+
+
+def test_run_id_from_the_resource_attributes_is_kept(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://collector")
+    monkeypatch.setenv("OTEL_RESOURCE_ATTRIBUTES", "tbhb.run.id=run-otel,host.name=box")
+    monkeypatch.setenv("TBHB_RUN_ID", "run-env")
+    sent: list[dict[str, str]] = []
+
+    def stub(_endpoint: str | None, keys: Mapping[str, str], _body: str) -> None:
+        sent.append(dict(keys))
+
+    monkeypatch.setattr("tbhbdev.run_telemetry.records.send", stub)
+
+    refusals.send_refusal("no-force-push", "Bash", "guard-gh-pr")
+
+    assert sent[0]["tbhb.run.id"] == "run-otel"
+    assert sent[0]["host.name"] == "box"

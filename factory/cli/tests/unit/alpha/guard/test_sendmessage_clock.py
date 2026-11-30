@@ -14,16 +14,16 @@ NOW = datetime(2026, 11, 26, 0, 2, tzinfo=UTC)
 
 
 def test_the_refusal_names_its_rule(monkeypatch: pytest.MonkeyPatch) -> None:
-    sent: list[str] = []
+    sent: list[tuple[str, str]] = []
 
-    def stub(rule: str, _tool: str, _hook: str) -> None:
-        sent.append(rule)
+    def stub(rule: str, _tool: str, hook: str) -> None:
+        sent.append((rule, hook))
 
     monkeypatch.setattr("tbhbdev.guard.payload.send_refusal", stub)
     payload = {"tool_input": {"message": "23:56Z Started"}}
     monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload)))
     assert main(now=NOW) == 0
-    assert sent == ["message-clock"]
+    assert sent == [("message-clock", "guard-sendmessage-clock")]
 
 
 def test_denies_a_leading_stamp_six_minutes_away(

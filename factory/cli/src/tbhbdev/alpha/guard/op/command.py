@@ -15,6 +15,7 @@ from tbhbdev.repo.location import read_hook_stdin
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
+HOOK = "guard-op"
 
 
 @dataclass
@@ -61,7 +62,11 @@ def main() -> int:
     print(
         json.dumps(
             decision(
-                reason, rule=reason.rule, tool=check.tool, antigravity=check.antigravity
+                reason,
+                rule=reason.rule,
+                tool=check.tool,
+                antigravity=check.antigravity,
+                hook=HOOK,
             )
         )
     )

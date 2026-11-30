@@ -37,6 +37,7 @@ from tbhbdev.repo.location import read_hook_stdin
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
+HOOK = "guard-gh-config-dir"
 VARIABLE = "GH_CONFIG_DIR"
 UNSET_RULE = "gh-config-dir-unset"
 REASON = Refusal(
@@ -145,7 +146,11 @@ def main() -> int:
             print(
                 json.dumps(
                     decision(
-                        reason, rule=reason.rule, tool="Bash", antigravity=antigravity
+                        reason,
+                        rule=reason.rule,
+                        tool="Bash",
+                        antigravity=antigravity,
+                        hook=HOOK,
                     )
                 )
             )

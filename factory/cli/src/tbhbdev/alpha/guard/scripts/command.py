@@ -9,6 +9,8 @@ from tbhbdev.alpha.guard.scripts.filesystem import first_refusal
 from tbhbdev.guard.payload import command_of, decision, tool_of
 from tbhbdev.repo.location import read_hook_stdin
 
+HOOK = "guard-scripts"
+
 
 def main() -> int:
     """Read the payload on stdin; print a deny decision for a refused write."""
@@ -23,6 +25,7 @@ def main() -> int:
                         rule=message.rule,
                         tool=tool_of(data),
                         antigravity=command_of(data)[1],
+                        hook=HOOK,
                     )
                 )
             )

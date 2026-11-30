@@ -56,6 +56,7 @@ AGENT_BRANCH_PREFIXES = (AGENT_BRANCH_PREFIX, "refs/heads/renovate/")
 AGENT_KEY = Path(".config/tbhbdev/agent-signing-key.pub")
 FINGERPRINT = re.compile(r"SHA256:\S+")
 RANGE_LIMIT = 1000
+HOOK = "pre-push-guard"
 TOOL = "git-push"
 # SHA-1 repositories write `gpgsig`, SHA-256 repositories `gpgsig-sha256`.
 SIGNATURE_HEADER = re.compile(rb"gpgsig(-sha256)? ")
@@ -479,6 +480,6 @@ def main(argv: list[str], prog: str) -> int:
         message = "pre-push-guard: cannot inspect push; push refused"
         problems = [Refusal(rules.UNREADABLE, message)]
     for problem in problems:
-        send_refusal(problem.rule, TOOL)
+        send_refusal(problem.rule, TOOL, HOOK)
         print(problem, file=sys.stderr)
     return int(bool(problems))

@@ -151,13 +151,13 @@ def test_refusal_record_names_the_tool(
 def test_refusal_record_names_the_rule(
     command: str, rule: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    sent: list[str] = []
+    sent: list[tuple[str, str]] = []
 
-    def stub(rule: str, _tool: str, _hook: str) -> None:
-        sent.append(rule)
+    def stub(rule: str, _tool: str, hook: str) -> None:
+        sent.append((rule, hook))
 
     monkeypatch.setattr("tbhbdev.guard.payload.send_refusal", stub)
     payload = {"tool_name": "Bash", "tool_input": {"command": command}}
     monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload)))
     assert guard.main() == 0
-    assert sent == [rule]
+    assert sent == [(rule, "guard-gh-poll")]

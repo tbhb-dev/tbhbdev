@@ -10,6 +10,8 @@ from tbhbdev.alpha.guard.git_hooks import verdict
 from tbhbdev.guard.payload import command_of, decision, tool_of
 from tbhbdev.repo.location import read_hook_stdin
 
+HOOK = "guard-gh-poll"
+
 
 def main() -> int:
     """Read the payload on stdin; print a deny decision for a blocked call."""
@@ -22,7 +24,11 @@ def main() -> int:
             print(
                 json.dumps(
                     decision(
-                        message, rule=message.rule, tool=tool, antigravity=antigravity
+                        message,
+                        rule=message.rule,
+                        tool=tool,
+                        antigravity=antigravity,
+                        hook=HOOK,
                     )
                 )
             )
