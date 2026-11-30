@@ -40,7 +40,9 @@ Set `agent_account_bazel_remote_cache` to `true` to append the shared remote cac
 
 A repo hook calls the gate with `agent_account_bazel_gate_command`, `bazelisk run //:preflight`, and treats `agent_account_bazel_gate_busy_exit_code`, `75`, as busy.
 
-Operators put the per-host `agent_account_bazel_memory_mb` and `agent_account_bazel_jobs` values in inventory. They override the `.25` default for memory and jobs when both are set. Linux CI VM hosts set both, because a resident virtual machine takes part of their memory. CPU keeps the `.25` default.
+Operators put the per-host `agent_account_bazel_memory_mb` and `agent_account_bazel_jobs` values in inventory.
+
+Linux CI VM hosts override memory and jobs, because a resident virtual machine takes part of their memory. CPU keeps the `.25` default.
 
 ## Tests
 
