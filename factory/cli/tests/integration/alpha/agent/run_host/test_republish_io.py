@@ -25,6 +25,7 @@ pytestmark = HOST_FIXTURES
 BRANCH, START_REF = "agent/example", "refs/heads/topic"
 MISSING = "push failed: build commit missing from topic on origin\n"
 CONFLICT_LOG = f"republish: conflict, published to {BRANCH}\n"
+KEPT_LOG = "publication: kept local: secret scan found a secret in commit "
 FOUND_LOG = "republish: kept local: secret scan found a secret in commit "
 RESCUE_LOG = "fault publication: kept local: start ref moved\n"
 
@@ -55,7 +56,7 @@ def build_repo(tmp_path: Path, case: str) -> tuple[Path, Path, Path, str, str, s
     git(ws, "fetch", "origin", "main")
     git(ws, "switch", "-c", BRANCH, base)
     moved = base
-    if case not in ("unchanged", "missing"):
+    if case not in ("unchanged", "unchanged_secret", "missing"):
         (seed / ("tracked" if case == "conflict" else "other.txt")).write_text("r\n")
         moved = commit(seed, "remote move")
         git(seed, "push", "origin", f"HEAD:{ref}")
@@ -69,7 +70,7 @@ def build_repo(tmp_path: Path, case: str) -> tuple[Path, Path, Path, str, str, s
         git(ws, "reset", "--hard", "HEAD^")
     name = "tracked" if case == "conflict" else "run.txt"
     text = (
-        "run\n" if case == "conflict" else ("host-x\n" if case == "secret" else "ok\n")
+        "run\n" if case == "conflict" else ("host-x\n" if "secret" in case else "ok\n")
     )
     (ws / name).write_text(text)
     head = agent_commit(ws, None if case == "unsigned_orig" else key, "agent fix")
@@ -113,6 +114,10 @@ def scene(
         rewritten = tuple(str(origin) if a.startswith("https://") else a for a in args)
         return orig(path, *rewritten, token=token)
 
+    def origin_contains(_run: object, commit: str) -> bool:
+        tip = git(origin, "for-each-ref", "--format=%(objectname)", START_REF)
+        return tip == commit
+
     remote = Mock(wraps=local_remote)
     patches = (
         (rescue.secret_scan, "private_config", lambda: private),
@@ -122,7 +127,9 @@ def scene(
         (preflight, "preflight", Mock()),
         (process_group, "prepare", Mock(return_value=ready)),
         (harness, "run_harness", Mock(return_value=0)),
-        (publication, "origin_contains", Mock(return_value=False)),
+        (credentials, "fresh_token", Mock(return_value=None)),
+        (publication, "origin_contains", origin_contains),
+        (publication, "read_pull_number", Mock(return_value="1")),
         (push, "run", fake_push),
         (push, "remote_git", remote),
     )
@@ -138,7 +145,8 @@ def scene(
         ("conflict", 12, BRANCH, CONFLICT_LOG),
         ("unsigned", 12, BRANCH, CONFLICT_LOG),
         ("rewritten", 12, BRANCH, CONFLICT_LOG),
-        ("unchanged", 9, None, MISSING),
+        ("unchanged", 0, "topic", ""),
+        ("unchanged_secret", 9, None, KEPT_LOG),
         ("secret", 9, None, FOUND_LOG),
         ("second_refusal", 9, None, RESCUE_LOG),
         ("missing", 9, None, "republish: kept local: start ref missing\n"),
@@ -161,7 +169,8 @@ def test_republish(
     run, origin, head, moved, remote = scene
     assert execution.execute(run, "example") == rc
     assert run.files.path("exit_code").read_text() == f"{rc}\n"
-    log = run.files.path("log").read_text()
+    log_file = run.files.path("log")
+    log = log_file.read_text() if log_file.exists() else ""
     assert snippet in log
     bp = run.files.path("branch")
     assert (bp.read_text() if bp.exists() else None) == branch
@@ -180,7 +189,11 @@ def test_republish(
         assert git(origin, "rev-parse", f"refs/heads/{BRANCH}") == head
     elif case == "unchanged":
         assert "republish:" not in log
-        assert {e.args[1] for e in remote.call_args_list}.isdisjoint({"fetch", "push"})
+        assert git(origin, "rev-parse", START_REF) == head
+    elif case == "unchanged_secret":
+        assert MISSING in log
+        assert git(origin, "rev-parse", START_REF) == moved
+        assert {e.args[1] for e in remote.call_args_list}.isdisjoint({"push"})
     else:
         assert not git(origin, "for-each-ref", f"refs/heads/{BRANCH}")
         if case == "secret":
