@@ -63,6 +63,43 @@ def test_denial_sends_one_refusal_without_the_message(
     assert "secret text" not in body
 
 
+def _sent_keys(monkeypatch: pytest.MonkeyPatch, **named: str) -> Mapping[str, str]:
+    monkeypatch.setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://collector")
+    monkeypatch.setenv("OTEL_RESOURCE_ATTRIBUTES", "host.name=box")
+    sent: list[Mapping[str, str]] = []
+
+    def stub(_endpoint: str | None, keys: Mapping[str, str], _body: str) -> None:
+        sent.append(keys)
+
+    monkeypatch.setattr("tbhbdev.run_telemetry.records.send", stub)
+    decision("blocked", rule="r", tool="Bash", antigravity=False, **named)
+    [keys] = sent
+    return keys
+
+
+def test_record_carries_the_run_id_and_hook_name(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("TBHB_RUN_ID", "run-7")
+
+    keys = _sent_keys(monkeypatch, hook="guard-gh-pr")
+
+    assert keys == {
+        "host.name": "box",
+        "tbhb.run.id": "run-7",
+        "tbhb.hook.name": "guard-gh-pr",
+    }
+
+
+def test_record_without_a_run_id_says_none(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("TBHB_RUN_ID", raising=False)
+
+    keys = _sent_keys(monkeypatch)
+
+    assert keys["tbhb.run.id"] == "_none"
+    assert keys["tbhb.hook.name"] == "unnamed"
+
+
 def test_send_failure_keeps_the_denial(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://collector")
 
