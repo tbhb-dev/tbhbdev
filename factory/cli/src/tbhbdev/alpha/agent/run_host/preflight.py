@@ -7,7 +7,7 @@ from pathlib import Path
 from tbhbdev.alpha.agent import credentials, host_tools
 from tbhbdev.alpha.agent.bundle import home
 from tbhbdev.alpha.agent.model import Policy, Profile, RunPaths
-from tbhbdev.alpha.agent.run_host import environment
+from tbhbdev.alpha.agent.run_host import bazel_launchers, environment
 from tbhbdev.alpha.agent.run_host.paths import planned_paths
 lazy from tbhbdev.alpha.agent.run_host.state import Run
 
@@ -42,8 +42,15 @@ def resolve_harness(run: Run, paths: RunPaths) -> tuple[Policy, str]:
         host_tools.install_pins(worktree, Path(paths.home))
         _, pinned = host_tools.pinned_check_tools(worktree, Path(paths.home))
     tool_search = ":".join((*shipped, host_tools.check_tool_path(pinned, account_path)))
-    value = environment.build(run.settings, run.host, run.request, paths, tool_search)
     search_path = host_tools.harness_path(account_path, shipped, pinned)
+    # The launchers go first, so a run's Bazel calls report their invocation.
+    launchers = bazel_launchers.install(
+        Path(paths.tmpdir), search_path, environment.program(run.host, paths.home)
+    )
+    if launchers is not None:
+        tool_search = f"{launchers}:{tool_search}"
+        search_path = f"{launchers}:{search_path}"
+    value = environment.build(run.settings, run.host, run.request, paths, tool_search)
     executable = host_tools.resolve(
         run.request.harness.value, search_path, follow_symlinks=False
     )
