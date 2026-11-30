@@ -34,7 +34,7 @@ type gatewayOutcomes struct {
 type rotatingLog struct {
 	file *os.File
 	path string
-	size int
+	size int64
 	mu   sync.Mutex
 }
 
@@ -48,21 +48,43 @@ func (l *rotatingLog) Write(data []byte) (int, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 
-	if l.size+len(data) > gatewayLogLimit {
-		_ = l.file.Close()
+	rotated := true
 
-		err := os.Rename(l.path, l.path+gatewayLogBackup)
-		if err == nil {
-			err = l.reopen()
+	pathInfo, pathErr := os.Stat(l.path)
+	if pathErr == nil {
+		info, statErr := l.file.Stat()
+		if statErr != nil {
+			return 0, fmt.Errorf("stat gateway log: %w", statErr)
+		}
+
+		rotated = !os.SameFile(pathInfo, info)
+		l.size = info.Size()
+	}
+
+	if rotated || l.size+int64(len(data)) > gatewayLogLimit {
+		err := l.file.Close()
+		if err != nil {
+			return 0, fmt.Errorf("close gateway log: %w", err)
+		}
+
+		if !rotated {
+			// A peer can still rotate between stat and rename. The cap can
+			// be exceeded by one line per racing client.
+			err = os.Rename(l.path, l.path+gatewayLogBackup)
 		}
 
 		if err != nil {
 			return 0, fmt.Errorf("rotate gateway log: %w", err)
 		}
+
+		err = l.reopen()
+		if err != nil {
+			return 0, fmt.Errorf("reopen gateway log: %w", err)
+		}
 	}
 
 	written, err := l.file.Write(data)
-	l.size += written
+	l.size += int64(written)
 
 	if err != nil {
 		return written, fmt.Errorf("write gateway log: %w", err)
@@ -93,7 +115,7 @@ func (l *rotatingLog) reopen() error {
 
 	info, statErr := os.Stat(l.path)
 	if statErr == nil {
-		l.size = int(info.Size())
+		l.size = info.Size()
 	}
 
 	l.file, err = os.OpenFile(l.path, os.O_WRONLY|os.O_CREATE|os.O_APPEND, gatewayLogFileMode)

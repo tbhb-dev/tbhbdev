@@ -71,20 +71,37 @@ func TestMCPGatewayLogRotation(t *testing.T) {
 	path := filepath.Join(t.TempDir(), gatewayLogName)
 	log, err := openRotatingLog(path)
 	checkError(t, err)
+	peer, err := openRotatingLog(path)
+	checkError(t, err)
 
-	chunk := bytes.Repeat([]byte("x"), gatewayLogLimit/2+1)
-	for range 5 {
-		_, err = log.Write(chunk)
+	clients := []*rotatingLog{log, peer}
+	chunk := bytes.Repeat([]byte("x"), gatewayLogLimit/2)
+
+	for index := range 8 {
+		chunk[0] = byte('a' + index)
+		_, err = clients[index%len(clients)].Write(chunk)
 		checkError(t, err)
-	}
 
-	checkError(t, log.Close())
-
-	for _, name := range []string{path, path + gatewayLogBackup} {
-		info, statErr := os.Stat(name)
+		info, statErr := os.Stat(path)
 		checkError(t, statErr)
 		checkEqual(t, info.Size() <= gatewayLogLimit, true)
 	}
+
+	checkError(t, log.Close())
+	checkError(t, peer.Close())
+
+	var contents []byte
+
+	for _, name := range []string{path, path + gatewayLogBackup} {
+		data, readErr := os.ReadFile(filepath.Clean(name))
+		checkError(t, readErr)
+		checkEqual(t, len(data) <= gatewayLogLimit, true)
+
+		contents = append(contents, data...)
+	}
+
+	checkEqual(t, bytes.ContainsRune(contents, 'g'), true)
+	checkEqual(t, bytes.ContainsRune(contents, 'h'), true)
 
 	_, err = os.Stat(path + ".2")
 	checkEqual(t, os.IsNotExist(err), true)
@@ -97,6 +114,50 @@ func TestMCPGatewayLogRotation(t *testing.T) {
 
 	_, err = reopened.Write([]byte("x"))
 	checkEqual(t, err != nil, true)
+
+	checkError(t, os.Remove(path))
+
+	_, err = reopened.Write([]byte("x"))
+	checkEqual(t, err != nil, true)
+}
+
+func TestMCPGatewayLogRotationStalePeer(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join(t.TempDir(), gatewayLogName)
+	log, err := openRotatingLog(path)
+	checkError(t, err)
+
+	full := bytes.Repeat([]byte("x"), gatewayLogLimit)
+	_, err = log.Write(full)
+	checkError(t, err)
+
+	peer, err := openRotatingLog(path)
+	checkError(t, err)
+	_, err = log.Write([]byte("rotated\n"))
+	checkError(t, err)
+	checkError(t, log.Close())
+
+	_, err = peer.Write([]byte("peer\n"))
+	checkError(t, err)
+
+	current, err := os.ReadFile(filepath.Clean(path))
+	checkError(t, err)
+	checkEqual(t, string(current), "rotated\npeer\n")
+
+	backup, err := os.ReadFile(filepath.Clean(path + gatewayLogBackup))
+	checkError(t, err)
+	checkEqual(t, bytes.Equal(backup, full), true)
+
+	checkError(t, os.Remove(path))
+
+	_, err = peer.Write([]byte("recreated\n"))
+	checkError(t, err)
+	checkError(t, peer.Close())
+
+	current, err = os.ReadFile(filepath.Clean(path))
+	checkError(t, err)
+	checkEqual(t, string(current), "recreated\n")
 }
 
 func TestMCPGatewayLogFailures(t *testing.T) {
@@ -106,14 +167,30 @@ func TestMCPGatewayLogFailures(t *testing.T) {
 	closeLog := new(mcpGateway).openLog(dir)
 	closeLog()
 
+	path := filepath.Join(dir, gatewayLogName)
+	log, err := openRotatingLog(path)
+	checkError(t, err)
+	checkError(t, os.Mkdir(path+gatewayLogBackup, gatewayLogDirMode))
+
+	_, err = log.Write(bytes.Repeat([]byte("x"), gatewayLogLimit+1))
+	checkEqual(t, err != nil, true)
+	checkEqual(t, strings.HasPrefix(err.Error(), "rotate gateway log:"), true)
+
+	log.file, err = os.Open(filepath.Clean(path))
+	checkError(t, err)
+	_, err = log.Write([]byte("x"))
+	checkEqual(t, err != nil, true)
+	checkError(t, log.Close())
+
 	blocked := filepath.Join(dir, "blocked")
-	log, err := openRotatingLog(filepath.Join(blocked, gatewayLogName))
+	log, err = openRotatingLog(filepath.Join(blocked, gatewayLogName))
 	checkError(t, err)
 	checkError(t, os.RemoveAll(blocked))
 	checkError(t, os.WriteFile(blocked, nil, gatewayLogFileMode))
 
-	_, err = log.Write(bytes.Repeat([]byte("x"), gatewayLogLimit+1))
+	_, err = log.Write([]byte("x"))
 	checkEqual(t, err != nil, true)
+	checkEqual(t, strings.HasPrefix(err.Error(), "reopen gateway log:"), true)
 
 	_, err = openRotatingLog(filepath.Join(blocked, "sub", gatewayLogName))
 	checkEqual(t, err != nil, true)
