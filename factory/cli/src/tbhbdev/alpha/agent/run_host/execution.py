@@ -14,7 +14,6 @@ from tbhbdev.alpha.agent import (
     process_group,
     push,
     render,
-    rescue,
     shims,
 )
 from tbhbdev.alpha.agent.model import Invalid, Profile
@@ -113,21 +112,10 @@ def run_and_check(run: Run, prepared: Prepared, stack: ExitStack) -> int:
         rc = push.run(run, prepared, stack, harness.run_harness)
         if rc == 0 and run.request.profile is Profile.REVIEW:
             return publication.post_review(run, prepared)
-        if rc == 0 and run.request.expect_commit and run.request.start_ref:
-            publish_head(run, prepared)
         return publication.require_commit(run, prepared, rc)
     finally:
         if run.waited is not None:
             run.publication_seconds = time.monotonic() - run.waited
-
-
-def publish_head(run: Run, prepared: Prepared) -> None:
-    """Publish the run's commit before the origin check, so a clean push passes it."""
-    if not run.files.path("head").exists():
-        return
-    result = rescue.publish(run, Path(prepared.paths.worktree), save_dirty=False)
-    if result.startswith("kept local"):
-        run.files.write("log", f"publication: {result}\n")
 
 
 def prepare_brief(
