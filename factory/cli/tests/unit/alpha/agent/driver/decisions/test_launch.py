@@ -29,7 +29,7 @@ COMMIT = "0123456789abcdef0123456789abcdef01234567"
             None,
             "main",
             (
-                "--ref applies only to a review run. "
+                "--ref applies only to a review or read run. "
                 "For a build run use --fetch-ref REF --start-ref REF"
             ),
         ),
@@ -137,3 +137,23 @@ def test_peeled_tag_does_not_hide_an_ambiguous_branch() -> None:
 def test_ref_branch_and_tag_may_share_a_commit() -> None:
     refs = f"{COMMIT} refs/heads/topic\n{COMMIT} refs/tags/topic\n"
     assert launch.resolve_ref("topic", refs) == COMMIT
+
+
+@pytest.mark.parametrize(
+    ("profile", "ref", "resolved"),
+    [
+        (Profile.READ, None, "main"),
+        (Profile.READ, "topic", "topic"),
+        (Profile.REVIEW, None, "HEAD"),
+        (Profile.BUILD, None, "HEAD"),
+    ],
+)
+def test_ref_defaults_to_main_for_a_read_run(
+    profile: Profile, ref: str | None, resolved: str
+) -> None:
+    assert launch.ref_for(profile, ref) == resolved
+
+
+def test_a_read_run_needs_no_ref_and_pins_a_commit() -> None:
+    run = dataclasses.replace(BUILD, profile=Profile.READ, commit="0" * 40)
+    assert launch.check(run, CONFIG, LINUX, existing_name=None, ref=None) == run

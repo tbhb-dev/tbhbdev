@@ -125,15 +125,15 @@ def review_effort(request: RunRequest) -> str | None:
 
 
 def _check_commit(request: RunRequest) -> None:
-    review = request.profile is Profile.REVIEW
+    review = request.profile is not Profile.BUILD
     if review and request.expect_commit:
         _fail("expect_commit", "applies only to a build run")
     if request.no_commit and (review or request.expect_commit):
         _fail("no_commit", "applies only to a build without expect_commit")
     if review and request.commit is None:
-        _fail("commit", "is required for a review run")
+        _fail("commit", "is required for a review or read run")
     if not review and request.commit is not None:
-        _fail("commit", "applies only to a review run")
+        _fail("commit", "applies only to a review or read run")
 
 
 def check_attributes(attributes: tuple[tuple[str, str], ...]) -> None:

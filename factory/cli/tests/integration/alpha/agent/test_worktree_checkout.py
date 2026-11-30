@@ -821,3 +821,69 @@ def test_start_ref_accepts_the_tip_this_run_pushed(tmp_path: Path) -> None:
     assert result.returncode != 0
     assert f"{branch}: remote tip changed since fetch; push refused" in result.stderr
     assert git(remote, "rev-parse", branch) == other
+
+
+def read_request(head: str) -> object:
+    return run_request(profile="read", commit=head)
+
+
+def test_read_run_gets_a_scratch_dir_beside_the_shared_tree(tmp_path: Path) -> None:
+    seed, clone = repository(tmp_path)
+    head = git(seed, "rev-parse", "HEAD")
+    path = worktree_checkout.create(clone, "read-1", read_request(head))  # type: ignore[arg-type]
+    mirror = worktree_mirror.mirror_path(tmp_path, run_request().repo)
+    tree = worktree_checkout.read_tree_path(mirror, head)
+    assert (path / "tree").resolve() == tree
+    assert git(tree, "rev-parse", "HEAD") == head
+    assert not (path / ".git").exists()
+
+
+def test_second_read_run_on_one_commit_skips_checkout(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seed, clone = repository(tmp_path)
+    head = git(seed, "rev-parse", "HEAD")
+    worktree_checkout.create(clone, "read-1", read_request(head))  # type: ignore[arg-type]
+    monkeypatch.setattr(worktree_clone, "clone_run", Mock(side_effect=AssertionError))
+    path = worktree_checkout.create(clone, "read-2", read_request(head))  # type: ignore[arg-type]
+    assert (path / "tree").is_symlink()
+
+
+def test_a_write_into_the_shared_tree_is_refused(tmp_path: Path) -> None:
+    seed, clone = repository(tmp_path)
+    head = git(seed, "rev-parse", "HEAD")
+    path = worktree_checkout.create(clone, "read-1", read_request(head))  # type: ignore[arg-type]
+    tree = path / "tree"
+    assert (tree / "tracked").stat().st_mode & 0o222 == 0
+    assert tree.stat().st_mode & 0o222 == 0
+
+
+@pytest.mark.parametrize("damage", ["dirty", "writable"])
+def test_a_dirty_or_writable_tree_is_recreated_before_reuse(
+    tmp_path: Path, damage: str
+) -> None:
+    seed, clone = repository(tmp_path)
+    head = git(seed, "rev-parse", "HEAD")
+    path = worktree_checkout.create(clone, "read-1", read_request(head))  # type: ignore[arg-type]
+    tracked = path / "tree" / "tracked"
+    tracked.chmod(0o644)
+    if damage == "dirty":
+        tracked.write_text("changed\n")
+    path = worktree_checkout.create(clone, "read-2", read_request(head))  # type: ignore[arg-type]
+    tracked = path / "tree" / "tracked"
+    assert tracked.read_text() == "initial\n"
+    assert tracked.stat().st_mode & 0o222 == 0
+
+
+def test_an_unfinished_tree_is_not_sealed_and_sealing_skips_links(
+    tmp_path: Path,
+) -> None:
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    target = tmp_path / "target"
+    target.mkdir()
+    (tree / "link").symlink_to(target)
+    assert not worktree_checkout.is_sealed(tree, "0" * 40)
+    worktree_checkout.seal(tree)
+    assert tree.stat().st_mode & 0o222 == 0
+    assert target.stat().st_mode & 0o200

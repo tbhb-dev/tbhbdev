@@ -31,9 +31,7 @@ from tbhbdev.alpha.agent import (
     rescue,
     runfiles,
 )
-from tbhbdev.alpha.agent.model import (
-    Invalid,
-)
+from tbhbdev.alpha.agent.model import Invalid, Profile
 from tbhbdev.alpha.agent.run_host import auth as host_auth
 from tbhbdev.alpha.agent.run_host import bazel_shutdown as host_bazel_shutdown
 from tbhbdev.alpha.agent.run_host import completion as host_completion
@@ -339,6 +337,20 @@ def test_publication_seconds_run_from_the_end_of_the_wait(
     monkeypatch.setattr(host_publication, "require_commit", constant(0))
     assert host_execution.run_and_check(run, preparation(run), ExitStack()) == 0
     assert run.publication_seconds == 4.5
+
+
+def test_a_read_run_ends_with_exit_code_0_and_posts_no_review(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = make_run(tmp_path)
+    run.request = dataclasses.replace(
+        run.request, profile=Profile.READ, expect_commit=False
+    )
+    monkeypatch.setattr(push, "run", constant(0))
+    monkeypatch.setattr(
+        host_publication, "post_review", Mock(side_effect=AssertionError)
+    )
+    assert host_execution.run_and_check(run, preparation(run), ExitStack()) == 0
 
 
 def test_claude_limit_line_records_ended_for_in_index(tmp_path: Path) -> None:

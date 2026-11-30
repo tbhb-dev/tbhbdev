@@ -224,7 +224,7 @@ def test_flags_must_be_booleans(key: str, bad: object) -> None:
     [
         ("kind", "exec"),
         ("harness", "codex, claude, agy"),
-        ("profile", "build, review"),
+        ("profile", "build, review, read"),
     ],
 )
 @pytest.mark.parametrize("bad", ["bad", "EXEC", "", 5, None, ["exec"]])
@@ -275,11 +275,11 @@ def test_commit_format(commit: str) -> None:
 def test_a_review_run_needs_a_commit_and_a_build_run_has_none() -> None:
     assert (
         refused(made(REVIEW, commit=None))
-        == "request commit is required for a review run"
+        == "request commit is required for a review or read run"
     )
     assert (
         refused(made(BUILD, commit=COMMIT))
-        == "request commit applies only to a review run"
+        == "request commit applies only to a review or read run"
     )
 
 

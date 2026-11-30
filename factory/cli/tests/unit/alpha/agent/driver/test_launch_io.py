@@ -240,7 +240,7 @@ STEER_ERROR = "exec --steer requires a Codex build without --schema"
 @pytest.mark.parametrize(
     ("options", "message"),
     [
-        (("--ref", "main"), "--ref applies only to a review run"),
+        (("--ref", "main"), "--ref applies only to a review or read run"),
         (("--repo", "bare"), "must be org/repo"),
         (("--host", "missing"), "host 'missing' isn't configured"),
         (("--account", "missing"), "account 'missing' isn't one"),
