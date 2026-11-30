@@ -5,8 +5,6 @@ line with `--json`. Exit status: 0 when fit, 1 when unfit, 2 when the check fail
 Informational checks (load, memory, admitted runs) never make a host unfit.
 """
 
-from __future__ import annotations
-
 import argparse
 import getpass
 import json

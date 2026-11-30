@@ -1,7 +1,5 @@
 """Resolve host commands independently of the caller's search path."""
 
-from __future__ import annotations
-
 import base64
 import os
 import shutil

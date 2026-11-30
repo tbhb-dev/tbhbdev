@@ -4,8 +4,6 @@
 logs, prints or puts a secret value or a token into an exception message.
 """
 
-from __future__ import annotations
-
 from typing import TYPE_CHECKING
 
 import httpx

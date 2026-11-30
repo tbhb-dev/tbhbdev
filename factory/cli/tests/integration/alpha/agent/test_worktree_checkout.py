@@ -1,7 +1,5 @@
 """Checkout orchestration for fresh run workspaces."""
 
-from __future__ import annotations
-
 import os
 import subprocess
 import sys

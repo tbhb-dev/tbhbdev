@@ -1,7 +1,5 @@
 """Check packaged review prompts and their schema 2 draft skeletons."""
 
-from __future__ import annotations
-
 import re
 import zipfile
 from importlib.resources import files

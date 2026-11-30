@@ -1,7 +1,5 @@
 """Open a draft for published work from a failed build."""
 
-from __future__ import annotations
-
 import os
 import re
 from contextlib import suppress

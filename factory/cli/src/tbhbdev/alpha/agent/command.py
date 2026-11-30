@@ -1,7 +1,5 @@
 """Dispatch the agent coordinator and host commands."""
 
-from __future__ import annotations
-
 import sys
 from typing import TYPE_CHECKING
 

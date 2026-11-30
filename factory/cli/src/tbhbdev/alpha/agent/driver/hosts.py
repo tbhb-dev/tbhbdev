@@ -1,7 +1,5 @@
 """Probe capacity and choose where to launch."""
 
-from __future__ import annotations
-
 import sys
 import time
 from contextlib import suppress
