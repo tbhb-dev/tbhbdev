@@ -233,6 +233,16 @@ ast_grep_lint(
     rule_dirs = ["@tbhb_rules//lint/ast_grep:no_io_rules"],
 )
 
+# A clean scan: no module under src or tests may import annotations from __future__.
+ast_grep_lint(
+    name = "ast_grep_no_future_annotations",
+    srcs = [
+        ":source_files",
+        "//factory/cli/tests:package_files",
+    ],
+    rule_dirs = ["@tbhb_rules//lint/ast_grep:no_future_annotations_rules"],
+)
+
 # B101 flags every assert, and asserts are pytest's API.
 bandit_test(
     name = "bandit_test",

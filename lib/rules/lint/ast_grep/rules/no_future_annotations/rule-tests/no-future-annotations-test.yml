@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+id: no-future-annotations
+valid:
+  - from __future__ import division
+  - from typing import annotations
+  - import annotations
+invalid:
+  - from __future__ import annotations
+  - from __future__ import annotations as _annotations
+  - from __future__ import division, annotations
+  - from __future__ import (annotations)

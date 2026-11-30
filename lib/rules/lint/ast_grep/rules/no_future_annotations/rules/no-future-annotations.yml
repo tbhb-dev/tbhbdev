@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+id: no-future-annotations
+language: Python
+severity: error
+message: Do not import annotations from __future__; annotations are lazy by default.
+rule:
+  kind: future_import_statement
+  regex: "\\bimport\\s+(?:\\(\\s*)?(?:\\w+(?:\\s+as\\s+\\w+)?\\s*,\\s*)*annotations\\b"
