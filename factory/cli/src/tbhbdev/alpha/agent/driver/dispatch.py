@@ -46,7 +46,7 @@ def dispatch(settings: Settings, args: argparse.Namespace) -> int:
     verbs = {"wait": life.wait, "status": life.status, "kill": life.kill, "keep": keep}
     try:
         if args.verb == "diff" and args.patch:
-            result = export_patch(settings, run)
+            result = export_patch(run)
         elif args.verb in {"log", "diff"}:
             limit = args.n if args.verb == "log" else None
             result = inspect(settings, run, limit=limit)

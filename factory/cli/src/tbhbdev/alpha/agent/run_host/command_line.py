@@ -220,14 +220,12 @@ def harness(  # noqa: PLR0913 -- one value per input to a harness command
     return (executable, *command[1:])
 
 
-def agy_project(
-    run_name: str, worktree: str, grants: tuple[str, ...], timeout: int
-) -> str:
+def agy_project(run_name: str, worktree: str, timeout: int) -> str:
     return json.dumps(
         {
             "name": f"agent-{run_name}",
             "path": worktree,
-            "permissions": list(grants),
+            "permissions": [],
             "timeout": timeout,
         }
     )
