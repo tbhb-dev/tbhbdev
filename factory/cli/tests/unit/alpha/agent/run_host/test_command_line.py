@@ -50,7 +50,7 @@ def test_full_access_arguments(harness: Harness, profile: Profile) -> None:
     if harness is Harness.CODEX:
         assert command[1] == "exec"
         assert command[command.index("-s") + 1] == "danger-full-access"
-        assert ("--ephemeral" in command) is (profile is Profile.REVIEW)
+        assert "--ephemeral" not in command
         assert command[-5:] == (
             "--output-schema",
             "/example/schema",

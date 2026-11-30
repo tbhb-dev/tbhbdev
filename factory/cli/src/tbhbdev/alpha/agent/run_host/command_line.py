@@ -45,9 +45,7 @@ def _codex(
     worktree: str,
 ) -> tuple[str, ...]:
     argv = ["codex", "exec", "--skip-git-repo-check"]
-    # Builds keep their rollout, which the commit hook reads the model from.
-    if policy.profile is Profile.REVIEW:
-        argv.append("--ephemeral")
+    # Every run keeps its rollout, which the commit hook reads the model from.
     argv += [
         "--strict-config",
         "-C",
