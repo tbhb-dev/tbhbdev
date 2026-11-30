@@ -17,7 +17,7 @@ cli_py_test(
     srcs = ["test_criteria.py"],
     imports = ["../.."],
     deps = [
-        "//factory/cli/src/tbhbdev:loop_criteria",
+        "//factory/cli/src/tbhbdev/loop_conform:criteria",
         "//factory/cli/tests:conftest",
     ],
 )
@@ -28,7 +28,7 @@ cli_py_test(
     data = ["//factory/cli/src/tbhbdev:schemas/loop_criteria.cue"],
     imports = ["../.."],
     deps = [
-        "//factory/cli/src/tbhbdev:loop_criteria",
+        "//factory/cli/src/tbhbdev/loop_conform:criteria",
         "//factory/cli/tests:conftest",
     ],
 )

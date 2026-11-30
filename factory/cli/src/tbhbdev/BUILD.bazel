@@ -328,14 +328,3 @@ cli_py_library(
         "@cli_pip//onepasswordconnectsdk",
     ],
 )
-
-cli_py_library(
-    name = "loop_criteria",
-    srcs = [
-        "loop_conform/__init__.py",
-        "loop_conform/criteria.py",
-    ],
-    data = ["loop_conform/criteria.json"],
-    imports = [".."],
-    visibility = ["//factory/cli:__subpackages__"],
-)
