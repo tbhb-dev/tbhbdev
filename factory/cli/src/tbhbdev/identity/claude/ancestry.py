@@ -6,16 +6,16 @@
 import os
 from pathlib import Path
 
-from tbhbdev.alpha.process import process_row
+from tbhbdev.identity.process import process_row
 
 ANCESTRY_LIMIT = 16
 
 
-def ancestry(pid: int | None = None, limit: int = ANCESTRY_LIMIT) -> list[str]:
+def ancestry() -> list[str]:
     """Command lines from this process up to and including the claude process."""
     out: list[str] = []
-    current = str(pid or os.getpid())
-    for _ in range(limit):
+    current = str(os.getpid())
+    for _ in range(ANCESTRY_LIMIT):
         row = process_row(current)
         if row is None:
             break

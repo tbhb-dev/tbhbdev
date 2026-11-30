@@ -18,7 +18,7 @@ cli_py_library(
     deps = [
         ":decision",
         "//factory/cli/src/tbhbdev/alpha/guard:git_hooks",
-        "//factory/cli/src/tbhbdev/alpha/guard:payload",
+        "//factory/cli/src/tbhbdev/guard:payload",
         "//factory/cli/src/tbhbdev/repo:location",
     ],
 )
@@ -30,9 +30,10 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":token",
-        "//factory/cli/src/tbhbdev/alpha/guard:gh_options",
-        "//factory/cli/src/tbhbdev/alpha/guard:options",
         "//factory/cli/src/tbhbdev/alpha/guard:shell_commands",
+        "//factory/cli/src/tbhbdev/guard:gh_options",
+        "//factory/cli/src/tbhbdev/guard:options",
+        "//factory/cli/src/tbhbdev/guard:payload",
     ],
 )
 
@@ -41,7 +42,10 @@ cli_py_library(
     srcs = ["token.py"],
     imports = ["../../../.."],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = ["//factory/cli/src/tbhbdev/alpha/guard:shell_commands"],
+    deps = [
+        "//factory/cli/src/tbhbdev/alpha/guard:shell_commands",
+        "//factory/cli/src/tbhbdev/guard:payload",
+    ],
 )
 
 filegroup(

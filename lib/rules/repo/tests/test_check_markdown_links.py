@@ -498,6 +498,25 @@ def test_main_exit_codes(capsys: pytest.CaptureFixture[str]) -> None:
     )
 
 
+def test_main_advisory_warns_on_problems(capsys: pytest.CaptureFixture[str]) -> None:
+    assert checker.main([str(DATA / "bad" / "missing_file"), "--advisory"]) == 0
+    captured = capsys.readouterr()
+    assert captured.out == "README.md:3: guide.md is not a tracked file or directory\n"
+    assert (
+        captured.err
+        == "check_markdown_links: warning: 1 problem found; advisory, not failing\n"
+    )
+    assert checker.main([str(DATA / "clean"), "--advisory"]) == 0
+    assert capsys.readouterr().err == ""
+
+
+def test_main_advisory_still_fails_when_the_check_cannot_run(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / ".markdown-links.toml").write_text("[[exclude]\n")
+    assert checker.main([str(tmp_path), "--advisory"]) == 2
+
+
 def test_main_exit_two(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     (tmp_path / ".markdown-links.toml").write_text("[[exclude]\n")
     assert checker.main([str(tmp_path)]) == 2

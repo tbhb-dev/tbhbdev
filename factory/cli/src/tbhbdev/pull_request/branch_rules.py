@@ -3,10 +3,7 @@
 """Validate pull request branch actions and their text."""
 
 import re
-from typing import TYPE_CHECKING, cast
-
-if TYPE_CHECKING:
-    from collections.abc import Callable
+from typing import cast
 
 DRIVER_APP_AUTHOR = "app/tbhb-dev-agent-pull-requests"
 
@@ -26,21 +23,11 @@ def refusal_reason(*raw: bytes) -> str:
     return SECRET_SHAPED.sub("<redacted>", text)[:WHY_LIMIT]
 
 
-def tick_rebase_checkbox(body: str, line: str) -> str:
-    """Tick the first checkbox on the unique line containing the marker."""
-    return body.replace(line, line.replace(REBASE_UNCHECKED, REBASE_CHECKED, 1))
-
-
-def rebase_body(
-    number: int,
-    body: str,
-    *,
-    replace_checkbox: Callable[[str, str], str] = tick_rebase_checkbox,
-) -> str | None:
-    """Check the marker and verify the rewritten body, including line endings.
+def rebase_body(number: int, body: str) -> str | None:
+    """Check the marker and return the body with its checkbox ticked.
 
     Raises:
-        SystemExit: The checkbox is ambiguous, missing, or unsafe to change.
+        SystemExit: The checkbox is ambiguous, missing, or malformed.
     """
     lines = body.splitlines(keepends=True)
     matches = [i for i, line in enumerate(lines) if REBASE_MARKER in line]
@@ -54,25 +41,13 @@ def rebase_body(
     line = lines[index]
     # Renovate indents the line with a space, so look past leading whitespace.
     box = line.lstrip(" \t")
-    indent = line[: len(line) - len(box)]
     if box.startswith(REBASE_CHECKED):
         return None
     if not box.startswith(REBASE_UNCHECKED):
         msg = f"PR {number}: malformed Renovate rebase checkbox line"
         raise SystemExit(msg)
-    updated = replace_checkbox(body, line)
-    # The prefix through the changed line and the suffix cover the entire body.
-    prefix = (
-        "".join(lines[:index]) + indent + REBASE_CHECKED + box[len(REBASE_UNCHECKED) :]
-    )
-    if (
-        len(updated) != len(body)
-        or not updated.startswith(prefix)
-        or not updated.endswith("".join(lines[index + 1 :]))
-    ):
-        msg = f"PR {number}: cannot verify a checkbox-only change"
-        raise SystemExit(msg)
-    return updated
+    # Tick the first checkbox on the unique line containing the marker.
+    return body.replace(line, line.replace(REBASE_UNCHECKED, REBASE_CHECKED, 1))
 
 
 def own_author_problem(

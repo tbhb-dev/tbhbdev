@@ -35,6 +35,12 @@ exports_files([
     "tombi.toml",
 ])
 
+# The generated preset, so the root .bazelrc test can read it.
+exports_files(
+    ["preset.bazelrc"],
+    visibility = ["//repo/tests:__pkg__"],
+)
+
 exports_files(
     [
         "check_lint_baselines.py",
@@ -66,6 +72,7 @@ _VALE_STYLES = [
     )
     for path in _VALE_STYLES + [
         "AGENTS.md",
+        ".gitattributes",
         ".cspell-words.txt",
         ".cspell.jsonc",
         ".github/actions/affected-targets/affected_targets/__init__.py",
@@ -88,6 +95,12 @@ filegroup(
 # For //repo/tests:markdown_links_test, which locates the source checkout.
 exports_files(
     ["BUILD.bazel"],
+    visibility = ["//repo/tests:__pkg__"],
+)
+
+# The action the seed workflows call, so the seed test can check the path.
+exports_files(
+    [".github/actions/ci-conclusion/action.yml"],
     visibility = ["//repo/tests:__pkg__"],
 )
 

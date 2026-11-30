@@ -1,7 +1,5 @@
 """Launch and synchronize versions with injected Git, SSH, uv and exec calls."""
 
-from __future__ import annotations
-
 import argparse
 import os
 import shlex
@@ -19,14 +17,13 @@ from agent_example import settings
 from agent_host_example import commit, git
 
 from tbhbdev import version
-from tbhbdev.alpha import version_check
 from tbhbdev.alpha.agent import settings as agent_settings
 from tbhbdev.alpha.agent import transport
 from tbhbdev.alpha.agent.decisions import remote_shell
 from tbhbdev.alpha.agent.driver import metadata, startup, version_heal
 from tbhbdev.alpha.agent.driver.inputs import checked_prompt
 from tbhbdev.alpha.agent.model import Invalid
-from tbhbdev.install import cli_build
+from tbhbdev.install import cli_build, version_check
 
 CONFIG = settings()
 HOST = CONFIG.hosts[0]
@@ -217,13 +214,16 @@ def test_host_sync_retries_review_preflight(
             SUMMARY,
             "0 4 12582912 6291456 0 0 - -",
             "",
-            f"{host_after}\n{HEAD}\trefs/heads/topic\n",
+            f"{host_after}\n",
         ]
     )
     stream = Mock()
     monkeypatch.setattr(subprocess, "run", run)
     monkeypatch.setattr(version, "line", lambda: NEW_LINE)
     monkeypatch.setattr(transport, "shell", shell)
+    monkeypatch.setattr(
+        version_heal, "listing", Mock(return_value=f"{HEAD}\trefs/heads/topic\n")
+    )
     monkeypatch.setattr(transport, "stream", stream)
     monkeypatch.setattr(transport, "call", Mock())
     monkeypatch.setattr(startup, "poll_launch", Mock(return_value=0))
@@ -239,7 +239,7 @@ def test_host_sync_retries_review_preflight(
     probe, install, limits_call, _slot, preflight = calls
     assert "--version" in probe[2]
     assert "# tbhbdev-limits" in limits_call[2]
-    assert "ls-remote" in preflight[2]
+    assert preflight[2].endswith("--version")
     assert install[:2] == (CONFIG, HOST)
     command = install[2]
     assert command.startswith(remote_shell.PREFIX)
@@ -428,3 +428,67 @@ def test_sync_guards(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     prompt = tmp_path / "brief.md"
     prompt.write_text("Build.\n")
     assert run_agent(execution_arguments(prompt)) == 0
+
+
+LOOKUP_COMMIT = "a" * 40
+LOOKUP_SCRIPT = """#!/bin/sh
+printf '%s\\n' "$PWD" "$@" > "$0.args"
+if test -f "$0.fail"; then
+    cat "$0.fail" >&2
+    exit 128
+fi
+printf '%s\\trefs/pull/2/head\\n' "$(cat "$0.commit")"
+"""
+
+
+@pytest.fixture
+def lookup_git(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    tool = tmp_path / "git"
+    tool.write_text(LOOKUP_SCRIPT)
+    tool.chmod(0o755)
+    tool.with_name("git.commit").write_text(LOOKUP_COMMIT)
+
+    def executable(_name: str) -> str:
+        return str(tool)
+
+    monkeypatch.setattr(transport, "executable", executable)
+    return tool
+
+
+def test_the_launching_side_lists_the_ref(lookup_git: Path) -> None:
+    text = version_heal.listing("example-org/example-repo", "refs/pull/2/head")
+    assert text == f"{LOOKUP_COMMIT}\trefs/pull/2/head\n"
+    lines = lookup_git.with_name("git.args").read_text().splitlines()
+    assert lines[0] == "/"
+    assert "credential.helper=!gh auth git-credential" in lines
+    assert not any(line.startswith("git@") for line in lines)
+    assert lines[-6:] == [
+        "ls-remote",
+        "--exit-code",
+        "--",
+        "https://github.com/example-org/example-repo.git",
+        "refs/pull/2/head",
+        "refs/pull/2/head^{}",
+    ]
+
+
+def test_a_failed_lookup_shows_the_stderr(lookup_git: Path) -> None:
+    lookup_git.with_name("git.fail").write_text(
+        "Warning: Permanently added 'github.com' to the list of known hosts.\n"
+        "remote: Repository not found.\n"
+    )
+    with pytest.raises(Invalid) as caught:
+        version_heal.listing("example-org/example-repo", "refs/pull/2/head")
+    message = str(caught.value)
+    assert message.startswith("ref lookup failed (128): ")
+    assert "Repository not found." in message
+
+
+def test_a_slow_lookup_times_out(monkeypatch: pytest.MonkeyPatch) -> None:
+    def hang(*_args: object, **_kwargs: object) -> None:
+        command = "git"
+        raise subprocess.TimeoutExpired(command, 30)
+
+    monkeypatch.setattr(subprocess, "run", hang)
+    with pytest.raises(Invalid, match="ref lookup timed out after 30 seconds"):
+        version_heal.listing("example-org/example-repo", "refs/pull/2/head")

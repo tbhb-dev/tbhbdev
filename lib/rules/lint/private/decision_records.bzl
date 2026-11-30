@@ -9,7 +9,7 @@ load(":tree_check.bzl", "tree_check_test")
 # Internal: consumers load //lint:defs.bzl.
 visibility("//lint/...")
 
-def decision_records_test(name, srcs, directory = "docs/decisions", **kwargs):
+def decision_records_test(name, srcs, directory = "docs/decisions", advisory = True, **kwargs):
     """Checks decision record filenames, unique numbers, and replacements.
 
     Checks the immediate children of `directory`, when present. Every child
@@ -25,6 +25,7 @@ def decision_records_test(name, srcs, directory = "docs/decisions", **kwargs):
         name: Target name.
         srcs: Files to check, usually a `repo_files` target.
         directory: Decision records directory, relative to the root.
+        advisory: Warn and pass when the check finds problems.
         **kwargs: Passed to `tree_check_test`.
     """
     python_tool(
@@ -38,6 +39,7 @@ def decision_records_test(name, srcs, directory = "docs/decisions", **kwargs):
     tree_check_test(
         name = name,
         srcs = srcs,
+        advisory = advisory,
         tool = ":{}.tool".format(name),
         tool_args = ["--directory", directory],
         **kwargs

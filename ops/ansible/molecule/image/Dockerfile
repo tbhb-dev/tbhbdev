@@ -91,6 +91,8 @@ RUN sed -i 's|http://|https://|g' /etc/apt/sources.list.d/ubuntu.sources \
 
 FROM base AS codex_cli
 
+FROM base AS cue_cli
+
 FROM base AS claude_code
 
 FROM base AS agy_cli

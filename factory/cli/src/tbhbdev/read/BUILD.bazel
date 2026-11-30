@@ -27,7 +27,7 @@ cli_py_library(
     deps = [
         "//factory/cli/src/tbhbdev:github_tls",
         "//factory/cli/src/tbhbdev:userconfig",
-        "//factory/cli/src/tbhbdev/alpha:gh_shim",
+        "//factory/cli/src/tbhbdev/gh_app:shim",
         "@cli_pip//httpx2",
     ],
 )

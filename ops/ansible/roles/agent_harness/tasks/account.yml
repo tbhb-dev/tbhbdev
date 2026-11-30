@@ -37,27 +37,23 @@
           | first).stat.executable
         fail_msg: "Cannot apply {{ agent_harness_signing_program }}: the agent signing wrapper is not executable."
 
-    # The installer needs prek for the clone's git hooks, or mise to supply it.
-    # Accounts with either keep working as they are. Only an account with
-    # neither gets the version pinned in the clone's mise.lock; the ops root
-    # lock pins none. Both lookups use the installer's PATH, and run in check
-    # mode too, so a check sees what an apply would do.
-    - name: account | Look for prek and mise
+    # The installer needs prek for the clone's git hooks, and the launcher needs
+    # it on the sandbox path, so mise on the account doesn't stand in for it.
+    # An account without prek gets the version pinned in the clone's mise.lock;
+    # the ops root lock pins none. The lookup uses the installer's PATH, and
+    # runs in check mode too, so a check sees what an apply would do.
+    - name: account | Look for prek
       ansible.builtin.command:
-        argv: ["{{ agent_harness_tool }}", --version]
+        argv: [prek, --version]
         chdir: "{{ agent_harness_home }}"
-      loop: [prek, mise]
-      loop_control:
-        loop_var: agent_harness_tool
-      register: agent_harness_tools
+      register: agent_harness_prek
       changed_when: false
       failed_when: false
       check_mode: false
 
     - name: account | Note whether prek must be installed
       ansible.builtin.set_fact:
-        agent_harness_prek_pending: >-
-          {{ agent_harness_tools.results | map(attribute='rc') | select('ne', 0) | list | length == 2 }}
+        agent_harness_prek_pending: "{{ agent_harness_prek.rc != 0 }}"
 
     - name: account | Inspect the clone's mise.lock
       ansible.builtin.stat:
@@ -80,11 +76,11 @@
           | default([], true) | first | default('', true) if agent_harness_mise_lock.stat.exists else '' }}
       when: agent_harness_prek_pending
 
-    - name: account | Require a pinned prek version when prek and mise are missing
+    - name: account | Require a pinned prek version when prek is missing
       ansible.builtin.assert:
         that: agent_harness_prek_version | length > 0
         fail_msg: >-
-          Cannot install prek for {{ agent_harness_account.name }}: prek and mise are missing, and
+          Cannot install prek for {{ agent_harness_account.name }}: prek is missing, and
           {{ agent_harness_repository }}/mise.lock is missing or has no [[tools.prek]] version pin.
           Install prek, or set repository on the account to a clone that pins it.
         quiet: true

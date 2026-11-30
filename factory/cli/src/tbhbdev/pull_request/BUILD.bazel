@@ -25,8 +25,8 @@ cli_py_library(
     deps = [
         ":description",
         ":github",
+        ":opened",
         ":tools",
-        "//factory/cli/src/tbhbdev/alpha:opened",
         "//factory/cli/src/tbhbdev/identity:attribution",
         "//factory/cli/src/tbhbdev/identity:models",
         "//factory/cli/src/tbhbdev/identity:trailers",
@@ -87,10 +87,12 @@ cli_py_library(
         ":attribution",
         ":checks",
         ":delete_branch",
+        ":delete_orphan_branch",
         ":draft_io",
         ":github",
         ":hook",
         ":metadata",
+        ":preflight_gate",
         ":prose",
         ":publish",
         ":ready",
@@ -100,12 +102,24 @@ cli_py_library(
         ":sizing",
         ":tools",
         "//factory/cli/src/tbhbdev:userconfig",
-        "//factory/cli/src/tbhbdev/alpha:gh_shim",
-        "//factory/cli/src/tbhbdev/alpha:preflight_gate",
         "//factory/cli/src/tbhbdev/alpha/agent:settings",
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:host_names",
+        "//factory/cli/src/tbhbdev/gh_app:shim",
         "//factory/cli/src/tbhbdev/identity:records",
         "//factory/cli/src/tbhbdev/install/git:hooks",
+    ],
+)
+
+cli_py_library(
+    name = "delete_orphan_branch",
+    srcs = ["delete_orphan_branch.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":branch_rules",
+        ":github",
+        ":repository",
+        ":tools",
     ],
 )
 
@@ -132,6 +146,7 @@ cli_py_library(
     deps = [
         "//factory/cli/src/tbhbdev/identity:records",
         "//factory/cli/src/tbhbdev/identity:trailers",
+        "//factory/cli/src/tbhbdev/identity/commit:grammar",
     ],
 )
 
@@ -184,10 +199,10 @@ cli_py_library(
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        ":arguments",
         ":draft",
         ":draft_io",
         ":tools",
+        "//factory/cli/src/tbhbdev/identity:models",
         "//factory/cli/src/tbhbdev/identity:payload",
         "//factory/cli/src/tbhbdev/identity:records",
         "//factory/cli/src/tbhbdev/identity/antigravity:payload",
@@ -231,10 +246,10 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":github",
+        ":opened",
         ":publication",
         ":tools",
-        "//factory/cli/src/tbhbdev/alpha:opened",
-        "//factory/cli/src/tbhbdev/alpha:secret_scan",
+        "//factory/cli/src/tbhbdev/guard:secret_scan",
     ],
 )
 
@@ -323,9 +338,9 @@ cli_py_library(
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        "//factory/cli/src/tbhbdev/alpha:tool_pins",
         "//factory/cli/src/tbhbdev/alpha/agent:gh_refresh",
         "//factory/cli/src/tbhbdev/alpha/agent:model",
+        "//factory/cli/src/tbhbdev/pinned_tools:resolve",
         "//factory/cli/src/tbhbdev/repo:location",
     ],
 )
@@ -335,7 +350,10 @@ cli_py_library(
     srcs = ["arguments.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = [":draft"],
+    deps = [
+        ":draft",
+        "//factory/cli/src/tbhbdev/identity:models",
+    ],
 )
 
 cli_py_library(
@@ -351,4 +369,53 @@ cli_py_library(
     srcs = ["run_results.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
+    name = "close",
+    srcs = ["close.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":attribution",
+        ":description",
+        ":github",
+        ":metadata",
+        ":opened",
+        ":repository",
+        ":tools",
+        "//factory/cli/src/tbhbdev:issue_import",
+        "//factory/cli/src/tbhbdev:userconfig",
+        "//factory/cli/src/tbhbdev/alpha/agent:settings",
+        "//factory/cli/src/tbhbdev/content:issues",
+        "//factory/cli/src/tbhbdev/identity:trailers",
+        "//factory/cli/src/tbhbdev/identity:worker_identity",
+        "//factory/cli/src/tbhbdev/identity/commit:grammar",
+    ],
+)
+
+cli_py_library(
+    name = "opened",
+    srcs = ["opened.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        "//factory/cli/src/tbhbdev/identity:attribution",
+        "//factory/cli/src/tbhbdev/identity:models",
+        "//factory/cli/src/tbhbdev/identity:records",
+        "//factory/cli/src/tbhbdev/identity:sessions",
+        "//factory/cli/src/tbhbdev/identity:storage",
+        "//factory/cli/src/tbhbdev/identity/antigravity:session",
+    ],
+)
+
+cli_py_library(
+    name = "preflight_gate",
+    srcs = ["preflight_gate.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        "//factory/cli/src/tbhbdev/alpha/agent:runfiles",
+        "//factory/cli/src/tbhbdev/repo:location",
+    ],
 )

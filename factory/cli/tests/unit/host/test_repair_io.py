@@ -1,0 +1,191 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+"""Exercise host repair with a real clone and a stubbed tools installer."""
+
+import json
+import os
+import subprocess
+from types import SimpleNamespace
+from typing import TYPE_CHECKING, cast
+from unittest.mock import Mock
+
+import pytest
+
+from tbhbdev.host import command as hc
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+
+OFF_PIN = hc.Check("tools", ok=False, value="off pin", limit="", repair="install-tools")
+
+
+def git(path: Path, *args: str) -> str:
+    command = ["git", "-C", str(path), "-c", "user.name=t", "-c", "user.email=t@x"]
+    return subprocess.check_output([*command, *args], text=True).strip()
+
+
+@pytest.fixture
+def repos(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path]:
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    origin = tmp_path / "origin"
+    origin.mkdir()
+    git(origin, "init", "-q", "-b", "main")
+    (origin / "mise.toml").write_text('[tools]\nruff = "1.2.0"\n')
+    git(origin, "add", ".")
+    monkeypatch.setenv("GIT_COMMITTER_DATE", "2026-01-01T00:00:00Z")
+    git(origin, "commit", "-qm", "base")
+    clone = tmp_path / "Code/github.com/tbhb-dev/tbhbdev"
+    clone.parent.mkdir(parents=True)
+    git(tmp_path, "clone", "-q", str(origin), str(clone))
+    monkeypatch.setenv("GIT_COMMITTER_DATE", "2026-01-01T07:00:00Z")
+    for name in ("cli", "disk", "inode", "tools"):
+        verdict = hc.Check(name, ok=True, value="ok", limit="-")
+        monkeypatch.setattr(hc, f"{name}_check", Mock(return_value=verdict))
+    monkeypatch.setattr(hc, "load_checks", list)
+    monkeypatch.setattr(hc, "_host", lambda: (SimpleNamespace(accounts=()), 0))
+    monkeypatch.setattr(hc.admission, "active_count", Mock(return_value=(0, 0)))
+    return origin, clone
+
+
+@pytest.mark.parametrize("late", [True, False])
+def test_fast_forward_and_install(
+    repos: tuple[Path, Path],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    late: bool,
+) -> None:
+    origin, clone = repos
+    if not late:
+        monkeypatch.setenv("GIT_COMMITTER_DATE", "2026-01-01T01:00:00Z")
+    (origin / "mise.toml").write_text('[tools]\nruff = "2.0.0"\n')
+    git(origin, "commit", "-qam", "new pin")
+
+    run = hc.repair.run_command
+    installer = Mock(return_value=(0, ""))
+
+    def run_or_install(cwd: Path, argv: list[str], seconds: float) -> tuple[int, str]:
+        if argv[0] == "git":
+            return run(cwd, argv, seconds)
+        assert (cwd / "mise.toml").read_text() == (origin / "mise.toml").read_text()
+        return cast("tuple[int, str]", installer(cwd))
+
+    monkeypatch.setattr(
+        hc,
+        "tools_check",
+        Mock(side_effect=[OFF_PIN, hc.Check("tools", ok=True, value="ok", limit="-")]),
+    )
+    monkeypatch.setattr(hc.repair, "run_command", run_or_install)
+    assert hc.main(["repair", "--json"], "p") == 0
+    installer.assert_called_once_with(clone)
+    assert git(clone, "rev-parse", "main") == git(origin, "rev-parse", "main")
+    report = json.loads(capsys.readouterr().out)
+    checks = {row["before"]["name"]: row for row in report["checks"]}
+    assert checks["clone"]["before"]["ok"] is not late
+    assert checks["clone"]["after"]["ok"]
+    assert checks["tools"]["after"]["ok"]
+
+
+@pytest.mark.parametrize(
+    "condition",
+    ["dirty", "other-branch", "diverged", "missing", "git-dir", "no-origin"],
+)
+def test_needs_hands(
+    repos: tuple[Path, Path],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    condition: str,
+) -> None:
+    origin, clone = repos
+    git(origin, "commit", "-qm", "new", "--allow-empty")
+    git(clone, "fetch", "-q", "origin")
+    if condition == "dirty":
+        (clone / "dirty").write_text("keep")
+    elif condition == "other-branch":
+        git(clone, "switch", "-qc", "other")
+    elif condition == "diverged":
+        monkeypatch.setenv("GIT_COMMITTER_DATE", "2026-01-01T00:00:00Z")
+        git(clone, "commit", "-qm", "local", "--allow-empty")
+    elif condition == "missing":
+        clone.rename(clone.with_name("moved"))
+    elif condition == "git-dir":
+        monkeypatch.setattr(hc.repo, "clone_path", Mock(return_value=clone / ".git"))
+    else:
+        git(clone, "remote", "remove", "origin")
+    existing = clone.exists()
+    before = git(clone, "rev-parse", "main") if existing else ""
+    monkeypatch.setattr(hc, "tools_check", Mock(return_value=OFF_PIN))
+    monkeypatch.setattr(hc.repair, "install_tools", Mock(side_effect=AssertionError))
+    assert hc.main(["repair"], "p") == 1
+    expected = "failed:" if condition == "no-origin" else "needs-hands:"
+    assert expected in capsys.readouterr().out
+    assert clone.exists() is existing
+    if existing:
+        assert git(clone, "rev-parse", "main") == before
+    if condition == "dirty":
+        assert (clone / "dirty").read_text() == "keep"
+    if condition == "other-branch":
+        assert git(clone, "branch", "--show-current") == "other"
+
+
+@pytest.mark.parametrize("admitted", [0, 2])
+def test_no_mutation(
+    repos: tuple[Path, Path],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    admitted: int,
+) -> None:
+    flags: list[str] = [] if admitted else ["--dry-run"]
+    origin, clone = repos
+    git(origin, "commit", "-qm", "new", "--allow-empty")
+    git(clone, "fetch", "-q", "origin")
+    git(origin, "commit", "-qm", "newer", "--allow-empty")
+    head = git(clone, "rev-parse", "main")
+    tracking = git(clone, "rev-parse", "origin/main")
+    monkeypatch.setattr(hc, "tools_check", Mock(return_value=OFF_PIN))
+    install = Mock()
+    monkeypatch.setattr(hc.repair, "install_tools", install)
+    monkeypatch.setattr(hc.admission, "active_count", Mock(return_value=(admitted, 0)))
+    assert hc.main(["repair", *flags], "p") == 1
+    output = capsys.readouterr().out
+    if admitted:
+        assert "deferred: 2 admitted" in output
+    else:
+        assert "would run: fetch-clone" in output
+        assert "would run: install-tools" in output
+    install.assert_not_called()
+    assert git(clone, "rev-parse", "main") == head
+    assert git(clone, "rev-parse", "origin/main") == tracking
+
+
+def test_passing_tools_and_unknown_hint(
+    repos: tuple[Path, Path],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    origin, clone = repos
+    git(origin, "commit", "-qm", "new", "--allow-empty")
+    install = Mock()
+    monkeypatch.setattr(hc.repair, "install_tools", install)
+    disk = hc.Check("disk", ok=False, value="low", limit="-", repair="clean-disk")
+    monkeypatch.setattr(hc, "disk_check", Mock(return_value=disk))
+    assert hc.main(["repair"], "p") == 1
+    install.assert_not_called()
+    assert git(clone, "rev-parse", "main") == git(origin, "rev-parse", "main")
+    assert "not repaired: clean-disk" in capsys.readouterr().out
+
+
+def test_timeout(
+    repos: tuple[Path, Path],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    origin, clone = repos
+    head = git(clone, "rev-parse", "main")
+    git(origin, "commit", "-qm", "new", "--allow-empty")
+    monkeypatch.setattr(hc.repair, "FETCH_SECONDS", 0)
+    assert hc.main(["repair"], "p") == 1
+    assert "failed: fetch-clone timed out" in capsys.readouterr().out
+    assert git(clone, "rev-parse", "main") == head

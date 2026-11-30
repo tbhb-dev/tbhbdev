@@ -14,6 +14,16 @@
       - workspace-clone
       - "{{ agent_workspace_repo.name }}"
       - "{{ agent_workspace_root }}/github.com/{{ agent_workspace_repo.name }}"
-      - "{{ (agent_workspace_repo.public | default(false) | bool) | ternary('true', 'false') }}"
+      - "{{ (agent_workspace_repo.anonymous | default(false) | bool) | ternary('true', 'false') }}"
   register: agent_workspace_clone
   changed_when: agent_workspace_clone.stdout == 'changed'
+
+# Agents keep their git worktrees in the monorepo clone's .worktrees folder.
+# Excluding it in the clone avoids a tracked ignore rule for a host-only folder.
+- name: clone | Keep the monorepo clone's worktrees folder out of git status
+  ansible.builtin.lineinfile:
+    path: "{{ agent_workspace_root }}/github.com/{{ agent_workspace_repo.name }}/.git/info/exclude"
+    line: .worktrees
+    create: true
+    mode: '0644'
+  when: agent_workspace_repo.name == 'tbhb-dev/tbhbdev'

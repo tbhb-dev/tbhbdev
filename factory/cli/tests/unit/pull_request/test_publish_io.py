@@ -29,12 +29,12 @@ from unit.pull_request.pr_test_support import (
     write_draft,
 )
 
-from tbhbdev.alpha import opened
-from tbhbdev.alpha.secret_scan import REPO_RULES, without_name_rules
+from tbhbdev.guard.secret_scan import REPO_RULES, without_name_rules
 from tbhbdev.identity import records, sessions
 from tbhbdev.identity.claude import commands
 from tbhbdev.identity.trailers import format_value
 from tbhbdev.pull_request import attribution as pr_attribution
+from tbhbdev.pull_request import opened
 from tbhbdev.pull_request.draft import DRAFT
 
 agent = pr_test_support.agent
@@ -103,9 +103,7 @@ def test_a_missing_gitleaks_stops_before_gh(
 ) -> None:
     (world.bin / "gitleaks").unlink()
     write_draft(world)
-    with pytest.raises(
-        SystemExit, match=r"missing tools: gitleaks|gitleaks not found in \.bazel_env"
-    ):
+    with pytest.raises(SystemExit, match="gitleaks not found"):
         run_main(*argv)
     assert [call["argv"][:2] for call in world.calls("gh")] in (  # type: ignore[index]
         [],

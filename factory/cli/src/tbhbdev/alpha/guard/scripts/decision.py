@@ -8,6 +8,7 @@ import re
 from typing import TYPE_CHECKING
 
 from tbhbdev.alpha.guard.scripts.paths import TMP_ROOT
+from tbhbdev.guard.payload import Refusal
 
 if TYPE_CHECKING:
     from tbhbdev.alpha.guard.scripts.paths import Place, Write
@@ -53,28 +54,30 @@ def under(path: str, base: str) -> bool:
 
 def libexec_refusal(
     path: str, libexec: str, first_line: str | None, *, exists: bool
-) -> str | None:
+) -> Refusal | None:
     """The deny message for a write under the libexec directory, or None."""
     if exists:
-        return (
+        return Refusal(
+            "script-exists",
             f"{path} already exists, and a handed-over script is never edited. "
             "Write the revision to a new file with a .vN suffix, such as "
-            "YYYY-MM-DD-<owner>-<slug>.v2.sh or .v2.py."
+            "YYYY-MM-DD-<owner>-<slug>.v2.sh or .v2.py.",
         )
     if posixpath.dirname(path) != libexec or not valid_name(posixpath.basename(path)):
-        return (
+        return Refusal(
+            "script-name",
             f"{path} isn't a valid name for a script. Name it "
             "~/.local/libexec/tbhb/YYYY-MM-DD-<owner>-<slug>.sh or .py, with a real "
-            "date and no subdirectory. A revision is a new file with a .vN suffix."
+            "date and no subdirectory. A revision is a new file with a .vN suffix.",
         )
     if path.endswith(".py") and first_line is not None and first_line != PYTHON_SHEBANG:
-        return f"{path} must start with {PYTHON_SHEBANG}."
+        return Refusal("script-shebang", f"{path} must start with {PYTHON_SHEBANG}.")
     return None
 
 
 def refusal(
     write: Write, place: Place, *, exists: bool, names: list[str] | None
-) -> str | None:
+) -> Refusal | None:
     """The deny message for a write, or None when it is allowed."""
     path = write.path
     libexec = f"{place.home}/.local/libexec/tbhb"
@@ -85,7 +88,10 @@ def refusal(
     if names is not None:
         drafts = any(name.startswith("drafts") for name in names)
         return (
-            f"A drafts repository doesn't hold scripts: {path}. {PLACE}"
+            Refusal(
+                "script-drafts-repo",
+                f"A drafts repository doesn't hold scripts: {path}. {PLACE}",
+            )
             if drafts
             else None
         )
@@ -97,5 +103,8 @@ def refusal(
     if SCRATCHPAD.fullmatch(path) or run_scoped:
         return None
     if under(path, place.home) or under(path, TMP_ROOT):
-        return f"Scripts for the operator don't go in {path}. {PLACE}"
+        return Refusal(
+            "script-location",
+            f"Scripts for the operator don't go in {path}. {PLACE}",
+        )
     return None

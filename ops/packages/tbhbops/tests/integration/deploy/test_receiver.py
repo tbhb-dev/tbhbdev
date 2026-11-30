@@ -884,9 +884,9 @@ def test_signal_during_recovery_completes_instead_of_leaving_service_down(
         transaction.write({"token": b"interrupted"})
         original = receiver.engine.up
 
-        def interrupted_up(release: str, *, recreate: bool) -> None:
+        def interrupted_up(release: str) -> None:
             os.kill(os.getpid(), number)
-            original(release, recreate=recreate)
+            original(release)
 
         pid = os.fork()
         if pid == 0:

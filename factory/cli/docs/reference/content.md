@@ -16,7 +16,7 @@ type: Reference
 
 # Content writes
 
-Import issue and project writes from `tbhbdev.alpha.content_issues`.
+Import issue and project writes from `tbhbdev.content.issues`.
 
 - `create_issue(repo, title, body, *, issue_type, labels=(), fields=None, project=None, client=None)` creates an issue with its type and labels. `repo` is `owner/repo`. When given a project, it adds the issue and sets the fields after creation.
 - `add_comment(ref, text, *, client=None)` posts a comment.
@@ -103,7 +103,7 @@ Title shape and criteria that appear to join two checks with “and” produce w
 
 ## Secret scan
 
-Issue writes scan the exact title, body, and comment text with `tbhbdev.alpha.secret_scan.scan`. A scan refusal blocks the write and raises `Refused` with the scanner's diagnostic. Tests use a recording client and a fake scanner.
+Issue writes scan the exact title, body, and comment text with `tbhbdev.guard.secret_scan.scan`. A scan refusal blocks the write and raises `Refused` with the scanner's diagnostic. Tests use a recording client and a fake scanner.
 
 Tool lookup finds gitleaks for the scan, which uses the current Git worktree root. Install the private gitleaks config before scanning. When the worktree has no `.gitleaks.toml`, gitleaks uses its defaults alongside the private config. GitHub must confirm the exact repository name and report it as private for the scanner to use private visibility. See [Secret scan](alpha/secret-scan.md) for scanner configuration.
 

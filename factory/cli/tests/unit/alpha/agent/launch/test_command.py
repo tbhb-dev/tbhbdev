@@ -1,7 +1,5 @@
 """The launch entry point packs, saves, ships, starts, and polls."""
 
-from __future__ import annotations
-
 import dataclasses
 import json
 import shlex
@@ -169,6 +167,53 @@ def test_successful_launch_saves_ships_starts_and_polls_in_order(
     assert recorded["start"] == (cfg, LINUX, start, owner)
 
 
+def test_attr_flags_reach_the_launch_record_and_the_shipped_request(
+    brief: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    shipped: list[transport.Inputs] = []
+
+    def capture(*args: object) -> None:
+        assert isinstance(args[4], transport.Inputs)
+        shipped.append(args[4])
+
+    monkeypatch.setattr(ship, "send", capture)
+    monkeypatch.setattr(transport, "call", noop)
+    monkeypatch.setattr(startup, "poll_launch", zero)
+    argv = launch_argv(
+        brief,
+        "--attr",
+        "tbhb.brief.template=ci-fix",
+        "--attr",
+        "tbhb.run.loop=7",
+    )
+    assert command.main(argv, PROG) == 0
+    expected = {"tbhb.brief.template": "ci-fix", "tbhb.run.loop": "7"}
+    record = json.loads(metadata.metadata_path("sample").read_text())
+    assert record["attributes"] == expected
+    assert json.loads(shipped[0].request)["attributes"] == expected
+    loaded = metadata.load(settings(), "sample")
+    assert loaded.request.attributes == tuple(expected.items())
+
+
+@pytest.mark.parametrize(
+    ("attr", "match"),
+    [
+        ("tbhb.other.key=x", "tbhb.brief"),
+        ("service.name=x", "tbhb.brief"),
+        ("tbhb.brief.template", "KEY=VALUE"),
+        ("tbhb.brief.template=a,b=c", "value"),
+    ],
+)
+def test_attr_outside_the_allowed_keys_refuses_before_saving(
+    brief: Path, monkeypatch: pytest.MonkeyPatch, attr: str, match: str
+) -> None:
+    monkeypatch.setattr(ship, "send", forbid)
+    monkeypatch.setattr(transport, "call", forbid)
+    with pytest.raises(Invalid, match=match):
+        command.main(launch_argv(brief, "--attr", attr), PROG)
+    assert not metadata.metadata_path("sample").exists()
+
+
 def test_launch_passes_schema_warnings_and_review_commit(
     brief: Path,
     tmp_path: Path,
@@ -197,22 +242,59 @@ def test_launch_passes_schema_warnings_and_review_commit(
 
 
 @pytest.mark.parametrize(
-    ("extra", "match"),
+    ("extra", "asked", "listed"),
     [
-        ((), "--ref"),
-        (("--ref", "main"), "main"),
+        (("--ref", "topic"), "topic", f"{COMMIT} refs/heads/topic\n"),
+        (
+            ("--ref", "v1"),
+            "v1",
+            f"{'b' * 40} refs/tags/v1\n{COMMIT} refs/tags/v1^{{}}\n",
+        ),
+        ((), "HEAD", f"{COMMIT} HEAD\n"),
     ],
+    ids=["branch", "tag", "no-ref"],
 )
-def test_review_without_commit_ref_refuses_before_saving_or_shipping(
+def test_review_ref_resolves_to_one_commit_on_the_host(
     brief: Path,
     monkeypatch: pytest.MonkeyPatch,
     extra: tuple[str, ...],
-    match: str,
+    asked: str,
+    listed: str,
 ) -> None:
+    shipped: list[transport.Inputs] = []
+    lookups: list[tuple[str, str]] = []
+
+    def capture(*args: object) -> None:
+        assert isinstance(args[4], transport.Inputs)
+        shipped.append(args[4])
+
+    def listing(repository: str, ref: str) -> str:
+        lookups.append((repository, ref))
+        return listed
+
+    monkeypatch.setattr(version_heal, "listing", listing)
+    monkeypatch.setattr(ship, "send", capture)
+    monkeypatch.setattr(transport, "call", noop)
+    monkeypatch.setattr(startup, "poll_launch", zero)
+    assert command.main(launch_argv(brief, *extra, profile="review"), PROG) == 0
+    assert lookups == [("example-org/example-repo", asked)]
+    assert json.loads(shipped[0].request)["commit"] == COMMIT
+
+
+def test_review_ref_that_names_two_commits_refuses_before_saving_or_shipping(
+    brief: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    listed = f"{COMMIT} refs/heads/topic\n{'b' * 40} refs/tags/topic\n"
+
+    def listing(_repository: str, _ref: str) -> str:
+        return listed
+
+    monkeypatch.setattr(version_heal, "listing", listing)
     monkeypatch.setattr(ship, "send", forbid)
     monkeypatch.setattr(transport, "call", forbid)
-    with pytest.raises(Invalid, match=match):
-        command.main(launch_argv(brief, *extra, profile="review"), PROG)
+    argv = launch_argv(brief, "--ref", "topic", profile="review")
+    with pytest.raises(Invalid, match="doesn't resolve to one commit"):
+        command.main(argv, PROG)
     assert not metadata.metadata_path("sample").exists()
 
 

@@ -131,6 +131,12 @@ mode = "bytes"
 visibility = "all"
 
 [[file]]
+path = ".github/worktree-env-hook.sh"
+source = "files/.github/worktree-env-hook.sh"
+mode = "bytes"
+visibility = "all"
+
+[[file]]
 path = ".rumdl.toml"
 source = "files/rumdl.toml.baseline"
 mode = "keys"

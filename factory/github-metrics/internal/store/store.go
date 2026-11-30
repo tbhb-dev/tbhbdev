@@ -18,6 +18,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strconv"
 	"sync"
 	"time"
 
@@ -245,25 +246,19 @@ func (b *Bolt) RepairFloor() (time.Time, error) {
 }
 
 // ClaimMilestone records a new milestone with a disk sync. The key is the PR
-// node ID followed by a zero byte and the milestone name.
+// node ID followed by a zero byte and the milestone name. It returns false for
+// any existing claim, owned or not.
 func (b *Bolt) ClaimMilestone(key string) (bool, error) {
-	var claimed bool
+	return b.claim(key, nil)
+}
 
-	err := b.db.Update(func(txn *bolt.Tx) error {
-		milestones := txn.Bucket([]byte(milestonesBucket))
-		if milestones.Get([]byte(key)) != nil {
-			return nil
-		}
-
-		claimed = true
-
-		return milestones.Put([]byte(key), []byte(b.now().UTC().Format(stampLayout)))
-	})
-	if err != nil {
-		return false, fmt.Errorf("claim milestone: %w", err)
-	}
-
-	return claimed, nil
+// ClaimMilestoneFor claims a key for the queue entry with sequence owner. It
+// returns true when the key is absent, and when the same owner already holds it,
+// so a replay of that entry after a crash wins its own claim and records again.
+// Any other holder blocks it, as ClaimMilestone does. A failed removal of the
+// entry after an export can still replay a claim as owned, and count it again.
+func (b *Bolt) ClaimMilestoneFor(key string, owner uint64) (bool, error) {
+	return b.claim(key, []byte("\x00"+strconv.FormatUint(owner, 10)))
 }
 
 // Watermark returns the latest update time stored for a repository full name.
@@ -458,4 +453,32 @@ func (b *Bolt) Remove(seq uint64) error {
 	}
 
 	return nil
+}
+
+// claim stores the commit time, followed by the owner suffix of an owned claim.
+// A value with only a time is an unowned claim.
+func (b *Bolt) claim(key string, owner []byte) (bool, error) {
+	var claimed bool
+
+	err := b.db.Update(func(txn *bolt.Tx) error {
+		milestones := txn.Bucket([]byte(milestonesBucket))
+
+		held := milestones.Get([]byte(key))
+		if held != nil {
+			claimed = owner != nil && bytes.HasSuffix(held, owner)
+
+			return nil
+		}
+
+		claimed = true
+
+		stamp := append([]byte(b.now().UTC().Format(stampLayout)), owner...)
+
+		return milestones.Put([]byte(key), stamp)
+	})
+	if err != nil {
+		return false, fmt.Errorf("claim milestone: %w", err)
+	}
+
+	return claimed, nil
 }

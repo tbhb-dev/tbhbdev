@@ -56,10 +56,10 @@ package = false
 # finds, and a resolver from another minor line rewrites uv.lock in ways
 # `uv lock --check` then reports as drift. This range is uv refusing to run
 # rather than the lockfile churning. Move it with the mise pin.
-required-version = "==0.13.9"
+required-version = "==0.13.10"
 
 [tool.complexipy]
-paths = ["repo/baseline", "repo/private/tier0_approval", "repo/temporal", "repo/tests", "lint/private/claude_settings", "lint/private/commit_identity", "lint/private/commit_messages", "lint/private/content", "lint/private/decision_records", "lint/private/mutation_oses", "lint/private/okf_docs", "runtime/private"]
+paths = ["repo/baseline", "repo/private/tier0_approval", "repo/temporal", "repo/tests", "lint/private/claude_settings", "lint/private/commit_identity", "lint/private/commit_messages", "lint/private/content", "lint/private/decision_records", "lint/private/mutation_oses", "lint/private/okf_docs", "lint/private/review_policy", "runtime/private"]
 # Sonar's default cognitive complexity ceiling, pinned so an upstream
 # default change cannot move the gate without a visible diff here.
 max-complexity-allowed = 15
@@ -95,7 +95,7 @@ ignore-imports = true
 ignore-docstrings = true
 
 [tool.pyrefly]
-project-includes = ["repo/baseline", "repo/private/tier0_approval", "repo/temporal", "repo/tests", "lint/private/claude_settings", "lint/private/commit_identity", "lint/private/commit_messages", "lint/private/content", "lint/private/decision_records", "lint/private/mutation_oses", "lint/private/okf_docs", "runtime/private", "tools"]
+project-includes = ["repo/baseline", "repo/private/tier0_approval", "repo/temporal", "repo/tests", "lint/private/claude_settings", "lint/private/commit_identity", "lint/private/commit_messages", "lint/private/content", "lint/private/decision_records", "lint/private/mutation_oses", "lint/private/okf_docs", "lint/private/review_policy", "runtime/private", "tools"]
 # The strict preset is pyrefly's hardest baseline: it demands parameter
 # annotations and refuses implicit Any. The errors table below names each
 # diagnostic kind at error severity on top of it, so the gate holds even if
@@ -289,17 +289,17 @@ addopts = [
   "--strict-config",
   "--import-mode=importlib",
 ]
-testpaths = ["lint/private/claude_settings", "lint/private/commit_identity", "lint/private/commit_messages", "lint/private/content", "lint/private/decision_records", "lint/private/mutation_oses", "lint/private/okf_docs", "repo/private/tier0_approval", "repo/tests", "runtime/private"]
+testpaths = ["lint/private/claude_settings", "lint/private/commit_identity", "lint/private/commit_messages", "lint/private/content", "lint/private/decision_records", "lint/private/mutation_oses", "lint/private/okf_docs", "lint/private/review_policy", "repo/private/tier0_approval", "repo/tests", "runtime/private"]
 
 [tool.mutmut]
 # Mutate this repository's Python; every mutant must be killed.
-source_paths = ["lint/private/claude_settings", "lint/private/commit_identity", "lint/private/commit_messages", "lint/private/content", "lint/private/decision_records", "lint/private/mutation_oses", "lint/private/okf_docs", "repo/private/tier0_approval", "repo/tests", "runtime/private"]
+source_paths = ["lint/private/claude_settings", "lint/private/commit_identity", "lint/private/commit_messages", "lint/private/content", "lint/private/decision_records", "lint/private/mutation_oses", "lint/private/okf_docs", "lint/private/review_policy", "repo/private/tier0_approval", "repo/tests", "runtime/private"]
 # Tests are copied and run, never mutated.
-do_not_mutate = ["lint/private/claude_settings/test_*.py", "lint/private/commit_identity/test_*.py", "lint/private/commit_messages/test_*.py", "lint/private/content/test_*.py", "lint/private/decision_records/test_*.py", "lint/private/mutation_oses/test_*.py", "lint/private/okf_docs/test_*.py", "repo/private/tier0_approval/test_*.py", "repo/tests/test_*.py", "runtime/private/test_*.py", "runtime/private/boot/*"]
+do_not_mutate = ["lint/private/claude_settings/test_*.py", "lint/private/commit_identity/test_*.py", "lint/private/commit_messages/test_*.py", "lint/private/content/test_*.py", "lint/private/decision_records/test_*.py", "lint/private/mutation_oses/test_*.py", "lint/private/okf_docs/test_*.py", "lint/private/review_policy/test_*.py", "repo/private/tier0_approval/test_*.py", "repo/tests/test_*.py", "runtime/private/test_*.py", "runtime/private/boot/*"]
 # Copy the baseline directory so mutmut creates its destination parents.
 # Keep the shared test settings, the repository schemas the docs checker reads, and its fixture tree.
 also_copy = ["conftest.py", "repo/baseline", "docs/schemas", ".github/schemas", "lint/tests/okf_docs/testdata/tree", "lint/tests/content/testdata"]
-pytest_add_cli_args_test_selection = ["lint/private/claude_settings", "lint/private/commit_identity", "lint/private/commit_messages", "lint/private/content", "lint/private/decision_records", "lint/private/mutation_oses", "lint/private/okf_docs", "repo/private/tier0_approval", "repo/tests", "runtime/private"]
+pytest_add_cli_args_test_selection = ["lint/private/claude_settings", "lint/private/commit_identity", "lint/private/commit_messages", "lint/private/content", "lint/private/decision_records", "lint/private/mutation_oses", "lint/private/okf_docs", "lint/private/review_policy", "repo/private/tier0_approval", "repo/tests", "runtime/private"]
 
 [tool.ruff]
 line-length = 88
@@ -375,6 +375,6 @@ convention = "google"
 # vulture_allowlist.py (and name it in `paths`) the first time something
 # hides its caller from vulture's static view, with a comment per entry
 # explaining where the real caller lives.
-paths = ["lint/private/claude_settings", "lint/private/commit_identity", "lint/private/commit_messages", "lint/private/content", "lint/private/decision_records", "lint/private/mutation_oses", "lint/private/okf_docs", "repo/private/tier0_approval", "repo/temporal", "repo/tests", "runtime/private"]
+paths = ["lint/private/claude_settings", "lint/private/commit_identity", "lint/private/commit_messages", "lint/private/content", "lint/private/decision_records", "lint/private/mutation_oses", "lint/private/okf_docs", "lint/private/review_policy", "repo/private/tier0_approval", "repo/temporal", "repo/tests", "runtime/private"]
 # pytest calls fixtures by name, which vulture cannot see.
 ignore_decorators = ["@pytest.fixture"]

@@ -372,3 +372,10 @@ def test_a_bad_item_ref_names_the_file_and_key_without_the_value(
     assert message.startswith(path)
     assert "[gitleaks] item_ref" in message
     assert forbidden not in message.removeprefix(path)
+
+
+def test_the_write_token_is_optional_and_read_when_given() -> None:
+    assert config.credentials(ENV).write_token is None
+    env = {**ENV, config.WRITE_TOKEN: "op-write"}
+    assert config.credentials(env).write_token == "op-write"
+    assert config.WRITE_TOKEN not in [name for name, _ in config.ENVIRONMENT]

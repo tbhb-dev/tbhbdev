@@ -1,0 +1,270 @@
+{
+  "uid": "o11y-agents-loop-pr-flow",
+  "title": "Loop PR flow",
+  "description": "How the loop's pull requests move: launches, run roles, pipeline results and faults. Panels that say 'No data until' wait for the named change. Host and repository filters apply to the Tempo panels.",
+  "tags": [
+    "o11y",
+    "agents",
+    "loop"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "5m",
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "repo",
+        "label": "Repository (vcs.repository.name)",
+        "type": "query",
+        "datasource": {
+          "type": "tempo",
+          "uid": "tempo"
+        },
+        "query": {
+          "type": 1,
+          "label": "vcs.repository.name",
+          "refId": "TempoDatasourceVariableQueryEditor-VariableQuery"
+        },
+        "refresh": 2,
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".*",
+        "current": {
+          "selected": true,
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        }
+      },
+      {
+        "name": "host",
+        "label": "Host (tbhb.agent.host)",
+        "type": "query",
+        "datasource": {
+          "type": "tempo",
+          "uid": "tempo"
+        },
+        "query": {
+          "type": 1,
+          "label": "tbhb.agent.host",
+          "refId": "TempoDatasourceVariableQueryEditor-VariableQuery"
+        },
+        "refresh": 2,
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".*",
+        "current": {
+          "selected": true,
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Launches by profile",
+      "description": "Launch spans by profile (build or review): the runs that open and review pull requests.",
+      "datasource": {
+        "type": "tempo",
+        "uid": "tempo"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "tempo",
+            "uid": "tempo"
+          },
+          "queryType": "traceql",
+          "metricsQueryType": "range",
+          "query": "{ name =~ \"tbhbdev alpha agent (exec|launch)\" && (span.tbhb.agent.host =~ \"${host:pipe}\" || span.tbhb.agent.host = nil) && (span.vcs.repository.name =~ \"${repo:pipe}\" || span.vcs.repository.name = nil) } | count_over_time() by (span.tbhb.agent.profile)"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Launches by outcome",
+      "description": "Launch spans by outcome (ok, refused, failed).",
+      "datasource": {
+        "type": "tempo",
+        "uid": "tempo"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "tempo",
+            "uid": "tempo"
+          },
+          "queryType": "traceql",
+          "metricsQueryType": "range",
+          "query": "{ name =~ \"tbhbdev alpha agent (exec|launch)\" && (span.tbhb.agent.host =~ \"${host:pipe}\" || span.tbhb.agent.host = nil) && (span.vcs.repository.name =~ \"${repo:pipe}\" || span.vcs.repository.name = nil) } | count_over_time() by (span.tbhb.agent.outcome)"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Launch duration p95 by profile",
+      "description": "95th percentile launch duration by profile.",
+      "datasource": {
+        "type": "tempo",
+        "uid": "tempo"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "tempo",
+            "uid": "tempo"
+          },
+          "queryType": "traceql",
+          "metricsQueryType": "range",
+          "query": "{ name =~ \"tbhbdev alpha agent (exec|launch)\" && (span.tbhb.agent.host =~ \"${host:pipe}\" || span.tbhb.agent.host = nil) && (span.vcs.repository.name =~ \"${repo:pipe}\" || span.vcs.repository.name = nil) } | quantile_over_time(duration, .95) by (span.tbhb.agent.profile)"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Launch spans by status",
+      "description": "Launch span rate by status code, from Tempo span metrics.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mimir"
+          },
+          "expr": "sum by (status_code) (rate(traces_spanmetrics_calls_total{span_name=~\"tbhbdev alpha agent (exec|launch)\"}[$__rate_interval]))",
+          "legendFormat": "{{status_code}}"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Pull request work by run role",
+      "description": "No data until the change that sets tbhb.run.role on launch spans lands. Launch rate by tbhb.run.role (build, ci_fix, merge_main, review).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mimir"
+          },
+          "expr": "sum by (tbhb_run_role) (rate(traces_spanmetrics_calls_total{tbhb_run_role!=\"\"}[$__rate_interval]))",
+          "legendFormat": "{{tbhb_run_role}}"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Pipeline result of pull requests",
+      "description": "No data until the change that sets cicd.pipeline.result on spans lands. Span rate by cicd.pipeline.result.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mimir"
+          },
+          "expr": "sum by (cicd_pipeline_result) (rate(traces_spanmetrics_calls_total{cicd_pipeline_result!=\"\"}[$__rate_interval]))",
+          "legendFormat": "{{cicd_pipeline_result}}"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Faults by loop step and type",
+      "description": "No data until the change that adds tbhb.loop.step and tbhb.fault.type to the registry and spans lands. Span rate by tbhb.loop.step and tbhb.fault.type.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mimir"
+          },
+          "expr": "sum by (tbhb_loop_step, tbhb_fault_type) (rate(traces_spanmetrics_calls_total{tbhb_fault_type!=\"\"}[$__rate_interval]))",
+          "legendFormat": "{{tbhb_loop_step}} {{tbhb_fault_type}}"
+        }
+      ]
+    }
+  ]
+}

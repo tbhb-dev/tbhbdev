@@ -5,6 +5,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 from typing import Unpack
 
@@ -19,11 +20,18 @@ from agent_host_example import (
 )
 
 from tbhbdev.alpha.agent import (
+    host_tools,
+    process_group,
+    runfiles,
     worktree_checkout,
+    worktree_clone,
+    worktree_git,
     worktree_hooks,
+    worktree_mirror,
 )
 from tbhbdev.alpha.agent.model import Invalid
 
+RESOLVE = host_tools.resolve
 IDENTITY_HOOKS = (
     ("prepare-commit-msg", "trailer"),
     ("commit-msg", "check"),
@@ -51,6 +59,7 @@ REFERENCE_TRANSACTION_HOOK = (
     "branch=refs/heads/agent/example\n"
     "start=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
     "start_ref=''\n"
+    "split=refs/heads/agent/example-split\n"
     "while read -r _old new ref; do\n"
     '  case "$ref" in\n'
     '    "$branch")\n'
@@ -64,6 +73,15 @@ REFERENCE_TRANSACTION_HOOK = (
     "          fi\n"
     "          ;;\n"
     "      esac\n"
+    "      ;;\n"
+    '    "$split")\n'
+    '      case "$new" in *[!0]*) deleting= ;; *) deleting=1 ;; esac\n'
+    '      if [ -z "$start_ref" ] || [ -n "$deleting" ] ||\n'
+    '         git show-ref --verify --quiet "$ref"; then\n'
+    "        printf 'reference-transaction: %s may only be created\\n' "
+    '"$ref" >&2\n'
+    "        exit 1\n"
+    "      fi\n"
     "      ;;\n"
     "    refs/heads/*)\n"
     "      printf 'reference-transaction: %s may only update %s\\n' "
@@ -399,6 +417,56 @@ def test_run_reference_transaction(
     assert git(path, "rev-parse", "point^") == upstream
 
 
+def test_start_ref_run_creates_the_split_ref_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seed, clone = repository(tmp_path)
+    ref = "refs/heads/fix/topic"
+    git(seed, "push", "origin", f"HEAD:{ref}")
+    request = run_request(start_ref=ref, fetch_refs=[ref])
+    path = worktree_checkout.create(clone, "example", request)
+    tool = tmp_path / "bin" / "tbhbdev"
+    tool.parent.mkdir()
+    tool.write_text("#!/bin/sh\nexit 0\n")
+    tool.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tool.parent}:{os.environ['PATH']}")
+    split = "refs/heads/agent/example-split"
+
+    git(path, "branch", "agent/example-split")
+    head = git(path, "rev-parse", "HEAD")
+    assert git(path, "rev-parse", split) == head
+    git(path, "config", "user.name", "Example")
+    git(path, "config", "user.email", "example@example.test")
+    git(path, "config", "commit.gpgsign", "false")
+    git(path, "commit", "--allow-empty", "-qm", "later")
+    for args in (
+        ("update-ref", split, "HEAD"),
+        ("branch", "-D", "agent/example-split"),
+        ("branch", "agent/example-other"),
+    ):
+        result = subprocess.run(
+            ["git", *args], cwd=path, capture_output=True, text=True, check=False
+        )
+        assert result.returncode != 0
+        assert "reference-transaction: refs/heads/agent/example-" in result.stderr
+
+
+def test_run_without_a_start_ref_cannot_create_the_split_ref(
+    tmp_path: Path,
+) -> None:
+    _, clone = repository(tmp_path)
+    path = worktree_checkout.create(clone, "example", run_request())
+    result = subprocess.run(
+        ["git", "branch", "agent/example-split"],
+        cwd=path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode != 0
+    assert "may only be created" in result.stderr
+
+
 def test_hook_lock_covers_nested_directories_and_data(tmp_path: Path) -> None:
     (tmp_path / ".git/hooks/nested").mkdir(parents=True)
     data = tmp_path / ".git/hooks/nested/data"
@@ -418,3 +486,31 @@ def test_hook_lock_preserves_executable_type(tmp_path: Path, mode: int) -> None:
     executable.chmod(mode)
     worktree_hooks.install_hooks(tmp_path, "example", "a" * 40)
     assert executable.stat().st_mode & 0o777 == 0o555
+
+
+def test_missing_prek_reaches_supervisor(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    monkeypatch.setenv("PATH", host_tools.search())
+    monkeypatch.setattr(host_tools, "resolve", RESOLVE)
+    monkeypatch.setattr(worktree_git, "git", constant(""))
+    monkeypatch.setattr(worktree_mirror, "configure_mirror", constant(None))
+    monkeypatch.setattr(worktree_mirror, "fetch_commit", constant("a" * 40))
+    monkeypatch.setattr(worktree_clone, "clone_run", constant(None))
+    monkeypatch.setattr(host_tools.shutil, "which", constant(None))
+    monkeypatch.setattr(process_group, "boot_id", constant("example-boot"))
+    (tmp_path / ".worktrees" / "agent-example" / ".git").mkdir(parents=True)
+    files = runfiles.RunFiles(tmp_path / "runs", "example")
+    with pytest.raises(Invalid) as caught:
+        process_group.prepare(
+            lambda: worktree_checkout.create(tmp_path, "example", run_request()),
+            files,
+            time.monotonic() + 5,
+            0,
+        )
+    assert str(caught.value) == (
+        "run preparation failed at hook install: host executable prek was not found "
+        "on PATH [redacted]"
+    )

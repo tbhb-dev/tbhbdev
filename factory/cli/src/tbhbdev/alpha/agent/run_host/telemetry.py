@@ -39,7 +39,8 @@ def resource_attributes(
     They also name the repository, the run kind, the harness and the model, so
     one query can group runs by any of them. The request parser limits each
     value to characters that need no escaping here. A run without a configured
-    endpoint gets none, so it stays as it was.
+    endpoint gets none, so it stays as it was. The launch's `--attr` pairs follow, and
+    the run's own attributes win over a pair with the same key.
     """
     if endpoint is None:
         return {}
@@ -52,6 +53,7 @@ def resource_attributes(
         "tbhb.harness": str(request.harness),
         "tbhb.model": request.model,
     }
+    pairs |= {key: v for key, v in request.attributes if key not in pairs}
     return {
         "OTEL_RESOURCE_ATTRIBUTES": ",".join(
             f"{key}={value}" for key, value in pairs.items()

@@ -49,6 +49,8 @@ def test_first_call_writes_once_and_distinct_kinds_write_separately(
     stamp.record(["alpha", "identity", "trailer", "COMMIT_EDITMSG"])
     first = _expected_line("identity trailer")
     assert log.read_text(encoding="utf-8") == f"{first}\n"
+    assert log.stat().st_mode & 0o777 == 0o640
+    assert (markers / "identity.trailer").stat().st_mode & 0o777 == 0o600
 
     stamp.record(["alpha", "identity", "trailer", "OTHER_MSG"])
     assert log.read_text(encoding="utf-8") == f"{first}\n"

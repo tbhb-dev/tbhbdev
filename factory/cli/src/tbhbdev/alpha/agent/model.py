@@ -195,9 +195,7 @@ class ClaudePolicy:
 
 @dataclass(frozen=True)
 class AgyPolicy:
-    """agy's project grants, as `read_file(path)` and `write_file(path)` entries."""
-
-    grants: tuple[str, ...]
+    """agy's policy, which carries no settings of its own."""
 
 
 @dataclass(frozen=True)
@@ -217,6 +215,7 @@ class RunRequest:
 
     It holds every run field and no credential. `commit` is the resolved commit
     of a review run, and `startup_deadline_seconds` bounds the run's startup.
+    `attributes` are the `--attr` pairs, which become resource attributes.
     The schema version is `REQUEST_VERSION`.
     """
 
@@ -242,3 +241,4 @@ class RunRequest:
     max_concurrent_runs: int | None = None
     expect_commit: bool = False
     no_commit: bool = False
+    attributes: tuple[tuple[str, str], ...] = ()

@@ -248,6 +248,9 @@ jobs:
     name: gitleaks
     runs-on: ubuntu-26.04
     timeout-minutes: 10
+    # Same cache environment as bazel: a push to main or a merge_group run
+    # writes the remote cache with the main token.
+    environment: ${{ (github.event_name == 'push' || github.event_name == 'merge_group') && 'cache' || '' }}
     steps:
       - name: Harden the runner
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c  # v2.23.0
@@ -265,6 +268,12 @@ jobs:
         with:
           bazelisk-version: 1.30.0
           bazelisk-cache: true
+
+      - name: Use the remote cache
+        uses: tbhb-dev/bazel-r2-cache/.github/actions/remote-cache@bdd7e71f0281998f10a52f253bcf4b9ec81396e8  # main
+        with:
+          main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
+          pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
 
       - name: Scan Git history and pull request text
         env:
@@ -303,6 +312,12 @@ jobs:
         with:
           bazelisk-version: 1.30.0
           bazelisk-cache: true
+
+      - name: Use the remote cache
+        uses: tbhb-dev/bazel-r2-cache/.github/actions/remote-cache@bdd7e71f0281998f10a52f253bcf4b9ec81396e8  # main
+        with:
+          main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
+          pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
 
       - name: Count added lines
         env:
@@ -388,7 +403,7 @@ jobs:
       - name: Set up the prose tools
         uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78  # v5.3.0
         with:
-          version: 2026.11.12
+          version: 2026.11.13
 
       - name: Lint prose
         shell: bash
@@ -400,7 +415,6 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
-      security-events: write  # Upload the dependency scan to Code Scanning.
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -434,55 +448,6 @@ jobs:
           name: agent-capacity-govulncheck
           path: ${{ runner.temp }}/agent-capacity.sarif
           if-no-files-found: ignore
-
-      - name: Checkout the dependency scanner
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          repository: tbhb-dev/gomodscan
-          ref: 1d7083e6ee351b0b4d7705c9c2346ad45d43127c
-          path: tmp/gomodscan
-          persist-credentials: false
-
-      - name: Vendor dependencies for the module scan
-        run: |
-          scratch="$RUNNER_TEMP/vendored"
-          mkdir "$scratch"
-          cp factory/agent-capacity/go.{mod,sum} "$scratch/"
-          GOWORK=off bazel run --config=ci @rules_go//go -- \
-            -C "$GITHUB_WORKSPACE/factory/agent-capacity" mod vendor -o "$scratch/vendor"
-
-      - name: Scan Go module dependencies
-        working-directory: tmp/gomodscan
-        run: |
-          status=0
-          bazel run --config=ci //cmd/gomodscan -- \
-            -modroot "$RUNNER_TEMP/vendored" \
-            -format sarif -o "$RUNNER_TEMP/gomodscan.sarif" || status=$?
-          if ((status > 1)); then exit "$status"; fi
-
-      - name: Check the merge group ref
-        id: merge-group-ref
-        if: github.event_name == 'merge_group'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          if out=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/${GITHUB_REF#refs/}" --silent 2>&1); then
-            echo "ref_gone=false" >> "$GITHUB_OUTPUT"
-          elif [[ "$out" == *"(HTTP 404)"* ]]; then
-            echo "::notice::merge group ref is gone, the queue dissolved the group; skipping the Go module scan upload"
-            echo "ref_gone=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "$out" >&2
-            exit 1
-          fi
-
-      - name: Upload the Go module scan
-        if: steps.merge-group-ref.outputs.ref_gone != 'true'
-        uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea  # v4.39.4
-        with:
-          sarif_file: ${{ runner.temp }}/gomodscan.sarif
-          category: agent-capacity-dependencies
 
   event-gateway:
     name: event-gateway image and vulnerability scans
@@ -592,6 +557,128 @@ jobs:
         working-directory: lib/rules/ansible/e2e
         run: bazelisk test --config=ci //ansible:all
 
+  # Each smoke workspace under lib/rules/**/e2e/ is a Bazel root of its own and
+  # lib/rules/ is in .bazelignore, so the bazel job never loads one. A broken
+  # MODULE.bazel there would pass every other job. When a change touches
+  # lib/rules/, this pair resolves each workspace (a query that loads only the
+  # module graph) and then tests it. The workspaces are found by path, so a
+  # new one is covered without editing this file.
+  rules-smoke-select:
+    name: rules smoke workspaces
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    outputs:
+      changed: ${{ steps.select.outputs.changed }}
+      matrix: ${{ steps.select.outputs.matrix }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Select the smoke workspaces
+        id: select
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || inputs.base }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}
+        run: |
+          base=$(git merge-base -- "${BASE_SHA:-HEAD^}" "$HEAD_SHA")
+          if git diff --quiet "$base" "$HEAD_SHA" -- lib/rules/; then
+            echo "changed=false" >>"$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >>"$GITHUB_OUTPUT"
+          fi
+          # The Swift and Apple workspaces need Xcode, so they run on macOS.
+          matrix=$(git ls-files -- 'lib/rules/*MODULE.bazel' | jq -R -s -c '
+            split("\n") | map(select(test("/e2e/([^/]+/)?MODULE\\.bazel$")) | sub("/MODULE\\.bazel$"; ""))
+            | {include: map({
+                dir: .,
+                runner: (if test("^lib/rules/(apple|swift)/") then "xcode-27" else "ubuntu-26.04" end)
+              })}')
+          echo "matrix=$matrix" >>"$GITHUB_OUTPUT"
+          jq . <<<"$matrix"
+
+  rules-smoke:
+    name: rules smoke (${{ matrix.dir }})
+    needs: rules-smoke-select
+    if: needs.rules-smoke-select.outputs.changed == 'true'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    environment: ${{ github.event_name == 'merge_group' && 'cache' || '' }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.rules-smoke-select.outputs.matrix) }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Select Xcode 27.2
+        if: runner.os == 'macOS'
+        shell: bash
+        run: sudo xcode-select -s /Applications/Xcode_27.2.app
+
+      - name: Set up Bazel for CI
+        uses: ./.github/actions/setup-bazel-ci
+        with:
+          disk-cache: ${{ github.workflow }}-${{ github.job }}-${{ matrix.dir }}-${{ matrix.runner }}
+          cache-save: ${{ github.event_name == 'merge_group' }}
+          # Each workspace fetches what it needs when it runs.
+          targets: ''
+
+      - name: Use the remote cache
+        uses: tbhb-dev/bazel-r2-cache/.github/actions/remote-cache@bdd7e71f0281998f10a52f253bcf4b9ec81396e8  # main
+        with:
+          main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
+          pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
+
+      # Module resolution fails here, before any test runs, when the
+      # workspace's MODULE.bazel names a module that no override provides.
+      - name: Resolve the workspace
+        working-directory: ${{ matrix.dir }}
+        run: bazelisk query --config=ci //...
+
+      - name: Test the workspace
+        working-directory: ${{ matrix.dir }}
+        run: bazelisk test --config=ci //...
+
+  ruff-format:
+    name: ruff-format
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - name: Harden the runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c  # v2.23.0
+        with:
+          egress-policy: audit
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up ruff
+        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78  # v5.3.0
+        with:
+          version: 2026.11.13
+
+      # Read-only: this fails a run on an unformatted file and never rewrites one.
+      # The pathspec exclusions mirror the exclusions in .pre-commit-config.yaml.
+      - name: Check Python formatting
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || inputs.base }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}
+        shell: bash
+        run: |
+          git diff --name-only --diff-filter=d -z "${BASE_SHA:-$HEAD_SHA^}...$HEAD_SHA" \
+            -- '*.py' '*.pyi' ':(exclude)factory/cli/tests/conftest.py' \
+            ':(exclude,glob)**/testdata/**' |
+            xargs -0 --no-run-if-empty mise exec -- ruff format --check --force-exclude
+
   conclusion:
     name: conclusion
     if: always()
@@ -602,10 +689,13 @@ jobs:
       - gazelle-current
       - gitleaks
       - prose
+      - ruff-format
       - pr-size
       - agent-capacity
       - event-gateway
       - rules-e2e
+      - rules-smoke-select
+      - rules-smoke
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
@@ -621,11 +711,12 @@ jobs:
           NEEDS: ${{ toJSON(needs) }}
         run: |
           echo "$NEEDS"
-          if ! jq -e --arg event "$EVENT" 'all(to_entries[];
+          if ! jq -e --arg event "$EVENT" '. as $needs | all(to_entries[];
             .value.result == "success" or
             (.value.result == "skipped" and (
               (.key == "pr-size" and $event != "pull_request") or
-              (.key == "cli-coverage" and $event == "workflow_dispatch")
+              (.key == "cli-coverage" and $event == "workflow_dispatch") or
+              (.key == "rules-smoke" and $needs."rules-smoke-select".outputs.changed == "false")
             ))
           )' <<<"$NEEDS" >/dev/null; then
             echo "A required job did not succeed." >&2

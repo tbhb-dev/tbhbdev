@@ -12,6 +12,7 @@ exclude = [
   "tmp",
   "LICENSE",
   "lib/rules/lint/tests/content/testdata",
+  "factory/cli/src/tbhbdev/pm/schemas/testdata",
 ]
 
 [MD003]
@@ -33,3 +34,5 @@ style = "backtick"
 "lib/rules/repo/baseline/files/.github/PULL_REQUEST_TEMPLATE.md" = ["MD041"]
 "factory/cli/.github/PULL_REQUEST_TEMPLATE.md" = ["MD041"]
 "factory/cli/src/tbhbdev/review/review_data/PULL_REQUEST_REVIEW_TEMPLATE.md" = ["MD041"]
+# The fault table fixture is published verbatim; its headings skip a level.
+"lib/semconv/tests/fixtures/fault-table.md" = ["MD001"]

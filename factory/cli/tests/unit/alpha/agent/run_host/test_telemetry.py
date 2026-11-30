@@ -39,6 +39,17 @@ def test_resource_attributes_name_host_account_run_and_harness(scheme: str) -> N
     }
 
 
+def test_resource_attributes_carry_the_launch_attributes() -> None:
+    request = run_request(
+        attributes={"tbhb.brief.template": "ci-fix", "tbhb.run.loop": "7"}
+    )
+    value = telemetry.resource_attributes(
+        "http://otlp.example.net", request, host="example-linux", run_name="example"
+    )["OTEL_RESOURCE_ATTRIBUTES"]
+    assert value.endswith(",tbhb.brief.template=ci-fix,tbhb.run.loop=7")
+    assert "tbhb.model=" in value
+
+
 def test_resource_attributes_need_an_endpoint() -> None:
     assert (
         telemetry.resource_attributes(

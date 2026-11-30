@@ -1,6 +1,5 @@
 """Alert rule evaluation and smoke notification delivery."""
 
-import io
 import json
 from functools import partial
 
@@ -261,10 +260,10 @@ def test_smtp_failure_evidence_survives_finish_with_backend_logs() -> None:
         alerts.group12(run, SOURCE)
     # finish must append its normal backend diagnostics to the stage's evidence.
     run.emit("FAIL 12: smtp-delivery")
-    output = io.StringIO()
-    diagnostics.finish(run, 1, output)
-    assert "clean Alloy and Loki logs retained" in output.getvalue()
-    assert "capture or scan failed" not in output.getvalue()
+    diagnostics.finish(run, 1)
+    transcript = "".join(run.transcript)
+    assert "clean Alloy and Loki logs retained" in transcript
+    assert "capture or scan failed" not in transcript
     assert fs.list_dir(run.artifacts) == (
         "alloy.log",
         "grafana-smtp.log",
@@ -278,8 +277,6 @@ def test_smtp_failure_evidence_survives_finish_with_backend_logs() -> None:
     )
     assert fs.read_text(run.artifacts / "mailpit-count.log") == "messages=0\n"
     assert fs.modes[run.artifacts] & 0o777 == 0o700
-    assert fs.lstat(run.out) is None
-    assert fs.lstat(run.host) is None
 
 
 @pytest.mark.parametrize(

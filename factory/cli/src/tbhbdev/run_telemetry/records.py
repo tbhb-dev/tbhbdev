@@ -20,8 +20,16 @@ def _string_attr(key: str, value: str) -> dict[str, object]:
 
 
 def from_environment() -> tuple[str | None, dict[str, str]]:
-    """The endpoint and the run keys the OTEL environment variables name."""
-    endpoint = os.environ.get("OTEL_EXPORTER_OTLP_ENDPOINT", "").strip() or None
+    """The endpoint and the run keys the environment variables name.
+
+    `OTEL_EXPORTER_OTLP_ENDPOINT` wins; `TBHB_TELEMETRY_ENDPOINT` is the
+    fallback for a run, such as a Codex run, that has no OTEL endpoint variable.
+    """
+    endpoint = (
+        os.environ.get("OTEL_EXPORTER_OTLP_ENDPOINT", "").strip()
+        or os.environ.get("TBHB_TELEMETRY_ENDPOINT", "").strip()
+        or None
+    )
     pairs = os.environ.get("OTEL_RESOURCE_ATTRIBUTES", "").split(",")
     keys = dict(pair.split("=", 1) for pair in pairs if "=" in pair)
     return endpoint, keys

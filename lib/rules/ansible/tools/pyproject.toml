@@ -25,4 +25,4 @@ exclude-newer = "5 days"
 package = false
 # The uv that @tbhb_rules//runtime/private:versions.bzl pins; Renovate moves
 # both.
-required-version = "==0.13.9"
+required-version = "==0.13.10"

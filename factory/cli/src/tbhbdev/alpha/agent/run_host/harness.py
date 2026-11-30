@@ -26,7 +26,7 @@ from tbhbdev.alpha.agent.run_host import (
     telemetry,
 )
 from tbhbdev.identity.commit.policy import RUN_MODEL_ENV
-from tbhbdev.install.hooks import stop_hooks
+from tbhbdev.install.hooks import run_hooks
 
 if TYPE_CHECKING:
     from tbhbdev.alpha.agent.run_host.state import Prepared, Run
@@ -45,6 +45,11 @@ def run_harness(
             run.request,
             host=run.host.name,
             run_name=run.files.name,
+        )
+        | (
+            {"TBHB_TELEMETRY_ENDPOINT": run.settings.otel_endpoint.removesuffix("/")}
+            if run.settings.otel_endpoint is not None
+            else {}
         )
         | telemetry.claude_export(run.settings.otel_endpoint, run.request.harness)
         | {RUN_MODEL_ENV: run.request.model}
@@ -65,7 +70,7 @@ def run_harness(
     streams = (
         stack.enter_context(run.files.path("prompt").open()),
         stack.enter_context(run.files.path("out").open("w")),
-        stack.enter_context(run.files.path("log").open("a")),
+        stack.enter_context(runfiles.open_log(run.files.path("log"))),
     )
     if time.monotonic() >= run.deadline:
         raise TimeoutError
@@ -117,9 +122,7 @@ def harness_command(
     paths = prepared.paths
     text = run.files.path("prompt").read_text()
     project = (
-        _agy_project(run, prepared, value.detail)
-        if isinstance(value.detail, AgyPolicy)
-        else None
+        _agy_project(run, prepared) if isinstance(value.detail, AgyPolicy) else None
     )
     schema = run.files.path("schema.json")
     schema_text = schema.read_text() if schema.is_file() else None
@@ -129,7 +132,7 @@ def harness_command(
         worktree=paths.worktree,
         executable=executable,
         final_message=str(run.tmpdir / "out.final"),
-        stop_hooks=stop_hooks("claude", program=home.program())
+        stop_hooks=run_hooks("claude", program=home.program())
         if run.request.harness is Harness.CLAUDE
         else {},
         agy_project=project,
@@ -139,16 +142,16 @@ def harness_command(
     )
 
 
-def _agy_project(run: Run, prepared: Prepared, grants: AgyPolicy) -> str:
-    """Keep the run's project and its grants inside its private temp directory."""
+def _agy_project(run: Run, prepared: Prepared) -> str:
+    """Keep the run's project inside its private temp directory."""
     path = run.tmpdir / "agy-project.json"
+    timeout = run_state.time_limit(run.request.timeout, run.settings.max_run_minutes)
     runfiles.atomic(
         path,
         command_line.agy_project(
             run.files.name,
             prepared.paths.worktree,
-            grants.grants,
-            run.settings.agy_timeout_seconds,
+            run.settings.agy_timeout_seconds if timeout is None else timeout,
         ),
     )
     return str(path)

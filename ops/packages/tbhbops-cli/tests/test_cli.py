@@ -20,6 +20,7 @@ from tbhbops_cli.common import CliError, https_request
 
 OP_URL = "https://op-fake.test"
 OP_TOKEN = "op-token-value"
+WRITE_TOKEN = "op-write-token-value"
 GH_TOKEN = "gh-token-value"
 ENV = {
     config.OP_TOKEN: OP_TOKEN,
@@ -72,22 +73,29 @@ class Connect:
         default_factory=lambda: {"host-0-shared": "v-all", "ab": "v2"}
     )
     item: dict[str, object] | None = None
+    # The vault names the write token sees; None means every vault.
+    writer_sees: set[str] | None = None
     calls: list[tuple[str, str]] = field(default_factory=list)
+    tokens: list[str] = field(default_factory=list)
     bodies: list[dict[str, object]] = field(default_factory=list)
 
     def __call__(
         self, method: str, url: str, headers: Mapping[str, str], body: bytes | None
     ) -> tuple[int, bytes]:
-        assert headers["Authorization"] == f"Bearer {OP_TOKEN}"
+        token = headers["Authorization"].removeprefix("Bearer ")
+        assert token in {OP_TOKEN, WRITE_TOKEN}
         path = url.removeprefix(OP_URL)
         self.calls.append((method, urllib.parse.unquote(path)))
+        self.tokens.append(token)
         if body is not None:
             self.bodies.append(json.loads(body))
+        sees = self.writer_sees if token == WRITE_TOKEN else None
+        visible = {n: i for n, i in self.vaults.items() if sees is None or n in sees}
         if path == "/v1/vaults":
             return 200, json.dumps(
-                [{"id": i, "name": n} for n, i in self.vaults.items()]
+                [{"id": i, "name": n} for n, i in visible.items()]
             ).encode()
-        for vault_id in self.vaults.values():
+        for vault_id in visible.values():
             prefix = f"/v1/vaults/{vault_id}/items"
             if path.startswith(f"{prefix}?filter="):
                 title = (
@@ -731,3 +739,56 @@ def test_out_errors_and_help(
     shown = help_of(monkeypatch, capsys, "gitleaks", "generate")
     assert "--out" in shown
     assert "[gitleaks] item_ref" in shown
+
+
+def with_write_token(world: World) -> None:
+    world.system = replace(
+        world.system, env={**world.system.env, config.WRITE_TOKEN: WRITE_TOKEN}
+    )
+
+
+def has_vault_rule(world: World, name: str) -> bool:
+    """Whether the last config written holds a rule for the vault NAME."""
+    fields = world.connect.bodies[-1]["fields"]
+    assert isinstance(fields, list)
+    return json.dumps(gitleaks._literal(name))[1:-1] in fields[0]["value"]
+
+
+def test_a_vault_added_to_the_listing_gets_a_rule_in_the_next_run(
+    world: World,
+) -> None:
+    assert world.run()[0] == 0
+    assert not has_vault_rule(world, "host-new-vault")
+    world.connect.vaults["host-new-vault"] = "v3"
+    assert world.run()[0] == 0
+    assert has_vault_rule(world, "host-new-vault")
+
+
+def test_the_write_token_writes_and_the_read_token_lists_the_vaults(
+    world: World,
+) -> None:
+    with_write_token(world)
+    world.connect.vaults["host-new-vault"] = "v3"
+    world.connect.writer_sees = {"host-0-shared"}
+    code, _, err = world.run()
+    assert (code, err) == (0, "")
+    written = [
+        token
+        for token, (method, _) in zip(
+            world.connect.tokens, world.connect.calls, strict=True
+        )
+        if method != "GET"
+    ]
+    assert written == [WRITE_TOKEN]
+    assert has_vault_rule(world, "host-new-vault")
+
+
+def test_a_write_token_that_does_not_reach_the_config_vault_stops_the_run(
+    world: World,
+) -> None:
+    with_write_token(world)
+    world.connect.writer_sees = {"ab"}
+    code, _, err = world.run()
+    assert code == 1
+    assert "doesn't reach the vault host-0-shared; wrote nothing" in err
+    assert world.connect.bodies == []

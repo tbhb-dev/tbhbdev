@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from tbhbdev.alpha.gh_shim import agent_operation
+from tbhbdev.gh_app.shim import agent_operation
 from tbhbdev.install.git.lock import LOCK_WAIT, hooks_lock
 from tbhbdev.install.git.prek import find_prek, prek_install
 from tbhbdev.install.git.shims import (

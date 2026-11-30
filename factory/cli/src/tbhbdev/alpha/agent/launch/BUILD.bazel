@@ -39,6 +39,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/alpha/agent/driver:metadata",
         "//factory/cli/src/tbhbdev/alpha/agent/driver:reviews",
         "//factory/cli/src/tbhbdev/alpha/agent/driver:startup",
+        "//factory/cli/src/tbhbdev/alpha/agent/driver:version_heal",
         "//factory/cli/src/tbhbdev/alpha/agent/driver/decisions:output",
         "//factory/cli/src/tbhbdev/alpha/agent/driver/decisions:prompt",
         "//factory/cli/src/tbhbdev/alpha/agent/launch/decisions:bootstrap",

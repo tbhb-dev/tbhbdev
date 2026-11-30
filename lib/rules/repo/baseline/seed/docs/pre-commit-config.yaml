@@ -6,6 +6,8 @@
 # tools through the bazel_env shims in .bazel_env/bin (`bazelisk run
 # //:bazel_env` builds them), never `bazel run`, so a running build's server lock can't stall a
 # commit. `bazel test //...` runs every gate, whole-tree ones included.
+# The commit-subject hook needs `"commit-subject": "@tbhb_rules//lint:commit_subject"`
+# in the `tools` of the `bazel_env` target.
 default_stages: [pre-commit]
 default_install_hook_types: [pre-commit, commit-msg]
 
@@ -37,6 +39,13 @@ repos:
     hooks:
       # Lint and format the staged files with the same pins and configs as
       # the Bazel gates.
+      # A linked worktree needs its own fresh .bazel_env shims.
+      - id: bazel-env
+        name: bazel_env (worktree shims)
+        language: system
+        entry: bash .github/worktree-env-hook.sh .bazel_env/bin/gitleaks .gitleaks.toml //:bazel_env
+        pass_filenames: false
+        always_run: true
       - id: gitleaks
         name: gitleaks (staged changes)
         language: system
@@ -65,7 +74,7 @@ repos:
         language: system
         entry: >-
           bash -c '[ -f "$(git rev-parse --git-path MERGE_HEAD)" ] ||
-          bazelisk run @tbhb_rules//lint:commit_subject -- "$1"' --
+          .bazel_env/bin/commit-subject "$1"' --
         stages: [commit-msg]
         always_run: true
       - id: shfmt

@@ -9,12 +9,14 @@ from functools import partial
 from pathlib import Path
 lazy from collections.abc import Mapping
 
-from tbhbdev.alpha import pre_push_guard, preflight_gate
-from tbhbdev.alpha.agent import host_tools, runfiles, worktree_errors
+from tbhbdev.alpha import pre_push_guard
+from tbhbdev.alpha.agent import host_tools, runfiles
 from tbhbdev.alpha.agent.bundle import home
 from tbhbdev.alpha.agent.model import Invalid
+from tbhbdev.gh_app.shim import RUN_NAME_ENV
 from tbhbdev.identity.commit.policy import RUN_HOOK_ENV
 from tbhbdev.install.scripts import IDENTITY_HOOKS, SHIM_MARK, pre_push_shim
+from tbhbdev.pull_request import preflight_gate
 from tbhbdev.repo.location import TBHB_DEV_ORIGIN
 
 RUN_IDENTITY_SHIM = """#!/bin/sh
@@ -38,6 +40,7 @@ RUN_REFERENCE_TRANSACTION = r"""#!/bin/sh
 branch={branch}
 start={start}
 start_ref={start_ref}
+split={split}
 while read -r _old new ref; do
   case "$ref" in
     "$branch")
@@ -50,6 +53,14 @@ while read -r _old new ref; do
           fi
           ;;
       esac
+      ;;
+    "$split")
+      case "$new" in *[!0]*) deleting= ;; *) deleting=1 ;; esac
+      if [ -z "$start_ref" ] || [ -n "$deleting" ] ||
+         git show-ref --verify --quiet "$ref"; then
+        printf 'reference-transaction: %s may only be created\n' "$ref" >&2
+        exit 1
+      fi
       ;;
     refs/heads/*)
       printf 'reference-transaction: %s may only update %s\n' "$ref" "$branch" >&2
@@ -102,7 +113,7 @@ def install_hooks(
         Path(sys.base_prefix, "bin", "python3"),
         TBHB_DEV_ORIGIN.pattern,
         {
-            pre_push_guard.RUN_NAME_ENV: run_name,
+            RUN_NAME_ENV: run_name,
             pre_push_guard.RUN_START_REF_ENV: start_ref or "",
             pre_push_guard.RUN_START_COMMIT_ENV: start,
             pre_push_guard.RUN_START_TIP_ENV: start,
@@ -112,6 +123,7 @@ def install_hooks(
     )
     scripts[hooks / "reference-transaction"] = RUN_REFERENCE_TRANSACTION.format(
         branch=shlex.quote(f"refs/heads/agent/{run_name}"),
+        split=shlex.quote(pre_push_guard.split_ref(run_name)),
         start=shlex.quote(start),
         start_ref=shlex.quote(start_ref or ""),
     )
@@ -157,17 +169,3 @@ def verify_run_hooks(workspace: Path, env: Mapping[str, str]) -> None:
             "tbhbdev alpha identity trailer --dry-run failed in the run environment"
         )
         raise Invalid(message) from None
-
-
-def prepare_hooks(
-    workspace: Path,
-    name: str,
-    start: str,
-    env: Mapping[str, str] | None,
-    start_ref: str | None,
-) -> None:
-    with worktree_errors.preparation_step("hook install"):
-        install_hooks(workspace, name, start, start_ref=start_ref)
-    if env is not None:
-        with worktree_errors.preparation_step("hook verification"):
-            verify_hook_files(workspace)

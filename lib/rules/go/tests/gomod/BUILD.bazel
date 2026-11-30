@@ -3,7 +3,7 @@
 
 load("@tbhb_rules//repo:defs.bzl", "repo_files")
 load("@tbhb_rules//testing:defs.bzl", "expect_failure_test")
-load("//:defs.bzl", "go_mod_tidy_test")
+load("//:defs.bzl", "go_mod_scan_test", "go_mod_tidy_test")
 
 repo_files()
 
@@ -13,6 +13,16 @@ go_mod_tidy_test(
     go_mod = "//tests/gomod/tidy:go.mod",
     go_sum = "//tests/gomod/tidy:go.sum",
     proxy = "@gomod_fixture_proxy//:proxy",
+)
+
+# The scan of a module with no finding. It asks pkg.go.dev and OSV.
+go_mod_scan_test(
+    name = "scan_test",
+    srcs = ["//tests/gomod/tidy:main.go"],
+    go_mod = "//tests/gomod/tidy:go.mod",
+    go_sum = "//tests/gomod/tidy:go.sum",
+    proxy = "@gomod_fixture_proxy//:proxy",
+    visibility = ["//tests/analysis:__pkg__"],
 )
 
 # Proofs. Each wrapped test is manual and must fail for the stated reason.
@@ -38,7 +48,18 @@ go_mod_tidy_test(
     tags = PROOF_TAGS,
 )
 
+# go.mod requires a version its author retracted.
+go_mod_scan_test(
+    name = "proof_retracted",
+    srcs = ["//tests/gomod/retracted:main.go"],
+    go_mod = "//tests/gomod/retracted:go.mod",
+    go_sum = "//tests/gomod/retracted:go.sum",
+    proxy = "@gomod_retracted_proxy//:proxy",
+    tags = PROOF_TAGS,
+)
+
 PROOF_REASONS = {
+    "proof_retracted": "retracted: github.com/fsnotify/fsnotify@v1.5.0",
     "proof_tampered": "github.com/google/go-cmp@v0.7.0: (verifying module: )?checksum mismatch",
     "proof_untidy": "\\+require github.com/google/go-cmp v0.7.0",
 }
@@ -47,6 +68,10 @@ PROOF_REASONS = {
     expect_failure_test(
         name = proof + "_fails",
         pattern = pattern,
+        tags = [
+            "requires-network",
+            "external",
+        ] if proof == "proof_retracted" else [],
         test = ":" + proof,
     )
     for proof, pattern in PROOF_REASONS.items()

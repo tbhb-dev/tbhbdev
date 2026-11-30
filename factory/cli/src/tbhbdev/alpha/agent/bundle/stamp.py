@@ -9,6 +9,7 @@ lazy from collections.abc import Sequence
 
 import tbhbdev
 from tbhbdev import version
+lazy from tbhbdev.alpha.agent.runfiles import open_log
 
 LOG_ENV = "TBHBDEV_RUN_LOG"
 DIR_ENV = "TBHBDEV_RUN_STAMP_DIR"
@@ -66,6 +67,5 @@ def record(argv: Sequence[str]) -> None:
             return
         os.close(fd)
         line = f"hook-build: kind={kind} commit={_commit()} module={tbhbdev.__file__}\n"
-        out_fd = os.open(log, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
-        with os.fdopen(out_fd, "a", encoding="utf-8") as out:
+        with open_log(Path(log)) as out:
             out.write(line)

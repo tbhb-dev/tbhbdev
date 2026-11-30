@@ -2,10 +2,10 @@
 set -euo pipefail
 repo=$1
 path=$2
-public=$3
+anonymous=$3
 url="https://github.com/$repo.git"
 credentials=(-c credential.helper=)
-if [[ $public == true ]]; then
+if [[ $anonymous == true ]]; then
   export GIT_TERMINAL_PROMPT=0
 else
   credentials+=(-c 'credential.helper=!gh auth git-credential')
@@ -26,7 +26,7 @@ if [[ $branch != "${default#origin/}" || -n $status ]]; then
   echo ok
   exit
 fi
-if [[ $public == true ]]; then
+if [[ $anonymous == true ]]; then
   # Use the anonymous URL even if an existing origin names another transport.
   workspace_git "${credentials[@]}" fetch --quiet "$url" '+refs/heads/*:refs/remotes/origin/*'
 else

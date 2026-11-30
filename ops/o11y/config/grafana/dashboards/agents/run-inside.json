@@ -1,0 +1,302 @@
+{
+  "uid": "o11y-agents-run-inside",
+  "title": "Run inside",
+  "tags": [
+    "o11y",
+    "agents"
+  ],
+  "description": "One run from its start and end records in Loki: how it ended, its phases and PR. Fleet rows below follow the time range only.",
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "5m",
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "run",
+        "label": "Run",
+        "type": "query",
+        "datasource": {
+          "type": "loki",
+          "uid": "loki"
+        },
+        "query": {
+          "label": "tbhb_run_id",
+          "stream": "{service_name=\"tbhbdev-run-host\"}",
+          "type": 1,
+          "refId": "LokiVariableQueryEditor-VariableQuery"
+        },
+        "definition": "label_values({service_name=\"tbhbdev-run-host\"}, tbhb_run_id)",
+        "refresh": 2,
+        "sort": 2,
+        "multi": false,
+        "includeAll": false
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "table",
+      "title": "How the run ended",
+      "description": "The end record of the picked run: exit code, end reason, PR number and pushed branch. A lost run shows the sweep's reason; the end reason is empty for a clean exit.",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 5
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "{service_name=\"tbhbdev-run-host\"} | tbhb_record=\"end\" | json | run=\"$run\" | keep exit_code, end_reason, published_pr, published_branch",
+          "legendFormat": "__auto",
+          "queryType": "range"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "extractFields",
+          "options": {
+            "source": "labels",
+            "format": "auto"
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "includeByName": {
+              "Time": true,
+              "exit_code": true,
+              "end_reason": true,
+              "published_pr": true,
+              "published_branch": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "bargauge",
+      "title": "Phase seconds",
+      "description": "Seconds the picked run spent in setup, the model and publication.",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 5,
+        "w": 12,
+        "h": 8
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "gradient"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum(max_over_time({service_name=\"tbhbdev-run-host\"} | tbhb_record=\"end\" | json | run=\"$run\" | unwrap phase_seconds_setup [$__range]))",
+          "legendFormat": "setup",
+          "queryType": "instant"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum(max_over_time({service_name=\"tbhbdev-run-host\"} | tbhb_record=\"end\" | json | run=\"$run\" | unwrap phase_seconds_model [$__range]))",
+          "legendFormat": "model",
+          "queryType": "instant"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum(max_over_time({service_name=\"tbhbdev-run-host\"} | tbhb_record=\"end\" | json | run=\"$run\" | unwrap phase_seconds_publication [$__range]))",
+          "legendFormat": "publication",
+          "queryType": "instant"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "bargauge",
+      "title": "Seconds to first push",
+      "description": "Fleet row, not the picker: mean seconds in each phase over runs that pushed a branch in the range. The three bars add up to the time to first push.",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 5,
+        "w": 12,
+        "h": 8
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "gradient"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum(avg_over_time({service_name=\"tbhbdev-run-host\"} | tbhb_record=\"end\" | json | published_branch!=\"\" | unwrap phase_seconds_setup [$__range]))",
+          "legendFormat": "setup",
+          "queryType": "instant"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum(avg_over_time({service_name=\"tbhbdev-run-host\"} | tbhb_record=\"end\" | json | published_branch!=\"\" | unwrap phase_seconds_model [$__range]))",
+          "legendFormat": "model",
+          "queryType": "instant"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum(avg_over_time({service_name=\"tbhbdev-run-host\"} | tbhb_record=\"end\" | json | published_branch!=\"\" | unwrap phase_seconds_publication [$__range]))",
+          "legendFormat": "publication",
+          "queryType": "instant"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Pushes and PRs",
+      "description": "Fleet row, not the picker: ended runs in the range that pushed a branch and that opened a PR.",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 13,
+        "w": 8,
+        "h": 6
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum(count_over_time({service_name=\"tbhbdev-run-host\"} | tbhb_record=\"end\" | json | published_branch!=\"\" [$__range]))",
+          "legendFormat": "pushed",
+          "queryType": "instant"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum(count_over_time({service_name=\"tbhbdev-run-host\"} | tbhb_record=\"end\" | json | published_pr!=\"\" [$__range]))",
+          "legendFormat": "PR opened",
+          "queryType": "instant"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "barchart",
+      "title": "Lost runs by reason",
+      "description": "Shows no data until the sweep exports its end record for a lost run. Fleet row, not the picker: end records in the range with an end reason, by reason.",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 13,
+        "w": 8,
+        "h": 6
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum by (end_reason) (count_over_time({service_name=\"tbhbdev-run-host\"} | tbhb_record=\"end\" | json | end_reason!=\"\" [$__range]))",
+          "legendFormat": "__auto",
+          "queryType": "instant"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "barchart",
+      "title": "Exit codes",
+      "description": "Fleet row, not the picker: end records in the range by exit code.",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 13,
+        "w": 8,
+        "h": 6
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum by (exit_code) (count_over_time({service_name=\"tbhbdev-run-host\"} | tbhb_record=\"end\" | json [$__range]))",
+          "legendFormat": "__auto",
+          "queryType": "instant"
+        }
+      ]
+    }
+  ]
+}

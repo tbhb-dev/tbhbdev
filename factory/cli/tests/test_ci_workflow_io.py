@@ -18,6 +18,7 @@ WORKSPACE = next(
     for parent in Path(__file__).resolve().parents
     if parent.name == "factory"
 )
+GIT = ["git", "-c", "user.name=t", "-c", "user.email=t@example.com"]
 SHA256SUM = f"""sha256sum() {{
     {shlex.quote(sys.executable)} -I -S -c '
 import hashlib
@@ -218,122 +219,6 @@ def test_ci_shards_affected_targets(tmp_path: Path) -> None:
             assert run.stdout.splitlines() == expected_output
 
 
-AGENT_CAPACITY_REF = "refs/heads/gh-readonly-queue/main/pr-209-0123abcd"
-AGENT_CAPACITY_UPLOAD_CONDITION = "steps.merge-group-ref.outputs.ref_gone != 'true'"
-
-
-def _agent_capacity_steps() -> tuple[dict[object, object], dict[object, object]]:
-    steps = _workflow_steps(_workflow_jobs()["agent-capacity"])
-    check = next(step for step in steps if step["name"] == "Check the merge group ref")
-    upload = next(step for step in steps if step["name"] == "Upload the Go module scan")
-    return check, upload
-
-
-def _upload_runs(ref_gone: str) -> bool:
-    """Evaluate the upload condition for the check step's `ref_gone` output."""
-    match = re.fullmatch(
-        r"steps\.merge-group-ref\.outputs\.ref_gone != '(\w+)'",
-        AGENT_CAPACITY_UPLOAD_CONDITION,
-    )
-    assert match
-    return ref_gone != match.group(1)
-
-
-def _run_merge_group_ref_check(
-    tmp_path: Path, stub_body: str
-) -> tuple[subprocess.CompletedProcess[str], Path, Path]:
-    check, _ = _agent_capacity_steps()
-    bin_dir = tmp_path / "bin"
-    bin_dir.mkdir()
-    calls = tmp_path / "gh calls.txt"
-    stub = bin_dir / "gh"
-    stub.write_text(
-        f'#!/usr/bin/env bash\nprintf "%s\\n" "$*" >> {shlex.quote(str(calls))}\n'
-        + stub_body
-    )
-    stub.chmod(0o755)
-    output = tmp_path / "github output.txt"
-    output.touch()
-    # The job's steps set no shell; the helper needs one to build the command.
-    run = subprocess.run(
-        _shell_command({**check, "shell": "bash"}),
-        env={
-            **os.environ,
-            "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
-            "GITHUB_OUTPUT": str(output),
-            "GITHUB_REPOSITORY": "example/repo",
-            "GITHUB_REF": AGENT_CAPACITY_REF,
-            "GH_TOKEN": "stub-token",
-        },
-        check=False,
-        capture_output=True,
-        text=True,
-    )
-    return run, output, calls
-
-
-def test_agent_capacity_upload_skips_only_on_gone_ref() -> None:
-    check, upload = _agent_capacity_steps()
-    assert "continue-on-error" not in upload
-    assert check["id"] == "merge-group-ref"
-    assert check["if"] == "github.event_name == 'merge_group'"
-    assert check["env"] == {"GH_TOKEN": "${{ github.token }}"}
-    assert "continue-on-error" not in check
-    # The condition is asserted as an exact string, as for the coverage steps.
-    assert upload["if"] == AGENT_CAPACITY_UPLOAD_CONDITION
-    uses = upload["uses"]
-    assert isinstance(uses, str)
-    assert uses.startswith("github/codeql-action/upload-sarif@")
-    assert upload["with"] == {
-        "sarif_file": "${{ runner.temp }}/gomodscan.sarif",
-        "category": "agent-capacity-dependencies",
-    }
-
-
-def test_agent_capacity_ref_gone_skips_upload(tmp_path: Path) -> None:
-    run, output, calls = _run_merge_group_ref_check(
-        tmp_path, 'echo "gh: Not Found (HTTP 404)" >&2\nexit 1\n'
-    )
-    assert run.returncode == 0, run.stderr
-    assert output.read_text().splitlines() == ["ref_gone=true"]
-    assert (
-        "::notice::merge group ref is gone, the queue dissolved the group; "
-        "skipping the Go module scan upload"
-    ) in run.stdout.splitlines()
-    assert not _upload_runs("true")
-    assert calls.read_text().split()[0] == "api"
-
-
-def test_agent_capacity_live_ref_uploads(tmp_path: Path) -> None:
-    run, output, _ = _run_merge_group_ref_check(tmp_path, "echo '{}'\n")
-    assert run.returncode == 0, run.stderr
-    assert output.read_text().splitlines() == ["ref_gone=false"]
-    assert "::notice::" not in run.stdout
-    assert _upload_runs("false")
-    # A skipped check step (pull_request, workflow_dispatch) has an empty output.
-    assert _upload_runs("")
-
-
-@pytest.mark.parametrize("status", ["500", "403"])
-def test_agent_capacity_unanswered_read_fails_job(tmp_path: Path, status: str) -> None:
-    run, output, _ = _run_merge_group_ref_check(
-        tmp_path, f'echo "gh: Server said no (HTTP {status})" >&2\nexit 1\n'
-    )
-    assert run.returncode != 0
-    assert "ref_gone=true" not in output.read_text()
-    assert "::notice::" not in run.stdout
-
-
-def test_agent_capacity_ref_call_uses_the_queue_ref(tmp_path: Path) -> None:
-    _, _, calls = _run_merge_group_ref_check(tmp_path, "exit 0\n")
-    api_call = calls.read_text().split()
-    assert api_call[0] == "api"
-    assert (
-        "repos/example/repo/git/ref/heads/gh-readonly-queue/main/pr-209-0123abcd"
-        in api_call
-    )
-
-
 @pytest.mark.parametrize(
     ("targets", "expected"),
     [
@@ -507,6 +392,12 @@ def prose_repo(tmp_path: Path) -> tuple[str, dict[str, str]]:
     skip_list.parent.mkdir()
     script = Path(".github/prose-lint.sh")
     (tmp_path / script).write_bytes((WORKSPACE / script).read_bytes())
+    wrapper = Path("lib/rules/lint/cspell_advisory.py")
+    source = WORKSPACE / wrapper
+    if not source.is_file():
+        source = Path(__file__).with_name("cspell_advisory_fixture.py")
+    (tmp_path / wrapper).parent.mkdir(parents=True)
+    (tmp_path / wrapper).write_bytes(source.read_bytes())
     (tmp_path / ".vale.ini").touch()
     (tmp_path / ".vale/project").mkdir(parents=True)
     (tmp_path / ".vale/tbhbdev").mkdir(parents=True)
@@ -522,6 +413,9 @@ for path in "$@"; do
     [[ $path == *.md ]] || continue
     printf '%s: %s\n' "${0##*/}" "$path"
     if grep -qF 'A prose finding.' "$path"; then
+        if [[ ${0##*/} == cspell && -n ${CSPELL_TEST_ISSUE:-} ]]; then
+            printf '%s:1:1 - %s\n' "$path" "$CSPELL_TEST_ISSUE"
+        fi
         exit 1
     fi
 done
@@ -532,6 +426,10 @@ done
         tool = bin_dir / name
         tool.write_text(fake_linter)
         tool.chmod(0o755)
+
+    python = bin_dir / "python3"
+    python.write_text(f'#!/bin/bash\nexec {shlex.quote(sys.executable)} "$@"\n')
+    python.chmod(0o755)
 
     mise = bin_dir / "mise"
     mise.write_text(
@@ -581,6 +479,106 @@ def test_ci_prose_skip_list(
         )
 
 
+@pytest.mark.parametrize(
+    ("unformatted_path", "checked_paths", "accepted"),
+    [
+        (None, ["new.py"], True),
+        ("new.py", ["new.py"], False),
+        ("design_report/testdata/src/pkg/b.py", ["new.py"], True),
+        ("src/pkg/b.py", ["new.py", "src/pkg/b.py"], False),
+    ],
+)
+def test_ci_ruff_format_fails_unformatted_python_without_changes(
+    tmp_path: Path,
+    unformatted_path: str | None,
+    checked_paths: list[str],
+    accepted: bool,
+) -> None:
+    repo = tmp_path
+    subprocess.run(["git", "init", "--quiet"], cwd=repo, check=True)
+    (repo / "old.py").write_text("x=1\n")
+    subprocess.run(["git", "add", "--all"], cwd=repo, check=True)
+    subprocess.run([*GIT, "commit", "--quiet", "-m", "base"], cwd=repo, check=True)
+
+    fake_ruff = r"""#!/bin/bash
+[[ $1 == format && $2 == --check ]] || exit 2
+for path in "${@:3}"; do
+    [[ $path == --* ]] && continue
+    printf 'checked %s\n' "$path"
+    ! grep -qF 'x=1' "$path" || exit 1
+done
+"""
+    bin_dir = tmp_path.parent / f"{tmp_path.name}-bin"
+    bin_dir.mkdir()
+    ruff = bin_dir / "ruff"
+    ruff.write_text(fake_ruff)
+    ruff.chmod(0o755)
+    mise = bin_dir / "mise"
+    mise.write_text(
+        '#!/bin/bash\n[[ $1 == exec && $2 == -- ]] || exit 2\nshift 2\nexec "$@"\n'
+    )
+    mise.chmod(0o755)
+    env = {**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}"}
+    (repo / "new.py").write_text("x = 1\n")
+    (repo / "notes.md").write_text("x=1\n")
+    if unformatted_path is not None:
+        unformatted = repo / unformatted_path
+        unformatted.parent.mkdir(parents=True, exist_ok=True)
+        unformatted.write_text("x=1\n")
+    subprocess.run(["git", "add", "--all"], cwd=repo, check=True)
+    subprocess.run(
+        [*GIT, "commit", "--quiet", "-m", "head"],
+        cwd=repo,
+        check=True,
+    )
+    head = subprocess.run(
+        ["git", "rev-parse", "HEAD"],
+        cwd=repo,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+    base = f"{head}^"
+    step = next(
+        step
+        for step in _workflow_steps(_workflow_jobs()["ruff-format"])
+        if "run" in step
+    )
+
+    run = subprocess.run(
+        _shell_command(step),
+        cwd=repo,
+        env={**env, "BASE_SHA": base, "HEAD_SHA": head},
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+
+    assert run.stdout.splitlines() == [f"checked {path}" for path in checked_paths]
+    assert (run.returncode == 0) == accepted, run.stderr
+    status = subprocess.run(
+        ["git", "status", "--porcelain"],
+        cwd=repo,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    assert status.stdout == ""
+
+
+def test_ci_ruff_format_runs_on_pull_requests_and_the_merge_queue() -> None:
+    workflow = _workflow_jobs()
+    job = _mapping(workflow["ruff-format"])
+    assert "if" not in job
+    assert "ruff-format" in _list(_mapping(workflow["conclusion"])["needs"])
+    step = next(step for step in _workflow_steps(job) if "run" in step)
+    env = _mapping(step["env"])
+    assert "github.event.pull_request.base.sha" in str(env["BASE_SHA"])
+    assert "github.event.merge_group.base_sha" in str(env["BASE_SHA"])
+    assert "github.event.merge_group.head_sha" in str(env["HEAD_SHA"])
+    assert "--check" in str(step["run"])
+
+
 def _pre_commit_config() -> dict[object, object]:
     path = WORKSPACE / ".pre-commit-config.yaml"
     config = _mapping(yaml.safe_load(path.read_text()))
@@ -610,9 +608,16 @@ def _prose_hook(name: str) -> dict[object, object]:
     pytest.fail(f"Missing {name} hook")
 
 
-@pytest.mark.parametrize("name", ["cspell", "rumdl"])
+@pytest.mark.parametrize(
+    ("name", "issue", "status"),
+    [("cspell", "", 1), ("cspell", "Unknown word (adrs)", 0), ("rumdl", "", 1)],
+)
 def test_prose_hook_checks_listed_markdown(
-    tmp_path: Path, prose_repo: tuple[str, dict[str, str]], name: str
+    tmp_path: Path,
+    prose_repo: tuple[str, dict[str, str]],
+    name: str,
+    issue: str,
+    status: int,
 ) -> None:
     imported_copy, env = prose_repo
     hook = _prose_hook(name)
@@ -630,13 +635,17 @@ def test_prose_hook_checks_listed_markdown(
     run = subprocess.run(
         [*shlex.split(entry), imported_copy],
         cwd=tmp_path,
-        env=env,
+        env={**env, "CSPELL_TEST_ISSUE": issue},
         check=False,
         capture_output=True,
         text=True,
     )
-    assert run.stdout.splitlines() == [f"{name}: {imported_copy}"]
-    assert run.returncode == 1
+    expected = [f"{name}: {imported_copy}"]
+    if issue:
+        expected.append(f"{imported_copy}:1:1 - {issue}")
+        assert "1 unknown word found" in run.stderr
+    assert run.stdout.splitlines() == expected, run.stderr
+    assert run.returncode == status, run.stderr
 
 
 def test_rumdl_hook_rejects_untracked_debt_without_files(

@@ -9,9 +9,9 @@ from pathlib import Path
 from tbhbdev.identity import payload, records
 from tbhbdev.identity.antigravity import payload as agy_payload
 from tbhbdev.identity.codex import payload as codex_payload
+from tbhbdev.identity.models import ANTIGRAVITY, CODEX
 from tbhbdev.pull_request import draft_io as pr_draft_io
 from tbhbdev.pull_request import tools as pr_tools
-from tbhbdev.pull_request.arguments import ANTIGRAVITY, CODEX
 from tbhbdev.pull_request.draft import DRAFT
 from tbhbdev.repo.location import hook_cwd, in_tbhb_dev, read_hook_stdin
 

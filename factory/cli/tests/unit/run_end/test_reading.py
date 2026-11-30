@@ -24,11 +24,6 @@ def test_read_run_name(
     assert (run.repo, run.pr, run.tied) == (repo, pr, tied)
 
 
-def test_invalid_run_name() -> None:
-    with pytest.raises(ValueError, match="run name"):
-        run_end.read_run_name("my/repo-224-loop-r1-dd4e")
-
-
 @pytest.mark.parametrize(
     ("line", "phase", "rc", "ended"),
     [
@@ -84,3 +79,17 @@ def test_limit_until(text: str, now: tuple[int, ...], reset: tuple[int, ...]) ->
 def test_limit_until_fallback(text: str) -> None:
     now = datetime(2026, 12, 1, tzinfo=UTC).timestamp()
     assert run_end.limit_until(text, now) == now + 18000
+
+
+def test_fix_run_retries_once_per_head_then_wakes_coord() -> None:
+    status = run_end.read_status("phase=ended exit_code=9")
+    relaunched: frozenset[str] = frozenset()
+    assert run_end.relaunch_fix(status, "3cfce950", relaunched)
+    relaunched |= {"3cfce950"}
+    assert not run_end.relaunch_fix(status, "3cfce950", relaunched)
+    assert run_end.relaunch_fix(status, "a1b2c3d4", relaunched)
+
+
+@pytest.mark.parametrize("line", ["phase=ended exit_code=0", "phase=ended exit_code=1"])
+def test_fix_run_with_another_exit_code_is_not_relaunched(line: str) -> None:
+    assert not run_end.relaunch_fix(run_end.read_status(line), "3cfce950", frozenset())

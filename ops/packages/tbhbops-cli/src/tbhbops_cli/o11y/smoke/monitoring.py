@@ -9,7 +9,7 @@ from tbhbops.o11y import smoke_query as query
 from tbhbops.o11y.receipt import decode
 
 from tbhbops_cli.o11y.polling import poll
-from tbhbops_cli.o11y.smoke import queries, readiness
+from tbhbops_cli.o11y.smoke import queries, readiness, telemetry
 from tbhbops_cli.o11y.smoke.safety import SmokeError, require
 from tbhbops_cli.o11y.smoke.transport import HTTP_OK, request
 
@@ -98,7 +98,7 @@ def group7(run: Smoke, source: Path) -> None:
             == 1,
             "7: scrape-sample-limit",
         )
-    queries.helper_receipt(run, "7", traces=True)
+    telemetry.helper_receipt(run, "7", traces=True)
 
     def counter() -> bool:
         values = query.values(

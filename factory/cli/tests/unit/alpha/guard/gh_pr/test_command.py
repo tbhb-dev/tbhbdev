@@ -15,10 +15,11 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from tbhbdev.alpha import close, command
+from tbhbdev.alpha import command
 from tbhbdev.alpha.guard.gh_pr import command as hook
 from tbhbdev.alpha.guard.gh_pr import decision as guard
 from tbhbdev.merge import options as squash_merge
+from tbhbdev.pull_request import close
 from tbhbdev.pull_request.arguments import build_parser as pr_parser
 
 DATA = Path(__file__).parents[4] / "testdata" / "alpha"
@@ -349,3 +350,28 @@ def test_cli_dispatches_guard_gh_pr(
     monkeypatch.setattr(sys, "stdin", io.StringIO(payload))
     assert command.main(["guard-gh-pr"], "tbhbdev alpha") == 0
     assert "hookSpecificOutput" in json.loads(capsys.readouterr().out)
+
+
+@pytest.mark.parametrize(
+    ("text", "rule"),
+    [
+        ("gh pr create", "gh-pr-create"),
+        ("gh pr review 7 --approve", "gh-pr-review-approve"),
+        ("gh run rerun 9", "gh-run-rerun"),
+    ],
+)
+def test_refusal_record_names_the_rule(
+    text: str,
+    rule: str,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    sent: list[tuple[str, str]] = []
+
+    def stub(rule: str, _tool: str, hook: str) -> None:
+        sent.append((rule, hook))
+
+    monkeypatch.setattr("tbhbdev.guard.payload.send_refusal", stub)
+    stdin = json.dumps(with_command(CLAUDE_PAYLOAD, text))
+    assert run_main(monkeypatch, capsys, stdin)[0] == 0
+    assert sent == [(rule, "guard-gh-pr")]

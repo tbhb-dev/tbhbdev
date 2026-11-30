@@ -123,10 +123,29 @@ gitleaks_tool(name = "gitleaks_optional")
 PROOF_TAGS = ["manual"]
 
 pytest_test(
+    name = "cspell_advisory_test",
+    srcs = ["//:repo_files"],
+    args = ["lint/tests/unit/test_cspell_advisory.py"],
+    coverage = ["lint.cspell_advisory"],
+)
+
+pytest_test(
     name = "actionlint_labels_test",
     srcs = ["//:repo_files"],
     args = ["lint/tests/test_actionlint_labels.py"],
     coverage = ["lint.private.check_actionlint_labels"],
+)
+
+pytest_test(
+    name = "worktree_env_hook_test",
+    srcs = ["//:repo_files"],
+    args = ["lint/tests/test_worktree_env_hook.py"],
+    coverage = None,
+    # Tech debt (AGENTS.md): validate the Bash hook fixture on Windows.
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
 )
 
 pytest_test(
@@ -183,6 +202,24 @@ pytest_test(
     ],
     coverage = None,
     path_tools = ["@tbhb_rules_git//:git"],
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+)
+
+sh_test(
+    name = "gitattributes_merge_test",
+    srcs = ["gitattributes_merge_test.sh"],
+    data = [
+        "//:.gitattributes",
+        "@tbhb_rules_git//:git",
+    ],
+    env = {
+        "ATTRIBUTES_RLOCATIONPATH": "$(rlocationpath //:.gitattributes)",
+        "GIT_RLOCATIONPATH": "$(rlocationpath @tbhb_rules_git//:git)",
+    },
+    # Tech debt (AGENTS.md): run this Git fixture on windows-2025 and remove the exclusion.
     target_compatible_with = select({
         "@platforms//os:windows": ["@platforms//:incompatible"],
         "//conditions:default": [],
@@ -519,17 +556,11 @@ PROOF_REASONS = {
     ]
 ]
 
+# An unknown word is advisory: the check passes and the parent-config test
+# below asserts the warning it prints.
 cspell_test(
-    name = "proof_cspell_possessive",
+    name = "cspell_possessive_advisory_test",
     srcs = ["testdata/vocabulary/bad.md"],
-    tags = PROOF_TAGS,
-)
-
-expect_failure_test(
-    name = "cspell_possessive_fails_test",
-    # cspell:disable-next-line
-    pattern = "bad\\.md:3:[0-9]+ - Unknown word \\(Renovatte\\)",
-    test = ":proof_cspell_possessive",
 )
 
 # Vale must report the misspelled base while allowing the check to pass.

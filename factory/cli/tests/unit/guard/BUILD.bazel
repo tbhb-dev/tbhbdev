@@ -1,0 +1,67 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("//factory/cli/tests:pytest.bzl", "cli_py_test")
+
+cli_py_test(
+    name = "test_git_command",
+    srcs = ["test_git_command.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/guard:git_command",
+        "//factory/cli/tests:conftest",
+    ],
+)
+
+cli_py_test(
+    name = "test_gh_options",
+    srcs = ["test_gh_options.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/guard:gh_options",
+        "//factory/cli/tests:conftest",
+    ],
+)
+
+cli_py_test(
+    name = "test_options",
+    srcs = ["test_options.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/guard:options",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_payload",
+    srcs = ["test_payload.py"],
+    imports = ["../.."],
+    pyi_deps = ["//factory/cli/src/tbhbdev/repo:location"],
+    deps = [
+        "//factory/cli/src/tbhbdev/guard:payload",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+filegroup(
+    name = "package_files",
+    srcs = glob(["*.py"]),
+    visibility = ["//factory/cli/tests:__pkg__"],
+)
+
+cli_py_test(
+    name = "test_secret_scan_io",
+    srcs = ["test_secret_scan_io.py"],
+    data = ["//:cli_check_inputs"],
+    imports = ["../.."],
+    path_tools = ["@tbhb_rules_gitleaks//:gitleaks"],
+    deps = [
+        "//factory/cli/src/tbhbdev/guard:secret_scan",
+        "//factory/cli/tests:conftest",
+        "//factory/cli/tests:fake_tool",
+        "@cli_pip//pytest",
+    ],
+)

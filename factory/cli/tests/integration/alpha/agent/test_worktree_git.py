@@ -49,9 +49,6 @@ def test_git_suppresses_command_errors_and_returns_text(
             "GIT_NO_LAZY_FETCH": "1",
             "GIT_ASKPASS": "/bin/false",
             "SSH_ASKPASS": "/bin/false",
-            "GIT_SSH_COMMAND": (
-                "ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new"
-            ),
         }
         assert kwargs["cwd"] == "/"
         assert kwargs["timeout"] == 30

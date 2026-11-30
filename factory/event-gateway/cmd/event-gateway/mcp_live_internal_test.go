@@ -77,8 +77,8 @@ func TestMCPGatewayLiveSubscriptions(t *testing.T) {
 
 	done := make(chan error, 1)
 	go func() {
-		done <- runMCPGateway(ctx, slog.New(slog.DiscardHandler), server.URL+sessionPath, readFixture, subs,
-			new(mcpGateway),
+		done <- runMCPGateway(ctx, slog.New(slog.DiscardHandler), server.URL+sessionPath,
+			gatewayCredentials{token: readFixture, file: ""}, subs, new(mcpGateway),
 			func(event channelEvent) bool {
 				return notifier.deliverChannel(ctx, peer, event) == nil
 			},
@@ -117,6 +117,20 @@ func TestMCPGatewayLiveSubscriptions(t *testing.T) {
 	cancel()
 	checkError(t, <-done)
 	checkEqual(t, len(notifications), 0)
+}
+
+// waitDeliveries expects the named deliveries, in order, before the context ends.
+func waitDeliveries(ctx context.Context, t *testing.T, delivered <-chan channelEvent, wants ...string) {
+	t.Helper()
+
+	for _, want := range wants {
+		select {
+		case event := <-delivered:
+			checkEqual(t, event.delivery, want)
+		case <-ctx.Done():
+			t.Fatalf("timed out waiting for event %s", want)
+		}
+	}
 }
 
 func TestMCPGatewayLiveCursorReconnect(t *testing.T) {
@@ -173,8 +187,8 @@ func TestMCPGatewayLiveCursorReconnect(t *testing.T) {
 	done := make(chan error, 1)
 
 	go func() {
-		done <- runMCPGateway(ctx, slog.New(slog.DiscardHandler), server.URL+sessionPath, readFixture, subs,
-			new(mcpGateway),
+		done <- runMCPGateway(ctx, slog.New(slog.DiscardHandler), server.URL+sessionPath,
+			gatewayCredentials{token: readFixture, file: ""}, subs, new(mcpGateway),
 			func(event channelEvent) bool {
 				if event.provider == mcpServerName {
 					if strings.HasPrefix(sessionJSON[channelNotice](event.payload).Text, reconnectedNoticePrefix) {
@@ -206,15 +220,7 @@ func TestMCPGatewayLiveCursorReconnect(t *testing.T) {
 	waitLiveSignal(ctx, t, reconnected, "second connection ready")
 	publishSessionEvent(t, hook, pushEvent, "after-reconnect")
 
-	for _, want := range []string{"while-disconnected", "after-reconnect"} {
-		select {
-		case event := <-delivered:
-			checkEqual(t, event.delivery, want)
-		case <-ctx.Done():
-			t.Fatalf("timed out waiting for event %s", want)
-		}
-	}
-
+	waitDeliveries(ctx, t, delivered, "while-disconnected", "after-reconnect")
 	cancel()
 	checkError(t, <-done)
 	checkEqual(t, connections.Load(), int32(2))
@@ -257,8 +263,8 @@ func TestMCPGatewayNoOpSubscribe(t *testing.T) {
 	done := make(chan error, 1)
 
 	go func() {
-		done <- runMCPGateway(ctx, slog.New(slog.DiscardHandler), server.URL+sessionPath, mcpFixture, subs,
-			new(mcpGateway),
+		done <- runMCPGateway(ctx, slog.New(slog.DiscardHandler), server.URL+sessionPath,
+			gatewayCredentials{token: mcpFixture, file: ""}, subs, new(mcpGateway),
 			func(event channelEvent) bool {
 				delivered <- event
 

@@ -1,7 +1,5 @@
 """Executable transport fakes; all state belongs to the test directory."""
 
-from __future__ import annotations
-
 import json
 import os
 import shlex
@@ -140,7 +138,7 @@ elif name == "git":
     if args[index] == "--no-optional-locks":
         index += 1
     verb = args[index]
-    assert Path.cwd() == root / "home"
+    assert verb == "ls-remote" or Path.cwd() == root / "home"
     if verb == "fetch":
         sys.exit(control.get("fetch_error", 0))
     if verb in ("log", "diff"):

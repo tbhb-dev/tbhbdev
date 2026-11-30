@@ -1,19 +1,18 @@
 """Save and publish a failed build's work from the launcher."""
 
-from __future__ import annotations
-
 import re
 import subprocess  # nosec B404
 from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from tbhbdev.alpha import pre_push_guard, secret_scan
+from tbhbdev.alpha import pre_push_guard
 from tbhbdev.alpha.agent import credentials, host_tools, push
 from tbhbdev.alpha.agent.decisions import repo
 from tbhbdev.alpha.agent.model import Invalid, Profile
 from tbhbdev.alpha.agent.run_host import draft_pr
 from tbhbdev.gh_app.runtime import GhAppError
+from tbhbdev.guard import secret_scan
 
 if TYPE_CHECKING:
     from tbhbdev.alpha.agent.run_host.state import Prepared, Run
@@ -87,17 +86,14 @@ def publish(run: Run, workspace: Path, *, save_dirty: bool = True) -> str:
     except Invalid as exc:
         return f"kept local: {exc}"
     except (*FAILURES, GhAppError) as exc:
-        detail = _error_detail(exc)
+        # Never format subprocess errors with str(): it would leak command arguments.
+        if isinstance(exc, subprocess.CalledProcessError):
+            detail = f"exit status {exc.returncode}"
+        elif isinstance(exc, subprocess.TimeoutExpired):
+            detail = f"timed out after {exc.timeout} seconds"
+        else:
+            detail = str(exc)
         return f"kept local: {failure}: {type(exc).__name__}: {detail}"[:300]
-
-
-def _error_detail(exc: Exception) -> str:
-    """Format an exception without leaking subprocess command arguments."""
-    if isinstance(exc, subprocess.CalledProcessError):
-        return f"exit status {exc.returncode}"
-    if isinstance(exc, subprocess.TimeoutExpired):
-        return f"timed out after {exc.timeout} seconds"
-    return str(exc)
 
 
 def save_checkout(directory: Path, checkout: Path, ref: str) -> str | None:

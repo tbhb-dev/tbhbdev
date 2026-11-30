@@ -16,8 +16,10 @@ from tbhbdev.merge.message import (
 from tbhbdev.pull_request.body import (
     FENCE,
     INLINE_CODE,
+    UNFINISHED_MARK,
     fence_flags,
     heading_of,
+    is_blank,
     scan,
     split_blocks,
     trailer_problems,
@@ -27,6 +29,22 @@ from tbhbdev.pull_request.prose import title_problems
 from tbhbdev.pull_request.tools import GIT, find_tool, run
 
 SYNTAX = Syntax(FENCE, INLINE_CODE, heading_of)
+REQUIRED_SECTIONS = ("Why", "Behavior change", "Verification")
+
+
+def require_final_body(body: str) -> None:
+    """Refuse a body that still marks the work unfinished or lacks a section."""
+    first = next((line for line in body.splitlines() if line.strip()), "")
+    if first.strip() == UNFINISHED_MARK:
+        error = "not merging: the PR body is still the rescue placeholder"
+        raise SystemExit(error)
+    lines, _ = scan(body.splitlines(), 1)
+    _, blocks, _ = split_blocks(lines)
+    filled = {block.heading for block in blocks if not all(map(is_blank, block.lines))}
+    missing = [name for name in REQUIRED_SECTIONS if name not in filled]
+    if missing:
+        error = f"not merging: the PR body lacks {', '.join(missing)}"
+        raise SystemExit(error + "; write them with tbhbdev alpha pr edit")
 
 
 def build_message(

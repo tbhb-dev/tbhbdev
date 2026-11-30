@@ -54,7 +54,7 @@
           - agent_harness_x.shell_environment_policy.set.SSH_AUTH_SOCK == ''
           - agent_harness_c.env.GIT_CONFIG_COUNT == '2'
           - agent_harness_c.env.GIT_CONFIG_KEY_0 == 'user.signingkey'
-          - agent_harness_c.env.GIT_CONFIG_VALUE_0 == agent_harness_h + '/.config/devtools/agent-signing-key.pub'
+          - agent_harness_c.env.GIT_CONFIG_VALUE_0 == agent_harness_h + '/.config/tbhbdev/agent-signing-key.pub'
           - agent_harness_c.env.GIT_CONFIG_KEY_1 == 'gpg.ssh.program'
           - agent_harness_c.env.GIT_CONFIG_VALUE_1 == agent_harness_h + '/.local/bin/ssh-sign'
           - agent_harness_c.env.GIT_AUTHOR_NAME == 'tbhb.dev Agent'
@@ -334,6 +334,52 @@
           - agent_harness_test_created.stat.pw_name == 'agent'
           - agent_harness_test_created_config.shell_environment_policy.set.SSH_AUTH_SOCK == ''
 
+    - name: Verify prek is installed when mise is present
+      block:
+        - name: Move prek aside
+          ansible.builtin.command:
+            argv: [mv, /home/example-user/.local/bin/prek, /home/example-user/.local/bin/prek.saved]
+          changed_when: true
+
+        - name: Put a mise stand-in on the account's PATH
+          ansible.builtin.copy:
+            dest: /home/example-user/.local/bin/mise
+            content: |
+              #!/usr/bin/python3
+              import sys
+
+              # Answers --version for the role, and exec -- prek for the installer.
+              assert sys.argv[1:] == ['--version'] or sys.argv[1:3] == ['exec', '--']
+              print('mise fixture')
+            owner: agent
+            group: agent
+            mode: '0700'
+
+        - name: Apply the harness with mise and no prek
+          ansible.builtin.include_role:
+            name: agent_harness
+
+        - name: Read the uv call log after the mise apply
+          ansible.builtin.slurp:
+            src: /home/example-user/.local/.fixture-uv-calls
+          register: agent_harness_test_uv_calls_mise
+
+        - name: Require that prek was installed again at the pin although mise exists
+          ansible.builtin.assert:
+            that: >-
+              (agent_harness_test_uv_calls_mise.content | b64decode).splitlines() ==
+              ['prek==0.5.10', 'prek==0.5.10']
+      always:
+        - name: Remove the mise stand-in
+          ansible.builtin.file:
+            path: /home/example-user/.local/bin/mise
+            state: absent
+
+        - name: Drop the moved prek copy
+          ansible.builtin.file:
+            path: /home/example-user/.local/bin/prek.saved
+            state: absent
+
     - name: Move the clone's mise.lock aside to drop the prek pin
       ansible.builtin.command:
         argv:
@@ -355,7 +401,9 @@
 
         - name: Require that prek stayed untouched
           ansible.builtin.assert:
-            that: (agent_harness_test_uv_calls_again.content | b64decode).splitlines() == ['prek==0.5.10']
+            that: >-
+              (agent_harness_test_uv_calls_again.content | b64decode).splitlines() ==
+              ['prek==0.5.10', 'prek==0.5.10']
 
         - name: Move prek aside to check the missing-pin refusal
           ansible.builtin.command:
@@ -380,27 +428,9 @@
           ansible.builtin.include_role:
             name: agent_harness
 
-        - name: Read the uv call log after the mise-only apply
-          ansible.builtin.slurp:
-            src: /home/example-user/.local/.fixture-uv-calls
-          register: agent_harness_test_uv_calls_mise
-
-        - name: Require that mise-only accounts installed nothing
-          ansible.builtin.assert:
-            that: (agent_harness_test_uv_calls_mise.content | b64decode).splitlines() == ['prek==0.5.10']
-
-        - name: Remove the mise stand-in
-          ansible.builtin.file:
-            path: /home/example-user/.local/bin/mise
-            state: absent
-
-        - name: Apply the harness with no prek, no mise and no pin
-          ansible.builtin.include_role:
-            name: agent_harness
-
-        - name: Reject an unexpected success without prek, mise or a pin
+        - name: Reject an unexpected success when mise stands in for the pin
           ansible.builtin.fail:
-            msg: Harness accepted missing prek and mise with no pin
+            msg: Harness accepted mise with no prek and no pin
       rescue:
         - name: Require the missing-pin refusal
           ansible.builtin.assert:

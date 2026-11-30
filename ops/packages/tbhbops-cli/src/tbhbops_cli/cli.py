@@ -51,6 +51,9 @@ _SETTINGS = "\n".join(f"  {name}\n      {use}" for name, use in config.ENVIRONME
 EPILOG = f"""\
 Environment (no token is ever printed):
 {_SETTINGS}
+  {config.WRITE_TOKEN} (optional)
+      a host's own Connect token that writes only the scan config item's vault;
+      when set, {config.OP_TOKEN} only lists the vaults and this one writes
 
 Until the two tokens exist, @tbhb runs this command under their own session.
 
@@ -257,6 +260,12 @@ def generate(
     ref = settings.item_ref
     server = connect.Connect(system.http, creds.op_host, creds.op_token)
     reached = connect.vaults(server)
+    writer = server
+    writable = reached
+    if creds.write_token is not None:
+        writer = connect.Connect(system.http, creds.op_host, creds.write_token)
+        writable = connect.listed_vaults(writer)
+        reached = {**reached, **writable}
     facts = _facts(system, creds, settings, reached)
     made, omitted = gitleaks.rules(facts)
     text = gitleaks.render(made)
@@ -268,11 +277,11 @@ def generate(
         _write_private(output, text)
         out.write(f"dry run: wrote config to {output}\n")
         return
-    if ref.vault not in reached:
+    if ref.vault not in writable:
         message = f"the Connect token doesn't reach the vault {ref.vault}"
         raise CliError(message)
     status = connect.publish(
-        server, reached[ref.vault], text, write=not dry_run, ref=ref
+        writer, writable[ref.vault], text, write=not dry_run, ref=ref
     )
     if dry_run:
         verb = "is current" if status == "current" else f"would be {status}"

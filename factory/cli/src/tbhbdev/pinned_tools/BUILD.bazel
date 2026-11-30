@@ -3,6 +3,15 @@
 
 load("//factory/cli:python.bzl", "cli_py_library")
 
+filegroup(
+    name = "package_files",
+    srcs = glob(
+        ["**"],
+        exclude = ["BUILD.bazel"],
+    ),
+    visibility = ["//factory/cli:__pkg__"],
+)
+
 cli_py_library(
     name = "__init__",
     srcs = ["__init__.py"],
@@ -15,4 +24,13 @@ cli_py_library(
     srcs = ["resolve.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
+    name = "pins",
+    srcs = ["pins.py"],
+    data = ["pr-tool-versions.json"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [":resolve"],
 )

@@ -2,20 +2,20 @@
 # Copyright Tony Burns
 """Block a SendMessage with a leading stamp more than five minutes from UTC now."""
 
-import json
 import re
 from contextlib import suppress
 from datetime import UTC, datetime
 
-from tbhbdev.alpha.guard.payload import decision
+from tbhbdev.guard.payload import Refusal, deny
 from tbhbdev.repo.location import read_hook_stdin
 
+HOOK = "guard-sendmessage-clock"
 LIMIT_MIN = 5
 MINUTES_PER_DAY = 1440
 STAMP = re.compile(r"\s*\[?([01]\d|2[0-3]):([0-5]\d)Z\b")
 
 
-def verdict(message: str, now: datetime) -> str | None:
+def verdict(message: str, now: datetime) -> Refusal | None:
     """The denial reason for a leading stamp outside the UTC time window."""
     stamp = STAMP.match(message)
     if stamp is None:
@@ -23,11 +23,12 @@ def verdict(message: str, now: datetime) -> str | None:
     stamp_min = int(stamp[1]) * 60 + int(stamp[2])
     diff = abs(stamp_min - (now.hour * 60 + now.minute))
     if min(diff, MINUTES_PER_DAY - diff) > LIMIT_MIN:
-        return (
+        return Refusal(
+            "message-clock",
             f"Clock stamp(s) {stamp[0]} are more than {LIMIT_MIN} minutes from now "
             f"({now:%H:%MZ}). "
             "Read `date -u` in this step and use that time, or drop the stamp. "
-            "If the stamp is a quoted past event, rephrase it as an event name."
+            "If the stamp is a quoted past event, rephrase it as an event name.",
         )
     return None
 
@@ -45,5 +46,5 @@ def main(*, now: datetime | None = None) -> int:
     now = now or datetime.now(UTC)
     reason = verdict(message, now)
     if reason:
-        print(json.dumps(decision(reason, antigravity=False)))
+        print(deny(reason, tool="SendMessage", antigravity=False, hook=HOOK))
     return 0

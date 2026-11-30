@@ -7,12 +7,14 @@
     agent_workspace_connect_endpoints: [https://op-connect, https://connect.other.example.invalid]
     agent_workspace_repos:
       - name: fixture/repo
-        public: true
+        anonymous: true
       - name: fixture/fresh
-        public: true
+        anonymous: true
+      - name: tbhb-dev/tbhbdev
+        anonymous: true
       - name: fixture/other
       - name: fixture/skipped
-        public: true
+        anonymous: true
         workspace: false
       - name: fixture/kept
         public: false

@@ -33,3 +33,40 @@ def test_from_environment_without_variables(monkeypatch: pytest.MonkeyPatch) -> 
     monkeypatch.delenv("OTEL_RESOURCE_ATTRIBUTES", raising=False)
 
     assert records.from_environment() == (None, {})
+
+
+def test_from_environment_falls_back_to_the_plain_endpoint(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("OTEL_EXPORTER_OTLP_ENDPOINT", raising=False)
+    monkeypatch.setenv("TBHB_TELEMETRY_ENDPOINT", "http://plain:4318")
+    monkeypatch.delenv("OTEL_RESOURCE_ATTRIBUTES", raising=False)
+
+    assert records.from_environment() == ("http://plain:4318", {})
+
+
+def test_from_environment_skips_a_blank_otel_endpoint(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "  ")
+    monkeypatch.setenv("TBHB_TELEMETRY_ENDPOINT", "http://plain:4318")
+
+    assert records.from_environment()[0] == "http://plain:4318"
+
+
+def test_from_environment_prefers_the_otel_endpoint(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://otel:4318")
+    monkeypatch.setenv("TBHB_TELEMETRY_ENDPOINT", "http://plain:4318")
+
+    assert records.from_environment()[0] == "http://otel:4318"
+
+
+def test_from_environment_with_both_endpoints_blank(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("OTEL_EXPORTER_OTLP_ENDPOINT", raising=False)
+    monkeypatch.setenv("TBHB_TELEMETRY_ENDPOINT", " ")
+
+    assert records.from_environment()[0] is None

@@ -46,6 +46,8 @@ commands:
                a run of only this PR with a job in progress over an hour,
                cancelled first and rerun in full
                | delete-branch N: delete a finished PR's head branch on origin
+               | delete-orphan-branch BRANCH --expect SHA: delete an origin branch
+               with no open or merged PR, when it is still at SHA
                | close N --reason TEXT: close a pull request
   review       draft N [--force] | check N: the review draft
   issue        close N --reason completed|not-planned: close an issue
@@ -85,31 +87,31 @@ COMMAND_MODULES = {
     "guard-op": ("tbhbdev.alpha.guard.op.command", "main"),
     "state-guard": ("tbhbdev.alpha.guard.state", "main"),
     "session-context": ("tbhbdev.alpha.session_context", "main"),
-    "worktree-sweep": ("tbhbdev.alpha.worktree_sweep", "main"),
+    "worktree-sweep": ("tbhbdev.monorepo.worktree_sweep", "main"),
     "guard-gh-poll": ("tbhbdev.alpha.guard.gh_poll.command", "main"),
     "guard-gh-config-dir": ("tbhbdev.alpha.guard.gh_config_dir", "main"),
     "guard-sendmessage-clock": ("tbhbdev.alpha.guard.sendmessage_clock", "main"),
     "guard-ops-no-lazy-stop": ("tbhbdev.alpha.guard.ops_no_lazy_stop", "main"),
     "guard-scripts": ("tbhbdev.alpha.guard.scripts.command", "main"),
     "guard-agent-model": ("tbhbdev.alpha.guard.agent_model", "main"),
-    "gh-shim": ("tbhbdev.alpha.gh_shim", "main"),
-    "agent-env": ("tbhbdev.alpha.gh_shim", "agent_env"),
+    "gh-shim": ("tbhbdev.gh_app.shim", "main"),
+    "agent-env": ("tbhbdev.gh_app.shim", "agent_env"),
     "pr": ("tbhbdev.pull_request.command", "main"),
     "review": ("tbhbdev.review.review", "main"),
-    "issue": ("tbhbdev.alpha.close", "main"),
+    "issue": ("tbhbdev.pull_request.close", "main"),
     "gh-app": ("tbhbdev.gh_app.command", "main"),
-    "repo": ("tbhbdev.alpha.repo_bootstrap", "main"),
-    "host": ("tbhbdev.alpha.host.command", "main"),
+    "repo": ("tbhbdev.repo.bootstrap", "main"),
+    "host": ("tbhbdev.host.command", "main"),
     "merge": ("tbhbdev.merge.command", "main"),
     "merge-queue-remove": ("tbhbdev.merge.remove", "main"),
     "monorepo": ("tbhbdev.monorepo.command", "main"),
-    "verify-range": ("tbhbdev.alpha.verify_range", "main"),
-    "version-check": ("tbhbdev.alpha.version_check", "main"),
+    "verify-range": ("tbhbdev.identity.verify_range", "main"),
+    "version-check": ("tbhbdev.install.version_check", "main"),
     "install": ("tbhbdev.install.command", "main"),
     "pre-push-guard": ("tbhbdev.alpha.pre_push_guard", "main"),
     "agent": ("tbhbdev.alpha.agent.command", "main"),
     "run-stop-hook": ("tbhbdev.alpha.run_stop_hook", "main"),
-    "brief": ("tbhbdev.alpha.brief", "main"),
+    "brief": ("tbhbdev.build_launch.brief", "main"),
 }
 
 

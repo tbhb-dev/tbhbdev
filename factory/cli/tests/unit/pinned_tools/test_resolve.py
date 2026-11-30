@@ -7,7 +7,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from tbhbdev.pinned_tools.resolve import resolve
+from tbhbdev.pinned_tools.resolve import install_pins, resolve
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -104,6 +104,10 @@ def test_missing_mise_falls_back_to_bazel(checkout: Path) -> None:
 
     assert resolve("vale", checkout) == str(shim)
     assert resolve("vale", checkout, unwrapped=True) == str(raw)
+
+
+def test_install_pins_reports_missing_mise(checkout: Path) -> None:
+    assert install_pins(checkout, checkout.parent) == "mise not found"
 
 
 def test_missing_pin_ignores_path(checkout: Path) -> None:

@@ -1,0 +1,244 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+"""Tests for the opened ledger and the root session behind a caller."""
+
+import fcntl
+import json
+import os
+import stat
+from pathlib import Path
+
+import pytest
+
+from tbhbdev.identity import models as identity_models
+from tbhbdev.identity import records as identity_records
+from tbhbdev.identity import sessions as identity_sessions
+from tbhbdev.identity.claude import ancestry as identity_claude_ancestry
+from tbhbdev.pull_request import opened
+
+ROOT = identity_records.sha256_64("session-raw")
+OTHER = identity_records.sha256_64("other-raw")
+CONV = "conv-raw"
+SUB = "sub-raw"
+
+
+@pytest.fixture(autouse=True)
+def state(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
+    """A temp user store, and no harness variables."""
+    prefixes = ("CLAUDE", "CODEX", "ANTIGRAVITY", "ASCM_")
+    list(map(monkeypatch.delenv, [n for n in os.environ if n.startswith(prefixes)]))
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path))
+    monkeypatch.chdir(tmp_path)
+    return tmp_path / "state" / "tbhbdev" / "tbhb-alpha" / "opened"
+
+
+def test_the_ledger_path_is_the_root_hex_in_the_user_store(state: Path) -> None:
+    assert opened.ledger_path(ROOT) == state / f"{identity_records.hx(ROOT)}.json"
+
+
+def test_no_ledger_file_is_an_empty_ledger() -> None:
+    assert opened.read_ledger(ROOT) == set()
+
+
+def test_record_sorts_deduplicates_and_keeps_entries(state: Path) -> None:
+    opened.record_opened(ROOT, ["o/b#2", "o/a#9", "o/b#2"])
+    opened.record_opened(ROOT, ["o/a#1", "o/a#9"])
+    path = state / f"{identity_records.hx(ROOT)}.json"
+    assert json.loads(path.read_text()) == {"prs": ["o/a#1", "o/a#9", "o/b#2"]}
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    assert opened.read_ledger(ROOT) == {"o/a#1", "o/a#9", "o/b#2"}
+    assert opened.read_ledger(OTHER) == set()
+    assert (state / "lock").exists()
+
+
+@pytest.mark.parametrize("xdg", [None, ""])
+def test_record_uses_the_home_state_directory_when_xdg_is_unset(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, xdg: str | None
+) -> None:
+    if xdg is None:
+        monkeypatch.delenv("XDG_STATE_HOME")
+    else:
+        monkeypatch.setenv("XDG_STATE_HOME", xdg)
+    opened.record_opened(ROOT, ["o/a#1"])
+    path = (
+        tmp_path
+        / "home"
+        / ".local"
+        / "state"
+        / "tbhbdev"
+        / "tbhb-alpha"
+        / "opened"
+        / f"{identity_records.hx(ROOT)}.json"
+    )
+    assert json.loads(path.read_text()) == {"prs": ["o/a#1"]}
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+
+
+def test_record_replaces_the_whole_ledger_under_the_lock(
+    state: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    opened.record_opened(ROOT, ["o/a#1"])
+    path = opened.ledger_path(ROOT)
+    before = path.read_bytes()
+    replace = Path.replace
+    replaced: list[Path] = []
+
+    def observe(temp: Path, target: Path) -> Path:
+        assert target == path
+        assert temp != path
+        assert temp.parent == path.parent
+        assert stat.S_IMODE(temp.stat().st_mode) == 0o600
+        assert path.read_bytes() == before
+        assert json.loads(temp.read_text()) == {"prs": ["o/a#1", "o/b#2"]}
+        with (
+            (state / "lock").open("a") as handle,
+            pytest.raises(BlockingIOError),
+        ):
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        replaced.append(temp)
+        return replace(temp, target)
+
+    monkeypatch.setattr(Path, "replace", observe)
+    opened.record_opened(ROOT, ["o/b#2"])
+    assert len(replaced) == 1
+    assert not replaced[0].exists()
+    assert json.loads(path.read_text()) == {"prs": ["o/a#1", "o/b#2"]}
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+
+
+def test_a_failed_replace_preserves_the_ledger_and_releases_the_lock(
+    state: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    opened.record_opened(ROOT, ["o/a#1"])
+    path = opened.ledger_path(ROOT)
+    before = path.read_bytes()
+
+    def fail(_temp: Path, _target: Path) -> Path:
+        raise OSError(28, "No space left on device")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "replace", fail)
+        with pytest.raises(OSError, match="No space left on device"):
+            opened.record_opened(ROOT, ["o/b#2"])
+    assert path.read_bytes() == before
+    with (state / "lock").open("a") as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    opened.record_opened(ROOT, ["o/c#3"])
+    assert json.loads(path.read_text()) == {"prs": ["o/a#1", "o/c#3"]}
+
+
+@pytest.mark.parametrize(
+    ("text", "why"),
+    [
+        ("not json", "is not JSON"),
+        ("[]", "holds no list of pull requests"),
+        ('{"prs": "o/a#1"}', "holds no list of pull requests"),
+        ('{"prs": ["o/a#1", 2]}', "holds no list of pull requests"),
+        ("{}", "holds no list of pull requests"),
+    ],
+)
+def test_a_corrupt_ledger_raises_and_is_left_alone(
+    state: Path, text: str, why: str
+) -> None:
+    path = state / f"{identity_records.hx(ROOT)}.json"
+    state.mkdir(parents=True)
+    path.write_text(text)
+    with pytest.raises(opened.LedgerError, match=f"^{path} {why}$"):
+        opened.read_ledger(ROOT)
+    with pytest.raises(opened.LedgerError):
+        opened.record_opened(ROOT, ["o/a#1"])
+    assert path.read_text() == text
+
+
+def test_an_unreadable_ledger_raises(state: Path) -> None:
+    path = state / f"{identity_records.hx(ROOT)}.json"
+    path.mkdir(parents=True)
+    with pytest.raises(
+        opened.LedgerError, match=f"^cannot read {path}: Is a directory$"
+    ):
+        opened.read_ledger(ROOT)
+
+
+def test_an_empty_ledger_list_is_valid(state: Path) -> None:
+    state.mkdir(parents=True)
+    (state / f"{identity_records.hx(ROOT)}.json").write_text('{"prs": []}')
+    assert opened.read_ledger(ROOT) == set()
+
+
+# ------------------------------------------------------------------ roots
+
+
+def make_brain(tmp_path: Path, *names: str) -> Path:
+    brain = tmp_path / "brain"
+    for cid in names:
+        (brain / cid).mkdir(parents=True)
+    return brain
+
+
+def adopt(brain: Path, parent: str, child: str) -> None:
+    """Make ``child`` a subagent of ``parent`` in the brain directory."""
+    folder = brain / child / ".system_generated" / "messages"
+    folder.mkdir(parents=True, exist_ok=True)
+    tool = {"toolCall": {"name": "invoke_subagent"}}
+    message = {"recipient": child, "sender": parent, "sourceMetadata": {"tool": tool}}
+    (folder / "1.json").write_text(json.dumps(message))
+
+
+def test_agy_root_hash_needs_the_conversation_in_a_brain(tmp_path: Path) -> None:
+    assert opened.agy_root_hash(CONV, None) is None
+    brain = make_brain(tmp_path, "someone-else")
+    assert opened.agy_root_hash(CONV, brain) is None
+    (brain / CONV).mkdir()
+    assert opened.agy_root_hash(CONV, brain) == identity_records.sha256_64(CONV)
+    adopt(brain, CONV, SUB)
+    assert opened.agy_root_hash(SUB, brain) == identity_records.sha256_64(CONV)
+
+
+def no_ancestry(*_args: object, **_kwargs: object) -> list[str]:
+    return []
+
+
+def test_opener_is_the_root_identity(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(identity_claude_ancestry, "ancestry", no_ancestry)
+    assert opened.opener({}) is None
+    env = {"CLAUDE_CODE_SESSION_ID": "session-raw", "CLAUDE_CODE_EXECPATH": "/x/2.1.0"}
+    ident = opened.opener(env)
+    assert ident == identity_models.Ident(ROOT, "claude-code:2.1.0")
+    codex = opened.opener({"CODEX_SESSION_ID": "session-raw", "CODEX_THREAD_ID": "t"})
+    assert codex is not None
+    assert (codex.root, codex.subagent) == (ROOT, None)
+
+
+def test_opener_in_antigravity_needs_a_resolved_root(tmp_path: Path) -> None:
+    env = {"ANTIGRAVITY_CONVERSATION_ID": SUB}
+    assert opened.opener(env) is None
+    brain = make_brain(tmp_path, CONV)
+    env["ANTIGRAVITY_APP_DATA_DIR"] = str(tmp_path)
+    assert opened.opener(env) is None
+    adopt(brain, CONV, SUB)
+    ident = opened.opener(env)
+    assert ident is not None
+    assert (ident.root, ident.subagent) == (identity_records.sha256_64(CONV), None)
+    assert opened.opener({**env, "ANTIGRAVITY_CONVERSATION_ID": CONV}) == ident
+
+
+def test_opener_in_antigravity_finds_the_brain_in_its_record(tmp_path: Path) -> None:
+    brain = make_brain(tmp_path / "elsewhere", CONV)
+    adopt(brain, CONV, SUB)
+    identity_sessions.write_user_record(
+        identity_records.sha256_64(SUB), {"brain_root": str(brain)}
+    )
+    ident = opened.opener({"ANTIGRAVITY_CONVERSATION_ID": SUB})
+    assert ident is not None
+    assert (ident.root, ident.subagent) == (identity_records.sha256_64(CONV), None)
+
+
+def test_a_non_utf8_ledger_raises(state: Path) -> None:
+    state.mkdir(parents=True)
+    path = state / f"{identity_records.hx(ROOT)}.json"
+    path.write_bytes(b'{"prs": ["\xe9"]}')
+    with pytest.raises(opened.LedgerError, match=f"^{path} is not UTF-8$"):
+        opened.read_ledger(ROOT)

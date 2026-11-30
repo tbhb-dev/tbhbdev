@@ -1,0 +1,151 @@
+---
+- name: run-log-acl | Grant Alloy access to run logs
+  when:
+    - host_telemetry_run_log_acl
+    - not ansible_check_mode
+  vars:
+    host_telemetry_acl_parts: >-
+      {{ host_telemetry_run_log_dir[(host_telemetry_run_log_acl_home | length) + 1 :].split('/') }}
+    host_telemetry_acl_chain: >-
+      {%- set paths = [host_telemetry_run_log_acl_home] -%}
+      {%- for depth in range(1, host_telemetry_acl_parts | length) -%}
+      {%- set relative_path = host_telemetry_acl_parts[:depth] | join('/') -%}
+      {%- set _ = paths.append(host_telemetry_run_log_acl_home ~ '/' ~ relative_path) -%}
+      {%- endfor -%}
+      {{ paths }}
+  block:
+    - name: run-log-acl | Require a run log directory below the agent home
+      ansible.builtin.assert:
+        that:
+          - host_telemetry_run_log_acl_home is match('^/[^/]+(/[^/]+)*$')
+          - host_telemetry_run_log_dir.startswith(host_telemetry_run_log_acl_home ~ '/')
+          - host_telemetry_run_log_dir is match('^/[^/]+(/[^/]+)*$')
+          - host_telemetry_run_log_dir.split('/') | intersect(['.', '..']) | length == 0
+        quiet: true
+
+    - name: run-log-acl | Inspect the directories above the run log directory
+      ansible.builtin.stat:
+        path: "{{ item }}"
+      loop: "{{ host_telemetry_acl_chain }}"
+      register: host_telemetry_acl_parents
+
+    - name: run-log-acl | Inspect the run log directory
+      ansible.builtin.stat:
+        path: "{{ host_telemetry_run_log_dir }}"
+      register: host_telemetry_acl_run_dir
+
+    # Account setup can run before the telemetry play installs Alloy.
+    - name: run-log-acl | Look up the Alloy account
+      ansible.builtin.getent:
+        database: passwd
+        key: alloy
+        fail_key: false
+      register: host_telemetry_acl_alloy
+
+    - name: run-log-acl | Prepare the run log directory and ACL tools
+      when:
+        - host_telemetry_acl_alloy.ansible_facts.getent_passwd.alloy is not none
+        - >-
+          host_telemetry_acl_parents.results | selectattr('stat.isdir', 'defined')
+          | selectattr('stat.isdir') | list | length == host_telemetry_acl_chain | length
+        - not host_telemetry_acl_run_dir.stat.exists or host_telemetry_acl_run_dir.stat.isdir
+      block:
+        - name: run-log-acl | Look for setfacl
+          ansible.builtin.stat:
+            path: /usr/bin/setfacl
+          register: host_telemetry_setfacl
+
+        - name: run-log-acl | Install the ACL tools
+          ansible.builtin.apt:
+            name: acl
+            state: present
+          when: not host_telemetry_setfacl.stat.exists
+
+        - name: run-log-acl | Look up the agent account
+          ansible.builtin.getent:
+            database: passwd
+            key: agent
+          when: not host_telemetry_acl_run_dir.stat.exists
+
+        - name: run-log-acl | Create the run log directory for the agent
+          ansible.builtin.file:
+            path: "{{ host_telemetry_run_log_dir }}"
+            state: directory
+            owner: "{{ ansible_facts.getent_passwd.agent[1] }}"
+            group: "{{ ansible_facts.getent_passwd.agent[2] }}"
+            mode: "0700"
+          when: not host_telemetry_acl_run_dir.stat.exists
+
+        - name: run-log-acl | Read the parent directory ACLs
+          ansible.builtin.command:
+            argv: [getfacl, --omit-header, --, "{{ item }}"]
+          loop: "{{ host_telemetry_acl_chain }}"
+          register: host_telemetry_acl_parent_entries
+          changed_when: false
+
+        - name: run-log-acl | Grant only traversal on the parent directories
+          ansible.builtin.command:
+            argv: [setfacl, -m, "u:alloy:--x", --, "{{ item.item }}"]
+          loop: "{{ host_telemetry_acl_parent_entries.results }}"
+          loop_control:
+            label: "{{ item.item }}"
+          vars:
+            acl_needs_update: "{{ 'user:alloy:--x' not in item.stdout_lines }}"
+          when: acl_needs_update
+          changed_when: acl_needs_update
+
+        - name: run-log-acl | Read the run log directory ACL
+          ansible.builtin.command:
+            argv: [getfacl, --omit-header, --, "{{ host_telemetry_run_log_dir }}"]
+          register: host_telemetry_acl_run_entries
+          changed_when: false
+
+        # A default ACL overrides the umask. Keep its mask closed until the
+        # launcher explicitly enables read access on the log file.
+        - name: run-log-acl | Grant discovery and inheritable log read access
+          ansible.builtin.command:
+            argv: [setfacl, -m, "u:alloy:r-x,d:u:alloy:r--,d:m::---,d:g::---", --, "{{ host_telemetry_run_log_dir }}"]
+          vars:
+            acl_needs_update: >-
+              {{ 'user:alloy:r-x' not in host_telemetry_acl_run_entries.stdout_lines
+              or 'default:mask::---' not in host_telemetry_acl_run_entries.stdout_lines
+              or 'default:group::---' not in host_telemetry_acl_run_entries.stdout_lines
+              or host_telemetry_acl_run_entries.stdout is not search('(?m)^default:user:alloy:r--(\s|$)') }}
+          when: acl_needs_update
+          changed_when: acl_needs_update
+
+        - name: run-log-acl | Grant Alloy read access to existing run logs
+          become: true
+          become_user: agent
+          block:
+            - name: run-log-acl | Find existing run log files
+              ansible.builtin.find:
+                paths: "{{ host_telemetry_run_log_dir }}"
+                patterns: "*.log"
+                file_type: file
+                hidden: true
+                recurse: false
+                follow: false
+              register: host_telemetry_acl_logs
+
+            - name: run-log-acl | Read existing run log ACLs
+              ansible.builtin.command:
+                argv: [getfacl, --omit-header, --, "{{ item.path }}"]
+                expand_argument_vars: false
+              loop: "{{ host_telemetry_acl_logs.files }}"
+              loop_control:
+                label: "{{ item.path }}"
+              register: host_telemetry_acl_log_entries
+              changed_when: false
+
+            - name: run-log-acl | Give Alloy effective read access on each existing run log
+              ansible.builtin.command:
+                argv: [setfacl, -m, "u:alloy:r--", -P, --, "{{ item.item.path }}"]
+                expand_argument_vars: false
+              loop: "{{ host_telemetry_acl_log_entries.results }}"
+              loop_control:
+                label: "{{ item.item.path }}"
+              vars:
+                acl_needs_update: "{{ 'user:alloy:r--' not in item.stdout_lines }}"
+              when: acl_needs_update
+              changed_when: acl_needs_update

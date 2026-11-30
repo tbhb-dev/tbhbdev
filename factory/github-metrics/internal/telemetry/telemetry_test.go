@@ -46,7 +46,7 @@ func TestNewHTTPClient(t *testing.T) {
 func TestSetupWithoutEndpoint(t *testing.T) {
 	t.Setenv(endpointEnv, "")
 
-	shutdown, meter, err := telemetry.Setup(t.Context(), "test-service", "test-version")
+	shutdown, meter, err := telemetry.Setup(t.Context(), "test-service", "test-version", new(watcher))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,6 +114,59 @@ func TestSetupRetriesConnectionClose(t *testing.T) {
 	}
 }
 
+type watcher struct {
+	collects, exports atomic.Int32
+}
+
+func (w *watcher) Collect() int64 {
+	w.collects.Add(1)
+
+	return 3
+}
+
+func (w *watcher) Exported() { w.exports.Add(1) }
+
+func TestSetupReportsSuccessfulExportOnly(t *testing.T) {
+	for _, test := range []struct {
+		name        string
+		alwaysClose bool
+		wantExports int32
+	}{
+		{name: "export succeeds", alwaysClose: false, wantExports: 1},
+		{name: "endpoint fails", alwaysClose: true, wantExports: 0},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			var attempts atomic.Int32
+
+			server := retryServer(t, &attempts, test.alwaysClose)
+			defer server.Close()
+
+			t.Setenv(endpointEnv, server.URL)
+			t.Setenv("OTEL_METRIC_EXPORT_INTERVAL", "3600000")
+
+			watch := new(watcher)
+
+			shutdown, _, err := telemetry.Setup(t.Context(), "test-service", "test-version", watch)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			err = shutdown(t.Context())
+			if (err == nil) != (test.wantExports == 1) {
+				t.Errorf("shutdown error = %v, want failure only when the endpoint fails", err)
+			}
+
+			if got := watch.collects.Load(); got != 1 {
+				t.Errorf("collections = %d, want 1", got)
+			}
+
+			if got := watch.exports.Load(); got != test.wantExports {
+				t.Errorf("successful exports = %d, want %d", got, test.wantExports)
+			}
+		})
+	}
+}
+
 func recordTestMetric(t *testing.T) func(context.Context) error {
 	t.Helper()
 
@@ -121,7 +174,7 @@ func recordTestMetric(t *testing.T) func(context.Context) error {
 	t.Setenv("OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE", "delta")
 	t.Setenv("OTEL_METRIC_EXPORT_INTERVAL", "3600000")
 
-	shutdown, meter, err := telemetry.Setup(t.Context(), "test-service", "test-version")
+	shutdown, meter, err := telemetry.Setup(t.Context(), "test-service", "test-version", new(watcher))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -214,11 +267,17 @@ func checkExport(t *testing.T, body []byte) {
 	checkResourceAttributes(t, metrics[0])
 
 	scopes := metrics[0].GetScopeMetrics()
-	if len(scopes) != 1 || len(scopes[0].GetMetrics()) != 1 {
-		t.Fatalf("scope metrics = %v, want one counter", scopes)
+	if len(scopes) != 1 || len(scopes[0].GetMetrics()) != 2 {
+		t.Fatalf("scope metrics = %v, want the unexported gauge and one counter", scopes)
 	}
 
-	exported := scopes[0].GetMetrics()[0]
+	gauge := scopes[0].GetMetrics()[0]
+	if gauge.GetName() != "github_metrics.queue.unexported" ||
+		gauge.GetGauge().GetDataPoints()[0].GetAsInt() != 3 {
+		t.Errorf("first metric = %v, want the unexported gauge at 3", gauge)
+	}
+
+	exported := scopes[0].GetMetrics()[1]
 	sum := exported.GetSum()
 
 	if exported.GetName() != "test.counter" ||

@@ -11,6 +11,7 @@ lazy from collections.abc import Generator
 from tbhbdev.alpha.agent.model import Invalid
 
 PREPARATION_CAUSE_LIMIT = 200
+STDERR_LINES = 3
 URL_CREDENTIALS = re.compile(r"([A-Za-z][A-Za-z0-9+.-]*://)[^/\s]*@")
 SECRET_DETAIL = re.compile(
     r"(?i)\b(?:gh[pousr]_[\w]+|github_pat_[\w]+)"
@@ -55,3 +56,9 @@ def safe_preparation_detail(detail: str) -> str:
         detail = detail.replace(value, "[redacted]")
     detail = ABSOLUTE_PATH.sub(r"\1", detail)
     return detail[:PREPARATION_CAUSE_LIMIT] or "cause unavailable"
+
+
+def safe_stderr_detail(stderr: str) -> str:
+    """The last lines of a command's stderr, each one sanitized."""
+    lines = [line for line in stderr.splitlines() if line.strip()]
+    return "; ".join(safe_preparation_detail(line) for line in lines[-STDERR_LINES:])

@@ -25,6 +25,15 @@ func modelLine(kind, model string, stamp time.Time) string {
 		kind, stamp.Format(time.RFC3339Nano), model, stamp.Format(time.RFC3339Nano))
 }
 
+func forkLine(model string, stamp time.Time) string {
+	return fmt.Sprintf(
+		`{"type":"session_meta","timestamp":%q,"payload":{"model":%q,"timestamp":%q,"forked_from_id":"parent"}}`+"\n",
+		stamp.Format(time.RFC3339Nano),
+		model,
+		stamp.Format(time.RFC3339Nano),
+	)
+}
+
 func usageLine(stamp time.Time, input, output, cached int) string {
 	return fmt.Sprintf(
 		`{"type":"event_msg","timestamp":%q,"payload":{"type":"token_count","info":{`+
@@ -160,7 +169,7 @@ func TestWindowTokensWithFork(t *testing.T) {
 	forkedAt := now.Add(-time.Minute)
 	parentAt := forkedAt.Add(-time.Minute)
 	parent := modelLine("session_meta", tokenModel, parentAt) + usageLine(parentAt, 100, 10, 40)
-	fork := modelLine("session_meta", tokenModel, forkedAt) + usageLine(forkedAt, 100, 10, 40) +
+	fork := forkLine(tokenModel, forkedAt) + usageLine(forkedAt, 100, 10, 40) +
 		usageLine(now, 160, 16, 60)
 
 	assert.Equal(t, map[string][4]int64{tokenModel: {100, 16, 60, 0}}, twoRolloutTokens(t, parent, fork, parentAt, now))
@@ -187,6 +196,15 @@ func TestWindowTokensWithDistinctSessions(t *testing.T) {
 	second := model + usageLine(now, 160, 16, 60)
 
 	assert.Equal(t, map[string][4]int64{tokenModel: {160, 26, 100, 0}}, twoRolloutTokens(t, first, second, now, now))
+}
+
+func TestWindowTokensWithIdenticalSessions(t *testing.T) {
+	t.Parallel()
+
+	now := time.Unix(1000000, 0).UTC()
+	session := modelLine("session_meta", tokenModel, now) + usageLine(now, 100, 10, 40)
+
+	assert.Equal(t, map[string][4]int64{tokenModel: {120, 20, 80, 0}}, twoRolloutTokens(t, session, session, now, now))
 }
 
 func TestWindowTokensReset(t *testing.T) {

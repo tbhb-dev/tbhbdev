@@ -13,22 +13,33 @@ AGENTS = (
     "o11y-agents-claude-code",
     "o11y-agents-codex",
     "o11y-agents-loop-health",
+    "o11y-agents-loop-pr-flow",
+    "o11y-agents-loop-runs",
+    "o11y-agents-run-inside",
     "o11y-agents-runs",
     "o11y-agents-traces",
 )
 HEALTH = "o11y-health"
+GITHUB_ACTIVITY = "o11y-github-activity"
 DASHBOARD_FILES: dict[str, str] = {
     "o11y-agents": "overview.json",
     "o11y-agents-capacity": "capacity.json",
     "o11y-agents-claude-code": "claude-code.json",
     "o11y-agents-codex": "codex.json",
     "o11y-agents-loop-health": "loop-health.json",
+    "o11y-agents-loop-pr-flow": "loop-pr-flow.json",
+    "o11y-agents-loop-runs": "loop-runs.json",
+    "o11y-agents-run-inside": "run-inside.json",
     "o11y-agents-runs": "runs.json",
     "o11y-agents-traces": "traces.json",
-    "o11y-github-activity": "github-activity.json",
+    GITHUB_ACTIVITY: "github-activity.json",
     HEALTH: "stack-health.json",
 }
 RULES = (
+    "ac-proj-full-3h",
+    "ac-proj-full-6h",
+    "ac-proj-reset-hours",
+    "ac-projection-6h",
     "ca-backup-unhealthy",
     "host-fs-inodes-high",
     "host-fs-space-high",
@@ -49,6 +60,7 @@ RULES = (
     "o11y-metrics-queries-failing",
     "o11y-rustfs-memory",
     "o11y-service-down",
+    "run-time-limit-end",
     "temporal-dev-down",
 )
 CONTACT_POINT_COUNT = 2
@@ -119,14 +131,14 @@ def dashboard_checkpoint(responses: dict[str, bytes]) -> bool:
             return False
         if sorted((d["uid"], d.get("folderUid") or "") for d in search) != [
             *((uid, FOLDER) for uid in AGENTS),
-            ("o11y-github-activity", ""),
+            (GITHUB_ACTIVITY, ""),
             (HEALTH, ""),
         ]:
             return False
         folder = decode(responses[f"/api/folders/{FOLDER}"])
         if folder["uid"] != FOLDER or folder["title"] != "Agents":
             return False
-        for uid in (*AGENTS, "o11y-github-activity", HEALTH):
+        for uid in (*AGENTS, GITHUB_ACTIVITY, HEALTH):
             data = decode(responses[f"/api/dashboards/uid/{uid}"])
             expected_folder = FOLDER if uid in AGENTS else ""
             if (

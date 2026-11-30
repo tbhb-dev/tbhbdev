@@ -27,6 +27,16 @@ d="$state/{files.DIRECTORY}"
 """
 
 
+ENSURE_RUN_DIR = f"""mkdir -p -m 700 "$d" || exit "$?"
+alloy_acl={shlex.quote(files.ALLOY_ACCESS_ACL)}
+if ! command -v getfacl >/dev/null 2>&1 ||
+    test "$(getfacl --omit-header --absolute-names --access -- "$d")" != "$alloy_acl"
+then
+    chmod 700 "$d" || exit "$?"
+fi
+"""
+
+
 # Copy this boundary until the host and driver branches can share it.
 GIT = (
     'env -i PATH="$PATH" HOME="$HOME" LANG=C LC_ALL=C '

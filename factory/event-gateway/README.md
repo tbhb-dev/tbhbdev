@@ -8,6 +8,12 @@ Run its tests with `bazelisk test --config=ci //factory/event-gateway/...`.
 See the [Go module](go.mod) for dependencies and the [gateway design](https://github.com/tbhb-dev/wiki/tree/main/designs/event-gateway) for architecture.
 The service is pre-alpha.
 
+## Run a tagged version
+
+A release workflow tags each merge to main that changes the gateway as `factory/event-gateway/vX.Y.Z`. Only that workflow creates these tags.
+Run a tagged client with `go run github.com/tbhb-dev/tbhbdev/factory/event-gateway/cmd/event-gateway@v0.1.0`.
+Renovate updates this pin.
+
 ## Container and deployment
 
 CI builds the image for Linux amd64 and arm64 and checks the image's entrypoint and data directory permissions.

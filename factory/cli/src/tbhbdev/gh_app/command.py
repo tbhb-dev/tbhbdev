@@ -48,16 +48,17 @@ from tbhbdev.gh_app.runtime import (
     Reader,
 )
 from tbhbdev.gh_app.state import (
+    ALL_REPOS_DIR,
     EXPIRES_FILE,
     HOSTS_FILE,
+    SLUG_FILE,
     cooldown_message,
     cooldown_path,
     cooldown_until,
     make_dir,
-    out_dir,
     read_text,
+    render_hosts,
     reusable,
-    store_token,
     write_file,
 )
 
@@ -107,7 +108,16 @@ def request_token(env: Env, args: Args, jwt: str) -> Minted:
 
 
 def mint(args: Args, env: Env) -> int:
-    out = out_dir(env.state, args)
+    owner, name = split_repo(args.repo)
+    # A narrowed token has its own directory: `+` can't appear in a repository name.
+    narrowed = "".join(f"+{n.replace('_', '-')}-{v}" for n, v in args.permissions)
+    out = (
+        env.state
+        / args.vault
+        / args.app
+        / owner
+        / ((ALL_REPOS_DIR if args.all_repos else name) + narrowed)
+    )
     now = env.now()
     # Reuse calls neither GitHub nor the vault, so a cooldown doesn't stop it.
     if (
@@ -129,7 +139,13 @@ def mint(args: Args, env: Env) -> int:
             "signed a JWT and made no request\n"
         )
         return 0
-    store_token(args, out, request_token(env, args, jwt))
+    minted = request_token(env, args, jwt)
+    make_dir(out)
+    write_file(out / HOSTS_FILE, render_hosts(args.app, minted.token))
+    write_file(out / SLUG_FILE, f"{args.app}\n")
+    # Last, so that no reader sees a new expiry beside an old token.
+    expires = 0 if args.fresh else minted.expires_at
+    write_file(out / EXPIRES_FILE, f"{expires}\n")
     sys.stdout.write(f"{out}\n")
     return 0
 

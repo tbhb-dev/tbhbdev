@@ -20,7 +20,7 @@ dependencies = [
   "onepasswordconnectsdk==2.1.1",
   "psycopg[binary]==3.3.9",
   "pyyaml==6.0.4",
-  "tomlkit==0.15.2",
+  "tomlkit==0.15.3",
 ]
 
 [tool.uv]
@@ -29,4 +29,4 @@ dependencies = [
 exclude-newer = "5 days"
 package = false
 # The uv that runtime/private/versions.bzl pins; Renovate moves both.
-required-version = "==0.13.9"
+required-version = "==0.13.10"

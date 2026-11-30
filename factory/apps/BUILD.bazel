@@ -1,0 +1,95 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+load(
+    "@tbhb_rules_swift//:defs.bzl",
+    "tbhb_ios_application",
+    "tbhb_ios_unit_test",
+    "tbhb_macos_application",
+    "tbhb_macos_unit_test",
+    "tbhb_swift_library",
+    "tbhb_swiftlint_test",
+)
+
+package(default_visibility = ["//factory:__subpackages__"])
+
+repo_files(visibility = ["//factory:__pkg__"])
+
+# Xcode exists only on macOS, so every target here is incompatible elsewhere.
+# `bazel test --build_tests_only //...` on Linux skips the tests, and a macOS
+# runner runs them. No target uses signing, provisioning or certificates.
+MACOS = ["@platforms//os:macos"]
+
+# Target-determinator analyzes every dependency of the candidate tests on
+# Linux, where the Apple toolchains don't resolve, so nothing here is picked
+# up by a wildcard: name the targets, as the README shows.
+MANUAL = ["manual"]
+
+# The shared library, iOS app, and iOS test (including its library and runner)
+# accept macOS and iOS because the iOS rules transition to iOS.
+APPLE_OS = select({
+    "@platforms//os:ios": [],
+    "@platforms//os:macos": [],
+    "//conditions:default": ["@platforms//:incompatible"],
+})
+
+# The code that both apps share.
+tbhb_swift_library(
+    name = "DashboardKit",
+    srcs = ["Sources/DashboardKit/DashboardKit.swift"],
+    tags = MANUAL,
+    target_compatible_with = APPLE_OS,
+    visibility = ["//visibility:private"],
+)
+
+# iOS: the simulator only.
+tbhb_ios_application(
+    name = "ios_app",
+    srcs = ["iOS/DashboardApp.swift"],
+    bundle_id = "dev.tbhb.dashboard.ios",
+    infoplists = ["iOS/Info.plist"],
+    module_name = "DashboardIOSApp",
+    tags = MANUAL,
+    target_compatible_with = APPLE_OS,
+    deps = [":DashboardKit"],
+)
+
+# The default runner picks a simulator runtime that supports the device.
+tbhb_ios_unit_test(
+    name = "ios_app_test",
+    srcs = ["iOS/Tests/DashboardAppTests.swift"],
+    module_name = "DashboardIOSAppTests",
+    tags = MANUAL,
+    target_compatible_with = APPLE_OS,
+    test_host = ":ios_app",
+    deps = [":DashboardKit"],
+)
+
+# macOS.
+tbhb_macos_application(
+    name = "macos_app",
+    srcs = ["macOS/DashboardApp.swift"],
+    bundle_id = "dev.tbhb.dashboard.macos",
+    infoplists = ["macOS/Info.plist"],
+    module_name = "DashboardMacApp",
+    tags = MANUAL,
+    target_compatible_with = MACOS,
+    deps = [":DashboardKit"],
+)
+
+tbhb_macos_unit_test(
+    name = "macos_app_test",
+    srcs = ["macOS/Tests/DashboardAppTests.swift"],
+    module_name = "DashboardMacAppTests",
+    tags = MANUAL,
+    target_compatible_with = MACOS,
+    test_host = ":macos_app",
+    deps = [":DashboardKit"],
+)
+
+tbhb_swiftlint_test(
+    name = "swiftlint_test",
+    srcs = glob(["**/*.swift"]),
+    target_compatible_with = MACOS,
+)

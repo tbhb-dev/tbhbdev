@@ -1,0 +1,22 @@
+---
+- name: Prepare
+  hosts: all
+  become: true
+  tasks:
+    - name: Create the agent account
+      ansible.builtin.user:
+        name: agent
+        create_home: false
+
+    - name: Create the private agent directories
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: agent
+        group: agent
+        mode: "0700"
+      loop:
+        - /home/agent
+        - /home/agent/.local
+        - /home/agent/.local/state
+        - /home/agent/.local/state/tbhbdev

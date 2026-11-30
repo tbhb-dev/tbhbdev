@@ -7,6 +7,7 @@
       - codex_cli_account not in ['root', 'tony']
       - codex_cli_version is match('^[0-9]+[.][0-9]+[.][0-9]+$')
       - codex_cli_platform in codex_cli_sha256
+      - codex_cli_platform in codex_cli_host_sha256
     fail_msg: >-
       codex_cli_account must be the agent account, never root or tony, and the version a plain x.y.z;
       the host must be Apple silicon macOS or Linux on x86_64 or aarch64
@@ -87,6 +88,48 @@
       when: >-
         not (ansible_check_mode and (codex_cli_version_dir is changed or
         codex_cli_archive is changed or codex_cli_unpacked is changed))
+
+    - name: Download the code-mode host archive
+      ansible.builtin.get_url:
+        url: >-
+          https://github.com/openai/codex/releases/download/rust-v{{ codex_cli_version }}/codex-code-mode-host-{{
+          codex_cli_platform }}.tar.gz
+        dest: "{{ codex_cli_dir }}/codex-code-mode-host-{{ codex_cli_platform }}.tar.gz"
+        checksum: sha256:{{ codex_cli_host_sha256[codex_cli_platform] }}
+        mode: "0644"
+      register: codex_cli_host_archive
+      when: not (ansible_check_mode and codex_cli_version_dir is changed)
+
+    - name: Unpack the code-mode host
+      ansible.builtin.command:
+        argv:
+          - tar
+          - -xzf
+          - "{{ codex_cli_dir }}/codex-code-mode-host-{{ codex_cli_platform }}.tar.gz"
+          - -C
+          - "{{ codex_cli_dir }}"
+        creates: "{{ codex_cli_host_binary }}"
+      register: codex_cli_host_unpacked
+      when: not (ansible_check_mode and (codex_cli_version_dir is changed or codex_cli_host_archive is changed))
+
+    - name: Make the code-mode host executable
+      ansible.builtin.file:
+        path: "{{ codex_cli_host_binary }}"
+        mode: "0755"
+      when: >-
+        not (ansible_check_mode and (codex_cli_version_dir is changed or
+        codex_cli_host_archive is changed or codex_cli_host_unpacked is changed))
+
+    # Codex looks for the unsuffixed name beside its running executable.
+    # Replace a hand-placed regular file with a relative link to the same
+    # executable from the pinned, hash-checked release archive.
+    # Force also allows check mode to predict the link before unpacking.
+    - name: Link the code-mode host under the name Codex looks for
+      ansible.builtin.file:
+        src: "codex-code-mode-host-{{ codex_cli_platform }}"
+        dest: "{{ codex_cli_host_link }}"
+        state: link
+        force: true
 
     - name: Check the version
       ansible.builtin.command:

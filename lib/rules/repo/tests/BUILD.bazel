@@ -15,6 +15,7 @@ repo_layout_test_suite(name = "repo_layout_tests")
 pytest_test(
     name = "manifest_test",
     srcs = [
+        "//:.github/actions/ci-conclusion/action.yml",
         "//:pyproject.toml",
         "//repo/baseline:repo_files",
     ],
@@ -154,6 +155,25 @@ sh_test(
     srcs = ["cpu_quota_test.sh"],
     data = ["@@//:.github/actions/setup-bazel-ci/cpu_quota.sh"],
     env = {"SCRIPT_RLOCATIONPATH": "$(rlocationpath @@//:.github/actions/setup-bazel-ci/cpu_quota.sh)"},
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+)
+
+# The root .bazelrc imports the generated preset, so --config=ci sets the
+# flags CI relies on.
+sh_test(
+    name = "root_bazelrc_ci_test",
+    srcs = ["root_bazelrc_ci_test.sh"],
+    data = [
+        "//:preset.bazelrc",
+        "@@//:.bazelrc",
+    ],
+    env = {
+        "BAZELRC_RLOCATIONPATH": "$(rlocationpath @@//:.bazelrc)",
+        "PRESET_RLOCATIONPATH": "$(rlocationpath //:preset.bazelrc)",
+    },
     target_compatible_with = select({
         "@platforms//os:windows": ["@platforms//:incompatible"],
         "//conditions:default": [],
@@ -331,6 +351,7 @@ sh_test(
     args = [
         REPO_RUNFILES_PREFIX + "BUILD.bazel",
         "--git=$(rlocationpath @tbhb_rules_git//:git)",
+        "--advisory",
     ],
     data = [
         "//:BUILD.bazel",

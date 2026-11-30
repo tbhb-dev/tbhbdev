@@ -1,7 +1,5 @@
 """Exercise coordinator host selection and admission against fake tools."""
 
-from __future__ import annotations
-
 import dataclasses
 import json
 from typing import TYPE_CHECKING
@@ -14,13 +12,13 @@ from agent_example import LINUX, MARKER, settings
 from driver_scenarios import set_clock
 
 from tbhbdev import telemetry, version
-from tbhbdev.alpha import version_check
 from tbhbdev.alpha.agent import admission, transport
 from tbhbdev.alpha.agent import settings as agent_settings
 from tbhbdev.alpha.agent.decisions import limits, remote_host
 from tbhbdev.alpha.agent.driver import hosts, metadata
 from tbhbdev.alpha.agent.launch import launcher
 from tbhbdev.alpha.agent.model import Host, Invalid, Profile, Settings
+from tbhbdev.install import version_check
 
 if TYPE_CHECKING:
     from pathlib import Path

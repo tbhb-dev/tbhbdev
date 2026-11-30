@@ -10,14 +10,6 @@ argument_specs:
         type: str
         default: 50G
         description: Maximum size of the shared Bazel disk cache before garbage collection.
-      agent_account_bazel_disk_cache_max_age:
-        type: str
-        default: 7d
-        description: Maximum age of unused entries in the shared Bazel disk cache.
-      agent_account_bazel_resource_fraction:
-        type: str
-        default: '.25'
-        description: Fraction of host CPU and memory Bazel may use and of host CPUs allowed as concurrent jobs.
       agent_account_bazel_memory_mb:
         type: str
         default: ''
@@ -77,6 +69,18 @@ argument_specs:
           Claude token profiles, profile name to a 1Password reference of the form vault/item/field.
           Each becomes an [agent.claude.profiles.<name>] table with a token key. The references are not secrets.
           Rendered only when agent_account_tbhbdev_config is not empty.
+      agent_account_bazel_gate_command:
+        type: str
+        default: bazelisk run //:preflight
+        description: >-
+          The command a repo hook runs to call the Bazel gate. The role declares it and renders
+          no file from it.
+      agent_account_bazel_gate_busy_exit_code:
+        type: int
+        default: 75
+        description: >-
+          The exit code the gate returns when another gate run already holds the checkout
+          (EX_TEMPFAIL). A hook treats it as "try again later", not as a failure.
       agent_account_launch_controller:
         type: bool
         default: false

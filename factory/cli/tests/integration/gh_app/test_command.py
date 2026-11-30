@@ -251,6 +251,33 @@ def test_dry_run_still_validates_the_key(
     )
 
 
+def test_the_cache_path_layout(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path, rsa: Key
+) -> None:
+    store = app_store(rsa.pem, vault="v")
+    env = env_for(tmp_path, store, Github())
+    assert run(capsys, env, "bot", REPO, "--vault", "v") == (
+        0,
+        f"{out_path(tmp_path, 'widget', vault='v')}\n",
+        "",
+    )
+    narrowed = run(
+        capsys,
+        env_for(tmp_path, app_store(rsa.pem), Github()),
+        "bot",
+        REPO,
+        "--permissions",
+        "contents:read,pull_requests:write",
+    )
+    assert narrowed == (
+        0,
+        f"{out_path(tmp_path, 'widget+contents-read+pull-requests-write')}\n",
+        "",
+    )
+    # GitHub can't name a repository `+all`, so it never shares a directory.
+    assert not gh_app_args.REPO_PATTERN.fullmatch("o/+all")
+
+
 @pytest.mark.parametrize(
     "module",
     [

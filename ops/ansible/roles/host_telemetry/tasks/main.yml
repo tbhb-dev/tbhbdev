@@ -122,6 +122,9 @@
   when: not host_telemetry_repo_pending
   notify: Restart Alloy
 
+- name: Configure the run log ACLs
+  ansible.builtin.include_tasks: run-log-acl.yml
+
 # The package's default arguments leave usage reporting on. The queue's
 # otelcol.storage.file is public-preview, which Alloy refuses to load
 # below that stability level.

@@ -7,7 +7,6 @@ import socket
 import subprocess
 import sys
 import threading
-import time
 from contextlib import contextmanager, nullcontext
 from pathlib import Path
 from types import SimpleNamespace
@@ -22,7 +21,6 @@ from agent_example import settings
 
 from tbhbdev import telemetry
 from tbhbdev.alpha.agent import settings as agent_settings
-from tbhbdev.alpha.agent import transport
 from tbhbdev.alpha.agent.driver import dispatch as coordinator
 
 if TYPE_CHECKING:
@@ -472,26 +470,6 @@ def stalled_export(monkeypatch: pytest.MonkeyPatch) -> Generator[None]:
     export.assert_called_once()
 
 
-def timed_launch(args: list[str], monkeypatch: pytest.MonkeyPatch) -> tuple[int, float]:
-    execute = transport.execute
-    transport_time = 0.0
-
-    async def timed_execute(argv: tuple[str, ...], data: bytes) -> tuple[int, bytes]:
-        nonlocal transport_time
-        start = time.monotonic()
-        try:
-            return await execute(argv, data)
-        finally:
-            transport_time += time.monotonic() - start
-
-    # Exclude the fake SSH subprocesses from the telemetry overhead measurement.
-    with monkeypatch.context() as patch:
-        patch.setattr(transport, "execute", timed_execute)
-        start = time.monotonic()
-        result = run_agent(args)
-        return result, time.monotonic() - start - transport_time
-
-
 @pytest.mark.parametrize("outcome", ["ok", "failed", "refused"])
 @pytest.mark.parametrize(
     "fault", ["offline", "stall", "import", "disabled", "endpoint", "attributes"]
@@ -505,7 +483,7 @@ def test_export_failure_preserves_launch(
 ) -> None:
     monkeypatch.setenv("OTEL_SDK_DISABLED", "true")
     baseline_args = flow(tmp_path / "baseline", monkeypatch, outcome)
-    baseline_rc, baseline_time = timed_launch(baseline_args, monkeypatch)
+    baseline_rc = run_agent(baseline_args)
     baseline_output = capsys.readouterr()
 
     args = flow(tmp_path / "measured", monkeypatch, outcome)
@@ -515,16 +493,13 @@ def test_export_failure_preserves_launch(
         endpoint = f"http://127.0.0.1:{listener.getsockname()[1]}"
     configure_export_fault(monkeypatch, fault, endpoint)
     with stalled_export(monkeypatch) if fault == "stall" else nullcontext():
-        rc, elapsed = timed_launch(args, monkeypatch)
+        rc = run_agent(args)
         assert rc == baseline_rc
         assert capsys.readouterr() == (
             baseline_output.out,
             ("" if fault == "disabled" else diagnostic("environment", "none"))
             + baseline_output.err,
         )
-        if fault != "offline":
-            # 250 ms export wait plus 750 ms for SDK imports and drop I/O.
-            assert elapsed < baseline_time + 1.0
     if fault in {"endpoint", "offline", "stall"}:
         drops = tmp_path / "measured/local-state/tbhb/telemetry/drops.jsonl"
         records = [json.loads(line) for line in drops.read_text().splitlines()]

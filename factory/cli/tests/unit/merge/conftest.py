@@ -17,9 +17,10 @@ from fake_tool import (
     write_private_config,
     write_test_hooks,
 )
+from unit.merge.examples import SECTIONS
 from unit.merge.fake_github import COG, GH, GITLEAKS, Tools, amend, queue_data
 
-from tbhbdev.alpha import tool_pins
+from tbhbdev.pinned_tools import pins as tool_pins
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -67,7 +68,7 @@ def tools(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Tools:
 
 @pytest.fixture
 def queued_tools(tools: Tools) -> Tools:
-    tools.view(title="fix: tidy", body="A plain body.\n", baseRefName="release/One")
+    tools.view(title="fix: tidy", body=SECTIONS, baseRefName="release/One")
     amend(
         tools,
         rules_out='[[{"type":"pull_request"}],'

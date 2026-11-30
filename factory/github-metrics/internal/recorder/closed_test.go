@@ -4,6 +4,7 @@
 package recorder_test
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 	"slices"
@@ -15,6 +16,7 @@ import (
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 
 	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/recorder"
+	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/store"
 )
 
 const (
@@ -36,8 +38,11 @@ type fakeLedger struct {
 	floor    time.Time
 	floorErr error
 	claimErr error
+	putErr   error
 	onClaim  func()
 	claimed  map[string]bool
+	owners   map[string]uint64
+	prs      map[string]store.ReviewPR
 	claims   []string
 }
 
@@ -45,6 +50,7 @@ func newLedger(adjust func(*fakeLedger)) *fakeLedger {
 	var ledger fakeLedger
 
 	ledger.created, ledger.claimed = storeCreated(), map[string]bool{}
+	ledger.owners, ledger.prs = map[string]uint64{}, map[string]store.ReviewPR{}
 	ledger.floor = clockNow().Add(-3 * time.Hour)
 
 	if adjust != nil {
@@ -76,6 +82,21 @@ func (f *fakeLedger) ClaimMilestone(key string) (bool, error) {
 	f.claimed[key] = true
 
 	return true, nil
+}
+
+// ClaimMilestoneFor claims a key for a queue entry, and wins it again for the
+// same entry.
+func (f *fakeLedger) ClaimMilestoneFor(key string, owner uint64) (bool, error) {
+	if f.claimed[key] && f.owners[key] == owner {
+		return true, nil
+	}
+
+	claimed, err := f.ClaimMilestone(key)
+	if claimed {
+		f.owners[key] = owner
+	}
+
+	return claimed, err
 }
 
 // closedPR is merged an hour before the fake clock, after an hour open.
@@ -530,4 +551,54 @@ func TestNewWithoutLedger(t *testing.T) {
 	if !errors.Is(err, recorder.ErrNoLedger) {
 		t.Fatalf("New error = %v, want %v", err, recorder.ErrNoLedger)
 	}
+}
+
+// claimOwner is the queue entry that records first in the claim tests.
+const claimOwner = 7
+
+// runClaimCases records twice, first for entry claimOwner and then for the
+// entry of each case, and passes the contexts and the number of wins to check.
+func runClaimCases(t *testing.T, check func(t *testing.T, contexts []context.Context, wins int)) {
+	t.Helper()
+
+	for _, test := range []struct {
+		name  string
+		owner uint64
+		wins  int
+	}{
+		{"same entry", claimOwner, 2}, {"other entry", claimOwner + 1, 1}, {"no entry", 0, 1},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			second := t.Context()
+			if test.owner != 0 {
+				second = store.WithOwner(second, test.owner)
+			}
+
+			check(t, []context.Context{store.WithOwner(t.Context(), claimOwner), second}, test.wins)
+		})
+	}
+}
+
+func TestClosedClaimTiedToQueueEntry(t *testing.T) {
+	t.Parallel()
+
+	runClaimCases(t, func(t *testing.T, contexts []context.Context, wins int) {
+		t.Helper()
+
+		consumer, reader := newRecorderWith(t, newLedger(nil))
+
+		for _, ctx := range contexts {
+			_, err := consumer.RecordClosed(ctx, closedPR(nil))
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		merges, _ := observations(t, reader)
+		if merges != int64(wins) {
+			t.Fatalf("merges = %d, want %d", merges, wins)
+		}
+	})
 }

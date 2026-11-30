@@ -2,6 +2,7 @@
 
 import json
 import time
+from contextlib import suppress
 from typing import TYPE_CHECKING
 
 import httpx2
@@ -9,6 +10,9 @@ import httpx2
 from tbhbdev.alpha.agent import runfiles
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+    from pathlib import Path
+
     from tbhbdev.alpha.agent.run_host.state import Run
 
 _SERVICE_NAME = "tbhbdev-run-host"
@@ -28,7 +32,7 @@ def _sanitize(entry: dict[str, object]) -> dict[str, object]:
     return exported
 
 
-def _payload(run: Run, entry: dict[str, object]) -> bytes:
+def _payload(resource: Mapping[str, str], entry: dict[str, object]) -> bytes:
     exit_code = entry.get("exit_code")
     kind = "start" if exit_code is None else "end"
     attributes = [_string_attr("tbhb.record", kind)]
@@ -43,9 +47,7 @@ def _payload(run: Run, entry: dict[str, object]) -> bytes:
                 "resource": {
                     "attributes": [
                         _string_attr("service.name", _SERVICE_NAME),
-                        _string_attr("host.name", run.host.name),
-                        _string_attr("tbhb.account", run.request.account),
-                        _string_attr("tbhb.run.id", run.files.name),
+                        *(_string_attr(k, v) for k, v in resource.items()),
                     ]
                 },
                 "scopeLogs": [
@@ -66,6 +68,16 @@ def _payload(run: Run, entry: dict[str, object]) -> bytes:
     return json.dumps(body).encode()
 
 
+def _send(endpoint: str, resource: Mapping[str, str], entry: dict[str, object]) -> None:
+    response = httpx2.post(
+        f"{endpoint.removesuffix('/')}/v1/logs",
+        content=_payload(resource, entry),
+        headers={"Content-Type": "application/json"},
+        timeout=_SEND_TIMEOUT_SECONDS,
+    )
+    response.raise_for_status()
+
+
 def append(run: Run, entry: dict[str, object]) -> None:
     """Append ENTRY to the run index and export a redacted copy if configured."""
     entry = runfiles.canonical_record(entry)
@@ -73,13 +85,30 @@ def append(run: Run, entry: dict[str, object]) -> None:
     endpoint = run.settings.otel_endpoint
     if endpoint is None:
         return
+    resource = {
+        "host.name": run.host.name,
+        "tbhb.account": run.request.account,
+        "tbhb.run.id": run.files.name,
+    }
     try:
-        response = httpx2.post(
-            f"{endpoint.removesuffix('/')}/v1/logs",
-            content=_payload(run, entry),
-            headers={"Content-Type": "application/json"},
-            timeout=_SEND_TIMEOUT_SECONDS,
-        )
-        response.raise_for_status()
+        _send(endpoint, resource, entry)
     except httpx2.HTTPError, OSError:
         run.files.write("log", _EXPORT_FAILURE_LOG)
+
+
+def append_ended(root: Path, endpoint: str | None, entry: dict[str, object]) -> None:
+    """Append ENTRY to the index in ROOT and export it to ENDPOINT, if set.
+
+    The sweep has no run, so the entry's own host, account, and run name stand in.
+    A failed send is dropped: the entry is already in the local index.
+    """
+    runfiles.append(root, entry)
+    if endpoint is None:
+        return
+    resource = {
+        "host.name": str(entry["host"]),
+        "tbhb.account": str(entry["account"]),
+        "tbhb.run.id": str(entry["run"]),
+    }
+    with suppress(httpx2.HTTPError, OSError):
+        _send(endpoint, resource, entry)

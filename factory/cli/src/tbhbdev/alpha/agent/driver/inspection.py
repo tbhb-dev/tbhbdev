@@ -6,20 +6,20 @@ from typing import TYPE_CHECKING
 from tbhbdev.alpha.agent import transport
 from tbhbdev.alpha.agent.decisions import remote_inspection, remote_run
 from tbhbdev.alpha.agent.model import Invalid, Profile
-from tbhbdev.alpha.terminal import terminal_text
+from tbhbdev.guard.terminal import terminal_text
 
 if TYPE_CHECKING:
     from tbhbdev.alpha.agent.driver.decisions.metadata import Run
     from tbhbdev.alpha.agent.model import Settings
 
 
-def export_patch(settings: Settings, run: Run) -> int:
+def export_patch(run: Run) -> int:
     if run.request.profile is not Profile.BUILD:
         message = "diff --patch requires a finished build run"
         raise Invalid(message)
     script = remote_inspection.export_patch(run.request.repo, run.name)
     output = transport.call_bytes(
-        settings, run.host, ("/bin/sh", "-c", script), transport.Stdin(run.owner)
+        run.host, ("/bin/sh", "-c", script), transport.Stdin(run.owner)
     )
     sys.stdout.buffer.write(output)
     return 0

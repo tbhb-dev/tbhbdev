@@ -55,9 +55,7 @@ def _run_mise(args: list[str], top: Path, timeout: int) -> tuple[str, str]:
     return "", f"mise {args[1]} exited {result.returncode}: {detail}"
 
 
-def _install_with_mise(
-    name: str, spec: str, top: Path, home: Path, shims: Path
-) -> tuple[str, str]:
+def _find_mise(home: Path) -> str | None:
     search = (
         *os.get_exec_path(),
         str(home / ".local/bin"),
@@ -65,9 +63,23 @@ def _install_with_mise(
         "/usr/local/bin",
     )
     mise = shutil.which("mise", path=os.pathsep.join(search))
+    return None if mise is None else str(Path(mise).absolute())
+
+
+def install_pins(top: Path, home: Path) -> str:
+    """Run `mise install` in a checkout; return why it failed, or an empty string."""
+    mise = _find_mise(home)
+    if mise is None:
+        return "mise not found"
+    return _run_mise([mise, "install"], top, 600)[1]
+
+
+def _install_with_mise(
+    name: str, spec: str, top: Path, home: Path, shims: Path
+) -> tuple[str, str]:
+    mise = _find_mise(home)
     if mise is None:
         return "", "mise not found"
-    mise = str(Path(mise).absolute())
     _, reason = _run_mise([mise, "install", spec], top, 600)
     if reason:
         return "", reason

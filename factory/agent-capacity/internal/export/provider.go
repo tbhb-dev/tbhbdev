@@ -18,20 +18,17 @@ import (
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 )
 
-// ErrProtocol rejects protocols outside the SDK's OpenTelemetry Protocol (OTLP) metric transports.
-var ErrProtocol = errors.New("unsupported OTLP metrics protocol")
+// ErrProtocol rejects protocols outside the SDK's OpenTelemetry Protocol (OTLP) transports.
+var ErrProtocol = errors.New("unsupported OTLP protocol")
 
 // NewProvider uses only standard OpenTelemetry environment configuration.
 // Selecting the two metric exporters directly avoids the `autoexport` trace, log,
 // stdout and Prometheus dependencies. Exporters handle endpoints and headers.
 // PeriodicReader handles OTEL_METRIC_EXPORT_INTERVAL and its timeout.
 func NewProvider(ctx context.Context) (*sdkmetric.MeterProvider, error) {
-	res, err := resource.New(ctx,
-		resource.WithAttributes(attribute.String("service.name", "agent-capacity")),
-		resource.WithFromEnv(),
-	)
+	res, err := newResource(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("create resource: %w", err)
+		return nil, err
 	}
 
 	exporter, err := newExporter(ctx)
@@ -43,6 +40,18 @@ func NewProvider(ctx context.Context) (*sdkmetric.MeterProvider, error) {
 		sdkmetric.WithResource(res),
 		sdkmetric.WithReader(sdkmetric.NewPeriodicReader(NonemptyExporter{Exporter: exporter})),
 	), nil
+}
+
+func newResource(ctx context.Context) (*resource.Resource, error) {
+	res, err := resource.New(ctx,
+		resource.WithAttributes(attribute.String("service.name", "agent-capacity")),
+		resource.WithFromEnv(),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("create resource: %w", err)
+	}
+
+	return res, nil
 }
 
 // NonemptyExporter suppresses export requests when there are no metric points.

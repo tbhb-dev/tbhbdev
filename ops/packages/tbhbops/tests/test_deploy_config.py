@@ -120,6 +120,25 @@ def test_retained_limit_default_and_override() -> None:
         config.service(model, "o11y")
 
 
+def test_retained_limit_ceiling() -> None:
+    model = document()
+    model["max_retained_mib"] = config.MAX_RETAINED_MIB
+    assert config.service(model, "o11y").max_retained_mib == config.MAX_RETAINED_MIB
+    model["max_retained_mib"] = config.MAX_RETAINED_MIB + 1
+    with pytest.raises(RefusalError, match=r"^retained limit above ceiling$"):
+        config.service(model, "o11y")
+
+
+@pytest.mark.parametrize("value", [-1, 1.5, "512", True, None])
+def test_retained_limit_rejects_negative_and_non_integer(value: Json) -> None:
+    model = document()
+    model["max_retained_mib"] = value
+    with pytest.raises(
+        RefusalError, match=r"^(expected integer|integer below minimum)$"
+    ):
+        config.service(model, "o11y")
+
+
 @pytest.mark.parametrize("value", ["", "Mixed text", "é"])
 def test_text_preserves_string(value: str) -> None:
     assert config.text(value) == value
@@ -182,13 +201,23 @@ def test_secret_reference_splits_vault_item_and_field() -> None:
 @pytest.mark.parametrize(
     "reference",
     [
+        "plain",
         "vault/item/field",
+        "http://vault/item/field",
+        "OP://vault/item/field",
+        "op:/vault/item/field",
         "op:\x2fitem/field",
+        "op:\x2f/vault/item",
+        "op:\x2f/vault/item/",
+        "op:\x2f/vault/item/field/extra",
+        "op:\x2f/vault/item/section/field/extra",
         "op:\x2fvault/item/field/extra",
         "op:\x2fvault//field",
+        "op:\x2f/vault//field",
+        "op:\x2f//item/field",
     ],
 )
-def test_secret_reference_refuses_other_shapes(reference: str) -> None:
+def test_secret_reference_refuses_other_spellings(reference: str) -> None:
     with pytest.raises(RefusalError, match=r"^secret reference$"):
         config.secret_reference(reference)
 
@@ -312,29 +341,6 @@ def test_service_refuses(key: str, value: Json, reason: str) -> None:
     assert str(caught.value) == reason
 
 
-def test_secret_reference_parses_vault_item_field() -> None:
-    assert config.secret_reference("op:\x2f/vault/item/field") == (
-        "vault",
-        "item",
-        "field",
-    )
-
-
-@pytest.mark.parametrize(
-    "reference",
-    [
-        "plain",
-        "http://vault/item/field",
-        "op:\x2f/vault/item",
-        "op:\x2f/vault/item/field/extra",
-        "op:\x2f//item/field",
-    ],
-)
-def test_secret_reference_refuses_other_spellings(reference: str) -> None:
-    with pytest.raises(RefusalError, match=r"^secret reference$"):
-        config.secret_reference(reference)
-
-
 @pytest.mark.parametrize(
     ("key", "value", "reason"),
     [
@@ -426,38 +432,11 @@ def test_service_requires_every_mandatory_key(key: str) -> None:
         config.service(model, "o11y")
 
 
-@pytest.mark.parametrize(
-    "reference",
-    [
-        "op:\x2f/vault/item",
-        "OP://vault/item/field",
-        "op:/vault/item/field",
-        "op:\x2f/vault/item/field/extra",
-        "op:\x2f/vault/item/section/field/extra",
-        "op:\x2f/vault//field",
-        "op:\x2f//item/field",
-        "op:\x2f/vault/item/",
-    ],
-)
-def test_secret_reference_prefix_and_components(reference: str) -> None:
+def test_secret_refuses_a_bad_reference() -> None:
     row = config.rows(document()["secrets"])[0]
-    row["op"] = reference
+    row["op"] = "plain"
     with pytest.raises(RefusalError, match=r"^secret reference$"):
         config.secret(row, Path("/srv/o11y"))
-
-
-def test_secret_reference_parts() -> None:
-    assert config.secret_reference("op:\x2f/vault/item/field") == (
-        "vault",
-        "item",
-        "field",
-    )
-
-
-@pytest.mark.parametrize("reference", ["plain", "op:\x2f/vault/item"])
-def test_reference_refuses(reference: str) -> None:
-    with pytest.raises(RefusalError, match=r"^secret reference$"):
-        config.secret_reference(reference)
 
 
 @pytest.mark.parametrize(

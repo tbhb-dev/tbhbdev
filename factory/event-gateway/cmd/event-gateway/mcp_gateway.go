@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"os"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -26,27 +27,69 @@ import (
 const (
 	gatewayURLEnv        = "EVENT_GATEWAY_URL"
 	gatewayTokenEnv      = "EVENT_GATEWAY_TOKEN"
+	gatewayTokenFileEnv  = "EVENT_GATEWAY_TOKEN_FILE"
 	gatewayRetryMin      = time.Second
 	gatewayRetryMax      = 30 * time.Second
 	gatewayRetryFactor   = 2
 	gatewayDeliveryLimit = 1000
+	gatewayNoURL         = "EVENT_GATEWAY_URL is not set."
+	gatewayNoToken       = "Neither EVENT_GATEWAY_TOKEN nor EVENT_GATEWAY_TOKEN_FILE is set."
+	gatewayUnreadable    = "EVENT_GATEWAY_TOKEN_FILE cannot be read or is empty."
+	gatewayRotateReason  = "Waiting for a replacement token in EVENT_GATEWAY_TOKEN_FILE."
+	gatewayRetryReason   = "Gateway token was rejected. Retrying with EVENT_GATEWAY_TOKEN_FILE."
 )
 
 var (
-	errGatewayToken  = errors.New("gateway token rejected")
-	errGatewayHello  = errors.New("invalid gateway hello subscription")
-	errGatewayRedial = errors.New("gateway subscriptions changed")
+	errGatewayToken        = errors.New("gateway token rejected")
+	errGatewayUnauthorized = errors.New("gateway handshake unauthorized")
+	errGatewayHello        = errors.New("invalid gateway hello subscription")
+	errGatewayRedial       = errors.New("gateway subscriptions changed")
 )
+
+// gatewayCredentials holds the token variable, which wins, and the token file path.
+type gatewayCredentials struct {
+	token, file string
+}
+
+type gatewayRejection struct {
+	token   string
+	revoked bool
+}
+
+// read returns the token, or the reason there is none. The reason never carries the token.
+func (c gatewayCredentials) read() (string, string) {
+	if c.token != "" {
+		return c.token, ""
+	}
+
+	if c.file == "" {
+		return "", gatewayNoToken
+	}
+
+	data, err := os.ReadFile(c.file)
+	token := strings.TrimSpace(string(data))
+
+	if err != nil || token == "" {
+		return "", gatewayUnreadable
+	}
+
+	return token, ""
+}
 
 func startMCPGateway(
 	ctx context.Context, subscriptions *mcpSubscriptions, notifier *notifyingTransport, logger *slog.Logger,
 ) (*mcpGateway, func(context.Context, *mcp.InitializedRequest), func()) {
-	endpoint, token := os.Getenv(gatewayURLEnv), os.Getenv(gatewayTokenEnv)
-	if endpoint == "" || token == "" {
-		return nil, nil, func() {}
+	endpoint := os.Getenv(gatewayURLEnv)
+	credentials := gatewayCredentials{token: os.Getenv(gatewayTokenEnv), file: os.Getenv(gatewayTokenFileEnv)}
+	_, missing := credentials.read()
+
+	if endpoint == "" {
+		missing = gatewayNoURL
 	}
 
 	gateway := new(mcpGateway)
+	gateway.notConfigured, gateway.reason = missing != "", missing
+
 	ctx, cancel := context.WithCancel(ctx)
 
 	var worker sync.WaitGroup
@@ -59,7 +102,22 @@ func startMCPGateway(
 
 					return deliveryErr == nil
 				}
-				err := runMCPGateway(ctx, logger, endpoint, token, subscriptions, gateway, notify, waitGatewayRetry)
+				if missing != "" {
+					notify(gatewayNotConfigured(missing).channelEvent())
+
+					return
+				}
+
+				err := runMCPGateway(
+					ctx,
+					logger,
+					endpoint,
+					credentials,
+					subscriptions,
+					gateway,
+					notify,
+					waitGatewayRetry,
+				)
 				logger.DebugContext(ctx, "gateway client stopped", "failed", err != nil)
 			})
 		}, func() {
@@ -73,7 +131,8 @@ func startMCPGateway(
 func runMCPGateway(
 	ctx context.Context,
 	logger *slog.Logger,
-	endpoint, token string,
+	endpoint string,
+	credentials gatewayCredentials,
 	subscriptions *mcpSubscriptions,
 	gateway *mcpGateway,
 	notify func(channelEvent) bool,
@@ -82,7 +141,6 @@ func runMCPGateway(
 	warnInsecureGateway(ctx, logger, endpoint)
 
 	options := new(websocket.DialOptions)
-	options.HTTPHeader = http.Header{"Authorization": {"Bearer " + token}}
 	options.Subprotocols = []string{sessionProtocol}
 	//nolint:exhaustruct_v5 // Keep the default transport and reject redirects.
 	options.HTTPClient = &http.Client{
@@ -104,8 +162,15 @@ func runMCPGateway(
 		}
 	}
 
+	var rejection gatewayRejection
+
 	for ctx.Err() == nil {
-		err := runGatewayConnection(ctx, logger, endpoint, options, subscriptions, receive)
+		previous := rejection
+
+		var err error
+
+		rejection, err = connectGateway(ctx, logger, endpoint, credentials, rejection, options,
+			subscriptions, gateway, receive)
 
 		select {
 		case <-ctx.Done():
@@ -113,11 +178,15 @@ func runMCPGateway(
 		default:
 		}
 
-		switch {
-		case errors.Is(err, errGatewayToken):
-			gateway.onDisconnected()
+		rejected := errors.Is(err, errGatewayToken) || errors.Is(err, errGatewayUnauthorized)
 
-			return rejectGatewayToken(notify)
+		switch {
+		case rejected && credentials.token != "":
+			rejectGatewayToken(gateway, notify, delay, true)
+
+			return errGatewayToken
+		case rejected:
+			delay = rejectGatewayToken(gateway, notify, delay, rejection != previous)
 		case errors.Is(err, errGatewayRedial):
 			continue
 		case err != nil:
@@ -140,6 +209,49 @@ func runMCPGateway(
 	}
 
 	return nil
+}
+
+// connectGateway rereads the token and skips a token explicitly revoked by the server.
+func connectGateway(
+	ctx context.Context,
+	logger *slog.Logger,
+	endpoint string,
+	credentials gatewayCredentials,
+	rejection gatewayRejection,
+	options *websocket.DialOptions,
+	subscriptions *mcpSubscriptions,
+	gateway *mcpGateway,
+	receive func(websocket.MessageType, []byte),
+) (gatewayRejection, error) {
+	token, missing := credentials.read()
+	switch {
+	case missing != "":
+		gateway.setReason(missing)
+
+		return rejection, nil
+	case token == rejection.token && rejection.revoked:
+		gateway.setReason(gatewayRotateReason)
+
+		return rejection, nil
+	case rejection.revoked:
+		gateway.setReason("")
+	}
+
+	options.HTTPHeader = http.Header{"Authorization": {"Bearer " + token}}
+	err := runGatewayConnection(ctx, logger, endpoint, options, subscriptions, receive)
+
+	switch {
+	case errors.Is(err, errGatewayUnauthorized):
+		if credentials.token == "" {
+			gateway.setReason(gatewayRetryReason)
+		}
+
+		return gatewayRejection{token: token, revoked: false}, err
+	case errors.Is(err, errGatewayToken):
+		return gatewayRejection{token: token, revoked: true}, err
+	default:
+		return gatewayRejection{}, err
+	}
 }
 
 func warnInsecureGateway(ctx context.Context, logger *slog.Logger, endpoint string) {
@@ -185,7 +297,7 @@ func runGatewayConnection(
 			defer response.Body.Close()
 
 			if response.StatusCode == http.StatusUnauthorized {
-				return errGatewayToken
+				return errGatewayUnauthorized
 			}
 		}
 
@@ -236,10 +348,20 @@ func runGatewayConnection(
 	}
 }
 
-func rejectGatewayToken(notify func(channelEvent) bool) error {
-	notify((channelNotice{Level: channelWarning, Text: "Gateway token was rejected."}).channelEvent())
+func rejectGatewayToken(
+	gateway *mcpGateway, notify func(channelEvent) bool, delay time.Duration, warn bool,
+) time.Duration {
+	_, wasConnected := gateway.onDisconnected()
 
-	return errGatewayToken
+	if warn {
+		notify((channelNotice{Level: channelWarning, Text: "Gateway token was rejected."}).channelEvent())
+	}
+
+	if wasConnected {
+		return gatewayRetryMin
+	}
+
+	return delay
 }
 
 func gatewayHelloFrames(subscriptions []filter.Subscription, cursor *uint64, imported bool) ([][]byte, error) {

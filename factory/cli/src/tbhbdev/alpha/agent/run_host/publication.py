@@ -1,13 +1,11 @@
 """Verify build publication and publish successful review results."""
 
-from __future__ import annotations
-
 from pathlib import Path
 
 import httpx2
 
 from tbhbdev import github_tls
-from tbhbdev.alpha.agent import credentials, review_post
+from tbhbdev.alpha.agent import credentials, push, review_post
 from tbhbdev.alpha.agent.decisions import repo
 from tbhbdev.alpha.agent.run_host import publication_plan, republish
 from tbhbdev.alpha.agent.run_host.state import Prepared, Run, RunInterruptedError
@@ -129,6 +127,39 @@ def require_pull_request(run: Run, prepared: Prepared, branch: str) -> int:
     return NO_PR
 
 
+def local_candidate_tips(
+    run: Run, prepared: Prepared, recorded: str
+) -> tuple[str, ...]:
+    """Return distinct local tips to check for publication, ordered by ref name."""
+    try:
+        refs, _ = push.local_refs(Path(prepared.paths.worktree))
+        base = run.files.path("base").read_text().strip()
+    except OSError, ValueError:
+        return ()
+    return tuple(
+        dict.fromkeys(
+            tip
+            for name, tip in sorted(refs.items())
+            if (name.startswith("refs/heads/") or name == "detached HEAD")
+            and tip not in (recorded, base)
+        )
+    )
+
+
+def verify_build_commit(run: Run, prepared: Prepared, recorded: str) -> bool | None:
+    published = origin_contains(run, recorded)
+    if published:
+        return True
+    for candidate in local_candidate_tips(run, prepared, recorded):
+        landed = origin_contains(run, candidate)
+        if landed:
+            run.files.write("head", candidate)
+            return True
+        if landed is None:
+            published = None
+    return published
+
+
 def require_commit(run: Run, prepared: Prepared, rc: int) -> int:
     if rc or not run.request.expect_commit:
         return rc
@@ -137,7 +168,7 @@ def require_commit(run: Run, prepared: Prepared, rc: int) -> int:
             "log", "no new commit: the build required one (--expect-commit)\n"
         )
         return NO_COMMIT
-    published = origin_contains(run, head.read_text().strip())
+    published = verify_build_commit(run, prepared, head.read_text().strip())
     branch = publication_plan.branch_name(run.files.name, run.request.start_ref)
     if published:
         run.files.write("branch", branch)

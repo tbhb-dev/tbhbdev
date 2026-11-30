@@ -929,6 +929,123 @@ groups:
                 - evaluator: {type: gte, params: [0]}
 
   - orgId: 1
+    name: agent-capacity-projection
+    folder: o11y
+    interval: 3m
+    rules:
+      # Projection of weekly pool exhaustion. The recording rules write the
+      # hours to reset and to 100% at the 3h and 6h rates; the alert compares
+      # the 6h projection with the reset. Created through the provisioning
+      # API first, kept here so a reload does not drop them.
+      - uid: ac-proj-reset-hours
+        title: Weekly pool hours to reset
+        condition: A
+        for: 0s
+        noDataState: OK
+        execErrState: OK
+        labels: {service: agent-capacity}
+        record: {metric: agent_capacity:window_hours_to_reset, from: A, targetDatasourceUid: mimir}
+        data:
+          - refId: A
+            datasourceUid: mimir
+            relativeTimeRange: {from: 900, to: 0}
+            model:
+              refId: A
+              instant: true
+              expr: >-
+                (max by (agent_plan_vendor, agent_plan_window, agent_account) (max by (agent_plan_vendor,
+                agent_plan_window, agent_account, agent_plan_bucket)
+                (last_over_time(agent_capacity_window_reset_time_seconds{agent_capacity_source=~"claude_statusline|claude_transcript|codex_rollout|codex_probe|agy_statusline",
+                agent_capacity_freshness=~"fresh|carried", agent_plan_window="7d"}[15m])) and on (agent_plan_vendor,
+                agent_plan_window, agent_account, agent_plan_bucket) (max by (agent_plan_vendor, agent_plan_window,
+                agent_account, agent_plan_bucket)
+                (last_over_time(agent_capacity_window_utilization_ratio{agent_capacity_source=~"claude_statusline|claude_transcript|codex_rollout|codex_probe|agy_statusline",
+                agent_capacity_freshness=~"fresh|carried", agent_plan_window="7d"}[15m])) == on (agent_plan_vendor,
+                agent_plan_window, agent_account) group_left () max by (agent_plan_vendor, agent_plan_window,
+                agent_account) (max by (agent_plan_vendor, agent_plan_window, agent_account, agent_plan_bucket)
+                (last_over_time(agent_capacity_window_utilization_ratio{agent_capacity_source=~"claude_statusline|claude_transcript|codex_rollout|codex_probe|agy_statusline",
+                agent_capacity_freshness=~"fresh|carried", agent_plan_window="7d"}[15m]))))) - time()) / 3600
+      - uid: ac-proj-full-3h
+        title: Weekly pool hours to 100% at 3h rate
+        condition: A
+        for: 0s
+        noDataState: OK
+        execErrState: OK
+        labels: {service: agent-capacity}
+        record: {metric: agent_capacity:window_projected_hours_to_full:3h, from: A, targetDatasourceUid: mimir}
+        data:
+          - refId: A
+            datasourceUid: mimir
+            relativeTimeRange: {from: 900, to: 0}
+            model:
+              refId: A
+              instant: true
+              expr: >-
+                (1 - max by (agent_plan_vendor, agent_plan_window, agent_account)
+                (last_over_time(agent_capacity_window_utilization_ratio{agent_capacity_source=~"claude_statusline|claude_transcript|codex_rollout|codex_probe|agy_statusline",
+                agent_capacity_freshness=~"fresh|carried", agent_plan_window="7d"}[15m]))) / (deriv(max by
+                (agent_plan_vendor, agent_plan_window, agent_account)
+                (agent_capacity_window_utilization_ratio{agent_capacity_source=~"claude_statusline|claude_transcript|codex_rollout|codex_probe|agy_statusline",
+                agent_capacity_freshness=~"fresh|carried", agent_plan_window="7d"})[3h:1m]) > 0) / 3600
+      - uid: ac-proj-full-6h
+        title: Weekly pool hours to 100% at 6h rate
+        condition: A
+        for: 0s
+        noDataState: OK
+        execErrState: OK
+        labels: {service: agent-capacity}
+        record: {metric: agent_capacity:window_projected_hours_to_full:6h, from: A, targetDatasourceUid: mimir}
+        data:
+          - refId: A
+            datasourceUid: mimir
+            relativeTimeRange: {from: 900, to: 0}
+            model:
+              refId: A
+              instant: true
+              expr: >-
+                (1 - max by (agent_plan_vendor, agent_plan_window, agent_account)
+                (last_over_time(agent_capacity_window_utilization_ratio{agent_capacity_source=~"claude_statusline|claude_transcript|codex_rollout|codex_probe|agy_statusline",
+                agent_capacity_freshness=~"fresh|carried", agent_plan_window="7d"}[15m]))) / (deriv(max by
+                (agent_plan_vendor, agent_plan_window, agent_account)
+                (agent_capacity_window_utilization_ratio{agent_capacity_source=~"claude_statusline|claude_transcript|codex_rollout|codex_probe|agy_statusline",
+                agent_capacity_freshness=~"fresh|carried", agent_plan_window="7d"})[6h:1m]) > 0) / 3600
+      - uid: ac-projection-6h
+        title: Weekly pool projected to run out more than 12h before reset
+        condition: C
+        for: 30m
+        noDataState: OK
+        execErrState: Error
+        labels: {service: agent-capacity, severity: high, env: prd}
+        annotations:
+          summary: >-
+            {{ $labels.agent_account }} reaches 100% of its weekly window more than 12 h before it resets, at
+            the last-6h rate
+          hours_to_reset: '{{ $values.R.Value }}'
+        data:
+          - refId: A
+            datasourceUid: mimir
+            relativeTimeRange: {from: 900, to: 0}
+            model:
+              refId: A
+              instant: true
+              expr: 'agent_capacity:window_hours_to_reset - agent_capacity:window_projected_hours_to_full:6h > 12'
+          - refId: R
+            datasourceUid: mimir
+            relativeTimeRange: {from: 900, to: 0}
+            model:
+              refId: R
+              instant: true
+              expr: 'agent_capacity:window_hours_to_reset'
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}
+
+  - orgId: 1
     name: ca-backup
     folder: o11y
     interval: 1m
@@ -1213,6 +1330,42 @@ groups:
               refId: A
               instant: true
               expr: sum by (tbhb_run_role) (increase(traces_spanmetrics_calls_total{tbhb_fault_type="FATAL"}[10m]))
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}
+
+      # Runs that end at their time limit (exit code 124) fell from 22 to 0
+      # after the launch fixes, so one again means a regression. The query
+      # counts the end lines of the last hour by run name. No data and a
+      # failed query both stay quiet; Loki's own scrape going down trips
+      # the service-down rule.
+      - uid: run-time-limit-end
+        title: Run ended at its time limit
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: OK
+        labels: {service: agent-loop, severity: high, env: prd}
+        annotations:
+          summary: "Run {{ $labels.tbhb_run_id }} ended at its time limit."
+          description: >-
+            A run ended with exit code 124 in the last hour. Open the
+            run's trace to see where it spent its time.
+        data:
+          - refId: A
+            datasourceUid: loki
+            relativeTimeRange: {from: 3600, to: 0}
+            model:
+              refId: A
+              queryType: instant
+              expr: >-
+                sum by (tbhb_run_id) (count_over_time({service_name="tbhbdev-run-host"}
+                | tbhb_record="end" | process_exit_code="124" [1h]))
           - refId: C
             datasourceUid: __expr__
             model:

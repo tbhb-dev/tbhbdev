@@ -1,8 +1,9 @@
 """`tbhbdev alpha monorepo`: import a public repository into the monorepo.
 
 `map` lists every file of a source commit as copied, dropped or rewritten,
-`import` copies them into a monorepo clone as one commit, and `verify` is what
-the monorepo's required `import` job runs. Public-origin repositories only.
+`import` copies them into a monorepo clone as one commit, and `verify` checks
+that commit against its source. CI doesn't run `verify`; a person or agent runs
+it by hand. Public-origin repositories only.
 """
 
 import argparse
@@ -11,7 +12,7 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from tbhbdev.alpha.terminal import terminal_text
+from tbhbdev.guard.terminal import terminal_text
 from tbhbdev.monorepo import pathmap
 from tbhbdev.monorepo.source import (
     EXECUTABLE,

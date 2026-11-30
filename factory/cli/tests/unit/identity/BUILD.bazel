@@ -245,3 +245,28 @@ cli_py_test(
         "@cli_pip//pytest",
     ],
 )
+
+cli_py_test(
+    name = "test_process",
+    srcs = ["test_process.py"],
+    imports = ["../.."],
+    deps = [
+        ":conftest",
+        "//factory/cli/src/tbhbdev/identity:process",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_verify_range_io",
+    srcs = ["test_verify_range_io.py"],
+    imports = ["../.."],
+    deps = [
+        ":conftest",
+        "//factory/cli/src/tbhbdev/identity:verify_range",
+        "//factory/cli/src/tbhbdev/identity/commit:policy",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)

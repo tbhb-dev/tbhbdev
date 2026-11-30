@@ -4,7 +4,7 @@
     argv:
       - "{{ ca_backup_python }}"
       - -c
-      - "import sys; sys.exit(sys.version_info < (3, 11))"
+      - "import sys; sys.exit(sys.version_info < (3, 14))"
   changed_when: false
   check_mode: false
 

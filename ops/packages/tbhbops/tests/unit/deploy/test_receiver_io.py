@@ -7,7 +7,6 @@ from unittest.mock import Mock, call, patch
 
 import pytest
 from tbhbops.deploy import receiver_io
-from tbhbops.deploy.command import CommandError
 from tbhbops.deploy.protocol import RefusalError
 
 
@@ -68,7 +67,7 @@ def test_signal_install_and_restore_exact_handlers() -> None:
     signals.check()
     signals.stop(signal.SIGTERM, None)
     assert signals.stopped is True
-    with pytest.raises(CommandError, match=r"^stop signal$"):
+    with pytest.raises(InterruptedError, match=r"^stop signal$"):
         signals.check()
 
 

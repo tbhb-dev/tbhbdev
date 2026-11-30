@@ -18,12 +18,12 @@ from typing import TYPE_CHECKING
 
 from tbhbdev import runner
 from tbhbdev.adr_decision import Decision
-from tbhbdev.alpha.content_issues import Client, GhClient
-from tbhbdev.alpha.repo_bootstrap import repo_name
+from tbhbdev.content.issues import Client, GhClient
 from tbhbdev.content_decision_record import check_decision_record
 from tbhbdev.content_model import Refused
 from tbhbdev.pull_request.frontmatter import parse_frontmatter
 from tbhbdev.pull_request.repository import origin_repository
+from tbhbdev.repo.bootstrap import repo_name
 
 if TYPE_CHECKING:
     from collections.abc import Callable

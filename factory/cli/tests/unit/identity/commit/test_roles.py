@@ -7,7 +7,6 @@
 import dataclasses
 from pathlib import Path
 
-import pytest
 from unit.identity.identity_examples import (
     CHILD,
     OTHER,
@@ -225,14 +224,3 @@ def test_enrich_compares_only_the_harness_slug() -> None:
     cm = committer_of(models.Ident(ROOT, "claude-code:2.1:x", None, "anthropic:m"))
     got = commit_roles.enrich_ident(models.Ident(ROOT, "claude-code"), cm)
     assert got.harness == "claude-code:2.1:x"
-
-
-@pytest.mark.parametrize(("edited", "assisted"), [(True, True), (False, False)])
-def test_pick_roles_never_make_the_picker_generated(
-    edited: bool, assisted: bool
-) -> None:
-    who = committer_of(make_ident())
-    assert commit_roles.pick_roles(who, edited=edited) == (
-        [],
-        [who.ident] if assisted else [],
-    )

@@ -1,7 +1,5 @@
 """Exercise coordinator dispatch through fake tools and run records."""
 
-from __future__ import annotations
-
 from argparse import Namespace
 from typing import TYPE_CHECKING
 from unittest.mock import Mock
@@ -11,11 +9,11 @@ from agent_cli_example import run_agent
 from driver_scenarios import CONFIG, command, launch, set_clock
 
 from tbhbdev import version
-from tbhbdev.alpha import version_check
 from tbhbdev.alpha.agent import process_group, runfiles, transport
 from tbhbdev.alpha.agent import settings as agent_settings
 from tbhbdev.alpha.agent.decisions.run_state import Group
 from tbhbdev.alpha.agent.driver import dispatch, metadata
+from tbhbdev.install import version_check
 
 if TYPE_CHECKING:
     from pathlib import Path

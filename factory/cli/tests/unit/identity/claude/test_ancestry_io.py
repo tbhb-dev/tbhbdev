@@ -25,79 +25,84 @@ def ps_command(pid: int) -> str:
     return done.stdout.strip()
 
 
-def test_ancestry_reads_real_processes() -> None:
-    rows = claude_ancestry.ancestry(os.getpid(), limit=1)
+def test_ancestry_reads_real_processes(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(claude_ancestry, "ANCESTRY_LIMIT", 1)
+    rows = claude_ancestry.ancestry()
     # pytest-xdist retitles its workers ("[pytest-xdist running] ..."), so
     # check the command against what ps itself reports rather than "python".
     assert rows == [ps_command(os.getpid())]
-    assert claude_ancestry.ancestry(999999999) == []
+    monkeypatch.setattr(os, "getpid", lambda: 999999999)
+    assert claude_ancestry.ancestry() == []
 
 
-def fake_ps(monkeypatch: pytest.MonkeyPatch, rows: dict[str, tuple[str, str]]) -> None:
+def fake_ps(
+    monkeypatch: pytest.MonkeyPatch, rows: dict[str, tuple[str, str]], start: int
+) -> None:
     monkeypatch.setattr(claude_ancestry, "process_row", rows.get)
+    monkeypatch.setattr(os, "getpid", lambda: start)
 
 
 def test_ancestry_walks_up_to_claude(monkeypatch: pytest.MonkeyPatch) -> None:
-    fake_ps(
-        monkeypatch,
-        {
-            "10": ("20", "/bin/zsh -c eval a"),
-            "20": ("30", "node tool"),
-            "30": ("40", "/usr/local/bin/claude --flag"),
-            "40": ("1", "login"),
-        },
-    )
-    assert claude_ancestry.ancestry(10) == [
+    rows = {
+        "10": ("20", "/bin/zsh -c eval a"),
+        "20": ("30", "node tool"),
+        "30": ("40", "/usr/local/bin/claude --flag"),
+        "40": ("1", "login"),
+    }
+    fake_ps(monkeypatch, rows, 10)
+    assert claude_ancestry.ancestry() == [
         "/bin/zsh -c eval a",
         "node tool",
         "/usr/local/bin/claude --flag",
     ]
-    assert claude_ancestry.ancestry(30) == ["/usr/local/bin/claude --flag"]
+    fake_ps(monkeypatch, rows, 30)
+    assert claude_ancestry.ancestry() == ["/usr/local/bin/claude --flag"]
 
 
-def test_ancestry_stops_at_init_and_gaps_and_limit(
-    monkeypatch: pytest.MonkeyPatch,
+@pytest.mark.parametrize(
+    ("start", "expected"),
+    [(10, ["a", "b"]), (30, ["c"]), (40, ["d"]), (70, ["g"])],
+)
+def test_ancestry_stops_at_init_and_gaps(
+    monkeypatch: pytest.MonkeyPatch, start: int, expected: list[str]
 ) -> None:
-    fake_ps(
-        monkeypatch,
-        {
-            "10": ("20", "a"),
-            "20": ("1", "b"),
-            "30": ("0", "c"),
-            "40": ("", "d"),
-            "50": ("60", "e"),
-            "60": ("50", "f"),
-            "70": ("999", "g"),
-            "": ("999", "after-empty"),
-            "0": ("999", "after-zero"),
-            "1": ("999", "after-one"),
-        },
-    )
-    assert claude_ancestry.ancestry(10) == ["a", "b"]
-    assert claude_ancestry.ancestry(30) == ["c"]
-    assert claude_ancestry.ancestry(40) == ["d"]
-    assert claude_ancestry.ancestry(70) == ["g"]
-    assert claude_ancestry.ancestry(50, limit=3) == ["e", "f", "e"]
-    assert claude_ancestry.ancestry(50, limit=0) == []
-    assert len(claude_ancestry.ancestry(50)) == claude_ancestry.ANCESTRY_LIMIT
+    rows = {
+        "10": ("20", "a"),
+        "20": ("1", "b"),
+        "30": ("0", "c"),
+        "40": ("", "d"),
+        "70": ("999", "g"),
+        "": ("999", "after-empty"),
+        "0": ("999", "after-zero"),
+        "1": ("999", "after-one"),
+    }
+    fake_ps(monkeypatch, rows, start)
+    assert claude_ancestry.ancestry() == expected
 
 
-def test_ancestry_defaults_to_this_process() -> None:
+def test_ancestry_stops_at_the_limit(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake_ps(monkeypatch, {"50": ("60", "e"), "60": ("50", "f")}, 50)
+    assert len(claude_ancestry.ancestry()) == claude_ancestry.ANCESTRY_LIMIT
+    monkeypatch.setattr(claude_ancestry, "ANCESTRY_LIMIT", 3)
+    assert claude_ancestry.ancestry() == ["e", "f", "e"]
+
+
+def test_ancestry_starts_at_this_process() -> None:
     # Compared with ps, not a "python" substring: xdist workers retitle themselves.
     chain = claude_ancestry.ancestry()
     assert chain[:2] == [ps_command(os.getpid()), ps_command(os.getppid())]
 
 
+@pytest.mark.parametrize(
+    ("start", "expected"), [(10, ["/bin/claude --a b"]), (20, ["claude"])]
+)
 def test_ancestry_recognizes_claude_by_its_first_word(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, start: int, expected: list[str]
 ) -> None:
-    fake_ps(
-        monkeypatch,
-        {
-            "10": ("20", "/bin/claude --a b"),
-            "20": ("30", "claude"),
-            "30": ("1", "login"),
-        },
-    )
-    assert claude_ancestry.ancestry(10) == ["/bin/claude --a b"]
-    assert claude_ancestry.ancestry(20) == ["claude"]
+    rows = {
+        "10": ("20", "/bin/claude --a b"),
+        "20": ("30", "claude"),
+        "30": ("1", "login"),
+    }
+    fake_ps(monkeypatch, rows, start)
+    assert claude_ancestry.ancestry() == expected

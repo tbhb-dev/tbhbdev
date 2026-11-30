@@ -17,7 +17,7 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":filesystem",
-        "//factory/cli/src/tbhbdev/alpha/guard:payload",
+        "//factory/cli/src/tbhbdev/guard:payload",
         "//factory/cli/src/tbhbdev/repo:location",
     ],
 )
@@ -27,13 +27,17 @@ cli_py_library(
     srcs = ["decision.py"],
     imports = ["../../../.."],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = [":paths"],
+    deps = [
+        ":paths",
+        "//factory/cli/src/tbhbdev/guard:payload",
+    ],
 )
 
 cli_py_library(
     name = "filesystem",
     srcs = ["filesystem.py"],
     imports = ["../../../.."],
+    pyi_deps = ["//factory/cli/src/tbhbdev/guard:payload"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":decision",
@@ -58,9 +62,9 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":paths",
-        "//factory/cli/src/tbhbdev/alpha/guard:options",
-        "//factory/cli/src/tbhbdev/alpha/guard:payload",
         "//factory/cli/src/tbhbdev/alpha/guard:shell_commands",
+        "//factory/cli/src/tbhbdev/guard:options",
+        "//factory/cli/src/tbhbdev/guard:payload",
         "//factory/cli/src/tbhbdev/identity/antigravity:payload",
     ],
 )

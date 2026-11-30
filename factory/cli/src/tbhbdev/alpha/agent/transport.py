@@ -11,12 +11,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from tbhbdev.alpha.agent import worktree_errors
 from tbhbdev.alpha.agent.decisions import argv, remote_run
 from tbhbdev.alpha.agent.decisions import runfiles_names as files
 from tbhbdev.alpha.agent.model import Invalid
 
 # Keep the transport's existing terminal_text export.
-from tbhbdev.alpha.terminal import terminal_text as terminal_text  # noqa: PLC0414
+from tbhbdev.guard.terminal import terminal_text as terminal_text  # noqa: PLC0414
 
 if TYPE_CHECKING:
     from tbhbdev.alpha.agent.model import Host, Settings
@@ -71,15 +72,11 @@ def executable(name: str) -> str:
 def ssh_argv(
     host: Host,
     remote: tuple[str, ...],
-    *,
-    connect_timeout: int,
-    keepalive: int,
-    keepalive_count_max: int = 3,
 ) -> tuple[str, ...]:
     """The driver's call to HOST, which runs REMOTE in the host's shell.
 
-    It never prompts, gives up connecting after CONNECT_TIMEOUT seconds and
-    probes the connection every KEEPALIVE seconds. When present, the local
+    It never prompts, gives up connecting after 15 seconds and probes the
+    connection every 30 seconds. When present, the local
     machine's session key is the only identity offered, without an SSH agent.
     """
     key = (
@@ -98,11 +95,11 @@ def ssh_argv(
         "-o",
         "BatchMode=yes",
         "-o",
-        f"ConnectTimeout={connect_timeout}",
+        "ConnectTimeout=15",
         "-o",
-        f"ServerAliveInterval={keepalive}",
+        "ServerAliveInterval=30",
         "-o",
-        f"ServerAliveCountMax={keepalive_count_max}",
+        "ServerAliveCountMax=3",
         *identity,
         "-l",
         host.account,
@@ -112,20 +109,17 @@ def ssh_argv(
 
 
 def call(
-    settings: Settings,
+    _settings: Settings,
     host: Host,
     command: tuple[str, ...],
     stdin: Stdin | None = None,
     *,
     timeout: float = 30,
 ) -> str:
-    return call_bytes(settings, host, command, stdin, timeout=timeout).decode(
-        errors="replace"
-    )
+    return call_bytes(host, command, stdin, timeout=timeout).decode(errors="replace")
 
 
 def call_bytes(
-    _settings: Settings,
     host: Host,
     command: tuple[str, ...],
     stdin: Stdin | None = None,
@@ -133,14 +127,9 @@ def call_bytes(
     timeout: float = 30,
 ) -> bytes:
     data = b"" if stdin is None else stdin.encode()
-    args = ssh_argv(
-        host,
-        command,
-        connect_timeout=15,
-        keepalive=30,
-    )
+    args = ssh_argv(host, command)
     try:
-        code, output = asyncio.run(
+        code, output, stderr = asyncio.run(
             asyncio.wait_for(execute(args, data), max(0.001, timeout))
         )
     except (OSError, TimeoutError) as exc:
@@ -151,11 +140,14 @@ def call_bytes(
         raise CollisionError(message)
     if code:
         message = f"{host.name}: remote command failed ({code})"
+        if stderr.strip():
+            detail = worktree_errors.safe_stderr_detail(stderr.decode(errors="replace"))
+            message = f"{message}: {detail}"
         raise TransportError(message)
     return output
 
 
-async def execute(args: tuple[str, ...], data: bytes) -> tuple[int, bytes]:
+async def execute(args: tuple[str, ...], data: bytes) -> tuple[int, bytes, bytes]:
     """Execute argv directly and reap the owned ssh process on a deadline."""
     process = await asyncio.create_subprocess_exec(
         *args,
@@ -164,12 +156,12 @@ async def execute(args: tuple[str, ...], data: bytes) -> tuple[int, bytes]:
         stderr=asyncio.subprocess.PIPE,
     )
     try:
-        output, _ = await process.communicate(data)
+        output, stderr = await process.communicate(data)
     except asyncio.CancelledError:
         process.kill()
         await process.wait()
         raise
-    return process.returncode or 0, output
+    return process.returncode or 0, output, stderr
 
 
 def shell(

@@ -583,7 +583,7 @@ def test_main_reports_an_invalid_schema(
 ) -> None:
     root = project(tmp_path, {})
     (root / "docs" / "schemas" / "frontmatter.schema.json").write_text('{"type": 5}')
-    assert check_docs.main([str(root)]) == 1
+    assert check_docs.main([str(root)]) == 2
     assert capsys.readouterr().out.startswith(
         "invalid schema: 5 is not valid under any"
     )
@@ -596,7 +596,7 @@ def test_main_reports_an_invalid_index_schema(
     (root / "docs" / "schemas" / "index-frontmatter.schema.json").write_text(
         '{"type": 5}'
     )
-    assert check_docs.main([str(root)]) == 1
+    assert check_docs.main([str(root)]) == 2
     assert capsys.readouterr().out.startswith(
         "invalid schema: 5 is not valid under any"
     )

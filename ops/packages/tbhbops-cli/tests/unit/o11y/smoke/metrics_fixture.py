@@ -219,6 +219,9 @@ class HttpC(Http):
                         "o11y-agents-claude-code",
                         "o11y-agents-codex",
                         "o11y-agents-loop-health",
+                        "o11y-agents-loop-pr-flow",
+                        "o11y-agents-loop-runs",
+                        "o11y-agents-run-inside",
                         "o11y-agents-runs",
                         "o11y-agents-traces",
                     )
@@ -412,7 +415,7 @@ class HttpC(Http):
             ]
         elif (
             title
-            == "Projected utilization at reset (3 h or 12 h of data, capped at 100%)"
+            == "Projected utilization at reset (3 h of data since the last reset, capped at 100%)"
         ):
             rows = [frame({"agent_plan_window": "7d"}, [None])]
         elif title == "Utilization history by account and window":

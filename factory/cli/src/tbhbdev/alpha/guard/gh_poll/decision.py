@@ -6,11 +6,6 @@ import re
 import shlex
 from urllib.parse import parse_qs, urlsplit
 
-from tbhbdev.alpha.guard.gh_options import (
-    API_FIELD_FLAGS,
-    API_VALUE_FLAGS,
-    after_global_options,
-)
 from tbhbdev.alpha.guard.gh_poll.token import (
     REPEATERS,
     UNSET_REASON,
@@ -19,30 +14,44 @@ from tbhbdev.alpha.guard.gh_poll.token import (
     split_string,
     unwrap,
 )
-from tbhbdev.alpha.guard.options import flag_values, split_args
 from tbhbdev.alpha.guard.shell_commands import (
     KEYWORDS,
     BodyScanner,
     inner_script,
     program_of,
 )
+from tbhbdev.guard.gh_options import (
+    API_FIELD_FLAGS,
+    API_VALUE_FLAGS,
+    after_global_options,
+)
+from tbhbdev.guard.options import flag_values, split_args
+from tbhbdev.guard.payload import Refusal
 
 SELF_MATCHING_PGREP = "pgrep -f"
 
 
-POLL_REASON = (
+POLL_RULE = "gh-poll"
+
+
+POLL_REASON = Refusal(
+    POLL_RULE,
     "Don't poll GitHub. Subscribe to the awrel event instead, for example "
     "check_run conclusion events for the repository through awrel, and act when "
-    "it arrives. Bulk and polling GitHub reads are blocked."
+    "it arrives. Bulk and polling GitHub reads are blocked.",
 )
 
 
 GH_RUN = re.compile(r"\bgh\b.*\brun\b", re.DOTALL)
 
 
-REPEAT_REASON = (
+REPEAT_RULE = "gh-repeat-listing"
+
+
+REPEAT_REASON = Refusal(
+    REPEAT_RULE,
     "Don't run a CI listing through xargs or parallel; each repeat is a separate "
-    "call. Ask the coordinator."
+    "call. Ask the coordinator.",
 )
 
 
@@ -169,7 +178,7 @@ def repeats(command: list[str]) -> bool:
     return bool(REPEATERS & names) and bool(GH_RUN.search(" ".join(words)))
 
 
-def repeated_scan(args: list[str]) -> tuple[str | None, set[str]]:
+def repeated_scan(args: list[str]) -> tuple[Refusal | None, set[str]]:
     """Scan what a repeater may run: each suffix of its words, as repeated shell text.
 
     The repeater's own options and the program they lead to aren't told
@@ -187,7 +196,7 @@ def repeated_scan(args: list[str]) -> tuple[str | None, set[str]]:
 
 def denial(
     command: list[str], body: str | None, *, repeated: bool = False
-) -> tuple[str | None, set[str]]:
+) -> tuple[Refusal | None, set[str]]:
     """One simple command's deny reason, and the programs it runs.
 
     ``repeated`` is set when xargs or parallel runs the command more than once,
@@ -231,14 +240,9 @@ def self_matching(program: str, words: list[str]) -> bool:
     return full and not any("[" in word for word in args)
 
 
-def inspect(text: str, *, repeated: bool = False) -> tuple[str | None, set[str]]:
-    """The deny reason for a shell command, or None, and the programs it runs."""
-    return scan_commands(text, repeated=repeated)
-
-
 def checked(
     command: list[str], body: str | None, *, repeated: bool = False
-) -> tuple[str | None, set[str]]:
+) -> tuple[Refusal | None, set[str]]:
     """One simple command's deny reason, refusing a repeated listing first."""
     command = [command[0].removeprefix("$"), *command[1:]] if command else command
     if repeats(command):
@@ -246,8 +250,8 @@ def checked(
     return denial(command, body, repeated=repeated)
 
 
-def scan_commands(text: str, *, repeated: bool = False) -> tuple[str | None, set[str]]:
-    """Scan each command of a shell text for a denial.
+def inspect(text: str, *, repeated: bool = False) -> tuple[Refusal | None, set[str]]:
+    """The deny reason for a shell text, or None, and the programs it runs.
 
     Each open loop collects the programs run from its keyword to its
     ``done``; an outer loop also collects its inner loops' programs.

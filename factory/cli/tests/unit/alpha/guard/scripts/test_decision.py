@@ -38,3 +38,27 @@ def test_script_policy_uses_supplied_file_state() -> None:
     handoff = place.write("~/.local/libexec/tbhb/2026-11-11-owner-tool.py")
     assert refusal(handoff, place, exists=False, names=None) is None
     assert refusal(handoff, place, exists=True, names=None) is not None
+
+
+def test_each_refusal_names_its_rule() -> None:
+    place = Place("/example/work", "/example", None)
+    libexec = "~/.local/libexec/tbhb/"
+    drafts = place.write("tool.sh")
+    handoff = place.write(f"{libexec}2026-11-11-owner-tool.py")
+    badname = place.write(f"{libexec}tool.sh")
+    shebang = place.write(f"{libexec}2026-11-11-owner-tool.py", first_line="#!x")
+    stray = place.write("/example/tool.sh")
+    rules = [
+        refusal(drafts, place, exists=False, names=["drafts"]),
+        refusal(handoff, place, exists=True, names=None),
+        refusal(badname, place, exists=False, names=None),
+        refusal(shebang, place, exists=False, names=None),
+        refusal(stray, place, exists=False, names=None),
+    ]
+    assert [r.rule for r in rules if r] == [
+        "script-drafts-repo",
+        "script-exists",
+        "script-name",
+        "script-shebang",
+        "script-location",
+    ]

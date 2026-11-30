@@ -5,12 +5,12 @@
 ``scan_text`` is the stable entry point for tools that post agent-written text.
 It runs the same fail-closed scan as ``tbhbdev alpha pr`` and ``tbhbdev alpha
 merge``, so one path decides what text may be posted. The scan, its private
-config and its visibility rules are documented in ``tbhbdev.alpha.secret_scan``.
+config and its visibility rules are documented in ``tbhbdev.guard.secret_scan``.
 """
 
 from typing import TYPE_CHECKING
 
-from tbhbdev.alpha import secret_scan
+from tbhbdev.guard import secret_scan
 
 if TYPE_CHECKING:
     from pathlib import Path

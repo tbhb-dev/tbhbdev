@@ -7,10 +7,13 @@ load("@gazelle//:def.bzl", "gazelle", "gazelle_binary", "gazelle_test")
 load("@rules_go//go:def.bzl", "nogo")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("@tbhb_rules//lint:defs.bzl", "actionlint_test", "gitleaks_history", "tree_check_test")
 
 exports_files([
     "AGENTS.md",
+    ".bazelrc",
+    ".gitattributes",
     ".gitignore",
     ".go-arch-lint.yml",
     ".golangci.yml",
@@ -112,6 +115,20 @@ sh_binary(
     srcs = ["vale_sync.sh"],
     args = ["$(rootpath @tbhb_rules_vale//:vale)"],
     data = ["@tbhb_rules_vale//:vale"],
+)
+
+# The test cases of the tbhbdev Vale rules, run with Vale's own test command.
+sh_test(
+    name = "vale_rule_tests",
+    size = "small",
+    srcs = ["vale_rule_tests.sh"],
+    args = ["$(rootpath @tbhb_rules_vale//:vale)"],
+    data = [
+        "@tbhb_rules_vale//:vale",
+    ] + glob([
+        ".vale/tbhbdev/*.yml",
+        ".vale/tbhbdev/tests/*.test.yml",
+    ]),
 )
 
 BUILDIFIER_EXCLUDES = [

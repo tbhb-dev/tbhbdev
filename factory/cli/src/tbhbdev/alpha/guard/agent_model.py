@@ -14,29 +14,34 @@ other tool, and input it can't read, is allowed.
 """
 
 import sys
-from contextlib import suppress
 
+from tbhbdev.guard.payload import Refusal
 from tbhbdev.identity.claude.logs import transcript_model
 from tbhbdev.repo.location import Json, read_hook_stdin
+from tbhbdev.run_telemetry.refusals import send_refusal
 
+HOOK = "guard-agent-model"
 TOOL = "Agent"
 FORK = "fork"
 CHOICE = "Pick sonnet for most work, and opus or fable only for planning and design."
-REASON_MODEL = f"Agent launch refused: add `model` to the call. {CHOICE}"
+REASON_MODEL = Refusal(
+    "agent-model-missing",
+    f"Agent launch refused: add `model` to the call. {CHOICE}",
+)
 COSTLY = ("opus", "fable")
-TAIL = 400 * 1024
 
 
-def reason_fork(model: str | None) -> str:
+def reason_fork(model: str | None) -> Refusal:
     """Why a fork is refused: it runs on ``model``, which is costly or unknown."""
-    return (
+    return Refusal(
+        "agent-model-fork",
         f"Agent launch refused: a fork runs on the session's model, "
         f"{model or 'unknown'}, which is costly or can't be read. Launch a "
-        f"subagent with an explicit `model` instead. {CHOICE}"
+        f"subagent with an explicit `model` instead. {CHOICE}",
     )
 
 
-def verdict(data: Json, session_model: str | None) -> str | None:
+def verdict(data: Json, session_model: str | None) -> Refusal | None:
     """The refusal reason for a hook payload, or None to allow it."""
     if data.get("tool_name") != TOOL:
         return None
@@ -62,10 +67,10 @@ def main() -> int:
         and isinstance(raw, dict)
         and raw.get("subagent_type") == FORK
     ):
-        with suppress(ValueError):  # a path with a NUL byte
-            model = transcript_model(data.get("transcript_path"), TAIL)
+        model = transcript_model(data.get("transcript_path"))
     reason = verdict(data, model)
     if reason is None:
         return 0
+    send_refusal(reason.rule, TOOL, HOOK)
     print(reason, file=sys.stderr)
     return 2

@@ -23,6 +23,7 @@ import (
 const maxAge = 24 * time.Hour
 
 const (
+	eventPullRequest = "pull_request"
 	actionClosed     = "closed"
 	actionCompleted  = "completed"
 	failure          = "failure"
@@ -45,6 +46,9 @@ type Ledger interface {
 	RepairFloor() (time.Time, error)
 	// ClaimMilestone returns true and keeps the key when it was absent.
 	ClaimMilestone(key string) (bool, error)
+	// ClaimMilestoneFor also returns true when the same owner holds the key.
+	ClaimMilestoneFor(key string, owner uint64) (bool, error)
+	pushRecords
 }
 
 // Result says what RecordClosed did with one milestone.
@@ -80,17 +84,11 @@ type Recorder struct {
 	cycleTime, ciJobQueue, ciJobRun      metric.Float64Histogram
 	mainRed                              metric.Int64Gauge
 	review                               reviewInstruments
+	headPush                             metric.Float64Histogram
 	ledger                               Ledger
 	log                                  *slog.Logger
 	now                                  func() time.Time
-}
-
-type checkRun struct {
-	Name       string `json:"name"`
-	Conclusion string `json:"conclusion"`
-	CheckSuite struct {
-		HeadBranch string `json:"head_branch"` //nolint:tagliatelle // GitHub uses this field name.
-	} `json:"check_suite"` //nolint:tagliatelle // GitHub uses this field name.
+	checks                               checkAges
 }
 
 type workflowJob struct {
@@ -119,15 +117,6 @@ func JobEventClass(
 	branch, defaultBranch string,
 ) string {
 	return jobEventClass(branch, defaultBranch)
-}
-
-type pullRequest struct {
-	Body      string `json:"body"`
-	NodeID    string `json:"node_id"`    //nolint:tagliatelle // GitHub uses this field name.
-	CreatedAt string `json:"created_at"` //nolint:tagliatelle // GitHub uses this field name.
-	MergedAt  string `json:"merged_at"`  //nolint:tagliatelle // GitHub uses this field name.
-	ClosedAt  string `json:"closed_at"`  //nolint:tagliatelle // GitHub uses this field name.
-	Merged    bool   `json:"merged"`
 }
 
 // New creates the instruments used to record deliveries. The ledger claims
@@ -174,6 +163,11 @@ func New(meter metric.Meter, ledger Ledger, log *slog.Logger) (*Recorder, error)
 		return nil, err
 	}
 
+	err = recorder.setupCheckAges(meter)
+	if err != nil {
+		return nil, err
+	}
+
 	recorder.mainRed, err = meter.Int64Gauge("github.main.red")
 	if err != nil {
 		return nil, fmt.Errorf("create github.main.red gauge: %w", err)
@@ -190,16 +184,7 @@ func (r *Recorder) Record(ctx context.Context, event string, body []byte) error 
 		return nil
 	}
 
-	var delivery struct {
-		Repository struct {
-			FullName      string `json:"full_name"`      //nolint:tagliatelle // GitHub uses this field name.
-			DefaultBranch string `json:"default_branch"` //nolint:tagliatelle // GitHub uses this field name.
-		} `json:"repository"`
-		Action      string          `json:"action"`
-		CheckRun    checkRun        `json:"check_run"`    //nolint:tagliatelle // GitHub uses this field name.
-		PullRequest pullRequest     `json:"pull_request"` //nolint:tagliatelle // GitHub uses this field name.
-		WorkflowJob json.RawMessage `json:"workflow_job"` //nolint:tagliatelle // GitHub uses this field name.
-	}
+	var delivery deliveryBody
 
 	err := json.Unmarshal(body, &delivery)
 	if err != nil {
@@ -227,13 +212,23 @@ func (r *Recorder) Record(ctx context.Context, event string, body []byte) error 
 		}
 	}
 
-	if event == "workflow_job" && delivery.Action == actionCompleted {
-		return r.recordJob(ctx, repository, delivery.Repository.DefaultBranch, delivery.WorkflowJob)
+	err = r.recordHeadTiming(ctx, repository, event, delivery.headEvent)
+	if err != nil {
+		return err
+	}
+
+	if event == "workflow_job" {
+		if delivery.Action != actionCompleted {
+			r.trackJob(repository, delivery.Action, delivery.WorkflowJob)
+		} else {
+			return r.recordJob(ctx, repository, delivery.Repository.DefaultBranch, delivery.WorkflowJob)
+		}
 	}
 
 	r.recordEvent(ctx, repository, event, delivery.Action)
 
 	if event == "check_run" {
+		r.trackCheckRun(repository, delivery.CheckRun)
 		r.recordCheckRun(
 			ctx,
 			attribute.String("repository", repository),
@@ -247,7 +242,7 @@ func (r *Recorder) Record(ctx context.Context, event string, body []byte) error 
 }
 
 func tracksPullRequest(event, action string) bool {
-	return event == "pull_request" && (action == actionClosed || action == "reopened")
+	return event == eventPullRequest && (action == actionClosed || action == "reopened")
 }
 
 // RecordClosed counts the merge and the first end of a closed PR once each.
@@ -268,7 +263,7 @@ func (r *Recorder) RecordClosed(ctx context.Context, closed ClosedPR) (Outcome, 
 	repo := attribute.String("repository", closed.Repository)
 
 	if closed.Merged && !closed.MergedAt.IsZero() {
-		out.Merged, err = r.milestone(closed, milestoneMerged, closed.MergedAt, func() {
+		out.Merged, err = r.milestone(ctx, closed, milestoneMerged, closed.MergedAt, func() {
 			r.merges.Add(ctx, 0, metric.WithAttributes(repo))
 			r.merges.Add(ctx, 1, metric.WithAttributes(repo))
 		})
@@ -278,12 +273,8 @@ func (r *Recorder) RecordClosed(ctx context.Context, closed ClosedPR) (Outcome, 
 	}
 
 	if !closed.EndedAt.IsZero() && !closed.CreatedAt.IsZero() {
-		out.Ended, err = r.milestone(
-			closed,
-			milestoneEnded,
-			closed.EndedAt,
-			func() { r.recordCycleTime(ctx, repo, closed) },
-		)
+		out.Ended, err = r.milestone(ctx, closed, milestoneEnded, closed.EndedAt,
+			func() { r.recordCycleTime(ctx, repo, closed) })
 	}
 
 	return out, err
@@ -291,15 +282,20 @@ func (r *Recorder) RecordClosed(ctx context.Context, closed ClosedPR) (Outcome, 
 
 //nolint:mnd // The histograms have fixed duration buckets in seconds.
 func (r *Recorder) setupDurations(meter metric.Meter) error {
-	var err error
+	for _, histogram := range []struct {
+		target *metric.Float64Histogram
+		name   string
+	}{
+		{&r.cycleTime, "github.pr.cycle_time"},
+		{&r.headPush, "github.pr.head.push_seconds"},
+	} {
+		instrument, err := meter.Float64Histogram(histogram.name, metric.WithUnit("s"),
+			metric.WithExplicitBucketBoundaries(longDurationBuckets()...))
+		if err != nil {
+			return fmt.Errorf("create %s histogram: %w", histogram.name, err)
+		}
 
-	r.cycleTime, err = meter.Float64Histogram("github.pr.cycle_time", metric.WithUnit("s"),
-		metric.WithExplicitBucketBoundaries(
-			60, 300, 600, 900, 1800, 3600, 7200, 14400, 28800,
-			86400, 172800, 259200, 345600, 432000, 518400, 604800, 1209600, 2592000,
-		))
-	if err != nil {
-		return fmt.Errorf("create github.pr.cycle_time histogram: %w", err)
+		*histogram.target = instrument
 	}
 
 	for _, histogram := range []struct {
@@ -349,9 +345,8 @@ func (r *Recorder) recordEvent(ctx context.Context, repository, event, action st
 	r.events.Add(ctx, 1, eventAttrs)
 }
 
-// recordPullRequest handles a closed or reopened delivery. For a PR created
-// at or before the repair floor, a reopen claims ended to guard against
-// counting a first close the old recorder may already have counted.
+// recordPullRequest handles closes and reopens. Reopening a PR created at or before
+// the repair floor claims ended in case the old recorder counted the first close.
 func (r *Recorder) recordPullRequest(
 	ctx context.Context,
 	repository, action string,
@@ -368,51 +363,14 @@ func (r *Recorder) recordPullRequest(
 		return fmt.Errorf("read repair floor: %w", err)
 	}
 
-	if parseTime(request.CreatedAt).After(floor) {
-		return nil
-	}
-
-	_, err = r.ledger.ClaimMilestone(request.NodeID + "\x00" + milestoneEnded)
-	if err != nil {
-		return fmt.Errorf("claim ended milestone: %w", err)
+	if !parseTime(request.CreatedAt).After(floor) {
+		_, err = r.ledger.ClaimMilestone(request.NodeID + "\x00" + milestoneEnded)
+		if err != nil {
+			return fmt.Errorf("claim ended milestone: %w", err)
+		}
 	}
 
 	return nil
-}
-
-func (r *Recorder) recordCheckRun(
-	ctx context.Context, repo attribute.KeyValue, action, defaultBranch string, run checkRun,
-) {
-	const conclusion = "conclusion"
-
-	checkName := attribute.String("check_name", run.Name)
-
-	for _, known := range []string{
-		"success", failure, "cancelled", "skipped", "neutral",
-		"timed_out", "action_required", "stale", "startup_failure",
-	} {
-		r.conclusions.Add(ctx, 0, metric.WithAttributes(repo, checkName,
-			attribute.String(conclusion, known)))
-	}
-
-	if action != actionCompleted {
-		return
-	}
-
-	r.conclusions.Add(ctx, 1, metric.WithAttributes(repo, checkName,
-		attribute.String(conclusion, run.Conclusion)))
-
-	if run.Name != conclusion || run.Conclusion == "" ||
-		defaultBranch == "" || run.CheckSuite.HeadBranch != defaultBranch {
-		return
-	}
-
-	var red int64
-	if run.Conclusion == failure || run.Conclusion == "timed_out" {
-		red = 1
-	}
-
-	r.mainRed.Record(ctx, red, metric.WithAttributes(repo))
 }
 
 func (r *Recorder) recordJob(
@@ -423,11 +381,14 @@ func (r *Recorder) recordJob(
 	var job workflowJob
 
 	err := json.Unmarshal(body, &job)
+	// Forget the run after the claim attempt, including when the claim fails.
+	defer r.forgetCheckRun(job.ID)
+
 	if err != nil || job.ID == 0 {
-		return nil //nolint:nilerr // Invalid job data may leave the queue.
+		return nil
 	}
 
-	claimed, err := r.ledger.ClaimMilestone(strconv.FormatInt(job.ID, 10) + "\x00ci_job")
+	claimed, err := r.claim(ctx, strconv.FormatInt(job.ID, 10)+"\x00ci_job")
 	if err != nil {
 		return fmt.Errorf("claim ci job milestone: %w", err)
 	}
@@ -512,7 +473,7 @@ func jobEventClass(branch, defaultBranch string) string {
 	case branch == defaultBranch:
 		return "push"
 	default:
-		return "pull_request"
+		return eventPullRequest
 	}
 }
 
@@ -590,6 +551,7 @@ func parseTime(text string) time.Time {
 // milestone applies the eligibility rule to one milestone time, claims it, and
 // calls record only after a true claim.
 func (r *Recorder) milestone(
+	ctx context.Context,
 	closed ClosedPR,
 	name string,
 	when time.Time,
@@ -604,7 +566,7 @@ func (r *Recorder) milestone(
 		return ResultPreFloor, nil
 	}
 
-	claimed, err := r.ledger.ClaimMilestone(closed.NodeID + "\x00" + name)
+	claimed, err := r.claim(ctx, closed.NodeID+"\x00"+name)
 	if err != nil {
 		return "", fmt.Errorf("claim %s milestone: %w", name, err)
 	}

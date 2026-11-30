@@ -1,7 +1,5 @@
 """The driver entry point for a bundled agent launch."""
 
-from __future__ import annotations
-
 import argparse
 import json
 import sys
@@ -20,6 +18,7 @@ from tbhbdev.alpha.agent.driver import (
     metadata,
     reviews,
     startup,
+    version_heal,
 )
 from tbhbdev.alpha.agent.driver import launch as driver_launch
 from tbhbdev.alpha.agent.driver.decisions import prompt as brief
@@ -46,6 +45,7 @@ def build_parser(prog: str) -> argparse.ArgumentParser:
     p.add_argument("--profile", choices=("build", "review"), required=True)
     p.add_argument("--harness", choices=("codex", "claude", "agy"), default="codex")
     p.add_argument("--fetch-ref", action="append", default=[])
+    p.add_argument("--attr", action="append", default=[], metavar="KEY=VALUE")
     p.add_argument("--expect-commit", action=argparse.BooleanOptionalAction)
     p.add_argument("--account")
     p.add_argument("--timeout", type=arguments.duration)
@@ -62,11 +62,17 @@ def _execute(args: argparse.Namespace) -> int:
         message = "run name contains a host name"
         raise ValueError(message)
     plan.check_steer(args)
+    if args.profile == "review" and not args.ref:
+        args.ref = "HEAD"
     run = driver_launch.prepare(loaded, args)
+    run.request = plan.with_attributes(run.request, args.attr)
     driver_launch.launch_attributes(run)
     review = run.request.profile is Profile.REVIEW
     if review:
-        run.request = replace(run.request, commit=plan.resolve_ref(args.ref, ""))
+        # The run host's account can't read a private repository; this one can.
+        listed = plan.COMMIT.fullmatch(args.ref) is None
+        refs = version_heal.listing(run.request.repo, args.ref) if listed else ""
+        run.request = replace(run.request, commit=plan.resolve_ref(args.ref, refs))
     prompt_text = Path(args.prompt_file).read_text()
     for warning in brief.check_brief(prompt_text, args):
         print(f"warning: {args.prompt_file}: {warning}", file=sys.stderr)

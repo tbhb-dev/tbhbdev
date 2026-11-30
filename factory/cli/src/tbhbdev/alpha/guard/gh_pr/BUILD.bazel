@@ -17,7 +17,7 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":decision",
-        "//factory/cli/src/tbhbdev/alpha/guard:payload",
+        "//factory/cli/src/tbhbdev/guard:payload",
         "//factory/cli/src/tbhbdev/repo:location",
     ],
 )
@@ -28,9 +28,10 @@ cli_py_library(
     imports = ["../../../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        "//factory/cli/src/tbhbdev/alpha/guard:gh_options",
-        "//factory/cli/src/tbhbdev/alpha/guard:options",
         "//factory/cli/src/tbhbdev/alpha/guard:shell_commands",
+        "//factory/cli/src/tbhbdev/guard:gh_options",
+        "//factory/cli/src/tbhbdev/guard:options",
+        "//factory/cli/src/tbhbdev/guard:payload",
     ],
 )
 

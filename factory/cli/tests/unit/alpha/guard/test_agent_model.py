@@ -141,7 +141,7 @@ def test_only_the_file_tail_is_read(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     filler = entry(None, "user") + " " * 1000
-    lines = [entry("claude-opus-5-5")] + [filler] * (guard.TAIL // 1000 + 10)
+    lines = [entry("claude-opus-5-5")] + [filler] * 300  # past the 256 KiB tail
     path = transcript(tmp_path, *lines)
     code, _, err = run(fork_payload(path), monkeypatch, capsys)
     assert (code, err) == (2, guard.reason_fork(None) + "\n")
@@ -212,3 +212,24 @@ def test_other_tools_and_unreadable_input_pass(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     assert run(stdin, monkeypatch, capsys) == (0, "", "")
+
+
+@pytest.mark.parametrize(
+    ("subagent_type", "rule"),
+    [("general-purpose", "agent-model-missing"), ("fork", "agent-model-fork")],
+)
+def test_each_refusal_names_its_rule(
+    subagent_type: str,
+    rule: str,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    sent: list[tuple[str, str, str]] = []
+
+    def stub(rule: str, tool: str, hook: str) -> None:
+        sent.append((rule, tool, hook))
+
+    monkeypatch.setattr(guard, "send_refusal", stub)
+    stdin = payload("Agent", {"subagent_type": subagent_type})
+    assert run(stdin, monkeypatch, capsys)[0] == 2
+    assert sent == [(rule, "Agent", "guard-agent-model")]

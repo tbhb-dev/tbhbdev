@@ -20,6 +20,7 @@ import (
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 
 	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/recorder"
+	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/store"
 )
 
 var errFloorRead = errors.New("floor read failed")
@@ -32,6 +33,14 @@ type stubLedger struct {
 func (stubLedger) Created() time.Time                  { return time.Time{} }
 func (s stubLedger) RepairFloor() (time.Time, error)   { return s.floor, s.floorErr }
 func (stubLedger) ClaimMilestone(string) (bool, error) { return true, nil }
+
+func (stubLedger) ClaimMilestoneFor(string, uint64) (bool, error) { return true, nil }
+
+func (stubLedger) ReviewPR(string) (store.ReviewPR, bool, error) {
+	return store.ReviewPR{ReadyAt: time.Time{}, UpdatedAt: time.Time{}}, false, nil
+}
+
+func (stubLedger) PutReviewPR(string, store.ReviewPR) error { return nil }
 
 func TestLogRepairFloor(t *testing.T) {
 	t.Parallel()

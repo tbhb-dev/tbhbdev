@@ -2,6 +2,7 @@
 # Copyright Tony Burns
 
 import json
+import re
 import tomllib
 from pathlib import Path
 
@@ -50,6 +51,24 @@ def test_commit_msg_hooks_match_seed_configs() -> None:
         assert hooks == set(manifest["kind"][kind]["hooks"]["commit-msg"]), kind
 
 
+@pytest.mark.parametrize("kind", ["chezmoi", "docs", "go", "python"])
+def test_commit_subject_hook_runs_through_the_shim(kind: str) -> None:
+    seed = ROOT / "seed" / kind / "pre-commit-config.yaml"
+    config = yaml.safe_load(seed.read_text())
+    hook = next(
+        hook
+        for repo in config["repos"]
+        for hook in repo["hooks"]
+        if hook["id"] == "commit-subject"
+    )
+    assert hook["entry"] == (
+        'bash -c \'[ -f "$(git rev-parse --git-path MERGE_HEAD)" ] || '
+        '.bazel_env/bin/commit-subject "$1"\' --'
+    )
+    assert "bazelisk" not in hook["entry"]
+    assert '"commit-subject": "@tbhb_rules//lint:commit_subject"' in seed.read_text()
+
+
 @pytest.mark.parametrize(
     "directive",
     ["common --enable_platform_specific_config", "common:windows --enable_runfiles"],
@@ -72,6 +91,31 @@ def test_seed_ci_runs_on_merge_group(kind: str) -> None:
     events = next(value for key, value in workflow.value if key.value == "on")
     assert isinstance(events, yaml.MappingNode)
     assert any(key.value == "merge_group" for key, _ in events.value)
+
+
+@pytest.mark.parametrize("kind", ["chezmoi", "docs", "go", "python"])
+def test_seed_ci_checks_out_the_sibling_tbhbdev(kind: str) -> None:
+    override = (ROOT / "seed" / kind / "MODULE.bazel.baseline").read_text()
+    assert 'path = "../tbhbdev/lib/rules/python"' in override
+    path = ROOT / "seed" / kind / ".github" / "workflows" / "ci.yml"
+    workflow = yaml.safe_load(path.read_text(encoding="utf-8"))
+    steps = workflow["jobs"]["bazel"]["steps"]
+    names = [step.get("name") for step in steps]
+    sibling = steps[names.index("Check out the sibling tbhbdev")]
+    assert names.index("Check out the sibling tbhbdev") < names.index("Test")
+    assert "../tbhbdev" in sibling["run"]
+    assert "{{rules_sha}}" in sibling["run"]
+
+
+@pytest.mark.parametrize("kind", ["chezmoi", "docs", "go", "python"])
+def test_seed_ci_calls_actions_that_exist(kind: str) -> None:
+    path = ROOT / "seed" / kind / ".github" / "workflows" / "ci.yml"
+    called = re.findall(
+        r"uses: tbhb-dev/tbhbdev/lib/rules/(\S+?)@", path.read_text(encoding="utf-8")
+    )
+    assert ".github/actions/ci-conclusion" in called
+    for action in called:
+        assert (ROOT.parents[1] / action / "action.yml").is_file(), action
 
 
 @pytest.mark.parametrize(

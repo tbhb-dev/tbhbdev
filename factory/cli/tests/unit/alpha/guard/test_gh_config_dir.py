@@ -193,3 +193,24 @@ def test_the_agent_config_dir_and_mentions_pass(command: str) -> None:
 def test_a_gh_call_without_the_variable_in_the_hook_environment_is_denied() -> None:
     assert run("gh api user", None) == guard.REASON
     assert run("GH_CONFIG_DIR=/x gh api user", None) == (guard.REASON_OVERRIDE)
+
+
+def test_refusals_name_their_rules(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    sent: list[tuple[str, str]] = []
+
+    def stub(rule: str, _tool: str, hook: str) -> None:
+        sent.append((rule, hook))
+
+    monkeypatch.setattr("tbhbdev.guard.payload.send_refusal", stub)
+    for command, own in [("gh api user", ""), ("GH_CONFIG_DIR=/x gh api user", "/own")]:
+        monkeypatch.setenv("GH_CONFIG_DIR", own)
+        stdin = json.dumps({"tool_input": {"command": command}})
+        monkeypatch.setattr(sys, "stdin", io.StringIO(stdin))
+        assert guard.main() == 0
+        capsys.readouterr()
+    assert sent == [
+        ("gh-config-dir-unset", "guard-gh-config-dir"),
+        ("gh-config-dir-override", "guard-gh-config-dir"),
+    ]

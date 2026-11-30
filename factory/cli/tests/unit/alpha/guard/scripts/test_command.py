@@ -138,3 +138,22 @@ def test_deep_nesting_fails_open(
     command = "eval " * 1000 + "echo > ~/.cache/a.sh"
     assert run_hook(monkeypatch, home, bash(home, command)) == 0
     assert capsys.readouterr().out == ""
+
+
+@pytest.mark.parametrize("name", ["Edit", "Bash"])
+def test_refusal_record_names_the_tool(
+    home: Path, monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    sent: list[tuple[str, str, str]] = []
+
+    def stub(rule: str, tool: str, hook: str) -> None:
+        sent.append((rule, tool, hook))
+
+    monkeypatch.setattr("tbhbdev.guard.payload.send_refusal", stub)
+    payload = (
+        bash(home, "echo x > ~/.cache/a.sh")
+        if name == "Bash"
+        else tool(home, name, file_path=f"{TMP_ROOT}/a.sh")
+    )
+    assert run_hook(monkeypatch, home, payload) == 0
+    assert sent == [("script-location", name, "guard-scripts")]

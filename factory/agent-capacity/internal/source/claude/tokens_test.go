@@ -203,7 +203,7 @@ func TestTokenLineOverCapAndPastReset(t *testing.T) {
 	index := newTokenIndex()
 	require.True(t, index.refresh(files, []string{tokenPath}, true, now))
 
-	got, ok := windowTokens(index, now, fiveHours(reset, now))
+	got, ok := windowTokens(index, now, time.Time{}, fiveHours(reset, now))
 	require.True(t, ok)
 	assert.Equal(t, map[string][4]int64{tokenModel: {1, 2, 3, 4}, "model-c": {1, 6, 3, 4}}, got)
 }
@@ -345,7 +345,7 @@ func tokensOf(t *testing.T, index *tokenIndex, files fs.FS, now time.Time, paths
 
 	require.True(t, index.refresh(files, paths, true, now))
 
-	got, ok := windowTokens(index, now, fiveHours(now, now))
+	got, ok := windowTokens(index, now, time.Time{}, fiveHours(now, now))
 	require.True(t, ok)
 
 	return got
@@ -441,7 +441,7 @@ func TestTokenIndexMatchesFullScan(t *testing.T) {
 	index := newTokenIndex()
 	require.True(t, index.refresh(files, []string{tokenPath}, true, now))
 
-	got, found := windowTokens(index, now, sevenDays)
+	got, found := windowTokens(index, now, time.Time{}, sevenDays)
 	require.True(t, found)
 	assert.Equal(t, map[string][4]int64{tokenModel: {2, 5, 6, 8}}, got)
 
@@ -463,7 +463,7 @@ func TestTokenIndexMatchesFullScan(t *testing.T) {
 	// A window that reaches back past what the index keeps reports no totals instead of partial ones.
 	far := fiveHours(now.Add(-5*24*time.Hour), now)
 	far.Window = "7d"
-	_, found = windowTokens(index, now, far)
+	_, found = windowTokens(index, now, time.Time{}, far)
 	assert.False(t, found)
 }
 

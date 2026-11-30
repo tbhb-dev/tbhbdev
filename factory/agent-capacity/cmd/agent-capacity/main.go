@@ -16,7 +16,9 @@ import (
 	"syscall"
 	"time"
 
+	"go.opentelemetry.io/contrib/bridges/otelslog"
 	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/log"
 	"go.opentelemetry.io/otel/metric"
 
 	"github.com/tbhb-dev/tbhbdev/factory/agent-capacity/internal/capacity"
@@ -43,17 +45,55 @@ type Runtime struct {
 }
 
 func main() {
-	os.Exit(run())
+	os.Exit(run(os.Args[1:]))
 }
 
-func run() int {
+func run(args []string) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
 	logger := slog.New(slog.NewJSONHandler(os.Stderr, nil))
+
+	// Only the long-running collector exports logs. The commands that hooks start stay quick and local.
+	if len(args) > 0 && args[0] == "serve" {
+		var flush func()
+
+		logger, flush = exportLogs(ctx, logger)
+		defer flush()
+	}
+
 	runtime := newRuntime(ctx, logger)
 
-	return runtime.Run(ctx, os.Args[1:], os.Stdout, logger)
+	return runtime.Run(ctx, args, os.Stdout, logger)
+}
+
+// exportLogs tees the logger into an OpenTelemetry log provider. If setup fails, it keeps the stderr logger.
+// The returned function flushes the provider.
+func exportLogs(ctx context.Context, stderr *slog.Logger) (*slog.Logger, func()) {
+	logs, err := export.NewLogProvider(ctx)
+	if err != nil {
+		stderr.ErrorContext(ctx, "log setup failed", "class", capacity.ErrorClass(err))
+
+		return stderr, func() {}
+	}
+
+	return collectorLogger(os.Stderr, logs), func() {
+		shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)
+		defer cancel()
+
+		shutdownErr := logs.Shutdown(shutdownCtx)
+		if shutdownErr != nil {
+			stderr.ErrorContext(ctx, "log shutdown failed", "class", capacity.ErrorClass(shutdownErr))
+		}
+	}
+}
+
+// collectorLogger writes JSON lines to stderr and sends each record to the OpenTelemetry log provider.
+func collectorLogger(stderr io.Writer, provider log.LoggerProvider) *slog.Logger {
+	return slog.New(slog.NewMultiHandler(
+		slog.NewJSONHandler(stderr, nil),
+		otelslog.NewHandler(logScope, otelslog.WithLoggerProvider(provider)),
+	))
 }
 
 func newRuntime(ctx context.Context, logger *slog.Logger) Runtime {
@@ -78,7 +118,10 @@ func newRuntime(ctx context.Context, logger *slog.Logger) Runtime {
 	}
 }
 
-const shutdownTimeout = 5 * time.Second
+const (
+	shutdownTimeout = 5 * time.Second
+	logScope        = "github.com/tbhb-dev/tbhbdev/factory/agent-capacity"
+)
 
 var errArguments = errors.New("invalid arguments")
 
@@ -134,7 +177,7 @@ func (r Runtime) Run(ctx context.Context, args []string, out io.Writer, logger *
 		return 1
 	}
 
-	collector, err := export.New(provider.Meter("github.com/tbhb-dev/tbhbdev/factory/agent-capacity"), time.Now)
+	collector, err := export.New(provider.Meter(logScope), time.Now)
 	if err == nil {
 		ticker := time.NewTicker(options.interval)
 		defer ticker.Stop()
@@ -223,7 +266,11 @@ func parseServe(args []string) (serveOptions, error) {
 		os.Getenv("AGENT_CAPACITY_CLAUDE_TRANSCRIPTS"),
 		"transcript files or directories, separated by commas",
 	)
-	claudeAccount := flags.String("claude-account", "primary", "Claude transcript account alias")
+	claudeAccount := flags.String(
+		"claude-account",
+		"primary",
+		"Claude transcript account alias, or an absolute path to a file holding it",
+	)
 	dir := flags.String("spool-dir", os.Getenv("AGENT_CAPACITY_SPOOL_DIR"), "snapshot directory")
 	interval := flags.Duration("interval", time.Minute, "source read interval")
 

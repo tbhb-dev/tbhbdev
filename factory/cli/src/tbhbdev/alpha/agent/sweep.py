@@ -18,7 +18,7 @@ from tbhbdev import userconfig
 from tbhbdev.alpha.agent import bazel_servers, process_group, push, runfiles, settings
 from tbhbdev.alpha.agent.decisions import run_state, runfiles_names
 from tbhbdev.alpha.agent.model import DEFAULT_BAZEL_BASE_MIN_AGE_DAYS, NAME, Invalid
-from tbhbdev.alpha.agent.run_host import bazel_cache
+from tbhbdev.alpha.agent.run_host import bazel_cache, record_export
 from tbhbdev.alpha.agent.worktree_git import GIT_OVERRIDES
 
 if TYPE_CHECKING:
@@ -108,34 +108,37 @@ class _Sweeper:
         if self.dry_run:
             return now
         f = runfiles.RunFiles(self.runs_dir, name)
+        # Record the exit code the run saved; END_RC (137) is only the fallback
+        # for a run that saved none.
         rc = int(raw.strip()) if (raw := _read_opt(f.exit_code_path())) else END_RC
         f.write("log", f"sweep: marked ended ({END_REASON})\n")
         f.write("phase", "ended")
         f.write("exit_code", f"{rc}\n")
         if entry is not None:
             end = {"state": "ended", "ended": now, "exit_code": rc}
-            runfiles.append(self.runs_dir, {**entry, **end, "end_reason": END_REASON})
+            record = {**entry, **end, "end_reason": END_REASON}
+            endpoint = None
+            with suppress(userconfig.ConfigError):
+                endpoint = settings.load().otel_endpoint
+            record_export.append_ended(self.runs_dir, endpoint, record)
         return now
 
     def _inspect_one(self, name: str, entry: dict[str, object] | None) -> None:
         wt = _worktree(entry)
         raw_end = entry.get("ended") if entry is not None else None
-        ended_at = (
-            float(raw_end)
-            if isinstance(raw_end, int | float) and not isinstance(raw_end, bool)
-            else None
-        )
+        ended_at = None
+        if isinstance(raw_end, int | float) and not isinstance(raw_end, bool):
+            ended_at = float(raw_end)
         try:
             d = self.runs_dir
             if _lock_held(d / f"{name}.run.lock") or _group_alive(d / f"{name}.pgid"):
                 self.live.append(wt)
                 return
             ph = (_read_opt(d / f"{name}.phase") or "").strip()
-            idx = bool(entry and entry.get("state") == "running")
             mid = ph not in {"", "ended", "unknown"} and not _read_opt(
                 runfiles.exit_code_path(d, name)
             )
-            if idx or ph == "running" or mid:
+            if (entry and entry.get("state") == "running") or ph == "running" or mid:
                 ended_at = self._mark_ended(name, entry)
             self.ended_runs[name] = EndedRun(wt, ended_at)
         except (Invalid, OSError, ValueError, TypeError, KeyError) as exc:
