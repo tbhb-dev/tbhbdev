@@ -41,7 +41,7 @@ Replace `RUN_NAME` with the run's name.
 
 ## Check a run's log
 
-Alloy sends every line of each run log under `host_telemetry_run_log_dir` as service `tbhbdev-run-log`. Alloy attaches the run name as structured metadata (`run`) and doesn't add a label:
+Alloy sends every line of each run log under `/home/agent/.local/state/tbhbdev/agent-runs` as service `tbhbdev-run-log`. Alloy attaches the run name as structured metadata (`run`) and doesn't add a label:
 
 ```text
 {service_name="tbhbdev-run-log"} |= "remote cache" | run = "RUN_NAME"
@@ -50,8 +50,8 @@ Alloy sends every line of each run log under `host_telemetry_run_log_dir` as ser
 ## Run log permissions
 
 Linux agent hosts enable `host_telemetry_run_log_acl`, which defaults to false.
-This setting gives Alloy traverse access from `host_telemetry_run_log_acl_home`
-through the parent of `host_telemetry_run_log_dir`. Read access on the run log
+This setting gives Alloy traverse access from `/home/agent` through the parent
+of `/home/agent/.local/state/tbhbdev/agent-runs`. Read access on the run log
 directory lets Alloy discover files. When the parent chain exists and the run
 log directory is missing, the role creates it with mode `0700` and assigns
 ownership to `agent` and its primary group.

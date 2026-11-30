@@ -29,7 +29,7 @@ def render(**variables: object) -> str:
         ansible_managed="Ansible managed",
         host_telemetry_otlp_endpoint="http://otlp.example.example.invalid:4318",
         host_telemetry_recorder_log=False,
-        **{"host_telemetry_run_log_dir": RUNS_DIR, **variables},
+        **variables,
     )
 
 
@@ -57,10 +57,16 @@ def test_the_run_name_is_structured_metadata_and_not_a_label() -> None:
     assert "run          =" not in config
 
 
-def test_the_run_log_directory_comes_from_the_variable() -> None:
-    config = render(host_telemetry_run_log_dir="/srv/runs")
-    assert '__path__     = "/srv/runs/*.log",' in config
-    assert RUNS_DIR not in config
+def test_the_run_log_directory_is_not_a_role_variable() -> None:
+    role = TEMPLATE.parents[1]
+    for name in ("defaults/main.yml", "meta/argument_specs.yml"):
+        text = (role / name).read_text(encoding="utf-8")
+        assert "host_telemetry_run_log_dir" not in text
+        assert "host_telemetry_run_log_acl_home" not in text
+    for path in [TEMPLATE, *TELEMETRY_TASKS.glob("*.yml")]:
+        text = path.read_text(encoding="utf-8")
+        assert "host_telemetry_run_log_dir" not in text
+        assert "host_telemetry_run_log_acl_home" not in text
 
 
 def test_run_log_acls_grant_only_traverse_and_read_access() -> None:
@@ -117,7 +123,7 @@ def test_existing_run_logs_get_an_effective_read_acl() -> None:
     )
     find, read, grant = existing["block"]
     assert find["ansible.builtin.find"] == {
-        "paths": "{{ host_telemetry_run_log_dir }}",
+        "paths": RUNS_DIR,
         "patterns": "*.log",
         "file_type": "file",
         "hidden": True,
