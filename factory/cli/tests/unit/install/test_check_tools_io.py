@@ -69,31 +69,39 @@ def test_missing_vale_is_installed_at_the_checkout_pin(
     assert not (world.home / ".local/bin").exists()
 
 
-def test_checkout_installer_uses_the_given_pins(
+def test_checkout_installer_resolves_the_given_pins(
     world: World, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     top = world.repo / "checkout"
     top.mkdir()
     (top / "mise.toml").write_text('[tools]\nruff = "1.2.3"\n')
     (world.repo / "mise.toml").write_text('[tools]\nruff = "9.9.9"\n')
-    ruff = world.bin / "pinned-ruff"
-    write_fake(ruff, "", version="1.2.3")
-    account_bin = world.home / ".local/bin"
-    account_bin.mkdir(parents=True)
-    # The launch shell's PATH can omit a directory that holds mise.
-    monkeypatch.setenv("PATH", str(world.bin))
+    data = world.home / "mise"
+    monkeypatch.setenv("MISE_DATA_DIR", str(data))
+    ruff = data / "installs/ruff/1.2.3/ruff"
+    log = world.home / "mise.log"
     write_fake(
-        account_bin / "mise",
-        "from pathlib import Path\nimport sys\n"
+        world.bin / "mise",
+        "import sys\nfrom pathlib import Path\n"
+        f"target = Path({str(ruff)!r})\n"
         f"assert Path.cwd() == Path({str(top)!r})\n"
+        f"with Path({str(log)!r}).open('a') as log:\n"
+        "    print(' '.join(sys.argv[1:]), file=log)\n"
         "match sys.argv[1:]:\n"
-        "    case ['install', 'ruff@1.2.3']: pass\n"
-        f"    case ['which', 'ruff', '--tool=ruff@1.2.3']: print({str(ruff)!r})\n"
+        "    case ['install', 'ruff@1.2.3']:\n"
+        "        target.parent.mkdir(parents=True)\n"
+        "        target.touch()\n"
+        "        target.chmod(0o755)\n"
+        "    case ['which', 'ruff', '--tool=ruff@1.2.3']: print(target)\n"
         "    case _: sys.exit(1)\n",
     )
-    directory = top / "links"
-    check_tools.install_checkout(top, directory, ("ruff",))
-    assert (directory / "ruff").readlink() == ruff
+    check_tools.install_checkout(top)
+    assert log.read_text().splitlines() == [
+        "install ruff@1.2.3",
+        "which ruff --tool=ruff@1.2.3",
+    ]
+    assert ruff.is_file()
+    assert not (top / "links").exists()
 
 
 def test_checkout_installer_rejects_invalid_pins(world: World) -> None:
@@ -101,7 +109,16 @@ def test_checkout_installer_rejects_invalid_pins(world: World) -> None:
     top.mkdir()
     (top / "mise.toml").write_text('[tools]\nruff = "latest"\n')
     with pytest.raises(check_tools.InstallError, match="must specify an exact version"):
-        check_tools.install_checkout(top, top / "links", None)
+        check_tools.install_checkout(top)
+
+
+def test_checkout_installer_reports_a_failed_install(world: World) -> None:
+    top = world.repo / "checkout"
+    top.mkdir()
+    (top / "mise.toml").write_text('[tools]\nruff = "1.2.3"\n')
+    write_fake(world.bin / "mise", "raise SystemExit(1)")
+    with pytest.raises(check_tools.InstallError, match=r"ruff 1\.2\.3"):
+        check_tools.install_checkout(top)
 
 
 @pytest.mark.parametrize("body", ["raise SystemExit(1)", "print('not absolute')"])

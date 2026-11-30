@@ -7,7 +7,8 @@ import shlex
 import sys
 from pathlib import Path
 
-from tbhbdev.alpha.agent import build_info, ownership, process_group, runfiles
+from tbhbdev.agent import build_info
+from tbhbdev.alpha.agent import ownership, process_group, runfiles
 from tbhbdev.alpha.agent.model import NAME, Invalid
 from tbhbdev.alpha.agent.run_host import dispatcher
 

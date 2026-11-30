@@ -6,7 +6,6 @@ import stat
 import subprocess  # nosec B404
 from contextlib import ExitStack
 from pathlib import Path
-from tempfile import TemporaryDirectory
 lazy from collections.abc import Callable, Mapping
 
 from tbhbdev.alpha.agent import (
@@ -50,8 +49,7 @@ def prepare_check_tools(
         outcome = "installed"
         failure = None
         try:
-            with TemporaryDirectory(dir=worktree / ".git") as links:
-                check_tools.install_checkout(worktree, Path(links), None)
+            check_tools.install_checkout(worktree)
         except (InstallError, OSError, TimeoutError) as exc:
             failure = worktree_errors.safe_preparation_detail(str(exc))
             outcome = f"failed: {failure}"

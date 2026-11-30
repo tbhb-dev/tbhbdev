@@ -5,7 +5,7 @@ from __future__ import annotations
 import httpx2
 import pytest
 
-from tbhbdev.alpha.agent import signing_keys
+from tbhbdev.agent import signing_keys
 
 
 def keys_transport(

@@ -21,9 +21,9 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from tbhbdev import userconfig
+from tbhbdev.agent.signing_keys import public_keys
 from tbhbdev.alpha.agent import settings
 from tbhbdev.alpha.agent.decisions import host_names
-from tbhbdev.alpha.agent.signing_keys import public_keys
 from tbhbdev.gh_app.shim import RUN_NAME_ENV, agent_operation, session_root
 from tbhbdev.guard import push_rules as rules
 from tbhbdev.guard.payload import Refusal
