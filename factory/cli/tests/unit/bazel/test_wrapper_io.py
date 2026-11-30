@@ -128,3 +128,24 @@ def test_a_missing_real_binary_is_a_usage_error(
 
     assert wrapper.main(["build"], "tbhbdev bazel-wrapper") == 2
     assert "TBHBDEV_BAZEL_REAL" in capsys.readouterr().err
+
+
+@pytest.mark.usefixtures("real")
+def test_counts_are_appended_to_the_run_file(
+    sent: list[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    counts = tmp_path / "run.bazel-counts"
+    monkeypatch.setenv("TBHBDEV_BAZEL_COUNTS", str(counts))
+
+    wrapper.main(["build", "//a:b"], "tbhbdev bazel-wrapper")
+    wrapper.main(["test", "//a:b"], "tbhbdev bazel-wrapper")
+
+    lines = counts.read_text().splitlines()
+    assert len(lines) == 2
+    assert set(json.loads(lines[0])) == {
+        "remote_hits",
+        "disk_hits",
+        "executed",
+        "cacheable",
+    }
+    assert len(sent) == 2

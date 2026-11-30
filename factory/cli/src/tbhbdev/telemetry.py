@@ -16,7 +16,19 @@ if TYPE_CHECKING:
 
 type AttributeValue = str | int | float
 
-_REASON_VALUES = frozenset({"load", "memory", "pressure", "heal", "unreadable"})
+_REASON_VALUES = frozenset(
+    {
+        "load",
+        "memory",
+        "pressure",
+        "heal",
+        "unreadable",
+        "brief",
+        "schema",
+        "slot-full",
+        "reserve",
+    }
+)
 _NUMERIC_KEYS = frozenset(
     {
         "tbhb.agent.host.load",

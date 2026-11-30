@@ -62,6 +62,39 @@ def _count(
     return sum(results) if results else None
 
 
+COUNTS_ENV = "TBHBDEV_BAZEL_COUNTS"
+COUNTS_SUFFIX = "bazel-counts"
+COUNT_KEYS = ("remote_hits", "disk_hits", "executed", "cacheable")
+
+
+def _action_counts(runners: dict[str, int]) -> dict[str, int | None]:
+    """Cache hits and executed actions, without Bazel's internal actions."""
+    if not runners:
+        return dict.fromkeys(COUNT_KEYS)
+    remote = runners.get("remote cache hit", 0)
+    disk = runners.get("disk cache hit", 0)
+    cacheable = runners.get("total", 0) - runners.get("internal", 0)
+    return {
+        "remote_hits": remote,
+        "disk_hits": disk,
+        "executed": cacheable - remote - disk,
+        "cacheable": cacheable,
+    }
+
+
+def add_counts(lines: Iterable[str]) -> dict[str, int]:
+    """Sum the counts of the summary lines; a line without a count adds nothing."""
+    totals = dict.fromkeys(COUNT_KEYS, 0)
+    for line in lines:
+        try:
+            summary = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        for key in COUNT_KEYS:
+            totals[key] += summary.get(key) or 0
+    return totals
+
+
 def summarize(lines: Iterable[str]) -> dict[str, object]:
     """Summarize the events available in a complete or interrupted build."""
     groups: defaultdict[str, list[Event]] = defaultdict(list)
@@ -133,6 +166,7 @@ def summarize(lines: Iterable[str]) -> dict[str, object]:
         "execution_ms": _number(timing.get("executionPhaseTimeInMs")),
         "actions_executed": _number(actions.get("actionsExecuted")),
         "runners": runners or None,
+        **_action_counts(cast("dict[str, int]", runners)),
         "action_cache_hits": cache.get("hits"),
         "action_cache_misses": cache.get("misses"),
         "tests_total": len(tests) or None,

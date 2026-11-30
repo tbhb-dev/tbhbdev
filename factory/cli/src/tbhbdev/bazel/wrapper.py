@@ -5,6 +5,7 @@ import os
 import subprocess  # nosec B404
 import sys
 import tempfile
+from contextlib import suppress
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -54,5 +55,9 @@ def _send(events: Path) -> None:
             summary = build_events.summarize(lines)
     except OSError:
         return
+    if counts := os.environ.get(build_events.COUNTS_ENV):
+        line = json.dumps({key: summary[key] for key in build_events.COUNT_KEYS})
+        with suppress(OSError), Path(counts).open("a", encoding="utf-8") as out:
+            out.write(line + "\n")
     endpoint, keys = records.from_environment()
     records.send(endpoint, keys, json.dumps({"event": "bazel_invocation", **summary}))

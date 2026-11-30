@@ -431,3 +431,62 @@ def test_launch_starts_once_the_stop_switch_is_removed(
     stop_switch.unlink()
     assert command.main(launch_argv(brief), PROG) == 0
     execute.assert_called_once()
+
+
+def test_brief_refusal_tags_the_span_refused_with_a_reason(
+    brief: Path, admitting: dict[str, object], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    brief.write_text("Use op://example/item/field to sign in.\n")
+    monkeypatch.setattr(ship, "send", forbid)
+    with pytest.raises(Invalid, match="1Password reference"):
+        command.main(launch_argv(brief), PROG)
+    assert admitting["tbhb.agent.outcome"] == "refused"
+    assert admitting["tbhb.agent.reason"] == "brief"
+
+
+def test_schema_refusal_tags_the_span_refused_with_a_reason(
+    brief: Path,
+    admitting: dict[str, object],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    schema = tmp_path / "schema.json"
+    schema.write_text('{"description":"op://example/item/field"}')
+    monkeypatch.setattr(ship, "send", forbid)
+    with pytest.raises(Invalid, match="1Password reference"):
+        command.main(launch_argv(brief, "--schema", str(schema)), PROG)
+    assert admitting["tbhb.agent.outcome"] == "refused"
+    assert admitting["tbhb.agent.reason"] == "schema"
+
+
+def test_malformed_schema_tags_the_span_refused_with_a_reason(
+    brief: Path,
+    admitting: dict[str, object],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    schema = tmp_path / "schema.json"
+    schema.write_text('{"type":')
+    monkeypatch.setattr(ship, "send", forbid)
+    with pytest.raises(Invalid):
+        command.main(launch_argv(brief, "--schema", str(schema)), PROG)
+    assert admitting["tbhb.agent.outcome"] == "refused"
+    assert admitting["tbhb.agent.reason"] == "schema"
+
+
+@pytest.mark.parametrize(("code", "reason"), [(200, "slot-full"), (201, "reserve")])
+def test_slot_full_and_reserve_exits_tag_the_span_refused_with_a_reason(
+    brief: Path,
+    admitting: dict[str, object],
+    monkeypatch: pytest.MonkeyPatch,
+    code: int,
+    reason: str,
+) -> None:
+
+    def poll(*_args: object) -> int:
+        return code
+
+    monkeypatch.setattr(startup, "poll_launch", poll)
+    assert command.main(launch_argv(brief), PROG) == code
+    assert admitting["tbhb.agent.outcome"] == "refused"
+    assert admitting["tbhb.agent.reason"] == reason

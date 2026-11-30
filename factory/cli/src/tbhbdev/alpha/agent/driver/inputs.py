@@ -24,7 +24,9 @@ def checked_prompt(args: argparse.Namespace) -> str:
     try:
         warnings = check_brief(prompt, args)
     except Invalid:
-        telemetry.attributes(**{"tbhb.agent.outcome": "refused"})
+        telemetry.attributes(
+            **{"tbhb.agent.outcome": "refused", "tbhb.agent.reason": "brief"}
+        )
         raise
     for warning in warnings:
         print(f"warning: {args.prompt_file}: {warning}", file=sys.stderr)
@@ -37,7 +39,9 @@ def checked_schema(args: argparse.Namespace) -> str | None:
     schema = Path(args.schema).read_text()
     try:
         check_schema(schema)
-    except Invalid:
-        telemetry.attributes(**{"tbhb.agent.outcome": "refused"})
+    except Invalid, ValueError:
+        telemetry.attributes(
+            **{"tbhb.agent.outcome": "refused", "tbhb.agent.reason": "schema"}
+        )
         raise
     return schema

@@ -21,6 +21,7 @@ from tbhbdev.alpha.agent.run_host import (
 )
 from tbhbdev.alpha.agent.run_host.index import IndexRun, index_entry
 from tbhbdev.alpha.agent.run_host.paths import planned_paths
+from tbhbdev.bazel import build_events
 
 if TYPE_CHECKING:
     from tbhbdev.alpha.agent.run_host.state import Prepared, Run
@@ -172,8 +173,13 @@ def run_outcome(run: Run, rc: int) -> dict[str, object]:
             "branch": _read_tail(run.files.path("branch"), 256).strip() or None,
             "pr": _pr_number(_read_tail(run.files.path("pr"), 256)),
         }
+    bazel: dict[str, object] = dict.fromkeys(build_events.COUNT_KEYS, 0)
+    with suppress(OSError):
+        lines = run.files.path(build_events.COUNTS_SUFFIX).read_text().splitlines()
+        bazel = dict(build_events.add_counts(lines))
     outcome: dict[str, object] = {
         "usage": usage,
+        "bazel": bazel,
         "phase_seconds": phases,
         "published": published,
     }

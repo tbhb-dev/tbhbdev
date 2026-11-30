@@ -642,6 +642,32 @@ def test_broken_command_never_retries_or_replaces_launch(
     assert calls == ["launch"]
 
 
+@pytest.mark.parametrize("reason", ["brief", "schema", "slot-full", "reserve"])
+def test_refusal_reasons_reach_the_exported_span(
+    monkeypatch: pytest.MonkeyPatch, reason: str
+) -> None:
+    spans: list[ReadableSpan] = []
+
+    def export(batch: list[ReadableSpan], _endpoint: str) -> None:
+        spans.extend(batch)
+
+    monkeypatch.setenv("OTEL_SDK_DISABLED", "false")
+    monkeypatch.setenv(ENDPOINT, URL)
+    monkeypatch.setenv(ALLOW_HOSTS, COLLECTOR)
+    monkeypatch.setattr(tbhb_telemetry, "_export", export)
+
+    def main() -> int:
+        telemetry.attributes(
+            **{"tbhb.agent.outcome": "refused", "tbhb.agent.reason": reason}
+        )
+        return 0
+
+    assert tbhb_telemetry.command("tbhbdev", version="0", main=main) == 0
+    attributes = dict(spans[0].attributes or {})
+    assert attributes["tbhb.agent.outcome"] == "refused"
+    assert attributes["tbhb.agent.reason"] == reason
+
+
 @pytest.mark.parametrize("args", [["--version"], ["alpha", "agent", "--help"]])
 def test_non_exec_does_not_import_telemetry(args: list[str]) -> None:
     script = (

@@ -22,6 +22,10 @@ def test_cached_run() -> None:
             "execution_ms": None,
             "actions_executed": 3,
             "runners": {"total": 3, "disk cache hit": 1, "internal": 2},
+            "remote_hits": 0,
+            "disk_hits": 1,
+            "executed": 0,
+            "cacheable": 1,
             "action_cache_hits": 7,
             "action_cache_misses": 3,
             "tests_total": 1,
@@ -47,6 +51,41 @@ def test_cold_build() -> None:
     assert summary["tests_total"] is None
 
 
+def test_remote_and_disk_hits_are_separate_counts() -> None:
+    runners = [
+        {"name": "total", "count": 21},
+        {"name": "remote cache hit", "count": 8},
+        {"name": "disk cache hit", "count": 3},
+        {"name": "linux-sandbox", "count": 4},
+        {"name": "worker", "count": 1},
+        {"name": "internal", "count": 5},
+    ]
+    line = json.dumps({"buildMetrics": {"actionSummary": {"runnerCount": runners}}})
+
+    summary = build_events.summarize([line])
+
+    assert summary["remote_hits"] == 8
+    assert summary["disk_hits"] == 3
+    assert summary["executed"] == 5
+    assert summary["cacheable"] == 16
+
+
+def test_counts_add_up_over_invocations() -> None:
+    lines = [
+        json.dumps({"remote_hits": 2, "disk_hits": 1, "executed": 3, "cacheable": 6}),
+        json.dumps({"remote_hits": None, "disk_hits": None}),
+        "not json",
+        json.dumps({"remote_hits": 1, "disk_hits": 0, "executed": 4, "cacheable": 5}),
+    ]
+
+    assert build_events.add_counts(lines) == {
+        "remote_hits": 3,
+        "disk_hits": 1,
+        "executed": 7,
+        "cacheable": 11,
+    }
+
+
 def test_failed_build() -> None:
     with (DATA / "failed.jsonl").open(encoding="utf-8") as events:
         summary = build_events.summarize(events)
@@ -68,6 +107,10 @@ def test_interrupted_run() -> None:
             "execution_ms": None,
             "actions_executed": None,
             "runners": None,
+            "remote_hits": None,
+            "disk_hits": None,
+            "executed": None,
+            "cacheable": None,
             "action_cache_hits": None,
             "action_cache_misses": None,
             "tests_total": 1,
