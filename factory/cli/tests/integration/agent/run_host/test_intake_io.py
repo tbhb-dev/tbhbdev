@@ -22,6 +22,9 @@ from run_host_fixtures import HOST_FIXTURES
 from test_alpha_agent_request import BUILD, CLAUDE
 from test_alpha_agent_settings import EXAMPLE
 
+from tbhbdev.agent.run_host import dispatcher as host_dispatcher
+from tbhbdev.agent.run_host import execution as host_execution
+from tbhbdev.agent.run_host import intake as host_intake
 from tbhbdev.alpha.agent import (
     runfiles,
     settings,
@@ -30,10 +33,7 @@ from tbhbdev.alpha.agent.decisions import request
 from tbhbdev.alpha.agent.model import (
     Invalid,
 )
-from tbhbdev.alpha.agent.run_host import dispatcher as host_dispatcher
-from tbhbdev.alpha.agent.run_host import execution as host_execution
-from tbhbdev.alpha.agent.run_host import intake as host_intake
-from tbhbdev.alpha.agent.run_host import state
+lazy from tbhbdev.alpha.agent.run_host import state
 
 __all__ = ["pytestmark"]
 

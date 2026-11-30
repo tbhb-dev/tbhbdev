@@ -92,6 +92,7 @@ filegroup(
         "//factory/cli/src/tbhbdev:package_files",
         "//factory/cli/src/tbhbdev/admin:package_files",
         "//factory/cli/src/tbhbdev/agent:package_files",
+        "//factory/cli/src/tbhbdev/agent/run_host:package_files",
         "//factory/cli/src/tbhbdev/alpha:package_files",
         "//factory/cli/src/tbhbdev/alpha/agent:package_files",
         "//factory/cli/src/tbhbdev/alpha/agent/bundle:package_files",

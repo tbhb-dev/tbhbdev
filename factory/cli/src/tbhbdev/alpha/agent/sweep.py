@@ -15,10 +15,11 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from tbhbdev import userconfig
+from tbhbdev.agent.run_host import bazel_cache
 from tbhbdev.alpha.agent import bazel_servers, process_group, push, runfiles, settings
 from tbhbdev.alpha.agent.decisions import run_state, runfiles_names
 from tbhbdev.alpha.agent.model import DEFAULT_BAZEL_BASE_MIN_AGE_DAYS, NAME, Invalid
-from tbhbdev.alpha.agent.run_host import bazel_cache, record_export
+from tbhbdev.alpha.agent.run_host import record_export
 from tbhbdev.alpha.agent.worktree_git import GIT_OVERRIDES
 
 if TYPE_CHECKING:
@@ -26,8 +27,7 @@ if TYPE_CHECKING:
 
 DISK_ALERT, END_RC, END_REASON = 90, 137, "process gone"
 MIN_AGE, _MIN_WORKTREE_PARTS, _MIRROR_PARTS = 2 * 3600, 4, 6
-RUN_FILES_RETENTION = 7 * 24 * 3600
-_CHECKOUT_DIRS = ("Code", ".worktrees")
+RUN_FILES_RETENTION, _CHECKOUT_DIRS = 7 * 24 * 3600, ("Code", ".worktrees")
 
 
 @dataclass(frozen=True)

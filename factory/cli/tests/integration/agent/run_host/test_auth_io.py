@@ -19,6 +19,8 @@ from run_host_fixtures import (
     preparation,
 )
 
+from tbhbdev.agent.run_host import auth as host_auth
+from tbhbdev.agent.run_host import completion as host_completion
 from tbhbdev.alpha.agent import (
     credentials,
     process_group,
@@ -26,8 +28,6 @@ from tbhbdev.alpha.agent import (
     runfiles,
     worktree_checkout,
 )
-from tbhbdev.alpha.agent.run_host import auth as host_auth
-from tbhbdev.alpha.agent.run_host import completion as host_completion
 from tbhbdev.alpha.agent.run_host import workspace as host_workspace
 
 __all__ = ["pytestmark"]

@@ -24,6 +24,12 @@ from run_host_fixtures import (
     preparation,
 )
 
+from tbhbdev.agent.run_host import auth as host_auth
+from tbhbdev.agent.run_host import bazel_shutdown as host_bazel_shutdown
+from tbhbdev.agent.run_host import completion as host_completion
+from tbhbdev.agent.run_host import execution as host_execution
+from tbhbdev.agent.run_host import harness as host_harness
+from tbhbdev.agent.run_host import preflight as host_preflight
 from tbhbdev.alpha.agent import (
     credentials,
     process_group,
@@ -32,12 +38,6 @@ from tbhbdev.alpha.agent import (
     runfiles,
 )
 from tbhbdev.alpha.agent.model import Invalid, Profile
-from tbhbdev.alpha.agent.run_host import auth as host_auth
-from tbhbdev.alpha.agent.run_host import bazel_shutdown as host_bazel_shutdown
-from tbhbdev.alpha.agent.run_host import completion as host_completion
-from tbhbdev.alpha.agent.run_host import execution as host_execution
-from tbhbdev.alpha.agent.run_host import harness as host_harness
-from tbhbdev.alpha.agent.run_host import preflight as host_preflight
 from tbhbdev.alpha.agent.run_host import publication as host_publication
 from tbhbdev.alpha.agent.run_host import state
 
