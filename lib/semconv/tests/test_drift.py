@@ -3,9 +3,13 @@
 
 """Check the generated modules match what the generator writes from the YAML."""
 
+import os
 import re
+import shutil
+import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import generate
 
@@ -35,6 +39,20 @@ class DriftTest(unittest.TestCase):
         match = re.search(r'SCHEMA_VERSION = "([0-9a-f]{12})"', stored)
         self.assertIsNotNone(match)
         self.assertEqual(match.group(1), generate.schema_version())
+
+    def test_main_reads_and_writes_the_workspace_tree(self):
+        """`bazel run` starts in runfiles; main must use BUILD_WORKSPACE_DIRECTORY."""
+        source = Path(__file__).parents[1]
+        with tempfile.TemporaryDirectory() as tmp:
+            package = Path(tmp) / "lib/semconv"
+            shutil.copytree(source / "model", package / "model")
+            (package / "python/tbhb_semconv").mkdir(parents=True)
+            with mock.patch.dict(os.environ, {"BUILD_WORKSPACE_DIRECTORY": tmp}):
+                generate.main()
+            for name, text in generate.render().items():
+                written = package / "python/tbhb_semconv" / name
+                self.assertEqual(written.read_text(), text, name)
+                self.assertEqual((_OUT / name).read_text(), text, name)
 
 
 if __name__ == "__main__":
