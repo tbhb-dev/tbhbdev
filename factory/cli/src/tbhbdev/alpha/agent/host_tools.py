@@ -86,15 +86,14 @@ def require_check_tools(workspace: Path, env: Mapping[str, str] | None) -> None:
     # Preserve the version in a refusal when the account has a different one.
     account = tool_pins.path_tools(missing, env["PATH"])
     probe_env = {**env, "PATH": check_tool_path(installed, env["PATH"])}
-    reports = tool_pins.version_reports(account | installed, probe_env, home)
+    problems = tool_pins.pin_problems(pins, account | installed, probe_env, home)
+    # An account tool at the pinned version still leaves the exact install missing.
     for key, pin in missing.items():
-        name = tool_pins.CHECK_TOOLS[key]
-        if (
-            name in reports
-            and tool_pins.version_problem(name, pin, reports[name]) is None
-        ):
-            del reports[name]
-    problems = tool_pins.pin_problems(pins, reports)
+        if key not in problems:
+            problems[key] = (
+                f"{tool_pins.CHECK_TOOLS[key]} missing, expected pinned version {pin}"
+            )
+    problems = {key: problems[key] for key in pins if key in problems}
     if problems:
         details = ", ".join(problems.values())
         message = (
