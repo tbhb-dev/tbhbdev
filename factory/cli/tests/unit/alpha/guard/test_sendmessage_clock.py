@@ -16,7 +16,7 @@ NOW = datetime(2026, 11, 26, 0, 2, tzinfo=UTC)
 def test_the_refusal_names_its_rule(monkeypatch: pytest.MonkeyPatch) -> None:
     sent: list[str] = []
 
-    def stub(rule: str, _tool: str) -> None:
+    def stub(rule: str, _tool: str, _hook: str) -> None:
         sent.append(rule)
 
     monkeypatch.setattr("tbhbdev.guard.payload.send_refusal", stub)

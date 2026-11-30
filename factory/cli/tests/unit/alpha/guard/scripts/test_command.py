@@ -146,7 +146,7 @@ def test_refusal_record_names_the_tool(
 ) -> None:
     sent: list[tuple[str, str]] = []
 
-    def stub(rule: str, tool: str) -> None:
+    def stub(rule: str, tool: str, _hook: str) -> None:
         sent.append((rule, tool))
 
     monkeypatch.setattr("tbhbdev.guard.payload.send_refusal", stub)

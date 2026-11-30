@@ -389,7 +389,7 @@ def test_shell_tool_selection(
 def record_tools(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     sent: list[str] = []
 
-    def stub(_rule: str, tool: str) -> None:
+    def stub(_rule: str, tool: str, _hook: str) -> None:
         sent.append(tool)
 
     monkeypatch.setattr("tbhbdev.guard.payload.send_refusal", stub)
@@ -428,7 +428,7 @@ def test_refusal_record_names_the_rule(
 ) -> None:
     sent: list[str] = []
 
-    def stub(rule: str, _tool: str) -> None:
+    def stub(rule: str, _tool: str, _hook: str) -> None:
         sent.append(rule)
 
     monkeypatch.setattr("tbhbdev.guard.payload.send_refusal", stub)

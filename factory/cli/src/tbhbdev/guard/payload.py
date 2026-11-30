@@ -43,12 +43,14 @@ def tool_of(data: Json) -> str:
     return name if isinstance(name, str) and name else "unknown"
 
 
-def decision(message: str, *, rule: str, tool: str, antigravity: bool) -> Json:
+def decision(
+    message: str, *, rule: str, tool: str, antigravity: bool, hook: str = "unnamed"
+) -> Json:
     """The deny output in the harness's own contract.
 
-    Sends one refusal record naming RULE and TOOL; MESSAGE stays out of it.
+    Sends one refusal record naming RULE, TOOL and HOOK; MESSAGE stays out of it.
     """
-    send_refusal(rule, tool)
+    send_refusal(rule, tool, hook)
     if antigravity:
         return {"decision": "deny", "reason": message}
     return {
