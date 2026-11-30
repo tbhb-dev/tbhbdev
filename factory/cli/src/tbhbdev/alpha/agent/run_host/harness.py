@@ -25,6 +25,7 @@ from tbhbdev.alpha.agent.run_host import (
     preflight,
     telemetry,
 )
+from tbhbdev.bazel import build_events
 from tbhbdev.identity.commit.policy import RUN_MODEL_ENV
 from tbhbdev.install.hooks import run_hooks
 
@@ -53,6 +54,7 @@ def run_harness(
         )
         | telemetry.claude_export(run.settings.otel_endpoint, run.request.harness)
         | {RUN_MODEL_ENV: run.request.model}
+        | {build_events.COUNTS_ENV: str(run.files.path(build_events.COUNTS_SUFFIX))}
     )
     command = harness_command(run, prepared, value, executable)
     if preflight_only:
