@@ -78,6 +78,18 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "ci_triage",
+    srcs = ["ci_triage.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":github",
+        ":tools",
+        "//factory/cli/src/tbhbdev/alpha:ci_fix_failures",
+    ],
+)
+
+cli_py_library(
     name = "command",
     srcs = ["command.py"],
     imports = ["../.."],
@@ -86,6 +98,7 @@ cli_py_library(
         ":arguments",
         ":attribution",
         ":checks",
+        ":ci_triage",
         ":delete_branch",
         ":delete_orphan_branch",
         ":draft_io",

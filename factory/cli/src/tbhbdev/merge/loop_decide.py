@@ -6,7 +6,7 @@ from typing import Literal
 MAX_ROUNDS = 3
 
 type _Kind = Literal["done", "wait", "act", "needs_model"]
-type _Action = Literal["merge_main", "mark_ready", "launch_review", "merge"]
+type _Action = Literal["merge_main", "mark_ready", "launch_review", "merge", "rerun_ci"]
 
 
 @dataclass(frozen=True)
@@ -19,6 +19,7 @@ class Observed:
     mergeable: Literal["MERGEABLE", "CONFLICTING", "UNKNOWN"]
     review_decision: Literal["APPROVED", "CHANGES_REQUESTED", ""]
     ci: tuple[str, str | None] | None
+    ci_triage: Literal["rerun", "fix", "escalate"] | None
     approved_at_head: bool
     fix_run_out: bool
     merge_main_run_out: bool
@@ -51,6 +52,20 @@ def _step(head: str, kind: _Kind, reason: str, action: _Action | None = None) ->
     return Step(kind, action, f"{head[:8]} {reason}")
 
 
+def _failed_ci_step(observed: Observed) -> Step:
+    head = observed.head
+    match observed.ci_triage:
+        case "rerun":
+            return _step(
+                head, "act", "rerun CI jobs that failed in Set up download", "rerun_ci"
+            )
+        case "escalate":
+            return _step(head, "needs_model", "CI Set up download fault, reruns spent")
+        case _:
+            conclusion = observed.ci[1] if observed.ci else None
+            return _step(head, "needs_model", f"CI {conclusion}")
+
+
 def _checks_step(observed: Observed, recorded: Recorded) -> Step | None:
     head = observed.head
     if observed.state != "OPEN":
@@ -66,7 +81,7 @@ def _checks_step(observed: Observed, recorded: Recorded) -> Step | None:
     if observed.ci is None or observed.ci[0] != "COMPLETED":
         return _step(head, "wait", "CI not finished")
     if observed.ci[1] != "SUCCESS":
-        return _step(head, "needs_model", f"CI {observed.ci[1]}")
+        return _failed_ci_step(observed)
     return None
 
 
