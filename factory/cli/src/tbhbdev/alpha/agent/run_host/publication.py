@@ -5,7 +5,7 @@ from pathlib import Path
 import httpx2
 
 from tbhbdev import github_tls
-from tbhbdev.alpha.agent import credentials, push, review_post
+from tbhbdev.alpha.agent import credentials, push, rescue, review_post
 from tbhbdev.alpha.agent.decisions import repo
 from tbhbdev.alpha.agent.run_host import publication_plan, republish
 from tbhbdev.alpha.agent.run_host.state import Prepared, Run, RunInterruptedError
@@ -168,6 +168,10 @@ def require_commit(run: Run, prepared: Prepared, rc: int) -> int:
             "log", "no new commit: the build required one (--expect-commit)\n"
         )
         return NO_COMMIT
+    if run.request.start_ref:
+        result = rescue.publish(run, Path(prepared.paths.worktree), save_dirty=False)
+        if result.startswith("kept local"):
+            run.files.write("log", f"publication: {result}\n")
     published = verify_build_commit(run, prepared, head.read_text().strip())
     branch = publication_plan.branch_name(run.files.name, run.request.start_ref)
     if published:
