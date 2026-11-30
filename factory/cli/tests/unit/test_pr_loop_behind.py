@@ -1,6 +1,6 @@
 """Exercise the rule for holding a dependency-bot pull request behind main."""
 
-from tbhbdev.alpha import pr_loop_behind as behind
+from tbhbdev import pr_loop_behind as behind
 
 HEAD = "abcd1234abcd1234"
 OLD_HEAD = "dcba4321dcba4321"
