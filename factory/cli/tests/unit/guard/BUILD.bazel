@@ -48,7 +48,12 @@ cli_py_test(
 
 filegroup(
     name = "package_files",
-    srcs = glob(["*.py"]),
+    srcs = glob(["*.py"]) + [
+        "//factory/cli/tests/unit/guard/gh_poll:package_files",
+        "//factory/cli/tests/unit/guard/gh_pr:package_files",
+        "//factory/cli/tests/unit/guard/op:package_files",
+        "//factory/cli/tests/unit/guard/scripts:package_files",
+    ],
     visibility = ["//factory/cli/tests:__pkg__"],
 )
 
@@ -62,6 +67,95 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/guard:secret_scan",
         "//factory/cli/tests:conftest",
         "//factory/cli/tests:fake_tool",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_agent_model",
+    srcs = ["test_agent_model.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/guard:agent_model",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_gh_config_dir",
+    srcs = ["test_gh_config_dir.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/guard:gh_config_dir",
+        "//factory/cli/tests:conftest",
+        "//factory/cli/tests:stub_fixtures",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_git_hooks",
+    srcs = ["test_git_hooks.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/guard:git_hooks",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_ops_no_lazy_stop",
+    srcs = ["test_ops_no_lazy_stop.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/guard:ops_no_lazy_stop",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_sendmessage_clock",
+    srcs = ["test_sendmessage_clock.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/guard:sendmessage_clock",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_shell_commands",
+    srcs = ["test_shell_commands.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/guard:shell_commands",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_state",
+    srcs = ["test_state.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/guard:state",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_trailers",
+    srcs = ["test_trailers.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/guard:trailers",
+        "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
 )
