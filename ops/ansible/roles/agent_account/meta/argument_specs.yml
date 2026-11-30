@@ -53,15 +53,6 @@ argument_specs:
           agent.codex.web_search is an inline table. Table names are bare keys in headers;
           nested and inline keys are quoted strings.
           Connect endpoints are tailnet HTTPS hostnames.
-      agent_account_operator_state_dir:
-        type: str
-        default: ''
-        description: >-
-          Absolute folder the watcher writes factory.stopped into, rendered as state_dir in the
-          [operator] table of the agent's config. It must equal the watcher's state folder. Required
-          whenever agent_account_tbhbdev_config is not empty; the config tasks fail while it is unset.
-          When agent_account_tbhbdev_config is empty, the role preserves the existing config only if it
-          already has [operator] state_dir, and fails otherwise. Inventory supplies the value.
       agent_account_claude_profiles:
         type: dict
         default: {}

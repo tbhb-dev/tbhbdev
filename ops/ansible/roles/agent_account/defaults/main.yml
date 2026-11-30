@@ -21,15 +21,9 @@ agent_account_bazel_gate_busy_exit_code: 75
 # delivers it to the operator account, and never replaces one. Only the public
 # half is printed.
 agent_account_launch_controller: false
-# Empty preserves an existing config, which must already have [operator]
-# state_dir or the role fails. Inventory supplies deployment values;
+# Empty preserves an existing config. Inventory supplies deployment values;
 # templates contain no credentials, only endpoints and op references.
 agent_account_tbhbdev_config: {}
-# Folder the watcher writes factory.stopped into, rendered as [operator]
-# state_dir in the agent's config so launches see the stop. Empty renders
-# nothing and makes the config tasks fail; an empty config also fails when the
-# preserved config lacks it. Inventory supplies the path.
-agent_account_operator_state_dir: ''
 # Claude token profiles for tbhbdev, profile name to 1Password reference
 # (vault/item/field). Rendered as [agent.claude.profiles.<name>] tables; empty
 # renders none. Only used when agent_account_tbhbdev_config is set.

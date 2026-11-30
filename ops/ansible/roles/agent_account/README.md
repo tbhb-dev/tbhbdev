@@ -42,10 +42,6 @@ A repo hook calls the gate with `agent_account_bazel_gate_command`, `bazelisk ru
 
 Operators put the per-host `agent_account_bazel_memory_mb` and `agent_account_bazel_jobs` values in inventory.
 
-## Stop switch folder
-
-Inventory sets `agent_account_operator_state_dir` to the folder where the watcher writes `factory.stopped`, such as `/var/lib/example/state`. The role renders it as `state_dir` under `[operator]` in the agent's `config.toml`, and the launch commands in `tbhbdev alpha agent` read it to find the stop file. Keep it equal to the folder the watcher uses. Empty is the default. When `agent_account_tbhbdev_config` has content, an empty value fails the config tasks, since a config without the key leaves launches unstopped. With an empty `agent_account_tbhbdev_config`, the role keeps the existing config and fails if that config has no `state_dir` under `[operator]`. Hosts without a config file pass. Inventory supplies this value together with `agent_account_tbhbdev_config`.
-
 ## Tests
 
 Molecule runs scenarios for a fresh account, migration of an existing account, a user ID clash, and a group ID clash. The existing-account scenario checks that check mode preserves the fixture, convergence migrates it, a repeat run leaves the account unchanged, outside paths and symlink targets keep their old groups, and a shared `devel` group survives. It also checks the rendered Bazel settings and the disk cache directory's ownership and mode.

@@ -346,6 +346,22 @@ def test_heal_verb_syncs_reports_failures_and_rejects_unknown_host(
     ]
 
 
+STOP_CONFIGS = {
+    "no config file": None,
+    "no operator section": '[agent]\nname = "example"\n',
+    "operator section": '[operator]\nstate_dir = "/var/lib/example/state"\n',
+    "empty operator section": "[operator]\n",
+}
+
+
+@pytest.fixture(params=list(STOP_CONFIGS))
+def stop_config(request: pytest.FixtureRequest, config_file: Path) -> None:
+    text = STOP_CONFIGS[request.param]
+    if text is not None:
+        config_file.write_text(text)
+
+
+@pytest.mark.usefixtures("stop_config")
 def test_exec_refuses_while_the_stop_switch_exists(
     stop_switch: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -356,9 +372,10 @@ def test_exec_refuses_while_the_stop_switch_exists(
     ran = Mock(return_value=0)
     monkeypatch.setattr(dispatch, "execute", ran)
     args = Namespace(verb="exec")
+    stop_switch.parent.mkdir()
     stop_switch.touch()
     assert dispatch.dispatch(CONFIG, args) == 1
-    assert "the factory is stopped" in capsys.readouterr().err
+    assert f"remove {stop_switch}" in capsys.readouterr().err
     attributes.assert_called_once_with(
         **{"tbhb.agent.outcome": "refused", "tbhb.agent.reason": "factory-stopped"}
     )
@@ -366,3 +383,32 @@ def test_exec_refuses_while_the_stop_switch_exists(
     stop_switch.unlink()
     assert dispatch.dispatch(CONFIG, args) == 0
     ran.assert_called_once()
+
+
+@pytest.mark.usefixtures("stop_config")
+def test_exec_runs_without_the_stop_switch(
+    stop_switch: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert not stop_switch.parent.exists()
+    ran = Mock(return_value=0)
+    monkeypatch.setattr(dispatch, "execute", ran)
+    assert dispatch.dispatch(CONFIG, Namespace(verb="exec")) == 0
+    ran.assert_called_once()
+
+
+def test_exec_refuses_when_the_stop_switch_cannot_be_read(
+    stop_switch: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    attributes = Mock()
+    monkeypatch.setattr(dispatch.telemetry, "attributes", attributes)
+    ran = Mock(return_value=0)
+    monkeypatch.setattr(dispatch, "execute", ran)
+    stop_switch.parent.write_text("a file, so the switch's folder is not one")
+    assert dispatch.dispatch(CONFIG, Namespace(verb="exec")) == 1
+    assert "can't be read" in capsys.readouterr().err
+    attributes.assert_called_once_with(
+        **{"tbhb.agent.outcome": "refused", "tbhb.agent.reason": "factory-stopped"}
+    )
+    ran.assert_not_called()

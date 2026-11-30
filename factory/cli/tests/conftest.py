@@ -159,17 +159,6 @@ def isolated_home(
     return home
 
 
-@pytest.fixture
-def stop_switch(tmp_path: Path, isolated_home: Path) -> Path:
-    """Configure an operator state directory and return its stop switch path."""
-    config = isolated_home / ".xdg-config" / "tbhbdev"
-    config.mkdir(parents=True)
-    state = tmp_path / "operator-state"
-    state.mkdir()
-    (config / "config.toml").write_text(f'[operator]\nstate_dir = "{state}"\n')
-    return state / "factory.stopped"
-
-
 @pytest.fixture(autouse=True)
 def no_operator_credentials(
     tmp_path: Path,
@@ -444,6 +433,16 @@ def config_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     (xdg / "tbhbdev").mkdir(parents=True)
     monkeypatch.setenv("XDG_CONFIG_HOME", str(xdg))
     return xdg / "tbhbdev" / "config.toml"
+
+
+@pytest.fixture
+def stop_switch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Move the fixed operator stop switch into tmp and return its path, absent."""
+    switch = tmp_path / "operator" / "factory.stopped"
+    monkeypatch.setattr(
+        "tbhbdev.alpha.agent.driver.dispatch.SWITCH", switch, raising=True
+    )
+    return switch
 
 
 @pytest.fixture
