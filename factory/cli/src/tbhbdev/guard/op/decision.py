@@ -4,7 +4,6 @@
 
 import os
 
-from tbhbdev import userconfig
 from tbhbdev.guard.payload import Refusal
 
 # Split so the secret scanner's rule for that variable name skips this file.
@@ -49,11 +48,6 @@ def allowed(words: list[str], account: str) -> bool:
         if isinstance(words, Argv)
         else valid_account(words, account)
     )
-
-
-def configured_account() -> str:
-    """The account the user config names for 1Password."""
-    return userconfig.string("op", "account")
 
 
 def message(command: str, account: str) -> Refusal:
