@@ -20,6 +20,16 @@ def payload(command: str, **response: object) -> dict[str, object]:
     }
 
 
+def failure(command: str, error: str, **extra: object) -> dict[str, object]:
+    return {
+        "hook_event_name": "PostToolUseFailure",
+        "tool_name": "Bash",
+        "tool_input": {"command": command},
+        "error": error,
+        **extra,
+    }
+
+
 def test_line_has_head_length_hash_exit_bytes_and_cut() -> None:
     command = "git commit -m 'fix it'"
     data = payload(command, stdout="héllo", stderr="ab", exit_code=1)
@@ -33,6 +43,40 @@ def test_line_has_head_length_hash_exit_bytes_and_cut() -> None:
         "output_bytes": len("héllo".encode()) + 2,
         "cut": False,
     }
+
+
+@pytest.mark.parametrize(
+    "prefix", ["Exit code", "Command exited with non-zero status code"]
+)
+def test_failure_records_exit_and_output_size(prefix: str) -> None:
+    output = f"ERROR {MARKER}"
+    result = tool_calls.line(
+        failure("bazelisk test //factory/cli:x", f"{prefix} 2\n{output}")
+    )
+
+    parsed = json.loads(result)
+    assert parsed["exit_code"] == 2
+    assert parsed["output_bytes"] == len(output)
+    assert parsed["cut"] is False
+    assert MARKER not in result
+
+
+def test_interrupted_failure_without_status_counts_the_whole_error() -> None:
+    parsed = json.loads(tool_calls.line(failure("ls", "boom", is_interrupt=True)))
+
+    assert parsed["exit_code"] is None
+    assert parsed["output_bytes"] == 4
+    assert parsed["cut"] is True
+
+
+def test_failure_preserves_response_status_and_counts_both_outputs() -> None:
+    data = failure(
+        "ls", "Exit code 2\né", tool_response={"exit_code": 1, "stdout": "x"}
+    )
+    parsed = json.loads(tool_calls.line(data))
+
+    assert parsed["exit_code"] == 1
+    assert parsed["output_bytes"] == len("xé".encode())
 
 
 @pytest.mark.parametrize("flag", ["truncated", "interrupted"])
