@@ -11,7 +11,7 @@ import httpx2
 import pytest
 from fake_tool import pythonpath, write_fake, write_test_hooks
 
-import tbhbdev.alpha.pre_push_guard as pg
+import tbhbdev.guard.pre_push_guard as pg
 from tbhbdev.alpha.agent import host_tools, worktree_hooks
 from tbhbdev.gh_app import shim as gh_shim
 from tbhbdev.install.git import shims as install
@@ -183,7 +183,7 @@ def install_hook(repo: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
     write_fake(
         tool,
         "import sys\n"
-        "from tbhbdev.alpha.pre_push_guard import main\n"
+        "from tbhbdev.guard.pre_push_guard import main\n"
         "if sys.argv[1:3] != ['alpha', 'pre-push-guard']:\n"
         "    sys.exit(f'unexpected command: {sys.argv[1:]}')\n"
         "sys.exit(main(sys.argv[3:], 'tbhbdev alpha pre-push-guard'))\n",

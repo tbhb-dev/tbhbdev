@@ -1,6 +1,6 @@
 """Tests for reading CI failures for a fix brief."""
 
-from tbhbdev.alpha import ci_fix_failures
+from tbhbdev.pull_request import ci_fix_failures
 
 NEW = "b" * 40
 OLD = "a" * 40

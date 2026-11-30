@@ -8,7 +8,7 @@ from unittest.mock import Mock
 import pytest
 
 from tbhbdev import userconfig
-from tbhbdev.alpha import pre_push_guard as pg
+from tbhbdev.guard import pre_push_guard as pg
 
 if TYPE_CHECKING:
     from pathlib import Path

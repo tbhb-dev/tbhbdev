@@ -1,6 +1,6 @@
 """Static imports that include the alpha command modules in the CLI binary."""
 
-from tbhbdev.alpha import pre_push_guard, run_stop_hook, session_context
+from tbhbdev.agent import run_stop_hook, session_context
 from tbhbdev.alpha.agent import command as agent
 from tbhbdev.alpha.guard import (
     agent_model,
@@ -16,6 +16,7 @@ from tbhbdev.alpha.guard.scripts import command as guard_scripts
 from tbhbdev.build_launch import brief
 from tbhbdev.gh_app import command as gh_app
 from tbhbdev.gh_app import shim as gh_shim
+from tbhbdev.guard import pre_push_guard
 from tbhbdev.host import command as host
 from tbhbdev.identity import dispatcher as identity
 from tbhbdev.identity import verify_range

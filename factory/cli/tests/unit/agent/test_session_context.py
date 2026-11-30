@@ -10,7 +10,7 @@ lazy from pathlib import Path
 
 import pytest
 
-from tbhbdev.alpha import session_context
+from tbhbdev.agent import session_context
 from tbhbdev.alpha.agent.launch import command as launch_command
 from tbhbdev.merge import options as squash_merge
 from tbhbdev.pull_request import close

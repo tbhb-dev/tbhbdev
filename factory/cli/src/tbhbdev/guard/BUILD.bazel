@@ -3,6 +3,26 @@
 
 load("//factory/cli:python.bzl", "cli_py_library")
 
+cli_py_library(
+    name = "pre_push_guard",
+    srcs = ["pre_push_guard.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":payload",
+        ":push_rules",
+        "//factory/cli/src/tbhbdev:userconfig",
+        "//factory/cli/src/tbhbdev/agent:signing_keys",
+        "//factory/cli/src/tbhbdev/alpha/agent:settings",
+        "//factory/cli/src/tbhbdev/alpha/agent/decisions:host_names",
+        "//factory/cli/src/tbhbdev/gh_app:shim",
+        "//factory/cli/src/tbhbdev/identity/commit:policy",
+        "//factory/cli/src/tbhbdev/pull_request:preflight_gate",
+        "//factory/cli/src/tbhbdev/repo:location",
+        "//factory/cli/src/tbhbdev/run_telemetry:refusals",
+    ],
+)
+
 filegroup(
     name = "package_files",
     srcs = glob(
