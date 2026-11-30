@@ -71,6 +71,20 @@ def prepare_check_tools(
             raise refusal from None
 
 
+def prepare_hooks(
+    workspace: Path,
+    name: str,
+    start: str,
+    env: Mapping[str, str] | None,
+    start_ref: str | None,
+) -> None:
+    with worktree_errors.preparation_step("hook install"):
+        worktree_hooks.install_hooks(workspace, name, start, start_ref=start_ref)
+    if env is not None:
+        with worktree_errors.preparation_step("hook verification"):
+            worktree_hooks.verify_hook_files(workspace)
+
+
 def create(
     clone: Path,
     name: str,
@@ -127,9 +141,7 @@ def create(
                 if token is None:
                     raise
                 commit = worktree_mirror.fetch_commit(mirror, request, token)
-        worktree_hooks.prepare_hooks(
-            worktree, name, commit, hook_env, request.start_ref
-        )
+        prepare_hooks(worktree, name, commit, hook_env, request.start_ref)
         with worktree_errors.preparation_step("checkout"):
             worktree_git.git(
                 worktree, "fetch", "--no-tags", "--no-write-fetch-head",
