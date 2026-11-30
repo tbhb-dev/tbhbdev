@@ -20,8 +20,8 @@ from agent_driver_example import execution_arguments, setup
 from agent_example import settings
 
 from tbhbdev import telemetry
+from tbhbdev.agent.driver import dispatch as coordinator
 from tbhbdev.alpha.agent import settings as agent_settings
-from tbhbdev.alpha.agent.driver import dispatch as coordinator
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
