@@ -1,6 +1,7 @@
 """The recorded run and its serialized representation."""
 
 import json
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from tbhbdev.alpha.agent.decisions import request
@@ -33,6 +34,7 @@ class Run:
         self.cli_commit: str | None = None
         self.cli_sha256: str | None = None
         self.admission: AdmissionReading | None = None
+        self.ended: tuple[datetime, int] | None = None
 
 
 def check_name(name: str) -> None:
@@ -42,7 +44,7 @@ def check_name(name: str) -> None:
 
 
 def record_fields(run: Run) -> dict[str, object]:
-    return {
+    fields: dict[str, object] = {
         **request.to_dict(run.request),
         "host": run.host.name,
         "started": run.started,
@@ -55,6 +57,11 @@ def record_fields(run: Run) -> dict[str, object]:
         "cli_sha256": run.cli_sha256,
         "admission": None if run.admission is None else run.admission.to_dict(),
     }
+    if run.ended is not None:
+        ended_at, exit_code = run.ended
+        fields["ended_at"] = ended_at.astimezone(UTC).isoformat()
+        fields["exit_code"] = exit_code
+    return fields
 
 
 def _maybe_text(value: object) -> str | None:
@@ -105,6 +112,9 @@ def parse_record(settings: Settings, name: str, text: str) -> Run:
     cli_commit = _maybe_text(record.pop("cli_commit", None))
     cli_sha256 = _maybe_text(record.pop("cli_sha256", None))
     admission = _maybe_admission(record.pop("admission", None))
+    # A run still going has neither end field.
+    ended_at = record.pop("ended_at", None)
+    exit_code = record.pop("exit_code", None)
     run = request.parse(record)
     result = Run(name, host, run, started, owner)
     result.launched_by = launched_by
@@ -112,4 +122,6 @@ def parse_record(settings: Settings, name: str, text: str) -> Run:
     result.cli_commit = cli_commit
     result.cli_sha256 = cli_sha256
     result.admission = admission
+    if ended_at is not None:
+        result.ended = (datetime.fromisoformat(str(ended_at)), _whole(exit_code))
     return result
