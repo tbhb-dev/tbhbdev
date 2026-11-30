@@ -1,12 +1,13 @@
 """Coordinate checkout of a fresh workspace from the host mirror."""
 
 import contextlib
+import os
 import shutil
 import stat
 import subprocess  # nosec B404
 from contextlib import ExitStack
 from pathlib import Path
-lazy from collections.abc import Callable, Mapping
+lazy from collections.abc import Callable, Iterator, Mapping
 
 from tbhbdev.alpha.agent import (
     host_tools,
@@ -29,6 +30,63 @@ def discard_unlaunched(workspace: Path) -> None:
         (workspace / ".git/hooks").chmod(stat.S_IRWXU)
     with contextlib.suppress(FileNotFoundError):
         shutil.rmtree(workspace)
+
+
+def read_tree_path(mirror: Path, commit: str) -> Path:
+    """The shared read-only tree of COMMIT, one per host."""
+    return mirror.with_name(f"{mirror.name}-read-trees") / commit
+
+
+def _modes(tree: Path) -> Iterator[Path]:
+    for root, directories, files in os.walk(tree):
+        yield Path(root)
+        for name in (*directories, *files):
+            path = Path(root, name)
+            if not path.is_symlink():
+                yield path
+
+
+def is_sealed(tree: Path, commit: str) -> bool:
+    """Whether TREE is at COMMIT, clean, and has no write bit anywhere."""
+    try:
+        head = worktree_git.git(tree, "rev-parse", "HEAD")
+        status = worktree_git.git(tree, "status", "--porcelain", "--ignored")
+    except subprocess.SubprocessError, OSError:
+        return False
+    return (
+        head == commit
+        and not status
+        and not any(path.lstat().st_mode & 0o222 for path in _modes(tree))
+    )
+
+
+def seal(tree: Path) -> None:
+    for path in _modes(tree):
+        path.chmod(path.lstat().st_mode & ~0o222)
+
+
+def discard_tree(tree: Path) -> None:
+    for path in _modes(tree):
+        path.chmod(path.lstat().st_mode | stat.S_IWUSR)
+    shutil.rmtree(tree)
+
+
+def ensure_read_tree(mirror: Path, url: str, commit: str) -> bool:
+    """Make the shared tree of COMMIT usable; True when an earlier run's was reused.
+
+    A dirty or writable tree is recreated, never reused. The caller holds the
+    mirror lock.
+    """
+    tree = read_tree_path(mirror, commit)
+    if tree.exists():
+        if is_sealed(tree, commit):
+            return True
+        discard_tree(tree)
+    runfiles.private_dir(tree.parent)
+    worktree_clone.clone_run(mirror, tree, url, Profile.READ)
+    worktree_git.git(tree, "checkout", "--detach", commit, "--")
+    seal(tree)
+    return False
 
 
 def ensure_clone_directory(clone: Path) -> None:
@@ -83,6 +141,38 @@ def prepare_hooks(
             worktree_hooks.verify_hook_files(workspace)
 
 
+def fetch_commit(
+    mirror: Path,
+    request: RunRequest,
+    url: str,
+    token_source: Callable[[], str | None] | None,
+) -> str:
+    ref_details = (
+        f"; requested refs: {', '.join(request.fetch_refs)}"
+        if request.fetch_refs
+        else ""
+    )
+    with worktree_errors.preparation_step(f"mirror fetch ({url}){ref_details}"):
+        try:
+            return worktree_mirror.fetch_commit(mirror, request)
+        except subprocess.SubprocessError:
+            # A private repository refuses the anonymous fetch. Retry over
+            # https with the run's App token. With no token the fetch fails:
+            # an ssh retry could follow a transfer to another owner.
+            token = token_source() if token_source is not None else None
+            if token is None:
+                raise
+            return worktree_mirror.fetch_commit(mirror, request, token)
+
+
+def make_workspace(mirror: Path, worktree: Path, url: str, profile: Profile) -> None:
+    if profile is Profile.READ:
+        # A read run only gets a scratch directory beside the shared tree.
+        worktree.mkdir(mode=0o700)
+    else:
+        worktree_clone.clone_run(mirror, worktree, url, profile)
+
+
 def create(
     clone: Path,
     name: str,
@@ -116,29 +206,21 @@ def create(
             stack.enter_context(runfiles.locked(mirror / "agent-mirror.lock"))
         with worktree_errors.preparation_step("mirror init"):
             worktree_mirror.configure_mirror(mirror, url)
+        read = request.profile is Profile.READ
         with worktree_errors.preparation_step("clone"):
             worktree.parent.mkdir(exist_ok=True)
-            worktree_clone.clone_run(mirror, worktree, url, request.profile)
+            make_workspace(mirror, worktree, url, request.profile)
         discard.callback(discard_unlaunched, worktree)
-        if hook_env is not None:
+        if hook_env is not None and not read:
             with worktree_errors.preparation_step("hook verification"):
                 worktree_hooks.verify_run_hooks(worktree, hook_env)
-        ref_details = (
-            f"; requested refs: {', '.join(request.fetch_refs)}"
-            if request.fetch_refs
-            else ""
-        )
-        with worktree_errors.preparation_step(f"mirror fetch ({url}){ref_details}"):
-            try:
-                commit = worktree_mirror.fetch_commit(mirror, request)
-            except subprocess.SubprocessError:
-                # A private repository refuses the anonymous fetch. Retry over
-                # https with the run's App token. With no token the fetch fails:
-                # an ssh retry could follow a transfer to another owner.
-                token = token_source() if token_source is not None else None
-                if token is None:
-                    raise
-                commit = worktree_mirror.fetch_commit(mirror, request, token)
+        commit = fetch_commit(mirror, request, url, token_source)
+        if read:
+            with worktree_errors.preparation_step("read tree"):
+                ensure_read_tree(mirror, url, commit)
+                worktree.joinpath("tree").symlink_to(read_tree_path(mirror, commit))
+            discard.pop_all()
+            return worktree
         prepare_hooks(worktree, name, commit, hook_env, request.start_ref)
         with worktree_errors.preparation_step("checkout"):
             worktree_git.git(

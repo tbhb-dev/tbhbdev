@@ -22,6 +22,12 @@ if TYPE_CHECKING:
 
 
 COMMIT = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
+DEFAULT_READ_REF = "main"
+
+
+def ref_for(profile: Profile, ref: str | None) -> str:
+    """The ref to resolve: REF, else main for a read run, else HEAD."""
+    return ref or (DEFAULT_READ_REF if profile is Profile.READ else "HEAD")
 
 
 def check(
@@ -40,7 +46,7 @@ def check(
         raise Invalid(message)
     if ref is not None and run.profile is Profile.BUILD:
         message = (
-            "--ref applies only to a review run. "
+            "--ref applies only to a review or read run. "
             "For a build run use --fetch-ref REF --start-ref REF"
         )
         raise Invalid(message)
@@ -153,8 +159,8 @@ def launch_request(
     profile = Profile(args.profile)
     expect_commit = args.expect_commit
     check_model(harness, args.model, allow_non_gemini=args.allow_non_gemini)
-    # A review's final commit is read remotely after all local checks pass.
-    commit = "0" * 40 if profile is Profile.REVIEW else None
+    # A review or read run's final commit is read remotely after all local checks.
+    commit = "0" * 40 if profile in {Profile.REVIEW, Profile.READ} else None
     run = RunRequest(
         kind=RunKind.EXEC,
         repo=args.repo,

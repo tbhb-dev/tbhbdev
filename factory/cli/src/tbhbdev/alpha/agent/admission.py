@@ -135,6 +135,13 @@ def _active(
     return active
 
 
+def _held(
+    directory: int, owner_ids: set[int]
+) -> dict[Profile, dict[str, float | None]]:
+    """The held slots of every profile, so a read run never counts as a review."""
+    return {profile: _active(directory, profile, owner_ids) for profile in Profile}
+
+
 @contextmanager
 def _available(
     root: Path,
@@ -151,14 +158,13 @@ def _available(
         _slot(directory, "admission.lock", owner_ids, create=True) as guard,
     ):
         fcntl.flock(guard, fcntl.LOCK_EX)
-        builds = _active(directory, Profile.BUILD, owner_ids)
-        reviews = _active(directory, Profile.REVIEW, owner_ids)
-        if len(builds) + len(reviews) >= limit:
+        held = _held(directory, owner_ids)
+        if sum(map(len, held.values())) >= limit:
             message = (
                 f"{host_name}: no agent slot available (max_concurrent_runs={limit})"
             )
             raise SlotFullError(message)
-        yield directory, builds if profile is Profile.BUILD else reviews
+        yield directory, held[profile]
 
 
 @contextmanager
@@ -189,7 +195,7 @@ def reserve(
 
 
 def active_count(root: Path, accounts: tuple[str, ...]) -> tuple[int, int]:
-    """Count held build and review slots under ROOT, in total and recently.
+    """Count held build, review and read slots under ROOT, in total and recently.
 
     A slot is recent when it was claimed less than RECENT_SECONDS ago or when
     its claim time was not recorded.
@@ -200,17 +206,19 @@ def active_count(root: Path, accounts: tuple[str, ...]) -> tuple[int, int]:
         _slot(directory, "admission.lock", owner_ids, create=True) as guard,
     ):
         fcntl.flock(guard, fcntl.LOCK_EX)
-        builds = _active(directory, Profile.BUILD, owner_ids)
-        reviews = _active(directory, Profile.REVIEW, owner_ids)
         now = time.time()
-        claimed = [*builds.values(), *reviews.values()]
+        claimed = [
+            at
+            for slots in _held(directory, owner_ids).values()
+            for at in slots.values()
+        ]
         return len(claimed), sum(
             at is None or now - at < RECENT_SECONDS for at in claimed
         )
 
 
 def count_main(argv: list[str], prog: str) -> int:
-    """Print `TOTAL RECENT`, the active build and review slots on this host.
+    """Print `TOTAL RECENT`, the active build, review and read slots on this host.
 
     RECENT counts the slots claimed within RECENT_SECONDS.
     """

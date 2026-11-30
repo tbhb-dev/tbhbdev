@@ -46,6 +46,7 @@ class Profile(StrEnum):
 
     BUILD = "build"
     REVIEW = "review"
+    READ = "read"
 
 
 class WebSearch(StrEnum):

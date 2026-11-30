@@ -360,3 +360,20 @@ def test_active_count_separates_recent_from_older_runs(tmp_path: Path) -> None:
         assert admission.active_count(tmp_path, accounts) == (4, 1)
     assert (tmp_path / "build-0").exists()
     assert admission.active_count(tmp_path, accounts) == (0, 0)
+
+
+def test_read_runs_are_counted_apart_from_reviews(tmp_path: Path) -> None:
+    with (
+        admission.reserve(tmp_path, LINUX, Profile.READ, 3),
+        admission.reserve(tmp_path, LINUX, Profile.REVIEW, 3),
+    ):
+        assert (tmp_path / "read-0").exists()
+        assert (tmp_path / "review-0").exists()
+        assert not (tmp_path / "review-1").exists()
+        assert admission.active_count(tmp_path, LINUX.accounts) == (2, 2)
+        with (
+            admission.reserve(tmp_path, LINUX, Profile.READ, 3),
+            pytest.raises(Invalid, match="max_concurrent_runs=3"),
+            admission.reserve(tmp_path, LINUX, Profile.READ, 3),
+        ):
+            pytest.fail("a read run exceeded the shared cap")

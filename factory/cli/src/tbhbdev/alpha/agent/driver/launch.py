@@ -92,10 +92,9 @@ def execute(settings: Settings, args: argparse.Namespace) -> int:
         run = prepare(settings, args, host=host)
         launch_attributes(run)
     run.admission = reading
-    ref = args.ref or "HEAD"
-    resolve = (
-        run.request.profile is Profile.REVIEW and plan.COMMIT.fullmatch(ref) is None
-    )
+    ref = plan.ref_for(run.request.profile, args.ref)
+    pinned = run.request.profile in {Profile.REVIEW, Profile.READ}
+    resolve = pinned and plan.COMMIT.fullmatch(ref) is None
     local_version = version.line()
     script = remote_host.installed(run.host)
     preflight = transport.shell(
@@ -112,7 +111,7 @@ def execute(settings: Settings, args: argparse.Namespace) -> int:
         plan.check_retry(local_version, host_version, mismatch)
     # The run host's account can't read a private repository; this one can.
     refs = version_heal.listing(run.request.repo, ref) if resolve else ""
-    if run.request.profile is Profile.REVIEW:
+    if pinned:
         run.request = replace(run.request, commit=plan.resolve_ref(ref, refs))
     with suppress(Invalid, OSError, metadata.PackageNotFoundError):
         bundle, run.cli_commit, run.cli_sha256 = cli_bundle.installed()
