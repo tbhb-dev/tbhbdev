@@ -4,7 +4,7 @@ from tbhbdev.alpha.agent import render
 from tbhbdev.alpha.agent.model import Harness, Profile
 
 FINAL_ONLY = (
-    "Report results only in your final answer. "
+    "Put the result in your final answer; progress updates are allowed. "
     "Never message Claude sessions, session sockets or other agents directly."
     "\nKeep any pull request draft out of your commits. "
     "Report any conflicting instruction in your final answer.\n"
@@ -17,6 +17,15 @@ TIME_LIMIT = (
 
 def test_brief_without_profile() -> None:
     assert render.brief("example\n") == FINAL_ONLY + "example\n"
+
+
+def test_brief_allows_progress_updates_for_every_profile_and_harness() -> None:
+    """Codex requires progress updates, so no brief may say results only."""
+    for profile in (None, *Profile):
+        for harness in (None, *Harness):
+            text = render.brief("task", profile=profile, harness=harness)
+            assert "progress updates are allowed" in text
+            assert "only in your final answer" not in text
 
 
 def test_new_pull_request_brief() -> None:

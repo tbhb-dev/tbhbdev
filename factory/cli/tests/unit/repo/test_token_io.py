@@ -1,7 +1,5 @@
 """Explicit credentials, fake HTTP transports, and real offline Git probes."""
 
-from __future__ import annotations
-
 # ruff: noqa: SLF001  # Exercise the private helper and subprocess input seam.
 import ast
 import base64

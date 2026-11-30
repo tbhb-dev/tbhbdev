@@ -1,7 +1,5 @@
 """Resolve the installed harness and check launch prerequisites."""
 
-from __future__ import annotations
-
 import dataclasses
 import sys
 from pathlib import Path

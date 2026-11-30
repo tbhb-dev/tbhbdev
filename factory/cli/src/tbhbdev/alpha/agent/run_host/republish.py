@@ -1,7 +1,5 @@
 """Replay a build run's commits onto a moved start branch, or publish separately."""
 
-from __future__ import annotations
-
 import subprocess  # nosec B404
 import tempfile
 from contextlib import suppress

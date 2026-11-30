@@ -1,7 +1,5 @@
 """The public check_prose wrapper turns lint findings into ProseRefused."""
 
-from __future__ import annotations
-
 from pathlib import Path
 from typing import TYPE_CHECKING
 

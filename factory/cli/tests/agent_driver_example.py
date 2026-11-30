@@ -1,7 +1,5 @@
 """Executable transport fakes; all state belongs to the test directory."""
 
-from __future__ import annotations
-
 import json
 import os
 import shlex

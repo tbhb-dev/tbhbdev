@@ -1,7 +1,5 @@
 """The driver entry point for a bundled agent launch."""
 
-from __future__ import annotations
-
 import argparse
 import json
 import time
@@ -11,7 +9,14 @@ from importlib import metadata as pkg
 from tbhbdev import telemetry, userconfig
 from tbhbdev.alpha.agent import cli_bundle, settings, transport
 from tbhbdev.alpha.agent.decisions import host_names, request
-from tbhbdev.alpha.agent.driver import arguments, hosts, metadata, reviews, startup
+from tbhbdev.alpha.agent.driver import (
+    arguments,
+    hosts,
+    metadata,
+    reviews,
+    startup,
+    version_heal,
+)
 from tbhbdev.alpha.agent.driver import inputs as brief_inputs
 from tbhbdev.alpha.agent.driver import launch as driver_launch
 from tbhbdev.alpha.agent.driver.decisions.output import sandbox
@@ -56,12 +61,17 @@ def _execute(args: argparse.Namespace) -> int:
         message = "run name contains a host name"
         raise ValueError(message)
     plan.check_steer(args)
+    if args.profile == "review" and not args.ref:
+        args.ref = "HEAD"
     run = driver_launch.prepare(loaded, args)
     run.request = plan.with_attributes(run.request, args.attr)
     driver_launch.launch_attributes(run)
     review = run.request.profile is Profile.REVIEW
     if review:
-        run.request = replace(run.request, commit=plan.resolve_ref(args.ref, ""))
+        # The run host's account can't read a private repository; this one can.
+        listed = plan.COMMIT.fullmatch(args.ref) is None
+        refs = version_heal.listing(run.request.repo, args.ref) if listed else ""
+        run.request = replace(run.request, commit=plan.resolve_ref(args.ref, refs))
     prompt_text = brief_inputs.checked_prompt(args)
     schema_text = brief_inputs.checked_schema(args)
     bundle, run.cli_commit, digest = cli_bundle.installed()

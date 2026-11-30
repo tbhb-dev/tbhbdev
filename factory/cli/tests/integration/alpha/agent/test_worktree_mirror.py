@@ -108,7 +108,7 @@ def test_fetch_resolves_only_a_full_commit(
 
     monkeypatch.setattr(worktree_git, "git", run)
     request = run_request(profile="review", commit="0" * 40)
-    if commit_id == "invalid":
+    if commit_id != "a" * 40:
         with pytest.raises(Invalid, match=r"^mirror did not resolve a full commit$"):
             worktree_mirror.fetch_commit(tmp_path, request)
     else:

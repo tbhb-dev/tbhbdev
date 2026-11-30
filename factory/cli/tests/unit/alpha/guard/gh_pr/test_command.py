@@ -366,12 +366,12 @@ def test_refusal_record_names_the_rule(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    sent: list[str] = []
+    sent: list[tuple[str, str]] = []
 
-    def stub(rule: str, _tool: str) -> None:
-        sent.append(rule)
+    def stub(rule: str, _tool: str, hook: str) -> None:
+        sent.append((rule, hook))
 
     monkeypatch.setattr("tbhbdev.guard.payload.send_refusal", stub)
     stdin = json.dumps(with_command(CLAUDE_PAYLOAD, text))
     assert run_main(monkeypatch, capsys, stdin)[0] == 0
-    assert sent == [rule]
+    assert sent == [(rule, "guard-gh-pr")]

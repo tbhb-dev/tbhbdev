@@ -4,7 +4,7 @@ from tbhbdev.alpha.agent.model import Harness, Profile
 from tbhbdev.pull_request.body import UNFINISHED_MARK
 
 FINAL_ONLY = (
-    "Report results only in your final answer. "
+    "Put the result in your final answer; progress updates are allowed. "
     "Never message Claude sessions, session sockets or other agents directly.\n"
     "Keep any pull request draft out of your commits. "
     "Report any conflicting instruction in your final answer."

@@ -144,10 +144,10 @@ def test_deep_nesting_fails_open(
 def test_refusal_record_names_the_tool(
     home: Path, monkeypatch: pytest.MonkeyPatch, name: str
 ) -> None:
-    sent: list[tuple[str, str]] = []
+    sent: list[tuple[str, str, str]] = []
 
-    def stub(rule: str, tool: str) -> None:
-        sent.append((rule, tool))
+    def stub(rule: str, tool: str, hook: str) -> None:
+        sent.append((rule, tool, hook))
 
     monkeypatch.setattr("tbhbdev.guard.payload.send_refusal", stub)
     payload = (
@@ -156,4 +156,4 @@ def test_refusal_record_names_the_tool(
         else tool(home, name, file_path=f"{TMP_ROOT}/a.sh")
     )
     assert run_hook(monkeypatch, home, payload) == 0
-    assert sent == [("script-location", name)]
+    assert sent == [("script-location", name, "guard-scripts")]

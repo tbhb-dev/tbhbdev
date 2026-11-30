@@ -106,6 +106,10 @@ def test_bazel_is_a_tool() -> None:
     assert "bazel" in cli.TOOLS
 
 
+def test_bazel_wrapper_is_a_tool() -> None:
+    assert "bazel-wrapper" in cli.TOOLS
+
+
 def test_bazel_summarizes_a_build_event_file(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

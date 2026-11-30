@@ -315,12 +315,12 @@ def test_a_failed_preflight_names_its_rule(monkeypatch: pytest.MonkeyPatch) -> N
 
 
 @pytest.fixture
-def sent(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, str]]:
+def sent(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, str, str]]:
     """The refusal records ``main`` sends, as (rule, tool)."""
-    records: list[tuple[str, str]] = []
+    records: list[tuple[str, str, str]] = []
 
-    def stub(rule: str, tool: str) -> None:
-        records.append((rule, tool))
+    def stub(rule: str, tool: str, hook: str) -> None:
+        records.append((rule, tool, hook))
 
     monkeypatch.setattr(pg, "send_refusal", stub)
     return records
@@ -329,7 +329,7 @@ def sent(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, str]]:
 def test_main_sends_one_refusal_line_per_problem(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
-    sent: list[tuple[str, str]],
+    sent: list[tuple[str, str, str]],
 ) -> None:
     monkeypatch.setattr(
         pg,
@@ -346,13 +346,16 @@ def test_main_sends_one_refusal_line_per_problem(
         monkeypatch.delenv(variable, raising=False)
     assert pg.main(["origin", "url"], "guard") == 1
     assert capsys.readouterr().err == "first\nsecond\n"
-    assert sent == [(rule_names.PROTECTED, pg.TOOL), (rule_names.TIP_CHANGED, pg.TOOL)]
+    assert sent == [
+        (rule_names.PROTECTED, pg.TOOL, "pre-push-guard"),
+        (rule_names.TIP_CHANGED, pg.TOOL, "pre-push-guard"),
+    ]
 
 
 def test_main_names_a_failed_inspection(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
-    sent: list[tuple[str, str]],
+    sent: list[tuple[str, str, str]],
 ) -> None:
     monkeypatch.setattr(pg, "inspect_push", Mock(side_effect=pg.InspectionError("bad")))
     monkeypatch.setattr(sys, "stdin", io.StringIO(""))
@@ -360,4 +363,4 @@ def test_main_names_a_failed_inspection(
         monkeypatch.delenv(variable, raising=False)
     assert pg.main(["origin", "url"], "guard") == 1
     assert capsys.readouterr().err == "pre-push-guard: bad; push refused\n"
-    assert sent == [(rule_names.INSPECTION, pg.TOOL)]
+    assert sent == [(rule_names.INSPECTION, pg.TOOL, "pre-push-guard")]

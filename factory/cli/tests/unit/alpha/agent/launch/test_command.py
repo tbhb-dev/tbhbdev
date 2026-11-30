@@ -1,7 +1,5 @@
 """The launch entry point packs, saves, ships, starts, and polls."""
 
-from __future__ import annotations
-
 import dataclasses
 import json
 import shlex
@@ -243,22 +241,59 @@ def test_launch_passes_schema_warnings_and_review_commit(
 
 
 @pytest.mark.parametrize(
-    ("extra", "match"),
+    ("extra", "asked", "listed"),
     [
-        ((), "--ref"),
-        (("--ref", "main"), "main"),
+        (("--ref", "topic"), "topic", f"{COMMIT} refs/heads/topic\n"),
+        (
+            ("--ref", "v1"),
+            "v1",
+            f"{'b' * 40} refs/tags/v1\n{COMMIT} refs/tags/v1^{{}}\n",
+        ),
+        ((), "HEAD", f"{COMMIT} HEAD\n"),
     ],
+    ids=["branch", "tag", "no-ref"],
 )
-def test_review_without_commit_ref_refuses_before_saving_or_shipping(
+def test_review_ref_resolves_to_one_commit_on_the_host(
     brief: Path,
     monkeypatch: pytest.MonkeyPatch,
     extra: tuple[str, ...],
-    match: str,
+    asked: str,
+    listed: str,
 ) -> None:
+    shipped: list[transport.Inputs] = []
+    lookups: list[tuple[str, str]] = []
+
+    def capture(*args: object) -> None:
+        assert isinstance(args[4], transport.Inputs)
+        shipped.append(args[4])
+
+    def listing(repository: str, ref: str) -> str:
+        lookups.append((repository, ref))
+        return listed
+
+    monkeypatch.setattr(version_heal, "listing", listing)
+    monkeypatch.setattr(ship, "send", capture)
+    monkeypatch.setattr(transport, "call", noop)
+    monkeypatch.setattr(startup, "poll_launch", zero)
+    assert command.main(launch_argv(brief, *extra, profile="review"), PROG) == 0
+    assert lookups == [("example-org/example-repo", asked)]
+    assert json.loads(shipped[0].request)["commit"] == COMMIT
+
+
+def test_review_ref_that_names_two_commits_refuses_before_saving_or_shipping(
+    brief: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    listed = f"{COMMIT} refs/heads/topic\n{'b' * 40} refs/tags/topic\n"
+
+    def listing(_repository: str, _ref: str) -> str:
+        return listed
+
+    monkeypatch.setattr(version_heal, "listing", listing)
     monkeypatch.setattr(ship, "send", forbid)
     monkeypatch.setattr(transport, "call", forbid)
-    with pytest.raises(Invalid, match=match):
-        command.main(launch_argv(brief, *extra, profile="review"), PROG)
+    argv = launch_argv(brief, "--ref", "topic", profile="review")
+    with pytest.raises(Invalid, match="doesn't resolve to one commit"):
+        command.main(argv, PROG)
     assert not metadata.metadata_path("sample").exists()
 
 

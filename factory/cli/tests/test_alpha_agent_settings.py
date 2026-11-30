@@ -1,7 +1,5 @@
 """Agent settings load from a config file under a temporary home."""
 
-from __future__ import annotations
-
 import argparse
 from typing import TYPE_CHECKING
 

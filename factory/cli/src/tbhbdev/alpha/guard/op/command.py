@@ -2,7 +2,6 @@
 # Copyright Tony Burns
 """Run the 1Password account guard on a harness payload."""
 
-import json
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -10,11 +9,12 @@ from tbhbdev.alpha.guard.op.decision import allowed, configured_account, message
 from tbhbdev.alpha.guard.op.edits import writes
 from tbhbdev.alpha.guard.op.file_calls import file_calls
 from tbhbdev.alpha.guard.op.shell_calls import shell_calls
-from tbhbdev.guard.payload import command_of, decision, tool_of
+from tbhbdev.guard.payload import command_of, deny, tool_of
 from tbhbdev.repo.location import read_hook_stdin
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
+HOOK = "guard-op"
 
 
 @dataclass
@@ -58,11 +58,5 @@ def main() -> int:
         if not check.found:
             return 0
         reason = message(check.found, check.account)
-    print(
-        json.dumps(
-            decision(
-                reason, rule=reason.rule, tool=check.tool, antigravity=check.antigravity
-            )
-        )
-    )
+    print(deny(reason, tool=check.tool, antigravity=check.antigravity, hook=HOOK))
     return 0

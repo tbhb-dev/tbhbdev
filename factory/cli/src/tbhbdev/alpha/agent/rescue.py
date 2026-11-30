@@ -1,7 +1,5 @@
 """Save and publish a failed build's work from the launcher."""
 
-from __future__ import annotations
-
 import re
 import subprocess  # nosec B404
 from functools import partial

@@ -1,7 +1,5 @@
 """Exercise coordinator host selection and admission against fake tools."""
 
-from __future__ import annotations
-
 import dataclasses
 import json
 from typing import TYPE_CHECKING
