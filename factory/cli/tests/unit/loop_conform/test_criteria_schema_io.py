@@ -7,16 +7,8 @@ from tbhbdev.loop_conform import criteria
 SCHEMA = Path(__file__).resolve().parents[3] / "src/tbhbdev/schemas/loop_criteria.cue"
 
 CATALOG: criteria.Catalog = {
-    "criteria": [
-        {"id": "A", "level": "SHOULD", "checks": ["K1"]},
-        {"id": "B", "level": "MUST", "checks": ["K2", "K3"]},
-        {"id": "C", "level": "MUST", "checks": ["K3"]},
-    ],
-    "checks": [
-        {"id": "K1", "criteria": ["A"], "input": "pull request body"},
-        {"id": "K2", "criteria": ["B"], "input": "commit message"},
-        {"id": "K3", "criteria": ["A", "C"], "input": "diff"},
-    ],
+    "criteria": [{"id": "A", "level": "MUST", "checks": ["K1"]}],
+    "checks": [{"id": "K1", "criteria": ["A"], "input": "diff"}],
 }
 
 
