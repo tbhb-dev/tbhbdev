@@ -642,7 +642,10 @@ def test_broken_command_never_retries_or_replaces_launch(
     assert calls == ["launch"]
 
 
-@pytest.mark.parametrize("reason", ["brief", "schema", "slot-full", "reserve"])
+@pytest.mark.parametrize(
+    "reason",
+    ["brief", "schema", "slot-full", "reserve", "factory-stopped", "unfit"],
+)
 def test_refusal_reasons_reach_the_exported_span(
     monkeypatch: pytest.MonkeyPatch, reason: str
 ) -> None:
