@@ -14,6 +14,7 @@ _LOOP_HEALTH = _OPS / "dashboards/agents/loop-health.json"
 _PRIVATE = re.compile(r"Plans/|Reports/|Issues/|Decisions/|\.(?:local|lan|ts\.net)\b")
 _LOOP_RUNS = "ops/o11y/config/grafana/dashboards/agents/loop-runs.json"
 _PENDING = "Shows no data until "
+_BAZEL = "Bazel "
 _RUNS_PRIVATE = re.compile(
     r"\.(?:dev|net|com|lan|local|internal)\b|https?://|(?:Plans|Reports|Issues|Decisions)/"
 )
@@ -217,6 +218,8 @@ class RunInsideDashboardTest(unittest.TestCase):
             self.assertTrue(panel["description"])
             for target in panel["targets"]:
                 self.assertEqual(target["datasource"]["uid"], "loki")
+            if panel["title"].startswith(_BAZEL):
+                continue
             self.assertIn('service_name="tbhbdev-run-host"', self.queries(panel))
             self.assertIn('tbhb_record="end"', self.queries(panel))
         self.assertIsNone(_RUNS_PRIVATE.search(self.text))
@@ -240,6 +243,51 @@ class RunInsideDashboardTest(unittest.TestCase):
         self.assertTrue(lost["description"].startswith("Shows no data until"))
         pushes = self.queries(self.panel("Pushes and PRs"))
         self.assertIn("published_pr", pushes)
+
+    def bazel_panels(self):
+        return [p for p in self.panels if p["title"].startswith(_BAZEL)]
+
+    def test_bazel_panels_read_invocation_summaries(self):
+        panels = self.bazel_panels()
+        self.assertEqual(len(panels), 4)
+        for panel in panels:
+            query = self.queries(panel)
+            self.assertIn('event="bazel_invocation"', query)
+            self.assertNotIn("tbhbdev-run-host", query)
+
+    def test_invocation_table_follows_the_picker(self):
+        table = self.panel("Bazel invocations")
+        self.assertEqual(table["type"], "table")
+        self.assertIn('tbhb_run_id="$run"', self.queries(table))
+        columns = json.dumps(table["transformations"])
+        for field in (
+            "patterns",
+            "class",
+            "analysis_ms",
+            "actions_executed",
+            "action_cache_hits",
+        ):
+            self.assertIn(field, columns)
+
+    def test_cache_hits_follow_the_picker(self):
+        query = self.queries(self.panel("Bazel cache hits and misses"))
+        self.assertIn('tbhb_run_id="$run"', query)
+        for field in ("action_cache_hits", "action_cache_misses"):
+            self.assertIn(f"unwrap {field}", query)
+
+    def test_fleet_rows_count_per_day_over_the_range(self):
+        wide = self.panel("Bazel wide commands per day")
+        share = self.panel("Bazel cache hit share")
+        for panel in (wide, share):
+            query = self.queries(panel)
+            self.assertNotIn("$run", query)
+            self.assertIn("[1d]", query)
+            self.assertEqual(panel["targets"][0]["step"], "1d")
+            self.assertEqual(panel["targets"][0]["queryType"], "range")
+        self.assertIn('class="wide"', self.queries(wide))
+        query = self.queries(share)
+        self.assertIn("unwrap action_cache_hits", query)
+        self.assertIn("unwrap action_cache_misses", query)
 
 
 if __name__ == "__main__":
