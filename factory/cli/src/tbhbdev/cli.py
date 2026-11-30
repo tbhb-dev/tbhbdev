@@ -20,8 +20,8 @@ lazy from tbhbdev import (
     version,
 )
 lazy from tbhbdev.admin import command as admin_command
+lazy from tbhbdev.agent.bundle import stamp
 lazy from tbhbdev.alpha import command as alpha_command
-lazy from tbhbdev.alpha.agent.bundle import stamp
 lazy from tbhbdev.analytics import command as analytics_command
 lazy from tbhbdev.bazel import command as bazel_command
 lazy from tbhbdev.bazel import wrapper as bazel_wrapper

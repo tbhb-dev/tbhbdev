@@ -5,9 +5,9 @@ import sys
 import tarfile
 from typing import TYPE_CHECKING
 
+from tbhbdev.agent.launch.decisions import bootstrap
 from tbhbdev.alpha.agent import transport
 from tbhbdev.alpha.agent.decisions import runfiles_names as files
-from tbhbdev.alpha.agent.launch.decisions import bootstrap
 from tbhbdev.alpha.agent.model import Invalid
 
 if TYPE_CHECKING:

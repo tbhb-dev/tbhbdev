@@ -12,6 +12,7 @@ lazy from collections.abc import Callable
 import pytest
 from agent_host_example import constant, make_run
 
+from tbhbdev.agent.bundle import home
 from tbhbdev.alpha.agent import (
     credentials,
     host_tools,
@@ -19,7 +20,6 @@ from tbhbdev.alpha.agent import (
     push,
     runfiles,
 )
-from tbhbdev.alpha.agent.bundle import home
 from tbhbdev.alpha.agent.model import (
     Invalid,
     RunPaths,
