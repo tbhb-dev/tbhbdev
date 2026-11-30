@@ -114,7 +114,7 @@ def test_hook_that_cannot_import_blocks(
 def test_hook_without_entry_function_blocks(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    entry = ("tbhbdev.alpha.guard.op.command", "missing_function")
+    entry = ("tbhbdev.guard.op.command", "missing_function")
     monkeypatch.setitem(command.COMMAND_MODULES, "guard-op", entry)
     assert command.main(["guard-op"], "p") == 2
     assert capsys.readouterr().err.startswith("p guard-op: cannot start: Attribute")

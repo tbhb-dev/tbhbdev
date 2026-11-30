@@ -10,14 +10,14 @@ from unittest.mock import Mock
 import pytest
 from test_alpha_agent_settings import EXAMPLE
 
-import tbhbdev.alpha.guard.agent_model as guard_agent_model
-import tbhbdev.alpha.guard.gh_config_dir as guard_gh_config_dir
-import tbhbdev.alpha.guard.gh_poll.command as guard_gh_poll
-import tbhbdev.alpha.guard.gh_pr.command as guard_gh_pr
-import tbhbdev.alpha.guard.op.command as guard_op
-import tbhbdev.alpha.guard.ops_no_lazy_stop as guard_ops_no_lazy_stop
-import tbhbdev.alpha.guard.scripts.command as guard_scripts
-import tbhbdev.alpha.guard.sendmessage_clock as guard_sendmessage_clock
+import tbhbdev.guard.agent_model as guard_agent_model
+import tbhbdev.guard.gh_config_dir as guard_gh_config_dir
+import tbhbdev.guard.gh_poll.command as guard_gh_poll
+import tbhbdev.guard.gh_pr.command as guard_gh_pr
+import tbhbdev.guard.op.command as guard_op
+import tbhbdev.guard.ops_no_lazy_stop as guard_ops_no_lazy_stop
+import tbhbdev.guard.scripts.command as guard_scripts
+import tbhbdev.guard.sendmessage_clock as guard_sendmessage_clock
 import tbhbdev.monorepo.command as monorepo
 from tbhbdev import cli
 from tbhbdev.agent import run_stop_hook
