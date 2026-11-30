@@ -19,7 +19,7 @@ for arg in "$@"; do
   esac
 done
 printf '%s\\n' "$*" >> "$LOG"
-[ -n "$file" ] && printf '%s\\n' \
+[ -n "$file" ] && [ -z "${NO_EVENTS:-}" ] && printf '%s\\n' \
   '{"started":{"command":"build"}}' \
   '{"id":{"pattern":{"pattern":["//a:b"]}},"expanded":{}}' \
   '{"finished":{"exitCode":{"name":"SUCCESS"}}}' > "$file"
@@ -89,6 +89,17 @@ def test_the_real_exit_code_is_kept(
 
     assert wrapper.main(["build", "//a:b"], "tbhbdev bazel-wrapper") == 3
     assert len(sent) == 1
+
+
+@pytest.mark.usefixtures("real")
+def test_failure_before_bazel_writes_events_keeps_the_exit_code(
+    sent: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("NO_EVENTS", "1")
+    monkeypatch.setenv("EXIT", "2")
+
+    assert wrapper.main(["build", "//a:b"], "tbhbdev bazel-wrapper") == 2
+    assert sent == []
 
 
 @pytest.mark.parametrize("command", ["info", "clean", "version", "shutdown"])
