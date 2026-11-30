@@ -39,7 +39,7 @@ def checked_schema(args: argparse.Namespace) -> str | None:
     schema = Path(args.schema).read_text()
     try:
         check_schema(schema)
-    except Invalid:
+    except Invalid, ValueError:
         telemetry.attributes(
             **{"tbhb.agent.outcome": "refused", "tbhb.agent.reason": "schema"}
         )

@@ -388,6 +388,21 @@ def test_schema_refusal_tags_the_span_refused_with_a_reason(
     assert admitting["tbhb.agent.reason"] == "schema"
 
 
+def test_malformed_schema_tags_the_span_refused_with_a_reason(
+    brief: Path,
+    admitting: dict[str, object],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    schema = tmp_path / "schema.json"
+    schema.write_text('{"type":')
+    monkeypatch.setattr(ship, "send", forbid)
+    with pytest.raises(Invalid):
+        command.main(launch_argv(brief, "--schema", str(schema)), PROG)
+    assert admitting["tbhb.agent.outcome"] == "refused"
+    assert admitting["tbhb.agent.reason"] == "schema"
+
+
 @pytest.mark.parametrize(("code", "reason"), [(200, "slot-full"), (201, "reserve")])
 def test_slot_full_and_reserve_exits_tag_the_span_refused_with_a_reason(
     brief: Path,
