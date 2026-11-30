@@ -21,8 +21,8 @@ from agent_host_example import (
 from run_host_fixtures import HOST_FIXTURES
 from test_alpha_agent_settings import EXAMPLE
 
+from tbhbdev.agent import build_info
 from tbhbdev.alpha.agent import (
-    build_info,
     host_tools,
     process_group,
     runfiles,
