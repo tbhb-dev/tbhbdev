@@ -9,7 +9,7 @@ import pytest
 
 import tbhbdev
 from tbhbdev import version
-from tbhbdev.alpha.agent.bundle import stamp
+from tbhbdev.agent.bundle import stamp
 
 if TYPE_CHECKING:
     from pathlib import Path

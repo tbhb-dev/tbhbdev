@@ -23,7 +23,7 @@ CONFIG = CLI / "pyproject.toml"
         ),
         (
             "cli-decisions",
-            "alpha.agent.launch.decisions.bootstrap",
+            "agent.launch.decisions.bootstrap",
             "subprocess",
             "import subprocess",
         ),

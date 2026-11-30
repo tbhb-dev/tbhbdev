@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from tbhbdev.alpha.agent.bundle import home
+from tbhbdev.agent.bundle import home
 
 if TYPE_CHECKING:
     from collections.abc import Callable

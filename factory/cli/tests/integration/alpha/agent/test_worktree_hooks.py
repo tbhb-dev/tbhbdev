@@ -211,7 +211,7 @@ def test_unshipped_run_preserves_hook_text(tmp_path: Path) -> None:
 def patch_shipped_program(path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     bundle = path / "state/agent-runs/n.cli"
     monkeypatch.setattr(
-        "tbhbdev.alpha.agent.bundle.home.module_file",
+        "tbhbdev.agent.bundle.home.module_file",
         constant(str(bundle / "lib/tbhbdev/__init__.py")),
     )
     return bundle / "bin/tbhbdev"
