@@ -103,6 +103,28 @@ jobs:
         working-directory: .
         run: lib/rules/python/e2e/incremental.sh
 
+  pip-audit:
+    if: github.event_name != 'push'
+    name: pip-audit (locked Python dependencies)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Bazel for CI
+        uses: ./.github/actions/setup-bazel-ci
+        with:
+          cache-save: false
+          targets: //factory/cli:pip_audit
+
+      # Advisories are published without any input changing, so this runs on
+      # the schedule. A finding makes pip-audit exit non-zero and fails the run.
+      - name: Audit the locked Python dependencies
+        run: bazelisk run --config=ci //factory/cli:pip_audit
+
   agent-capacity-mutation:
     name: factory/agent-capacity mutation gate
     runs-on: ubuntu-26.04
