@@ -40,16 +40,15 @@ def test_ssh(isolated_home: Path, hostname: str, key_kind: str) -> None:
         if key_kind == "file"
         else ()
     )
+    options = (
+        "BatchMode=yes",
+        "ConnectTimeout=15",
+        "ServerAliveInterval=30",
+        "ServerAliveCountMax=3",
+    )
     assert result == (
         "/usr/bin/ssh",
-        "-o",
-        "BatchMode=yes",
-        "-o",
-        "ConnectTimeout=15",
-        "-o",
-        "ServerAliveInterval=30",
-        "-o",
-        "ServerAliveCountMax=3",
+        *(part for option in options for part in ("-o", option)),
         *identity,
         "-l",
         "agent",
