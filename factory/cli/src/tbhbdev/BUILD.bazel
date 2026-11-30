@@ -3,7 +3,10 @@ load("//factory/cli:python.bzl", "cli_py_library")
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-exports_files(["cue-pin.json"])
+exports_files([
+    "cue-pin.json",
+    "schemas/loop_criteria.cue",
+])
 
 filegroup(
     name = "module_entrypoint",
@@ -324,4 +327,15 @@ cli_py_library(
         "@cli_pip//httpx2",
         "@cli_pip//onepasswordconnectsdk",
     ],
+)
+
+cli_py_library(
+    name = "loop_criteria",
+    srcs = [
+        "loop_conform/__init__.py",
+        "loop_conform/criteria.py",
+    ],
+    data = ["loop_conform/criteria.json"],
+    imports = [".."],
+    visibility = ["//factory/cli:__subpackages__"],
 )
