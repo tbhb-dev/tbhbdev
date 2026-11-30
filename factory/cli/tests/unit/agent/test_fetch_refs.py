@@ -8,7 +8,7 @@ import pytest
 from agent_driver_example import execution_arguments
 from agent_example import settings
 from agent_host_example import run_request
-from test_alpha_agent_request import BUILD
+from unit.agent.test_request import BUILD
 
 from tbhbdev.alpha.agent import worktree_checkout, worktree_mirror
 from tbhbdev.alpha.agent.decisions import request

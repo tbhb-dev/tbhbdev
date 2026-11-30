@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 from unittest.mock import Mock
 
 import pytest
-from test_alpha_agent_settings import EXAMPLE
+from unit.agent.test_settings import EXAMPLE
 
 import tbhbdev.alpha.guard.agent_model as guard_agent_model
 import tbhbdev.alpha.guard.gh_config_dir as guard_gh_config_dir
