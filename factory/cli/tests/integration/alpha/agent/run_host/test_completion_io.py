@@ -254,6 +254,35 @@ def test_finished_run_index_row_has_usage_phases_and_published(tmp_path: Path) -
     assert row["published"] == {"branch": "agent/example", "pr": 12}
 
 
+def test_end_record_sums_the_bazel_counts_of_every_invocation(tmp_path: Path) -> None:
+    run = make_run(tmp_path)
+    run.files.write(
+        "bazel-counts",
+        json.dumps({"remote_hits": 2, "disk_hits": 1, "executed": 3, "cacheable": 6})
+        + "\n"
+        + json.dumps({"remote_hits": 4, "disk_hits": 0, "executed": 1, "cacheable": 5})
+        + "\n",
+    )
+    assert host_completion.finish(run, None, None, 0) == 0
+    assert end_row(run)["bazel"] == {
+        "remote_hits": 6,
+        "disk_hits": 1,
+        "executed": 4,
+        "cacheable": 11,
+    }
+
+
+def test_end_record_of_a_run_without_bazel_counts_has_zeros(tmp_path: Path) -> None:
+    run = make_run(tmp_path)
+    assert host_completion.finish(run, None, None, 0) == 0
+    assert end_row(run)["bazel"] == {
+        "remote_hits": 0,
+        "disk_hits": 0,
+        "executed": 0,
+        "cacheable": 0,
+    }
+
+
 def test_run_without_branch_or_pr_files_published_nothing(tmp_path: Path) -> None:
     run = make_run(tmp_path)
     run.files.write("pr", "garbage")
