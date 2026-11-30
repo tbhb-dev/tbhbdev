@@ -67,6 +67,18 @@ def kill_local(files: runfiles.RunFiles, wait_seconds: int) -> int:
         time.sleep(0.1)
 
 
+def _report_finished(run: Run, reading: transport.Reading) -> None:
+    rc = answer_state(reading.exit_code)
+    print(
+        f"{run.name}: exit_code={rc}"
+        f"{output.sandbox(run.request.authorized_by)}\n{reading.text}",
+        end="",
+    )
+    print("\n" + output.INSPECTION_WARNING)
+    if run.request.profile is not Profile.SCRATCH:
+        print(output.worktree_kept(run.name, run.host.name, run.request.repo))
+
+
 def wait(settings: Settings, run: Run) -> int:
     unreachable = 240
     failed_since = None
@@ -111,17 +123,7 @@ def wait(settings: Settings, run: Run) -> int:
                 unreachable=unreachable,
             )
             if result is not None:
-                rc = answer_state(reading.exit_code)
-                print(
-                    f"{run.name}: exit_code={rc}"
-                    f"{output.sandbox(run.request.authorized_by)}\n{reading.text}",
-                    end="",
-                )
-                print("\n" + output.INSPECTION_WARNING)
-                if run.request.profile is not Profile.SCRATCH:
-                    print(
-                        output.worktree_kept(run.name, run.host.name, run.request.repo)
-                    )
+                _report_finished(run, reading)
                 return result
         time.sleep(30)
 
