@@ -1,5 +1,7 @@
 """Tests for reading CI failures for a fix brief."""
 
+import pytest
+
 from tbhbdev.alpha import ci_fix_failures
 
 NEW = "b" * 40
@@ -38,7 +40,7 @@ def test_triage_quotes_only_the_failing_job_at_the_current_head() -> None:
     assert ci_fix_failures.triage(check_runs[:1], NEW, logs, 0) is None
 
 
-def test_triage_reruns_a_set_up_download_failure_twice_then_escalates() -> None:
+def test_triage_reruns_a_set_up_http_error_twice_then_escalates() -> None:
     check_runs: list[ci_fix_failures.CheckRun] = [
         {"id": 9, "name": "ruff-format", "conclusion": "failure", "head_sha": NEW},
     ]
@@ -49,6 +51,48 @@ def test_triage_reruns_a_set_up_download_failure_twice_then_escalates() -> None:
         assert ci_fix_failures.triage(check_runs, NEW, {9: log}, reruns) == (
             ci_fix_failures.Triage(action, expected)
         )
+
+
+TRANSIENT_LINES = [
+    "checksum mismatch for the downloaded archive",
+    "uv sync failed with exit code 1",
+    "request returned status code 618",
+    "stream error: INTERNAL_ERROR",
+    "unexpected header in the response",
+    "Failed to download the toolchain",
+    '<?xml version="1.0"?><Error>',
+]
+
+
+@pytest.mark.parametrize("line", TRANSIENT_LINES)
+def test_triage_reruns_a_transient_fault_then_escalates(line: str) -> None:
+    check_runs: list[ci_fix_failures.CheckRun] = [
+        {"id": 9, "name": "tests", "conclusion": "failure", "head_sha": NEW},
+    ]
+    log = f"tests\tRun tests\t2026-11-28T07:06:05Z {line}"
+    expected = f"check run 9, job tests: {line}"
+
+    for reruns, action in (
+        (0, "rerun"),
+        (ci_fix_failures.MAX_RERUNS - 1, "rerun"),
+        (ci_fix_failures.MAX_RERUNS, "escalate"),
+    ):
+        assert ci_fix_failures.triage(check_runs, NEW, {9: log}, reruns) == (
+            ci_fix_failures.Triage(action, expected)
+        )
+
+
+def test_triage_fixes_an_assertion_failure_with_no_transient_fault() -> None:
+    check_runs: list[ci_fix_failures.CheckRun] = [
+        {"id": 9, "name": "tests", "conclusion": "failure", "head_sha": NEW},
+    ]
+    log = "tests\tRun tests\tassert 1 == 2"
+
+    triage = ci_fix_failures.triage(check_runs, NEW, {9: log}, 0)
+
+    assert triage == ci_fix_failures.Triage(
+        "fix", "check run 9, job tests: assert 1 == 2"
+    )
 
 
 def test_triage_fixes_an_http_error_outside_the_set_up_step() -> None:

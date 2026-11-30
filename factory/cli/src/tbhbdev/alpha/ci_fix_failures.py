@@ -43,6 +43,10 @@ LOCAL = (
     ),
 )
 SET_UP_FAULT = re.compile(r"HTTP (Error )?5\d\d|status code 5\d\d")
+TRANSIENT_FAULT = re.compile(
+    r"checksum mismatch|uv sync failed|status code 618|INTERNAL_ERROR|"
+    r"unexpected header|Failed to download|<\?xml"
+)
 MAX_RERUNS = 2
 COLOR = re.compile(r"(\x1b|\^\[)\[[0-9;]*m")
 TIMESTAMP = re.compile(r"^\S*\d{4}-\d\d-\d\dT[\d:.]+Z ?")
@@ -120,11 +124,17 @@ def local_command(job_name: str) -> str | None:
     )
 
 
-def set_up_download_failure(log: str) -> str | None:
-    """Return the first HTTP 5xx line a Set up step logged."""
+def transient_fault(log: str) -> str | None:
+    """Return the first line showing a transient fault.
+
+    A Set up step line with an HTTP 5xx counts, and so does a line in any step
+    that matches TRANSIENT_FAULT.
+    """
     for raw_line in log.splitlines():
         step, line = _step_and_line(raw_line)
-        if step.startswith("Set up") and SET_UP_FAULT.search(line):
+        if TRANSIENT_FAULT.search(line) or (
+            step.startswith("Set up") and SET_UP_FAULT.search(line)
+        ):
             return line[:260]
     return None
 
@@ -134,8 +144,8 @@ def triage(
 ) -> Triage | None:
     """Decide on the first failed job at the head and quote only that job.
 
-    A Set up download failure reruns the failed jobs up to MAX_RERUNS times
-    with no fix run, then escalates.
+    A transient fault reruns the failed jobs up to MAX_RERUNS times with no
+    fix run, then escalates.
     """
     jobs = failed_jobs(check_runs, head)
     if not jobs:
@@ -143,6 +153,6 @@ def triage(
     run_id, name, conclusion = jobs[0]
     log = logs[run_id]
     prefix = f"check run {run_id}, job {name}: "
-    if (cause := set_up_download_failure(log)) is not None:
+    if (cause := transient_fault(log)) is not None:
         return Triage("rerun" if reruns < MAX_RERUNS else "escalate", prefix + cause)
     return Triage("fix", prefix + ("\n".join(log_lines(log)) or conclusion))
