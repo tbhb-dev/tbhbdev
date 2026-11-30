@@ -1,0 +1,100 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("//factory/cli:python.bzl", "cli_py_library")
+load("//factory/cli/tests:pytest.bzl", "cli_py_test")
+
+# gazelle:resolve py agent_host_example //factory/cli/tests:agent_host_example
+# gazelle:resolve py fake_tool //factory/cli/tests:fake_tool
+# gazelle:resolve py host_launch_fixtures //factory/cli/tests:host_launch_fixtures
+# gazelle:resolve py run_host_fixtures //factory/cli/tests:run_host_fixtures
+
+package(default_testonly = True)
+
+filegroup(
+    name = "package_files",
+    testonly = False,
+    srcs = glob(["*.py"]),
+    visibility = ["//factory/cli/tests:__pkg__"],
+)
+
+cli_py_library(
+    name = "conftest",
+    testonly = True,
+    srcs = ["conftest.py"],
+    imports = ["../../.."],
+    visibility = ["//factory/cli/tests:__subpackages__"],
+    deps = ["//factory/cli/tests:host_launch_fixtures"],
+)
+
+cli_py_test(
+    name = "test_publication_io",
+    srcs = ["test_publication_io.py"],
+    imports = ["../../.."],
+    deps = [
+        ":conftest",
+        "//factory/cli/src/tbhbdev/agent/run_host:publication",
+        "//factory/cli/src/tbhbdev/agent/run_host:republish",
+        "//factory/cli/src/tbhbdev/alpha/agent:credentials",
+        "//factory/cli/src/tbhbdev/alpha/agent:model",
+        "//factory/cli/src/tbhbdev/alpha/agent:process_group",
+        "//factory/cli/src/tbhbdev/alpha/agent:push",
+        "//factory/cli/src/tbhbdev/alpha/agent:review_post",
+        "//factory/cli/src/tbhbdev/alpha/agent:runfiles",
+        "//factory/cli/src/tbhbdev/alpha/agent/run_host:execution",
+        "//factory/cli/src/tbhbdev/alpha/agent/run_host:harness",
+        "//factory/cli/src/tbhbdev/alpha/agent/run_host:preflight",
+        "//factory/cli/src/tbhbdev/alpha/agent/run_host:state",
+        "//factory/cli/src/tbhbdev/pull_request:draft",
+        "//factory/cli/tests:agent_host_example",
+        "//factory/cli/tests:conftest",
+        "//factory/cli/tests:run_host_fixtures",
+        "@cli_pip//httpx2",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_republish_io",
+    srcs = ["test_republish_io.py"],
+    imports = ["../../.."],
+    path_tools = ["@tbhb_rules_gitleaks//:gitleaks"],
+    pyi_deps = ["//factory/cli/src/tbhbdev/alpha/agent/run_host:state"],
+    deps = [
+        ":conftest",
+        "//factory/cli/src/tbhbdev/agent/run_host:publication",
+        "//factory/cli/src/tbhbdev/alpha:pre_push_guard",
+        "//factory/cli/src/tbhbdev/alpha/agent:credentials",
+        "//factory/cli/src/tbhbdev/alpha/agent:host_tools",
+        "//factory/cli/src/tbhbdev/alpha/agent:process_group",
+        "//factory/cli/src/tbhbdev/alpha/agent:push",
+        "//factory/cli/src/tbhbdev/alpha/agent:rescue",
+        "//factory/cli/src/tbhbdev/alpha/agent/run_host:execution",
+        "//factory/cli/src/tbhbdev/alpha/agent/run_host:harness",
+        "//factory/cli/src/tbhbdev/alpha/agent/run_host:preflight",
+        "//factory/cli/tests:agent_host_example",
+        "//factory/cli/tests:conftest",
+        "//factory/cli/tests:fake_tool",
+        "//factory/cli/tests:run_host_fixtures",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_sweep_first_io",
+    srcs = ["test_sweep_first_io.py"],
+    imports = ["../../.."],
+    deps = [
+        ":conftest",
+        "//factory/cli/src/tbhbdev/agent/run_host:sweep_first",
+        "//factory/cli/src/tbhbdev/alpha/agent:admission",
+        "//factory/cli/src/tbhbdev/alpha/agent:process_group",
+        "//factory/cli/src/tbhbdev/alpha/agent:sweep",
+        "//factory/cli/src/tbhbdev/alpha/agent/run_host:execution",
+        "//factory/cli/src/tbhbdev/alpha/agent/run_host:state",
+        "//factory/cli/tests:agent_host_example",
+        "//factory/cli/tests:conftest",
+        "//factory/cli/tests:run_host_fixtures",
+        "@cli_pip//pytest",
+    ],
+)

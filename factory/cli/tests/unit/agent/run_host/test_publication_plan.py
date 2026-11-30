@@ -2,7 +2,7 @@
 
 import pytest
 
-from tbhbdev.alpha.agent.run_host import publication_plan
+from tbhbdev.agent.run_host import publication_plan
 
 REF = "refs/heads/agent/sample"
 

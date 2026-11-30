@@ -9,7 +9,7 @@ import pytest
 from unit.merge.examples import ASSIST, GEN, OPENED, SECTIONS
 from unit.merge.fake_github import Tools, read_back
 
-from tbhbdev.alpha.agent.run_host.draft_pr import body as rescue_body
+from tbhbdev.agent.run_host.draft_pr import body as rescue_body
 from tbhbdev.identity.commit.grammar import check_message
 from tbhbdev.merge.body import WIDTH
 from tbhbdev.merge.compose import build_message, require_final_body

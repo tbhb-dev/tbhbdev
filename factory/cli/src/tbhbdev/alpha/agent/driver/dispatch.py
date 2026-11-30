@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from tbhbdev import telemetry
+from tbhbdev.agent.run_host.publication import REVIEW_RESERVE, SLOT_FULL
 from tbhbdev.alpha.agent import runfiles, transport
 from tbhbdev.alpha.agent.driver import lifecycle as life
 from tbhbdev.alpha.agent.driver import metadata, version_heal
@@ -14,7 +15,6 @@ from tbhbdev.alpha.agent.driver.launch import execute
 from tbhbdev.alpha.agent.driver.metadata import not_owner
 from tbhbdev.alpha.agent.driver.steering import send
 from tbhbdev.alpha.agent.model import Invalid
-from tbhbdev.alpha.agent.run_host.publication import REVIEW_RESERVE, SLOT_FULL
 
 if TYPE_CHECKING:
     import argparse

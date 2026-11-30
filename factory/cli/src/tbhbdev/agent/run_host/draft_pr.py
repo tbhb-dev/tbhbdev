@@ -10,10 +10,10 @@ from typing import TYPE_CHECKING
 import httpx2
 
 from tbhbdev import github_tls
+from tbhbdev.agent.run_host.publication_plan import branch_name
 from tbhbdev.alpha.agent import credentials, host_tools, push, runfiles
 from tbhbdev.alpha.agent.decisions import repo
 from tbhbdev.alpha.agent.decisions.runfiles_names import PR
-from tbhbdev.alpha.agent.run_host.publication_plan import branch_name
 from tbhbdev.guard import secret_scan
 from tbhbdev.identity.commit import grammar
 from tbhbdev.pull_request import attribution, opened, publish, size_gate, sizing
