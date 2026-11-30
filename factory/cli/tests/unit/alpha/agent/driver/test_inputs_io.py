@@ -84,6 +84,7 @@ def test_prompt_hook_conflicts_refuse_launch_before_ssh(
         "tbhb.agent.profile": "build",
         "tbhb.run.id": "sample-run",
         "tbhb.agent.outcome": "refused",
+        "tbhb.agent.reason": "brief",
     }
     assert capsys.readouterr() == (
         "",
