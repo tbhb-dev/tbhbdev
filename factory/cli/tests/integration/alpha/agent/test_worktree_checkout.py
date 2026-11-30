@@ -875,11 +875,15 @@ def test_a_dirty_or_writable_tree_is_recreated_before_reuse(
     assert tracked.stat().st_mode & 0o222 == 0
 
 
-def test_an_unfinished_tree_is_not_sealed_and_a_link_is_not_walked(
+def test_an_unfinished_tree_is_not_sealed_and_sealing_skips_links(
     tmp_path: Path,
 ) -> None:
     tree = tmp_path / "tree"
     tree.mkdir()
-    (tree / "link").symlink_to(tmp_path)
+    target = tmp_path / "target"
+    target.mkdir()
+    (tree / "link").symlink_to(target)
     assert not worktree_checkout.is_sealed(tree, "0" * 40)
-    assert list(worktree_checkout._modes(tree)) == [tree]  # noqa: SLF001
+    worktree_checkout.seal(tree)
+    assert tree.stat().st_mode & 0o222 == 0
+    assert target.stat().st_mode & 0o200
