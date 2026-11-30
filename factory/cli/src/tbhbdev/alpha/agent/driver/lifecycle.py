@@ -9,7 +9,7 @@ from tbhbdev.alpha.agent.decisions import remote_run, run_state
 from tbhbdev.alpha.agent.driver.decisions import lifecycle as rules
 from tbhbdev.alpha.agent.driver.decisions import output
 from tbhbdev.alpha.agent.driver.decisions.lifecycle import answer_state, state
-from tbhbdev.alpha.agent.model import Invalid
+from tbhbdev.alpha.agent.model import Invalid, Profile
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -118,7 +118,10 @@ def wait(settings: Settings, run: Run) -> int:
                     end="",
                 )
                 print("\n" + output.INSPECTION_WARNING)
-                print(output.worktree_kept(run.name, run.host.name, run.request.repo))
+                if run.request.profile is not Profile.SCRATCH:
+                    print(
+                        output.worktree_kept(run.name, run.host.name, run.request.repo)
+                    )
                 return result
         time.sleep(30)
 
