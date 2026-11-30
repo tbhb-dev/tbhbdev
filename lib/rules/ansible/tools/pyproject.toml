@@ -13,8 +13,8 @@ description = "Pinned Ansible tools of tbhb_rules_ansible"
 requires-python = ">=3.15"
 dependencies = [
   "ansible-core==2.22.0",
-  "ansible-lint==26.11.0",
-  "molecule==26.11.0",
+  "ansible-lint==26.11.1",
+  "molecule==26.11.1",
   "molecule-plugins[docker]==26.11.0",
 ]
 

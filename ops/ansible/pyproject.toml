@@ -15,8 +15,8 @@ description = "The Ansible toolchain for the tbhb-dev/tbhbdev roles"
 requires-python = "==3.15.*"
 dependencies = [
   "ansible-core==2.22.0",
-  "ansible-lint==26.11.0",
-  "molecule==26.11.0",
+  "ansible-lint==26.11.1",
+  "molecule==26.11.1",
   "molecule-plugins[docker]==26.11.0",
   # password_hash needs a crypt backend, and Python 3.14 has no crypt module.
   "passlib==1.9.5",
