@@ -77,14 +77,24 @@ def read_pins(top: Path) -> dict[str, str]:
     return pins
 
 
-def pin_problems(pins: Mapping[str, str], reports: Mapping[str, str]) -> dict[str, str]:
-    """Compare the configured pins with reports from the account's PATH."""
+def pin_problems(
+    pins: Mapping[str, str],
+    executables: Mapping[str, str],
+    env: Mapping[str, str],
+    cwd: Path,
+) -> dict[str, str]:
+    """Probe the executables and compare their versions with the pins."""
     problems: dict[str, str] = {}
     for key, expected in pins.items():
         name = CHECK_TOOLS[key]
-        if name not in reports:
+        if name not in executables:
             problems[key] = f"{name} missing, expected pinned version {expected}"
-        elif problem := version_problem(name, expected, reports[name]):
+            continue
+        try:
+            output = reported_version(executables[name], env=env, cwd=cwd)
+        except OSError, UnicodeError:
+            output = ""
+        if problem := version_problem(name, expected, output):
             problems[key] = f"{name} {problem}"
     return problems
 
@@ -109,18 +119,6 @@ def path_tools(pins: Mapping[str, str], path: str) -> dict[str, str]:
     }
 
 
-def version_reports(
-    executables: Mapping[str, str], env: Mapping[str, str], cwd: Path
-) -> dict[str, str]:
-    reports: dict[str, str] = {}
-    for name, executable in executables.items():
-        try:
-            reports[name] = reported_version(executable, env=env, cwd=cwd)
-        except OSError, UnicodeError:
-            reports[name] = ""
-    return reports
-
-
 def check_tool_path(executables: Mapping[str, str], path: str) -> str:
     """Prepend the unique parent directories of executables to path."""
     directories = dict.fromkeys(str(Path(tool).parent) for tool in executables.values())
@@ -134,8 +132,7 @@ def installed_check_tools(
     pins = read_pins(top)
     installed = installed_tools(pins, home)
     probe_env = {**env, "PATH": check_tool_path(installed, env.get("PATH", ""))}
-    reports = version_reports(installed, probe_env, home)
-    return pins, pin_problems(pins, reports)
+    return pins, pin_problems(pins, installed, probe_env, home)
 
 
 def tool_command(

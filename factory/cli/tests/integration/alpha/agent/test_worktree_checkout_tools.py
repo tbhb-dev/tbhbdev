@@ -98,8 +98,8 @@ def test_build_start_repairs_pins_once(
     assert len(lines) == 1
     assert "pinned check tools" in lines[0]
     expected = {
-        "failed": "mise install failed",
-        "lookup failed": "mise could not locate ruff@9.9.9",
+        "failed": "could not be installed: mise install exited",
+        "lookup failed": "mise which exited",
         "wrong version": "pins still differ",
         "installed": "installed",
     }

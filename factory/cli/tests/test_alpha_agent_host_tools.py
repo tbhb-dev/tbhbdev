@@ -1,13 +1,24 @@
 """Host paths and script interpreters are resolved before execution."""
 
 import dataclasses
+import re
 from pathlib import Path
 
 import pytest
 from agent_example import settings
+from fake_tool import write_fake
 
 from tbhbdev.alpha.agent import host_tools
 from tbhbdev.alpha.agent.model import Invalid, Os
+
+
+def report_versions(monkeypatch: pytest.MonkeyPatch, reports: dict[Path, str]) -> None:
+    """Answer version probes from a table instead of running the tools."""
+
+    def reported(path: str, **_kwargs: object) -> str:
+        return reports.get(Path(path), "")
+
+    monkeypatch.setattr(host_tools.tool_pins, "reported_version", reported)
 
 
 def script(path: Path, text: str) -> str:
@@ -125,3 +136,46 @@ def test_account_path_uses_the_run_home() -> None:
     )
     assert paths[4:6] == ("/usr/local/bin", "/opt/homebrew/bin")
     assert paths[6:] == ("/usr/bin", "/bin", "/usr/sbin", "/sbin")
+
+
+@pytest.mark.parametrize("config", ['tools = ["node"]', '[tools]\nnode = "latest"'])
+def test_invalid_pin_is_rejected(tmp_path: Path, config: str) -> None:
+    (tmp_path / "mise.toml").write_text(config)
+    with pytest.raises(Invalid, match=r"could not read the check tool pins"):
+        host_tools.require_check_tools(tmp_path, {"PATH": str(tmp_path)})
+
+
+def test_matching_account_tool_cannot_replace_an_exact_install(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("MISE_DATA_DIR", str(tmp_path / "mise"))
+    (tmp_path / "mise.toml").write_text('[tools]\nruff = "1.2.3"\n')
+    write_fake(tmp_path / "ruff", "")
+    report_versions(monkeypatch, {tmp_path / "ruff": "ruff version 1.2.3"})
+    with pytest.raises(Invalid, match=r"ruff missing, expected pinned version 1\.2\.3"):
+        host_tools.require_check_tools(tmp_path, {"PATH": str(tmp_path)})
+
+
+def test_target_refusal_lists_every_problem_on_one_line(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
+    (tmp_path / "mise.toml").write_text(
+        '[tools]\nnode = "1.2.3"\nvale = "2.3.4"\ngo = "3.4.5"\n'
+    )
+    write_fake(tmp_path / "vale", "")
+    reports = {tmp_path / "vale": "vale version 2.3.3"}
+    report_versions(monkeypatch, reports)
+    message = (
+        "pinned check tools: node missing, expected pinned version 1.2.3, "
+        "vale reports 2.3.3, expected pinned version 2.3.4. "
+        "Run `tbhbdev alpha install` from a checkout at the run's starting ref."
+    )
+    with pytest.raises(Invalid, match=f"^{re.escape(message)}$"):
+        host_tools.require_check_tools(tmp_path, {"PATH": str(tmp_path)})
+    for name, version in (("node", "1.2.3"), ("vale", "2.3.4")):
+        executable = tmp_path / "mise/installs" / name / version / name
+        executable.parent.mkdir(parents=True)
+        write_fake(executable, "")
+        reports[executable] = f"{name} version {version}"
+    host_tools.require_check_tools(tmp_path, {"PATH": str(tmp_path)})

@@ -16,7 +16,6 @@ Known gaps: `timeout N gh` and other runners, a program name held in a variable
 failing closed on a crash. Follow-up changes cover them.
 """
 
-import json
 import os
 import re
 from pathlib import Path
@@ -31,12 +30,13 @@ from tbhbdev.alpha.guard.shell_commands import (
     simple_commands,
     skip_prefix,
 )
-from tbhbdev.guard.payload import Refusal, command_of, decision
+from tbhbdev.guard.payload import Refusal, command_of, deny
 from tbhbdev.repo.location import read_hook_stdin
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
+HOOK = "guard-gh-config-dir"
 VARIABLE = "GH_CONFIG_DIR"
 UNSET_RULE = "gh-config-dir-unset"
 REASON = Refusal(
@@ -142,13 +142,7 @@ def main() -> int:
         text, antigravity = command_of(read_hook_stdin())
         reason = verdict(text, os.environ.get(VARIABLE, ""), str(Path.home()))
         if reason:
-            print(
-                json.dumps(
-                    decision(
-                        reason, rule=reason.rule, tool="Bash", antigravity=antigravity
-                    )
-                )
-            )
+            print(deny(reason, tool="Bash", antigravity=antigravity, hook=HOOK))
     except Exception:  # noqa: BLE001  # fail open on any crash
         return 0
     return 0

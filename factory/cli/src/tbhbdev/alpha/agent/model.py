@@ -195,9 +195,7 @@ class ClaudePolicy:
 
 @dataclass(frozen=True)
 class AgyPolicy:
-    """agy's project grants, as `read_file(path)` and `write_file(path)` entries."""
-
-    grants: tuple[str, ...]
+    """agy's policy, which carries no settings of its own."""
 
 
 @dataclass(frozen=True)

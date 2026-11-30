@@ -1,6 +1,5 @@
 """Compare the account's check tools with the pins at the run's checkout."""
 
-import re
 import subprocess
 import sys
 from typing import TYPE_CHECKING
@@ -8,8 +7,6 @@ from typing import TYPE_CHECKING
 import pytest
 from fake_tool import write_fake
 
-from tbhbdev.alpha.agent import host_tools
-from tbhbdev.alpha.agent.model import Invalid
 from tbhbdev.pinned_tools import pins as tool_pins
 
 if TYPE_CHECKING:
@@ -17,22 +14,21 @@ if TYPE_CHECKING:
 
 
 @pytest.mark.parametrize(
-    ("reports", "problem"),
+    ("installed", "problem"),
     [
-        ({}, "rumdl missing, expected pinned version 1.2.3"),
-        (
-            {"rumdl": "rumdl 1.2.2"},
-            "rumdl reports 1.2.2, expected pinned version 1.2.3",
-        ),
-        (
-            {"rumdl": "rumdl 1.2.4"},
-            "rumdl reports 1.2.4, expected pinned version 1.2.3",
-        ),
-        ({"rumdl": "rumdl 1.2.3"}, ""),
+        (None, "rumdl missing, expected pinned version 1.2.3"),
+        ("1.2.2", "rumdl reports 1.2.2, expected pinned version 1.2.3"),
+        ("1.2.4", "rumdl reports 1.2.4, expected pinned version 1.2.3"),
+        ("1.2.3", ""),
     ],
 )
-def test_pin_comparison(reports: dict[str, str], problem: str) -> None:
-    assert tool_pins.pin_problems({"rumdl": "1.2.3"}, reports) == (
+def test_pin_comparison(tmp_path: Path, installed: str | None, problem: str) -> None:
+    executables: dict[str, str] = {}
+    if installed:
+        write_fake(tmp_path / "rumdl", "", version=installed)
+        executables["rumdl"] = str(tmp_path / "rumdl")
+    env = {"PATH": str(tmp_path)}
+    assert tool_pins.pin_problems({"rumdl": "1.2.3"}, executables, env, tmp_path) == (
         {"rumdl": problem} if problem else {}
     )
 
@@ -52,52 +48,13 @@ def test_version_formats(name: str, report: str) -> None:
     assert tool_pins.version_problem(name, "1.2.3", report) is None
 
 
-@pytest.mark.parametrize("config", ['tools = ["node"]', '[tools]\nnode = "latest"'])
-def test_invalid_pin_is_rejected(tmp_path: Path, config: str) -> None:
-    (tmp_path / "mise.toml").write_text(config)
-    with pytest.raises(Invalid, match=r"could not read the check tool pins"):
-        host_tools.require_check_tools(tmp_path, {"PATH": str(tmp_path)})
-
-
-def test_matching_account_tool_cannot_replace_an_exact_install(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("MISE_DATA_DIR", str(tmp_path / "mise"))
-    (tmp_path / "mise.toml").write_text('[tools]\nruff = "1.2.3"\n')
-    write_fake(tmp_path / "ruff", "", version="1.2.3")
-    with pytest.raises(Invalid, match=r"ruff missing, expected pinned version 1\.2\.3"):
-        host_tools.require_check_tools(tmp_path, {"PATH": str(tmp_path)})
-
-
-def test_target_refusal_lists_every_problem_on_one_line(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
-    (tmp_path / "mise.toml").write_text(
-        '[tools]\nnode = "1.2.3"\nvale = "2.3.4"\ngo = "3.4.5"\n'
-    )
-    write_fake(tmp_path / "vale", "print('vale version 2.3.3')\n")
-    message = (
-        "pinned check tools: node missing, expected pinned version 1.2.3, "
-        "vale reports 2.3.3, expected pinned version 2.3.4. "
-        "Run `tbhbdev alpha install` from a checkout at the run's starting ref."
-    )
-    with pytest.raises(Invalid, match=f"^{re.escape(message)}$"):
-        host_tools.require_check_tools(tmp_path, {"PATH": str(tmp_path)})
-    for name, version in (("node", "1.2.3"), ("vale", "2.3.4")):
-        executable = tmp_path / "mise/installs" / name / version / name
-        executable.parent.mkdir(parents=True)
-        write_fake(executable, "", version=version)
-    host_tools.require_check_tools(tmp_path, {"PATH": str(tmp_path)})
-
-
 def test_version_probe_handles_unusable_executable(tmp_path: Path) -> None:
     node = tmp_path / "node"
     node.write_text("#!/missing/interpreter\n")
     node.chmod(0o755)
-    assert tool_pins.version_reports(
-        {"node": str(node)}, {"PATH": str(tmp_path)}, tmp_path
-    ) == {"node": ""}
+    assert tool_pins.pin_problems(
+        {"node": "1.2.3"}, {"node": str(node)}, {"PATH": str(tmp_path)}, tmp_path
+    ) == {"node": "node reports no version, expected pinned version 1.2.3"}
 
 
 def test_installed_tools_use_exact_versions_and_backend_directories(

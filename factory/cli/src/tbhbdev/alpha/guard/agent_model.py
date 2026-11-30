@@ -20,6 +20,7 @@ from tbhbdev.identity.claude.logs import transcript_model
 from tbhbdev.repo.location import Json, read_hook_stdin
 from tbhbdev.run_telemetry.refusals import send_refusal
 
+HOOK = "guard-agent-model"
 TOOL = "Agent"
 FORK = "fork"
 CHOICE = "Pick sonnet for most work, and opus or fable only for planning and design."
@@ -70,6 +71,6 @@ def main() -> int:
     reason = verdict(data, model)
     if reason is None:
         return 0
-    send_refusal(reason.rule, TOOL)
+    send_refusal(reason.rule, TOOL, HOOK)
     print(reason, file=sys.stderr)
     return 2

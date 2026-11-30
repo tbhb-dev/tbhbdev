@@ -94,13 +94,13 @@ def test_allows_a_transcript_without_a_readable_message(
 
 
 def test_the_refusal_names_its_rule(monkeypatch: pytest.MonkeyPatch) -> None:
-    sent: list[tuple[str, str]] = []
+    sent: list[tuple[str, str, str]] = []
 
-    def stub(rule: str, tool: str) -> None:
-        sent.append((rule, tool))
+    def stub(rule: str, tool: str, hook: str) -> None:
+        sent.append((rule, tool, hook))
 
     monkeypatch.setattr("tbhbdev.alpha.guard.ops_no_lazy_stop.send_refusal", stub)
     payload = {"last_assistant_message": "The deployment is Unverified."}
     monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload)))
     assert main() == 0
-    assert sent == [("stop-verification-qualifier", "Stop")]
+    assert sent == [("stop-verification-qualifier", "Stop", "guard-ops-no-lazy-stop")]

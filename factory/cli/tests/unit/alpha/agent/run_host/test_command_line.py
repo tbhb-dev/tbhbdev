@@ -50,7 +50,7 @@ def test_full_access_arguments(harness: Harness, profile: Profile) -> None:
     if harness is Harness.CODEX:
         assert command[1] == "exec"
         assert command[command.index("-s") + 1] == "danger-full-access"
-        assert ("--ephemeral" in command) is (profile is Profile.REVIEW)
+        assert "--ephemeral" not in command
         assert command[-5:] == (
             "--output-schema",
             "/example/schema",
@@ -85,7 +85,12 @@ def test_full_access_arguments(harness: Harness, profile: Profile) -> None:
         config = json.loads(command[command.index("--settings") + 1])
         assert config["sandbox"] == {"enabled": False}
         assert config["env"]["CLAUDE_CODE_FORK_SUBAGENT"] == "0"
-        assert set(config["hooks"]) == {"PreToolUse", "Stop"}
+        assert set(config["hooks"]) == {
+            "PostToolUse",
+            "PostToolUseFailure",
+            "PreToolUse",
+            "Stop",
+        }
         assert command[-4:] == (
             "--output-format",
             "json",
@@ -128,7 +133,7 @@ def test_agy_build_text_names_the_worktree_and_forbids_background_waits() -> Non
 
 
 def test_agy_project_uses_the_supplied_run_facts() -> None:
-    assert json.loads(command_line.agy_project("sample", "/repo", (), 600)) == {
+    assert json.loads(command_line.agy_project("sample", "/repo", 600)) == {
         "name": "agent-sample",
         "path": "/repo",
         "permissions": [],

@@ -2,14 +2,14 @@
 # Copyright Tony Burns
 """Block a SendMessage with a leading stamp more than five minutes from UTC now."""
 
-import json
 import re
 from contextlib import suppress
 from datetime import UTC, datetime
 
-from tbhbdev.guard.payload import Refusal, decision
+from tbhbdev.guard.payload import Refusal, deny
 from tbhbdev.repo.location import read_hook_stdin
 
+HOOK = "guard-sendmessage-clock"
 LIMIT_MIN = 5
 MINUTES_PER_DAY = 1440
 STAMP = re.compile(r"\s*\[?([01]\d|2[0-3]):([0-5]\d)Z\b")
@@ -46,11 +46,5 @@ def main(*, now: datetime | None = None) -> int:
     now = now or datetime.now(UTC)
     reason = verdict(message, now)
     if reason:
-        print(
-            json.dumps(
-                decision(
-                    reason, rule=reason.rule, tool="SendMessage", antigravity=False
-                )
-            )
-        )
+        print(deny(reason, tool="SendMessage", antigravity=False, hook=HOOK))
     return 0

@@ -12,14 +12,7 @@ from tbhbdev.alpha.agent import host_tools
 def scratch_cwd(
     request: pytest.FixtureRequest, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    if request.path.stem not in {
-        "test_worktree_checkout",
-        "test_worktree_checkout_tools",
-        "test_worktree_clone",
-        "test_worktree_git",
-        "test_worktree_hooks",
-        "test_worktree_mirror",
-    }:
+    if not request.path.stem.startswith("test_worktree_"):
         return
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("HOME", str(tmp_path))

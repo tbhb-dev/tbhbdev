@@ -25,6 +25,17 @@ cli_py_library(
     deps = [":build_events"],
 )
 
+cli_py_library(
+    name = "wrapper",
+    srcs = ["wrapper.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":build_events",
+        "//factory/cli/src/tbhbdev/run_telemetry:records",
+    ],
+)
+
 filegroup(
     name = "package_files",
     srcs = glob(

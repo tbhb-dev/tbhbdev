@@ -24,6 +24,7 @@ lazy from tbhbdev.alpha import command as alpha_command
 lazy from tbhbdev.alpha.agent.bundle import stamp
 lazy from tbhbdev.analytics import command as analytics_command
 lazy from tbhbdev.bazel import command as bazel_command
+lazy from tbhbdev.bazel import wrapper as bazel_wrapper
 lazy from tbhbdev.run_telemetry import tool_calls
 lazy from tbhbdev.session_archive import fetch
 
@@ -40,6 +41,7 @@ TOOLS: MutableMapping[str, Tool] = CommandTable(
         "alpha": lambda: alpha_command.main,
         "analytics": lambda: analytics_command.main,
         "bazel": lambda: bazel_command.main,
+        "bazel-wrapper": lambda: bazel_wrapper.main,
         "cue": lambda: cue_runtime.main,
         "issue": lambda: issue.main,
         "secret": lambda: secret.main,

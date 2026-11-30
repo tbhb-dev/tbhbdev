@@ -389,7 +389,7 @@ def test_shell_tool_selection(
 def record_tools(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     sent: list[str] = []
 
-    def stub(_rule: str, tool: str) -> None:
+    def stub(_rule: str, tool: str, _hook: str) -> None:
         sent.append(tool)
 
     monkeypatch.setattr("tbhbdev.guard.payload.send_refusal", stub)
@@ -426,15 +426,15 @@ def test_refusal_record_names_the_tool(
 def test_refusal_record_names_the_rule(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    sent: list[str] = []
+    sent: list[tuple[str, str]] = []
 
-    def stub(rule: str, _tool: str) -> None:
-        sent.append(rule)
+    def stub(rule: str, _tool: str, hook: str) -> None:
+        sent.append((rule, hook))
 
     monkeypatch.setattr("tbhbdev.guard.payload.send_refusal", stub)
     payload = {"tool_name": "Bash", "tool_input": {"command": "op read x"}}
     assert "permissionDecision" in invoke(monkeypatch, capsys, payload)
-    assert sent == ["op-account-flag"]
+    assert sent == [("op-account-flag", "guard-op")]
 
 
 def test_refusal_record_without_a_readable_tool_is_unknown(
