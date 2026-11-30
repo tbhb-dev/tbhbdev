@@ -27,8 +27,7 @@ if TYPE_CHECKING:
 
 DISK_ALERT, END_RC, END_REASON = 90, 137, "process gone"
 MIN_AGE, _MIN_WORKTREE_PARTS, _MIRROR_PARTS = 2 * 3600, 4, 6
-RUN_FILES_RETENTION = 7 * 24 * 3600
-_CHECKOUT_DIRS = ("Code", ".worktrees")
+RUN_FILES_RETENTION, _CHECKOUT_DIRS = 7 * 24 * 3600, ("Code", ".worktrees")
 
 
 @dataclass(frozen=True)
