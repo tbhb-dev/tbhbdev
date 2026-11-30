@@ -22,7 +22,7 @@ def test_full_access_arguments(harness: Harness, profile: Profile) -> None:
         | {
             "harness": harness.value,
             "profile": profile.value,
-            "commit": "a" * 40 if profile is Profile.REVIEW else None,
+            "commit": "a" * 40 if profile is not Profile.BUILD else None,
             "claude_profile": "primary" if harness is Harness.CLAUDE else None,
             "reason": "review" if harness is Harness.CLAUDE else None,
             "timeout": 900 if harness is Harness.AGY else None,

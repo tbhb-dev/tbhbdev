@@ -71,22 +71,24 @@ def discard_tree(tree: Path) -> None:
     shutil.rmtree(tree)
 
 
-def ensure_read_tree(mirror: Path, url: str, commit: str) -> bool:
-    """Make the shared tree of COMMIT usable; True when an earlier run's was reused.
+def ensure_read_tree(
+    mirror: Path, commit: str, clone_tree: Callable[[Path], None]
+) -> Path:
+    """Make the shared tree of COMMIT usable and return it.
 
-    A dirty or writable tree is recreated, never reused. The caller holds the
-    mirror lock.
+    A dirty or writable tree is recreated through CLONE_TREE, never reused. The
+    caller holds the mirror lock.
     """
     tree = read_tree_path(mirror, commit)
     if tree.exists():
         if is_sealed(tree, commit):
-            return True
+            return tree
         discard_tree(tree)
     runfiles.private_dir(tree.parent)
-    worktree_clone.clone_run(mirror, tree, url, Profile.READ)
+    clone_tree(tree)
     worktree_git.git(tree, "checkout", "--detach", commit, "--")
     seal(tree)
-    return False
+    return tree
 
 
 def ensure_clone_directory(clone: Path) -> None:
@@ -165,14 +167,6 @@ def fetch_commit(
             return worktree_mirror.fetch_commit(mirror, request, token)
 
 
-def make_workspace(mirror: Path, worktree: Path, url: str, profile: Profile) -> None:
-    if profile is Profile.READ:
-        # A read run only gets a scratch directory beside the shared tree.
-        worktree.mkdir(mode=0o700)
-    else:
-        worktree_clone.clone_run(mirror, worktree, url, profile)
-
-
 def create(
     clone: Path,
     name: str,
@@ -209,7 +203,11 @@ def create(
         read = request.profile is Profile.READ
         with worktree_errors.preparation_step("clone"):
             worktree.parent.mkdir(exist_ok=True)
-            make_workspace(mirror, worktree, url, request.profile)
+            if read:
+                # A read run only gets a scratch directory beside the shared tree.
+                worktree.mkdir(mode=0o700)
+            else:
+                worktree_clone.clone_run(mirror, worktree, url, request.profile)
         discard.callback(discard_unlaunched, worktree)
         if hook_env is not None and not read:
             with worktree_errors.preparation_step("hook verification"):
@@ -217,8 +215,15 @@ def create(
         commit = fetch_commit(mirror, request, url, token_source)
         if read:
             with worktree_errors.preparation_step("read tree"):
-                ensure_read_tree(mirror, url, commit)
-                worktree.joinpath("tree").symlink_to(read_tree_path(mirror, commit))
+                worktree.joinpath("tree").symlink_to(
+                    ensure_read_tree(
+                        mirror,
+                        commit,
+                        lambda tree: worktree_clone.clone_run(
+                            mirror, tree, url, Profile.READ
+                        ),
+                    )
+                )
             discard.pop_all()
             return worktree
         prepare_hooks(worktree, name, commit, hook_env, request.start_ref)

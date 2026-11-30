@@ -80,12 +80,12 @@ def test_each_credential_only_reaches_its_destination(
     value = run_request(
         harness=harness.value,
         profile=profile.value,
-        commit="0" * 40 if profile is Profile.REVIEW else None,
+        commit="0" * 40 if profile is not Profile.BUILD else None,
         claude_profile="primary" if harness is Harness.CLAUDE else None,
         reason="example reason" if harness is Harness.CLAUDE else None,
         timeout=900,
     )
-    settings = host_settings() if profile is Profile.REVIEW else build_settings()
+    settings = host_settings() if profile is not Profile.BUILD else build_settings()
     result = credentials.deliver(value, settings, tmp_path)
     assert result.signing == (
         VALUES["example/signing/key"] if profile is Profile.BUILD else None
@@ -100,7 +100,7 @@ def test_each_credential_only_reaches_its_destination(
     assert gh == {
         "github.com": {
             "oauth_token": "example-installation"
-            if profile is Profile.REVIEW
+            if profile is not Profile.BUILD
             else VALUES["example/gh/value"],
             "git_protocol": "https",
         }
@@ -412,7 +412,7 @@ def test_without_build_github_credential(
     credentials.deliver(
         run_request(
             profile=profile.value,
-            commit="0" * 40 if profile is Profile.REVIEW else None,
+            commit="0" * 40 if profile is not Profile.BUILD else None,
         ),
         config,
         tmp_path,
@@ -705,7 +705,7 @@ def test_harness_mints_permissions_for_the_profile(
     monkeypatch.setattr(api, "mint_token", mint)
     settings = pull_requests_settings()
     request = run_request(
-        profile=profile.value, commit="0" * 40 if profile is Profile.REVIEW else None
+        profile=profile.value, commit="0" * 40 if profile is not Profile.BUILD else None
     )
     assert credentials.github_token(request, settings.credentials[0]) == REVIEW_TOKEN
     scopes = [keywords["permissions"] for keywords in seen]
