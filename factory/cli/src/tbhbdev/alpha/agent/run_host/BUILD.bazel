@@ -118,7 +118,7 @@ cli_py_library(
         ":intake",
         ":state",
         "//factory/cli/src/tbhbdev:userconfig",
-        "//factory/cli/src/tbhbdev/alpha/agent:build_info",
+        "//factory/cli/src/tbhbdev/agent:build_info",
         "//factory/cli/src/tbhbdev/alpha/agent:model",
         "//factory/cli/src/tbhbdev/alpha/agent:ownership",
         "//factory/cli/src/tbhbdev/alpha/agent:process_group",
@@ -204,11 +204,13 @@ cli_py_library(
     imports = ["../../../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        ":request_plan",
         ":state",
+        "//factory/cli/src/tbhbdev/alpha/agent:model",
         "//factory/cli/src/tbhbdev/alpha/agent:ownership",
         "//factory/cli/src/tbhbdev/alpha/agent:runfiles",
         "//factory/cli/src/tbhbdev/alpha/agent:settings",
+        "//factory/cli/src/tbhbdev/alpha/agent/decisions:config",
+        "//factory/cli/src/tbhbdev/alpha/agent/decisions:request",
     ],
 )
 
@@ -257,18 +259,6 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:repo",
         "//factory/cli/src/tbhbdev/pull_request:draft",
         "@cli_pip//httpx2",
-    ],
-)
-
-cli_py_library(
-    name = "request_plan",
-    srcs = ["request_plan.py"],
-    imports = ["../../../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        "//factory/cli/src/tbhbdev/alpha/agent:model",
-        "//factory/cli/src/tbhbdev/alpha/agent/decisions:config",
-        "//factory/cli/src/tbhbdev/alpha/agent/decisions:request",
     ],
 )
 

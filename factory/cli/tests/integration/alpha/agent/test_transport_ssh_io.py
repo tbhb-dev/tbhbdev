@@ -34,12 +34,7 @@ def test_ssh(isolated_home: Path, hostname: str, key_kind: str) -> None:
     elif key_kind == "directory":
         key.mkdir()
     with patch("socket.gethostname", return_value=hostname):
-        result = transport.ssh_argv(
-            LINUX,
-            ("example-tool", "run", "a b"),
-            connect_timeout=15,
-            keepalive=30,
-        )
+        result = transport.ssh_argv(LINUX, ("example-tool", "run", "a b"))
     identity = (
         ("-i", str(key), "-o", "IdentityAgent=none", "-o", "IdentitiesOnly=yes")
         if key_kind == "file"
@@ -64,32 +59,15 @@ def test_ssh(isolated_home: Path, hostname: str, key_kind: str) -> None:
 
 
 def test_ssh_uses_the_hosts_shell() -> None:
-    result = transport.ssh_argv(MACOS, ("true",), connect_timeout=1, keepalive=2)
+    result = transport.ssh_argv(MACOS, ("true",))
     assert result[-2:] == ("example-macos", "/bin/zsh -c true")
 
 
 @pytest.mark.parametrize("account", ["agent", "ops"])
-@pytest.mark.parametrize("count", [1, 5])
-def test_ssh_account_and_keepalive_count(account: str, count: int) -> None:
+def test_ssh_account(account: str) -> None:
     host = dataclasses.replace(LINUX, account=account)
-    result = transport.ssh_argv(
-        host, ("true",), connect_timeout=2, keepalive=7, keepalive_count_max=count
-    )
-    assert result == (
-        "/usr/bin/ssh",
-        "-o",
-        "BatchMode=yes",
-        "-o",
-        "ConnectTimeout=2",
-        "-o",
-        "ServerAliveInterval=7",
-        "-o",
-        f"ServerAliveCountMax={count}",
-        "-l",
-        account,
-        "example-linux",
-        "/bin/bash -c true",
-    )
+    result = transport.ssh_argv(host, ("true",))
+    assert result[-4:] == ("-l", account, "example-linux", "/bin/bash -c true")
 
 
 @pytest.mark.parametrize("platform", ["linux", "darwin"])

@@ -128,7 +128,7 @@ def test_agy_build_text_names_the_worktree_and_forbids_background_waits() -> Non
 
 
 def test_agy_project_uses_the_supplied_run_facts() -> None:
-    assert json.loads(command_line.agy_project("sample", "/repo", (), 600)) == {
+    assert json.loads(command_line.agy_project("sample", "/repo", 600)) == {
         "name": "agent-sample",
         "path": "/repo",
         "permissions": [],

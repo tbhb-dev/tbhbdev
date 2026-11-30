@@ -122,9 +122,7 @@ def harness_command(
     paths = prepared.paths
     text = run.files.path("prompt").read_text()
     project = (
-        _agy_project(run, prepared, value.detail)
-        if isinstance(value.detail, AgyPolicy)
-        else None
+        _agy_project(run, prepared) if isinstance(value.detail, AgyPolicy) else None
     )
     schema = run.files.path("schema.json")
     schema_text = schema.read_text() if schema.is_file() else None
@@ -144,8 +142,8 @@ def harness_command(
     )
 
 
-def _agy_project(run: Run, prepared: Prepared, grants: AgyPolicy) -> str:
-    """Keep the run's project and its grants inside its private temp directory."""
+def _agy_project(run: Run, prepared: Prepared) -> str:
+    """Keep the run's project inside its private temp directory."""
     path = run.tmpdir / "agy-project.json"
     timeout = run_state.time_limit(run.request.timeout, run.settings.max_run_minutes)
     runfiles.atomic(
@@ -153,7 +151,6 @@ def _agy_project(run: Run, prepared: Prepared, grants: AgyPolicy) -> str:
         command_line.agy_project(
             run.files.name,
             prepared.paths.worktree,
-            grants.grants,
             run.settings.agy_timeout_seconds if timeout is None else timeout,
         ),
     )

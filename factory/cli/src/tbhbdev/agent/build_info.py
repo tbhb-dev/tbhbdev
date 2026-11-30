@@ -17,7 +17,6 @@ CHECKOUT_LAYOUT = (
     "cli",
     "src",
     "tbhbdev",
-    "alpha",
     "agent",
     "build_info.py",
 )
@@ -38,9 +37,9 @@ def wheel_commit() -> str:
 
 def tools_commit() -> str:
     source = SOURCE.resolve()
-    if source.parts[-7:] != CHECKOUT_LAYOUT:
+    if source.parts[-6:] != CHECKOUT_LAYOUT:
         return version.UNKNOWN
-    checkout = source.parents[6]
+    checkout = source.parents[5]
     if not (checkout / ".git").exists():
         return version.UNKNOWN
     try:

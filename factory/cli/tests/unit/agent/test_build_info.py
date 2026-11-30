@@ -9,7 +9,7 @@ from unittest.mock import Mock
 import pytest
 from agent_host_example import build_provenance, constant
 
-from tbhbdev.alpha.agent import build_info
+from tbhbdev.agent import build_info
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -57,7 +57,7 @@ def test_tools_commit_installed_under_unrelated_repository(
 ) -> None:
     (tmp_path / ".git").mkdir()
     installed = (
-        tmp_path / ".venv/lib/python3.15/site-packages/tbhbdev/alpha/agent"
+        tmp_path / ".venv/lib/python3.15/site-packages/tbhbdev/agent"
     ) / "build_info.py"
     monkeypatch.setattr(build_info, "SOURCE", installed)
     git = Mock(return_value="c" * 40 + "\n")
