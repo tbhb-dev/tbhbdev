@@ -172,6 +172,8 @@ def github_token(
     *,
     build_permissions: dict[str, str] = PUSH_PERMISSIONS,
 ) -> str | None:
+    if request.profile is Profile.SCRATCH:
+        return None
     if request.profile is not Profile.BUILD:
         try:
             return installation_token(references, request.repo)

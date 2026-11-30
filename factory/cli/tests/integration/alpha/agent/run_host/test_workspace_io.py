@@ -126,6 +126,23 @@ def test_hook_probe_refuses_before_credentials(
     assert not Path(host_paths.planned_paths(run).worktree).exists()
 
 
+def test_scratch_workspace_is_one_private_directory_without_a_clone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = make_run(tmp_path, profile="scratch", repo="")
+    monkeypatch.setattr(worktree_checkout, "create", preparation_failure)
+    monkeypatch.setattr(worktree_mirror, "fetch_commit", preparation_failure)
+    monkeypatch.setattr(credentials, "deliver", constant(preparation(run).delivery))
+    result = host_workspace.prepare_workspace(run)
+    scratch = Path(result.paths.worktree)
+    assert scratch.is_dir()
+    assert scratch.name == "example"
+    assert scratch.stat().st_mode & 0o777 == 0o700
+    assert list(scratch.iterdir()) == []
+    assert not (run.home / "Code").exists()
+    assert result.start is None
+
+
 @pytest.mark.parametrize("harness", Harness)
 def test_prepare_uses_one_worktree_and_private_destinations(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, harness: Harness

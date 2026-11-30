@@ -3,6 +3,7 @@
 import dataclasses
 import json
 from typing import TYPE_CHECKING
+from unittest.mock import Mock
 
 import httpx2
 import pytest
@@ -62,8 +63,22 @@ def fake_reader(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     return calls
 
 
+REPOSITORY_PROFILES = [p for p in Profile if p is not Profile.SCRATCH]
+
+
+def test_a_scratch_run_gets_no_github_credential(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake_reader: list[str]
+) -> None:
+    monkeypatch.setattr(credentials, "installation_token", Mock(side_effect=OSError))
+    value = run_request(profile="scratch", repo="")
+    result = credentials.deliver(value, host_settings(), tmp_path)
+    assert result.signing is None
+    assert not (tmp_path / "gh" / "hosts.yml").exists()
+    assert fake_reader == ["example/docker/value"]
+
+
 @pytest.mark.parametrize("harness", Harness)
-@pytest.mark.parametrize("profile", Profile)
+@pytest.mark.parametrize("profile", REPOSITORY_PROFILES)
 def test_each_credential_only_reaches_its_destination(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -390,7 +405,7 @@ def test_reviews_app_without_configured_references_is_refused(missing: str) -> N
     assert str(caught.value) == "reviews App credentials are not configured"
 
 
-@pytest.mark.parametrize("profile", Profile)
+@pytest.mark.parametrize("profile", REPOSITORY_PROFILES)
 def test_without_build_github_credential(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -691,7 +706,7 @@ def test_build_fetch_fallback_requests_read_only_pull_requests_token(
     assert credentials.fetch_token(request, settings) == BUILD_TOKEN
 
 
-@pytest.mark.parametrize("profile", Profile)
+@pytest.mark.parametrize("profile", REPOSITORY_PROFILES)
 def test_harness_mints_permissions_for_the_profile(
     monkeypatch: pytest.MonkeyPatch, profile: Profile
 ) -> None:

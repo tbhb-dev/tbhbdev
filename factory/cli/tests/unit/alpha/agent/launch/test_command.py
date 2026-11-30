@@ -41,6 +41,11 @@ def launch_argv(prompt: Path, *extra: str, profile: str = "build") -> list[str]:
     return [*base, *opts, *extra, "sample", str(prompt)]
 
 
+def scratch_argv(prompt: Path, *extra: str) -> list[str]:
+    opts = ("--model", "example-model", "--effort", "high", "--profile", "scratch")
+    return ["--host", LINUX.name, *opts, *extra, "sample", str(prompt)]
+
+
 def raising(error: Exception) -> Callable[..., NoReturn]:
     def fail(*_args: object, **_kwargs: object) -> NoReturn:
         raise error
@@ -193,6 +198,45 @@ def test_attr_flags_reach_the_launch_record_and_the_shipped_request(
     assert json.loads(shipped[0].request)["attributes"] == expected
     loaded = metadata.load(settings(), "sample")
     assert loaded.request.attributes == tuple(expected.items())
+
+
+def test_scratch_launch_ships_a_request_without_a_repo_or_commit(
+    brief: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    shipped: list[transport.Inputs] = []
+
+    def capture(*args: object) -> None:
+        assert isinstance(args[4], transport.Inputs)
+        shipped.append(args[4])
+
+    monkeypatch.setattr(ship, "send", capture)
+    monkeypatch.setattr(transport, "call", noop)
+    monkeypatch.setattr(startup, "poll_launch", zero)
+    monkeypatch.setattr(version_heal, "listing", forbid)
+    assert command.main(scratch_argv(brief), PROG) == 0
+    sent = json.loads(shipped[0].request)
+    assert (sent["profile"], sent["repo"], sent["commit"]) == ("scratch", "", None)
+    assert (sent["expect_commit"], sent["fetch_refs"]) == (False, [])
+
+
+@pytest.mark.parametrize("flag", ["--repo", "--ref", "--fetch-ref"])
+def test_scratch_launch_refuses_a_repository_option(
+    brief: Path, monkeypatch: pytest.MonkeyPatch, flag: str
+) -> None:
+    monkeypatch.setattr(ship, "send", forbid)
+    with pytest.raises(Invalid, match="a scratch run takes no repository option"):
+        command.main(scratch_argv(brief, flag, "example-org/example-repo"), PROG)
+    assert not metadata.metadata_path("sample").exists()
+
+
+def test_a_repository_launch_without_repo_refuses(
+    brief: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(ship, "send", forbid)
+    argv = scratch_argv(brief)
+    argv[argv.index("scratch")] = "build"
+    with pytest.raises(Invalid, match="--repo is required"):
+        command.main(argv, PROG)
 
 
 @pytest.mark.parametrize(

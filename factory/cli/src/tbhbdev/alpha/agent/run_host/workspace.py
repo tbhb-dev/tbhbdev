@@ -20,16 +20,22 @@ from tbhbdev.install import hooks, trust
 
 
 def prepare_workspace(run: Run) -> Prepared:
-    clone = Path(repo.clone_path(run.home, run.request.repo))
     paths = planned_paths(run)
     value, _ = preflight.resolve_harness(run, paths)
-    workspace = worktree_checkout.create(
-        clone,
-        run.files.name,
-        run.request,
-        lambda: credentials.fetch_token(run.request, run.settings),
-        hook_env=environment.hook_environment(value),
-    )
+    if run.request.profile is Profile.SCRATCH:
+        # A scratch run has no repository: no clone, mirror, branch or push.
+        with worktree_errors.preparation_step("scratch directory"):
+            workspace = Path(paths.worktree)
+            runfiles.private_dir(workspace.parent)
+            workspace.mkdir(mode=0o700)
+    else:
+        workspace = worktree_checkout.create(
+            Path(repo.clone_path(run.home, run.request.repo)),
+            run.files.name,
+            run.request,
+            lambda: credentials.fetch_token(run.request, run.settings),
+            hook_env=environment.hook_environment(value),
+        )
     with worktree_errors.preparation_step("credential delivery"):
         delivery = credentials.deliver(run.request, run.settings, run.tmpdir)
     paths = RunPaths(

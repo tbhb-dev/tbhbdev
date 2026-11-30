@@ -15,7 +15,7 @@ from tbhbdev.alpha.agent.run_host import command_line, environment
 
 
 @pytest.mark.parametrize("harness", Harness)
-@pytest.mark.parametrize("profile", Profile)
+@pytest.mark.parametrize("profile", [p for p in Profile if p is not Profile.SCRATCH])
 def test_full_access_arguments(harness: Harness, profile: Profile) -> None:
     value = request.parse(
         BUILD
