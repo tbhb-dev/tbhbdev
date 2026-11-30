@@ -4,7 +4,7 @@ import stat
 import subprocess  # nosec B404
 from pathlib import Path
 
-from tbhbdev.alpha.agent.run_host import bazel_launchers
+from tbhbdev.bazel import bazel_launchers
 
 
 def executable(path: Path, text: str) -> Path:

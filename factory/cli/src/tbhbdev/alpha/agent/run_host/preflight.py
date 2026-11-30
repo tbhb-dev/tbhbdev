@@ -7,8 +7,9 @@ from pathlib import Path
 from tbhbdev.alpha.agent import credentials, host_tools
 from tbhbdev.alpha.agent.bundle import home
 from tbhbdev.alpha.agent.model import Policy, Profile, RunPaths
-from tbhbdev.alpha.agent.run_host import bazel_launchers, environment
+from tbhbdev.alpha.agent.run_host import environment
 from tbhbdev.alpha.agent.run_host.paths import planned_paths
+from tbhbdev.bazel import bazel_launchers
 lazy from tbhbdev.alpha.agent.run_host.state import Run
 
 

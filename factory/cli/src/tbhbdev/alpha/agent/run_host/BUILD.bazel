@@ -128,13 +128,6 @@ cli_py_library(
 )
 
 cli_py_library(
-    name = "bazel_launchers",
-    srcs = ["bazel_launchers.py"],
-    imports = ["../../../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-)
-
-cli_py_library(
     name = "environment",
     srcs = ["environment.py"],
     imports = ["../../../.."],
@@ -242,7 +235,6 @@ cli_py_library(
     imports = ["../../../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        ":bazel_launchers",
         ":environment",
         ":paths",
         ":state",
@@ -250,6 +242,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/alpha/agent:host_tools",
         "//factory/cli/src/tbhbdev/alpha/agent:model",
         "//factory/cli/src/tbhbdev/alpha/agent/bundle:home",
+        "//factory/cli/src/tbhbdev/bazel:bazel_launchers",
     ],
 )
 

@@ -11,6 +11,13 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "bazel_launchers",
+    srcs = ["bazel_launchers.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
     name = "build_events",
     srcs = ["build_events.py"],
     imports = ["../.."],

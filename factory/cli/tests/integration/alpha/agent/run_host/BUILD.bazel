@@ -259,27 +259,15 @@ cli_py_test(
         ":conftest",
         "//factory/cli/src/tbhbdev/alpha/agent:host_tools",
         "//factory/cli/src/tbhbdev/alpha/agent:model",
-        "//factory/cli/src/tbhbdev/alpha/agent/run_host:bazel_launchers",
         "//factory/cli/src/tbhbdev/alpha/agent/run_host:harness",
         "//factory/cli/src/tbhbdev/alpha/agent/run_host:paths",
         "//factory/cli/src/tbhbdev/alpha/agent/run_host:preflight",
+        "//factory/cli/src/tbhbdev/bazel:bazel_launchers",
         "//factory/cli/tests:agent_host_example",
         "//factory/cli/tests:conftest",
         "//factory/cli/tests:run_host_fixtures",
         "//factory/cli/tests/integration/alpha/agent:conftest",
         "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_bazel_launchers_io",
-    srcs = ["test_bazel_launchers_io.py"],
-    imports = ["../../../.."],
-    deps = [
-        ":conftest",
-        "//factory/cli/src/tbhbdev/alpha/agent/run_host:bazel_launchers",
-        "//factory/cli/tests:conftest",
-        "//factory/cli/tests/integration/alpha/agent:conftest",
     ],
 )
 

@@ -16,6 +16,16 @@ filegroup(
 )
 
 cli_py_test(
+    name = "test_bazel_launchers",
+    srcs = ["test_bazel_launchers.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/bazel:bazel_launchers",
+        "//factory/cli/tests:conftest",
+    ],
+)
+
+cli_py_test(
     name = "test_build_events",
     srcs = ["test_build_events.py"],
     data = glob(["testdata/*.jsonl"]),
