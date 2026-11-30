@@ -47,7 +47,10 @@ def gh_cases() -> GhCases:
 
 @pytest.fixture
 def fake_gh(monkeypatch: pytest.MonkeyPatch, gh_cases: GhCases) -> Mock:
-    run = Mock(side_effect=lambda argv: gh_cases[tuple(argv)])
+    def reply(argv: list[str]) -> CompletedProcess[str]:
+        return gh_cases[tuple(argv)]
+
+    run = Mock(side_effect=reply)
     monkeypatch.setattr(pr_tools, "find_tool", Mock(return_value="gh"))
     monkeypatch.setattr(pr_tools, "run", run)
     return run

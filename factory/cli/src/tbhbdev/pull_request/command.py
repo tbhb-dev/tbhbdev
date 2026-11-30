@@ -4,6 +4,7 @@
 
 import os
 import sys
+from functools import partial
 from typing import TYPE_CHECKING, cast
 
 from tbhbdev import userconfig
@@ -137,8 +138,9 @@ def main(
         "checks": checks,
         "ready": ready,
         "rebase": rebase,
-        "triage": lambda number: triage_pr(number, args.reruns),
     }
+    if args.command == "triage":
+        by_pr["triage"] = partial(triage_pr, reruns=args.reruns)
     if args.command in by_pr:
         return by_pr[args.command](args.pr)
     try:
