@@ -2,28 +2,72 @@
 
 from tbhbdev.alpha import ci_fix_failures
 
+NEW = "b" * 40
+OLD = "a" * 40
+
 
 def test_failed_jobs_keep_newest_failed_attempt_in_name_order() -> None:
     check_runs: list[ci_fix_failures.CheckRun] = [
-        {"id": 20, "name": "prose", "conclusion": "cancelled"},
-        {"id": 19, "name": "prose", "conclusion": "failure"},
-        {"id": 18, "name": "branch coverage", "conclusion": "timed_out"},
-        {"id": 21, "name": "conclusion", "conclusion": "failure"},
-        {"id": 22, "name": "gazelle", "conclusion": "success"},
-        {"id": 23, "name": "gitleaks", "conclusion": None},
+        {"id": 20, "name": "prose", "conclusion": "cancelled", "head_sha": NEW},
+        {"id": 19, "name": "prose", "conclusion": "failure", "head_sha": NEW},
+        {"id": 18, "name": "coverage", "conclusion": "timed_out", "head_sha": NEW},
+        {"id": 21, "name": "conclusion", "conclusion": "failure", "head_sha": NEW},
+        {"id": 22, "name": "gazelle", "conclusion": "success", "head_sha": NEW},
+        {"id": 23, "name": "gitleaks", "conclusion": None, "head_sha": NEW},
+        {"id": 30, "name": "lint", "conclusion": "failure", "head_sha": OLD},
     ]
 
-    assert ci_fix_failures.failed_jobs(check_runs) == [
-        (18, "branch coverage", "timed_out"),
+    assert ci_fix_failures.failed_jobs(check_runs, NEW) == [
+        (18, "coverage", "timed_out"),
         (20, "prose", "cancelled"),
     ]
 
 
+def test_triage_quotes_only_the_failing_job_at_the_current_head() -> None:
+    check_runs: list[ci_fix_failures.CheckRun] = [
+        {"id": 5, "name": "lint", "conclusion": "failure", "head_sha": OLD},
+        {"id": 9, "name": "ruff-format", "conclusion": "failure", "head_sha": NEW},
+    ]
+    logs = {5: "lint\trun\tERROR: lint rule E501", 9: "ruff-format\tformat\tFAIL: x"}
+
+    triage = ci_fix_failures.triage(check_runs, NEW, logs, 0)
+
+    assert triage == ci_fix_failures.Triage(
+        "fix", "check run 9, job ruff-format: FAIL: x"
+    )
+    assert ci_fix_failures.triage(check_runs[:1], NEW, logs, 0) is None
+
+
+def test_triage_reruns_a_set_up_download_failure_twice_then_escalates() -> None:
+    check_runs: list[ci_fix_failures.CheckRun] = [
+        {"id": 9, "name": "ruff-format", "conclusion": "failure", "head_sha": NEW},
+    ]
+    log = "ruff-format\tSet up job\t2026-11-28T07:06:05Z ERROR: HTTP 500 on download"
+    expected = "check run 9, job ruff-format: ERROR: HTTP 500 on download"
+
+    for reruns, action in ((0, "rerun"), (1, "rerun"), (2, "escalate")):
+        assert ci_fix_failures.triage(check_runs, NEW, {9: log}, reruns) == (
+            ci_fix_failures.Triage(action, expected)
+        )
+
+
+def test_triage_fixes_an_http_error_outside_the_set_up_step() -> None:
+    check_runs: list[ci_fix_failures.CheckRun] = [
+        {"id": 9, "name": "tests", "conclusion": "failure", "head_sha": NEW},
+    ]
+    log = "tests\tRun tests\tERROR: HTTP 500 from the service under test"
+
+    triage = ci_fix_failures.triage(check_runs, NEW, {9: log}, 0)
+
+    assert triage is not None
+    assert triage.action == "fix"
+
+
 def test_newest_size_job_includes_successful_attempts() -> None:
     check_runs: list[ci_fix_failures.CheckRun] = [
-        {"id": 12, "name": "pr-size", "conclusion": "success"},
-        {"id": 11, "name": "pr-size", "conclusion": "failure"},
-        {"id": 13, "name": "prose", "conclusion": "failure"},
+        {"id": 12, "name": "pr-size", "conclusion": "success", "head_sha": NEW},
+        {"id": 11, "name": "pr-size", "conclusion": "failure", "head_sha": NEW},
+        {"id": 13, "name": "prose", "conclusion": "failure", "head_sha": NEW},
     ]
 
     assert ci_fix_failures.newest_size_job(check_runs) == 12
