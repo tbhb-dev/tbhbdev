@@ -6,6 +6,7 @@ import shlex
 import socket
 from importlib import metadata as pkg
 from typing import TYPE_CHECKING, NoReturn
+from unittest.mock import Mock
 
 import pytest
 from agent_example import LINUX, settings
@@ -395,6 +396,73 @@ def test_disabled_host_refuses_without_probing(
     with pytest.raises(Invalid, match="max_concurrent_runs is 0"):
         command.main(launch_argv(brief), PROG)
     assert not metadata.metadata_path("sample").exists()
+
+
+STOP_CONFIGS = {
+    "no config file": None,
+    "no operator section": '[agent]\nname = "example"\n',
+    "operator section": '[operator]\nstate_dir = "/var/lib/example/state"\n',
+}
+
+
+@pytest.fixture(params=list(STOP_CONFIGS))
+def stop_config(request: pytest.FixtureRequest, config_file: Path) -> None:
+    text = STOP_CONFIGS[request.param]
+    if text is not None:
+        config_file.write_text(text)
+
+
+@pytest.mark.usefixtures("stop_config")
+def test_launch_refuses_while_the_stop_switch_exists(
+    brief: Path,
+    stop_switch: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    stop_switch.parent.mkdir()
+    stop_switch.touch()
+    tags: dict[str, object] = {}
+    monkeypatch.setattr(telemetry, "attributes", tags.update)
+    monkeypatch.setattr(transport, "shell", forbid)
+    monkeypatch.setattr(ship, "send", forbid)
+    monkeypatch.setattr(transport, "call", forbid)
+    assert command.main(launch_argv(brief), PROG) == 1
+    err = capsys.readouterr().err
+    assert f"the factory is stopped: remove {stop_switch}" in err
+    assert tags == {
+        "tbhb.agent.outcome": "refused",
+        "tbhb.agent.reason": "factory-stopped",
+    }
+    assert not metadata.metadata_path("sample").exists()
+
+
+@pytest.mark.usefixtures("stop_config")
+def test_launch_starts_once_the_stop_switch_is_removed(
+    brief: Path, stop_switch: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    stop_switch.parent.mkdir()
+    stop_switch.touch()
+    execute = Mock(return_value=0)
+    monkeypatch.setattr(command, "_execute", execute)
+    assert command.main(launch_argv(brief), PROG) == 1
+    execute.assert_not_called()
+    stop_switch.unlink()
+    assert command.main(launch_argv(brief), PROG) == 0
+    execute.assert_called_once()
+
+
+def test_launch_refuses_when_the_stop_switch_cannot_be_read(
+    brief: Path,
+    stop_switch: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    stop_switch.parent.write_text("a file, so the switch's folder is not one")
+    execute = Mock(return_value=0)
+    monkeypatch.setattr(command, "_execute", execute)
+    assert command.main(launch_argv(brief), PROG) == 1
+    assert "can't be read" in capsys.readouterr().err
+    execute.assert_not_called()
 
 
 def test_brief_refusal_tags_the_span_refused_with_a_reason(

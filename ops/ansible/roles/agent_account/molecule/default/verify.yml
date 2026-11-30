@@ -184,8 +184,9 @@
                   'secondary': {'token': 'host-0-shared/secondary/token'},
               }
               assert config['agent'] == expected
-              linux = tomllib.loads(pathlib.Path(
-                  '"{{ ['/'.join(('/home', 'agent', '.config')), 'tbhbdev', 'config.toml'] | join('/') }}"').read_text())
+              linux_path = pathlib.Path(
+                  '"{{ ['/'.join(('/home', 'agent', '.config')), 'tbhbdev', 'config.toml'] | join('/') }}"')
+              linux = tomllib.loads(linux_path.read_text())
               for table in ('connect', 'workspace'):
                   assert config[table] == linux[table]
               assert config['agent']['claude']['profiles']['primary'] == linux['agent']['claude']['profiles']['primary']

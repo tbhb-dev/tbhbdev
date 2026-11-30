@@ -11,6 +11,7 @@ from tbhbdev.alpha.agent import cli_bundle, settings, transport
 from tbhbdev.alpha.agent.decisions import host_names, request
 from tbhbdev.alpha.agent.driver import (
     arguments,
+    dispatch,
     hosts,
     metadata,
     reviews,
@@ -124,14 +125,16 @@ def main(argv: list[str], prog: str) -> int:
     except SystemExit as exc:
         return int(exc.code or 0)
     try:
-        result = _execute(args)
+        stopped = dispatch.refuse_while_stopped()
+        result = _execute(args) if stopped is None else stopped
     except _REFUSALS as exc:
         raise Invalid(str(exc)) from exc
-    outcome = {"tbhb.agent.outcome": "ok" if result == 0 else "failed"}
-    if result in _REFUSED_EXITS:
-        outcome = {
-            "tbhb.agent.outcome": "refused",
-            "tbhb.agent.reason": _REFUSED_EXITS[result],
-        }
-    telemetry.attributes(**outcome)
+    if stopped is None:
+        outcome = {"tbhb.agent.outcome": "ok" if result == 0 else "failed"}
+        if result in _REFUSED_EXITS:
+            outcome = {
+                "tbhb.agent.outcome": "refused",
+                "tbhb.agent.reason": _REFUSED_EXITS[result],
+            }
+        telemetry.attributes(**outcome)
     return result

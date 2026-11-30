@@ -436,6 +436,16 @@ def config_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 @pytest.fixture
+def stop_switch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Move the fixed operator stop switch into tmp and return its path, absent."""
+    switch = tmp_path / "operator" / "factory.stopped"
+    monkeypatch.setattr(
+        "tbhbdev.alpha.agent.driver.dispatch.SWITCH", switch, raising=True
+    )
+    return switch
+
+
+@pytest.fixture
 def config(config_file: Path) -> Callable[[list[str] | None], None]:
     """Write a user config of example values that lists the endpoints URLS."""
 
