@@ -5,6 +5,7 @@ go.sum -diff
 MODULE.bazel.lock -diff linguist-generated
 uv.lock -diff linguist-generated
 
+lib/semconv/python/tbhb_semconv/*.py linguist-generated
 lib/rules/**/*.d2.svg linguist-generated
 lib/rules/**/*.d2.png binary linguist-generated
 lib/rules/**/*.d2.sha256 linguist-generated
