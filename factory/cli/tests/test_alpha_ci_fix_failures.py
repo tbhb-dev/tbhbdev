@@ -1,7 +1,5 @@
 """Tests for reading CI failures for a fix brief."""
 
-import pytest
-
 from tbhbdev.alpha import ci_fix_failures
 
 NEW = "b" * 40
@@ -64,22 +62,23 @@ TRANSIENT_LINES = [
 ]
 
 
-@pytest.mark.parametrize("line", TRANSIENT_LINES)
-def test_triage_reruns_a_transient_fault_then_escalates(line: str) -> None:
+def test_triage_reruns_each_transient_fault_then_escalates() -> None:
     check_runs: list[ci_fix_failures.CheckRun] = [
         {"id": 9, "name": "tests", "conclusion": "failure", "head_sha": NEW},
     ]
-    log = f"tests\tRun tests\t2026-11-28T07:06:05Z {line}"
-    expected = f"check run 9, job tests: {line}"
+    last_rerun = ci_fix_failures.MAX_RERUNS - 1
 
-    for reruns, action in (
-        (0, "rerun"),
-        (ci_fix_failures.MAX_RERUNS - 1, "rerun"),
-        (ci_fix_failures.MAX_RERUNS, "escalate"),
-    ):
-        assert ci_fix_failures.triage(check_runs, NEW, {9: log}, reruns) == (
-            ci_fix_failures.Triage(action, expected)
-        )
+    for line in TRANSIENT_LINES:
+        log = f"tests\tRun tests\t2026-11-28T07:06:05Z {line}"
+        expected = f"check run 9, job tests: {line}"
+        for reruns, action in (
+            (0, "rerun"),
+            (last_rerun, "rerun"),
+            (ci_fix_failures.MAX_RERUNS, "escalate"),
+        ):
+            assert ci_fix_failures.triage(check_runs, NEW, {9: log}, reruns) == (
+                ci_fix_failures.Triage(action, expected)
+            ), (line, reruns)
 
 
 def test_triage_fixes_an_assertion_failure_with_no_transient_fault() -> None:
