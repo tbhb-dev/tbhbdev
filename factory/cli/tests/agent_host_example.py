@@ -18,7 +18,8 @@ import time
 from agent_example import settings
 from test_alpha_agent_request import BUILD
 
-from tbhbdev.alpha.agent import build_info, model, runfiles, worktree_git
+from tbhbdev.agent import build_info
+from tbhbdev.alpha.agent import model, runfiles, worktree_git
 from tbhbdev.alpha.agent.decisions import request
 from tbhbdev.alpha.agent.run_host import state
 
@@ -184,7 +185,7 @@ def build_provenance(
 ) -> dict[str, str]:
     checkout = tmp_path / "tools"
     checkout.mkdir()
-    source = checkout / "factory/cli/src/tbhbdev/alpha/agent/build_info.py"
+    source = checkout / "factory/cli/src/tbhbdev/agent/build_info.py"
     monkeypatch.setattr(build_info, "SOURCE", source)
     if present:
         (checkout / ".git").write_text("gitdir: metadata\n")

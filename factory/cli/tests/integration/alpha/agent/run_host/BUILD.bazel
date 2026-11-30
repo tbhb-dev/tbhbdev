@@ -150,7 +150,7 @@ cli_py_test(
     imports = ["../../../.."],
     deps = [
         ":conftest",
-        "//factory/cli/src/tbhbdev/alpha/agent:build_info",
+        "//factory/cli/src/tbhbdev/agent:build_info",
         "//factory/cli/src/tbhbdev/alpha/agent:host_tools",
         "//factory/cli/src/tbhbdev/alpha/agent:model",
         "//factory/cli/src/tbhbdev/alpha/agent:ownership",

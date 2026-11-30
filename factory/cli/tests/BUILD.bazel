@@ -65,7 +65,7 @@ cli_py_library(
     visibility = ["//factory/cli/tests:__subpackages__"],
     deps = [
         ":agent_example",
-        "//factory/cli/src/tbhbdev/alpha/agent:build_info",
+        "//factory/cli/src/tbhbdev/agent:build_info",
         "//factory/cli/src/tbhbdev/alpha/agent:model",
         "//factory/cli/src/tbhbdev/alpha/agent:runfiles",
         "//factory/cli/src/tbhbdev/alpha/agent:worktree_git",
@@ -309,17 +309,6 @@ cli_py_test(
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:auth",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_alpha_agent_build_info",
-    srcs = ["test_alpha_agent_build_info.py"],
-    deps = [
-        ":agent_host_example",
-        ":conftest",
-        "//factory/cli/src/tbhbdev/alpha/agent:build_info",
         "@cli_pip//pytest",
     ],
 )
@@ -595,7 +584,7 @@ cli_py_test(
         ":agent_host_example",
         ":conftest",
         ":runfile_fixtures",
-        "//factory/cli/src/tbhbdev/alpha/agent:build_info",
+        "//factory/cli/src/tbhbdev/agent:build_info",
         "//factory/cli/src/tbhbdev/alpha/agent:process_group",
         "//factory/cli/src/tbhbdev/alpha/agent:runfiles",
         "//factory/cli/src/tbhbdev/alpha/agent:ssh_serve",
@@ -641,25 +630,6 @@ cli_py_test(
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev/alpha:ci_fix_failures",
-    ],
-)
-
-cli_py_test(
-    name = "test_alpha_pr_loop_behind",
-    srcs = ["test_alpha_pr_loop_behind.py"],
-    deps = [
-        ":conftest",
-        "//factory/cli/src/tbhbdev/alpha:pr_loop_behind",
-    ],
-)
-
-cli_py_test(
-    name = "test_alpha_pr_loop_refusals",
-    srcs = ["test_alpha_pr_loop_refusals.py"],
-    deps = [
-        ":conftest",
-        "//factory/cli/src/tbhbdev/alpha:pr_loop_refusals",
-        "@cli_pip//pytest",
     ],
 )
 
@@ -1096,10 +1066,13 @@ filegroup(
         "//factory/cli/tests/unit:test_content_decision_record.py",
         "//factory/cli/tests/unit:test_host_tokens.py",
         "//factory/cli/tests/unit:test_plugins.py",
+        "//factory/cli/tests/unit:test_pr_loop_behind.py",
+        "//factory/cli/tests/unit:test_pr_loop_refusals.py",
         "//factory/cli/tests/unit:test_pr_loop_review_brief.py",
         "//factory/cli/tests/unit:test_prose_check.py",
         "//factory/cli/tests/unit:test_runner.py",
         "//factory/cli/tests/unit/admin:package_files",
+        "//factory/cli/tests/unit/agent:package_files",
         "//factory/cli/tests/unit/alpha:package_files",
         "//factory/cli/tests/unit/alpha/agent:package_files",
         "//factory/cli/tests/unit/alpha/agent/bundle:package_files",
