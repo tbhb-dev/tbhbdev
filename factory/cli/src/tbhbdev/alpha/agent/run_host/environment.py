@@ -155,7 +155,7 @@ def build(
     elif harness is Harness.CLAUDE:
         detail = _claude(env, _guard_command(host, paths.home))
     else:
-        detail = AgyPolicy(())
+        detail = AgyPolicy()
     return Policy(harness, profile, env, detail, tool_search)
 
 

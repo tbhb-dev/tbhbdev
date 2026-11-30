@@ -633,3 +633,55 @@ def test_bazel_shims_use_the_configured_tool_path(
     assert which.call_args.kwargs["path"].endswith(
         ":" + host_environment.tool_path(run.settings, run.host, str(run.home))
     )
+
+
+def test_auth_skip_reason_is_logged_with_failure_status(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = make_run(tmp_path)
+    prepared = preparation(run)
+    monkeypatch.setattr(process_group, "prepare", constant(prepared))
+    monkeypatch.setattr(host_harness, "run_harness", constant(0))
+    monkeypatch.setattr(
+        credentials, "auth_write_back", constant("unsafe auth skipped\n")
+    )
+    runfiles.atomic(Path(prepared.paths.codex_home) / "auth.json", "{}")
+    assert host_execution.execute(run, "example") == 1
+    assert "unsafe auth skipped" in run.files.path("log").read_text()
+
+
+def test_unproven_harness_stop_keeps_rc_and_withholds_auth(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = make_run(tmp_path)
+    prepared = preparation(run)
+    monkeypatch.setattr(process_group, "prepare", constant(prepared))
+    monkeypatch.setattr(
+        host_preflight,
+        "resolve_harness",
+        constant(
+            (host_preflight.resolve_harness(run, prepared.paths)[0], "/example/harness")
+        ),
+    )
+    child = Child()
+
+    def launch(
+        _spec: process_group.Launch, *, started: Callable[[Child], None]
+    ) -> Child:
+        started(child)
+        return child
+
+    def denied(_pgid: int, _grace: float, *_args: object) -> None:
+        raise PermissionError
+
+    monkeypatch.setattr(process_group, "launch_owned", launch)
+    monkeypatch.setattr(process_group, "record", constant(None))
+    monkeypatch.setattr(process_group, "stop_started", denied)
+    assert host_execution.execute(run, "example") == 7
+    assert run.files.path("phase").read_text() == "unknown"
+    assert run.files.path("exit_code").read_text() == "7\n"
+    log = run.files.path("log").read_text().splitlines()
+    assert log[0] == "unsandboxed full access authorized_by=None"
+    assert log[1].startswith("argv: ")
+    assert log[2:] == ["harness exited 7", "run group stop unproven; phase unknown"]
+    assert not (run.home / ".codex" / "auth.json").exists()
