@@ -140,6 +140,47 @@ cli_py_library(
 )
 
 cli_py_test(
+    name = "test_admin",
+    srcs = ["test_admin.py"],
+    deps = [
+        ":conftest",
+        "//factory/cli/src/tbhbdev/admin:audit",
+        "//factory/cli/src/tbhbdev/admin:command",
+        "//factory/cli/src/tbhbdev/admin:request",
+        "//factory/cli/src/tbhbdev/gh_app:args",
+        "//factory/cli/tests:test_admin_request_support",
+        "@cli_pip//httpx2",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_admin_audit",
+    srcs = ["test_admin_audit.py"],
+    extra_deps = ["//factory/cli/src/tbhbdev/admin:__init__"],
+    deps = [
+        ":conftest",
+        "//factory/cli/src/tbhbdev/admin:audit",
+        "//factory/cli/src/tbhbdev/admin:policy",
+        "//factory/cli/src/tbhbdev/admin:request",
+        "//factory/cli/src/tbhbdev/gh_app:runtime",
+        "@cli_pip//httpx2",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_admin_audit_receiver",
+    srcs = ["test_admin_audit_receiver.py"],
+    extra_deps = ["//factory/cli/src/tbhbdev/admin:__init__"],
+    deps = [
+        ":conftest",
+        "//factory/cli/src/tbhbdev/admin:audit_receiver",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
     name = "test_admin_policy",
     srcs = ["test_admin_policy.py"],
     extra_deps = ["//factory/cli/src/tbhbdev/admin:__init__"],
