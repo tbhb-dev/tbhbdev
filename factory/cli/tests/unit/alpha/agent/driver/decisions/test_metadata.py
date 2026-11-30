@@ -1,6 +1,7 @@
 """Check the wire shape and defaults of a local run record."""
 
 import json
+from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 from agent_example import LINUX, settings
@@ -65,3 +66,35 @@ def test_invalid_admission_reading_fails_parse(field: str) -> None:
     }
     with pytest.raises(TypeError, match="admission"):
         parse_record(settings(), "sample", json.dumps(fields))
+
+
+ENDED = datetime(2026, 11, 28, 9, 30, tzinfo=UTC)
+
+
+def test_record_of_a_run_still_going_has_no_end_fields() -> None:
+    fields = record_fields(Run("sample", LINUX, BUILD, "today", "owner"))
+    assert "ended_at" not in fields
+    assert "exit_code" not in fields
+    assert parse_record(settings(), "sample", json.dumps(fields)).ended is None
+
+
+@pytest.mark.parametrize("code", [0, 3])
+def test_record_of_an_ended_run_has_the_end_time_in_utc_and_exit_code(
+    code: int,
+) -> None:
+    run = Run("sample", LINUX, BUILD, "today", "owner")
+    run.ended = (ENDED.astimezone(timezone(timedelta(hours=2))), code)
+    fields = record_fields(run)
+    assert fields["ended_at"] == "2026-11-28T09:30:00+00:00"
+    assert fields["exit_code"] == code
+    saved = parse_record(settings(), "sample", json.dumps(fields))
+    assert saved.ended == (ENDED, code)
+
+
+def test_record_of_a_cleaned_run_keeps_its_earlier_fields() -> None:
+    before = set(record_fields(Run("sample", LINUX, BUILD, "today", "owner")))
+    run = Run("sample", LINUX, BUILD, "today", "owner")
+    run.ended = (ENDED, 0)
+    fields = record_fields(run)
+    assert set(fields) == before | {"ended_at", "exit_code"}
+    assert fields["cleaning"] is False
