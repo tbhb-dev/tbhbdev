@@ -16,6 +16,7 @@ GREEN = loop.Observed(
     mergeable="MERGEABLE",
     review_decision="",
     ci=("COMPLETED", "SUCCESS"),
+    ci_triage=None,
     approved_at_head=False,
     fix_run_out=False,
     merge_main_run_out=False,
@@ -81,6 +82,43 @@ def test_failed_ci_needs_model_before_review() -> None:
     assert loop.decide(observed, replace(START, review_head=HEAD)) == loop.Step(
         "needs_model", None, "abcd1234 CI FAILURE"
     )
+
+
+FAILED = replace(GREEN, ci=("COMPLETED", "FAILURE"))
+
+
+def test_failed_ci_triaged_rerun_acts() -> None:
+    assert loop.decide(replace(FAILED, ci_triage="rerun"), START) == loop.Step(
+        "act", "rerun_ci", "abcd1234 rerun CI jobs that failed in Set up download"
+    )
+
+
+def test_failed_ci_triaged_escalate_needs_model() -> None:
+    assert loop.decide(replace(FAILED, ci_triage="escalate"), START) == loop.Step(
+        "needs_model", None, "abcd1234 CI Set up download fault, reruns spent"
+    )
+
+
+@pytest.mark.parametrize("ci_triage", ["fix", None])
+def test_failed_ci_triaged_fix_or_untriaged_needs_model(
+    ci_triage: Literal["fix"] | None,
+) -> None:
+    assert loop.decide(replace(FAILED, ci_triage=ci_triage), START) == loop.Step(
+        "needs_model", None, "abcd1234 CI FAILURE"
+    )
+
+
+def test_rerun_ci_waits_while_ci_is_unfinished() -> None:
+    observed = replace(GREEN, ci=("IN_PROGRESS", ""), ci_triage="rerun")
+    assert loop.decide(observed, START) == loop.Step(
+        "wait", None, "abcd1234 CI not finished"
+    )
+
+
+def test_conflict_takes_merge_main_before_rerun_ci() -> None:
+    observed = replace(FAILED, mergeable="CONFLICTING", ci_triage="rerun")
+    step = loop.decide(observed, START)
+    assert (step.kind, step.action) == ("act", "merge_main")
 
 
 @pytest.mark.parametrize(
