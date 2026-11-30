@@ -115,6 +115,7 @@ def summarize(lines: Iterable[str]) -> dict[str, object]:
     timing = _message(metrics, "timingMetrics")
     actions = _message(metrics, "actionSummary")
     cache = _message(actions, "actionCacheStatistics")
+    has_cache = "actionCacheStatistics" in actions
     runners = {
         runner["name"]: runner["count"]
         for runner in _repeated([actions], "runnerCount")
@@ -133,8 +134,9 @@ def summarize(lines: Iterable[str]) -> dict[str, object]:
         "execution_ms": _number(timing.get("executionPhaseTimeInMs")),
         "actions_executed": _number(actions.get("actionsExecuted")),
         "runners": runners or None,
-        "action_cache_hits": cache.get("hits"),
-        "action_cache_misses": cache.get("misses"),
+        # Proto JSON omits zero fields, so a present message reports 0, not null.
+        "action_cache_hits": cache.get("hits", 0) if has_cache else None,
+        "action_cache_misses": cache.get("misses", 0) if has_cache else None,
         "tests_total": len(tests) or None,
         "tests_cached": _count(
             tests,
