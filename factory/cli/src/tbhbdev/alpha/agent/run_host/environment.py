@@ -46,24 +46,38 @@ def _check(host: Host, *, account: str) -> None:
         raise Invalid(message)
 
 
-def _guard_hooks(command: str) -> dict[str, object]:
-    """The settings' only hook: refuse an Agent launch that names no model.
+def _hooks(program: str) -> dict[str, object]:
+    """The settings' hooks: the Agent model guard and the shell-call recorder.
 
     A launch may name any model. Hooks stay on for this, so the user's own
     hooks load too. `onFailure: "block"` makes a guard that cannot run (a
     missing binary, a timeout, a crash) refuse the launch instead of
-    letting it through.
+    letting it through. The recorder has no such flag: a failed record never
+    stops a shell call. It runs after a call that exits zero and after one
+    that fails, so every shell call leaves a line.
     """
-    handler = {"type": "command", "command": command, "onFailure": "block"}
-    return {"PreToolUse": [{"matcher": "Agent", "hooks": [handler]}]}
+    guard = {
+        "type": "command",
+        "command": f"{program} alpha guard-agent-model",
+        "onFailure": "block",
+    }
+    record = {
+        "matcher": "Bash",
+        "hooks": [{"type": "command", "command": f"{program} tool-call"}],
+    }
+    return {
+        "PreToolUse": [{"matcher": "Agent", "hooks": [guard]}],
+        "PostToolUse": [record],
+        "PostToolUseFailure": [record],
+    }
 
 
-def _guard_command(host: Host, home: str) -> str:
-    """Choose the binary for the Claude model guard."""
+def _program(host: Host, home: str) -> str:
+    """Choose the binary for the Claude hooks, quoted for the shell."""
     program = bundle_home.program()
     if program == "tbhbdev":
         program = host.tbhbdev or resolve(home, ".local/bin/tbhbdev")
-    return f"{shlex.quote(program)} alpha guard-agent-model"
+    return shlex.quote(program)
 
 
 def environment(
@@ -116,7 +130,7 @@ def environment(
     return env
 
 
-def _claude(env: dict[str, str], guard: str) -> ClaudePolicy:
+def _claude(env: dict[str, str], program: str) -> ClaudePolicy:
     # Claude user settings override the process environment.
     return ClaudePolicy(
         {
@@ -126,7 +140,7 @@ def _claude(env: dict[str, str], guard: str) -> ClaudePolicy:
                 "DOCKER_CONFIG": env["DOCKER_CONFIG"],
                 **_CLAUDE_SUBAGENT_ENV,
             },
-            "hooks": _guard_hooks(guard),
+            "hooks": _hooks(program),
             "sandbox": {"enabled": False},
         }
     )
@@ -153,7 +167,7 @@ def build(
         )
         detail = CodexPolicy("never", search, codex.subagent_model)
     elif harness is Harness.CLAUDE:
-        detail = _claude(env, _guard_command(host, paths.home))
+        detail = _claude(env, _program(host, paths.home))
     else:
         detail = AgyPolicy(())
     return Policy(harness, profile, env, detail, tool_search)

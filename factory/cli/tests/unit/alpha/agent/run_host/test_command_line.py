@@ -85,7 +85,12 @@ def test_full_access_arguments(harness: Harness, profile: Profile) -> None:
         config = json.loads(command[command.index("--settings") + 1])
         assert config["sandbox"] == {"enabled": False}
         assert config["env"]["CLAUDE_CODE_FORK_SUBAGENT"] == "0"
-        assert set(config["hooks"]) == {"PreToolUse", "Stop"}
+        assert set(config["hooks"]) == {
+            "PostToolUse",
+            "PostToolUseFailure",
+            "PreToolUse",
+            "Stop",
+        }
         assert command[-4:] == (
             "--output-format",
             "json",
