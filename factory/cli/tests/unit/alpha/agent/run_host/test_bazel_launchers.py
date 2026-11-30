@@ -57,6 +57,7 @@ def test_install_writes_private_executable_launchers(tmp_path: Path) -> None:
 
     directory = bazel_launchers.install(tmp_path / "run", str(real.parent), "tbhbdev")
 
+    assert directory is not None
     assert directory == str(tmp_path / "run" / bazel_launchers.LAUNCHER_DIR)
     for name in bazel_launchers.NAMES:
         assert os.access(Path(directory) / name, os.X_OK)

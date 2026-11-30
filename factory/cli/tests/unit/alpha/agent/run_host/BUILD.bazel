@@ -51,7 +51,7 @@ cli_py_test(
     imports = ["../../../.."],
     deps = [
         "//factory/cli/src/tbhbdev/alpha/agent/run_host:bazel_launchers",
-        "@cli_pip//pytest",
+        "//factory/cli/tests:conftest",
     ],
 )
 
