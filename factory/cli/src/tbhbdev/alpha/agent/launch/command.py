@@ -4,27 +4,27 @@ from __future__ import annotations
 
 import argparse
 import json
-import sys
 import time
 from dataclasses import replace
 from importlib import metadata as pkg
-from pathlib import Path
 
 from tbhbdev import telemetry, userconfig
 from tbhbdev.alpha.agent import cli_bundle, settings, transport
 from tbhbdev.alpha.agent.decisions import host_names, request
 from tbhbdev.alpha.agent.driver import arguments, hosts, metadata, reviews, startup
+from tbhbdev.alpha.agent.driver import inputs as brief_inputs
 from tbhbdev.alpha.agent.driver import launch as driver_launch
-from tbhbdev.alpha.agent.driver.decisions import prompt as brief
 from tbhbdev.alpha.agent.driver.decisions.output import sandbox
 from tbhbdev.alpha.agent.launch import ship
 from tbhbdev.alpha.agent.launch.decisions import bootstrap
 from tbhbdev.alpha.agent.launch.decisions import launch as plan
 from tbhbdev.alpha.agent.model import Invalid, Profile
+from tbhbdev.alpha.agent.run_host.publication import REVIEW_RESERVE, SLOT_FULL
 from tbhbdev.identity import worker_identity
 
 _OPTIONAL = ("--ref", "--start-ref", "--reason", "--claude-profile")
 _EXTRA = ("--unsandboxed", "--schema", "--variant", "--role")
+_REFUSED_EXITS = {SLOT_FULL: "slot-full", REVIEW_RESERVE: "reserve"}
 _REFUSALS = (userconfig.ConfigError, OSError, ValueError, pkg.PackageNotFoundError)
 
 
@@ -62,12 +62,8 @@ def _execute(args: argparse.Namespace) -> int:
     review = run.request.profile is Profile.REVIEW
     if review:
         run.request = replace(run.request, commit=plan.resolve_ref(args.ref, ""))
-    prompt_text = Path(args.prompt_file).read_text()
-    for warning in brief.check_brief(prompt_text, args):
-        print(f"warning: {args.prompt_file}: {warning}", file=sys.stderr)
-    schema_text = None if args.schema is None else Path(args.schema).read_text()
-    if schema_text is not None:
-        brief.check_schema(schema_text)
+    prompt_text = brief_inputs.checked_prompt(args)
+    schema_text = brief_inputs.checked_schema(args)
     bundle, run.cli_commit, digest = cli_bundle.installed()
     run.cli_sha256 = digest
     deadline = time.monotonic() + loaded.launch_wait_seconds
@@ -121,5 +117,11 @@ def main(argv: list[str], prog: str) -> int:
         result = _execute(args)
     except _REFUSALS as exc:
         raise Invalid(str(exc)) from exc
-    telemetry.attributes(**{"tbhb.agent.outcome": "ok" if result == 0 else "failed"})
+    outcome = {"tbhb.agent.outcome": "ok" if result == 0 else "failed"}
+    if result in _REFUSED_EXITS:
+        outcome = {
+            "tbhb.agent.outcome": "refused",
+            "tbhb.agent.reason": _REFUSED_EXITS[result],
+        }
+    telemetry.attributes(**outcome)
     return result
