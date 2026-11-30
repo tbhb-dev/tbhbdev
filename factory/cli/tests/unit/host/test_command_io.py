@@ -174,6 +174,16 @@ def test_load_and_admitted_inform_only(monkeypatch: pytest.MonkeyPatch) -> None:
     assert hc.load_checks()[0].value == "within limits"
 
 
+def test_load_checks_read_the_probe_of_a_host_marked_unfit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(hc.settings, "load", Mock(side_effect=userconfig.ConfigError))
+    probe(monkeypatch, PROBE.format(99) + "unfit\n")
+    load, admitted = hc.load_checks()
+    assert "load 99 >= limit 4" in load.value
+    assert (admitted.ok, admitted.value) == (True, "2")
+
+
 def test_cli(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(hc.version, "line", lambda: "tbhbdev 0.1.0 (abc123)")
     assert hc.cli_check().value == "abc123"
