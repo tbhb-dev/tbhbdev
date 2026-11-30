@@ -173,7 +173,8 @@ def _probe(host: Host) -> str:
 def load_checks() -> list[Check]:
     """Load, memory and admitted runs as the launcher reads them; information only."""
     host, memory = _host()
-    found, admitted, recent = limits.parse_probe(_probe(host))
+    text, _ = limits.split_unfit(_probe(host))  # the check writes that verdict
+    found, admitted, recent = limits.parse_probe(text)
     _, message = limits.decide(host, found, memory, recent=recent, ignore=False)
     return [
         Check("load", ok=True, value=message or "within limits", limit="launcher"),

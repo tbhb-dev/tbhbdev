@@ -47,6 +47,8 @@ if name == "ssh":
         )
         if admitted is not None:
             print(admitted)
+        if args[-2] in control.get("unfit_hosts", []):
+            print("unfit")
         sys.exit(control.get("limits_rc", 0))
     plan = [] if "# tbhbdev-check-slot" in args[-1] else control.get("ssh", [])
     if plan:
