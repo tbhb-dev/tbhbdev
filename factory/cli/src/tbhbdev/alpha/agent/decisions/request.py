@@ -185,17 +185,21 @@ def check_start_ref(request: RunRequest) -> None:
         _fail("--start-ref", "must also appear in --fetch-ref")
 
 
+def _check_repo(request: RunRequest) -> None:
+    if request.profile is Profile.SCRATCH:
+        if request.repo or request.fetch_refs:
+            _fail("repo" if request.repo else "fetch_refs", _SCRATCH_REPO)
+    else:
+        repo.parts(request.repo)
+
+
 def validate(request: RunRequest) -> None:
     """Refuse REQUEST unless every field and every rule holds.
 
     Raises:
         Invalid: The message names the field.
     """
-    if request.profile is Profile.SCRATCH:
-        if request.repo or request.fetch_refs:
-            _fail("repo" if request.repo else "fetch_refs", _SCRATCH_REPO)
-    else:
-        repo.parts(request.repo)
+    _check_repo(request)
     check_start_ref(request)
     check_fetch_refs(request.fetch_refs)
     check_attributes(request.attributes)
