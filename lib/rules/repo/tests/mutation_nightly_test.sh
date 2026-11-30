@@ -29,6 +29,12 @@ query)
   echo '//example:mutation_test'
   ;;
 test)
+  if [[ $* == 'test --config=ci //factory/agent-capacity:gomutants_test' ]]; then
+    # Signal the workflow shell while it is still running the gate.
+    [[ $CASE != interrupted ]] || kill -TERM "$PPID"
+    [[ $CASE != gate_failure ]] || exit 3
+    exit 0
+  fi
   patterns=
   for arg in "$@"; do
     case $arg in
@@ -78,4 +84,40 @@ awk '/^  agent-capacity-mutation:$/ { job = 1 } job && /GITHUB_STEP_SUMMARY/ { f
   echo 'FAIL: the agent-capacity gate records no timing' >&2
   exit 1
 }
-echo 'PASS: mutation runs, query errors, empty selections, test failures and the gate step limit'
+
+awk '
+  /^  agent-capacity-mutation:$/ { job = 1; next }
+  job && /^  [a-z]/ { exit }
+  job && /^      - name: Run the full mutation gate$/ { step = 1; next }
+  step && /^      - name:/ { exit }
+  step && /^        run: \|$/ { body = 1; next }
+  body && /^          / { sub(/^          /, ""); print }
+' "$workflow" >"$dir/gate.sh"
+
+for scenario in interrupted gate_failure success; do
+  summary="$dir/$scenario.summary"
+  : >"$summary"
+  status=0
+  PATH="$dir:$PATH" GITHUB_STEP_SUMMARY="$summary" CASE="$scenario" bash -e "$dir/gate.sh" || status=$?
+  case $scenario in
+  interrupted)
+    expected_status=143
+    expected_summary=unfinished
+    ;;
+  gate_failure)
+    expected_status=3
+    expected_summary=3
+    ;;
+  success)
+    expected_status=0
+    expected_summary=0
+    ;;
+  esac
+  if [[ $status != "$expected_status" ]] ||
+    ! grep -Eq "^agent-capacity gomutants_test: [0-9]+s, exit ${expected_summary}$" "$summary"; then
+    recorded=$(<"$summary")
+    echo "FAIL: gate $scenario returned $status and recorded '$recorded'" >&2
+    exit 1
+  fi
+done
+echo 'PASS: mutation runs, query errors, empty selections, test failures, gate step limit and timing statuses'

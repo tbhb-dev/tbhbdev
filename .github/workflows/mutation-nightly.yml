@@ -124,8 +124,7 @@ jobs:
       - name: Run the full mutation gate
         timeout-minutes: 75
         run: |
-          record() {
-            echo "agent-capacity gomutants_test: ${SECONDS}s, exit $1" >>"$GITHUB_STEP_SUMMARY"
-          }
-          trap 'record $?' EXIT
-          bazelisk test --config=ci //factory/agent-capacity:gomutants_test
+          status=unfinished
+          trap 'echo "agent-capacity gomutants_test: ${SECONDS}s, exit ${status}" >>"$GITHUB_STEP_SUMMARY"' EXIT
+          bazelisk test --config=ci //factory/agent-capacity:gomutants_test && status=0 || status=$?
+          exit "$status"
