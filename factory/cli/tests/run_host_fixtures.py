@@ -30,9 +30,7 @@ from tbhbdev.alpha.agent.run_host import auth as host_auth
 from tbhbdev.alpha.agent.run_host import harness as host_harness
 from tbhbdev.alpha.agent.run_host import state
 
-HOST_FIXTURES = pytest.mark.usefixtures(
-    "empty_bazel_listing", "fake_secrets", "portable_run_protocol", "stub_push"
-)
+HOST_FIXTURES = pytest.mark.usefixtures("host_run")
 
 
 def shipped_bundle(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
