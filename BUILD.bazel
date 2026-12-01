@@ -9,6 +9,7 @@ load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("@tbhb_rules//lint:defs.bzl", "actionlint_test", "editorconfig_checker_test", "gitleaks_history", "gitleaks_history_test", "tree_check_test")
+load("@tbhb_rules_python//:defs.bzl", "ruff_test")
 
 exports_files([
     "AGENTS.md",
@@ -51,6 +52,7 @@ exports_files([
     ".vale/tbhbdev/IssueReferences.yml",
     ".vale/tbhbdev/LineReferences.yml",
     ".vale/tbhbdev/Semicolons.yml",
+    "mise.lock",
     "mise.toml",
     "tombi.toml",
 ])
@@ -168,6 +170,13 @@ actionlint_test(
         ".github/workflows/**",
     ]),
     config = ".github/actionlint.yaml",
+)
+
+# The root package's own Python: the affected-targets action. The other
+# Python packages lint in their own packages.
+ruff_test(
+    name = "ruff_test",
+    srcs = glob([".github/actions/affected-targets/**/*.py"]) + ["pyproject.toml"],
 )
 
 gitleaks_history(
