@@ -349,6 +349,17 @@ def test_post_merge_cli_coverage_matches_the_bazel_job() -> None:
         ("push", "factory/event-gateway/x.go", None, {"event_gateway"}),
         ("push", "go.mod", None, {"agent_capacity", "event_gateway"}),
         ("push", "factory/cli/foo.py", None, {"cli"}),
+        ("push", ".github/workflows/ci.yml", None, {"cli"}),
+        ("push", ".github/workflows/post-merge-checks.yml", None, {"cli"}),
+        ("push", ".github/prose-lint.sh", None, {"cli"}),
+        ("push", ".pre-commit-config.yaml", None, {"cli"}),
+        ("push", ".github/workflows/renovate.yaml", None, set()),
+        (
+            "push",
+            "lib/rules/preset.bazelrc",
+            None,
+            {"agent_capacity", "event_gateway", "cli"},
+        ),
         ("push", "MODULE.bazel", None, {"agent_capacity", "event_gateway", "cli"}),
         (
             "push",

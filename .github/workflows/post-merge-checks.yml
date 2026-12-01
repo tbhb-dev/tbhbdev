@@ -80,7 +80,8 @@ jobs:
           affects_shared_paths() {
             local path
             while IFS= read -r path; do
-              if [[ $path == visibility/* || $path =~ ^factory/[^/]+$ ]]; then
+              if [[ $path == visibility/* || $path == lib/rules/preset.bazelrc ||
+                $path =~ ^factory/[^/]+$ ]]; then
                 return 0
               fi
               case ${path##*/} in
@@ -90,10 +91,16 @@ jobs:
             done <<<"$changed_paths"
             return 1
           }
+          affects_cli_inputs() {
+            # Files outside factory/cli that its coverage tests read.
+            grep -Eq '^(\.github/(prose-lint\.sh|workflows/(ci|post-merge-checks)\.yml)|\.pre-commit-config\.yaml)$' \
+              <<<"$changed_paths"
+          }
           affects() {
             # A push selects by path because the selector tests everything on pushes.
             if [[ $EVENT_NAME == push ]]; then
-              grep -Eq "^factory/$1/" <<<"$changed_paths" || affects_shared_paths
+              grep -Eq "^factory/$1/" <<<"$changed_paths" || affects_shared_paths ||
+                { [[ $1 == cli ]] && affects_cli_inputs; }
               return
             fi
             [[ $FALLBACK == true ]] || grep -Eq "^//factory/$1[/:]" "$SORTED_TARGETS"
