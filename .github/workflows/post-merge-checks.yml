@@ -147,8 +147,8 @@ jobs:
       - name: Combine coverage from the CLI tests
         run: bazelisk run --config=ci //factory/cli:coverage
 
-  gitleaks:
-    name: gitleaks
+  github-metrics-govulncheck:
+    name: github-metrics govulncheck
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     # Same cache environment as bazel: a push to main writes the remote
@@ -163,7 +163,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          fetch-depth: 0
           persist-credentials: false
 
       - name: Set up Bazel
@@ -178,110 +177,9 @@ jobs:
           main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
           pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
 
-      - name: Scan Git history
-        run: bazel run --config=ci //:gitleaks_history -- --log-opts='--diff-merges=first-parent HEAD'
-
       - name: Scan github-metrics for Go vulnerabilities
         run: |
           bazel test --config=ci //factory/github-metrics:govulncheck_test
-
-  prose:
-    name: prose
-    runs-on: ubuntu-26.04
-    timeout-minutes: 15
-    steps:
-      - name: Harden the runner
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c  # v2.23.0
-        with:
-          egress-policy: audit
-
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          persist-credentials: false
-
-      # A failed mise setup is retried after a pause, as in the Bazel setup
-      # action. Attempts that follow a success are skipped. The linux-cache-fill
-      # workflow saves the cache under this key; these jobs only restore it.
-      # A failed checksum can leave the bad download behind, and a plain retry
-      # reuses it. Each retry first removes the downloads folder of each tool
-      # that is still missing, and nothing else. That cleanup is best-effort:
-      # it never fails the job, and it is skipped when mise did not install
-      # (the failure came before mise reached the PATH). `locked = true` and
-      # the checksum check in mise.toml stay on for every attempt.
-      - name: Set up the prose tools
-        id: mise_prose_1
-        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78  # v5.3.0
-        continue-on-error: true
-        with:
-          version: 2026.11.14
-          cache_key: mise-ci-{{platform}}-{{version}}-{{file_hash}}
-          cache_save: false
-          install_args: vale rumdl cspell node
-
-      - name: Wait before retrying the prose tools setup
-        if: steps.mise_prose_1.outcome == 'failure'
-        shell: bash
-        run: sleep 60
-
-      - name: Clear the failed mise downloads
-        if: steps.mise_prose_1.outcome == 'failure'
-        continue-on-error: true
-        shell: bash
-        run: |
-          if ! command -v mise >/dev/null 2>&1 || ! command -v jq >/dev/null 2>&1; then
-            echo "mise or jq is not available; nothing to clear"
-            exit 0
-          fi
-          downloads="${MISE_DATA_DIR:-$HOME/.local/share/mise}/downloads"
-          mise ls --missing --json | jq -r 'keys[]' | tr ':/' '--' |
-            while IFS= read -r tool; do
-              rm -rf -- "${downloads:?}/${tool:?}"
-            done
-
-      - name: Set up the prose tools (attempt 2)
-        id: mise_prose_2
-        if: steps.mise_prose_1.outcome == 'failure'
-        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78  # v5.3.0
-        continue-on-error: true
-        with:
-          version: 2026.11.14
-          cache_key: mise-ci-{{platform}}-{{version}}-{{file_hash}}
-          cache_save: false
-          install_args: vale rumdl cspell node
-
-      - name: Wait before the last prose tools setup attempt
-        if: steps.mise_prose_2.outcome == 'failure'
-        shell: bash
-        run: sleep 120
-
-      - name: Clear the failed mise downloads
-        if: steps.mise_prose_2.outcome == 'failure'
-        continue-on-error: true
-        shell: bash
-        run: |
-          if ! command -v mise >/dev/null 2>&1 || ! command -v jq >/dev/null 2>&1; then
-            echo "mise or jq is not available; nothing to clear"
-            exit 0
-          fi
-          downloads="${MISE_DATA_DIR:-$HOME/.local/share/mise}/downloads"
-          mise ls --missing --json | jq -r 'keys[]' | tr ':/' '--' |
-            while IFS= read -r tool; do
-              rm -rf -- "${downloads:?}/${tool:?}"
-            done
-
-      - name: Set up the prose tools (attempt 3)
-        if: steps.mise_prose_2.outcome == 'failure'
-        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78  # v5.3.0
-        with:
-          version: 2026.11.14
-          cache_key: mise-ci-{{platform}}-{{version}}-{{file_hash}}
-          cache_save: false
-          install_args: vale rumdl cspell node
-
-      - name: Lint prose
-        shell: bash
-        run: bash .github/prose-lint.sh all
 
   agent-capacity:
     name: agent-capacity image and vulnerability scans

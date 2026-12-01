@@ -33,7 +33,7 @@ _cspell_tool = rule(
     executable = True,
     toolchains = SHELL_TOOLCHAINS,
     attrs = SHELL_ATTRS | {
-        "tool": attr.label(executable = True, cfg = "target", allow_single_file = True, mandatory = True),
+        "tool": attr.label(executable = True, cfg = "target", allow_files = True, mandatory = True),
         "_config": attr.label(default = "//lint/vocabulary:cspell.config.cjs", allow_single_file = True),
         "_runner": attr.label(default = ":cspell.sh.tpl", allow_single_file = True),
         "_words": attr.label(default = "//lint/vocabulary:words.txt", allow_single_file = True),
@@ -54,6 +54,9 @@ def cspell_test(name, srcs, config = None, data = [], tool = Label("//lint/priva
     among them) and the shared `//lint/vocabulary:words.txt` are available
     to the config; project word lists go in `data`. A tree with no files
     to check fails, and so does a run whose summary reports no file checked.
+
+    An unknown word only warns. To fail on it, set `TBHB_CSPELL_STRICT` to
+    `1` in `env`; any other issue fails either way.
 
     Args:
         name: Target name.

@@ -11,7 +11,7 @@ import pytest
 from lint import cspell_advisory
 
 UNKNOWN = b"file.md:1:1 - Unknown word (adrs)\n"
-FORBIDDEN = b"file.md:1:6 - Forbidden word (badword)\n"
+FORBIDDEN = b"file.md:1:6 - Forbidden word (example)\n"
 OTHER = b"file.md:1:6 - Any other issue\n"
 CHECKED = b"CSpell: Files checked: 1, Issues found: 0\n"
 ZERO_FILES = b"CSpell: Files checked: 0, Issues found: 0\n"

@@ -9,7 +9,7 @@ load(":pytest.bzl", "IO_PACKAGES", "cli_py_test")
 # gazelle:python_resolve_sibling_imports true
 # gazelle:map_kind py_test cli_py_test //factory/cli/tests:pytest.bzl
 # gazelle:resolve py coverage @cli_pip//coverage
-# gazelle:resolve py test_admin_request :test_admin_request_support
+# gazelle:resolve py unit.admin.test_request //factory/cli/tests/unit/admin:test_request_support
 # gazelle:resolve py unit.agent.test_agent_credentials //factory/cli/tests/unit/agent:test_agent_credentials_support
 # gazelle:resolve py unit.agent.test_config //factory/cli/tests/unit/agent:test_config_support
 # gazelle:resolve py unit.agent.test_request //factory/cli/tests/unit/agent:test_request_support
@@ -79,10 +79,10 @@ cli_py_library(
     srcs = ["agent_live_evidence.py"],
     visibility = ["//factory/cli/tests:__subpackages__"],
     deps = [
+        "//factory/cli/src/tbhbdev/agent/run_host:auth",
         "//factory/cli/src/tbhbdev/alpha/agent:credentials",
         "//factory/cli/src/tbhbdev/alpha/agent:model",
         "//factory/cli/src/tbhbdev/alpha/agent:runfiles",
-        "//factory/cli/src/tbhbdev/alpha/agent/run_host:auth",
         "//factory/cli/src/tbhbdev/alpha/agent/run_host:state",
     ],
 )
@@ -146,7 +146,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/admin:command",
         "//factory/cli/src/tbhbdev/admin:request",
         "//factory/cli/src/tbhbdev/gh_app:args",
-        "//factory/cli/tests:test_admin_request_support",
+        "//factory/cli/tests/unit/admin:test_request_support",
         "@cli_pip//httpx2",
         "@cli_pip//pytest",
     ],
@@ -179,37 +179,6 @@ cli_py_test(
 )
 
 cli_py_test(
-    name = "test_admin_policy",
-    srcs = ["test_admin_policy.py"],
-    extra_deps = ["//factory/cli/src/tbhbdev/admin:__init__"],
-    deps = [
-        ":conftest",
-        "//factory/cli/src/tbhbdev/admin:policy",
-        "//factory/cli/src/tbhbdev/admin:policy_ruleset",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_admin_request",
-    srcs = ["test_admin_request.py"],
-    tags = ["imported"],
-    deps = [
-        ":conftest",
-        "//factory/cli/src/tbhbdev:secrets",
-        "//factory/cli/src/tbhbdev/admin:audit",
-        "//factory/cli/src/tbhbdev/admin:command",
-        "//factory/cli/src/tbhbdev/admin:policy",
-        "//factory/cli/src/tbhbdev/admin:request",
-        "//factory/cli/src/tbhbdev/gh_app:api",
-        "//factory/cli/src/tbhbdev/gh_app:runtime",
-        "@cli_pip//cryptography",
-        "@cli_pip//httpx2",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
     name = "test_adr",
     srcs = ["test_adr.py"],
     deps = [
@@ -234,10 +203,10 @@ cli_py_test(
         ":conftest",
         "//factory/cli/src/tbhbdev:cli",
         "//factory/cli/src/tbhbdev/agent:run_stop_hook",
+        "//factory/cli/src/tbhbdev/agent/run_host:dispatcher",
         "//factory/cli/src/tbhbdev/alpha:command",
         "//factory/cli/src/tbhbdev/alpha/agent:command",
         "//factory/cli/src/tbhbdev/alpha/agent:ssh_serve",
-        "//factory/cli/src/tbhbdev/alpha/agent/run_host:dispatcher",
         "//factory/cli/src/tbhbdev/build_launch:brief",
         "//factory/cli/src/tbhbdev/gh_app:command",
         "//factory/cli/src/tbhbdev/guard:agent_model",
@@ -588,9 +557,9 @@ filegroup(
         exclude = ["BUILD.bazel"],
     ) + [
         "//factory/cli/tests/integration:test_content_review.py",
+        "//factory/cli/tests/integration/agent/decisions:package_files",
         "//factory/cli/tests/integration/agent/run_host:package_files",
         "//factory/cli/tests/integration/alpha/agent:package_files",
-        "//factory/cli/tests/integration/alpha/agent/decisions:package_files",
         "//factory/cli/tests/integration/alpha/agent/run_host:package_files",
         "//factory/cli/tests/integration/bazel:package_files",
         "//factory/cli/tests/integration/gh_app:package_files",
@@ -763,7 +732,7 @@ cli_py_library(
     deps = [
         ":agent_driver_example",
         ":agent_example",
-        "//factory/cli/src/tbhbdev/alpha/agent/decisions:remote_cleanup",
+        "//factory/cli/src/tbhbdev/agent/decisions:remote_cleanup",
     ],
 )
 
@@ -773,8 +742,10 @@ cli_py_library(
     visibility = ["//factory/cli/tests:__subpackages__"],
     deps = [
         ":agent_host_example",
+        "//factory/cli/src/tbhbdev/agent/run_host:auth",
         "//factory/cli/src/tbhbdev/agent/run_host:bazel_cache",
         "//factory/cli/src/tbhbdev/agent/run_host:bazel_shutdown",
+        "//factory/cli/src/tbhbdev/agent/run_host:harness",
         "//factory/cli/src/tbhbdev/alpha/agent:credentials",
         "//factory/cli/src/tbhbdev/alpha/agent:host_tools",
         "//factory/cli/src/tbhbdev/alpha/agent:model",
@@ -782,23 +753,8 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/alpha/agent:push",
         "//factory/cli/src/tbhbdev/alpha/agent:runfiles",
         "//factory/cli/src/tbhbdev/alpha/agent/bundle:home",
-        "//factory/cli/src/tbhbdev/alpha/agent/run_host:auth",
-        "//factory/cli/src/tbhbdev/alpha/agent/run_host:harness",
         "//factory/cli/src/tbhbdev/alpha/agent/run_host:state",
         "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_admin_policy_modules",
-    srcs = ["test_admin_policy_modules.py"],
-    extra_deps = [
-        "//factory/cli/src/tbhbdev/admin:policy_paths",
-        "//factory/cli/src/tbhbdev/admin:policy_ruleset",
-    ],
-    deps = [
-        ":conftest",
-        "//factory/cli/src/tbhbdev:__init__",
     ],
 )
 
@@ -814,17 +770,6 @@ cli_py_test(
     ],
 )
 
-cli_py_test(
-    name = "test_admin_policy_ruleset_create",
-    srcs = ["test_admin_policy_ruleset_create.py"],
-    deps = [
-        ":conftest",
-        "//factory/cli/src/tbhbdev/admin:policy",
-        "//factory/cli/src/tbhbdev/admin:policy_ruleset",
-        "@cli_pip//pytest",
-    ],
-)
-
 cli_py_library(
     name = "host_fixtures",
     testonly = True,
@@ -836,14 +781,21 @@ cli_py_library(
         ":run_host_fixtures",
         ":runfile_fixtures",
         "//factory/cli/src/tbhbdev:secrets",
+        "//factory/cli/src/tbhbdev/agent/run_host:sweep_first",
         "//factory/cli/src/tbhbdev/alpha/agent:admission",
         "//factory/cli/src/tbhbdev/alpha/agent:bazel_servers",
         "//factory/cli/src/tbhbdev/alpha/agent:credentials",
         "//factory/cli/src/tbhbdev/alpha/agent:host_tools",
         "//factory/cli/src/tbhbdev/alpha/agent:push",
         "//factory/cli/src/tbhbdev/alpha/agent:runfiles",
-        "//factory/cli/src/tbhbdev/alpha/agent/run_host:sweep_first",
         "//factory/cli/tests/unit/agent:test_agent_credentials_support",
         "@cli_pip//pytest",
     ],
+)
+
+# The Markdown the prose tests lint here; a glob stops at package boundaries.
+filegroup(
+    name = "markdown",
+    srcs = glob(["**/*.md"]),
+    visibility = ["//factory/cli:__pkg__"],
 )

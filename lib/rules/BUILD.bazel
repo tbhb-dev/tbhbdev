@@ -416,11 +416,13 @@ repo_layout_test(
     ],
 )
 
+# Spelling is blocking here, as in the root cspell_test.
 cspell_test(
     name = "cspell_test",
     srcs = [":repo_files"],
     config = ".cspell.jsonc",
     data = [".cspell-words.txt"],
+    env = {"TBHB_CSPELL_STRICT": "1"},
 )
 
 okf_docs_test(

@@ -61,7 +61,8 @@ elif args[0] == "cquery":
         print("[]" if mode == "bad-tags" else "{}")
 elif "--consistent_labels" in args:
     if mode != "missing-check":
-        print("@@//:gazelle_test")
+        for label in args[-1].split("set(")[1].rstrip(")").split():
+            print("@@" + label)
 elif "--output=streamed_jsonproto" in args:
     assert os.path.basename(os.getcwd()) == "sub"
     if mode == "base-fail" and args[0] == "--batch":
@@ -156,18 +157,21 @@ def result(scratch: Scratch, **env: str) -> tuple[dict[str, str], str]:
 
 def test_pull_request_twice(scratch: Scratch) -> None:
     first, targets = result(scratch)
-    assert (first["all"], first["count"]) == ("false", "3")
-    assert targets == "//:gazelle_test\n//go:cmd_test\n//go:lib_test\n"
+    assert (first["all"], first["count"]) == ("false", "4")
+    assert (
+        targets
+        == "//:gazelle_test\n//:gitleaks_history_test\n//go:cmd_test\n//go:lib_test\n"
+    )
     log = Path(first["file"]).with_name("target-determinator.log")
     assert "//go:lib_test Changes: FileContents" in log.read_text(encoding="utf-8")
     second, _ = result(scratch, EVENT="push")
     assert first["file"] != second["file"]
     assert Path(first["file"]).read_text(encoding="utf-8") == targets
     summary = Path(scratch.env["GITHUB_STEP_SUMMARY"]).read_text(encoding="utf-8")
-    assert "Selected 3 test targets" in summary
+    assert "Selected 4 test targets" in summary
 
 
-@pytest.mark.parametrize(("base", "count"), [("", "3"), ("HEAD", "0")])
+@pytest.mark.parametrize(("base", "count"), [("", "4"), ("HEAD", "1")])
 def test_dispatch(scratch: Scratch, base: str, count: str) -> None:
     env = {"EVENT": "workflow_dispatch", "BASE_SHA": base}
     values, _ = result(scratch, **env, FAKE="empty" if base else "")
@@ -211,7 +215,10 @@ def test_fallback(scratch: Scratch, env: dict[str, str], reason: str) -> None:
 def test_added_test_selects_itself(scratch: Scratch, mode: str, existing: str) -> None:
     values, targets = result(scratch, FAKE=mode)
     assert values["all"] == "false"
-    assert targets == f"//:gazelle_test\n{existing}//go:new_test\n"
+    assert (
+        targets
+        == f"//:gazelle_test\n//:gitleaks_history_test\n{existing}//go:new_test\n"
+    )
     assert values["count"] == str(len(targets.splitlines()))
     requested = Path(scratch.env["TD_TARGETS"]).read_text(encoding="utf-8")
     assert requested == 'set("//go:cmd_test" "//go:lib_test")'
@@ -219,9 +226,9 @@ def test_added_test_selects_itself(scratch: Scratch, mode: str, existing: str) -
 
 def test_only_new_test_skips_determinator(scratch: Scratch) -> None:
     values, targets = result(scratch, FAKE="only-new")
-    assert (values["all"], values["count"]) == ("false", "2")
+    assert (values["all"], values["count"]) == ("false", "3")
     assert values["reason"] == "no candidate tests in common between base and head"
-    assert targets == "//:gazelle_test\n//go:new_test\n"
+    assert targets == "//:gazelle_test\n//:gitleaks_history_test\n//go:new_test\n"
     assert not Path(scratch.env["TD_TARGETS"]).exists()
 
 
