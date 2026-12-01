@@ -7,8 +7,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from tbhbdev.agent.decisions import remote_cleanup
 from tbhbdev.alpha.agent import process_group, runfiles, transport
-from tbhbdev.alpha.agent.decisions import remote_cleanup, repo, request, runfiles_names
+from tbhbdev.alpha.agent.decisions import repo, request, runfiles_names
 from tbhbdev.alpha.agent.driver.decisions.lifecycle import clean as check_clean
 from tbhbdev.alpha.agent.driver.metadata import (
     archive_metadata,
