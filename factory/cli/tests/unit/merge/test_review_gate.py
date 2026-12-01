@@ -194,3 +194,15 @@ def test_a_trailer_with_an_unknown_or_missing_harness() -> None:
         "a Generated-by trailer names unknown harness mystery",
         "a Generated-by trailer names unknown harness (none)",
     ]
+
+
+def test_a_bad_trailer_on_a_squash_commit_from_main_passes() -> None:
+    from_main = "fix(cli): y (#647)\n\nGenerated-by: LLM model=m\n"
+    assert evaluate(messages=[trailer(harness="claude-code"), from_main]) == []
+
+
+def test_an_own_commit_with_an_unknown_harness_still_fails() -> None:
+    from_main = "fix(cli): y (#647)\n\nGenerated-by: LLM model=m\n"
+    assert evaluate(messages=[from_main, trailer(harness="mystery")]) == [
+        "a Generated-by trailer names unknown harness mystery"
+    ]
