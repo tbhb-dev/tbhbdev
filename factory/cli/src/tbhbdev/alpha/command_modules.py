@@ -2,20 +2,20 @@
 
 from tbhbdev.alpha import pre_push_guard, run_stop_hook, session_context
 from tbhbdev.alpha.agent import command as agent
-from tbhbdev.alpha.guard import (
+from tbhbdev.build_launch import brief
+from tbhbdev.gh_app import command as gh_app
+from tbhbdev.gh_app import shim as gh_shim
+from tbhbdev.guard import (
     agent_model,
     gh_config_dir,
     ops_no_lazy_stop,
     sendmessage_clock,
     state,
 )
-from tbhbdev.alpha.guard.gh_poll import command as guard_gh_poll
-from tbhbdev.alpha.guard.gh_pr import command as guard_gh_pr
-from tbhbdev.alpha.guard.op import command as guard_op
-from tbhbdev.alpha.guard.scripts import command as guard_scripts
-from tbhbdev.build_launch import brief
-from tbhbdev.gh_app import command as gh_app
-from tbhbdev.gh_app import shim as gh_shim
+from tbhbdev.guard.gh_poll import command as guard_gh_poll
+from tbhbdev.guard.gh_pr import command as guard_gh_pr
+from tbhbdev.guard.op import command as guard_op
+from tbhbdev.guard.scripts import command as guard_scripts
 from tbhbdev.host import command as host
 from tbhbdev.identity import dispatcher as identity
 from tbhbdev.identity import verify_range
