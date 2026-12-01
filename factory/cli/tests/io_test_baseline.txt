@@ -3,7 +3,7 @@
 //factory/cli/tests/unit/pull_request:test_close
 //factory/cli/tests/unit/pull_request:test_close_issue
 //factory/cli/tests/unit/pull_request:test_opened
-//factory/cli/tests:test_agy_otel
+//factory/cli/tests/unit:test_agy
 //factory/cli/tests:test_alpha_agent_credentials
 //factory/cli/tests:test_alpha_agent_git_parent
 //factory/cli/tests:test_alpha_agent_ownership
@@ -16,9 +16,9 @@
 //factory/cli/tests:test_alpha_pre_push_guard
 //factory/cli/tests:test_alpha_pre_push_guard_agent
 //factory/cli/tests:test_alpha_run_stop_hook
-//factory/cli/tests:test_cli
+//factory/cli/tests/unit:test_cli
 //factory/cli/tests:test_conftest
-//factory/cli/tests:test_content_vet
+//factory/cli/tests/unit:test_content_vet
 //factory/cli/tests:test_cue_runtime
 //factory/cli/tests:test_gitleaks_check
 //factory/cli/tests:test_secret

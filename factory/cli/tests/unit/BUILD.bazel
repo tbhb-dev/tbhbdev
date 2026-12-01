@@ -4,8 +4,13 @@
 load("//factory/cli/tests:pytest.bzl", "cli_py_test")
 
 exports_files([
+    "test_adr.py",
+    "test_agy.py",
+    "test_cli.py",
     "test_command_table.py",
     "test_content_decision_record.py",
+    "test_content_model.py",
+    "test_content_vet.py",
     "test_host_tokens.py",
     "test_plugins.py",
     "test_pr_loop_behind.py",
@@ -109,6 +114,79 @@ cli_py_test(
         "//factory/cli/src/tbhbdev:prose_check",
         "//factory/cli/src/tbhbdev/pull_request:draft",
         "//factory/cli/src/tbhbdev/pull_request:prose",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_adr",
+    srcs = ["test_adr.py"],
+    imports = [".."],
+    deps = [
+        "//factory/cli/src/tbhbdev:adr",
+        "//factory/cli/src/tbhbdev:adr_decision",
+        "//factory/cli/src/tbhbdev:cli",
+        "//factory/cli/src/tbhbdev:content_model",
+        "//factory/cli/src/tbhbdev/pull_request:frontmatter",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_agy",
+    srcs = ["test_agy.py"],
+    data = ["//factory/cli/tests:agy_testdata"],
+    imports = [".."],
+    tags = ["io"],
+    deps = [
+        "//factory/cli/src/tbhbdev:agy",
+        "//factory/cli/src/tbhbdev:cli",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//httpx2",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_cli",
+    srcs = ["test_cli.py"],
+    data = ["//factory/cli/src/tbhbdev:module_entrypoint"],
+    extra_deps = ["//factory/cli/src/tbhbdev/identity:dispatcher"],
+    imports = [".."],
+    tags = ["io"],
+    deps = [
+        "//factory/cli/src/tbhbdev:cli",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_content_model",
+    srcs = ["test_content_model.py"],
+    data = ["//factory/cli:schemas"],
+    imports = [".."],
+    deps = [
+        "//factory/cli/src/tbhbdev:content_model",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//markdown_it_py",
+        "@cli_pip//mdit_py_plugins",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_content_vet",
+    srcs = ["test_content_vet.py"],
+    data = ["//factory/cli:schemas"],
+    imports = [".."],
+    tags = ["io"],
+    deps = [
+        "//factory/cli/src/tbhbdev:content_model",
+        "//factory/cli/src/tbhbdev:content_vet",
+        "//factory/cli/src/tbhbdev:cue_runtime",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
