@@ -9,7 +9,7 @@ load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("@tbhb_rules//format:defs.bzl", "format_test")
-load("@tbhb_rules//lint:defs.bzl", "actionlint_test", "editorconfig_checker_test", "gitleaks_history", "gitleaks_history_test", "ryl_test", "shfmt_test", "tree_check_test")
+load("@tbhb_rules//lint:defs.bzl", "actionlint_test", "cspell_test", "editorconfig_checker_test", "gitleaks_history", "gitleaks_history_test", "rumdl_test", "ryl_test", "shfmt_test", "tree_check_test", "vale_sync", "vale_test", "zizmor_test")
 load("@tbhb_rules_python//:defs.bzl", "ruff_test")
 
 exports_files([
@@ -31,6 +31,7 @@ exports_files([
     ".github/actions/setup-bazel-ci/cpu_quota.sh",
     ".github/actions/setup-bazel-ci/fetch-targets.txt",
     ".github/actions/setup-bazel-ci/fetch.sh",
+    ".github/prose-lint-debt.txt",
     ".github/prose-lint.sh",
     ".github/schemas/pull-request-draft.schema.json",
     ".github/workflows/ci.yml",
@@ -113,12 +114,100 @@ nogo(
     visibility = ["//visibility:public"],
 )
 
-# Installs the Vale packages pinned in .vale.ini.
-sh_binary(
+# The Vale style packages pinned in MODULE.bazel, one per `Packages` URL in
+# .vale.ini. They are all distinct styles, so their order is free.
+VALE_PACKAGES = {
+    "Google": "@vale_google//file",
+    "ai-tells": "@vale_ai_tells//file",
+    "ai-tells-experimental": "@vale_ai_tells_experimental//file",
+    "proselint": "@vale_proselint//file",
+    "write-good": "@vale_write_good//file",
+}
+
+# `bazel run //:vale_sync` writes the same packages into .vale/, for editors and
+# the hooks.
+vale_sync(
     name = "vale_sync",
-    srcs = ["vale_sync.sh"],
-    args = ["$(rootpath @tbhb_rules_vale//:vale)"],
-    data = ["@tbhb_rules_vale//:vale"],
+    config = ".vale.ini",
+    packages = VALE_PACKAGES,
+)
+
+# The prose tests skip the Markdown files named in .github/prose-lint-debt.txt.
+# These wrappers, named for the tool they stand in for, keep those files out of
+# the tool's arguments and, for Vale, drop --no-exit, which would hide findings
+# from the test. cspell's `**` becomes the unlisted Markdown files, as rumdl's
+# `.` does, which also keeps cspell to Markdown. The wrapper script goes through
+# a genrule because a tool that another binary starts doesn't get an
+# sh_binary's `args`.
+[
+    [
+        genrule(
+            name = tool + "_wrapper",
+            srcs = [".github/prose-lint.sh"],
+            outs = [tool + "_wrapper.sh"],
+            cmd = """cat >$@ <<'EOF'
+#!/usr/bin/env bash
+exec bash "$${RUNFILES_DIR:-$$TEST_SRCDIR}/$(rlocationpath .github/prose-lint.sh)" test-tool $(rlocationpath %s) "$$@"
+EOF""" % label,
+            tools = [label],
+        ),
+        sh_binary(
+            name = tool,
+            srcs = [tool + "_wrapper.sh"],
+            data = [
+                ".github/prose-lint.sh",
+                ".github/prose-lint-debt.txt",
+                label,
+            ],
+        ),
+    ]
+    for tool, label in {
+        "cspell": "@tbhb_rules//lint/private/cspell",
+        "rumdl": "@tbhb_rules_rumdl//:rumdl",
+        "vale": "@tbhb_rules_vale//:vale",
+    }.items()
+]
+
+# The files the prose tests read: the repository's own, and the Ansible roles that
+# Markdown elsewhere links to.
+PROSE_SRCS = [
+    ":repo_files",
+    "//factory/cli:markdown",
+    "//ops:markdown",
+    "//ops/ansible:repo_files",
+]
+
+rumdl_test(
+    name = "rumdl_test",
+    srcs = PROSE_SRCS,
+    config = ".rumdl.toml",
+    data = [".github/prose-lint-debt.txt"],
+    tool = ":rumdl",
+)
+
+# Spelling is blocking here: an unknown word fails the test, where the pinned
+# cspell_test would only warn about it.
+cspell_test(
+    name = "cspell_test",
+    srcs = PROSE_SRCS,
+    config = ".cspell.jsonc",
+    data = [
+        ".cspell-words.txt",
+        ".github/prose-lint-debt.txt",
+    ],
+    env = {"TBHB_CSPELL_STRICT": "1"},
+    tool = ":cspell",
+)
+
+vale_test(
+    name = "vale_test",
+    srcs = PROSE_SRCS,
+    config = ".vale.ini",
+    data = [".github/prose-lint-debt.txt"],
+    packages = VALE_PACKAGES,
+    # Concurrent runs flake on the shared style cache.
+    tags = ["exclusive"],
+    tool = ":vale",
 )
 
 # The test cases of the tbhbdev Vale rules, run with Vale's own test command.
@@ -171,6 +260,18 @@ actionlint_test(
         ".github/workflows/**",
     ]),
     config = ".github/actionlint.yaml",
+)
+
+zizmor_test(
+    name = "zizmor_test",
+    srcs = glob([
+        ".github/actions/**",
+        ".github/workflows/**",
+    ]),
+    config = ".github/zizmor.yml",
+    # The pedantic persona the rule defaults to asks for job names, permission
+    # comments, and concurrency groups; those are style, not findings.
+    persona = "regular",
 )
 
 # The root package's own Python: the affected-targets action. The other
@@ -247,7 +348,7 @@ filegroup(
         allow_empty = True,
         exclude = [
             "**/.DS_Store",
-            # Gitignored packages downloaded by vale_sync.
+            # Gitignored packages written by vale_sync.
             ".vale/Google/**",
             ".vale/ai-tells/**",
             ".vale/ai-tells-experimental/**",

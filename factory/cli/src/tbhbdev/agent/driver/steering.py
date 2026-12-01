@@ -2,9 +2,9 @@
 
 from typing import TYPE_CHECKING
 
+from tbhbdev.agent.decisions import remote_host, remote_shell
 from tbhbdev.agent.driver.decisions.steering import check_send
 from tbhbdev.alpha.agent import transport
-from tbhbdev.alpha.agent.decisions import remote_host, remote_shell
 from tbhbdev.alpha.agent.model import Invalid
 from tbhbdev.guard.terminal import terminal_text
 

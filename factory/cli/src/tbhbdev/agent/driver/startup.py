@@ -3,6 +3,7 @@
 import time
 from typing import TYPE_CHECKING
 
+from tbhbdev.agent.decisions import remote_shell
 from tbhbdev.agent.driver.cleanup import clean
 from tbhbdev.agent.driver.decisions import lifecycle as rules
 from tbhbdev.agent.driver.decisions.output import launched, sandbox
@@ -10,7 +11,6 @@ from tbhbdev.agent.driver.lifecycle import close_session, kill
 from tbhbdev.agent.driver.metadata import not_owner
 from tbhbdev.agent.run_host.publication import REVIEW_RESERVE, SLOT_FULL
 from tbhbdev.alpha.agent import shims, transport
-from tbhbdev.alpha.agent.decisions import remote_shell
 
 if TYPE_CHECKING:
     from tbhbdev.agent.driver.decisions.metadata import Run

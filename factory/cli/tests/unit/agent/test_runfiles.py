@@ -14,10 +14,10 @@ import pytest
 from agent_host_example import bounded_file_reads
 from unit.agent.test_request import BUILD
 
+from tbhbdev.agent.run_host.index import IndexRun, index_entry
 from tbhbdev.alpha.agent import runfiles
 from tbhbdev.alpha.agent.decisions import request
 from tbhbdev.alpha.agent.model import Invalid
-from tbhbdev.alpha.agent.run_host.index import IndexRun, index_entry
 
 if TYPE_CHECKING:
     from collections.abc import Generator
