@@ -1,6 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+
+repo_files(visibility = ["//factory/cli:__subpackages__"])
+
 # gazelle:python_root
 # gazelle:python_default_visibility //factory/cli:__subpackages__
 # gazelle:python_experimental_allow_relative_imports true

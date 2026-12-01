@@ -1,9 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
 load("//factory/cli/tests:pytest.bzl", "cli_py_test")
 
 package(default_testonly = True)
+
+repo_files(
+    testonly = False,
+    visibility = ["//factory/cli:__subpackages__"],
+)
 
 # gazelle:resolve py unit.guard.test_pre_push_guard_hooks_io :test_pre_push_guard_hooks_io_support
 

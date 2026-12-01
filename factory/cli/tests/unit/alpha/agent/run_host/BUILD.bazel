@@ -1,12 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+
 # gazelle:resolve py agent_example //factory/cli/tests:agent_example
 # gazelle:resolve py agent_host_example //factory/cli/tests:agent_host_example
 # gazelle:resolve py run_host_fixtures //factory/cli/tests:run_host_fixtures
 # gazelle:resolve py runfile_fixtures //factory/cli/tests:runfile_fixtures
 
 package(default_testonly = True)
+
+repo_files(
+    testonly = False,
+    visibility = ["//factory/cli:__subpackages__"],
+)
 
 filegroup(
     name = "package_files",
