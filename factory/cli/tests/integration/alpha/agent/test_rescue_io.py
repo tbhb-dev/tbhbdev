@@ -771,6 +771,7 @@ def stop_when_committed(
 ) -> None:
     """Stop the run once it has committed and recorded its group, or note why not."""
     deadline = time.monotonic() + STOP_WAIT
+    signalled = False
     try:
         while not committed.exists():
             if time.monotonic() > deadline:
@@ -790,8 +791,11 @@ def stop_when_committed(
             os.kill(os.getpid(), signal.SIGTERM)
         else:
             process_group.kill_recorded(run.files, group)
-    except BaseException as exc:  # noqa: BLE001
-        failures.append(f"the stopper raised {exc!r}")
+        signalled = True
+    finally:
+        # An exception here would be hidden by join(), so leave a mark for the test.
+        if not signalled and not failures:
+            failures.append("the stopper raised before it signalled the run")
 
 
 @pytest.mark.parametrize("change", [""])
