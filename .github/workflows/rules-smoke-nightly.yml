@@ -4,9 +4,11 @@
 ---
 name: rules-smoke-nightly
 
-# Pull requests skip the apple and swift smoke consumers because macOS is off
-# on them, so a break shows only after a merge to main. This runs both
-# nightly, and on demand, so a failure shows before the next push to main.
+# The pull request gate runs only the //:rules_smoke_* tests that a change
+# can affect, and takes the rest from the cache. This runs every one, without
+# cached results, nightly and on demand, so a break outside any change (a
+# module that left the registry, a download that moved) shows before the next
+# push to main. The Swift and Apple tests are tagged `macos` and need a Mac.
 on:
   schedule:
     - cron: "47 4 * * *"
@@ -21,21 +23,21 @@ concurrency:
 
 jobs:
   smoke:
-    name: "smoke (${{ matrix.workspace }})"
-    # The newest hosted arm64 image in actions/runner-images' list.
-    runs-on: xcode-27
-    timeout-minutes: 45
+    name: "smoke (${{ matrix.name }})"
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
     strategy:
       # A failing consumer fails its own job; the other still runs and reports.
       fail-fast: false
       matrix:
-        workspace:
-          - lib/rules/apple/e2e/smoke
-          - lib/rules/swift/e2e/smoke
-    defaults:
-      run:
-        shell: bash
-        working-directory: ${{ matrix.workspace }}
+        include:
+          - name: linux
+            runner: ubuntu-26.04
+            tags: "-macos"
+          # The newest hosted arm64 image in actions/runner-images' list.
+          - name: macos
+            runner: xcode-27
+            tags: "macos"
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -43,21 +45,23 @@ jobs:
           persist-credentials: false
 
       - name: Select Xcode 27.2
+        if: runner.os == 'macOS'
+        shell: bash
         run: sudo xcode-select -s /Applications/Xcode_27.2.app
 
       - name: Set up Bazel for CI
         uses: ./.github/actions/setup-bazel-ci
         with:
-          disk-cache: ${{ github.workflow }}-${{ matrix.workspace }}
+          disk-cache: ${{ github.workflow }}-${{ matrix.name }}
           cache-save: false
-          # The workspace fetches what it needs when it runs.
+          # Each workspace fetches what it needs when it runs.
           targets: ""
-          working-directory: ${{ matrix.workspace }}
 
-      # Module resolution fails here, before any test runs, when the
-      # workspace's MODULE.bazel names a module that no override provides.
-      - name: Resolve the workspace
-        run: bazelisk query --config=ci //...
-
-      - name: Test the workspace
-        run: bazelisk test --config=ci //...
+      # Each test runs `bazel query //...` in its workspace, which fails on a
+      # MODULE.bazel that names a module no override provides, and then
+      # `bazel test //...`.
+      - name: Test every workspace
+        shell: bash
+        env:
+          TAGS: ${{ matrix.tags }}
+        run: bazel test --config=ci --nocache_test_results --test_tag_filters="$TAGS" //:rules_smoke

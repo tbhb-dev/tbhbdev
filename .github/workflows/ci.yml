@@ -96,12 +96,18 @@ jobs:
   bazel:
     name: bazel (${{ matrix.shard }})
     needs: affected-targets
-    runs-on: ubuntu-26.04
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         shard: [1, 2, 3, 4]
+        runner: [ubuntu-26.04]
+        include:
+          # The tests tagged `macos` (the Swift and Apple rules workspaces) run
+          # here and nowhere else; the Linux shards skip them.
+          - shard: macos
+            runner: xcode-27
     # A push to main or a merge_group run uses the main token, a secret
     # of the main-only `cache` environment that no pull request can read.
     # Pull requests use the org's PR token, which writes only their own
@@ -115,10 +121,26 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      # Apple actions can carry the developer directory in their environment,
+      # which is part of the action key. The Mac agent hosts have Xcode 27.2 at
+      # /Applications/Xcode.app, so the runner's copy takes that path before
+      # any Bazel command and the keys match the hosts', as in macos-cache-fill.
+      - name: Select Xcode 27.2 at the host's path
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          if [[ -L /Applications/Xcode.app ]]; then
+            sudo rm /Applications/Xcode.app
+          fi
+          if [[ ! -e /Applications/Xcode.app ]]; then
+            sudo mv /Applications/Xcode_27.2.app /Applications/Xcode.app
+          fi
+          sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+
       - name: Set up Bazel for CI
         uses: ./.github/actions/setup-bazel-ci
         with:
-          disk-cache: ${{ github.workflow }}-${{ github.job }}-${{ matrix.shard }}-ubuntu-26.04
+          disk-cache: ${{ github.workflow }}-${{ github.job }}-${{ matrix.shard }}-${{ matrix.runner }}
           cache-save: ${{ github.event_name == 'merge_group' }}
 
       # The bazel-r2-cache remote cache, through its shared action. A fork's
@@ -150,15 +172,42 @@ jobs:
           name: affected-targets
           path: ${{ runner.temp }}
 
+      # The numbered shards run the selected tests that aren't tagged `macos`.
+      # The macOS shard runs the selected tests that are.
       - name: Test
         if: needs.affected-targets.outputs.count != '0'
         shell: bash
         env:
           TARGETS: ${{ runner.temp }}/affected-targets.txt
           SHARD: ${{ matrix.shard }}
-          SHARD_COUNT: ${{ strategy.job-total }}
+          # The numbered shards only; the macOS shard takes every target.
+          SHARD_COUNT: 4
         run: |
           shard_targets=$(mktemp "${RUNNER_TEMP}/bazel-shard.XXXXXXXX")
+          if [[ $SHARD == macos ]]; then
+            # Keep the selected targets that carry the tag, so the macOS
+            # runner loads and builds nothing else.
+            macos_tag='(^\[|, )macos(, |\]$)'
+            nightly_tag='(^\[|, )nightly-only(, |\]$)'
+            positive=$(LC_ALL=C sort "$TARGETS" | awk 'NF && !/^-/' | paste -sd+ -)
+            excluded=$(LC_ALL=C sort "$TARGETS" | awk 'NF && /^-/ { print substr($0, 2) }' | paste -sd+ -)
+            if [[ -z $positive ]]; then
+              echo "No macos targets."
+              exit 0
+            fi
+            query="attr(tags, '$macos_tag', $positive)"
+            if [[ -n $excluded ]]; then
+              query="attr(tags, '$macos_tag', ($positive) except ($excluded))"
+            fi
+            query="($query) except attr(tags, '$nightly_tag', $positive)"
+            bazel query --config=ci --output=label "$query" >"$shard_targets"
+            if [[ ! -s $shard_targets ]]; then
+              echo "No macos targets."
+              exit 0
+            fi
+            bazel test --config=ci --build_tests_only --test_tag_filters=macos --target_pattern_file="$shard_targets"
+            exit 0
+          fi
           # The history scan runs in its own step, with its range.
           LC_ALL=C sort "$TARGETS" | awk -v shard="$SHARD" -v count="$SHARD_COUNT" \
             'NF && !/^-/ && !/^(@@)?\/\/:gitleaks_history_test$/ && (positive++ % count == shard - 1)' >"$shard_targets"
@@ -169,7 +218,16 @@ jobs:
           # Apply fallback exclusions after the positive patterns in every shard.
           sed -n '/^-/p' "$TARGETS" >>"$shard_targets"
           echo '-//:gitleaks_history_test' >>"$shard_targets"
-          bazel test --config=ci --build_tests_only --target_pattern_file="$shard_targets"
+          # Exit status 4 means the tag filter left no test in this shard, as
+          # when it held only macos tests.
+          status=0
+          bazel test --config=ci --build_tests_only --test_tag_filters=-macos \
+            --target_pattern_file="$shard_targets" || status=$?
+          if [[ $status == 4 ]]; then
+            echo "No tests outside the macos shard in shard $SHARD."
+            exit 0
+          fi
+          exit "$status"
 
       # The history scan needs its commit range in --test_env, which would
       # change the key of every test in a shared run. It runs apart from the

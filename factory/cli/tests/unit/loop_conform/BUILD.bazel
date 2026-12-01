@@ -17,6 +17,7 @@ cli_py_test(
     srcs = ["test_command.py"],
     imports = ["../.."],
     deps = [
+        "//factory/cli/src/tbhbdev/loop_conform:checks_source",
         "//factory/cli/src/tbhbdev/loop_conform:command",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
@@ -41,6 +42,17 @@ cli_py_test(
     deps = [
         "//factory/cli/src/tbhbdev/loop_conform:criteria",
         "//factory/cli/tests:conftest",
+    ],
+)
+
+cli_py_test(
+    name = "test_checks_source",
+    srcs = ["test_checks_source.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/loop_conform:checks_source",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
     ],
 )
 

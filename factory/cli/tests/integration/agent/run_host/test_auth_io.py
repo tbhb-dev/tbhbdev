@@ -21,6 +21,7 @@ from run_host_fixtures import (
 
 from tbhbdev.agent.run_host import auth as host_auth
 from tbhbdev.agent.run_host import completion as host_completion
+from tbhbdev.agent.run_host import workspace as host_workspace
 from tbhbdev.alpha.agent import (
     credentials,
     process_group,
@@ -28,12 +29,11 @@ from tbhbdev.alpha.agent import (
     runfiles,
     worktree_checkout,
 )
-from tbhbdev.alpha.agent.run_host import workspace as host_workspace
 
 __all__ = ["pytestmark"]
 
 if TYPE_CHECKING:
-    from tbhbdev.alpha.agent.run_host.state import Prepared, Run
+    from tbhbdev.agent.run_host.state import Prepared, Run
 
 pytestmark = HOST_FIXTURES
 

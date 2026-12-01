@@ -33,9 +33,26 @@ cli_py_library(
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
+        ":checks_source",
         ":criteria",
+        ":result",
         "//factory/cli/src/tbhbdev/gh_app:args",
     ],
+)
+
+cli_py_library(
+    name = "checks_source",
+    srcs = ["checks_source.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [":result"],
+)
+
+cli_py_library(
+    name = "result",
+    srcs = ["result.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
 )
 
 cli_py_library(
@@ -43,5 +60,5 @@ cli_py_library(
     srcs = ["checks_kit.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = [":command"],
+    deps = [":result"],
 )

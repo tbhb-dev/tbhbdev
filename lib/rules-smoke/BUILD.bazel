@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
+
+package(default_visibility = ["//:__pkg__"])
+
+# The runner for the //:rules_smoke_* tests.
+sh_binary(
+    name = "runner",
+    srcs = ["runner.sh"],
+)
+
+exports_files(["extension.bzl"])
+
+# Globs stop at a package boundary, so this project hands its files to
+# //lib:repo_files, which feeds the whole-tree checks in //:repo_files.
+filegroup(
+    name = "repo_files",
+    srcs = glob(["**"]),
+    visibility = ["//lib:__pkg__"],
+)
