@@ -63,28 +63,24 @@ def test_k18_passes(tmp_path: Path, source: str) -> None:
     assert checks_source.k18(tmp_path).status == "PASS"
 
 
-def test_k18_fails_a_call_without_a_timeout_and_prints_its_line(
-    tmp_path: Path,
-) -> None:
-    source = 'import subprocess\n\nsubprocess.run(["a"], check=True)\n'
+@pytest.mark.parametrize(
+    ("source", "lines"),
+    [
+        ('import subprocess\n\nsubprocess.run(["a"], check=True)\n', ["loop.py:3"]),
+        (
+            (
+                "import subprocess as sp\nfrom subprocess import call as invoke\n"
+                'sp.check_call(["a"])\ninvoke(["b"])\n'
+            ),
+            ["loop.py:3", "loop.py:4"],
+        ),
+    ],
+)
+def test_k18_fails(tmp_path: Path, source: str, lines: list[str]) -> None:
     write(tmp_path, "loop.py", source)
     result = checks_source.k18(tmp_path)
     assert result.status == "FAIL"
-    assert "loop.py:3" in result.reason
-
-
-def test_k18_follows_import_aliases(tmp_path: Path) -> None:
-    source = (
-        "import subprocess as sp\n"
-        "from subprocess import call as invoke\n"
-        'sp.check_call(["a"])\n'
-        'invoke(["b"])\n'
-    )
-    write(tmp_path, "loop.py", source)
-    result = checks_source.k18(tmp_path)
-    assert result.status == "FAIL"
-    assert "loop.py:3" in result.reason
-    assert "loop.py:4" in result.reason
+    assert all(line in result.reason for line in lines)
 
 
 def test_a_file_that_does_not_parse_fails_the_check(tmp_path: Path) -> None:
