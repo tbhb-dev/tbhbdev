@@ -46,6 +46,7 @@ UNAVAILABLE = "kept local: secret scan unavailable"
 PULLS = f"https://api.github.com/repos/{REPO}/pulls"
 SAVE_FAILURE = "kept local: could not save the run checkout"
 PUBLISH_FAILURE = "kept local: could not publish the run branch"
+STOP_WAIT = 30.0
 
 
 @pytest.fixture(autouse=True)
@@ -765,6 +766,34 @@ def test_run_end_advances_earlier_published_start_ref(
     ]
 
 
+def stop_when_committed(
+    run: state.Run, committed: Path, target: str, failures: list[str]
+) -> None:
+    """Stop the run once it has committed and recorded its group, or note why not."""
+    deadline = time.monotonic() + STOP_WAIT
+    try:
+        while not committed.exists():
+            if time.monotonic() > deadline:
+                failures.append("the harness never reported its commit")
+                return
+            time.sleep(0.05)
+        while True:
+            try:
+                group = process_group.read_record(run.files)
+                break
+            except FileNotFoundError, process_group.Invalid:
+                if time.monotonic() > deadline:
+                    failures.append("the run group record never became readable")
+                    return
+                time.sleep(0.05)
+        if target == "host":
+            os.kill(os.getpid(), signal.SIGTERM)
+        else:
+            process_group.kill_recorded(run.files, group)
+    except BaseException as exc:  # noqa: BLE001
+        failures.append(f"the stopper raised {exc!r}")
+
+
 @pytest.mark.parametrize("change", [""])
 @pytest.mark.parametrize(
     ("trap", "target"),
@@ -794,24 +823,30 @@ def test_stopped_run_publishes_commit(
     monkeypatch.setattr(harness, "harness_command", constant(("/bin/sh", "-c", script)))
     pulls.configure_mock(side_effect=replies(""))
 
-    def stop_when_committed() -> None:
-        while not committed.exists():
-            time.sleep(0.05)
-        if target == "host":
-            os.kill(os.getpid(), signal.SIGTERM)
-        else:
-            process_group.kill_recorded(run.files, process_group.read_record(run.files))
+    failures: list[str] = []
 
-    stopper = threading.Thread(target=stop_when_committed)
+    handlers = {number: signal.getsignal(number) for number in process_group.INTERRUPTS}
+    stopper = threading.Thread(
+        target=stop_when_committed, args=(run, committed, target, failures)
+    )
     stopper.start()
     ended = 1
-    with ExitStack() as stack, process_group.defer_signals():
-        signal.signal(signal.SIGTERM, dispatcher.interrupt)
-        try:
-            ended = push.run(run, ready, stack, harness.run_harness)
-        except state.RunInterruptedError:
-            ended = 143
-    stopper.join()
+    try:
+        with ExitStack() as stack, process_group.defer_signals():
+            signal.signal(signal.SIGTERM, dispatcher.interrupt)
+            try:
+                ended = push.run(run, ready, stack, harness.run_harness)
+            except state.RunInterruptedError:
+                ended = 143
+        stopper.join()
+    finally:
+        # Cleanup reinstalls the dispatcher's ignores; put pytest's handlers back last.
+        for number, handler in handlers.items():
+            signal.signal(number, handler)
+    assert failures == []
+    assert {
+        number: signal.getsignal(number) for number in process_group.INTERRUPTS
+    } == handlers
     tip = git(workspace, "rev-parse", REF)
 
     assert completion.finish(run, ready, None, ended) == ended
