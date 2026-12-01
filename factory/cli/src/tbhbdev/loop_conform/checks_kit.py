@@ -36,6 +36,7 @@ def k1(kit: Path) -> command.Result:
 
 def run_script(script: Path) -> int:
     """Run the kit's check and return its exit code; 124 when it times out."""
+    script = script.resolve()
     try:
         done = subprocess.run(  # nosec B603 B607
             ["bash", str(script)],
