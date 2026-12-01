@@ -49,10 +49,8 @@ def test_k10_reads_a_single_file(tmp_path: Path) -> None:
     "source",
     [
         (
-            "import subprocess\n"
-            "from subprocess import check_output\n"
-            'subprocess.run(["a"], timeout=5)\n'
-            'check_output(["b"], timeout=5)\n'
+            "import subprocess\nfrom subprocess import check_output\n"
+            'subprocess.run(["a"], timeout=5)\ncheck_output(["b"], timeout=5)\n'
         ),
         'import other\nother.run(["a"])\nrun(["b"])\n',
         'text = "subprocess.run([])"\n',

@@ -161,9 +161,8 @@ def test_source_checks_run_end_to_end(
     lines = capsys.readouterr().out.splitlines()
     assert lines[0].startswith("K10 A PASS")
     assert lines[1].startswith("K18 A PASS")
-    (tmp_path / "bad.py").write_text(
-        'import subprocess\n\nDATA = {"rc": 0}\nsubprocess.run(["true"])\n', "utf-8"
-    )
+    bad = 'import subprocess\nDATA = {"rc": 0}\nsubprocess.run(["true"])\n'
+    (tmp_path / "bad.py").write_text(bad, "utf-8")
     assert command.main(argv) == 1
     lines = capsys.readouterr().out.splitlines()
     assert lines[0].startswith("K10 A FAIL")
