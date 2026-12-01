@@ -11,6 +11,7 @@ load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("@tbhb_rules//format:defs.bzl", "format_test")
 load("@tbhb_rules//lint:defs.bzl", "actionlint_test", "cspell_test", "editorconfig_checker_test", "gitleaks_history", "gitleaks_history_test", "rumdl_test", "ryl_test", "shfmt_test", "tombi_test", "tree_check_test", "vale_sync", "vale_test", "zizmor_test")
 load("@tbhb_rules_python//:defs.bzl", "ruff_test")
+load("//lib/rules-smoke:defs.bzl", "rules_smoke_tests")
 
 # Paths that two or more tests read. A path only one test reads is exported in
 # its own call below, so adding a test never edits this list.
@@ -511,3 +512,7 @@ bazel_env(
         "zizmor": "@tbhb_rules_zizmor//:zizmor",
     },
 )
+
+# One test for each lib/rules e2e workspace, which lib/rules/'s .bazelignore keeps
+# out of this workspace's packages. See lib/rules-smoke/README.md.
+rules_smoke_tests(name = "rules_smoke")
