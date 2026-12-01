@@ -7,16 +7,12 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"flag"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 )
-
-//nolint:gochecknoglobals // a test flag can only be a package-level variable
-var update = flag.Bool("update", false, "rewrite the golden files from the output")
 
 const (
 	goldenSuffix = ".golden.json"
@@ -130,25 +126,6 @@ func squeeze(t *testing.T, data []byte) string {
 	return out.String()
 }
 
-// writeGolden stores `got` as indented JSON in the golden file at `path`.
-func writeGolden(t *testing.T, path string, got []byte) {
-	t.Helper()
-
-	var pretty bytes.Buffer
-
-	err := json.Indent(&pretty, got, "", "  ")
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	pretty.WriteByte('\n')
-
-	err = os.WriteFile(path, pretty.Bytes(), 0o600)
-	if err != nil {
-		t.Fatal(err)
-	}
-}
-
 func TestGolden(t *testing.T) {
 	t.Parallel()
 
@@ -161,15 +138,9 @@ func TestGolden(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			if *update {
-				writeGolden(t, fix.golden, got)
-
-				return
-			}
-
 			want := squeeze(t, readFile(t, fix.golden))
 			if string(got) != want {
-				t.Errorf("output differs from %s; run the test with -update to see the change\ngot:  %s\nwant: %s",
+				t.Errorf("output differs from %s\ngot:  %s\nwant: %s",
 					fix.golden, got, want)
 			}
 		})
@@ -266,7 +237,7 @@ func TestGitIdentitiesOfAPush(t *testing.T) {
 	dec.UseNumber()
 
 	tree := (&parser{dec: dec, limit: len(payload), budget: maxNodes, nodes: 0, over: false}).parse()
-	got := string(render(simplify(tree, "", "", pushIdentities)))
+	got := string(render(simplify(tree, "", "", true)))
 	want := `{"pusher":` + identity + `,"sender":{},` +
 		`"head_commit":{"author":` + identity + `,"committer":` + identity + `,"owner":{}},` +
 		`"commits":[{"author":` + identity + `,"committer":` + identity + `,"user":{}}]}`

@@ -69,42 +69,40 @@ var ErrInvalidPayload = errors.New("payload is not valid JSON")
 // ErrTooComplex means the payload has more than `maxNodes` JSON values.
 var ErrTooComplex = errors.New("payload has too many JSON values")
 
-// The tables below are read-only.
-//
-//nolint:gochecknoglobals // lookup tables that nothing writes
-var (
-	userKeys = map[string]bool{
-		"sender": true, "user": true, "pusher": true, "owner": true, "author": true,
-		"committer": true, "requested_reviewers": true,
-	}
-	userFields = []string{"login", "type"}
-
-	// pushIdentities are the paths in a GitHub push that hold a Git identity,
-	// a name and an email. An array adds nothing to a path.
-	pushIdentities = map[string]bool{
-		"pusher":                true,
-		"head_commit.author":    true,
-		"head_commit.committer": true,
-		"commits.author":        true,
-		"commits.committer":     true,
+// isUserKey reports whether an object under `key` is a user.
+func isUserKey(key string) bool {
+	switch key {
+	case "sender", "user", "pusher", "owner", "author", "committer", "requested_reviewers":
+		return true
 	}
 
-	// reductions lists the fields that an object under a key is reduced to.
-	// The user keys are absent, since `userKeys` and `userFields` cover them.
-	reductions = map[string][]string{
-		"repository":   {"full_name", "default_branch", "private"},
-		"organization": {"id"},
-		"installation": {"id"},
-		"enterprise":   {"id"},
+	return false
+}
+
+// isGitIdentity reports whether `path` in a GitHub push holds a Git identity,
+// a name and an email. An array adds nothing to a path.
+func isGitIdentity(path string) bool {
+	switch path {
+	case "pusher", "head_commit.author", "head_commit.committer", "commits.author", "commits.committer":
+		return true
 	}
 
-	// droppedKeys are left out wherever they appear. The function dropped
-	// also checks for the link keys.
-	droppedKeys = map[string]bool{
-		"node_id": true, "gravatar_id": true, "_links": true, "performed_via_github_app": true,
-		"reactions": true, "author_association": true,
+	return false
+}
+
+// reduction lists the fields that an object under `key` is reduced to, or nil.
+// The user keys are absent, since `isUserKey` and the fields login and type
+// cover them.
+func reduction(key string) []string {
+	switch key {
+	case "repository":
+		return []string{"full_name", "default_branch", "private"}
+	case "organization", "installation", "enterprise":
+		return []string{"id"}
 	}
-)
+
+	return nil
+}
 
 // Payload returns the compact form of payload, the JSON body of the event of
 // the given provider and name. It returns ErrInvalidPayload when payload isn't
@@ -125,44 +123,41 @@ func Payload(provider, event string, payload json.RawMessage) (json.RawMessage, 
 		return nil, ErrTooComplex
 	}
 
-	var identities map[string]bool
-	if provider == githubProvider && event == eventPush {
-		identities = pushIdentities
-	}
+	push := provider == githubProvider && event == eventPush
 
-	return render(simplify(tree, "", "", identities)), nil
+	return render(simplify(tree, "", "", push)), nil
 }
 
 // simplify applies the generic rules to `value`, the value of the member `key`
 // at `path`, the keys from the root joined by dots. The items of an array take
-// the key and the path of the array. The paths in `identities` hold a Git
-// identity, which the user reduction skips.
-//
-//nolint:exhaustive // a null and a literal stay as they are
-func simplify(value node, key, path string, identities map[string]bool) node {
+// the key and the path of the array. In a `push` the Git identities skip the
+// user reduction.
+func simplify(value node, key, path string, push bool) node {
 	switch value.kind {
 	case kindObject:
-		return simplifyObject(value, key, path, identities)
+		return simplifyObject(value, key, path, push)
 	case kindArray:
 		items := make([]node, len(value.items))
 		for i, item := range value.items {
-			items[i] = simplify(item, key, path, identities)
+			items[i] = simplify(item, key, path, push)
 		}
 
 		return node{kind: kindArray, text: "", members: nil, items: items}
 	case kindString:
 		return stringNode(cut(value.text))
-	default:
+	case kindNull, kindLiteral:
 		return value
 	}
+
+	return value
 }
 
-func simplifyObject(value node, key, path string, identities map[string]bool) node {
+func simplifyObject(value node, key, path string, push bool) node {
 	switch {
-	case userKeys[key] && !identities[path]:
-		value = value.pick(userFields...)
-	case reductions[key] != nil:
-		value = value.pick(reductions[key]...)
+	case isUserKey(key) && !(push && isGitIdentity(path)):
+		value = value.pick("login", "type")
+	case reduction(key) != nil:
+		value = value.pick(reduction(key)...)
 	}
 
 	return value.rewrite(func(entry member) []member {
@@ -170,7 +165,7 @@ func simplifyObject(value node, key, path string, identities map[string]bool) no
 			return nil
 		}
 
-		return []member{{key: entry.key, val: simplify(entry.val, entry.key, join(path, entry.key), identities)}}
+		return []member{{key: entry.key, val: simplify(entry.val, entry.key, join(path, entry.key), push)}}
 	})
 }
 
@@ -183,9 +178,11 @@ func join(path, key string) string {
 	return path + "." + key
 }
 
-// dropped reports whether the generic rules leave out a member named `key`.
+// dropped reports whether the generic rules leave out a member named `key`: the
+// listed keys and the link keys.
 func dropped(key string) bool {
-	if droppedKeys[key] {
+	switch key {
+	case "node_id", "gravatar_id", "_links", "performed_via_github_app", "reactions", "author_association":
 		return true
 	}
 
