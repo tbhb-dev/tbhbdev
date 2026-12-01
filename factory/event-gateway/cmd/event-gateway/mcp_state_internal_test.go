@@ -387,14 +387,14 @@ func TestMCPStateCursorWriteFailure(t *testing.T) {
 
 	deliveries.ids = make(map[string]struct{})
 	frame := sessionJSON[sessionObject]([]byte(gatewayTestEvent(7, "github", "id")))
-	forwardGatewayFrame(frame, subs, &deliveries, func(channelEvent) bool { return false })
+	forwardGatewayFrame(frame, subs, &deliveries, new(mcpGateway), func(channelEvent) bool { return false })
 	_, cursor := subs.snapshot()
 	checkEqual(t, cursor, nil)
 	checkMCPStateLog(t, &logs, "")
 
 	delivered := false
 
-	forwardGatewayFrame(frame, subs, &deliveries, func(channelEvent) bool {
+	forwardGatewayFrame(frame, subs, &deliveries, new(mcpGateway), func(channelEvent) bool {
 		_, before := subs.snapshot()
 		checkEqual(t, before, nil)
 

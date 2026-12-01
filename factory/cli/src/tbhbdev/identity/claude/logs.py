@@ -24,7 +24,7 @@ CLAUDE_TAIL = 256 * 1024
 def transcript_entry(path: object) -> tuple[str, float] | None:
     """Claude: the last real assistant model in a transcript tail, and its time."""
     lines = None
-    if isinstance(path, str) and "\0" not in path:  # open() raises on NUL
+    if isinstance(path, str):
         lines = read_tail(Path(path), CLAUDE_TAIL)
     return latest_model_entry(lines)
 
