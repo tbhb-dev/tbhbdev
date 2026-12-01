@@ -161,9 +161,11 @@ def verify_build_commit(run: Run, prepared: Prepared, recorded: str) -> bool | N
 
 
 def require_commit(run: Run, prepared: Prepared, rc: int) -> int:
-    if rc or not run.request.expect_commit:
+    head = run.files.path("head")
+    # A recorded commit needs its push and pull request even without --expect-commit.
+    if rc or not (run.request.expect_commit or head.exists()):
         return rc
-    if not (head := run.files.path("head")).exists():
+    if not head.exists():
         run.files.write(
             "log", "no new commit: the build required one (--expect-commit)\n"
         )
