@@ -85,3 +85,12 @@ import_linter_test(
     ] + glob(["tbhbops/**/*.py"]),
     chdir = "ops/packages/tbhbops",
 )
+
+# Files that ops/apps/dns/README.md links to, so the prose tests resolve them.
+exports_files(
+    [
+        "tbhbops/dns.py",
+        "tbhbops/dns_smoke.py",
+    ],
+    visibility = ["//ops:__pkg__"],
+)

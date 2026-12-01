@@ -298,3 +298,15 @@ tombi_test(
         "https://www.schemastore.org/uv.json": "@schemastore_uv//file",
     },
 )
+
+# The Markdown the prose tests lint here, with the subpackages that hold some.
+filegroup(
+    name = "markdown",
+    testonly = True,
+    srcs = glob(["**/*.md"]) + [
+        "//factory/cli/src/tbhbdev/pm:markdown",
+        "//factory/cli/src/tbhbdev/review:markdown",
+        "//factory/cli/tests:markdown",
+    ],
+    visibility = ["//:__pkg__"],
+)

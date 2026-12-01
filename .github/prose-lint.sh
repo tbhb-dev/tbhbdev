@@ -51,14 +51,14 @@ lint_vale() {
 case $mode in
 all)
   load_debt
-  bazel test //:rumdl_test //:vale_test
+  bazel test //:rumdl_test //:vale_test //:cspell_test
   ;;
 test-tool)
   # Runs inside a Bazel test tree: the tool path is the first argument, resolved in
   # the runfiles. The skip list is read as is, because the checked copy of the tree
   # has no Git index. Listed files stay in the tree, so links to them still
   # resolve, but the tool never lints them: Vale's file arguments drop them, and
-  # rumdl's `.` becomes the unlisted Markdown files. Vale's --no-exit would hide
+  # rumdl's `.` and cspell's `**` become the unlisted Markdown files. Vale's --no-exit would hide
   # findings from the test, so it is dropped.
   tool=${RUNFILES_DIR:-${TEST_SRCDIR:?run this from a Bazel target}}/${1:?missing tool}
   shift
@@ -70,7 +70,7 @@ test-tool)
   for arg; do
     if [[ $arg == --no-exit ]]; then
       continue
-    elif [[ $arg == . ]]; then
+    elif [[ $arg == . || $arg == '**' ]]; then
       find . -path ./.git -prune -o -name '*.md' -print0 | LC_ALL=C sort -z >"$TEST_TMPDIR/markdown"
       while IFS= read -r -d '' path; do
         select_file "$path"
