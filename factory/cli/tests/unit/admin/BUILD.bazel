@@ -46,6 +46,19 @@ cli_py_test(
 )
 
 cli_py_test(
+    name = "test_policy_cases",
+    srcs = ["test_policy_cases.py"],
+    extra_deps = ["//factory/cli/src/tbhbdev/admin:__init__"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/admin:policy",
+        "//factory/cli/src/tbhbdev/admin:policy_ruleset",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
     name = "test_policy_modules",
     srcs = ["test_policy_modules.py"],
     extra_deps = [
@@ -67,6 +80,26 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/admin:policy",
         "//factory/cli/src/tbhbdev/admin:policy_ruleset",
         "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_request",
+    srcs = ["test_request.py"],
+    imports = ["../.."],
+    tags = ["imported"],
+    deps = [
+        "//factory/cli/src/tbhbdev:secrets",
+        "//factory/cli/src/tbhbdev/admin:audit",
+        "//factory/cli/src/tbhbdev/admin:command",
+        "//factory/cli/src/tbhbdev/admin:policy",
+        "//factory/cli/src/tbhbdev/admin:request",
+        "//factory/cli/src/tbhbdev/gh_app:api",
+        "//factory/cli/src/tbhbdev/gh_app:runtime",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//cryptography",
+        "@cli_pip//httpx2",
         "@cli_pip//pytest",
     ],
 )
