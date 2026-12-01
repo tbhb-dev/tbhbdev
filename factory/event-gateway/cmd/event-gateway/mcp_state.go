@@ -44,6 +44,20 @@ type mcpState struct {
 	file      string
 }
 
+// mcpStateDir is the absolute state home, or "" when there is none.
+func mcpStateDir() string {
+	dir := os.Getenv(mcpStateHomeEnv)
+	if !filepath.IsAbs(dir) {
+		dir = filepath.Join(os.Getenv("HOME"), ".local", "state")
+	}
+
+	if !filepath.IsAbs(dir) {
+		return ""
+	}
+
+	return dir
+}
+
 // loadMCPSubscriptions restores the saved set before the gateway sends hello.
 // An unset session key leaves subscriptions in memory only.
 func loadMCPSubscriptions(ctx context.Context, logger *slog.Logger) *mcpSubscriptions {
@@ -54,12 +68,8 @@ func loadMCPSubscriptions(ctx context.Context, logger *slog.Logger) *mcpSubscrip
 		return subs
 	}
 
-	dir := os.Getenv(mcpStateHomeEnv)
-	if !filepath.IsAbs(dir) {
-		dir = filepath.Join(os.Getenv("HOME"), ".local", "state")
-	}
-
-	if !filepath.IsAbs(dir) {
+	dir := mcpStateDir()
+	if dir == "" {
 		logger.WarnContext(ctx, mcpStateHomeWarning)
 
 		return subs
@@ -82,7 +92,7 @@ func loadMCPSubscriptions(ctx context.Context, logger *slog.Logger) *mcpSubscrip
 		logger.WarnContext(ctx, mcpStateReadWarning)
 	}
 
-	subs.state = state
+	subs.state, subs.restored = state, len(subs.subs)
 	if subs.imported {
 		// Startup owns the subscriptions until they are returned to the caller.
 		subs.saveLocked()
