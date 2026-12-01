@@ -9,11 +9,11 @@ from functools import partial
 from pathlib import Path
 lazy from collections.abc import Mapping
 
-from tbhbdev.alpha import pre_push_guard
 from tbhbdev.alpha.agent import host_tools, runfiles
 from tbhbdev.alpha.agent.bundle import home
 from tbhbdev.alpha.agent.model import Invalid
 from tbhbdev.gh_app.shim import RUN_NAME_ENV
+from tbhbdev.guard import pre_push_guard
 from tbhbdev.identity.commit.policy import RUN_HOOK_ENV
 from tbhbdev.install.scripts import IDENTITY_HOOKS, SHIM_MARK, pre_push_shim
 from tbhbdev.pull_request import preflight_gate

@@ -439,9 +439,7 @@ def config_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 def stop_switch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """Move the fixed operator stop switch into tmp and return its path, absent."""
     switch = tmp_path / "operator" / "factory.stopped"
-    monkeypatch.setattr(
-        "tbhbdev.alpha.agent.driver.dispatch.SWITCH", switch, raising=True
-    )
+    monkeypatch.setattr("tbhbdev.agent.driver.dispatch.SWITCH", switch, raising=True)
     return switch
 
 
