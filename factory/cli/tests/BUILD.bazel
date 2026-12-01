@@ -2,6 +2,7 @@
 # Copyright Tony Burns
 
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
 load("//factory/cli:python.bzl", "cli_py_library")
 load(":pytest.bzl", "IO_PACKAGES", "cli_py_test")
 
@@ -16,6 +17,11 @@ load(":pytest.bzl", "IO_PACKAGES", "cli_py_test")
 # gazelle:resolve py unit.agent.test_settings //factory/cli/tests/unit/agent:test_settings_support
 
 package(default_testonly = True)
+
+repo_files(
+    testonly = False,
+    visibility = ["//factory/cli:__subpackages__"],
+)
 
 filegroup(
     name = "agent_runfile_names_inputs",

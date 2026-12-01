@@ -6,6 +6,7 @@ load("@tbhb_rules//repo:defs.bzl", "repo_files")
 
 package(default_visibility = ["//ops/packages:__subpackages__"])
 
+# ops/tofu is in .bazelignore until its OpenTofu pin exists, so the chain skips it.
 repo_files(exclude_subpackages = ["tofu"])
 
 filegroup(

@@ -2,7 +2,10 @@
 # Copyright Tony Burns
 
 load("@rules_python//python:defs.bzl", "py_binary")
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
 load("//factory/cli:python.bzl", "cli_py_library")
+
+repo_files(visibility = ["//factory/cli:__subpackages__"])
 
 cli_py_library(
     name = "__init__",
