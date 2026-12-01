@@ -2,6 +2,7 @@
 # Copyright Tony Burns
 
 load("@rules_python//python:defs.bzl", "py_library")
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
 load("//ops/packages:pytest.bzl", "ops_py_test")
 
 # gazelle:python_root
@@ -15,6 +16,8 @@ load("//ops/packages:pytest.bzl", "ops_py_test")
 # gazelle:exclude unit
 
 package(default_testonly = True)
+
+repo_files(testonly = False)
 
 ops_py_test(
     name = "tests_test",
