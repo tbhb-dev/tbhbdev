@@ -790,7 +790,7 @@ def stop_when_committed(
             os.kill(os.getpid(), signal.SIGTERM)
         else:
             process_group.kill_recorded(run.files, group)
-    except BaseException as exc:  # noqa: BLE001
+    except (OSError, process_group.Invalid, subprocess.SubprocessError) as exc:
         failures.append(f"the stopper raised {exc!r}")
 
 
