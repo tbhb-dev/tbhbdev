@@ -170,6 +170,82 @@ class EmitTest(unittest.TestCase):
         self.assertEqual(len(receiver.requests), 2)
         self.assertEqual(list(self.spool.glob("*.jsonl")), [])
 
+    def _log_records(self, receiver: _Receiver) -> list[dict]:
+        return [
+            r["resourceLogs"][0]["scopeLogs"][0]["logRecords"][0]
+            for path, r in receiver.requests
+            if path == "/v1/logs"
+        ]
+
+    def test_log_and_fault_keep_explicit_trace_and_span_ids(self):
+        receiver = self._receiver()
+        emit.log("hello", "info", {}, "1" * 32, span_id="2" * 16)
+        emit.fault("fix.head_moved", "watcher", "retry", "1" * 32, "2" * 16)
+        for record in self._log_records(receiver):
+            self.assertEqual(record["traceId"], "1" * 32)
+            self.assertEqual(record["spanId"], "2" * 16)
+
+    def test_log_and_fault_inherit_ids_from_traceparent(self):
+        receiver = self._receiver()
+        emit.export_traceparent("1" * 32, "2" * 16)
+        emit.log("inherited", "info", {})
+        emit.log("other trace", "info", {}, "3" * 32)
+        emit.log("other span", "info", {}, span_id="4" * 16)
+        emit.fault("fix.head_moved", "watcher", "retry")
+        emit.fault("fix.head_moved", "watcher", "retry", span_id="5" * 16)
+        inherited, other_trace, other_span, fault, fault_span = self._log_records(
+            receiver
+        )
+        self.assertEqual(
+            (inherited["traceId"], inherited["spanId"]), ("1" * 32, "2" * 16)
+        )
+        self.assertEqual(other_trace["traceId"], "3" * 32)
+        self.assertNotIn("spanId", other_trace)
+        self.assertEqual(
+            (other_span["traceId"], other_span["spanId"]), ("1" * 32, "4" * 16)
+        )
+        self.assertEqual(fault["eventName"], "tbhb.fault")
+        self.assertEqual((fault["traceId"], fault["spanId"]), ("1" * 32, "2" * 16))
+        self.assertEqual(
+            (fault_span["traceId"], fault_span["spanId"]), ("1" * 32, "5" * 16)
+        )
+
+    def test_log_ignores_a_malformed_traceparent(self):
+        receiver = self._receiver()
+        os.environ["TRACEPARENT"] = f"00-{'1' * 32}-{'2' * 16}-zz"
+        emit.log("malformed", "info", {})
+        (record,) = self._log_records(receiver)
+        self.assertNotIn("traceId", record)
+        self.assertNotIn("spanId", record)
+
+    def test_replay_keeps_a_record_appended_during_replay(self):
+        self._configure("http://127.0.0.1:9")
+        emit.log("old", "info", {})
+        emit.log("retry", "info", {})
+        receiver = self._receiver()
+        post = emit._post
+
+        def post_and_append(endpoint, signal, body):
+            if b'"retry"' in body:
+                return False
+            # Another run appends while this one is replaying.
+            with mock.patch.object(emit, "_post", return_value=False):
+                self._configure("http://127.0.0.1:9")
+                emit.log("new", "info", {})
+                self._configure(receiver.endpoint)
+            return post(endpoint, signal, body)
+
+        with mock.patch.object(emit, "_post", side_effect=post_and_append):
+            self.assertEqual(emit.replay(), 1)
+        pending = [
+            r["resourceLogs"][0]["scopeLogs"][0]["logRecords"][0]["body"]
+            for r in self._spooled("logs")
+        ]
+        self.assertCountEqual(
+            pending, [{"stringValue": "new"}, {"stringValue": "retry"}]
+        )
+        self.assertEqual(list(self.spool.glob("*.replay-*")), [])
+
     def test_export_traceparent_sets_the_environment(self):
         emit.export_traceparent("c" * 32, "d" * 16)
         self.assertEqual(os.environ["TRACEPARENT"], f"00-{'c' * 32}-{'d' * 16}-01")

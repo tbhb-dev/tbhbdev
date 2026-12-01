@@ -13,6 +13,7 @@ import hashlib
 import http.client
 import json
 import os
+import re
 import secrets
 import socket
 import time
@@ -97,6 +98,7 @@ _INFO = frozenset(
 )
 
 _SIGNAL_PATHS = {"traces": "/v1/traces", "logs": "/v1/logs"}
+_TRACEPARENT = re.compile(r"00-([0-9a-fA-F]{32})-([0-9a-fA-F]{16})-[0-9a-fA-F]{2}")
 
 
 def pr_trace_id(repo: str, number: int) -> str:
@@ -234,8 +236,13 @@ def log(
     attributes: dict[str, object],
     trace_id: str | None = None,
     event_name: str | None = None,
+    span_id: str | None = None,
 ) -> None:
-    """Post one log record; SEVERITY is `info`, `warn`, `error` or `fatal`."""
+    """Post one log record; SEVERITY is `info`, `warn`, `error` or `fatal`.
+
+    With no TRACE_ID the record joins the trace in `TRACEPARENT`, if it is valid,
+    and takes its span id unless SPAN_ID is given.
+    """
     record = {
         "timeUnixNano": str(time.time_ns()),
         "severityNumber": _SEVERITY_NUMBERS[severity],
@@ -243,8 +250,15 @@ def log(
         "body": {"stringValue": body},
         "attributes": _attributes(attributes),
     }
+    if not trace_id:
+        parent = _TRACEPARENT.fullmatch(os.environ.get("TRACEPARENT", ""))
+        if parent:
+            trace_id = parent[1]
+            span_id = span_id or parent[2]
     if trace_id:
         record["traceId"] = trace_id
+    if span_id:
+        record["spanId"] = span_id
     if event_name:
         record["eventName"] = event_name
     scope = {"scope": {"name": "tbhb_semconv.emit"}, "logRecords": [record]}
@@ -252,7 +266,11 @@ def log(
 
 
 def fault(
-    fault_type: str, detector: str, response: str, trace_id: str | None = None
+    fault_type: str,
+    detector: str,
+    response: str,
+    trace_id: str | None = None,
+    span_id: str | None = None,
 ) -> None:
     """Post one `tbhb.fault` record at the severity of FAULT_TYPE."""
     log(
@@ -261,11 +279,16 @@ def fault(
         {"tbhb.fault.type": fault_type, "error.type": fault_type},
         trace_id,
         "tbhb.fault",
+        span_id,
     )
 
 
 def replay() -> int:
-    """Post the spooled records again, keep the ones that fail, and return the sent count."""
+    """Post the spooled records again, keep the ones that fail, and return the sent count.
+
+    A file is renamed aside before it is read, so a record another run appends
+    meanwhile lands in a new file and is never rewritten or removed here.
+    """
     endpoint = _endpoint()
     sent = 0
     if endpoint is None:
@@ -276,14 +299,22 @@ def replay() -> int:
         return sent
     for path in files:
         signal = path.name.split("-", 1)[0]
+        if signal not in _SIGNAL_PATHS:
+            continue
+        claimed = path.with_name(f"{path.name}.replay-{secrets.token_hex(8)}")
         try:
-            lines = path.read_bytes().splitlines()
+            os.replace(path, claimed)
+            data = claimed.read_bytes()
+            lines = data.splitlines()
             kept = [line for line in lines if not _post(endpoint, signal, line)]
             sent += len(lines) - len(kept)
+            # An appender that opened the file before the rename writes here.
+            late = claimed.read_bytes()[len(data) :].splitlines()
+            kept += [line for line in late if line]
             if kept:
-                path.write_bytes(b"\n".join(kept) + b"\n")
-            else:
-                path.unlink()
+                with path.open("ab") as spool:
+                    spool.write(b"\n".join(kept) + b"\n")
+            claimed.unlink()
         except OSError:
             continue
     return sent
