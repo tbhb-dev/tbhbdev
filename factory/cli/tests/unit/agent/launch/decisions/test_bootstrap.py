@@ -31,8 +31,9 @@ def test_receive_checks_digest_before_unpacking_and_installing() -> None:
         'archive="$d/run.cli.tar"',
         f'test "${{digest%% *}}" = {digest} || exit 65',
         'cli="$d/run.cli"',
-        'tar -xf "$archive" -C "$cli/lib"',
-        'rm -f "$archive"',
+        'mkdir "$cli"',
+        'mv "$archive" "$cli/bundle.tar"',
+        'tar -xf "$cli/bundle.tar" -C "$cli/lib"',
         f'uv venv --python {shlex.quote(python)} "$cli/venv"',
         'uv pip install --python "$cli/venv/bin/python" -r "$cli/lib/requirements.txt"',
     ]
@@ -40,6 +41,7 @@ def test_receive_checks_digest_before_unpacking_and_installing() -> None:
     assert positions == sorted(positions)
     assert 'sha256sum < "$archive"' in script
     assert 'shasum -a 256 < "$archive"' in script
+    assert 'rm -f "$archive"' not in script
     assert "trap 'rm -rf \"$cli\"' EXIT" in script
     assert script.endswith("trap - EXIT\n")
 
@@ -68,6 +70,11 @@ def test_start_dispatches_shipped_program(steer: bool, extra: str) -> None:
     assert (shell, option) == ("/bin/sh", "-c")
     assert 'owner="$d/run.owner"' in script
     assert 'test "$(cat "$owner")" = "$given" || exit 73' in script
+    verify = bootstrap.verify("$d/run.cli", digest)
+    assert script.index(verify) < script.index("new-session")
+    assert script.index(f'test "${{digest%% *}}" = {digest} || exit 65') < script.index(
+        "bin/tbhbdev"
+    )
     expected = shlex.split(
         "tmux -S '$s/agents' -f /dev/null new-session -d -s ag-run "
         "'$d/run.cli/bin/tbhbdev' alpha agent run run --host "
@@ -77,9 +84,11 @@ def test_start_dispatches_shipped_program(steer: bool, extra: str) -> None:
 
 
 def test_check_slot_uses_shipped_program() -> None:
+    digest = "1234" * 16
     config = replace(LINUX, tbhbdev="/unused", max_concurrent_runs=3)
-    script = bootstrap.check_slot("run", config, Profile.BUILD)
+    script = bootstrap.check_slot("run", config, Profile.BUILD, digest)
     assert script.startswith("# tbhbdev-check-slot\n")
+    assert script.index(bootstrap.verify("$d/run.cli", digest)) < script.index('exec "')
     assert shlex.split(script.splitlines()[-1]) == [
         "exec",
         "$d/run.cli/bin/tbhbdev",

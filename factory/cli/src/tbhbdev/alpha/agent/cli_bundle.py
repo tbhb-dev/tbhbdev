@@ -1,5 +1,6 @@
 """Gather the running CLI installation for packing on the driver."""
 
+import hmac
 import json
 from importlib import metadata
 from pathlib import Path
@@ -49,3 +50,25 @@ def installed() -> tuple[bytes, str, str]:
         _files(PACKAGE), _files(info), identity=commit, distributions=pins
     )
     return bundle, commit, digest
+
+
+def matches(lib: Path, sha256: str) -> bool:
+    """Whether the files under LIB, the extracted bundle, repack to SHA256."""
+    try:
+        files = {
+            path.relative_to(lib).as_posix(): path.read_bytes()
+            for path in sorted(lib.rglob("*"))
+            if path.is_file(follow_symlinks=False) and "__pycache__" not in path.parts
+        }
+    except OSError:
+        return False
+    text = files.pop("requirements.txt", b"").decode(errors="replace")
+    pins = text.removesuffix("\n").split("\n") if text else []
+    # `pack` sorts pins by name, so each pin keeps its place under an index key.
+    _, digest = pack(
+        files,
+        {},
+        identity="0" * 40,
+        distributions={f"{index:09}": pin for index, pin in enumerate(pins)},
+    )
+    return hmac.compare_digest(digest, sha256)

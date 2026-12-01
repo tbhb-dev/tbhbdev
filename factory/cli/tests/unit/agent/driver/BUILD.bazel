@@ -31,8 +31,8 @@ cli_py_test(
     srcs = ["test_dispatch_io.py"],
     imports = ["../../.."],
     pyi_deps = [
-        "//factory/cli/tests:agent_driver_example",
         "//factory/cli/src/tbhbdev/alpha/agent:model",
+        "//factory/cli/tests:agent_driver_example",
     ],
     deps = [
         ":conftest",

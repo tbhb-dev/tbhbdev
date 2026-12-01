@@ -29,6 +29,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev:version",
         "//factory/cli/src/tbhbdev/agent/bundle:run",
         "//factory/cli/src/tbhbdev/alpha/agent:runfiles",
+        "//factory/cli/src/tbhbdev/alpha/agent/decisions:cli_bundle",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
