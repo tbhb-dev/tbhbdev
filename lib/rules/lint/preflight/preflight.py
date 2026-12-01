@@ -418,16 +418,15 @@ async def pr_size(revisions: Revisions, checkout: Path) -> None:
 
 
 async def design_report(checkout: Path, scratch: Path) -> None:
-    tool, root = "lib.rules.lint.private.design_report", Path.cwd()
-    await run(sys.executable, "-m", "unittest", f"{tool}.test_design_report")
+    target, root = "@tbhb_rules//lint/private/design_report", Path.cwd()
+    await run(*BAZEL_TEST, f"{target}:design_report_test")
     report = await run(
-        sys.executable,
-        "-m",
-        f"{tool}.design_report",
-        checkout / "factory/cli",
-        root / "factory/cli",
-        cwd=scratch,
-        env={**os.environ, "PYTHONPATH": str(root)},
+        *BAZEL_RUN,
+        f"--run_under=cd {shlex.quote(str(scratch))} &&",
+        target,
+        "--",
+        (checkout / "factory/cli").resolve(),
+        (root / "factory/cli").resolve(),
         capture=True,
     )
     await asyncio.to_thread((scratch / "design-report.md").write_bytes, report)

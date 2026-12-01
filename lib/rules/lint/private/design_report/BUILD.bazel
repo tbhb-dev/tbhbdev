@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load("//repo:defs.bzl", "repo_files")
+load("//runtime:defs.bzl", "python_tool")
+
+repo_files()
+
+# The modules import one another by file name, which holds for a script run
+# from this directory.
+_SOURCES = [
+    "design_report.py",
+    "graph.py",
+    "comparison.py",
+    "metrics.py",
+]
+
+# Compares the design metrics of a base and a head checkout. It reads paths
+# relative to the working directory, so a caller runs
+# `bazel run --run_under="cd $PWD &&" @tbhb_rules//lint/private/design_report -- BASE HEAD`.
+python_tool(
+    name = "design_report",
+    data = _SOURCES,
+    main = "design_report.py",
+    python_env = "@tbhb_rules_python_runtime//:env",
+    visibility = ["//visibility:public"],
+)
+
+python_tool(
+    name = "test_design_report",
+    data = _SOURCES + glob(["testdata/**"]),
+    main = "test_design_report.py",
+    python_env = "@tbhb_rules_python_runtime//:env",
+)
+
+sh_test(
+    name = "design_report_test",
+    srcs = ["design_report_test.sh"],
+    data = [":test_design_report"],
+    env = {"TEST_RLOCATIONPATH": "$(rlocationpath :test_design_report)"},
+    visibility = ["//visibility:public"],
+)

@@ -57,7 +57,8 @@ def test_required_checks_must_have_succeeded() -> None:
             {"name": "lint", "status": "completed", "conclusion": "success"},
             {"name": "build", "status": "completed", "conclusion": "neutral"},
         ],
-        [],
+        {},
+        frozenset(),
     )
     rules = [
         {
