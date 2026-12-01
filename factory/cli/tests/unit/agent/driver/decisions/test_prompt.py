@@ -210,3 +210,19 @@ def test_normalize_unicode_whitespace_and_case() -> None:
         == "fuss x"
     )
     assert prompt.normalize("") == ""
+
+
+GUARD_BRIEF = (
+    "Build the pre-push guard that requires the authorship trailer.\n\n"
+    "The commit hook stamps `Generated-by:` and `Co-Authored-By:` trailers, "
+    "and the pre-push hook refuses a head without them. Let the hooks stamp "
+    "the identity; the guard rejects a commit whose trailer names no model.\n"
+)
+
+
+@pytest.mark.parametrize("profile", [Profile.BUILD, Profile.REVIEW])
+def test_brief_about_the_trailer_hook_has_no_problem_or_warning(
+    profile: Profile,
+) -> None:
+    assert prompt.prompt_launch_problems(GUARD_BRIEF, profile, [], None) == []
+    assert prompt.branch_warnings(GUARD_BRIEF, run="sample-run") == []
