@@ -11,7 +11,10 @@ load(":go_lint.bzl", "golangci_lint_test")
 
 package(default_visibility = ["//factory:__subpackages__"])
 
-repo_files(visibility = ["//factory/github-metrics:__subpackages__"])
+repo_files(visibility = [
+    "//factory:__pkg__",
+    "//factory/github-metrics:__subpackages__",
+])
 
 # Keep test-only packages in the scope alongside the service entry point.
 GO_TARGETS = [

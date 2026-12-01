@@ -2,6 +2,7 @@
 # Copyright Tony Burns
 """Read the pull request, its repository rules and its merge queue from GitHub."""
 
+from typing import cast
 from urllib.parse import quote
 
 from tbhbdev.identity.commit.policy import AGENT_EMAIL
@@ -102,6 +103,16 @@ def fetch_reviews(target: str, number: int, head: str) -> list[Review]:
     return review_snapshot(done.stdout, head)
 
 
+def own_commits(target: str, base: str, head: str) -> frozenset[str]:
+    """Read the SHAs of the commits the head holds and the base branch does not."""
+    endpoint = f"repos/{target}/compare/{quote(base, safe='')}...{head}"
+    done = run([find_tool(GH), "api", "--paginate", endpoint, "--jq", ".commits[].sha"])
+    if done.returncode != 0:
+        error = f"gh commit ancestry lookup failed: {' '.join(done.stderr.split())}"
+        raise SystemExit(error)
+    return frozenset(done.stdout.split())
+
+
 def verify_head(
     number: int, expected: str | None
 ) -> tuple[PullRequest, str, list[object]]:
@@ -116,11 +127,13 @@ def verify_head(
             check_entry(entry)
             for entry in view_entries(request.rollup, "statusCheckRollup")
         ]
-        messages = commit_messages(
-            view_entries(request.commits, "commits"), request.head
-        )
+        entries = view_entries(request.commits, "commits")
+        messages = commit_messages(entries, request.head)
+        shas = [cast("dict[str, str]", entry)["oid"] for entry in entries]
         reviews = fetch_reviews(target, number, request.head)
-        pull = Pull(request.head, reviews, checks, messages)
+        own = own_commits(target, request.base, request.head)
+        commits = dict(zip(shas, messages, strict=True))
+        pull = Pull(request.head, reviews, checks, commits, own)
         if reasons := evaluate(REVIEWS_APP, pull, ATTRIBUTION):
             error = prefix + "; ".join(reasons)
             raise SystemExit(error)
