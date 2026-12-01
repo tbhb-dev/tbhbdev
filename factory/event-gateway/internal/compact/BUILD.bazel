@@ -9,14 +9,21 @@ repo_files(visibility = ["//factory/event-gateway:__subpackages__"])
 
 go_library(
     name = "compact",
-    srcs = ["node.go"],
+    srcs = [
+        "compact.go",
+        "node.go",
+    ],
     importpath = "github.com/tbhb-dev/tbhbdev/factory/event-gateway/internal/compact",
     visibility = ["//factory/event-gateway:__subpackages__"],
 )
 
 go_test(
     name = "compact_test",
-    srcs = ["node_internal_test.go"],
+    srcs = [
+        "compact_internal_test.go",
+        "node_internal_test.go",
+    ],
+    data = glob(["testdata/**"]),
     embed = [":compact"],
     visibility = ["//factory/event-gateway:__pkg__"],
 )
