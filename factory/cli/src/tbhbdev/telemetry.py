@@ -27,6 +27,8 @@ _REASON_VALUES = frozenset(
         "schema",
         "slot-full",
         "reserve",
+        "factory-stopped",
+        "unfit",
     }
 )
 _NUMERIC_KEYS = frozenset(

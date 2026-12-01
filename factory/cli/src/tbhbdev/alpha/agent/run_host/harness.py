@@ -7,8 +7,8 @@ from contextlib import ExitStack, suppress
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from tbhbdev.agent import run_stop_hook
 from tbhbdev.agent.run_host import bazel_shutdown, command_line, environment
-from tbhbdev.alpha import run_stop_hook
 from tbhbdev.alpha.agent import (
     app_server,
     bazel_servers,

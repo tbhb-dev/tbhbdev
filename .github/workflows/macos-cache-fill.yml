@@ -35,11 +35,20 @@ jobs:
           fetch-depth: 1
           persist-credentials: false
 
-      # The Mac agent host has only Xcode 27.2. Select it before any Bazel
-      # command so the actions' XCODE_VERSION_OVERRIDE matches and hits.
-      - name: Select Xcode 27.2
+      # Apple actions can carry the developer directory in their environment,
+      # which is part of the action key. The Mac agent host has Xcode 27.2 at
+      # /Applications/Xcode.app, so the runner's copy takes that path before
+      # any Bazel command and the keys match the host's.
+      - name: Select Xcode 27.2 at the host's path
         shell: bash
-        run: sudo xcode-select -s /Applications/Xcode_27.2.app
+        run: |
+          if [[ -L /Applications/Xcode.app ]]; then
+            sudo rm /Applications/Xcode.app
+          fi
+          if [[ ! -e /Applications/Xcode.app ]]; then
+            sudo mv /Applications/Xcode_27.2.app /Applications/Xcode.app
+          fi
+          sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
 
       - name: Set up Bazel for CI
         uses: ./.github/actions/setup-bazel-ci
@@ -51,6 +60,27 @@ jobs:
         uses: tbhb-dev/bazel-r2-cache/.github/actions/remote-cache@bdd7e71f0281998f10a52f253bcf4b9ec81396e8  # main
         with:
           main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
+
+      # Checks whether DEVELOPER_DIR is in the action keys. The aquery lists
+      # each action's environment; when the variable is there, the selected
+      # developer directory must be the host's, or the fill misses.
+      - name: Check DEVELOPER_DIR in the action keys
+        shell: bash
+        run: |
+          bazel aquery --config=ci --include_artifacts=false \
+            'deps(//factory/agent-capacity/internal/capacity:capacity_test)' \
+            --output=text > aquery.txt
+          if grep -q 'DEVELOPER_DIR' aquery.txt; then
+            echo "DEVELOPER_DIR is in the action keys:"
+            grep -o 'DEVELOPER_DIR=[^,]*' aquery.txt | sort -u
+            selected=$(xcode-select -p)
+            if [[ $selected != /Applications/Xcode.app/Contents/Developer ]]; then
+              echo "Selected $selected, but the host selects /Applications/Xcode.app/Contents/Developer."
+              exit 1
+            fi
+          else
+            echo "DEVELOPER_DIR is not in the action keys."
+          fi
 
       # Records the image's Xcode build number in the run log.
       - name: Record the toolchain
