@@ -279,6 +279,7 @@ cli_py_test(
     tags = ["io"],
     deps = [
         "//factory/cli/src/tbhbdev:content_review",
+        "//factory/cli/src/tbhbdev:cue_runtime",
         "//factory/cli/src/tbhbdev/agent:model",
         "//factory/cli/src/tbhbdev/agent:run_stop_hook",
         "//factory/cli/src/tbhbdev/agent:runfiles",
