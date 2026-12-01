@@ -86,7 +86,20 @@ scan() {
     --count-as-pattern '*.bazel:Bazel:Bazel' --gen --format csv "$1"
 }
 code=0 raw=0 imported_lines=null
-"$git" diff --no-renames --diff-filter=AMT --name-only -z "$base...$head" >"$work/files"
+# Rename detection: a moved file counts only its edits. The per-file diffs
+# below take both paths of a rename, or git would show the new path in full.
+declare -A renamed_from=()
+"$git" diff -M --diff-filter=AMTR --name-status -z "$base...$head" >"$work/status"
+: >"$work/files"
+while IFS= read -r -d '' status; do
+  IFS= read -r -d '' path
+  if [[ $status == R* ]]; then
+    old=$path
+    IFS= read -r -d '' path
+    renamed_from[$path]=$old
+  fi
+  printf '%s\0' "$path" >>"$work/files"
+done <"$work/status"
 "$git" diff --no-renames --diff-filter=AMT --name-only -z "$base...$head" \
   -- ':(glob)**/IMPORT-MAP.toml' >"$work/maps"
 if [[ -s $work/maps ]]; then
@@ -110,7 +123,9 @@ while IFS= read -r -d '' path; do
   ((exempt)) && continue
   attributes=$("$git" check-attr linguist-generated linguist-vendored -- "$path")
   if awk -F': ' '$NF == "set" || $NF == "true" {found=1} END {exit !found}' <<<"$attributes"; then continue; fi
-  stat=$("$git" --literal-pathspecs diff --no-ext-diff --no-textconv --numstat "$base...$head" -- "$path")
+  specs=("$path")
+  [[ -z ${renamed_from[$path]+x} ]] || specs=("${renamed_from[$path]}" "$path")
+  stat=$("$git" --literal-pathspecs diff -M --no-ext-diff --no-textconv --numstat "$base...$head" -- "${specs[@]}")
   [[ $stat == -* ]] && continue
   name=${path##*/}
   "$git" show "$head:$path" >"$work/full/$name"
@@ -125,7 +140,7 @@ while IFS= read -r -d '' path; do
     fi
   done
   ((exempt)) && continue
-  "$git" --literal-pathspecs diff --no-ext-diff --no-textconv --no-renames --unified=0 "$base...$head" -- "$path" |
+  "$git" --literal-pathspecs diff --no-ext-diff --no-textconv -M --unified=0 "$base...$head" -- "${specs[@]}" |
     awk '/^@@/ {hunk=1; next} hunk && /^\+/ {print substr($0,2)}' >"$work/added/$name"
   count=$(wc -l <"$work/added/$name")
   raw=$((raw + count))
