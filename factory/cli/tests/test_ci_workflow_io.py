@@ -307,7 +307,6 @@ def test_post_merge_checks_run_only_after_a_merge() -> None:
         "affected-targets",
         "cli-coverage",
         "github-metrics-govulncheck",
-        "prose",
         "agent-capacity",
         "event-gateway",
         "rules-e2e",
@@ -505,11 +504,6 @@ def prose_repo(tmp_path: Path) -> tuple[str, dict[str, str]]:
         source = Path(__file__).with_name("cspell_advisory_fixture.py")
     (tmp_path / wrapper).parent.mkdir(parents=True)
     (tmp_path / wrapper).write_bytes(source.read_bytes())
-    (tmp_path / ".vale.ini").touch()
-    (tmp_path / ".vale/project").mkdir(parents=True)
-    (tmp_path / ".vale/tbhbdev").mkdir(parents=True)
-    (tmp_path / ".vale/config/vocabularies").mkdir(parents=True)
-    (tmp_path / ".vale/config/views").mkdir(parents=True)
     skip_list.write_text(f"# Example import\n\n{imported_copy}\n")
 
     subprocess.run(["git", "init", "--quiet"], cwd=tmp_path, check=True)
@@ -534,6 +528,22 @@ done
         tool.write_text(fake_linter)
         tool.chmod(0o755)
 
+    # `bazel run [flags] LABEL -- ARGS` runs the linter named by the label.
+    bazel = bin_dir / "bazel"
+    bazel.write_text(
+        """#!/bin/bash
+[[ $1 == run ]] || exit 2
+shift
+while [[ $1 != -- && $1 != @*//:* && $1 != //:* ]]; do shift; done
+name=${1##*:}
+shift
+[[ $name == vale_sync ]] && exit 0
+[[ $1 == -- ]] && shift
+exec "${0%/*}/$name" "$@"
+"""
+    )
+    bazel.chmod(0o755)
+
     python = bin_dir / "python3"
     python.write_text(f'#!/bin/bash\nexec {shlex.quote(sys.executable)} "$@"\n')
     python.chmod(0o755)
@@ -547,11 +557,9 @@ done
 
 
 @pytest.mark.parametrize("case", ["listed", "unlisted", "missing"])
-def test_ci_prose_skip_list(
+def test_prose_skip_list(
     tmp_path: Path, prose_repo: tuple[str, dict[str, str]], case: str
 ) -> None:
-    steps = _workflow_steps(_workflow_jobs("post-merge-checks.yml")["prose"])
-    lint = next(step for step in steps if step["name"] == "Lint prose")
     imported_copy, env = prose_repo
     skip_list = tmp_path / ".github/prose-lint-debt.txt"
     if case == "unlisted":
@@ -560,7 +568,7 @@ def test_ci_prose_skip_list(
         skip_list.write_text(f"{imported_copy}\nremoved.md\n")
 
     run = subprocess.run(
-        _shell_command(lint),
+        ["bash", ".github/prose-lint.sh", "vale", imported_copy, "clean.md"],
         cwd=tmp_path,
         env=env,
         check=False,
@@ -570,11 +578,7 @@ def test_ci_prose_skip_list(
 
     if case == "listed":
         assert run.returncode == 0, run.stderr
-        assert run.stdout.splitlines() == [
-            "vale: clean.md",
-            "cspell: clean.md",
-            "rumdl: clean.md",
-        ]
+        assert run.stdout.splitlines() == ["vale: clean.md"]
     elif case == "unlisted":
         assert run.returncode != 0
         assert f"vale: {imported_copy}" in run.stdout.splitlines()
@@ -584,6 +588,41 @@ def test_ci_prose_skip_list(
             "Prose skip list entry must name an existing Markdown file: removed.md"
             in run.stderr
         )
+
+
+def test_ci_has_no_prose_job() -> None:
+    jobs = _workflow_jobs()
+    assert "prose" not in jobs
+    assert "prose" not in _list(_mapping(jobs["conclusion"])["needs"])
+
+
+def test_prose_test_tool_skips_listed_markdown(
+    tmp_path: Path, prose_repo: tuple[str, dict[str, str]]
+) -> None:
+    imported_copy, env = prose_repo
+    runfiles = tmp_path / "runfiles"
+    (runfiles / "pin").mkdir(parents=True)
+    tool = runfiles / "pin/tool"
+    tool.write_text('#!/bin/bash\nprintf "%s\\n" "$@"\n')
+    tool.chmod(0o755)
+    run = subprocess.run(
+        [
+            "bash",
+            ".github/prose-lint.sh",
+            "test-tool",
+            "pin/tool",
+            "--no-exit",
+            ".",
+        ],
+        cwd=tmp_path,
+        env={**env, "RUNFILES_DIR": str(runfiles)},
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert run.returncode == 0, run.stderr
+    assert run.stdout.splitlines() == ["./clean.md"]
+    assert (tmp_path / imported_copy).exists()
 
 
 def test_ci_has_no_ruff_format_job() -> None:

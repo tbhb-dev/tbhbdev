@@ -173,7 +173,7 @@ CLI_CHECK_INPUTS = [
 # Python gates over the tbhbdev package and its tests.
 ruff_test(
     name = "ruff_test",
-    srcs = CLI_CHECK_INPUTS,
+    srcs = CLI_CHECK_INPUTS + [":checks_files"],
 )
 
 # pyrefly's verdict depends on --python-platform, not the host. The tools
@@ -312,4 +312,16 @@ tombi_test(
         "https://www.schemastore.org/ruff.json": "@schemastore_ruff//file",
         "https://www.schemastore.org/uv.json": "@schemastore_uv//file",
     },
+)
+
+# The Markdown the prose tests lint here, with the subpackages that hold some.
+filegroup(
+    name = "markdown",
+    testonly = True,
+    srcs = glob(["**/*.md"]) + [
+        "//factory/cli/src/tbhbdev/pm:markdown",
+        "//factory/cli/src/tbhbdev/review:markdown",
+        "//factory/cli/tests:markdown",
+    ],
+    visibility = ["//:__pkg__"],
 )
