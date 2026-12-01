@@ -8,7 +8,7 @@ import re
 import statistics
 import tokenize
 from collections import Counter
-from typing import TYPE_CHECKING, Any, TypedDict
+from typing import TYPE_CHECKING, NotRequired, TypedDict
 
 import graph
 
@@ -70,12 +70,17 @@ class Report(TypedDict):
     modules: dict[str, graph.ModuleMetrics]
 
 
+class Budget(TypedDict):
+    median: NotRequired[float]
+    modules: NotRequired[dict[str, int]]
+
+
 def median_test_reach(report: Report) -> float:
     reach = [int(metrics["test_files"]) for metrics in report["modules"].values()]
     return statistics.median(reach) if reach else 0
 
 
-def budget_failures(report: Report, budget: dict[str, Any]) -> list[str]:
+def budget_failures(report: Report, budget: Budget) -> list[str]:
     failures = []
     median = median_test_reach(report)
     if "median" in budget and median > budget["median"]:
