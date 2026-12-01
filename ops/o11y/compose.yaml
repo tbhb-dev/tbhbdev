@@ -75,7 +75,7 @@ services:
     # @O11Y_TS_HOSTNAME@ end
   rustfs:
     <<: *common
-    image: rustfs/rustfs:1.0.6@sha256:ee717072290bec9b11abfc0365f8310b00df1cd9b3639943edae47bdef05044a
+    image: rustfs/rustfs:1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c
     stop_grace_period: 30s
     environment:
       RUSTFS_VOLUMES: /data
@@ -113,7 +113,7 @@ services:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/health/ready"]
 
   s3-buckets:
-    image: rustfs/rustfs:1.0.6@sha256:ee717072290bec9b11abfc0365f8310b00df1cd9b3639943edae47bdef05044a
+    image: rustfs/rustfs:1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c
     restart: "no"
     logging: *logging
     env_file: ${O11Y_S3_ENV_FILE:?}
@@ -346,7 +346,7 @@ services:
       default:
         ipv4_address: 203.0.113.8
         # @O11Y_FIXED_ADDRESSES@ end
-    image: rustfs/rustfs:1.0.6@sha256:ee717072290bec9b11abfc0365f8310b00df1cd9b3639943edae47bdef05044a
+    image: rustfs/rustfs:1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c
     user: "472:472"
     restart: "no"
     logging: *logging
