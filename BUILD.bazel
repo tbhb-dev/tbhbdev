@@ -281,6 +281,17 @@ ruff_test(
     srcs = glob([".github/actions/affected-targets/**/*.py"]) + ["pyproject.toml"],
 )
 
+# The ops Python that already passes ruff check, from the same file groups as
+# //:format_test. The ansible, tbhbops and tbhbops-cli groups still carry
+# violations of the default rules and join once those are fixed.
+ruff_test(
+    name = "ops_ruff_test",
+    srcs = [
+        "//ops:python_files",
+        "//ops/apps/temporal:python_files",
+    ],
+)
+
 gitleaks_history(
     name = "gitleaks_history",
     config = ".gitleaks.toml",

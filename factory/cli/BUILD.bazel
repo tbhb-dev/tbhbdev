@@ -173,7 +173,7 @@ CLI_CHECK_INPUTS = [
 # Python gates over the tbhbdev package and its tests.
 ruff_test(
     name = "ruff_test",
-    srcs = CLI_CHECK_INPUTS,
+    srcs = CLI_CHECK_INPUTS + [":checks_files"],
 )
 
 # pyrefly's verdict depends on --python-platform, not the host. The tools
