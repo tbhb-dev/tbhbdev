@@ -18,6 +18,14 @@ def test_title() -> None:
     assert draft_pr.title(["feat: " + "a" * 58]) == "feat: " + "a" * 58
 
 
+def test_title_refuses_a_scope_the_merge_check_refuses() -> None:
+    # `cog verify` rejects a space or tab inside the scope, which the merge
+    # check runs on the title even after approval.
+    for subject in ("feat(a b): x", "feat(a\tb)!: x", "feat(): x", "feat(x) : y"):
+        assert draft_pr.title([subject]) == draft_pr.TITLE
+    assert draft_pr.title(["feat(a/b)!: x"]) == "feat(a/b)!: x"
+
+
 def test_title_is_a_merge_ready_header() -> None:
     for subjects in ([SAVE], [SAVE, "first"], ["a" * 101], ["fix(x): ok", SAVE]):
         title = draft_pr.title(subjects)
