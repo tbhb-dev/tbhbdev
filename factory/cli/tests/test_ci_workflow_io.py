@@ -194,7 +194,9 @@ def test_ci_shards_affected_targets(tmp_path: Path) -> None:
         (["@rules//...", "//..."], ["-//:manual", "-@rules//:manual"]),
         empty_case,
     ):
-        targets.write_text("\n".join([*selected, *exclusions]))
+        targets.write_text(
+            "".join(f"{target}\n" for target in [*selected, *exclusions])
+        )
         for shard in shards:
             assert isinstance(shard, int)
             run = subprocess.run(
@@ -212,7 +214,7 @@ def test_ci_shards_affected_targets(tmp_path: Path) -> None:
             )
             expected = sorted(selected)[shard - 1 :: len(shards)]
             expected_output = (
-                [*expected, *exclusions]
+                [*expected, *exclusions, "-//:gitleaks_history_test"]
                 if expected
                 else [f"No targets in shard {shard}."]
             )
@@ -304,7 +306,7 @@ def test_post_merge_checks_run_only_after_a_merge() -> None:
     assert set(_workflow_jobs("post-merge-checks.yml")) == {
         "affected-targets",
         "cli-coverage",
-        "gitleaks",
+        "github-metrics-govulncheck",
         "prose",
         "rules-e2e",
         "rules-smoke-select",

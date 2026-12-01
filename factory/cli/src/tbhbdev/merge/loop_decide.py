@@ -6,7 +6,9 @@ from typing import Literal
 MAX_ROUNDS = 3
 
 type _Kind = Literal["done", "wait", "act", "needs_model"]
-type _Action = Literal["merge_main", "mark_ready", "launch_review", "merge", "rerun_ci"]
+type _Action = Literal[
+    "merge_main", "mark_ready", "launch_review", "merge", "rerun_ci", "fix_body"
+]
 
 
 @dataclass(frozen=True)
@@ -24,6 +26,7 @@ class Observed:
     fix_run_out: bool
     merge_main_run_out: bool
     review_run: Literal["running", "stalled", "ended_ok", "ended_badly"] | None
+    gate_refusal: Literal["body", "trailer", "conflict"] | None = None
 
 
 @dataclass(frozen=True)
@@ -66,18 +69,33 @@ def _failed_ci_step(observed: Observed) -> Step:
             return _step(head, "needs_model", f"CI {conclusion}")
 
 
-def _checks_step(observed: Observed, recorded: Recorded) -> Step | None:
+def _refusal_step(observed: Observed, recorded: Recorded) -> Step | None:
     head = observed.head
-    if observed.state != "OPEN":
-        return _step(head, "done", f"PR {observed.state.lower()}")
-    if observed.fix_run_out or observed.merge_main_run_out:
-        return _step(head, "wait", "CI fix or merge-main run still out")
+    if observed.gate_refusal in ("body", "trailer"):
+        # A merge from main cannot change the body or a trailer the gate reads.
+        return _step(
+            head,
+            "act",
+            f"fix the {observed.gate_refusal} the merge gate refused",
+            "fix_body",
+        )
     if observed.mergeable == "CONFLICTING" and not recorded.held:
         return (
             _step(head, "wait", "merge-main already attempted at this head")
             if recorded.merge_main_head == head
             else _step(head, "act", "merge main to resolve conflicts", "merge_main")
         )
+    return None
+
+
+def _checks_step(observed: Observed, recorded: Recorded) -> Step | None:
+    head = observed.head
+    if observed.state != "OPEN":
+        return _step(head, "done", f"PR {observed.state.lower()}")
+    if observed.fix_run_out or observed.merge_main_run_out:
+        return _step(head, "wait", "CI fix or merge-main run still out")
+    if step := _refusal_step(observed, recorded):
+        return step
     if observed.ci is None or observed.ci[0] != "COMPLETED":
         return _step(head, "wait", "CI not finished")
     if observed.ci[1] != "SUCCESS":

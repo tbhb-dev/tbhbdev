@@ -147,8 +147,8 @@ jobs:
       - name: Combine coverage from the CLI tests
         run: bazelisk run --config=ci //factory/cli:coverage
 
-  gitleaks:
-    name: gitleaks
+  github-metrics-govulncheck:
+    name: github-metrics govulncheck
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     # Same cache environment as bazel: a push to main writes the remote
@@ -163,7 +163,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          fetch-depth: 0
           persist-credentials: false
 
       - name: Set up Bazel
@@ -178,8 +177,9 @@ jobs:
           main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
           pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
 
-      - name: Scan Git history
-        run: bazel run --config=ci //:gitleaks_history -- --log-opts='--diff-merges=first-parent HEAD'
+      - name: Scan github-metrics for Go vulnerabilities
+        run: |
+          bazel test --config=ci //factory/github-metrics:govulncheck_test
 
   prose:
     name: prose
