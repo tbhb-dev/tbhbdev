@@ -302,6 +302,7 @@ def test_post_merge_checks_run_only_after_a_merge() -> None:
     assert set(triggers) == {"push", "schedule", "workflow_dispatch"}
     assert _mapping(triggers["push"])["branches"] == ["main"]
     assert set(_workflow_jobs("post-merge-checks.yml")) == {
+        "affected-targets",
         "cli-coverage",
         "gitleaks",
         "prose",
@@ -319,14 +320,14 @@ def test_post_merge_checks_run_only_after_a_merge() -> None:
 def test_post_merge_cli_coverage_matches_the_bazel_job() -> None:
     bazel = _mapping(_workflow_jobs()["bazel"])
     coverage = _mapping(_workflow_jobs("post-merge-checks.yml")["cli-coverage"])
-    assert "needs" not in coverage
-    assert "if" not in coverage
+    assert coverage["needs"] == "affected-targets"
+    assert coverage["if"] == "needs.affected-targets.outputs.cli == 'true'"
     assert coverage["runs-on"] == bazel["runs-on"]
     assert coverage["environment"] == (
         "${{ github.event_name == 'push' && 'cache' || '' }}"
     )
 
-    checkout, setup, cache, selector, check = _workflow_steps(coverage)
+    checkout, setup, cache, check = _workflow_steps(coverage)
     bazel_checkout, bazel_setup, bazel_cache, *_ = _workflow_steps(bazel)
     assert checkout == bazel_checkout
     assert setup == {
@@ -338,11 +339,95 @@ def test_post_merge_cli_coverage_matches_the_bazel_job() -> None:
         },
     }
     assert cache == bazel_cache
-    assert selector["uses"] == "./.github/actions/affected-targets"
-    assert selector["with"] == {"base": "${{ inputs.base }}"}
-    assert check["if"] == "steps.affected.outputs.count != '0'"
     assert check["run"] == "bazelisk run --config=ci //factory/cli:coverage"
-    assert check["id"] == "coverage"
+
+
+@pytest.mark.parametrize(
+    ("event", "path", "labels", "selected"),
+    [
+        ("push", "docs/guide.md", None, set()),
+        ("push", "factory/event-gateway/x.go", None, {"event_gateway"}),
+        ("push", "go.mod", None, {"agent_capacity", "event_gateway"}),
+        ("push", "factory/cli/foo.py", None, {"cli"}),
+        ("push", ".github/workflows/ci.yml", None, {"cli"}),
+        ("push", ".github/workflows/post-merge-checks.yml", None, {"cli"}),
+        ("push", ".github/prose-lint.sh", None, {"cli"}),
+        ("push", ".pre-commit-config.yaml", None, {"cli"}),
+        ("push", ".github/workflows/renovate.yaml", None, set()),
+        (
+            "push",
+            "lib/rules/preset.bazelrc",
+            None,
+            {"agent_capacity", "event_gateway", "cli"},
+        ),
+        ("push", "MODULE.bazel", None, {"agent_capacity", "event_gateway", "cli"}),
+        (
+            "push",
+            "visibility/rules.bzl",
+            None,
+            {"agent_capacity", "event_gateway", "cli"},
+        ),
+        (
+            "push",
+            "factory/BUILD.bazel",
+            None,
+            {"agent_capacity", "event_gateway", "cli"},
+        ),
+        (
+            "schedule",
+            "docs/guide.md",
+            None,
+            {"agent_capacity", "event_gateway", "cli"},
+        ),
+        ("workflow_dispatch", "docs/guide.md", "//factory/cli:tests\n", {"cli"}),
+    ],
+)
+def test_post_merge_selects_image_scans_and_cli_coverage(
+    tmp_path: Path,
+    event: str,
+    path: str,
+    labels: str | None,
+    selected: set[str],
+) -> None:
+    steps = _workflow_steps(_workflow_jobs("post-merge-checks.yml")["affected-targets"])
+    selection = next(step for step in steps if step.get("id") == "selection")
+    subprocess.run([*GIT, "init", "--quiet"], cwd=tmp_path, check=True)
+    subprocess.run(
+        [*GIT, "commit", "--quiet", "--allow-empty", "-m", "base"],
+        cwd=tmp_path,
+        check=True,
+    )
+    changed = tmp_path / path
+    changed.parent.mkdir(parents=True, exist_ok=True)
+    changed.write_text("changed\n")
+    subprocess.run([*GIT, "add", "--", path], cwd=tmp_path, check=True)
+    subprocess.run(
+        [*GIT, "commit", "--quiet", "-m", "change"], cwd=tmp_path, check=True
+    )
+
+    targets = tmp_path / "targets.txt"
+    targets.write_text("//...\n" if labels is None else labels)
+    output = tmp_path / "output"
+    subprocess.run(
+        _shell_command(selection),
+        cwd=tmp_path,
+        env={
+            **os.environ,
+            "EVENT_NAME": event,
+            "TARGETS": str(targets),
+            "SORTED_TARGETS": str(tmp_path / "sorted-targets.txt"),
+            "FALLBACK": str(labels is None).lower(),
+            "BASE_SHA": "HEAD^" if event == "push" else "",
+            "HEAD_SHA": "HEAD",
+            "GITHUB_OUTPUT": str(output),
+        },
+        check=True,
+    )
+    assert dict(line.split("=", 1) for line in output.read_text().splitlines()) == {
+        name: str(name in selected).lower()
+        for name in ("agent_capacity", "event_gateway", "cli")
+    }
+    assert _mapping(selection["env"])["EVENT_NAME"] == "${{ github.event_name }}"
 
 
 @pytest.mark.parametrize(
