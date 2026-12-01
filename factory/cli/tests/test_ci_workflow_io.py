@@ -305,7 +305,7 @@ def test_post_merge_checks_run_only_after_a_merge() -> None:
     assert _mapping(triggers["push"])["branches"] == ["main"]
     assert set(_workflow_jobs("post-merge-checks.yml")) == {
         "cli-coverage",
-        "gitleaks",
+        "github-metrics-govulncheck",
         "prose",
         "ruff-format",
         "agent-capacity",
