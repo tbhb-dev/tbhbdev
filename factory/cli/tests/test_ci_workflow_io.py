@@ -542,7 +542,7 @@ done
     step = next(
         step
         for step in _workflow_steps(_workflow_jobs()["ruff-format"])
-        if "run" in step
+        if step["name"] == "Check Python formatting"
     )
 
     run = subprocess.run(
@@ -571,7 +571,11 @@ def test_ci_ruff_format_runs_on_pull_requests_and_the_merge_queue() -> None:
     job = _mapping(workflow["ruff-format"])
     assert "if" not in job
     assert "ruff-format" in _list(_mapping(workflow["conclusion"])["needs"])
-    step = next(step for step in _workflow_steps(job) if "run" in step)
+    step = next(
+        step
+        for step in _workflow_steps(job)
+        if step["name"] == "Check Python formatting"
+    )
     env = _mapping(step["env"])
     assert "github.event.pull_request.base.sha" in str(env["BASE_SHA"])
     assert "github.event.merge_group.base_sha" in str(env["BASE_SHA"])
