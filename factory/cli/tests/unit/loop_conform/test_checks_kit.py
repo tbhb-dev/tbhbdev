@@ -4,36 +4,31 @@ import pytest
 
 from tbhbdev.loop_conform import checks_kit
 
-FILES = [
-    "README.md",
-    "model/gft.json",
-    "model/fault-tree.json",
-    "analysis/stpa.json",
-    "analysis/fmea.json",
-    "tests/expected-fails.txt",
-    "tools/check_all.sh",
-]
-
-
-def write_kit(root: Path, describes: str = "loop=1.2.0") -> Path:
-    for name in FILES:
-        path = root / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text("")
-    (root / "README.md").write_text(f"# Kit\n\nDescribes: {describes}\n")
-    return root
+FILES = {
+    "README.md": "# Kit\n\nDescribes: loop=1.2.0\n",
+    "model/gft.json": "{}\n",
+    "model/fault-tree.json": "{}\n",
+    "analysis/stpa.json": "{}\n",
+    "analysis/fmea.json": "{}\n",
+    "tests/expected-fails.txt": "",
+    "tools/check_all.sh": "exit 0\n",
+}
 
 
 @pytest.fixture
 def kit(tmp_path: Path) -> Path:
-    return write_kit(tmp_path)
+    for name, content in FILES.items():
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content)
+    return tmp_path
 
 
 def test_k1_passes_for_a_complete_kit(kit: Path) -> None:
     assert checks_kit.k1(kit).status == "PASS"
 
 
-@pytest.mark.parametrize("missing", FILES)
+@pytest.mark.parametrize("missing", list(FILES))
 def test_k1_fails_and_names_a_missing_file(kit: Path, missing: str) -> None:
     (kit / missing).unlink()
     result = checks_kit.k1(kit)
@@ -70,8 +65,8 @@ def test_k2_fails_when_the_check_is_missing(kit: Path) -> None:
     assert checks_kit.k2(kit).status == "FAIL"
 
 
-def test_k3_passes_when_every_running_version_is_described(tmp_path: Path) -> None:
-    kit = write_kit(tmp_path, describes="loop=1.2.0 tool=0.4.1")
+def test_k3_passes_when_every_running_version_is_described(kit: Path) -> None:
+    (kit / "README.md").write_text("# Kit\n\nDescribes: loop=1.2.0 tool=0.4.1\n")
     assert checks_kit.k3(kit, ["loop=1.2.0", "tool=0.4.1"]).status == "PASS"
 
 
