@@ -123,6 +123,14 @@
       groupName: "github-actions",
     },
 
+    // mise.toml pins carry no leading v, and the launcher's exact-version check
+    // rejects one that does. Some tools tag releases v1.2.3, so strip the v.
+    {
+      description: "mise tool pins are written without a v prefix",
+      matchManagers: ["mise"],
+      extractVersion: "^v?(?<version>.+)$",
+    },
+
     // Pin-only updates (action SHAs, mise tool versions, and, below and in
     // bazel.json5, the Renovate preset and tbhb_rules pins) share one PR per
     // repository, opened once a day. Its three-hour window spans three
