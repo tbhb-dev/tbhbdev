@@ -30,54 +30,6 @@ cli_py_test(
 )
 
 cli_py_test(
-    name = "test_index",
-    srcs = ["test_index.py"],
-    imports = ["../../../.."],
-    deps = [
-        "//factory/cli/src/tbhbdev/alpha/agent/decisions:request",
-        "//factory/cli/src/tbhbdev/alpha/agent/run_host:index",
-        "//factory/cli/tests:conftest",
-        "//factory/cli/tests/unit/agent:test_request_support",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_run_usage",
-    srcs = ["test_run_usage.py"],
-    imports = ["../../../.."],
-    deps = [
-        "//factory/cli/src/tbhbdev/alpha/agent:model",
-        "//factory/cli/src/tbhbdev/alpha/agent/run_host:run_usage",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_telemetry",
-    srcs = ["test_telemetry.py"],
-    imports = ["../../../.."],
-    tags = ["io"],
-    deps = [
-        "//factory/cli/src/tbhbdev/alpha/agent:model",
-        "//factory/cli/src/tbhbdev/alpha/agent/run_host:telemetry",
-        "//factory/cli/tests:agent_host_example",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_publication_plan",
-    srcs = ["test_publication_plan.py"],
-    imports = ["../../../.."],
-    deps = [
-        "//factory/cli/src/tbhbdev/alpha/agent/run_host:publication_plan",
-        "//factory/cli/tests:conftest",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
     name = "test_state",
     srcs = ["test_state.py"],
     imports = ["../../../.."],
@@ -86,28 +38,5 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/alpha/agent/run_host:state",
         "//factory/cli/tests:agent_example",
         "//factory/cli/tests:conftest",
-    ],
-)
-
-cli_py_test(
-    name = "test_draft_pr",
-    srcs = ["test_draft_pr.py"],
-    imports = ["../../../.."],
-    deps = [
-        "//factory/cli/src/tbhbdev/alpha/agent/run_host:draft_pr",
-        "//factory/cli/src/tbhbdev/pull_request:body",
-        "//factory/cli/tests:conftest",
-    ],
-)
-
-cli_py_test(
-    name = "test_record_export_io",
-    srcs = ["test_record_export_io.py"],
-    imports = ["../../../.."],
-    deps = [
-        "//factory/cli/src/tbhbdev/alpha/agent/run_host:record_export",
-        "//factory/cli/tests:agent_host_example",
-        "//factory/cli/tests:conftest",
-        "@cli_pip//pytest",
     ],
 )

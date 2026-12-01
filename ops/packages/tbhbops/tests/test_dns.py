@@ -1,5 +1,4 @@
 import pytest
-
 from tbhbops.dns import AddressListError, render_lan_tailnet_addrs
 
 
@@ -19,9 +18,7 @@ def test_addresses_are_quoted_and_comma_separated_in_order() -> None:
 
 
 def test_ipv6_is_written_in_canonical_form() -> None:
-    assert (
-        render_lan_tailnet_addrs(["2001:DB8::2"]) == "'2001:db8::2'"
-    )
+    assert render_lan_tailnet_addrs(["2001:DB8::2"]) == "'2001:db8::2'"
 
 
 @pytest.mark.parametrize(
@@ -50,10 +47,7 @@ def test_duplicate_is_rejected() -> None:
 def test_duplicate_in_different_spelling_is_rejected() -> None:
     with pytest.raises(AddressListError) as raised:
         render_lan_tailnet_addrs(["2001:db8::2", "2001:DB8::2"])
-    assert (
-        str(raised.value)
-        == "['2001:db8::2', '2001:DB8::2'] has a repeated address"
-    )
+    assert str(raised.value) == "['2001:db8::2', '2001:DB8::2'] has a repeated address"
 
 
 @pytest.mark.parametrize(

@@ -200,7 +200,7 @@ The private `CODEX_HOME` lives at `<state>/tbhbdev/agent-codex/<name>` with mode
 The opt-in probe checks that the run ignores project configuration. It uses a disposable auth copy and exercises the same refresh and cleanup as a run.
 
 ```sh
-TBHBDEV_CODEX_TRUST_LIVE=1 uv run pytest tests/integration/alpha/agent/run_host/test_harness_project_trust_live.py
+TBHBDEV_CODEX_TRUST_LIVE=1 uv run pytest tests/integration/agent/run_host/test_harness_project_trust_live.py
 ```
 
 ## Setting constraints

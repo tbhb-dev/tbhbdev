@@ -34,3 +34,24 @@ def test_exec_refuses_a_name_that_contains_a_host_name(
         capsys.readouterr().err
         == "tbhbdev alpha agent: run name contains a host name\n"
     )
+
+
+@pytest.mark.usefixtures("isolated_home")
+def test_exec_refuses_a_start_ref_that_contains_a_host_name(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    remote = setup(tmp_path, monkeypatch)
+    host = "examplehost01.example.test"
+    monkeypatch.setattr(socket, "gethostname", lambda: host)
+    monkeypatch.setattr(agent_settings, "load", settings)
+    ref = f"refs/heads/agent/topic-{host.split('.', maxsplit=1)[0].upper()}"
+    args = execution_arguments(remote.prompt, "--fetch-ref", ref, "--start-ref", ref)
+
+    assert run_agent(args) == 1
+    assert remote.records("ssh", limits=True) == []
+    assert (
+        capsys.readouterr().err
+        == "tbhbdev alpha agent: start ref contains a host name\n"
+    )

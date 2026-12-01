@@ -27,7 +27,8 @@ services:
       - ./templates:/home/step/templates:ro
       - ${CA_ROOTS_DIR:?Set the companion CA roots directory}:/home/step/roots:ro
       - ${CA_SECRETS_DIR:?Set the CA secrets directory}/intermediate_ca_key:/home/step/secrets/intermediate_ca_key:ro
-      - ${CA_SECRETS_DIR:?Set the CA secrets directory}/intermediate-password:/home/step/secrets/intermediate-password:ro
+      - "${CA_SECRETS_DIR:?Set the CA secrets directory}/intermediate-password:\
+        /home/step/secrets/intermediate-password:ro"
       - ${CA_SECRETS_DIR:?Set the CA secrets directory}/deploy-password:/home/step/secrets/deploy-password:ro
       - ${CA_DATA_DIR:-./db}:/home/step/db
 

@@ -1,0 +1,533 @@
+"""Host orchestration with fake credentials and disposable launch processes."""
+
+import dataclasses
+import subprocess
+from contextlib import ExitStack
+from pathlib import Path
+from unittest.mock import ANY, Mock, call
+
+import httpx2
+import pytest
+from agent_host_example import (
+    commit,
+    constant,
+    git,
+    make_run,
+    repository,
+)
+from run_host_fixtures import (
+    HOST_FIXTURES,
+    PUSH_RUN,
+    HostRuntime,
+    preparation,
+)
+
+from tbhbdev.agent.run_host import execution as host_execution
+from tbhbdev.agent.run_host import harness as host_harness
+from tbhbdev.agent.run_host import preflight as host_preflight
+from tbhbdev.agent.run_host import publication as host_publication
+from tbhbdev.agent.run_host import republish as host_republish
+from tbhbdev.alpha.agent import (
+    credentials,
+    process_group,
+    push,
+    review_post,
+    runfiles,
+)
+from tbhbdev.alpha.agent.model import (
+    Invalid,
+    Profile,
+)
+from tbhbdev.alpha.agent.run_host import state
+from tbhbdev.pull_request.draft import DRAFT
+
+__all__ = ["pytestmark"]
+
+pytestmark = HOST_FIXTURES
+
+
+@pytest.mark.parametrize(
+    ("profile", "rc", "preflight_only", "uncertain", "posted", "should_post"),
+    [
+        (Profile.REVIEW, 0, False, False, True, True),
+        (Profile.REVIEW, 0, False, False, False, True),
+        (Profile.REVIEW, 7, False, False, True, False),
+        (Profile.REVIEW, 0, True, False, True, False),
+        (Profile.REVIEW, 0, False, True, True, False),
+        (Profile.BUILD, 0, False, False, True, False),
+    ],
+)
+def test_execute_posts_only_after_a_successful_review(  # noqa: PLR0913
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    profile: Profile,
+    rc: int,
+    *,
+    preflight_only: bool,
+    uncertain: bool,
+    posted: bool,
+    should_post: bool,
+) -> None:
+    commit = "a" * 40 if profile is Profile.REVIEW else None
+    run = make_run(tmp_path, profile=profile.value, commit=commit)
+    prepared = preparation(run)
+    monkeypatch.setattr(host_preflight, "preflight", Mock())
+    monkeypatch.setattr(process_group, "prepare", Mock(return_value=prepared))
+
+    def harness(*_args: object, **_kwargs: object) -> int:
+        run.files.uncertain = uncertain
+        return rc
+
+    finish_harness = Mock(side_effect=harness)
+    monkeypatch.setattr(host_harness, "run_harness", finish_harness)
+
+    def record_review(actual: state.Run, ready: state.Prepared) -> bool:
+        finish_harness.assert_called_once()
+        assert actual is run
+        assert ready is prepared
+        assert Path(ready.paths.worktree).is_dir()
+        assert not run.files.path("exit_code").exists()
+        return posted
+
+    post = Mock(side_effect=record_review)
+    monkeypatch.setattr(review_post, "posted", post)
+    expected = 10 if uncertain or (should_post and not posted) else rc
+    assert (
+        host_execution.execute(run, "example", preflight_only=preflight_only)
+        == expected
+    )
+    assert post.call_count == int(should_post)
+    assert run.files.path("exit_code").read_text() == f"{expected}\n"
+    if uncertain:
+        assert (
+            "review not posted: harness shutdown unconfirmed"
+            in run.files.path("log").read_text()
+        )
+
+
+@pytest.mark.parametrize(
+    ("failure", "rc", "log"),
+    [
+        (None, 10, "review not posted: the draft frontmatter is nested too deeply\n"),
+        (RuntimeError("private"), 10, "review not posted: RuntimeError\n"),
+        (TimeoutError("private"), 10, "review not posted: TimeoutError\n"),
+        (
+            subprocess.TimeoutExpired(["private"], 20),
+            10,
+            "review not posted: TimeoutExpired\n",
+        ),
+        (state.RunInterruptedError(), 143, None),
+    ],
+    ids=["nested-yaml", "unexpected", "timeout", "subprocess-timeout", "signal"],
+)
+def test_review_post_failure_sets_the_completion_status(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    failure: Exception | None,
+    rc: int,
+    log: str | None,
+) -> None:
+    run = make_run(tmp_path, profile=Profile.REVIEW.value, commit="a" * 40)
+    prepared = preparation(run)
+    monkeypatch.setattr(host_preflight, "preflight", Mock())
+    monkeypatch.setattr(process_group, "prepare", Mock(return_value=prepared))
+    monkeypatch.setattr(host_harness, "run_harness", Mock(return_value=0))
+    run.files.write("out.final", f"VERDICT: GO {run.request.commit}\n")
+    if failure is None or isinstance(failure, TimeoutError):
+        directory = Path(prepared.paths.worktree) / ".git" / "tbhb-alpha"
+        directory.mkdir(parents=True)
+        draft = (
+            f"---\npr: 7\ncommit_id: '{run.request.commit}'\nevent: COMMENT\n---\n"
+            "## Summary\n\nThe change preserves existing behavior.\n\n"
+            "## Verification\n\n- Read the diff.\n"
+        )
+        if failure is None:
+            nested_yaml = "[" * 1000 + "]" * 1000
+            draft = draft.replace("pr: 7", f"pr: {nested_yaml}")
+        (directory / "review-7.md").write_text(draft)
+        monkeypatch.setattr(
+            credentials,
+            "review_post_token",
+            Mock(return_value="fake", side_effect=failure),
+        )
+    else:
+        monkeypatch.setattr(review_post, "posted", Mock(side_effect=failure))
+
+    assert host_execution.execute(run, "example") == rc
+    assert run.files.path("exit_code").read_text() == f"{rc}\n"
+    assert run.files.path("phase").read_text() == "ended"
+    assert runfiles.latest(run.files.root)[run.files.name]["exit_code"] == rc
+    assert not run.files.path("review").exists()
+    if log is None:
+        assert not run.files.path("log").exists()
+    else:
+        assert run.files.path("log").read_text() == log
+
+
+@pytest.mark.parametrize(
+    ("expect_commit", "harness_result", "published", "start_ref", "pulls", "expected"),
+    [
+        (True, (0, None), None, None, [], 6),
+        (True, (0, "a" * 40), True, None, [{"number": 42}], 0),
+        (True, (0, "a" * 40), True, None, [], 11),
+        (True, (0, "a" * 40), False, None, [], 9),
+        (True, (0, "a" * 40), None, None, [], 9),
+        (True, (0, "a" * 40), True, "refs/heads/topic", [{"number": 42}], 0),
+        (True, (0, "a" * 40), False, "refs/heads/topic", [], 9),
+        (True, (0, "a" * 40), None, "refs/heads/topic", [], 9),
+        (True, (4, "a" * 40), None, None, [], 4),
+        (True, (4, "a" * 40), False, "refs/heads/topic", [], 4),
+        (False, (0, "a" * 40), None, None, [], 0),
+    ],
+)
+def test_execute_checks_required_build_results(  # noqa: PLR0913, PLR0917
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    expect_commit: bool,
+    harness_result: tuple[int, str | None],
+    published: bool | None,
+    start_ref: str | None,
+    pulls: list[dict[str, int]],
+    expected: int,
+) -> None:
+    run = make_run(tmp_path, expect_commit=expect_commit)
+    run.request = dataclasses.replace(run.request, start_ref=start_ref)
+    prepared = dataclasses.replace(preparation(run), auth_before="example-before")
+    HostRuntime(run, prepared, None).patch(monkeypatch)
+    origin_contains = Mock(return_value=published)
+    monkeypatch.setattr(host_publication, "origin_contains", origin_contains)
+    republish = Mock(wraps=host_republish.republish)
+    monkeypatch.setattr(host_republish, "republish", republish)
+    fresh = "example-fresh"
+    mint = Mock(return_value=fresh)
+    monkeypatch.setattr(credentials, "github_token", mint)
+    url = "https://api.github.com/repos/tbhb-dev/example-repo/pulls"
+    lookup = Mock(
+        return_value=httpx2.Response(
+            200, json=pulls, request=httpx2.Request("GET", url)
+        )
+    )
+    monkeypatch.setattr(httpx2, "get", lookup)
+
+    def publish(*_args: object) -> int:
+        origin_contains.assert_not_called()
+        status, recorded_head = harness_result
+        if recorded_head is not None:
+            run.files.write("head", recorded_head)
+        return status
+
+    monkeypatch.setattr(push, "run", publish)
+    assert host_execution.execute(run, "example") == expected
+    assert run.files.path("exit_code").read_text() == f"{expected}\n"
+    assert runfiles.latest(run.files.root)["example"]["exit_code"] == expected
+    log = run.files.path("log")
+    message = "no new commit: the build required one (--expect-commit)\n"
+    assert (log.exists() and message in log.read_text().splitlines(keepends=True)) is (
+        expected == 6
+    )
+    branch = start_ref.removeprefix("refs/heads/") if start_ref else "agent/example"
+    if expected == 9:
+        reason = "cannot verify" if published is None else "build commit missing from"
+        assert f"push failed: {reason} {branch} on origin" in log.read_text()
+    if expected == 11:
+        assert f"no pull request: {branch} is pushed but has none\n" in log.read_text()
+    branch_file = run.files.path("branch")
+    pr_file = run.files.path("pr")
+    if published:
+        assert branch_file.read_text() == branch
+        lookup.assert_called_once_with(
+            url,
+            params={"head": f"tbhb-dev:{branch}", "state": "all", "per_page": 1},
+            headers={
+                "Accept": "application/vnd.github+json",
+                "Authorization": f"Bearer {fresh}",
+            },
+            timeout=20,
+            verify=ANY,
+        )
+    else:
+        assert not branch_file.exists()
+        mint.assert_not_called()
+        lookup.assert_not_called()
+    if pulls:
+        assert pr_file.read_text() == "42"
+    else:
+        assert not pr_file.exists()
+    should_republish = (
+        expect_commit
+        and harness_result[0] == 0
+        and harness_result[1] is not None
+        and published is False
+        and start_ref is not None
+    )
+    assert republish.call_count == int(should_republish)
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        (httpx2.ConnectError("offline"), "fresh", False, "cannot verify agent/example"),
+        (403, "fresh", False, "cannot verify agent/example"),
+        (200, Invalid("unavailable"), False, "cannot verify agent/example"),
+        (200, None, False, "cannot verify agent/example"),
+        (200, "fresh", True, "agent/example is pushed but has none; draft present"),
+    ],
+    ids=["offline", "forbidden", "mint-failed", "no-token", "draft"],
+)
+def test_execute_reports_pull_request_verification_failure(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    case: tuple[int | Exception, str | Exception | None, bool, str],
+) -> None:
+    pull_result, fresh, draft_present, reason = case
+    run = make_run(tmp_path, expect_commit=True)
+    prepared = dataclasses.replace(preparation(run), auth_before="example-before")
+    runtime = HostRuntime(run, prepared, None)
+    runtime.patch(monkeypatch)
+    if draft_present:
+        draft = Path(prepared.paths.worktree) / DRAFT
+        draft.parent.mkdir()
+        draft.write_text("# Example draft\n")
+    commit = "a" * 40
+    mint = Mock(side_effect=["earlier", "read-only", fresh])
+    monkeypatch.setattr(credentials, "github_token", mint)
+
+    def prepare(*_args: object) -> state.Prepared:
+        credentials.deliver(run.request, run.settings, run.tmpdir)
+        return prepared
+
+    monkeypatch.setattr(process_group, "prepare", prepare)
+
+    def publish(*_args: object) -> int:
+        mint.assert_called_once_with(run.request, run.settings.credentials[0])
+        run.files.write("head", commit)
+        return 0
+
+    monkeypatch.setattr(push, "run", publish)
+    ref = {"ref": "refs/heads/agent/example", "object": {"sha": commit}}
+    url = "https://api.github.com/repos/tbhb-dev/example-repo"
+    ref_request = httpx2.Request("GET", f"{url}/git/ref/heads/agent/example")
+    response = (
+        pull_result
+        if isinstance(pull_result, Exception)
+        else httpx2.Response(
+            pull_result, json=[], request=httpx2.Request("GET", f"{url}/pulls")
+        )
+    )
+    lookup = Mock(
+        side_effect=[httpx2.Response(200, json=ref, request=ref_request), response]
+    )
+    monkeypatch.setattr(httpx2, "get", lookup)
+
+    assert host_execution.execute(run, "example") == 11
+    assert run.files.path("exit_code").read_text() == "11\n"
+    assert run.files.path("branch").read_text() == "agent/example"
+    assert not run.files.path("pr").exists()
+    assert f"no pull request: {reason}\n" in run.files.path("log").read_text()
+    request, account = run.request, run.settings.credentials[0]
+    assert mint.call_args_list == [
+        call(request, account),
+        call(request, account, build_permissions=credentials.PULL_REQUESTS_PERMISSIONS),
+        call(request, account, build_permissions=credentials.PUSH_PERMISSIONS),
+    ]
+    assert lookup.call_count == (2 if isinstance(fresh, str) else 1)
+    if isinstance(fresh, str):
+        assert lookup.call_args.kwargs["headers"]["Authorization"] == f"Bearer {fresh}"
+
+
+BRANCH_REF = "refs/heads/agent/example"
+
+
+@pytest.mark.parametrize(
+    ("result", "token", "tip"),
+    [
+        ((200, {"ref": BRANCH_REF, "object": {"sha": "a" * 40}}), "fake", "a" * 40),
+        ((200, {"ref": BRANCH_REF, "object": {"sha": "invalid"}}), None, None),
+        ((200, {"ref": BRANCH_REF}), None, None),
+        ((200, {"ref": f"{BRANCH_REF}-other"}), None, None),
+        ((200, []), None, None),
+        ((404, {}), None, ""),
+        ((403, {}), None, None),
+        (httpx2.ConnectError("offline"), None, None),
+    ],
+)
+def test_origin_tip_reads_the_run_branch_over_https(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    result: tuple[int, object] | Exception,
+    token: str | None,
+    tip: str | None,
+) -> None:
+    run = make_run(tmp_path)
+    repository = run.request.repo.removeprefix("github.com/")
+    url = f"https://api.github.com/repos/{repository}/git/ref/heads/agent/example"
+    if isinstance(result, Exception):
+        lookup = Mock(side_effect=result)
+    else:
+        status, body = result
+        response = httpx2.Response(
+            status, json=body, request=httpx2.Request("GET", url)
+        )
+        lookup = Mock(return_value=response)
+    monkeypatch.setattr(httpx2, "get", lookup)
+    monkeypatch.setattr(credentials, "fetch_token", Mock(return_value=token))
+    assert host_publication.origin_tip(run) == tip
+    headers = {"Accept": "application/vnd.github+json"}
+    if token is not None:
+        headers["Authorization"] = f"Bearer {token}"
+    lookup.assert_called_once_with(url, headers=headers, timeout=20, verify=ANY)
+
+
+def test_execute_rejects_a_stale_head_when_requiring_a_commit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = make_run(tmp_path, expect_commit=True)
+    _, clone = repository(tmp_path / "repo")
+    git(clone, "switch", "-c", "agent/example")
+    prepared = preparation(run)
+    prepared = dataclasses.replace(
+        prepared,
+        paths=dataclasses.replace(prepared.paths, worktree=str(clone)),
+        auth_before="example-before",
+    )
+    HostRuntime(run, prepared, None).patch(monkeypatch)
+    monkeypatch.setattr(host_harness, "run_harness", constant(0))
+    monkeypatch.setattr(push, "run", PUSH_RUN)
+    run.files.write("head", "a" * 40)
+
+    assert host_execution.execute(run, "example") == 6
+    assert run.files.path("exit_code").read_text() == "6\n"
+    assert "no new commit: the build required one (--expect-commit)" in (
+        run.files.path("log").read_text().splitlines()
+    )
+    assert not run.files.path("head").exists()
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        (None, 200, {}, None),
+        ("", 200, {}, False),
+        ("a" * 40, 200, {}, True),
+        ("b" * 40, 200, {"status": "ahead"}, True),
+        ("b" * 40, 200, {"status": "diverged"}, False),
+        ("b" * 40, 200, [], None),
+        ("b" * 40, 404, {}, False),
+        ("b" * 40, 403, {}, None),
+    ],
+)
+def test_origin_contains_recorded_commit(
+    monkeypatch: pytest.MonkeyPatch, case: tuple[str | None, int, object, bool | None]
+) -> None:
+    tip, status, body, expected = case
+    run = Mock(spec=state.Run)
+    response = httpx2.Response(
+        status, json=body, request=httpx2.Request("GET", "https://example.test")
+    )
+    lookup = Mock(return_value=response)
+    monkeypatch.setattr(host_publication, "origin_tip", Mock(return_value=tip))
+    monkeypatch.setattr(host_publication, "github_get", lookup)
+    commit = "a" * 40
+    assert host_publication.origin_contains(run, commit) is expected
+    if tip and tip != commit:
+        lookup.assert_called_once_with(run, f"compare/{commit}...{tip}?per_page=1")
+    else:
+        lookup.assert_not_called()
+
+
+def test_a_scratch_run_that_commits_nothing_ends_with_exit_code_zero(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = make_run(tmp_path, profile="scratch", repo="")
+    monkeypatch.setattr(
+        host_publication, "origin_contains", Mock(side_effect=AssertionError)
+    )
+    assert host_publication.require_commit(run, preparation(run), 0) == 0
+    assert not run.files.path("head").exists()
+
+
+@pytest.mark.parametrize("landed", [True, False])
+def test_require_commit_checks_the_commit_the_run_pushed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, landed: bool
+) -> None:
+    run = make_run(tmp_path, expect_commit=True)
+    _, clone = repository(tmp_path / "repo")
+    git(clone, "switch", "-c", "agent/example")
+    base = git(clone, "rev-parse", "HEAD").strip()
+    run.files.write("base", base)
+    (clone / "tracked").write_text("build\n")
+    built = commit(clone, "build").strip()
+    run.files.write("head", built)
+    git(clone, "reset", "--hard", base)
+    (clone / "tracked").write_text("fix\n")
+    pushed = commit(clone, "fix").strip()
+    prepared = preparation(run)
+    prepared = dataclasses.replace(
+        prepared, paths=dataclasses.replace(prepared.paths, worktree=str(clone))
+    )
+
+    def contains(_run: state.Run, commit: str) -> bool:
+        return landed and commit == pushed
+
+    monkeypatch.setattr(host_publication, "origin_contains", contains)
+    monkeypatch.setattr(
+        host_publication, "require_pull_request", constant(0), raising=True
+    )
+
+    assert host_publication.require_commit(run, prepared, 0) == (0 if landed else 9)
+    assert run.files.path("head").read_text().strip() == (pushed if landed else built)
+
+
+@pytest.mark.parametrize("landed", [True, False, None])
+def test_require_commit_finds_the_pushed_tip_below_a_local_stack(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, landed: bool | None
+) -> None:
+    run = make_run(
+        tmp_path,
+        expect_commit=True,
+        start_ref="refs/heads/topic",
+        fetch_refs=["refs/heads/topic"],
+    )
+    _, clone = repository(tmp_path / "repo")
+    git(clone, "switch", "-c", "agent/example")
+    git(clone, "branch", "topic")
+    git(clone, "push", "origin", "topic")
+    prepared = preparation(run)
+    prepared = dataclasses.replace(
+        prepared, paths=dataclasses.replace(prepared.paths, worktree=str(clone))
+    )
+
+    def harness(*_args: object) -> int:
+        git(clone, "switch", "topic")
+        (clone / "tracked").write_text("fix\n")
+        commit(clone, "fix")
+        git(clone, "push", "origin", "topic")
+        git(clone, "switch", "-c", "stacked")
+        (clone / "tracked").write_text("stacked\n")
+        commit(clone, "stacked")
+        return 0
+
+    with ExitStack() as stack:
+        assert PUSH_RUN(run, prepared, stack, harness) == 0
+    pushed = git(clone, "rev-parse", "topic")
+    stacked = git(clone, "rev-parse", "stacked")
+    head = run.files.path("head")
+    assert head.read_text().strip() == stacked
+
+    def contains(_run: state.Run, tip: str) -> bool | None:
+        return landed if tip == pushed else False
+
+    lookup = Mock(side_effect=contains)
+    replay = Mock(return_value=None)
+    monkeypatch.setattr(host_publication, "origin_contains", lookup)
+    monkeypatch.setattr(host_publication, "require_pull_request", constant(0))
+    monkeypatch.setattr(host_republish, "republish", replay)
+
+    assert host_publication.require_commit(run, prepared, 0) == (0 if landed else 9)
+    assert head.read_text().strip() == (pushed if landed else stacked)
+    assert lookup.call_args_list == [call(run, stacked), call(run, pushed)]
+    assert replay.call_count == int(landed is False)
+    if landed is None:
+        assert "push failed: cannot verify topic on origin" in (
+            run.files.path("log").read_text().splitlines()
+        )
