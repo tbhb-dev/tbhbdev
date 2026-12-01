@@ -11,6 +11,10 @@ cli_py_test(
     name = "test_rescue_io",
     srcs = ["test_rescue_io.py"],
     imports = ["../.."],
+    path_tools = [
+        "@tbhb_rules_gitleaks//:gitleaks",
+        "@tbhb_rules_scc//:scc",
+    ],
     deps = [
         "//factory/cli/src/tbhbdev/agent:model",
         "//factory/cli/src/tbhbdev/agent:push",
