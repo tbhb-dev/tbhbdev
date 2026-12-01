@@ -10,17 +10,21 @@ An approval from a run that wrote a commit does not count.
 
 import re
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, TypedDict
+from typing import TYPE_CHECKING, TypedDict, cast
 
 from tbhbdev.identity.trailers import KEY_GEN
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Collection, Mapping, Sequence
+    from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
     from re import Pattern
 
 MIN_APPROVALS = 1
 
 HEAD_SHA = re.compile(r"[0-9a-f]{40}")
+
+# The lines that name the run that wrote or opened a pull request.
+AUTHOR_LINE = re.compile(r"^(?:Generated-by|Opened-by):[ \t]*LLM\b(.*)$", re.MULTILINE)
+CHECK_RUN_URL = re.compile(r"/job/(\d+)")
 
 
 class Review(TypedDict):
@@ -165,3 +169,43 @@ def evaluate(app: str, pull: Pull, attribution: Attribution) -> list[str]:
     reasons.extend(check_reasons(pull))
     reasons.extend(attribution_reasons)
     return reasons
+
+
+def approving_review(
+    app: str, head: str, reviews: Sequence[Review], attribution: Attribution
+) -> tuple[str, str | None]:
+    """The id and launch hash of the App's latest review at the head."""
+    review = next(
+        r
+        for r in reversed(reviews)
+        if r["login"].casefold() == app.casefold() and r["commit_id"] == head
+    )
+    attrs = review_attribution(review["body"], attribution)
+    return str(review["id"]), attribution.launch(attrs)
+
+
+def check_run_ids(rollup: Iterable[object]) -> list[int]:
+    """The check run ids the rollup's detail links name, in order."""
+    found = (
+        CHECK_RUN_URL.search(str(cast("dict[str, object]", entry).get("detailsUrl")))
+        for entry in rollup
+    )
+    return [int(match[1]) for match in found if match]
+
+
+def caller_refusal(
+    texts: Iterable[str], caller: Mapping[str, str], attribution: Attribution
+) -> str | None:
+    """Why the caller may not merge a pull request its own run wrote or opened.
+
+    ``texts`` are the commit messages and the body. The caller is known by its
+    launch hash, and its session hash when it has one.
+    """
+    if not caller.get("launch"):
+        return "can't establish the caller's identity"
+    for text in texts:
+        for line in AUTHOR_LINE.findall(text):
+            attrs = dict(attribution.attr_pattern.findall(line))
+            if any(attrs.get(key) == caller.get(key) for key in ("launch", "session")):
+                return "the caller's own run wrote this PR"
+    return None
