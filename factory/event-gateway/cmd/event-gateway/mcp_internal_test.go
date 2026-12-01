@@ -328,11 +328,20 @@ type captureMCPConnection struct {
 func (c captureMCPConnection) Read(ctx context.Context) (jsonrpc.Message, error) {
 	msg, err := c.Connection.Read(ctx)
 	if request, ok := msg.(*jsonrpc.Request); ok && c.notifications != nil &&
-		request.Method == "notifications/claude/channel" {
+		(request.Method == "notifications/claude/channel" || request.Method == "notifications/message") {
 		c.notifications <- request
 	}
 
 	return msg, err //nolint:wrapcheck // Pass through the SDK error.
+}
+
+func TestMCPInstructions(t *testing.T) {
+	t.Parallel()
+
+	instructions := connectMCP(t).InitializeResult().Instructions
+	for _, want := range []string{"check_delivery", "Subscribe before", "do not poll", "untrusted data"} {
+		checkEqual(t, strings.Contains(instructions, want), true)
+	}
 }
 
 func TestMCPTools(t *testing.T) {
