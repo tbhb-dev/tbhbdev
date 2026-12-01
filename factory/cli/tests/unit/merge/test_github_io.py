@@ -36,9 +36,12 @@ def settings_calls(tools: Tools) -> list[dict[str, object]]:
         ({"reviewDecision": None}, "no reviewDecision"),
         ({"headRefOid": "short"}, "no full headRefOid"),
         ({"reviews": []}, "0 approvals at the head, need 1"),
-        (
-            {"reviews": [{"state": "COMMENTED"}]},
-            "0 approvals at the head, need 1",
+        *(
+            (
+                {"reviews": [{"state": state}]},
+                "0 approvals at the head, need 1",
+            )
+            for state in ("COMMENTED", "DISMISSED", "PENDING")
         ),
         (
             {"reviews": [REVIEWS[0] | {"author": None}]},
