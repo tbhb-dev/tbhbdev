@@ -10,7 +10,7 @@ import pytest
 
 from tbhbdev import cue_runtime
 
-_REVIEW_CUE = Path(shutil.which("cue") or cue_runtime.binary_path())
+_REVIEW_CUE = Path(shutil.which("cue") or cue_runtime.resolve())
 
 
 @pytest.fixture
