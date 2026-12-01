@@ -18,7 +18,7 @@ from tbhbdev.guard import pre_push_guard as guard
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from tbhbdev.alpha.agent.run_host.state import Prepared, Run
+    from tbhbdev.agent.run_host.state import Prepared, Run
 
 NO_PUSH_MOVED = 12
 FAILURES = (OSError, ValueError, subprocess.SubprocessError, Invalid, GhAppError)

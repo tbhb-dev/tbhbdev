@@ -14,7 +14,7 @@ from tbhbdev.gh_app.runtime import GhAppError
 from tbhbdev.guard import pre_push_guard, secret_scan
 
 if TYPE_CHECKING:
-    from tbhbdev.alpha.agent.run_host.state import Prepared, Run
+    from tbhbdev.agent.run_host.state import Prepared, Run
 
 FAILURES = (OSError, ValueError, subprocess.SubprocessError)
 FINDING = 3

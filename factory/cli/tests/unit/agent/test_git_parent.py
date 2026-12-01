@@ -15,10 +15,10 @@ from agent_host_example import commit, git, local_mirror_fetches, make_run, repo
 
 from tbhbdev.agent.decisions import repo
 from tbhbdev.agent.run_host import command_line, environment
+from tbhbdev.agent.run_host.paths import planned_paths
 from tbhbdev.alpha.agent import host_tools, worktree_checkout
 from tbhbdev.alpha.agent.model import Harness, Os, RunPaths
-from tbhbdev.alpha.agent.run_host.paths import planned_paths
-lazy from tbhbdev.alpha.agent.run_host.state import Run
+lazy from tbhbdev.agent.run_host.state import Run
 
 
 def real_clone(

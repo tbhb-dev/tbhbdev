@@ -3,7 +3,7 @@ lazy from pathlib import Path
 
 import pytest
 
-from tbhbdev.loop_conform import command
+from tbhbdev.loop_conform import checks_source, command
 
 CATALOG: command.criteria.Catalog = {
     "criteria": [
@@ -82,8 +82,7 @@ def test_allow_skip_names_the_skipped_check(
     loop: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     stub(monkeypatch, K2=passes, K3=passes)
-    argv = ["loop", "conform", str(loop), "--allow-skip", "K4"]
-    assert command.main(argv) == 0
+    assert command.main(["loop", "conform", str(loop), "--allow-skip", "K4"]) == 0
     assert capsys.readouterr().out.splitlines()[-1] == "SUMMARY pass=2 fail=0 skip=1"
 
 
@@ -91,16 +90,14 @@ def test_allow_skip_of_another_check_does_not_excuse_the_skip(
     loop: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     stub(monkeypatch, K2=passes, K3=passes)
-    argv = ["loop", "conform", str(loop), "--allow-skip", "K2"]
-    assert command.main(argv) == 1
+    assert command.main(["loop", "conform", str(loop), "--allow-skip", "K2"]) == 1
 
 
 def test_allow_skip_does_not_excuse_a_failure(
     loop: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     stub(monkeypatch, K2=passes, K3=fails, K4=passes)
-    argv = ["loop", "conform", str(loop), "--allow-skip", "K3"]
-    assert command.main(argv) == 1
+    assert command.main(["loop", "conform", str(loop), "--allow-skip", "K3"]) == 1
 
 
 def test_should_check_is_not_run(loop: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -140,5 +137,33 @@ def test_usage_error_exits_64(
 
 
 def test_allow_skip_naming_no_must_check_exits_64(loop: Path) -> None:
-    argv = ["loop", "conform", str(loop), "--allow-skip", "K1"]
-    assert command.main(argv) == 64
+    assert command.main(["loop", "conform", str(loop), "--allow-skip", "K1"]) == 64
+
+
+def test_checks_registers_the_source_checks() -> None:
+    assert {"K10": checks_source.k10, "K18": checks_source.k18} == command.CHECKS
+
+
+def test_source_checks_run_end_to_end(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    catalog: command.criteria.Catalog = {
+        "criteria": [{"id": "A", "level": "MUST", "checks": ["K10", "K18"]}],
+        "checks": [
+            {"id": "K10", "criteria": ["A"], "input": "source"},
+            {"id": "K18", "criteria": ["A"], "input": "source"},
+        ],
+    }
+    monkeypatch.setattr(command.criteria, "load", lambda: catalog)
+    (tmp_path / "clean.py").write_text("VALUE = 1\n", "utf-8")
+    argv = ["loop", "conform", str(tmp_path)]
+    assert command.main(argv) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[0].startswith("K10 A PASS")
+    assert lines[1].startswith("K18 A PASS")
+    bad = 'import subprocess\nDATA = {"rc": 0}\nsubprocess.run(["true"])\n'
+    (tmp_path / "bad.py").write_text(bad, "utf-8")
+    assert command.main(argv) == 1
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[0].startswith("K10 A FAIL")
+    assert lines[1].startswith("K18 A FAIL")

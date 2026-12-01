@@ -25,7 +25,7 @@ from tbhbdev.pull_request.metadata import remote_head
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from tbhbdev.alpha.agent.run_host.state import Run
+    from tbhbdev.agent.run_host.state import Run
 
 SAVE = "rescue: save failed run work"
 # The save subject is not a Conventional Commit header, so it never becomes a title.
