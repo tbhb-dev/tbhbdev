@@ -8,7 +8,7 @@ load("@rules_go//go:def.bzl", "nogo")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
-load("@tbhb_rules//lint:defs.bzl", "actionlint_test", "gitleaks_history", "tree_check_test")
+load("@tbhb_rules//lint:defs.bzl", "actionlint_test", "gitleaks_history", "tree_check_test", "zizmor_test")
 
 exports_files([
     "AGENTS.md",
@@ -167,6 +167,18 @@ actionlint_test(
         ".github/workflows/**",
     ]),
     config = ".github/actionlint.yaml",
+)
+
+zizmor_test(
+    name = "zizmor_test",
+    srcs = glob([
+        ".github/actions/**",
+        ".github/workflows/**",
+    ]),
+    config = ".github/zizmor.yml",
+    # The pedantic persona the rule defaults to asks for job names, permission
+    # comments, and concurrency groups; those are style, not findings.
+    persona = "regular",
 )
 
 gitleaks_history(
