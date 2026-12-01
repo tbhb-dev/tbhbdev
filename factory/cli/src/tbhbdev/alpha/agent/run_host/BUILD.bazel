@@ -87,8 +87,8 @@ cli_py_library(
         ":bazel_shutdown",
         ":index",
         ":paths",
-        ":record_export",
-        ":run_usage",
+        "//factory/cli/src/tbhbdev/agent/run_host:record_export",
+        "//factory/cli/src/tbhbdev/agent/run_host:run_usage",
         "//factory/cli/src/tbhbdev/alpha/agent:model",
         "//factory/cli/src/tbhbdev/alpha/agent:process_group",
         "//factory/cli/src/tbhbdev/alpha/agent:rescue",
@@ -149,10 +149,10 @@ cli_py_library(
         ":environment",
         ":harness",
         ":preflight",
-        ":publication",
         ":state",
-        ":sweep_first",
         ":workspace",
+        "//factory/cli/src/tbhbdev/agent/run_host:publication",
+        "//factory/cli/src/tbhbdev/agent/run_host:sweep_first",
         "//factory/cli/src/tbhbdev/alpha/agent:admission",
         "//factory/cli/src/tbhbdev/alpha/agent:credentials",
         "//factory/cli/src/tbhbdev/alpha/agent:host_tools",
@@ -175,7 +175,7 @@ cli_py_library(
         ":command_line",
         ":environment",
         ":preflight",
-        ":telemetry",
+        "//factory/cli/src/tbhbdev/agent/run_host:telemetry",
         "//factory/cli/src/tbhbdev/alpha:run_stop_hook",
         "//factory/cli/src/tbhbdev/alpha/agent:app_server",
         "//factory/cli/src/tbhbdev/alpha/agent:bazel_servers",
@@ -247,26 +247,6 @@ cli_py_library(
 )
 
 cli_py_library(
-    name = "publication",
-    srcs = ["publication.py"],
-    imports = ["../../../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        ":publication_plan",
-        ":republish",
-        ":state",
-        "//factory/cli/src/tbhbdev:github_tls",
-        "//factory/cli/src/tbhbdev/alpha/agent:credentials",
-        "//factory/cli/src/tbhbdev/alpha/agent:push",
-        "//factory/cli/src/tbhbdev/alpha/agent:rescue",
-        "//factory/cli/src/tbhbdev/alpha/agent:review_post",
-        "//factory/cli/src/tbhbdev/alpha/agent/decisions:repo",
-        "//factory/cli/src/tbhbdev/pull_request:draft",
-        "@cli_pip//httpx2",
-    ],
-)
-
-cli_py_library(
     name = "state",
     srcs = ["state.py"],
     imports = ["../../../.."],
@@ -276,22 +256,6 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/alpha/agent:runfiles",
     ],
     visibility = ["//factory/cli:__subpackages__"],
-)
-
-cli_py_library(
-    name = "run_usage",
-    srcs = ["run_usage.py"],
-    imports = ["../../../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = ["//factory/cli/src/tbhbdev/alpha/agent:model"],
-)
-
-cli_py_library(
-    name = "telemetry",
-    srcs = ["telemetry.py"],
-    imports = ["../../../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = ["//factory/cli/src/tbhbdev/alpha/agent:model"],
 )
 
 cli_py_library(
@@ -305,7 +269,7 @@ cli_py_library(
         ":paths",
         ":preflight",
         ":state",
-        ":telemetry",
+        "//factory/cli/src/tbhbdev/agent/run_host:telemetry",
         "//factory/cli/src/tbhbdev/alpha/agent:credentials",
         "//factory/cli/src/tbhbdev/alpha/agent:model",
         "//factory/cli/src/tbhbdev/alpha/agent:push",
@@ -316,84 +280,5 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:repo",
         "//factory/cli/src/tbhbdev/install:hooks",
         "//factory/cli/src/tbhbdev/install:trust",
-    ],
-)
-
-cli_py_library(
-    name = "publication_plan",
-    srcs = ["publication_plan.py"],
-    imports = ["../../../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-)
-
-cli_py_library(
-    name = "sweep_first",
-    srcs = ["sweep_first.py"],
-    imports = ["../../../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        ":state",
-        "//factory/cli/src/tbhbdev/alpha/agent:sweep",
-    ],
-)
-
-cli_py_library(
-    name = "republish",
-    srcs = ["republish.py"],
-    imports = ["../../../.."],
-    pyi_deps = [":state"],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        ":publication_plan",
-        "//factory/cli/src/tbhbdev/alpha:pre_push_guard",
-        "//factory/cli/src/tbhbdev/alpha/agent:credentials",
-        "//factory/cli/src/tbhbdev/alpha/agent:host_tools",
-        "//factory/cli/src/tbhbdev/alpha/agent:model",
-        "//factory/cli/src/tbhbdev/alpha/agent:push",
-        "//factory/cli/src/tbhbdev/alpha/agent:rescue",
-        "//factory/cli/src/tbhbdev/alpha/agent/decisions:repo",
-        "//factory/cli/src/tbhbdev/gh_app:runtime",
-    ],
-)
-
-cli_py_library(
-    name = "draft_pr",
-    srcs = ["draft_pr.py"],
-    imports = ["../../../.."],
-    pyi_deps = [":state"],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        ":publication_plan",
-        "//factory/cli/src/tbhbdev:github_tls",
-        "//factory/cli/src/tbhbdev/alpha/agent:credentials",
-        "//factory/cli/src/tbhbdev/alpha/agent:host_tools",
-        "//factory/cli/src/tbhbdev/alpha/agent:push",
-        "//factory/cli/src/tbhbdev/alpha/agent:runfiles",
-        "//factory/cli/src/tbhbdev/alpha/agent/decisions:repo",
-        "//factory/cli/src/tbhbdev/alpha/agent/decisions:runfiles_names",
-        "//factory/cli/src/tbhbdev/guard:secret_scan",
-        "//factory/cli/src/tbhbdev/identity/commit:grammar",
-        "//factory/cli/src/tbhbdev/pull_request:attribution",
-        "//factory/cli/src/tbhbdev/pull_request:body",
-        "//factory/cli/src/tbhbdev/pull_request:description",
-        "//factory/cli/src/tbhbdev/pull_request:draft",
-        "//factory/cli/src/tbhbdev/pull_request:metadata",
-        "//factory/cli/src/tbhbdev/pull_request:opened",
-        "//factory/cli/src/tbhbdev/pull_request:publish",
-        "//factory/cli/src/tbhbdev/pull_request:size_gate",
-        "//factory/cli/src/tbhbdev/pull_request:sizing",
-        "@cli_pip//httpx2",
-    ],
-)
-
-cli_py_library(
-    name = "record_export",
-    srcs = ["record_export.py"],
-    imports = ["../../../.."],
-    pyi_deps = [":state"],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        "//factory/cli/src/tbhbdev/alpha/agent:runfiles",
-        "@cli_pip//httpx2",
     ],
 )

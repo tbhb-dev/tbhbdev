@@ -7,6 +7,7 @@ load("//factory/cli/tests:pytest.bzl", "cli_py_test")
 # gazelle:resolve py agent_example //factory/cli/tests:agent_example
 # gazelle:resolve py agent_host_example //factory/cli/tests:agent_host_example
 # gazelle:resolve py fake_tool //factory/cli/tests:fake_tool
+# gazelle:resolve py host_launch_fixtures //factory/cli/tests:host_launch_fixtures
 # gazelle:resolve py run_host_fixtures //factory/cli/tests:run_host_fixtures
 # gazelle:resolve py runfile_fixtures //factory/cli/tests:runfile_fixtures
 
@@ -25,21 +26,7 @@ cli_py_library(
     srcs = ["conftest.py"],
     imports = ["../../../.."],
     visibility = ["//factory/cli/tests:__subpackages__"],
-    deps = [
-        "//factory/cli/src/tbhbdev:secrets",
-        "//factory/cli/src/tbhbdev/alpha/agent:admission",
-        "//factory/cli/src/tbhbdev/alpha/agent:bazel_servers",
-        "//factory/cli/src/tbhbdev/alpha/agent:credentials",
-        "//factory/cli/src/tbhbdev/alpha/agent:host_tools",
-        "//factory/cli/src/tbhbdev/alpha/agent:push",
-        "//factory/cli/src/tbhbdev/alpha/agent:runfiles",
-        "//factory/cli/src/tbhbdev/alpha/agent/run_host:sweep_first",
-        "//factory/cli/tests:agent_host_example",
-        "//factory/cli/tests:run_host_fixtures",
-        "//factory/cli/tests:runfile_fixtures",
-        "//factory/cli/tests:test_alpha_agent_credentials_support",
-        "@cli_pip//pytest",
-    ],
+    deps = ["//factory/cli/tests:host_launch_fixtures"],
 )
 
 cli_py_test(
@@ -104,6 +91,7 @@ cli_py_test(
     imports = ["../../../.."],
     deps = [
         ":conftest",
+        "//factory/cli/src/tbhbdev/agent/run_host:publication",
         "//factory/cli/src/tbhbdev/alpha/agent:credentials",
         "//factory/cli/src/tbhbdev/alpha/agent:model",
         "//factory/cli/src/tbhbdev/alpha/agent:process_group",
@@ -116,7 +104,6 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/alpha/agent/run_host:execution",
         "//factory/cli/src/tbhbdev/alpha/agent/run_host:harness",
         "//factory/cli/src/tbhbdev/alpha/agent/run_host:preflight",
-        "//factory/cli/src/tbhbdev/alpha/agent/run_host:publication",
         "//factory/cli/src/tbhbdev/alpha/agent/run_host:state",
         "//factory/cli/tests:agent_host_example",
         "//factory/cli/tests:conftest",
@@ -272,61 +259,6 @@ cli_py_test(
 )
 
 cli_py_test(
-    name = "test_publication_io",
-    srcs = ["test_publication_io.py"],
-    imports = ["../../../.."],
-    deps = [
-        ":conftest",
-        "//factory/cli/src/tbhbdev/alpha/agent:credentials",
-        "//factory/cli/src/tbhbdev/alpha/agent:model",
-        "//factory/cli/src/tbhbdev/alpha/agent:process_group",
-        "//factory/cli/src/tbhbdev/alpha/agent:push",
-        "//factory/cli/src/tbhbdev/alpha/agent:review_post",
-        "//factory/cli/src/tbhbdev/alpha/agent:runfiles",
-        "//factory/cli/src/tbhbdev/alpha/agent/run_host:execution",
-        "//factory/cli/src/tbhbdev/alpha/agent/run_host:harness",
-        "//factory/cli/src/tbhbdev/alpha/agent/run_host:preflight",
-        "//factory/cli/src/tbhbdev/alpha/agent/run_host:publication",
-        "//factory/cli/src/tbhbdev/alpha/agent/run_host:republish",
-        "//factory/cli/src/tbhbdev/alpha/agent/run_host:state",
-        "//factory/cli/src/tbhbdev/pull_request:draft",
-        "//factory/cli/tests:agent_host_example",
-        "//factory/cli/tests:conftest",
-        "//factory/cli/tests:run_host_fixtures",
-        "//factory/cli/tests/integration/alpha/agent:conftest",
-        "@cli_pip//httpx2",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_republish_io",
-    srcs = ["test_republish_io.py"],
-    imports = ["../../../.."],
-    path_tools = ["@tbhb_rules_gitleaks//:gitleaks"],
-    pyi_deps = ["//factory/cli/src/tbhbdev/alpha/agent/run_host:state"],
-    deps = [
-        ":conftest",
-        "//factory/cli/src/tbhbdev/alpha:pre_push_guard",
-        "//factory/cli/src/tbhbdev/alpha/agent:credentials",
-        "//factory/cli/src/tbhbdev/alpha/agent:host_tools",
-        "//factory/cli/src/tbhbdev/alpha/agent:process_group",
-        "//factory/cli/src/tbhbdev/alpha/agent:push",
-        "//factory/cli/src/tbhbdev/alpha/agent:rescue",
-        "//factory/cli/src/tbhbdev/alpha/agent/run_host:execution",
-        "//factory/cli/src/tbhbdev/alpha/agent/run_host:harness",
-        "//factory/cli/src/tbhbdev/alpha/agent/run_host:preflight",
-        "//factory/cli/src/tbhbdev/alpha/agent/run_host:publication",
-        "//factory/cli/tests:agent_host_example",
-        "//factory/cli/tests:conftest",
-        "//factory/cli/tests:fake_tool",
-        "//factory/cli/tests:run_host_fixtures",
-        "//factory/cli/tests/integration/alpha/agent:conftest",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
     name = "test_workspace_io",
     srcs = ["test_workspace_io.py"],
     imports = ["../../../.."],
@@ -406,26 +338,6 @@ cli_py_test(
         "//factory/cli/tests:agent_host_example",
         "//factory/cli/tests:agent_live_evidence",
         "//factory/cli/tests:conftest",
-        "//factory/cli/tests/integration/alpha/agent:conftest",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_sweep_first_io",
-    srcs = ["test_sweep_first_io.py"],
-    imports = ["../../../.."],
-    deps = [
-        ":conftest",
-        "//factory/cli/src/tbhbdev/alpha/agent:admission",
-        "//factory/cli/src/tbhbdev/alpha/agent:process_group",
-        "//factory/cli/src/tbhbdev/alpha/agent:sweep",
-        "//factory/cli/src/tbhbdev/alpha/agent/run_host:execution",
-        "//factory/cli/src/tbhbdev/alpha/agent/run_host:state",
-        "//factory/cli/src/tbhbdev/alpha/agent/run_host:sweep_first",
-        "//factory/cli/tests:agent_host_example",
-        "//factory/cli/tests:conftest",
-        "//factory/cli/tests:run_host_fixtures",
         "//factory/cli/tests/integration/alpha/agent:conftest",
         "@cli_pip//pytest",
     ],

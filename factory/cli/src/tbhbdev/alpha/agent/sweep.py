@@ -15,10 +15,11 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from tbhbdev import userconfig
+from tbhbdev.agent.run_host import record_export
 from tbhbdev.alpha.agent import bazel_servers, process_group, push, runfiles, settings
 from tbhbdev.alpha.agent.decisions import run_state, runfiles_names
 from tbhbdev.alpha.agent.model import DEFAULT_BAZEL_BASE_MIN_AGE_DAYS, NAME, Invalid
-from tbhbdev.alpha.agent.run_host import bazel_cache, record_export
+from tbhbdev.alpha.agent.run_host import bazel_cache as cache
 from tbhbdev.alpha.agent.worktree_git import GIT_OVERRIDES
 
 if TYPE_CHECKING:
@@ -187,7 +188,7 @@ class _Sweeper:
         return False
 
     def _bases(self, wts: list[Path], skip: set[Path]) -> dict[Path, Path]:
-        all_b = (b for w in wts for b in bazel_cache.bazel_bases(self.home, str(w)))
+        all_b = (b for w in wts for b in cache.bazel_bases(self.home, str(w)))
         return {r: b for b in all_b if (r := b.resolve()) not in skip}
 
     def _stop_ended(
@@ -205,7 +206,7 @@ class _Sweeper:
     def sweep_bazel(self) -> None:
         sv, commands = bazel_servers.running()
         self.srvs = sv
-        outputs = bazel_cache.output_bases(self.home)
+        outputs = cache.output_bases(self.home)
         lw = [w.resolve() for w in self.live if w]
         # A run records its worktree before starting the shims. Check again
         # after listing bases so a run registered during the scan is protected.
@@ -221,11 +222,11 @@ class _Sweeper:
         cands = self._bases(ew, prot)
         stopped = self._stop_ended(cands, ew, prot)
         self._remove_bases(cands, stopped)
-        ctx = bazel_cache.IdleContext(
+        ctx = cache.IdleContext(
             self.home, self.srvs, commands, self.min_age_days, self.dry_run,
             self._say, self._err,
         )  # fmt: skip
-        self.outputs += bazel_cache.prune_idle_bases(outputs, prot, set(cands), ctx)
+        self.outputs += cache.prune_idle_bases(outputs, prot, set(cands), ctx)
 
     def _remove_bases(self, cands: dict[Path, Path], stopped: set[Path]) -> None:
         for res, base in sorted(cands.items()):
@@ -233,11 +234,11 @@ class _Sweeper:
                 continue
             try:
                 if self.dry_run:
-                    live = res not in stopped and bazel_cache.server_alive(base)
-                    st = bazel_cache.owned_base(self.home, base)
-                    ok = not live and st is not None and bazel_cache.old_enough(st)
+                    live = res not in stopped and cache.server_alive(base)
+                    st = cache.owned_base(self.home, base)
+                    ok = not live and st is not None and cache.old_enough(st)
                 else:
-                    ok = bazel_cache.remove_unused_base(self.home, base)
+                    ok = cache.remove_unused_base(self.home, base)
                 if ok:
                     self._say("remove bazel output", str(base))
                     self.outputs += 1
@@ -306,7 +307,7 @@ def _eligible_anchor(
     if not ok or _overlaps_any(wt, live):
         return None
     anchor = _checkout_anchor(home, runs, wt)
-    if anchor is None or (opened := bazel_cache.open_owned_dir(anchor, wt)) is None:
+    if anchor is None or (opened := cache.open_owned_dir(anchor, wt)) is None:
         return None
     os.close(opened[0])
     return anchor
@@ -318,7 +319,7 @@ def _mirror_contains(anchor: Path, runs_dir: Path, wt: Path, head: str) -> bool:
         return False
     mirrors = runs_dir.parent / "agent-mirrors"
     mirror = mirrors / p[1].lower() / p[2] / f"{p[3]}.git"
-    if (opened := bazel_cache.open_owned_dir(mirrors, mirror)) is None:
+    if (opened := cache.open_owned_dir(mirrors, mirror)) is None:
         return False
     os.close(opened[0])
     q = ("for-each-ref", "--contains", head, "--count=1", "--format=%(refname)")
@@ -357,7 +358,7 @@ def _checkout_state(wt: Path, anchor: Path, runs_dir: Path, name: str) -> str:
 def _remove_run_records(runs_dir: Path, name: str) -> None:
     if _lstat_ok(runs_dir / f"{name}{runfiles_names.KEEP}") is not None:
         return
-    bazel_cache.remove_owned_dir(runs_dir, runs_dir / name)
+    cache.remove_owned_dir(runs_dir, runs_dir / name)
     with suppress(OSError):
         fd = os.open(runs_dir, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
         try:
@@ -365,9 +366,7 @@ def _remove_run_records(runs_dir: Path, name: str) -> None:
                 entry = f"{name}{suffix}"
                 with suppress(OSError):
                     if suffix == runfiles_names.CLI:
-                        bazel_cache.remove_owned_dir(
-                            runs_dir.parent.parent, runs_dir / entry
-                        )
+                        cache.remove_owned_dir(runs_dir.parent.parent, runs_dir / entry)
                         continue
                     st = os.stat(entry, dir_fd=fd, follow_symlinks=False)
                     if stat.S_ISREG(st.st_mode) and st.st_uid == os.getuid():
@@ -381,7 +380,7 @@ def _remove_checkout(anchor: Path, wt: Path, runs_dir: Path, name: str) -> bool:
     if (dot := wt / ".git").is_file() and not dot.is_symlink():
         with suppress(subprocess.SubprocessError, OSError):
             common = Path(_git(wt, *_COMMON))
-    if not bazel_cache.remove_owned_dir(anchor, wt):
+    if not cache.remove_owned_dir(anchor, wt):
         return False
     if common is not None:
         with suppress(subprocess.SubprocessError, OSError):
