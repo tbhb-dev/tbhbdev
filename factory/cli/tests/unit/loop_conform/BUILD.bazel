@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("//factory/cli/tests:pytest.bzl", "cli_py_test")
+
+package(default_testonly = True)
+
+filegroup(
+    name = "package_files",
+    testonly = False,
+    srcs = glob(["*.py"]),
+    visibility = ["//factory/cli/tests:__pkg__"],
+)
+
+cli_py_test(
+    name = "test_criteria",
+    srcs = ["test_criteria.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/loop_conform:criteria",
+        "//factory/cli/tests:conftest",
+    ],
+)
+
+cli_py_test(
+    name = "test_criteria_schema_io",
+    srcs = ["test_criteria_schema_io.py"],
+    data = ["//factory/cli/src/tbhbdev:schemas/loop_criteria.cue"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/loop_conform:criteria",
+        "//factory/cli/tests:conftest",
+    ],
+)
