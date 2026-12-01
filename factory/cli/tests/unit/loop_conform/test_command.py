@@ -82,8 +82,7 @@ def test_allow_skip_names_the_skipped_check(
     loop: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     stub(monkeypatch, K2=passes, K3=passes)
-    argv = ["loop", "conform", str(loop), "--allow-skip", "K4"]
-    assert command.main(argv) == 0
+    assert command.main(["loop", "conform", str(loop), "--allow-skip", "K4"]) == 0
     assert capsys.readouterr().out.splitlines()[-1] == "SUMMARY pass=2 fail=0 skip=1"
 
 
@@ -91,16 +90,14 @@ def test_allow_skip_of_another_check_does_not_excuse_the_skip(
     loop: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     stub(monkeypatch, K2=passes, K3=passes)
-    argv = ["loop", "conform", str(loop), "--allow-skip", "K2"]
-    assert command.main(argv) == 1
+    assert command.main(["loop", "conform", str(loop), "--allow-skip", "K2"]) == 1
 
 
 def test_allow_skip_does_not_excuse_a_failure(
     loop: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     stub(monkeypatch, K2=passes, K3=fails, K4=passes)
-    argv = ["loop", "conform", str(loop), "--allow-skip", "K3"]
-    assert command.main(argv) == 1
+    assert command.main(["loop", "conform", str(loop), "--allow-skip", "K3"]) == 1
 
 
 def test_should_check_is_not_run(loop: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -140,14 +137,11 @@ def test_usage_error_exits_64(
 
 
 def test_allow_skip_naming_no_must_check_exits_64(loop: Path) -> None:
-    argv = ["loop", "conform", str(loop), "--allow-skip", "K1"]
-    assert command.main(argv) == 64
+    assert command.main(["loop", "conform", str(loop), "--allow-skip", "K1"]) == 64
 
 
 def test_checks_registers_the_source_checks() -> None:
-    assert set(command.CHECKS) == {"K10", "K18"}
-    assert command.CHECKS["K10"] is checks_source.k10
-    assert command.CHECKS["K18"] is checks_source.k18
+    assert {"K10": checks_source.k10, "K18": checks_source.k18} == command.CHECKS
 
 
 def test_source_checks_run_end_to_end(

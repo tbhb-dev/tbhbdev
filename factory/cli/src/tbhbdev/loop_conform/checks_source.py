@@ -52,15 +52,13 @@ def subprocess_names(tree: ast.AST) -> tuple[set[str], dict[str, str]]:
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             modules.update(
-                alias.asname or alias.name
-                for alias in node.names
-                if alias.name == "subprocess"
+                a.asname or a.name for a in node.names if a.name == "subprocess"
             )
         elif isinstance(node, ast.ImportFrom) and node.module == "subprocess":
             functions.update(
-                (alias.asname or alias.name, alias.name)
-                for alias in node.names
-                if alias.name in TIMEOUT_FUNCTIONS
+                (a.asname or a.name, a.name)
+                for a in node.names
+                if a.name in TIMEOUT_FUNCTIONS
             )
     return modules, functions
 
