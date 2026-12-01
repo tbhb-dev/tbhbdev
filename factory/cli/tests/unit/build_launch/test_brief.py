@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from tbhbdev.alpha.agent.driver.decisions import prompt
+from tbhbdev.agent.driver.decisions import prompt
 from tbhbdev.build_launch import brief
 from tbhbdev.build_launch.brief import main
 

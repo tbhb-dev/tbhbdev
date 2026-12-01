@@ -9,13 +9,12 @@ modules use the standard library only, so a controller can load them with
 """
 
 import hashlib
+import os
 from pathlib import Path
 
 import yaml
 
-_ROOT = Path(__file__).parents[1]
-_MODEL = _ROOT / "model"
-_OUT = _ROOT / "python/tbhb_semconv"
+_PACKAGE = "lib/semconv"
 _HEADER = (
     "# SPDX-License-Identifier: Apache-2.0\n"
     "# Copyright Tony Burns\n"
@@ -27,19 +26,31 @@ _HEADER = (
 )
 
 
+def _root() -> Path:
+    """Return the semconv package: the source tree under `bazel run`, else this one."""
+    workspace = os.environ.get("BUILD_WORKSPACE_DIRECTORY")
+    if workspace:
+        return Path(workspace) / _PACKAGE
+    return Path(__file__).parents[1]
+
+
+def _model() -> Path:
+    return _root() / "model"
+
+
 def _load(path: Path) -> dict:
     return yaml.safe_load(path.read_text())
 
 
 def _live() -> list[dict]:
-    paths = sorted((_MODEL / "tbhb/attributes").glob("*.yaml"))
+    paths = sorted((_model() / "tbhb/attributes").glob("*.yaml"))
     return [a for p in paths for a in _load(p)["attributes"]]
 
 
 def _imported() -> list[str]:
     return [
         r["ref"]
-        for r in _load(_MODEL / "imports.yaml")["attribute_groups"][0]["attributes"]
+        for r in _load(_model() / "imports.yaml")["attribute_groups"][0]["attributes"]
     ]
 
 
@@ -64,8 +75,9 @@ def _frozenset(name: str, items: list[str]) -> str:
 def schema_version() -> str:
     """Return the first 12 hex digits of the digest of the model files."""
     digest = hashlib.sha256()
-    for path in sorted(_MODEL.rglob("*.yaml")):
-        digest.update(path.relative_to(_MODEL).as_posix().encode() + b"\0")
+    model = _model()
+    for path in sorted(model.rglob("*.yaml")):
+        digest.update(path.relative_to(model).as_posix().encode() + b"\0")
         digest.update(path.read_bytes() + b"\0")
     return digest.hexdigest()[:12]
 
@@ -155,8 +167,9 @@ def render() -> dict[str, str]:
 
 def main() -> None:
     """Write the five modules."""
+    out = _root() / "python/tbhb_semconv"
     for name, text in render().items():
-        (_OUT / name).write_text(text)
+        (out / name).write_text(text)
 
 
 if __name__ == "__main__":

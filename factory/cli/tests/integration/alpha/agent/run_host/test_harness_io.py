@@ -27,7 +27,7 @@ from run_host_fixtures import (
     shipped_bundle,
 )
 
-from tbhbdev.alpha import run_stop_hook
+from tbhbdev.agent import run_stop_hook
 from tbhbdev.alpha.agent import (
     bazel_servers,
     credentials,
