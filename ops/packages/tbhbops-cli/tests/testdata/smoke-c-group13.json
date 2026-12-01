@@ -122,7 +122,7 @@
   "writes": {
     "/output/email-disabled/release/compose.yaml": [
       384,
-      "5119601f3347add18e188aba785292091d51ce2b2ab5386e1c9c71c4c9aeb49c"
+      "0ce66dac14f8d124b89ad3cb0a48e5fc5199535a930860c6c3200e636c9f1ca9"
     ],
     "/output/email-disabled/release/compose.tools.yaml": [
       384,
@@ -142,7 +142,7 @@
     ],
     "/output/email-disabled/release/MANIFEST.sha256": [
       384,
-      "6a40e18a0e44cf0b6b6222baf99e58fe11e3287c307bca9763818078296d7d17"
+      "59016553fe53baee7843fbe9f222ff922250103e31a8095b30844dccafffece9"
     ],
     "/output/email-disabled.log": [
       384,
