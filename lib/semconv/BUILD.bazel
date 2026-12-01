@@ -47,10 +47,13 @@ py_binary(
 py_test(
     name = "test_drift",
     srcs = ["tests/test_drift.py"],
-    data = glob([
-        "model/**/*.yaml",
-        "python/tbhb_semconv/*.py",
-    ]),
+    data = glob(
+        [
+            "model/**/*.yaml",
+            "python/tbhb_semconv/*.py",
+        ],
+        exclude = ["python/tbhb_semconv/emit.py"],
+    ),
     legacy_create_init = False,
     deps = [":generate_lib"],
 )
@@ -66,6 +69,7 @@ py_test(
 py_test(
     name = "test_emit",
     srcs = ["tests/test_emit.py"],
+    data = ["model/tbhb/attributes/fault.yaml"],
     legacy_create_init = False,
     deps = [":tbhb_semconv"],
 )
