@@ -96,6 +96,7 @@ runs:
           - MODULE.bazel
           - MODULE.bazel.lock
           - pins/*.bzl
+          - uv.lock
         cache-save: ${{ inputs.cache-save }}
 
     - name: Wait before retrying the Bazel setup
@@ -119,6 +120,7 @@ runs:
           - MODULE.bazel
           - MODULE.bazel.lock
           - pins/*.bzl
+          - uv.lock
         cache-save: ${{ inputs.cache-save }}
 
     - name: Wait before the last Bazel setup attempt
@@ -140,6 +142,7 @@ runs:
           - MODULE.bazel
           - MODULE.bazel.lock
           - pins/*.bzl
+          - uv.lock
         cache-save: ${{ inputs.cache-save }}
 
     # setup-bazel installs the pinned bazelisk under the name `bazel`, so a
