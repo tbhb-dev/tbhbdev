@@ -99,7 +99,7 @@ def govulncheck(name, srcs, go_mod, go_sum = None, proxy = None, data = [], **kw
         **kwargs
     )
 
-def govulncheck_test(name, srcs, go_mod, go_sum = None, proxy = None, data = [], tags = [], **kwargs):
+def govulncheck_test(name, srcs, go_mod, go_sum = None, proxy = None, data = [], tags = [], cacheable = False, **kwargs):
     """Fails when the code of a Go module can reach a known vulnerability.
 
     govulncheck loads the module's packages in source mode, against its
@@ -132,6 +132,11 @@ def govulncheck_test(name, srcs, go_mod, go_sum = None, proxy = None, data = [],
     part of `//...`): run it explicitly, on a schedule or in CI with
     `bazel test //path:name`, or use the `govulncheck` rule for `bazel run`.
 
+    With `cacheable = True` the test drops `external` and `manual`: it is part
+    of `//...`, a change to its inputs selects it, and Bazel reuses its result
+    until they change. A new advisory then does not fail it until an input
+    changes, so a scheduled run must scan for advisories on its own.
+
     SARIF: the test also writes the scan as SARIF 2.1.0 to
     `govulncheck.sarif` in `$TEST_UNDECLARED_OUTPUTS_DIR`, whether or not the
     scan found anything. Bazel puts it at
@@ -158,6 +163,8 @@ def govulncheck_test(name, srcs, go_mod, go_sum = None, proxy = None, data = [],
         data: Other files the packages read (embedded files), in the module
             directory.
         tags: More tags.
+        cacheable: Drop the `external` and `manual` tags, so the result is
+            cached and a pull request's affected-target run selects the test.
         **kwargs: Passed to the test rule.
     """
     _govulncheck_test(
@@ -167,6 +174,6 @@ def govulncheck_test(name, srcs, go_mod, go_sum = None, proxy = None, data = [],
         go_sum = go_sum,
         proxy = proxy,
         data = data,
-        tags = ["requires-network", "external", "manual"] + tags,
+        tags = (["requires-network"] if cacheable else ["requires-network", "external", "manual"]) + tags,
         **kwargs
     )

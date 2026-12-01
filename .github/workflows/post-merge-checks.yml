@@ -33,8 +33,6 @@ jobs:
     timeout-minutes: 30
     environment: ${{ github.event_name == 'push' && 'cache' || '' }}
     outputs:
-      agent_capacity: ${{ steps.selection.outputs.agent_capacity }}
-      event_gateway: ${{ steps.selection.outputs.event_gateway }}
       cli: ${{ steps.selection.outputs.cli }}
     steps:
       - name: Checkout
@@ -76,7 +74,6 @@ jobs:
 
           base=$(git merge-base -- "${BASE_SHA:-HEAD^}" "$HEAD_SHA")
           changed_paths=$(git diff --name-only --no-renames "$base" "$HEAD_SHA")
-          go_files=$(grep -Ec '(^|/)go\.(mod|sum|work|work\.sum)$' <<<"$changed_paths" || true)
           affects_shared_paths() {
             local path
             while IFS= read -r path; do
@@ -105,13 +102,6 @@ jobs:
             fi
             [[ $FALLBACK == true ]] || grep -Eq "^//factory/$1[/:]" "$SORTED_TARGETS"
           }
-          for name in agent-capacity event-gateway; do
-            if [[ $go_files != 0 ]] || affects "$name"; then
-              echo "${name//-/_}=true" >>"$GITHUB_OUTPUT"
-            else
-              echo "${name//-/_}=false" >>"$GITHUB_OUTPUT"
-            fi
-          done
           if affects cli; then
             echo "cli=true" >>"$GITHUB_OUTPUT"
           else
@@ -146,122 +136,3 @@ jobs:
 
       - name: Combine coverage from the CLI tests
         run: bazelisk run --config=ci //factory/cli:coverage
-
-  github-metrics-govulncheck:
-    name: github-metrics govulncheck
-    runs-on: ubuntu-26.04
-    timeout-minutes: 10
-    # Same cache environment as bazel: a push to main writes the remote
-    # cache with the main token.
-    environment: ${{ github.event_name == 'push' && 'cache' || '' }}
-    steps:
-      - name: Harden the runner
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c  # v2.23.0
-        with:
-          egress-policy: audit
-
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Set up Bazel
-        uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
-        with:
-          bazelisk-version: 1.30.0
-          bazelisk-cache: true
-
-      - name: Use the remote cache
-        uses: tbhb-dev/bazel-r2-cache/.github/actions/remote-cache@bdd7e71f0281998f10a52f253bcf4b9ec81396e8  # main
-        with:
-          main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
-          pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
-
-      - name: Scan github-metrics for Go vulnerabilities
-        run: |
-          bazel test --config=ci //factory/github-metrics:govulncheck_test
-
-  agent-capacity:
-    name: agent-capacity image and vulnerability scans
-    needs: affected-targets
-    if: needs.affected-targets.outputs.agent_capacity == 'true'
-    runs-on: ubuntu-26.04
-    timeout-minutes: 30
-    permissions:
-      contents: read
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Set up Bazel for CI
-        uses: ./.github/actions/setup-bazel-ci
-        with:
-          disk-cache: ${{ github.workflow }}-${{ github.job }}-ubuntu-26.04
-          cache-save: ${{ github.event_name == 'push' }}
-          targets: >-
-            //factory/agent-capacity/container:image_multiarch
-            //factory/agent-capacity/container:image_config_test
-            //factory/agent-capacity:govulncheck
-            @rules_go//go
-
-      - name: Build and test the Linux images
-        run: >-
-          bazel test --config=ci -c opt
-          //factory/agent-capacity/container:image_multiarch
-          //factory/agent-capacity/container:image_config_test
-
-      - name: Scan for reachable Go vulnerabilities
-        run: bazel run --config=ci //factory/agent-capacity:govulncheck -- --sarif="$RUNNER_TEMP/agent-capacity.sarif"
-
-      - name: Retain the Go vulnerability scan
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
-        with:
-          name: agent-capacity-govulncheck
-          path: ${{ runner.temp }}/agent-capacity.sarif
-          if-no-files-found: ignore
-
-  event-gateway:
-    name: event-gateway image and vulnerability scans
-    needs: affected-targets
-    if: needs.affected-targets.outputs.event_gateway == 'true'
-    runs-on: ubuntu-26.04
-    timeout-minutes: 30
-    permissions:
-      contents: read
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Set up Bazel for CI
-        uses: ./.github/actions/setup-bazel-ci
-        with:
-          disk-cache: ${{ github.workflow }}-${{ github.job }}-ubuntu-26.04
-          cache-save: ${{ github.event_name == 'push' }}
-          targets: >-
-            //factory/event-gateway/container:image_multiarch
-            //factory/event-gateway/container:image_config_test
-            //factory/event-gateway:govulncheck
-
-      - name: Build and test the Linux images
-        run: >-
-          bazelisk test --config=ci -c opt
-          //factory/event-gateway/container:image_multiarch
-          //factory/event-gateway/container:image_config_test
-
-      - name: Scan for reachable Go vulnerabilities
-        run: >-
-          bazelisk run --config=ci //factory/event-gateway:govulncheck
-          -- --sarif="$RUNNER_TEMP/event-gateway.sarif"
-
-      - name: Retain the Go vulnerability scan
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
-        with:
-          name: event-gateway-govulncheck
-          path: ${{ runner.temp }}/event-gateway.sarif
-          if-no-files-found: ignore
