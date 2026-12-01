@@ -31,11 +31,16 @@ def find(start: Path, env: Mapping[str, str] | None = None) -> Path:
     start = start.resolve()
     anchor = start.parent if start.is_file() else start
     root = next(
-        (directory for directory in (anchor, *anchor.parents)
-         if (directory / "ops" / "ansible" / "ansible.cfg").is_file()),
+        (
+            directory
+            for directory in (anchor, *anchor.parents)
+            if (directory / "ops" / "ansible" / "ansible.cfg").is_file()
+        ),
         anchor,
     )
-    companion = Path(environ.get("TBHB_PRIVATE_ROOT", "../tbhbdev-private")).expanduser()
+    companion = Path(
+        environ.get("TBHB_PRIVATE_ROOT", "../tbhbdev-private")
+    ).expanduser()
     directory = (root / companion / "ops" / "ansible" / "inventory").resolve()
     if (directory / "hosts.yml").is_file():
         return directory

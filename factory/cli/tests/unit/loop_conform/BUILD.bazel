@@ -13,6 +13,17 @@ filegroup(
 )
 
 cli_py_test(
+    name = "test_command",
+    srcs = ["test_command.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/loop_conform:command",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
     name = "test_criteria",
     srcs = ["test_criteria.py"],
     imports = ["../.."],

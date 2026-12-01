@@ -23,6 +23,9 @@ if TYPE_CHECKING:
 
 INDEX = "index.jsonl"
 INDEX_LOCK = "index.lock"
+# Layout version of an index row: bump it when a field is renamed or removed,
+# so readers outside the repo can tell which field names a row uses.
+INDEX_VERSION = 1
 _RUN_LOG_MODE = 0o640
 _RUN_DIR_ACL_MODE = 0o750
 

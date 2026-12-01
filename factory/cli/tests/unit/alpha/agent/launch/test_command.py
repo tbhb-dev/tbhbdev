@@ -105,6 +105,18 @@ def test_host_name_in_run_name_refuses_before_saving_or_shipping(
     assert not metadata.metadata_path(name).exists()
 
 
+def test_host_name_in_start_ref_refuses_before_saving_or_shipping(
+    brief: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(socket, "gethostname", lambda: "examplehost01.example.test")
+    monkeypatch.setattr(ship, "send", forbid)
+    monkeypatch.setattr(transport, "call", forbid)
+    argv = launch_argv(brief, "--start-ref", "refs/heads/agent/topic-EXAMPLEHOST01")
+    with pytest.raises(Invalid, match="start ref contains a host name"):
+        command.main(argv, PROG)
+    assert not metadata.metadata_path("sample").exists()
+
+
 @pytest.mark.parametrize(
     "error",
     [Invalid("bad commit"), OSError("unreadable"), pkg.PackageNotFoundError("tbhbdev")],
