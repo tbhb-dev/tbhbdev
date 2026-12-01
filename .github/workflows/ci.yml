@@ -400,7 +400,30 @@ jobs:
         with:
           persist-credentials: false
 
+      # A failed checksum can leave the bad download behind, and a plain retry
+      # reuses it. The retry removes the downloads folder of each tool that is
+      # still missing, and nothing else. `locked = true` and the checksum
+      # check in mise.toml stay on for both attempts.
       - name: Set up the prose tools
+        id: mise_prose_1
+        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78  # v5.3.0
+        continue-on-error: true
+        with:
+          version: 2026.11.13
+          cache_save: false
+
+      - name: Clear the failed mise downloads
+        if: steps.mise_prose_1.outcome == 'failure'
+        shell: bash
+        run: |
+          downloads="${MISE_DATA_DIR:-$HOME/.local/share/mise}/downloads"
+          mise ls --missing --json | jq -r 'keys[]' | tr ':/' '--' |
+            while IFS= read -r tool; do
+              rm -rf -- "${downloads:?}/${tool:?}"
+            done
+
+      - name: Set up the prose tools (attempt 2)
+        if: steps.mise_prose_1.outcome == 'failure'
         uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78  # v5.3.0
         with:
           version: 2026.11.13
@@ -661,7 +684,30 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      # A failed checksum can leave the bad download behind, and a plain retry
+      # reuses it. The retry removes the downloads folder of each tool that is
+      # still missing, and nothing else. `locked = true` and the checksum
+      # check in mise.toml stay on for both attempts.
       - name: Set up ruff
+        id: mise_ruff_1
+        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78  # v5.3.0
+        continue-on-error: true
+        with:
+          version: 2026.11.13
+          cache_save: false
+
+      - name: Clear the failed mise downloads
+        if: steps.mise_ruff_1.outcome == 'failure'
+        shell: bash
+        run: |
+          downloads="${MISE_DATA_DIR:-$HOME/.local/share/mise}/downloads"
+          mise ls --missing --json | jq -r 'keys[]' | tr ':/' '--' |
+            while IFS= read -r tool; do
+              rm -rf -- "${downloads:?}/${tool:?}"
+            done
+
+      - name: Set up ruff (attempt 2)
+        if: steps.mise_ruff_1.outcome == 'failure'
         uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78  # v5.3.0
         with:
           version: 2026.11.13
