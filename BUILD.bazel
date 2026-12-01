@@ -9,7 +9,7 @@ load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("@tbhb_rules//format:defs.bzl", "format_test")
-load("@tbhb_rules//lint:defs.bzl", "actionlint_test", "editorconfig_checker_test", "gitleaks_history", "ryl_test", "tree_check_test")
+load("@tbhb_rules//lint:defs.bzl", "actionlint_test", "editorconfig_checker_test", "gitleaks_history", "ryl_test", "shfmt_test", "tree_check_test")
 load("@tbhb_rules_python//:defs.bzl", "ruff_test")
 
 exports_files([
@@ -302,6 +302,17 @@ ryl_test(
     data = [
         ".gitignore",
         ".rylignore",
+    ],
+)
+
+# The shfmt pre-commit hook's configuration: style from .editorconfig, and the
+# two scripts the hook skips.
+shfmt_test(
+    name = "shfmt_test",
+    srcs = [":repo_files"],
+    exclude = [
+        ".github/actions/affected-targets/select.sh",
+        "factory/cli/combine_coverage.sh",
     ],
 )
 
