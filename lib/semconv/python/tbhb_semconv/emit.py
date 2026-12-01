@@ -14,6 +14,7 @@ import hashlib
 import http.client
 import json
 import os
+import re
 import secrets
 import socket
 import time
@@ -94,6 +95,10 @@ _INFO = frozenset(
         faults.LOOP_LOCK_GATED,
         faults.LOOP_BRANCH_BEHIND,
     }
+)
+
+_TRACEPARENT = re.compile(
+    r"00-(?!0{32}-)([0-9a-f]{32})-(?!0{16}-)([0-9a-f]{16})-[0-9a-f]{2}"
 )
 
 _SIGNAL_PATHS = {"traces": "/v1/traces", "logs": "/v1/logs"}
@@ -236,8 +241,18 @@ def log(
     attributes: dict[str, object],
     trace_id: str | None = None,
     event_name: str | None = None,
+    span_id: str | None = None,
 ) -> None:
-    """Post one log record; SEVERITY is `info`, `warn`, `error` or `fatal`."""
+    """Post one log record; SEVERITY is `info`, `warn`, `error` or `fatal`.
+
+    With no TRACE_ID, a valid `TRACEPARENT` supplies the trace id and span id. An
+    explicit SPAN_ID wins over the variable.
+    """
+    if not trace_id:
+        match = _TRACEPARENT.fullmatch(os.environ.get("TRACEPARENT", ""))
+        if match:
+            trace_id = match[1]
+            span_id = span_id or match[2]
     record = {
         "timeUnixNano": str(time.time_ns()),
         "severityNumber": _SEVERITY_NUMBERS[severity],
@@ -247,6 +262,8 @@ def log(
     }
     if trace_id:
         record["traceId"] = trace_id
+    if span_id:
+        record["spanId"] = span_id
     if event_name:
         record["eventName"] = event_name
     scope = {"scope": {"name": "tbhb_semconv.emit"}, "logRecords": [record]}
@@ -254,7 +271,11 @@ def log(
 
 
 def fault(
-    fault_type: str, detector: str, response: str, trace_id: str | None = None
+    fault_type: str,
+    detector: str,
+    response: str,
+    trace_id: str | None = None,
+    span_id: str | None = None,
 ) -> None:
     """Post one `tbhb.fault` record at the severity of FAULT_TYPE."""
     log(
@@ -263,6 +284,7 @@ def fault(
         {"tbhb.fault.type": fault_type, "error.type": fault_type},
         trace_id,
         "tbhb.fault",
+        span_id,
     )
 
 
