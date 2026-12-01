@@ -878,7 +878,6 @@ cli_py_test(
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev:cue_runtime",
-        "@cli_pip//httpx2",
         "@cli_pip//pytest",
     ],
 )

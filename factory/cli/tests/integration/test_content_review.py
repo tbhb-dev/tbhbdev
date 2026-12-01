@@ -9,6 +9,8 @@ from cue_fixtures import review_cue as review_cue  # noqa: PLC0414
 from tbhbdev import cue_runtime
 from tbhbdev.content_review import check_review
 
+_RESOLVE = cue_runtime.resolve
+
 pytestmark = pytest.mark.usefixtures("review_cue")  # noqa: V107
 
 SUMMARY = "## Summary\n\nThe cache preserves the last saved value.\n"
@@ -304,13 +306,31 @@ def test_check_review_reports_normalization_refusal() -> None:
 
 def test_check_review_reports_missing_cue(monkeypatch: pytest.MonkeyPatch) -> None:
     def missing() -> Path:
-        message = "run tbhbdev cue install"
+        message = "cue 0.18.0 is not installed"
         raise cue_runtime.CueError(message)
 
     monkeypatch.setattr(cue_runtime, "resolve", missing)
     assert check_review(SUMMARY + VERIFICATION) == [
-        "Review validation could not run: run tbhbdev cue install"
+        "Review validation could not run: cue 0.18.0 is not installed"
     ]
+
+
+def test_check_review_runs_the_cue_the_checkout_pins(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    real = Path(cue_runtime.resolve())
+    top = tmp_path / "checkout"
+    top.mkdir()
+    (top / "mise.toml").write_text('[tools]\ncue = "0.18.0"\n', encoding="utf-8")
+    installed = tmp_path / "mise/installs/cue/0.18.0/cue"
+    installed.parent.mkdir(parents=True)
+    installed.symlink_to(real)
+    monkeypatch.chdir(top)
+    monkeypatch.setenv("MISE_DATA_DIR", str(tmp_path / "mise"))
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "empty"))
+    monkeypatch.setattr(cue_runtime, "resolve", _RESOLVE)
+    assert cue_runtime.resolve() == installed
+    assert check_review(SUMMARY + VERIFICATION) == []
 
 
 def test_check_review_reports_silent_failure(monkeypatch: pytest.MonkeyPatch) -> None:
