@@ -10,7 +10,7 @@ name: linux-cache-fill
 # token, so only this trigger writes the namespace that agent hosts read. It
 # is not a required check and the ci workflow's `conclusion` job does not
 # wait for it. The mise job also saves the mise tool cache that the mise jobs
-# in the ci workflow restore. To revert, delete this file.
+# in the post-merge-checks workflow restore. To revert, delete this file.
 on:
   push:
     branches: [main]
@@ -67,8 +67,9 @@ jobs:
           fetch-depth: 1
           persist-credentials: false
 
-      # Installs the tools of every mise job in the ci workflow, so a restore
-      # there finds each of them. The key matches the one in ci.yml.
+      # Installs the tools of every mise job in the post-merge-checks workflow,
+      # so a restore there finds each of them. The key matches the one in
+      # post-merge-checks.yml.
       - name: Set up the CI tools and save the cache
         uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78  # v5.3.0
         with:

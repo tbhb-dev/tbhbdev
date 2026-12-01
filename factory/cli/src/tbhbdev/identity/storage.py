@@ -102,7 +102,7 @@ def read_tail(path: Path, size: int) -> list[str] | None:
             handle.seek(0, os.SEEK_END)
             handle.seek(max(0, handle.tell() - size))
             return handle.read().decode(errors="replace").splitlines()
-    except OSError:
+    except OSError, ValueError:  # ValueError: a NUL in the path
         return None
 
 
