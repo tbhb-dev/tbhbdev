@@ -478,7 +478,8 @@ def test_fault_draft(
     else:
         assert str(requests[1].url) == PULLS
         payload = json.loads(requests[1].content)
-        assert (payload["title"], payload["head"]) == (subject, BRANCH)
+        title = draft_pr.title([subject])
+        assert (payload["title"], payload["head"]) == (title, BRANCH)
         assert payload["draft"] is True
         assert run.files.path("pr").read_text().strip() == "31"
         assert "draft pull request: opened 31" in log
@@ -489,7 +490,7 @@ def test_fault_draft(
 def prepare_fault_draft_checkout(
     workspace: Path, change: str, monkeypatch: pytest.MonkeyPatch
 ) -> tuple[str, str]:
-    subject = "host-x" if change == "title finding" else "build work"
+    subject = "fix: host-x" if change == "title finding" else "build work"
     if change == "large":
         (workspace / "large.py").write_text("n = 1\n" * 401)
     (workspace / "work.txt").write_text("work\n")
