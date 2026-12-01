@@ -23,8 +23,8 @@ from tbhbdev.review import review, review_doc
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from tbhbdev.agent.run_host import state
     from tbhbdev.alpha.agent.model import Settings
-    from tbhbdev.alpha.agent.run_host import state
 
 pytestmark = pytest.mark.usefixtures("review_cue")  # noqa: V107
 

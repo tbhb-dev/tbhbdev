@@ -33,7 +33,7 @@ from tbhbdev.alpha.agent.decisions import request
 from tbhbdev.alpha.agent.model import (
     Invalid,
 )
-lazy from tbhbdev.alpha.agent.run_host import state
+lazy from tbhbdev.agent.run_host import state
 
 __all__ = ["pytestmark"]
 

@@ -30,7 +30,7 @@ from tbhbdev.identity.commit.policy import RUN_MODEL_ENV
 from tbhbdev.install.hooks import run_hooks
 
 if TYPE_CHECKING:
-    from tbhbdev.alpha.agent.run_host.state import Prepared, Run
+    from tbhbdev.agent.run_host.state import Prepared, Run
 
 
 def run_harness(

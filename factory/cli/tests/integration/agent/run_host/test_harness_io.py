@@ -48,7 +48,7 @@ from tbhbdev.alpha.agent.model import (
     Os,
 )
 from tbhbdev.identity.commit.policy import RUN_MODEL_ENV
-lazy from tbhbdev.alpha.agent.run_host import state
+lazy from tbhbdev.agent.run_host import state
 
 __all__ = ["pytestmark"]
 

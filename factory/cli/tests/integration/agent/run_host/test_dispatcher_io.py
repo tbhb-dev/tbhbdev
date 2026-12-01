@@ -25,6 +25,7 @@ from tbhbdev.agent import build_info
 from tbhbdev.agent.run_host import dispatcher as host_dispatcher
 from tbhbdev.agent.run_host import execution as host_execution
 from tbhbdev.agent.run_host import intake as host_intake
+from tbhbdev.agent.run_host import state
 from tbhbdev.alpha.agent import (
     host_tools,
     process_group,
@@ -36,7 +37,6 @@ from tbhbdev.alpha.agent.model import (
     Invalid,
 )
 from tbhbdev.alpha.agent.ownership import RunExistsError
-from tbhbdev.alpha.agent.run_host import state
 
 __all__ = ["pytestmark"]
 
