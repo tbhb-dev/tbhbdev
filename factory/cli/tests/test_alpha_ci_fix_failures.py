@@ -53,7 +53,7 @@ def test_triage_reruns_a_set_up_http_error_twice_then_escalates() -> None:
 
 TRANSIENT_LINES = [
     "checksum mismatch for the downloaded archive",
-    "uv sync failed with exit code 1",
+    "uv sync timed out on all 3 attempts (150 s each).",
     "request returned status code 618",
     "stream error: INTERNAL_ERROR",
     "unexpected header in the response",
@@ -92,6 +92,21 @@ def test_triage_fixes_an_assertion_failure_with_no_transient_fault() -> None:
     assert triage == ci_fix_failures.Triage(
         "fix", "check run 9, job tests: assert 1 == 2"
     )
+
+
+def test_triage_fixes_a_permanent_uv_sync_failure() -> None:
+    check_runs: list[ci_fix_failures.CheckRun] = [
+        {"id": 9, "name": "tests", "conclusion": "failure", "head_sha": NEW},
+    ]
+    line = (
+        "rules_python_env: uv sync failed (1): error: "
+        "the interpreter 3.9 does not satisfy requires-python >=3.12"
+    )
+    log = f"tests\tRun tests\t2026-11-28T07:06:05Z {line}"
+
+    triage = ci_fix_failures.triage(check_runs, NEW, {9: log}, 0)
+
+    assert triage == ci_fix_failures.Triage("fix", f"check run 9, job tests: {line}")
 
 
 def test_triage_fixes_an_http_error_outside_the_set_up_step() -> None:

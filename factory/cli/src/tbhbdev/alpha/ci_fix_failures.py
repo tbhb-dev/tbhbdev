@@ -44,7 +44,7 @@ LOCAL = (
 )
 SET_UP_FAULT = re.compile(r"HTTP (Error )?5\d\d|status code 5\d\d")
 TRANSIENT_FAULT = re.compile(
-    r"checksum mismatch|uv sync failed|status code 618|INTERNAL_ERROR|"
+    r"checksum mismatch|uv sync timed out on all|status code 618|INTERNAL_ERROR|"
     r"unexpected header|Failed to download|<\?xml"
 )
 MAX_RERUNS = 2
