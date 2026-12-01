@@ -306,7 +306,6 @@ def test_post_merge_checks_run_only_after_a_merge() -> None:
     assert set(_workflow_jobs("post-merge-checks.yml")) == {
         "affected-targets",
         "cli-coverage",
-        "github-metrics-govulncheck",
         "prose",
         "rules-e2e",
         "rules-smoke-select",
@@ -346,39 +345,19 @@ def test_post_merge_cli_coverage_matches_the_bazel_job() -> None:
     ("event", "path", "labels", "selected"),
     [
         ("push", "docs/guide.md", None, set()),
-        ("push", "factory/event-gateway/x.go", None, {"event_gateway"}),
-        ("push", "go.mod", None, {"agent_capacity", "event_gateway"}),
+        ("push", "factory/event-gateway/x.go", None, set()),
+        ("push", "go.mod", None, set()),
         ("push", "factory/cli/foo.py", None, {"cli"}),
         ("push", ".github/workflows/ci.yml", None, {"cli"}),
         ("push", ".github/workflows/post-merge-checks.yml", None, {"cli"}),
         ("push", ".github/prose-lint.sh", None, {"cli"}),
         ("push", ".pre-commit-config.yaml", None, {"cli"}),
         ("push", ".github/workflows/renovate.yaml", None, set()),
-        (
-            "push",
-            "lib/rules/preset.bazelrc",
-            None,
-            {"agent_capacity", "event_gateway", "cli"},
-        ),
-        ("push", "MODULE.bazel", None, {"agent_capacity", "event_gateway", "cli"}),
-        (
-            "push",
-            "visibility/rules.bzl",
-            None,
-            {"agent_capacity", "event_gateway", "cli"},
-        ),
-        (
-            "push",
-            "factory/BUILD.bazel",
-            None,
-            {"agent_capacity", "event_gateway", "cli"},
-        ),
-        (
-            "schedule",
-            "docs/guide.md",
-            None,
-            {"agent_capacity", "event_gateway", "cli"},
-        ),
+        ("push", "lib/rules/preset.bazelrc", None, {"cli"}),
+        ("push", "MODULE.bazel", None, {"cli"}),
+        ("push", "visibility/rules.bzl", None, {"cli"}),
+        ("push", "factory/BUILD.bazel", None, {"cli"}),
+        ("schedule", "docs/guide.md", None, {"cli"}),
         ("workflow_dispatch", "docs/guide.md", "//factory/cli:tests\n", {"cli"}),
     ],
 )
@@ -424,8 +403,7 @@ def test_post_merge_selects_image_scans_and_cli_coverage(
         check=True,
     )
     assert dict(line.split("=", 1) for line in output.read_text().splitlines()) == {
-        name: str(name in selected).lower()
-        for name in ("agent_capacity", "event_gateway", "cli")
+        "cli": str("cli" in selected).lower()
     }
     assert _mapping(selection["env"])["EVENT_NAME"] == "${{ github.event_name }}"
 
