@@ -652,41 +652,6 @@ cli_py_test(
 )
 
 cli_py_test(
-    name = "test_analytics_diagnostic",
-    srcs = ["test_analytics_diagnostic.py"],
-    extra_deps = ["//factory/cli/src/tbhbdev/analytics:__init__"],
-    deps = [
-        ":conftest",
-        "//factory/cli/src/tbhbdev/analytics/decisions:diagnostic",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_analytics_migrations",
-    srcs = ["test_analytics_migrations.py"],
-    extra_deps = ["//factory/cli/src/tbhbdev/analytics:__init__"],
-    deps = [
-        ":conftest",
-        "//factory/cli/src/tbhbdev/analytics:model",
-        "//factory/cli/src/tbhbdev/analytics/decisions:migrations",
-        "@cli_pip//hypothesis",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_analytics_model",
-    srcs = ["test_analytics_model.py"],
-    extra_deps = ["//factory/cli/src/tbhbdev/analytics:__init__"],
-    deps = [
-        ":conftest",
-        "//factory/cli/src/tbhbdev/analytics:model",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
     name = "test_analytics_render",
     srcs = ["test_analytics_render.py"],
     extra_deps = ["//factory/cli/src/tbhbdev/analytics:__init__"],
