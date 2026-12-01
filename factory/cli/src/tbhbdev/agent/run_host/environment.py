@@ -3,8 +3,8 @@
 import shlex
 from pathlib import PurePosixPath
 
-from tbhbdev.alpha.agent.bundle import home as bundle_home
-from tbhbdev.alpha.agent.bundle import stamp as bundle_stamp
+from tbhbdev.agent.bundle import home as bundle_home
+from tbhbdev.agent.bundle import stamp as bundle_stamp
 from tbhbdev.alpha.agent.model import (
     AgyPolicy,
     ClaudePolicy,

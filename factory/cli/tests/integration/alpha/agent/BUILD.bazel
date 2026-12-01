@@ -236,10 +236,10 @@ cli_py_test(
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev/agent/driver:startup",
+        "//factory/cli/src/tbhbdev/agent/launch:ship",
         "//factory/cli/src/tbhbdev/alpha/agent:cli_bundle",
         "//factory/cli/src/tbhbdev/alpha/agent:settings",
         "//factory/cli/src/tbhbdev/alpha/agent:transport",
-        "//factory/cli/src/tbhbdev/alpha/agent/launch:ship",
         "//factory/cli/tests:agent_cli_example",
         "//factory/cli/tests:agent_example",
         "//factory/cli/tests:conftest",
