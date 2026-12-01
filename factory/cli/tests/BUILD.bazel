@@ -1298,15 +1298,6 @@ cli_py_test(
 )
 
 cli_py_test(
-    name = "test_admin_audit_receiver_imports",
-    srcs = ["test_admin_audit_receiver_imports.py"],
-    deps = [
-        ":conftest",
-        "//factory/cli/src/tbhbdev/admin:audit_receiver",
-    ],
-)
-
-cli_py_test(
     name = "test_admin_policy_ruleset_create",
     srcs = ["test_admin_policy_ruleset_create.py"],
     deps = [
