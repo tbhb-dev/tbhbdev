@@ -84,6 +84,7 @@ filegroup(
         ":source_files",
         "//factory/cli/tests:package_files",
     ],
+    visibility = ["//:__pkg__"],
 )
 
 filegroup(
