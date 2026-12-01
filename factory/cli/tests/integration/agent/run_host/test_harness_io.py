@@ -29,7 +29,11 @@ from run_host_fixtures import (
 
 from tbhbdev.agent import run_stop_hook
 from tbhbdev.agent.run_host import bazel_shutdown as host_bazel_shutdown
+from tbhbdev.agent.run_host import dispatcher as host_dispatcher
 from tbhbdev.agent.run_host import environment as host_environment
+from tbhbdev.agent.run_host import execution as host_execution
+from tbhbdev.agent.run_host import harness as host_harness
+from tbhbdev.agent.run_host import preflight as host_preflight
 from tbhbdev.alpha.agent import (
     bazel_servers,
     credentials,
@@ -43,12 +47,8 @@ from tbhbdev.alpha.agent.model import (
     Invalid,
     Os,
 )
-from tbhbdev.alpha.agent.run_host import dispatcher as host_dispatcher
-from tbhbdev.alpha.agent.run_host import execution as host_execution
-from tbhbdev.alpha.agent.run_host import harness as host_harness
-from tbhbdev.alpha.agent.run_host import preflight as host_preflight
-from tbhbdev.alpha.agent.run_host import state
 from tbhbdev.identity.commit.policy import RUN_MODEL_ENV
+lazy from tbhbdev.alpha.agent.run_host import state
 
 __all__ = ["pytestmark"]
 
