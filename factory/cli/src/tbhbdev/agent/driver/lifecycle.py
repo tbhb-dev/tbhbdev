@@ -4,12 +4,11 @@ import time
 from contextlib import suppress
 from typing import TYPE_CHECKING
 
-from tbhbdev.agent.decisions import remote_run
+from tbhbdev.agent.decisions import remote_run, run_state
 from tbhbdev.agent.driver.decisions import lifecycle as rules
 from tbhbdev.agent.driver.decisions import output
 from tbhbdev.agent.driver.decisions.lifecycle import answer_state, state
 from tbhbdev.alpha.agent import process_group, runfiles, transport
-from tbhbdev.alpha.agent.decisions import run_state
 from tbhbdev.alpha.agent.model import Invalid, Profile
 
 if TYPE_CHECKING:

@@ -22,7 +22,7 @@ cli_py_library(
         ":remote_run",
         ":remote_shell",
         ":repo",
-        "//factory/cli/src/tbhbdev/alpha/agent/decisions:runfiles_names",
+        ":runfiles_names",
     ],
 )
 
@@ -34,7 +34,7 @@ cli_py_library(
     deps = [
         ":remote_shell",
         ":repo",
-        "//factory/cli/src/tbhbdev/alpha/agent/decisions:runfiles_names",
+        ":runfiles_names",
     ],
 )
 
@@ -47,7 +47,7 @@ cli_py_library(
     deps = [
         ":remote_host",
         ":remote_shell",
-        "//factory/cli/src/tbhbdev/alpha/agent/decisions:runfiles_names",
+        ":runfiles_names",
     ],
 )
 
@@ -65,7 +65,7 @@ cli_py_library(
     srcs = ["remote_shell.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = ["//factory/cli/src/tbhbdev/alpha/agent/decisions:runfiles_names"],
+    deps = [":runfiles_names"],
 )
 
 cli_py_library(
@@ -142,6 +142,20 @@ cli_py_library(
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = ["//factory/cli/src/tbhbdev/alpha/agent:model"],
+)
+
+cli_py_library(
+    name = "run_state",
+    srcs = ["run_state.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
+    name = "runfiles_names",
+    srcs = ["runfiles_names.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
 )
 
 filegroup(

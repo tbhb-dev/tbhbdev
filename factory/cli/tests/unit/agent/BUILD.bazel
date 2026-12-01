@@ -243,10 +243,10 @@ cli_py_test(
     imports = ["../.."],
     tags = ["io"],
     deps = [
+        "//factory/cli/src/tbhbdev/agent/decisions:run_state",
         "//factory/cli/src/tbhbdev/alpha/agent:model",
         "//factory/cli/src/tbhbdev/alpha/agent:process_group",
         "//factory/cli/src/tbhbdev/alpha/agent:runfiles",
-        "//factory/cli/src/tbhbdev/alpha/agent/decisions:run_state",
         "//factory/cli/tests:agent_host_example",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
@@ -300,7 +300,7 @@ cli_py_test(
     srcs = ["test_run_state.py"],
     imports = ["../.."],
     deps = [
-        "//factory/cli/src/tbhbdev/alpha/agent/decisions:run_state",
+        "//factory/cli/src/tbhbdev/agent/decisions:run_state",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
@@ -357,11 +357,11 @@ cli_py_test(
     tags = ["io"],
     deps = [
         "//factory/cli/src/tbhbdev/agent:build_info",
+        "//factory/cli/src/tbhbdev/agent/decisions:run_state",
         "//factory/cli/src/tbhbdev/agent/run_host:dispatcher",
         "//factory/cli/src/tbhbdev/alpha/agent:process_group",
         "//factory/cli/src/tbhbdev/alpha/agent:runfiles",
         "//factory/cli/src/tbhbdev/alpha/agent:ssh_serve",
-        "//factory/cli/src/tbhbdev/alpha/agent/decisions:run_state",
         "//factory/cli/tests:agent_host_example",
         "//factory/cli/tests:conftest",
         "//factory/cli/tests:runfile_fixtures",

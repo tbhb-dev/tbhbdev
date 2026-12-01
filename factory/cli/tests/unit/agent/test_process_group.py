@@ -17,9 +17,9 @@ from unittest.mock import Mock
 import pytest
 from agent_host_example import constant
 
+from tbhbdev.agent.decisions.run_state import Group
 from tbhbdev.alpha.agent import process_group as groups
 from tbhbdev.alpha.agent import runfiles
-from tbhbdev.alpha.agent.decisions.run_state import Group
 from tbhbdev.alpha.agent.model import Invalid
 
 if TYPE_CHECKING:

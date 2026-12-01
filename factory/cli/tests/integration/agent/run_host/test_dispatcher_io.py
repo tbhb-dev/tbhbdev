@@ -23,6 +23,7 @@ from unit.agent.test_settings import EXAMPLE
 
 from tbhbdev.agent import build_info
 from tbhbdev.agent.decisions import request
+from tbhbdev.agent.decisions.run_state import Group
 from tbhbdev.agent.run_host import dispatcher as host_dispatcher
 from tbhbdev.agent.run_host import execution as host_execution
 from tbhbdev.agent.run_host import intake as host_intake
@@ -32,7 +33,6 @@ from tbhbdev.alpha.agent import (
     process_group,
     runfiles,
 )
-from tbhbdev.alpha.agent.decisions.run_state import Group
 from tbhbdev.alpha.agent.model import (
     Invalid,
 )
