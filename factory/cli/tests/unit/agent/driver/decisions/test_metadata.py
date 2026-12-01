@@ -1,10 +1,11 @@
 """Check the wire shape and defaults of a local run record."""
 
 import json
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
-from agent_example import LINUX, settings
+from agent_example import LINUX, MACOS, settings
 from driver_run_example import BUILD
 
 from tbhbdev.agent.driver.decisions.metadata import (
@@ -98,3 +99,19 @@ def test_record_of_a_cleaned_run_keeps_its_earlier_fields() -> None:
     fields = record_fields(run)
     assert set(fields) == before | {"ended_at", "exit_code"}
     assert fields["cleaning"] is False
+
+
+def test_run_record_loads_after_host_block_removed() -> None:
+    fields = record_fields(Run("sample", LINUX, BUILD, "today", "owner"))
+    kept = replace(settings(), hosts=(MACOS,))
+    loaded = parse_record(kept, "sample", json.dumps(fields))
+    assert loaded.host.name == LINUX.name
+    assert loaded.host.account == BUILD.account
+    assert loaded.request == BUILD
+
+
+def test_run_record_of_a_disabled_host_still_loads() -> None:
+    disabled = replace(LINUX, max_concurrent_runs=0)
+    fields = record_fields(Run("sample", disabled, BUILD, "today", "owner"))
+    kept = replace(settings(), hosts=(disabled,))
+    assert parse_record(kept, "sample", json.dumps(fields)).host == disabled

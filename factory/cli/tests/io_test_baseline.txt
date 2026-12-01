@@ -16,9 +16,9 @@
 //factory/cli/tests:test_cli
 //factory/cli/tests:test_conftest
 //factory/cli/tests:test_content_vet
-//factory/cli/tests:test_cue_runtime
-//factory/cli/tests:test_gitleaks_check
-//factory/cli/tests:test_secret
-//factory/cli/tests:test_secrets
-//factory/cli/tests:test_secrets_token
+//factory/cli/tests/unit:test_cue_runtime
+//factory/cli/tests/unit:test_gitleaks_check
+//factory/cli/tests/unit:test_secret
+//factory/cli/tests/unit:test_secrets
+//factory/cli/tests/unit:test_secrets_token
 //factory/cli/tests:test_telemetry
