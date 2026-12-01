@@ -28,11 +28,14 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  cli-coverage:
-    name: factory/cli branch coverage
+  affected-targets:
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     environment: ${{ github.event_name == 'push' && 'cache' || '' }}
+    outputs:
+      agent_capacity: ${{ steps.selection.outputs.agent_capacity }}
+      event_gateway: ${{ steps.selection.outputs.event_gateway }}
+      cli: ${{ steps.selection.outputs.cli }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -58,9 +61,90 @@ jobs:
         with:
           base: ${{ inputs.base }}
 
+      - name: Select the image scans and CLI coverage
+        id: selection
+        shell: bash
+        env:
+          TARGETS: ${{ steps.affected.outputs.file }}
+          SORTED_TARGETS: ${{ runner.temp }}/affected-targets.txt
+          FALLBACK: ${{ steps.affected.outputs.all }}
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.before || inputs.base }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          LC_ALL=C sort "$TARGETS" >"$SORTED_TARGETS"
+
+          base=$(git merge-base -- "${BASE_SHA:-HEAD^}" "$HEAD_SHA")
+          changed_paths=$(git diff --name-only --no-renames "$base" "$HEAD_SHA")
+          go_files=$(grep -Ec '(^|/)go\.(mod|sum|work|work\.sum)$' <<<"$changed_paths" || true)
+          affects_shared_paths() {
+            local path
+            while IFS= read -r path; do
+              if [[ $path == visibility/* || $path == lib/rules/preset.bazelrc ||
+                $path =~ ^factory/[^/]+$ ]]; then
+                return 0
+              fi
+              case ${path##*/} in
+                MODULE.bazel* | *.MODULE.bazel | WORKSPACE* | REPO.bazel | \
+                  .bazelrc* | .bazelversion | .bazeliskrc | .bazelignore) return 0 ;;
+              esac
+            done <<<"$changed_paths"
+            return 1
+          }
+          affects_cli_inputs() {
+            # Files outside factory/cli that its coverage tests read.
+            grep -Eq '^(\.github/(prose-lint\.sh|workflows/(ci|post-merge-checks)\.yml)|\.pre-commit-config\.yaml)$' \
+              <<<"$changed_paths"
+          }
+          affects() {
+            # A push selects by path because the selector tests everything on pushes.
+            if [[ $EVENT_NAME == push ]]; then
+              grep -Eq "^factory/$1/" <<<"$changed_paths" || affects_shared_paths ||
+                { [[ $1 == cli ]] && affects_cli_inputs; }
+              return
+            fi
+            [[ $FALLBACK == true ]] || grep -Eq "^//factory/$1[/:]" "$SORTED_TARGETS"
+          }
+          for name in agent-capacity event-gateway; do
+            if [[ $go_files != 0 ]] || affects "$name"; then
+              echo "${name//-/_}=true" >>"$GITHUB_OUTPUT"
+            else
+              echo "${name//-/_}=false" >>"$GITHUB_OUTPUT"
+            fi
+          done
+          if affects cli; then
+            echo "cli=true" >>"$GITHUB_OUTPUT"
+          else
+            echo "cli=false" >>"$GITHUB_OUTPUT"
+          fi
+
+  cli-coverage:
+    name: factory/cli branch coverage
+    needs: affected-targets
+    if: needs.affected-targets.outputs.cli == 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    environment: ${{ github.event_name == 'push' && 'cache' || '' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Bazel for CI
+        uses: ./.github/actions/setup-bazel-ci
+        with:
+          disk-cache: ${{ github.workflow }}-${{ github.job }}-ubuntu-26.04
+          cache-save: ${{ github.event_name == 'push' }}
+
+      - name: Use the remote cache
+        uses: tbhb-dev/bazel-r2-cache/.github/actions/remote-cache@bdd7e71f0281998f10a52f253bcf4b9ec81396e8  # main
+        with:
+          main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
+          pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
+
       - name: Combine coverage from the CLI tests
-        id: coverage
-        if: steps.affected.outputs.count != '0'
         run: bazelisk run --config=ci //factory/cli:coverage
 
   gitleaks:
@@ -165,6 +249,8 @@ jobs:
 
   agent-capacity:
     name: agent-capacity image and vulnerability scans
+    needs: affected-targets
+    if: needs.affected-targets.outputs.agent_capacity == 'true'
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     permissions:
@@ -205,6 +291,8 @@ jobs:
 
   event-gateway:
     name: event-gateway image and vulnerability scans
+    needs: affected-targets
+    if: needs.affected-targets.outputs.event_gateway == 'true'
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     permissions:
