@@ -893,3 +893,20 @@ ALL_REFUSED = [
 )
 def test_ordered_skip_flag_stays_refused(text: str, expected: list[str]) -> None:
     assert brief.check(FILLED + "\n" + text + "\n") == expected
+
+
+QUOTED_PUSH = "a push to agent/r35-actionlint-labels"
+
+
+def quoting(quote: str) -> str:
+    text = brief.render("sample-run", "other/project", expected_size="280")
+    return re.sub(r"\{TASK_DETAILS\}", quote, re.sub(r"\{(?!TASK_)[^{}]+\}", "x", text))
+
+
+def test_check_refuses_a_bare_quote_of_a_branch_update() -> None:
+    problems = brief.check(quoting(f"Quoted: {QUOTED_PUSH}"))
+    assert any("the brief asks to update a PR branch" in p for p in problems)
+
+
+def test_check_accepts_a_fenced_quote_of_a_branch_update() -> None:
+    assert brief.check(quoting(f"```issue\n{QUOTED_PUSH}\n```")) == []

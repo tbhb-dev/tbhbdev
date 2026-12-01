@@ -14,8 +14,10 @@ from tbhbdev.agent.driver.decisions.prompt import (
     SKIP_FLAG,
     branch_warnings,
     normalize,
+    prompt_launch_problems,
     skip_flags_described,
 )
+from tbhbdev.alpha.agent.model import Profile
 
 HOOK_RULE = (
     "Never run `prek install`, `pre-commit install`, `tbhbdev alpha install`, "
@@ -268,6 +270,8 @@ def check(text: str) -> list[str]:
         for placeholder in re.findall(r"(?<!\$)\{[A-Z][A-Z0-9_]*\}", text)
     )
     problems.extend(check_forbidden(text, found))
+    # The launcher refuses these briefs, so the check refuses them first.
+    problems.extend(prompt_launch_problems(text, Profile.BUILD, [], None))
     return problems
 
 
