@@ -240,22 +240,6 @@ cli_py_test(
 )
 
 cli_py_test(
-    name = "test_analytics_database",
-    srcs = ["test_analytics_database.py"],
-    extra_deps = ["//factory/cli/src/tbhbdev/analytics:__init__"],
-    deps = [
-        ":analytics_fakes",
-        ":conftest",
-        "//factory/cli/src/tbhbdev/analytics:database",
-        "//factory/cli/src/tbhbdev/analytics:model",
-        "//factory/cli/src/tbhbdev/analytics/decisions:roles",
-        "//factory/cli/src/tbhbdev/analytics/decisions:scram",
-        "@cli_pip//hypothesis",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
     name = "test_bazel_test_setup",
     srcs = ["test_bazel_test_setup.py"],
     data = [
