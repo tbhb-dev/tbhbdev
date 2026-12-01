@@ -14,9 +14,9 @@ import pytest
 from agent_host_example import constant, make_run
 from run_host_fixtures import HOST_FIXTURES, bazel_base, bazel_run, make_base
 
+from tbhbdev.agent.run_host import bazel_shutdown as host_bazel_shutdown
+from tbhbdev.agent.run_host import completion as host_completion
 from tbhbdev.alpha.agent import bazel_servers, process_group
-from tbhbdev.alpha.agent.run_host import bazel_shutdown as host_bazel_shutdown
-from tbhbdev.alpha.agent.run_host import completion as host_completion
 
 __all__ = ["pytestmark"]
 

@@ -14,8 +14,8 @@ from run_host_fixtures import (
     stop_and_clean,
 )
 
-from tbhbdev.alpha.agent.run_host import bazel_cache as host_bazel_cache
-from tbhbdev.alpha.agent.run_host import bazel_shutdown as host_bazel_shutdown
+from tbhbdev.agent.run_host import bazel_cache as host_bazel_cache
+from tbhbdev.agent.run_host import bazel_shutdown as host_bazel_shutdown
 
 __all__ = ["pytestmark"]
 

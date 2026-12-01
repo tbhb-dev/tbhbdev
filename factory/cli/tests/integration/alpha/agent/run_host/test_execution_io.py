@@ -34,6 +34,7 @@ from run_host_fixtures import (
 )
 
 from tbhbdev import secrets
+from tbhbdev.agent.run_host import environment as host_environment
 from tbhbdev.alpha.agent import (
     credentials,
     process_group,
@@ -53,7 +54,6 @@ from tbhbdev.alpha.agent.model import (
 )
 from tbhbdev.alpha.agent.run_host import auth as host_auth
 from tbhbdev.alpha.agent.run_host import dispatcher as host_dispatcher
-from tbhbdev.alpha.agent.run_host import environment as host_environment
 from tbhbdev.alpha.agent.run_host import execution as host_execution
 from tbhbdev.alpha.agent.run_host import harness as host_harness
 from tbhbdev.alpha.agent.run_host import intake as host_intake

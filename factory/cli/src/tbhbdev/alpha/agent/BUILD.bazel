@@ -261,10 +261,10 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent/driver:arguments",
         "//factory/cli/src/tbhbdev/agent/driver:dispatch",
         "//factory/cli/src/tbhbdev/agent/driver/decisions:steering",
+        "//factory/cli/src/tbhbdev/agent/run_host:configuration",
         "//factory/cli/src/tbhbdev/alpha/agent/bundle:run",
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:host_names",
         "//factory/cli/src/tbhbdev/alpha/agent/launch:command",
-        "//factory/cli/src/tbhbdev/alpha/agent/run_host:configuration",
         "//factory/cli/src/tbhbdev/alpha/agent/run_host:dispatcher",
     ],
 )
@@ -385,9 +385,9 @@ cli_py_library(
         ":settings",
         ":worktree_git",
         "//factory/cli/src/tbhbdev:userconfig",
+        "//factory/cli/src/tbhbdev/agent/run_host:bazel_cache",
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:run_state",
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:runfiles_names",
-        "//factory/cli/src/tbhbdev/alpha/agent/run_host:bazel_cache",
         "//factory/cli/src/tbhbdev/alpha/agent/run_host:record_export",
     ],
 )

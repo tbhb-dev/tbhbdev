@@ -10,6 +10,7 @@ from agent_driver_example import write_standalone_fake
 from agent_example import LINUX, settings
 from remote_script_example import cleanup, execute, no_session
 
+from tbhbdev.agent.run_host import environment
 from tbhbdev.alpha.agent.decisions import (
     remote_cleanup,
     remote_host,
@@ -17,7 +18,6 @@ from tbhbdev.alpha.agent.decisions import (
     remote_run,
     remote_shell,
 )
-from tbhbdev.alpha.agent.run_host import environment
 
 
 @pytest.mark.parametrize("bad", ["file", "symlink", "mode", "socket-link"])
