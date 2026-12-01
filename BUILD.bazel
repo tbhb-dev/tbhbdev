@@ -8,7 +8,7 @@ load("@rules_go//go:def.bzl", "nogo")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
-load("@tbhb_rules//lint:defs.bzl", "actionlint_test", "gitleaks_history", "tree_check_test")
+load("@tbhb_rules//lint:defs.bzl", "actionlint_test", "gitleaks_history", "tombi_test", "tree_check_test")
 
 exports_files([
     "AGENTS.md",
@@ -207,6 +207,23 @@ tree_check_test(
         "check",
     ],
     visibility = ["@tbhb_rules//lint:__pkg__"],
+)
+
+# Formats and lints the repository's TOML files like the tombi pre-commit hook.
+# The hook skips lib/rules/lint/gitleaks/{base,upstream}.toml; lib/rules is
+# its own package and :repo_files leaves it out, so those two never reach the test.
+tombi_test(
+    name = "tombi_test",
+    srcs = [
+        ":repo_files",
+        "//factory/cli:pyproject.toml",
+    ],
+    config = "tombi.toml",
+    schemas = {
+        "https://www.schemastore.org/partial-pytest.json": "@schemastore_partial_pytest//file",
+        "https://www.schemastore.org/ruff.json": "@schemastore_ruff//file",
+        "https://www.schemastore.org/uv.json": "@schemastore_uv//file",
+    },
 )
 
 # Repository filegroup consumed by //factory:visibility_test.
