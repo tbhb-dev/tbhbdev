@@ -131,6 +131,33 @@ base=$("$git" rev-parse HEAD)
 } >source.py
 commit
 check 0 0 802
+# A moved file counts its edits, not its whole length.
+new_repo moved_files
+lines 2000 'x = 1' >source.py
+lines 2000 'y = 2' >other.py
+commit
+base=$("$git" rev-parse HEAD)
+mkdir moved
+"$git" mv source.py moved/source.py
+commit
+check 0 0 0
+count_json 0 0 null
+"$git" reset -q --hard "$base"
+mkdir moved
+"$git" mv source.py moved/source.py
+"$git" mv other.py moved/other.py
+lines 5 'z = 3' >>moved/source.py
+commit
+check 0 5 5
+count_json 5 5 null
+# A plain new file still counts in full next to a pure move.
+"$git" reset -q --hard "$base"
+mkdir moved
+"$git" mv source.py moved/source.py
+lines 50 'w = 4' >new_file.py
+commit
+check 0 50 50
+count_json 50 50 null
 new_repo exemptions
 mkdir -p .github vendor third_party testdata fixtures __snapshots__ golden
 printf 'local/*\n' >.github/pr-size-exempt.txt

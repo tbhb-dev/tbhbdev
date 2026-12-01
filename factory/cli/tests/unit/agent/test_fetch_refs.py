@@ -8,7 +8,7 @@ import pytest
 from agent_driver_example import execution_arguments
 from agent_example import settings
 from agent_host_example import run_request
-from test_alpha_agent_request import BUILD
+from unit.agent.test_request import BUILD
 
 from tbhbdev.agent.driver import arguments as agent_arguments
 from tbhbdev.agent.driver.launch import prepare

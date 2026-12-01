@@ -136,7 +136,7 @@ def test_git_invariant_rejects_later_calls_and_import_aliases(
 
 
 def test_git_after_launch_invariant() -> None:
-    root = Path(__file__).resolve().parents[1] / "src"
+    root = Path(__file__).resolve().parents[3] / "src"
     agent = root / "tbhbdev/alpha/agent"
     preparation = {
         agent / f"worktree_{stage}.py" for stage in ("checkout", "clone", "mirror")

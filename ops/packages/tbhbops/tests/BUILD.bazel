@@ -183,8 +183,8 @@ ops_py_test(
     timeout = "moderate",
     srcs = HOST_AND_SERVICES_TESTS,
     data = TEST_DATA + [
+        "//:mise.lock",
         "//:mise.toml",
-        "//factory/cli/src/tbhbdev:cue-pin.json",
     ],
     paths = HOST_AND_SERVICES_TESTS,
     deps = TEST_DEPS,
