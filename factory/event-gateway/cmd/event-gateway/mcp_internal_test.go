@@ -422,11 +422,7 @@ func TestMCPTools(t *testing.T) {
 
 		switch tool.Name {
 		case subscribeTool:
-			checkEqual(
-				t,
-				slices.Equal(schema.Required, []string{channelProviderKey, channelEventKey, channelRepositoryKey}),
-				true,
-			)
+			checkEqual(t, slices.Equal(schema.Required, []string{channelProviderKey, channelEventKey}), true)
 		case unsubscribeTool:
 			checkEqual(t, slices.Equal(schema.Required, []string{channelProviderKey}), true)
 		case checkDeliveryTool, listSubscriptionsTool:
@@ -653,6 +649,8 @@ func TestMCPSubscriptions(t *testing.T) {
 		{subscribeTool, `{"provider":"grafana","event":"alert.firing","repository":"owner/repo"}`, changed},
 		{unsubscribeTool, `{"provider":"grafana"}`, unchanged},
 		{unsubscribeTool, `{"provider":"grafana","event":"alert.firing","repository":"owner/repo"}`, changed},
+		{subscribeTool, `{"provider":"grafana","event":"alert.firing","name":"Disk full"}`, changed},
+		{unsubscribeTool, `{"provider":"grafana","event":"alert.firing","name":"Disk full"}`, changed},
 		{subscribeTool, "{" + scope + `,"number":[1,2,3,4,5,6,7,9007199254740991],` +
 			`"label":["A","B","C","D","E","F","G","` + strings.Repeat("z", 128) + `"]}`, changed},
 	} {
