@@ -78,6 +78,7 @@ cli_py_library(
         ":agy",
         ":command_table",
         ":cue_runtime",
+        ":escalate",
         ":issue",
         ":secret",
         ":version",
@@ -117,6 +118,14 @@ cli_py_library(
     imports = [".."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = ["//factory/cli/src/tbhbdev/pinned_tools:resolve"],
+)
+
+cli_py_library(
+    name = "escalate",
+    srcs = ["escalate.py"],
+    imports = [".."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [":runner"],
 )
 
 cli_py_library(
