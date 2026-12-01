@@ -1,0 +1,73 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+load("//factory/cli/tests:pytest.bzl", "cli_py_test")
+
+package(default_testonly = True)
+
+repo_files(
+    testonly = False,
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+filegroup(
+    name = "package_files",
+    testonly = False,
+    srcs = glob(["*.py"]),
+    visibility = ["//factory/cli/tests:__pkg__"],
+)
+
+cli_py_test(
+    name = "test_render",
+    srcs = ["test_render.py"],
+    extra_deps = ["//factory/cli/src/tbhbdev/analytics:__init__"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/analytics:model",
+        "//factory/cli/src/tbhbdev/analytics:render",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//hypothesis",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_roles",
+    srcs = ["test_roles.py"],
+    extra_deps = ["//factory/cli/src/tbhbdev/analytics:__init__"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/analytics:model",
+        "//factory/cli/src/tbhbdev/analytics/decisions:roles",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_scram",
+    srcs = ["test_scram.py"],
+    extra_deps = ["//factory/cli/src/tbhbdev/analytics:__init__"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/analytics/decisions:scram",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_settings",
+    srcs = ["test_settings.py"],
+    extra_deps = ["//factory/cli/src/tbhbdev/analytics:__init__"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev:userconfig",
+        "//factory/cli/src/tbhbdev/analytics:model",
+        "//factory/cli/src/tbhbdev/analytics:settings",
+        "//factory/cli/tests:analytics_fakes",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)

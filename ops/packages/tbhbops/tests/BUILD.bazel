@@ -183,8 +183,8 @@ ops_py_test(
     timeout = "moderate",
     srcs = HOST_AND_SERVICES_TESTS,
     data = TEST_DATA + [
+        "//:mise.lock",
         "//:mise.toml",
-        "//factory/cli/src/tbhbdev:cue-pin.json",
     ],
     paths = HOST_AND_SERVICES_TESTS,
     deps = TEST_DEPS,
@@ -213,3 +213,11 @@ ops_py_test(
 
 # Check the sources and pytest arguments of the targets above.
 pytest_partition_test(name = "pytest_partition_test")
+
+# The Python files of this package, for //:format_test.
+filegroup(
+    name = "python_files",
+    testonly = False,
+    srcs = glob(["**/*.py"]),
+    visibility = ["//:__pkg__"],
+)

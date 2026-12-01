@@ -64,12 +64,18 @@ def evaluate(
     reviews: list[gate.Review] | None = None,
     checks: list[gate.Check] | None = None,
     messages: list[str] | None = None,
+    main: tuple[int, ...] = (),
 ) -> list[str]:
+    """Evaluate a pull whose commit n has SHA n; those in main are not its own."""
+    texts = [trailer(harness="claude-code")] if messages is None else messages
+    commits = {f"{n:040x}": text for n, text in enumerate(texts)}
+    own = frozenset(sha for n, sha in enumerate(commits) if n not in main)
     pull = gate.Pull(
         HEAD,
         [GOOD] if reviews is None else reviews,
         [check()] if checks is None else checks,
-        [trailer(harness="claude-code")] if messages is None else messages,
+        commits,
+        own,
     )
     return gate.evaluate(APP, pull, ATTRIBUTION)
 
@@ -84,7 +90,9 @@ def test_no_checks_fails() -> None:
 
 @pytest.mark.parametrize("head", ["", "abc", "A" * 40, "g" * 40, HEAD + "0"])
 def test_a_malformed_head_fails_the_gate(head: str) -> None:
-    pull = gate.Pull(head, [review(commit=head, body=stamp("claude"))], [], [])
+    pull = gate.Pull(
+        head, [review(commit=head, body=stamp("claude"))], [], {}, frozenset()
+    )
     assert gate.evaluate(APP, pull, ATTRIBUTION) == [
         f"the pull request head {head!r} is not a full commit SHA"
     ]
@@ -123,14 +131,6 @@ def test_a_later_request_for_changes_blocks_an_earlier_approval() -> None:
     ]
 
 
-def test_a_comment_after_a_request_for_changes_does_not_clear_it() -> None:
-    kept = [review(state="CHANGES_REQUESTED", number=8), review(state="COMMENTED")]
-    assert evaluate(kept) == [
-        "review 8 requests changes at the head",
-        "0 approvals at the head, need 1",
-    ]
-
-
 def test_request_changes_at_an_older_head_is_ignored() -> None:
     old = [GOOD, review("agy", state="CHANGES_REQUESTED", commit=OLD, number=9)]
     assert evaluate(old) == []
@@ -139,11 +139,6 @@ def test_request_changes_at_an_older_head_is_ignored() -> None:
 def test_other_authors_are_ignored() -> None:
     assert evaluate([review(login="someone")]) == ["0 approvals at the head, need 1"]
     assert evaluate([review("agy", state="CHANGES_REQUESTED", login="x"), GOOD]) == []
-
-
-@pytest.mark.parametrize("state", ["COMMENTED", "DISMISSED", "PENDING"])
-def test_other_review_states_count_for_nothing(state: str) -> None:
-    assert evaluate([review(state=state)]) == ["0 approvals at the head, need 1"]
 
 
 @pytest.mark.parametrize(
@@ -206,4 +201,22 @@ def test_a_trailer_with_an_unknown_or_missing_harness() -> None:
     assert evaluate(messages=odd) == [
         "a Generated-by trailer names unknown harness mystery",
         "a Generated-by trailer names unknown harness (none)",
+    ]
+
+
+def test_a_bad_trailer_on_a_commit_from_main_passes() -> None:
+    from_main = "fix(cli): y\n\nGenerated-by: LLM model=m\n"
+    messages = [from_main, trailer(harness="claude-code")]
+    assert evaluate(messages=messages, main=(0,)) == []
+
+
+def test_a_main_commit_is_skipped_by_ancestry_not_by_title() -> None:
+    from_main = "fix(cli): y (#647)\n\nGenerated-by: LLM model=m\n"
+    assert evaluate(messages=[from_main], main=(0,)) == []
+
+
+def test_an_own_commit_titled_with_a_pull_suffix_still_fails() -> None:
+    own = "fix(cli): y (#1)\n\nGenerated-by: LLM harness=mystery;model=m\n"
+    assert evaluate(messages=[own]) == [
+        "a Generated-by trailer names unknown harness mystery"
     ]

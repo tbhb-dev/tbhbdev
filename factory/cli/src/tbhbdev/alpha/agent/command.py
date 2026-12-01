@@ -4,6 +4,10 @@ import sys
 from typing import TYPE_CHECKING
 
 from tbhbdev import telemetry, userconfig
+from tbhbdev.agent.driver import arguments
+from tbhbdev.agent.driver import dispatch as coordinator
+from tbhbdev.agent.driver.decisions.steering import CLAUDE_UNAVAILABLE
+from tbhbdev.agent.run_host import configuration
 from tbhbdev.alpha.agent import (
     admission,
     app_server,
@@ -13,12 +17,9 @@ from tbhbdev.alpha.agent import (
 )
 from tbhbdev.alpha.agent.bundle import run
 from tbhbdev.alpha.agent.decisions import host_names
-from tbhbdev.alpha.agent.driver import arguments
-from tbhbdev.alpha.agent.driver import dispatch as coordinator
-from tbhbdev.alpha.agent.driver.decisions.steering import CLAUDE_UNAVAILABLE
 from tbhbdev.alpha.agent.launch import command as launch_command
 from tbhbdev.alpha.agent.model import Invalid
-from tbhbdev.alpha.agent.run_host import configuration, dispatcher
+from tbhbdev.alpha.agent.run_host import dispatcher
 
 if TYPE_CHECKING:
     import argparse
@@ -75,6 +76,15 @@ def dispatch(args: argparse.Namespace | None, prog: str) -> int:
             args.name, settings.known_host_names(loaded)
         ):
             print(f"{prog}: run name contains a host name", file=sys.stderr)
+            return 1
+        if (
+            args.verb == "exec"
+            and args.start_ref
+            and host_names.contains_host_name(
+                args.start_ref, settings.known_host_names(loaded)
+            )
+        ):
+            print(f"{prog}: start ref contains a host name", file=sys.stderr)
             return 1
         return coordinator.dispatch(loaded, args)
     except (userconfig.ConfigError, OSError, ValueError) as exc:

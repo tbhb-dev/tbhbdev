@@ -13,57 +13,6 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
 )
 
-cli_py_library(
-    name = "ci_fix_failures",
-    srcs = ["ci_fix_failures.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-)
-
-cli_py_library(
-    name = "pre_push_guard",
-    srcs = ["pre_push_guard.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        "//factory/cli/src/tbhbdev:userconfig",
-        "//factory/cli/src/tbhbdev/agent:signing_keys",
-        "//factory/cli/src/tbhbdev/alpha/agent:settings",
-        "//factory/cli/src/tbhbdev/alpha/agent/decisions:host_names",
-        "//factory/cli/src/tbhbdev/gh_app:shim",
-        "//factory/cli/src/tbhbdev/guard:payload",
-        "//factory/cli/src/tbhbdev/guard:push_rules",
-        "//factory/cli/src/tbhbdev/identity/commit:policy",
-        "//factory/cli/src/tbhbdev/pull_request:preflight_gate",
-        "//factory/cli/src/tbhbdev/repo:location",
-        "//factory/cli/src/tbhbdev/run_telemetry:refusals",
-    ],
-)
-
-cli_py_library(
-    name = "run_stop_hook",
-    srcs = ["run_stop_hook.py"],
-    imports = ["../.."],
-    pyi_deps = ["//factory/cli/src/tbhbdev/alpha/agent:model"],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        "//factory/cli/src/tbhbdev/alpha/agent:push",
-        "//factory/cli/src/tbhbdev/alpha/agent:runfiles",
-        "//factory/cli/src/tbhbdev/identity:records",
-        "//factory/cli/src/tbhbdev/identity:storage",
-        "//factory/cli/src/tbhbdev/pull_request:size_gate",
-        "//factory/cli/src/tbhbdev/repo:location",
-    ],
-)
-
-cli_py_library(
-    name = "session_context",
-    srcs = ["session_context.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = ["//factory/cli/src/tbhbdev:userconfig"],
-)
-
 filegroup(
     name = "package_files",
     srcs = glob(
@@ -79,9 +28,8 @@ cli_py_library(
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        ":pre_push_guard",
-        ":run_stop_hook",
-        ":session_context",
+        "//factory/cli/src/tbhbdev/agent:run_stop_hook",
+        "//factory/cli/src/tbhbdev/agent:session_context",
         "//factory/cli/src/tbhbdev/alpha/agent:command",
         "//factory/cli/src/tbhbdev/build_launch:brief",
         "//factory/cli/src/tbhbdev/gh_app:command",
@@ -89,6 +37,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/guard:agent_model",
         "//factory/cli/src/tbhbdev/guard:gh_config_dir",
         "//factory/cli/src/tbhbdev/guard:ops_no_lazy_stop",
+        "//factory/cli/src/tbhbdev/guard:pre_push_guard",
         "//factory/cli/src/tbhbdev/guard:sendmessage_clock",
         "//factory/cli/src/tbhbdev/guard:state",
         "//factory/cli/src/tbhbdev/guard/gh_poll:command",

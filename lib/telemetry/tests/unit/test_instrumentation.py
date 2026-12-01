@@ -105,6 +105,47 @@ class TelemetryTest(unittest.TestCase):
         self.assertNotIn("unknown", attrs)
         self.assertEqual(root.status.code, 2)
 
+    def test_registry_key_passes_and_unknown_key_is_counted(self):
+        def main():
+            telemetry.set_attributes(**{"tbhb.run.profile": "build"})
+            self.assertEqual((self.drops() / "drops.count").read_text(), "0")
+            telemetry.set_attributes(unknown="x", **{"tbhb.run.id": "run"})
+            self.assertEqual((self.drops() / "drops.count").read_text(), "1")
+            assert telemetry._state is not None
+            self.assertEqual(telemetry._state.attributes["tbhb.run.profile"], "build")
+            self.assertNotIn("unknown", telemetry._state.attributes)
+            return 0
+
+        self.run_command(main)
+        log = (self.drops() / "drops.jsonl").read_text().splitlines()
+        self.assertEqual(json.loads(log[0])["reason"], "attribute")
+
+    def test_outcome_values_come_from_registry(self):
+        def main():
+            telemetry.set_attributes(**{"tbhb.agent.outcome": "refused"})
+            telemetry.set_attributes(**{"tbhb.agent.outcome": "bogus"})
+            assert telemetry._state is not None
+            self.assertEqual(
+                telemetry._state.attributes["tbhb.agent.outcome"], "refused"
+            )
+            return 0
+
+        self.run_command(main)
+
+    def test_refusal_reason_survives_export(self):
+        def main():
+            telemetry.set_attributes(
+                **{"tbhb.agent.outcome": "refused", "tbhb.agent.reason": "slot-full"}
+            )
+            self.assertEqual((self.drops() / "drops.count").read_text(), "0")
+            return 3
+
+        self.assertEqual(self.run_command(main), 3)
+        (root,) = self.receiver.spans()
+        attrs = {a.key: a.value.string_value for a in root.attributes}
+        self.assertEqual(attrs["tbhb.agent.outcome"], "refused")
+        self.assertEqual(attrs["tbhb.agent.reason"], "slot-full")
+
     def test_exits_and_exception(self):
         for value, code in ((None, 0), (2, 2), ("msg", 1)):
             original = SystemExit(value)

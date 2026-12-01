@@ -36,9 +36,12 @@ def settings_calls(tools: Tools) -> list[dict[str, object]]:
         ({"reviewDecision": None}, "no reviewDecision"),
         ({"headRefOid": "short"}, "no full headRefOid"),
         ({"reviews": []}, "0 approvals at the head, need 1"),
-        (
-            {"reviews": [{"state": "COMMENTED"}]},
-            "0 approvals at the head, need 1",
+        *(
+            (
+                {"reviews": [{"state": state}]},
+                "0 approvals at the head, need 1",
+            )
+            for state in ("COMMENTED", "DISMISSED", "PENDING")
         ),
         (
             {"reviews": [REVIEWS[0] | {"author": None}]},
@@ -373,3 +376,33 @@ def test_no_base_branch_refuses(tools: Tools) -> None:
     tools.view(baseRefName=None)
     assert run_main("12") == "not merging: gh pr view returned no base branch"
     assert len(tools.calls()) == 1
+
+
+BAD_TRAILER = "Generated-by: LLM harness=mystery;model=m\n"
+
+
+def test_an_own_commit_titled_with_a_pull_suffix_fails_the_gate(tools: Tools) -> None:
+    own = commit() | {"messageHeadline": "fix: tidy (#1)", "messageBody": BAD_TRAILER}
+    tools.view(commits=[own])
+    code = run_main("12")
+    assert isinstance(code, str)
+    assert "a Generated-by trailer names unknown harness mystery" in code
+
+
+def test_a_commit_main_holds_passes_whatever_it_says(tools: Tools) -> None:
+    held = commit(OTHER_HEAD) | {"messageBody": BAD_TRAILER}
+    tools.view(commits=[held, commit()])
+    amend(tools, compare_out=f"{APPROVED_HEAD}\n")
+    code = run_main("12")
+    assert not (isinstance(code, str) and "unknown harness" in code)
+    asked = json.loads((tools.bin / "gh.compare.log").read_text())
+    assert asked["argv"] == [
+        "api", "--paginate", f"repos/{TARGET}/compare/main...{APPROVED_HEAD}",
+        "--jq", ".commits[].sha",
+    ]  # fmt: skip
+
+
+def test_the_ancestry_lookup_failure_is_reported(tools: Tools) -> None:
+    tools.view()
+    amend(tools, compare_rc=1, compare_err="no\nbase\n")
+    assert run_main("12") == "gh commit ancestry lookup failed: no base"

@@ -21,7 +21,7 @@ load("//lint/private:codeowners.bzl", _codeowners_test = "codeowners_test")
 load("//lint/private:content.bzl", _design_test = "design_test", _designs_index = "designs_index", _designs_index_test = "designs_index_test")
 load("//lint/private:cspell.bzl", _cspell_test = "cspell_test")
 load("//lint/private:decision_records.bzl", _decision_records_test = "decision_records_test")
-load("//lint/private:gitleaks_history.bzl", _gitleaks_history = "gitleaks_history")
+load("//lint/private:gitleaks_history.bzl", _gitleaks_history = "gitleaks_history", _gitleaks_history_test = "gitleaks_history_test")
 load("//lint/private:mutation_oses.bzl", _mutation_oses_test = "mutation_oses_test")
 load("//lint/private:okf_docs.bzl", _okf_docs_test = "okf_docs_test")
 load("//lint/private:required_status_checks.bzl", _required_status_checks_test = "required_status_checks_test")
@@ -43,6 +43,7 @@ designs_index = _designs_index
 designs_index_test = _designs_index_test
 editorconfig_checker_test = _editorconfig_checker_test
 gitleaks_history = _gitleaks_history
+gitleaks_history_test = _gitleaks_history_test
 gitleaks_test = _gitleaks_test
 mutation_oses_test = _mutation_oses_test
 okf_docs_test = _okf_docs_test

@@ -39,8 +39,8 @@ def _list(value: object) -> list[object]:
     return value
 
 
-def _workflow_jobs() -> dict[object, object]:
-    workflow_path = WORKSPACE / ".github/workflows/ci.yml"
+def _workflow_jobs(name: str = "ci.yml") -> dict[object, object]:
+    workflow_path = WORKSPACE / ".github/workflows" / name
     workflow = _mapping(yaml.safe_load(workflow_path.read_text()))
     return _mapping(workflow["jobs"])
 
@@ -194,7 +194,9 @@ def test_ci_shards_affected_targets(tmp_path: Path) -> None:
         (["@rules//...", "//..."], ["-//:manual", "-@rules//:manual"]),
         empty_case,
     ):
-        targets.write_text("\n".join([*selected, *exclusions]))
+        targets.write_text(
+            "".join(f"{target}\n" for target in [*selected, *exclusions])
+        )
         for shard in shards:
             assert isinstance(shard, int)
             run = subprocess.run(
@@ -212,7 +214,7 @@ def test_ci_shards_affected_targets(tmp_path: Path) -> None:
             )
             expected = sorted(selected)[shard - 1 :: len(shards)]
             expected_output = (
-                [*expected, *exclusions]
+                [*expected, *exclusions, "-//:gitleaks_history_test"]
                 if expected
                 else [f"No targets in shard {shard}."]
             )
@@ -281,20 +283,53 @@ def test_ci_test_steps_do_not_exclude_slow_external() -> None:
         assert "slow-external" not in script
 
 
-def test_ci_runs_cli_coverage_in_parallel() -> None:
+def test_ci_gates_merges_on_bazel_jobs_only() -> None:
     jobs = _workflow_jobs()
-    bazel = _mapping(jobs["bazel"])
-    coverage = _mapping(jobs["cli-coverage"])
-    assert "needs" not in coverage
-    assert coverage["if"] == (
-        "github.event_name == 'pull_request' || github.event_name == 'merge_group'"
-    )
+    assert set(jobs) == {
+        "affected-targets",
+        "bazel",
+        "gazelle-current",
+        "pr-size",
+        "conclusion",
+    }
+    conclusion = _mapping(jobs["conclusion"])
+    assert set(_list(conclusion["needs"])) == set(jobs) - {"conclusion"}
+
+
+def test_post_merge_checks_run_only_after_a_merge() -> None:
+    path = WORKSPACE / ".github/workflows/post-merge-checks.yml"
+    workflow = _mapping(yaml.safe_load(path.read_text()))
+    # PyYAML reads the bare key `on` as the boolean True.
+    triggers = _mapping(workflow.get("on", workflow.get(True)))
+    assert set(triggers) == {"push", "schedule", "workflow_dispatch"}
+    assert _mapping(triggers["push"])["branches"] == ["main"]
+    assert set(_workflow_jobs("post-merge-checks.yml")) == {
+        "affected-targets",
+        "cli-coverage",
+        "github-metrics-govulncheck",
+        "prose",
+        "agent-capacity",
+        "event-gateway",
+        "rules-e2e",
+        "rules-smoke-select",
+        "rules-smoke",
+    }
+    text = path.read_text()
+    for gone in ("pull_request", "merge_group"):
+        assert gone not in text
+
+
+def test_post_merge_cli_coverage_matches_the_bazel_job() -> None:
+    bazel = _mapping(_workflow_jobs()["bazel"])
+    coverage = _mapping(_workflow_jobs("post-merge-checks.yml")["cli-coverage"])
+    assert coverage["needs"] == "affected-targets"
+    assert coverage["if"] == "needs.affected-targets.outputs.cli == 'true'"
     assert coverage["runs-on"] == bazel["runs-on"]
     assert coverage["environment"] == (
-        "${{ github.event_name == 'merge_group' && 'cache' || '' }}"
+        "${{ github.event_name == 'push' && 'cache' || '' }}"
     )
 
-    checkout, setup, cache, selector, check = _workflow_steps(coverage)
+    checkout, setup, cache, check = _workflow_steps(coverage)
     bazel_checkout, bazel_setup, bazel_cache, *_ = _workflow_steps(bazel)
     assert checkout == bazel_checkout
     assert setup == {
@@ -302,52 +337,125 @@ def test_ci_runs_cli_coverage_in_parallel() -> None:
         "with": {
             **_mapping(bazel_setup["with"]),
             "disk-cache": "${{ github.workflow }}-${{ github.job }}-ubuntu-26.04",
+            "cache-save": "${{ github.event_name == 'push' }}",
         },
     }
     assert cache == bazel_cache
-    assert selector["uses"] == "./.github/actions/affected-targets"
-    assert selector["with"] == {"base": "${{ inputs.base }}"}
-    assert check["if"] == "steps.affected.outputs.count != '0'"
     assert check["run"] == "bazelisk run --config=ci //factory/cli:coverage"
-    assert check["id"] == "coverage"
-    assert coverage["outputs"] == {"coverage": "${{ steps.coverage.outcome }}"}
 
 
 @pytest.mark.parametrize(
-    ("event", "targets", "job_result", "step_outcome", "accepted"),
+    ("event", "path", "labels", "selected"),
     [
-        ("pull_request", b"//:tests\n", "success", "success", True),
-        ("merge_group", b"//:tests\n", "success", "success", True),
-        ("pull_request", b"", "success", "skipped", True),
-        ("merge_group", b"//:tests\n", "success", "skipped", False),
-        ("pull_request", b"//:tests\n", "failure", "failure", False),
-        ("merge_group", b"//:tests\n", "cancelled", "cancelled", False),
-        ("merge_group", b"", "skipped", "", False),
-        ("workflow_dispatch", b"//:tests\n", "skipped", "", True),
-        ("pull_request", None, "success", "success", False),
+        ("push", "docs/guide.md", None, set()),
+        ("push", "factory/event-gateway/x.go", None, {"event_gateway"}),
+        ("push", "go.mod", None, {"agent_capacity", "event_gateway"}),
+        ("push", "factory/cli/foo.py", None, {"cli"}),
+        ("push", ".github/workflows/ci.yml", None, {"cli"}),
+        ("push", ".github/workflows/post-merge-checks.yml", None, {"cli"}),
+        ("push", ".github/prose-lint.sh", None, {"cli"}),
+        ("push", ".pre-commit-config.yaml", None, {"cli"}),
+        ("push", ".github/workflows/renovate.yaml", None, set()),
+        (
+            "push",
+            "lib/rules/preset.bazelrc",
+            None,
+            {"agent_capacity", "event_gateway", "cli"},
+        ),
+        ("push", "MODULE.bazel", None, {"agent_capacity", "event_gateway", "cli"}),
+        (
+            "push",
+            "visibility/rules.bzl",
+            None,
+            {"agent_capacity", "event_gateway", "cli"},
+        ),
+        (
+            "push",
+            "factory/BUILD.bazel",
+            None,
+            {"agent_capacity", "event_gateway", "cli"},
+        ),
+        (
+            "schedule",
+            "docs/guide.md",
+            None,
+            {"agent_capacity", "event_gateway", "cli"},
+        ),
+        ("workflow_dispatch", "docs/guide.md", "//factory/cli:tests\n", {"cli"}),
     ],
 )
-def test_ci_conclusion_requires_cli_coverage(
+def test_post_merge_selects_image_scans_and_cli_coverage(
+    tmp_path: Path,
     event: str,
-    targets: bytes | None,
-    job_result: str,
-    step_outcome: str,
-    accepted: bool,
+    path: str,
+    labels: str | None,
+    selected: set[str],
+) -> None:
+    steps = _workflow_steps(_workflow_jobs("post-merge-checks.yml")["affected-targets"])
+    selection = next(step for step in steps if step.get("id") == "selection")
+    subprocess.run([*GIT, "init", "--quiet"], cwd=tmp_path, check=True)
+    subprocess.run(
+        [*GIT, "commit", "--quiet", "--allow-empty", "-m", "base"],
+        cwd=tmp_path,
+        check=True,
+    )
+    changed = tmp_path / path
+    changed.parent.mkdir(parents=True, exist_ok=True)
+    changed.write_text("changed\n")
+    subprocess.run([*GIT, "add", "--", path], cwd=tmp_path, check=True)
+    subprocess.run(
+        [*GIT, "commit", "--quiet", "-m", "change"], cwd=tmp_path, check=True
+    )
+
+    targets = tmp_path / "targets.txt"
+    targets.write_text("//...\n" if labels is None else labels)
+    output = tmp_path / "output"
+    subprocess.run(
+        _shell_command(selection),
+        cwd=tmp_path,
+        env={
+            **os.environ,
+            "EVENT_NAME": event,
+            "TARGETS": str(targets),
+            "SORTED_TARGETS": str(tmp_path / "sorted-targets.txt"),
+            "FALLBACK": str(labels is None).lower(),
+            "BASE_SHA": "HEAD^" if event == "push" else "",
+            "HEAD_SHA": "HEAD",
+            "GITHUB_OUTPUT": str(output),
+        },
+        check=True,
+    )
+    assert dict(line.split("=", 1) for line in output.read_text().splitlines()) == {
+        name: str(name in selected).lower()
+        for name in ("agent_capacity", "event_gateway", "cli")
+    }
+    assert _mapping(selection["env"])["EVENT_NAME"] == "${{ github.event_name }}"
+
+
+@pytest.mark.parametrize(
+    ("event", "targets", "pr_size", "accepted"),
+    [
+        ("pull_request", b"//:tests\n", "success", True),
+        ("pull_request", b"", "success", True),
+        ("pull_request", b"//:tests\n", "skipped", False),
+        ("pull_request", b"//:tests\n", "failure", False),
+        ("merge_group", b"//:tests\n", "skipped", True),
+        ("merge_group", b"//:tests\n", "success", True),
+        ("workflow_dispatch", b"//:tests\n", "skipped", True),
+        ("pull_request", None, "success", False),
+    ],
+)
+def test_ci_conclusion_requires_the_selection_digest(
+    event: str, targets: bytes | None, pr_size: str, accepted: bool
 ) -> None:
     conclusion = _mapping(_workflow_jobs()["conclusion"])
     required = _list(conclusion["needs"])
-    assert "cli-coverage" in required
     needs: dict[object, dict[str, object]] = {
         job: {"result": "success"} for job in required
     }
-    if event != "pull_request":
-        needs["pr-size"]["result"] = "skipped"
+    needs["pr-size"]["result"] = pr_size
     digest = hashlib.sha256(targets).hexdigest() if targets is not None else ""
     needs["affected-targets"]["outputs"] = {"digest": digest}
-    needs["cli-coverage"] = {
-        "result": job_result,
-        "outputs": {"coverage": step_outcome},
-    }
 
     step = next(step for step in _workflow_steps(conclusion) if "run" in step)
     run = subprocess.run(
@@ -369,7 +477,6 @@ def test_ci_conclusion_rejects_failed_selection_or_shard(job: str) -> None:
     needs["affected-targets"]["outputs"] = {
         "digest": hashlib.sha256(b"//:tests\n").hexdigest()
     }
-    needs["cli-coverage"]["outputs"] = {"coverage": "success"}
     needs[job]["result"] = "failure"
     step = next(step for step in _workflow_steps(conclusion) if "run" in step)
     run = subprocess.run(
@@ -443,7 +550,7 @@ done
 def test_ci_prose_skip_list(
     tmp_path: Path, prose_repo: tuple[str, dict[str, str]], case: str
 ) -> None:
-    steps = _workflow_steps(_workflow_jobs()["prose"])
+    steps = _workflow_steps(_workflow_jobs("post-merge-checks.yml")["prose"])
     lint = next(step for step in steps if step["name"] == "Lint prose")
     imported_copy, env = prose_repo
     skip_list = tmp_path / ".github/prose-lint-debt.txt"
@@ -479,104 +586,13 @@ def test_ci_prose_skip_list(
         )
 
 
-@pytest.mark.parametrize(
-    ("unformatted_path", "checked_paths", "accepted"),
-    [
-        (None, ["new.py"], True),
-        ("new.py", ["new.py"], False),
-        ("design_report/testdata/src/pkg/b.py", ["new.py"], True),
-        ("src/pkg/b.py", ["new.py", "src/pkg/b.py"], False),
-    ],
-)
-def test_ci_ruff_format_fails_unformatted_python_without_changes(
-    tmp_path: Path,
-    unformatted_path: str | None,
-    checked_paths: list[str],
-    accepted: bool,
-) -> None:
-    repo = tmp_path
-    subprocess.run(["git", "init", "--quiet"], cwd=repo, check=True)
-    (repo / "old.py").write_text("x=1\n")
-    subprocess.run(["git", "add", "--all"], cwd=repo, check=True)
-    subprocess.run([*GIT, "commit", "--quiet", "-m", "base"], cwd=repo, check=True)
-
-    fake_ruff = r"""#!/bin/bash
-[[ $1 == format && $2 == --check ]] || exit 2
-for path in "${@:3}"; do
-    [[ $path == --* ]] && continue
-    printf 'checked %s\n' "$path"
-    ! grep -qF 'x=1' "$path" || exit 1
-done
-"""
-    bin_dir = tmp_path.parent / f"{tmp_path.name}-bin"
-    bin_dir.mkdir()
-    ruff = bin_dir / "ruff"
-    ruff.write_text(fake_ruff)
-    ruff.chmod(0o755)
-    mise = bin_dir / "mise"
-    mise.write_text(
-        '#!/bin/bash\n[[ $1 == exec && $2 == -- ]] || exit 2\nshift 2\nexec "$@"\n'
-    )
-    mise.chmod(0o755)
-    env = {**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}"}
-    (repo / "new.py").write_text("x = 1\n")
-    (repo / "notes.md").write_text("x=1\n")
-    if unformatted_path is not None:
-        unformatted = repo / unformatted_path
-        unformatted.parent.mkdir(parents=True, exist_ok=True)
-        unformatted.write_text("x=1\n")
-    subprocess.run(["git", "add", "--all"], cwd=repo, check=True)
-    subprocess.run(
-        [*GIT, "commit", "--quiet", "-m", "head"],
-        cwd=repo,
-        check=True,
-    )
-    head = subprocess.run(
-        ["git", "rev-parse", "HEAD"],
-        cwd=repo,
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout.strip()
-    base = f"{head}^"
-    step = next(
-        step
-        for step in _workflow_steps(_workflow_jobs()["ruff-format"])
-        if "run" in step
-    )
-
-    run = subprocess.run(
-        _shell_command(step),
-        cwd=repo,
-        env={**env, "BASE_SHA": base, "HEAD_SHA": head},
-        check=False,
-        capture_output=True,
-        text=True,
-    )
-
-    assert run.stdout.splitlines() == [f"checked {path}" for path in checked_paths]
-    assert (run.returncode == 0) == accepted, run.stderr
-    status = subprocess.run(
-        ["git", "status", "--porcelain"],
-        cwd=repo,
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-    assert status.stdout == ""
-
-
-def test_ci_ruff_format_runs_on_pull_requests_and_the_merge_queue() -> None:
+def test_ci_has_no_ruff_format_job() -> None:
+    # Python formatting is the root //:format_test Bazel test, which the
+    # affected-targets step selects when Python changes.
     workflow = _workflow_jobs()
-    job = _mapping(workflow["ruff-format"])
-    assert "if" not in job
-    assert "ruff-format" in _list(_mapping(workflow["conclusion"])["needs"])
-    step = next(step for step in _workflow_steps(job) if "run" in step)
-    env = _mapping(step["env"])
-    assert "github.event.pull_request.base.sha" in str(env["BASE_SHA"])
-    assert "github.event.merge_group.base_sha" in str(env["BASE_SHA"])
-    assert "github.event.merge_group.head_sha" in str(env["HEAD_SHA"])
-    assert "--check" in str(step["run"])
+    assert "ruff-format" not in workflow
+    assert "ruff-format" not in _workflow_jobs("post-merge-checks.yml")
+    assert "ruff-format" not in _list(_mapping(workflow["conclusion"])["needs"])
 
 
 def _pre_commit_config() -> dict[object, object]:

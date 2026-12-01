@@ -19,7 +19,7 @@ from agent_host_example import (
     run_request,
 )
 from run_host_fixtures import HOST_FIXTURES
-from test_alpha_agent_settings import EXAMPLE
+from unit.agent.test_settings import EXAMPLE
 
 from tbhbdev.agent import build_info
 from tbhbdev.alpha.agent import (
@@ -127,7 +127,8 @@ from pathlib import Path
 from agent_host_example import make_run
 from run_host_fixtures import harness_without_push, preparation
 from tbhbdev.alpha.agent import admission, host_tools, process_group, push, runfiles
-from tbhbdev.alpha.agent.run_host import dispatcher, intake, sweep_first
+from tbhbdev.alpha.agent.run_host import dispatcher, intake
+from tbhbdev.agent.run_host import sweep_first
 sweep_first.run_sweep = lambda run: None
 binary = str(Path(sys.argv[2]) / "host-bin" / "true")
 host_tools.resolve = lambda *args, **kwargs: binary

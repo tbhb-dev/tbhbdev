@@ -3,8 +3,6 @@
 
 load("@tbhb_rules//repo:defs.bzl", "repo_files")
 
-repo_files()
-
 # gazelle:python_extension enabled
 # gazelle:resolve py ansible @cli_pip//ansible_core
 # gazelle:resolve py hypothesis @cli_pip//hypothesis
@@ -12,6 +10,8 @@ repo_files()
 # gazelle:resolve py pytest @cli_pip//pytest
 # gazelle:resolve py uv @cli_pip//uv
 # gazelle:resolve py yaml @cli_pip//pyyaml
+
+repo_files()
 
 exports_files(
     glob(["*/pyproject.toml"]),

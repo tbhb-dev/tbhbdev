@@ -89,6 +89,11 @@ func startMCPGateway(
 
 	gateway := new(mcpGateway)
 	gateway.notConfigured, gateway.reason = missing != "", missing
+	closeLog := func() {}
+
+	if path := gatewayLogPath(); path != "" {
+		closeLog = gateway.openLog(path)
+	}
 
 	ctx, cancel := context.WithCancel(ctx)
 
@@ -98,10 +103,16 @@ func startMCPGateway(
 			worker.Go(func() {
 				notify := func(event channelEvent) bool {
 					deliveryErr := notifier.deliverChannel(ctx, req.Session, event)
-					logger.DebugContext(ctx, "gateway notification", "delivered", deliveryErr == nil)
+					logErr := notifier.logNotice(ctx, event)
+					logger.DebugContext(ctx, "gateway notification",
+						"delivered", deliveryErr == nil, "logged", logErr == nil)
 
 					return deliveryErr == nil
 				}
+				if subscriptions.restored > 0 {
+					notify(gatewayRestored(subscriptions.restored).channelEvent())
+				}
+
 				if missing != "" {
 					notify(gatewayNotConfigured(missing).channelEvent())
 
@@ -123,6 +134,7 @@ func startMCPGateway(
 		}, func() {
 			cancel()
 			worker.Wait()
+			closeLog()
 		}
 }
 
@@ -158,7 +170,7 @@ func runMCPGateway(
 		}
 
 		if kind == websocket.MessageText {
-			forwardGatewayFrame(sessionJSON[sessionObject](data), subscriptions, &deliveries, notify)
+			forwardGatewayFrame(sessionJSON[sessionObject](data), subscriptions, &deliveries, gateway, notify)
 		}
 	}
 
@@ -420,7 +432,11 @@ func (d *gatewayDeliveries) remember(id string) {
 }
 
 func forwardGatewayFrame(
-	frame sessionObject, subscriptions *mcpSubscriptions, deliveries *gatewayDeliveries, notify func(channelEvent) bool,
+	frame sessionObject,
+	subscriptions *mcpSubscriptions,
+	deliveries *gatewayDeliveries,
+	gateway *mcpGateway,
+	notify func(channelEvent) bool,
 ) {
 	switch sessionJSON[string](frame[typeKey]) {
 	case channelEventKey:
@@ -433,10 +449,16 @@ func forwardGatewayFrame(
 		}
 		// Delivery IDs are scoped to their provider, as in the event store.
 		deliveryID := event.provider + ":" + event.delivery
-		if _, seen := deliveries.ids[deliveryID]; !seen {
+		if _, seen := deliveries.ids[deliveryID]; seen {
+			gateway.record(gatewayDuplicate, event.delivery)
+		} else {
 			if !notify(event) {
+				gateway.record(gatewayFailed, event.delivery)
+
 				return
 			}
+
+			gateway.record(gatewayDelivered, event.delivery)
 
 			if event.delivery != "" {
 				deliveries.remember(deliveryID)

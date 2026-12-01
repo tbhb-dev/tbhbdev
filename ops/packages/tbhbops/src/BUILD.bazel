@@ -5,11 +5,11 @@ load("@rules_python//python:defs.bzl", "py_binary", "py_library")
 load("@tbhb_rules//repo:defs.bzl", "repo_files")
 load("@tbhb_rules_python//:defs.bzl", "import_linter_test")
 
-repo_files()
-
 # gazelle:python_root
 # gazelle:python_generation_mode project
 # gazelle:python_default_visibility //ops/packages:__subpackages__
+
+repo_files()
 
 py_binary(
     name = "bazel_output_base_reaper",
@@ -87,4 +87,11 @@ import_linter_test(
         "//ops/packages:tbhbops/pyproject.toml",
     ] + glob(["tbhbops/**/*.py"]),
     chdir = "ops/packages/tbhbops",
+)
+
+# The Python files of this package, for //:format_test.
+filegroup(
+    name = "python_files",
+    srcs = glob(["**/*.py"]),
+    visibility = ["//:__pkg__"],
 )

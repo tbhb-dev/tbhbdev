@@ -3,6 +3,7 @@
 import json
 from pathlib import Path
 
+from tbhbdev.agent.run_host import bazel_cache, environment, telemetry
 from tbhbdev.alpha.agent import (
     credentials,
     push,
@@ -13,7 +14,7 @@ from tbhbdev.alpha.agent import (
 from tbhbdev.alpha.agent.bundle import home as bundle_home
 from tbhbdev.alpha.agent.decisions import repo
 from tbhbdev.alpha.agent.model import Harness, Profile, RunPaths
-from tbhbdev.alpha.agent.run_host import bazel_cache, environment, preflight, telemetry
+from tbhbdev.alpha.agent.run_host import preflight
 from tbhbdev.alpha.agent.run_host.paths import planned_paths
 from tbhbdev.alpha.agent.run_host.state import Prepared, Run
 from tbhbdev.install import hooks, trust

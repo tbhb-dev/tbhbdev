@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+load("//factory/cli/tests:pytest.bzl", "cli_py_test")
+
+repo_files(visibility = ["//factory/cli:__subpackages__"])
+
+filegroup(
+    name = "package_files",
+    srcs = glob(["*.py"]),
+    visibility = ["//factory/cli/tests:__pkg__"],
+)
+
+cli_py_test(
+    name = "test_pre_push_guard",
+    srcs = ["test_pre_push_guard.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/guard:pre_push_guard",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)

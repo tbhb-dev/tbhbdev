@@ -45,9 +45,19 @@ cli_py_test(
     srcs = ["test_brief.py"],
     imports = ["../.."],
     deps = [
-        "//factory/cli/src/tbhbdev/alpha/agent/driver/decisions:prompt",
+        "//factory/cli/src/tbhbdev/agent/driver/decisions:prompt",
         "//factory/cli/src/tbhbdev/build_launch:brief",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_starved",
+    srcs = ["test_starved.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/build_launch:starved",
+        "//factory/cli/tests:conftest",
     ],
 )

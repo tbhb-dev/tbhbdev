@@ -32,6 +32,30 @@ cli_py_library(
     ],
 )
 
+cli_py_library(
+    name = "run_stop_hook",
+    srcs = ["run_stop_hook.py"],
+    imports = ["../.."],
+    pyi_deps = ["//factory/cli/src/tbhbdev/alpha/agent:model"],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        "//factory/cli/src/tbhbdev/alpha/agent:push",
+        "//factory/cli/src/tbhbdev/alpha/agent:runfiles",
+        "//factory/cli/src/tbhbdev/identity:records",
+        "//factory/cli/src/tbhbdev/identity:storage",
+        "//factory/cli/src/tbhbdev/pull_request:size_gate",
+        "//factory/cli/src/tbhbdev/repo:location",
+    ],
+)
+
+cli_py_library(
+    name = "session_context",
+    srcs = ["session_context.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = ["//factory/cli/src/tbhbdev:userconfig"],
+)
+
 filegroup(
     name = "package_files",
     srcs = glob(
