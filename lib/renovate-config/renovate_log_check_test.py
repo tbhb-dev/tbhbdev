@@ -4,13 +4,12 @@
 """Run the root Renovate workflow's actual log check against local NDJSON fixtures."""
 
 import os
-from pathlib import Path
 import re
 import subprocess
 import tempfile
 import textwrap
 import unittest
-
+from pathlib import Path
 
 # The workflow sits at the monorepo root, two levels above this project.
 WORKFLOW = Path(__file__).parents[2] / ".github/workflows/renovate.yaml"
@@ -51,7 +50,16 @@ class RenovateLogCheckTest(unittest.TestCase):
             if fixture is not None:
                 log.write_text(fixture)
             result = subprocess.run(
-                ["bash", "--noprofile", "--norc", "-e", "-o", "pipefail", "-c", self.script],
+                [
+                    "bash",
+                    "--noprofile",
+                    "--norc",
+                    "-e",
+                    "-o",
+                    "pipefail",
+                    "-c",
+                    self.script,
+                ],
                 env={**os.environ, "LOG_FILE": str(log)},
                 text=True,
                 capture_output=True,
@@ -66,7 +74,9 @@ class RenovateLogCheckTest(unittest.TestCase):
         self.assertEqual(result.stdout.splitlines(), expected_lines)
 
     def test_clean_and_noise(self):
-        self.check_log(STARTED + FINISHED, 0, summary="Renovate log check: 2 entries, 0 failures")
+        self.check_log(
+            STARTED + FINISHED, 0, summary="Renovate log check: 2 entries, 0 failures"
+        )
         self.check_log(
             STARTED
             + '{"level":40,"msg":"Hidden Unicode characters have been discovered…"}\n'
@@ -79,12 +89,18 @@ class RenovateLogCheckTest(unittest.TestCase):
     def test_known_failures(self):
         # Expected labels are independent of the workflow allowlist.
         fixtures = [
-            ('{"level":40,"msg":"Error updating branch","branch":"renovate/bazel-9.x"}\n',
-             "Error updating branch"),
-            ('{"level":40,"msg":"artifactErrors","branch":"renovate/bazel-9.x"}\n',
-             "artifactErrors"),
-            ('{"level":40,"msg":"Failed to update MODULE.bazel.lock","branch":"renovate/bazel-9.x"}\n',
-             "Failed to update MODULE.bazel.lock"),
+            (
+                '{"level":40,"msg":"Error updating branch","branch":"renovate/bazel-9.x"}\n',
+                "Error updating branch",
+            ),
+            (
+                '{"level":40,"msg":"artifactErrors","branch":"renovate/bazel-9.x"}\n',
+                "artifactErrors",
+            ),
+            (
+                '{"level":40,"msg":"Failed to update MODULE.bazel.lock","branch":"renovate/bazel-9.x"}\n',
+                "Failed to update MODULE.bazel.lock",
+            ),
         ]
         for fixture, label in fixtures:
             with self.subTest(label=label):
@@ -96,7 +112,9 @@ class RenovateLogCheckTest(unittest.TestCase):
         for level in (50, 60, 70):
             with self.subTest(level=level):
                 self.check_log(
-                    '{"level":' + str(level) + ',"msg":"private stderr","branch":"renovate/pkg"}\n'
+                    '{"level":'
+                    + str(level)
+                    + ',"msg":"private stderr","branch":"renovate/pkg"}\n'
                     + FINISHED,
                     1,
                     ["error-level entry (branch: renovate/pkg)"],
@@ -107,26 +125,39 @@ class RenovateLogCheckTest(unittest.TestCase):
             (None, "Renovate log file is missing"),
             ("", "Renovate log file is empty"),
             ("   \n", "Renovate log file is unparseable"),
-            (FINISHED + '{"level":40,"msg":"::warning::private stderr"',
-             "Renovate log file is unparseable"),
+            (
+                FINISHED + '{"level":40,"msg":"::warning::private stderr"',
+                "Renovate log file is unparseable",
+            ),
             (STARTED, "Renovate log is missing the end-of-run marker"),
-            ('{"level":"50","msg":"bad level"}\n' + FINISHED,
-             "Renovate log file is unparseable"),
+            (
+                '{"level":"50","msg":"bad level"}\n' + FINISHED,
+                "Renovate log file is unparseable",
+            ),
             ('{"level":30}\n' + FINISHED, "Renovate log file is unparseable"),
-            ('null\n' + FINISHED, "Renovate log file is unparseable"),
-            ('[]\n' + FINISHED, "Renovate log file is unparseable"),
+            ("null\n" + FINISHED, "Renovate log file is unparseable"),
+            ("[]\n" + FINISHED, "Renovate log file is unparseable"),
         ):
             with self.subTest(fixture=fixture):
                 self.check_log(fixture, 1, [annotation])
 
     def test_annotations_cannot_inject_commands(self):
         # Includes a trailing newline: jq's regex end anchor alone accepts it.
-        for branch in ('"::warning::injected"', '"safe\\n::warning::injected"',
-                       '"safe\\n"', '""', '"' + "a" * 201 + '"', 'null', '42'):
+        for branch in (
+            '"::warning::injected"',
+            '"safe\\n::warning::injected"',
+            '"safe\\n"',
+            '""',
+            '"' + "a" * 201 + '"',
+            "null",
+            "42",
+        ):
             with self.subTest(branch=branch):
                 self.check_log(
-                    '{"level":40,"msg":"artifactErrors","branch":' + branch
-                    + ',"stderr":"\\n::warning::private stderr"}\n' + FINISHED,
+                    '{"level":40,"msg":"artifactErrors","branch":'
+                    + branch
+                    + ',"stderr":"\\n::warning::private stderr"}\n'
+                    + FINISHED,
                     1,
                     ["artifactErrors (branch: (no branch))"],
                 )
@@ -150,14 +181,19 @@ class RenovateLogCheckTest(unittest.TestCase):
             + '{"level":50,"msg":"Error updating branch","branch":"renovate/a_B-1.2"}\n'
             + FINISHED,
             1,
-            ["artifactErrors (branch: (no branch))",
-             "error-level entry (branch: renovate/a_B-1.2)"],
+            [
+                "artifactErrors (branch: (no branch))",
+                "error-level entry (branch: renovate/a_B-1.2)",
+            ],
         )
 
     def test_branch_length_boundary(self):
         branch = "a" * 200
         self.check_log(
-            '{"level":40,"msg":"artifactErrors","branch":"' + branch + '"}\n' + FINISHED,
+            '{"level":40,"msg":"artifactErrors","branch":"'
+            + branch
+            + '"}\n'
+            + FINISHED,
             1,
             [f"artifactErrors (branch: {branch})"],
         )

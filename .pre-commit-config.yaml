@@ -46,14 +46,15 @@ repos:
       - id: gitleaks
         name: gitleaks (staged changes)
         language: system
-        entry: mise run scan-secrets -- git --pre-commit --staged --redact --no-banner
+        entry: mise exec -- bazelisk run //:gitleaks_history -- --pre-commit --staged
         pass_filenames: false
         always_run: true
       # The commit message: secrets, then the Conventional Commits header.
       - id: gitleaks-commit-msg
         name: gitleaks (commit message)
         language: system
-        entry: bash -c 'mise run scan-secrets -- stdin --redact --no-banner < "$1"' --
+        entry: >-
+          bash -c 'mise exec -- bazelisk run @tbhb_rules//lint:gitleaks_text < "$1"' --
         stages: [commit-msg]
         always_run: true
       - id: conventional-commits

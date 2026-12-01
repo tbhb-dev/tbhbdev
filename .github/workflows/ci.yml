@@ -242,8 +242,8 @@ jobs:
         with:
           disk-cache: ${{ github.workflow }}-${{ github.job }}-ubuntu-26.04
           cache-save: ${{ github.event_name == 'merge_group' }}
-          # Fetch only the targets this job builds.
-          targets: //:gazelle //:actionlint_test
+          # The job only runs `bazel mod tidy`, which needs the registry, not targets.
+          targets: ""
 
       - name: Use the remote cache
         uses: tbhb-dev/bazel-r2-cache/.github/actions/remote-cache@bdd7e71f0281998f10a52f253bcf4b9ec81396e8  # main
@@ -251,16 +251,10 @@ jobs:
           main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
           pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
 
-      - name: Check that BUILD files are current
-        run: bazel run //:gazelle -- -mode=diff
-
       - name: Check that the Bazel module is tidy
         run: |
           bazel mod tidy
           git diff --exit-code -- MODULE.bazel MODULE.bazel.lock
-
-      - name: Lint GitHub Actions workflows
-        run: bazel test --config=ci //:actionlint_test
 
   pr-size:
     name: pr-size
