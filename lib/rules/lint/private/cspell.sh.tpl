@@ -27,7 +27,8 @@ cat "$log"
 
 # A new word is advisory: when every issue cspell found is an unknown word,
 # warn and pass. Any other issue, such as a forbidden word, still fails.
-if ((status == 1)); then
+# TBHB_CSPELL_STRICT=1 makes unknown words fail too.
+if ((status == 1)) && [[ -z ${TBHB_CSPELL_STRICT:-} ]]; then
   issues=$(grep -Ec ':[0-9]+:[0-9]+ - ' "$log" || true)
   unknown=$(grep -Ec ':[0-9]+:[0-9]+ - Unknown word \(' "$log" || true)
   if ((issues > 0 && issues == unknown)); then

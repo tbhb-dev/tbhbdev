@@ -12,15 +12,15 @@ from agent_driver_example import write_standalone_fake
 from agent_example import LINUX, settings
 from remote_script_example import cleanup, execute, no_session
 
-from tbhbdev.agent.launch.decisions import bootstrap
-from tbhbdev.agent.run_host import environment
-from tbhbdev.alpha.agent.decisions import (
+from tbhbdev.agent.decisions import (
     remote_cleanup,
     remote_host,
     remote_inspection,
     remote_run,
     remote_shell,
 )
+from tbhbdev.agent.launch.decisions import bootstrap
+from tbhbdev.agent.run_host import environment
 
 
 @pytest.mark.parametrize(
