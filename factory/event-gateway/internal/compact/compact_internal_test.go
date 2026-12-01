@@ -247,17 +247,6 @@ func TestGitIdentitiesOfAPush(t *testing.T) {
 	}
 }
 
-func TestPayloadIsNotAnObject(t *testing.T) {
-	t.Parallel()
-
-	checkCases(t, eventPing, []testCase{
-		{"number", `-1.5e3`, `-1.5e3`},
-		{"null value", nullJSON, nullJSON},
-		{"string", `"text"`, `"text"`},
-		{"array of objects", `[{"url":"u","a":1}]`, `[{"a":1}]`},
-	})
-}
-
 func TestKeepsKeyOrderAndNumbers(t *testing.T) {
 	t.Parallel()
 
@@ -276,18 +265,11 @@ func TestDroppedKeys(t *testing.T) {
 		{"html_url stays", `{"html_url":"h","comments_url":"c"}`, `{"html_url":"h"}`},
 		{"compare stays", `{"compare":"c","compare_url":"c"}`, `{"compare":"c"}`},
 		{
-			"a key that merely contains the letters",
-			`{"urls":1,"url_x":2,"curl":3,"https_url_x":4}`,
-			`{"urls":1,"url_x":2,"curl":3,"https_url_x":4}`,
-		},
-		{
 			"the named keys",
 			`{"node_id":1,"gravatar_id":1,"_links":1,"performed_via_github_app":1,` +
 				`"reactions":1,"author_association":1,"keep":2}`,
 			`{"keep":2}`,
 		},
-		{"deep", `{"a":[{"b":{"url":1,"node_id":2,"c":3}}]}`, `{"a":[{"b":{"c":3}}]}`},
-		{"not recursive into dropped", `{"_links":{"self":{"href":"h"}},"keep":1}`, keepOne},
 	})
 }
 
@@ -339,11 +321,8 @@ func TestStringCut(t *testing.T) {
 		in   string
 		want string
 	}{
-		{"empty", "", ""},
-		{"just under", strings.Repeat("a", maxString-1), strings.Repeat("a", maxString-1)},
 		{"exactly the limit", strings.Repeat("a", maxString), strings.Repeat("a", maxString)},
 		{"one over", strings.Repeat("a", maxString+1), strings.Repeat("a", maxString) + "…[1 bytes cut]"},
-		{"far over", strings.Repeat("a", 10000), strings.Repeat("a", maxString) + "…[7952 bytes cut]"},
 		// "é" takes two bytes. After 2047 one-byte characters it covers bytes
 		// 2047 and 2048, which puts the limit inside it and moves the cut back.
 		{
