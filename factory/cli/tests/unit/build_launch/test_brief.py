@@ -67,15 +67,10 @@ SCAN_LINE = f"Outgoing scan command: `{SCAN_COMMAND}`"
 PUSH_SECTION = f"## Push\n\n{brief.PUSH_BLOCK}\n{SCAN_LINE}"
 
 
-BYPASS_CONFLICT = "hook conflict: hook bypass is forbidden"
-INSTALL_CONFLICT = "hook conflict: hook install is forbidden"
-
-
 @pytest.mark.parametrize("scan_command", [None, SCAN_COMMAND])
-def test_check_hooks_accepts_filled_skeleton(scan_command: str | None) -> None:
+def test_filled_skeleton_has_no_branch_warning(scan_command: str | None) -> None:
     text = brief.render("sample-run", "other/project", scan_command=scan_command)
     filled = re.sub(r"\{[^{}]+\}", "Completed", text)
-    assert prompt.check_hooks(filled) == []
     assert prompt.branch_warnings(filled, run="sample-run") == []
     assert prompt.branch_warnings(filled) == []
 
@@ -383,11 +378,6 @@ def test_forbidden_in_task(forbidden: str) -> None:
             for item in brief.FORBIDDEN
             if prompt.normalize(item) in prompt.normalize(forbidden)
         ),
-        *{
-            "prek install": [INSTALL_CONFLICT],
-            "pre-commit install": [INSTALL_CONFLICT],
-            "--no-verify": [BYPASS_CONFLICT],
-        }.get(forbidden, []),
     ]
 
 
@@ -415,7 +405,7 @@ def test_check_multiple_files_continues_after_failure(
         (
             f"{bad}: unfilled placeholder: {{REMAINING}}\n"
             f"{bad}: forbidden instruction: prek install\n"
-            f"{bad}: {INSTALL_CONFLICT}\nOK: {good}\n"
+            f"OK: {good}\n"
         ),
         "",
     )
@@ -549,8 +539,7 @@ def test_subcommand_help(
 )
 def test_normalized_forbidden_instructions(instruction: str) -> None:
     assert brief.check(FILLED + "\nRun " + instruction) == [
-        "forbidden instruction: pre-commit install",
-        INSTALL_CONFLICT,
+        "forbidden instruction: pre-commit install"
     ]
 
 
@@ -581,8 +570,6 @@ def test_forbidden_command_forms(instruction: str, label: str) -> None:
     ]
     if label not in brief.FORBIDDEN:
         expected.append(f"forbidden instruction: {label}")
-    if instruction.endswith(" -n") or "--no-verify" in instruction:
-        expected.append(BYPASS_CONFLICT)
     assert brief.check(FILLED + "\nRun " + instruction) == expected
 
 
@@ -871,7 +858,6 @@ def test_described_skip_flag_is_accepted(described: str) -> None:
 ALL_REFUSED = [
     "forbidden instruction: --no-verify",
     "forbidden instruction: git commit hook bypass",
-    BYPASS_CONFLICT,
 ]
 
 
@@ -901,10 +887,7 @@ ALL_REFUSED = [
         ),
         (
             "The guard rule refuses --no-verify and Run git commit -n.",
-            [
-                "forbidden instruction: git commit hook bypass",
-                BYPASS_CONFLICT,
-            ],
+            ["forbidden instruction: git commit hook bypass"],
         ),
     ],
 )

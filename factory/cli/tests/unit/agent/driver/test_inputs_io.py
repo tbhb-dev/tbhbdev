@@ -66,14 +66,14 @@ def test_schema_with_secret_is_refused_before_ssh(
     assert remote.records("ssh", limits=True) == []
 
 
-def test_prompt_hook_conflicts_refuse_launch_before_ssh(
+def test_prompt_problems_refuse_launch_before_ssh(
     remote: Remote,
     capsys: pytest.CaptureFixture[str],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     attributes: dict[str, str] = {}
     monkeypatch.setattr(telemetry, "attributes", attributes.update)
-    remote.prompt.write_text("Run `prek install`. Run `git push origin main`.\n")
+    remote.prompt.write_text("Please update agent/topic soon.\n")
     args = arguments(remote, "--ignore-limits")
     args[-2] = "sample-run"
     assert run_agent(args) == 1
@@ -90,8 +90,11 @@ def test_prompt_hook_conflicts_refuse_launch_before_ssh(
         "",
         (
             f"tbhbdev alpha agent: {remote.prompt}: "
-            "hook conflict: push to main or master is forbidden\n"
-            f"{remote.prompt}: hook conflict: hook install is forbidden\n"
+            "the brief names refs/heads/agent/topic. "
+            "Add `--fetch-ref refs/heads/agent/topic`\n"
+            f"{remote.prompt}: the brief asks to update a PR branch. "
+            "Use `--fetch-ref refs/heads/agent/topic "
+            "--start-ref refs/heads/agent/topic`\n"
         ),
     )
     assert remote.records("ssh", limits=True) == []
@@ -99,7 +102,7 @@ def test_prompt_hook_conflicts_refuse_launch_before_ssh(
     assert not metadata.metadata_path("sample-run").exists()
 
 
-def test_prompt_without_hook_conflicts_launches(remote: Remote) -> None:
+def test_prompt_without_problems_launches(remote: Remote) -> None:
     remote.prompt.write_text(
         'Never run `prek install`. Use `git commit -m "feat: x"`.\n'
     )
