@@ -12,8 +12,8 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 from agent_host_example import build_settings, constant, run_request
-from test_alpha_agent_credentials import VALUES
-from test_alpha_agent_credentials import fake_reader as credentials_fake_reader
+from unit.agent.test_agent_credentials import VALUES
+from unit.agent.test_agent_credentials import fake_reader as credentials_fake_reader
 
 from tbhbdev.alpha.agent import credentials, process_group
 from tbhbdev.alpha.agent.model import Invalid
