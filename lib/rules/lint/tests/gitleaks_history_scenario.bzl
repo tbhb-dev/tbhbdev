@@ -95,6 +95,16 @@ case {scenario} in
       export GITLEAKS_HISTORY_RANGE="$(git -C "$repo" rev-parse HEAD~1)..$(git -C "$repo" rev-parse HEAD)"
     fi
     ;;
+  staged_clean | staged_secret)
+    echo hello >"$repo/a.txt"
+    commit base
+    if [[ {scenario} == staged_secret ]]; then
+      printf 'aws_access_key_id = %s%s\\n' AKIA Z7Q3XK2M5TNB4VWR >"$repo/creds.txt"
+    else
+      echo change >"$repo/creds.txt"
+    fi
+    git -C "$repo" add creds.txt
+    ;;
   no_commits) ;;
   no_content) commit empty ;;
   corrupt)
@@ -134,7 +144,7 @@ gitleaks_history_scenario_test = rule(
     toolchains = SHELL_TOOLCHAINS,
     attrs = SHELL_ATTRS | {
         "git": attr.label(default = "@tbhb_rules_git//:git", executable = True, cfg = "target", allow_files = True),
-        "scenario": attr.string(mandatory = True, values = ["clean", "corrupt", "no_commits", "no_content", "other_branch", "range_added", "range_base_secret", "range_binary", "range_corrupt", "range_rename_added", "secret", "test_clean", "test_old_secret", "test_secret", "test_unset"]),
+        "scenario": attr.string(mandatory = True, values = ["clean", "corrupt", "no_commits", "no_content", "other_branch", "range_added", "range_base_secret", "range_binary", "range_corrupt", "range_rename_added", "secret", "staged_clean", "staged_secret", "test_clean", "test_old_secret", "test_secret", "test_unset"]),
         "subject": attr.label(mandatory = True, executable = True, cfg = "target"),
         "subject_args": attr.string_list(doc = "Arguments passed to the subject."),
     },
