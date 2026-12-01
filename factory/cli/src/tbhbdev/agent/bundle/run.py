@@ -6,9 +6,9 @@ from importlib import metadata
 
 import tbhbdev
 from tbhbdev import version
+from tbhbdev.agent.bundle import arguments
 from tbhbdev.agent.run_host import bazel_cache, dispatcher, intake
 from tbhbdev.alpha.agent import cli_bundle
-from tbhbdev.alpha.agent.bundle import arguments
 from tbhbdev.alpha.agent.decisions import runfiles_names
 from tbhbdev.alpha.agent.model import NAME
 

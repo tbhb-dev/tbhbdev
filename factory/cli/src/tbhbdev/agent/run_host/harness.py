@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from tbhbdev.agent import run_stop_hook
+from tbhbdev.agent.bundle import home
 from tbhbdev.agent.run_host import (
     bazel_shutdown,
     command_line,
@@ -22,7 +23,6 @@ from tbhbdev.alpha.agent import (
     process_group,
     runfiles,
 )
-from tbhbdev.alpha.agent.bundle import home
 from tbhbdev.alpha.agent.decisions import run_state
 from tbhbdev.alpha.agent.model import AgyPolicy, Harness, Policy, RunPaths
 from tbhbdev.bazel import build_events

@@ -19,8 +19,8 @@ from tbhbdev.agent.decisions import (
     remote_run,
     remote_shell,
 )
+from tbhbdev.agent.launch.decisions import bootstrap
 from tbhbdev.agent.run_host import environment
-from tbhbdev.alpha.agent.launch.decisions import bootstrap
 
 
 @pytest.mark.parametrize(
