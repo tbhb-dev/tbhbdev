@@ -190,10 +190,11 @@ def test_ci_shards_affected_targets(tmp_path: Path) -> None:
 
     targets = tmp_path / "affected targets.txt"
     fake_bazel = """bazel() {
-        [[ "$1 $2 $3 $4" == "test --config=ci --build_tests_only --test_tag_filters=-macos" ]]
+        [[ "$1 $2 $3 $4" == "test --config=ci --build_tests_only"* ]]
+        [[ "$4" == --test_tag_filters=-macos ]]
         cat "${5#--target_pattern_file=}"
     }
-    """  # noqa: E501
+    """
     no_exclusions: list[str] = []
     empty_case: tuple[list[str], list[str]] = ([], [])
     for selected, exclusions in (
