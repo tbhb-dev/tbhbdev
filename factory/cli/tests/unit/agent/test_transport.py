@@ -11,8 +11,8 @@ import pytest
 from agent_driver_example import write_standalone_fake
 from agent_example import LINUX, settings, trusted_executables
 
+from tbhbdev.agent.decisions import remote_run
 from tbhbdev.alpha.agent import model, transport
-from tbhbdev.alpha.agent.decisions import remote_run
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable

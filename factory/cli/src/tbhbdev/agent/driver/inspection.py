@@ -3,8 +3,8 @@
 import sys
 from typing import TYPE_CHECKING
 
+from tbhbdev.agent.decisions import remote_inspection, remote_run
 from tbhbdev.alpha.agent import transport
-from tbhbdev.alpha.agent.decisions import remote_inspection, remote_run
 from tbhbdev.alpha.agent.model import Invalid, Profile
 from tbhbdev.guard.terminal import terminal_text
 
