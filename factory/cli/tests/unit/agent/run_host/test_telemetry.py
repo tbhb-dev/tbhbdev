@@ -7,8 +7,8 @@ import tomllib
 import pytest
 from agent_host_example import run_request
 
+from tbhbdev.agent.run_host import telemetry
 from tbhbdev.alpha.agent.model import Harness
-from tbhbdev.alpha.agent.run_host import telemetry
 
 
 @pytest.mark.parametrize("scheme", ["http", "https"])

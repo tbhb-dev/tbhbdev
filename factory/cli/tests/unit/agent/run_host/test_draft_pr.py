@@ -4,7 +4,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
-from tbhbdev.alpha.agent.run_host import draft_pr
+from tbhbdev.agent.run_host import draft_pr
 from tbhbdev.pull_request.body import UNFINISHED_MARK
 
 SAVE = "rescue: save failed run work"

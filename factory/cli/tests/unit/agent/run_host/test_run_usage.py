@@ -6,8 +6,8 @@ import json
 
 import pytest
 
+from tbhbdev.agent.run_host import run_usage
 from tbhbdev.alpha.agent.model import Harness
-from tbhbdev.alpha.agent.run_host import run_usage
 
 NOT_REPORTED = "not reported"
 NOTHING = dict.fromkeys(
