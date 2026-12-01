@@ -24,7 +24,7 @@ from run_host_fixtures import (
     shipped_bundle,
 )
 
-from tbhbdev.agent import runfiles
+from tbhbdev.agent import runfiles, worktree_checkout, worktree_mirror
 from tbhbdev.agent.model import (
     Harness,
     Invalid,
@@ -36,7 +36,7 @@ from tbhbdev.agent.run_host import environment as host_environment
 from tbhbdev.agent.run_host import paths as host_paths
 from tbhbdev.agent.run_host import preflight as host_preflight
 from tbhbdev.agent.run_host import workspace as host_workspace
-from tbhbdev.alpha.agent import credentials, push, worktree_checkout, worktree_mirror
+from tbhbdev.alpha.agent import credentials, push
 lazy from tbhbdev.agent.run_host import state
 
 if TYPE_CHECKING:

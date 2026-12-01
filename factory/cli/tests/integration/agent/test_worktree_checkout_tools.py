@@ -7,7 +7,7 @@ import pytest
 from agent_host_example import commit, constant, git, repository, run_request
 from fake_tool import write_fake
 
-from tbhbdev.alpha.agent import worktree_checkout
+from tbhbdev.agent import worktree_checkout
 
 
 def pinned_ruff_checkout(

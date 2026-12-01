@@ -2,15 +2,164 @@
 # Copyright Tony Burns
 
 load("@tbhb_rules//repo:defs.bzl", "repo_files")
+load("//factory/cli:python.bzl", "cli_py_library")
 load("//factory/cli/tests:pytest.bzl", "cli_py_test")
 
 repo_files(visibility = ["//factory/cli:__subpackages__"])
+
+filegroup(
+    name = "package_files",
+    srcs = glob(["*.py"]),
+    visibility = ["//factory/cli/tests:__pkg__"],
+)
+
+cli_py_library(
+    name = "conftest",
+    testonly = True,
+    srcs = ["conftest.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli/tests:__subpackages__"],
+    deps = [
+        "//factory/cli/src/tbhbdev/agent:host_tools",
+        "//factory/cli/tests:agent_host_example",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_worktree_checkout",
+    srcs = ["test_worktree_checkout.py"],
+    imports = ["../.."],
+    deps = [
+        ":conftest",
+        "//factory/cli/src/tbhbdev:secrets",
+        "//factory/cli/src/tbhbdev/agent:model",
+        "//factory/cli/src/tbhbdev/agent:run_stop_hook",
+        "//factory/cli/src/tbhbdev/agent:runfiles",
+        "//factory/cli/src/tbhbdev/agent:worktree_checkout",
+        "//factory/cli/src/tbhbdev/agent:worktree_clone",
+        "//factory/cli/src/tbhbdev/agent:worktree_git",
+        "//factory/cli/src/tbhbdev/agent:worktree_hooks",
+        "//factory/cli/src/tbhbdev/agent:worktree_mirror",
+        "//factory/cli/src/tbhbdev/alpha/agent:credentials",
+        "//factory/cli/src/tbhbdev/alpha/agent:gh_refresh",
+        "//factory/cli/src/tbhbdev/alpha/agent:push",
+        "//factory/cli/src/tbhbdev/gh_app:api",
+        "//factory/cli/src/tbhbdev/guard:pre_push_guard",
+        "//factory/cli/tests:agent_host_example",
+        "//factory/cli/tests:conftest",
+        "//factory/cli/tests:fake_tool",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_worktree_checkout_tools",
+    srcs = ["test_worktree_checkout_tools.py"],
+    imports = ["../.."],
+    deps = [
+        ":conftest",
+        "//factory/cli/src/tbhbdev/agent:worktree_checkout",
+        "//factory/cli/tests:agent_host_example",
+        "//factory/cli/tests:conftest",
+        "//factory/cli/tests:fake_tool",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_worktree_clone",
+    srcs = ["test_worktree_clone.py"],
+    imports = ["../.."],
+    deps = [
+        ":conftest",
+        "//factory/cli/src/tbhbdev/agent:model",
+        "//factory/cli/src/tbhbdev/agent:worktree_checkout",
+        "//factory/cli/src/tbhbdev/agent:worktree_clone",
+        "//factory/cli/src/tbhbdev/agent:worktree_git",
+        "//factory/cli/src/tbhbdev/agent:worktree_mirror",
+        "//factory/cli/tests:agent_host_example",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_worktree_errors",
+    srcs = ["test_worktree_errors.py"],
+    imports = ["../.."],
+    deps = [
+        ":conftest",
+        "//factory/cli/src/tbhbdev/agent:host_tools",
+        "//factory/cli/src/tbhbdev/agent:model",
+        "//factory/cli/src/tbhbdev/agent:worktree_errors",
+        "//factory/cli/src/tbhbdev/agent:worktree_git",
+        "//factory/cli/tests:agent_host_example",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_worktree_git",
+    srcs = ["test_worktree_git.py"],
+    imports = ["../.."],
+    deps = [
+        ":conftest",
+        "//factory/cli/src/tbhbdev/agent:host_tools",
+        "//factory/cli/src/tbhbdev/agent:worktree_checkout",
+        "//factory/cli/src/tbhbdev/agent:worktree_git",
+        "//factory/cli/tests:agent_host_example",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_worktree_hooks",
+    srcs = ["test_worktree_hooks.py"],
+    imports = ["../.."],
+    deps = [
+        ":conftest",
+        "//factory/cli/src/tbhbdev/agent:host_tools",
+        "//factory/cli/src/tbhbdev/agent:model",
+        "//factory/cli/src/tbhbdev/agent:process_group",
+        "//factory/cli/src/tbhbdev/agent:runfiles",
+        "//factory/cli/src/tbhbdev/agent:worktree_checkout",
+        "//factory/cli/src/tbhbdev/agent:worktree_clone",
+        "//factory/cli/src/tbhbdev/agent:worktree_git",
+        "//factory/cli/src/tbhbdev/agent:worktree_hooks",
+        "//factory/cli/src/tbhbdev/agent:worktree_mirror",
+        "//factory/cli/tests:agent_host_example",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_worktree_mirror",
+    srcs = ["test_worktree_mirror.py"],
+    imports = ["../.."],
+    deps = [
+        ":conftest",
+        "//factory/cli/src/tbhbdev/agent:model",
+        "//factory/cli/src/tbhbdev/agent:worktree_checkout",
+        "//factory/cli/src/tbhbdev/agent:worktree_clone",
+        "//factory/cli/src/tbhbdev/agent:worktree_git",
+        "//factory/cli/src/tbhbdev/agent:worktree_hooks",
+        "//factory/cli/src/tbhbdev/agent:worktree_mirror",
+        "//factory/cli/tests:agent_host_example",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
 
 cli_py_test(
     name = "test_sweep",
     srcs = ["test_sweep.py"],
     imports = ["../.."],
     deps = [
+        ":conftest",
         "//factory/cli/src/tbhbdev/agent:bazel_servers",
         "//factory/cli/src/tbhbdev/agent:runfiles",
         "//factory/cli/src/tbhbdev/agent/decisions:runfiles_names",

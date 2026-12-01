@@ -34,7 +34,13 @@ from run_host_fixtures import (
 )
 
 from tbhbdev import secrets
-from tbhbdev.agent import process_group, runfiles
+from tbhbdev.agent import (
+    process_group,
+    runfiles,
+    worktree_checkout,
+    worktree_git,
+    worktree_hooks,
+)
 from tbhbdev.agent.model import (
     Harness,
     Invalid,
@@ -48,16 +54,7 @@ from tbhbdev.agent.run_host import harness as host_harness
 from tbhbdev.agent.run_host import intake as host_intake
 from tbhbdev.agent.run_host import preflight as host_preflight
 from tbhbdev.agent.run_host import workspace as host_workspace
-from tbhbdev.alpha.agent import (
-    credentials,
-    push,
-    render,
-    rescue,
-    shims,
-    worktree_checkout,
-    worktree_git,
-    worktree_hooks,
-)
+from tbhbdev.alpha.agent import credentials, push, render, rescue, shims
 lazy from tbhbdev.agent.run_host import state
 
 if TYPE_CHECKING:

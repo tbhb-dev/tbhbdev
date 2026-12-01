@@ -7,6 +7,7 @@ okf_version: "0.2"
 ## Designs
 
 * [GitHub read commands](design/gh-read-commands.md) - GitHub queries, compact output, event waits, and one rule for agent use of the command-line tool.
+* [Command-line tool structure](design/structure.md) - The rules for modules, imports, layers, commands, and sizes, and the check that enforces each.
 
 ## Reference
 

@@ -117,6 +117,102 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "worktree_checkout",
+    srcs = ["worktree_checkout.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":host_tools",
+        ":model",
+        ":runfiles",
+        ":worktree_clone",
+        ":worktree_errors",
+        ":worktree_git",
+        ":worktree_hooks",
+        ":worktree_mirror",
+        "//factory/cli/src/tbhbdev/agent/decisions:repo",
+        "//factory/cli/src/tbhbdev/agent/decisions:request",
+        "//factory/cli/src/tbhbdev/install:check_tools",
+        "//factory/cli/src/tbhbdev/install:model",
+    ],
+)
+
+cli_py_library(
+    name = "worktree_clone",
+    srcs = ["worktree_clone.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":model",
+        ":worktree_git",
+        "//factory/cli/src/tbhbdev/agent/decisions:repo",
+        "//factory/cli/src/tbhbdev/alpha/agent:gh_refresh",
+    ],
+)
+
+cli_py_library(
+    name = "worktree_errors",
+    srcs = ["worktree_errors.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [":model"],
+)
+
+cli_py_library(
+    name = "worktree_git",
+    srcs = ["worktree_git.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [":host_tools"],
+)
+
+cli_py_library(
+    name = "worktree_hooks",
+    srcs = ["worktree_hooks.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":host_tools",
+        ":model",
+        ":runfiles",
+        "//factory/cli/src/tbhbdev/agent/bundle:home",
+        "//factory/cli/src/tbhbdev/gh_app:shim",
+        "//factory/cli/src/tbhbdev/guard:pre_push_guard",
+        "//factory/cli/src/tbhbdev/identity/commit:policy",
+        "//factory/cli/src/tbhbdev/install:scripts",
+        "//factory/cli/src/tbhbdev/pull_request:preflight_gate",
+        "//factory/cli/src/tbhbdev/repo:location",
+    ],
+)
+
+cli_py_library(
+    name = "worktree_mirror",
+    srcs = ["worktree_mirror.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":model",
+        ":runfiles",
+        ":worktree_git",
+        "//factory/cli/src/tbhbdev/agent/decisions:repo",
+        "//factory/cli/src/tbhbdev/agent/decisions:request",
+    ],
+)
+
+cli_py_library(
+    name = "app_server",
+    srcs = ["app_server.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":host_tools",
+        ":model",
+        ":runfiles",
+        "//factory/cli/src/tbhbdev/agent/decisions:runfiles_names",
+    ],
+)
+
+cli_py_library(
     name = "bazel_servers",
     srcs = ["bazel_servers.py"],
     imports = ["../.."],
@@ -167,19 +263,6 @@ cli_py_library(
 )
 
 cli_py_library(
-    name = "app_server",
-    srcs = ["app_server.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        ":host_tools",
-        ":model",
-        ":runfiles",
-        "//factory/cli/src/tbhbdev/agent/decisions:runfiles_names",
-    ],
-)
-
-cli_py_library(
     name = "sweep",
     srcs = ["sweep.py"],
     imports = ["../.."],
@@ -190,12 +273,12 @@ cli_py_library(
         ":process_group",
         ":runfiles",
         ":settings",
+        ":worktree_git",
         "//factory/cli/src/tbhbdev:userconfig",
         "//factory/cli/src/tbhbdev/agent/decisions:run_state",
         "//factory/cli/src/tbhbdev/agent/decisions:runfiles_names",
         "//factory/cli/src/tbhbdev/agent/run_host:bazel_cache",
         "//factory/cli/src/tbhbdev/agent/run_host:record_export",
         "//factory/cli/src/tbhbdev/alpha/agent:push",
-        "//factory/cli/src/tbhbdev/alpha/agent:worktree_git",
     ],
 )
