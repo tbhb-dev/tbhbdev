@@ -9,7 +9,7 @@ import sys
 from contextlib import suppress
 from pathlib import Path
 
-from tbhbdev.alpha.agent import runfiles
+from tbhbdev.agent import runfiles
 from tbhbdev.repo.location import git
 
 REFUSE = False

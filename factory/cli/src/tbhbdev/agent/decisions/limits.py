@@ -4,10 +4,10 @@ import math
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal
 
-from tbhbdev.alpha.agent.model import Os
+from tbhbdev.agent.model import Os
 
 if TYPE_CHECKING:
-    from tbhbdev.alpha.agent.model import Host
+    from tbhbdev.agent.model import Host
 
 _FIELDS = 8
 _UNKNOWN = "-"

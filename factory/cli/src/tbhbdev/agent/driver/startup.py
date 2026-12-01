@@ -14,7 +14,7 @@ from tbhbdev.alpha.agent import shims, transport
 
 if TYPE_CHECKING:
     from tbhbdev.agent.driver.decisions.metadata import Run
-    from tbhbdev.alpha.agent.model import Settings
+    from tbhbdev.agent.model import Settings
 
 
 def recover_transfer(settings: Settings, run: Run) -> None:

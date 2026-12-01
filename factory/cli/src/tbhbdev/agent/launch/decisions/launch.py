@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 from tbhbdev.agent.decisions import config, request
 from tbhbdev.agent.launch.decisions.launcher import is_reviewer
-from tbhbdev.alpha.agent.model import (
+from tbhbdev.agent.model import (
     Harness,
     Invalid,
     Profile,
@@ -18,7 +18,7 @@ from tbhbdev.identity import models as identity
 if TYPE_CHECKING:
     import argparse
 
-    from tbhbdev.alpha.agent.model import Host, Settings
+    from tbhbdev.agent.model import Host, Settings
 
 
 COMMIT = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")

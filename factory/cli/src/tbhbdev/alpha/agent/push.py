@@ -7,8 +7,8 @@ from contextlib import contextmanager, suppress
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from tbhbdev.alpha.agent import host_tools, runfiles
-from tbhbdev.alpha.agent.model import Profile
+from tbhbdev.agent import host_tools, runfiles
+from tbhbdev.agent.model import Profile
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator

@@ -82,8 +82,8 @@ layers = [
   "tbhbdev.content_model",
 ]
 ignore_imports = [
-  "tbhbdev.secrets -> tbhbdev.alpha.agent.host_tools",
-  "tbhbdev.secrets -> tbhbdev.alpha.agent.model",
+  "tbhbdev.secrets -> tbhbdev.agent.host_tools",
+  "tbhbdev.secrets -> tbhbdev.agent.model",
 ]
 
 [[tool.importlinter.contracts]]
@@ -168,7 +168,7 @@ forbidden_modules = [
   "tbhbdev.identity.sessions",
   "tbhbdev.identity.storage",
   "tbhbdev.build_launch.brief",
-  "tbhbdev.alpha.agent.host_tools",
+  "tbhbdev.agent.host_tools",
 ]
 ignore_imports = []
 

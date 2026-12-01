@@ -6,7 +6,7 @@ import pytest
 from agent_example import LINUX
 
 from tbhbdev.agent.decisions import limits
-from tbhbdev.alpha.agent.model import Host, Os
+from tbhbdev.agent.model import Host, Os
 
 FINE = limits.Reading(1.0, 8, 1000, 500, 100, 10, None)
 

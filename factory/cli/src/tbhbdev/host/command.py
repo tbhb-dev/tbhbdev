@@ -22,11 +22,12 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from tbhbdev import userconfig, version
+from tbhbdev.agent import admission, host_tools, settings
 from tbhbdev.agent.bundle import home as bundle_home
 from tbhbdev.agent.decisions import limits, remote_host, repo
+from tbhbdev.agent.model import DEFAULT_RUN_MEMORY_MIB, Harness, Host, Invalid, Os
 from tbhbdev.alpha import command
-from tbhbdev.alpha.agent import admission, credentials, host_tools, settings
-from tbhbdev.alpha.agent.model import DEFAULT_RUN_MEMORY_MIB, Harness, Host, Invalid, Os
+from tbhbdev.alpha.agent import credentials
 from tbhbdev.host import repair
 from tbhbdev.pinned_tools import pins as tool_pins
 

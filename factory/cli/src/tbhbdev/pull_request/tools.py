@@ -10,8 +10,8 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import TYPE_CHECKING
 
+from tbhbdev.agent.model import Invalid
 from tbhbdev.alpha.agent import gh_refresh
-from tbhbdev.alpha.agent.model import Invalid
 from tbhbdev.pinned_tools.resolve import resolve
 from tbhbdev.repo.location import git as repo_git
 

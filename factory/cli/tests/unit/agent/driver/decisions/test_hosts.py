@@ -6,7 +6,7 @@ import pytest
 from agent_example import LINUX, settings
 
 from tbhbdev.agent.driver.decisions.hosts import select_host
-from tbhbdev.alpha.agent.model import Invalid
+from tbhbdev.agent.model import Invalid
 
 
 @pytest.mark.parametrize("account", [None, "agent", "ops"])

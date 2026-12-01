@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from pathlib import Path
 lazy from collections.abc import Generator
 
-from tbhbdev.alpha.agent.model import Invalid
+from tbhbdev.agent.model import Invalid
 
 PREPARATION_CAUSE_LIMIT = 200
 STDERR_LINES = 3

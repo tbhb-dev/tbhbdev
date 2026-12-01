@@ -12,7 +12,7 @@ from enum import StrEnum
 from typing import NoReturn
 
 from tbhbdev.agent.decisions import repo
-from tbhbdev.alpha.agent.model import (
+from tbhbdev.agent.model import (
     NAME,
     REQUEST_VERSION,
     Harness,

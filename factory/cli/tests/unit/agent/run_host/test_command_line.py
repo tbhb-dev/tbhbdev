@@ -10,8 +10,8 @@ from agent_example import LINUX, paths, settings
 from unit.agent.decisions.test_request import BUILD
 
 from tbhbdev.agent.decisions import request
+from tbhbdev.agent.model import Harness, Invalid, Profile
 from tbhbdev.agent.run_host import command_line, environment
-from tbhbdev.alpha.agent.model import Harness, Invalid, Profile
 
 
 @pytest.mark.parametrize("harness", Harness)

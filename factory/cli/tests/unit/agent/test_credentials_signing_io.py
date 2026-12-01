@@ -15,8 +15,8 @@ from agent_host_example import build_settings, constant, run_request
 from unit.agent.test_agent_credentials import VALUES
 from unit.agent.test_agent_credentials import fake_reader as credentials_fake_reader
 
+from tbhbdev.agent.model import Invalid
 from tbhbdev.alpha.agent import credentials, process_group
-from tbhbdev.alpha.agent.model import Invalid
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator

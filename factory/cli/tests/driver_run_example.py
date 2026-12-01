@@ -1,6 +1,6 @@
 """A build request for coordinator decision tests."""
 
-from tbhbdev.alpha.agent.model import Harness, Profile, RunKind, RunRequest
+from tbhbdev.agent.model import Harness, Profile, RunKind, RunRequest
 
 BUILD = RunRequest(
     kind=RunKind.EXEC,

@@ -3,10 +3,10 @@
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
-from tbhbdev.alpha.agent.model import Host, Invalid, Os
+from tbhbdev.agent.model import Host, Invalid, Os
 
 if TYPE_CHECKING:
-    from tbhbdev.alpha.agent.model import Settings
+    from tbhbdev.agent.model import Settings
 
 
 def select_host(settings: Settings, name: str, account: str | None) -> Host:
