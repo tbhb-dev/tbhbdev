@@ -60,6 +60,7 @@ cli_py_library(
     deps = [
         ":paths",
         ":state",
+        "//factory/cli/src/tbhbdev/agent/bundle:home",
         "//factory/cli/src/tbhbdev/agent/run_host:bazel_cache",
         "//factory/cli/src/tbhbdev/agent/run_host:environment",
         "//factory/cli/src/tbhbdev/agent/run_host:preflight",
@@ -70,7 +71,6 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/alpha/agent:runfiles",
         "//factory/cli/src/tbhbdev/alpha/agent:worktree_checkout",
         "//factory/cli/src/tbhbdev/alpha/agent:worktree_errors",
-        "//factory/cli/src/tbhbdev/alpha/agent/bundle:home",
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:repo",
         "//factory/cli/src/tbhbdev/install:hooks",
         "//factory/cli/src/tbhbdev/install:trust",

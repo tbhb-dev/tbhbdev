@@ -7,8 +7,8 @@ import pytest
 from agent_example import LINUX, MACOS, paths, settings
 from unit.agent.test_request import BUILD
 
+from tbhbdev.agent.bundle import home, stamp
 from tbhbdev.agent.run_host import environment
-from tbhbdev.alpha.agent.bundle import home, stamp
 from tbhbdev.alpha.agent.decisions import request
 from tbhbdev.alpha.agent.model import (
     ClaudePolicy,

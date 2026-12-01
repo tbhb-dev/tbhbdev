@@ -3,7 +3,7 @@
 import os
 import subprocess  # nosec B404
 
-from tbhbdev.alpha.agent.launch.decisions import launcher as rules
+from tbhbdev.agent.launch.decisions import launcher as rules
 from tbhbdev.alpha.agent.model import Invalid
 from tbhbdev.identity import worker_identity
 
