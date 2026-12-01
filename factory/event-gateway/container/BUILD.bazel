@@ -10,13 +10,11 @@ load("@tbhb_rules_python//:defs.bzl", "python_tool")
 
 repo_files(visibility = ["//factory/event-gateway:__pkg__"])
 
-# Explicit CI targets keep Linux images out of wildcard checks on macOS.
 pkg_tar(
     name = "binary",
     srcs = ["//factory/event-gateway/cmd/event-gateway"],
     mode = "0555",
     package_dir = "/",
-    tags = ["manual"],
 )
 
 # Docker initializes a new named volume with this directory's ownership.
@@ -25,7 +23,6 @@ pkg_tar(
     empty_dirs = ["data"],
     mode = "0700",
     owner = "65532.65532",
-    tags = ["manual"],
 )
 
 oci_image(
@@ -33,7 +30,6 @@ oci_image(
     base = "@distroless_static",
     entrypoint = ["/event-gateway"],
     exposed_ports = ["8080/tcp"],
-    tags = ["manual"],
     tars = [
         ":binary",
         ":data",
@@ -48,7 +44,6 @@ oci_image_index(
         "@rules_go//go/toolchain:linux_amd64",
         "@rules_go//go/toolchain:linux_arm64",
     ],
-    tags = ["manual"],
 )
 
 oci_load(
@@ -96,19 +91,20 @@ write_file(
         "    check.assertTrue(data.isdir())",
         "    check.assertEqual((data.uid, data.gid, data.mode), (65532, 65532, 0o700))",
     ],
-    tags = ["manual"],
 )
 
 python_tool(
     name = "image_config_check",
     main = "image_config_test.py",
-    tags = ["manual"],
 )
 
+# The multi-arch index is data so a test run also builds both Linux images.
 native_test(
     name = "image_config_test",
     src = ":image_config_check",
     args = ["$(rootpath :image)"],
-    data = [":image"],
-    tags = ["manual"],
+    data = [
+        ":image",
+        ":image_multiarch",
+    ],
 )

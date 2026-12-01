@@ -3,7 +3,7 @@
 
 load("@tbhb_rules//format:defs.bzl", "format_test")
 load("@tbhb_rules//repo:defs.bzl", "repo_files")
-load("@tbhb_rules_go//:defs.bzl", "go_arch_lint_test", "go_deadcode_test", "go_mod_scan_test", "go_mod_tidy_test", "gobco_test", "gomutants_test", "govulncheck")
+load("@tbhb_rules_go//:defs.bzl", "go_arch_lint_test", "go_deadcode_test", "go_mod_scan_test", "go_mod_tidy_test", "gobco_test", "gomutants_test", "govulncheck", "govulncheck_test")
 load(":go_lint.bzl", "golangci_lint_test")
 
 # gazelle:go_visibility //factory/agent-capacity:__subpackages__
@@ -76,10 +76,19 @@ go_mod_tidy_test(
     proxy = "@agent_capacity_go_mod_proxy//:proxy",
 )
 
-# CI runs the live vulnerability scan and retains its SARIF report.
+# The bazel job runs the scan below; this one is for `bazel run` and SARIF.
 govulncheck(
     name = "govulncheck",
     srcs = GO_TARGETS,
+    go_mod = ":go.mod",
+    go_sum = ":go.sum",
+    proxy = "@agent_capacity_go_mod_proxy//:proxy",
+)
+
+govulncheck_test(
+    name = "govulncheck_test",
+    srcs = GO_TARGETS,
+    cacheable = True,
     go_mod = ":go.mod",
     go_sum = ":go.sum",
     proxy = "@agent_capacity_go_mod_proxy//:proxy",
