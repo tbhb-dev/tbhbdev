@@ -33,7 +33,7 @@ python_tool(
 )
 
 python_tool(
-    name = "tier0_approval",
+    name = "tier0_approval_run",
     main = "tier0_approval/__main__.py",
     python_env = "@tbhb_rules_python_runtime//:env",
     visibility = ["//visibility:public"],

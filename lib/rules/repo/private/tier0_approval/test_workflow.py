@@ -25,7 +25,7 @@ GLOBS = tier2_map.tier2_paths((ROOT / "AGENTS.md").read_text("utf-8")).splitline
 # checkout, where AGENTS.md is and the decision file is written.
 RUN = 'bazel run --config=ci --run_under="cd $PWD &&" @tbhb_rules//repo/private'
 MAP_COMMAND = f"{RUN}:tier2_map -- AGENTS.md"
-APPROVAL_COMMAND = f"{RUN}:tier0_approval"
+APPROVAL_COMMAND = f"{RUN}:tier0_approval_run"
 
 type Step = dict[str, object]
 
@@ -43,6 +43,14 @@ def steps() -> list[Step]:
 def step_named(fragment: str) -> Step:
     (step,) = (s for s in steps() if fragment in str(s.get("run", "")))
     return step
+
+
+def test_python_tool_launchers_do_not_shadow_package_entries() -> None:
+    package = Path(__file__).parents[1]
+    build = (package / "BUILD.bazel").read_text(encoding="utf-8")
+    names = re.findall(r'(?m)^python_tool\([^)]*?\bname\s*=\s*"([^"]+)"', build)
+    collisions = set(names).intersection(entry.name for entry in package.iterdir())
+    assert not collisions
 
 
 def test_tier2_paths_come_from_the_map_only() -> None:
