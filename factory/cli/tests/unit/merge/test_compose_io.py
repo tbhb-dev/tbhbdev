@@ -9,7 +9,6 @@ import pytest
 from unit.merge.examples import ASSIST, GEN, OPENED, SECTIONS
 from unit.merge.fake_github import Tools, read_back
 
-from tbhbdev.agent.run_host.draft_pr import body as rescue_body
 from tbhbdev.identity.commit.grammar import check_message
 from tbhbdev.merge.body import WIDTH
 from tbhbdev.merge.compose import build_message, require_final_body
@@ -204,10 +203,15 @@ def test_final_trailer_block_is_kept_verbatim_and_last() -> None:
 
 
 def test_the_rescue_placeholder_is_refused() -> None:
+    rescue = (
+        f"{UNFINISHED_MARK}\n\nThe run ended (exit_code=9).\n\n"
+        "There is no record of a pre-push check.\n\n"
+        "The branch has not passed review."
+    )
     with pytest.raises(SystemExit, match="still the rescue placeholder"):
-        require_final_body(rescue_body(124, [], saved=True))
+        require_final_body(rescue)
     with pytest.raises(SystemExit, match="still the rescue placeholder"):
-        require_final_body(rescue_body(9, ["lint"], saved=False) + SECTIONS)
+        require_final_body(rescue + SECTIONS)
 
 
 @pytest.mark.parametrize("gap", ["Why", "Behavior change", "Verification"])

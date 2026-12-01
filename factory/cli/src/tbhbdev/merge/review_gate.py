@@ -20,8 +20,6 @@ if TYPE_CHECKING:
 
 MIN_APPROVALS = 1
 
-DECISIVE_STATES = frozenset({"APPROVED", "CHANGES_REQUESTED"})
-
 HEAD_SHA = re.compile(r"[0-9a-f]{40}")
 
 
@@ -113,9 +111,7 @@ def review_reasons(
     decisive = [
         review
         for review in pull.reviews
-        if review["login"].casefold() == login
-        and review["commit_id"] == pull.head
-        and review["state"] in DECISIVE_STATES
+        if review["login"].casefold() == login and review["commit_id"] == pull.head
     ]
     for review in decisive[-1:]:
         if review["state"] == "CHANGES_REQUESTED":

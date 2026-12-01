@@ -13,9 +13,9 @@ from fake_tool import PRIVATE_CONFIG, RULES_BEYOND_ONE
 from run_host_fixtures import HOST_FIXTURES, preparation
 
 from tbhbdev.agent.run_host import publication
-from tbhbdev.alpha import pre_push_guard as guard
 from tbhbdev.alpha.agent import credentials, host_tools, process_group, push, rescue
 from tbhbdev.alpha.agent.run_host import execution, harness, preflight
+from tbhbdev.guard import pre_push_guard as guard
 
 if TYPE_CHECKING:
     from tbhbdev.agent.run_host import state

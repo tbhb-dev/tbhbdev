@@ -117,7 +117,6 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":publication_plan",
-        "//factory/cli/src/tbhbdev/alpha:pre_push_guard",
         "//factory/cli/src/tbhbdev/alpha/agent:credentials",
         "//factory/cli/src/tbhbdev/alpha/agent:host_tools",
         "//factory/cli/src/tbhbdev/alpha/agent:model",
@@ -125,6 +124,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/alpha/agent:rescue",
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:repo",
         "//factory/cli/src/tbhbdev/gh_app:runtime",
+        "//factory/cli/src/tbhbdev/guard:pre_push_guard",
     ],
 )
 
