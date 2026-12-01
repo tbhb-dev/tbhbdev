@@ -3,6 +3,7 @@
 
 load("@bazel_skylib//:bzl_library.bzl", "bzl_library")
 load("//repo:defs.bzl", "repo_files")
+load("//runtime:defs.bzl", "python_tool")
 
 repo_files()
 
@@ -19,4 +20,21 @@ bzl_library(
     srcs = ["repo_layout.bzl"],
     visibility = ["//repo:__subpackages__"],
     deps = ["@bazel_skylib//lib:shell"],
+)
+
+# The tier 0 approval workflow reads GitHub state, so these are runs, not tests.
+# The workflow runs them from the checkout with `--run_under`, which is where
+# AGENTS.md is and the decision file is written.
+python_tool(
+    name = "tier2_map",
+    main = "tier0_approval/tier2_map.py",
+    python_env = "@tbhb_rules_python_runtime//:env",
+    visibility = ["//visibility:public"],
+)
+
+python_tool(
+    name = "tier0_approval_run",
+    main = "tier0_approval/__main__.py",
+    python_env = "@tbhb_rules_python_runtime//:env",
+    visibility = ["//visibility:public"],
 )

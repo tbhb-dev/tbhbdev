@@ -777,6 +777,7 @@ cli_py_test(
         ":cspell_advisory_fixture",
         "//:.github/prose-lint.sh",
         "//:.github/workflows/ci.yml",
+        "//:.github/workflows/post-merge-checks.yml",
         "//:.pre-commit-config.yaml",
         "//factory/cli:combine_coverage.sh",
     ],
@@ -846,7 +847,6 @@ cli_py_test(
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev:cue_runtime",
-        "@cli_pip//httpx2",
         "@cli_pip//pytest",
     ],
 )
