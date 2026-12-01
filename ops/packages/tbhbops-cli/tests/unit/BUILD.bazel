@@ -1,9 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
 load("//ops/packages:pytest.bzl", "ops_py_test")
 
 package(default_testonly = True)
+
+repo_files(testonly = False)
 
 TOKEN_IO_TESTS = [
     "test_token_keychain.py",

@@ -6,6 +6,7 @@ load("@rules_python_gazelle_plugin//manifest:defs.bzl", "gazelle_python_manifest
 load("@rules_python_gazelle_plugin//modules_mapping:def.bzl", "modules_mapping")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
 load("@tbhb_rules//lint:defs.bzl", "ast_grep_lint", "tombi_test", "tree_check_test")
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
 load(
     "@tbhb_rules_python//:defs.bzl",
     "bandit_test",
@@ -21,6 +22,13 @@ load(
     "ruff_test",
     "vulture_test",
 )
+
+package(default_visibility = ["//factory:__subpackages__"])
+
+repo_files(visibility = [
+    "//factory:__pkg__",
+    "//factory/cli:__subpackages__",
+])
 
 # gazelle:python_extension enabled
 # gazelle:python_generation_mode file

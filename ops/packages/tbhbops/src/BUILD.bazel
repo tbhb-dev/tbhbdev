@@ -2,7 +2,10 @@
 # Copyright Tony Burns
 
 load("@rules_python//python:defs.bzl", "py_binary", "py_library")
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
 load("@tbhb_rules_python//:defs.bzl", "import_linter_test")
+
+repo_files()
 
 # gazelle:python_root
 # gazelle:python_generation_mode project

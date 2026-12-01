@@ -1,7 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
 load("//factory/cli/tests:pytest.bzl", "cli_py_test")
+
+repo_files(visibility = ["//factory/cli:__subpackages__"])
 
 exports_files([
     "test_content_review.py",
