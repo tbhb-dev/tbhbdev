@@ -13,7 +13,7 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
     from pathlib import Path
 
-    from tbhbdev.alpha.agent.run_host.state import Run
+    from tbhbdev.agent.run_host.state import Run
 
 _SERVICE_NAME = "tbhbdev-run-host"
 _SEND_TIMEOUT_SECONDS = 0.25

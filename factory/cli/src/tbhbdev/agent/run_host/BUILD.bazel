@@ -17,7 +17,7 @@ cli_py_library(
     name = "bazel_cache",
     srcs = ["bazel_cache.py"],
     imports = ["../../.."],
-    pyi_deps = ["//factory/cli/src/tbhbdev/alpha/agent/run_host:state"],
+    pyi_deps = [":state"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         "//factory/cli/src/tbhbdev/alpha/agent:bazel_servers",
@@ -29,7 +29,7 @@ cli_py_library(
     name = "bazel_shutdown",
     srcs = ["bazel_shutdown.py"],
     imports = ["../../.."],
-    pyi_deps = ["//factory/cli/src/tbhbdev/alpha/agent/run_host:state"],
+    pyi_deps = [":state"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":bazel_cache",
@@ -49,19 +49,19 @@ cli_py_library(
     name = "completion",
     srcs = ["completion.py"],
     imports = ["../../.."],
-    pyi_deps = ["//factory/cli/src/tbhbdev/alpha/agent/run_host:state"],
+    pyi_deps = [":state"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":auth",
         ":bazel_cache",
         ":bazel_shutdown",
         ":index",
+        ":paths",
         ":record_export",
         ":run_usage",
         "//factory/cli/src/tbhbdev/alpha/agent:model",
         "//factory/cli/src/tbhbdev/alpha/agent:process_group",
         "//factory/cli/src/tbhbdev/alpha/agent:rescue",
-        "//factory/cli/src/tbhbdev/alpha/agent/run_host:paths",
         "//factory/cli/src/tbhbdev/bazel:build_events",
     ],
 )
@@ -72,9 +72,9 @@ cli_py_library(
     imports = ["../../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
+        ":account_paths",
         "//factory/cli/src/tbhbdev:userconfig",
         "//factory/cli/src/tbhbdev/alpha/agent:model",
-        "//factory/cli/src/tbhbdev/alpha/agent/run_host:account_paths",
     ],
 )
 
@@ -113,8 +113,8 @@ cli_py_library(
     imports = ["../../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
+        ":state",
         "//factory/cli/src/tbhbdev/alpha/agent:sweep",
-        "//factory/cli/src/tbhbdev/alpha/agent/run_host:state",
     ],
 )
 
@@ -130,7 +130,7 @@ cli_py_library(
     name = "republish",
     srcs = ["republish.py"],
     imports = ["../../.."],
-    pyi_deps = ["//factory/cli/src/tbhbdev/alpha/agent/run_host:state"],
+    pyi_deps = [":state"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":publication_plan",
@@ -149,7 +149,7 @@ cli_py_library(
     name = "record_export",
     srcs = ["record_export.py"],
     imports = ["../../.."],
-    pyi_deps = ["//factory/cli/src/tbhbdev/alpha/agent/run_host:state"],
+    pyi_deps = [":state"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         "//factory/cli/src/tbhbdev/alpha/agent:runfiles",
@@ -172,13 +172,13 @@ cli_py_library(
     deps = [
         ":publication_plan",
         ":republish",
+        ":state",
         "//factory/cli/src/tbhbdev:github_tls",
         "//factory/cli/src/tbhbdev/alpha/agent:credentials",
         "//factory/cli/src/tbhbdev/alpha/agent:push",
         "//factory/cli/src/tbhbdev/alpha/agent:rescue",
         "//factory/cli/src/tbhbdev/alpha/agent:review_post",
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:repo",
-        "//factory/cli/src/tbhbdev/alpha/agent/run_host:state",
         "//factory/cli/src/tbhbdev/pull_request:draft",
         "@cli_pip//httpx2",
     ],
@@ -188,7 +188,7 @@ cli_py_library(
     name = "draft_pr",
     srcs = ["draft_pr.py"],
     imports = ["../../.."],
-    pyi_deps = ["//factory/cli/src/tbhbdev/alpha/agent/run_host:state"],
+    pyi_deps = [":state"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":publication_plan",
@@ -218,14 +218,14 @@ cli_py_library(
     name = "auth",
     srcs = ["auth.py"],
     imports = ["../../.."],
-    pyi_deps = ["//factory/cli/src/tbhbdev/alpha/agent/run_host:state"],
+    pyi_deps = [":state"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
+        ":paths",
         "//factory/cli/src/tbhbdev/alpha/agent:credentials",
         "//factory/cli/src/tbhbdev/alpha/agent:model",
         "//factory/cli/src/tbhbdev/alpha/agent:process_group",
         "//factory/cli/src/tbhbdev/alpha/agent:runfiles",
-        "//factory/cli/src/tbhbdev/alpha/agent/run_host:paths",
         "//factory/cli/src/tbhbdev/session_archive:keep",
     ],
 )
@@ -239,13 +239,13 @@ cli_py_library(
     deps = [
         ":execution",
         ":intake",
+        ":state",
         "//factory/cli/src/tbhbdev:userconfig",
         "//factory/cli/src/tbhbdev/agent:build_info",
         "//factory/cli/src/tbhbdev/alpha/agent:model",
         "//factory/cli/src/tbhbdev/alpha/agent:ownership",
         "//factory/cli/src/tbhbdev/alpha/agent:process_group",
         "//factory/cli/src/tbhbdev/alpha/agent:runfiles",
-        "//factory/cli/src/tbhbdev/alpha/agent/run_host:state",
     ],
 )
 
@@ -260,7 +260,9 @@ cli_py_library(
         ":harness",
         ":preflight",
         ":publication",
+        ":state",
         ":sweep_first",
+        ":workspace",
         "//factory/cli/src/tbhbdev/alpha/agent:admission",
         "//factory/cli/src/tbhbdev/alpha/agent:credentials",
         "//factory/cli/src/tbhbdev/alpha/agent:host_tools",
@@ -269,8 +271,6 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/alpha/agent:push",
         "//factory/cli/src/tbhbdev/alpha/agent:render",
         "//factory/cli/src/tbhbdev/alpha/agent:shims",
-        "//factory/cli/src/tbhbdev/alpha/agent/run_host:state",
-        "//factory/cli/src/tbhbdev/alpha/agent/run_host:workspace",
     ],
 )
 
@@ -278,7 +278,7 @@ cli_py_library(
     name = "harness",
     srcs = ["harness.py"],
     imports = ["../../.."],
-    pyi_deps = ["//factory/cli/src/tbhbdev/alpha/agent/run_host:state"],
+    pyi_deps = [":state"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":bazel_shutdown",
@@ -319,13 +319,13 @@ cli_py_library(
     imports = ["../../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
+        ":state",
         "//factory/cli/src/tbhbdev/alpha/agent:model",
         "//factory/cli/src/tbhbdev/alpha/agent:ownership",
         "//factory/cli/src/tbhbdev/alpha/agent:runfiles",
         "//factory/cli/src/tbhbdev/alpha/agent:settings",
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:config",
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:request",
-        "//factory/cli/src/tbhbdev/alpha/agent/run_host:state",
     ],
 )
 
@@ -336,12 +336,70 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":environment",
+        ":paths",
+        ":state",
         "//factory/cli/src/tbhbdev/agent/bundle:home",
         "//factory/cli/src/tbhbdev/alpha/agent:credentials",
         "//factory/cli/src/tbhbdev/alpha/agent:host_tools",
         "//factory/cli/src/tbhbdev/alpha/agent:model",
-        "//factory/cli/src/tbhbdev/alpha/agent/run_host:paths",
-        "//factory/cli/src/tbhbdev/alpha/agent/run_host:state",
         "//factory/cli/src/tbhbdev/bazel:bazel_launchers",
+    ],
+)
+
+cli_py_library(
+    name = "account_paths",
+    srcs = ["account_paths.py"],
+    imports = ["../../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = ["//factory/cli/src/tbhbdev/alpha/agent:model"],
+)
+
+cli_py_library(
+    name = "paths",
+    srcs = ["paths.py"],
+    imports = ["../../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":state",
+        "//factory/cli/src/tbhbdev/alpha/agent:model",
+        "//factory/cli/src/tbhbdev/alpha/agent:runfiles",
+        "//factory/cli/src/tbhbdev/alpha/agent/decisions:repo",
+    ],
+)
+
+cli_py_library(
+    name = "state",
+    srcs = ["state.py"],
+    imports = ["../../.."],
+    pyi_deps = [
+        "//factory/cli/src/tbhbdev/alpha/agent:credentials",
+        "//factory/cli/src/tbhbdev/alpha/agent:model",
+        "//factory/cli/src/tbhbdev/alpha/agent:runfiles",
+    ],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
+    name = "workspace",
+    srcs = ["workspace.py"],
+    imports = ["../../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":bazel_cache",
+        ":environment",
+        ":paths",
+        ":preflight",
+        ":state",
+        ":telemetry",
+        "//factory/cli/src/tbhbdev/agent/bundle:home",
+        "//factory/cli/src/tbhbdev/alpha/agent:credentials",
+        "//factory/cli/src/tbhbdev/alpha/agent:model",
+        "//factory/cli/src/tbhbdev/alpha/agent:push",
+        "//factory/cli/src/tbhbdev/alpha/agent:runfiles",
+        "//factory/cli/src/tbhbdev/alpha/agent:worktree_checkout",
+        "//factory/cli/src/tbhbdev/alpha/agent:worktree_errors",
+        "//factory/cli/src/tbhbdev/alpha/agent/decisions:repo",
+        "//factory/cli/src/tbhbdev/install:hooks",
+        "//factory/cli/src/tbhbdev/install:trust",
     ],
 )

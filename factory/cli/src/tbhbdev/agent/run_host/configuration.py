@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 
 from tbhbdev import userconfig
-from tbhbdev.alpha.agent.run_host.account_paths import (
+from tbhbdev.agent.run_host.account_paths import (
     protect_paths,
     protected_home_paths,
 )

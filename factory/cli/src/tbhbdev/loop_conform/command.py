@@ -11,12 +11,12 @@ usage error.
 
 import sys
 from collections import Counter
-from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING
 
 from tbhbdev.gh_app import args as gh_app_args
-from tbhbdev.loop_conform import criteria
+from tbhbdev.loop_conform import checks_source, criteria
+from tbhbdev.loop_conform.result import Result
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -26,18 +26,12 @@ EXIT_FAIL = 1
 EXIT_UNREADABLE = 2
 EXIT_USAGE = 64
 
-Status = Literal["PASS", "FAIL", "SKIP"]
-
-
-@dataclass(frozen=True)
-class Result:
-    status: Status
-    reason: str
-
-
 # Check ID to the function that runs it against the loop path. A check with no
 # entry is not built yet and reports SKIP.
-CHECKS: dict[str, Callable[[Path], Result]] = {}
+CHECKS: dict[str, Callable[[Path], Result]] = {
+    "K10": checks_source.k10,
+    "K18": checks_source.k18,
+}
 
 
 def run_check(check: criteria.Check, loop: Path) -> Result:

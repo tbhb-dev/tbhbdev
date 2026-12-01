@@ -8,7 +8,7 @@ from tbhbdev.agent.run_host import bazel_cache
 from tbhbdev.alpha.agent import bazel_servers
 
 if TYPE_CHECKING:
-    from tbhbdev.alpha.agent.run_host.state import BazelShutdown, Prepared, Run
+    from tbhbdev.agent.run_host.state import BazelShutdown, Prepared, Run
 
 
 def _recorded_bases(

@@ -3,7 +3,6 @@
 
 load("@tbhb_rules//repo:defs.bzl", "repo_files")
 load("//factory/cli:python.bzl", "cli_py_library")
-load("//factory/cli/tests:pytest.bzl", "cli_py_test")
 
 # gazelle:resolve py host_launch_fixtures //factory/cli/tests:host_launch_fixtures
 # gazelle:resolve py agent_example //factory/cli/tests:agent_example
@@ -34,48 +33,4 @@ cli_py_library(
     imports = ["../../../.."],
     visibility = ["//factory/cli/tests:__subpackages__"],
     deps = ["//factory/cli/tests:host_fixtures"],
-)
-
-cli_py_test(
-    name = "test_paths",
-    srcs = ["test_paths.py"],
-    imports = ["../../../.."],
-    deps = [
-        ":conftest",
-        "//factory/cli/src/tbhbdev/agent/run_host:dispatcher",
-        "//factory/cli/src/tbhbdev/alpha/agent:model",
-        "//factory/cli/src/tbhbdev/alpha/agent/decisions:repo",
-        "//factory/cli/src/tbhbdev/alpha/agent/run_host:paths",
-        "//factory/cli/tests:agent_host_example",
-        "//factory/cli/tests:conftest",
-        "//factory/cli/tests:run_host_fixtures",
-        "//factory/cli/tests/integration/alpha/agent:conftest",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_workspace_io",
-    srcs = ["test_workspace_io.py"],
-    imports = ["../../../.."],
-    deps = [
-        ":conftest",
-        "//factory/cli/src/tbhbdev/agent/run_host:bazel_cache",
-        "//factory/cli/src/tbhbdev/agent/run_host:environment",
-        "//factory/cli/src/tbhbdev/agent/run_host:preflight",
-        "//factory/cli/src/tbhbdev/alpha/agent:credentials",
-        "//factory/cli/src/tbhbdev/alpha/agent:model",
-        "//factory/cli/src/tbhbdev/alpha/agent:push",
-        "//factory/cli/src/tbhbdev/alpha/agent:runfiles",
-        "//factory/cli/src/tbhbdev/alpha/agent:worktree_checkout",
-        "//factory/cli/src/tbhbdev/alpha/agent:worktree_mirror",
-        "//factory/cli/src/tbhbdev/alpha/agent/run_host:paths",
-        "//factory/cli/src/tbhbdev/alpha/agent/run_host:state",
-        "//factory/cli/src/tbhbdev/alpha/agent/run_host:workspace",
-        "//factory/cli/tests:agent_host_example",
-        "//factory/cli/tests:conftest",
-        "//factory/cli/tests:run_host_fixtures",
-        "//factory/cli/tests/integration/alpha/agent:conftest",
-        "@cli_pip//pytest",
-    ],
 )

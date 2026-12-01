@@ -7,11 +7,11 @@ from agent_host_example import make_run
 from run_host_fixtures import HOST_FIXTURES
 
 from tbhbdev.agent.run_host import dispatcher as host_dispatcher
+from tbhbdev.agent.run_host import paths as host_paths
 from tbhbdev.alpha.agent.decisions import repo
 from tbhbdev.alpha.agent.model import (
     RunPaths,
 )
-from tbhbdev.alpha.agent.run_host import paths as host_paths
 
 __all__ = ["pytestmark"]
 

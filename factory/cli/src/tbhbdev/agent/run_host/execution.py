@@ -14,7 +14,9 @@ from tbhbdev.agent.run_host import (
     preflight,
     publication,
     sweep_first,
+    workspace,
 )
+from tbhbdev.agent.run_host.state import Prepared, Run, RunInterruptedError
 from tbhbdev.alpha.agent import (
     admission,
     credentials,
@@ -25,8 +27,6 @@ from tbhbdev.alpha.agent import (
     shims,
 )
 from tbhbdev.alpha.agent.model import Invalid, Profile
-from tbhbdev.alpha.agent.run_host import workspace
-from tbhbdev.alpha.agent.run_host.state import Prepared, Run, RunInterruptedError
 
 
 def execute(run: Run, text: str, *, preflight_only: bool = False) -> int:

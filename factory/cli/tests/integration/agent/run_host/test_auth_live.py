@@ -9,7 +9,7 @@ import agent_live_evidence
 import pytest
 from agent_host_example import make_run
 
-from tbhbdev.alpha.agent.run_host.paths import planned_paths
+from tbhbdev.agent.run_host.paths import planned_paths
 
 
 @pytest.mark.parametrize("failure", [False, True])
