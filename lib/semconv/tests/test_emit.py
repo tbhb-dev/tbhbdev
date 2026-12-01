@@ -77,10 +77,9 @@ class EmitTest(unittest.TestCase):
         return receiver
 
     def _spooled(self, signal: str) -> list[dict]:
-        lines = []
-        for path in self.spool.glob(f"{signal}-*.jsonl"):
-            lines += [json.loads(line) for line in path.read_text().splitlines()]
-        return lines
+        return [
+            json.loads(path.read_text()) for path in self.spool.glob(f"{signal}-*.json")
+        ]
 
     def test_pr_trace_id_matches_the_scheme_vectors(self):
         self.assertEqual(
@@ -144,8 +143,15 @@ class EmitTest(unittest.TestCase):
         emit.span("s", "b" * 32, 1, 2, {})
         self.assertEqual(len(self._spooled("logs")), 1)
         self.assertEqual(len(self._spooled("traces")), 1)
-        name = next(self.spool.glob("logs-*.jsonl")).name
-        self.assertRegex(name, r"^logs-\d{4}-\d{2}-\d{2}\.jsonl$")
+        name = next(self.spool.glob("logs-*.json")).name
+        self.assertRegex(name, r"^logs-\d+-[0-9a-f]+\.json$")
+
+    def test_each_failed_post_gets_its_own_file_with_no_temporary_left(self):
+        self._configure("http://127.0.0.1:9")
+        emit.log("one", "info", {})
+        emit.log("two", "info", {})
+        self.assertEqual(len(list(self.spool.glob("logs-*.json"))), 2)
+        self.assertEqual([p.name for p in self.spool.glob("*.tmp")], [])
 
     def test_slow_post_is_spooled_within_the_timeout(self):
         receiver = self._receiver(delay=1.0)
@@ -168,7 +174,51 @@ class EmitTest(unittest.TestCase):
         receiver = self._receiver()
         self.assertEqual(emit.replay(), 2)
         self.assertEqual(len(receiver.requests), 2)
-        self.assertEqual(list(self.spool.glob("*.jsonl")), [])
+        self.assertEqual(list(self.spool.iterdir()), [])
+
+    def test_replay_keeps_a_record_appended_while_it_runs(self):
+        self._configure("http://127.0.0.1:9")
+        emit.log("one", "info", {})
+        emit.log("two", "info", {})
+        receiver = self._receiver()
+        real_post = emit._post
+        appended = []
+
+        def post(endpoint, signal, body):
+            if not appended:
+                appended.append(True)
+                with mock.patch.object(emit, "_post", return_value=False):
+                    emit.log("three", "info", {})
+            return real_post(endpoint, signal, body)
+
+        with mock.patch.object(emit, "_post", post):
+            self.assertEqual(emit.replay(), 2)
+        self.assertEqual(len(receiver.requests), 2)
+        kept = self._spooled("logs")
+        self.assertEqual(len(kept), 1)
+        record = kept[0]["resourceLogs"][0]["scopeLogs"][0]["logRecords"][0]
+        self.assertEqual(record["body"]["stringValue"], "three")
+
+    def test_replay_that_raises_leaves_the_unsent_records_for_the_next(self):
+        self._configure("http://127.0.0.1:9")
+        for name in ("one", "two", "three"):
+            emit.log(name, "info", {})
+        receiver = self._receiver()
+        real_post = emit._post
+        calls = []
+
+        def post(endpoint, signal, body):
+            calls.append(body)
+            if len(calls) == 2:
+                raise RuntimeError("crash")
+            return real_post(endpoint, signal, body)
+
+        with mock.patch.object(emit, "_post", post), self.assertRaises(RuntimeError):
+            emit.replay()
+        self.assertEqual(len(self._spooled("logs")), 2)
+        self.assertEqual(emit.replay(), 2)
+        self.assertEqual(len(receiver.requests), 3)
+        self.assertEqual(list(self.spool.iterdir()), [])
 
     def test_export_traceparent_sets_the_environment(self):
         emit.export_traceparent("c" * 32, "d" * 16)
