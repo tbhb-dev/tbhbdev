@@ -90,11 +90,43 @@ def test_sends_one_record(
     [log] = scope["logRecords"]
     attrs = {attr["key"]: attr["value"] for attr in log["attributes"]}
     assert attrs.pop("tbhb.record") == {"stringValue": kind}
-    assert attrs == ({"process.exit.code": {"intValue": "0"}} if kind == "end" else {})
+    if kind == "end":
+        assert attrs.pop("process.exit.code") == {"intValue": "0"}
+        assert attrs.pop("event.name") == {"stringValue": "tbhb.run.end"}
+        assert attrs.pop("tbhb.run.duration") == {"doubleValue": 1.0}
+        assert attrs["tbhb.run.expects_commit"] == {"boolValue": False}
+        assert attrs["tbhb.run.rc_class"] == {"stringValue": "ok"}
+    else:
+        assert not attrs
     assert json.loads(log["body"]["stringValue"]) == exported
     assert b"private" not in payload
     assert json.loads((run.files.root / "index.jsonl").read_text()) == stored
     assert not run.files.path("log").exists()
+
+
+def test_each_run_end_cause_stays_on_its_own_record(
+    tmp_path: Path,
+    collector: tuple[str, list[tuple[str, str, bytes]], threading.Event],
+) -> None:
+    endpoint, received, answer = collector
+    answer.set()
+    runs = [
+        make_run(tmp_path / name, expect_commit=expects)
+        for name, expects in (("first", True), ("second", False))
+    ]
+    for run, rc in zip(runs, (6, 0), strict=True):
+        run.settings = dataclasses.replace(run.settings, otel_endpoint=endpoint)
+        record_export.append(
+            run, {"run": run.files.name, "exit_code": rc, "ended": 2000}
+        )
+
+    faults = []
+    for _, _, payload in received:
+        [log] = json.loads(payload)["resourceLogs"][0]["scopeLogs"][0]["logRecords"]
+        faults.append(
+            [a["value"] for a in log["attributes"] if a["key"] == "tbhb.fault.type"]
+        )
+    assert faults == [[{"stringValue": "run.no_commit"}], []]
 
 
 @pytest.mark.parametrize("refused", [True, False])

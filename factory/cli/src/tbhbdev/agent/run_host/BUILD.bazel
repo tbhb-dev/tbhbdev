@@ -146,12 +146,22 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "end_record",
+    srcs = ["end_record.py"],
+    imports = ["../../.."],
+    pyi_deps = [":state"],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [":publication"],
+)
+
+cli_py_library(
     name = "record_export",
     srcs = ["record_export.py"],
     imports = ["../../.."],
     pyi_deps = [":state"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
+        ":end_record",
         "//factory/cli/src/tbhbdev/alpha/agent:runfiles",
         "@cli_pip//httpx2",
     ],
