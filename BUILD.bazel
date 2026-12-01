@@ -12,51 +12,42 @@ load("@tbhb_rules//format:defs.bzl", "format_test")
 load("@tbhb_rules//lint:defs.bzl", "actionlint_test", "editorconfig_checker_test", "gitleaks_history", "gitleaks_history_test", "ryl_test", "shfmt_test", "tree_check_test", "zizmor_test")
 load("@tbhb_rules_python//:defs.bzl", "ruff_test")
 
+# Paths that two or more tests read. A path only one test reads is exported in
+# its own call below, so adding a test never edits this list.
 exports_files([
-    "AGENTS.md",
-    ".bazelrc",
-    ".gitattributes",
-    ".gitignore",
-    ".go-arch-lint.yml",
-    ".golangci.yml",
-    ".cspell-words.txt",
-    ".cspell.jsonc",
-    ".github/actions/affected-targets/action.yml",
-    ".github/actions/affected-targets/affected_targets/__init__.py",
-    ".github/actions/affected-targets/affected_targets/__main__.py",
-    ".github/actions/affected-targets/affected_targets/decide.py",
-    ".github/actions/affected-targets/affected_targets/edge.py",
-    ".github/actions/affected-targets/download.sh",
     ".github/actions/affected-targets/select.sh",
-    ".github/actions/setup-bazel-ci/cpu_quota.sh",
     ".github/actions/setup-bazel-ci/fetch-targets.txt",
     ".github/actions/setup-bazel-ci/fetch.sh",
-    ".github/prose-lint.sh",
-    ".github/schemas/pull-request-draft.schema.json",
     ".github/workflows/ci.yml",
-    ".github/workflows/mutation-nightly.yml",
-    ".github/workflows/post-merge-checks.yml",
-    ".github/workflows/tier0-approval.yml",
-    ".pre-commit-config.yaml",
-    ".vale.ini",
-    ".vale/config/vocabularies/project/accept.txt",
-    ".vale/config/vocabularies/project/reject.txt",
-    ".vale/config/vocabularies/tbhbdev/accept.txt",
-    ".vale/config/vocabularies/tbhbdev/reject.txt",
-    ".vale/config/views/TbhbdevCommit.yml",
-    ".vale/project/Acronyms.yml",
-    ".vale/project/CoinedTerms.yml",
-    ".vale/project/Colons.yml",
-    ".vale/project/HeadingTitleCase.yml",
-    ".vale/project/WordList.yml",
-    ".vale/tbhbdev/Acronyms.yml",
-    ".vale/tbhbdev/IssueReferences.yml",
-    ".vale/tbhbdev/LineReferences.yml",
-    ".vale/tbhbdev/Semicolons.yml",
     "mise.lock",
     "mise.toml",
     "tombi.toml",
 ])
+
+# //factory/cli/tests:test_ci_workflow_io
+exports_files([
+    ".github/prose-lint.sh",
+    ".github/workflows/post-merge-checks.yml",
+    ".pre-commit-config.yaml",
+])
+
+# @tbhb_rules//repo/tests:affected_targets_test
+exports_files([".github/actions/affected-targets/action.yml"])
+
+# @tbhb_rules//repo/tests:bash3_compat_test
+exports_files([".github/actions/affected-targets/download.sh"])
+
+# @tbhb_rules//repo/tests:cpu_quota_test
+exports_files([".github/actions/setup-bazel-ci/cpu_quota.sh"])
+
+# @tbhb_rules//repo/tests:mutation_nightly_test
+exports_files([".github/workflows/mutation-nightly.yml"])
+
+# @tbhb_rules//repo/tests:root_bazelrc_ci_test
+exports_files([".bazelrc"])
+
+# @tbhb_rules//tools:vale_sync
+exports_files([".vale.ini"])
 
 exports_files(
     ["uv.lock"],
