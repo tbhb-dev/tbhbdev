@@ -87,6 +87,13 @@ filegroup(
     visibility = ["//:__pkg__"],
 )
 
+# The lint guard tests beside the package, for //:format_test.
+filegroup(
+    name = "checks_files",
+    srcs = glob(["checks/*.py"]),
+    visibility = ["//:__pkg__"],
+)
+
 filegroup(
     name = "source_files",
     srcs = [

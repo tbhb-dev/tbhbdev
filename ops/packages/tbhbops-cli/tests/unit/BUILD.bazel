@@ -50,3 +50,11 @@ ops_py_test(
         "@cli_pip//pytest",
     ],
 )
+
+# The Python files of this package, for //:format_test.
+filegroup(
+    name = "python_files",
+    testonly = False,
+    srcs = glob(["**/*.py"]),
+    visibility = ["//:__pkg__"],
+)

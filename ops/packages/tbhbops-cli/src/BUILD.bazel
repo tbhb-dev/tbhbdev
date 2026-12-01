@@ -79,3 +79,10 @@ import_linter_test(
     ] + glob(["tbhbops_cli/**/*.py"]),
     chdir = "ops/packages/tbhbops-cli",
 )
+
+# The Python files of this package, for //:format_test.
+filegroup(
+    name = "python_files",
+    srcs = glob(["**/*.py"]),
+    visibility = ["//:__pkg__"],
+)

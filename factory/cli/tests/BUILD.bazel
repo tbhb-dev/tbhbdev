@@ -651,6 +651,7 @@ filegroup(
         "//factory/cli/tests/unit:test_agy.py",
         "//factory/cli/tests/unit:test_command_table.py",
         "//factory/cli/tests/unit:test_content_decision_record.py",
+        "//factory/cli/tests/unit:test_escalate.py",
         "//factory/cli/tests/unit:test_host_tokens.py",
         "//factory/cli/tests/unit:test_plugins.py",
         "//factory/cli/tests/unit:test_pr_loop_behind.py",
