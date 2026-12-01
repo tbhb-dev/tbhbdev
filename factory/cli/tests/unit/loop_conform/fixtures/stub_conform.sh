@@ -5,13 +5,13 @@
 # Stands in for `tbhbdev` in the fixture targets: it checks the arguments the
 # macro passes, then fails when the kit lacks its README.
 set -eu
-[[ "$1 $2" == "loop conform" ]] || {
+[[ "$1 $2 $3" == "factory loop conform" ]] || {
   echo "bad command: $*" >&2
   exit 64
 }
-loop=$3
+loop=$4
 kit=
-shift 3
+shift 4
 args=" $* "
 while [[ $# -gt 0 ]]; do
   [[ "$1" == "--kit" ]] && kit=$2

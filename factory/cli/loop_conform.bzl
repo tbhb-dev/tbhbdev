@@ -4,7 +4,7 @@
 """A Bazel test that runs `tbhbdev factory loop conform` for one loop."""
 
 def _loop_conform_test_impl(ctx):
-    command = [ctx.executable.command.short_path, "loop", "conform", ctx.attr.loop, "--kit", ctx.attr.kit]
+    command = [ctx.executable.command.short_path, "factory", "loop", "conform", ctx.attr.loop, "--kit", ctx.attr.kit]
     for version in ctx.attr.running:
         command += ["--running", version]
     for check in ctx.attr.allow_skip:
