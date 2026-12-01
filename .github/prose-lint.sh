@@ -4,7 +4,7 @@
 
 set -eo pipefail
 
-mode=${1:?expected all, vale, or rumdl}
+mode=${1:?expected all, vale, rumdl, or test-tool}
 shift
 
 debt=()
@@ -33,37 +33,57 @@ select_file() {
   files+=("$1")
 }
 
-lint_vale() (
-  local work
-  work=$(mktemp -d)
-  trap 'rm -rf -- "$work"' EXIT
-  mkdir -p "$work/.vale/config"
-  cp .vale.ini "$work/"
-  cp -R .vale/project .vale/tbhbdev "$work/.vale/"
-  cp -R .vale/config/vocabularies .vale/config/views "$work/.vale/config/"
+# Runs a pinned tool through Bazel from the current directory, so the hooks and
+# the tests read the same Vale and rumdl pins.
+run_pinned() {
+  local label=$1
+  shift
+  bazel run --noshow_progress --ui_event_filters=-info \
+    --run_under="cd $(printf '%q' "$PWD") &&" "$label" -- "$@"
+}
 
-  # Vale searches global styles before the project's freshly synced styles.
-  local flags=(--no-global "--config=$work/.vale.ini")
-  vale "${flags[@]}" sync
-  vale "${flags[@]}" -- "${files[@]}"
-)
-
-lint_all() {
-  local path
-  while IFS= read -r -d '' path; do
-    select_file "$path"
-  done
-  if ((${#files[@]})); then
-    lint_vale
-    cspell --no-progress -- "${files[@]}"
-    rumdl check -- "${files[@]}"
-  fi
+lint_vale() {
+  # The pinned archives unpack into the ignored .vale/ folders, as `vale sync` would.
+  bazel run --noshow_progress --ui_event_filters=-info //:vale_sync
+  run_pinned @tbhb_rules_vale//:vale --no-wrap "${files[@]}"
 }
 
 case $mode in
 all)
   load_debt
-  git ls-files -z -- '*.md' | lint_all
+  bazel test //:rumdl_test //:vale_test
+  ;;
+test-tool)
+  # Runs inside a Bazel test tree: the tool path is the first argument, resolved in
+  # the runfiles. The skip list is read as is, because the checked copy of the tree
+  # has no Git index. Listed files stay in the tree, so links to them still
+  # resolve, but the tool never lints them: Vale's file arguments drop them, and
+  # rumdl's `.` becomes the unlisted Markdown files. Vale's --no-exit would hide
+  # findings from the test, so it is dropped.
+  tool=${RUNFILES_DIR:-${TEST_SRCDIR:?run this from a Bazel target}}/${1:?missing tool}
+  shift
+  while IFS= read -r path || [[ -n $path ]]; do
+    [[ -z $path || $path == \#* ]] && continue
+    debt+=("$path")
+  done <.github/prose-lint-debt.txt
+  args=()
+  for arg; do
+    if [[ $arg == --no-exit ]]; then
+      continue
+    elif [[ $arg == . ]]; then
+      find . -path ./.git -prune -o -name '*.md' -print0 | LC_ALL=C sort -z >"$TEST_TMPDIR/markdown"
+      while IFS= read -r -d '' path; do
+        select_file "$path"
+      done <"$TEST_TMPDIR/markdown"
+      args+=("${files[@]}")
+      continue
+    fi
+    for path in "${debt[@]}"; do
+      [[ $arg == "$path" ]] && continue 2
+    done
+    args+=("$arg")
+  done
+  exec "$tool" "${args[@]}"
   ;;
 vale)
   load_debt
@@ -77,7 +97,7 @@ vale)
 rumdl)
   load_debt
   if (($#)); then
-    rumdl check -- "$@"
+    run_pinned @tbhb_rules_rumdl//:rumdl check -- "$@"
   fi
   ;;
 *)

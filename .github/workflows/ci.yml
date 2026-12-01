@@ -385,30 +385,6 @@ jobs:
             base.json
             head.json
 
-  prose:
-    name: prose
-    runs-on: ubuntu-26.04
-    timeout-minutes: 15
-    steps:
-      - name: Harden the runner
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c  # v2.23.0
-        with:
-          egress-policy: audit
-
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Set up the prose tools
-        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78  # v5.3.0
-        with:
-          version: 2026.11.13
-
-      - name: Lint prose
-        shell: bash
-        run: bash .github/prose-lint.sh all
-
   agent-capacity:
     name: agent-capacity image and vulnerability scans
     runs-on: ubuntu-26.04
@@ -688,7 +664,6 @@ jobs:
       - cli-coverage
       - gazelle-current
       - gitleaks
-      - prose
       - ruff-format
       - pr-size
       - agent-capacity
