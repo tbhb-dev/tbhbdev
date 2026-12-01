@@ -6,7 +6,7 @@ import itertools
 import re
 import shlex
 
-from tbhbdev.guard.payload import Refusal
+from tbhbdev.guard.refusal import Refusal
 from tbhbdev.guard.shell_commands import (
     ASSIGNMENT,
     KEYWORDS,
