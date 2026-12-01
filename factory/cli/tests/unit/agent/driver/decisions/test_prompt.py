@@ -20,6 +20,56 @@ def test_prompt_without_a_build_update_or_explicit_ref_problem(
     assert prompt.prompt_launch_problems(text, profile, [], None) == []
 
 
+QUOTED_UPDATE = "Push to agent/other-run to update the PR branch."
+QUOTED_REF = "Fetch refs/heads/agent/other-run and refs/pull/7/head first."
+
+
+@pytest.mark.parametrize("quoted", [QUOTED_UPDATE, QUOTED_REF])
+@pytest.mark.parametrize(
+    "template",
+    [
+        "Fix the bug.\n\n### issue-12\n{}\n",
+        "Fix the bug.\n\n```issue\n{}\n```\n",
+        "### issue-12\n{}\n\n#### detail\nmore\n\n## Task\nFix the bug.\n",
+    ],
+)
+def test_quoted_issue_block_is_not_an_instruction(template: str, quoted: str) -> None:
+    text = template.format(quoted)
+    assert prompt.prompt_launch_problems(text, Profile.BUILD, [], None) == []
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "### issue-12\nquoted text\n\n## Task\nUpdate the PR branch.\n",
+        "```issue\nquoted text\n```\nUpdate the PR branch agent/topic.",
+        "### issue-12\nquoted text\n\n## Task\nPush to agent/topic.\n",
+    ],
+)
+def test_update_outside_quoted_block_is_refused(text: str) -> None:
+    problems = prompt.prompt_launch_problems(text, Profile.BUILD, [], None)
+    assert any(
+        problem.startswith("the brief asks to update a PR branch.")
+        for problem in problems
+    )
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "### issue-12\nquoted text\n\n## Task\nFetch refs/heads/agent/topic.\n",
+        "```issue\nquoted\n```\nUse agent/topic for the work.",
+    ],
+)
+def test_ref_outside_quoted_block_needs_fetch_ref(text: str) -> None:
+    problems = prompt.prompt_launch_problems(text, Profile.REVIEW, [], None)
+    expected = (
+        "the brief names refs/heads/agent/topic. "
+        "Add `--fetch-ref refs/heads/agent/topic`"
+    )
+    assert problems == [expected]
+
+
 MERGE_CONFLICT = (
     "hook conflict: merge commits lack the required Generated-by trailer. "
     "Use git merge --no-commit, then a plain git commit"

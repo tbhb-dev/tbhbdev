@@ -41,7 +41,8 @@ func startServedMCPClient(t *testing.T) (*mcp.ClientSession, chan *jsonrpc.Reque
 	opts.Logger = slog.New(slog.DiscardHandler)
 	client := mcp.NewClient(impl, opts)
 	ioTransport := &mcp.IOTransport{Reader: clientIn, Writer: clientOut, MaxLineLength: 0}
-	session, err := client.Connect(ctx, captureMCPTransport{transport: ioTransport, notifications: notifications}, nil)
+	capture := captureMCPTransport{transport: ioTransport, notifications: notifications, logs: nil}
+	session, err := client.Connect(ctx, capture, nil)
 	checkError(t, err)
 	t.Cleanup(func() {
 		checkError(t, session.Close())

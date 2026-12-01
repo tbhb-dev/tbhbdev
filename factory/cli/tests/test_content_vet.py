@@ -1,5 +1,3 @@
-import os
-import shutil
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -15,17 +13,6 @@ TITLE = "Analysts can download reports"
 
 def issue(markdown: str, variant: str) -> content_vet.Json:
     return normalize(markdown, object="issue", variant=variant, metadata={})
-
-
-@pytest.fixture(autouse=True)
-def pinned_cue(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    if "TEST_TMPDIR" in os.environ:
-        binary = shutil.which("cue")
-        assert binary is not None
-        monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
-        target = cue_runtime.binary_path()
-        target.parent.mkdir(parents=True)
-        target.symlink_to(binary)
 
 
 @pytest.fixture
@@ -225,9 +212,11 @@ def test_vet_fails_without_a_diagnostic(monkeypatch: pytest.MonkeyPatch) -> None
     assert content_vet.format_refusal(finding).startswith("CUE validation failed.\n")
 
 
-def test_vet_requires_pinned_binary(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "missing"))
-    with pytest.raises(cue_runtime.CueError, match="run tbhbdev cue install"):
+def test_vet_requires_pinned_binary(monkeypatch: pytest.MonkeyPatch) -> None:
+    def missing() -> Path:
+        message = "cue 0.18.0 is not installed"
+        raise cue_runtime.CueError(message)
+
+    monkeypatch.setattr(cue_runtime, "resolve", missing)
+    with pytest.raises(cue_runtime.CueError, match="is not installed"):
         content_vet.check({}, SCHEMAS)
