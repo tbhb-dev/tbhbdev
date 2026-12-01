@@ -19,7 +19,7 @@ The tool's code is in `factory/cli/src/tbhbdev/`. Each rule below says what to d
 
 ## Empty initializers
 
-An `__init__.py` holds a docstring that describes the package. It has no imports, re-exports, or code. Reviewers keep the docstring and don't ask for an empty file. No check enforces this rule.
+An `__init__.py` holds a docstring that describes the package, without imports, re-exports, or code. Reviewers keep the docstring instead of asking for an empty file. No check enforces this rule.
 
 ## Import sources
 
@@ -46,4 +46,4 @@ A source module has at most 400 code lines and a test module has at most 800. Th
 
 ## Lazy commands
 
-Starting the tool doesn't load a command module. The command table in `factory/cli/src/tbhbdev/command_table.py` maps each command name to a loader. It calls a loader when the command is first requested. The imports of command modules in `cli.py` are `lazy` imports, which defer loading until first use. The unit tests of the command table cover the lookup behavior. No check enforces the use of `lazy` imports.
+The command table in `factory/cli/src/tbhbdev/command_table.py` maps each command name to a loader, and a command's module loads when the loader runs on the first lookup of that name. The imports of command modules in `cli.py` are `lazy` imports that defer loading to first use. The unit tests of the command table cover the lookup behavior. No check enforces the use of `lazy` imports.
