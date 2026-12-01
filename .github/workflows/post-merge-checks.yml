@@ -68,16 +68,34 @@ jobs:
           TARGETS: ${{ steps.affected.outputs.file }}
           SORTED_TARGETS: ${{ runner.temp }}/affected-targets.txt
           FALLBACK: ${{ steps.affected.outputs.all }}
+          EVENT_NAME: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.before || inputs.base }}
           HEAD_SHA: ${{ github.sha }}
         run: |
           LC_ALL=C sort "$TARGETS" >"$SORTED_TARGETS"
 
-          # The image scans and CLI coverage run for code a change affects.
-          # A fallback to all patterns can't tell what is affected, so it runs them.
           base=$(git merge-base -- "${BASE_SHA:-HEAD^}" "$HEAD_SHA")
-          go_files=$(git diff --name-only "$base" "$HEAD_SHA" | grep -Ec '(^|/)go\.(mod|sum|work|work\.sum)$' || true)
+          changed_paths=$(git diff --name-only --no-renames "$base" "$HEAD_SHA")
+          go_files=$(grep -Ec '(^|/)go\.(mod|sum|work|work\.sum)$' <<<"$changed_paths" || true)
+          affects_shared_paths() {
+            local path
+            while IFS= read -r path; do
+              if [[ $path == visibility/* || $path =~ ^factory/[^/]+$ ]]; then
+                return 0
+              fi
+              case ${path##*/} in
+                MODULE.bazel* | *.MODULE.bazel | WORKSPACE* | REPO.bazel | \
+                  .bazelrc* | .bazelversion | .bazeliskrc | .bazelignore) return 0 ;;
+              esac
+            done <<<"$changed_paths"
+            return 1
+          }
           affects() {
+            # A push selects by path because the selector tests everything on pushes.
+            if [[ $EVENT_NAME == push ]]; then
+              grep -Eq "^factory/$1/" <<<"$changed_paths" || affects_shared_paths
+              return
+            fi
             [[ $FALLBACK == true ]] || grep -Eq "^//factory/$1[/:]" "$SORTED_TARGETS"
           }
           for name in agent-capacity event-gateway; do

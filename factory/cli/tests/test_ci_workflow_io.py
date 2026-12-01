@@ -343,6 +343,83 @@ def test_post_merge_cli_coverage_matches_the_bazel_job() -> None:
 
 
 @pytest.mark.parametrize(
+    ("event", "path", "labels", "selected"),
+    [
+        ("push", "docs/guide.md", None, set()),
+        ("push", "factory/event-gateway/x.go", None, {"event_gateway"}),
+        ("push", "go.mod", None, {"agent_capacity", "event_gateway"}),
+        ("push", "factory/cli/foo.py", None, {"cli"}),
+        ("push", "MODULE.bazel", None, {"agent_capacity", "event_gateway", "cli"}),
+        (
+            "push",
+            "visibility/rules.bzl",
+            None,
+            {"agent_capacity", "event_gateway", "cli"},
+        ),
+        (
+            "push",
+            "factory/BUILD.bazel",
+            None,
+            {"agent_capacity", "event_gateway", "cli"},
+        ),
+        (
+            "schedule",
+            "docs/guide.md",
+            None,
+            {"agent_capacity", "event_gateway", "cli"},
+        ),
+        ("workflow_dispatch", "docs/guide.md", "//factory/cli:tests\n", {"cli"}),
+    ],
+)
+def test_post_merge_selects_image_scans_and_cli_coverage(
+    tmp_path: Path,
+    event: str,
+    path: str,
+    labels: str | None,
+    selected: set[str],
+) -> None:
+    steps = _workflow_steps(_workflow_jobs("post-merge-checks.yml")["affected-targets"])
+    selection = next(step for step in steps if step.get("id") == "selection")
+    subprocess.run([*GIT, "init", "--quiet"], cwd=tmp_path, check=True)
+    subprocess.run(
+        [*GIT, "commit", "--quiet", "--allow-empty", "-m", "base"],
+        cwd=tmp_path,
+        check=True,
+    )
+    changed = tmp_path / path
+    changed.parent.mkdir(parents=True, exist_ok=True)
+    changed.write_text("changed\n")
+    subprocess.run([*GIT, "add", "--", path], cwd=tmp_path, check=True)
+    subprocess.run(
+        [*GIT, "commit", "--quiet", "-m", "change"], cwd=tmp_path, check=True
+    )
+
+    targets = tmp_path / "targets.txt"
+    targets.write_text("//...\n" if labels is None else labels)
+    output = tmp_path / "output"
+    subprocess.run(
+        _shell_command(selection),
+        cwd=tmp_path,
+        env={
+            **os.environ,
+            "EVENT_NAME": event,
+            "TARGETS": str(targets),
+            "SORTED_TARGETS": str(tmp_path / "sorted-targets.txt"),
+            "FALLBACK": str(labels is None).lower(),
+            "BASE_SHA": "HEAD^" if event == "push" else "",
+            "HEAD_SHA": "HEAD",
+            "GITHUB_OUTPUT": str(output),
+        },
+        check=True,
+    )
+    assert dict(line.split("=", 1) for line in output.read_text().splitlines()) == {
+        name: str(name in selected).lower()
+        for name in ("agent_capacity", "event_gateway", "cli")
+    }
+    assert _mapping(selection["env"])["EVENT_NAME"] == "${{ github.event_name }}"
+
+
+@pytest.mark.parametrize(
     ("event", "targets", "pr_size", "accepted"),
     [
         ("pull_request", b"//:tests\n", "success", True),
