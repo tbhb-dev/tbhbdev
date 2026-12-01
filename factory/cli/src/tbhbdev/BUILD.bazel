@@ -112,10 +112,7 @@ cli_py_library(
     srcs = ["cue_runtime.py"],
     imports = [".."],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        "//factory/cli/src/tbhbdev/pinned_tools:resolve",
-        "//factory/cli/src/tbhbdev/repo:location",
-    ],
+    deps = ["//factory/cli/src/tbhbdev/pinned_tools:resolve"],
 )
 
 cli_py_library(

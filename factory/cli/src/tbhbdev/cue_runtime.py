@@ -10,7 +10,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from tbhbdev.pinned_tools import resolve as pinned_resolve
-from tbhbdev.repo.location import git
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -22,8 +21,8 @@ class CueError(RuntimeError):
 
 def resolve() -> Path:
     """Return the cue pinned by the current checkout, installing it if absent."""
-    code, out = git("rev-parse", "--show-toplevel")
-    top = Path(out) if code == 0 else Path.cwd()
+    here = Path.cwd()
+    top = next((p for p in (here, *here.parents) if (p / "mise.toml").is_file()), here)
     try:
         return Path(pinned_resolve.resolve("cue", top))
     except SystemExit as exc:
