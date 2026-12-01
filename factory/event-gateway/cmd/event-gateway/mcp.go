@@ -290,10 +290,7 @@ func (t *notifyingTransport) deliverChannel(ctx context.Context, session *mcp.Se
 		return errChannelClient
 	}
 
-	//nolint:errcheck,errchkjson // The params contain only strings and a string map.
-	data, _ := json.Marshal(channelParams(event))
-
-	return t.Notify(ctx, channelMethod, data)
+	return t.Notify(ctx, channelMethod, marshalStrings(channelParams(event)))
 }
 
 type channelNotice struct {
@@ -324,18 +321,22 @@ func (t *notifyingTransport) logNotice(ctx context.Context, event channelEvent) 
 
 	notice := sessionJSON[channelNotice](event.payload)
 
-	//nolint:errcheck,errchkjson // The params contain only strings.
-	data, _ := json.Marshal(logParameters{Level: notice.Level, Logger: mcpServerName, Data: notice.Text})
+	return t.Notify(ctx, loggingMethod,
+		marshalStrings(logParameters{Level: notice.Level, Logger: mcpServerName, Data: notice.Text}))
+}
 
-	return t.Notify(ctx, loggingMethod, data)
+// marshalStrings encodes values made only of strings and string maps, which always encode.
+//
+//nolint:errcheck,errchkjson // Strings and string maps cannot fail to encode.
+func marshalStrings(value any) json.RawMessage {
+	data, _ := json.Marshal(value)
+
+	return data
 }
 
 func (notice channelNotice) channelEvent() channelEvent {
-	//nolint:errcheck,errchkjson // The notice contains only strings.
-	payload, _ := json.Marshal(notice)
-
 	return channelEvent{
-		provider: mcpServerName, event: "notice", delivery: "", repository: nil, payload: payload,
+		provider: mcpServerName, event: "notice", delivery: "", repository: nil, payload: marshalStrings(notice),
 	}
 }
 
