@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-load("@rules_python//python:defs.bzl", "py_test")
+load("@rules_python//python:defs.bzl", "py_binary", "py_library", "py_test")
 load("@tbhb_rules//repo:defs.bzl", "repo_files")
 
 package(default_visibility = ["//lib:__subpackages__"])
@@ -22,4 +22,43 @@ py_test(
     data = glob(["model/**/*.yaml"]) + ["tests/fixtures/pr-loop-triggers.txt"],
     legacy_create_init = False,
     deps = ["@cli_pip//pyyaml"],
+)
+
+py_library(
+    name = "generate_lib",
+    srcs = ["tools/generate.py"],
+    imports = ["tools"],
+    deps = ["@cli_pip//pyyaml"],
+)
+
+py_library(
+    name = "tbhb_semconv",
+    srcs = glob(["python/tbhb_semconv/*.py"]),
+    imports = ["python"],
+)
+
+py_binary(
+    name = "generate",
+    srcs = ["tools/generate.py"],
+    main = "tools/generate.py",
+    deps = ["@cli_pip//pyyaml"],
+)
+
+py_test(
+    name = "test_drift",
+    srcs = ["tests/test_drift.py"],
+    data = glob([
+        "model/**/*.yaml",
+        "python/tbhb_semconv/*.py",
+    ]),
+    legacy_create_init = False,
+    deps = [":generate_lib"],
+)
+
+py_test(
+    name = "test_coverage",
+    srcs = ["tests/test_coverage.py"],
+    data = glob(["tests/fixtures/*"]),
+    legacy_create_init = False,
+    deps = [":tbhb_semconv"],
 )
