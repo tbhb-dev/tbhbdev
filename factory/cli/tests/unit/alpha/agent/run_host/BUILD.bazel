@@ -18,18 +18,6 @@ filegroup(
 )
 
 cli_py_test(
-    name = "test_account_paths",
-    srcs = ["test_account_paths.py"],
-    imports = ["../../../.."],
-    deps = [
-        "//factory/cli/src/tbhbdev/alpha/agent:model",
-        "//factory/cli/src/tbhbdev/alpha/agent/run_host:account_paths",
-        "//factory/cli/tests:conftest",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
     name = "test_command_line",
     srcs = ["test_command_line.py"],
     imports = ["../../../.."],

@@ -20,21 +20,13 @@ cli_py_library(
 )
 
 cli_py_library(
-    name = "account_paths",
-    srcs = ["account_paths.py"],
-    imports = ["../../../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = ["//factory/cli/src/tbhbdev/alpha/agent:model"],
-)
-
-cli_py_library(
     name = "auth",
     srcs = ["auth.py"],
     imports = ["../../../.."],
     pyi_deps = ["//factory/cli/src/tbhbdev/agent/run_host:state"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        ":paths",
+        "//factory/cli/src/tbhbdev/agent/run_host:paths",
         "//factory/cli/src/tbhbdev/alpha/agent:credentials",
         "//factory/cli/src/tbhbdev/alpha/agent:model",
         "//factory/cli/src/tbhbdev/alpha/agent:process_group",
@@ -86,7 +78,7 @@ cli_py_library(
         ":bazel_cache",
         ":bazel_shutdown",
         ":index",
-        ":paths",
+        "//factory/cli/src/tbhbdev/agent/run_host:paths",
         "//factory/cli/src/tbhbdev/agent/run_host:record_export",
         "//factory/cli/src/tbhbdev/agent/run_host:run_usage",
         "//factory/cli/src/tbhbdev/alpha/agent:model",
@@ -102,8 +94,8 @@ cli_py_library(
     imports = ["../../../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        ":account_paths",
         "//factory/cli/src/tbhbdev:userconfig",
+        "//factory/cli/src/tbhbdev/agent/run_host:account_paths",
         "//factory/cli/src/tbhbdev/alpha/agent:model",
     ],
 )
@@ -149,10 +141,10 @@ cli_py_library(
         ":environment",
         ":harness",
         ":preflight",
-        ":workspace",
         "//factory/cli/src/tbhbdev/agent/run_host:publication",
         "//factory/cli/src/tbhbdev/agent/run_host:state",
         "//factory/cli/src/tbhbdev/agent/run_host:sweep_first",
+        "//factory/cli/src/tbhbdev/agent/run_host:workspace",
         "//factory/cli/src/tbhbdev/alpha/agent:admission",
         "//factory/cli/src/tbhbdev/alpha/agent:credentials",
         "//factory/cli/src/tbhbdev/alpha/agent:host_tools",
@@ -217,56 +209,18 @@ cli_py_library(
 )
 
 cli_py_library(
-    name = "paths",
-    srcs = ["paths.py"],
-    imports = ["../../../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        "//factory/cli/src/tbhbdev/agent/run_host:state",
-        "//factory/cli/src/tbhbdev/alpha/agent:model",
-        "//factory/cli/src/tbhbdev/alpha/agent:runfiles",
-        "//factory/cli/src/tbhbdev/alpha/agent/decisions:repo",
-    ],
-)
-
-cli_py_library(
     name = "preflight",
     srcs = ["preflight.py"],
     imports = ["../../../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":environment",
-        ":paths",
+        "//factory/cli/src/tbhbdev/agent/run_host:paths",
         "//factory/cli/src/tbhbdev/agent/run_host:state",
         "//factory/cli/src/tbhbdev/alpha/agent:credentials",
         "//factory/cli/src/tbhbdev/alpha/agent:host_tools",
         "//factory/cli/src/tbhbdev/alpha/agent:model",
         "//factory/cli/src/tbhbdev/alpha/agent/bundle:home",
         "//factory/cli/src/tbhbdev/bazel:bazel_launchers",
-    ],
-)
-
-cli_py_library(
-    name = "workspace",
-    srcs = ["workspace.py"],
-    imports = ["../../../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        ":bazel_cache",
-        ":environment",
-        ":paths",
-        ":preflight",
-        "//factory/cli/src/tbhbdev/agent/run_host:state",
-        "//factory/cli/src/tbhbdev/agent/run_host:telemetry",
-        "//factory/cli/src/tbhbdev/alpha/agent:credentials",
-        "//factory/cli/src/tbhbdev/alpha/agent:model",
-        "//factory/cli/src/tbhbdev/alpha/agent:push",
-        "//factory/cli/src/tbhbdev/alpha/agent:runfiles",
-        "//factory/cli/src/tbhbdev/alpha/agent:worktree_checkout",
-        "//factory/cli/src/tbhbdev/alpha/agent:worktree_errors",
-        "//factory/cli/src/tbhbdev/alpha/agent/bundle:home",
-        "//factory/cli/src/tbhbdev/alpha/agent/decisions:repo",
-        "//factory/cli/src/tbhbdev/install:hooks",
-        "//factory/cli/src/tbhbdev/install:trust",
     ],
 )

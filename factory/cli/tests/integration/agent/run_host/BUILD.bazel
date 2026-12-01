@@ -28,6 +28,23 @@ cli_py_library(
 )
 
 cli_py_test(
+    name = "test_paths",
+    srcs = ["test_paths.py"],
+    imports = ["../../.."],
+    deps = [
+        ":conftest",
+        "//factory/cli/src/tbhbdev/agent/run_host:paths",
+        "//factory/cli/src/tbhbdev/alpha/agent:model",
+        "//factory/cli/src/tbhbdev/alpha/agent/decisions:repo",
+        "//factory/cli/src/tbhbdev/alpha/agent/run_host:dispatcher",
+        "//factory/cli/tests:agent_host_example",
+        "//factory/cli/tests:conftest",
+        "//factory/cli/tests:run_host_fixtures",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
     name = "test_publication_io",
     srcs = ["test_publication_io.py"],
     imports = ["../../.."],
@@ -92,6 +109,31 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/alpha/agent:process_group",
         "//factory/cli/src/tbhbdev/alpha/agent:sweep",
         "//factory/cli/src/tbhbdev/alpha/agent/run_host:execution",
+        "//factory/cli/tests:agent_host_example",
+        "//factory/cli/tests:conftest",
+        "//factory/cli/tests:run_host_fixtures",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_workspace_io",
+    srcs = ["test_workspace_io.py"],
+    imports = ["../../.."],
+    deps = [
+        ":conftest",
+        "//factory/cli/src/tbhbdev/agent/run_host:paths",
+        "//factory/cli/src/tbhbdev/agent/run_host:state",
+        "//factory/cli/src/tbhbdev/agent/run_host:workspace",
+        "//factory/cli/src/tbhbdev/alpha/agent:credentials",
+        "//factory/cli/src/tbhbdev/alpha/agent:model",
+        "//factory/cli/src/tbhbdev/alpha/agent:push",
+        "//factory/cli/src/tbhbdev/alpha/agent:runfiles",
+        "//factory/cli/src/tbhbdev/alpha/agent:worktree_checkout",
+        "//factory/cli/src/tbhbdev/alpha/agent:worktree_mirror",
+        "//factory/cli/src/tbhbdev/alpha/agent/run_host:bazel_cache",
+        "//factory/cli/src/tbhbdev/alpha/agent/run_host:environment",
+        "//factory/cli/src/tbhbdev/alpha/agent/run_host:preflight",
         "//factory/cli/tests:agent_host_example",
         "//factory/cli/tests:conftest",
         "//factory/cli/tests:run_host_fixtures",
