@@ -224,7 +224,7 @@ filegroup(
     srcs = glob(
         ["**"],
         exclude = ["BUILD.bazel"],
-    ) + ["//factory/cli/src/tbhbdev/alpha/agent/driver:package_files"],
+    ),
     visibility = [
         "//factory/cli:__pkg__",
         "//factory/cli/tests:__pkg__",
@@ -258,11 +258,11 @@ cli_py_library(
         ":sweep",
         "//factory/cli/src/tbhbdev:telemetry",
         "//factory/cli/src/tbhbdev:userconfig",
+        "//factory/cli/src/tbhbdev/agent/driver:arguments",
+        "//factory/cli/src/tbhbdev/agent/driver:dispatch",
+        "//factory/cli/src/tbhbdev/agent/driver/decisions:steering",
         "//factory/cli/src/tbhbdev/alpha/agent/bundle:run",
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:host_names",
-        "//factory/cli/src/tbhbdev/alpha/agent/driver:arguments",
-        "//factory/cli/src/tbhbdev/alpha/agent/driver:dispatch",
-        "//factory/cli/src/tbhbdev/alpha/agent/driver/decisions:steering",
         "//factory/cli/src/tbhbdev/alpha/agent/launch:command",
         "//factory/cli/src/tbhbdev/alpha/agent/run_host:configuration",
         "//factory/cli/src/tbhbdev/alpha/agent/run_host:dispatcher",
