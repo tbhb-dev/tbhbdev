@@ -49,6 +49,28 @@ exports_files([".bazelrc"])
 # @tbhb_rules//tools:vale_sync
 exports_files([".vale.ini"])
 
+# @tbhb_rules//:stage_*
+exports_files([
+    "AGENTS.md",
+    ".cspell-words.txt",
+    ".cspell.jsonc",
+    ".gitattributes",
+    ".github/actions/affected-targets/affected_targets/__init__.py",
+    ".github/actions/affected-targets/affected_targets/__main__.py",
+    ".github/actions/affected-targets/affected_targets/decide.py",
+    ".github/actions/affected-targets/affected_targets/edge.py",
+    ".github/schemas/pull-request-draft.schema.json",
+    ".github/workflows/tier0-approval.yml",
+    ".gitignore",
+    ".vale/config/vocabularies/project/accept.txt",
+    ".vale/config/vocabularies/project/reject.txt",
+    ".vale/project/Acronyms.yml",
+    ".vale/project/CoinedTerms.yml",
+    ".vale/project/Colons.yml",
+    ".vale/project/HeadingTitleCase.yml",
+    ".vale/project/WordList.yml",
+])
+
 exports_files(
     ["uv.lock"],
     visibility = ["//factory/cli:__pkg__"],
