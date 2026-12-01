@@ -10,21 +10,20 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 lazy import subprocess  # nosec B404
 
+from tbhbdev.agent.run_host import record_export, run_usage
+from tbhbdev.agent.run_host.paths import planned_paths
 from tbhbdev.alpha.agent import process_group, rescue
 from tbhbdev.alpha.agent.model import Harness, Invalid
 from tbhbdev.alpha.agent.run_host import (
     auth,
     bazel_cache,
     bazel_shutdown,
-    record_export,
-    run_usage,
 )
 from tbhbdev.alpha.agent.run_host.index import IndexRun, index_entry
-from tbhbdev.alpha.agent.run_host.paths import planned_paths
 from tbhbdev.bazel import build_events
 
 if TYPE_CHECKING:
-    from tbhbdev.alpha.agent.run_host.state import Prepared, Run
+    from tbhbdev.agent.run_host.state import Prepared, Run
 
 OUTPUT_LIMIT = 4 * 1024 * 1024
 _ERROR_TAIL_BYTES = 256 * 1024

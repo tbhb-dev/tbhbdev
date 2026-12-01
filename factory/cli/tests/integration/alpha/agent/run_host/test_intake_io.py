@@ -33,7 +33,7 @@ from tbhbdev.alpha.agent.model import (
 from tbhbdev.alpha.agent.run_host import dispatcher as host_dispatcher
 from tbhbdev.alpha.agent.run_host import execution as host_execution
 from tbhbdev.alpha.agent.run_host import intake as host_intake
-from tbhbdev.alpha.agent.run_host import state
+lazy from tbhbdev.agent.run_host import state
 
 __all__ = ["pytestmark"]
 

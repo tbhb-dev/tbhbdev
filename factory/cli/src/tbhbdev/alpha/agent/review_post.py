@@ -27,7 +27,7 @@ from tbhbdev.pull_request.size_gate import SIZE_REVIEW, size_verdict
 from tbhbdev.review import review, review_doc
 
 if TYPE_CHECKING:
-    from tbhbdev.alpha.agent.run_host.state import Prepared, Run
+    from tbhbdev.agent.run_host.state import Prepared, Run
 
 VERDICTS = frozenset({"GO", "BLOCK", "NO-GO"})
 DRAFT_NAME = re.compile(r"review-([1-9][0-9]*)(?:\.doc)?\.md")

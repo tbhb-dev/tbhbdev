@@ -22,10 +22,11 @@ from agent_host_example import (
 from fake_tool import PRIVATE_CONFIG, RULES_BEYOND_ONE
 from run_host_fixtures import preparation
 
+from tbhbdev.agent.run_host import draft_pr, state
 from tbhbdev.alpha import pre_push_guard
 from tbhbdev.alpha.agent import rescue, runfiles
 from tbhbdev.alpha.agent.model import Profile
-from tbhbdev.alpha.agent.run_host import completion, draft_pr, state
+from tbhbdev.alpha.agent.run_host import completion
 
 BRANCH = "agent/example"
 REF = f"refs/heads/{BRANCH}"

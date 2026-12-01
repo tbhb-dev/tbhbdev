@@ -7,6 +7,7 @@ from contextlib import ExitStack, suppress
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from tbhbdev.agent.run_host import telemetry
 from tbhbdev.alpha import run_stop_hook
 from tbhbdev.alpha.agent import (
     app_server,
@@ -23,14 +24,13 @@ from tbhbdev.alpha.agent.run_host import (
     command_line,
     environment,
     preflight,
-    telemetry,
 )
 from tbhbdev.bazel import build_events
 from tbhbdev.identity.commit.policy import RUN_MODEL_ENV
 from tbhbdev.install.hooks import run_hooks
 
 if TYPE_CHECKING:
-    from tbhbdev.alpha.agent.run_host.state import Prepared, Run
+    from tbhbdev.agent.run_host.state import Prepared, Run
 
 
 def run_harness(

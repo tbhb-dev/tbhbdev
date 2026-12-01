@@ -17,6 +17,7 @@ from run_host_fixtures import (
     shipped_bundle,
 )
 
+from tbhbdev.agent.run_host import paths as host_paths
 from tbhbdev.alpha.agent import (
     host_tools,
 )
@@ -25,7 +26,6 @@ from tbhbdev.alpha.agent.model import (
     Invalid,
 )
 from tbhbdev.alpha.agent.run_host import harness as host_harness
-from tbhbdev.alpha.agent.run_host import paths as host_paths
 from tbhbdev.alpha.agent.run_host import preflight as host_preflight
 from tbhbdev.bazel import bazel_launchers
 
