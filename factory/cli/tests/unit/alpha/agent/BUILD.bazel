@@ -11,7 +11,7 @@ package(default_testonly = True)
 filegroup(
     name = "package_files",
     testonly = False,
-    srcs = glob(["*.py"]) + ["//factory/cli/tests/unit/alpha/agent/driver:package_files"],
+    srcs = glob(["*.py"]),
     visibility = ["//factory/cli/tests:__pkg__"],
 )
 
@@ -55,11 +55,11 @@ cli_py_test(
     imports = ["../../.."],
     deps = [
         "//factory/cli/src/tbhbdev:userconfig",
+        "//factory/cli/src/tbhbdev/agent/run_host:bazel_cache",
         "//factory/cli/src/tbhbdev/alpha/agent:bazel_servers",
         "//factory/cli/src/tbhbdev/alpha/agent:process_group",
         "//factory/cli/src/tbhbdev/alpha/agent:runfiles",
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:runfiles_names",
-        "//factory/cli/src/tbhbdev/alpha/agent/run_host:bazel_cache",
         "//factory/cli/tests:agent_cli_example",
         "//factory/cli/tests:conftest",
         "@cli_pip//httpx2",

@@ -352,6 +352,19 @@ cli_py_test(
 )
 
 cli_py_test(
+    name = "test_retitle_io",
+    srcs = ["test_retitle_io.py"],
+    data = ["//:cli_check_inputs"],
+    imports = ["../.."],
+    pyi_deps = ["@cli_pip//pytest"],
+    deps = [
+        ":pr_test_support",
+        "//factory/cli/tests:conftest",
+        "//factory/cli/tests:fake_tool",
+    ],
+)
+
+cli_py_test(
     name = "test_rebase_io",
     srcs = ["test_rebase_io.py"],
     data = ["//:cli_check_inputs"],
@@ -584,5 +597,15 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/repo:location",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_ci_fix_failures",
+    srcs = ["test_ci_fix_failures.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/pull_request:ci_fix_failures",
+        "//factory/cli/tests:conftest",
     ],
 )

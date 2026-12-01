@@ -3,6 +3,13 @@
 
 load("//factory/cli:python.bzl", "cli_py_library")
 
+cli_py_library(
+    name = "ci_fix_failures",
+    srcs = ["ci_fix_failures.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
 filegroup(
     name = "package_files",
     srcs = glob(["*.py"]),
@@ -83,9 +90,9 @@ cli_py_library(
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
+        ":ci_fix_failures",
         ":github",
         ":tools",
-        "//factory/cli/src/tbhbdev/alpha:ci_fix_failures",
     ],
 )
 
@@ -112,6 +119,7 @@ cli_py_library(
         ":rebase",
         ":repository",
         ":rerun",
+        ":retitle",
         ":sizing",
         ":tools",
         "//factory/cli/src/tbhbdev:userconfig",
@@ -314,6 +322,20 @@ cli_py_library(
         ":github",
         ":metadata",
         ":run_results",
+        ":tools",
+    ],
+)
+
+cli_py_library(
+    name = "retitle",
+    srcs = ["retitle.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":github",
+        ":prose",
+        ":publish",
+        ":repository",
         ":tools",
     ],
 )

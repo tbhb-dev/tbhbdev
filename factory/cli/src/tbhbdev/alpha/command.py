@@ -49,6 +49,7 @@ commands:
                | delete-branch N: delete a finished PR's head branch on origin
                | delete-orphan-branch BRANCH --expect SHA: delete an origin branch
                with no open or merged PR, when it is still at SHA
+               | retitle N TITLE: change a pull request's title and nothing else
                | close N --reason TEXT: close a pull request
   review       draft N [--force] | check N: the review draft
   issue        close N --reason completed|not-planned: close an issue
@@ -87,7 +88,7 @@ COMMAND_MODULES = {
     "guard-gh-pr": ("tbhbdev.guard.gh_pr.command", "main"),
     "guard-op": ("tbhbdev.guard.op.command", "main"),
     "state-guard": ("tbhbdev.guard.state", "main"),
-    "session-context": ("tbhbdev.alpha.session_context", "main"),
+    "session-context": ("tbhbdev.agent.session_context", "main"),
     "worktree-sweep": ("tbhbdev.monorepo.worktree_sweep", "main"),
     "guard-gh-poll": ("tbhbdev.guard.gh_poll.command", "main"),
     "guard-gh-config-dir": ("tbhbdev.guard.gh_config_dir", "main"),
@@ -109,9 +110,9 @@ COMMAND_MODULES = {
     "verify-range": ("tbhbdev.identity.verify_range", "main"),
     "version-check": ("tbhbdev.install.version_check", "main"),
     "install": ("tbhbdev.install.command", "main"),
-    "pre-push-guard": ("tbhbdev.alpha.pre_push_guard", "main"),
+    "pre-push-guard": ("tbhbdev.guard.pre_push_guard", "main"),
     "agent": ("tbhbdev.alpha.agent.command", "main"),
-    "run-stop-hook": ("tbhbdev.alpha.run_stop_hook", "main"),
+    "run-stop-hook": ("tbhbdev.agent.run_stop_hook", "main"),
     "brief": ("tbhbdev.build_launch.brief", "main"),
 }
 
