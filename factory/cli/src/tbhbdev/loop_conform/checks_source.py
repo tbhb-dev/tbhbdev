@@ -10,7 +10,7 @@ import ast
 from typing import TYPE_CHECKING, TypeGuard
 lazy from pathlib import Path
 
-from tbhbdev.loop_conform import command
+from tbhbdev.loop_conform import result
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -89,7 +89,7 @@ def untimed_lines(tree: ast.AST) -> Iterator[tuple[int, str]]:
 
 def scan(
     loop: Path, find: Callable[[ast.AST], Iterator[tuple[int, str]]], pass_reason: str
-) -> command.Result:
+) -> result.Result:
     """Run FIND over each source file and report every hit as `path:line: what`."""
     hits: list[str] = []
     for path in sources(loop):
@@ -101,15 +101,15 @@ def scan(
             continue
         hits.extend(f"{shown}:{line}: {what}" for line, what in sorted(set(find(tree))))
     if hits:
-        return command.Result("FAIL", "; ".join(hits))
-    return command.Result("PASS", pass_reason)
+        return result.Result("FAIL", "; ".join(hits))
+    return result.Result("PASS", pass_reason)
 
 
-def k10(loop: Path) -> command.Result:
+def k10(loop: Path) -> result.Result:
     """K10: the loop's source has no `rc` key and no `--rc` option."""
     return scan(loop, rc_lines, "no rc key or --rc option")
 
 
-def k18(loop: Path) -> command.Result:
+def k18(loop: Path) -> result.Result:
     """K18: every `subprocess` call in the loop's source has a `timeout`."""
     return scan(loop, untimed_lines, "every subprocess call has a timeout")

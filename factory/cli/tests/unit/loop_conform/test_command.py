@@ -3,7 +3,7 @@ lazy from pathlib import Path
 
 import pytest
 
-from tbhbdev.loop_conform import command
+from tbhbdev.loop_conform import checks_source, command
 
 CATALOG: command.criteria.Catalog = {
     "criteria": [
@@ -142,3 +142,35 @@ def test_usage_error_exits_64(
 def test_allow_skip_naming_no_must_check_exits_64(loop: Path) -> None:
     argv = ["loop", "conform", str(loop), "--allow-skip", "K1"]
     assert command.main(argv) == 64
+
+
+def test_checks_registers_the_source_checks() -> None:
+    assert set(command.CHECKS) == {"K10", "K18"}
+    assert command.CHECKS["K10"] is checks_source.k10
+    assert command.CHECKS["K18"] is checks_source.k18
+
+
+def test_source_checks_run_end_to_end(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    catalog: command.criteria.Catalog = {
+        "criteria": [{"id": "A", "level": "MUST", "checks": ["K10", "K18"]}],
+        "checks": [
+            {"id": "K10", "criteria": ["A"], "input": "source"},
+            {"id": "K18", "criteria": ["A"], "input": "source"},
+        ],
+    }
+    monkeypatch.setattr(command.criteria, "load", lambda: catalog)
+    (tmp_path / "clean.py").write_text("VALUE = 1\n", "utf-8")
+    argv = ["loop", "conform", str(tmp_path)]
+    assert command.main(argv) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[0].startswith("K10 A PASS")
+    assert lines[1].startswith("K18 A PASS")
+    (tmp_path / "bad.py").write_text(
+        'import subprocess\n\nDATA = {"rc": 0}\nsubprocess.run(["true"])\n', "utf-8"
+    )
+    assert command.main(argv) == 1
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[0].startswith("K10 A FAIL")
+    assert lines[1].startswith("K18 A FAIL")
