@@ -8,7 +8,7 @@ import pytest
 from tbhbdev import content_vet, cue_runtime
 from tbhbdev.content_model import normalize
 
-SCHEMAS = Path(__file__).resolve().parents[2] / "schemas"
+SCHEMAS = Path(__file__).resolve().parents[1] / "schemas"
 CI_HINT = "CI already checks this; state the observable outcome instead"
 TITLE = "Analysts can download reports"
 
