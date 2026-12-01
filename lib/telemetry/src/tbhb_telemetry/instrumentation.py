@@ -31,6 +31,8 @@ _run_id = None
 _KEYS = allowlist.ATTRIBUTES | {
     "tbhb.agent." + key for key in ("host", "harness", "model", "profile", "outcome")
 }
+# The CLI wrapper records this key after checking its value, so the library neither records nor counts it.
+_HANDLED_ELSEWHERE = frozenset({"tbhb.agent.reason"})
 
 
 def _quiet(function):
@@ -304,6 +306,12 @@ def materialize():
         return _state.materialize()
 
 
+def _valid(key, value):
+    if not isinstance(value, str) or len(value) > 128:
+        return False
+    return key != "tbhb.agent.outcome" or value in enums.RUN_OUTCOME
+
+
 @_quiet
 def set_attributes(**kwargs):
     global _run_id
@@ -313,12 +321,12 @@ def set_attributes(**kwargs):
     if not _state:
         return
     for key, value in kwargs.items():
+        if key in _HANDLED_ELSEWHERE:
+            continue
         if key not in _KEYS:
             _counter(1, "attribute")
             continue
-        if not isinstance(value, str) or len(value) > 128:
-            continue
-        if key == "tbhb.agent.outcome" and value not in enums.RUN_OUTCOME:
+        if not _valid(key, value):
             continue
         _state.attributes[key] = value
         if _state.root:
