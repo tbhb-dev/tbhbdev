@@ -2,12 +2,12 @@
 description: The token and account flag that shell calls and proposed writes need.
 generated:
   - role: generated
-    harness: claude-code:2.1.319
+    harness: claude-code:2.1.330
     model: anthropic:claude-sonnet-5-5
     effort: high
     surface: sdk-cli
-    session: sha-256-64:e23dce32b8825437
-    at: "2026-11-26T03:16:54Z"
+    session: sha-256-64:65da3a3def62ec58
+    at: "2026-12-01T18:07:50Z"
 status: stable
 tags: [alpha]
 title: Guard op
