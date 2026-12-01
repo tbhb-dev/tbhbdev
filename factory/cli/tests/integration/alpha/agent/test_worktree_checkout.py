@@ -21,7 +21,7 @@ from agent_host_example import (
 from fake_tool import pythonpath, write_fake
 
 from tbhbdev import secrets
-from tbhbdev.alpha import pre_push_guard, run_stop_hook
+from tbhbdev.agent import run_stop_hook
 from tbhbdev.alpha.agent import (
     credentials,
     gh_refresh,
@@ -35,6 +35,7 @@ from tbhbdev.alpha.agent import (
 )
 from tbhbdev.alpha.agent.model import Invalid
 from tbhbdev.gh_app import api as gh_app_api
+from tbhbdev.guard import pre_push_guard
 
 URL = "https://github.com/tbhb-dev/example-repo.git"
 
@@ -679,7 +680,7 @@ def run_tools(
     write_fake(
         binary / "fake-agent-cli",
         "import sys\n"
-        "from tbhbdev.alpha.pre_push_guard import main\n"
+        "from tbhbdev.guard.pre_push_guard import main\n"
         "if sys.argv[1:3] == ['alpha', 'identity']:\n"
         "    sys.exit(0)\n"
         "assert sys.argv[1:3] == ['alpha', 'pre-push-guard']\n"

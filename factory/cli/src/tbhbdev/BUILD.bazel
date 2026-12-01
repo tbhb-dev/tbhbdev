@@ -3,7 +3,10 @@ load("//factory/cli:python.bzl", "cli_py_library")
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-exports_files(["cue-pin.json"])
+exports_files([
+    "cue-pin.json",
+    "schemas/loop_criteria.cue",
+])
 
 filegroup(
     name = "module_entrypoint",

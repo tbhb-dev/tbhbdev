@@ -5,6 +5,9 @@ from typing import TYPE_CHECKING
 
 from tbhbdev import telemetry, userconfig
 from tbhbdev.agent.bundle import run
+from tbhbdev.agent.driver import arguments
+from tbhbdev.agent.driver import dispatch as coordinator
+from tbhbdev.agent.driver.decisions.steering import CLAUDE_UNAVAILABLE
 from tbhbdev.agent.launch import command as launch_command
 from tbhbdev.alpha.agent import (
     admission,
@@ -14,9 +17,6 @@ from tbhbdev.alpha.agent import (
     sweep,
 )
 from tbhbdev.alpha.agent.decisions import host_names
-from tbhbdev.alpha.agent.driver import arguments
-from tbhbdev.alpha.agent.driver import dispatch as coordinator
-from tbhbdev.alpha.agent.driver.decisions.steering import CLAUDE_UNAVAILABLE
 from tbhbdev.alpha.agent.model import Invalid
 from tbhbdev.alpha.agent.run_host import configuration, dispatcher
 

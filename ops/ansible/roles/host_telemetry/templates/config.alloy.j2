@@ -78,7 +78,7 @@ loki.source.file "audit" {
 // label and no stream.
 loki.source.file "run_logs" {
   targets = [{
-    __path__     = "{{ host_telemetry_run_log_dir }}/*.log",
+    __path__     = "/home/agent/.local/state/tbhbdev/agent-runs/*.log",
     host         = constants.hostname,
     service_name = "tbhbdev-run-log",
   }]

@@ -11,7 +11,7 @@ from tbhbdev.alpha.agent.decisions import runfiles_names as files
 from tbhbdev.alpha.agent.model import Invalid
 
 if TYPE_CHECKING:
-    from tbhbdev.alpha.agent.driver.decisions.metadata import Run
+    from tbhbdev.agent.driver.decisions.metadata import Run
     from tbhbdev.alpha.agent.model import Host, Settings
     from tbhbdev.alpha.agent.transport import Inputs
 
