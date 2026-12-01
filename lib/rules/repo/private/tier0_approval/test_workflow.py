@@ -21,7 +21,11 @@ WORKFLOW_PATH = ROOT / ".github" / "workflows" / "tier0-approval.yml"
 TEXT = WORKFLOW_PATH.read_text(encoding="utf-8")
 WORKFLOW = cast("dict[str | bool, object]", yaml.safe_load(TEXT))
 GLOBS = tier2_map.tier2_paths((ROOT / "AGENTS.md").read_text("utf-8")).splitlines()
-MAP_COMMAND = "python3 lib/rules/repo/private/tier0_approval/tier2_map.py AGENTS.md"
+# `bazel run` starts a tool in its runfiles, so run_under returns it to the
+# checkout, where AGENTS.md is and the decision file is written.
+RUN = 'bazel run --config=ci --run_under="cd $PWD &&" @tbhb_rules//repo/private'
+MAP_COMMAND = f"{RUN}:tier2_map -- AGENTS.md"
+APPROVAL_COMMAND = f"{RUN}:tier0_approval"
 
 type Step = dict[str, object]
 
@@ -42,7 +46,7 @@ def step_named(fragment: str) -> Step:
 
 
 def test_tier2_paths_come_from_the_map_only() -> None:
-    run = str(step_named("tier2_map.py")["run"])
+    run = str(step_named(":tier2_map")["run"])
     assert MAP_COMMAND in run
     assert re.search(r'\[\[ -n "?\$\{?paths\}?"? \]\]', run)
     # The one place a glob is typed is the argument naming the source file.
@@ -51,6 +55,13 @@ def test_tier2_paths_come_from_the_map_only() -> None:
     assert '"$TIER2_PATHS"' in deny
     env = cast("dict[str, str]", step_named("DENY_PATHS=")["env"])
     assert env["TIER2_PATHS"].startswith("${{ steps.")
+
+
+def test_the_tools_run_through_bazel_not_python() -> None:
+    assert "python3" not in TEXT
+    assert APPROVAL_COMMAND in str(step_named("DENY_PATHS=")["run"])
+    (setup,) = (s for s in steps() if "setup-bazel-ci" in str(s.get("uses")))
+    assert steps().index(setup) < steps().index(step_named(":tier2_map"))
 
 
 def test_mode_is_the_enforce_literal() -> None:
