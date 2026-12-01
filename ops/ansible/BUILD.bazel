@@ -136,3 +136,10 @@ timeout_fits_load_test(
         "syntax_test",
     ],
 )
+
+# The Python files of this package, for //:format_test.
+filegroup(
+    name = "python_files",
+    srcs = glob(["**/*.py"]),
+    visibility = ["//:__pkg__"],
+)

@@ -1,6 +1,5 @@
 """Check the CUE install role, its release pins, and its playbooks."""
 
-import json
 import re
 import tomllib
 from pathlib import Path
@@ -15,7 +14,6 @@ ANSIBLE = next(
 )
 ROLE = ANSIBLE / "roles" / "cue_cli"
 REPO = ANSIBLE.parent.parent
-CUE_PIN = REPO / "factory/cli/src/tbhbdev/cue-pin.json"
 AGENT_PLAYBOOKS = ["agent-accounts.yml", "lab-hosts.yml", "lab-macos.yml"]
 PLATFORMS = {"darwin_arm64", "linux_amd64", "linux_arm64"}
 
@@ -52,19 +50,32 @@ def test_cue_is_pinned_at_every_platform() -> None:
         assert re.fullmatch("[0-9a-f]{64}", digest)
 
 
-def test_cue_role_matches_cli_pin() -> None:
-    pin = json.loads(CUE_PIN.read_text("utf-8"))["cue"]
+def _locked_cue() -> dict[str, dict[str, str]]:
+    lock = tomllib.loads((REPO / "mise.lock").read_text("utf-8"))
+    (entry,) = lock["tools"]["cue"]
+    return entry
+
+
+def test_cue_role_matches_mise_pin() -> None:
     defaults = yaml.safe_load((ROLE / "defaults/main.yml").read_text("utf-8"))
-    assert defaults["cue_cli_version"] == pin["version"]
+    locked = _locked_cue()
+    assert defaults["cue_cli_version"] == locked["version"]
     assert defaults["cue_cli_sha256"] == {
-        platform: asset["sha256"] for platform, asset in pin["platforms"].items()
+        "darwin_arm64": locked["platforms.macos-arm64"]["checksum"].removeprefix(
+            "sha256:"
+        ),
+        "linux_amd64": locked["platforms.linux-x64"]["checksum"].removeprefix(
+            "sha256:"
+        ),
+        "linux_arm64": locked["platforms.linux-arm64"]["checksum"].removeprefix(
+            "sha256:"
+        ),
     }
 
 
-def test_mise_cue_matches_cli_pin() -> None:
-    pin = json.loads(CUE_PIN.read_text("utf-8"))["cue"]
+def test_mise_cue_matches_the_lock() -> None:
     mise = tomllib.loads((REPO / "mise.toml").read_text("utf-8"))
-    assert mise["tools"]["cue"] == pin["version"]
+    assert mise["tools"]["cue"] == _locked_cue()["version"]
 
 
 def test_cue_installs_in_the_review_runtime_data_directory() -> None:

@@ -1102,15 +1102,28 @@ def test_design_report_writes_the_report_into_the_scratch_directory(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     events: list[tuple[object, ...]] = []
+    envs: list[object] = []
 
     async def fake_run(*command: object, **kwargs: object) -> bytes:
         events.append(command)
+        envs.append(kwargs.get("env"))
         return b"report\n" if kwargs.get("capture") else b""
 
     monkeypatch.setattr(preflight, "run", fake_run)
 
     asyncio.run(preflight.check("design-report", REVISIONS, tmp_path))
 
+    target = "@tbhb_rules//lint/private/design_report"
+    tested = next(c for c in events if c[:3] == preflight.BAZEL_TEST)
+    generated = next(c for c in events if c[:3] == preflight.BAZEL_RUN)
+    assert tested == (*preflight.BAZEL_TEST, f"{target}:design_report_test")
+    assert f"--run_under=cd {tmp_path} &&" in generated
+    assert generated[-4:-2] == (target, "--")
+    assert [Path(str(path)).is_absolute() for path in generated[-2:]] == [True, True]
+    assert all(str(path).endswith("factory/cli") for path in generated[-2:])
+    assert events.index(tested) < events.index(generated)
+    assert not any("-m" in command or "PYTHONPATH" in command for command in events)
+    assert not any(envs)
     assert (tmp_path / "design-report.md").read_text(encoding="utf-8") == "report\n"
     assert not any("bash" in command for command in events)
 
