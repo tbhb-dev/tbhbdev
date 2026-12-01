@@ -3,9 +3,10 @@
 
 """Post spans and log records to an OpenTelemetry endpoint, standard library only.
 
-A post that fails or runs past the timeout never raises. It is appended to
-`~/.local/state/tbhb/telemetry/spool/<signal>-<date>.jsonl` and `replay()` posts
-it again. With no `[agent.otel] endpoint` in the config file nothing is posted
+A post that fails or runs past the timeout never raises. It is written to its
+own file, `~/.local/state/tbhb/telemetry/spool/<signal>-<time_ns>-<token>.json`,
+renamed from a temporary name, and `replay()` posts it again and deletes it only
+once the post succeeds. Replay never writes to a spool file. With no `[agent.otel] endpoint` in the config file nothing is posted
 or spooled.
 """
 
@@ -18,7 +19,6 @@ import socket
 import time
 import tomllib
 import urllib.request
-from datetime import date
 from pathlib import Path
 
 from tbhb_semconv import allowlist, faults, version
@@ -194,8 +194,10 @@ def _send(signal: str, payload: dict) -> None:
     try:
         spool = _spool_dir()
         spool.mkdir(parents=True, exist_ok=True)
-        with (spool / f"{signal}-{date.today().isoformat()}.jsonl").open("ab") as out:
-            out.write(body + b"\n")
+        final = spool / f"{signal}-{time.time_ns()}-{secrets.token_hex(4)}.json"
+        temporary = final.with_name(final.name + ".tmp")
+        temporary.write_bytes(body)
+        temporary.replace(final)
     except OSError:
         pass
 
@@ -265,25 +267,21 @@ def fault(
 
 
 def replay() -> int:
-    """Post the spooled records again, keep the ones that fail, and return the sent count."""
+    """Post the spooled records again, delete the sent ones, and return the sent count."""
     endpoint = _endpoint()
     sent = 0
     if endpoint is None:
         return sent
     try:
-        files = sorted(_spool_dir().glob("*.jsonl"))
+        files = sorted(_spool_dir().glob("*.json"))
     except OSError:
         return sent
     for path in files:
         signal = path.name.split("-", 1)[0]
         try:
-            lines = path.read_bytes().splitlines()
-            kept = [line for line in lines if not _post(endpoint, signal, line)]
-            sent += len(lines) - len(kept)
-            if kept:
-                path.write_bytes(b"\n".join(kept) + b"\n")
-            else:
+            if _post(endpoint, signal, path.read_bytes()):
                 path.unlink()
+                sent += 1
         except OSError:
             continue
     return sent
