@@ -52,12 +52,12 @@ cli_py_test(
 )
 
 cli_py_test(
-    name = "test_account_paths",
-    srcs = ["test_account_paths.py"],
+    name = "test_record_export_io",
+    srcs = ["test_record_export_io.py"],
     imports = ["../../.."],
     deps = [
-        "//factory/cli/src/tbhbdev/agent/run_host:account_paths",
-        "//factory/cli/src/tbhbdev/alpha/agent:model",
+        "//factory/cli/src/tbhbdev/agent/run_host:record_export",
+        "//factory/cli/tests:agent_host_example",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
@@ -86,13 +86,14 @@ cli_py_test(
 )
 
 cli_py_test(
-    name = "test_record_export_io",
-    srcs = ["test_record_export_io.py"],
+    name = "test_telemetry",
+    srcs = ["test_telemetry.py"],
     imports = ["../../.."],
+    tags = ["io"],
     deps = [
-        "//factory/cli/src/tbhbdev/agent/run_host:record_export",
+        "//factory/cli/src/tbhbdev/agent/run_host:telemetry",
+        "//factory/cli/src/tbhbdev/alpha/agent:model",
         "//factory/cli/tests:agent_host_example",
-        "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
 )
@@ -109,6 +110,31 @@ cli_py_test(
 )
 
 cli_py_test(
+    name = "test_index",
+    srcs = ["test_index.py"],
+    imports = ["../../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/agent/run_host:index",
+        "//factory/cli/src/tbhbdev/alpha/agent/decisions:request",
+        "//factory/cli/tests:conftest",
+        "//factory/cli/tests/unit/agent:test_request_support",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_account_paths",
+    srcs = ["test_account_paths.py"],
+    imports = ["../../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/agent/run_host:account_paths",
+        "//factory/cli/src/tbhbdev/alpha/agent:model",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
     name = "test_state",
     srcs = ["test_state.py"],
     imports = ["../../.."],
@@ -117,18 +143,5 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/alpha/agent:credentials",
         "//factory/cli/tests:agent_example",
         "//factory/cli/tests:conftest",
-    ],
-)
-
-cli_py_test(
-    name = "test_telemetry",
-    srcs = ["test_telemetry.py"],
-    imports = ["../../.."],
-    tags = ["io"],
-    deps = [
-        "//factory/cli/src/tbhbdev/agent/run_host:telemetry",
-        "//factory/cli/src/tbhbdev/alpha/agent:model",
-        "//factory/cli/tests:agent_host_example",
-        "@cli_pip//pytest",
     ],
 )

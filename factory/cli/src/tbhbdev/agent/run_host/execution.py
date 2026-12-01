@@ -10,6 +10,8 @@ from pathlib import Path
 from tbhbdev.agent.run_host import (
     completion,
     environment,
+    harness,
+    preflight,
     publication,
     sweep_first,
     workspace,
@@ -25,10 +27,6 @@ from tbhbdev.alpha.agent import (
     shims,
 )
 from tbhbdev.alpha.agent.model import Invalid, Profile
-from tbhbdev.alpha.agent.run_host import (
-    harness,
-    preflight,
-)
 
 
 def execute(run: Run, text: str, *, preflight_only: bool = False) -> int:

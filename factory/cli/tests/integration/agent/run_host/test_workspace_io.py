@@ -27,6 +27,7 @@ from run_host_fixtures import (
 from tbhbdev.agent.run_host import bazel_cache as host_bazel_cache
 from tbhbdev.agent.run_host import environment as host_environment
 from tbhbdev.agent.run_host import paths as host_paths
+from tbhbdev.agent.run_host import preflight as host_preflight
 from tbhbdev.agent.run_host import workspace as host_workspace
 from tbhbdev.alpha.agent import (
     credentials,
@@ -41,7 +42,6 @@ from tbhbdev.alpha.agent.model import (
     RunRequest,
     Settings,
 )
-from tbhbdev.alpha.agent.run_host import preflight as host_preflight
 lazy from tbhbdev.agent.run_host import state
 
 if TYPE_CHECKING:

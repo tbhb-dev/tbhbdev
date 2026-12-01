@@ -1,8 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-load("//factory/cli/tests:pytest.bzl", "cli_py_test")
-
 # gazelle:resolve py agent_example //factory/cli/tests:agent_example
 # gazelle:resolve py agent_host_example //factory/cli/tests:agent_host_example
 # gazelle:resolve py run_host_fixtures //factory/cli/tests:run_host_fixtures
@@ -13,19 +11,6 @@ package(default_testonly = True)
 filegroup(
     name = "package_files",
     testonly = False,
-    srcs = glob(["*.py"]),
+    srcs = [],
     visibility = ["//factory/cli/tests:__pkg__"],
-)
-
-cli_py_test(
-    name = "test_index",
-    srcs = ["test_index.py"],
-    imports = ["../../../.."],
-    deps = [
-        "//factory/cli/src/tbhbdev/alpha/agent/decisions:request",
-        "//factory/cli/src/tbhbdev/alpha/agent/run_host:index",
-        "//factory/cli/tests:conftest",
-        "//factory/cli/tests/unit/agent:test_request_support",
-        "@cli_pip//pytest",
-    ],
 )

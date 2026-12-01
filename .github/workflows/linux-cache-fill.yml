@@ -53,9 +53,11 @@ jobs:
         shell: bash
         run: bazel build --config=ci //...
 
+      # The history scan needs a commit range that a whole-tree run cannot
+      # give. The ci workflow runs it on every pull request, with its range.
       - name: Test
         shell: bash
-        run: bazel test --config=ci --build_tests_only //...
+        run: bazel test --config=ci --build_tests_only -- //... -//:gitleaks_history_test
 
   mise:
     name: mise cache fill
