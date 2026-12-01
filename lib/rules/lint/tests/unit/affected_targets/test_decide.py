@@ -142,12 +142,12 @@ def test_workspace_checks(
 ) -> None:
     assert decide.classify(f":100644 100644 0 0 {status}\0{path}\0") == (
         "",
-        {"//:gazelle_test", *checks},
+        {"//:gazelle_test", "//:gitleaks_history_test", *checks},
     )
 
 
 def test_query_construction(decide: ModuleType) -> None:
-    assert decide.classify("") == ("", set())
+    assert decide.classify("") == ("", {"//:gitleaks_history_test"})
     narrow = "tests(//go:all)"
     query = decide.candidate_query('set("//a:manual_test")', narrow)
     assert query.endswith(f"intersect ({narrow})")

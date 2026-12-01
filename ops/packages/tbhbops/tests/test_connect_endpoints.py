@@ -59,12 +59,18 @@ def _resolve(endpoints: list[str]) -> list[str]:
 @pytest.mark.parametrize(
     ("endpoints", "expected"),
     [
-        (["https://op-connect"], ["https://op-connect.example-tailnet.example.invalid"]),
+        (
+            ["https://op-connect"],
+            ["https://op-connect.example-tailnet.example.invalid"],
+        ),
         (
             ["https://op-connect:8443"],
             ["https://op-connect.example-tailnet.example.invalid:8443"],
         ),
-        (["https://op-connect.other.example.invalid"], ["https://op-connect.other.example.invalid"]),
+        (
+            ["https://op-connect.other.example.invalid"],
+            ["https://op-connect.other.example.invalid"],
+        ),
         (
             ["https://op-connect.other.example.invalid:8443"],
             ["https://op-connect.other.example.invalid:8443"],
@@ -104,7 +110,10 @@ def test_short_names_gain_the_suffix_before_any_port_and_others_pass_through(
         (["https://op-connect/path"], False),
         (["https://user@op-connect"], False),
         (["https://op-connect.other.example.invalid", "https://op-connect:8443"], True),
-        (["https://op-connect.other.example.invalid", "https://op-connect/path"], False),
+        (
+            ["https://op-connect.other.example.invalid", "https://op-connect/path"],
+            False,
+        ),
     ],
 )
 def test_the_lookup_runs_only_when_a_short_name_is_present(

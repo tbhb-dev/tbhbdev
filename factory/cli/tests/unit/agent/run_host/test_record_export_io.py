@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, override
 import pytest
 from agent_host_example import make_run
 
-from tbhbdev.alpha.agent.run_host import record_export
+from tbhbdev.agent.run_host import record_export
 
 if TYPE_CHECKING:
     from collections.abc import Iterator

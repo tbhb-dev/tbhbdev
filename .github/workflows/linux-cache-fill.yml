@@ -9,8 +9,9 @@ name: linux-cache-fill
 # binary links that hosts build often. Only a push to main gets the main
 # token, so only this trigger writes the namespace that agent hosts read. It
 # is not a required check and the ci workflow's `conclusion` job does not
-# wait for it. This push-to-main job also saves the Bazel repository cache, so
-# PR and merge-queue runs restore it. To revert, delete this file.
+# wait for it. The Bazel job saves the repository cache that PR and merge-queue
+# runs restore. The mise job saves the tool cache that the mise jobs in the
+# post-merge-checks workflow restore. To revert, delete this file.
 on:
   push:
     branches: [main]
@@ -55,3 +56,25 @@ jobs:
       - name: Test
         shell: bash
         run: bazel test --config=ci --build_tests_only //...
+
+  mise:
+    name: mise cache fill
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      # Installs the tools of every mise job in the post-merge-checks workflow,
+      # so a restore there finds each of them. The key matches the one in
+      # post-merge-checks.yml.
+      - name: Set up the CI tools and save the cache
+        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78  # v5.3.0
+        with:
+          version: 2026.11.14
+          cache_key: mise-ci-{{platform}}-{{version}}-{{file_hash}}
+          cache_save: true
+          install_args: vale rumdl cspell node

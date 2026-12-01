@@ -328,26 +328,21 @@ def select(cwd, env, target_file, head, stderr):
                     selection_reason = (
                         f"target-determinator compared {base} with {head}"
                     )
-            if checks:
-                step = "the query of workspace checks"
-                expr = f"kind('.*_test rule', set({' '.join(sorted(checks))}))"
-                cmd = ("bazelisk", "query", "--consistent_labels", "--output=label")
-                raw = run(step, *cmd, expr)
-                if raw.count(b"\n") != len(checks):
-                    raise StepFailed(step, 1)
-                affected = decide.combine(affected, os.fsdecode(raw).splitlines())
-            else:
-                affected = sorted(affected, key=os.fsencode)
+            # The history scan is always a workspace check, so the list is never empty.
+            step = "the query of workspace checks"
+            expr = f"kind('.*_test rule', set({' '.join(sorted(checks))}))"
+            cmd = ("bazelisk", "query", "--consistent_labels", "--output=label")
+            raw = run(step, *cmd, expr)
+            if raw.count(b"\n") != len(checks):
+                raise StepFailed(step, 1)
+            affected = decide.combine(affected, os.fsdecode(raw).splitlines())
             target_file.write_text(decide.lines(affected), encoding="utf-8")
-            if affected:
-                cmd = ("bazelisk", "cquery", "--output=jsonproto", *opts)
-                expr = f"attr(tags, '{decide.MANUAL}', {decide.label_set(affected)})"
-                raw = run("the cquery of manual tags", *cmd, expr)
-                if not decide.tags_safe(os.fsdecode(raw)):
-                    reason = (
-                        "an affected test is tagged manual, or its tags are unreadable"
-                    )
-                    return "all", reason, True
+            cmd = ("bazelisk", "cquery", "--output=jsonproto", *opts)
+            expr = f"attr(tags, '{decide.MANUAL}', {decide.label_set(affected)})"
+            raw = run("the cquery of manual tags", *cmd, expr)
+            if not decide.tags_safe(os.fsdecode(raw)):
+                reason = "an affected test is tagged manual, or its tags are unreadable"
+                return "all", reason, True
         except StepFailed as error:
             log.seek(0)
             show(b"".join(deque(log, maxlen=40)).decode("utf-8", "replace"), stderr)
