@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import io
 import json
+import re
 import shutil
 import stat
 from dataclasses import replace
@@ -547,8 +548,23 @@ def test_default_release_bytes(tmp_path: Path) -> None:
     }
     # Snapshot of all rendered bytes and filenames.
     assert hashlib.sha256(model.manifest(files).encode()).hexdigest() == (
-        "16a4106309466281831ecb507979ce9c13b50b3e12c556495ae21d2362d5ddba"
+        "0ff9fdd9fc1886e4ba81517bf8f7e0850eb7b9e209fe5e045bc90501564545f6"
     )
+
+
+def test_alloy_otlp_http_idle_timeout_at_least_120s(tmp_path: Path) -> None:
+    source = o11y_source(tmp_path)
+    output = tmp_path / "rendered"
+    assert render_run(
+        filesystem.LocalFilesystem(), None, source=source, output=output
+    ) == (0, "", "")
+    config = next(output.rglob("config.alloy")).read_text()
+    receiver = config.split('otelcol.receiver.otlp "default" {', 1)[1]
+    http = receiver.split("http {", 1)[1].split("}", 1)[0]
+    match = re.search(r'^\s*idle_timeout\s*=\s*"(\d+)(s|m)"$', http, re.MULTILINE)
+    assert match, http
+    seconds = int(match[1]) * (60 if match[2] == "m" else 1)
+    assert seconds >= 120
 
 
 @pytest.mark.parametrize("fixed", ["false", "true"])
