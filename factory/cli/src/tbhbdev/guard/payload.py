@@ -3,27 +3,18 @@
 """Read commands and format guard decisions in the harness payload format."""
 
 import json
-from typing import TYPE_CHECKING, Self
+from typing import TYPE_CHECKING
 
+from tbhbdev.guard.refusal import Refusal
 from tbhbdev.identity.antigravity.payload import agy_tool
 from tbhbdev.run_telemetry.refusals import send_refusal
 
 if TYPE_CHECKING:
     from tbhbdev.repo.location import Json
 
-
-class Refusal(str):
-    """A refusal message that carries the name of the rule that refused."""
-
-    __slots__ = ("rule",)
-
-    rule: str
-
-    def __new__(cls, rule: str, message: str) -> Self:
-        """The message text, tagged with ``rule``."""
-        refusal = super().__new__(cls, message)
-        refusal.rule = rule
-        return refusal
+# Refusal moved to tbhbdev.guard.refusal; the other guard modules still import
+# it from here.
+__all__ = ["Refusal", "command_of", "decision", "deny", "tool_of"]
 
 
 def command_of(data: Json) -> tuple[str, bool]:

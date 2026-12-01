@@ -55,6 +55,7 @@ cli_py_library(
     pyi_deps = ["//factory/cli/src/tbhbdev/repo:location"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
+        ":refusal",
         "//factory/cli/src/tbhbdev/identity/antigravity:payload",
         "//factory/cli/src/tbhbdev/run_telemetry:refusals",
     ],
@@ -63,6 +64,13 @@ cli_py_library(
 cli_py_library(
     name = "push_rules",
     srcs = ["push_rules.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
+    name = "refusal",
+    srcs = ["refusal.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
 )
