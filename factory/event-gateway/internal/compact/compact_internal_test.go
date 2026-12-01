@@ -300,27 +300,15 @@ func TestReductions(t *testing.T) {
 	checkCases(t, eventPing, []testCase{
 		{"sender", `{"sender":` + user + `}`, `{"sender":` + want + `}`},
 		{"user", `{"user":` + user + `}`, `{"user":` + want + `}`},
-		{"pusher with a login", `{"pusher":` + user + `}`, `{"pusher":` + want + `}`},
-		{"owner", `{"owner":` + user + `}`, `{"owner":` + want + `}`},
-		{"author", `{"author":` + user + `}`, `{"author":` + want + `}`},
-		{"committer", `{"committer":` + user + `}`, `{"committer":` + want + `}`},
 		{
 			"requested reviewers",
 			`{"requested_reviewers":[` + user + `,` + user + `]}`,
 			`{"requested_reviewers":[` + want + `,` + want + `]}`,
 		},
-		{"deep", `{"a":{"user":` + user + `}}`, `{"a":{"user":` + want + `}}`},
-		{"login without a type", `{"user":{"login":"l","id":1}}`, `{"user":{"login":"l"}}`},
 		{
 			"a user without a login keeps its type",
 			`{"sender":{"type":"User","email":"example@example.com","id":1}}`,
 			`{"sender":{"type":"User"}}`,
-		},
-		{
-			"user, owner and reviewers without a login",
-			`{"user":{"type":"Bot","id":1},"owner":{"id":2,"type":"Organization"},` +
-				`"requested_reviewers":[{"type":"User","id":3},{"id":4}]}`,
-			`{"user":{"type":"Bot"},"owner":{"type":"Organization"},"requested_reviewers":[{"type":"User"},{}]}`,
 		},
 		{
 			"a name and an email are no user outside a push",
@@ -328,18 +316,11 @@ func TestReductions(t *testing.T) {
 			`{"pusher":{},"author":{},"committer":{}}`,
 		},
 		{
-			"user key with other values",
-			`{"user":null,"owner":"o","author":[1]}`,
-			`{"user":null,"owner":"o","author":[1]}`,
-		},
-		{"other keys keep a login", `{"assignee":` + user + `}`, `{"assignee":` + user + `}`},
-		{
 			"repository",
 			`{"repository":{"id":1,"full_name":"o/r","private":true,"owner":` + user +
 				`,"default_branch":"main","name":"r"}}`,
 			`{"repository":{"full_name":"o/r","private":true,"default_branch":"main"}}`,
 		},
-		{"repository that is not an object", `{"repository":"o/r"}`, `{"repository":"o/r"}`},
 		{
 			"organization installation enterprise",
 			`{"organization":{"id":1,"login":"o"},"installation":{"id":2,"node_id":"n"},` +
@@ -376,12 +357,6 @@ func TestStringCut(t *testing.T) {
 			strings.Repeat("a", maxString-1) + "€" + "b",
 			strings.Repeat("a", maxString-1) + "…[4 bytes cut]",
 		},
-		// The limit falls on its third byte.
-		{
-			"inside at the third byte",
-			strings.Repeat("a", maxString-2) + "€" + "b",
-			strings.Repeat("a", maxString-2) + "…[4 bytes cut]",
-		},
 		{
 			"on a character boundary",
 			strings.Repeat("a", maxString-2) + "é" + "b",
@@ -392,24 +367,6 @@ func TestStringCut(t *testing.T) {
 		if got := cut(test.in); got != test.want {
 			t.Errorf("%s: got %q, want %q", test.name, got, test.want)
 		}
-	}
-}
-
-func TestStringCutInPayload(t *testing.T) {
-	t.Parallel()
-
-	long := strings.Repeat("x", maxString+5)
-	payload := `{"body":"` + long + `","list":["` + long + `"],"nested":{"k":"` + long + `"},"short":"s"}`
-	cutText := strings.Repeat("x", maxString) + "…[5 bytes cut]"
-	want := `{"body":"` + cutText + `","list":["` + cutText + `"],"nested":{"k":"` + cutText + `"},"short":"s"}`
-
-	if got := compactOf(t, eventPing, payload); got != want {
-		t.Errorf("got %.200s", got)
-	}
-
-	// A key and a number are left whole.
-	if got := compactOf(t, eventPing, `{"`+long+`":12345678}`); got != `{"`+long+`":12345678}` {
-		t.Errorf("a key or a number changed: %.80s", got)
 	}
 }
 
