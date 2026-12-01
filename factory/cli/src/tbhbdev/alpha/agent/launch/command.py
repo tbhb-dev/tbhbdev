@@ -24,7 +24,7 @@ from tbhbdev.alpha.agent.decisions import host_names, request
 from tbhbdev.alpha.agent.launch import ship
 from tbhbdev.alpha.agent.launch.decisions import bootstrap
 from tbhbdev.alpha.agent.launch.decisions import launch as plan
-from tbhbdev.alpha.agent.model import Invalid, Profile
+from tbhbdev.alpha.agent.model import Invalid, Profile, Settings
 from tbhbdev.alpha.agent.run_host.publication import REVIEW_RESERVE, SLOT_FULL
 from tbhbdev.identity import worker_identity
 
@@ -56,11 +56,19 @@ def build_parser(prog: str) -> argparse.ArgumentParser:
     return p
 
 
-def _execute(args: argparse.Namespace) -> int:
-    loaded = settings.load()
-    if host_names.contains_host_name(args.name, settings.known_host_names(loaded)):
+def _refuse_host_names(args: argparse.Namespace, loaded: Settings) -> None:
+    known = settings.known_host_names(loaded)
+    if host_names.contains_host_name(args.name, known):
         message = "run name contains a host name"
         raise ValueError(message)
+    if args.start_ref and host_names.contains_host_name(args.start_ref, known):
+        message = "start ref contains a host name"
+        raise ValueError(message)
+
+
+def _execute(args: argparse.Namespace) -> int:
+    loaded = settings.load()
+    _refuse_host_names(args, loaded)
     plan.check_steer(args)
     plan.check_repo(args)
     if args.profile == "review" and not args.ref:
