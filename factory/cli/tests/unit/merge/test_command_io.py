@@ -586,6 +586,7 @@ def test_merge_queue_enqueues_with_the_matched_head(
 
 
 BYPASS_REPO = "tbhb-dev/tbhbdev"
+MINTED = "minted-app-value"
 CALLER_LAUNCH = "sha-256-64:" + "d" * 16
 REVIEW_LAUNCH = "sha-256-64:" + "e" * 16
 CALLER_SESSION = "sha-256-64:" + "c" * 16
@@ -623,7 +624,7 @@ class Bypass:
 
     def mint(self, _env: object, **kwargs: object) -> SimpleNamespace:
         self.minted.append(kwargs)
-        return SimpleNamespace(token="minted-token")  # noqa: S106
+        return SimpleNamespace(token=MINTED)
 
     def merge(self, *args: object) -> tuple[int, str]:
         self.merges.append(args)
@@ -735,7 +736,7 @@ def test_bypass_merges_and_leaves_an_intent_row_and_a_result_row(
     assert minted["app_id"] == "value-of-app_id"
     assert minted["pem"] == "value-of-private_key"
     (merge,) = bypass.merges
-    assert merge[:3] == ("minted-token", BYPASS_REPO, 12)
+    assert merge[:3] == (MINTED, BYPASS_REPO, 12)
     assert cast("dict[str, str]", merge[3])["sha"] == APPROVED_HEAD
     assert [call["argv"][1] for call in tools.calls()] == ["view"]  # type: ignore[index]
     intent, result = rows("bypass-merges.jsonl")
