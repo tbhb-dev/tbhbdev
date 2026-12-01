@@ -6,8 +6,8 @@ import sys
 import tokenize
 from pathlib import Path
 
-from .markdown import difference
-from .metrics import Report, measure
+from markdown import difference
+from metrics import Report, measure
 
 
 def read_tree(root: Path) -> dict[str, str]:

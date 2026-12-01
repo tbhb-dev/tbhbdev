@@ -2,11 +2,12 @@
 # Copyright Tony Burns
 
 from pathlib import Path
-from unittest import TestCase
+from unittest import TestCase, main
 
-from .design_report import read_tree
-from .markdown import difference
-from .metrics import measure
+from markdown import difference
+from metrics import measure
+
+from design_report import read_tree
 
 FIXTURES = Path(__file__).with_name("testdata")
 
@@ -44,3 +45,7 @@ class DesignReportTest(TestCase):
                 totals = measure({"sample": text}, {})["totals"]
                 assert totals["Any"] == int(expected_any)
                 assert totals["dict_str_object_annotations"] == int(expected_mapping)
+
+
+if __name__ == "__main__":
+    main()
