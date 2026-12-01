@@ -83,9 +83,9 @@ cli_py_test(
     srcs = ["test_metadata.py"],
     imports = ["../../../.."],
     deps = [
+        "//factory/cli/src/tbhbdev/agent/decisions:limits",
         "//factory/cli/src/tbhbdev/agent/driver/decisions:metadata",
         "//factory/cli/src/tbhbdev/alpha/agent:model",
-        "//factory/cli/src/tbhbdev/alpha/agent/decisions:limits",
         "//factory/cli/tests:agent_example",
         "//factory/cli/tests:conftest",
         "//factory/cli/tests:driver_run_example",

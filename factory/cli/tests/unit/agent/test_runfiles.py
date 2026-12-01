@@ -12,11 +12,11 @@ from typing import TYPE_CHECKING
 
 import pytest
 from agent_host_example import bounded_file_reads
-from unit.agent.test_request import BUILD
+from unit.agent.decisions.test_request import BUILD
 
+from tbhbdev.agent.decisions import request
 from tbhbdev.agent.run_host.index import IndexRun, index_entry
 from tbhbdev.alpha.agent import runfiles
-from tbhbdev.alpha.agent.decisions import request
 from tbhbdev.alpha.agent.model import Invalid
 
 if TYPE_CHECKING:
@@ -301,7 +301,7 @@ def test_two_concurrent_request_claims_have_one_winner(tmp_path: Path) -> None:
 import sys
 from pathlib import Path
 from tbhbdev.alpha.agent import runfiles
-from tbhbdev.alpha.agent.decisions import request
+from tbhbdev.agent.decisions import request
 import json
 print('ready', flush=True)
 sys.stdin.readline()

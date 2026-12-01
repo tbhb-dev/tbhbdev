@@ -3,6 +3,7 @@
 import shlex
 from pathlib import PurePosixPath
 
+from tbhbdev.agent.decisions import repo
 from tbhbdev.agent.decisions.remote_shell import (
     HELPERS,
     OWNER_MATCH,
@@ -10,7 +11,6 @@ from tbhbdev.agent.decisions.remote_shell import (
     owner_input,
     socket_root,
 )
-from tbhbdev.alpha.agent.decisions import repo
 from tbhbdev.alpha.agent.decisions import runfiles_names as files
 
 
