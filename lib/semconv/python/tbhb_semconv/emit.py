@@ -3,9 +3,10 @@
 
 """Post spans and log records to an OpenTelemetry endpoint, standard library only.
 
-A post that fails or runs past the timeout never raises. It is appended to
-`~/.local/state/tbhb/telemetry/spool/<signal>-<date>.jsonl` and `replay()` posts
-it again. With no `[agent.otel] endpoint` in the config file nothing is posted
+A post that fails or runs past the timeout never raises. It is written to its
+own file, `~/.local/state/tbhb/telemetry/spool/<signal>-<time_ns>-<token>.json`,
+renamed from a temporary name, and `replay()` posts it again and deletes it only
+once the post succeeds. Replay never writes to a spool file. With no `[agent.otel] endpoint` in the config file nothing is posted
 or spooled.
 """
 
@@ -13,12 +14,12 @@ import hashlib
 import http.client
 import json
 import os
+import re
 import secrets
 import socket
 import time
 import tomllib
 import urllib.request
-from datetime import date
 from pathlib import Path
 
 from tbhb_semconv import allowlist, faults, version
@@ -94,6 +95,10 @@ _INFO = frozenset(
         faults.LOOP_LOCK_GATED,
         faults.LOOP_BRANCH_BEHIND,
     }
+)
+
+_TRACEPARENT = re.compile(
+    r"00-(?!0{32}-)([0-9a-f]{32})-(?!0{16}-)([0-9a-f]{16})-[0-9a-f]{2}"
 )
 
 _SIGNAL_PATHS = {"traces": "/v1/traces", "logs": "/v1/logs"}
@@ -194,8 +199,10 @@ def _send(signal: str, payload: dict) -> None:
     try:
         spool = _spool_dir()
         spool.mkdir(parents=True, exist_ok=True)
-        with (spool / f"{signal}-{date.today().isoformat()}.jsonl").open("ab") as out:
-            out.write(body + b"\n")
+        final = spool / f"{signal}-{time.time_ns()}-{secrets.token_hex(4)}.json"
+        temporary = final.with_name(final.name + ".tmp")
+        temporary.write_bytes(body)
+        temporary.replace(final)
     except OSError:
         pass
 
@@ -234,8 +241,18 @@ def log(
     attributes: dict[str, object],
     trace_id: str | None = None,
     event_name: str | None = None,
+    span_id: str | None = None,
 ) -> None:
-    """Post one log record; SEVERITY is `info`, `warn`, `error` or `fatal`."""
+    """Post one log record; SEVERITY is `info`, `warn`, `error` or `fatal`.
+
+    With no TRACE_ID, a valid `TRACEPARENT` supplies the trace id and span id. An
+    explicit SPAN_ID wins over the variable.
+    """
+    if not trace_id:
+        match = _TRACEPARENT.fullmatch(os.environ.get("TRACEPARENT", ""))
+        if match:
+            trace_id = match[1]
+            span_id = span_id or match[2]
     record = {
         "timeUnixNano": str(time.time_ns()),
         "severityNumber": _SEVERITY_NUMBERS[severity],
@@ -245,6 +262,8 @@ def log(
     }
     if trace_id:
         record["traceId"] = trace_id
+    if span_id:
+        record["spanId"] = span_id
     if event_name:
         record["eventName"] = event_name
     scope = {"scope": {"name": "tbhb_semconv.emit"}, "logRecords": [record]}
@@ -252,7 +271,11 @@ def log(
 
 
 def fault(
-    fault_type: str, detector: str, response: str, trace_id: str | None = None
+    fault_type: str,
+    detector: str,
+    response: str,
+    trace_id: str | None = None,
+    span_id: str | None = None,
 ) -> None:
     """Post one `tbhb.fault` record at the severity of FAULT_TYPE."""
     log(
@@ -261,29 +284,26 @@ def fault(
         {"tbhb.fault.type": fault_type, "error.type": fault_type},
         trace_id,
         "tbhb.fault",
+        span_id,
     )
 
 
 def replay() -> int:
-    """Post the spooled records again, keep the ones that fail, and return the sent count."""
+    """Post the spooled records again, delete the sent ones, and return the sent count."""
     endpoint = _endpoint()
     sent = 0
     if endpoint is None:
         return sent
     try:
-        files = sorted(_spool_dir().glob("*.jsonl"))
+        files = sorted(_spool_dir().glob("*.json"))
     except OSError:
         return sent
     for path in files:
         signal = path.name.split("-", 1)[0]
         try:
-            lines = path.read_bytes().splitlines()
-            kept = [line for line in lines if not _post(endpoint, signal, line)]
-            sent += len(lines) - len(kept)
-            if kept:
-                path.write_bytes(b"\n".join(kept) + b"\n")
-            else:
+            if _post(endpoint, signal, path.read_bytes()):
                 path.unlink()
+                sent += 1
         except OSError:
             continue
     return sent

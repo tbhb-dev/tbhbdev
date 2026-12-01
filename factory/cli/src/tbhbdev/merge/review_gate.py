@@ -22,6 +22,9 @@ MIN_APPROVALS = 1
 
 HEAD_SHA = re.compile(r"[0-9a-f]{40}")
 
+# A squash merge appends " (#N)" to the title: such a commit came in from main.
+MAIN_COMMIT = re.compile(r".*\(#\d+\)")
+
 
 class Review(TypedDict):
     id: int | str
@@ -86,10 +89,16 @@ def review_attribution(body: str, attribution: Attribution) -> dict[str, str]:
 def author_launches(
     messages: Sequence[str], attribution: Attribution
 ) -> tuple[set[str], list[str]]:
-    """The launch hashes of the Generated-by trailers and any attribution errors."""
+    """The launch hashes of the Generated-by trailers and any attribution errors.
+
+    Only the pull request's own commits count: a squash commit a merge from main
+    brought in is not the author's to fix.
+    """
     launches: set[str] = set()
     reasons: list[str] = []
     for message in messages:
+        if MAIN_COMMIT.fullmatch(message.partition("\n")[0].rstrip()):
+            continue
         for attrs in attribution.generated(message):
             if (launch := attribution.launch(attrs)) is not None:
                 launches.add(launch)
