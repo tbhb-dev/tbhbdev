@@ -8,8 +8,8 @@ lazy from pathlib import Path
 
 import httpx2
 import pytest
-from test_admin_request import fake as admin_fake
-lazy from test_admin_request import Fake
+from unit.admin.test_request import fake as admin_fake
+lazy from unit.admin.test_request import Fake
 
 from tbhbdev.admin import command as admin
 from tbhbdev.admin.audit import RefusedError

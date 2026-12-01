@@ -322,6 +322,44 @@ http_file = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_
 
 http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
 
+# Vale style packages, one per `Packages` URL in .vale.ini, pinned by digest, so //:vale_test and //:vale_sync never download from
+# the network. Move a version here and in .vale.ini together.
+
+http_file(
+    name = "vale_google",
+    downloaded_file_path = "Google.zip",
+    sha256 = "c1f61ae1c4cee3f2c2ffb2912fbbdff48a02c0e47e114dfd6435b15438171d97",
+    url = "https://github.com/errata-ai/Google/releases/download/v0.7.2/Google.zip",
+)
+
+http_file(
+    name = "vale_write_good",
+    downloaded_file_path = "write-good.zip",
+    sha256 = "1736c0b61aed16170d5af65f602d776a06dc1a563bc6552abfe5db6940190e22",
+    url = "https://github.com/errata-ai/write-good/releases/download/v0.5.0/write-good.zip",
+)
+
+http_file(
+    name = "vale_proselint",
+    downloaded_file_path = "proselint.zip",
+    sha256 = "e09f637e4a7beab802c3fb7c9259ec2b2f383fdd4b24b329e3fe50a715a45e67",
+    url = "https://github.com/errata-ai/proselint/releases/download/v0.4.0/proselint.zip",
+)
+
+http_file(
+    name = "vale_ai_tells",
+    downloaded_file_path = "ai-tells.zip",
+    sha256 = "f8d1e981abbfbac1aa092d1623a1ac9bc935f0b15e8071e7a072915abddf0570",
+    url = "https://github.com/tbhb/vale-ai-tells/releases/download/v1.37.0/ai-tells.zip",
+)
+
+http_file(
+    name = "vale_ai_tells_experimental",
+    downloaded_file_path = "ai-tells-experimental.zip",
+    sha256 = "d628f719afead6812028c2a31802d87c7572a931d9b16e94f2874d95e9d597b8",
+    url = "https://github.com/tbhb/vale-ai-tells/releases/download/v1.37.0/ai-tells-experimental.zip",
+)
+
 # Temporal CLI v1.10.1 archives follow this URL pattern (Windows uses .zip).
 # https://github.com/temporalio/cli/releases/download/v1.10.1/temporal_cli_1.10.1_<os>_<arch>.tar.gz
 # Pins come from the release's own checksum file.
