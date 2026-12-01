@@ -9,7 +9,7 @@ load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("@tbhb_rules//format:defs.bzl", "format_test")
-load("@tbhb_rules//lint:defs.bzl", "actionlint_test", "cspell_test", "editorconfig_checker_test", "gitleaks_history", "rumdl_test", "ryl_test", "shfmt_test", "tree_check_test", "vale_sync", "vale_test")
+load("@tbhb_rules//lint:defs.bzl", "actionlint_test", "cspell_test", "editorconfig_checker_test", "gitleaks_history", "gitleaks_history_test", "rumdl_test", "ryl_test", "shfmt_test", "tree_check_test", "vale_sync", "vale_test")
 load("@tbhb_rules_python//:defs.bzl", "ruff_test")
 
 exports_files([
@@ -271,6 +271,16 @@ ruff_test(
 
 gitleaks_history(
     name = "gitleaks_history",
+    config = ".gitleaks.toml",
+)
+
+# CI scans the commits of `merge-base..head` and nothing older. The caller
+# passes the range, so the same range reuses the cached result:
+# `bazel test //:gitleaks_history_test --test_env=GITLEAKS_HISTORY_RANGE=<base>..<head>`
+# with full commit IDs. The run target above still scans all history, which a
+# config change needs.
+gitleaks_history_test(
+    name = "gitleaks_history_test",
     config = ".gitleaks.toml",
 )
 
