@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 from agent_host_example import bounded_file_reads
-from test_alpha_agent_request import BUILD
+from unit.agent.test_request import BUILD
 
 from tbhbdev.alpha.agent import runfiles
 from tbhbdev.alpha.agent.decisions import request

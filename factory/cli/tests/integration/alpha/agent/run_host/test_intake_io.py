@@ -19,8 +19,8 @@ from agent_host_example import (
     run_request,
 )
 from run_host_fixtures import HOST_FIXTURES
-from test_alpha_agent_request import BUILD, CLAUDE
-from test_alpha_agent_settings import EXAMPLE
+from unit.agent.test_request import BUILD, CLAUDE
+from unit.agent.test_settings import EXAMPLE
 
 from tbhbdev.alpha.agent import (
     runfiles,

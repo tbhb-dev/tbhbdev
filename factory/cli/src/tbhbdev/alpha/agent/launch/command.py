@@ -65,6 +65,7 @@ def _execute(args: argparse.Namespace) -> int:
     plan.check_repo(args)
     if args.profile == "review" and not args.ref:
         args.ref = "HEAD"
+    args.attr = reviews.with_brief_name(args.attr, args.profile, args.prompt_file)
     run = driver_launch.prepare(loaded, args)
     run.request = plan.with_attributes(run.request, args.attr)
     driver_launch.launch_attributes(run)
@@ -85,6 +86,7 @@ def _execute(args: argparse.Namespace) -> int:
     with metadata.launch_lock():
         if review:
             reviews.refuse_live_duplicate(loaded, run)
+        reviews.refuse_live_duplicate_build(loaded, run)
         metadata.save(run)
     body = json.dumps(request.to_dict(run.request))
     inputs = transport.Inputs(body, prompt_text, schema_text, run.owner)
