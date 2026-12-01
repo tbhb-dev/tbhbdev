@@ -7,7 +7,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from tbhbdev.alpha import pre_push_guard as pg
+from tbhbdev.guard import pre_push_guard as pg
 from tbhbdev.guard import push_rules as rule_names
 from tbhbdev.pull_request import preflight_gate
 

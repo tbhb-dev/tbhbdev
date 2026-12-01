@@ -9,10 +9,10 @@ from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
-import test_alpha_pre_push_guard as shared
-from test_alpha_pre_push_guard import ZERO, commit, git, guard, origin_url
+import unit.guard.test_pre_push_guard_hooks_io as shared
+from unit.guard.test_pre_push_guard_hooks_io import ZERO, commit, git, guard, origin_url
 
-import tbhbdev.alpha.pre_push_guard as pg
+import tbhbdev.guard.pre_push_guard as pg
 
 # Fixtures the shared module defines, bound here so pytest finds them.
 isolated_agent_environment = shared.isolated_agent_environment
