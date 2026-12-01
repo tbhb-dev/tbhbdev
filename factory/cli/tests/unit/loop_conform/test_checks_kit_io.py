@@ -37,3 +37,29 @@ def test_k2_runs_script_for_relative_kit_path(
     assert result.status == expected_status
     assert expected_reason in result.reason
     assert (kit_dir / "marker.txt").is_file()
+
+
+def test_run_script_returns_timed_out_code_when_script_exceeds_timeout(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    script = tmp_path / "kit/tools/check_all.sh"
+    script.parent.mkdir(parents=True)
+    script.write_text("sleep 30\n")
+    monkeypatch.setattr(checks_kit, "TIMEOUT_SECONDS", 0.2)
+
+    assert checks_kit.run_script(script) == checks_kit.TIMED_OUT == 124
+
+
+def test_k2_skips_when_script_times_out(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    kit_dir = tmp_path / "kit"
+    script = kit_dir / "tools/check_all.sh"
+    script.parent.mkdir(parents=True)
+    script.write_text("sleep 30\n")
+    monkeypatch.setattr(checks_kit, "TIMEOUT_SECONDS", 0.2)
+
+    result = checks_kit.k2(kit_dir)
+
+    assert result.status == "SKIP"
+    assert result.reason == "kit check timed out"
