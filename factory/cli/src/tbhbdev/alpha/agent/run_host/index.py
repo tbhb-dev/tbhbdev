@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from tbhbdev.alpha.agent.decisions import request
+from tbhbdev.alpha.agent.runfiles import INDEX_VERSION
 
 if TYPE_CHECKING:
     from tbhbdev.alpha.agent.model import RunRequest
@@ -40,6 +41,7 @@ def index_entry(
             "authorized_by",
         )
     } | {
+        "index_v": INDEX_VERSION,
         "run": run.name,
         "host": run.host,
         "worktree": run.worktree,
