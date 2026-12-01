@@ -7,12 +7,11 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from tbhbdev.agent.decisions import repo
-from tbhbdev.alpha import pre_push_guard
 from tbhbdev.alpha.agent import credentials, host_tools, push
 from tbhbdev.alpha.agent.model import Invalid, Profile
 from tbhbdev.alpha.agent.run_host import draft_pr
 from tbhbdev.gh_app.runtime import GhAppError
-from tbhbdev.guard import secret_scan
+from tbhbdev.guard import pre_push_guard, secret_scan
 
 if TYPE_CHECKING:
     from tbhbdev.alpha.agent.run_host.state import Prepared, Run
