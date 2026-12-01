@@ -3,8 +3,6 @@ load("//factory/cli:python.bzl", "cli_py_library")
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-exports_files(["cue-pin.json"])
-
 filegroup(
     name = "module_entrypoint",
     srcs = [
@@ -112,12 +110,11 @@ cli_py_library(
 cli_py_library(
     name = "cue_runtime",
     srcs = ["cue_runtime.py"],
-    data = [":cue-pin.json"],
     imports = [".."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        ":github_tls",
-        "@cli_pip//httpx2",
+        "//factory/cli/src/tbhbdev/pinned_tools:resolve",
+        "//factory/cli/src/tbhbdev/repo:location",
     ],
 )
 

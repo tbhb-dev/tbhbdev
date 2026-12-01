@@ -50,6 +50,7 @@ exports_files([
     ".vale/tbhbdev/IssueReferences.yml",
     ".vale/tbhbdev/LineReferences.yml",
     ".vale/tbhbdev/Semicolons.yml",
+    "mise.lock",
     "mise.toml",
     "tombi.toml",
 ])
