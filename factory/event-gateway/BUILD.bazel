@@ -12,6 +12,7 @@ load(
     "go_mod_tidy_test",
     "gobco_test",
     "govulncheck",
+    "govulncheck_test",
 )
 load(":go_lint.bzl", "golangci_lint_test")
 
@@ -87,10 +88,19 @@ go_mod_tidy_test(
     proxy = "@event_gateway_go_mod_proxy//:proxy",
 )
 
-# CI runs this separately because it reads the online vulnerability database.
+# For `bazel run` and SARIF; the bazel job runs govulncheck_test.
 govulncheck(
     name = "govulncheck",
     srcs = GO_TARGETS,
+    go_mod = ":go.mod",
+    go_sum = ":go.sum",
+    proxy = "@event_gateway_go_mod_proxy//:proxy",
+)
+
+govulncheck_test(
+    name = "govulncheck_test",
+    srcs = GO_TARGETS,
+    cacheable = True,
     go_mod = ":go.mod",
     go_sum = ":go.sum",
     proxy = "@event_gateway_go_mod_proxy//:proxy",

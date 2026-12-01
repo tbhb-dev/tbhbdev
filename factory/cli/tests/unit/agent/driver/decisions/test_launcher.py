@@ -2,7 +2,7 @@
 
 import pytest
 
-from tbhbdev.alpha.agent.launch.decisions import launcher as rules
+from tbhbdev.agent.launch.decisions import launcher as rules
 from tbhbdev.alpha.agent.model import Invalid, Profile
 
 

@@ -7,7 +7,7 @@ from dataclasses import replace
 import pytest
 from agent_example import LINUX
 
-from tbhbdev.alpha.agent.launch.decisions import bootstrap
+from tbhbdev.agent.launch.decisions import bootstrap
 from tbhbdev.alpha.agent.model import Invalid, Profile
 
 
