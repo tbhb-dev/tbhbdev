@@ -81,10 +81,7 @@ layers = [
   "tbhbdev.version | tbhbdev.adr_decision | tbhbdev.issue_import",
   "tbhbdev.content_model",
 ]
-ignore_imports = [
-  "tbhbdev.secrets -> tbhbdev.agent.host_tools",
-  "tbhbdev.secrets -> tbhbdev.agent.model",
-]
+ignore_imports = []
 
 [[tool.importlinter.contracts]]
 id = "cli-decisions"
