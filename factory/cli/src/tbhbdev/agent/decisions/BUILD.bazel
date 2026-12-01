@@ -21,7 +21,7 @@ cli_py_library(
     deps = [
         ":remote_run",
         ":remote_shell",
-        "//factory/cli/src/tbhbdev/agent/decisions:repo",
+        ":repo",
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:runfiles_names",
     ],
 )
@@ -33,7 +33,7 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":remote_shell",
-        "//factory/cli/src/tbhbdev/agent/decisions:repo",
+        ":repo",
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:runfiles_names",
     ],
 )
