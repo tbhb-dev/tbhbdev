@@ -319,8 +319,12 @@ func logNotice(ctx context.Context, session *mcp.ServerSession, event channelEve
 	//nolint:exhaustruct_v5 // Only the level, logger and data are needed.
 	params := &mcp.LoggingMessageParams{Level: mcp.LoggingLevel(notice.Level), Logger: mcpServerName, Data: notice.Text}
 
-	//nolint:staticcheck,wrapcheck // Logging is deprecated but advertised; keep the SDK error.
-	return session.Log(ctx, params)
+	err := session.Log(ctx, params) //nolint:staticcheck // Logging is deprecated but advertised.
+	if err != nil {
+		return fmt.Errorf("log notice: %w", err)
+	}
+
+	return nil
 }
 
 func (notice channelNotice) channelEvent() channelEvent {
