@@ -9,7 +9,7 @@ import pytest
 
 from tbhbdev import agy, cli
 
-FIXTURES = Path(__file__).parent / "data" / "agy"
+FIXTURES = Path(__file__).parents[1] / "data" / "agy"
 MARKER = "marker-secret-must-stay-local"
 
 

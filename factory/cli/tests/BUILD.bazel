@@ -225,20 +225,6 @@ cli_py_test(
 )
 
 cli_py_test(
-    name = "test_agy_otel",
-    srcs = ["test_agy_otel.py"],
-    data = [":agy_testdata"],
-    tags = ["io"],
-    deps = [
-        ":conftest",
-        "//factory/cli/src/tbhbdev:agy",
-        "//factory/cli/src/tbhbdev:cli",
-        "@cli_pip//httpx2",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
     name = "test_alpha",
     srcs = ["test_alpha.py"],
     extra_deps = [
@@ -1008,6 +994,7 @@ filegroup(
         "//factory/cli/tests/integration/monorepo:package_files",
         "//factory/cli/tests/integration/pull_request:package_files",
         "//factory/cli/tests/integration/review:package_files",
+        "//factory/cli/tests/unit:test_agy.py",
         "//factory/cli/tests/unit:test_command_table.py",
         "//factory/cli/tests/unit:test_content_decision_record.py",
         "//factory/cli/tests/unit:test_host_tokens.py",
@@ -1104,6 +1091,7 @@ filegroup(
 filegroup(
     name = "agy_testdata",
     srcs = glob(["data/agy/**"]),
+    visibility = ["//factory/cli/tests/unit:__pkg__"],
 )
 
 cli_py_library(

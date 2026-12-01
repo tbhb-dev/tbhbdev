@@ -3,7 +3,7 @@
 //factory/cli/tests/unit/pull_request:test_close
 //factory/cli/tests/unit/pull_request:test_close_issue
 //factory/cli/tests/unit/pull_request:test_opened
-//factory/cli/tests:test_agy_otel
+//factory/cli/tests/unit:test_agy
 //factory/cli/tests:test_alpha_agent_credentials
 //factory/cli/tests:test_alpha_agent_git_parent
 //factory/cli/tests:test_alpha_agent_ownership
