@@ -8,8 +8,8 @@ from typing import TYPE_CHECKING
 
 import httpx2
 
-from tbhbdev import github_tls, secrets
-from tbhbdev.gh_app.api import API, TIMEOUT, detail, json_object, mint_token
+from tbhbdev import secrets
+from tbhbdev.gh_app.api import detail, github_client, json_object, mint_token
 from tbhbdev.gh_app.runtime import GhAppError, default_env
 from tbhbdev.install.git.hooks import require_git_hooks
 from tbhbdev.merge import write
@@ -67,19 +67,8 @@ def put_merge(
     token: str, target: str, number: int, payload: dict[str, str]
 ) -> tuple[int, str]:
     """Merge the PR at its head with the token; the status and GitHub's message."""
-    headers = {
-        "Accept": "application/vnd.github+json",
-        "X-GitHub-Api-Version": "2022-11-28",
-        "Authorization": f"Bearer {token}",
-    }
     try:
-        with httpx2.Client(
-            base_url=API,
-            headers=headers,
-            timeout=TIMEOUT,
-            trust_env=False,
-            verify=github_tls.public_roots(),
-        ) as client:
+        with github_client(token) as client:
             reply = client.put(f"/repos/{target}/pulls/{number}/merge", json=payload)
     except httpx2.HTTPError as exc:
         return 0, type(exc).__name__
