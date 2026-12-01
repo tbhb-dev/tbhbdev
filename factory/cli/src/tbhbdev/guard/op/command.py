@@ -5,7 +5,8 @@
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from tbhbdev.guard.op.decision import allowed, configured_account, message
+from tbhbdev import userconfig
+from tbhbdev.guard.op.decision import allowed, message
 from tbhbdev.guard.op.edits import writes
 from tbhbdev.guard.op.file_calls import file_calls
 from tbhbdev.guard.op.shell_calls import shell_calls
@@ -30,7 +31,7 @@ class Check:
         bad: set[str] = set()
         for words in calls:
             self.found = " ".join(words)
-            self.account = configured_account()
+            self.account = userconfig.string("op", "account")
             if not allowed(words, self.account):
                 bad.add(self.found)
         return bad
