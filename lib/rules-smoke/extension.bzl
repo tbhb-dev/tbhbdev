@@ -22,7 +22,7 @@ RULES = "lib/rules"
 MIRROR_SUFFIX = ".mirror"
 
 # Directories no source of the repository sits in, as in lib/rules/REPO.bazel.
-_SKIPPED = ["node_modules", ".git", ".venv", "__pycache__", "mutants", ".worktrees", ".hypothesis", "tmp"]
+_SKIPPED = [".git", ".venv", "__pycache__", "mutants", ".worktrees", ".hypothesis", "tmp"]
 
 # Each workspace's .bazelrc imports this preset, which sits above the modules.
 _PRESET = RULES + "/preset.bazelrc"
@@ -30,9 +30,12 @@ _PRESET = RULES + "/preset.bazelrc"
 # These workspaces need Xcode, so their tests run on a Mac.
 _MACOS = ["lib/rules/apple/", "lib/rules/swift/"]
 
-def _skipped(name):
+def _skipped(path):
+    name = path.basename
     return (
         name in _SKIPPED or
+        # Skip package installs and keep fixtures such as the Vitest mismatch.
+        (name == "node_modules" and path.dirname.get_child("package.json").exists) or
         name.startswith(".bazel") or
         name.startswith("bazel-") or
         (name.startswith(".") and name.endswith("_cache"))
@@ -50,7 +53,7 @@ def _files_under(rctx, root, top):
             break
         for entry in stack.pop().readdir():
             if entry.is_dir:
-                if not _skipped(entry.basename):
+                if not _skipped(entry):
                     stack.append(entry)
             else:
                 files.append(_rel(root, entry))
