@@ -116,13 +116,8 @@ class _Sweeper:
         f.write("phase", "ended")
         f.write("exit_code", f"{rc}\n")
         if entry is not None:
-            end = {
-                "state": "ended",
-                "ended": now,
-                "exit_code": rc,
-                "index_v": runfiles.INDEX_VERSION,
-            }
-            record = {**entry, **end, "end_reason": END_REASON}
+            record = {**entry, "state": "ended", "ended": now, "exit_code": rc}
+            record |= {"index_v": runfiles.INDEX_VERSION, "end_reason": END_REASON}
             endpoint = None
             with suppress(userconfig.ConfigError):
                 endpoint = settings.load().otel_endpoint
