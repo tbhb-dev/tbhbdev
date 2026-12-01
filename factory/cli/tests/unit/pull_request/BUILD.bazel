@@ -356,11 +356,11 @@ cli_py_test(
     srcs = ["test_retitle_io.py"],
     data = ["//:cli_check_inputs"],
     imports = ["../.."],
+    pyi_deps = ["@cli_pip//pytest"],
     deps = [
         ":pr_test_support",
         "//factory/cli/tests:conftest",
         "//factory/cli/tests:fake_tool",
-        "@cli_pip//pytest",
     ],
 )
 
