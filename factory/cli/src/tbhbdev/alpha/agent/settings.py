@@ -1,13 +1,13 @@
 """Reading the agent settings from the user config.
 
 This is the only module that reads config. It reads the `[agent]` table once
-and hands it to `decisions/config.py`, which validates it.
+and hands it to `agent/decisions/config.py`, which validates it.
 """
 
 import socket
 
 from tbhbdev import userconfig
-from tbhbdev.alpha.agent.decisions import config
+from tbhbdev.agent.decisions import config
 from tbhbdev.alpha.agent.model import DEFAULT_BAZEL_BASE_MIN_AGE_DAYS, Invalid, Settings
 
 

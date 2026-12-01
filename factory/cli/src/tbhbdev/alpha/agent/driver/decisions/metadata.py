@@ -4,8 +4,8 @@ import json
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
+from tbhbdev.agent.decisions.limits import AdmissionReading
 from tbhbdev.alpha.agent.decisions import request
-from tbhbdev.alpha.agent.decisions.limits import AdmissionReading
 from tbhbdev.alpha.agent.driver.decisions.hosts import select_host
 from tbhbdev.alpha.agent.model import NAME, Invalid
 

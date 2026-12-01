@@ -5,7 +5,7 @@ from importlib import metadata
 from pathlib import Path
 
 from tbhbdev import version
-from tbhbdev.alpha.agent.decisions.cli_bundle import pack
+from tbhbdev.agent.decisions.cli_bundle import pack
 
 PACKAGE = Path(__file__).parents[2]
 
