@@ -27,12 +27,11 @@ _state: _Pending | None = None
 _installed = False
 _run_id = None
 # The registry lists the deprecated tbhb.agent.* names but its allowlist holds only
-# live names, so the five still emitted are added here until they are retired.
+# live names, so those still emitted are added here until they are retired.
 _KEYS = allowlist.ATTRIBUTES | {
-    "tbhb.agent." + key for key in ("host", "harness", "model", "profile", "outcome")
+    "tbhb.agent." + key
+    for key in ("host", "harness", "model", "profile", "outcome", "reason")
 }
-# The CLI wrapper records this key after checking its value, so the library neither records nor counts it.
-_HANDLED_ELSEWHERE = frozenset({"tbhb.agent.reason"})
 
 
 def _quiet(function):
@@ -321,8 +320,6 @@ def set_attributes(**kwargs):
     if not _state:
         return
     for key, value in kwargs.items():
-        if key in _HANDLED_ELSEWHERE:
-            continue
         if key not in _KEYS:
             _counter(1, "attribute")
             continue

@@ -120,19 +120,6 @@ class TelemetryTest(unittest.TestCase):
         log = (self.drops() / "drops.jsonl").read_text().splitlines()
         self.assertEqual(json.loads(log[0])["reason"], "attribute")
 
-    def test_agent_reason_is_neither_recorded_nor_counted(self):
-        def main():
-            telemetry.set_attributes(**{"tbhb.agent.reason": "slot-full"})
-            self.assertEqual((self.drops() / "drops.count").read_text(), "0")
-            assert telemetry._state is not None
-            self.assertNotIn("tbhb.agent.reason", telemetry._state.attributes)
-            return 0
-
-        self.run_command(main)
-        log = self.drops() / "drops.jsonl"
-        lines = log.read_text().splitlines() if log.exists() else []
-        self.assertNotIn("attribute", [json.loads(line)["reason"] for line in lines])
-
     def test_outcome_values_come_from_registry(self):
         def main():
             telemetry.set_attributes(**{"tbhb.agent.outcome": "refused"})
@@ -144,6 +131,20 @@ class TelemetryTest(unittest.TestCase):
             return 0
 
         self.run_command(main)
+
+    def test_refusal_reason_survives_export(self):
+        def main():
+            telemetry.set_attributes(
+                **{"tbhb.agent.outcome": "refused", "tbhb.agent.reason": "slot-full"}
+            )
+            self.assertEqual((self.drops() / "drops.count").read_text(), "0")
+            return 3
+
+        self.assertEqual(self.run_command(main), 3)
+        (root,) = self.receiver.spans()
+        attrs = {a.key: a.value.string_value for a in root.attributes}
+        self.assertEqual(attrs["tbhb.agent.outcome"], "refused")
+        self.assertEqual(attrs["tbhb.agent.reason"], "slot-full")
 
     def test_exits_and_exception(self):
         for value, code in ((None, 0), (2, 2), ("msg", 1)):
