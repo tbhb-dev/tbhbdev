@@ -7,6 +7,7 @@ import json
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
+from typing import cast
 
 from tbhbdev.merge.command import main
 
@@ -60,12 +61,15 @@ elif sys.argv[1:3] == ["api", "graphql"] and "reviews(first:" in " ".join(sys.ar
     kind = "reviews"
 elif sys.argv[1:3] == ["api", "graphql"] and "dequeuePullRequest" in " ".join(sys.argv):
     kind = "dequeue"
+elif sys.argv[1] == "api" and "/compare/" in sys.argv[-3]:
+    kind = "compare"
 elif sys.argv[1] == "api":
     kind = "rules" if sys.argv[2] != "graphql" else "queue"
 else:
     kind = sys.argv[2] if sys.argv[1] == "pr" else "?"
 # The rules and repo reads have their own logs.
-logname = f"gh.{{kind}}.log" if kind in ("settings", "repo", "rules", "reviews") else (
+own_logs = ("settings", "repo", "rules", "reviews", "compare")
+logname = f"gh.{{kind}}.log" if kind in own_logs else (
     "gh.repo.log" if repo else "gh.log"
 )
 log_path = os.path.join(here, logname)
@@ -137,6 +141,9 @@ class Tools:
             "rules_rc": 0,
             "rules_out": '[[{"type": "pull_request"}]]',
             "rules_err": "",
+            "compare_rc": 0,
+            "compare_out": "",
+            "compare_err": "",
             "reviews_rc": 0,
             "reviews_out": "",
             "reviews_err": "",
@@ -179,7 +186,10 @@ class Tools:
                 "nodes": data.pop("reviews", REVIEWS),
             },
         }
+        rows = cast("list[dict[str, object]]", data["commits"])
+        own = "".join(f"{row['oid']}\n" for row in rows if row.get("oid"))
         self.gh(
+            compare_out=own,
             view_out=json.dumps(data),
             reviews_out=json.dumps({"data": {"repository": {"pullRequest": pull}}}),
         )
