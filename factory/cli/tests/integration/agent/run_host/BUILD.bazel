@@ -27,10 +27,7 @@ cli_py_library(
     srcs = ["conftest.py"],
     imports = ["../../.."],
     visibility = ["//factory/cli/tests:__subpackages__"],
-    deps = [
-        "//factory/cli/tests:host_fixtures",
-        "//factory/cli/tests:host_launch_fixtures",
-    ],
+    deps = ["//factory/cli/tests:host_fixtures"],
 )
 
 cli_py_test(

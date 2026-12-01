@@ -831,13 +831,6 @@ cli_py_library(
     srcs = ["host_fixtures.py"],
     imports = ["."],
     visibility = ["//factory/cli/tests:__subpackages__"],
-    deps = ["@cli_pip//pytest"],
-)
-
-cli_py_library(
-    name = "host_launch_fixtures",
-    srcs = ["host_launch_fixtures.py"],
-    visibility = ["//factory/cli/tests:__subpackages__"],
     deps = [
         ":agent_host_example",
         ":run_host_fixtures",

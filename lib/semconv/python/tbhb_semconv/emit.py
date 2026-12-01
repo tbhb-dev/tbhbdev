@@ -6,7 +6,9 @@
 A post that fails or runs past the timeout never raises. It is written to its
 own file, `~/.local/state/tbhb/telemetry/spool/<signal>-<time_ns>-<token>.json`,
 renamed from a temporary name, and `replay()` posts it again and deletes it only
-once the post succeeds. Replay never writes to a spool file. With no `[agent.otel] endpoint` in the config file nothing is posted
+once the post succeeds. `replay()` also drains the old per-day `<signal>-<date>.jsonl`
+files line by line: it deletes a file once every line is sent, or rewrites it with
+only the lines that failed. With no `[agent.otel] endpoint` in the config file nothing is posted
 or spooled.
 """
 
@@ -296,6 +298,7 @@ def replay() -> int:
         return sent
     try:
         files = sorted(_spool_dir().glob("*.json"))
+        legacy = sorted(_spool_dir().glob("*.jsonl"))
     except OSError:
         return sent
     for path in files:
@@ -304,6 +307,18 @@ def replay() -> int:
             if _post(endpoint, signal, path.read_bytes()):
                 path.unlink()
                 sent += 1
+        except OSError:
+            continue
+    for path in legacy:
+        signal = path.name.split("-", 1)[0]
+        try:
+            lines = path.read_bytes().splitlines()
+            kept = [line for line in lines if not _post(endpoint, signal, line)]
+            sent += len(lines) - len(kept)
+            if kept:
+                path.write_bytes(b"\n".join(kept) + b"\n")
+            else:
+                path.unlink()
         except OSError:
             continue
     return sent
