@@ -288,6 +288,23 @@ def test_reused_name(remote: Remote, capsys: pytest.CaptureFixture[str]) -> None
     assert remote.records("ssh") == before
 
 
+def test_refuse_live_duplicate_build(
+    remote: Remote, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("OTEL_SDK_DISABLED", "true")
+    fake_installation(remote, monkeypatch, "commit")
+    args = ["launch", *arguments(remote)[1:]]
+    run_agent(args)
+    assert metadata.metadata_path("sample").exists()
+    args[-2] = "second"
+    assert run_agent(args) == 1
+    assert (
+        "second: run sample already runs brief brief and hasn't ended"
+        in capsys.readouterr().err
+    )
+    assert not metadata.metadata_path("second").exists()
+
+
 @pytest.mark.parametrize("name", ["../bad", "-bad", "a b", "a" * 65, ""])
 def test_bad_name(
     remote: Remote, capsys: pytest.CaptureFixture[str], name: str
