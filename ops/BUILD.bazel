@@ -67,3 +67,17 @@ filegroup(
     srcs = glob(["**/*.py"]),
     visibility = ["//:__pkg__"],
 )
+
+# The Markdown the prose tests lint here, and the files the app READMEs link to;
+# a glob stops at package boundaries.
+filegroup(
+    name = "markdown",
+    srcs = glob([
+        "**/*.md",
+        "apps/**",
+    ]) + [
+        "//ops/packages/tbhbops/src:tbhbops/dns.py",
+        "//ops/packages/tbhbops/src:tbhbops/dns_smoke.py",
+    ],
+    visibility = ["//:__pkg__"],
+)

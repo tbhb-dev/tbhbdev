@@ -847,3 +847,10 @@ cli_py_library(
         "@cli_pip//pytest",
     ],
 )
+
+# The Markdown the prose tests lint here; a glob stops at package boundaries.
+filegroup(
+    name = "markdown",
+    srcs = glob(["**/*.md"]),
+    visibility = ["//factory/cli:__pkg__"],
+)

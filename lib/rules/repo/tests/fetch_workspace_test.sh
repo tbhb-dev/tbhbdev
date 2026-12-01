@@ -88,8 +88,8 @@ done
 
 # V2: every attempt fails, and the error names the URL.
 # The fake clock removes the dependence on runner speed.
-mkdir -p "$scratch/fakeclock"
-cat >"$scratch/fakeclock/date" <<'MOCK'
+mkdir -p "$scratch/fake-clock"
+cat >"$scratch/fake-clock/date" <<'MOCK'
 #!/usr/bin/env bash
 if [[ ${1:-} == +%s ]]; then
   cat "$CLOCK"
@@ -97,17 +97,17 @@ else
   exec /bin/date "$@"
 fi
 MOCK
-cat >"$scratch/fakeclock/sleep" <<'MOCK'
+cat >"$scratch/fake-clock/sleep" <<'MOCK'
 #!/usr/bin/env bash
 echo $(($(cat "$CLOCK") + $1)) >"$CLOCK"
 MOCK
-chmod +x "$scratch/fakeclock/date" "$scratch/fakeclock/sleep"
+chmod +x "$scratch/fake-clock/date" "$scratch/fake-clock/sleep"
 export CLOCK="$scratch/clock"
 echo 1000 >"$CLOCK"
 rm -f "$ATTEMPTS"
 status=0
 FAILURES=99 UV_ERROR="error: Failed to download $url" BUDGET=1 \
-  PATH="$scratch/fakeclock:$PATH" bash "$script" >stdout 2>stderr || status=$?
+  PATH="$scratch/fake-clock:$PATH" bash "$script" >stdout 2>stderr || status=$?
 [[ $status == 1 ]]
 attempts
 [[ $attempts == 6 ]]
