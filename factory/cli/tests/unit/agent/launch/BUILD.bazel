@@ -12,7 +12,7 @@ filegroup(
 cli_py_test(
     name = "test_command",
     srcs = ["test_command.py"],
-    imports = ["../../../.."],
+    imports = ["../../.."],
     pyi_deps = ["//factory/cli/src/tbhbdev/agent/driver/decisions:metadata"],
     deps = [
         "//factory/cli/src/tbhbdev:telemetry",
@@ -36,7 +36,7 @@ cli_py_test(
 cli_py_test(
     name = "test_ship",
     srcs = ["test_ship.py"],
-    imports = ["../../../.."],
+    imports = ["../../.."],
     deps = [
         "//factory/cli/src/tbhbdev/agent/driver/decisions:metadata",
         "//factory/cli/src/tbhbdev/agent/launch:ship",
@@ -46,7 +46,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:request",
         "//factory/cli/tests:agent_example",
         "//factory/cli/tests:conftest",
-        "//factory/cli/tests:test_alpha_agent_request_support",
+        "//factory/cli/tests/unit/agent:test_request_support",
         "@cli_pip//pytest",
     ],
 )

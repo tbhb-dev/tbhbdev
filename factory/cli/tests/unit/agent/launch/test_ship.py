@@ -6,7 +6,7 @@ import tarfile
 
 import pytest
 from agent_example import LINUX, settings
-from test_alpha_agent_request import BUILD
+from unit.agent.test_request import BUILD
 
 from tbhbdev.agent.driver.decisions.metadata import Run
 from tbhbdev.agent.launch import ship

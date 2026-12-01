@@ -6,6 +6,7 @@ load("//factory/cli/tests:pytest.bzl", "cli_py_test")
 exports_files([
     "test_agy.py",
     "test_command_table.py",
+    "test_escalate.py",
     "test_content_decision_record.py",
     "test_host_tokens.py",
     "test_plugins.py",
@@ -126,6 +127,17 @@ cli_py_test(
         "//factory/cli/src/tbhbdev:cli",
         "//factory/cli/tests:conftest",
         "@cli_pip//httpx2",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_escalate",
+    srcs = ["test_escalate.py"],
+    imports = [".."],
+    deps = [
+        "//factory/cli/src/tbhbdev:escalate",
+        "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
 )

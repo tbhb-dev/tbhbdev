@@ -22,3 +22,8 @@ def test_edit_reads_a_draft_and_pull_request_number() -> None:
 def test_triage_reads_a_pull_request_number_and_rerun_count() -> None:
     args = build_parser().parse_args(["triage", "7", "--reruns", "2"])
     assert (args.command, args.pr, args.reruns) == ("triage", 7, 2)
+
+
+def test_retitle_reads_a_pull_request_number_and_a_title() -> None:
+    args = build_parser().parse_args(["retitle", "7", "refactor: x"])
+    assert (args.command, args.pr, args.title) == ("retitle", 7, "refactor: x")

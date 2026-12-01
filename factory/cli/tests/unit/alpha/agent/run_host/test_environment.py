@@ -5,7 +5,7 @@ lazy from pathlib import Path
 
 import pytest
 from agent_example import LINUX, MACOS, paths, settings
-from test_alpha_agent_request import BUILD
+from unit.agent.test_request import BUILD
 
 from tbhbdev.agent.bundle import home, stamp
 from tbhbdev.alpha.agent.decisions import request
