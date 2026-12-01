@@ -58,7 +58,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev:secrets",
         "//factory/cli/src/tbhbdev/agent/decisions:auth",
         "//factory/cli/src/tbhbdev/agent/decisions:config",
-        "//factory/cli/src/tbhbdev/alpha/agent/decisions:repo",
+        "//factory/cli/src/tbhbdev/agent/decisions:repo",
         "//factory/cli/src/tbhbdev/gh_app:api",
         "//factory/cli/src/tbhbdev/gh_app:runtime",
         "@cli_pip//pyyaml",
@@ -142,7 +142,7 @@ cli_py_library(
         ":runfiles",
         "//factory/cli/src/tbhbdev:content_review",
         "//factory/cli/src/tbhbdev:github_tls",
-        "//factory/cli/src/tbhbdev/alpha/agent/decisions:repo",
+        "//factory/cli/src/tbhbdev/agent/decisions:repo",
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:request",
         "//factory/cli/src/tbhbdev/gh_app:api",
         "//factory/cli/src/tbhbdev/identity:models",
@@ -286,7 +286,7 @@ cli_py_library(
         ":worktree_git",
         ":worktree_hooks",
         ":worktree_mirror",
-        "//factory/cli/src/tbhbdev/alpha/agent/decisions:repo",
+        "//factory/cli/src/tbhbdev/agent/decisions:repo",
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:request",
         "//factory/cli/src/tbhbdev/install:check_tools",
         "//factory/cli/src/tbhbdev/install:model",
@@ -302,7 +302,7 @@ cli_py_library(
         ":gh_refresh",
         ":model",
         ":worktree_git",
-        "//factory/cli/src/tbhbdev/alpha/agent/decisions:repo",
+        "//factory/cli/src/tbhbdev/agent/decisions:repo",
     ],
 )
 
@@ -350,7 +350,7 @@ cli_py_library(
         ":model",
         ":runfiles",
         ":worktree_git",
-        "//factory/cli/src/tbhbdev/alpha/agent/decisions:repo",
+        "//factory/cli/src/tbhbdev/agent/decisions:repo",
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:request",
     ],
 )
@@ -366,8 +366,8 @@ cli_py_library(
         ":host_tools",
         ":model",
         ":push",
+        "//factory/cli/src/tbhbdev/agent/decisions:repo",
         "//factory/cli/src/tbhbdev/agent/run_host:draft_pr",
-        "//factory/cli/src/tbhbdev/alpha/agent/decisions:repo",
         "//factory/cli/src/tbhbdev/gh_app:runtime",
         "//factory/cli/src/tbhbdev/guard:pre_push_guard",
         "//factory/cli/src/tbhbdev/guard:secret_scan",
@@ -403,6 +403,6 @@ cli_py_library(
     deps = [
         ":credentials",
         ":model",
-        "//factory/cli/src/tbhbdev/alpha/agent/decisions:repo",
+        "//factory/cli/src/tbhbdev/agent/decisions:repo",
     ],
 )

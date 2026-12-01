@@ -184,6 +184,7 @@ cli_py_test(
     imports = ["../.."],
     tags = ["io"],
     deps = [
+        "//factory/cli/src/tbhbdev/agent/decisions:repo",
         "//factory/cli/src/tbhbdev/agent/run_host:command_line",
         "//factory/cli/src/tbhbdev/agent/run_host:environment",
         "//factory/cli/src/tbhbdev/agent/run_host:paths",
@@ -191,7 +192,6 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/alpha/agent:host_tools",
         "//factory/cli/src/tbhbdev/alpha/agent:model",
         "//factory/cli/src/tbhbdev/alpha/agent:worktree_checkout",
-        "//factory/cli/src/tbhbdev/alpha/agent/decisions:repo",
         "//factory/cli/tests:agent_git_plants",
         "//factory/cli/tests:agent_host_example",
         "//factory/cli/tests:conftest",
@@ -219,19 +219,6 @@ cli_py_test(
     data = ["//factory/cli:source_files"],
     imports = ["../.."],
     deps = [
-        "//factory/cli/tests:conftest",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_limits",
-    srcs = ["test_limits.py"],
-    imports = ["../.."],
-    deps = [
-        "//factory/cli/src/tbhbdev/alpha/agent:model",
-        "//factory/cli/src/tbhbdev/alpha/agent/decisions:limits",
-        "//factory/cli/tests:agent_example",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
@@ -280,18 +267,6 @@ cli_py_test(
         "//factory/cli/tests:agent_host_example",
         "//factory/cli/tests:conftest",
         "//factory/cli/tests:runfile_fixtures",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_repo",
-    srcs = ["test_repo.py"],
-    imports = ["../.."],
-    deps = [
-        "//factory/cli/src/tbhbdev/alpha/agent:model",
-        "//factory/cli/src/tbhbdev/alpha/agent/decisions:repo",
-        "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
 )

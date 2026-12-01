@@ -21,7 +21,7 @@ cli_py_library(
     deps = [
         ":remote_run",
         ":remote_shell",
-        "//factory/cli/src/tbhbdev/alpha/agent/decisions:repo",
+        "//factory/cli/src/tbhbdev/agent/decisions:repo",
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:runfiles_names",
     ],
 )
@@ -33,7 +33,7 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":remote_shell",
-        "//factory/cli/src/tbhbdev/alpha/agent/decisions:repo",
+        "//factory/cli/src/tbhbdev/agent/decisions:repo",
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:runfiles_names",
     ],
 )
@@ -111,6 +111,22 @@ cli_py_library(
 cli_py_library(
     name = "config_table",
     srcs = ["config_table.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = ["//factory/cli/src/tbhbdev/alpha/agent:model"],
+)
+
+cli_py_library(
+    name = "limits",
+    srcs = ["limits.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = ["//factory/cli/src/tbhbdev/alpha/agent:model"],
+)
+
+cli_py_library(
+    name = "repo",
+    srcs = ["repo.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = ["//factory/cli/src/tbhbdev/alpha/agent:model"],
