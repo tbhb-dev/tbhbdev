@@ -31,6 +31,9 @@ jobs:
     outputs:
       count: ${{ steps.affected.outputs.count }}
       digest: ${{ steps.selection.outputs.digest }}
+      agent_capacity: ${{ steps.selection.outputs.agent_capacity }}
+      event_gateway: ${{ steps.selection.outputs.event_gateway }}
+      cli: ${{ steps.selection.outputs.cli }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -62,10 +65,33 @@ jobs:
         env:
           TARGETS: ${{ steps.affected.outputs.file }}
           SORTED_TARGETS: ${{ runner.temp }}/affected-targets.txt
+          FALLBACK: ${{ steps.affected.outputs.all }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || inputs.base }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}
         run: |
           LC_ALL=C sort "$TARGETS" >"$SORTED_TARGETS"
           digest=$(sha256sum <"$SORTED_TARGETS")
           printf 'digest=%s\n' "${digest%% *}" >>"$GITHUB_OUTPUT"
+
+          # The image scans and CLI coverage run for code a change affects.
+          # A fallback to all patterns can't tell what is affected, so it runs them.
+          base=$(git merge-base -- "${BASE_SHA:-HEAD^}" "$HEAD_SHA")
+          go_files=$(git diff --name-only "$base" "$HEAD_SHA" | grep -Ec '(^|/)go\.(mod|sum|work|work\.sum)$' || true)
+          affects() {
+            [[ $FALLBACK == true ]] || grep -Eq "^//factory/$1[/:]" "$SORTED_TARGETS"
+          }
+          for name in agent-capacity event-gateway; do
+            if [[ $go_files != 0 ]] || affects "$name"; then
+              echo "${name//-/_}=true" >>"$GITHUB_OUTPUT"
+            else
+              echo "${name//-/_}=false" >>"$GITHUB_OUTPUT"
+            fi
+          done
+          if affects cli; then
+            echo "cli=true" >>"$GITHUB_OUTPUT"
+          else
+            echo "cli=false" >>"$GITHUB_OUTPUT"
+          fi
 
           token=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
           echo "::stop-commands::$token"
@@ -171,11 +197,12 @@ jobs:
 
   cli-coverage:
     name: factory/cli branch coverage
-    if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+    needs: affected-targets
+    if: >-
+      (github.event_name == 'pull_request' || github.event_name == 'merge_group')
+      && needs.affected-targets.outputs.cli == 'true'
     runs-on: ubuntu-26.04
     timeout-minutes: 30
-    outputs:
-      coverage: ${{ steps.coverage.outcome }}
     environment: ${{ github.event_name == 'merge_group' && 'cache' || '' }}
     steps:
       - name: Checkout
@@ -196,15 +223,7 @@ jobs:
           main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
           pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
 
-      - name: Select affected targets
-        id: affected
-        uses: ./.github/actions/affected-targets
-        with:
-          base: ${{ inputs.base }}
-
       - name: Combine coverage from the CLI tests
-        id: coverage
-        if: steps.affected.outputs.count != '0'
         run: bazelisk run --config=ci //factory/cli:coverage
 
   gazelle-current:
@@ -411,6 +430,8 @@ jobs:
 
   agent-capacity:
     name: agent-capacity image and vulnerability scans
+    needs: affected-targets
+    if: needs.affected-targets.outputs.agent_capacity == 'true'
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     permissions:
@@ -451,6 +472,8 @@ jobs:
 
   event-gateway:
     name: event-gateway image and vulnerability scans
+    needs: affected-targets
+    if: needs.affected-targets.outputs.event_gateway == 'true'
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     permissions:
@@ -715,7 +738,10 @@ jobs:
             .value.result == "success" or
             (.value.result == "skipped" and (
               (.key == "pr-size" and $event != "pull_request") or
-              (.key == "cli-coverage" and $event == "workflow_dispatch") or
+              (.key == "cli-coverage" and ($event == "workflow_dispatch" or
+                $needs."affected-targets".outputs.cli == "false")) or
+              (.key == "agent-capacity" and $needs."affected-targets".outputs.agent_capacity == "false") or
+              (.key == "event-gateway" and $needs."affected-targets".outputs.event_gateway == "false") or
               (.key == "rules-smoke" and $needs."rules-smoke-select".outputs.changed == "false")
             ))
           )' <<<"$NEEDS" >/dev/null; then
@@ -725,15 +751,5 @@ jobs:
           if ! jq -e '."affected-targets".outputs.digest | type == "string" and length == 64' \
             <<<"$NEEDS" >/dev/null; then
             echo "The affected-target list digest was missing or invalid." >&2
-            exit 1
-          fi
-          # The coverage job selects targets independently of the test shards.
-          empty_digest=$(sha256sum </dev/null)
-          if ! jq -e --arg empty "${empty_digest%% *}" '
-            ."cli-coverage" as $coverage |
-            $coverage.result == "skipped" or $coverage.outputs.coverage == "success" or
-            ($coverage.outputs.coverage == "skipped" and ."affected-targets".outputs.digest == $empty)
-          ' <<<"$NEEDS" >/dev/null; then
-            echo "CLI branch coverage was required but did not run." >&2
             exit 1
           fi
