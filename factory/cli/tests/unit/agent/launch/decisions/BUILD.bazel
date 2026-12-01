@@ -15,10 +15,10 @@ filegroup(
 cli_py_test(
     name = "test_bootstrap",
     srcs = ["test_bootstrap.py"],
-    imports = ["../../../../.."],
+    imports = ["../../../.."],
     deps = [
+        "//factory/cli/src/tbhbdev/agent/launch/decisions:bootstrap",
         "//factory/cli/src/tbhbdev/alpha/agent:model",
-        "//factory/cli/src/tbhbdev/alpha/agent/launch/decisions:bootstrap",
         "//factory/cli/tests:agent_example",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",

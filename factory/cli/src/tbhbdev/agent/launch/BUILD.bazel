@@ -15,7 +15,7 @@ filegroup(
 cli_py_library(
     name = "__init__",
     srcs = ["__init__.py"],
-    imports = ["../../../.."],
+    imports = ["../../.."],
     visibility = ["//factory/cli:__subpackages__"],
 )
 
@@ -23,7 +23,7 @@ cli_py_library(
     name = "command",
     srcs = ["command.py"],
     extra_deps = [":__init__"],
-    imports = ["../../../.."],
+    imports = ["../../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":ship",
@@ -39,6 +39,8 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent/driver:startup",
         "//factory/cli/src/tbhbdev/agent/driver:version_heal",
         "//factory/cli/src/tbhbdev/agent/driver/decisions:output",
+        "//factory/cli/src/tbhbdev/agent/launch/decisions:bootstrap",
+        "//factory/cli/src/tbhbdev/agent/launch/decisions:launch",
         "//factory/cli/src/tbhbdev/agent/run_host:publication",
         "//factory/cli/src/tbhbdev/alpha/agent:cli_bundle",
         "//factory/cli/src/tbhbdev/alpha/agent:model",
@@ -46,8 +48,6 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/alpha/agent:transport",
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:host_names",
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:request",
-        "//factory/cli/src/tbhbdev/alpha/agent/launch/decisions:bootstrap",
-        "//factory/cli/src/tbhbdev/alpha/agent/launch/decisions:launch",
         "//factory/cli/src/tbhbdev/identity:worker_identity",
     ],
 )
@@ -56,25 +56,25 @@ cli_py_library(
     name = "ship",
     srcs = ["ship.py"],
     extra_deps = [":__init__"],
-    imports = ["../../../.."],
+    imports = ["../../.."],
     pyi_deps = ["//factory/cli/src/tbhbdev/agent/driver/decisions:metadata"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
+        "//factory/cli/src/tbhbdev/agent/launch/decisions:bootstrap",
         "//factory/cli/src/tbhbdev/alpha/agent:model",
         "//factory/cli/src/tbhbdev/alpha/agent:transport",
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:runfiles_names",
-        "//factory/cli/src/tbhbdev/alpha/agent/launch/decisions:bootstrap",
     ],
 )
 
 cli_py_library(
     name = "launcher",
     srcs = ["launcher.py"],
-    imports = ["../../../.."],
+    imports = ["../../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
+        "//factory/cli/src/tbhbdev/agent/launch/decisions:launcher",
         "//factory/cli/src/tbhbdev/alpha/agent:model",
-        "//factory/cli/src/tbhbdev/alpha/agent/launch/decisions:launcher",
         "//factory/cli/src/tbhbdev/identity:worker_identity",
     ],
 )

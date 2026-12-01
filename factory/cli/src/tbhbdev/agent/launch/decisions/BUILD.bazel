@@ -15,7 +15,7 @@ filegroup(
 cli_py_library(
     name = "__init__",
     srcs = ["__init__.py"],
-    imports = ["../../../../.."],
+    imports = ["../../../.."],
     visibility = ["//factory/cli:__subpackages__"],
 )
 
@@ -24,9 +24,9 @@ cli_py_library(
     srcs = ["bootstrap.py"],
     extra_deps = [
         ":__init__",
-        "//factory/cli/src/tbhbdev/alpha/agent/launch:__init__",
+        "//factory/cli/src/tbhbdev/agent/launch:__init__",
     ],
-    imports = ["../../../../.."],
+    imports = ["../../../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         "//factory/cli/src/tbhbdev/agent/decisions:remote_shell",
@@ -37,7 +37,7 @@ cli_py_library(
 cli_py_library(
     name = "launch",
     srcs = ["launch.py"],
-    imports = ["../../../../.."],
+    imports = ["../../../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":launcher",
@@ -51,7 +51,7 @@ cli_py_library(
 cli_py_library(
     name = "launcher",
     srcs = ["launcher.py"],
-    imports = ["../../../../.."],
+    imports = ["../../../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = ["//factory/cli/src/tbhbdev/alpha/agent:model"],
 )
