@@ -28,11 +28,14 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  cli-coverage:
-    name: factory/cli branch coverage
+  affected-targets:
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     environment: ${{ github.event_name == 'push' && 'cache' || '' }}
+    outputs:
+      agent_capacity: ${{ steps.selection.outputs.agent_capacity }}
+      event_gateway: ${{ steps.selection.outputs.event_gateway }}
+      cli: ${{ steps.selection.outputs.cli }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -58,9 +61,90 @@ jobs:
         with:
           base: ${{ inputs.base }}
 
+      - name: Select the image scans and CLI coverage
+        id: selection
+        shell: bash
+        env:
+          TARGETS: ${{ steps.affected.outputs.file }}
+          SORTED_TARGETS: ${{ runner.temp }}/affected-targets.txt
+          FALLBACK: ${{ steps.affected.outputs.all }}
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.before || inputs.base }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          LC_ALL=C sort "$TARGETS" >"$SORTED_TARGETS"
+
+          base=$(git merge-base -- "${BASE_SHA:-HEAD^}" "$HEAD_SHA")
+          changed_paths=$(git diff --name-only --no-renames "$base" "$HEAD_SHA")
+          go_files=$(grep -Ec '(^|/)go\.(mod|sum|work|work\.sum)$' <<<"$changed_paths" || true)
+          affects_shared_paths() {
+            local path
+            while IFS= read -r path; do
+              if [[ $path == visibility/* || $path == lib/rules/preset.bazelrc ||
+                $path =~ ^factory/[^/]+$ ]]; then
+                return 0
+              fi
+              case ${path##*/} in
+                MODULE.bazel* | *.MODULE.bazel | WORKSPACE* | REPO.bazel | \
+                  .bazelrc* | .bazelversion | .bazeliskrc | .bazelignore) return 0 ;;
+              esac
+            done <<<"$changed_paths"
+            return 1
+          }
+          affects_cli_inputs() {
+            # Files outside factory/cli that its coverage tests read.
+            grep -Eq '^(\.github/(prose-lint\.sh|workflows/(ci|post-merge-checks)\.yml)|\.pre-commit-config\.yaml)$' \
+              <<<"$changed_paths"
+          }
+          affects() {
+            # A push selects by path because the selector tests everything on pushes.
+            if [[ $EVENT_NAME == push ]]; then
+              grep -Eq "^factory/$1/" <<<"$changed_paths" || affects_shared_paths ||
+                { [[ $1 == cli ]] && affects_cli_inputs; }
+              return
+            fi
+            [[ $FALLBACK == true ]] || grep -Eq "^//factory/$1[/:]" "$SORTED_TARGETS"
+          }
+          for name in agent-capacity event-gateway; do
+            if [[ $go_files != 0 ]] || affects "$name"; then
+              echo "${name//-/_}=true" >>"$GITHUB_OUTPUT"
+            else
+              echo "${name//-/_}=false" >>"$GITHUB_OUTPUT"
+            fi
+          done
+          if affects cli; then
+            echo "cli=true" >>"$GITHUB_OUTPUT"
+          else
+            echo "cli=false" >>"$GITHUB_OUTPUT"
+          fi
+
+  cli-coverage:
+    name: factory/cli branch coverage
+    needs: affected-targets
+    if: needs.affected-targets.outputs.cli == 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    environment: ${{ github.event_name == 'push' && 'cache' || '' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Bazel for CI
+        uses: ./.github/actions/setup-bazel-ci
+        with:
+          disk-cache: ${{ github.workflow }}-${{ github.job }}-ubuntu-26.04
+          cache-save: ${{ github.event_name == 'push' }}
+
+      - name: Use the remote cache
+        uses: tbhb-dev/bazel-r2-cache/.github/actions/remote-cache@bdd7e71f0281998f10a52f253bcf4b9ec81396e8  # main
+        with:
+          main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
+          pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
+
       - name: Combine coverage from the CLI tests
-        id: coverage
-        if: steps.affected.outputs.count != '0'
         run: bazelisk run --config=ci //factory/cli:coverage
 
   gitleaks:
@@ -117,13 +201,22 @@ jobs:
           persist-credentials: false
 
       # A failed mise setup is retried after a pause, as in the Bazel setup
-      # action. Attempts that follow a success are skipped.
+      # action. Attempts that follow a success are skipped. The linux-cache-fill
+      # workflow saves the cache under this key; these jobs only restore it.
+      # A failed checksum can leave the bad download behind, and a plain retry
+      # reuses it. Each retry first removes the downloads folder of each tool
+      # that is still missing, and nothing else. That cleanup is best-effort:
+      # it never fails the job, and it is skipped when mise did not install
+      # (the failure came before mise reached the PATH). `locked = true` and
+      # the checksum check in mise.toml stay on for every attempt.
       - name: Set up the prose tools
         id: mise_prose_1
         uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78  # v5.3.0
         continue-on-error: true
         with:
-          version: 2026.11.13
+          version: 2026.11.14
+          cache_key: mise-ci-{{platform}}-{{version}}-{{file_hash}}
+          cache_save: false
           install_args: vale rumdl cspell node
 
       - name: Wait before retrying the prose tools setup
@@ -131,13 +224,30 @@ jobs:
         shell: bash
         run: sleep 60
 
+      - name: Clear the failed mise downloads
+        if: steps.mise_prose_1.outcome == 'failure'
+        continue-on-error: true
+        shell: bash
+        run: |
+          if ! command -v mise >/dev/null 2>&1 || ! command -v jq >/dev/null 2>&1; then
+            echo "mise or jq is not available; nothing to clear"
+            exit 0
+          fi
+          downloads="${MISE_DATA_DIR:-$HOME/.local/share/mise}/downloads"
+          mise ls --missing --json | jq -r 'keys[]' | tr ':/' '--' |
+            while IFS= read -r tool; do
+              rm -rf -- "${downloads:?}/${tool:?}"
+            done
+
       - name: Set up the prose tools (attempt 2)
         id: mise_prose_2
         if: steps.mise_prose_1.outcome == 'failure'
         uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78  # v5.3.0
         continue-on-error: true
         with:
-          version: 2026.11.13
+          version: 2026.11.14
+          cache_key: mise-ci-{{platform}}-{{version}}-{{file_hash}}
+          cache_save: false
           install_args: vale rumdl cspell node
 
       - name: Wait before the last prose tools setup attempt
@@ -145,11 +255,28 @@ jobs:
         shell: bash
         run: sleep 120
 
+      - name: Clear the failed mise downloads
+        if: steps.mise_prose_2.outcome == 'failure'
+        continue-on-error: true
+        shell: bash
+        run: |
+          if ! command -v mise >/dev/null 2>&1 || ! command -v jq >/dev/null 2>&1; then
+            echo "mise or jq is not available; nothing to clear"
+            exit 0
+          fi
+          downloads="${MISE_DATA_DIR:-$HOME/.local/share/mise}/downloads"
+          mise ls --missing --json | jq -r 'keys[]' | tr ':/' '--' |
+            while IFS= read -r tool; do
+              rm -rf -- "${downloads:?}/${tool:?}"
+            done
+
       - name: Set up the prose tools (attempt 3)
         if: steps.mise_prose_2.outcome == 'failure'
         uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78  # v5.3.0
         with:
-          version: 2026.11.13
+          version: 2026.11.14
+          cache_key: mise-ci-{{platform}}-{{version}}-{{file_hash}}
+          cache_save: false
           install_args: vale rumdl cspell node
 
       - name: Lint prose
@@ -158,6 +285,8 @@ jobs:
 
   agent-capacity:
     name: agent-capacity image and vulnerability scans
+    needs: affected-targets
+    if: needs.affected-targets.outputs.agent_capacity == 'true'
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     permissions:
@@ -198,6 +327,8 @@ jobs:
 
   event-gateway:
     name: event-gateway image and vulnerability scans
+    needs: affected-targets
+    if: needs.affected-targets.outputs.event_gateway == 'true'
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     permissions:
@@ -391,68 +522,3 @@ jobs:
       - name: Test the workspace
         working-directory: ${{ matrix.dir }}
         run: bazelisk test --config=ci //...
-
-  ruff-format:
-    name: ruff-format
-    runs-on: ubuntu-26.04
-    timeout-minutes: 10
-    steps:
-      - name: Harden the runner
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c  # v2.23.0
-        with:
-          egress-policy: audit
-
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-
-      # A failed mise setup is retried after a pause, as in the Bazel setup
-      # action. Attempts that follow a success are skipped.
-      - name: Set up ruff
-        id: mise_ruff_1
-        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78  # v5.3.0
-        continue-on-error: true
-        with:
-          version: 2026.11.13
-          install_args: ruff
-
-      - name: Wait before retrying the ruff setup
-        if: steps.mise_ruff_1.outcome == 'failure'
-        shell: bash
-        run: sleep 60
-
-      - name: Set up ruff (attempt 2)
-        id: mise_ruff_2
-        if: steps.mise_ruff_1.outcome == 'failure'
-        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78  # v5.3.0
-        continue-on-error: true
-        with:
-          version: 2026.11.13
-          install_args: ruff
-
-      - name: Wait before the last ruff setup attempt
-        if: steps.mise_ruff_2.outcome == 'failure'
-        shell: bash
-        run: sleep 120
-
-      - name: Set up ruff (attempt 3)
-        if: steps.mise_ruff_2.outcome == 'failure'
-        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78  # v5.3.0
-        with:
-          version: 2026.11.13
-          install_args: ruff
-
-      # Read-only: this fails a run on an unformatted file and never rewrites one.
-      # The pathspec exclusions mirror the exclusions in .pre-commit-config.yaml.
-      - name: Check Python formatting
-        env:
-          BASE_SHA: ${{ github.event.before || inputs.base }}
-          HEAD_SHA: ${{ github.sha }}
-        shell: bash
-        run: |
-          git diff --name-only --diff-filter=d -z "${BASE_SHA:-$HEAD_SHA^}...$HEAD_SHA" \
-            -- '*.py' '*.pyi' ':(exclude)factory/cli/tests/conftest.py' \
-            ':(exclude,glob)**/testdata/**' |
-            xargs -0 --no-run-if-empty ruff format --check --force-exclude

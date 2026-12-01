@@ -29,6 +29,16 @@ CLAUSE_END = re.compile(r"[.;:\n]")
 # to the run.
 ISSUE_BLOCK = re.compile(r"```issue\b.*?```", re.DOTALL)
 
+# A `### <slug>` header opens a quoted issue that runs to the next header of the
+# same or a higher level, or to the end of the brief.
+ISSUE_SECTION = re.compile(
+    r"^### [a-z0-9][a-z0-9._-]*[ \t]*$.*?(?=^#{1,3} |\Z)", re.DOTALL | re.MULTILINE
+)
+
+QUOTED_ISSUE = re.compile(
+    f"{ISSUE_BLOCK.pattern}|{ISSUE_SECTION.pattern}", re.DOTALL | re.MULTILINE
+)
+
 DESCRIBES = re.compile(
     r"\b(?:rules?|guards?|forbids?|refuses?|rejects?|blocks?|bans?|quotes?|quoted"
     r"|describes?|described|mentions?|matches)\b"
@@ -130,16 +140,15 @@ _UPDATE = re.compile(
     r"|(?i:(?:PR|pull request)(?: #\d+)? (?:head|branch))\b)"
 )
 
-# A quoted issue runs from its `### <slug>` line to the next level one or two
-# heading, or the end of the text.
-QUOTED_ISSUE = re.compile(
-    r"^### [a-z0-9-]+$.*?(?=^#{1,2} |\Z)", re.MULTILINE | re.DOTALL
-)
-
 
 def normalize(text: str) -> str:
     """Fold Unicode, whitespace and case for every textual comparison."""
     return " ".join(unicodedata.normalize("NFKC", text).split()).casefold()
+
+
+def without_quoted_issues(text: str) -> str:
+    """Drop quoted issue blocks, which are not addressed to the run."""
+    return QUOTED_ISSUE.sub("\n", text)
 
 
 def prohibiting(text: str, start: int) -> bool:
@@ -249,15 +258,11 @@ def malformed_prompt_refs(prompt: str) -> tuple[str, ...]:
     )
 
 
-def _instructions(
-    pattern: re.Pattern[str], prose: str, *, skip_quoted: bool = False
-) -> list[str | None]:
-    quoted = list(QUOTED_ISSUE.finditer(prose)) if skip_quoted else []
+def _instructions(pattern: re.Pattern[str], prose: str) -> list[str | None]:
     return [
         match[1]
         for match in pattern.finditer(prose)
         if not prohibiting(prose, match.start())
-        and not any(block.start() <= match.start() < block.end() for block in quoted)
     ]
 
 
@@ -283,11 +288,13 @@ def prompt_launch_problems(
     prompt: str, profile: Profile, fetch_refs: list[str], start_ref: str | None
 ) -> list[str]:
     """Check explicit ref uses and branch update instructions in a launch brief."""
+    # Quoted issue text is not an instruction, so the checks below skip it.
+    prompt = without_quoted_issues(prompt)
     # Fold line wraps within a paragraph without changing ref case.
     prose = "\n".join(" ".join(block.split()) for block in PROSE_BREAK.split(prompt))
     updates = [
         target
-        for target in _instructions(_UPDATE, prose, skip_quoted=True)
+        for target in _instructions(_UPDATE, prose)
         if target is None
         or request.valid_fetch_ref(f"refs/heads/{target.removeprefix('refs/heads/')}")
     ]

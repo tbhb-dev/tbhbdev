@@ -44,11 +44,11 @@
         argv:
           - python3
           - -c
-          - |
-              import pathlib, tomllib
-              config = tomllib.loads(pathlib.Path('/'.join(('/home/ops/.config', 'tbhbdev', 'config.toml'))).read_text())
-              assert config['connect']['endpoints'] == [
-                  'https://op-connect.example.example.invalid', 'https://connect.other.example.invalid']
+          - "import pathlib, tomllib\n\
+            config = tomllib.loads(pathlib.Path('/'.join(('/home/ops/.config', 'tbhbdev',
+            'config.toml'))).read_text())\n\
+            assert config['connect']['endpoints'] == [\n    \
+            'https://op-connect.example.example.invalid', 'https://connect.other.example.invalid']\n"
       changed_when: false
     - name: Check a missing Tailscale command fails clearly for short names
       ansible.builtin.include_tasks: "{{ playbook_dir }}/../../../../molecule/tasks/verify-connect-failure.yml"

@@ -2,6 +2,7 @@
 # Copyright Tony Burns
 
 load("@rules_python//python:defs.bzl", "py_library")
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
 load("//ops/packages:pytest.bzl", "ops_py_test")
 load(":test_partition.bzl", "pytest_partition_test")
 
@@ -17,6 +18,8 @@ load(":test_partition.bzl", "pytest_partition_test")
 # gazelle:exclude *_test.py
 
 package(default_testonly = True)
+
+repo_files(testonly = False)
 
 # keep
 py_library(
@@ -180,8 +183,8 @@ ops_py_test(
     timeout = "moderate",
     srcs = HOST_AND_SERVICES_TESTS,
     data = TEST_DATA + [
+        "//:mise.lock",
         "//:mise.toml",
-        "//factory/cli/src/tbhbdev:cue-pin.json",
     ],
     paths = HOST_AND_SERVICES_TESTS,
     deps = TEST_DEPS,
@@ -210,3 +213,11 @@ ops_py_test(
 
 # Check the sources and pytest arguments of the targets above.
 pytest_partition_test(name = "pytest_partition_test")
+
+# The Python files of this package, for //:format_test.
+filegroup(
+    name = "python_files",
+    testonly = False,
+    srcs = glob(["**/*.py"]),
+    visibility = ["//:__pkg__"],
+)
