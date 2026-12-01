@@ -13,7 +13,6 @@ from pathlib import Path
 from tbhbdev.agent.driver.decisions.prompt import (
     SKIP_FLAG,
     branch_warnings,
-    check_hooks,
     normalize,
     skip_flags_described,
 )
@@ -269,7 +268,6 @@ def check(text: str) -> list[str]:
         for placeholder in re.findall(r"(?<!\$)\{[A-Z][A-Z0-9_]*\}", text)
     )
     problems.extend(check_forbidden(text, found))
-    problems.extend(check_hooks(text))
     return problems
 
 

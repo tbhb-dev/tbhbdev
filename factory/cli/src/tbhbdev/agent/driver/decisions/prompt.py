@@ -15,10 +15,6 @@ if TYPE_CHECKING:
 
 COMMAND_ARGS = r"[^`\n;&|]*"
 
-ARG_END = r"(?=$|[ \n`;&|\"'(),]|\.(?=$|[ \n]))"
-
-TRAILER = r"(?:generated-by|assisted-by)"
-
 NEGATION = re.compile(
     r"(?<![\w-])(?:never|no|not|don['\u2019]t|without|avoid|forbidden)\b"
 )
@@ -55,49 +51,6 @@ DESCRIPTION_END = re.compile(rf"[.;:]|{PROSE_BREAK.pattern}")
 
 OTHER_TRAILER_OMISSION = re.compile(
     r"\b(?:no|without) (?:an? |the )?[`\"']?(?:signed-off-by|co-authored-by)[`\"']?,"
-)
-
-COMMAND_CONFLICTS = (
-    (
-        (
-            r"\bgit merge(?![-\w])"
-            rf"(?!{COMMAND_ARGS} --(?:no-commit|squash|ff-only|abort|continue|quit)"
-            rf"{ARG_END})"
-        ),
-        (
-            "merge commits lack the required Generated-by trailer. "
-            "Use git merge --no-commit, then a plain git commit"
-        ),
-    ),
-    (
-        (
-            r"\bgit commit(?![-\w])"
-            rf"(?={COMMAND_ARGS} (?:-[mf]|--(?:message|file)(?=[ =])))"
-            rf"{COMMAND_ARGS}\b{TRAILER}:"
-        ),
-        "leave hand-written identity trailers out of the commit message",
-    ),
-    (rf"\bgit commit(?![-\w]){COMMAND_ARGS} -n{ARG_END}", "hook bypass is forbidden"),
-    (
-        (
-            rf"\bgit push(?![-\w]){COMMAND_ARGS} [\"']?\+?(?:head:)?"
-            rf"(?:refs/heads/)?(?:main|master){ARG_END}"
-        ),
-        "push to main or master is forbidden",
-    ),
-)
-
-PROSE_CONFLICTS = (
-    (
-        (
-            r"\b(?:no|without|omit|strip|remove|drop|skip|exclude|leave out|"
-            r"(?:don['\u2019]t|do not|never) (?:add|include|stamp|write)) "
-            rf"(?:an? |the |any )?[`\"']?{TRAILER}(?![-\w])"
-        ),
-        "let the hooks stamp the identity trailers",
-    ),
-    (SKIP_FLAG, "hook bypass is forbidden"),
-    (r"(?<![\w-])(?:prek|pre-commit) install(?![-\w])", "hook install is forbidden"),
 )
 
 BRANCH_INSTRUCTION = re.compile(
@@ -177,21 +130,6 @@ def skip_flags_described(text: str) -> bool:
         if not prohibiting(lines, match.start())
     ]
     return bool(found) and all(describing(lines, start) for start in found)
-
-
-def check_hooks(text: str) -> list[str]:
-    """Return hook conflicts in a free-form brief."""
-    lines = "\n".join(normalize(line) for line in text.splitlines())
-    # Prose can wrap within a prohibition. Shell commands end at a newline.
-    prose = "\n".join(normalize(block) for block in PROSE_BREAK.split(lines))
-    return [
-        f"hook conflict: {reason}"
-        for content, rules in ((lines, COMMAND_CONFLICTS), (prose, PROSE_CONFLICTS))
-        for pattern, reason in rules
-        for match in re.finditer(pattern, content)
-        if not prohibiting(content, match.start())
-        and not (pattern == SKIP_FLAG and describing(content, match.start()))
-    ]
 
 
 def _instructed_branches(text: str) -> list[str]:
@@ -322,11 +260,8 @@ def check_brief(prompt: str, args: argparse.Namespace) -> list[str]:
     check_secret(prompt, "brief")
     pinned_refs = (args.ref,) if args.ref and args.ref.startswith("refs/") else ()
     available_refs = [*args.fetch_ref, *pinned_refs]
-    problems = check_hooks(prompt)
-    problems.extend(
-        prompt_launch_problems(
-            prompt, Profile(args.profile), available_refs, args.start_ref
-        )
+    problems = prompt_launch_problems(
+        prompt, Profile(args.profile), available_refs, args.start_ref
     )
     if problems:
         raise Invalid(

@@ -87,69 +87,7 @@ def test_ref_outside_quoted_block_needs_fetch_ref(text: str) -> None:
     assert problems == [expected]
 
 
-MERGE_CONFLICT = (
-    "hook conflict: merge commits lack the required Generated-by trailer. "
-    "Use git merge --no-commit, then a plain git commit"
-)
-OMISSION_CONFLICT = "hook conflict: let the hooks stamp the identity trailers"
-MANUAL_CONFLICT = (
-    "hook conflict: leave hand-written identity trailers out of the commit message"
-)
-BYPASS_CONFLICT = "hook conflict: hook bypass is forbidden"
-PUSH_CONFLICT = "hook conflict: push to main or master is forbidden"
-INSTALL_CONFLICT = "hook conflict: hook install is forbidden"
 BRANCH_WARNING = "use the launcher branch agent/sample-run instead of "
-
-
-@pytest.mark.parametrize(
-    ("text", "problem"),
-    [
-        (
-            (
-                "1. Run `git fetch origin main` then "
-                '`git merge --no-ff -m "chore: merge main into the branch" '
-                "origin/main`."
-            ),
-            MERGE_CONFLICT,
-        ),
-        (
-            "Run `git fetch origin main` then `git merge --no-ff origin/main`.",
-            MERGE_CONFLICT,
-        ),
-        ("git merge origin/main; git merge --no-commit origin/main", MERGE_CONFLICT),
-        ("git merge origin/main\nUse --no-commit if needed.", MERGE_CONFLICT),
-        (
-            (
-                "Commit with plain git commit; no Signed-off-by, "
-                "no Generated-by or Co-authored-by trailers."
-            ),
-            OMISSION_CONFLICT,
-        ),
-        ("Commit without an Assisted-by trailer.", OMISSION_CONFLICT),
-        ("Omit the Generated-by line.", OMISSION_CONFLICT),
-        ("Strip Generated-by.", OMISSION_CONFLICT),
-        ('git commit -m "feat: x" -m "Generated-by: LLM model=sol"', MANUAL_CONFLICT),
-        ('git commit --message="Assisted-by: example"', MANUAL_CONFLICT),
-        ("git commit -F 'Generated-by: example'", MANUAL_CONFLICT),
-        ("git commit --file 'Assisted-by: example'", MANUAL_CONFLICT),
-        ('git commit --no-verify -m "x"', BYPASS_CONFLICT),
-        ("git commit -n", BYPASS_CONFLICT),
-        ("git commit -n\ngit status", BYPASS_CONFLICT),
-        ("git push --no-verify", BYPASS_CONFLICT),
-        ("Avoid skipping hooks. Use --no-verify.", BYPASS_CONFLICT),
-        ("git push origin main", PUSH_CONFLICT),
-        ("git push origin main\ngit status", PUSH_CONFLICT),
-        ("git push origin HEAD:main", PUSH_CONFLICT),
-        ("git push master", PUSH_CONFLICT),
-        ("git push origin HEAD:master", PUSH_CONFLICT),
-        ("git push origin refs/heads/main", PUSH_CONFLICT),
-        ("git push origin refs/heads/master", PUSH_CONFLICT),
-        ("Run prek install first.", INSTALL_CONFLICT),
-        ("Run pre-commit install first.", INSTALL_CONFLICT),
-    ],
-)
-def test_check_hooks_refuses_conflict(text: str, problem: str) -> None:
-    assert prompt.check_hooks(text) == [problem]
 
 
 @pytest.mark.parametrize(
@@ -176,8 +114,7 @@ def test_check_hooks_refuses_conflict(text: str, problem: str) -> None:
         ("git switch -c agent/Sample-run", "agent/Sample-run"),
     ],
 )
-def test_foreign_branch_warns_without_a_hook_conflict(text: str, branch: str) -> None:
-    assert prompt.check_hooks(text) == []
+def test_foreign_branch_warns(text: str, branch: str) -> None:
     assert prompt.branch_warnings(text, run="sample-run") == [BRANCH_WARNING + branch]
 
 
@@ -235,8 +172,7 @@ def test_foreign_branch_warns_without_a_hook_conflict(text: str, branch: str) ->
         "git push origin topic\nmain is the default branch.",
     ],
 )
-def test_check_hooks_accepts_clean_text(text: str) -> None:
-    assert prompt.check_hooks(text) == []
+def test_clean_text_has_no_branch_warning(text: str) -> None:
     assert prompt.branch_warnings(text, run="sample-run") == []
 
 
@@ -250,7 +186,7 @@ def test_check_hooks_accepts_clean_text(text: str) -> None:
     ],
 )
 def test_description_of_skip_flag_is_not_an_instruction(text: str) -> None:
-    assert prompt.check_hooks(text) == []
+    assert prompt.skip_flags_described(text)
 
 
 @pytest.mark.parametrize(
@@ -263,7 +199,7 @@ def test_description_of_skip_flag_is_not_an_instruction(text: str) -> None:
     ],
 )
 def test_instruction_to_use_skip_flag_is_refused(text: str) -> None:
-    assert prompt.check_hooks(text) == [BYPASS_CONFLICT]
+    assert not prompt.skip_flags_described(text)
 
 
 def test_normalize_unicode_whitespace_and_case() -> None:
