@@ -73,3 +73,16 @@ def test_recorder_block_takes_its_path_and_labels_from_variables() -> None:
     assert 'service_name = "other-service",' in config
     assert 'stream       = "events",' in config
     assert "kcall.jsonl" not in config
+
+
+def test_bypass_merge_audit_file_is_shipped_with_its_own_job() -> None:
+    config = render(host_telemetry_recorder_log=False)
+    assert config.count('loki.source.file "bypass_merge" {') == 1
+    block = config.split('loki.source.file "bypass_merge" {', 1)[1].split("\n}", 1)[0]
+    assert (
+        '__path__     = "/home/agent/.local/state/tbhbdev/tbhb-alpha/'
+        'bypass-merges.jsonl",'
+    ) in block
+    assert 'service_name = "bypass-merge",' in block
+    assert 'job          = "bypass-merge",' in block
+    assert "forward_to = [otelcol.receiver.loki.default.receiver]" in block
