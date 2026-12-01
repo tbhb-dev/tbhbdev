@@ -174,6 +174,69 @@ class EmitTest(unittest.TestCase):
         emit.export_traceparent("c" * 32, "d" * 16)
         self.assertEqual(os.environ["TRACEPARENT"], f"00-{'c' * 32}-{'d' * 16}-01")
 
+    def _record(self, receiver: _Receiver) -> dict:
+        payload = receiver.requests[0][1]
+        return payload["resourceLogs"][0]["scopeLogs"][0]["logRecords"][0]
+
+    def _post(self, call: str):
+        if call == "log":
+            emit.log("hello", "info", {})
+        else:
+            emit.fault("sandbox.lost", "run_host", "stop")
+
+    def test_valid_traceparent_gives_log_and_fault_their_ids(self):
+        for call in ("log", "fault"):
+            with self.subTest(call=call):
+                receiver = self._receiver()
+                os.environ["TRACEPARENT"] = f"00-{'c' * 32}-{'d' * 16}-01"
+                self._post(call)
+                record = self._record(receiver)
+                self.assertEqual(record["traceId"], "c" * 32)
+                self.assertEqual(record["spanId"], "d" * 16)
+
+    def test_invalid_or_absent_traceparent_leaves_the_record_without_ids(self):
+        invalid = [
+            "",
+            "garbage",
+            f"00-{'c' * 31}-{'d' * 16}-01",
+            f"00-{'0' * 32}-{'d' * 16}-01",
+            f"00-{'c' * 32}-{'0' * 16}-01",
+            f"00-{'C' * 32}-{'d' * 16}-01",
+            f"ff-{'c' * 32}-{'d' * 16}-01",
+        ]
+        for call in ("log", "fault"):
+            for value in [None, *invalid]:
+                with self.subTest(call=call, traceparent=value):
+                    receiver = self._receiver()
+                    os.environ.pop("TRACEPARENT", None)
+                    if value is not None:
+                        os.environ["TRACEPARENT"] = value
+                    self._post(call)
+                    record = self._record(receiver)
+                    self.assertNotIn("traceId", record)
+                    self.assertNotIn("spanId", record)
+
+    def test_explicit_span_id_wins_over_traceparent(self):
+        os.environ["TRACEPARENT"] = f"00-{'c' * 32}-{'d' * 16}-01"
+        for call in ("log", "fault"):
+            with self.subTest(call=call):
+                receiver = self._receiver()
+                if call == "log":
+                    emit.log("hi", "info", {}, span_id="e" * 16)
+                else:
+                    emit.fault("sandbox.lost", "run_host", "stop", span_id="e" * 16)
+                record = self._record(receiver)
+                self.assertEqual(record["traceId"], "c" * 32)
+                self.assertEqual(record["spanId"], "e" * 16)
+
+    def test_explicit_trace_id_ignores_the_traceparent_span(self):
+        receiver = self._receiver()
+        os.environ["TRACEPARENT"] = f"00-{'c' * 32}-{'d' * 16}-01"
+        emit.log("hi", "info", {}, "a" * 32)
+        record = self._record(receiver)
+        self.assertEqual(record["traceId"], "a" * 32)
+        self.assertNotIn("spanId", record)
+
     def test_fault_writes_one_record_at_the_types_severity(self):
         receiver = self._receiver()
         emit.fault("sandbox.secret_found", "run_host", "stop", "e" * 32)
