@@ -10,6 +10,7 @@ usage error.
 """
 
 import sys
+from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
@@ -80,7 +81,7 @@ def main(argv: Sequence[str], prog: str = "tbhbdev factory") -> int:
     if not loop.exists():
         sys.stderr.write(f"{prog}: cannot read {loop}\n")
         return EXIT_UNREADABLE
-    counts = {"PASS": 0, "FAIL": 0, "SKIP": 0}
+    counts = Counter[str]()
     failed = False
     for check in checks:
         try:
