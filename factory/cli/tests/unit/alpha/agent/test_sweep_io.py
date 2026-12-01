@@ -137,6 +137,18 @@ def test_end_index_rewrites_the_exit_code(env: _Env, key: str) -> None:
     assert (env.r / "stale.exit_code").read_text() == "0\n"
 
 
+def test_end_row_is_stamped_with_the_current_layout_version(env: _Env) -> None:
+    index = env.r / runfiles.INDEX
+    index.write_text(json.dumps({"run": "stale", "state": "running"}) + "\n")
+
+    result, _, _ = env.run()
+
+    assert result == 0
+    row = json.loads(index.read_text().splitlines()[-1])
+    assert row["index_v"] == runfiles.INDEX_VERSION
+    assert row["exit_code"] == 137
+
+
 def _lost_run(env: _Env, post: Mock) -> None:
     env.mp.setattr(
         "tbhbdev.alpha.agent.settings.load",

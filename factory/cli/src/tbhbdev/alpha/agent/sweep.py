@@ -115,7 +115,14 @@ class _Sweeper:
         f.write("phase", "ended")
         f.write("exit_code", f"{rc}\n")
         if entry is not None:
-            end = {"state": "ended", "ended": now, "exit_code": rc}
+            # Stamp the current layout: an earlier row may carry an older
+            # version, or none if the run started before the field existed.
+            end = {
+                "state": "ended",
+                "ended": now,
+                "exit_code": rc,
+                "index_v": runfiles.INDEX_VERSION,
+            }
             record = {**entry, **end, "end_reason": END_REASON}
             endpoint = None
             with suppress(userconfig.ConfigError):
