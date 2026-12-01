@@ -1,46 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package compact reduces a webhook payload to a selection of its fields,
-// enough for a session to notice that something happened. Some third-party
-// text, such as bodies and commit messages, stays. The agent fetches the rest
-// from the provider's API or command-line tool.
-//
-// Payload is pure and deterministic. The output keeps the key order of the
-// input and has no whitespace.
-//
-// # Generic rules
-//
-// Every event gets these, whatever the provider:
-//
-//   - Drop the API link keys. These are the keys that end in `_url`, apart
-//     from `html_url`, and the bare key spelled as the lower case of URL. The
-//     key `compare` stays, and no rule drops it.
-//   - Drop `node_id`, `gravatar_id`, `_links`, `performed_via_github_app`,
-//     `reactions` and `author_association`.
-//   - Reduce a user object to the `login` and `type` that it has, with or
-//     without a `login`. The keys
-//     `sender`, `user`, `pusher`, `owner`, `author` and `committer` hold user
-//     objects, and so do the items of `requested_reviewers`. The exception is
-//     a Git identity in a GitHub `push`: `pusher`, `head_commit.author`,
-//     `head_commit.committer`, and `author` and `committer` of each of
-//     `commits`. These skip the reduction.
-//   - Reduce `repository` to `full_name`, `default_branch` and `private`.
-//     Reduce `organization`, `installation` and `enterprise` to `id`.
-//   - Cut a string over 2 KiB to its first 2 KiB, ending on a character
-//     boundary. Append `…[N bytes cut]`, where N counts the bytes removed.
-//
-// A reduction keeps the listed members that the object has and adds none.
-//
-// # Keep-lists
-//
-// This core applies the generic rules only. The per-event keep-lists of
-// GitHub events, and the commit rules of a push, arrive in a later change.
-//
-// # Limit
-//
-// A payload with more than 200,000 JSON values gets ErrTooComplex. The parsed
-// values take far more memory than their text.
 package compact
 
 import (
@@ -104,6 +64,47 @@ func reduction(key string) []string {
 	return nil
 }
 
+// Payload reduces a webhook payload to a selection of its fields,
+// enough for a session to notice that something happened. Some third-party
+// text, such as bodies and commit messages, stays. The agent fetches the rest
+// from the provider's API or command-line tool.
+//
+// Payload is pure and deterministic. The output keeps the key order of the
+// input and has no whitespace.
+//
+// # Generic rules
+//
+// Every event gets these, whatever the provider:
+//
+//   - Drop the API link keys. These are the keys that end in `_url`, apart
+//     from `html_url`, and the bare key spelled as the lower case of URL. The
+//     key `compare` stays, and no rule drops it.
+//   - Drop `node_id`, `gravatar_id`, `_links`, `performed_via_github_app`,
+//     `reactions` and `author_association`.
+//   - Reduce a user object to the `login` and `type` that it has, with or
+//     without a `login`. The keys
+//     `sender`, `user`, `pusher`, `owner`, `author` and `committer` hold user
+//     objects, and so do the items of `requested_reviewers`. The exception is
+//     a Git identity in a GitHub `push`: `pusher`, `head_commit.author`,
+//     `head_commit.committer`, and `author` and `committer` of each of
+//     `commits`. These skip the reduction.
+//   - Reduce `repository` to `full_name`, `default_branch` and `private`.
+//     Reduce `organization`, `installation` and `enterprise` to `id`.
+//   - Cut a string over 2 KiB to its first 2 KiB, ending on a character
+//     boundary. Append `…[N bytes cut]`, where N counts the bytes removed.
+//
+// A reduction keeps the listed members that the object has and adds none.
+//
+// # Keep-lists
+//
+// This core applies the generic rules only. The per-event keep-lists of
+// GitHub events, and the commit rules of a push, arrive in a later change.
+//
+// # Limit
+//
+// A payload with more than 200,000 JSON values gets ErrTooComplex. The parsed
+// values take far more memory than their text.
+//
 // Payload returns the compact form of payload, the JSON body of the event of
 // the given provider and name. It returns ErrInvalidPayload when payload isn't
 // valid JSON, and ErrTooComplex when it has more than `maxNodes` values. The
@@ -154,7 +155,7 @@ func simplify(value node, key, path string, push bool) node {
 
 func simplifyObject(value node, key, path string, push bool) node {
 	switch {
-	case isUserKey(key) && !(push && isGitIdentity(path)):
+	case isUserKey(key) && (!push || !isGitIdentity(path)):
 		value = value.pick("login", "type")
 	case reduction(key) != nil:
 		value = value.pick(reduction(key)...)
