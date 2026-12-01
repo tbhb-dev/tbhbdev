@@ -16,6 +16,7 @@ py_library(
     imports = [".."],
     visibility = ["//lib:consumers"],
     deps = [
+        "//lib/semconv:tbhb_semconv",
         "@cli_pip//opentelemetry_api",
         "@cli_pip//opentelemetry_exporter_otlp_proto_http",
         "@cli_pip//opentelemetry_sdk",
