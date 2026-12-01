@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"path/filepath"
 	"sync"
 	"time"
@@ -30,7 +31,10 @@ type mcpGateway struct {
 	connectedSince time.Time
 	lostAt         time.Time
 	lastOutage     *gatewayOutage
+	events         *slog.Logger
 	reason         string
+	logPath        string
+	outcomes       gatewayOutcomes
 	mu             sync.Mutex
 	connected      bool
 	notConfigured  bool
@@ -83,16 +87,18 @@ func (g *mcpGateway) onDisconnected() (time.Time, bool) {
 }
 
 type checkDeliveryResult struct {
-	LastOutage        *gatewayOutage `json:"lastOutage,omitempty"`
-	Cursor            *uint64        `json:"cursor,omitempty"`
-	Status            string         `json:"status"`
-	Reason            string         `json:"reason,omitempty"`
-	ConnectionState   string         `json:"connectionState"`
-	ConnectedSince    string         `json:"connectedSince,omitempty"`
-	DisconnectedSince string         `json:"disconnectedSince,omitempty"`
-	StateFile         string         `json:"stateFile,omitempty"`
-	Subscriptions     int            `json:"subscriptions"`
-	Persistence       bool           `json:"persistence"`
+	LastOutage        *gatewayOutage  `json:"lastOutage,omitempty"`
+	Cursor            *uint64         `json:"cursor,omitempty"`
+	Status            string          `json:"status"`
+	Reason            string          `json:"reason,omitempty"`
+	ConnectionState   string          `json:"connectionState"`
+	ConnectedSince    string          `json:"connectedSince,omitempty"`
+	DisconnectedSince string          `json:"disconnectedSince,omitempty"`
+	StateFile         string          `json:"stateFile,omitempty"`
+	LogFile           string          `json:"logFile,omitempty"`
+	Outcomes          gatewayOutcomes `json:"outcomes"`
+	Subscriptions     int             `json:"subscriptions"`
+	Persistence       bool            `json:"persistence"`
 }
 
 func (g *mcpGateway) fillStatus(result *checkDeliveryResult) {
@@ -100,6 +106,7 @@ func (g *mcpGateway) fillStatus(result *checkDeliveryResult) {
 	defer g.mu.Unlock()
 
 	result.ConnectionState, result.Reason = gatewayStateDisconnected, g.reason
+	result.Outcomes, result.LogFile = g.outcomes, g.logPath
 
 	switch {
 	case g.notConfigured:
@@ -133,7 +140,8 @@ func (t *notifyingTransport) checkDelivery(
 	result := checkDeliveryResult{
 		LastOutage: nil, Cursor: cursor, Status: "Sent self_test and echo over stdio.", Reason: "",
 		ConnectionState: gatewayStateNotConfigured, ConnectedSince: "", DisconnectedSince: "",
-		StateFile: "", Subscriptions: len(list), Persistence: subs.state.file != "",
+		StateFile: "", LogFile: "", Outcomes: gatewayOutcomes{Delivered: 0, Duplicate: 0, Failed: 0},
+		Subscriptions: len(list), Persistence: subs.state.file != "",
 	}
 
 	if result.Persistence {
@@ -155,6 +163,12 @@ func gatewayConnectionLost(at time.Time) channelNotice {
 
 func gatewayNotConfigured(reason string) channelNotice {
 	return channelNotice{Level: channelWarning, Text: "Gateway is not configured. " + reason}
+}
+
+func gatewayRestored(count int) channelNotice {
+	return channelNotice{
+		Level: "info", Text: fmt.Sprintf("Restored %d subscriptions after a restart.", count),
+	}
 }
 
 func gatewayReconnected(lostAt, at time.Time) channelNotice {

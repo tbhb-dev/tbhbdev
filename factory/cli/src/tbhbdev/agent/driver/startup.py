@@ -1,0 +1,95 @@
+"""Observe a remote launch and unwind unconfirmed startup."""
+
+import time
+from typing import TYPE_CHECKING
+
+from tbhbdev.agent.driver.cleanup import clean
+from tbhbdev.agent.driver.decisions import lifecycle as rules
+from tbhbdev.agent.driver.decisions.output import launched, sandbox
+from tbhbdev.agent.driver.lifecycle import close_session, kill
+from tbhbdev.agent.driver.metadata import not_owner
+from tbhbdev.alpha.agent import shims, transport
+from tbhbdev.alpha.agent.decisions import remote_shell
+from tbhbdev.alpha.agent.run_host.publication import REVIEW_RESERVE, SLOT_FULL
+
+if TYPE_CHECKING:
+    from tbhbdev.agent.driver.decisions.metadata import Run
+    from tbhbdev.alpha.agent.model import Settings
+
+
+def recover_transfer(settings: Settings, run: Run) -> None:
+    try:
+        transport.shell(
+            settings, run.host, remote_shell.owned(run.name), transport.Stdin(run.owner)
+        )
+    except transport.CollisionError:
+        not_owner(run)
+    except transport.TransportError:
+        # An unreachable host may have started the run. Keep its owner claim
+        # so later verbs can reach it once the connection recovers.
+        pass
+
+
+def finish(settings: Settings, run: Run, reading: transport.Reading) -> int:
+    # The host may still be closing its pane after committing the rc.
+    close_session(settings, run)
+    print(
+        f"{run.name}: exit_code={reading.exit_code}"
+        f"{sandbox(run.request.authorized_by)}"
+        f"\n{reading.text}",
+        end="",
+    )
+    if reading.exit_code and not reading.launched:
+        # A refusal before the harness starts must release both claims
+        # so the name can be used again. Keep the refusal log in trash.
+        clean(settings, run, force=True)
+    if reading.launched and reading.exit_code in {SLOT_FULL, REVIEW_RESERVE}:
+        # The harness can return these codes after acquiring a slot.
+        return 1
+    return reading.exit_code or 0
+
+
+def poll_launch(settings: Settings, run: Run, deadline: float) -> int:
+    poll_deadline = deadline
+    while True:
+        reading = transport.read(
+            settings,
+            run.host,
+            (run.name, run.owner),
+            timeout=poll_deadline - time.monotonic(),
+        )
+        poll_deadline = rules.launch_deadline(
+            reading.phase, deadline, shims.SHIM_SECONDS
+        )
+        action = rules.launch(
+            reading.exit_code,
+            launched=reading.launched,
+            expired=time.monotonic() >= poll_deadline,
+        )
+        if action == "finished":
+            return finish(settings, run, reading)
+        if action == "launched":
+            print(
+                launched(
+                    run.name,
+                    run.host.name,
+                    run.host.account,
+                    authorized_by=run.request.authorized_by,
+                )
+            )
+            return 0
+        if action == "deadline":
+            return unconfirmed(settings, run, reading.phase)
+        time.sleep(0.5)
+
+
+def unconfirmed(settings: Settings, run: Run, phase: str) -> int:
+    print(
+        f"{run.name}: launch unconfirmed host={run.host.name} phase={phase}"
+        + sandbox(run.request.authorized_by)
+    )
+    try:
+        kill(settings, run)
+    except transport.CollisionError:
+        not_owner(run)
+    return 1

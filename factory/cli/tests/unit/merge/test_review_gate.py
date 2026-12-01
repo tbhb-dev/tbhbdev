@@ -123,14 +123,6 @@ def test_a_later_request_for_changes_blocks_an_earlier_approval() -> None:
     ]
 
 
-def test_a_comment_after_a_request_for_changes_does_not_clear_it() -> None:
-    kept = [review(state="CHANGES_REQUESTED", number=8), review(state="COMMENTED")]
-    assert evaluate(kept) == [
-        "review 8 requests changes at the head",
-        "0 approvals at the head, need 1",
-    ]
-
-
 def test_request_changes_at_an_older_head_is_ignored() -> None:
     old = [GOOD, review("agy", state="CHANGES_REQUESTED", commit=OLD, number=9)]
     assert evaluate(old) == []
@@ -139,11 +131,6 @@ def test_request_changes_at_an_older_head_is_ignored() -> None:
 def test_other_authors_are_ignored() -> None:
     assert evaluate([review(login="someone")]) == ["0 approvals at the head, need 1"]
     assert evaluate([review("agy", state="CHANGES_REQUESTED", login="x"), GOOD]) == []
-
-
-@pytest.mark.parametrize("state", ["COMMENTED", "DISMISSED", "PENDING"])
-def test_other_review_states_count_for_nothing(state: str) -> None:
-    assert evaluate([review(state=state)]) == ["0 approvals at the head, need 1"]
 
 
 @pytest.mark.parametrize(

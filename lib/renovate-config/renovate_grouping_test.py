@@ -104,6 +104,29 @@ class GroupingTest(unittest.TestCase):
             }
             self.check(BAZEL, rules_pin, "pins")
 
+    def test_mise_pins_drop_the_v_prefix(self):
+        """The launcher's exact-version check rejects a pin written as v1.2.3."""
+        for name in ["rumdl", "vale"]:
+            update = {
+                "manager": "mise",
+                "packageName": name,
+                "depName": name,
+                "datasource": "github-releases",
+                "updateType": "minor",
+            }
+            resolved = resolve(BAZEL, update)
+            self.assertEqual(
+                resolved.get("extractVersion"), "^v?(?<version>.+)$", update
+            )
+        action = {
+            "manager": "github-actions",
+            "packageName": "actions/checkout",
+            "depName": "actions/checkout",
+            "datasource": "github-tags",
+            "updateType": "minor",
+        }
+        self.assertNotIn("extractVersion", resolve(DEFAULT, action))
+
     def test_ast_grep_archives(self):
         for platform in [
             "linux_arm64",
