@@ -19,10 +19,9 @@ from agent_host_example import (
     run_request,
 )
 
-from tbhbdev.agent import host_tools, runfiles
+from tbhbdev.agent import host_tools, process_group, runfiles
 from tbhbdev.agent.model import Invalid
 from tbhbdev.alpha.agent import (
-    process_group,
     worktree_checkout,
     worktree_clone,
     worktree_git,

@@ -34,7 +34,7 @@ from run_host_fixtures import (
 )
 
 from tbhbdev import secrets
-from tbhbdev.agent import runfiles
+from tbhbdev.agent import process_group, runfiles
 from tbhbdev.agent.model import (
     Harness,
     Invalid,
@@ -50,7 +50,6 @@ from tbhbdev.agent.run_host import preflight as host_preflight
 from tbhbdev.agent.run_host import workspace as host_workspace
 from tbhbdev.alpha.agent import (
     credentials,
-    process_group,
     push,
     render,
     rescue,
