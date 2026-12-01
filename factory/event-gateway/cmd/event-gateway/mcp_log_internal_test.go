@@ -260,7 +260,9 @@ func TestMCPGatewayRestoredNotice(t *testing.T) {
 	checkEqual(t, subs.restored, restored)
 
 	notifications := make(chan *jsonrpc.Request, restored)
-	_, peer, notifier := connectMCPClient(t, claudeCodeClient, notifications)
+	logs := make(chan *jsonrpc.Request, restored)
+	_, peer, notifier := connectMCPCapturing(t, new(mcpSubscriptions), claudeCodeClient,
+		captureMCPTransport{transport: nil, notifications: notifications, logs: logs})
 	_, initialized, stop := startMCPGateway(ctx, subs, notifier, logger)
 
 	defer stop()
@@ -269,4 +271,7 @@ func TestMCPGatewayRestoredNotice(t *testing.T) {
 
 	notice := readChannelNotification(t, <-notifications)
 	checkEqual(t, notice.Content, `{"level":"info","text":"Restored 3 subscriptions after a restart."}`)
+
+	logged := sessionJSON[logParameters]((<-logs).Params)
+	checkEqual(t, logged.Data, "Restored 3 subscriptions after a restart.")
 }

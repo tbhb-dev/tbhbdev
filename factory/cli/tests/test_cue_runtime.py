@@ -1,153 +1,71 @@
-import hashlib
-import io
-import tarfile
-from typing import cast
 lazy from pathlib import Path
 
-import httpx2
 import pytest
 
 from tbhbdev import cue_runtime as cr
 
-SCRIPT = b"#!/bin/sh\necho 'cue version v9.9.9'\n"
-URL = f"{cr.RELEASES}v9.9.9/cue_v9.9.9_linux_amd64.tar.gz"
+PIN = "9.9.9"
 
 
-def archive(member: str = "cue", content: bytes = SCRIPT) -> bytes:
-    buffer = io.BytesIO()
-    with tarfile.open(fileobj=buffer, mode="w:gz") as tar:
-        info = tarfile.TarInfo(member)
-        info.size = len(content)
-        info.mode = 0o755
-        tar.addfile(info, io.BytesIO(content))
-    return buffer.getvalue()
+def checkout(tmp_path: Path, *, installed: bool) -> Path:
+    top = tmp_path / "checkout"
+    top.mkdir()
+    (top / "mise.toml").write_text(f'[tools]\ncue = "{PIN}"\n', encoding="utf-8")
+    if installed:
+        binary = tmp_path / "mise/installs/cue" / PIN / "cue"
+        binary.parent.mkdir(parents=True)
+        binary.write_text("#!/bin/sh\n", encoding="utf-8")
+        binary.chmod(0o755)
+    return top
 
 
-def pin_for(data: bytes, url: str = URL, version: str = "9.9.9") -> cr.Pin:
-    sha = hashlib.sha256(data).hexdigest()
-    return {
-        "version": version,
-        "platforms": {"linux_amd64": {"url": url, "sha256": sha}},
-    }
+def no_mise(_name: str, **_kwargs: str) -> None:
+    return None
 
 
 @pytest.fixture(autouse=True)
-def data_home(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
-    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
-    return tmp_path
+def pinned_data_dirs(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "empty"))
+    monkeypatch.setenv("MISE_DATA_DIR", str(tmp_path / "mise"))
 
 
-def test_shipped_pin_covers_the_supported_platforms() -> None:
-    pin = cr.load_pin()
-    platforms = cast("dict[str, dict[str, str]]", pin["platforms"])
-    assert {"darwin_arm64", "linux_amd64", "linux_arm64"} <= set(platforms)
-    assert all(len(entry["sha256"]) == 64 for entry in platforms.values())
+def test_resolve_finds_the_cue_the_checkout_pins(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.chdir(checkout(tmp_path, installed=True))
+    assert cr.resolve() == tmp_path / "mise/installs/cue" / PIN / "cue"
 
 
-@pytest.mark.parametrize(
-    ("system", "machine", "key"),
-    [
-        ("Darwin", "arm64", "darwin_arm64"),
-        ("Linux", "x86_64", "linux_amd64"),
-        ("Linux", "aarch64", "linux_arm64"),
-    ],
-)
-def test_platform_key(system: str, machine: str, key: str) -> None:
-    assert cr.platform_key(system, machine) == key
+def test_resolve_refuses_with_one_message_when_cue_cannot_install(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.chdir(checkout(tmp_path, installed=False))
+    monkeypatch.setattr("shutil.which", no_mise)
+    with pytest.raises(cr.CueError, match=rf"cue {PIN} .* is not installed"):
+        cr.resolve()
 
 
-def test_platform_key_refuses_unknown_platform() -> None:
-    with pytest.raises(cr.CueError, match="no pinned cue for Windows"):
-        cr.platform_key("Windows", "AMD64")
+def test_main_prints_the_resolved_path(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.chdir(checkout(tmp_path, installed=True))
+    assert cr.main(["path"], "tbhbdev cue") == 0
+    assert capsys.readouterr().out == f"{tmp_path}/mise/installs/cue/{PIN}/cue\n"
 
 
-def test_resolve_refuses_when_not_installed() -> None:
-    with pytest.raises(cr.CueError, match="run tbhbdev cue install"):
-        cr.resolve(pin_for(archive()))
-
-
-def test_install_verifies_then_installs_and_resolves(data_home: Path) -> None:
-    data = archive()
-    pin = pin_for(data)
-    path = cr.install(pin, key="linux_amd64", fetch=lambda _: data)
-    assert path == data_home / "tbhbdev/cue/9.9.9/cue"
-    assert cr.resolve(pin) == path
-
-
-def test_install_does_not_fetch_when_current() -> None:
-    data = archive()
-    pin = pin_for(data)
-    cr.install(pin, key="linux_amd64", fetch=lambda _: data)
-
-    def refuse(_: str) -> bytes:
-        raise AssertionError
-
-    assert cr.install(pin, key="linux_amd64", fetch=refuse)
-
-
-def test_install_refuses_a_digest_mismatch_and_writes_nothing(data_home: Path) -> None:
-    pin = pin_for(archive())
-    with pytest.raises(cr.CueError, match="does not match the pin"):
-        cr.install(pin, key="linux_amd64", fetch=lambda _: archive(content=b"other"))
-    assert not (data_home / "tbhbdev").exists()
-
-
-def test_install_refuses_an_archive_without_cue() -> None:
-    data = archive(member="readme")
-    with pytest.raises(cr.CueError, match="no cue binary"):
-        cr.install(pin_for(data), key="linux_amd64", fetch=lambda _: data)
-
-
-def test_install_refuses_a_url_outside_the_release_host() -> None:
-    data = archive()
-    pin = pin_for(data, url="https://example.com/cue.tar.gz")
-    with pytest.raises(cr.CueError, match="outside"):
-        cr.install(pin, key="linux_amd64", fetch=lambda _: data)
-
-
-def test_resolve_refuses_a_wrong_version() -> None:
-    data = archive(content=b"#!/bin/sh\necho 'cue version v1.0.0'\n")
-    pin = pin_for(data)
-    with pytest.raises(cr.CueError, match=r"not v9\.9\.9"):
-        cr.install(pin, key="linux_amd64", fetch=lambda _: data)
+def test_main_reports_a_refusal(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.chdir(checkout(tmp_path, installed=False))
+    monkeypatch.setattr("shutil.which", no_mise)
+    assert cr.main(["path"], "tbhbdev cue") == 1
+    assert "is not installed" in capsys.readouterr().err
 
 
 def test_main_usage_error(capsys: pytest.CaptureFixture[str]) -> None:
     assert cr.main([], "tbhbdev cue") == 2
     assert "usage" in capsys.readouterr().err
-
-
-def test_install_refuses_a_platform_without_an_archive() -> None:
-    with pytest.raises(cr.CueError, match="no pinned cue archive"):
-        cr.install(pin_for(archive()), key="darwin_arm64", fetch=lambda _: b"")
-
-
-def test_fetch_returns_the_response_body(monkeypatch: pytest.MonkeyPatch) -> None:
-    def get(url: str, **_: object) -> httpx2.Response:
-        return httpx2.Response(200, content=b"body", request=httpx2.Request("GET", url))
-
-    monkeypatch.setattr(httpx2, "get", get)
-    assert cr._fetch(URL) == b"body"  # noqa: SLF001 -- The download seam.
-
-
-def test_main_path_and_install(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    data = archive()
-    pin = pin_for(data)
-    monkeypatch.setattr(cr, "load_pin", lambda: pin)
-
-    def key(*_: str) -> str:
-        return "linux_amd64"
-
-    monkeypatch.setattr(cr, "platform_key", key)
-
-    def get(url: str, **_: object) -> httpx2.Response:
-        return httpx2.Response(200, content=data, request=httpx2.Request("GET", url))
-
-    monkeypatch.setattr(httpx2, "get", get)
-    assert cr.main(["path"], "tbhbdev cue") == 1
-    assert "run tbhbdev cue install" in capsys.readouterr().err
-    assert cr.main(["install"], "tbhbdev cue") == 0
-    assert capsys.readouterr().out.strip().endswith("9.9.9/cue")
-    assert cr.main(["path"], "tbhbdev cue") == 0

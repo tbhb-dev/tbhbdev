@@ -12,7 +12,7 @@ from tbhbops_cli import cli, config
 from tbhbops_cli.common import CliError
 
 OP_URL = "https://op-fake.test"
-OP_TOKEN = "op-token-value"  # noqa: S105
+OP_TOKEN = "op-token-value"
 HERE = Path(__file__).parent
 NOW = datetime(2026, 11, 8, 14, 21, 0, tzinfo=UTC)
 HOSTS = """\
@@ -263,7 +263,11 @@ def test_check_derives_the_full_connect_host_when_unset(
     assert out == "ex-lab1\n  ok      host-0-shared\n  ok      host-ex-lab1\n"
     assert calls == [["tailscale", "status", "--json"]]
     assert world.fake.calls == [
-        ("GET", "https://op-connect.example.example.invalid/v1/vaults", f"Bearer {OP_TOKEN}")
+        (
+            "GET",
+            "https://op-connect.example.example.invalid/v1/vaults",
+            f"Bearer {OP_TOKEN}",
+        )
     ]
 
 
@@ -370,7 +374,10 @@ def test_check_exits_1_and_names_the_item_when_the_probe_cleanup_fails(
     assert out.endswith(
         "host-0-shared write ok, cleanup FAILED: delete item item-1 by hand\n"
     )
-    assert world.fake.probes()[-1] == ("DELETE", "/v1/vaults/id-host-0-shared/items/item-1")
+    assert world.fake.probes()[-1] == (
+        "DELETE",
+        "/v1/vaults/id-host-0-shared/items/item-1",
+    )
 
 
 def test_check_quotes_every_reserved_character_in_the_probe_ids(world: World) -> None:
@@ -557,7 +564,11 @@ def test_check_reads_the_inventory_named_by_inventory_from_any_directory(
     named = tmp_path / "checkout" / "ops" / "ansible" / "inventory"
     elsewhere = tmp_path / "home" / "agent"
     elsewhere.mkdir(parents=True)
-    env = {key:value for key,value in world.system.env.items() if key != "TBHB_PRIVATE_ROOT"}
+    env = {
+        key: value
+        for key, value in world.system.env.items()
+        if key != "TBHB_PRIVATE_ROOT"
+    }
     world.system = replace(world.system, cwd=elsewhere, env=env)
     code, _, err = world.run("check")
     assert code == 1

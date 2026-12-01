@@ -14,6 +14,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, override
 from urllib.parse import urlsplit
 
+from tbhb_semconv import allowlist, enums
+
 from tbhb_telemetry import exporter
 
 if TYPE_CHECKING:
@@ -24,11 +26,12 @@ if TYPE_CHECKING:
 _state: _Pending | None = None
 _installed = False
 _run_id = None
-_KEYS = {
+# The registry lists the deprecated tbhb.agent.* names but its allowlist holds only
+# live names, so those still emitted are added here until they are retired.
+_KEYS = allowlist.ATTRIBUTES | {
     "tbhb.agent." + key
     for key in ("host", "harness", "model", "profile", "outcome", "reason")
 }
-_KEYS.add("tbhb.run.id")
 
 
 def _quiet(function):
@@ -302,6 +305,12 @@ def materialize():
         return _state.materialize()
 
 
+def _valid(key, value):
+    if not isinstance(value, str) or len(value) > 128:
+        return False
+    return key != "tbhb.agent.outcome" or value in enums.RUN_OUTCOME
+
+
 @_quiet
 def set_attributes(**kwargs):
     global _run_id
@@ -311,9 +320,10 @@ def set_attributes(**kwargs):
     if not _state:
         return
     for key, value in kwargs.items():
-        if key not in _KEYS or not isinstance(value, str) or len(value) > 128:
+        if key not in _KEYS:
+            _counter(1, "attribute")
             continue
-        if key == "tbhb.agent.outcome" and value not in ("ok", "refused", "failed"):
+        if not _valid(key, value):
             continue
         _state.attributes[key] = value
         if _state.root:

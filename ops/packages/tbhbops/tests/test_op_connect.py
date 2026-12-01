@@ -5,7 +5,6 @@ import subprocess
 from pathlib import Path
 
 import pytest
-
 from tbhbops import op_connect as oc
 
 COMPOSE_FILE = next(
@@ -182,8 +181,7 @@ def test_main_needs_an_absolute_directory(env: dict[str, str]) -> None:
     status, out = run_main("preflight", fake=fake, env=env)
     assert status == 2
     assert (
-        out
-        == "set OP_CONNECT_DIR to the deploy directory's absolute path on nas-a\n"
+        out == "set OP_CONNECT_DIR to the deploy directory's absolute path on nas-a\n"
     )
     assert fake.calls == []
 
@@ -241,7 +239,10 @@ def test_utility_passes_extra_arguments_to_the_script() -> None:
     ("directory", "expected"),
     [
         ("/srv/op-connect", ("/srv", "op-connect")),
-        ("/srv/example-storage/docker/op-connect", ("/srv/example-storage/docker", "op-connect")),
+        (
+            "/srv/example-storage/docker/op-connect",
+            ("/srv/example-storage/docker", "op-connect"),
+        ),
     ],
 )
 def test_split_directory(directory: str, expected: tuple[str, str]) -> None:
@@ -365,7 +366,9 @@ def test_lock_prints_the_sign_command() -> None:
     fake = Fake(b'{"Self": {"PublicKey": "nodekey:beef"}}')
     status, out = run_main("lock", fake=fake)
     assert status == 0
-    assert out == "run on an authorized signing host: tailscale lock sign nodekey:beef\n"
+    assert (
+        out == "run on an authorized signing host: tailscale lock sign nodekey:beef\n"
+    )
     assert [remote(call) for call in fake.calls] == [STATUS_ARGS]
 
 
