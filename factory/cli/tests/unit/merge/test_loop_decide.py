@@ -21,6 +21,7 @@ GREEN = loop.Observed(
     fix_run_out=False,
     merge_main_run_out=False,
     review_run=None,
+    gate_refusal=None,
 )
 START = loop.Recorded(
     rounds=0,
@@ -68,6 +69,29 @@ def test_conflict_attempts_merge_main_once_per_head(
     step = loop.decide(observed, replace(START, merge_main_head=merge_main_head))
     expected = ("wait", None) if merge_main_head == HEAD else ("act", "merge_main")
     assert (step.kind, step.action) == expected
+
+
+@pytest.mark.parametrize("gate_refusal", ["body", "trailer"])
+@pytest.mark.parametrize("mergeable", ["MERGEABLE", "CONFLICTING"])
+def test_body_or_trailer_refusal_acts_with_body_fix(
+    gate_refusal: Literal["body", "trailer"],
+    mergeable: Literal["MERGEABLE", "CONFLICTING"],
+) -> None:
+    observed = replace(GREEN, mergeable=mergeable, gate_refusal=gate_refusal)
+    assert loop.decide(observed, START) == loop.Step(
+        "act", "fix_body", f"abcd1234 fix the {gate_refusal} the merge gate refused"
+    )
+
+
+def test_conflict_refusal_still_merges_main() -> None:
+    observed = replace(GREEN, mergeable="CONFLICTING", gate_refusal="conflict")
+    step = loop.decide(observed, START)
+    assert (step.kind, step.action) == ("act", "merge_main")
+
+
+def test_outstanding_run_waits_before_body_fix() -> None:
+    observed = replace(GREEN, gate_refusal="body", fix_run_out=True)
+    assert loop.decide(observed, START).kind == "wait"
 
 
 @pytest.mark.parametrize("ci", [None, ("IN_PROGRESS", "")])
