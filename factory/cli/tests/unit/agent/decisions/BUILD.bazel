@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("//factory/cli/tests:pytest.bzl", "cli_py_test")
+
+# gazelle:resolve py agent_example //factory/cli/tests:agent_example
+
+filegroup(
+    name = "package_files",
+    srcs = glob(["*.py"]),
+    visibility = ["//factory/cli/tests:__pkg__"],
+)
+
+cli_py_test(
+    name = "test_cli_bundle",
+    srcs = ["test_cli_bundle.py"],
+    imports = ["../../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/agent/decisions:cli_bundle",
+        "//factory/cli/src/tbhbdev/alpha/agent:model",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_host_names",
+    srcs = ["test_host_names.py"],
+    imports = ["../../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/agent/decisions:host_names",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_limits",
+    srcs = ["test_limits.py"],
+    imports = ["../../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/agent/decisions:limits",
+        "//factory/cli/src/tbhbdev/alpha/agent:model",
+        "//factory/cli/tests:agent_example",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_repo",
+    srcs = ["test_repo.py"],
+    imports = ["../../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/agent/decisions:repo",
+        "//factory/cli/src/tbhbdev/alpha/agent:model",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)

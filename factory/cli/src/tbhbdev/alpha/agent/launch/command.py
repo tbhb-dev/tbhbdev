@@ -7,8 +7,9 @@ from dataclasses import replace
 from importlib import metadata as pkg
 
 from tbhbdev import telemetry, userconfig
+from tbhbdev.agent.decisions import host_names
 from tbhbdev.alpha.agent import cli_bundle, settings, transport
-from tbhbdev.alpha.agent.decisions import host_names, request
+from tbhbdev.alpha.agent.decisions import request
 from tbhbdev.alpha.agent.driver import (
     arguments,
     dispatch,

@@ -3,7 +3,7 @@
 import shlex
 from typing import TYPE_CHECKING
 
-from tbhbdev.alpha.agent.decisions.remote_shell import PREFIX
+from tbhbdev.agent.decisions.remote_shell import PREFIX
 
 if TYPE_CHECKING:
     from tbhbdev.alpha.agent.model import Host, Profile

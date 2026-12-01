@@ -8,8 +8,9 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 lazy import argparse
 
+from tbhbdev.agent.decisions import config
 from tbhbdev.alpha.agent import runfiles, settings
-from tbhbdev.alpha.agent.decisions import config, request
+from tbhbdev.alpha.agent.decisions import request
 from tbhbdev.alpha.agent.model import Invalid
 from tbhbdev.alpha.agent.ownership import RunExistsError
 from tbhbdev.alpha.agent.run_host.state import Run

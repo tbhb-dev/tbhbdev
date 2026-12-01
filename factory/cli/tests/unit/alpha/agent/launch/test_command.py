@@ -12,9 +12,9 @@ import pytest
 from agent_example import LINUX, settings
 
 from tbhbdev import telemetry
+from tbhbdev.agent.decisions import limits
 from tbhbdev.alpha.agent import cli_bundle, transport
 from tbhbdev.alpha.agent import settings as agent_settings
-from tbhbdev.alpha.agent.decisions import limits
 from tbhbdev.alpha.agent.driver import metadata, startup, version_heal
 from tbhbdev.alpha.agent.launch import command, ship
 from tbhbdev.alpha.agent.launch.decisions import bootstrap

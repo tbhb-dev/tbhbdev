@@ -16,11 +16,11 @@ cli_py_test(
     pyi_deps = ["//factory/cli/src/tbhbdev/alpha/agent/driver/decisions:metadata"],
     deps = [
         "//factory/cli/src/tbhbdev:telemetry",
+        "//factory/cli/src/tbhbdev/agent/decisions:limits",
         "//factory/cli/src/tbhbdev/alpha/agent:cli_bundle",
         "//factory/cli/src/tbhbdev/alpha/agent:model",
         "//factory/cli/src/tbhbdev/alpha/agent:settings",
         "//factory/cli/src/tbhbdev/alpha/agent:transport",
-        "//factory/cli/src/tbhbdev/alpha/agent/decisions:limits",
         "//factory/cli/src/tbhbdev/alpha/agent/driver:metadata",
         "//factory/cli/src/tbhbdev/alpha/agent/driver:startup",
         "//factory/cli/src/tbhbdev/alpha/agent/driver:version_heal",

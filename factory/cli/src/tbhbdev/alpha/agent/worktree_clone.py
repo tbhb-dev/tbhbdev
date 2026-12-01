@@ -2,8 +2,8 @@
 
 lazy from pathlib import Path
 
+from tbhbdev.agent.decisions import repo
 from tbhbdev.alpha.agent import gh_refresh, worktree_git
-from tbhbdev.alpha.agent.decisions import repo
 from tbhbdev.alpha.agent.model import Invalid, Profile
 
 

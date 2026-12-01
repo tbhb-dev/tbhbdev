@@ -6,7 +6,7 @@ import pytest
 from agent_host_example import make_run
 from run_host_fixtures import HOST_FIXTURES
 
-from tbhbdev.alpha.agent.decisions import repo
+from tbhbdev.agent.decisions import repo
 from tbhbdev.alpha.agent.model import (
     RunPaths,
 )

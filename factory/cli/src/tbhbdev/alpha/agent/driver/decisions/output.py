@@ -2,7 +2,7 @@
 
 from pathlib import PurePosixPath
 
-from tbhbdev.alpha.agent.decisions import repo
+from tbhbdev.agent.decisions import repo
 from tbhbdev.guard.terminal import terminal_text
 
 INSPECTION_WARNING = (

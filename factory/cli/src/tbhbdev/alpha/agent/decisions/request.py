@@ -11,7 +11,7 @@ from datetime import date
 from enum import StrEnum
 from typing import NoReturn
 
-from tbhbdev.alpha.agent.decisions import repo
+from tbhbdev.agent.decisions import repo
 from tbhbdev.alpha.agent.model import (
     NAME,
     REQUEST_VERSION,

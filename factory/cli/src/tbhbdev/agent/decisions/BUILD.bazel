@@ -1,0 +1,142 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("//factory/cli:python.bzl", "cli_py_library")
+
+cli_py_library(
+    name = "__init__",
+    srcs = ["__init__.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
+    name = "limits",
+    srcs = ["limits.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = ["//factory/cli/src/tbhbdev/alpha/agent:model"],
+)
+
+cli_py_library(
+    name = "repo",
+    srcs = ["repo.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = ["//factory/cli/src/tbhbdev/alpha/agent:model"],
+)
+
+cli_py_library(
+    name = "remote_inspection",
+    srcs = ["remote_inspection.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":remote_run",
+        ":remote_shell",
+        ":repo",
+        "//factory/cli/src/tbhbdev/alpha/agent/decisions:runfiles_names",
+    ],
+)
+
+cli_py_library(
+    name = "remote_cleanup",
+    srcs = ["remote_cleanup.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":remote_shell",
+        ":repo",
+        "//factory/cli/src/tbhbdev/alpha/agent/decisions:runfiles_names",
+    ],
+)
+
+cli_py_library(
+    name = "remote_run",
+    srcs = ["remote_run.py"],
+    imports = ["../.."],
+    pyi_deps = ["//factory/cli/src/tbhbdev/alpha/agent:model"],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":remote_host",
+        ":remote_shell",
+        "//factory/cli/src/tbhbdev/alpha/agent/decisions:runfiles_names",
+    ],
+)
+
+cli_py_library(
+    name = "remote_host",
+    srcs = ["remote_host.py"],
+    imports = ["../.."],
+    pyi_deps = ["//factory/cli/src/tbhbdev/alpha/agent:model"],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [":remote_shell"],
+)
+
+cli_py_library(
+    name = "remote_shell",
+    srcs = ["remote_shell.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = ["//factory/cli/src/tbhbdev/alpha/agent/decisions:runfiles_names"],
+)
+
+cli_py_library(
+    name = "argv",
+    srcs = ["argv.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
+    name = "auth",
+    srcs = ["auth.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
+    name = "cli_bundle",
+    srcs = ["cli_bundle.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = ["//factory/cli/src/tbhbdev/alpha/agent:model"],
+)
+
+cli_py_library(
+    name = "config",
+    srcs = ["config.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":config_table",
+        "//factory/cli/src/tbhbdev/alpha/agent:model",
+    ],
+)
+
+cli_py_library(
+    name = "host_names",
+    srcs = ["host_names.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
+    name = "config_table",
+    srcs = ["config_table.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = ["//factory/cli/src/tbhbdev/alpha/agent:model"],
+)
+
+filegroup(
+    name = "package_files",
+    srcs = glob(
+        ["**"],
+        exclude = ["BUILD.bazel"],
+    ),
+    visibility = [
+        "//factory/cli:__pkg__",
+        "//factory/cli/tests:__pkg__",
+    ],
+)
