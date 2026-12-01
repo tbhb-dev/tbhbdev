@@ -7,10 +7,10 @@ import tomllib
 
 import pytest
 from agent_example import LINUX, paths, settings
-from unit.agent.test_request import BUILD
+from unit.agent.decisions.test_request import BUILD
 
+from tbhbdev.agent.decisions import request
 from tbhbdev.agent.run_host import command_line, environment
-from tbhbdev.alpha.agent.decisions import request
 from tbhbdev.alpha.agent.model import Harness, Invalid, Profile
 
 

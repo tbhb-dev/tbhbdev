@@ -1,4 +1,7 @@
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
 load("//factory/cli:python.bzl", "cli_py_library")
+
+repo_files(visibility = ["//factory/cli:__subpackages__"])
 
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns

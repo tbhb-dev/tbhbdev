@@ -1,10 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
 load("//factory/cli/tests:pytest.bzl", "cli_py_test")
+
+package(default_testonly = True)
+
+repo_files(
+    testonly = False,
+    visibility = ["//factory/cli:__subpackages__"],
+)
 
 filegroup(
     name = "package_files",
+    testonly = False,
     srcs = glob(["*.py"]),
     visibility = ["//factory/cli/tests:__pkg__"],
 )
@@ -27,6 +36,44 @@ cli_py_test(
     imports = ["../../.."],
     deps = [
         "//factory/cli/src/tbhbdev/agent/decisions:host_names",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_limits",
+    srcs = ["test_limits.py"],
+    imports = ["../../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/agent/decisions:limits",
+        "//factory/cli/src/tbhbdev/alpha/agent:model",
+        "//factory/cli/tests:agent_example",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_repo",
+    srcs = ["test_repo.py"],
+    imports = ["../../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/agent/decisions:repo",
+        "//factory/cli/src/tbhbdev/alpha/agent:model",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_request",
+    srcs = ["test_request.py"],
+    imports = ["../../.."],
+    tags = ["imported"],
+    deps = [
+        "//factory/cli/src/tbhbdev/agent/decisions:request",
+        "//factory/cli/src/tbhbdev/alpha/agent:model",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],

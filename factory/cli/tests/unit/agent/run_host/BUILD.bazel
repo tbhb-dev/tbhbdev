@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
 load("//factory/cli/tests:pytest.bzl", "cli_py_test")
 
 # gazelle:resolve py agent_example //factory/cli/tests:agent_example
@@ -10,6 +11,11 @@ load("//factory/cli/tests:pytest.bzl", "cli_py_test")
 # gazelle:resolve py runfile_fixtures //factory/cli/tests:runfile_fixtures
 
 package(default_testonly = True)
+
+repo_files(
+    testonly = False,
+    visibility = ["//factory/cli:__subpackages__"],
+)
 
 filegroup(
     name = "package_files",
@@ -23,13 +29,13 @@ cli_py_test(
     srcs = ["test_command_line.py"],
     imports = ["../../.."],
     deps = [
+        "//factory/cli/src/tbhbdev/agent/decisions:request",
         "//factory/cli/src/tbhbdev/agent/run_host:command_line",
         "//factory/cli/src/tbhbdev/agent/run_host:environment",
         "//factory/cli/src/tbhbdev/alpha/agent:model",
-        "//factory/cli/src/tbhbdev/alpha/agent/decisions:request",
         "//factory/cli/tests:agent_example",
         "//factory/cli/tests:conftest",
-        "//factory/cli/tests/unit/agent:test_request_support",
+        "//factory/cli/tests/unit/agent/decisions:test_request_support",
         "@cli_pip//pytest",
     ],
 )
@@ -41,12 +47,12 @@ cli_py_test(
     deps = [
         "//factory/cli/src/tbhbdev/agent/bundle:home",
         "//factory/cli/src/tbhbdev/agent/bundle:stamp",
+        "//factory/cli/src/tbhbdev/agent/decisions:request",
         "//factory/cli/src/tbhbdev/agent/run_host:environment",
         "//factory/cli/src/tbhbdev/alpha/agent:model",
-        "//factory/cli/src/tbhbdev/alpha/agent/decisions:request",
         "//factory/cli/tests:agent_example",
         "//factory/cli/tests:conftest",
-        "//factory/cli/tests/unit/agent:test_request_support",
+        "//factory/cli/tests/unit/agent/decisions:test_request_support",
         "@cli_pip//pytest",
     ],
 )
@@ -114,10 +120,10 @@ cli_py_test(
     srcs = ["test_index.py"],
     imports = ["../../.."],
     deps = [
+        "//factory/cli/src/tbhbdev/agent/decisions:request",
         "//factory/cli/src/tbhbdev/agent/run_host:index",
-        "//factory/cli/src/tbhbdev/alpha/agent/decisions:request",
         "//factory/cli/tests:conftest",
-        "//factory/cli/tests/unit/agent:test_request_support",
+        "//factory/cli/tests/unit/agent/decisions:test_request_support",
         "@cli_pip//pytest",
     ],
 )

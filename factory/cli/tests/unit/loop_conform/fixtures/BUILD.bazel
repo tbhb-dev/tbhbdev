@@ -3,9 +3,15 @@
 
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
 load("//factory/cli:loop_conform.bzl", "loop_conform_test")
 
 package(default_testonly = True)
+
+repo_files(
+    testonly = False,
+    visibility = ["//factory/cli:__subpackages__"],
+)
 
 # Fixture loops for loop_conform_test. A stub command stands in for tbhbdev, so
 # these targets check the macro's arguments and exit code, not the checks.

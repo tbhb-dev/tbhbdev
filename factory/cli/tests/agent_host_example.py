@@ -16,12 +16,12 @@ if TYPE_CHECKING:
 import time
 
 from agent_example import settings
-from unit.agent.test_request import BUILD
+from unit.agent.decisions.test_request import BUILD
 
 from tbhbdev.agent import build_info
+from tbhbdev.agent.decisions import request
 from tbhbdev.agent.run_host import state
 from tbhbdev.alpha.agent import model, runfiles, worktree_git
-from tbhbdev.alpha.agent.decisions import request
 
 
 class HostGitOptions(TypedDict, closed=True):

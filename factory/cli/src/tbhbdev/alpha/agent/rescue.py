@@ -6,9 +6,9 @@ from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from tbhbdev.agent.decisions import repo
 from tbhbdev.agent.run_host import draft_pr
 from tbhbdev.alpha.agent import credentials, host_tools, push
-from tbhbdev.alpha.agent.decisions import repo
 from tbhbdev.alpha.agent.model import Invalid, Profile
 from tbhbdev.gh_app.runtime import GhAppError
 from tbhbdev.guard import pre_push_guard, secret_scan
