@@ -19,9 +19,8 @@ from agent_host_example import (
     run_request,
 )
 
-from tbhbdev.alpha.agent import (
+from tbhbdev.agent import (
     host_tools,
-    process_group,
     runfiles,
     worktree_checkout,
     worktree_clone,
@@ -29,7 +28,8 @@ from tbhbdev.alpha.agent import (
     worktree_hooks,
     worktree_mirror,
 )
-from tbhbdev.alpha.agent.model import Invalid
+from tbhbdev.agent.model import Invalid
+from tbhbdev.alpha.agent import process_group
 
 RESOLVE = host_tools.resolve
 IDENTITY_HOOKS = (

@@ -11,18 +11,19 @@ from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING
 
 from tbhbdev import version
+from tbhbdev.agent import worktree_errors
 from tbhbdev.agent.decisions import remote_host, remote_shell, repo
 from tbhbdev.agent.driver.decisions.hosts import select_host
 from tbhbdev.agent.launch.decisions.launch import check_retry, same_version
-from tbhbdev.alpha.agent import transport, worktree_errors
-from tbhbdev.alpha.agent.model import Invalid
+from tbhbdev.agent.model import Invalid
+from tbhbdev.alpha.agent import transport
 from tbhbdev.install import cli_build, version_check
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
     from typing import NoReturn
 
-    from tbhbdev.alpha.agent.model import Host, Settings
+    from tbhbdev.agent.model import Host, Settings
 
 _RETRY = "_TBHB_AGENT_VERSION_HEAL"
 _INSTALL_TIMEOUT = 300

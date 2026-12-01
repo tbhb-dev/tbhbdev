@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 from tbhbdev.agent.decisions import request
 from tbhbdev.agent.driver.decisions.credentials import check_secret
-from tbhbdev.alpha.agent.model import Invalid, Profile
+from tbhbdev.agent.model import Invalid, Profile
 
 if TYPE_CHECKING:
     import argparse

@@ -26,6 +26,8 @@ from driver_scenarios import (
 )
 
 from tbhbdev import version
+from tbhbdev.agent import model
+from tbhbdev.agent import settings as agent_settings
 from tbhbdev.agent.decisions import remote_host, remote_run, remote_shell, request
 from tbhbdev.agent.decisions.cli_bundle import pack
 from tbhbdev.agent.driver import launch as coordinator
@@ -33,8 +35,7 @@ from tbhbdev.agent.driver import (
     metadata,
     version_heal,
 )
-from tbhbdev.alpha.agent import cli_bundle, model, transport
-from tbhbdev.alpha.agent import settings as agent_settings
+from tbhbdev.alpha.agent import cli_bundle, transport
 
 if TYPE_CHECKING:
     from collections.abc import Generator

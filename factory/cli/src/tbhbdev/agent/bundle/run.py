@@ -8,9 +8,9 @@ import tbhbdev
 from tbhbdev import version
 from tbhbdev.agent.bundle import arguments
 from tbhbdev.agent.decisions import runfiles_names
+from tbhbdev.agent.model import NAME
 from tbhbdev.agent.run_host import bazel_cache, dispatcher, intake
 from tbhbdev.alpha.agent import cli_bundle
-from tbhbdev.alpha.agent.model import NAME
 
 
 def main(argv: list[str], prog: str) -> int:

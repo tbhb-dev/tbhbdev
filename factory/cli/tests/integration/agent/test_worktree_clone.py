@@ -12,13 +12,13 @@ from agent_host_example import (
     run_request,
 )
 
-from tbhbdev.alpha.agent import (
+from tbhbdev.agent import (
     worktree_checkout,
     worktree_clone,
     worktree_git,
     worktree_mirror,
 )
-from tbhbdev.alpha.agent.model import Invalid, Profile
+from tbhbdev.agent.model import Invalid, Profile
 
 
 def test_copying_clone_has_no_shared_object_inode(tmp_path: Path) -> None:

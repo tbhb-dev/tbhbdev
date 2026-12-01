@@ -12,10 +12,10 @@ import pytest
 from agent_host_example import build_provenance
 from runfile_fixtures import agent_suffix_case as agent_suffix_case  # noqa: PLC0414
 
-from tbhbdev.agent import build_info
+from tbhbdev.agent import build_info, runfiles
 from tbhbdev.agent.decisions.run_state import Group
 from tbhbdev.agent.run_host import dispatcher
-from tbhbdev.alpha.agent import process_group, runfiles, ssh_serve
+from tbhbdev.alpha.agent import process_group, ssh_serve
 
 
 @pytest.fixture(autouse=True)

@@ -4,13 +4,13 @@ import sys
 from typing import TYPE_CHECKING
 
 from tbhbdev.agent.decisions import remote_inspection, remote_run
+from tbhbdev.agent.model import Invalid, Profile
 from tbhbdev.alpha.agent import transport
-from tbhbdev.alpha.agent.model import Invalid, Profile
 from tbhbdev.guard.terminal import terminal_text
 
 if TYPE_CHECKING:
     from tbhbdev.agent.driver.decisions.metadata import Run
-    from tbhbdev.alpha.agent.model import Settings
+    from tbhbdev.agent.model import Settings
 
 
 def export_patch(run: Run) -> int:

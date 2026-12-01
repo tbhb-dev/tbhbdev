@@ -2,9 +2,9 @@
 
 from pathlib import Path
 
+from tbhbdev.agent import runfiles
 from tbhbdev.agent.decisions import repo
-from tbhbdev.alpha.agent import runfiles
-from tbhbdev.alpha.agent.model import Profile, RunPaths
+from tbhbdev.agent.model import Profile, RunPaths
 lazy from tbhbdev.agent.run_host.state import Run
 
 

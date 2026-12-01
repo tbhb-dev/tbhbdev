@@ -8,7 +8,7 @@ import socket
 
 from tbhbdev import userconfig
 from tbhbdev.agent.decisions import config
-from tbhbdev.alpha.agent.model import DEFAULT_BAZEL_BASE_MIN_AGE_DAYS, Invalid, Settings
+from tbhbdev.agent.model import DEFAULT_BAZEL_BASE_MIN_AGE_DAYS, Invalid, Settings
 
 
 def load() -> Settings:

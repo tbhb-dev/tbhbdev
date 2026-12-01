@@ -8,7 +8,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from tbhbdev.alpha.agent import ownership, runfiles
+from tbhbdev.agent import runfiles
+from tbhbdev.alpha.agent import ownership
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -100,7 +101,8 @@ def test_fifo_owner_is_refused_without_blocking(tmp_path: Path) -> None:
     code = (
         "import sys\n"
         "from pathlib import Path\n"
-        "from tbhbdev.alpha.agent import ownership, runfiles\n"
+        "from tbhbdev.agent import runfiles\n"
+        "from tbhbdev.alpha.agent import ownership\n"
         "files = runfiles.RunFiles(Path(sys.argv[1]), 'example')\n"
         "try:\n"
         "    ownership.verify(files)\n"

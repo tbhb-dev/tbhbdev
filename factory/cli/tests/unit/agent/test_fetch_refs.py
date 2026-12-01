@@ -10,11 +10,11 @@ from agent_example import settings
 from agent_host_example import run_request
 from unit.agent.decisions.test_request import BUILD
 
+from tbhbdev.agent import worktree_checkout, worktree_mirror
 from tbhbdev.agent.decisions import request
 from tbhbdev.agent.driver import arguments as agent_arguments
 from tbhbdev.agent.driver.launch import prepare
-from tbhbdev.alpha.agent import worktree_checkout, worktree_mirror
-from tbhbdev.alpha.agent.model import Invalid
+from tbhbdev.agent.model import Invalid
 
 if TYPE_CHECKING:
     from pathlib import Path

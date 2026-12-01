@@ -4,8 +4,8 @@ from pathlib import PurePosixPath
 
 import pytest
 
+from tbhbdev.agent.model import Invalid
 from tbhbdev.agent.run_host import account_paths
-from tbhbdev.alpha.agent.model import Invalid
 
 
 def test_protected_paths_include_startup_and_socket_parents() -> None:

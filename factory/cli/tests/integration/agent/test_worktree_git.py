@@ -14,11 +14,7 @@ from agent_host_example import (
     run_request,
 )
 
-from tbhbdev.alpha.agent import (
-    host_tools,
-    worktree_checkout,
-    worktree_git,
-)
+from tbhbdev.agent import host_tools, worktree_checkout, worktree_git
 
 
 def test_git_suppresses_command_errors_and_returns_text(

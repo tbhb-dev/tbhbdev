@@ -4,8 +4,8 @@ import re
 import subprocess  # nosec B404
 from pathlib import Path
 
-from tbhbdev.alpha.agent import worktree_errors
-from tbhbdev.alpha.agent.model import Invalid, Profile
+from tbhbdev.agent import worktree_errors
+from tbhbdev.agent.model import Invalid, Profile
 
 SHIM_SECONDS = 600
 _HOOK_CONFIGS = (".pre-commit-config.yaml", ".pre-commit-config.yml", "prek.toml")

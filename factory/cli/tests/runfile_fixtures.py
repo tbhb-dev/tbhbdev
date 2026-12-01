@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from tbhbdev.alpha.agent import runfiles
+from tbhbdev.agent import runfiles
 
 if TYPE_CHECKING:
     from pathlib import Path
