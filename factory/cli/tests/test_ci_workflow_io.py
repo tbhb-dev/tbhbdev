@@ -142,7 +142,13 @@ def test_ci_shards_affected_targets(tmp_path: Path) -> None:
 
     checkout, setup, cache, selector, publish, upload = _workflow_steps(affected)
     assert affected["environment"] == bazel["environment"]
-    assert affected["runs-on"] == bazel["runs-on"]
+    assert affected["runs-on"] == "ubuntu-26.04"
+    assert bazel["runs-on"] == "${{ matrix.runner }}"
+    assert _mapping(strategy["matrix"])["runner"] == ["ubuntu-26.04"]
+    # The macOS shard runs only the tests tagged `macos`, on a Mac.
+    assert _mapping(strategy["matrix"])["include"] == [
+        {"shard": "macos", "runner": "xcode-27"}
+    ]
     assert _mapping(checkout["with"])["fetch-depth"] == 0
     assert setup["uses"] == "./.github/actions/setup-bazel-ci"
     assert selector["uses"] == "./.github/actions/affected-targets"
@@ -178,15 +184,16 @@ def test_ci_shards_affected_targets(tmp_path: Path) -> None:
     assert test["env"] == {
         "TARGETS": "${{ runner.temp }}/affected-targets.txt",
         "SHARD": "${{ matrix.shard }}",
-        "SHARD_COUNT": "${{ strategy.job-total }}",
+        # Not strategy.job-total, which counts the macOS shard too.
+        "SHARD_COUNT": len(shards),
     }
 
     targets = tmp_path / "affected targets.txt"
     fake_bazel = """bazel() {
-        [[ "$*" == "test --config=ci --build_tests_only --target_pattern_file="* ]]
-        cat "${4#--target_pattern_file=}"
+        [[ "$1 $2 $3 $4" == "test --config=ci --build_tests_only --test_tag_filters=-macos" ]]
+        cat "${5#--target_pattern_file=}"
     }
-    """
+    """  # noqa: E501
     no_exclusions: list[str] = []
     empty_case: tuple[list[str], list[str]] = ([], [])
     for selected, exclusions in (
@@ -277,7 +284,9 @@ def test_ci_test_steps_do_not_exclude_slow_external() -> None:
                 test_runs.append(script)
     assert test_runs
     for script in test_runs:
-        assert "--test_tag_filters" not in script
+        # Only the macOS split filters by tag.
+        filters = re.findall(r"--test_tag_filters=(\S+)", script)
+        assert set(filters) <= {"macos", "-macos"}
         assert "slow-external" not in script
 
 
@@ -319,13 +328,17 @@ def test_post_merge_cli_coverage_matches_the_bazel_job() -> None:
     coverage = _mapping(_workflow_jobs("post-merge-checks.yml")["cli-coverage"])
     assert "needs" not in coverage
     assert "if" not in coverage
-    assert coverage["runs-on"] == bazel["runs-on"]
+    matrix = _mapping(_mapping(bazel["strategy"])["matrix"])
+    assert coverage["runs-on"] == _list(matrix["runner"])[0]
     assert coverage["environment"] == (
         "${{ github.event_name == 'push' && 'cache' || '' }}"
     )
 
     checkout, setup, cache, selector, check = _workflow_steps(coverage)
-    bazel_checkout, bazel_setup, bazel_cache, *_ = _workflow_steps(bazel)
+    bazel_steps = {step["name"]: step for step in _workflow_steps(bazel)}
+    bazel_checkout = bazel_steps["Checkout"]
+    bazel_setup = bazel_steps["Set up Bazel for CI"]
+    bazel_cache = bazel_steps["Use the remote cache"]
     assert checkout == bazel_checkout
     assert setup == {
         **bazel_setup,

@@ -7,7 +7,8 @@ lib/rules/ is in .bazelignore, so no label in this workspace reaches a file
 under it. The `workspaces` repository rule finds each e2e workspace by path
 (a MODULE.bazel in `e2e/` or `e2e/<name>/`), follows the `path = "..."` of its
 local_path_override entries to the modules it consumes, and mirrors those
-files, and only those, into a repository. Each workspace gets a filegroup of
+files, and only those, into a repository (and the preset every workspace's
+.bazelrc imports). Each workspace gets a filegroup of
 its own files and its modules' files, so a change to a module changes the
 inputs of the workspaces that consume it and no others.
 
@@ -22,6 +23,9 @@ MIRROR_SUFFIX = ".mirror"
 
 # Directories no source of the repository sits in, as in lib/rules/REPO.bazel.
 _SKIPPED = ["node_modules", ".git", ".venv", "__pycache__", "mutants", ".worktrees", ".hypothesis", "tmp"]
+
+# Each workspace's .bazelrc imports this preset, which sits above the modules.
+_PRESET = RULES + "/preset.bazelrc"
 
 # These workspaces need Xcode, so their tests run on a Mac.
 _MACOS = ["lib/rules/apple/", "lib/rules/swift/"]
@@ -105,6 +109,8 @@ def _workspaces_impl(rctx):
     rctx.watch_tree(rules)
     files = _files_under(rctx, root, RULES)
     present = {f: True for f in files}
+    if _PRESET not in present:
+        fail("{} is missing".format(_PRESET))
 
     workspaces = [
         _dirname(f)
@@ -130,7 +136,9 @@ def _workspaces_impl(rctx):
             for override in _overrides(rctx, root, current):
                 if override + "/MODULE.bazel" in present:
                     pending.append(override)
-        srcs = []
+        srcs = ["module_preset"]
+        groups["module_preset"] = [_PRESET]
+        mirrored[_PRESET] = True
         for module in modules:
             group = "module_" + module.replace("/", "_")
             if group not in groups:

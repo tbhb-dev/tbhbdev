@@ -24,7 +24,10 @@ fi
 
 # Short, so the server's socket path stays within the limit on macOS.
 work=$(mktemp -d "${TMPDIR:-/tmp}/rsmk.XXXXXX")
-startup=(--output_user_root="$work/root")
+# The CI's ~/.bazelrc sets `startup --output_base` to the outer Bazel's own
+# output base, which that server has locked, so name this one's explicitly; a
+# startup option on the command line overrides the rc files.
+startup=(--output_user_root="$work/root" --output_base="$work/base")
 cleanup() {
   if [[ -d $work/tree/$workspace ]]; then
     (cd "$work/tree/$workspace" && "$bazel" "${startup[@]}" shutdown) >/dev/null 2>&1 || true
