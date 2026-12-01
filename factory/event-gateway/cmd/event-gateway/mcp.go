@@ -32,6 +32,7 @@ const (
 	noArgumentsSchema     = `{"type":"object","additionalProperties":false}`
 	channelCapability     = "claude/channel"
 	channelMethod         = "notifications/claude/channel"
+	loggingMethod         = "notifications/message"
 	channelEventKey       = "event"
 	channelProviderKey    = "provider"
 	channelRepositoryKey  = "repository"
@@ -307,24 +308,26 @@ func gatewayGap(from, to uint64) channelNotice {
 	}
 }
 
-// logNotice sends a notice to the client as a logging message, which reaches clients without the channel.
-// The SDK sends it only after the client sets a logging level.
-func logNotice(ctx context.Context, session *mcp.ServerSession, event channelEvent) error {
-	var notice channelNotice
+type logParameters struct {
+	Level  string `json:"level"`
+	Logger string `json:"logger"`
+	Data   string `json:"data"`
+}
 
-	if event.provider != mcpServerName || event.event != "notice" || json.Unmarshal(event.payload, &notice) != nil {
+// logNotice also sends a notice as a logging message, which reaches clients without the channel.
+// It sends the message whatever level the client set, so a client sees every notice.
+func (t *notifyingTransport) logNotice(ctx context.Context, event channelEvent) error {
+	// Only gateway notices carry this provider.
+	if event.provider != mcpServerName {
 		return nil
 	}
 
-	//nolint:exhaustruct_v5 // Only the level, logger and data are needed.
-	params := &mcp.LoggingMessageParams{Level: mcp.LoggingLevel(notice.Level), Logger: mcpServerName, Data: notice.Text}
+	notice := sessionJSON[channelNotice](event.payload)
 
-	err := session.Log(ctx, params) //nolint:staticcheck // Logging is deprecated but advertised.
-	if err != nil {
-		return fmt.Errorf("log notice: %w", err)
-	}
+	//nolint:errcheck,errchkjson // The params contain only strings.
+	data, _ := json.Marshal(logParameters{Level: notice.Level, Logger: mcpServerName, Data: notice.Text})
 
-	return nil
+	return t.Notify(ctx, loggingMethod, data)
 }
 
 func (notice channelNotice) channelEvent() channelEvent {

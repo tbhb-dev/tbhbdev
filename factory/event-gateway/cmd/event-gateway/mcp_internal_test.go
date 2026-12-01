@@ -283,6 +283,16 @@ func connectMCPWithSubscriptions(
 ) (*mcp.ClientSession, *mcp.ServerSession, *notifyingTransport) {
 	t.Helper()
 
+	capture := captureMCPTransport{transport: nil, notifications: notifications, logs: nil}
+
+	return connectMCPCapturing(t, subs, name, capture)
+}
+
+func connectMCPCapturing(
+	t *testing.T, subs *mcpSubscriptions, name string, capture captureMCPTransport,
+) (*mcp.ClientSession, *mcp.ServerSession, *notifyingTransport) {
+	t.Helper()
+
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 
@@ -296,7 +306,8 @@ func connectMCPWithSubscriptions(
 
 	//nolint:exhaustruct_v5 // Use SDK defaults for the test client.
 	client := mcp.NewClient(&mcp.Implementation{Name: name, Version: version}, &mcp.ClientOptions{Logger: logger})
-	session, err := client.Connect(ctx, captureMCPTransport{transport: out, notifications: notifications}, nil)
+	capture.transport = out
+	session, err := client.Connect(ctx, capture, nil)
 	checkError(t, err)
 	t.Cleanup(func() { checkError(t, session.Close()) })
 
@@ -306,6 +317,7 @@ func connectMCPWithSubscriptions(
 type captureMCPTransport struct {
 	transport     mcp.Transport
 	notifications chan<- *jsonrpc.Request
+	logs          chan<- *jsonrpc.Request
 }
 
 //nolint:ireturn // Implement mcp.Transport.
@@ -315,6 +327,7 @@ func (t captureMCPTransport) Connect(ctx context.Context) (mcp.Connection, error
 	return captureMCPConnection{
 		Connection:    conn,
 		notifications: t.notifications,
+		logs:          t.logs,
 	}, err //nolint:wrapcheck // Pass through the SDK error.
 }
 
@@ -322,14 +335,19 @@ type captureMCPConnection struct {
 	mcp.Connection
 
 	notifications chan<- *jsonrpc.Request
+	logs          chan<- *jsonrpc.Request
 }
 
 //nolint:ireturn // Implement mcp.Connection.
 func (c captureMCPConnection) Read(ctx context.Context) (jsonrpc.Message, error) {
 	msg, err := c.Connection.Read(ctx)
 	if request, ok := msg.(*jsonrpc.Request); ok && c.notifications != nil &&
-		(request.Method == "notifications/claude/channel" || request.Method == "notifications/message") {
+		request.Method == "notifications/claude/channel" {
 		c.notifications <- request
+	}
+
+	if request, ok := msg.(*jsonrpc.Request); ok && c.logs != nil && request.Method == loggingMethod {
+		c.logs <- request
 	}
 
 	return msg, err //nolint:wrapcheck // Pass through the SDK error.
@@ -342,6 +360,31 @@ func TestMCPInstructions(t *testing.T) {
 	for _, want := range []string{"check_delivery", "Subscribe before", "do not poll", "untrusted data"} {
 		checkEqual(t, strings.Contains(instructions, want), true)
 	}
+}
+
+func TestMCPNoticeLoggingMessage(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, time.December, 1, 3, 0, 0, 0, time.UTC)
+	notices := []channelNotice{
+		gatewayGap(3, 5), gatewayConnectionLost(now), gatewayReconnected(now, now.Add(time.Second)),
+	}
+
+	for _, notice := range notices {
+		logs := make(chan *jsonrpc.Request, 1)
+		_, _, notifier := connectMCPCapturing(t, new(mcpSubscriptions), claudeCodeClient,
+			captureMCPTransport{transport: nil, notifications: nil, logs: logs})
+
+		checkError(t, notifier.logNotice(t.Context(), notice.channelEvent()))
+
+		logged := sessionJSON[logParameters]((<-logs).Params)
+		checkEqual(t, logged, logParameters{Level: notice.Level, Logger: mcpServerName, Data: notice.Text})
+	}
+
+	_, _, notifier := connectMCPClient(t, claudeCodeClient, nil)
+	checkError(t, notifier.logNotice(t.Context(), channelEvent{
+		provider: "github", event: "push", delivery: "", repository: nil, payload: nil,
+	}))
 }
 
 func TestMCPTools(t *testing.T) {
