@@ -188,6 +188,7 @@ jobs:
             # Keep the selected targets that carry the tag, so the macOS
             # runner loads and builds nothing else.
             macos_tag='(^\[|, )macos(, |\]$)'
+            nightly_tag='(^\[|, )nightly-only(, |\]$)'
             positive=$(LC_ALL=C sort "$TARGETS" | awk 'NF && !/^-/' | paste -sd+ -)
             excluded=$(LC_ALL=C sort "$TARGETS" | awk 'NF && /^-/ { print substr($0, 2) }' | paste -sd+ -)
             if [[ -z $positive ]]; then
@@ -198,6 +199,7 @@ jobs:
             if [[ -n $excluded ]]; then
               query="attr(tags, '$macos_tag', ($positive) except ($excluded))"
             fi
+            query="($query) except attr(tags, '$nightly_tag', $positive)"
             bazel query --config=ci --output=label "$query" >"$shard_targets"
             if [[ ! -s $shard_targets ]]; then
               echo "No macos targets."

@@ -45,7 +45,9 @@ def rules_smoke_tests(name, runner = "//lib/rules-smoke:runner"):
                 "RULES_SMOKE_WORKSPACE": workspace.path,
             },
             # The workspace fetches its modules from the network.
-            tags = ["rules-smoke", "requires-network", "cpu:2"] + (["macos"] if workspace.macos else []),
+            tags = ["rules-smoke", "requires-network", "cpu:2"] + (
+                ["macos", "nightly-only"] if workspace.macos else []
+            ),
             target_compatible_with = ["@platforms//os:macos"] if workspace.macos else [],
             timeout = "eternal",
             size = "large",
