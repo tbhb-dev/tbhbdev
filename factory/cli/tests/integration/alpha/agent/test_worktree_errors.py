@@ -7,12 +7,9 @@ lazy from pathlib import Path
 import pytest
 from agent_host_example import constant
 
-from tbhbdev.alpha.agent import (
-    host_tools,
-    worktree_errors,
-    worktree_git,
-)
-from tbhbdev.alpha.agent.model import Invalid
+from tbhbdev.agent import host_tools
+from tbhbdev.agent.model import Invalid
+from tbhbdev.alpha.agent import worktree_errors, worktree_git
 
 
 @pytest.mark.parametrize(

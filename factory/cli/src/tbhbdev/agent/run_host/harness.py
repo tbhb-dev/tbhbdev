@@ -7,9 +7,10 @@ from contextlib import ExitStack, suppress
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from tbhbdev.agent import run_stop_hook
+from tbhbdev.agent import gh_refresh, run_stop_hook, runfiles
 from tbhbdev.agent.bundle import home
 from tbhbdev.agent.decisions import run_state
+from tbhbdev.agent.model import AgyPolicy, Harness, Policy, RunPaths
 from tbhbdev.agent.run_host import (
     bazel_shutdown,
     command_line,
@@ -17,14 +18,7 @@ from tbhbdev.agent.run_host import (
     preflight,
     telemetry,
 )
-from tbhbdev.alpha.agent import (
-    app_server,
-    bazel_servers,
-    gh_refresh,
-    process_group,
-    runfiles,
-)
-from tbhbdev.alpha.agent.model import AgyPolicy, Harness, Policy, RunPaths
+from tbhbdev.alpha.agent import app_server, bazel_servers, process_group
 from tbhbdev.bazel import build_events
 from tbhbdev.identity.commit.policy import RUN_MODEL_ENV
 from tbhbdev.install.hooks import run_hooks

@@ -8,7 +8,7 @@ from tbhbdev.agent.run_host.account_paths import (
     protect_paths,
     protected_home_paths,
 )
-lazy from tbhbdev.alpha.agent.model import Settings
+lazy from tbhbdev.agent.model import Settings
 
 
 def check_config(configured: Settings) -> None:

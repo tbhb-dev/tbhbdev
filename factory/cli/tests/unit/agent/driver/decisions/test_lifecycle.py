@@ -3,7 +3,7 @@
 import pytest
 
 from tbhbdev.agent.driver.decisions import lifecycle
-from tbhbdev.alpha.agent.model import Invalid
+from tbhbdev.agent.model import Invalid
 
 
 @pytest.mark.parametrize(

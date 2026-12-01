@@ -10,8 +10,8 @@ from agent_host_example import (
 )
 
 from tbhbdev import secrets
-from tbhbdev.alpha.agent import credentials
-from tbhbdev.alpha.agent.model import Credentials, Invalid
+from tbhbdev.agent import credentials
+from tbhbdev.agent.model import Credentials, Invalid
 from tbhbdev.gh_app import api as gh_app_api
 from tbhbdev.gh_app import runtime as gh_app_runtime
 

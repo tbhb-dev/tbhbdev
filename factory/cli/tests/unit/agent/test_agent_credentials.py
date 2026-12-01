@@ -19,14 +19,14 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 
 from tbhbdev import secrets
-from tbhbdev.alpha.agent import credentials
-from tbhbdev.alpha.agent.model import Harness, Invalid, Profile
+from tbhbdev.agent import credentials
+from tbhbdev.agent.model import Harness, Invalid, Profile
 from tbhbdev.gh_app import api, runtime, signing
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from tbhbdev.alpha.agent.model import Credentials, Settings
+    from tbhbdev.agent.model import Credentials, Settings
 
 
 BUILD_REFUSAL = "pull-requests App token unavailable; build refused"

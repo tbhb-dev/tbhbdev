@@ -9,8 +9,7 @@ from unit.agent.decisions.test_request import BUILD
 
 from tbhbdev.agent.bundle import home, stamp
 from tbhbdev.agent.decisions import request
-from tbhbdev.agent.run_host import environment
-from tbhbdev.alpha.agent.model import (
+from tbhbdev.agent.model import (
     ClaudePolicy,
     CodexPolicy,
     Harness,
@@ -19,6 +18,7 @@ from tbhbdev.alpha.agent.model import (
     Profile,
     WebSearch,
 )
+from tbhbdev.agent.run_host import environment
 
 
 @pytest.mark.parametrize(("host", "lang"), [(LINUX, "C.UTF-8"), (MACOS, "en_US.UTF-8")])

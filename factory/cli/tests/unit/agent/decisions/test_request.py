@@ -5,9 +5,9 @@ import json
 
 import pytest
 
+from tbhbdev.agent import model
 from tbhbdev.agent.decisions import request
-from tbhbdev.alpha.agent import model
-from tbhbdev.alpha.agent.model import Invalid
+from tbhbdev.agent.model import Invalid
 
 type Data = dict[str, object]
 

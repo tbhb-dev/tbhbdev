@@ -14,6 +14,14 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "admission",
+    srcs = ["admission.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [":model"],
+)
+
+cli_py_library(
     name = "build_info",
     srcs = ["build_info.py"],
     imports = ["../.."],
@@ -22,29 +30,49 @@ cli_py_library(
 )
 
 cli_py_library(
-    name = "signing_keys",
-    srcs = ["signing_keys.py"],
+    name = "host_tools",
+    srcs = ["host_tools.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        "//factory/cli/src/tbhbdev:github_tls",
-        "@cli_pip//httpx2",
+        ":model",
+        "//factory/cli/src/tbhbdev/pinned_tools:pins",
+        "//factory/cli/src/tbhbdev/pinned_tools:resolve",
     ],
+)
+
+cli_py_library(
+    name = "model",
+    srcs = ["model.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
 )
 
 cli_py_library(
     name = "run_stop_hook",
     srcs = ["run_stop_hook.py"],
     imports = ["../.."],
-    pyi_deps = ["//factory/cli/src/tbhbdev/alpha/agent:model"],
+    pyi_deps = [":model"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        "//factory/cli/src/tbhbdev/alpha/agent:push",
-        "//factory/cli/src/tbhbdev/alpha/agent:runfiles",
+        ":push",
+        ":runfiles",
         "//factory/cli/src/tbhbdev/identity:records",
         "//factory/cli/src/tbhbdev/identity:storage",
         "//factory/cli/src/tbhbdev/pull_request:size_gate",
         "//factory/cli/src/tbhbdev/repo:location",
+    ],
+)
+
+cli_py_library(
+    name = "runfiles",
+    srcs = ["runfiles.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":model",
+        "//factory/cli/src/tbhbdev/agent/decisions:request",
+        "//factory/cli/src/tbhbdev/agent/decisions:runfiles_names",
     ],
 )
 
@@ -63,4 +91,118 @@ filegroup(
         exclude = ["BUILD.bazel"],
     ),
     visibility = ["//factory/cli:__pkg__"],
+)
+
+cli_py_library(
+    name = "settings",
+    srcs = ["settings.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":model",
+        "//factory/cli/src/tbhbdev:userconfig",
+        "//factory/cli/src/tbhbdev/agent/decisions:config",
+    ],
+)
+
+cli_py_library(
+    name = "signing_keys",
+    srcs = ["signing_keys.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        "//factory/cli/src/tbhbdev:github_tls",
+        "@cli_pip//httpx2",
+    ],
+)
+
+cli_py_library(
+    name = "credentials",
+    srcs = ["credentials.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":host_tools",
+        ":model",
+        ":runfiles",
+        "//factory/cli/src/tbhbdev:secrets",
+        "//factory/cli/src/tbhbdev/agent/decisions:auth",
+        "//factory/cli/src/tbhbdev/agent/decisions:config",
+        "//factory/cli/src/tbhbdev/agent/decisions:repo",
+        "//factory/cli/src/tbhbdev/alpha/agent:process_group",
+        "//factory/cli/src/tbhbdev/gh_app:api",
+        "//factory/cli/src/tbhbdev/gh_app:runtime",
+        "@cli_pip//pyyaml",
+    ],
+)
+
+cli_py_library(
+    name = "gh_refresh",
+    srcs = ["gh_refresh.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":credentials",
+        ":model",
+        "//factory/cli/src/tbhbdev/agent/decisions:repo",
+    ],
+)
+
+cli_py_library(
+    name = "push",
+    srcs = ["push.py"],
+    imports = ["../.."],
+    pyi_deps = ["//factory/cli/src/tbhbdev/agent/run_host:state"],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":host_tools",
+        ":model",
+        ":runfiles",
+    ],
+)
+
+cli_py_library(
+    name = "rescue",
+    srcs = ["rescue.py"],
+    imports = ["../.."],
+    pyi_deps = ["//factory/cli/src/tbhbdev/agent/run_host:state"],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":credentials",
+        ":host_tools",
+        ":model",
+        ":push",
+        "//factory/cli/src/tbhbdev/agent/decisions:repo",
+        "//factory/cli/src/tbhbdev/agent/run_host:draft_pr",
+        "//factory/cli/src/tbhbdev/gh_app:runtime",
+        "//factory/cli/src/tbhbdev/guard:pre_push_guard",
+        "//factory/cli/src/tbhbdev/guard:secret_scan",
+    ],
+)
+
+cli_py_library(
+    name = "review_post",
+    srcs = ["review_post.py"],
+    imports = ["../.."],
+    pyi_deps = ["//factory/cli/src/tbhbdev/agent/run_host:state"],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":credentials",
+        ":model",
+        ":runfiles",
+        "//factory/cli/src/tbhbdev:content_review",
+        "//factory/cli/src/tbhbdev:github_tls",
+        "//factory/cli/src/tbhbdev/agent/decisions:repo",
+        "//factory/cli/src/tbhbdev/agent/decisions:request",
+        "//factory/cli/src/tbhbdev/gh_app:api",
+        "//factory/cli/src/tbhbdev/identity:models",
+        "//factory/cli/src/tbhbdev/identity:records",
+        "//factory/cli/src/tbhbdev/identity:trailers",
+        "//factory/cli/src/tbhbdev/identity/commit:grammar",
+        "//factory/cli/src/tbhbdev/pull_request:frontmatter",
+        "//factory/cli/src/tbhbdev/pull_request:size_gate",
+        "//factory/cli/src/tbhbdev/review",
+        "//factory/cli/src/tbhbdev/review:review_doc",
+        "@cli_pip//httpx2",
+    ],
 )

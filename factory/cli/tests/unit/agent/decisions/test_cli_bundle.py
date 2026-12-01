@@ -7,7 +7,7 @@ import tarfile
 import pytest
 
 from tbhbdev.agent.decisions.cli_bundle import pack
-from tbhbdev.alpha.agent.model import Invalid
+from tbhbdev.agent.model import Invalid
 
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
 PACKAGE = {"tbhbdev/__init__.py": b"", "tbhbdev/cli.py": b"# CLI\n"}

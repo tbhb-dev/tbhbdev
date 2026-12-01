@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from tbhbdev import secrets
-from tbhbdev.alpha.agent import host_tools
+from tbhbdev.agent import host_tools
 from tbhbdev.gh_app import runtime as gh_app_runtime
 
 

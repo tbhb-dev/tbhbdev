@@ -26,9 +26,10 @@ from agent_host_example import (
 from fake_tool import PRIVATE_CONFIG, RULES_BEYOND_ONE
 from run_host_fixtures import preparation
 
+from tbhbdev.agent import push, rescue, runfiles
+from tbhbdev.agent.model import Profile
 from tbhbdev.agent.run_host import completion, dispatcher, draft_pr, harness, state
-from tbhbdev.alpha.agent import process_group, push, rescue, runfiles
-from tbhbdev.alpha.agent.model import Profile
+from tbhbdev.alpha.agent import process_group
 from tbhbdev.guard import pre_push_guard
 
 BRANCH = "agent/example"

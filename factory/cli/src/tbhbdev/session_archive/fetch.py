@@ -11,9 +11,9 @@ import stat
 import sys
 from pathlib import Path
 
+from tbhbdev.agent import runfiles
 from tbhbdev.agent.decisions import runfiles_names
-from tbhbdev.alpha.agent import runfiles
-from tbhbdev.alpha.agent.model import NAME
+from tbhbdev.agent.model import NAME
 from tbhbdev.session_archive import keep
 
 _ID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"

@@ -3,11 +3,11 @@
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from tbhbdev.alpha.agent.model import Invalid
+from tbhbdev.agent.model import Invalid
 
 if TYPE_CHECKING:
     from tbhbdev.agent.driver.decisions.metadata import Run
-    from tbhbdev.alpha.agent.model import Profile, Settings
+    from tbhbdev.agent.model import Profile, Settings
 
 
 MAX_LIVE_REVIEWS = 4

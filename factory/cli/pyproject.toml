@@ -81,10 +81,7 @@ layers = [
   "tbhbdev.version | tbhbdev.adr_decision | tbhbdev.issue_import",
   "tbhbdev.content_model",
 ]
-ignore_imports = [
-  "tbhbdev.secrets -> tbhbdev.alpha.agent.host_tools",
-  "tbhbdev.secrets -> tbhbdev.alpha.agent.model",
-]
+ignore_imports = []
 
 [[tool.importlinter.contracts]]
 id = "cli-decisions"
@@ -168,7 +165,7 @@ forbidden_modules = [
   "tbhbdev.identity.sessions",
   "tbhbdev.identity.storage",
   "tbhbdev.build_launch.brief",
-  "tbhbdev.alpha.agent.host_tools",
+  "tbhbdev.agent.host_tools",
 ]
 ignore_imports = []
 

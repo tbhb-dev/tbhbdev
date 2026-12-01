@@ -90,7 +90,7 @@ cli_py_test(
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev:secrets",
-        "//factory/cli/src/tbhbdev/alpha/agent:host_tools",
+        "//factory/cli/src/tbhbdev/agent:host_tools",
         "//factory/cli/src/tbhbdev/gh_app:runtime",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
@@ -104,7 +104,7 @@ cli_py_test(
     deps = [
         ":conftest",
         ":fakes",
-        "//factory/cli/src/tbhbdev/alpha/agent:host_tools",
+        "//factory/cli/src/tbhbdev/agent:host_tools",
         "//factory/cli/src/tbhbdev/gh_app:runtime",
         "//factory/cli/src/tbhbdev/gh_app:signing",
         "//factory/cli/tests:conftest",

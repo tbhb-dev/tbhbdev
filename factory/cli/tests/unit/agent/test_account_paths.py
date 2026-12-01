@@ -7,7 +7,7 @@ lazy from collections.abc import Callable
 
 import pytest
 
-from tbhbdev.alpha.agent import credentials
+from tbhbdev.agent import credentials
 
 
 @pytest.mark.parametrize("origin", ["Path.home", "expanduser", "HOME"])

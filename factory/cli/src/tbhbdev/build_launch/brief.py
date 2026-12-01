@@ -17,7 +17,7 @@ from tbhbdev.agent.driver.decisions.prompt import (
     prompt_launch_problems,
     skip_flags_described,
 )
-from tbhbdev.alpha.agent.model import Profile
+from tbhbdev.agent.model import Profile
 
 HOOK_RULE = (
     "Never run `prek install`, `pre-commit install`, `tbhbdev alpha install`, "

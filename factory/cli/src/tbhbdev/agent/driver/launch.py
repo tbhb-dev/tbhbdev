@@ -28,13 +28,13 @@ from tbhbdev.agent.driver.reviews import refuse_live_duplicate
 from tbhbdev.agent.launch import launcher
 from tbhbdev.agent.launch.decisions import launch as plan
 from tbhbdev.agent.launch.decisions.launcher import check as check_launcher
+from tbhbdev.agent.model import Invalid, Profile
 from tbhbdev.alpha.agent import cli_bundle, transport
-from tbhbdev.alpha.agent.model import Invalid, Profile
 
 if TYPE_CHECKING:
     import argparse
 
-    from tbhbdev.alpha.agent.model import Host, Settings
+    from tbhbdev.agent.model import Host, Settings
 
 
 def prepare(

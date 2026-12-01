@@ -7,9 +7,9 @@ import pytest
 from agent_driver_example import setup
 from driver_scenarios import CONFIG, PREPARE, ticking
 
+from tbhbdev.agent import settings as agent_settings
 from tbhbdev.agent.driver import launch as coordinator
 from tbhbdev.agent.driver import version_heal
-from tbhbdev.alpha.agent import settings as agent_settings
 
 if TYPE_CHECKING:
     import argparse
@@ -17,8 +17,8 @@ if TYPE_CHECKING:
 
     from agent_driver_example import Remote
 
+    from tbhbdev.agent import model
     from tbhbdev.agent.driver.decisions.metadata import Run
-    from tbhbdev.alpha.agent import model
 
 
 @pytest.fixture(autouse=True)

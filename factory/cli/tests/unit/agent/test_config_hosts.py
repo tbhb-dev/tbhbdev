@@ -6,9 +6,9 @@ from typing import cast
 import pytest
 from unit.agent.test_config import GOOD, GOOD_ACCOUNT, PATHS, Table, edited, refused
 
+from tbhbdev.agent import model
 from tbhbdev.agent.decisions import config
-from tbhbdev.alpha.agent import model
-from tbhbdev.alpha.agent.model import Invalid
+from tbhbdev.agent.model import Invalid
 
 
 def test_credentials_is_not_a_host_key() -> None:

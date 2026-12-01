@@ -1,6 +1,6 @@
 """The brief a harness receives, from literal text."""
 
-from tbhbdev.alpha.agent.model import Harness, Profile
+from tbhbdev.agent.model import Harness, Profile
 from tbhbdev.pull_request.body import UNFINISHED_MARK
 
 FINAL_ONLY = (

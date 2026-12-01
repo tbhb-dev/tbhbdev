@@ -126,8 +126,8 @@ cli_py_library(
         ":sizing",
         ":tools",
         "//factory/cli/src/tbhbdev:userconfig",
+        "//factory/cli/src/tbhbdev/agent:settings",
         "//factory/cli/src/tbhbdev/agent/decisions:host_names",
-        "//factory/cli/src/tbhbdev/alpha/agent:settings",
         "//factory/cli/src/tbhbdev/gh_app:shim",
         "//factory/cli/src/tbhbdev/identity:records",
         "//factory/cli/src/tbhbdev/install/git:hooks",
@@ -376,8 +376,8 @@ cli_py_library(
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        "//factory/cli/src/tbhbdev/alpha/agent:gh_refresh",
-        "//factory/cli/src/tbhbdev/alpha/agent:model",
+        "//factory/cli/src/tbhbdev/agent:gh_refresh",
+        "//factory/cli/src/tbhbdev/agent:model",
         "//factory/cli/src/tbhbdev/pinned_tools:resolve",
         "//factory/cli/src/tbhbdev/repo:location",
     ],
@@ -424,7 +424,7 @@ cli_py_library(
         ":tools",
         "//factory/cli/src/tbhbdev:issue_import",
         "//factory/cli/src/tbhbdev:userconfig",
-        "//factory/cli/src/tbhbdev/alpha/agent:settings",
+        "//factory/cli/src/tbhbdev/agent:settings",
         "//factory/cli/src/tbhbdev/content:issues",
         "//factory/cli/src/tbhbdev/identity:trailers",
         "//factory/cli/src/tbhbdev/identity:worker_identity",
@@ -453,7 +453,7 @@ cli_py_library(
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        "//factory/cli/src/tbhbdev/alpha/agent:runfiles",
+        "//factory/cli/src/tbhbdev/agent:runfiles",
         "//factory/cli/src/tbhbdev/repo:location",
     ],
 )

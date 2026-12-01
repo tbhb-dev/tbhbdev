@@ -11,14 +11,14 @@ from contextlib import ExitStack, contextmanager, suppress
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from tbhbdev.agent import credentials
 from tbhbdev.agent.decisions import repo
-from tbhbdev.alpha.agent import credentials
-from tbhbdev.alpha.agent.model import Invalid
+from tbhbdev.agent.model import Invalid
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
 
-    from tbhbdev.alpha.agent.model import Credentials, RunRequest
+    from tbhbdev.agent.model import Credentials, RunRequest
 
 SOCKET_NAME = "token.sock"
 OK = "ok\n"

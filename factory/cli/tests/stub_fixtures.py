@@ -15,7 +15,7 @@ from typing import cast
 import pytest
 
 from tbhbdev import secrets
-from tbhbdev.alpha.agent import host_tools
+from tbhbdev.agent import host_tools
 
 type Json = dict[str, object]
 

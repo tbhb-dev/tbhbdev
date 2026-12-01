@@ -13,6 +13,7 @@ from agent_host_example import (
     run_request,
 )
 
+from tbhbdev.agent.model import Invalid
 from tbhbdev.alpha.agent import (
     worktree_checkout,
     worktree_clone,
@@ -20,7 +21,6 @@ from tbhbdev.alpha.agent import (
     worktree_hooks,
     worktree_mirror,
 )
-from tbhbdev.alpha.agent.model import Invalid
 
 URL = "https://github.com/tbhb-dev/example-repo.git"
 

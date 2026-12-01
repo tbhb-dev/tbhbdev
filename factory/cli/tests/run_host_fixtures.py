@@ -12,23 +12,18 @@ lazy from collections.abc import Callable
 import pytest
 from agent_host_example import constant, make_run
 
+from tbhbdev.agent import credentials, host_tools, push, runfiles
 from tbhbdev.agent.bundle import home
+from tbhbdev.agent.model import (
+    Invalid,
+    RunPaths,
+)
 from tbhbdev.agent.run_host import auth as host_auth
 from tbhbdev.agent.run_host import bazel_cache as host_bazel_cache
 from tbhbdev.agent.run_host import bazel_shutdown as host_bazel_shutdown
 from tbhbdev.agent.run_host import harness as host_harness
 from tbhbdev.agent.run_host import state
-from tbhbdev.alpha.agent import (
-    credentials,
-    host_tools,
-    process_group,
-    push,
-    runfiles,
-)
-from tbhbdev.alpha.agent.model import (
-    Invalid,
-    RunPaths,
-)
+from tbhbdev.alpha.agent import process_group
 
 HOST_FIXTURES = pytest.mark.usefixtures("host_run")
 

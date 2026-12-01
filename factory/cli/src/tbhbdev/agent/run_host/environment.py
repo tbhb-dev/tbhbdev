@@ -5,7 +5,7 @@ from pathlib import PurePosixPath
 
 from tbhbdev.agent.bundle import home as bundle_home
 from tbhbdev.agent.bundle import stamp as bundle_stamp
-from tbhbdev.alpha.agent.model import (
+from tbhbdev.agent.model import (
     AgyPolicy,
     ClaudePolicy,
     CodexPolicy,

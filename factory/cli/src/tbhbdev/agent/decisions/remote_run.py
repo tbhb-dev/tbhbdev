@@ -13,7 +13,7 @@ from tbhbdev.agent.decisions.remote_shell import (
 )
 
 if TYPE_CHECKING:
-    from tbhbdev.alpha.agent.model import Host
+    from tbhbdev.agent.model import Host
 
 
 def session(name: str, command: str, sockets_dir: str) -> str:

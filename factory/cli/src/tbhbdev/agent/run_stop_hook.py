@@ -8,14 +8,14 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, NotRequired, TypedDict, cast
 
-from tbhbdev.alpha.agent import push, runfiles
+from tbhbdev.agent import push, runfiles
 from tbhbdev.identity.records import as_str, parse_line
 from tbhbdev.identity.storage import read_tail
 from tbhbdev.pull_request.size_gate import SIZE_REVIEW, size_verdict
 from tbhbdev.repo.location import git, read_hook_stdin
 
 if TYPE_CHECKING:
-    from tbhbdev.alpha.agent.model import RunRequest
+    from tbhbdev.agent.model import RunRequest
 
 ENV = "TBHBDEV_RUN_STOP"
 MAX_BLOCKS = 3

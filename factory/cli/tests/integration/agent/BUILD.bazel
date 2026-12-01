@@ -1,0 +1,33 @@
+load("//factory/cli/tests:pytest.bzl", "cli_py_test")
+
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+
+repo_files(visibility = ["//factory/cli:__subpackages__"])
+
+cli_py_test(
+    name = "test_rescue_io",
+    srcs = ["test_rescue_io.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/agent:model",
+        "//factory/cli/src/tbhbdev/agent:push",
+        "//factory/cli/src/tbhbdev/agent:rescue",
+        "//factory/cli/src/tbhbdev/agent:runfiles",
+        "//factory/cli/src/tbhbdev/agent/run_host:completion",
+        "//factory/cli/src/tbhbdev/agent/run_host:dispatcher",
+        "//factory/cli/src/tbhbdev/agent/run_host:draft_pr",
+        "//factory/cli/src/tbhbdev/agent/run_host:harness",
+        "//factory/cli/src/tbhbdev/agent/run_host:state",
+        "//factory/cli/src/tbhbdev/alpha/agent:process_group",
+        "//factory/cli/src/tbhbdev/guard:pre_push_guard",
+        "//factory/cli/tests:agent_host_example",
+        "//factory/cli/tests:conftest",
+        "//factory/cli/tests:fake_tool",
+        "//factory/cli/tests:run_host_fixtures",
+        "@cli_pip//httpx2",
+        "@cli_pip//pytest",
+    ],
+)
