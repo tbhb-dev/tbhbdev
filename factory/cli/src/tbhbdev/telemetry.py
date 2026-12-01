@@ -128,7 +128,11 @@ def attributes(**values: AttributeValue) -> None:
         import tbhb_telemetry  # noqa: PLC0415 -- exec-only optional instrumentation
 
         tbhb_telemetry.set_attributes(
-            **{k: v for k, v in values.items() if isinstance(v, str)}
+            **{
+                k: v
+                for k, v in values.items()
+                if isinstance(v, str) and k != "tbhb.agent.reason"
+            }
         )
         extra = {
             k: v
