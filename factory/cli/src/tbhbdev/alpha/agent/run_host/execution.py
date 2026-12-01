@@ -7,6 +7,7 @@ import time
 from contextlib import ExitStack
 from pathlib import Path
 
+from tbhbdev.agent.run_host import completion, environment
 from tbhbdev.alpha.agent import (
     admission,
     credentials,
@@ -18,8 +19,6 @@ from tbhbdev.alpha.agent import (
 )
 from tbhbdev.alpha.agent.model import Invalid, Profile
 from tbhbdev.alpha.agent.run_host import (
-    completion,
-    environment,
     harness,
     preflight,
     publication,
