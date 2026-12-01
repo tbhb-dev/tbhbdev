@@ -13,7 +13,7 @@
     "@tbhb-dev/components": "workspace:*"
   },
   "devDependencies": {
-    "vite": "8.3.8",
+    "vite": "8.4.0",
     "@types/react": "19.3.3"
   }
 }
