@@ -77,4 +77,4 @@ jobs:
           version: 2026.11.13
           cache_key: mise-ci-{{platform}}-{{version}}-{{file_hash}}
           cache_save: true
-          install_args: vale rumdl cspell node ruff
+          install_args: vale rumdl cspell node
