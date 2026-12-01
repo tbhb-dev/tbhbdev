@@ -221,6 +221,14 @@ func TestGrafanaWithoutRepository(t *testing.T) {
 		}
 	}
 
+	resolved := mustParse(t, `{"provider":"grafana","event":"alert.resolved","name":"Disk full"}`)
+	fields := filter.Extract("alert.resolved", []byte(alert))
+
+	if !resolved.Matches("grafana", "alert.resolved", "hosts/web-1", fields) {
+		t.Fatal("a resolved alert did not match its name")
+	}
+
+	expectCode(t, `{"provider":"example","event":"alert.firing","name":"Disk full"}`, "bad_subscription")
 	expectCode(t, `{"provider":"grafana","event":"alert.firing","action":["opened"]}`, "bad_subscription")
 	expectCode(t, `{"provider":"grafana","event":"push","name":"Disk full"}`, "bad_subscription")
 	expectCode(t, `{"provider":"github","event":"check_run","name":"CI"}`, "bad_subscription")
