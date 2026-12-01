@@ -144,3 +144,14 @@ def test_does_not_match_a_bundle_with_other_pins_or_files(
 
 def test_does_not_match_a_missing_bundle(tmp_path: Path) -> None:
     assert not cli_bundle.matches(tmp_path / "absent", "0" * 64)
+
+
+def test_does_not_match_a_bundle_with_an_unreadable_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "cli.py").write_bytes(b"")
+    monkeypatch.setattr(
+        cli_bundle.Path, "read_bytes", Mock(side_effect=PermissionError)
+    )
+
+    assert not cli_bundle.matches(tmp_path, "0" * 64)
