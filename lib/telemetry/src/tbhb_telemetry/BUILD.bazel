@@ -4,6 +4,8 @@
 load("@rules_python//python:defs.bzl", "py_library")
 load("@tbhb_rules//repo:defs.bzl", "repo_files")
 
+# gazelle:resolve py tbhb_semconv //lib/semconv:tbhb_semconv
+
 repo_files()
 
 py_library(
@@ -16,6 +18,7 @@ py_library(
     imports = [".."],
     visibility = ["//lib:consumers"],
     deps = [
+        "//lib/semconv:tbhb_semconv",
         "@cli_pip//opentelemetry_api",
         "@cli_pip//opentelemetry_exporter_otlp_proto_http",
         "@cli_pip//opentelemetry_sdk",

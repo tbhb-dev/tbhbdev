@@ -8,10 +8,10 @@ from agent_host_example import (
     host_settings,
 )
 
+from tbhbdev.agent.run_host import configuration as host_configuration
 from tbhbdev.alpha.agent.model import (
     Invalid,
 )
-from tbhbdev.alpha.agent.run_host import configuration as host_configuration
 
 
 @pytest.mark.parametrize(
