@@ -130,6 +130,24 @@ def find_installation(client: httpx2.Client, repo: str) -> int | None:
     return None
 
 
+def github_client(
+    bearer: str, *, transport: httpx2.BaseTransport | None = None
+) -> httpx2.Client:
+    """A GitHub API client that sends BEARER and ignores the proxy environment."""
+    return httpx2.Client(
+        base_url=API,
+        headers={
+            "Accept": "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2022-11-28",
+            "Authorization": f"Bearer {bearer}",
+        },
+        timeout=TIMEOUT,
+        transport=transport,
+        trust_env=False,
+        verify=github_tls.public_roots(),
+    )
+
+
 def exchange_token(  # noqa: PLR0913  # Optional installation cache seams.
     env: Env,
     repository: str,
@@ -139,20 +157,8 @@ def exchange_token(  # noqa: PLR0913  # Optional installation cache seams.
     known_installation: int | None = None,
     installation_found: Callable[[int], None] | None = None,
 ) -> Minted:
-    headers = {
-        "Accept": "application/vnd.github+json",
-        "X-GitHub-Api-Version": "2022-11-28",
-        "Authorization": f"Bearer {jwt}",
-    }
     try:
-        with httpx2.Client(
-            base_url=API,
-            headers=headers,
-            timeout=TIMEOUT,
-            transport=env.transport,
-            trust_env=False,
-            verify=github_tls.public_roots(),
-        ) as client:
+        with github_client(jwt, transport=env.transport) as client:
             ident = known_installation
             if ident is None:
                 ident = find_installation(client, repository)

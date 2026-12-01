@@ -6,6 +6,8 @@ Every write the merge verbs make goes through ``gh_write``, which resolves gh
 the same way for each verb and, when gh succeeds, appends one line to
 ``<user store>/merge-writes.jsonl``: when, which verb, which pull request and
 the reason, if the verb takes one.
+A bypass merge goes through ``bypass_row`` instead: it writes the audit row to
+``bypass-merges.jsonl`` and a ``bypass-merge`` line to that ledger.
 """
 
 import json
@@ -22,6 +24,7 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
 LEDGER = "merge-writes.jsonl"
+BYPASS_LEDGER = "bypass-merges.jsonl"
 
 
 def gh_write(
@@ -49,10 +52,27 @@ def gh_write(
     return done
 
 
-def record(entry: dict[str, object]) -> None:
+def record(entry: dict[str, object], name: str = LEDGER) -> None:
     """Append one entry to the private ledger."""
     store = user_store()
     with locked(store, "merge-writes.lock"):
-        fd = os.open(store / LEDGER, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+        fd = os.open(store / name, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
         with os.fdopen(fd, "a") as handle:
             handle.write(json.dumps(entry) + "\n")
+
+
+def bypass_row(row: dict[str, object]) -> None:
+    """Append one bypass audit row, and its ``bypass-merge`` entry in the ledger.
+
+    Raises:
+        OSError: A file can't be written; the caller decides what that stops.
+    """
+    at = datetime.now(UTC).isoformat(timespec="seconds")
+    record({"at": at, **row}, BYPASS_LEDGER)
+    record({
+        "at": at,
+        "verb": "bypass-merge",
+        "repo": row["repo"],
+        "pr": row["pr"],
+        "reason": row["result"],
+    })  # fmt: skip
