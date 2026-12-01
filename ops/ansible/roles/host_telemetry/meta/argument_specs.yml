@@ -53,20 +53,10 @@ argument_specs:
         type: str
         default: kcall
         description: The stream label of the recorder's records.
-      host_telemetry_run_log_dir:
-        type: str
-        default: /home/agent/.local/state/tbhbdev/agent-runs
-        description: >-
-          The directory of the agent run logs. Alloy sends every line of each <run>.log as
-          service tbhbdev-run-log, with the run name as structured metadata.
       host_telemetry_run_log_acl:
         type: bool
         default: false
         description: Grant Alloy access to agent run logs through POSIX ACLs.
-      host_telemetry_run_log_acl_home:
-        type: str
-        default: /home/agent
-        description: The agent home where the run log traversal ACL starts.
       host_telemetry_metrics_interval:
         type: str
         default: 30s
