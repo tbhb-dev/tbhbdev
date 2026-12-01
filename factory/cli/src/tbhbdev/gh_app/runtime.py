@@ -8,8 +8,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
 
 from tbhbdev import secrets
-lazy from tbhbdev.alpha.agent import host_tools
-lazy from tbhbdev.alpha.agent.model import Invalid
+lazy from tbhbdev.agent import host_tools
+lazy from tbhbdev.agent.model import Invalid
 
 if TYPE_CHECKING:
     from collections.abc import Callable

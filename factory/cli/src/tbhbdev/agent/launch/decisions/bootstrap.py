@@ -10,10 +10,10 @@ from tbhbdev.agent.decisions.remote_shell import (
     owned,
     socket_root,
 )
-from tbhbdev.alpha.agent.model import NAME, Invalid
+from tbhbdev.agent.model import NAME, Invalid
 
 if TYPE_CHECKING:
-    from tbhbdev.alpha.agent.model import Host, Profile
+    from tbhbdev.agent.model import Host, Profile
 
 _ENTRY_POINTS = r""""$cli/venv/bin/python" -I - "$cli" <<'PY'
 import shlex

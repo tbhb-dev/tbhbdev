@@ -20,7 +20,7 @@ from tbhbdev.agent.driver import launch as coordinator
 from tbhbdev.agent.driver import (
     metadata,
 )
-from tbhbdev.alpha.agent.model import Invalid
+from tbhbdev.agent.model import Invalid
 
 if TYPE_CHECKING:
     from pathlib import Path

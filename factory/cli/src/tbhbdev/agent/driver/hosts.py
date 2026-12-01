@@ -6,17 +6,18 @@ from contextlib import suppress
 from typing import TYPE_CHECKING
 
 from tbhbdev import telemetry
+from tbhbdev.agent import admission
 from tbhbdev.agent.decisions import limits, remote_host
 from tbhbdev.agent.driver import version_heal
 from tbhbdev.agent.driver.decisions.hosts import candidates, select_host
-from tbhbdev.alpha.agent import admission, transport
-from tbhbdev.alpha.agent.model import Invalid, Profile
+from tbhbdev.agent.model import Invalid, Profile
+from tbhbdev.alpha.agent import transport
 
 if TYPE_CHECKING:
     import argparse
 
     from tbhbdev.agent.driver.decisions.metadata import Run
-    from tbhbdev.alpha.agent.model import Host, Os, Settings
+    from tbhbdev.agent.model import Host, Os, Settings
 
 type Probe = tuple[limits.AdmissionReading | None, limits.Decision]
 type UsableEntry = tuple[float, Host, str, limits.AdmissionReading]

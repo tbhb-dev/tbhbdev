@@ -3,7 +3,7 @@
 import json
 import re
 
-from tbhbdev.alpha.agent.model import Harness
+from tbhbdev.agent.model import Harness
 
 NOT_REPORTED = "not reported"
 LOG_TAIL_BYTES = 8 * 1024

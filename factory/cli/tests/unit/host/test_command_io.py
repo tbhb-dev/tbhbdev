@@ -18,8 +18,8 @@ import pytest
 from fake_tool import write_fake
 
 from tbhbdev import userconfig
+from tbhbdev.agent.model import Host, Os
 from tbhbdev.alpha import command as alpha_command
-from tbhbdev.alpha.agent.model import Host, Os
 from tbhbdev.host import command as hc
 
 if TYPE_CHECKING:

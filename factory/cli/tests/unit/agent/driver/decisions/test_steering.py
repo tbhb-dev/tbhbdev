@@ -3,7 +3,7 @@
 import pytest
 
 from tbhbdev.agent.driver.decisions.steering import check_send
-from tbhbdev.alpha.agent.model import Harness, Invalid
+from tbhbdev.agent.model import Harness, Invalid
 
 
 @pytest.mark.parametrize(

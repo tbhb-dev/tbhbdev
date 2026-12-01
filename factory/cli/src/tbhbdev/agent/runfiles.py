@@ -13,13 +13,13 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from tbhbdev.agent.decisions import request, runfiles_names
-from tbhbdev.alpha.agent.model import NAME, Invalid
+from tbhbdev.agent.model import NAME, Invalid
 
 if TYPE_CHECKING:
     from collections.abc import Generator
     from typing import TextIO
 
-    from tbhbdev.alpha.agent.model import RunRequest
+    from tbhbdev.agent.model import RunRequest
 
 INDEX = "index.jsonl"
 INDEX_LOCK = "index.lock"

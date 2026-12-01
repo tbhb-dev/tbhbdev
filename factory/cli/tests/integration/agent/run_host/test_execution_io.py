@@ -34,6 +34,12 @@ from run_host_fixtures import (
 )
 
 from tbhbdev import secrets
+from tbhbdev.agent import runfiles
+from tbhbdev.agent.model import (
+    Harness,
+    Invalid,
+    Policy,
+)
 from tbhbdev.agent.run_host import auth as host_auth
 from tbhbdev.agent.run_host import dispatcher as host_dispatcher
 from tbhbdev.agent.run_host import environment as host_environment
@@ -48,16 +54,10 @@ from tbhbdev.alpha.agent import (
     push,
     render,
     rescue,
-    runfiles,
     shims,
     worktree_checkout,
     worktree_git,
     worktree_hooks,
-)
-from tbhbdev.alpha.agent.model import (
-    Harness,
-    Invalid,
-    Policy,
 )
 lazy from tbhbdev.agent.run_host import state
 

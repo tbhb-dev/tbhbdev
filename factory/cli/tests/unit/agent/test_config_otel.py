@@ -4,7 +4,7 @@ import pytest
 from unit.agent.test_config import GOOD, NON_BLANK, Table
 
 from tbhbdev.agent.decisions import config
-from tbhbdev.alpha.agent.model import Invalid
+from tbhbdev.agent.model import Invalid
 
 OTEL_SHAPE = "must be an http or https URL with no credentials, path, query or fragment"
 OTEL_UNLISTED = "host must be listed in [agent.sandbox] network_domains"

@@ -17,7 +17,8 @@ from tbhbdev.agent.driver import (
     metadata,
     startup,
 )
-from tbhbdev.alpha.agent import model, transport
+from tbhbdev.alpha.agent import transport
+lazy from tbhbdev.agent import model
 
 if TYPE_CHECKING:
     from agent_driver_example import Remote

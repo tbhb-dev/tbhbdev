@@ -8,8 +8,8 @@ import pytest
 from agent_example import settings
 from fake_tool import write_fake
 
-from tbhbdev.alpha.agent import host_tools
-from tbhbdev.alpha.agent.model import Invalid, Os
+from tbhbdev.agent import host_tools
+from tbhbdev.agent.model import Invalid, Os
 
 
 def report_versions(monkeypatch: pytest.MonkeyPatch, reports: dict[Path, str]) -> None:

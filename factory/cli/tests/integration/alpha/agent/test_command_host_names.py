@@ -8,7 +8,7 @@ from agent_cli_example import run_agent
 from agent_driver_example import execution_arguments, setup
 from agent_example import settings
 
-from tbhbdev.alpha.agent import settings as agent_settings
+from tbhbdev.agent import settings as agent_settings
 
 if TYPE_CHECKING:
     from pathlib import Path

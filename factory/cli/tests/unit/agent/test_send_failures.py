@@ -12,11 +12,12 @@ from agent_cli_example import run_agent
 from agent_driver_example import execution_arguments
 from agent_example import settings
 
+from tbhbdev.agent import host_tools
+from tbhbdev.agent import settings as agent_settings
 from tbhbdev.agent.driver import arguments
 from tbhbdev.agent.driver.launch import prepare
 from tbhbdev.agent.driver.metadata import save
-from tbhbdev.alpha.agent import app_server, host_tools, transport
-from tbhbdev.alpha.agent import settings as agent_settings
+from tbhbdev.alpha.agent import app_server, transport
 
 if TYPE_CHECKING:
     from pathlib import Path

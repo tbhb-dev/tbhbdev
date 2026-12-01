@@ -17,10 +17,10 @@ from unittest.mock import Mock
 import pytest
 from agent_host_example import constant
 
+from tbhbdev.agent import runfiles
 from tbhbdev.agent.decisions.run_state import Group
+from tbhbdev.agent.model import Invalid
 from tbhbdev.alpha.agent import process_group as groups
-from tbhbdev.alpha.agent import runfiles
-from tbhbdev.alpha.agent.model import Invalid
 
 if TYPE_CHECKING:
     from collections.abc import Callable
