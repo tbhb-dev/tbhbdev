@@ -144,3 +144,30 @@ cli_py_test(
         "@cli_pip//pytest",
     ],
 )
+
+cli_py_test(
+    name = "test_config",
+    srcs = ["test_config.py"],
+    extra_deps = ["//factory/cli/src/tbhbdev/analytics:__init__"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/analytics:model",
+        "//factory/cli/src/tbhbdev/analytics/decisions:config",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_contract",
+    srcs = ["test_contract.py"],
+    extra_deps = ["//factory/cli/src/tbhbdev/analytics:__init__"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/analytics:model",
+        "//factory/cli/src/tbhbdev/analytics/decisions:contract",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//hypothesis",
+        "@cli_pip//pytest",
+    ],
+)
