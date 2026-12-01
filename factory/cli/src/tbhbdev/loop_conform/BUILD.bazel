@@ -62,3 +62,11 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [":result"],
 )
+
+cli_py_library(
+    name = "checks_repo",
+    srcs = ["checks_repo.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [":result"],
+)
