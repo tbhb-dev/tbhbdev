@@ -14,10 +14,10 @@ from agent_example import LINUX, settings
 from tbhbdev import telemetry
 from tbhbdev.agent.decisions import limits
 from tbhbdev.agent.driver import metadata, startup, version_heal
+from tbhbdev.agent.launch import command, ship
+from tbhbdev.agent.launch.decisions import bootstrap
 from tbhbdev.alpha.agent import cli_bundle, transport
 from tbhbdev.alpha.agent import settings as agent_settings
-from tbhbdev.alpha.agent.launch import command, ship
-from tbhbdev.alpha.agent.launch.decisions import bootstrap
 from tbhbdev.alpha.agent.model import Invalid
 
 if TYPE_CHECKING:
