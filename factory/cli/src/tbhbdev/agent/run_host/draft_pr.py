@@ -28,13 +28,22 @@ if TYPE_CHECKING:
     from tbhbdev.alpha.agent.run_host.state import Run
 
 SAVE = "rescue: save failed run work"
+# The save subject is not a Conventional Commit header, so it never becomes a title.
+TITLE = "chore(rescue): save unfinished run work"
+# The types the merge check allows. A merge appends " (#NNNN)" under a 72 limit.
+HEADER = re.compile(
+    r"(?:build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test)"
+    r"(?:\([^()\s][^()]*\))?!?: \S.*"
+)
+MAX_TITLE = 64
 TIME_LIMIT = 124
 IO_SECONDS = 5
 
 
 def title(subjects: Sequence[str]) -> str:
-    """Use the earliest work commit, or the automatic save if it stands alone."""
-    return next((subject for subject in subjects if subject != SAVE), SAVE)[:100]
+    """Use the earliest work commit if the merge check accepts it, else TITLE."""
+    work = next((subject for subject in subjects if subject != SAVE), TITLE)
+    return work if HEADER.fullmatch(work) and len(work) <= MAX_TITLE else TITLE
 
 
 def body(rc: int, checks: Sequence[str], *, saved: bool) -> str:

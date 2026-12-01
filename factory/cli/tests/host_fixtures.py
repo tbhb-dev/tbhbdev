@@ -1,8 +1,7 @@
-"""Host launch fixtures shared by the run-host integration conftests."""
+"""Fixtures that fake credentials and launch processes for host-run tests."""
 
 import os
 from pathlib import Path
-lazy from collections.abc import Callable
 
 import pytest
 from agent_host_example import (
@@ -11,7 +10,7 @@ from agent_host_example import (
 )
 from run_host_fixtures import harness_without_push
 from runfile_fixtures import agent_suffix_case as agent_suffix_case  # noqa: PLC0414
-from test_alpha_agent_credentials import VALUES
+from unit.agent.test_agent_credentials import VALUES
 
 from tbhbdev import secrets
 from tbhbdev.agent.run_host import sweep_first
@@ -23,13 +22,6 @@ from tbhbdev.alpha.agent import (
     push,
     runfiles,
 )
-
-
-@pytest.fixture
-def empty_bazel_listing(monkeypatch: pytest.MonkeyPatch) -> Callable[[int], str]:
-    original = bazel_servers.listing
-    monkeypatch.setattr(bazel_servers, "listing", constant(""))
-    return original
 
 
 @pytest.fixture(params=["regular", "symlinked"])
@@ -100,11 +92,12 @@ def fake_secrets(
 
 
 @pytest.fixture
-def portable_run_protocol(
-    monkeypatch: pytest.MonkeyPatch, agent_suffix_case: None
+def host_run(
+    monkeypatch: pytest.MonkeyPatch, fake_secrets: None, agent_suffix_case: None
 ) -> None:
-    """Check protocol spelling even on a case-insensitive filesystem."""
-    del agent_suffix_case
+    """Isolate host commands and check portable run-file spelling."""
+    del fake_secrets, agent_suffix_case
+    monkeypatch.setattr(bazel_servers, "listing", constant(""))
     original_copy = runfiles.copy_final
 
     def copy(source: Path, destination: Path) -> None:
@@ -113,8 +106,4 @@ def portable_run_protocol(
         original_copy(source, destination)
 
     monkeypatch.setattr(runfiles, "copy_final", copy)
-
-
-@pytest.fixture
-def stub_push(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(push, "run", harness_without_push)

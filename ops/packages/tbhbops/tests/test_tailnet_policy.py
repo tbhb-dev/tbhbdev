@@ -3,8 +3,8 @@ import json
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
-
 from tbhbops.tailnet_policy import HEADER, check, standardize
+
 
 @pytest.mark.parametrize(
     ("hujson", "expected"),

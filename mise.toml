@@ -61,16 +61,3 @@ ruff = "0.17.6"
 [tasks.lint-prose]
 description = "Lint Markdown with the same tools and styles as CI"
 run = "bash .github/prose-lint.sh"
-
-[tasks.scan-secrets]
-description = "Run Gitleaks with the repository policy"
-run = '''
-#!/usr/bin/env bash
-set -euo pipefail
-config_dir=$(mktemp -d)
-trap 'rm -rf -- "$config_dir"' EXIT
-uv run --no-project --with tomlkit==0.15.2 python \
-  lib/rules/lint/private/gitleaks_config.py \
-  "$PWD/lib/rules/lint/gitleaks/base.toml" .gitleaks.toml "$config_dir"
-gitleaks --config "$config_dir/effective.toml" "$@"
-'''

@@ -11,9 +11,18 @@ SAVE = "rescue: save failed run work"
 
 
 def test_title() -> None:
-    assert draft_pr.title([SAVE, "first", "second"]) == "first"
-    assert draft_pr.title([SAVE]) == SAVE
-    assert draft_pr.title(["a" * 101]) == "a" * 100
+    assert draft_pr.title([SAVE, "fix(x): first", "second"]) == "fix(x): first"
+    assert draft_pr.title([SAVE]) == draft_pr.TITLE
+    assert draft_pr.title([SAVE, "first"]) == draft_pr.TITLE
+    assert draft_pr.title(["feat: " + "a" * 59]) == draft_pr.TITLE
+    assert draft_pr.title(["feat: " + "a" * 58]) == "feat: " + "a" * 58
+
+
+def test_title_is_a_merge_ready_header() -> None:
+    for subjects in ([SAVE], [SAVE, "first"], ["a" * 101], ["fix(x): ok", SAVE]):
+        title = draft_pr.title(subjects)
+        assert draft_pr.HEADER.fullmatch(title)
+        assert len(f"{title} (#9999)") <= 72
 
 
 def test_body() -> None:
