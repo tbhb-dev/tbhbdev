@@ -7,7 +7,7 @@ import tokenize
 from pathlib import Path
 
 from comparison import difference
-from metrics import Report, measure
+from metrics import Report, budget_failures, measure, median_test_reach
 
 
 def read_tree(root: Path) -> dict[str, str]:
@@ -26,13 +26,24 @@ def snapshot(root: Path) -> Report:
     return measure(read_tree(root / "src"), read_tree(root / "tests"))
 
 
-def main() -> None:
-    base, head = (snapshot(Path(path)) for path in sys.argv[1:])
+def check(budget: Path, root: Path) -> int:
+    report = snapshot(root)
+    failures = budget_failures(report, json.loads(budget.read_text(encoding="utf-8")))
+    sys.stderr.writelines(f"{failure}\n" for failure in failures)
+    return bool(failures)
+
+
+def main(argv: list[str]) -> int:
+    if argv[:1] == ["--check"]:
+        return check(Path(argv[1]), Path(argv[2]))
+    base, head = (snapshot(Path(path)) for path in argv)
     for name, report in (("base", base), ("head", head)):
         data = json.dumps(report, indent=2, sort_keys=True)
         Path(f"{name}.json").write_text(data + "\n", encoding="utf-8")
     sys.stdout.write(difference(base, head))
+    sys.stdout.write(f"\nMedian test reach: {median_test_reach(head):g}\n")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main(sys.argv[1:]))

@@ -5,9 +5,10 @@
 import ast
 import io
 import re
+import statistics
 import tokenize
 from collections import Counter
-from typing import TYPE_CHECKING, TypedDict
+from typing import TYPE_CHECKING, Any, TypedDict
 
 import graph
 
@@ -67,6 +68,25 @@ MAPPINGS = {"dict", "builtins.dict", "typing.Dict"} | {
 class Report(TypedDict):
     totals: dict[str, int]
     modules: dict[str, graph.ModuleMetrics]
+
+
+def median_test_reach(report: Report) -> float:
+    reach = [int(metrics["test_files"]) for metrics in report["modules"].values()]
+    return statistics.median(reach) if reach else 0
+
+
+def budget_failures(report: Report, budget: dict[str, Any]) -> list[str]:
+    failures = []
+    median = median_test_reach(report)
+    if "median" in budget and median > budget["median"]:
+        ceiling = budget["median"]
+        failures.append(f"median test reach {median:g} is over budget {ceiling}")
+    for name, ceiling in sorted(budget.get("modules", {}).items()):
+        if name not in report["modules"]:
+            failures.append(f"{name} has a test reach budget but is not a module")
+        elif (reach := report["modules"][name]["test_files"]) > ceiling:
+            failures.append(f"{name} test reach {reach} is over budget {ceiling}")
+    return failures
 
 
 def assigned_names(node: ast.Assign | ast.AnnAssign) -> set[str]:

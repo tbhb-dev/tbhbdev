@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_python//python:defs.bzl", "py_binary")
 load("@rules_python_gazelle_plugin//manifest:defs.bzl", "gazelle_python_manifest")
 load("@rules_python_gazelle_plugin//modules_mapping:def.bzl", "modules_mapping")
@@ -223,6 +224,51 @@ tree_check_test(
     ],
     path_tools = [":import_linter_test.tool"],
     tool = ":lint_guards_test_tool",
+)
+
+# Test reach: how many test files depend, directly or through other modules,
+# on one source module. The budget records the median over all modules and the
+# ten highest counts (the tenth is tied, so eleven are named) at origin/main
+# c3ee3843, where the median is 32 of 423 test files. A ceiling may only go
+# down; raising one needs a design reason, not a convenience.
+write_file(
+    name = "test_reach_budget",
+    out = "test_reach_budget.json",
+    content = [
+        json.encode({
+            "median": 32,
+            "modules": {
+                "tbhbdev.__init__": 407,
+                "tbhbdev.agent.__init__": 225,
+                "tbhbdev.agent.decisions.__init__": 184,
+                "tbhbdev.agent.model": 217,
+                "tbhbdev.guard.__init__": 190,
+                "tbhbdev.identity.__init__": 254,
+                "tbhbdev.identity.models": 205,
+                "tbhbdev.identity.records": 237,
+                "tbhbdev.identity.trailers": 187,
+                "tbhbdev.pinned_tools.__init__": 180,
+                "tbhbdev.pinned_tools.resolve": 180,
+            },
+        }),
+        "",
+    ],
+)
+
+tree_check_test(
+    name = "test_reach_budget_test",
+    srcs = [
+        ":source_files",
+        ":test_reach_budget",
+        "//factory/cli/tests:package_files",
+    ],
+    strip_prefix = "factory/cli",
+    tool = "@tbhb_rules//lint/private/design_report",
+    tool_args = [
+        "--check",
+        "test_reach_budget.json",
+        ".",
+    ],
 )
 
 vulture_test(
