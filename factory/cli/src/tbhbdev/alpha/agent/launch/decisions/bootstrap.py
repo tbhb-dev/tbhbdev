@@ -41,6 +41,32 @@ def _cli_path(name: str) -> str:
     return f"$d/{name}.cli"
 
 
+def _check_digest(sha256: str) -> str:
+    return f"""if command -v sha256sum >/dev/null 2>&1; then
+    digest=$(sha256sum < "$archive")
+else
+    digest=$(shasum -a 256 < "$archive")
+fi
+test "${{digest%% *}}" = {shlex.quote(sha256)} || exit 65
+"""
+
+
+def verify(cli: str, sha256: str) -> str:
+    """Verify the retained archive and restore its library before launch."""
+    return (
+        f"""set -e
+cli="{cli}"
+archive="$cli/bundle.tar"
+test ! -L "$archive" && test -f "$archive" || exit 65
+"""
+        + _check_digest(sha256)
+        + """rm -rf "$cli/lib"
+mkdir "$cli/lib"
+tar -xf "$archive" -C "$cli/lib"
+"""
+    )
+
+
 def receive(name: str, sockets_dir: str, sha256: str, python: str) -> str:
     cli = _cli_path(name)
     return (
@@ -61,18 +87,14 @@ set -e
 tar -xf - -C "$d"
 archive="{cli}.tar"
 safe_file "$archive"
-if command -v sha256sum >/dev/null 2>&1; then
-    digest=$(sha256sum < "$archive")
-else
-    digest=$(shasum -a 256 < "$archive")
-fi
-test "${{digest%% *}}" = {shlex.quote(sha256)} || exit 65
-cli="{cli}"
+"""
+        + _check_digest(sha256)
+        + f"""cli="{cli}"
 mkdir "$cli"
 trap 'rm -rf "$cli"' EXIT
+mv "$archive" "$cli/bundle.tar"
 mkdir "$cli/lib" "$cli/bin"
-tar -xf "$archive" -C "$cli/lib"
-rm -f "$archive"
+tar -xf "$cli/bundle.tar" -C "$cli/lib"
 uv venv --python {shlex.quote(python)} "$cli/venv"
 uv pip install --python "$cli/venv/bin/python" -r "$cli/lib/requirements.txt"
 """
@@ -110,12 +132,14 @@ def start(
         "-c",
         owned(name)
         + socket_root(sockets_dir)
+        + verify(cli, sha256)
         + f'tmux -S "$s/agents" -f /dev/null new-session -d -s ag-{name} '
         + f'"{cli}/bin/tbhbdev" {command}',
     )
 
 
-def check_slot(name: str, host: Host, profile: Profile) -> str:
+def check_slot(name: str, host: Host, profile: Profile, sha256: str) -> str:
+    cli = _cli_path(name)
     arguments = shlex.join(
         (host.name, profile, str(host.max_concurrent_runs), "--", *host.accounts)
     )
@@ -123,7 +147,8 @@ def check_slot(name: str, host: Host, profile: Profile) -> str:
         "# tbhbdev-check-slot\n"
         + PREFIX
         + ROOT
-        + f'exec "{_cli_path(name)}/bin/tbhbdev" alpha agent check-slot {arguments}\n'
+        + verify(cli, sha256)
+        + f'exec "{cli}/bin/tbhbdev" alpha agent check-slot {arguments}\n'
     )
 
 

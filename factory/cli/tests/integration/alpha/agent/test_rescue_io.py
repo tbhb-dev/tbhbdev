@@ -2,7 +2,11 @@
 
 import json
 import os
+import signal
 import subprocess
+import threading
+import time
+from contextlib import ExitStack
 from dataclasses import replace
 from functools import partial
 from unittest.mock import Mock
@@ -22,9 +26,10 @@ from agent_host_example import (
 from fake_tool import PRIVATE_CONFIG, RULES_BEYOND_ONE
 from run_host_fixtures import preparation
 
-from tbhbdev.alpha.agent import rescue, runfiles
+from tbhbdev.agent.run_host import completion, dispatcher, draft_pr, harness
+from tbhbdev.alpha.agent import process_group, push, rescue, runfiles
 from tbhbdev.alpha.agent.model import Profile
-from tbhbdev.alpha.agent.run_host import completion, draft_pr, state
+from tbhbdev.alpha.agent.run_host import state
 from tbhbdev.guard import pre_push_guard
 
 BRANCH = "agent/example"
@@ -36,6 +41,7 @@ UNAVAILABLE = "kept local: secret scan unavailable"
 PULLS = f"https://api.github.com/repos/{REPO}/pulls"
 SAVE_FAILURE = "kept local: could not save the run checkout"
 PUBLISH_FAILURE = "kept local: could not publish the run branch"
+STOP_WAIT = 30.0
 
 
 @pytest.fixture(autouse=True)
@@ -478,7 +484,8 @@ def test_fault_draft(
     else:
         assert str(requests[1].url) == PULLS
         payload = json.loads(requests[1].content)
-        assert (payload["title"], payload["head"]) == (subject, BRANCH)
+        title = draft_pr.title([subject])
+        assert (payload["title"], payload["head"]) == (title, BRANCH)
         assert payload["draft"] is True
         assert run.files.path("pr").read_text().strip() == "31"
         assert "draft pull request: opened 31" in log
@@ -489,7 +496,7 @@ def test_fault_draft(
 def prepare_fault_draft_checkout(
     workspace: Path, change: str, monkeypatch: pytest.MonkeyPatch
 ) -> tuple[str, str]:
-    subject = "host-x" if change == "title finding" else "build work"
+    subject = "fix: host-x" if change == "title finding" else "build work"
     if change == "large":
         (workspace / "large.py").write_text("n = 1\n" * 401)
     (workspace / "work.txt").write_text("work\n")
@@ -753,3 +760,92 @@ def test_run_end_advances_earlier_published_start_ref(
         f"{first}:{START_REF}",
         f"{tip}:{START_REF}",
     ]
+
+
+def stop_when_committed(
+    run: state.Run, committed: Path, target: str, failures: list[str]
+) -> None:
+    """Stop the run once it has committed and recorded its group, or note why not."""
+    deadline = time.monotonic() + STOP_WAIT
+    try:
+        while not committed.exists():
+            if time.monotonic() > deadline:
+                failures.append("the harness never reported its commit")
+                return
+            time.sleep(0.05)
+        while True:
+            try:
+                group = process_group.read_record(run.files)
+                break
+            except FileNotFoundError, process_group.Invalid:
+                if time.monotonic() > deadline:
+                    failures.append("the run group record never became readable")
+                    return
+                time.sleep(0.05)
+        if target == "host":
+            os.kill(os.getpid(), signal.SIGTERM)
+        else:
+            process_group.kill_recorded(run.files, group)
+    except (OSError, process_group.Invalid, subprocess.SubprocessError) as exc:
+        failures.append(f"the stopper raised {exc!r}")
+
+
+@pytest.mark.parametrize("change", [""])
+@pytest.mark.parametrize(
+    ("trap", "target"),
+    [("", "group"), ("trap '' TERM; ", "group"), ("", "host")],
+)
+def test_stopped_run_publishes_commit(
+    checkout: tuple[Path, str, Mock],
+    monkeypatch: pytest.MonkeyPatch,
+    pulls: Mock,
+    trap: str,
+    target: str,
+) -> None:
+    workspace, base, _ = checkout
+    origin = workspace.parent / "origin"
+    committed = workspace.parent / "committed"
+    run, ready = launched_run(workspace, base)
+    run.files.write("prompt", "example\n")
+    script = (
+        f"{trap}echo work > work.txt && git add work.txt && "
+        "git -c user.name=agent -c user.email=agent@example.invalid "
+        f"commit -q --no-gpg-sign -m 'build work' && touch {committed} && sleep 60"
+    )
+    value = Mock(env={}, detail=None)
+    monkeypatch.setattr(
+        harness.preflight, "resolve_harness", constant((value, "/bin/sh"))
+    )
+    monkeypatch.setattr(harness, "harness_command", constant(("/bin/sh", "-c", script)))
+    pulls.configure_mock(side_effect=replies(""))
+
+    failures: list[str] = []
+
+    handlers = {number: signal.getsignal(number) for number in process_group.INTERRUPTS}
+    stopper = threading.Thread(
+        target=stop_when_committed, args=(run, committed, target, failures)
+    )
+    stopper.start()
+    ended = 1
+    try:
+        with ExitStack() as stack, process_group.defer_signals():
+            signal.signal(signal.SIGTERM, dispatcher.interrupt)
+            try:
+                ended = push.run(run, ready, stack, harness.run_harness)
+            except state.RunInterruptedError:
+                ended = 143
+        stopper.join()
+    finally:
+        # Cleanup reinstalls the dispatcher's ignores; put pytest's handlers back last.
+        for number, handler in handlers.items():
+            signal.signal(number, handler)
+    assert failures == []
+    assert {
+        number: signal.getsignal(number) for number in process_group.INTERRUPTS
+    } == handlers
+    tip = git(workspace, "rev-parse", REF)
+
+    assert completion.finish(run, ready, None, ended) == ended
+
+    assert ended == (137 if trap else 143)
+    assert git(origin, "rev-parse", REF) == tip

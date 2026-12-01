@@ -9,6 +9,7 @@ import pytest
 
 import tbhbdev
 from tbhbdev import version
+from tbhbdev.agent.decisions.cli_bundle import pack
 from tbhbdev.alpha.agent import runfiles
 from tbhbdev.alpha.agent.bundle import run
 
@@ -41,7 +42,7 @@ def build_path(name: str = "example") -> Path:
 
 
 @pytest.fixture
-def started(
+def dispatched(
     monkeypatch: pytest.MonkeyPatch,
 ) -> list[tuple[argparse.Namespace, bool]]:
     """Run the real dispatcher checks, stopping before harness execution."""
@@ -62,6 +63,20 @@ def started(
     monkeypatch.setattr(run.dispatcher.execution, "execute", execute)
     monkeypatch.setattr(metadata, "distribution", installed)
     return calls
+
+
+@pytest.fixture
+def started(
+    dispatched: list[tuple[argparse.Namespace, bool]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> list[tuple[argparse.Namespace, bool]]:
+    """As `dispatched`, for a bundle that matches whatever digest it is given."""
+
+    def matches(_lib: Path, _sha256: str) -> bool:
+        return True
+
+    monkeypatch.setattr(run.cli_bundle, "matches", matches)
+    return dispatched
 
 
 def test_records_the_build_before_execution(
@@ -217,3 +232,26 @@ def test_a_bad_name_is_refused(
 
     assert f"{PROG}: run name" in capsys.readouterr().err
     assert started == []
+
+
+def test_a_bundle_that_differs_from_its_digest_starts_nothing(
+    dispatched: list[tuple[argparse.Namespace, bool]],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    source = tmp_path / "tbhbdev" / "cli.py"
+    source.parent.mkdir()
+    source.write_bytes(b"# CLI\n")
+    _, digest = pack(
+        {"tbhbdev/cli.py": b"# CLI\n"}, {}, identity=COMMIT, distributions={}
+    )
+    monkeypatch.setattr(run.cli_bundle, "PACKAGE", source.parent)
+    (tmp_path / "requirements.txt").write_bytes(b"")
+    source.write_bytes(b"# edited\n")
+
+    assert run.main(["example", "--cli-sha256", digest], PROG) == 1
+
+    assert "does not match --cli-sha256" in capsys.readouterr().err
+    assert not build_path().exists()
+    assert dispatched == []

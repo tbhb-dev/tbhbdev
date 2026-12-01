@@ -198,8 +198,14 @@ def _stage(host: str, directory: str, compose_text: str, run: Run, out: TextIO) 
 
 
 def _secrets(
-    host: str, directory: str, compose_text: str, run: Run, out: TextIO,
-    account: str, vault: str, item: str,
+    host: str,
+    directory: str,
+    compose_text: str,
+    run: Run,
+    out: TextIO,
+    account: str,
+    vault: str,
+    item: str,
 ) -> None:
     image = ts_image(compose_text)
     get = ["op", "--account", account, "document", "get", item, "--vault", vault]
@@ -281,7 +287,11 @@ def main(
         out.write(f"{args.step} changes {host}; pass --confirm {args.step}\n")
         return 2
     if args.step == "secrets":
-        keys = ("OP_CONNECT_DEPLOY_ACCOUNT", "OP_CONNECT_DEPLOY_VAULT", "OP_CONNECT_DEPLOY_ITEM")
+        keys = (
+            "OP_CONNECT_DEPLOY_ACCOUNT",
+            "OP_CONNECT_DEPLOY_VAULT",
+            "OP_CONNECT_DEPLOY_ITEM",
+        )
         account, vault, item = (env.get(key, "") for key in keys)
         if not all((account, vault, item)):
             out.write(f"set {', '.join(keys)} to the credentials source\n")

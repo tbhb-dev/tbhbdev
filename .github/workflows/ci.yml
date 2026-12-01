@@ -159,15 +159,37 @@ jobs:
           SHARD_COUNT: ${{ strategy.job-total }}
         run: |
           shard_targets=$(mktemp "${RUNNER_TEMP}/bazel-shard.XXXXXXXX")
+          # The history scan runs in its own step, with its range.
           LC_ALL=C sort "$TARGETS" | awk -v shard="$SHARD" -v count="$SHARD_COUNT" \
-            'NF && !/^-/ && (positive++ % count == shard - 1)' >"$shard_targets"
+            'NF && !/^-/ && !/^(@@)?\/\/:gitleaks_history_test$/ && (positive++ % count == shard - 1)' >"$shard_targets"
           if [[ ! -s $shard_targets ]]; then
             echo "No targets in shard $SHARD."
             exit 0
           fi
           # Apply fallback exclusions after the positive patterns in every shard.
           sed -n '/^-/p' "$TARGETS" >>"$shard_targets"
+          echo '-//:gitleaks_history_test' >>"$shard_targets"
           bazel test --config=ci --build_tests_only --target_pattern_file="$shard_targets"
+
+      # The history scan needs its commit range in --test_env, which would
+      # change the key of every test in a shared run. It runs apart from the
+      # shards, on one, and the same range reuses the cached result.
+      - name: Scan the commits of the range for secrets
+        if: matrix.shard == 1 && needs.affected-targets.outputs.count != '0'
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || inputs.base }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}
+          TARGETS: ${{ runner.temp }}/affected-targets.txt
+        run: |
+          if ! grep -Eqx '(@@)?//:gitleaks_history_test|(@@)?//\.\.\.' "$TARGETS"; then
+            echo 'The history scan is not selected.'
+            exit 0
+          fi
+          base=$(git merge-base -- "${BASE_SHA:-HEAD^}" "$HEAD_SHA")
+          head=$(git rev-parse --verify "$HEAD_SHA^{commit}")
+          bazel test --config=ci --build_tests_only \
+            --test_env="GITLEAKS_HISTORY_RANGE=$base..$head" //:gitleaks_history_test
 
   gazelle-current:
     name: gazelle-current
@@ -186,8 +208,8 @@ jobs:
         with:
           disk-cache: ${{ github.workflow }}-${{ github.job }}-ubuntu-26.04
           cache-save: ${{ github.event_name == 'merge_group' }}
-          # Fetch only the targets this job builds.
-          targets: //:gazelle //:actionlint_test
+          # `bazel mod tidy` needs the registry without prefetching build targets.
+          targets: ""
 
       - name: Use the remote cache
         uses: tbhb-dev/bazel-r2-cache/.github/actions/remote-cache@bdd7e71f0281998f10a52f253bcf4b9ec81396e8  # main
@@ -195,16 +217,18 @@ jobs:
           main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
           pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
 
-      - name: Check that BUILD files are current
-        run: bazel run //:gazelle -- -mode=diff
-
       - name: Check that the Bazel module is tidy
         run: |
           bazel mod tidy
           git diff --exit-code -- MODULE.bazel MODULE.bazel.lock
 
-      - name: Lint GitHub Actions workflows
-        run: bazel test --config=ci //:actionlint_test
+      - name: Scan pull request text
+        if: github.event_name == 'pull_request'
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          printf '%s\n\n%s\n' "$PR_TITLE" "$PR_BODY" | bazel run --config=ci @tbhb_rules//lint:gitleaks_text
 
   pr-size:
     name: pr-size

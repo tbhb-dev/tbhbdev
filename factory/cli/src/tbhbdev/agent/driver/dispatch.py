@@ -12,9 +12,9 @@ from tbhbdev.agent.driver.inspection import export_patch, inspect
 from tbhbdev.agent.driver.launch import execute
 from tbhbdev.agent.driver.metadata import not_owner
 from tbhbdev.agent.driver.steering import send
+from tbhbdev.agent.run_host.publication import REVIEW_RESERVE, SLOT_FULL
 from tbhbdev.alpha.agent import runfiles, transport
 from tbhbdev.alpha.agent.model import Invalid
-from tbhbdev.alpha.agent.run_host.publication import REVIEW_RESERVE, SLOT_FULL
 
 if TYPE_CHECKING:
     import argparse

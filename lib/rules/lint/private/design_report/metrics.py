@@ -9,7 +9,7 @@ import tokenize
 from collections import Counter
 from typing import TYPE_CHECKING, TypedDict
 
-from . import graph
+import graph
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -26,12 +26,22 @@ CALLS = {
 }
 ENVIRONMENT = re.compile(r"os\.(environb?|getenvb?|(?:put|unset)env)$")
 PATCHES = {
-    "monkeypatch.setattr", "unittest.mock.patch", "unittest.mock.patch.object", "patch",
+    "monkeypatch.setattr",
+    "unittest.mock.patch",
+    "unittest.mock.patch.object",
+    "patch",
 }
 SOURCE_METRICS = (
-    "Any", "noqa bare", "environment_accesses", "subprocess_calls", "socket_calls",
-    "except_Exception", "dict_str_object_annotations", "modules_over_300_lines",
-    "initializers_with_statements", "test_patches_of_own_modules",
+    "Any",
+    "noqa bare",
+    "environment_accesses",
+    "subprocess_calls",
+    "socket_calls",
+    "except_Exception",
+    "dict_str_object_annotations",
+    "modules_over_300_lines",
+    "initializers_with_statements",
+    "test_patches_of_own_modules",
 )
 TEST_EFFECTS = {
     "subprocess": r"subprocess\..*",
@@ -62,7 +72,9 @@ class Report(TypedDict):
 def assigned_names(node: ast.Assign | ast.AnnAssign) -> set[str]:
     targets = node.targets if isinstance(node, ast.Assign) else [node.target]
     return {
-        item.id for target in targets for item in ast.walk(target)
+        item.id
+        for target in targets
+        for item in ast.walk(target)
         if isinstance(item, ast.Name) and isinstance(item.ctx, ast.Store)
     }
 
@@ -93,8 +105,10 @@ def annotation_roots(node: ast.AST, names: dict[str, str]) -> Iterator[ast.AST]:
             yield value
     if isinstance(node, ast.TypeAlias):
         yield node.value
-    if isinstance(node, ast.AnnAssign) and node.value is not None and (
-        graph.qualified(node.annotation, names) in TYPE_ALIASES
+    if (
+        isinstance(node, ast.AnnAssign)
+        and node.value is not None
+        and (graph.qualified(node.annotation, names) in TYPE_ALIASES)
     ):
         yield node.value
 

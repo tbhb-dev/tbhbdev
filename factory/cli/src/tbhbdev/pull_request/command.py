@@ -38,6 +38,7 @@ from tbhbdev.pull_request.ready import ready
 from tbhbdev.pull_request.rebase import rebase
 from tbhbdev.pull_request.repository import repo_visibility
 from tbhbdev.pull_request.rerun import rerun, rerun_stuck
+from tbhbdev.pull_request.retitle import retitle
 from tbhbdev.pull_request.tools import (
     COG,
     GH,
@@ -141,6 +142,8 @@ def main(
     }
     if args.command == "triage":
         by_pr["triage"] = partial(triage_pr, reruns=args.reruns)
+    if args.command == "retitle":
+        by_pr["retitle"] = partial(retitle, title=args.title)
     if args.command in by_pr:
         return by_pr[args.command](args.pr)
     try:
