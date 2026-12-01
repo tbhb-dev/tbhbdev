@@ -527,8 +527,15 @@ def test_the_refusal_names_the_host_and_the_heal_cause(
         hosts.select_exec_host(config, args, 1e9)
 
 
-def _ranked(monkeypatch: pytest.MonkeyPatch, slots: dict[str, str | None]) -> list[str]:
-    """Rank hosts loaded 1, 2, ... in the order of SLOTS; None times out."""
+def _ranked(
+    monkeypatch: pytest.MonkeyPatch,
+    slots: dict[str, str | None],
+    cores: dict[str, tuple[int, int]] | None = None,
+) -> list[str]:
+    """Rank hosts loaded 1, 2, ... in the order of SLOTS; None times out.
+
+    CORES maps a host to its `(load, cpus)` instead of 4 CPUs at that rank.
+    """
     pool = tuple(
         dataclasses.replace(LINUX, name=name, auto_select=True) for name in slots
     )
@@ -543,7 +550,8 @@ def _ranked(monkeypatch: pytest.MonkeyPatch, slots: dict[str, str | None]) -> li
         if script.endswith("--version"):
             return f"tbhbdev 0 ({head})"
         if "# tbhbdev-limits" in script:
-            return f"{1 + list(slots).index(t.name)} 4 12582912 6291456 0 0 - -"
+            load, cpus = (cores or {}).get(t.name, (1 + list(slots).index(t.name), 4))
+            return f"{load} {cpus} 12582912 6291456 0 0 - -"
         if (slot := slots[t.name]) is None:
             message = "slot check timed out"
             raise transport.TransportError(message)
@@ -567,6 +575,12 @@ def test_hosts_whose_slot_checks_all_time_out_rank_by_load(
 ) -> None:
     slots: dict[str, str | None] = {"host-b": None, "host-a": None, "host-c": None}
     assert _ranked(monkeypatch, slots) == ["host-b", "host-a", "host-c"]
+
+
+def test_hosts_rank_by_load_per_core(monkeypatch: pytest.MonkeyPatch) -> None:
+    slots: dict[str, str | None] = {"host-small": "", "host-large": ""}
+    cores = {"host-small": (6, 8), "host-large": (10, 32)}
+    assert _ranked(monkeypatch, slots, cores) == ["host-large", "host-small"]
 
 
 def test_a_host_answering_full_is_absent_from_the_ranking(

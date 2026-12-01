@@ -370,6 +370,28 @@ gitleaks_history_scenario_test(
     subject_args = ["--log-opts=HEAD"],
 )
 
+# A staged scan reads the index, so it scans no commits and still passes.
+gitleaks_history_scenario_test(
+    name = "history_staged_clean_test",
+    scenario = "staged_clean",
+    subject = ":history_subject",
+    subject_args = [
+        "--pre-commit",
+        "--staged",
+    ],
+)
+
+gitleaks_history_scenario_test(
+    name = "proof_history_staged_secret",
+    scenario = "staged_secret",
+    subject = ":history_subject",
+    subject_args = [
+        "--pre-commit",
+        "--staged",
+    ],
+    tags = PROOF_TAGS,
+)
+
 [
     gitleaks_history_scenario_test(
         name = "proof_history_" + scenario,
@@ -522,6 +544,7 @@ PROOF_REASONS = {
     "proof_history_other_branch": "leaks found: [1-9]",
     "proof_history_range_base_secret_full": "leaks found: [1-9]",
     "proof_history_secret": "leaks found: [1-9]",
+    "proof_history_staged_secret": "leaks found: [1-9]",
     "proof_history_zero_range_added": "gitleaks_history: FAIL: gitleaks scanned 0 commits of a history with .*content, which proves nothing",
     "proof_history_zero_range_binary": "gitleaks_history: FAIL: gitleaks scanned 0 commits of a history with .*content, which proves nothing",
     "proof_history_zero_range_corrupt": "gitleaks_history: FAIL: git cannot read the history",

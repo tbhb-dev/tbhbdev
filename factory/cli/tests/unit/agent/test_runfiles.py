@@ -12,11 +12,12 @@ from typing import TYPE_CHECKING
 
 import pytest
 from agent_host_example import bounded_file_reads
-from test_alpha_agent_request import BUILD
+from unit.agent.test_request import BUILD
 
 from tbhbdev.alpha.agent import runfiles
 from tbhbdev.alpha.agent.decisions import request
 from tbhbdev.alpha.agent.model import Invalid
+from tbhbdev.alpha.agent.run_host.index import IndexRun, index_entry
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -150,6 +151,14 @@ def test_rc_is_replaced_only_after_complete_flush(
     assert target.read_text() == "124\n"
     assert target.stat().st_mode & 0o777 == 0o600
     assert events == ["sync", "replace", "directory-sync"]
+
+
+def test_appended_index_end_row_records_its_layout_version(tmp_path: Path) -> None:
+    run = IndexRun(request.parse(BUILD), "a", "example", 1.0, None, None)
+    runfiles.append(tmp_path, index_entry(run, 0, ended=2.0))
+    (row,) = (tmp_path / "index.jsonl").read_text().splitlines()
+    assert json.loads(row)["index_v"] == runfiles.INDEX_VERSION == 1
+    assert runfiles.latest(tmp_path)["a"]["index_v"] == 1
 
 
 @pytest.mark.parametrize("key", ["rc", "exit_code"])

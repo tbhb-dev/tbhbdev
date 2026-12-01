@@ -4,7 +4,7 @@ import copy
 from typing import cast
 
 import pytest
-from test_alpha_agent_config import (
+from unit.agent.test_config import (
     GH_REFERENCE,
     GOOD,
     GOOD_ACCOUNT,

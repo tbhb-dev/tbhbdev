@@ -150,7 +150,7 @@ def usable_hosts(
     *,
     exclude: str | None = None,
 ) -> tuple[list[UsableEntry], list[str], Probe | None]:
-    """Return eligible hosts, confirmed free slots first, each by 1-minute load.
+    """Return eligible hosts, confirmed free slots first, each by load per core.
 
     The second item lists the failed heals that dropped a host, one line each.
     The third item is the last failed heal or limits probe, if any.
@@ -192,7 +192,7 @@ def usable_hosts(
             continue
         # An older host may lack the probe until version synchronization.
         # The launch still checks capacity when it claims a slot.
-        entry = (reading.load, host, decision.message, reading)
+        entry = (reading.load / reading.cpus, host, decision.message, reading)
         full = slot_is_full(settings, host, profile, probe_deadline - time.monotonic())
         if full:
             continue

@@ -17,7 +17,7 @@ from tbhbdev.agent.decisions import (
     remote_run,
     remote_shell,
 )
-from tbhbdev.alpha.agent.run_host import environment
+from tbhbdev.agent.run_host import environment
 
 
 @pytest.mark.parametrize("bad", ["file", "symlink", "mode", "socket-link"])

@@ -1,7 +1,7 @@
 """The agent config `[otel]` table names where runs export telemetry."""
 
 import pytest
-from test_alpha_agent_config import GOOD, NON_BLANK, Table
+from unit.agent.test_config import GOOD, NON_BLANK, Table
 
 from tbhbdev.alpha.agent.decisions import config
 from tbhbdev.alpha.agent.model import Invalid
