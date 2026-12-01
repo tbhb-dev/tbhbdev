@@ -16,4 +16,4 @@ _REVIEW_CUE = Path(shutil.which("cue") or cue_runtime.resolve())
 @pytest.fixture
 def review_cue(monkeypatch: pytest.MonkeyPatch) -> None:
     # Bazel supplies the pinned tool on PATH in its test sandbox.
-    monkeypatch.setattr(cue_runtime, "resolve", lambda: _REVIEW_CUE)
+    monkeypatch.setattr(cue_runtime, "resolve", lambda _root=None: _REVIEW_CUE)

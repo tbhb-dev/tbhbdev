@@ -48,11 +48,17 @@ def replace_trailer_fields(value: str, fields: Mapping[str, str | None]) -> str:
 
 
 def identity_key(value: str) -> tuple[str, ...]:
-    """Who an LLM trailer value names: harness slug, model, session, subagent."""
-    blob = value.split()[1]
+    """Who a trailer value names.
+
+    An LLM value names harness slug, model, session, subagent; a tool value
+    names ``tbhbdev``, command, launch.
+    """
+    kind, blob = value.split()[:2]
     attrs = {
         key: val for key, _, val in (pair.partition("=") for pair in blob.split(";"))
     }
+    if kind == "tbhbdev":
+        return (kind, attrs["command"], attrs.get("launch", ""))
     return (
         attrs["harness"].partition(":")[0],
         attrs.get("model", ""),
@@ -89,6 +95,8 @@ def merge_pr_trailers(
 
 
 ATTR_ORDER = [
+    "class",
+    "command",
     "effort",
     "harness",
     "launch",
@@ -98,6 +106,7 @@ ATTR_ORDER = [
     "subagent",
     "surface",
     "variant",
+    "version",
 ]
 
 
@@ -106,10 +115,14 @@ def format_value(attrs: Mapping[str, str]) -> str:
     return "LLM " + ";".join(f"{k}={attrs[k]}" for k in ATTR_ORDER if attrs.get(k))
 
 
-LLM_LINE = re.compile(r"^(Generated-by|Assisted-by):[ \t]*(LLM\b.*)$", re.MULTILINE)
+LLM_LINE = re.compile(
+    r"^(Generated-by|Assisted-by):[ \t]*((?:LLM|tbhbdev)\b.*)$", re.MULTILINE
+)
 
 
-LLM_LINES = re.compile(r"^(?:Generated-by|Assisted-by):[ \t]*LLM\b.*\n?", re.MULTILINE)
+LLM_LINES = re.compile(
+    r"^(?:Generated-by|Assisted-by):[ \t]*(?:LLM|tbhbdev)\b.*\n?", re.MULTILINE
+)
 
 
 AGENT_ATTR = re.compile(r"(?<![^\s;])(session|subagent)=([^\s;]+)")

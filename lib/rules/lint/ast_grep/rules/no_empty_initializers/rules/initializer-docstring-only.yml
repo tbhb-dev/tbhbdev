@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+id: initializer-docstring-only
+language: Python
+severity: error
+files:
+  - "**/factory/cli/src/**/__init__.py"
+message: A package __init__.py holds only a docstring; move code and re-exports into a module.
+rule:
+  kind: module
+  has:
+    not:
+      any:
+        - kind: comment
+        - kind: expression_statement
+          has:
+            kind: string

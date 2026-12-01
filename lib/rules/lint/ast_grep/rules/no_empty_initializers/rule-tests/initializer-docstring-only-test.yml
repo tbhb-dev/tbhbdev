@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+id: initializer-docstring-only
+valid:
+  - '"""A package docstring."""'
+  - |
+      # A comment.
+      """A package docstring."""
+invalid:
+  - import os
+  - |
+      """A package docstring."""
+      from . import module
+  - |
+      """A package docstring."""
+      __all__ = ["name"]
+  - |
+      """A package docstring."""
+      value = 1 + 2
