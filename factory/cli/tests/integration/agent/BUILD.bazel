@@ -17,7 +17,6 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/agent:rescue",
         "//factory/cli/src/tbhbdev/agent:runfiles",
         "//factory/cli/src/tbhbdev/agent/run_host:completion",
-        "//factory/cli/src/tbhbdev/agent/run_host:dispatcher",
         "//factory/cli/src/tbhbdev/agent/run_host:draft_pr",
         "//factory/cli/src/tbhbdev/agent/run_host:harness",
         "//factory/cli/src/tbhbdev/agent/run_host:state",
