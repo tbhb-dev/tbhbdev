@@ -275,7 +275,16 @@ format_test(
     name = "format_test",
     srcs = [
         ":repo_files",
+        "//factory/cli:checks_files",
         "//factory/cli:cli_files",
+        "//ops:python_files",
+        "//ops/ansible:python_files",
+        "//ops/apps/temporal:python_files",
+        "//ops/packages/tbhbops-cli/src:python_files",
+        "//ops/packages/tbhbops-cli/tests:python_files",
+        "//ops/packages/tbhbops-cli/tests/unit:python_files",
+        "//ops/packages/tbhbops/src:python_files",
+        "//ops/packages/tbhbops/tests:python_files",
     ] + glob([".github/**/*.py"]),
     exclude = [
         "factory/cli/tests/conftest.py",

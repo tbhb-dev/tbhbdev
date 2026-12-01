@@ -213,3 +213,11 @@ ops_py_test(
 
 # Check the sources and pytest arguments of the targets above.
 pytest_partition_test(name = "pytest_partition_test")
+
+# The Python files of this package, for //:format_test.
+filegroup(
+    name = "python_files",
+    testonly = False,
+    srcs = glob(["**/*.py"]),
+    visibility = ["//:__pkg__"],
+)
