@@ -20,6 +20,23 @@ def test_prompt_without_a_build_update_or_explicit_ref_problem(
     assert prompt.prompt_launch_problems(text, profile, [], None) == []
 
 
+UPDATE_PROBLEM = "the brief asks to update a PR branch."
+
+
+def _update_problems(text: str) -> list[str]:
+    problems = prompt.prompt_launch_problems(text, Profile.BUILD, [], None)
+    return [problem for problem in problems if problem.startswith(UPDATE_PROBLEM)]
+
+
+def test_update_phrase_in_quoted_issue_block_is_ignored() -> None:
+    text = "Fix the parser.\n\n### old-issue\n\nPlease update agent/topic soon.\n"
+    assert _update_problems(text) == []
+
+
+def test_update_phrase_outside_a_block_is_one_problem() -> None:
+    assert len(_update_problems("Please update agent/topic soon.")) == 1
+
+
 MERGE_CONFLICT = (
     "hook conflict: merge commits lack the required Generated-by trailer. "
     "Use git merge --no-commit, then a plain git commit"

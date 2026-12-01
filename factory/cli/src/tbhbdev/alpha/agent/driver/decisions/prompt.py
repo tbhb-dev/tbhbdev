@@ -130,6 +130,12 @@ _UPDATE = re.compile(
     r"|(?i:(?:PR|pull request)(?: #\d+)? (?:head|branch))\b)"
 )
 
+# A quoted issue runs from its `### <slug>` line to the next level one or two
+# heading, or the end of the text.
+QUOTED_ISSUE = re.compile(
+    r"^### [a-z0-9-]+$.*?(?=^#{1,2} |\Z)", re.MULTILINE | re.DOTALL
+)
+
 
 def normalize(text: str) -> str:
     """Fold Unicode, whitespace and case for every textual comparison."""
@@ -243,11 +249,15 @@ def malformed_prompt_refs(prompt: str) -> tuple[str, ...]:
     )
 
 
-def _instructions(pattern: re.Pattern[str], prose: str) -> list[str | None]:
+def _instructions(
+    pattern: re.Pattern[str], prose: str, *, skip_quoted: bool = False
+) -> list[str | None]:
+    quoted = list(QUOTED_ISSUE.finditer(prose)) if skip_quoted else []
     return [
         match[1]
         for match in pattern.finditer(prose)
         if not prohibiting(prose, match.start())
+        and not any(block.start() <= match.start() < block.end() for block in quoted)
     ]
 
 
@@ -277,7 +287,7 @@ def prompt_launch_problems(
     prose = "\n".join(" ".join(block.split()) for block in PROSE_BREAK.split(prompt))
     updates = [
         target
-        for target in _instructions(_UPDATE, prose)
+        for target in _instructions(_UPDATE, prose, skip_quoted=True)
         if target is None
         or request.valid_fetch_ref(f"refs/heads/{target.removeprefix('refs/heads/')}")
     ]
