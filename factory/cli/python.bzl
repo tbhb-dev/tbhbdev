@@ -59,8 +59,7 @@ def cli_py_library(name, deps = [], extra_deps = [], pyi_deps = [], **kwargs):
     init_import = name + "_init_import"
     py_library(
         name = init_import,
-        deps = [_initializer_import(dep, package) for dep in deps] +
-               ["//" + parent + ":package_init_source" for parent in package_initializers],
+        deps = [_initializer_import(dep, package) for dep in deps] + ["//" + parent + ":package_init_source" for parent in package_initializers],
         **kwargs
     )
 

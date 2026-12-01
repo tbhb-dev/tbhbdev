@@ -59,6 +59,7 @@ bkmg
 bootcmd
 bootout
 boottime
+boyter
 BRDA
 Breckenridge
 bsdinfo

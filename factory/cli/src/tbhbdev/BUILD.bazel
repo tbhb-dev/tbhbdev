@@ -1,11 +1,10 @@
 load("@rules_python//python:defs.bzl", "py_binary")
 load("@tbhb_rules//repo:defs.bzl", "repo_files")
 load("//factory/cli:python.bzl", "cli_py_library")
-
-repo_files(visibility = ["//factory/cli:__subpackages__"])
-
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
+
+repo_files(visibility = ["//factory/cli:__subpackages__"])
 
 exports_files([
     "schemas/loop_criteria.cue",
@@ -92,6 +91,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/analytics:command",
         "//factory/cli/src/tbhbdev/bazel:command",
         "//factory/cli/src/tbhbdev/bazel:wrapper",
+        "//factory/cli/src/tbhbdev/loop_conform:command",
         "//factory/cli/src/tbhbdev/run_telemetry:tool_calls",
         "//factory/cli/src/tbhbdev/session_archive:fetch",
     ],

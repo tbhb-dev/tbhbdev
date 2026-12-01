@@ -3,8 +3,8 @@
 import pytest
 from unit.agent.test_request import BUILD
 
+from tbhbdev.agent.run_host.index import IndexRun, index_entry
 from tbhbdev.alpha.agent.decisions import request
-from tbhbdev.alpha.agent.run_host.index import IndexRun, index_entry
 
 
 @pytest.mark.parametrize("rc", [None, 0, 7])
