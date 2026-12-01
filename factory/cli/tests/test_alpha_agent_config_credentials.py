@@ -17,7 +17,7 @@ from test_alpha_agent_config import (
     refused,
 )
 
-from tbhbdev.alpha.agent.decisions import config
+from tbhbdev.agent.decisions import config
 
 
 def test_reference_parts_may_hold_dots_underscores_and_hyphens() -> None:

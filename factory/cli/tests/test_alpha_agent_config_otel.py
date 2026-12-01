@@ -3,7 +3,7 @@
 import pytest
 from test_alpha_agent_config import GOOD, NON_BLANK, Table
 
-from tbhbdev.alpha.agent.decisions import config
+from tbhbdev.agent.decisions import config
 from tbhbdev.alpha.agent.model import Invalid
 
 OTEL_SHAPE = "must be an http or https URL with no credentials, path, query or fragment"

@@ -4,7 +4,8 @@ import re
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
-from tbhbdev.alpha.agent.decisions import config, request
+from tbhbdev.agent.decisions import config
+from tbhbdev.alpha.agent.decisions import request
 from tbhbdev.alpha.agent.launch.decisions.launcher import is_reviewer
 from tbhbdev.alpha.agent.model import (
     Harness,

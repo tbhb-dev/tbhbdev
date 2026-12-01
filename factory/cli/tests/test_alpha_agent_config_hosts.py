@@ -6,8 +6,8 @@ from typing import cast
 import pytest
 from test_alpha_agent_config import GOOD, GOOD_ACCOUNT, PATHS, Table, edited, refused
 
+from tbhbdev.agent.decisions import config
 from tbhbdev.alpha.agent import model
-from tbhbdev.alpha.agent.decisions import config
 from tbhbdev.alpha.agent.model import Invalid
 
 

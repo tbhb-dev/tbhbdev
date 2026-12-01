@@ -6,7 +6,7 @@ import tarfile
 
 import pytest
 
-from tbhbdev.alpha.agent.decisions.cli_bundle import pack
+from tbhbdev.agent.decisions.cli_bundle import pack
 from tbhbdev.alpha.agent.model import Invalid
 
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
