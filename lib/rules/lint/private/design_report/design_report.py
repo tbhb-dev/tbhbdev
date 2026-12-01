@@ -6,7 +6,7 @@ import sys
 import tokenize
 from pathlib import Path
 
-from markdown import difference
+from comparison import difference
 from metrics import Report, measure
 
 

@@ -12,7 +12,7 @@ repo_files()
 _SOURCES = [
     "design_report.py",
     "graph.py",
-    "markdown.py",
+    "comparison.py",
     "metrics.py",
 ]
 

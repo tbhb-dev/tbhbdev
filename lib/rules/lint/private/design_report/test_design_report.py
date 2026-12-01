@@ -4,7 +4,7 @@
 from pathlib import Path
 from unittest import TestCase, main
 
-from markdown import difference
+from comparison import difference
 from metrics import measure
 
 from design_report import read_tree
