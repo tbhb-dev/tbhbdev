@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from tbhbdev.alpha.agent.decisions import auth
+from tbhbdev.agent.decisions import auth
 
 
 @pytest.mark.parametrize(

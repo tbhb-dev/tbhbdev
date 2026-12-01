@@ -10,8 +10,8 @@ import pytest
 import tbhbdev
 from tbhbdev import version
 from tbhbdev.agent.bundle import run
+from tbhbdev.agent.decisions.cli_bundle import pack
 from tbhbdev.alpha.agent import runfiles
-from tbhbdev.alpha.agent.decisions.cli_bundle import pack
 
 if TYPE_CHECKING:
     import argparse

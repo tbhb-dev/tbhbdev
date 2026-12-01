@@ -17,7 +17,7 @@ CONFIG = CLI / "pyproject.toml"
         ("cli-layers", "runner", "tbhbdev.cli", "from tbhbdev import cli"),
         (
             "cli-decisions",
-            "alpha.agent.decisions.argv",
+            "agent.decisions.argv",
             "subprocess",
             "import subprocess",
         ),

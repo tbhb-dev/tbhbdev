@@ -11,7 +11,7 @@ import re
 from pathlib import PurePosixPath
 from typing import cast
 
-from tbhbdev.alpha.agent.decisions.config_table import Table, parse_duration
+from tbhbdev.agent.decisions.config_table import Table, parse_duration
 from tbhbdev.alpha.agent.model import (
     DEFAULT_BAZEL_BASE_MIN_AGE_DAYS,
     DEFAULT_CODEX_SUBAGENT_MODEL,
