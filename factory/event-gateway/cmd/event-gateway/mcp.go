@@ -339,6 +339,7 @@ type mcpSubscriptions struct {
 	mu       sync.Mutex
 	// Set during startup and immutable once callers can access the subscriptions.
 	imported bool
+	restored int
 }
 
 func (s *mcpSubscriptions) list() []filter.Subscription {
