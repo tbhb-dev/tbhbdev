@@ -6,7 +6,7 @@ load("//factory/cli/tests:pytest.bzl", "cli_py_test")
 cli_py_test(
     name = "test_command",
     srcs = ["test_command.py"],
-    data = ["//factory/cli/tests:alpha_testdata"],
+    data = ["//factory/cli/tests:identity_testdata"],
     imports = ["../../.."],
     deps = [
         "//factory/cli/src/tbhbdev/alpha:command",
