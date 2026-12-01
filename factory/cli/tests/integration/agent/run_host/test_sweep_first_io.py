@@ -9,13 +9,13 @@ from agent_host_example import make_run
 from run_host_fixtures import HOST_FIXTURES
 
 from tbhbdev.agent.run_host import execution, sweep_first
+from tbhbdev.agent.run_host.state import RunInterruptedError
 from tbhbdev.alpha.agent import admission, process_group, sweep
-from tbhbdev.alpha.agent.run_host.state import RunInterruptedError
 
 if TYPE_CHECKING:
     from collections.abc import Generator
 
-    from tbhbdev.alpha.agent.run_host.state import Run
+    from tbhbdev.agent.run_host.state import Run
 
 __all__ = ["pytestmark"]
 

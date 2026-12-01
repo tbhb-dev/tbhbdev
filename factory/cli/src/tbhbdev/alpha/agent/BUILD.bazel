@@ -107,7 +107,7 @@ cli_py_library(
     name = "push",
     srcs = ["push.py"],
     imports = ["../../.."],
-    pyi_deps = ["//factory/cli/src/tbhbdev/alpha/agent/run_host:state"],
+    pyi_deps = ["//factory/cli/src/tbhbdev/agent/run_host:state"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":host_tools",
@@ -131,7 +131,7 @@ cli_py_library(
     name = "review_post",
     srcs = ["review_post.py"],
     imports = ["../../.."],
-    pyi_deps = ["//factory/cli/src/tbhbdev/alpha/agent/run_host:state"],
+    pyi_deps = ["//factory/cli/src/tbhbdev/agent/run_host:state"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":credentials",
@@ -356,7 +356,7 @@ cli_py_library(
     name = "rescue",
     srcs = ["rescue.py"],
     imports = ["../../.."],
-    pyi_deps = ["//factory/cli/src/tbhbdev/alpha/agent/run_host:state"],
+    pyi_deps = ["//factory/cli/src/tbhbdev/agent/run_host:state"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":credentials",

@@ -6,11 +6,11 @@ from contextlib import redirect_stderr, redirect_stdout, suppress
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from tbhbdev.agent.run_host.state import RunInterruptedError
 from tbhbdev.alpha.agent import sweep
-from tbhbdev.alpha.agent.run_host.state import RunInterruptedError
 
 if TYPE_CHECKING:
-    from tbhbdev.alpha.agent.run_host.state import Run
+    from tbhbdev.agent.run_host.state import Run
 
 
 def run_sweep(run: Run) -> None:

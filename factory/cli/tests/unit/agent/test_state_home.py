@@ -5,9 +5,8 @@ from pathlib import Path
 import pytest
 from agent_host_example import constant, make_run
 
-from tbhbdev.agent.run_host import dispatcher
+from tbhbdev.agent.run_host import dispatcher, paths
 from tbhbdev.alpha.agent import runfiles, settings, worktree_mirror
-from tbhbdev.alpha.agent.run_host import paths
 
 
 @pytest.mark.parametrize("value", [None, "", "relative/state", "absolute"])

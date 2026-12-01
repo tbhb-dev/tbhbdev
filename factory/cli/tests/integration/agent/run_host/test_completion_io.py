@@ -39,7 +39,7 @@ from tbhbdev.alpha.agent import (
     runfiles,
 )
 from tbhbdev.alpha.agent.model import Invalid, Profile
-lazy from tbhbdev.alpha.agent.run_host import state
+lazy from tbhbdev.agent.run_host import state
 
 __all__ = ["pytestmark"]
 

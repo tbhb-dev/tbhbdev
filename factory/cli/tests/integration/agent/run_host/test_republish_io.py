@@ -17,7 +17,7 @@ from tbhbdev.alpha.agent import credentials, host_tools, process_group, push, re
 from tbhbdev.guard import pre_push_guard as guard
 
 if TYPE_CHECKING:
-    from tbhbdev.alpha.agent.run_host import state
+    from tbhbdev.agent.run_host import state
 
 __all__ = ["pytestmark"]
 pytestmark = HOST_FIXTURES
