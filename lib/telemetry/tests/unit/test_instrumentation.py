@@ -105,6 +105,19 @@ class TelemetryTest(unittest.TestCase):
         self.assertNotIn("unknown", attrs)
         self.assertEqual(root.status.code, 2)
 
+    def test_refusal_reason_survives_export(self):
+        def main():
+            telemetry.set_attributes(
+                **{"tbhb.agent.outcome": "refused", "tbhb.agent.reason": "slot-full"}
+            )
+            return 3
+
+        self.assertEqual(self.run_command(main), 3)
+        (root,) = self.receiver.spans()
+        attrs = {a.key: a.value.string_value for a in root.attributes}
+        self.assertEqual(attrs["tbhb.agent.outcome"], "refused")
+        self.assertEqual(attrs["tbhb.agent.reason"], "slot-full")
+
     def test_exits_and_exception(self):
         for value, code in ((None, 0), (2, 2), ("msg", 1)):
             original = SystemExit(value)

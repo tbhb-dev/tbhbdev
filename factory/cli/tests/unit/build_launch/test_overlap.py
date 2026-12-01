@@ -1,5 +1,7 @@
 """Exercise the build overlap check on briefs and open pull request files."""
 
+from datetime import UTC, datetime, timedelta
+
 import pytest
 
 from tbhbdev.build_launch import overlap as bo
@@ -98,3 +100,29 @@ def test_listing_overlap_with_real_file_still_refuses() -> None:
     assert result.refused
     assert result.refusals == [(3, "T", ["a/b.py"])]
     assert result.notes == [(3, "T", ["x/BUILD.bazel"])]
+
+
+NOW = datetime(2026, 1, 10, 12, tzinfo=UTC)
+WEEK = timedelta(days=7)
+
+
+def test_closed_pr_is_dropped_and_logged() -> None:
+    pull = bo.PullRequest("T", ["a/b.py"], "closed", NOW)
+    live, skipped = bo.live_prs({427: pull}, NOW, WEEK)
+    assert live == {}
+    assert skipped == ["PR #427 skipped: closed"]
+    assert not bo.overlaps(["a/b.py"], live).refused
+
+
+def test_stale_pr_is_dropped_and_logged() -> None:
+    pull = bo.PullRequest("T", ["a/b.py"], "open", NOW - timedelta(days=9))
+    live, skipped = bo.live_prs({8: pull}, NOW, WEEK)
+    assert live == {}
+    assert skipped == ["PR #8 skipped: stale, last updated 9 days ago"]
+
+
+def test_fresh_open_pr_still_refuses() -> None:
+    pull = bo.PullRequest("T", ["a/b.py:1-10"], "open", NOW - timedelta(days=1))
+    live, skipped = bo.live_prs({9: pull}, NOW, WEEK)
+    assert skipped == []
+    assert bo.overlaps(["a/b.py:5-8"], live).refusals == [(9, "T", ["a/b.py"])]

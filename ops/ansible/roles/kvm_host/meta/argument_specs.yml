@@ -19,8 +19,9 @@ argument_specs:
         default: br-lab
         description: >-
           Name of the Linux bridge and of its netplan file's bridge entry, or false for no bridge.
-          False leaves out the bridge and netplan work and the libvirt network, and the role
-          installs the packages and starts libvirt only.
+          False leaves out the bridge and netplan work and the libvirt network. The role still
+          installs the packages, writes the nested virtualization setting for AMD
+          (options kvm_amd nested=1 in /etc/modprobe.d/kvm-amd.conf), and starts libvirt.
       kvm_host_bridge_port:
         type: str
         default: enp5s0f0np0

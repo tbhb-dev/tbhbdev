@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Mapping
+    from datetime import datetime, timedelta
 
 type Overlap = tuple[int, str, list[str]]
 
@@ -18,6 +19,16 @@ _TOUCHES = re.compile(r"^Touches:(.*)$", re.MULTILINE)
 _NOTE = re.compile(r"\([^)]*\)?|\[[^\]]*\]?")
 _PATH = re.compile(r"[A-Za-z0-9._\-/@+]+(:\d+-\d+)?")
 _LISTING = re.compile(r"BUILD(\.bazel)?|.*\.lock")
+
+
+@dataclass(frozen=True)
+class PullRequest:
+    """A pull request as the overlap check sees it."""
+
+    title: str
+    files: Collection[str]
+    state: str
+    updated_at: datetime
 
 
 @dataclass(frozen=True)
@@ -100,3 +111,20 @@ def overlaps(
         if launched:
             notes.append((pr, title, launched))
     return Overlaps(refusals, notes)
+
+
+def live_prs(
+    prs: Mapping[int, PullRequest], now: datetime, max_age: timedelta
+) -> tuple[dict[int, tuple[str, Collection[str]]], list[str]]:
+    """Keep open, recently updated pull requests and say why the rest were skipped."""
+    live: dict[int, tuple[str, Collection[str]]] = {}
+    skipped: list[str] = []
+    for pr, pull in sorted(prs.items()):
+        age = now - pull.updated_at
+        if pull.state != "open":
+            skipped.append(f"PR #{pr} skipped: {pull.state}")
+        elif age > max_age:
+            skipped.append(f"PR #{pr} skipped: stale, last updated {age.days} days ago")
+        else:
+            live[pr] = (pull.title, pull.files)
+    return live, skipped
