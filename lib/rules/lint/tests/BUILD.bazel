@@ -3,7 +3,7 @@
 
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("@tbhb_rules_python//:defs.bzl", "pytest_test")
-load("//lint:defs.bzl", "cspell_test", "gitleaks_history", "gitleaks_test", "rumdl_test", "shellcheck_test", "shfmt_test", "tree_check_test", "vale_test")
+load("//lint:defs.bzl", "cspell_test", "gitleaks_history", "gitleaks_history_test", "gitleaks_test", "rumdl_test", "shellcheck_test", "shfmt_test", "tree_check_test", "vale_test")
 load("//lint/private:gitleaks_tool.bzl", "gitleaks_tool")
 load("//repo:defs.bzl", "repo_files")
 load("//testing:defs.bzl", "expect_failure_test")
@@ -407,6 +407,41 @@ gitleaks_history_scenario_test(
     ]
 ]
 
+# gitleaks_history_test scans only the commits of its range, with the range
+# in GITLEAKS_HISTORY_RANGE. The scenario sets BUILD_WORKSPACE_DIRECTORY to
+# the throwaway repository, as the test itself finds the checkout by its config.
+gitleaks_history_test(
+    name = "history_range_subject",
+    config = None,
+    tags = ["manual"],
+)
+
+# A key committed before the range is outside it.
+[
+    gitleaks_history_scenario_test(
+        name = "history_range_{}_test".format(scenario),
+        scenario = scenario,
+        subject = ":history_range_subject",
+    )
+    for scenario in [
+        "test_clean",
+        "test_old_secret",
+    ]
+]
+
+[
+    gitleaks_history_scenario_test(
+        name = "proof_history_range_" + scenario,
+        scenario = scenario,
+        subject = ":history_range_subject",
+        tags = PROOF_TAGS,
+    )
+    for scenario in [
+        "test_secret",
+        "test_unset",
+    ]
+]
+
 # A successful tool that scans nothing must still fail on added text or
 # binary content, and when Git cannot read the selected range.
 gitleaks_history(
@@ -543,6 +578,8 @@ PROOF_REASONS = {
     "proof_history_no_commits": "gitleaks_history: FAIL: the repository has no commits",
     "proof_history_other_branch": "leaks found: [1-9]",
     "proof_history_range_base_secret_full": "leaks found: [1-9]",
+    "proof_history_range_test_secret": "leaks found: [1-9]",
+    "proof_history_range_test_unset": "gitleaks_history: FAIL: set GITLEAKS_HISTORY_RANGE to BASE..HEAD",
     "proof_history_secret": "leaks found: [1-9]",
     "proof_history_staged_secret": "leaks found: [1-9]",
     "proof_history_zero_range_added": "gitleaks_history: FAIL: gitleaks scanned 0 commits of a history with .*content, which proves nothing",
