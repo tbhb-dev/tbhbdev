@@ -3,6 +3,8 @@
 
 load("//factory/cli/tests:pytest.bzl", "cli_py_test")
 
+# gazelle:resolve py agent_example //factory/cli/tests:agent_example
+
 filegroup(
     name = "package_files",
     srcs = glob(["*.py"]),
@@ -27,6 +29,31 @@ cli_py_test(
     imports = ["../../.."],
     deps = [
         "//factory/cli/src/tbhbdev/agent/decisions:host_names",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_limits",
+    srcs = ["test_limits.py"],
+    imports = ["../../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/agent/decisions:limits",
+        "//factory/cli/src/tbhbdev/alpha/agent:model",
+        "//factory/cli/tests:agent_example",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_repo",
+    srcs = ["test_repo.py"],
+    imports = ["../../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/agent/decisions:repo",
+        "//factory/cli/src/tbhbdev/alpha/agent:model",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],

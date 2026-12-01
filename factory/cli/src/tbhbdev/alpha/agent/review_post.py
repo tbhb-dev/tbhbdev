@@ -12,8 +12,8 @@ from typing import TYPE_CHECKING, cast
 import httpx2
 
 from tbhbdev import github_tls
+from tbhbdev.agent.decisions import repo
 from tbhbdev.alpha.agent import credentials, runfiles
-from tbhbdev.alpha.agent.decisions import repo
 from tbhbdev.alpha.agent.decisions import request as requests
 from tbhbdev.alpha.agent.model import Harness, Invalid
 from tbhbdev.content_review import check_review

@@ -3,6 +3,7 @@
 import shlex
 from pathlib import PurePosixPath
 
+from tbhbdev.agent.decisions import repo
 from tbhbdev.agent.decisions.remote_run import failed_log, run_exit_code
 from tbhbdev.agent.decisions.remote_shell import (
     FILE_HELPERS,
@@ -11,7 +12,6 @@ from tbhbdev.agent.decisions.remote_shell import (
     GIT_SSH,
     owned,
 )
-from tbhbdev.alpha.agent.decisions import repo
 from tbhbdev.alpha.agent.decisions import runfiles_names as files
 
 # The mirror lock serializes host fetches and reads of the fetched refs.

@@ -390,10 +390,10 @@ cli_py_test(
         ":agent_git_plants",
         ":agent_host_example",
         ":conftest",
+        "//factory/cli/src/tbhbdev/agent/decisions:repo",
         "//factory/cli/src/tbhbdev/alpha/agent:host_tools",
         "//factory/cli/src/tbhbdev/alpha/agent:model",
         "//factory/cli/src/tbhbdev/alpha/agent:worktree_checkout",
-        "//factory/cli/src/tbhbdev/alpha/agent/decisions:repo",
         "//factory/cli/src/tbhbdev/alpha/agent/run_host:command_line",
         "//factory/cli/src/tbhbdev/alpha/agent/run_host:environment",
         "//factory/cli/src/tbhbdev/alpha/agent/run_host:paths",
@@ -421,18 +421,6 @@ cli_py_test(
     data = ["//factory/cli:source_files"],
     deps = [
         ":conftest",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_alpha_agent_limits",
-    srcs = ["test_alpha_agent_limits.py"],
-    deps = [
-        ":agent_example",
-        ":conftest",
-        "//factory/cli/src/tbhbdev/alpha/agent:model",
-        "//factory/cli/src/tbhbdev/alpha/agent/decisions:limits",
         "@cli_pip//pytest",
     ],
 )
@@ -477,17 +465,6 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/alpha/agent:push",
         "//factory/cli/src/tbhbdev/alpha/agent:runfiles",
         "//factory/cli/src/tbhbdev/alpha/agent/run_host:state",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_alpha_agent_repo",
-    srcs = ["test_alpha_agent_repo.py"],
-    deps = [
-        ":conftest",
-        "//factory/cli/src/tbhbdev/alpha/agent:model",
-        "//factory/cli/src/tbhbdev/alpha/agent/decisions:repo",
         "@cli_pip//pytest",
     ],
 )
@@ -1224,7 +1201,7 @@ cli_py_library(
         ":agent_cli_example",
         ":agent_driver_example",
         ":agent_example",
-        "//factory/cli/src/tbhbdev/alpha/agent/decisions:repo",
+        "//factory/cli/src/tbhbdev/agent/decisions:repo",
         "//factory/cli/src/tbhbdev/alpha/agent/driver:hosts",
         "//factory/cli/src/tbhbdev/alpha/agent/driver:launch",
         "//factory/cli/src/tbhbdev/alpha/agent/driver:lifecycle",
