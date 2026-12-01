@@ -125,6 +125,18 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "request",
+    srcs = ["request.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":repo",
+        "//factory/cli/src/tbhbdev/alpha/agent:model",
+        "//factory/cli/src/tbhbdev/identity:models",
+    ],
+)
+
+cli_py_library(
     name = "repo",
     srcs = ["repo.py"],
     imports = ["../.."],

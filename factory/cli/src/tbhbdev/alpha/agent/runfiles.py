@@ -12,7 +12,8 @@ from contextlib import contextmanager, suppress
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from tbhbdev.alpha.agent.decisions import request, runfiles_names
+from tbhbdev.agent.decisions import request
+from tbhbdev.alpha.agent.decisions import runfiles_names
 from tbhbdev.alpha.agent.model import NAME, Invalid
 
 if TYPE_CHECKING:

@@ -5,8 +5,8 @@ import re
 import unicodedata
 from typing import TYPE_CHECKING
 
+from tbhbdev.agent.decisions import request
 from tbhbdev.agent.driver.decisions.credentials import check_secret
-from tbhbdev.alpha.agent.decisions import request
 from tbhbdev.alpha.agent.model import Invalid, Profile
 
 if TYPE_CHECKING:

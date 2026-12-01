@@ -163,17 +163,17 @@ cli_py_test(
     srcs = ["test_fetch_refs.py"],
     imports = ["../.."],
     deps = [
+        "//factory/cli/src/tbhbdev/agent/decisions:request",
         "//factory/cli/src/tbhbdev/agent/driver:arguments",
         "//factory/cli/src/tbhbdev/agent/driver:launch",
         "//factory/cli/src/tbhbdev/alpha/agent:model",
         "//factory/cli/src/tbhbdev/alpha/agent:worktree_checkout",
         "//factory/cli/src/tbhbdev/alpha/agent:worktree_mirror",
-        "//factory/cli/src/tbhbdev/alpha/agent/decisions:request",
         "//factory/cli/tests:agent_driver_example",
         "//factory/cli/tests:agent_example",
         "//factory/cli/tests:agent_host_example",
         "//factory/cli/tests:conftest",
-        "//factory/cli/tests/unit/agent:test_request_support",
+        "//factory/cli/tests/unit/agent/decisions:test_request_support",
         "@cli_pip//pytest",
     ],
 )
@@ -272,19 +272,6 @@ cli_py_test(
 )
 
 cli_py_test(
-    name = "test_request",
-    srcs = ["test_request.py"],
-    imports = ["../.."],
-    tags = ["imported"],
-    deps = [
-        "//factory/cli/src/tbhbdev/alpha/agent:model",
-        "//factory/cli/src/tbhbdev/alpha/agent/decisions:request",
-        "//factory/cli/tests:conftest",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
     name = "test_review_post",
     srcs = ["test_review_post.py"],
     imports = ["../.."],
@@ -293,11 +280,11 @@ cli_py_test(
     deps = [
         "//factory/cli/src/tbhbdev:content_review",
         "//factory/cli/src/tbhbdev/agent:run_stop_hook",
+        "//factory/cli/src/tbhbdev/agent/decisions:request",
         "//factory/cli/src/tbhbdev/alpha/agent:credentials",
         "//factory/cli/src/tbhbdev/alpha/agent:model",
         "//factory/cli/src/tbhbdev/alpha/agent:review_post",
         "//factory/cli/src/tbhbdev/alpha/agent:runfiles",
-        "//factory/cli/src/tbhbdev/alpha/agent/decisions:request",
         "//factory/cli/src/tbhbdev/identity/commit:grammar",
         "//factory/cli/src/tbhbdev/review",
         "//factory/cli/src/tbhbdev/review:review_doc",
@@ -325,13 +312,13 @@ cli_py_test(
     imports = ["../.."],
     tags = ["io"],
     deps = [
+        "//factory/cli/src/tbhbdev/agent/decisions:request",
         "//factory/cli/src/tbhbdev/agent/run_host:index",
         "//factory/cli/src/tbhbdev/alpha/agent:model",
         "//factory/cli/src/tbhbdev/alpha/agent:runfiles",
-        "//factory/cli/src/tbhbdev/alpha/agent/decisions:request",
         "//factory/cli/tests:agent_host_example",
         "//factory/cli/tests:conftest",
-        "//factory/cli/tests/unit/agent:test_request_support",
+        "//factory/cli/tests/unit/agent/decisions:test_request_support",
         "@cli_pip//pytest",
     ],
 )

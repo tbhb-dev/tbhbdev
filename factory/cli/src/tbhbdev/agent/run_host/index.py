@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from tbhbdev.alpha.agent.decisions import request
+from tbhbdev.agent.decisions import request
 from tbhbdev.alpha.agent.runfiles import INDEX_VERSION
 
 if TYPE_CHECKING:
