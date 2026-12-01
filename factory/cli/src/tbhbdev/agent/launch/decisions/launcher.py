@@ -6,7 +6,7 @@ Review tier rules live in briefs; this check only requires a session name.
 
 import re
 
-from tbhbdev.alpha.agent.model import Invalid, Profile
+from tbhbdev.agent.model import Invalid, Profile
 
 REVIEWER_ROLE = "reviewer"
 ASK = "name the launching session via the tmux pane title"

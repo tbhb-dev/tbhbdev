@@ -1,7 +1,7 @@
 """Validate the target and message of a steering request."""
 
 from tbhbdev.agent.driver.decisions.credentials import check_secret
-from tbhbdev.alpha.agent.model import Harness, Invalid
+from tbhbdev.agent.model import Harness, Invalid
 
 CLAUDE_UNAVAILABLE = "Claude delivery is not built"
 

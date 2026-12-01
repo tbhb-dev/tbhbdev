@@ -4,10 +4,10 @@ import os
 import stat
 from typing import TYPE_CHECKING
 
-from tbhbdev.alpha.agent.model import Invalid
+from tbhbdev.agent.model import Invalid
 
 if TYPE_CHECKING:
-    from tbhbdev.alpha.agent.runfiles import RunFiles
+    from tbhbdev.agent.runfiles import RunFiles
 
 
 class RunExistsError(Invalid):

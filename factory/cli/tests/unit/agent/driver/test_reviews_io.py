@@ -18,8 +18,8 @@ from tbhbdev.agent.driver import (
     metadata,
     reviews,
 )
+from tbhbdev.agent.model import Invalid, Profile, RunRequest
 from tbhbdev.alpha.agent import transport
-from tbhbdev.alpha.agent.model import Invalid, Profile, RunRequest
 
 if TYPE_CHECKING:
     from agent_driver_example import Remote

@@ -13,8 +13,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from tbhbdev.alpha.agent import host_tools, process_group, runfiles
-from tbhbdev.alpha.agent.model import Invalid
+from tbhbdev.agent import host_tools, process_group, runfiles
+from tbhbdev.agent.model import Invalid
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

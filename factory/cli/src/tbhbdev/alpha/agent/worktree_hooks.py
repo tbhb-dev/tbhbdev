@@ -9,9 +9,9 @@ from functools import partial
 from pathlib import Path
 lazy from collections.abc import Mapping
 
+from tbhbdev.agent import host_tools, runfiles
 from tbhbdev.agent.bundle import home
-from tbhbdev.alpha.agent import host_tools, runfiles
-from tbhbdev.alpha.agent.model import Invalid
+from tbhbdev.agent.model import Invalid
 from tbhbdev.gh_app.shim import RUN_NAME_ENV
 from tbhbdev.guard import pre_push_guard
 from tbhbdev.identity.commit.policy import RUN_HOOK_ENV

@@ -13,15 +13,9 @@ from runfile_fixtures import agent_suffix_case as agent_suffix_case  # noqa: PLC
 from unit.agent.test_agent_credentials import VALUES
 
 from tbhbdev import secrets
+from tbhbdev.agent import admission, bazel_servers, host_tools, runfiles
 from tbhbdev.agent.run_host import sweep_first
-from tbhbdev.alpha.agent import (
-    admission,
-    bazel_servers,
-    credentials,
-    host_tools,
-    push,
-    runfiles,
-)
+from tbhbdev.alpha.agent import credentials, push
 
 
 @pytest.fixture(params=["regular", "symlinked"])

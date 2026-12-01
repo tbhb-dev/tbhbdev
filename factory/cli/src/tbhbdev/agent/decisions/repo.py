@@ -8,7 +8,7 @@ checks that the clone exists.
 import re
 from typing import TYPE_CHECKING
 
-from tbhbdev.alpha.agent.model import Invalid
+from tbhbdev.agent.model import Invalid
 
 if TYPE_CHECKING:
     from pathlib import PurePath

@@ -11,9 +11,9 @@ from typing import TYPE_CHECKING
 import yaml
 
 from tbhbdev import secrets
+from tbhbdev.agent import host_tools, process_group, runfiles
 from tbhbdev.agent.decisions import auth, config, repo
-from tbhbdev.alpha.agent import host_tools, process_group, runfiles
-from tbhbdev.alpha.agent.model import Harness, Invalid, Profile
+from tbhbdev.agent.model import Harness, Invalid, Profile
 from tbhbdev.gh_app import api as gh_app_api
 from tbhbdev.gh_app import runtime as gh_app_runtime
 
@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-    from tbhbdev.alpha.agent.model import Credentials, RunRequest, Settings
+    from tbhbdev.agent.model import Credentials, RunRequest, Settings
 
 # Split the spelling because the repository's leak scanner also flags the name.
 CLAUDE_TOKEN_ENV = "CLAUDE_CODE_" + "OAUTH_TOKEN"

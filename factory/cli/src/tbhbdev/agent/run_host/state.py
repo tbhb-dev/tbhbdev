@@ -8,8 +8,9 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from tbhbdev.alpha.agent import credentials, runfiles
-    from tbhbdev.alpha.agent.model import Host, RunPaths, RunRequest, Settings
+    from tbhbdev.agent import runfiles
+    from tbhbdev.agent.model import Host, RunPaths, RunRequest, Settings
+    from tbhbdev.alpha.agent import credentials
 
 
 type BazelShutdown = dict[Path, tuple[str, tuple[int, int] | None]]

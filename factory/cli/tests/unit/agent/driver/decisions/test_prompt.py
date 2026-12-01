@@ -3,7 +3,7 @@
 import pytest
 
 from tbhbdev.agent.driver.decisions import prompt
-from tbhbdev.alpha.agent.model import Profile
+from tbhbdev.agent.model import Profile
 
 
 @pytest.mark.parametrize(

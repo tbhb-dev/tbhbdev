@@ -3,7 +3,7 @@
 import pytest
 
 from tbhbdev.agent.launch.decisions import launcher as rules
-from tbhbdev.alpha.agent.model import Invalid, Profile
+from tbhbdev.agent.model import Invalid, Profile
 
 
 @pytest.mark.parametrize(

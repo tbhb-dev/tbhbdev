@@ -51,7 +51,7 @@ cli_py_library(
     pyi_deps = ["@cli_pip//pytest"],
     visibility = ["//factory/cli/tests:__subpackages__"],
     deps = [
-        "//factory/cli/src/tbhbdev/alpha/agent:model",
+        "//factory/cli/src/tbhbdev/agent:model",
         "//factory/cli/src/tbhbdev/alpha/agent:transport",
     ],
 )
@@ -70,10 +70,10 @@ cli_py_library(
     deps = [
         ":agent_example",
         "//factory/cli/src/tbhbdev/agent:build_info",
+        "//factory/cli/src/tbhbdev/agent:model",
+        "//factory/cli/src/tbhbdev/agent:runfiles",
         "//factory/cli/src/tbhbdev/agent/decisions:request",
         "//factory/cli/src/tbhbdev/agent/run_host:state",
-        "//factory/cli/src/tbhbdev/alpha/agent:model",
-        "//factory/cli/src/tbhbdev/alpha/agent:runfiles",
         "//factory/cli/src/tbhbdev/alpha/agent:worktree_git",
         "//factory/cli/tests/unit/agent/decisions:test_request_support",
         "@cli_pip//pytest",
@@ -85,11 +85,11 @@ cli_py_library(
     srcs = ["agent_live_evidence.py"],
     visibility = ["//factory/cli/tests:__subpackages__"],
     deps = [
+        "//factory/cli/src/tbhbdev/agent:model",
+        "//factory/cli/src/tbhbdev/agent:runfiles",
         "//factory/cli/src/tbhbdev/agent/run_host:auth",
         "//factory/cli/src/tbhbdev/agent/run_host:state",
         "//factory/cli/src/tbhbdev/alpha/agent:credentials",
-        "//factory/cli/src/tbhbdev/alpha/agent:model",
-        "//factory/cli/src/tbhbdev/alpha/agent:runfiles",
     ],
 )
 
@@ -209,10 +209,10 @@ cli_py_test(
         ":conftest",
         "//factory/cli/src/tbhbdev:cli",
         "//factory/cli/src/tbhbdev/agent:run_stop_hook",
+        "//factory/cli/src/tbhbdev/agent:ssh_serve",
         "//factory/cli/src/tbhbdev/agent/run_host:dispatcher",
         "//factory/cli/src/tbhbdev/alpha:command",
         "//factory/cli/src/tbhbdev/alpha/agent:command",
-        "//factory/cli/src/tbhbdev/alpha/agent:ssh_serve",
         "//factory/cli/src/tbhbdev/build_launch:brief",
         "//factory/cli/src/tbhbdev/gh_app:command",
         "//factory/cli/src/tbhbdev/guard:agent_model",
@@ -421,7 +421,7 @@ cli_py_library(
     visibility = ["//factory/cli/tests:__subpackages__"],
     deps = [
         "//factory/cli/src/tbhbdev:secrets",
-        "//factory/cli/src/tbhbdev/alpha/agent:host_tools",
+        "//factory/cli/src/tbhbdev/agent:host_tools",
         "@cli_pip//pytest",
     ],
 )
@@ -465,7 +465,7 @@ cli_py_library(
     srcs = ["runfile_fixtures.py"],
     visibility = ["//factory/cli/tests:__subpackages__"],
     deps = [
-        "//factory/cli/src/tbhbdev/alpha/agent:runfiles",
+        "//factory/cli/src/tbhbdev/agent:runfiles",
         "@cli_pip//pytest",
     ],
 )
@@ -482,7 +482,7 @@ cli_py_library(
     name = "driver_run_example",
     srcs = ["driver_run_example.py"],
     visibility = ["//factory/cli/tests:__subpackages__"],
-    deps = ["//factory/cli/src/tbhbdev/alpha/agent:model"],
+    deps = ["//factory/cli/src/tbhbdev/agent:model"],
 )
 
 cli_py_library(
@@ -521,6 +521,10 @@ cli_py_library(
     visibility = ["//factory/cli/tests:__subpackages__"],
     deps = [
         ":agent_host_example",
+        "//factory/cli/src/tbhbdev/agent:host_tools",
+        "//factory/cli/src/tbhbdev/agent:model",
+        "//factory/cli/src/tbhbdev/agent:process_group",
+        "//factory/cli/src/tbhbdev/agent:runfiles",
         "//factory/cli/src/tbhbdev/agent/bundle:home",
         "//factory/cli/src/tbhbdev/agent/run_host:auth",
         "//factory/cli/src/tbhbdev/agent/run_host:bazel_cache",
@@ -528,11 +532,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent/run_host:harness",
         "//factory/cli/src/tbhbdev/agent/run_host:state",
         "//factory/cli/src/tbhbdev/alpha/agent:credentials",
-        "//factory/cli/src/tbhbdev/alpha/agent:host_tools",
-        "//factory/cli/src/tbhbdev/alpha/agent:model",
-        "//factory/cli/src/tbhbdev/alpha/agent:process_group",
         "//factory/cli/src/tbhbdev/alpha/agent:push",
-        "//factory/cli/src/tbhbdev/alpha/agent:runfiles",
         "@cli_pip//pytest",
     ],
 )
@@ -548,13 +548,13 @@ cli_py_library(
         ":run_host_fixtures",
         ":runfile_fixtures",
         "//factory/cli/src/tbhbdev:secrets",
+        "//factory/cli/src/tbhbdev/agent:admission",
+        "//factory/cli/src/tbhbdev/agent:bazel_servers",
+        "//factory/cli/src/tbhbdev/agent:host_tools",
+        "//factory/cli/src/tbhbdev/agent:runfiles",
         "//factory/cli/src/tbhbdev/agent/run_host:sweep_first",
-        "//factory/cli/src/tbhbdev/alpha/agent:admission",
-        "//factory/cli/src/tbhbdev/alpha/agent:bazel_servers",
         "//factory/cli/src/tbhbdev/alpha/agent:credentials",
-        "//factory/cli/src/tbhbdev/alpha/agent:host_tools",
         "//factory/cli/src/tbhbdev/alpha/agent:push",
-        "//factory/cli/src/tbhbdev/alpha/agent:runfiles",
         "//factory/cli/tests/unit/agent:test_agent_credentials_support",
         "@cli_pip//pytest",
     ],

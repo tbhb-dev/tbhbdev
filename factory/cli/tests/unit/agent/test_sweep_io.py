@@ -18,9 +18,9 @@ import pytest
 from agent_cli_example import run_agent
 
 from tbhbdev import userconfig
+from tbhbdev.agent import bazel_servers, process_group, runfiles
 from tbhbdev.agent.decisions import runfiles_names
 from tbhbdev.agent.run_host import bazel_cache
-from tbhbdev.alpha.agent import bazel_servers, process_group, runfiles
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -151,7 +151,7 @@ def test_end_row_is_stamped_with_the_current_layout_version(env: _Env) -> None:
 
 def _lost_run(env: _Env, post: Mock) -> None:
     env.mp.setattr(
-        "tbhbdev.alpha.agent.settings.load",
+        "tbhbdev.agent.settings.load",
         Mock(return_value=SimpleNamespace(otel_endpoint="http://log")),
     )
     env.mp.setattr(httpx2, "post", post)
@@ -180,7 +180,7 @@ def test_lost_run_with_unusable_config_sends_nothing(env: _Env) -> None:
     post = Mock()
     _lost_run(env, post)
     env.mp.setattr(
-        "tbhbdev.alpha.agent.settings.load",
+        "tbhbdev.agent.settings.load",
         Mock(side_effect=userconfig.ConfigError("unusable")),
     )
 
@@ -292,9 +292,7 @@ def test_sweep_removes_shipped_build_records_with_the_checkout(
     marker = env.r / "example.keep"
     if keep:
         marker.touch()
-    env.mp.setattr(
-        "tbhbdev.alpha.agent.sweep._checkout_state", Mock(return_value="remove")
-    )
+    env.mp.setattr("tbhbdev.agent.sweep._checkout_state", Mock(return_value="remove"))
 
     index = env.r / runfiles.INDEX
     before = index.read_bytes()
@@ -628,9 +626,7 @@ def test_v2_ended_record_dry_run_reports_removable_checkout(env: _Env) -> None:
     runfiles.append(env.r, row)
     (env.r / "v2-ended.phase").write_text("ended")
     (env.r / "v2-ended.rc").write_text("0\n")
-    env.mp.setattr(
-        "tbhbdev.alpha.agent.sweep._checkout_state", Mock(return_value="remove")
-    )
+    env.mp.setattr("tbhbdev.agent.sweep._checkout_state", Mock(return_value="remove"))
 
     rc, out, err = env.run("--dry-run")
 

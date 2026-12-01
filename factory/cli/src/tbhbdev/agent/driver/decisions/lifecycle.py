@@ -1,6 +1,6 @@
 """Decide how to interpret and act on run state."""
 
-from tbhbdev.alpha.agent.model import Invalid
+from tbhbdev.agent.model import Invalid
 
 
 def launch(rc: int | None, *, launched: bool, expired: bool) -> str:

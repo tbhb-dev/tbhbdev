@@ -7,9 +7,10 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 lazy import subprocess  # nosec B404
 
+from tbhbdev.agent import process_group, runfiles
+from tbhbdev.agent.model import Harness
 from tbhbdev.agent.run_host.paths import planned_paths
-from tbhbdev.alpha.agent import credentials, process_group, runfiles
-from tbhbdev.alpha.agent.model import Harness
+from tbhbdev.alpha.agent import credentials
 from tbhbdev.session_archive import keep
 
 if TYPE_CHECKING:

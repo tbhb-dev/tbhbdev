@@ -14,9 +14,9 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
+from tbhbdev.agent import host_tools, runfiles
 from tbhbdev.agent.decisions.run_state import Group, owns
-from tbhbdev.alpha.agent import host_tools, runfiles
-from tbhbdev.alpha.agent.model import Invalid
+from tbhbdev.agent.model import Invalid
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
@@ -25,7 +25,7 @@ if TYPE_CHECKING:
     from types import FrameType
     from typing import IO
 
-    from tbhbdev.alpha.agent.runfiles import RunFiles
+    from tbhbdev.agent.runfiles import RunFiles
 
 # proc_bsdinfo in Apple's sys/proc_info.h: two uint64 start fields at byte 120.
 _BSD_SIZE = 136

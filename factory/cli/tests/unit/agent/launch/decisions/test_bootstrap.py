@@ -8,7 +8,7 @@ import pytest
 from agent_example import LINUX
 
 from tbhbdev.agent.launch.decisions import bootstrap
-from tbhbdev.alpha.agent.model import Invalid, Profile
+from tbhbdev.agent.model import Invalid, Profile
 
 
 def test_receive_claims_before_extracting() -> None:

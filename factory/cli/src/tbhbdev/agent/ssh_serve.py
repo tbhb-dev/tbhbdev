@@ -7,10 +7,9 @@ import shlex
 import sys
 from pathlib import Path
 
-from tbhbdev.agent import build_info
+from tbhbdev.agent import build_info, ownership, process_group, runfiles
+from tbhbdev.agent.model import NAME, Invalid
 from tbhbdev.agent.run_host import dispatcher
-from tbhbdev.alpha.agent import ownership, process_group, runfiles
-from tbhbdev.alpha.agent.model import NAME, Invalid
 
 MACOS_LAUNCH_KEY = Path("/Library/Application Support/tbhbdev/agent-launch/id_ed25519")
 LINUX_LAUNCH_KEY = Path("/etc/tbhbdev/agent-launch/id_ed25519")

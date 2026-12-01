@@ -10,7 +10,7 @@ from tbhbdev.agent.driver.decisions.prompt import (
     check_brief,
     check_schema,
 )
-from tbhbdev.alpha.agent.model import Invalid
+from tbhbdev.agent.model import Invalid
 
 if TYPE_CHECKING:
     import argparse

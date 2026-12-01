@@ -4,10 +4,10 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from tbhbdev.agent.decisions import request
-from tbhbdev.alpha.agent.runfiles import INDEX_VERSION
+from tbhbdev.agent.runfiles import INDEX_VERSION
 
 if TYPE_CHECKING:
-    from tbhbdev.alpha.agent.model import RunRequest
+    from tbhbdev.agent.model import RunRequest
 
 
 @dataclass(frozen=True)

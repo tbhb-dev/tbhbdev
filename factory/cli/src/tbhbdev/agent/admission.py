@@ -11,12 +11,12 @@ from contextlib import ExitStack, contextmanager, suppress
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from tbhbdev.alpha.agent.model import Invalid, Profile
+from tbhbdev.agent.model import Invalid, Profile
 
 if TYPE_CHECKING:
     from collections.abc import Generator
 
-    from tbhbdev.alpha.agent.model import Host
+    from tbhbdev.agent.model import Host
 
 ROOT = Path("/var/tmp/tbhbdev-agent-admission")  # noqa: S108  # nosec B108  # Sticky directory with no-follow opens and slot owner and mode checks.
 SLOT_FULL = "full"

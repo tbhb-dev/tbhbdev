@@ -21,22 +21,17 @@ from agent_host_example import (
 from run_host_fixtures import HOST_FIXTURES
 from unit.agent.test_settings import EXAMPLE
 
-from tbhbdev.agent import build_info
+from tbhbdev.agent import build_info, host_tools, process_group, runfiles
 from tbhbdev.agent.decisions import request
 from tbhbdev.agent.decisions.run_state import Group
+from tbhbdev.agent.model import (
+    Invalid,
+)
+from tbhbdev.agent.ownership import RunExistsError
 from tbhbdev.agent.run_host import dispatcher as host_dispatcher
 from tbhbdev.agent.run_host import execution as host_execution
 from tbhbdev.agent.run_host import intake as host_intake
 from tbhbdev.agent.run_host import state
-from tbhbdev.alpha.agent import (
-    host_tools,
-    process_group,
-    runfiles,
-)
-from tbhbdev.alpha.agent.model import (
-    Invalid,
-)
-from tbhbdev.alpha.agent.ownership import RunExistsError
 
 __all__ = ["pytestmark"]
 
@@ -126,7 +121,9 @@ import dataclasses, os, signal, subprocess, sys
 from pathlib import Path
 from agent_host_example import make_run
 from run_host_fixtures import harness_without_push, preparation
-from tbhbdev.alpha.agent import admission, host_tools, process_group, push, runfiles
+from tbhbdev.alpha.agent import push
+from tbhbdev.agent import process_group
+from tbhbdev.agent import admission, host_tools, runfiles
 from tbhbdev.agent.run_host import dispatcher, intake, sweep_first
 sweep_first.run_sweep = lambda run: None
 binary = str(Path(sys.argv[2]) / "host-bin" / "true")

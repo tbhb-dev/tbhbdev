@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, cast
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-from tbhbdev.alpha.agent.model import (
+from tbhbdev.agent.model import (
     ClaudePolicy,
     CodexPolicy,
     Invalid,

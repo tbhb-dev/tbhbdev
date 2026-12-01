@@ -7,6 +7,8 @@ import time
 from contextlib import ExitStack
 from pathlib import Path
 
+from tbhbdev.agent import admission, host_tools, process_group
+from tbhbdev.agent.model import Invalid, Profile
 from tbhbdev.agent.run_host import (
     completion,
     environment,
@@ -17,16 +19,7 @@ from tbhbdev.agent.run_host import (
     workspace,
 )
 from tbhbdev.agent.run_host.state import Prepared, Run, RunInterruptedError
-from tbhbdev.alpha.agent import (
-    admission,
-    credentials,
-    host_tools,
-    process_group,
-    push,
-    render,
-    shims,
-)
-from tbhbdev.alpha.agent.model import Invalid, Profile
+from tbhbdev.alpha.agent import credentials, push, render, shims
 
 
 def execute(run: Run, text: str, *, preflight_only: bool = False) -> int:

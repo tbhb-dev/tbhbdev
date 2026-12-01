@@ -19,7 +19,7 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
     from pathlib import Path
 
-    from tbhbdev.alpha.agent import model
+    from tbhbdev.agent import model
 
 ENV = {"CLAUDE_CODE_SESSION_ID": "raw-session"}
 URL = "https://github.com/tbhb-dev/tbhbdev/pull/7"
