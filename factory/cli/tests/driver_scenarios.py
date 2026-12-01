@@ -9,9 +9,9 @@ from agent_cli_example import run_agent
 from agent_driver_example import execution_arguments
 from agent_example import MARKER, settings
 
+from tbhbdev.agent.driver import hosts, lifecycle, metadata, startup, version_heal
+from tbhbdev.agent.driver import launch as coordinator
 from tbhbdev.alpha.agent.decisions import repo
-from tbhbdev.alpha.agent.driver import hosts, lifecycle, metadata, startup, version_heal
-from tbhbdev.alpha.agent.driver import launch as coordinator
 
 if TYPE_CHECKING:
     from collections.abc import Callable

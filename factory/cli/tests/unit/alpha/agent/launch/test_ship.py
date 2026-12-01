@@ -8,9 +8,9 @@ import pytest
 from agent_example import LINUX, settings
 from test_alpha_agent_request import BUILD
 
+from tbhbdev.agent.driver.decisions.metadata import Run
 from tbhbdev.alpha.agent import transport
 from tbhbdev.alpha.agent.decisions import request
-from tbhbdev.alpha.agent.driver.decisions.metadata import Run
 from tbhbdev.alpha.agent.launch import ship
 from tbhbdev.alpha.agent.launch.decisions import bootstrap
 from tbhbdev.alpha.agent.model import Invalid
