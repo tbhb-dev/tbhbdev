@@ -24,7 +24,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from tbhbdev import userconfig, version
-from tbhbdev.alpha import session_context
+from tbhbdev.agent import session_context
 
 REPO_URL = "https://github.com/tbhb-dev/tbhbdev"
 TOOL_PATH = "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin"

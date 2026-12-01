@@ -11,7 +11,7 @@ package(default_testonly = True)
 filegroup(
     name = "package_files",
     testonly = False,
-    srcs = glob(["*.py"]) + ["//factory/cli/tests/unit/alpha/agent/driver:package_files"],
+    srcs = glob(["*.py"]),
     visibility = ["//factory/cli/tests:__pkg__"],
 )
 

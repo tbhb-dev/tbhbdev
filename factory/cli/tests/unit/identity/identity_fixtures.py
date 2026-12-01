@@ -625,7 +625,7 @@ def launch_file(repo: Path) -> Path:
 
 
 # Resolve the fixtures from the test root in both source and Bazel runfiles.
-DATA = Path(__file__).parents[2] / "testdata" / "alpha"
+DATA = Path(__file__).parents[2] / "testdata" / "identity"
 
 
 def loaded(path: Path) -> Json:
