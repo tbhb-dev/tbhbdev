@@ -21,4 +21,4 @@
 //factory/cli/tests/unit:test_secret
 //factory/cli/tests/unit:test_secrets
 //factory/cli/tests/unit:test_secrets_token
-//factory/cli/tests:test_telemetry
+//factory/cli/tests/unit:test_telemetry
