@@ -535,7 +535,7 @@ def test_main(
     assert capsys.readouterr().out == artifact
     previous = "previous=value\ndecision=hold\nreason=evidence-or-command-failed\n"
     assert Path("output").read_text(encoding="utf-8") == (
-        f"{previous}head_sha={HEAD}\ntier=None\n"
+        f"{previous}head_sha={HEAD}\ntier=None\ntier_reason=\n"
     )
 
 
