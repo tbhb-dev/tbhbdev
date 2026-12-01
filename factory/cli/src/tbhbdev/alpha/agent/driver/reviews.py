@@ -1,18 +1,24 @@
 """Find existing reviews and check whether they are still live."""
 
+import re
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from tbhbdev.alpha.agent import transport
 from tbhbdev.alpha.agent.driver.decisions.reviews import (
+    BRIEF_KEY,
+    canonical_repo,
     check_live_review,
     past_time_limit,
     review_key,
 )
 from tbhbdev.alpha.agent.driver.metadata import directory, load
-from tbhbdev.alpha.agent.model import Invalid
+from tbhbdev.alpha.agent.model import Invalid, Profile
 
 if TYPE_CHECKING:
+    from collections.abc import Callable, Iterator
+
     from tbhbdev.alpha.agent.driver.decisions.metadata import Run
     from tbhbdev.alpha.agent.model import Settings
 
@@ -34,15 +40,58 @@ def refuse_live_duplicate(settings: Settings, run: Run) -> None:
         Invalid: A live review conflicts on variant or the cap is reached.
     """
     key = review_key(run)
-    live = 0
+    live = _live_runs(settings, lambda other: review_key(other) == key)
+    for count, other in enumerate(live, start=1):
+        check_live_review(run, other, count)
+
+
+def with_brief_name(attrs: list[str], profile: str, prompt_file: str) -> list[str]:
+    """ATTRS, plus the brief name (the prompt file's stem) for a build run."""
+    if profile != "build":
+        return attrs
+    name = re.sub(r"[^A-Za-z0-9._-]", "-", Path(prompt_file).stem)[:128]
+    return [*attrs, f"{BRIEF_KEY}={name}"]
+
+
+def refuse_live_duplicate_build(settings: Settings, run: Run) -> None:
+    """Refuse a build run whose brief name a live build run on the repository has.
+
+    Any other profile passes.
+
+    The ended and past-time-limit rules are those of ``refuse_live_duplicate``,
+    and so is the lock the caller holds.
+
+    Raises:
+        Invalid: A live build run launched from the same brief name.
+    """
+    if run.request.profile is not Profile.BUILD:
+        return
+    brief = dict(run.request.attributes).get(BRIEF_KEY)
+    repo = canonical_repo(run.request.repo)
+
+    def same_brief(other: Run) -> bool:
+        return (
+            other.request.profile is Profile.BUILD
+            and canonical_repo(other.request.repo) == repo
+            and dict(other.request.attributes).get(BRIEF_KEY) == brief
+        )
+
+    for other in _live_runs(settings, same_brief):
+        message = (
+            f"{run.name}: run {other.name} already runs brief {brief} and "
+            f"hasn't ended. Check `tbhbdev alpha agent status {other.name}` and "
+            f"use `tbhbdev alpha agent clean --force {other.name}` once it ends"
+        )
+        raise Invalid(message)
+
+
+def _live_runs(settings: Settings, matches: Callable[[Run], bool]) -> Iterator[Run]:
     for path in sorted(directory().glob("*.json")):
         try:
             other = load(settings, path.stem)
         except Invalid, ValueError, FileNotFoundError:
             continue
-        if review_key(other) != key or past_time_limit(
-            settings, other, datetime.now(UTC)
-        ):
+        if not matches(other) or past_time_limit(settings, other, datetime.now(UTC)):
             continue
         try:
             ended = (
@@ -53,7 +102,5 @@ def refuse_live_duplicate(settings: Settings, run: Run) -> None:
             )
         except transport.TransportError:
             ended = False
-        if ended:
-            continue
-        live += 1
-        check_live_review(run, other, live)
+        if not ended:
+            yield other

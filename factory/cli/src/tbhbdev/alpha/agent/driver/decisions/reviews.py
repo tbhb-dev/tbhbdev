@@ -12,6 +12,9 @@ if TYPE_CHECKING:
 
 MAX_LIVE_REVIEWS = 4
 
+# The attribute that records the brief a build run launched from.
+BRIEF_KEY = "tbhb.brief.name"
+
 
 # A recorded run with no known time limit counts as live this long.
 UNKNOWN_LIMIT_SECONDS = 6 * 60 * 60
