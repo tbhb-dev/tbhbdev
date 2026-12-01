@@ -7,6 +7,7 @@ from tbhbdev import telemetry, userconfig
 from tbhbdev.agent.driver import arguments
 from tbhbdev.agent.driver import dispatch as coordinator
 from tbhbdev.agent.driver.decisions.steering import CLAUDE_UNAVAILABLE
+from tbhbdev.agent.run_host import configuration
 from tbhbdev.alpha.agent import (
     admission,
     app_server,
@@ -18,7 +19,7 @@ from tbhbdev.alpha.agent.bundle import run
 from tbhbdev.alpha.agent.decisions import host_names
 from tbhbdev.alpha.agent.launch import command as launch_command
 from tbhbdev.alpha.agent.model import Invalid
-from tbhbdev.alpha.agent.run_host import configuration, dispatcher
+from tbhbdev.alpha.agent.run_host import dispatcher
 
 if TYPE_CHECKING:
     import argparse

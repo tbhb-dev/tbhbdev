@@ -4,8 +4,8 @@ import os
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from tbhbdev.agent.run_host import bazel_cache
 from tbhbdev.alpha.agent import bazel_servers
-from tbhbdev.alpha.agent.run_host import bazel_cache
 
 if TYPE_CHECKING:
     from tbhbdev.agent.run_host.state import BazelShutdown, Prepared, Run

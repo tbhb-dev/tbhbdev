@@ -36,71 +36,6 @@ cli_py_library(
 )
 
 cli_py_library(
-    name = "bazel_cache",
-    srcs = ["bazel_cache.py"],
-    imports = ["../../../.."],
-    pyi_deps = ["//factory/cli/src/tbhbdev/agent/run_host:state"],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        "//factory/cli/src/tbhbdev/alpha/agent:bazel_servers",
-        "//factory/cli/src/tbhbdev/alpha/agent:process_group",
-    ],
-)
-
-cli_py_library(
-    name = "bazel_shutdown",
-    srcs = ["bazel_shutdown.py"],
-    imports = ["../../../.."],
-    pyi_deps = ["//factory/cli/src/tbhbdev/agent/run_host:state"],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        ":bazel_cache",
-        "//factory/cli/src/tbhbdev/alpha/agent:bazel_servers",
-    ],
-)
-
-cli_py_library(
-    name = "command_line",
-    srcs = ["command_line.py"],
-    imports = ["../../../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = ["//factory/cli/src/tbhbdev/alpha/agent:model"],
-)
-
-cli_py_library(
-    name = "completion",
-    srcs = ["completion.py"],
-    imports = ["../../../.."],
-    pyi_deps = ["//factory/cli/src/tbhbdev/agent/run_host:state"],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        ":auth",
-        ":bazel_cache",
-        ":bazel_shutdown",
-        ":index",
-        "//factory/cli/src/tbhbdev/agent/run_host:paths",
-        "//factory/cli/src/tbhbdev/agent/run_host:record_export",
-        "//factory/cli/src/tbhbdev/agent/run_host:run_usage",
-        "//factory/cli/src/tbhbdev/alpha/agent:model",
-        "//factory/cli/src/tbhbdev/alpha/agent:process_group",
-        "//factory/cli/src/tbhbdev/alpha/agent:rescue",
-        "//factory/cli/src/tbhbdev/bazel:build_events",
-    ],
-)
-
-cli_py_library(
-    name = "configuration",
-    srcs = ["configuration.py"],
-    imports = ["../../../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        "//factory/cli/src/tbhbdev:userconfig",
-        "//factory/cli/src/tbhbdev/agent/run_host:account_paths",
-        "//factory/cli/src/tbhbdev/alpha/agent:model",
-    ],
-)
-
-cli_py_library(
     name = "dispatcher",
     srcs = ["dispatcher.py"],
     extra_deps = [":__init__"],
@@ -120,27 +55,15 @@ cli_py_library(
 )
 
 cli_py_library(
-    name = "environment",
-    srcs = ["environment.py"],
-    imports = ["../../../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        "//factory/cli/src/tbhbdev/alpha/agent:model",
-        "//factory/cli/src/tbhbdev/alpha/agent/bundle:home",
-        "//factory/cli/src/tbhbdev/alpha/agent/bundle:stamp",
-    ],
-)
-
-cli_py_library(
     name = "execution",
     srcs = ["execution.py"],
     imports = ["../../../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        ":completion",
-        ":environment",
         ":harness",
         ":preflight",
+        "//factory/cli/src/tbhbdev/agent/run_host:completion",
+        "//factory/cli/src/tbhbdev/agent/run_host:environment",
         "//factory/cli/src/tbhbdev/agent/run_host:publication",
         "//factory/cli/src/tbhbdev/agent/run_host:state",
         "//factory/cli/src/tbhbdev/agent/run_host:sweep_first",
@@ -163,11 +86,11 @@ cli_py_library(
     pyi_deps = ["//factory/cli/src/tbhbdev/agent/run_host:state"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        ":bazel_shutdown",
-        ":command_line",
-        ":environment",
         ":preflight",
         "//factory/cli/src/tbhbdev/agent:run_stop_hook",
+        "//factory/cli/src/tbhbdev/agent/run_host:bazel_shutdown",
+        "//factory/cli/src/tbhbdev/agent/run_host:command_line",
+        "//factory/cli/src/tbhbdev/agent/run_host:environment",
         "//factory/cli/src/tbhbdev/agent/run_host:telemetry",
         "//factory/cli/src/tbhbdev/alpha/agent:app_server",
         "//factory/cli/src/tbhbdev/alpha/agent:bazel_servers",
@@ -214,7 +137,7 @@ cli_py_library(
     imports = ["../../../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        ":environment",
+        "//factory/cli/src/tbhbdev/agent/run_host:environment",
         "//factory/cli/src/tbhbdev/agent/run_host:paths",
         "//factory/cli/src/tbhbdev/agent/run_host:state",
         "//factory/cli/src/tbhbdev/alpha/agent:credentials",

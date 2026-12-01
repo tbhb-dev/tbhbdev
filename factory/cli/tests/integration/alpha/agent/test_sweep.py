@@ -13,9 +13,9 @@ import pytest
 from agent_cli_example import run_agent
 from agent_host_example import commit, git, repository
 
+from tbhbdev.agent.run_host import bazel_cache
 from tbhbdev.alpha.agent import bazel_servers, push, runfiles
 from tbhbdev.alpha.agent.decisions import runfiles_names
-from tbhbdev.alpha.agent.run_host import bazel_cache
 
 if TYPE_CHECKING:
     from pathlib import Path
