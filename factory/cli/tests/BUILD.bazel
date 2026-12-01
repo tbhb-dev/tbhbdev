@@ -9,7 +9,7 @@ load(":pytest.bzl", "IO_PACKAGES", "cli_py_test")
 # gazelle:python_resolve_sibling_imports true
 # gazelle:map_kind py_test cli_py_test //factory/cli/tests:pytest.bzl
 # gazelle:resolve py coverage @cli_pip//coverage
-# gazelle:resolve py test_admin_request :test_admin_request_support
+# gazelle:resolve py unit.admin.test_request //factory/cli/tests/unit/admin:test_request_support
 # gazelle:resolve py unit.agent.test_agent_credentials //factory/cli/tests/unit/agent:test_agent_credentials_support
 # gazelle:resolve py unit.agent.test_config //factory/cli/tests/unit/agent:test_config_support
 # gazelle:resolve py unit.agent.test_request //factory/cli/tests/unit/agent:test_request_support
@@ -146,7 +146,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/admin:command",
         "//factory/cli/src/tbhbdev/admin:request",
         "//factory/cli/src/tbhbdev/gh_app:args",
-        "//factory/cli/tests:test_admin_request_support",
+        "//factory/cli/tests/unit/admin:test_request_support",
         "@cli_pip//httpx2",
         "@cli_pip//pytest",
     ],
@@ -174,37 +174,6 @@ cli_py_test(
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev/admin:audit_receiver",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_admin_policy",
-    srcs = ["test_admin_policy.py"],
-    extra_deps = ["//factory/cli/src/tbhbdev/admin:__init__"],
-    deps = [
-        ":conftest",
-        "//factory/cli/src/tbhbdev/admin:policy",
-        "//factory/cli/src/tbhbdev/admin:policy_ruleset",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_admin_request",
-    srcs = ["test_admin_request.py"],
-    tags = ["imported"],
-    deps = [
-        ":conftest",
-        "//factory/cli/src/tbhbdev:secrets",
-        "//factory/cli/src/tbhbdev/admin:audit",
-        "//factory/cli/src/tbhbdev/admin:command",
-        "//factory/cli/src/tbhbdev/admin:policy",
-        "//factory/cli/src/tbhbdev/admin:request",
-        "//factory/cli/src/tbhbdev/gh_app:api",
-        "//factory/cli/src/tbhbdev/gh_app:runtime",
-        "@cli_pip//cryptography",
-        "@cli_pip//httpx2",
         "@cli_pip//pytest",
     ],
 )
@@ -790,19 +759,6 @@ cli_py_library(
 )
 
 cli_py_test(
-    name = "test_admin_policy_modules",
-    srcs = ["test_admin_policy_modules.py"],
-    extra_deps = [
-        "//factory/cli/src/tbhbdev/admin:policy_paths",
-        "//factory/cli/src/tbhbdev/admin:policy_ruleset",
-    ],
-    deps = [
-        ":conftest",
-        "//factory/cli/src/tbhbdev:__init__",
-    ],
-)
-
-cli_py_test(
     name = "test_secrets_token",
     srcs = ["test_secrets_token.py"],
     tags = ["io"],
@@ -810,17 +766,6 @@ cli_py_test(
         ":conftest",
         ":stub_fixtures",
         "//factory/cli/src/tbhbdev:secrets",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_admin_policy_ruleset_create",
-    srcs = ["test_admin_policy_ruleset_create.py"],
-    deps = [
-        ":conftest",
-        "//factory/cli/src/tbhbdev/admin:policy",
-        "//factory/cli/src/tbhbdev/admin:policy_ruleset",
         "@cli_pip//pytest",
     ],
 )
