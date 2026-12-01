@@ -19,10 +19,17 @@ class CueError(RuntimeError):
     """The pinned cue is missing or could not be installed."""
 
 
-def resolve() -> Path:
-    """Return the cue pinned by the current checkout, installing it if absent."""
-    here = Path.cwd()
-    top = next((p for p in (here, *here.parents) if (p / "mise.toml").is_file()), here)
+def resolve(root: Path | None = None) -> Path:
+    """Return the cue pinned by a checkout, installing it if absent.
+
+    Without a root, look for mise.toml from the current directory up.
+    """
+    top = root
+    if top is None:
+        here = Path.cwd()
+        top = next(
+            (p for p in (here, *here.parents) if (p / "mise.toml").is_file()), here
+        )
     try:
         return Path(pinned_resolve.resolve("cue", top))
     except SystemExit as exc:

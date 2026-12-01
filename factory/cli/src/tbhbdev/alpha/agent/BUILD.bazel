@@ -76,8 +76,8 @@ cli_py_library(
     imports = ["../../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        ":worktree_errors",
         "//factory/cli/src/tbhbdev/agent:model",
+        "//factory/cli/src/tbhbdev/agent:worktree_errors",
     ],
 )
 
@@ -102,8 +102,8 @@ cli_py_library(
     imports = ["../../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        ":worktree_errors",
         "//factory/cli/src/tbhbdev/agent:model",
+        "//factory/cli/src/tbhbdev/agent:worktree_errors",
         "//factory/cli/src/tbhbdev/agent/decisions:argv",
         "//factory/cli/src/tbhbdev/agent/decisions:remote_run",
         "//factory/cli/src/tbhbdev/agent/decisions:runfiles_names",
@@ -162,89 +162,6 @@ cli_py_library(
 )
 
 cli_py_library(
-    name = "worktree_checkout",
-    srcs = ["worktree_checkout.py"],
-    imports = ["../../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        ":worktree_clone",
-        ":worktree_errors",
-        ":worktree_git",
-        ":worktree_hooks",
-        ":worktree_mirror",
-        "//factory/cli/src/tbhbdev/agent:host_tools",
-        "//factory/cli/src/tbhbdev/agent:model",
-        "//factory/cli/src/tbhbdev/agent:runfiles",
-        "//factory/cli/src/tbhbdev/agent/decisions:repo",
-        "//factory/cli/src/tbhbdev/agent/decisions:request",
-        "//factory/cli/src/tbhbdev/install:check_tools",
-        "//factory/cli/src/tbhbdev/install:model",
-    ],
-)
-
-cli_py_library(
-    name = "worktree_clone",
-    srcs = ["worktree_clone.py"],
-    imports = ["../../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        ":worktree_git",
-        "//factory/cli/src/tbhbdev/agent:gh_refresh",
-        "//factory/cli/src/tbhbdev/agent:model",
-        "//factory/cli/src/tbhbdev/agent/decisions:repo",
-    ],
-)
-
-cli_py_library(
-    name = "worktree_errors",
-    srcs = ["worktree_errors.py"],
-    imports = ["../../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = ["//factory/cli/src/tbhbdev/agent:model"],
-)
-
-cli_py_library(
-    name = "worktree_git",
-    srcs = ["worktree_git.py"],
-    imports = ["../../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = ["//factory/cli/src/tbhbdev/agent:host_tools"],
-)
-
-cli_py_library(
-    name = "worktree_hooks",
-    srcs = ["worktree_hooks.py"],
-    imports = ["../../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        "//factory/cli/src/tbhbdev/agent:host_tools",
-        "//factory/cli/src/tbhbdev/agent:model",
-        "//factory/cli/src/tbhbdev/agent:runfiles",
-        "//factory/cli/src/tbhbdev/agent/bundle:home",
-        "//factory/cli/src/tbhbdev/gh_app:shim",
-        "//factory/cli/src/tbhbdev/guard:pre_push_guard",
-        "//factory/cli/src/tbhbdev/identity/commit:policy",
-        "//factory/cli/src/tbhbdev/install:scripts",
-        "//factory/cli/src/tbhbdev/pull_request:preflight_gate",
-        "//factory/cli/src/tbhbdev/repo:location",
-    ],
-)
-
-cli_py_library(
-    name = "worktree_mirror",
-    srcs = ["worktree_mirror.py"],
-    imports = ["../../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        ":worktree_git",
-        "//factory/cli/src/tbhbdev/agent:model",
-        "//factory/cli/src/tbhbdev/agent:runfiles",
-        "//factory/cli/src/tbhbdev/agent/decisions:repo",
-        "//factory/cli/src/tbhbdev/agent/decisions:request",
-    ],
-)
-
-cli_py_library(
     name = "sweep",
     srcs = ["sweep.py"],
     imports = ["../../.."],
@@ -252,12 +169,12 @@ cli_py_library(
     deps = [
         ":bazel_servers",
         ":process_group",
-        ":worktree_git",
         "//factory/cli/src/tbhbdev:userconfig",
         "//factory/cli/src/tbhbdev/agent:model",
         "//factory/cli/src/tbhbdev/agent:push",
         "//factory/cli/src/tbhbdev/agent:runfiles",
         "//factory/cli/src/tbhbdev/agent:settings",
+        "//factory/cli/src/tbhbdev/agent:worktree_git",
         "//factory/cli/src/tbhbdev/agent/decisions:run_state",
         "//factory/cli/src/tbhbdev/agent/decisions:runfiles_names",
         "//factory/cli/src/tbhbdev/agent/run_host:bazel_cache",

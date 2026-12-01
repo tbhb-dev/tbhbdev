@@ -3,6 +3,7 @@
 import io
 import json
 from dataclasses import replace
+from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, cast
 from unittest.mock import Mock, call
@@ -12,7 +13,7 @@ import httpx2
 import pytest
 from cue_fixtures import review_cue as review_cue  # noqa: PLC0414
 
-from tbhbdev import content_review
+from tbhbdev import content_review, cue_runtime
 from tbhbdev.agent import credentials, review_post, run_stop_hook, runfiles
 from tbhbdev.agent.decisions import request as requests
 from tbhbdev.agent.model import Harness, Invalid, Profile, RunKind, RunRequest
@@ -20,8 +21,6 @@ from tbhbdev.identity.commit import grammar as identity_commit_grammar
 from tbhbdev.review import review, review_doc
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from tbhbdev.agent.model import Settings
     from tbhbdev.agent.run_host import state
 
@@ -416,9 +415,9 @@ def test_a_bad_draft_posts_nothing(
     assert message in run.files.path("log").read_text()
 
 
-def test_host_refuses_a_standalone_verdict_line() -> None:
+def test_host_refuses_a_standalone_verdict_line(tmp_path: Path) -> None:
     text = draft("APPROVE").replace("The tests cover the changed path.", "VERDICT: GO")
-    sub = review_post.Submission("github.com/o/r", 7, text, HEAD, STAMP)
+    sub = review_post.Submission("github.com/o/r", 7, text, HEAD, STAMP, tmp_path)
     with pytest.raises(
         review_post.PostRefusedError,
         match="Remove the standalone verdict line from Summary",
@@ -436,12 +435,38 @@ def test_host_refuses_a_standalone_verdict_line() -> None:
         "The handler returns the `APPROVE` enum.",
     ],
 )
-def test_host_accepts_ordinary_prose_in_summary(summary: str) -> None:
+def test_host_accepts_ordinary_prose_in_summary(summary: str, tmp_path: Path) -> None:
     text = draft("APPROVE").replace("The tests cover the changed path.", summary)
-    sub = review_post.Submission("github.com/o/r", 7, text, HEAD, STAMP)
+    sub = review_post.Submission("github.com/o/r", 7, text, HEAD, STAMP, tmp_path)
     fields, body = review_post.validate(sub)
     assert fields["event"] == "APPROVE"
     assert f"## Summary\n\n{summary}\n" in body
+
+
+@pytest.mark.parametrize("schema_two", [False, True])
+def test_validate_finds_the_pinned_cue_outside_a_checkout(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, schema_two: bool
+) -> None:
+    checkout = tmp_path / "ws"
+    checkout.mkdir()
+    (checkout / "mise.toml").write_text("[tools]\n")
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    pinned = cue_runtime.resolve
+
+    def resolve(root: Path | None = None) -> Path:
+        if not ((root or Path.cwd()) / "mise.toml").is_file():
+            message = "cue not found"
+            raise cue_runtime.CueError(message)
+        return pinned()
+
+    monkeypatch.chdir(outside)
+    monkeypatch.setattr(cue_runtime, "resolve", resolve)
+    text = document() if schema_two else draft("APPROVE")
+    sub = review_post.Submission(
+        "github.com/o/r", 7, text, HEAD, STAMP, checkout, document=schema_two
+    )
+    assert review_post.validate(sub)[0]["event"] == "APPROVE"
 
 
 def test_two_drafts_are_refused(tmp_path: Path) -> None:
@@ -521,10 +546,12 @@ def test_host_and_cli_prefer_the_same_draft(
     ],
 )
 def test_host_refuses_invalid_schema_two_drafts(
-    original: str, replacement: str, message: str
+    original: str, replacement: str, message: str, tmp_path: Path
 ) -> None:
     text = document().replace(original, replacement)
-    sub = review_post.Submission("github.com/o/r", 7, text, HEAD, STAMP, document=True)
+    sub = review_post.Submission(
+        "github.com/o/r", 7, text, HEAD, STAMP, tmp_path, document=True
+    )
     with pytest.raises(review_post.PostRefusedError, match=message):
         review_post.validate(sub)
 
@@ -536,7 +563,7 @@ def test_host_refuses_an_invalid_rendered_review(
     text = document()
     assert review.check_document(text, 7, lint=False) == []
     sub = review_post.Submission(
-        "github.com/o/r", 7, text, HEAD, f"{STAMP} text", document=True
+        "github.com/o/r", 7, text, HEAD, f"{STAMP} text", tmp_path, document=True
     )
     api = Api(monkeypatch)
     run, _ = make(tmp_path, None)

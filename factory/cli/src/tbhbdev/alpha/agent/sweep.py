@@ -20,8 +20,8 @@ from tbhbdev.agent.decisions import run_state, runfiles_names
 from tbhbdev.agent.model import DEFAULT_BAZEL_BASE_MIN_AGE_DAYS, NAME, Invalid
 from tbhbdev.agent.run_host import bazel_cache as cache
 from tbhbdev.agent.run_host import record_export
+from tbhbdev.agent.worktree_git import GIT_OVERRIDES
 from tbhbdev.alpha.agent import bazel_servers, process_group
-from tbhbdev.alpha.agent.worktree_git import GIT_OVERRIDES
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence

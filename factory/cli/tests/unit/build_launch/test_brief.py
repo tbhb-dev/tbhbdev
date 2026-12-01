@@ -27,6 +27,8 @@ Expected size (code lines):
 
 Above 400 code lines, split the work into stacked PRs.
 
+Structure rules for the command-line tool: factory/cli/docs/design/structure.md
+
 ## Gates
 
 {GATES}
@@ -100,6 +102,11 @@ def test_render_defaults() -> None:
         "unfilled placeholder: {GATES}",
         "unfilled placeholder: {FINAL_REPORT}",
     ]
+
+
+def test_build_brief_gives_structure_document_path() -> None:
+    assert "factory/cli/docs/design/structure.md" in brief.render("demo", "o/r")
+    assert "structure.md" not in brief.render("demo", "o/r", kind="fix")
 
 
 def test_render_overrides_and_quotes_arguments() -> None:
