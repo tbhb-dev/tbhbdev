@@ -24,8 +24,8 @@ inputs:
     default: "false"
   cache-save:
     description: >-
-      Whether this run may save the Bazel caches. Only the main-branch
-      cache-warm job passes true (see the README).
+      Whether this run may save the Bazel caches. Only the push-to-main
+      linux-cache-fill workflow and the merge-queue ci jobs pass true.
     required: false
     default: "false"
   targets:
@@ -96,6 +96,7 @@ runs:
           - MODULE.bazel
           - MODULE.bazel.lock
           - pins/*.bzl
+          - uv.lock
         cache-save: ${{ inputs.cache-save }}
 
     - name: Wait before retrying the Bazel setup
@@ -119,6 +120,7 @@ runs:
           - MODULE.bazel
           - MODULE.bazel.lock
           - pins/*.bzl
+          - uv.lock
         cache-save: ${{ inputs.cache-save }}
 
     - name: Wait before the last Bazel setup attempt
@@ -140,6 +142,7 @@ runs:
           - MODULE.bazel
           - MODULE.bazel.lock
           - pins/*.bzl
+          - uv.lock
         cache-save: ${{ inputs.cache-save }}
 
     # setup-bazel installs the pinned bazelisk under the name `bazel`, so a
