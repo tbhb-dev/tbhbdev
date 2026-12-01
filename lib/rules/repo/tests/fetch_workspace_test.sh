@@ -60,3 +60,47 @@ BAZEL_ERROR='ERROR: some other failure' check_failure
 [[ ! -s stderr ]]
 output=$(cat stdout)
 [[ $output == $'ERROR: some other failure\n::error::ERROR: some other failure' ]]
+
+# uv sync runs inside a repository rule: its download failures retry.
+cat >"$scratch/bin/bazelisk" <<'MOCK'
+#!/usr/bin/env bash
+set -euo pipefail
+echo x >>"$ATTEMPTS"
+if [[ $(wc -l <"$ATTEMPTS") -le $FAILURES ]]; then
+  printf '%s\n' "$UV_ERROR" >&2
+  exit 7
+fi
+MOCK
+export ATTEMPTS="$scratch/attempts" TARGETS=//... RETRY_DELAY=1
+url=https://github.com/example/releases/download/tool.tar.gz
+attempts() {
+  local lines
+  mapfile -t lines <"$ATTEMPTS"
+  attempts=${#lines[@]}
+}
+for message in 'Failed to download' 'unexpected header' 'Invalid zip file structure'; do
+  # V1: the first uv sync fails, the second passes.
+  rm -f "$ATTEMPTS"
+  FAILURES=1 UV_ERROR="error: $message $url" BUDGET=1 bash "$script" >stdout 2>stderr
+  attempts
+  [[ $attempts == 2 ]]
+done
+
+# V2: every attempt fails, and the error names the URL.
+rm -f "$ATTEMPTS"
+status=0
+now=$(date +%s)
+FAILURES=99 UV_ERROR="error: Failed to download $url" DEADLINE=$((now + 2)) BUDGET=1 \
+  bash "$script" >stdout 2>stderr || status=$?
+[[ $status == 1 ]]
+attempts
+[[ $attempts -ge 2 ]]
+grep -qF "::error::gave up after 1 min: $url kept failing" stdout
+
+# V3: an unrelated error stops at once.
+rm -f "$ATTEMPTS"
+status=0
+FAILURES=99 UV_ERROR='error: build failed' BUDGET=1 bash "$script" >stdout 2>stderr || status=$?
+[[ $status == 1 ]]
+attempts
+[[ $attempts == 1 ]]
