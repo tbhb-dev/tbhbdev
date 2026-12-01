@@ -37,6 +37,11 @@ def _attrs(items):
     return {a["key"]: next(iter(a["value"].values())) for a in items}
 
 
+def _log_record(body):
+    (record,) = body["resourceLogs"][0]["scopeLogs"][0]["logRecords"]
+    return record
+
+
 class EmitTest(unittest.TestCase):
     def setUp(self):
         _Receiver.posts, _Receiver.delay, _Receiver.status = [], 0.0, 200
@@ -63,10 +68,7 @@ class EmitTest(unittest.TestCase):
 
     def log_records(self):
         return [
-            record
-            for path, body in _Receiver.posts
-            if path == "/v1/logs"
-            for record in body["resourceLogs"][0]["scopeLogs"][0]["logRecords"]
+            _log_record(body) for path, body in _Receiver.posts if path == "/v1/logs"
         ]
 
     def test_pr_trace_id_vectors(self):
@@ -236,9 +238,13 @@ class EmitTest(unittest.TestCase):
     def test_replay_preserves_an_append_during_posting(self):
         offline = emit.Emitter("test-script", endpoint="http://127.0.0.1:9")
         offline.log("old", "info")
+        offline.log("retry", "info")
         send = self.emitter._send
 
         def send_and_append(signal, line):
+            record = _log_record(json.loads(line))
+            if record["body"]["stringValue"] == "retry":
+                return False
             offline.log("new", "info")
             return send(signal, line)
 
@@ -247,9 +253,8 @@ class EmitTest(unittest.TestCase):
 
         (posted,) = self.log_records()
         self.assertEqual(posted["body"]["stringValue"], "old")
-        (pending,) = self.spooled("logs")
-        (record,) = pending["resourceLogs"][0]["scopeLogs"][0]["logRecords"]
-        self.assertEqual(record["body"]["stringValue"], "new")
+        pending = [_log_record(payload)["body"] for payload in self.spooled("logs")]
+        self.assertEqual(pending, [{"stringValue": "new"}, {"stringValue": "retry"}])
 
     def test_replay_restores_offline_payloads_in_order_and_cleans_up_claim(self):
         offline = emit.Emitter("test-script", endpoint="http://127.0.0.1:9")
