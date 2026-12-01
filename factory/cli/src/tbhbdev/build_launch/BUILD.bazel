@@ -43,8 +43,8 @@ cli_py_library(
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
+        "//factory/cli/src/tbhbdev/agent:model",
         "//factory/cli/src/tbhbdev/agent/driver/decisions:prompt",
-        "//factory/cli/src/tbhbdev/alpha/agent:model",
     ],
 )
 

@@ -3,8 +3,8 @@
 lazy from pathlib import Path
 
 from tbhbdev.agent.decisions import repo
+from tbhbdev.agent.model import Invalid, Profile
 from tbhbdev.alpha.agent import gh_refresh, worktree_git
-from tbhbdev.alpha.agent.model import Invalid, Profile
 
 
 def clone_run(mirror: Path, workspace: Path, url: str, profile: Profile) -> None:

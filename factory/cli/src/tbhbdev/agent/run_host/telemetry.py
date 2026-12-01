@@ -3,7 +3,7 @@
 import json
 import shlex
 
-from tbhbdev.alpha.agent.model import Harness, RunRequest
+from tbhbdev.agent.model import Harness, RunRequest
 
 _ENV_OVERRIDE = "shell_environment_policy.set."
 

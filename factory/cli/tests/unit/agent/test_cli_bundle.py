@@ -10,7 +10,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from tbhbdev.alpha.agent import cli_bundle
+from tbhbdev.agent import cli_bundle
 
 if TYPE_CHECKING:
     from pathlib import Path

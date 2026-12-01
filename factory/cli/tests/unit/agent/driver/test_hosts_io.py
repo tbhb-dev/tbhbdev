@@ -12,12 +12,12 @@ from agent_example import LINUX, MARKER, settings
 from driver_scenarios import set_clock
 
 from tbhbdev import telemetry, version
+from tbhbdev.agent import admission, transport
+from tbhbdev.agent import settings as agent_settings
 from tbhbdev.agent.decisions import limits, remote_host
 from tbhbdev.agent.driver import hosts, metadata
 from tbhbdev.agent.launch import launcher
-from tbhbdev.alpha.agent import admission, transport
-from tbhbdev.alpha.agent import settings as agent_settings
-from tbhbdev.alpha.agent.model import Host, Invalid, Profile, Settings
+from tbhbdev.agent.model import Host, Invalid, Profile, Settings
 from tbhbdev.install import version_check
 
 if TYPE_CHECKING:

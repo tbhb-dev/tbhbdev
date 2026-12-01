@@ -12,12 +12,13 @@ from driver_scenarios import (
     set_clock,
 )
 
+from tbhbdev.agent import transport
 from tbhbdev.agent.driver import launch as coordinator
 from tbhbdev.agent.driver import (
     metadata,
     startup,
 )
-from tbhbdev.alpha.agent import model, transport
+lazy from tbhbdev.agent import model
 
 if TYPE_CHECKING:
     from agent_driver_example import Remote

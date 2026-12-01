@@ -5,7 +5,7 @@ lazy from pathlib import Path
 import pytest
 from agent_host_example import isolate_host_git, local_mirror_fetches
 
-from tbhbdev.alpha.agent import host_tools
+from tbhbdev.agent import host_tools
 
 
 @pytest.fixture(autouse=True)

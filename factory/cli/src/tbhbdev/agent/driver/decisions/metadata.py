@@ -7,10 +7,10 @@ from typing import TYPE_CHECKING
 from tbhbdev.agent.decisions import request
 from tbhbdev.agent.decisions.limits import AdmissionReading
 from tbhbdev.agent.driver.decisions.hosts import recorded_host
-from tbhbdev.alpha.agent.model import NAME, Invalid
+from tbhbdev.agent.model import NAME, Invalid
 
 if TYPE_CHECKING:
-    from tbhbdev.alpha.agent.model import Host, RunRequest, Settings
+    from tbhbdev.agent.model import Host, RunRequest, Settings
 
 
 class Run:

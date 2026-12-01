@@ -2,7 +2,7 @@
 
 import re
 
-from tbhbdev.alpha.agent.model import Invalid
+from tbhbdev.agent.model import Invalid
 
 _SECRET_PATTERNS = (
     ("1Password reference", re.compile(r"op://")),

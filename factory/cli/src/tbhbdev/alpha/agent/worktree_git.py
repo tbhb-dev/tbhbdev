@@ -5,7 +5,7 @@ import subprocess  # nosec B404
 from functools import partial
 lazy from pathlib import Path
 
-from tbhbdev.alpha.agent import host_tools
+from tbhbdev.agent import host_tools
 
 GIT_OVERRIDES = (
     "gc.auto=0",

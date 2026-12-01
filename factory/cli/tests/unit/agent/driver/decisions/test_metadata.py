@@ -15,7 +15,7 @@ from tbhbdev.agent.driver.decisions.metadata import (
     parse_record,
     record_fields,
 )
-from tbhbdev.alpha.agent.model import Invalid
+from tbhbdev.agent.model import Invalid
 
 
 @pytest.mark.parametrize("name", ["sample", "1", "A-z_0", "a" * 64])

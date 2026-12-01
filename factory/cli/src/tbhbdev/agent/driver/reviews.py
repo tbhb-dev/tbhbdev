@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from tbhbdev.agent import transport
 from tbhbdev.agent.driver.decisions.reviews import (
     BRIEF_KEY,
     canonical_repo,
@@ -13,14 +14,13 @@ from tbhbdev.agent.driver.decisions.reviews import (
     review_key,
 )
 from tbhbdev.agent.driver.metadata import directory, load
-from tbhbdev.alpha.agent import transport
-from tbhbdev.alpha.agent.model import Invalid, Profile
+from tbhbdev.agent.model import Invalid, Profile
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
 
     from tbhbdev.agent.driver.decisions.metadata import Run
-    from tbhbdev.alpha.agent.model import Settings
+    from tbhbdev.agent.model import Settings
 
 
 def refuse_live_duplicate(settings: Settings, run: Run) -> None:

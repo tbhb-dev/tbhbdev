@@ -11,8 +11,8 @@ from agent_driver_example import write_standalone_fake
 from agent_example import LINUX, settings
 from remote_script_example import execute, execute_ssh, no_session, with_test_paths
 
+from tbhbdev.agent import transport
 from tbhbdev.agent.decisions import remote_host, remote_run
-from tbhbdev.alpha.agent import transport
 
 
 @pytest.mark.parametrize("error", ["unrelated failure", "missing"])

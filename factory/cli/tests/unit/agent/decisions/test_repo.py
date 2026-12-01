@@ -5,7 +5,7 @@ from pathlib import PurePosixPath
 import pytest
 
 from tbhbdev.agent.decisions import repo
-from tbhbdev.alpha.agent.model import Invalid
+from tbhbdev.agent.model import Invalid
 
 HOME = PurePosixPath("/example-home")
 

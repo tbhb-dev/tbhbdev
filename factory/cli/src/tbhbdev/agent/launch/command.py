@@ -7,6 +7,7 @@ from dataclasses import replace
 from importlib import metadata as pkg
 
 from tbhbdev import telemetry, userconfig
+from tbhbdev.agent import cli_bundle, settings, transport
 from tbhbdev.agent.decisions import host_names, request
 from tbhbdev.agent.driver import (
     arguments,
@@ -23,9 +24,8 @@ from tbhbdev.agent.driver.decisions.output import sandbox
 from tbhbdev.agent.launch import ship
 from tbhbdev.agent.launch.decisions import bootstrap
 from tbhbdev.agent.launch.decisions import launch as plan
+from tbhbdev.agent.model import Invalid, Profile, Settings
 from tbhbdev.agent.run_host.publication import REVIEW_RESERVE, SLOT_FULL
-from tbhbdev.alpha.agent import cli_bundle, settings, transport
-from tbhbdev.alpha.agent.model import Invalid, Profile, Settings
 from tbhbdev.identity import worker_identity
 
 _OPTIONAL = ("--ref", "--start-ref", "--reason", "--claude-profile")
