@@ -46,6 +46,8 @@ RULES = (
     "host-load-high",
     "host-memory-low",
     "host-metrics-absent",
+    "loop-build-silent",
+    "loop-build-starved",
     "loop-fatal",
     "loop-heartbeat",
     "o11y-alloy-export",
