@@ -12,6 +12,7 @@ import datetime
 import hashlib
 import json
 import os
+import re
 import secrets
 import socket
 import time
@@ -26,6 +27,7 @@ TIMEOUT_SECONDS = 0.25
 _SEVERITY_NUMBERS = {"info": 9, "warn": 13, "error": 17, "fatal": 21}
 _PATHS = {"traces": "/v1/traces", "logs": "/v1/logs"}
 _SCOPE = {"name": "tbhb_semconv.emit"}
+_TRACEPARENT = re.compile(r"00-([0-9a-fA-F]{32})-([0-9a-fA-F]{16})-[0-9a-fA-F]{2}")
 
 
 def pr_trace_id(repo: str, number: int) -> str:
@@ -130,6 +132,9 @@ class Emitter:
         severity: str,
         record_attributes: Mapping[str, object] | None = None,
         event_name: str | None = None,
+        *,
+        trace_id: str | None = None,
+        span_id: str | None = None,
     ) -> None:
         """Post one log record at `severity`: info, warn, error or fatal."""
         record: dict[str, object] = {
@@ -141,6 +146,16 @@ class Emitter:
         }
         if event_name:
             record["eventName"] = event_name
+        if trace_id is None:
+            parent = _TRACEPARENT.fullmatch(os.environ.get("TRACEPARENT", ""))
+            if parent:
+                trace_id = parent[1]
+                if span_id is None:
+                    span_id = parent[2]
+        if trace_id is not None:
+            record["traceId"] = trace_id
+        if span_id is not None:
+            record["spanId"] = span_id
         self._post(
             "logs",
             {
@@ -154,7 +169,14 @@ class Emitter:
         )
 
     def fault(
-        self, fault_type: str, detector: str, response: str, severity: str = "error"
+        self,
+        fault_type: str,
+        detector: str,
+        response: str,
+        severity: str = "error",
+        *,
+        trace_id: str | None = None,
+        span_id: str | None = None,
     ) -> None:
         """Post one `tbhb.fault` record that sets `tbhb.fault.type` and `error.type`."""
         self.log(
@@ -165,6 +187,8 @@ class Emitter:
                 attributes.ERROR_TYPE: fault_type,
             },
             event_name="tbhb.fault",
+            trace_id=trace_id,
+            span_id=span_id,
         )
 
     def replay(self) -> int:
@@ -174,16 +198,20 @@ class Emitter:
             signal = path.name.split("-", 1)[0]
             if signal not in _PATHS:
                 continue
-            kept = []
-            for line in path.read_text().splitlines():
-                if self._send(signal, line):
-                    posted += 1
-                else:
-                    kept.append(line)
-            if kept:
-                path.write_text("\n".join(kept) + "\n")
-            else:
-                path.unlink()
+            claimed = path.with_name(f"{path.name}.replay-{secrets.token_hex(8)}")
+            with contextlib.suppress(OSError):
+                os.replace(path, claimed)
+                kept = []
+                for line in claimed.read_text().splitlines():
+                    if self._send(signal, line):
+                        posted += 1
+                    else:
+                        kept.append(line)
+                if kept:
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    with path.open("a") as spool:
+                        spool.writelines(line + "\n" for line in kept)
+                claimed.unlink()
         return posted
 
     def _send(self, signal: str, payload: str) -> bool:

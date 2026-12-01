@@ -48,6 +48,7 @@ class EmitTest(unittest.TestCase):
         patch = mock.patch.dict(os.environ, {"HOME": home.name})
         patch.start()
         self.addCleanup(patch.stop)
+        os.environ.pop("TRACEPARENT", None)
         self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)
         self.spool = Path(home.name) / ".local/state/tbhb/telemetry/spool"
@@ -58,6 +59,14 @@ class EmitTest(unittest.TestCase):
             json.loads(line)
             for path in sorted(self.spool.glob(f"{signal}-*.jsonl"))
             for line in path.read_text().splitlines()
+        ]
+
+    def log_records(self):
+        return [
+            record
+            for path, body in _Receiver.posts
+            if path == "/v1/logs"
+            for record in body["resourceLogs"][0]["scopeLogs"][0]["logRecords"]
         ]
 
     def test_pr_trace_id_vectors(self):
@@ -122,6 +131,61 @@ class EmitTest(unittest.TestCase):
         )
         self.assertEqual(record["body"], {"stringValue": "watcher: retry"})
 
+    def test_log_posts_explicit_trace_and_span_ids(self):
+        trace_id = "1" * 32
+        span_id = "2" * 16
+        self.emitter.log("hello", "info", trace_id=trace_id, span_id=span_id)
+        (record,) = self.log_records()
+        self.assertEqual(record["traceId"], trace_id)
+        self.assertEqual(record["spanId"], span_id)
+
+    def test_fault_posts_explicit_trace_id(self):
+        trace_id = "1" * 32
+        self.emitter.fault("fix.head_moved", "watcher", "retry", trace_id=trace_id)
+        (record,) = self.log_records()
+        self.assertEqual(record["eventName"], "tbhb.fault")
+        self.assertEqual(record["traceId"], trace_id)
+
+    def test_log_uses_traceparent_unless_ids_are_explicit(self):
+        trace_id = "1" * 32
+        span_id = "2" * 16
+        other_trace_id = "3" * 32
+        other_span_id = "4" * 16
+        emit.export_traceparent(trace_id, span_id)
+        self.emitter.log("inherited", "info")
+        self.emitter.log("other trace", "info", trace_id=other_trace_id)
+        self.emitter.log("other span", "info", span_id=other_span_id)
+        inherited, other_trace, other_span = self.log_records()
+        self.assertEqual(inherited["traceId"], trace_id)
+        self.assertEqual(inherited["spanId"], span_id)
+        self.assertEqual(other_trace["traceId"], other_trace_id)
+        self.assertNotIn("spanId", other_trace)
+        self.assertEqual(other_span["traceId"], trace_id)
+        self.assertEqual(other_span["spanId"], other_span_id)
+
+    def test_log_ignores_malformed_traceparent(self):
+        trace_id = "1" * 32
+        span_id = "2" * 16
+        emit.export_traceparent(trace_id, span_id)
+        self.emitter.log("valid", "info")
+        os.environ["TRACEPARENT"] = f"00-{trace_id}-{span_id}-zz"
+        self.emitter.log("malformed", "info")
+        valid, malformed = self.log_records()
+        self.assertEqual(valid["traceId"], trace_id)
+        self.assertNotIn("traceId", malformed)
+        self.assertNotIn("spanId", malformed)
+
+    def test_span_and_log_share_the_pull_request_trace_id(self):
+        trace_id = emit.pr_trace_id("a/b", 1)
+        with self.emitter.span("step", trace_id) as span_id:
+            self.emitter.log("hello", "info", trace_id=trace_id, span_id=span_id)
+        (record,) = self.log_records()
+        path, body = _Receiver.posts[1]
+        self.assertEqual(path, "/v1/traces")
+        (span,) = body["resourceSpans"][0]["scopeSpans"][0]["spans"]
+        self.assertEqual(span["traceId"], trace_id)
+        self.assertEqual(record["traceId"], span["traceId"])
+
     def test_refused_post_spools_and_does_not_raise(self):
         self.server.shutdown()
         self.server.server_close()
@@ -168,6 +232,45 @@ class EmitTest(unittest.TestCase):
         offline.log("three", "info")
         self.assertEqual(offline.replay(), 0)
         self.assertEqual(len(self.spooled("logs")), 1)
+
+    def test_replay_preserves_an_append_during_posting(self):
+        offline = emit.Emitter("test-script", endpoint="http://127.0.0.1:9")
+        offline.log("old", "info")
+        send = self.emitter._send
+
+        def send_and_append(signal, line):
+            offline.log("new", "info")
+            return send(signal, line)
+
+        with mock.patch.object(self.emitter, "_send", side_effect=send_and_append):
+            self.assertEqual(self.emitter.replay(), 1)
+
+        (posted,) = self.log_records()
+        self.assertEqual(posted["body"]["stringValue"], "old")
+        (pending,) = self.spooled("logs")
+        (record,) = pending["resourceLogs"][0]["scopeLogs"][0]["logRecords"]
+        self.assertEqual(record["body"]["stringValue"], "new")
+
+    def test_replay_restores_offline_payloads_in_order_and_cleans_up_claim(self):
+        offline = emit.Emitter("test-script", endpoint="http://127.0.0.1:9")
+        offline.log("one", "info")
+        offline.log("two", "info")
+        offline.log("three", "info")
+        (path,) = self.spool.glob("*.jsonl")
+        original = path.read_text()
+        send = offline._send
+        claims = []
+
+        def send_while_claimed(signal, line):
+            claims.extend(self.spool.glob(f"{path.name}.replay-*"))
+            return send(signal, line)
+
+        with mock.patch.object(offline, "_send", side_effect=send_while_claimed):
+            self.assertEqual(offline.replay(), 0)
+
+        self.assertEqual(path.read_text(), original)
+        self.assertEqual(len(claims), 3)
+        self.assertEqual(list(self.spool.glob("*.replay-*")), [])
 
     def test_traceparent_is_exported_to_the_environment(self):
         trace_id = emit.pr_trace_id("a/b", 1)
