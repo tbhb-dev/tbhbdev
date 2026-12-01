@@ -3,6 +3,7 @@
 import shlex
 from typing import TYPE_CHECKING
 
+from tbhbdev.agent.decisions import runfiles_names as files
 from tbhbdev.agent.decisions.remote_host import program
 from tbhbdev.agent.decisions.remote_shell import (
     ENSURE_RUN_DIR,
@@ -10,7 +11,6 @@ from tbhbdev.agent.decisions.remote_shell import (
     owned,
     socket_root,
 )
-from tbhbdev.alpha.agent.decisions import runfiles_names as files
 
 if TYPE_CHECKING:
     from tbhbdev.alpha.agent.model import Host

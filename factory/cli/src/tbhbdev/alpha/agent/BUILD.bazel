@@ -102,7 +102,7 @@ cli_py_library(
         ":host_tools",
         ":model",
         ":runfiles",
-        "//factory/cli/src/tbhbdev/alpha/agent/decisions:run_state",
+        "//factory/cli/src/tbhbdev/agent/decisions:run_state",
     ],
 )
 
@@ -143,7 +143,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev:content_review",
         "//factory/cli/src/tbhbdev:github_tls",
         "//factory/cli/src/tbhbdev/agent/decisions:repo",
-        "//factory/cli/src/tbhbdev/alpha/agent/decisions:request",
+        "//factory/cli/src/tbhbdev/agent/decisions:request",
         "//factory/cli/src/tbhbdev/gh_app:api",
         "//factory/cli/src/tbhbdev/identity:models",
         "//factory/cli/src/tbhbdev/identity:records",
@@ -164,8 +164,8 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":model",
-        "//factory/cli/src/tbhbdev/alpha/agent/decisions:request",
-        "//factory/cli/src/tbhbdev/alpha/agent/decisions:runfiles_names",
+        "//factory/cli/src/tbhbdev/agent/decisions:request",
+        "//factory/cli/src/tbhbdev/agent/decisions:runfiles_names",
     ],
 )
 
@@ -217,7 +217,7 @@ cli_py_library(
         ":worktree_errors",
         "//factory/cli/src/tbhbdev/agent/decisions:argv",
         "//factory/cli/src/tbhbdev/agent/decisions:remote_run",
-        "//factory/cli/src/tbhbdev/alpha/agent/decisions:runfiles_names",
+        "//factory/cli/src/tbhbdev/agent/decisions:runfiles_names",
         "//factory/cli/src/tbhbdev/guard:terminal",
     ],
 )
@@ -243,7 +243,7 @@ cli_py_library(
         ":host_tools",
         ":model",
         ":runfiles",
-        "//factory/cli/src/tbhbdev/alpha/agent/decisions:runfiles_names",
+        "//factory/cli/src/tbhbdev/agent/decisions:runfiles_names",
     ],
 )
 
@@ -287,7 +287,7 @@ cli_py_library(
         ":worktree_hooks",
         ":worktree_mirror",
         "//factory/cli/src/tbhbdev/agent/decisions:repo",
-        "//factory/cli/src/tbhbdev/alpha/agent/decisions:request",
+        "//factory/cli/src/tbhbdev/agent/decisions:request",
         "//factory/cli/src/tbhbdev/install:check_tools",
         "//factory/cli/src/tbhbdev/install:model",
     ],
@@ -351,7 +351,7 @@ cli_py_library(
         ":runfiles",
         ":worktree_git",
         "//factory/cli/src/tbhbdev/agent/decisions:repo",
-        "//factory/cli/src/tbhbdev/alpha/agent/decisions:request",
+        "//factory/cli/src/tbhbdev/agent/decisions:request",
     ],
 )
 
@@ -388,10 +388,10 @@ cli_py_library(
         ":settings",
         ":worktree_git",
         "//factory/cli/src/tbhbdev:userconfig",
+        "//factory/cli/src/tbhbdev/agent/decisions:run_state",
+        "//factory/cli/src/tbhbdev/agent/decisions:runfiles_names",
         "//factory/cli/src/tbhbdev/agent/run_host:bazel_cache",
         "//factory/cli/src/tbhbdev/agent/run_host:record_export",
-        "//factory/cli/src/tbhbdev/alpha/agent/decisions:run_state",
-        "//factory/cli/src/tbhbdev/alpha/agent/decisions:runfiles_names",
     ],
 )
 

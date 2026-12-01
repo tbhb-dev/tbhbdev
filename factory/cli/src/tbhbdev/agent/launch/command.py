@@ -7,7 +7,7 @@ from dataclasses import replace
 from importlib import metadata as pkg
 
 from tbhbdev import telemetry, userconfig
-from tbhbdev.agent.decisions import host_names
+from tbhbdev.agent.decisions import host_names, request
 from tbhbdev.agent.driver import (
     arguments,
     dispatch,
@@ -25,7 +25,6 @@ from tbhbdev.agent.launch.decisions import bootstrap
 from tbhbdev.agent.launch.decisions import launch as plan
 from tbhbdev.agent.run_host.publication import REVIEW_RESERVE, SLOT_FULL
 from tbhbdev.alpha.agent import cli_bundle, settings, transport
-from tbhbdev.alpha.agent.decisions import request
 from tbhbdev.alpha.agent.model import Invalid, Profile, Settings
 from tbhbdev.identity import worker_identity
 

@@ -2,7 +2,7 @@
 
 import shlex
 
-from tbhbdev.alpha.agent.decisions import runfiles_names as files
+from tbhbdev.agent.decisions import runfiles_names as files
 
 PREFIX = """PATH=/usr/bin:/bin:/usr/sbin:/sbin
 export PATH

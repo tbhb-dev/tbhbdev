@@ -10,6 +10,7 @@ from pathlib import Path
 lazy from collections.abc import Callable, Iterator, Mapping
 
 from tbhbdev.agent.decisions import repo
+from tbhbdev.agent.decisions.request import check_fetch_refs
 from tbhbdev.alpha.agent import (
     host_tools,
     runfiles,
@@ -19,7 +20,6 @@ from tbhbdev.alpha.agent import (
     worktree_hooks,
     worktree_mirror,
 )
-from tbhbdev.alpha.agent.decisions.request import check_fetch_refs
 from tbhbdev.alpha.agent.model import Invalid, Profile, RunRequest
 from tbhbdev.install.model import InstallError
 lazy from tbhbdev.install import check_tools

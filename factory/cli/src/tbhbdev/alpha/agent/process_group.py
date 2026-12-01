@@ -14,8 +14,8 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
+from tbhbdev.agent.decisions.run_state import Group, owns
 from tbhbdev.alpha.agent import host_tools, runfiles
-from tbhbdev.alpha.agent.decisions.run_state import Group, owns
 from tbhbdev.alpha.agent.model import Invalid
 
 if TYPE_CHECKING:

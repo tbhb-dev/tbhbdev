@@ -2,7 +2,7 @@
 
 import pytest
 
-from tbhbdev.alpha.agent.decisions import run_state as state
+from tbhbdev.agent.decisions import run_state as state
 
 
 @pytest.mark.parametrize(

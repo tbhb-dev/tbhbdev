@@ -5,8 +5,8 @@ import subprocess  # nosec B404
 lazy from pathlib import Path
 
 from tbhbdev.agent.decisions import repo
+from tbhbdev.agent.decisions.request import check_fetch_refs, check_start_ref
 from tbhbdev.alpha.agent import runfiles, worktree_git
-from tbhbdev.alpha.agent.decisions.request import check_fetch_refs, check_start_ref
 from tbhbdev.alpha.agent.model import Invalid, Profile, RunRequest
 
 MIRROR_CONFIG = """\
