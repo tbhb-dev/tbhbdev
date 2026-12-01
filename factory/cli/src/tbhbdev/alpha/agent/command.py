@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 
 from tbhbdev import telemetry, userconfig
 from tbhbdev.agent.bundle import run
+from tbhbdev.agent.decisions import host_names
 from tbhbdev.agent.driver import arguments
 from tbhbdev.agent.driver import dispatch as coordinator
 from tbhbdev.agent.driver.decisions.steering import CLAUDE_UNAVAILABLE
@@ -17,7 +18,6 @@ from tbhbdev.alpha.agent import (
     ssh_serve,
     sweep,
 )
-from tbhbdev.alpha.agent.decisions import host_names
 from tbhbdev.alpha.agent.model import Invalid
 
 if TYPE_CHECKING:

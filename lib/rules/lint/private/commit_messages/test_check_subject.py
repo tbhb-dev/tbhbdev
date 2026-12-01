@@ -11,6 +11,8 @@ from lint.private.commit_messages import check_subject as cs
 if TYPE_CHECKING:
     from pathlib import Path
 
+RESCUE_PROBLEM = "Reword or replace rescue commits before merging."
+
 
 @pytest.mark.parametrize(
     "subject",
@@ -27,6 +29,8 @@ if TYPE_CHECKING:
         "chore(deps): pin ghcr.io/home-assistant/home-assistant docker tag to 1234567",
         "chore(deps): pin docker.io/library/node docker tag to sha256:" + "a" * 64,
         "feat: wipe the cache",
+        "chore(rescue): save unfinished run work",
+        "fix: rescue the cache",
     ],
 )
 def test_accepts(subject: str) -> None:
@@ -40,6 +44,7 @@ def test_accepts(subject: str) -> None:
         ("squash! feat: x", "fixup!, squash! and amend! subjects must be reworded"),
         ("amend! feat: x", "fixup!, squash! and amend! subjects must be reworded"),
         ("WIP: feat: x", "WIP subjects are not allowed"),
+        ("rescue: save failed run work", RESCUE_PROBLEM),
         ("feat: [wip] parser", "WIP subjects are not allowed"),
         ("feat: WIP, add x", "WIP subjects are not allowed"),
         ("feat: x " + "y" * 70, "subject is 78 characters; the limit is 72"),

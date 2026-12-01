@@ -3,10 +3,10 @@
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
-from tbhbdev.alpha.agent.model import Invalid
+from tbhbdev.alpha.agent.model import Host, Invalid, Os
 
 if TYPE_CHECKING:
-    from tbhbdev.alpha.agent.model import Host, Os, Settings
+    from tbhbdev.alpha.agent.model import Settings
 
 
 def select_host(settings: Settings, name: str, account: str | None) -> Host:
@@ -19,6 +19,17 @@ def select_host(settings: Settings, name: str, account: str | None) -> Host:
             return replace(host, account=chosen)
     message = f"host {name!r} isn't configured"
     raise Invalid(message)
+
+
+def recorded_host(settings: Settings, name: str, account: str) -> Host:
+    """The host a run record names, or a stand-in once its config block is gone.
+
+    The stand-in carries only what the record holds, so the run stays manageable.
+    It is never a launch target: launches go through `select_host`.
+    """
+    if any(host.name == name for host in settings.hosts):
+        return select_host(settings, name, account)
+    return Host(name, Os.LINUX, "sh", account, (account,), max_concurrent_runs=0)
 
 
 def candidates(

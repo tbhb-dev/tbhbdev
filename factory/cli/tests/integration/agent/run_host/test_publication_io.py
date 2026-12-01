@@ -177,7 +177,7 @@ def test_review_post_failure_sets_the_completion_status(
         (True, (0, "a" * 40), None, "refs/heads/topic", [], 9),
         (True, (4, "a" * 40), None, None, [], 4),
         (True, (4, "a" * 40), False, "refs/heads/topic", [], 4),
-        (False, (0, "a" * 40), None, None, [], 0),
+        (False, (0, None), None, None, [], 0),
     ],
 )
 def test_execute_checks_required_build_results(  # noqa: PLR0913, PLR0917
@@ -444,6 +444,16 @@ def test_a_scratch_run_that_commits_nothing_ends_with_exit_code_zero(
     )
     assert host_publication.require_commit(run, preparation(run), 0) == 0
     assert not run.files.path("head").exists()
+
+
+def test_a_no_expect_commit_run_with_an_unpushed_commit_ends_nonzero(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = make_run(tmp_path, expect_commit=False)
+    run.files.write("head", "a" * 40)
+    monkeypatch.setattr(host_publication, "origin_contains", Mock(return_value=False))
+    assert host_publication.require_commit(run, preparation(run), 0) == 9
+    assert "push failed" in run.files.path("log").read_text()
 
 
 @pytest.mark.parametrize("landed", [True, False])

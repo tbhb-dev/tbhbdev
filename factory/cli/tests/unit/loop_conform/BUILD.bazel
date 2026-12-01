@@ -61,3 +61,36 @@ cli_py_test(
         "@cli_pip//pytest",
     ],
 )
+
+cli_py_test(
+    name = "test_checks_kit",
+    srcs = ["test_checks_kit.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/loop_conform:checks_kit",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_checks_kit_io",
+    srcs = ["test_checks_kit_io.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/loop_conform:checks_kit",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_checks_repo",
+    srcs = ["test_checks_repo.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/loop_conform:checks_repo",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)

@@ -240,69 +240,6 @@ cli_py_test(
 )
 
 cli_py_test(
-    name = "test_analytics_catalog",
-    srcs = ["test_analytics_catalog.py"],
-    extra_deps = ["//factory/cli/src/tbhbdev/analytics:__init__"],
-    deps = [
-        ":analytics_fakes",
-        ":conftest",
-        "//factory/cli/src/tbhbdev/analytics:catalog",
-        "//factory/cli/src/tbhbdev/analytics:model",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_analytics_cli",
-    srcs = ["test_analytics_cli.py"],
-    deps = [
-        ":analytics_fakes",
-        ":conftest",
-        "//factory/cli/src/tbhbdev/analytics:catalog",
-        "//factory/cli/src/tbhbdev/analytics:command",
-        "//factory/cli/src/tbhbdev/analytics:database",
-        "//factory/cli/src/tbhbdev/analytics:model",
-        "//factory/cli/src/tbhbdev/analytics:settings",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_analytics_config",
-    srcs = ["test_analytics_config.py"],
-    extra_deps = ["//factory/cli/src/tbhbdev/analytics:__init__"],
-    deps = [
-        ":conftest",
-        "//factory/cli/src/tbhbdev/analytics:model",
-        "//factory/cli/src/tbhbdev/analytics/decisions:config",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_analytics_contract",
-    srcs = ["test_analytics_contract.py"],
-    extra_deps = ["//factory/cli/src/tbhbdev/analytics:__init__"],
-    deps = [
-        ":conftest",
-        "//factory/cli/src/tbhbdev/analytics:model",
-        "//factory/cli/src/tbhbdev/analytics/decisions:contract",
-        "@cli_pip//hypothesis",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_analytics_data",
-    srcs = ["test_analytics_data.py"],
-    extra_deps = ["//factory/cli/src/tbhbdev/analytics:__init__"],
-    deps = [
-        ":conftest",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
     name = "test_analytics_database",
     srcs = ["test_analytics_database.py"],
     extra_deps = ["//factory/cli/src/tbhbdev/analytics:__init__"],
@@ -314,41 +251,6 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/analytics/decisions:roles",
         "//factory/cli/src/tbhbdev/analytics/decisions:scram",
         "@cli_pip//hypothesis",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_analytics_diagnostic",
-    srcs = ["test_analytics_diagnostic.py"],
-    extra_deps = ["//factory/cli/src/tbhbdev/analytics:__init__"],
-    deps = [
-        ":conftest",
-        "//factory/cli/src/tbhbdev/analytics/decisions:diagnostic",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_analytics_migrations",
-    srcs = ["test_analytics_migrations.py"],
-    extra_deps = ["//factory/cli/src/tbhbdev/analytics:__init__"],
-    deps = [
-        ":conftest",
-        "//factory/cli/src/tbhbdev/analytics:model",
-        "//factory/cli/src/tbhbdev/analytics/decisions:migrations",
-        "@cli_pip//hypothesis",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_analytics_model",
-    srcs = ["test_analytics_model.py"],
-    extra_deps = ["//factory/cli/src/tbhbdev/analytics:__init__"],
-    deps = [
-        ":conftest",
-        "//factory/cli/src/tbhbdev/analytics:model",
         "@cli_pip//pytest",
     ],
 )
@@ -378,25 +280,7 @@ copy_file(
     name = "cspell_advisory_fixture",
     src = "@tbhb_rules//lint:cspell_advisory.py",
     out = "cspell_advisory_fixture.py",
-)
-
-cli_py_test(
-    name = "test_ci_workflow_io",
-    srcs = ["test_ci_workflow_io.py"],
-    data = [
-        ":cspell_advisory_fixture",
-        "//:.github/prose-lint.sh",
-        "//:.github/workflows/ci.yml",
-        "//:.github/workflows/post-merge-checks.yml",
-        "//:.pre-commit-config.yaml",
-        "//factory/cli:combine_coverage.sh",
-    ],
-    deps = [
-        ":conftest",
-        "@cli_pip//coverage",
-        "@cli_pip//pytest",
-        "@cli_pip//pyyaml",
-    ],
+    visibility = ["//factory/cli/tests:__subpackages__"],
 )
 
 cli_py_test(
@@ -450,47 +334,6 @@ cli_py_test(
     ],
 )
 
-cli_py_test(
-    name = "test_telemetry",
-    srcs = ["test_telemetry.py"],
-    extra_deps = ["//factory/cli/src/tbhbdev:cli"],
-    pyi_deps = ["@cli_pip//opentelemetry_sdk"],
-    tags = ["io"],
-    deps = [
-        ":agent_cli_example",
-        ":agent_driver_example",
-        ":agent_example",
-        ":conftest",
-        "//factory/cli/src/tbhbdev:telemetry",
-        "//factory/cli/src/tbhbdev/agent/driver:dispatch",
-        "//factory/cli/src/tbhbdev/alpha/agent:settings",
-        "@cli_pip//pytest",
-        "@cli_pip//tbhb_telemetry",
-    ],
-)
-
-cli_py_test(
-    name = "test_userconfig",
-    srcs = ["test_userconfig.py"],
-    deps = [
-        ":conftest",
-        "//factory/cli/src/tbhbdev:cli",
-        "//factory/cli/src/tbhbdev:userconfig",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_version",
-    srcs = ["test_version.py"],
-    deps = [
-        ":conftest",
-        "//factory/cli/src/tbhbdev:cli",
-        "//factory/cli/src/tbhbdev:version",
-        "@cli_pip//pytest",
-    ],
-)
-
 filegroup(
     name = "package_files",
     testonly = False,
@@ -498,6 +341,7 @@ filegroup(
         ["**"],
         exclude = ["BUILD.bazel"],
     ) + [
+        "//factory/cli/tests/integration:test_ci_workflow_io.py",
         "//factory/cli/tests/integration:test_content_review.py",
         "//factory/cli/tests/integration/agent/decisions:package_files",
         "//factory/cli/tests/integration/agent/run_host:package_files",
@@ -527,9 +371,13 @@ filegroup(
         "//factory/cli/tests/unit:test_secret.py",
         "//factory/cli/tests/unit:test_secrets.py",
         "//factory/cli/tests/unit:test_secrets_token.py",
+        "//factory/cli/tests/unit:test_telemetry.py",
+        "//factory/cli/tests/unit:test_userconfig.py",
+        "//factory/cli/tests/unit:test_version.py",
         "//factory/cli/tests/unit/admin:package_files",
         "//factory/cli/tests/unit/agent:package_files",
         "//factory/cli/tests/unit/agent/bundle:package_files",
+        "//factory/cli/tests/unit/agent/decisions:package_files",
         "//factory/cli/tests/unit/agent/driver:package_files",
         "//factory/cli/tests/unit/agent/launch:package_files",
         "//factory/cli/tests/unit/agent/launch/decisions:package_files",

@@ -7,6 +7,7 @@ load("//factory/cli/tests:pytest.bzl", "cli_py_test")
 repo_files(visibility = ["//factory/cli:__subpackages__"])
 
 exports_files([
+    "test_ci_workflow_io.py",
     "test_content_review.py",
 ])
 
@@ -21,5 +22,25 @@ cli_py_test(
         "//factory/cli/tests:conftest",
         "//factory/cli/tests:cue_fixtures",
         "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_ci_workflow_io",
+    srcs = ["test_ci_workflow_io.py"],
+    data = [
+        "//:.github/prose-lint.sh",
+        "//:.github/workflows/ci.yml",
+        "//:.github/workflows/post-merge-checks.yml",
+        "//:.pre-commit-config.yaml",
+        "//factory/cli:combine_coverage.sh",
+        "//factory/cli/tests:cspell_advisory_fixture",
+    ],
+    imports = [".."],
+    deps = [
+        "//factory/cli/tests:conftest",
+        "@cli_pip//coverage",
+        "@cli_pip//pytest",
+        "@cli_pip//pyyaml",
     ],
 )
