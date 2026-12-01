@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 import httpx2
 
+from tbhbdev.agent.run_host import end_record
 from tbhbdev.alpha.agent import runfiles
 
 if TYPE_CHECKING:
@@ -24,6 +25,16 @@ def _string_attr(key: str, value: str) -> dict[str, object]:
     return {"key": key, "value": {"stringValue": value}}
 
 
+def _attr(key: str, value: object) -> dict[str, object]:
+    match value:
+        case bool():
+            return {"key": key, "value": {"boolValue": value}}
+        case float():
+            return {"key": key, "value": {"doubleValue": value}}
+        case _:
+            return _string_attr(key, str(value))
+
+
 def _sanitize(entry: dict[str, object]) -> dict[str, object]:
     exported = dict(entry)
     tail = exported.pop("error_tail", None)
@@ -32,7 +43,11 @@ def _sanitize(entry: dict[str, object]) -> dict[str, object]:
     return exported
 
 
-def _payload(resource: Mapping[str, str], entry: dict[str, object]) -> bytes:
+def _payload(
+    resource: Mapping[str, str],
+    entry: dict[str, object],
+    own_end: Mapping[str, str | bool | float],
+) -> bytes:
     exit_code = entry.get("exit_code")
     kind = "start" if exit_code is None else "end"
     attributes = [_string_attr("tbhb.record", kind)]
@@ -40,6 +55,7 @@ def _payload(resource: Mapping[str, str], entry: dict[str, object]) -> bytes:
         attributes.append(
             {"key": "process.exit.code", "value": {"intValue": str(exit_code)}}
         )
+    attributes += (_attr(key, value) for key, value in own_end.items())
     now = str(time.time_ns())
     body = {
         "resourceLogs": [
@@ -68,10 +84,15 @@ def _payload(resource: Mapping[str, str], entry: dict[str, object]) -> bytes:
     return json.dumps(body).encode()
 
 
-def _send(endpoint: str, resource: Mapping[str, str], entry: dict[str, object]) -> None:
+def _send(
+    endpoint: str,
+    resource: Mapping[str, str],
+    entry: dict[str, object],
+    own_end: Mapping[str, str | bool | float],
+) -> None:
     response = httpx2.post(
         f"{endpoint.removesuffix('/')}/v1/logs",
-        content=_payload(resource, entry),
+        content=_payload(resource, entry, own_end),
         headers={"Content-Type": "application/json"},
         timeout=_SEND_TIMEOUT_SECONDS,
     )
@@ -79,7 +100,11 @@ def _send(endpoint: str, resource: Mapping[str, str], entry: dict[str, object]) 
 
 
 def append(run: Run, entry: dict[str, object]) -> None:
-    """Append ENTRY to the run index and export a redacted copy if configured."""
+    """Append ENTRY to the run index and export a redacted copy if configured.
+
+    An ended run's copy also carries the end record attributes, which only the
+    run itself writes.
+    """
     entry = runfiles.canonical_record(entry)
     runfiles.append(run.files.root, entry)
     endpoint = run.settings.otel_endpoint
@@ -90,8 +115,11 @@ def append(run: Run, entry: dict[str, object]) -> None:
         "tbhb.account": run.request.account,
         "tbhb.run.id": run.files.name,
     }
+    own_end = (
+        {} if entry.get("exit_code") is None else end_record.attributes(run, entry)
+    )
     try:
-        _send(endpoint, resource, entry)
+        _send(endpoint, resource, entry, own_end)
     except httpx2.HTTPError, OSError:
         run.files.write("log", _EXPORT_FAILURE_LOG)
 
@@ -111,4 +139,4 @@ def append_ended(root: Path, endpoint: str | None, entry: dict[str, object]) -> 
         "tbhb.run.id": str(entry["run"]),
     }
     with suppress(httpx2.HTTPError, OSError):
-        _send(endpoint, resource, entry)
+        _send(endpoint, resource, entry, {})
