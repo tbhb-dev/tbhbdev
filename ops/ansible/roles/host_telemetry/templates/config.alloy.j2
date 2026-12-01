@@ -103,6 +103,19 @@ loki.process "run_logs" {
   forward_to = [otelcol.receiver.loki.default.receiver]
 }
 
+// Each row of the bypass merge audit file goes out as its own entry under the
+// job `bypass-merge`. The file appears with the first bypass merge, and Alloy
+// waits for a missing file.
+loki.source.file "bypass_merge" {
+  targets = [{
+    __path__     = "/home/agent/.local/state/tbhbdev/tbhb-alpha/bypass-merges.jsonl",
+    host         = constants.hostname,
+    job          = "bypass-merge",
+    service_name = "bypass-merge",
+  }]
+  forward_to = [otelcol.receiver.loki.default.receiver]
+}
+
 otelcol.receiver.loki "default" {
   output {
     logs = [otelcol.processor.transform.default.input]
