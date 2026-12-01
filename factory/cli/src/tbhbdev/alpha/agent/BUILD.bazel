@@ -200,7 +200,7 @@ cli_py_library(
         ":process_group",
         ":runfiles",
         "//factory/cli/src/tbhbdev/agent:build_info",
-        "//factory/cli/src/tbhbdev/alpha/agent/run_host:dispatcher",
+        "//factory/cli/src/tbhbdev/agent/run_host:dispatcher",
     ],
 )
 
@@ -262,10 +262,10 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent/driver:dispatch",
         "//factory/cli/src/tbhbdev/agent/driver/decisions:steering",
         "//factory/cli/src/tbhbdev/agent/run_host:configuration",
+        "//factory/cli/src/tbhbdev/agent/run_host:dispatcher",
         "//factory/cli/src/tbhbdev/alpha/agent/bundle:run",
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:host_names",
         "//factory/cli/src/tbhbdev/alpha/agent/launch:command",
-        "//factory/cli/src/tbhbdev/alpha/agent/run_host:dispatcher",
     ],
 )
 
@@ -363,8 +363,8 @@ cli_py_library(
         ":host_tools",
         ":model",
         ":push",
+        "//factory/cli/src/tbhbdev/agent/run_host:draft_pr",
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:repo",
-        "//factory/cli/src/tbhbdev/alpha/agent/run_host:draft_pr",
         "//factory/cli/src/tbhbdev/gh_app:runtime",
         "//factory/cli/src/tbhbdev/guard:pre_push_guard",
         "//factory/cli/src/tbhbdev/guard:secret_scan",
@@ -386,9 +386,9 @@ cli_py_library(
         ":worktree_git",
         "//factory/cli/src/tbhbdev:userconfig",
         "//factory/cli/src/tbhbdev/agent/run_host:bazel_cache",
+        "//factory/cli/src/tbhbdev/agent/run_host:record_export",
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:run_state",
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:runfiles_names",
-        "//factory/cli/src/tbhbdev/alpha/agent/run_host:record_export",
     ],
 )
 

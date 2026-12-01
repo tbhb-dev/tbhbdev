@@ -2,11 +2,14 @@
 # Copyright Tony Burns
 
 load("@rules_python//python:defs.bzl", "py_library")
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
 load("@tbhb_rules_python//:defs.bzl", "import_linter_test")
 
 # gazelle:python_root
 # gazelle:python_generation_mode project
 # gazelle:python_default_visibility //ops/packages:__subpackages__
+
+repo_files()
 
 py_library(
     name = "src",
@@ -78,4 +81,11 @@ import_linter_test(
         "//ops/packages:tbhbops-cli/pyproject.toml",
     ] + glob(["tbhbops_cli/**/*.py"]),
     chdir = "ops/packages/tbhbops-cli",
+)
+
+# The Python files of this package, for //:format_test.
+filegroup(
+    name = "python_files",
+    srcs = glob(["**/*.py"]),
+    visibility = ["//:__pkg__"],
 )

@@ -6,11 +6,11 @@ from importlib import metadata
 
 import tbhbdev
 from tbhbdev import version
-from tbhbdev.agent.run_host import bazel_cache
+from tbhbdev.agent.run_host import bazel_cache, dispatcher, intake
+from tbhbdev.alpha.agent import cli_bundle
 from tbhbdev.alpha.agent.bundle import arguments
 from tbhbdev.alpha.agent.decisions import runfiles_names
 from tbhbdev.alpha.agent.model import NAME
-from tbhbdev.alpha.agent.run_host import dispatcher, intake
 
 
 def main(argv: list[str], prog: str) -> int:
@@ -26,6 +26,10 @@ def main(argv: list[str], prog: str) -> int:
         return dispatcher.main(rest, prog)
     if digest is None:
         print(f"{prog}: {arguments.DIGEST_OPTION} is required", file=sys.stderr)
+        return 1
+    if not cli_bundle.matches(cli_bundle.PACKAGE.parent, digest):
+        message = f"{prog}: the CLI bundle does not match {arguments.DIGEST_OPTION}"
+        print(message, file=sys.stderr)
         return 1
     record = arguments.record(_commit(), tbhbdev.__file__, digest)
     result = dispatcher.main(rest, prog, build=record)

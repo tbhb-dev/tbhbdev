@@ -13,7 +13,7 @@ filegroup(
 cli_py_test(
     name = "test_remote_cleanup",
     srcs = ["test_remote_cleanup.py"],
-    imports = ["../../.."],
+    imports = ["../../../.."],
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev/agent/decisions:remote_cleanup",
@@ -27,7 +27,7 @@ cli_py_test(
 cli_py_test(
     name = "test_remote_host",
     srcs = ["test_remote_host.py"],
-    imports = ["../../.."],
+    imports = ["../../../.."],
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev/agent/decisions:remote_host",
@@ -43,7 +43,7 @@ cli_py_test(
 cli_py_test(
     name = "test_remote_inspection",
     srcs = ["test_remote_inspection.py"],
-    imports = ["../../.."],
+    imports = ["../../../.."],
     pyi_deps = [
         "//factory/cli/src/tbhbdev/agent/driver/decisions:metadata",
         "//factory/cli/src/tbhbdev/alpha/agent:model",
@@ -69,7 +69,7 @@ cli_py_test(
 cli_py_test(
     name = "test_remote_run",
     srcs = ["test_remote_run.py"],
-    imports = ["../../.."],
+    imports = ["../../../.."],
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev/agent/decisions:remote_host",
@@ -86,7 +86,7 @@ cli_py_test(
 cli_py_test(
     name = "test_remote_shell",
     srcs = ["test_remote_shell.py"],
-    imports = ["../../.."],
+    imports = ["../../../.."],
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev/agent/decisions:remote_cleanup",
@@ -95,6 +95,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/agent/decisions:remote_run",
         "//factory/cli/src/tbhbdev/agent/decisions:remote_shell",
         "//factory/cli/src/tbhbdev/agent/run_host:environment",
+        "//factory/cli/src/tbhbdev/alpha/agent/launch/decisions:bootstrap",
         "//factory/cli/tests:agent_driver_example",
         "//factory/cli/tests:agent_example",
         "//factory/cli/tests:conftest",
@@ -107,7 +108,7 @@ cli_py_library(
     name = "conftest",
     testonly = True,
     srcs = ["conftest.py"],
-    imports = ["../../.."],
+    imports = ["../../../.."],
     visibility = ["//factory/cli/tests:__subpackages__"],
     deps = [
         "//factory/cli/tests:agent_example",

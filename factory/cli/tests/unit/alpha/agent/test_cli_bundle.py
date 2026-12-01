@@ -8,12 +8,12 @@ from importlib.metadata import PathDistribution
 from typing import TYPE_CHECKING
 from unittest.mock import Mock
 
+import pytest
+
 from tbhbdev.alpha.agent import cli_bundle
 
 if TYPE_CHECKING:
     from pathlib import Path
-
-    import pytest
 
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
 WHEEL = "https://example.test/telemetry-0-py3-none-any.whl"
@@ -89,3 +89,69 @@ def test_installed_packs_the_recorded_build(
                     f"vcs @ git+{VCS_URL}@{COMMIT}\n"
                 ).encode()
             )
+
+
+def extract(bundle: bytes, lib: Path) -> None:
+    with tarfile.open(fileobj=io.BytesIO(bundle), mode="r:") as archive:
+        archive.extractall(lib, filter="data")
+
+
+def test_matches_the_extracted_bundle_only_while_it_is_unchanged(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    distributions = write_installation(tmp_path / "site")
+    monkeypatch.setattr(cli_bundle, "PACKAGE", tmp_path / "site" / "tbhbdev")
+    monkeypatch.setattr(
+        cli_bundle.metadata, "distribution", Mock(return_value=distributions[0])
+    )
+    monkeypatch.setattr(cli_bundle.metadata, "distributions", lambda: distributions)
+    bundle, _, digest = cli_bundle.installed()
+    lib = tmp_path / "lib"
+    extract(bundle, lib)
+    cache = lib / "tbhbdev" / "__pycache__"
+    cache.mkdir()
+    (cache / "cli.pyc").write_bytes(b"cache")
+
+    assert cli_bundle.matches(lib, digest)
+
+    (lib / "tbhbdev" / "cli.py").write_bytes(b"# edited\n")
+    assert not cli_bundle.matches(lib, digest)
+
+
+@pytest.mark.parametrize("change", ["pins", "added", "removed"])
+def test_does_not_match_a_bundle_with_other_pins_or_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, change: str
+) -> None:
+    distributions = write_installation(tmp_path / "site")
+    monkeypatch.setattr(cli_bundle, "PACKAGE", tmp_path / "site" / "tbhbdev")
+    monkeypatch.setattr(
+        cli_bundle.metadata, "distribution", Mock(return_value=distributions[0])
+    )
+    monkeypatch.setattr(cli_bundle.metadata, "distributions", lambda: distributions)
+    bundle, _, digest = cli_bundle.installed()
+    lib = tmp_path / "lib"
+    extract(bundle, lib)
+
+    if change == "pins":
+        (lib / "requirements.txt").write_bytes(b"plain==1.0\n")
+    elif change == "added":
+        (lib / "tbhbdev" / "extra.py").write_bytes(b"")
+    else:
+        (lib / "tbhbdev" / "cli.py").unlink()
+
+    assert not cli_bundle.matches(lib, digest)
+
+
+def test_does_not_match_a_missing_bundle(tmp_path: Path) -> None:
+    assert not cli_bundle.matches(tmp_path / "absent", "0" * 64)
+
+
+def test_does_not_match_a_bundle_with_an_unreadable_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "cli.py").write_bytes(b"")
+    monkeypatch.setattr(
+        cli_bundle.Path, "read_bytes", Mock(side_effect=PermissionError)
+    )
+
+    assert not cli_bundle.matches(tmp_path, "0" * 64)
