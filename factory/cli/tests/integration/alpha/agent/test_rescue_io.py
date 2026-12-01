@@ -2,7 +2,11 @@
 
 import json
 import os
+import signal
 import subprocess
+import threading
+import time
+from contextlib import ExitStack
 from dataclasses import replace
 from functools import partial
 from unittest.mock import Mock
@@ -23,9 +27,15 @@ from fake_tool import PRIVATE_CONFIG, RULES_BEYOND_ONE
 from run_host_fixtures import preparation
 
 from tbhbdev.alpha import pre_push_guard
-from tbhbdev.alpha.agent import rescue, runfiles
+from tbhbdev.alpha.agent import process_group, push, rescue, runfiles
 from tbhbdev.alpha.agent.model import Profile
-from tbhbdev.alpha.agent.run_host import completion, draft_pr, state
+from tbhbdev.alpha.agent.run_host import (
+    completion,
+    dispatcher,
+    draft_pr,
+    harness,
+    state,
+)
 
 BRANCH = "agent/example"
 REF = f"refs/heads/{BRANCH}"
@@ -753,3 +763,58 @@ def test_run_end_advances_earlier_published_start_ref(
         f"{first}:{START_REF}",
         f"{tip}:{START_REF}",
     ]
+
+
+@pytest.mark.parametrize("change", [""])
+@pytest.mark.parametrize(
+    ("trap", "target"),
+    [("", "group"), ("trap '' TERM; ", "group"), ("", "host")],
+)
+def test_stopped_run_publishes_commit(
+    checkout: tuple[Path, str, Mock],
+    monkeypatch: pytest.MonkeyPatch,
+    pulls: Mock,
+    trap: str,
+    target: str,
+) -> None:
+    workspace, base, _ = checkout
+    origin = workspace.parent / "origin"
+    committed = workspace.parent / "committed"
+    run, ready = launched_run(workspace, base)
+    run.files.write("prompt", "example\n")
+    script = (
+        f"{trap}echo work > work.txt && git add work.txt && "
+        "git -c user.name=agent -c user.email=agent@example.invalid "
+        f"commit -q --no-gpg-sign -m 'build work' && touch {committed} && sleep 60"
+    )
+    value = Mock(env={}, detail=None)
+    monkeypatch.setattr(
+        harness.preflight, "resolve_harness", constant((value, "/bin/sh"))
+    )
+    monkeypatch.setattr(harness, "harness_command", constant(("/bin/sh", "-c", script)))
+    pulls.configure_mock(side_effect=replies(""))
+
+    def stop_when_committed() -> None:
+        while not committed.exists():
+            time.sleep(0.05)
+        if target == "host":
+            os.kill(os.getpid(), signal.SIGTERM)
+        else:
+            process_group.kill_recorded(run.files, process_group.read_record(run.files))
+
+    stopper = threading.Thread(target=stop_when_committed)
+    stopper.start()
+    ended = 1
+    with ExitStack() as stack, process_group.defer_signals():
+        signal.signal(signal.SIGTERM, dispatcher.interrupt)
+        try:
+            ended = push.run(run, ready, stack, harness.run_harness)
+        except state.RunInterruptedError:
+            ended = 143
+    stopper.join()
+    tip = git(workspace, "rev-parse", REF)
+
+    assert completion.finish(run, ready, None, ended) == ended
+
+    assert ended == (137 if trap else 143)
+    assert git(origin, "rev-parse", REF) == tip
