@@ -192,7 +192,11 @@ def test_attr_flags_reach_the_launch_record_and_the_shipped_request(
         "tbhb.run.loop=7",
     )
     assert command.main(argv, PROG) == 0
-    expected = {"tbhb.brief.template": "ci-fix", "tbhb.run.loop": "7"}
+    expected = {
+        "tbhb.brief.template": "ci-fix",
+        "tbhb.run.loop": "7",
+        "tbhb.brief.name": "brief",
+    }
     record = json.loads(metadata.metadata_path("sample").read_text())
     assert record["attributes"] == expected
     assert json.loads(shipped[0].request)["attributes"] == expected
