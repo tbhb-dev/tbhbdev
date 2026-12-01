@@ -6,9 +6,9 @@
 import json
 from typing import cast
 
-from tbhbdev.alpha.ci_fix_failures import CheckRun, failed_jobs, triage
 from tbhbdev.pull_request import github as pr_github
 from tbhbdev.pull_request import tools as pr_tools
+from tbhbdev.pull_request.ci_fix_failures import CheckRun, failed_jobs, triage
 from tbhbdev.pull_request.tools import GH
 
 

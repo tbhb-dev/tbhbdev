@@ -6,8 +6,11 @@ otelcol.receiver.otlp "default" {
 		endpoint = "0.0.0.0:4317"
 	}
 
+	// The server closes a connection idle longer than this; the default is
+	// 1m, which dropped clients that pause between exports.
 	http {
-		endpoint = "0.0.0.0:4318"
+		endpoint     = "0.0.0.0:4318"
+		idle_timeout = "150s"
 	}
 
 	output {
