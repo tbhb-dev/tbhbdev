@@ -175,6 +175,9 @@ add_workspace_check() {
     ;;
   esac
 }
+# The history scan reads commits, which no Bazel input tracks, so every run
+# selects it. Its commit range keys the cached result.
+add_workspace_check //:gitleaks_history_test
 # Gazelle walks the checkout for sources, BUILD directives, and embedded
 # files. Embeds can have any extension.
 if [[ -s $changed ]]; then

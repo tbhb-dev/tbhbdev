@@ -25,15 +25,13 @@ def _gitleaks_history_impl(ctx, test_mode = False):
         },
         is_executable = True,
     )
-    runfiles = ctx.runfiles(files = [ctx.executable.tool, git] + ([ctx.file.config] if test_mode else []))
+    runfiles = ctx.runfiles(files = [ctx.executable.tool, git] + ([ctx.file.config] if test_mode and ctx.file.config else []))
     runfiles = runfiles.merge(ctx.attr.tool[DefaultInfo].default_runfiles)
     runfiles = runfiles.merge(ctx.attr.git[DefaultInfo].default_runfiles)
     executable, runfiles = shell_executable(ctx, script, runfiles)
     return [DefaultInfo(executable = executable, runfiles = runfiles)]
 
 def _gitleaks_history_test_impl(ctx):
-    if not ctx.file.config:
-        fail("gitleaks_history_test needs a config: the test finds the checkout through it")
     return _gitleaks_history_impl(ctx, test_mode = True) + [
         RunEnvironmentInfo(inherited_environment = ["GITLEAKS_HISTORY_RANGE"] + ctx.attr.env_inherit),
         testing.ExecutionInfo(ctx.attr.execution_requirements),

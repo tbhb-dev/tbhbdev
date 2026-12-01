@@ -35,6 +35,10 @@ if [[ -n $test_mode ]]; then
   if [[ -n ${BUILD_WORKSPACE_DIRECTORY:-} ]]; then
     workspace=$BUILD_WORKSPACE_DIRECTORY
   else
+    if [[ -z $config ]]; then
+      echo "gitleaks_history: FAIL: the test needs a config to find the checkout through" >&2
+      exit 1
+    fi
     link=$runfiles/$config
     while [[ -L $link ]]; do
       link_dir=$(cd "$(dirname "$link")" && pwd)
