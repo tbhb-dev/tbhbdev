@@ -46,4 +46,4 @@ A source module has at most 400 code lines and a test module has at most 800. Th
 
 ## Lazy commands
 
-The command table in `factory/cli/src/tbhbdev/command_table.py` maps each command name to a loader, and a command's module loads when the loader runs on the first lookup of that name. The imports of command modules in `cli.py` are `lazy` imports that defer loading to first use. The unit tests of the command table cover the lookup behavior. No check enforces the use of `lazy` imports.
+The command table in `factory/cli/src/tbhbdev/command_table.py` maps each command name to a loader, and the loader imports the module the first time something looks up that name. The imports of command modules in `cli.py` are `lazy` imports that defer loading to first use. The unit tests of the command table cover the lookup behavior. No check enforces the use of `lazy` imports.
