@@ -3,6 +3,10 @@
 
 load("//factory/cli/tests:pytest.bzl", "cli_py_test")
 
+package(default_testonly = True)
+
+# gazelle:resolve py unit.guard.test_pre_push_guard_hooks_io :test_pre_push_guard_hooks_io_support
+
 cli_py_test(
     name = "test_git_command",
     srcs = ["test_git_command.py"],
@@ -48,7 +52,13 @@ cli_py_test(
 
 filegroup(
     name = "package_files",
-    srcs = glob(["*.py"]),
+    testonly = False,
+    srcs = glob(["*.py"]) + [
+        "//factory/cli/tests/unit/guard/gh_poll:package_files",
+        "//factory/cli/tests/unit/guard/gh_pr:package_files",
+        "//factory/cli/tests/unit/guard/op:package_files",
+        "//factory/cli/tests/unit/guard/scripts:package_files",
+    ],
     visibility = ["//factory/cli/tests:__pkg__"],
 )
 
@@ -62,6 +72,150 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/guard:secret_scan",
         "//factory/cli/tests:conftest",
         "//factory/cli/tests:fake_tool",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_agent_model",
+    srcs = ["test_agent_model.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/guard:agent_model",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_gh_config_dir",
+    srcs = ["test_gh_config_dir.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/guard:gh_config_dir",
+        "//factory/cli/tests:conftest",
+        "//factory/cli/tests:stub_fixtures",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_git_hooks",
+    srcs = ["test_git_hooks.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/guard:git_hooks",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_ops_no_lazy_stop",
+    srcs = ["test_ops_no_lazy_stop.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/guard:ops_no_lazy_stop",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_sendmessage_clock",
+    srcs = ["test_sendmessage_clock.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/guard:sendmessage_clock",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_shell_commands",
+    srcs = ["test_shell_commands.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/guard:shell_commands",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_state",
+    srcs = ["test_state.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/guard:state",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_trailers",
+    srcs = ["test_trailers.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/guard:trailers",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_pre_push_guard_hooks_io",
+    srcs = ["test_pre_push_guard_hooks_io.py"],
+    imports = ["../.."],
+    tags = ["imported"],
+    deps = [
+        "//factory/cli/src/tbhbdev/alpha/agent:host_tools",
+        "//factory/cli/src/tbhbdev/alpha/agent:worktree_hooks",
+        "//factory/cli/src/tbhbdev/gh_app:shim",
+        "//factory/cli/src/tbhbdev/guard:pre_push_guard",
+        "//factory/cli/src/tbhbdev/install/git:shims",
+        "//factory/cli/tests:conftest",
+        "//factory/cli/tests:fake_tool",
+        "@cli_pip//httpx2",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_pre_push_guard_agent_io",
+    srcs = ["test_pre_push_guard_agent_io.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/guard:pre_push_guard",
+        "//factory/cli/tests:conftest",
+        "//factory/cli/tests/unit/guard:test_pre_push_guard_hooks_io_support",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_pre_push_guard",
+    srcs = ["test_pre_push_guard.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/guard:pre_push_guard",
+        "//factory/cli/src/tbhbdev/guard:push_rules",
+        "//factory/cli/src/tbhbdev/pull_request:preflight_gate",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_pre_push_guard_host_names",
+    srcs = ["test_pre_push_guard_host_names.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev:userconfig",
+        "//factory/cli/src/tbhbdev/guard:pre_push_guard",
+        "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
 )

@@ -25,7 +25,8 @@ _state: _Pending | None = None
 _installed = False
 _run_id = None
 _KEYS = {
-    "tbhb.agent." + key for key in ("host", "harness", "model", "profile", "outcome")
+    "tbhb.agent." + key
+    for key in ("host", "harness", "model", "profile", "outcome", "reason")
 }
 _KEYS.add("tbhb.run.id")
 

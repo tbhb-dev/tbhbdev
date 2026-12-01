@@ -20,8 +20,8 @@ from agent_driver_example import execution_arguments, setup
 from agent_example import settings
 
 from tbhbdev import telemetry
+from tbhbdev.agent.driver import dispatch as coordinator
 from tbhbdev.alpha.agent import settings as agent_settings
-from tbhbdev.alpha.agent.driver import dispatch as coordinator
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
@@ -642,7 +642,10 @@ def test_broken_command_never_retries_or_replaces_launch(
     assert calls == ["launch"]
 
 
-@pytest.mark.parametrize("reason", ["brief", "schema", "slot-full", "reserve"])
+@pytest.mark.parametrize(
+    "reason",
+    ["brief", "schema", "slot-full", "reserve", "factory-stopped", "unfit"],
+)
 def test_refusal_reasons_reach_the_exported_span(
     monkeypatch: pytest.MonkeyPatch, reason: str
 ) -> None:
