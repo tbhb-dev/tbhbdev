@@ -29,7 +29,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:request",
         "//factory/cli/tests:agent_example",
         "//factory/cli/tests:conftest",
-        "//factory/cli/tests:test_alpha_agent_request_support",
+        "//factory/cli/tests/unit/agent:test_request_support",
         "@cli_pip//pytest",
     ],
 )
@@ -46,7 +46,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:request",
         "//factory/cli/tests:agent_example",
         "//factory/cli/tests:conftest",
-        "//factory/cli/tests:test_alpha_agent_request_support",
+        "//factory/cli/tests/unit/agent:test_request_support",
         "@cli_pip//pytest",
     ],
 )
@@ -59,7 +59,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/agent/run_host:index",
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:request",
         "//factory/cli/tests:conftest",
-        "//factory/cli/tests:test_alpha_agent_request_support",
+        "//factory/cli/tests/unit/agent:test_request_support",
         "@cli_pip//pytest",
     ],
 )

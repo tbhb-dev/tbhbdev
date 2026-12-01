@@ -19,7 +19,7 @@ from agent_host_example import (
     run_request,
 )
 from run_host_fixtures import HOST_FIXTURES
-from test_alpha_agent_settings import EXAMPLE
+from unit.agent.test_settings import EXAMPLE
 
 from tbhbdev.agent import build_info
 from tbhbdev.agent.run_host import dispatcher as host_dispatcher

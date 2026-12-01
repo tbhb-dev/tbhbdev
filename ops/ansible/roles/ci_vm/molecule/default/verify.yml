@@ -49,7 +49,9 @@
           - "'delete table inet ci_vm_egress' in table"
           - "'flush ruleset' not in table"
           - "'hook input' not in table"
-          - "'elements = { 198.51.100.144/28, 198.51.100.208/28, 203.0.113.128/25, 192.0.2.0/24, 169.254.0.0/16 }' in table"
+          - >-
+            'elements = { 198.51.100.144/28, 198.51.100.208/28, 203.0.113.128/25,
+            192.0.2.0/24, 169.254.0.0/16 }' in table
           - "'elements = { fc00::/7, fe80::/10 }' in table"
           - "'iifname \"virbr0\" ip daddr @blocked_v4 counter drop' in table"
           - "'iifname \"virbr0\" ip6 daddr @blocked_v6 counter drop' in table"

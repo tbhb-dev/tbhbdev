@@ -25,7 +25,8 @@ from tbhbdev.alpha.agent.worktree_git import GIT_OVERRIDES
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
-DISK_ALERT, END_RC, END_REASON = 90, 137, "process gone"
+# END_V: the sweep writes the current layout over an older or missing index_v.
+DISK_ALERT, END_RC, END_REASON, END_V = 90, 137, "process gone", runfiles.INDEX_VERSION
 MIN_AGE, _MIN_WORKTREE_PARTS, _MIRROR_PARTS = 2 * 3600, 4, 6
 RUN_FILES_RETENTION, _CHECKOUT_DIRS = 7 * 24 * 3600, ("Code", ".worktrees")
 
@@ -115,7 +116,7 @@ class _Sweeper:
         f.write("phase", "ended")
         f.write("exit_code", f"{rc}\n")
         if entry is not None:
-            end = {"state": "ended", "ended": now, "exit_code": rc}
+            end = {"state": "ended", "ended": now, "exit_code": rc, "index_v": END_V}
             record = {**entry, **end, "end_reason": END_REASON}
             endpoint = None
             with suppress(userconfig.ConfigError):

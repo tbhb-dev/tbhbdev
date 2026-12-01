@@ -31,6 +31,9 @@ def build_parser(prog: str | None = None) -> argparse.ArgumentParser:
         help="reruns already spent (default: 0). "
         "The loop passes the count it recorded for the current head.",
     )
+    retitle = sub.add_parser("retitle", help="retitle N TITLE: change only the title")
+    retitle.add_argument("pr", type=int)
+    retitle.add_argument("title")
     sub.add_parser("delete-branch").add_argument("pr", type=int)
     orphan = sub.add_parser(
         "delete-orphan-branch",

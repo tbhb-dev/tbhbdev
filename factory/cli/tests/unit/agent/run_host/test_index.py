@@ -1,7 +1,7 @@
 """Run index fields and status are derived from supplied values."""
 
 import pytest
-from test_alpha_agent_request import BUILD
+from unit.agent.test_request import BUILD
 
 from tbhbdev.agent.run_host.index import IndexRun, index_entry
 from tbhbdev.alpha.agent.decisions import request

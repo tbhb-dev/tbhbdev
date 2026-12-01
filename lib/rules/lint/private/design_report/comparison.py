@@ -4,11 +4,11 @@
 from html import escape
 from typing import TYPE_CHECKING
 
-from .graph import LINE_LIMIT
+from graph import LINE_LIMIT
 
 if TYPE_CHECKING:
-    from .graph import ModuleMetrics
-    from .metrics import Report
+    from graph import ModuleMetrics
+    from metrics import Report
 
 
 def totals_table(base: dict[str, int], head: dict[str, int]) -> str:
