@@ -6,8 +6,8 @@ from typing import cast
 
 import pytest
 
+from tbhbdev.agent.decisions import config
 from tbhbdev.alpha.agent import model
-from tbhbdev.alpha.agent.decisions import config
 from tbhbdev.alpha.agent.model import Invalid
 
 type Table = dict[str, object]

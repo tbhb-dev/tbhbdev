@@ -7,13 +7,13 @@ import pytest
 from agent_example import LINUX, settings
 from driver_run_example import BUILD
 
+from tbhbdev.agent.decisions.limits import AdmissionReading
 from tbhbdev.agent.driver.decisions.metadata import (
     Run,
     check_name,
     parse_record,
     record_fields,
 )
-from tbhbdev.alpha.agent.decisions.limits import AdmissionReading
 from tbhbdev.alpha.agent.model import Invalid
 
 
