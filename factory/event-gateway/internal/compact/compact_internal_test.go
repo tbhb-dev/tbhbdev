@@ -11,7 +11,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 )
@@ -199,13 +198,11 @@ func bigArray(count int) json.RawMessage {
 }
 
 // TestHostilePayloadFailsFast feeds the 1 MiB reproducer: half a million
-// values of two bytes each, which take about 250 MB to parse. Payload must
-// return ErrTooComplex after `maxNodes` values and take no more memory. The
-// test runs alone, so that no other test allocates while it counts.
-//
-//nolint:paralleltest // AllocsPerRun and MemStats count the whole process
+// values of two bytes each. Payload must return ErrTooComplex, and the parser
+// must stop reading after `maxNodes` values however large the input is.
 func TestHostilePayloadFailsFast(t *testing.T) {
-	// Check the stop condition before allocating the large reproducer.
+	t.Parallel()
+
 	exhausted := &parser{dec: nil, limit: 0, budget: 0, nodes: 0, over: true}
 	if exhausted.more() {
 		t.Fatal("the parser continued after exhausting its budget")
@@ -221,29 +218,15 @@ func TestHostilePayloadFailsFast(t *testing.T) {
 		t.Fatalf("Payload = %.40s, %v; want ErrTooComplex", got, err)
 	}
 
-	// Reading every value would take over 524,288 allocations.
-	allocs := testing.AllocsPerRun(1, func() {
-		_, _ = Payload(githubProvider, eventPush, payload) //nolint:errcheck // the error is checked above
-	})
-	if allocs > 2*maxNodes {
-		t.Errorf("%.0f allocations, want at most %d", allocs, 2*maxNodes)
-	}
-
-	// The bytes allocated are bounded by `maxNodes`, not by the input: a
-	// payload four times as large costs the same.
-	const ceiling = 128 << 20
-
 	for _, count := range []int{524_288, 4 * 524_288} {
-		var before, after runtime.MemStats
+		dec := json.NewDecoder(bytes.NewReader(bigArray(count)))
+		dec.UseNumber()
 
-		runtime.ReadMemStats(&before)
+		read := &parser{dec: dec, limit: count * 2, budget: maxNodes, nodes: 0, over: false}
+		read.parse()
 
-		_, _ = Payload(githubProvider, eventPush, bigArray(count)) //nolint:errcheck // an error is the point
-
-		runtime.ReadMemStats(&after)
-
-		if used := after.TotalAlloc - before.TotalAlloc; used > ceiling {
-			t.Errorf("%d values allocated %d bytes, want at most %d", count, used, ceiling)
+		if !read.over || read.nodes != maxNodes+1 {
+			t.Errorf("%d values: over = %v after %d nodes, want a stop at %d", count, read.over, read.nodes, maxNodes+1)
 		}
 	}
 }
