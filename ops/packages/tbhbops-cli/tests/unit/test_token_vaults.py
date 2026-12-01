@@ -205,7 +205,7 @@ def creates(root: Path) -> list[str]:
     return [a.split()[-1] for a in argv if a.startswith("vault create ")]
 
 
-def test_with_every_vault_missing_each_is_created_once_before_the_first_grant(
+def test_with_every_vault_missing_each_is_created_once_before_the_first_item_lookup(
     tmp_path: Path,
 ) -> None:
     done = run_live(tmp_path, vaults=(), hosts=HOSTS)
