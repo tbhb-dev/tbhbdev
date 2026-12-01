@@ -676,71 +676,6 @@ jobs:
         working-directory: ${{ matrix.dir }}
         run: bazelisk test --config=ci //...
 
-  ruff-format:
-    name: ruff-format
-    runs-on: ubuntu-26.04
-    timeout-minutes: 10
-    steps:
-      - name: Harden the runner
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c  # v2.23.0
-        with:
-          egress-policy: audit
-
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-
-      # A failed mise setup is retried after a pause, as in the Bazel setup
-      # action. Attempts that follow a success are skipped.
-      - name: Set up ruff
-        id: mise_ruff_1
-        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78  # v5.3.0
-        continue-on-error: true
-        with:
-          version: 2026.11.13
-          install_args: ruff
-
-      - name: Wait before retrying the ruff setup
-        if: steps.mise_ruff_1.outcome == 'failure'
-        shell: bash
-        run: sleep 60
-
-      - name: Set up ruff (attempt 2)
-        id: mise_ruff_2
-        if: steps.mise_ruff_1.outcome == 'failure'
-        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78  # v5.3.0
-        continue-on-error: true
-        with:
-          version: 2026.11.13
-          install_args: ruff
-
-      - name: Wait before the last ruff setup attempt
-        if: steps.mise_ruff_2.outcome == 'failure'
-        shell: bash
-        run: sleep 120
-
-      - name: Set up ruff (attempt 3)
-        if: steps.mise_ruff_2.outcome == 'failure'
-        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78  # v5.3.0
-        with:
-          version: 2026.11.13
-          install_args: ruff
-
-      # Read-only: this fails a run on an unformatted file and never rewrites one.
-      # The pathspec exclusions mirror the exclusions in .pre-commit-config.yaml.
-      - name: Check Python formatting
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || inputs.base }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}
-        shell: bash
-        run: |
-          git diff --name-only --diff-filter=d -z "${BASE_SHA:-$HEAD_SHA^}...$HEAD_SHA" \
-            -- '*.py' '*.pyi' ':(exclude)factory/cli/tests/conftest.py' \
-            ':(exclude,glob)**/testdata/**' |
-            xargs -0 --no-run-if-empty ruff format --check --force-exclude
-
   conclusion:
     name: conclusion
     if: always()
@@ -751,7 +686,6 @@ jobs:
       - gazelle-current
       - gitleaks
       - prose
-      - ruff-format
       - pr-size
       - agent-capacity
       - event-gateway

@@ -479,108 +479,12 @@ def test_ci_prose_skip_list(
         )
 
 
-@pytest.mark.parametrize(
-    ("unformatted_path", "checked_paths", "accepted"),
-    [
-        (None, ["new.py"], True),
-        ("new.py", ["new.py"], False),
-        ("design_report/testdata/src/pkg/b.py", ["new.py"], True),
-        ("src/pkg/b.py", ["new.py", "src/pkg/b.py"], False),
-    ],
-)
-def test_ci_ruff_format_fails_unformatted_python_without_changes(
-    tmp_path: Path,
-    unformatted_path: str | None,
-    checked_paths: list[str],
-    accepted: bool,
-) -> None:
-    repo = tmp_path
-    subprocess.run(["git", "init", "--quiet"], cwd=repo, check=True)
-    (repo / "old.py").write_text("x=1\n")
-    subprocess.run(["git", "add", "--all"], cwd=repo, check=True)
-    subprocess.run([*GIT, "commit", "--quiet", "-m", "base"], cwd=repo, check=True)
-
-    fake_ruff = r"""#!/bin/bash
-[[ $1 == format && $2 == --check ]] || exit 2
-for path in "${@:3}"; do
-    [[ $path == --* ]] && continue
-    printf 'checked %s\n' "$path"
-    ! grep -qF 'x=1' "$path" || exit 1
-done
-"""
-    bin_dir = tmp_path.parent / f"{tmp_path.name}-bin"
-    bin_dir.mkdir()
-    ruff = bin_dir / "ruff"
-    ruff.write_text(fake_ruff)
-    ruff.chmod(0o755)
-    env = {**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}"}
-    (repo / "new.py").write_text("x = 1\n")
-    (repo / "notes.md").write_text("x=1\n")
-    if unformatted_path is not None:
-        unformatted = repo / unformatted_path
-        unformatted.parent.mkdir(parents=True, exist_ok=True)
-        unformatted.write_text("x=1\n")
-    subprocess.run(["git", "add", "--all"], cwd=repo, check=True)
-    subprocess.run(
-        [*GIT, "commit", "--quiet", "-m", "head"],
-        cwd=repo,
-        check=True,
-    )
-    head = subprocess.run(
-        ["git", "rev-parse", "HEAD"],
-        cwd=repo,
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout.strip()
-    base = f"{head}^"
-    step = next(
-        step
-        for step in _workflow_steps(_workflow_jobs()["ruff-format"])
-        if step["name"] == "Check Python formatting"
-    )
-    assert "mise" not in str(step["run"])
-
-    run = subprocess.run(
-        _shell_command(step),
-        cwd=repo,
-        env={**env, "BASE_SHA": base, "HEAD_SHA": head},
-        check=False,
-        capture_output=True,
-        text=True,
-    )
-
-    assert run.stdout.splitlines() == [f"checked {path}" for path in checked_paths]
-    assert (run.returncode == 0) == accepted, run.stderr
-    status = subprocess.run(
-        ["git", "status", "--porcelain"],
-        cwd=repo,
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-    assert status.stdout == ""
-
-
-def test_ci_ruff_format_runs_on_pull_requests_and_the_merge_queue() -> None:
+def test_ci_has_no_ruff_format_job() -> None:
+    # Python formatting is the root //:format_test Bazel test, which the
+    # affected-targets step selects when Python changes.
     workflow = _workflow_jobs()
-    job = _mapping(workflow["ruff-format"])
-    assert "if" not in job
-    assert "ruff-format" in _list(_mapping(workflow["conclusion"])["needs"])
-    steps = _workflow_steps(job)
-    last_setup = max(
-        index
-        for index, step in enumerate(steps)
-        if str(step.get("uses", "")).startswith("jdx/mise-action@")
-    )
-    for step in steps[last_setup + 1 :]:
-        assert "mise" not in str(step.get("run", "")), step["name"]
-    step = next(step for step in steps if step["name"] == "Check Python formatting")
-    env = _mapping(step["env"])
-    assert "github.event.pull_request.base.sha" in str(env["BASE_SHA"])
-    assert "github.event.merge_group.base_sha" in str(env["BASE_SHA"])
-    assert "github.event.merge_group.head_sha" in str(env["HEAD_SHA"])
-    assert "--check" in str(step["run"])
+    assert "ruff-format" not in workflow
+    assert "ruff-format" not in _list(_mapping(workflow["conclusion"])["needs"])
 
 
 def _pre_commit_config() -> dict[object, object]:
