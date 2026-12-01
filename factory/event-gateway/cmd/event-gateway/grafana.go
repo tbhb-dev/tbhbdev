@@ -193,7 +193,13 @@ func normalizeGrafana(raw json.RawMessage, delivery string, receivedAt time.Time
 	}
 
 	payload := map[string]string{"status": status, "scope": scopeID, "kind": kind}
-	setString(payload, "alertname", labels, "alertname")
+	annotations, _ := entry["annotations"].(map[string]any) //nolint:errcheck // Other values have no summary.
+
+	for name, src := range map[string]map[string]any{
+		"alertname": labels, "severity": labels, "service": labels, "mountpoint": labels, "summary": annotations,
+	} {
+		setString(payload, name, src, name)
+	}
 
 	for name, key := range map[string]string{
 		"value": "valueString", "starts_at": "startsAt", "ends_at": "endsAt", "fingerprint": "fingerprint",

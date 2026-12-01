@@ -194,3 +194,34 @@ func TestExtractEmpty(t *testing.T) {
 		}
 	}
 }
+
+func TestGrafanaWithoutRepository(t *testing.T) {
+	t.Parallel()
+
+	const (
+		alert     = `{"alertname":"Disk full","kind":"hosts","scope":"web-1","status":"firing"}`
+		elsewhere = `{"alertname":"Disk full","kind":"hosts","scope":"db-9","status":"firing"}`
+		other     = `{"alertname":"CPU","kind":"hosts","scope":"web-1","status":"firing"}`
+	)
+
+	sub := mustParse(t, `{"provider":"grafana","event":"alert.firing","name":"Disk full"}`)
+
+	for _, test := range []struct {
+		repository, payload string
+		want                bool
+	}{
+		{"hosts/web-1", alert, true},
+		{"hosts/db-9", elsewhere, true},
+		{"capacity/acct_1", elsewhere, true},
+		{"hosts/web-1", other, false},
+	} {
+		fields := filter.Extract("alert.firing", []byte(test.payload))
+		if got := sub.Matches("grafana", "alert.firing", test.repository, fields); got != test.want {
+			t.Fatalf("match %s on %s = %t, want %t", test.repository, test.payload, got, test.want)
+		}
+	}
+
+	expectCode(t, `{"provider":"grafana","event":"alert.firing","action":["opened"]}`, "bad_subscription")
+	expectCode(t, `{"provider":"grafana","event":"push","name":"Disk full"}`, "bad_subscription")
+	expectCode(t, `{"provider":"github","event":"check_run","name":"CI"}`, "bad_subscription")
+}

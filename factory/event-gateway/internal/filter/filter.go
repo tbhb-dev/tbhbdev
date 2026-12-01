@@ -38,6 +38,7 @@ const (
 	badMessage      = "bad_message"
 	badSubscription = "bad_subscription"
 	github          = "github"
+	grafana         = "grafana"
 	maxList         = 8
 	maxNumber       = 1<<53 - 1
 
@@ -57,6 +58,7 @@ const (
 	nameEvents       = " check_run workflow_run workflow_job "
 	pathEvents       = " workflow_run "
 	itemEvents       = " issues issue_comment pull_request pull_request_review "
+	alertEvents      = " alert.firing alert.resolved "
 )
 
 var (
@@ -144,11 +146,11 @@ func parseFilters(sub *Subscription, object map[string]json.RawMessage) *Error {
 		switch {
 		case !present:
 			continue
-		case sub.Provider != github:
+		case sub.Provider != github && (sub.Provider != grafana || field.key != "name"):
 			return &Error{Code: badSubscription, Message: field.key + " is supported only for github"}
-		case sub.Event == "" || sub.Repository == "":
+		case sub.Event == "" || (sub.Provider == github && sub.Repository == ""):
 			return &Error{Code: badSubscription, Message: "filtered subscriptions require event and repository"}
-		case !strings.Contains(field.events, " "+sub.Event+" "):
+		case !strings.Contains(eventsFor(sub.Provider, field.events), " "+sub.Event+" "):
 			return &Error{Code: badSubscription, Message: field.key + " is unsupported for " + sub.Event}
 		case !field.read(raw):
 			return &Error{Code: badSubscription, Message: "invalid " + field.key}
@@ -156,6 +158,15 @@ func parseFilters(sub *Subscription, object map[string]json.RawMessage) *Error {
 	}
 
 	return nil
+}
+
+// eventsFor returns the events a filter supports; a Grafana filter is the alert name.
+func eventsFor(provider, githubEvents string) string {
+	if provider == grafana {
+		return alertEvents
+	}
+
+	return githubEvents
 }
 
 func textReader(target *string, pattern *regexp.Regexp) func(json.RawMessage) bool {
@@ -227,6 +238,10 @@ func Extract(event string, payload []byte) Fields {
 
 	for _, label := range decode[[]json.RawMessage](item["labels"]) {
 		fields.Labels = appendLabel(fields.Labels, label)
+	}
+
+	if event == "alert.firing" || event == "alert.resolved" {
+		fields.Name = decode[string](object["alertname"])
 	}
 
 	switch fields.Action {

@@ -20,10 +20,11 @@ import (
 )
 
 const (
-	hostAlert = `{"status":"firing","labels":{"alertname":"CPU","host_name":"web-1"},` +
+	hostAlert = `{"status":"firing","labels":{"alertname":"CPU","host_name":"web-1","severity":"critical",` +
+		`"service":"node","mountpoint":"/var","other":"dropped"},` +
 		`"valueString":"92","startsAt":"2026-01-01T00:00:00Z","endsAt":"0001-01-01T00:00:00Z",` +
 		`"fingerprint":"abc","panelURL":"HTTPS://grafana.example/panel","dashboardURL":"https://grafana.example/d",` +
-		`"annotations":{"secret":"hidden"}}`
+		`"annotations":{"summary":"Disk is full","secret":"hidden"}}`
 	accountAlert = `{"status":"resolved","labels":{"agent_account":"acct_1"},"dashboardURL":"ftp://x","panelURL":5}`
 	zeroDigest   = "0000000000000000000000000000000000000000000000000000000000000000"
 )
@@ -137,8 +138,9 @@ func TestGrafanaStoredEvents(t *testing.T) {
 
 	for index, want := range []string{
 		`hosts/web-1|"payload":{"alertname":"CPU","ends_at":"0001-01-01T00:00:00Z","fingerprint":"abc",` +
-			`"html_url":"HTTPS://grafana.example/panel","kind":"hosts","scope":"web-1",` +
-			`"starts_at":"2026-01-01T00:00:00Z","status":"firing","value":"92"}}`,
+			`"html_url":"HTTPS://grafana.example/panel","kind":"hosts","mountpoint":"/var",` +
+			`"scope":"web-1","service":"node","severity":"critical","starts_at":"2026-01-01T00:00:00Z",` +
+			`"status":"firing","summary":"Disk is full","value":"92"}}`,
 		`capacity/acct_1|"payload":{"kind":"capacity","scope":"acct_1","status":"resolved"}}`,
 		`hosts/h1|"payload":{"html_url":"http://d","kind":"hosts","scope":"h1","status":"firing"}}`,
 		`capacity/a2|"payload":{"kind":"capacity","scope":"a2","status":"firing"}}`,
