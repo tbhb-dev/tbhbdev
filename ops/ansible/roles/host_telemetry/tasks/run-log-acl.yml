@@ -4,25 +4,12 @@
     - host_telemetry_run_log_acl
     - not ansible_check_mode
   vars:
-    host_telemetry_acl_parts: >-
-      {{ host_telemetry_run_log_dir[(host_telemetry_run_log_acl_home | length) + 1 :].split('/') }}
-    host_telemetry_acl_chain: >-
-      {%- set paths = [host_telemetry_run_log_acl_home] -%}
-      {%- for depth in range(1, host_telemetry_acl_parts | length) -%}
-      {%- set relative_path = host_telemetry_acl_parts[:depth] | join('/') -%}
-      {%- set _ = paths.append(host_telemetry_run_log_acl_home ~ '/' ~ relative_path) -%}
-      {%- endfor -%}
-      {{ paths }}
+    host_telemetry_acl_chain:
+      - /home/agent
+      - /home/agent/.local
+      - /home/agent/.local/state
+      - /home/agent/.local/state/tbhbdev
   block:
-    - name: run-log-acl | Require a run log directory below the agent home
-      ansible.builtin.assert:
-        that:
-          - host_telemetry_run_log_acl_home is match('^/[^/]+(/[^/]+)*$')
-          - host_telemetry_run_log_dir.startswith(host_telemetry_run_log_acl_home ~ '/')
-          - host_telemetry_run_log_dir is match('^/[^/]+(/[^/]+)*$')
-          - host_telemetry_run_log_dir.split('/') | intersect(['.', '..']) | length == 0
-        quiet: true
-
     - name: run-log-acl | Inspect the directories above the run log directory
       ansible.builtin.stat:
         path: "{{ item }}"
@@ -31,7 +18,7 @@
 
     - name: run-log-acl | Inspect the run log directory
       ansible.builtin.stat:
-        path: "{{ host_telemetry_run_log_dir }}"
+        path: /home/agent/.local/state/tbhbdev/agent-runs
       register: host_telemetry_acl_run_dir
 
     # Account setup can run before the telemetry play installs Alloy.
@@ -69,7 +56,7 @@
 
         - name: run-log-acl | Create the run log directory for the agent
           ansible.builtin.file:
-            path: "{{ host_telemetry_run_log_dir }}"
+            path: /home/agent/.local/state/tbhbdev/agent-runs
             state: directory
             owner: "{{ ansible_facts.getent_passwd.agent[1] }}"
             group: "{{ ansible_facts.getent_passwd.agent[2] }}"
@@ -96,7 +83,7 @@
 
         - name: run-log-acl | Read the run log directory ACL
           ansible.builtin.command:
-            argv: [getfacl, --omit-header, --, "{{ host_telemetry_run_log_dir }}"]
+            argv: [getfacl, --omit-header, --, /home/agent/.local/state/tbhbdev/agent-runs]
           register: host_telemetry_acl_run_entries
           changed_when: false
 
@@ -104,7 +91,12 @@
         # launcher explicitly enables read access on the log file.
         - name: run-log-acl | Grant discovery and inheritable log read access
           ansible.builtin.command:
-            argv: [setfacl, -m, "u:alloy:r-x,d:u:alloy:r--,d:m::---,d:g::---", --, "{{ host_telemetry_run_log_dir }}"]
+            argv:
+              - setfacl
+              - -m
+              - "u:alloy:r-x,d:u:alloy:r--,d:m::---,d:g::---"
+              - --
+              - /home/agent/.local/state/tbhbdev/agent-runs
           vars:
             acl_needs_update: >-
               {{ 'user:alloy:r-x' not in host_telemetry_acl_run_entries.stdout_lines
@@ -120,7 +112,7 @@
           block:
             - name: run-log-acl | Find existing run log files
               ansible.builtin.find:
-                paths: "{{ host_telemetry_run_log_dir }}"
+                paths: /home/agent/.local/state/tbhbdev/agent-runs
                 patterns: "*.log"
                 file_type: file
                 hidden: true

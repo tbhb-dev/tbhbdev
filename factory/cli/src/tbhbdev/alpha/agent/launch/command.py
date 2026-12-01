@@ -7,10 +7,7 @@ from dataclasses import replace
 from importlib import metadata as pkg
 
 from tbhbdev import telemetry, userconfig
-from tbhbdev.agent.run_host.publication import REVIEW_RESERVE, SLOT_FULL
-from tbhbdev.alpha.agent import cli_bundle, settings, transport
-from tbhbdev.alpha.agent.decisions import host_names, request
-from tbhbdev.alpha.agent.driver import (
+from tbhbdev.agent.driver import (
     arguments,
     dispatch,
     hosts,
@@ -19,9 +16,12 @@ from tbhbdev.alpha.agent.driver import (
     startup,
     version_heal,
 )
-from tbhbdev.alpha.agent.driver import inputs as brief_inputs
-from tbhbdev.alpha.agent.driver import launch as driver_launch
-from tbhbdev.alpha.agent.driver.decisions.output import sandbox
+from tbhbdev.agent.driver import inputs as brief_inputs
+from tbhbdev.agent.driver import launch as driver_launch
+from tbhbdev.agent.driver.decisions.output import sandbox
+from tbhbdev.agent.run_host.publication import REVIEW_RESERVE, SLOT_FULL
+from tbhbdev.alpha.agent import cli_bundle, settings, transport
+from tbhbdev.alpha.agent.decisions import host_names, request
 from tbhbdev.alpha.agent.launch import ship
 from tbhbdev.alpha.agent.launch.decisions import bootstrap
 from tbhbdev.alpha.agent.launch.decisions import launch as plan
