@@ -1138,8 +1138,8 @@ cli_py_library(
 )
 
 filegroup(
-    name = "alpha_testdata",
-    srcs = glob(["testdata/alpha/**"]),
+    name = "identity_testdata",
+    srcs = glob(["testdata/identity/**"]),
     visibility = [
         "//factory/cli/tests/unit/guard/gh_pr:__pkg__",
         "//factory/cli/tests/unit/identity:__pkg__",

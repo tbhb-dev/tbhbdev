@@ -22,7 +22,7 @@ from tbhbdev.merge import options as squash_merge
 from tbhbdev.pull_request import close
 from tbhbdev.pull_request.arguments import build_parser as pr_parser
 
-DATA = Path(__file__).parents[3] / "testdata" / "alpha"
+DATA = Path(__file__).parents[3] / "testdata" / "identity"
 
 
 CREATE = (
