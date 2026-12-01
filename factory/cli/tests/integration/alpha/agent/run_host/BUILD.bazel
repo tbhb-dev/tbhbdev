@@ -37,7 +37,7 @@ cli_py_library(
         "//factory/cli/tests:agent_host_example",
         "//factory/cli/tests:run_host_fixtures",
         "//factory/cli/tests:runfile_fixtures",
-        "//factory/cli/tests:test_alpha_agent_credentials_support",
+        "//factory/cli/tests/unit/agent:test_agent_credentials_support",
         "@cli_pip//pytest",
     ],
 )
@@ -162,8 +162,8 @@ cli_py_test(
         "//factory/cli/tests:agent_host_example",
         "//factory/cli/tests:conftest",
         "//factory/cli/tests:run_host_fixtures",
-        "//factory/cli/tests:test_alpha_agent_settings_support",
         "//factory/cli/tests/integration/alpha/agent:conftest",
+        "//factory/cli/tests/unit/agent:test_settings_support",
         "@cli_pip//pytest",
     ],
 )
@@ -209,7 +209,7 @@ cli_py_test(
     imports = ["../../../.."],
     deps = [
         ":conftest",
-        "//factory/cli/src/tbhbdev/alpha:run_stop_hook",
+        "//factory/cli/src/tbhbdev/agent:run_stop_hook",
         "//factory/cli/src/tbhbdev/alpha/agent:bazel_servers",
         "//factory/cli/src/tbhbdev/alpha/agent:credentials",
         "//factory/cli/src/tbhbdev/alpha/agent:host_tools",
@@ -307,7 +307,6 @@ cli_py_test(
     pyi_deps = ["//factory/cli/src/tbhbdev/alpha/agent/run_host:state"],
     deps = [
         ":conftest",
-        "//factory/cli/src/tbhbdev/alpha:pre_push_guard",
         "//factory/cli/src/tbhbdev/alpha/agent:credentials",
         "//factory/cli/src/tbhbdev/alpha/agent:host_tools",
         "//factory/cli/src/tbhbdev/alpha/agent:process_group",
@@ -317,6 +316,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/alpha/agent/run_host:harness",
         "//factory/cli/src/tbhbdev/alpha/agent/run_host:preflight",
         "//factory/cli/src/tbhbdev/alpha/agent/run_host:publication",
+        "//factory/cli/src/tbhbdev/guard:pre_push_guard",
         "//factory/cli/tests:agent_host_example",
         "//factory/cli/tests:conftest",
         "//factory/cli/tests:fake_tool",
@@ -370,9 +370,9 @@ cli_py_test(
         "//factory/cli/tests:agent_host_example",
         "//factory/cli/tests:conftest",
         "//factory/cli/tests:run_host_fixtures",
-        "//factory/cli/tests:test_alpha_agent_request_support",
-        "//factory/cli/tests:test_alpha_agent_settings_support",
         "//factory/cli/tests/integration/alpha/agent:conftest",
+        "//factory/cli/tests/unit/agent:test_request_support",
+        "//factory/cli/tests/unit/agent:test_settings_support",
         "@cli_pip//pytest",
     ],
 )

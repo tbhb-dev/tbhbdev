@@ -10,7 +10,7 @@ import shlex
 from collections import defaultdict
 from pathlib import Path
 
-from tbhbdev.alpha.agent.driver.decisions.prompt import (
+from tbhbdev.agent.driver.decisions.prompt import (
     SKIP_FLAG,
     branch_warnings,
     check_hooks,

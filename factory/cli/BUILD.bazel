@@ -84,6 +84,7 @@ filegroup(
         ":source_files",
         "//factory/cli/tests:package_files",
     ],
+    visibility = ["//:__pkg__"],
 )
 
 filegroup(
@@ -92,6 +93,7 @@ filegroup(
         "//factory/cli/src/tbhbdev:package_files",
         "//factory/cli/src/tbhbdev/admin:package_files",
         "//factory/cli/src/tbhbdev/agent:package_files",
+        "//factory/cli/src/tbhbdev/agent/driver:package_files",
         "//factory/cli/src/tbhbdev/alpha:package_files",
         "//factory/cli/src/tbhbdev/alpha/agent:package_files",
         "//factory/cli/src/tbhbdev/alpha/agent/bundle:package_files",
@@ -109,6 +111,7 @@ filegroup(
         "//factory/cli/src/tbhbdev/host:package_files",
         "//factory/cli/src/tbhbdev/identity:package_files",
         "//factory/cli/src/tbhbdev/install:package_files",
+        "//factory/cli/src/tbhbdev/loop_conform:package_files",
         "//factory/cli/src/tbhbdev/merge:package_files",
         "//factory/cli/src/tbhbdev/monorepo:package_files",
         "//factory/cli/src/tbhbdev/pinned_tools:package_files",
@@ -120,7 +123,10 @@ filegroup(
         "//factory/cli/src/tbhbdev/run_telemetry:package_files",
         "//factory/cli/src/tbhbdev/session_archive:package_files",
     ],
-    visibility = ["//factory/cli/tests:__pkg__"],
+    visibility = [
+        "//factory/cli/tests:__pkg__",
+        "//factory/cli/tests/unit/agent:__pkg__",
+    ],
 )
 
 filegroup(

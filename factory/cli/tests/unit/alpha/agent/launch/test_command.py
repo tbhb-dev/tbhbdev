@@ -12,10 +12,10 @@ import pytest
 from agent_example import LINUX, settings
 
 from tbhbdev import telemetry
+from tbhbdev.agent.driver import metadata, startup, version_heal
 from tbhbdev.alpha.agent import cli_bundle, transport
 from tbhbdev.alpha.agent import settings as agent_settings
 from tbhbdev.alpha.agent.decisions import limits
-from tbhbdev.alpha.agent.driver import metadata, startup, version_heal
 from tbhbdev.alpha.agent.launch import command, ship
 from tbhbdev.alpha.agent.launch.decisions import bootstrap
 from tbhbdev.alpha.agent.model import Invalid
@@ -24,7 +24,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-    from tbhbdev.alpha.agent.driver.decisions.metadata import Run
+    from tbhbdev.agent.driver.decisions.metadata import Run
 
 PROG = "tbhbdev alpha agent launch"
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
@@ -192,7 +192,11 @@ def test_attr_flags_reach_the_launch_record_and_the_shipped_request(
         "tbhb.run.loop=7",
     )
     assert command.main(argv, PROG) == 0
-    expected = {"tbhb.brief.template": "ci-fix", "tbhb.run.loop": "7"}
+    expected = {
+        "tbhb.brief.template": "ci-fix",
+        "tbhb.run.loop": "7",
+        "tbhb.brief.name": "brief",
+    }
     record = json.loads(metadata.metadata_path("sample").read_text())
     assert record["attributes"] == expected
     assert json.loads(shipped[0].request)["attributes"] == expected

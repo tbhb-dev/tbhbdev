@@ -7,9 +7,7 @@ from dataclasses import replace
 from importlib import metadata as pkg
 
 from tbhbdev import telemetry, userconfig
-from tbhbdev.alpha.agent import cli_bundle, settings, transport
-from tbhbdev.alpha.agent.decisions import host_names, request
-from tbhbdev.alpha.agent.driver import (
+from tbhbdev.agent.driver import (
     arguments,
     dispatch,
     hosts,
@@ -18,9 +16,11 @@ from tbhbdev.alpha.agent.driver import (
     startup,
     version_heal,
 )
-from tbhbdev.alpha.agent.driver import inputs as brief_inputs
-from tbhbdev.alpha.agent.driver import launch as driver_launch
-from tbhbdev.alpha.agent.driver.decisions.output import sandbox
+from tbhbdev.agent.driver import inputs as brief_inputs
+from tbhbdev.agent.driver import launch as driver_launch
+from tbhbdev.agent.driver.decisions.output import sandbox
+from tbhbdev.alpha.agent import cli_bundle, settings, transport
+from tbhbdev.alpha.agent.decisions import host_names, request
 from tbhbdev.alpha.agent.launch import ship
 from tbhbdev.alpha.agent.launch.decisions import bootstrap
 from tbhbdev.alpha.agent.launch.decisions import launch as plan
@@ -65,6 +65,7 @@ def _execute(args: argparse.Namespace) -> int:
     plan.check_repo(args)
     if args.profile == "review" and not args.ref:
         args.ref = "HEAD"
+    args.attr = reviews.with_brief_name(args.attr, args.profile, args.prompt_file)
     run = driver_launch.prepare(loaded, args)
     run.request = plan.with_attributes(run.request, args.attr)
     driver_launch.launch_attributes(run)
@@ -85,6 +86,7 @@ def _execute(args: argparse.Namespace) -> int:
     with metadata.launch_lock():
         if review:
             reviews.refuse_live_duplicate(loaded, run)
+        reviews.refuse_live_duplicate_build(loaded, run)
         metadata.save(run)
     body = json.dumps(request.to_dict(run.request))
     inputs = transport.Inputs(body, prompt_text, schema_text, run.owner)

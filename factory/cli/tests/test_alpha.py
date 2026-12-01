@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 from unittest.mock import Mock
 
 import pytest
-from test_alpha_agent_settings import EXAMPLE
+from unit.agent.test_settings import EXAMPLE
 
 import tbhbdev.guard.agent_model as guard_agent_model
 import tbhbdev.guard.gh_config_dir as guard_gh_config_dir
@@ -20,13 +20,14 @@ import tbhbdev.guard.scripts.command as guard_scripts
 import tbhbdev.guard.sendmessage_clock as guard_sendmessage_clock
 import tbhbdev.monorepo.command as monorepo
 from tbhbdev import cli
+from tbhbdev.agent import run_stop_hook
 from tbhbdev.alpha import command as alpha
-from tbhbdev.alpha import pre_push_guard, run_stop_hook
 from tbhbdev.alpha.agent import command as agent
 from tbhbdev.alpha.agent import ssh_serve
 from tbhbdev.alpha.agent.run_host import dispatcher
 from tbhbdev.build_launch import brief
 from tbhbdev.gh_app import command as gh_app_command
+from tbhbdev.guard import pre_push_guard
 from tbhbdev.identity import dispatcher as identity_dispatcher
 from tbhbdev.identity import verify_range
 from tbhbdev.install import command as install
