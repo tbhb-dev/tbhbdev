@@ -588,9 +588,9 @@ filegroup(
         exclude = ["BUILD.bazel"],
     ) + [
         "//factory/cli/tests/integration:test_content_review.py",
+        "//factory/cli/tests/integration/agent/decisions:package_files",
         "//factory/cli/tests/integration/agent/run_host:package_files",
         "//factory/cli/tests/integration/alpha/agent:package_files",
-        "//factory/cli/tests/integration/alpha/agent/decisions:package_files",
         "//factory/cli/tests/integration/alpha/agent/run_host:package_files",
         "//factory/cli/tests/integration/bazel:package_files",
         "//factory/cli/tests/integration/gh_app:package_files",
@@ -763,7 +763,7 @@ cli_py_library(
     deps = [
         ":agent_driver_example",
         ":agent_example",
-        "//factory/cli/src/tbhbdev/alpha/agent/decisions:remote_cleanup",
+        "//factory/cli/src/tbhbdev/agent/decisions:remote_cleanup",
     ],
 )
 
@@ -846,4 +846,11 @@ cli_py_library(
         "//factory/cli/tests/unit/agent:test_agent_credentials_support",
         "@cli_pip//pytest",
     ],
+)
+
+# The Markdown the prose tests lint here; a glob stops at package boundaries.
+filegroup(
+    name = "markdown",
+    srcs = glob(["**/*.md"]),
+    visibility = ["//factory/cli:__pkg__"],
 )

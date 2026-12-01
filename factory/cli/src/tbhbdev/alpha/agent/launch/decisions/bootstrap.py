@@ -3,7 +3,7 @@
 import shlex
 from typing import TYPE_CHECKING
 
-from tbhbdev.alpha.agent.decisions.remote_shell import (
+from tbhbdev.agent.decisions.remote_shell import (
     ENSURE_RUN_DIR,
     PREFIX,
     ROOT,
