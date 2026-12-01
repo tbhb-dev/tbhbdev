@@ -30,10 +30,11 @@ if TYPE_CHECKING:
 SAVE = "rescue: save failed run work"
 # The save subject is not a Conventional Commit header, so it never becomes a title.
 TITLE = "chore(rescue): save unfinished run work"
-# The types the merge check allows. A merge appends " (#NNNN)" under a 72 limit.
+# The types the merge check allows; cog verify rejects a space or tab in a scope.
+# A merge appends " (#NNNN)" under a 72 limit.
 HEADER = re.compile(
     r"(?:build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test)"
-    r"(?:\([^()\s][^()]*\))?!?: \S.*"
+    r"(?:\([^()\s]+\))?!?: \S.*"
 )
 MAX_TITLE = 64
 TIME_LIMIT = 124

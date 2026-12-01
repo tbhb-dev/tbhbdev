@@ -65,6 +65,54 @@ cli_py_library(
     deps = ["//factory/cli/src/tbhbdev/alpha/agent/decisions:runfiles_names"],
 )
 
+cli_py_library(
+    name = "argv",
+    srcs = ["argv.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
+    name = "auth",
+    srcs = ["auth.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
+    name = "cli_bundle",
+    srcs = ["cli_bundle.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = ["//factory/cli/src/tbhbdev/alpha/agent:model"],
+)
+
+cli_py_library(
+    name = "config",
+    srcs = ["config.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":config_table",
+        "//factory/cli/src/tbhbdev/alpha/agent:model",
+    ],
+)
+
+cli_py_library(
+    name = "host_names",
+    srcs = ["host_names.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
+    name = "config_table",
+    srcs = ["config_table.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = ["//factory/cli/src/tbhbdev/alpha/agent:model"],
+)
+
 filegroup(
     name = "package_files",
     srcs = glob(

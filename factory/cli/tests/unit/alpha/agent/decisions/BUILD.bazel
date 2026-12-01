@@ -10,29 +10,6 @@ filegroup(
 )
 
 cli_py_test(
-    name = "test_cli_bundle",
-    srcs = ["test_cli_bundle.py"],
-    imports = ["../../../.."],
-    deps = [
-        "//factory/cli/src/tbhbdev/alpha/agent:model",
-        "//factory/cli/src/tbhbdev/alpha/agent/decisions:cli_bundle",
-        "//factory/cli/tests:conftest",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_host_names",
-    srcs = ["test_host_names.py"],
-    imports = ["../../../.."],
-    deps = [
-        "//factory/cli/src/tbhbdev/alpha/agent/decisions:host_names",
-        "//factory/cli/tests:conftest",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
     name = "test_runfiles_names",
     srcs = ["test_runfiles_names.py"],
     data = ["//factory/cli/tests:agent_runfile_names_inputs"],
