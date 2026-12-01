@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from tbhbdev.agent.decisions.limits import AdmissionReading
-from tbhbdev.agent.driver.decisions.hosts import select_host
+from tbhbdev.agent.driver.decisions.hosts import recorded_host
 from tbhbdev.alpha.agent.decisions import request
 from tbhbdev.alpha.agent.model import NAME, Invalid
 
@@ -99,7 +99,7 @@ def _maybe_admission(value: object) -> AdmissionReading | None:
 
 def parse_record(settings: Settings, name: str, text: str) -> Run:
     record: dict[str, object] = json.loads(text)
-    host = select_host(settings, str(record.pop("host")), str(record["account"]))
+    host = recorded_host(settings, str(record.pop("host")), str(record["account"]))
     started = str(record.pop("started"))
     owner = str(record.pop("owner"))
     record.pop("cleaning")

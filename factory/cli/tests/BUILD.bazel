@@ -445,70 +445,6 @@ cli_py_test(
 )
 
 cli_py_test(
-    name = "test_cue_runtime",
-    srcs = ["test_cue_runtime.py"],
-    tags = ["io"],
-    deps = [
-        ":conftest",
-        "//factory/cli/src/tbhbdev:cue_runtime",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_gitleaks_check",
-    srcs = ["test_gitleaks_check.py"],
-    tags = ["io"],
-    deps = [
-        ":conftest",
-        ":fake_tool",
-        "//factory/cli/src/tbhbdev:gitleaks_check",
-        "//factory/cli/src/tbhbdev/guard:secret_scan",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_issue",
-    srcs = ["test_issue.py"],
-    deps = [
-        ":conftest",
-        "//factory/cli/src/tbhbdev:cli",
-        "//factory/cli/src/tbhbdev:issue_import",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_secret",
-    srcs = ["test_secret.py"],
-    tags = ["io"],
-    deps = [
-        ":conftest",
-        "//factory/cli/src/tbhbdev:cli",
-        "//factory/cli/src/tbhbdev:secret",
-        "//factory/cli/src/tbhbdev:secrets",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_secrets",
-    srcs = ["test_secrets.py"],
-    tags = ["io"],
-    deps = [
-        ":agent_host_example",
-        ":conftest",
-        "//factory/cli/src/tbhbdev:secrets",
-        "//factory/cli/src/tbhbdev/alpha/agent:credentials",
-        "@cli_pip//cryptography",
-        "@cli_pip//httpx",
-        "@cli_pip//onepasswordconnectsdk",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
     name = "test_telemetry",
     srcs = ["test_telemetry.py"],
     extra_deps = ["//factory/cli/src/tbhbdev:cli"],
@@ -571,14 +507,20 @@ filegroup(
         "//factory/cli/tests/unit:test_agy.py",
         "//factory/cli/tests/unit:test_command_table.py",
         "//factory/cli/tests/unit:test_content_decision_record.py",
+        "//factory/cli/tests/unit:test_cue_runtime.py",
         "//factory/cli/tests/unit:test_escalate.py",
+        "//factory/cli/tests/unit:test_gitleaks_check.py",
         "//factory/cli/tests/unit:test_host_tokens.py",
+        "//factory/cli/tests/unit:test_issue.py",
         "//factory/cli/tests/unit:test_plugins.py",
         "//factory/cli/tests/unit:test_pr_loop_behind.py",
         "//factory/cli/tests/unit:test_pr_loop_refusals.py",
         "//factory/cli/tests/unit:test_pr_loop_review_brief.py",
         "//factory/cli/tests/unit:test_prose_check.py",
         "//factory/cli/tests/unit:test_runner.py",
+        "//factory/cli/tests/unit:test_secret.py",
+        "//factory/cli/tests/unit:test_secrets.py",
+        "//factory/cli/tests/unit:test_secrets_token.py",
         "//factory/cli/tests/unit/admin:package_files",
         "//factory/cli/tests/unit/agent:package_files",
         "//factory/cli/tests/unit/agent/bundle:package_files",
@@ -755,18 +697,6 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/alpha/agent:process_group",
         "//factory/cli/src/tbhbdev/alpha/agent:push",
         "//factory/cli/src/tbhbdev/alpha/agent:runfiles",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_secrets_token",
-    srcs = ["test_secrets_token.py"],
-    tags = ["io"],
-    deps = [
-        ":conftest",
-        ":stub_fixtures",
-        "//factory/cli/src/tbhbdev:secrets",
         "@cli_pip//pytest",
     ],
 )
