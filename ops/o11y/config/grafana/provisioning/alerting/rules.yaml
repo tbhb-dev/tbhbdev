@@ -1374,3 +1374,81 @@ groups:
               expression: A
               conditions:
                 - evaluator: {type: gt, params: [0]}
+
+      # The loop watcher writes one tbhb.build.pass_end record per build pass
+      # with the integers free, picked and launched. A starved loop has free
+      # slots and picked work but launches nothing: the rule fires when passes
+      # like that appear in the last 15 minutes and no pass in the same window
+      # launched anything. A pass with nothing picked is idle, not starved.
+      # No data means no starved pass, so it stays quiet; the silent rule
+      # below covers passes that stop. The rule leaves notification_settings
+      # out, so the default policy routes it to the o11y contact point.
+      - uid: loop-build-starved
+        title: Loop build starved
+        condition: C
+        for: 10m
+        noDataState: OK
+        execErrState: KeepLast
+        labels: {service: agent-loop, severity: high, env: prd}
+        annotations:
+          summary: The build loop has free slots and picked work but launches nothing.
+          description: >-
+            Every build pass with free slots and picked work in the last 15
+            minutes launched nothing. Check the watcher's launcher and the
+            run host.
+        data:
+          - refId: A
+            datasourceUid: loki
+            relativeTimeRange: {from: 900, to: 0}
+            model:
+              refId: A
+              queryType: instant
+              expr: >-
+                sum(count_over_time({service_name=~".+"} |= "tbhb.build.pass_end"
+                | json | free > 0 | picked > 0 | launched == 0 [15m]))
+                unless sum(count_over_time({service_name=~".+"} |= "tbhb.build.pass_end"
+                | json | launched > 0 [15m]))
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}
+
+      # The count of pass_end records in the last 30 minutes; `or vector(0)`
+      # answers 0 when there are none, so no data and an empty window both
+      # alert after the same 10 minutes. Loki's own scrape going down trips
+      # the service-down rule sooner. The rule leaves notification_settings
+      # out, so the default policy routes it to the o11y contact point.
+      - uid: loop-build-silent
+        title: Loop build passes silent
+        condition: C
+        for: 10m
+        noDataState: Alerting
+        execErrState: KeepLast
+        labels: {service: agent-loop, severity: high, env: prd}
+        annotations:
+          summary: No build pass record in the last 30 minutes.
+          description: >-
+            The loop watcher has written no tbhb.build.pass_end record for 30
+            minutes. Check that the watcher runs and exports its logs.
+        data:
+          - refId: A
+            datasourceUid: loki
+            relativeTimeRange: {from: 1800, to: 0}
+            model:
+              refId: A
+              queryType: instant
+              expr: >-
+                sum(count_over_time({service_name=~".+"} |= "tbhb.build.pass_end" [30m]))
+                or vector(0)
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: lt, params: [1]}
