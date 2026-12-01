@@ -329,7 +329,7 @@ def main() -> None:
     with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as output:
         output.writelines(
             f"{key}={result[key]}\n"
-            for key in ("decision", "reason", "head_sha", "tier")
+            for key in ("decision", "reason", "head_sha", "tier", "tier_reason")
         )
     print(artifact)  # noqa: T201
 
