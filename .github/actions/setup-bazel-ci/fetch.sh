@@ -33,6 +33,11 @@ download_pattern+='|fetch_repo: .*: net/http: TLS handshake timeout'
 download_pattern+='|could not download Bazel' # Bazelisk could not download Bazel.
 download_pattern+='|could not copy from'      # Bazelisk transfer failed.
 
+# uv sync runs inside a repository rule and prints these for bad downloads.
+download_pattern+='|Failed to download'
+download_pattern+='|unexpected header'
+download_pattern+='|Invalid zip file structure'
+
 workspace_diagnostic() {
   local bazel_command=${1:-} module=missing repo=missing git_checkout cause
   if [[ -f MODULE.bazel ]]; then
