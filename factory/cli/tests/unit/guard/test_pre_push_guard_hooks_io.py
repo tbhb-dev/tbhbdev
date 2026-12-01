@@ -1,0 +1,491 @@
+"""Push checks against disposable repositories and a bare remote."""
+
+import io
+import os
+import subprocess
+import sys
+from pathlib import Path
+from unittest.mock import Mock
+
+import httpx2
+import pytest
+from fake_tool import pythonpath, write_fake, write_test_hooks
+
+import tbhbdev.guard.pre_push_guard as pg
+from tbhbdev.alpha.agent import host_tools, worktree_hooks
+from tbhbdev.gh_app import shim as gh_shim
+from tbhbdev.install.git import shims as install
+
+ZERO = "0" * 40
+PRIVATE = "fixturerepo"
+
+
+def git(path: Path, *args: str) -> str:
+    return subprocess.run(
+        ["git", *pg.SAFE, *args],
+        cwd=path,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+
+
+@pytest.fixture
+def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    for name in [key for key in os.environ if key.startswith("GIT_")]:
+        monkeypatch.delenv(name, raising=False)
+    for name in (
+        "HOME",
+        "XDG_CONFIG_HOME",
+        "XDG_DATA_HOME",
+        "XDG_STATE_HOME",
+        "XDG_CACHE_HOME",
+        "XDG_RUNTIME_DIR",
+    ):
+        monkeypatch.setenv(name, str(tmp_path / name.lower()))
+    for name in ("SKIP", "PREK_SKIP"):
+        monkeypatch.delenv(name, raising=False)
+    for role in ("AUTHOR", "COMMITTER"):
+        monkeypatch.setenv(f"GIT_{role}_NAME", "Example")
+        monkeypatch.setenv(f"GIT_{role}_EMAIL", "example@example.test")
+    remote = tmp_path / "remote.git"
+    remote.mkdir()
+    git(remote, "init", "--bare", "-q")
+    path = tmp_path / "repo"
+    path.mkdir()
+    git(path, "init", "-q")
+    git(path, "config", "commit.gpgsign", "false")
+    git(path, "remote", "add", "origin", str(remote))
+    git(path, "commit", "--allow-empty", "-qm", "initial")
+    git(path, "push", "origin", "HEAD:refs/heads/main")
+    monkeypatch.chdir(path)
+    return path
+
+
+def commit(repo: Path, message: str = "next", **files: str) -> str:
+    for name, content in files.items():
+        path = repo / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content)
+    git(repo, "add", ".")
+    git(repo, "commit", "--allow-empty", "-qm", message)
+    return git(repo, "rev-parse", "HEAD")
+
+
+def origin_url() -> str:
+    return git(Path.cwd(), "config", "remote.origin.url")
+
+
+def guard(
+    monkeypatch: pytest.MonkeyPatch,
+    local: str,
+    remote: str = ZERO,
+    *,
+    ref: str = "refs/heads/topic",
+) -> int:
+    monkeypatch.setattr(
+        sys,
+        "stdin",
+        io.StringIO(f"refs/heads/topic {local} {ref} {remote}\n"),
+    )
+    return pg.main(["origin", origin_url()], "tbhbdev alpha pre-push-guard")
+
+
+@pytest.mark.parametrize("kind", ["diverged", "forward", "new", "delete", "missing"])
+def test_ancestry(
+    repo: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    kind: str,
+) -> None:
+    base = git(repo, "rev-parse", "HEAD")
+    head = commit(repo)
+    local, remote = {
+        "diverged": (base, head),
+        "forward": (head, base),
+        "new": (head, ZERO),
+        "delete": (ZERO, base),
+        "missing": (head, "f" * 40),
+    }[kind]
+    denied = kind in {"diverged", "missing"}
+    assert guard(monkeypatch, local, remote) == int(denied)
+    out, err = capsys.readouterr()
+    assert out == ""
+    if denied:
+        assert err == (
+            "refs/heads/topic: non-fast-forward push refused; the remote tip is "
+            "not the fetched one, so fetch and push with --force-with-lease\n"
+        )
+    else:
+        assert err == ""
+
+
+def test_rewrite_of_the_fetched_tip_is_logged_not_refused(
+    repo: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    base = git(repo, "rev-parse", "HEAD")
+    old = commit(repo)
+    new = commit(repo, "other")
+    git(repo, "update-ref", "refs/remotes/origin/topic", old)
+    assert guard(monkeypatch, base, old) == 0
+    assert (
+        capsys.readouterr().err
+        == f"pre-push-guard: refs/heads/topic rewritten {old} -> {base}\n"
+    )
+    assert new != old
+
+
+def test_a_failed_ancestry_check_refuses_even_with_a_matching_tip(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    old = git(repo, "rev-parse", "HEAD")
+    git(repo, "update-ref", "refs/remotes/origin/topic", old)
+    head = commit(repo)
+    run_git = pg.git
+
+    def fail_merge_base(*args: str) -> tuple[int, str]:
+        return (128, "") if "merge-base" in args else run_git(*args)
+
+    monkeypatch.setattr(pg, "git", fail_merge_base)
+    assert guard(monkeypatch, head, old) == 1
+    assert "git merge-base" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("ref", ["refs/tags/topic", "refs/notes/topic"])
+def test_rewrite_outside_branches_is_refused(
+    repo: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    ref: str,
+) -> None:
+    base = git(repo, "rev-parse", "HEAD")
+    head = commit(repo)
+    git(repo, "update-ref", "refs/remotes/origin/topic", head)
+    monkeypatch.setattr(sys, "stdin", io.StringIO(f"HEAD {base} {ref} {head}\n"))
+    assert pg.main(["origin", origin_url()], "tbhbdev alpha pre-push-guard") == 1
+    assert "non-fast-forward push refused" in capsys.readouterr().err
+
+
+def install_hook(repo: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
+    # The installed hook chooses the base interpreter for its shebang. Bazel's
+    # runfiles path can exceed Linux's shebang length limit.
+    short_prefix = repo.parent / "python"
+    short_prefix.symlink_to(Path(sys.base_prefix), target_is_directory=True)
+    monkeypatch.setattr(sys, "base_prefix", str(short_prefix))
+    hooks = repo / ".git/hooks"
+    write_test_hooks(hooks)
+    install.install_pre_push_hook(hooks)
+    binary = repo.parent / "bin"
+    binary.mkdir()
+    tool = binary / "guard-cli"
+    write_fake(
+        tool,
+        "import sys\n"
+        "from tbhbdev.guard.pre_push_guard import main\n"
+        "if sys.argv[1:3] != ['alpha', 'pre-push-guard']:\n"
+        "    sys.exit(f'unexpected command: {sys.argv[1:]}')\n"
+        "sys.exit(main(sys.argv[3:], 'tbhbdev alpha pre-push-guard'))\n",
+    )
+    (binary / "tbhbdev").symlink_to(tool)
+    monkeypatch.setenv("PATH", f"{binary}:{os.environ['PATH']}")
+    monkeypatch.setenv("PYTHONPATH", pythonpath(Path(pg.__file__).parents[2]))
+    env = dict(os.environ)
+    env.pop("MUTANT_UNDER_TEST", None)
+    return env
+
+
+def push(
+    repo: Path, env: dict[str, str], *args: str
+) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["git", "push", *args],
+        cwd=repo,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def test_run_hook_confines_pushed_branches(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def resolve(name: str) -> str:
+        assert name == "prek"
+        return "/unused/prek"
+
+    env = install_hook(repo, monkeypatch)
+    env.pop(pg.RUN_NAME_ENV, None)
+    monkeypatch.setattr(host_tools, "resolve", resolve)
+    worktree_hooks.install_hooks(repo, "example", git(repo, "rev-parse", "HEAD"))
+    for destination, allowed in (
+        ("refs/heads/agent/other", False),
+        ("refs/heads/agent/example", True),
+        ("refs/tags/example", True),
+    ):
+        result = push(repo, env, "origin", f"HEAD:{destination}")
+        if allowed:
+            assert result.returncode == 0, result.stderr
+        else:
+            assert result.returncode == 1
+            assert (
+                f"{destination}: this run may only push refs/heads/agent/example"
+                in result.stderr
+            )
+
+
+def test_real_pushes_through_the_installed_hook(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env = install_hook(repo, monkeypatch)
+    remote = repo.parent / "remote.git"
+    base = git(repo, "rev-parse", "HEAD")
+    git(repo, "switch", "-qc", "topic")
+    first = commit(repo, "first")
+    done = push(repo, env, "origin", "topic")
+    assert done.returncode == 0, done.stderr
+    git(repo, "reset", "-q", "--hard", base)
+    second = commit(repo, "second")
+    # A plain push is still a rewrite: git itself refuses it before the hook.
+    assert push(repo, env, "origin", "topic").returncode != 0
+    # A lease push of a fetched tip passes the hook, which logs the rewrite.
+    done = push(repo, env, "--force-with-lease", "origin", "topic")
+    assert done.returncode == 0, done.stderr
+    assert f"refs/heads/topic rewritten {first} -> {second}" in done.stderr
+    assert git(remote, "rev-parse", "refs/heads/topic") == second
+    # Someone else moves the branch: both the lease and the hook refuse a stale tip.
+    other = repo.parent / "other"
+    subprocess.run(["git", "clone", "-q", str(remote), str(other)], check=True, env=env)
+    git(other, "switch", "-q", "topic")
+    git(other, "config", "commit.gpgsign", "false")
+    moved = commit(other, "moved")
+    git(other, "push", "-q", "origin", "topic")
+    git(repo, "reset", "-q", "--hard", base)
+    commit(repo, "third")
+    lease = push(repo, env, "--force-with-lease", "origin", "topic")
+    assert lease.returncode != 0
+    plain = push(repo, env, "--force", "origin", "topic")
+    assert plain.returncode != 0
+    assert "the remote tip is not the fetched one" in plain.stderr
+    assert git(remote, "rev-parse", "refs/heads/topic") == moved
+    # Main is refused by the hook even for a lease push of its fetched tip.
+    git(repo, "fetch", "-q", "origin")
+    git(repo, "switch", "-q", "main")
+    git(repo, "reset", "-q", "--hard", base)
+    commit(repo, "rewrite main")
+    git(repo, "reset", "-q", "--hard", base)
+    git(repo, "commit", "-q", "--allow-empty", "-m", "different")
+    denied = push(repo, env, "--force-with-lease", "origin", "main")
+    assert denied.returncode != 0
+    assert "push to a protected branch refused" in denied.stderr
+
+
+def test_help_uses_supplied_program(
+    plain: None, capsys: pytest.CaptureFixture[str]
+) -> None:
+    del plain
+    assert pg.main(["--help"], "example guard") == 1
+    assert capsys.readouterr() == ("", "usage: example guard REMOTE URL\n")
+
+
+def test_git_filters_never_run(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    marker = repo / "filter-ran"
+    script = repo / "filter.sh"
+    script.write_text(f'#!/bin/sh\nprintf ran > "{marker}"\n')
+    script.chmod(0o755)
+    git(repo, "config", "core.fsmonitor", str(script))
+    git(repo, "config", "diff.external", str(script))
+    git(repo, "config", "diff.example.textconv", str(script))
+    head = commit(
+        repo, **{".gitattributes": "*.txt diff=example\n", "file.txt": "text\n"}
+    )
+    assert guard(monkeypatch, head) == 0
+    assert not marker.exists()
+
+
+@pytest.mark.parametrize("variable", ["SKIP", "PREK_SKIP"])
+@pytest.mark.parametrize("value", ["", "sensitive-value", "0"])
+def test_skip_refused(
+    repo: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    variable: str,
+    value: str,
+) -> None:
+    monkeypatch.setenv(variable, value)
+    assert guard(monkeypatch, commit(repo)) == int(bool(value))
+    assert capsys.readouterr() == (
+        "",
+        f"pre-push-guard: {variable} is set; push refused\n" if value else "",
+    )
+
+
+@pytest.mark.parametrize("ref", ["refs/heads/main", "refs/heads/master"])
+@pytest.mark.parametrize("kind", ["forward", "new", "delete"])
+def test_protected_branch_refused(
+    repo: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    ref: str,
+    kind: str,
+) -> None:
+    base = git(repo, "rev-parse", "HEAD")
+    head = commit(repo)
+    local, remote = {
+        "forward": (head, base),
+        "new": (head, ZERO),
+        "delete": (ZERO, base),
+    }[kind]
+    monkeypatch.setattr(sys, "stdin", io.StringIO(f"HEAD {local} {ref} {remote}\n"))
+    assert pg.main(["origin", origin_url()], "tbhbdev alpha pre-push-guard") == 1
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert err == (
+        f"{ref}: push to a protected branch refused; "
+        "push a new branch and open a pull request\n"
+    )
+
+
+def test_protected_branch_refused_beside_other_refs(
+    repo: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    base = git(repo, "rev-parse", "HEAD")
+    head = commit(repo)
+    monkeypatch.setattr(
+        sys,
+        "stdin",
+        io.StringIO(
+            f"refs/heads/topic {head} refs/heads/topic {ZERO}\n"
+            f"refs/heads/topic {head} refs/heads/main {base}\n"
+        ),
+    )
+    assert pg.main(["origin", origin_url()], "tbhbdev alpha pre-push-guard") == 1
+    assert capsys.readouterr().err.startswith("refs/heads/main: push to a protected")
+
+
+def test_protected_branch_does_not_hide_later_refs(
+    repo: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    base = git(repo, "rev-parse", "HEAD")
+    head = commit(repo)
+    monkeypatch.setattr(
+        sys,
+        "stdin",
+        io.StringIO(
+            f"refs/heads/topic {head} refs/heads/main {base}\n"
+            f"refs/heads/topic {base} refs/heads/topic {head}\n"
+        ),
+    )
+    assert pg.main(["origin", origin_url()], "tbhbdev alpha pre-push-guard") == 1
+    err = capsys.readouterr().err
+    assert "refs/heads/main: push to a protected" in err
+    assert "refs/heads/topic: non-fast-forward push refused" in err
+
+
+@pytest.mark.parametrize(
+    "ref",
+    [
+        "refs/heads/maintenance",
+        "refs/heads/main2",
+        "refs/tags/main",
+        "refs/heads/x/main",
+    ],
+)
+def test_similar_names_are_not_protected(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, ref: str
+) -> None:
+    head = commit(repo)
+    monkeypatch.setattr(sys, "stdin", io.StringIO(f"HEAD {head} {ref} {ZERO}\n"))
+    assert pg.main(["origin", origin_url()], "tbhbdev alpha pre-push-guard") == 0
+
+
+@pytest.mark.parametrize("default", ["upstream", "simple", "current"])
+def test_tracking_main_is_refused_for_any_push_default(
+    repo: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    default: str,
+) -> None:
+    git(repo, "checkout", "-q", "-b", "topic", "origin/main")
+    git(repo, "config", "push.default", default)
+    assert git(repo, "config", "branch.topic.merge") == "refs/heads/main"
+    head = commit(repo)
+    base = git(repo, "rev-parse", "origin/main")
+    monkeypatch.setattr(
+        sys,
+        "stdin",
+        io.StringIO(f"refs/heads/topic {head} refs/heads/main {base}\n"),
+    )
+    assert pg.main(["origin", origin_url()], "tbhbdev alpha pre-push-guard") == 1
+    assert "refs/heads/main: push to a protected" in capsys.readouterr().err
+
+
+def test_private_repository_names_pass_everywhere(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A repository name in the message, a path and a line is public text now.
+    # The list file that once held the names isn't read.
+    head = commit(repo, PRIVATE, **{PRIVATE: f"{PRIVATE}\n"})
+    assert guard(monkeypatch, head) == 0
+
+
+@pytest.mark.usefixtures("repo")
+def test_bad_input_is_refused(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(sys, "stdin", io.StringIO("broken\n"))
+    assert pg.main(["origin", origin_url()], "p pre-push-guard") == 1
+    assert capsys.readouterr() == (
+        "",
+        "pre-push-guard: cannot inspect push; push refused\n",
+    )
+
+
+def test_duplicate_and_empty_input(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    head = commit(repo)
+    row = f"refs/heads/topic {head} refs/heads/topic {ZERO}\n"
+    monkeypatch.setattr(sys, "stdin", io.StringIO(row + row))
+    assert pg.main(["origin", origin_url()], "p pre-push-guard") == 0
+    monkeypatch.setattr(sys, "stdin", io.StringIO(""))
+    assert pg.main(["origin", origin_url()], "p pre-push-guard") == 0
+    assert capsys.readouterr() == ("", "")
+
+
+def test_a_malformed_old_object_is_a_rewrite(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert guard(monkeypatch, commit(repo), "X" * 40) == 1
+
+
+@pytest.fixture(autouse=True)
+def isolated_agent_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Tests opt in to agent-session detection and never use an SSH agent."""
+    monkeypatch.delenv("SSH_AUTH_SOCK", raising=False)
+    for name in (*gh_shim.ROOT_IDS, *gh_shim.MARKERS):
+        monkeypatch.delenv(name, raising=False)
+    for name in (pg.RUN_NAME_ENV, "TBHBDEV_AGENT_RUN"):
+        monkeypatch.delenv(name, raising=False)
+
+
+@pytest.fixture(autouse=True)
+def signing_key_request(monkeypatch: pytest.MonkeyPatch) -> Mock:
+    """Answer the GitHub key request from a mock that returns the body bytes."""
+    request = Mock(return_value=b"[]")
+    real = pg.public_keys
+
+    def public_keys(*, timeout: int) -> list[str]:
+        transport = httpx2.MockTransport(
+            lambda sent: httpx2.Response(200, content=request(sent))
+        )
+        return real(timeout=timeout, transport=transport)
+
+    monkeypatch.setattr(pg, "public_keys", public_keys)
+    return request

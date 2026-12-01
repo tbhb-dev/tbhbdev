@@ -89,6 +89,7 @@ def test_transcript_entry_reads_the_last_real_reply_and_its_time(
     assert claude_logs.transcript_entry(str(no_time)) == (OPUS, 0.0)
     assert claude_logs.transcript_entry(str(tmp_path / "missing")) is None
     assert claude_logs.transcript_entry(None) is None
+    assert claude_logs.transcript_entry("a\0b") is None
     empty = write_transcript(tmp_path / "e.jsonl", {"type": "user"})
     assert claude_logs.transcript_entry(str(empty)) is None
 
