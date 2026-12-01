@@ -220,6 +220,39 @@ class EmitTest(unittest.TestCase):
         self.assertEqual(len(receiver.requests), 3)
         self.assertEqual(list(self.spool.iterdir()), [])
 
+    def _legacy(self, *names: str) -> Path:
+        self.spool.mkdir(parents=True, exist_ok=True)
+        path = self.spool / "logs-2026-11-01.jsonl"
+        lines = [json.dumps({"name": name}) for name in names]
+        path.write_text("\n".join(lines) + "\n")
+        return path
+
+    def test_replay_posts_each_legacy_line_and_deletes_the_file(self):
+        path = self._legacy("one", "two")
+        receiver = self._receiver()
+        self.assertEqual(emit.replay(), 2)
+        self.assertEqual(
+            [body for _, body in receiver.requests], [{"name": "one"}, {"name": "two"}]
+        )
+        self.assertFalse(path.exists())
+
+    def test_replay_keeps_only_the_legacy_lines_that_fail(self):
+        path = self._legacy("one", "two", "three")
+        receiver = self._receiver()
+        real_post = emit._post
+
+        def post(endpoint, signal, body):
+            return json.loads(body)["name"] != "two" and real_post(
+                endpoint, signal, body
+            )
+
+        with mock.patch.object(emit, "_post", post):
+            self.assertEqual(emit.replay(), 2)
+        self.assertEqual(len(receiver.requests), 2)
+        self.assertEqual(path.read_text(), json.dumps({"name": "two"}) + "\n")
+        self.assertEqual(emit.replay(), 1)
+        self.assertFalse(path.exists())
+
     def test_export_traceparent_sets_the_environment(self):
         emit.export_traceparent("c" * 32, "d" * 16)
         self.assertEqual(os.environ["TRACEPARENT"], f"00-{'c' * 32}-{'d' * 16}-01")
