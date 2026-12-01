@@ -28,11 +28,12 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  cli-coverage:
-    name: factory/cli branch coverage
+  affected-targets:
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     environment: ${{ github.event_name == 'push' && 'cache' || '' }}
+    outputs:
+      cli: ${{ steps.selection.outputs.cli }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -58,35 +59,74 @@ jobs:
         with:
           base: ${{ inputs.base }}
 
-      - name: Combine coverage from the CLI tests
-        id: coverage
-        if: steps.affected.outputs.count != '0'
-        run: bazelisk run --config=ci //factory/cli:coverage
+      - name: Select the image scans and CLI coverage
+        id: selection
+        shell: bash
+        env:
+          TARGETS: ${{ steps.affected.outputs.file }}
+          SORTED_TARGETS: ${{ runner.temp }}/affected-targets.txt
+          FALLBACK: ${{ steps.affected.outputs.all }}
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.before || inputs.base }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          LC_ALL=C sort "$TARGETS" >"$SORTED_TARGETS"
 
-  gitleaks:
-    name: gitleaks
+          base=$(git merge-base -- "${BASE_SHA:-HEAD^}" "$HEAD_SHA")
+          changed_paths=$(git diff --name-only --no-renames "$base" "$HEAD_SHA")
+          affects_shared_paths() {
+            local path
+            while IFS= read -r path; do
+              if [[ $path == visibility/* || $path == lib/rules/preset.bazelrc ||
+                $path =~ ^factory/[^/]+$ ]]; then
+                return 0
+              fi
+              case ${path##*/} in
+                MODULE.bazel* | *.MODULE.bazel | WORKSPACE* | REPO.bazel | \
+                  .bazelrc* | .bazelversion | .bazeliskrc | .bazelignore) return 0 ;;
+              esac
+            done <<<"$changed_paths"
+            return 1
+          }
+          affects_cli_inputs() {
+            # Files outside factory/cli that its coverage tests read.
+            grep -Eq '^(\.github/(prose-lint\.sh|workflows/(ci|post-merge-checks)\.yml)|\.pre-commit-config\.yaml)$' \
+              <<<"$changed_paths"
+          }
+          affects() {
+            # A push selects by path because the selector tests everything on pushes.
+            if [[ $EVENT_NAME == push ]]; then
+              grep -Eq "^factory/$1/" <<<"$changed_paths" || affects_shared_paths ||
+                { [[ $1 == cli ]] && affects_cli_inputs; }
+              return
+            fi
+            [[ $FALLBACK == true ]] || grep -Eq "^//factory/$1[/:]" "$SORTED_TARGETS"
+          }
+          if affects cli; then
+            echo "cli=true" >>"$GITHUB_OUTPUT"
+          else
+            echo "cli=false" >>"$GITHUB_OUTPUT"
+          fi
+
+  cli-coverage:
+    name: factory/cli branch coverage
+    needs: affected-targets
+    if: needs.affected-targets.outputs.cli == 'true'
     runs-on: ubuntu-26.04
-    timeout-minutes: 10
-    # Same cache environment as bazel: a push to main writes the remote
-    # cache with the main token.
+    timeout-minutes: 30
     environment: ${{ github.event_name == 'push' && 'cache' || '' }}
     steps:
-      - name: Harden the runner
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c  # v2.23.0
-        with:
-          egress-policy: audit
-
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Set up Bazel
-        uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
+      - name: Set up Bazel for CI
+        uses: ./.github/actions/setup-bazel-ci
         with:
-          bazelisk-version: 1.30.0
-          bazelisk-cache: true
+          disk-cache: ${{ github.workflow }}-${{ github.job }}-ubuntu-26.04
+          cache-save: ${{ github.event_name == 'push' }}
 
       - name: Use the remote cache
         uses: tbhb-dev/bazel-r2-cache/.github/actions/remote-cache@bdd7e71f0281998f10a52f253bcf4b9ec81396e8  # main
@@ -94,155 +134,8 @@ jobs:
           main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
           pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
 
-      - name: Scan Git history
-        run: bazel run --config=ci //:gitleaks_history -- --log-opts='--diff-merges=first-parent HEAD'
-
-      - name: Scan github-metrics for Go vulnerabilities
-        run: |
-          bazel test --config=ci //factory/github-metrics:govulncheck_test
-
-  prose:
-    name: prose
-    runs-on: ubuntu-26.04
-    timeout-minutes: 15
-    steps:
-      - name: Harden the runner
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c  # v2.23.0
-        with:
-          egress-policy: audit
-
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          persist-credentials: false
-
-      # A failed mise setup is retried after a pause, as in the Bazel setup
-      # action. Attempts that follow a success are skipped. The linux-cache-fill
-      # workflow saves the cache under this key; these jobs only restore it.
-      - name: Set up the prose tools
-        id: mise_prose_1
-        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78  # v5.3.0
-        continue-on-error: true
-        with:
-          version: 2026.11.13
-          cache_key: mise-ci-{{platform}}-{{version}}-{{file_hash}}
-          cache_save: false
-          install_args: vale rumdl cspell node
-
-      - name: Wait before retrying the prose tools setup
-        if: steps.mise_prose_1.outcome == 'failure'
-        shell: bash
-        run: sleep 60
-
-      - name: Set up the prose tools (attempt 2)
-        id: mise_prose_2
-        if: steps.mise_prose_1.outcome == 'failure'
-        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78  # v5.3.0
-        continue-on-error: true
-        with:
-          version: 2026.11.13
-          cache_key: mise-ci-{{platform}}-{{version}}-{{file_hash}}
-          cache_save: false
-          install_args: vale rumdl cspell node
-
-      - name: Wait before the last prose tools setup attempt
-        if: steps.mise_prose_2.outcome == 'failure'
-        shell: bash
-        run: sleep 120
-
-      - name: Set up the prose tools (attempt 3)
-        if: steps.mise_prose_2.outcome == 'failure'
-        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78  # v5.3.0
-        with:
-          version: 2026.11.13
-          cache_key: mise-ci-{{platform}}-{{version}}-{{file_hash}}
-          cache_save: false
-          install_args: vale rumdl cspell node
-
-      - name: Lint prose
-        shell: bash
-        run: bash .github/prose-lint.sh all
-
-  agent-capacity:
-    name: agent-capacity image and vulnerability scans
-    runs-on: ubuntu-26.04
-    timeout-minutes: 30
-    permissions:
-      contents: read
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Set up Bazel for CI
-        uses: ./.github/actions/setup-bazel-ci
-        with:
-          disk-cache: ${{ github.workflow }}-${{ github.job }}-ubuntu-26.04
-          cache-save: ${{ github.event_name == 'push' }}
-          targets: >-
-            //factory/agent-capacity/container:image_multiarch
-            //factory/agent-capacity/container:image_config_test
-            //factory/agent-capacity:govulncheck
-            @rules_go//go
-
-      - name: Build and test the Linux images
-        run: >-
-          bazel test --config=ci -c opt
-          //factory/agent-capacity/container:image_multiarch
-          //factory/agent-capacity/container:image_config_test
-
-      - name: Scan for reachable Go vulnerabilities
-        run: bazel run --config=ci //factory/agent-capacity:govulncheck -- --sarif="$RUNNER_TEMP/agent-capacity.sarif"
-
-      - name: Retain the Go vulnerability scan
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
-        with:
-          name: agent-capacity-govulncheck
-          path: ${{ runner.temp }}/agent-capacity.sarif
-          if-no-files-found: ignore
-
-  event-gateway:
-    name: event-gateway image and vulnerability scans
-    runs-on: ubuntu-26.04
-    timeout-minutes: 30
-    permissions:
-      contents: read
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Set up Bazel for CI
-        uses: ./.github/actions/setup-bazel-ci
-        with:
-          disk-cache: ${{ github.workflow }}-${{ github.job }}-ubuntu-26.04
-          cache-save: ${{ github.event_name == 'push' }}
-          targets: >-
-            //factory/event-gateway/container:image_multiarch
-            //factory/event-gateway/container:image_config_test
-            //factory/event-gateway:govulncheck
-
-      - name: Build and test the Linux images
-        run: >-
-          bazelisk test --config=ci -c opt
-          //factory/event-gateway/container:image_multiarch
-          //factory/event-gateway/container:image_config_test
-
-      - name: Scan for reachable Go vulnerabilities
-        run: >-
-          bazelisk run --config=ci //factory/event-gateway:govulncheck
-          -- --sarif="$RUNNER_TEMP/event-gateway.sarif"
-
-      - name: Retain the Go vulnerability scan
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
-        with:
-          name: event-gateway-govulncheck
-          path: ${{ runner.temp }}/event-gateway.sarif
-          if-no-files-found: ignore
+      - name: Combine coverage from the CLI tests
+        run: bazelisk run --config=ci //factory/cli:coverage
 
   # The smoke modules under lib/rules/*/e2e/ are Bazel roots of their own, and
   # lib/rules/ is in .bazelignore, so the bazel job never runs their proofs

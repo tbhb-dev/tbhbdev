@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, TypedDict
 from tbhbdev.identity.trailers import KEY_GEN
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Collection, Sequence
+    from collections.abc import Callable, Collection, Mapping, Sequence
     from re import Pattern
 
 MIN_APPROVALS = 1
@@ -44,7 +44,8 @@ class Pull:
     head: str
     reviews: Sequence[Review]
     checks: Sequence[Check]
-    messages: Sequence[str]
+    commits: Mapping[str, str]  # SHA to message, every commit the PR lists
+    own: Collection[str]  # SHAs of the commits main does not hold
 
 
 @dataclass(frozen=True)
@@ -83,13 +84,17 @@ def review_attribution(body: str, attribution: Attribution) -> dict[str, str]:
     return {}
 
 
-def author_launches(
-    messages: Sequence[str], attribution: Attribution
-) -> tuple[set[str], list[str]]:
-    """The launch hashes of the Generated-by trailers and any attribution errors."""
+def author_launches(pull: Pull, attribution: Attribution) -> tuple[set[str], list[str]]:
+    """The launch hashes of the Generated-by trailers and any attribution errors.
+
+    Only the pull request's own commits count: a commit a merge from main brought
+    in is not the author's to fix. Ancestry tells them apart, not the title.
+    """
     launches: set[str] = set()
     reasons: list[str] = []
-    for message in messages:
+    for sha, message in pull.commits.items():
+        if sha not in pull.own:
+            continue
         for attrs in attribution.generated(message):
             if (launch := attribution.launch(attrs)) is not None:
                 launches.add(launch)
@@ -155,7 +160,7 @@ def evaluate(app: str, pull: Pull, attribution: Attribution) -> list[str]:
     """The reasons a pull request fails at its head; none means it passes."""
     if not HEAD_SHA.fullmatch(pull.head):
         return [f"the pull request head {pull.head!r} is not a full commit SHA"]
-    launches, attribution_reasons = author_launches(pull.messages, attribution)
+    launches, attribution_reasons = author_launches(pull, attribution)
     reasons = review_reasons(app, pull, launches, attribution)
     reasons.extend(check_reasons(pull))
     reasons.extend(attribution_reasons)

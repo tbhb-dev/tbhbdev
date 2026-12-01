@@ -11,7 +11,10 @@ load(":go_lint.bzl", "golangci_lint_test")
 
 package(default_visibility = ["//factory:__subpackages__"])
 
-repo_files(visibility = ["//factory/github-metrics:__subpackages__"])
+repo_files(visibility = [
+    "//factory:__pkg__",
+    "//factory/github-metrics:__subpackages__",
+])
 
 # Keep test-only packages in the scope alongside the service entry point.
 GO_TARGETS = [
@@ -75,10 +78,11 @@ govulncheck(
     proxy = "@github_metrics_go_mod_proxy//:proxy",
 )
 
-# The shared rule tags this test manual. CI runs both targets explicitly.
+# The bazel job runs this scan and caches it until an input changes.
 govulncheck_test(
     name = "govulncheck_test",
     srcs = GO_TARGETS,
+    cacheable = True,
     data = ["//factory/github-metrics/internal/reconcile:testdata/ci_jobs.json"],
     go_mod = ":go.mod",
     go_sum = ":go.sum",

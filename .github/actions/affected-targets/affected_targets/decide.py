@@ -76,7 +76,11 @@ def matches(path, patterns):
 
 
 def classify(raw):
-    checks = {"//:gazelle_test"} if raw else set()
+    # The history scan reads commits that no Bazel input tracks, so every run
+    # selects it; its commit range keys the cached result.
+    checks = {"//:gitleaks_history_test"}
+    if raw:
+        checks.add("//:gazelle_test")
     fields = iter(raw.split("\0"))
     for meta, path in zip(fields, fields):
         modes = meta[1:14].split()

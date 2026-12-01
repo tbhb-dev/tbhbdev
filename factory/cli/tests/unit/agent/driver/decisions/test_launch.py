@@ -6,7 +6,7 @@ import pytest
 from agent_example import LINUX, settings
 from driver_run_example import BUILD
 
-from tbhbdev.alpha.agent.launch.decisions import launch
+from tbhbdev.agent.launch.decisions import launch
 from tbhbdev.alpha.agent.model import Harness, Invalid, Profile
 from tbhbdev.identity.models import AGY_MODELS
 

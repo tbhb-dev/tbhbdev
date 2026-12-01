@@ -87,20 +87,28 @@ filegroup(
     visibility = ["//:__pkg__"],
 )
 
+# The lint guard tests beside the package, for //:format_test.
+filegroup(
+    name = "checks_files",
+    srcs = glob(["checks/*.py"]),
+    visibility = ["//:__pkg__"],
+)
+
 filegroup(
     name = "source_files",
     srcs = [
         "//factory/cli/src/tbhbdev:package_files",
         "//factory/cli/src/tbhbdev/admin:package_files",
         "//factory/cli/src/tbhbdev/agent:package_files",
+        "//factory/cli/src/tbhbdev/agent/bundle:package_files",
+        "//factory/cli/src/tbhbdev/agent/decisions:package_files",
         "//factory/cli/src/tbhbdev/agent/driver:package_files",
+        "//factory/cli/src/tbhbdev/agent/launch:package_files",
+        "//factory/cli/src/tbhbdev/agent/launch/decisions:package_files",
         "//factory/cli/src/tbhbdev/agent/run_host:package_files",
         "//factory/cli/src/tbhbdev/alpha:package_files",
         "//factory/cli/src/tbhbdev/alpha/agent:package_files",
-        "//factory/cli/src/tbhbdev/alpha/agent/bundle:package_files",
         "//factory/cli/src/tbhbdev/alpha/agent/decisions:package_files",
-        "//factory/cli/src/tbhbdev/alpha/agent/launch:package_files",
-        "//factory/cli/src/tbhbdev/alpha/agent/launch/decisions:package_files",
         "//factory/cli/src/tbhbdev/alpha/agent/run_host:package_files",
         "//factory/cli/src/tbhbdev/analytics:package_files",
         "//factory/cli/src/tbhbdev/analytics/decisions:package_files",
@@ -165,7 +173,7 @@ CLI_CHECK_INPUTS = [
 # Python gates over the tbhbdev package and its tests.
 ruff_test(
     name = "ruff_test",
-    srcs = CLI_CHECK_INPUTS,
+    srcs = CLI_CHECK_INPUTS + [":checks_files"],
 )
 
 # pyrefly's verdict depends on --python-platform, not the host. The tools
@@ -304,4 +312,16 @@ tombi_test(
         "https://www.schemastore.org/ruff.json": "@schemastore_ruff//file",
         "https://www.schemastore.org/uv.json": "@schemastore_uv//file",
     },
+)
+
+# The Markdown the prose tests lint here, with the subpackages that hold some.
+filegroup(
+    name = "markdown",
+    testonly = True,
+    srcs = glob(["**/*.md"]) + [
+        "//factory/cli/src/tbhbdev/pm:markdown",
+        "//factory/cli/src/tbhbdev/review:markdown",
+        "//factory/cli/tests:markdown",
+    ],
+    visibility = ["//:__pkg__"],
 )

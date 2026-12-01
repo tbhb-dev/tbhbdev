@@ -194,7 +194,9 @@ def test_ci_shards_affected_targets(tmp_path: Path) -> None:
         (["@rules//...", "//..."], ["-//:manual", "-@rules//:manual"]),
         empty_case,
     ):
-        targets.write_text("\n".join([*selected, *exclusions]))
+        targets.write_text(
+            "".join(f"{target}\n" for target in [*selected, *exclusions])
+        )
         for shard in shards:
             assert isinstance(shard, int)
             run = subprocess.run(
@@ -212,7 +214,7 @@ def test_ci_shards_affected_targets(tmp_path: Path) -> None:
             )
             expected = sorted(selected)[shard - 1 :: len(shards)]
             expected_output = (
-                [*expected, *exclusions]
+                [*expected, *exclusions, "-//:gitleaks_history_test"]
                 if expected
                 else [f"No targets in shard {shard}."]
             )
@@ -302,11 +304,8 @@ def test_post_merge_checks_run_only_after_a_merge() -> None:
     assert set(triggers) == {"push", "schedule", "workflow_dispatch"}
     assert _mapping(triggers["push"])["branches"] == ["main"]
     assert set(_workflow_jobs("post-merge-checks.yml")) == {
+        "affected-targets",
         "cli-coverage",
-        "gitleaks",
-        "prose",
-        "agent-capacity",
-        "event-gateway",
         "rules-e2e",
         "rules-smoke-select",
         "rules-smoke",
@@ -319,14 +318,14 @@ def test_post_merge_checks_run_only_after_a_merge() -> None:
 def test_post_merge_cli_coverage_matches_the_bazel_job() -> None:
     bazel = _mapping(_workflow_jobs()["bazel"])
     coverage = _mapping(_workflow_jobs("post-merge-checks.yml")["cli-coverage"])
-    assert "needs" not in coverage
-    assert "if" not in coverage
+    assert coverage["needs"] == "affected-targets"
+    assert coverage["if"] == "needs.affected-targets.outputs.cli == 'true'"
     assert coverage["runs-on"] == bazel["runs-on"]
     assert coverage["environment"] == (
         "${{ github.event_name == 'push' && 'cache' || '' }}"
     )
 
-    checkout, setup, cache, selector, check = _workflow_steps(coverage)
+    checkout, setup, cache, check = _workflow_steps(coverage)
     bazel_checkout, bazel_setup, bazel_cache, *_ = _workflow_steps(bazel)
     assert checkout == bazel_checkout
     assert setup == {
@@ -338,11 +337,74 @@ def test_post_merge_cli_coverage_matches_the_bazel_job() -> None:
         },
     }
     assert cache == bazel_cache
-    assert selector["uses"] == "./.github/actions/affected-targets"
-    assert selector["with"] == {"base": "${{ inputs.base }}"}
-    assert check["if"] == "steps.affected.outputs.count != '0'"
     assert check["run"] == "bazelisk run --config=ci //factory/cli:coverage"
-    assert check["id"] == "coverage"
+
+
+@pytest.mark.parametrize(
+    ("event", "path", "labels", "selected"),
+    [
+        ("push", "docs/guide.md", None, set()),
+        ("push", "factory/event-gateway/x.go", None, set()),
+        ("push", "go.mod", None, set()),
+        ("push", "factory/cli/foo.py", None, {"cli"}),
+        ("push", ".github/workflows/ci.yml", None, {"cli"}),
+        ("push", ".github/workflows/post-merge-checks.yml", None, {"cli"}),
+        ("push", ".github/prose-lint.sh", None, {"cli"}),
+        ("push", ".pre-commit-config.yaml", None, {"cli"}),
+        ("push", ".github/workflows/renovate.yaml", None, set()),
+        ("push", "lib/rules/preset.bazelrc", None, {"cli"}),
+        ("push", "MODULE.bazel", None, {"cli"}),
+        ("push", "visibility/rules.bzl", None, {"cli"}),
+        ("push", "factory/BUILD.bazel", None, {"cli"}),
+        ("schedule", "docs/guide.md", None, {"cli"}),
+        ("workflow_dispatch", "docs/guide.md", "//factory/cli:tests\n", {"cli"}),
+    ],
+)
+def test_post_merge_selects_image_scans_and_cli_coverage(
+    tmp_path: Path,
+    event: str,
+    path: str,
+    labels: str | None,
+    selected: set[str],
+) -> None:
+    steps = _workflow_steps(_workflow_jobs("post-merge-checks.yml")["affected-targets"])
+    selection = next(step for step in steps if step.get("id") == "selection")
+    subprocess.run([*GIT, "init", "--quiet"], cwd=tmp_path, check=True)
+    subprocess.run(
+        [*GIT, "commit", "--quiet", "--allow-empty", "-m", "base"],
+        cwd=tmp_path,
+        check=True,
+    )
+    changed = tmp_path / path
+    changed.parent.mkdir(parents=True, exist_ok=True)
+    changed.write_text("changed\n")
+    subprocess.run([*GIT, "add", "--", path], cwd=tmp_path, check=True)
+    subprocess.run(
+        [*GIT, "commit", "--quiet", "-m", "change"], cwd=tmp_path, check=True
+    )
+
+    targets = tmp_path / "targets.txt"
+    targets.write_text("//...\n" if labels is None else labels)
+    output = tmp_path / "output"
+    subprocess.run(
+        _shell_command(selection),
+        cwd=tmp_path,
+        env={
+            **os.environ,
+            "EVENT_NAME": event,
+            "TARGETS": str(targets),
+            "SORTED_TARGETS": str(tmp_path / "sorted-targets.txt"),
+            "FALLBACK": str(labels is None).lower(),
+            "BASE_SHA": "HEAD^" if event == "push" else "",
+            "HEAD_SHA": "HEAD",
+            "GITHUB_OUTPUT": str(output),
+        },
+        check=True,
+    )
+    assert dict(line.split("=", 1) for line in output.read_text().splitlines()) == {
+        "cli": str("cli" in selected).lower()
+    }
+    assert _mapping(selection["env"])["EVENT_NAME"] == "${{ github.event_name }}"
 
 
 @pytest.mark.parametrize(
@@ -418,11 +480,6 @@ def prose_repo(tmp_path: Path) -> tuple[str, dict[str, str]]:
         source = Path(__file__).with_name("cspell_advisory_fixture.py")
     (tmp_path / wrapper).parent.mkdir(parents=True)
     (tmp_path / wrapper).write_bytes(source.read_bytes())
-    (tmp_path / ".vale.ini").touch()
-    (tmp_path / ".vale/project").mkdir(parents=True)
-    (tmp_path / ".vale/tbhbdev").mkdir(parents=True)
-    (tmp_path / ".vale/config/vocabularies").mkdir(parents=True)
-    (tmp_path / ".vale/config/views").mkdir(parents=True)
     skip_list.write_text(f"# Example import\n\n{imported_copy}\n")
 
     subprocess.run(["git", "init", "--quiet"], cwd=tmp_path, check=True)
@@ -447,6 +504,22 @@ done
         tool.write_text(fake_linter)
         tool.chmod(0o755)
 
+    # `bazel run [flags] LABEL -- ARGS` runs the linter named by the label.
+    bazel = bin_dir / "bazel"
+    bazel.write_text(
+        """#!/bin/bash
+[[ $1 == run ]] || exit 2
+shift
+while [[ $1 != -- && $1 != @*//:* && $1 != //:* ]]; do shift; done
+name=${1##*:}
+shift
+[[ $name == vale_sync ]] && exit 0
+[[ $1 == -- ]] && shift
+exec "${0%/*}/$name" "$@"
+"""
+    )
+    bazel.chmod(0o755)
+
     python = bin_dir / "python3"
     python.write_text(f'#!/bin/bash\nexec {shlex.quote(sys.executable)} "$@"\n')
     python.chmod(0o755)
@@ -460,11 +533,9 @@ done
 
 
 @pytest.mark.parametrize("case", ["listed", "unlisted", "missing"])
-def test_ci_prose_skip_list(
+def test_prose_skip_list(
     tmp_path: Path, prose_repo: tuple[str, dict[str, str]], case: str
 ) -> None:
-    steps = _workflow_steps(_workflow_jobs("post-merge-checks.yml")["prose"])
-    lint = next(step for step in steps if step["name"] == "Lint prose")
     imported_copy, env = prose_repo
     skip_list = tmp_path / ".github/prose-lint-debt.txt"
     if case == "unlisted":
@@ -473,7 +544,7 @@ def test_ci_prose_skip_list(
         skip_list.write_text(f"{imported_copy}\nremoved.md\n")
 
     run = subprocess.run(
-        _shell_command(lint),
+        ["bash", ".github/prose-lint.sh", "vale", imported_copy, "clean.md"],
         cwd=tmp_path,
         env=env,
         check=False,
@@ -483,11 +554,7 @@ def test_ci_prose_skip_list(
 
     if case == "listed":
         assert run.returncode == 0, run.stderr
-        assert run.stdout.splitlines() == [
-            "vale: clean.md",
-            "cspell: clean.md",
-            "rumdl: clean.md",
-        ]
+        assert run.stdout.splitlines() == ["vale: clean.md"]
     elif case == "unlisted":
         assert run.returncode != 0
         assert f"vale: {imported_copy}" in run.stdout.splitlines()
@@ -497,6 +564,41 @@ def test_ci_prose_skip_list(
             "Prose skip list entry must name an existing Markdown file: removed.md"
             in run.stderr
         )
+
+
+def test_ci_has_no_prose_job() -> None:
+    jobs = _workflow_jobs()
+    assert "prose" not in jobs
+    assert "prose" not in _list(_mapping(jobs["conclusion"])["needs"])
+
+
+def test_prose_test_tool_skips_listed_markdown(
+    tmp_path: Path, prose_repo: tuple[str, dict[str, str]]
+) -> None:
+    imported_copy, env = prose_repo
+    runfiles = tmp_path / "runfiles"
+    (runfiles / "pin").mkdir(parents=True)
+    tool = runfiles / "pin/tool"
+    tool.write_text('#!/bin/bash\nprintf "%s\\n" "$@"\n')
+    tool.chmod(0o755)
+    run = subprocess.run(
+        [
+            "bash",
+            ".github/prose-lint.sh",
+            "test-tool",
+            "pin/tool",
+            "--no-exit",
+            ".",
+        ],
+        cwd=tmp_path,
+        env={**env, "RUNFILES_DIR": str(runfiles)},
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert run.returncode == 0, run.stderr
+    assert run.stdout.splitlines() == ["./clean.md"]
+    assert (tmp_path / imported_copy).exists()
 
 
 def test_ci_has_no_ruff_format_job() -> None:
