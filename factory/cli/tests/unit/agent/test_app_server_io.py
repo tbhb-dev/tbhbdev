@@ -12,7 +12,7 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 from agent_cli_example import run_agent
 
-from tbhbdev.alpha.agent import app_server
+from tbhbdev.agent import app_server
 
 THREAD = '{"type":"thread.started","thread_id":"thread"}\n'
 

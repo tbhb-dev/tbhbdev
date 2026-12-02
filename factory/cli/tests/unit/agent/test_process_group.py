@@ -17,10 +17,10 @@ from unittest.mock import Mock
 import pytest
 from agent_host_example import constant
 
+from tbhbdev.agent import process_group as groups
 from tbhbdev.agent import runfiles
 from tbhbdev.agent.decisions.run_state import Group
 from tbhbdev.agent.model import Invalid
-from tbhbdev.alpha.agent import process_group as groups
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -42,7 +42,7 @@ def probe(code: str, *args: str) -> None:
 def test_group_stop_reaps_a_forked_child() -> None:
     probe("""\
         import os, signal, subprocess, sys
-        from tbhbdev.alpha.agent import process_group as g
+        from tbhbdev.agent import process_group as g
         g.boot_id = lambda: "example-boot"
 
         stub = "\\n".join([
@@ -92,7 +92,7 @@ def test_group_stop_reaps_a_forked_child() -> None:
 def test_group_stop_escalates() -> None:
     probe("""\
         import subprocess, sys
-        from tbhbdev.alpha.agent import process_group as g
+        from tbhbdev.agent import process_group as g
 
         child = g.launch(
             (

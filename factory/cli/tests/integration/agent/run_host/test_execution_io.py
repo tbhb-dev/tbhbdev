@@ -36,6 +36,7 @@ from run_host_fixtures import (
 from tbhbdev import secrets
 from tbhbdev.agent import (
     credentials,
+    process_group,
     push,
     rescue,
     runfiles,
@@ -56,7 +57,7 @@ from tbhbdev.agent.run_host import harness as host_harness
 from tbhbdev.agent.run_host import intake as host_intake
 from tbhbdev.agent.run_host import preflight as host_preflight
 from tbhbdev.agent.run_host import workspace as host_workspace
-from tbhbdev.alpha.agent import process_group, render, shims
+from tbhbdev.alpha.agent import render, shims
 lazy from tbhbdev.agent.run_host import state
 
 if TYPE_CHECKING:

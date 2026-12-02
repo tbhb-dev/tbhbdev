@@ -14,19 +14,6 @@ cli_py_library(
 )
 
 cli_py_library(
-    name = "bazel_servers",
-    srcs = ["bazel_servers.py"],
-    imports = ["../../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        ":process_group",
-        "//factory/cli/src/tbhbdev/agent:host_tools",
-        "//factory/cli/src/tbhbdev/agent:model",
-        "//factory/cli/src/tbhbdev/agent:runfiles",
-    ],
-)
-
-cli_py_library(
     name = "cli_bundle",
     srcs = ["cli_bundle.py"],
     imports = ["../../.."],
@@ -34,28 +21,6 @@ cli_py_library(
     deps = [
         "//factory/cli/src/tbhbdev:version",
         "//factory/cli/src/tbhbdev/agent/decisions:cli_bundle",
-    ],
-)
-
-cli_py_library(
-    name = "ownership",
-    srcs = ["ownership.py"],
-    imports = ["../../.."],
-    pyi_deps = ["//factory/cli/src/tbhbdev/agent:runfiles"],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = ["//factory/cli/src/tbhbdev/agent:model"],
-)
-
-cli_py_library(
-    name = "process_group",
-    srcs = ["process_group.py"],
-    imports = ["../../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        "//factory/cli/src/tbhbdev/agent:host_tools",
-        "//factory/cli/src/tbhbdev/agent:model",
-        "//factory/cli/src/tbhbdev/agent:runfiles",
-        "//factory/cli/src/tbhbdev/agent/decisions:run_state",
     ],
 )
 
@@ -78,21 +43,6 @@ cli_py_library(
     deps = [
         "//factory/cli/src/tbhbdev/agent:model",
         "//factory/cli/src/tbhbdev/agent:worktree_errors",
-    ],
-)
-
-cli_py_library(
-    name = "ssh_serve",
-    srcs = ["ssh_serve.py"],
-    imports = ["../../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        ":ownership",
-        ":process_group",
-        "//factory/cli/src/tbhbdev/agent:build_info",
-        "//factory/cli/src/tbhbdev/agent:model",
-        "//factory/cli/src/tbhbdev/agent:runfiles",
-        "//factory/cli/src/tbhbdev/agent/run_host:dispatcher",
     ],
 )
 
@@ -124,32 +74,19 @@ filegroup(
 )
 
 cli_py_library(
-    name = "app_server",
-    srcs = ["app_server.py"],
-    imports = ["../../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        "//factory/cli/src/tbhbdev/agent:host_tools",
-        "//factory/cli/src/tbhbdev/agent:model",
-        "//factory/cli/src/tbhbdev/agent:runfiles",
-        "//factory/cli/src/tbhbdev/agent/decisions:runfiles_names",
-    ],
-)
-
-cli_py_library(
     name = "command",
     srcs = ["command.py"],
     imports = ["../../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        ":app_server",
-        ":ssh_serve",
-        ":sweep",
         "//factory/cli/src/tbhbdev:telemetry",
         "//factory/cli/src/tbhbdev:userconfig",
         "//factory/cli/src/tbhbdev/agent:admission",
+        "//factory/cli/src/tbhbdev/agent:app_server",
         "//factory/cli/src/tbhbdev/agent:model",
         "//factory/cli/src/tbhbdev/agent:settings",
+        "//factory/cli/src/tbhbdev/agent:ssh_serve",
+        "//factory/cli/src/tbhbdev/agent:sweep",
         "//factory/cli/src/tbhbdev/agent/bundle:run",
         "//factory/cli/src/tbhbdev/agent/decisions:host_names",
         "//factory/cli/src/tbhbdev/agent/driver:arguments",
@@ -158,26 +95,5 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent/launch:command",
         "//factory/cli/src/tbhbdev/agent/run_host:configuration",
         "//factory/cli/src/tbhbdev/agent/run_host:dispatcher",
-    ],
-)
-
-cli_py_library(
-    name = "sweep",
-    srcs = ["sweep.py"],
-    imports = ["../../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        ":bazel_servers",
-        ":process_group",
-        "//factory/cli/src/tbhbdev:userconfig",
-        "//factory/cli/src/tbhbdev/agent:model",
-        "//factory/cli/src/tbhbdev/agent:push",
-        "//factory/cli/src/tbhbdev/agent:runfiles",
-        "//factory/cli/src/tbhbdev/agent:settings",
-        "//factory/cli/src/tbhbdev/agent:worktree_git",
-        "//factory/cli/src/tbhbdev/agent/decisions:run_state",
-        "//factory/cli/src/tbhbdev/agent/decisions:runfiles_names",
-        "//factory/cli/src/tbhbdev/agent/run_host:bazel_cache",
-        "//factory/cli/src/tbhbdev/agent/run_host:record_export",
     ],
 )

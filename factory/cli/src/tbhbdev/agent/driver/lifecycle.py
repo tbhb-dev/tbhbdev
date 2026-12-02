@@ -4,13 +4,13 @@ import time
 from contextlib import suppress
 from typing import TYPE_CHECKING
 
-from tbhbdev.agent import runfiles
+from tbhbdev.agent import process_group, runfiles
 from tbhbdev.agent.decisions import remote_run, run_state
 from tbhbdev.agent.driver.decisions import lifecycle as rules
 from tbhbdev.agent.driver.decisions import output
 from tbhbdev.agent.driver.decisions.lifecycle import answer_state, state
 from tbhbdev.agent.model import Invalid, Profile
-from tbhbdev.alpha.agent import process_group, transport
+from tbhbdev.alpha.agent import transport
 
 if TYPE_CHECKING:
     from collections.abc import Callable

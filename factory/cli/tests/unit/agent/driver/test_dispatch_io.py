@@ -9,11 +9,11 @@ from agent_cli_example import run_agent
 from driver_scenarios import CONFIG, command, launch, set_clock
 
 from tbhbdev import version
-from tbhbdev.agent import runfiles
+from tbhbdev.agent import process_group, runfiles
 from tbhbdev.agent import settings as agent_settings
 from tbhbdev.agent.decisions.run_state import Group
 from tbhbdev.agent.driver import dispatch, metadata
-from tbhbdev.alpha.agent import process_group, transport
+from tbhbdev.alpha.agent import transport
 from tbhbdev.install import version_check
 
 if TYPE_CHECKING:

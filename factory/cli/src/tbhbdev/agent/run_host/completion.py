@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 lazy import subprocess  # nosec B404
 
-from tbhbdev.agent import rescue
+from tbhbdev.agent import process_group, rescue
 from tbhbdev.agent.model import Harness, Invalid
 from tbhbdev.agent.run_host import (
     auth,
@@ -21,7 +21,6 @@ from tbhbdev.agent.run_host import (
 )
 from tbhbdev.agent.run_host.index import IndexRun, index_entry
 from tbhbdev.agent.run_host.paths import planned_paths
-from tbhbdev.alpha.agent import process_group
 from tbhbdev.bazel import build_events
 
 if TYPE_CHECKING:
