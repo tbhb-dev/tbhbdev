@@ -11,9 +11,9 @@ from contextlib import ExitStack, contextmanager, suppress
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from tbhbdev.agent import credentials
 from tbhbdev.agent.decisions import repo
 from tbhbdev.agent.model import Invalid
-from tbhbdev.alpha.agent import credentials
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator

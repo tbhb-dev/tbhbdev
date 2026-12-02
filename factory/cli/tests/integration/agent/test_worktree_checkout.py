@@ -22,6 +22,9 @@ from fake_tool import pythonpath, write_fake
 
 from tbhbdev import secrets
 from tbhbdev.agent import (
+    credentials,
+    gh_refresh,
+    push,
     run_stop_hook,
     runfiles,
     worktree_checkout,
@@ -31,7 +34,6 @@ from tbhbdev.agent import (
     worktree_mirror,
 )
 from tbhbdev.agent.model import Invalid
-from tbhbdev.alpha.agent import credentials, gh_refresh, push
 from tbhbdev.gh_app import api as gh_app_api
 from tbhbdev.guard import pre_push_guard
 

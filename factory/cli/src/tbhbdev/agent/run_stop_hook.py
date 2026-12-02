@@ -8,8 +8,7 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, NotRequired, TypedDict, cast
 
-from tbhbdev.agent import runfiles
-from tbhbdev.alpha.agent import push
+from tbhbdev.agent import push, runfiles
 from tbhbdev.identity.records import as_str, parse_line
 from tbhbdev.identity.storage import read_tail
 from tbhbdev.pull_request.size_gate import SIZE_REVIEW, size_verdict

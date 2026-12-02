@@ -9,9 +9,8 @@ from typing import TYPE_CHECKING
 import agent_host_example as ex
 import pytest
 
-from tbhbdev.agent import worktree_clone
+from tbhbdev.agent import credentials, gh_refresh, worktree_clone
 from tbhbdev.agent.model import Invalid, Profile
-from tbhbdev.alpha.agent import credentials, gh_refresh
 
 if TYPE_CHECKING:
     from pathlib import Path
