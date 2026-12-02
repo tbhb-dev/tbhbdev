@@ -220,3 +220,12 @@ def test_an_own_commit_titled_with_a_pull_suffix_still_fails() -> None:
     assert evaluate(messages=[own]) == [
         "a Generated-by trailer names unknown harness mystery"
     ]
+
+
+def test_author_lines_of_another_run_do_not_refuse_the_caller() -> None:
+    others = [
+        trailer(),
+        f"{trailer('Opened-by')}\n{stamp('codex', launch=OTHER_LAUNCH)}",
+    ]
+    caller = {"launch": LAUNCH + "0", "session": "sha-256-64:" + "4" * 16}
+    assert gate.caller_refusal(others, caller, ATTRIBUTION) is None

@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 from tbhbdev.agent import (
     app_server,
     bazel_servers,
+    gh_refresh,
     process_group,
     run_stop_hook,
     runfiles,
@@ -24,7 +25,6 @@ from tbhbdev.agent.run_host import (
     preflight,
     telemetry,
 )
-from tbhbdev.alpha.agent import gh_refresh
 from tbhbdev.bazel import build_events
 from tbhbdev.identity.commit.policy import RUN_MODEL_ENV
 from tbhbdev.install.hooks import run_hooks

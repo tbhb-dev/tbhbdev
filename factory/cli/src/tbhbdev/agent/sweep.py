@@ -15,13 +15,12 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from tbhbdev import userconfig
-from tbhbdev.agent import bazel_servers, process_group, runfiles, settings
+from tbhbdev.agent import bazel_servers, process_group, push, runfiles, settings
 from tbhbdev.agent.decisions import run_state, runfiles_names
 from tbhbdev.agent.model import DEFAULT_BAZEL_BASE_MIN_AGE_DAYS, NAME, Invalid
 from tbhbdev.agent.run_host import bazel_cache as cache
 from tbhbdev.agent.run_host import record_export
 from tbhbdev.agent.worktree_git import GIT_OVERRIDES
-from tbhbdev.alpha.agent import push
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence

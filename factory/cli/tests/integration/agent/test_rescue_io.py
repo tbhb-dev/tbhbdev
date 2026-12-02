@@ -26,10 +26,9 @@ from agent_host_example import (
 from fake_tool import PRIVATE_CONFIG, RULES_BEYOND_ONE
 from run_host_fixtures import preparation
 
-from tbhbdev.agent import process_group, runfiles
+from tbhbdev.agent import process_group, push, rescue, runfiles
 from tbhbdev.agent.model import Profile
-from tbhbdev.agent.run_host import completion, dispatcher, draft_pr, harness, state
-from tbhbdev.alpha.agent import push, rescue
+from tbhbdev.agent.run_host import completion, draft_pr, harness, state
 from tbhbdev.guard import pre_push_guard
 
 BRANCH = "agent/example"
@@ -762,6 +761,11 @@ def test_run_end_advances_earlier_published_start_ref(
     ]
 
 
+def interrupt(_number: int, _frame: object) -> None:
+    """Stand in for the supervisor's SIGTERM handler."""
+    raise state.RunInterruptedError
+
+
 def stop_when_committed(
     run: state.Run, committed: Path, target: str, failures: list[str]
 ) -> None:
@@ -829,14 +833,14 @@ def test_stopped_run_publishes_commit(
     ended = 1
     try:
         with ExitStack() as stack, process_group.defer_signals():
-            signal.signal(signal.SIGTERM, dispatcher.interrupt)
+            signal.signal(signal.SIGTERM, interrupt)
             try:
                 ended = push.run(run, ready, stack, harness.run_harness)
             except state.RunInterruptedError:
                 ended = 143
         stopper.join()
     finally:
-        # Cleanup reinstalls the dispatcher's ignores; put pytest's handlers back last.
+        # Cleanup reinstalls the signal ignores; put pytest's handlers back last.
         for number, handler in handlers.items():
             signal.signal(number, handler)
     assert failures == []

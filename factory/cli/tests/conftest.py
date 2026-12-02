@@ -59,7 +59,7 @@ def account_auth_write() -> bool:
     while frame is not None:
         if frame.f_globals.get(
             "__name__"
-        ) == "tbhbdev.alpha.agent.credentials" and frame.f_code.co_name in {
+        ) == "tbhbdev.agent.credentials" and frame.f_code.co_name in {
             "auth_copy",
             "auth_write_back",
         }:

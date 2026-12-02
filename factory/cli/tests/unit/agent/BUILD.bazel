@@ -74,7 +74,7 @@ cli_py_test(
     srcs = ["test_account_paths.py"],
     imports = ["../.."],
     deps = [
-        "//factory/cli/src/tbhbdev/alpha/agent:credentials",
+        "//factory/cli/src/tbhbdev/agent:credentials",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
@@ -124,8 +124,8 @@ cli_py_test(
     imports = ["../.."],
     deps = [
         "//factory/cli/src/tbhbdev:secrets",
+        "//factory/cli/src/tbhbdev/agent:credentials",
         "//factory/cli/src/tbhbdev/agent:model",
-        "//factory/cli/src/tbhbdev/alpha/agent:credentials",
         "//factory/cli/src/tbhbdev/gh_app:api",
         "//factory/cli/src/tbhbdev/gh_app:runtime",
         "//factory/cli/tests:agent_host_example",
@@ -144,8 +144,8 @@ cli_py_test(
     ],
     deps = [
         "//factory/cli/src/tbhbdev:secrets",
+        "//factory/cli/src/tbhbdev/agent:credentials",
         "//factory/cli/src/tbhbdev/agent:model",
-        "//factory/cli/src/tbhbdev/alpha/agent:credentials",
         "//factory/cli/src/tbhbdev/gh_app:api",
         "//factory/cli/src/tbhbdev/gh_app:runtime",
         "//factory/cli/src/tbhbdev/gh_app:signing",
@@ -259,11 +259,11 @@ cli_py_test(
     imports = ["../.."],
     tags = ["io"],
     deps = [
+        "//factory/cli/src/tbhbdev/agent:credentials",
         "//factory/cli/src/tbhbdev/agent:model",
+        "//factory/cli/src/tbhbdev/agent:push",
         "//factory/cli/src/tbhbdev/agent:runfiles",
         "//factory/cli/src/tbhbdev/agent/run_host:state",
-        "//factory/cli/src/tbhbdev/alpha/agent:credentials",
-        "//factory/cli/src/tbhbdev/alpha/agent:push",
         "//factory/cli/tests:agent_host_example",
         "//factory/cli/tests:conftest",
         "//factory/cli/tests:runfile_fixtures",
@@ -280,12 +280,12 @@ cli_py_test(
     deps = [
         "//factory/cli/src/tbhbdev:content_review",
         "//factory/cli/src/tbhbdev:cue_runtime",
+        "//factory/cli/src/tbhbdev/agent:credentials",
         "//factory/cli/src/tbhbdev/agent:model",
+        "//factory/cli/src/tbhbdev/agent:review_post",
         "//factory/cli/src/tbhbdev/agent:run_stop_hook",
         "//factory/cli/src/tbhbdev/agent:runfiles",
         "//factory/cli/src/tbhbdev/agent/decisions:request",
-        "//factory/cli/src/tbhbdev/alpha/agent:credentials",
-        "//factory/cli/src/tbhbdev/alpha/agent:review_post",
         "//factory/cli/src/tbhbdev/identity/commit:grammar",
         "//factory/cli/src/tbhbdev/review",
         "//factory/cli/src/tbhbdev/review:review_doc",
@@ -465,8 +465,8 @@ cli_py_test(
     srcs = ["test_credentials_auth.py"],
     imports = ["../.."],
     deps = [
+        "//factory/cli/src/tbhbdev/agent:credentials",
         "//factory/cli/src/tbhbdev/agent:runfiles",
-        "//factory/cli/src/tbhbdev/alpha/agent:credentials",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
@@ -477,12 +477,43 @@ cli_py_test(
     srcs = ["test_credentials_signing_io.py"],
     imports = ["../.."],
     deps = [
+        "//factory/cli/src/tbhbdev/agent:credentials",
         "//factory/cli/src/tbhbdev/agent:model",
         "//factory/cli/src/tbhbdev/agent:process_group",
-        "//factory/cli/src/tbhbdev/alpha/agent:credentials",
         "//factory/cli/tests:agent_host_example",
         "//factory/cli/tests:conftest",
         "//factory/cli/tests/unit/agent:test_agent_credentials_support",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_credentials",
+    srcs = ["test_credentials.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev:secrets",
+        "//factory/cli/src/tbhbdev/agent:credentials",
+        "//factory/cli/src/tbhbdev/agent:model",
+        "//factory/cli/src/tbhbdev/gh_app:api",
+        "//factory/cli/src/tbhbdev/gh_app:runtime",
+        "//factory/cli/tests:agent_host_example",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_gh_refresh_io",
+    srcs = ["test_gh_refresh_io.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/agent:credentials",
+        "//factory/cli/src/tbhbdev/agent:gh_refresh",
+        "//factory/cli/src/tbhbdev/agent:model",
+        "//factory/cli/src/tbhbdev/agent:worktree_clone",
+        "//factory/cli/tests:agent_host_example",
+        "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
 )

@@ -40,35 +40,6 @@ cli_py_test(
 )
 
 cli_py_test(
-    name = "test_rescue_io",
-    srcs = ["test_rescue_io.py"],
-    imports = ["../../.."],
-    path_tools = [
-        "@tbhb_rules_gitleaks//:gitleaks",
-        "@tbhb_rules_scc//:scc",
-    ],
-    deps = [
-        "//factory/cli/src/tbhbdev/agent:model",
-        "//factory/cli/src/tbhbdev/agent:process_group",
-        "//factory/cli/src/tbhbdev/agent:runfiles",
-        "//factory/cli/src/tbhbdev/agent/run_host:completion",
-        "//factory/cli/src/tbhbdev/agent/run_host:dispatcher",
-        "//factory/cli/src/tbhbdev/agent/run_host:draft_pr",
-        "//factory/cli/src/tbhbdev/agent/run_host:harness",
-        "//factory/cli/src/tbhbdev/agent/run_host:state",
-        "//factory/cli/src/tbhbdev/alpha/agent:push",
-        "//factory/cli/src/tbhbdev/alpha/agent:rescue",
-        "//factory/cli/src/tbhbdev/guard:pre_push_guard",
-        "//factory/cli/tests:agent_host_example",
-        "//factory/cli/tests:conftest",
-        "//factory/cli/tests:fake_tool",
-        "//factory/cli/tests:run_host_fixtures",
-        "@cli_pip//httpx2",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
     name = "test_command_stubs",
     srcs = ["test_command_stubs.py"],
     imports = ["../../.."],
