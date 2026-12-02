@@ -1,5 +1,6 @@
 """Describe the state of a build at its fault exit."""
 
+from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, Mock
@@ -70,11 +71,18 @@ def draft_run(tmp_path: Path, repo: str, head: str, base: str = "aaa") -> Mock:
         if text:
             (tmp_path / name).write_text(text + "\n")
     written: list[tuple[str, str]] = []
+
+    def path(name: str) -> Path:
+        return tmp_path / name
+
+    def write(name: str, text: str) -> None:
+        written.append((name, text))
+
     files = SimpleNamespace(
         name="run",
         root=tmp_path,
-        path=lambda name: tmp_path / name,
-        write=lambda name, text: written.append((name, text)),
+        path=path,
+        write=write,
     )
     request = SimpleNamespace(repo=repo, start_ref=None)
     return Mock(files=files, request=request, written=written)
@@ -110,10 +118,12 @@ def test_open_draft_stays_quiet_when_the_branch_has_a_pull_request(
     run.settings = SimpleNamespace(credentials=[SimpleNamespace(account="a")])
     run.request.account = "a"
     client = Mock()
-    client.get.return_value.raise_for_status.return_value.json.return_value = [{}]
-    client.__enter__ = Mock(return_value=client)
-    client.__exit__ = Mock(return_value=False)
-    monkeypatch.setattr(draft_pr.httpx2, "Client", Mock(return_value=client))
+    client.get.return_value.raise_for_status.return_value.json.return_value = [
+        {"number": 1}
+    ]
+    monkeypatch.setattr(
+        draft_pr.httpx2, "Client", Mock(return_value=nullcontext(client))
+    )
     monkeypatch.setattr(draft_pr.github_tls, "public_roots", Mock())
     monkeypatch.setattr(draft_pr.credentials, "github_token", Mock(return_value="t"))
     monkeypatch.setattr(draft_pr.push, "publication", MagicMock())
