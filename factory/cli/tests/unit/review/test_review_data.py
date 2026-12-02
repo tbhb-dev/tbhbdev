@@ -39,7 +39,14 @@ def _checklist() -> str:
 
 def test_checklist_has_every_floor_item() -> None:
     ids = re.findall(r"^- \*\*(R\d+)\*\*", _checklist(), flags=re.MULTILINE)
-    assert ids == [f"R{n}" for n in range(1, 16)]
+    assert ids == [f"R{n}" for n in range(1, 20)]
+
+
+def test_checklist_structure_items_cite_the_guidelines() -> None:
+    items = re.findall(r"^- \*\*(R\d+)\*\* (.*)$", _checklist(), flags=re.MULTILINE)
+    structure = [text for _, text in items if text.startswith("Structure")]
+    assert len(structure) == 4
+    assert all("`factory/cli/docs/design/structure.md`" in text for text in structure)
 
 
 def test_checklist_escalation_ids_are_unique_and_floor_prefixed() -> None:
