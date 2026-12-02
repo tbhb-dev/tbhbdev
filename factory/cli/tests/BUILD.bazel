@@ -217,6 +217,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/monorepo:command",
         "//factory/cli/src/tbhbdev/pull_request:close",
         "//factory/cli/src/tbhbdev/pull_request:command",
+        "//factory/cli/src/tbhbdev/pull_request:rerun",
         "//factory/cli/src/tbhbdev/repo:bootstrap",
         "//factory/cli/src/tbhbdev/review",
         "//factory/cli/tests/unit/agent:test_settings_support",

@@ -26,7 +26,7 @@ from tbhbdev.merge import command as merge
 from tbhbdev.merge import remove as merge_queue_remove
 from tbhbdev.monorepo import command as monorepo
 from tbhbdev.monorepo import worktree_sweep
-from tbhbdev.pull_request import close
+from tbhbdev.pull_request import close, rerun
 from tbhbdev.pull_request import command as pull_request
 from tbhbdev.repo import bootstrap as repo_bootstrap
 from tbhbdev.review import review
@@ -53,6 +53,7 @@ __all__ = [
     "pre_push_guard",
     "pull_request",
     "repo_bootstrap",
+    "rerun",
     "review",
     "run_stop_hook",
     "sendmessage_clock",
