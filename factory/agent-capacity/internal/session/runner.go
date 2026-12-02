@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -48,7 +49,25 @@ type Runner struct {
 	Options Options
 }
 
+type loggerKey struct{}
+
+// WithLogger returns a context whose runner logs go to the logger. The logger rides in the context so the runner
+// keeps its two fields, and a context without one discards the records.
+func WithLogger(ctx context.Context, logger *slog.Logger) context.Context {
+	return context.WithValue(ctx, loggerKey{}, logger)
+}
+
+func loggerFrom(ctx context.Context) *slog.Logger {
+	logger, ok := ctx.Value(loggerKey{}).(*slog.Logger)
+	if !ok {
+		return slog.New(slog.DiscardHandler)
+	}
+
+	return logger
+}
+
 type running struct {
+	logger         *slog.Logger
 	started        time.Time
 	nextStatus     time.Time
 	snapshotAt     time.Time
@@ -68,16 +87,23 @@ type running struct {
 	signedOutCount int
 }
 
-// Run returns zero only for durable stay-down reasons, and one for other ends.
+// Run returns zero only for durable stay-down reasons, and one for other ends. It logs the start and the end through
+// the logger the context carries.
 func (r Runner) Run(ctx context.Context) int {
 	options := r.Options
+
+	state := new(running)
+	state.logger = loggerFrom(ctx)
+	state.status.Alias, state.status.Vendor = options.Account, options.Vendor
+	state.logger.InfoContext(ctx, "session started", "vendor", options.Vendor, "account", options.Account)
+
 	if !options.validRun() {
-		return 1
+		return state.setupFailed()
 	}
 
 	root, err := spool.SessionRoot(options.SpoolDir)
 	if err != nil {
-		return 1
+		return state.setupFailed()
 	}
 	defer root.Close()
 
@@ -86,32 +112,30 @@ func (r Runner) Run(ctx context.Context) int {
 		clock = wallClock{}
 	}
 
-	state := new(running)
 	state.options, state.clock, state.root = options, clock, root
-	state.status.Alias, state.status.Vendor = options.Account, options.Vendor
 
 	alias, err := options.openAlias()
 	if err != nil {
-		return 1
+		return state.setupFailed()
 	}
 	defer alias.Close()
 
 	state.alias = alias
 
 	if checkDirectories(alias, options.Vendor) != nil {
-		return 1
+		return state.setupFailed()
 	}
 
 	lock, err := lockAlias(alias)
 	if err != nil {
-		return 1
+		return state.setupFailed()
 	}
 	defer lock.Close()
 
 	state.status.Phase, state.status.Reason = phaseChecking, reasonNone
 	if state.loadRestarts() != nil {
 		// Publishing would replace the unreadable history with an empty one and reset the restart budget.
-		return 1
+		return state.setupFailed()
 	}
 
 	if code, done := state.initialApproval(); done {
@@ -121,6 +145,30 @@ func (r Runner) Run(ctx context.Context) int {
 	defer state.stopChildren()
 
 	return state.loop(ctx)
+}
+
+// setupFailed logs the failure of a run that never reached its loop and returns the failing exit code.
+func (s *running) setupFailed() int {
+	s.logEnd(1, "setup_failed")
+
+	return 1
+}
+
+// logEnd records how the session ended. Exit code one is a failure, and zero is a stay-down that isn't one.
+func (s *running) logEnd(code int, reason string) {
+	logger := s.logger
+	if logger == nil {
+		// Tests build the state without a run, so no logger is set.
+		logger = slog.New(slog.DiscardHandler)
+	}
+
+	if code == 1 {
+		logger.Error("session failed", "vendor", s.status.Vendor, "account", s.status.Alias, "reason", reason)
+
+		return
+	}
+
+	logger.Info("session finished", "vendor", s.status.Vendor, "account", s.status.Alias, "reason", reason)
 }
 
 func (options Options) validRun() bool {
@@ -223,6 +271,8 @@ func (s *running) finish(code int, reason string) int {
 			code, reason = 0, "restart_limit"
 		}
 	}
+
+	s.logEnd(code, reason)
 
 	if s.publish(phaseStopped, reason) != nil {
 		return 1
