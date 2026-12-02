@@ -18,6 +18,8 @@ dependencies = [
   "markdown-it-py>=4.0.0",
   "mdit-py-plugins>=0.5.0",
   "onepasswordconnectsdk>=2.1.1",
+  # The run host starts the run's invoke_agent span through the API.
+  "opentelemetry-api>=1.45.2",
   "psycopg[binary]>=3.3.4",
   "pyyaml>=6.0.3",
   "tbhb-telemetry @ https://github.com/tbhb-dev/telemetry/releases/download/sha-c25867db1d26/tbhb_telemetry-0-py3-none-any.whl",

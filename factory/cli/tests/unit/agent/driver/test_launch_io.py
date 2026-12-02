@@ -24,6 +24,7 @@ from driver_scenarios import (
     command,
     launch,
 )
+from opentelemetry.sdk.trace import TracerProvider
 
 from tbhbdev import secrets, userconfig, version
 from tbhbdev.agent import cli_bundle, model, transport
@@ -694,3 +695,26 @@ def test_lost_start_reply_keeps_unreachable_run_reachable(
     remote.file(".exit_code", "7\n")
     remote.configure(session=False)
     assert command("wait") == 7
+
+
+def test_start_command_names_the_launch_trace_to_the_run_host() -> None:
+    argv = remote_run.start("sample", CONFIG.sockets_dir, CONFIG.hosts[0])
+    traceparent = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+    started = coordinator.start_command(argv, traceparent)
+    assert started[:-1] == argv[:-1]
+    assert started[-1] == f"{argv[-1]} --traceparent {traceparent}"
+    assert coordinator.start_command(argv, None) == argv
+
+
+def test_launch_traceparent_is_the_current_span(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("OTEL_SDK_DISABLED", "false")
+    assert coordinator.launch_traceparent() is None
+    tracer = TracerProvider().get_tracer("test")
+    with tracer.start_as_current_span("launch") as span:
+        context = span.get_span_context()
+        assert coordinator.launch_traceparent() == (
+            f"00-{context.trace_id:032x}-{context.span_id:016x}-"
+            f"{int(context.trace_flags):02x}"
+        )
