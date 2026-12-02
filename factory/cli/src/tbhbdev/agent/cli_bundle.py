@@ -8,7 +8,7 @@ from pathlib import Path
 from tbhbdev import version
 from tbhbdev.agent.decisions.cli_bundle import pack
 
-PACKAGE = Path(__file__).parents[2]
+PACKAGE = Path(__file__).parents[1]
 
 
 def _raise_walk_error(error: OSError) -> None:
