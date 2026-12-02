@@ -35,17 +35,17 @@ def test_ours(entry: object, *, expected: bool) -> None:
 
 
 def test_command_defaults_to_tbhbdev() -> None:
-    assert hooks.command("x") == "tbhbdev alpha x # tbhbdev alpha install"
+    assert hooks.command("x") == "tbhbdev x # tbhbdev alpha install"
 
 
 def test_command_quotes_the_program(tmp_path: Path) -> None:
     program = tmp_path / "state with spaces/agent-runs/n.cli/bin/tbhbdev"
     command = hooks.command("x", program=str(program))
-    assert command == f"'{program}' alpha x # tbhbdev alpha install"
+    assert command == f"'{program}' x # tbhbdev alpha install"
     assert hooks.ours({"command": command})
 
 
-def test_every_command_is_marked_and_runs_tbhbdev_alpha_from_path() -> None:
+def test_every_command_is_marked_and_runs_tbhbdev_from_path() -> None:
     every = [
         *(c for gs in hooks.claude_hooks().values() for c in commands(gs)),
         *(c for gs in hooks.codex_hooks().values() for c in commands(gs)),
@@ -59,7 +59,7 @@ def test_every_command_is_marked_and_runs_tbhbdev_alpha_from_path() -> None:
             )
     assert every
     for text in every:
-        assert text.startswith("tbhbdev alpha ")
+        assert text.startswith("tbhbdev ")
         assert text.endswith(f" {hooks.MARK}")
 
 
@@ -167,7 +167,7 @@ def test_the_harness_guards_are_ours_and_a_rerun_replaces_them() -> None:
         for groups in events.values()
         for g in groups
         for h in cast("list[Json]", g["hooks"])
-        if cast("str", h["command"]).startswith("tbhbdev alpha state-guard")
+        if cast("str", h["command"]).startswith("tbhbdev state-guard")
     ]
     assert len(guards) == 2
     assert all(settings.ours(h) and h["timeout"] == 10 for h in guards)
@@ -314,7 +314,7 @@ def guard_groups(groups: list[dict[str, object]]) -> list[dict[str, object]]:
         g
         for g in groups
         if any(
-            "alpha guard-gh-pr" in h["command"]
+            "guard-gh-pr" in h["command"]
             for h in cast("list[dict[str, str]]", g["hooks"])
         )
     ]
@@ -340,7 +340,7 @@ def test_every_harness_config_runs_the_guard(
     (group,) = guard_groups(groups)
     assert group["matcher"] == matcher
     (handler,) = cast("list[dict[str, str]]", group["hooks"])
-    assert handler["command"] == "tbhbdev alpha guard-gh-pr # tbhbdev alpha install"
+    assert handler["command"] == "tbhbdev guard-gh-pr # tbhbdev alpha install"
 
 
 def test_run_hooks_guard_git_hooks_for_codex_and_claude() -> None:

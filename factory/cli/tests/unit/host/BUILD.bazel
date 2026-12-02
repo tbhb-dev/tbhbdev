@@ -14,10 +14,10 @@ cli_py_test(
     srcs = ["test_command_io.py"],
     imports = ["../.."],
     deps = [
+        "//factory/cli/src/tbhbdev:command",
+        "//factory/cli/src/tbhbdev:command_modules",
         "//factory/cli/src/tbhbdev:userconfig",
         "//factory/cli/src/tbhbdev/agent:model",
-        "//factory/cli/src/tbhbdev/alpha:command",
-        "//factory/cli/src/tbhbdev/alpha:command_modules",
         "//factory/cli/src/tbhbdev/host:command",
         "//factory/cli/tests:conftest",
         "//factory/cli/tests:fake_tool",

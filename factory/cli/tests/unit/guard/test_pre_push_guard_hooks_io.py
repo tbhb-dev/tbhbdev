@@ -184,9 +184,9 @@ def install_hook(repo: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
         tool,
         "import sys\n"
         "from tbhbdev.guard.pre_push_guard import main\n"
-        "if sys.argv[1:3] != ['alpha', 'pre-push-guard']:\n"
+        "if sys.argv[1:2] != ['pre-push-guard']:\n"
         "    sys.exit(f'unexpected command: {sys.argv[1:]}')\n"
-        "sys.exit(main(sys.argv[3:], 'tbhbdev pre-push-guard'))\n",
+        "sys.exit(main(sys.argv[2:], 'tbhbdev pre-push-guard'))\n",
     )
     (binary / "tbhbdev").symlink_to(tool)
     monkeypatch.setenv("PATH", f"{binary}:{os.environ['PATH']}")

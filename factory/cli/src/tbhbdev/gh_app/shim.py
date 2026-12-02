@@ -148,7 +148,7 @@ def wrapper_text() -> str:
     what it imports.
     """
     launcher = shlex.join([sys.executable, "-I", "-m", "tbhbdev"])
-    return f'#!/bin/sh\n{SHIM_MARK}\nexec {launcher} alpha gh-shim "$@"\n'
+    return f'#!/bin/sh\n{SHIM_MARK}\nexec {launcher} gh-shim "$@"\n'
 
 
 def prefixed_path(path: str) -> str:

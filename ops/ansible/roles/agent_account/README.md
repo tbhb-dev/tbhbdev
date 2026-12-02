@@ -20,7 +20,7 @@ generated:
 
 An empty `agent_exec_launch_keys` mapping doesn't add exec launch lines. Separate from the lab launch key, the existing controller key pairs remain available. The role maintains `authorized_keys` as an exclusive list.
 
-The role also schedules `tbhbdev alpha agent sweep` every `agent_account_sweep_interval_minutes` (default `15`) as a systemd user timer on Linux and a `launchd` daemon on macOS, logging to `~/.local/state/tbhbdev/agent-sweep.log` and removing any legacy `agent-run-cleanup` cron line.
+The role also schedules `tbhbdev agent sweep` every `agent_account_sweep_interval_minutes` (default `15`) as a systemd user timer on Linux and a `launchd` daemon on macOS, logging to `~/.local/state/tbhbdev/agent-sweep.log` and removing any legacy `agent-run-cleanup` cron line.
 
 ## Linux account migration
 

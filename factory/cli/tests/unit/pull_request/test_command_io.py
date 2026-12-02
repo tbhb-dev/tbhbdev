@@ -290,7 +290,7 @@ def test_runs_as_tbhbdev_alpha_pr(world: World) -> None:
     }
     env.pop("MUTANT_UNDER_TEST", None)
     done = subprocess.run(
-        [sys.executable, "-m", "tbhbdev", "alpha", "pr", "check"],
+        [sys.executable, "-m", "tbhbdev", "pr", "check"],
         cwd=world.root,
         capture_output=True,
         text=True,

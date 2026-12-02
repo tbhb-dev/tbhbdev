@@ -79,6 +79,7 @@ cli_py_library(
     deps = [
         ":adr",
         ":agy",
+        ":command",
         ":command_table",
         ":cue_runtime",
         ":escalate",
@@ -87,7 +88,6 @@ cli_py_library(
         ":version",
         "//factory/cli/src/tbhbdev/admin:command",
         "//factory/cli/src/tbhbdev/agent/bundle:stamp",
-        "//factory/cli/src/tbhbdev/alpha:command",
         "//factory/cli/src/tbhbdev/analytics:command",
         "//factory/cli/src/tbhbdev/bazel:command",
         "//factory/cli/src/tbhbdev/bazel:wrapper",
@@ -262,7 +262,7 @@ py_binary(
     ],
     deps = [
         ":cli",
-        "//factory/cli/src/tbhbdev/alpha:command_modules",
+        ":command_modules",
     ],
 )
 
@@ -296,6 +296,51 @@ cli_py_library(
     deps = [
         ":content_model",
         ":cue_runtime",
+    ],
+)
+
+cli_py_library(
+    name = "command",
+    srcs = ["command.py"],
+    imports = [".."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
+    name = "command_modules",
+    srcs = ["command_modules.py"],
+    imports = [".."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        "//factory/cli/src/tbhbdev/agent:command",
+        "//factory/cli/src/tbhbdev/agent:run_stop_hook",
+        "//factory/cli/src/tbhbdev/agent:session_context",
+        "//factory/cli/src/tbhbdev/build_launch:brief",
+        "//factory/cli/src/tbhbdev/gh_app:command",
+        "//factory/cli/src/tbhbdev/gh_app:shim",
+        "//factory/cli/src/tbhbdev/guard:agent_model",
+        "//factory/cli/src/tbhbdev/guard:gh_config_dir",
+        "//factory/cli/src/tbhbdev/guard:ops_no_lazy_stop",
+        "//factory/cli/src/tbhbdev/guard:pre_push_guard",
+        "//factory/cli/src/tbhbdev/guard:sendmessage_clock",
+        "//factory/cli/src/tbhbdev/guard:state",
+        "//factory/cli/src/tbhbdev/guard/gh_poll:command",
+        "//factory/cli/src/tbhbdev/guard/gh_pr:command",
+        "//factory/cli/src/tbhbdev/guard/op:command",
+        "//factory/cli/src/tbhbdev/guard/scripts:command",
+        "//factory/cli/src/tbhbdev/host:command",
+        "//factory/cli/src/tbhbdev/identity:dispatcher",
+        "//factory/cli/src/tbhbdev/identity:verify_range",
+        "//factory/cli/src/tbhbdev/install:command",
+        "//factory/cli/src/tbhbdev/install:version_check",
+        "//factory/cli/src/tbhbdev/merge:command",
+        "//factory/cli/src/tbhbdev/merge:remove",
+        "//factory/cli/src/tbhbdev/monorepo:command",
+        "//factory/cli/src/tbhbdev/monorepo:worktree_sweep",
+        "//factory/cli/src/tbhbdev/pull_request:close",
+        "//factory/cli/src/tbhbdev/pull_request:command",
+        "//factory/cli/src/tbhbdev/repo:bootstrap",
+        "//factory/cli/src/tbhbdev/review",
     ],
 )
 

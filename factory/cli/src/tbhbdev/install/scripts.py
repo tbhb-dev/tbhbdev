@@ -62,7 +62,7 @@ run_env = {run_env!r}
 status = 0
 {program_check}
     status = subprocess.run(
-        [{command}, "alpha", "pre-push-guard", *sys.argv[1:]],
+        [{command}, "pre-push-guard", *sys.argv[1:]],
         input=payload, env=os.environ | run_env, check=False,
     ).returncode
 else:

@@ -124,7 +124,7 @@
               elif shutil.which('mise') is not None:
                   prek_command = ['mise', 'exec', '--', 'prek', '--version']
               else:
-                  sys.exit('tbhbdev alpha install: error: prek not found; install it, or install mise')
+                  sys.exit('tbhbdev install: error: prek not found; install it, or install mise')
               subprocess.run(prek_command, check=True, capture_output=True)
               home = pathlib.Path.home()
               assert str(home) == '/home/' + pwd.getpwuid(os.getuid()).pw_name

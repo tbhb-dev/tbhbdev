@@ -93,7 +93,7 @@ The GitHub credential (`gh`) is optional. Without it, a build run requests its G
 
 - `src/tbhbdev/` is the package. Each tool is a module there, registered in `cli.py`.
 - `src/tbhbdev/alpha/` is the `alpha` package, one module for each alpha command.
-- `tests/` holds the tests, one `test_<tool>.py` for each tool and `test_alpha_<command>.py` for each alpha command.
+- `tests/` holds the tests, one `test_<tool>.py` for each tool.
 
 ## Checks
 

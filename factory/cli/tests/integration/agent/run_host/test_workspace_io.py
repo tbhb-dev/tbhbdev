@@ -95,7 +95,7 @@ def with_identity_cli(run: state.Run, *, ready: bool) -> state.Run:
     tools = run.home / ".local/bin"
     tools.mkdir(parents=True)
     cli = tools / "tbhbdev"
-    check = '[ "$*" = "alpha identity trailer --dry-run" ]' if ready else "exit 1"
+    check = '[ "$*" = "identity trailer --dry-run" ]' if ready else "exit 1"
     cli.write_text(f"#!/bin/sh\n{check}\n")
     cli.chmod(0o755)
     return dataclasses.replace(
@@ -219,11 +219,11 @@ def test_prepare_uses_one_worktree_and_private_destinations(
 
 def assert_stop_config(codex_home: Path, program: str = "tbhbdev") -> None:
     path = codex_home / "hooks.json"
-    command = f"{program} alpha run-stop-hook codex # tbhbdev alpha install"
+    command = f"{program} run-stop-hook codex # tbhbdev alpha install"
     handler = {"type": "command", "command": command, "timeout": 600}
     guard = {
         "type": "command",
-        "command": f"{program} alpha guard-gh-poll # tbhbdev alpha install",
+        "command": f"{program} guard-gh-poll # tbhbdev alpha install",
         "timeout": 600,
     }
     assert json.loads(path.read_text()) == {

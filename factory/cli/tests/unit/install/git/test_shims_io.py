@@ -399,7 +399,7 @@ sys.exit({prek_status})
     assert (world.repo / "guard-input").read_bytes() == payload
     assert (world.repo / "prek-input").read_bytes() == payload
     assert (world.repo / "guard-args").read_text() == repr(
-        ["alpha", "pre-push-guard", "origin", "example-url"]
+        ["pre-push-guard", "origin", "example-url"]
     )
     assert (world.repo / "prek-args").read_text() == repr(["origin", "example-url"])
 

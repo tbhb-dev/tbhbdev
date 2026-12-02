@@ -349,7 +349,7 @@ def test_main_dispatch(
 
 def test_runs_as_tbhbdev_alpha_identity(tmp_path: Path) -> None:
     done = subprocess.run(
-        ["tbhbdev", "alpha", "identity", "nope"],
+        ["tbhbdev", "identity", "nope"],
         capture_output=True,
         text=True,
         check=False,
@@ -364,7 +364,6 @@ def test_runs_as_tbhbdev_alpha_identity(tmp_path: Path) -> None:
     done = subprocess.run(
         [
             "tbhbdev",
-            "alpha",
             "identity",
             "check",
             str(msg_file(tmp_path, "s\n\nGenerated-by: x\n")),
