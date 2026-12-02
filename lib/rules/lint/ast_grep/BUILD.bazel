@@ -100,6 +100,78 @@ sh_test(
     }),
 )
 
+filegroup(
+    name = "no_empty_initializers_rules",
+    srcs = glob(["rules/no_empty_initializers/**/*.yml"]),
+    visibility = ["//visibility:public"],
+)
+
+ast_grep_test(
+    name = "no_empty_initializers_rule_test",
+    rule_dir = ":no_empty_initializers_rules",
+)
+
+ast_grep_lint(
+    name = "no_empty_initializers_planted",
+    srcs = glob(["rules/no_empty_initializers/testdata/**/*.py"]),
+    rule_dirs = [":no_empty_initializers_rules"],
+)
+
+sh_test(
+    name = "no_empty_initializers_planted_test",
+    srcs = ["rules/no_empty_initializers/planted_test.sh"],
+    data = [
+        ":no_empty_initializers_planted",
+        "@tbhb_rules_git//:git",
+    ] + glob(["rules/no_empty_initializers/testdata/**/*.py"]),
+    env = {
+        "FIXTURE_RLOCATIONPATH": "$(rlocationpath rules/no_empty_initializers/testdata/factory/cli/src/tbhbdev/planted/__init__.py)",
+        "GIT_RLOCATIONPATH": "$(rlocationpath @tbhb_rules_git//:git)",
+        "LINT_RLOCATIONPATH": "$(rlocationpath :no_empty_initializers_planted)",
+    },
+    # Tech debt: validate the ast-grep and Git subprocesses on Windows and remove this exclusion.
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+)
+
+filegroup(
+    name = "no_init_code_rules",
+    srcs = glob(["rules/no_init_code/**/*.yml"]),
+    visibility = ["//visibility:public"],
+)
+
+ast_grep_test(
+    name = "no_init_code_rule_test",
+    rule_dir = ":no_init_code_rules",
+)
+
+ast_grep_lint(
+    name = "no_init_code_planted",
+    srcs = glob(["rules/no_init_code/testdata/**/*.py"]),
+    rule_dirs = [":no_init_code_rules"],
+)
+
+sh_test(
+    name = "no_init_code_planted_test",
+    srcs = ["rules/no_init_code/planted_test.sh"],
+    data = [
+        ":no_init_code_planted",
+        "@tbhb_rules_git//:git",
+    ] + glob(["rules/no_init_code/testdata/**/*.py"]),
+    env = {
+        "FIXTURE_RLOCATIONPATH": "$(rlocationpath rules/no_init_code/testdata/factory/cli/src/tbhbdev/planted/__init__.py)",
+        "GIT_RLOCATIONPATH": "$(rlocationpath @tbhb_rules_git//:git)",
+        "LINT_RLOCATIONPATH": "$(rlocationpath :no_init_code_planted)",
+    },
+    # Tech debt: validate the ast-grep and Git subprocesses on Windows and remove this exclusion.
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+)
+
 ast_grep_lint(
     name = "clean",
     srcs = ["testdata/clean.py"],

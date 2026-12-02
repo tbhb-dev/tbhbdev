@@ -9,7 +9,7 @@ from tbhbdev.identity.models import EFFORTS, SLUGS
 from tbhbdev.identity.records import HASH_RE
 from tbhbdev.identity.trailers import ATTR_ORDER, KEY_ASSIST, KEY_GEN, start_ok
 
-REQUIRED = ("harness", "model")
+REQUIRED = {"LLM": ("harness", "model"), "tbhbdev": ("command", "version")}
 
 
 LINE = re.compile(r"^(Generated-by|Assisted-by):\s*(.*)$")
@@ -37,12 +37,12 @@ def check_pair(pair: str) -> str | None:
     return problem
 
 
-def check_blob(blob: str) -> str | None:
+def check_blob(blob: str, kind: str) -> str | None:
     """Why a trailer value's ``k=v;...`` attribute blob is invalid, or None."""
     pairs = blob.split(";")
     keys = [pair.partition("=")[0] for pair in pairs]
     problem = next(filter(None, map(check_pair, pairs)), None)
-    missing = [key for key in REQUIRED if key not in keys]
+    missing = [key for key in REQUIRED[kind] if key not in keys]
     if problem is None and missing:
         problem = f"{missing[0]} required"
     elif problem is None and (keys != sorted(keys) or len(set(keys)) != len(keys)):
@@ -54,11 +54,11 @@ def check_value(value: str) -> str | None:
     """Why a trailer value is invalid under the grammar, or None."""
     tokens = value.split()
     blobs = [t for t in tokens[1:] if "=" in t]
-    if not tokens or tokens[0] != "LLM":
+    if not tokens or tokens[0] not in REQUIRED:
         return "must start with literal LLM"
     if len(blobs) != 1:
         return "need exactly one attribute blob"
-    return check_blob(blobs[0])
+    return check_blob(blobs[0], tokens[0])
 
 
 def check_message(text: str) -> list[str]:

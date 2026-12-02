@@ -122,7 +122,8 @@ import dataclasses, os, signal, subprocess, sys
 from pathlib import Path
 from agent_host_example import make_run
 from run_host_fixtures import harness_without_push, preparation
-from tbhbdev.alpha.agent import process_group, push
+from tbhbdev.alpha.agent import process_group
+from tbhbdev.agent import push
 from tbhbdev.agent import admission, host_tools, runfiles
 from tbhbdev.agent.run_host import dispatcher, intake, sweep_first
 sweep_first.run_sweep = lambda run: None

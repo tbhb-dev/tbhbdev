@@ -84,8 +84,8 @@ def test_format_order_and_omission() -> None:
         trailers.format_value({"harness": "codex", "model": ""}) == "LLM harness=codex"
     )
     assert sorted(trailers.ATTR_ORDER) == trailers.ATTR_ORDER
-    assert {"launch", "started_at", "variant"} <= set(trailers.ATTR_ORDER)
-    assert len(trailers.ATTR_ORDER) == 9
+    assert {"class", "command", "launch", "version"} <= set(trailers.ATTR_ORDER)
+    assert len(trailers.ATTR_ORDER) == 12
 
 
 GEN_ROOT = ("Generated-by", f"LLM harness=claude-code;session={ROOT}")
@@ -228,3 +228,20 @@ def test_identity_key_ignores_effort_surface_and_version() -> None:
 def test_identity_key_splits_on_the_first_equals() -> None:
     value = "LLM harness=claude-code:1;model=a=b;session=s"
     assert trailers.identity_key(value) == ("claude-code", "a=b", "s", "")
+
+
+def test_identity_key_of_a_tool_value_is_command_and_launch() -> None:
+    value = f"tbhbdev command=launch;launch={ROOT};version=1.2"
+    assert trailers.identity_key(value) == ("tbhbdev", "launch", ROOT)
+    assert trailers.identity_key("tbhbdev command=x;version=2") == (
+        "tbhbdev",
+        "x",
+        "",
+    )
+
+
+def test_trailer_lines_match_tool_values_and_llm_values() -> None:
+    tool = "tbhbdev command=launch;version=1.2"
+    text = f"s\n\nGenerated-by: {tool}\nAssisted-by: {ASSIST_OTHER[1]}\nNote: x\n"
+    assert trailers.llm_trailers(text) == [("Generated-by", tool), ASSIST_OTHER]
+    assert trailers.LLM_LINES.sub("", text) == "s\n\nNote: x\n"

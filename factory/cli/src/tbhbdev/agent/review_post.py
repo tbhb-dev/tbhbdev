@@ -4,6 +4,7 @@ The sandbox writes the draft file. Run-host validates it, adds the run's
 identity to the body and posts it against the pinned commit after the run ends.
 """
 
+import contextlib
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -12,11 +13,10 @@ from typing import TYPE_CHECKING, cast
 import httpx2
 
 from tbhbdev import github_tls
-from tbhbdev.agent import runfiles
+from tbhbdev.agent import credentials, runfiles
 from tbhbdev.agent.decisions import repo
 from tbhbdev.agent.decisions import request as requests
 from tbhbdev.agent.model import Harness, Invalid
-from tbhbdev.alpha.agent import credentials
 from tbhbdev.content_review import check_review
 from tbhbdev.gh_app import api as gh_app_api
 from tbhbdev.identity import models as identity_models
@@ -49,6 +49,7 @@ class Submission:
     text: str
     commit: str
     stamp: str
+    root: Path
     document: bool = False
 
 
@@ -85,7 +86,7 @@ def validate_document(sub: Submission) -> tuple[dict[str, object], str]:
     if doc.head_sha != sub.commit:
         message = "the draft's head_sha isn't the commit the run reviewed"
         raise PostRefusedError(message)
-    if problems := check_review(doc.body, metadata=doc.metadata):
+    if problems := check_review(doc.body, metadata=doc.metadata, root=sub.root):
         raise PostRefusedError(problems[0])
     event = "APPROVE" if doc.verdict == "GO" else "REQUEST_CHANGES"
     body = f"{review_doc.render(doc)}\n{sub.stamp}\n"
@@ -102,7 +103,9 @@ def validate(sub: Submission) -> tuple[dict[str, object], str]:
     if sub.document:
         return validate_document(sub)
     try:
-        problems = review.check_text(sub.text, sub.number, lint=False)
+        # check_text looks for the pin from the current directory.
+        with contextlib.chdir(sub.root):
+            problems = review.check_text(sub.text, sub.number, lint=False)
     except RecursionError as exc:
         message = "the draft frontmatter is nested too deeply"
         raise PostRefusedError(message) from exc
@@ -183,14 +186,16 @@ def create(sub: Submission, token: str, run: Run) -> int | None:
     if event == "APPROVE" and pull_head(api("GET", base, token)) != sub.commit:
         message = "the pull request head moved since the run judged it"
         raise PostRefusedError(message)
-    return review_doc.submit_review(
-        lambda method, path, payload: api(method, path, token, payload),
-        review_doc.ReviewSubmission(
-            base, sub.commit, body, event, fields if sub.document else None
-        ),
-        compare=lambda path: compare(run, path),
-        warn=lambda message: run.files.write("log", f"{message}\n"),
-    )
+    # submit_review validates the rendered body from the current directory.
+    with contextlib.chdir(sub.root):
+        return review_doc.submit_review(
+            lambda method, path, payload: api(method, path, token, payload),
+            review_doc.ReviewSubmission(
+                base, sub.commit, body, event, fields if sub.document else None
+            ),
+            compare=lambda path: compare(run, path),
+            warn=lambda message: run.files.write("log", f"{message}\n"),
+        )
 
 
 def stamp(run: Run) -> str:
@@ -303,6 +308,7 @@ def posted(run: Run, prepared: Prepared) -> bool:
             text,
             run.request.commit or "",
             stamp(run),
+            workspace,
             document,
         )
         identifier = create(sub, token, run)
