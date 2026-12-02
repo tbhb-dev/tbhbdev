@@ -49,8 +49,8 @@ def parser(prog: str) -> argparse.ArgumentParser:
     execute.add_argument(
         "--harness",
         choices=("codex", "claude", "agy"),
-        default="codex",
-        help="harness to launch: Codex, Claude or agy",
+        help="harness to launch: Codex, Claude or agy "
+        "(default: Claude for a claude-* model, else Codex)",
     )
     execute.add_argument(
         "--allow-non-gemini",

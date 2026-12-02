@@ -45,7 +45,7 @@ def build_parser(prog: str) -> argparse.ArgumentParser:
     for flag in ("--allow-non-gemini", "--ignore-limits", "--steer"):
         p.add_argument(flag, action="store_true")
     p.add_argument("--profile", choices=("build", "review", "scratch"), required=True)
-    p.add_argument("--harness", choices=("codex", "claude", "agy"), default="codex")
+    p.add_argument("--harness", choices=("codex", "claude", "agy"))
     p.add_argument("--fetch-ref", action="append", default=[])
     p.add_argument("--attr", action="append", default=[], metavar="KEY=VALUE")
     p.add_argument("--expect-commit", action=argparse.BooleanOptionalAction)
