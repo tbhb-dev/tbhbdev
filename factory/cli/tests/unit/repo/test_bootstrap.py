@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-"""Tests for tbhbdev alpha repo bootstrap, with gh faked at subprocess.run."""
+"""Tests for tbhbdev repo bootstrap, with gh faked at subprocess.run."""
 
 import argparse
 import json
@@ -38,7 +38,7 @@ FRESH = {
     "has_projects": True,
 }
 NOW = datetime(2026, 11, 9, 13, 30, 5, tzinfo=UTC)
-PROG = "tbhbdev alpha repo"
+PROG = "tbhbdev repo"
 NOT_FOUND = "gh: Not Found (HTTP 404)\n"
 
 

@@ -16,7 +16,7 @@ type: Reference
 
 # Prose check
 
-`tbhbdev.prose_check` checks Markdown prose before a tool posts it. It's a thin public wrapper over the lint that `tbhbdev alpha pr check` runs, so one path decides what prose may be posted.
+`tbhbdev.prose_check` checks Markdown prose before a tool posts it. It's a thin public wrapper over the lint that `tbhbdev pr check` runs, so one path decides what prose may be posted.
 
 ```python
 check_prose(text: str, what: str, *, root: Path) -> None
@@ -27,4 +27,4 @@ check_prose(text: str, what: str, *, root: Path) -> None
 
 The function calls `tbhbdev.pull_request.prose.lint` with `root` as the working directory, because `lint` finds the repository root from there. It lints the text as `.github/PULL_REQUEST_DRAFT.md`, the uncommitted worktree draft path that `pr check` uses, so the globs in the three configs match and a vale style missing from `.vale/` is synced first. The working directory is restored afterwards.
 
-It returns `None` when the text is clean. Otherwise it raises `ProseRefused`, a `RuntimeError`, with a message of `what` followed by one `line N: <rule text>` line for each finding, where the rule text is the linter's own message. A missing lint config raises it too, and so does a linter that can't run, such as a missing or non-executable one, with a message naming `what` and the OS reason. `tbhbdev alpha pr check` keeps calling `lint` directly.
+It returns `None` when the text is clean. Otherwise it raises `ProseRefused`, a `RuntimeError`, with a message of `what` followed by one `line N: <rule text>` line for each finding, where the rule text is the linter's own message. A missing lint config raises it too, and so does a linter that can't run, such as a missing or non-executable one, with a message naming `what` and the OS reason. `tbhbdev pr check` keeps calling `lint` directly.

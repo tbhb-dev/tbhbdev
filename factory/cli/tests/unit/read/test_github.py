@@ -168,7 +168,7 @@ def check_setup(fake: Fake) -> None:
         github.get(PATH)
     message = str(raised.value)
     assert "no GitHub credential" in message
-    assert "`tbhbdev alpha gh-app` with `--permissions`" in message
+    assert "`tbhbdev gh-app` with `--permissions`" in message
     assert FAKE not in message
     assert fake.requests == []
     fake.reserve.assert_not_called()

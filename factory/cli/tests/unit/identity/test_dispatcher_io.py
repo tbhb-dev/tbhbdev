@@ -341,7 +341,7 @@ def test_main_dispatch(
         assert dispatcher.main(argv, {}) == 2
         assert capsys.readouterr().err == dispatcher.USAGE + "\n"
     assert (
-        dispatcher.USAGE == "usage: tbhbdev alpha identity record <harness> | "
+        dispatcher.USAGE == "usage: tbhbdev identity record <harness> | "
         "trailer <msgfile> [source] | trailer --dry-run "
         "| consume | check <msgfile> | stamp-docs"
     )
@@ -387,7 +387,7 @@ def test_run_reports_a_crash_in_one_line(
     assert dispatcher.run(["consume"], {}) == 1
     line = boom.__code__.co_firstlineno + 1
     assert capsys.readouterr().err == (
-        f"tbhbdev alpha identity consume: failed: KeyError in boom (line {line})\n"
+        f"tbhbdev identity consume: failed: KeyError in boom (line {line})\n"
     )
     monkeypatch.setattr(commit_claims, "cmd_consume", returning(0))
     assert dispatcher.run(["consume"], {}) == 0
@@ -404,7 +404,7 @@ def test_run_lets_a_crashed_record_hook_through(
     line = boom.__code__.co_firstlineno + 1
     assert capsys.readouterr() == (
         "",
-        f"tbhbdev alpha identity record: failed: KeyError in boom (line {line})\n",
+        f"tbhbdev identity record: failed: KeyError in boom (line {line})\n",
     )
 
 
@@ -430,7 +430,7 @@ def test_run_fails_a_crashed_commit_hook(
     )
     assert dispatcher.run(argv, {}) == 1
     assert capsys.readouterr().err.startswith(
-        f"tbhbdev alpha identity {argv[0]}: failed: KeyError in boom"
+        f"tbhbdev identity {argv[0]}: failed: KeyError in boom"
     )
 
 
@@ -447,7 +447,7 @@ def test_install_writes_plain_identity_hooks(wired: Path) -> None:
     ):
         text = (hooks / hook).read_text(encoding="utf-8")
         assert "hook-impl" not in text
-        assert f'tbhbdev alpha identity {command} "$@"' in text
+        assert f'tbhbdev identity {command} "$@"' in text
         assert os.access(hooks / hook, os.X_OK)
         # The config has no hooks for these stages: nothing to chain.
         assert not (hooks / f"{hook}.prek").exists()

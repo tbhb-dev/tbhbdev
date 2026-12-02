@@ -73,7 +73,7 @@ def test_clean_refuses_unpushed_build_worktree(
     capsys.readouterr()
     assert command("clean") == 1
     assert capsys.readouterr().err == (
-        "tbhbdev alpha agent: full-access run may have unpublished commits or unread "
+        "tbhbdev agent: full-access run may have unpublished commits or unread "
         "output; pass --force to clean anyway\n"
     )
     assert path.read_bytes() == before

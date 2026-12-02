@@ -19,7 +19,7 @@ type: Reference
 
 ## Launch and steer
 
-`tbhbdev alpha agent exec` checks the brief and any `--schema` file before contacting the run host.
+`tbhbdev agent exec` checks the brief and any `--schema` file before contacting the run host.
 It refuses either input with a 1Password reference (`op://`), a private key header, or any of the token prefixes `ghp_`, `github_pat_`, `sk-ant-`, `AKIA` or `xoxb-`.
 It exits nonzero and reports the input and the refusal kind without including the matched text.
 
@@ -30,7 +30,7 @@ Steering requires a build without `--schema`. If the run is unknown or its threa
 
 ## Version and launch options
 
-When `tbhbdev alpha agent exec` evaluates a candidate host, it reads the host's installed command-line tool version and heals a mismatch before checking limits, admitted runs, or slots.
+When `tbhbdev agent exec` evaluates a candidate host, it reads the host's installed command-line tool version and heals a mismatch before checking limits, admitted runs, or slots.
 It looks up the head of `tbhb-dev/tbhbdev` on `main` and installs that commit on each side that differs, at most once per host per driver invocation.
 If a heal fails, the host's refusal message includes `heal failed: <cause>`, and automatic selection continues to the next candidate host.
 It logs each successful install to standard error.
@@ -38,10 +38,10 @@ If it updates the driver, it re-executes the command with the original arguments
 The retry reads the host version again.
 If the versions still differ, it reports the original mismatch with `after one sync` and refuses the launch.
 
-`tbhbdev alpha agent exec --fetch-ref REF` makes `refs/heads/<branch>` available as `origin/fetched/heads/<branch>` and `refs/pull/N/head` as `origin/fetched/pull/N/head`.
+`tbhbdev agent exec --fetch-ref REF` makes `refs/heads/<branch>` available as `origin/fetched/heads/<branch>` and `refs/pull/N/head` as `origin/fetched/pull/N/head`.
 Repeat `--fetch-ref` up to eight times with either profile.
 
-`tbhbdev alpha agent exec --worker-workflow ID` launches a review as the registered worker `worker/ID` when the caller's identity is unavailable from a tmux pane.
+`tbhbdev agent exec --worker-workflow ID` launches a review as the registered worker `worker/ID` when the caller's identity is unavailable from a tmux pane.
 See [Agent configuration](../agent-configuration.md) for the `[agent.worker]` table that registers it.
 
 ## Build publication
@@ -57,7 +57,7 @@ The command refuses the repository's default branch.
 
 A build run that opens a pull request writes `.github/PULL_REQUEST_DRAFT.md` in its worktree and keeps it out of commits.
 Set `base` in the draft's frontmatter to identify the target branch.
-After pushing its `agent/` branch to origin, the run calls `tbhbdev alpha pr create` from the worktree.
+After pushing its `agent/` branch to origin, the run calls `tbhbdev pr create` from the worktree.
 `pr create` checks the draft and adds the commit trailers and the opener's identity to the body.
 Once GitHub opens the pull request, the command records it in the opened ledger.
 CI fails a pull request whose diff contains the draft.
@@ -69,4 +69,4 @@ Git refuses the push if the remote branch has moved since the fetch.
 
 ## Sweep
 
-`tbhbdev alpha agent sweep` prunes idle Bazel output bases of the invoking account under `$HOME/Library/Caches/bazel/_bazel_$USER` on macOS and `$HOME/.cache/bazel/_bazel_$USER` on Linux. The step inspects directories whose names are 32 lowercase hex characters and skips `install/`, `cache/`, `bazel-disk-cache`, and every other name. Sweep removes an unowned base when its `server/server.pid.txt` file is missing or holds a dead process ID, no running command line names the base as its output base, and the base directory is older than `[agent] bazel_base_min_age_days` days (default `2`). Any unreadable process ID file keeps the base. Each removed or kept base gets one log line with the reason, and `--dry-run` prints those actions without deleting anything.
+`tbhbdev agent sweep` prunes idle Bazel output bases of the invoking account under `$HOME/Library/Caches/bazel/_bazel_$USER` on macOS and `$HOME/.cache/bazel/_bazel_$USER` on Linux. The step inspects directories whose names are 32 lowercase hex characters and skips `install/`, `cache/`, `bazel-disk-cache`, and every other name. Sweep removes an unowned base when its `server/server.pid.txt` file is missing or holds a dead process ID, no running command line names the base as its output base, and the base directory is older than `[agent] bazel_base_min_age_days` days (default `2`). Any unreadable process ID file keeps the base. Each removed or kept base gets one log line with the reason, and `--dry-run` prints those actions without deleting anything.

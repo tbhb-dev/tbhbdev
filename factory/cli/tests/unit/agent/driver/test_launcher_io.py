@@ -246,7 +246,7 @@ def test_a_review_flag_without_a_matched_worker_is_refused(
     arguments = worker_arguments(remote, "--worker-workflow", "run:7")
     assert run_agent(arguments) == 1
     assert capsys.readouterr().err == (
-        "tbhbdev alpha agent: --worker-workflow needs the registered worker: "
+        "tbhbdev agent: --worker-workflow needs the registered worker: "
         "no ancestor process runs the worker\n"
     )
     assert not metadata.metadata_path("sample").exists()
@@ -272,7 +272,7 @@ def test_the_flag_is_refused_for_a_build_without_the_reviewer_role(
     arguments = execution_arguments(remote.prompt, "--worker-workflow", "w1")
     assert run_agent(arguments) == 1
     assert capsys.readouterr().err == (
-        "tbhbdev alpha agent: --worker-workflow applies to reviewer-role runs only\n"
+        "tbhbdev agent: --worker-workflow applies to reviewer-role runs only\n"
     )
     assert asked == []
 

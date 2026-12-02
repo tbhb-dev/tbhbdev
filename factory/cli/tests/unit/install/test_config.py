@@ -148,7 +148,7 @@ def test_install_config_reports_a_config_it_cannot_merge(
     path.write_text('{"hooks": 1}')
     assert harness_config.install_config("claude", {}, dry_run=False) == 1
     assert capsys.readouterr().err == (
-        f"tbhbdev alpha install: claude: cannot merge into {path}: "
+        f"tbhbdev install: claude: cannot merge into {path}: "
         "its hooks key is not an object\n"
     )
     assert path.read_text() == '{"hooks": 1}'
@@ -161,7 +161,7 @@ def test_install_config_reports_a_config_it_cannot_read(
     path.mkdir(parents=True)
     assert harness_config.install_config("claude", {}, dry_run=False) == 1
     assert capsys.readouterr().err == (
-        f"tbhbdev alpha install: claude: cannot merge into {path}: it cannot be "
+        f"tbhbdev install: claude: cannot merge into {path}: it cannot be "
         f"read ([Errno 21] Is a directory: {str(path)!r})\n"
     )
 
@@ -178,7 +178,7 @@ def test_install_config_reports_a_config_it_cannot_write(
         assert capsys.readouterr() == (
             "",
             (
-                f"tbhbdev alpha install: codex: cannot write {config / 'hooks.json'}: "
+                f"tbhbdev install: codex: cannot write {config / 'hooks.json'}: "
                 f"[Errno 13] Permission denied: {str(tmp)!r}\n"
             ),
         )

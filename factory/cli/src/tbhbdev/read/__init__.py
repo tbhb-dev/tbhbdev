@@ -1,1 +1,1 @@
-"""Compact GitHub reads for agents, reached as `tbhbdev alpha read`."""
+"""Compact GitHub reads for agents, reached as `tbhbdev read`."""

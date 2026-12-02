@@ -22,9 +22,7 @@ if TYPE_CHECKING:
 def test_install_git_hooks(world: World, capsys: pytest.CaptureFixture[str]) -> None:
     assert git_hooks.install_git_hooks(None, dry_run=False) == 0
     out = capsys.readouterr().out
-    assert out.endswith(
-        f"tbhbdev alpha install: installed git hooks in {world.hooks}\n"
-    )
+    assert out.endswith(f"tbhbdev install: installed git hooks in {world.hooks}\n")
     assert sorted(p.name for p in world.hooks.iterdir() if "." not in p.name) >= [
         "commit-msg",
         "post-commit",
@@ -33,7 +31,7 @@ def test_install_git_hooks(world: World, capsys: pytest.CaptureFixture[str]) -> 
         "prepare-commit-msg",
     ]
     for name, verb in git_templates.IDENTITY_HOOKS:
-        assert f"tbhbdev alpha identity {verb} " in (world.hooks / name).read_text()
+        assert f"tbhbdev identity {verb} " in (world.hooks / name).read_text()
     assert world.prek_calls()[0] == [
         "install",
         "--hook-type",
@@ -132,7 +130,7 @@ def test_install_git_hooks_gives_up_on_a_held_lock(
     monkeypatch.setattr(git_hooks, "LOCK_WAIT", 0)
     assert git_hooks.install_git_hooks(None, dry_run=False) == 1
     assert capsys.readouterr().err == (
-        f"tbhbdev alpha install: error: could not take {lock_dir} within 0s; "
+        f"tbhbdev install: error: could not take {lock_dir} within 0s; "
         "if no other install is running, remove it\n"
     )
     assert world.prek_calls() == []
@@ -158,7 +156,7 @@ def test_install_git_hooks_outside_a_work_tree(
     plain.mkdir()
     assert git_hooks.install_git_hooks(plain, dry_run=False) == 0
     assert capsys.readouterr().out == (
-        "tbhbdev alpha install: not in a git work tree; skipping the git hooks\n"
+        "tbhbdev install: not in a git work tree; skipping the git hooks\n"
     )
     assert world.prek_calls() == []
 
@@ -169,8 +167,7 @@ def test_install_git_hooks_outside_tbhb_dev(
     other = make_repo(tmp_path / "other", "git@github.com:someone/x.git")
     assert git_hooks.install_git_hooks(other, dry_run=False) == 0
     assert capsys.readouterr().out == (
-        "tbhbdev alpha install: origin is not a tbhb-dev repository; "
-        "skipping the git hooks\n"
+        "tbhbdev install: origin is not a tbhb-dev repository; skipping the git hooks\n"
     )
     assert world.prek_calls() == []
 
@@ -181,7 +178,7 @@ def test_install_git_hooks_leaves_a_hooks_path_alone(
     git(world.repo, "config", "core.hooksPath", "elsewhere")
     assert git_hooks.install_git_hooks(None, dry_run=False) == 0
     assert capsys.readouterr().err == (
-        "tbhbdev alpha install: warning: core.hooksPath is elsewhere; "
+        "tbhbdev install: warning: core.hooksPath is elsewhere; "
         "not installing git hooks\n"
     )
     assert world.prek_calls() == []
@@ -193,7 +190,7 @@ def test_install_git_hooks_reports_a_failure(
     (world.bin / "prek.fail").write_text("")
     assert git_hooks.install_git_hooks(None, dry_run=False) == 1
     assert capsys.readouterr().err.endswith(
-        "tbhbdev alpha install: error: "
+        "tbhbdev install: error: "
         "prek install --hook-type pre-commit --hook-type pre-push failed\n"
     )
     assert not (world.hooks / lock.LOCK).exists()
@@ -206,7 +203,7 @@ def test_install_git_hooks_reports_a_directory_at_a_hook(
     hook.mkdir(parents=True)
     assert git_hooks.install_git_hooks(None, dry_run=False) == 1
     assert capsys.readouterr().err == (
-        f"tbhbdev alpha install: error: {hook} is not a file; "
+        f"tbhbdev install: error: {hook} is not a file; "
         "remove it and run the install again\n"
     )
     assert not (world.hooks / lock.LOCK).exists()

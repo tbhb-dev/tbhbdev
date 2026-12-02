@@ -68,7 +68,7 @@ def test_install_gh_shim_reports_a_failure(
     assert capsys.readouterr() == (
         "",
         (
-            f"tbhbdev alpha install: gh-shim: cannot write {path}: [Errno 20] "
+            f"tbhbdev install: gh-shim: cannot write {path}: [Errno 20] "
             f"Not a directory: {str(path.parent)!r}\n"
         ),
     )

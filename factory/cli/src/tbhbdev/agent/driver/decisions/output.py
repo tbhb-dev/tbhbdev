@@ -7,7 +7,7 @@ from tbhbdev.guard.terminal import terminal_text
 
 INSPECTION_WARNING = (
     "Don't run git inside a run clone: it is agent-written. "
-    "Use `tbhbdev alpha agent log|diff NAME`."
+    "Use `tbhbdev agent log|diff NAME`."
 )
 
 

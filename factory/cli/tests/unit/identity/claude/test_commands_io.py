@@ -294,7 +294,7 @@ def test_unresolved_child_commit_is_blocked_with_exact_recovery_message(
     assert capsys.readouterr() == (
         "",
         (
-            "tbhbdev alpha identity: Attribution couldn't be resolved for a commit "
+            "tbhbdev identity: Attribution couldn't be resolved for a commit "
             "made while a subagent was active. Retry the commit from the main "
             "session after the subagent's command finishes.\n"
         ),

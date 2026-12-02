@@ -10,55 +10,55 @@ from tbhbdev.guard.gh_pr import decision as guard
 
 CREATE = (
     "`gh pr create` is blocked. Write .github/PULL_REQUEST_DRAFT.md from "
-    ".github/PULL_REQUEST_TEMPLATE.md, check it with `tbhbdev alpha pr check`, "
-    "then open the PR with `tbhbdev alpha pr create`."
+    ".github/PULL_REQUEST_TEMPLATE.md, check it with `tbhbdev pr check`, "
+    "then open the PR with `tbhbdev pr create`."
 )
 
 
 EDIT = (
     "`gh pr edit` is blocked. Update .github/PULL_REQUEST_DRAFT.md, "
-    "then run `tbhbdev alpha pr edit .github/PULL_REQUEST_DRAFT.md --pr {n}`."
+    "then run `tbhbdev pr edit .github/PULL_REQUEST_DRAFT.md --pr {n}`."
 )
 
 
-READY = "`gh pr ready` is blocked. Run `tbhbdev alpha pr ready {n}` instead."
+READY = "`gh pr ready` is blocked. Run `tbhbdev pr ready {n}` instead."
 
 
 PR_CLOSE = (
     "`gh pr close` is blocked. From the repository clone, run "
-    "`tbhbdev alpha pr close {n} --reason TEXT` (no --repo)."
+    "`tbhbdev pr close {n} --reason TEXT` (no --repo)."
 )
 
 
 ISSUE_CLOSE = (
     "`gh issue close` is blocked. From the repository clone, run "
-    "`tbhbdev alpha issue close {n} --reason completed|not-planned "
+    "`tbhbdev issue close {n} --reason completed|not-planned "
     "[--comment TEXT]` (no --repo)."
 )
 
 
 RERUN = (
-    "`gh run rerun` is blocked. Run `tbhbdev alpha pr rerun N`, where N is the "
+    "`gh run rerun` is blocked. Run `tbhbdev pr rerun N`, where N is the "
     "pull request number, to rerun the failed jobs of its latest run."
 )
 
 
 DELETE_BRANCH = (
     "A `gh api` branch delete is blocked. For a closed or merged PR, run "
-    "`tbhbdev alpha pr delete-branch {n}` instead."
+    "`tbhbdev pr delete-branch {n}` instead."
 )
 
 
 THREAD_HINT = (
     "A `gh api graphql` review thread mutation is blocked. From the repository "
-    "clone, run `tbhbdev alpha review {command} <PR> <THREAD>`. Use "
-    "`tbhbdev alpha review threads <PR>` to find the thread ID."
+    "clone, run `tbhbdev review {command} <PR> <THREAD>`. Use "
+    "`tbhbdev review threads <PR>` to find the thread ID."
 )
 
 
 MERGE = (
     "`gh pr merge` is blocked. Once the PR is approved, run "
-    "`tbhbdev alpha merge {n}` (add `--dry-run` to preview the commit message first)."
+    "`tbhbdev merge {n}` (add `--dry-run` to preview the commit message first)."
 )
 
 
@@ -138,8 +138,8 @@ ALLOWED = [
     "mise run pr -- create",
     "mise run pr -- edit --pr 3",
     "mise run merge -- 3 --dry-run",
-    "uv run tbhbdev alpha pr create",
-    "uv run tbhbdev alpha merge 3",
+    "uv run tbhbdev pr create",
+    "uv run tbhbdev merge 3",
     "git commit -m 'docs: mention gh pr merge'",
     'git commit -m "docs: mention gh pr merge"',
     "git commit -m 'a' -m 'gh pr create'",
@@ -215,7 +215,7 @@ def test_allowed(text: str) -> None:
         (
             "gh pr ready 399 --undo",
             (
-                "`gh pr ready` is blocked. `tbhbdev alpha pr ready` has no undo. "
+                "`gh pr ready` is blocked. `tbhbdev pr ready` has no undo. "
                 "Ask the operator to return the PR to draft."
             ),
         ),
@@ -257,20 +257,20 @@ def test_new_hints_leave_other_commands_alone(text: str) -> None:
 @pytest.mark.parametrize(
     ("command", "named"),
     [
-        ("gh pr create", "tbhbdev alpha pr create"),
-        ("gh pr edit 3", "tbhbdev alpha pr edit .github/PULL_REQUEST_DRAFT.md --pr 3"),
-        ("gh pr merge 3", "tbhbdev alpha merge 3"),
-        ("gh pr ready 3", "tbhbdev alpha pr ready 3"),
-        ("gh pr close 3", "tbhbdev alpha pr close 3 --reason TEXT"),
-        ("gh issue close 3", "tbhbdev alpha issue close 3 --reason"),
-        ("gh run rerun 9", "tbhbdev alpha pr rerun N"),
+        ("gh pr create", "tbhbdev pr create"),
+        ("gh pr edit 3", "tbhbdev pr edit .github/PULL_REQUEST_DRAFT.md --pr 3"),
+        ("gh pr merge 3", "tbhbdev merge 3"),
+        ("gh pr ready 3", "tbhbdev pr ready 3"),
+        ("gh pr close 3", "tbhbdev pr close 3 --reason TEXT"),
+        ("gh issue close 3", "tbhbdev issue close 3 --reason"),
+        ("gh run rerun 9", "tbhbdev pr rerun N"),
         (
             "gh api -X DELETE repos/a/b/git/refs/heads/x",
-            "tbhbdev alpha pr delete-branch",
+            "tbhbdev pr delete-branch",
         ),
         (
             "gh api graphql --field='query=mutation { unresolveReviewThread(a: $i) }'",
-            "tbhbdev alpha review unresolve <PR> <THREAD>",
+            "tbhbdev review unresolve <PR> <THREAD>",
         ),
     ],
 )
@@ -284,8 +284,8 @@ def test_every_denial_names_the_command_and_the_alpha_footer(
     assert first == "tbhbdev hint:"
     assert named in message
     assert last == (
-        "Use `tbhbdev alpha` for GitHub writes: `tbhbdev alpha --help` lists the "
-        "commands, and `tbhbdev alpha session-context` reports this session's context."
+        "Use `tbhbdev` for GitHub writes: `tbhbdev --help` lists the "
+        "commands, and `tbhbdev session-context` reports this session's context."
     )
 
 

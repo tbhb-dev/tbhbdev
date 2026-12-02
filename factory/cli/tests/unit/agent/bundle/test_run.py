@@ -19,7 +19,7 @@ if TYPE_CHECKING:
 COMMIT = "a" * 40
 DIGEST = "b" * 64
 OTHER_DIGEST = "c" * 64
-PROG = "tbhbdev alpha agent run"
+PROG = "tbhbdev agent run"
 
 
 class Dist:

@@ -30,10 +30,7 @@ def test_exec_refuses_a_name_that_contains_a_host_name(
 
     assert run_agent(args) == 1
     assert remote.records("ssh", limits=True) == []
-    assert (
-        capsys.readouterr().err
-        == "tbhbdev alpha agent: run name contains a host name\n"
-    )
+    assert capsys.readouterr().err == "tbhbdev agent: run name contains a host name\n"
 
 
 @pytest.mark.usefixtures("isolated_home")
@@ -51,7 +48,4 @@ def test_exec_refuses_a_start_ref_that_contains_a_host_name(
 
     assert run_agent(args) == 1
     assert remote.records("ssh", limits=True) == []
-    assert (
-        capsys.readouterr().err
-        == "tbhbdev alpha agent: start ref contains a host name\n"
-    )
+    assert capsys.readouterr().err == "tbhbdev agent: start ref contains a host name\n"

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
-"""`tbhbdev alpha session-context`: tell the model which host it runs on.
+"""`tbhbdev session-context`: tell the model which host it runs on.
 
 A Claude Code SessionStart hook, which fires on startup, resume, clear and
 compact. Claude Code adds its stdout to the model's context. It prints the
@@ -20,11 +20,11 @@ from tbhbdev import userconfig
 
 TABLE = "harness"
 GITHUB_WRITES = (
-    "Use `tbhbdev alpha` for GitHub writes, never raw `gh`: "
-    "`tbhbdev alpha pr create|check [DRAFT]`, `pr ready N`, "
+    "Use `tbhbdev` for GitHub writes, never raw `gh`: "
+    "`tbhbdev pr create|check [DRAFT]`, `pr ready N`, "
     "`pr close N --reason TEXT`, `merge N`, `review draft N`, "
     "`agent launch --host H --repo R --model M --effort E --profile build|review "
-    "--reason TEXT NAME PROMPT_FILE`; `tbhbdev alpha --help` lists the rest."
+    "--reason TEXT NAME PROMPT_FILE`; `tbhbdev --help` lists the rest."
 )
 
 

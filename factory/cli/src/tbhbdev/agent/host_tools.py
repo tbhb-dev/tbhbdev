@@ -97,7 +97,7 @@ def require_check_tools(workspace: Path, env: Mapping[str, str] | None) -> None:
     if problems:
         details = ", ".join(problems.values())
         message = (
-            f"pinned check tools: {details}. Run `tbhbdev alpha install` "
+            f"pinned check tools: {details}. Run `tbhbdev install` "
             "from a checkout at the run's starting ref."
         )
         raise Invalid(message)

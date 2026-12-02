@@ -3,7 +3,7 @@
 """Public gitleaks scan of text before a tool posts it.
 
 ``scan_text`` is the stable entry point for tools that post agent-written text.
-It runs the same fail-closed scan as ``tbhbdev alpha pr`` and ``tbhbdev alpha
+It runs the same fail-closed scan as ``tbhbdev pr`` and ``tbhbdev
 merge``, so one path decides what text may be posted. The scan, its private
 config and its visibility rules are documented in ``tbhbdev.guard.secret_scan``.
 """

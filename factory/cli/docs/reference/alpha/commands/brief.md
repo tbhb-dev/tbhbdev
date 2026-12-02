@@ -16,8 +16,8 @@ type: Reference
 
 # Brief
 
-`tbhbdev alpha brief new RUN --repo OWNER/REPO` writes a peer-run brief skeleton to stdout, or to a file with `-o FILE`.
-Fill its placeholders, then run `tbhbdev alpha brief check FILE...` to check the completed brief.
+`tbhbdev brief new RUN --repo OWNER/REPO` writes a peer-run brief skeleton to stdout, or to a file with `-o FILE`.
+Fill its placeholders, then run `tbhbdev brief check FILE...` to check the completed brief.
 Use `--branch` and `--base` to override the worktree defaults.
 `--push --scan-command CMD` includes the required outgoing scan command supplied by the operator.
 The command must be non-empty and contain no newline or backtick.

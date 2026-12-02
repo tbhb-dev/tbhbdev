@@ -1,6 +1,6 @@
 """Names and types shared by installer modules."""
 
-PROG = "tbhbdev alpha install"
+PROG = "tbhbdev install"
 
 
 CLAUDE = "claude"

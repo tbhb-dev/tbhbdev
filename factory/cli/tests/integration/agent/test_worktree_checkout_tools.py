@@ -89,7 +89,7 @@ def test_build_start_repairs_pins_once(
             worktree_checkout.create(clone, "build-pins", request, hook_env=env)
         assert str(caught.value) == (
             "pinned check tools: ruff reports 9.9.8, expected pinned version 9.9.9. "
-            "Run `tbhbdev alpha install` from a checkout at the run's starting ref."
+            "Run `tbhbdev install` from a checkout at the run's starting ref."
         )
         assert not worktree.exists()
     lines = (

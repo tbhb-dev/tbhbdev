@@ -33,7 +33,7 @@ def test_session_start_reports_a_failure_on_stderr_and_exits_0(
     assert capsys.readouterr() == (
         "",
         (
-            "prek: boom\ntbhbdev alpha install: error: prek install --hook-type "
+            "prek: boom\ntbhbdev install: error: prek install --hook-type "
             "pre-commit --hook-type pre-push failed\n"
         ),
     )
@@ -50,7 +50,7 @@ def test_session_start_reports_a_crash_in_one_line_and_exits_0(
     assert session.session_start(os.environ) == 0
     assert capsys.readouterr() == (
         "",
-        "tbhbdev alpha install: error: OSError: [Errno 28] No space left on device\n",
+        "tbhbdev install: error: OSError: [Errno 28] No space left on device\n",
     )
 
 
@@ -134,7 +134,7 @@ def test_export_shim_path_reports_a_failure(
     assert capsys.readouterr() == (
         "",
         (
-            "tbhbdev alpha install: cannot put the gh shim on PATH: "
+            "tbhbdev install: cannot put the gh shim on PATH: "
             f"[Errno 21] Is a directory: {str(path)!r}\n"
         ),
     )

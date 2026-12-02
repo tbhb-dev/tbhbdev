@@ -26,7 +26,7 @@ if TYPE_CHECKING:
 
     from tbhbdev.agent.driver.decisions.metadata import Run
 
-PROG = "tbhbdev alpha agent launch"
+PROG = "tbhbdev agent launch"
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
 DIGEST = "b" * 64
 BUNDLE = b"packed-cli-archive"

@@ -16,7 +16,7 @@ type: Reference
 
 # Alpha commands
 
-`tbhbdev alpha` holds the interim agent tools that the tbhb-dev repositories used to carry in `tools/interim`.
+`tbhbdev` holds the interim agent tools that the tbhb-dev repositories used to carry in `tools/interim`.
 Each command or hook has its own page under `docs/reference/alpha/commands/`.
 
 [Alpha command pages](commands/index.md) lists every page.

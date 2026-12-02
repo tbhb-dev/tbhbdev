@@ -41,7 +41,7 @@ def check(
     if existing_name is not None:
         message = (
             "run metadata already exists. "
-            f"Run `tbhbdev alpha agent clean --force {existing_name}`"
+            f"Run `tbhbdev agent clean --force {existing_name}`"
         )
         raise Invalid(message)
     if ref is not None and run.profile is Profile.BUILD:

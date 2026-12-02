@@ -30,9 +30,9 @@ The coordinator traced every git process that the Codex parent starts, with ever
 Launch a run with a local prompt file:
 
 ```sh
-tbhbdev alpha agent launch --host example-linux --repo example-org/example-repo --model example-model --effort high --profile build example brief.md
-tbhbdev alpha agent status example
-tbhbdev alpha agent wait example
+tbhbdev agent launch --host example-linux --repo example-org/example-repo --model example-model --effort high --profile build example brief.md
+tbhbdev agent status example
+tbhbdev agent wait example
 ```
 
 Reviews accept `--ref` and resolve it before launch. `--schema` streams a JSON schema beside the prompt. Claude requires `--reason` and accepts `--claude-profile`. Use a `gemini-*` model for agy, or pass `--allow-non-gemini`. `--account` selects an account configured for the host.
@@ -59,7 +59,7 @@ The build pushes its branch and opens any new pull request from the harness. A b
 
 The commit check compares local branch tips and detached `HEAD` with the refs recorded before the harness started, including refs fetched during preparation. It requires new history to descend from the starting commit, with an exception for the run branch in a `--start-ref` build. On an ancestry failure, it records the count and short commit IDs in the log. If the harness leaves the run branch checked out and other branches contain new commits, the check requires new history on the run branch. When a build requires a commit, run-host verifies that the destination branch on origin contains the recorded commit.
 
-If a build harness fails, run-host keeps its exit status, log, and worktree. Committed work remains available for patch export, including work at the current checkout when the run branch has no new commit. `tbhbdev alpha agent status NAME` shows the last recorded reason next to a nonzero return code when the log contains a reason.
+If a build harness fails, run-host keeps its exit status, log, and worktree. Committed work remains available for patch export, including work at the current checkout when the run branch has no new commit. `tbhbdev agent status NAME` shows the last recorded reason next to a nonzero return code when the log contains a reason.
 
 Each claim writes a random run ID to the local metadata and the remote `<name>.owner` file before extracting inputs. Remote commands read the ID from the first line of stdin and compare it with `<name>.owner`. The ID stays out of SSH arguments and host audit logs. The tmux start passes run-host `--owned`, and run-host checks `<name>.owner` first. The file must be a regular file, never a symlink. Its mode must be 0600 and its owner the running user. Its content must be the ID followed by a newline. An empty ID, a missing file, a directory, a named pipe or any other content refuses the start with exit status 1 and leaves the earlier run's files untouched. Run-host writes its log and return code for a failed start only while it holds `<name>.run.lock`. A refusal before that point leaves every record unchanged. Later commands check that ID before they act. A mismatch or missing owner archives local metadata and reports `not owner`. After a transfer error, the driver retains metadata only when a remote owner check succeeds. The driver sends the raw brief and starts run-host with the configured `--host`. Every tmux call uses `-f /dev/null`, and session creation passes an absolute executable with separate arguments.
 
@@ -68,14 +68,14 @@ Each claim writes a random run ID to the local metadata and the remote `<name>.o
 The host keeps a bare mirror at `$XDG_STATE_HOME/tbhbdev/agent-mirrors/<git host>/<owner>/<repo>.git`. An empty or unset `XDG_STATE_HOME` uses `~/.local/state`. Only host git touches the mirror, under its `agent-mirror.lock`. Before launch, the supervisor makes a separate run clone at `<account clone>/.worktrees/agent-<name>`. That clone has its own `.git` directory. Inspection output from both repositories is untrusted.
 
 ```text
-Don't run git inside a run clone: it is agent-written. Use `tbhbdev alpha agent log|diff NAME`.
+Don't run git inside a run clone: it is agent-written. Use `tbhbdev agent log|diff NAME`.
 ```
 
 For a run with a nonzero return code, `log NAME` shows the last 65536 bytes of its host log. Otherwise, `log NAME` shows the final output or output stream for a full-access run.
 
 When `agent/NAME` exists on origin, `diff NAME` shows changes from the merge base with the default branch to the tip of the pushed branch. For a failed build, an unpublished branch, or an unavailable origin, build inspection reads the run clone. This uses the recorded starting commit and tip when available. Older runs can resolve the starting commit from the first entry in Git's reference log for the run branch and the tip from `HEAD`.
 
-For a finished build, `tbhbdev alpha agent diff NAME --patch > run.mbox` exports the committed changes as a complete `mbox` file without contacting origin. Apply the series with `git am --keep-cr run.mbox`. The export skips uncommitted changes. A build with no new commits produces empty output.
+For a finished build, `tbhbdev agent diff NAME --patch > run.mbox` exports the committed changes as a complete `mbox` file without contacting origin. Apply the series with `git am --keep-cr run.mbox`. The export skips uncommitted changes. A build with no new commits produces empty output.
 
 Local inspection and export use a temporary bare repository that reads objects from the run clone. They read commit IDs as data and skip the run's Git configuration. They refuse symlinks along the clone path and in the Git metadata they read. The reads also fail when Git uses object alternates or a multi-pack index, or when Git can't read the object or ref directories. The symlink scan and read can race with a running harness. Both paths turn off external diff, text conversion, and color. The command caps display output at 65536 bytes and filters terminal controls. Patch export preserves the file bytes. `wait` and `status` use the run's state files. The mirror never prunes, so disk use grows with history until a pruning follow-up.
 

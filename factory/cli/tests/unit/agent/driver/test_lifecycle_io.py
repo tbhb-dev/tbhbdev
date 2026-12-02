@@ -522,7 +522,7 @@ def test_inspection_warning(remote: Remote, capsys: pytest.CaptureFixture[str]) 
     assert command("wait") == 0
     assert (
         "Don't run git inside a run clone: it is agent-written. "
-        "Use `tbhbdev alpha agent log|diff NAME`." in capsys.readouterr().out
+        "Use `tbhbdev agent log|diff NAME`." in capsys.readouterr().out
     )
 
 

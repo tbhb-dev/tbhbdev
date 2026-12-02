@@ -27,14 +27,14 @@ DATA = Path(__file__).parents[3] / "testdata" / "identity"
 
 CREATE = (
     "`gh pr create` is blocked. Write .github/PULL_REQUEST_DRAFT.md from "
-    ".github/PULL_REQUEST_TEMPLATE.md, check it with `tbhbdev alpha pr check`, "
-    "then open the PR with `tbhbdev alpha pr create`."
+    ".github/PULL_REQUEST_TEMPLATE.md, check it with `tbhbdev pr check`, "
+    "then open the PR with `tbhbdev pr create`."
 )
 
 
 MERGE = (
     "`gh pr merge` is blocked. Once the PR is approved, run "
-    "`tbhbdev alpha merge {n}` (add `--dry-run` to preview the commit message first)."
+    "`tbhbdev merge {n}` (add `--dry-run` to preview the commit message first)."
 )
 
 
@@ -330,7 +330,7 @@ PLACEHOLDERS = {
 def test_every_hinted_command_line_parses_with_the_real_cli(command: str) -> None:
     found = run_find(command)
     assert found is not None
-    spans = re.findall(r"`tbhbdev alpha ([^`]+)`", guard.hint(found))
+    spans = re.findall(r"`tbhbdev ([^`]+)`", guard.hint(found))
     assert spans
     for span in spans:
         tokens = re.sub(r"\s*\[[^\]]*\]", "", span).split()
@@ -348,7 +348,7 @@ def test_cli_dispatches_guard_gh_pr(
 ) -> None:
     payload = json.dumps(with_command(CLAUDE_PAYLOAD, "gh pr merge 1"))
     monkeypatch.setattr(sys, "stdin", io.StringIO(payload))
-    assert command.main(["guard-gh-pr"], "tbhbdev alpha") == 0
+    assert command.main(["guard-gh-pr"], "tbhbdev") == 0
     assert "hookSpecificOutput" in json.loads(capsys.readouterr().out)
 
 

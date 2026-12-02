@@ -86,7 +86,7 @@ def check_trailers(
         problems.append("agent PR is missing final trailer paragraph")
     if problems:
         message = "the PR body cannot be merged as is: " + "; ".join(problems)
-        error = message + "; add a valid trailer paragraph with tbhbdev alpha pr edit"
+        error = message + "; add a valid trailer paragraph with tbhbdev pr edit"
         raise SystemExit(error)
 
 

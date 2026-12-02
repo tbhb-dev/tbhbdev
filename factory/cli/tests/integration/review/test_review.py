@@ -33,7 +33,7 @@ FILLED = FRONT + BODY
 
 
 def run_main(*argv: str) -> int:
-    return review.main(list(argv), prog="tbhbdev alpha review")
+    return review.main(list(argv), prog="tbhbdev review")
 
 
 def structure(text: str, number: int = 7) -> list[pr_body.Problem]:
@@ -352,7 +352,7 @@ def test_help_uses_the_program_name(capsys: pytest.CaptureFixture[str]) -> None:
         run_main("--help")
     assert info.value.code == 0
     out = capsys.readouterr().out
-    assert out.startswith("usage: tbhbdev alpha review ")
+    assert out.startswith("usage: tbhbdev review ")
     assert "Draft and check a pull request review in per-worktree git state." in out
     assert re.search(r"(?m)^ +policy +check a worktree's review policy files$", out)
     assert re.search(r"(?m)^ +threads +list pull request review threads$", out)
@@ -567,7 +567,7 @@ def test_number_error_is_explicit(
         run_main("check", number)
     assert info.value.code == 2
     assert capsys.readouterr().err.endswith(
-        "tbhbdev alpha review: error: PR number must be at least 1\n"
+        "tbhbdev review: error: PR number must be at least 1\n"
     )
 
 
