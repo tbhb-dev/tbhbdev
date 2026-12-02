@@ -39,6 +39,18 @@ TRAILER_VALUE_CASES = [
         (f"LLM effort={effort};harness=codex;model=m", None)
         for effort in ("none", "minimal", "low", "medium", "high", "xhigh", "max")
     ],
+    ("tbhbdev command=launch;version=1.2.3", None),
+    (f"tbhbdev class=tool;command=launch;launch={LAUNCH};version=1", None),
+    ("tbhbdev command=launch", "version required"),
+    ("tbhbdev version=1.2.3", "command required"),
+    ("tbhbdev", "need exactly one attribute blob"),
+    (
+        "tbhbdev command=launch;version=1;version=2",
+        "attributes out of order or duplicated",
+    ),
+    ("tbhbdev version=1;command=launch", "attributes out of order or duplicated"),
+    ("tbhbdev command=launch;color=red;version=1", "unknown attribute color"),
+    ("TBHBDEV command=launch;version=1", "must start with literal LLM"),
     ("", "must start with literal LLM"),
     ("harness=codex", "must start with literal LLM"),
     ("llm harness=codex", "must start with literal LLM"),
@@ -189,3 +201,17 @@ def test_check_pair_validates_the_launch_fields() -> None:
     assert commit_grammar.check_pair("started_at=2026-11-14t00:02:41z") is not None
     assert commit_grammar.check_pair("Started_at=x") == "bad attribute 'Started_at=x'"
     assert commit_grammar.check_pair("a_b=x") == "unknown attribute a_b"
+
+
+def test_check_message_accepts_the_tool_line_and_the_mixed_pair() -> None:
+    tool = "Generated-by: tbhbdev command=launch;version=1.2.3"
+    llm = f"Assisted-by: LLM {GOOD}"
+    assert commit_grammar.check_message(f"s\n\n{tool}\n") == []
+    assert commit_grammar.check_message(f"s\n\n{tool}\n{llm}\n") == []
+    assert (
+        commit_grammar.check_message(f"s\n\nGenerated-by: LLM {GOOD}\n{tool}\n") == []
+    )
+    bad = "Generated-by: tbhbdev command=launch"
+    assert commit_grammar.check_message(f"s\n\n{bad}\n{llm}\n") == [
+        f"{bad}: version required"
+    ]
