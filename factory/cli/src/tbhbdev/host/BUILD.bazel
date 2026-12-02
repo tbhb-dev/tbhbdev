@@ -23,6 +23,7 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":repair",
+        "//factory/cli/src/tbhbdev:command",
         "//factory/cli/src/tbhbdev:userconfig",
         "//factory/cli/src/tbhbdev:version",
         "//factory/cli/src/tbhbdev/agent:admission",
@@ -34,7 +35,6 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent/decisions:limits",
         "//factory/cli/src/tbhbdev/agent/decisions:remote_host",
         "//factory/cli/src/tbhbdev/agent/decisions:repo",
-        "//factory/cli/src/tbhbdev/alpha:command",
         "//factory/cli/src/tbhbdev/pinned_tools:pins",
     ],
 )

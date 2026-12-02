@@ -184,8 +184,8 @@ cli_py_test(
 )
 
 cli_py_test(
-    name = "test_alpha",
-    srcs = ["test_alpha.py"],
+    name = "test_tools",
+    srcs = ["test_tools.py"],
     extra_deps = [
         "//factory/cli/src/tbhbdev/agent:session_context",
         "//factory/cli/src/tbhbdev/guard:state",
@@ -193,11 +193,11 @@ cli_py_test(
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev:cli",
+        "//factory/cli/src/tbhbdev:command",
         "//factory/cli/src/tbhbdev/agent:command",
         "//factory/cli/src/tbhbdev/agent:run_stop_hook",
         "//factory/cli/src/tbhbdev/agent:ssh_serve",
         "//factory/cli/src/tbhbdev/agent/run_host:dispatcher",
-        "//factory/cli/src/tbhbdev/alpha:command",
         "//factory/cli/src/tbhbdev/build_launch:brief",
         "//factory/cli/src/tbhbdev/gh_app:command",
         "//factory/cli/src/tbhbdev/guard:agent_model",
@@ -286,6 +286,7 @@ filegroup(
         "//factory/cli/tests/unit:test_adr.py",
         "//factory/cli/tests/unit:test_agy.py",
         "//factory/cli/tests/unit:test_cli.py",
+        "//factory/cli/tests/unit:test_command.py",
         "//factory/cli/tests/unit:test_command_table.py",
         "//factory/cli/tests/unit:test_content_decision_record.py",
         "//factory/cli/tests/unit:test_content_model.py",
@@ -315,7 +316,6 @@ filegroup(
         "//factory/cli/tests/unit/agent/launch:package_files",
         "//factory/cli/tests/unit/agent/launch/decisions:package_files",
         "//factory/cli/tests/unit/agent/run_host:package_files",
-        "//factory/cli/tests/unit/alpha:package_files",
         "//factory/cli/tests/unit/analytics:package_files",
         "//factory/cli/tests/unit/bazel:package_files",
         "//factory/cli/tests/unit/build_launch:package_files",

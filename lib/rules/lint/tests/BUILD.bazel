@@ -810,7 +810,6 @@ genrule(
         tags = PROOF_TAGS,
         tool = "@@//:review_policy_cli",
         tool_args = [
-            "alpha",
             "review",
             "policy",
             "check",

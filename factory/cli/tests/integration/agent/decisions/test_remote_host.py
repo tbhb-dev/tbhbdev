@@ -28,7 +28,7 @@ def test_limits_appends_total_and_recent_counts_and_falls_back_on_older_hosts(
     two_counts = (
         "import sys\n"
         "assert sys.argv[1:] == "
-        "['alpha', 'agent', 'admitted', '--', 'agent', 'ops']\n"
+        "['agent', 'admitted', '--', 'agent', 'ops']\n"
         "print('5 2')\n"
     )
     cases = [

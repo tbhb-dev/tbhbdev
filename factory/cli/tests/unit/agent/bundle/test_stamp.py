@@ -46,16 +46,16 @@ def test_first_call_writes_once_and_distinct_kinds_write_separately(
     monkeypatch.setenv(stamp.DIR_ENV, str(markers))
     monkeypatch.setattr(metadata, "distribution", _installed)
 
-    stamp.record(["alpha", "identity", "trailer", "COMMIT_EDITMSG"])
+    stamp.record(["identity", "trailer", "COMMIT_EDITMSG"])
     first = _expected_line("identity trailer")
     assert log.read_text(encoding="utf-8") == f"{first}\n"
     assert log.stat().st_mode & 0o777 == 0o640
     assert (markers / "identity.trailer").stat().st_mode & 0o777 == 0o600
 
-    stamp.record(["alpha", "identity", "trailer", "OTHER_MSG"])
+    stamp.record(["identity", "trailer", "OTHER_MSG"])
     assert log.read_text(encoding="utf-8") == f"{first}\n"
 
-    stamp.record(["alpha", "pre-push-guard", "origin", "https://example.invalid/repo"])
+    stamp.record(["pre-push-guard", "origin", "https://example.invalid/repo"])
     second = _expected_line("pre-push-guard")
     assert log.read_text(encoding="utf-8").splitlines() == [first, second]
 
@@ -63,14 +63,13 @@ def test_first_call_writes_once_and_distinct_kinds_write_separately(
 @pytest.mark.parametrize(
     ("argv", "expected"),
     [
-        (["alpha", "identity", "trailer", "msg"], "identity trailer"),
-        (["alpha", "identity", "check", "msg"], "identity check"),
-        (["alpha", "pre-push-guard", "origin", "url"], "pre-push-guard"),
-        (["alpha", "run-stop-hook", "claude"], "run-stop-hook"),
-        (["alpha", "pr", "create", "draft.md"], "pr create"),
-        (["alpha", "pr", "--help"], "pr"),
+        (["identity", "trailer", "msg"], "identity trailer"),
+        (["identity", "check", "msg"], "identity check"),
+        (["pre-push-guard", "origin", "url"], "pre-push-guard"),
+        (["run-stop-hook", "claude"], "run-stop-hook"),
+        (["pr", "create", "draft.md"], "pr create"),
+        (["pr", "--help"], "pr"),
         (["secret", "read"], "secret"),
-        (["alpha"], "alpha"),
     ],
 )
 def test_kind_is_derived_from_command_words(
@@ -89,7 +88,7 @@ def test_kind_is_derived_from_command_words(
     assert log.read_text(encoding="utf-8") == f"{_expected_line(expected)}\n"
 
 
-@pytest.mark.parametrize("argv", [[], ["--version"], ["--help"], ["alpha", "../bad"]])
+@pytest.mark.parametrize("argv", [[], ["--version"], ["--help"], ["../bad"]])
 def test_missing_or_unsafe_command_word_writes_nothing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, argv: list[str]
 ) -> None:
@@ -125,7 +124,7 @@ def test_unset_or_empty_variables_write_nothing(
     if dir_value is not None:
         monkeypatch.setenv(stamp.DIR_ENV, str(markers) if dir_value else "")
 
-    stamp.record(["alpha", "identity", "trailer"])
+    stamp.record(["identity", "trailer"])
 
     assert not log.exists()
     assert not markers.exists()
@@ -153,7 +152,7 @@ def test_uses_build_stamp_when_package_is_not_installed(
     monkeypatch.setattr(metadata, "distribution", missing)
     monkeypatch.setattr(version, "build_module", lambda: build_module)
 
-    stamp.record(["alpha", "run-stop-hook", "codex"])
+    stamp.record(["run-stop-hook", "codex"])
 
     assert (
         log.read_text(encoding="utf-8")
@@ -170,7 +169,7 @@ def test_unwritable_log_path_raises_nothing(
     monkeypatch.setenv(stamp.DIR_ENV, str(tmp_path / "stamps"))
     monkeypatch.setattr(metadata, "distribution", _installed)
 
-    stamp.record(["alpha", "identity", "trailer"])
+    stamp.record(["identity", "trailer"])
 
 
 def test_unwritable_marker_directory_raises_nothing(
@@ -182,6 +181,6 @@ def test_unwritable_marker_directory_raises_nothing(
     monkeypatch.setenv(stamp.LOG_ENV, str(log))
     monkeypatch.setenv(stamp.DIR_ENV, str(blocked))
 
-    stamp.record(["alpha", "identity", "trailer"])
+    stamp.record(["identity", "trailer"])
 
     assert not log.exists()

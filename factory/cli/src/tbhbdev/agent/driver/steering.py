@@ -17,7 +17,7 @@ def send(settings: Settings, run: Run, text: str) -> int:
     name = run.name
     check_send(name, run.request.harness, text)
     script = remote_shell.owned(name) + (
-        f"exec {remote_host.program(run.host)} alpha agent send-host {name}\n"
+        f"exec {remote_host.program(run.host)} agent send-host {name}\n"
     )
     error = transport.shell(
         settings, run.host, script, transport.Stdin(run.owner, text.encode())

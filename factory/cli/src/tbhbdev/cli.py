@@ -10,7 +10,7 @@ import os
 import sys
 lazy from collections.abc import Mapping, MutableMapping, Sequence
 
-from tbhbdev.alpha import command as alpha_command
+from tbhbdev import command as command_registry
 from tbhbdev.command_table import Command, CommandTable
 lazy from tbhbdev import (
     adr,
@@ -40,7 +40,6 @@ TOOLS: MutableMapping[str, Tool] = CommandTable(
         "admin": lambda: admin_command.main,
         "adr": lambda: adr.main,
         "agy": lambda: agy.main,
-        "alpha": lambda: alpha_command.main,
         "analytics": lambda: analytics_command.main,
         "bazel": lambda: bazel_command.main,
         "bazel-wrapper": lambda: bazel_wrapper.main,
@@ -53,15 +52,9 @@ TOOLS: MutableMapping[str, Tool] = CommandTable(
         "tool-call": lambda: tool_calls.main,
     }
 )
-# Every alpha command is also a tool; `issue` is the one name at both levels, and
-# its module serves both spellings.
-TOOLS.update(
-    {
-        name: command
-        for name, command in alpha_command.COMMANDS.items()
-        if name != "issue"
-    }
-)
+# Every registered command is a tool; `issue` is registered above so its module
+# adds `import` to the `close` subcommands.
+TOOLS.update(command_registry.COMMANDS)
 
 
 def usage(tools: Mapping[str, Tool]) -> str:

@@ -371,7 +371,6 @@ tree_check_test(
     srcs = [":review_policy_files"],
     tool = ":review_policy_cli",
     tool_args = [
-        "alpha",
         "review",
         "policy",
         "check",

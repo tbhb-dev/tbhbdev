@@ -265,7 +265,7 @@ def test_driver_sync_execs_the_same_argv_once(
     capsys: pytest.CaptureFixture[str],
     installed: str,
 ) -> None:
-    argv = ["/example/bin/tbhbdev", "alpha", "agent", "exec", "sample", "brief.md"]
+    argv = ["/example/bin/tbhbdev", "agent", "exec", "sample", "brief.md"]
     original = f"version mismatch: driver {OLD_LINE!r}; host {installed!r}"
     run = Mock(side_effect=[ORIGIN, subprocess.CompletedProcess(INSTALL, 0, SUMMARY)])
     shell = Mock(return_value=SUMMARY)
@@ -338,7 +338,7 @@ def test_empty_brief_is_refused_after_driver_restart(
 def test_module_restart_uses_switched_entry_point(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    args = ["alpha", "agent", "exec"]
+    args = ["agent", "exec"]
     monkeypatch.setattr(sys, "argv", ["/example/tbhbdev/__main__.py", *args])
     restart = Mock(side_effect=FileNotFoundError("Python missing"))
     monkeypatch.setattr(os, "execv", restart)
