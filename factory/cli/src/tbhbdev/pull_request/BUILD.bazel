@@ -120,6 +120,7 @@ cli_py_library(
         ":publish",
         ":ready",
         ":rebase",
+        ":reopen",
         ":repository",
         ":rerun",
         ":retitle",
@@ -312,6 +313,17 @@ cli_py_library(
     deps = [
         ":github",
         ":metadata",
+        ":tools",
+    ],
+)
+
+cli_py_library(
+    name = "reopen",
+    srcs = ["reopen.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":github",
         ":tools",
     ],
 )
