@@ -11,6 +11,7 @@ go_library(
     name = "session",
     srcs = [
         "account.go",
+        "logging.go",
         "process.go",
         "runner.go",
         "settings.go",
