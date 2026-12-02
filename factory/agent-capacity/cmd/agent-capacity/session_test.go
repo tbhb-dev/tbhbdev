@@ -421,7 +421,6 @@ func TestRunnerLogsFinish(t *testing.T) {
 	dir := t.TempDir()
 	alias := filepath.Join(dir, "root", "claude-sample")
 	require.NoError(t, os.MkdirAll(filepath.Join(alias, "work"), 0o700))
-	require.NoError(t, os.Chmod(alias, 0o700))
 
 	// An allow list that doesn't name the alias ends the session on purpose.
 	allowList := filepath.Join(dir, "aliases")
@@ -446,7 +445,6 @@ func TestRunnerLogsFailureReason(t *testing.T) {
 	dir := t.TempDir()
 	alias := filepath.Join(dir, "root", "claude-sample")
 	require.NoError(t, os.MkdirAll(filepath.Join(alias, "work"), 0o700))
-	require.NoError(t, os.Chmod(alias, 0o700))
 
 	// A missing allow list is an approval read that failed, which is a failure of the session.
 	code, records := runLogged(t, []string{

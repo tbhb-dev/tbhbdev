@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -1091,7 +1092,9 @@ func TestChildEnvironmentOmitsAPIKeys(t *testing.T) {
 func checkRunnerExit(t *testing.T, fixtureValue fixture, want int) {
 	t.Helper()
 
-	got := (Runner{Options: fixtureValue.options, Clock: fixtureValue.clock}).Run(context.Background())
+	ctx := WithLogger(context.Background(), slog.New(slog.DiscardHandler))
+
+	got := (Runner{Options: fixtureValue.options, Clock: fixtureValue.clock}).Run(ctx)
 	if got != want {
 		t.Fatalf("exit = %d, want %d", got, want)
 	}
