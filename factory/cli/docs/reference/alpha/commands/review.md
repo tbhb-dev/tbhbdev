@@ -35,7 +35,7 @@ With `--json`, exit 2 still prints one object, `{"ok": false, "error": KIND, "me
 
 The run host calls `agent/review_post.py` before finishing a review run whose harness stopped with exit status 0. The host skips posting if the run name already has a `review` record.
 
-The host selects a draft for one pull request under `.git/tbhb-alpha/`. It checks the body with the packaged `CUE` schema using the pinned executable from `tbhbdev cue install`. Prose linting runs in the local review commands. The host requires `commit_id` or `head_sha` to match the pinned commit, and a schema 2 draft must also name the run's repository.
+The host selects a draft for one pull request under `.git/tbhb-alpha/`. It checks the body with the packaged `CUE` schema using the `cue` version pinned in `mise.toml`. Prose linting runs in the local review commands. The host requires `commit_id` or `head_sha` to match the pinned commit, and a schema 2 draft must also name the run's repository.
 
 The host posts `APPROVE`, `REQUEST_CHANGES`, or `COMMENT` against the pinned commit. Before an approval it reads the pull request head once and refuses if the head differs. P0 and P1 findings require `REQUEST_CHANGES`. For headless runs without an output schema, the host reads the final verdict line separately. Any 2xx response counts as posted.
 
