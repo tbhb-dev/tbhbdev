@@ -12,6 +12,7 @@ import (
 
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/store"
 )
@@ -64,8 +65,9 @@ type pullRequest struct {
 	Head struct {
 		SHA string `json:"sha"`
 	} `json:"head"`
-	Body      string `json:"body"`
-	NodeID    string `json:"node_id"`
+	Body           string `json:"body"`
+	NodeID         string `json:"node_id"`
+	MergeCommitSHA string `json:"merge_commit_sha"`
 	UpdatedAt string `json:"updated_at"`
 	MergedAt  string `json:"merged_at"`
 	ClosedAt  string `json:"closed_at"`
@@ -221,4 +223,16 @@ func (r *Recorder) measureHeadTime(
 		"head_sha", cleanText(sha, logTextLimit), "stage", stage, "seconds", seconds)
 
 	return nil
+}
+
+// recordMergeSpan records the trace of one merge, with the merge commit hash
+// the law-effect report reads. It runs once per merge, after the claim.
+func (r *Recorder) recordMergeSpan(ctx context.Context, closed ClosedPR) {
+	_, span := r.tracer.Start(ctx, "github.pull_request.merge",
+		trace.WithTimestamp(closed.MergedAt),
+		trace.WithAttributes(
+			attribute.String("repository", closed.Repository),
+			attribute.String("github.pull_request.merge_commit", closed.MergeCommitSHA),
+		))
+	span.End(trace.WithTimestamp(closed.MergedAt))
 }

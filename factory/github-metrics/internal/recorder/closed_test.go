@@ -11,9 +11,14 @@ import (
 	"testing"
 	"time"
 
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 
 	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/recorder"
 	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/store"
@@ -601,4 +606,84 @@ func TestClosedClaimTiedToQueueEntry(t *testing.T) {
 			t.Fatalf("merges = %d, want %d", merges, wins)
 		}
 	})
+}
+
+const mergeSHA = "6dcb09b5b57875f334f61aebed695e2e4193db5e"
+
+// TestMergeTraceHash is not parallel: it swaps the global tracer provider.
+func TestMergeTraceHash(t *testing.T) {
+	spans := tracetest.NewInMemoryExporter()
+	previous := otel.GetTracerProvider()
+
+	otel.SetTracerProvider(sdktrace.NewTracerProvider(sdktrace.WithSyncer(spans)))
+	t.Cleanup(func() { otel.SetTracerProvider(previous) })
+
+	consumer, _ := newRecorder(t)
+
+	merged := closedPR(func(pr *recorder.ClosedPR) { pr.MergeCommitSHA = mergeSHA })
+
+	for range 2 {
+		_, err := consumer.RecordClosed(t.Context(), merged)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	closed := closedPR(func(pr *recorder.ClosedPR) {
+		pr.NodeID, pr.Merged, pr.MergedAt, pr.EndedState = "PR_2", false, time.Time{}, "closed"
+	})
+
+	_, err := consumer.RecordClosed(t.Context(), closed)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got := spans.GetSpans()
+	if len(got) != 1 || got[0].Name != "github.pull_request.merge" ||
+		!got[0].EndTime.Equal(merged.MergedAt) {
+		t.Fatalf("spans = %v; want one merge span ended at the merge time", got)
+	}
+
+	want := map[string]string{
+		"repository":                       repositoryName,
+		"github.pull_request.merge_commit": mergeSHA,
+	}
+
+	for _, attr := range got[0].Attributes {
+		if value, ok := want[string(attr.Key)]; ok && value == attr.Value.AsString() {
+			delete(want, string(attr.Key))
+		}
+	}
+
+	if len(want) != 0 {
+		t.Fatalf("span attributes %v lack %v", got[0].Attributes, want)
+	}
+}
+
+// TestMergeTraceFromWebhook is not parallel: it swaps the global tracer provider.
+func TestMergeTraceFromWebhook(t *testing.T) {
+	spans := tracetest.NewInMemoryExporter()
+	previous := otel.GetTracerProvider()
+
+	otel.SetTracerProvider(sdktrace.NewTracerProvider(sdktrace.WithSyncer(spans)))
+	t.Cleanup(func() { otel.SetTracerProvider(previous) })
+
+	consumer, _ := newRecorder(t)
+	end := clockNow().Add(-time.Hour).Format(time.RFC3339)
+	body := `{"action":"closed","repository":{"full_name":"` + repositoryName + `"},` +
+		`"pull_request":{"node_id":"PR_1","merged":true,"merge_commit_sha":"` + mergeSHA + `",` +
+		`"created_at":"` + clockNow().Add(-2*time.Hour).Format(time.RFC3339) + `",` +
+		`"merged_at":"` + end + `","closed_at":"` + end + `"}}`
+
+	err := consumer.Record(t.Context(), "pull_request", []byte(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got := spans.GetSpans()
+	if len(got) != 1 || !slices.ContainsFunc(got[0].Attributes, func(attr attribute.KeyValue) bool {
+		return attr.Value.AsString() == mergeSHA
+	}) {
+		t.Fatalf("spans = %v; want one span with the merge commit hash", got)
+	}
 }
