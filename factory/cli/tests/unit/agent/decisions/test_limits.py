@@ -7,13 +7,7 @@ import pytest
 from tbhbdev.agent.decisions import limits
 from tbhbdev.agent.model import Host, Os
 
-LINUX = Host(  # noqa: S604 -- a config key, not a subprocess flag
-    name="example-linux",
-    os=Os.LINUX,
-    shell="bash",
-    account="agent",
-    accounts=("agent", "ops"),
-)
+LINUX = Host("example-linux", Os.LINUX, "bash", "agent", ("agent", "ops"))
 FINE = limits.Reading(1.0, 8, 1000, 500, 100, 10, None)
 
 
