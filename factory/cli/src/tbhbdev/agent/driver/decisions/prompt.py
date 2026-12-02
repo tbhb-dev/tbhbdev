@@ -27,6 +27,10 @@ ISSUE_BLOCK = re.compile(r"```issue\b.*?```", re.DOTALL)
 
 # A `### <slug>` header opens a quoted issue that runs to the next header of the
 # same or a higher level, or to the end of the brief.
+# Accepted security debt: this rule is narrower than the check it feeds. Any
+# update phrase inside such a block passes the brief check, even a real update
+# instruction, because the block is dropped before the check reads it. Undo:
+# revert the commit that added this rule (12d5659e).
 ISSUE_SECTION = re.compile(
     r"^### [a-z0-9][a-z0-9._-]*[ \t]*$.*?(?=^#{1,3} |\Z)", re.DOTALL | re.MULTILINE
 )
