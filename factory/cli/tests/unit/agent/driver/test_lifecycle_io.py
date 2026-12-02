@@ -16,14 +16,13 @@ from driver_scenarios import (
     ticking,
 )
 
-from tbhbdev.agent import model
+from tbhbdev.agent import model, transport
 from tbhbdev.agent.decisions import remote_run
 from tbhbdev.agent.driver import (
     lifecycle,
     metadata,
 )
 from tbhbdev.agent.driver.decisions import output
-from tbhbdev.alpha.agent import transport
 
 if TYPE_CHECKING:
     from agent_driver_example import Remote

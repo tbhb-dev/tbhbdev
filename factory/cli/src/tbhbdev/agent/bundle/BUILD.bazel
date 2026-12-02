@@ -46,12 +46,12 @@ cli_py_library(
         ":arguments",
         "//factory/cli/src/tbhbdev:__init__",
         "//factory/cli/src/tbhbdev:version",
+        "//factory/cli/src/tbhbdev/agent:cli_bundle",
         "//factory/cli/src/tbhbdev/agent:model",
         "//factory/cli/src/tbhbdev/agent/decisions:runfiles_names",
         "//factory/cli/src/tbhbdev/agent/run_host:bazel_cache",
         "//factory/cli/src/tbhbdev/agent/run_host:dispatcher",
         "//factory/cli/src/tbhbdev/agent/run_host:intake",
-        "//factory/cli/src/tbhbdev/alpha/agent:cli_bundle",
     ],
 )
 

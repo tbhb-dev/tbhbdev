@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from tbhbdev import version
-from tbhbdev.alpha.agent import transport
+from tbhbdev.agent import transport
 
 if TYPE_CHECKING:
     from pathlib import Path

@@ -2,7 +2,6 @@
 # Copyright Tony Burns
 
 load("@tbhb_rules//repo:defs.bzl", "repo_files")
-load("//factory/cli/tests:pytest.bzl", "cli_py_test")
 
 # gazelle:resolve py agent_example //factory/cli/tests:agent_example
 # gazelle:resolve py agent_host_example //factory/cli/tests:agent_host_example
@@ -17,28 +16,6 @@ repo_files(
 filegroup(
     name = "package_files",
     testonly = False,
-    srcs = glob(["*.py"]),
+    srcs = [],
     visibility = ["//factory/cli/tests:__pkg__"],
-)
-
-cli_py_test(
-    name = "test_cli_bundle",
-    srcs = ["test_cli_bundle.py"],
-    imports = ["../../.."],
-    deps = [
-        "//factory/cli/src/tbhbdev/alpha/agent:cli_bundle",
-        "//factory/cli/tests:conftest",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_render",
-    srcs = ["test_render.py"],
-    imports = ["../../.."],
-    deps = [
-        "//factory/cli/src/tbhbdev/agent:model",
-        "//factory/cli/src/tbhbdev/alpha/agent:render",
-        "//factory/cli/tests:conftest",
-    ],
 )

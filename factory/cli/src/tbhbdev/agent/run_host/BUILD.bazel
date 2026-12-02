@@ -279,8 +279,8 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent:model",
         "//factory/cli/src/tbhbdev/agent:process_group",
         "//factory/cli/src/tbhbdev/agent:push",
-        "//factory/cli/src/tbhbdev/alpha/agent:render",
-        "//factory/cli/src/tbhbdev/alpha/agent:shims",
+        "//factory/cli/src/tbhbdev/agent:render",
+        "//factory/cli/src/tbhbdev/agent:shims",
     ],
 )
 

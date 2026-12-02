@@ -18,11 +18,11 @@ from agent_host_example import commit, git
 
 from tbhbdev import version
 from tbhbdev.agent import settings as agent_settings
+from tbhbdev.agent import transport
 from tbhbdev.agent.decisions import remote_shell
 from tbhbdev.agent.driver import metadata, startup, version_heal
 from tbhbdev.agent.driver.inputs import checked_prompt
 from tbhbdev.agent.model import Invalid
-from tbhbdev.alpha.agent import transport
 from tbhbdev.install import cli_build, version_check
 
 CONFIG = settings()
