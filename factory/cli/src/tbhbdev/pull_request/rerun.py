@@ -2,6 +2,7 @@
 # Copyright Tony Burns
 """Rerun failed or stuck workflow jobs for the current pull request head."""
 
+import argparse
 import datetime as dt
 import sys
 import time
@@ -194,3 +195,20 @@ def rerun(number: int) -> int:
         )[0]
         code = code or result
     return code
+
+
+def rerun_run(run_id: int) -> int:
+    """Rerun only the failed jobs of run N, then say which run was started."""
+    code = pr_github.invoke_gh([GH, "run", "rerun", str(run_id), "--failed"], "")[0]
+    if code == 0:
+        print(f"started a rerun of the failed jobs of run {run_id}")
+    return code
+
+
+def main(argv: list[str], prog: str) -> int:
+    """Run `rerun RUN_ID --failed`."""
+    parser = argparse.ArgumentParser(prog=prog, description="Rerun a workflow run.")
+    again = parser.add_subparsers(dest="command", required=True).add_parser("rerun")
+    again.add_argument("run_id", type=int)
+    again.add_argument("--failed", action="store_true", required=True)
+    return rerun_run(parser.parse_args(argv).run_id)
