@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+id: no-init-code
+valid:
+  - |
+      """A package docstring."""
+  - |
+      # A comment.
+
+      """A package docstring."""
+invalid:
+  - import os
+  - from . import sibling
+  - __all__ = ["sibling"]
+  - |
+      """A package docstring."""
+
+      from . import sibling
+  - |
+      def helper():
+          pass
