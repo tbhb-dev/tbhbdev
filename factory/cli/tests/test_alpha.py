@@ -49,6 +49,44 @@ def test_alpha_is_a_tool() -> None:
     assert cli.TOOLS["alpha"] is alpha.main
 
 
+def test_every_alpha_command_is_a_tool() -> None:
+    for name, command in alpha.COMMANDS.items():
+        if name != "issue":
+            assert cli.TOOLS[name] is command
+
+
+@pytest.mark.parametrize("name", ["pr", "issue"])
+def test_help_matches_under_both_spellings(
+    name: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    outputs = []
+    for words in ([name], ["alpha", name]):
+        with pytest.raises(SystemExit):
+            cli.main([*words, "--help"])
+        out = capsys.readouterr().out.replace("tbhbdev alpha ", "tbhbdev ")
+        outputs.append(" ".join(out.split()))
+    assert outputs[0] == outputs[1]
+
+
+def test_issue_keeps_import_and_gains_the_alpha_subcommands(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    source = tmp_path / "issues.md"
+    source.write_text("### a\ntype: Chore\ncriteria:\n- It works\n", encoding="utf-8")
+    run = Mock(return_value=8)
+    monkeypatch.setattr(close, "main", run)
+    close_args = ["close", "3", "--reason", "completed"]
+    prefixes: list[list[str]] = [[], ["alpha"]]
+    for prefix in prefixes:
+        assert cli.main([*prefix, "issue", "import", str(source), "--check"]) == 0
+        assert capsys.readouterr().out == "Checked 1 issue blocks.\n"
+        assert cli.main([*prefix, "issue", *close_args]) == 8
+    run.assert_called_with(["issue", *close_args], prog="tbhbdev alpha issue")
+    assert run.call_count == 2
+
+
 def test_usage_says_the_commands_are_interim() -> None:
     assert "interim: they may change or go away without notice" in USAGE
     for name in (

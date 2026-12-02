@@ -2,7 +2,7 @@
 # Copyright Tony Burns
 
 # ruff: noqa: INP001
-"""Run the pinned `tbhbdev alpha review policy check` and report its verdict.
+"""Run the pinned `tbhbdev review policy check` and report its verdict.
 
 Usage: check_review_policy.py TBHBDEV_SRC PATH
 

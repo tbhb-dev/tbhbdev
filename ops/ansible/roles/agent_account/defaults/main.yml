@@ -35,5 +35,5 @@ agent_account_chezmoi_sha256:
   amd64: 6e5827598cbfc02d132b04f95b5ea10efb5b79230e2a4a0e52df4af144a8ee9f
   arm64: c9e6a6e71eb5291018e161a8426d7c313cd2e8553c2ca4029511fec2a33bc28c
 agent_account_chezmoi_arch: "{{ 'amd64' if ansible_facts.architecture == 'x86_64' else 'arm64' }}"
-# Minutes between periodic `tbhbdev alpha agent sweep` runs.
+# Minutes between periodic `tbhbdev agent sweep` runs.
 agent_account_sweep_interval_minutes: 15

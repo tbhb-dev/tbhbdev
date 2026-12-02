@@ -35,5 +35,5 @@ _.path = [".bazel_env/bin"]
 bazelisk = "1.30.0"
 # Fallback for the gitleaks git hooks when .bazel_env/bin/gitleaks is absent.
 gitleaks = "8.30.1"
-# Runs the git hooks that `tbhbdev alpha install` installs.
+# Runs the git hooks that `tbhbdev install` installs.
 prek = "0.5.10"
