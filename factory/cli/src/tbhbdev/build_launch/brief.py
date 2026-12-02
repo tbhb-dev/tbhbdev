@@ -100,6 +100,7 @@ FIXED_BY_SECTION = {
 }
 BUILD_HEADING = "## Build"
 FIX_HEADING = "## Fix"
+STRUCTURE_DOC = "factory/cli/docs/design/structure.md"
 EXPECTED_SIZE = "Expected size (code lines)"
 FAILING_LINE = "Failing file and line"
 
@@ -138,6 +139,7 @@ def render(  # noqa: PLR0913 -- Explicit template fields and worktree options.
                 BUILD_HEADING,
                 f"{EXPECTED_SIZE}: {expected_size}".rstrip(),
                 "Above 400 code lines, split the work into stacked PRs.",
+                f"Structure rules for the command-line tool: {STRUCTURE_DOC}",
             )
         )
     return "\n\n".join(
