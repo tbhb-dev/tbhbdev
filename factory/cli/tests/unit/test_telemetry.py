@@ -554,7 +554,7 @@ def test_launch_span_contains_only_allowed_data(
     assert capsys.readouterr().err.startswith(diagnostic("user", "user"))
     assert len(spans) == 1
     span = spans[0]
-    assert span.name == "tbhbdev alpha agent exec"
+    assert span.name == "tbhbdev agent exec"
     assert span.end_time is not None
     assert span.start_time is not None
     assert span.end_time > span.start_time

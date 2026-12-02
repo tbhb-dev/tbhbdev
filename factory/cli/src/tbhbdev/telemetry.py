@@ -185,7 +185,7 @@ def command(main: Callable[[], int]) -> int:
 
         def resolved() -> int:
             with suppress(Exception):
-                for key in ("alpha", "agent", "exec"):
+                for key in ("agent", "exec"):
                     tbhb_telemetry.resolve(key)
                 tbhb_telemetry.materialize()
             return launch()
