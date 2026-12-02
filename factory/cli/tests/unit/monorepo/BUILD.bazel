@@ -17,7 +17,7 @@ cli_py_test(
     srcs = ["test_worktree_sweep.py"],
     imports = ["../.."],
     deps = [
-        "//factory/cli/src/tbhbdev:cli",
+        "//factory/cli/src/tbhbdev:command",
         "//factory/cli/src/tbhbdev/monorepo:worktree_sweep",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",

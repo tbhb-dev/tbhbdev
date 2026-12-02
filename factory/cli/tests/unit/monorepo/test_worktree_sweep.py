@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from tbhbdev import cli
+from tbhbdev import command
 from tbhbdev.monorepo import worktree_sweep
 
 if TYPE_CHECKING:
@@ -54,7 +54,7 @@ def test_sweep(
             stdout.write(b"removed tree\n" if removed else b"")
 
     monkeypatch.setattr(worktree_sweep.subprocess, "run", run)
-    assert cli.main(["worktree-sweep"]) == 0
+    assert command.COMMANDS["worktree-sweep"]([], "tbhbdev") == 0
     expected = "removed tree\n" if removed else ""
     assert capsys.readouterr() == (expected, "")
     assert (directory / "classify.log").read_text() == "classified\n"
@@ -78,7 +78,7 @@ def test_missing_classifier_still_runs_apply(
             raise FileNotFoundError(2, message, argv[0])
 
     monkeypatch.setattr(worktree_sweep.subprocess, "run", run)
-    assert cli.main(["worktree-sweep"]) == 0
+    assert command.COMMANDS["worktree-sweep"]([], "tbhbdev") == 0
     classifier, apply = calls
     assert apply[1] == classifier[1] / "plan.tsv"
     assert classifier[0].is_relative_to(isolated_home)
@@ -90,4 +90,4 @@ def test_missing_classifier_still_runs_apply(
 def test_unconfigured_sweep_skips_work(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("TBHB_WORKTREE_CLASSIFY", raising=False)
     monkeypatch.delenv("TBHB_WORKTREE_APPLY", raising=False)
-    assert cli.main(["worktree-sweep"]) == 0
+    assert command.COMMANDS["worktree-sweep"]([], "tbhbdev") == 0
