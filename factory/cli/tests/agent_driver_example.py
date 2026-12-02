@@ -101,7 +101,11 @@ elif name == "tmux":
         sys.exit(0)
     run = root / "state/tbhbdev/agent-runs"
     if verb == "new-session":
-        assert args[8:] == [str(root / "home/.local/bin/tbhbdev"),
+        # The launch span's `traceparent` rides last when the SDK is enabled.
+        start = args[8:]
+        if "--traceparent" in start:
+            start = start[: start.index("--traceparent")]
+        assert start == [str(root / "home/.local/bin/tbhbdev"),
                             "alpha", "agent", "run-host", "sample",
                             "--host", os.environ["EXAMPLE_SSH_HOST"], "--owned"] + (
                                 ["--steer"] if control.get("steer") else []

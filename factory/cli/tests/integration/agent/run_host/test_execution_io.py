@@ -589,7 +589,7 @@ def test_finish_orders_cleanup_auth_agent_index_and_atomic_rc(
         assert line["worktree"] == prepared.paths.worktree
         assert line["state"] == "ended"
         assert line["exit_code"] == code
-        assert line["trace_id"] is None
+        assert line["trace_id"] == str(run.traceparent).split("-")[1]
         assert line["v"] == 2
     else:
         assert not run.files.path("launched").exists()
