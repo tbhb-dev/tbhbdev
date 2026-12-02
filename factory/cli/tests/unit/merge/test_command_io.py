@@ -47,6 +47,9 @@ from tbhbdev.merge.github import QUEUE_QUERY, VIEW_FIELDS
 
 SRC = Path(command.__file__).parents[2]
 
+httpx2 = command.httpx2
+open_client = command.github_client
+
 HARNESS_ENV = {"CLAUDE_CODE_SESSION_ID": "raw-session"}
 
 
@@ -800,3 +803,74 @@ def test_a_failed_token_mint_is_recorded_and_merges_nothing(
         "intent",
         "failed: 0 token mint ValueError",
     ]
+
+
+def test_a_failed_result_row_only_warns(
+    bypass: Bypass,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    written = command.write.bypass_row
+
+    def intent_only(row: dict[str, object]) -> None:
+        if row["result"] != "intent":
+            message = "disk full"
+            raise OSError(message)
+        written(row)
+
+    monkeypatch.setattr(command.write, "bypass_row", intent_only)
+    assert run_main("12", "--bypass", "--expect-head", APPROVED_HEAD) == 0
+    captured = capsys.readouterr()
+    assert "warning: the audit result was not written: disk full" in captured.err
+    assert "PR #12 merged around the queue" in captured.out
+    assert [row["result"] for row in rows("bypass-merges.jsonl")] == ["intent"]
+    assert len(bypass.merges) == 1
+
+
+def merge_client(
+    monkeypatch: pytest.MonkeyPatch, handler: httpx2.MockTransport
+) -> None:
+    def client(token: str) -> httpx2.Client:
+        return open_client(token, transport=handler)
+
+    monkeypatch.setattr(command, "github_client", client)
+
+
+@pytest.mark.parametrize(
+    ("answer", "expected"),
+    [
+        (httpx2.Response(200, json={"message": "merged"}), (200, "merged")),
+        (
+            httpx2.Response(405, json={"message": "Head was modified"}),
+            (405, "Head was modified"),
+        ),
+    ],
+)
+def test_put_merge_returns_the_status_and_github_message(
+    monkeypatch: pytest.MonkeyPatch,
+    answer: httpx2.Response,
+    expected: tuple[int, str],
+) -> None:
+    seen: list[httpx2.Request] = []
+
+    def handle(request: httpx2.Request) -> httpx2.Response:
+        seen.append(request)
+        return answer
+
+    merge_client(monkeypatch, httpx2.MockTransport(handle))
+    assert command.put_merge("tok", BYPASS_REPO, 12, {"sha": "s"}) == expected
+    (request,) = seen
+    assert request.method == "PUT"
+    assert request.url.path == f"/repos/{BYPASS_REPO}/pulls/12/merge"
+    assert request.headers["Authorization"] == "Bearer tok"
+
+
+def test_put_merge_reports_a_transport_error_as_status_zero(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def refuse(request: httpx2.Request) -> httpx2.Response:
+        message = "no route"
+        raise httpx2.ConnectError(message, request=request)
+
+    merge_client(monkeypatch, httpx2.MockTransport(refuse))
+    assert command.put_merge("tok", BYPASS_REPO, 12, {}) == (0, "ConnectError")
