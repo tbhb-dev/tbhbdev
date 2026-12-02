@@ -20,7 +20,7 @@ None.
 
 ## Decided
 
-### D14. Does the server connect through PgBouncer?
+### D14: does the server connect through PgBouncer?
 
 - **Decided:** 2026-11-24, by ops. Amended 2026-11-29, when tbhb moved Temporal onto the shared Postgres instance.
 - **Rule:** no. Temporal connects straight to the Postgres port of the shared instance and skips its PgBouncer, so this design has no PgBouncer exporter. The pool maximums of Temporal count against the connection limit of the shared instance.
@@ -43,7 +43,7 @@ None.
 - **Undo:** two-way door, inside the upgrade rules of D5.
 - **Record:** the pull request that amends this decision.
 
-### D11. How do operators observe Temporal?
+### D11: how do operators observe Temporal?
 
 - **Decided:** 2026-11-24, by ops. Amended 2026-11-29.
 - **Rule:** an Alloy container in the project, with no scrape port outside it.
@@ -64,7 +64,7 @@ None.
 - **Undo:** two-way door. Revoke the token's grant and drop the vault.
 - **Record:** the pull request that adds this decision.
 
-### D9. Where does the Temporal database live?
+### D9: where does the Temporal database live?
 
 - **Decided:** 2026-11-24, by ops. Reversed 2026-11-29 by tbhb: the first decision chose a dedicated Postgres instance.
 - **Rule:** the shared Postgres instance on the data host hosts the databases `temporal` and `temporal_visibility`, each with its own role. This design has no Postgres container and no Temporal logical volume. The deployment-specifics document states sizes and paths.
@@ -87,7 +87,7 @@ None.
 - **Undo:** two-way door. Change the retention, or delete a namespace.
 - **Record:** the pull request that adds this decision.
 
-### D6. How does the Web UI serve the operator?
+### D6. How does the web UI serve the operator?
 
 - **Decided:** 2026-11-24, by ops.
 - **Rule:** the UI answers at `<ui-domain>` and at the tailnet label `<ui-service-name>`. Both go through an nginx HTTPS proxy in the project and the UI Tailscale Service, the same pattern as Grafana. The DNS record goes through the usual DNS path. Write actions stay off, and the UI connects to the frontend with its own client certificate.
@@ -126,7 +126,7 @@ None.
 - **Undo:** two-way door. Adding an `authorizer` later changes server configuration only, and clients keep their certificates.
 - **Record:** the pull request that adds this decision.
 
-### D1. May ops add a tailnet tag, two Tailscale Services, and their grants for Temporal?
+### D1. May ops add a tailnet tag, two Tailscale services, and their grants for Temporal?
 
 - **Decided:** 2026-11-24, by the operator, through the coordination pane.
 - **Rule:** yes, as recommended. The tailnet policy on main already defines the frontend service on TCP 7233 and the UI service on TCP 443, with grants and tests for the operator and the operator's devices. This adds one new tag for the Temporal sidecar, approved as the host of both services, and grants with policy tests: the host of the event gateway and the agent hosts connect to the frontend, and the data host connects to the object store for backups.
