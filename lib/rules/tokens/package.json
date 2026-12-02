@@ -6,7 +6,7 @@
   "dependencies": {
     "@radix-ui/colors": "3.0.0",
     "@terrazzo/parser": "2.10.0",
-    "@terrazzo/plugin-css": "2.10.0",
+    "@terrazzo/plugin-css": "2.11.0",
     "@terrazzo/token-tools": "2.11.0",
     "colorjs.io": "0.7.1"
   }
