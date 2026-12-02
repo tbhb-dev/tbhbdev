@@ -1,10 +1,11 @@
 """Locate the cue the checkout pins in mise.toml.
 
 The content kernel runs cue only from the path `resolve` returns: the pinned
-version, installed by mise when it is absent. The pin lives in mise.toml and
-nowhere else.
+version, installed by mise when it is absent, else the cue on PATH. The pin
+lives in mise.toml and nowhere else.
 """
 
+import shutil
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -19,20 +20,24 @@ class CueError(RuntimeError):
     """The pinned cue is missing or could not be installed."""
 
 
+def _own_root() -> Path:
+    """The repo root holding this module, or the module's folder outside a repo."""
+    here = Path(__file__).resolve().parent
+    return next((p for p in (here, *here.parents) if (p / "mise.toml").is_file()), here)
+
+
 def resolve(root: Path | None = None) -> Path:
     """Return the cue pinned by a checkout, installing it if absent.
 
-    Without a root, look for mise.toml from the current directory up.
+    Without a root, resolve from the repo root of this module, so the answer
+    does not depend on the current directory. When the pinned cue cannot be
+    installed, fall back to the cue found on PATH.
     """
-    top = root
-    if top is None:
-        here = Path.cwd()
-        top = next(
-            (p for p in (here, *here.parents) if (p / "mise.toml").is_file()), here
-        )
     try:
-        return Path(pinned_resolve.resolve("cue", top))
+        return Path(pinned_resolve.resolve("cue", root or _own_root()))
     except SystemExit as exc:
+        if on_path := shutil.which("cue"):
+            return Path(on_path).absolute()
         raise CueError(str(exc)) from exc
 
 
