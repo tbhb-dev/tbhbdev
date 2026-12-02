@@ -36,6 +36,16 @@ def test_resolve_finds_the_cue_the_checkout_pins(
     assert cr.resolve() == tmp_path / "mise/installs/cue" / PIN / "cue"
 
 
+def test_resolve_uses_the_given_root_outside_a_checkout(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    top = checkout(tmp_path, installed=True)
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+    assert cr.resolve(top) == tmp_path / "mise/installs/cue" / PIN / "cue"
+
+
 def test_resolve_refuses_with_one_message_when_cue_cannot_install(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

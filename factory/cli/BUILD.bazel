@@ -6,6 +6,7 @@ load("@rules_python//python:defs.bzl", "py_binary")
 load("@rules_python_gazelle_plugin//manifest:defs.bzl", "gazelle_python_manifest")
 load("@rules_python_gazelle_plugin//modules_mapping:def.bzl", "modules_mapping")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("@tbhb_rules//lint:defs.bzl", "ast_grep_lint", "tombi_test", "tree_check_test")
 load("@tbhb_rules//repo:defs.bzl", "repo_files")
 load(
@@ -309,6 +310,32 @@ ast_grep_lint(
         "//factory/cli/tests:package_files",
     ],
     rule_dirs = ["@tbhb_rules//lint/ast_grep:no_future_annotations_rules"],
+)
+
+# A clean scan: every package __init__.py under src holds only a docstring.
+ast_grep_lint(
+    name = "ast_grep_empty_initializers_scan",
+    srcs = [":source_files"],
+    rule_dirs = ["@tbhb_rules//lint/ast_grep:no_empty_initializers_rules"],
+)
+
+genrule(
+    name = "ast_grep_empty_initializers_script",
+    outs = ["ast_grep_empty_initializers.sh"],
+    cmd = "printf '#!/usr/bin/env bash\\nexec \"$$TEST_SRCDIR/$$SCAN_RLOCATIONPATH\"\\n' > $@",
+    executable = True,
+)
+
+sh_test(
+    name = "ast_grep_empty_initializers",
+    srcs = [":ast_grep_empty_initializers_script"],
+    data = [":ast_grep_empty_initializers_scan"],
+    env = {"SCAN_RLOCATIONPATH": "$(rlocationpath :ast_grep_empty_initializers_scan)"},
+    # Tech debt: validate the ast-grep and Git subprocesses on Windows and remove this exclusion.
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
 )
 
 # B101 flags every assert, and asserts are pytest's API.

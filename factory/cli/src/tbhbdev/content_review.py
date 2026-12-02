@@ -3,10 +3,13 @@
 import json
 import subprocess  # nosec B404
 from importlib.resources import as_file, files
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
 from tbhbdev import cue_runtime
 from tbhbdev.content_model import normalize
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 _REVIEW_SECTION_FIXES = {
     "summary": "Write one Summary paragraph of one or two sentences "
@@ -63,8 +66,12 @@ def check_review(
     metadata: dict[str, object] | None = None,
     event: str = "",
     posted: bool = False,
+    root: Path | None = None,
 ) -> list[str]:
-    """Return review validation refusals, or an empty list on success."""
+    """Return review validation refusals, or an empty list on success.
+
+    The pinned cue comes from the checkout at `root`, else the current directory's.
+    """
     definition = "#Review"
     if metadata is None:
         definition = "#ReviewBody"
@@ -80,7 +87,7 @@ def check_review(
     except (TypeError, ValueError) as exc:
         return [str(exc)]
     try:
-        cue = cue_runtime.resolve()
+        cue = cue_runtime.resolve(root)
         with as_file(files().joinpath("schemas")) as schemas:
             # Fixed schema names and pinned executable. Draft JSON goes on stdin.
             done = subprocess.run(  # nosec B603

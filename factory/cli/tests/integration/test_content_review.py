@@ -305,7 +305,7 @@ def test_check_review_reports_normalization_refusal() -> None:
 
 
 def test_check_review_reports_missing_cue(monkeypatch: pytest.MonkeyPatch) -> None:
-    def missing() -> Path:
+    def missing(_root: Path | None = None) -> Path:
         message = "cue 0.18.0 is not installed"
         raise cue_runtime.CueError(message)
 
@@ -340,7 +340,7 @@ def test_check_review_reports_silent_failure(monkeypatch: pytest.MonkeyPatch) ->
         assert kwargs["timeout"] == 10
         return subprocess.CompletedProcess(["cue"], 1, stderr="\n")
 
-    monkeypatch.setattr(cue_runtime, "resolve", lambda: Path("cue"))
+    monkeypatch.setattr(cue_runtime, "resolve", lambda _root=None: Path("cue"))
     monkeypatch.setattr(subprocess, "run", quiet)
     assert check_review(SUMMARY + VERIFICATION) == ["Review validation failed"]
 

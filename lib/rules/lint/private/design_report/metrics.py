@@ -8,7 +8,7 @@ import re
 import statistics
 import tokenize
 from collections import Counter
-from typing import TYPE_CHECKING, NotRequired, TypedDict
+from typing import TYPE_CHECKING, TypedDict
 
 import graph
 
@@ -70,9 +70,9 @@ class Report(TypedDict):
     modules: dict[str, graph.ModuleMetrics]
 
 
-class Budget(TypedDict):
-    median: NotRequired[float]
-    modules: NotRequired[dict[str, int]]
+class Budget(TypedDict, total=False):
+    median: float
+    modules: dict[str, int]
 
 
 def median_test_reach(report: Report) -> float:
