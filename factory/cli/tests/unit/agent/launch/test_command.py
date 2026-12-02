@@ -142,6 +142,44 @@ def test_pack_failure_refuses_before_saving_or_shipping(
     assert not metadata.metadata_path("sample").exists()
 
 
+@pytest.mark.parametrize(
+    ("extra", "harness"),
+    [
+        (("--model", "claude-sonnet-5-5", "--reason", "example"), "claude"),
+        (
+            ("--model", "claude-sonnet-5-5", "--harness", "claude", "--reason", "x"),
+            "claude",
+        ),
+        (("--model", "gpt-5-codex"), "codex"),
+    ],
+)
+def test_launch_resolves_the_harness_from_the_model(
+    brief: Path, monkeypatch: pytest.MonkeyPatch, extra: tuple[str, ...], harness: str
+) -> None:
+    shipped: list[str] = []
+
+    def fake_send(_cfg: object, _host: object, run: Run, *_rest: object) -> None:
+        shipped.append(run.request.harness.value)
+
+    monkeypatch.setattr(ship, "send", fake_send)
+    monkeypatch.setattr(transport, "call", noop)
+    monkeypatch.setattr(startup, "poll_launch", zero)
+    assert command.main(launch_argv(brief, *extra), PROG) == 0
+    assert shipped == [harness]
+
+
+def test_launch_refuses_codex_for_a_claude_model_before_host_work(
+    brief: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(transport, "shell", forbid)
+    monkeypatch.setattr(ship, "send", forbid)
+    monkeypatch.setattr(transport, "call", forbid)
+    argv = launch_argv(brief, "--model", "claude-sonnet-5-5", "--harness", "codex")
+    with pytest.raises(Invalid, match=r"claude-sonnet-5-5.*Claude"):
+        command.main(argv, PROG)
+    assert not metadata.metadata_path("sample").exists()
+
+
 def test_successful_launch_saves_ships_starts_and_polls_in_order(
     brief: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
