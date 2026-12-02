@@ -6,7 +6,7 @@ import time
 from dataclasses import replace
 from importlib import metadata as pkg
 
-from tbhbdev import telemetry, userconfig
+from tbhbdev import secrets, telemetry, userconfig
 from tbhbdev.agent import cli_bundle, settings, transport
 from tbhbdev.agent.decisions import host_names, request
 from tbhbdev.agent.driver import (
@@ -27,6 +27,7 @@ from tbhbdev.agent.launch.decisions import launch as plan
 from tbhbdev.agent.model import Invalid, Profile, Settings
 from tbhbdev.agent.run_host.publication import REVIEW_RESERVE, SLOT_FULL
 from tbhbdev.identity import worker_identity
+from tbhbdev.scan_config import source
 
 _OPTIONAL = ("--ref", "--start-ref", "--reason", "--claude-profile")
 _EXTRA = ("--unsandboxed", "--schema", "--variant", "--role")
@@ -66,6 +67,17 @@ def _refuse_host_names(args: argparse.Namespace, loaded: Settings) -> None:
         raise ValueError(message)
 
 
+def _scan_config() -> source.ScanConfig:
+    scan = source.load(userconfig.string("scan", "config"), secrets.read)
+    telemetry.attributes(
+        **{
+            "tbhb.scan_config.sha256": scan.sha256,
+            "tbhb.scan_config.rules": str(scan.rules),
+        }
+    )
+    return scan
+
+
 def _execute(args: argparse.Namespace) -> int:
     loaded = settings.load()
     _refuse_host_names(args, loaded)
@@ -85,6 +97,7 @@ def _execute(args: argparse.Namespace) -> int:
         run.request = replace(run.request, commit=plan.resolve_ref(args.ref, refs))
     prompt_text = brief_inputs.checked_prompt(args)
     schema_text = brief_inputs.checked_schema(args)
+    scan = _scan_config()
     bundle, run.cli_commit, digest = cli_bundle.installed()
     run.cli_sha256 = digest
     deadline = time.monotonic() + loaded.launch_wait_seconds
@@ -99,7 +112,8 @@ def _execute(args: argparse.Namespace) -> int:
     body = json.dumps(request.to_dict(run.request))
     inputs = transport.Inputs(body, prompt_text, schema_text, run.owner)
     try:
-        ship.send(loaded, run.host, run, bundle, inputs, deadline - time.monotonic())
+        left = deadline - time.monotonic()
+        ship.send(loaded, run.host, run, bundle, inputs, left, scan.text)
         cmd = bootstrap.start(
             run.name, loaded.sockets_dir, run.host.name, digest, steer=args.steer
         )

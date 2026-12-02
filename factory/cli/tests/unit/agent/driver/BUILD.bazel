@@ -92,6 +92,8 @@ cli_py_test(
     pyi_deps = ["//factory/cli/src/tbhbdev/agent/driver/decisions:metadata"],
     deps = [
         ":conftest",
+        "//factory/cli/src/tbhbdev:secrets",
+        "//factory/cli/src/tbhbdev:userconfig",
         "//factory/cli/src/tbhbdev:version",
         "//factory/cli/src/tbhbdev/agent:cli_bundle",
         "//factory/cli/src/tbhbdev/agent:model",
