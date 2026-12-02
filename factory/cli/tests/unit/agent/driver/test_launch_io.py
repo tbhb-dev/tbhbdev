@@ -715,5 +715,6 @@ def test_launch_traceparent_is_the_current_span(
     with tracer.start_as_current_span("launch") as span:
         context = span.get_span_context()
         assert coordinator.launch_traceparent() == (
-            f"00-{context.trace_id:032x}-{context.span_id:016x}-01"
+            f"00-{context.trace_id:032x}-{context.span_id:016x}-"
+            f"{int(context.trace_flags):02x}"
         )

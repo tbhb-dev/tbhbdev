@@ -36,13 +36,15 @@ def test_begin_starts_a_root_span_linked_to_the_launch(
     assert done.name == "invoke_agent"
     assert done.parent is None
     assert dict(done.attributes or {})["tbhb.run.id"] == "sample"
+    own = done.get_span_context()
+    assert own is not None
     (link,) = done.links
     assert f"{link.context.trace_id:032x}" == LAUNCH.split("-")[1]
     assert f"{link.context.span_id:016x}" == LAUNCH.split("-")[2]
-    assert f"{done.get_span_context().trace_id:032x}" != LAUNCH.split("-")[1]
+    assert f"{own.trace_id:032x}" != LAUNCH.split("-")[1]
     assert traceparent.split("-")[1:3] == [
-        f"{done.get_span_context().trace_id:032x}",
-        f"{done.get_span_context().span_id:016x}",
+        f"{own.trace_id:032x}",
+        f"{own.span_id:016x}",
     ]
 
 
