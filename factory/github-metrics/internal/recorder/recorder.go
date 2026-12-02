@@ -17,6 +17,8 @@ import (
 
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
+	"go.opentelemetry.io/otel/trace"
+	"go.opentelemetry.io/otel/trace/noop"
 )
 
 // maxAge is how old a milestone may be and still count, as appendix A step 5 says.
@@ -89,6 +91,7 @@ type Recorder struct {
 	ledger                               Ledger
 	log                                  *slog.Logger
 	now                                  func() time.Time
+	tracer                               trace.Tracer
 	checks                               checkAges
 }
 
@@ -130,6 +133,7 @@ func New(meter metric.Meter, ledger Ledger, log *slog.Logger) (*Recorder, error)
 	var recorder Recorder
 
 	recorder.ledger, recorder.log, recorder.now = ledger, log, time.Now
+	recorder.tracer = noop.NewTracerProvider().Tracer("github-metrics")
 
 	for _, counter := range []struct {
 		target *metric.Int64Counter

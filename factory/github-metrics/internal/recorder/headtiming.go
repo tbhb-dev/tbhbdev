@@ -10,7 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
@@ -69,11 +68,11 @@ type pullRequest struct {
 	Body           string `json:"body"`
 	NodeID         string `json:"node_id"`
 	MergeCommitSHA string `json:"merge_commit_sha"`
-	UpdatedAt string `json:"updated_at"`
-	MergedAt  string `json:"merged_at"`
-	ClosedAt  string `json:"closed_at"`
-	CreatedAt string `json:"created_at"`
-	Merged    bool   `json:"merged"`
+	UpdatedAt      string `json:"updated_at"`
+	MergedAt       string `json:"merged_at"`
+	ClosedAt       string `json:"closed_at"`
+	CreatedAt      string `json:"created_at"`
+	Merged         bool   `json:"merged"`
 }
 
 // pushKey names the ledger record of a head commit's push. The record's
@@ -232,7 +231,7 @@ func (r *Recorder) recordMerge(ctx context.Context, repo attribute.KeyValue, clo
 	r.merges.Add(ctx, 0, metric.WithAttributes(repo))
 	r.merges.Add(ctx, 1, metric.WithAttributes(repo))
 
-	_, span := otel.Tracer("github-metrics").Start(ctx, "github.pull_request.merge",
+	_, span := r.tracer.Start(ctx, "github.pull_request.merge",
 		trace.WithTimestamp(closed.MergedAt),
 		trace.WithAttributes(repo,
 			attribute.String("github.pull_request.merge_commit", closed.MergeCommitSHA)))

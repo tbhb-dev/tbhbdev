@@ -264,15 +264,16 @@ func recordItems(
 		}
 
 		outcome, err := record.RecordClosed(ctx, recorder.ClosedPR{
-			CreatedAt:  item.CreatedAt,
-			MergedAt:   item.MergedAt,
-			EndedAt:    end.At,
-			Repository: item.Repository,
-			NodeID:     item.NodeID,
-			Body:       item.Body,
-			EndedState: end.State,
-			Merged:     item.Merged,
-			Repair:     true,
+			CreatedAt:      item.CreatedAt,
+			MergedAt:       item.MergedAt,
+			EndedAt:        end.At,
+			Repository:     item.Repository,
+			NodeID:         item.NodeID,
+			Body:           item.Body,
+			MergeCommitSHA: "",
+			EndedState:     end.State,
+			Merged:         item.Merged,
+			Repair:         true,
 		})
 		if err != nil {
 			return readsComplete, fmt.Errorf("record reconciled milestones: %w", err)
