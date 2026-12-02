@@ -170,7 +170,7 @@ def rerun_stuck(number: int) -> int:
 
 
 def rerun(number: int) -> int:
-    """Rerun the failed jobs of every failed run for PR N's current head.
+    """Rerun the failed runs of PR N's head, and its latest run if cancelled.
 
     Raises:
         SystemExit: gh can't read the pull request or its runs.
