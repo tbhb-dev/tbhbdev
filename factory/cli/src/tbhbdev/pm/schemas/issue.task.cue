@@ -9,6 +9,7 @@ package content
 	description:    "Explain what the work is and why it matters in a few sentences."
 	verification:   "Give 1 to 3 ways to prove the task is complete." + #VerificationItemHint
 	"out-of-scope": #OutOfScopeHint
+	blocked_by:     #BlockedByHint
 	relates_to:     #RelatedIssueHint
 	related:        #RelatedHint
 }
@@ -33,6 +34,7 @@ package content
 		})
 		assignees: [...string]
 		parent: #IssueRef
+		blocked_by?: [...#BlockerRef]
 		relates_to?: [...#IssueRef]
 	})
 

@@ -9,6 +9,7 @@ package content
 	context:        "Why this matters and what to know first. Link, don't paste."
 	verification:   "State 1 to 3 observable results of the upkeep, such as a configuration read or a command with its expected result." + #VerificationItemHint
 	"out-of-scope": #OutOfScopeHint
+	blocked_by:     #BlockedByHint
 	relates_to:     #RelatedIssueHint
 	related:        #RelatedHint
 }
@@ -32,6 +33,7 @@ package content
 		})
 		assignees: [...string]
 		parent?: #IssueRef
+		blocked_by?: [...#BlockerRef]
 		relates_to?: [...#IssueRef]
 	})
 

@@ -5,6 +5,7 @@ package content
 
 #Hints: imported: {
 	title:      "Keep the original issue title."
+	blocked_by: #BlockedByHint
 	relates_to: #RelatedIssueHint
 	context:    "The import keeps the original text here. Refinement rewrites it into the destination variant."
 }
@@ -30,7 +31,7 @@ package content
 		fields: close({source: #Source})
 		assignees: [...string]
 		parent?: #IssueRef
-		blocked_by?: [...#IssueRef]
+		blocked_by?: [...#BlockerRef]
 		relates_to?: [...#IssueRef]
 	})
 

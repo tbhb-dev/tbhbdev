@@ -11,6 +11,7 @@ package content
 	"acceptance-criteria": "State 1 to 3 observable conditions for answering the question and informing the decision." + #CriteriaItemHint
 	verification:          "Give 1 to 3 ways to prove the criteria, such as a findings record or a decision link." + #VerificationItemHint
 	"out-of-scope":        #OutOfScopeHint
+	blocked_by:            #BlockedByHint
 	relates_to:            #RelatedIssueHint
 	related:               #RelatedHint
 }
@@ -32,6 +33,7 @@ package content
 		})
 		assignees: [...string]
 		parent?: #IssueRef
+		blocked_by?: [...#BlockerRef]
 		relates_to?: [...#IssueRef]
 	})
 
