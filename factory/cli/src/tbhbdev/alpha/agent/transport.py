@@ -11,10 +11,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from tbhbdev.agent import worktree_errors
 from tbhbdev.agent.decisions import argv, remote_run
 from tbhbdev.agent.decisions import runfiles_names as files
 from tbhbdev.agent.model import Invalid
-from tbhbdev.alpha.agent import worktree_errors
 
 # Keep the transport's existing terminal_text export.
 from tbhbdev.guard.terminal import terminal_text as terminal_text  # noqa: PLC0414

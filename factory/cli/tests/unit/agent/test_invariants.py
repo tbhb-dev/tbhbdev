@@ -106,12 +106,12 @@ def git_invariant_errors(source: str, *, local: bool) -> list[str]:
         (False, "worktree_git.git(path, 'status')", False),
         (
             False,
-            "from tbhbdev.alpha.agent import worktree_git as w\nw.git(path)",
+            "from tbhbdev.agent import worktree_git as w\nw.git(path)",
             False,
         ),
         (
             False,
-            "from tbhbdev.alpha.agent.worktree_git import git as g\ng(path)",
+            "from tbhbdev.agent.worktree_git import git as g\ng(path)",
             False,
         ),
         (False, "worktree_clone.clone_run(mirror, workspace, url)", False),
@@ -137,7 +137,7 @@ def test_git_invariant_rejects_later_calls_and_import_aliases(
 
 def test_git_after_launch_invariant() -> None:
     root = Path(__file__).resolve().parents[3] / "src"
-    agent = root / "tbhbdev/alpha/agent"
+    agent = root / "tbhbdev/agent"
     preparation = {
         agent / f"worktree_{stage}.py" for stage in ("checkout", "clone", "mirror")
     }

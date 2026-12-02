@@ -53,3 +53,19 @@ def test_regular_review_round(
     assert (f"`git diff {PREVIOUS_HEAD} {HEAD}`" in brief) == earlier_review
     assert ("This is the last round for this PR." in brief) == last_round
     assert brief.endswith(VERDICT_ENDING)
+
+
+@pytest.mark.parametrize(
+    ("round_number", "previous_head", "merged_from"),
+    [(1, None, None), (2, PREVIOUS_HEAD, None), (3, PREVIOUS_HEAD, PREVIOUS_HEAD)],
+)
+def test_brief_tells_the_reviewer_to_check_and_retry_the_draft(
+    round_number: int, previous_head: str | None, merged_from: str | None
+) -> None:
+    brief = review_brief(
+        "example", 42, HEAD, "main", round_number, previous_head, merged_from
+    )
+
+    assert "Before your final message, run `tbhbdev alpha review check 42`." in brief
+    assert "fix the draft and run the check again, up to 3 tries" in brief
+    assert "After 3 failed tries, stop and print the failing check output" in brief

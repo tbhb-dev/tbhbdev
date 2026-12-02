@@ -9,6 +9,11 @@ NO_TESTS = (
     "show, grep) and `tbhbdev alpha review draft|check`. CI is checked before merge, "
     "not by you. Decide from reading alone and do not wait for CI."
 )
+_CHECK_DRAFT = (
+    "Before your final message, run `tbhbdev alpha review check {pr}`. If the check "
+    "fails, fix the draft and run the check again, up to 3 tries. After 3 failed "
+    "tries, stop and print the failing check output."
+)
 _VERDICT = (
     "The very last line of your final answer must be exactly "
     "`VERDICT: GO` or `VERDICT: BLOCK`."
@@ -69,7 +74,10 @@ def review_brief(
 ) -> str:
     """Return the brief at head, given the previous review and pre-merge heads."""
     previous_head, merged_from = prior_heads
-    commands = f"Use `tbhbdev alpha review draft {pr}` and `tbhbdev alpha review check`"
+    commands = (
+        f"Use `tbhbdev alpha review draft {pr}` and `tbhbdev alpha review check`. "
+        f"{_CHECK_DRAFT.format(pr=pr)}"
+    )
     if merged_from is not None:
         return (
             f"# Review {name}#{pr} after a merge with main, head {head[:12]}\n\n"
@@ -84,7 +92,7 @@ def review_brief(
             "from main that the resolution undid. Raise nothing else, at any "
             "severity. No findings is the expected result.\n"
             f"{NO_TESTS}\n"
-            f"{commands}.\n"
+            f"{commands}\n"
             f"{_VERDICT}\n\n"
         )
 
@@ -109,7 +117,7 @@ def review_brief(
     lines.extend(
         (
             NO_TESTS,
-            f"{commands}; the review template sets the format.",
+            f"{commands} The review template sets the format.",
             _REVIEW_RULES,
         )
     )

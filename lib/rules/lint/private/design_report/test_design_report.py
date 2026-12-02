@@ -1,12 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
+import json
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest import TestCase, main
 
 from comparison import difference
 from metrics import measure
 
+from design_report import main as run_report
 from design_report import read_tree
 
 FIXTURES = Path(__file__).with_name("testdata")
@@ -34,6 +37,31 @@ class DesignReportTest(TestCase):
         limits = report.split("## New modules over limits")[1]
         assert "pkg.__init__" in limits
         assert "pkg.a" not in limits
+
+    def test_test_reach_budget(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = {
+                "src/a.py": "import b",
+                "src/b.py": "",
+                "src/c.py": "",
+                "tests/test_a.py": "import a",
+                "tests/test_b.py": "import b",
+            }
+            for name, text in files.items():
+                (root / name).parent.mkdir(exist_ok=True)
+                (root / name).write_text(text, encoding="utf-8")
+            budget = root / "budget.json"
+            for ceilings, status in (
+                ({"median": 0}, 1),
+                ({"median": 1}, 0),
+                ({"median": 1, "modules": {"b": 1}}, 1),
+                ({"modules": {"b": 2, "a": 1}}, 0),
+                ({"modules": {"missing": 1}}, 1),
+            ):
+                with self.subTest(ceilings=ceilings):
+                    budget.write_text(json.dumps(ceilings), encoding="utf-8")
+                    assert run_report(["--check", str(budget), str(root)]) == status
 
     def test_annotations(self) -> None:
         fixture = FIXTURES / "annotations.txt"
