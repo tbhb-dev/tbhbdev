@@ -184,20 +184,6 @@ cli_py_test(
 )
 
 cli_py_test(
-    name = "test_adr",
-    srcs = ["test_adr.py"],
-    deps = [
-        ":conftest",
-        "//factory/cli/src/tbhbdev:adr",
-        "//factory/cli/src/tbhbdev:adr_decision",
-        "//factory/cli/src/tbhbdev:cli",
-        "//factory/cli/src/tbhbdev:content_model",
-        "//factory/cli/src/tbhbdev/pull_request:frontmatter",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
     name = "test_alpha",
     srcs = ["test_alpha.py"],
     extra_deps = [
@@ -267,19 +253,6 @@ copy_file(
 )
 
 cli_py_test(
-    name = "test_cli",
-    srcs = ["test_cli.py"],
-    data = ["//factory/cli/src/tbhbdev:module_entrypoint"],
-    extra_deps = ["//factory/cli/src/tbhbdev/identity:dispatcher"],
-    tags = ["io"],
-    deps = [
-        ":conftest",
-        "//factory/cli/src/tbhbdev:cli",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
     name = "test_conftest",
     srcs = ["test_conftest.py"],
     pyi_deps = ["@cli_pip//pytest"],
@@ -287,33 +260,6 @@ cli_py_test(
     deps = [
         ":conftest",
         ":stub_fixtures",
-    ],
-)
-
-cli_py_test(
-    name = "test_content_model",
-    srcs = ["test_content_model.py"],
-    data = ["//factory/cli:schemas"],
-    deps = [
-        ":conftest",
-        "//factory/cli/src/tbhbdev:content_model",
-        "@cli_pip//markdown_it_py",
-        "@cli_pip//mdit_py_plugins",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_content_vet",
-    srcs = ["test_content_vet.py"],
-    data = ["//factory/cli:schemas"],
-    tags = ["io"],
-    deps = [
-        ":conftest",
-        "//factory/cli/src/tbhbdev:content_model",
-        "//factory/cli/src/tbhbdev:content_vet",
-        "//factory/cli/src/tbhbdev:cue_runtime",
-        "@cli_pip//pytest",
     ],
 )
 
@@ -336,9 +282,13 @@ filegroup(
         "//factory/cli/tests/integration/monorepo:package_files",
         "//factory/cli/tests/integration/pull_request:package_files",
         "//factory/cli/tests/integration/review:package_files",
+        "//factory/cli/tests/unit:test_adr.py",
         "//factory/cli/tests/unit:test_agy.py",
+        "//factory/cli/tests/unit:test_cli.py",
         "//factory/cli/tests/unit:test_command_table.py",
         "//factory/cli/tests/unit:test_content_decision_record.py",
+        "//factory/cli/tests/unit:test_content_model.py",
+        "//factory/cli/tests/unit:test_content_vet.py",
         "//factory/cli/tests/unit:test_cue_runtime.py",
         "//factory/cli/tests/unit:test_escalate.py",
         "//factory/cli/tests/unit:test_gitleaks_check.py",
