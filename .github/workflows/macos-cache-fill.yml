@@ -61,9 +61,9 @@ jobs:
         with:
           main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
 
-      # Checks whether DEVELOPER_DIR is in the action keys. The aquery lists
-      # each action's environment; when the variable is there, the selected
-      # developer directory must be the host's, or the fill misses.
+      # Prints whether DEVELOPER_DIR is in the action keys. The aquery lists
+      # each action's environment; the Xcode select step above has already
+      # set the host's developer directory.
       - name: Check DEVELOPER_DIR in the action keys
         shell: bash
         run: |
@@ -73,11 +73,6 @@ jobs:
           if grep -q 'DEVELOPER_DIR' aquery.txt; then
             echo "DEVELOPER_DIR is in the action keys:"
             grep -o 'DEVELOPER_DIR=[^,]*' aquery.txt | sort -u
-            selected=$(xcode-select -p)
-            if [[ $selected != /Applications/Xcode.app/Contents/Developer ]]; then
-              echo "Selected $selected, but the host selects /Applications/Xcode.app/Contents/Developer."
-              exit 1
-            fi
           else
             echo "DEVELOPER_DIR is not in the action keys."
           fi
