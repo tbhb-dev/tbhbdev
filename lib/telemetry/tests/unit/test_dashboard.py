@@ -34,8 +34,8 @@ class DashboardTest(unittest.TestCase):
             if match is None:
                 self.fail(f"missing span name selector in query: {target['query']!r}")
             pattern = f"^(?:{match.group(1)})$"
-            self.assertRegex("tbhbdev alpha agent launch", pattern)
-            self.assertRegex("tbhbdev alpha agent exec", pattern)
+            self.assertRegex("tbhbdev agent launch", pattern)
+            self.assertRegex("tbhbdev agent exec", pattern)
 
     def test_launch_queries_cover_every_dimension(self):
         path = Path(__file__).parents[2] / "dashboards/agents-live.json"
@@ -88,7 +88,7 @@ class LoopRunsDashboardTest(unittest.TestCase):
             self.assertEqual(panel["datasource"]["uid"], "tempo")
             query = self.queries(panel)
             self.assertTrue(
-                "tbhbdev alpha agent (exec|launch)" in query or "$runId" in query,
+                "tbhbdev agent (exec|launch)" in query or "$runId" in query,
                 query,
             )
 

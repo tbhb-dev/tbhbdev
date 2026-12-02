@@ -96,5 +96,5 @@ argument_specs:
         type: int
         default: 15
         description: >-
-          Interval in minutes between periodic tbhbdev alpha agent sweep runs
+          Interval in minutes between periodic tbhbdev agent sweep runs
           for the agent account.

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-# What `tbhbdev alpha review policy check` imports, for //lint:review_policy_test.
+# What `tbhbdev review policy check` imports, for //lint:review_policy_test.
 # tbhbdev loads every alpha module eagerly, so the check needs the whole
 # package's dependencies; they get their own lock rather than weighing on
 # runtime/tools. Keep them at the versions of the tbhb-dev/tools commit that

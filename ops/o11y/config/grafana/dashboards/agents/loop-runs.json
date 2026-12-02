@@ -83,7 +83,7 @@
             "uid": "tempo"
           },
           "queryType": "traceql",
-          "query": "{ name =~ \"tbhbdev alpha agent (exec|launch)\" && span.tbhb.agent.host =~ \"${host:pipe}\" && (span.tbhb.repo =~ \"${repo}\" || span.tbhb.repo = nil) } | select(duration, span.tbhb.agent.host, span.tbhb.agent.harness, span.tbhb.agent.model, span.tbhb.agent.profile, span.tbhb.agent.outcome, span.tbhb.run.id)",
+          "query": "{ name =~ \"tbhbdev agent (exec|launch)\" && span.tbhb.agent.host =~ \"${host:pipe}\" && (span.tbhb.repo =~ \"${repo}\" || span.tbhb.repo = nil) } | select(duration, span.tbhb.agent.host, span.tbhb.agent.harness, span.tbhb.agent.model, span.tbhb.agent.profile, span.tbhb.agent.outcome, span.tbhb.run.id)",
           "limit": 50,
           "tableType": "traces"
         }
@@ -134,7 +134,7 @@
             "uid": "tempo"
           },
           "queryType": "traceql",
-          "query": "{ name =~ \"tbhbdev alpha agent (exec|launch)\" && span.tbhb.agent.host =~ \"${host:pipe}\" && (span.tbhb.repo =~ \"${repo}\" || span.tbhb.repo = nil) } | count_over_time() by (span.tbhb.agent.outcome)"
+          "query": "{ name =~ \"tbhbdev agent (exec|launch)\" && span.tbhb.agent.host =~ \"${host:pipe}\" && (span.tbhb.repo =~ \"${repo}\" || span.tbhb.repo = nil) } | count_over_time() by (span.tbhb.agent.outcome)"
         }
       ]
     },
