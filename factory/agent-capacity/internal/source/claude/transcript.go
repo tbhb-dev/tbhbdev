@@ -70,13 +70,24 @@ func RegisterTranscripts(paths, account string) (capacity.Registry, error) {
 // Read skips unreadable files and chooses the newest valid event per window.
 func (s TranscriptSource) Read(ctx context.Context, now time.Time) ([]capacity.Reading, error) {
 	if filepath.IsAbs(s.account) {
-		alias, since, err := readLogin(s.files, s.account)
+		// An unreadable or invalid login file yields an invalid reading.
+		file, err := s.files.Open(s.account)
 		if err != nil {
-			return nil, err
+			return nil, capacity.ErrInvalidReading
+		}
+
+		info, statErr := file.Stat()
+		data, readErr := io.ReadAll(io.LimitReader(file, loginBytes))
+		alias := strings.TrimSpace(string(data))
+
+		_ = file.Close() // Read-only handle: a close error loses nothing.
+
+		if statErr != nil || readErr != nil || !spool.ValidIdentity("claude", alias) {
+			return nil, capacity.ErrInvalidReading
 		}
 
 		// The receiver is a copy, so the alias and cutoff hold for this read only.
-		s.account, s.since = alias, since
+		s.account, s.since = alias, info.ModTime()
 	}
 
 	latest := map[string]capacity.Reading{}
@@ -93,30 +104,6 @@ func (s TranscriptSource) Read(ctx context.Context, now time.Time) ([]capacity.R
 	}
 
 	return s.withTokens(now, latest), nil
-}
-
-// readLogin returns the login file's alias and modification time.
-// An unreadable or invalid file yields an invalid reading.
-func readLogin(files fs.FS, name string) (string, time.Time, error) {
-	file, err := files.Open(name)
-	if err != nil {
-		return "", time.Time{}, capacity.ErrInvalidReading
-	}
-	defer file.Close()
-
-	info, err := file.Stat()
-	if err != nil {
-		return "", time.Time{}, capacity.ErrInvalidReading
-	}
-
-	data, err := io.ReadAll(io.LimitReader(file, loginBytes))
-	alias := strings.TrimSpace(string(data))
-
-	if err != nil || !spool.ValidIdentity("claude", alias) {
-		return "", time.Time{}, capacity.ErrInvalidReading
-	}
-
-	return alias, info.ModTime(), nil
 }
 
 // withTokens adds token totals to each window reading, in window order. A reading only gets tokens once the
