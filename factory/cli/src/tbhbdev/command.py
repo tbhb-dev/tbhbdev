@@ -96,15 +96,8 @@ def pr(argv: list[str], prog: str) -> int:
     return _run("pr", prog, argv, prog=prog, hook=argv[:1] == ["hook"])
 
 
-def issue(argv: list[str], prog: str) -> int:
-    # `tbhbdev issue` is also a tool: its module adds `import` to the close and
-    # relationship subcommands that `close` serves.
-    module = importlib.import_module("tbhbdev.issue")
-    return cast("Callable[[list[str], str], int]", module.main)(argv, prog)
-
-
 COMMANDS: dict[str, Callable[[list[str], str], int]] = {
-    name: partial(_standard, name) for name in COMMAND_MODULES
+    name: partial(_standard, name) for name in COMMAND_MODULES if name != "issue"
 }
 COMMANDS.update(
     {
@@ -121,7 +114,6 @@ COMMANDS.update(
         "guard-agent-model": partial(_hook, "guard-agent-model"),
         "pr": pr,
         "review": partial(_keyword_prog, "review"),
-        "issue": issue,
         "repo": partial(_keyword_prog, "repo"),
         "merge": partial(_keyword_prog, "merge"),
         "merge-queue-remove": partial(_keyword_prog, "merge-queue-remove"),

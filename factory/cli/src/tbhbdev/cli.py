@@ -52,15 +52,9 @@ TOOLS: MutableMapping[str, Tool] = CommandTable(
         "tool-call": lambda: tool_calls.main,
     }
 )
-# Every registered command is a tool; `issue` is the one name in both tables, and
-# its module serves both.
-TOOLS.update(
-    {
-        name: command
-        for name, command in command_registry.COMMANDS.items()
-        if name != "issue"
-    }
-)
+# Every registered command is a tool; `issue` is registered above so its module
+# adds `import` to the `close` subcommands.
+TOOLS.update(command_registry.COMMANDS)
 
 
 def usage(tools: Mapping[str, Tool]) -> str:

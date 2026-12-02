@@ -36,12 +36,12 @@ def test_command_table() -> None:
     names = """
         agent agent-env brief gh-app gh-shim guard-agent-model guard-gh-config-dir
         guard-gh-poll guard-gh-pr guard-op guard-ops-no-lazy-stop guard-scripts
-        guard-sendmessage-clock host identity install issue merge merge-queue-remove
+        guard-sendmessage-clock host identity install merge merge-queue-remove
         monorepo pr pre-push-guard repo review run-stop-hook session-context state-guard
         verify-range version-check worktree-sweep
     """
     table = command.COMMAND_MODULES
-    assert command.COMMANDS.keys() == table.keys() == set(names.split())
+    assert command.COMMANDS.keys() == table.keys() - {"issue"} == set(names.split())
     modules = {
         import_module(getattr(command_modules, name).__name__)
         for name in command_modules.__all__
