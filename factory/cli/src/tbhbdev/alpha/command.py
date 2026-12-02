@@ -166,7 +166,10 @@ def pr(argv: list[str], prog: str) -> int:
 
 
 def issue(argv: list[str], prog: str) -> int:
-    return _run("issue", prog, ["issue", *argv], prog=prog)
+    # `tbhbdev issue` is also a tool: its module adds `import` to the close and
+    # relationship subcommands that `close` serves.
+    module = importlib.import_module("tbhbdev.issue")
+    return cast("Callable[[list[str], str], int]", module.main)(argv, prog)
 
 
 COMMANDS: dict[str, Callable[[list[str], str], int]] = {
