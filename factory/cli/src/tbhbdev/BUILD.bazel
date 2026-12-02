@@ -262,7 +262,7 @@ py_binary(
     ],
     deps = [
         ":cli",
-        ":command_modules",
+        "//factory/cli/src/tbhbdev:command_modules",
     ],
 )
 
