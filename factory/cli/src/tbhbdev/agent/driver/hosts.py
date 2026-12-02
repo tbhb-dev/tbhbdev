@@ -6,12 +6,11 @@ from contextlib import suppress
 from typing import TYPE_CHECKING
 
 from tbhbdev import telemetry
-from tbhbdev.agent import admission
+from tbhbdev.agent import admission, transport
 from tbhbdev.agent.decisions import limits, remote_host
 from tbhbdev.agent.driver import version_heal
 from tbhbdev.agent.driver.decisions.hosts import candidates, select_host
 from tbhbdev.agent.model import Invalid, Profile
-from tbhbdev.alpha.agent import transport
 
 if TYPE_CHECKING:
     import argparse

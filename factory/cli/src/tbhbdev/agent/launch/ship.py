@@ -5,15 +5,15 @@ import sys
 import tarfile
 from typing import TYPE_CHECKING
 
+from tbhbdev.agent import transport
 from tbhbdev.agent.decisions import runfiles_names as files
 from tbhbdev.agent.launch.decisions import bootstrap
 from tbhbdev.agent.model import Invalid
-from tbhbdev.alpha.agent import transport
 
 if TYPE_CHECKING:
     from tbhbdev.agent.driver.decisions.metadata import Run
     from tbhbdev.agent.model import Host, Settings
-    from tbhbdev.alpha.agent.transport import Inputs
+    from tbhbdev.agent.transport import Inputs
 
 
 def send(  # noqa: PLR0913, PLR0917 -- launch transfer signature

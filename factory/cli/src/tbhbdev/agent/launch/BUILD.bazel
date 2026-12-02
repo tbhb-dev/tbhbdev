@@ -29,8 +29,10 @@ cli_py_library(
         ":ship",
         "//factory/cli/src/tbhbdev:telemetry",
         "//factory/cli/src/tbhbdev:userconfig",
+        "//factory/cli/src/tbhbdev/agent:cli_bundle",
         "//factory/cli/src/tbhbdev/agent:model",
         "//factory/cli/src/tbhbdev/agent:settings",
+        "//factory/cli/src/tbhbdev/agent:transport",
         "//factory/cli/src/tbhbdev/agent/decisions:host_names",
         "//factory/cli/src/tbhbdev/agent/decisions:request",
         "//factory/cli/src/tbhbdev/agent/driver:arguments",
@@ -46,8 +48,6 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent/launch/decisions:bootstrap",
         "//factory/cli/src/tbhbdev/agent/launch/decisions:launch",
         "//factory/cli/src/tbhbdev/agent/run_host:publication",
-        "//factory/cli/src/tbhbdev/alpha/agent:cli_bundle",
-        "//factory/cli/src/tbhbdev/alpha/agent:transport",
         "//factory/cli/src/tbhbdev/identity:worker_identity",
     ],
 )
@@ -61,9 +61,9 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         "//factory/cli/src/tbhbdev/agent:model",
+        "//factory/cli/src/tbhbdev/agent:transport",
         "//factory/cli/src/tbhbdev/agent/decisions:runfiles_names",
         "//factory/cli/src/tbhbdev/agent/launch/decisions:bootstrap",
-        "//factory/cli/src/tbhbdev/alpha/agent:transport",
     ],
 )
 

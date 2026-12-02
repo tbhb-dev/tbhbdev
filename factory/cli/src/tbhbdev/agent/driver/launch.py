@@ -10,6 +10,7 @@ from importlib import metadata
 from typing import TYPE_CHECKING
 
 from tbhbdev import telemetry, version
+from tbhbdev.agent import cli_bundle, transport
 from tbhbdev.agent.decisions import remote_host, remote_run, request
 from tbhbdev.agent.driver import startup, version_heal
 from tbhbdev.agent.driver.decisions.hosts import select_host
@@ -29,7 +30,6 @@ from tbhbdev.agent.launch import launcher
 from tbhbdev.agent.launch.decisions import launch as plan
 from tbhbdev.agent.launch.decisions.launcher import check as check_launcher
 from tbhbdev.agent.model import Invalid, Profile
-from tbhbdev.alpha.agent import cli_bundle, transport
 
 if TYPE_CHECKING:
     import argparse

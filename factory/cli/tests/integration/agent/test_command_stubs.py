@@ -7,10 +7,10 @@ import tbhb_telemetry
 from agent_cli_example import run_agent
 from agent_example import LINUX, settings
 
+from tbhbdev.agent import cli_bundle, transport
 from tbhbdev.agent import settings as agent_settings
 from tbhbdev.agent.driver import startup
 from tbhbdev.agent.launch import ship
-from tbhbdev.alpha.agent import cli_bundle, transport
 
 if TYPE_CHECKING:
     from pathlib import Path

@@ -20,10 +20,10 @@ import tbhbdev.guard.scripts.command as guard_scripts
 import tbhbdev.guard.sendmessage_clock as guard_sendmessage_clock
 import tbhbdev.monorepo.command as monorepo
 from tbhbdev import cli
+from tbhbdev.agent import command as agent
 from tbhbdev.agent import run_stop_hook, ssh_serve
 from tbhbdev.agent.run_host import dispatcher
 from tbhbdev.alpha import command as alpha
-from tbhbdev.alpha.agent import command as agent
 from tbhbdev.build_launch import brief
 from tbhbdev.gh_app import command as gh_app_command
 from tbhbdev.guard import pre_push_guard

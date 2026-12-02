@@ -11,8 +11,8 @@ from agent_example import (
     trusted_executables,
 )
 
+from tbhbdev.agent import transport
 from tbhbdev.agent.model import Invalid
-from tbhbdev.alpha.agent import transport
 
 pytestmark = pytest.mark.usefixtures("isolated_home")  # noqa: V107
 

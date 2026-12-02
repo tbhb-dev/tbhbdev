@@ -18,14 +18,13 @@ from driver_scenarios import (
     ticking,
 )
 
-from tbhbdev.agent import model, runfiles
+from tbhbdev.agent import model, runfiles, transport
 from tbhbdev.agent.decisions import request, runfiles_names
 from tbhbdev.agent.driver import (
     cleanup,
     metadata,
 )
 from tbhbdev.agent.driver import launch as coordinator
-from tbhbdev.alpha.agent import transport
 
 if TYPE_CHECKING:
     from pathlib import Path

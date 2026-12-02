@@ -1,7 +1,7 @@
 """Report text is a pure function of literal facts."""
 
+from tbhbdev.agent import render
 from tbhbdev.agent.model import Harness, Profile
-from tbhbdev.alpha.agent import render
 
 FINAL_ONLY = (
     "Put the result in your final answer; progress updates are allowed. "

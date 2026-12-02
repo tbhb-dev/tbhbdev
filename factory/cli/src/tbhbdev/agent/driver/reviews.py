@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from tbhbdev.agent import transport
 from tbhbdev.agent.driver.decisions.reviews import (
     BRIEF_KEY,
     canonical_repo,
@@ -14,7 +15,6 @@ from tbhbdev.agent.driver.decisions.reviews import (
 )
 from tbhbdev.agent.driver.metadata import directory, load
 from tbhbdev.agent.model import Invalid, Profile
-from tbhbdev.alpha.agent import transport
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator

@@ -373,3 +373,76 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent/run_host:record_export",
     ],
 )
+
+cli_py_library(
+    name = "cli_bundle",
+    srcs = ["cli_bundle.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        "//factory/cli/src/tbhbdev:version",
+        "//factory/cli/src/tbhbdev/agent/decisions:cli_bundle",
+    ],
+)
+
+cli_py_library(
+    name = "command",
+    srcs = ["command.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":admission",
+        ":app_server",
+        ":model",
+        ":settings",
+        ":ssh_serve",
+        ":sweep",
+        "//factory/cli/src/tbhbdev:telemetry",
+        "//factory/cli/src/tbhbdev:userconfig",
+        "//factory/cli/src/tbhbdev/agent/bundle:run",
+        "//factory/cli/src/tbhbdev/agent/decisions:host_names",
+        "//factory/cli/src/tbhbdev/agent/driver:arguments",
+        "//factory/cli/src/tbhbdev/agent/driver:dispatch",
+        "//factory/cli/src/tbhbdev/agent/driver/decisions:steering",
+        "//factory/cli/src/tbhbdev/agent/launch:command",
+        "//factory/cli/src/tbhbdev/agent/run_host:configuration",
+        "//factory/cli/src/tbhbdev/agent/run_host:dispatcher",
+    ],
+)
+
+cli_py_library(
+    name = "render",
+    srcs = ["render.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":model",
+        "//factory/cli/src/tbhbdev/pull_request:body",
+    ],
+)
+
+cli_py_library(
+    name = "shims",
+    srcs = ["shims.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":model",
+        ":worktree_errors",
+    ],
+)
+
+cli_py_library(
+    name = "transport",
+    srcs = ["transport.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":model",
+        ":worktree_errors",
+        "//factory/cli/src/tbhbdev/agent/decisions:argv",
+        "//factory/cli/src/tbhbdev/agent/decisions:remote_run",
+        "//factory/cli/src/tbhbdev/agent/decisions:runfiles_names",
+        "//factory/cli/src/tbhbdev/guard:terminal",
+    ],
+)

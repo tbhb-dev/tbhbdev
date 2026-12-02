@@ -3,9 +3,9 @@
 import sys
 from typing import TYPE_CHECKING
 
+from tbhbdev.agent import transport
 from tbhbdev.agent.decisions import remote_inspection, remote_run
 from tbhbdev.agent.model import Invalid, Profile
-from tbhbdev.alpha.agent import transport
 from tbhbdev.guard.terminal import terminal_text
 
 if TYPE_CHECKING:

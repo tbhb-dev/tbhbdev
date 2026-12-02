@@ -2,8 +2,7 @@
 
 from typing import TYPE_CHECKING
 
-from tbhbdev.agent import model
-from tbhbdev.alpha.agent import transport
+from tbhbdev.agent import model, transport
 
 if TYPE_CHECKING:
     import pytest

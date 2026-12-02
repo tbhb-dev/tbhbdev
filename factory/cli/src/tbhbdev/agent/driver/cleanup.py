@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from tbhbdev.agent import process_group, runfiles
+from tbhbdev.agent import process_group, runfiles, transport
 from tbhbdev.agent.decisions import remote_cleanup, repo, request, runfiles_names
 from tbhbdev.agent.driver.decisions.lifecycle import clean as check_clean
 from tbhbdev.agent.driver.metadata import (
@@ -17,7 +17,6 @@ from tbhbdev.agent.driver.metadata import (
     metadata_path,
 )
 from tbhbdev.agent.model import Invalid
-from tbhbdev.alpha.agent import transport
 
 if TYPE_CHECKING:
     from tbhbdev.agent.driver.decisions.metadata import Run

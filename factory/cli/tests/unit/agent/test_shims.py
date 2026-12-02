@@ -7,8 +7,8 @@ from unittest.mock import Mock
 
 import pytest
 
+from tbhbdev.agent import shims
 from tbhbdev.agent.model import Invalid, Profile
-from tbhbdev.alpha.agent import shims
 
 if TYPE_CHECKING:
     from pathlib import Path
