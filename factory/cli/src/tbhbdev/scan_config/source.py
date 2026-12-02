@@ -21,6 +21,12 @@ class ScanConfig:
     rules: int
 
 
+def public() -> ScanConfig:
+    """The repository's own public scan config, which has no private rules."""
+    text = f'[extend]\npath = "{secret_scan.GITLEAKS_EXTENDS}"\n'
+    return ScanConfig(text, hashlib.sha256(text.encode()).hexdigest(), 0)
+
+
 def load(reference: str, read: Callable[[str], str]) -> ScanConfig:
     """The private scan config that READ returns for REFERENCE.
 

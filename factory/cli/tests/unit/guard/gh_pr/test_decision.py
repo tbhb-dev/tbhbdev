@@ -2,11 +2,16 @@
 # Copyright Tony Burns
 """Exercise the pull request command and approval decisions."""
 
+import re
+
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
 from tbhbdev.guard.gh_pr import decision as guard
+from tbhbdev.merge import options as squash_merge
+from tbhbdev.pull_request import close
+from tbhbdev.pull_request.arguments import build_parser as pr_parser
 
 CREATE = (
     "`gh pr create` is blocked. Write .github/PULL_REQUEST_DRAFT.md from "
@@ -527,3 +532,40 @@ def test_every_refusal_has_its_own_rule() -> None:
     rules = [rule for _, rule in HINT_RULES + APPROVAL_RULES]
     assert "unnamed" not in rules
     assert len(set(rules)) == len(rules) - 1  # the thread pair shares one
+
+
+PLACEHOLDERS = {
+    "N": "7",
+    "<N>": "7",
+    "TEXT": "why",
+    "completed|not-planned": "completed",
+}
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "gh pr create",
+        "gh pr edit 3",
+        "gh pr merge 3",
+        "gh pr ready 3",
+        "gh pr close 3",
+        "gh issue close 3",
+        "gh run rerun 9",
+        "gh api -X DELETE repos/a/b/git/refs/heads/x",
+    ],
+)
+def test_every_hinted_command_line_parses_with_the_real_cli(command: str) -> None:
+    found = run_find(command)
+    assert found is not None
+    spans = re.findall(r"`tbhbdev ([^`]+)`", guard.hint(found))
+    assert spans
+    for span in spans:
+        tokens = re.sub(r"\s*\[[^\]]*\]", "", span).split()
+        words = [PLACEHOLDERS.get(token, token) for token in tokens]
+        if words[0] == "merge":
+            squash_merge.build_parser("x").parse_args(words[1:])
+        elif words[:2] in (["pr", "close"], ["issue", "close"]):
+            close.build_parser("x").parse_args(words)
+        else:
+            pr_parser("x").parse_args(words[1:] if words[0] == "pr" else words)
