@@ -637,3 +637,23 @@ def test_a_failing_client_or_a_text_without_the_canary_refuses_the_launch(
     with pytest.raises(Invalid, match="private scan config"):
         command.main(launch_argv(brief), PROG)
     assert not metadata.metadata_path("sample").exists()
+
+
+def test_launch_without_a_scan_section_warns_and_ships_the_public_config(
+    brief: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    userconfig.path().write_text("")
+    sent: list[object] = []
+
+    def capture(*args: object) -> None:
+        sent.append(args[-1])
+
+    monkeypatch.setattr(ship, "send", capture)
+    monkeypatch.setattr(transport, "call", noop)
+    monkeypatch.setattr(startup, "poll_launch", zero)
+    monkeypatch.setattr(secrets, "read", forbid)
+
+    assert command.main(launch_argv(brief), PROG) == 0
+
+    assert sent == ['[extend]\npath = ".gitleaks.toml"\n']
+    assert "public scan config" in capsys.readouterr().err

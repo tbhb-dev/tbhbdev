@@ -36,3 +36,10 @@ def test_a_failing_client_refuses(error: type[Exception]) -> None:
 def test_a_text_without_the_canary_refuses(text: str) -> None:
     with pytest.raises(ValueError, match="private scan config"):
         source.load("vault/item/scan", lambda _reference: text)
+
+
+def test_public_config_extends_the_repository_config_and_has_no_rules() -> None:
+    got = source.public()
+    assert got.text == '[extend]\npath = ".gitleaks.toml"\n'
+    assert got.sha256 == hashlib.sha256(got.text.encode()).hexdigest()
+    assert got.rules == 0
