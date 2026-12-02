@@ -21,12 +21,11 @@ from importlib import import_module, metadata
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from tbhbdev import userconfig, version
+from tbhbdev import command, userconfig, version
 from tbhbdev.agent import admission, credentials, host_tools, settings
 from tbhbdev.agent.bundle import home as bundle_home
 from tbhbdev.agent.decisions import limits, remote_host, repo
 from tbhbdev.agent.model import DEFAULT_RUN_MEMORY_MIB, Harness, Host, Invalid, Os
-from tbhbdev.alpha import command
 from tbhbdev.host import repair
 from tbhbdev.pinned_tools import pins as tool_pins
 
@@ -78,7 +77,7 @@ def revision() -> str:
 
 
 def cli_check() -> Check:
-    """The running CLI knows its revision and every alpha command module imports."""
+    """The running CLI knows its revision and every command module imports."""
     broken = []
     for module, _ in command.COMMAND_MODULES.values():
         try:

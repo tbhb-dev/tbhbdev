@@ -61,11 +61,10 @@ def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         "]\n"
     )
     modules = tmp_path / "modules"
-    alpha = modules / "tbhbdev/alpha"
-    alpha.mkdir(parents=True)
+    (modules / "tbhbdev").mkdir(parents=True)
     (modules / "tbhbdev/__init__.py").touch()
     table = {"first": ("math", "sqrt"), "last": ("last", "main")}
-    (alpha / "command.py").write_text(f"COMMAND_MODULES = {table!r}\n")
+    (modules / "tbhbdev/command.py").write_text(f"COMMAND_MODULES = {table!r}\n")
     (modules / "last.py").write_text("main = None\n")
     proof = f"import sys; sys.path.insert(0, {str(modules)!r}); exec(sys.argv[-1])"
     interpreter = shlex.join([sys.executable, "-I", "-c", proof])

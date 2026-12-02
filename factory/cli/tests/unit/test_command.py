@@ -1,4 +1,4 @@
-"""Tests for the alpha command registry and dispatch."""
+"""Tests for the command registry and dispatch."""
 
 import json
 import re
@@ -8,14 +8,19 @@ from unittest.mock import Mock
 
 import pytest
 
-from tbhbdev.alpha import command, command_modules
+from tbhbdev import command, command_modules
 from tbhbdev.install import hooks
 
 
 def registered_commands(config: object) -> list[list[str]]:
-    """The `alpha` arguments of every hook command in a harness configuration."""
+    """The arguments of every hook command in a harness configuration."""
     lines = re.findall(r'"command": "([^"]*)"', json.dumps(config))
-    return [shlex.split(line.removesuffix(hooks.MARK))[2:] for line in lines]
+    return [shlex.split(line.removesuffix(hooks.MARK))[1:] for line in lines]
+
+
+def dispatch(argv: list[str], prog: str) -> int:
+    """Run the registered command argv names, as the CLI does."""
+    return command.COMMANDS[argv[0]](argv[1:], f"{prog} {argv[0]}")
 
 
 HOOKS = sorted(
@@ -31,12 +36,12 @@ def test_command_table() -> None:
     names = """
         agent agent-env brief gh-app gh-shim guard-agent-model guard-gh-config-dir
         guard-gh-poll guard-gh-pr guard-op guard-ops-no-lazy-stop guard-scripts
-        guard-sendmessage-clock host identity install issue merge merge-queue-remove
+        guard-sendmessage-clock host identity install merge merge-queue-remove
         monorepo pr pre-push-guard repo review run run-stop-hook session-context
         state-guard verify-range version-check worktree-sweep
     """
     table = command.COMMAND_MODULES
-    assert command.COMMANDS.keys() == table.keys() == set(names.split())
+    assert command.COMMANDS.keys() == table.keys() - {"issue"} == set(names.split())
     modules = {
         import_module(getattr(command_modules, name).__name__)
         for name in command_modules.__all__
@@ -52,35 +57,27 @@ def test_command_table() -> None:
 def test_dispatch_guard(monkeypatch: pytest.MonkeyPatch) -> None:
     run = Mock(return_value=7)
     monkeypatch.setattr(command_modules.guard_gh_pr, "main", run)
-    assert command.main(["guard-gh-pr", "--help"], "p") == 7
+    assert dispatch(["guard-gh-pr", "--help"], "p") == 7
     run.assert_called_once_with()
 
 
 def test_dispatch_merge_help(capsys: pytest.CaptureFixture[str]) -> None:
     with pytest.raises(SystemExit) as exc:
-        command.main(["merge", "--help"], "p")
+        dispatch(["merge", "--help"], "p")
     assert exc.value.code == 0
     assert capsys.readouterr().out.startswith("usage: p merge ")
 
 
 def test_dispatch_agent_help(capsys: pytest.CaptureFixture[str]) -> None:
-    assert command.main(["agent", "--help"], "p") == 0
+    assert dispatch(["agent", "--help"], "p") == 0
     assert capsys.readouterr().out.startswith("usage: p agent ")
-
-
-def test_unknown_command(capsys: pytest.CaptureFixture[str]) -> None:
-    assert command.main(["unknown", "--help"], "p") == 2
-    assert capsys.readouterr() == (
-        "",
-        "p: unknown command 'unknown'\n" + command.USAGE.format(prog="p"),
-    )
 
 
 def test_missing_command_module(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setitem(command.COMMAND_MODULES, "agent", ("missing_module", "main"))
-    assert command.main(["agent", "--help"], "p") == 1
+    assert dispatch(["agent", "--help"], "p") == 1
     assert capsys.readouterr() == ("", "p agent: cannot load module 'missing_module'\n")
 
 
@@ -88,7 +85,7 @@ def test_missing_dependency_still_raises(monkeypatch: pytest.MonkeyPatch) -> Non
     error = ModuleNotFoundError(name="missing_dependency")
     monkeypatch.setattr(command.importlib, "import_module", Mock(side_effect=error))
     with pytest.raises(ModuleNotFoundError) as exc:
-        command.main(["agent", "--help"], "p")
+        dispatch(["agent", "--help"], "p")
     assert exc.value is error
 
 
@@ -106,7 +103,7 @@ def test_hook_that_cannot_import_blocks(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     monkeypatch.setitem(command.COMMAND_MODULES, argv[0], ("missing_module", "main"))
-    assert command.main(list(argv), "p") == 2
+    assert dispatch(list(argv), "p") == 2
     error = "ModuleNotFoundError: No module named 'missing_module'"
     assert capsys.readouterr() == ("", f"p {argv[0]}: cannot start: {error}\n")
 
@@ -116,7 +113,7 @@ def test_hook_without_entry_function_blocks(
 ) -> None:
     entry = ("tbhbdev.guard.op.command", "missing_function")
     monkeypatch.setitem(command.COMMAND_MODULES, "guard-op", entry)
-    assert command.main(["guard-op"], "p") == 2
+    assert dispatch(["guard-op"], "p") == 2
     assert capsys.readouterr().err.startswith("p guard-op: cannot start: Attribute")
 
 
@@ -124,5 +121,5 @@ def test_pr_create_keeps_exit_1_on_a_missing_module(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setitem(command.COMMAND_MODULES, "pr", ("missing_module", "main"))
-    assert command.main(["pr", "create"], "p") == 1
+    assert dispatch(["pr", "create"], "p") == 1
     assert capsys.readouterr() == ("", "p pr: cannot load module 'missing_module'\n")

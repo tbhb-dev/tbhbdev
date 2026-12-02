@@ -409,9 +409,7 @@ def test_run_rerun_failed_reruns_only_the_failed_jobs_of_the_run(
     world: World, capsys: pytest.CaptureFixture[str], rc: int
 ) -> None:
     world.fake("gh", rc=rc, stdout="gh out\n", stderr="gh err\n")
-    assert (
-        pr_rerun.main(["rerun", "45538325364", "--failed"], "tbhbdev alpha run") == rc
-    )
+    assert pr_rerun.main(["rerun", "45538325364", "--failed"], "tbhbdev run") == rc
     started = "started a rerun of the failed jobs of run 45538325364\n"
     assert capsys.readouterr() == (
         "gh out\n" + (started if rc == 0 else ""),
@@ -425,5 +423,5 @@ def test_run_rerun_failed_reruns_only_the_failed_jobs_of_the_run(
 @pytest.mark.parametrize("argv", [["rerun", "7"], ["rerun", "abc", "--failed"], []])
 def test_run_rerun_requires_a_run_id_and_failed(argv: list[str]) -> None:
     with pytest.raises(SystemExit) as info:
-        pr_rerun.main(argv, "tbhbdev alpha run")
+        pr_rerun.main(argv, "tbhbdev run")
     assert info.value.code == 2

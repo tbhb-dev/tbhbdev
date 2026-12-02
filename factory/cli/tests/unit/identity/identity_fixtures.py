@@ -353,7 +353,7 @@ def wired_seed(tmp_path_factory: pytest.TempPathFactory, fake_bin: Path) -> Path
         run_git(path, "add", ".pre-commit-config.yaml")
         run_git(path, "commit", "-q", "-m", "init")
         done = subprocess.run(
-            ["tbhbdev", "alpha", "install"],
+            ["tbhbdev", "install"],
             capture_output=True,
             text=True,
             check=False,
@@ -397,7 +397,7 @@ def record(
     repo: Path, harness: str, data: Json, extra: dict[str, str] | None = None
 ) -> None:
     done = subprocess.run(
-        ["tbhbdev", "alpha", "identity", "record", harness],
+        ["tbhbdev", "identity", "record", harness],
         input=json.dumps(data),
         text=True,
         capture_output=True,

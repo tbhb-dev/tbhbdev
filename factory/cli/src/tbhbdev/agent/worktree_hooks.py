@@ -26,7 +26,7 @@ export {run_env}=1
   echo "{hook}: tbhbdev is required on PATH for commit identity" >&2
   exit 1
 fi
-{command} alpha identity {verb} "$@" || exit $?
+{command} identity {verb} "$@" || exit $?
 exec "$(dirname "$0")/{hook}.prek" "$@"
 """
 RUN_PREK_SHIM = """#!/bin/sh
@@ -163,7 +163,7 @@ def verify_run_hooks(workspace: Path, env: Mapping[str, str]) -> None:
         message = "effective core.hooksPath does not select the run's hooks"
         raise Invalid(message)
     try:
-        probe([home.program(), "alpha", "identity", "trailer", "--dry-run"])
+        probe([home.program(), "identity", "trailer", "--dry-run"])
     except subprocess.CalledProcessError:
         message = "tbhbdev identity trailer --dry-run failed in the run environment"
         raise Invalid(message) from None

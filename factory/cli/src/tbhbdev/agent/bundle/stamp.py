@@ -31,12 +31,11 @@ _TWO_WORD = frozenset(
 
 
 def _kind(argv: Sequence[str]) -> str | None:
-    args = argv[1:] if len(argv) > 1 and argv[0] == "alpha" else argv
-    if not args or not _WORD.fullmatch(args[0]):
+    if not argv or not _WORD.fullmatch(argv[0]):
         return None
-    first = args[0]
-    if first in _TWO_WORD and len(args) > 1 and _WORD.fullmatch(args[1]):
-        return f"{first} {args[1]}"
+    first = argv[0]
+    if first in _TWO_WORD and len(argv) > 1 and _WORD.fullmatch(argv[1]):
+        return f"{first} {argv[1]}"
     return first
 
 
