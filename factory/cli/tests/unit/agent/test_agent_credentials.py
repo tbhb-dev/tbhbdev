@@ -19,8 +19,8 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 
 from tbhbdev import secrets
+from tbhbdev.agent import credentials
 from tbhbdev.agent.model import Harness, Invalid, Profile
-from tbhbdev.alpha.agent import credentials
 from tbhbdev.gh_app import api, runtime, signing
 
 if TYPE_CHECKING:

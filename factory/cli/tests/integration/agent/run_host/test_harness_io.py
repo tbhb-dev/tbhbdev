@@ -27,7 +27,7 @@ from run_host_fixtures import (
     shipped_bundle,
 )
 
-from tbhbdev.agent import host_tools, render, run_stop_hook, runfiles
+from tbhbdev.agent import credentials, host_tools, render, run_stop_hook, runfiles
 from tbhbdev.agent.model import (
     Harness,
     Invalid,
@@ -39,7 +39,7 @@ from tbhbdev.agent.run_host import environment as host_environment
 from tbhbdev.agent.run_host import execution as host_execution
 from tbhbdev.agent.run_host import harness as host_harness
 from tbhbdev.agent.run_host import preflight as host_preflight
-from tbhbdev.alpha.agent import bazel_servers, credentials, process_group
+from tbhbdev.alpha.agent import bazel_servers, process_group
 from tbhbdev.identity.commit.policy import RUN_MODEL_ENV
 lazy from tbhbdev.agent.run_host import state
 

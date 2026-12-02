@@ -7,8 +7,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from tbhbdev.agent import runfiles
-from tbhbdev.alpha.agent import credentials
+from tbhbdev.agent import credentials, runfiles
 
 if TYPE_CHECKING:
     from collections.abc import Generator

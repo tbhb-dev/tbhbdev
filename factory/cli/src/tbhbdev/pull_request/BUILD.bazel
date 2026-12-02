@@ -376,8 +376,8 @@ cli_py_library(
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
+        "//factory/cli/src/tbhbdev/agent:gh_refresh",
         "//factory/cli/src/tbhbdev/agent:model",
-        "//factory/cli/src/tbhbdev/alpha/agent:gh_refresh",
         "//factory/cli/src/tbhbdev/pinned_tools:resolve",
         "//factory/cli/src/tbhbdev/repo:location",
     ],
