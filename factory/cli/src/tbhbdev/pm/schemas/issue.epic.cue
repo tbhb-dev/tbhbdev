@@ -10,6 +10,7 @@ package content
 	"acceptance-criteria": "State 1 to 6 observable parts of the capability that must be present." + #CriteriaItemHint
 	verification:          "Give 1 to 3 ways to prove the criteria, such as an integrated demo or a capability read." + #VerificationItemHint
 	"out-of-scope":        #OutOfScopeHint
+	blocked_by:            #BlockedByHint
 	relates_to:            #RelatedIssueHint
 	related:               #RelatedHint
 }
@@ -33,6 +34,7 @@ package content
 		})
 		assignees: [...string]
 		parent: #IssueRef
+		blocked_by?: [...#BlockerRef]
 		relates_to?: [...#IssueRef]
 	})
 
