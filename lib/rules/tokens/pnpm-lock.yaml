@@ -18,8 +18,8 @@ importers:
         specifier: 2.10.0
         version: 2.10.0(@terrazzo/parser@2.10.0)
       '@terrazzo/token-tools':
-        specifier: 2.10.0
-        version: 2.10.0
+        specifier: 2.11.0
+        version: 2.11.0
       colorjs.io:
         specifier: 0.7.1
         version: 0.7.1
@@ -56,11 +56,14 @@ packages:
       '@terrazzo/cli': ^2.10.0
       '@terrazzo/parser': ^2.10.0
 
-  '@terrazzo/token-tools@2.10.0':
-    resolution: {integrity: sha512-L06Aw59uESXbGnagSajEDBr3E8hQl0jJlsy8opwgQOvJFhxMT4dGCcOsRCh+nTfGA4uipJ8pWyQgVRW0uaUihw==}
+  '@terrazzo/token-tools@2.11.0':
+    resolution: {integrity: sha512-IWb4P6MINxbYHgpP8ZKkCTBE/EUvwL+rll+KpHRsWOqSPndrH7WRZ5F9dmusfitm54fOCX05tvGALfgyE+8rmw==}
 
   '@terrazzo/token-types@2.10.0':
     resolution: {integrity: sha512-93HnrQPUFsZv0k9Z2L0zsxwd2IVLmoI78TwfnHhKPDnGrE+hVyzYRlFi/5ihspNFIbfnXMHW1EmxeiF9m6UPiQ==}
+
+  '@terrazzo/token-types@2.11.0':
+    resolution: {integrity: sha512-WatsL34sDO8GS8GtdhsKjnOKB2fFjF4EbQCHG8xRfSBw0O2f/BzHQtBOo17YDj88Vub8SFAcYWaOYxjFOJZBgQ==}
 
   '@types/babel__code-frame@7.27.0':
     resolution: {integrity: sha512-Dwlo+LrxDx/0SpfmJ/BKveHf7QXWvLBLc+x03l5sbzykj3oB9nHygCpSECF1a+s+QIxbghe+KHqC90vGtxLRAA==}
@@ -99,7 +102,7 @@ snapshots:
     dependencies:
       '@humanwhocodes/momoa': 3.3.13
       '@terrazzo/json-schema-tools': 0.3.0(@humanwhocodes/momoa@3.3.13)
-      '@terrazzo/token-tools': 2.10.0
+      '@terrazzo/token-tools': 2.11.0
       '@terrazzo/token-types': 2.10.0
       '@types/babel__code-frame': 7.27.0
       colorjs.io: 0.7.1
@@ -110,16 +113,18 @@ snapshots:
   '@terrazzo/plugin-css@2.10.0(@terrazzo/parser@2.10.0)':
     dependencies:
       '@terrazzo/parser': 2.10.0
-      '@terrazzo/token-tools': 2.10.0
+      '@terrazzo/token-tools': 2.11.0
 
-  '@terrazzo/token-tools@2.10.0':
+  '@terrazzo/token-tools@2.11.0':
     dependencies:
       '@humanwhocodes/momoa': 3.3.13
-      '@terrazzo/token-types': 2.10.0
+      '@terrazzo/token-types': 2.11.0
       colorjs.io: 0.7.1
       wildcard-match: 5.1.6
 
   '@terrazzo/token-types@2.10.0': {}
+
+  '@terrazzo/token-types@2.11.0': {}
 
   '@types/babel__code-frame@7.27.0': {}
 
