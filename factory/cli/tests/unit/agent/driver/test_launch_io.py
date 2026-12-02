@@ -25,7 +25,7 @@ from driver_scenarios import (
     launch,
 )
 
-from tbhbdev import version
+from tbhbdev import secrets, userconfig, version
 from tbhbdev.agent import cli_bundle, model, transport
 from tbhbdev.agent import settings as agent_settings
 from tbhbdev.agent.decisions import remote_host, remote_run, remote_shell, request
@@ -293,6 +293,10 @@ def test_refuse_live_duplicate_build(
 ) -> None:
     monkeypatch.setenv("OTEL_SDK_DISABLED", "true")
     fake_installation(remote, monkeypatch, "commit")
+    userconfig.path().parent.mkdir(parents=True, exist_ok=True)
+    userconfig.path().write_text('[scan]\nconfig = "vault/item/scan"\n')
+    scan = '[[rules]]\nid = "tbhb-private-canary"\n'
+    monkeypatch.setattr(secrets, "read", lambda _: scan)
     args = ["launch", *arguments(remote)[1:]]
     run_agent(args)
     assert metadata.metadata_path("sample").exists()
