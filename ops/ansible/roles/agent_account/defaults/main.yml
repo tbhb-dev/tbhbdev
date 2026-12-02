@@ -9,9 +9,10 @@ agent_account_bazel_disk_cache_max_size: 50G
 agent_account_bazel_memory_mb: ''
 agent_account_bazel_jobs: ''
 # Enables the read-only remote cache block in ~/.bazelrc and installs its
-# credential helper under ~/.config/bazel-cache/. The token file is placed
-# separately before turning this on.
-agent_account_bazel_remote_cache: false
+# credential helper under ~/.config/bazel-cache/. On by default for Mac hosts,
+# which read what the macos-cache-fill workflow writes. The token file is
+# placed separately.
+agent_account_bazel_remote_cache: "{{ ansible_facts.system == 'Darwin' }}"
 # The command a repo hook runs to call the Bazel gate, and the exit code it
 # returns when another gate run already holds the checkout. The role only
 # declares them; it renders no file from them.
