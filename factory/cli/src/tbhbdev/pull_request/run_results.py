@@ -28,10 +28,20 @@ def in_progress(
 
 
 def failures(pages: Sequence[dict[str, object]]) -> list[dict[str, object]]:
-    """Return failed runs from all of the response pages."""
-    return [
+    """Return the failed runs, and the latest run when GitHub cancelled it.
+
+    GitHub lists runs newest first. A cancel is usually a newer run replacing
+    the older one, but a timeout is also reported as a cancel, so a cancelled
+    run counts only while no newer run exists at the head.
+    """
+    runs = [
         item
         for page in pages
         for item in cast("list[dict[str, object]]", page["workflow_runs"])
+    ]
+    return [
+        item
+        for index, item in enumerate(runs)
         if item["conclusion"] == "failure"
+        or (index == 0 and item["conclusion"] == "cancelled")
     ]
