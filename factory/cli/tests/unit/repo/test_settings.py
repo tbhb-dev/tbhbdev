@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-"""Tests for the pure functions behind tbhbdev alpha repo bootstrap."""
+"""Tests for the pure functions behind tbhbdev repo bootstrap."""
 
 import json
 from datetime import UTC, datetime, timedelta, timezone

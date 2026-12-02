@@ -246,7 +246,7 @@ def test_stamp_document_rewrites_index_and_worktree_together(
     assert (repo / "docs" / "a.md").read_text(encoding="utf-8") == stamped
     assert staged_text(repo, "docs/a.md") == stamped.encode()
     assert run_git(repo, "status", "--porcelain").startswith("A  docs/a.md")
-    assert capsys.readouterr().err == "tbhbdev alpha identity: stamped docs/a.md\n"
+    assert capsys.readouterr().err == "tbhbdev identity: stamped docs/a.md\n"
     (again,) = documents_staging.staged_docs(repo)
     documents_staging.stamp_document(repo, again, [entry(effort="high")])
     assert capsys.readouterr().err == ""

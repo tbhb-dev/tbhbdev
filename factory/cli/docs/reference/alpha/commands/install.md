@@ -18,11 +18,11 @@ type: Reference
 
 `install` installs the git hooks and the user-level harness hooks.
 
-Run `tbhbdev alpha install` once on each host, from a clone of a tbhb-dev repository.
+Run `tbhbdev install` once on each host, from a clone of a tbhb-dev repository.
 It installs Git hooks, updates harness settings and installs the tools those hooks use.
 
 - It installs that clone's git hooks into `$(git rev-parse --git-common-dir)/hooks`, which every worktree of the clone shares.
-  The pre-push guard runs before prek and refuses pushes when `tbhbdev` is missing from PATH. prek runs pre-commit and pre-push, and three shims run `tbhbdev alpha identity` for prepare-commit-msg, commit-msg and post-commit.
+  The pre-push guard runs before prek and refuses pushes when `tbhbdev` is missing from PATH. prek runs pre-commit and pre-push, and three shims run `tbhbdev identity` for prepare-commit-msg, commit-msg and post-commit.
   Without `tbhbdev` on PATH, the shims block a commit in a tbhb-dev repository and do nothing elsewhere.
   The installer waits up to 15 seconds for the hooks directory lock and can remove a lock after its owner exits.
   If `core.hooksPath` redirects Git, the installer warns and skips the clone's hooks.
@@ -95,7 +95,7 @@ These user-level hooks run in every repository.
 Before acting, the identity, pull request, approval guard, and install hooks check that `origin` names a tbhb-dev repository on GitHub.
 Outside a repository, the identity record hook still writes the session's record to the user's store under `~/.local/state/tbhbdev/tbhb-alpha`.
 Both `state-guard` and `session-context` run regardless of origin.
-At SessionStart, Claude Code runs `tbhbdev alpha install --hook`, which puts the `gh` shim first on PATH for the session's commands and reinstalls the git hooks of the worktree the session starts in.
+At SessionStart, Claude Code runs `tbhbdev install --hook`, which puts the `gh` shim first on PATH for the session's commands and reinstalls the git hooks of the worktree the session starts in.
 Its PostModelSwitch hook records a `/model` switch, so a commit in the next turn credits the new model.
 
 The alpha commands write each worktree's state under `$(git rev-parse --git-dir)/tbhb-alpha`, so sessions in two worktrees of one clone keep separate state.

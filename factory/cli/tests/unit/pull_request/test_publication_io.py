@@ -40,7 +40,7 @@ def test_create_rejects_already_exists(
         output.rstrip("\n")
         + "\n"
         + (
-            f"gh pr create failed; run `tbhbdev alpha pr edit DRAFT --pr {number}` "
+            f"gh pr create failed; run `tbhbdev pr edit DRAFT --pr {number}` "
             "to apply the draft\n"
         ),
     )

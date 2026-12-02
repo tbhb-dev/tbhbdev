@@ -1,8 +1,8 @@
 """Mint a GitHub App installation token with secrets read through Connect.
 
-    tbhbdev alpha gh-app APP OWNER/REPO [--fresh] [--dry-run] [--all-repos]
-    tbhbdev alpha gh-app APP --cooldown-until EPOCH
-    tbhbdev alpha gh-app APP --cooldown-status
+    tbhbdev gh-app APP OWNER/REPO [--fresh] [--dry-run] [--all-repos]
+    tbhbdev gh-app APP --cooldown-until EPOCH
+    tbhbdev gh-app APP --cooldown-status
 
 A mint reads the App's `app_id` and `private_key` from the `github-app-APP` item
 through one `secrets.Store`, checks that the key is an RSA key, signs a JWT

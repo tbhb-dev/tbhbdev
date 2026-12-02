@@ -24,7 +24,7 @@ generated:
 
 Agents read the same pull request (PR) to learn its head commit, status, and checks. The [private call analysis](#appendix-a-evidence) attributes an estimated 89% of recorded GitHub calls to PR reads.
 
-Add `tbhbdev alpha read`. Give it compact output, a combined PR view, and a bounded `wait` that uses webhook events where available.
+Add `tbhbdev read`. Give it compact output, a combined PR view, and a bounded `wait` that uses webhook events where available.
 
 Deploy the commands before enforcing one rule for agent use of `gh`. Keep `gh query` for one-off reads that the poll guard permits and preserve the operator's write controls.
 
@@ -52,7 +52,7 @@ The read commands are a package named `read` directly under `factory/cli/src/tbh
 
 The command module holds arguments, output, and exit status. Handler modules do the work and never import argument parsing.
 
-The alpha dispatcher binds `read` by name, and command names remain `tbhbdev alpha read ...`.
+The alpha dispatcher binds `read` by name, and command names remain `tbhbdev read ...`.
 
 Build `read pr state <pr>` with `--repo` and `--fields` first. The second build adds `read pr show [<pr|sha>]`, which resolves the head once and reads state and checks. Add files, commits, and reviews on request with `--files`, `--commits`, and `--reviews`.
 
@@ -266,7 +266,7 @@ Polling denial text matches the source and directs callers to awrel. Other repor
 
 ### Command fields and refusal hints
 
-Use the `tbhbdev alpha read` prefix for the commands below. PR reads other than `list` accept the common selector. Flags add fields or filter rows, and `--fields` can select any documented field.
+Use the `tbhbdev read` prefix for the commands below. PR reads other than `list` accept the common selector. Flags add fields or filter rows, and `--fields` can select any documented field.
 
 | Detected read | Replacement | Default fields and options |
 | --- | --- | --- |

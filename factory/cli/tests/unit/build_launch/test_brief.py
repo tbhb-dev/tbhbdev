@@ -396,7 +396,7 @@ def test_fixed_text_exempt_but_paraphrases_are_not() -> None:
     assert brief.check(FILLED.replace("Never run `prek", "Do not run `prek")) == [
         "forbidden instruction: prek install",
         "forbidden instruction: pre-commit install",
-        "forbidden instruction: tbhbdev alpha install",
+        "forbidden instruction: tbhbdev install",
     ]
 
 
@@ -565,7 +565,7 @@ def test_normalized_forbidden_instructions(instruction: str) -> None:
         ("git push --force-if-includes", "git push force option"),
         ("git config core.hookspath /elsewhere", "core.hooksPath"),
         ("env -u OP_TOKEN tool", "env -u op_"),
-        ("tbhbdev alpha install", "tbhbdev alpha install"),
+        ("tbhbdev install", "tbhbdev install"),
         ("tool --no-verify", "--no-verify"),
     ],
 )

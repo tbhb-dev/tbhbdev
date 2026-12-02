@@ -56,7 +56,7 @@ def test_main_fails_when_only_the_statusline_step_fails(
 def test_main_installs_the_git_hooks_and_every_harness(
     world: World, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    assert command.main([], "tbhbdev alpha install") == 0
+    assert command.main([], "tbhbdev install") == 0
     out = capsys.readouterr().out
     for path in (
         world.home / ".claude" / "settings.json",
@@ -79,7 +79,7 @@ def test_main_hook_installs_only_the_payloads_git_hooks(
     monkeypatch.chdir(elsewhere)
     payload = io.StringIO(json.dumps({"cwd": str(world.repo)}))
     monkeypatch.setattr(sys, "stdin", payload)
-    assert command.main(["--hook"], "tbhbdev alpha install") == 0
+    assert command.main(["--hook"], "tbhbdev install") == 0
     out, err = capsys.readouterr()
     assert out == ""
     assert err.startswith("prek installed pre-commit\nprek installed pre-push\n")

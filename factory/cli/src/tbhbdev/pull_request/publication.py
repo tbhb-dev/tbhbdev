@@ -6,7 +6,7 @@ from typing import cast
 
 from tbhbdev.pull_request.metadata import PR_URL
 
-EDIT_DRAFT = "run `tbhbdev alpha pr edit DRAFT --pr {number}` to apply the draft"
+EDIT_DRAFT = "run `tbhbdev pr edit DRAFT --pr {number}` to apply the draft"
 
 
 def existing_pr_problem(

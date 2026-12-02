@@ -32,17 +32,17 @@ It refuses fork heads, `main`, protected branches, and unreadable metadata.
 It runs only from a managed run (one with `TBHBDEV_RUN_NAME` set) or by the operator, and the pre-push guard refuses the delete from any other agent session.
 It refuses `main`, invalid names, protected branches, a branch whose tip isn't `SHA`, a branch with an open or merged pull request, and unreadable branch or pull request metadata.
 
-`tbhbdev alpha pr rebase N [N...]` asks Renovate to rebase open pull requests in the repository named by `origin`.
+`tbhbdev pr rebase N [N...]` asks Renovate to rebase open pull requests in the repository named by `origin`.
 It ticks the rebase checkbox only for pull requests from the Renovate bot and preserves the rest of each body.
 It skips checked boxes and stops at the first failure.
 
-`tbhbdev alpha pr check` and `pr create` count lines added by `HEAD` after linting the draft. They run a bundled copy of the rules size counter through Bash and `scc` 4.1.0, without starting Bazel. The commands refresh the required remote-tracking refs on `origin` together and use local refs during a dry run. They report added code and raw line counts against limits of 400 code lines and 1,500 raw lines. If either count exceeds its limit, the check fails with a message to split the change into stacked pull requests. When both counts exceed their limits, the problem reports the code count. If the counter is unavailable or returns an error or invalid JSON, the check fails with `size count unavailable: <reason>`, and `pr create` refuses to open the pull request.
+`tbhbdev pr check` and `pr create` count lines added by `HEAD` after linting the draft. They run a bundled copy of the rules size counter through Bash and `scc` 4.1.0, without starting Bazel. The commands refresh the required remote-tracking refs on `origin` together and use local refs during a dry run. They report added code and raw line counts against limits of 400 code lines and 1,500 raw lines. If either count exceeds its limit, the check fails with a message to split the change into stacked pull requests. When both counts exceed their limits, the problem reports the code count. If the counter is unavailable or returns an error or invalid JSON, the check fails with `size count unavailable: <reason>`, and `pr create` refuses to open the pull request.
 
 The counter compares `HEAD` with the merge base of `HEAD` and the draft's base branch. For a draft based on a different branch from the default, the counter finds each branch's merge base with `HEAD` and merges those two commits. It compares the resulting tree with `HEAD`. If the merge conflicts, the counter uses the common ancestor of `HEAD` and the default branch. If `origin`'s default branch is unknown, the counter uses the draft's explicit base alone.
 
 Install `scc` with `mise install` or use the Bazel tool shims. The counter uses the same exemptions as CI for lockfiles, generated files, vendor files, test data, snapshots, and prose. Configuration languages count only toward the raw limit. `.github/pr-size-exempt.txt` adds repository path globs.
 
-`tbhbdev alpha pr checks N` reads pull request N in the current repository.
+`tbhbdev pr checks N` reads pull request N in the current repository.
 It reads checks from the head commit by its hash, including all pages of check runs and commit statuses.
 It prints the head commit hash on the first line, then one `SHA name: CONCLUSION` line per check.
 Unfinished checks (`PENDING`, `QUEUED`, `IN_PROGRESS`, `WAITING`, `REQUESTED` or a pending commit status) print `PENDING`.

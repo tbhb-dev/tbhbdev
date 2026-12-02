@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
-"""``tbhbdev alpha pr close`` and ``tbhbdev alpha issue`` commands.
+"""``tbhbdev pr close`` and ``tbhbdev issue`` commands.
 
 The close commands use the agent's own ``gh`` and GitHub account, and
 leave a final comment that holds the reason and the posting agent's
@@ -325,7 +325,7 @@ def validate_issue(args: argparse.Namespace, body: str) -> None:
 
 
 def write_issue(args: argparse.Namespace) -> int:
-    caller = "tbhbdev alpha issue create"
+    caller = "tbhbdev issue create"
     if args.reason is not None:
         caller += f": {args.reason}"
     try:
@@ -391,7 +391,7 @@ def write_relationship(args: argparse.Namespace) -> int:
         result = RELATIONSHIP_WRITES[args.verb](
             content.IssueRef(first_owner, first_name, first_number),
             content.IssueRef(second_owner, second_name, second_number),
-            caller="tbhbdev alpha issue",
+            caller="tbhbdev issue",
             dry_run=args.dry_run,
         )
     except subprocess.CalledProcessError as exc:

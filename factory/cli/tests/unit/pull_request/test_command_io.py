@@ -327,13 +327,13 @@ def test_pr_help_lists_rebase_and_close(capsys: pytest.CaptureFixture[str]) -> N
 
 def test_help_uses_the_program_name(capsys: pytest.CaptureFixture[str]) -> None:
     with pytest.raises(SystemExit):
-        pr_command.main(["--help"], {}, prog="tbhbdev alpha pr")
-    assert capsys.readouterr().out.startswith("usage: tbhbdev alpha pr ")
+        pr_command.main(["--help"], {}, prog="tbhbdev pr")
+    assert capsys.readouterr().out.startswith("usage: tbhbdev pr ")
 
 
 def test_help_lists_close(capsys: pytest.CaptureFixture[str]) -> None:
     with pytest.raises(SystemExit):
-        pr_command.main(["--help"], {}, prog="tbhbdev alpha pr")
+        pr_command.main(["--help"], {}, prog="tbhbdev pr")
     assert "close N --reason TEXT: close a pull request" in capsys.readouterr().out
 
 
@@ -371,7 +371,7 @@ def test_create_checks_the_branch_for_host_names(
     monkeypatch.setattr(pr_draft_io, "read_checked", read_checked)
 
     assert pr_command.main(["create"], env={}) == 1
-    assert capsys.readouterr().err == f"tbhbdev alpha pr: {message}\n"
+    assert capsys.readouterr().err == f"tbhbdev pr: {message}\n"
     git.assert_called_once_with("branch", "--show-current")
     read_checked.assert_not_called()
 

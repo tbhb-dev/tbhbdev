@@ -57,7 +57,7 @@ ROOT_CONFIG = (
     "tombi.toml",
     "uv.lock",
 )
-HEADER = "# Edit before `tbhbdev alpha monorepo import`. See the monorepo docs.\n"
+HEADER = "# Edit before `tbhbdev monorepo import`. See the monorepo docs.\n"
 
 
 @dataclass

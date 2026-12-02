@@ -20,7 +20,7 @@ def retitle(number: int, title: str) -> int:
     """
     problems = pr_prose.title_problems(title)
     for why in problems:
-        print(f"tbhbdev alpha pr retitle: {why}", file=sys.stderr)
+        print(f"tbhbdev pr retitle: {why}", file=sys.stderr)
     if problems:
         return 1
     repo = pr_repository.origin_repository(allow_push_fallback=True)

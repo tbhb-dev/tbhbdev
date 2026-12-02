@@ -22,7 +22,7 @@ def run_sweep(run: Run) -> None:
             redirect_stdout(sink),
             redirect_stderr(sink),
         ):
-            rc = sweep.main([], "tbhbdev alpha agent sweep")
+            rc = sweep.main([], "tbhbdev agent sweep")
     except Exception as exc:
         if isinstance(exc, RunInterruptedError):
             raise

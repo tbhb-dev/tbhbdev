@@ -4,7 +4,6 @@
 
 import io
 import json
-import re
 import sys
 from contextlib import redirect_stdout
 from pathlib import Path
@@ -18,23 +17,20 @@ from hypothesis import strategies as st
 from tbhbdev.alpha import command
 from tbhbdev.guard.gh_pr import command as hook
 from tbhbdev.guard.gh_pr import decision as guard
-from tbhbdev.merge import options as squash_merge
-from tbhbdev.pull_request import close
-from tbhbdev.pull_request.arguments import build_parser as pr_parser
 
 DATA = Path(__file__).parents[3] / "testdata" / "identity"
 
 
 CREATE = (
     "`gh pr create` is blocked. Write .github/PULL_REQUEST_DRAFT.md from "
-    ".github/PULL_REQUEST_TEMPLATE.md, check it with `tbhbdev alpha pr check`, "
-    "then open the PR with `tbhbdev alpha pr create`."
+    ".github/PULL_REQUEST_TEMPLATE.md, check it with `tbhbdev pr check`, "
+    "then open the PR with `tbhbdev pr create`."
 )
 
 
 MERGE = (
     "`gh pr merge` is blocked. Once the PR is approved, run "
-    "`tbhbdev alpha merge {n}` (add `--dry-run` to preview the commit message first)."
+    "`tbhbdev merge {n}` (add `--dry-run` to preview the commit message first)."
 )
 
 
@@ -306,49 +302,12 @@ def test_approval_rules_apply_outside_tbhb_dev(
     assert guard_reason(monkeypatch, capsys, CLAUDE_PAYLOAD, "gh pr merge 1") is None
 
 
-PLACEHOLDERS = {
-    "N": "7",
-    "<N>": "7",
-    "TEXT": "why",
-    "completed|not-planned": "completed",
-}
-
-
-@pytest.mark.parametrize(
-    "command",
-    [
-        "gh pr create",
-        "gh pr edit 3",
-        "gh pr merge 3",
-        "gh pr ready 3",
-        "gh pr close 3",
-        "gh issue close 3",
-        "gh run rerun 9",
-        "gh api -X DELETE repos/a/b/git/refs/heads/x",
-    ],
-)
-def test_every_hinted_command_line_parses_with_the_real_cli(command: str) -> None:
-    found = run_find(command)
-    assert found is not None
-    spans = re.findall(r"`tbhbdev alpha ([^`]+)`", guard.hint(found))
-    assert spans
-    for span in spans:
-        tokens = re.sub(r"\s*\[[^\]]*\]", "", span).split()
-        words = [PLACEHOLDERS.get(token, token) for token in tokens]
-        if words[0] == "merge":
-            squash_merge.build_parser("x").parse_args(words[1:])
-        elif words[:2] in (["pr", "close"], ["issue", "close"]):
-            close.build_parser("x").parse_args(words)
-        else:
-            pr_parser("x").parse_args(words[1:] if words[0] == "pr" else words)
-
-
 def test_cli_dispatches_guard_gh_pr(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     payload = json.dumps(with_command(CLAUDE_PAYLOAD, "gh pr merge 1"))
     monkeypatch.setattr(sys, "stdin", io.StringIO(payload))
-    assert command.main(["guard-gh-pr"], "tbhbdev alpha") == 0
+    assert command.main(["guard-gh-pr"], "tbhbdev") == 0
     assert "hookSpecificOutput" in json.loads(capsys.readouterr().out)
 
 

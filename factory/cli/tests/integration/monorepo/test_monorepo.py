@@ -19,7 +19,7 @@ from tbhbdev.monorepo.pathmap import Rewrite, dump, load
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-PROG = "tbhbdev alpha monorepo"
+PROG = "tbhbdev monorepo"
 ORIGIN = "https://github.com/tbhb-dev/tbhbdev.git"
 DEST = "factory/tbhbdev"
 WORKSPACE = next(

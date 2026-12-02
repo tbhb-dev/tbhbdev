@@ -4,4 +4,4 @@ from tbhbdev import cli
 
 
 def run_agent(argv: list[str]) -> int:
-    return cli.main(["alpha", "agent", *argv])
+    return cli.main(["agent", *argv])

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-"""Tests for audit logging in tbhbdev alpha repo bootstrap."""
+"""Tests for audit logging in tbhbdev repo bootstrap."""
 
 import json
 import os

@@ -43,7 +43,7 @@ def build_parser(prog: str | None = None) -> argparse.ArgumentParser:
     orphan.add_argument("branch")
     orphan.add_argument("--expect", required=True, metavar="SHA")
     sub.add_parser("checks").add_argument("pr", type=int)
-    # `tbhbdev alpha pr close` runs in close.py before this parser sees it, so
+    # `tbhbdev pr close` runs in close.py before this parser sees it, so
     # this entry only lists the verb in --help.
     sub.add_parser("close", help="close N --reason TEXT: close a pull request")
     for name in ("check", "create", "edit"):

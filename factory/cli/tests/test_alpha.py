@@ -1,4 +1,4 @@
-"""Tests for `tbhbdev alpha`'s dispatch to its commands."""
+"""Tests for `tbhbdev`'s dispatch to its commands."""
 
 import io
 import json
@@ -42,7 +42,7 @@ if TYPE_CHECKING:
     from pathlib import Path
     from types import ModuleType
 
-USAGE = alpha.USAGE.format(prog="tbhbdev alpha")
+USAGE = alpha.USAGE.format(prog="tbhbdev")
 
 
 def test_alpha_is_a_tool() -> None:
@@ -60,10 +60,12 @@ def test_help_matches_under_both_spellings(
     name: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
     outputs = []
-    for words in ([name], ["alpha", name]):
+    prefixes: list[list[str]] = [[], ["alpha"]]
+    for prefix in prefixes:
         with pytest.raises(SystemExit):
-            cli.main([*words, "--help"])
-        out = capsys.readouterr().out.replace("tbhbdev alpha ", "tbhbdev ")
+            cli.main([*prefix, name, "--help"])
+        spelled = " ".join(["tbhbdev", *prefix, ""])
+        out = capsys.readouterr().out.replace(spelled, "tbhbdev ")
         outputs.append(" ".join(out.split()))
     assert outputs[0] == outputs[1]
 
@@ -83,7 +85,8 @@ def test_issue_keeps_import_and_gains_the_alpha_subcommands(
         assert cli.main([*prefix, "issue", "import", str(source), "--check"]) == 0
         assert capsys.readouterr().out == "Checked 1 issue blocks.\n"
         assert cli.main([*prefix, "issue", *close_args]) == 8
-    run.assert_called_with(["issue", *close_args], prog="tbhbdev alpha issue")
+        spelled = " ".join(["tbhbdev", *prefix, "issue"])
+        run.assert_called_with(["issue", *close_args], prog=spelled)
     assert run.call_count == 2
 
 
@@ -104,7 +107,7 @@ def test_usage_says_the_commands_are_interim() -> None:
 def test_no_arguments_prints_usage_to_stderr_and_fails(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    assert alpha.main([], "tbhbdev alpha") == 2
+    assert alpha.main([], "tbhbdev") == 2
     assert capsys.readouterr() == ("", USAGE)
 
 
@@ -112,15 +115,15 @@ def test_no_arguments_prints_usage_to_stderr_and_fails(
 def test_help_prints_usage_to_stdout(
     flag: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    assert alpha.main([flag, "ignored"], "tbhbdev alpha") == 0
+    assert alpha.main([flag, "ignored"], "tbhbdev") == 0
     assert capsys.readouterr() == (USAGE, "")
 
 
 def test_unknown_command_fails_with_usage(capsys: pytest.CaptureFixture[str]) -> None:
-    assert alpha.main(["nope", "x"], "tbhbdev alpha") == 2
+    assert alpha.main(["nope", "x"], "tbhbdev") == 2
     assert capsys.readouterr() == (
         "",
-        f"tbhbdev alpha: unknown command 'nope'\n{USAGE}",
+        f"tbhbdev: unknown command 'nope'\n{USAGE}",
     )
 
 

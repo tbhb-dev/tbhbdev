@@ -25,7 +25,7 @@ from driver_scenarios import (
     launch,
 )
 
-from tbhbdev import version
+from tbhbdev import secrets, userconfig, version
 from tbhbdev.agent import cli_bundle, model, transport
 from tbhbdev.agent import settings as agent_settings
 from tbhbdev.agent.decisions import remote_host, remote_run, remote_shell, request
@@ -282,7 +282,7 @@ def test_reused_name(remote: Remote, capsys: pytest.CaptureFixture[str]) -> None
     before = remote.records("ssh")
     assert launch(remote) == 1
     assert (
-        "run metadata already exists. Run `tbhbdev alpha agent clean --force sample`"
+        "run metadata already exists. Run `tbhbdev agent clean --force sample`"
         in capsys.readouterr().err
     )
     assert remote.records("ssh") == before
@@ -293,6 +293,14 @@ def test_refuse_live_duplicate_build(
 ) -> None:
     monkeypatch.setenv("OTEL_SDK_DISABLED", "true")
     fake_installation(remote, monkeypatch, "commit")
+    userconfig.path().parent.mkdir(parents=True, exist_ok=True)
+    userconfig.path().write_text('[scan]\nconfig = "vault/item/scan"\n')
+    scan = '[[rules]]\nid = "tbhb-private-canary"\n'
+
+    def read(_ref: str) -> str:
+        return scan
+
+    monkeypatch.setattr(secrets, "read", read)
     args = ["launch", *arguments(remote)[1:]]
     run_agent(args)
     assert metadata.metadata_path("sample").exists()

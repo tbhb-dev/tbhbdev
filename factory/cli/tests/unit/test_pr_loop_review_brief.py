@@ -66,6 +66,6 @@ def test_brief_tells_the_reviewer_to_check_and_retry_the_draft(
         "example", 42, HEAD, "main", round_number, previous_head, merged_from
     )
 
-    assert "Before your final message, run `tbhbdev alpha review check 42`." in brief
+    assert "Before your final message, run `tbhbdev review check 42`." in brief
     assert "fix the draft and run the check again, up to 3 tries" in brief
     assert "After 3 failed tries, stop and print the failing check output" in brief

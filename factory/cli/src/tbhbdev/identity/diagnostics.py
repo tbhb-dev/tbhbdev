@@ -3,7 +3,7 @@
 
 """Format identity hook failure reports and exit statuses."""
 
-PROG = "tbhbdev alpha identity"
+PROG = "tbhbdev identity"
 
 
 def hook_failure(

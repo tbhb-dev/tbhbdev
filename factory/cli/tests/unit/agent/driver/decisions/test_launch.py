@@ -20,10 +20,7 @@ COMMIT = "0123456789abcdef0123456789abcdef01234567"
         (
             "example",
             None,
-            (
-                "run metadata already exists. "
-                "Run `tbhbdev alpha agent clean --force example`"
-            ),
+            ("run metadata already exists. Run `tbhbdev agent clean --force example`"),
         ),
         (
             None,

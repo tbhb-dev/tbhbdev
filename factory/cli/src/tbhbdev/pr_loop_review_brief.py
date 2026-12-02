@@ -6,11 +6,11 @@ NO_TESTS = (
     "Judge the change by reading the diff and the code. Run no tests, no linters, no "
     "Bazel, no pytest, no ruff, no pylint, no Gazelle, no coverage, no mutation probes "
     "and no CI reads. The only commands you may run are read-only git (diff, log, "
-    "show, grep) and `tbhbdev alpha review draft|check`. CI is checked before merge, "
+    "show, grep) and `tbhbdev review draft|check`. CI is checked before merge, "
     "not by you. Decide from reading alone and do not wait for CI."
 )
 _CHECK_DRAFT = (
-    "Before your final message, run `tbhbdev alpha review check {pr}`. If the check "
+    "Before your final message, run `tbhbdev review check {pr}`. If the check "
     "fails, fix the draft and run the check again, up to 3 tries. After 3 failed "
     "tries, stop and print the failing check output."
 )
@@ -75,7 +75,7 @@ def review_brief(
     """Return the brief at head, given the previous review and pre-merge heads."""
     previous_head, merged_from = prior_heads
     commands = (
-        f"Use `tbhbdev alpha review draft {pr}` and `tbhbdev alpha review check`. "
+        f"Use `tbhbdev review draft {pr}` and `tbhbdev review check`. "
         f"{_CHECK_DRAFT.format(pr=pr)}"
     )
     if merged_from is not None:

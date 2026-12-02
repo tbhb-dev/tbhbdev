@@ -127,7 +127,7 @@ def test_foreign_branch_warns(text: str, branch: str) -> None:
             "a hook failure means stop and report."
         ),
         (
-            "Never run `prek install`, `pre-commit install`, `tbhbdev alpha install`, "
+            "Never run `prek install`, `pre-commit install`, `tbhbdev install`, "
             "or any other hook installer."
         ),
         "(never bare `prek install`)",

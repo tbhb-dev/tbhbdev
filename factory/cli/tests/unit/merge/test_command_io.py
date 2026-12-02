@@ -122,7 +122,7 @@ def test_agent_merge_refuses_a_missing_pre_push_hook(
     assert not (tools.bin / "gh.log").exists()
     err = capsys.readouterr().err
     assert "pre-push" in err
-    assert "tbhbdev alpha install" in err
+    assert "tbhbdev install" in err
 
 
 def test_merge_scans_the_final_message(tools: Tools, tmp_path: Path) -> None:
@@ -345,9 +345,9 @@ def test_invalid_pr_trailers_refuse_before_preview_or_merge(
         assert code == (
             "the PR body cannot be merged as is: "
             "agent PR is missing final trailer paragraph; "
-            "add a valid trailer paragraph with tbhbdev alpha pr edit"
+            "add a valid trailer paragraph with tbhbdev pr edit"
         )
-    assert "tbhbdev alpha pr edit" in code
+    assert "tbhbdev pr edit" in code
     assert capsys.readouterr().out == ""
     (view,) = tools.calls()
     assert cast("list[str]", view["argv"])[:2] == ["pr", "view"]

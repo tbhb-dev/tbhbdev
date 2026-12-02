@@ -169,7 +169,7 @@ def test_target_refusal_lists_every_problem_on_one_line(
     message = (
         "pinned check tools: node missing, expected pinned version 1.2.3, "
         "vale reports 2.3.3, expected pinned version 2.3.4. "
-        "Run `tbhbdev alpha install` from a checkout at the run's starting ref."
+        "Run `tbhbdev install` from a checkout at the run's starting ref."
     )
     with pytest.raises(Invalid, match=f"^{re.escape(message)}$"):
         host_tools.require_check_tools(tmp_path, {"PATH": str(tmp_path)})

@@ -12,7 +12,7 @@ dependencies = [
   # The Connect SDK uses httpx for sessions and exceptions.
   "httpx>=0.28.1",
   "httpx2>=2.16.2",
-  # tbhbdev alpha pr validates the pull request draft's YAML frontmatter
+  # tbhbdev pr validates the pull request draft's YAML frontmatter
   # against a JSON schema.
   "jsonschema[format]>=4.26.0",
   "markdown-it-py>=4.0.0",
@@ -21,7 +21,7 @@ dependencies = [
   "psycopg[binary]>=3.3.4",
   "pyyaml>=6.0.3",
   "tbhb-telemetry @ https://github.com/tbhb-dev/telemetry/releases/download/sha-c25867db1d26/tbhb_telemetry-0-py3-none-any.whl",
-  # tbhbdev alpha install edits Codex's config.toml in place, so the comments
+  # tbhbdev install edits Codex's config.toml in place, so the comments
   # and order of everything it doesn't own survive.
   "tomlkit>=0.15.2",
 ]
