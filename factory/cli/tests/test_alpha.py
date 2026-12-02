@@ -32,7 +32,7 @@ from tbhbdev.identity import verify_range
 from tbhbdev.install import command as install
 from tbhbdev.install import version_check
 from tbhbdev.merge import command as squash_merge
-from tbhbdev.pull_request import close
+from tbhbdev.pull_request import close, rerun
 from tbhbdev.pull_request import command as pr_command
 from tbhbdev.repo import bootstrap as repo_bootstrap
 from tbhbdev.review import review
@@ -190,6 +190,7 @@ def test_dispatch(monkeypatch: pytest.MonkeyPatch) -> None:
         ("pre-push-guard", pre_push_guard, ["origin", "url"], "direct"),
         ("repo", repo_bootstrap, ["bootstrap", "o/r"], "keyword"),
         ("review", review, ["check", "7"], "keyword"),
+        ("run", rerun, ["rerun", "7", "--failed"], "direct"),
         ("run-stop-hook", run_stop_hook, ["claude"], "direct"),
         ("verify-range", verify_range, ["base", "tip"], "direct"),
         ("version-check", version_check, ["--json"], "direct"),
