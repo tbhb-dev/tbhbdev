@@ -98,7 +98,7 @@
           },
           "queryType": "traceql",
           "metricsQueryType": "range",
-          "query": "{ name =~ \"tbhbdev alpha agent (exec|launch)\" && (span.tbhb.agent.host =~ \"${host:pipe}\" || span.tbhb.agent.host = nil) && (span.vcs.repository.name =~ \"${repo:pipe}\" || span.vcs.repository.name = nil) } | count_over_time() by (span.tbhb.agent.profile)"
+          "query": "{ name =~ \"tbhbdev agent (exec|launch)\" && (span.tbhb.agent.host =~ \"${host:pipe}\" || span.tbhb.agent.host = nil) && (span.vcs.repository.name =~ \"${repo:pipe}\" || span.vcs.repository.name = nil) } | count_over_time() by (span.tbhb.agent.profile)"
         }
       ]
     },
@@ -126,7 +126,7 @@
           },
           "queryType": "traceql",
           "metricsQueryType": "range",
-          "query": "{ name =~ \"tbhbdev alpha agent (exec|launch)\" && (span.tbhb.agent.host =~ \"${host:pipe}\" || span.tbhb.agent.host = nil) && (span.vcs.repository.name =~ \"${repo:pipe}\" || span.vcs.repository.name = nil) } | count_over_time() by (span.tbhb.agent.outcome)"
+          "query": "{ name =~ \"tbhbdev agent (exec|launch)\" && (span.tbhb.agent.host =~ \"${host:pipe}\" || span.tbhb.agent.host = nil) && (span.vcs.repository.name =~ \"${repo:pipe}\" || span.vcs.repository.name = nil) } | count_over_time() by (span.tbhb.agent.outcome)"
         }
       ]
     },
@@ -154,7 +154,7 @@
           },
           "queryType": "traceql",
           "metricsQueryType": "range",
-          "query": "{ name =~ \"tbhbdev alpha agent (exec|launch)\" && (span.tbhb.agent.host =~ \"${host:pipe}\" || span.tbhb.agent.host = nil) && (span.vcs.repository.name =~ \"${repo:pipe}\" || span.vcs.repository.name = nil) } | quantile_over_time(duration, .95) by (span.tbhb.agent.profile)"
+          "query": "{ name =~ \"tbhbdev agent (exec|launch)\" && (span.tbhb.agent.host =~ \"${host:pipe}\" || span.tbhb.agent.host = nil) && (span.vcs.repository.name =~ \"${repo:pipe}\" || span.vcs.repository.name = nil) } | quantile_over_time(duration, .95) by (span.tbhb.agent.profile)"
         }
       ]
     },
@@ -180,7 +180,7 @@
             "type": "prometheus",
             "uid": "mimir"
           },
-          "expr": "sum by (status_code) (rate(traces_spanmetrics_calls_total{span_name=~\"tbhbdev alpha agent (exec|launch)\"}[$__rate_interval]))",
+          "expr": "sum by (status_code) (rate(traces_spanmetrics_calls_total{span_name=~\"tbhbdev agent (exec|launch)\"}[$__rate_interval]))",
           "legendFormat": "{{status_code}}"
         }
       ]
