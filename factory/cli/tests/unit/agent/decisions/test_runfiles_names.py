@@ -42,8 +42,7 @@ def test_file_names() -> None:
 def test_source_and_fixtures_are_independent() -> None:
     root = Path(__file__).resolve().parents[4]
     paths = [
-        *(root / "src/tbhbdev/alpha/agent").rglob("*.py"),
-        *(root / "src/tbhbdev/agent/decisions").rglob("*.py"),
+        *(root / "src/tbhbdev/agent").rglob("*.py"),
         root / "tests/agent_example.py",
         root / "tests/agent_driver_example.py",
     ]

@@ -139,7 +139,7 @@ def test_bazel_without_a_path_names_the_tool_in_usage(
 def test_identity_trailer_does_not_import_unrelated_modules(tmp_path: Path) -> None:
     forbidden = (
         "tbhbdev.adr",
-        "tbhbdev.alpha.agent",
+        "tbhbdev.agent.command",
         "tbhbdev.content.issues",
         "tbhbdev.cue_runtime",
         "httpx2",

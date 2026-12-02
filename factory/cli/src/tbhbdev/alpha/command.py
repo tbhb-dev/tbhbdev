@@ -111,7 +111,7 @@ COMMAND_MODULES = {
     "version-check": ("tbhbdev.install.version_check", "main"),
     "install": ("tbhbdev.install.command", "main"),
     "pre-push-guard": ("tbhbdev.guard.pre_push_guard", "main"),
-    "agent": ("tbhbdev.alpha.agent.command", "main"),
+    "agent": ("tbhbdev.agent.command", "main"),
     "run-stop-hook": ("tbhbdev.agent.run_stop_hook", "main"),
     "brief": ("tbhbdev.build_launch.brief", "main"),
 }

@@ -1,7 +1,7 @@
 """Static imports that include the alpha command modules in the CLI binary."""
 
+from tbhbdev.agent import command as agent
 from tbhbdev.agent import run_stop_hook, session_context
-from tbhbdev.alpha.agent import command as agent
 from tbhbdev.build_launch import brief
 from tbhbdev.gh_app import command as gh_app
 from tbhbdev.gh_app import shim as gh_shim

@@ -86,8 +86,8 @@ cli_py_test(
     imports = ["../.."],
     deps = [
         "//factory/cli/src/tbhbdev/agent:admission",
+        "//factory/cli/src/tbhbdev/agent:command",
         "//factory/cli/src/tbhbdev/agent:model",
-        "//factory/cli/src/tbhbdev/alpha/agent:command",
         "//factory/cli/tests:agent_example",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
