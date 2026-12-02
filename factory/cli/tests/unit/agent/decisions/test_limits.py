@@ -3,11 +3,11 @@
 import dataclasses
 
 import pytest
-from agent_example import LINUX
 
 from tbhbdev.agent.decisions import limits
 from tbhbdev.agent.model import Host, Os
 
+LINUX = Host("example-linux", Os.LINUX, "bash", "agent", ("agent", "ops"))
 FINE = limits.Reading(1.0, 8, 1000, 500, 100, 10, None)
 
 
