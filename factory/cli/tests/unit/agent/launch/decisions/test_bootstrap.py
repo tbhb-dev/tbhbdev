@@ -10,9 +10,13 @@ from agent_example import LINUX
 from tbhbdev.agent.launch.decisions import bootstrap
 from tbhbdev.agent.model import Invalid, Profile
 
+SCAN_DIGEST = "5ca9" * 16
+
 
 def test_receive_claims_before_extracting() -> None:
-    script = bootstrap.receive("run", "sockets", "0" * 64, "3.15")
+    script = bootstrap.receive(
+        "run", "sockets", "0" * 64, "3.15", scan_sha256=SCAN_DIGEST
+    )
     session_check = 'tmux_state has-session ag-run\ntest "$present" -eq 0 || exit 73'
     owner_input = "IFS= read -r given || exit 73"
     claim = r"""( printf '%s\n' "$given" > "$d/run.owner" ) || exit 73"""
@@ -25,10 +29,13 @@ def test_receive_claims_before_extracting() -> None:
 def test_receive_checks_digest_before_unpacking_and_installing() -> None:
     digest = "1234" * 16
     python = "/some path/python with 'quotes'"
-    script = bootstrap.receive("run", "sockets", digest, python)
+    script = bootstrap.receive(
+        "run", "sockets", digest, python, scan_sha256=SCAN_DIGEST
+    )
     steps = [
         'tar -xf - -C "$d"',
         'archive="$d/run.cli.tar"',
+        bootstrap.secure_scan("run", SCAN_DIGEST),
         f'test "${{digest%% *}}" = {digest} || exit 65',
         'cli="$d/run.cli"',
         'mkdir "$cli"',
@@ -47,7 +54,9 @@ def test_receive_checks_digest_before_unpacking_and_installing() -> None:
 
 
 def test_receive_writes_only_the_isolated_tbhbdev_entry_point() -> None:
-    script = bootstrap.receive("run", "sockets", "0" * 64, "3.15")
+    script = bootstrap.receive(
+        "run", "sockets", "0" * 64, "3.15", scan_sha256=SCAN_DIGEST
+    )
     marker = '"$cli/venv/bin/python" -I - "$cli" <<\'PY\'\n'
     entry_points = script.split(marker)[1].split("\nPY\n")[0]
     ast.parse(entry_points)
@@ -65,7 +74,7 @@ def test_receive_writes_only_the_isolated_tbhbdev_entry_point() -> None:
 def test_start_dispatches_shipped_program(steer: bool, extra: str) -> None:
     digest = "1234" * 16
     shell, option, script = bootstrap.start(
-        "run", "sockets", LINUX.name, digest, steer=steer
+        "run", "sockets", LINUX.name, (digest, SCAN_DIGEST), steer=steer
     )
     assert (shell, option) == ("/bin/sh", "-c")
     assert 'owner="$d/run.owner"' in script
@@ -78,7 +87,8 @@ def test_start_dispatches_shipped_program(steer: bool, extra: str) -> None:
     expected = shlex.split(
         "tmux -S '$s/agents' -f /dev/null new-session -d -s ag-run "
         "'$d/run.cli/bin/tbhbdev' agent run run --host "
-        f"{shlex.quote(LINUX.name)} --owned --cli-sha256 {digest}{extra}"
+        f"{shlex.quote(LINUX.name)} --owned --cli-sha256 {digest} "
+        f"--scan-sha256 {SCAN_DIGEST}{extra}"
     )
     assert shlex.split(script.splitlines()[-1]) == expected
 

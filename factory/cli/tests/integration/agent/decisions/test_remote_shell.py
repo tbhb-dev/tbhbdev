@@ -1,6 +1,7 @@
 """Check remote shell guards and bundle verification on a scratch run."""
 
 import hashlib
+import stat
 import subprocess
 import tarfile
 from pathlib import Path
@@ -60,6 +61,42 @@ def test_verify_before_running(
     assert extracted.read_text(encoding="utf-8") == (
         "# shipped\n" if exit_code == 0 else "# edited\n"
     )
+
+
+@pytest.mark.parametrize(("matching", "exit_code"), [(True, 0), (False, 65)])
+def test_secure_scan_sets_mode_and_checks_the_digest(
+    tmp_path: Path, *, matching: bool, exit_code: int
+) -> None:
+    scan = tmp_path / "run.scan.toml"
+    scan.write_text("[[rules]]\n", encoding="utf-8")
+    scan.chmod(0o644)
+    digest = hashlib.sha256(scan.read_bytes()).hexdigest() if matching else "0" * 64
+
+    script = bootstrap.secure_scan("run", digest) + 'touch "$d/checked"\n'
+    result = subprocess.run(
+        ["/bin/sh", "-c", script], env={"d": str(tmp_path)}, check=False
+    )
+
+    assert result.returncode == exit_code
+    assert (tmp_path / "checked").exists() == matching
+    assert stat.S_IMODE(scan.stat().st_mode) == 0o600
+
+
+def test_secure_scan_refuses_a_link(tmp_path: Path) -> None:
+    target = tmp_path / "target"
+    target.write_text("[[rules]]\n", encoding="utf-8")
+    target.chmod(0o644)
+    (tmp_path / "run.scan.toml").symlink_to(target)
+    digest = hashlib.sha256(target.read_bytes()).hexdigest()
+
+    result = subprocess.run(
+        ["/bin/sh", "-c", bootstrap.secure_scan("run", digest)],
+        env={"d": str(tmp_path)},
+        check=False,
+    )
+
+    assert result.returncode == 65
+    assert stat.S_IMODE(target.stat().st_mode) == 0o644
 
 
 @pytest.mark.parametrize("bad", ["file", "symlink", "mode", "socket-link"])

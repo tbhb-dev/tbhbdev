@@ -1,5 +1,6 @@
 """Transfer the CLI bundle and run inputs."""
 
+import hashlib
 import io
 import sys
 import tarfile
@@ -9,8 +10,6 @@ from tbhbdev.agent import transport
 from tbhbdev.agent.decisions import runfiles_names as files
 from tbhbdev.agent.launch.decisions import bootstrap
 from tbhbdev.agent.model import Invalid
-
-SCAN = ".scan.toml"
 
 if TYPE_CHECKING:
     from tbhbdev.agent.driver.decisions.metadata import Run
@@ -37,7 +36,7 @@ def send(  # noqa: PLR0913, PLR0917 -- launch transfer signature
     ]
     if inputs.schema is not None:
         entries.append((f"{run.name}{files.SCHEMA}", inputs.schema.encode()))
-    entries.append((f"{run.name}{SCAN}", scan_config.encode()))
+    entries.append((f"{run.name}{files.SCAN_CONFIG}", scan_config.encode()))
     entries.append((f"{run.name}.cli.tar", bundle))
     payload = io.BytesIO()
     with tarfile.open(fileobj=payload, mode="w") as tar:
@@ -49,7 +48,13 @@ def send(  # noqa: PLR0913, PLR0917 -- launch transfer signature
     transport.shell(
         settings,
         host,
-        bootstrap.receive(run.name, settings.sockets_dir, digest, python),
+        bootstrap.receive(
+            run.name,
+            settings.sockets_dir,
+            digest,
+            python,
+            scan_sha256=hashlib.sha256(scan_config.encode()).hexdigest(),
+        ),
         transport.Stdin(inputs.owner, payload.getvalue()),
         timeout=timeout,
     )
