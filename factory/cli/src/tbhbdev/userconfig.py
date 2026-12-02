@@ -10,7 +10,7 @@ such as `--help`, works without it. `render` writes the file back out with one
 value set. The operator's host tooling installs the config on each agent host.
 
 The optional `[harness]` table configures the user-level Claude Code hooks that
-`tbhbdev alpha install` writes. Every key is a string or a list of strings,
+`tbhbdev install` writes. Every key is a string or a list of strings,
 since `render` keeps nothing else. A missing file, table or key is not an error
 for these hooks: checks that need a setting do nothing without it. The sign-off
 check runs without configuration.

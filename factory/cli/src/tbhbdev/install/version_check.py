@@ -1,4 +1,4 @@
-"""`tbhbdev alpha version-check`: compare the installed build on each host.
+"""`tbhbdev version-check`: compare the installed build on each host.
 
 Read-only. For each host it runs `tbhbdev --version` (over ssh, or directly on
 this host), takes the build stamp from the output and prints one line:

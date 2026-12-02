@@ -9,7 +9,7 @@ carries its parent's ``session_id``, a Codex hook's ``session_id`` is the root
 session's, and an Antigravity child resolves to its root through the parent
 links in its brain directory.
 
-``tbhbdev alpha pr create`` adds each pull request it opens to the posting
+``tbhbdev pr create`` adds each pull request it opens to the posting
 root's ledger, ``<user store>/opened/<root hex>.json``, as ``{"prs": [...]}``:
 sorted, deduplicated ``owner/repo#N`` entries, written whole under a lock.
 The guard reads the ledger with no network call.

@@ -16,7 +16,7 @@ HTTP_OK = 200
 HTTP_NOT_FOUND = 404
 SETUP = (
     "the session has no GitHub credential for reads: `gh auth token` gave none. "
-    "Run `tbhbdev alpha gh-app` with `--permissions` to get a read token, then "
+    "Run `tbhbdev gh-app` with `--permissions` to get a read token, then "
     "make it the `gh` login of this session's GH_CONFIG_DIR."
 )
 

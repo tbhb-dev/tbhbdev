@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-"""Tests for tbhbdev alpha gh-shim and agent-env.
+"""Tests for tbhbdev gh-shim and agent-env.
 
 Every test runs with HOME and the XDG directories in tmp_path, no agent
 session markers in the environment, and a fake gh that logs its arguments.
@@ -697,9 +697,9 @@ def test_main_does_not_refuse_for_a_failed_sample(
 
 
 def test_agent_env_usage(capsys: pytest.CaptureFixture[str]) -> None:
-    assert gh_shim.agent_env([], "tbhbdev alpha agent-env") == 2
+    assert gh_shim.agent_env([], "tbhbdev agent-env") == 2
     err = capsys.readouterr().err
-    assert err == "usage: tbhbdev alpha agent-env HARNESS [args...]\n"
+    assert err == "usage: tbhbdev agent-env HARNESS [args...]\n"
 
 
 def test_agent_env_runs_the_harness(
@@ -771,7 +771,7 @@ def install_test_shim(world: World) -> None:
     shim = world.shim / "gh"
     shim.write_text(
         f"#!/bin/sh\n{gh_shim.SHIM_MARK}\n"
-        f'PYTHONPATH={source} exec {python} -m tbhbdev alpha gh-shim "$@"\n'
+        f'PYTHONPATH={source} exec {python} -m tbhbdev gh-shim "$@"\n'
     )
     shim.chmod(0o755)
 

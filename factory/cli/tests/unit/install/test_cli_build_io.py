@@ -128,7 +128,7 @@ def test_script_carries_over_receipt_requirements(home: Path) -> None:
 
 
 def test_cli_switches_live_link(home: Path, capfd: pytest.CaptureFixture[str]) -> None:
-    assert command.main(["cli", REVISION], "tbhbdev alpha install") == 0
+    assert command.main(["cli", REVISION], "tbhbdev install") == 0
     live = home / ".local/bin/tbhbdev"
     assert live.readlink() == home / BUILDS / REVISION / "bin/tbhbdev"
     old = home / OLD_ENV / "bin/tbhbdev"

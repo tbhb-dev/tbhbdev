@@ -1,4 +1,4 @@
-"""`tbhbdev alpha host check`: one cheap, read-only verdict on this host.
+"""`tbhbdev host check`: one cheap, read-only verdict on this host.
 
 Writes `~/.local/state/tbhbdev/host-fitness.json` and prints a table, or one JSON
 line with `--json`. Exit status: 0 when fit, 1 when unfit, 2 when the check failed.

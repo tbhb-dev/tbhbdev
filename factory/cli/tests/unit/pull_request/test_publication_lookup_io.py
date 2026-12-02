@@ -45,7 +45,7 @@ def test_create_refuses_an_open_pr(
         (
             "error: PR 17 (https://github.com/tbhb-dev/example/pull/17) "
             "is already open; "
-            "run `tbhbdev alpha pr edit DRAFT --pr 17` to apply the draft\n"
+            "run `tbhbdev pr edit DRAFT --pr 17` to apply the draft\n"
         ),
     )
     assert [call["argv"] for call in world.calls("gh")] == [

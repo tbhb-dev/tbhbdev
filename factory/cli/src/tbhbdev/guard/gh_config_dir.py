@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
-"""`tbhbdev alpha guard-gh-config-dir`: keep gh calls on the agent's config dir.
+"""`tbhbdev guard-gh-config-dir`: keep gh calls on the agent's config dir.
 
 This PreToolUse hook shares guard-gh-pr's shell scanner and payload contracts.
 It inspects the command string without running gh. It denies a gh call when the

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
-"""`tbhbdev alpha guard-agent-model`: make every subagent launch name a model.
+"""`tbhbdev guard-agent-model`: make every subagent launch name a model.
 
 A PreToolUse hook for the ``Agent`` tool. A subagent launched without ``model``
 inherits the session's model, and a ``fork`` always does, so a session on a

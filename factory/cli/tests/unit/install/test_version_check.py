@@ -1,4 +1,4 @@
-"""Tests for tbhbdev alpha version-check, with a fake runner and no ssh."""
+"""Tests for tbhbdev version-check, with a fake runner and no ssh."""
 
 import json
 import subprocess
@@ -11,7 +11,7 @@ from tbhbdev.install import version_check
 A = "a" * 40
 B = "b" * 40
 C = "c" * 40
-PROG = "tbhbdev alpha version-check"
+PROG = "tbhbdev version-check"
 
 
 def line(stamp: str) -> str:

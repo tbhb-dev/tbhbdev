@@ -67,7 +67,7 @@ def test_an_agent_pr_requires_a_final_trailer_paragraph() -> None:
     assert str(info.value) == (
         "the PR body cannot be merged as is: "
         "agent PR is missing final trailer paragraph; "
-        "add a valid trailer paragraph with tbhbdev alpha pr edit"
+        "add a valid trailer paragraph with tbhbdev pr edit"
     )
 
 
@@ -81,7 +81,7 @@ def test_valid_final_trailers_do_not_excuse_a_stray_trailer(agent: bool) -> None
     assert str(info.value) == (
         "the PR body cannot be merged as is: "
         "the script writes Generated-by and Assisted-by; remove this line; "
-        "add a valid trailer paragraph with tbhbdev alpha pr edit"
+        "add a valid trailer paragraph with tbhbdev pr edit"
     )
 
 
@@ -94,5 +94,5 @@ def test_trailer_problems_report_the_full_block_and_repair_command() -> None:
         "the PR body cannot be merged as is: invalid trailer block: "
         "Assisted-by: nope: must start with literal LLM; invalid trailer block: "
         f"{GEN}: Generated-by must come before Assisted-by; "
-        "add a valid trailer paragraph with tbhbdev alpha pr edit"
+        "add a valid trailer paragraph with tbhbdev pr edit"
     )

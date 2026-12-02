@@ -23,7 +23,7 @@ def test_exec_help_describes_expected_commits(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     with pytest.raises(SystemExit) as caught:
-        parser("tbhbdev alpha agent").parse_args(["exec", "--help"])
+        parser("tbhbdev agent").parse_args(["exec", "--help"])
     assert caught.value.code == 0
     help_text = " ".join(capsys.readouterr().out.split())
     assert (
@@ -37,7 +37,7 @@ def test_exec_help_lists_model_examples(
 ) -> None:
     monkeypatch.setenv("COLUMNS", "200")
     with pytest.raises(SystemExit) as caught:
-        parser("tbhbdev alpha agent").parse_args(["exec", "--help"])
+        parser("tbhbdev agent").parse_args(["exec", "--help"])
     assert caught.value.code == 0
     help_text = " ".join(capsys.readouterr().out.split())
     assert "--harness {codex,claude,agy} harness to launch: Codex, Claude or agy" in (
@@ -52,7 +52,7 @@ def test_exec_help_lists_model_examples(
 def test_required_flags(flag: str, capsys: pytest.CaptureFixture[str]) -> None:
     options = {name: value for name, value in REQUIRED.items() if name != flag}
     with pytest.raises(SystemExit) as caught:
-        parser("tbhbdev alpha agent").parse_args(exec_args(options))
+        parser("tbhbdev agent").parse_args(exec_args(options))
     assert caught.value.code == 2
     assert f"the following arguments are required: {flag}" in capsys.readouterr().err
 
@@ -63,7 +63,7 @@ def test_required_flags(flag: str, capsys: pytest.CaptureFixture[str]) -> None:
 )
 def test_parser_rejects_invalid_values(flag: str, value: str) -> None:
     with pytest.raises(SystemExit) as caught:
-        parser("tbhbdev alpha agent").parse_args(exec_args(REQUIRED | {flag: value}))
+        parser("tbhbdev agent").parse_args(exec_args(REQUIRED | {flag: value}))
     assert caught.value.code == 2
 
 
@@ -77,13 +77,13 @@ def test_parser_rejects_invalid_values(flag: str, value: str) -> None:
 )
 def test_inspection_rejects_extra_options(args: list[str]) -> None:
     with pytest.raises(SystemExit) as caught:
-        parser("tbhbdev alpha agent").parse_args(args)
+        parser("tbhbdev agent").parse_args(args)
     assert caught.value.code == 2
 
 
 def test_heal_requires_at_least_one_host() -> None:
-    parsed = parser("tbhbdev alpha agent").parse_args(["heal", "host-1", "host-2"])
+    parsed = parser("tbhbdev agent").parse_args(["heal", "host-1", "host-2"])
     assert (parsed.verb, parsed.hosts) == ("heal", ["host-1", "host-2"])
     with pytest.raises(SystemExit) as caught:
-        parser("tbhbdev alpha agent").parse_args(["heal"])
+        parser("tbhbdev agent").parse_args(["heal"])
     assert caught.value.code == 2

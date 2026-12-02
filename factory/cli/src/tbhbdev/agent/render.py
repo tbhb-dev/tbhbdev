@@ -35,23 +35,23 @@ BUILD_PUBLICATION = (
     "default draft path and set its `base` frontmatter field. To find the "
     "repository's default branch, run "
     "`gh repo view --json defaultBranchRef --jq .defaultBranchRef.name`. "
-    "Then run `tbhbdev alpha pr create` with your draft."
+    "Then run `tbhbdev pr create` with your draft."
 )
 REWRITE_RESCUE_BODY = (
     "If the pull request body starts with the line "
     f"`{UNFINISHED_MARK}`, rescue opened it: before the last push, write the real "
     "body with Why, Behavior change and Verification sections using "
-    "`tbhbdev alpha pr edit`."
+    "`tbhbdev pr edit`."
 )
 REVIEW_PUBLICATION = (
-    "Use the pull request number for N. Run `tbhbdev alpha review draft N`, "
+    "Use the pull request number for N. Run `tbhbdev review draft N`, "
     "and set `commit_id` to the run's pinned checkout commit. "
     "Set `event: APPROVE` for GO or `event: REQUEST_CHANGES` for BLOCK, "
     "with a P0 or P1 whole-PR finding for a change request. "
     "Keep the commit and run details out of the review body. "
     "Keep the final verdict line in your final answer only. "
     "Follow the generated draft's guidance and run "
-    "`tbhbdev alpha review check N --no-lint`. "
+    "`tbhbdev review check N --no-lint`. "
     "Leave exactly one `.git/tbhb-alpha/review-N.md` for the run host to post."
 )
 

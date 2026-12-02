@@ -20,7 +20,7 @@ class Change(TypedDict, total=False):
     message: str
 
 
-PROG = "tbhbdev alpha verify-range"
+PROG = "tbhbdev verify-range"
 TRAILER = "Generated-by: LLM harness=codex;model=test"
 MESSAGE = f"feat: example\n\n{TRAILER}\n"
 LONG_SUBJECT = "feat: " + "x" * 67
@@ -82,7 +82,7 @@ def test_valid_range(repo: Repository, capsys: pytest.CaptureFixture[str]) -> No
     first = repo.commit()
     second = repo.commit(parents=[first], message=f"fix: second\n\n{TRAILER}\n")
     repo.git("update-ref", "refs/heads/test", second)
-    assert verify_main([repo.base, "test"], "tbhbdev alpha verify-range") == 0
+    assert verify_main([repo.base, "test"], "tbhbdev verify-range") == 0
     assert capsys.readouterr() == (
         (
             f"{first[:7]} ok feat: example\n{second[:7]} ok fix: second\n"

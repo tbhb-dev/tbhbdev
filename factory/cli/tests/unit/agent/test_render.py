@@ -36,7 +36,7 @@ def test_new_pull_request_brief() -> None:
     assert "`gh repo view --json defaultBranchRef --jq .defaultBranchRef.name`" in build
     assert "Push your `agent/` branch" in build
     assert "`git push --set-upstream origin HEAD`" in build
-    assert "`tbhbdev alpha pr create` with your draft." in build
+    assert "`tbhbdev pr create` with your draft." in build
     assert ".github/PULL_REQUEST_DRAFT.md" not in build
     assert "driver" not in build
     assert build.endswith("\nexample\n")
@@ -56,14 +56,14 @@ def test_new_pull_request_brief() -> None:
 def test_review_brief() -> None:
     review = render.brief("example", profile=Profile.REVIEW)
     assert review.startswith(FINAL_ONLY)
-    assert "`tbhbdev alpha review draft N`" in review
+    assert "`tbhbdev review draft N`" in review
     assert "set `commit_id` to the run's pinned checkout commit" in review
     assert "`event: APPROVE` for GO" in review
     assert "`event: REQUEST_CHANGES` for BLOCK" in review
     assert "P0 or P1 whole-PR finding for a change request" in review
     assert "Keep the commit and run details out of the review body" in review
     assert "Keep the final verdict line in your final answer only" in review
-    assert "`tbhbdev alpha review check N --no-lint`" in review
+    assert "`tbhbdev review check N --no-lint`" in review
     assert "exactly one `.git/tbhb-alpha/review-N.md`" in review
     assert review.endswith("\nexample")
 
@@ -117,6 +117,6 @@ def test_start_ref_brief_uses_an_explicit_lease() -> None:
     assert brief.index(push_early) < brief.index("example")
     assert "pr create" not in brief
     assert "write the real body" in brief
-    assert "`tbhbdev alpha pr edit`" in brief
+    assert "`tbhbdev pr edit`" in brief
     assert render.UNFINISHED_MARK in brief
     assert "write the real body" not in render.brief("example", profile=Profile.BUILD)

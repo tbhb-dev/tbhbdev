@@ -79,8 +79,8 @@ def refuse_live_duplicate_build(settings: Settings, run: Run) -> None:
     for other in _live_runs(settings, same_brief):
         message = (
             f"{run.name}: run {other.name} already runs brief {brief} and "
-            f"hasn't ended. Check `tbhbdev alpha agent status {other.name}` and "
-            f"use `tbhbdev alpha agent clean --force {other.name}` once it ends"
+            f"hasn't ended. Check `tbhbdev agent status {other.name}` and "
+            f"use `tbhbdev agent clean --force {other.name}` once it ends"
         )
         raise Invalid(message)
 

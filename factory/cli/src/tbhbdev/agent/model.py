@@ -1,4 +1,4 @@
-"""The data types of `tbhbdev alpha agent`: settings, hosts and the run request.
+"""The data types of `tbhbdev agent`: settings, hosts and the run request.
 
 These are plain frozen values. The modules under `decisions/` build and
 validate them from values passed in, and no type here reads a file or runs a
