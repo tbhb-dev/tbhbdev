@@ -36,6 +36,7 @@ from tbhbdev.pull_request.metadata import gh_args, target_of_pr
 from tbhbdev.pull_request.prose import LINTERS
 from tbhbdev.pull_request.ready import ready
 from tbhbdev.pull_request.rebase import rebase
+from tbhbdev.pull_request.reopen import reopen
 from tbhbdev.pull_request.repository import repo_visibility
 from tbhbdev.pull_request.rerun import rerun, rerun_stuck
 from tbhbdev.pull_request.retitle import retitle
@@ -139,6 +140,7 @@ def main(
         "checks": checks,
         "ready": ready,
         "rebase": rebase,
+        "reopen": reopen,
     }
     if args.command == "triage":
         by_pr["triage"] = partial(triage_pr, reruns=args.reruns)
