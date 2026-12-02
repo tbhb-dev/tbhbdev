@@ -24,6 +24,7 @@ from tbhbdev.agent.run_host import (
     preflight,
     publication,
     sweep_first,
+    trace,
     workspace,
 )
 from tbhbdev.agent.run_host.state import Prepared, Run, RunInterruptedError
@@ -65,6 +66,7 @@ def _execute(
     preflight_only: bool,
 ) -> int:
     prepared = None
+    span, run.traceparent = trace.begin(run.files.name, run.launch_trace)
     rc = 1
     agent = None
     try:
@@ -104,6 +106,8 @@ def _execute(
     finally:
         stack.enter_context(process_group.ignore_signals())
         rc = completion.finish(run, prepared, agent, rc)
+        span.set_attribute("process.exit.code", rc)
+        span.end()
     return rc
 
 

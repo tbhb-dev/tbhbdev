@@ -9,6 +9,10 @@ from datetime import UTC, datetime
 from importlib import metadata
 from typing import TYPE_CHECKING
 
+lazy from opentelemetry.trace.propagation.tracecontext import (
+    TraceContextTextMapPropagator,
+)
+
 from tbhbdev import telemetry, version
 from tbhbdev.agent import cli_bundle, transport
 from tbhbdev.agent.decisions import remote_host, remote_run, request
@@ -79,6 +83,21 @@ def launch_attributes(run: Run) -> None:
     )
 
 
+def launch_traceparent() -> str | None:
+    """The `traceparent` of the launch span, or None when telemetry is off."""
+    carrier: dict[str, str] = {}
+    TraceContextTextMapPropagator().inject(carrier)
+    return carrier.get("traceparent")
+
+
+def start_command(argv: tuple[str, ...], traceparent: str | None) -> tuple[str, ...]:
+    """The host start command, telling the run host which launch began it."""
+    if traceparent is None:
+        return argv
+    *head, script = argv
+    return (*head, f"{script} --traceparent {traceparent}")
+
+
 def execute(settings: Settings, args: argparse.Namespace) -> int:
     plan.check_steer(args)
     run = prepare(settings, args) if args.host is not None else None
@@ -133,8 +152,11 @@ def execute(settings: Settings, args: argparse.Namespace) -> int:
         transport.call(
             settings,
             run.host,
-            remote_run.start(
-                run.name, settings.sockets_dir, run.host, steer=args.steer
+            start_command(
+                remote_run.start(
+                    run.name, settings.sockets_dir, run.host, steer=args.steer
+                ),
+                launch_traceparent(),
             ),
             transport.Stdin(run.owner),
             timeout=deadline - time.monotonic(),

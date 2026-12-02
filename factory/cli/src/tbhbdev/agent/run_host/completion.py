@@ -18,6 +18,7 @@ from tbhbdev.agent.run_host import (
     bazel_shutdown,
     record_export,
     run_usage,
+    trace,
 )
 from tbhbdev.agent.run_host.index import IndexRun, index_entry
 from tbhbdev.agent.run_host.paths import planned_paths
@@ -124,6 +125,7 @@ def record_index(
         prepared.delivery.claude_profile
         if prepared is not None
         else run.request.claude_profile,
+        trace.trace_id(run.traceparent),
     )
     ended = time.time() if rc is not None else None
     record_export.append(run, index_entry(facts, rc, ended=ended) | details)

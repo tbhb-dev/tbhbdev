@@ -162,3 +162,16 @@ cli_py_test(
         "//factory/cli/tests:conftest",
     ],
 )
+
+cli_py_test(
+    name = "test_trace",
+    srcs = ["test_trace.py"],
+    imports = ["../../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/agent/run_host:trace",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//opentelemetry_api",
+        "@cli_pip//opentelemetry_sdk",
+        "@cli_pip//pytest",
+    ],
+)

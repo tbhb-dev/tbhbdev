@@ -112,6 +112,7 @@ cli_py_test(
         "//factory/cli/tests:agent_example",
         "//factory/cli/tests:conftest",
         "//factory/cli/tests:driver_scenarios",
+        "@cli_pip//opentelemetry_sdk",
         "@cli_pip//pytest",
     ],
 )

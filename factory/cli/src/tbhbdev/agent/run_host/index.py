@@ -18,6 +18,7 @@ class IndexRun:
     started: float
     worktree: str | None
     claude_profile: str | None
+    trace_id: str | None = None
 
 
 def index_entry(
@@ -51,6 +52,6 @@ def index_entry(
         "cleaned": None,
         "kept": False,
         "claude_profile": run.claude_profile,
-        "trace_id": None,
+        "trace_id": run.trace_id,
         "state": "running" if rc is None else "ended",
     }

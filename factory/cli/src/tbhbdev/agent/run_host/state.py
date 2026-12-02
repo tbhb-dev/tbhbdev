@@ -27,6 +27,9 @@ class Run:
     deadline: float
     bazel_shutdown: BazelShutdown | None = None
     steer: bool = False
+    # The launch span and the run's own `invoke_agent` span, as `traceparent` values.
+    launch_trace: str | None = None
+    traceparent: str | None = None
     # Monotonic seconds. `begun` and `waited` are marks; the rest are phase lengths,
     # None until the run reaches the end of that phase.
     begun: float = dataclasses.field(default_factory=time.monotonic)
