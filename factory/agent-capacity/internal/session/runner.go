@@ -74,11 +74,7 @@ type running struct {
 // the logger the context carries.
 func (r Runner) Run(ctx context.Context) int {
 	options := r.Options
-
-	state := new(running)
-	state.logger = loggerFrom(ctx)
-	state.status.Alias, state.status.Vendor = options.Account, options.Vendor
-	state.logger.InfoContext(ctx, "session started", "vendor", options.Vendor, "account", options.Account)
+	state := r.begin(ctx)
 
 	if !options.validRun() {
 		return state.setupFailed()
@@ -90,12 +86,7 @@ func (r Runner) Run(ctx context.Context) int {
 	}
 	defer root.Close()
 
-	clock := r.Clock
-	if clock == nil {
-		clock = wallClock{}
-	}
-
-	state.options, state.clock, state.root = options, clock, root
+	state.root = root
 
 	alias, err := options.openAlias()
 	if err != nil {

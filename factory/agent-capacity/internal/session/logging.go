@@ -48,3 +48,18 @@ func (s *running) logEnd(code int, reason string) {
 
 	logger.Info("session finished", "vendor", s.status.Vendor, "account", s.status.Alias, "reason", reason)
 }
+
+// begin returns the state of a run and logs its start.
+func (r Runner) begin(ctx context.Context) *running {
+	state := new(running)
+	state.logger, state.options, state.clock = loggerFrom(ctx), r.Options, r.Clock
+
+	if state.clock == nil {
+		state.clock = wallClock{}
+	}
+
+	state.status.Alias, state.status.Vendor = r.Options.Account, r.Options.Vendor
+	state.logger.InfoContext(ctx, "session started", "vendor", r.Options.Vendor, "account", r.Options.Account)
+
+	return state
+}
