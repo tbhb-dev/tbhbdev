@@ -6,7 +6,7 @@ name: ci
 
 on:
   # The merge queue run gates main, so there is no push run by design.
-  # Only Bazel jobs gate a merge; post-merge-checks.yml runs the rest after it.
+  # Only Bazel jobs gate a merge.
   pull_request:
   merge_group:
   workflow_dispatch:
@@ -31,6 +31,7 @@ jobs:
     outputs:
       count: ${{ steps.affected.outputs.count }}
       digest: ${{ steps.selection.outputs.digest }}
+      cli: ${{ steps.selection.outputs.cli }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -66,6 +67,12 @@ jobs:
           LC_ALL=C sort "$TARGETS" >"$SORTED_TARGETS"
           digest=$(sha256sum <"$SORTED_TARGETS")
           printf 'digest=%s\n' "${digest%% *}" >>"$GITHUB_OUTPUT"
+          # The fallback selects `//...`, which covers the CLI.
+          if grep -Eq '^(@@)?//(\.\.\.|factory/(\.\.\.|cli[/:]))' "$SORTED_TARGETS"; then
+            echo "cli=true" >>"$GITHUB_OUTPUT"
+          else
+            echo "cli=false" >>"$GITHUB_OUTPUT"
+          fi
 
           token=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
           echo "::stop-commands::$token"
@@ -245,6 +252,35 @@ jobs:
           bazel test --config=ci --build_tests_only \
             --test_env="GITLEAKS_HISTORY_RANGE=$base..$head" //:gitleaks_history_test
 
+  cli-coverage:
+    name: factory/cli branch coverage
+    needs: affected-targets
+    if: needs.affected-targets.outputs.cli == 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    environment: ${{ (github.event_name == 'push' || github.event_name == 'merge_group') && 'cache' || '' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Bazel for CI
+        uses: ./.github/actions/setup-bazel-ci
+        with:
+          disk-cache: ${{ github.workflow }}-${{ github.job }}-ubuntu-26.04
+          cache-save: ${{ github.event_name == 'merge_group' }}
+
+      - name: Use the remote cache
+        uses: tbhb-dev/bazel-r2-cache/.github/actions/remote-cache@bdd7e71f0281998f10a52f253bcf4b9ec81396e8  # main
+        with:
+          main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
+          pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
+
+      - name: Combine coverage from the CLI tests
+        run: bazelisk run --config=ci //factory/cli:coverage
+
   gazelle-current:
     name: gazelle-current
     runs-on: ubuntu-26.04
@@ -345,6 +381,7 @@ jobs:
     needs:
       - affected-targets
       - bazel
+      - cli-coverage
       - gazelle-current
       - pr-size
     runs-on: ubuntu-26.04
@@ -362,10 +399,12 @@ jobs:
           NEEDS: ${{ toJSON(needs) }}
         run: |
           echo "$NEEDS"
-          if ! jq -e --arg event "$EVENT" 'all(to_entries[];
+          if ! jq -e --arg event "$EVENT" '. as $needs | all(to_entries[];
             .value.result == "success" or
             (.value.result == "skipped" and (
-              (.key == "pr-size" and $event != "pull_request")
+              (.key == "pr-size" and $event != "pull_request") or
+              (.key == "cli-coverage" and
+                $needs."affected-targets".outputs.cli != "true")
             ))
           )' <<<"$NEEDS" >/dev/null; then
             echo "A required job did not succeed." >&2
