@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
@@ -225,14 +226,15 @@ func (r *Recorder) measureHeadTime(
 	return nil
 }
 
-// recordMergeSpan records the trace of one merge, with the merge commit hash
-// the law-effect report reads. It runs once per merge, after the claim.
-func (r *Recorder) recordMergeSpan(ctx context.Context, closed ClosedPR) {
-	_, span := r.tracer.Start(ctx, "github.pull_request.merge",
+// recordMerge counts one merge and records its trace, with the merge commit
+// hash the law-effect report reads. It runs once per merge, after the claim.
+func (r *Recorder) recordMerge(ctx context.Context, repo attribute.KeyValue, closed ClosedPR) {
+	r.merges.Add(ctx, 0, metric.WithAttributes(repo))
+	r.merges.Add(ctx, 1, metric.WithAttributes(repo))
+
+	_, span := otel.Tracer("github-metrics").Start(ctx, "github.pull_request.merge",
 		trace.WithTimestamp(closed.MergedAt),
-		trace.WithAttributes(
-			attribute.String("repository", closed.Repository),
-			attribute.String("github.pull_request.merge_commit", closed.MergeCommitSHA),
-		))
+		trace.WithAttributes(repo,
+			attribute.String("github.pull_request.merge_commit", closed.MergeCommitSHA)))
 	span.End(trace.WithTimestamp(closed.MergedAt))
 }

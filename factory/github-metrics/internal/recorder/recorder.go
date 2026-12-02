@@ -15,10 +15,8 @@ import (
 	"strings"
 	"time"
 
-	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
-	"go.opentelemetry.io/otel/trace"
 )
 
 // maxAge is how old a milestone may be and still count, as appendix A step 5 says.
@@ -72,9 +70,8 @@ type Outcome struct{ Merged, Ended Result }
 // The first end's time and state travel together, apart from the merge.
 type ClosedPR struct {
 	CreatedAt, MergedAt, EndedAt time.Time
-	Repository, NodeID, Body     string
 	// MergeCommitSHA is the commit the merge made on the base branch.
-	MergeCommitSHA string
+	Repository, NodeID, Body, MergeCommitSHA string
 	// EndedState is "merged" or "closed" and picks the cycle time series.
 	EndedState string
 	Merged     bool
@@ -89,7 +86,6 @@ type Recorder struct {
 	mainRed                              metric.Int64Gauge
 	review                               reviewInstruments
 	headPush                             metric.Float64Histogram
-	tracer                               trace.Tracer
 	ledger                               Ledger
 	log                                  *slog.Logger
 	now                                  func() time.Time
@@ -134,7 +130,6 @@ func New(meter metric.Meter, ledger Ledger, log *slog.Logger) (*Recorder, error)
 	var recorder Recorder
 
 	recorder.ledger, recorder.log, recorder.now = ledger, log, time.Now
-	recorder.tracer = otel.Tracer("github-metrics")
 
 	for _, counter := range []struct {
 		target *metric.Int64Counter
@@ -269,11 +264,8 @@ func (r *Recorder) RecordClosed(ctx context.Context, closed ClosedPR) (Outcome, 
 	repo := attribute.String("repository", closed.Repository)
 
 	if closed.Merged && !closed.MergedAt.IsZero() {
-		out.Merged, err = r.milestone(ctx, closed, milestoneMerged, closed.MergedAt, func() {
-			r.merges.Add(ctx, 0, metric.WithAttributes(repo))
-			r.merges.Add(ctx, 1, metric.WithAttributes(repo))
-			r.recordMergeSpan(ctx, closed)
-		})
+		out.Merged, err = r.milestone(ctx, closed, milestoneMerged, closed.MergedAt,
+			func() { r.recordMerge(ctx, repo, closed) })
 		if err != nil {
 			return out, err
 		}
