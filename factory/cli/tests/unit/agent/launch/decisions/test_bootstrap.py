@@ -74,7 +74,7 @@ def test_receive_writes_only_the_isolated_tbhbdev_entry_point() -> None:
 def test_start_dispatches_shipped_program(steer: bool, extra: str) -> None:
     digest = "1234" * 16
     shell, option, script = bootstrap.start(
-        "run", "sockets", LINUX.name, digest, scan_sha256=SCAN_DIGEST, steer=steer
+        "run", "sockets", LINUX.name, (digest, SCAN_DIGEST), steer=steer
     )
     assert (shell, option) == ("/bin/sh", "-c")
     assert 'owner="$d/run.owner"' in script

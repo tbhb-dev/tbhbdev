@@ -115,15 +115,16 @@ uv pip install --python "$cli/venv/bin/python" -r "$cli/lib/requirements.txt"
     )
 
 
-def start(  # noqa: PLR0913 -- one digest per shipped file
+def start(
     name: str,
     sockets_dir: str,
     host_name: str,
-    sha256: str,
+    digests: tuple[str, str],
     *,
-    scan_sha256: str,
     steer: bool = False,
 ) -> tuple[str, ...]:
+    """The start command, for the CLI bundle and scan config DIGESTS."""
+    sha256, scan_sha256 = digests
     cli = _cli_path(name)
     command = shlex.join(
         (

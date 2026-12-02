@@ -118,8 +118,7 @@ def _execute(args: argparse.Namespace) -> int:
             run.name,
             loaded.sockets_dir,
             run.host.name,
-            digest,
-            scan_sha256=scan.sha256,
+            (digest, scan.sha256),
             steer=args.steer,
         )
         owner = transport.Stdin(run.owner)
