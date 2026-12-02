@@ -14,10 +14,9 @@ import pytest
 from cue_fixtures import review_cue as review_cue  # noqa: PLC0414
 
 from tbhbdev import content_review, cue_runtime
-from tbhbdev.agent import run_stop_hook, runfiles
+from tbhbdev.agent import credentials, review_post, run_stop_hook, runfiles
 from tbhbdev.agent.decisions import request as requests
 from tbhbdev.agent.model import Harness, Invalid, Profile, RunKind, RunRequest
-from tbhbdev.alpha.agent import credentials, review_post
 from tbhbdev.identity.commit import grammar as identity_commit_grammar
 from tbhbdev.review import review, review_doc
 

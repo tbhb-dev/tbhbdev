@@ -23,7 +23,7 @@ from cryptography.hazmat.primitives.asymmetric import ed25519, rsa, x25519
 from onepasswordconnectsdk.client import Client
 
 from tbhbdev import secrets
-from tbhbdev.alpha.agent import credentials
+from tbhbdev.agent import credentials
 
 if TYPE_CHECKING:
     from collections.abc import Callable
