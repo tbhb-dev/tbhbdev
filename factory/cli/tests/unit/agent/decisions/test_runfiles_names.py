@@ -20,6 +20,7 @@ def test_file_names() -> None:
         ".log",
         ".build",
         ".cli.tar",
+        ".scan.toml",
         ".cli",
         ".branch",
         ".pr",

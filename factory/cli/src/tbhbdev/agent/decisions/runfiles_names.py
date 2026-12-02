@@ -19,6 +19,7 @@ LOG = ".log"
 BUILD = ".build"
 CLI = ".cli"
 CLI_ARCHIVE = ".cli.tar"
+SCAN_CONFIG = ".scan.toml"
 BRANCH = ".branch"
 PR = ".pr"
 REVIEW = ".review"
@@ -45,6 +46,7 @@ SUFFIXES = (
     LOG,
     BUILD,
     CLI_ARCHIVE,
+    SCAN_CONFIG,
     CLI,
     BRANCH,
     PR,

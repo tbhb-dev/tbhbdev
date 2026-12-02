@@ -124,7 +124,11 @@ def _execute(args: argparse.Namespace) -> int:
         left = deadline - time.monotonic()
         ship.send(loaded, run.host, run, bundle, inputs, left, scan.text)
         cmd = bootstrap.start(
-            run.name, loaded.sockets_dir, run.host.name, digest, steer=args.steer
+            run.name,
+            loaded.sockets_dir,
+            run.host.name,
+            (digest, scan.sha256),
+            steer=args.steer,
         )
         owner = transport.Stdin(run.owner)
         transport.call(
