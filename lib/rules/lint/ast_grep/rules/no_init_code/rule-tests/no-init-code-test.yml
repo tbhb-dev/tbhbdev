@@ -5,19 +5,19 @@
 id: no-init-code
 valid:
   - |
-    """A package docstring."""
+      """A package docstring."""
   - |
-    # A comment.
+      # A comment.
 
-    """A package docstring."""
+      """A package docstring."""
 invalid:
   - import os
   - from . import sibling
   - __all__ = ["sibling"]
   - |
-    """A package docstring."""
+      """A package docstring."""
 
-    from . import sibling
+      from . import sibling
   - |
-    def helper():
-        pass
+      def helper():
+          pass
