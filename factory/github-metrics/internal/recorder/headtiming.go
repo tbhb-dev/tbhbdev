@@ -75,6 +75,23 @@ type pullRequest struct {
 	Merged         bool   `json:"merged"`
 }
 
+func closedFromWebhook(repository string, request pullRequest) ClosedPR {
+	var closed ClosedPR
+
+	closed.Repository, closed.NodeID, closed.Body = repository, request.NodeID, request.Body
+	closed.MergeCommitSHA = request.MergeCommitSHA
+	closed.CreatedAt, closed.MergedAt = parseTime(request.CreatedAt), parseTime(request.MergedAt)
+	closed.EndedAt, closed.EndedState, closed.Merged = parseTime(
+		request.ClosedAt,
+	), actionClosed, request.Merged
+
+	if request.Merged {
+		closed.EndedState = "merged"
+	}
+
+	return closed
+}
+
 // pushKey names the ledger record of a head commit's push. The record's
 // UpdatedAt holds the push time.
 func pushKey(repository, sha string) string { return repository + "\x00" + sha }

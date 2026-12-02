@@ -526,23 +526,6 @@ func cleanText(text string, limit int) string {
 	return text
 }
 
-func closedFromWebhook(repository string, request pullRequest) ClosedPR {
-	var closed ClosedPR
-
-	closed.Repository, closed.NodeID, closed.Body = repository, request.NodeID, request.Body
-	closed.MergeCommitSHA = request.MergeCommitSHA
-	closed.CreatedAt, closed.MergedAt = parseTime(request.CreatedAt), parseTime(request.MergedAt)
-	closed.EndedAt, closed.EndedState, closed.Merged = parseTime(
-		request.ClosedAt,
-	), actionClosed, request.Merged
-
-	if request.Merged {
-		closed.EndedState = "merged"
-	}
-
-	return closed
-}
-
 func parseTime(text string) time.Time {
 	parsed, err := time.Parse(time.RFC3339, text)
 	if err != nil {

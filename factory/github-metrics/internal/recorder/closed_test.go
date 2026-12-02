@@ -13,10 +13,10 @@ import (
 
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
-	"go.opentelemetry.io/otel/trace"
-	"go.opentelemetry.io/otel/trace/noop"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 
 	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/recorder"
 	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/store"
@@ -608,58 +608,12 @@ func TestClosedClaimTiedToQueueEntry(t *testing.T) {
 
 const mergeSHA = "6dcb09b5b57875f334f61aebed695e2e4193db5e"
 
-type recordedSpan struct {
-	name       string
-	endTime    time.Time
-	attributes []attribute.KeyValue
-}
-
-type fakeTracer struct {
-	trace.Tracer
-
-	spans *[]recordedSpan
-}
-
-//nolint:ireturn // fakeTracer implements trace.Tracer.
-func (f fakeTracer) Start(
-	ctx context.Context,
-	name string,
-	opts ...trace.SpanStartOption,
-) (context.Context, trace.Span) {
-	ctx, base := f.Tracer.Start(ctx, name, opts...)
-	base.End()
-
-	cfg := trace.NewSpanStartConfig(opts...)
-	*f.spans = append(*f.spans, recordedSpan{
-		name:       name,
-		endTime:    time.Time{},
-		attributes: cfg.Attributes(),
-	})
-
-	return ctx, fakeSpan{Span: base, span: &(*f.spans)[len(*f.spans)-1]}
-}
-
-type fakeSpan struct {
-	trace.Span
-
-	span *recordedSpan
-}
-
-func (f fakeSpan) End(opts ...trace.SpanEndOption) {
-	cfg := trace.NewSpanEndConfig(opts...)
-	f.span.endTime = cfg.Timestamp()
-}
-
 func TestMergeTraceHash(t *testing.T) {
 	t.Parallel()
 
-	var spans []recordedSpan
-
+	spans := tracetest.NewSpanRecorder()
 	consumer, _ := newRecorder(t)
-	consumer.SetTracer(fakeTracer{
-		Tracer: noop.NewTracerProvider().Tracer("test"),
-		spans:  &spans,
-	})
+	consumer.SetTracer(sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(spans)).Tracer("test"))
 
 	merged := closedPR(func(pr *recorder.ClosedPR) { pr.MergeCommitSHA = mergeSHA })
 
@@ -679,9 +633,10 @@ func TestMergeTraceHash(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if len(spans) != 1 || spans[0].name != "github.pull_request.merge" ||
-		!spans[0].endTime.Equal(merged.MergedAt) {
-		t.Fatalf("spans = %v; want one merge span ended at the merge time", spans)
+	got := spans.Ended()
+	if len(got) != 1 || got[0].Name() != "github.pull_request.merge" ||
+		!got[0].EndTime().Equal(merged.MergedAt) {
+		t.Fatalf("spans = %v; want one merge span ended at the merge time", got)
 	}
 
 	want := map[string]string{
@@ -689,27 +644,23 @@ func TestMergeTraceHash(t *testing.T) {
 		"github.pull_request.merge_commit": mergeSHA,
 	}
 
-	for _, attr := range spans[0].attributes {
+	for _, attr := range got[0].Attributes() {
 		if value, ok := want[string(attr.Key)]; ok && value == attr.Value.AsString() {
 			delete(want, string(attr.Key))
 		}
 	}
 
 	if len(want) != 0 {
-		t.Fatalf("span attributes %v lack %v", spans[0].attributes, want)
+		t.Fatalf("span attributes %v lack %v", got[0].Attributes(), want)
 	}
 }
 
 func TestMergeTraceFromWebhook(t *testing.T) {
 	t.Parallel()
 
-	var spans []recordedSpan
-
+	spans := tracetest.NewSpanRecorder()
 	consumer, _ := newRecorder(t)
-	consumer.SetTracer(fakeTracer{
-		Tracer: noop.NewTracerProvider().Tracer("test"),
-		spans:  &spans,
-	})
+	consumer.SetTracer(sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(spans)).Tracer("test"))
 
 	end := clockNow().Add(-time.Hour).Format(time.RFC3339)
 	body := `{"action":"closed","repository":{"full_name":"` + repositoryName + `"},` +
@@ -722,9 +673,10 @@ func TestMergeTraceFromWebhook(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if len(spans) != 1 || !slices.ContainsFunc(spans[0].attributes, func(attr attribute.KeyValue) bool {
+	got := spans.Ended()
+	if len(got) != 1 || !slices.ContainsFunc(got[0].Attributes(), func(attr attribute.KeyValue) bool {
 		return attr.Value.AsString() == mergeSHA
 	}) {
-		t.Fatalf("spans = %v; want one span with the merge commit hash", spans)
+		t.Fatalf("spans = %v; want one span with the merge commit hash", got)
 	}
 }
