@@ -15,7 +15,7 @@ type: Reference
 
 # Verify range
 
-`tbhbdev alpha verify-range BASE TIP [-C PATH] [--identity-only]` checks each commit in `BASE..TIP`, oldest first. Use `-C PATH` to read commits from the repository at that path.
+`tbhbdev verify-range BASE TIP [-C PATH] [--identity-only]` checks each commit in `BASE..TIP`, oldest first. Use `-C PATH` to read commits from the repository at that path.
 Exit codes are 0 when every commit passes, 1 when any fails and 2 for usage or Git errors.
 
 ## Default mode

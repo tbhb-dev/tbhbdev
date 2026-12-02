@@ -1,4 +1,4 @@
-"""`tbhbdev alpha`: interim agent tools, ported from an earlier interim toolset.
+"""`tbhbdev`: interim agent tools, ported from an earlier interim toolset.
 
 Alpha commands are interim. They may change or go away without notice, and
 only the tbhb-dev harness hooks and agents in tbhb-dev repositories should
@@ -111,7 +111,7 @@ COMMAND_MODULES = {
     "version-check": ("tbhbdev.install.version_check", "main"),
     "install": ("tbhbdev.install.command", "main"),
     "pre-push-guard": ("tbhbdev.guard.pre_push_guard", "main"),
-    "agent": ("tbhbdev.alpha.agent.command", "main"),
+    "agent": ("tbhbdev.agent.command", "main"),
     "run-stop-hook": ("tbhbdev.agent.run_stop_hook", "main"),
     "brief": ("tbhbdev.build_launch.brief", "main"),
 }
@@ -166,7 +166,10 @@ def pr(argv: list[str], prog: str) -> int:
 
 
 def issue(argv: list[str], prog: str) -> int:
-    return _run("issue", prog, ["issue", *argv], prog=prog)
+    # `tbhbdev issue` is also a tool: its module adds `import` to the close and
+    # relationship subcommands that `close` serves.
+    module = importlib.import_module("tbhbdev.issue")
+    return cast("Callable[[list[str], str], int]", module.main)(argv, prog)
 
 
 COMMANDS: dict[str, Callable[[list[str], str], int]] = {

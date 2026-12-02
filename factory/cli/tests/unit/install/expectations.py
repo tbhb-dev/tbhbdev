@@ -11,7 +11,7 @@ if TYPE_CHECKING:
 
 
 def marked(text: str) -> str:
-    return f"tbhbdev alpha {text} {hooks.MARK}"
+    return hooks.command(text)
 
 
 def trust_hash(label: str, matcher: str | None, text: str) -> str:

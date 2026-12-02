@@ -1,4 +1,4 @@
-"""``tbhbdev alpha repo bootstrap``: apply the standard settings to a repository.
+"""``tbhbdev repo bootstrap``: apply the standard settings to a repository.
 
 The settings come from the ``repo-settings.toml`` that an installed plugin
 supplies, so they change only by a pull request in that plugin's repository.

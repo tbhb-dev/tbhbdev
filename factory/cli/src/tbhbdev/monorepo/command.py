@@ -1,4 +1,4 @@
-"""`tbhbdev alpha monorepo`: import a public repository into the monorepo.
+"""`tbhbdev monorepo`: import a public repository into the monorepo.
 
 `map` lists every file of a source commit as copied, dropped or rewritten,
 `import` copies them into a monorepo clone as one commit, and `verify` checks

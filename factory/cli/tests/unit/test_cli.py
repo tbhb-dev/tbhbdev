@@ -45,7 +45,7 @@ def test_usage_lists_every_tool() -> None:
         assert f"  {name}\n" in USAGE
 
 
-@pytest.mark.parametrize("name", ["nope", "host"])
+@pytest.mark.parametrize("name", ["nope", "unknown-tool"])
 def test_unknown_tool_fails_with_usage(
     name: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -139,7 +139,7 @@ def test_bazel_without_a_path_names_the_tool_in_usage(
 def test_identity_trailer_does_not_import_unrelated_modules(tmp_path: Path) -> None:
     forbidden = (
         "tbhbdev.adr",
-        "tbhbdev.alpha.agent",
+        "tbhbdev.agent.command",
         "tbhbdev.content.issues",
         "tbhbdev.cue_runtime",
         "httpx2",
@@ -168,7 +168,6 @@ def test_help_does_not_import_any_tool_modules(tmp_path: Path) -> None:
         "tbhbdev.admin",
         "tbhbdev.adr",
         "tbhbdev.agy",
-        "tbhbdev.alpha",
         "tbhbdev.analytics",
         "tbhbdev.bazel",
         "tbhbdev.cue_runtime",

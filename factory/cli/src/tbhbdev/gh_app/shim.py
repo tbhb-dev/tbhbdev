@@ -1,20 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
-"""`tbhbdev alpha gh-shim`: a gh call budget for agent sessions and their scripts.
+"""`tbhbdev gh-shim`: a gh call budget for agent sessions and their scripts.
 
 A PreToolUse hook sees only the command line an agent runs, not the gh calls
-a Python script makes. So ``tbhbdev alpha install`` also writes an executable
+a Python script makes. So ``tbhbdev install`` also writes an executable
 ``gh`` into ``$XDG_DATA_HOME/tbhbdev/agent-bin`` (default ``.local/share``
-under HOME), a two-line sh script that runs ``python -I -m tbhbdev alpha
+under HOME), a two-line sh script that runs ``python -I -m tbhbdev
 gh-shim "$@"`` with the interpreter that ran the install. That directory goes
 first on PATH in agent sessions only:
 
-- Claude Code: the SessionStart hook, ``tbhbdev alpha install --hook``,
+- Claude Code: the SessionStart hook, ``tbhbdev install --hook``,
   appends ``export PATH=<agent-bin>":$PATH"`` to ``$CLAUDE_ENV_FILE`` once,
   which Claude Code sources before each Bash command of the session.
 - Codex and Antigravity have no setting that prepends to PATH (Codex's
   ``shell_environment_policy.set`` takes literal values only), so launch
-  them as ``tbhbdev alpha agent-env codex|agy [args...]``. It puts agent-bin
+  them as ``tbhbdev agent-env codex|agy [args...]``. It puts agent-bin
   first on PATH, sets ``TBHB_GH_AGENT=1``, and sets ``TBHB_GH_ROOT_SESSION``
   to a fresh ID unless it's already set, then runs the harness.
 

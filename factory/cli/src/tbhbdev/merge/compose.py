@@ -44,7 +44,7 @@ def require_final_body(body: str) -> None:
     missing = [name for name in REQUIRED_SECTIONS if name not in filled]
     if missing:
         error = f"not merging: the PR body lacks {', '.join(missing)}"
-        raise SystemExit(error + "; write them with tbhbdev alpha pr edit")
+        raise SystemExit(error + "; write them with tbhbdev pr edit")
 
 
 def build_message(

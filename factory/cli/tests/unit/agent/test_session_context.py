@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
-"""Tests for tbhbdev alpha session-context, against a config in a temporary dir."""
+"""Tests for tbhbdev session-context, against a config in a temporary dir."""
 
 import platform
 import time
@@ -169,7 +169,7 @@ def test_the_reminder_lists_the_top_commands_with_real_argument_shapes() -> None
     ):
         assert named in text
     assert "agent exec" not in text
-    assert text.endswith("`tbhbdev alpha --help` lists the rest.")
+    assert text.endswith("`tbhbdev --help` lists the rest.")
     pr_parser("x").parse_args(["create"])
     pr_parser("x").parse_args(["check"])
     pr_parser("x").parse_args(["ready", "7"])

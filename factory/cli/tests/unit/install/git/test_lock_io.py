@@ -74,8 +74,7 @@ def test_break_stale(
     assert not lock.exists()
     assert not lock.with_name(f"{lock.name}.break").exists()
     assert capsys.readouterr().err == (
-        f"tbhbdev alpha install: removed stale lock {lock}; "
-        f"process {pid} is not running\n"
+        f"tbhbdev install: removed stale lock {lock}; process {pid} is not running\n"
     )
 
 
@@ -182,7 +181,7 @@ def test_hooks_lock_warns_when_it_cannot_remove_the_lock(
     with locking.hooks_lock(tmp_path, 0):
         (lock / "other").write_text("")
     assert capsys.readouterr().err == (
-        f"tbhbdev alpha install: warning: could not remove {lock}; remove it "
+        f"tbhbdev install: warning: could not remove {lock}; remove it "
         "before the next run\n"
     )
 

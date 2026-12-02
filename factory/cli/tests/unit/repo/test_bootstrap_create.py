@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-"""Tests for repository creation in tbhbdev alpha repo bootstrap."""
+"""Tests for repository creation in tbhbdev repo bootstrap."""
 
 import json
 from typing import TYPE_CHECKING

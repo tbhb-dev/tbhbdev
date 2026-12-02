@@ -37,7 +37,7 @@ def test_send_refuses_agy_run(
 
     assert run_agent(["send", "sample", "hello"]) == 1
     assert capsys.readouterr().err == (
-        "tbhbdev alpha agent: sample: send requires a Codex run\n"
+        "tbhbdev agent: sample: send requires a Codex run\n"
     )
     shell.assert_not_called()
 

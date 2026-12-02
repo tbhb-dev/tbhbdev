@@ -1,1 +1,1 @@
-"""Interim agent tools for `tbhbdev alpha`."""
+"""Interim agent tools for `tbhbdev`."""

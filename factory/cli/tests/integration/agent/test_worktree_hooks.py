@@ -189,7 +189,7 @@ def test_unshipped_run_preserves_hook_text(tmp_path: Path) -> None:
             ),
             "        print(",
             '            "pre-push: install tbhbdev on PATH and run "',
-            '            "tbhbdev alpha install",',
+            '            "tbhbdev install",',
             "            file=sys.stderr,",
             "        )",
             "        status = 1",

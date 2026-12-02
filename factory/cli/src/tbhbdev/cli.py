@@ -10,6 +10,7 @@ import os
 import sys
 lazy from collections.abc import Mapping, MutableMapping, Sequence
 
+from tbhbdev.alpha import command as alpha_command
 from tbhbdev.command_table import Command, CommandTable
 lazy from tbhbdev import (
     adr,
@@ -22,7 +23,6 @@ lazy from tbhbdev import (
 )
 lazy from tbhbdev.admin import command as admin_command
 lazy from tbhbdev.agent.bundle import stamp
-lazy from tbhbdev.alpha import command as alpha_command
 lazy from tbhbdev.analytics import command as analytics_command
 lazy from tbhbdev.bazel import command as bazel_command
 lazy from tbhbdev.bazel import wrapper as bazel_wrapper
@@ -51,6 +51,15 @@ TOOLS: MutableMapping[str, Tool] = CommandTable(
         "secret": lambda: secret.main,
         "session-archive": lambda: fetch.main,
         "tool-call": lambda: tool_calls.main,
+    }
+)
+# Every alpha command is also a tool; `issue` is the one name at both levels, and
+# its module serves both spellings.
+TOOLS.update(
+    {
+        name: command
+        for name, command in alpha_command.COMMANDS.items()
+        if name != "issue"
     }
 )
 

@@ -65,10 +65,10 @@ def command(args: argparse.Namespace, env: Mapping[str, str]) -> int:
 def _can_create(env: Mapping[str, str]) -> bool:
     code, branch = pr_tools.git("branch", "--show-current")
     if code or not branch:
-        print("tbhbdev alpha pr: cannot read the current branch", file=sys.stderr)
+        print("tbhbdev pr: cannot read the current branch", file=sys.stderr)
         return False
     if host_names.contains_host_name(branch, settings.known_host_names()):
-        print("tbhbdev alpha pr: branch name contains a host name", file=sys.stderr)
+        print("tbhbdev pr: branch name contains a host name", file=sys.stderr)
         return False
     if agent_operation(env):
         _, sha = pr_tools.git("rev-parse", "HEAD")
@@ -149,10 +149,10 @@ def main(
     try:
         return command(args, env)
     except userconfig.ConfigError as exc:
-        print(f"tbhbdev alpha pr: {exc}", file=sys.stderr)
+        print(f"tbhbdev pr: {exc}", file=sys.stderr)
     except AttributionError:
         print(
-            "tbhbdev alpha pr: Attribution couldn't be resolved. Retry the pull "
+            "tbhbdev pr: Attribution couldn't be resolved. Retry the pull "
             "request command from the main session after the subagent's command "
             "finishes and its session record is available.",
             file=sys.stderr,

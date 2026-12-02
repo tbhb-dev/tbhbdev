@@ -20,7 +20,7 @@ if TYPE_CHECKING:
 COMMIT = "a" * 40
 DIGEST = "b" * 64
 OTHER_DIGEST = "c" * 64
-PROG = "tbhbdev alpha agent run"
+PROG = "tbhbdev agent run"
 SCAN = '[[rules]]\nid = "tbhb-private-canary"\n'
 SCAN_DIGEST = hashlib.sha256(SCAN.encode()).hexdigest()
 SCAN_ARGS = ["--scan-sha256", SCAN_DIGEST]

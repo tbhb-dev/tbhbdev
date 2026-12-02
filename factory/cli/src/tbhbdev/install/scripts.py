@@ -21,7 +21,7 @@ SHIM = """#!/bin/sh
 {mark}
 status=0
 if command -v tbhbdev >/dev/null 2>&1; then
-  tbhbdev alpha identity {verb} "$@"
+  tbhbdev identity {verb} "$@"
   status=$?
 else
   origin=$(git remote get-url --push origin 2>/dev/null) || origin=
@@ -74,7 +74,7 @@ else:
         print("pre-push: tbhbdev is not on PATH; push refused", file=sys.stderr)
         print(
             "pre-push: install tbhbdev on PATH and run "
-            "tbhbdev alpha install",
+            "tbhbdev install",
             file=sys.stderr,
         )
         status = 1

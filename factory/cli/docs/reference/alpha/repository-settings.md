@@ -13,7 +13,7 @@ type: Reference
 
 # Repository settings
 
-`tbhbdev alpha repo bootstrap [--dry-run] [--create (--private|--public)] ORG/REPO` brings a repository to the standard settings. It's idempotent: when a repository already matches, the command prints `up to date` and stops.
+`tbhbdev repo bootstrap [--dry-run] [--create (--private|--public)] ORG/REPO` brings a repository to the standard settings. It's idempotent: when a repository already matches, the command prints `up to date` and stops.
 
 The settings aren't in this package. An installed plugin supplies the config file `repo-settings.toml`. The settings change only by a pull request in that plugin's repository. When no plugin supplies the file, the command fails before it calls GitHub, and the message says which file is missing. The config must have a `[defaults]` table. A `[repos."owner/name"]` table adds to the defaults for one repository, and its keys win. Repository names match without regard to case. A repository name may begin with a dot, as in `example-org/.github`. The names `.` and `..` fail, and so does an owner that begins with a dot. The command rejects any other character than letters, digits, `.`, `_` and `-`, in the command-line argument and in a config key alike.
 

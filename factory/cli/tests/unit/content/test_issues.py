@@ -442,7 +442,7 @@ def test_alpha_issue_relationship(
     cmd = ["issue", *argv]
     if dry_run:
         cmd.append("--dry-run")
-    assert close_main(cmd, prog="tbhbdev alpha issue") == 0
+    assert close_main(cmd, prog="tbhbdev issue") == 0
     assert len(lookups) == origin_calls
     reads: list[Call] = [("GET", f"/repos/{lookup_repo}/issues/9", None)]
     if argv[0] == "link-sub":
@@ -461,7 +461,7 @@ def test_alpha_issue_relationship(
         assert client.calls == [*reads, (method, f"{REF.path}{suffix}", body)]
         assert output.out == ""
         (entry,) = audit(tmp_path)
-        assert entry["caller"] == "tbhbdev alpha issue"
+        assert entry["caller"] == "tbhbdev issue"
 
 
 def test_alpha_issue_relationship_reports_api_error(
@@ -475,7 +475,7 @@ def test_alpha_issue_relationship_reports_api_error(
 
     monkeypatch.setattr(cw.subprocess, "run", fail)
     args = ["issue", "block", "example/demo#7", "--by", "example/other#9"]
-    assert close_main(args, prog="tbhbdev alpha issue") == 4
+    assert close_main(args, prog="tbhbdev issue") == 4
     assert capsys.readouterr() == ("", "issue missing\n")
     assert not (tmp_path / "audit.jsonl").exists()
 
@@ -486,7 +486,7 @@ def test_alpha_issue_relationship_rejects_bad_refs(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     with pytest.raises(SystemExit) as exc:
-        close_main(["issue", "link-sub", ref, "#9"], prog="tbhbdev alpha issue")
+        close_main(["issue", "link-sub", ref, "#9"], prog="tbhbdev issue")
     assert exc.value.code == 2
     assert capsys.readouterr().err.endswith(": expected owner/repo#N or #N\n")
 
@@ -497,7 +497,7 @@ def test_alpha_issue_relationship_requires_one_direction(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     with pytest.raises(SystemExit) as exc:
-        close_main(["issue", "block", "#7", *direction], prog="tbhbdev alpha issue")
+        close_main(["issue", "block", "#7", *direction], prog="tbhbdev issue")
     assert exc.value.code == 2
     assert "--blocking" in capsys.readouterr().err
 

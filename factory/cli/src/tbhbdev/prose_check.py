@@ -3,7 +3,7 @@
 """Public prose check of text before a tool posts it.
 
 ``check_prose`` is the stable entry point for tools that post agent-written
-text. It runs vale, cspell and rumdl the way ``tbhbdev alpha pr check`` does,
+text. It runs vale, cspell and rumdl the way ``tbhbdev pr check`` does,
 through ``tbhbdev.pull_request.prose.lint``, so one path decides what prose may
 be posted.
 """

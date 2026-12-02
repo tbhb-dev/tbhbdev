@@ -108,7 +108,7 @@ def test_launch_invalid_exports_failed_span(
     spans = _record_spans(monkeypatch)
     assert run_agent(["launch"]) == 1
     assert capsys.readouterr().err.endswith(
-        "tbhbdev alpha agent launch: --host is required\n"
+        "tbhbdev agent launch: --host is required\n"
     )
     assert len(spans) == 1
     attrs = dict(spans[0].attributes or {})
@@ -117,9 +117,9 @@ def test_launch_invalid_exports_failed_span(
 
 def test_launch_command_requires_host(capsys: pytest.CaptureFixture[str]) -> None:
     assert run_agent(["launch"]) == 1
-    assert capsys.readouterr().err == "tbhbdev alpha agent launch: --host is required\n"
+    assert capsys.readouterr().err == "tbhbdev agent launch: --host is required\n"
 
 
 def test_run_command_needs_a_run_name(capsys: pytest.CaptureFixture[str]) -> None:
     assert run_agent(["run"]) == 1
-    assert capsys.readouterr().err == "tbhbdev alpha agent run: run name is required\n"
+    assert capsys.readouterr().err == "tbhbdev agent run: run name is required\n"

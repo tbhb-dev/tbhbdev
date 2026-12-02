@@ -313,7 +313,7 @@ PREK_CONFIG = {
                     "id": "agent-identity-stamp-docs",
                     "name": "agent identity stamp docs",
                     "language": "system",
-                    "entry": "tbhbdev alpha identity stamp-docs",
+                    "entry": "tbhbdev identity stamp-docs",
                     "stages": ["pre-commit"],
                     "types": ["markdown"],
                     "pass_filenames": False,
@@ -332,7 +332,7 @@ needs_prek = pytest.mark.skipif(
 
 @pytest.fixture(scope="session")
 def wired_seed(tmp_path_factory: pytest.TempPathFactory, fake_bin: Path) -> Path:
-    """A tbhb-dev repository with `tbhbdev alpha install`'s git hooks, built once."""
+    """A tbhb-dev repository with `tbhbdev install`'s git hooks, built once."""
     base = tmp_path_factory.mktemp("wired-seed")
     (base / "home").mkdir()
     with pytest.MonkeyPatch.context() as patch:

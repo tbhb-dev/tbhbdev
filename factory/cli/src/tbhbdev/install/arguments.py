@@ -8,7 +8,7 @@ def build_parser(prog: str) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog=prog,
         description=(
-            "Install this clone's git hooks and merge the tbhbdev alpha hooks "
+            "Install this clone's git hooks and merge the tbhbdev hooks "
             "into each harness's user-level config, or use cli REVISION to "
             "update tbhbdev."
         ),

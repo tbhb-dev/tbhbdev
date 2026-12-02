@@ -292,7 +292,7 @@ def test_pr_commands_report_unresolved_attribution(
     assert capsys.readouterr() == (
         "",
         (
-            "tbhbdev alpha pr: Attribution couldn't be resolved. Retry the pull "
+            "tbhbdev pr: Attribution couldn't be resolved. Retry the pull "
             "request command from the main session after the subagent's command "
             "finishes and its session record is available.\n"
         ),

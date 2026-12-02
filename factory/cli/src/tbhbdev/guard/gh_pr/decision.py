@@ -42,8 +42,8 @@ HINT_LINE = "tbhbdev hint:"
 
 
 FOOTER = (
-    "Use `tbhbdev alpha` for GitHub writes: `tbhbdev alpha --help` lists the "
-    "commands, and `tbhbdev alpha session-context` reports this session's context."
+    "Use `tbhbdev` for GitHub writes: `tbhbdev --help` lists the "
+    "commands, and `tbhbdev session-context` reports this session's context."
 )
 
 
@@ -196,32 +196,32 @@ def other_hint(found: Match, number: str) -> Refusal | None:
         return Refusal(
             BRANCH_DELETE_RULE,
             "A `gh api` branch delete is blocked. For a closed or merged PR, run "
-            f"`tbhbdev alpha pr delete-branch {number}` instead.",
+            f"`tbhbdev pr delete-branch {number}` instead.",
         )
     if found.group == "graphql":
         return Refusal(
             REVIEW_THREAD_RULE,
             "A `gh api graphql` review thread mutation is blocked. From the repository "
-            f"clone, run `tbhbdev alpha review {found.sub} <PR> <THREAD>`. Use "
-            "`tbhbdev alpha review threads <PR>` to find the thread ID.",
+            f"clone, run `tbhbdev review {found.sub} <PR> <THREAD>`. Use "
+            "`tbhbdev review threads <PR>` to find the thread ID.",
         )
     blocked = f"`gh {found.group} {found.sub}` is blocked."
     if found.group == "issue":
         return Refusal(
             ISSUE_CLOSE_RULE,
-            f"{blocked} From the repository clone, run `tbhbdev alpha issue close "
+            f"{blocked} From the repository clone, run `tbhbdev issue close "
             f"{number} --reason completed|not-planned [--comment TEXT]` (no --repo).",
         )
     if found.group == "run":
         return Refusal(
             RUN_RERUN_RULE,
-            f"{blocked} Run `tbhbdev alpha pr rerun N`, where N is the pull request "
+            f"{blocked} Run `tbhbdev pr rerun N`, where N is the pull request "
             "number, to rerun the failed jobs of its latest run.",
         )
     if found.sub == "close":
         return Refusal(
             PR_CLOSE_RULE,
-            f"{blocked} From the repository clone, run `tbhbdev alpha pr close "
+            f"{blocked} From the repository clone, run `tbhbdev pr close "
             f"{number} --reason TEXT` (no --repo).",
         )
     return None
@@ -238,28 +238,28 @@ def hint(found: Match) -> Refusal:
         return Refusal(
             PR_CREATE_RULE,
             f"{blocked} Write {DRAFT} from {TEMPLATE}, check it with "
-            "`tbhbdev alpha pr check`, then open the PR with "
-            "`tbhbdev alpha pr create`.",
+            "`tbhbdev pr check`, then open the PR with "
+            "`tbhbdev pr create`.",
         )
     if found.sub == "edit":
         return Refusal(
             PR_EDIT_RULE,
             f"{blocked} Update {DRAFT}, then run "
-            f"`tbhbdev alpha pr edit {DRAFT} --pr {number}`.",
+            f"`tbhbdev pr edit {DRAFT} --pr {number}`.",
         )
     if found.sub == "ready" and "--undo" in found.args:
         return Refusal(
             PR_READY_UNDO_RULE,
-            f"{blocked} `tbhbdev alpha pr ready` has no undo. Ask the operator to "
+            f"{blocked} `tbhbdev pr ready` has no undo. Ask the operator to "
             "return the PR to draft.",
         )
     if found.sub == "ready":
         return Refusal(
-            PR_READY_RULE, f"{blocked} Run `tbhbdev alpha pr ready {number}` instead."
+            PR_READY_RULE, f"{blocked} Run `tbhbdev pr ready {number}` instead."
         )
     return Refusal(
         PR_MERGE_RULE,
-        f"{blocked} Once the PR is approved, run `tbhbdev alpha merge {number}` "
+        f"{blocked} Once the PR is approved, run `tbhbdev merge {number}` "
         "(add `--dry-run` to preview the commit message first).",
     )
 

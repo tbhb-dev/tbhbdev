@@ -670,7 +670,7 @@ def test_sizing_review_posts_only_a_status_for_its_exact_head(
     monkeypatch.setattr(
         "sys.stdin", io.StringIO(json.dumps({"last_assistant_message": answer}))
     )
-    assert run_stop_hook.main(["codex"], "tbhbdev alpha run-stop-hook") == 0
+    assert run_stop_hook.main(["codex"], "tbhbdev run-stop-hook") == 0
     hook_output = capsys.readouterr().out
     run.files.write("out.final", answer)
     mint = Mock(return_value=MINTED)

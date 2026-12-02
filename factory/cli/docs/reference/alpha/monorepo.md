@@ -16,7 +16,7 @@ type: Reference
 
 # Monorepo import
 
-`tbhbdev alpha monorepo` moves one public-origin repository into the monorepo at one commit. It stops short of a push or a pull request. Private-origin repositories are unsupported.
+`tbhbdev monorepo` moves one public-origin repository into the monorepo at one commit. It stops short of a push or a pull request. Private-origin repositories are unsupported.
 
 ## Path map
 

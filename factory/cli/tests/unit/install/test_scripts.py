@@ -37,7 +37,7 @@ else:
         print("pre-push: tbhbdev is not on PATH; push refused", file=sys.stderr)
         print(
             "pre-push: install tbhbdev on PATH and run "
-            "tbhbdev alpha install",
+            "tbhbdev install",
             file=sys.stderr,
         )
         status = 1
@@ -65,7 +65,7 @@ def test_identity_shim_substitutes_the_hook_and_agent_values() -> None:
         "commit-msg", "check", "example", ("SESSION",), "agent@example.test"
     )
     assert script.startswith(f"#!/bin/sh\n{SHIM_MARK}\n")
-    assert 'tbhbdev alpha identity check "$@"' in script
+    assert 'tbhbdev identity check "$@"' in script
     assert "${SESSION:-}" in script
     assert "'agent@example.test'" in script
     assert "grep -Eqi '^example$'" in script

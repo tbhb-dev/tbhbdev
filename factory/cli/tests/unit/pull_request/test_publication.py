@@ -16,10 +16,7 @@ def test_duplicate_creation_uses_the_pull_request_number(
     stdout, stderr = (output, "") if stream == "stdout" else ("", output)
     assert creation_errors(status, stdout, stderr) == [
         output,
-        (
-            "gh pr create failed; run `tbhbdev alpha pr edit DRAFT --pr 17`"
-            " to apply the draft"
-        ),
+        ("gh pr create failed; run `tbhbdev pr edit DRAFT --pr 17` to apply the draft"),
     ]
 
 

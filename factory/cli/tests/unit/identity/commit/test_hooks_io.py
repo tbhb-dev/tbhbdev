@@ -180,7 +180,7 @@ def test_check_warns_about_a_missing_start_whatever_the_gap(
     assert commit_hooks.cmd_check(str(path), CLAUDE_COMMIT_ENV) == 0
     assert capsys.readouterr() == (
         "",
-        "tbhbdev alpha identity: warning: a Generated-by line lacks started_at\n",
+        "tbhbdev identity: warning: a Generated-by line lacks started_at\n",
     )
 
 
@@ -231,7 +231,7 @@ def test_cmd_check(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     bad = msg_file(tmp_path, "s\n\nGenerated-by: nope\nSigned-off-by: A <a@x>\n")
     assert commit_hooks.cmd_check(str(bad), {}) == 1
     assert capsys.readouterr().err == (
-        "tbhbdev alpha identity: Generated-by: nope: must start with literal LLM\n"
+        "tbhbdev identity: Generated-by: nope: must start with literal LLM\n"
     )
     signed = msg_file(
         tmp_path, f"s\n\nGenerated-by: LLM {GOOD}\nSigned-off-by: A <a@x>\n"
@@ -268,7 +268,7 @@ def test_check_agent_session_keeps_existing_trailer_rules(
     # A new agent commit that lacks started_at stays valid, with a warning.
     assert capsys.readouterr() == (
         "",
-        "tbhbdev alpha identity: warning: a Generated-by line lacks started_at\n",
+        "tbhbdev identity: warning: a Generated-by line lacks started_at\n",
     )
     assert path.read_bytes() == before
     assert commit_hooks.cmd_check(str(path), {}) == 0
@@ -345,7 +345,7 @@ def test_e2e_an_agent_commit_with_another_identity_fails(
     done = git_commit(wired, "feat: a", {**CLAUDE_E2E, **extra}, *flags)
     assert done.returncode != 0
     assert (
-        f"tbhbdev alpha identity: {role} is {who!r}; "
+        f"tbhbdev identity: {role} is {who!r}; "
         f"an agent commit must use {commit_policy.AGENT_IDENT}"
     ) in done.stderr
     assert run_git(wired, "log", "-1", "--format=%s") == "init\n"
@@ -456,7 +456,7 @@ def test_cmd_check_reads_the_signoff_from_the_message(
     msg = tmp_path / "msg"
     msg.write_text(f"feat: a\n\nSigned-off-by: {NOREPLY}\n")
     assert commit_hooks.cmd_check(str(msg), {"CODEX_SESSION_ID": "s"}) == 1
-    assert capsys.readouterr().err == f"tbhbdev alpha identity: {SIGNOFF_BASE}\n"
+    assert capsys.readouterr().err == f"tbhbdev identity: {SIGNOFF_BASE}\n"
 
 
 CODEX_E2E = {"CODEX_SESSION_ID": ROOT_THREAD, "CODEX_VERSION": "0.166.0"}
@@ -467,7 +467,7 @@ def test_e2e_a_codex_commit_with_a_noreply_signoff_fails(wired: Path) -> None:
     stage(wired, "a.txt")
     done = git_commit(wired, f"feat: a\n\nSigned-off-by: {NOREPLY}", CODEX_E2E)
     assert done.returncode != 0
-    assert f"tbhbdev alpha identity: {SIGNOFF_BASE}" in done.stderr
+    assert f"tbhbdev identity: {SIGNOFF_BASE}" in done.stderr
     assert run_git(wired, "log", "-1", "--format=%s") == "init\n"
 
 

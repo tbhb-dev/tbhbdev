@@ -5,9 +5,13 @@ import sys
 from pathlib import Path
 
 from tbhbdev import issue_import
+lazy from tbhbdev.pull_request import close
 
 
 def main(argv: list[str], prog: str) -> int:
+    """Check staged issue blocks, or run an issue write or close."""
+    if argv[:1] != ["import"]:
+        return close.main(["issue", *argv], prog=prog)
     parser = argparse.ArgumentParser(prog=prog, description="Work with issue drafts.")
     commands = parser.add_subparsers(dest="command", required=True)
     stage = commands.add_parser("import", help="Check staged issue blocks.")

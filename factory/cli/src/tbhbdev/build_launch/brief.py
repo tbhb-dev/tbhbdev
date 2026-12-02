@@ -20,7 +20,7 @@ from tbhbdev.agent.driver.decisions.prompt import (
 from tbhbdev.agent.model import Profile
 
 HOOK_RULE = (
-    "Never run `prek install`, `pre-commit install`, `tbhbdev alpha install`, "
+    "Never run `prek install`, `pre-commit install`, `tbhbdev install`, "
     "or any other hook installer."
 )
 STEP_BLOCK = """## Step 1: worktree first (required)
@@ -83,7 +83,7 @@ FORBIDDEN = (
     "gh issue create",
     "unset OP_",
     "env -u op_",
-    "tbhbdev alpha install",
+    "tbhbdev install",
 )
 FORBIDDEN_REGEX = (
     ("git commit hook bypass", r"\bgit commit\b[^`;&|]*\s(?:-n\b|--no-ver[\w-]*)"),

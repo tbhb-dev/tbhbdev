@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-"""Tests for tbhbdev alpha issue creation and issue relationships."""
+"""Tests for tbhbdev issue creation and issue relationships."""
 
 import json
 import subprocess
@@ -73,7 +73,7 @@ def test_issue_blocks_using_local_references(
     write.assert_called_once_with(
         close.content.IssueRef("tbhb-dev", "tbhbdev", 9),
         close.content.IssueRef("tbhb-dev", "tbhbdev", 7),
-        caller="tbhbdev alpha issue",
+        caller="tbhbdev issue",
         dry_run=dry_run,
     )
 
@@ -213,7 +213,7 @@ def test_issue_create_writes_and_audits(
             "labels": ["first", "second"],
         },
     )
-    expected = [("create_issue", "tbhbdev alpha issue create", ISSUE_REPO, 9)]
+    expected = [("create_issue", "tbhbdev issue create", ISSUE_REPO, 9)]
     if parent is None:
         assert writes[1:] == []
     else:
@@ -225,7 +225,7 @@ def test_issue_create_writes_and_audits(
                 {"sub_issue_id": 123},
             )
         ]
-        caller = "tbhbdev alpha issue create: Track rollout"
+        caller = "tbhbdev issue create: Track rollout"
         expected = [
             ("create_issue", caller, ISSUE_REPO, 9),
             ("link_sub_issue", caller, parent_repo, 8),

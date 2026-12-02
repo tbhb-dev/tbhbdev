@@ -52,7 +52,7 @@ def cmd_record(harness: str, env: Mapping[str, str]) -> int:
 
 
 USAGE = (
-    "usage: tbhbdev alpha identity record <harness> | trailer <msgfile> [source]"
+    "usage: tbhbdev identity record <harness> | trailer <msgfile> [source]"
     " | trailer --dry-run"
     " | consume | check <msgfile> | stamp-docs"
 )

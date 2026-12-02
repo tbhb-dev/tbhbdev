@@ -257,7 +257,7 @@ def test_install_config_codex_reports_a_config_toml_it_cannot_edit(
     assert harness_config.install_config("codex", env, dry_run=False) == 1
     captured = capsys.readouterr()
     assert captured.out == f"codex: wrote {codex / 'hooks.json'}\n"
-    prefix = f"tbhbdev alpha install: codex: cannot trust hooks in {config}: {reason}"
+    prefix = f"tbhbdev install: codex: cannot trust hooks in {config}: {reason}"
     assert captured.err.startswith(prefix)
     assert captured.err.count("\n") == 1
     assert config.read_text() == text
@@ -285,7 +285,7 @@ def test_install_config_codex_reports_a_config_toml_it_cannot_read(
     config.mkdir(parents=True)
     assert harness_config.install_config("codex", env, dry_run=False) == 1
     assert capsys.readouterr().err == (
-        f"tbhbdev alpha install: codex: cannot trust hooks in {config}: it cannot "
+        f"tbhbdev install: codex: cannot trust hooks in {config}: it cannot "
         f"be read ([Errno 21] Is a directory: {str(config)!r})\n"
     )
 
@@ -302,7 +302,7 @@ def test_install_config_codex_reports_a_config_toml_it_cannot_write(
         assert harness_config.install_config("codex", env, dry_run=False) == 1
         err = capsys.readouterr().err
         assert err.startswith(
-            f"tbhbdev alpha install: codex: cannot trust hooks in "
+            f"tbhbdev install: codex: cannot trust hooks in "
             f"{codex / 'config.toml'}: [Errno 13] Permission denied"
         )
     finally:

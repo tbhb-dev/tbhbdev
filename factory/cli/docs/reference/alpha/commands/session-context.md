@@ -16,5 +16,5 @@ type: Reference
 
 # Session context
 
-`session-context` is a Claude Code SessionStart hook that reports the host, its role, the other hosts, the local time, and a reminder to use `tbhbdev alpha` for GitHub writes, with the top commands (`pr create|check`, `pr ready`, `pr close`, `merge`, `review draft`, `agent launch`) and their arguments.
+`session-context` is a Claude Code SessionStart hook that reports the host, its role, the other hosts, the local time, and a reminder to use `tbhbdev` for GitHub writes, with the top commands (`pr create|check`, `pr ready`, `pr close`, `merge`, `review draft`, `agent launch`) and their arguments.
 See [Review drafts](../review-drafts.md) for the review commands that write to GitHub.

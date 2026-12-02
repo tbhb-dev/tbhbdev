@@ -71,7 +71,7 @@ Before the first push, commit the work: every stage selects from the branch head
 ## Python
 
 - Use a short docstring in `__init__.py` to describe the package. Leave out imports, re-exports, and code. In reviews, keep the docstring and avoid asking for an empty initializer.
-- Mirror the module structure of `src` in `tests/unit` and `tests/integration`, omitting the top-level package folder. A test at `tests/unit/alpha/agent/test_run_host.py` covers `src/tbhbdev/alpha/agent/run_host.py`. When you move or split a module, move its tests to the matching path in the same pull request. Don't block a pull request because untouched tests are still in their old locations.
+- Mirror the module structure of `src` in `tests/unit` and `tests/integration`, omitting the top-level package folder. A test at `tests/unit/agent/test_admission.py` covers `src/tbhbdev/agent/admission.py`. When you move or split a module, move its tests to the matching path in the same pull request. Don't block a pull request because untouched tests are still in their old locations.
 - Put new CLI modules in `factory/cli/src/tbhbdev/<package>/`, name the package for its subject, and put tests at the matching paths. Keep new files out of `factory/cli/src/tbhbdev/alpha/`. CI rejects new files there except on cleanup branches. Bind new commands by editing the existing command table.
 
 ## Commands

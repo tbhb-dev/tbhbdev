@@ -45,8 +45,8 @@ def test_a_second_live_review_of_the_same_commit_is_refused(remote: Remote) -> N
     assert str(info.value) == (
         f"second: run sample already reviews example-org/example-repo@{COMMIT} "
         "with the review profile and hasn't ended. "
-        "Check `tbhbdev alpha agent status sample` and use "
-        "`tbhbdev alpha agent clean --force sample` once it ends. "
+        "Check `tbhbdev agent status sample` and use "
+        "`tbhbdev agent clean --force sample` once it ends. "
         "For concurrent reviewers, launch both with distinct --variant values"
     )
 

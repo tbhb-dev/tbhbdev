@@ -165,7 +165,5 @@ def verify_run_hooks(workspace: Path, env: Mapping[str, str]) -> None:
     try:
         probe([home.program(), "alpha", "identity", "trailer", "--dry-run"])
     except subprocess.CalledProcessError:
-        message = (
-            "tbhbdev alpha identity trailer --dry-run failed in the run environment"
-        )
+        message = "tbhbdev identity trailer --dry-run failed in the run environment"
         raise Invalid(message) from None

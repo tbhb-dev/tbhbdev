@@ -121,7 +121,7 @@ def test_hook_probe_refuses_before_credentials(
         host_workspace.prepare_workspace(run)
     assert str(caught.value) == (
         "run preparation failed at hook verification: "
-        "tbhbdev alpha identity trailer --dry-run failed in the run environment"
+        "tbhbdev identity trailer --dry-run failed in the run environment"
     )
     assert not Path(host_paths.planned_paths(run).worktree).exists()
 
