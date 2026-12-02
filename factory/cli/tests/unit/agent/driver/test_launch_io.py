@@ -296,7 +296,11 @@ def test_refuse_live_duplicate_build(
     userconfig.path().parent.mkdir(parents=True, exist_ok=True)
     userconfig.path().write_text('[scan]\nconfig = "vault/item/scan"\n')
     scan = '[[rules]]\nid = "tbhb-private-canary"\n'
-    monkeypatch.setattr(secrets, "read", lambda _: scan)
+
+    def read(_ref: str) -> str:
+        return scan
+
+    monkeypatch.setattr(secrets, "read", read)
     args = ["launch", *arguments(remote)[1:]]
     run_agent(args)
     assert metadata.metadata_path("sample").exists()
