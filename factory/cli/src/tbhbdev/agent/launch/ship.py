@@ -10,6 +10,8 @@ from tbhbdev.agent.decisions import runfiles_names as files
 from tbhbdev.agent.launch.decisions import bootstrap
 from tbhbdev.agent.model import Invalid
 
+SCAN = ".scan.toml"
+
 if TYPE_CHECKING:
     from tbhbdev.agent.driver.decisions.metadata import Run
     from tbhbdev.agent.model import Host, Settings
@@ -23,6 +25,7 @@ def send(  # noqa: PLR0913, PLR0917 -- launch transfer signature
     bundle: bytes,
     inputs: Inputs,
     timeout: float,
+    scan_config: str,
 ) -> None:
     digest = run.cli_sha256
     if digest is None:
@@ -34,6 +37,7 @@ def send(  # noqa: PLR0913, PLR0917 -- launch transfer signature
     ]
     if inputs.schema is not None:
         entries.append((f"{run.name}{files.SCHEMA}", inputs.schema.encode()))
+    entries.append((f"{run.name}{SCAN}", scan_config.encode()))
     entries.append((f"{run.name}.cli.tar", bundle))
     payload = io.BytesIO()
     with tarfile.open(fileobj=payload, mode="w") as tar:
