@@ -55,6 +55,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/monorepo:worktree_sweep",
         "//factory/cli/src/tbhbdev/pull_request:close",
         "//factory/cli/src/tbhbdev/pull_request:command",
+        "//factory/cli/src/tbhbdev/pull_request:rerun",
         "//factory/cli/src/tbhbdev/repo:bootstrap",
         "//factory/cli/src/tbhbdev/review",
     ],
