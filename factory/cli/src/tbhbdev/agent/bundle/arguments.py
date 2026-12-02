@@ -3,19 +3,20 @@
 import json
 
 DIGEST_OPTION = "--cli-sha256"
+SCAN_OPTION = "--scan-sha256"
 # The dispatcher's options that take a value; the rest take none.
 _VALUED = ("--host", "--prompt")
 
 
-def split_digest(argv: list[str]) -> tuple[str | None, list[str]]:
-    """The `--cli-sha256` value, and ARGV without that option and its value."""
+def split_option(argv: list[str], option: str) -> tuple[str | None, list[str]]:
+    """The value of OPTION, and ARGV without that option and its value."""
     digest = None
     rest: list[str] = []
     pending = iter(argv)
     for argument in pending:
-        if argument == DIGEST_OPTION:
+        if argument == option:
             digest = next(pending, None)
-        elif argument.startswith(f"{DIGEST_OPTION}="):
+        elif argument.startswith(f"{option}="):
             digest = argument.partition("=")[2]
         else:
             rest.append(argument)
