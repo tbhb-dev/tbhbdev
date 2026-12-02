@@ -149,7 +149,7 @@ def test_refusal_record_names_the_tool(
     def stub(rule: str, tool: str, hook: str) -> None:
         sent.append((rule, tool, hook))
 
-    monkeypatch.setattr("tbhbdev.guard.payload.send_refusal", stub)
+    monkeypatch.setattr("tbhbdev.guard.scripts.command.send_refusal", stub)
     payload = (
         bash(home, "echo x > ~/.cache/a.sh")
         if name == "Bash"

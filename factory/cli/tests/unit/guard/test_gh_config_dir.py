@@ -203,7 +203,7 @@ def test_refusals_name_their_rules(
     def stub(rule: str, _tool: str, hook: str) -> None:
         sent.append((rule, hook))
 
-    monkeypatch.setattr("tbhbdev.guard.payload.send_refusal", stub)
+    monkeypatch.setattr("tbhbdev.guard.gh_config_dir.send_refusal", stub)
     for command, own in [("gh api user", ""), ("GH_CONFIG_DIR=/x gh api user", "/own")]:
         monkeypatch.setenv("GH_CONFIG_DIR", own)
         stdin = json.dumps({"tool_input": {"command": command}})

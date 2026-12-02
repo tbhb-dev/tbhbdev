@@ -7,6 +7,7 @@ import os
 from tbhbdev.guard.payload import command_of, deny, tool_of
 from tbhbdev.guard.scripts.filesystem import first_refusal
 from tbhbdev.repo.location import read_hook_stdin
+from tbhbdev.run_telemetry.refusals import send_refusal
 
 HOOK = "guard-scripts"
 
@@ -17,14 +18,8 @@ def main() -> int:
         data = read_hook_stdin()
         message = first_refusal(data, os.environ)
         if message:
-            print(
-                deny(
-                    message,
-                    tool=tool_of(data),
-                    antigravity=command_of(data)[1],
-                    hook=HOOK,
-                )
-            )
+            send_refusal(message.rule, tool_of(data), HOOK)
+            print(deny(message, antigravity=command_of(data)[1]))
     except Exception:  # noqa: BLE001  # fail open on any crash
         return 0
     return 0

@@ -392,7 +392,7 @@ def record_tools(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     def stub(_rule: str, tool: str, _hook: str) -> None:
         sent.append(tool)
 
-    monkeypatch.setattr("tbhbdev.guard.payload.send_refusal", stub)
+    monkeypatch.setattr("tbhbdev.guard.op.command.send_refusal", stub)
     return sent
 
 
@@ -431,7 +431,7 @@ def test_refusal_record_names_the_rule(
     def stub(rule: str, _tool: str, hook: str) -> None:
         sent.append((rule, hook))
 
-    monkeypatch.setattr("tbhbdev.guard.payload.send_refusal", stub)
+    monkeypatch.setattr("tbhbdev.guard.op.command.send_refusal", stub)
     payload = {"tool_name": "Bash", "tool_input": {"command": "op read x"}}
     assert "permissionDecision" in invoke(monkeypatch, capsys, payload)
     assert sent == [("op-account-flag", "guard-op")]
