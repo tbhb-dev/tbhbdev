@@ -67,9 +67,5 @@ while IFS='=' read -r name _; do
   fi
 done <<<"$found"
 
-if ((failed)); then
-  cat "$scratch/alloy.log"
-  exit 1
-fi
-
 cat "$scratch/alloy.log"
+exit "$failed"

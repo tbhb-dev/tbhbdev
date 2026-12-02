@@ -15,6 +15,7 @@ PATTERNS = (
     *(
         f"@tbhb_rules_{name}//..."
         for name in [
+            "alloy",
             "ansible",
             "astro",
             "cloudflare",
