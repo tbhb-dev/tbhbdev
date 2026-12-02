@@ -155,3 +155,29 @@ def test_does_not_match_a_bundle_with_an_unreadable_file(
     )
 
     assert not cli_bundle.matches(tmp_path, "0" * 64)
+
+
+def test_package_is_the_tbhbdev_directory() -> None:
+    assert cli_bundle.PACKAGE.name == "tbhbdev"
+    assert (cli_bundle.PACKAGE / "agent" / "cli_bundle.py").is_file()
+
+
+def test_bundle_of_the_running_package_holds_only_tbhbdev_entries(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    distributions = write_installation(tmp_path)
+    monkeypatch.setattr(
+        cli_bundle.metadata, "distribution", Mock(return_value=distributions[0])
+    )
+    monkeypatch.setattr(cli_bundle.metadata, "distributions", list)
+    bundle, _, _ = cli_bundle.installed()
+    with tarfile.open(fileobj=io.BytesIO(bundle), mode="r:") as archive:
+        names = [
+            name
+            for name in archive.getnames()
+            if name != "requirements.txt"
+            and not name.startswith("tbhbdev-0.dist-info/")
+        ]
+    assert names
+    assert all(name.startswith("tbhbdev/") for name in names)
+    assert len(bundle) < 5_000_000

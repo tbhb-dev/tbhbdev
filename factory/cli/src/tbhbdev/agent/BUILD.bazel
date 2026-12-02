@@ -421,3 +421,28 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/guard:terminal",
     ],
 )
+
+cli_py_library(
+    name = "command",
+    srcs = ["command.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":admission",
+        ":app_server",
+        ":model",
+        ":settings",
+        ":ssh_serve",
+        ":sweep",
+        "//factory/cli/src/tbhbdev:telemetry",
+        "//factory/cli/src/tbhbdev:userconfig",
+        "//factory/cli/src/tbhbdev/agent/bundle:run",
+        "//factory/cli/src/tbhbdev/agent/decisions:host_names",
+        "//factory/cli/src/tbhbdev/agent/driver:arguments",
+        "//factory/cli/src/tbhbdev/agent/driver:dispatch",
+        "//factory/cli/src/tbhbdev/agent/driver/decisions:steering",
+        "//factory/cli/src/tbhbdev/agent/launch:command",
+        "//factory/cli/src/tbhbdev/agent/run_host:configuration",
+        "//factory/cli/src/tbhbdev/agent/run_host:dispatcher",
+    ],
+)
