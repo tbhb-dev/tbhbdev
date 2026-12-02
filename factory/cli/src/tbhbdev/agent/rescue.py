@@ -3,44 +3,55 @@
 import re
 import subprocess  # nosec B404
 from functools import partial
-from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
+lazy from pathlib import Path
 
 from tbhbdev.agent import credentials, host_tools, push
 from tbhbdev.agent.decisions import repo
 from tbhbdev.agent.model import Invalid, Profile
-from tbhbdev.agent.run_host import draft_pr
 from tbhbdev.gh_app.runtime import GhAppError
 from tbhbdev.guard import pre_push_guard, secret_scan
 
 if TYPE_CHECKING:
-    from tbhbdev.agent.run_host.state import Prepared, Run
+    from tbhbdev.agent import runfiles
+    from tbhbdev.agent.model import RunRequest, Settings
 
+# The subject of the commit that saves a failed run's dirty checkout.
+SAVE = "rescue: save failed run work"
 FAILURES = (OSError, ValueError, subprocess.SubprocessError)
 FINDING = 3
 SCAN_SECONDS = 60
 VENDORED_RULES = "lib/rules/lint/gitleaks/base.toml"
 
 
-def on_fault(run: Run, prepared: Prepared | None, rc: int) -> None:
-    """Save and publish unpublished build work at run end."""
-    if prepared is None or run.request.profile is not Profile.BUILD:
-        return
+class Run(Protocol):
+    """The launcher's run: its files, request and settings."""
+
+    files: runfiles.RunFiles
+    request: RunRequest
+    settings: Settings
+
+
+def on_fault(run: Run, workspace: Path | None, rc: int) -> str | None:
+    """Save and publish unpublished build work at run end.
+
+    Return the publication result when the launcher should try a draft pull
+    request for it, and None when it should not.
+    """
+    if workspace is None or run.request.profile is not Profile.BUILD:
+        return None
     if not all(run.files.path(name).exists() for name in ("launched", "base")):
-        return
+        return None
     if moved_on(run):
-        return
-    workspace = Path(prepared.paths.worktree)
+        return None
     result = "kept local: harness shutdown unconfirmed"
     if not run.files.uncertain:
         result = publish(run, workspace, save_dirty=rc != 0)
     if rc == 0 and result == "nothing to publish":
-        if not run.files.path("pr").exists():
-            draft_pr.open_draft(run, workspace, rc, result)
-        return
+        return None if run.files.path("pr").exists() else result
     exit_note = f" (exit_code={rc})" if result == "published" and rc else ""
     run.files.write("log", f"fault publication: {result}{exit_note}\n")
-    draft_pr.open_draft(run, workspace, rc, result)
+    return result
 
 
 def moved_on(run: Run) -> bool:
@@ -125,7 +136,7 @@ def save_checkout(directory: Path, checkout: Path, ref: str) -> str | None:
     try:
         with stream:
             git("add", "-A")
-            git("commit", "--no-gpg-sign", "-m", draft_pr.SAVE)
+            git("commit", "--no-gpg-sign", "-m", SAVE)
             tip = git("rev-parse", "HEAD").strip()
             stream.write(tip + "\n")
         lock.replace(destination)

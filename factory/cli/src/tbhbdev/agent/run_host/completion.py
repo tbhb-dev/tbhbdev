@@ -16,6 +16,7 @@ from tbhbdev.agent.run_host import (
     auth,
     bazel_cache,
     bazel_shutdown,
+    draft_pr,
     record_export,
     run_usage,
 )
@@ -75,7 +76,7 @@ def finish(
                 run.files.write("exit_code", f"{rc}\n")
     with suppress(Exception), ExitStack() as publication:
         publication.callback(run.files.write, "log", "fault publication failed\n")
-        rescue.on_fault(run, prepared, rc)
+        publish_fault(run, prepared, rc)
         publication.pop_all()
     try:
         audit_summary(run, prepared, rc)
@@ -94,6 +95,14 @@ def finish(
     except OSError, ValueError:
         run.files.write("log", "completion index append failed\n")
     return rc
+
+
+def publish_fault(run: Run, prepared: Prepared | None, rc: int) -> None:
+    """Publish the run's work, then try a draft pull request for the result."""
+    workspace = Path(prepared.paths.worktree) if prepared is not None else None
+    result = rescue.on_fault(run, workspace, rc)
+    if workspace is not None and result is not None:
+        draft_pr.open_draft(run, workspace, rc, result)
 
 
 def audit_summary(run: Run, prepared: Prepared | None, rc: int) -> None:

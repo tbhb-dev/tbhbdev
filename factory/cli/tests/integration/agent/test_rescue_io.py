@@ -182,11 +182,11 @@ def test_fault_publication(
         files.write("branch", "topic")
     files.uncertain = change == "uncertain"
     run = Mock(state.Run, files=files, request=request, settings=host_settings())
-    ready = Mock(spec=state.Prepared, paths=Mock(worktree=str(workspace)))
     change_checkout(workspace, change)
     if change == "unsigned":
         result = result.format(sha=git(workspace, "rev-parse", REF)[:7])
-    rescue.on_fault(run, ready, 0 if change == "clean exit" else 7)
+    drafted = rescue.on_fault(run, workspace, 0 if change == "clean exit" else 7)
+    assert (drafted is None) == (change in ("review", "fix"))
     log = files.path("log")
     assert log.exists() == bool(result)
     if result:
@@ -201,17 +201,9 @@ def test_fault_publication(
         assert files.path("branch").read_text() == destination.split("/", 2)[-1]
     if change in ("unsigned", "start ref moved"):
         assert files.path("head").read_text() == git(workspace, "rev-parse", REF)
-    assert_fault_draft_lookup(pulls, change, result)
+    assert pulls.call_args_list == []
     if change in ("dirty", "switched"):
         assert git(workspace, "log", "-1", "--format=%ae") == "run-launcher"
-
-
-def assert_fault_draft_lookup(pulls: Mock, change: str, result: str) -> None:
-    skipped = ("nothing", "base only", "other domain")
-    expected = result in ("published", "nothing to publish") and change not in skipped
-    assert [call.args[0].method for call in pulls.call_args_list] == ["GET"] * expected
-    if change == "start ref":
-        assert pulls.call_args.args[0].url.params["head"] == "tbhb-dev:topic"
 
 
 @pytest.mark.parametrize(
@@ -269,7 +261,7 @@ def test_pending_merge_excludes_main_history(checkout: tuple[Path, str, Mock]) -
 
     tip = git(workspace, "rev-parse", "HEAD")
     assert git(workspace, "show", "-s", "--format=%P", tip) == f"{before} {main}"
-    assert git(workspace, "show", "-s", "--format=%s", tip) == draft_pr.SAVE
+    assert git(workspace, "show", "-s", "--format=%s", tip) == rescue.SAVE
     assert git(workspace.parent / "origin", "rev-parse", REF) == tip
 
 
@@ -698,7 +690,7 @@ def test_replayed_republish_keeps_published_head(
     checkout: tuple[Path, str, Mock], pulls: Mock
 ) -> None:
     workspace, base, remote = checkout
-    run, ready = launched_run(workspace, base, start_ref=START_REF)
+    run, _ready = launched_run(workspace, base, start_ref=START_REF)
     (workspace / "work.txt").write_text("work\n")
     local = commit(workspace, "topic work")
 
@@ -726,7 +718,7 @@ def test_replayed_republish_keeps_published_head(
     pulls.configure_mock(side_effect=replies(""))
 
     assert git(workspace, "rev-parse", "HEAD") == local != replayed
-    rescue.on_fault(run, ready, 0)
+    rescue.on_fault(run, workspace, 0)
 
     assert run.files.path("head").read_text() == replayed
     assert "fault publication:" not in run.files.path("log").read_text()
@@ -740,7 +732,7 @@ def test_run_end_advances_earlier_published_start_ref(
     checkout: tuple[Path, str, Mock], pulls: Mock
 ) -> None:
     workspace, base, remote = checkout
-    run, ready = launched_run(workspace, base, start_ref=START_REF)
+    run, _ready = launched_run(workspace, base, start_ref=START_REF)
     (workspace / "first.txt").write_text("first\n")
     first = commit(workspace, "first topic commit")
     assert rescue.publish(run, workspace) == "published"
@@ -749,7 +741,7 @@ def test_run_end_advances_earlier_published_start_ref(
     tip = commit(workspace, "later topic commit")
     pulls.configure_mock(side_effect=replies(""))
 
-    rescue.on_fault(run, ready, 0)
+    rescue.on_fault(run, workspace, 0)
 
     assert git(workspace.parent / "origin", "rev-parse", START_REF) == tip
     assert run.files.path("head").read_text() == tip
