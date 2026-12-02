@@ -706,7 +706,10 @@ def test_start_command_names_the_launch_trace_to_the_run_host() -> None:
     assert coordinator.start_command(argv, None) == argv
 
 
-def test_launch_traceparent_is_the_current_span() -> None:
+def test_launch_traceparent_is_the_current_span(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("OTEL_SDK_DISABLED", "false")
     assert coordinator.launch_traceparent() is None
     tracer = TracerProvider().get_tracer("test")
     with tracer.start_as_current_span("launch") as span:

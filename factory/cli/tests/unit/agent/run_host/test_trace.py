@@ -15,10 +15,15 @@ LAUNCH = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
 
 @pytest.fixture
 def spans(monkeypatch: pytest.MonkeyPatch) -> InMemorySpanExporter:
+    monkeypatch.setenv("OTEL_SDK_DISABLED", "false")
     exporter = InMemorySpanExporter()
     provider = TracerProvider()
     provider.add_span_processor(SimpleSpanProcessor(exporter))
-    monkeypatch.setattr(otel, "get_tracer", lambda *_args: provider.get_tracer("t"))
+
+    def get_tracer(*_args: object) -> otel.Tracer:
+        return provider.get_tracer("t")
+
+    monkeypatch.setattr(otel, "get_tracer", get_tracer)
     return exporter
 
 
@@ -34,10 +39,10 @@ def test_begin_starts_a_root_span_linked_to_the_launch(
     (link,) = done.links
     assert f"{link.context.trace_id:032x}" == LAUNCH.split("-")[1]
     assert f"{link.context.span_id:016x}" == LAUNCH.split("-")[2]
-    assert f"{done.context.trace_id:032x}" != LAUNCH.split("-")[1]
+    assert f"{done.get_span_context().trace_id:032x}" != LAUNCH.split("-")[1]
     assert traceparent.split("-")[1:3] == [
-        f"{done.context.trace_id:032x}",
-        f"{done.context.span_id:016x}",
+        f"{done.get_span_context().trace_id:032x}",
+        f"{done.get_span_context().span_id:016x}",
     ]
 
 
