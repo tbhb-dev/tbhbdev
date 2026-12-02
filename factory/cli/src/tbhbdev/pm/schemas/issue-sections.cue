@@ -123,6 +123,11 @@ import (
 
 #OutOfScopeHint: "If the issue has exclusions, list them in 1 to 3 bullets of 3 to 20 words each. Omit Out of scope when there are no exclusions."
 
+#BlockedByHint: "Use the optional blocked_by front matter list for blockers, with one vault slug or owner/repo#N reference per entry."
+
+// A vault slug, or a GitHub issue reference. Prose is never a blocker.
+#BlockerRef: #IssueRef | =~"^[a-z0-9][a-z0-9-]*$"
+
 #RelatedIssueHint: "Use the optional relates_to front matter list for GitHub issues, with one owner/repo#N reference per entry."
 #RelatedHint:      "When there are related pull requests, commits, discussions, or web pages, add Related after Out of scope if present or after Verification otherwise. Use 1 to 8 dash bullets, each with an HTTPS URL, owner/repo#N pull request, or owner/repo@sha commit. Optionally append ': ' and a description of 1 to 12 words. Keep 'Related work:' and 'Related:' labels out of prose in other sections."
 

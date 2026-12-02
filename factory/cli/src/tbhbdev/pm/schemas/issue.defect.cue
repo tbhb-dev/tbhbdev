@@ -17,6 +17,7 @@ import (
 	"acceptance-criteria": "State 1 to 3 corrected behaviors under the conditions that triggered the failure." + #CriteriaItemHint
 	verification:          "Give 1 to 3 ways to prove the criteria. After the ID, start one item with 'Regression test:' and name a test that reproduces the failure and proves the fix." + #VerificationItemHint
 	"out-of-scope":        #OutOfScopeHint
+	blocked_by:            #BlockedByHint
 	relates_to:            #RelatedIssueHint
 	related:               #RelatedHint
 }
@@ -47,6 +48,7 @@ import (
 		})
 		assignees: [...string]
 		parent?: #IssueRef
+		blocked_by?: [...#BlockerRef]
 		relates_to?: [...#IssueRef]
 	})
 
