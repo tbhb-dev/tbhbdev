@@ -51,7 +51,7 @@ cli_py_test(
     pyi_deps = ["//factory/cli/src/tbhbdev/repo:location"],
     deps = [
         "//factory/cli/src/tbhbdev/guard:payload",
-        "//factory/cli/src/tbhbdev/run_telemetry:records",
+        "//factory/cli/src/tbhbdev/run_telemetry:records",  # keep: the test patches its send
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
