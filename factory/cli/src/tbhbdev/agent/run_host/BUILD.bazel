@@ -55,6 +55,7 @@ cli_py_library(
         ":auth",
         ":bazel_cache",
         ":bazel_shutdown",
+        ":draft_pr",
         ":index",
         ":paths",
         ":record_export",
