@@ -429,3 +429,22 @@ def test_pr_keeps_earliest_start(verb: str, monkeypatch: pytest.MonkeyPatch) -> 
     posted.assert_called_once_with(
         verb, f"Example.\n\nGenerated-by: {early}\nAssisted-by: {other}\n"
     )
+
+
+@pytest.mark.parametrize("rc", [0, 3])
+def test_reopen_reopens_the_closed_pull_request(
+    world: World, capsys: pytest.CaptureFixture[str], rc: int
+) -> None:
+    world.fake("gh", rc=rc, stdout="out\n", stderr="err\n")
+    assert run_main("reopen", "45") == rc
+    captured = capsys.readouterr()
+    assert (captured.out, captured.err) == ("out\n", "err\n")
+    calls = world.calls("gh")
+    assert [call["argv"] for call in calls] == [["pr", "reopen", "45"]]
+    assert all(call["stdin"] == "" for call in calls)
+
+
+def test_help_lists_the_reopen_command(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit):
+        run_main("--help")
+    assert "reopen" in capsys.readouterr().out
