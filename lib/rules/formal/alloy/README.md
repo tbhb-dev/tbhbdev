@@ -24,6 +24,6 @@ alloy_check_test(
 
 Alloy 6.2.0 runs from the pinned distribution jar on the pinned Java runtime. Targets run on Linux and macOS (x86_64 and arm64).
 
-`SAT` means Alloy found something: a counterexample for a `check`, an instance for a `run`. `UNSAT` means it found nothing within the scope. The test fails when a command reports another result, so a check expected `UNSAT` fails as soon as Alloy finds an instance. It also fails when `expect` names a command the model does not have, and when the model has a command `expect` leaves out. Name every `run` you declare: Alloy calls an unnamed one `run$N`.
+`SAT` means Alloy found something: a counterexample for a `check`, an instance for a `run`. `UNSAT` means it found nothing within the scope. The test fails when a command reports another result, so a check expected `UNSAT` fails as soon as Alloy finds an instance. It also fails when `expect` names a command the model doesn't have, and when the model has a command `expect` leaves out. Name every `run` you declare, because Alloy calls an unnamed one `run$N`.
 
-Optional `modules` lists the other `.als` files the model opens. They are found by file name, beside the model.
+Optional `modules` lists the other `.als` files the model opens. Alloy finds them by filename, beside the model.
