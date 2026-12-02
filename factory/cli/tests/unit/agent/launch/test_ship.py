@@ -1,5 +1,6 @@
 """Bundle transfer streams owner, inputs, and the CLI archive."""
 
+import hashlib
 import io
 import sys
 import tarfile
@@ -44,7 +45,10 @@ def test_send_streams_owner_inputs_and_bundle(
     assert len(calls) == 1
     args, kwargs = calls[0]
     py = f"{sys.version_info.major}.{sys.version_info.minor}"
-    script = bootstrap.receive("sample", cfg.sockets_dir, DIGEST, py)
+    scan_sha256 = hashlib.sha256(SCAN.encode()).hexdigest()
+    script = bootstrap.receive(
+        "sample", cfg.sockets_dir, DIGEST, py, scan_sha256=scan_sha256
+    )
     assert args[:3] == (cfg, LINUX, script)
     assert kwargs == {"timeout": 42.5}
     assert isinstance(args[3], transport.Stdin)

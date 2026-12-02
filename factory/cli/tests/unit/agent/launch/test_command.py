@@ -193,7 +193,10 @@ def test_successful_launch_saves_ships_starts_and_polls_in_order(
     tokens = shlex.split(script.splitlines()[-1])
     assert tokens[tokens.index("--cli-sha256") + 1] == DIGEST
     owner = transport.Stdin(metadata.load(cfg, "sample").owner)
-    start = bootstrap.start("sample", cfg.sockets_dir, LINUX.name, DIGEST)
+    scan_sha256 = hashlib.sha256(SCAN_TEXT.encode()).hexdigest()
+    start = bootstrap.start(
+        "sample", cfg.sockets_dir, LINUX.name, (DIGEST, scan_sha256)
+    )
     assert recorded["start"] == (cfg, LINUX, start, owner)
 
 
