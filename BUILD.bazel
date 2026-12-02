@@ -29,7 +29,6 @@ exports_files([
 
 # //factory/cli/tests:test_ci_workflow_io
 exports_files([
-    ".github/workflows/post-merge-checks.yml",
     ".pre-commit-config.yaml",
 ])
 

@@ -230,8 +230,8 @@ cli_py_test(
     imports = ["../.."],
     tags = ["io"],
     deps = [
+        "//factory/cli/src/tbhbdev/agent:ownership",
         "//factory/cli/src/tbhbdev/agent:runfiles",
-        "//factory/cli/src/tbhbdev/alpha/agent:ownership",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
@@ -244,9 +244,9 @@ cli_py_test(
     tags = ["io"],
     deps = [
         "//factory/cli/src/tbhbdev/agent:model",
+        "//factory/cli/src/tbhbdev/agent:process_group",
         "//factory/cli/src/tbhbdev/agent:runfiles",
         "//factory/cli/src/tbhbdev/agent/decisions:run_state",
-        "//factory/cli/src/tbhbdev/alpha/agent:process_group",
         "//factory/cli/tests:agent_host_example",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
@@ -358,11 +358,11 @@ cli_py_test(
     tags = ["io"],
     deps = [
         "//factory/cli/src/tbhbdev/agent:build_info",
+        "//factory/cli/src/tbhbdev/agent:process_group",
         "//factory/cli/src/tbhbdev/agent:runfiles",
+        "//factory/cli/src/tbhbdev/agent:ssh_serve",
         "//factory/cli/src/tbhbdev/agent/decisions:run_state",
         "//factory/cli/src/tbhbdev/agent/run_host:dispatcher",
-        "//factory/cli/src/tbhbdev/alpha/agent:process_group",
-        "//factory/cli/src/tbhbdev/alpha/agent:ssh_serve",
         "//factory/cli/tests:agent_host_example",
         "//factory/cli/tests:conftest",
         "//factory/cli/tests:runfile_fixtures",
@@ -407,13 +407,13 @@ cli_py_test(
     srcs = ["test_send_failures.py"],
     imports = ["../.."],
     deps = [
+        "//factory/cli/src/tbhbdev/agent:app_server",
         "//factory/cli/src/tbhbdev/agent:host_tools",
         "//factory/cli/src/tbhbdev/agent:settings",
         "//factory/cli/src/tbhbdev/agent:transport",
         "//factory/cli/src/tbhbdev/agent/driver:arguments",
         "//factory/cli/src/tbhbdev/agent/driver:launch",
         "//factory/cli/src/tbhbdev/agent/driver:metadata",
-        "//factory/cli/src/tbhbdev/alpha/agent:app_server",
         "//factory/cli/tests:agent_cli_example",
         "//factory/cli/tests:agent_driver_example",
         "//factory/cli/tests:agent_example",
@@ -479,7 +479,7 @@ cli_py_test(
     deps = [
         "//factory/cli/src/tbhbdev/agent:credentials",
         "//factory/cli/src/tbhbdev/agent:model",
-        "//factory/cli/src/tbhbdev/alpha/agent:process_group",
+        "//factory/cli/src/tbhbdev/agent:process_group",
         "//factory/cli/tests:agent_host_example",
         "//factory/cli/tests:conftest",
         "//factory/cli/tests/unit/agent:test_agent_credentials_support",
@@ -514,6 +514,36 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/agent:worktree_clone",
         "//factory/cli/tests:agent_host_example",
         "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_app_server_io",
+    srcs = ["test_app_server_io.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/agent:app_server",
+        "//factory/cli/tests:agent_cli_example",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_sweep_io",
+    srcs = ["test_sweep_io.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev:userconfig",
+        "//factory/cli/src/tbhbdev/agent:bazel_servers",
+        "//factory/cli/src/tbhbdev/agent:process_group",
+        "//factory/cli/src/tbhbdev/agent:runfiles",
+        "//factory/cli/src/tbhbdev/agent/decisions:runfiles_names",
+        "//factory/cli/src/tbhbdev/agent/run_host:bazel_cache",
+        "//factory/cli/tests:agent_cli_example",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//httpx2",
         "@cli_pip//pytest",
     ],
 )

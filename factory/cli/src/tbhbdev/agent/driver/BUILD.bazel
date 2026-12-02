@@ -24,6 +24,7 @@ cli_py_library(
     deps = [
         ":metadata",
         "//factory/cli/src/tbhbdev/agent:model",
+        "//factory/cli/src/tbhbdev/agent:process_group",
         "//factory/cli/src/tbhbdev/agent:runfiles",
         "//factory/cli/src/tbhbdev/agent:transport",
         "//factory/cli/src/tbhbdev/agent/decisions:remote_cleanup",
@@ -31,7 +32,6 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent/decisions:request",
         "//factory/cli/src/tbhbdev/agent/decisions:runfiles_names",
         "//factory/cli/src/tbhbdev/agent/driver/decisions:lifecycle",
-        "//factory/cli/src/tbhbdev/alpha/agent:process_group",
     ],
 )
 
@@ -139,13 +139,13 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         "//factory/cli/src/tbhbdev/agent:model",
+        "//factory/cli/src/tbhbdev/agent:process_group",
         "//factory/cli/src/tbhbdev/agent:runfiles",
         "//factory/cli/src/tbhbdev/agent:transport",
         "//factory/cli/src/tbhbdev/agent/decisions:remote_run",
         "//factory/cli/src/tbhbdev/agent/decisions:run_state",
         "//factory/cli/src/tbhbdev/agent/driver/decisions:lifecycle",
         "//factory/cli/src/tbhbdev/agent/driver/decisions:output",
-        "//factory/cli/src/tbhbdev/alpha/agent:process_group",
     ],
 )
 

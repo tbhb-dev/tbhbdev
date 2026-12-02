@@ -15,19 +15,17 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from tbhbdev import userconfig
-from tbhbdev.agent import push, runfiles, settings
+from tbhbdev.agent import bazel_servers, process_group, push, runfiles, settings
 from tbhbdev.agent.decisions import run_state, runfiles_names
 from tbhbdev.agent.model import DEFAULT_BAZEL_BASE_MIN_AGE_DAYS, NAME, Invalid
 from tbhbdev.agent.run_host import bazel_cache as cache
 from tbhbdev.agent.run_host import record_export
 from tbhbdev.agent.worktree_git import GIT_OVERRIDES
-from tbhbdev.alpha.agent import bazel_servers, process_group
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
-# END_V: the sweep writes the current layout over an older or missing index_v.
-DISK_ALERT, END_RC, END_REASON, END_V = 90, 137, "process gone", runfiles.INDEX_VERSION
+DISK_ALERT, END_RC, END_REASON = 90, 137, "process gone"
 MIN_AGE, _MIN_WORKTREE_PARTS, _MIRROR_PARTS = 2 * 3600, 4, 6
 RUN_FILES_RETENTION, _CHECKOUT_DIRS = 7 * 24 * 3600, ("Code", ".worktrees")
 
@@ -117,8 +115,8 @@ class _Sweeper:
         f.write("phase", "ended")
         f.write("exit_code", f"{rc}\n")
         if entry is not None:
-            end = {"state": "ended", "ended": now, "exit_code": rc, "index_v": END_V}
-            record = {**entry, **end, "end_reason": END_REASON}
+            record = {**entry, "state": "ended", "ended": now, "exit_code": rc}
+            record |= {"index_v": runfiles.INDEX_VERSION, "end_reason": END_REASON}
             endpoint = None
             with suppress(userconfig.ConfigError):
                 endpoint = settings.load().otel_endpoint
@@ -129,7 +127,7 @@ class _Sweeper:
         wt = _worktree(entry)
         raw_end = entry.get("ended") if entry is not None else None
         ended_at = None
-        if isinstance(raw_end, int | float) and not isinstance(raw_end, bool):
+        if isinstance(raw_end, int | float):
             ended_at = float(raw_end)
         try:
             d = self.runs_dir

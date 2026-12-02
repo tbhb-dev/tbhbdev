@@ -57,6 +57,10 @@ This is the organization's floor. It applies to every repository, and a reposito
 - **R13** Evidence (constitution section 4). Every claim in the pull request says how its author knows it. The change cites authority for what it does, such as a task, a role, a decision or the silence of the rules. A gap is a finding. It escalates only when the authority would have to come from tbhb.
 - **R14** State when each finding occurs in this system. Exclude impossible cases at every severity. From round 2, restrict new findings to lines the fix changed.
 - **R15** Flag code in the diff that handles an impossible case or adds an option, layer, or abstraction with one user. Ask the author to delete it.
+- **R16** Structure, empty initializers: in the command-line tool, an `__init__.py` holds a docstring that describes the package, with no imports, re-exports or code. Keep the docstring; don't ask for an empty file. Guidelines: `factory/cli/docs/design/structure.md`.
+- **R17** Structure, import sources: in the command-line tool, a name is imported from the module that defines it, a module imports only what it calls, and a test imports only the module under test. Guidelines: `factory/cli/docs/design/structure.md`.
+- **R18** Structure, command registration: in the command-line tool, a new module sits in the package named for its subject, with its tests at the mirrored path, and a new command is one entry in the command table. Guidelines: `factory/cli/docs/design/structure.md`.
+- **R19** Structure, lazy commands: in the command-line tool, command modules are imported with `lazy` imports in `cli.py`, so the command table loads each on first use. Guidelines: `factory/cli/docs/design/structure.md`.
 
 ## Escalation
 

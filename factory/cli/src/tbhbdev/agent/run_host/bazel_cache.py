@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from tbhbdev.alpha.agent import bazel_servers, process_group
+from tbhbdev.agent import bazel_servers, process_group
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence

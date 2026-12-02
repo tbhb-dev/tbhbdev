@@ -10,10 +10,10 @@ from driver_scenarios import (
     launch,
 )
 
+from tbhbdev.agent import app_server
 from tbhbdev.agent.driver import (
     metadata,
 )
-from tbhbdev.alpha.agent import app_server
 
 if TYPE_CHECKING:
     from agent_driver_example import Remote

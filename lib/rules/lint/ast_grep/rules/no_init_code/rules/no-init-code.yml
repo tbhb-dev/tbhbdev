@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+id: no-init-code
+language: Python
+severity: error
+files:
+  - "**/__init__.py"
+message: An initializer holds a docstring only; move imports and code into a named module.
+rule:
+  inside:
+    kind: module
+  any:
+    - kind: import_statement
+    - kind: import_from_statement
+    - kind: future_import_statement
+    - kind: function_definition
+    - kind: class_definition
+    - kind: decorated_definition
+    - kind: if_statement
+    - kind: try_statement
+    - kind: with_statement
+    - kind: for_statement
+    - kind: while_statement
+    - kind: match_statement
+    - kind: expression_statement
+      not:
+        has:
+          kind: string

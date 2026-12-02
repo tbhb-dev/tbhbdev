@@ -8,10 +8,9 @@ import pytest
 from agent_host_example import make_run
 from run_host_fixtures import HOST_FIXTURES
 
-from tbhbdev.agent import admission
+from tbhbdev.agent import admission, process_group, sweep
 from tbhbdev.agent.run_host import execution, sweep_first
 from tbhbdev.agent.run_host.state import RunInterruptedError
-from tbhbdev.alpha.agent import process_group, sweep
 
 if TYPE_CHECKING:
     from collections.abc import Generator
