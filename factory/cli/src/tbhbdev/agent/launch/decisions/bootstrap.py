@@ -143,15 +143,14 @@ def start(
     )
     if steer:
         command += " --steer"
-    return (
-        "/bin/sh",
-        "-c",
+    script = (
         owned(name)
         + socket_root(sockets_dir)
         + verify(cli, sha256)
         + f'tmux -S "$s/agents" -f /dev/null new-session -d -s ag-{name} '
-        + f'"{cli}/bin/tbhbdev" {command}',
+        + f'"{cli}/bin/tbhbdev" {command}'
     )
+    return ("/bin/sh", "-c", script)
 
 
 def check_slot(name: str, host: Host, profile: Profile, sha256: str) -> str:
