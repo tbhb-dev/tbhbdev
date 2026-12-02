@@ -31,6 +31,7 @@ COMMAND_MODULES = {
     "agent-env": ("tbhbdev.gh_app.shim", "agent_env"),
     "pr": ("tbhbdev.pull_request.command", "main"),
     "review": ("tbhbdev.review.review", "main"),
+    "run": ("tbhbdev.pull_request.rerun", "main"),
     "issue": ("tbhbdev.pull_request.close", "main"),
     "gh-app": ("tbhbdev.gh_app.command", "main"),
     "repo": ("tbhbdev.repo.bootstrap", "main"),
