@@ -67,7 +67,7 @@ Each `[[agent.host]]` can set `max_concurrent_runs` to a non-negative integer. I
 
 ## Launch telemetry
 
-`agent exec` exports one launch span named `tbhbdev alpha agent exec`. Its duration covers the launcher, and its launch attributes are `tbhb.agent.host`, `tbhb.agent.harness`, `tbhb.agent.model`, `tbhb.agent.profile`, `tbhb.agent.outcome` and `tbhb.run.id` (the run name). Outcome is `ok` for exit code zero, `refused` for a host-limit refusal and `failed` for another failure. The library accepts strings of at most 128 characters. The library also supplies command and service names, the package version, the exit code, the error type, and a drop counter. The span excludes prompt and request values and SSH output.
+`agent exec` exports one launch span named `tbhbdev agent exec`. Its duration covers the launcher, and its launch attributes are `tbhb.agent.host`, `tbhb.agent.harness`, `tbhb.agent.model`, `tbhb.agent.profile`, `tbhb.agent.outcome` and `tbhb.run.id` (the run name). Outcome is `ok` for exit code zero, `refused` for a host-limit refusal and `failed` for another failure. The library accepts strings of at most 128 characters. The library also supplies command and service names, the package version, the exit code, the error type, and a drop counter. The span excludes prompt and request values and SSH output.
 
 The package depends on `tbhb-telemetry` through an exact release URL for its wheel. The lockfile records the wheel's `SHA-256` digest.
 
