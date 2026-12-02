@@ -2,7 +2,9 @@
 
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import MagicMock, Mock
+
+import pytest
 
 from tbhbdev.agent.run_host import draft_pr
 from tbhbdev.pull_request.body import UNFINISHED_MARK
@@ -61,3 +63,62 @@ def test_open_draft_skips_kept_local_publication() -> None:
         "kept local: secret scan found a secret",
     )
     assert written == []
+
+
+def draft_run(tmp_path: Path, repo: str, head: str, base: str = "aaa") -> Mock:
+    for name, text in (("head", head), ("base", base)):
+        if text:
+            (tmp_path / name).write_text(text + "\n")
+    written: list[tuple[str, str]] = []
+    files = SimpleNamespace(
+        name="run",
+        root=tmp_path,
+        path=lambda name: tmp_path / name,
+        write=lambda name, text: written.append((name, text)),
+    )
+    request = SimpleNamespace(repo=repo, start_ref=None)
+    return Mock(files=files, request=request, written=written)
+
+
+@pytest.mark.parametrize(
+    ("head", "base"), [("", ""), ("aaa", "aaa")], ids=["no head", "base only"]
+)
+def test_open_draft_skips_a_run_without_new_work(
+    tmp_path: Path, head: str, base: str
+) -> None:
+    run = draft_run(tmp_path, "tbhb-dev/tbhbdev", head, base or "aaa")
+
+    draft_pr.open_draft(run, tmp_path, 1, "published")
+
+    assert run.written == []
+
+
+def test_open_draft_logs_an_unsupported_repository(tmp_path: Path) -> None:
+    run = draft_run(tmp_path, "example.com/org/repo", "bbb")
+
+    draft_pr.open_draft(run, tmp_path, 1, "published")
+
+    assert run.written == [
+        ("log", "draft pull request: not opened: unsupported repository\n")
+    ]
+
+
+def test_open_draft_stays_quiet_when_the_branch_has_a_pull_request(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = draft_run(tmp_path, "tbhb-dev/tbhbdev", "bbb")
+    run.settings = SimpleNamespace(credentials=[SimpleNamespace(account="a")])
+    run.request.account = "a"
+    client = Mock()
+    client.get.return_value.raise_for_status.return_value.json.return_value = [{}]
+    client.__enter__ = Mock(return_value=client)
+    client.__exit__ = Mock(return_value=False)
+    monkeypatch.setattr(draft_pr.httpx2, "Client", Mock(return_value=client))
+    monkeypatch.setattr(draft_pr.github_tls, "public_roots", Mock())
+    monkeypatch.setattr(draft_pr.credentials, "github_token", Mock(return_value="t"))
+    monkeypatch.setattr(draft_pr.push, "publication", MagicMock())
+
+    draft_pr.open_draft(run, tmp_path, 1, "published")
+
+    client.get.assert_called_once()
+    assert run.written == []
