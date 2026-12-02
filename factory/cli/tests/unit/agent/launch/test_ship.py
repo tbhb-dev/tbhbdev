@@ -1,5 +1,6 @@
 """Bundle transfer streams owner, inputs, and the CLI archive."""
 
+import hashlib
 import io
 import sys
 import tarfile
@@ -17,6 +18,7 @@ from tbhbdev.agent.model import Invalid
 from tbhbdev.agent.transport import Inputs
 
 DIGEST = "a" * 64
+SCAN = '[[rules]]\nid = "tbhb-private-canary"\n'
 
 
 def sample_run(digest: str | None = DIGEST) -> Run:
@@ -38,12 +40,15 @@ def test_send_streams_owner_inputs_and_bundle(
         return ""
 
     monkeypatch.setattr(transport, "shell", fake_shell)
-    ship.send(cfg, LINUX, run, bundle, inputs, 42.5)
+    ship.send(cfg, LINUX, run, bundle, inputs, 42.5, SCAN)
 
     assert len(calls) == 1
     args, kwargs = calls[0]
     py = f"{sys.version_info.major}.{sys.version_info.minor}"
-    script = bootstrap.receive("sample", cfg.sockets_dir, DIGEST, py)
+    scan_sha256 = hashlib.sha256(SCAN.encode()).hexdigest()
+    script = bootstrap.receive(
+        "sample", cfg.sockets_dir, DIGEST, py, scan_sha256=scan_sha256
+    )
     assert args[:3] == (cfg, LINUX, script)
     assert kwargs == {"timeout": 42.5}
     assert isinstance(args[3], transport.Stdin)
@@ -58,6 +63,7 @@ def test_send_streams_owner_inputs_and_bundle(
     expected = {
         "sample.request.json": (0o600, b'{"v":2}'),
         "sample.prompt": (0o600, b"brief text\n"),
+        "sample.scan.toml": (0o600, SCAN.encode()),
         "sample.cli.tar": (0o600, bundle),
     }
     if schema is not None:
@@ -77,7 +83,7 @@ def test_send_surfaces_transport_failure(
     monkeypatch.setattr(transport, "shell", fail)
     inputs = Inputs("{}", "b", None, "o")
     with pytest.raises(type(error)) as caught:
-        ship.send(settings(), LINUX, sample_run(), b"b", inputs, 1.0)
+        ship.send(settings(), LINUX, sample_run(), b"b", inputs, 1.0, SCAN)
     assert caught.value is error
 
 
@@ -88,5 +94,11 @@ def test_send_requires_cli_digest(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(transport, "shell", forbid)
     with pytest.raises(Invalid, match="cli_sha256"):
         ship.send(
-            settings(), LINUX, sample_run(None), b"b", Inputs("{}", "b", None, "o"), 1.0
+            settings(),
+            LINUX,
+            sample_run(None),
+            b"b",
+            Inputs("{}", "b", None, "o"),
+            1.0,
+            SCAN,
         )

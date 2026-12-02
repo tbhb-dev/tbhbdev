@@ -3,6 +3,7 @@
 import shlex
 from typing import TYPE_CHECKING
 
+from tbhbdev.agent.decisions import runfiles_names
 from tbhbdev.agent.decisions.remote_shell import (
     ENSURE_RUN_DIR,
     PREFIX,
@@ -41,14 +42,22 @@ def _cli_path(name: str) -> str:
     return f"$d/{name}.cli"
 
 
-def _check_digest(sha256: str) -> str:
+def _check_digest(sha256: str, path: str = "$archive") -> str:
     return f"""if command -v sha256sum >/dev/null 2>&1; then
-    digest=$(sha256sum < "$archive")
+    digest=$(sha256sum < "{path}")
 else
-    digest=$(shasum -a 256 < "$archive")
+    digest=$(shasum -a 256 < "{path}")
 fi
 test "${{digest%% *}}" = {shlex.quote(sha256)} || exit 65
 """
+
+
+def secure_scan(name: str, sha256: str) -> str:
+    """Restrict the received scan config to its owner, then check its digest."""
+    path = f"$d/{name}{runfiles_names.SCAN_CONFIG}"
+    return f"""test ! -L "{path}" && test -f "{path}" || exit 65
+chmod 600 "{path}"
+""" + _check_digest(sha256, path)
 
 
 def verify(cli: str, sha256: str) -> str:
@@ -67,7 +76,9 @@ tar -xf "$archive" -C "$cli/lib"
     )
 
 
-def receive(name: str, sockets_dir: str, sha256: str, python: str) -> str:
+def receive(
+    name: str, sockets_dir: str, sha256: str, python: str, *, scan_sha256: str
+) -> str:
     cli = _cli_path(name)
     return (
         socket_root(sockets_dir)
@@ -88,6 +99,7 @@ tar -xf - -C "$d"
 archive="{cli}.tar"
 safe_file "$archive"
 """
+        + secure_scan(name, scan_sha256)
         + _check_digest(sha256)
         + f"""cli="{cli}"
 mkdir "$cli"
@@ -103,12 +115,13 @@ uv pip install --python "$cli/venv/bin/python" -r "$cli/lib/requirements.txt"
     )
 
 
-def start(
+def start(  # noqa: PLR0913 -- one digest per shipped file
     name: str,
     sockets_dir: str,
     host_name: str,
     sha256: str,
     *,
+    scan_sha256: str,
     steer: bool = False,
 ) -> tuple[str, ...]:
     cli = _cli_path(name)
@@ -123,6 +136,8 @@ def start(
             "--owned",
             "--cli-sha256",
             sha256,
+            "--scan-sha256",
+            scan_sha256,
         )
     )
     if steer:

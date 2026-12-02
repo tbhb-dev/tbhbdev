@@ -1,5 +1,6 @@
 """The bundled run entry point records its build under the dispatcher's lock."""
 
+import hashlib
 import json
 from importlib import metadata
 from pathlib import Path
@@ -20,6 +21,9 @@ COMMIT = "a" * 40
 DIGEST = "b" * 64
 OTHER_DIGEST = "c" * 64
 PROG = "tbhbdev alpha agent run"
+SCAN = '[[rules]]\nid = "tbhb-private-canary"\n'
+SCAN_DIGEST = hashlib.sha256(SCAN.encode()).hexdigest()
+SCAN_ARGS = ["--scan-sha256", SCAN_DIGEST]
 
 
 class Dist:
@@ -39,6 +43,14 @@ def installed(_name: str) -> Dist:
 
 def build_path(name: str = "example") -> Path:
     return runfiles.state_home(Path.home()) / "tbhbdev" / "agent-runs" / f"{name}.build"
+
+
+def shipped_scan(name: str = "example", mode: int = 0o600) -> Path:
+    path = build_path(name).with_suffix(".scan.toml")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(SCAN)
+    path.chmod(mode)
+    return path
 
 
 @pytest.fixture
@@ -71,6 +83,8 @@ def started(
     monkeypatch: pytest.MonkeyPatch,
 ) -> list[tuple[argparse.Namespace, bool]]:
     """As `dispatched`, for a bundle that matches whatever digest it is given."""
+    for name in ("example", "other"):
+        shipped_scan(name)
 
     def matches(_lib: Path, _sha256: str) -> bool:
         return True
@@ -82,7 +96,7 @@ def started(
 def test_records_the_build_before_execution(
     started: list[tuple[argparse.Namespace, bool]],
 ) -> None:
-    argv = ["example", "--cli-sha256", DIGEST, "--host", "h", "--steer"]
+    argv = ["example", "--cli-sha256", DIGEST, "--host", "h", "--steer", *SCAN_ARGS]
 
     assert run.main(argv, PROG) == 7
 
@@ -116,7 +130,12 @@ def test_removes_the_shipped_cli_only_after_a_result(
 
     monkeypatch.setattr(run.dispatcher.execution, "execute", finish)
 
-    assert run.main(["example", "--host", "example", "--cli-sha256", DIGEST], PROG) == 7
+    assert (
+        run.main(
+            ["example", "--host", "example", "--cli-sha256", DIGEST, *SCAN_ARGS], PROG
+        )
+        == 7
+    )
     assert folder.exists() is (not finished)
 
 
@@ -124,10 +143,18 @@ def test_refused_rerun_preserves_the_build_record(
     started: list[tuple[argparse.Namespace, bool]],
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    assert run.main(["example", "--cli-sha256", DIGEST, "--host", "h"], PROG) == 7
+    assert (
+        run.main(["example", "--cli-sha256", DIGEST, "--host", "h", *SCAN_ARGS], PROG)
+        == 7
+    )
     original = build_path().read_bytes()
 
-    assert run.main(["example", "--cli-sha256", OTHER_DIGEST, "--host", "h"], PROG) == 1
+    assert (
+        run.main(
+            ["example", "--cli-sha256", OTHER_DIGEST, "--host", "h", *SCAN_ARGS], PROG
+        )
+        == 1
+    )
 
     assert build_path().read_bytes() == original
     assert "already has an owner" in capsys.readouterr().err
@@ -148,7 +175,10 @@ def test_refused_owned_rerun_preserves_the_build_record(
     files.write(marker, "7\n")
     original = build_path().read_bytes()
 
-    assert run.main(["example", "--owned", "--cli-sha256", OTHER_DIGEST], PROG) == 1
+    assert (
+        run.main(["example", "--owned", "--cli-sha256", OTHER_DIGEST, *SCAN_ARGS], PROG)
+        == 1
+    )
 
     assert build_path().read_bytes() == original
     assert "already started" in capsys.readouterr().err
@@ -158,7 +188,7 @@ def test_refused_owned_rerun_preserves_the_build_record(
 def test_accepts_the_joined_option_form(
     started: list[tuple[argparse.Namespace, bool]],
 ) -> None:
-    assert run.main([f"--cli-sha256={DIGEST}", "example", "-"], PROG) == 7
+    assert run.main([f"--cli-sha256={DIGEST}", "example", "-", *SCAN_ARGS], PROG) == 7
 
     assert json.loads(build_path().read_text())["sha256"] == DIGEST
     assert (started[0][0].name, started[0][0].request) == ("example", "-")
@@ -169,7 +199,16 @@ def test_a_value_after_host_is_not_the_run_name(
 ) -> None:
     assert (
         run.main(
-            ["--steer", "--host", "example", "--cli-sha256", DIGEST, "other"], PROG
+            [
+                "--steer",
+                "--host",
+                "example",
+                "--cli-sha256",
+                DIGEST,
+                "other",
+                *SCAN_ARGS,
+            ],
+            PROG,
         )
         == 7
     )
@@ -190,7 +229,7 @@ def test_uses_the_stamp_when_nothing_is_installed(
     monkeypatch.setattr(metadata, "distribution", missing)
     monkeypatch.setattr(version, "build_module", lambda: None)
 
-    assert run.main(["example", "--cli-sha256", DIGEST], PROG) == 7
+    assert run.main(["example", "--cli-sha256", DIGEST, *SCAN_ARGS], PROG) == 7
 
     assert json.loads(build_path().read_text())["commit"] == version.UNKNOWN
     assert len(started) == 1
@@ -255,3 +294,49 @@ def test_a_bundle_that_differs_from_its_digest_starts_nothing(
     assert "does not match --cli-sha256" in capsys.readouterr().err
     assert not build_path().exists()
     assert dispatched == []
+
+
+@pytest.mark.usefixtures("started")
+@pytest.mark.parametrize("finished", [True, False])
+def test_removes_the_scan_config_only_after_a_result(
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    finished: bool,
+) -> None:
+    scan = shipped_scan()
+
+    def finish(active: StubRun, _text: str, *, preflight_only: bool = False) -> int:
+        del preflight_only
+        if finished:
+            active.files.write("exit_code", "7\n")
+        return 7
+
+    monkeypatch.setattr(run.dispatcher.execution, "execute", finish)
+
+    assert run.main(["example", "--cli-sha256", DIGEST, *SCAN_ARGS], PROG) == 7
+    assert scan.exists() is (not finished)
+
+
+@pytest.mark.parametrize("fault", ["missing", "mode", "digest", "link", "no-option"])
+def test_a_scan_config_that_fails_its_check_starts_nothing(
+    started: list[tuple[argparse.Namespace, bool]],
+    capsys: pytest.CaptureFixture[str],
+    fault: str,
+) -> None:
+    scan = shipped_scan(mode=0o644 if fault == "mode" else 0o600)
+    args = ["--scan-sha256", "0" * 64 if fault == "digest" else SCAN_DIGEST]
+    if fault == "missing":
+        scan.unlink()
+    if fault == "link":
+        target = scan.with_name("target")
+        target.write_text(SCAN)
+        scan.unlink()
+        scan.symlink_to(target)
+    if fault == "no-option":
+        args = list[str]()
+
+    assert run.main(["example", "--cli-sha256", DIGEST, *args], PROG) == 1
+
+    assert "scan config" in capsys.readouterr().err
+    assert not build_path().exists()
+    assert started == []

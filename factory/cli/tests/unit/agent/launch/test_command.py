@@ -1,6 +1,7 @@
 """The launch entry point packs, saves, ships, starts, and polls."""
 
 import dataclasses
+import hashlib
 import json
 import shlex
 import socket
@@ -11,7 +12,7 @@ from unittest.mock import Mock
 import pytest
 from agent_example import LINUX, settings
 
-from tbhbdev import telemetry
+from tbhbdev import secrets, telemetry, userconfig
 from tbhbdev.agent import cli_bundle, transport
 from tbhbdev.agent import settings as agent_settings
 from tbhbdev.agent.decisions import limits
@@ -32,6 +33,7 @@ DIGEST = "b" * 64
 BUNDLE = b"packed-cli-archive"
 QUIET = "0.5 4 33554432 16777216 100 0 - -"
 BUSY = "9 4 33554432 16777216 100 0 0.75 -\n3 1"
+SCAN_TEXT = '[[rules]]\nid = "tbhb-private-canary"\n\n[[rules]]\nid = "other"\n'
 READING = limits.AdmissionReading(9.0, 4, 16_777_216, 0.75, 1, 3)
 
 
@@ -65,6 +67,10 @@ def zero(*_args: object, **_kwargs: object) -> int:
     return 0
 
 
+def scan_text(_reference: str) -> str:
+    return SCAN_TEXT
+
+
 def quiet(*_args: object, **_kwargs: object) -> str:
     return QUIET
 
@@ -77,6 +83,10 @@ def brief(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, isolated_home: Path) 
     monkeypatch.setattr(agent_settings, "load", settings)
     monkeypatch.setattr(cli_bundle, "installed", lambda: (BUNDLE, COMMIT, DIGEST))
     monkeypatch.setattr(transport, "shell", quiet)
+    config = userconfig.path()
+    config.parent.mkdir(parents=True)
+    config.write_text('[scan]\nconfig = "vault/item/scan"\n')
+    monkeypatch.setattr(secrets, "read", scan_text)
     return path
 
 
@@ -167,8 +177,11 @@ def test_successful_launch_saves_ships_starts_and_polls_in_order(
     assert events == ["save", "ship", "start", "poll"]
     record = json.loads(metadata.metadata_path("sample").read_text())
     assert (record["cli_commit"], record["cli_sha256"]) == (COMMIT, DIGEST)
-    got_cfg, got_host, _run, got_bundle, got_inputs, got_t, existed = recorded["ship"]
+    got_cfg, got_host, _run, got_bundle, got_inputs, got_t, got_scan, existed = (
+        recorded["ship"]
+    )
     assert (got_cfg, got_host, got_bundle, existed) == (cfg, LINUX, BUNDLE, True)
+    assert got_scan == SCAN_TEXT
     assert isinstance(got_t, float)
     assert got_t > 0
     assert isinstance(got_inputs, transport.Inputs)
@@ -180,7 +193,10 @@ def test_successful_launch_saves_ships_starts_and_polls_in_order(
     tokens = shlex.split(script.splitlines()[-1])
     assert tokens[tokens.index("--cli-sha256") + 1] == DIGEST
     owner = transport.Stdin(metadata.load(cfg, "sample").owner)
-    start = bootstrap.start("sample", cfg.sockets_dir, LINUX.name, DIGEST)
+    scan_sha256 = hashlib.sha256(SCAN_TEXT.encode()).hexdigest()
+    start = bootstrap.start(
+        "sample", cfg.sockets_dir, LINUX.name, DIGEST, scan_sha256=scan_sha256
+    )
     assert recorded["start"] == (cfg, LINUX, start, owner)
 
 
@@ -582,3 +598,45 @@ def test_slot_full_and_reserve_exits_tag_the_span_refused_with_a_reason(
     assert command.main(launch_argv(brief), PROG) == code
     assert admitting["tbhb.agent.outcome"] == "refused"
     assert admitting["tbhb.agent.reason"] == reason
+
+
+def test_launch_ships_the_scan_config_and_records_only_its_hash_and_rules(
+    brief: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sent: list[object] = []
+    tags: dict[str, str] = {}
+
+    def capture(*args: object) -> None:
+        sent.append(args[-1])
+
+    monkeypatch.setattr(ship, "send", capture)
+    monkeypatch.setattr(transport, "call", noop)
+    monkeypatch.setattr(startup, "poll_launch", zero)
+    monkeypatch.setattr(telemetry, "attributes", tags.update)
+
+    assert command.main(launch_argv(brief), PROG) == 0
+
+    assert sent == [SCAN_TEXT]
+    assert (
+        tags["tbhb.scan_config.sha256"]
+        == hashlib.sha256(SCAN_TEXT.encode()).hexdigest()
+    )
+    assert tags["tbhb.scan_config.rules"] == "2"
+    assert SCAN_TEXT not in metadata.metadata_path("sample").read_text()
+
+
+@pytest.mark.parametrize("text", [None, '[[rules]]\nid = "other"\n'])
+def test_a_failing_client_or_a_text_without_the_canary_refuses_the_launch(
+    brief: Path, monkeypatch: pytest.MonkeyPatch, text: str | None
+) -> None:
+    def read(_reference: str) -> str:
+        if text is None:
+            raise secrets.SecretsError
+        return text
+
+    monkeypatch.setattr(secrets, "read", read)
+    monkeypatch.setattr(ship, "send", forbid)
+    monkeypatch.setattr(transport, "call", forbid)
+    with pytest.raises(Invalid, match="private scan config"):
+        command.main(launch_argv(brief), PROG)
+    assert not metadata.metadata_path("sample").exists()

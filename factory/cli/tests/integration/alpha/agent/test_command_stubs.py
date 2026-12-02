@@ -7,6 +7,7 @@ import tbhb_telemetry
 from agent_cli_example import run_agent
 from agent_example import LINUX, settings
 
+from tbhbdev import secrets, userconfig
 from tbhbdev.agent import cli_bundle, transport
 from tbhbdev.agent import settings as agent_settings
 from tbhbdev.agent.driver import startup
@@ -38,6 +39,10 @@ def _noop(*_args: object, **_kwargs: object) -> str:
     return ""
 
 
+def _scan_text(_reference: str) -> str:
+    return '[[rules]]\nid = "tbhb-private-canary"\n'
+
+
 def _quiet(*_args: object, **_kwargs: object) -> str:
     return "0.5 4 33554432 16777216 100 0 - -"
 
@@ -53,6 +58,9 @@ def test_launch_command_exports_span(
     spans = _record_spans(monkeypatch)
     prompt = tmp_path / "brief.md"
     prompt.write_text("Carry out the task.\n", encoding="utf-8")
+    userconfig.path().parent.mkdir(parents=True)
+    userconfig.path().write_text('[scan]\nconfig = "vault/item/scan"\n')
+    monkeypatch.setattr(secrets, "read", _scan_text)
 
     def poll(*_args: object) -> int:
         return rc
