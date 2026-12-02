@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import sys
 import time
 from dataclasses import replace
 from importlib import metadata as pkg
@@ -68,7 +69,15 @@ def _refuse_host_names(args: argparse.Namespace, loaded: Settings) -> None:
 
 
 def _scan_config() -> source.ScanConfig:
-    scan = source.load(userconfig.string("scan", "config"), secrets.read)
+    reference = userconfig.optional_string("scan", "config")
+    if reference is None:
+        print(
+            "warning: no [scan] config is set; scanning with the public scan config",
+            file=sys.stderr,
+        )
+        scan = source.public()
+    else:
+        scan = source.load(reference, secrets.read)
     telemetry.attributes(
         **{
             "tbhb.scan_config.sha256": scan.sha256,
