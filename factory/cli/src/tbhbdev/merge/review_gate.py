@@ -63,10 +63,22 @@ class Attribution:
 
     def generated(self, text: str) -> list[dict[str, str]]:
         """Read the attributes of each Generated-by trailer."""
-        return [
-            dict(self.attr_pattern.findall(value))
+        return [attrs for _, attrs in self.generated_by_kind(text)]
+
+    def generated_by_kind(self, text: str) -> list[tuple[bool, dict[str, str]]]:
+        """Read each Generated-by trailer, flagged when a tool wrote it.
+
+        A tool trailer is a ``tbhbdev`` value with a ``command``; it names no
+        harness.
+        """
+        found = [
+            (value, dict(self.attr_pattern.findall(value)))
             for key, value in self.trailers(text)
             if key == KEY_GEN
+        ]
+        return [
+            (value.startswith("tbhbdev") and "command" in attrs, attrs)
+            for value, attrs in found
         ]
 
     def known_harness(self, harness: str) -> bool:
@@ -99,11 +111,11 @@ def author_launches(pull: Pull, attribution: Attribution) -> tuple[set[str], lis
     for sha, message in pull.commits.items():
         if sha not in pull.own:
             continue
-        for attrs in attribution.generated(message):
+        for tool, attrs in attribution.generated_by_kind(message):
             if (launch := attribution.launch(attrs)) is not None:
                 launches.add(launch)
             harness = attrs.get("harness", "")
-            if not attribution.known_harness(harness):
+            if not tool and not attribution.known_harness(harness):
                 name = harness or "(none)"
                 reasons.append(f"a Generated-by trailer names unknown harness {name}")
     return launches, reasons
