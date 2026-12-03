@@ -25,7 +25,7 @@ cli_py_library(
     extra_deps = [":__init__"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = ["//factory/cli/src/tbhbdev/agent/bundle:home"],
+    deps = ["//factory/cli/src/tbhbdev:bundle_home"],
 )
 
 cli_py_library(

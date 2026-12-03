@@ -7,7 +7,7 @@ a launch the host's file in the home directory is read, as before.
 
 from pathlib import Path
 
-from tbhbdev.agent.bundle import home
+from tbhbdev import bundle_home
 
 HOME_FILE = ".config/gitleaks/private.toml"
 _SHIPPED_SUFFIX = ".scan.toml"
@@ -19,7 +19,7 @@ def resolve() -> Path:
     Raises:
         SystemExit: A launch's bundle has no ``NAME.scan.toml`` beside it.
     """
-    bundle = home.root()
+    bundle = bundle_home.root()
     if bundle is None:
         return Path.home() / HOME_FILE
     shipped = bundle.with_suffix(_SHIPPED_SUFFIX)
