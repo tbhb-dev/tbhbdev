@@ -40,14 +40,22 @@ Assisted-by: LLM harness=claude-code:2.1;model=anthropic:m
 Merged-by: LLM harness=codex;model=openai:m
 ```
 
+A tool line reports a commit that a command wrote, such as one made by `tbhbdev`.
+
+```text
+Generated-by: tbhbdev command=launch;version=1.2.3
+```
+
 ## Value grammar
 
-The same value grammar applies to `Generated-by`, `Assisted-by`, and `Merged-by`. A value starts with the literal token `LLM` and contains exactly one whitespace-delimited attribute blob containing `=`. Other tokens may contain prose. Semicolons separate attributes within the blob, with no whitespace. An attribute splits at its first `=`. Its value must be nonempty and contain no whitespace, semicolon, or comma. Values can contain more equals signs.
+The same value grammar applies to `Generated-by`, `Assisted-by`, and `Merged-by`. A value starts with the literal token `LLM` or, on `Generated-by` and `Assisted-by` only, the literal token `tbhbdev`. `Merged-by` refuses a `tbhbdev` value. A value contains exactly one whitespace-delimited attribute blob containing `=`. Other tokens may contain prose. Semicolons separate attributes within the blob, with no whitespace. An attribute splits at its first `=`. Its value must be nonempty and contain no whitespace, semicolon, or comma. Values can contain more equals signs.
 
-Attributes appear once each, in the order below. Unknown attributes fail. Model and surface have no constraints beyond the attribute syntax.
+The `LLM` value requires `harness` and `model`. The `tbhbdev` value requires `command` and `version`. Attributes appear once each, in the order below. Unknown attributes print a warning and don't fail. Model and surface have no constraints beyond the attribute syntax.
 
 | Attribute | Constraint |
 | --- | --- |
+| `class` | Optional. Tool value only in practice. No constraint beyond the attribute syntax. |
+| `command` | Required for `tbhbdev`. Names the command that wrote the commit. |
 | `effort` | Optional. One of `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, or `max`. |
 | `harness` | Required. Before its first colon, the value must be `claude-code`, `codex`, or `antigravity`. A version suffix is optional. |
 | `launch` | Optional. Hash of the launch identifier. |
@@ -56,6 +64,8 @@ Attributes appear once each, in the order below. Unknown attributes fail. Model 
 | `started_at` | Optional. Launch timestamp. |
 | `subagent` | Optional. The same hash format as `session`. |
 | `surface` | Optional. Identifies the interface. |
+| `variant` | Optional. No constraint beyond the attribute syntax. |
+| `version` | Required for `tbhbdev`. Names the version of the command. |
 
 Attribute names must match `[a-z_]+`. `launch` must use the `session` hash format. `started_at` must be a real Coordinated Universal Time (UTC) instant in exactly `YYYY-MM-DDTHH:MM:SSZ` format, with uppercase `T` and `Z` and whole seconds. It must be at most 300 seconds after the committer date. Earlier times have no age limit. Without a committer date, the checker validates only the timestamp format and instant.
 

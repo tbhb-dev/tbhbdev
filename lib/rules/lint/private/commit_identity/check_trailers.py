@@ -16,6 +16,8 @@ ANTIGRAVITY = "antigravity"
 SLUGS = {CLAUDE: "claude-code", CODEX: "codex", ANTIGRAVITY: "antigravity"}
 EFFORTS = {"none", "minimal", "low", "medium", "high", "xhigh", "max"}
 ATTR_ORDER = [
+    "class",
+    "command",
     "effort",
     "harness",
     "launch",
@@ -24,8 +26,10 @@ ATTR_ORDER = [
     "started_at",
     "subagent",
     "surface",
+    "variant",
+    "version",
 ]
-REQUIRED = ("harness", "model")
+REQUIRED = {"LLM": ("harness", "model"), "tbhbdev": ("command", "version")}
 HASH_RE = re.compile(r"sha-256-64:[0-9a-f]{16}")
 LINE = re.compile(rf"^({KEY_GEN}|{KEY_ASSIST}|{KEY_MERGE}):\s*(.*)$")
 SIGNOFF = re.compile(
@@ -70,14 +74,14 @@ def check_pair(pair: str, committer_time: int | None = None) -> str | None:
     return problem
 
 
-def check_blob(blob: str, committer_time: int | None = None) -> str | None:
+def check_blob(blob: str, kind: str, committer_time: int | None = None) -> str | None:
     """Why a trailer value's ``k=v;...`` attribute blob is invalid, or None."""
     pairs = blob.split(";")
     keys = [pair.partition("=")[0] for pair in pairs]
     problem = next(
         filter(None, (check_pair(pair, committer_time) for pair in pairs)), None
     )
-    missing = [key for key in REQUIRED if key not in keys]
+    missing = [key for key in REQUIRED[kind] if key not in keys]
     if problem is None and missing:
         problem = f"{missing[0]} required"
     elif problem is None and (keys != sorted(keys) or len(set(keys)) != len(keys)):
@@ -85,15 +89,20 @@ def check_blob(blob: str, committer_time: int | None = None) -> str | None:
     return problem
 
 
-def check_value(value: str, committer_time: int | None = None) -> str | None:
-    """Why a trailer value is invalid under the grammar, or None."""
+def check_value(
+    value: str, committer_time: int | None = None, *, tool: bool = True
+) -> str | None:
+    """Why a trailer value is invalid under the grammar, or None.
+
+    ``tool`` admits the ``tbhbdev`` value alongside ``LLM``.
+    """
     tokens = value.split()
     blobs = [t for t in tokens[1:] if "=" in t]
-    if not tokens or tokens[0] != "LLM":
+    if not tokens or tokens[0] not in (REQUIRED if tool else ("LLM",)):
         return "must start with literal LLM"
     if len(blobs) != 1:
         return "need exactly one attribute blob"
-    return check_blob(blobs[0], committer_time)
+    return check_blob(blobs[0], tokens[0], committer_time)
 
 
 def check_message(
@@ -107,7 +116,7 @@ def check_message(
         if not match:
             continue
         key, value = match.groups()
-        problem = check_value(value, committer_time)
+        problem = check_value(value, committer_time, tool=key != KEY_MERGE)
         if problem:
             errs.append(f"{line}: {problem}")
         if key == KEY_GEN and KEY_ASSIST in keys_seen:

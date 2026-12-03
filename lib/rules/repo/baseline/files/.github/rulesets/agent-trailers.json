@@ -16,7 +16,7 @@
       "type": "commit_message_pattern",
       "parameters": {
         "operator": "regex",
-        "pattern": "(?m)^(Generated-by|Assisted-by|Merged-by): LLM "
+        "pattern": "(?m)^((Generated-by|Assisted-by): (LLM|tbhbdev) |Merged-by: LLM )"
       }
     }
   ]
