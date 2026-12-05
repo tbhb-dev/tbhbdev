@@ -63,6 +63,9 @@ func TestRunExportLogs(t *testing.T) {
 
 	assert.Equal(t, 1, run(nil))
 	assert.Equal(t, 0, run([]string{versionCommand}))
+	assert.Equal(t, 1, run([]string{unknownCommand, unknownCommand}))
+	assert.Equal(t, 2, run([]string{sessionRoute, unknownCommand}))
+	assert.Equal(t, 2, run([]string{sessionRoute, runSubcommand}))
 
 	args := []string{serveCommand, zeroInterval}
 	assert.Equal(t, 1, run(args))

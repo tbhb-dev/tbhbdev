@@ -6,6 +6,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
@@ -13,6 +14,9 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/tbhb-dev/tbhbdev/factory/agent-capacity/internal/session"
 )
@@ -368,4 +372,90 @@ func TestSessionCommandRefusesInvalidCompanions(t *testing.T) {
 	if sessionCommand(context.Background(), args, &out) != 1 {
 		t.Fatal("run refused the prompt flag")
 	}
+}
+
+// runLogged runs the session command through the route that supplies the shared logger and returns the exit code and
+// the records the handler received.
+func runLogged(t *testing.T, args []string) (int, []map[string]any) {
+	t.Helper()
+
+	var logs bytes.Buffer
+
+	logger := slog.New(slog.NewJSONHandler(&logs, nil))
+	code, handled := runSessionCommand(t.Context(), append([]string{sessionRoute}, args...), io.Discard, logger)
+	require.True(t, handled)
+
+	var records []map[string]any
+
+	decoder := json.NewDecoder(&logs)
+	for decoder.More() {
+		var record map[string]any
+		require.NoError(t, decoder.Decode(&record))
+
+		records = append(records, record)
+	}
+
+	return code, records
+}
+
+func TestRunnerLogsStartAndFailure(t *testing.T) {
+	t.Parallel()
+
+	// A missing spool directory is a failure before the runner reaches any state.
+	code, records := runLogged(t, []string{runSubcommand, instanceFlag, aliasFileFlag, aliasRootFlag})
+
+	assert.Equal(t, 1, code)
+	require.Len(t, records, 2)
+	assert.Equal(t, "session started", records[0]["msg"])
+	assert.Equal(t, "INFO", records[0]["level"])
+	assert.Equal(t, "claude", records[0]["vendor"])
+	assert.Equal(t, "sample", records[0]["account"])
+	assert.Equal(t, "session failed", records[1]["msg"])
+	assert.Equal(t, "ERROR", records[1]["level"])
+	assert.Equal(t, "setup_failed", records[1]["reason"])
+}
+
+func TestRunnerLogsFinish(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	alias := filepath.Join(dir, "root", "claude-sample")
+	require.NoError(t, os.MkdirAll(filepath.Join(alias, "work"), 0o700))
+
+	// An allow list that doesn't name the alias ends the session on purpose.
+	allowList := filepath.Join(dir, "aliases")
+	require.NoError(t, os.WriteFile(allowList, nil, 0o600))
+
+	code, records := runLogged(t, []string{
+		runSubcommand, instanceFlag, "--alias-file=" + allowList, "--alias-root=" + filepath.Join(dir, "root"),
+		"--exporter=" + filepath.Join(dir, "binary"), "--spool-dir=" + dir,
+	})
+
+	assert.Equal(t, 0, code)
+	require.Len(t, records, 2)
+	assert.Equal(t, "session started", records[0]["msg"])
+	assert.Equal(t, "session finished", records[1]["msg"])
+	assert.Equal(t, "INFO", records[1]["level"])
+	assert.Equal(t, "not_approved", records[1]["reason"])
+}
+
+func TestRunnerLogsFailureReason(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	alias := filepath.Join(dir, "root", "claude-sample")
+	require.NoError(t, os.MkdirAll(filepath.Join(alias, "work"), 0o700))
+
+	// A missing allow list is an approval read that failed, which is a failure of the session.
+	code, records := runLogged(t, []string{
+		runSubcommand, instanceFlag, "--alias-file=" + filepath.Join(dir, "missing"),
+		"--alias-root=" + filepath.Join(dir, "root"), "--exporter=" + filepath.Join(dir, "binary"),
+		"--spool-dir=" + dir,
+	})
+
+	assert.Equal(t, 1, code)
+	require.Len(t, records, 2)
+	assert.Equal(t, "session failed", records[1]["msg"])
+	assert.Equal(t, "ERROR", records[1]["level"])
+	assert.Equal(t, "approval_unavailable", records[1]["reason"])
 }
