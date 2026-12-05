@@ -453,11 +453,31 @@ def test_a_no_expect_commit_run_with_an_unpushed_commit_ends_nonzero(
 @pytest.mark.parametrize(
     "case",
     [
-        ("ci_fix", "out.final", "Runner mirror is unreachable; stopping.\n", 0),
-        ("ci_fix", "out", "Runner mirror is unreachable; stopping.\n", 0),
-        ("ci_fix", "out.final", "   \n", 6),
-        ("ci_fix", None, None, 6),
-        (None, "out.final", "Stopped without committing.\n", 6),
+        ("ci_fix", "out.final", "Runner mirror is unreachable; stopping.\n", None, 0),
+        ("ci_fix", "out", "Runner mirror is unreachable; stopping.\n", None, 0),
+        ("ci_fix", "out.final", "   \n", None, host_publication.NO_COMMIT),
+        ("ci_fix", None, None, None, host_publication.NO_COMMIT),
+        (
+            None,
+            "out.final",
+            "Stopped without committing.\n",
+            None,
+            host_publication.NO_COMMIT,
+        ),
+        (
+            "ci_fix",
+            "out.final",
+            "Commit refused.\n",
+            "tracked",
+            host_publication.NO_COMMIT,
+        ),
+        (
+            "ci_fix",
+            "out",
+            "Stopped without committing.\n",
+            "untracked",
+            host_publication.NO_COMMIT,
+        ),
     ],
     ids=[
         "ci_fix-out.final",
@@ -465,22 +485,33 @@ def test_a_no_expect_commit_run_with_an_unpushed_commit_ends_nonzero(
         "ci_fix-blank",
         "ci_fix-no-output",
         "build-with-output",
+        "ci_fix-modified",
+        "ci_fix-untracked",
     ],
 )
-def test_require_commit_allows_no_change_ci_fix_with_stated_reason(
+def test_require_commit_allows_only_clean_ci_fix_with_stated_reason(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    case: tuple[str | None, str | None, str | None, int],
+    case: tuple[str | None, str | None, str | None, str | None, int],
 ) -> None:
-    role, suffix, content, expected = case
+    role, suffix, content, edited_file, expected = case
     run = make_run(tmp_path, role=role, expect_commit=True)
+    _, clone = repository(tmp_path / "repo")
+    prepared = preparation(run)
+    prepared = dataclasses.replace(
+        prepared, paths=dataclasses.replace(prepared.paths, worktree=str(clone))
+    )
+    if edited_file is not None:
+        (clone / edited_file).write_text("unfinished edits\n")
     if suffix is not None and content is not None:
         run.files.write(suffix, content)
     monkeypatch.setattr(
         host_publication, "origin_contains", Mock(side_effect=AssertionError)
     )
-    assert host_publication.require_commit(run, preparation(run), 0) == expected
+    assert host_publication.require_commit(run, prepared, 0) == expected
     assert not run.files.path("head").exists()
+    if edited_file is not None:
+        assert "unfinished edits present" in run.files.path("log").read_text()
 
 
 @pytest.mark.parametrize("landed", [True, False])
