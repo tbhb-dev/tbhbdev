@@ -32,7 +32,7 @@ OUTPUT_LIMIT = 4 * 1024 * 1024
 _ERROR_TAIL_BYTES = 256 * 1024
 _ERROR_TAIL_LINES = 20
 _ERROR_TAIL_LINE_CHARS = 300
-_NO_ERROR_TAIL_RCS = frozenset({0, 124, 143})
+_RC_REASONS = {0: "ok", 124: "timeout", 143: "terminated"}
 # A harness that hit a retryable provider quota logs this error line (HTTP 429).
 _QUOTA_ERROR = re.compile(r"RESOURCE_EXHAUSTED \(code 429\)")
 _BAZEL_LOG_PREFIXES = ("bazel shutdown:", "bazel cleanup:")
@@ -159,7 +159,7 @@ def run_outcome(run: Run, rc: int) -> dict[str, object]:
             if run.request.harness is Harness.CLAUDE
             else ""
         )
-        want_tail = rc not in _NO_ERROR_TAIL_RCS
+        want_tail = rc not in _RC_REASONS
         log = _read_tail(
             run.files.path("log"),
             _ERROR_TAIL_BYTES if want_tail else run_usage.LOG_TAIL_BYTES,
@@ -188,18 +188,25 @@ def run_outcome(run: Run, rc: int) -> dict[str, object]:
     with suppress(OSError):
         lines = run.files.path(build_events.COUNTS_SUFFIX).read_text().splitlines()
         bazel = dict(build_events.add_counts(lines))
+    end_reason = _RC_REASONS.get(rc)
+    if end_reason is None:
+        if any(_QUOTA_ERROR.search(line) for line in tail):
+            end_reason = "quota"
+        elif notice is not None:
+            end_reason = f"limit: {notice['limit']}"
+        else:
+            end_reason = tail[-1] if tail else f"exit {rc}"
     outcome: dict[str, object] = {
         "usage": usage,
         "bazel": bazel,
         "phase_seconds": phases,
         "published": published,
+        "end_reason": end_reason,
     }
     if notice is not None:
         outcome["ended_for"] = dict(notice)
     if tail:
         outcome["error_tail"] = tail
-        if any(_QUOTA_ERROR.search(line) for line in tail):
-            outcome["end_reason"] = "quota"
     return outcome
 
 

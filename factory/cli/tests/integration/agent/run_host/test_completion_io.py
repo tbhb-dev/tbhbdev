@@ -260,6 +260,9 @@ def test_finished_run_index_row_has_usage_phases_and_published(tmp_path: Path) -
     run.setup_seconds, run.model_seconds, run.publication_seconds = 1.5, 20.0, 0.25
     assert host_completion.finish(run, prepared, None, 0) == 0
     row = end_row(run)
+    assert row["profile"] == run.request.profile.value
+    assert row["effort"] == run.request.effort
+    assert row["end_reason"] == "ok"
     assert row["usage"] == {
         "input_tokens": NOT_REPORTED,
         "output_tokens": NOT_REPORTED,
@@ -378,7 +381,9 @@ def test_claude_limit_line_records_ended_for_in_index(tmp_path: Path) -> None:
     )
     run.files.write("out", "You've hit your weekly limit \xb7 resets 3am (UTC)\n")
     assert host_completion.finish(run, None, None, 1) == 1
-    assert end_row(run)["ended_for"] == {"limit": "weekly", "resets": "3am (UTC)"}
+    row = end_row(run)
+    assert row["ended_for"] == {"limit": "weekly", "resets": "3am (UTC)"}
+    assert row["end_reason"] == "limit: weekly"
 
 
 def test_claude_normal_result_omits_ended_for_in_index(tmp_path: Path) -> None:
@@ -439,11 +444,25 @@ def test_quota_error_at_the_end_of_the_log_ends_the_run_for_quota(
     assert row["end_reason"] == "quota"
 
 
-def test_other_harness_failure_has_no_end_reason(tmp_path: Path) -> None:
+def test_other_harness_failure_records_last_log_line_as_end_reason(
+    tmp_path: Path,
+) -> None:
     run = make_run(tmp_path)
     run.files.write("log", "harness line 1\nharness exited 3\n")
     assert host_completion.finish(run, None, None, 3) == 3
-    assert "end_reason" not in end_row(run)
+    assert end_row(run)["end_reason"] == "harness exited 3"
+
+
+@pytest.mark.parametrize(
+    ("rc", "expected"),
+    [(124, "timeout"), (143, "terminated"), (7, "exit 7")],
+)
+def test_ended_run_without_log_tail_records_end_reason(
+    tmp_path: Path, rc: int, expected: str
+) -> None:
+    run = make_run(tmp_path)
+    assert host_completion.finish(run, None, None, rc) == rc
+    assert end_row(run)["end_reason"] == expected
 
 
 def test_error_tail_truncates_long_lines_to_300_chars(tmp_path: Path) -> None:
