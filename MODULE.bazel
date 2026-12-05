@@ -205,6 +205,12 @@ local_path_override(
     path = "lib/rules",
 )
 
+bazel_dep(name = "tbhb_rules_alloy", version = "0.0.0")
+local_path_override(
+    module_name = "tbhb_rules_alloy",
+    path = "lib/rules/formal/alloy",
+)
+
 bazel_dep(name = "tbhb_rules_ansible", version = "0.0.0")
 local_path_override(
     module_name = "tbhb_rules_ansible",
