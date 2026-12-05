@@ -241,6 +241,7 @@ cli_py_library(
         ":host_tools",
         ":model",
         ":runfiles",
+        ":worktree_git",
     ],
 )
 
