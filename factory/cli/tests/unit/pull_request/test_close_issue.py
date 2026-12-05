@@ -106,13 +106,15 @@ def issue_args(tmp_path: Path) -> list[str]:
 def issue_client(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Mock:
     repo = f"/repos/{ISSUE_REPO}"
     other = "/repos/tbhb-dev/tbhbdev"
+    public = "/repos/tbhb-dev/public-repo"
     responses: dict[tuple[str, str], close.content.Json] = {
         ("GET", repo): {"full_name": ISSUE_REPO, "visibility": "private"},
         ("GET", other): {"full_name": "tbhb-dev/tbhbdev", "visibility": "public"},
+        ("GET", public): {"full_name": "tbhb-dev/public-repo", "visibility": "public"},
         ("POST", f"{repo}/issues"): {"number": 9},
-        ("POST", f"{other}/issues"): {"number": 9},
+        ("POST", f"{public}/issues"): {"number": 9},
         ("GET", f"{repo}/issues/9"): {"id": 123, "type": {"name": "Task"}},
-        ("GET", f"{other}/issues/9"): {"id": 123, "type": {"name": "Chore"}},
+        ("GET", f"{public}/issues/9"): {"id": 123, "type": {"name": "Chore"}},
         ("GET", f"{repo}/issues/8"): {"type": {"name": "Epic"}},
         ("GET", f"{other}/issues/8"): {"type": {"name": "Epic"}},
         ("POST", f"{repo}/issues/8/sub_issues"): {},
@@ -243,24 +245,25 @@ def test_issue_create_reports_issue_before_link_refusal(
     issue_client: Mock,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
+    public_repo = "tbhb-dev/public-repo"
     assert (
         close.main(
-            [*issue_args, "--repo", "tbhb-dev/tbhbdev", "--parent", f"{ISSUE_REPO}#8"],
+            [*issue_args, "--repo", public_repo, "--parent", f"{ISSUE_REPO}#8"],
             env=ENV,
         )
         == 1
     )
     refusal = (
-        f"Cannot link tbhb-dev/tbhbdev#9 under {ISSUE_REPO}#8: "
+        f"Cannot link {public_repo}#9 under {ISSUE_REPO}#8: "
         "only a private Feature can have a public leaf child\n"
     )
-    output = "https://github.com/tbhb-dev/tbhbdev/issues/9\n9\n"
+    output = f"https://github.com/{public_repo}/issues/9\n9\n"
     assert capsys.readouterr() == (output, refusal)
     rest: Mock = issue_client.rest
     assert [args for args in rest.call_args_list if args.args[0] != "GET"] == [
         call(
             "POST",
-            "/repos/tbhb-dev/tbhbdev/issues",
+            f"/repos/{public_repo}/issues",
             {
                 "title": ISSUE_TITLE,
                 "body": ISSUE_BODY,

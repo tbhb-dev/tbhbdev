@@ -18,6 +18,7 @@ if TYPE_CHECKING:
 
 _PLANNING_ISSUE_TYPES = frozenset({"Initiative", "Epic", "Feature"})
 _LEAF_ISSUE_TYPES = frozenset({"Task", "Defect", "Chore", "Spike", "Research"})
+_VAULT_ONLY_REPO = "tbhb-dev/tbhbdev"
 
 
 @dataclass(frozen=True)
@@ -120,6 +121,12 @@ def create_issue(  # noqa: PLR0913 -- Public plugin interface.
     caller: str = "tbhbdev",
     dry_run: bool = False,
 ) -> IssueRef | Json:
+    if repo == _VAULT_ONLY_REPO:
+        message = (
+            f"{_VAULT_ONLY_REPO} uses the local vault as its issue tracker; "
+            "create a local issue file instead of a GitHub issue"
+        )
+        raise Refused(message)
     api = client if client is not None else GhClient()
     visibility = _visibility(api, repo)
     _scan(title, "issue title", visibility)
