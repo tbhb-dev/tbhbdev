@@ -65,8 +65,9 @@ sh_test(
         "$(rootpath :factory_visibility_query)",
     ],
     data = [
+        "BUILD.bazel",
+        "go.bzl",
         ":factory_visibility_query",
         ":lib_visibility_query",
-        "//:repo_files",
     ],
 )
