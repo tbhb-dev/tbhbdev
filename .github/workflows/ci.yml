@@ -158,6 +158,10 @@ jobs:
           main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
           pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
 
+      - name: Test the Bazel remote cache Worker
+        if: matrix.shard == 1
+        run: bazelisk test --config=ci //factory/bazel-r2-cache/...
+
       - name: Check commit subjects and lint allowances
         if: matrix.shard == 1
         shell: bash
