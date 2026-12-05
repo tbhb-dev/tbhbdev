@@ -1,12 +1,13 @@
 """Paths to the active CLI bundle and its programs."""
 
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import tbhbdev
+from tbhbdev import bundle_home
 
-_BUNDLE_SUFFIX = ".cli"
-_RUNS_DIR = "agent-runs"
-_LIB_DIR = "lib"
+if TYPE_CHECKING:
+    from pathlib import Path
+
 _BIN_DIR = "bin"
 _PROGRAM = "tbhbdev"
 
@@ -16,21 +17,7 @@ def module_file() -> str | None:
 
 
 def root() -> Path | None:
-    location = module_file()
-    if location is None:
-        return None
-    path = Path(location)
-    if not path.is_absolute():
-        return None
-    for folder in path.parents:
-        bundle = folder.parent
-        if (
-            folder.name == _LIB_DIR
-            and bundle.suffix == _BUNDLE_SUFFIX
-            and bundle.parent.name == _RUNS_DIR
-        ):
-            return bundle
-    return None
+    return bundle_home.root_for(module_file())
 
 
 def program() -> str:

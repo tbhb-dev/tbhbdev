@@ -385,3 +385,11 @@ cli_py_library(
         "@cli_pip//onepasswordconnectsdk",
     ],
 )
+
+cli_py_library(
+    name = "bundle_home",
+    srcs = ["bundle_home.py"],
+    imports = [".."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [":__init__"],
+)
