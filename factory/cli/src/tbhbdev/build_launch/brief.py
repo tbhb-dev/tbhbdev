@@ -305,6 +305,29 @@ def field_value(value: str) -> str:
     return value
 
 
+def validate_new_args(
+    args: argparse.Namespace, parser: argparse.ArgumentParser
+) -> None:
+    """Validate options for the ``new`` subcommand."""
+    if args.push != (args.scan_command is not None):
+        parser.error("--push and --scan-command must be used together")
+    if args.kind == "fix" and args.expected_size is not None:
+        parser.error("--expected-size is only for build briefs")
+    if args.kind == "build" and (args.failing_line or args.proven_fix):
+        parser.error("--failing-line and --proven-fix are only for fix briefs")
+    for value, pattern, label in (
+        (args.run, r"[A-Za-z0-9][A-Za-z0-9._-]*", "RUN"),
+        (args.repo, r"[A-Za-z0-9-]+/[A-Za-z0-9._-]+", "REPO"),
+        (args.branch, r"[^\s{}]+", "BRANCH"),
+        (args.base, r"[^\s{}]+", "BASE"),
+        (args.scan_command, r"[^`\r\n]+", "SCAN COMMAND"),
+    ):
+        if value is not None and not re.fullmatch(pattern, value):
+            parser.error(f"invalid {label}: {value!r}")
+    if args.kind == "build" and not args.push:
+        parser.error("build briefs require --push and --scan-command")
+
+
 def main(argv: list[str], prog: str) -> int:
     parser = argparse.ArgumentParser(prog=prog, description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -332,21 +355,7 @@ def main(argv: list[str], prog: str) -> int:
     args = parser.parse_args(argv)
     if args.command == "check":
         return check_files(args.files)
-    if args.push != (args.scan_command is not None):
-        parser.error("--push and --scan-command must be used together")
-    if args.kind == "fix" and args.expected_size is not None:
-        parser.error("--expected-size is only for build briefs")
-    if args.kind == "build" and (args.failing_line or args.proven_fix):
-        parser.error("--failing-line and --proven-fix are only for fix briefs")
-    for value, pattern, label in (
-        (args.run, r"[A-Za-z0-9][A-Za-z0-9._-]*", "RUN"),
-        (args.repo, r"[A-Za-z0-9-]+/[A-Za-z0-9._-]+", "REPO"),
-        (args.branch, r"[^\s{}]+", "BRANCH"),
-        (args.base, r"[^\s{}]+", "BASE"),
-        (args.scan_command, r"[^`\r\n]+", "SCAN COMMAND"),
-    ):
-        if value is not None and not re.fullmatch(pattern, value):
-            parser.error(f"invalid {label}: {value!r}")
+    validate_new_args(args, parser)
     text = render(
         args.run,
         args.repo,

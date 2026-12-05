@@ -67,6 +67,11 @@ PROG = "example brief"
 SCAN_COMMAND = "scan-outgoing origin/main"
 SCAN_LINE = f"Outgoing scan command: `{SCAN_COMMAND}`"
 PUSH_SECTION = f"## Push\n\n{brief.PUSH_BLOCK}\n{SCAN_LINE}"
+_PUSH = ("--push", "--scan-command", SCAN_COMMAND)
+
+
+def _new(*args: str, run: str = "demo", repo: str = "owner/repo") -> list[str]:
+    return ["new", run, "--repo", repo, *args]
 
 
 @pytest.mark.parametrize("scan_command", [None, SCAN_COMMAND])
@@ -128,35 +133,14 @@ def test_render_overrides_and_quotes_arguments() -> None:
     )
 
 
-@pytest.mark.parametrize("push", [False, True])
-def test_new_command(
-    capsys: pytest.CaptureFixture[str], tmp_path: Path, push: bool
-) -> None:
-    assert (
-        main(
-            [
-                "new",
-                "demo",
-                "--repo",
-                "tbhb-dev/tbhbdev",
-                "--expected-size",
-                "280",
-                *(["--push", "--scan-command", SCAN_COMMAND] if push else []),
-            ],
-            PROG,
-        )
-        == 0
-    )
+def test_new_command(capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:
+    argv = _new("--expected-size", "280", *_PUSH, repo="tbhb-dev/tbhbdev")
+    assert main(argv, PROG) == 0
     output = capsys.readouterr()
-    assert output == (
-        brief.render(
-            "demo",
-            "tbhb-dev/tbhbdev",
-            scan_command=SCAN_COMMAND if push else None,
-            expected_size="280",
-        ),
-        "",
+    expected = brief.render(
+        "demo", "tbhb-dev/tbhbdev", scan_command=SCAN_COMMAND, expected_size="280"
     )
+    assert output == (expected, "")
     file = tmp_path / "filled.md"
     file.write_text(re.sub(r"\{[^{}]+\}", "Completed", output.out), encoding="utf-8")
     assert brief.main(["check", str(file)], PROG) == 0
@@ -167,7 +151,7 @@ def test_new_command(
     ("options", "section"),
     [
         (
-            ["--kind", "build", "--expected-size", "401"],
+            ["--kind", "build", "--expected-size", "401", *_PUSH],
             (
                 "## Build\n\nExpected size (code lines): 401\n\n"
                 "Above 400 code lines, split the work into stacked PRs."
@@ -208,7 +192,7 @@ def test_check_requires_template_fields(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    argv = ["new", "demo", "--repo", "owner/repo", "--kind", kind]
+    argv = _new("--kind", kind, *(_PUSH if kind == "build" else ()))
     file = tmp_path / "brief.md"
     assert brief.main(argv, PROG) == 0
     skeleton = capsys.readouterr().out
@@ -266,34 +250,22 @@ def test_output_file_and_options(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     file = tmp_path / "brief.md"
-    assert (
-        brief.main(
-            [
-                "new",
-                "run",
-                "--repo",
-                "other/repo",
-                "--branch",
-                "feat/run",
-                "--base",
-                "origin/dev",
-                "--push",
-                "--scan-command",
-                SCAN_COMMAND,
-                "-o",
-                str(file),
-            ],
-            PROG,
-        )
-        == 0
-    )
-    assert file.read_text(encoding="utf-8") == brief.render(
-        "run",
-        "other/repo",
+    argv = _new(
+        "--branch",
         "feat/run",
+        "--base",
         "origin/dev",
-        scan_command=SCAN_COMMAND,
+        *_PUSH,
+        "-o",
+        str(file),
+        run="run",
+        repo="other/repo",
     )
+    assert brief.main(argv, PROG) == 0
+    expected = brief.render(
+        "run", "other/repo", "feat/run", "origin/dev", scan_command=SCAN_COMMAND
+    )
+    assert file.read_text(encoding="utf-8") == expected
     assert capsys.readouterr() == ("", "")
 
 
@@ -623,6 +595,19 @@ def test_push_rule_required_exactly_once() -> None:
     )
 
 
+def test_build_brief_requires_push(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as caught:
+        brief.main(["new", "demo", "--repo", "owner/repo"], PROG)
+    assert caught.value.code == 2
+    assert capsys.readouterr() == (
+        "",
+        (
+            f"usage: {PROG} [-h] {{new,check}} ...\n"
+            f"{PROG}: error: build briefs require --push and --scan-command\n"
+        ),
+    )
+
+
 @pytest.mark.parametrize(
     "options",
     [
@@ -648,18 +633,7 @@ def test_push_and_scan_command_required_together(
 @pytest.mark.parametrize("command", ["", "scan\nnext", "scan\rnext", "scan`next"])
 def test_invalid_scan_command(command: str, capsys: pytest.CaptureFixture[str]) -> None:
     with pytest.raises(SystemExit) as caught:
-        brief.main(
-            [
-                "new",
-                "demo",
-                "--repo",
-                "owner/repo",
-                "--push",
-                "--scan-command",
-                command,
-            ],
-            PROG,
-        )
+        brief.main(_new("--push", "--scan-command", command), PROG)
     assert caught.value.code == 2
     output = capsys.readouterr()
     assert output.out == ""
@@ -707,23 +681,8 @@ def test_push_section_requires_fixed_block_and_its_own_command() -> None:
 
 def test_scan_command_preserved(capsys: pytest.CaptureFixture[str]) -> None:
     command = "  scan-outgoing 'origin/main' && echo $RESULT  "
-    assert (
-        brief.main(
-            [
-                "new",
-                "demo",
-                "--repo",
-                "owner/repo",
-                "--expected-size",
-                "280",
-                "--push",
-                "--scan-command",
-                command,
-            ],
-            PROG,
-        )
-        == 0
-    )
+    argv = _new("--expected-size", "280", "--push", "--scan-command", command)
+    assert brief.main(argv, PROG) == 0
     output = capsys.readouterr()
     assert output.err == ""
     assert brief.sections(output.out)["## Push"] == (
@@ -818,21 +777,20 @@ def test_new_validates_inputs(
 
 
 def test_new_accepts_valid_input_characters(capsys: pytest.CaptureFixture[str]) -> None:
-    argv = [
-        "new",
-        "A0.a_-Z",
-        "--repo",
-        "Ow-9/R0.a_-Z",
+    argv = _new(
         "--branch",
         "feat/run",
         "--base",
         "HEAD~1",
-    ]
-    assert brief.main(argv, PROG) == 0
-    assert capsys.readouterr() == (
-        brief.render("A0.a_-Z", "Ow-9/R0.a_-Z", "feat/run", "HEAD~1"),
-        "",
+        *_PUSH,
+        run="A0.a_-Z",
+        repo="Ow-9/R0.a_-Z",
     )
+    assert brief.main(argv, PROG) == 0
+    expected = brief.render(
+        "A0.a_-Z", "Ow-9/R0.a_-Z", "feat/run", "HEAD~1", scan_command=SCAN_COMMAND
+    )
+    assert capsys.readouterr() == (expected, "")
 
 
 def test_new_missing_output_directory(
@@ -840,7 +798,7 @@ def test_new_missing_output_directory(
 ) -> None:
     file = tmp_path / "missing" / "brief.md"
     with pytest.raises(SystemExit) as caught:
-        brief.main(["new", "demo", "--repo", "owner/repo", "-o", str(file)], PROG)
+        brief.main(_new(*_PUSH, "-o", str(file)), PROG)
     assert caught.value.code == 2
     output = capsys.readouterr()
     assert output.out == ""
