@@ -32,7 +32,7 @@ PM = Path("factory/cli/src/tbhbdev/pm/schemas")
 TEMPLATES_DIR = Path("factory/cli/src/tbhbdev/pm/templates")
 
 CASES = {
-    "chore.md": {
+    "chore.md.tmpl": {
         "object": "issue",
         "variant": "chore",
         "metadata": {
@@ -52,7 +52,7 @@ CASES = {
             "first_verification": "",
         },
     },
-    "defect.md": {
+    "defect.md.tmpl": {
         "object": "issue",
         "variant": "defect",
         "metadata": {
@@ -78,7 +78,7 @@ CASES = {
             "regression_test": "",
         },
     },
-    "epic.md": {
+    "epic.md.tmpl": {
         "object": "issue",
         "variant": "epic",
         "metadata": {
@@ -103,7 +103,7 @@ CASES = {
             "first_verification": "Schema and template tests pass in CI",
         },
     },
-    "feature.md": {
+    "feature.md.tmpl": {
         "object": "issue",
         "variant": "feature",
         "metadata": {
@@ -130,7 +130,7 @@ CASES = {
             "first_verification": "Draft validation tests pass in CI",
         },
     },
-    "initiative.md": {
+    "initiative.md.tmpl": {
         "object": "issue",
         "variant": "initiative",
         "metadata": {
@@ -154,7 +154,7 @@ CASES = {
             "first_verification": "Monorepo verification and schema tests pass",
         },
     },
-    "research.md": {
+    "research.md.tmpl": {
         "object": "issue",
         "variant": "research",
         "metadata": {
@@ -178,7 +178,7 @@ CASES = {
             "deliverable_location": "docs/research/template-format.md",
         },
     },
-    "spike.md": {
+    "spike.md.tmpl": {
         "object": "issue",
         "variant": "spike",
         "metadata": {
@@ -202,7 +202,7 @@ CASES = {
             "first_verification": "Prototype script exits zero on rendered templates",
         },
     },
-    "task.md": {
+    "task.md.tmpl": {
         "object": "issue",
         "variant": "task",
         "metadata": {
