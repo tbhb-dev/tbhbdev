@@ -523,48 +523,14 @@ def close_issue(  # noqa: PLR0913 -- Public plugin interface.
             message = "\n".join(format_refusal(refusal) for refusal in refusals)
             raise Refused(message)
     payload: Json = {"state": "closed", "state_reason": state_reason}
-    if dry_run:
-        if comment is not None:
-            preview = add_comment(ref, comment, client=api, caller=caller, dry_run=True)
+    if comment is not None:
+        preview = add_comment(ref, comment, client=api, caller=caller, dry_run=dry_run)
+        if dry_run:
             return {"comment": preview, "issue": payload}
+    if dry_run:
         return payload
-
-    active = _CURRENT_REQUEST.get()
-    if active is not None and comment is not None:
-        _scan(comment, "issue comment", _visibility(api, f"{ref.owner}/{ref.repo}"))
-    steps = ("add_comment", "close_issue") if comment is not None else ("close_issue",)
-
-    def _exec(receipt: IssueReceipt | None) -> None:
-        if comment is not None and (
-            receipt is None or "add_comment" not in receipt.completed_steps
-        ):
-            if active is None:
-                add_comment(ref, comment, client=api, caller=caller)
-            else:
-                api.rest("POST", f"{ref.path}/comments", {"body": comment})
-                _audit(ref, "add_comment", "pass", caller=caller)
-                if receipt is not None:
-                    receipt = active.journal.advance(
-                        receipt, "add_comment", issue_ids=(ref.issue_id,)
-                    )
-        if receipt is None or "close_issue" not in receipt.completed_steps:
-            api.rest("PATCH", ref.path, payload)
-            _audit(ref, "close_issue", caller=caller)
-            if active is not None and receipt is not None:
-                active.journal.advance(
-                    receipt, "close_issue", issue_ids=(ref.issue_id,)
-                )
-
-    _run_journaled(
-        active,
-        (ref.issue_id,),
-        (
-            "close_issue",
-            {"issue": ref.issue_id, "reason": reason, "comment": comment},
-            steps,
-        ),
-        _exec,
-    )
+    api.rest("PATCH", ref.path, payload)
+    _audit(ref, "close_issue", caller=caller)
     return None
 
 
@@ -591,31 +557,6 @@ def _check_link_visibility(
     else:
         return
     raise Refused(message)
-
-
-def _run_relationship_write(
-    first: IssueRef,
-    second: IssueRef,
-    verb: str,
-    call: tuple[str, str, Json | None],
-    context: tuple[Client, str],
-) -> None:
-    api, caller = context
-    method, path, payload = call
-    issue_ids = (first.issue_id, second.issue_id)
-
-    def _exec(receipt: IssueReceipt | None) -> None:
-        api.rest(method, path, payload)
-        _audit(first, verb, caller=caller)
-        if receipt is not None and (active := _CURRENT_REQUEST.get()) is not None:
-            active.journal.advance(receipt, verb, issue_ids=issue_ids)
-
-    _run_journaled(
-        _CURRENT_REQUEST.get(),
-        issue_ids,
-        (verb, {"first": first.issue_id, "second": second.issue_id}, (verb,)),
-        _exec,
-    )
 
 
 def link_sub_issue(
@@ -657,12 +598,23 @@ def link_sub_issue(
     payload = {"sub_issue_id": issue["id"]}
     if dry_run:
         return payload
-    _run_relationship_write(
-        parent,
-        child,
-        "link_sub_issue",
-        ("POST", f"{parent.path}/sub_issues", payload),
-        (api, caller),
+    issue_ids = (parent.issue_id, child.issue_id)
+
+    def _exec(receipt: IssueReceipt | None) -> None:
+        api.rest("POST", f"{parent.path}/sub_issues", payload)
+        _audit(parent, "link_sub_issue", caller=caller)
+        if receipt is not None and (active := _CURRENT_REQUEST.get()) is not None:
+            active.journal.advance(receipt, "link_sub_issue", issue_ids=issue_ids)
+
+    _run_journaled(
+        _CURRENT_REQUEST.get(),
+        issue_ids,
+        (
+            "link_sub_issue",
+            {"first": parent.issue_id, "second": child.issue_id},
+            ("link_sub_issue",),
+        ),
+        _exec,
     )
     return None
 
@@ -681,13 +633,8 @@ def unlink_sub_issue(
     payload = {"sub_issue_id": issue["id"]}
     if dry_run:
         return payload
-    _run_relationship_write(
-        parent,
-        child,
-        "unlink_sub_issue",
-        ("DELETE", f"{parent.path}/sub_issue", payload),
-        (api, caller),
-    )
+    api.rest("DELETE", f"{parent.path}/sub_issue", payload)
+    _audit(parent, "unlink_sub_issue", caller=caller)
     return None
 
 
@@ -705,13 +652,8 @@ def link_dependency(
     payload = {"issue_id": issue["id"]}
     if dry_run:
         return payload
-    _run_relationship_write(
-        blocked,
-        blocker,
-        "link_dependency",
-        ("POST", f"{blocked.path}/dependencies/blocked_by", payload),
-        (api, caller),
-    )
+    api.rest("POST", f"{blocked.path}/dependencies/blocked_by", payload)
+    _audit(blocked, "link_dependency", caller=caller)
     return None
 
 
@@ -728,13 +670,8 @@ def unlink_dependency(
     issue_id = api.rest("GET", blocker.path)["id"]
     if dry_run:
         return {"issue_id": issue_id}
-    _run_relationship_write(
-        blocked,
-        blocker,
-        "unlink_dependency",
-        ("DELETE", f"{blocked.path}/dependencies/blocked_by/{issue_id}", None),
-        (api, caller),
-    )
+    api.rest("DELETE", f"{blocked.path}/dependencies/blocked_by/{issue_id}")
+    _audit(blocked, "unlink_dependency", caller=caller)
     return None
 
 
@@ -826,21 +763,5 @@ def add_to_project(  # noqa: PLR0913 -- Public plugin interface.
     if dry_run:
         issue = api.rest("GET", ref.path)
         return _project_preview(project, issue["node_id"], fields)
-    active = _CURRENT_REQUEST.get()
-    steps = ["add_to_project", *(f"set_project_field:{f}" for f in (fields or {}))]
-    _run_journaled(
-        active,
-        (ref.issue_id,),
-        (
-            "add_to_project",
-            {"issue": ref.issue_id, "project": project, "fields": dict(fields or {})},
-            steps,
-        ),
-        lambda receipt: _run_project_steps(
-            ref,
-            project,
-            fields,
-            (api, caller, active.journal if active else None, receipt),
-        ),
-    )
+    _run_project_steps(ref, project, fields, (api, caller, None, None))
     return None
