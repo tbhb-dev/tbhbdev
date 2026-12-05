@@ -58,6 +58,11 @@ TRANSIENT_LINES = [
     "stream error: INTERNAL_ERROR",
     "unexpected header in the response",
     "Failed to download the toolchain",
+    (
+        "E: Failed to fetch http://archive.ubuntu.com/ubuntu/dists/noble/InRelease  "
+        "Could not connect to archive.ubuntu.com:80, connection timed out"
+    ),
+    "E: Unable to fetch some archives, maybe run apt-get update?",
     '<?xml version="1.0"?><Error>',
 ]
 

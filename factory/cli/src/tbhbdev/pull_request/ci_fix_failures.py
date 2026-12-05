@@ -46,7 +46,7 @@ LOCAL = (
 SET_UP_FAULT = re.compile(r"HTTP (Error )?5\d\d|status code 5\d\d")
 TRANSIENT_FAULT = re.compile(
     r"checksum mismatch|uv sync timed out on all|status code 618|INTERNAL_ERROR|"
-    r"unexpected header|Failed to download|<\?xml"
+    r"unexpected header|Failed to download|Failed to fetch|Unable to fetch|<\?xml"
 )
 MAX_RERUNS = 2
 COLOR = re.compile(r"(\x1b|\^\[)\[[0-9;]*m")
