@@ -7,6 +7,7 @@ import os
 import re
 import sys
 import time
+import urllib.parse
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, cast
@@ -34,7 +35,6 @@ CLAUDE_MODEL = "claude-"
 AGY_UTILIZATION_LIMIT = 0.97
 AGY_STALE_SECONDS = 1800
 AGY_QUERY_TIMEOUT_SECONDS = 5
-_VECTOR_PAIR_LEN = 2
 
 
 @dataclass(frozen=True)
@@ -49,18 +49,14 @@ class AgyWindow:
     freshness: str = "fresh"
 
 
-def _query_mimir(
-    base_url: str, query: str
-) -> list[tuple[dict[str, str], float, float]]:
-    """Query Mimir `/api/v1/query` and return `(labels, sample_time, value)` rows."""
+def _mimir_get(base_url: str, query: str) -> str:
+    """Send an instant-query GET to Mimir `/api/v1/query` and return the body."""
     scheme, sep, rest = base_url.rstrip("/").partition("://")
     if not sep or scheme not in {"http", "https"} or not rest:
         message = f"invalid mimir URL: {base_url!r}"
         raise ValueError(message)
     host_port, _, prefix = rest.partition("/")
-    encoded = "".join(
-        ch if ch.isalnum() or ch in "-_.~" else f"%{ord(ch):02X}" for ch in query
-    )
+    encoded = urllib.parse.quote(query, safe="-_.~")
     path = (f"/{prefix}" if prefix else "") + "/api/v1/query?query=" + encoded
     conn_cls = (
         http.client.HTTPSConnection if scheme == "https" else http.client.HTTPConnection
@@ -78,6 +74,11 @@ def _query_mimir(
     if resp.status != http.HTTPStatus.OK:
         message = f"mimir returned HTTP {resp.status}"
         raise OSError(message)
+    return body
+
+
+def _mimir_rows(body: str) -> list[tuple[dict[str, str], float, float]]:
+    """Parse a Mimir instant-query JSON body into `(labels, sample_time, value)`."""
     payload: object = json.loads(body)
     if not isinstance(payload, dict) or payload.get("status") != "success":
         message = "mimir query did not succeed"
@@ -88,27 +89,19 @@ def _query_mimir(
         message = "mimir response missing result list"
         raise OSError(message)
     rows: list[tuple[dict[str, str], float, float]] = []
-    for entry in cast("list[object]", results):
-        if not isinstance(entry, dict):
-            continue
-        metric: object = entry.get("metric")
-        value: object = entry.get("value")
-        if (
-            not isinstance(metric, dict)
-            or not isinstance(value, list)
-            or len(value) != _VECTOR_PAIR_LEN
-        ):
-            continue
-        ts, raw = cast("list[object]", value)
-        if not isinstance(ts, (int, float, str)) or not isinstance(
-            raw, (int, float, str)
-        ):
-            continue
-        labels = {
-            str(k): str(v) for k, v in cast("dict[object, object]", metric).items()
-        }
+    for entry in cast("list[dict[str, object]]", results):
+        metric = cast("dict[object, object]", entry["metric"])
+        ts, raw = cast("list[float | str]", entry["value"])
+        labels = {str(k): str(v) for k, v in metric.items()}
         rows.append((labels, float(ts), float(raw)))
     return rows
+
+
+def _query_mimir(
+    base_url: str, query: str
+) -> list[tuple[dict[str, str], float, float]]:
+    """Query Mimir `/api/v1/query` and return `(labels, sample_time, value)` rows."""
+    return _mimir_rows(_mimir_get(base_url, query))
 
 
 def read_agy_usage(account: str) -> tuple[AgyWindow, ...]:
@@ -180,6 +173,12 @@ def check_agy_usage(account: str) -> None:
             raise Invalid(message)
 
 
+def check_launch_usage(run: RunRequest) -> None:
+    """Check provider usage limits for a launch request when applicable."""
+    if run.harness is Harness.AGY:
+        check_agy_usage(run.account)
+
+
 def ref_for(profile: Profile, ref: str | None) -> str:
     """The ref to resolve: REF, else main for a read run, else HEAD."""
     return ref or (DEFAULT_READ_REF if profile is Profile.READ else "HEAD")
@@ -219,8 +218,6 @@ def check(
             message = f"claude profile {name!r} isn't defined"
             raise Invalid(message)
         run = replace(run, claude_profile=profile.name)
-    if run.harness is Harness.AGY:
-        check_agy_usage(run.account)
     request.validate(run)
     return run
 

@@ -95,6 +95,7 @@ def _execute(args: argparse.Namespace) -> int:
         args.ref = "HEAD"
     args.attr = reviews.with_brief_name(args.attr, args.profile, args.prompt_file)
     run = driver_launch.prepare(loaded, args)
+    plan.check_launch_usage(run.request)
     run.request = plan.with_attributes(run.request, args.attr)
     driver_launch.launch_attributes(run)
     review = run.request.profile is Profile.REVIEW
@@ -106,8 +107,7 @@ def _execute(args: argparse.Namespace) -> int:
     prompt_text = brief_inputs.checked_prompt(args)
     schema_text = brief_inputs.checked_schema(args)
     scan = _scan_config()
-    bundle, run.cli_commit, digest = cli_bundle.installed()
-    run.cli_sha256 = digest
+    bundle, run.cli_commit, run.cli_sha256 = cli_bundle.installed()
     deadline = time.monotonic() + loaded.launch_wait_seconds
     # The launch ships its own bundle, so the host is judged but never healed.
     _, run.admission = hosts.launch_host(loaded, args, run, deadline, heal=False)
@@ -126,7 +126,7 @@ def _execute(args: argparse.Namespace) -> int:
             run.name,
             loaded.sockets_dir,
             run.host.name,
-            (digest, scan.sha256),
+            (run.cli_sha256, scan.sha256),
             steer=args.steer,
         )
         owner = transport.Stdin(run.owner)

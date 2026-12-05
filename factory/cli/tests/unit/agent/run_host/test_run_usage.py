@@ -152,3 +152,7 @@ def test_limit_notice_reads_reset_from_agy_quota_log() -> None:
         "limit": "individual",
         "resets": "in 15m",
     }
+    assert run_usage.limit_notice("error: Individual quota reached\n") == {
+        "limit": "individual",
+        "resets": None,
+    }
