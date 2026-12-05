@@ -214,6 +214,7 @@ func TestMCPGatewayLiveCursorReconnect(t *testing.T) {
 			t.Fatalf("timed out waiting for event %s", want)
 		}
 	}
+
 	cancel()
 	checkError(t, <-done)
 	checkEqual(t, connections.Load(), int32(2))
