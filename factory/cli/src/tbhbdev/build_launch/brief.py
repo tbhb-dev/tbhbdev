@@ -347,6 +347,8 @@ def main(argv: list[str], prog: str) -> int:
     ):
         if value is not None and not re.fullmatch(pattern, value):
             parser.error(f"invalid {label}: {value!r}")
+    if args.kind == "build" and not args.push:
+        parser.error("build briefs require --push and --scan-command")
     text = render(
         args.run,
         args.repo,
