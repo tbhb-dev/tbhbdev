@@ -5,6 +5,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -96,35 +97,51 @@ func (h *grafanaWebhook) ServeHTTP(response http.ResponseWriter, request *http.R
 	ctx, span := h.telemetry.tracer.Start(request.Context(), "grafana webhook")
 	defer span.End()
 
-	status := h.ingest(response, request.WithContext(ctx))
-	h.telemetry.record(ctx, span, "alert", status)
-	response.WriteHeader(status)
+	result := h.ingest(response, request.WithContext(ctx))
+	h.telemetry.record(ctx, span, result.event, result.status)
+	h.telemetry.logWebhook(ctx, result)
+	response.WriteHeader(result.status)
 }
 
-func (h *grafanaWebhook) ingest(response http.ResponseWriter, request *http.Request) int {
+func (h *grafanaWebhook) ingest(response http.ResponseWriter, request *http.Request) ingestResult {
 	receivedAt := time.Now().UTC()
 
+	var result ingestResult
+
+	result.event = "alert"
+	result.meta.Provider, result.meta.Event = grafanaProvider, "alert"
+
 	if request.ContentLength > grafanaBodyCap {
-		return http.StatusRequestEntityTooLarge
+		result.status = http.StatusRequestEntityTooLarge
+
+		return result
 	}
 
 	// The decoder accepts either hex case and rejects any other character.
 	digest, err := hex.DecodeString(request.Header.Get(grafanaSignature))
 	if err != nil || len(digest) != sha256.Size {
-		return http.StatusUnauthorized
+		result.status = http.StatusUnauthorized
+
+		return result
 	}
 
 	body, err := io.ReadAll(http.MaxBytesReader(response, request.Body, grafanaBodyCap))
 	if _, tooLarge := errors.AsType[*http.MaxBytesError](err); tooLarge {
-		return http.StatusRequestEntityTooLarge
+		result.status = http.StatusRequestEntityTooLarge
+
+		return result
 	}
 
 	if err != nil {
-		return http.StatusBadRequest
+		result.status = http.StatusBadRequest
+
+		return result
 	}
 
 	if !verifySignature(h.secret, body, digest) {
-		return http.StatusUnauthorized
+		result.status = http.StatusUnauthorized
+
+		return result
 	}
 
 	var alerts struct {
@@ -133,30 +150,48 @@ func (h *grafanaWebhook) ingest(response http.ResponseWriter, request *http.Requ
 
 	err = json.Unmarshal(body, &alerts)
 	if err != nil || len(alerts.Alerts) == 0 || len(alerts.Alerts) > grafanaMaxAlerts {
-		return http.StatusBadRequest
+		result.status = http.StatusBadRequest
+
+		return result
 	}
 
-	for index, raw := range alerts.Alerts {
+	h.publishAlerts(request.Context(), body, alerts.Alerts, receivedAt, &result)
+
+	return result
+}
+
+func (h *grafanaWebhook) publishAlerts(
+	ctx context.Context,
+	body []byte,
+	alerts []json.RawMessage,
+	receivedAt time.Time,
+	result *ingestResult,
+) {
+	published := false
+
+	for index, raw := range alerts {
 		message, skip := normalizeGrafana(raw, grafanaDelivery(body, index), receivedAt)
 		if skip != nil {
 			continue
 		}
 
-		err = h.store.publish(request.Context(), message)
-		if errors.Is(err, errBodyConflict) {
-			h.telemetry.logger.WarnContext(request.Context(), "Grafana delivery already has a different body")
-
-			return http.StatusConflict
+		if !published {
+			result.meta, result.duplicate, published = message, true, true
 		}
 
-		if err != nil {
-			h.telemetry.logger.ErrorContext(request.Context(), "Grafana event storage unavailable")
+		dup, pubErr := h.store.publishDeduped(ctx, message)
+		if pubErr != nil {
+			result.meta, result.status, result.duplicate = message, publishStatus(pubErr), false
 
-			return http.StatusServiceUnavailable
+			return
+		}
+
+		if !dup {
+			result.duplicate = false
 		}
 	}
 
-	return http.StatusAccepted
+	result.status = http.StatusAccepted
 }
 
 // grafanaDelivery names an alert by the body and its position, so a retried
