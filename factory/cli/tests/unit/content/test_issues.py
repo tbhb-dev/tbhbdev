@@ -722,3 +722,54 @@ def test_writes_scan_with_the_repository_visibility(
     cw.add_comment(REF, "Comment", client=client)
     assert client.reads == ["/repos/example/demo"] * 2
     assert [passed] * 3 == VISIBILITIES
+
+
+@pytest.mark.parametrize("dry_run", [False, True])
+def test_create_issue_refuses_tbhbdev_repo(
+    dry_run: bool,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    client = RecordingClient()
+    with pytest.raises(cw.Refused, match="vault"):
+        cw.create_issue(
+            "tbhb-dev/tbhbdev",
+            "Title",
+            "Body",
+            issue_type="Task",
+            client=client,
+            dry_run=dry_run,
+        )
+    assert client.calls == []
+    assert client.reads == []
+    assert not (tmp_path / "audit.jsonl").exists()
+
+    def _trailer(_env: object) -> str:
+        return "LLM"
+
+    body = tmp_path / "body.md"
+    body.write_text("Body\n", encoding="utf-8")
+    monkeypatch.setattr(cw, "GhClient", lambda: client)
+    monkeypatch.setattr("tbhbdev.pull_request.close.trailer", _trailer)
+    cmd = [
+        "issue",
+        "create",
+        "--repo",
+        "tbhb-dev/tbhbdev",
+        "--type",
+        "Research",
+        "--title",
+        "Title",
+        "--body-file",
+        str(body),
+    ]
+    if dry_run:
+        cmd.append("--dry-run")
+    assert close_main(cmd, prog="tbhbdev issue") != 0
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "vault" in captured.err
+    assert client.calls == []
+    assert client.reads == []
+    assert not (tmp_path / "audit.jsonl").exists()

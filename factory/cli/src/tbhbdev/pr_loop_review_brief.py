@@ -56,7 +56,7 @@ _REVIEW_RULES = (
     "`S<n>: Debt, not blocking (TECH-DEBT):` or "
     "`S<n>: Debt, not blocking (SECURITY-DEBT):` (at most five; keep the rest of the "
     "25 words to the cited line and the situation). Debt findings never hold the "
-    "merge; the coordinator records them.\n"
+    "merge; debt goes in the review report only, never `issue create`.\n"
     "Every finding, BLOCK or debt, cites the file and line and names a situation that "
     "occurs on our hosts with our two committers. If you cannot name that situation, "
     "leave the finding out. The verdict is GO unless there is a BLOCK, and a review "
