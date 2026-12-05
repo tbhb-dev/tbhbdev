@@ -16,6 +16,31 @@ export interface BlobStore {
 
 export interface CacheEnv extends Tokens {
   readonly CACHE: BlobStore;
+  readonly CACHE_METRICS?:
+    | Pick<AnalyticsEngineDataset, "writeDataPoint">
+    | undefined;
+}
+
+interface Measurement {
+  readonly role: Role;
+  readonly repo: string | null;
+  readonly kind: Kind;
+}
+
+function record(
+  metrics: CacheEnv["CACHE_METRICS"],
+  { role, repo, kind }: Measurement,
+  doubles: [reads: number, hits: number, misses: number, writes: number],
+): void {
+  if (metrics === undefined || role === "e2e") {
+    return;
+  }
+  const scope = role === "pr" ? "pr" : repo === null ? "main" : "repo";
+  try {
+    metrics.writeDataPoint({ indexes: [scope], blobs: [scope, kind], doubles });
+  } catch {
+    console.warn("Bazel cache metrics recording failed");
+  }
 }
 
 // Bazel's HTTP cache protocol: the action cache and content-addressable
@@ -116,7 +141,7 @@ function tooLarge(): Response {
 
 async function put(
   request: Request,
-  kind: Kind,
+  measurement: Measurement,
   digest: string,
   keys: Namespace,
   env: CacheEnv,
@@ -130,7 +155,10 @@ async function put(
   // A stored blob is the same bytes as any upload of it, so the write
   // is skipped: R2 bills a write at 12.5 times a read, and Bazel uploads
   // every output, stored or not.
-  if (kind === "cas" && (await env.CACHE.head(keys.write)) !== null) {
+  if (
+    measurement.kind === "cas" &&
+    (await env.CACHE.head(keys.write)) !== null
+  ) {
     return status(200, "");
   }
   const body = await request.arrayBuffer();
@@ -140,10 +168,11 @@ async function put(
   // A blob is stored under its own digest, so any writer can add one
   // safely; an action cache entry can't be checked this way, so each
   // role writes only its own namespace.
-  if (kind === "cas" && (await sha256Hex(body)) !== digest) {
+  if (measurement.kind === "cas" && (await sha256Hex(body)) !== digest) {
     return status(400, "body does not match its digest");
   }
   await env.CACHE.put(keys.write, body);
+  record(env.CACHE_METRICS, measurement, [0, 0, 0, 1]);
   return status(200, "");
 }
 
@@ -185,13 +214,19 @@ export async function handle(
     }
   }
   const keys = namespace(role, kind, digest, pr, repo);
+  const measurement = { role, repo, kind };
   switch (request.method) {
     case "GET":
-      return get(keys, env);
-    case "HEAD":
-      return head(keys, env);
+    case "HEAD": {
+      const response = await (request.method === "GET"
+        ? get(keys, env)
+        : head(keys, env));
+      const hit = response.ok;
+      record(env.CACHE_METRICS, measurement, [1, Number(hit), Number(!hit), 0]);
+      return response;
+    }
     case "PUT":
-      return put(request, kind, digest, keys, env);
+      return put(request, measurement, digest, keys, env);
     default:
       return status(405, "method not allowed", { Allow: "GET, HEAD, PUT" });
   }
