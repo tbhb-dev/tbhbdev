@@ -11,7 +11,7 @@ collections:
     version: 2.2.2
     source: https://galaxy.ansible.com/api/
   - name: community.general
-    version: 14.0.1
+    version: 14.1.0
     source: https://galaxy.ansible.com/api/
   - name: ansible.windows
     version: 3.9.2
