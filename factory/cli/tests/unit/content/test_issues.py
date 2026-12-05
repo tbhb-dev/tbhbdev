@@ -23,9 +23,10 @@ class RecordingClient:
     calls: list[Call] = field(default_factory=list)
     body: str | None = None
     visibility: str = "private"
-    full_name: str = "Example/Demo"
+    full_name: str = "example/demo"
     reads: list[str] = field(default_factory=list)
     other_visibility: str = "public"
+    project_public: bool | None = True
     issues: dict[str, cw.Json] = field(default_factory=dict)
 
     def rest(self, method: str, path: str, payload: cw.Json | None = None) -> cw.Json:
@@ -45,6 +46,12 @@ class RecordingClient:
         }
 
     def graphql(self, query: str, variables: cw.Json) -> cw.Json:
+        if query.startswith("query"):
+            return {
+                "data": {
+                    "node": {"id": variables["project"], "public": self.project_public}
+                }
+            }
         self.calls.append(("graphql", query, variables))
         return ITEM
 
@@ -61,8 +68,7 @@ def scans(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[tuple[str, st
         VISIBILITIES.append(visibility)
         seen.append((text, what))
         if text == "refuse":
-            message = "rule test-rule on line 1"
-            raise SystemExit(message)
+            raise cw.secret_scan.FindingRefusal(what, [(1, "test-rule")])
 
     monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
     monkeypatch.setattr(cw, "root", lambda: tmp_path)
@@ -105,7 +111,12 @@ def test_create_issue(scans: list[tuple[str, str]], tmp_path: Path) -> None:
             {"title": "Title\n", "body": "Body\n", "type": "Task", "labels": ["pm"]},
         )
     ]
-    assert scans == [("Title\n", "issue title"), ("Body\n", "issue body")]
+    assert scans == [
+        ("Title\n", "issue title"),
+        ("Body\n", "issue body"),
+        ("Task", "issue type"),
+        ("pm", "issue label"),
+    ]
     assert [(e["verb"], e["scan"]) for e in audit(tmp_path)] == [
         ("create_issue", "pass")
     ]
@@ -427,7 +438,7 @@ def test_alpha_issue_relationship(
     tmp_path: Path,
 ) -> None:
     argv, write, lookup_repo, preview, origin_calls = case
-    client = RecordingClient()
+    client = RecordingClient(visibility="public")
     lookups: list[str] = []
 
     def origin() -> str:
@@ -519,7 +530,13 @@ def test_default_client(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None
         result = (
             ITEM
             if argv[4] == "graphql"
-            else {"number": 7, "id": 123, "node_id": "ISSUE"}
+            else {
+                "number": 7,
+                "id": 123,
+                "node_id": "ISSUE",
+                "full_name": "example/demo",
+                "visibility": "public",
+            }
         )
         return subprocess.CompletedProcess(argv, 0, json.dumps(result))
 
@@ -693,7 +710,7 @@ def test_refused_sends_nothing(
     tmp_path: Path,
 ) -> None:
     client = RecordingClient()
-    with pytest.raises(cw.Refused, match=r"^rule test-rule on line 1$"):
+    with pytest.raises(cw.Refused, match=r"rule test-rule on line 1$"):
         write(client, dry_run)
     assert client.calls == []
     assert not (tmp_path / "audit.jsonl").exists()
@@ -703,25 +720,189 @@ def test_refused_sends_nothing(
     ("reported", "full_name", "passed"),
     [
         ("private", "example/demo", "PRIVATE"),
-        ("private", "Example/Demo", ""),
-        ("private", "example/dem\u0131", ""),
-        ("private", "example/other", ""),
-        ("private", "", ""),
-        ("PRIVATE", "example/demo", ""),
-        ("private".replace("i", "\u0131"), "example/demo", ""),
-        ("public", "example/demo", ""),
-        ("internal", "example/demo", ""),
-        ("", "example/demo", ""),
+        ("private", "Example/Demo", None),
+        ("private", "example/dem\u0131", None),
+        ("private", "example/other", None),
+        ("private", "", None),
+        ("PRIVATE", "example/demo", None),
+        ("private".replace("i", "\u0131"), "example/demo", None),
+        ("public", "example/demo", "PUBLIC"),
+        ("internal", "example/demo", "INTERNAL"),
+        ("", "example/demo", None),
     ],
 )
 def test_writes_scan_with_the_repository_visibility(
-    reported: str, full_name: str, passed: str
+    reported: str, full_name: str, passed: str | None
 ) -> None:
     client = RecordingClient(visibility=reported, full_name=full_name)
-    cw.create_issue("example/demo", "Title", "Body", issue_type="Task", client=client)
-    cw.add_comment(REF, "Comment", client=client)
+    if passed is None:
+        with pytest.raises(cw.Refused, match="visibility"):
+            cw.create_issue(
+                "example/demo", "Title", "Body", issue_type="Task", client=client
+            )
+        with pytest.raises(cw.Refused, match="visibility"):
+            cw.add_comment(REF, "Comment", client=client)
+        assert client.calls == []
+        assert VISIBILITIES == []
+    else:
+        cw.create_issue(
+            "example/demo", "Title", "Body", issue_type="Task", client=client
+        )
+        cw.add_comment(REF, "Comment", client=client)
+        assert set(VISIBILITIES) == {passed}
     assert client.reads == ["/repos/example/demo"] * 2
-    assert [passed] * 3 == VISIBILITIES
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "Decisions/sample.md",
+        "../Reports/sample.md",
+        "./Designs/sample.md",
+        "Plans%2Fsample.md",
+        "Issues/sample.md",
+        "~/.local/share/mise/installs/example",
+        ".bazel_env/bin/example",
+    ],
+)
+@pytest.mark.parametrize("visibility", ["public", "internal"])
+def test_outgoing_paths_refuse_without_mutation(
+    path: str, visibility: str, tmp_path: Path
+) -> None:
+    client = RecordingClient(visibility=visibility)
+    for text in (f"See {path} for context.", f"See [the record]({path})."):
+        with pytest.raises(cw.Refused, match="private path") as refusal:
+            cw.create_issue(
+                "example/demo", "Title", text, issue_type="Task", client=client
+            )
+        assert path not in str(refusal.value)
+        with pytest.raises(cw.Refused, match="private path"):
+            cw.close_issue(REF, "not-planned", comment=text, client=client)
+    assert client.calls == []
+    assert not (tmp_path / "audit.jsonl").exists()
+
+
+@pytest.mark.parametrize(
+    "reference",
+    ["example/other#9", "https://github.com/example/other/actions/runs/9"],
+)
+def test_outgoing_repository_references(reference: str) -> None:
+    client = RecordingClient(visibility="public", other_visibility="private")
+    text = f"Evidence from {reference}"
+    with pytest.raises(cw.Refused, match="reference") as refusal:
+        cw.add_comment(REF, text, client=client)
+    assert reference not in str(refusal.value)
+    assert client.calls == []
+
+    client.other_visibility = "public"
+    assert cw.add_comment(REF, text, client=client, dry_run=True) == {"body": text}
+    assert client.calls == []
+
+
+def test_private_rendered_note_omits_origin_and_scans_final_text(
+    scans: list[tuple[str, str]],
+) -> None:
+    client = RecordingClient()
+    rendered = "---\nstatus: active\n---\n\nSee [the record](./Reports/sample.md).\n"
+    draft = rendered.replace(
+        "status: active\n", "origin:\n  path: source.md\nstatus: active\n"
+    )
+    assert cw.add_comment(REF, draft, client=client, dry_run=True) == {"body": rendered}
+    assert scans == [(rendered, "issue comment")]
+    assert VISIBILITIES == ["PRIVATE"]
+    assert client.calls == []
+
+
+def test_project_evidence_uses_destination_visibility(
+    scans: list[tuple[str, str]],
+) -> None:
+    client = RecordingClient(project_public=True)
+    evidence = "Reports/synthetic.md"
+    fields: dict[str, cw.Json] = {"FIELD": {"text": evidence}}
+    with pytest.raises(cw.Refused, match="private path"):
+        cw.create_issue(
+            "example/demo",
+            "Title",
+            "Body",
+            issue_type="Task",
+            project="PROJECT",
+            fields=fields,
+            client=client,
+        )
+    assert client.calls == []
+
+    client.project_public = False
+    scans.clear()
+    preview = cw.add_to_project(REF, "PROJECT", fields, client=client, dry_run=True)
+    assert preview is not None
+    assert preview["set_fields"] == [
+        {
+            "query": cw.SET_FIELD,
+            "variables": {
+                "project": "PROJECT",
+                "item": "<created-project-item-id>",
+                "field": "FIELD",
+                "value": {"text": evidence},
+            },
+        }
+    ]
+    assert scans == [(evidence, "issue project field")]
+    assert VISIBILITIES[-1] == "PRIVATE"
+    assert all(method == "GET" for method, _, _ in client.calls)
+
+
+def test_unavailable_project_visibility_blocks_issue_creation() -> None:
+    client = RecordingClient(project_public=None)
+    with pytest.raises(cw.Refused, match="visibility"):
+        cw.create_issue(
+            "example/demo",
+            "Title",
+            "Body",
+            issue_type="Task",
+            project="PROJECT",
+            fields={"FIELD": {"text": "value"}},
+            client=client,
+        )
+    assert client.calls == []
+
+
+@pytest.mark.parametrize("value", ["Reports/synthetic.md", "refuse"])
+def test_labels_are_checked(value: str) -> None:
+    client = RecordingClient(visibility="public")
+    with pytest.raises(cw.Refused, match=r"private path|test-rule"):
+        cw.create_issue(
+            "example/demo",
+            "Title",
+            "Body",
+            issue_type="Task",
+            labels=[value],
+            client=client,
+        )
+    assert client.calls == []
+
+
+def test_private_project_scans_evidence_before_any_mutation(tmp_path: Path) -> None:
+    client = RecordingClient(project_public=False)
+    with pytest.raises(cw.Refused, match="test-rule"):
+        cw.add_to_project(REF, "PROJECT", {"FIELD": {"text": "refuse"}}, client=client)
+    assert client.calls == []
+    assert VISIBILITIES == ["PRIVATE"]
+    assert not (tmp_path / "audit.jsonl").exists()
+
+
+def test_scan_unavailable_keeps_private_note_unsent(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    def unavailable(_name: str, **_kwargs: object) -> str:
+        detail = "scanner missing from a local installation"
+        raise SystemExit(detail)
+
+    monkeypatch.setattr(cw, "find_tool", unavailable)
+    client = RecordingClient()
+    with pytest.raises(cw.Refused, match=r"^cannot scan issue comment for secrets$"):
+        cw.add_comment(REF, "A private note", client=client)
+    assert client.calls == []
+    assert not (tmp_path / "audit.jsonl").exists()
 
 
 @pytest.mark.parametrize("dry_run", [False, True])
