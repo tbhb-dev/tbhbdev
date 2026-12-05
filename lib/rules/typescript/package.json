@@ -14,7 +14,7 @@
     "eslint-plugin-sonarjs": "4.2.3",
     "eslint-plugin-storybook": "10.6.9",
     "knip": "6.49.0",
-    "pnpm": "12.24.0",
+    "pnpm": "12.25.1",
     "typescript": "6.0.3",
     "typescript-eslint": "8.74.0",
     "vitest": "5.1.2"
