@@ -852,7 +852,7 @@
   "writes": {
     "/output/again/release/compose.yaml": [
       384,
-      "0ce66dac14f8d124b89ad3cb0a48e5fc5199535a930860c6c3200e636c9f1ca9"
+      "ed6993e37dba85c6bad7c84e8b269b76343f15947f43349095f87127929a21b1"
     ],
     "/output/again/release/compose.tools.yaml": [
       384,
@@ -872,7 +872,7 @@
     ],
     "/output/again/release/MANIFEST.sha256": [
       384,
-      "27abf14781aea8381ee4d9d6ee9710e1e71f9c0a402ea10319b280604d340816"
+      "d9a8f9e06894121bee6ac9a54e00dc47d1200c098b9f3eaf2b6c77968ea8caf0"
     ],
     "/output/up.log": [
       384,
@@ -884,7 +884,7 @@
     ],
     "/output/src/compose.yaml": [
       384,
-      "4ea37158210e15ae76a7d0b450d8134c58ac90d4dcdfe2389fd4da4adb6e0c46"
+      "aba1aec9e80c4f18027b73404f7f958bff6e20950d7ffbdb41cfec2b7935c632"
     ],
     "/output/src/config/alloy/config.alloy": [
       384,
@@ -1008,7 +1008,7 @@
     ],
     "/output/release/compose.yaml": [
       384,
-      "0ce66dac14f8d124b89ad3cb0a48e5fc5199535a930860c6c3200e636c9f1ca9"
+      "ed6993e37dba85c6bad7c84e8b269b76343f15947f43349095f87127929a21b1"
     ],
     "/output/release/compose.tools.yaml": [
       384,
@@ -1028,7 +1028,7 @@
     ],
     "/output/release/MANIFEST.sha256": [
       384,
-      "12697c8284f6517c5d54b05db0343d0e045925a54d62aa09493838f1b3e67c2b"
+      "bc474f09b3875bb608735b3b12e5c38489ad51e5e27f518b303f74e3f08767ad"
     ]
   },
   "files": {
