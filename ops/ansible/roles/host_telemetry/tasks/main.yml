@@ -6,8 +6,27 @@
 # svc:otlp answers plain HTTP on 4318, and the traffic rides the tailnet's
 # WireGuard tunnel. The endpoint needs the MagicDNS suffix, which the role
 # reads at run time.
+- name: Locate tailscale on macOS
+  ansible.builtin.stat:
+    path: /Applications/Tailscale.app/Contents/MacOS/Tailscale
+  register: host_telemetry_macos_tailscale
+  when:
+    - (ansible_facts.system | default('Linux')) == 'Darwin'
+    - >-
+      host_telemetry_otlp_endpoint | length == 0
+      or (host_telemetry_scrape_temporal and host_telemetry_temporal_metrics_host | length == 0)
+
+- name: Set the tailscale command
+  ansible.builtin.set_fact:
+    host_telemetry_tailscale_bin: >-
+      {{ '/Applications/Tailscale.app/Contents/MacOS/Tailscale'
+      if ((ansible_facts.system | default('Linux')) == 'Darwin'
+      and (host_telemetry_macos_tailscale.stat.exists | default(false)))
+      else 'tailscale' }}
+
 - name: Read the tailnet's MagicDNS suffix
-  ansible.builtin.command: tailscale status --json
+  ansible.builtin.command:
+    argv: ["{{ host_telemetry_tailscale_bin }}", status, --json]
   register: host_telemetry_ts_status
   changed_when: false
   check_mode: false
@@ -21,7 +40,7 @@
 
 - name: Read the Tailscale IPv4 address for Temporal metrics
   ansible.builtin.command:
-    argv: [tailscale, ip, "-4"]
+    argv: ["{{ host_telemetry_tailscale_bin }}", ip, "-4"]
   register: host_telemetry_temporal_ts_ip
   changed_when: false
   check_mode: false
@@ -60,6 +79,7 @@
     owner: root
     group: root
     mode: "0755"
+  when: (ansible_facts.system | default('Linux')) != 'Darwin'
 
 # Pinned by checksum. The key's fingerprint is
 # B53A E77B ADB6 30A6 8304 6005 963F A277 1045 8545, and it expires
@@ -73,6 +93,7 @@
     group: root
     mode: "0644"
   register: host_telemetry_key
+  when: (ansible_facts.system | default('Linux')) != 'Darwin'
 
 - name: Add Grafana's apt repository
   ansible.builtin.copy:
@@ -87,17 +108,20 @@
     group: root
     mode: "0644"
   register: host_telemetry_source
+  when: (ansible_facts.system | default('Linux')) != 'Darwin'
 
 # A check run hasn't written the repository, so it skips the package too.
 - name: Note whether a check run would add the repository first
   ansible.builtin.set_fact:
     host_telemetry_repo_pending: >-
       {{ ansible_check_mode and (host_telemetry_key is changed or host_telemetry_source is changed) }}
+  when: (ansible_facts.system | default('Linux')) != 'Darwin'
 
 - name: Refresh the package index for the new repository
   ansible.builtin.apt:
     update_cache: true
   when:
+    - (ansible_facts.system | default('Linux')) != 'Darwin'
     - host_telemetry_key is changed or host_telemetry_source is changed
     - not ansible_check_mode
 
@@ -109,7 +133,9 @@
     state: present
     allow_downgrade: true
     policy_rc_d: 101
-  when: not host_telemetry_repo_pending
+  when:
+    - (ansible_facts.system | default('Linux')) != 'Darwin'
+    - not host_telemetry_repo_pending
   notify: Restart Alloy
 
 # The packaged alloy user reads the journal as systemd-journal and
@@ -119,11 +145,14 @@
     name: alloy
     groups: [systemd-journal, adm]
     append: true
-  when: not host_telemetry_repo_pending
+  when:
+    - (ansible_facts.system | default('Linux')) != 'Darwin'
+    - not host_telemetry_repo_pending
   notify: Restart Alloy
 
 - name: Configure the run log ACLs
   ansible.builtin.include_tasks: run-log-acl.yml
+  when: (ansible_facts.system | default('Linux')) != 'Darwin'
 
 # The package's default arguments leave usage reporting on. The queue's
 # otelcol.storage.file is public-preview, which Alloy refuses to load
@@ -133,7 +162,9 @@
     path: /etc/default/alloy
     regexp: "^CUSTOM_ARGS="
     line: CUSTOM_ARGS="--disable-reporting --stability.level=public-preview"
-  when: not host_telemetry_repo_pending
+  when:
+    - (ansible_facts.system | default('Linux')) != 'Darwin'
+    - not host_telemetry_repo_pending
   notify: Restart Alloy
 
 - name: Write Alloy's configuration
@@ -143,7 +174,9 @@
     owner: root
     group: alloy
     mode: "0640"
-  when: not host_telemetry_repo_pending
+  when:
+    - (ansible_facts.system | default('Linux')) != 'Darwin'
+    - not host_telemetry_repo_pending
   notify: Restart Alloy
 
 # Alloy 1.21.3 has no otelcol.receiver.hostmetrics, so host metrics run in
@@ -155,7 +188,9 @@
     owner: root
     group: alloy
     mode: "0640"
-  when: not host_telemetry_repo_pending
+  when:
+    - (ansible_facts.system | default('Linux')) != 'Darwin'
+    - not host_telemetry_repo_pending
   notify: Restart Alloy host metrics
 
 - name: Install the host metrics unit
@@ -165,7 +200,9 @@
     owner: root
     group: root
     mode: "0644"
-  when: not host_telemetry_repo_pending
+  when:
+    - (ansible_facts.system | default('Linux')) != 'Darwin'
+    - not host_telemetry_repo_pending
   notify:
     - Reload systemd
     - Restart Alloy host metrics
@@ -177,28 +214,34 @@
     path: /etc/systemd/system/alloy-hostmetrics.service
   register: host_telemetry_old_unit
   check_mode: false
+  when: (ansible_facts.system | default('Linux')) != 'Darwin'
 
 - name: Stop the hand-made host metrics unit
   ansible.builtin.systemd_service:
     name: alloy-hostmetrics
     state: stopped
     enabled: false
-  when: host_telemetry_run and host_telemetry_old_unit.stat.exists
+  when:
+    - (ansible_facts.system | default('Linux')) != 'Darwin'
+    - host_telemetry_run and host_telemetry_old_unit.stat.exists
 
 - name: Remove the hand-made host metrics unit
   ansible.builtin.file:
     path: /etc/systemd/system/alloy-hostmetrics.service
     state: absent
+  when: (ansible_facts.system | default('Linux')) != 'Darwin'
   notify: Reload systemd
 
 - name: Remove the hand-made host metrics configuration
   ansible.builtin.file:
     path: /etc/alloy/hostmetrics.yaml
     state: absent
+  when: (ansible_facts.system | default('Linux')) != 'Darwin'
 
 # systemd must know the new unit before it starts.
 - name: Apply the unit changes now
   ansible.builtin.meta: flush_handlers
+  when: (ansible_facts.system | default('Linux')) != 'Darwin'
 
 - name: Create journald's drop-in directory
   ansible.builtin.file:
@@ -207,6 +250,7 @@
     owner: root
     group: root
     mode: "0755"
+  when: (ansible_facts.system | default('Linux')) != 'Darwin'
 
 # Storage=persistent keeps the journal across reboots, which gives Alloy
 # a journal to catch up on after an outage.
@@ -221,6 +265,7 @@
     owner: root
     group: root
     mode: "0644"
+  when: (ansible_facts.system | default('Linux')) != 'Darwin'
   notify: Restart journald
 
 - name: Run Alloy
@@ -228,11 +273,253 @@
     name: alloy
     enabled: true
     state: started
-  when: host_telemetry_run and not host_telemetry_repo_pending
+  when:
+    - (ansible_facts.system | default('Linux')) != 'Darwin'
+    - host_telemetry_run and not host_telemetry_repo_pending
 
 - name: Run Alloy's host metrics
   ansible.builtin.systemd_service:
     name: alloy-otel-metrics
     enabled: true
     state: started
-  when: host_telemetry_run and not host_telemetry_repo_pending
+  when:
+    - (ansible_facts.system | default('Linux')) != 'Darwin'
+    - host_telemetry_run and not host_telemetry_repo_pending
+
+- name: Install and run Alloy on macOS
+  when: (ansible_facts.system | default('Linux')) == 'Darwin'
+  block:
+    - name: MacOS | Set Alloy release facts and DeviceFS exclusions
+      ansible.builtin.set_fact:
+        host_telemetry_macos_semver: "{{ host_telemetry_alloy_version.split('-')[0] }}"
+        host_telemetry_macos_arch: >-
+          {{ 'arm64' if (ansible_facts.architecture | default('')) in ['arm64', 'aarch64'] else 'amd64' }}
+        host_telemetry_macos_bin_name: >-
+          alloy-darwin-{{ 'arm64' if (ansible_facts.architecture | default('')) in ['arm64', 'aarch64'] else 'amd64' }}
+        host_telemetry_macos_cache: >-
+          /Library/Application Support/tbhbdev/alloy/{{ host_telemetry_alloy_version.split('-')[0] }}
+        host_telemetry_macos_sha256:
+          "1.21.3":
+            arm64: "867865fd6b4f36dd4c5c8b35e3cccb5432dba466d44ab9d8261ee3cc2587b0eb"
+            amd64: "8e6da948a9e7d6973fa751d8e5331f1fb0dad5eaf82b82bc9e40c5db02ccd81b"
+        host_telemetry_metrics_exclude_mount_points: >-
+          {{ (host_telemetry_metrics_exclude_mount_points + ['/CoreDevice/DeviceFS(/|$)']) | unique }}
+        host_telemetry_metrics_exclude_fs_types: >-
+          {{ (host_telemetry_metrics_exclude_fs_types + ['devfs', 'DeviceFS']) | unique }}
+
+    - name: MacOS | Check pinned Alloy release checksum
+      ansible.builtin.assert:
+        that:
+          - host_telemetry_macos_semver in host_telemetry_macos_sha256
+          - host_telemetry_macos_arch in host_telemetry_macos_sha256[host_telemetry_macos_semver]
+        fail_msg: >-
+          No macOS sha256 checksum is pinned for Alloy {{ host_telemetry_macos_semver }}
+          ({{ host_telemetry_macos_arch }})
+        quiet: true
+
+    - name: MacOS | Create Alloy directories
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: root
+        group: wheel
+        mode: "0755"
+      loop:
+        - /usr/local/bin
+        - /Library/Application Support/tbhbdev
+        - /Library/Application Support/tbhbdev/alloy
+        - "{{ host_telemetry_macos_cache }}"
+        - /etc/alloy
+        - /var/lib/alloy
+        - /var/log/alloy
+      register: host_telemetry_macos_dirs
+
+    - name: MacOS | Download the Alloy release archive
+      ansible.builtin.get_url:
+        url: >-
+          https://github.com/grafana/alloy/releases/download/v{{
+          host_telemetry_macos_semver }}/{{ host_telemetry_macos_bin_name }}.zip
+        dest: "{{ host_telemetry_macos_cache }}/{{ host_telemetry_macos_bin_name }}.zip"
+        checksum: >-
+          sha256:{{ host_telemetry_macos_sha256[host_telemetry_macos_semver][host_telemetry_macos_arch] }}
+        owner: root
+        group: wheel
+        mode: "0644"
+      register: host_telemetry_macos_archive
+      when: not (ansible_check_mode and host_telemetry_macos_dirs is changed)
+
+    - name: MacOS | Unpack the Alloy binary
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/unzip
+          - -o
+          - -j
+          - "{{ host_telemetry_macos_cache }}/{{ host_telemetry_macos_bin_name }}.zip"
+          - "{{ host_telemetry_macos_bin_name }}"
+          - -d
+          - "{{ host_telemetry_macos_cache }}"
+        creates: "{{ host_telemetry_macos_cache }}/{{ host_telemetry_macos_bin_name }}"
+      when:
+        - not (ansible_check_mode and host_telemetry_macos_dirs is changed)
+        - not (ansible_check_mode and host_telemetry_macos_archive is changed)
+
+    - name: MacOS | Install the Alloy binary
+      ansible.builtin.copy:
+        src: "{{ host_telemetry_macos_cache }}/{{ host_telemetry_macos_bin_name }}"
+        dest: /usr/local/bin/alloy
+        remote_src: true
+        owner: root
+        group: wheel
+        mode: "0755"
+      register: host_telemetry_macos_binary
+      when:
+        - not (ansible_check_mode and host_telemetry_macos_dirs is changed)
+        - not (ansible_check_mode and host_telemetry_macos_archive is changed)
+
+    - name: MacOS | Write Alloy's configuration
+      ansible.builtin.template:
+        src: config.alloy.j2
+        dest: /etc/alloy/config.alloy
+        owner: root
+        group: wheel
+        mode: "0640"
+      register: host_telemetry_macos_config
+
+    - name: MacOS | Write the host metrics configuration
+      ansible.builtin.template:
+        src: otel-metrics.yaml.j2
+        dest: /etc/alloy/otel-metrics.yaml
+        owner: root
+        group: wheel
+        mode: "0640"
+      register: host_telemetry_macos_metrics_config
+
+    - name: MacOS | Read LaunchDaemon states
+      ansible.builtin.command:
+        argv: [/bin/launchctl, print, "system/{{ item }}"]
+      loop:
+        - dev.tbhb.alloy
+        - dev.tbhb.alloy-otel-metrics
+      register: host_telemetry_macos_daemon_status
+      check_mode: false
+      changed_when: false
+      failed_when: false
+
+    - name: MacOS | Install the Alloy LaunchDaemons
+      ansible.builtin.copy:
+        dest: "/Library/LaunchDaemons/{{ item.label }}.plist"
+        owner: root
+        group: wheel
+        mode: "0644"
+        content: "{{ item.content }}"
+      loop:
+        - label: dev.tbhb.alloy
+          content: |
+            <?xml version="1.0" encoding="UTF-8"?>
+            <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+            <plist version="1.0">
+            <dict>
+                <key>Label</key>
+                <string>dev.tbhb.alloy</string>
+                <key>UserName</key>
+                <string>root</string>
+                <key>WorkingDirectory</key>
+                <string>/var/lib/alloy</string>
+                <key>ProgramArguments</key>
+                <array>
+                    <string>/usr/local/bin/alloy</string>
+                    <string>run</string>
+                    <string>/etc/alloy/config.alloy</string>
+                    <string>--storage.path=/var/lib/alloy/data</string>
+                    <string>--disable-reporting</string>
+                    <string>--stability.level=public-preview</string>
+                </array>
+                <key>RunAtLoad</key>
+                <true/>
+                <key>KeepAlive</key>
+                <true/>
+                <key>StandardOutPath</key>
+                <string>/var/log/alloy/alloy.log</string>
+                <key>StandardErrorPath</key>
+                <string>/var/log/alloy/alloy.log</string>
+            </dict>
+            </plist>
+        - label: dev.tbhb.alloy-otel-metrics
+          content: |
+            <?xml version="1.0" encoding="UTF-8"?>
+            <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+            <plist version="1.0">
+            <dict>
+                <key>Label</key>
+                <string>dev.tbhb.alloy-otel-metrics</string>
+                <key>UserName</key>
+                <string>root</string>
+                <key>WorkingDirectory</key>
+                <string>/var/lib/alloy</string>
+                <key>ProgramArguments</key>
+                <array>
+                    <string>/usr/local/bin/alloy</string>
+                    <string>otel</string>
+                    <string>--disable-reporting</string>
+                    <string>--config=file:/etc/alloy/otel-metrics.yaml</string>
+                </array>
+                <key>RunAtLoad</key>
+                <true/>
+                <key>KeepAlive</key>
+                <true/>
+                <key>StandardOutPath</key>
+                <string>/var/log/alloy/otel-metrics.log</string>
+                <key>StandardErrorPath</key>
+                <string>/var/log/alloy/otel-metrics.log</string>
+            </dict>
+            </plist>
+      loop_control:
+        label: "{{ item.label }}"
+      register: host_telemetry_macos_plists
+
+    - name: MacOS | Unload changed LaunchDaemons
+      ansible.builtin.command:
+        argv: [/bin/launchctl, bootout, "system/{{ item.0.item.label }}"]
+      loop: "{{ host_telemetry_macos_plists.results | zip(host_telemetry_macos_daemon_status.results) | list }}"
+      loop_control:
+        label: "{{ item.0.item.label }}"
+      changed_when: true
+      when:
+        - host_telemetry_run
+        - not ansible_check_mode
+        - item.0 is changed
+        - item.1.rc == 0
+
+    - name: MacOS | Load changed or unloaded LaunchDaemons
+      ansible.builtin.command:
+        argv: [/bin/launchctl, bootstrap, system, "/Library/LaunchDaemons/{{ item.0.item.label }}.plist"]
+      loop: "{{ host_telemetry_macos_plists.results | zip(host_telemetry_macos_daemon_status.results) | list }}"
+      loop_control:
+        label: "{{ item.0.item.label }}"
+      changed_when: true
+      when:
+        - host_telemetry_run
+        - not ansible_check_mode
+        - item.0 is changed or item.1.rc != 0
+
+    - name: MacOS | Restart LaunchDaemons on binary or configuration change
+      ansible.builtin.command:
+        argv: [/bin/launchctl, kickstart, -k, "system/{{ item.label }}"]
+      loop:
+        - label: dev.tbhb.alloy
+          plist: "{{ host_telemetry_macos_plists.results[0] }}"
+          status: "{{ host_telemetry_macos_daemon_status.results[0] }}"
+          config: "{{ host_telemetry_macos_config }}"
+        - label: dev.tbhb.alloy-otel-metrics
+          plist: "{{ host_telemetry_macos_plists.results[1] }}"
+          status: "{{ host_telemetry_macos_daemon_status.results[1] }}"
+          config: "{{ host_telemetry_macos_metrics_config }}"
+      loop_control:
+        label: "{{ item.label }}"
+      changed_when: true
+      when:
+        - host_telemetry_run
+        - not ansible_check_mode
+        - item.status.rc == 0
+        - item.plist is not changed
+        - host_telemetry_macos_binary is changed or item.config is changed
