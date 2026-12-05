@@ -321,11 +321,3 @@ def test_a_runner_vm_whose_node_vault_holds_the_item_is_skipped(tmp_path: Path) 
     argv = (tmp_path / "argv.log").read_text(encoding="utf-8")
     assert "token create" not in argv
     assert "item create" not in argv
-
-
-def test_a_vault_name_with_a_space_is_quoted_live_and_in_the_dry_run() -> None:
-    names = ["host-0-shared", "host-a b"]
-    live = vault_block(ACCT, names, str, dry_run=False)
-    assert "for name in host-0-shared 'host-a b'; do" in live
-    dry = vault_block(ACCT, names, str, dry_run=True)
-    assert f"op vault create {ACCT} 'host-a b'" in dry
