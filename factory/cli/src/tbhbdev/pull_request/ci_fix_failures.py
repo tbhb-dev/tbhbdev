@@ -1,6 +1,7 @@
 """Read failed CI jobs and logs for a fix brief."""
 
 import re
+from datetime import datetime
 from typing import Literal, NamedTuple, TypedDict
 
 KEEP = re.compile(
@@ -50,6 +51,15 @@ TRANSIENT_FAULT = re.compile(
 MAX_RERUNS = 2
 COLOR = re.compile(r"(\x1b|\^\[)\[[0-9;]*m")
 TIMESTAMP = re.compile(r"^\S*\d{4}-\d\d-\d\dT[\d:.]+Z ?")
+LOG_TIME = re.compile(r"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.\d+)?Z")
+JOB_LIMITS = (
+    (r"^select-targets$", 30),
+    (r"^bazel \(", 30),
+    ("branch coverage", 30),
+    ("gazelle", 15),
+    ("pr-size", 10),
+    ("conclusion", 5),
+)
 
 
 class CheckRun(TypedDict):
@@ -139,6 +149,54 @@ def transient_fault(log: str) -> str | None:
     return None
 
 
+def _format_duration(start: datetime | None, end: datetime | None) -> str:
+    if start is None or end is None:
+        return "unknown"
+    seconds = max(0, int((end - start).total_seconds()))
+    minutes, rem = divmod(seconds, 60)
+    if not minutes:
+        return f"{rem}s"
+    return f"{minutes}m {rem}s" if rem else f"{minutes}m"
+
+
+def _cancelled_summary(name: str, log: str) -> str:
+    steps: dict[str, tuple[list[str], datetime | None, datetime | None]] = {}
+    for raw_line in log.splitlines():
+        step, line = _step_and_line(raw_line)
+        if not step and not line:
+            continue
+        ts_match = LOG_TIME.search(raw_line)
+        ts = datetime.fromisoformat(f"{ts_match.group(1)}+00:00") if ts_match else None
+        key = step or "unknown"
+        lines, first_ts, last_ts = steps.get(key, ([], None, None))
+        if line:
+            lines.append(line[:260])
+        if first_ts is None:
+            first_ts = ts
+        if ts is not None:
+            last_ts = ts
+        steps[key] = (lines, first_ts, last_ts)
+
+    non_cleanup = [
+        s for s in steps if s != "Complete job" and not s.startswith("Post ")
+    ]
+    chosen = (
+        non_cleanup[-1] if non_cleanup else (list(steps)[-1] if steps else "unknown")
+    )
+    step_lines, first_ts, last_ts = steps.get(chosen, ([], None, None))
+    progress = step_lines[-10:]
+    duration = _format_duration(first_ts, last_ts)
+
+    minutes = next(
+        (limit for pattern, limit in JOB_LIMITS if re.search(pattern, name)), None
+    )
+    limit = f"{minutes}m" if minutes is not None else "unknown"
+    header = (
+        f"job cancelled by timeout (step {chosen}, duration {duration}, limit {limit})"
+    )
+    return "\n".join([header, *progress])
+
+
 def triage(
     check_runs: list[CheckRun], head: str, logs: dict[int, str], reruns: int
 ) -> Triage | None:
@@ -155,4 +213,6 @@ def triage(
     prefix = f"check run {run_id}, job {name}: "
     if (cause := transient_fault(log)) is not None:
         return Triage("rerun" if reruns < MAX_RERUNS else "escalate", prefix + cause)
+    if conclusion == "cancelled":
+        return Triage("fix", prefix + _cancelled_summary(name, log))
     return Triage("fix", prefix + ("\n".join(log_lines(log)) or conclusion))

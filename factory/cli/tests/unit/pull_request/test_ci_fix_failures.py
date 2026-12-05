@@ -201,3 +201,103 @@ def test_local_command_matches_ci_job_names() -> None:
         == commands["bazel (shard 1)"]
     )
     assert ci_fix_failures.local_command("actionlint") is None
+
+
+def test_triage_cancelled_job_reports_step_duration_limit_and_progress() -> None:
+    check_runs: list[ci_fix_failures.CheckRun] = [
+        {"id": 9, "name": "bazel (macos)", "conclusion": "cancelled", "head_sha": NEW},
+    ]
+    lines = [
+        "bazel (macos)\tCheckout\t2026-11-28T07:00:00Z Checking out HEAD",
+        "bazel (macos)\tTest\t2026-11-28T07:01:00.0000000Z [1/12] Compiling a",
+        *[
+            (
+                f"bazel (macos)\tTest\t2026-11-28T07:{minute:02d}:00.0000000Z "
+                f"[{index}/12] Compiling step {index}"
+            )
+            for index, minute in enumerate(range(3, 28, 3), start=2)
+        ],
+        "bazel (macos)\tTest\t2026-11-28T07:29:00.0000000Z [11/12] Compiling k",
+        "bazel (macos)\tTest\t2026-11-28T07:30:15.0000000Z [12/12] Linking target",
+        "bazel (macos)\tComplete job\t2026-11-28T07:30:16.0000000Z Cleaning up",
+    ]
+    log = "\n".join(lines)
+
+    triage = ci_fix_failures.triage(check_runs, NEW, {9: log}, 0)
+
+    assert triage == ci_fix_failures.Triage(
+        "fix",
+        "\n".join(
+            [
+                (
+                    "check run 9, job bazel (macos): job cancelled by timeout "
+                    "(step Test, duration 29m 15s, limit 30m)"
+                ),
+                *[f"[{index}/12] Compiling step {index}" for index in range(3, 11)],
+                "[11/12] Compiling k",
+                "[12/12] Linking target",
+            ]
+        ),
+    )
+
+
+def test_triage_cancelled_job_handles_empty_log_and_unknown_limit() -> None:
+    check_runs: list[ci_fix_failures.CheckRun] = [
+        {"id": 9, "name": "custom-job", "conclusion": "cancelled", "head_sha": NEW},
+    ]
+
+    triage = ci_fix_failures.triage(check_runs, NEW, {9: ""}, 0)
+
+    assert triage == ci_fix_failures.Triage(
+        "fix",
+        (
+            "check run 9, job custom-job: job cancelled by timeout "
+            "(step unknown, duration unknown, limit unknown)"
+        ),
+    )
+
+
+def test_triage_cancelled_job_handles_cleanup_only_and_short_durations() -> None:
+    cleanup_log = "\ngazelle\tPost Checkout\t\ngazelle\tComplete job\tCleaning up"
+    short_log = (
+        "gazelle\tRun\t2026-11-28T07:00:00Z start\n"
+        "gazelle\tRun\t2026-11-28T07:00:45Z end"
+    )
+    exact_min_log = (
+        "gazelle\tRun\t2026-11-28T07:00:00Z start\n"
+        "gazelle\tRun\t2026-11-28T07:05:00Z end"
+    )
+    runs: list[ci_fix_failures.CheckRun] = [
+        {"id": 9, "name": "gazelle", "conclusion": "cancelled", "head_sha": NEW},
+    ]
+
+    assert ci_fix_failures.triage(
+        runs, NEW, {9: cleanup_log}, 0
+    ) == ci_fix_failures.Triage(
+        "fix",
+        (
+            "check run 9, job gazelle: job cancelled by timeout "
+            "(step Complete job, duration unknown, limit 15m)\n"
+            "Cleaning up"
+        ),
+    )
+    assert ci_fix_failures.triage(
+        runs, NEW, {9: short_log}, 0
+    ) == ci_fix_failures.Triage(
+        "fix",
+        (
+            "check run 9, job gazelle: job cancelled by timeout "
+            "(step Run, duration 45s, limit 15m)\n"
+            "start\nend"
+        ),
+    )
+    assert ci_fix_failures.triage(
+        runs, NEW, {9: exact_min_log}, 0
+    ) == ci_fix_failures.Triage(
+        "fix",
+        (
+            "check run 9, job gazelle: job cancelled by timeout "
+            "(step Run, duration 5m, limit 15m)\n"
+            "start\nend"
+        ),
+    )
