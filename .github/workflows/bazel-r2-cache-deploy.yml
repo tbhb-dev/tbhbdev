@@ -1,0 +1,106 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+name: bazel-r2-cache-deploy
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - factory/bazel-r2-cache/**
+      - lib/rules/cloudflare/**
+      - .github/workflows/bazel-r2-cache-deploy.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Serialize the staging and production pair across revisions.
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  staging:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    environment: bazel-r2-cache-staging
+    env:
+      DEPLOY_ENV: stg
+    outputs:
+      result: ${{ steps.deploy.outputs.result }}
+    steps: &deploy_steps
+      - name: Checkout
+        if: vars.BOOTSTRAPPED == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Bazel
+        if: vars.BOOTSTRAPPED == 'true'
+        uses: ./.github/actions/setup-bazel-ci
+        with:
+          targets: ""
+
+      - name: Configure the deployment target
+        if: vars.BOOTSTRAPPED == 'true'
+        shell: bash
+        working-directory: factory/bazel-r2-cache
+        env:
+          WORKER_URL: ${{ vars.WORKER_URL }}
+        # Build the deployment launcher in the Worker package so it can reuse
+        # the package's config, source list and version-aware health check.
+        run: |
+          : "${WORKER_URL:?Set WORKER_URL in the deployment environment}"
+          worker_url=$(jq -n --arg url "$WORKER_URL" '$url')
+          {
+            printf '%s\n\n' 'load("@tbhb_rules_cloudflare//:defs.bzl", "worker_deploy")'
+            cat BUILD.bazel
+            cat <<EOF
+
+          worker_deploy(
+              name = "deploy",
+              srcs = WORKER,
+              env = "$DEPLOY_ENV",
+              url = $worker_url,
+              secrets = {
+                  "E2E_TOKEN": "E2E_TOKEN",
+                  "HOST_TOKENS": "HOST_TOKENS",
+                  "MAIN_TOKEN": "MAIN_TOKEN",
+                  "PR_TOKEN": "PR_TOKEN",
+                  "READ_TOKENS": "READ_TOKENS",
+              },
+              optional_secrets = {"REPO_MAIN_TOKENS": "REPO_MAIN_TOKENS"},
+              pass_env = ["E2E_TOKEN"],
+              pre_deploy = ["//factory/bazel-r2-cache/e2e:check"],
+              post_deploy = ["//factory/bazel-r2-cache/e2e:check"],
+          )
+          EOF
+          } >"$RUNNER_TEMP/cache-worker.BUILD.bazel"
+          mv "$RUNNER_TEMP/cache-worker.BUILD.bazel" BUILD.bazel
+
+      - name: Deploy and test
+        id: deploy
+        if: vars.BOOTSTRAPPED == 'true'
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          E2E_TOKEN: ${{ secrets.E2E_TOKEN }}
+          HOST_TOKENS: ${{ secrets.HOST_TOKENS }}
+          MAIN_TOKEN: ${{ secrets.MAIN_TOKEN }}
+          PR_TOKEN: ${{ secrets.PR_TOKEN }}
+          READ_TOKENS: ${{ secrets.READ_TOKENS }}
+          REPO_MAIN_TOKENS: ${{ secrets.REPO_MAIN_TOKENS }}
+        run: bazelisk run --config=ci //factory/bazel-r2-cache:deploy
+
+  production:
+    needs: staging
+    if: needs.staging.outputs.result == 'success'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    environment: bazel-r2-cache-production
+    env:
+      DEPLOY_ENV: prd
+    steps: *deploy_steps

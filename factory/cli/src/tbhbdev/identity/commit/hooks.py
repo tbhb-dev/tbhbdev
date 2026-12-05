@@ -3,6 +3,7 @@
 
 """Stamp and validate commit messages from the Git hooks."""
 
+import subprocess  # nosec B404
 import sys
 from pathlib import Path
 lazy from collections.abc import Mapping
@@ -140,8 +141,9 @@ def ident_problems(text: str, env: Mapping[str, str]) -> list[str]:
 
 
 def cmd_check(msgfile: str, env: Mapping[str, str]) -> int:
-    """commit-msg: validate the LLM trailers and an agent commit's identity."""
-    text = Path(msgfile).read_text()
+    """commit-msg: validate attribution, agent identity and run subjects."""
+    path = Path(msgfile)
+    text = path.read_text()
     errs = check_message(text) + ident_problems(text, env)
     for err in errs:
         print(err if err == SESSION_ERROR else f"{PROG}: {err}", file=sys.stderr)
@@ -149,6 +151,20 @@ def cmd_check(msgfile: str, env: Mapping[str, str]) -> int:
         k == KEY_GEN and not trailer_start(v) for k, v in llm_trailers(text)
     ):
         print(f"{PROG}: warning: {START_WARNING}", file=sys.stderr)
+    # Git runs commit-msg from the worktree root. The monorepo ships the checker.
+    checker = Path("lib/rules/lint/private/commit_messages/check_subject.py")
+    if env.get(RUN_HOOK_ENV) == "1" and checker.is_file():
+        merge_status, _ = git_repo.git("rev-parse", "--verify", "--quiet", "MERGE_HEAD")
+        if merge_status != 0:
+            result = subprocess.run(  # nosec B603
+                [sys.executable, "-I", str(checker), str(path.resolve())],
+                stdout=subprocess.PIPE,
+                text=True,
+                check=False,
+            )
+            print(result.stdout, end="", file=sys.stderr)
+            if result.returncode != 0:
+                return 1
     return 1 if errs else 0
 
 
