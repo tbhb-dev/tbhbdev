@@ -251,7 +251,7 @@ def test_triage_cancelled_job_handles_empty_log_and_unknown_limit() -> None:
     assert triage == ci_fix_failures.Triage(
         "fix",
         (
-            "check run 9, job custom-job: job cancelled by timeout "
+            "check run 9, job custom-job: job cancelled "
             "(step unknown, duration unknown, limit unknown)"
         ),
     )
@@ -261,11 +261,11 @@ def test_triage_cancelled_job_handles_cleanup_only_and_short_durations() -> None
     cleanup_log = "\ngazelle\tPost Checkout\t\ngazelle\tComplete job\tCleaning up"
     short_log = (
         "gazelle\tRun\t2026-11-28T07:00:00Z start\n"
-        "gazelle\tRun\t2026-11-28T07:00:45Z end"
+        "gazelle\tRun\t2026-11-28T07:00:45Z TLS handshake timeout"
     )
-    exact_min_log = (
-        "gazelle\tRun\t2026-11-28T07:00:00Z start\n"
-        "gazelle\tRun\t2026-11-28T07:05:00Z end"
+    under_threshold_log = (
+        "gazelle\tRun\t2026-11-28T07:00:00.5000000Z start\n"
+        "gazelle\tRun\t2026-11-28T07:13:00.0000000Z end"
     )
     runs: list[ci_fix_failures.CheckRun] = [
         {"id": 9, "name": "gazelle", "conclusion": "cancelled", "head_sha": NEW},
@@ -276,7 +276,7 @@ def test_triage_cancelled_job_handles_cleanup_only_and_short_durations() -> None
     ) == ci_fix_failures.Triage(
         "fix",
         (
-            "check run 9, job gazelle: job cancelled by timeout "
+            "check run 9, job gazelle: job cancelled "
             "(step Complete job, duration unknown, limit 15m)\n"
             "Cleaning up"
         ),
@@ -286,18 +286,65 @@ def test_triage_cancelled_job_handles_cleanup_only_and_short_durations() -> None
     ) == ci_fix_failures.Triage(
         "fix",
         (
-            "check run 9, job gazelle: job cancelled by timeout "
+            "check run 9, job gazelle: job cancelled "
             "(step Run, duration 45s, limit 15m)\n"
-            "start\nend"
+            "start\nTLS handshake timeout"
         ),
     )
     assert ci_fix_failures.triage(
-        runs, NEW, {9: exact_min_log}, 0
+        runs, NEW, {9: under_threshold_log}, 0
     ) == ci_fix_failures.Triage(
         "fix",
         (
-            "check run 9, job gazelle: job cancelled by timeout "
-            "(step Run, duration 5m, limit 15m)\n"
+            "check run 9, job gazelle: job cancelled "
+            "(step Run, duration 12m 59s, limit 15m)\n"
             "start\nend"
         ),
     )
+
+
+def test_triage_uses_affected_targets_limit_and_full_job_duration() -> None:
+    runs: list[ci_fix_failures.CheckRun] = [
+        {
+            "id": 9,
+            "name": "affected-targets",
+            "conclusion": "cancelled",
+            "head_sha": NEW,
+        },
+    ]
+    log = (
+        "affected-targets\tCheckout\t2026-11-28T07:00:20Z Checking out HEAD\n"
+        "affected-targets\tCheckout\t2026-11-28T07:00:00Z Starting checkout\n"
+        "affected-targets\tSelect targets\t2026-11-28T07:26:00Z start\n"
+        "affected-targets\tSelect targets\t2026-11-28T07:27:00Z end\n"
+        "affected-targets\tComplete job\t2026-11-28T07:28:00Z Cleaning up\n"
+        "affected-targets\tComplete job\t2026-11-28T07:27:59Z Finishing"
+    )
+
+    assert ci_fix_failures.triage(runs, NEW, {9: log}, 0) == ci_fix_failures.Triage(
+        "fix",
+        (
+            "check run 9, job affected-targets: job cancelled by timeout "
+            "(step Select targets, duration 1m, limit 30m)\nstart\nend"
+        ),
+    )
+
+
+def test_triage_cancelled_job_reports_explicit_timeout_with_unknown_limit() -> None:
+    runs: list[ci_fix_failures.CheckRun] = [
+        {"id": 9, "name": "custom-job", "conclusion": "cancelled", "head_sha": NEW},
+    ]
+
+    for message in (
+        "The action has timed out.",
+        "The operation was canceled because it exceeded the time limit.",
+    ):
+        log = f"custom-job\tComplete job\t##[error]{message}"
+        assert ci_fix_failures.triage(runs, NEW, {9: log}, 0) == ci_fix_failures.Triage(
+            "fix",
+            (
+                "check run 9, job custom-job: job cancelled by timeout "
+                "(step Complete job, duration unknown, limit unknown)\n"
+                f"##[error]{message}"
+            ),
+        )

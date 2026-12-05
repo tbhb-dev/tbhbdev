@@ -51,9 +51,18 @@ TRANSIENT_FAULT = re.compile(
 MAX_RERUNS = 2
 COLOR = re.compile(r"(\x1b|\^\[)\[[0-9;]*m")
 TIMESTAMP = re.compile(r"^\S*\d{4}-\d\d-\d\dT[\d:.]+Z ?")
-LOG_TIME = re.compile(r"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.\d+)?Z")
+LOG_TIME = re.compile(
+    r"^(?:[^\t]*\t[^\t]*\t)?\S*?(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z)"
+)
+TIMEOUT_EVIDENCE = re.compile(
+    r"\b(?:job|step|action|operation|workflow) (?:has )?timed out\b|"
+    r"\bcancell?ed (?:by|due to|because of) (?:a |the )?timeout\b|"
+    r"\b(?:exceeded|exceeding) (?:the |its )?(?:(?:maximum|configured) )?"
+    r"(?:execution time|time limit|timeout(?:-minutes)?)\b",
+    re.IGNORECASE,
+)
 JOB_LIMITS = (
-    (r"^select-targets$", 30),
+    (r"^affected-targets$", 30),
     (r"^bazel \(", 30),
     ("branch coverage", 30),
     ("gazelle", 15),
@@ -160,8 +169,8 @@ def _format_duration(start: datetime | None, end: datetime | None) -> str:
 
 
 def _log_timestamp(raw_line: str) -> datetime | None:
-    match = LOG_TIME.search(raw_line)
-    return datetime.fromisoformat(f"{match.group(1)}+00:00") if match else None
+    match = LOG_TIME.match(raw_line)
+    return datetime.fromisoformat(match[1]) if match else None
 
 
 def _collect_steps(
@@ -196,6 +205,19 @@ def _active_step(
     return list(steps)[-1] if steps else "unknown"
 
 
+def _has_timeout_evidence(log: str, minutes: int | None) -> bool:
+    lines = log.splitlines()
+    if any(TIMEOUT_EVIDENCE.search(_step_and_line(line)[1]) for line in lines):
+        return True
+    if minutes is None:
+        return False
+    timestamps = [ts for line in lines if (ts := _log_timestamp(line)) is not None]
+    return (
+        bool(timestamps)
+        and (max(timestamps) - min(timestamps)).total_seconds() >= (minutes - 2) * 60
+    )
+
+
 def _cancelled_summary(name: str, log: str) -> str:
     steps = _collect_steps(log)
     chosen = _active_step(steps)
@@ -205,9 +227,8 @@ def _cancelled_summary(name: str, log: str) -> str:
         (limit for pattern, limit in JOB_LIMITS if re.search(pattern, name)), None
     )
     limit = f"{minutes}m" if minutes is not None else "unknown"
-    header = (
-        f"job cancelled by timeout (step {chosen}, duration {duration}, limit {limit})"
-    )
+    cause = " by timeout" if _has_timeout_evidence(log, minutes) else ""
+    header = f"job cancelled{cause} (step {chosen}, duration {duration}, limit {limit})"
     return "\n".join([header, *step_lines[-10:]])
 
 
