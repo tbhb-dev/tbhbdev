@@ -450,6 +450,39 @@ def test_a_no_expect_commit_run_with_an_unpushed_commit_ends_nonzero(
     assert "push failed" in run.files.path("log").read_text()
 
 
+@pytest.mark.parametrize(
+    "case",
+    [
+        ("ci_fix", "out.final", "Runner mirror is unreachable; stopping.\n", 0),
+        ("ci_fix", "out", "Runner mirror is unreachable; stopping.\n", 0),
+        ("ci_fix", "out.final", "   \n", 6),
+        ("ci_fix", None, None, 6),
+        (None, "out.final", "Stopped without committing.\n", 6),
+    ],
+    ids=[
+        "ci_fix-out.final",
+        "ci_fix-out",
+        "ci_fix-blank",
+        "ci_fix-no-output",
+        "build-with-output",
+    ],
+)
+def test_require_commit_allows_no_change_ci_fix_with_stated_reason(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    case: tuple[str | None, str | None, str | None, int],
+) -> None:
+    role, suffix, content, expected = case
+    run = make_run(tmp_path, role=role, expect_commit=True)
+    if suffix is not None and content is not None:
+        run.files.write(suffix, content)
+    monkeypatch.setattr(
+        host_publication, "origin_contains", Mock(side_effect=AssertionError)
+    )
+    assert host_publication.require_commit(run, preparation(run), 0) == expected
+    assert not run.files.path("head").exists()
+
+
 @pytest.mark.parametrize("landed", [True, False])
 def test_require_commit_checks_the_commit_the_run_pushed(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, landed: bool

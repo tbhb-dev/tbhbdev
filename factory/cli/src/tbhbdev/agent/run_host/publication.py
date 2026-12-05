@@ -160,12 +160,25 @@ def verify_build_commit(run: Run, prepared: Prepared, recorded: str) -> bool | N
     return published
 
 
+def _has_stated_reason(run: Run) -> bool:
+    for suffix in ("out.final", "out"):
+        path = run.files.path(suffix)
+        if path.is_file() and path.read_text(errors="replace").strip():
+            return True
+    return False
+
+
 def require_commit(run: Run, prepared: Prepared, rc: int) -> int:
     head = run.files.path("head")
     # A recorded commit needs its push and pull request even without --expect-commit.
     if rc or not (run.request.expect_commit or head.exists()):
         return rc
     if not head.exists():
+        if run.request.role == "ci_fix" and _has_stated_reason(run):
+            run.files.write(
+                "log", "no new commit: fix run ended with a stated reason\n"
+            )
+            return 0
         run.files.write(
             "log", "no new commit: the build required one (--expect-commit)\n"
         )
