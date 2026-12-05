@@ -188,26 +188,29 @@ def run_outcome(run: Run, rc: int) -> dict[str, object]:
     with suppress(OSError):
         lines = run.files.path(build_events.COUNTS_SUFFIX).read_text().splitlines()
         bazel = dict(build_events.add_counts(lines))
-    end_reason = _RC_REASONS.get(rc)
-    if end_reason is None:
-        if any(_QUOTA_ERROR.search(line) for line in tail):
-            end_reason = "quota"
-        elif notice is not None:
-            end_reason = f"limit: {notice['limit']}"
-        else:
-            end_reason = tail[-1] if tail else f"exit {rc}"
     outcome: dict[str, object] = {
         "usage": usage,
         "bazel": bazel,
         "phase_seconds": phases,
         "published": published,
-        "end_reason": end_reason,
+        "end_reason": _end_reason(rc, tail, notice),
     }
     if notice is not None:
         outcome["ended_for"] = dict(notice)
     if tail:
         outcome["error_tail"] = tail
     return outcome
+
+
+def _end_reason(rc: int, tail: list[str], notice: dict[str, str | None] | None) -> str:
+    """The short reason a run stopped: exit class, quota, limit or last log line."""
+    if rc in _RC_REASONS:
+        return _RC_REASONS[rc]
+    if any(_QUOTA_ERROR.search(line) for line in tail):
+        return "quota"
+    if notice is not None:
+        return f"limit: {notice['limit']}"
+    return tail[-1] if tail else f"exit {rc}"
 
 
 def _read_tail(path: Path, limit: int) -> str:
