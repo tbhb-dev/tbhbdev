@@ -114,7 +114,10 @@ func startMCPGateway(
 				}
 
 				if missing != "" {
-					notify(gatewayNotConfigured(missing).channelEvent())
+					notify(channelNotice{
+						Level: channelWarning,
+						Text:  "Gateway is not configured. " + missing,
+					}.channelEvent())
 
 					return
 				}

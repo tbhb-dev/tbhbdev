@@ -161,10 +161,6 @@ func gatewayConnectionLost(at time.Time) channelNotice {
 	}
 }
 
-func gatewayNotConfigured(reason string) channelNotice {
-	return channelNotice{Level: channelWarning, Text: "Gateway is not configured. " + reason}
-}
-
 func gatewayRestored(count int) channelNotice {
 	return channelNotice{
 		Level: "info", Text: fmt.Sprintf("Restored %d subscriptions after a restart.", count),
