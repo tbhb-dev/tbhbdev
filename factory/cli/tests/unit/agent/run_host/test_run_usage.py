@@ -137,3 +137,22 @@ def test_limit_notice_reads_kind_and_reset_text(
 )
 def test_non_notice_output_gives_no_limit_notice(text: str) -> None:
     assert run_usage.limit_notice(text) is None
+
+
+AGY_QUOTA_LOG = (
+    "error: Individual quota reached, Resets in 15m\n"
+    'AGY_ERROR RESOURCE_EXHAUSTED (code 429) {"retryable":true}\n'
+    "harness exited 3\n"
+    "fault publication: nothing to publish\n"
+)
+
+
+def test_limit_notice_reads_reset_from_agy_quota_log() -> None:
+    assert run_usage.limit_notice(AGY_QUOTA_LOG) == {
+        "limit": "individual",
+        "resets": "in 15m",
+    }
+    assert run_usage.limit_notice("error: Individual quota reached\n") == {
+        "limit": "individual",
+        "resets": None,
+    }
