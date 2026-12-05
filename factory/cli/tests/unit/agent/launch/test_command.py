@@ -16,7 +16,7 @@ from tbhbdev import secrets, telemetry, userconfig
 from tbhbdev.agent import cli_bundle, transport
 from tbhbdev.agent import settings as agent_settings
 from tbhbdev.agent.decisions import limits
-from tbhbdev.agent.driver import metadata, startup, version_heal
+from tbhbdev.agent.driver import launch, metadata, startup, version_heal
 from tbhbdev.agent.launch import command, ship
 from tbhbdev.agent.launch.decisions import bootstrap
 from tbhbdev.agent.model import Invalid
@@ -282,7 +282,7 @@ def test_scratch_launch_ships_a_request_without_a_repo_or_commit(
     monkeypatch.setattr(ship, "send", capture)
     monkeypatch.setattr(transport, "call", noop)
     monkeypatch.setattr(startup, "poll_launch", zero)
-    monkeypatch.setattr(version_heal, "listing", forbid)
+    monkeypatch.setattr(launch, "listing", forbid)
     assert command.main(scratch_argv(brief), PROG) == 0
     sent = json.loads(shipped[0].request)
     assert (sent["profile"], sent["repo"], sent["commit"]) == ("scratch", "", None)
@@ -386,7 +386,7 @@ def test_review_ref_resolves_to_one_commit_on_the_host(
         lookups.append((repository, ref))
         return listed
 
-    monkeypatch.setattr(version_heal, "listing", listing)
+    monkeypatch.setattr(launch, "listing", listing)
     monkeypatch.setattr(ship, "send", capture)
     monkeypatch.setattr(transport, "call", noop)
     monkeypatch.setattr(startup, "poll_launch", zero)
@@ -403,7 +403,7 @@ def test_review_ref_that_names_two_commits_refuses_before_saving_or_shipping(
     def listing(_repository: str, _ref: str) -> str:
         return listed
 
-    monkeypatch.setattr(version_heal, "listing", listing)
+    monkeypatch.setattr(launch, "listing", listing)
     monkeypatch.setattr(ship, "send", forbid)
     monkeypatch.setattr(transport, "call", forbid)
     argv = launch_argv(brief, "--ref", "topic", profile="review")
