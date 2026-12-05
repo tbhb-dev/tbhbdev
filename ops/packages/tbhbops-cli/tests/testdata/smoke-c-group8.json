@@ -856,7 +856,7 @@
     ],
     "/output/again/release/compose.tools.yaml": [
       384,
-      "f0a8b8ec0caeebf9fb11d964fdf3a87b7d6f18538c9ad5ca34473a29db69d9a0"
+      "d67951e342438d477281b5c0a5ba955f4ff2de00158d586b28fa268aa6b1c5bd"
     ],
     "/output/again/release/dummy-s3.env": [
       384,
@@ -872,7 +872,7 @@
     ],
     "/output/again/release/MANIFEST.sha256": [
       384,
-      "9ba9650a963de80871216b32171e9c4c3eec3eb02ff67f63b3235e36a42ae9f2"
+      "25c0de23edac9fe66b13562eec78becb8fd195583a719d0fe937a379d696e362"
     ],
     "/output/up.log": [
       384,
@@ -880,7 +880,7 @@
     ],
     "/output/src/compose.tools.yaml": [
       384,
-      "f0a8b8ec0caeebf9fb11d964fdf3a87b7d6f18538c9ad5ca34473a29db69d9a0"
+      "d67951e342438d477281b5c0a5ba955f4ff2de00158d586b28fa268aa6b1c5bd"
     ],
     "/output/src/compose.yaml": [
       384,
@@ -1012,7 +1012,7 @@
     ],
     "/output/release/compose.tools.yaml": [
       384,
-      "f0a8b8ec0caeebf9fb11d964fdf3a87b7d6f18538c9ad5ca34473a29db69d9a0"
+      "d67951e342438d477281b5c0a5ba955f4ff2de00158d586b28fa268aa6b1c5bd"
     ],
     "/output/release/dummy-s3.env": [
       384,
@@ -1028,7 +1028,7 @@
     ],
     "/output/release/MANIFEST.sha256": [
       384,
-      "1acfbf2a2d721398a273ace7b34651a29adc2aba193d404f1b7915e9daf37bf1"
+      "2787de4be6d8aff439c724853634555ea0a55f75d8c8ab65d2ec58c44b7e0aff"
     ]
   },
   "files": {
