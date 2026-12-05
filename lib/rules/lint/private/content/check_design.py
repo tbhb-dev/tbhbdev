@@ -53,18 +53,16 @@ LINK_END = re.compile(r"\s*(?:\"[^\"]*\"\s*|'[^']*'\s*|\([^)]*\)\s*)?\)")
 
 
 def bare_destination_end(text: str, start: int) -> int:
-    end = start
     depth = 0
-    while end < len(text):
+    for end in range(start, len(text)):
         char = text[end]
         if char.isspace() or (char == ")" and depth == 0):
-            break
+            return end
         if char == "(":
             depth += 1
         elif char == ")":
             depth -= 1
-        end += 1
-    return end
+    return len(text)
 
 
 def inline_destination(text: str, start: int) -> tuple[str, int] | None:
