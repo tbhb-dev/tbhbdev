@@ -23,6 +23,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/guard:git_hooks",
         "//factory/cli/src/tbhbdev/guard:payload",
         "//factory/cli/src/tbhbdev/repo:location",
+        "//factory/cli/src/tbhbdev/run_telemetry:refusals",
     ],
 )
 
