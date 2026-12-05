@@ -18,7 +18,7 @@ from tbhbdev.agent import cli_bundle, transport
 from tbhbdev.agent import settings as agent_settings
 from tbhbdev.agent.decisions import limits
 from tbhbdev.agent.driver import launch, metadata, startup, version_heal
-from tbhbdev.agent.launch import command, ship
+from tbhbdev.agent.launch import command, ship, usage
 from tbhbdev.agent.launch.decisions import bootstrap
 from tbhbdev.agent.model import Invalid
 
@@ -706,9 +706,9 @@ def _agy_argv(brief: Path) -> list[str]:
 
 
 def _stub_agy_usage(
-    *windows: command.plan.AgyWindow,
-) -> Callable[[str], tuple[command.plan.AgyWindow, ...]]:
-    def read(_account: str) -> tuple[command.plan.AgyWindow, ...]:
+    *windows: usage.AgyWindow,
+) -> Callable[[str], tuple[usage.AgyWindow, ...]]:
+    def read(_account: str) -> tuple[usage.AgyWindow, ...]:
         return windows
 
     return read
@@ -720,14 +720,14 @@ def test_agy_launch_refuses_when_gemini_window_reaches_limit(
     now = time.time()
     reset = now + 1800
     expected_reset = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(reset))
-    window = command.plan.AgyWindow(
+    window = usage.AgyWindow(
         window="5h",
         bucket="gemini",
         utilization=0.97,
         reset_time=reset,
         sample_time=now,
     )
-    monkeypatch.setattr(command.plan, "read_agy_usage", _stub_agy_usage(window))
+    monkeypatch.setattr(usage, "read_agy_usage", _stub_agy_usage(window))
     monkeypatch.setattr(ship, "send", forbid)
     monkeypatch.setattr(transport, "call", forbid)
 
@@ -754,7 +754,7 @@ def test_agy_launch_allows_below_limit_stale_past_reset_and_3p(
 ) -> None:
     bucket, utilization, reset_offset, age, freshness = case
     now = time.time()
-    window = command.plan.AgyWindow(
+    window = usage.AgyWindow(
         window="5h",
         bucket=bucket,
         utilization=utilization,
@@ -762,7 +762,7 @@ def test_agy_launch_allows_below_limit_stale_past_reset_and_3p(
         sample_time=now - age,
         freshness=freshness,
     )
-    monkeypatch.setattr(command.plan, "read_agy_usage", _stub_agy_usage(window))
+    monkeypatch.setattr(usage, "read_agy_usage", _stub_agy_usage(window))
     monkeypatch.setattr(ship, "send", noop)
     monkeypatch.setattr(transport, "call", noop)
     monkeypatch.setattr(startup, "poll_launch", zero)
@@ -773,9 +773,7 @@ def test_agy_launch_allows_below_limit_stale_past_reset_and_3p(
 def test_agy_launch_allows_and_warns_when_usage_source_is_unreadable(
     brief: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(
-        command.plan, "read_agy_usage", raising(OSError("connection refused"))
-    )
+    monkeypatch.setattr(usage, "read_agy_usage", raising(OSError("connection refused")))
     monkeypatch.setattr(ship, "send", noop)
     monkeypatch.setattr(transport, "call", noop)
     monkeypatch.setattr(startup, "poll_launch", zero)
