@@ -7,6 +7,7 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, override
+from unittest.mock import Mock
 
 import pytest
 from tbhbops_cli import cli
@@ -457,6 +458,18 @@ def test_bad_state(system: cli.System) -> None:
     system = replace(system, filesystem=Files(text="sensitive"))
     assert command.receipt(system, None, URL, recheck=STATE) == (
         ["FAIL receipt: ValueError"],
+        False,
+    )
+
+
+def test_safe_recheck_with_unreadable_state(
+    system: cli.System, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        system.filesystem, "read_text", Mock(side_effect=OSError("sensitive"))
+    )
+    assert command.receipt(system, None, URL, recheck=STATE, safe_failures=True) == (
+        ["FAIL receipt: operation-unavailable"],
         False,
     )
 
