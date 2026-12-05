@@ -17,7 +17,6 @@ from tbhbdev.agent.driver import (
     metadata,
     reviews,
     startup,
-    version_heal,
 )
 from tbhbdev.agent.driver import inputs as brief_inputs
 from tbhbdev.agent.driver import launch as driver_launch
@@ -102,7 +101,7 @@ def _execute(args: argparse.Namespace) -> int:
     if review:
         # The run host's account can't read a private repository; this one can.
         listed = plan.COMMIT.fullmatch(args.ref) is None
-        refs = version_heal.listing(run.request.repo, args.ref) if listed else ""
+        refs = driver_launch.listing(run.request.repo, args.ref) if listed else ""
         run.request = replace(run.request, commit=plan.resolve_ref(args.ref, refs))
     prompt_text = brief_inputs.checked_prompt(args)
     schema_text = brief_inputs.checked_schema(args)
