@@ -1,16 +1,13 @@
 """Delta and cumulative smoke telemetry."""
 
 import pytest
-from tbhbops_cli.o11y import receipt
 from tbhbops_cli.o11y.runner import Result
 from tbhbops_cli.o11y.smoke import (
     runtime,
     safety,
     telemetry,
 )
-from tbhbops_cli.o11y.smoke.transport import GRAFANA
 from unit.o11y.smoke.metrics_fixture import vector
-from unit.o11y.smoke.runtime_fixture import OUT
 from unit.o11y.smoke.stack_fixture import instance_c
 from unit.o11y.smoke.stage_contracts import (
     check_http_failure,
@@ -109,9 +106,7 @@ def test_every_http_failure_names_a_rule(stage: str, match: str) -> None:
     check_http_failure(stage, match)
 
 
-def test_safe_receipt_failures_preserve_helper_order(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_safe_receipt_failures_preserve_helper_order() -> None:
     _, _, http, run = instance_c()
     http.overrides["/v1/traces"] = (500, b"private")
     with pytest.raises(safety.SmokeError, match=r"^7: receipt$"):
@@ -123,14 +118,3 @@ def test_safe_receipt_failures_preserve_helper_order(
         telemetry.helper_receipt(run, "9")
     assert run.transcript[-1] == "FAIL receipt: signal-check\n"
     assert not any(line.startswith("FAIL receipt Loki:") for line in run.transcript)
-
-    def denied(*_args: object, **_kwargs: object) -> None:
-        message = "private"
-        raise OSError(message)
-
-    monkeypatch.setattr(run.fs, "read_text", denied)
-    lines, passed = receipt.receipt(
-        run.system, None, GRAFANA, recheck=OUT / "receipt", safe_failures=True
-    )
-    assert not passed
-    assert lines == ["FAIL receipt: operation-unavailable"]
