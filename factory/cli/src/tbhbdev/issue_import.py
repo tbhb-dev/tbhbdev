@@ -323,11 +323,7 @@ def _fail(msg: str) -> NoReturn:
 
 
 def _validate_uuid(value: str) -> str:
-    try:
-        parsed = uuid.UUID(value)
-    except ValueError as exc:
-        msg = f"invalid UUID v4 or v7: {value}"
-        raise ValueError(msg) from exc
+    parsed = uuid.UUID(value)
     if parsed.version not in (4, 7):
         _fail(f"expected UUID v4 or v7, got v{parsed.version}: {value}")
     return str(parsed)
@@ -343,8 +339,7 @@ def _birth_uuid7(birth_time_ms: int | None) -> str:
 def _safe_child(root: Path, rel: str) -> Path:
     target = (root / rel).resolve()
     if not target.is_relative_to(root.resolve()):
-        message = f"path escapes root: {rel}"
-        raise ValueError(message)
+        _fail(f"path escapes root: {rel}")
     return target
 
 
@@ -354,35 +349,22 @@ def _write_safe(root: Path, rel: str, data: bytes) -> None:
     out.write_bytes(data)
 
 
+def _write_json(path: Path, data: object) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+
 def _load_id_map(id_map_path: Path) -> dict[str, str]:
     if not id_map_path.exists():
         return {}
     raw: object = json.loads(id_map_path.read_text(encoding="utf-8"))
     if not isinstance(raw, dict):
-        message = "id map must be a JSON object"
-        raise TypeError(message)
-    items = cast("dict[object, object]", raw).items()
-    return {str(k): _validate_uuid(str(v)) for k, v in items}
-
-
-def _resolve_id(record: SourceRecord, id_map: dict[str, str]) -> str:
-    if record.id:
-        return _validate_uuid(record.id)
-    for candidate in (record.name, *record.aliases):
-        if candidate in id_map:
-            return id_map[candidate]
-    return _birth_uuid7(record.birth_time_ms)
-
-
-def _resolve_destination(record: SourceRecord) -> str:
-    if (
-        record.collection == "decisions" and record.date
-    ) or record.disposition == "split":
-        if record.repo and record.repo != PRIVATE_COMPANION_REPO:
-            message = f"destination must be {PRIVATE_COMPANION_REPO} for {record.name}"
-            raise ValueError(message)
-        return PRIVATE_COMPANION_REPO
-    return record.repo
+        msg = "id map must be a JSON object"
+        raise TypeError(msg)
+    return {
+        str(k): _validate_uuid(str(v))
+        for k, v in cast("dict[object, object]", raw).items()
+    }
 
 
 def _manifest_digest(
@@ -408,14 +390,20 @@ def _freeze_entry(
     seen_ids: set[str],
     seen_names: dict[str, str],
 ) -> FrozenEntry:
-    if record.collection not in COLLECTIONS:
-        _fail(f"unknown collection: {record.collection}")
-    if record.disposition not in DISPOSITIONS:
-        _fail(f"unknown disposition: {record.disposition}")
+    if record.collection not in COLLECTIONS or record.disposition not in DISPOSITIONS:
+        _fail(f"invalid collection or disposition for {record.name}")
     if not record.request_key or record.request_key in seen_keys:
         _fail(f"duplicate request key: {record.request_key}")
     seen_keys.add(record.request_key)
-    resolved_id = _resolve_id(record, id_map)
+    resolved_id = (
+        _validate_uuid(record.id)
+        if record.id
+        else next(
+            (id_map[c] for c in (record.name, *record.aliases) if c in id_map),
+            "",
+        )
+        or _birth_uuid7(record.birth_time_ms)
+    )
     if resolved_id in seen_ids:
         _fail(f"identity collision for {resolved_id}")
     seen_ids.add(resolved_id)
@@ -424,6 +412,13 @@ def _freeze_entry(
             _fail(f"alias collision for {alias}")
         seen_names[alias] = resolved_id
         id_map[alias] = resolved_id
+    repo = record.repo
+    if (
+        record.collection == "decisions" and record.date
+    ) or record.disposition == "split":
+        if repo and repo != PRIVATE_COMPANION_REPO:
+            _fail(f"destination must be {PRIVATE_COMPANION_REPO} for {record.name}")
+        repo = PRIVATE_COMPANION_REPO
     return FrozenEntry(
         resolved_id,
         record.name,
@@ -432,23 +427,10 @@ def _freeze_entry(
         len(record.content),
         record.aliases,
         record.plan_positions,
-        _resolve_destination(record),
+        repo,
         record.request_key,
         record.disposition,
         record.required_endpoint,
-    )
-
-
-def _count_sources(entries: tuple[FrozenEntry, ...]) -> SourceCounts:
-    return SourceCounts(
-        sum(e.collection == "issues" for e in entries),
-        sum(e.collection == "plans" for e in entries),
-        sum(e.collection == "archive" for e in entries),
-        sum(e.collection == "archive" and e.required_endpoint for e in entries),
-        sum(e.collection == "decisions" for e in entries),
-        sum(e.disposition == "dropped" for e in entries),
-        sum(e.disposition == "adopted" for e in entries),
-        sum(e.disposition == "split" for e in entries),
     )
 
 
@@ -470,22 +452,24 @@ def freeze_inventory(
             key=lambda item: not item.required_endpoint,
         )
     )
-    counts = _count_sources(entries)
+    counts = SourceCounts(
+        sum(e.collection == "issues" for e in entries),
+        sum(e.collection == "plans" for e in entries),
+        sum(e.collection == "archive" for e in entries),
+        sum(e.collection == "archive" and e.required_endpoint for e in entries),
+        sum(e.collection == "decisions" for e in entries),
+        sum(e.disposition == "dropped" for e in entries),
+        sum(e.disposition == "adopted" for e in entries),
+        sum(e.disposition == "split" for e in entries),
+    )
     payload, digest = _manifest_digest(entries, archive_ids, id_map, counts)
     manifest = FrozenManifest(
         entries, archive_ids, dict(sorted(id_map.items())), counts, digest
     )
-    id_map_path.parent.mkdir(parents=True, exist_ok=True)
-    id_map_path.write_text(
-        json.dumps(manifest.id_map, indent=2, sort_keys=True) + "\n", encoding="utf-8"
-    )
-    backup_dir.mkdir(parents=True, exist_ok=True)
+    _write_json(id_map_path, manifest.id_map)
     for record in records:
         _write_safe(backup_dir, record.name, record.content)
-    (backup_dir / "manifest.json").write_text(
-        json.dumps(payload | {"digest": digest}, indent=2, sort_keys=True) + "\n",
-        encoding="utf-8",
-    )
+    _write_json(backup_dir / "manifest.json", payload | {"digest": digest})
     return manifest
 
 
@@ -514,7 +498,6 @@ def restore_backup(backup_dir: Path, dest_dir: Path) -> FrozenManifest:
     _, expected_digest = _manifest_digest(entries, archive_ids, id_map, counts)
     if raw["digest"] != expected_digest:
         _fail("manifest digest mismatch")
-    dest_dir.mkdir(parents=True, exist_ok=True)
     for entry in entries:
         data = _safe_child(backup_dir, entry.name).read_bytes()
         if len(data) != entry.size or hashlib.sha256(data).hexdigest() != entry.sha256:
