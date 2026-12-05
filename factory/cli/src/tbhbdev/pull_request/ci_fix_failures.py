@@ -159,34 +159,48 @@ def _format_duration(start: datetime | None, end: datetime | None) -> str:
     return f"{minutes}m {rem}s" if rem else f"{minutes}m"
 
 
-def _cancelled_summary(name: str, log: str) -> str:
+def _log_timestamp(raw_line: str) -> datetime | None:
+    match = LOG_TIME.search(raw_line)
+    return datetime.fromisoformat(f"{match.group(1)}+00:00") if match else None
+
+
+def _collect_steps(
+    log: str,
+) -> dict[str, tuple[list[str], datetime | None, datetime | None]]:
     steps: dict[str, tuple[list[str], datetime | None, datetime | None]] = {}
     for raw_line in log.splitlines():
         step, line = _step_and_line(raw_line)
         if not step and not line:
             continue
-        ts_match = LOG_TIME.search(raw_line)
-        ts = datetime.fromisoformat(f"{ts_match.group(1)}+00:00") if ts_match else None
+        ts = _log_timestamp(raw_line)
         key = step or "unknown"
         lines, first_ts, last_ts = steps.get(key, ([], None, None))
         if line:
             lines.append(line[:260])
-        if first_ts is None:
-            first_ts = ts
-        if ts is not None:
-            last_ts = ts
-        steps[key] = (lines, first_ts, last_ts)
+        steps[key] = (
+            lines,
+            first_ts if first_ts is not None else ts,
+            ts if ts is not None else last_ts,
+        )
+    return steps
 
+
+def _active_step(
+    steps: dict[str, tuple[list[str], datetime | None, datetime | None]],
+) -> str:
     non_cleanup = [
         s for s in steps if s != "Complete job" and not s.startswith("Post ")
     ]
-    chosen = (
-        non_cleanup[-1] if non_cleanup else (list(steps)[-1] if steps else "unknown")
-    )
-    step_lines, first_ts, last_ts = steps.get(chosen, ([], None, None))
-    progress = step_lines[-10:]
-    duration = _format_duration(first_ts, last_ts)
+    if non_cleanup:
+        return non_cleanup[-1]
+    return list(steps)[-1] if steps else "unknown"
 
+
+def _cancelled_summary(name: str, log: str) -> str:
+    steps = _collect_steps(log)
+    chosen = _active_step(steps)
+    step_lines, first_ts, last_ts = steps.get(chosen, ([], None, None))
+    duration = _format_duration(first_ts, last_ts)
     minutes = next(
         (limit for pattern, limit in JOB_LIMITS if re.search(pattern, name)), None
     )
@@ -194,7 +208,7 @@ def _cancelled_summary(name: str, log: str) -> str:
     header = (
         f"job cancelled by timeout (step {chosen}, duration {duration}, limit {limit})"
     )
-    return "\n".join([header, *progress])
+    return "\n".join([header, *step_lines[-10:]])
 
 
 def triage(
