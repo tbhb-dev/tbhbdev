@@ -16,8 +16,19 @@ package content
 // checks the name against the role list kept outside this public file.
 #RoleLabel: =~"^role:[a-z0-9][a-z0-9-]*$"
 
-// Where a draft came from. A variant that sets it to Import is a tracker import.
-#Source: "Import"
+// Where a draft came from.
+#Source: "Import" | "Review"
+
+// Typed work and service drafts share these required metadata fields.
+#TypedIssue: {
+	metadata: {
+		type!:   string & !=""
+		area!:   #AreaLabel
+		fields!: {...}
+		...
+	}
+	...
+}
 
 // owner/repo#N. Whether the parent has the right issue type is a kernel check.
 #IssueRef: =~"^[a-z0-9][a-z0-9-]*/[a-z0-9._-]+#[1-9][0-9]*$"
