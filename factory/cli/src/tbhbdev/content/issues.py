@@ -7,6 +7,7 @@ import os
 import secrets
 import subprocess  # nosec B404
 from contextlib import ExitStack, contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -58,6 +59,19 @@ class IssueReceipt:
     pending_steps: tuple[str, ...]
     status: str
     data: dict[str, str]
+
+
+@dataclass(frozen=True)
+class _ActiveRequest:
+    journal: IssueJournal
+    request_id: str
+    expected_revision: int | None = None
+    origin: str | None = None
+
+
+_CURRENT_REQUEST: ContextVar[_ActiveRequest | None] = ContextVar(
+    "_CURRENT_REQUEST", default=None
+)
 
 
 def _issue_id(issue: IssueRef | str) -> str:
@@ -178,17 +192,34 @@ class IssueJournal:
         """Return the recorded origin for an issue ID, or None."""
         return cast("str | None", self._issue_state(_issue_id(issue)).get("origin"))
 
-    def reserve(  # noqa: PLR0913 -- Internal journal reservation.
+    @contextmanager
+    def request(
         self,
         request_id: str,
+        *,
+        expected_revision: int | None = None,
+        origin: str | None = None,
+    ) -> Generator[None]:
+        """Bind a request ID and expected revision for writes in this scope."""
+        token = _CURRENT_REQUEST.set(
+            _ActiveRequest(self, request_id, expected_revision, origin)
+        )
+        try:
+            yield
+        finally:
+            _CURRENT_REQUEST.reset(token)
+
+    def reserve(
+        self,
+        spec: _ActiveRequest,
         digest: str,
         issue_ids: Sequence[str],
         steps: Sequence[str],
-        *,
-        origin: str | None = None,
-        expected_revision: int | None = None,
     ) -> IssueReceipt:
         """Reserve a request before sending it, or return a matching receipt."""
+        request_id = spec.request_id
+        origin = spec.origin
+        expected_revision = spec.expected_revision
         existing = self.receipt(request_id)
         if existing is not None:
             if existing.request_digest != digest:
@@ -361,14 +392,20 @@ def _audit(
         stream.write(json.dumps(entry) + "\n")
 
 
-def _active_journal(
-    journal: IssueJournal | None, request_id: str | None
-) -> IssueJournal | None:
-    if journal is not None:
-        return journal
+def _resolve_request(
+    journal: IssueJournal | None,
+    request_id: str | None,
+    expected_revision: int | None = None,
+    origin: str | None = None,
+) -> _ActiveRequest | None:
     if request_id is not None:
-        return IssueJournal()
-    return None
+        return _ActiveRequest(
+            journal if journal is not None else IssueJournal(),
+            request_id,
+            expected_revision,
+            origin,
+        )
+    return _CURRENT_REQUEST.get()
 
 
 def create_issue(  # noqa: PLR0913 -- Public plugin interface.
@@ -413,8 +450,8 @@ def create_issue(  # noqa: PLR0913 -- Public plugin interface.
             }
         return payload
 
-    active = _active_journal(journal, request_id)
-    if active is None or request_id is None:
+    active = _resolve_request(journal, request_id, expected_revision, origin)
+    if active is None:
         result = api.rest("POST", f"/repos/{repo}/issues", payload)
         ref = IssueRef(owner, name, cast("int", result["number"]))
         _audit(ref, "create_issue", "pass", caller=caller)
@@ -434,18 +471,11 @@ def create_issue(  # noqa: PLR0913 -- Public plugin interface.
             "payload": payload,
             "project": project,
             "fields": dict(fields or {}),
-            "origin": origin,
+            "origin": active.origin,
         },
     )
-    with active.lock_ids([f"request:{request_id}"]):
-        receipt = active.reserve(
-            request_id,
-            digest,
-            (),
-            steps,
-            origin=origin,
-            expected_revision=expected_revision,
-        )
+    with active.journal.lock_ids([f"request:{active.request_id}"]):
+        receipt = active.journal.reserve(active, digest, (), steps)
         if receipt.status == "completed" and receipt.issue_id is not None:
             return _parse_issue_id(receipt.issue_id)
         if "create_issue" in receipt.completed_steps and receipt.issue_id is not None:
@@ -454,54 +484,43 @@ def create_issue(  # noqa: PLR0913 -- Public plugin interface.
             result = api.rest("POST", f"/repos/{repo}/issues", payload)
             ref = IssueRef(owner, name, cast("int", result["number"]))
             _audit(ref, "create_issue", "pass", caller=caller)
-            receipt = active.advance(receipt, "create_issue", issue_id=ref.issue_id)
+            receipt = active.journal.advance(
+                receipt, "create_issue", issue_id=ref.issue_id
+            )
         if project is not None:
             _run_project_steps(
-                ref,
-                project,
-                fields,
-                api=api,
-                caller=caller,
-                journal=active,
-                receipt=receipt,
+                ref, project, fields, (api, caller, active.journal, receipt)
             )
         return ref
 
 
-def add_comment(  # noqa: PLR0913 -- Public plugin interface.
+def add_comment(
     ref: IssueRef,
     text: str,
     *,
     client: Client | None = None,
     caller: str = "tbhbdev",
     dry_run: bool = False,
-    journal: IssueJournal | None = None,
-    request_id: str | None = None,
-    expected_revision: int | None = None,
 ) -> Json | None:
     api = client if client is not None else GhClient()
     _scan(text, "issue comment", _visibility(api, f"{ref.owner}/{ref.repo}"))
     payload: Json = {"body": text}
     if dry_run:
         return payload
-    active = _active_journal(journal, request_id)
-    if active is None or request_id is None:
+    active = _CURRENT_REQUEST.get()
+    if active is None:
         api.rest("POST", f"{ref.path}/comments", payload)
         _audit(ref, "add_comment", "pass", caller=caller)
         return None
     digest = _digest("add_comment", {"issue": ref.issue_id, "body": text})
-    with active.lock_ids([f"request:{request_id}", ref.issue_id]):
-        receipt = active.reserve(
-            request_id,
-            digest,
-            (ref.issue_id,),
-            ("add_comment",),
-            expected_revision=expected_revision,
+    with active.journal.lock_ids([f"request:{active.request_id}", ref.issue_id]):
+        receipt = active.journal.reserve(
+            active, digest, (ref.issue_id,), ("add_comment",)
         )
         if receipt.status != "completed":
             api.rest("POST", f"{ref.path}/comments", payload)
             _audit(ref, "add_comment", "pass", caller=caller)
-            active.advance(receipt, "add_comment", issue_ids=(ref.issue_id,))
+            active.journal.advance(receipt, "add_comment", issue_ids=(ref.issue_id,))
     return None
 
 
@@ -536,8 +555,8 @@ def close_issue(  # noqa: PLR0913 -- Public plugin interface.
             return {"comment": preview, "issue": payload}
         return payload
 
-    active = _active_journal(journal, request_id)
-    if active is None or request_id is None:
+    active = _resolve_request(journal, request_id, expected_revision)
+    if active is None:
         if comment is not None:
             add_comment(ref, comment, client=api, caller=caller)
         api.rest("PATCH", ref.path, payload)
@@ -550,24 +569,20 @@ def close_issue(  # noqa: PLR0913 -- Public plugin interface.
     digest = _digest(
         "close_issue", {"issue": ref.issue_id, "reason": reason, "comment": comment}
     )
-    with active.lock_ids([f"request:{request_id}", ref.issue_id]):
-        receipt = active.reserve(
-            request_id,
-            digest,
-            (ref.issue_id,),
-            steps,
-            expected_revision=expected_revision,
-        )
+    with active.journal.lock_ids([f"request:{active.request_id}", ref.issue_id]):
+        receipt = active.journal.reserve(active, digest, (ref.issue_id,), steps)
         if receipt.status == "completed":
             return None
         if comment is not None and "add_comment" not in receipt.completed_steps:
             api.rest("POST", f"{ref.path}/comments", {"body": comment})
             _audit(ref, "add_comment", "pass", caller=caller)
-            receipt = active.advance(receipt, "add_comment", issue_ids=(ref.issue_id,))
+            receipt = active.journal.advance(
+                receipt, "add_comment", issue_ids=(ref.issue_id,)
+            )
         if "close_issue" not in receipt.completed_steps:
             api.rest("PATCH", ref.path, payload)
             _audit(ref, "close_issue", caller=caller)
-            active.advance(receipt, "close_issue", issue_ids=(ref.issue_id,))
+            active.journal.advance(receipt, "close_issue", issue_ids=(ref.issue_id,))
     return None
 
 
@@ -596,43 +611,32 @@ def _check_link_visibility(
     raise Refused(message)
 
 
-def _run_relationship_write(  # noqa: PLR0913 -- Shared relationship journal helper.
+def _run_relationship_write(
     first: IssueRef,
     second: IssueRef,
-    *,
     verb: str,
-    method: str,
-    path: str,
-    payload: Json | None,
-    api: Client,
-    caller: str,
-    journal: IssueJournal | None,
-    request_id: str | None,
-    expected_revision: int | None,
+    call: tuple[str, str, Json | None],
+    context: tuple[Client, str],
 ) -> None:
-    active = _active_journal(journal, request_id)
-    if active is None or request_id is None:
+    api, caller = context
+    method, path, payload = call
+    active = _CURRENT_REQUEST.get()
+    if active is None:
         api.rest(method, path, payload)
         _audit(first, verb, caller=caller)
         return
     issue_ids = (first.issue_id, second.issue_id)
     digest = _digest(verb, {"first": first.issue_id, "second": second.issue_id})
-    with active.lock_ids([f"request:{request_id}", *issue_ids]):
-        receipt = active.reserve(
-            request_id,
-            digest,
-            issue_ids,
-            (verb,),
-            expected_revision=expected_revision,
-        )
+    with active.journal.lock_ids([f"request:{active.request_id}", *issue_ids]):
+        receipt = active.journal.reserve(active, digest, issue_ids, (verb,))
         if receipt.status == "completed":
             return
         api.rest(method, path, payload)
         _audit(first, verb, caller=caller)
-        active.advance(receipt, verb, issue_ids=issue_ids)
+        active.journal.advance(receipt, verb, issue_ids=issue_ids)
 
 
-def link_sub_issue(  # noqa: PLR0913 -- Public plugin interface.
+def link_sub_issue(
     parent: IssueRef,
     child: IssueRef,
     *,
@@ -640,9 +644,6 @@ def link_sub_issue(  # noqa: PLR0913 -- Public plugin interface.
     # Mutmut's wrapper binds this default before calling a mutant.
     caller: str = "tbhbdev",  # pragma: no mutate
     dry_run: bool = False,
-    journal: IssueJournal | None = None,
-    request_id: str | None = None,
-    expected_revision: int | None = None,
 ) -> Json | None:
     """Add a sub-issue after checking repository visibility, even in a dry run.
 
@@ -677,29 +678,20 @@ def link_sub_issue(  # noqa: PLR0913 -- Public plugin interface.
     _run_relationship_write(
         parent,
         child,
-        verb="link_sub_issue",
-        method="POST",
-        path=f"{parent.path}/sub_issues",
-        payload=payload,
-        api=api,
-        caller=caller,
-        journal=journal,
-        request_id=request_id,
-        expected_revision=expected_revision,
+        "link_sub_issue",
+        ("POST", f"{parent.path}/sub_issues", payload),
+        (api, caller),
     )
     return None
 
 
-def unlink_sub_issue(  # noqa: PLR0913 -- Public plugin interface.
+def unlink_sub_issue(
     parent: IssueRef,
     child: IssueRef,
     *,
     client: Client | None = None,
     caller: str = "tbhbdev",
     dry_run: bool = False,
-    journal: IssueJournal | None = None,
-    request_id: str | None = None,
-    expected_revision: int | None = None,
 ) -> Json | None:
     """Remove a child from its parent issue."""
     api = client if client is not None else GhClient()
@@ -710,29 +702,20 @@ def unlink_sub_issue(  # noqa: PLR0913 -- Public plugin interface.
     _run_relationship_write(
         parent,
         child,
-        verb="unlink_sub_issue",
-        method="DELETE",
-        path=f"{parent.path}/sub_issue",
-        payload=payload,
-        api=api,
-        caller=caller,
-        journal=journal,
-        request_id=request_id,
-        expected_revision=expected_revision,
+        "unlink_sub_issue",
+        ("DELETE", f"{parent.path}/sub_issue", payload),
+        (api, caller),
     )
     return None
 
 
-def link_dependency(  # noqa: PLR0913 -- Public plugin interface.
+def link_dependency(
     blocked: IssueRef,
     blocker: IssueRef,
     *,
     client: Client | None = None,
     caller: str = "tbhbdev",
     dry_run: bool = False,
-    journal: IssueJournal | None = None,
-    request_id: str | None = None,
-    expected_revision: int | None = None,
 ) -> Json | None:
     """Add a blocker to an issue."""
     api = client if client is not None else GhClient()
@@ -743,29 +726,20 @@ def link_dependency(  # noqa: PLR0913 -- Public plugin interface.
     _run_relationship_write(
         blocked,
         blocker,
-        verb="link_dependency",
-        method="POST",
-        path=f"{blocked.path}/dependencies/blocked_by",
-        payload=payload,
-        api=api,
-        caller=caller,
-        journal=journal,
-        request_id=request_id,
-        expected_revision=expected_revision,
+        "link_dependency",
+        ("POST", f"{blocked.path}/dependencies/blocked_by", payload),
+        (api, caller),
     )
     return None
 
 
-def unlink_dependency(  # noqa: PLR0913 -- Public plugin interface.
+def unlink_dependency(
     blocked: IssueRef,
     blocker: IssueRef,
     *,
     client: Client | None = None,
     caller: str = "tbhbdev",
     dry_run: bool = False,
-    journal: IssueJournal | None = None,
-    request_id: str | None = None,
-    expected_revision: int | None = None,
 ) -> Json | None:
     """Remove a blocker from an issue."""
     api = client if client is not None else GhClient()
@@ -775,15 +749,9 @@ def unlink_dependency(  # noqa: PLR0913 -- Public plugin interface.
     _run_relationship_write(
         blocked,
         blocker,
-        verb="unlink_dependency",
-        method="DELETE",
-        path=f"{blocked.path}/dependencies/blocked_by/{issue_id}",
-        payload=None,
-        api=api,
-        caller=caller,
-        journal=journal,
-        request_id=request_id,
-        expected_revision=expected_revision,
+        "unlink_dependency",
+        ("DELETE", f"{blocked.path}/dependencies/blocked_by/{issue_id}", None),
+        (api, caller),
     )
     return None
 
@@ -824,16 +792,13 @@ def _project_preview(
     }
 
 
-def _run_project_steps(  # noqa: PLR0913 -- Shared project write helper.
+def _run_project_steps(
     ref: IssueRef,
     project: str,
     fields: Mapping[str, Json] | None,
-    *,
-    api: Client,
-    caller: str,
-    journal: IssueJournal | None = None,
-    receipt: IssueReceipt | None = None,
+    context: tuple[Client, str, IssueJournal | None, IssueReceipt | None],
 ) -> None:
+    api, caller, journal, receipt = context
     if receipt is not None and "add_to_project" in receipt.completed_steps:
         item_id = receipt.data["project_item_id"]
     else:
@@ -858,12 +823,7 @@ def _run_project_steps(  # noqa: PLR0913 -- Shared project write helper.
             continue
         api.graphql(
             SET_FIELD,
-            {
-                "project": project,
-                "item": item_id,
-                "field": field,
-                "value": value,
-            },
+            {"project": project, "item": item_id, "field": field, "value": value},
         )
         _audit(ref, "set_project_field", caller=caller)
         if journal is not None and receipt is not None:
@@ -887,32 +847,18 @@ def add_to_project(  # noqa: PLR0913 -- Public plugin interface.
     if dry_run:
         issue = api.rest("GET", ref.path)
         return _project_preview(project, issue["node_id"], fields)
-    active = _active_journal(journal, request_id)
-    if active is None or request_id is None:
-        _run_project_steps(ref, project, fields, api=api, caller=caller)
+    active = _resolve_request(journal, request_id, expected_revision)
+    if active is None:
+        _run_project_steps(ref, project, fields, (api, caller, None, None))
         return None
     steps = ["add_to_project", *(f"set_project_field:{f}" for f in (fields or {}))]
     digest = _digest(
         "add_to_project",
         {"issue": ref.issue_id, "project": project, "fields": dict(fields or {})},
     )
-    with active.lock_ids([f"request:{request_id}", ref.issue_id]):
-        receipt = active.reserve(
-            request_id,
-            digest,
-            (ref.issue_id,),
-            steps,
-            expected_revision=expected_revision,
-        )
+    with active.journal.lock_ids([f"request:{active.request_id}", ref.issue_id]):
+        receipt = active.journal.reserve(active, digest, (ref.issue_id,), steps)
         if receipt.status == "completed":
             return None
-        _run_project_steps(
-            ref,
-            project,
-            fields,
-            api=api,
-            caller=caller,
-            journal=active,
-            receipt=receipt,
-        )
+        _run_project_steps(ref, project, fields, (api, caller, active.journal, receipt))
     return None

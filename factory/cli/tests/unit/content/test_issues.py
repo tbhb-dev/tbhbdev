@@ -881,23 +881,13 @@ def test_journal_interrupt_and_retry_resumes_and_omits_origin(tmp_path: Path) ->
 def test_journal_reused_key_with_different_input_fails(tmp_path: Path) -> None:
     journal = cw.IssueJournal(root=tmp_path / "journal")
     client = RecordingClient()
-    cw.add_comment(
-        REF,
-        "First",
-        journal=journal,
-        request_id="req-dup",
-        expected_revision=0,
-        client=client,
-    )
-    with pytest.raises(cw.JournalConflict, match="different input"):
-        cw.add_comment(
-            REF,
-            "Second",
-            journal=journal,
-            request_id="req-dup",
-            expected_revision=0,
-            client=client,
-        )
+    with journal.request("req-dup", expected_revision=0):
+        cw.add_comment(REF, "First", client=client)
+    with (
+        journal.request("req-dup", expected_revision=0),
+        pytest.raises(cw.JournalConflict, match="different input"),
+    ):
+        cw.add_comment(REF, "Second", client=client)
     assert len(client.calls) == 1
 
 
@@ -921,9 +911,8 @@ def test_journal_locks_affected_ids_in_order(
             CHILD.path: {"id": 123, "type": {"name": "Task"}},
         },
     )
-    cw.link_sub_issue(
-        CHILD, REF, journal=journal, request_id="req-link-reverse", client=client
-    )
+    with journal.request("req-link-reverse"):
+        cw.link_sub_issue(CHILD, REF, client=client)
     assert locked == sorted(locked)
     assert len(locked) == 3
 
@@ -943,23 +932,13 @@ def test_journal_competing_edit_and_partial_operation_report_conflict(
 
     journal = cw.IssueJournal(root=tmp_path / "journal")
     client = RecordingClient(body="## Acceptance\n- [x] Done")
-    cw.add_comment(
-        REF,
-        "One",
-        journal=journal,
-        request_id="req-1",
-        expected_revision=0,
-        client=client,
-    )
-    with pytest.raises(cw.JournalConflict, match="revision conflict"):
-        cw.add_comment(
-            REF,
-            "Two",
-            journal=journal,
-            request_id="req-2",
-            expected_revision=0,
-            client=client,
-        )
+    with journal.request("req-1", expected_revision=0):
+        cw.add_comment(REF, "One", client=client)
+    with (
+        journal.request("req-2", expected_revision=0),
+        pytest.raises(cw.JournalConflict, match="revision conflict"),
+    ):
+        cw.add_comment(REF, "Two", client=client)
 
     with pytest.raises(RuntimeError, match="patch failed"):
         cw.close_issue(
@@ -971,15 +950,11 @@ def test_journal_competing_edit_and_partial_operation_report_conflict(
             expected_revision=1,
             client=FailingPatchClient(body="## Acceptance\n- [x] Done"),
         )
-    with pytest.raises(cw.JournalConflict, match="pending steps"):
-        cw.add_comment(
-            REF,
-            "Competing",
-            journal=journal,
-            request_id="req-3",
-            expected_revision=1,
-            client=client,
-        )
+    with (
+        journal.request("req-3", expected_revision=1),
+        pytest.raises(cw.JournalConflict, match="pending steps"),
+    ):
+        cw.add_comment(REF, "Competing", client=client)
 
     cw.close_issue(
         REF,
