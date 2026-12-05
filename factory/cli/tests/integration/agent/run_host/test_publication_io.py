@@ -514,6 +514,27 @@ def test_require_commit_allows_only_clean_ci_fix_with_stated_reason(
         assert "unfinished edits present" in run.files.path("log").read_text()
 
 
+def test_require_commit_rejects_ci_fix_when_worktree_head_is_missing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = make_run(tmp_path, role="ci_fix", expect_commit=True)
+    _, clone = repository(tmp_path / "repo")
+    (clone / ".git" / "HEAD").write_text("ref: refs/heads/missing\n")
+    base_prepared = preparation(run)
+    prepared = dataclasses.replace(
+        base_prepared,
+        paths=dataclasses.replace(base_prepared.paths, worktree=str(clone)),
+    )
+    run.files.write("out.final", "Runner mirror is unreachable; stopping.\n")
+    monkeypatch.setattr(
+        host_publication, "origin_contains", Mock(side_effect=AssertionError)
+    )
+    assert (
+        host_publication.require_commit(run, prepared, 0) == host_publication.NO_COMMIT
+    )
+    assert "cannot check for unfinished edits" in run.files.path("log").read_text()
+
+
 @pytest.mark.parametrize("landed", [True, False])
 def test_require_commit_checks_the_commit_the_run_pushed(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, landed: bool

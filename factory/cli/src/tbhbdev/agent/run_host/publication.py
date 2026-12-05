@@ -190,27 +190,31 @@ def _worktree_status(run: Run, worktree: Path) -> str:
         )
 
 
+def _missing_commit_result(run: Run, prepared: Prepared) -> int:
+    reason = "the build required one (--expect-commit)"
+    if run.request.role == "ci_fix" and _has_stated_reason(run):
+        try:
+            dirty = _worktree_status(run, Path(prepared.paths.worktree))
+        except rescue.FAILURES:
+            reason = "cannot check for unfinished edits"
+        else:
+            if not dirty:
+                run.files.write(
+                    "log", "no new commit: fix run ended with a stated reason\n"
+                )
+                return 0
+            reason = "unfinished edits present"
+    run.files.write("log", f"no new commit: {reason}\n")
+    return NO_COMMIT
+
+
 def require_commit(run: Run, prepared: Prepared, rc: int) -> int:
     head = run.files.path("head")
     # A recorded commit needs its push and pull request even without --expect-commit.
     if rc or not (run.request.expect_commit or head.exists()):
         return rc
     if not head.exists():
-        reason = "the build required one (--expect-commit)"
-        if run.request.role == "ci_fix" and _has_stated_reason(run):
-            try:
-                status = _worktree_status(run, Path(prepared.paths.worktree))
-            except rescue.FAILURES:
-                reason = "cannot check for unfinished edits"
-            else:
-                if not status:
-                    run.files.write(
-                        "log", "no new commit: fix run ended with a stated reason\n"
-                    )
-                    return 0
-                reason = "unfinished edits present"
-        run.files.write("log", f"no new commit: {reason}\n")
-        return NO_COMMIT
+        return _missing_commit_result(run, prepared)
     if run.request.start_ref:
         result = rescue.publish(run, Path(prepared.paths.worktree), save_dirty=False)
         if result.startswith("kept local"):
