@@ -34,6 +34,39 @@ uv tool install "git+https://github.com/tbhb-dev/tbhbdev#subdirectory=factory/cl
 
 Plugins can use `tbhbdev.content.issues` to write GitHub issues and project data with secret scanning and audit logs. See [Content writes](docs/reference/content.md).
 
+## Configure the Work project
+
+The coordinator approves the project access, field options and views. The organization administrator applies the approved settings in GitHub and verifies access. Keep pilot access disabled during setup.
+
+1. Save a private snapshot before changing settings. Record the current project visibility and access grants, organization field definitions and options, view layouts and filters, and project workflows and other status writers. Record which settings are absent so rollback can distinguish new settings from existing ones.
+2. Create an organization-owned project named `Work` with private visibility. Set the organization base role to no access and grant access to the approved teams and people only. In the organization issue field settings, create `Work status` and `Source` as restricted single-select fields with the approved access and options. Add the organization fields to the relevant project views.
+3. Save the approved views for refinement, pickup, operator queues, hierarchy and role. Apply the approved layouts, filters and grouping to each view. Use `Work status` for status filters and grouping, and check that the hierarchy view shows the intended parent and child issues.
+4. Hide the project-local `Status` field from the saved views and disable its automation. Check the project workflows and external integrations for rules that write status. Leave only the approved writer for `Work status` enabled.
+5. Read back project visibility and access, field IDs, view IDs, layouts, filters and option visibility. Use separate sessions for the administrator, a member with the intended access and an outside reader. As administrator, compare the result to the approved settings. As member, check the expected views and fields are available and restricted options are hidden as specified. As outside reader, check that the private project and its views, fields and options are inaccessible, including from any issue the reader can otherwise open directly.
+6. Record the results for each role in a private setup record. Include the project ID, field and option IDs, view IDs, layouts, filters and access outcomes. Record denials and unavailable data with the identity used for each check. Allow the first pilot write only after all three results match the approved settings and the status writer check passes.
+
+Use the GitHub CLI to read back the project and its fields. Set `WORK_ORG` to the organization login and `WORK_PROJECT_NUMBER` to the project number. Run these commands with the credentials for the role being checked.
+
+```sh
+gh project view "$WORK_PROJECT_NUMBER" --owner "$WORK_ORG" --format json
+gh project field-list "$WORK_PROJECT_NUMBER" --owner "$WORK_ORG" --limit 100 --format json
+gh api graphql --paginate -f owner="$WORK_ORG" -F number="$WORK_PROJECT_NUMBER" -f query='
+  query($owner: String!, $number: Int!, $endCursor: String) {
+    organization(login: $owner) {
+      projectV2(number: $number) {
+        views(first: 100, after: $endCursor) {
+          nodes { id name layout filter }
+          pageInfo { hasNextPage endCursor }
+        }
+      }
+    }
+  }'
+```
+
+Use GitHub's project and issue pages to confirm the options each role can see. A command denied because its token lacks the required capability leaves the role check inconclusive. Confirm the result in GitHub under that role before recording it.
+
+For rollback, disable pilot access and take `Work` out of service. Restore prior settings from the saved definitions, including the previous status automation where applicable. Preserve the project items and write receipts. Verify the restored access and status writer before resuming work.
+
 ## Agent SSH interface
 
 `tbhbdev agent ssh-serve` is the forced command for the `agent` account. Put the controller's public key in that account's `authorized_keys` behind this prefix, with `<agent home>` replaced by its absolute home path:
