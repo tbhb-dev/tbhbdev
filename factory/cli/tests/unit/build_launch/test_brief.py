@@ -128,10 +128,7 @@ def test_render_overrides_and_quotes_arguments() -> None:
     )
 
 
-@pytest.mark.parametrize("push", [False, True])
-def test_new_command(
-    capsys: pytest.CaptureFixture[str], tmp_path: Path, push: bool
-) -> None:
+def test_new_command(capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:
     assert (
         main(
             [
@@ -141,7 +138,9 @@ def test_new_command(
                 "tbhb-dev/tbhbdev",
                 "--expected-size",
                 "280",
-                *(["--push", "--scan-command", SCAN_COMMAND] if push else []),
+                "--push",
+                "--scan-command",
+                SCAN_COMMAND,
             ],
             PROG,
         )
@@ -152,7 +151,7 @@ def test_new_command(
         brief.render(
             "demo",
             "tbhb-dev/tbhbdev",
-            scan_command=SCAN_COMMAND if push else None,
+            scan_command=SCAN_COMMAND,
             expected_size="280",
         ),
         "",
@@ -167,7 +166,15 @@ def test_new_command(
     ("options", "section"),
     [
         (
-            ["--kind", "build", "--expected-size", "401"],
+            [
+                "--kind",
+                "build",
+                "--expected-size",
+                "401",
+                "--push",
+                "--scan-command",
+                SCAN_COMMAND,
+            ],
             (
                 "## Build\n\nExpected size (code lines): 401\n\n"
                 "Above 400 code lines, split the work into stacked PRs."
@@ -208,7 +215,15 @@ def test_check_requires_template_fields(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    argv = ["new", "demo", "--repo", "owner/repo", "--kind", kind]
+    argv = [
+        "new",
+        "demo",
+        "--repo",
+        "owner/repo",
+        "--kind",
+        kind,
+        *(["--push", "--scan-command", SCAN_COMMAND] if kind == "build" else []),
+    ]
     file = tmp_path / "brief.md"
     assert brief.main(argv, PROG) == 0
     skeleton = capsys.readouterr().out
@@ -623,6 +638,19 @@ def test_push_rule_required_exactly_once() -> None:
     )
 
 
+def test_build_brief_requires_push(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as caught:
+        brief.main(["new", "demo", "--repo", "owner/repo"], PROG)
+    assert caught.value.code == 2
+    assert capsys.readouterr() == (
+        "",
+        (
+            f"usage: {PROG} [-h] {{new,check}} ...\n"
+            f"{PROG}: error: build briefs require --push and --scan-command\n"
+        ),
+    )
+
+
 @pytest.mark.parametrize(
     "options",
     [
@@ -827,10 +855,19 @@ def test_new_accepts_valid_input_characters(capsys: pytest.CaptureFixture[str]) 
         "feat/run",
         "--base",
         "HEAD~1",
+        "--push",
+        "--scan-command",
+        SCAN_COMMAND,
     ]
     assert brief.main(argv, PROG) == 0
     assert capsys.readouterr() == (
-        brief.render("A0.a_-Z", "Ow-9/R0.a_-Z", "feat/run", "HEAD~1"),
+        brief.render(
+            "A0.a_-Z",
+            "Ow-9/R0.a_-Z",
+            "feat/run",
+            "HEAD~1",
+            scan_command=SCAN_COMMAND,
+        ),
         "",
     )
 
@@ -840,7 +877,20 @@ def test_new_missing_output_directory(
 ) -> None:
     file = tmp_path / "missing" / "brief.md"
     with pytest.raises(SystemExit) as caught:
-        brief.main(["new", "demo", "--repo", "owner/repo", "-o", str(file)], PROG)
+        brief.main(
+            [
+                "new",
+                "demo",
+                "--repo",
+                "owner/repo",
+                "--push",
+                "--scan-command",
+                SCAN_COMMAND,
+                "-o",
+                str(file),
+            ],
+            PROG,
+        )
     assert caught.value.code == 2
     output = capsys.readouterr()
     assert output.out == ""
