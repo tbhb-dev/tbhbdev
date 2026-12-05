@@ -126,7 +126,7 @@
     ],
     "/output/email-disabled/release/compose.tools.yaml": [
       384,
-      "f0a8b8ec0caeebf9fb11d964fdf3a87b7d6f18538c9ad5ca34473a29db69d9a0"
+      "d67951e342438d477281b5c0a5ba955f4ff2de00158d586b28fa268aa6b1c5bd"
     ],
     "/output/email-disabled/release/dummy-s3.env": [
       384,
@@ -142,7 +142,7 @@
     ],
     "/output/email-disabled/release/MANIFEST.sha256": [
       384,
-      "83d9621651f02f78a21ac143da456485af2befec7aeeee988c95047791f70e92"
+      "5d9b9dbb9e481741b9b82dddc1621d6dc8bcc07d99c7ea84cf54561bb2905a3b"
     ],
     "/output/email-disabled.log": [
       384,
