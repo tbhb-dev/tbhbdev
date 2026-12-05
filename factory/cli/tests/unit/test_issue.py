@@ -263,7 +263,16 @@ def test_freeze_inventory_preserves_ids_and_persists_birth_v7(tmp_path: Path) ->
         by_name["archive/ep.md"].id,
         by_name["archive/other.md"].id,
     )
-    assert manifest.counts == issue_import.SourceCounts(5, 1, 2, 1, 1, 1, 1, 1)
+    assert manifest.counts == {
+        "open_issues": 5,
+        "open_plans": 1,
+        "archive": 2,
+        "required_closed_endpoints": 1,
+        "decisions": 1,
+        "dropped": 1,
+        "adopted": 1,
+        "split": 1,
+    }
 
 
 def test_freeze_rebuild_after_rename_and_restore_backup(tmp_path: Path) -> None:
@@ -282,8 +291,8 @@ def test_freeze_rebuild_after_rename_and_restore_backup(tmp_path: Path) -> None:
     assert [e.id for e in second.entries] == [e.id for e in first.entries]
     assert second.counts == first.counts
     assert second.archive_ids == first.archive_ids
-    restored = issue_import.restore_backup(bdir, rdir)
-    assert restored.digest == second.digest
+    restored_digest = issue_import.restore_backup(bdir, rdir)
+    assert restored_digest == second.digest
     assert (rdir / "issues/new.md").read_bytes() == b"issues/new.md"
     (bdir / "issues/new.md").write_bytes(b"tampered")
     with pytest.raises(ValueError, match="hash mismatch"):

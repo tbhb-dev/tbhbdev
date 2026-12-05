@@ -6,6 +6,7 @@ import os
 import re
 import time
 import uuid
+from collections import Counter
 from dataclasses import asdict, dataclass
 from typing import TYPE_CHECKING, NoReturn, cast
 
@@ -288,7 +289,6 @@ class FrozenEntry:
     name: str
     collection: str
     sha256: str
-    size: int
     aliases: tuple[str, ...]
     plan_positions: tuple[tuple[str, int], ...]
     repo: str
@@ -298,23 +298,11 @@ class FrozenEntry:
 
 
 @dataclass(frozen=True)
-class SourceCounts:
-    open_issues: int
-    open_plans: int
-    archive: int
-    required_closed_endpoints: int
-    decisions: int
-    dropped: int
-    adopted: int
-    split: int
-
-
-@dataclass(frozen=True)
 class FrozenManifest:
     entries: tuple[FrozenEntry, ...]
     archive_ids: tuple[str, ...]
     id_map: dict[str, str]
-    counts: SourceCounts
+    counts: dict[str, int]
     digest: str
 
 
@@ -331,9 +319,9 @@ def _validate_uuid(value: str) -> str:
 
 def _birth_uuid7(birth_time_ms: int | None) -> str:
     ts = birth_time_ms if birth_time_ms is not None else time.time_ns() // 1_000_000
-    rand = int.from_bytes(os.urandom(10), "big")
-    val = ((ts & 0xFFFFFFFFFFFF) << 80) | (0x7 << 76) | (((rand >> 62) & 0xFFF) << 64)
-    return str(uuid.UUID(int=val | (0x2 << 62) | (rand & ((1 << 62) - 1))))
+    r = int.from_bytes(os.urandom(10), "big")
+    v = ((ts & 0xFFFFFFFFFFFF) << 80) | (0x7 << 76) | (((r >> 62) & 0xFFF) << 64)
+    return str(uuid.UUID(int=v | (0x2 << 62) | (r & ((1 << 62) - 1))))
 
 
 def _safe_child(root: Path, rel: str) -> Path:
@@ -354,83 +342,62 @@ def _write_json(path: Path, data: object) -> None:
     path.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
-def _load_id_map(id_map_path: Path) -> dict[str, str]:
-    if not id_map_path.exists():
+def _load_id_map(path: Path) -> dict[str, str]:
+    if not path.exists():
         return {}
-    raw: object = json.loads(id_map_path.read_text(encoding="utf-8"))
+    raw: object = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(raw, dict):
-        msg = "id map must be a JSON object"
-        raise TypeError(msg)
-    return {
-        str(k): _validate_uuid(str(v))
-        for k, v in cast("dict[object, object]", raw).items()
-    }
+        _fail("id map must be a JSON object")
+    items = cast("dict[object, object]", raw).items()
+    return {str(k): _validate_uuid(str(v)) for k, v in items}
 
 
-def _manifest_digest(
-    entries: tuple[FrozenEntry, ...],
-    archive_ids: tuple[str, ...],
-    id_map: dict[str, str],
-    counts: SourceCounts,
-) -> tuple[dict[str, object], str]:
-    payload: dict[str, object] = {
-        "entries": [asdict(entry) for entry in entries],
-        "archive_ids": list(archive_ids),
-        "id_map": dict(sorted(id_map.items())),
-        "counts": asdict(counts),
-    }
+def _digest(payload: dict[str, object]) -> str:
     encoded = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    return payload, hashlib.sha256(encoded).hexdigest()
+    return hashlib.sha256(encoded).hexdigest()
 
 
 def _freeze_entry(
-    record: SourceRecord,
+    rec: SourceRecord,
     id_map: dict[str, str],
-    seen_keys: set[str],
-    seen_ids: set[str],
-    seen_names: dict[str, str],
+    seen: tuple[set[str], set[str], dict[str, str]],
 ) -> FrozenEntry:
-    if record.collection not in COLLECTIONS or record.disposition not in DISPOSITIONS:
-        _fail(f"invalid collection or disposition for {record.name}")
-    if not record.request_key or record.request_key in seen_keys:
-        _fail(f"duplicate request key: {record.request_key}")
-    seen_keys.add(record.request_key)
-    resolved_id = (
-        _validate_uuid(record.id)
-        if record.id
-        else next(
-            (id_map[c] for c in (record.name, *record.aliases) if c in id_map),
-            "",
-        )
-        or _birth_uuid7(record.birth_time_ms)
+    seen_keys, seen_ids, seen_names = seen
+    if rec.collection not in COLLECTIONS or rec.disposition not in DISPOSITIONS:
+        _fail(f"invalid collection or disposition for {rec.name}")
+    if not rec.request_key or rec.request_key in seen_keys:
+        _fail(f"duplicate request key: {rec.request_key}")
+    seen_keys.add(rec.request_key)
+    rid = (
+        _validate_uuid(rec.id)
+        if rec.id
+        else next((id_map[c] for c in (rec.name, *rec.aliases) if c in id_map), "")
+        or _birth_uuid7(rec.birth_time_ms)
     )
-    if resolved_id in seen_ids:
-        _fail(f"identity collision for {resolved_id}")
-    seen_ids.add(resolved_id)
-    for alias in (record.name, *record.aliases):
-        if alias in seen_names and seen_names[alias] != resolved_id:
+    if rid in seen_ids:
+        _fail(f"identity collision for {rid}")
+    seen_ids.add(rid)
+    for alias in (rec.name, *rec.aliases):
+        if alias in seen_names and seen_names[alias] != rid:
             _fail(f"alias collision for {alias}")
-        seen_names[alias] = resolved_id
-        id_map[alias] = resolved_id
-    repo = record.repo
-    if (
-        record.collection == "decisions" and record.date
-    ) or record.disposition == "split":
+        seen_names[alias] = rid
+        id_map[alias] = rid
+    repo = rec.repo
+    if (rec.collection == "decisions" and rec.date) or rec.disposition == "split":
         if repo and repo != PRIVATE_COMPANION_REPO:
-            _fail(f"destination must be {PRIVATE_COMPANION_REPO} for {record.name}")
+            _fail(f"destination must be {PRIVATE_COMPANION_REPO} for {rec.name}")
         repo = PRIVATE_COMPANION_REPO
     return FrozenEntry(
-        resolved_id,
-        record.name,
-        record.collection,
-        hashlib.sha256(record.content).hexdigest(),
-        len(record.content),
-        record.aliases,
-        record.plan_positions,
+        rid,
+        rec.name,
+        rec.collection,
+        hashlib.sha256(rec.content).hexdigest(),
+        rec.aliases,
+        rec.plan_positions,
         repo,
-        record.request_key,
-        record.disposition,
-        record.required_endpoint,
+        rec.request_key,
+        rec.disposition,
+        rec.required_endpoint,
     )
 
 
@@ -439,68 +406,51 @@ def freeze_inventory(
 ) -> FrozenManifest:
     """Freeze source records, persist birth-time v7 IDs, and write backup."""
     id_map = _load_id_map(id_map_path)
-    seen_keys: set[str] = set()
-    seen_ids: set[str] = set()
-    seen_names: dict[str, str] = {}
-    entries = tuple(
-        _freeze_entry(r, id_map, seen_keys, seen_ids, seen_names) for r in records
+    seen: tuple[set[str], set[str], dict[str, str]] = (set(), set(), {})
+    entries = tuple(_freeze_entry(r, id_map, seen) for r in records)
+    arch = sorted(
+        (e for e in entries if e.collection == "archive"),
+        key=lambda x: not x.required_endpoint,
     )
-    archive_ids = tuple(
-        e.id
-        for e in sorted(
-            (e for e in entries if e.collection == "archive"),
-            key=lambda item: not item.required_endpoint,
-        )
+    archive_ids = tuple(e.id for e in arch)
+    col, disp = (
+        Counter(e.collection for e in entries),
+        Counter(e.disposition for e in entries),
     )
-    counts = SourceCounts(
-        sum(e.collection == "issues" for e in entries),
-        sum(e.collection == "plans" for e in entries),
-        sum(e.collection == "archive" for e in entries),
-        sum(e.collection == "archive" and e.required_endpoint for e in entries),
-        sum(e.collection == "decisions" for e in entries),
-        sum(e.disposition == "dropped" for e in entries),
-        sum(e.disposition == "adopted" for e in entries),
-        sum(e.disposition == "split" for e in entries),
-    )
-    payload, digest = _manifest_digest(entries, archive_ids, id_map, counts)
-    manifest = FrozenManifest(
-        entries, archive_ids, dict(sorted(id_map.items())), counts, digest
-    )
-    _write_json(id_map_path, manifest.id_map)
-    for record in records:
-        _write_safe(backup_dir, record.name, record.content)
+    counts = {
+        "open_issues": col["issues"],
+        "open_plans": col["plans"],
+        "archive": len(arch),
+        "required_closed_endpoints": sum(e.required_endpoint for e in arch),
+        "decisions": col["decisions"],
+        "dropped": disp["dropped"],
+        "adopted": disp["adopted"],
+        "split": disp["split"],
+    }
+    sorted_map = dict(sorted(id_map.items()))
+    payload: dict[str, object] = {
+        "entries": [asdict(e) for e in entries],
+        "archive_ids": list(archive_ids),
+        "id_map": sorted_map,
+        "counts": counts,
+    }
+    digest = _digest(payload)
+    _write_json(id_map_path, sorted_map)
+    for rec in records:
+        _write_safe(backup_dir, rec.name, rec.content)
     _write_json(backup_dir / "manifest.json", payload | {"digest": digest})
-    return manifest
+    return FrozenManifest(entries, archive_ids, sorted_map, counts, digest)
 
 
-def restore_backup(backup_dir: Path, dest_dir: Path) -> FrozenManifest:
+def restore_backup(backup_dir: Path, dest_dir: Path) -> str:
     """Restore a frozen source backup in isolation and verify its digest."""
     raw = json.loads((backup_dir / "manifest.json").read_text(encoding="utf-8"))
-    entries = tuple(
-        FrozenEntry(
-            e["id"],
-            e["name"],
-            e["collection"],
-            e["sha256"],
-            e["size"],
-            tuple(e["aliases"]),
-            tuple((p[0], int(p[1])) for p in e["plan_positions"]),
-            e["repo"],
-            e["request_key"],
-            e["disposition"],
-            bool(e["required_endpoint"]),
-        )
-        for e in raw["entries"]
-    )
-    archive_ids = tuple(raw["archive_ids"])
-    id_map = {str(k): str(v) for k, v in raw["id_map"].items()}
-    counts = SourceCounts(**raw["counts"])
-    _, expected_digest = _manifest_digest(entries, archive_ids, id_map, counts)
-    if raw["digest"] != expected_digest:
+    expected = _digest({k: v for k, v in raw.items() if k != "digest"})
+    if raw["digest"] != expected:
         _fail("manifest digest mismatch")
-    for entry in entries:
-        data = _safe_child(backup_dir, entry.name).read_bytes()
-        if len(data) != entry.size or hashlib.sha256(data).hexdigest() != entry.sha256:
-            _fail(f"hash mismatch for {entry.name}")
-        _write_safe(dest_dir, entry.name, data)
-    return FrozenManifest(entries, archive_ids, id_map, counts, expected_digest)
+    for entry in raw["entries"]:
+        data = _safe_child(backup_dir, entry["name"]).read_bytes()
+        if hashlib.sha256(data).hexdigest() != entry["sha256"]:
+            _fail(f"hash mismatch for {entry['name']}")
+        _write_safe(dest_dir, entry["name"], data)
+    return expected
