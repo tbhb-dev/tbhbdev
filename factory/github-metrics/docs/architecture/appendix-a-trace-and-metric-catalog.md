@@ -150,6 +150,14 @@ For the workflow and job names, the service reads `workflow_name` and `name`. Th
 
 The `event_class` attribute approximates the trigger because the payload has no triggering event. A `head_branch` with the prefix `gh-readonly-queue/` counts as `merge_group`. Runs on the default branch count as `push`. Any other branch counts as `pull_request`. Scheduled and manual runs on the default branch count as `push`, and runs on a non-default branch from other triggers count as `pull_request`.
 
+For each PR head commit, the service records the time from its push to its first check result, its first approval, and its merge.
+
+| Instrument | Unit | Start | End | Attributes |
+| --- | --- | --- | --- | --- |
+| `github.pr.head.push_seconds` | `s` | `pull_request.updated_at` on `opened` or `synchronize` | `check_run.completed_at` (`result`), `review.submitted_at` (`approval`), or `pull_request.merged_at` (`merge`) | `repository` and `stage` (`result`, `approval`, or `merge`) |
+
+The push time is keyed by `repository` and the head commit SHA (`pull_request.head.sha`). The `result` stage fires on a completed `conclusion` `check_run` for `check_run.head_sha`, `approval` fires on a submitted `approved` `pull_request_review` for `review.commit_id`, and `merge` fires on a merged `pull_request` `closed` event for `pull_request.head.sha`. If a stage arrives before its push, the ledger keeps its end time as pending and records the duration once the push arrives. The histogram uses explicit boundaries of 60, 300, 600, 900, 1800, 3600, 7200, 14400, 28800, 86400, 172800, 259200, 345600, 432000, 518400, 604800, 1209600, and 2592000 seconds. A negative duration, an end time at least 24 hours old, or an end time at or before the store's creation time skips recording. The ledger claims each `(repository, sha, stage)` once before recording so each stage of a head commit counts at most once.
+
 Every PR histogram is an exponential (native) histogram, with the SDK's default limit of 160 buckets. Over a range of 1 second to 30 days, 160 buckets give a scale of 2, which means each bucket spans a ratio of about 1.19 and a quantile estimate is off by about 9% at most. Goal thresholds of 600 s and 900 s sit inside a bucket, not on an edge, so a goal check has the same error. D15 records the choice, the fallback, and the backend check. Each attribute set exports one native histogram series, with the count and sum inside it, if Mimir ingests native histograms (unverified).
 
 The PR metric attributes are `vcs.repository.name`, and `github.author.type` with the values `user` or `bot`. The review counter adds `github.review.state`, and the cycle time histogram adds `vcs.change.state` and `github.pull_request.start_source`.
