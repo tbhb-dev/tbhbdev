@@ -1,7 +1,8 @@
 import json
+import shutil
 import subprocess
 from dataclasses import dataclass, field
-from typing import Protocol
+from typing import Protocol, override
 lazy from collections.abc import Callable
 lazy from pathlib import Path
 
@@ -773,3 +774,223 @@ def test_create_issue_refuses_tbhbdev_repo(
     assert client.calls == []
     assert client.reads == []
     assert not (tmp_path / "audit.jsonl").exists()
+
+
+def test_journal_origin_survives_cache_deletion_and_reopen(tmp_path: Path) -> None:
+    cache_dir = tmp_path / "cache"
+    cache_dir.mkdir()
+    journal = cw.IssueJournal(cache_dir=cache_dir)
+    client = RecordingClient()
+    ref = cw.create_issue(
+        "example/demo",
+        "Title",
+        "Body",
+        issue_type="Task",
+        origin="vault:issues/feat-1",
+        journal=journal,
+        request_id="req-create-1",
+        expected_revision=0,
+        client=client,
+    )
+    assert ref == REF
+    assert not journal.root.is_relative_to(cache_dir)
+    assert (journal.root.stat().st_mode & 0o777) == 0o700
+    assert "origin" not in (client.calls[0][2] or {})
+
+    shutil.rmtree(cache_dir)
+    reopened = cw.IssueJournal(cache_dir=cache_dir)
+    assert reopened.origin_of(REF) == "vault:issues/feat-1"
+    assert reopened.origin_of("example/demo#7") == "vault:issues/feat-1"
+    receipt = reopened.receipt("req-create-1")
+    assert receipt is not None
+    assert (receipt.issue_id, receipt.origin, receipt.status) == (
+        "example/demo#7",
+        "vault:issues/feat-1",
+        "completed",
+    )
+    assert receipt.request_digest
+    assert receipt.opaque_marker
+    assert receipt.revisions["current"] == 1
+    assert receipt.completed_steps == ("create_issue",)
+    assert receipt.pending_steps == ()
+
+
+def test_journal_interrupt_and_retry_resumes_and_omits_origin(tmp_path: Path) -> None:
+    class FailingFieldClient(RecordingClient):
+        @override
+        def graphql(self, query: str, variables: cw.Json) -> cw.Json:
+            if query == cw.SET_FIELD:
+                message = "transient failure"
+                raise RuntimeError(message)
+            return super().graphql(query, variables)
+
+    cache_dir = tmp_path / "cache"
+    failing = FailingFieldClient()
+    kwargs: dict[str, object] = {
+        "issue_type": "Task",
+        "project": "PROJECT",
+        "fields": {"F1": {"text": "v1"}, "F2": {"text": "v2"}},
+        "origin": "vault:orig-2",
+        "request_id": "req-multi",
+        "expected_revision": 0,
+    }
+    with pytest.raises(RuntimeError, match="transient failure"):
+        cw.create_issue(
+            "example/demo",
+            "Title",
+            "Body",
+            journal=cw.IssueJournal(cache_dir=cache_dir),
+            client=failing,
+            **kwargs,  # type: ignore[arg-type]
+        )
+    assert all("origin" not in (p or {}) for _, _, p in failing.calls)
+
+    reopened = cw.IssueJournal(cache_dir=cache_dir)
+    receipt = reopened.receipt("req-multi")
+    assert receipt is not None
+    assert (receipt.status, receipt.issue_id, receipt.origin) == (
+        "pending",
+        "example/demo#7",
+        "vault:orig-2",
+    )
+    assert receipt.completed_steps == ("create_issue", "add_to_project")
+    assert receipt.pending_steps == ("set_project_field:F1", "set_project_field:F2")
+
+    resumed = RecordingClient()
+    assert (
+        cw.create_issue(
+            "example/demo",
+            "Title",
+            "Body",
+            journal=reopened,
+            client=resumed,
+            **kwargs,  # type: ignore[arg-type]
+        )
+        == REF
+    )
+    assert [c[2] for c in resumed.calls] == [
+        {"project": "PROJECT", "item": "ITEM", "field": "F1", "value": {"text": "v1"}},
+        {"project": "PROJECT", "item": "ITEM", "field": "F2", "value": {"text": "v2"}},
+    ]
+    done = cw.IssueJournal(cache_dir=cache_dir).receipt("req-multi")
+    assert done is not None
+    assert done.status == "completed"
+    assert done.pending_steps == ()
+
+
+def test_journal_reused_key_with_different_input_fails(tmp_path: Path) -> None:
+    journal = cw.IssueJournal(root=tmp_path / "journal")
+    client = RecordingClient()
+    cw.add_comment(
+        REF,
+        "First",
+        journal=journal,
+        request_id="req-dup",
+        expected_revision=0,
+        client=client,
+    )
+    with pytest.raises(cw.JournalConflict, match="different input"):
+        cw.add_comment(
+            REF,
+            "Second",
+            journal=journal,
+            request_id="req-dup",
+            expected_revision=0,
+            client=client,
+        )
+    assert len(client.calls) == 1
+
+
+def test_journal_locks_affected_ids_in_order(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    journal = cw.IssueJournal(root=tmp_path / "journal")
+    locked: list[str] = []
+    orig = cw.fcntl.flock
+
+    def record_lock(fd: int, op: int) -> None:
+        if op == cw.fcntl.LOCK_EX:
+            locked.append(Path(f"/proc/self/fd/{fd}").resolve().name)
+        orig(fd, op)
+
+    monkeypatch.setattr(cw.fcntl, "flock", record_lock)
+    client = RecordingClient(
+        full_name="example/demo",
+        issues={
+            REF.path: {"id": 456, "type": {"name": "Feature"}},
+            CHILD.path: {"id": 123, "type": {"name": "Task"}},
+        },
+    )
+    cw.link_sub_issue(
+        CHILD, REF, journal=journal, request_id="req-link-reverse", client=client
+    )
+    assert locked == sorted(locked)
+    assert len(locked) == 3
+
+
+def test_journal_competing_edit_and_partial_operation_report_conflict(
+    tmp_path: Path,
+) -> None:
+    class FailingPatchClient(RecordingClient):
+        @override
+        def rest(
+            self, method: str, path: str, payload: cw.Json | None = None
+        ) -> cw.Json:
+            if method == "PATCH":
+                message = "patch failed"
+                raise RuntimeError(message)
+            return super().rest(method, path, payload)
+
+    journal = cw.IssueJournal(root=tmp_path / "journal")
+    client = RecordingClient(body="## Acceptance\n- [x] Done")
+    cw.add_comment(
+        REF,
+        "One",
+        journal=journal,
+        request_id="req-1",
+        expected_revision=0,
+        client=client,
+    )
+    with pytest.raises(cw.JournalConflict, match="revision conflict"):
+        cw.add_comment(
+            REF,
+            "Two",
+            journal=journal,
+            request_id="req-2",
+            expected_revision=0,
+            client=client,
+        )
+
+    with pytest.raises(RuntimeError, match="patch failed"):
+        cw.close_issue(
+            REF,
+            "completed",
+            comment="Closing",
+            journal=journal,
+            request_id="req-close",
+            expected_revision=1,
+            client=FailingPatchClient(body="## Acceptance\n- [x] Done"),
+        )
+    with pytest.raises(cw.JournalConflict, match="pending steps"):
+        cw.add_comment(
+            REF,
+            "Competing",
+            journal=journal,
+            request_id="req-3",
+            expected_revision=1,
+            client=client,
+        )
+
+    cw.close_issue(
+        REF,
+        "completed",
+        comment="Closing",
+        journal=journal,
+        request_id="req-close",
+        expected_revision=1,
+        client=client,
+    )
+    receipt = journal.receipt("req-close")
+    assert receipt is not None
+    assert receipt.status == "completed"
+    assert receipt.completed_steps == ("add_comment", "close_issue")
