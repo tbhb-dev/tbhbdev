@@ -12,3 +12,13 @@ agent_workspace_connect_file: >-
   {{ [agent_workspace_home, '.config', 'tbhbdev'] | join('/') }}/{{
   'connect-token' if ansible_facts.system == 'Darwin' else 'secrets/connect-token' }}
 agent_workspace_gh_config_dir: "{{ [agent_workspace_home, '.config', 'gh-agent'] | join('/') }}"
+# gitleaks release for Linux and macOS run hosts. The sha256 values match
+# lib/rules/pins/tools.json.
+agent_workspace_gitleaks_version: 8.30.1
+agent_workspace_gitleaks_sha256:
+  linux_x64: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+  linux_arm64: e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080
+  darwin_arm64: b40ab0ae55c505963e365f271a8d3846efbc170aa17f2607f13df610a9aeb6a5
+agent_workspace_gitleaks_platform: >-
+  {{ 'darwin_arm64' if ansible_facts.system == 'Darwin'
+  else ('linux_x64' if ansible_facts.architecture == 'x86_64' else 'linux_arm64') }}
