@@ -5,6 +5,7 @@ astro/
 cloudflare/
 diagrams/d2/
 diagrams/structurizr/
+formal/alloy/
 formal/gft/
 formal/tla/
 e2e/

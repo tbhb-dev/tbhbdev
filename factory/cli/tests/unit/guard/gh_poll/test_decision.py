@@ -92,15 +92,10 @@ def listing(repo: str) -> str:
         "while true; do gh api rate_limit; done",
         "until gh pr view 1; do echo waiting; done",
         "for id in 1 2; do gh api repos/o/r/pulls/$id; done",
-        "while pgrep -f fetch.py; do sleep 5; done",
-        "while pgrep -f fetch.py; do sleep 5",
-        "until sleep 1; do /usr/bin/pgrep -f fetch; done",
         "for x in a; do for y in b; do echo x; done; gh pr view; done",
         "{ while true; do gh pr view; done; }",
         "if true; then while true; do gh pr view; done; fi",
         "while true\ndo\n  gh pr view 1\n  sleep 30\ndone",
-        "while true; do sleep 5; pgrep -fl fetch; done",
-        "while true; do sleep 5; pgrep --full fetch; done",
         "for x in a; do eval 'gh pr view'; done",
         "while true; do ssh host 'gh pr view'; done",
         "while true; do bash -c 'gh api rate_limit'; done",
@@ -115,10 +110,8 @@ def listing(repo: str) -> str:
         'echo "`gh run list`"',
         "ssh -p 22 host 'gh run list'",
         "ssh -t host gh run list",
-        "ssh -o BatchMode=yes host 'while pgrep -f x; do sleep 1; done'",
         # heredoc bodies a shell or ssh runs
         "bash <<EOF\ngh run list\nEOF",
-        "bash -s <<'EOF'\nwhile pgrep -f fetch.py; do sleep 5; done\nEOF",
         "sh -x <<-EOF\n\tgh run list\n\tEOF",
         "ssh host <<EOF\ngh run list\nEOF",
         "cat <<A; bash <<B\nhello\nA\ngh run list\nB",
@@ -126,6 +119,39 @@ def listing(repo: str) -> str:
     ],
 )
 def test_denies_polling(command: str) -> None:
+    assert guard.inspect(command)[0] == guard.POLL_REASON
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "while pgrep -f fetch.py; do sleep 5; done",
+        "until pgrep -f NAME; do sleep 5; done",
+        "while pgrep -f fetch.py; do sleep 5",
+        "until sleep 1; do /usr/bin/pgrep -f fetch; done",
+        "while true; do sleep 5; pgrep -fl fetch; done",
+        "while true; do sleep 5; pgrep --full fetch; done",
+        "ssh -o BatchMode=yes host 'while pgrep -f x; do sleep 1; done'",
+        "bash -s <<'EOF'\nwhile pgrep -f fetch.py; do sleep 5; done\nEOF",
+    ],
+)
+def test_self_matching_pgrep_loop_refusal_names_the_bracket_fix(command: str) -> None:
+    assert guard.inspect(command)[0] == guard.PGREP_REASON
+    assert guard.PGREP_REASON != guard.POLL_REASON
+    assert "pgrep -f '[N]AME'" in guard.PGREP_REASON
+    assert "GitHub" not in guard.PGREP_REASON
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "while pgrep -f fetch.py; do sleep 5; gh pr view 1; done",
+        "until gh pr view 1; do sleep 5; pgrep -f fetch.py; done",
+    ],
+)
+def test_pgrep_loop_that_calls_gh_keeps_the_github_polling_message(
+    command: str,
+) -> None:
     assert guard.inspect(command)[0] == guard.POLL_REASON
 
 

@@ -71,23 +71,22 @@ The schemas are in `private/gft.cue`. The data files are JSON.
 
 | Rule | Reports |
 | --- | --- |
-| `unique-node-id` | A node id used more than once, across all the tree files. |
-| `unresolved-child` | A child id that matches no node. |
-| `unregistered-variable` | A state variable in a node output or a fault-tree event that the registry doesn't list. |
+| `unique-node-id` | Duplicate node ids across the tree files. |
+| `unresolved-child` | Child ids that match no node. |
+| `unregistered-variable` | State variables missing from the registry and used in a node output or fault-tree event. |
+| `unique-trigger-id` | Duplicate trigger ids across the tree files. |
+| `trigger-leaf` | Triggers whose `leaf` names a missing event or an event with children. |
+| `unique-state-variable-id` | Duplicate state variable ids in the registry. |
+| `unique-event-id` | Duplicate event ids in the fault tree. |
+| `unresolved-event` | Fault-tree child or top event ids that match no event. |
+| `implicit-dont-act-role` | Nodes marked `implicit_dont_act` whose role is missing or differs from `decide`. |
+| `node-cycle` | The ids on a cycle in the node child references. |
+| `undetected-path` | Bottom nodes with at least one path to a root without a detection. |
+| `series-order` | Nodes with an `AND` gate whose children with roles appear out of sense, decide, respond order. |
+| `unused-variable` | Registry entries unused by node outputs and fault-tree events. |
 
 Each rule is a function in `RULES` in `private/gft_lint.py`. It returns its findings and has its own case in the unit test. A later rule adds one entry and one case. A finding prints as `error RULE SUBJECT: message`.
 
-## Next rules
+For detection, a root is a node without parents across the assembled fragments. A detection on the root, on the bottom node, or anywhere between them covers that path. The lint reports each bottom node with an uncovered path once.
 
-Schemas cover the whole data format, but the lint has fewer rules than the data could support. Today it checks node ids, child references, and variable registration. Rules for the following checks come next:
-
-- Detection on every path from a bottom node to the top.
-- Triggers that name a fault-tree leaf.
-- Unique trigger, state variable, and fault-tree event ids.
-- Fault-tree children and top events that resolve.
-- Cycles in the node children.
-- A decide role on each node marked with an implicit don't-act decision.
-
-After them come the series order of sense, decide, and respond, and a check for registered variables that no node or event uses. The fault-tree cut sets, the cross-check with the hazard and failure-mode analyses, and the reports follow later.
-
-Unit tests of the lint and the fixtures in `tests/` cover a failed count. Bazel-level proofs, which run a failing target and match its output, arrive with the rest.
+For an explicit or implicit `AND` gate, the series rule checks the relative order of the roles on direct children in the file.

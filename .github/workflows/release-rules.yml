@@ -1,0 +1,143 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+name: release-rules
+
+on:
+  pull_request:
+    paths:
+      - lib/rules/**
+      - .github/workflows/release-rules.yml
+  push:
+    branches: [main]
+    paths:
+      - lib/rules/**
+      - '!lib/rules/README.md'
+
+permissions: {}
+
+jobs:
+  tag:
+    name: Tag the shared rules
+    if: github.event_name == 'push'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    concurrency:
+      group: release-rules-tags
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: Create the next annotated tag
+        id: tag
+        run: |
+          set -euo pipefail
+          prefix=lib/rules/v
+          latest=$(git for-each-ref --count=1 --sort=-version:refname \
+            --format='%(refname:short)' "refs/tags/$prefix*")
+          if [[ -n "$latest" ]]; then
+            base="$latest"
+            IFS=. read -r major minor patch <<< "${latest#"$prefix"}"
+          else
+            first=$(git log --first-parent --diff-filter=A -1 --format=%H "$GITHUB_SHA" \
+              -- .github/workflows/release-rules.yml)
+            base="$first^"
+            major=0 minor=1 patch=-1
+          fi
+
+          # A newer push can replace a pending job. Tag each affected commit
+          # since the last tag so those merges still get their own versions.
+          commits=$(git rev-list --first-parent --reverse "$base..$GITHUB_SHA" \
+            -- lib/rules ':(exclude)lib/rules/README.md')
+          if [[ -n "$commits" ]]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            refs=()
+            while IFS= read -r commit; do
+              patch=$((patch + 1))
+              next="$prefix$major.$minor.$patch"
+              git tag -a "$next" -m "Bazel rules ${next#lib/rules/}" "$commit"
+              refs+=("refs/tags/$next")
+            done <<< "$commits"
+            git push --atomic origin "${refs[@]}"
+          fi
+          tag=$(git describe --first-parent --match "$prefix*" --abbrev=0 "$GITHUB_SHA")
+          printf 'tag=%s\n' "$tag" >>"$GITHUB_OUTPUT"
+
+  archive:
+    name: Build an external rules consumer
+    needs: tag
+    if: ${{ !cancelled() && (github.event_name == 'pull_request' || needs.tag.result == 'success') }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Bazel for CI
+        uses: ./.github/actions/setup-bazel-ci
+        with:
+          targets: ""
+
+      - name: Build the archive fixture
+        env:
+          RELEASE_TAG: ${{ needs.tag.outputs.tag }}
+        run: |
+          set -euo pipefail
+          fixture=$(mktemp -d)
+          archive="$fixture/rules.tar.gz"
+          tag="${RELEASE_TAG:-lib/rules/v0.1.0}"
+          prefix="${GITHUB_REPOSITORY##*/}-${tag//\//-}"
+          if [[ -n "$RELEASE_TAG" ]]; then
+            url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/archive/refs/tags/$tag.tar.gz"
+            curl --fail --silent --show-error --location --retry 5 --retry-all-errors --output "$archive" "$url"
+          else
+            git archive --format=tar.gz --prefix="$prefix/" --output="$archive" HEAD lib/rules
+            url="file://$archive"
+          fi
+          integrity="sha256-$(openssl dgst -sha256 -binary "$archive" | openssl base64 -A)"
+
+          mkdir "$fixture/consumer"
+          cp .bazelversion "$fixture/consumer/"
+          cd "$fixture/consumer"
+          cat >MODULE.bazel <<EOF
+          module(name = "rules_archive_smoke")
+
+          bazel_dep(name = "tbhb_rules")
+
+          rules_url = "$url"
+          rules_prefix = "$prefix/lib/rules"
+          rules_integrity = "$integrity"
+
+          archive_override(
+              module_name = "tbhb_rules",
+              urls = [rules_url],
+              strip_prefix = rules_prefix,
+              integrity = rules_integrity,
+          )
+          archive_override(
+              module_name = "tbhb_rules_python",
+              urls = [rules_url],
+              strip_prefix = rules_prefix + "/python",
+              integrity = rules_integrity,
+          )
+          EOF
+          cat >BUILD.bazel <<'EOF'
+          load("@tbhb_rules//repo:defs.bzl", "repo_files")
+
+          repo_files()
+          EOF
+          bazel build --lockfile_mode=off //:repo_files

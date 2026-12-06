@@ -7,7 +7,14 @@ if [[ -n ${BUILD_RLOCATIONPATH:-} ]]; then
   build_script=${TEST_SRCDIR:?}/${BUILD_RLOCATIONPATH}
 else
   script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-  build_script=${script_dir}/build.sh
+  if [[ -x "${script_dir}/build.sh" ]]; then
+    build_script="${script_dir}/build.sh"
+  elif [[ -x "${script_dir}/apps/postgres/build.sh" ]]; then
+    build_script="${script_dir}/apps/postgres/build.sh"
+  else
+    echo "build.sh not found relative to ${script_dir}" >&2
+    exit 1
+  fi
 fi
 suffix="${RANDOM:-0}-$$"
 image_tag="shared-postgres-ci:${suffix}"
