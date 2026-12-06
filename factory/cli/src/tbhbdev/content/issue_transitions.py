@@ -61,17 +61,10 @@ def _graphql_nodes(response: Json, *path: str) -> list[Json]:
     return cast("list[Json]", node) if isinstance(node, list) else []
 
 
-def _read_issue_field_values(api: Client, ref: IssueRef) -> dict[str, str]:
-    nodes = _graphql_nodes(
-        api.graphql(
-            _ISSUE_FIELD_VALUES_QUERY,
-            {"owner": ref.owner, "repo": ref.repo, "number": ref.number},
-        ),
-        "repository",
-        "issue",
-        "issueFieldValues",
-        "nodes",
-    )
+def _read_field_values(api: Client, ref: IssueRef) -> dict[str, str]:
+    vars_ = {"owner": ref.owner, "repo": ref.repo, "number": ref.number}
+    resp = api.graphql(_ISSUE_FIELD_VALUES_QUERY, vars_)
+    nodes = _graphql_nodes(resp, "repository", "issue", "issueFieldValues", "nodes")
     return {
         name: selected
         for node in nodes
@@ -86,35 +79,31 @@ def _validate_work_status(
 ) -> tuple[str, str]:
     if status not in OPEN_WORK_STATUSES:
         _refuse(f"invalid Work status: {status!r}")
-    nodes = _graphql_nodes(
-        api.graphql(_ORG_WORK_FIELDS_QUERY, {"owner": ref.owner}),
-        "organization",
-        "issueFields",
-        "nodes",
-    )
+    resp = api.graphql(_ORG_WORK_FIELDS_QUERY, {"owner": ref.owner})
+    nodes = _graphql_nodes(resp, "organization", "issueFields", "nodes")
     field = next((n for n in nodes if n.get("name") == "Work status"), None)
     if field is None:
         _refuse(f"organization {ref.owner} has no Work status field")
     options = cast("list[Json]", field.get("options") or [])
-    option = next((opt for opt in options if opt.get("name") == status), None)
-    if option is None:
+    opt = next((o for o in options if o.get("name") == status), None)
+    if opt is None:
         _refuse(f"Work status has no option {status!r}")
     if status in {"Todo", "In progress", "In review"}:
-        values = _read_issue_field_values(api, ref)
+        values = _read_field_values(api, ref)
         if values.get("Readiness") != "Ready":
             _refuse(f"Readiness must be Ready to move to {status}")
         issue_type = issue.get("type")
         type_name = issue_type.get("name") if isinstance(issue_type, dict) else None
         if type_name == "Defect" and values.get("Verification") != "Verified":
             _refuse(f"Verification must be Verified to move a Defect to {status}")
-    return cast("str", field["id"]), cast("str", option["id"])
+    return cast("str", field["id"]), cast("str", opt["id"])
 
 
 def _apply_work_status(
-    api: Client, ref: IssueRef, issue: Json, status: str, *, caller: str
+    api: Client, ref: IssueRef, issue: Json, status: str, caller: str
 ) -> None:
-    field_id, option_id = _validate_work_status(api, ref, issue, status)
-    entry: Json = {"fieldId": field_id, "singleSelectOptionId": option_id}
+    fid, oid = _validate_work_status(api, ref, issue, status)
+    entry: Json = {"fieldId": fid, "singleSelectOptionId": oid}
     api.graphql(
         _SET_ORG_FIELDS_MUTATION, {"issue": issue["node_id"], "fields": [entry]}
     )
@@ -126,27 +115,26 @@ def _check_note(api: Client, ref: IssueRef, text: str, check_text: _CheckText) -
     check_text(api, text, "issue comment", _visibility(api, repo), repo=repo)
 
 
-def _post_transition_note(
+def _post_note(
     target: tuple[Client, IssueRef, _CheckText],
-    note_body: str,
+    body: str,
     marker_state: tuple[str, bool],
-    *,
     caller: str,
 ) -> int:
     api, ref, check_text = target
-    opaque_marker, existing_receipt = marker_state
-    marked = f"{note_body}\n\n<!-- tbhbdev-note:{opaque_marker} -->"
+    marker, existing = marker_state
+    marked = f"{body}\n\n<!-- tbhbdev-note:{marker} -->"
     _check_note(api, ref, marked, check_text)
     if (
-        existing_receipt
+        existing
         and (found := issue_work_notes.find_comment_by_marker(api, ref, marked))
         is not None
     ):
         return cast("int", found["id"])
     created = api.rest("POST", f"{ref.path}/comments", {"body": marked})
     _audit(ref, "add_comment", "pass", caller=caller)
-    number = created.get("id")
-    return number if isinstance(number, int) else 0
+    num = created.get("id")
+    return num if isinstance(num, int) else 0
 
 
 def _run_transition(
@@ -154,25 +142,22 @@ def _run_transition(
     spec: tuple[str, Mapping[str, object], Sequence[str]],
     handlers: tuple[
         Callable[[Sequence[str]], None],
-        Callable[[str], Mapping[str, str | int] | None],
-        Callable[[], str],
+        Callable[[str], Mapping[str, str | int]],
+        str,
     ],
     result: Json,
     ctx: TransitionContext,
 ) -> Json:
     api, ref, check_text = target
     operation, inputs, steps = spec
-    validate, apply_step, build_note = handlers
+    validate, apply_step, note = handlers
     if ctx.dry_run:
         validate(steps)
         return {"dry_run": True, **result}
-    request_id, expected_revision = ctx.request
-    active = issue_journal.current_request.get()
+    req_id, rev = ctx.request
     scope = (
-        issue_journal.IssueJournal().request(
-            request_id, expected_revision=expected_revision
-        )
-        if active is None and request_id is not None
+        issue_journal.IssueJournal().request(req_id, expected_revision=rev)
+        if issue_journal.current_request.get() is None and req_id is not None
         else nullcontext()
     )
     with scope:
@@ -186,13 +171,10 @@ def _run_transition(
             marker = receipt.opaque_marker if receipt is not None else uuid4().hex
             for step in pending:
                 if step == "add_comment":
-                    cid = _post_transition_note(
-                        (api, ref, check_text),
-                        build_note(),
-                        (marker, existing),
-                        caller=ctx.caller,
+                    cid = _post_note(
+                        (api, ref, check_text), note, (marker, existing), ctx.caller
                     )
-                    data: Mapping[str, str | int] | None = {"comment_id": cid}
+                    data: Mapping[str, str | int] = {"comment_id": cid}
                 else:
                     data = apply_step(step)
                 if journal is not None and receipt is not None:
@@ -227,7 +209,7 @@ def move_issue(
         _check_note(api, ref, note, check_text)
 
     def apply_step(_step: str) -> Mapping[str, str | int]:
-        _apply_work_status(api, ref, issue, status, caller=opts.caller)
+        _apply_work_status(api, ref, issue, status, opts.caller)
         return {"work_status": status, "reason": reason}
 
     inputs: dict[str, object] = {
@@ -238,7 +220,7 @@ def move_issue(
     return _run_transition(
         (api, ref, check_text),
         ("move_issue", inputs, ("set_work_status", "add_comment")),
-        (validate, apply_step, lambda: note),
+        (validate, apply_step, note),
         {"issue": ref.issue_id, "work_status": status},
         opts,
     )
@@ -256,13 +238,9 @@ def reopen_issue(
     opts = ctx or TransitionContext()
     api, check_text = ops
     issue = api.rest("GET", ref.path)
+    rline = f"Reason: {reason}" if reason else ""
     note = _format_note(
-        (
-            "Reopened issue.",
-            f"Work status: {status}",
-            f"Reason: {reason}" if reason else "",
-        ),
-        opts.actor,
+        ("Reopened issue.", f"Work status: {status}", rline), opts.actor
     )
 
     def validate(pending: Sequence[str]) -> None:
@@ -277,7 +255,7 @@ def reopen_issue(
             api.rest("PATCH", ref.path, {"state": "open", "state_reason": "reopened"})
             _audit(ref, "reopen_issue", caller=opts.caller)
             return {"state": "open"}
-        _apply_work_status(api, ref, issue, status, caller=opts.caller)
+        _apply_work_status(api, ref, issue, status, opts.caller)
         return {"work_status": status}
 
     inputs: dict[str, object] = {
@@ -288,7 +266,7 @@ def reopen_issue(
     return _run_transition(
         (api, ref, check_text),
         ("reopen_issue", inputs, ("reopen_issue", "set_work_status", "add_comment")),
-        (validate, apply_step, lambda: note),
+        (validate, apply_step, note),
         {"issue": ref.issue_id, "state": "open", "work_status": status},
         opts,
     )

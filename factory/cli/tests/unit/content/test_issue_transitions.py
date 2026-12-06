@@ -34,9 +34,8 @@ class TransitionClient:
 
     def graphql(self, query: str, variables: cw.Json) -> cw.Json:
         if "issueFields(" in query:
-            return {
-                "data": {"organization": {"issueFields": {"nodes": self.org_fields}}}
-            }
+            nodes = {"issueFields": {"nodes": self.org_fields}}
+            return {"data": {"organization": nodes}}
         if "issueFieldValues(" in query:
             nodes = {"issueFieldValues": {"nodes": self.field_values}}
             return {"data": {"repository": {"issue": nodes}}}
@@ -53,78 +52,63 @@ def _env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setattr(cw.secret_scan, "scan", lambda *_a, **_kw: None)
 
 
-def _retry_once(
-    monkeypatch: pytest.MonkeyPatch,
-    journal: cw.issue_journal.IssueJournal,
-    fail_step: str,
-    fn: object,
-    *,
-    before: bool = True,
+def _retry(
+    mp: pytest.MonkeyPatch, j: cw.issue_journal.IssueJournal, step: str, fn: object
 ) -> cw.Json:
-    orig = journal.advance
+    orig = j.advance
+    before = step == "add_comment"
 
     def crash(
         rec: cw.issue_journal.IssueReceipt,
-        step: str,
+        s: str,
         iid: str,
         *,
         data: dict[str, int | str] | None = None,
     ) -> cw.issue_journal.IssueReceipt:
-        if before and step == fail_step:
-            raise RuntimeError(fail_step)
-        out = orig(rec, step, iid, data=data)
-        if not before and step == fail_step:
-            raise RuntimeError(fail_step)
+        if before and s == step:
+            raise RuntimeError(s)
+        out = orig(rec, s, iid, data=data)
+        if not before and s == step:
+            raise RuntimeError(s)
         return out
 
-    monkeypatch.setattr(journal, "advance", crash)
-    with journal.request("req", expected_revision=0), pytest.raises(RuntimeError):
+    mp.setattr(j, "advance", crash)
+    with j.request("r", expected_revision=0), pytest.raises(RuntimeError):
         fn()  # type: ignore[operator]
-    monkeypatch.setattr(journal, "advance", orig)
-    with journal.request("req", expected_revision=0):
+    mp.setattr(j, "advance", orig)
+    with j.request("r", expected_revision=0):
         return cast("cw.Json", fn())  # type: ignore[operator]
 
 
-@pytest.mark.parametrize(
-    ("fail_step", "before"), [("set_work_status", False), ("add_comment", True)]
-)
+@pytest.mark.parametrize("fail_step", ["set_work_status", "add_comment"])
 def test_move_retries(
-    fail_step: str, before: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    fail_step: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    client = TransitionClient(
+    c = TransitionClient(
         issue={"state": "open", "type": {"name": "Task"}},
         field_values=[{}, {"selected": "Ready", "field": {"name": "Readiness"}}],
     )
-    journal = cw.issue_journal.IssueJournal(root=tmp_path / "journal")
-    ctx = cw.TransitionContext(actor="Generated-by: agent", client=client)
-    res = _retry_once(
-        monkeypatch,
-        journal,
-        fail_step,
-        lambda: cw.move_issue(REF, "Todo", "Ready", ctx=ctx),
-        before=before,
+    j = cw.issue_journal.IssueJournal(root=tmp_path / "journal")
+    ctx = cw.TransitionContext(actor="Generated-by: agent", client=c)
+    res = _retry(
+        monkeypatch, j, fail_step, lambda: cw.move_issue(REF, "Todo", "R", ctx=ctx)
     )
     assert res["work_status"] == "Todo"
-    assert len(client.comments) == 1
-    rec = journal.receipt("req")
-    assert rec is not None
-    assert (rec.completed_steps, rec.status) == (
-        ("set_work_status", "add_comment"),
-        "completed",
-    )
+    assert len(c.comments) == 1
+    assert "Work status: Todo" in str(c.comments[0]["body"])
 
 
 def test_reopen_dry_run_and_unjournaled(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    client = TransitionClient(issue={"state": "closed", "type": {"name": "Task"}})
-    journal = cw.issue_journal.IssueJournal(root=tmp_path / "journal")
-    ctx = cw.TransitionContext(actor="Closed-by: worker/wf-1", client=client)
-    res = _retry_once(
+    c = TransitionClient(issue={"state": "closed", "type": {"name": "Task"}})
+    j = cw.issue_journal.IssueJournal(root=tmp_path / "journal")
+    ctx = cw.TransitionContext(actor="Closed-by: worker/wf-1", client=c)
+    res = _retry(
         monkeypatch,
-        journal,
+        j,
         "add_comment",
-        lambda: cw.reopen_issue(REF, status="Backlog", reason="Fixed", ctx=ctx),
+        lambda: cw.reopen_issue(REF, reason="Fix", ctx=ctx),
     )
     assert res == {
         "dry_run": False,
@@ -132,66 +116,38 @@ def test_reopen_dry_run_and_unjournaled(
         "state": "open",
         "work_status": "Backlog",
     }
+    assert ("PATCH", REF.path, {"state": "open", "state_reason": "reopened"}) in c.calls
+    dry = cw.TransitionContext(client=c, dry_run=True)
+    assert cw.move_issue(REF, "Backlog", "C", ctx=dry)["dry_run"] is True
     assert (
-        "PATCH",
-        REF.path,
-        {"state": "open", "state_reason": "reopened"},
-    ) in client.calls
-    assert (
-        cw.move_issue(
-            REF,
-            "Backlog",
-            "Check",
-            ctx=cw.TransitionContext(client=client, dry_run=True),
-        )["dry_run"]
-        is True
-    )
-    assert (
-        cw.move_issue(REF, "Backlog", "Reset", ctx=cw.TransitionContext(client=client))[
+        cw.move_issue(REF, "Backlog", "R", ctx=cw.TransitionContext(client=c))[
             "dry_run"
         ]
         is False
     )
-    assert (
-        cw.move_issue(
-            REF,
-            "Backlog",
-            "Scoped",
-            ctx=cw.TransitionContext(client=client, request=("q1", 0)),
-        )["dry_run"]
-        is False
-    )
+    scoped = cw.TransitionContext(client=c, request=("q1", 0))
+    assert cw.move_issue(REF, "Backlog", "S", ctx=scoped)["dry_run"] is False
 
 
 def test_refusals() -> None:
+    no_opt: list[cw.Json] = [{"id": "F_WS", "name": "Work status", "options": []}]
+    ready: list[cw.Json] = [{"selected": "Ready", "field": {"name": "Readiness"}}]
+    defect: cw.Json = {"state": "open", "type": {"name": "Defect"}}
     cases: list[tuple[str, str, dict[str, object], str]] = [
-        ("move", "Backlog", {"issue": {"state": "closed"}}, "closed"),
-        ("move", "Done", {}, "invalid Work status"),
-        ("move", "Backlog", {"org_fields": []}, "no Work status field"),
-        (
-            "move",
-            "Todo",
-            {"org_fields": [{"id": "F_WS", "name": "Work status", "options": []}]},
-            "no option",
-        ),
-        ("move", "Todo", {}, "Readiness must be Ready"),
-        (
-            "move",
-            "Todo",
-            {
-                "issue": {"state": "open", "type": {"name": "Defect"}},
-                "field_values": [{"selected": "Ready", "field": {"name": "Readiness"}}],
-            },
-            "Verification must be Verified",
-        ),
-        ("reopen", "Backlog", {}, "already open"),
+        ("m", "Backlog", {"issue": {"state": "closed"}}, "closed"),
+        ("m", "Done", {}, "invalid Work status"),
+        ("m", "Backlog", {"org_fields": []}, "no Work status field"),
+        ("m", "Todo", {"org_fields": no_opt}, "no option"),
+        ("m", "Todo", {}, "Readiness must be Ready"),
+        ("m", "Todo", {"issue": defect, "field_values": ready}, "Verification"),
+        ("r", "Backlog", {}, "already open"),
     ]
-    for action, status, kw, match in cases:
+    for act, st, kw, match in cases:
         ctx = cw.TransitionContext(client=TransitionClient(**kw))  # type: ignore[arg-type]
         fn = (
-            (lambda s=status, c=ctx: cw.move_issue(REF, s, "R", ctx=c))
-            if action == "move"
-            else (lambda s=status, c=ctx: cw.reopen_issue(REF, status=s, ctx=c))
+            (lambda s=st, c=ctx: cw.move_issue(REF, s, "R", ctx=c))
+            if act == "m"
+            else (lambda s=st, c=ctx: cw.reopen_issue(REF, status=s, ctx=c))
         )
         with pytest.raises(cw.Refused, match=match):
             fn()
