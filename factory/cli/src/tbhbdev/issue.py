@@ -206,17 +206,17 @@ def _run_write(args: argparse.Namespace, store_path: Path) -> str:
 def _run_new(argv: list[str], prog: str) -> int:
     args = argparse.Namespace()
     try:
-        args = _build_new_parser(prog).parse_args(argv)
+        parser = _build_new_parser(prog)
+        args = parser.parse_args(argv)
+        if args.verb == "update" and args.title is None and args.state is None:
+            parser.error("update needs --title or --state")
         store_path = Path(os.environ.get("TBHBDEV_ISSUE_STORE", ".tbhbdev/issues.json"))
         write = _run_comment if args.verb == "comment" else _run_write
         run = _run_read if args.verb in READ_VERBS else write
         output = run(args, store_path)
-    except _UsageError as exc:
+    except (_UsageError, content.Refused) as exc:
         print(f"{prog}: {exc}", file=sys.stderr)
-        return EXIT_USAGE
-    except content.Refused as exc:
-        print(f"{prog}: {exc}", file=sys.stderr)
-        return EXIT_REFUSED
+        return EXIT_USAGE if isinstance(exc, _UsageError) else EXIT_REFUSED
     except (OSError, RuntimeError, TypeError, ValueError, SubprocessError) as exc:
         request = getattr(args, "request_id", None)
         suffix = f" (request ID {request})" if request else ""
