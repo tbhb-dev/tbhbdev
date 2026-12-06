@@ -89,24 +89,24 @@ def _verify_created_issue(
     fields = cast("ProjectFields | None", exp.get("fields")) or {}
     marker = f"<!-- tbhbdev-issue:{rcpt.opaque_marker} -->" if rcpt else ""
     actual_rt = rt.get("name") if isinstance(rt, dict) else rt
-    bad = (
-        (rcpt and marker not in cb)
-        or not isinstance(got, dict)
-        or not isinstance(rec, dict)
-        or rec.get("id") != exp["uuid"]
-        or d.get("title") != exp["title"]
-        or actual_rt != exp["type"]
-        or any(
-            x not in _extract_names(d.get(k), nk)
-            for k, nk in (("labels", "name"), ("assignees", "login"))
-            for x in cast("list[str]", exp.get(k, []))
-        )
-        or any(
-            isinstance(w := fv.get("text"), str) and af.get(fk) != w
-            for fk, fv in fields.items()
-        )
+    ok_meta = (
+        isinstance(got, dict)
+        and d.get("title") == exp["title"]
+        and actual_rt == exp["type"]
     )
-    if bad:
+    ok_rec = isinstance(rec, dict) and rec.get("id") == exp["uuid"]
+    ok_lists = all(
+        x in _extract_names(d.get(k), nk)
+        for k, nk in (("labels", "name"), ("assignees", "login"))
+        for x in cast("list[str]", exp.get(k, []))
+    )
+    ok_fields = all(
+        not isinstance(w := fv.get("text"), str) or af.get(fk) == w
+        for fk, fv in fields.items()
+    )
+    if (rcpt and marker not in cb) or not (
+        ok_meta and ok_rec and ok_lists and ok_fields
+    ):
         _refuse(f"returned issue {ref.issue_id} verification mismatch")
     return d
 
@@ -138,12 +138,8 @@ def checked_create(
         payload["body"] = render_issue_body(cast("str", payload["body"]), rec)
         if dry_run:
             steps = issue_journal.project_steps(fields) if project else []
-            return {
-                "dry_run": True,
-                "uuid": uid,
-                "operations": ["create_issue", *steps, "verify_issue"],
-                "issue": payload,
-            }
+            ops = ["create_issue", *steps, "verify_issue"]
+            return {"dry_run": True, "uuid": uid, "operations": ops, "issue": payload}
         ref = issue_create.create_issue(req, (project, fields))
         receipt = journal.receipt(req_id)
         try:
