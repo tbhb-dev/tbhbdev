@@ -13,7 +13,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING, NoReturn, cast
 from urllib.parse import unquote
 
-from tbhbdev import content_vet
 from tbhbdev.content import issue_create, issue_journal, issue_relationships
 from tbhbdev.content.issue_client import Client, GhClient, IssueRef
 from tbhbdev.content.issue_client import audit as _audit
@@ -51,10 +50,8 @@ __all__ = [
     "link_dependency",
     "link_sub_issue",
     "mark_receipt_unfinished",
-    "parse_template",
     "unlink_dependency",
     "unlink_sub_issue",
-    "validate_template",
 ]
 
 ADD_ITEM = issue_journal.ADD_ITEM
@@ -63,19 +60,9 @@ SET_FIELD = issue_journal.SET_FIELD
 _VAULT_ONLY_REPO = "tbhb-dev/tbhbdev"
 _OPAQUE_MARKER_LINE = re.compile(r"\n*<!-- tbhbdev-issue:[0-9a-f]+ -->\s*\Z")
 _READ_PROJECT_ITEM = (
-    "query($item: ID!) { node(id: $item) { ... on ProjectV2Item {"
-    " id fieldValues(first: 20) { nodes {"
-    " ... on ProjectV2ItemFieldTextValue"
-    " { text field { ... on ProjectV2FieldCommon { id name } } }"
-    " ... on ProjectV2ItemFieldSingleSelectValue"
-    " { name field { ... on ProjectV2FieldCommon { id name } } }"
-    " ... on ProjectV2ItemFieldNumberValue"
-    " { number field { ... on ProjectV2FieldCommon { id name } } }"
-    " ... on ProjectV2ItemFieldDateValue"
-    " { date field { ... on ProjectV2FieldCommon { id name } } }"
-    " ... on ProjectV2ItemFieldIterationValue"
-    " { title field { ... on ProjectV2FieldCommon { id name } } }"
-    " } } } } }"
+    "query($item: ID!) { node(id: $item) { ... on ProjectV2Item { id "
+    "fieldValues(first: 20) { nodes { ... on ProjectV2ItemFieldTextValue "
+    "{ text field { ... on ProjectV2FieldCommon { id name } } } } } } } }"
 )
 
 
@@ -93,12 +80,7 @@ def _pilot_repos() -> list[str] | None:
     except (OSError, UnicodeError, tomllib.TOMLDecodeError) as exc:
         _refuse(f"{cfg}: cannot read config: {exc}")
     section = data.get("issues")
-    if section is None:
-        return None
-    if not isinstance(section, dict):
-        _refuse(f"{cfg}: [issues] must be a table")
-    pilot = section.get("pilot")
-    if pilot is None:
+    if not isinstance(section, dict) or (pilot := section.get("pilot")) is None:
         return None
     entries = cast("list[object]", pilot) if isinstance(pilot, list) else []
     if not entries or not all(isinstance(e, str) and e for e in entries):
@@ -107,7 +89,7 @@ def _pilot_repos() -> list[str] | None:
 
 
 def is_pilot_repo(repo: str) -> bool:
-    """Return whether ``repo`` is enabled in the configured ``[issues] pilot``."""
+    """Return whether ``repo`` is enabled in ``[issues] pilot``."""
     pilot = _pilot_repos()
     return pilot is not None and repo in pilot
 
@@ -122,70 +104,6 @@ def _check_pilot(repo: str) -> None:
             f"{_VAULT_ONLY_REPO} uses the local vault as its issue tracker; "
             "create a local issue file instead of a GitHub issue"
         )
-
-
-def _unquote(raw: str) -> str:
-    text = raw.strip()
-    if len(text) > 1 and text[0] == text[-1] and text[0] in {"'", '"'}:
-        return text[1:-1]
-    return text
-
-
-def parse_template(text: str) -> tuple[dict[str, object], str | None, str]:
-    """Parse template YAML-subset frontmatter, leading H1 title, and body."""
-    metadata: dict[str, object] = {}
-    body = text
-    if text.startswith("---\n"):
-        end = text.find("\n---\n", 4)
-        if end == -1:
-            _refuse("unterminated template frontmatter")
-        body = text[end + 5 :]
-        key_name: str | None = None
-        for line in text[4:end].splitlines():
-            if not line.strip() or line.lstrip().startswith("#"):
-                continue
-            if line.startswith((" ", "\t", "- ")) and key_name is not None:
-                stripped = line.strip()
-                if stripped.startswith("- "):
-                    cast("list[str]", metadata.setdefault(key_name, [])).append(
-                        _unquote(stripped[2:])
-                    )
-                elif ":" in stripped:
-                    sk, _, sv = stripped.partition(":")
-                    cast("dict[str, str]", metadata.setdefault(key_name, {}))[
-                        sk.strip()
-                    ] = _unquote(sv)
-                continue
-            k, sep, raw = line.partition(":")
-            if not sep:
-                _refuse(f"invalid template frontmatter line: {line}")
-            key_name, val = k.strip(), raw.strip()
-            if val.startswith("[") and val.endswith("]"):
-                metadata[key_name] = [
-                    _unquote(p) for p in val[1:-1].split(",") if p.strip()
-                ]
-            elif val:
-                metadata[key_name] = _unquote(val)
-    stripped_body = body.lstrip("\n")
-    title: str | None = None
-    if stripped_body.startswith("# "):
-        first, _, rest = stripped_body.partition("\n")
-        title, body = first[2:].strip(), rest.lstrip("\n")
-    return metadata, title, body
-
-
-def validate_template(
-    title: str, body: str, issue_type: str, metadata: dict[str, object]
-) -> None:
-    """Validate a templated issue against its CUE schema."""
-    kind = issue_type.casefold()
-    if kind not in content_vet.WORK_VARIANTS:
-        _refuse(f"unsupported typed issue kind: {issue_type}")
-    result = content_vet.lint(
-        f"# {title}\n\n{body}", kind, content_vet.SCHEMAS, metadata=metadata or None
-    )
-    if result.refusals:
-        _refuse("\n".join(format_refusal(f) for f in result.refusals))
 
 
 _PRIVATE_PATH = re.compile(
@@ -273,27 +191,20 @@ def _reserve_uuid(journal: issue_journal.IssueJournal, request_id: str) -> str:
 def _extract_names(raw: object, key: str) -> set[str]:
     if not isinstance(raw, list):
         return set()
-    names: set[str] = set()
-    for entry in cast("list[object]", raw):
-        if isinstance(entry, str):
-            names.add(entry)
-        elif isinstance(entry, dict) and isinstance(val := entry.get(key), str):
-            names.add(val)
-    return names
-
-
-def _expected_field_text(value: Json) -> str | None:
-    for key in ("text", "name", "title", "date"):
-        if isinstance(value.get(key), str):
-            return cast("str", value[key])
-    if isinstance(value.get("number"), (int, float)):
-        return str(value["number"])
-    return None
+    return {
+        val
+        for e in cast("list[object]", raw)
+        if isinstance(
+            val := e
+            if isinstance(e, str)
+            else (e.get(key) if isinstance(e, dict) else None),
+            str,
+        )
+    }
 
 
 def _read_project_fields(api: Client, item_id: str) -> dict[str, str]:
-    response = api.graphql(_READ_PROJECT_ITEM, {"item": item_id})
-    data = response.get("data")
+    data = api.graphql(_READ_PROJECT_ITEM, {"item": item_id}).get("data")
     node = data.get("node") if isinstance(data, dict) else None
     fv = node.get("fieldValues") if isinstance(node, dict) else None
     nodes = fv.get("nodes") if isinstance(fv, dict) else None
@@ -301,48 +212,15 @@ def _read_project_fields(api: Client, item_id: str) -> dict[str, str]:
         _refuse("cannot read back project item fields")
     actual: dict[str, str] = {}
     for entry in cast("list[object]", nodes):
-        if not isinstance(entry, dict) or not isinstance(
-            fm := entry.get("field"), dict
+        if (
+            isinstance(entry, dict)
+            and isinstance(fm := entry.get("field"), dict)
+            and isinstance(text_val := entry.get("text"), str)
         ):
-            continue
-        if (text_val := _expected_field_text(cast("Json", entry))) is None:
-            continue
-        for key in (fm.get("id"), fm.get("name")):
-            if isinstance(key, str) and key:
-                actual[key] = text_val
+            for key in (fm.get("id"), fm.get("name")):
+                if isinstance(key, str) and key:
+                    actual[key] = text_val
     return actual
-
-
-def _verify_fields(
-    api: Client,
-    ref: IssueRef,
-    expected: dict[str, object],
-    record: dict[str, object],
-    receipt: issue_journal.IssueReceipt | None,
-) -> None:
-    fields = cast("ProjectFields | None", expected.get("fields"))
-    if not fields:
-        return
-    project = cast("str | None", expected.get("project"))
-    if project is not None:
-        item_id = receipt.data.get("project_item_id") if receipt else None
-        if not isinstance(item_id, str) or not item_id:
-            _refuse(f"returned issue {ref.issue_id} missing project item ID")
-        actual_fields = _read_project_fields(api, item_id)
-    else:
-        rf = record.get("fields")
-        actual_fields = (
-            {str(k): str(v) for k, v in cast("dict[object, object]", rf).items()}
-            if isinstance(rf, dict)
-            else {}
-        )
-    for fk, fv in fields.items():
-        want, got = _expected_field_text(fv), actual_fields.get(fk)
-        if want is not None and got != want:
-            _refuse(
-                f"returned issue {ref.issue_id} field {fk!r} mismatch: "
-                f"expected {want!r}, got {got!r}"
-            )
 
 
 def _verify_created_issue(
@@ -366,9 +244,7 @@ def _verify_created_issue(
     except (TypeError, ValueError) as exc:
         _refuse(f"returned issue {ref.issue_id} has invalid record: {exc}")
     if not isinstance(record, dict) or record.get("id") != expected["uuid"]:
-        _refuse(
-            f"returned issue {ref.issue_id} is missing reserved ID {expected['uuid']}"
-        )
+        _refuse(f"returned issue {ref.issue_id} missing reserved ID")
     if created.get("title") != expected["title"]:
         _refuse(f"returned issue {ref.issue_id} title mismatch")
     raw_type = created.get("type")
@@ -388,7 +264,23 @@ def _verify_created_issue(
         if x not in _extract_names(created.get("assignees"), "login")
     ]:
         _refuse(f"returned issue {ref.issue_id} missing assignees: {missing_a}")
-    _verify_fields(api, ref, expected, record, receipt)
+    if fields := cast("ProjectFields | None", expected.get("fields")):
+        project = cast("str | None", expected.get("project"))
+        item_id = receipt.data.get("project_item_id") if receipt else None
+        if project is not None and (not isinstance(item_id, str) or not item_id):
+            _refuse(f"returned issue {ref.issue_id} missing project item ID")
+        actual = (
+            _read_project_fields(api, cast("str", item_id))
+            if project is not None
+            else (
+                {str(k): str(v) for k, v in cast("dict[object, object]", rf).items()}
+                if isinstance(rf := record.get("fields"), dict)
+                else {}
+            )
+        )
+        for fk, fv in fields.items():
+            if isinstance(want := fv.get("text"), str) and actual.get(fk) != want:
+                _refuse(f"returned issue {ref.issue_id} field {fk!r} mismatch")
     return created
 
 
@@ -440,47 +332,49 @@ def create_issue(  # noqa: PLR0913 -- Public plugin interface.
             if isinstance(value := field.get("text"), str):
                 _check_text(api, value, "issue project field", visibility, repo=repo)
 
+    payload: Json = {"title": title, "body": body, "type": issue_type, "labels": labels}
+    if assignees:
+        payload["assignees"] = assignees
     if not (verify or request_id is not None):
-        payload: Json = {
-            "title": title,
-            "body": body,
-            "type": issue_type,
-            "labels": labels,
-        }
-        if assignees:
-            payload["assignees"] = assignees
         if dry_run:
-            if project is not None:
-                return {
-                    "issue": payload,
-                    "project": issue_journal.project_preview(
-                        project, "<created-issue-node-id>", fields
-                    ),
-                }
-            return payload
+            if project is None:
+                return payload
+            return {
+                "issue": payload,
+                "project": issue_journal.project_preview(
+                    project, "<created-issue-node-id>", fields
+                ),
+            }
         return issue_create.create_issue(
             (api, repo, payload, caller), (project, fields)
         )
 
-    return _create_checked_issue(
-        (api, repo, title, body, issue_type, labels, assignees, caller),
-        (fields, project, request_id, dry_run, receipt_out),
+    return _checked_create(
+        (api, repo, payload, caller),
+        (fields, project, request_id),
+        dry_run=dry_run,
+        receipt_out=receipt_out,
     )
 
 
-def _create_checked_issue(
-    issue_args: tuple[Client, str, str, str, str, list[str], list[str], str],
-    opts: tuple[
-        ProjectFields | None, str | None, str | None, bool, dict[str, object] | None
-    ],
+def _checked_create(
+    req: tuple[Client, str, Json, str],
+    opts: tuple[ProjectFields | None, str | None, str | None],
+    *,
+    dry_run: bool,
+    receipt_out: dict[str, object] | None,
 ) -> IssueRef | Json:
-    api, repo, title, body, issue_type, labels, assignees, caller = issue_args
-    fields, project, request_id, dry_run, receipt_out = opts
+    api, repo, payload, caller = req
+    fields, project, request_id = opts
+    body = cast("str", payload["body"])
     with ExitStack() as stack:
         active = issue_journal.current_request.get()
         if active is None:
-            journal = issue_journal.IssueJournal()
-            stack.enter_context(journal.request(request_id or f"create-{uuid.uuid4()}"))
+            stack.enter_context(
+                issue_journal.IssueJournal().request(
+                    request_id or f"create-{uuid.uuid4()}"
+                )
+            )
             active = issue_journal.current_request.get()
         if active is None:
             _refuse("no active journal request")
@@ -490,25 +384,19 @@ def _create_checked_issue(
             record["fields"] = {
                 k: v
                 for k, val in fields.items()
-                if (v := _expected_field_text(val)) is not None
+                if isinstance(v := val.get("text"), str)
             }
-        payload: Json = {
-            "title": title,
-            "body": render_issue_body(body, record),
-            "type": issue_type,
-            "labels": labels,
-        }
-        if assignees:
-            payload["assignees"] = assignees
+        payload["body"] = render_issue_body(body, record)
         if dry_run:
-            operations = ["create_issue"]
-            if project is not None:
-                operations.extend(issue_journal.project_steps(fields))
-            operations.append("verify_issue")
+            ops = [
+                "create_issue",
+                *(issue_journal.project_steps(fields) if project else []),
+                "verify_issue",
+            ]
             preview: Json = {
                 "dry_run": True,
                 "uuid": reserved_uuid,
-                "operations": operations,
+                "operations": ops,
                 "issue": payload,
             }
             if project is not None:
@@ -516,7 +404,6 @@ def _create_checked_issue(
                     project, "<created-issue-node-id>", fields
                 )
             return preview
-
         ref = issue_create.create_issue((api, repo, payload, caller), (project, fields))
         receipt = active.journal.receipt(active.request_id)
         try:
@@ -525,10 +412,10 @@ def _create_checked_issue(
                 ref,
                 {
                     "uuid": reserved_uuid,
-                    "title": title,
-                    "type": issue_type,
-                    "labels": labels,
-                    "assignees": assignees,
+                    "title": payload["title"],
+                    "type": payload["type"],
+                    "labels": payload["labels"],
+                    "assignees": payload.get("assignees", []),
                     "fields": fields,
                     "project": project,
                 },
@@ -536,12 +423,13 @@ def _create_checked_issue(
             )
         except Refused:
             if receipt is not None and receipt_out is not None:
-                unfinished = replace(
-                    receipt,
-                    status="pending",
-                    pending_steps=(*receipt.pending_steps, "verify_issue"),
+                receipt_out["receipt"] = asdict(
+                    replace(
+                        receipt,
+                        status="pending",
+                        pending_steps=(*receipt.pending_steps, "verify_issue"),
+                    )
                 )
-                receipt_out["receipt"] = asdict(unfinished)
             raise
         if receipt_out is not None:
             rec_dict = asdict(receipt) if receipt is not None else {}
@@ -554,13 +442,11 @@ def _create_checked_issue(
                 ),
                 "id": reserved_uuid,
                 "opaque_marker": receipt.opaque_marker if receipt is not None else None,
-                "title": title,
-                "type": issue_type,
-                "labels": labels,
-                "assignees": assignees,
-                "fields": {
-                    k: _expected_field_text(v) for k, v in (fields or {}).items()
-                },
+                "title": payload["title"],
+                "type": payload["type"],
+                "labels": payload["labels"],
+                "assignees": payload.get("assignees", []),
+                "fields": {k: v.get("text") for k, v in (fields or {}).items()},
                 "receipt": rec_dict,
             }
         return ref

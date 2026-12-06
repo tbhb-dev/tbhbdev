@@ -331,99 +331,16 @@ def field_assignment(text: str) -> tuple[str, dict[str, object]]:
     if not sep or not key.strip():
         message = "expected KEY=VALUE"
         raise argparse.ArgumentTypeError(message)
-    name = key.strip()
-    if raw.startswith("{"):
-        try:
-            parsed = json.loads(raw)
-        except json.JSONDecodeError as exc:
-            message = f"invalid field JSON for {name}: {exc}"
-            raise argparse.ArgumentTypeError(message) from exc
-        if not isinstance(parsed, dict):
-            message = f"field JSON for {name} must be an object"
-            raise argparse.ArgumentTypeError(message)
-        return name, cast("dict[str, object]", parsed)
-    return name, {"text": raw}
-
-
-def _dedupe(items: Sequence[str]) -> list[str]:
-    seen: set[str] = set()
-    ordered: list[str] = []
-    for item in items:
-        if item and item not in seen:
-            seen.add(item)
-            ordered.append(item)
-    return ordered
-
-
-def _prepare_creation_inputs(
-    args: argparse.Namespace,
-) -> tuple[
-    str,
-    str,
-    str,
-    list[str],
-    list[str],
-    dict[str, dict[str, object]],
-    tuple[str, int] | None,
-]:
-    if args.template is not None:
-        text = args.template.read_text(encoding="utf-8")
-        metadata, tmpl_title, body = content.parse_template(text)
-        raw_type = args.type or metadata.get("type")
-        issue_type = raw_type if isinstance(raw_type, str) else ""
-        if issue_type not in ISSUE_TYPES:
-            message = f"invalid or missing issue type: {issue_type!r}"
-            raise content.Refused(message)
-        title = args.title or tmpl_title
-        if not isinstance(title, str) or not title.strip():
-            message = "missing issue title"
-            raise content.Refused(message)
-        meta_labels = [
-            val for key in ("area", "role") if isinstance(val := metadata.get(key), str)
-        ]
-        if isinstance(raw_labels := metadata.get("labels"), list):
-            meta_labels.extend(str(item) for item in cast("list[object]", raw_labels))
-        labels = _dedupe([*meta_labels, *args.label])
-        meta_assignees = (
-            [str(item) for item in cast("list[object]", raw_assignees)]
-            if isinstance(raw_assignees := metadata.get("assignees"), list)
-            else []
-        )
-        assignees = _dedupe([*meta_assignees, *args.assignee])
-        fields: dict[str, dict[str, object]] = {}
-        if isinstance(raw_fields := metadata.get("fields"), dict):
-            for k, v in cast("dict[object, object]", raw_fields).items():
-                fields[str(k)] = {"text": str(v)}
-        fields.update(dict(args.field))
-        parent = args.parent
-        if parent is None and isinstance(raw_parent := metadata.get("parent"), str):
-            try:
-                parent = parent_reference(raw_parent)
-            except argparse.ArgumentTypeError as exc:
-                raise content.Refused(str(exc)) from None
-        content.validate_template(title, body, issue_type, metadata)
-        return issue_type, title, body, labels, assignees, fields, parent
-    body = args.body_file.read_text(encoding="utf-8")
-    validate_issue(args, body)
-    return (
-        args.type,
-        args.title,
-        body,
-        list(args.label),
-        list(args.assignee),
-        dict(args.field),
-        args.parent,
-    )
+    return key.strip(), {"text": raw}
 
 
 def _link_created_parent(
     args: argparse.Namespace,
-    parent: tuple[str, int],
     result: content.IssueRef,
     caller: str,
     receipt_out: dict[str, object],
 ) -> int | None:
-    repo, number = parent
+    repo, number = args.parent
     owner, name = (repo or args.repo).split("/")
     try:
         content.link_sub_issue(
@@ -449,17 +366,16 @@ def write_issue(args: argparse.Namespace) -> int:
         caller += f": {args.reason}"
     receipt_out: dict[str, object] = {}
     try:
-        issue_type, title, body, labels, assignees, fields, parent = (
-            _prepare_creation_inputs(args)
-        )
-        if issue_type == "Task" and parent is not None:
-            repo, number = parent
+        body = args.body_file.read_text(encoding="utf-8")
+        validate_issue(args, body)
+        if args.type == "Task" and args.parent is not None:
+            repo, number = args.parent
             owner, name = (repo or args.repo).split("/")
             task_parent.check_task_parent(content.IssueRef(owner, name, number))
+        fields = dict(args.field)
         checked = bool(
-            args.template is not None
-            or fields
-            or assignees
+            fields
+            or args.assignee
             or args.project
             or args.json
             or args.request_id
@@ -467,11 +383,11 @@ def write_issue(args: argparse.Namespace) -> int:
         )
         result = content.create_issue(
             args.repo,
-            title,
+            args.title,
             body,
-            issue_type=issue_type,
-            labels=labels,
-            assignees=assignees,
+            issue_type=args.type,
+            labels=args.label,
+            assignees=args.assignee,
             fields=fields or None,
             project=args.project,
             caller=caller,
@@ -481,20 +397,20 @@ def write_issue(args: argparse.Namespace) -> int:
             receipt_out=receipt_out if checked else None,
         )
         if not isinstance(result, content.IssueRef):
-            if checked and parent is not None and isinstance(result, dict):
+            if checked and args.parent is not None and isinstance(result, dict):
                 ops = result.get("operations")
                 if isinstance(ops, list):
                     ops.append("link_sub_issue")
             print(json.dumps(result))
             return 0
-        if not checked or args.json is False:
+        if not checked or not args.json:
             print(
                 f"https://github.com/{result.owner}/{result.repo}/issues/{result.number}"
             )
             print(result.number, flush=True)
         if (
-            parent is not None
-            and (err := _link_created_parent(args, parent, result, caller, receipt_out))
+            args.parent is not None
+            and (err := _link_created_parent(args, result, caller, receipt_out))
             is not None
         ):
             return err
@@ -517,11 +433,9 @@ def add_creation_arguments(creating: argparse.ArgumentParser) -> None:
     creating.add_argument(
         "--repo", required=True, type=issue_repository, metavar="OWNER/REPO"
     )
-    creating.add_argument("--type", choices=sorted(ISSUE_TYPES))
-    creating.add_argument("--title")
-    source = creating.add_mutually_exclusive_group()
-    source.add_argument("--body-file", type=Path, metavar="FILE")
-    source.add_argument("--template", type=Path, metavar="FILE")
+    creating.add_argument("--type", required=True, choices=sorted(ISSUE_TYPES))
+    creating.add_argument("--title", required=True)
+    creating.add_argument("--body-file", required=True, type=Path, metavar="FILE")
     creating.add_argument("--label", action="append", default=[])
     creating.add_argument("--assignee", action="append", default=[], metavar="LOGIN")
     creating.add_argument(
@@ -658,20 +572,6 @@ def main(
     parser = build_parser(prog)
     args = parser.parse_args(argv)
     if args.verb == "create":
-        if args.template is None:
-            missing = [
-                flag
-                for flag, value in (
-                    ("--type", args.type),
-                    ("--title", args.title),
-                    ("--body-file", args.body_file),
-                )
-                if value is None
-            ]
-            if missing:
-                parser.error(
-                    f"the following arguments are required: {', '.join(missing)}"
-                )
         trailer(os.environ if env is None else env)
         return write_issue(args)
     if args.verb != "close":
