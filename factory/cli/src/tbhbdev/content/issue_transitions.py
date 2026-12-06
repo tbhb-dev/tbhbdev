@@ -2,7 +2,7 @@
 
 from contextlib import nullcontext
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Protocol, cast
+from typing import TYPE_CHECKING, NoReturn, Protocol, cast
 from uuid import uuid4
 
 from tbhbdev.content import issue_journal, issue_work_notes
@@ -50,6 +50,10 @@ class TransitionContext:
     dry_run: bool = False
 
 
+def _refuse(msg: str) -> NoReturn:
+    raise Refused(msg)
+
+
 def _graphql_nodes(response: Json, *path: str) -> list[Json]:
     node: object = response.get("data")
     for key in path:
@@ -58,29 +62,30 @@ def _graphql_nodes(response: Json, *path: str) -> list[Json]:
 
 
 def _read_issue_field_values(api: Client, ref: IssueRef) -> dict[str, str]:
-    vars_ = {"owner": ref.owner, "repo": ref.repo, "number": ref.number}
     nodes = _graphql_nodes(
-        api.graphql(_ISSUE_FIELD_VALUES_QUERY, vars_),
+        api.graphql(
+            _ISSUE_FIELD_VALUES_QUERY,
+            {"owner": ref.owner, "repo": ref.repo, "number": ref.number},
+        ),
         "repository",
         "issue",
         "issueFieldValues",
         "nodes",
     )
-    out: dict[str, str] = {}
-    for node in nodes:
-        field, selected = node.get("field"), node.get("selected")
-        name = field.get("name") if isinstance(field, dict) else None
-        if isinstance(name, str) and isinstance(selected, str):
-            out[name] = selected
-    return out
+    return {
+        name: selected
+        for node in nodes
+        if isinstance(field := node.get("field"), dict)
+        and isinstance(name := field.get("name"), str)
+        and isinstance(selected := node.get("selected"), str)
+    }
 
 
 def _validate_work_status(
     api: Client, ref: IssueRef, issue: Json, status: str
 ) -> tuple[str, str]:
     if status not in OPEN_WORK_STATUSES:
-        msg = f"invalid Work status: {status!r}"
-        raise Refused(msg)
+        _refuse(f"invalid Work status: {status!r}")
     nodes = _graphql_nodes(
         api.graphql(_ORG_WORK_FIELDS_QUERY, {"owner": ref.owner}),
         "organization",
@@ -89,23 +94,19 @@ def _validate_work_status(
     )
     field = next((n for n in nodes if n.get("name") == "Work status"), None)
     if field is None:
-        msg = f"organization {ref.owner} has no Work status field"
-        raise Refused(msg)
+        _refuse(f"organization {ref.owner} has no Work status field")
     options = cast("list[Json]", field.get("options") or [])
     option = next((opt for opt in options if opt.get("name") == status), None)
     if option is None:
-        msg = f"Work status has no option {status!r}"
-        raise Refused(msg)
+        _refuse(f"Work status has no option {status!r}")
     if status in {"Todo", "In progress", "In review"}:
         values = _read_issue_field_values(api, ref)
         if values.get("Readiness") != "Ready":
-            msg = f"Readiness must be Ready to move to {status}"
-            raise Refused(msg)
+            _refuse(f"Readiness must be Ready to move to {status}")
         issue_type = issue.get("type")
         type_name = issue_type.get("name") if isinstance(issue_type, dict) else None
         if type_name == "Defect" and values.get("Verification") != "Verified":
-            msg = f"Verification must be Verified to move a Defect to {status}"
-            raise Refused(msg)
+            _refuse(f"Verification must be Verified to move a Defect to {status}")
     return cast("str", field["id"]), cast("str", option["id"])
 
 
@@ -221,8 +222,7 @@ def move_issue(
     def validate(pending: Sequence[str]) -> None:
         if "set_work_status" in pending:
             if issue.get("state") == "closed":
-                msg = f"cannot move closed issue {ref.issue_id}; reopen it first"
-                raise Refused(msg)
+                _refuse(f"cannot move closed issue {ref.issue_id}; reopen it first")
             _validate_work_status(api, ref, issue, status)
         _check_note(api, ref, note, check_text)
 
@@ -230,13 +230,14 @@ def move_issue(
         _apply_work_status(api, ref, issue, status, caller=opts.caller)
         return {"work_status": status, "reason": reason}
 
+    inputs: dict[str, object] = {
+        "status": status,
+        "reason": reason,
+        "actor": opts.actor,
+    }
     return _run_transition(
         (api, ref, check_text),
-        (
-            "move_issue",
-            {"status": status, "reason": reason, "actor": opts.actor},
-            ("set_work_status", "add_comment"),
-        ),
+        ("move_issue", inputs, ("set_work_status", "add_comment")),
         (validate, apply_step, lambda: note),
         {"issue": ref.issue_id, "work_status": status},
         opts,
@@ -266,8 +267,7 @@ def reopen_issue(
 
     def validate(pending: Sequence[str]) -> None:
         if "reopen_issue" in pending and issue.get("state") == "open":
-            msg = f"issue {ref.issue_id} is already open"
-            raise Refused(msg)
+            _refuse(f"issue {ref.issue_id} is already open")
         if "set_work_status" in pending:
             _validate_work_status(api, ref, issue, status)
         _check_note(api, ref, note, check_text)
@@ -280,13 +280,14 @@ def reopen_issue(
         _apply_work_status(api, ref, issue, status, caller=opts.caller)
         return {"work_status": status}
 
+    inputs: dict[str, object] = {
+        "status": status,
+        "reason": reason,
+        "actor": opts.actor,
+    }
     return _run_transition(
         (api, ref, check_text),
-        (
-            "reopen_issue",
-            {"status": status, "reason": reason, "actor": opts.actor},
-            ("reopen_issue", "set_work_status", "add_comment"),
-        ),
+        ("reopen_issue", inputs, ("reopen_issue", "set_work_status", "add_comment")),
         (validate, apply_step, lambda: note),
         {"issue": ref.issue_id, "state": "open", "work_status": status},
         opts,

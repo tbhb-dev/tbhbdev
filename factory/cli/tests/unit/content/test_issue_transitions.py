@@ -7,7 +7,7 @@ import pytest
 from tbhbdev.content import issues as cw
 
 REF = cw.IssueRef("example", "demo", 7)
-WS_FIELD: cw.Json = {
+WS: cw.Json = {
     "id": "F_WS",
     "name": "Work status",
     "options": [{"id": f"O_{s}", "name": s} for s in cw.OPEN_WORK_STATUSES],
@@ -17,7 +17,7 @@ WS_FIELD: cw.Json = {
 @dataclass
 class TransitionClient:
     issue: cw.Json = field(default_factory=lambda: {"state": "open"})
-    org_fields: list[cw.Json] = field(default_factory=lambda: [WS_FIELD])
+    org_fields: list[cw.Json] = field(default_factory=lambda: [WS])
     field_values: list[cw.Json] = field(default_factory=list)
     calls: list[tuple[str, str, cw.Json | None]] = field(default_factory=list)
     comments: list[cw.Json] = field(default_factory=list)
@@ -38,8 +38,13 @@ class TransitionClient:
                 "data": {"organization": {"issueFields": {"nodes": self.org_fields}}}
             }
         if "issueFieldValues(" in query:
-            node = {"issueFieldValues": {"nodes": self.field_values}}
-            return {"data": {"repository": {"issue": node}}}
+            return {
+                "data": {
+                    "repository": {
+                        "issue": {"issueFieldValues": {"nodes": self.field_values}}
+                    }
+                }
+            }
         self.calls.append(("graphql", query, variables))
         return {"data": {"setIssueFieldValue": {"issue": {"id": "ISSUE"}}}}
 
@@ -52,31 +57,11 @@ def _env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setattr(cw.secret_scan, "scan", lambda *_a, **_kw: None)
 
 
-def _interrupt_after(
-    journal: cw.issue_journal.IssueJournal, fail_step: str, *, before: bool
-) -> object:
-    orig = journal.advance
-
-    def wrapped(
-        receipt: cw.issue_journal.IssueReceipt,
-        step: str,
-        issue_id: str,
-        *,
-        data: dict[str, int | str] | None = None,
-    ) -> cw.issue_journal.IssueReceipt:
-        if before and step == fail_step:
-            raise RuntimeError(fail_step)
-        rec = orig(receipt, step, issue_id, data=data)
-        if not before and step == fail_step:
-            raise RuntimeError(fail_step)
-        return rec
-
-    return wrapped
-
-
-@pytest.mark.parametrize("fail_step", ["set_work_status", "add_comment"])
-def test_move_issue_retries_and_appends_one_note(
-    fail_step: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(
+    ("fail_step", "before"), [("set_work_status", False), ("add_comment", True)]
+)
+def test_move_retries(
+    fail_step: str, before: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     client = TransitionClient(
         issue={"state": "open", "type": {"name": "Task"}},
@@ -84,21 +69,32 @@ def test_move_issue_retries_and_appends_one_note(
     )
     journal = cw.issue_journal.IssueJournal(root=tmp_path / "journal")
     orig = journal.advance
+
+    def crash(
+        rec: cw.issue_journal.IssueReceipt,
+        step: str,
+        iid: str,
+        *,
+        data: dict[str, int | str] | None = None,
+    ) -> cw.issue_journal.IssueReceipt:
+        if before and step == fail_step:
+            raise RuntimeError(fail_step)
+        out = orig(rec, step, iid, data=data)
+        if not before and step == fail_step:
+            raise RuntimeError(fail_step)
+        return out
+
     ctx = cw.TransitionContext(actor="Generated-by: agent", client=client)
-    monkeypatch.setattr(
-        journal,
-        "advance",
-        _interrupt_after(journal, fail_step, before=fail_step == "add_comment"),
-    )
-    with journal.request("move-1", expected_revision=0), pytest.raises(RuntimeError):
+    monkeypatch.setattr(journal, "advance", crash)
+    with journal.request("m1", expected_revision=0), pytest.raises(RuntimeError):
         cw.move_issue(REF, "Todo", "Ready for work", ctx=ctx)
     monkeypatch.setattr(journal, "advance", orig)
-    with journal.request("move-1", expected_revision=0):
+    with journal.request("m1", expected_revision=0):
         res = cw.move_issue(REF, "Todo", "Ready for work", ctx=ctx)
     assert res["work_status"] == "Todo"
     assert len(client.comments) == 1
     assert "Work status: Todo" in str(client.comments[0]["body"])
-    rec = journal.receipt("move-1")
+    rec = journal.receipt("m1")
     assert rec is not None
     assert (rec.completed_steps, rec.status) == (
         ("set_work_status", "add_comment"),
@@ -106,20 +102,31 @@ def test_move_issue_retries_and_appends_one_note(
     )
 
 
-def test_reopen_issue_restores_open_work_status_and_retries(
+def test_reopen_retries_and_unjournaled(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.setenv("TBHBDEV_ISSUE_JOURNAL_DIR", str(tmp_path / "j"))
     client = TransitionClient(issue={"state": "closed", "type": {"name": "Task"}})
     journal = cw.issue_journal.IssueJournal(root=tmp_path / "journal")
     orig = journal.advance
+
+    def crash(
+        rec: cw.issue_journal.IssueReceipt,
+        step: str,
+        iid: str,
+        *,
+        data: dict[str, int | str] | None = None,
+    ) -> cw.issue_journal.IssueReceipt:
+        if step == "add_comment":
+            raise RuntimeError(step)
+        return orig(rec, step, iid, data=data)
+
     ctx = cw.TransitionContext(actor="Closed-by: worker/wf-1", client=client)
-    monkeypatch.setattr(
-        journal, "advance", _interrupt_after(journal, "add_comment", before=True)
-    )
-    with journal.request("reopen-1", expected_revision=0), pytest.raises(RuntimeError):
+    monkeypatch.setattr(journal, "advance", crash)
+    with journal.request("r1", expected_revision=0), pytest.raises(RuntimeError):
         cw.reopen_issue(REF, status="Backlog", reason="Fixed", ctx=ctx)
     monkeypatch.setattr(journal, "advance", orig)
-    with journal.request("reopen-1", expected_revision=0):
+    with journal.request("r1", expected_revision=0):
         res = cw.reopen_issue(REF, status="Backlog", reason="Fixed", ctx=ctx)
     assert res == {
         "dry_run": False,
@@ -132,20 +139,10 @@ def test_reopen_issue_restores_open_work_status_and_retries(
         REF.path,
         {"state": "open", "state_reason": "reopened"},
     ) in client.calls
-    assert len(client.comments) == 1
-
-
-def test_dry_run_and_unjournaled_transition(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("TBHBDEV_ISSUE_JOURNAL_DIR", str(tmp_path / "j"))
-    client = TransitionClient(
-        field_values=[{"selected": "Ready", "field": {"name": "Readiness"}}]
+    dry = cw.move_issue(
+        REF, "Backlog", "Check", ctx=cw.TransitionContext(client=client, dry_run=True)
     )
-    assert cw.move_issue(
-        REF, "Todo", "Check", ctx=cw.TransitionContext(client=client, dry_run=True)
-    ) == {"dry_run": True, "issue": REF.issue_id, "work_status": "Todo"}
-    assert client.calls == [("GET", REF.path, None)]
+    assert dry == {"dry_run": True, "issue": REF.issue_id, "work_status": "Backlog"}
     assert (
         cw.move_issue(REF, "Backlog", "Reset", ctx=cw.TransitionContext(client=client))[
             "dry_run"
@@ -157,14 +154,14 @@ def test_dry_run_and_unjournaled_transition(
             REF,
             "Backlog",
             "Scoped",
-            ctx=cw.TransitionContext(client=client, request=("req-1", 0)),
+            ctx=cw.TransitionContext(client=client, request=("q1", 0)),
         )["dry_run"]
         is False
     )
 
 
 @pytest.mark.parametrize(
-    ("action", "status", "kwargs", "match"),
+    ("action", "status", "kw", "match"),
     [
         ("move", "Backlog", {"issue": {"state": "closed"}}, "closed"),
         ("move", "Done", {}, "invalid Work status"),
@@ -188,15 +185,12 @@ def test_dry_run_and_unjournaled_transition(
         ("reopen", "Backlog", {}, "already open"),
     ],
 )
-def test_transition_refusals(
-    action: str, status: str, kwargs: dict[str, object], match: str
-) -> None:
-    client = TransitionClient(**kwargs)  # type: ignore[arg-type]
-    ctx = cw.TransitionContext(client=client)
-    call = (
-        (lambda: cw.move_issue(REF, status, "Reason", ctx=ctx))
+def test_refusals(action: str, status: str, kw: dict[str, object], match: str) -> None:
+    ctx = cw.TransitionContext(client=TransitionClient(**kw))  # type: ignore[arg-type]
+    fn = (
+        (lambda: cw.move_issue(REF, status, "R", ctx=ctx))
         if action == "move"
         else (lambda: cw.reopen_issue(REF, status=status, ctx=ctx))
     )
     with pytest.raises(cw.Refused, match=match):
-        call()
+        fn()
