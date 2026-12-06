@@ -205,7 +205,7 @@ def test_journal_retries_only_pending_writes(
         step: str,
         issue_id: str,
         *,
-        data: dict[str, str] | None = None,
+        data: dict[str, int | str] | None = None,
     ) -> cw.issue_journal.IssueReceipt:
         receipt = advance(receipt, step, issue_id, data=data)
         if len(receipt.completed_steps) == interrupt_after:
@@ -381,6 +381,75 @@ class RelationshipWrite(Protocol):
         caller: str = "tbhbdev",
         dry_run: bool = False,
     ) -> cw.Json | None: ...
+
+
+@pytest.mark.parametrize(
+    "write",
+    [cw.link_sub_issue, cw.unlink_sub_issue, cw.link_dependency, cw.unlink_dependency],
+)
+def test_relationship_receipt_resumes_after_read(
+    write: RelationshipWrite, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    baseline = RecordingClient(visibility="public")
+    write(REF, CHILD, client=baseline)
+    client = RecordingClient(visibility="public")
+    journal = cw.issue_journal.IssueJournal(root=tmp_path / "journal")
+    advance = journal.advance
+
+    def interrupt(
+        receipt: cw.issue_journal.IssueReceipt,
+        step: str,
+        issue_id: str,
+        *,
+        data: dict[str, int | str] | None = None,
+    ) -> cw.issue_journal.IssueReceipt:
+        updated = advance(receipt, step, issue_id, data=data)
+        if updated.pending_steps:
+            message = "interrupted after recording the resolved endpoint"
+            raise RuntimeError(message)
+        return updated
+
+    monkeypatch.setattr(journal, "advance", interrupt)
+    with (
+        journal.request("relationship"),
+        pytest.raises(RuntimeError, match="interrupted"),
+    ):
+        write(REF, CHILD, client=client)
+    assert client.calls == baseline.calls[:-1]
+    assert client.reads == baseline.reads
+    receipt = journal.receipt("relationship")
+    assert receipt is not None
+    assert receipt.data["github_id"] == 123
+
+    journal = cw.issue_journal.IssueJournal(root=journal.root)
+    client.issues[CHILD.path] = {"id": 456}
+    with journal.request("relationship"):
+        write(REF, CHILD, client=client)
+        write(REF, CHILD, client=client)
+    assert client.calls == baseline.calls
+    assert client.reads == baseline.reads
+    assert len(audit(tmp_path)) == 2
+    receipt = journal.receipt("relationship")
+    assert receipt is not None
+    assert receipt.status == "completed"
+    assert len(receipt.completed_steps) == 2
+
+
+@pytest.mark.parametrize("endpoints", [(REF, REF), (CHILD, CHILD), (CHILD, REF)])
+def test_relationship_receipt_rejects_changed_endpoints(
+    endpoints: tuple[cw.IssueRef, cw.IssueRef], tmp_path: Path
+) -> None:
+    journal = cw.issue_journal.IssueJournal(root=tmp_path / "journal")
+    with journal.request("relationship"):
+        cw.link_dependency(REF, CHILD, client=RecordingClient())
+
+    client = RecordingClient()
+    with (
+        journal.request("relationship"),
+        pytest.raises(cw.issue_journal.JournalConflict, match="different input"),
+    ):
+        cw.link_dependency(*endpoints, client=client)
+    assert client.calls == client.reads == []
 
 
 @pytest.mark.parametrize(
