@@ -163,6 +163,7 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":issue_import",
+        ":issue_status",
         "//factory/cli/src/tbhbdev/pull_request:close",
     ],
 )
