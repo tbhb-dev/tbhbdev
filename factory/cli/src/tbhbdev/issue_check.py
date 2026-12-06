@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, NoReturn, cast
 from urllib.parse import urlparse
 
 from tbhbdev import content_vet
+from tbhbdev.content import org_fields
 from tbhbdev.content.issue_client import GhClient
 from tbhbdev.content.issues import IssueRef
 from tbhbdev.pull_request.frontmatter import FrontmatterError, parse_frontmatter
@@ -19,6 +20,9 @@ EXIT_PASS, EXIT_FAIL, EXIT_ERROR = 0, 1, 2
 _REFERENCE = re.compile(r"(?P<owner>[\w.-]+)/(?P<repo>[\w.-]+)#(?P<number>[1-9][0-9]*)")
 _AREA_LABEL = re.compile(r"^area:[a-z0-9][a-z0-9-]*(/[a-z0-9][a-z0-9-]*)*$")
 _PARENT_TYPES = {"feature": "Epic", "epic": "Initiative"}
+# The issues app writes Initiative through Task issues only.
+_APP_TYPES = frozenset({"Initiative", "Epic", "Feature", "Defect", "Chore", "Task"})
+_HELD_READINESS = frozenset({"Parked", "Needs info"})
 
 
 def lint_draft(text: str, kind: str, schemas: Path) -> content_vet.CheckResult:
@@ -74,7 +78,7 @@ def _emit(
     return {"pass": EXIT_PASS, "fail": EXIT_FAIL}.get(outcome, EXIT_ERROR)
 
 
-def _issue_type_name(issue: dict[str, object]) -> str | None:
+def issue_type_name(issue: dict[str, object]) -> str | None:
     issue_type = issue.get("type")
     name = issue_type.get("name") if isinstance(issue_type, dict) else None
     return name if isinstance(name, str) else None
@@ -120,13 +124,35 @@ def _check_parent(
     parent_issue = client.rest("GET", parent_path)
     if not isinstance(parent_issue, dict):
         _fail("api-error", "api", "Invalid parent issue payload from API.")
-    if (_issue_type_name(parent_issue) or "").casefold() != expected.casefold():
+    if (issue_type_name(parent_issue) or "").casefold() != expected.casefold():
         msg = f"Parent must be an {expected}."
         return [CheckFinding("parent-type", "parent", "error", msg)]
     return []
 
 
-def _evaluate(source: str, schemas: Path) -> list[CheckFinding]:
+def _set_readiness(
+    ref: IssueRef, client: GhClient, issue: dict[str, object], *, passed: bool
+) -> list[CheckFinding]:
+    target = "Ready" if passed else "Draft"
+    fields = org_fields.read_org_fields(ref, client=client)
+    current = fields.get("Readiness")
+    held = current.value if current is not None else None
+    if issue.get("state") == "closed":
+        msg = "Readiness not set: the issue is closed."
+        return [CheckFinding("readiness", "readiness", "warning", msg)]
+    if held in _HELD_READINESS:
+        msg = f"Readiness not set: the issue is {held}."
+        return [CheckFinding("readiness", "readiness", "warning", msg)]
+    if current is not None and current.value == target:
+        return []
+    client.configure(f"{ref.owner}/{ref.repo}")
+    org_fields.set_work_field(ref, "Readiness", target, org_fields, client=client)
+    return []
+
+
+def _evaluate(
+    source: str, schemas: Path, *, set_readiness: bool = False
+) -> list[CheckFinding]:
     match = _REFERENCE.fullmatch(source)
     if match is None:
         _fail("reference", "reference", f"Invalid issue reference: {source}")
@@ -138,10 +164,12 @@ def _evaluate(source: str, schemas: Path) -> list[CheckFinding]:
     raw_body = issue.get("body")
     if raw_body is not None and not isinstance(raw_body, str):
         _fail("api-error", "api", "Invalid issue body from API.")
-    type_name = _issue_type_name(issue)
+    type_name = issue_type_name(issue)
     kind = (type_name or "").casefold()
     if kind not in content_vet.WORK_VARIANTS:
         _fail("issue-type", "type", f"Unknown or missing issue type: {type_name!r}.")
+    if set_readiness and type_name not in _APP_TYPES:
+        _fail("issue-type", "type", f"The issues app cannot write a {type_name} issue.")
     lint = content_vet.lint(f"# {issue['title']}\n\n{raw_body or ''}", kind, schemas)
     findings = [
         CheckFinding(f.code, content_vet.section(f), "error", f.message)
@@ -153,15 +181,26 @@ def _evaluate(source: str, schemas: Path) -> list[CheckFinding]:
     )
     findings.extend(_check_area_label(issue.get("labels", [])))
     findings.extend(_check_parent(client, issue, kind))
+    if set_readiness:
+        passed = not any(f.severity == "error" for f in findings)
+        findings.extend(_set_readiness(ref, client, issue, passed=passed))
     return findings
 
 
 def run(
-    source: str, *, json_output: bool = False, schemas: Path = content_vet.SCHEMAS
+    source: str,
+    *,
+    json_output: bool = False,
+    schemas: Path = content_vet.SCHEMAS,
+    set_readiness: bool = False,
 ) -> int:
-    """Check a live GitHub issue against its type schema, area label, and parent."""
+    """Check a live GitHub issue against its type schema, area label, and parent.
+
+    With `set_readiness`, a pass sets Readiness Ready and a fail sets Draft.
+    An error outcome writes nothing.
+    """
     try:
-        findings = _evaluate(source, schemas)
+        findings = _evaluate(source, schemas, set_readiness=set_readiness)
     except _CheckError as exc:
         return _emit("error", [exc.finding], json_output=json_output, schemas=schemas)
     except (
