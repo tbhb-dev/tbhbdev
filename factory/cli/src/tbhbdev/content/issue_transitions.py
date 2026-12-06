@@ -12,7 +12,7 @@ from tbhbdev.content.issue_client import visibility as _visibility
 from tbhbdev.content_model import Json, Refused
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping, Sequence
+    from collections.abc import Mapping, Sequence
 
 OPEN_WORK_STATUSES = ("Backlog", "Todo", "In progress", "In review")
 _ORG_WORK_FIELDS_QUERY = (
@@ -137,51 +137,6 @@ def _post_note(
     return num if isinstance(num, int) else 0
 
 
-def _run_transition(
-    target: tuple[Client, IssueRef, _CheckText],
-    spec: tuple[str, Mapping[str, object], Sequence[str]],
-    handlers: tuple[
-        Callable[[Sequence[str]], None],
-        Callable[[str], Mapping[str, str | int]],
-        str,
-    ],
-    result: Json,
-    ctx: TransitionContext,
-) -> Json:
-    api, ref, check_text = target
-    operation, inputs, steps = spec
-    validate, apply_step, note = handlers
-    if ctx.dry_run:
-        validate(steps)
-        return {"dry_run": True, **result}
-    req_id, rev = ctx.request
-    scope = (
-        issue_journal.IssueJournal().request(req_id, expected_revision=rev)
-        if issue_journal.current_request.get() is None and req_id is not None
-        else nullcontext()
-    )
-    with scope:
-        cur = issue_journal.current_request.get()
-        existing = cur.journal.receipt(cur.request_id) is not None if cur else False
-        with issue_journal.write_request(
-            (ref,), operation, inputs, steps, validate
-        ) as st:
-            journal, receipt = st or (None, None)
-            pending = receipt.pending_steps if receipt is not None else tuple(steps)
-            marker = receipt.opaque_marker if receipt is not None else uuid4().hex
-            for step in pending:
-                if step == "add_comment":
-                    cid = _post_note(
-                        (api, ref, check_text), note, (marker, existing), ctx.caller
-                    )
-                    data: Mapping[str, str | int] = {"comment_id": cid}
-                else:
-                    data = apply_step(step)
-                if journal is not None and receipt is not None:
-                    receipt = journal.advance(receipt, step, ref.issue_id, data=data)
-    return {"dry_run": False, **result}
-
-
 def _format_note(lines: Sequence[str], actor: str) -> str:
     body = "\n".join(line for line in lines if line)
     return f"{body}\n\n{actor}" if actor else body
@@ -222,18 +177,6 @@ def _transition(
             _validate_work_status(api, ref, issue, status)
         _check_note(api, ref, note, check_text)
 
-    def apply_step(step: str) -> Mapping[str, str | int]:
-        if step == "reopen_issue":
-            api.rest("PATCH", ref.path, {"state": "open", "state_reason": "reopened"})
-            _audit(ref, "reopen_issue", caller=opts.caller)
-            return {"state": "open"}
-        _apply_work_status(api, ref, issue, status, opts.caller)
-        return (
-            {"work_status": status}
-            if reopen
-            else {"work_status": status, "reason": reason or ""}
-        )
-
     inputs: dict[str, object] = {
         "status": status,
         "reason": reason,
@@ -244,13 +187,46 @@ def _transition(
         if reopen
         else {"issue": ref.issue_id, "work_status": status}
     )
-    return _run_transition(
-        (api, ref, check_text),
-        (operation, inputs, steps),
-        (validate, apply_step, note),
-        res,
-        opts,
+    if opts.dry_run:
+        validate(steps)
+        return {"dry_run": True, **res}
+    req_id, rev = opts.request
+    scope = (
+        issue_journal.IssueJournal().request(req_id, expected_revision=rev)
+        if issue_journal.current_request.get() is None and req_id is not None
+        else nullcontext()
     )
+    with scope:
+        cur = issue_journal.current_request.get()
+        existing = cur.journal.receipt(cur.request_id) is not None if cur else False
+        with issue_journal.write_request(
+            (ref,), operation, inputs, steps, validate
+        ) as st:
+            journal, receipt = st or (None, None)
+            pending = receipt.pending_steps if receipt is not None else steps
+            marker = receipt.opaque_marker if receipt is not None else uuid4().hex
+            for step in pending:
+                if step == "add_comment":
+                    cid = _post_note(
+                        (api, ref, check_text), note, (marker, existing), opts.caller
+                    )
+                    data: Mapping[str, str | int] = {"comment_id": cid}
+                elif step == "reopen_issue":
+                    api.rest(
+                        "PATCH", ref.path, {"state": "open", "state_reason": "reopened"}
+                    )
+                    _audit(ref, "reopen_issue", caller=opts.caller)
+                    data = {"state": "open"}
+                else:
+                    _apply_work_status(api, ref, issue, status, opts.caller)
+                    data = (
+                        {"work_status": status}
+                        if reopen
+                        else {"work_status": status, "reason": reason or ""}
+                    )
+                if journal is not None and receipt is not None:
+                    receipt = journal.advance(receipt, step, ref.issue_id, data=data)
+    return {"dry_run": False, **res}
 
 
 def move_issue(
