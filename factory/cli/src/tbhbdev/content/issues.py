@@ -12,6 +12,10 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, cast
 from urllib.parse import unquote
 
+from tbhbdev import userconfig
+from tbhbdev.agent import credentials as agent_credentials
+from tbhbdev.agent import settings as agent_settings
+from tbhbdev.agent.model import Invalid
 from tbhbdev.content import issue_journal
 from tbhbdev.content_model import Json, Refused, normalize
 from tbhbdev.content_vet import check_close, format_refusal
@@ -67,26 +71,126 @@ class Client(Protocol):
     def graphql(self, query: str, variables: Json) -> Json: ...
 
 
-class GhClient:
-    """Use gh's environment credentials and JSON on stdin."""
+def _repo_from_path(path: str) -> str | None:
+    parts = path.lstrip("/").split("/")
+    if len(parts) >= 3 and parts[0] == "repos":  # noqa: PLR2004 -- /repos/<owner>/<repo>/...
+        return f"{parts[1]}/{parts[2]}"
+    return None
 
-    def rest(self, method: str, path: str, payload: Json | None = None) -> Json:
+
+def _write_env(token: str) -> dict[str, str]:
+    env = {k: v for k, v in os.environ.items() if k != "GITHUB_TOKEN"}
+    env["GH_TOKEN"] = token
+    return env
+
+
+class GhClient:
+    """Use gh for reads and the issues App token for writes."""
+
+    def __init__(self) -> None:
+        self._repo: str | None = None
+        self._projects = False
+        self._tokens: dict[tuple[str, bool], str] = {}
+
+    def configure(self, repository: str, *, projects: bool = False) -> None:
+        """Record the target repository and whether writes need Projects access."""
+        self._repo = repository
+        self._projects = self._projects or projects
+
+    def _write_token(self, repository: str, *, projects: bool) -> str:
+        key = (repository, projects)
+        if key in self._tokens:
+            return self._tokens[key]
+        if not projects and (repository, True) in self._tokens:
+            return self._tokens[repository, True]
+        try:
+            loaded = agent_settings.load()
+        except userconfig.ConfigError as exc:
+            raise Refused(str(exc)) from None
+        creds = next(
+            (
+                c
+                for c in loaded.credentials
+                if c.issues_app_client_id is not None and c.issues_app_pem is not None
+            ),
+            None,
+        )
+        if creds is None:
+            message = "issues App credentials are not configured"
+            raise Refused(message)
+        try:
+            token = agent_credentials.issues_token(creds, repository, projects=projects)
+        except Invalid as exc:
+            raise Refused(str(exc)) from None
+        self._tokens[key] = token
+        return token
+
+    def _run_rest(
+        self,
+        method: str,
+        path: str,
+        payload: Json | None = None,
+        *,
+        env: dict[str, str] | None = None,
+    ) -> Json:
         argv = ["gh", "api", "--method", method, path]
         if payload is not None:
             argv += ["--input", "-"]
         # Fixed gh command and API arguments; content is JSON on stdin.
-        done = subprocess.run(  # nosec B603
-            argv, input=json.dumps(payload), capture_output=True, text=True, check=True
-        )
+        if env is None:
+            done = subprocess.run(  # nosec B603
+                argv,
+                input=json.dumps(payload),
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+        else:
+            done = subprocess.run(  # nosec B603
+                argv,
+                input=json.dumps(payload),
+                capture_output=True,
+                text=True,
+                check=True,
+                env=env,
+            )
         return cast("Json", json.loads(done.stdout))
+
+    def rest(self, method: str, path: str, payload: Json | None = None) -> Json:
+        if method.upper() == "GET":
+            return self._run_rest(method, path, payload)
+        repository = self._repo or _repo_from_path(path)
+        if repository is None:
+            message = "cannot determine repository for issues App token"
+            raise Refused(message)
+        token = self._write_token(repository, projects=self._projects)
+        return self._run_rest(method, path, payload, env=_write_env(token))
 
     def graphql(self, query: str, variables: Json) -> Json:
         payload: Json = {"query": query, "variables": variables}
-        response = self.rest("POST", "graphql", payload)
+        if query.lstrip().startswith("query"):
+            response = self._run_rest("POST", "graphql", payload)
+        else:
+            if self._repo is None:
+                message = "cannot determine repository for issues App token"
+                raise Refused(message)
+            token = self._write_token(self._repo, projects=True)
+            response = self._run_rest("POST", "graphql", payload, env=_write_env(token))
         if response.get("errors"):
             message = "GitHub GraphQL write failed"
             raise RuntimeError(message)
         return response
+
+
+def _client(
+    client: Client | None, repository: str, *, projects: bool = False
+) -> Client:
+    if client is not None:
+        return client
+    api = GhClient()
+    if isinstance(GhClient, type) and isinstance(api, GhClient):
+        api.configure(repository, projects=projects)
+    return api
 
 
 def _visibility(api: Client, repo: str) -> str:
@@ -184,7 +288,7 @@ def create_issue(  # noqa: PLR0913 -- Public plugin interface.
             "create a local issue file instead of a GitHub issue"
         )
         raise Refused(message)
-    api = client if client is not None else GhClient()
+    api = _client(client, repo, projects=project is not None)
     visibility = _visibility(api, repo)
     body = _outgoing_body(body)
     labels = list(labels)
@@ -227,7 +331,7 @@ def add_comment(
     caller: str = "tbhbdev",
     dry_run: bool = False,
 ) -> Json | None:
-    api = client if client is not None else GhClient()
+    api = _client(client, f"{ref.owner}/{ref.repo}")
     return _write_text(ref, (api, caller), text, None, dry_run=dry_run)
 
 
@@ -245,7 +349,7 @@ def close_issue(  # noqa: PLR0913 -- Public plugin interface.
         "not-planned": "not_planned",
         "duplicate": "duplicate",
     }[reason]
-    api = client if client is not None else GhClient()
+    api = _client(client, f"{ref.owner}/{ref.repo}")
     return _write_text(ref, (api, caller), comment, state_reason, dry_run=dry_run)
 
 
@@ -338,7 +442,7 @@ def link_sub_issue(
     whether the child's text carries private detail. The public child's title
     and body already pass the public-repository scan at creation.
     """
-    api = client if client is not None else GhClient()
+    api = _client(client, f"{parent.owner}/{parent.repo}")
     issue = api.rest("GET", child.path)
     parent_issue = api.rest("GET", parent.path)
     parent_repo = f"{parent.owner}/{parent.repo}"
@@ -374,7 +478,7 @@ def unlink_sub_issue(
     dry_run: bool = False,
 ) -> Json | None:
     """Remove a child from its parent issue."""
-    api = client if client is not None else GhClient()
+    api = _client(client, f"{parent.owner}/{parent.repo}")
     issue = api.rest("GET", child.path)
     payload = {"sub_issue_id": issue["id"]}
     if dry_run:
@@ -393,7 +497,7 @@ def link_dependency(
     dry_run: bool = False,
 ) -> Json | None:
     """Add a blocker to an issue."""
-    api = client if client is not None else GhClient()
+    api = _client(client, f"{blocked.owner}/{blocked.repo}")
     issue = api.rest("GET", blocker.path)
     payload = {"issue_id": issue["id"]}
     if dry_run:
@@ -412,7 +516,7 @@ def unlink_dependency(
     dry_run: bool = False,
 ) -> Json | None:
     """Remove a blocker from an issue."""
-    api = client if client is not None else GhClient()
+    api = _client(client, f"{blocked.owner}/{blocked.repo}")
     issue_id = api.rest("GET", blocker.path)["id"]
     if dry_run:
         return {"issue_id": issue_id}
@@ -451,7 +555,7 @@ def add_to_project(  # noqa: PLR0913 -- Public plugin interface.
     dry_run: bool = False,
 ) -> Json | None:
     """Accept a project node ID and field IDs mapped to GraphQL field values."""
-    api = client if client is not None else GhClient()
+    api = _client(client, f"{ref.owner}/{ref.repo}", projects=True)
 
     def validate(_pending: Sequence[str]) -> None:
         if fields:

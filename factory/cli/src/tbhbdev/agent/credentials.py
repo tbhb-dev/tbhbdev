@@ -38,6 +38,8 @@ PUSH_PERMISSIONS = {
 # the sandbox.
 REVIEW_POST_PERMISSIONS = {"pull_requests": "write"}
 SIZE_REVIEW_POST_PERMISSIONS = {"statuses": "write"}
+ISSUES_PERMISSIONS = {"issues": "write"}
+ISSUES_PROJECT_PERMISSIONS = {"issues": "write", "organization_projects": "write"}
 REVIEW_PERMISSIONS = {
     "contents": "read",
     "pull_requests": "read",
@@ -106,6 +108,23 @@ def pull_requests_token(
         repository,
         permissions,
         app="pull-requests",
+    )
+
+
+def issues_token(
+    references: Credentials,
+    repository: str,
+    *,
+    projects: bool = False,
+) -> str:
+    """Mint the issues App token for one repository, with Projects write when needed."""
+    permissions = ISSUES_PROJECT_PERMISSIONS if projects else ISSUES_PERMISSIONS
+    return _app_token(
+        references.issues_app_client_id,
+        references.issues_app_pem,
+        repository,
+        permissions,
+        app="issues",
     )
 
 

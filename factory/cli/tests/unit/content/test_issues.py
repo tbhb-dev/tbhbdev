@@ -8,7 +8,12 @@ lazy from pathlib import Path
 
 import pytest
 
+from tbhbdev import secrets, userconfig
+from tbhbdev.agent import credentials as agent_credentials
+from tbhbdev.agent import model as agent_model
+from tbhbdev.agent.decisions import config as agent_config
 from tbhbdev.content import issues as cw
+from tbhbdev.gh_app import api as gh_app_api
 from tbhbdev.pull_request import repository as pr_repository
 from tbhbdev.pull_request.close import main as close_main
 
@@ -561,20 +566,176 @@ def test_alpha_issue_relationship_requires_one_direction(
     assert "--blocking" in capsys.readouterr().err
 
 
+def _agent_table(**account_extra: object) -> dict[str, object]:
+    account: dict[str, object] = {
+        "signing": "example-vault/example-sign/key",
+        **account_extra,
+    }
+    return {
+        "launch_wait_seconds": 5,
+        "agy_timeout": "5m",
+        "kill_grace_seconds": 5,
+        "sockets_dir": "/run/example/sockets",
+        "sandbox": {
+            "audit_dir": "/run/example/audit",
+            "path": {"linux": ["/usr/bin"], "macos": ["/usr/bin"]},
+        },
+        "credentials": {"agent": account},
+        "claude": {
+            "default_profile": "default",
+            "profiles": {"default": {"token": "v/i/f"}},
+        },
+        "host": [
+            {
+                "name": "box",
+                "os": "linux",
+                "shell": "bash",
+                "account": "agent",
+                "accounts": ["agent"],
+            }
+        ],
+    }
+
+
+def _issues_settings(
+    *,
+    client_id: str | None = "example-vault/issues-app/client_id",
+    pem: str | None = "example-vault/issues-app/private_key",
+) -> agent_model.Settings:
+    return agent_model.Settings(
+        launch_wait_seconds=5,
+        agy_timeout_seconds=300,
+        kill_grace_seconds=5,
+        max_run_minutes=None,
+        sockets_dir="/run/example/sockets",
+        sandbox=agent_model.Sandbox(
+            audit_dir="/run/example/audit",
+            path=agent_model.SandboxPath(linux=("/usr/bin",), macos=("/usr/bin",)),
+        ),
+        codex=agent_model.Codex(agent_model.WebSearch.LIVE, agent_model.WebSearch.LIVE),
+        credentials=(
+            agent_model.Credentials(
+                account="agent",
+                gh=None,
+                docker=None,
+                reviews_app_client_id=None,
+                reviews_app_pem=None,
+                signing="example-vault/example-sign/key",
+                issues_app_client_id=client_id,
+                issues_app_pem=pem,
+            ),
+        ),
+        claude=agent_model.Claude(
+            default_profile="default",
+            profiles=(agent_model.ClaudeProfile(name="default", token="v/i/f"),),  # noqa: S106
+        ),
+        hosts=(
+            agent_model.Host(  # noqa: S604
+                name="box",
+                os=agent_model.Os.LINUX,
+                shell="bash",
+                account="agent",
+                accounts=("agent",),
+            ),
+        ),
+    )
+
+
+def test_issues_app_config_validation() -> None:
+    parsed = agent_config.parse(
+        _agent_table(
+            issues_app_client_id="example-vault/issues-app/client_id",
+            issues_app_pem="example-vault/issues-app/private_key",
+        )
+    ).credentials[0]
+    assert parsed.issues_app_client_id == "example-vault/issues-app/client_id"
+    assert parsed.issues_app_pem == "example-vault/issues-app/private_key"
+
+    without_app = agent_config.parse(_agent_table()).credentials[0]
+    assert without_app.issues_app_client_id is None
+    assert without_app.issues_app_pem is None
+
+    with pytest.raises(agent_model.Invalid, match="issues_app_pem is required"):
+        agent_config.parse(
+            _agent_table(issues_app_client_id="example-vault/issues-app/client_id")
+        )
+    with pytest.raises(agent_model.Invalid, match="issues_app_client_id is required"):
+        agent_config.parse(
+            _agent_table(issues_app_pem="example-vault/issues-app/private_key")
+        )
+
+
+def test_issues_token_requests_repo_and_permissions(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    creds = _issues_settings().credentials[0]
+    mint_calls: list[tuple[str, dict[str, str]]] = []
+    values = {
+        "example-vault/issues-app/client_id": "issues-client-1",
+        "example-vault/issues-app/private_key": "issues-pem-1",
+    }
+    monkeypatch.setattr(secrets, "read", values.__getitem__)
+
+    def fake_mint(
+        _env: object,
+        *,
+        app_id: str,
+        pem: str,
+        repository: str,
+        permissions: dict[str, str],
+    ) -> gh_app_api.Minted:
+        assert (app_id, pem) == ("issues-client-1", "issues-pem-1")
+        mint_calls.append((repository, permissions))
+        return gh_app_api.Minted(token="app-tok", expires_at=3600)  # noqa: S106
+
+    monkeypatch.setattr(gh_app_api, "mint_token", fake_mint)
+    assert agent_credentials.issues_token(creds, "example/demo") == "app-tok"
+    assert (
+        agent_credentials.issues_token(creds, "example/demo", projects=True)
+        == "app-tok"
+    )
+    assert mint_calls == [
+        ("example/demo", {"issues": "write"}),
+        ("example/demo", {"issues": "write", "organization_projects": "write"}),
+    ]
+
+    missing = _issues_settings(client_id=None, pem=None).credentials[0]
+    with pytest.raises(agent_model.Invalid, match="issues App credentials"):
+        agent_credentials.issues_token(missing, "example/demo")
+
+
 def test_default_client(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    calls: list[tuple[list[str], cw.Json | None]] = []
+    calls: list[tuple[list[str], cw.Json | None, dict[str, str] | None]] = []
+    token_requests: list[tuple[str, bool]] = []
+    app_cred = "example-issues-app"
+    project_cred = "example-issues-project"
+    monkeypatch.setenv("GH_TOKEN", "caller-login")
+    monkeypatch.setenv("GITHUB_TOKEN", "caller-env")
+    monkeypatch.setattr(cw.agent_settings, "load", _issues_settings)
+
+    def fake_issues_token(
+        _creds: agent_model.Credentials, repository: str, *, projects: bool = False
+    ) -> str:
+        token_requests.append((repository, projects))
+        return project_cred if projects else app_cred
+
+    monkeypatch.setattr(cw.agent_credentials, "issues_token", fake_issues_token)
 
     def run(
         argv: list[str],
         *,
-        input: str,  # noqa: A002 -- subprocess keyword.
-        capture_output: bool,
-        text: bool,
-        check: bool,
+        env: dict[str, str] | None = None,
+        **kwargs: object,
     ) -> subprocess.CompletedProcess[str]:
-        assert (capture_output, text, check) == (True, True, True)
-        payload = json.loads(input)
-        calls.append((argv, payload))
+        assert (kwargs["capture_output"], kwargs["text"], kwargs["check"]) == (
+            True,
+            True,
+            True,
+        )
+        raw_input = kwargs["input"]
+        assert isinstance(raw_input, str)
+        payload = json.loads(raw_input)
+        calls.append((argv, payload, env))
         result = (
             ITEM
             if argv[4] == "graphql"
@@ -590,23 +751,102 @@ def test_default_client(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None
     cw.close_issue(REF, "completed")
     cw.link_sub_issue(REF, REF)
     cw.add_to_project(REF, "PROJECT")
-    assert calls[0] == (["gh", "api", "--method", "GET", "/repos/example/demo"], None)
-    assert calls[1] == (
+    assert calls[0][:2] == (
+        ["gh", "api", "--method", "GET", "/repos/example/demo"],
+        None,
+    )
+    assert calls[0][2] is None
+    assert calls[1][:2] == (
         ["gh", "api", "--method", "POST", "/repos/example/demo/issues", "--input", "-"],
         {"title": "Title", "body": "Body", "type": "Task", "labels": []},
     )
-    assert (["gh", "api", "--method", "GET", REF.path], None) in calls
+    assert calls[1][2] is not None
+    assert calls[1][2]["GH_TOKEN"] == app_cred
+    assert "GITHUB_TOKEN" not in calls[1][2]
+    assert (["gh", "api", "--method", "GET", REF.path], None, None) in calls
     assert calls[-1][1] == {
         "query": cw.ADD_ITEM,
         "variables": {"project": "PROJECT", "content": "ISSUE"},
     }
+    assert calls[-1][2] is not None
+    assert calls[-1][2]["GH_TOKEN"] == project_cred
+    assert token_requests == [
+        ("example/demo", False),
+        ("example/demo", False),
+        ("example/demo", False),
+        ("example/demo", False),
+        ("example/demo", True),
+    ]
     monkeypatch.delenv("TBHBDEV_AUDIT_LOG")
     monkeypatch.setenv("HOME", str(tmp_path))
     cw.add_comment(REF, "Default audit")
     assert (tmp_path / ".local/state/tbhb/content-audit.jsonl").is_file()
 
 
+def test_writes_fail_without_issues_app_and_reads_still_work(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    calls: list[list[str]] = []
+
+    def run(argv: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        calls.append(argv)
+        if argv[4] == "/repos/example/demo":
+            return subprocess.CompletedProcess(
+                argv,
+                0,
+                json.dumps({"full_name": "example/demo", "visibility": "public"}),
+            )
+        if argv[4] == "graphql":
+            return subprocess.CompletedProcess(
+                argv, 0, json.dumps({"data": {"node": {"id": "P", "public": True}}})
+            )
+        return subprocess.CompletedProcess(
+            argv,
+            0,
+            json.dumps({"number": 7, "id": 123, "node_id": "ISSUE", "body": ""}),
+        )
+
+    monkeypatch.setattr(cw.subprocess, "run", run)
+    monkeypatch.setattr(
+        cw.agent_settings,
+        "load",
+        lambda: _issues_settings(client_id=None, pem=None),
+    )
+
+    # Reads and dry runs work without the issues app configured.
+    assert (
+        cw.GhClient().rest("GET", "/repos/example/demo")["full_name"] == "example/demo"
+    )
+    assert create_demo(dry_run=True) == {
+        "title": "Title",
+        "body": "Body",
+        "type": "Task",
+        "labels": [],
+    }
+
+    # Writes refuse with no login fallback.
+    calls.clear()
+    with pytest.raises(cw.Refused, match="issues App credentials"):
+        create_demo()
+    assert calls == [["gh", "api", "--method", "GET", "/repos/example/demo"]]
+
+    monkeypatch.setattr(
+        cw.agent_settings,
+        "load",
+        lambda: (_ for _ in ()).throw(userconfig.ConfigError("no config")),
+    )
+    with pytest.raises(cw.Refused, match="no config"):
+        cw.add_comment(REF, "Comment")
+    assert not (tmp_path / "audit.jsonl").exists()
+
+
 def test_failed_writes(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    def fake_token(*_args: object, **_kwargs: object) -> str:
+        return "app-token"
+
+    monkeypatch.setattr(cw.agent_settings, "load", _issues_settings)
+    monkeypatch.setattr(cw.agent_credentials, "issues_token", fake_token)
+
     def failed(*_args: object, **_kwargs: object) -> subprocess.CompletedProcess[str]:
         raise subprocess.CalledProcessError(1, "gh")
 
