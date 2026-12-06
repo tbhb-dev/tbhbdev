@@ -845,10 +845,10 @@ def _setup_pilot_env(
 
 
 class _RecordingCreateClient:
-    def __init__(self, *, mismatch_field: str | None = None) -> None:
+    def __init__(self, *, mismatch: bool = False) -> None:
         self.calls: list[tuple[str, str, object]] = []
         self.created: dict[str, dict[str, object]] = {}
-        self.mismatch_field, self.next_number = mismatch_field, 10
+        self.mismatch, self.next_num = mismatch, 10
 
     def rest(self, method: str, path: str, payload: object = None) -> dict[str, object]:
         self.calls.append((method, path, payload))
@@ -856,31 +856,24 @@ class _RecordingCreateClient:
             return {"full_name": path.removeprefix("/repos/"), "visibility": "public"}
         if method == "POST" and path.endswith("/issues"):
             p = cast("dict[str, object]", payload)
-            num, self.next_number = self.next_number, self.next_number + 1
+            n, self.next_num = self.next_num, self.next_num + 1
             repo = path.removeprefix("/repos/").removesuffix("/issues")
-            ip = f"/repos/{repo}/issues/{num}"
-            lbls = (
-                cast("list[object]", p.get("labels", []))
-                if isinstance(p.get("labels"), list)
-                else []
-            )
-            asg = (
-                cast("list[object]", p.get("assignees", []))
-                if isinstance(p.get("assignees"), list)
-                else []
-            )
+            ip = f"/repos/{repo}/issues/{n}"
+            lbl = cast("list[object]", p.get("labels", []))
+            asg = cast("list[object]", p.get("assignees", []))
             self.created[ip] = {
-                "number": num,
-                "id": 900 + num,
-                "node_id": f"ISSUE_{num}",
-                "url": f"https://github.com/{repo}/issues/{num}",
+                "number": n,
+                "id": 900 + n,
+                "node_id": f"ISSUE_{n}",
+                "url": f"https://github.com/{repo}/issues/{n}",
                 "title": p["title"],
                 "body": p["body"],
                 "type": {"name": p["type"]},
-                "labels": [{"name": str(x)} for x in lbls],
+                "labels": [{"name": str(x)} for x in lbl],
                 "assignees": [{"login": str(x)} for x in asg],
+                **({"fields": {"work-type": "Wrong"}} if self.mismatch else {}),
             }
-            return {"number": num, "id": 900 + num, "node_id": f"ISSUE_{num}"}
+            return {"number": n, "id": 900 + n, "node_id": f"ISSUE_{n}"}
         if method == "GET" and path in self.created:
             return self.created[path]
         if method == "GET" and path.endswith("/issues/8"):
@@ -889,28 +882,9 @@ class _RecordingCreateClient:
 
     def graphql(self, query: str, variables: dict[str, object]) -> dict[str, object]:
         self.calls.append(("graphql", query, variables))
-        if "ProjectV2" in query and "public" in query:
+        if "public" in query:
             return {"data": {"node": {"id": variables["project"], "public": True}}}
-        if "addProjectV2ItemById" in query:
-            return {"data": {"addProjectV2ItemById": {"item": {"id": "ITEM_1"}}}}
-        if "fieldValues" in query:
-            val = "Wrong" if self.mismatch_field == "work-type" else "Planned"
-            return {
-                "data": {
-                    "node": {
-                        "id": variables["item"],
-                        "fieldValues": {
-                            "nodes": [
-                                {
-                                    "text": val,
-                                    "field": {"id": "work-type", "name": "work-type"},
-                                }
-                            ]
-                        },
-                    }
-                }
-            }
-        return {}
+        return {"data": {"addProjectV2ItemById": {"item": {"id": "ITEM_1"}}}}
 
 
 def test_typed_create_parity_dry_run_and_refusals(
@@ -941,7 +915,7 @@ def test_typed_create_parity_dry_run_and_refusals(
         "--parent",
         "8",
         "--reason",
-        "Pilot rollout",
+        "Pilot",
         "--json",
     ]
     sc, lc = _RecordingCreateClient(), _RecordingCreateClient()
@@ -1001,7 +975,7 @@ def test_typed_create_parity_dry_run_and_refusals(
     assert "outside the configured pilot" in err
     assert not any(m == "POST" for m, _, _ in dc.calls)
 
-    bc = _RecordingCreateClient(mismatch_field="work-type")
+    bc = _RecordingCreateClient(mismatch=True)
     monkeypatch.setattr("tbhbdev.content.issues.GhClient", lambda: bc)
     assert cli.main(["issue", *base, "--request-id", "r3"]) == 1
     out, err = capsys.readouterr()

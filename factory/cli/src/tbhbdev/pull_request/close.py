@@ -348,10 +348,12 @@ def _link_created_parent(
         )
     except (content.Refused, subprocess.CalledProcessError) as exc:
         if args.json and "receipt" in receipt_out:
-            unfinished = content.mark_receipt_unfinished(
-                cast("dict[str, object]", receipt_out["receipt"]), "link_sub_issue"
-            )
-            print(json.dumps(unfinished))
+            rec = cast("dict[str, object]", receipt_out["receipt"])
+            pending = [
+                *cast("list[str]", rec.get("pending_steps", [])),
+                "link_sub_issue",
+            ]
+            print(json.dumps({**rec, "status": "pending", "pending_steps": pending}))
         if isinstance(exc, subprocess.CalledProcessError):
             print(exc.stderr, end="", file=sys.stderr)
             return exc.returncode
