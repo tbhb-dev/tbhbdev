@@ -2,7 +2,7 @@ import json
 import subprocess
 from dataclasses import dataclass, field
 from functools import partial
-from typing import Protocol
+from typing import Protocol, override
 lazy from collections.abc import Callable
 lazy from pathlib import Path
 
@@ -131,6 +131,128 @@ def test_create_issue(scans: list[tuple[str, str]], tmp_path: Path) -> None:
     assert [(e["verb"], e["scan"]) for e in audit(tmp_path)] == [
         ("create_issue", "pass")
     ]
+
+
+@dataclass
+class RecoveryClient(RecordingClient):
+    outcome: str = "created"
+    rows: list[cw.Json] = field(default_factory=list)
+    cursors: list[object] = field(default_factory=list)
+    posted: list[cw.Json] = field(default_factory=list)
+
+    @override
+    def rest(self, method: str, path: str, payload: cw.Json | None = None) -> cw.Json:
+        if (method, path) != ("POST", "/repos/example/demo/issues"):
+            return super().rest(method, path, payload)
+        assert payload is not None
+        self.posted.append(payload)
+        outcome, self.outcome = self.outcome, "success"
+        if outcome == "rejected":
+            raise subprocess.CalledProcessError(
+                1, "gh", stderr="gh: Validation Failed (HTTP 422)\n"
+            )
+        if outcome != "unknown":
+            issue = {"number": 7, "node_id": "ISSUE", "body": payload["body"]}
+            self.rows.append(issue)
+            self.issues[REF.path] = {"body": payload["body"]}
+        if outcome != "success":
+            raise TimeoutError(outcome)
+        return {"number": 7}
+
+    @override
+    def graphql(self, query: str, variables: cw.Json) -> cw.Json:
+        assert "states: [OPEN, CLOSED]" in query
+        assert "pullRequests" not in query
+        assert (variables["owner"], variables["name"]) == ("example", "demo")
+        cursor = variables["cursor"]
+        self.cursors.append(cursor)
+        body = str(self.posted[0]["body"])
+        decoy = {"node_id": "DECOY", "number": 6, "body": body + " suffix"}
+        return {
+            "data": {
+                "repository": {
+                    "nameWithOwner": "example/demo",
+                    "issues": {
+                        "nodes": [decoy] if cursor is None else self.rows,
+                        "pageInfo": {
+                            "hasNextPage": cursor is None,
+                            "endCursor": "next",
+                        },
+                    },
+                }
+            }
+        }
+
+
+def test_create_recovers_page_two_across_two_restarts(tmp_path: Path) -> None:
+    path = tmp_path / "journal"
+    client = RecoveryClient()
+    journal = cw.issue_journal.IssueJournal(root=path)
+    with journal.request("lost"), pytest.raises(TimeoutError):
+        create_demo(client=client)
+    receipt = journal.receipt("lost")
+    assert receipt is not None
+    assert receipt.issue_id is None
+    marker = str(client.posted[0]["body"]).splitlines()[-1]
+    assert marker == f"<!-- tbhbdev-issue:{receipt.opaque_marker} -->"
+    for _ in range(2):
+        journal = cw.issue_journal.IssueJournal(root=path)
+        with journal.request("lost"):
+            assert create_demo(client=client) == REF
+        receipt = journal.receipt("lost")
+        assert receipt is not None
+        assert (receipt.issue_id, receipt.status) == (REF.issue_id, "completed")
+    assert len(client.posted) == len(client.rows) == 1
+    assert client.cursors == [None, "next"]
+    assert client.calls == [("GET", REF.path, None)]
+    assert [entry["verb"] for entry in audit(tmp_path)] == ["create_issue"]
+
+
+@pytest.mark.parametrize("proof", [False, True])
+def test_create_retries_zero_matches_only_after_rejection(
+    proof: bool, tmp_path: Path
+) -> None:
+    client = RecoveryClient(outcome="rejected" if proof else "unknown")
+    journal = cw.issue_journal.IssueJournal(root=tmp_path / "journal")
+    first_error = subprocess.CalledProcessError if proof else TimeoutError
+    with journal.request("lost"), pytest.raises(first_error):
+        create_demo(client=client)
+    journal = cw.issue_journal.IssueJournal(root=journal.root)
+    with journal.request("lost"):
+        if proof:
+            assert create_demo(client=client) == REF
+            assert len(client.posted) == 2
+            assert client.posted[0] == client.posted[1]
+        else:
+            with pytest.raises(cw.Refused, match="create outcome is uncertain"):
+                create_demo(client=client)
+            assert len(client.posted) == 1
+    assert client.cursors == [None, "next"]
+
+
+@pytest.mark.parametrize(
+    "fault", ["different node", "pull request", "duplicate", "read"]
+)
+def test_create_refuses_unverified_recovery(fault: str, tmp_path: Path) -> None:
+    client = RecoveryClient()
+    journal = cw.issue_journal.IssueJournal(root=tmp_path / "journal")
+    with journal.request("lost"), pytest.raises(TimeoutError):
+        create_demo(client=client)
+    if fault == "different node":
+        client.issues[REF.path]["node_id"] = "OTHER"
+    elif fault == "pull request":
+        client.issues[REF.path]["pull_request"] = {}
+    elif fault == "duplicate":
+        client.rows.append({**client.rows[0], "node_id": "OTHER", "number": 8})
+    else:
+        client.rows.append({"number": 8, "node_id": "OTHER"})
+    with journal.request("lost"), pytest.raises(cw.Refused, match="recovery"):
+        create_demo(client=client)
+    receipt = journal.receipt("lost")
+    assert receipt is not None
+    assert receipt.issue_id is None
+    assert len(client.posted) == 1
+    assert not (tmp_path / "audit.jsonl").exists()
 
 
 def test_project(tmp_path: Path) -> None:
