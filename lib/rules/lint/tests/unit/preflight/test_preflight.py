@@ -582,7 +582,9 @@ def test_affected_tests_skip_cli_py_tests_when_coverage_runs(
             )
         if command[:2] == ("bazelisk", "query"):
             return f"{CLI_TEST}\n".encode()
-        if command[:2] == ("bazelisk", "test"):
+        if command[:2] == ("bazelisk", "test") and str(command[-1]).startswith(
+            "--target_pattern_file="
+        ):
             pattern = str(command[-1]).removeprefix("--target_pattern_file=")
             tested.extend(Path(pattern).read_text(encoding="utf-8").splitlines())
         return b""
@@ -1195,3 +1197,115 @@ def test_pr_size_after_a_stack_conflict_measures_from_the_default_branch_merge_b
 
     measured = next(command for command in commands if PR_SIZE_TARGET in command)
     assert measured[-2:] == ("default-merge-base", "head-sha")
+
+
+def test_agent_four_commands_record_aggregate_only_after_all_pass(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    records, _ = _setup_fake_repo(tmp_path, monkeypatch)
+    _record_ran(monkeypatch)
+    monkeypatch.setenv(RUN_ENV, "1")
+    agent_record = records / f"{HEAD}.agent"
+
+    for stage in ("affected-tests", "gazelle", "prose"):
+        _argv(monkeypatch, "--check", stage)
+        assert asyncio.run(preflight.main()) == 0
+        assert not agent_record.exists()
+        assert not (records / HEAD).exists()
+
+    _argv(monkeypatch, "--check", "lint-baselines")
+    assert asyncio.run(preflight.main()) == 0
+    assert agent_record.read_text(encoding="utf-8") == (
+        f"tree {TREE}\nbase {BASE}\nresult pass\n"
+    )
+    assert not (records / HEAD).exists()
+
+
+def test_agent_affected_tests_runs_type_checks_and_fails_on_type_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    records, replies = _setup_fake_repo(tmp_path, monkeypatch)
+    replies["diff", "--name-only", "-z", "--no-renames", BASE, HEAD] = (
+        "lib/ansible/play.py\0lib/telemetry/span.py\0"
+    )
+    monkeypatch.setenv(RUN_ENV, "1")
+    monkeypatch.setattr(preflight, "affected_tests", AsyncMock())
+    commands: list[tuple[object, ...]] = []
+    failing = {"//factory/cli:pyrefly_test"}
+
+    async def fake_run(*command: object, **_kwargs: object) -> bytes:
+        commands.append(command)
+        if command[-1] in failing:
+            raise preflight.CheckError(str(command[-1]))
+        return b""
+
+    monkeypatch.setattr(preflight, "run", fake_run)
+    _argv(monkeypatch, "--check", "affected-tests")
+
+    assert asyncio.run(preflight.main()) == 1
+    assert not (records / f"{HEAD}.stages").exists()
+    assert not (records / f"{HEAD}.agent").exists()
+
+    commands.clear()
+    failing.clear()
+    assert asyncio.run(preflight.main()) == 0
+    assert commands == [
+        (*preflight.BAZEL_TEST, "//factory/cli:pyrefly_test"),
+        (*preflight.BAZEL_TEST, "//lib/ansible:pyrefly_test"),
+        (*preflight.BAZEL_TEST, "//lib/telemetry:pyrefly_test"),
+    ]
+
+
+def test_agent_failing_rerun_invalidates_prior_pass_and_preserves_full_fail(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    records, _ = _setup_fake_repo(tmp_path, monkeypatch)
+    failing: set[str] = set()
+    _record_ran(monkeypatch, failing)
+    monkeypatch.setenv(RUN_ENV, "1")
+    full_fail = f"tree {TREE}\nbase {BASE}\nresult fail actionlint\n"
+    records.mkdir(parents=True)
+    (records / HEAD).write_text(full_fail, encoding="utf-8")
+
+    for stage in ("affected-tests", "gazelle", "prose", "lint-baselines"):
+        _argv(monkeypatch, "--check", stage)
+        assert asyncio.run(preflight.main()) == 0
+    agent_record = records / f"{HEAD}.agent"
+    assert agent_record.exists()
+    assert (records / HEAD).read_text(encoding="utf-8") == full_fail
+
+    failing.add("prose")
+    _argv(monkeypatch, "--check", "prose")
+    assert asyncio.run(preflight.main()) == 1
+    assert not agent_record.exists()
+    assert "prose PASS" not in (records / f"{HEAD}.stages").read_text(encoding="utf-8")
+    assert (records / HEAD).read_text(encoding="utf-8") == full_fail
+
+
+def test_agent_records_are_isolated_between_heads(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    records, replies = _setup_fake_repo(tmp_path, monkeypatch)
+    _record_ran(monkeypatch)
+    monkeypatch.setenv(RUN_ENV, "1")
+    for stage in ("affected-tests", "gazelle", "prose", "lint-baselines"):
+        _argv(monkeypatch, "--check", stage)
+        assert asyncio.run(preflight.main()) == 0
+
+    head2, tree2 = "d" * 40, "e" * 40
+    replies["rev-parse", "HEAD"] = head2
+    replies["merge-base", BASE, head2] = BASE
+    replies["diff", "--name-only", "-z", "--no-renames", BASE, head2] = "tracked\0"
+    replies["rev-parse", f"{head2}^{{tree}}"] = tree2
+
+    _argv(monkeypatch, "--check", "gazelle")
+    assert asyncio.run(preflight.main()) == 0
+    assert not (records / f"{head2}.agent").exists()
+    assert (records / f"{HEAD}.agent").exists()
+
+    for stage in ("affected-tests", "prose", "lint-baselines"):
+        _argv(monkeypatch, "--check", stage)
+        assert asyncio.run(preflight.main()) == 0
+    assert (records / f"{head2}.agent").read_text(encoding="utf-8") == (
+        f"tree {tree2}\nbase {BASE}\nresult pass\n"
+    )

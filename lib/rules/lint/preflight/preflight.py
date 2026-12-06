@@ -62,6 +62,7 @@ TYPE_CHECKS = {
 }
 # The draft changes and advisories appear between runs, so these always run.
 LIVE = frozenset({"gitleaks-text", "agent-capacity-vulnerabilities"})
+AGENT_CHECKS = ("affected-tests", "gazelle", "prose", "lint-baselines")
 ALWAYS = (
     "lint-baselines",
     *FIXED_COMMANDS,
@@ -73,14 +74,18 @@ ALWAYS = (
 )
 
 
-def checks_for(paths: list[str], *, has_draft: bool) -> tuple[str, ...]:
-    affected = ("affected-tests", "cli-coverage") if paths else ()
-    text = ("gitleaks-text",) if has_draft else ()
-    types = tuple(
+def type_checks_for(paths: list[str]) -> tuple[str, ...]:
+    return tuple(
         name
         for name, (prefix, _) in TYPE_CHECKS.items()
         if any(path.startswith(prefix) for path in paths)
     )
+
+
+def checks_for(paths: list[str], *, has_draft: bool) -> tuple[str, ...]:
+    affected = ("affected-tests", "cli-coverage") if paths else ()
+    text = ("gitleaks-text",) if has_draft else ()
+    types = type_checks_for(paths)
     return (*affected, *text, *types, *ALWAYS)
 
 
@@ -241,7 +246,10 @@ async def record_stage(
 
 
 async def record_result(
-    revisions: Revisions, results: list[tuple[str, Outcome]]
+    revisions: Revisions,
+    results: list[tuple[str, Outcome]],
+    *,
+    suffix: str = "",
 ) -> None:
     records = await record_target(revisions)
     if records is None:
@@ -251,9 +259,27 @@ async def record_result(
     result = f"fail {failed}" if failed else "pass"
     await asyncio.to_thread(
         write_record,
-        records / revisions.head,
+        records / f"{revisions.head}{suffix}",
         f"tree {tree}\nbase {revisions.merge_base}\nresult {result}\n",
     )
+
+
+async def invalidate_passing_records(revisions: Revisions) -> None:
+    records = await record_target(revisions)
+    if records is None:
+        return
+
+    def _clear() -> None:
+        (records / f"{revisions.head}.agent").unlink(missing_ok=True)
+        full = records / revisions.head
+        try:
+            lines = full.read_text(encoding="utf-8").splitlines()
+        except OSError:
+            return
+        if lines[2:] == ["result pass"]:
+            full.unlink(missing_ok=True)
+
+    await asyncio.to_thread(_clear)
 
 
 def selected_file(selection: str) -> str:
@@ -470,12 +496,19 @@ async def check_with_base(name: str, revisions: Revisions, scratch: Path) -> Non
         await run("git", "worktree", "remove", "--force", checkout)
 
 
+async def run_type_checks(paths: list[str]) -> None:
+    await run(*FIXED_COMMANDS["pyrefly-cli"])
+    for type_check in type_checks_for(paths):
+        await run(*BAZEL_TEST, TYPE_CHECKS[type_check][1])
+
+
 async def check(
     name: str,
     revisions: Revisions,
     scratch: Path,
     *,
     coverage_paths: list[str] | None = None,
+    type_check_paths: list[str] | None = None,
 ) -> None:
     merge_base, head = revisions.merge_base, revisions.head
     if name in FIXED_COMMANDS:
@@ -489,6 +522,8 @@ async def check(
             await affected_tests(
                 merge_base, head, scratch, coverage_paths=coverage_paths
             )
+            if type_check_paths is not None:
+                await run_type_checks(type_check_paths)
         case "cli-coverage":
             await run(*BAZEL_RUN, "//factory/cli:coverage")
         case "lint-baselines":
@@ -536,7 +571,11 @@ async def stage(
     passed = True
     try:
         await check(
-            name, revisions, scratch, coverage_paths=paths if explicit is None else None
+            name,
+            revisions,
+            scratch,
+            coverage_paths=paths if explicit is None else None,
+            type_check_paths=paths if explicit is not None else None,
         )
     except (OSError, CheckError) as error:
         say(str(error) or f"{name} timed out")
@@ -608,8 +647,12 @@ async def main() -> int:
     passed = False not in (outcome for _, outcome in results)
     if not args.check:
         await record_result(revisions, results)
-    elif passed and recorded is not None and set(selected).issubset(recorded):
-        await record_result(revisions, [(name, True) for name in selected])
+    elif not passed:
+        await invalidate_passing_records(revisions)
+    elif recorded is not None and set(AGENT_CHECKS).issubset(recorded):
+        await record_result(
+            revisions, [(name, True) for name in AGENT_CHECKS], suffix=".agent"
+        )
     word = "pass" if passed else "fail"
     say(f"Preflight finished in {clock() - started:.0f} s: {word}")
     reports = {"design-report.md", "agent-capacity.sarif"}

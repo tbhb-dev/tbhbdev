@@ -52,8 +52,11 @@ def _problem(sha: str) -> str | None:
             # Git also diagnoses when the missing path exists in the worktree.
             absent = f"fatal: path '{PREFLIGHT}' ".encode()
             return None if probe.stderr.startswith(absent) else missing
-        record = Path(common) / "tbhbdev-preflight" / sha
-        return _record_problem(sha, tree, record, missing)
+        records = Path(common) / "tbhbdev-preflight"
+        record = records / sha
+        if record.exists():
+            return _record_problem(sha, tree, record, missing)
+        return _record_problem(sha, tree, records / f"{sha}.agent", missing)
     except OSError, ValueError:
         return missing
 
