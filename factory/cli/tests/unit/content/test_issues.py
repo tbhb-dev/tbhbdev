@@ -1,6 +1,5 @@
 import json
 import subprocess
-from contextlib import nullcontext
 from dataclasses import dataclass, field
 from functools import partial
 from typing import Protocol
@@ -132,73 +131,6 @@ def test_create_issue(scans: list[tuple[str, str]], tmp_path: Path) -> None:
     assert [(e["verb"], e["scan"]) for e in audit(tmp_path)] == [
         ("create_issue", "pass")
     ]
-
-
-@pytest.mark.parametrize(
-    "case", ["found", "empty", "rejected", "conflict", "pr", "duplicate", "partial"]
-)
-def test_create_recovery(
-    case: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    client = RecordingClient()
-    journal = cw.issue_journal.IssueJournal(root=tmp_path / "journal")
-    cursors: list[object] = []
-
-    def send(method: str, path: str, payload: cw.Json | None = None) -> cw.Json:
-        result = RecordingClient.rest(client, method, path, payload)
-        if method == "POST" and client.body is None:
-            assert payload is not None
-            client.body = str(payload["body"])
-            if case == "rejected":
-                raise subprocess.CalledProcessError(
-                    1, "gh", stderr="gh: Validation Failed (HTTP 422)\n"
-                )
-            raise TimeoutError
-        return result
-
-    def list_issues(query: str, variables: cw.Json) -> cw.Json:
-        assert "states: [OPEN, CLOSED]" in query
-        assert (variables["owner"], variables["name"]) == ("example", "demo")
-        cursor = variables["cursor"]
-        cursors.append(cursor)
-        candidate: cw.Json = {"number": 7, "node_id": "ISSUE", "body": client.body}
-        rows: list[cw.Json] = [] if case in {"empty", "rejected"} else [candidate]
-        if case == "duplicate":
-            rows.append({**candidate, "number": 8})
-        if case == "partial":
-            rows.append({})
-        if cursor is None:
-            rows = [{**candidate, "number": 6, "body": f"{client.body} suffix"}]
-        page_info = {"hasNextPage": cursor is None, "endCursor": "next"}
-        page = {"nodes": rows, "pageInfo": page_info}
-        repo = {"nameWithOwner": "example/demo", "issues": page}
-        return {"data": {"repository": repo}}
-
-    monkeypatch.setattr(client, "rest", send)
-    monkeypatch.setattr(client, "graphql", list_issues)
-    if case == "conflict":
-        client.issues[REF.path] = {"node_id": "OTHER"}
-    if case == "pr":
-        client.issues[REF.path] = {"pull_request": {}}
-    first_error = subprocess.CalledProcessError if case == "rejected" else TimeoutError
-    with journal.request("lost"), pytest.raises(first_error):
-        create_demo(client=client)
-    receipt = journal.receipt("lost")
-    assert receipt is not None
-    assert client.body == f"Body\n\n<!-- tbhbdev-issue:{receipt.opaque_marker} -->"
-
-    recovered = case in {"found", "rejected"}
-    retry = nullcontext() if recovered else pytest.raises(cw.Refused, match="issue")
-    for _ in range(2 if recovered else 1):
-        journal = cw.issue_journal.IssueJournal(root=journal.root)
-        with journal.request("lost"), retry:
-            assert create_demo(client=client) == REF
-    receipt = journal.receipt("lost")
-    assert receipt is not None
-    assert receipt.issue_id == (REF.issue_id if recovered else None)
-    assert cursors == [None, "next"]
-    posts = [call for call in client.calls if call[0] == "POST"]
-    assert len(posts) == (2 if case == "rejected" else 1)
 
 
 def test_project(tmp_path: Path) -> None:

@@ -12,6 +12,9 @@ from tbhbdev.agent import credentials as agent_credentials
 from tbhbdev.agent.model import Invalid
 from tbhbdev.content_model import Json, Refused
 
+CalledProcessError = subprocess.CalledProcessError
+SubprocessError = subprocess.SubprocessError
+
 
 @dataclass(frozen=True)
 class IssueRef:
