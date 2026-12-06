@@ -366,14 +366,26 @@ async def prose() -> None:
     exclusions = [f":(exclude,literal){path}" for path in skipped]
     files = await run("git", "ls-files", "-z", "--", "*.md", *exclusions, capture=True)
     failures = []
+    try:
+        await run(*BAZEL_RUN, "//:vale_sync")
+        await run(
+            "xargs",
+            "-0",
+            "-r",
+            *BAZEL_RUN,
+            f"--run_under=cd {shlex.quote(str(Path.cwd()))} &&",
+            "@tbhb_rules_vale//:vale",
+            "--",
+            "--no-wrap",
+            stdin=files,
+        )
+    except CheckError as error:
+        failures.append(str(error))
     for tool in (
-        ("vale",),
         ("python3", "lib/rules/lint/cspell_advisory.py", "--no-progress"),
         ("rumdl", "check"),
     ):
         try:
-            if tool == ("vale",):
-                await run("mise", "exec", "--", "vale", "sync")
             await run("mise", "exec", "--", "xargs", "-0", "-r", *tool, stdin=files)
         except CheckError as error:
             failures.append(str(error))
