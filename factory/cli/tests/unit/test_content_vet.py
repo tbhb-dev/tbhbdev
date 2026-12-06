@@ -114,7 +114,9 @@ def test_ci_restatement(criterion: str, refused: bool, variant_schema: Path) -> 
         ("Defect", "Reports vanish after export", None, (), ("defect-title",)),
         ("Defect", "Reports vanish when filters change", None, (), ()),
         ("Epic", "Daily report delivery", "Task", ("parent-type",), ()),
-        ("Feature", TITLE, None, ("parent-type",), ()),
+        ("Feature", TITLE, None, (), ()),
+        ("Feature", TITLE, "Feature", ("parent-type",), ()),
+        ("Epic", "Daily report delivery", None, ("parent-type",), ()),
         ("Initiative", "Daily report delivery", None, (), ()),
     ],
 )

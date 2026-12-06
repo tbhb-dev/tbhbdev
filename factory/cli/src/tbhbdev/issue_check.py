@@ -114,6 +114,8 @@ def _check_parent(
         return []
     parent_url = issue.get("parent_issue_url")
     if parent_url is None or parent_url == "":
+        if kind == "feature":
+            return []
         msg = f"Parent must be an {expected}."
         return [CheckFinding("parent-type", "parent", "error", msg)]
     if not isinstance(parent_url, str):
