@@ -291,27 +291,8 @@ def _write_text(
     with issue_journal.write_request(
         ref, "write_text", writes, tuple(writes), validate
     ) as state:
-        _apply_text_writes(ref, context, writes, state)
+        issue_journal.apply_text_writes(ref, writes, (*context, _audit), state)
     return None
-
-
-def _apply_text_writes(
-    ref: IssueRef,
-    context: tuple[Client, str],
-    writes: Mapping[str, Json],
-    state: tuple[issue_journal.IssueJournal, issue_journal.IssueReceipt] | None,
-) -> None:
-    api, caller = context
-    journal, receipt = state or (None, None)
-    for step in receipt.pending_steps if receipt is not None else writes:
-        if step == "add_comment":
-            api.rest("POST", f"{ref.path}/comments", writes[step])
-            _audit(ref, step, "pass", caller=caller)
-        else:
-            api.rest("PATCH", ref.path, writes[step])
-            _audit(ref, step, caller=caller)
-        if journal is not None and receipt is not None:
-            receipt = journal.advance(receipt, step, ref.issue_id)
 
 
 def _issue_type(issue: Json) -> str | None:

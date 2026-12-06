@@ -288,6 +288,26 @@ def write_request(
         yield journal, receipt
 
 
+def apply_text_writes(
+    ref: IssueRef,
+    writes: Mapping[str, Json],
+    ops: tuple[Client, str, Callable[..., None]],
+    state: tuple[IssueJournal, IssueReceipt] | None,
+) -> None:
+    """Apply pending comment and close writes and advance the journal receipt."""
+    api, caller, audit = ops
+    journal, receipt = state or (None, None)
+    for step in receipt.pending_steps if receipt is not None else writes:
+        if step == "add_comment":
+            api.rest("POST", f"{ref.path}/comments", writes[step])
+            audit(ref, step, "pass", caller=caller)
+        else:
+            api.rest("PATCH", ref.path, writes[step])
+            audit(ref, step, caller=caller)
+        if journal is not None and receipt is not None:
+            receipt = journal.advance(receipt, step, ref.issue_id)
+
+
 def project_steps(fields: Mapping[str, Json] | None) -> list[str]:
     return [
         "add_to_project",
