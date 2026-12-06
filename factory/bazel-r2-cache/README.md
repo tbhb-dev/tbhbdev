@@ -48,3 +48,31 @@ With a read or host token, set `common --remote_header=Bazel-Cache-Repository=ow
 Require approval before queueing. Dismiss stale reviews before a pull request can enter the merge queue, because the queue builds the proposed merge with permission to write main entries.
 
 To read the main token in a merge queue job, set `environment: cache`. Allow the queue's `gh-readonly-queue/main/*` refs in the environment's deployment branch rules alongside `main`.
+
+## Cache metrics
+
+To enable metrics for a Worker, set its `CACHE_METRICS_CONFIG` secret to a JSON object with `account`, `apiToken`, `scrapeToken`, and `environment`. Use a Cloudflare API token with Account Analytics Read access. Generate a separate bearer token for Alloy and use the Worker's environment, `stg` or `prd`.
+
+Configure Alloy to scrape the Worker's HTTPS `/metrics` endpoint with the bearer token. Forward the samples to Mimir through the existing writer.
+
+```alloy
+prometheus.scrape "bazel_cache" {
+  targets         = [{"__address__" = sys.env("BAZEL_CACHE_WORKER_ADDRESS")}]
+  scheme          = "https"
+  scrape_interval = "5m"
+  authorization {
+    credentials = sys.env("BAZEL_CACHE_METRICS_SCRAPE_TOKEN")
+  }
+  forward_to = [prometheus.remote_write.mimir.receiver]
+}
+```
+
+Each completed read counts once for its request's namespace even if it hits a fallback. Writes count successful R2 puts. Labels identify the `namespace` (`main`, `pr`, or `repo`) and `kind` (`ac` or `cas`). The Worker excludes deployment probes. Counters weight sampled Analytics Engine points and reset five minutes after midnight in Coordinated Universal Time. Both R2 gauges use the most recent storage snapshot from the past day. Storage bytes include payload and metadata sizes.
+
+After a CI run and two scrapes, query the hit ratio by namespace in Mimir.
+
+```promql
+sum by (namespace) (rate(bazel_cache_hits_total[30m]))
+/
+sum by (namespace) (rate(bazel_cache_reads_total[30m]))
+```

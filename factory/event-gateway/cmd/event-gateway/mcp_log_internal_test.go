@@ -267,7 +267,7 @@ func TestMCPGatewayRestoredNotice(t *testing.T) {
 
 	defer stop()
 
-	initialized(ctx, &mcp.InitializedRequest{Session: peer, Params: nil, Extra: nil})
+	initialized(ctx, &mcp.InitializedRequest{Session: peer, Params: nil, Extra: nil, ID: jsonrpc.ID{}})
 
 	notice := readChannelNotification(t, <-notifications)
 	checkEqual(t, notice.Content, `{"level":"info","text":"Restored 3 subscriptions after a restart."}`)

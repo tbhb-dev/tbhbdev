@@ -191,7 +191,7 @@ services:
         ipv4_address: 203.0.113.5
         # @O11Y_FIXED_ADDRESSES@ end
     <<: *common
-    image: grafana/mimir:3.2.6@sha256:32d79dc873a804d4dbf2724afcbb7b141553b5ed9118f9295972c4bb2982d6fd
+    image: grafana/mimir:3.2.7@sha256:f040b3af6573f8f84403888ff121b45f0d981369622a5f93740d157367346fa6
     command: ["-config.file=/etc/mimir/config.yaml", "-config.expand-env=true"]
     env_file: ${O11Y_S3_ENV_FILE:?}
     volumes:

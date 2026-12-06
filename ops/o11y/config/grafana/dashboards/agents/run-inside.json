@@ -459,6 +459,195 @@
           "step": "1d"
         }
       ]
+    },
+    {
+      "id": 11,
+      "type": "table",
+      "title": "Tool calls",
+      "description": "Shell tool calls of the picked run from the Claude post-tool recorder: command head, exit code, output bytes, command length and whether output was cut.",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 33,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "{service_name=~\".+\"} | tbhb_run_id=\"$run\" |= \"command_hash\" | json | command_hash!=\"\"",
+          "legendFormat": "__auto",
+          "queryType": "range"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "extractFields",
+          "options": {
+            "source": "Line",
+            "format": "json"
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "includeByName": {
+              "Time": true,
+              "head": true,
+              "exit_code": true,
+              "output_bytes": true,
+              "command_length": true,
+              "cut": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "type": "timeseries",
+      "title": "Claude turn tokens",
+      "description": "Per-turn input, output and cache-read tokens of the picked Claude run from api_request events.",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 41,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum(sum_over_time({service_name=\"claude-code\"} | tbhb_run_id=\"$run\" | event_name=\"api_request\" | unwrap input_tokens | __error__=\"\" [$__interval]))",
+          "legendFormat": "input",
+          "queryType": "range"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum(sum_over_time({service_name=\"claude-code\"} | tbhb_run_id=\"$run\" | event_name=\"api_request\" | unwrap output_tokens | __error__=\"\" [$__interval]))",
+          "legendFormat": "output",
+          "queryType": "range"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum(sum_over_time({service_name=\"claude-code\"} | tbhb_run_id=\"$run\" | event_name=\"api_request\" | unwrap cache_read_tokens | __error__=\"\" [$__interval]))",
+          "legendFormat": "cache read",
+          "queryType": "range"
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "type": "timeseries",
+      "title": "Claude turn model time",
+      "description": "Per-turn model duration in milliseconds of the picked Claude run from api_request events.",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 41,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum(sum_over_time({service_name=\"claude-code\"} | tbhb_run_id=\"$run\" | event_name=\"api_request\" | unwrap duration_ms | __error__=\"\" [$__interval]))",
+          "legendFormat": "model time",
+          "queryType": "range"
+        }
+      ]
+    },
+    {
+      "id": 14,
+      "type": "barchart",
+      "title": "Refusals by rule",
+      "description": "Guard refusals of the picked run grouped by rule name.",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 49,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum by (rule) (count_over_time({service_name=~\".+\"} | tbhb_run_id=\"$run\" |= \"refusal\" | json | event=\"refusal\" [$__range]))",
+          "legendFormat": "__auto",
+          "queryType": "instant"
+        }
+      ]
+    },
+    {
+      "id": 15,
+      "type": "table",
+      "title": "Codex turns and tool spans",
+      "description": "Turn and tool spans of the picked Codex run from Tempo.",
+      "datasource": {
+        "type": "tempo",
+        "uid": "tempo"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 49,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "tempo",
+            "uid": "tempo"
+          },
+          "queryType": "traceql",
+          "query": "{ resource.tbhb.run.id = \"$run\" && resource.service.name =~ \"codex.*\" && name =~ \".*(turn|tool).*\" } | select(duration, status)",
+          "limit": 200,
+          "tableType": "spans"
+        }
+      ]
     }
   ]
 }

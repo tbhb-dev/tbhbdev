@@ -4,6 +4,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -175,5 +176,107 @@ func TestGrafanaWebhookRequiresSecret(t *testing.T) {
 	for _, secret := range [][]byte{nil, {}, []byte(" \t\n")} {
 		_, err := newGrafanaWebhook(secret)
 		checkEqual(t, errors.Is(err, errGrafanaSecret), true)
+	}
+}
+
+func TestGrafanaWebhookLogging(t *testing.T) {
+	t.Parallel()
+
+	const (
+		levelInfo   = "INFO"
+		alertEvent  = "alert"
+		alertFiring = "alert.firing"
+	)
+
+	var logs bytes.Buffer
+
+	store := testStore(t, retention)
+	hook, err := newGrafanaWebhook([]byte(fixtureKey))
+	checkError(t, err)
+
+	hook.store, hook.telemetry = store, newTelemetry(slog.NewJSONHandler(&logs, nil), nil, nil)
+
+	ctx := t.Context()
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+
+	body := alertsBody(hostAlert)
+	delivery := grafanaDelivery([]byte(body), 0)
+	repo := "hosts/web-1"
+
+	conflictBody := alertsBody(accountAlert)
+	conflictDelivery := grafanaDelivery([]byte(conflictBody), 0)
+	conflictRepo := "capacity/acct_1"
+	conflictMsg, err := normalizeGrafana([]byte(accountAlert), conflictDelivery, time.Now())
+	checkError(t, err)
+
+	conflictMsg.Payload = []byte(`{"x":2}`)
+	checkError(t, store.publish(ctx, conflictMsg))
+
+	badSig := grafanaSigned(ctx, body)
+	badSig.Header.Set(grafanaSignature, zeroDigest)
+
+	oversized := grafanaSigned(ctx, "{}")
+	oversized.ContentLength = grafanaBodyCap + 1
+
+	for _, test := range []struct {
+		req                                     *http.Request
+		repo                                    *string
+		level, event, delivery, outcome, reason string
+		status                                  int
+	}{
+		{
+			grafanaSigned(ctx, body),
+			&repo, levelInfo, alertFiring, delivery, outcomeAccepted, "", http.StatusAccepted,
+		},
+		{
+			grafanaSigned(ctx, body),
+			&repo, levelInfo, alertFiring, delivery, outcomeDuplicate, "", http.StatusAccepted,
+		},
+		{
+			grafanaSigned(ctx, conflictBody),
+			&conflictRepo, "WARN", "alert.resolved", conflictDelivery, outcomeRejected, "body_conflict", http.StatusConflict,
+		},
+		{
+			badSig,
+			nil, levelInfo, alertEvent, "", outcomeRejected, "bad_signature", http.StatusUnauthorized,
+		},
+		{
+			grafanaSigned(ctx, "not json"),
+			nil, levelInfo, alertEvent, "", outcomeRejected, "bad_body", http.StatusBadRequest,
+		},
+		{
+			oversized,
+			nil, levelInfo, alertEvent, "", outcomeRejected, "size_cap", http.StatusRequestEntityTooLarge,
+		},
+		{
+			grafanaSigned(canceled, body),
+			&repo, "ERROR", alertFiring, delivery, outcomeRejected, "store_unavailable", http.StatusServiceUnavailable,
+		},
+	} {
+		logs.Reset()
+
+		sig := test.req.Header.Get(grafanaSignature)
+		expectStatus(t, hook.ServeHTTP, test.req, test.status)
+
+		output := logs.String()
+
+		for _, forbidden := range []string{fixtureKey, sig, "Disk is full", "hidden"} {
+			if forbidden != "" {
+				checkEqual(t, strings.Contains(output, forbidden), false)
+			}
+		}
+
+		checkWebhookLog(t, output, webhookLog{
+			Repository: test.repo,
+			Level:      test.level,
+			Msg:        "webhook received",
+			Provider:   grafanaProvider,
+			Event:      test.event,
+			Delivery:   test.delivery,
+			Outcome:    test.outcome,
+			Reason:     test.reason,
+			Status:     test.status,
+		})
 	}
 }
