@@ -12,7 +12,7 @@ from tbhbdev.content.issue_client import visibility as _visibility
 from tbhbdev.content_model import Json, Refused
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Callable, Mapping, Sequence
 
 OPEN_WORK_STATUSES = ("Backlog", "Todo", "In progress", "In review")
 _ORG_WORK_FIELDS_QUERY = (
@@ -76,6 +76,16 @@ def _read_field_values(api: Client, ref: IssueRef) -> dict[str, str]:
     }
 
 
+def _check_entry_gates(api: Client, ref: IssueRef, issue: Json, status: str) -> None:
+    values = _read_field_values(api, ref)
+    if values.get("Readiness") != "Ready":
+        _refuse(f"Readiness must be Ready to move to {status}")
+    issue_type = issue.get("type")
+    type_name = issue_type.get("name") if isinstance(issue_type, dict) else None
+    if type_name == "Defect" and values.get("Verification") != "Verified":
+        _refuse(f"Verification must be Verified to move a Defect to {status}")
+
+
 def _validate_work_status(
     api: Client, ref: IssueRef, issue: Json, status: str
 ) -> tuple[str, str]:
@@ -90,14 +100,8 @@ def _validate_work_status(
     opt = next((o for o in options if o.get("name") == status), None)
     if opt is None:
         _refuse(f"Work status has no option {status!r}")
-    if status in {"Todo", "In progress", "In review"}:
-        values = _read_field_values(api, ref)
-        if values.get("Readiness") != "Ready":
-            _refuse(f"Readiness must be Ready to move to {status}")
-        issue_type = issue.get("type")
-        type_name = issue_type.get("name") if isinstance(issue_type, dict) else None
-        if type_name == "Defect" and values.get("Verification") != "Verified":
-            _refuse(f"Verification must be Verified to move a Defect to {status}")
+    if status != "Backlog":
+        _check_entry_gates(api, ref, issue, status)
     return cast("str", field["id"]), cast("str", opt["id"])
 
 
@@ -144,6 +148,80 @@ def _format_note(lines: Sequence[str], actor: str) -> str:
     return f"{body}\n\n{actor}" if actor else body
 
 
+def _validate_transition(
+    target: tuple[Client, IssueRef, _CheckText],
+    issue: Json,
+    state: tuple[str, bool, str],
+    pending: Sequence[str],
+) -> None:
+    api, ref, check_text = target
+    status, reopen, note = state
+    if reopen and "reopen_issue" in pending and issue.get("state") == "open":
+        _refuse(f"issue {ref.issue_id} is already open")
+    if "set_work_status" in pending:
+        if not reopen and issue.get("state") == "closed":
+            _refuse(f"cannot move closed issue {ref.issue_id}; reopen it first")
+        _validate_work_status(api, ref, issue, status)
+    _check_note(api, ref, note, check_text)
+
+
+def _execute_step(
+    step: str,
+    target: tuple[Client, IssueRef, _CheckText],
+    issue: Json,
+    opts: TransitionContext,
+    info: tuple[str, str | None, bool, str, str, bool],
+) -> Mapping[str, str | int]:
+    api, ref, _ = target
+    status, reason, reopen, note, marker, existing = info
+    if step == "add_comment":
+        cid = _post_note(target, note, (marker, existing), opts.caller)
+        return {"comment_id": cid}
+    if step == "reopen_issue":
+        api.rest("PATCH", ref.path, {"state": "open", "state_reason": "reopened"})
+        _audit(ref, "reopen_issue", caller=opts.caller)
+        return {"state": "open"}
+    _apply_work_status(api, ref, issue, status, opts.caller)
+    return (
+        {"work_status": status}
+        if reopen
+        else {"work_status": status, "reason": reason or ""}
+    )
+
+
+def _run_journaled(
+    target: tuple[Client, IssueRef, _CheckText],
+    issue: Json,
+    opts: TransitionContext,
+    info: tuple[str, str | None, bool, str, tuple[str, ...]],
+    validate: Callable[[Sequence[str]], None],
+) -> None:
+    _, ref, _ = target
+    status, reason, reopen, note, steps = info
+    operation = "reopen_issue" if reopen else "move_issue"
+    inputs: Json = {"status": status, "reason": reason, "actor": opts.actor}
+    req_id, rev = opts.request
+    scope = (
+        issue_journal.IssueJournal().request(req_id, expected_revision=rev)
+        if issue_journal.current_request.get() is None and req_id is not None
+        else nullcontext()
+    )
+    with scope:
+        cur = issue_journal.current_request.get()
+        existing = cur.journal.receipt(cur.request_id) is not None if cur else False
+        with issue_journal.write_request(
+            (ref,), operation, inputs, steps, validate
+        ) as st:
+            journal, receipt = st or (None, None)
+            pending = receipt.pending_steps if receipt is not None else steps
+            marker = receipt.opaque_marker if receipt is not None else uuid4().hex
+            step_info = (status, reason, reopen, note, marker, existing)
+            for step in pending:
+                data = _execute_step(step, target, issue, opts, step_info)
+                if journal is not None and receipt is not None:
+                    receipt = journal.advance(receipt, step, ref.issue_id, data=data)
+
+
 def _transition(
     ref: IssueRef,
     ops: tuple[Client, _CheckText],
@@ -163,23 +241,16 @@ def _transition(
         else (f"Work status: {status}", f"Reason: {reason}")
     )
     note = _format_note(lines, opts.actor)
-    operation = "reopen_issue" if reopen else "move_issue"
-    steps = (
+    steps: tuple[str, ...] = (
         ("reopen_issue", "set_work_status", "add_comment")
         if reopen
         else ("set_work_status", "add_comment")
     )
+    target = (api, ref, check_text)
 
     def validate(pending: Sequence[str]) -> None:
-        if reopen and "reopen_issue" in pending and issue.get("state") == "open":
-            _refuse(f"issue {ref.issue_id} is already open")
-        if "set_work_status" in pending:
-            if not reopen and issue.get("state") == "closed":
-                _refuse(f"cannot move closed issue {ref.issue_id}; reopen it first")
-            _validate_work_status(api, ref, issue, status)
-        _check_note(api, ref, note, check_text)
+        _validate_transition(target, issue, (status, reopen, note), pending)
 
-    inputs: Json = {"status": status, "reason": reason, "actor": opts.actor}
     res: Json = {
         "issue": ref.issue_id,
         "work_status": status,
@@ -188,42 +259,7 @@ def _transition(
     if opts.dry_run:
         validate(steps)
         return {"dry_run": True, **res}
-    req_id, rev = opts.request
-    scope = (
-        issue_journal.IssueJournal().request(req_id, expected_revision=rev)
-        if issue_journal.current_request.get() is None and req_id is not None
-        else nullcontext()
-    )
-    with scope:
-        cur = issue_journal.current_request.get()
-        existing = cur.journal.receipt(cur.request_id) is not None if cur else False
-        with issue_journal.write_request(
-            (ref,), operation, inputs, steps, validate
-        ) as st:
-            journal, receipt = st or (None, None)
-            pending = receipt.pending_steps if receipt is not None else steps
-            marker = receipt.opaque_marker if receipt is not None else uuid4().hex
-            for step in pending:
-                if step == "add_comment":
-                    cid = _post_note(
-                        (api, ref, check_text), note, (marker, existing), opts.caller
-                    )
-                    data: Mapping[str, str | int] = {"comment_id": cid}
-                elif step == "reopen_issue":
-                    api.rest(
-                        "PATCH", ref.path, {"state": "open", "state_reason": "reopened"}
-                    )
-                    _audit(ref, "reopen_issue", caller=opts.caller)
-                    data = {"state": "open"}
-                else:
-                    _apply_work_status(api, ref, issue, status, opts.caller)
-                    data = (
-                        {"work_status": status}
-                        if reopen
-                        else {"work_status": status, "reason": reason or ""}
-                    )
-                if journal is not None and receipt is not None:
-                    receipt = journal.advance(receipt, step, ref.issue_id, data=data)
+    _run_journaled(target, issue, opts, (status, reason, reopen, note, steps), validate)
     return {"dry_run": False, **res}
 
 
