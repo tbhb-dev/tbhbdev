@@ -542,14 +542,8 @@ func TestProbeIntervalKeepsRunningAfterFailure(t *testing.T) {
 	validAgy, err := os.ReadFile(usageFixture)
 	require.NoError(t, err)
 
-	for _, testCase := range []struct {
-		name   string
-		vendor string
-	}{
-		{agyVendor, agyVendor},
-		{claudeVendor, claudeVendor},
-	} {
-		t.Run(testCase.name, func(t *testing.T) {
+	for _, vendor := range []string{agyVendor, claudeVendor} {
+		t.Run(vendor, func(t *testing.T) {
 			t.Parallel()
 
 			ctx, cancel := context.WithCancel(t.Context())
@@ -560,33 +554,27 @@ func TestProbeIntervalKeepsRunningAfterFailure(t *testing.T) {
 			var runtime Runtime
 
 			args := []string{workFlag, "--interval=5ms"}
+			payload := validAgy
 
-			if testCase.vendor == claudeVendor {
-				path := filepath.Join(t.TempDir(), "events.jsonl")
-				args = append(args, claudeProbeVendor, eventsFileFlag+path)
-				runtime.ClaudeUsage = func(context.Context) ([]byte, error) {
-					calls++
-					if calls == 1 {
-						return nil, errors.ErrUnsupported
-					}
-
-					cancel()
-
-					return []byte(claudeEvent + "\n"), nil
-				}
+			if vendor == claudeVendor {
+				payload = []byte(claudeEvent + "\n")
+				args = append(args, claudeProbeVendor, eventsFileFlag+filepath.Join(t.TempDir(), "events.jsonl"))
 			} else {
 				args = append(args, "--spool-dir="+t.TempDir())
-				runtime.Usage = func(context.Context) ([]byte, error) {
-					calls++
-					if calls == 1 {
-						return nil, errors.ErrUnsupported
-					}
-
-					cancel()
-
-					return validAgy, nil
-				}
 			}
+
+			probeFn := func(context.Context) ([]byte, error) {
+				calls++
+				if calls == 1 {
+					return nil, errors.ErrUnsupported
+				}
+
+				cancel()
+
+				return payload, nil
+			}
+			runtime.Usage = probeFn
+			runtime.ClaudeUsage = probeFn
 
 			var logs bytes.Buffer
 
@@ -596,7 +584,7 @@ func TestProbeIntervalKeepsRunningAfterFailure(t *testing.T) {
 			assert.GreaterOrEqual(t, calls, 2)
 			assert.Contains(t, logs.String(), `"msg":"probe failed"`)
 			assert.Contains(t, logs.String(), `"account":"work"`)
-			assert.Contains(t, logs.String(), `"vendor":"`+testCase.vendor+`"`)
+			assert.Contains(t, logs.String(), `"vendor":"`+vendor+`"`)
 			assert.Contains(t, logs.String(), `"class":"read"`)
 		})
 	}
@@ -753,16 +741,11 @@ func TestEarliestReset(t *testing.T) {
 	earlier := now.Add(5 * time.Minute)
 	later := now.Add(10 * time.Minute)
 	readingAt := func(resetAt time.Time) capacity.Reading {
-		return capacity.Reading{
-			ResetAt:    resetAt,
-			ObservedAt: now,
-			Vendor:     claudeVendor,
-			Window:     "5h",
-			Bucket:     "",
-			Account:    "work",
-			Source:     capacity.ClaudeTranscript,
-			UsedRatio:  0,
-		}
+		var reading capacity.Reading
+
+		reading.ResetAt = resetAt
+
+		return reading
 	}
 
 	got, found := earliestReset([]capacity.Reading{
