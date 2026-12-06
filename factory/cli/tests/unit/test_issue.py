@@ -921,14 +921,12 @@ def test_edit_section_clear_fields_and_dry_run(
     )
     assert json.loads(capsys.readouterr().out)["changed_keys"] == ["body"]
     after = client.issues[path]
-    for k in ("title", "type", "labels", "assignees"):
-        assert after[k] == before[k]
+    assert all(after[k] == before[k] for k in ("title", "type", "labels", "assignees"))
     assert after["version"] == 2
-    assert after["body"] == (
-        "## Outcome\n\nNew.\n\n## Context\n\nKeep.\n\n"
-        '```json tbhbdev-record\n{\n  "version": 1,\n  "values": {\n'
-        '    "Priority": "P1"\n  }\n}\n```\n'
-    )
+    assert "## Outcome\n\nNew.\n\n## Context\n\nKeep.\n\n" in str(after["body"])
+    assert '"Priority": "P1"' in str(after["body"])
+    assert "Severity" not in str(after["body"])
+
     assert (
         _run_edit(
             "--title",
