@@ -11,11 +11,10 @@ from pathlib import Path
 from typing import TYPE_CHECKING, NoReturn, cast, override
 from uuid import UUID
 
-from tbhbdev import content_vet, issue_import, issue_status
+from tbhbdev import content_vet, issue_check, issue_import, issue_status
 from tbhbdev.content import issue_relations
 from tbhbdev.content.issue_client import GhClient
 from tbhbdev.content.issues import IssueRef
-from tbhbdev.pull_request.frontmatter import FrontmatterError, parse_frontmatter
 lazy from tbhbdev.pull_request import close
 
 if TYPE_CHECKING:
@@ -353,6 +352,10 @@ def _run_staged(argv: list[str], prog: str) -> int:
     )
     lint.add_argument("--type", choices=sorted(content_vet.WORK_VARIANTS))
     lint.add_argument("--schemas", type=Path, default=content_vet.SCHEMAS)
+    check = commands.add_parser("check", help="Check a live GitHub issue.")
+    check.add_argument("source", help="owner/repo#N.")
+    check.add_argument("--json", action="store_true")
+    check.add_argument("--schemas", type=Path, default=content_vet.SCHEMAS)
     stage = commands.add_parser("import", help="Check staged issue blocks.")
     stage.add_argument("file", type=Path)
     stage.add_argument("--check", action="store_true", required=True)
@@ -377,6 +380,8 @@ def _run_staged(argv: list[str], prog: str) -> int:
         return issue_relations.audit(args.file, prog)
     if args.command == "lint":
         return _lint(args, prog)
+    if args.command == "check":
+        return issue_check.run(args.source, json_output=args.json, schemas=args.schemas)
     if args.command == "ids":
         try:
             inventory = _object(
@@ -435,18 +440,6 @@ def _read(source: str) -> tuple[str, str | None]:
     return f"# {issue['title']}\n\n{issue.get('body') or ''}", name
 
 
-def _lint_text(text: str, kind: str, schemas: Path) -> content_vet.CheckResult:
-    try:
-        metadata, body = parse_frontmatter(text)
-    except FrontmatterError as exc:
-        return content_vet.CheckResult((content_vet.Finding("draft", "", str(exc)),))
-    if metadata is not None and not isinstance(metadata, dict):
-        return content_vet.CheckResult(
-            (content_vet.Finding("draft", "", "Frontmatter must be a mapping."),)
-        )
-    return content_vet.lint(body, kind, schemas, metadata=metadata)
-
-
 def _lint(args: argparse.Namespace, prog: str) -> int:
     try:
         text, named = _read(args.source)
@@ -458,7 +451,7 @@ def _lint(args: argparse.Namespace, prog: str) -> int:
         print(f"{prog}: give --type for this source", file=sys.stderr)
         return 2
     schemas: Path = args.schemas
-    result = _lint_text(text, kind, schemas)
+    result = issue_check.lint_draft(text, kind, schemas)
     pinned = schemas == content_vet.SCHEMAS
     version = f"version {content_vet.SCHEMA_VERSION}" if pinned else schemas
     print(f"schema: {version}")
@@ -476,7 +469,7 @@ def _lint(args: argparse.Namespace, prog: str) -> int:
 def main(argv: list[str], prog: str) -> int:
     """Dispatch issue commands to their implementations."""
     verb = argv[:1]
-    if verb in (["import"], ["ids"], ["lint"], ["relations-audit"]):
+    if verb in (["import"], ["ids"], ["lint"], ["check"], ["relations-audit"]):
         return _run_staged(argv, prog)
     if verb and verb[0] in NEW_VERBS:
         return _run_new(argv, prog)

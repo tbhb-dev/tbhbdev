@@ -1,0 +1,181 @@
+"""Validate issue drafts and check live GitHub issues."""
+
+import json
+import re
+import subprocess  # nosec B404
+from dataclasses import asdict, dataclass
+from typing import TYPE_CHECKING, NoReturn, cast
+from urllib.parse import urlparse
+
+from tbhbdev import content_vet
+from tbhbdev.content.issue_client import GhClient
+from tbhbdev.content.issues import IssueRef
+from tbhbdev.pull_request.frontmatter import FrontmatterError, parse_frontmatter
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+EXIT_PASS, EXIT_FAIL, EXIT_ERROR = 0, 1, 2
+_REFERENCE = re.compile(r"(?P<owner>[\w.-]+)/(?P<repo>[\w.-]+)#(?P<number>[1-9][0-9]*)")
+_AREA_LABEL = re.compile(r"^area:[a-z0-9][a-z0-9-]*(/[a-z0-9][a-z0-9-]*)*$")
+_PARENT_TYPES = {"feature": "Epic", "epic": "Initiative"}
+
+
+def lint_draft(text: str, kind: str, schemas: Path) -> content_vet.CheckResult:
+    """Lint issue text with optional YAML frontmatter."""
+    try:
+        metadata, body = parse_frontmatter(text)
+    except FrontmatterError as exc:
+        return content_vet.CheckResult((content_vet.Finding("draft", "", str(exc)),))
+    if metadata is not None and not isinstance(metadata, dict):
+        return content_vet.CheckResult(
+            (content_vet.Finding("draft", "", "Frontmatter must be a mapping."),)
+        )
+    return content_vet.lint(body, kind, schemas, metadata=metadata)
+
+
+@dataclass(frozen=True)
+class CheckFinding:
+    """One finding from checking a live GitHub issue."""
+
+    rule: str
+    section: str
+    severity: str
+    message: str
+
+
+class _CheckError(Exception):
+    def __init__(self, finding: CheckFinding) -> None:
+        super().__init__(finding.message)
+        self.finding = finding
+
+
+def _fail(rule: str, section: str, message: str) -> NoReturn:
+    raise _CheckError(CheckFinding(rule, section, "error", message))
+
+
+def _emit(
+    outcome: str, findings: list[CheckFinding], *, json_output: bool, schemas: Path
+) -> int:
+    if json_output:
+        payload = {
+            "schema_version": content_vet.SCHEMA_VERSION,
+            "outcome": outcome,
+            "findings": [asdict(f) for f in findings],
+        }
+        print(json.dumps(payload))
+    else:
+        pinned = schemas == content_vet.SCHEMAS
+        ver = f"version {content_vet.SCHEMA_VERSION}" if pinned else schemas
+        print(f"schema: {ver}")
+        for f in findings:
+            print(f"{f.severity} {f.rule} [{f.section}] {f.message}")
+        print(f"outcome: {outcome}")
+    return {"pass": EXIT_PASS, "fail": EXIT_FAIL}.get(outcome, EXIT_ERROR)
+
+
+def _issue_type_name(issue: dict[str, object]) -> str | None:
+    issue_type = issue.get("type")
+    name = issue_type.get("name") if isinstance(issue_type, dict) else None
+    return name if isinstance(name, str) else None
+
+
+def _check_area_label(labels: object) -> list[CheckFinding]:
+    if not isinstance(labels, list):
+        msg = "Invalid labels payload."
+        return [CheckFinding("area-label", "labels", "error", msg)]
+    names = [
+        item["name"]
+        if isinstance(item, dict) and isinstance(item.get("name"), str)
+        else item
+        for item in cast("list[object]", labels)
+        if isinstance(item, str)
+        or (isinstance(item, dict) and isinstance(item.get("name"), str))
+    ]
+    areas = [n for n in names if isinstance(n, str) and n.startswith("area:")]
+    if len(areas) != 1:
+        msg = "Issue must have exactly one area label."
+        return [CheckFinding("area-label", "labels", "error", msg)]
+    if not _AREA_LABEL.fullmatch(areas[0]):
+        msg = f"Invalid area label: {areas[0]}."
+        return [CheckFinding("area-label", "labels", "error", msg)]
+    return []
+
+
+def _check_parent(
+    client: GhClient, issue: dict[str, object], kind: str
+) -> list[CheckFinding]:
+    expected = _PARENT_TYPES.get(kind)
+    if expected is None:
+        return []
+    parent_url = issue.get("parent_issue_url")
+    if parent_url is None or parent_url == "":
+        msg = f"Parent must be an {expected}."
+        return [CheckFinding("parent-type", "parent", "error", msg)]
+    if not isinstance(parent_url, str):
+        _fail("api-error", "api", "Invalid parent_issue_url from API.")
+    parent_path = urlparse(parent_url).path
+    if not parent_path.startswith("/repos/"):
+        _fail("api-error", "api", f"Invalid parent_issue_url path: {parent_path}")
+    parent_issue = client.rest("GET", parent_path)
+    if not isinstance(parent_issue, dict):
+        _fail("api-error", "api", "Invalid parent issue payload from API.")
+    if (_issue_type_name(parent_issue) or "").casefold() != expected.casefold():
+        msg = f"Parent must be an {expected}."
+        return [CheckFinding("parent-type", "parent", "error", msg)]
+    return []
+
+
+def _evaluate(source: str, schemas: Path) -> list[CheckFinding]:
+    match = _REFERENCE.fullmatch(source)
+    if match is None:
+        _fail("reference", "reference", f"Invalid issue reference: {source}")
+    ref = IssueRef(match["owner"], match["repo"], int(match["number"]))
+    client = GhClient()
+    issue = client.rest("GET", ref.path)
+    if not isinstance(issue, dict) or not isinstance(issue.get("title"), str):
+        _fail("api-error", "api", "Invalid issue payload from API.")
+    raw_body = issue.get("body")
+    if raw_body is not None and not isinstance(raw_body, str):
+        _fail("api-error", "api", "Invalid issue body from API.")
+    type_name = _issue_type_name(issue)
+    kind = (type_name or "").casefold()
+    if kind not in content_vet.WORK_VARIANTS:
+        _fail("issue-type", "type", f"Unknown or missing issue type: {type_name!r}.")
+    lint = content_vet.lint(f"# {issue['title']}\n\n{raw_body or ''}", kind, schemas)
+    findings = [
+        CheckFinding(f.code, content_vet.section(f), "error", f.message)
+        for f in lint.refusals
+    ]
+    findings.extend(
+        CheckFinding(f.code, content_vet.section(f), "warning", f.message)
+        for f in lint.warnings
+    )
+    findings.extend(_check_area_label(issue.get("labels", [])))
+    findings.extend(_check_parent(client, issue, kind))
+    return findings
+
+
+def run(
+    source: str, *, json_output: bool = False, schemas: Path = content_vet.SCHEMAS
+) -> int:
+    """Check a live GitHub issue against its type schema, area label, and parent."""
+    try:
+        findings = _evaluate(source, schemas)
+    except _CheckError as exc:
+        return _emit("error", [exc.finding], json_output=json_output, schemas=schemas)
+    except (
+        OSError,
+        subprocess.SubprocessError,
+        ValueError,
+        RuntimeError,
+        TypeError,
+    ) as exc:
+        return _emit(
+            "error",
+            [CheckFinding("api-error", "api", "error", str(exc))],
+            json_output=json_output,
+            schemas=schemas,
+        )
+    outcome = "fail" if any(f.severity == "error" for f in findings) else "pass"
+    return _emit(outcome, findings, json_output=json_output, schemas=schemas)

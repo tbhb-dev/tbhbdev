@@ -169,12 +169,25 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":content_vet",
+        ":issue_check",
         ":issue_import",
         ":issue_status",
         "//factory/cli/src/tbhbdev/content:issue_client",
         "//factory/cli/src/tbhbdev/content:issue_relations",
         "//factory/cli/src/tbhbdev/content:issues",
         "//factory/cli/src/tbhbdev/pull_request:close",
+    ],
+)
+
+cli_py_library(
+    name = "issue_check",
+    srcs = ["issue_check.py"],
+    imports = [".."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":content_vet",
+        "//factory/cli/src/tbhbdev/content:issue_client",
+        "//factory/cli/src/tbhbdev/content:issues",
         "//factory/cli/src/tbhbdev/pull_request:frontmatter",
     ],
 )
