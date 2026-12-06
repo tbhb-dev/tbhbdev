@@ -277,6 +277,14 @@ def test_review_records_launch_before_starting_harness(
     assert launch_file.exists() is not preflight_only
 
 
+def test_review_without_git_store_is_invalid(tmp_path: Path) -> None:
+    run = make_run(tmp_path, profile=Profile.REVIEW.value, commit="a" * 40)
+    prepared = preparation(run)
+    run.files.write("prompt", "review")
+    with ExitStack() as stack, pytest.raises(Invalid, match="no git identity store"):
+        host_harness.run_harness(run, prepared, stack, preflight_only=False)
+
+
 def test_harness_measures_setup_and_model_seconds(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
