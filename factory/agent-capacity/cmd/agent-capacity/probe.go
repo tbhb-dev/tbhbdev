@@ -345,8 +345,10 @@ func (r Runtime) probeClaude(
 		return nil, err
 	}
 
-	// Path and account are already validated before probeClaude runs.
-	registry, _ := claude.RegisterTranscripts(path, account) //nolint:errcheck // Validated by parseProbe.
+	registry, err := claude.RegisterTranscripts(path, account)
+	if err != nil {
+		return nil, fmt.Errorf("register transcripts: %w", err)
+	}
 
 	readings, _ := registry.Read(ctx, now)
 

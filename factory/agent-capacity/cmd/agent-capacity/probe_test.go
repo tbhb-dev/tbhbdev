@@ -730,4 +730,8 @@ func TestProbeClaudeWriteFailure(t *testing.T) {
 	missing := filepath.Join(t.TempDir(), "missing", "events.jsonl")
 	_, err := runtime.probeClaude(t.Context(), missing, "work", time.Now())
 	require.ErrorIs(t, err, fs.ErrNotExist)
+
+	valid := filepath.Join(t.TempDir(), "events.jsonl")
+	_, err = runtime.probeClaude(t.Context(), valid, "bad/alias", time.Now())
+	require.ErrorIs(t, err, capacity.ErrInvalidReading)
 }
