@@ -161,9 +161,9 @@ url = "https://github.com/cocogitto/cocogitto/releases/download/7.0.0/cocogitto-
 url_api = "https://api.github.com/repos/cocogitto/cocogitto/releases/assets/366659431"
 
 [[tools.cspell]]
-version = "10.5.2"
+version = "10.6.0"
 backend = "npm:cspell"
-specifiers = ["10.5.2"]
+specifiers = ["10.6.0"]
 
 [[tools.cue]]
 version = "0.18.0"
