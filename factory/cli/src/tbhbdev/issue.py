@@ -44,9 +44,9 @@ def _uuid(value: str) -> UUID | None:
     return parsed if parsed.version in (4, 7) else None
 
 
-def _index[T](claims: Iterable[tuple[T, int]]) -> dict[T, set[int]]:
+def _index[T](claims: Iterable[tuple[int, T]]) -> dict[T, set[int]]:
     rows: defaultdict[T, set[int]] = defaultdict(set)
-    for key, row in claims:
+    for row, key in claims:
         rows[key].add(row)
     return rows
 
@@ -55,34 +55,60 @@ def _sources(rows: set[int], names: list[str]) -> str:
     return ", ".join(sorted(names[row] for row in rows))
 
 
+def report_aliases(
+    entries: list[dict[str, object]],
+    names: list[str],
+    parsed: list[UUID | None],
+    ids: dict[UUID, set[int]],
+    id_map: dict[str, object],
+) -> tuple[list[str], list[str]]:
+    """Resolve historical and declared aliases against the same records."""
+    aliases = _index(
+        (row, _text(alias, "alias name"))
+        for row, entry in enumerate(entries)
+        for alias in _array(entry.get("aliases", []), "record aliases")
+    )
+    sources = _index(enumerate(names))
+    unmatched_ids = {}
+    for alias, value in id_map.items():
+        raw_id = _text(value, "mapped ID").strip()
+        id_ = _uuid(raw_id)
+        rows = ids.get(id_, set()) if id_ is not None else set()
+        if not rows:
+            unmatched_ids[alias] = raw_id
+        # A consistent mapping for a current name does not introduce an alias.
+        if alias in aliases or not rows.intersection(sources.get(alias, ())):
+            aliases.setdefault(alias, set()).update(rows)
+    report = []
+    findings = []
+    for alias, claimed_rows in sorted(aliases.items()):
+        rows = claimed_rows.union(sources.get(alias, ()))
+        match list(rows):
+            case []:
+                findings.append(f"Unresolved alias {alias}: {unmatched_ids[alias]}")
+            case [row] if alias in unmatched_ids:
+                findings.append(
+                    f"Unresolved alias {alias}: {unmatched_ids[alias]}, {names[row]}"
+                )
+            case [row] if parsed[row] is None:
+                findings.append(f"Unresolved alias {alias}: {names[row]}")
+            case [row]:
+                report.append(f"Alias {alias}: {names[row]} ({parsed[row]})")
+            case _:
+                findings.append(f"Ambiguous alias {alias}: {_sources(rows, names)}")
+    return report, findings
+
+
 def check_ids(entries: list[dict[str, object]], id_map: dict[str, object]) -> int:
     """Report identities and aliases in one inventory of all record sources."""
     names = [_text(entry.get("name"), "record name") for entry in entries]
     values = [
-        "" if value is None else _text(value, "record ID").strip()
-        for value in (entry.get("id") for entry in entries)
+        "" if (value := entry.get("id")) is None else _text(value, "record ID").strip()
+        for entry in entries
     ]
-    parsed = [_uuid(value) for value in values]
-    ids = _index((id_, row) for row, id_ in enumerate(parsed) if id_ is not None)
-    sources = _index((name, row) for row, name in enumerate(names))
-    aliases = _index(
-        (_text(alias, "alias name"), row)
-        for row, entry in enumerate(entries)
-        for alias in _array(entry.get("aliases", []), "record aliases")
-    )
-    mapped_ids = {
-        alias: _text(value, "mapped ID").strip() for alias, value in id_map.items()
-    }
-    mapped_rows = {
-        alias: ids.get(id_, set()) if id_ is not None else set()
-        for alias, id_ in ((alias, _uuid(value)) for alias, value in mapped_ids.items())
-    }
-    for alias, rows in mapped_rows.items():
-        # The persisted map also contains current names. A consistent entry
-        # for a current name does not introduce a second name for that record.
-        if alias in aliases or not rows.intersection(sources.get(alias, ())):
-            aliases.setdefault(alias, set()).update(rows)
-
+    parsed = list(map(_uuid, values))
+    ids = _index((row, id_) for row, id_ in enumerate(parsed) if id_ is not None)
+    alias_report, alias_findings = report_aliases(entries, names, parsed, ids, id_map)
     report = []
     findings = [
         f"Invalid ID {value}: {name}" if value else f"Blank ID: {name}"
@@ -94,24 +120,9 @@ def check_ids(entries: list[dict[str, object]], id_map: dict[str, object]) -> in
         report.append(f"UUID v{id_.version} {id_}: {owners}")
         if len(rows) > 1:
             findings.append(f"Duplicate ID {id_}: {owners}")
-    for alias, rows in sorted(aliases.items()):
-        candidates = rows.union(sources.get(alias, ()))
-        if len(candidates) > 1:
-            findings.append(f"Ambiguous alias {alias}: {_sources(candidates, names)}")
-        elif alias in mapped_rows and not mapped_rows[alias]:
-            details = [mapped_ids[alias], *(names[row] for row in candidates)]
-            findings.append(f"Unresolved alias {alias}: {', '.join(details)}")
-        else:
-            (row,) = candidates
-            if id_ := parsed[row]:
-                report.append(f"Alias {alias}: {names[row]} ({id_})")
-            else:
-                findings.append(f"Unresolved alias {alias}: {names[row]}")
-
-    for line in report:
-        print(line)
-    for finding in findings:
-        print(finding, file=sys.stderr)
+    findings.extend(alias_findings)
+    sys.stdout.writelines(f"{line}\n" for line in report + alias_report)
+    sys.stderr.writelines(f"{line}\n" for line in findings)
     return int(bool(findings))
 
 
