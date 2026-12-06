@@ -56,6 +56,7 @@ from unit.pull_request.pr_test_support import (
 )
 
 from tbhbdev.identity.commit.policy import AGENT_EMAIL
+from tbhbdev.identity.trailers import replace_trailer_fields
 
 agent = pr_test_support.agent
 draft_world = pr_test_support.draft_world
@@ -242,6 +243,11 @@ def test_create_stops_on_problems(
     assert ":1: the first line" in capsys.readouterr().out
 
 
+def built(value: str) -> str:
+    """The value as the body shows it for a build session."""
+    return replace_trailer_fields(value, {"part": "build"})
+
+
 def test_dry_run_prints_argv_and_body(
     world: World, capsys: pytest.CaptureFixture[str], agent: dict[str, str]
 ) -> None:
@@ -251,7 +257,7 @@ def test_dry_run_prints_argv_and_body(
     assert out == (
         "gh pr create --title 'fix: x' --body-file - --base main --label bug\n\n"
         "## Why\n\nw\n\n## Behavior change\n\nb\n\n## Verification\n\nv\n\n"
-        f"{OPENER}\nAssisted-by: {POSTING}\n"
+        f"{OPENER}\nAssisted-by: {built(POSTING)}\n"
     )
     assert not ledgers(world).exists()
 
@@ -280,7 +286,7 @@ def test_edit_without_labels_and_with_agent(
     assert run_main("edit", str(DRAFT), "--pr", "7", env=agent) == 0
     _, _, call = world.calls("gh")
     assert call["argv"] == ["pr", "edit", "7", "--title", "fix: x", "--body-file", "-"]
-    assert str(call["stdin"]).endswith(f"v\n\nAssisted-by: {POSTING}\n")
+    assert str(call["stdin"]).endswith(f"v\n\nAssisted-by: {built(POSTING)}\n")
 
 
 def test_edit_requires_a_draft(world: World) -> None:
@@ -467,7 +473,8 @@ def test_pr_keeps_earliest_start(verb: str, monkeypatch: pytest.MonkeyPatch) -> 
     args = ["create"] if verb == "create" else ["edit", str(DRAFT), "--pr", "40"]
     assert pr_command.main(args, env={}) == 0
     posted.assert_called_once_with(
-        verb, f"Example.\n\nGenerated-by: {early}\nAssisted-by: {other}\n"
+        verb,
+        f"Example.\n\nGenerated-by: {built(early)}\nAssisted-by: {built(other)}\n",
     )
 
 

@@ -86,7 +86,8 @@ def test_format_order_and_omission() -> None:
     )
     assert sorted(trailers.ATTR_ORDER) == trailers.ATTR_ORDER
     assert {"class", "command", "launch", "version"} <= set(trailers.ATTR_ORDER)
-    assert len(trailers.ATTR_ORDER) == 13
+    assert len(trailers.ATTR_ORDER) == 14
+    assert "part" in trailers.ATTR_ORDER
 
 
 GEN_ROOT = ("Generated-by", f"LLM harness=claude-code;session={ROOT}")
