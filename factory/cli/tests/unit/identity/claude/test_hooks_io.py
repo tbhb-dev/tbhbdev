@@ -145,7 +145,8 @@ def test_main_agent_events_record_the_session_and_commands(
 ) -> None:
     claude_hooks.handle_claude(claude_data(repo), CLAUDE_HOOK_ENV)
     assert no_start(sessions.load_record(SESSION_HASH)) == {
-        "harness": "claude-code",
+        "harness": "claude-code:2.1.316",
+        "root": SESSION_HASH,
         "version": "2.1.316",
         "model": "claude-opus-5-5",
         "effort": "high",

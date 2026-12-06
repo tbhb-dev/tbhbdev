@@ -343,16 +343,25 @@ def test_every_harness_config_runs_the_guard(
     assert handler["command"] == "tbhbdev guard-gh-pr # tbhbdev alpha install"
 
 
-def test_run_hooks_guard_git_hooks_for_codex_and_claude() -> None:
+def test_private_run_hooks_record_sessions_and_guard_git_hooks() -> None:
     def one(text: str, timeout: int) -> Json:
         return {"type": "command", "command": hooks.command(text), "timeout": timeout}
 
     codex = hooks.run_hooks("codex")
     assert codex["Stop"] == hooks.stop_hooks("codex")["Stop"]
+    assert codex["SessionStart"] == [{"hooks": [one("identity record codex", 600)]}]
     assert codex["PreToolUse"] == [
         {"matcher": "^Bash$", "hooks": [one("guard-gh-poll", 600)]}
     ]
     claude = hooks.run_hooks("claude")
+    assert claude["Stop"] == hooks.stop_hooks("claude")["Stop"]
+    assert claude["SessionStart"] == [
+        {
+            "hooks": [
+                {"type": "command", "command": hooks.command("identity record claude")}
+            ]
+        }
+    ]
     assert claude["PreToolUse"] == [
         {
             "matcher": "Bash",

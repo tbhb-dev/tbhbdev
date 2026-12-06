@@ -56,7 +56,7 @@ def record_sessions(directory: Path, launch_name: str, flaw: str | None) -> None
         root = identity_records.sha256_64(f"session-{slug}")
         record = {
             "harness": slug if flaw == "no-version" else f"{slug}:{number}",
-            "root": root,
+            "root": identity_records.sha256_64("parent") if flaw == "child" else root,
             "launch": identity_records.sha256_64(
                 "other" if flaw == "other-launch" else launch_name
             ),
@@ -827,7 +827,7 @@ def test_review_trailer_names_session_and_versioned_harness(tmp_path: Path) -> N
     assert f";session={session};" in trailer
 
 
-@pytest.mark.parametrize("flaw", ["no-record", "no-version", "other-launch"])
+@pytest.mark.parametrize("flaw", ["no-record", "no-version", "other-launch", "child"])
 def test_review_without_session_or_version_refuses_to_post(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, flaw: str
 ) -> None:

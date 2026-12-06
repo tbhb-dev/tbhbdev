@@ -59,7 +59,7 @@ def stop_hooks(harness: str, *, program: str = "tbhbdev") -> dict[str, list[Json
 
 
 def run_hooks(harness: str, *, program: str = "tbhbdev") -> dict[str, list[Json]]:
-    """A run's private hooks: the Stop event and the git hook guard.
+    """A run's private session, Stop and git hook guard registrations.
 
     The user's own configuration is not loaded in a run, so the guard that
     refuses ``core.hooksPath`` overrides and hook file edits comes from here.
@@ -70,7 +70,13 @@ def run_hooks(harness: str, *, program: str = "tbhbdev") -> dict[str, list[Json]
         )
     else:
         guard = group("Bash", handler("guard-gh-poll", program=program))
-    return {**stop_hooks(harness, program=program), "PreToolUse": [guard]}
+    timeout = CODEX_TIMEOUT if harness == "codex" else None
+    record = handler(f"identity record {harness}", timeout, program=program)
+    return {
+        **stop_hooks(harness, program=program),
+        "SessionStart": [group(None, record)],
+        "PreToolUse": [guard],
+    }
 
 
 def claude_hooks() -> dict[str, list[Json]]:
