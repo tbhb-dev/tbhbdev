@@ -578,9 +578,7 @@ func TestProbeIntervalKeepsRunningAfterFailure(t *testing.T) {
 
 			var logs bytes.Buffer
 
-			logger := slog.New(slog.NewJSONHandler(&logs, nil))
-
-			assert.Equal(t, 0, runtime.probe(ctx, args, logger))
+			assert.Equal(t, 0, runtime.probe(ctx, args, slog.New(slog.NewJSONHandler(&logs, nil))))
 			assert.GreaterOrEqual(t, calls, 2)
 			assert.Contains(t, logs.String(), `"msg":"probe failed"`)
 			assert.Contains(t, logs.String(), `"account":"work"`)
@@ -659,9 +657,9 @@ func TestProbeResetTimeStartsAtOnce(t *testing.T) {
 		return []byte(claudeEvent + "\n"), nil
 	}
 
-	path := filepath.Join(t.TempDir(), "events.jsonl")
 	registered, cancelFn, done := startProbeLoopTest(
-		t, startTime, &now, runtime, []string{claudeProbeVendor, workFlag, eventsFileFlag + path, "--interval=15m"},
+		t, startTime, &now, runtime,
+		[]string{claudeProbeVendor, workFlag, eventsFileFlag + filepath.Join(t.TempDir(), "events.jsonl"), "--interval=15m"},
 	)
 	cancel = cancelFn
 
@@ -686,7 +684,6 @@ func TestProbeResetDeadlineCrossedOnTimeout(t *testing.T) {
 	require.NoError(t, err)
 
 	resetAt := time.Date(2026, 11, 15, 7, 19, 38, 0, time.UTC)
-	interval := 5 * time.Minute
 	calls := 0
 
 	var now atomic.Int64
@@ -711,12 +708,11 @@ func TestProbeResetDeadlineCrossedOnTimeout(t *testing.T) {
 	)
 
 	intervalReq := <-registered
-	resetReq := <-registered
 
-	assert.Equal(t, interval, intervalReq.d)
-	assert.Equal(t, 10*time.Minute, resetReq.d)
+	assert.Equal(t, 5*time.Minute, intervalReq.d)
+	assert.Equal(t, 10*time.Minute, (<-registered).d)
 
-	fireAt := resetAt.Add(-interval)
+	fireAt := resetAt.Add(-5 * time.Minute)
 	now.Store(fireAt.UnixNano())
 
 	intervalReq.ch <- fireAt
@@ -724,7 +720,7 @@ func TestProbeResetDeadlineCrossedOnTimeout(t *testing.T) {
 	nextReq := <-registered
 
 	assert.Equal(t, 3, calls)
-	assert.Equal(t, interval, nextReq.d)
+	assert.Equal(t, 5*time.Minute, nextReq.d)
 	assert.Empty(t, registered)
 
 	cancel()
