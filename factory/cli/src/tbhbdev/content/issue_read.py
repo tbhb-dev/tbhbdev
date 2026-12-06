@@ -125,13 +125,12 @@ class _GitHubReader:
         seen = {""}
         while True:
             response = self.fetch(query, variables | {"cursor": cursor})
-            match _at(response, "data", root, "page"):
-                case {"nodes": list(batch), "pageInfo": dict(info)} as page:
-                    pass
-                case _:
-                    reason = "missing page" if cursor else "restricted or unavailable"
-                    self.problems.append(f"{context}: {reason}")
-                    return nodes
+            page = _at(response, "data", root, "page")
+            batch, info = _at(page, "nodes"), _at(page, "pageInfo")
+            if not isinstance(batch, list) or not isinstance(info, dict):
+                reason = "missing page" if cursor else "restricted or unavailable"
+                self.problems.append(f"{context}: {reason}")
+                return nodes
             visible = [
                 node for node in cast("list[object]", batch) if isinstance(node, dict)
             ]
