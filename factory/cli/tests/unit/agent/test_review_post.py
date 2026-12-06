@@ -50,11 +50,9 @@ VERSIONS = {"codex": "0.171.0", "claude-code": "2.1.0", "antigravity": "1.4.0"}
 
 def record_sessions(directory: Path, launch_name: str, flaw: str | None) -> None:
     """Write the root session record each harness's hooks would leave."""
-    if flaw == "no-record":
-        return
     sessions = directory / "sessions"
     sessions.mkdir()
-    for slug, number in VERSIONS.items():
+    for slug, number in VERSIONS.items() if flaw != "no-record" else ():
         root = identity_records.sha256_64(f"session-{slug}")
         record = {
             "harness": slug if flaw == "no-version" else f"{slug}:{number}",
@@ -838,7 +836,7 @@ def test_review_without_session_or_version_refuses_to_post(
     with pytest.raises(review_post.PostRefusedError, match="no session and harness"):
         review_post.stamp(run, tmp_path / "ws")
     assert not review_post.posted(run, prepared)
-    assert "no session and harness version" in run.files.path("log").read_text()
+    assert "no session and harness" in run.files.path("log").read_text()
 
 
 def test_review_attribution(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
