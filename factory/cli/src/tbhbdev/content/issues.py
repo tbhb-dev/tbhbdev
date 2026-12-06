@@ -8,7 +8,7 @@ import secrets
 import subprocess  # nosec B404
 from contextlib import ExitStack, contextmanager
 from contextvars import ContextVar
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, cast
@@ -19,7 +19,7 @@ from tbhbdev.guard import secret_scan
 from tbhbdev.pull_request.tools import find_tool, root
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Generator, Mapping, Sequence
+    from collections.abc import Generator, Mapping, Sequence
 
 _PLANNING_ISSUE_TYPES = frozenset({"Initiative", "Epic", "Feature"})
 _LEAF_ISSUE_TYPES = frozenset({"Task", "Defect", "Chore", "Spike", "Research"})
@@ -55,10 +55,10 @@ class IssueReceipt:
     request_digest: str
     opaque_marker: str
     revisions: dict[str, int]
-    completed_steps: tuple[str, ...]
-    pending_steps: tuple[str, ...]
-    status: str
-    data: dict[str, str]
+    completed_steps: tuple[str, ...] = ()
+    pending_steps: tuple[str, ...] = ()
+    status: str = "pending"
+    data: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -194,13 +194,13 @@ class IssueJournal:
         self._save(self._key("req", rec.request_id), raw)
 
     def reserve(
-        self,
-        spec: _ActiveRequest,
-        digest: str,
-        issue_ids: Sequence[str],
-        steps: Sequence[str],
+        self, digest: str, issue_ids: Sequence[str], steps: Sequence[str]
     ) -> IssueReceipt:
         """Reserve a request before sending it, or return a matching receipt."""
+        spec = _CURRENT_REQUEST.get()
+        if spec is None:
+            message = "no active journal request"
+            raise JournalConflict(message)
         existing = self.receipt(spec.request_id)
         if existing is not None:
             if existing.request_digest != digest:
@@ -232,17 +232,12 @@ class IssueJournal:
             digest,
             mark,
             revisions,
-            (),
-            tuple(steps),
-            "pending",
-            {},
+            pending_steps=tuple(steps),
         )
         self._save_receipt(rec)
         for iid in issue_ids:
             st = self._load(self._key("issue", iid)) or {"revision": 0}
-            st.update(
-                {"active_request_id": spec.request_id, "pending_steps": list(steps)}
-            )
+            st["active_request_id"], st["pending_steps"] = spec.request_id, list(steps)
             self._save(self._key("issue", iid), st)
         return rec
 
@@ -365,23 +360,6 @@ def _audit(
         stream.write(json.dumps(entry) + "\n")
 
 
-def _run_journaled(
-    active: _ActiveRequest | None,
-    issue_ids: Sequence[str],
-    spec: tuple[str, Json, Sequence[str]],
-    fn: Callable[[IssueReceipt | None], None],
-) -> None:
-    if active is None:
-        fn(None)
-        return
-    operation, digest_input, steps = spec
-    digest = _digest(operation, digest_input)
-    with active.journal.lock_ids([f"request:{active.request_id}", *issue_ids]):
-        receipt = active.journal.reserve(active, digest, issue_ids, steps)
-        if receipt.status != "completed":
-            fn(receipt)
-
-
 def create_issue(  # noqa: PLR0913 -- Public plugin interface.
     repo: str,
     title: str,
@@ -421,6 +399,14 @@ def create_issue(  # noqa: PLR0913 -- Public plugin interface.
         return payload
 
     active = _CURRENT_REQUEST.get()
+    if active is None:
+        res = api.rest("POST", f"/repos/{repo}/issues", payload)
+        ref = IssueRef(owner, name, cast("int", res["number"]))
+        _audit(ref, "create_issue", "pass", caller=caller)
+        if project is not None:
+            _run_project_steps(ref, project, fields, (api, caller, None, None))
+        return ref
+
     proj_steps = ["add_to_project", *(f"set_project_field:{f}" for f in (fields or {}))]
     steps = ["create_issue", *(proj_steps if project is not None else [])]
     d_in: Json = {
@@ -428,29 +414,22 @@ def create_issue(  # noqa: PLR0913 -- Public plugin interface.
         "payload": payload,
         "project": project,
         "fields": dict(fields or {}),
-        "origin": active.origin if active else None,
+        "origin": active.origin,
     }
-    out: list[IssueRef] = []
-
-    def _exec(rec: IssueReceipt | None) -> None:
-        if rec and "create_issue" in rec.completed_steps and rec.issue_id:
+    with active.journal.lock_ids([f"request:{active.request_id}"]):
+        rec = active.journal.reserve(_digest("create_issue", d_in), (), steps)
+        if rec.status == "completed" and rec.issue_id is not None:
+            return _parse_issue_id(rec.issue_id)
+        if "create_issue" in rec.completed_steps and rec.issue_id:
             ref = _parse_issue_id(rec.issue_id)
         else:
             res = api.rest("POST", f"/repos/{repo}/issues", payload)
             ref = IssueRef(owner, name, cast("int", res["number"]))
             _audit(ref, "create_issue", "pass", caller=caller)
-            if active and rec:
-                rec = active.journal.advance(rec, "create_issue", issue_id=ref.issue_id)
-        out.append(ref)
+            rec = active.journal.advance(rec, "create_issue", issue_id=ref.issue_id)
         if project is not None:
-            j = active.journal if active else None
-            _run_project_steps(ref, project, fields, (api, caller, j, rec))
-
-    _run_journaled(active, (), ("create_issue", d_in, steps), _exec)
-    if out:
-        return out[0]
-    done = active.journal.receipt(active.request_id) if active else None
-    return _parse_issue_id(cast("str", done.issue_id)) if done else out[0]
+            _run_project_steps(ref, project, fields, (api, caller, active.journal, rec))
+        return ref
 
 
 def add_comment(
@@ -466,20 +445,8 @@ def add_comment(
     payload: Json = {"body": text}
     if dry_run:
         return payload
-
-    def _exec(receipt: IssueReceipt | None) -> None:
-        api.rest("POST", f"{ref.path}/comments", payload)
-        _audit(ref, "add_comment", "pass", caller=caller)
-        if receipt is not None and (active := _CURRENT_REQUEST.get()) is not None:
-            active.journal.advance(receipt, "add_comment", issue_ids=(ref.issue_id,))
-
-    d: Json = {"issue": ref.issue_id, "body": text}
-    _run_journaled(
-        _CURRENT_REQUEST.get(),
-        (ref.issue_id,),
-        ("add_comment", d, ("add_comment",)),
-        _exec,
-    )
+    api.rest("POST", f"{ref.path}/comments", payload)
+    _audit(ref, "add_comment", "pass", caller=caller)
     return None
 
 
@@ -702,13 +669,13 @@ def _run_project_steps(
                 issue_ids=(ref.issue_id,),
                 data={"project_item_id": item_id},
             )
-    for field, value in (fields or {}).items():
-        step = f"set_project_field:{field}"
+    for field_id, value in (fields or {}).items():
+        step = f"set_project_field:{field_id}"
         if receipt is not None and step in receipt.completed_steps:
             continue
         api.graphql(
             SET_FIELD,
-            {"project": project, "item": item_id, "field": field, "value": value},
+            {"project": project, "item": item_id, "field": field_id, "value": value},
         )
         _audit(ref, "set_project_field", caller=caller)
         if journal is not None and receipt is not None:

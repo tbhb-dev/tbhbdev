@@ -790,10 +790,12 @@ def test_journal_origin_and_resume(tmp_path: Path) -> None:
     j, c = cw.IssueJournal(cache_dir=cache), RecordingClient()
     with j.request("req-1", expected_revision=0, origin="vault:f1"):
         ref = cw.create_issue("example/demo", "T", "B", issue_type="Task", client=c)
-    assert ref == REF
-    assert not j.root.is_relative_to(cache)
-    assert (j.root.stat().st_mode & 0o777) == 0o700
-    assert "origin" not in (c.calls[0][2] or {})
+    assert (
+        ref,
+        j.root.is_relative_to(cache),
+        j.root.stat().st_mode & 0o777,
+        "origin" in (c.calls[0][2] or {}),
+    ) == (REF, False, 0o700, False)
     shutil.rmtree(cache)
     re = cw.IssueJournal(cache_dir=cache)
     assert re.origin_of(REF) == "vault:f1"
@@ -836,7 +838,7 @@ def test_journal_origin_and_resume(tmp_path: Path) -> None:
         re.request("rc", expected_revision=0),
         pytest.raises(cw.JournalConflict, match="pending steps"),
     ):
-        cw.add_comment(REF, "X", client=fail)
+        re.reserve("d", (REF.issue_id,), ("s",))
 
     resumed = RecordingClient()
     with re.request("rm", expected_revision=0, origin="v:o2"):
@@ -862,19 +864,18 @@ def test_journal_conflicts_and_lock_order(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     j, c = cw.IssueJournal(root=tmp_path / "journal"), RecordingClient()
-    with j.request("r1", expected_revision=0):
-        cw.add_comment(REF, "First", client=c)
+    with j.request("r1", expected_revision=0, origin="v:1"):
+        cw.create_issue("example/demo", "T1", "B", issue_type="Task", client=c)
     with (
-        j.request("r1", expected_revision=0),
+        j.request("r1", expected_revision=0, origin="v:1"),
         pytest.raises(cw.JournalConflict, match="different input"),
     ):
-        cw.add_comment(REF, "Second", client=c)
+        cw.create_issue("example/demo", "T2", "B", issue_type="Task", client=c)
     with (
         j.request("r2", expected_revision=0),
         pytest.raises(cw.JournalConflict, match="revision conflict"),
     ):
-        cw.add_comment(REF, "Stale", client=c)
-
+        j.reserve("d", (REF.issue_id,), ("s",))
     locked: list[str] = []
     orig = cw.fcntl.flock
 
@@ -884,7 +885,7 @@ def test_journal_conflicts_and_lock_order(
         orig(fd, op)
 
     monkeypatch.setattr(cw.fcntl, "flock", rec_lock)
-    with j.lock_ids(["example/other#9", "example/demo#7"]):
+    with j.lock_ids(["b", "a"]):
         pass
     assert locked == sorted(locked)
     assert len(locked) == 2
