@@ -9,6 +9,8 @@ from tbhbdev import cli, issue_import
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from tbhbdev.issue import ResolverRow
+
 
 def test_check(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     source = tmp_path / "issues.md"
@@ -383,7 +385,7 @@ def test_resolver_indexes_manifest_and_resolves_notes(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    manifest = {
+    manifest: dict[str, object] = {
         "entries": [
             {"name": "notes/alpha.md", "id": "1", "address": "tbhb-dev/demo#1"},
             {"name": "notes/beta.md", "id": "2", "address": "tbhb-dev/demo#2"},
@@ -392,7 +394,11 @@ def test_resolver_indexes_manifest_and_resolves_notes(
         ],
         "id_map": {"../notes/alpha.md#top": "1", "[[notes/gamma|G]]": "4"},
     }
-    monkeypatch.setattr(issue_import, "read_manifest", lambda _path: manifest)
+
+    def read_manifest(_path: Path) -> dict[str, object]:
+        return manifest
+
+    monkeypatch.setattr(issue_import, "read_manifest", read_manifest)
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
     assert cli.main(["issue", "import", "m.json", "--rebuild-resolver"]) == 0
     assert "Indexed 4 issue sources." in capsys.readouterr().out
@@ -424,7 +430,13 @@ def test_resolver_ambiguous_and_unloadable_index(
     assert "cannot load issue resolver" in capsys.readouterr().err
     index = tmp_path / ".local" / "state" / "tbhbdev" / "issue-resolver" / "index.json"
     index.parent.mkdir(parents=True)
-    row = {"path": "a.md", "slug": "a", "id": "1", "address": "x#1", "aliases": []}
+    row: ResolverRow = {
+        "path": "a.md",
+        "slug": "a",
+        "id": "1",
+        "address": "x#1",
+        "aliases": [],
+    }
     index.write_text(json.dumps([row, {**row, "id": "2"}]), encoding="utf-8")
     assert cli.main(["issue", "view", "a"]) == 1
     assert "ambiguous alias" in capsys.readouterr().err
