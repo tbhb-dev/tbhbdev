@@ -172,6 +172,7 @@ cli_py_library(
         ":issue_check",
         ":issue_ids",
         ":issue_import",
+        ":issue_pins",
         ":issue_status",
         "//factory/cli/src/tbhbdev/content:issue_client",
         "//factory/cli/src/tbhbdev/content:issue_read",
@@ -437,4 +438,16 @@ cli_py_library(
     srcs = ["issue_status.py"],
     imports = [".."],
     visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
+    name = "issue_pins",
+    srcs = ["issue_pins.py"],
+    imports = [".."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":content_model",
+        "//factory/cli/src/tbhbdev/content:issue_read",
+        "//factory/cli/src/tbhbdev/pull_request:close",
+    ],
 )
