@@ -24,22 +24,11 @@ cli_py_test(
     imports = ["../.."],
     tags = ["imported"],
     deps = [
-        "//factory/cli/src/tbhbdev/content:issues",
-        "//factory/cli/src/tbhbdev/pull_request:close",
-        "//factory/cli/src/tbhbdev/pull_request:repository",
-        "//factory/cli/tests:conftest",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_org_fields",
-    srcs = ["test_org_fields.py"],
-    imports = ["../.."],
-    deps = [
         "//factory/cli/src/tbhbdev:content_model",
         "//factory/cli/src/tbhbdev/content:issues",
         "//factory/cli/src/tbhbdev/content:org_fields",
+        "//factory/cli/src/tbhbdev/pull_request:close",
+        "//factory/cli/src/tbhbdev/pull_request:repository",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
