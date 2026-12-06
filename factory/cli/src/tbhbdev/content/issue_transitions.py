@@ -62,8 +62,10 @@ def _graphql_nodes(response: Json, *path: str) -> list[Json]:
 
 
 def _read_field_values(api: Client, ref: IssueRef) -> dict[str, str]:
-    vars_ = {"owner": ref.owner, "repo": ref.repo, "number": ref.number}
-    resp = api.graphql(_ISSUE_FIELD_VALUES_QUERY, vars_)
+    resp = api.graphql(
+        _ISSUE_FIELD_VALUES_QUERY,
+        {"owner": ref.owner, "repo": ref.repo, "number": ref.number},
+    )
     nodes = _graphql_nodes(resp, "repository", "issue", "issueFieldValues", "nodes")
     return {
         name: selected
@@ -182,11 +184,11 @@ def _transition(
         "reason": reason,
         "actor": opts.actor,
     }
-    res: Json = (
-        {"issue": ref.issue_id, "state": "open", "work_status": status}
-        if reopen
-        else {"issue": ref.issue_id, "work_status": status}
-    )
+    res: Json = {
+        "issue": ref.issue_id,
+        "work_status": status,
+        **({"state": "open"} if reopen else {}),
+    }
     if opts.dry_run:
         validate(steps)
         return {"dry_run": True, **res}

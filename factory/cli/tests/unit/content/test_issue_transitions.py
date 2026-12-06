@@ -1,5 +1,6 @@
 from dataclasses import dataclass, field
 from typing import cast
+from unittest.mock import Mock
 lazy from pathlib import Path
 
 import pytest
@@ -48,8 +49,8 @@ def _env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
     monkeypatch.setenv("TBHBDEV_ISSUE_JOURNAL_DIR", str(tmp_path / "j"))
     monkeypatch.setattr(cw, "root", lambda: tmp_path)
-    monkeypatch.setattr(cw, "find_tool", lambda _n, **_kw: "gitleaks")
-    monkeypatch.setattr(cw.secret_scan, "scan", lambda *_a, **_kw: None)
+    monkeypatch.setattr(cw, "find_tool", Mock(return_value="gitleaks"))
+    monkeypatch.setattr(cw.secret_scan, "scan", Mock(return_value=None))
 
 
 def _retry(
