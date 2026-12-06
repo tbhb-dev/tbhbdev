@@ -2,7 +2,7 @@
 
 from contextlib import nullcontext
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, NoReturn, Protocol, cast
+from typing import TYPE_CHECKING, Protocol, cast
 from uuid import uuid4
 
 from tbhbdev.content import issue_journal, issue_work_notes
@@ -50,16 +50,6 @@ class TransitionContext:
     dry_run: bool = False
 
 
-def _refuse(msg: str) -> NoReturn:
-    raise Refused(msg)
-
-
-def _issue_type_name(issue: Json) -> str | None:
-    issue_type = issue.get("type")
-    name = issue_type.get("name") if isinstance(issue_type, dict) else None
-    return name if isinstance(name, str) else None
-
-
 def _graphql_nodes(response: Json, *path: str) -> list[Json]:
     node: object = response.get("data")
     for key in path:
@@ -67,22 +57,10 @@ def _graphql_nodes(response: Json, *path: str) -> list[Json]:
     return cast("list[Json]", node) if isinstance(node, list) else []
 
 
-def _find_work_status_field(api: Client, owner: str) -> Json | None:
-    nodes = _graphql_nodes(
-        api.graphql(_ORG_WORK_FIELDS_QUERY, {"owner": owner}),
-        "organization",
-        "issueFields",
-        "nodes",
-    )
-    return next((n for n in nodes if n.get("name") == "Work status"), None)
-
-
 def _read_issue_field_values(api: Client, ref: IssueRef) -> dict[str, str]:
+    vars_ = {"owner": ref.owner, "repo": ref.repo, "number": ref.number}
     nodes = _graphql_nodes(
-        api.graphql(
-            _ISSUE_FIELD_VALUES_QUERY,
-            {"owner": ref.owner, "repo": ref.repo, "number": ref.number},
-        ),
+        api.graphql(_ISSUE_FIELD_VALUES_QUERY, vars_),
         "repository",
         "issue",
         "issueFieldValues",
@@ -101,23 +79,33 @@ def _validate_work_status(
     api: Client, ref: IssueRef, issue: Json, status: str
 ) -> tuple[str, str]:
     if status not in OPEN_WORK_STATUSES:
-        _refuse(f"invalid Work status: {status!r}")
-    field = _find_work_status_field(api, ref.owner)
+        msg = f"invalid Work status: {status!r}"
+        raise Refused(msg)
+    nodes = _graphql_nodes(
+        api.graphql(_ORG_WORK_FIELDS_QUERY, {"owner": ref.owner}),
+        "organization",
+        "issueFields",
+        "nodes",
+    )
+    field = next((n for n in nodes if n.get("name") == "Work status"), None)
     if field is None:
-        _refuse(f"organization {ref.owner} has no Work status field")
+        msg = f"organization {ref.owner} has no Work status field"
+        raise Refused(msg)
     options = cast("list[Json]", field.get("options") or [])
     option = next((opt for opt in options if opt.get("name") == status), None)
     if option is None:
-        _refuse(f"Work status has no option {status!r}")
+        msg = f"Work status has no option {status!r}"
+        raise Refused(msg)
     if status in {"Todo", "In progress", "In review"}:
         values = _read_issue_field_values(api, ref)
         if values.get("Readiness") != "Ready":
-            _refuse(f"Readiness must be Ready to move to {status}")
-        if (
-            _issue_type_name(issue) == "Defect"
-            and values.get("Verification") != "Verified"
-        ):
-            _refuse(f"Verification must be Verified to move a Defect to {status}")
+            msg = f"Readiness must be Ready to move to {status}"
+            raise Refused(msg)
+        issue_type = issue.get("type")
+        type_name = issue_type.get("name") if isinstance(issue_type, dict) else None
+        if type_name == "Defect" and values.get("Verification") != "Verified":
+            msg = f"Verification must be Verified to move a Defect to {status}"
+            raise Refused(msg)
     return cast("str", field["id"]), cast("str", option["id"])
 
 
@@ -132,6 +120,11 @@ def _apply_work_status(
     _audit(ref, "set_work_status", "not-needed", caller=caller)
 
 
+def _check_note(api: Client, ref: IssueRef, text: str, check_text: _CheckText) -> None:
+    repo = f"{ref.owner}/{ref.repo}"
+    check_text(api, text, "issue comment", _visibility(api, repo), repo=repo)
+
+
 def _post_transition_note(
     target: tuple[Client, IssueRef, _CheckText],
     note_body: str,
@@ -142,8 +135,7 @@ def _post_transition_note(
     api, ref, check_text = target
     opaque_marker, existing_receipt = marker_state
     marked = f"{note_body}\n\n<!-- tbhbdev-note:{opaque_marker} -->"
-    repo = f"{ref.owner}/{ref.repo}"
-    check_text(api, marked, "issue comment", _visibility(api, repo), repo=repo)
+    _check_note(api, ref, marked, check_text)
     if (
         existing_receipt
         and (found := issue_work_notes.find_comment_by_marker(api, ref, marked))
@@ -229,10 +221,10 @@ def move_issue(
     def validate(pending: Sequence[str]) -> None:
         if "set_work_status" in pending:
             if issue.get("state") == "closed":
-                _refuse(f"cannot move closed issue {ref.issue_id}; reopen it first")
+                msg = f"cannot move closed issue {ref.issue_id}; reopen it first"
+                raise Refused(msg)
             _validate_work_status(api, ref, issue, status)
-        repo = f"{ref.owner}/{ref.repo}"
-        check_text(api, note, "issue comment", _visibility(api, repo), repo=repo)
+        _check_note(api, ref, note, check_text)
 
     def apply_step(_step: str) -> Mapping[str, str | int]:
         _apply_work_status(api, ref, issue, status, caller=opts.caller)
@@ -274,11 +266,11 @@ def reopen_issue(
 
     def validate(pending: Sequence[str]) -> None:
         if "reopen_issue" in pending and issue.get("state") == "open":
-            _refuse(f"issue {ref.issue_id} is already open")
+            msg = f"issue {ref.issue_id} is already open"
+            raise Refused(msg)
         if "set_work_status" in pending:
             _validate_work_status(api, ref, issue, status)
-        repo = f"{ref.owner}/{ref.repo}"
-        check_text(api, note, "issue comment", _visibility(api, repo), repo=repo)
+        _check_note(api, ref, note, check_text)
 
     def apply_step(step: str) -> Mapping[str, str | int]:
         if step == "reopen_issue":
