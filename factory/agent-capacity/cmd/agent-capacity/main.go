@@ -70,7 +70,21 @@ func run(args []string) int {
 }
 
 func exportsLogs(args []string) bool {
-	return len(args) > 0 && args[0] == "serve" || len(args) > 1 && args[0] == "session" && args[1] == "run"
+	if len(args) == 0 {
+		return false
+	}
+
+	if args[0] == "serve" || len(args) > 1 && args[0] == "session" && args[1] == "run" {
+		return true
+	}
+
+	if args[0] == "probe" {
+		opts, err := parseProbe(args[1:])
+
+		return err == nil && opts.interval > 0
+	}
+
+	return false
 }
 
 // exportLogs tees the logger into an OpenTelemetry log provider. If setup fails, it keeps the stderr logger.
