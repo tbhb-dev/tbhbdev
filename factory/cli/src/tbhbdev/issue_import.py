@@ -22,7 +22,14 @@ CRITERIA = {
     "Chore": (1, 3),
     "Spike": (1, 3),
 }
-TYPES = CRITERIA.keys() | {"Task", "Incident", "Problem", "Request", "Change"}
+TYPES = CRITERIA.keys() | {
+    "Task",
+    "Incident",
+    "Problem",
+    "Request",
+    "Change",
+    "Decision",
+}
 FIELDS = {
     "type",
     "labels",
@@ -35,6 +42,9 @@ FIELDS = {
     "parent",
     "blocked-by",
     "duplicate-of",
+    "status",
+    "ready",
+    "merged-pr",
 }
 ITEM_FIELDS = {"criteria", "verification"}
 RELATIONS = ("parent", "blocked-by", "duplicate-of")
@@ -76,6 +86,9 @@ class Block:
     parent: str
     blocked_by: tuple[str, ...]
     duplicate_of: str
+    status: str = ""
+    ready: bool = False
+    merged_pr: bool = False
 
     def targets(self, relation: str) -> tuple[str, ...]:
         return {
@@ -121,6 +134,18 @@ def _fields(lines: list[str]) -> dict[str, list[str]]:
     return fields
 
 
+def _parse_bool(field: str, fields: dict[str, list[str]]) -> bool:
+    if field not in fields:
+        return False
+    value = fields[field][0]
+    if value == "true":
+        return True
+    if value == "false":
+        return False
+    message = f"{field} must be true or false"
+    raise ValueError(message)
+
+
 def _block(id_: str, lines: list[str]) -> Block:
     fields = _fields(lines)
 
@@ -147,6 +172,9 @@ def _block(id_: str, lines: list[str]) -> Block:
         get("parent"),
         _comma_list(get("blocked-by")),
         get("duplicate-of"),
+        get("status"),
+        _parse_bool("ready", fields),
+        _parse_bool("merged-pr", fields),
     )
 
 

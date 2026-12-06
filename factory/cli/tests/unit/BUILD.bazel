@@ -205,6 +205,7 @@ cli_py_test(
     deps = [
         "//factory/cli/src/tbhbdev:cli",
         "//factory/cli/src/tbhbdev:issue_import",
+        "//factory/cli/src/tbhbdev:issue_status",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
