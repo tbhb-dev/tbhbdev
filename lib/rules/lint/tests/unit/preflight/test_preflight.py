@@ -545,6 +545,16 @@ def test_affected_tests_excludes_slow_external(
 CLI_TEST = "//factory/cli/tests/unit:test_command"
 
 
+def _record_tested(command: tuple[str | Path, ...], tested: list[str]) -> None:
+    """Append the targets of a `bazelisk test --target_pattern_file` command."""
+    last = str(command[-1])
+    if command[:2] == ("bazelisk", "test") and last.startswith(
+        "--target_pattern_file="
+    ):
+        pattern = Path(last.removeprefix("--target_pattern_file="))
+        tested.extend(pattern.read_text(encoding="utf-8").splitlines())
+
+
 @pytest.mark.parametrize("mode", ["coverage", "other-path", "fallback", "single"])
 def test_affected_tests_skip_cli_py_tests_when_coverage_runs(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: str
@@ -582,11 +592,7 @@ def test_affected_tests_skip_cli_py_tests_when_coverage_runs(
             )
         if command[:2] == ("bazelisk", "query"):
             return f"{CLI_TEST}\n".encode()
-        if command[:2] == ("bazelisk", "test") and str(command[-1]).startswith(
-            "--target_pattern_file="
-        ):
-            pattern = str(command[-1]).removeprefix("--target_pattern_file=")
-            tested.extend(Path(pattern).read_text(encoding="utf-8").splitlines())
+        _record_tested(command, tested)
         return b""
 
     _configure_single_check(tmp_path, monkeypatch, "affected-tests")
@@ -1236,7 +1242,7 @@ def test_agent_affected_tests_runs_type_checks_and_fails_on_type_error(
     async def fake_run(*command: object, **_kwargs: object) -> bytes:
         commands.append(command)
         if command[-1] in failing:
-            raise preflight.CheckError(str(command[-1]))
+            raise preflight.CheckError(command[-1])
         return b""
 
     monkeypatch.setattr(preflight, "run", fake_run)

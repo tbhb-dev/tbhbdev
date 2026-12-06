@@ -606,6 +606,23 @@ async def run_checks(
     return results, recorded
 
 
+async def finalize_records(
+    revisions: Revisions,
+    results: list[tuple[str, Outcome]],
+    check: str | None,
+    recorded: set[str] | None,
+) -> None:
+    """Record or invalidate the passing preflight results after a run."""
+    if not check:
+        await record_result(revisions, results)
+    elif False in (outcome for _, outcome in results):
+        await invalidate_passing_records(revisions)
+    elif recorded is not None and set(AGENT_CHECKS).issubset(recorded):
+        await record_result(
+            revisions, [(name, True) for name in AGENT_CHECKS], suffix=".agent"
+        )
+
+
 async def main() -> int:
     started = clock()
     parser = argparse.ArgumentParser(
@@ -645,14 +662,7 @@ async def main() -> int:
     results, recorded = await run_checks(checks, revisions, scratch, args.check, paths)
     sys.stdout.write(summary(results, args.base) + "\n")
     passed = False not in (outcome for _, outcome in results)
-    if not args.check:
-        await record_result(revisions, results)
-    elif not passed:
-        await invalidate_passing_records(revisions)
-    elif recorded is not None and set(AGENT_CHECKS).issubset(recorded):
-        await record_result(
-            revisions, [(name, True) for name in AGENT_CHECKS], suffix=".agent"
-        )
+    await finalize_records(revisions, results, args.check, recorded)
     word = "pass" if passed else "fail"
     say(f"Preflight finished in {clock() - started:.0f} s: {word}")
     reports = {"design-report.md", "agent-capacity.sarif"}
