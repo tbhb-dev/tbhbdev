@@ -130,6 +130,27 @@ def test_permissions_parse_and_sort() -> None:
     assert gh_app_args.parse_args(["bot", REPO]).permissions == ()
 
 
+def test_organization_permission_names() -> None:
+    parse = gh_app_args.parse_args
+    projects = parse(["bot", REPO, "--permissions", "organization_projects:write"])
+    assert projects.permissions == (("organization_projects", "write"),)
+    mixed = parse(
+        [
+            "bot",
+            REPO,
+            "--permissions",
+            "issues:write,organization_projects:write,members:read",
+        ]
+    )
+    assert mixed.permissions == (
+        ("issues", "write"),
+        ("members", "read"),
+        ("organization_projects", "write"),
+    )
+    with pytest.raises(gh_app_args.UsageError, match="--permissions entry"):
+        parse(["bot", REPO, "--permissions", "issues:write,organization_made_up:read"])
+
+
 @pytest.mark.parametrize(
     "value",
     [
