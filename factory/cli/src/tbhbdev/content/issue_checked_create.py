@@ -36,11 +36,9 @@ def _pilot_repos() -> list[str] | None:
         return None
     sec = tomllib.loads(cfg.read_text(encoding="utf-8")).get("issues")
     pilot = sec.get("pilot") if isinstance(sec, dict) else None
-    return (
-        [str(e) for e in cast("list[object]", pilot)]
-        if isinstance(pilot, list)
-        else None
-    )
+    if not isinstance(pilot, list):
+        return None
+    return [str(e) for e in cast("list[object]", pilot)]
 
 
 def is_pilot_repo(repo: str) -> bool:
@@ -68,53 +66,44 @@ def _reserve_uuid(journal: issue_journal.IssueJournal, request_id: str) -> str:
 
 def _extract_names(raw: object, key: str) -> set[str]:
     items = cast("list[object]", raw) if isinstance(raw, list) else []
-    return {
-        v
+    vals = (
+        e if isinstance(e, str) else e.get(key) if isinstance(e, dict) else None
         for e in items
-        if isinstance(
-            v := e
-            if isinstance(e, str)
-            else e.get(key)
-            if isinstance(e, dict)
-            else None,
-            str,
-        )
-    }
+    )
+    return {v for v in vals if isinstance(v, str)}
 
 
 def _verify_created_issue(
     api: Client,
     ref: IssueRef,
-    expected: dict[str, object],
-    receipt: issue_journal.IssueReceipt | None,
+    exp: dict[str, object],
+    rcpt: issue_journal.IssueReceipt | None,
 ) -> dict[str, object]:
-    created = api.rest("GET", ref.path)
-    raw_b = created.get("body") if isinstance(created, dict) else None
-    cb = raw_b if isinstance(raw_b, str) else ""
+    got = api.rest("GET", ref.path)
+    d = got if isinstance(got, dict) else {}
+    cb = raw_b if isinstance(raw_b := d.get("body"), str) else ""
     _, rec = split_issue_record(_OPAQUE_MARKER_LINE.sub("", cb))
-    rt = created.get("type") if isinstance(created, dict) else None
-    rf = (created.get("fields") if isinstance(created, dict) else None) or (
-        rec.get("fields") if isinstance(rec, dict) else None
-    )
+    rt = d.get("type")
+    rf = d.get("fields") or (rec.get("fields") if isinstance(rec, dict) else None)
     af = (
         {str(k): str(v) for k, v in cast("dict[object, object]", rf).items()}
         if isinstance(rf, dict)
         else {}
     )
-    fields = cast("ProjectFields | None", expected.get("fields")) or {}
-    marker = f"<!-- tbhbdev-issue:{receipt.opaque_marker} -->" if receipt else ""
+    fields = cast("ProjectFields | None", exp.get("fields")) or {}
+    marker = f"<!-- tbhbdev-issue:{rcpt.opaque_marker} -->" if rcpt else ""
     actual_rt = rt.get("name") if isinstance(rt, dict) else rt
     bad = (
-        (receipt and marker not in cb)
-        or not isinstance(created, dict)
+        (rcpt and marker not in cb)
+        or not isinstance(got, dict)
         or not isinstance(rec, dict)
-        or rec.get("id") != expected["uuid"]
-        or created.get("title") != expected["title"]
-        or actual_rt != expected["type"]
+        or rec.get("id") != exp["uuid"]
+        or d.get("title") != exp["title"]
+        or actual_rt != exp["type"]
         or any(
-            x not in _extract_names(created.get(k), nk)
+            x not in _extract_names(d.get(k), nk)
             for k, nk in (("labels", "name"), ("assignees", "login"))
-            for x in cast("list[str]", expected.get(k, []))
+            for x in cast("list[str]", exp.get(k, []))
         )
         or any(
             isinstance(w := fv.get("text"), str) and af.get(fk) != w
@@ -123,7 +112,7 @@ def _verify_created_issue(
     )
     if bad:
         _refuse(f"returned issue {ref.issue_id} verification mismatch")
-    return created
+    return d
 
 
 def checked_create(
@@ -148,9 +137,7 @@ def checked_create(
         rec: Json = {"id": uid}
         if fields:
             rec["fields"] = {
-                k: v
-                for k, v_d in fields.items()
-                if isinstance(v := v_d.get("text"), str)
+                k: v for k, vd in fields.items() if isinstance(v := vd.get("text"), str)
             }
         payload["body"] = render_issue_body(cast("str", payload["body"]), rec)
         if dry_run:
@@ -169,9 +156,12 @@ def checked_create(
             )
         except Refused:
             if receipt is not None:
-                p = (*receipt.pending_steps, "verify_issue")
                 out["receipt"] = asdict(
-                    replace(receipt, status="pending", pending_steps=p)
+                    replace(
+                        receipt,
+                        status="pending",
+                        pending_steps=(*receipt.pending_steps, "verify_issue"),
+                    )
                 )
             raise
         rec_dict = asdict(receipt) if receipt is not None else {}

@@ -59,6 +59,11 @@ class _Client:
         if m == "POST" and p.endswith("/issues"):
             d = cast("dict[str, object]", payload)
             n, self.n = self.n, self.n + 1
+            lbls = [{"name": str(x)} for x in cast("list[object]", d.get("labels", []))]
+            asgs = [
+                {"login": str(x)} for x in cast("list[object]", d.get("assignees", []))
+            ]
+            extra = {"fields": {"work-type": "Wrong"}} if self.mismatch else {}
             self.created[f"{p}/{n}"] = {
                 "number": n,
                 "id": 900 + n,
@@ -66,21 +71,14 @@ class _Client:
                 "title": d["title"],
                 "body": d["body"],
                 "type": {"name": d["type"]},
-                "labels": [
-                    {"name": str(x)} for x in cast("list[object]", d.get("labels", []))
-                ],
-                "assignees": [
-                    {"login": str(x)}
-                    for x in cast("list[object]", d.get("assignees", []))
-                ],
-                **({"fields": {"work-type": "Wrong"}} if self.mismatch else {}),
+                "labels": lbls,
+                "assignees": asgs,
+                **extra,
             }
             return {"number": n, "id": 900 + n, "node_id": f"ISSUE_{n}"}
-        return (
-            {"id": 88, "type": {"name": "Feature"}}
-            if m == "GET" and p.endswith("/8")
-            else self.created.get(p, {})
-        )
+        if m == "GET" and p.endswith("/8"):
+            return {"id": 88, "type": {"name": "Feature"}}
+        return self.created.get(p, {})
 
 
 def test_typed_create_parity_and_dry_run(
@@ -101,10 +99,8 @@ def test_typed_create_parity_and_dry_run(
     assert cli.main(["issue", *base, "--request-id", "r1"]) == 0
     s_out = capsys.readouterr().out
     monkeypatch.setattr("tbhbdev.content.issues.GhClient", lambda: lc)
-    assert (
-        close_mod.main(["issue", *base, "--request-id", "r2"], prog="tbhbdev issue")
-        == 0
-    )
+    cmd = ["issue", *base, "--request-id", "r2"]
+    assert close_mod.main(cmd, prog="tbhbdev issue") == 0
     sd, ld = json.loads(s_out), json.loads(capsys.readouterr().out)
     assert (sd["title"], sd["labels"], sd["assignees"]) == (
         ld["title"],
@@ -117,25 +113,10 @@ def test_typed_create_parity_and_dry_run(
 
     mc = _Client()
     monkeypatch.setattr("tbhbdev.content.issues.GhClient", lambda: mc)
+    bf = str(tmp_path / "t.md")
     with issue_journal.IssueJournal().request("r-no-field"):
-        assert (
-            cli.main(
-                [
-                    "issue",
-                    "create",
-                    "--repo",
-                    "tbhb-dev/tbhbdev",
-                    "--type",
-                    "Research",
-                    "--title",
-                    _T,
-                    "--body-file",
-                    str(tmp_path / "t.md"),
-                    "--json",
-                ]
-            )
-            == 0
-        )
+        rc = ["issue", "create", "--repo", "tbhb-dev/tbhbdev", "--type", "Research"]
+        assert cli.main([*rc, "--title", _T, "--body-file", bf, "--json"]) == 0
     assert cli.main(["issue", *base[:-1]]) == 0
     capsys.readouterr()
 
@@ -157,26 +138,9 @@ def test_typed_create_refusals(
         cli.main(["issue", *base, "--field", "bad"])
     assert exc.value.code == 2
 
-    assert (
-        cli.main(
-            [
-                "issue",
-                "create",
-                "--repo",
-                "tbhb-dev/other",
-                "--type",
-                "Task",
-                "--title",
-                _T,
-                "--body-file",
-                str(tmp_path / "t.md"),
-                "--parent",
-                "8",
-                "--json",
-            ]
-        )
-        == 1
-    )
+    bf = str(tmp_path / "t.md")
+    oc = ["issue", "create", "--repo", "tbhb-dev/other", "--type", "Task"]
+    assert cli.main([*oc, "--title", _T, "--body-file", bf, "--parent", "8"]) == 1
     out, err = capsys.readouterr()
     assert out == ""
     assert "outside the configured pilot" in err
