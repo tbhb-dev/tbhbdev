@@ -162,10 +162,24 @@ jobs:
         if: matrix.shard == 1
         run: bazelisk test --config=ci //factory/bazel-r2-cache/...
 
+      # In the queue, a module over its line ceiling files a split issue, not a
+      # failure. The token has no permission but issues.
+      - name: Get the issue token
+        id: issue-token
+        if: matrix.shard == 1 && github.event_name == 'merge_group'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc  # v3.4.0
+        with:
+          client-id: ${{ secrets.RENOVATE_CLIENT_ID }}
+          private-key: ${{ secrets.RENOVATE_PRIVATE_KEY }}
+          repositories: ${{ github.event.repository.name }}
+          permission-issues: write
+
       - name: Check commit subjects and lint allowances
         if: matrix.shard == 1
         shell: bash
         env:
+          GH_TOKEN: ${{ steps.issue-token.outputs.token }}
+          GH_REPO: ${{ github.repository }}
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || inputs.base }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}
         run: |
