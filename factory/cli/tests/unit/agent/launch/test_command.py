@@ -7,6 +7,7 @@ import json
 import shlex
 import socket
 import time
+import urllib.parse
 from importlib import metadata as pkg
 from typing import TYPE_CHECKING, NoReturn
 from unittest.mock import Mock
@@ -890,6 +891,15 @@ def test_read_agy_usage_queries_mimir_and_parses_windows(
     windows = usage.read_agy_usage("acct")
     assert windows == (usage.AgyWindow("5h", "gemini", 0.97, 200.0, 100.0, "fresh"),)
     assert all(path.startswith("/api/v1/query?query=") for _, path in conn.calls)
+    selector = 'agent_plan_vendor="google",agent_account="acct"'
+    queries = [
+        urllib.parse.parse_qs(urllib.parse.urlsplit(path).query)["query"][0]
+        for _, path in conn.calls
+    ]
+    assert queries == [
+        f"agent_capacity_window_utilization_ratio{{{selector}}}",
+        f"agent_capacity_window_reset_time_seconds{{{selector}}}",
+    ]
 
 
 @pytest.mark.parametrize(

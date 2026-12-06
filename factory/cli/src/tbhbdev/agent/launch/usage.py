@@ -93,10 +93,10 @@ def read_agy_usage(account: str) -> tuple[AgyWindow, ...]:
         raise OSError(message)
     selector = f'agent_plan_vendor="google",agent_account="{account}"'
     util_rows = _query_mimir(
-        base_url, f"agent_capacity_window_utilization{{{selector}}}"
+        base_url, f"agent_capacity_window_utilization_ratio{{{selector}}}"
     )
     reset_rows = _query_mimir(
-        base_url, f"agent_capacity_window_reset_time{{{selector}}}"
+        base_url, f"agent_capacity_window_reset_time_seconds{{{selector}}}"
     )
     resets = {
         (labels.get("agent_plan_window", ""), labels.get("agent_plan_bucket", "")): val
