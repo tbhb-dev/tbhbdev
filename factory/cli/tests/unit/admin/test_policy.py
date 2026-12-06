@@ -144,7 +144,10 @@ def test_org_issue_definitions(
             " { projectV2Field { ... on ProjectV2SingleSelectField { id } } } }"
         ),
         "mutation L { linkProjectV2ToRepository(input: {}) { repository { id } } }",
-        'query Q { organization(login: "tbhb-dev") { id projectV2 { id } } }',
+        (
+            'query WorkProject { organization(login: "tbhb-dev") {'
+            " projectV2(number: 1) { fields(first: 20) { nodes { __typename } } } } }"
+        ),
     ],
 )
 def test_graphql_project_operations_allowed(query: str) -> None:
