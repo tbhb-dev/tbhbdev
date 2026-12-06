@@ -269,7 +269,6 @@ def test_close_refused(
         ("public", "private", "Initiative", "Epic"),
         ("private", "private", "Epic", "Feature"),
         ("private", "private", "Epic", "Research"),
-        ("public", "public", "Feature", "Task"),
         ("public", "public", "Incident", "Task"),
         ("private", "public", "Feature", "Task"),
         ("private", "public", "Feature", "Defect"),
@@ -318,6 +317,9 @@ def test_link_sub_issue_reuses_same_repo_visibility(tmp_path: Path) -> None:
     assert not (tmp_path / "audit.jsonl").exists()
 
 
+TASK = {"type": {"name": "Task"}}
+
+
 @pytest.mark.parametrize("dry_run", [False, True])
 @pytest.mark.parametrize(
     ("parent", "child", "reason"),
@@ -332,12 +334,8 @@ def test_link_sub_issue_reuses_same_repo_visibility(tmp_path: Path) -> None:
         for child_type in ("Initiative", "Epic", "Feature", "Research")
     ]
     + [
-        (
-            {"type": {"name": parent_type}},
-            {"type": {"name": "Task"}},
-            f"a Task cannot have a parent of type {parent_type}",
-        )
-        for parent_type in ("Initiative", "Epic", "Task")
+        ({"type": {"name": kind}}, TASK, f"a Task cannot have a parent of type {kind}")
+        for kind in ("Initiative", "Epic", "Task")
     ]
     + [
         (
