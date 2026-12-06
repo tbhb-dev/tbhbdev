@@ -142,11 +142,11 @@ mint_token() {
   }
   # The reference is built here from its parts.
   local ref=$scheme://$ACTIONS_RUNNER_POOL_OP_KEY_VAULT/$ACTIONS_RUNNER_POOL_OP_KEY_ITEM/$ACTIONS_RUNNER_POOL_OP_KEY_FIELD
-  app_key=$(OP_CONNECT_HOST=$ACTIONS_RUNNER_POOL_OP_CONNECT_HOST OP_CONNECT_TOKEN=$op_token \
-    env -u OP_SERVICE_ACCOUNT_TOKEN timeout --kill-after="$KILL_AFTER" "$OP_SECONDS" op read --no-newline "$ref") || {
+  if ! app_key=$(OP_CONNECT_HOST=$ACTIONS_RUNNER_POOL_OP_CONNECT_HOST OP_CONNECT_TOKEN=$op_token \
+    env -u OP_SERVICE_ACCOUNT_TOKEN timeout --kill-after="$KILL_AFTER" "$OP_SECONDS" op read --no-newline "$ref"); then
     api_status=op
     return 1
-  }
+  fi
   op_token=
   # Valid for nine minutes from a minute ago, to allow for clock drift.
   now=$(date +%s)
