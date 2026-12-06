@@ -29,8 +29,8 @@ The role reports missing files after checkout so the administrator can provision
 
 ## Deploy a release tag
 
-The role takes a full commit, not a tag. Resolve the tag first, for example `git rev-parse 'v0.1.10^{commit}'`, and pass the result as `event_gateway_deploy_commit`.
-Run the playbook with `--check` first, then without it. Check mode stops after the secret check and does not touch containers.
+To deploy a release tag, resolve it to its full commit with `git rev-parse 'v0.1.10^{commit}'` and pass the result as `event_gateway_deploy_commit`.
+Run the playbook with `--check` first, then without it. Check mode stops after the secret check and leaves the containers alone.
 The role updates an existing checkout in place. To keep the old checkout for a rollback, move it aside before the run, because the role then clones to the checkout path.
 After the apply, the role waits until both containers report healthy. Confirm the session listener answers on port 8081 at the `event_gateway_deploy_session_bind` address.
 
