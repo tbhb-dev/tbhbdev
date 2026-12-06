@@ -157,6 +157,10 @@ func earliestReset(readings []capacity.Reading, now time.Time) (time.Time, bool)
 	return earliest, !earliest.IsZero()
 }
 
+func crossedReset(nextReset, started, current time.Time) bool {
+	return !nextReset.IsZero() && started.Before(nextReset) && !nextReset.After(current)
+}
+
 func (r Runtime) runProbeLoop(
 	ctx context.Context,
 	opts probeOptions,
@@ -173,17 +177,18 @@ func (r Runtime) runProbeLoop(
 
 		if err != nil {
 			logProbeFailure(ctx, opts, err, logger)
-
-			if !nextReset.IsZero() && started.Before(nextReset) && !nextReset.After(current) {
-				nextReset = time.Time{}
-				if ctx.Err() != nil {
-					return
-				}
-
-				continue
-			}
 		} else if reset, ok := earliestReset(readings, current); ok {
 			nextReset = reset
+		}
+
+		if ctx.Err() != nil {
+			return
+		}
+
+		if err != nil && crossedReset(nextReset, started, current) {
+			nextReset = time.Time{}
+
+			continue
 		}
 
 		if !nextReset.After(current) {

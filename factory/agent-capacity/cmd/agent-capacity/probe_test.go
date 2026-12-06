@@ -607,73 +607,43 @@ type probeTimerReq struct {
 	d  time.Duration
 }
 
-type fakeProbeClock struct {
-	mu         sync.Mutex
-	now        time.Time
-	registered chan probeTimerReq
-}
-
-func newFakeProbeClock(start time.Time) *fakeProbeClock {
-	return &fakeProbeClock{mu: sync.Mutex{}, now: start, registered: make(chan probeTimerReq, 4)}
-}
-
-func (c *fakeProbeClock) Now() time.Time {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-
-	return c.now
-}
-
-func (c *fakeProbeClock) Set(t time.Time) {
-	c.mu.Lock()
-	c.now = t
-	c.mu.Unlock()
-}
-
-func (c *fakeProbeClock) NewTimer(d time.Duration) (<-chan time.Time, func()) {
-	ch := make(chan time.Time, 1)
-	c.registered <- probeTimerReq{ch: ch, d: d}
-
-	return ch, func() {}
-}
-
-func TestProbeResetTimeStartsAtOnce(t *testing.T) {
-	t.Parallel()
+func startProbeLoopTest(
+	t *testing.T,
+	start time.Time,
+	runtime Runtime,
+	args []string,
+) (chan probeTimerReq, func(time.Time), context.CancelFunc, <-chan struct{}) {
+	t.Helper()
 
 	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
+	t.Cleanup(cancel)
 
-	startTime := time.Unix(100000, 0).UTC()
-	resetAt := startTime.Add(5 * time.Minute)
-	interval := 15 * time.Minute
-	clock := newFakeProbeClock(startTime)
+	var nowMu sync.Mutex
 
-	calls := 0
-	path := filepath.Join(t.TempDir(), "events.jsonl")
+	now := start
+	readNow := func() time.Time {
+		nowMu.Lock()
+		defer nowMu.Unlock()
 
-	var runtime Runtime
+		return now
+	}
+	setNow := func(at time.Time) {
+		nowMu.Lock()
 
-	runtime.ClaudeUsage = func(context.Context) ([]byte, error) {
-		calls++
+		now = at
 
-		switch calls {
-		case 1:
-			// First call succeeds with a known reset time 5m in the future.
-			event := `{"type":"rate_limit_event","timestamp":100000,"rate_limit_info":{"unifiedWindows":` +
-				`{"five_hour":{"status":"rejected","utilization":1.0,"resetsAt":100300}}}}`
-
-			return []byte(event + "\n"), nil
-		case 2:
-			// Second call runs when the reset time passes and succeeds with a new reading.
-			cancel()
-
-			return []byte(claudeEvent + "\n"), nil
-		default:
-			return nil, errors.ErrUnsupported
-		}
+		nowMu.Unlock()
 	}
 
-	opts, err := parseProbe([]string{claudeProbeVendor, workFlag, eventsFileFlag + path, "--interval=15m"})
+	registered := make(chan probeTimerReq, 4)
+	newTimer := func(d time.Duration) (<-chan time.Time, func()) {
+		ch := make(chan time.Time, 1)
+		registered <- probeTimerReq{ch: ch, d: d}
+
+		return ch, func() {}
+	}
+
+	opts, err := parseProbe(args)
 	require.NoError(t, err)
 
 	done := make(chan struct{})
@@ -681,18 +651,51 @@ func TestProbeResetTimeStartsAtOnce(t *testing.T) {
 	go func() {
 		defer close(done)
 
-		runtime.runProbeLoop(ctx, opts, slog.New(slog.DiscardHandler), clock.Now, clock.NewTimer)
+		runtime.runProbeLoop(ctx, opts, slog.New(slog.DiscardHandler), readNow, newTimer)
 	}()
 
-	// Wait until both interval (15m) and reset (5m) timers are registered.
-	intervalReq := <-clock.registered
-	resetReq := <-clock.registered
+	return registered, setNow, cancel, done
+}
 
-	assert.Equal(t, interval, intervalReq.d)
-	assert.Equal(t, resetAt.Sub(startTime), resetReq.d)
+func TestProbeResetTimeStartsAtOnce(t *testing.T) {
+	t.Parallel()
 
-	// Advance clock to resetAt and fire the reset timer: probe must run at once.
-	clock.Set(resetAt)
+	startTime := time.Unix(100000, 0).UTC()
+	resetAt := startTime.Add(5 * time.Minute)
+	calls := 0
+
+	var cancel context.CancelFunc
+
+	var runtime Runtime
+
+	runtime.ClaudeUsage = func(context.Context) ([]byte, error) {
+		calls++
+		if calls == 1 {
+			event := `{"type":"rate_limit_event","timestamp":100000,"rate_limit_info":{"unifiedWindows":` +
+				`{"five_hour":{"status":"rejected","utilization":1.0,"resetsAt":100300}}}}`
+
+			return []byte(event + "\n"), nil
+		}
+
+		cancel()
+
+		return []byte(claudeEvent + "\n"), nil
+	}
+
+	path := filepath.Join(t.TempDir(), "events.jsonl")
+	registered, setNow, cancelFn, done := startProbeLoopTest(
+		t, startTime, runtime, []string{claudeProbeVendor, workFlag, eventsFileFlag + path, "--interval=15m"},
+	)
+	cancel = cancelFn
+
+	intervalReq := <-registered
+	resetReq := <-registered
+
+	assert.Equal(t, 15*time.Minute, intervalReq.d)
+	assert.Equal(t, 5*time.Minute, resetReq.d)
+
+	setNow(resetAt)
+
 	resetReq.ch <- resetAt
 
 	<-done
@@ -705,56 +708,79 @@ func TestProbeResetDeadlineCrossedOnTimeout(t *testing.T) {
 	validAgy, err := os.ReadFile(usageFixture)
 	require.NoError(t, err)
 
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-
 	resetAt := time.Date(2026, 11, 15, 7, 19, 38, 0, time.UTC)
 	interval := 5 * time.Minute
-	clock := newFakeProbeClock(resetAt.Add(-10 * time.Minute))
 
-	calls := 0
-	runtime := Runtime{
-		Usage: func(context.Context) ([]byte, error) {
+	for _, cancelOnCross := range []bool{false, true} {
+		calls := 0
+
+		var setNow func(time.Time)
+
+		var cancel context.CancelFunc
+
+		var runtime Runtime
+
+		runtime.Usage = func(context.Context) ([]byte, error) {
 			calls++
 			if calls == 1 {
 				return validAgy, nil
 			}
 
 			if calls == 2 {
-				clock.Set(resetAt)
+				setNow(resetAt)
+
+				if cancelOnCross {
+					cancel()
+				}
 			}
 
 			return nil, context.DeadlineExceeded
-		},
+		}
+
+		registered, setNowFn, cancelFn, done := startProbeLoopTest(
+			t, resetAt.Add(-10*time.Minute), runtime, []string{workFlag, "--spool-dir=" + t.TempDir(), "--interval=5m"},
+		)
+		setNow = setNowFn
+		cancel = cancelFn
+
+		intervalReq := <-registered
+		resetReq := <-registered
+
+		assert.Equal(t, interval, intervalReq.d)
+		assert.Equal(t, 10*time.Minute, resetReq.d)
+
+		fireAt := resetAt.Add(-interval)
+		setNow(fireAt)
+
+		intervalReq.ch <- fireAt
+
+		if cancelOnCross {
+			<-done
+			assert.Equal(t, 2, calls)
+
+			continue
+		}
+
+		nextReq := <-registered
+
+		assert.Equal(t, 3, calls)
+		assert.Equal(t, interval, nextReq.d)
+		assert.Empty(t, registered)
+
+		cancel()
+		<-done
 	}
+}
 
-	opts, err := parseProbe([]string{workFlag, "--spool-dir=" + t.TempDir(), "--interval=5m"})
-	require.NoError(t, err)
+func TestCrossedReset(t *testing.T) {
+	t.Parallel()
 
-	done := make(chan struct{})
-
-	go func() {
-		defer close(done)
-
-		runtime.runProbeLoop(ctx, opts, slog.New(slog.DiscardHandler), clock.Now, clock.NewTimer)
-	}()
-
-	intervalReq := <-clock.registered
-	resetReq := <-clock.registered
-	assert.Equal(t, interval, intervalReq.d)
-	assert.Equal(t, 10*time.Minute, resetReq.d)
-
-	fireAt := clock.Now().Add(interval)
-	clock.Set(fireAt)
-	intervalReq.ch <- fireAt
-
-	nextReq := <-clock.registered
-	assert.Equal(t, 3, calls)
-	assert.Equal(t, interval, nextReq.d)
-	assert.Empty(t, clock.registered)
-
-	cancel()
-	<-done
+	resetAt := time.Unix(1000, 0).UTC()
+	assert.True(t, crossedReset(resetAt, resetAt.Add(-time.Second), resetAt))
+	assert.False(t, crossedReset(resetAt, resetAt, resetAt))
+	assert.False(
+		t, crossedReset(resetAt, resetAt.Add(-time.Minute), resetAt.Add(-time.Second)),
+	)
 }
 
 func TestEarliestReset(t *testing.T) {
