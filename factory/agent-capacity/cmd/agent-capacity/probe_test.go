@@ -553,15 +553,13 @@ func TestProbeIntervalKeepsRunningAfterFailure(t *testing.T) {
 
 			var runtime Runtime
 
-			args := []string{workFlag, "--interval=5ms"}
+			args := []string{workFlag, "--interval=5ms", "--spool-dir=" + t.TempDir()}
 			payload := validAgy
 
 			if vendor == claudeVendor {
 				payload = []byte(claudeEvent + "\n")
 
-				args = append(args, claudeProbeVendor, eventsFileFlag+filepath.Join(t.TempDir(), "events.jsonl"))
-			} else {
-				args = append(args, "--spool-dir="+t.TempDir())
+				args = append(args[:2], claudeProbeVendor, eventsFileFlag+t.TempDir()+"/events.jsonl")
 			}
 
 			probeFn := func(context.Context) ([]byte, error) {
@@ -706,7 +704,8 @@ func TestProbeResetDeadlineCrossedOnTimeout(t *testing.T) {
 	}
 
 	registered, cancel, done := startProbeLoopTest(
-		t, resetAt.Add(-10*time.Minute), &now, runtime, []string{workFlag, "--spool-dir=" + t.TempDir(), "--interval=5m"},
+		t, resetAt.Add(-10*time.Minute), &now, runtime,
+		[]string{workFlag, "--spool-dir=" + t.TempDir(), "--interval=5m"},
 	)
 
 	intervalReq := <-registered
