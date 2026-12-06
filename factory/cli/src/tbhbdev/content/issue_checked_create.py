@@ -82,11 +82,9 @@ def _verify_created_issue(
     d = got if isinstance(got, dict) else {}
     cb = raw_b if isinstance(raw_b := d.get("body"), str) else ""
     _, rec = split_issue_record(_OPAQUE_MARKER_LINE.sub("", cb))
-    rt = d.get("type")
-    marker = f"<!-- tbhbdev-issue:{rcpt.opaque_marker} -->"
-    actual_rt = rt.get("name") if isinstance(rt, dict) else rt
+    actual_rt = rt.get("name") if isinstance(rt := d.get("type"), dict) else rt
     if (
-        marker not in cb
+        f"<!-- tbhbdev-issue:{rcpt.opaque_marker} -->" not in cb
         or not isinstance(got, dict)
         or d.get("title") != exp["title"]
         or actual_rt != exp["type"]
@@ -138,16 +136,14 @@ def run_create(  # noqa: PLR0913 -- Internal helper for issues.create_issue.
         **({"assignees": assignees} if assignees else {}),
     }
     if not (verify or request_id is not None):
-        if dry_run:
-            if project is not None:
-                pv = issue_journal.project_preview(
-                    project, "<created-issue-node-id>", fields
-                )
-                return {"issue": payload, "project": pv}
+        if not dry_run:
+            return issue_create.create_issue(
+                (api, repo, payload, caller), (project, fields)
+            )
+        if project is None:
             return payload
-        return issue_create.create_issue(
-            (api, repo, payload, caller), (project, fields)
-        )
+        pv = issue_journal.project_preview(project, "<created-issue-node-id>", fields)
+        return {"issue": payload, "project": pv}
     out = receipt_out if receipt_out is not None else {}
     with ExitStack() as stack:
         if (active := issue_journal.current_request.get()) is None:
