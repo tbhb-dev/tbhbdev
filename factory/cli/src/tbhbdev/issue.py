@@ -8,6 +8,7 @@ from pathlib import Path
 
 from tbhbdev import content_vet, issue_import
 from tbhbdev.content.issues import GhClient, IssueRef
+from tbhbdev.pull_request.frontmatter import FrontmatterError, parse_frontmatter
 lazy from tbhbdev.pull_request import close
 
 _REFERENCE = re.compile(r"(?P<owner>[\w.-]+)/(?P<repo>[\w.-]+)#(?P<number>[1-9][0-9]*)")
@@ -62,6 +63,18 @@ def _read(source: str) -> tuple[str, str | None]:
     return f"# {issue['title']}\n\n{issue.get('body') or ''}", name
 
 
+def _lint_text(text: str, kind: str, schemas: Path) -> content_vet.CheckResult:
+    try:
+        metadata, body = parse_frontmatter(text)
+    except FrontmatterError as exc:
+        return content_vet.CheckResult((content_vet.Finding("draft", "", str(exc)),))
+    if metadata is not None and not isinstance(metadata, dict):
+        return content_vet.CheckResult(
+            (content_vet.Finding("draft", "", "Frontmatter must be a mapping."),)
+        )
+    return content_vet.lint(body, kind, schemas, metadata=metadata)
+
+
 def _lint(args: argparse.Namespace, prog: str) -> int:
     try:
         text, named = _read(args.source)
@@ -73,7 +86,7 @@ def _lint(args: argparse.Namespace, prog: str) -> int:
         print(f"{prog}: give --type for this source", file=sys.stderr)
         return 2
     schemas: Path = args.schemas
-    result = content_vet.lint(text, kind, schemas)
+    result = _lint_text(text, kind, schemas)
     pinned = schemas == content_vet.SCHEMAS
     version = f"version {content_vet.SCHEMA_VERSION}" if pinned else schemas
     print(f"schema: {version}")

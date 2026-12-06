@@ -1,10 +1,12 @@
 from pathlib import Path
+from typing import cast
 from unittest.mock import Mock
 
 import pytest
 
 from tbhbdev import content_vet, cue_runtime
 from tbhbdev.content_model import normalize
+from tbhbdev.pull_request.frontmatter import parse_frontmatter
 
 SCHEMAS = Path(__file__).resolve().parents[2] / "schemas"
 TESTDATA = Path(__file__).resolve().parents[2] / "src/tbhbdev/pm/schemas/testdata"
@@ -296,10 +298,21 @@ def test_vet_requires_pinned_binary(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.mark.parametrize("kind", sorted(content_vet.WORK_VARIANTS))
 def test_lint_draft_per_type(kind: str) -> None:
-    valid = (TESTDATA / kind / "blocked-by.valid.md").read_text(encoding="utf-8")
-    assert content_vet.lint(valid, kind).refusals == ()
-    invalid = (TESTDATA / kind / "depends-on.invalid.md").read_text(encoding="utf-8")
-    (finding, *rest) = content_vet.lint(invalid, kind).refusals
+    valid_meta, valid_body = parse_frontmatter(
+        (TESTDATA / kind / "blocked-by.valid.md").read_text(encoding="utf-8")
+    )
+    assert (
+        content_vet.lint(
+            valid_body, kind, metadata=cast("content_vet.Json", valid_meta)
+        ).refusals
+        == ()
+    )
+    invalid_meta, invalid_body = parse_frontmatter(
+        (TESTDATA / kind / "depends-on.invalid.md").read_text(encoding="utf-8")
+    )
+    (finding, *rest) = content_vet.lint(
+        invalid_body, kind, metadata=cast("content_vet.Json", invalid_meta)
+    ).refusals
     assert (finding.code, finding.path, rest) == ("cue", "metadata.depends_on", [])
     assert content_vet.section(finding) == "metadata"
 
@@ -313,15 +326,3 @@ def test_lint_without_metadata_checks_the_body() -> None:
             "draft", "", "Markdown must start with a nonempty level-one ATX heading"
         ),
     )
-
-
-@pytest.mark.parametrize(
-    ("text", "message"),
-    [
-        ("---\n[1]\n---\n# T\n", "Frontmatter must be a mapping."),
-        ("---\ntype: Task\n", "unterminated frontmatter"),
-    ],
-)
-def test_lint_refuses_unreadable_frontmatter(text: str, message: str) -> None:
-    (finding,) = content_vet.lint(text, "task").refusals
-    assert (finding.code, finding.message) == ("draft", message)

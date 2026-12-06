@@ -9,7 +9,6 @@ from typing import cast
 
 from tbhbdev import cue_runtime
 from tbhbdev.content_model import Refused, normalize
-from tbhbdev.pull_request.frontmatter import FrontmatterError, parse_frontmatter
 
 type Json = dict[str, object]
 
@@ -247,20 +246,20 @@ def section(finding: Finding) -> str:
     return rest.partition(".")[0] if top == "blocks" else top or "draft"
 
 
-def lint(text: str, kind: str, schemas: Path = SCHEMAS) -> CheckResult:
-    """Check a rendered issue draft or issue text against its type's schema.
+def lint(
+    body: str,
+    kind: str,
+    schemas: Path = SCHEMAS,
+    *,
+    metadata: Json | None = None,
+) -> CheckResult:
+    """Check a rendered issue body and optional metadata against its type's schema.
 
-    Frontmatter, when present, is the metadata and gets the full type check.
-    Without it only the title, sections and size limits are checked. The
-    parent's type is not known here, so that rule is left to the writer.
-    Nothing outside the text and the schema files is read.
+    Metadata gets the full type check. Without it only the title, sections
+    and size limits are checked. The parent's type is not known here, so that
+    rule is left to the writer. Nothing outside the inputs and the schema
+    files is read.
     """
-    try:
-        metadata, body = parse_frontmatter(text)
-    except FrontmatterError as exc:
-        return CheckResult((Finding("draft", "", str(exc)),))
-    if metadata is not None and not isinstance(metadata, dict):
-        return CheckResult((Finding("draft", "", "Frontmatter must be a mapping."),))
     try:
         draft = normalize(
             body.lstrip("\n"), object="issue", variant=kind, metadata=metadata or {}

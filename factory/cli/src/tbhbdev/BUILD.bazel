@@ -121,7 +121,6 @@ cli_py_library(
     deps = [
         ":content_model",
         ":cue_runtime",
-        "//factory/cli/src/tbhbdev/pull_request:frontmatter",
     ],
 )
 
@@ -173,6 +172,7 @@ cli_py_library(
         ":issue_import",
         "//factory/cli/src/tbhbdev/content:issues",
         "//factory/cli/src/tbhbdev/pull_request:close",
+        "//factory/cli/src/tbhbdev/pull_request:frontmatter",
     ],
 )
 

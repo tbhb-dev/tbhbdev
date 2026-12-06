@@ -388,11 +388,13 @@ def fake_lint(
     monkeypatch: pytest.MonkeyPatch,
     refusals: tuple[object, ...] = (),
     warnings: tuple[object, ...] = (),
-) -> list[tuple[str, str, object]]:
-    calls: list[tuple[str, str, object]] = []
+) -> list[tuple[str, str, object, object]]:
+    calls: list[tuple[str, str, object, object]] = []
 
-    def lint(text: str, kind: str, schemas: object) -> SimpleNamespace:
-        calls.append((text, kind, schemas))
+    def lint(
+        body: str, kind: str, schemas: object, *, metadata: object = None
+    ) -> SimpleNamespace:
+        calls.append((body, kind, schemas, metadata))
         return SimpleNamespace(refusals=refusals, warnings=warnings)
 
     monkeypatch.setattr("tbhbdev.content_vet.lint", lint)
@@ -475,3 +477,23 @@ def test_lint_needs_a_type_and_a_readable_source(
             f"No such file or directory: '{tmp_path / 'absent.md'}'"
         ),
     ]
+
+
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [
+        ("---\n[1]\n---\n# T\n", "Frontmatter must be a mapping."),
+        ("---\ntype: Task\n", "unterminated frontmatter"),
+    ],
+)
+def test_lint_refuses_unreadable_frontmatter(
+    text: str,
+    message: str,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    calls = fake_lint(monkeypatch)
+    monkeypatch.setattr("sys.stdin", io.StringIO(text))
+    assert cli.main(["issue", "lint", "-", "--type", "task"]) == 1
+    assert calls == []
+    assert f"error draft [draft] {message}" in capsys.readouterr().out
