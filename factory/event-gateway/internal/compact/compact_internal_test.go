@@ -247,6 +247,21 @@ func TestGitIdentitiesOfAPush(t *testing.T) {
 	}
 }
 
+func TestPushCommitLimit(t *testing.T) {
+	t.Parallel()
+
+	payload := `{"commits_total":99,"commits":[` +
+		strings.Repeat(`{"id":"kept","message":"subject\r\nbody","added":["file"]},`, 20) +
+		`{"id":"omitted"}],"ref":"r","commits_total":99}`
+	want := `{"commits":[` +
+		strings.TrimSuffix(strings.Repeat(`{"id":"kept","message":"subject"},`, 20), ",") +
+		`],"commits_total":21,"ref":"r"}`
+
+	if got := compactOf(t, eventPush, payload); got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
+	}
+}
+
 func TestKeepsKeyOrderAndNumbers(t *testing.T) {
 	t.Parallel()
 

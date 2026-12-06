@@ -87,7 +87,8 @@ func reduction(key string) []string {
 //     objects, and so do the items of `requested_reviewers`. The exception is
 //     a Git identity in a GitHub `push`: `pusher`, `head_commit.author`,
 //     `head_commit.committer`, and `author` and `committer` of each of
-//     `commits`. These skip the reduction.
+//     `commits`. These skip the reduction and the push keep list selects
+//     the fields that stay.
 //   - Reduce `repository` to `full_name`, `default_branch` and `private`.
 //     Reduce `organization`, `installation` and `enterprise` to `id`.
 //   - Cut a string over 2 KiB to its first 2 KiB, ending on a character
@@ -97,8 +98,15 @@ func reduction(key string) []string {
 //
 // # Keep-lists
 //
-// This core applies the generic rules only. The per-event keep-lists of
-// GitHub events, and the commit rules of a push, arrive in a later change.
+// A GitHub event listed in keep.go keeps its listed paths after the generic
+// rules, together with `action` and `sender.login`. Missing paths are skipped.
+// A path through an array applies to each item. Other events get the generic
+// rules only.
+//
+// A GitHub push keeps at most 20 commits, each with its ID and the first
+// line of its message. The original array length goes in `commits_total`
+// immediately after `commits` and replaces any count from the payload.
+// A GitHub `issue_comment` turns a non-null `issue.pull_request` into true.
 //
 // # Limit
 //
@@ -125,8 +133,17 @@ func Payload(provider, event string, payload json.RawMessage) (json.RawMessage, 
 	}
 
 	push := provider == githubProvider && event == eventPush
+	root := simplify(tree, "", "", push)
 
-	return render(simplify(tree, "", "", push)), nil
+	if provider == githubProvider {
+		if rewrite, ok := eventRewrites[event]; ok {
+			root = root.rewrite(rewrite)
+		}
+
+		root = keepLists[event].pick(root)
+	}
+
+	return render(root), nil
 }
 
 // simplify applies the generic rules to `value`, the value of the member `key`
