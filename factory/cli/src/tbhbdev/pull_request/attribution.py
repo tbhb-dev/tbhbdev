@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, cast
 from tbhbdev.identity import attribution, models
 from tbhbdev.identity.commit import grammar
 from tbhbdev.identity.sessions import load_record
-from tbhbdev.identity.trailers import format_value, identity_key, trailer_agent
+from tbhbdev.identity.trailers import PARTS, format_value, identity_key, trailer_agent
 from tbhbdev.pull_request import opened
 
 if TYPE_CHECKING:
@@ -19,7 +19,6 @@ from tbhbdev.pull_request import github as pr_github
 from tbhbdev.pull_request import tools as pr_tools
 from tbhbdev.pull_request.description import (
     OPENED_KEY,
-    PARTS,
     commit_messages,
     opened_line,
     trailer_lines,
