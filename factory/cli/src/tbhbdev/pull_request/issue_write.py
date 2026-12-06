@@ -37,10 +37,7 @@ def add_checked_args(
 def is_checked(args: argparse.Namespace) -> bool:
     """Return whether ``args`` uses the checked create path."""
     return bool(
-        args.field
-        or args.assignee
-        or args.json
-        or args.request_id
+        any((args.field, args.assignee, args.json, args.request_id))
         or content.is_pilot_repo(args.repo)
     )
 
@@ -70,10 +67,8 @@ def write_checked_issue(args: argparse.Namespace, body: str, caller: str) -> int
             return 0
         if args.parent is not None:
             repo, number = args.parent
-            owner, name = (repo or args.repo).split("/")
-            content.link_sub_issue(
-                content.IssueRef(owner, name, number), res, caller=caller
-            )
+            p_ref = content.IssueRef(*(repo or args.repo).split("/"), number)
+            content.link_sub_issue(p_ref, res, caller=caller)
         if args.json:
             print(json.dumps(receipt_out.get("item", {"number": res.number})))
         else:

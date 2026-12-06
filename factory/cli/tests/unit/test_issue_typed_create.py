@@ -26,17 +26,10 @@ def _setup(mp: pytest.MonkeyPatch, tmp: Path) -> list[str]:
     mp.setattr("tbhbdev.pull_request.close.trailer", lambda _e: "Generated-by: t")
     mp.setattr("tbhbdev.content.issues._scan", lambda *_a, **_kw: None)
     flags = (
-        "--repo tbhb-dev/tbhbdev --type Task --label area:reports "
-        "--assignee octocat --field work-type=Planned --parent 8 --json"
+        f"--body-file {tmp / 't.md'} --repo tbhb-dev/tbhbdev --type Task "
+        "--label area:reports --assignee octocat --field work-type=Planned --parent 8"
     )
-    return [
-        "create",
-        "--title",
-        _T,
-        "--body-file",
-        str(tmp / "t.md"),
-        *shlex.split(flags),
-    ]
+    return ["create", "--title", _T, *shlex.split(flags), "--json"]
 
 
 class _Client:
@@ -58,8 +51,6 @@ class _Client:
 
             self.created[f"{p}/{n}"] = {
                 "number": n,
-                "id": 900 + n,
-                "url": f"https://github.com{p}/{n}",
                 "title": d["title"],
                 "body": d["body"],
                 "type": {"name": d["type"]},

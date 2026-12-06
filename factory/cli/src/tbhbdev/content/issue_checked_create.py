@@ -62,9 +62,9 @@ def _has_names(d: dict[str, object], exp: dict[str, object], k: str, nk: str) ->
 
 
 def _lists_and_fields_ok(
-    d: dict[str, object], rec: object, exp: dict[str, object]
+    d: dict[str, object], rec: dict[str, object], exp: dict[str, object]
 ) -> bool:
-    rf = d.get("fields") or (rec.get("fields") if isinstance(rec, dict) else None)
+    rf = d.get("fields") or rec.get("fields")
     af = rf if isinstance(rf, dict) else {}
     fields = cast("ProjectFields | None", exp.get("fields")) or {}
     return (
@@ -113,7 +113,7 @@ def _reserve_uuid(journal: issue_journal.IssueJournal, req_id: str) -> str:
 
 def _checked_create(
     req: tuple[Client, str, str, str],
-    payload: dict[str, object],
+    payload: dict[str, Json],
     proj: tuple[str | None, ProjectFields | None],
     opts: tuple[str | None, bool, dict[str, object] | None],
 ) -> IssueRef | Json:
@@ -131,8 +131,8 @@ def _checked_create(
         uid = _reserve_uuid(journal, req_id)
         flds = {
             k: v
-            for k, vd in (fields or {}).items()
-            if isinstance(v := vd.get("text"), str)
+            for k, d in (fields or {}).items()
+            if isinstance(v := d.get("text"), str)
         }
         rec: Json = {"id": uid, **({"fields": flds} if flds else {})}
         payload["body"] = render_issue_body(body, rec)
@@ -143,10 +143,9 @@ def _checked_create(
         ref = issue_create.create_issue((api, repo, payload, caller), proj)
         receipt = cast("issue_journal.IssueReceipt", journal.receipt(req_id))
         rec_dict = asdict(receipt)
+        exp = {**payload, "uuid": uid, "fields": fields}
         try:
-            created = _verify_created_issue(
-                api, ref, {**payload, "uuid": uid, "fields": fields}, receipt
-            )
+            created = _verify_created_issue(api, ref, exp, receipt)
         except Refused:
             pending = [*receipt.pending_steps, "verify_issue"]
             out["receipt"] = {**rec_dict, "status": "pending", "pending_steps": pending}
@@ -157,8 +156,7 @@ def _checked_create(
             "url": created.get("url", ""),
             "id": uid,
             "receipt": rec_dict,
-            "assignees": payload.get("assignees", []),
-            **{k: payload[k] for k in ("title", "type", "labels")},
+            **{k: payload.get(k, []) for k in ("title", "type", "labels", "assignees")},
         }
         return ref
 
@@ -190,22 +188,19 @@ def run_create(
         check_text_fn(api, text, what, visibility, repo=repo)
     if project is not None and fields:
         check_project_fn(api, project, fields)
-    payload: dict[str, object] = {
+    payload: dict[str, Json] = {
         "title": title,
         "body": body,
         "type": issue_type,
         "labels": labels,
     }
     if assignees:
-        payload["assignees"] = assignees
+        payload["assignees"] = list(assignees)
+    proj = (project, fields)
     if verify or request_id is not None:
-        return _checked_create(
-            req, payload, (project, fields), (request_id, dry_run, receipt_out)
-        )
+        return _checked_create(req, payload, proj, (request_id, dry_run, receipt_out))
     if not dry_run:
-        return issue_create.create_issue(
-            (api, repo, payload, caller), (project, fields)
-        )
+        return issue_create.create_issue((api, repo, payload, caller), proj)
     if project is None:
         return payload
     pv = issue_journal.project_preview(project, "<created-issue-node-id>", fields)
