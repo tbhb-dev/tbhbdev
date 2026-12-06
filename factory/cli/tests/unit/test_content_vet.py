@@ -7,6 +7,7 @@ from tbhbdev import content_vet, cue_runtime
 from tbhbdev.content_model import normalize
 
 SCHEMAS = Path(__file__).resolve().parents[2] / "schemas"
+TESTDATA = Path(__file__).resolve().parents[2] / "src/tbhbdev/pm/schemas/testdata"
 CI_HINT = "CI already checks this; state the observable outcome instead"
 TITLE = "Analysts can download reports"
 
@@ -291,3 +292,36 @@ def test_vet_requires_pinned_binary(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(cue_runtime, "resolve", missing)
     with pytest.raises(cue_runtime.CueError, match="is not installed"):
         content_vet.check({}, SCHEMAS)
+
+
+@pytest.mark.parametrize("kind", sorted(content_vet.WORK_VARIANTS))
+def test_lint_draft_per_type(kind: str) -> None:
+    valid = (TESTDATA / kind / "blocked-by.valid.md").read_text(encoding="utf-8")
+    assert content_vet.lint(valid, kind).refusals == ()
+    invalid = (TESTDATA / kind / "depends-on.invalid.md").read_text(encoding="utf-8")
+    (finding, *rest) = content_vet.lint(invalid, kind).refusals
+    assert (finding.code, finding.path, rest) == ("cue", "metadata.depends_on", [])
+    assert content_vet.section(finding) == "metadata"
+
+
+def test_lint_without_metadata_checks_the_body() -> None:
+    text = "# Analysts can download reports\n\n## Outcome\n\nToo short.\n"
+    result = content_vet.lint(text, "feature")
+    assert {content_vet.section(f) for f in result.refusals} >= {"outcome"}
+    assert content_vet.lint("no title", "feature").refusals == (
+        content_vet.Finding(
+            "draft", "", "Markdown must start with a nonempty level-one ATX heading"
+        ),
+    )
+
+
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [
+        ("---\n[1]\n---\n# T\n", "Frontmatter must be a mapping."),
+        ("---\ntype: Task\n", "unterminated frontmatter"),
+    ],
+)
+def test_lint_refuses_unreadable_frontmatter(text: str, message: str) -> None:
+    (finding,) = content_vet.lint(text, "task").refusals
+    assert (finding.code, finding.message) == ("draft", message)

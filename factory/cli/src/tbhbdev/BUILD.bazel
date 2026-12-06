@@ -112,10 +112,17 @@ cli_py_library(
 cli_py_library(
     name = "content_vet",
     srcs = ["content_vet.py"],
-    data = ["//factory/cli/src/tbhbdev/pm:schema_files"],
+    data = [
+        "//factory/cli:schemas",
+        "//factory/cli/src/tbhbdev/pm:schema_files",
+    ],
     imports = [".."],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = [":cue_runtime"],
+    deps = [
+        ":content_model",
+        ":cue_runtime",
+        "//factory/cli/src/tbhbdev/pull_request:frontmatter",
+    ],
 )
 
 cli_py_library(
@@ -162,7 +169,9 @@ cli_py_library(
     imports = [".."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
+        ":content_vet",
         ":issue_import",
+        "//factory/cli/src/tbhbdev/content:issues",
         "//factory/cli/src/tbhbdev/pull_request:close",
     ],
 )

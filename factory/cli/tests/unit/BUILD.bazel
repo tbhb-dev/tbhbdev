@@ -346,7 +346,10 @@ cli_py_test(
 cli_py_test(
     name = "test_content_vet",
     srcs = ["test_content_vet.py"],
-    data = ["//factory/cli:schemas"],
+    data = [
+        "//factory/cli:schemas",
+        "//factory/cli/src/tbhbdev/pm:schema_testdata",
+    ],
     imports = [".."],
     tags = ["io"],
     deps = [

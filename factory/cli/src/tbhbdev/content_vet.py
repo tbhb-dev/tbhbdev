@@ -8,11 +8,16 @@ from pathlib import Path
 from typing import cast
 
 from tbhbdev import cue_runtime
+from tbhbdev.content_model import Refused, normalize
+from tbhbdev.pull_request.frontmatter import FrontmatterError, parse_frontmatter
 
 type Json = dict[str, object]
 
+SCHEMA_VERSION = 1
+SCHEMAS = Path(__file__).resolve().parents[2] / "schemas"
 _ISSUE_SCHEMAS = Path(__file__).parent / "pm" / "schemas"
-_WORK_VARIANTS = {
+_BODY = "{blocks: #Variant.blocks, metrics: #Variant.metrics, ...}"
+WORK_VARIANTS = {
     "chore",
     "defect",
     "epic",
@@ -195,7 +200,7 @@ def check(
         and definition in {"#Draft", "#Variant"}
     ):
         kind = variant.casefold()
-        if variant_schema is None and kind not in _WORK_VARIANTS:
+        if variant_schema is None and kind not in WORK_VARIANTS:
             finding = Finding(
                 "issue-schema",
                 "variant",
@@ -234,3 +239,39 @@ def check(
     if vet.returncode:
         return CheckResult(_cue_refusals(vet.stderr, rules["ci"]))
     return _check_issue(draft, parent_type, rules)
+
+
+def section(finding: Finding) -> str:
+    """Name the draft section a finding points at."""
+    top, _, rest = finding.path.partition(".")
+    return rest.partition(".")[0] if top == "blocks" else top or "draft"
+
+
+def lint(text: str, kind: str, schemas: Path = SCHEMAS) -> CheckResult:
+    """Check a rendered issue draft or issue text against its type's schema.
+
+    Frontmatter, when present, is the metadata and gets the full type check.
+    Without it only the title, sections and size limits are checked. The
+    parent's type is not known here, so that rule is left to the writer.
+    Nothing outside the text and the schema files is read.
+    """
+    try:
+        metadata, body = parse_frontmatter(text)
+    except FrontmatterError as exc:
+        return CheckResult((Finding("draft", "", str(exc)),))
+    if metadata is not None and not isinstance(metadata, dict):
+        return CheckResult((Finding("draft", "", "Frontmatter must be a mapping."),))
+    try:
+        draft = normalize(
+            body.lstrip("\n"), object="issue", variant=kind, metadata=metadata or {}
+        )
+    except (Refused, ValueError) as exc:
+        return CheckResult((Finding("draft", "", str(exc)),))
+    if metadata:
+        result = check(draft, schemas)
+    else:
+        variant = _ISSUE_SCHEMAS / f"issue.{kind}.cue"
+        result = check(draft, schemas, variant_schema=variant, definition=_BODY)
+    return CheckResult(
+        tuple(f for f in result.refusals if f.code != "parent-type"), result.warnings
+    )

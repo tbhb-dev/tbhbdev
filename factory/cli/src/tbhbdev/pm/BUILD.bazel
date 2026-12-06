@@ -19,6 +19,7 @@ filegroup(
 filegroup(
     name = "schema_testdata",
     srcs = glob(["schemas/testdata/*/*.md"]),
+    visibility = ["//factory/cli:__subpackages__"],
 )
 
 genrule(
