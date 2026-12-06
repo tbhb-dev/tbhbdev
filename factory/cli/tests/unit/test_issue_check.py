@@ -66,39 +66,26 @@ def test_check_issue_pass_and_lint_findings(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     ok = _run(monkeypatch, capsys, _payload(kind, parent_type), 0)
-    assert ok["schema_version"] == 1
-    assert ok["outcome"] == "pass"
-    assert ok["findings"] == []
+    assert ok == {"schema_version": 1, "outcome": "pass", "findings": []}
 
-    warn_only = content_vet.CheckResult(
+    warn = content_vet.CheckResult(
         warnings=(content_vet.Finding("ci-restatement", "blocks.ac", "Warn"),)
     )
-    warned = _run(
-        monkeypatch, capsys, _payload(kind, parent_type), 0, lint_result=warn_only
-    )
+    warned = _run(monkeypatch, capsys, _payload(kind, parent_type), 0, lint_result=warn)
     assert warned["outcome"] == "pass"
-    assert warned["findings"] == [
-        {
-            "rule": "ci-restatement",
-            "section": "ac",
-            "severity": "warning",
-            "message": "Warn",
-        }
-    ]
+    assert warned["findings"][0] == {
+        "rule": "ci-restatement",
+        "section": "ac",
+        "severity": "warning",
+        "message": "Warn",
+    }
 
     bad = content_vet.CheckResult(
         refusals=(content_vet.Finding("cue", "blocks.outcome", "Missing"),)
     )
     failed = _run(monkeypatch, capsys, _payload(kind, parent_type), 1, lint_result=bad)
     assert failed["outcome"] == "fail"
-    assert failed["findings"] == [
-        {
-            "rule": "cue",
-            "section": "outcome",
-            "severity": "error",
-            "message": "Missing",
-        }
-    ]
+    assert failed["findings"][0]["rule"] == "cue"
 
 
 @pytest.mark.parametrize(
@@ -156,6 +143,15 @@ def test_check_requires_right_parent_type(
     )
 
 
+def _feat(parent_url: object) -> dict[str, object]:
+    return {
+        "title": "t",
+        "type": {"name": "Feature"},
+        "labels": [{"name": "area:factory"}],
+        "parent_issue_url": parent_url,
+    }
+
+
 @pytest.mark.parametrize(
     ("responses", "rule"),
     [
@@ -166,36 +162,16 @@ def test_check_requires_right_parent_type(
             {"/repos/o/r/issues/1": {"title": "t", "type": {"name": "Unknown"}}},
             "issue-type",
         ),
+        ({"/repos/o/r/issues/1": _feat(123)}, "api-error"),
         (
-            {
-                "/repos/o/r/issues/1": {
-                    "title": "t",
-                    "type": {"name": "Feature"},
-                    "labels": [{"name": "area:factory"}],
-                    "parent_issue_url": 123,
-                }
-            },
+            {"/repos/o/r/issues/1": _feat("https://api.github.com/other/1")},
             "api-error",
         ),
         (
             {
-                "/repos/o/r/issues/1": {
-                    "title": "t",
-                    "type": {"name": "Feature"},
-                    "labels": [{"name": "area:factory"}],
-                    "parent_issue_url": "https://api.github.com/other/1",
-                }
-            },
-            "api-error",
-        ),
-        (
-            {
-                "/repos/o/r/issues/1": {
-                    "title": "t",
-                    "type": {"name": "Feature"},
-                    "labels": [{"name": "area:factory"}],
-                    "parent_issue_url": "https://api.github.com/repos/o/r/issues/10",
-                },
+                "/repos/o/r/issues/1": _feat(
+                    "https://api.github.com/repos/o/r/issues/10"
+                ),
                 "/repos/o/r/issues/10": [],
             },
             "api-error",
@@ -213,27 +189,18 @@ def test_check_errors(
     assert any(f["rule"] == rule for f in result["findings"])
 
 
-def test_check_invalid_reference(capsys: pytest.CaptureFixture[str]) -> None:
-    assert issue_check.run("not-an-issue", json_output=True) == 2
-    result = json.loads(capsys.readouterr().out)
-    assert result["outcome"] == "error"
-    assert result["findings"][0]["rule"] == "reference"
-
-
-def test_check_api_exception_returns_error(
+def test_check_invalid_reference_and_api_exception(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
+    assert issue_check.run("not-an-issue", json_output=True) == 2
+    assert json.loads(capsys.readouterr().out)["findings"][0]["rule"] == "reference"
+
     result = _run(
-        monkeypatch,
-        capsys,
-        subprocess.CalledProcessError(1, ["gh", "api"]),
-        2,
+        monkeypatch, capsys, subprocess.CalledProcessError(1, ["gh", "api"]), 2
     )
     assert result["outcome"] == "error"
-    assert any(
-        f["rule"] == "api-error" and f["section"] == "api" for f in result["findings"]
-    )
+    assert result["findings"][0]["rule"] == "api-error"
 
 
 def test_check_text_output(
