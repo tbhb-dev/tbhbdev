@@ -3,14 +3,14 @@
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, cast
 
+from tbhbdev.content.issue_client import audit as _audit
+from tbhbdev.content.issue_client import visibility as _visibility
+from tbhbdev.content.issue_relationships import _issue_type
 from tbhbdev.content.issues import (
     Client,
     GhClient,
     IssueRef,
-    _audit,
     _check_text,
-    _issue_type,
-    _visibility,
 )
 from tbhbdev.content_model import Json, Refused
 
