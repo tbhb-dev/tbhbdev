@@ -200,6 +200,25 @@ def test_create_refuses_conflicting_receipt(
     assert [entry[0] for entry in client.calls] == ["POST"]
 
 
+def test_project(tmp_path: Path) -> None:
+    client = RecordingClient()
+    value: cw.Json = {"singleSelectOptionId": "OPTION"}
+    create_demo(project="PROJECT", fields={"FIELD": value}, client=client)
+    variables = {"project": "PROJECT", "item": "ITEM", "field": "FIELD", "value": value}
+    assert client.calls[1:] == [
+        ("GET", REF.path, None),
+        ("graphql", cw.ADD_ITEM, {"project": "PROJECT", "content": "ISSUE"}),
+        ("graphql", cw.SET_FIELD, variables),
+    ]
+    assert [e["verb"] for e in audit(tmp_path)] == [
+        "create_issue",
+        "add_to_project",
+        "set_project_field",
+    ]
+    cw.add_to_project(REF, "PROJECT", client=client)
+    assert len(client.calls) == 6
+
+
 def test_add_comment(scans: list[tuple[str, str]], tmp_path: Path) -> None:
     client = RecordingClient()
     text = "Exact\ncomment with example/other#9"
