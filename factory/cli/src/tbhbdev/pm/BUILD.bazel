@@ -6,13 +6,14 @@ load("@tbhb_rules//repo:defs.bzl", "repo_files")
 
 repo_files(visibility = ["//factory/cli:__subpackages__"])
 
-# The imported `pm` issue schemas and their test files. Nothing reads them yet.
+# The imported `pm` issue schemas and their test files.
 # Files in testdata/<variant>/ are named <case>.valid.md or <case>.invalid.md.
 # The test below vets each one against the shared schemas and the variant's
 # schema, and fails when a valid file is refused or an invalid file is accepted.
 filegroup(
     name = "schema_files",
     srcs = glob(["schemas/*.cue"]),
+    visibility = ["//factory/cli/src/tbhbdev:__pkg__"],
 )
 
 filegroup(

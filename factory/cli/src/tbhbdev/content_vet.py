@@ -147,6 +147,30 @@ def _issue_warnings(
     return tuple(warnings)
 
 
+def _variant_files(schema: Path | None) -> list[str]:
+    if schema is None:
+        return []
+    sections = schema.with_name("issue-sections.cue")
+    if not sections.is_file():
+        sections = _ISSUE_SCHEMAS / sections.name
+    return [str(sections.resolve()), str(schema.resolve())]
+
+
+def _check_issue(
+    draft: Json, parent_type: str | None, rules: dict[str, str]
+) -> CheckResult:
+    if draft["object"] != "issue":
+        return CheckResult()
+    kind = cast("str", draft["variant"]).casefold()
+    expected = _PARENT_TYPES.get(kind)
+    refusals = ()
+    if expected and (parent_type or "").casefold() != expected.casefold():
+        refusals = (
+            Finding("parent-type", "metadata.parent", f"Parent must be an {expected}."),
+        )
+    return CheckResult(refusals, _issue_warnings(draft, kind, rules))
+
+
 def check(
     draft: Json,
     schemas: Path,
@@ -171,15 +195,14 @@ def check(
         and definition in {"#Draft", "#Variant"}
     ):
         kind = variant.casefold()
-        if variant_schema is None:
-            if kind not in _WORK_VARIANTS:
-                finding = Finding(
-                    "issue-schema",
-                    "variant",
-                    f"No issue schema supplied for {variant}.",
-                )
-                return CheckResult((finding,))
-            variant_schema = _ISSUE_SCHEMAS / f"issue.{kind}.cue"
+        if variant_schema is None and kind not in _WORK_VARIANTS:
+            finding = Finding(
+                "issue-schema",
+                "variant",
+                f"No issue schema supplied for {variant}.",
+            )
+            return CheckResult((finding,))
+        variant_schema = variant_schema or _ISSUE_SCHEMAS / f"issue.{kind}.cue"
         fields = metadata.get("fields")
         if isinstance(fields, dict) and fields.get("source") == "review":
             metadata = {**metadata, "fields": {**fields, "source": "Review"}}
@@ -191,14 +214,6 @@ def check(
         str((schemas / name).resolve())
         for name in ("core.cue", "issue.cue", "taxonomy.cue")
     ]
-    files = shared.copy()
-    if variant_schema is not None:
-        sections = variant_schema.with_name("issue-sections.cue")
-        if not sections.is_file():
-            sections = _ISSUE_SCHEMAS / sections.name
-        if sections.is_file():
-            files.append(str(sections.resolve()))
-        files.append(str(variant_schema.resolve()))
     vet = _cue(
         binary,
         "vet",
@@ -206,7 +221,8 @@ def check(
         "-c",
         "-d",
         f"#Draft & ({definition})",
-        *files,
+        *shared,
+        *_variant_files(variant_schema),
         "json:",
         "-",
         data=json.dumps(draft),
@@ -217,13 +233,4 @@ def check(
     rules = cast("dict[str, str]", json.loads(patterns.stdout))
     if vet.returncode:
         return CheckResult(_cue_refusals(vet.stderr, rules["ci"]))
-    if draft["object"] != "issue":
-        return CheckResult()
-    kind = cast("str", draft["variant"]).casefold()
-    expected = _PARENT_TYPES.get(kind)
-    refusals = ()
-    if expected and (parent_type or "").casefold() != expected.casefold():
-        refusals = (
-            Finding("parent-type", "metadata.parent", f"Parent must be an {expected}."),
-        )
-    return CheckResult(refusals, _issue_warnings(draft, kind, rules))
+    return _check_issue(draft, parent_type, rules)

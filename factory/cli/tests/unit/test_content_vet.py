@@ -134,6 +134,50 @@ def test_issue_checks(
     assert joined_check.path == "blocks.acceptance-criteria.content.1.items.0.visible"
 
 
+@pytest.mark.parametrize("source", ["review", "Import"])
+def test_work_issue_schema(source: str) -> None:
+    draft = normalize(
+        "# Readers can retry previews\n\n"
+        "## Outcome\n\nReaders can reopen previews.\n\n"
+        "## Context\n\nReaders need reliable previews.\n\n"
+        "## Acceptance criteria\n\n- AC1: Preview responds.\n- AC2: Retry works.\n\n"
+        "## Verification\n\n- V1: Preview responds.\n",
+        object="issue",
+        variant="Feature",
+        metadata={
+            "type": "Feature",
+            "area": "area:reports",
+            "fields": {"work-type": "Planned", "source": source},
+            "assignees": [],
+            "parent": "owner/repo#53",
+        },
+    )
+    result = content_vet.check(draft, SCHEMAS, parent_type="Epic")
+    assert result == content_vet.CheckResult()
+
+
+def test_service_issue_schema(tmp_path: Path) -> None:
+    draft = normalize(
+        "# Reports vanished during export\n",
+        object="issue",
+        variant="Incident",
+        metadata={"type": "Incident", "area": "area:reports", "fields": {}},
+    )
+    assert content_vet.check(draft, SCHEMAS).refusals == (
+        content_vet.Finding(
+            "issue-schema", "variant", "No issue schema supplied for Incident."
+        ),
+    )
+
+    variant = tmp_path / "issue.incident.cue"
+    variant.write_text("package content\n#Variant: {variant: #Incident, ...}\n")
+    variant.with_name("issue-sections.cue").write_text(
+        'package content\n#Incident: "incident"\n'
+    )
+    result = content_vet.check(draft, SCHEMAS, variant_schema=variant)
+    assert result == content_vet.CheckResult()
+
+
 @pytest.mark.parametrize(
     ("kind", "title", "refused"),
     [

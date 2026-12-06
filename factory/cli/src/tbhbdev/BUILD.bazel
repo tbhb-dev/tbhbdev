@@ -111,6 +111,7 @@ cli_py_library(
 cli_py_library(
     name = "content_vet",
     srcs = ["content_vet.py"],
+    data = ["//factory/cli/src/tbhbdev/pm:schema_files"],
     imports = [".."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [":cue_runtime"],
