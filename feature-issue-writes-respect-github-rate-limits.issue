@@ -1,0 +1,46 @@
+---
+issue_id: 01a2499a-0240-7294-9bf8-ae1c982e744b
+type: Feature
+title: Writers can stay inside GitHub's rate limits
+labels: [area/agent]
+parent: none
+parent_slug: epic-loops-read-and-write-issues-through-the-cli
+target: tbhb-dev/tbhbdev
+parent_target: tbhb-dev/tbhbdev
+blocked_by: []
+origin: [the GitHub Issues design (2026-12-05)]
+priority: Standard
+work_type: Planned
+source: Operator
+number:
+destination: tbhbdev/factory/cli
+status: Draft
+generated:
+  - role: generated
+    harness: claude-code:2.1.333
+    model: anthropic:claude-sonnet-5-5
+    surface: cli
+    at: "2026-12-06T04:25:59Z"
+not_ready: cue blockOrder.3 conflicting values 'verification' and 'acceptance-criteria'
+mech: returned
+---
+
+Touches: `factory/cli/src/tbhbdev/content/issues.py` `factory/cli/tests/unit/content/test_issues.py`
+
+## Outcome
+
+Bulk issue writes pace themselves and back off on throttling, pausing instead of failing.
+
+## Context
+
+GitHub allows 80 content-creating requests a minute and 500 an hour, and wants one second between writes. Loops share the same allowance.
+
+## Acceptance criteria
+
+- AC1: Writes run singly, at least a second apart. The journal budgets 60 writes a minute and 400 an hour.
+- AC2: Retry-After or reset time sets the wait, with jitter and at most four retries before the journal pauses.
+- AC3: A 20 percent reserve of the remaining balance is available to other loops.
+
+## Verification
+
+- V1: A test with a fake clock throttles at the limit and checks spacing, backoff, and the pause.
