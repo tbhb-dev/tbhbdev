@@ -97,7 +97,7 @@ def test_review_posts_the_identity_recorded_at_session_start(
         "session_id": session,
         "transcript_path": str(transcript),
     }
-    env = {}
+    env: dict[str, str] = {}
     if harness is Harness.CODEX:
         transcript.write_text(
             json.dumps(

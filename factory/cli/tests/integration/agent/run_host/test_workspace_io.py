@@ -226,9 +226,15 @@ def assert_stop_config(codex_home: Path, program: str = "tbhbdev") -> None:
         "command": f"{program} guard-gh-poll # tbhbdev alpha install",
         "timeout": 600,
     }
+    record = {
+        "type": "command",
+        "command": f"{program} identity record codex # tbhbdev alpha install",
+        "timeout": 600,
+    }
     assert json.loads(path.read_text()) == {
         "hooks": {
             "Stop": [{"hooks": [handler]}],
+            "SessionStart": [{"hooks": [record]}],
             "PreToolUse": [{"matcher": "^Bash$", "hooks": [guard]}],
         }
     }
