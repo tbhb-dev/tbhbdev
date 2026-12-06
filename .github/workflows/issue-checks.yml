@@ -7,7 +7,10 @@
 # mints a short-lived issues app token from the `issue-checks` environment
 # and passes it to the command in GH_TOKEN. The command's own writes are an
 # issue comment and a project field; neither raises an `issues` event, so
-# they start no further run.
+# they start no further run. Every comment goes through the command's
+# fail-closed secret scan, which reads a private config; the job stages it
+# from the `ISSUE_CHECKS_SCAN_CONFIG` secret of the same environment and
+# removes it when the job ends.
 name: issue-checks
 
 on:
@@ -45,6 +48,31 @@ jobs:
         with:
           persist-credentials: false
 
+      # Stop before any issue write when the environment has no scan config.
+      # The file goes where the CLI reads the host's config, in the runner's
+      # home directory: outside the checkout, so no cache, log or artifact
+      # step sees it. The secret is in this step's environment only.
+      - name: Stage the scan config
+        shell: bash
+        env:
+          SCAN_CONFIG: ${{ secrets.ISSUE_CHECKS_SCAN_CONFIG }}
+        run: |
+          if [[ -z ${SCAN_CONFIG} ]]; then
+            echo "::error::The issue-checks environment has no" \
+              "ISSUE_CHECKS_SCAN_CONFIG secret; the check cannot scan comments."
+            exit 1
+          fi
+          canary="^[[:space:]]*id[[:space:]]*=[[:space:]]*[\"']tbhb-private-canary[\"']"
+          if ! grep -Eq "$canary" <<<"$SCAN_CONFIG"; then
+            echo "::error::ISSUE_CHECKS_SCAN_CONFIG has no tbhb-private-canary" \
+              "rule, so it is not the private gitleaks config."
+            exit 1
+          fi
+          umask 077
+          config="${HOME}/.config/gitleaks/private.toml"
+          mkdir -p -- "${config%/*}"
+          printf '%s\n' "$SCAN_CONFIG" >"$config"
+
       - name: Set up Bazel for CI
         uses: ./.github/actions/setup-bazel-ci
         with:
@@ -62,6 +90,25 @@ jobs:
           permission-issues: write
           permission-organization-projects: write
 
+      # The command resolves the checkout's pinned cue and raw gitleaks from
+      # mise. Nothing is cached, so a restore cannot supply a stale tool.
+      - name: Install the pinned tools
+        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4  # v5.4.0
+        with:
+          version: 2026.12.0
+          cache: false
+          install_args: cue gitleaks
+
+      # Run from the checkout, not Bazel's runfiles: the tool pins, the
+      # committed gitleaks config and the scan root all come from the working
+      # directory.
+      - name: Resolve the pinned tools
+        shell: bash
+        run: |
+          bazelisk run --config=ci --run_under="cd ${GITHUB_WORKSPACE} &&" \
+            //factory/cli/src/tbhbdev:tbhbdev_bin -- cue path
+          mise which gitleaks
+
       # Issue text never reaches this script: the command reads the issue
       # through the API from its number.
       - name: Check the issue
@@ -71,6 +118,12 @@ jobs:
           REPOSITORY: ${{ github.repository }}
           ISSUE_NUMBER: ${{ github.event.issue.number }}
         run: |
-          bazelisk run --config=ci //factory/cli/src/tbhbdev:tbhbdev_bin -- \
+          bazelisk run --config=ci --run_under="cd ${GITHUB_WORKSPACE} &&" \
+            //factory/cli/src/tbhbdev:tbhbdev_bin -- \
             issue check "${REPOSITORY}#${ISSUE_NUMBER}" \
             --set-readiness --comment --skip-other-types
+
+      - name: Remove the scan config
+        if: always()
+        shell: bash
+        run: rm -f -- "${HOME}/.config/gitleaks/private.toml"

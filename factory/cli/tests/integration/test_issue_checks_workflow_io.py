@@ -1,0 +1,79 @@
+"""Exercise how the issue-checks workflow stages the private scan config."""
+
+import os
+import stat
+import subprocess
+from pathlib import Path
+
+import pytest
+import yaml
+
+from tbhbdev.scan_config import path as scan_config_path
+
+WORKSPACE = next(
+    parent.parent
+    for parent in Path(__file__).resolve().parents
+    if parent.name == "factory"
+)
+CANARY = "[[rules]]\nid = \"tbhb-private-canary\"\nregex = 'canary'\n"
+
+
+def _steps() -> dict[str, dict[str, object]]:
+    path = WORKSPACE / ".github/workflows/issue-checks.yml"
+    jobs = yaml.safe_load(path.read_text())["jobs"]
+    return {step["name"]: step for step in jobs["check"]["steps"]}
+
+
+def _run(name: str, home: Path, config: str | None) -> subprocess.CompletedProcess[str]:
+    env = {"PATH": os.environ["PATH"], "HOME": str(home)}
+    if config is not None:
+        env["SCAN_CONFIG"] = config
+    return subprocess.run(
+        ["bash", "-e", "-c", str(_steps()[name]["run"])],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def test_staging_writes_the_config_where_the_cli_reads_it(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    done = _run("Stage the scan config", tmp_path, CANARY)
+    assert done.returncode == 0, done.stderr
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    staged = scan_config_path.resolve()
+    assert staged.read_text() == CANARY + "\n"
+    assert stat.S_IMODE(staged.stat().st_mode) == 0o600
+    assert stat.S_IMODE(staged.parent.stat().st_mode) == 0o700
+
+    done = _run("Remove the scan config", tmp_path, None)
+    assert done.returncode == 0
+    assert not staged.exists()
+
+
+@pytest.mark.parametrize("config", [None, "", "[[rules]]\nid = 'other'\n"])
+def test_staging_stops_without_a_usable_config(
+    config: str | None, tmp_path: Path
+) -> None:
+    home = tmp_path / "home"
+    home.mkdir()
+    done = _run("Stage the scan config", home, config)
+    assert done.returncode == 1
+    assert "::error::" in done.stdout
+    assert list(home.iterdir()) == []
+
+
+def test_the_secret_stays_in_the_staging_step_and_comes_first() -> None:
+    steps = _steps()
+    names = list(steps)
+    stage = names.index("Stage the scan config")
+    assert stage < names.index("Mint the issues app token")
+    assert stage < names.index("Check the issue")
+    assert names.index("Remove the scan config") > names.index("Check the issue")
+    assert steps["Remove the scan config"]["if"] == "always()"
+    for name, step in steps.items():
+        assert ("ISSUE_CHECKS_SCAN_CONFIG" in str(step)) == (
+            name == "Stage the scan config"
+        )

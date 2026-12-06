@@ -8,6 +8,7 @@ from unittest.mock import ANY, Mock, call
 import pytest
 
 from tbhbdev import content_vet, issue, issue_check
+from tbhbdev.guard import secret_scan
 from tbhbdev.identity import trailers
 
 if TYPE_CHECKING:
@@ -484,6 +485,52 @@ def test_comment_lifecycle_v1_and_v2(
     assert "shape" in body2
     assert "ac" in body2
     assert trailers.has_generated_trailer(body2)
+
+
+def test_comment_scans_under_the_staged_config(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+) -> None:
+    """What the hosted job stages: no config stops the write, a config guards it."""
+    real_scan = secret_scan.scan
+    comments: list[dict[str, object]] = []
+    writes, _ = _comment_client(monkeypatch, tmp_path, _payload("task"), comments)
+    home = tmp_path / "home"
+    monkeypatch.setattr("pathlib.Path.home", lambda: home)
+    monkeypatch.setattr("tbhbdev.content.issues.secret_scan.scan", real_scan)
+    scanned: list[Path] = []
+    monkeypatch.setattr(
+        secret_scan,
+        "run_gitleaks",
+        lambda _text, _what, config, **_k: scanned.append(config),
+    )
+
+    def run_with(refusals: tuple[content_vet.Finding, ...]) -> int:
+        monkeypatch.setattr(
+            "tbhbdev.issue_check.content_vet.lint",
+            lambda *_a, **_k: content_vet.CheckResult(refusals=refusals),
+        )
+        code = issue.main(["check", "o/r#1", "--json", "--comment"], "tbhbdev")
+        capsys.readouterr()
+        return code
+
+    invalid = (content_vet.Finding("cue", "blocks.outcome", "Missing outcome"),)
+    assert run_with(invalid) == 2
+    assert writes == []
+    assert scanned == []
+
+    config = home / ".config/gitleaks/private.toml"
+    config.parent.mkdir(parents=True)
+    config.write_text('[[rules]]\nid = "tbhb-private-canary"\nregex = "canary"\n')
+    assert run_with(invalid) == 1
+    assert [write[0] for write in writes] == ["POST"]
+    assert len(scanned) == 1
+    assert run_with(()) == 0
+    assert [write[0] for write in writes] == ["POST", "PATCH"]
+    assert writes[1][1] == "/repos/o/r/issues/comments/900"
+    assert len(comments) == 1
+    assert len(scanned) == 2
 
 
 def test_comment_pass_without_existing_comment_posts_nothing(
