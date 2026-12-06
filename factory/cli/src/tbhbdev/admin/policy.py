@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from typing import cast
 from urllib.parse import unquote, urlsplit
 
-from tbhbdev.admin import policy_ruleset
+from tbhbdev.admin import policy_graphql, policy_ruleset
 from tbhbdev.admin.policy_paths import PART as _PART
 from tbhbdev.admin.policy_paths import REPO as _REPO
 
@@ -108,6 +108,8 @@ FAMILIES = (
         rf"{ORG}/properties/(?:schema(?:/{_PART})?|values)",
         "organization_custom_properties",
     ),
+    (rf"{ORG}/issue-types(?:/[0-9]+)?", "organization_issue_types"),
+    (rf"{ORG}/issue-fields(?:/[0-9]+)?", "organization_issue_fields"),
     (rf"{_REPO}/contents(?:/{_PART})*", "contents"),
     (
         rf"{_REPO}/pulls(?:/[0-9]+)?(?:/(?:reviews|comments|requested_reviewers)(?:/[0-9]+)?)?",
@@ -390,6 +392,22 @@ def check(  # noqa: PLR0911  # Ordered default-deny decisions.
     if owner and owner[1] != OWNER:
         return Decision(allowed=False, code="foreign_owner", path=canonical)
     payload: dict[str, object] = body or {}
+    if canonical == "/graphql":
+        if method != "POST":
+            return Decision(allowed=False, code="endpoint_denied", path=canonical)
+        allowed, code = policy_graphql.check(OWNER, payload)
+        if not allowed:
+            return Decision(allowed=False, code=code, path=canonical)
+        return Decision(
+            allowed=True,
+            code="allowed",
+            path=canonical,
+            permission="organization_projects",
+        )
+    if method == "DELETE" and re.fullmatch(
+        rf"{ORG}/issue-(?:types|fields)(?:/[0-9]+)?", canonical
+    ):
+        return Decision(allowed=False, code="endpoint_denied", path=canonical)
     code = explicit_refusal(method, canonical, payload, protected)
     if code:
         return Decision(allowed=False, code=code, path=canonical)

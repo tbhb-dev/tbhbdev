@@ -101,3 +101,239 @@ def test_non_archive_write_to_self_repository_still_passes() -> None:
     assert policy.check(
         "PATCH", "/repos/tbhb-dev/tbhbdev", {"description": "x"}
     ).allowed
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "permission"),
+    [
+        ("GET", "/orgs/tbhb-dev/issue-types", "organization_issue_types"),
+        ("POST", "/orgs/tbhb-dev/issue-types", "organization_issue_types"),
+        ("GET", "/orgs/tbhb-dev/issue-types/42", "organization_issue_types"),
+        ("PUT", "/orgs/tbhb-dev/issue-types/42", "organization_issue_types"),
+        ("PATCH", "/orgs/tbhb-dev/issue-types/42", "organization_issue_types"),
+        ("GET", "/orgs/tbhb-dev/issue-fields", "organization_issue_fields"),
+        ("POST", "/orgs/tbhb-dev/issue-fields", "organization_issue_fields"),
+        ("GET", "/orgs/tbhb-dev/issue-fields/42", "organization_issue_fields"),
+        ("PATCH", "/orgs/tbhb-dev/issue-fields/42", "organization_issue_fields"),
+        ("PUT", "/orgs/tbhb-dev/issue-fields/42", "organization_issue_fields"),
+    ],
+)
+def test_org_issue_definitions_allowed(method: str, path: str, permission: str) -> None:
+    assert policy.check(method, path, {} if method != "GET" else None) == (
+        policy.Decision(allowed=True, code="allowed", path=path, permission=permission)
+    )
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "code"),
+    [
+        ("DELETE", "/orgs/tbhb-dev/issue-types/42", "endpoint_denied"),
+        ("DELETE", "/orgs/tbhb-dev/issue-fields/42", "endpoint_denied"),
+        ("GET", "/orgs/other-org/issue-types", "foreign_owner"),
+        ("POST", "/orgs/other-org/issue-fields", "foreign_owner"),
+    ],
+)
+def test_org_issue_definitions_refused(method: str, path: str, code: str) -> None:
+    assert policy.check(method, path) == policy.Decision(
+        allowed=False, code=code, path=path
+    )
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {
+            "query": (
+                "mutation CreateWork($ownerId: ID!, $title: String!) {"
+                " createProjectV2(input: {ownerId: $ownerId, title: $title}) {"
+                " projectV2 { id number } } }"
+            ),
+            "variables": {"ownerId": "O_1", "title": "Work"},
+        },
+        {
+            "query": (
+                "mutation UpdateWork($id: ID!) {"
+                ' updateProjectV2(input: {projectId: $id, title: "Work"}) {'
+                " projectV2 { id } } }"
+            ),
+        },
+        {
+            "query": (
+                "mutation CreateField($id: ID!) {"
+                " createProjectV2Field(input: {"
+                ' projectId: $id, dataType: SINGLE_SELECT, name: "Status",'
+                ' singleSelectOptions: [{name: "Todo", color: BLUE, description: ""}]'
+                " }) { projectV2Field { ... on ProjectV2SingleSelectField { id } } } }"
+            ),
+        },
+        {
+            "query": (
+                "mutation UpdateField($id: ID!) {"
+                " updateProjectV2Field(input: {"
+                ' fieldId: $id, name: "Stage"'
+                " }) { projectV2Field { ... on ProjectV2SingleSelectField { id } } } }"
+            ),
+        },
+        {
+            "query": (
+                "mutation LinkRepo($projectId: ID!, $repoId: ID!) {"
+                " linkProjectV2ToRepository(input: {"
+                " projectId: $projectId, repositoryId: $repoId"
+                " }) { repository { id } } }"
+            ),
+        },
+        {
+            "query": (
+                "query OrgProject {"
+                ' organization(login: "tbhb-dev") {'
+                " id projectV2(number: 1) { id title }"
+                " } }"
+            ),
+        },
+        {
+            "query": (
+                "query OrgProjects($login: String!) {"
+                " organization(login: $login) {"
+                " projectsV2(first: 20) { nodes { id number } }"
+                " } }"
+            ),
+            "variables": {"login": "tbhb-dev"},
+        },
+    ],
+)
+def test_graphql_project_operations_allowed(body: dict[str, object]) -> None:
+    assert policy.check("POST", "/graphql", body) == policy.Decision(
+        allowed=True,
+        code="allowed",
+        path="/graphql",
+        permission="organization_projects",
+    )
+
+
+@pytest.mark.parametrize(
+    ("body", "code"),
+    [
+        (
+            {
+                "query": (
+                    "mutation DeleteProject {"
+                    ' deleteProjectV2(input: {projectId: "P_1"}) { projectV2 { id } }'
+                    " }"
+                ),
+            },
+            "project_deletion",
+        ),
+        (
+            {
+                "query": (
+                    "mutation DeleteField {"
+                    ' deleteProjectV2Field(input: {fieldId: "F_1"})'
+                    " { projectV2Field { id } } }"
+                ),
+            },
+            "project_deletion",
+        ),
+        (
+            {
+                "query": (
+                    "mutation DeleteItem {"
+                    ' deleteProjectV2Item(input: {projectId: "P_1", itemId: "I_1"})'
+                    " { deletedItemId } }"
+                ),
+            },
+            "project_deletion",
+        ),
+        (
+            {
+                "query": (
+                    "mutation AliasedDelete {"
+                    ' x: deleteProjectV2(input: {projectId: "P_1"})'
+                    " { projectV2 { id } } }"
+                ),
+            },
+            "project_deletion",
+        ),
+        (
+            {
+                "query": (
+                    'query ForeignOrg { organization(login: "other-org") { id } }'
+                ),
+            },
+            "foreign_owner",
+        ),
+        (
+            {
+                "query": (
+                    "query ForeignOrgVar($login: String!) {"
+                    " organization(login: $login) { id }"
+                    " }"
+                ),
+                "variables": {"login": "other-org"},
+            },
+            "foreign_owner",
+        ),
+        (
+            {
+                "query": (
+                    "mutation {"
+                    ' createProjectV2(input: {ownerId: "O_1", title: "Work"})'
+                    " { projectV2 { id } } }"
+                ),
+            },
+            "unnamed_operation",
+        ),
+        (
+            {
+                "query": 'query { organization(login: "tbhb-dev") { id } }',
+            },
+            "unnamed_operation",
+        ),
+        (
+            {
+                "query": '{ organization(login: "tbhb-dev") { id } }',
+            },
+            "unnamed_operation",
+        ),
+        (
+            {
+                "query": (
+                    "mutation AddItem {"
+                    ' addProjectV2ItemById(input: {projectId: "P_1", contentId: "I_1"})'
+                    " { item { id } } }"
+                ),
+            },
+            "endpoint_denied",
+        ),
+        (
+            {
+                "query": "query Viewer { viewer { login } }",
+            },
+            "endpoint_denied",
+        ),
+        (
+            {
+                "query": (
+                    "query OrgMembers {"
+                    ' organization(login: "tbhb-dev")'
+                    " { membersWithRole(first: 10) { nodes { login } } } }"
+                ),
+            },
+            "endpoint_denied",
+        ),
+        (
+            {
+                "query": (
+                    "mutation CreateWork {"
+                    ' createProjectV2(input: {ownerId: "O_1", title: "Work"})'
+                    " { projectV2 { id } } }"
+                ),
+                "operationName": "OtherName",
+            },
+            "endpoint_denied",
+        ),
+    ],
+)
+def test_graphql_project_operations_refused(body: dict[str, object], code: str) -> None:
+    assert policy.check("POST", "/graphql", body) == policy.Decision(
+        allowed=False, code=code, path="/graphql"
+    )
