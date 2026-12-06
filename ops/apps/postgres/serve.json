@@ -1,0 +1,5 @@
+{
+  "Services": {
+    "svc:postgres": {"TCP": {"5432": {"TCPForward": "pgbouncer:6432"}}}
+  }
+}

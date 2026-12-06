@@ -134,7 +134,21 @@ def test_issue_checks(
     assert joined_check.path == "blocks.acceptance-criteria.content.1.items.0.visible"
 
 
-@pytest.mark.parametrize("source", ["review", "Audit", "Backport", "Operator"])
+APPROVED_SOURCES = (
+    "Operator",
+    "Review",
+    "Incident",
+    "Check",
+    "Backport",
+    "Triage",
+    "Coord",
+    "Agent",
+    "Design work",
+    "Audit",
+)
+
+
+@pytest.mark.parametrize("source", [*APPROVED_SOURCES, "review", "Unknown"])
 def test_work_issue_schema(source: str) -> None:
     draft = normalize(
         "# Readers can retry previews\n\n"
@@ -153,7 +167,15 @@ def test_work_issue_schema(source: str) -> None:
         },
     )
     result = content_vet.check(draft, SCHEMAS, parent_type="Epic")
-    assert result == content_vet.CheckResult()
+    if source == "Unknown":
+        diagnostic = "\n".join(
+            content_vet.format_refusal(item)
+            for item in result.refusals
+            if item.path == "metadata.fields.source"
+        )
+        assert all(f'"{value}"' in diagnostic for value in APPROVED_SOURCES), diagnostic
+    else:
+        assert result == content_vet.CheckResult()
 
 
 @pytest.mark.parametrize(
@@ -291,3 +313,80 @@ def test_vet_requires_pinned_binary(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(cue_runtime, "resolve", missing)
     with pytest.raises(cue_runtime.CueError, match="is not installed"):
         content_vet.check({}, SCHEMAS)
+
+
+INTAKE = (
+    "# Previews freeze when the report opens\n\n"
+    "## Outcome\n\nThe preview stays responsive when the report opens.\n\n"
+    "{actual}{reproduction}"
+    "## Acceptance criteria\n\n- AC1: The preview responds when the report opens.\n\n"
+    "## Verification\n\n- V1: {check}\n"
+)
+STEPS = "## Reproduction\n\n1. Open the monthly report.\n\n"
+ACTUAL = "## Actual\n\nThe preview stops responding.\n\n"
+OPEN_CHECK = "Open the report and confirm the preview responds."
+REGRESSION = "Regression test: Check that the report preview responds."
+
+
+def defect(
+    status: str, *, reproduction: str, check: str, actual: str = ACTUAL
+) -> content_vet.Json:
+    return normalize(
+        INTAKE.format(actual=actual, reproduction=reproduction, check=check),
+        object="issue",
+        variant="Defect",
+        metadata={
+            "type": "Defect",
+            "area": "area:reports",
+            "fields": {"work-type": "Unplanned", "severity": "SEV2"},
+            "status": status,
+            "assignees": [],
+        },
+    )
+
+
+def test_unverified_defect_needs_no_reproduction() -> None:
+    draft = defect("Unverified", reproduction="", check=OPEN_CHECK)
+    assert content_vet.check(draft, SCHEMAS) == content_vet.CheckResult()
+
+
+def test_unverified_defect_still_needs_the_failure() -> None:
+    draft = defect("Unverified", reproduction="", check=OPEN_CHECK, actual="")
+    result = content_vet.check(draft, SCHEMAS)
+    assert any(item.path.startswith("blocks.actual") for item in result.refusals)
+
+
+@pytest.mark.parametrize(
+    ("reproduction", "check", "path"),
+    [
+        ("", REGRESSION, "blocks.reproduction"),
+        (STEPS, OPEN_CHECK, "blocks.verification"),
+    ],
+)
+def test_ready_defect_needs_steps_and_a_regression_test(
+    reproduction: str, check: str, path: str
+) -> None:
+    draft = defect("Ready", reproduction=reproduction, check=check)
+    result = content_vet.check(draft, SCHEMAS)
+    assert any(item.path.startswith(path) for item in result.refusals)
+
+
+def test_ready_defect_with_steps_and_a_regression_test() -> None:
+    draft = defect("Ready", reproduction=STEPS, check=REGRESSION)
+    assert content_vet.check(draft, SCHEMAS) == content_vet.CheckResult()
+
+
+def test_non_defect_cannot_be_unverified() -> None:
+    draft = normalize(
+        f"# {TITLE}\n",
+        object="issue",
+        variant="Feature",
+        metadata={"type": "Feature", "status": "Unverified"},
+    )
+    result = content_vet.check(draft, SCHEMAS, parent_type="Epic")
+    assert result.refusals == (
+        content_vet.Finding(
+            "unverified-type", "metadata.status", "Only a Defect can be Unverified."
+        ),
+    )
+    assert content_vet.guide(result.refusals[0]).startswith("Use Draft")

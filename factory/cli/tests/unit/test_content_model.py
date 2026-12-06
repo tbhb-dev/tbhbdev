@@ -8,7 +8,13 @@ from markdown_it import MarkdownIt
 from markdown_it.tree import SyntaxTreeNode
 from mdit_py_plugins.tasklists import tasklists_plugin
 
-from tbhbdev.content_model import _metrics, _text_metrics, _visible, normalize
+from tbhbdev.content_model import (
+    _metrics,
+    _text_metrics,
+    _visible,
+    normalize,
+    render_issue_body,
+)
 
 
 def _parse(source: str) -> SyntaxTreeNode:
@@ -268,6 +274,87 @@ def test_section_heading_is_not_text() -> None:
     assert _at(result, *outcome, "metrics", "atxHeadings") == 1
     assert str(_at(result, *outcome, "source")).startswith("## Outcome")
     assert _at(result, "metrics", "visible", "words") == 3
+
+
+@pytest.mark.parametrize("newline", ["\n", "\r\n"])
+def test_issue_record_is_excluded_from_sections(newline: str) -> None:
+    markdown = "# T\n\n## Outcome\n\nKeep this text.\n\n".replace("\n", newline)
+    block = (
+        "```json tbhbdev-record\n"
+        '{"version": 1, "values": {"State": "In Review"}}\n'
+        "```\n"
+    ).replace("\n", newline)
+    expected = _normalize(markdown)
+    expected["metadata"] = {"record": {"State": "In Review"}}
+    assert _normalize(markdown + block) == expected
+
+
+def test_issue_record_round_trip() -> None:
+    body = "## Outcome\n\nKeep this text."
+    values: dict[str, object] = {
+        "Labels": ["Help Wanted", "Mixed CASE", "café"],
+        "Empty array": [],
+        "Empty string": "",
+        "Unset": None,
+        "Details": "First line\r\n## Next line\n```\nLast line\n",
+        "Nested": {"Approved": False, "Count": 3},
+    }
+    rendered = render_issue_body(body, values)
+    assert rendered.startswith(f"{body}\n\n```json tbhbdev-record\n")
+    assert rendered.endswith("\n```\n")
+    draft = _normalize(f"# T\n\n{rendered}")
+    assert _at(draft, "metadata", "record") == values
+    updated = render_issue_body(rendered, {})
+    assert updated == render_issue_body(body, {})
+    assert _at(_normalize(f"# T\n\n{updated}"), "metadata", "record") == {}
+
+
+@pytest.mark.parametrize("version", ["2", "true", "1.0", '"1"', "null"])
+def test_unsupported_issue_record_version(version: str) -> None:
+    with pytest.raises(ValueError, match="Unsupported issue record version"):
+        _normalize(
+            "# T\n\n```json tbhbdev-record\n"
+            f'{{"version": {version}, "values": {{}}}}\n```'
+        )
+
+
+@pytest.mark.parametrize(
+    ("payload", "closing", "error", "message"),
+    [
+        ('{"version": 1,', "```", json.JSONDecodeError, "Expecting property name"),
+        (
+            '{"version": 1, "values": []}',
+            "```",
+            TypeError,
+            "Issue record values must be an object",
+        ),
+        (
+            '{"version": 1, "values": {}}',
+            "",
+            ValueError,
+            "Issue record fence must be closed",
+        ),
+    ],
+)
+def test_malformed_issue_record(
+    payload: str, closing: str, error: type[Exception], message: str
+) -> None:
+    with pytest.raises(error, match=message):
+        _normalize(f"# T\n\n```json tbhbdev-record\n{payload}\n{closing}")
+
+
+@pytest.mark.parametrize(
+    "fence",
+    [
+        "```json\n{}\n```\n",
+        "```json tbhbdev-record\n{}\n```\n\nMore text.\n",
+        "> ```json tbhbdev-record\n> {}\n> ```\n",
+    ],
+)
+def test_other_code_fences_stay_in_issue_sections(fence: str) -> None:
+    result = _normalize(f"# T\n\n## Example\n\n{fence}")
+    assert result["metadata"] == {}
+    assert _at(result, "blocks", "example", "metrics", "fencedCodeBlocks") == 1
 
 
 def test_issue_comment_has_no_title() -> None:

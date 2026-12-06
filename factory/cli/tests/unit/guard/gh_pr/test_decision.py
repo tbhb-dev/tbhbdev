@@ -123,6 +123,7 @@ BLOCKED = [
     "echo \\' ; gh pr merge 1",
     'echo "\\"" ; gh pr merge 1',
     "echo hi # gh pr view\ngh pr merge 1",
+    "gh issue create",
 ]
 
 
@@ -139,7 +140,6 @@ ALLOWED = [
     "gh -R a/b",
     "gh -R",
     "gh api repos/a/b/pulls/1/merge -X PUT",
-    "gh issue create",
     "mise run pr -- create",
     "mise run pr -- edit --pr 3",
     "mise run merge -- 3 --dry-run",
@@ -246,13 +246,12 @@ def test_branch_delete_match_preserves_api_arguments() -> None:
         "gh run view 1",
         "gh api repos/a/b/git/refs/heads/x",
         "gh api -X GET repos/a/b/git/refs/heads/x",
-        "gh api -X DELETE repos/a/b/issues/1",
         "gh api -X DELETE",
         "gh api",
         "gh api graphql -f 'query=query { viewer { login } }'",
         "gh api graphql -f 'query={ search(query: \"resolveReviewThread(a)\") }'",
         "gh api graphql -f 'input=resolveReviewThread(...)'",
-        "gh api repos/a/b/issues -f 'query=mutation { resolveReviewThread(...) }'",
+        "gh api repos/a/b/pulls -f 'query=mutation { resolveReviewThread(...) }'",
     ],
 )
 def test_new_hints_leave_other_commands_alone(text: str) -> None:
@@ -569,3 +568,98 @@ def test_every_hinted_command_line_parses_with_the_real_cli(command: str) -> Non
             close.build_parser("x").parse_args(words)
         else:
             pr_parser("x").parse_args(words[1:] if words[0] == "pr" else words)
+
+
+ISSUE_WRITE_HINT = (
+    "`gh issue {sub}` is blocked. From the repository clone, use the checked "
+    "`tbhbdev issue` command; `tbhbdev issue --help` lists its verbs."
+)
+
+
+REST_HINT = (
+    "A `gh api` issue, comment or Project write is blocked. From the repository "
+    "clone, use the checked `tbhbdev issue` command; `tbhbdev issue --help` "
+    "lists its verbs."
+)
+
+
+GRAPHQL_HINT = (
+    "A `gh api graphql` {name} mutation is blocked. From the repository clone, "
+    "use the checked `tbhbdev issue` command; `tbhbdev issue --help` lists "
+    "its verbs."
+)
+
+
+WRITE_ROUTES = [
+    ("gh issue create --title x", "gh-issue-write"),
+    ("gh issue comment 4 --body x", "gh-issue-write"),
+    ("gh -R a/b issue edit 4 --add-label x", "gh-issue-write"),
+    ("gh api repos/a/b/issues -f title=x", "gh-api-issue-write"),
+    ("gh api -X PATCH repos/a/b/issues/4 -f state=closed", "gh-api-issue-write"),
+    ("gh api repos/a/b/issues/4/comments -f body=x", "gh-api-issue-write"),
+    ("gh api -X DELETE repos/a/b/issues/comments/9", "gh-api-issue-write"),
+    ("gh api -X POST orgs/a/projectsV2/3/items -f id=x", "gh-api-issue-write"),
+    (
+        "gh api graphql -f 'query=mutation { closeIssue(input: $i) { id } }'",
+        "gh-graphql-issue-write",
+    ),
+    (
+        "gh api graphql -F query='mutation { addComment(input: $i) { a } }'",
+        "gh-graphql-issue-write",
+    ),
+    (
+        "gh api graphql -f 'query=mutation { updateProjectV2ItemFieldValue(a: 1) }'",
+        "gh-graphql-issue-write",
+    ),
+]
+
+
+READ_ROUTES = [
+    "gh issue view 4",
+    "gh issue list --label x",
+    "gh issue status",
+    "gh api repos/a/b/issues/4",
+    "gh api -X GET repos/a/b/issues -f state=open",
+    "gh api repos/a/b/issues/4/comments",
+    "gh api orgs/a/projectsV2/3/items",
+    "gh api graphql -f 'query=query { repository(name: \"x\") { issues { id } } }'",
+    "gh api graphql -f 'query=mutation { addPullRequestReview(input: $i) { a } }'",
+    "gh pr comment 4 --body x",
+    "gh pr view 4",
+    "gh api repos/a/b/pulls/4/comments -f body=x",
+    "tbhbdev issue close 4 --reason completed",
+    "tbhbdev issue create --type task --title x --body-file f.md",
+    "echo 'gh issue create'",
+]
+
+
+@pytest.mark.parametrize(("text", "rule"), WRITE_ROUTES)
+def test_issue_writes_are_refused_with_their_rule(text: str, rule: str) -> None:
+    message = guard.repository_message(text, in_repository=True)
+    assert message is not None
+    assert message.rule == rule
+
+
+@pytest.mark.parametrize("text", READ_ROUTES)
+def test_issue_reads_and_checked_commands_pass(text: str) -> None:
+    assert guard.repository_message(text, in_repository=True) is None
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("gh issue comment 4", ISSUE_WRITE_HINT.format(sub="comment")),
+        ("gh issue create", ISSUE_WRITE_HINT.format(sub="create")),
+        ("gh api repos/a/b/issues -f title=x", REST_HINT),
+        (
+            "gh api graphql -f 'query=mutation { addComment(a: 1) }'",
+            GRAPHQL_HINT.format(name="`addComment`"),
+        ),
+    ],
+)
+def test_issue_write_hint_points_to_the_checked_command(
+    text: str, expected: str
+) -> None:
+    found = run_find(text)
+    assert found is not None
+    assert guard.hint(found) == expected
