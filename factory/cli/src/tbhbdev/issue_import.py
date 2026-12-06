@@ -281,6 +281,7 @@ class SourceRecord:
     date: str = ""
     required_endpoint: bool = False
     birth_time_ms: int | None = None
+    address: str = ""
 
 
 @dataclass(frozen=True)
@@ -295,6 +296,7 @@ class FrozenEntry:
     request_key: str
     disposition: str
     required_endpoint: bool
+    address: str = ""
 
 
 @dataclass(frozen=True)
@@ -402,6 +404,7 @@ def _freeze_entry(
         rec.request_key,
         rec.disposition,
         rec.required_endpoint,
+        rec.address,
     )
 
 
@@ -446,15 +449,21 @@ def freeze_inventory(
     return FrozenManifest(entries, archive_ids, sorted_map, counts, digest)
 
 
+def read_manifest(path: Path) -> dict[str, object]:
+    """Read a frozen manifest and verify its digest."""
+    raw: dict[str, object] = json.loads(path.read_text(encoding="utf-8"))
+    expected = _digest({k: v for k, v in raw.items() if k != "digest"})
+    if raw.get("digest") != expected:
+        _fail("manifest digest mismatch")
+    return raw
+
+
 def restore_backup(backup_dir: Path, dest_dir: Path) -> str:
     """Restore a frozen source backup in isolation and verify its digest."""
-    raw = json.loads((backup_dir / "manifest.json").read_text(encoding="utf-8"))
-    expected = _digest({k: v for k, v in raw.items() if k != "digest"})
-    if raw["digest"] != expected:
-        _fail("manifest digest mismatch")
-    for entry in raw["entries"]:
+    raw = read_manifest(backup_dir / "manifest.json")
+    for entry in cast("list[dict[str, str]]", raw["entries"]):
         data = _safe_child(backup_dir, entry["name"]).read_bytes()
         if hashlib.sha256(data).hexdigest() != entry["sha256"]:
             _fail(f"hash mismatch for {entry['name']}")
         _write_safe(dest_dir, entry["name"], data)
-    return expected
+    return cast("str", raw["digest"])
