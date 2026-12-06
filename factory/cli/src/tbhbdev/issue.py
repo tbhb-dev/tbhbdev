@@ -7,12 +7,13 @@ import re
 import subprocess  # nosec B404
 import sys
 from collections import defaultdict
+from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, NoReturn, cast, override
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from tbhbdev import content_vet, issue_check, issue_import, issue_status
-from tbhbdev.content import issue_relations
+from tbhbdev.content import issue_relations, issues
 from tbhbdev.content.issue_client import GhClient
 from tbhbdev.content.issues import IssueRef
 lazy from tbhbdev.pull_request import close
@@ -111,8 +112,24 @@ def _build_new_parser(prog: str) -> _Parser:
     _add_write_flags(update_parser)
 
     comment_parser = sub.add_parser("comment", help="Comment on an existing issue.")
-    comment_parser.add_argument("id", type=_non_blank)
+    comment_parser.add_argument(
+        "id", type=_non_blank, help="Live issue as owner/repo#N."
+    )
     comment_parser.add_argument("--body", required=True, type=_non_blank)
+    comment_parser.add_argument(
+        "--kind",
+        choices=issues.WORK_NOTE_KINDS,
+        help="Work note kind (default: update).",
+    )
+    comment_parser.add_argument(
+        "--corrects", type=_positive_int, help="Previous comment ID."
+    )
+    comment_parser.add_argument("--original-author", type=_non_blank)
+    comment_parser.add_argument(
+        "--original-time",
+        type=datetime.fromisoformat,
+        help="ISO 8601 time with UTC offset.",
+    )
     _add_write_flags(comment_parser)
 
     reopen_parser = sub.add_parser("reopen", help="Reopen a closed issue.")
@@ -179,6 +196,11 @@ def _run_read(args: argparse.Namespace, store_path: Path) -> str:
 
 
 def _run_write(args: argparse.Namespace, store_path: Path) -> str:
+    if args.verb == "comment" and any(
+        (args.kind, args.corrects, args.original_author, args.original_time)
+    ):
+        msg = "work notes require a live issue reference (owner/repo#N)"
+        raise _UsageError(msg)
     store = _load_store(store_path)
     issues = cast("list[dict[str, object]]", store["issues"])
     index, item = _find_issue(issues, args.id)
@@ -215,12 +237,37 @@ def _run_new(argv: list[str], prog: str) -> int:
         store_path = _store_path()
         if args.verb in READ_VERBS:
             output = _run_read(args, store_path)
+        elif args.verb == "comment" and (match := _REFERENCE.fullmatch(args.id)):
+            request_id = args.request_id or str(uuid4())
+            ref = IssueRef(match["owner"], match["repo"], int(match["number"]))
+            note = issues.WorkNote(
+                args.body,
+                args.kind or "update",
+                request_id,
+                args.corrects,
+                args.original_author,
+                args.original_time,
+                args.if_version,
+            )
+            try:
+                output = json.dumps(issues.add_comment(ref, note, dry_run=args.dry_run))
+            except issues.Refused:
+                raise
+            except (
+                OSError,
+                RuntimeError,
+                TypeError,
+                ValueError,
+                subprocess.SubprocessError,
+            ) as exc:
+                msg = f"work note request {request_id}: {exc}"
+                raise _UnavailableError(msg) from exc
         else:
             output = _run_write(args, store_path)
     except _UsageError as exc:
         print(f"{prog}: {exc}", file=sys.stderr)
         return EXIT_USAGE
-    except _RefusalError as exc:
+    except (_RefusalError, issues.Refused) as exc:
         print(f"{prog}: {exc}", file=sys.stderr)
         return EXIT_REFUSED
     except _UnavailableError as exc:

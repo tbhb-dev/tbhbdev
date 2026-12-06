@@ -769,6 +769,130 @@ def test_write_dry_run_leaves_issue_untouched(
     assert store.read_text(encoding="utf-8") == before
 
 
+def test_work_notes_recover_a_lost_reply_and_keep_attribution(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    issue_path = "/repos/example/demo/issues/7"
+    posted: list[dict[str, object]] = []
+    scans: list[str] = []
+
+    class GitHub:
+        def configure(self, repository: str, *, projects: bool) -> None:
+            assert repository == "example/demo"
+            assert not projects
+
+        def graphql(
+            self, query: str, variables: dict[str, object]
+        ) -> dict[str, object]:
+            if "viewer" in query:
+                return {"data": {"viewer": {"login": "build-duty[bot]"}}}
+            assert variables["number"] == 7
+            return {
+                "data": {
+                    "repository": {
+                        "issue": {
+                            "comments": {
+                                "nodes": posted,
+                                "pageInfo": {"hasNextPage": False},
+                            }
+                        }
+                    }
+                }
+            }
+
+        def rest(
+            self, method: str, path: str, payload: dict[str, object] | None = None
+        ) -> dict[str, object]:
+            if (method, path) == ("GET", "/repos/example/demo"):
+                return {"full_name": "example/demo", "visibility": "public"}
+            if (method, path) == ("GET", "/repos/example/demo/issues/comments/101"):
+                return {"id": 101, "issue_url": f"https://api.github.com{issue_path}"}
+            assert (method, path) == ("POST", f"{issue_path}/comments")
+            assert payload is not None
+            assert payload["body"] == scans[-1]
+            number = 101 + len(posted)
+            posted.append({"fullDatabaseId": str(number), **payload})
+            if number == 101:
+                message = "response lost after append"
+                raise OSError(message)
+            return {"id": number}
+
+    audit = tmp_path / "audit.jsonl"
+    monkeypatch.setenv("TBHBDEV_ISSUE_JOURNAL", str(tmp_path / "journal"))
+    monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(audit))
+    monkeypatch.setattr("tbhbdev.content.issues.GhClient", GitHub)
+
+    def record_scan(text: str, *_: str) -> None:
+        scans.append(text)
+
+    def check_template(
+        draft: dict[str, object],
+        _schemas: Path,
+        *,
+        variant_schema: Path,
+        definition: str,
+    ) -> SimpleNamespace:
+        assert draft["variant"] == "work-note"
+        assert draft["object"] == "issue-comment"
+        assert variant_schema.name == "issue-comment.work-note.cue"
+        assert definition == "#Variant"
+        return SimpleNamespace(refusals=())
+
+    monkeypatch.setattr("tbhbdev.content.issues._scan", record_scan)
+    monkeypatch.setattr("tbhbdev.content_vet.check", check_template)
+    note = [
+        "issue",
+        "comment",
+        "example/demo#7",
+        "--kind",
+        "evidence",
+        "--body",
+        "Verified the result in `report.json`.",
+        "--request-id",
+        "verify-7",
+    ]
+    assert cli.main(note) == 2
+    error = capsys.readouterr().err
+    assert "verify-7" in error
+    assert "response lost after append" in error
+    assert cli.main(note) == 0
+    assert str(json.loads(capsys.readouterr().out)["id"]) == posted[0]["fullDatabaseId"]
+    assert cli.main(note) == 0
+    assert json.loads(capsys.readouterr().out)["id"] == 101
+    assert len(posted) == 1
+    assert "tbhbdev-note:" in scans[0]
+    assert "evidence" in scans[0]
+    assert "build-duty[bot]" in scans[0]
+
+    correction = [
+        "issue",
+        "comment",
+        "example/demo#7",
+        "--kind",
+        "decision",
+        "--corrects",
+        "101",
+        "--original-author",
+        "Riley",
+        "--original-time",
+        "2026-12-05T12:00:00Z",
+        "--body",
+        "Use the corrected result in `report-v2.json`.",
+    ]
+    assert cli.main(correction) == 0
+    assert json.loads(capsys.readouterr().out)["id"] == 102
+    assert len(posted) == 2
+    assert "issues/7#issuecomment-101" in scans[-1]
+    assert "Original author: ` Riley `" in scans[-1]
+    assert "Original time: 2026-12-05T12:00:00Z" in scans[-1]
+    assert "build-duty[bot]" in scans[-1]
+    entries = list(map(json.loads, audit.read_text(encoding="utf-8").splitlines()))
+    assert [(entry["verb"], entry["scan"]) for entry in entries] == [
+        ("add_comment", "pass"),
+        ("add_comment", "pass"),
+    ]
+
+
 def test_read_pagination_and_json_output(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
