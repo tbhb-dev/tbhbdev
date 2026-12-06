@@ -1,6 +1,7 @@
 """Check the Temporal role's start-up order against a fake Docker."""
 
 import json
+import re
 import shlex
 import stat
 import subprocess
@@ -177,19 +178,46 @@ def test_check_mode_runs_none_of_the_steps() -> None:
     assert include["when"] == "not ansible_check_mode"
 
 
-def test_dedicated_postgres_apply_requires_a_failed_gate_run() -> None:
+def _playbook_environment() -> jinja2.Environment:
+    environment = jinja2.Environment(undefined=jinja2.StrictUndefined)
+    environment.tests["match"] = lambda value, pattern: bool(re.match(pattern, value))
+    return environment
+
+
+def _run_playbook_pre_tasks(
+    *, check_mode: bool = False, **inputs: object
+) -> dict[str, object]:
+    """Evaluate temporal.yml pre_tasks and return the resulting host variables."""
     play = yaml.safe_load((ANSIBLE / "playbooks" / "temporal.yml").read_text())[0]
-    gate = play["pre_tasks"][0]
-    assert gate["when"] == "not ansible_check_mode"
-    condition = jinja2.Environment().compile_expression(
-        gate["ansible.builtin.assert"]["that"][0]
-    )
-    assert not condition()
-    assert not condition(temporal_postgres17_failed_run="0")
-    assert condition(temporal_postgres17_failed_run="12345")
+    environment = _playbook_environment()
+    variables: dict[str, object] = {
+        "ansible_check_mode": check_mode,
+        **inputs,
+    }
+    for task in play["pre_tasks"]:
+        when = task.get("when", [])
+        conditions = when if isinstance(when, list) else [when]
+        if not all(
+            environment.compile_expression(cond)(**variables) for cond in conditions
+        ):
+            continue
+        if "ansible.builtin.assert" in task:
+            for expr in task["ansible.builtin.assert"]["that"]:
+                if not environment.compile_expression(expr)(**variables):
+                    raise AssertionError(
+                        task["ansible.builtin.assert"].get("fail_msg", expr)
+                    )
+        elif "ansible.builtin.set_fact" in task:
+            for name, expr in task["ansible.builtin.set_fact"].items():
+                variables[name] = (
+                    environment.from_string(expr).render(**variables)
+                    if isinstance(expr, str)
+                    else expr
+                )
+    return variables
 
 
-def test_the_environment_file_names_the_shared_server_on_port_5432() -> None:
+def _render_temporal_env(postgres_host: object) -> str:
     copy = next(
         task["ansible.builtin.copy"]
         for task in _load("render.yml")
@@ -199,11 +227,134 @@ def test_the_environment_file_names_the_shared_server_on_port_5432() -> None:
     environment = jinja2.Environment(undefined=jinja2.StrictUndefined)
     environment.globals["lookup"] = lambda *_: "fake-password"
     environment.filters["quote"] = shlex.quote
-    rendered = environment.from_string(copy["content"]).render(
-        temporal_postgres_host="fake-postgres",
+    return environment.from_string(copy["content"]).render(
+        temporal_postgres_host=postgres_host,
         temporal_lookup_command="fake-lookup",
         temporal_app_ref="op://fake-vault/app/password",
     )
+
+
+def test_shared_postgres17_apply_accepts_passed_run_without_failure_id() -> None:
+    variables = _run_playbook_pre_tasks(
+        temporal_postgres_host="shared-pg17.internal",
+        temporal_postgres17_passed_run="12345",
+    )
+    rendered = _render_temporal_env(variables["temporal_postgres_host"])
+    assert "POSTGRES_SEEDS=shared-pg17.internal\n" in rendered
+
+
+def test_default_path_rejects_failure_evidence_alone() -> None:
+    with pytest.raises(AssertionError):
+        _run_playbook_pre_tasks(
+            temporal_postgres_host="shared-pg17.internal",
+            temporal_postgres17_failed_run="12345",
+        )
+
+
+@pytest.mark.parametrize(
+    "evidence",
+    [
+        {},
+        {"temporal_postgres17_passed_run": "0"},
+        {"temporal_postgres17_passed_run": 0},
+        {"temporal_postgres17_passed_run": "-1"},
+        {"temporal_postgres17_passed_run": ""},
+        {"temporal_postgres17_passed_run": None},
+        {"temporal_postgres17_passed_run": "pending"},
+        {"temporal_postgres17_passed_run": "skipped"},
+        {"temporal_postgres17_passed_run": "cancelled"},
+        {"temporal_postgres17_passed_run": True},
+        {"temporal_postgres17_passed_run": "123abc"},
+        {
+            "temporal_postgres_backend": "postgres15",
+            "temporal_postgres17_passed_run": "12345",
+        },
+    ],
+)
+def test_default_path_rejects_missing_or_invalid_evidence(
+    evidence: dict[str, object],
+) -> None:
+    with pytest.raises(AssertionError):
+        _run_playbook_pre_tasks(
+            temporal_postgres_host="shared-pg17.internal", **evidence
+        )
+
+
+@pytest.mark.parametrize(
+    "evidence",
+    [
+        {
+            "temporal_postgres17_passed_run": "12345",
+            "temporal_postgres17_failed_run": "67890",
+        },
+        {
+            "temporal_postgres_backend": "postgres16",
+            "temporal_postgres17_passed_run": "12345",
+            "temporal_postgres17_failed_run": "67890",
+            "temporal_dedicated_postgres_host": "dedicated-pg16.internal",
+        },
+        {
+            "temporal_postgres_backend": "postgres16",
+            "temporal_postgres17_passed_run": "12345",
+            "temporal_dedicated_postgres_host": "dedicated-pg16.internal",
+        },
+    ],
+)
+def test_playbook_rejects_contradictory_evidence(evidence: dict[str, object]) -> None:
+    with pytest.raises(AssertionError):
+        _run_playbook_pre_tasks(
+            temporal_postgres_host="shared-pg17.internal", **evidence
+        )
+
+
+def test_explicit_fallback_requires_failed_run_and_dedicated_endpoint() -> None:
+    variables = _run_playbook_pre_tasks(
+        temporal_postgres_host="shared-pg17.internal",
+        temporal_postgres_backend="postgres16",
+        temporal_postgres17_failed_run="67890",
+        temporal_dedicated_postgres_host="dedicated-pg16.internal",
+    )
+    rendered = _render_temporal_env(variables["temporal_postgres_host"])
+    assert "POSTGRES_SEEDS=dedicated-pg16.internal\n" in rendered
+    assert "POSTGRES_SEEDS=shared-pg17.internal\n" not in rendered
+
+    with pytest.raises(AssertionError):
+        _run_playbook_pre_tasks(
+            temporal_postgres_host="shared-pg17.internal",
+            temporal_postgres_backend="postgres16",
+            temporal_postgres17_failed_run="67890",
+        )
+
+    with pytest.raises(AssertionError):
+        _run_playbook_pre_tasks(
+            temporal_postgres_host="shared-pg17.internal",
+            temporal_postgres_backend="postgres16",
+            temporal_dedicated_postgres_host="dedicated-pg16.internal",
+        )
+
+
+def test_check_mode_preserves_selected_endpoint_without_gate_evidence() -> None:
+    shared = _run_playbook_pre_tasks(
+        check_mode=True,
+        temporal_postgres_host="shared-pg17.internal",
+    )
+    assert "POSTGRES_SEEDS=shared-pg17.internal\n" in _render_temporal_env(
+        shared["temporal_postgres_host"]
+    )
+
+    dedicated = _run_playbook_pre_tasks(
+        check_mode=True,
+        temporal_postgres_host="shared-pg17.internal",
+        temporal_postgres_backend="postgres16",
+        temporal_dedicated_postgres_host="dedicated-pg16.internal",
+    )
+    assert "POSTGRES_SEEDS=dedicated-pg16.internal\n" in _render_temporal_env(
+        dedicated["temporal_postgres_host"]
+    )
+
+
+def test_the_environment_file_names_the_shared_server_on_port_5432() -> None:
+    rendered = _render_temporal_env("fake-postgres")
     assert "POSTGRES_SEEDS=fake-postgres\n" in rendered
     assert "DB_PORT=5432\n" in rendered
     assert "POSTGRES_SEEDS=postgres\n" not in rendered
