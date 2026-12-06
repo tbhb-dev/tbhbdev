@@ -92,101 +92,110 @@ func workflowFields(key string) []string {
 	return paths
 }
 
-// `keepLists` holds the lists of the GitHub events that have one, by the value
-// of the X-GitHub-Event header.
-//
-//nolint:gochecknoglobals // a lookup table that nothing writes
-var keepLists = map[string]keepList{
-	eventPush: newKeepList(
-		"ref", "before", "after", "created", "deleted", "forced", "base_ref", "compare", "pusher.name",
-		"head_commit.id", "head_commit.message", "head_commit.timestamp", "head_commit.author.username",
-		commitsKey, commitsTotalKey,
-	),
-	"pull_request": newKeepList(
-		"number",
-		"pull_request.number", "pull_request.title", "pull_request.state", "pull_request.draft",
-		"pull_request.merged", "pull_request.merged_at", "pull_request.merge_commit_sha",
-		"pull_request.html_url", "pull_request.user.login",
-		"pull_request.head.ref", "pull_request.head.sha", "pull_request.base.ref", "pull_request.base.sha",
-		"pull_request.labels.name", "pull_request.requested_reviewers.login", "pull_request.body",
-		"label.name", "requested_reviewer.login", "changes",
-	),
-	"pull_request_review": newKeepList(
-		"review.id", "review.state", "review.body", "review.commit_id", "review.html_url",
-		"review.submitted_at", "review.user.login",
-		"pull_request.number", "pull_request.title", "pull_request.html_url", "pull_request.head.sha",
-	),
-	"pull_request_review_comment": newKeepList(
-		"comment.id", "comment.body", "comment.path", "comment.line", "comment.commit_id",
-		"comment.in_reply_to_id", "comment.html_url", "comment.user.login",
-		"pull_request.number", "pull_request.title",
-	),
-	eventIssueComment: newKeepList(
-		"comment.id", "comment.body", "comment.html_url", "comment.user.login",
-		"issue.number", "issue.title", "issue.state", "issue.html_url", "issue.pull_request",
-	),
-	"issues": newKeepList(
-		"issue.number", "issue.title", "issue.state", "issue.html_url", "issue.body", "issue.user.login",
-		"issue.labels.name", "label.name",
-	),
-	"check_suite": newKeepList(
-		"check_suite.id", "check_suite.status", "check_suite.conclusion", "check_suite.head_branch",
-		"check_suite.head_sha", "check_suite.app.slug", "check_suite.pull_requests.number",
-	),
-	"check_run": newKeepList(
-		"check_run.id", "check_run.name", "check_run.status", "check_run.conclusion", "check_run.head_sha",
-		"check_run.html_url", "check_run.app.slug",
-		"check_run.check_suite.id", "check_run.check_suite.head_branch", "check_run.pull_requests.number",
-	),
-	"workflow_run": newKeepList(append(workflowFields("workflow_run"), "workflow_run.path")...),
-	"workflow_job": newKeepList(workflowFields("workflow_job")...),
-	"create":       newKeepList("ref", "ref_type"),
-	"delete":       newKeepList("ref", "ref_type"),
+// githubKeepList matches the value of the X-GitHub-Event header.
+func githubKeepList(event string) keepList {
+	switch event {
+	case eventPush:
+		return newKeepList(
+			"ref", "before", "after", "created", "deleted", "forced", "base_ref", "compare", "pusher.name",
+			"head_commit.id", "head_commit.message", "head_commit.timestamp", "head_commit.author.username",
+			commitsKey, commitsTotalKey,
+		)
+	case "pull_request":
+		return newKeepList(
+			"number",
+			"pull_request.number", "pull_request.title", "pull_request.state", "pull_request.draft",
+			"pull_request.merged", "pull_request.merged_at", "pull_request.merge_commit_sha",
+			"pull_request.html_url", "pull_request.user.login",
+			"pull_request.head.ref", "pull_request.head.sha", "pull_request.base.ref", "pull_request.base.sha",
+			"pull_request.labels.name", "pull_request.requested_reviewers.login", "pull_request.body",
+			"label.name", "requested_reviewer.login", "changes",
+		)
+	case "pull_request_review":
+		return newKeepList(
+			"review.id", "review.state", "review.body", "review.commit_id", "review.html_url",
+			"review.submitted_at", "review.user.login",
+			"pull_request.number", "pull_request.title", "pull_request.html_url", "pull_request.head.sha",
+		)
+	case "pull_request_review_comment":
+		return newKeepList(
+			"comment.id", "comment.body", "comment.path", "comment.line", "comment.commit_id",
+			"comment.in_reply_to_id", "comment.html_url", "comment.user.login",
+			"pull_request.number", "pull_request.title",
+		)
+	case eventIssueComment:
+		return newKeepList(
+			"comment.id", "comment.body", "comment.html_url", "comment.user.login",
+			"issue.number", "issue.title", "issue.state", "issue.html_url", "issue.pull_request",
+		)
+	case "issues":
+		return newKeepList(
+			"issue.number", "issue.title", "issue.state", "issue.html_url", "issue.body", "issue.user.login",
+			"issue.labels.name", "label.name",
+		)
+	case "check_suite":
+		return newKeepList(
+			"check_suite.id", "check_suite.status", "check_suite.conclusion", "check_suite.head_branch",
+			"check_suite.head_sha", "check_suite.app.slug", "check_suite.pull_requests.number",
+		)
+	case "check_run":
+		return newKeepList(
+			"check_run.id", "check_run.name", "check_run.status", "check_run.conclusion", "check_run.head_sha",
+			"check_run.html_url", "check_run.app.slug",
+			"check_run.check_suite.id", "check_run.check_suite.head_branch", "check_run.pull_requests.number",
+		)
+	case "workflow_run":
+		return newKeepList(append(workflowFields("workflow_run"), "workflow_run.path")...)
+	case "workflow_job":
+		return newKeepList(workflowFields("workflow_job")...)
+	case "create", "delete":
+		return newKeepList("ref", "ref_type")
+	default:
+		return nil
+	}
 }
 
-// eventRewrites transform members of the root object before selecting paths.
-//
-//nolint:gochecknoglobals // a lookup table that nothing writes
-var eventRewrites = map[string]func(member) []member{
-	eventPush: func(entry member) []member {
-		if entry.key == commitsTotalKey {
-			return nil
-		}
+// compactPushMember replaces the supplied commit count and limits the commit list.
+func compactPushMember(entry member) []member {
+	if entry.key == commitsTotalKey {
+		return nil
+	}
 
-		if entry.key != commitsKey || entry.val.kind != kindArray {
-			return []member{entry}
-		}
-
-		total := len(entry.val.items)
-		shown := entry.val.items[:min(total, maxCommits)]
-		items := make([]node, len(shown))
-
-		for i, commit := range shown {
-			items[i] = commit.pick("id", "message").rewrite(func(field member) []member {
-				if field.key == "message" && field.val.kind == kindString {
-					line, _, _ := strings.Cut(field.val.text, "\n")
-					field.val = stringNode(strings.TrimSuffix(line, "\r"))
-				}
-
-				return []member{field}
-			})
-		}
-
-		entry.val.items = items
-
-		return []member{entry, {key: commitsTotalKey, val: literal(strconv.Itoa(total))}}
-	},
-	eventIssueComment: func(entry member) []member {
-		if entry.key == "issue" {
-			entry.val = entry.val.rewrite(func(field member) []member {
-				if field.key == "pull_request" && field.val.kind != kindNull {
-					field.val = literal("true")
-				}
-
-				return []member{field}
-			})
-		}
-
+	if entry.key != commitsKey || entry.val.kind != kindArray {
 		return []member{entry}
-	},
+	}
+
+	total := len(entry.val.items)
+	shown := entry.val.items[:min(total, maxCommits)]
+	items := make([]node, len(shown))
+
+	for i, commit := range shown {
+		items[i] = commit.pick("id", "message").rewrite(func(field member) []member {
+			if field.key == "message" && field.val.kind == kindString {
+				line, _, _ := strings.Cut(field.val.text, "\n")
+				field.val = stringNode(strings.TrimSuffix(line, "\r"))
+			}
+
+			return []member{field}
+		})
+	}
+
+	entry.val.items = items
+
+	return []member{entry, {key: commitsTotalKey, val: literal(strconv.Itoa(total))}}
+}
+
+// compactIssueCommentMember replaces pull request details with a flag.
+func compactIssueCommentMember(entry member) []member {
+	if entry.key == "issue" {
+		entry.val = entry.val.rewrite(func(field member) []member {
+			if field.key == "pull_request" && field.val.kind != kindNull {
+				field.val = literal("true")
+			}
+
+			return []member{field}
+		})
+	}
+
+	return []member{entry}
 }

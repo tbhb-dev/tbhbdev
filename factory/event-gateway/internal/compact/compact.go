@@ -136,11 +136,14 @@ func Payload(provider, event string, payload json.RawMessage) (json.RawMessage, 
 	root := simplify(tree, "", "", push)
 
 	if provider == githubProvider {
-		if rewrite, ok := eventRewrites[event]; ok {
-			root = root.rewrite(rewrite)
+		switch event {
+		case eventPush:
+			root = root.rewrite(compactPushMember)
+		case eventIssueComment:
+			root = root.rewrite(compactIssueCommentMember)
 		}
 
-		root = keepLists[event].pick(root)
+		root = githubKeepList(event).pick(root)
 	}
 
 	return render(root), nil
