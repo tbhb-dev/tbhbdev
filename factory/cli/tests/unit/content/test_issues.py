@@ -2,7 +2,7 @@ import json
 import subprocess
 from dataclasses import dataclass, field
 from functools import partial
-from typing import Protocol
+from typing import Protocol, cast
 lazy from collections.abc import Callable
 lazy from pathlib import Path
 
@@ -876,3 +876,156 @@ def test_create_issue_refuses_tbhbdev_repo(
     assert client.calls == []
     assert client.reads == []
     assert not (tmp_path / "audit.jsonl").exists()
+
+
+@dataclass
+class ListingClient:
+    """A repository that lists issues newest first and can lose a create reply."""
+
+    journal: cw.issue_journal.IssueJournal
+    listing: list[cw.Json] = field(default_factory=list)
+    lose_reply: bool = False
+    broken_page: int | None = None
+    posts: int = 0
+
+    def rest(self, method: str, path: str, payload: cw.Json | None = None) -> cw.Json:
+        if (method, path) == ("GET", "/repos/example/demo"):
+            return {"visibility": "private", "full_name": "example/demo"}
+        if method == "POST":
+            self.posts += 1
+            receipt = self.journal.receipt("create")
+            assert receipt is not None
+            marker = cw.create_marker(receipt.opaque_marker)
+            body = f"{(payload or {})['body']}\n{marker}\n"
+            self.listing.append({"number": 7, "node_id": "ISSUE", "body": body})
+            if self.lose_reply:
+                message = "response lost"
+                raise TimeoutError(message)
+            return {"number": 7}
+        if path.startswith(REF.path):
+            return next(item for item in self.listing if item["number"] == 7)
+        page = int(path.rsplit("=", 1)[1])
+        assert path.startswith("/repos/example/demo/issues?state=all&per_page=2&")
+        if page == self.broken_page:
+            raise subprocess.CalledProcessError(1, "gh")
+        return cast("cw.Json", cast("object", self.listing[2 * page - 2 : 2 * page]))
+
+    def graphql(self, query: str, variables: cw.Json) -> cw.Json:
+        raise AssertionError((query, variables))
+
+
+def listing_world(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, lose_reply: bool = True
+) -> tuple[ListingClient, Path]:
+    monkeypatch.setattr(cw, "PAGE_SIZE", 2)
+    journal = cw.issue_journal.IssueJournal(root=tmp_path / "journal")
+    client = ListingClient(journal, lose_reply=lose_reply)
+    # A pull request that carries the marker later must not count, and the
+    # created issue lands on the second page of the listing.
+    client.listing = [
+        {"number": 9, "node_id": "PR", "pull_request": {}, "body": "unrelated"},
+        {"number": 8, "node_id": "OTHER", "body": "unrelated"},
+    ]
+    return client, journal.root
+
+
+def recover(
+    root: Path, client: ListingClient, *, never_created: bool = False
+) -> object:
+    journal = cw.issue_journal.IssueJournal(root=root)
+    client.journal = journal
+    return cw.recover_create(
+        journal, "create", "example/demo", never_created=never_created, client=client
+    )
+
+
+def lose_create(client: ListingClient, root: Path) -> None:
+    journal = cw.issue_journal.IssueJournal(root=root)
+    with journal.request("create"), pytest.raises(TimeoutError):
+        create_demo(client=client)
+
+
+def test_recover_lost_create_response_across_restarts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, root = listing_world(tmp_path, monkeypatch)
+    lose_create(client, root)
+    receipt = cw.issue_journal.IssueJournal(root=root).receipt("create")
+    assert receipt is not None
+    assert (receipt.issue_id, receipt.pending_steps) == (None, ("create_issue",))
+    client.listing[0]["body"] = cw.create_marker(receipt.opaque_marker)
+    assert recover(root, client) == REF
+    assert recover(root, client) == REF
+    saved = cw.issue_journal.IssueJournal(root=root).receipt("create")
+    assert saved is not None
+    assert (saved.issue_id, saved.status) == (REF.issue_id, "completed")
+    marked = [i for i in client.listing if "tbhbdev-create" in str(i["body"])]
+    assert (client.posts, len(marked)) == (1, 2)
+    assert [i["number"] for i in marked] == [9, 7]
+
+
+@pytest.mark.parametrize("never_created", [False, True])
+def test_recover_without_a_match(
+    never_created: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, root = listing_world(tmp_path, monkeypatch)
+    journal = cw.issue_journal.IssueJournal(root=root)
+    with journal.request("create"):
+        journal.reserve("digest", ["create_issue"])
+    if never_created:
+        assert recover(root, client, never_created=True) is None
+    else:
+        with pytest.raises(cw.Refused, match="proof"):
+            recover(root, client)
+    receipt = journal.receipt("create")
+    assert receipt is not None
+    assert (receipt.issue_id, receipt.pending_steps) == (None, ("create_issue",))
+    assert client.posts == 0
+
+
+def mark(client: ListingClient, root: Path, *numbers: int) -> None:
+    receipt = cw.issue_journal.IssueJournal(root=root).receipt("create")
+    assert receipt is not None
+    for number in numbers:
+        client.listing.append(
+            {
+                "number": number,
+                "node_id": f"N{number}",
+                "body": f"x\n{cw.create_marker(receipt.opaque_marker)}",
+            }
+        )
+
+
+@pytest.mark.parametrize(
+    ("case", "message"),
+    [
+        ("conflict", "conflict"),
+        ("duplicate", "more than one"),
+        ("incomplete", "incomplete"),
+        ("missing", "no issue carries"),
+    ],
+)
+def test_recover_stops_on_uncertain_reads(
+    case: str, message: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, root = listing_world(tmp_path, monkeypatch)
+    journal = cw.issue_journal.IssueJournal(root=root)
+    with journal.request("create"):
+        receipt = journal.reserve("digest", ["create_issue"])
+    if case == "conflict":
+        journal.advance(receipt, "create_issue", "example/demo#99")
+        mark(client, root, 7)
+    elif case == "duplicate":
+        mark(client, root, 7, 6)
+    elif case == "incomplete":
+        client.broken_page = 2
+        mark(client, root, 7)
+    else:
+        journal.advance(receipt, "create_issue", "example/demo#99")
+    with pytest.raises(cw.Refused, match=message):
+        recover(root, client, never_created=True)
+    saved = journal.receipt("create")
+    assert saved is not None
+    assert saved.issue_id == (
+        None if case in {"duplicate", "incomplete"} else "example/demo#99"
+    )

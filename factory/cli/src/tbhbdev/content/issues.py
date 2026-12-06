@@ -8,6 +8,7 @@ from contextlib import suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from html import unescape
+from itertools import count
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, cast
 from urllib.parse import unquote
@@ -23,6 +24,7 @@ if TYPE_CHECKING:
 
 type ProjectFields = Mapping[str, Json]
 
+PAGE_SIZE = 100
 ADD_ITEM = issue_journal.ADD_ITEM
 SET_FIELD = issue_journal.SET_FIELD
 
@@ -217,6 +219,89 @@ def create_issue(  # noqa: PLR0913 -- Public plugin interface.
         (project, fields),
         (IssueRef, _audit),
     )
+
+
+def create_marker(opaque_marker: str) -> str:
+    """Render the receipt's opaque marker as the body line recovery searches for."""
+    return f"<!-- tbhbdev-create:{opaque_marker} -->"
+
+
+def _marked_issues(api: Client, repo: str, marker: str) -> list[Json]:
+    """Page every issue, open and closed, and keep those with the exact marker."""
+    found: list[Json] = []
+    for page in count(1):
+        path = f"/repos/{repo}/issues?state=all&per_page={PAGE_SIZE}&page={page}"
+        try:
+            items = cast("object", api.rest("GET", path))
+        except OSError, ValueError, subprocess.CalledProcessError:
+            message = f"incomplete issue read at page {page}; not recovering"
+            raise Refused(message) from None
+        if not isinstance(items, list):
+            message = f"incomplete issue read at page {page}; not recovering"
+            raise Refused(message)
+        found += [
+            item
+            for item in cast("list[Json]", items)
+            if "pull_request" not in item
+            and marker in str(item.get("body") or "").splitlines()
+        ]
+        if len(items) < PAGE_SIZE:
+            return found
+    raise AssertionError  # pragma: no cover -- count() never ends
+
+
+def recover_create(
+    journal: issue_journal.IssueJournal,
+    request_id: str,
+    repo: str,
+    *,
+    never_created: bool = False,
+    client: Client | None = None,
+) -> IssueRef | None:
+    """Find the issue a lost create response may have made, by the receipt marker.
+
+    Returns the issue, recording its ID in the receipt when it was missing. It
+    returns None only when no issue carries the marker and `never_created` says
+    the caller has proof that the first create never happened; the caller may
+    then retry. Any other uncertainty raises Refused and changes nothing.
+    """
+    api = client if client is not None else GhClient()
+    with journal.lock_ids([f"request:{request_id}"]):
+        receipt = journal.receipt(request_id)
+        if receipt is None:
+            message = f"no receipt for request {request_id!r}"
+            raise Refused(message)
+        matches = _marked_issues(api, repo, create_marker(receipt.opaque_marker))
+        if len(matches) > 1:
+            message = f"more than one issue carries the marker for {request_id!r}"
+            raise Refused(message)
+        if not matches:
+            if receipt.issue_id is not None:
+                message = f"no issue carries the marker for {receipt.issue_id}"
+                raise Refused(message)
+            if never_created:
+                return None
+            message = "cannot retry the create without proof it never happened"
+            raise Refused(message)
+        owner, name = repo.split("/")
+        number, node = matches[0].get("number"), matches[0].get("node_id")
+        if not isinstance(number, int) or not isinstance(node, str) or not node:
+            message = "the marked issue has no number or node ID"
+            raise Refused(message)
+        ref = IssueRef(owner, name, number)
+        if receipt.issue_id not in (None, ref.issue_id):
+            message = f"receipt ID {receipt.issue_id} conflicts with {ref.issue_id}"
+            raise Refused(message)
+        if api.rest("GET", ref.path).get("node_id") != node:
+            message = f"cannot verify node ID of {ref.issue_id}"
+            raise Refused(message)
+        if receipt.issue_id is None:
+            journal.advance(receipt, "create_issue", ref.issue_id)
+            saved = journal.receipt(request_id)
+            if saved is None or saved.issue_id != ref.issue_id:
+                message = f"cannot read back {ref.issue_id} from the receipt"
+                raise Refused(message)
+        return ref
 
 
 def add_comment(
