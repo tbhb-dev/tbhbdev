@@ -15,6 +15,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -53,7 +54,15 @@ func TestProbeUsage(t *testing.T) {
 	dir := t.TempDir()
 	observed := time.Unix(100000, 0).UTC()
 	runtime := Runtime{Registry: nil, NewRegistry: nil, NewProvider: nil, Usage: fixed(output, nil), ClaudeUsage: nil}
-	require.NoError(t, runtime.probeUsage(t.Context(), []string{"--spool-dir=" + dir, workFlag}, observed, nil))
+	require.NoError(
+		t,
+		runtime.probeUsage(
+			t.Context(),
+			[]string{"--spool-dir=" + dir, workFlag},
+			observed,
+			slog.New(slog.DiscardHandler),
+		),
+	)
 
 	stored, err := os.ReadFile(filepath.Join(dir, "agy-work.json"))
 	require.NoError(t, err)
@@ -77,7 +86,15 @@ func TestProbeUsage(t *testing.T) {
 
 	padded := append(bytes.Clone(output), bytes.Repeat([]byte(" "), inputLimit-len(output))...)
 	runtime.Usage = fixed(padded, nil)
-	require.NoError(t, runtime.probeUsage(t.Context(), []string{"--spool-dir=" + dir, workFlag}, observed, nil))
+	require.NoError(
+		t,
+		runtime.probeUsage(
+			t.Context(),
+			[]string{"--spool-dir=" + dir, workFlag},
+			observed,
+			slog.New(slog.DiscardHandler),
+		),
+	)
 }
 
 func TestProbeUsageErrors(t *testing.T) {
@@ -199,6 +216,7 @@ func TestProbe(t *testing.T) {
 }
 
 const (
+	agyVendor         = "agy"
 	claudeProbeVendor = "--vendor=claude"
 	eventsFileFlag    = "--events-file="
 	claudeEvent       = `{"type":"rate_limit_event","timestamp":100000,"rate_limit_info":{"unifiedWindows":` +
@@ -493,4 +511,223 @@ func TestProbeProcess(t *testing.T) {
 
 	var trailing any
 	require.ErrorIs(t, decoder.Decode(&trailing), io.EOF)
+}
+
+func TestProbeIntervalValidation(t *testing.T) {
+	t.Parallel()
+
+	var logs bytes.Buffer
+
+	logger := slog.New(slog.NewJSONHandler(&logs, nil))
+
+	var runtime Runtime
+
+	code := runtime.probe(t.Context(), []string{workFlag, "--spool-dir=" + t.TempDir(), "--interval=-1s"}, logger)
+	assert.Equal(t, 1, code)
+	assert.Contains(t, logs.String(), `"msg":"probe failed"`)
+	assert.Contains(t, logs.String(), `"class":"`+invalidClass+`"`)
+}
+
+func TestExportsLogsForProbe(t *testing.T) {
+	t.Parallel()
+
+	assert.True(t, exportsLogs([]string{probeCommand, workFlag, "--spool-dir=/tmp/spool", "--interval=1m"}))
+	assert.False(t, exportsLogs([]string{probeCommand, workFlag, "--spool-dir=/tmp/spool"}))
+	assert.False(t, exportsLogs([]string{probeCommand, unknownFlag}))
+}
+
+func TestProbeIntervalKeepsRunningAfterFailure(t *testing.T) {
+	t.Parallel()
+
+	validAgy, err := os.ReadFile(usageFixture)
+	require.NoError(t, err)
+
+	for _, testCase := range []struct {
+		name   string
+		vendor string
+	}{
+		{agyVendor, agyVendor},
+		{claudeVendor, claudeVendor},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+
+			calls := 0
+
+			var runtime Runtime
+
+			args := []string{workFlag, "--interval=5ms"}
+
+			if testCase.vendor == claudeVendor {
+				path := filepath.Join(t.TempDir(), "events.jsonl")
+				args = append(args, claudeProbeVendor, eventsFileFlag+path)
+				runtime.ClaudeUsage = func(context.Context) ([]byte, error) {
+					calls++
+					if calls == 1 {
+						return nil, errors.ErrUnsupported
+					}
+
+					cancel()
+
+					return []byte(claudeEvent + "\n"), nil
+				}
+			} else {
+				args = append(args, "--spool-dir="+t.TempDir())
+				runtime.Usage = func(context.Context) ([]byte, error) {
+					calls++
+					if calls == 1 {
+						return nil, errors.ErrUnsupported
+					}
+
+					cancel()
+
+					return validAgy, nil
+				}
+			}
+
+			var logs bytes.Buffer
+
+			logger := slog.New(slog.NewJSONHandler(&logs, nil))
+
+			assert.Equal(t, 0, runtime.probe(ctx, args, logger))
+			assert.GreaterOrEqual(t, calls, 2)
+			assert.Contains(t, logs.String(), `"msg":"probe failed"`)
+			assert.Contains(t, logs.String(), `"account":"work"`)
+			assert.Contains(t, logs.String(), `"vendor":"`+testCase.vendor+`"`)
+			assert.Contains(t, logs.String(), `"class":"read"`)
+		})
+	}
+}
+
+func TestProbeResetTimeStartsAtOnce(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	startTime := time.Unix(100000, 0).UTC()
+	now := startTime
+	resetAt := startTime.Add(5 * time.Minute)
+	interval := 15 * time.Minute
+
+	var nowMu sync.Mutex
+
+	readNow := func() time.Time {
+		nowMu.Lock()
+		defer nowMu.Unlock()
+
+		return now
+	}
+
+	type timerReq struct {
+		ch chan time.Time
+		d  time.Duration
+	}
+
+	registered := make(chan timerReq, 4)
+	newTimer := func(d time.Duration) (<-chan time.Time, func()) {
+		ch := make(chan time.Time, 1)
+		registered <- timerReq{ch: ch, d: d}
+
+		return ch, func() {}
+	}
+
+	calls := 0
+	path := filepath.Join(t.TempDir(), "events.jsonl")
+
+	var runtime Runtime
+
+	runtime.ClaudeUsage = func(context.Context) ([]byte, error) {
+		calls++
+
+		switch calls {
+		case 1:
+			// First call succeeds with a known reset time 5m in the future.
+			event := `{"type":"rate_limit_event","timestamp":100000,"rate_limit_info":{"unifiedWindows":` +
+				`{"five_hour":{"status":"rejected","utilization":1.0,"resetsAt":100300}}}}`
+
+			return []byte(event + "\n"), nil
+		case 2:
+			// Second call runs when the reset time passes and succeeds with a new reading.
+			cancel()
+
+			return []byte(claudeEvent + "\n"), nil
+		default:
+			return nil, errors.ErrUnsupported
+		}
+	}
+
+	opts, err := parseProbe([]string{claudeProbeVendor, workFlag, eventsFileFlag + path, "--interval=15m"})
+	require.NoError(t, err)
+
+	done := make(chan struct{})
+
+	go func() {
+		defer close(done)
+
+		runtime.runProbeLoop(ctx, opts, slog.New(slog.DiscardHandler), readNow, newTimer)
+	}()
+
+	// Wait until both interval (15m) and reset (5m) timers are registered.
+	intervalReq := <-registered
+	resetReq := <-registered
+
+	assert.Equal(t, interval, intervalReq.d)
+	assert.Equal(t, resetAt.Sub(startTime), resetReq.d)
+
+	// Advance clock to resetAt and fire the reset timer: probe must run at once.
+	nowMu.Lock()
+	now = resetAt
+	nowMu.Unlock()
+
+	resetReq.ch <- resetAt
+
+	<-done
+	assert.Equal(t, 2, calls)
+}
+
+func TestEarliestReset(t *testing.T) {
+	t.Parallel()
+
+	now := time.Unix(100000, 0).UTC()
+	earlier := now.Add(5 * time.Minute)
+	later := now.Add(10 * time.Minute)
+	readingAt := func(resetAt time.Time) capacity.Reading {
+		return capacity.Reading{
+			ResetAt:    resetAt,
+			ObservedAt: now,
+			Vendor:     claudeVendor,
+			Window:     "5h",
+			Bucket:     "",
+			Account:    "work",
+			Source:     capacity.ClaudeTranscript,
+			UsedRatio:  0,
+		}
+	}
+
+	got, found := earliestReset([]capacity.Reading{
+		readingAt(now),
+		readingAt(later),
+		readingAt(earlier),
+		readingAt(later.Add(time.Minute)),
+	}, now)
+	assert.True(t, found)
+	assert.Equal(t, earlier, got)
+
+	_, found = earliestReset([]capacity.Reading{readingAt(now)}, now)
+	assert.False(t, found)
+}
+
+func TestProbeClaudeWriteFailure(t *testing.T) {
+	t.Parallel()
+
+	var runtime Runtime
+
+	runtime.ClaudeUsage = fixed([]byte(claudeEvent+"\n"), nil)
+	missing := filepath.Join(t.TempDir(), "missing", "events.jsonl")
+	_, err := runtime.probeClaude(t.Context(), missing, "work", time.Now())
+	require.ErrorIs(t, err, fs.ErrNotExist)
 }
