@@ -214,16 +214,12 @@ def _run_new(argv: list[str], prog: str) -> int:
     try:
         args = _build_new_parser(prog).parse_args(argv)
         if args.verb == "edit":
-            output = issue_edit.run(args)
+            return issue_edit.run(args, prog)
+        store_path = _store_path()
+        if args.verb in READ_VERBS:
+            output = _run_read(args, store_path)
         else:
-            store_path = _store_path()
-            if args.verb in READ_VERBS:
-                output = _run_read(args, store_path)
-            else:
-                output = _run_write(args, store_path)
-    except issue_edit.EditError as exc:
-        print(f"{prog}: {exc}", file=sys.stderr)
-        return exc.code
+            output = _run_write(args, store_path)
     except _UsageError as exc:
         print(f"{prog}: {exc}", file=sys.stderr)
         return EXIT_USAGE

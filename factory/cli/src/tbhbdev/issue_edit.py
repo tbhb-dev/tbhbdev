@@ -4,6 +4,7 @@ import argparse
 import json
 import re
 import subprocess  # nosec B404
+import sys
 from contextlib import nullcontext
 from typing import TYPE_CHECKING
 
@@ -16,14 +17,6 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
 _REFERENCE = re.compile(r"(?P<owner>[\w.-]+)/(?P<repo>[\w.-]+)#(?P<number>[1-9][0-9]*)")
-
-
-class EditError(Exception):
-    """Error raised while running `issue edit` with its exit code."""
-
-    def __init__(self, code: int, message: str) -> None:
-        super().__init__(message)
-        self.code = code
 
 
 def _reference(raw: str) -> IssueRef:
@@ -61,11 +54,11 @@ def add_parser(
     add_write_flags(edit)
 
 
-def run(args: argparse.Namespace) -> str:
-    """Execute `tbhbdev issue edit` and return serialized JSON output."""
+def run(args: argparse.Namespace, prog: str) -> int:
+    """Execute `tbhbdev issue edit` and return its exit code."""
     if (args.label and args.clear_labels) or (args.assignee and args.clear_assignees):
-        msg = "cannot combine value and --clear-* flags"
-        raise EditError(64, msg)
+        print(f"{prog}: cannot combine value and --clear-* flags", file=sys.stderr)
+        return 64
     scope = (
         issue_journal.IssueJournal().request(
             args.request_id, expected_revision=args.if_version
@@ -93,7 +86,8 @@ def run(args: argparse.Namespace) -> str:
                 dry_run=args.dry_run,
             )
     except Refused as exc:
-        raise EditError(1, str(exc)) from exc
+        print(f"{prog}: {exc}", file=sys.stderr)
+        return 1
     except (
         OSError,
         subprocess.SubprocessError,
@@ -101,5 +95,7 @@ def run(args: argparse.Namespace) -> str:
         RuntimeError,
         TypeError,
     ) as exc:
-        raise EditError(2, str(exc)) from exc
-    return json.dumps(res)
+        print(f"{prog}: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(res))
+    return 0
