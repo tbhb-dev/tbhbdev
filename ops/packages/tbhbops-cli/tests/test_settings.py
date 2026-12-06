@@ -163,3 +163,22 @@ def test_the_command_reports_the_token_file_error_through_the_cli(
     assert err.getvalue() == (
         "tbhbops settings sync: token_file: Credential file is unavailable or unsafe\n"
     )
+
+
+def test_the_command_refuses_to_write_without_root_through_the_cli(
+    token_file: Path, tmp_path: Path
+) -> None:
+    system = cli.System(
+        {"OP_CONNECT_HOST": "https://example.invalid"},
+        serving(),
+        lambda _argv: "",
+        tmp_path,
+        tmp_path / "words",
+        datetime(2026, 12, 6, tzinfo=UTC),
+        "test-host",
+        euid=1000,
+    )
+    err = io.StringIO()
+    argv = ["settings", "sync", "--token-file", str(token_file)]
+    assert cli.run(argv, system, io.StringIO(), err) == 1
+    assert "requires root" in err.getvalue()

@@ -6,7 +6,11 @@ argument_specs:
       host_sync_user:
         type: str
         default: agent
-        description: Existing Linux account that owns the tool and runs the sync.
+        description: Existing Linux account that keeps an unprivileged tbhbops installation.
+      host_sync_sync_user:
+        type: str
+        default: root
+        description: Privileged Linux account that owns the sync CLI installation and runs settings sync.
       host_sync_tool_commit:
         type: str
         required: true
