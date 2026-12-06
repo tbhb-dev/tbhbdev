@@ -216,6 +216,8 @@ cli_py_test(
     srcs = ["test_issue_check.py"],
     imports = [".."],
     deps = [
+        "//factory/cli/src/tbhbdev:content_vet",
+        "//factory/cli/src/tbhbdev:issue",
         "//factory/cli/src/tbhbdev:issue_check",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",

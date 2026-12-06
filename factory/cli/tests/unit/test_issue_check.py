@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from tbhbdev import content_vet, issue_check
+from tbhbdev import content_vet, issue, issue_check
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -226,5 +226,5 @@ def test_check_text_output(
     assert "warning ci-restatement [ac] Warn" in out
     assert "outcome: pass" in out
 
-    assert issue_check.run("o/r#1", json_output=False, schemas=tmp_path) == 0
+    assert issue.main(["check", "o/r#1", "--schemas", str(tmp_path)], "tbhbdev") == 0
     assert f"schema: {tmp_path}" in capsys.readouterr().out
