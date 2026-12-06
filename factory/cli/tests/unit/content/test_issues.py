@@ -860,11 +860,7 @@ TASK = {"type": {"name": "Task"}}
         )
     ]
     + [
-        (
-            parent,
-            {"type": {"name": "Task"}},
-            "only a private Feature can have a public leaf child",
-        )
+        (parent, TASK, "only a private Feature can have a public leaf child")
         for parent in (
             {"type": {"name": "Chore"}},
             {"title": "Parent"},
