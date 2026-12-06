@@ -6,7 +6,6 @@ from pathlib import Path
 
 APP_DIR = Path(__file__).parents[1]
 SCHEMA_JOB = APP_DIR / "schema-job.sh"
-ROLES_SQL = APP_DIR / "roles.sql"
 
 
 def _write_fake_sql_tool(tmp_path: Path, body: str) -> Path:
@@ -51,7 +50,7 @@ def test_schema_job_exists_and_starts_with_set_eu() -> None:
 
 
 def test_files_name_no_host_domain_or_address() -> None:
-    for path in (SCHEMA_JOB, ROLES_SQL):
+    for path in (SCHEMA_JOB,):
         text = path.read_text()
         assert not re.search(r"--ep\s+(?!\"\$)[A-Za-z0-9._-]+", text)
         assert not re.search(r"\b\d{1,3}(?:\.\d{1,3}){3}\b", text)
@@ -173,12 +172,3 @@ exit 1
 
     assert result.returncode != 0
     assert "connection refused" in result.stderr
-
-
-def test_roles_sql_defines_first_run_roles() -> None:
-    assert ROLES_SQL.is_file()
-    sql = ROLES_SQL.read_text()
-    assert "SET password_encryption = 'scram-sha-256';" in sql
-    assert "CREATE ROLE temporal LOGIN CREATEDB PASSWORD :'temporal_password';" in sql
-    assert "CREATE ROLE temporal_exporter LOGIN PASSWORD :'exporter_password';" in sql
-    assert "GRANT pg_monitor TO temporal_exporter;" in sql

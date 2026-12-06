@@ -1,40 +1,7 @@
 ---
-- name: up | Start Postgres and wait for it to be healthy
-  ansible.builtin.command:
-    argv: [docker, compose, up, -d, --wait, postgres]
-    chdir: "{{ temporal_root }}"
-  changed_when: false
-
-# A missing database and a missing schema table both mean the first run.
-- name: up | Look for the Temporal schema
-  ansible.builtin.command:
-    argv:
-      - docker
-      - compose
-      - exec
-      - -T
-      - postgres
-      - psql
-      - -U
-      - postgres
-      - -d
-      - temporal
-      - -tAc
-      - SELECT 1 FROM schema_version LIMIT 1
-    chdir: "{{ temporal_root }}"
-  register: temporal_schema
-  failed_when: false
-  changed_when: false
-
-# The schema job creates and sets up a missing schema, then updates it.
-- name: up | Run the first-run init job
-  ansible.builtin.command:
-    argv: [docker, compose, run, --rm, --no-deps, schema]
-    chdir: "{{ temporal_root }}"
-  when: temporal_schema.rc != 0
-  changed_when: true
-
-- name: up | Update the schema before the server starts
+# The schema job creates and sets up a missing schema, then updates it, and is
+# safe to repeat against the shared server.
+- name: up | Create and update the schema before the server starts
   ansible.builtin.command:
     argv: [docker, compose, run, --rm, --no-deps, schema]
     chdir: "{{ temporal_root }}"
@@ -57,7 +24,7 @@
 # The jobs run with --rm, so only long-running containers remain after them.
 - name: up | Wait for every long-running container to be running and healthy
   vars:
-    temporal_long_running: [postgres, temporal, ui, ui-tls, ts]
+    temporal_long_running: [temporal, ui, ui-tls, ts]
     temporal_containers: >-
       {{ temporal_ps.stdout | from_json
         if temporal_ps.stdout.strip().startswith('[')
