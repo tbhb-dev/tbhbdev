@@ -1,23 +1,28 @@
 """Issue staging, audit, read, and write commands."""
 
 import argparse
+import hashlib
+import hmac
+import io
 import json
 import os
 import re
+import sqlite3
 import subprocess  # nosec B404
 import sys
+import time
+from contextlib import closing, redirect_stderr, redirect_stdout
 from pathlib import Path
 from typing import NoReturn, cast, override
 from uuid import uuid4
 
 from tbhbdev import content_vet, issue_check, issue_ids, issue_import, issue_status
-from tbhbdev.content import issue_relations
+from tbhbdev.content import issue_read, issue_relations
 from tbhbdev.content import issues as content
 from tbhbdev.content.issue_client import GhClient, SubprocessError
-from tbhbdev.content.issues import IssueRef, WorkNote
+from tbhbdev.content.issues import WorkNote
+lazy from tbhbdev.content_model import Json
 lazy from tbhbdev.pull_request import close
-
-_REFERENCE = re.compile(r"(?P<owner>[\w.-]+)/(?P<repo>[\w.-]+)#(?P<number>[1-9][0-9]*)")
 
 EXIT_OK = 0
 EXIT_REFUSED = 1
@@ -25,8 +30,13 @@ EXIT_UNAVAILABLE = 2
 EXIT_USAGE = 64
 
 READ_VERBS = frozenset({"list", "show"})
-WRITE_VERBS = frozenset({"update", "comment", "reopen"})
-NEW_VERBS = READ_VERBS | WRITE_VERBS
+NEW_VERBS = READ_VERBS | {"update", "comment", "reopen", "view"}
+
+_PIN_CURSOR = re.compile(r"pin\.([0-9]+)\.([0-9]+)\.([0-9a-f]{24})")
+_UNQUERIED = frozenset(
+    {"verb", "json", "offline", "snapshot", "fresh", "limit", "cursor", "include"}
+)
+_KEPT_SNAPSHOTS = 5
 
 
 class _UsageError(Exception):
@@ -62,6 +72,10 @@ def _non_blank(raw: str) -> str:
     return raw
 
 
+def _page_cursor(raw: str) -> int | str:
+    return raw if _PIN_CURSOR.fullmatch(raw) else _non_negative_int(raw)
+
+
 def _add_read_flags(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--json", action="store_true")
     freshness = parser.add_mutually_exclusive_group()
@@ -69,7 +83,7 @@ def _add_read_flags(parser: argparse.ArgumentParser) -> None:
     freshness.add_argument("--snapshot", action="store_true")
     freshness.add_argument("--fresh", action="store_true")
     parser.add_argument("--limit", type=_positive_int, default=None)
-    parser.add_argument("--cursor", type=_non_negative_int, default=0)
+    parser.add_argument("--cursor", type=_page_cursor, default=0)
 
 
 def _add_write_flags(parser: argparse.ArgumentParser) -> None:
@@ -87,6 +101,10 @@ def _build_new_parser(prog: str) -> _Parser:
     show.add_argument("id", type=_non_blank)
     for reader in (listing, show):
         _add_read_flags(reader)
+    issue_read.add_list_flags(listing, _non_blank)
+
+    view = sub.add_parser("view", help="View a GitHub issue.")
+    issue_read.add_view_flags(view, _non_blank)
 
     update = sub.add_parser("update", help="Update an existing issue.")
     update.add_argument("--title", type=_non_blank, default=None)
@@ -154,11 +172,124 @@ def _run_read(args: argparse.Namespace, store_path: Path) -> str:
     )
 
 
+def _principal() -> str:
+    done = close.gh(["auth", "token"])
+    token = done.stdout.strip()
+    if done.returncode or not token:
+        msg = "no usable GitHub credential; cached snapshots are not readable"
+        raise content.Refused(msg)
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def _pin_cursor(principal: str, query: str, snapshot: int, offset: int) -> str:
+    bound = "\0".join((principal, query, str(snapshot), str(offset)))
+    return f"pin.{snapshot}.{offset}.{hashlib.sha256(bound.encode()).hexdigest()[:24]}"
+
+
+def _bootstrap(
+    db: sqlite3.Connection, args: argparse.Namespace, principal: str, query: str
+) -> tuple[int, float, list[dict[str, object]]]:
+    """Read every issue with all sections and publish it only when complete."""
+    live = argparse.Namespace(**vars(args))
+    live.json, live.fresh, live.offline, live.snapshot = True, True, False, False
+    live.include, live.cursor, live.limit = list(issue_read.SECTIONS), 0, None
+    out = io.StringIO()
+    with redirect_stdout(out), redirect_stderr(io.StringIO()):
+        issue_read.run_if_requested(live)
+    result: Json = json.loads(out.getvalue())
+    rows = cast("list[dict[str, object]]", result["issues"])
+    if not result["complete"]:
+        if not rows:
+            with db:
+                db.execute(
+                    "DELETE FROM snapshots WHERE principal = ? AND query = ?",
+                    (principal, query),
+                )
+        problems = cast("list[str]", result["problems"])
+        msg = "snapshot not published, read incomplete: " + "; ".join(problems)
+        raise RuntimeError(msg)
+    created = time.time()
+    with db:
+        done = db.execute(
+            "INSERT INTO snapshots (principal, query, created, rows)"
+            " VALUES (?, ?, ?, ?)",
+            (principal, query, created, json.dumps(rows)),
+        )
+        db.execute(
+            "DELETE FROM snapshots WHERE principal = ? AND query = ? AND id <= ?",
+            (principal, query, (done.lastrowid or 0) - _KEPT_SNAPSHOTS),
+        )
+    return done.lastrowid or 0, created, rows
+
+
+def _pinned(args: argparse.Namespace) -> bool:
+    return bool(args.offline or args.snapshot or args.fresh) or isinstance(
+        args.cursor, str
+    )
+
+
+def _run_pinned(args: argparse.Namespace) -> str:
+    """Page one complete snapshot bound to the reader, the query, and the cursor."""
+    principal = _principal()
+    flags = {k: v for k, v in vars(args).items() if k not in _UNQUERIED}
+    flags["repo"] = sorted({repo.casefold() for repo in args.repo})
+    query = json.dumps(flags, sort_keys=True)
+    path = Path(os.environ.get("TBHBDEV_ISSUE_SNAPSHOTS", ".tbhbdev/pins.sqlite"))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with closing(sqlite3.connect(path)) as db:
+        db.execute(
+            "CREATE TABLE IF NOT EXISTS snapshots (id INTEGER PRIMARY KEY"
+            " AUTOINCREMENT, principal TEXT, query TEXT, created REAL, rows TEXT)"
+        )
+        select = (
+            "SELECT id, created, rows FROM snapshots WHERE principal = ? AND query = ?"
+        )
+        parameters: tuple[object, ...] = (principal, query)
+        offset = 0
+        if isinstance(args.cursor, str):
+            _, snapshot, raw, _ = args.cursor.split(".")
+            offset = int(raw)
+            expected = _pin_cursor(principal, query, int(snapshot), offset)
+            if not hmac.compare_digest(args.cursor, expected):
+                msg = "cursor does not belong to this reader, query, and snapshot"
+                raise content.Refused(msg)
+            select, parameters = select + " AND id = ?", (*parameters, int(snapshot))
+        elif args.cursor:
+            msg = "continue a pinned read with the cursor of its previous page"
+            raise content.Refused(msg)
+        pinned = isinstance(args.cursor, str)
+        found = None
+        if pinned or not args.fresh:
+            found = db.execute(
+                select + " ORDER BY id DESC LIMIT 1", parameters
+            ).fetchone()
+        if found is None and (pinned or args.offline):
+            msg = "no complete snapshot for this query; read it fresh first"
+            raise content.Refused(msg)
+        if found is None:
+            snapshot, created, rows = _bootstrap(db, args, principal, query)
+        else:
+            snapshot, created, text = found
+            rows = json.loads(text)
+    drop = set(issue_read.SECTIONS) - set(args.include or [])
+    end = offset + args.limit if args.limit is not None else len(rows)
+    page = [{k: v for k, v in row.items() if k not in drop} for row in rows[offset:end]]
+    info = {"id": snapshot, "age_seconds": max(0, int(time.time() - created))}
+    cursor = _pin_cursor(principal, query, snapshot, end) if end < len(rows) else None
+    if args.json:
+        result = {"schema_version": 1, "complete": True, "snapshot": info}
+        return json.dumps(result | {"issues": page, "next_cursor": cursor})
+    lines = [
+        f"{r['id'] or '-'}\t{r['address']}\t{r['state']}\t{r['title']}" for r in page
+    ]
+    footer = f"snapshot {snapshot}, age {info['age_seconds']}s, next {cursor}"
+    return "\n".join([*lines, footer])
+
+
 def _run_comment(args: argparse.Namespace, store_path: Path) -> str:
     original = (args.original_author, args.original_time)
-    if match := _REFERENCE.fullmatch(args.id):
+    if (ref := issue_read.qualified_ref(args.id)) is not None:
         args.request_id = args.request_id or uuid4().hex
-        ref = IssueRef(match["owner"], match["repo"], int(match["number"]))
         request = (args.request_id, args.if_version)
         note = WorkNote(args.body, args.kind, args.corrects, original, request)
         return json.dumps(content.add_comment(ref, note, dry_run=args.dry_run))
@@ -206,13 +337,18 @@ def _run_new(argv: list[str], prog: str) -> int:
         args = parser.parse_args(argv)
         if args.verb == "update" and args.title is None and args.state is None:
             parser.error("update needs --title or --state")
+        if args.verb == "list" and args.repo and _pinned(args):
+            print(_run_pinned(args))
+            return EXIT_OK
+        if (status := issue_read.run_if_requested(args)) is not None:
+            return status
         store_path = Path(os.environ.get("TBHBDEV_ISSUE_STORE", ".tbhbdev/issues.json"))
         write = _run_comment if args.verb == "comment" else _run_write
         run = _run_read if args.verb in READ_VERBS else write
         output = run(args, store_path)
-    except (_UsageError, content.Refused) as exc:
+    except (_UsageError, argparse.ArgumentTypeError, content.Refused) as exc:
         print(f"{prog}: {exc}", file=sys.stderr)
-        return EXIT_USAGE if isinstance(exc, _UsageError) else EXIT_REFUSED
+        return EXIT_REFUSED if isinstance(exc, content.Refused) else EXIT_USAGE
     except (OSError, RuntimeError, TypeError, ValueError, SubprocessError) as exc:
         request = getattr(args, "request_id", None)
         suffix = f" (request ID {request})" if request else ""
@@ -317,10 +453,8 @@ def _read(source: str) -> tuple[str, str | None]:
     """Return the text to lint and the type the source names, if any."""
     if source == "-":
         return sys.stdin.read(), None
-    match = _REFERENCE.fullmatch(source)
-    if match is None:
+    if (ref := issue_read.qualified_ref(source)) is None:
         return Path(source).read_text(encoding="utf-8"), None
-    ref = IssueRef(match["owner"], match["repo"], int(match["number"]))
     issue = GhClient().rest("GET", ref.path)
     text = f"# {issue['title']}\n\n{issue.get('body') or ''}"
     return text, issue_check.issue_type_name(issue)
