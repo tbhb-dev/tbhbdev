@@ -558,6 +558,7 @@ func TestProbeIntervalKeepsRunningAfterFailure(t *testing.T) {
 
 			if vendor == claudeVendor {
 				payload = []byte(claudeEvent + "\n")
+
 				args = append(args, claudeProbeVendor, eventsFileFlag+filepath.Join(t.TempDir(), "events.jsonl"))
 			} else {
 				args = append(args, "--spool-dir="+t.TempDir())
@@ -606,6 +607,7 @@ func startProbeLoopTest(
 	t.Cleanup(cancel)
 
 	now.Store(start.UnixNano())
+
 	readNow := func() time.Time { return time.Unix(0, now.Load()).UTC() }
 
 	registered := make(chan probeTimerReq, 4)
@@ -659,7 +661,7 @@ func TestProbeResetTimeStartsAtOnce(t *testing.T) {
 
 	registered, cancelFn, done := startProbeLoopTest(
 		t, startTime, &now, runtime,
-		[]string{claudeProbeVendor, workFlag, eventsFileFlag + filepath.Join(t.TempDir(), "events.jsonl"), "--interval=15m"},
+		[]string{claudeProbeVendor, workFlag, eventsFileFlag + t.TempDir() + "/events.jsonl", "--interval=15m"},
 	)
 	cancel = cancelFn
 
