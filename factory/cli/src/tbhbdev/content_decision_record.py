@@ -18,7 +18,9 @@ __all__ = [
     "DecisionDates",
     "DecisionLinks",
     "DecisionRecord",
+    "LinkEntry",
     "Refused",
+    "StoredRecord",
     "check_decision_record",
     "deserialize_records",
     "serialize_records",
@@ -49,6 +51,7 @@ LINK_INVERSES = {
 _TYPED_ID = re.compile(r"^([a-z][a-z0-9_-]*):([^\s]+)$")
 _COMMIT_SHA = re.compile(r"^[0-9a-f]{7,64}$")
 _FLOATING_REVS = frozenset({"HEAD", "latest", "main"})
+_LINKS_ENTRY = "links"
 
 _RECORD_SECTIONS = ("Context", "Decision", "Consequences")
 _RECORD_OPTIONS = "Options considered"
@@ -391,7 +394,40 @@ class DecisionRecord:
         )
 
 
-def _with_link(record: DecisionRecord, field: str, target_id: str) -> DecisionRecord:
+@dataclass(frozen=True)
+class LinkEntry:
+    """Links-only entry for a target, such as an issue, that has no record."""
+
+    id: str
+    links: DecisionLinks = DecisionLinks()
+
+    def __post_init__(self) -> None:
+        _parse_typed_id(self.id)
+
+    def private_receipt(self) -> dict[str, object]:
+        """Return the serialized links-only entry."""
+        return {"entry": _LINKS_ENTRY, "id": self.id, "links": self.links.to_dict()}
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, object]) -> Self:
+        """Build a LinkEntry from a serialized mapping."""
+        record_id = data.get("id")
+        links_raw = data.get("links", {})
+        if not (isinstance(record_id, str) and isinstance(links_raw, Mapping)):
+            message = "Invalid LinkEntry payload"
+            raise Refused(message)
+        return cls(
+            id=record_id,
+            links=DecisionLinks.from_dict(cast("Mapping[str, object]", links_raw)),
+        )
+
+
+StoredRecord = DecisionRecord | LinkEntry
+
+
+def _with_link[T: (DecisionRecord, LinkEntry)](
+    record: T, field: str, target_id: str
+) -> T:
     existing = cast("tuple[str, ...]", getattr(record.links, field))
     if target_id in existing:
         return record
@@ -400,13 +436,19 @@ def _with_link(record: DecisionRecord, field: str, target_id: str) -> DecisionRe
 
 
 def write_decision_record(
-    records: Mapping[str, DecisionRecord], record: DecisionRecord
-) -> dict[str, DecisionRecord]:
-    """Store a DecisionRecord and mirror all typed links both ways."""
+    records: Mapping[str, StoredRecord], record: DecisionRecord
+) -> dict[str, StoredRecord]:
+    """Store a DecisionRecord and mirror all typed links both ways.
+
+    A missing `resolves` target gets a links-only entry so its `resolved_by`
+    backlink is kept.
+    """
     updated = dict(records)
     updated[record.id] = record
     for forward, inverse in LINK_INVERSES.items():
         for target_id in cast("tuple[str, ...]", getattr(record.links, forward)):
+            if target_id not in updated and forward == "resolves":
+                updated[target_id] = LinkEntry(id=target_id)
             if target_id in updated:
                 updated[target_id] = _with_link(updated[target_id], inverse, record.id)
         for source_id in cast("tuple[str, ...]", getattr(record.links, inverse)):
@@ -415,20 +457,29 @@ def write_decision_record(
     return updated
 
 
-def serialize_records(records: Mapping[str, DecisionRecord]) -> str:
-    """Serialize a mapping of DecisionRecords to JSON."""
+def serialize_records(records: Mapping[str, StoredRecord]) -> str:
+    """Serialize a mapping of stored records to JSON."""
     payload = {key: record.private_receipt() for key, record in records.items()}
     return json.dumps(payload, indent=2)
 
 
-def deserialize_records(payload: str) -> dict[str, DecisionRecord]:
-    """Deserialize a JSON mapping of DecisionRecords."""
+def deserialize_records(payload: str) -> dict[str, StoredRecord]:
+    """Deserialize a JSON mapping of stored records.
+
+    Payloads holding only Decision records still load unchanged.
+    """
     raw = json.loads(payload)
     if not isinstance(raw, dict):
         message = "Expected JSON object of decision records"
         raise Refused(message)
     return {
-        key: DecisionRecord.from_dict(cast("Mapping[str, object]", value))
+        key: _stored_from_dict(cast("Mapping[str, object]", value))
         for key, value in cast("dict[object, object]", raw).items()
         if isinstance(key, str) and isinstance(value, Mapping)
     }
+
+
+def _stored_from_dict(value: Mapping[str, object]) -> StoredRecord:
+    if value.get("entry") == _LINKS_ENTRY:
+        return LinkEntry.from_dict(value)
+    return DecisionRecord.from_dict(value)
