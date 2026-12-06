@@ -67,7 +67,9 @@ def cli_py_test(name, srcs, deps = [], data = [], extra_deps = [], pyi_deps = []
         )
 
     tools = ["@cue_test_tool//:cue"] + path_tools
-    env = env | {
+    env = {
+        "PYTHONFAULTHANDLER": "1",
+    } | env | {
         "CLI_TEST_TOOLS": " ".join(["$(rootpath %s)" % tool for tool in tools]),
     }
     py_test(
@@ -80,6 +82,10 @@ def cli_py_test(name, srcs, deps = [], data = [], extra_deps = [], pyi_deps = []
             "no:cacheprovider",
             "-p",
             "bazel_test_setup",
+            "-o",
+            "faulthandler_timeout=45",
+            "-o",
+            "faulthandler_exit_on_timeout=true",
         ] + ([] if io_test else ["-p", "bazel_test_io"]) + [
             package + "/" + filename,
         ],
