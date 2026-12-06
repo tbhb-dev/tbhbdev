@@ -1,0 +1,42 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+load("@tbhb_rules_tla//:defs.bzl", "tla_model_check_test")
+
+repo_files()
+
+# The parent exposes the model source through its repository file group.
+genrule(
+    name = "orchestrator_source",
+    srcs = ["//docs/models/pr-loop:repo_files"],
+    outs = ["Orchestrator.tla"],
+    cmd = "cp docs/models/pr-loop/specs/tla/Orchestrator.tla $@",
+)
+
+tla_model_check_test(
+    name = "unresolved_threads_test",
+    config = "unresolved_threads.cfg",
+    expect = "invariant",
+    modules = [":Orchestrator.tla"],
+    spec = "IncidentReplay.tla",
+    violates = "ThreadsBlockEnqueue",
+)
+
+tla_model_check_test(
+    name = "stale_build_files_test",
+    config = "stale_build_files.cfg",
+    depth = 7,
+    distinct_states = 7,
+    modules = [":Orchestrator.tla"],
+    spec = "IncidentReplay.tla",
+)
+
+tla_model_check_test(
+    name = "rereview_budget_test",
+    config = "rereview_budget.cfg",
+    expect = "invariant",
+    modules = [":Orchestrator.tla"],
+    spec = "IncidentReplay.tla",
+    violates = "ReviewBudgetHolds",
+)
