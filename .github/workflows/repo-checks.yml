@@ -63,6 +63,54 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      # Seeded callers resolve tbhb_rules_python from a sibling checkout.
+      - name: Check out the sibling tbhbdev for seeded callers
+        shell: bash
+        run: |
+          pin=$(python3 - <<'PY'
+          import ast
+          import re
+          from pathlib import Path
+
+          module = Path("MODULE.bazel")
+          if not module.is_file():
+              raise SystemExit(0)
+
+          # Read literal override arguments without evaluating the caller's file.
+          overrides = {}
+          for statement in ast.parse(module.read_text(encoding="utf-8"), filename=str(module)).body:
+              if not isinstance(statement, ast.Expr) or not isinstance(statement.value, ast.Call):
+                  continue
+              call = statement.value
+              if not isinstance(call.func, ast.Name) or call.func.id not in ("local_path_override", "git_override"):
+                  continue
+              args = {
+                  kw.arg: kw.value.value
+                  for kw in call.keywords
+                  if isinstance(kw.value, ast.Constant)
+              }
+              overrides[call.func.id, args.get("module_name")] = args
+
+          python = overrides.get(("local_path_override", "tbhb_rules_python"), {})
+          if python.get("path") != "../tbhbdev/lib/rules/python":
+              raise SystemExit(0)
+
+          pin = overrides.get(("git_override", "tbhb_rules"), {}).get("commit")
+          if not isinstance(pin, str) or not re.fullmatch(r"[0-9a-fA-F]{40}", pin):
+              raise SystemExit(
+                  "::error file=MODULE.bazel::The seeded tbhb_rules_python override requires a full "
+                  "40-character hexadecimal commit in the tbhb_rules git_override."
+              )
+          print(pin.lower())
+          PY
+          )
+          [[ -n $pin ]] || exit 0
+
+          git init --quiet ../tbhbdev
+          GIT_TERMINAL_PROMPT=0 git -C ../tbhbdev -c credential.helper= -c http.extraHeader= \
+            fetch --quiet --depth 1 https://github.com/tbhb-dev/tbhbdev.git "$pin"
+          git -C ../tbhbdev checkout --quiet --detach FETCH_HEAD
+
       # The local path would resolve in the caller's checkout, so name the
       # action by repository.
       - name: Set up Bazel for CI
@@ -79,11 +127,15 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
-          HEAD_BRANCH: ${{ github.event.pull_request.head.ref || github.head_ref }}
+          HEAD_BRANCH: ${{ github.event.pull_request.head.ref }}
         run: |
           base=$(git merge-base -- "$BASE_SHA" "$HEAD_SHA")
           bazel run --config=ci @tbhb_rules//lint:commit_messages -- "$base" "$HEAD_SHA"
-          bazel run --config=ci @tbhb_rules//lint:commit_identity -- "$base" "$HEAD_SHA" "$HEAD_BRANCH"
+          if [[ $GITHUB_EVENT_NAME == pull_request ]]; then
+            bazel run --config=ci @tbhb_rules//lint:commit_identity -- "$base" "$HEAD_SHA" "$HEAD_BRANCH"
+          else
+            bazel run --config=ci @tbhb_rules//lint:commit_identity -- "$base" "$HEAD_SHA"
+          fi
           bazel run --config=ci @tbhb_rules//lint:lint_baselines -- "$base" "$HEAD_SHA"
           bazel run --config=ci @tbhb_rules//lint:trailing_newline -- "$base" "$HEAD_SHA"
 
