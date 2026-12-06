@@ -308,19 +308,6 @@ def _task_parent_refusal(parent_type: str | None) -> str | None:
     return None
 
 
-def check_task_parent(parent: IssueRef, *, client: Client | None = None) -> None:
-    """Refuse a parent that cannot hold a new Task, before the Task exists.
-
-    Raises:
-        Refused: The parent is an Initiative, Epic, or Task.
-    """
-    api = client if client is not None else GhClient()
-    parent_type = _issue_type(api.rest("GET", parent.path))
-    if message := _task_parent_refusal(parent_type):
-        message = f"Cannot create a Task under {parent.issue_id}: {message}"
-        raise Refused(message)
-
-
 def _check_sub_issue(
     api: Client, parent: IssueRef, child: IssueRef, issue: Json
 ) -> None:

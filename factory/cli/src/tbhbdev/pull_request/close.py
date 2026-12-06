@@ -35,6 +35,7 @@ from typing import TYPE_CHECKING
 from tbhbdev import issue_import, userconfig
 from tbhbdev.agent import settings as agent_settings
 from tbhbdev.content import issues as content
+from tbhbdev.content import task_parent
 from tbhbdev.identity import trailers as identity_trailers
 from tbhbdev.identity import worker_identity
 from tbhbdev.identity.commit import grammar as identity_commit_grammar
@@ -334,7 +335,7 @@ def write_issue(args: argparse.Namespace) -> int:
         if args.type == "Task" and args.parent is not None:
             repo, number = args.parent
             owner, name = (repo or args.repo).split("/")
-            content.check_task_parent(content.IssueRef(owner, name, number))
+            task_parent.check_task_parent(content.IssueRef(owner, name, number))
         result = content.create_issue(
             args.repo,
             args.title,

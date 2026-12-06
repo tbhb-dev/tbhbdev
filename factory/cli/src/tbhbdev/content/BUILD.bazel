@@ -55,3 +55,14 @@ cli_py_library(
         "//factory/cli/src/tbhbdev:content_model",
     ],
 )
+
+cli_py_library(
+    name = "task_parent",
+    srcs = ["task_parent.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":issues",
+        "//factory/cli/src/tbhbdev:content_model",
+    ],
+)
