@@ -121,6 +121,84 @@ def test_org_fields_read_omits_entries_without_value_or_name() -> None:
     assert of.read_org_fields(REF, client=reader) == {"Empty": of.OrgFieldValue("")}
 
 
+@pytest.mark.parametrize(
+    ("vault_status", "status", "readiness", "verification"),
+    [
+        ("Draft", "Backlog", "Draft", None),
+        ("Needs info", "Backlog", "Needs info", None),
+        ("Parked", "Backlog", "Parked", None),
+        ("Unverified", "Backlog", "Draft", "Unverified"),
+        ("Ready", "Todo", "Ready", None),
+        ("In progress", "In progress", "Ready", None),
+        ("In review", "In review", "Ready", None),
+        ("Closed", "Done", None, None),
+        ("Superseded", "Not planned", None, None),
+        ("Superseded", "Duplicate", None, None),
+    ],
+)
+def test_vault_status_round_trip(
+    vault_status: str,
+    status: str,
+    readiness: str | None,
+    verification: str | None,
+) -> None:
+    client = OrgClient(
+        nodes=[
+            {"selected": value, "field": {"name": name}}
+            for name, value in (
+                ("Readiness", readiness),
+                ("Verification", verification),
+            )
+            if value is not None
+        ]
+    )
+    assert of.read_vault_status(REF, status, client=client) == vault_status
+    if readiness is not None and verification is None:
+        client.nodes.append({"selected": "Verified", "field": {"name": "Verification"}})
+        assert of.read_vault_status(REF, status, client=client) == vault_status
+
+
+@pytest.mark.parametrize(
+    ("status", "expected"),
+    [("Done", "Closed"), ("Not planned", "Superseded"), ("Duplicate", "Superseded")],
+)
+def test_terminal_vault_status_ignores_org_fields(status: str, expected: str) -> None:
+    client = OrgClient(
+        nodes=[
+            {"selected": "Parked", "field": {"name": "Readiness"}},
+            {"selected": "Unverified", "field": {"name": "Verification"}},
+        ]
+    )
+    assert of.read_vault_status(REF, status, client=client) == expected
+
+
+@pytest.mark.parametrize(
+    ("status", "readiness", "verification"),
+    [
+        ("Todo", "Draft", None),
+        ("Todo", "Ready", "Unverified"),
+        ("Backlog", None, None),
+        ("Open", "Draft", None),
+        (None, "Draft", None),
+    ],
+)
+def test_unlisted_vault_status_names_issue(
+    status: str | None, readiness: str | None, verification: str | None
+) -> None:
+    client = OrgClient(
+        nodes=[
+            {"selected": value, "field": {"name": name}}
+            for name, value in (
+                ("Readiness", readiness),
+                ("Verification", verification),
+            )
+            if value is not None
+        ]
+    )
+    with pytest.raises(of.Refused, match=r"example/demo#7"):
+        of.read_vault_status(REF, status, client=client)
+
+
 def test_queries_use_concrete_fragments_and_distinct_aliases() -> None:
     for kind in ("Text", "Number", "Date", "SingleSelect", "MultiSelect"):
         defined = f"... on IssueField{kind} {{ id name dataType visibility"
