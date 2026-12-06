@@ -3,7 +3,6 @@
 import argparse
 import json
 import os
-import re
 import subprocess  # nosec B404
 import sys
 from pathlib import Path
@@ -11,13 +10,11 @@ from typing import NoReturn, cast, override
 from uuid import uuid4
 
 from tbhbdev import content_vet, issue_check, issue_ids, issue_import, issue_status
-from tbhbdev.content import issue_relations
+from tbhbdev.content import issue_read, issue_relations
 from tbhbdev.content import issues as content
 from tbhbdev.content.issue_client import GhClient, SubprocessError
-from tbhbdev.content.issues import IssueRef, WorkNote
+from tbhbdev.content.issues import WorkNote
 lazy from tbhbdev.pull_request import close
-
-_REFERENCE = re.compile(r"(?P<owner>[\w.-]+)/(?P<repo>[\w.-]+)#(?P<number>[1-9][0-9]*)")
 
 EXIT_OK = 0
 EXIT_REFUSED = 1
@@ -25,8 +22,8 @@ EXIT_UNAVAILABLE = 2
 EXIT_USAGE = 64
 
 READ_VERBS = frozenset({"list", "show"})
-WRITE_VERBS = frozenset({"update", "comment", "reopen"})
-NEW_VERBS = READ_VERBS | WRITE_VERBS
+NEW_VERBS = READ_VERBS | {"update", "comment", "reopen", "view"}
+LINK_VERBS = frozenset({"link", "link-sub", "unlink-sub", "block", "unblock", "create"})
 
 
 class _UsageError(Exception):
@@ -87,6 +84,10 @@ def _build_new_parser(prog: str) -> _Parser:
     show.add_argument("id", type=_non_blank)
     for reader in (listing, show):
         _add_read_flags(reader)
+    issue_read.add_list_flags(listing, _non_blank)
+
+    view = sub.add_parser("view", help="View a GitHub issue.")
+    issue_read.add_view_flags(view, _non_blank)
 
     update = sub.add_parser("update", help="Update an existing issue.")
     update.add_argument("--title", type=_non_blank, default=None)
@@ -156,9 +157,8 @@ def _run_read(args: argparse.Namespace, store_path: Path) -> str:
 
 def _run_comment(args: argparse.Namespace, store_path: Path) -> str:
     original = (args.original_author, args.original_time)
-    if match := _REFERENCE.fullmatch(args.id):
+    if (ref := issue_read.qualified_ref(args.id)) is not None:
         args.request_id = args.request_id or uuid4().hex
-        ref = IssueRef(match["owner"], match["repo"], int(match["number"]))
         request = (args.request_id, args.if_version)
         note = WorkNote(args.body, args.kind, args.corrects, original, request)
         return json.dumps(content.add_comment(ref, note, dry_run=args.dry_run))
@@ -206,19 +206,136 @@ def _run_new(argv: list[str], prog: str) -> int:
         args = parser.parse_args(argv)
         if args.verb == "update" and args.title is None and args.state is None:
             parser.error("update needs --title or --state")
+        if (status := issue_read.run_if_requested(args)) is not None:
+            return status
         store_path = Path(os.environ.get("TBHBDEV_ISSUE_STORE", ".tbhbdev/issues.json"))
         write = _run_comment if args.verb == "comment" else _run_write
         run = _run_read if args.verb in READ_VERBS else write
         output = run(args, store_path)
-    except (_UsageError, content.Refused) as exc:
+    except (_UsageError, argparse.ArgumentTypeError, content.Refused) as exc:
         print(f"{prog}: {exc}", file=sys.stderr)
-        return EXIT_USAGE if isinstance(exc, _UsageError) else EXIT_REFUSED
+        return EXIT_REFUSED if isinstance(exc, content.Refused) else EXIT_USAGE
     except (OSError, RuntimeError, TypeError, ValueError, SubprocessError) as exc:
         request = getattr(args, "request_id", None)
         suffix = f" (request ID {request})" if request else ""
         print(f"{prog}: {exc}{suffix}", file=sys.stderr)
         return EXIT_UNAVAILABLE
     print(output)
+    return EXIT_OK
+
+
+def _link_parser(verb: str, prog: str) -> argparse.ArgumentParser:
+    parser = _Parser(prog=f"{prog} {verb}")
+    reference = close.issue_reference
+    if verb == "create":
+        close.add_creation_arguments(parser)
+        parser.add_argument(
+            "--blocked-by", type=close.parent_reference, action="append", default=[]
+        )
+        return parser
+    parser.add_argument("issue", type=reference)
+    parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--if-version", type=_non_blank)
+    parser.add_argument("--if-target-version", type=_non_blank)
+    if verb in {"link-sub", "unlink-sub"}:
+        parser.add_argument("child", type=reference)
+        return parser
+    group = parser.add_mutually_exclusive_group(required=True)
+    group.add_argument("--by", "--blocked-by", dest="blocked_by", type=reference)
+    group.add_argument("--blocking", type=reference)
+    if verb == "link":
+        for relation in ("parent", "duplicate-of", "prerequisite"):
+            group.add_argument(f"--{relation}", type=reference)
+        parser.add_argument("--remove", action="store_true")
+    return parser
+
+
+def _link_ref(address: tuple[str, int], default: str) -> content.IssueRef:
+    repo, number = address
+    owner, name = (repo or default).split("/")
+    return content.IssueRef(owner, name, number)
+
+
+def _create_linked(args: argparse.Namespace) -> int:
+    if args.parent is None and not args.blocked_by:
+        return close.write_issue(args)
+    body = args.body_file.read_text(encoding="utf-8")
+    close.validate_issue(args, body)
+    links = [
+        content.IssueLink("blocked-by", _link_ref(address, args.repo))
+        for address in args.blocked_by
+    ]
+    caller = "tbhbdev issue create"
+    if args.reason is not None:
+        caller += f": {args.reason}"
+    if args.parent is not None:
+        parent = _link_ref(args.parent, args.repo)
+        if args.type == "Task":
+            close.task_parent.check_task_parent(parent)
+        links.insert(0, content.IssueLink("parent", parent))
+    result = content.create_issue(
+        args.repo,
+        args.title,
+        body,
+        issue_type=args.type,
+        labels=args.label,
+        caller=caller,
+        dry_run=args.dry_run,
+    )
+    if isinstance(result, dict):
+        result["links"] = [
+            {"relation": link.relation, "target": link.target.issue_id}
+            for link in links
+        ]
+        print(json.dumps(result))
+        return EXIT_OK
+    print(f"https://github.com/{result.owner}/{result.repo}/issues/{result.number}")
+    print(result.number, flush=True)
+    for link in links:
+        content.link_issue(result, link, caller=caller)
+    return EXIT_OK
+
+
+def _run_link(argv: list[str], prog: str) -> int:
+    verb = argv[0]
+    try:
+        args = _link_parser(verb, prog).parse_args(argv[1:])
+        if verb == "create":
+            close.trailer(os.environ)
+            return _create_linked(args)
+        source = args.issue
+        if verb in {"link-sub", "unlink-sub"}:
+            relation, source, target = "parent", args.child, source
+        elif args.blocking is not None:
+            relation, source, target = "blocked-by", args.blocking, source
+        else:
+            relation, target = next(
+                (name, address)
+                for name in ("parent", "blocked-by", "duplicate-of", "prerequisite")
+                if (address := getattr(args, name.replace("-", "_"), None)) is not None
+            )
+        default = (
+            close.pr_repository.origin_repository()
+            if not (source[0] and target[0])
+            else ""
+        )
+        result = content.link_issue(
+            _link_ref(source, default),
+            content.IssueLink(
+                relation,
+                _link_ref(target, default),
+                verb in {"unlink-sub", "unblock"} or getattr(args, "remove", False),
+                (args.if_version, args.if_target_version),
+            ),
+            dry_run=args.dry_run,
+        )
+    except _UsageError as exc:
+        print(f"{prog}: {exc}", file=sys.stderr)
+        return EXIT_USAGE
+    except (OSError, ValueError, TypeError, RuntimeError, SubprocessError) as exc:
+        print(f"{prog}: {getattr(exc, 'stderr', None) or exc}", file=sys.stderr)
+        return EXIT_REFUSED if isinstance(exc, content.Refused) else EXIT_UNAVAILABLE
+    print(json.dumps(result))
     return EXIT_OK
 
 
@@ -317,10 +434,8 @@ def _read(source: str) -> tuple[str, str | None]:
     """Return the text to lint and the type the source names, if any."""
     if source == "-":
         return sys.stdin.read(), None
-    match = _REFERENCE.fullmatch(source)
-    if match is None:
+    if (ref := issue_read.qualified_ref(source)) is None:
         return Path(source).read_text(encoding="utf-8"), None
-    ref = IssueRef(match["owner"], match["repo"], int(match["number"]))
     issue = GhClient().rest("GET", ref.path)
     text = f"# {issue['title']}\n\n{issue.get('body') or ''}"
     return text, issue_check.issue_type_name(issue)
@@ -359,4 +474,6 @@ def main(argv: list[str], prog: str) -> int:
         return _run_staged(argv, prog)
     if verb and verb[0] in NEW_VERBS:
         return _run_new(argv, prog)
+    if verb and verb[0] in LINK_VERBS:
+        return _run_link(argv, prog)
     return close.main(["issue", *argv], prog=prog)

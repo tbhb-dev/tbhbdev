@@ -1,5 +1,6 @@
 """Scan and audit GitHub issue and project writes."""
 
+import json
 import re
 import subprocess  # nosec B404
 from contextlib import suppress
@@ -14,7 +15,13 @@ from tbhbdev.content import issue_create, issue_journal, issue_relationships
 from tbhbdev.content.issue_client import Client, GhClient, IssueRef
 from tbhbdev.content.issue_client import audit as _audit
 from tbhbdev.content.issue_client import visibility as _visibility
-from tbhbdev.content_model import Json, Refused, normalize
+from tbhbdev.content_model import (
+    Json,
+    Refused,
+    normalize,
+    render_issue_body,
+    split_issue_record,
+)
 from tbhbdev.content_vet import SCHEMAS, check, check_close, format_refusal
 from tbhbdev.guard import secret_scan
 from tbhbdev.pull_request.tools import find_tool, root
@@ -30,6 +37,7 @@ __all__ = [
     "WORK_NOTE_KINDS",
     "Client",
     "GhClient",
+    "IssueLink",
     "IssueRef",
     "Json",
     "ProjectFields",
@@ -40,6 +48,7 @@ __all__ = [
     "close_issue",
     "create_issue",
     "link_dependency",
+    "link_issue",
     "link_sub_issue",
     "unlink_dependency",
     "unlink_sub_issue",
@@ -414,6 +423,277 @@ def unlink_dependency(
     return issue_relationships.unlink_dependency(
         blocked, blocker, client=api, caller=caller, dry_run=dry_run
     )
+
+
+@dataclass(frozen=True)
+class IssueLink:
+    """An edge from the issue being edited to a specific endpoint."""
+
+    relation: str
+    target: IssueRef
+    remove: bool = False
+    versions: tuple[str | None, str | None] = (None, None)
+
+
+_API_ISSUE = re.compile(
+    r"https://api\.github\.com(/repos/[\w.-]+/[\w.-]+/issues/[1-9][0-9]*)"
+)
+_BLOCKED_BY = "/dependencies/blocked_by"
+_SUB_ISSUES = "/sub_issues"
+_REQUIRED_PARENT = {"Epic": "Initiative", "Feature": "Epic"}
+_MAX_DEPTH = 8
+_MAX_CHILDREN = 100
+
+
+def _edge_path(url: object) -> str:
+    if isinstance(url, str) and (match := _API_ISSUE.fullmatch(url)):
+        return match[1].casefold()
+    msg = "cannot read relationship endpoint"
+    raise Refused(msg)
+
+
+def _revision(issue: Json) -> object:
+    return issue.get("version", issue.get("updated_at"))
+
+
+def _link_endpoint(api: Client, path: str, expected: str | None = None) -> Json:
+    try:
+        issue = api.rest("GET", path)
+    except subprocess.CalledProcessError as exc:
+        msg = f"cannot read relationship endpoint {path}"
+        raise Refused(msg) from exc
+    identifier = issue.get("id")
+    if type(identifier) is not int or identifier <= 0 or "pull_request" in issue:
+        msg = f"invalid relationship endpoint {path}"
+        raise Refused(msg)
+    if expected is not None and str(_revision(issue)) != expected:
+        msg = f"version mismatch for {path} (expected {expected})"
+        raise Refused(msg)
+    return issue
+
+
+def _edge_rows(api: Client, path: str) -> list[Json]:
+    rows: list[Json] = []
+    page_size = 100
+    page = 1
+    while True:
+        batch: object = api.rest("GET", f"{path}?per_page={page_size}&page={page}")
+        if not isinstance(batch, list) or any(
+            not isinstance(row, dict) or type(row.get("id")) is not int
+            for row in cast("list[object]", batch)
+        ):
+            msg = f"cannot verify relationships at {path}"
+            raise Refused(msg)
+        rows.extend(cast("list[Json]", batch))
+        if len(batch) < page_size:
+            return rows
+        page += 1
+
+
+def _walk_edges(api: Client, start: str, end: str, suffix: str, depth: int = 0) -> None:
+    pending = [(start, depth)]
+    seen: set[str] = set()
+    while pending:
+        path, level = pending.pop()
+        if path == end:
+            msg = "relationship would create a cycle"
+            raise Refused(msg)
+        if suffix == _SUB_ISSUES and level > _MAX_DEPTH:
+            msg = f"hierarchy would exceed {_MAX_DEPTH} levels of sub-issues"
+            raise Refused(msg)
+        if path not in seen:
+            seen.add(path)
+            pending.extend(
+                (_edge_path(row.get("url")), level + 1)
+                for row in _edge_rows(api, path + suffix)
+            )
+
+
+def _check_parent(
+    api: Client, source: IssueRef, target: IssueRef, child: Json, parent: Json
+) -> None:
+    if source.owner.casefold() != target.owner.casefold():
+        msg = "parent and child must have the same repository owner"
+        raise Refused(msg)
+    child_type, parent_type = child.get("type"), parent.get("type")
+    kind = str(child_type.get("name")) if isinstance(child_type, dict) else ""
+    parent_kind = parent_type.get("name") if isinstance(parent_type, dict) else None
+    if (required := _REQUIRED_PARENT.get(kind)) and parent_kind != required:
+        msg = f"{kind} requires a parent of type {required}"
+        raise Refused(msg)
+    if child.get("parent_issue_url"):
+        msg = f"{source.issue_id} already has a parent"
+        raise Refused(msg)
+    if len(_edge_rows(api, target.path + _SUB_ISSUES)) >= _MAX_CHILDREN:
+        msg = f"{target.issue_id} already has {_MAX_CHILDREN} sub-issues"
+        raise Refused(msg)
+    depth = 1
+    seen = {source.path.casefold(), target.path.casefold()}
+    while url := parent.get("parent_issue_url"):
+        path = _edge_path(url)
+        if path in seen:
+            msg = "hierarchy would create a cycle"
+            raise Refused(msg)
+        seen.add(path)
+        parent = _link_endpoint(api, path)
+        depth += 1
+    _walk_edges(api, source.path.casefold(), target.path.casefold(), _SUB_ISSUES, depth)
+
+
+def _native_link(
+    context: tuple[Client, str],
+    ref: IssueRef,
+    link: IssueLink,
+    endpoints: tuple[Json, Json],
+    *,
+    dry_run: bool,
+) -> Json:
+    api, caller = context
+    source, target = endpoints
+    other = link.target
+    hierarchy = link.relation == "parent"
+    first, second = (other, ref) if hierarchy else (ref, other)
+    path = first.path + (_SUB_ISSUES if hierarchy else _BLOCKED_BY)
+    identifier = (source if hierarchy else target)["id"]
+    present = any(row["id"] == identifier for row in _edge_rows(api, path))
+    desired = not link.remove
+    if desired and not present:
+        if hierarchy:
+            _check_parent(api, ref, other, source, target)
+        else:
+            _walk_edges(api, other.path.casefold(), ref.path.casefold(), _BLOCKED_BY)
+    if present != desired:
+        add, remove = (
+            (link_sub_issue, unlink_sub_issue)
+            if hierarchy
+            else (link_dependency, unlink_dependency)
+        )
+        write = remove if link.remove else add
+        try:
+            write(first, second, client=api, caller=caller, dry_run=dry_run)
+        except json.JSONDecodeError as exc:
+            # gh returns an empty body for a successful DELETE.
+            if not link.remove or exc.doc.strip():
+                raise
+            _audit(first, write.__name__, caller=caller)
+    if dry_run:
+        return {"sub_issue_id" if hierarchy else "issue_id": identifier}
+    present = any(row["id"] == identifier for row in _edge_rows(api, path))
+    if hierarchy:
+        parent = _link_endpoint(api, ref.path).get("parent_issue_url")
+        inverse = bool(parent and _edge_path(parent) == other.path.casefold())
+    else:
+        inverse = any(
+            row["id"] == source["id"]
+            for row in _edge_rows(api, other.path + "/dependencies/blocking")
+        )
+    if present != desired or inverse != desired:
+        msg = "GitHub did not confirm both directions of the relationship"
+        raise Refused(msg)
+    return {"inverse": "child" if hierarchy else "blocking"}
+
+
+def _record_link(
+    context: tuple[Client, str],
+    ref: IssueRef,
+    link: IssueLink,
+    source: Json,
+    *,
+    dry_run: bool,
+) -> None:
+    api, caller = context
+    body, existing = split_issue_record(str(source.get("body") or ""))
+    record = dict(existing or {})
+    address = link.target.issue_id
+    if link.relation == "duplicate-of":
+        if not link.remove:
+            record["duplicate-of"] = address
+        elif record.get("duplicate-of") == address:
+            del record["duplicate-of"]
+    else:
+        values = cast("list[object]", record.get("prerequisites", []))
+        if not isinstance(values, list) or any(
+            not isinstance(value, str) for value in values
+        ):
+            msg = "invalid issue prerequisite list"
+            raise Refused(msg)
+        current = cast("list[str]", values)
+        if link.remove and address in current:
+            record["prerequisites"] = [value for value in current if value != address]
+        elif not link.remove and address not in current:
+            record["prerequisites"] = [*current, address]
+    if record == (existing or {}):
+        return
+    updated = render_issue_body(body, record)
+    repo = f"{ref.owner}/{ref.repo}"
+    _check_text(
+        api, updated, "issue relationship record", _visibility(api, repo), repo=repo
+    )
+    if not dry_run:
+        latest = _link_endpoint(api, ref.path)
+        if latest.get("body") != source.get("body") or _revision(latest) != _revision(
+            source
+        ):
+            msg = "issue changed before the relationship write"
+            raise Refused(msg)
+        api.rest("PATCH", ref.path, {"body": updated})
+        _audit(ref, "link_issue", "pass", caller=caller)
+        saved = _link_endpoint(api, ref.path)
+        _, verified = split_issue_record(str(saved.get("body") or ""))
+        if verified != record:
+            msg = "GitHub did not confirm the issue relationship record"
+            raise Refused(msg)
+
+
+def link_issue(
+    ref: IssueRef,
+    link: IssueLink,
+    *,
+    caller: str = "tbhbdev issue",
+    dry_run: bool = False,
+) -> Json:
+    """Apply a directed relationship and verify it from GitHub."""
+    other = link.target
+    if ref.path.casefold() == other.path.casefold() and link.relation != "prerequisite":
+        msg = "an issue cannot link to itself"
+        raise Refused(msg)
+    repo, other_repo = f"{ref.owner}/{ref.repo}", f"{other.owner}/{other.repo}"
+    # Configure for the repository that owns the native write.
+    api = _client(None, other_repo if link.relation == "parent" else repo)
+    target_path = other.path
+    if link.relation == "prerequisite":
+        target_path = f"/repos/{other_repo}/pulls/{other.number}"
+    source, target = (
+        _link_endpoint(api, path, version)
+        for path, version in zip((ref.path, target_path), link.versions, strict=True)
+    )
+    if link.relation == "prerequisite" and type(target.get("merged")) is not bool:
+        msg = "cannot confirm pull request merge status"
+        raise Refused(msg)
+    source_visibility = _visibility(api, repo)
+    target_visibility = (
+        source_visibility if repo == other_repo else _visibility(api, other_repo)
+    )
+    restricted = target_visibility != "PUBLIC"
+    if link.relation != "parent" and source_visibility == "PUBLIC" and restricted:
+        msg = "a public issue cannot expose a restricted relationship endpoint"
+        raise Refused(msg)
+    result: Json = {
+        "issue": ref.issue_id,
+        "target": other.issue_id,
+        "relation": link.relation,
+        "present": not link.remove,
+        "verified": not dry_run,
+    }
+    if link.relation in {"parent", "blocked-by"}:
+        result.update(
+            _native_link((api, caller), ref, link, (source, target), dry_run=dry_run)
+        )
+    else:
+        _record_link((api, caller), ref, link, source, dry_run=dry_run)
+        if link.relation == "prerequisite":
+            result["satisfied"] = target.get("merged") is True
+    return result
 
 
 _PROJECT_VISIBILITY = """query($project: ID!) {
