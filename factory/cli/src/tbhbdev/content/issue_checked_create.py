@@ -173,8 +173,9 @@ def _checked_create(
             for k, d in (fields or {}).items()
             if isinstance(v := d.get("text"), str)
         }
-        rec: Json = {"id": uid, **({"fields": flds} if flds else {})}
-        payload["body"] = render_issue_body(body, rec)
+        payload["body"] = render_issue_body(
+            body, {"id": uid, **({"fields": flds} if flds else {})}
+        )
         if dry_run:
             steps = issue_journal.project_steps(fields) if project else []
             ops = ["create_issue", *steps, "verify_issue"]
@@ -183,11 +184,7 @@ def _checked_create(
             (api, repo, payload, caller), proj, extra_steps=("verify_issue",)
         )
         _verify_and_record(
-            api,
-            (journal, req_id),
-            ref,
-            {**payload, "uuid": uid, "fields": fields},
-            out,
+            api, (journal, req_id), ref, {**payload, "uuid": uid, "fields": fields}, out
         )
         return ref
 
@@ -219,12 +216,7 @@ def run_create(
         check_text_fn(api, text, what, visibility, repo=repo)
     if project is not None and fields:
         check_project_fn(api, project, fields)
-    payload: Json = {
-        "title": title,
-        "body": body,
-        "type": issue_type,
-        "labels": labels,
-    }
+    payload: Json = {"title": title, "body": body, "type": issue_type, "labels": labels}
     if assignees:
         payload["assignees"] = list(assignees)
     proj = (project, fields)
