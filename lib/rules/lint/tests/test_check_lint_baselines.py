@@ -3,6 +3,8 @@
 
 import subprocess
 import sys
+from typing import cast
+lazy from collections.abc import Callable
 lazy from pathlib import Path
 
 import pytest
@@ -366,14 +368,14 @@ def run_queue(
     write(repo, path, "pass\n" * 403)
     head = commit(repo)
     gh_calls: list[list[str]] = []
-    git_run = subprocess.run
+    git_run = cast("Callable[..., subprocess.CompletedProcess[str]]", subprocess.run)
 
     # Git runs for real; `gh` calls are recorded and list the given issues.
     def fake_run(
         args: list[str], **kwargs: object
     ) -> subprocess.CompletedProcess[bytes] | subprocess.CompletedProcess[str]:
         if args[0] != "gh":
-            return git_run(args, **kwargs)  # pyrefly: ignore[bad-argument-type]
+            return git_run(args, **kwargs)
         gh_calls.append(args)
         return subprocess.CompletedProcess(args, 0, listing, "")
 

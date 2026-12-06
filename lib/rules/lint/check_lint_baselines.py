@@ -274,8 +274,8 @@ def check(root: Path, base: str, head: str) -> list[str]:
 
 
 def gh(*args: str, root: Path) -> str:
-    return subprocess.run(  # noqa: S603  # nosec B603
-        ["gh", *args],  # noqa: S607  # nosec B607
+    return subprocess.run(  # noqa: S603  # nosec B603, B607
+        ["gh", *args],  # noqa: S607
         cwd=root,
         check=True,
         capture_output=True,
