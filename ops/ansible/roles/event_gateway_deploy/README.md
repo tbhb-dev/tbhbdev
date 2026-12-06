@@ -44,7 +44,7 @@ Before the first run, record the commit the host runs now so you can roll back. 
 
 Run the playbook with `--check` first, then without it. Leave the existing checkout in place for both runs.
 Both runs check the four secret files under that checkout, and the secrets exist in no other place. Moving the checkout aside fails the check, and the apply would clone a checkout without the secrets.
-Check mode doesn't move the checkout off its current commit. It stops after the secret check and leaves the containers alone. The apply updates the checkout in place to the commit you passed.
+Check mode stops after the secret check, leaves the containers alone, and doesn't move the checkout off its current commit. The apply updates the checkout in place to the commit you passed.
 After the apply, the role waits until both containers report healthy. Confirm the session listener answers on port 8081 at the `event_gateway_deploy_session_bind` address.
 
 ## Rollback
