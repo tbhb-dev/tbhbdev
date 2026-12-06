@@ -27,7 +27,6 @@ type ProjectFields = Mapping[str, Json]
 __all__ = [
     "ADD_ITEM",
     "SET_FIELD",
-    "VAULT_RECORD_KEYS",
     "WORK_NOTE_KINDS",
     "Client",
     "GhClient",
@@ -50,9 +49,6 @@ __all__ = [
 ADD_ITEM = issue_journal.ADD_ITEM
 SET_FIELD = issue_journal.SET_FIELD
 WORK_NOTE_KINDS = ("update", "evidence", "handoff", "blocker", "decision", "answer")
-VAULT_RECORD_KEYS = frozenset(
-    ["destination", "stack_on", "stack_reason", "needs", "blocked_by_unlinked"]
-)
 
 _WORK_NOTE = Path(__file__).resolve().parents[1] / "pm"
 
@@ -161,12 +157,7 @@ def create_issue(  # noqa: PLR0913 -- Public plugin interface.
         _check_text(api, text, what, visibility, repo=repo)
     if project is not None and fields:
         _check_project_fields(api, project, fields)
-    payload: Json = {
-        "title": title,
-        "body": body,
-        "type": issue_type,
-        "labels": labels,
-    }
+    payload: Json = {"title": title, "body": body, "type": issue_type, "labels": labels}
     if dry_run:
         if project is not None:
             return {

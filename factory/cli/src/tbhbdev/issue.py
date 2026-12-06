@@ -24,6 +24,10 @@ EXIT_REFUSED = 1
 EXIT_UNAVAILABLE = 2
 EXIT_USAGE = 64
 
+VAULT_RECORD_KEYS = frozenset(
+    ["destination", "stack_on", "stack_reason", "needs", "blocked_by_unlinked"]
+)
+
 READ_VERBS = frozenset({"list", "show"})
 WRITE_VERBS = frozenset({"update", "comment", "reopen"})
 NEW_VERBS = READ_VERBS | WRITE_VERBS
@@ -385,7 +389,7 @@ def _missing_record_keys(entry: object) -> tuple[str, list[str]] | None:
     missing: list[str] = [
         k
         for k, v in cast("dict[str, object]", vault).items()
-        if k in content.VAULT_RECORD_KEYS and v is not None and k not in present
+        if k in VAULT_RECORD_KEYS and v is not None and k not in present
     ]
     return (issue_id, missing) if missing else None
 

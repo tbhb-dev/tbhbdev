@@ -857,15 +857,9 @@ def test_record_audit(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> Non
         raw = json.dumps({"version": 1, "values": vals})
         return f"## Outcome\n\n```json tbhbdev-record\n{raw}\n```\n"
 
-    v1 = {
-        "needs": ["s"],
-        "origin": "o",
-        "destination": "r",
-        "body": "b",
-        "blocked_by_unlinked": ["x"],
-        "stack_reason": "w",
-        "stack_on": "i0",
-    }
+    v1: dict[str, object] = {"needs": ["s"], "origin": "o"}
+    v1 |= {"destination": "r", "body": "b", "blocked_by_unlinked": ["x"]}
+    v1 |= {"stack_reason": "w", "stack_on": "i0"}
     d, v5 = {"destination": "r"}, {"origin": "x", "body": "y"}
     v2, b2 = {"destination": "r", "stack_on": "i1"}, rec(d)
     rows: list[dict[str, object]] = [
