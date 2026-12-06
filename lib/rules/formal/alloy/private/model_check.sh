@@ -16,6 +16,8 @@ trap 'rm -rf "$scratch"' EXIT
 # Alloy finds the modules a model opens by path, beside it. Copy every input
 # into one directory, as real files.
 mkdir "$scratch/src"
+# Split the space-separated module list into individual files.
+# shellcheck disable=SC2086
 for file in "$model" $modules; do
   if [[ -e $scratch/src/${file##*/} ]]; then
     echo "alloy_check_test: error: two inputs are named ${file##*/}" >&2
