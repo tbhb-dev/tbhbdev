@@ -170,6 +170,8 @@ def _check_issue(
     kind = cast("str", draft["variant"]).casefold()
     expected = _PARENT_TYPES.get(kind)
     refusals = ()
+    if kind == "feature" and parent_type is None:
+        expected = None
     if expected and (parent_type or "").casefold() != expected.casefold():
         refusals = (
             Finding("parent-type", "metadata.parent", f"Parent must be an {expected}."),

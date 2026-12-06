@@ -206,7 +206,8 @@ def _check_block(block: Block, blocks: dict[str, Block]) -> list[Finding]:
     if parent_type == "Task":
         findings.append(Finding(block.id, "parent is a Task"))
     required = PARENT_TYPES.get(block.type)
-    if required and parent_type != required:
+    optional = block.type == "Feature" and not block.parent
+    if required and not optional and parent_type != required:
         findings.append(
             Finding(block.id, f"{block.type} requires a parent of type {required}")
         )

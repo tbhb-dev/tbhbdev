@@ -49,4 +49,4 @@ Pin the previous lint version again.
 
 A reviewer approves. Deploying reviewed, merged code to hosts doesn't need operator approval.
 
-Generated-by: LLM `effort=medium;harness=claude;model=anthropic:claude-opus-5-5`
+Generated-by: LLM `effort=medium`. `harness=claude`. `model=anthropic:claude-opus-5-5`

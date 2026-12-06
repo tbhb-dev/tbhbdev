@@ -24,6 +24,10 @@ EXIT_REFUSED = 1
 EXIT_UNAVAILABLE = 2
 EXIT_USAGE = 64
 
+VAULT_RECORD_KEYS = frozenset(
+    ["destination", "stack_on", "stack_reason", "needs", "blocked_by_unlinked"]
+)
+
 READ_VERBS = frozenset({"list", "show"})
 WRITE_VERBS = frozenset({"update", "comment", "reopen"})
 NEW_VERBS = READ_VERBS | WRITE_VERBS
@@ -235,8 +239,8 @@ def _run_staged(argv: list[str], prog: str) -> int:
     lint.add_argument("--schemas", type=Path, default=content_vet.SCHEMAS)
     check = commands.add_parser("check", help="Check a live GitHub issue.")
     check.add_argument("source", help="owner/repo#N.")
-    check.add_argument("--json", action="store_true")
-    check.add_argument("--set-readiness", action="store_true")
+    for flag in ("--json", "--set-readiness", "--comment"):
+        check.add_argument(flag, action="store_true")
     check.add_argument("--schemas", type=Path, default=content_vet.SCHEMAS)
     stage = commands.add_parser("import", help="Check staged issue blocks.")
     stage.add_argument("file", type=Path)
@@ -257,17 +261,25 @@ def _run_staged(argv: list[str], prog: str) -> int:
         "relations-audit", help="Audit issue relations on a snapshot."
     )
     relations.add_argument("file", type=Path)
+    record_audit = commands.add_parser(
+        "record-audit",
+        help="Compare open imported issues against their record blocks.",
+    )
+    record_audit.add_argument("file", type=Path)
     args = parser.parse_args(argv)
-    if args.command == "relations-audit":
-        return issue_relations.audit(args.file, prog)
+    auditors = {
+        "relations-audit": issue_relations.audit,
+        "record-audit": _audit_record_blocks,
+    }
+    if auditor := auditors.get(args.command):
+        return auditor(args.file, prog)
     if args.command == "lint":
         return _lint(args, prog)
     if args.command == "check":
         return issue_check.run(
             args.source,
             json_output=args.json,
-            schemas=args.schemas,
-            set_readiness=args.set_readiness,
+            **{k: getattr(args, k) for k in ("schemas", "set_readiness", "comment")},
         )
     if args.command == "ids":
         return issue_ids.run(args.file, prog)
@@ -341,10 +353,62 @@ def _lint(args: argparse.Namespace, prog: str) -> int:
     return 1 if result.refusals else 0
 
 
+def _missing_record_keys(entry: dict[str, object]) -> tuple[str, list[str]] | None:
+    issue_id = str(entry["id"])
+    if entry.get("state", "open") != "open" or not entry.get("imported", True):
+        return None
+    vault = cast("dict[str, object]", entry.get("vault") or {})
+    raw_body = entry.get("body")
+    _, existing = content.split_issue_record("" if raw_body is None else str(raw_body))
+    present = existing if isinstance(existing, dict) else {}
+    missing = [
+        k
+        for k, v in vault.items()
+        if k in VAULT_RECORD_KEYS and v is not None and k not in present
+    ]
+    return (issue_id, missing) if missing else None
+
+
+def _load_record_findings(file: Path) -> list[tuple[str, list[str]]]:
+    raw = cast("dict[str, object]", json.loads(file.read_text(encoding="utf-8")))
+    raw_issues = cast("list[dict[str, object]]", raw["issues"])
+    return [
+        finding
+        for entry in raw_issues
+        if (finding := _missing_record_keys(entry)) is not None
+    ]
+
+
+def _audit_record_blocks(file: Path, prog: str) -> int:
+    try:
+        findings = _load_record_findings(file)
+    except (
+        OSError,
+        UnicodeError,
+        json.JSONDecodeError,
+        TypeError,
+        ValueError,
+        KeyError,
+        AttributeError,
+    ) as exc:
+        print(f"{prog}: cannot read issue records: {exc}", file=sys.stderr)
+        return 2
+    for issue_id, missing in findings:
+        print(f"{issue_id}: {', '.join(missing)}")
+    return 1 if findings else 0
+
+
 def main(argv: list[str], prog: str) -> int:
     """Dispatch issue commands to their implementations."""
     verb = argv[:1]
-    if verb in (["import"], ["ids"], ["lint"], ["check"], ["relations-audit"]):
+    if verb in (
+        ["import"],
+        ["ids"],
+        ["lint"],
+        ["check"],
+        ["relations-audit"],
+        ["record-audit"],
+    ):
         return _run_staged(argv, prog)
     if verb and verb[0] in NEW_VERBS:
         return _run_new(argv, prog)

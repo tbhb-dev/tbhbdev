@@ -208,6 +208,21 @@ blocked-by: task
 criteria:
 - One criterion
 
+### nested
+type: Feature
+title: Daily report delivery
+parent: orphan
+criteria:
+- One criterion
+- Another criterion
+
+### orphan
+type: Feature
+title: Daily report digest
+criteria:
+- One criterion
+- Another criterion
+
 ### debt
 type: debt
 parent: epic
@@ -238,6 +253,7 @@ duplicate-of: loop
         "Refused feature: criteria must be 2 to 5 (count 1)",
         "Refused feature: parent is a Task (count 1)",
         "Refused feature: Feature requires a parent of type Epic (count 1)",
+        "Refused nested: Feature requires a parent of type Epic (count 1)",
         "Refused debt: unknown type (count 1)",
         "Refused other: unknown parent target (count 1)",
         "Refused loop: parent cycle (count 1)",
@@ -249,6 +265,8 @@ duplicate-of: loop
         "Warning task: title shape",
         "Warning epic: title shape",
         "Warning feature: title shape",
+        "Warning nested: title shape",
+        "Warning orphan: title shape",
         "Warning debt: title shape",
     ]
 
@@ -850,3 +868,38 @@ def test_local_comment_rejects_work_note_flags(
         cli.main(["issue", "comment", "7", "--body", "Note", "--kind", "update"]) == 64
     )
     assert "work notes require a live issue reference" in capsys.readouterr().err
+
+
+def test_record_audit(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    def rec(vals: object) -> str:
+        raw = json.dumps({"version": 1, "values": vals})
+        return f"## Outcome\n\n```json tbhbdev-record\n{raw}\n```\n"
+
+    v1: dict[str, object] = {"needs": ["s"], "origin": "o"}
+    v1 |= {"destination": "r", "body": "b", "blocked_by_unlinked": ["x"]}
+    v1 |= {"stack_reason": "w", "stack_on": "i0"}
+    d, v5 = {"destination": "r"}, {"origin": "x", "body": "y"}
+    v2, b2 = {"destination": "r", "stack_on": "i1"}, rec(d)
+    rows: list[dict[str, object]] = [
+        {"id": "1", "state": "open", "imported": True, "vault": v1, "body": ""},
+        {"id": "2", "state": "open", "imported": True, "vault": v2, "body": b2},
+        {"id": "3", "state": "closed", "imported": True, "vault": d},
+        {"id": "4", "state": "open", "imported": False, "vault": d},
+        {"id": "5", "state": "open", "imported": True, "vault": v5},
+    ]
+    source = tmp_path / "snapshot.json"
+    source.write_text(json.dumps({"issues": rows}), encoding="utf-8")
+    assert cli.main(["issue", "record-audit", str(source)]) == 1
+    out, err = capsys.readouterr()
+    assert err == ""
+    assert out.splitlines() == [
+        "1: needs, destination, blocked_by_unlinked, stack_reason, stack_on",
+        "2: stack_on",
+    ]
+    rows[0]["body"] = rec({k: v for k, v in v1.items() if k not in {"origin", "body"}})
+    rows[1]["body"] = rec(v2)
+    source.write_text(json.dumps({"issues": rows}), encoding="utf-8")
+    assert cli.main(["issue", "record-audit", str(source)]) == 0
+    assert capsys.readouterr() == ("", "")
+    assert cli.main(["issue", "record-audit", str(tmp_path / "m.json")]) == 2
+    assert "cannot read issue records:" in capsys.readouterr().err
