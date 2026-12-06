@@ -263,7 +263,7 @@ def test_installed_codex_command_works_from_a_subdirectory(
         "list[dict[str, str]]", install.codex_hooks()["PostToolUse"][0]["hooks"]
     )
     command = handler["command"]
-    assert command == "tbhbdev alpha identity record codex # tbhbdev alpha install"
+    assert command == "tbhbdev identity record codex # tbhbdev alpha install"
     data = hook_data("codex-hook-posttooluse-apply-patch.json", repo, root)
     done = subprocess.run(
         ["sh", "-c", command],

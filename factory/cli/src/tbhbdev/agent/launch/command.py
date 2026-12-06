@@ -17,7 +17,6 @@ from tbhbdev.agent.driver import (
     metadata,
     reviews,
     startup,
-    version_heal,
 )
 from tbhbdev.agent.driver import inputs as brief_inputs
 from tbhbdev.agent.driver import launch as driver_launch
@@ -45,7 +44,7 @@ def build_parser(prog: str) -> argparse.ArgumentParser:
     for flag in ("--allow-non-gemini", "--ignore-limits", "--steer"):
         p.add_argument(flag, action="store_true")
     p.add_argument("--profile", choices=("build", "review", "scratch"), required=True)
-    p.add_argument("--harness", choices=("codex", "claude", "agy"), default="codex")
+    p.add_argument("--harness", choices=("codex", "claude", "agy"))
     p.add_argument("--fetch-ref", action="append", default=[])
     p.add_argument("--attr", action="append", default=[], metavar="KEY=VALUE")
     p.add_argument("--expect-commit", action=argparse.BooleanOptionalAction)
@@ -102,7 +101,7 @@ def _execute(args: argparse.Namespace) -> int:
     if review:
         # The run host's account can't read a private repository; this one can.
         listed = plan.COMMIT.fullmatch(args.ref) is None
-        refs = version_heal.listing(run.request.repo, args.ref) if listed else ""
+        refs = driver_launch.listing(run.request.repo, args.ref) if listed else ""
         run.request = replace(run.request, commit=plan.resolve_ref(args.ref, refs))
     prompt_text = brief_inputs.checked_prompt(args)
     schema_text = brief_inputs.checked_schema(args)

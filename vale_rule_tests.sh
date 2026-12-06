@@ -8,6 +8,6 @@
 
 set -euo pipefail
 
-vale="$PWD/${1:?missing pinned Vale runfile}"
+vale="$PWD/$1"
 cd .vale
 exec "$vale" --no-global test --coverage tbhbdev tbhbdev/tests

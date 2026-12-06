@@ -31,33 +31,33 @@ def _tools_impl(module_ctx):
     http_archive(
         name = "tbhb_rules_d2_cli_macos_arm64",
         build_file_content = EXPORT.format("bin/d2"),
-        sha256 = "eaf6c0c143e56dd9fa97bfb6df25ea9c1ebce40245f056a0768cf1a6c15d3064",
-        strip_prefix = "d2-v0.9.0",
-        url = "https://github.com/d2lang/d2/releases/download/v0.9.0/d2-v0.9.0-macos-arm64.tar.gz",
+        sha256 = "2584f207ac2d8ccd8fb5caee1312e4dd88c8d4d00102641e3be144c9cd211bbe",
+        strip_prefix = "d2-v0.10.1",
+        url = "https://github.com/d2lang/d2/releases/download/v0.10.1/d2-v0.10.1-macos-arm64.tar.gz",
     )
 
     http_archive(
         name = "tbhb_rules_d2_cli_linux_x86_64",
         build_file_content = EXPORT.format("bin/d2"),
-        sha256 = "5669ddc46b99e942cc96078f4a4e36d5e62103348f4c05179ede27802fdd87a9",
-        strip_prefix = "d2-v0.9.0",
-        url = "https://github.com/d2lang/d2/releases/download/v0.9.0/d2-v0.9.0-linux-amd64.tar.gz",
+        sha256 = "4a1660ec19c85ff359e7345524f4707bd9884fd891daeea656f5ff8640956403",
+        strip_prefix = "d2-v0.10.1",
+        url = "https://github.com/d2lang/d2/releases/download/v0.10.1/d2-v0.10.1-linux-amd64.tar.gz",
     )
 
     http_archive(
         name = "tbhb_rules_d2_cli_linux_arm64",
         build_file_content = EXPORT.format("bin/d2"),
-        sha256 = "ac2c028697199479acb321db1e3d68caee9f2ba492ed73caa3cd13f3829bf913",
-        strip_prefix = "d2-v0.9.0",
-        url = "https://github.com/d2lang/d2/releases/download/v0.9.0/d2-v0.9.0-linux-arm64.tar.gz",
+        sha256 = "028c6712ea58c40a909b448f1bbfa9fead88a07f16480bee3f6ed6db53ce2c8e",
+        strip_prefix = "d2-v0.10.1",
+        url = "https://github.com/d2lang/d2/releases/download/v0.10.1/d2-v0.10.1-linux-arm64.tar.gz",
     )
 
     http_archive(
         name = "tbhb_rules_d2_cli_windows_x86_64",
         build_file_content = EXPORT.format("bin/d2.exe"),
-        sha256 = "5f63b643de8f5a6dfb922d172e1b5496e4caf47497c33c4427cf1127f28c340f",
-        strip_prefix = "d2-v0.9.0",
-        url = "https://github.com/d2lang/d2/releases/download/v0.9.0/d2-v0.9.0-windows-amd64.tar.gz",
+        sha256 = "4a5e0b0bae2214e431291c338c652b2fab4f0e943223faefc781161ac1903854",
+        strip_prefix = "d2-v0.10.1",
+        url = "https://github.com/d2lang/d2/releases/download/v0.10.1/d2-v0.10.1-windows-amd64.tar.gz",
     )
 
     http_archive(

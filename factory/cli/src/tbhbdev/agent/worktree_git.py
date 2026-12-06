@@ -1,5 +1,6 @@
 """Run Git with host-controlled options during clone preparation."""
 
+import base64
 import os
 import subprocess  # nosec B404
 from functools import partial
@@ -25,6 +26,18 @@ GIT_OVERRIDES = (
 )
 
 
+def git_token_env(token: str | None) -> dict[str, str]:
+    """Pass an HTTP token to Git without exposing it in the argument list."""
+    if token is None:
+        return {}
+    basic = base64.b64encode(f"x-access-token:{token}".encode()).decode()
+    return {
+        "GIT_CONFIG_COUNT": "1",
+        "GIT_CONFIG_KEY_0": "http.extraheader",
+        "GIT_CONFIG_VALUE_0": f"Authorization: Basic {basic}",
+    }
+
+
 def git(clone: Path, *args: str, token: str | None = None) -> str:
     env = {key: os.environ[key] for key in ("HOME", "LANG") if key in os.environ}
     env.update(
@@ -37,7 +50,7 @@ def git(clone: Path, *args: str, token: str | None = None) -> str:
         GIT_ASKPASS="/bin/false",
         SSH_ASKPASS="/bin/false",
     )
-    env.update(host_tools.git_token_env(token))
+    env.update(git_token_env(token))
     command = [host_tools.resolve("git")]
     command += [item for value in GIT_OVERRIDES for item in ("-c", value)]
     directory = clone / ".git"

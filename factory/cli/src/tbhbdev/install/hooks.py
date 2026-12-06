@@ -29,7 +29,7 @@ def ours(entry: object) -> bool:
 
 def command(args: str, *, program: str = "tbhbdev") -> str:
     """A marked harness hook command."""
-    return f"{shlex.quote(program)} alpha {args} {MARK}"
+    return f"{shlex.quote(program)} {args} {MARK}"
 
 
 def handler(args: str, timeout: int | None = None, *, program: str = "tbhbdev") -> Json:

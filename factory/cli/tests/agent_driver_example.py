@@ -74,8 +74,8 @@ if name == "ssh":
     result = subprocess.run(["/bin/sh", "-c", script], input=data, env=env)
     sys.exit(result.returncode)
 if name == "tbhbdev":
-    if args[:3] == ["alpha", "agent", "check-slot"]:
-        host, profile, limit, separator, *accounts = args[3:]
+    if args[:2] == ["agent", "check-slot"]:
+        host, profile, limit, separator, *accounts = args[2:]
         assert host == os.environ["EXAMPLE_SSH_HOST"]
         assert profile in ("build", "review")
         assert int(limit) > 0
@@ -101,8 +101,12 @@ elif name == "tmux":
         sys.exit(0)
     run = root / "state/tbhbdev/agent-runs"
     if verb == "new-session":
-        assert args[8:] == [str(root / "home/.local/bin/tbhbdev"),
-                            "alpha", "agent", "run-host", "sample",
+        # The launch span's `traceparent` rides last when the SDK is enabled.
+        start = args[8:]
+        if "--traceparent" in start:
+            start = start[: start.index("--traceparent")]
+        assert start == [str(root / "home/.local/bin/tbhbdev"),
+                            "agent", "run-host", "sample",
                             "--host", os.environ["EXAMPLE_SSH_HOST"], "--owned"] + (
                                 ["--steer"] if control.get("steer") else []
                             )

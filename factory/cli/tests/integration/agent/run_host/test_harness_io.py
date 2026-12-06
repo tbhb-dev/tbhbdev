@@ -69,7 +69,7 @@ def test_claude_settings_name_the_stop_hook_program(
     value, executable = host_preflight.resolve_harness(run, prepared.paths)
     command = host_harness.harness_command(run, prepared, value, executable)
     settings = json.loads(command[command.index("--settings") + 1])
-    stop = f"{program} alpha run-stop-hook claude # tbhbdev alpha install"
+    stop = f"{program} run-stop-hook claude # tbhbdev alpha install"
     assert settings["hooks"]["Stop"] == [
         {
             "hooks": [
@@ -87,7 +87,7 @@ def test_claude_settings_name_the_stop_hook_program(
             "hooks": [
                 {
                     "type": "command",
-                    "command": f"{program} alpha guard-gh-poll # tbhbdev alpha install",
+                    "command": f"{program} guard-gh-poll # tbhbdev alpha install",
                 }
             ],
         }

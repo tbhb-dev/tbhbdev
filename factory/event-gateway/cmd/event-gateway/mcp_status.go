@@ -90,6 +90,7 @@ type checkDeliveryResult struct {
 	LastOutage        *gatewayOutage  `json:"lastOutage,omitempty"`
 	Cursor            *uint64         `json:"cursor,omitempty"`
 	Status            string          `json:"status"`
+	ClientVersion     string          `json:"clientVersion,omitempty"`
 	Reason            string          `json:"reason,omitempty"`
 	ConnectionState   string          `json:"connectionState"`
 	ConnectedSince    string          `json:"connectedSince,omitempty"`
@@ -136,9 +137,12 @@ func (t *notifyingTransport) checkDelivery(
 		}
 	}
 
+	clientVersion := session.InitializeParams().ClientInfo.Version
+
 	list, cursor := subs.snapshot()
 	result := checkDeliveryResult{
-		LastOutage: nil, Cursor: cursor, Status: "Sent self_test and echo over stdio.", Reason: "",
+		LastOutage: nil, Cursor: cursor, Status: "Sent self_test and echo over stdio.",
+		ClientVersion: clientVersion, Reason: "",
 		ConnectionState: gatewayStateNotConfigured, ConnectedSince: "", DisconnectedSince: "",
 		StateFile: "", LogFile: "", Outcomes: gatewayOutcomes{Delivered: 0, Duplicate: 0, Failed: 0},
 		Subscriptions: len(list), Persistence: subs.state.file != "",
@@ -159,10 +163,6 @@ func gatewayConnectionLost(at time.Time) channelNotice {
 	return channelNotice{
 		Level: channelWarning, Text: "Gateway connection lost at " + at.UTC().Format(time.RFC3339) + ".",
 	}
-}
-
-func gatewayNotConfigured(reason string) channelNotice {
-	return channelNotice{Level: channelWarning, Text: "Gateway is not configured. " + reason}
 }
 
 func gatewayRestored(count int) channelNotice {

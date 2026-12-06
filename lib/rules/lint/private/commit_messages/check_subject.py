@@ -18,6 +18,9 @@ CONVENTIONAL = re.compile(rf"^(?:{TYPES})(?:\([^()\s][^()]*\))?!?: (?P<summary>\
 REWRITE_PREFIXES = ("fixup!", "squash!", "amend!")
 RESCUE = "rescue:"
 WIP = re.compile(r"(?<![a-z0-9])wip(?![a-z0-9])", re.IGNORECASE)
+FILE_SUBJECT = re.compile(r"\A[^\r\n]*")
+# Stdin splits at LF and discards any trailing CRs on the subject.
+STDIN_SUBJECT = re.compile(r"\A(?:[^\n]*[^\r\n])?")
 # `git revert` writes `Revert "<original subject>"`, and reverting a revert
 # writes `Reapply "<original subject>"`. Both stay as written.
 REVERT = re.compile(r'^(?:Revert|Reapply) ".+"$')
@@ -73,12 +76,13 @@ def problems(subject: str) -> list[str]:
 
 def main(argv: list[str]) -> int:
     if len(argv) > 1:
+        path = Path(argv[1])
         # Bazel runs from the runfiles tree, so resolve paths from the caller.
-        path = Path(os.environ.get("BUILD_WORKING_DIRECTORY", ".")) / argv[1]
-        text = path.read_text(encoding="utf-8")
+        if directory := os.environ.get("BUILD_WORKING_DIRECTORY"):
+            path = Path(directory) / path
+        (subject,) = FILE_SUBJECT.findall(path.read_bytes().decode())
     else:
-        text = sys.stdin.read()
-    subject = text.split("\n", 1)[0].rstrip("\r")
+        (subject,) = STDIN_SUBJECT.findall(sys.stdin.read())
     found = problems(subject)
     for problem in found:
         print(problem)

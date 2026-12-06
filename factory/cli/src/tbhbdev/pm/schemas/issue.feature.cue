@@ -10,6 +10,7 @@ package content
 	"acceptance-criteria": "State 2 to 5 observable behaviors the role can use." + #CriteriaItemHint
 	verification:          "Give 1 to 3 ways to prove the criteria, such as a demo or a behavior test." + #VerificationItemHint
 	"out-of-scope":        #OutOfScopeHint
+	blocked_by:            #BlockedByHint
 	relates_to:            #RelatedIssueHint
 	related:               #RelatedHint
 }
@@ -33,6 +34,7 @@ package content
 		})
 		assignees: [...string]
 		parent: #IssueRef
+		blocked_by?: [...#BlockerRef]
 		relates_to?: [...#IssueRef]
 	})
 

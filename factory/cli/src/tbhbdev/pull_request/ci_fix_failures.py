@@ -1,6 +1,7 @@
 """Read failed CI jobs and logs for a fix brief."""
 
 import re
+from datetime import datetime
 from typing import Literal, NamedTuple, TypedDict
 
 KEEP = re.compile(
@@ -45,11 +46,29 @@ LOCAL = (
 SET_UP_FAULT = re.compile(r"HTTP (Error )?5\d\d|status code 5\d\d")
 TRANSIENT_FAULT = re.compile(
     r"checksum mismatch|uv sync timed out on all|status code 618|INTERNAL_ERROR|"
-    r"unexpected header|Failed to download|<\?xml"
+    r"unexpected header|Failed to download|Failed to fetch|Unable to fetch|<\?xml"
 )
 MAX_RERUNS = 2
 COLOR = re.compile(r"(\x1b|\^\[)\[[0-9;]*m")
 TIMESTAMP = re.compile(r"^\S*\d{4}-\d\d-\d\dT[\d:.]+Z ?")
+LOG_TIME = re.compile(
+    r"^(?:[^\t]*\t[^\t]*\t)?\S*?(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z)"
+)
+TIMEOUT_EVIDENCE = re.compile(
+    r"\b(?:job|step|action|operation|workflow) (?:has )?timed out\b|"
+    r"\bcancell?ed (?:by|due to|because of) (?:a |the )?timeout\b|"
+    r"\b(?:exceeded|exceeding) (?:the |its )?(?:(?:maximum|configured) )?"
+    r"(?:execution time|time limit|timeout(?:-minutes)?)\b",
+    re.IGNORECASE,
+)
+JOB_LIMITS = (
+    (r"^affected-targets$", 30),
+    (r"^bazel \(", 30),
+    ("branch coverage", 30),
+    ("gazelle", 15),
+    ("pr-size", 10),
+    ("conclusion", 5),
+)
 
 
 class CheckRun(TypedDict):
@@ -139,6 +158,80 @@ def transient_fault(log: str) -> str | None:
     return None
 
 
+def _format_duration(start: datetime | None, end: datetime | None) -> str:
+    if start is None or end is None:
+        return "unknown"
+    seconds = max(0, int((end - start).total_seconds()))
+    minutes, rem = divmod(seconds, 60)
+    if not minutes:
+        return f"{rem}s"
+    return f"{minutes}m {rem}s" if rem else f"{minutes}m"
+
+
+def _log_timestamp(raw_line: str) -> datetime | None:
+    match = LOG_TIME.match(raw_line)
+    return datetime.fromisoformat(match[1]) if match else None
+
+
+def _collect_steps(
+    log: str,
+) -> dict[str, tuple[list[str], datetime | None, datetime | None]]:
+    steps: dict[str, tuple[list[str], datetime | None, datetime | None]] = {}
+    for raw_line in log.splitlines():
+        step, line = _step_and_line(raw_line)
+        if not step and not line:
+            continue
+        ts = _log_timestamp(raw_line)
+        key = step or "unknown"
+        lines, first_ts, last_ts = steps.get(key, ([], None, None))
+        if line:
+            lines.append(line[:260])
+        steps[key] = (
+            lines,
+            first_ts if first_ts is not None else ts,
+            ts if ts is not None else last_ts,
+        )
+    return steps
+
+
+def _active_step(
+    steps: dict[str, tuple[list[str], datetime | None, datetime | None]],
+) -> str:
+    non_cleanup = [
+        s for s in steps if s != "Complete job" and not s.startswith("Post ")
+    ]
+    if non_cleanup:
+        return non_cleanup[-1]
+    return list(steps)[-1] if steps else "unknown"
+
+
+def _has_timeout_evidence(log: str, minutes: int | None) -> bool:
+    lines = log.splitlines()
+    if any(TIMEOUT_EVIDENCE.search(_step_and_line(line)[1]) for line in lines):
+        return True
+    if minutes is None:
+        return False
+    timestamps = [ts for line in lines if (ts := _log_timestamp(line)) is not None]
+    return (
+        bool(timestamps)
+        and (max(timestamps) - min(timestamps)).total_seconds() >= (minutes - 2) * 60
+    )
+
+
+def _cancelled_summary(name: str, log: str) -> str:
+    steps = _collect_steps(log)
+    chosen = _active_step(steps)
+    step_lines, first_ts, last_ts = steps.get(chosen, ([], None, None))
+    duration = _format_duration(first_ts, last_ts)
+    minutes = next(
+        (limit for pattern, limit in JOB_LIMITS if re.search(pattern, name)), None
+    )
+    limit = f"{minutes}m" if minutes is not None else "unknown"
+    cause = " by timeout" if _has_timeout_evidence(log, minutes) else ""
+    header = f"job cancelled{cause} (step {chosen}, duration {duration}, limit {limit})"
+    return "\n".join([header, *step_lines[-10:]])
+
+
 def triage(
     check_runs: list[CheckRun], head: str, logs: dict[int, str], reruns: int
 ) -> Triage | None:
@@ -155,4 +248,6 @@ def triage(
     prefix = f"check run {run_id}, job {name}: "
     if (cause := transient_fault(log)) is not None:
         return Triage("rerun" if reruns < MAX_RERUNS else "escalate", prefix + cause)
+    if conclusion == "cancelled":
+        return Triage("fix", prefix + _cancelled_summary(name, log))
     return Triage("fix", prefix + ("\n".join(log_lines(log)) or conclusion))

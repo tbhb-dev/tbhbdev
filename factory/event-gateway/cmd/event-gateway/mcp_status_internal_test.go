@@ -110,6 +110,7 @@ func TestMCPCheckDeliveryStatusLiveGateway(t *testing.T) {
 
 	view, raw := callDeliveryStatus(t, session)
 	checkEqual(t, strings.Contains(raw, readFixture), false)
+	checkEqual(t, view.ClientVersion, version)
 	checkEqual(t, view.ConnectionState, "connected")
 	checkEqual(t, view.Subscriptions == 1 && view.Cursor != nil && *view.Cursor >= 1 && view.Persistence, true)
 	checkEqual(t, strings.HasPrefix(view.StateFile, stateDir) && filepath.Ext(view.StateFile) == ".json", true)

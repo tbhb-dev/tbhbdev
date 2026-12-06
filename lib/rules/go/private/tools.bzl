@@ -52,29 +52,29 @@ def _tools_impl(module_ctx):
     http_archive(
         name = "tbhb_rules_go_arch_lint_macos_arm64",
         build_file_content = EXPORT.format("go-arch-lint"),
-        sha256 = "b5a63ead2d0b04b2e70ea4ac51d4bdab65c47d1d7c0907009ff3741c590a4251",
-        url = "https://github.com/fe3dback/go-arch-lint/releases/download/v1.19.2/go-arch-lint_1.19.2_darwin_arm64.tar.gz",
+        sha256 = "0d70bf4b06b06ff73a9f54a528890b4f006dc1c79365e2511ed554ea3cbdbff8",
+        url = "https://github.com/fe3dback/go-arch-lint/releases/download/v1.19.3/go-arch-lint_1.19.3_darwin_arm64.tar.gz",
     )
 
     http_archive(
         name = "tbhb_rules_go_arch_lint_linux_x86_64",
         build_file_content = EXPORT.format("go-arch-lint"),
-        sha256 = "09bbdb8f2e8a578806e20e1dd28dba04b47026e21ae520cdb3157f95d9b2e23b",
-        url = "https://github.com/fe3dback/go-arch-lint/releases/download/v1.19.2/go-arch-lint_1.19.2_linux_amd64.tar.gz",
+        sha256 = "fe51282173046a0f2d6f97a5d54505bef7e85fbb2090d411e74cbc8a31182db5",
+        url = "https://github.com/fe3dback/go-arch-lint/releases/download/v1.19.3/go-arch-lint_1.19.3_linux_amd64.tar.gz",
     )
 
     http_archive(
         name = "tbhb_rules_go_arch_lint_linux_arm64",
         build_file_content = EXPORT.format("go-arch-lint"),
-        sha256 = "41f6dea32cfe0cc03ffe5fd1cf7cfb4137f1fe8f183ae0a9139bf96d1bd1a6bf",
-        url = "https://github.com/fe3dback/go-arch-lint/releases/download/v1.19.2/go-arch-lint_1.19.2_linux_arm64.tar.gz",
+        sha256 = "8addd2e70e254520e164ddf63cd690bdd40bb57f797199ceac684ffe1ca4e72a",
+        url = "https://github.com/fe3dback/go-arch-lint/releases/download/v1.19.3/go-arch-lint_1.19.3_linux_arm64.tar.gz",
     )
 
     http_archive(
         name = "tbhb_rules_go_arch_lint_windows_x86_64",
         build_file_content = EXPORT.format("go-arch-lint.exe"),
-        sha256 = "2e074e849b847c6700aff4d8f38a288d4cfa4809f36c50ccf6128691e21a819e",
-        url = "https://github.com/fe3dback/go-arch-lint/releases/download/v1.19.2/go-arch-lint_1.19.2_windows_amd64.zip",
+        sha256 = "33d6fa6ff56d6fc20db373304cabae6bfc72620cde87dbff4ae28f77deee7931",
+        url = "https://github.com/fe3dback/go-arch-lint/releases/download/v1.19.3/go-arch-lint_1.19.3_windows_amd64.zip",
     )
 
     tool_hub(

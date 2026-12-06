@@ -16,6 +16,7 @@ load(":gitleaks_history_scenario.bzl", "gitleaks_history_scenario_test")
 load(":gitleaks_private_scenario.bzl", "gitleaks_private_scenario_test")
 load(":gitleaks_redact_scenario.bzl", "GITLEAKS_REDACT_FIXTURE", "gitleaks_redact_scenario_test")
 load(":gitleaks_text_scenario.bzl", "gitleaks_text_scenario_test")
+load(":prose_length_tests.bzl", "prose_length_test_suite")
 load(":tree_check_tests.bzl", "tree_check_test_suite")
 
 repo_files()
@@ -23,6 +24,8 @@ repo_files()
 tree_check_test_suite(name = "tree_check_tests")
 
 cspell_test_suite(name = "cspell_tests")
+
+prose_length_test_suite(name = "prose_length_tests")
 
 # gitleaks_tool against throwaway trees, with and without the private
 # config it requires.
@@ -810,7 +813,6 @@ genrule(
         tags = PROOF_TAGS,
         tool = "@@//:review_policy_cli",
         tool_args = [
-            "alpha",
             "review",
             "policy",
             "check",

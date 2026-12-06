@@ -24,7 +24,6 @@ def installed(host: Host) -> str:
 def check_slot(host: Host, profile: Profile) -> str:
     command = shlex.join(
         (
-            "alpha",
             "agent",
             "check-slot",
             host.name,
@@ -102,7 +101,7 @@ printf "%s %s %s\n" "$n" "$q" "$swap_in"
     )
     admitted = ""
     if host is not None:
-        command = shlex.join(("alpha", "agent", "admitted", "--", *host.accounts))
+        command = shlex.join(("agent", "admitted", "--", *host.accounts))
         admitted = (
             f"a=$({program(host)} {command} 2>/dev/null) || a=\n"
             "case \"$a\" in ''|*[!0-9\\ ]*) ;; *) printf '%s\\n' \"$a\";; esac\n"

@@ -54,6 +54,7 @@ def load(args: argparse.Namespace, tmpdir: Path) -> tuple[Run, str]:
         started,
         clock + parsed.startup_deadline_seconds,
         steer=args.steer,
+        launch_trace=args.traceparent,
     )
     return run, text
 

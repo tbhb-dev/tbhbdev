@@ -1,7 +1,10 @@
 """Prepare a launch and transfer it to the selected host."""
 
 import json
+import os
 import secrets
+import shlex
+import subprocess  # nosec B404
 import time
 from contextlib import suppress
 from dataclasses import replace
@@ -9,9 +12,13 @@ from datetime import UTC, datetime
 from importlib import metadata
 from typing import TYPE_CHECKING
 
+lazy from opentelemetry.trace.propagation.tracecontext import (
+    TraceContextTextMapPropagator,
+)
+
 from tbhbdev import telemetry, version
-from tbhbdev.agent import cli_bundle, transport
-from tbhbdev.agent.decisions import remote_host, remote_run, request
+from tbhbdev.agent import cli_bundle, transport, worktree_errors
+from tbhbdev.agent.decisions import remote_host, remote_run, remote_shell, repo, request
 from tbhbdev.agent.driver import startup, version_heal
 from tbhbdev.agent.driver.decisions.hosts import select_host
 from tbhbdev.agent.driver.decisions.metadata import Run, check_name
@@ -35,6 +42,67 @@ if TYPE_CHECKING:
     import argparse
 
     from tbhbdev.agent.model import Host, Settings
+
+
+_LOOKUP_SECONDS = 30
+# The launching account's HTTPS credential: `gh` reads its own config.
+_CREDENTIAL_HELPER = "credential.helper=!gh auth git-credential"
+_LOOKUP_ENV = (
+    "HOME",
+    "GH_CONFIG_DIR",
+    "XDG_CONFIG_HOME",
+    "HTTPS_PROXY",
+    "SSL_CERT_FILE",
+    "GIT_SSL_CAINFO",
+)
+
+
+def listing(repository: str, ref: str) -> str:
+    """The `ls-remote` lines for REF and its peeled tag, as the launching account."""
+    git_host, owner, project = repo.parts(repository)
+    url = f"https://{git_host}/{owner}/{project}.git"
+    command = (
+        transport.executable("git"),
+        *shlex.split(remote_shell.GIT_FLAGS)[1:],
+        "-c",
+        _CREDENTIAL_HELPER,
+        "ls-remote",
+        "--exit-code",
+        "--",
+        url,
+        ref,
+        ref + "^{}",
+    )
+    env = {key: os.environ[key] for key in _LOOKUP_ENV if key in os.environ}
+    env.update(
+        PATH=os.pathsep.join(
+            ("/usr/bin", "/bin", "/usr/local/bin", "/opt/homebrew/bin")
+        ),
+        LANG="C",
+        LC_ALL="C",
+        GIT_TERMINAL_PROMPT="0",
+        GIT_NO_LAZY_FETCH="1",
+        GIT_CONFIG_NOSYSTEM="1",
+        GIT_ASKPASS="/bin/false",
+    )
+    try:
+        done = subprocess.run(  # nosec B603
+            command,
+            env=env,
+            cwd="/",
+            capture_output=True,
+            text=True,
+            timeout=_LOOKUP_SECONDS,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        message = f"ref lookup timed out after {_LOOKUP_SECONDS} seconds"
+        raise Invalid(message) from None
+    if done.returncode:
+        detail = worktree_errors.safe_stderr_detail(done.stderr) or "no error output"
+        message = f"ref lookup failed ({done.returncode}): {detail}"
+        raise Invalid(message)
+    return done.stdout
 
 
 def prepare(
@@ -79,6 +147,21 @@ def launch_attributes(run: Run) -> None:
     )
 
 
+def launch_traceparent() -> str | None:
+    """The `traceparent` of the launch span, or None when telemetry is off."""
+    carrier: dict[str, str] = {}
+    TraceContextTextMapPropagator().inject(carrier)
+    return carrier.get("traceparent")
+
+
+def start_command(argv: tuple[str, ...], traceparent: str | None) -> tuple[str, ...]:
+    """The host start command, telling the run host which launch began it."""
+    if traceparent is None:
+        return argv
+    *head, script = argv
+    return (*head, f"{script} --traceparent {traceparent}")
+
+
 def execute(settings: Settings, args: argparse.Namespace) -> int:
     plan.check_steer(args)
     run = prepare(settings, args) if args.host is not None else None
@@ -110,7 +193,7 @@ def execute(settings: Settings, args: argparse.Namespace) -> int:
         host_version = preflight.partition("\n")[0]
         plan.check_retry(local_version, host_version, mismatch)
     # The run host's account can't read a private repository; this one can.
-    refs = version_heal.listing(run.request.repo, ref) if resolve else ""
+    refs = listing(run.request.repo, ref) if resolve else ""
     if pinned:
         run.request = replace(run.request, commit=plan.resolve_ref(ref, refs))
     with suppress(Invalid, OSError, metadata.PackageNotFoundError):
@@ -133,8 +216,11 @@ def execute(settings: Settings, args: argparse.Namespace) -> int:
         transport.call(
             settings,
             run.host,
-            remote_run.start(
-                run.name, settings.sockets_dir, run.host, steer=args.steer
+            start_command(
+                remote_run.start(
+                    run.name, settings.sockets_dir, run.host, steer=args.steer
+                ),
+                launch_traceparent(),
             ),
             transport.Stdin(run.owner),
             timeout=deadline - time.monotonic(),

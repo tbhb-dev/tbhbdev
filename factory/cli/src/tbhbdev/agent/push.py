@@ -7,7 +7,7 @@ from contextlib import contextmanager, suppress
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from tbhbdev.agent import host_tools, runfiles
+from tbhbdev.agent import host_tools, runfiles, worktree_git
 from tbhbdev.agent.model import Profile
 
 if TYPE_CHECKING:
@@ -174,7 +174,7 @@ def outside_history(
 
 def remote_git(directory: Path, *args: str, token: str | None) -> str:
     """Use the same protected metadata for authenticated remote Git operations."""
-    env = host_tools.git_token_env(token)
+    env = worktree_git.git_token_env(token)
     return history_git(directory, "--no-replace-objects", *args, extra_env=env).strip()
 
 

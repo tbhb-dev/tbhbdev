@@ -16,6 +16,8 @@ from unit.identity.identity_examples import (
 from tbhbdev.identity import trailers
 from tbhbdev.identity.commit import picking as commit_picking
 
+TOOL_GEN = "tbhbdev command=pr-create;version=1;launch=sha-256-64:0123456789abcdef"
+
 
 @pytest.mark.parametrize(
     ("head", "text", "expected"),
@@ -56,6 +58,9 @@ def test_pick_source(head: str | None, text: str, expected: str | None) -> None:
         ([(trailers.KEY_GEN, SRC_GEN)], False, False),
         ([(trailers.KEY_GEN, SRC_GEN_NO_MODEL)], True, True),
         ([(trailers.KEY_GEN, SRC_GEN_NO_MODEL)], False, False),
+        ([(trailers.KEY_GEN, TOOL_GEN)], True, False),
+        ([(trailers.KEY_GEN, "tbhbdev version=1;launch=x")], True, True),
+        ([(trailers.KEY_GEN, "LLM command=x;harness=y")], True, True),
         ([(trailers.KEY_ASSIST, SRC_GEN)], True, True),
         ([(trailers.KEY_GEN, "LLM harness=x;not-model=y")], True, True),
         ([(trailers.KEY_GEN, "LLM harness=x;model=")], True, True),
@@ -80,3 +85,14 @@ def test_usable_trailers_drops_a_generated_by_without_a_model() -> None:
         ASSIST_OTHER,
     ]
     assert commit_picking.usable_trailers([]) == []
+
+
+def test_usable_trailers_keeps_a_tool_trailer_with_a_command() -> None:
+    tool = (trailers.KEY_GEN, TOOL_GEN)
+    bare = (trailers.KEY_GEN, "tbhbdev version=1")
+    assert commit_picking.usable_trailers([tool, bare]) == [tool]
+
+
+def test_a_pick_of_a_tool_commit_is_accepted() -> None:
+    text = f"fix: x\n\nGenerated-by: {TOOL_GEN}\n"
+    assert commit_picking.cherry_pick_problem(SHA_A, [], text, own=True) is None

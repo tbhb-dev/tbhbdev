@@ -191,6 +191,37 @@ def test_an_approval_from_a_run_that_wrote_any_commit_does_not_count() -> None:
     assert evaluate([same_run, GOOD], messages=messages) == []
 
 
+def tool_trailer() -> str:
+    value = f"tbhbdev command=pr-create;version=1;launch={LAUNCH}"
+    return f"fix: x\n\nGenerated-by: {value}\n"
+
+
+def test_a_tool_trailer_without_a_harness_is_complete_attribution() -> None:
+    assert evaluate(messages=[tool_trailer()]) == []
+
+
+def test_a_tool_trailer_adds_its_launch_to_the_author_set() -> None:
+    commits = {"c" * 40: tool_trailer()}
+    pull = gate.Pull(HEAD, [], [], commits, frozenset(commits))
+    assert gate.author_launches(pull, ATTRIBUTION) == ({LAUNCH}, [])
+
+
+def test_an_approval_from_the_launch_of_a_tool_commit_does_not_count() -> None:
+    same_run = review(number=2, body=stamp("codex", launch=LAUNCH))
+    assert evaluate([same_run], messages=[tool_trailer()]) == [
+        "review 2 came from a run that wrote a commit",
+        "0 approvals at the head, need 1",
+    ]
+    assert evaluate([same_run, GOOD], messages=[tool_trailer()]) == []
+
+
+def test_a_tool_trailer_without_a_command_still_needs_a_harness() -> None:
+    bare = "x\n\nGenerated-by: tbhbdev version=1;launch=" + LAUNCH + "\n"
+    assert evaluate(messages=[bare]) == [
+        "a Generated-by trailer names unknown harness (none)"
+    ]
+
+
 def test_an_assisting_run_may_approve() -> None:
     reviewer = review(body=stamp("codex", launch=LAUNCH))
     assert evaluate([reviewer], messages=[trailer("Assisted-by", "codex")]) == []

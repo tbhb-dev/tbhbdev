@@ -69,6 +69,81 @@ function stored(key: string): string | undefined {
   return value === undefined ? undefined : new TextDecoder().decode(value);
 }
 
+describe("cache counters", () => {
+  it("records one read and hit, a write, and a read and miss", async () => {
+    const writeDataPoint = vi.fn();
+    const measured = { ...env, CACHE_METRICS: { writeDataPoint } };
+    put(`ac/main/${HELLO}`, "hello");
+    await handle(request("GET", `/ac/${HELLO}`), measured);
+    await handle(request("PUT", `/ac/${OTHER}`, { body: "result" }), measured);
+    await handle(request("HEAD", `/cas/${HELLO}`), measured);
+
+    expect(writeDataPoint.mock.calls).toEqual([
+      [{ indexes: ["main"], blobs: ["main", "ac"], doubles: [1, 1, 0, 0] }],
+      [{ indexes: ["main"], blobs: ["main", "ac"], doubles: [0, 0, 0, 1] }],
+      [{ indexes: ["main"], blobs: ["main", "cas"], doubles: [1, 0, 1, 0] }],
+    ]);
+  });
+
+  it("keeps only the namespace class across fallback reads and shared blobs", async () => {
+    const writeDataPoint = vi.fn();
+    const measured = { ...env, CACHE_METRICS: { writeDataPoint } };
+    put(`ac/main/o/r/${HELLO}`, "hello");
+    for (const pr of ["o/r/42", "o/q/99"]) {
+      await handle(
+        request("HEAD", `/ac/${HELLO}`, { token: "pr-secret", pr }),
+        measured,
+      );
+    }
+    await handle(
+      request("PUT", `/cas/${HELLO}`, { token: "r-secret", body: "hello" }),
+      measured,
+    );
+    expect(writeDataPoint.mock.calls).toEqual([
+      [{ indexes: ["pr"], blobs: ["pr", "ac"], doubles: [1, 1, 0, 0] }],
+      [{ indexes: ["pr"], blobs: ["pr", "ac"], doubles: [1, 0, 1, 0] }],
+      [{ indexes: ["repo"], blobs: ["repo", "cas"], doubles: [0, 0, 0, 1] }],
+    ]);
+  });
+
+  it("leaves duplicate uploads, refusals, and deployment checks out of counters", async () => {
+    const writeDataPoint = vi.fn();
+    const measured = { ...env, CACHE_METRICS: { writeDataPoint } };
+    put(`cas/${HELLO}`, "hello");
+    await handle(request("PUT", `/cas/${HELLO}`, { body: "hello" }), measured);
+    await handle(request("PUT", `/cas/${OTHER}`, { body: "hello" }), measured);
+    await handle(request("GET", `/cas/${HELLO}`, { token: null }), measured);
+    await handle(
+      request("PUT", `/cas/${HELLO}`, { token: "e2e-secret", body: "hello" }),
+      measured,
+    );
+    expect(writeDataPoint).not.toHaveBeenCalled();
+  });
+
+  it("keeps serving cache requests when recording fails", async () => {
+    const warning = vi
+      .spyOn(console, "warn")
+      .mockImplementation(() => undefined);
+    const writeDataPoint = vi.fn(() => {
+      throw new Error("metrics unavailable");
+    });
+    try {
+      await handle(request("HEAD", `/cas/${HELLO}`), env);
+      expect(warning).not.toHaveBeenCalled();
+      const response = await handle(request("GET", `/cas/${HELLO}`), {
+        ...env,
+        CACHE_METRICS: { writeDataPoint },
+      });
+      expect(response.status).toBe(404);
+      expect(warning).toHaveBeenCalledWith(
+        "Bazel cache metrics recording failed",
+      );
+    } finally {
+      warning.mockRestore();
+    }
+  });
+});
+
 describe("routing", () => {
   it.each([
     "/",
@@ -718,8 +793,6 @@ describe("writes", () => {
 
 describe("the Worker", () => {
   const VERSION = "0f6c1d2e-8a4b-4c3d-9e5f-1a2b3c4d5e6f";
-  type WorkerRequest = Parameters<typeof worker.fetch>[0];
-
   function bindings(): Env {
     return {
       ...env,
@@ -739,10 +812,7 @@ describe("the Worker", () => {
       Object.entries(bindings()).filter(([name]) => name !== key),
     ) as unknown as Env;
     const call = (token: string) =>
-      worker.fetch(
-        request("GET", `/cas/${HELLO}`, { token }) as WorkerRequest,
-        unset,
-      );
+      worker.fetch(request("GET", `/cas/${HELLO}`, { token }), unset);
     expect((await call("nobody")).status).toBe(401);
     expect((await call("e2e-secret")).status).toBe(
       key === "E2E_TOKEN" ? 401 : 404,
@@ -752,7 +822,7 @@ describe("the Worker", () => {
   it("serves requests through the cache and names its version", async () => {
     put(`cas/${HELLO}`, "hello");
     const response = await worker.fetch(
-      request("GET", `/cas/${HELLO}`) as WorkerRequest,
+      request("GET", `/cas/${HELLO}`),
       bindings(),
     );
     expect(response.status).toBe(200);
@@ -762,7 +832,7 @@ describe("the Worker", () => {
 
   it("names its version on a refusal too, keeping the other headers", async () => {
     const response = await worker.fetch(
-      request("GET", `/cas/${HELLO}`, { token: null }) as WorkerRequest,
+      request("GET", `/cas/${HELLO}`, { token: null }),
       bindings(),
     );
     expect(response.status).toBe(401);

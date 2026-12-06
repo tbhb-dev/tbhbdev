@@ -86,7 +86,7 @@ def test_start_dispatches_shipped_program(steer: bool, extra: str) -> None:
     )
     expected = shlex.split(
         "tmux -S '$s/agents' -f /dev/null new-session -d -s ag-run "
-        "'$d/run.cli/bin/tbhbdev' alpha agent run run --host "
+        "'$d/run.cli/bin/tbhbdev' agent run run --host "
         f"{shlex.quote(LINUX.name)} --owned --cli-sha256 {digest} "
         f"--scan-sha256 {SCAN_DIGEST}{extra}"
     )
@@ -102,7 +102,6 @@ def test_check_slot_uses_shipped_program() -> None:
     assert shlex.split(script.splitlines()[-1]) == [
         "exec",
         "$d/run.cli/bin/tbhbdev",
-        "alpha",
         "agent",
         "check-slot",
         config.name,

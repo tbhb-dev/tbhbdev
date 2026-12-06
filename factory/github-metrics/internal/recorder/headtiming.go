@@ -12,6 +12,7 @@ import (
 
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/store"
 )
@@ -64,13 +65,31 @@ type pullRequest struct {
 	Head struct {
 		SHA string `json:"sha"`
 	} `json:"head"`
-	Body      string `json:"body"`
-	NodeID    string `json:"node_id"`
-	UpdatedAt string `json:"updated_at"`
-	MergedAt  string `json:"merged_at"`
-	ClosedAt  string `json:"closed_at"`
-	CreatedAt string `json:"created_at"`
-	Merged    bool   `json:"merged"`
+	Body           string `json:"body"`
+	NodeID         string `json:"node_id"`
+	MergeCommitSHA string `json:"merge_commit_sha"`
+	UpdatedAt      string `json:"updated_at"`
+	MergedAt       string `json:"merged_at"`
+	ClosedAt       string `json:"closed_at"`
+	CreatedAt      string `json:"created_at"`
+	Merged         bool   `json:"merged"`
+}
+
+func closedFromWebhook(repository string, request pullRequest) ClosedPR {
+	var closed ClosedPR
+
+	closed.Repository, closed.NodeID, closed.Body = repository, request.NodeID, request.Body
+	closed.MergeCommitSHA = request.MergeCommitSHA
+	closed.CreatedAt, closed.MergedAt = parseTime(request.CreatedAt), parseTime(request.MergedAt)
+	closed.EndedAt, closed.EndedState, closed.Merged = parseTime(
+		request.ClosedAt,
+	), actionClosed, request.Merged
+
+	if request.Merged {
+		closed.EndedState = "merged"
+	}
+
+	return closed
 }
 
 // pushKey names the ledger record of a head commit's push. The record's
@@ -221,4 +240,17 @@ func (r *Recorder) measureHeadTime(
 		"head_sha", cleanText(sha, logTextLimit), "stage", stage, "seconds", seconds)
 
 	return nil
+}
+
+// recordMerge counts one merge and records its trace, with the merge commit
+// hash the law-effect report reads. It runs once per merge, after the claim.
+func (r *Recorder) recordMerge(ctx context.Context, repo attribute.KeyValue, closed ClosedPR) {
+	r.merges.Add(ctx, 0, metric.WithAttributes(repo))
+	r.merges.Add(ctx, 1, metric.WithAttributes(repo))
+
+	_, span := r.tracer.Start(ctx, "github.pull_request.merge",
+		trace.WithTimestamp(closed.MergedAt),
+		trace.WithAttributes(repo,
+			attribute.String("github.pull_request.merge_commit", closed.MergeCommitSHA)))
+	span.End(trace.WithTimestamp(closed.MergedAt))
 }

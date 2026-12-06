@@ -46,13 +46,18 @@ genrule(
     name = "render_remote_sh",
     srcs = [
         "testdata/remote.d2",
+        "testdata/require_offline_d2.sh",
         "//private:render.sh",
         "@tbhb_rules_d2_cli//:d2",
     ],
     outs = ["render_remote.sh"],
     cmd = """cat >$@ <<'EOF'
 #!/usr/bin/env bash
-exec bash $(rootpath //private:render.sh) svg $(rootpath @tbhb_rules_d2_cli//:d2) $(rootpath testdata/remote.d2) "$$TEST_TMPDIR/remote.svg"
+d2=$(rootpath @tbhb_rules_d2_cli//:d2)
+if [[ $${1:-} == --verify-offline ]]; then
+    d2=$(rootpath testdata/require_offline_d2.sh)
+fi
+exec bash $(rootpath //private:render.sh) svg "$$d2" $(rootpath testdata/remote.d2) "$$TEST_TMPDIR/remote.svg"
 EOF""",
 )
 
@@ -61,6 +66,7 @@ sh_binary(
     srcs = [":render_remote_sh"],
     data = [
         "testdata/remote.d2",
+        "testdata/require_offline_d2.sh",
         "//private:render.sh",
         "@tbhb_rules_d2_cli//:d2",
     ],
@@ -73,9 +79,11 @@ expect_failure_test(
     test = ":render_remote",
 )
 
-# And d2's request went to the dead proxy, not to the network.
+# Verify the renderer disables remote image bundling before invoking d2.
 expect_failure_test(
     name = "svg_remote_image_stays_offline",
-    pattern = "proxyconnect tcp: dial tcp 127\\.0\\.0\\.1:0: ",
+    args = ["--verify-offline"],
+    exit_status = 42,
+    pattern = "^require_offline_d2: received --bundle=false$",
     test = ":render_remote",
 )

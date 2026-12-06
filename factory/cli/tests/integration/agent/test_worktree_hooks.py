@@ -44,7 +44,7 @@ if ! command -v tbhbdev >/dev/null 2>&1; then
   echo "{hook}: tbhbdev is required on PATH for commit identity" >&2
   exit 1
 fi
-tbhbdev alpha identity {verb} "$@" || exit $?
+tbhbdev identity {verb} "$@" || exit $?
 exec "$(dirname "$0")/{hook}.prek" "$@"
 """
 PREK_HOOK = """#!/bin/sh
@@ -168,7 +168,7 @@ def test_unshipped_run_preserves_hook_text(tmp_path: Path) -> None:
             "status = 0",
             'if shutil.which("tbhbdev"):',
             "    status = subprocess.run(",
-            '        ["tbhbdev", "alpha", "pre-push-guard", *sys.argv[1:]],',
+            '        ["tbhbdev", "pre-push-guard", *sys.argv[1:]],',
             "        input=payload, env=os.environ | run_env, check=False,",
             "    ).returncode",
             "else:",
@@ -230,7 +230,7 @@ def test_shipped_run_hook_text(tmp_path: Path, shipped_program: Path) -> None:
         text = (hooks / name).read_text()
         assert f"program={shlex.quote(str(shipped_program))}\n" in text
         assert "command -v tbhbdev" in text
-        assert f'"$program" alpha identity {verb} "$@"' in text
+        assert f'"$program" identity {verb} "$@"' in text
     pre_push = (hooks / "pre-push").read_text()
     assert f"program = {str(shipped_program)!r}\n" in pre_push
     assert 'os.access(program, os.X_OK) else shutil.which("tbhbdev")' in pre_push
@@ -297,7 +297,7 @@ def test_run_hook_probe_uses_run_program(
     worktree_hooks.verify_run_hooks(tmp_path, {})
     assert calls == [
         ["git", "rev-parse", "--path-format=absolute", "--git-path", "hooks"],
-        [program, "alpha", "identity", "trailer", "--dry-run"],
+        [program, "identity", "trailer", "--dry-run"],
     ]
 
 
