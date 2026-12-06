@@ -60,6 +60,16 @@
           commit=$(git -C /home/example-user/Code/github.com/fixture/fresh rev-parse HEAD)
           test "$(/home/example-user/.local/bin/tbhbdev --version)" = "tbhbdev 0 ($commit)"
       changed_when: false
+    - name: Check gitleaks is on the agent user's path
+      become: true
+      become_user: agent
+      ansible.builtin.shell:
+        cmd: |
+          set -eu
+          PATH="$HOME/.local/bin:$PATH"
+          command -v gitleaks
+          gitleaks version
+      changed_when: false
     - name: Exercise checkout refusals and clean installs
       become: true
       become_user: agent

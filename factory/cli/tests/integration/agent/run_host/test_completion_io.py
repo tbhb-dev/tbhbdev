@@ -13,11 +13,13 @@ lazy import subprocess
 import pytest
 from agent_host_example import (
     constant,
+    git,
     make_run,
     repository,
 )
 from run_host_fixtures import (
     HOST_FIXTURES,
+    PUSH_RUN,
     Child,
     bazel_run,
     make_base,
@@ -260,6 +262,9 @@ def test_finished_run_index_row_has_usage_phases_and_published(tmp_path: Path) -
     run.setup_seconds, run.model_seconds, run.publication_seconds = 1.5, 20.0, 0.25
     assert host_completion.finish(run, prepared, None, 0) == 0
     row = end_row(run)
+    assert row["profile"] == run.request.profile.value
+    assert row["effort"] == run.request.effort
+    assert row["end_reason"] == "ok"
     assert row["usage"] == {
         "input_tokens": NOT_REPORTED,
         "output_tokens": NOT_REPORTED,
@@ -378,7 +383,9 @@ def test_claude_limit_line_records_ended_for_in_index(tmp_path: Path) -> None:
     )
     run.files.write("out", "You've hit your weekly limit \xb7 resets 3am (UTC)\n")
     assert host_completion.finish(run, None, None, 1) == 1
-    assert end_row(run)["ended_for"] == {"limit": "weekly", "resets": "3am (UTC)"}
+    row = end_row(run)
+    assert row["ended_for"] == {"limit": "weekly", "resets": "3am (UTC)"}
+    assert row["end_reason"] == "limit: weekly"
 
 
 def test_claude_normal_result_omits_ended_for_in_index(tmp_path: Path) -> None:
@@ -439,11 +446,65 @@ def test_quota_error_at_the_end_of_the_log_ends_the_run_for_quota(
     assert row["end_reason"] == "quota"
 
 
-def test_other_harness_failure_has_no_end_reason(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("code", "harness_log", "reason"),
+    [
+        (0, "", "no new commit: the build required one (--expect-commit)"),
+        (6, "AGY_ERROR RESOURCE_EXHAUSTED (code 429)\n", "quota"),
+    ],
+    ids=["missing-commit", "harness-exit-6"],
+)
+def test_build_end_reason_survives_rescue(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    code: int,
+    harness_log: str,
+    reason: str,
+) -> None:
+    run = make_run(tmp_path, expect_commit=True)
+    _, workspace = repository(tmp_path / "repository")
+    git(workspace, "switch", "-c", f"agent/{run.files.name}")
+    prepared = preparation(run)
+    prepared = dataclasses.replace(
+        prepared, paths=dataclasses.replace(prepared.paths, worktree=str(workspace))
+    )
+
+    def harness(*_args: object) -> int:
+        run.files.write("launched", "\n")
+        run.files.write("log", harness_log)
+        return code
+
+    monkeypatch.setattr(host_preflight, "preflight", constant(None))
+    monkeypatch.setattr(process_group, "prepare", constant(prepared))
+    monkeypatch.setattr(host_harness, "run_harness", harness)
+    monkeypatch.setattr(push, "run", PUSH_RUN)
+
+    assert host_execution.execute(run, "example") == 6
+    assert "fault publication: nothing to publish" in run.files.path("log").read_text()
+    row = end_row(run)
+    assert row["exit_code"] == 6
+    assert row["end_reason"] == reason
+
+
+def test_other_harness_failure_records_last_log_line_as_end_reason(
+    tmp_path: Path,
+) -> None:
     run = make_run(tmp_path)
     run.files.write("log", "harness line 1\nharness exited 3\n")
     assert host_completion.finish(run, None, None, 3) == 3
-    assert "end_reason" not in end_row(run)
+    assert end_row(run)["end_reason"] == "harness exited 3"
+
+
+@pytest.mark.parametrize(
+    ("rc", "expected"),
+    [(124, "timeout"), (143, "terminated"), (7, "exit 7")],
+)
+def test_ended_run_without_log_tail_records_end_reason(
+    tmp_path: Path, rc: int, expected: str
+) -> None:
+    run = make_run(tmp_path)
+    assert host_completion.finish(run, None, None, rc) == rc
+    assert end_row(run)["end_reason"] == expected
 
 
 def test_error_tail_truncates_long_lines_to_300_chars(tmp_path: Path) -> None:

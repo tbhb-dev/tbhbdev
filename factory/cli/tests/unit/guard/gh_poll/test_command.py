@@ -156,7 +156,7 @@ def test_refusal_record_names_the_rule(
     def stub(rule: str, _tool: str, hook: str) -> None:
         sent.append((rule, hook))
 
-    monkeypatch.setattr("tbhbdev.guard.payload.send_refusal", stub)
+    monkeypatch.setattr("tbhbdev.guard.gh_poll.command.send_refusal", stub)
     payload = {"tool_name": "Bash", "tool_input": {"command": command}}
     monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload)))
     assert guard.main() == 0

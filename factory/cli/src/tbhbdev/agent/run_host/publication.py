@@ -160,16 +160,63 @@ def verify_build_commit(run: Run, prepared: Prepared, recorded: str) -> bool | N
     return published
 
 
+def _has_stated_reason(run: Run) -> bool:
+    for suffix in ("out.final", "out"):
+        path = run.files.path(suffix)
+        if path.is_file() and path.read_text(errors="replace").strip():
+            return True
+    return False
+
+
+def _worktree_status(run: Run, worktree: Path) -> str:
+    refs, _ = push.local_refs(worktree)
+    if (tip := refs.get("HEAD") or refs.get("detached HEAD")) is None:
+        message = "missing worktree HEAD"
+        raise ValueError(message)
+    # Use the checkout's index without loading its Git configuration.
+    with push.publication(run.files.root, worktree, tip) as directory:
+        return push.history_git(
+            directory,
+            "--git-dir",
+            str(directory),
+            "--work-tree",
+            str(worktree),
+            "--no-optional-locks",
+            "status",
+            "--porcelain",
+            "--untracked-files=normal",
+            "--ignore-submodules=dirty",
+            extra_env={"GIT_INDEX_FILE": str(worktree / ".git/index")},
+        )
+
+
+def _missing_commit_result(run: Run, prepared: Prepared) -> int:
+    reason = "the build required one (--expect-commit)"
+    if run.request.role == "ci_fix" and _has_stated_reason(run):
+        try:
+            dirty = _worktree_status(run, Path(prepared.paths.worktree))
+        except rescue.FAILURES:
+            reason = "cannot check for unfinished edits"
+        else:
+            if not dirty:
+                run.files.write(
+                    "log", "no new commit: fix run ended with a stated reason\n"
+                )
+                return 0
+            reason = "unfinished edits present"
+    full_reason = f"no new commit: {reason}"
+    run.end_reason = (NO_COMMIT, full_reason)
+    run.files.write("log", f"{full_reason}\n")
+    return NO_COMMIT
+
+
 def require_commit(run: Run, prepared: Prepared, rc: int) -> int:
     head = run.files.path("head")
     # A recorded commit needs its push and pull request even without --expect-commit.
     if rc or not (run.request.expect_commit or head.exists()):
         return rc
     if not head.exists():
-        run.files.write(
-            "log", "no new commit: the build required one (--expect-commit)\n"
-        )
-        return NO_COMMIT
+        return _missing_commit_result(run, prepared)
     if run.request.start_ref:
         result = rescue.publish(run, Path(prepared.paths.worktree), save_dirty=False)
         if result.startswith("kept local"):

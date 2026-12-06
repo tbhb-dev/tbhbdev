@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 
 from tbhbdev.guard.payload import Refusal, deny
 from tbhbdev.repo.location import read_hook_stdin
+from tbhbdev.run_telemetry.refusals import send_refusal
 
 HOOK = "guard-sendmessage-clock"
 LIMIT_MIN = 5
@@ -46,5 +47,6 @@ def main(*, now: datetime | None = None) -> int:
     now = now or datetime.now(UTC)
     reason = verdict(message, now)
     if reason:
-        print(deny(reason, tool="SendMessage", antigravity=False, hook=HOOK))
+        send_refusal(reason.rule, "SendMessage", HOOK)
+        print(deny(reason, antigravity=False))
     return 0

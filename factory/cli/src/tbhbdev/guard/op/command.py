@@ -12,6 +12,7 @@ from tbhbdev.guard.op.file_calls import file_calls
 from tbhbdev.guard.op.shell_calls import shell_calls
 from tbhbdev.guard.payload import command_of, deny, tool_of
 from tbhbdev.repo.location import read_hook_stdin
+from tbhbdev.run_telemetry.refusals import send_refusal
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -59,5 +60,6 @@ def main() -> int:
         if not check.found:
             return 0
         reason = message(check.found, check.account)
-    print(deny(reason, tool=check.tool, antigravity=check.antigravity, hook=HOOK))
+    send_refusal(reason.rule, check.tool, HOOK)
+    print(deny(reason, antigravity=check.antigravity))
     return 0

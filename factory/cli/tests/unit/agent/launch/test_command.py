@@ -681,8 +681,26 @@ def test_a_failing_client_or_a_text_without_the_canary_refuses_the_launch(
     assert not metadata.metadata_path("sample").exists()
 
 
+def test_build_without_scan_config_refuses_before_host_contact(
+    brief: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    userconfig.path().write_text("[scan]\n")
+    monkeypatch.setattr(cli_bundle, "installed", forbid)
+    monkeypatch.setattr(transport, "shell", forbid)
+    monkeypatch.setattr(ship, "send", forbid)
+    monkeypatch.setattr(transport, "call", forbid)
+
+    with pytest.raises(Invalid, match=r"configure \[scan\] config"):
+        command.main(launch_argv(brief), PROG)
+    assert not metadata.metadata_path("sample").exists()
+
+
+@pytest.mark.parametrize("profile", ["review", "scratch"])
 def test_launch_without_a_scan_section_warns_and_ships_the_public_config(
-    brief: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+    brief: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    profile: str,
 ) -> None:
     userconfig.path().write_text("")
     sent: list[object] = []
@@ -695,7 +713,12 @@ def test_launch_without_a_scan_section_warns_and_ships_the_public_config(
     monkeypatch.setattr(startup, "poll_launch", zero)
     monkeypatch.setattr(secrets, "read", forbid)
 
-    assert command.main(launch_argv(brief), PROG) == 0
+    argv = (
+        scratch_argv(brief)
+        if profile == "scratch"
+        else launch_argv(brief, "--ref", COMMIT, profile=profile)
+    )
+    assert command.main(argv, PROG) == 0
 
     assert sent == ['[extend]\npath = ".gitleaks.toml"\n']
     assert "public scan config" in capsys.readouterr().err

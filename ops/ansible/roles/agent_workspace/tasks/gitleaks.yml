@@ -1,13 +1,66 @@
 ---
-- name: gitleaks | Install private gitleaks files for this account
+- name: gitleaks | Install gitleaks binary and private config for this account
   become: true
   become_user: "{{ agent_workspace_user }}"
+  when: not ansible_check_mode
+  vars:
+    agent_workspace_gitleaks_cache: "{{ agent_workspace_home }}/.cache/gitleaks"
+    agent_workspace_gitleaks_release: >-
+      gitleaks_{{ agent_workspace_gitleaks_version }}_{{ agent_workspace_gitleaks_platform }}
+    agent_workspace_gitleaks_dir: "{{ agent_workspace_gitleaks_cache }}/{{ agent_workspace_gitleaks_release }}"
   block:
-    - name: gitleaks | Create the private gitleaks directory
+    - name: gitleaks | Check supported platform for gitleaks release
+      ansible.builtin.assert:
+        that:
+          - (ansible_facts.system == 'Linux' and ansible_facts.architecture in ['x86_64', 'aarch64']) or
+            (ansible_facts.system == 'Darwin' and ansible_facts.architecture == 'arm64')
+        fail_msg: agent_workspace installs gitleaks on Linux x86_64/aarch64 and macOS arm64 only
+        quiet: true
+
+    - name: gitleaks | Create the gitleaks directories
       ansible.builtin.file:
-        path: "{{ [agent_workspace_config_home, '.config', 'gitleaks'] | join('/') }}"
+        path: "{{ item.path }}"
         state: directory
-        mode: '0700'
+        mode: "{{ item.mode }}"
+      loop:
+        - {path: "{{ [agent_workspace_config_home, '.config', 'gitleaks'] | join('/') }}", mode: '0700'}
+        - {path: "{{ agent_workspace_gitleaks_cache }}", mode: '0700'}
+        - {path: "{{ agent_workspace_gitleaks_dir }}", mode: '0700'}
+        - {path: "{{ [agent_workspace_home, '.local', 'bin'] | join('/') }}", mode: '0755'}
+
+    - name: gitleaks | Download the release tarball
+      ansible.builtin.get_url:
+        url: >-
+          https://github.com/gitleaks/gitleaks/releases/download/v{{ agent_workspace_gitleaks_version }}/{{
+          agent_workspace_gitleaks_release }}.tar.gz
+        dest: "{{ agent_workspace_gitleaks_cache }}/{{ agent_workspace_gitleaks_release }}.tar.gz"
+        checksum: sha256:{{ agent_workspace_gitleaks_sha256[agent_workspace_gitleaks_platform] }}
+        mode: '0644'
+
+    # The tar command supports both BSD tar on macOS and GNU tar on Linux.
+    - name: gitleaks | Unpack the binary
+      ansible.builtin.command:
+        argv:
+          - tar
+          - -xzf
+          - "{{ agent_workspace_gitleaks_cache }}/{{ agent_workspace_gitleaks_release }}.tar.gz"
+          - -C
+          - "{{ agent_workspace_gitleaks_dir }}"
+          - gitleaks
+        creates: "{{ agent_workspace_gitleaks_dir }}/gitleaks"
+
+    - name: gitleaks | Make the unpacked binary executable
+      ansible.builtin.file:
+        path: "{{ agent_workspace_gitleaks_dir }}/gitleaks"
+        state: file
+        mode: '0755'
+
+    - name: gitleaks | Install the binary
+      ansible.builtin.copy:
+        src: "{{ agent_workspace_gitleaks_dir }}/gitleaks"
+        dest: "{{ agent_workspace_home }}/.local/bin/gitleaks"
+        remote_src: true
+        mode: '0755'
 
     - name: gitleaks | Write the validated private gitleaks config atomically
       ansible.builtin.copy:

@@ -1,3 +1,5 @@
+import json
+import uuid
 from typing import TYPE_CHECKING
 
 import pytest
@@ -203,3 +205,174 @@ def test_cycle_does_not_refuse_a_predecessor() -> None:
 def test_unreadable_input(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert cli.main(["issue", "import", str(tmp_path / "missing"), "--check"]) == 2
     assert "cannot read issue blocks" in capsys.readouterr().err
+
+
+def _rec(name: str, col: str, key: str, **kw: object) -> issue_import.SourceRecord:
+    return issue_import.SourceRecord(name, col, name.encode(), request_key=key, **kw)  # type: ignore[arg-type]
+
+
+def test_freeze_inventory_preserves_ids_and_persists_birth_v7(tmp_path: Path) -> None:
+    v4_id, v7_id = str(uuid.uuid4()), "018f4b2a-7c00-7000-8000-000000000001"
+    bdir, imap = tmp_path / "b", tmp_path / "id-map.json"
+    pos = (("plans/roadmap.md", 1),)
+    records = [
+        _rec(
+            "issues/o1.md",
+            "issues",
+            "k1",
+            id=v4_id,
+            aliases=("issues/old.md",),
+            plan_positions=pos,
+            repo="tbhb-dev/tbhbdev",
+        ),
+        _rec(
+            "issues/o2.md",
+            "issues",
+            "k2",
+            plan_positions=pos,
+            repo="tbhb-dev/tbhbdev",
+            birth_time_ms=1796510000000,
+        ),
+        _rec("plans/roadmap.md", "plans", "kp", id=v7_id, repo="tbhb-dev/tbhbdev"),
+        _rec("archive/other.md", "archive", "ka2", repo="tbhb-dev/tbhbdev"),
+        _rec(
+            "archive/ep.md",
+            "archive",
+            "ka1",
+            repo="tbhb-dev/tbhbdev",
+            required_endpoint=True,
+        ),
+        _rec("decisions/2026-12-01.md", "decisions", "kd1", date="2026-12-01"),
+        _rec("issues/drop.md", "issues", "kdr", disposition="dropped"),
+        _rec("issues/adopt.md", "issues", "kad", disposition="adopted"),
+        _rec("issues/split.md", "issues", "ksp", disposition="split"),
+    ]
+    manifest = issue_import.freeze_inventory(records, backup_dir=bdir, id_map_path=imap)
+    by_name = {e.name: e for e in manifest.entries}
+    assert by_name["issues/o1.md"].id == v4_id
+    assert by_name["plans/roadmap.md"].id == v7_id
+    gen_id = by_name["issues/o2.md"].id
+    assert uuid.UUID(gen_id).version == 7
+    persisted = json.loads(imap.read_text(encoding="utf-8"))
+    assert persisted["issues/o2.md"] == gen_id
+    assert persisted["issues/old.md"] == v4_id
+    companion = issue_import.PRIVATE_COMPANION_REPO
+    assert by_name["decisions/2026-12-01.md"].repo == companion
+    assert by_name["issues/split.md"].repo == companion
+    assert manifest.archive_ids == (
+        by_name["archive/ep.md"].id,
+        by_name["archive/other.md"].id,
+    )
+    assert manifest.counts == {
+        "open_issues": 5,
+        "open_plans": 1,
+        "archive": 2,
+        "required_closed_endpoints": 1,
+        "decisions": 1,
+        "dropped": 1,
+        "adopted": 1,
+        "split": 1,
+    }
+
+
+def test_freeze_rebuild_after_rename_and_restore_backup(tmp_path: Path) -> None:
+    bdir, imap, rdir = tmp_path / "b", tmp_path / "id-map.json", tmp_path / "restored"
+    ep = _rec("archive/ep.md", "archive", "req-a", required_endpoint=True)
+    first = issue_import.freeze_inventory(
+        [_rec("issues/old.md", "issues", "req-1"), ep],
+        backup_dir=bdir,
+        id_map_path=imap,
+    )
+    second = issue_import.freeze_inventory(
+        [_rec("issues/new.md", "issues", "req-1", aliases=("issues/old.md",)), ep],
+        backup_dir=bdir,
+        id_map_path=imap,
+    )
+    assert [e.id for e in second.entries] == [e.id for e in first.entries]
+    assert second.counts == first.counts
+    assert second.archive_ids == first.archive_ids
+    restored_digest = issue_import.restore_backup(bdir, rdir)
+    assert restored_digest == second.digest
+    assert (rdir / "issues/new.md").read_bytes() == b"issues/new.md"
+    (bdir / "issues/new.md").write_bytes(b"tampered")
+    with pytest.raises(ValueError, match="hash mismatch"):
+        issue_import.restore_backup(bdir, tmp_path / "tampered")
+    manifest_path = bdir / "manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest["digest"] = "invalid"
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    with pytest.raises(ValueError, match="manifest digest mismatch"):
+        issue_import.restore_backup(bdir, tmp_path / "invalid-manifest")
+
+
+def test_freeze_rejects_collisions_and_bad_destinations(tmp_path: Path) -> None:
+    v7 = "018f4b2a-7c00-7000-8000-000000000001"
+    cases = [
+        (
+            [
+                _rec("issues/a.md", "issues", "dup"),
+                _rec("decisions/b.md", "decisions", "dup"),
+            ],
+            "duplicate request key",
+        ),
+        (
+            [
+                _rec("issues/a.md", "issues", "k1", id=v7),
+                _rec("decisions/b.md", "decisions", "k2", id=v7),
+            ],
+            "identity collision",
+        ),
+        (
+            [
+                _rec("issues/a.md", "issues", "k1", aliases=("issues/old.md",)),
+                _rec("issues/b.md", "issues", "k2", id=v7, aliases=("issues/old.md",)),
+            ],
+            "alias collision for issues/old.md",
+        ),
+        (
+            [_rec("unknown/a.md", "unknown", "k1")],
+            "invalid collection or disposition",
+        ),
+        (
+            [_rec("issues/a.md", "issues", "k1", disposition="unknown")],
+            "invalid collection or disposition",
+        ),
+        (
+            [
+                _rec(
+                    "decisions/2026-12-01.md",
+                    "decisions",
+                    "k3",
+                    repo="tbhb-dev/other",
+                    date="2026-12-01",
+                )
+            ],
+            "destination",
+        ),
+        (
+            [_rec("issues/bad.md", "issues", "k4", id=str(uuid.uuid1()))],
+            "UUID v4 or v7",
+        ),
+    ]
+    for records, match in cases:
+        with pytest.raises(ValueError, match=match):
+            issue_import.freeze_inventory(
+                records, backup_dir=tmp_path / "b", id_map_path=tmp_path / "id.json"
+            )
+
+
+def test_freeze_rejects_non_object_id_map(tmp_path: Path) -> None:
+    id_map = tmp_path / "id.json"
+    id_map.write_text("[]", encoding="utf-8")
+    with pytest.raises(ValueError, match="id map must be a JSON object"):
+        issue_import.freeze_inventory([], backup_dir=tmp_path / "b", id_map_path=id_map)
+
+
+def test_freeze_rejects_backup_path_escape(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="path escapes root"):
+        issue_import.freeze_inventory(
+            [_rec("../escape.md", "issues", "k1")],
+            backup_dir=tmp_path / "b",
+            id_map_path=tmp_path / "id.json",
+        )
+    assert not (tmp_path / "escape.md").exists()

@@ -330,7 +330,7 @@ def test_refusal_record_names_the_rule(
     def stub(rule: str, _tool: str, hook: str) -> None:
         sent.append((rule, hook))
 
-    monkeypatch.setattr("tbhbdev.guard.payload.send_refusal", stub)
+    monkeypatch.setattr("tbhbdev.guard.gh_pr.command.send_refusal", stub)
     stdin = json.dumps(with_command(CLAUDE_PAYLOAD, text))
     assert run_main(monkeypatch, capsys, stdin)[0] == 0
     assert sent == [(rule, "guard-gh-pr")]

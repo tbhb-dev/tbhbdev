@@ -2,11 +2,10 @@
 # Copyright Tony Burns
 """Run the pull request guard for a harness hook payload."""
 
-import json
-
 from tbhbdev.guard.gh_pr.decision import approval_message, repository_message
-from tbhbdev.guard.payload import command_of, decision
+from tbhbdev.guard.payload import command_of, deny
 from tbhbdev.repo.location import hook_cwd, in_tbhb_dev, read_hook_stdin
+from tbhbdev.run_telemetry.refusals import send_refusal
 
 HOOK = "guard-gh-pr"
 
@@ -25,14 +24,8 @@ def main() -> int:
                 text, in_repository=in_tbhb_dev(hook_cwd(data))
             )
         if message:
-            denial = decision(
-                message,
-                rule=message.rule,
-                tool="Bash",
-                antigravity=antigravity,
-                hook=HOOK,
-            )
-            print(json.dumps(denial))
+            send_refusal(message.rule, "Bash", HOOK)
+            print(deny(message, antigravity=antigravity))
     except Exception:  # noqa: BLE001  # fail open on any crash
         return 0
     return 0

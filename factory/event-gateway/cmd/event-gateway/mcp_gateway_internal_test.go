@@ -584,7 +584,7 @@ func TestMCPGatewayRejectionNotice(t *testing.T) {
 	_, initialized, stop := startMCPGateway(ctx, new(mcpSubscriptions), notifier, slog.New(slog.DiscardHandler))
 	defer stop()
 
-	initialized(ctx, &mcp.InitializedRequest{Session: peer, Params: nil, Extra: nil})
+	initialized(ctx, &mcp.InitializedRequest{Session: peer, Params: nil, Extra: nil, ID: jsonrpc.ID{}})
 
 	select {
 	case req := <-notifications:
@@ -682,7 +682,7 @@ func checkMCPGatewayLifetime(t *testing.T, name string) {
 	_, initialized, stop := startMCPGateway(ctx, loadMCPSubscriptions(ctx, logger), notifier, logger)
 	defer stop()
 
-	initialized(ctx, &mcp.InitializedRequest{Session: peer, Params: nil, Extra: nil})
+	initialized(ctx, &mcp.InitializedRequest{Session: peer, Params: nil, Extra: nil, ID: jsonrpc.ID{}})
 
 	if name == claudeCodeClient {
 		// The restored notice comes first, then the gap notice.
@@ -922,7 +922,7 @@ func TestMCPGatewayStartsWithTokenFile(t *testing.T) {
 
 	defer stop()
 
-	initialized(ctx, &mcp.InitializedRequest{Session: peer, Params: nil, Extra: nil})
+	initialized(ctx, &mcp.InitializedRequest{Session: peer, Params: nil, Extra: nil, ID: jsonrpc.ID{}})
 
 	select {
 	case <-connected:

@@ -4,15 +4,25 @@ import json
 import re
 import subprocess  # nosec B404
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, cast
+from pathlib import Path
+from typing import cast
 
 from tbhbdev import cue_runtime
 
-if TYPE_CHECKING:
-    from pathlib import Path
-
 type Json = dict[str, object]
 
+_ISSUE_SCHEMAS = Path(__file__).parent / "pm" / "schemas"
+_WORK_VARIANTS = {
+    "chore",
+    "defect",
+    "epic",
+    "feature",
+    "imported",
+    "initiative",
+    "research",
+    "spike",
+    "task",
+}
 _PATTERNS = """{
     epic: #EpicShapeBan, feature: #FeatureShape, task: #TaskShape,
     defect: #DefectShape, ci: #CIRestatement
@@ -137,43 +147,18 @@ def _issue_warnings(
     return tuple(warnings)
 
 
-def check(
-    draft: Json,
-    schemas: Path,
-    *,
-    variant_schema: Path | None = None,
-    definition: str = "#Draft",
-    parent_type: str | None = None,
-) -> CheckResult:
-    """Vet a normalized draft against the shared files and one optional variant.
+def _variant_files(schema: Path | None) -> list[str]:
+    if schema is None:
+        return []
+    sections = schema.with_name("issue-sections.cue")
+    if not sections.is_file():
+        sections = _ISSUE_SCHEMAS / sections.name
+    return [str(sections.resolve()), str(schema.resolve())]
 
-    Supply the trusted schema directory and, for a variant, its file and
-    CUE definition. The caller looks up the actual parent issue type.
-    CUE must accept the draft before the Python issue rules inspect it.
-    """
-    binary = cue_runtime.resolve()
-    shared = [
-        str((schemas / name).resolve())
-        for name in ("core.cue", "issue.cue", "taxonomy.cue")
-    ]
-    files = [*shared, str(variant_schema.resolve())] if variant_schema else shared
-    vet = _cue(
-        binary,
-        "vet",
-        "--all-errors",
-        "-d",
-        f"#Draft & ({definition})",
-        *files,
-        "json:",
-        "-",
-        data=json.dumps(draft),
-    )
-    patterns = _cue(binary, "export", *shared, "-e", _PATTERNS, "--out", "json")
-    if patterns.returncode:
-        return CheckResult(_cue_refusals((vet.stderr or patterns.stderr), ""))
-    rules = cast("dict[str, str]", json.loads(patterns.stdout))
-    if vet.returncode:
-        return CheckResult(_cue_refusals(vet.stderr, rules["ci"]))
+
+def _check_issue(
+    draft: Json, parent_type: str | None, rules: dict[str, str]
+) -> CheckResult:
     if draft["object"] != "issue":
         return CheckResult()
     kind = cast("str", draft["variant"]).casefold()
@@ -184,3 +169,68 @@ def check(
             Finding("parent-type", "metadata.parent", f"Parent must be an {expected}."),
         )
     return CheckResult(refusals, _issue_warnings(draft, kind, rules))
+
+
+def check(
+    draft: Json,
+    schemas: Path,
+    *,
+    variant_schema: Path | None = None,
+    definition: str = "#Draft",
+    parent_type: str | None = None,
+) -> CheckResult:
+    """Vet a normalized draft against the shared files and its type schema.
+
+    Issue drafts with metadata use the shipped work schema. Supply a trusted
+    variant file for service drafts. An explicit definition can constrain
+    other kinds of content. The caller looks up the actual parent issue type.
+    """
+    metadata = draft.get("metadata")
+    variant = draft.get("variant")
+    if (
+        draft.get("object") == "issue"
+        and isinstance(metadata, dict)
+        and (metadata or variant_schema is not None)
+        and isinstance(variant, str)
+        and definition in {"#Draft", "#Variant"}
+    ):
+        kind = variant.casefold()
+        if variant_schema is None and kind not in _WORK_VARIANTS:
+            finding = Finding(
+                "issue-schema",
+                "variant",
+                f"No issue schema supplied for {variant}.",
+            )
+            return CheckResult((finding,))
+        variant_schema = variant_schema or _ISSUE_SCHEMAS / f"issue.{kind}.cue"
+        fields = metadata.get("fields")
+        if isinstance(fields, dict) and fields.get("source") == "review":
+            metadata = {**metadata, "fields": {**fields, "source": "Review"}}
+        draft = {**draft, "variant": kind, "metadata": metadata}
+        definition = "#TypedIssue & #Variant"
+
+    binary = cue_runtime.resolve()
+    shared = [
+        str((schemas / name).resolve())
+        for name in ("core.cue", "issue.cue", "taxonomy.cue")
+    ]
+    vet = _cue(
+        binary,
+        "vet",
+        "--all-errors",
+        "-c",
+        "-d",
+        f"#Draft & ({definition})",
+        *shared,
+        *_variant_files(variant_schema),
+        "json:",
+        "-",
+        data=json.dumps(draft),
+    )
+    patterns = _cue(binary, "export", *shared, "-e", _PATTERNS, "--out", "json")
+    if patterns.returncode:
+        return CheckResult(_cue_refusals((vet.stderr or patterns.stderr), ""))
+    rules = cast("dict[str, str]", json.loads(patterns.stdout))
+    if vet.returncode:
+        return CheckResult(_cue_refusals(vet.stderr, rules["ci"]))
+    return _check_issue(draft, parent_type, rules)

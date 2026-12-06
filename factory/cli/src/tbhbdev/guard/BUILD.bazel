@@ -57,7 +57,6 @@ cli_py_library(
     deps = [
         ":refusal",
         "//factory/cli/src/tbhbdev/identity/antigravity:payload",
-        "//factory/cli/src/tbhbdev/run_telemetry:refusals",
     ],
 )
 
@@ -80,7 +79,10 @@ cli_py_library(
     srcs = ["secret_scan.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = ["@cli_pip//tomlkit"],
+    deps = [
+        "//factory/cli/src/tbhbdev/scan_config:path",
+        "@cli_pip//tomlkit",
+    ],
 )
 
 cli_py_library(
@@ -112,6 +114,7 @@ cli_py_library(
         ":payload",
         ":shell_commands",
         "//factory/cli/src/tbhbdev/repo:location",
+        "//factory/cli/src/tbhbdev/run_telemetry:refusals",
     ],
 )
 
@@ -147,6 +150,7 @@ cli_py_library(
     deps = [
         ":payload",
         "//factory/cli/src/tbhbdev/repo:location",
+        "//factory/cli/src/tbhbdev/run_telemetry:refusals",
     ],
 )
 

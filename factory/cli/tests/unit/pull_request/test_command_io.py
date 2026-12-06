@@ -9,10 +9,11 @@ from typing import TYPE_CHECKING
 from unittest.mock import Mock
 
 import pytest
-from fake_tool import PR_ORIGIN
+from fake_tool import PR_ORIGIN, PRIVATE_CONFIG
 from unit.pull_request import pr_test_support
 from unit.pull_request.pr_draft_samples import replace_once
 
+import tbhbdev
 from tbhbdev.pull_request import command as pr_command
 from tbhbdev.pull_request import draft as pr_draft
 from tbhbdev.pull_request import draft_io as pr_draft_io
@@ -136,6 +137,45 @@ def test_create_defaults(world: World) -> None:
         "--base",
         "main",
     ]
+
+
+@pytest.fixture
+def shipped_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    runs = tmp_path / "agent-runs"
+    runs.mkdir()
+    module = runs / "sample.cli" / "lib" / "tbhbdev" / "__init__.py"
+    monkeypatch.setattr(tbhbdev, "__file__", str(module))
+    return runs / "sample.scan.toml"
+
+
+def test_create_refuses_a_public_bundle_despite_the_private_home_config(
+    world: World, shipped_config: Path
+) -> None:
+    shipped_config.write_text('[extend]\npath = ".gitleaks.toml"\n')
+    write_draft(world)
+
+    with pytest.raises(SystemExit, match=r"sample\.scan\.toml has no rule .*canary"):
+        run_main("create")
+
+    assert world.calls("gitleaks") == []
+    assert world.calls("gh") == []
+
+
+def test_create_scans_under_the_private_bundle_and_calls_gh(
+    world: World, shipped_config: Path
+) -> None:
+    shipped_config.write_text(PRIVATE_CONFIG)
+    write_draft(world)
+
+    assert run_main("create") == 0
+
+    (scan,) = world.calls("gitleaks")
+    assert 'id = "tbhb-private-canary"' in str(scan["config"])
+    assert "tailnet-host-1" not in str(scan["config"])
+    _, create = world.calls("gh")
+    assert create["argv"] == [
+        "pr", "create", "--title", "fix: x", "--body-file", "-", "--base", "main",
+    ]  # fmt: skip
 
 
 @pytest.mark.parametrize("context", ["session", "account"])

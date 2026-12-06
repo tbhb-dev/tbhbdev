@@ -16,9 +16,9 @@
       "version": "5.4.1"
     },
     "community.general": {
-      "sha256": "816291784a3369a888119a6a5d00593beec44d919605ac6553b0a54274470beb",
-      "url": "https://galaxy.ansible.com/api/v3/plugin/ansible/content/published/collections/artifacts/community-general-14.0.1.tar.gz",
-      "version": "14.0.1"
+      "sha256": "66ff821506a82ba6eb658245fa66be3fa38f38b033980df9d545e435344a6f75",
+      "url": "https://galaxy.ansible.com/api/v3/plugin/ansible/content/published/collections/artifacts/community-general-14.1.0.tar.gz",
+      "version": "14.1.0"
     },
     "community.library_inventory_filtering_v1": {
       "sha256": "cbb9e86c5b1720df21e940cedcd2f3e1226c38262623e090a883712610733851",

@@ -50,18 +50,32 @@ def render(**variables: object) -> str:
     return template.render(DEFAULTS | variables)
 
 
-def test_remote_cache_defaults_to_off_in_defaults_and_argument_specs() -> None:
-    assert DEFAULTS["agent_account_bazel_remote_cache"] is False
+def default_remote_cache(system: str) -> bool:
+    templar = Templar(
+        loader=DataLoader(),
+        variables=DEFAULTS | {"ansible_facts": {"system": system}},
+    )
+    return templar.template(
+        trust_as_template(DEFAULTS["agent_account_bazel_remote_cache"])
+    )
+
+
+@pytest.mark.parametrize(("system", "expected"), [("Darwin", True), ("Linux", False)])
+def test_remote_cache_defaults_to_on_for_mac_hosts_only(
+    system: str, expected: bool
+) -> None:
+    assert default_remote_cache(system) is expected
     option = ARGUMENT_SPECS["argument_specs"]["main"]["options"][
         "agent_account_bazel_remote_cache"
     ]
     assert option["type"] == "bool"
-    assert option["default"] is False
 
 
 def test_bazelrc_with_remote_cache_off_is_unchanged() -> None:
-    assert DEFAULTS["agent_account_bazel_remote_cache"] is False
-    rendered = render(agent_account_home="/home/agent")
+    rendered = render(
+        agent_account_home="/home/agent",
+        agent_account_bazel_remote_cache=False,
+    )
     assert rendered == BASE_BAZELRC.format(home="/home/agent")
     assert "remote_cache" not in rendered
 
@@ -208,6 +222,7 @@ def test_bazelrc_with_host_memory_limits_renders_block_after_cache_block() -> No
 def test_bazelrc_with_host_memory_limits_and_no_cache_block() -> None:
     rendered = render(
         agent_account_home="/home/agent",
+        agent_account_bazel_remote_cache=False,
         agent_account_bazel_memory_mb="24576",
         agent_account_bazel_jobs="6",
     )
@@ -227,7 +242,11 @@ def test_bazelrc_with_host_memory_limits_and_no_cache_block() -> None:
 def test_bazelrc_without_both_host_memory_values_renders_no_block(
     variables: dict[str, object],
 ) -> None:
-    rendered = render(agent_account_home="/home/agent", **variables)
+    rendered = render(
+        agent_account_home="/home/agent",
+        agent_account_bazel_remote_cache=False,
+        **variables,
+    )
     assert rendered == BASE_BAZELRC.format(home="/home/agent")
 
 

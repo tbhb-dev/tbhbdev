@@ -11,6 +11,7 @@ go_library(
     name = "session",
     srcs = [
         "account.go",
+        "logging.go",
         "process.go",
         "runner.go",
         "settings.go",
@@ -38,6 +39,7 @@ go_test(
     name = "session_test",
     srcs = [
         "lifecycle_test.go",
+        "logging_internal_test.go",
         "session_test.go",
         "starttime_darwin_test.go",
         "starttime_linux_test.go",

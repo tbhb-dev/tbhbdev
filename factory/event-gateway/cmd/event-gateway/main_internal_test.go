@@ -419,13 +419,18 @@ func checkServeLogs(t *testing.T, output, listen, storeDir string, withExtras bo
 		case strings.Contains(line, `"webhook received"`):
 			hooks++
 
-			checkError(t, json.Unmarshal([]byte(line), &accepted))
+			var entry webhookLog
+			checkError(t, json.Unmarshal([]byte(line), &entry))
+
+			if entry.Outcome == outcomeAccepted {
+				accepted = entry
+			}
 		}
 	}
 
-	wantSession, wantProviders := "", "[github]"
+	wantSession, wantProviders, wantHooks := "", "[github]", 1
 	if withExtras {
-		wantSession, wantProviders = "127.0.0.1:0", "[github grafana]"
+		wantSession, wantProviders, wantHooks = "127.0.0.1:0", "[github grafana]", 2
 	}
 
 	checkEqual(t, starts, 1)
@@ -435,7 +440,7 @@ func checkServeLogs(t *testing.T, output, listen, storeDir string, withExtras bo
 	checkEqual(t, started["store_dir"], any(storeDir))
 	checkEqual(t, fmt.Sprint(started["providers"]), wantProviders)
 
-	checkEqual(t, hooks, 1)
+	checkEqual(t, hooks, wantHooks)
 	checkEqual(t, accepted.Provider, githubProvider)
 	checkEqual(t, accepted.Event, "push")
 	checkEqual(t, accepted.Delivery, "serve-test")
