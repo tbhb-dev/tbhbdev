@@ -508,3 +508,13 @@ def test_a_negative_launcher_cap_is_refused() -> None:
     assert refused(made(BUILD, max_concurrent_runs=-1)) == (
         "request max_concurrent_runs must not be negative"
     )
+
+
+def test_job_kind_round_trips_and_validates() -> None:
+    assert request.parse(BUILD).job_kind is None
+    parsed = request.parse(made(BUILD, job_kind="mech-fix"))
+    assert parsed.job_kind == "mech-fix"
+    assert request.to_dict(parsed)["job_kind"] == "mech-fix"
+    assert refused(made(BUILD, job_kind="bad value")).startswith(
+        "request job_kind must match"
+    )

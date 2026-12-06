@@ -36,6 +36,9 @@ import (
 
 	metadata: close({
 		type: "Defect"
+		// Unverified is the intake state: the contract and the failure, with
+		// no reproduction yet. Ready asks for steps and a regression test.
+		status: *"Draft" | "Unverified" | "Ready"
 		// One area label is required and one role label is optional. The
 		// kernel turns these into labels. Priority is a field, never a label.
 		area:  #AreaLabel
@@ -77,13 +80,9 @@ import (
 				codeLines: <=10
 			}
 		}
-		reproduction: #ReproductionSection
+		reproduction?: #ReproductionSection
 		"acceptance-criteria": #AcceptanceCriteriaSection & {metrics: listItems: >=1 & <=3}
-		verification: #VerificationSection & {
-			content: [...(#BlankLine | #List & {
-				items: list.MatchN(>=1, #RegressionTest)
-			})]
-		}
+		verification: #VerificationSection
 		context?: #IssueBodySection & {
 			heading: "Context"
 			metrics: {
@@ -95,4 +94,12 @@ import (
 		"out-of-scope"?: #OutOfScopeSection
 		related?:        #RelatedSection
 	})
+
+	// Only the Unverified intake may leave out the steps and the regression test.
+	if metadata.status != "Unverified" {
+		blocks: reproduction: #ReproductionSection
+		blocks: verification: content: [...(#BlankLine | #List & {
+			items: list.MatchN(>=1, #RegressionTest)
+		})]
+	}
 }

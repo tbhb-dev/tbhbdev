@@ -108,3 +108,18 @@ func Freshness(reading Reading, now time.Time) (time.Duration, string) {
 
 	return age, "carried"
 }
+
+// Observe applies Freshness and then the reset rule. A reading whose reset
+// time has passed describes a window that began again, so the result reads 0
+// with freshness reset. Rolling token readings and readings without a reset
+// time keep the label from Freshness.
+func Observe(reading Reading, now time.Time) (Reading, time.Duration, string) {
+	age, label := Freshness(reading, now)
+	if reading.TokensOnly || reading.ResetAt.IsZero() || reading.ResetAt.After(now) {
+		return reading, age, label
+	}
+
+	reading.UsedRatio = 0
+
+	return reading, age, "reset"
+}

@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, cast
 from urllib.parse import unquote
 
+from tbhbdev.content import issue_journal
 from tbhbdev.content_model import Json, Refused, normalize
 from tbhbdev.content_vet import check_close, format_refusal
 from tbhbdev.guard import secret_scan
@@ -52,6 +53,10 @@ class IssueRef:
     @property
     def path(self) -> str:
         return f"/repos/{self.owner}/{self.repo}/issues/{self.number}"
+
+    @property
+    def issue_id(self) -> str:
+        return f"{self.owner}/{self.repo}#{self.number}"
 
 
 class Client(Protocol):
@@ -189,7 +194,6 @@ def create_issue(  # noqa: PLR0913 -- Public plugin interface.
         _check_text(api, text, what, visibility, repo=repo)
     if project is not None and fields:
         _check_project_fields(api, project, fields)
-    owner, name = repo.split("/")
     payload: Json = {
         "title": title,
         "body": body,
@@ -203,12 +207,11 @@ def create_issue(  # noqa: PLR0913 -- Public plugin interface.
                 "project": _project_preview(project, "<created-issue-node-id>", fields),
             }
         return payload
-    result = api.rest("POST", f"/repos/{repo}/issues", payload)
-    ref = IssueRef(owner, name, cast("int", result["number"]))
-    _audit(ref, "create_issue", "pass", caller=caller)
-    if project is not None:
-        _write_project(ref, project, fields, api, caller)
-    return ref
+    return issue_journal.create_issue(
+        (api, repo, payload, caller),
+        (project, fields),
+        (IssueRef, _audit, ADD_ITEM, SET_FIELD),
+    )
 
 
 def add_comment(
@@ -451,21 +454,9 @@ def add_to_project(  # noqa: PLR0913 -- Public plugin interface.
     if fields:
         _check_project_fields(api, project, fields)
     if dry_run:
-        content = api.rest("GET", ref.path)["node_id"]
-        return _project_preview(project, content, fields)
-    _write_project(ref, project, fields, api, caller)
+        issue = api.rest("GET", ref.path)
+        return _project_preview(project, issue["node_id"], fields)
+    issue_journal.write_project(
+        ref, project, fields, (api, caller, _audit, ADD_ITEM, SET_FIELD)
+    )
     return None
-
-
-def _write_project(
-    ref: IssueRef, project: str, fields: ProjectFields | None, api: Client, caller: str
-) -> None:
-    content = api.rest("GET", ref.path)["node_id"]
-    response = api.graphql(ADD_ITEM, {"project": project, "content": content})
-    _audit(ref, "add_to_project", caller=caller)
-    data = cast("Json", response["data"])
-    added = cast("Json", data["addProjectV2ItemById"])
-    item = cast("Json", added["item"])
-    for variables in _field_variables(project, item["id"], fields):
-        api.graphql(SET_FIELD, variables)
-        _audit(ref, "set_project_field", "pass", caller=caller)

@@ -55,7 +55,7 @@ services:
   pgbouncer:
     <<: *hardening
     # yamllint disable-line rule:line-length
-    image: edoburu/pgbouncer:v1.24.1-p0@sha256:0000000000000000000000000000000000000000000000000000000000000000
+    image: edoburu/pgbouncer:v1.26.1-p0@sha256:488422e38cff912895d0d65d8963fcd306e6ac589a724398b6eb8e294e94d624
     mem_limit: 256m
     restart: unless-stopped
     depends_on:
@@ -91,7 +91,7 @@ services:
   pgbouncer-exporter:
     <<: *hardening
     # yamllint disable-line rule:line-length
-    image: prometheuscommunity/pgbouncer-exporter:v0.11.0@sha256:0000000000000000000000000000000000000000000000000000000000000000
+    image: prometheuscommunity/pgbouncer-exporter:v0.12.1@sha256:30f31b6c2efdad3647f8182cc7c1a3a19e42bae5d17387694989f969371c230d
     mem_limit: 128m
     restart: unless-stopped
     depends_on:

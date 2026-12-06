@@ -5,6 +5,7 @@
 """Tests for identity records."""
 
 import hashlib
+from uuid import UUID
 
 import pytest
 from hypothesis import given, settings
@@ -27,6 +28,38 @@ def test_sha256_64_shape(raw: str) -> None:
 
 def test_sha256_64_hashes_the_string_form() -> None:
     assert records.sha256_64(12) == records.sha256_64("12")
+
+
+def test_format_run_references_preserves_entries_and_trailer_order() -> None:
+    first = UUID("00000000-0000-0000-0000-000012345678")
+    second = UUID("00000000-0000-0000-0000-00009abcdef0")
+    name = "!" + "A" * 53 + " / overflow"
+
+    entries, trailers = records.format_run_references(
+        [(first, name), "Unresolved / keep verbatim", (second, "!!!")],
+        include_identity=True,
+    )
+
+    assert entries == [
+        {"id": str(first), "name": name, "slug": "a" * 53 + "-12345678"},
+        "Unresolved / keep verbatim",
+        {"id": str(second), "name": "!!!", "slug": "9abcdef0"},
+    ]
+    assert trailers == [
+        f"Run: run={records.sha256_64(first)}",
+        f"Run: run={records.sha256_64(second)}",
+    ]
+
+
+def test_format_run_references_omits_entries_for_restricted_destinations() -> None:
+    run_id = UUID("00000000-0000-0000-0000-000012345678")
+
+    entries, trailers = records.format_run_references(
+        ["Unresolved", (run_id, "Private run")], include_identity=False
+    )
+
+    assert entries == []
+    assert trailers == [f"Run: run={records.sha256_64(run_id)}"]
 
 
 @pytest.mark.parametrize(
