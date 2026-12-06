@@ -43,6 +43,7 @@ _GUIDES = {
     "defect-title": "Describe the failure and when it occurs.",
     "joined-checks": "Write one acceptance criterion per observable outcome.",
     "parent-type": "Link the issue to a parent of the required type.",
+    "unverified-type": "Use Draft for an issue that is not ready for work.",
     "unchecked-acceptance": "Complete and tick the acceptance boxes before closing.",
 }
 
@@ -195,6 +196,11 @@ def check(
         and definition in {"#Draft", "#Variant"}
     ):
         kind = variant.casefold()
+        if metadata.get("status") == "Unverified" and kind != "defect":
+            finding = Finding(
+                "unverified-type", "metadata.status", "Only a Defect can be Unverified."
+            )
+            return CheckResult((finding,))
         if variant_schema is None and kind not in _WORK_VARIANTS:
             finding = Finding(
                 "issue-schema",
