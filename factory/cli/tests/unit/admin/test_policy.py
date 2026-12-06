@@ -190,10 +190,10 @@ def test_graphql_org_query_with_variable_allowed() -> None:
         ("query B { ? }", "endpoint_denied"),
         ("query X bad { id }", "endpoint_denied"),
         ('query U { organization(login: "tbhb-dev") { id ', "endpoint_denied"),
-        ("query B { 1 }", "endpoint_denied"),
-        ("query B { a: 1 }", "endpoint_denied"),
+        ("query B { $ }", "endpoint_denied"),
+        ("query B { a: $ }", "endpoint_denied"),
         ('query B { organization(login: "tbhb-dev" { id } }', "endpoint_denied"),
-        ("query O { organization(login: 1) { id } }", "endpoint_denied"),
+        ("query O { organization(login: id) { id } }", "endpoint_denied"),
         ("subscription S { projectV2 { id } }", "endpoint_denied"),
     ],
 )
@@ -223,3 +223,6 @@ def test_graphql_foreign_var_and_mismatched_operation_name() -> None:
     assert policy.check(
         "POST", "/graphql", {"query": "query Q { id }", "variables": []}
     ) == policy.Decision(allowed=False, code="invalid_body", path="/graphql")
+    assert policy.check("POST", "/graphql", {"query": ""}) == policy.Decision(
+        allowed=False, code="endpoint_denied", path="/graphql"
+    )

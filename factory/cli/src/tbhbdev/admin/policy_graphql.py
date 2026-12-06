@@ -108,8 +108,6 @@ def _parse_field(
     sub_start = sub_end = idx
     if idx < end and tokens[idx] == _Token("PUNCT", "{"):
         sub_end = _close(tokens, idx, "{", "}")
-        if sub_end < 0 or sub_end >= end:
-            return None
         sub_start, idx = idx + 1, sub_end + 1
     return (name, arg_start, arg_end, sub_start, sub_end), idx
 
