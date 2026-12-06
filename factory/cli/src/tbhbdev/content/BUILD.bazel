@@ -62,6 +62,7 @@ cli_py_library(
         ":issue_journal",
         ":issue_projects",
         ":issue_relationships",
+        ":issue_work_notes",
         "//factory/cli/src/tbhbdev:content_model",
         "//factory/cli/src/tbhbdev:content_vet",
         "//factory/cli/src/tbhbdev/guard:secret_scan",
@@ -143,5 +144,18 @@ cli_py_library(
         ":issue_client",
         ":issue_journal",
         "//factory/cli/src/tbhbdev:content_model",
+    ],
+)
+
+cli_py_library(
+    name = "issue_work_notes",
+    srcs = ["issue_work_notes.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":issue_client",
+        ":issue_journal",
+        "//factory/cli/src/tbhbdev:content_model",
+        "//factory/cli/src/tbhbdev:content_vet",
     ],
 )

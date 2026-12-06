@@ -81,7 +81,7 @@ def test_cmd_record_claude_dispatch(
     assert dispatcher.cmd_record("nonsense", {}) == 0
     feed(monkeypatch, claude_data(repo))
     assert dispatcher.cmd_record("claude", CLAUDE_HOOK_ENV) == 0
-    assert sessions.load_record(SESSION_HASH)["harness"] == "claude-code"
+    assert sessions.load_record(SESSION_HASH)["harness"] == "claude-code:2.1.316"
     assert len(pending(repo)) == 1
     # Without a session ID nothing is recorded.
     feed(monkeypatch, {"hook_event_name": "PreToolUse", "tool_name": "Bash"})
@@ -103,11 +103,16 @@ def test_cmd_record_session_from_env_and_filters(
         dispatcher.cmd_record("antigravity", {"ANTIGRAVITY_CONVERSATION_ID": CONV}) == 0
     )
     rec = sessions.load_record(records.sha256_64(CONV))
-    assert no_start(rec) == {"harness": "antigravity", "effort": "high"}
+    assert no_start(rec) == {
+        "harness": "antigravity",
+        "root": records.sha256_64(CONV),
+        "effort": "high",
+    }
     feed(monkeypatch, {"model": "gpt-5.6-sol", "session_id": CONV})
     assert dispatcher.cmd_record("antigravity", {}) == 0
     assert no_start(sessions.load_record(records.sha256_64(CONV))) == {
         "harness": "antigravity",
+        "root": records.sha256_64(CONV),
         "effort": "high",
         "model": "gpt-5.6-sol",
     }
@@ -169,7 +174,8 @@ def test_cmd_record_uses_the_hook_cwd_in_another_owners_repository(
     feed(monkeypatch, data)
     assert dispatcher.cmd_record("claude", CLAUDE_HOOK_ENV) == 0
     expected: dict[str, object] = {
-        "harness": "claude-code",
+        "harness": "claude-code:2.1.316",
+        "root": records.sha256_64("s"),
         "version": "2.1.316",
         "model": OPUS,
         "effort": "high",

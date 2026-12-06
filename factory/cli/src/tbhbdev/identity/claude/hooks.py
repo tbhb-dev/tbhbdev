@@ -22,6 +22,7 @@ from tbhbdev.identity.models import (
     SLUGS,
     Ident,
     Seen,
+    clean_value,
     make_ident,
     surface,
     version,
@@ -106,7 +107,7 @@ def handle_claude_bash(
         write_bash_edits(data, env, cmd, cwd)
 
 
-def claude_main_record(data: Json, env: Mapping[str, str]) -> Json:
+def claude_main_record(root: str, data: Json, env: Mapping[str, str]) -> Json:
     """The main session's known fields, including a switch ahead of its reply."""
     # A switch is kept apart from the transcript's model, which trails it
     # until the next reply, so a later hook never overwrites it.
@@ -115,9 +116,12 @@ def claude_main_record(data: Json, env: Mapping[str, str]) -> Json:
         if data.get("hook_event_name") == SWITCH
         else None
     )
+    raw_version = version(CLAUDE, env)
+    cleaned = clean_value(raw_version)
     rec = {
-        "harness": SLUGS[CLAUDE],
-        "version": version(CLAUDE, env),
+        "harness": f"{SLUGS[CLAUDE]}:{cleaned}" if cleaned else None,
+        "root": root,
+        "version": raw_version,
         "model": transcript_model(data.get("transcript_path")),
         "effort": parse_stdin(data)[2],
         "transcript": as_str(data.get("transcript_path")),
@@ -152,16 +156,19 @@ def handle_claude(
     if data.get("agent_id"):
         agent = record_child(data, effort)
     else:
-        rec = claude_main_record(data, env)
         root = sha256_64(data["session_id"])
+        rec = claude_main_record(root, data, env)
+        once = {"harness": SLUGS[CLAUDE]}
         if user_only:
-            sessions.write_user_record(root, rec, {"started_at": utc(time.time())})
+            sessions.write_user_record(
+                root, rec, {**once, "started_at": utc(time.time())}
+            )
             # A command begun outside any repository can end inside one, as
             # `git init` does, so its user record must still be finished.
             finish_user_only(data, env, None)
             return
         cwd = hook_cwd(data)
-        write_record(root, rec, cwd, start_fields(root, root, cwd))
+        write_record(root, rec, cwd, {**once, **start_fields(root, root, cwd)})
     if tool == "Bash" and event in {"PreToolUse", "PostToolUse", "PostToolUseFailure"}:
         handle_claude_bash(event, data, env, agent)
     elif event == "PostToolUse" and tool in CLAUDE_EDIT_TOOLS:
