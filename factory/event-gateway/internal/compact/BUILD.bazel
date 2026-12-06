@@ -11,6 +11,7 @@ go_library(
     name = "compact",
     srcs = [
         "compact.go",
+        "keep.go",
         "node.go",
     ],
     importpath = "github.com/tbhb-dev/tbhbdev/factory/event-gateway/internal/compact",
