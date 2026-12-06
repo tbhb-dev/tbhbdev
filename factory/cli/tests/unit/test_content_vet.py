@@ -1,12 +1,15 @@
 from pathlib import Path
+from typing import cast
 from unittest.mock import Mock
 
 import pytest
 
 from tbhbdev import content_vet, cue_runtime
 from tbhbdev.content_model import normalize
+from tbhbdev.pull_request.frontmatter import parse_frontmatter
 
 SCHEMAS = Path(__file__).resolve().parents[2] / "schemas"
+TESTDATA = Path(__file__).resolve().parents[2] / "src/tbhbdev/pm/schemas/testdata"
 CI_HINT = "CI already checks this; state the observable outcome instead"
 TITLE = "Analysts can download reports"
 
@@ -313,6 +316,38 @@ def test_vet_requires_pinned_binary(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(cue_runtime, "resolve", missing)
     with pytest.raises(cue_runtime.CueError, match="is not installed"):
         content_vet.check({}, SCHEMAS)
+
+
+@pytest.mark.parametrize("kind", sorted(content_vet.WORK_VARIANTS))
+def test_lint_draft_per_type(kind: str) -> None:
+    valid_meta, valid_body = parse_frontmatter(
+        (TESTDATA / kind / "blocked-by.valid.md").read_text(encoding="utf-8")
+    )
+    assert (
+        content_vet.lint(
+            valid_body, kind, metadata=cast("content_vet.Json", valid_meta)
+        ).refusals
+        == ()
+    )
+    invalid_meta, invalid_body = parse_frontmatter(
+        (TESTDATA / kind / "depends-on.invalid.md").read_text(encoding="utf-8")
+    )
+    (finding, *rest) = content_vet.lint(
+        invalid_body, kind, metadata=cast("content_vet.Json", invalid_meta)
+    ).refusals
+    assert (finding.code, finding.path, rest) == ("cue", "metadata.depends_on", [])
+    assert content_vet.section(finding) == "metadata"
+
+
+def test_lint_without_metadata_checks_the_body() -> None:
+    text = "# Analysts can download reports\n\n## Outcome\n\nToo short.\n"
+    result = content_vet.lint(text, "feature")
+    assert {content_vet.section(f) for f in result.refusals} >= {"outcome"}
+    assert content_vet.lint("no title", "feature").refusals == (
+        content_vet.Finding(
+            "draft", "", "Markdown must start with a nonempty level-one ATX heading"
+        ),
+    )
 
 
 INTAKE = (
