@@ -14,6 +14,7 @@ exports_files([
     "test_cue_runtime.py",
     "test_gitleaks_check.py",
     "test_issue.py",
+    "test_issue_relations.py",
     "test_secret.py",
     "test_secrets.py",
     "test_secrets_token.py",
@@ -205,6 +206,17 @@ cli_py_test(
     deps = [
         "//factory/cli/src/tbhbdev:cli",
         "//factory/cli/src/tbhbdev:issue_import",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_issue_relations",
+    srcs = ["test_issue_relations.py"],
+    imports = [".."],
+    deps = [
+        "//factory/cli/src/tbhbdev:cli",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
