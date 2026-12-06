@@ -7,15 +7,15 @@ import re
 import subprocess  # nosec B404
 import sys
 from collections import defaultdict
-from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, NoReturn, cast, override
 from uuid import UUID, uuid4
 
 from tbhbdev import content_vet, issue_check, issue_import, issue_status
-from tbhbdev.content import issue_relations, issues
-from tbhbdev.content.issue_client import GhClient
-from tbhbdev.content.issues import IssueRef
+from tbhbdev.content import issue_relations
+from tbhbdev.content import issues as content
+from tbhbdev.content.issue_client import GhClient, SubprocessError
+from tbhbdev.content.issues import IssueRef, WorkNote
 lazy from tbhbdev.pull_request import close
 
 if TYPE_CHECKING:
@@ -37,14 +37,6 @@ class _UsageError(Exception):
     """Invalid command-line usage."""
 
 
-class _RefusalError(Exception):
-    """Operation refused by policy or state."""
-
-
-class _UnavailableError(Exception):
-    """Required input or source is unavailable."""
-
-
 class _Parser(argparse.ArgumentParser):
     @override
     def error(self, message: str) -> NoReturn:
@@ -52,11 +44,7 @@ class _Parser(argparse.ArgumentParser):
 
 
 def _int_at_least(raw: str, minimum: int) -> int:
-    try:
-        value = int(raw)
-    except ValueError as exc:
-        msg = f"expected integer, got {raw!r}"
-        raise argparse.ArgumentTypeError(msg) from exc
+    value = int(raw)
     if value < minimum:
         msg = f"expected >= {minimum}, got {raw!r}"
         raise argparse.ArgumentTypeError(msg)
@@ -98,49 +86,27 @@ def _build_new_parser(prog: str) -> _Parser:
     parser = _Parser(prog=prog, description="Read and update issues.")
     sub = parser.add_subparsers(dest="verb", required=True)
 
-    list_parser = sub.add_parser("list", help="List issues.")
-    _add_read_flags(list_parser)
+    listing = sub.add_parser("list", help="List issues.")
+    show = sub.add_parser("show", help="Show one issue.")
+    show.add_argument("id", type=_non_blank)
+    for reader in (listing, show):
+        _add_read_flags(reader)
 
-    show_parser = sub.add_parser("show", help="Show one issue.")
-    show_parser.add_argument("id", type=_non_blank)
-    _add_read_flags(show_parser)
-
-    update_parser = sub.add_parser("update", help="Update an existing issue.")
-    update_parser.add_argument("id", type=_non_blank)
-    update_parser.add_argument("--title", type=_non_blank, default=None)
-    update_parser.add_argument("--state", choices=("open", "closed"), default=None)
-    _add_write_flags(update_parser)
-
-    comment_parser = sub.add_parser("comment", help="Comment on an existing issue.")
-    comment_parser.add_argument(
-        "id", type=_non_blank, help="Live issue as owner/repo#N."
-    )
-    comment_parser.add_argument("--body", required=True, type=_non_blank)
-    comment_parser.add_argument(
-        "--kind",
-        choices=issues.WORK_NOTE_KINDS,
-        help="Work note kind (default: update).",
-    )
-    comment_parser.add_argument(
-        "--corrects", type=_positive_int, help="Previous comment ID."
-    )
-    comment_parser.add_argument("--original-author", type=_non_blank)
-    comment_parser.add_argument(
-        "--original-time",
-        type=datetime.fromisoformat,
-        help="ISO 8601 time with UTC offset.",
-    )
-    _add_write_flags(comment_parser)
-
-    reopen_parser = sub.add_parser("reopen", help="Reopen a closed issue.")
-    reopen_parser.add_argument("id", type=_non_blank)
-    _add_write_flags(reopen_parser)
+    update = sub.add_parser("update", help="Update an existing issue.")
+    update.add_argument("--title", type=_non_blank, default=None)
+    update.add_argument("--state", choices=("open", "closed"), default=None)
+    comment = sub.add_parser("comment", help="Append a note to owner/repo#N.")
+    comment.add_argument("--body", required=True, type=_non_blank)
+    comment.add_argument("--kind", choices=content.WORK_NOTE_KINDS)
+    comment.add_argument("--corrects", type=_positive_int, metavar="COMMENT_ID")
+    comment.add_argument("--original-author", type=_non_blank)
+    comment.add_argument("--original-time", type=_non_blank)
+    reopen = sub.add_parser("reopen", help="Reopen a closed issue.")
+    for writer in (update, comment, reopen):
+        writer.add_argument("id", type=_non_blank)
+        _add_write_flags(writer)
 
     return parser
-
-
-def _store_path() -> Path:
-    return Path(os.environ.get("TBHBDEV_ISSUE_STORE", ".tbhbdev/issues.json"))
 
 
 def _load_store(path: Path) -> dict[str, object]:
@@ -148,10 +114,10 @@ def _load_store(path: Path) -> dict[str, object]:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeError, json.JSONDecodeError) as exc:
         msg = f"cannot read issue store: {exc}"
-        raise _UnavailableError(msg) from exc
+        raise RuntimeError(msg) from exc
     if not isinstance(data, dict) or not isinstance(data.get("issues"), list):
         msg = "invalid issue store format"
-        raise _UnavailableError(msg)
+        raise TypeError(msg)
     return cast("dict[str, object]", data)
 
 
@@ -162,30 +128,27 @@ def _find_issue(
         if item.get("id") == issue_id:
             return index, item
     msg = f"issue {issue_id} not found"
-    raise _RefusalError(msg)
+    raise content.Refused(msg)
 
 
 def _run_read(args: argparse.Namespace, store_path: Path) -> str:
     if args.fresh:
         msg = "live issue source is unavailable"
-        raise _UnavailableError(msg)
+        raise RuntimeError(msg)
     store = _load_store(store_path)
     if args.offline and store.get("allow_offline") is False:
         msg = "offline reads are disabled for this store"
-        raise _RefusalError(msg)
+        raise content.Refused(msg)
     issues = cast("list[dict[str, object]]", store["issues"])
     if args.verb == "list":
         end = args.cursor + args.limit if args.limit is not None else None
         page = issues[args.cursor : end]
         if args.json:
             return json.dumps({"issues": page})
-        return (
-            "\n".join(
-                f"{item.get('id')}\t{item.get('state')}\t{item.get('title')}"
-                for item in page
-            )
-            or "(no issues)"
+        rows = (
+            f"{row.get('id')}\t{row.get('state')}\t{row.get('title')}" for row in page
         )
+        return "\n".join(rows) or "(no issues)"
     _, item = _find_issue(issues, args.id)
     if args.json:
         return json.dumps(item)
@@ -196,17 +159,23 @@ def _run_read(args: argparse.Namespace, store_path: Path) -> str:
 
 
 def _run_write(args: argparse.Namespace, store_path: Path) -> str:
-    if args.verb == "comment" and any(
-        (args.kind, args.corrects, args.original_author, args.original_time)
-    ):
-        msg = "work notes require a live issue reference (owner/repo#N)"
-        raise _UsageError(msg)
+    if args.verb == "comment":
+        original = (args.original_author, args.original_time)
+        if match := _REFERENCE.fullmatch(args.id):
+            args.request_id = args.request_id or uuid4().hex
+            ref = IssueRef(match["owner"], match["repo"], int(match["number"]))
+            request = (args.request_id, args.if_version)
+            note = WorkNote(args.body, args.kind, args.corrects, original, request)
+            return json.dumps(content.add_comment(ref, note, dry_run=args.dry_run))
+        if args.kind or args.corrects or any(original):
+            msg = "work notes require a live issue reference (owner/repo#N)"
+            raise _UsageError(msg)
     store = _load_store(store_path)
     issues = cast("list[dict[str, object]]", store["issues"])
     index, item = _find_issue(issues, args.id)
     if args.if_version is not None and item.get("version") != args.if_version:
         msg = f"version mismatch: expected {args.if_version}, got {item.get('version')}"
-        raise _RefusalError(msg)
+        raise content.Refused(msg)
     updated = dict(item)
     if args.verb == "update":
         if args.title is not None:
@@ -220,7 +189,7 @@ def _run_write(args: argparse.Namespace, store_path: Path) -> str:
     else:
         if updated.get("state") == "open":
             msg = f"issue {args.id} is already open"
-            raise _RefusalError(msg)
+            raise content.Refused(msg)
         updated["state"] = "open"
     updated["version"] = cast("int", updated.get("version", 0)) + 1
     if args.request_id is not None:
@@ -232,46 +201,24 @@ def _run_write(args: argparse.Namespace, store_path: Path) -> str:
 
 
 def _run_new(argv: list[str], prog: str) -> int:
+    args = argparse.Namespace()
     try:
         args = _build_new_parser(prog).parse_args(argv)
-        store_path = _store_path()
+        store_path = Path(os.environ.get("TBHBDEV_ISSUE_STORE", ".tbhbdev/issues.json"))
         if args.verb in READ_VERBS:
             output = _run_read(args, store_path)
-        elif args.verb == "comment" and (match := _REFERENCE.fullmatch(args.id)):
-            request_id = args.request_id or str(uuid4())
-            ref = IssueRef(match["owner"], match["repo"], int(match["number"]))
-            note = issues.WorkNote(
-                args.body,
-                args.kind or "update",
-                request_id,
-                args.corrects,
-                args.original_author,
-                args.original_time,
-                args.if_version,
-            )
-            try:
-                output = json.dumps(issues.add_comment(ref, note, dry_run=args.dry_run))
-            except issues.Refused:
-                raise
-            except (
-                OSError,
-                RuntimeError,
-                TypeError,
-                ValueError,
-                subprocess.SubprocessError,
-            ) as exc:
-                msg = f"work note request {request_id}: {exc}"
-                raise _UnavailableError(msg) from exc
         else:
             output = _run_write(args, store_path)
     except _UsageError as exc:
         print(f"{prog}: {exc}", file=sys.stderr)
         return EXIT_USAGE
-    except (_RefusalError, issues.Refused) as exc:
+    except content.Refused as exc:
         print(f"{prog}: {exc}", file=sys.stderr)
         return EXIT_REFUSED
-    except _UnavailableError as exc:
-        print(f"{prog}: {exc}", file=sys.stderr)
+    except (OSError, RuntimeError, TypeError, ValueError, SubprocessError) as exc:
+        request = getattr(args, "request_id", None)
+        suffix = f" (request ID {request})" if request else ""
+        print(f"{prog}: {exc}{suffix}", file=sys.stderr)
         return EXIT_UNAVAILABLE
     print(output)
     return EXIT_OK
