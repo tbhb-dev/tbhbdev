@@ -101,6 +101,7 @@ ATTR_ORDER = [
     "harness",
     "launch",
     "model",
+    "recovered",
     "session",
     "started_at",
     "subagent",

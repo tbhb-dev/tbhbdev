@@ -32,7 +32,11 @@ def check_pair(pair: str) -> str | None:
         problem = f"bad {key} hash"
     elif key == "started_at" and not start_ok(value):
         problem = f"bad started_at {value}"
-    elif key == "harness" and value.partition(":")[0] not in SLUGS.values():
+    elif (
+        key == "harness"
+        and value != "unknown"
+        and value.partition(":")[0] not in SLUGS.values()
+    ):
         problem = f"unknown harness {value}"
     return problem
 
