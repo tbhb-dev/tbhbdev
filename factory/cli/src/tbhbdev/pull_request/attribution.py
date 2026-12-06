@@ -7,7 +7,8 @@ from typing import TYPE_CHECKING, cast
 
 from tbhbdev.identity import attribution, models
 from tbhbdev.identity.commit import grammar
-from tbhbdev.identity.trailers import format_value
+from tbhbdev.identity.sessions import load_record
+from tbhbdev.identity.trailers import format_value, identity_key, trailer_agent
 from tbhbdev.pull_request import opened
 
 if TYPE_CHECKING:
@@ -18,6 +19,7 @@ from tbhbdev.pull_request import github as pr_github
 from tbhbdev.pull_request import tools as pr_tools
 from tbhbdev.pull_request.description import (
     OPENED_KEY,
+    PARTS,
     commit_messages,
     opened_line,
     trailer_lines,
@@ -95,6 +97,24 @@ def posting_value(env: Mapping[str, str]) -> str | None:
     return format_value(committer.ident.attrs())
 
 
+def recorded_runs(values: Sequence[str]) -> dict[tuple[str, ...], str]:
+    """The part of each trailer value whose session has a recorded run.
+
+    A run is recorded when the session has a record in a store. Its ``part``
+    field names the part; a record without a valid one is a build. A value that
+    fails the grammar is skipped; ``description`` refuses it.
+    """
+    runs: dict[tuple[str, ...], str] = {}
+    for value in values:
+        session, _ = trailer_agent(value)
+        valid = session and not grammar.check_value(value)
+        record = load_record(session) if valid and session else {}
+        if record:
+            part = record.get("part")
+            runs[identity_key(value)] = part if part in PARTS else "build"
+    return runs
+
+
 def live_pr(number: int) -> tuple[str | None, object]:
     """PR N's ``Opened-by`` line on GitHub, or None, and its ``url``.
 
@@ -145,4 +165,7 @@ def description(
     opened_by: str | None = None,
 ) -> str:
     """Render the description using the posting session's attribution."""
-    return format_description(checked, posting_value(env), found, opened_by)
+    posting = posting_value(env)
+    values = [value for _, value in found] + ([posting] if posting else [])
+    runs = recorded_runs(values)
+    return format_description(checked, posting, found, opened_by, runs)

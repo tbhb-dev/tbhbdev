@@ -7,15 +7,27 @@ from typing import TYPE_CHECKING, cast
 
 from tbhbdev.identity.commit.grammar import check_value
 from tbhbdev.identity.records import as_dict
-from tbhbdev.identity.trailers import merge_pr_trailers
+from tbhbdev.identity.trailers import (
+    identity_key,
+    llm_trailers,
+    merge_pr_trailers,
+    replace_trailer_fields,
+)
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Collection, Mapping, Sequence
 
     from tbhbdev.pull_request.draft import Checked
 
 
 OPENED_KEY = "Opened-by"
+
+
+# The part a session played in the PR; attribute values hold no spaces.
+PARTS = ("build", "stack-parent", "review-fix", "refinement")
+
+
+PART_ATTR = re.compile(r"(?<![^\s;])part=([^\s;]+)")
 
 
 # The line create writes, and any spelling of the key in a draft.
@@ -60,27 +72,64 @@ def opened_line(body: str) -> str | None:
     return next((line for line in paragraph if OPENED_LINE.match(line)), None)
 
 
+def with_part(value: str, part: str) -> str:
+    """A trailer value with its ``part`` attribute set."""
+    return replace_trailer_fields(value, {"part": part})
+
+
+def check_body(body: str, resolvable: Collection[tuple[str, ...]]) -> None:
+    """Refuse an attribution line with no valid part or no commit or run.
+
+    ``resolvable`` holds the identity keys of the branch commits and the
+    recorded runs.
+
+    Raises:
+        SystemExit: A line has no ``part`` from ``PARTS``, or its identity is
+            not in ``resolvable``.
+    """
+    for key, value in llm_trailers(body):
+        found = PART_ATTR.search(value)
+        if not found or found[1] not in PARTS:
+            error = f"{key}: {value}: needs a part from {', '.join(PARTS)}"
+            raise SystemExit(error)
+        if identity_key(value) not in resolvable:
+            error = f"{key}: {value}: matches no commit or recorded run"
+            raise SystemExit(error)
+
+
 def description(
     checked: Checked,
     posting: str | None,
     found: Sequence[tuple[str, str]],
     opened_by: str | None = None,
+    runs: Mapping[tuple[str, ...], str] | None = None,
 ) -> str:
     """The final body: the description plus the trailers as its last paragraph.
 
-    ``opened_by``, when given, is the paragraph's first line.
+    ``opened_by``, when given, is the paragraph's first line. ``runs`` maps the
+    identity key of each recorded run to its part. A line matching a branch
+    commit is a build unless its run says otherwise; one matching only a run
+    takes the run's part; one matching neither is left out.
 
     Raises:
         SystemExit: A trailer, or the posting agent's, fails the commit-trailer
-            grammar.
+            grammar, or a line in the final body fails ``check_body``.
     """
+    runs = runs or {}
     values = [value for _, value in found] + ([posting] if posting else [])
     errors = [f"{value}: {why}" for value in values if (why := check_value(value))]
     if errors:
         raise SystemExit("invalid LLM trailer: " + "; ".join(errors))
-    merged = [f"{key}: {value}" for key, value in merge_pr_trailers(found, posting)]
+    commits = {identity_key(value) for _, value in found}
+    merged = [
+        f"{key}: {with_part(value, runs.get(identity_key(value), 'build'))}"
+        for key, value in merge_pr_trailers(found, posting)
+        if identity_key(value) in commits | runs.keys()
+    ]
     trailers = ([opened_by] if opened_by else []) + merged
     body = body_of(checked.rendered)
     if not trailers:
         return body
-    return body + "\n" + "\n".join(trailers) + "\n"
+    text = body + "\n" + "\n".join(trailers) + "\n"
+    check_body(text, commits | runs.keys())
+    return text
