@@ -671,7 +671,7 @@ def test_refusal_reasons_reach_the_exported_span(
     assert attributes["tbhb.agent.reason"] == reason
 
 
-@pytest.mark.parametrize("args", [["--version"], ["alpha", "agent", "--help"]])
+@pytest.mark.parametrize("args", [["--version"], ["agent", "--help"]])
 def test_non_exec_does_not_import_telemetry(args: list[str]) -> None:
     script = (
         "import sys; from tbhbdev.cli import main; "

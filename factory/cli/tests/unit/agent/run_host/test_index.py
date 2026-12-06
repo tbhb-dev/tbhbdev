@@ -24,3 +24,11 @@ def test_index_entry_contains_the_run_and_outcome(rc: int | None) -> None:
     assert entry["exit_code"] == rc
     assert entry["claude_profile"] == "primary"
     assert entry["state"] == ("running" if rc is None else "ended")
+
+
+@pytest.mark.parametrize("trace_id", [None, "4bf92f3577b34da6a3ce929d0e0e4736"])
+def test_index_entry_holds_the_trace_id(trace_id: str | None) -> None:
+    run = IndexRun(
+        request.parse(BUILD), "sample", "example", 10.0, "/repo", None, trace_id
+    )
+    assert index_entry(run, None, ended=None)["trace_id"] == trace_id

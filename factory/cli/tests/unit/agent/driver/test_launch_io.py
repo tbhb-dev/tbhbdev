@@ -5,6 +5,7 @@ import contextlib
 import io
 import json
 import shlex
+import subprocess
 import tarfile
 from importlib.metadata import PathDistribution
 from typing import TYPE_CHECKING
@@ -24,6 +25,7 @@ from driver_scenarios import (
     command,
     launch,
 )
+from opentelemetry.sdk.trace import TracerProvider
 
 from tbhbdev import secrets, userconfig, version
 from tbhbdev.agent import cli_bundle, model, transport
@@ -35,6 +37,7 @@ from tbhbdev.agent.driver import (
     metadata,
     version_heal,
 )
+from tbhbdev.agent.model import Invalid
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -694,3 +697,90 @@ def test_lost_start_reply_keeps_unreachable_run_reachable(
     remote.file(".exit_code", "7\n")
     remote.configure(session=False)
     assert command("wait") == 7
+
+
+def test_start_command_names_the_launch_trace_to_the_run_host() -> None:
+    argv = remote_run.start("sample", CONFIG.sockets_dir, CONFIG.hosts[0])
+    traceparent = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+    started = coordinator.start_command(argv, traceparent)
+    assert started[:-1] == argv[:-1]
+    assert started[-1] == f"{argv[-1]} --traceparent {traceparent}"
+    assert coordinator.start_command(argv, None) == argv
+
+
+def test_launch_traceparent_is_the_current_span(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("OTEL_SDK_DISABLED", "false")
+    assert coordinator.launch_traceparent() is None
+    tracer = TracerProvider().get_tracer("test")
+    with tracer.start_as_current_span("launch") as span:
+        context = span.get_span_context()
+        assert coordinator.launch_traceparent() == (
+            f"00-{context.trace_id:032x}-{context.span_id:016x}-"
+            f"{int(context.trace_flags):02x}"
+        )
+
+
+LOOKUP_COMMIT = "a" * 40
+LOOKUP_SCRIPT = """#!/bin/sh
+printf '%s\\n' "$PWD" "$@" > "$0.args"
+if test -f "$0.fail"; then
+    cat "$0.fail" >&2
+    exit 128
+fi
+printf '%s\\trefs/pull/2/head\\n' "$(cat "$0.commit")"
+"""
+
+
+@pytest.fixture
+def lookup_git(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    tool = tmp_path / "git"
+    tool.write_text(LOOKUP_SCRIPT)
+    tool.chmod(0o755)
+    tool.with_name("git.commit").write_text(LOOKUP_COMMIT)
+
+    def executable(_name: str) -> str:
+        return str(tool)
+
+    monkeypatch.setattr(transport, "executable", executable)
+    return tool
+
+
+def test_the_launching_side_lists_the_ref(lookup_git: Path) -> None:
+    text = coordinator.listing("example-org/example-repo", "refs/pull/2/head")
+    assert text == f"{LOOKUP_COMMIT}\trefs/pull/2/head\n"
+    lines = lookup_git.with_name("git.args").read_text().splitlines()
+    assert lines[0] == "/"
+    assert "credential.helper=!gh auth git-credential" in lines
+    assert not any(line.startswith("git@") for line in lines)
+    assert lines[-6:] == [
+        "ls-remote",
+        "--exit-code",
+        "--",
+        "https://github.com/example-org/example-repo.git",
+        "refs/pull/2/head",
+        "refs/pull/2/head^{}",
+    ]
+
+
+def test_a_failed_lookup_shows_the_stderr(lookup_git: Path) -> None:
+    lookup_git.with_name("git.fail").write_text(
+        "Warning: Permanently added 'github.com' to the list of known hosts.\n"
+        "remote: Repository not found.\n"
+    )
+    with pytest.raises(Invalid) as caught:
+        coordinator.listing("example-org/example-repo", "refs/pull/2/head")
+    message = str(caught.value)
+    assert message.startswith("ref lookup failed (128): ")
+    assert "Repository not found." in message
+
+
+def test_a_slow_lookup_times_out(monkeypatch: pytest.MonkeyPatch) -> None:
+    def hang(*_args: object, **_kwargs: object) -> None:
+        command = "git"
+        raise subprocess.TimeoutExpired(command, 30)
+
+    monkeypatch.setattr(subprocess, "run", hang)
+    with pytest.raises(Invalid, match="ref lookup timed out after 30 seconds"):
+        coordinator.listing("example-org/example-repo", "refs/pull/2/head")

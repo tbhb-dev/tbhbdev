@@ -205,15 +205,16 @@ func repairRecord(
 		}
 
 		want := recorder.ClosedPR{
-			CreatedAt:  items[0].CreatedAt,
-			MergedAt:   items[0].MergedAt,
-			EndedAt:    ended(items[0]).At,
-			Repository: firstRepo,
-			NodeID:     items[*calls].NodeID,
-			Body:       "",
-			EndedState: closedState,
-			Merged:     true,
-			Repair:     true,
+			CreatedAt:      items[0].CreatedAt,
+			MergedAt:       items[0].MergedAt,
+			EndedAt:        ended(items[0]).At,
+			Repository:     firstRepo,
+			NodeID:         items[*calls].NodeID,
+			Body:           "",
+			MergeCommitSHA: "",
+			EndedState:     closedState,
+			Merged:         true,
+			Repair:         true,
 		}
 		if got != want {
 			t.Errorf("record = %+v, want %+v", got, want)
@@ -670,15 +671,16 @@ func TestRunRecordsUnmergedCloseAsEnded(t *testing.T) {
 	fake.walk = walkOf(now, item)
 	fake.record = func(got recorder.ClosedPR) (recorder.Outcome, error) {
 		want := recorder.ClosedPR{
-			CreatedAt:  item.CreatedAt,
-			MergedAt:   time.Time{},
-			EndedAt:    ended(item).At,
-			Repository: firstRepo,
-			NodeID:     "N",
-			Body:       "",
-			EndedState: closedState,
-			Merged:     false,
-			Repair:     true,
+			CreatedAt:      item.CreatedAt,
+			MergedAt:       time.Time{},
+			EndedAt:        ended(item).At,
+			Repository:     firstRepo,
+			NodeID:         "N",
+			Body:           "",
+			MergeCommitSHA: "",
+			EndedState:     closedState,
+			Merged:         false,
+			Repair:         true,
 		}
 		if got != want {
 			t.Errorf("record = %+v, want %+v", got, want)

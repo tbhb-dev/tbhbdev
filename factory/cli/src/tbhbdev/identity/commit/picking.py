@@ -13,6 +13,14 @@ PICKED_FROM = re.compile(
 
 
 MODEL_ATTR = re.compile(r"(?<![^\s;])model=[^\s;]")
+COMMAND_ATTR = re.compile(r"(?<![^\s;])command=[^\s;]")
+
+
+def attributed(value: str) -> bool:
+    """Whether a ``Generated-by`` value names a model, or a tool and its command."""
+    if value.startswith("tbhbdev"):
+        return COMMAND_ATTR.search(value) is not None
+    return MODEL_ATTR.search(value) is not None
 
 
 def pick_source(head: str | None, text: str) -> str | None:
@@ -24,7 +32,7 @@ def pick_source(head: str | None, text: str) -> str | None:
 def pick_refused(src_trailers: list[Trailer], *, own: bool) -> bool:
     """Whether to refuse a pick: our own agent's commit with no model named."""
     return own and not any(
-        key == KEY_GEN and MODEL_ATTR.search(value) for key, value in src_trailers
+        key == KEY_GEN and attributed(value) for key, value in src_trailers
     )
 
 
@@ -33,7 +41,7 @@ def usable_trailers(src_trailers: list[Trailer]) -> list[Trailer]:
     return [
         (key, value)
         for key, value in src_trailers
-        if key != KEY_GEN or MODEL_ATTR.search(value)
+        if key != KEY_GEN or attributed(value)
     ]
 
 

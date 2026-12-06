@@ -16,7 +16,7 @@ from tbhbdev import secrets, telemetry, userconfig
 from tbhbdev.agent import cli_bundle, transport
 from tbhbdev.agent import settings as agent_settings
 from tbhbdev.agent.decisions import limits
-from tbhbdev.agent.driver import metadata, startup, version_heal
+from tbhbdev.agent.driver import launch, metadata, startup, version_heal
 from tbhbdev.agent.launch import command, ship
 from tbhbdev.agent.launch.decisions import bootstrap
 from tbhbdev.agent.model import Invalid
@@ -142,6 +142,44 @@ def test_pack_failure_refuses_before_saving_or_shipping(
     assert not metadata.metadata_path("sample").exists()
 
 
+@pytest.mark.parametrize(
+    ("extra", "harness"),
+    [
+        (("--model", "claude-sonnet-5-5", "--reason", "example"), "claude"),
+        (
+            ("--model", "claude-sonnet-5-5", "--harness", "claude", "--reason", "x"),
+            "claude",
+        ),
+        (("--model", "gpt-5-codex"), "codex"),
+    ],
+)
+def test_launch_resolves_the_harness_from_the_model(
+    brief: Path, monkeypatch: pytest.MonkeyPatch, extra: tuple[str, ...], harness: str
+) -> None:
+    shipped: list[str] = []
+
+    def fake_send(_cfg: object, _host: object, run: Run, *_rest: object) -> None:
+        shipped.append(run.request.harness.value)
+
+    monkeypatch.setattr(ship, "send", fake_send)
+    monkeypatch.setattr(transport, "call", noop)
+    monkeypatch.setattr(startup, "poll_launch", zero)
+    assert command.main(launch_argv(brief, *extra), PROG) == 0
+    assert shipped == [harness]
+
+
+def test_launch_refuses_codex_for_a_claude_model_before_host_work(
+    brief: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(transport, "shell", forbid)
+    monkeypatch.setattr(ship, "send", forbid)
+    monkeypatch.setattr(transport, "call", forbid)
+    argv = launch_argv(brief, "--model", "claude-sonnet-5-5", "--harness", "codex")
+    with pytest.raises(Invalid, match=r"claude-sonnet-5-5.*Claude"):
+        command.main(argv, PROG)
+    assert not metadata.metadata_path("sample").exists()
+
+
 def test_successful_launch_saves_ships_starts_and_polls_in_order(
     brief: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -244,7 +282,7 @@ def test_scratch_launch_ships_a_request_without_a_repo_or_commit(
     monkeypatch.setattr(ship, "send", capture)
     monkeypatch.setattr(transport, "call", noop)
     monkeypatch.setattr(startup, "poll_launch", zero)
-    monkeypatch.setattr(version_heal, "listing", forbid)
+    monkeypatch.setattr(launch, "listing", forbid)
     assert command.main(scratch_argv(brief), PROG) == 0
     sent = json.loads(shipped[0].request)
     assert (sent["profile"], sent["repo"], sent["commit"]) == ("scratch", "", None)
@@ -348,7 +386,7 @@ def test_review_ref_resolves_to_one_commit_on_the_host(
         lookups.append((repository, ref))
         return listed
 
-    monkeypatch.setattr(version_heal, "listing", listing)
+    monkeypatch.setattr(launch, "listing", listing)
     monkeypatch.setattr(ship, "send", capture)
     monkeypatch.setattr(transport, "call", noop)
     monkeypatch.setattr(startup, "poll_launch", zero)
@@ -365,7 +403,7 @@ def test_review_ref_that_names_two_commits_refuses_before_saving_or_shipping(
     def listing(_repository: str, _ref: str) -> str:
         return listed
 
-    monkeypatch.setattr(version_heal, "listing", listing)
+    monkeypatch.setattr(launch, "listing", listing)
     monkeypatch.setattr(ship, "send", forbid)
     monkeypatch.setattr(transport, "call", forbid)
     argv = launch_argv(brief, "--ref", "topic", profile="review")

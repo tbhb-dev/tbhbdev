@@ -118,9 +118,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("mise_toml", nargs="?", type=Path)
     args = parser.parse_args(argv)
     errors = check(args.tools_json, args.extensions)
-    if args.source_dir and args.mise_toml:
-        errors += call_site_errors(args.source_dir, args.mise_toml)
-    sys.stdout.write("".join(f"{error}\n" for error in errors))
+    if None not in (args.source_dir, args.mise_toml):
+        errors.extend(call_site_errors(args.source_dir, args.mise_toml))
+    sys.stdout.writelines(f"{error}\n" for error in errors)
     return 1 if errors else 0
 
 

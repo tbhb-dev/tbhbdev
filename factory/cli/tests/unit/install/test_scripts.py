@@ -25,7 +25,7 @@ run_env = {}
 status = 0
 if shutil.which("tbhbdev"):
     status = subprocess.run(
-        ["tbhbdev", "alpha", "pre-push-guard", *sys.argv[1:]],
+        ["tbhbdev", "pre-push-guard", *sys.argv[1:]],
         input=payload, env=os.environ | run_env, check=False,
     ).returncode
 else:
@@ -55,7 +55,7 @@ def test_pre_push_shim_prefers_the_given_program(tmp_path: Path) -> None:
     script = pre_push_shim(PurePath("/example/python3"), "example", {}, program=program)
     assert f"program = {program!r}\n" in script
     assert 'os.access(program, os.X_OK) else shutil.which("tbhbdev")' in script
-    assert '[program, "alpha", "pre-push-guard", *sys.argv[1:]]' in script
+    assert '[program, "pre-push-guard", *sys.argv[1:]]' in script
     assert "if not target or run_env or org_target:" in script
     assert "pre-push: tbhbdev is not on PATH; push refused" in script
 

@@ -58,7 +58,7 @@ def _hooks(program: str) -> dict[str, object]:
     """
     guard = {
         "type": "command",
-        "command": f"{program} alpha guard-agent-model",
+        "command": f"{program} guard-agent-model",
         "onFailure": "block",
     }
     record = {

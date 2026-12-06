@@ -10,6 +10,7 @@ package content
 	"acceptance-criteria": "State 1 to 6 observable results or measures that indicate the outcome was reached." + #CriteriaItemHint
 	verification:          "Give 1 to 3 ways to prove the criteria, such as a measured result or a decision record." + #VerificationItemHint
 	"out-of-scope":        #OutOfScopeHint
+	blocked_by:            #BlockedByHint
 	relates_to:            #RelatedIssueHint
 	related:               #RelatedHint
 }
@@ -31,6 +32,7 @@ package content
 		})
 		assignees: [...string]
 		parent?: _|_
+		blocked_by?: [...#BlockerRef]
 		relates_to?: [...#IssueRef]
 	})
 

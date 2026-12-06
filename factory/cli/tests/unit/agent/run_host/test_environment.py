@@ -81,7 +81,7 @@ def test_claude_hooks_use_the_supplied_command(
                 "hooks": [
                     {
                         "type": "command",
-                        "command": f"'{program}' alpha guard-agent-model",
+                        "command": f"'{program}' guard-agent-model",
                         "onFailure": "block",
                     }
                 ],

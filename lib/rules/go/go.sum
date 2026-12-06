@@ -1,7 +1,7 @@
 github.com/bazelbuild/buildtools v0.0.0-20260904073137-eaa4d125b423 h1:scNMqf+FgmWYYwsX4TNjQcDLZu5kbWSwNsbrGkiF23I=
 github.com/bazelbuild/buildtools v0.0.0-20260904073137-eaa4d125b423/go.mod h1:jWjcMGVH6hAgMG98abRQOIvoFFLPx/p3e5eeTGIHUMc=
-github.com/gomutants/gomutants v0.7.3 h1:8uGx93mlwwi30rQNXez8fQ9vwImU7Cwjiwv5j0/AVB0=
-github.com/gomutants/gomutants v0.7.3/go.mod h1:FUIPM99+aAulttDiBpgplzfoQemXsBMHJihOVLb2JcY=
+github.com/gomutants/gomutants v0.7.4 h1:wYs+OIcEjBp5+BsNSn1ljBEIWNMj8JwLf4fmPHafIeo=
+github.com/gomutants/gomutants v0.7.4/go.mod h1:FUIPM99+aAulttDiBpgplzfoQemXsBMHJihOVLb2JcY=
 github.com/google/go-cmdtest v0.4.1-0.20220921163831-55ab3332a786 h1:rcv+Ippz6RAtvaGgKxc+8FQIpxHgsF+HBzPyYL2cyVU=
 github.com/google/go-cmdtest v0.4.1-0.20220921163831-55ab3332a786/go.mod h1:apVn/GCasLZUVpAJ6oWAuyP7Ne7CEsQbTnc0plM3m+o=
 github.com/google/go-cmp v0.6.0 h1:ofyhxvXcZhMsU5ulbFiLKl/XBFqE1GSq7atu8tAmTRI=

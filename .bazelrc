@@ -23,6 +23,8 @@ build:ci --color=yes
 # CI reads only test results.
 # Downloading other outputs wastes time on a warm remote cache.
 common:ci --remote_download_outputs=minimal
+# Cap remote execution and cache calls at 60 seconds in CI.
+common:ci --remote_timeout=60
 
 startup --windows_enable_symlinks
 startup --max_idle_secs=900

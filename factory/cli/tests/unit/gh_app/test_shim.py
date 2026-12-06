@@ -157,7 +157,7 @@ def test_wrapper_text_runs_this_interpreter_isolated() -> None:
     assert lines == [
         "#!/bin/sh",
         "# tbhbdev alpha gh-shim (tbhbdev alpha install)",
-        f'exec {shlex.quote(sys.executable)} -I -m tbhbdev alpha gh-shim "$@"',
+        f'exec {shlex.quote(sys.executable)} -I -m tbhbdev gh-shim "$@"',
         "",
     ]
 

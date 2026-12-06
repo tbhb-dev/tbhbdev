@@ -459,7 +459,7 @@ def _stale_shell(
         if fail_host is not None:
             return REAL_SHELL(s, t, script, stdin, timeout=timeout)
         if "# tbhbdev-limits" in script:
-            assert "alpha agent admitted" in script
+            assert "agent admitted" in script
             events.append((t.name, "limits"))
             return limits_reply
         events.append((t.name, "check-slot"))

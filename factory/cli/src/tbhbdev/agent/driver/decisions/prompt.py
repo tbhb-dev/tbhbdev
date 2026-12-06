@@ -27,6 +27,10 @@ ISSUE_BLOCK = re.compile(r"```issue\b.*?```", re.DOTALL)
 
 # A `### <slug>` header opens a quoted issue that runs to the next header of the
 # same or a higher level, or to the end of the brief.
+# Accepted security debt: this rule is narrower than the check it feeds. Any
+# update phrase inside such a block passes the brief check, even a real update
+# instruction, because the block is dropped before the check reads it. Undo:
+# revert the commit that added this rule (12d5659e).
 ISSUE_SECTION = re.compile(
     r"^### [a-z0-9][a-z0-9._-]*[ \t]*$.*?(?=^#{1,3} |\Z)", re.DOTALL | re.MULTILINE
 )
@@ -256,6 +260,12 @@ def check_schema(schema: str) -> None:
     json.loads(schema)
 
 
+# Accepted security debt: this check no longer refuses a brief that asks for a
+# hook bypass, a hand-written identity trailer, a merge commit made without
+# --no-commit, hook installation, or a push to main. Hooks and CI alone enforce
+# against these: CI checks commit messages and runs gitleaks on every PR. A run
+# that follows such a brief is caught only after it commits or pushes. Undo:
+# revert the merge of #732 (18d13220).
 def check_brief(prompt: str, args: argparse.Namespace) -> list[str]:
     check_secret(prompt, "brief")
     pinned_refs = (args.ref,) if args.ref and args.ref.startswith("refs/") else ()

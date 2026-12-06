@@ -20,10 +20,10 @@ import tbhbdev.guard.scripts.command as guard_scripts
 import tbhbdev.guard.sendmessage_clock as guard_sendmessage_clock
 import tbhbdev.monorepo.command as monorepo
 from tbhbdev import cli
+from tbhbdev import command as registry
 from tbhbdev.agent import command as agent
 from tbhbdev.agent import run_stop_hook, ssh_serve
 from tbhbdev.agent.run_host import dispatcher
-from tbhbdev.alpha import command as alpha
 from tbhbdev.build_launch import brief
 from tbhbdev.gh_app import command as gh_app_command
 from tbhbdev.guard import pre_push_guard
@@ -42,35 +42,20 @@ if TYPE_CHECKING:
     from pathlib import Path
     from types import ModuleType
 
-USAGE = alpha.USAGE.format(prog="tbhbdev")
+
+def test_alpha_is_not_a_tool(capsys: pytest.CaptureFixture[str]) -> None:
+    assert "alpha" not in cli.TOOLS
+    assert cli.main(["alpha", "status"]) == 2
+    assert "tbhbdev: unknown tool 'alpha'" in capsys.readouterr().err
 
 
-def test_alpha_is_a_tool() -> None:
-    assert cli.TOOLS["alpha"] is alpha.main
-
-
-def test_every_alpha_command_is_a_tool() -> None:
-    for name, command in alpha.COMMANDS.items():
+def test_every_registered_command_is_a_tool() -> None:
+    for name, command in registry.COMMANDS.items():
         if name != "issue":
             assert cli.TOOLS[name] is command
 
 
-@pytest.mark.parametrize("name", ["pr", "issue"])
-def test_help_matches_under_both_spellings(
-    name: str, capsys: pytest.CaptureFixture[str]
-) -> None:
-    outputs = []
-    prefixes: list[list[str]] = [[], ["alpha"]]
-    for prefix in prefixes:
-        with pytest.raises(SystemExit):
-            cli.main([*prefix, name, "--help"])
-        spelled = " ".join(["tbhbdev", *prefix, ""])
-        out = capsys.readouterr().out.replace(spelled, "tbhbdev ")
-        outputs.append(" ".join(out.split()))
-    assert outputs[0] == outputs[1]
-
-
-def test_issue_keeps_import_and_gains_the_alpha_subcommands(
+def test_issue_keeps_import_and_gains_the_close_subcommands(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -80,51 +65,10 @@ def test_issue_keeps_import_and_gains_the_alpha_subcommands(
     run = Mock(return_value=8)
     monkeypatch.setattr(close, "main", run)
     close_args = ["close", "3", "--reason", "completed"]
-    prefixes: list[list[str]] = [[], ["alpha"]]
-    for prefix in prefixes:
-        assert cli.main([*prefix, "issue", "import", str(source), "--check"]) == 0
-        assert capsys.readouterr().out == "Checked 1 issue blocks.\n"
-        assert cli.main([*prefix, "issue", *close_args]) == 8
-        spelled = " ".join(["tbhbdev", *prefix, "issue"])
-        run.assert_called_with(["issue", *close_args], prog=spelled)
-    assert run.call_count == 2
-
-
-def test_usage_says_the_commands_are_interim() -> None:
-    assert "interim: they may change or go away without notice" in USAGE
-    for name in (
-        "identity",
-        "guard-gh-pr",
-        "pr",
-        "issue",
-        "merge",
-        "merge-queue-remove",
-        "install",
-    ):
-        assert f"\n  {name} " in USAGE
-
-
-def test_no_arguments_prints_usage_to_stderr_and_fails(
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    assert alpha.main([], "tbhbdev") == 2
-    assert capsys.readouterr() == ("", USAGE)
-
-
-@pytest.mark.parametrize("flag", ["-h", "--help"])
-def test_help_prints_usage_to_stdout(
-    flag: str, capsys: pytest.CaptureFixture[str]
-) -> None:
-    assert alpha.main([flag, "ignored"], "tbhbdev") == 0
-    assert capsys.readouterr() == (USAGE, "")
-
-
-def test_unknown_command_fails_with_usage(capsys: pytest.CaptureFixture[str]) -> None:
-    assert alpha.main(["nope", "x"], "tbhbdev") == 2
-    assert capsys.readouterr() == (
-        "",
-        f"tbhbdev: unknown command 'nope'\n{USAGE}",
-    )
+    assert cli.main(["issue", "import", str(source), "--check"]) == 0
+    assert capsys.readouterr().out == "Checked 1 issue blocks.\n"
+    assert cli.main(["issue", *close_args]) == 8
+    run.assert_called_once_with(["issue", *close_args], prog="tbhbdev issue")
 
 
 def test_dispatch(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -151,25 +95,25 @@ def test_dispatch(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(squash_merge, "main", fake("merge", 6))
     monkeypatch.setattr(install, "main", fake("install", 7))
     monkeypatch.setattr(close, "main", fake("close", 8))
-    assert alpha.main(["identity", "check", "m"], "p") == 3
-    assert alpha.main(["guard-gh-pr", "x"], "p") == 4
-    assert alpha.main(["pr", "check"], "p") == 5
-    assert alpha.main(["pr", "delete-branch", "3"], "p") == 5
-    assert alpha.main(["merge", "3"], "p") == 6
-    assert alpha.main(["install", "--dry-run"], "p") == 7
-    assert alpha.main(["pr", "close", "3", "--reason", "r"], "p") == 8
-    assert alpha.main(["pr", "close", "3", "--reason=r"], "p") == 8
-    assert alpha.main(["issue", "close", "3"], "p") == 8
+    assert cli.main(["identity", "check", "m"]) == 3
+    assert cli.main(["guard-gh-pr", "x"]) == 4
+    assert cli.main(["pr", "check"]) == 5
+    assert cli.main(["pr", "delete-branch", "3"]) == 5
+    assert cli.main(["merge", "3"]) == 6
+    assert cli.main(["install", "--dry-run"]) == 7
+    assert cli.main(["pr", "close", "3", "--reason", "r"]) == 8
+    assert cli.main(["pr", "close", "3", "--reason=r"]) == 8
+    assert cli.main(["issue", "close", "3"]) == 8
     assert calls == [
         ("identity", (["check", "m"], os.environ)),
         ("guard", None),
-        ("pr", (["check"], "p pr")),
-        ("pr", (["delete-branch", "3"], "p pr")),
-        ("merge", (["3"], "p merge")),
-        ("install", (["--dry-run"], "p install")),
-        ("close", (["pr", "close", "3", "--reason", "r"], "p pr")),
-        ("close", (["pr", "close", "3", "--reason=r"], "p pr")),
-        ("close", (["issue", "close", "3"], "p issue")),
+        ("pr", (["check"], "tbhbdev pr")),
+        ("pr", (["delete-branch", "3"], "tbhbdev pr")),
+        ("merge", (["3"], "tbhbdev merge")),
+        ("install", (["--dry-run"], "tbhbdev install")),
+        ("close", (["pr", "close", "3", "--reason", "r"], "tbhbdev pr")),
+        ("close", (["pr", "close", "3", "--reason=r"], "tbhbdev pr")),
+        ("close", (["issue", "close", "3"], "tbhbdev issue")),
     ]
 
 
@@ -203,11 +147,11 @@ def test_command_wiring(
     style: str,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    assert f"\n  {name} " in USAGE
+    assert name in cli.TOOLS
     run = Mock(return_value=7)
     monkeypatch.setattr(module, "main", run)
-    assert alpha.main([name, *args], "p") == 7
-    prog = f"p {name}"
+    assert cli.main([name, *args]) == 7
+    prog = f"tbhbdev {name}"
     if style == "hook":
         run.assert_called_once_with()
     elif style == "keyword":
@@ -220,7 +164,7 @@ def test_guard_runs_from_the_top(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps({})))
-    assert cli.main(["alpha", "guard-gh-pr"]) == 0
+    assert cli.main(["guard-gh-pr"]) == 0
     assert capsys.readouterr() == ("", "")
 
 
@@ -233,7 +177,7 @@ def test_harness_hooks_run_from_the_top_without_config(
 ) -> None:
     assert config_file is not None
     monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps({})))
-    assert cli.main(["alpha", command]) == 0
+    assert cli.main([command]) == 0
     assert capsys.readouterr() == ("", "")
 
 

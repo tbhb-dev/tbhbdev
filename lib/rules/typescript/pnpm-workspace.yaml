@@ -1,5 +1,5 @@
 overrides:
-  minimatch@<11.0.1: 11.0.9
+  minimatch@<11.0.1: 11.0.10
   qs@<6.16.1: 6.17.1
 
 allowBuilds: {}
@@ -7,3 +7,6 @@ allowBuilds: {}
 # Lock refreshes skip versions younger than 5 days (7200 minutes), the
 # same cooldown Renovate applies to version bumps.
 minimumReleaseAge: 7200
+minimumReleaseAgeExclude:
+  # Renovate security update: minimatch@11.0.10
+  - minimatch@11.0.10

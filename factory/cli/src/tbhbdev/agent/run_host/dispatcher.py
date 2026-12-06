@@ -8,7 +8,7 @@ import tempfile
 from contextlib import suppress
 from pathlib import Path
 
-from tbhbdev import userconfig
+from tbhbdev import telemetry, userconfig
 from tbhbdev.agent import build_info, ownership, process_group, runfiles
 from tbhbdev.agent.model import Invalid
 from tbhbdev.agent.ownership import RunExistsError
@@ -31,6 +31,7 @@ def main(
     parser.add_argument("--preflight", action="store_true")
     parser.add_argument("--owned", action="store_true")
     parser.add_argument("--steer", action="store_true")
+    parser.add_argument("--traceparent")
     args = parser.parse_args(arguments)
     if args.name is None:
         print(f"{prog}: run name is required", file=sys.stderr)
@@ -85,7 +86,9 @@ def _execute(args: argparse.Namespace, build: str | None) -> int:
         if build is not None:
             run.files.write("build", build)
         run.files.write("log", build_info.line() + "\n")
-        return execution.execute(run, text, preflight_only=args.preflight)
+        return telemetry.command(
+            lambda: execution.execute(run, text, preflight_only=args.preflight)
+        )
     finally:
         # The run's result takes precedence over temporary cleanup.
         with suppress(Exception):

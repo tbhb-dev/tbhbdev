@@ -1,6 +1,7 @@
 // {{ ansible_managed }}
 // Ships the journal and the audit log to {{ host_telemetry_otlp_endpoint }}.
 
+{% if (ansible_facts | default({})).get('system') != 'Darwin' %}
 // Keep the journal entries of the units that matter here, named by service.
 loki.relabel "journal" {
   forward_to = []
@@ -72,13 +73,14 @@ loki.source.file "audit" {
   }]
   forward_to = [otelcol.receiver.loki.default.receiver]
 }
+{% endif %}
 
 // Every line of each agent run log goes out as its own service. The run name
 // comes from the file name and travels as structured metadata, so it adds no
 // label and no stream.
 loki.source.file "run_logs" {
   targets = [{
-    __path__     = "/home/agent/.local/state/tbhbdev/agent-runs/*.log",
+    __path__     = "{{ '/Users/agent' if (ansible_facts | default({})).get('system') == 'Darwin' else '/home/agent' }}/.local/state/tbhbdev/agent-runs/*.log",
     host         = constants.hostname,
     service_name = "tbhbdev-run-log",
   }]
@@ -108,7 +110,7 @@ loki.process "run_logs" {
 // waits for a missing file.
 loki.source.file "bypass_merge" {
   targets = [{
-    __path__     = "/home/agent/.local/state/tbhbdev/tbhb-alpha/bypass-merges.jsonl",
+    __path__     = "{{ '/Users/agent' if (ansible_facts | default({})).get('system') == 'Darwin' else '/home/agent' }}/.local/state/tbhbdev/tbhb-alpha/bypass-merges.jsonl",
     host         = constants.hostname,
     job          = "bypass-merge",
     service_name = "bypass-merge",

@@ -151,7 +151,7 @@ def test_a_missing_baseline_file_exits_without_a_traceback(world: World) -> None
     env = {**os.environ, "PYTHONPATH": pythonpath(SRC)}
     env.pop("MUTANT_UNDER_TEST", None)
     done = subprocess.run(
-        [sys.executable, "-m", "tbhbdev", "alpha", "pr", "check"],
+        [sys.executable, "-m", "tbhbdev", "pr", "check"],
         capture_output=True,
         text=True,
         check=False,

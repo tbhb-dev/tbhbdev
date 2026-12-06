@@ -69,3 +69,9 @@ def test_brief_tells_the_reviewer_to_check_and_retry_the_draft(
     assert "Before your final message, run `tbhbdev review check 42`." in brief
     assert "fix the draft and run the check again, up to 3 tries" in brief
     assert "After 3 failed tries, stop and print the failing check output" in brief
+
+
+def test_regular_review_brief_routes_debt_to_the_review_report() -> None:
+    brief = review_brief("example", 42, HEAD, "main", 1, None, None)
+
+    assert "debt goes in the review report only, never `issue create`." in brief

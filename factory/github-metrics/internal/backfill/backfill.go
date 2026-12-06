@@ -18,10 +18,8 @@ import (
 // ErrMaxRequests means the request cap isn't positive.
 var ErrMaxRequests = errors.New("max requests must be positive")
 
-// Options sets the page request cap for one run. ResumeURL, when set, is the
-// ResumeURL of an earlier truncated Result and replaces page one as the start.
+// Options sets the page request cap for one run.
 type Options struct {
-	ResumeURL   string
 	MaxRequests int
 }
 
@@ -65,10 +63,7 @@ func List(ctx context.Context, client *ghclient.Client, repo string, opts Option
 		return result, ErrMaxRequests
 	}
 
-	next := opts.ResumeURL
-	if next == "" {
-		next = "/repos/" + repo + "/pulls?state=all&sort=created&direction=asc&per_page=100"
-	}
+	next := "/repos/" + repo + "/pulls?state=all&sort=created&direction=asc&per_page=100"
 
 	for range opts.MaxRequests {
 		response, err := client.Get(ctx, budget.Backfill, next)

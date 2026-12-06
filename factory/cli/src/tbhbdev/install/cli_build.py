@@ -23,7 +23,7 @@ from urllib.parse import parse_qsl, quote, urlencode, urlsplit, urlunsplit
 SHA = r"[0-9a-f]{40}"
 PROOF = """
 from importlib import import_module
-from tbhbdev.alpha.command import COMMAND_MODULES
+from tbhbdev.command import COMMAND_MODULES
 
 for module, function in COMMAND_MODULES.values():
     getattr(import_module(module), function)
@@ -88,7 +88,7 @@ def stamp(entry):
 
 def prune(builds, entry, previous):
     admitted = subprocess.run(
-        [entry, "alpha", "agent", "admitted"],
+        [entry, "agent", "admitted"],
         stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL,
         text=True,

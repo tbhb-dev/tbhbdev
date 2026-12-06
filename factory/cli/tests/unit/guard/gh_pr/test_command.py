@@ -14,7 +14,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from tbhbdev.alpha import command
+from tbhbdev import command
 from tbhbdev.guard.gh_pr import command as hook
 from tbhbdev.guard.gh_pr import decision as guard
 
@@ -307,7 +307,7 @@ def test_cli_dispatches_guard_gh_pr(
 ) -> None:
     payload = json.dumps(with_command(CLAUDE_PAYLOAD, "gh pr merge 1"))
     monkeypatch.setattr(sys, "stdin", io.StringIO(payload))
-    assert command.main(["guard-gh-pr"], "tbhbdev") == 0
+    assert command.COMMANDS["guard-gh-pr"]([], "tbhbdev") == 0
     assert "hookSpecificOutput" in json.loads(capsys.readouterr().out)
 
 

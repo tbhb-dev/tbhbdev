@@ -33,12 +33,6 @@ export XDG_CACHE_HOME="$tmp/home/.cache" XDG_CONFIG_HOME="$tmp/home/.config" XDG
 export APPDATA="$tmp/home/AppData/Roaming" LOCALAPPDATA="$tmp/home/AppData/Local"
 export TMPDIR="$tmp" TMP="$tmp" TEMP="$tmp"
 
-# No network either. d2 fetches remote images (`icon: https://...`) to
-# inline them; every HTTP(S) request goes through a proxy on port 0, which
-# nothing can listen on, so it fails at once and d2 names the URL.
-export HTTP_PROXY=http://127.0.0.1:0 HTTPS_PROXY=http://127.0.0.1:0
-unset NO_PROXY no_proxy
-
 # The tool's output is shown only when it fails.
 run() {
   local status=0
@@ -78,43 +72,45 @@ shift
 case $mode in
 svg)
   d2=$1 src=$2 svg_out=$3
-  status=0
   # From the source's directory: on Windows d2 resolves an import against
   # the working directory, not the importing file's directory.
-  (cd "$(dirname "$src")" && "$root/$d2" "$(basename "$src")" "$tmp/raw.svg") >"$tmp/log" 2>&1 || status=$?
-  if ((status != 0)); then
-    if grep -q 'failed to bundle remote images' "$tmp/log"; then
-      echo "render.sh: error: $src uses a remote image, which d2 would fetch at build time." \
-        "Save it beside the source, list it in data, and refer to it by its relative path:" >&2
-    else
-      echo "render.sh: d2 failed with exit status $status:" >&2
-    fi
-    cat "$tmp/log" >&2
-    exit "$status"
+  # d2 still embeds local images with bundling off. Refuse any remote
+  # references left in the rendered SVG, including images from imports.
+  (
+    cd "$(dirname "$src")"
+    run "$root/$d2" --bundle=false "$(basename "$src")" "$tmp/raw.svg"
+  )
+  [[ -f $tmp/raw.svg ]] || error "d2 did not produce a single SVG for $src"
+  svg=$(<"$tmp/raw.svg")
+  remote_image='<image[[:space:]]+href="https?://'
+  if [[ $svg =~ $remote_image ]]; then
+    error "$src uses a remote image, which d2 would fetch at build time. Save it beside the source, list it in data, and refer to it by its relative path."
   fi
   # Command substitution drops every trailing newline; printf adds one.
-  printf '%s\n' "$(<"$tmp/raw.svg")" >"$svg_out"
+  printf '%s\n' "$svg" >"$svg_out"
   ;;
 png)
   resvg=$1 oxipng=$2 sans_dir=$3 mono_dir=$4 src=$5 svg=$6 png_out=$7
+  # D2's minified CSS can omit quotes and the last semicolon in a rule.
+  font_family='font-family:[[:space:]]*"?d2-[0-9]+-font-'
+  declaration_end='"?[[:space:]]*([;}])'
   sed -E \
-    -e 's/font-family: "d2-[0-9]+-font-regular";/font-family: "Source Sans Pro";/' \
-    -e 's/font-family: "d2-[0-9]+-font-bold";/font-family: "Source Sans Pro"; font-weight: bold;/' \
-    -e 's/font-family: "d2-[0-9]+-font-semibold";/font-family: "Source Sans Pro"; font-weight: 600;/' \
-    -e 's/font-family: "d2-[0-9]+-font-italic";/font-family: "Source Sans Pro"; font-style: italic;/' \
-    -e 's/font-family: "d2-[0-9]+-font-mono";/font-family: "Source Code Pro";/' \
-    -e 's/font-family: "d2-[0-9]+-font-mono-bold";/font-family: "Source Code Pro"; font-weight: bold;/' \
-    -e 's/font-family: "d2-[0-9]+-font-mono-semibold";/font-family: "Source Code Pro"; font-weight: 600;/' \
-    -e 's/font-family: "d2-[0-9]+-font-mono-italic";/font-family: "Source Code Pro"; font-style: italic;/' \
+    -e "s/${font_family}regular${declaration_end}/font-family: \"Source Sans Pro\"\1/g" \
+    -e "s/${font_family}bold${declaration_end}/font-family: \"Source Sans Pro\"; font-weight: bold\1/g" \
+    -e "s/${font_family}semibold${declaration_end}/font-family: \"Source Sans Pro\"; font-weight: 600\1/g" \
+    -e "s/${font_family}italic${declaration_end}/font-family: \"Source Sans Pro\"; font-style: italic\1/g" \
+    -e "s/${font_family}mono${declaration_end}/font-family: \"Source Code Pro\"\1/g" \
+    -e "s/${font_family}mono-bold${declaration_end}/font-family: \"Source Code Pro\"; font-weight: bold\1/g" \
+    -e "s/${font_family}mono-semibold${declaration_end}/font-family: \"Source Code Pro\"; font-weight: 600\1/g" \
+    -e "s/${font_family}mono-italic${declaration_end}/font-family: \"Source Code Pro\"; font-style: italic\1/g" \
     "$svg" >"$tmp/png.svg"
   # resvg draws a family it has no font for in another font, or not at
-  # all, without a word: refuse instead. d2 0.9.0 emits only the families
-  # above; a newer d2 may add one.
+  # all, without a word: refuse instead.
   found=0
-  grep -oE 'font-family: "d2-[0-9]+-font-[^"]*"' "$tmp/png.svg" >"$tmp/unmapped" || found=$?
+  grep -oE "${font_family}[^\";{}[:space:]]*" "$tmp/png.svg" >"$tmp/unmapped" || found=$?
   case $found in
   0)
-    families=$(sed -E 's/^font-family: "(.*)"$/\1/' "$tmp/unmapped" | sort -u | tr '\n' ' ')
+    families=$(sed -E 's/^font-family:[[:space:]]*"?//' "$tmp/unmapped" | sort -u | tr '\n' ' ')
     echo "render.sh: error: cannot draw $src as PNG: no installed font for these font families in its SVG: ${families% }" >&2
     exit 1
     ;;

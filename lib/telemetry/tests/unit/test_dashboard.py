@@ -15,6 +15,15 @@ _PRIVATE = re.compile(r"Plans/|Reports/|Issues/|Decisions/|\.(?:local|lan|ts\.ne
 _LOOP_RUNS = "ops/o11y/config/grafana/dashboards/agents/loop-runs.json"
 _PENDING = "Shows no data until "
 _BAZEL = "Bazel "
+_TOOL_AND_TURN_PANELS = frozenset(
+    {
+        "Tool calls",
+        "Claude turn tokens",
+        "Claude turn model time",
+        "Refusals by rule",
+        "Codex turns and tool spans",
+    }
+)
 _RUNS_PRIVATE = re.compile(
     r"\.(?:dev|net|com|lan|local|internal)\b|https?://|(?:Plans|Reports|Issues|Decisions)/"
 )
@@ -196,7 +205,7 @@ class RunInsideDashboardTest(unittest.TestCase):
         self.panels = self.dashboard["panels"]
 
     def queries(self, panel):
-        return "\n".join(t["expr"] for t in panel["targets"])
+        return "\n".join(t.get("expr") or t["query"] for t in panel["targets"])
 
     def panel(self, title):
         return next(p for p in self.panels if p["title"] == title)
@@ -216,10 +225,13 @@ class RunInsideDashboardTest(unittest.TestCase):
         self.assertEqual(len(ids), len(set(ids)))
         for panel in self.panels:
             self.assertTrue(panel["description"])
+            if (
+                panel["title"].startswith(_BAZEL)
+                or panel["title"] in _TOOL_AND_TURN_PANELS
+            ):
+                continue
             for target in panel["targets"]:
                 self.assertEqual(target["datasource"]["uid"], "loki")
-            if panel["title"].startswith(_BAZEL):
-                continue
             self.assertIn('service_name="tbhbdev-run-host"', self.queries(panel))
             self.assertIn('tbhb_record="end"', self.queries(panel))
         self.assertIsNone(_RUNS_PRIVATE.search(self.text))
@@ -288,6 +300,48 @@ class RunInsideDashboardTest(unittest.TestCase):
         query = self.queries(share)
         self.assertIn("unwrap action_cache_hits", query)
         self.assertIn("unwrap action_cache_misses", query)
+
+    def test_tool_and_refusal_panels_follow_the_picker(self):
+        tools = self.panel("Tool calls")
+        self.assertEqual(tools["type"], "table")
+        self.assertEqual(tools["datasource"]["uid"], "loki")
+        tools_query = self.queries(tools)
+        self.assertIn('tbhb_run_id="$run"', tools_query)
+        self.assertIn('command_hash!=""', tools_query)
+        columns = json.dumps(tools["transformations"])
+        for field in ("head", "exit_code", "output_bytes", "command_length", "cut"):
+            self.assertIn(field, columns)
+
+        refusals = self.panel("Refusals by rule")
+        self.assertEqual(refusals["datasource"]["uid"], "loki")
+        refusals_query = self.queries(refusals)
+        self.assertIn('tbhb_run_id="$run"', refusals_query)
+        self.assertIn('event="refusal"', refusals_query)
+        self.assertIn("sum by (rule)", refusals_query)
+
+    def test_turn_panels_cover_claude_and_codex(self):
+        tokens = self.panel("Claude turn tokens")
+        self.assertEqual(tokens["datasource"]["uid"], "loki")
+        tokens_query = self.queries(tokens)
+        self.assertIn('service_name="claude-code"', tokens_query)
+        self.assertIn('tbhb_run_id="$run"', tokens_query)
+        self.assertIn('event_name="api_request"', tokens_query)
+        for field in ("input_tokens", "output_tokens", "cache_read_tokens"):
+            self.assertIn(f"unwrap {field}", tokens_query)
+
+        model_time = self.panel("Claude turn model time")
+        self.assertEqual(model_time["datasource"]["uid"], "loki")
+        time_query = self.queries(model_time)
+        self.assertIn('service_name="claude-code"', time_query)
+        self.assertIn('tbhb_run_id="$run"', time_query)
+        self.assertIn("unwrap duration_ms", time_query)
+
+        codex = self.panel("Codex turns and tool spans")
+        self.assertEqual(codex["datasource"]["uid"], "tempo")
+        codex_query = self.queries(codex)
+        self.assertIn('resource.tbhb.run.id = "$run"', codex_query)
+        self.assertIn("codex", codex_query)
+        self.assertIn("turn|tool", codex_query)
 
 
 if __name__ == "__main__":

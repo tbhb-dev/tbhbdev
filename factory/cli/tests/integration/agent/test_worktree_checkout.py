@@ -681,10 +681,10 @@ def run_tools(
         binary / "fake-agent-cli",
         "import sys\n"
         "from tbhbdev.guard.pre_push_guard import main\n"
-        "if sys.argv[1:3] == ['alpha', 'identity']:\n"
+        "if sys.argv[1:2] == ['identity']:\n"
         "    sys.exit(0)\n"
-        "assert sys.argv[1:3] == ['alpha', 'pre-push-guard']\n"
-        "sys.exit(main(sys.argv[3:], 'pre-push-guard'))\n",
+        "assert sys.argv[1:2] == ['pre-push-guard']\n"
+        "sys.exit(main(sys.argv[2:], 'pre-push-guard'))\n",
     )
     (binary / "tbhbdev").symlink_to("fake-agent-cli")
     monkeypatch.setenv("PATH", f"{binary}{os.pathsep}{os.environ['PATH']}")

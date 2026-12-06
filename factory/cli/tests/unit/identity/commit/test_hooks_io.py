@@ -240,6 +240,39 @@ def test_cmd_check(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert capsys.readouterr().err == ""
 
 
+@pytest.mark.parametrize(
+    ("suffix", "merge", "error"),
+    [
+        ("", False, ""),
+        (".", False, "subject is 73 characters; the limit is 72\n"),
+        (".", True, ""),
+    ],
+)
+def test_run_commit_subject(
+    repo: Path, capsys: pytest.CaptureFixture[str], suffix: str, merge: bool, error: str
+) -> None:
+    checker_path = "lib/rules/lint/private/commit_messages/check_subject.py"
+    workspace = Path(__file__).absolute().parents[6]
+    source = workspace / os.environ.get("COMMIT_SUBJECT_CHECKER", checker_path)
+    checker = repo / checker_path
+    checker.parent.mkdir(parents=True)
+    checker.write_bytes(source.read_bytes())
+    if merge:
+        run_git(repo, "commit", "--allow-empty", "-m", "test: seed merge parent")
+        (repo / ".git" / "MERGE_HEAD").write_text(
+            run_git(repo, "rev-parse", "HEAD"), encoding="utf-8"
+        )
+    message = msg_file(
+        repo,
+        "fix(cli): reject subjects that are too long when a run makes "
+        f"its commits{suffix}\n\nGenerated-by: LLM {GOOD}\n",
+    )
+
+    env = {commit_policy.RUN_HOOK_ENV: "1"}
+    assert commit_hooks.cmd_check(str(message), env) == int(bool(error))
+    assert capsys.readouterr().err == error
+
+
 @pytest.mark.parametrize("email", ["human@example.invalid", "otheragent@tonyburns.net"])
 def test_check_human_without_session_is_unchanged(
     repo: Path,
@@ -513,7 +546,7 @@ def with_msg_linter(wired: Path) -> Path:
     )
     config.write_text(yaml.safe_dump(loaded_config), encoding="utf-8")
     subprocess.run(
-        ["tbhbdev", "alpha", "install"],
+        ["tbhbdev", "install"],
         check=True,
         capture_output=True,
         env=hook_env(),

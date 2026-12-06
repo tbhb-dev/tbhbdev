@@ -128,7 +128,6 @@ def start(
     cli = _cli_path(name)
     command = shlex.join(
         (
-            "alpha",
             "agent",
             "run",
             name,
@@ -163,7 +162,7 @@ def check_slot(name: str, host: Host, profile: Profile, sha256: str) -> str:
         + PREFIX
         + ROOT
         + verify(cli, sha256)
-        + f'exec "{cli}/bin/tbhbdev" alpha agent check-slot {arguments}\n'
+        + f'exec "{cli}/bin/tbhbdev" agent check-slot {arguments}\n'
     )
 
 

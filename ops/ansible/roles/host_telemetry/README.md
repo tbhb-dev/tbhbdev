@@ -16,7 +16,7 @@ generated:
 
 ## Scope
 
-The role targets Ubuntu agent hosts (`meta/main.yml`). macOS is outside the role.
+The role targets Ubuntu agent hosts (`meta/main.yml`).
 
 ## Endpoint
 

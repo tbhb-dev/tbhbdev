@@ -241,6 +241,7 @@ cli_py_library(
         ":host_tools",
         ":model",
         ":runfiles",
+        ":worktree_git",
     ],
 )
 
@@ -248,7 +249,7 @@ cli_py_library(
     name = "rescue",
     srcs = ["rescue.py"],
     imports = ["../.."],
-    pyi_deps = ["//factory/cli/src/tbhbdev/agent/run_host:state"],
+    pyi_deps = [":runfiles"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":credentials",
@@ -256,7 +257,6 @@ cli_py_library(
         ":model",
         ":push",
         "//factory/cli/src/tbhbdev/agent/decisions:repo",
-        "//factory/cli/src/tbhbdev/agent/run_host:draft_pr",
         "//factory/cli/src/tbhbdev/gh_app:runtime",
         "//factory/cli/src/tbhbdev/guard:pre_push_guard",
         "//factory/cli/src/tbhbdev/guard:secret_scan",

@@ -12,6 +12,7 @@ package content
 	"deliverable-location": "Where the report will exist. Give one path or link."
 	verification:           "Keep the bullet 'V1: The report exists at the stated deliverable location' without a trailing period. Link the report on the issue before closing."
 	"out-of-scope":         #OutOfScopeHint
+	blocked_by:             #BlockedByHint
 	relates_to:             #RelatedIssueHint
 	related:                #RelatedHint
 }
@@ -33,6 +34,7 @@ package content
 		assignees: [...string]
 		// An Epic, an Initiative, or none. The schema checks the reference format only.
 		parent?: #IssueRef
+		blocked_by?: [...#BlockerRef]
 		relates_to?: [...#IssueRef]
 	})
 

@@ -119,20 +119,6 @@ func TestMCPGatewayLiveSubscriptions(t *testing.T) {
 	checkEqual(t, len(notifications), 0)
 }
 
-// waitDeliveries expects the named deliveries, in order, before the context ends.
-func waitDeliveries(ctx context.Context, t *testing.T, delivered <-chan channelEvent, wants ...string) {
-	t.Helper()
-
-	for _, want := range wants {
-		select {
-		case event := <-delivered:
-			checkEqual(t, event.delivery, want)
-		case <-ctx.Done():
-			t.Fatalf("timed out waiting for event %s", want)
-		}
-	}
-}
-
 func TestMCPGatewayLiveCursorReconnect(t *testing.T) {
 	t.Parallel()
 
@@ -220,7 +206,15 @@ func TestMCPGatewayLiveCursorReconnect(t *testing.T) {
 	waitLiveSignal(ctx, t, reconnected, "second connection ready")
 	publishSessionEvent(t, hook, pushEvent, "after-reconnect")
 
-	waitDeliveries(ctx, t, delivered, "while-disconnected", "after-reconnect")
+	for _, want := range []string{"while-disconnected", "after-reconnect"} {
+		select {
+		case event := <-delivered:
+			checkEqual(t, event.delivery, want)
+		case <-ctx.Done():
+			t.Fatalf("timed out waiting for event %s", want)
+		}
+	}
+
 	cancel()
 	checkError(t, <-done)
 	checkEqual(t, connections.Load(), int32(2))

@@ -63,6 +63,10 @@ def test_rerun_retries_failed_jobs_of_the_current_head(
             {"id": 123, "conclusion": "success"},
             {"id": 122, "conclusion": "cancelled"},
         ],
+        [
+            {"id": 123, "conclusion": ""},
+            {"id": 122, "conclusion": "cancelled"},
+        ],
     ],
 )
 def test_rerun_reports_no_failed_run(
@@ -108,6 +112,45 @@ def test_rerun_retries_failed_run_when_newest_passed(
     assert [call["argv"] for call in world.calls("gh")][2:] == [
         ["run", "rerun", "124", "--failed"],
         ["run", "rerun", "122", "--failed"],
+    ]
+
+
+@pytest.mark.parametrize(
+    ("runs", "rerun_ids"),
+    [
+        ([{"id": 123, "conclusion": "cancelled"}], ["123"]),
+        (
+            [
+                {"id": 124, "conclusion": "cancelled"},
+                {"id": 123, "conclusion": "failure"},
+            ],
+            ["124", "123"],
+        ),
+        (
+            [
+                {"id": 124, "conclusion": "failure"},
+                {"id": 123, "conclusion": "cancelled"},
+            ],
+            ["124"],
+        ),
+    ],
+)
+def test_rerun_retries_a_cancelled_latest_run(
+    world: World, runs: list[dict[str, object]], rerun_ids: list[str]
+) -> None:
+    world.fake(
+        "gh",
+        cases={
+            "pr view": gh_object({"headRefOid": "a" * 40}),
+            "api repos/{owner}/{repo}/actions/runs?": gh_list(
+                [{"workflow_runs": runs[:1]}, {"workflow_runs": runs[1:]}]
+            ),
+            "run rerun": {"rc": 0, "stdout": "", "stderr": ""},
+        },
+    )
+    assert run_main("rerun", "45") == 0
+    assert [call["argv"] for call in world.calls("gh")][2:] == [
+        ["run", "rerun", run_id, "--failed"] for run_id in rerun_ids
     ]
 
 
@@ -409,9 +452,7 @@ def test_run_rerun_failed_reruns_only_the_failed_jobs_of_the_run(
     world: World, capsys: pytest.CaptureFixture[str], rc: int
 ) -> None:
     world.fake("gh", rc=rc, stdout="gh out\n", stderr="gh err\n")
-    assert (
-        pr_rerun.main(["rerun", "45538325364", "--failed"], "tbhbdev alpha run") == rc
-    )
+    assert pr_rerun.main(["rerun", "45538325364", "--failed"], "tbhbdev run") == rc
     started = "started a rerun of the failed jobs of run 45538325364\n"
     assert capsys.readouterr() == (
         "gh out\n" + (started if rc == 0 else ""),
@@ -425,5 +466,5 @@ def test_run_rerun_failed_reruns_only_the_failed_jobs_of_the_run(
 @pytest.mark.parametrize("argv", [["rerun", "7"], ["rerun", "abc", "--failed"], []])
 def test_run_rerun_requires_a_run_id_and_failed(argv: list[str]) -> None:
     with pytest.raises(SystemExit) as info:
-        pr_rerun.main(argv, "tbhbdev alpha run")
+        pr_rerun.main(argv, "tbhbdev run")
     assert info.value.code == 2

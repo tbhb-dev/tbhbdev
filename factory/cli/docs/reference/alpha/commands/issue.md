@@ -17,6 +17,7 @@ type: Reference
 # Issue commands
 
 `tbhbdev issue create --repo OWNER/REPO --type TYPE --title TEXT --body-file FILE` creates a GitHub issue from a recognized agent session.
+Creating issues in `tbhb-dev/tbhbdev` is refused because the local vault is its issue tracker.
 Repeat `--label L` to add labels.
 Use `--parent N` for a parent in the same repository or `--parent OWNER/REPO#N` for a parent in another repository.
 `--reason TEXT` adds a note to the local audit caller entry.

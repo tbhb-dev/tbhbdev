@@ -23,6 +23,7 @@ if TYPE_CHECKING:
 
 COMMIT = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 DEFAULT_READ_REF = "main"
+CLAUDE_MODEL = "claude-"
 
 
 def ref_for(profile: Profile, ref: str | None) -> str:
@@ -95,7 +96,17 @@ def resolve_ref(ref: str, text: str) -> str:
     return commits.pop()
 
 
+def harness_for(args: argparse.Namespace) -> Harness:
+    """The harness named by --harness, else Claude for a claude-* model, else Codex."""
+    if args.harness is not None:
+        return Harness(args.harness)
+    return Harness.CLAUDE if args.model.startswith(CLAUDE_MODEL) else Harness.CODEX
+
+
 def check_model(harness: Harness, model: str, *, allow_non_gemini: bool) -> None:
+    if harness is Harness.CODEX and model.startswith(CLAUDE_MODEL):
+        message = f"model {model!r} is a Claude model: use --harness claude"
+        raise Invalid(message)
     if (
         harness is Harness.AGY
         and not model.startswith("gemini-")
@@ -118,7 +129,7 @@ def agy_timeout(settings: Settings, harness: Harness, profile: Profile) -> int |
 
 
 def check_steer(args: argparse.Namespace) -> None:
-    if args.steer and (args.harness, args.profile, args.schema) != (
+    if args.steer and (harness_for(args), args.profile, args.schema) != (
         Harness.CODEX,
         Profile.BUILD,
         None,
@@ -170,7 +181,7 @@ def with_attributes(run: RunRequest, items: list[str]) -> RunRequest:
 def launch_request(
     settings: Settings, args: argparse.Namespace, host: Host
 ) -> RunRequest:
-    harness = Harness(args.harness)
+    harness = harness_for(args)
     profile = Profile(args.profile)
     expect_commit = args.expect_commit
     check_model(harness, args.model, allow_non_gemini=args.allow_non_gemini)

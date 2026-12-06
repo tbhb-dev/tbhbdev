@@ -256,7 +256,7 @@ def test_runs_as_tbhbdev_alpha_merge(tmp_path: Path) -> None:
     env = {**os.environ, "PYTHONPATH": pythonpath(SRC)}
     env.pop("MUTANT_UNDER_TEST", None)
     done = subprocess.run(
-        [sys.executable, "-m", "tbhbdev", "alpha", "merge", "3", "--dry-run"],
+        [sys.executable, "-m", "tbhbdev", "merge", "3", "--dry-run"],
         capture_output=True,
         text=True,
         check=False,
