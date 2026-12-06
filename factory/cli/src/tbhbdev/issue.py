@@ -87,12 +87,10 @@ def _build_new_parser(prog: str) -> _Parser:
     show.add_argument("id", type=_non_blank)
     for reader in (listing, show):
         _add_read_flags(reader)
-    issue_read.add_flags(listing, filter_type=_non_blank)
+    issue_read.add_list_flags(listing, _non_blank)
 
-    view_parser = sub.add_parser("view", help="View a GitHub issue.")
-    view_parser.add_argument("ref", type=_non_blank)
-    view_parser.add_argument("--json", action="store_true")
-    issue_read.add_flags(view_parser)
+    view = sub.add_parser("view", help="View a GitHub issue.")
+    issue_read.add_view_flags(view, _non_blank)
 
     update = sub.add_parser("update", help="Update an existing issue.")
     update.add_argument("--title", type=_non_blank, default=None)
@@ -217,20 +215,10 @@ def _run_new(argv: list[str], prog: str) -> int:
         write = _run_comment if args.verb == "comment" else _run_write
         run = _run_read if args.verb in READ_VERBS else write
         output = run(args, store_path)
-    except (_UsageError, argparse.ArgumentTypeError) as exc:
+    except (_UsageError, argparse.ArgumentTypeError, content.Refused) as exc:
         print(f"{prog}: {exc}", file=sys.stderr)
-        return EXIT_USAGE
-    except (content.Refused, issue_read.RefusalError) as exc:
-        print(f"{prog}: {exc}", file=sys.stderr)
-        return EXIT_REFUSED
-    except (
-        OSError,
-        RuntimeError,
-        TypeError,
-        ValueError,
-        SubprocessError,
-        issue_read.UnavailableError,
-    ) as exc:
+        return EXIT_REFUSED if isinstance(exc, content.Refused) else EXIT_USAGE
+    except (OSError, RuntimeError, TypeError, ValueError, SubprocessError) as exc:
         request = getattr(args, "request_id", None)
         suffix = f" (request ID {request})" if request else ""
         print(f"{prog}: {exc}{suffix}", file=sys.stderr)

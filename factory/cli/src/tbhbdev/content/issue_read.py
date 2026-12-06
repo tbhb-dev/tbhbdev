@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, cast
 from uuid import UUID
 
 from tbhbdev.content.issue_client import GhClient, IssueRef, SubprocessError
-from tbhbdev.content_model import split_issue_record
+from tbhbdev.content_model import Refused, split_issue_record
 lazy from tbhbdev.pull_request import close
 
 if TYPE_CHECKING:
@@ -62,22 +62,25 @@ _PR_REF = re.compile(
 )
 
 
-class RefusalError(Exception):
-    """Operation refused by policy or state."""
-
-
-class UnavailableError(Exception):
-    """Required input or source is unavailable."""
-
-
-def add_flags(
-    parser: argparse.ArgumentParser, *, filter_type: Callable[[str], str] | None = None
-) -> None:
+def _add_flags(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--repo", action="append", metavar="OWNER/REPO")
     parser.add_argument("--include", action="append", choices=SECTIONS)
-    if filter_type is not None:
-        for name in _FILTERS:
-            parser.add_argument(f"--{name}", type=filter_type)
+
+
+def add_list_flags(
+    parser: argparse.ArgumentParser, non_blank: Callable[[str], str]
+) -> None:
+    _add_flags(parser)
+    for name in _FILTERS:
+        parser.add_argument(f"--{name}", type=non_blank)
+
+
+def add_view_flags(
+    parser: argparse.ArgumentParser, non_blank: Callable[[str], str]
+) -> None:
+    parser.add_argument("ref", type=non_blank)
+    parser.add_argument("--json", action="store_true")
+    _add_flags(parser)
 
 
 def qualified_ref(source: str) -> IssueRef | None:
@@ -123,13 +126,11 @@ class _GitHubReader:
         while True:
             response = self.fetch(query, variables | {"cursor": cursor})
             page = _at(response, "data", root, "page")
-            match _at(page, "nodes"), _at(page, "pageInfo"):
-                case list(batch), dict(info):
-                    pass
-                case _:
-                    reason = "missing page" if cursor else "restricted or unavailable"
-                    self.problems.append(f"{context}: {reason}")
-                    return nodes
+            batch, info = _at(page, "nodes"), _at(page, "pageInfo")
+            if not isinstance(batch, list) or not isinstance(info, dict):
+                reason = "missing page" if cursor else "restricted or unavailable"
+                self.problems.append(f"{context}: {reason}")
+                return nodes
             visible = [
                 node for node in cast("list[object]", batch) if isinstance(node, dict)
             ]
@@ -344,7 +345,7 @@ def _repositories(repos: list[str], ref: IssueRef | str | None) -> list[str]:
         )
         if done.returncode or not done.stdout.strip():
             msg = "cannot resolve the current GitHub repository; supply --repo"
-            raise UnavailableError(msg)
+            raise RuntimeError(msg)
         repos = [done.stdout.strip()]
     return [close.issue_repository(repo) for repo in repos]
 
@@ -356,7 +357,7 @@ def _view_result(
         return next(iter(rows), None)
     addresses = ", ".join(str(row["address"]) for row in rows)
     msg = f"ambiguous alias {ref}: {addresses}" if rows else f"issue {ref} not found"
-    raise RefusalError(msg)
+    raise Refused(msg)
 
 
 def _print_rows(rows: list[Json], sections: Sequence[str], problems: list[str]) -> None:
