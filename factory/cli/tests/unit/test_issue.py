@@ -1,5 +1,7 @@
+import io
 import json
 import uuid
+from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
 import pytest
@@ -485,6 +487,125 @@ def test_relations_audit_unreadable_snapshot_returns_2(
     captured = capsys.readouterr()
     assert captured.out == ""
     assert "cannot read issue snapshot" in captured.err
+
+
+def finding(code: str, path: str) -> SimpleNamespace:
+    return SimpleNamespace(code=code, path=path, message=f"{code} message")
+
+
+def fake_lint(
+    monkeypatch: pytest.MonkeyPatch,
+    refusals: tuple[object, ...] = (),
+    warnings: tuple[object, ...] = (),
+) -> list[tuple[str, str, object, object]]:
+    calls: list[tuple[str, str, object, object]] = []
+
+    def lint(
+        body: str, kind: str, schemas: object, *, metadata: object = None
+    ) -> SimpleNamespace:
+        calls.append((body, kind, schemas, metadata))
+        return SimpleNamespace(refusals=refusals, warnings=warnings)
+
+    monkeypatch.setattr("tbhbdev.content_vet.lint", lint)
+    return calls
+
+
+def test_lint_reports_findings_by_severity(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    draft = tmp_path / "draft.md"
+    draft.write_text("# Title\n", encoding="utf-8")
+    calls = fake_lint(
+        monkeypatch,
+        (finding("cue", "blocks.outcome.metrics"),),
+        (finding("task-title", "blocks.title.visible"),),
+    )
+    assert cli.main(["issue", "lint", str(draft), "--type", "task"]) == 1
+    assert capsys.readouterr().out.splitlines() == [
+        "schema: version 1",
+        "error cue [outcome] cue message",
+        "warning task-title [title] task-title message",
+        "1 errors, 1 warnings.",
+    ]
+    assert calls[0][:2] == ("# Title\n", "task")
+
+
+def test_lint_passes_with_warnings_only(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake_lint(monkeypatch, (), (finding("joined-checks", "blocks.verification"),))
+    monkeypatch.setattr("sys.stdin", io.StringIO("# Title\n"))
+    assert cli.main(["issue", "lint", "-", "--type", "feature"]) == 0
+    assert "warning joined-checks [verification]" in capsys.readouterr().out
+
+
+def test_lint_records_the_selected_schemas(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    calls = fake_lint(monkeypatch)
+    monkeypatch.setattr("sys.stdin", io.StringIO("# Title\n"))
+    argv = ["issue", "lint", "-", "--type", "chore", "--schemas", str(tmp_path)]
+    assert cli.main(argv) == 0
+    assert capsys.readouterr().out.startswith(f"schema: {tmp_path}\n")
+    assert calls[0][2] == tmp_path
+
+
+def test_lint_reads_a_reference_without_the_vault(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class Client:
+        def rest(self, method: str, path: str) -> dict[str, object]:
+            assert (method, path) == ("GET", "/repos/o/r/issues/7")
+            return {
+                "title": "Readers can retry",
+                "body": "Body",
+                "type": {"name": "Feature"},
+            }
+
+    calls = fake_lint(monkeypatch)
+    monkeypatch.setattr("tbhbdev.issue.GhClient", Client)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.chdir(tmp_path)
+    assert cli.main(["issue", "lint", "o/r#7"]) == 0
+    assert calls[0][:2] == ("# Readers can retry\n\nBody", "feature")
+
+
+def test_lint_needs_a_type_and_a_readable_source(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    calls = fake_lint(monkeypatch)
+    draft = tmp_path / "draft.md"
+    draft.write_text("# Title\n", encoding="utf-8")
+    assert cli.main(["issue", "lint", str(draft)]) == 2
+    assert cli.main(["issue", "lint", str(tmp_path / "absent.md")]) == 2
+    assert calls == []
+    assert capsys.readouterr().err.splitlines() == [
+        "tbhbdev issue: give --type for this source",
+        (
+            "tbhbdev issue: cannot read the issue text: [Errno 2] "
+            f"No such file or directory: '{tmp_path / 'absent.md'}'"
+        ),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [
+        ("---\n[1]\n---\n# T\n", "Frontmatter must be a mapping."),
+        ("---\ntype: Task\n", "unterminated frontmatter"),
+    ],
+)
+def test_lint_refuses_unreadable_frontmatter(
+    text: str,
+    message: str,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    calls = fake_lint(monkeypatch)
+    monkeypatch.setattr("sys.stdin", io.StringIO(text))
+    assert cli.main(["issue", "lint", "-", "--type", "task"]) == 1
+    assert calls == []
+    assert f"error draft [draft] {message}" in capsys.readouterr().out
 
 
 def _write_issue_store(path: Path, *, allow_offline: bool = True) -> dict[str, object]:

@@ -5,6 +5,8 @@ load("@tbhb_rules//repo:defs.bzl", "repo_files")
 load("//factory/cli:python.bzl", "cli_py_library")
 load("//factory/cli/tests:pytest.bzl", "cli_py_test")
 
+# gazelle:resolve py unit.content.test_issues //factory/cli/tests/unit/content:test_issues_support
+
 package(default_testonly = True)
 
 repo_files(
@@ -573,8 +575,10 @@ cli_py_test(
     tags = ["io"],
     deps = [
         ":test_close",
+        "//factory/cli/src/tbhbdev/content:issue_journal",
         "//factory/cli/src/tbhbdev/pull_request:close",
         "//factory/cli/tests:conftest",
+        "//factory/cli/tests/unit/content:test_issues_support",
         "@cli_pip//pytest",
     ],
 )
