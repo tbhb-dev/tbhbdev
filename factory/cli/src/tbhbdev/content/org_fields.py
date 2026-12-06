@@ -1,16 +1,16 @@
 """Read and set GitHub organization issue fields."""
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Protocol, cast
 
 from tbhbdev.content.issue_client import Client, GhClient
+from tbhbdev.content.issue_client import audit as _audit
+from tbhbdev.content.issue_client import visibility as _visibility
+from tbhbdev.content.issue_relationships import _issue_type
 from tbhbdev.content.issues import (
     IssueRef,
-    _audit,
     _check_text,
     _client,
-    _issue_type,
-    _visibility,
 )
 from tbhbdev.content_model import Json, Refused
 
@@ -211,3 +211,62 @@ def set_org_fields(
         {"issue": issue["node_id"], "fields": [sent for _, sent in chosen]},
     )
     _audit(ref, "set_org_fields", "pass", caller=caller)
+
+
+class _OrgFieldValue(Protocol):
+    @property
+    def value(self) -> str | float | None: ...
+
+    @property
+    def readable(self) -> bool: ...
+
+
+class OrgFieldAdapter(Protocol):
+    """The organization field operations required by workflow writes."""
+
+    def read_org_fields(
+        self, ref: IssueRef, *, client: Client
+    ) -> Mapping[str, _OrgFieldValue]: ...
+
+    def set_org_fields(
+        self, ref: IssueRef, values: Mapping[str, str | float], *, client: Client
+    ) -> None: ...
+
+
+def _field_value(fields: Mapping[str, _OrgFieldValue], name: str) -> str | float | None:
+    field = fields.get(name)
+    if field is None:
+        return None
+    if not field.readable:
+        message = f"cannot read {name} for the issue"
+        raise Refused(message)
+    return field.value
+
+
+def set_work_field(
+    ref: IssueRef,
+    field: str,
+    value: str,
+    adapter: OrgFieldAdapter,
+    *,
+    client: Client | None = None,
+) -> None:
+    """Write a workflow field through the adapter with readiness checks."""
+    api = client if client is not None else GhClient()
+    updates: dict[str, str | float] = {field: value}
+    if field == "Work status" and value in {"Todo", "In progress", "In review"}:
+        current = adapter.read_org_fields(ref, client=api)
+        if _field_value(current, "Readiness") != "Ready":
+            message = f"Readiness must be Ready to move to {value}"
+            raise Refused(message)
+        if (
+            _issue_type(api.rest("GET", ref.path)) == "Defect"
+            and _field_value(current, "Verification") != "Verified"
+        ):
+            message = f"Verification must be Verified to move a Defect to {value}"
+            raise Refused(message)
+    elif field == "Readiness" and value != "Ready":
+        current = adapter.read_org_fields(ref, client=api)
+        if _field_value(current, "Work status") == "Todo":
+            updates["Work status"] = "Backlog"
+    adapter.set_org_fields(ref, updates, client=api)
