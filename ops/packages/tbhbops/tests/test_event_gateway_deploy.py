@@ -25,6 +25,21 @@ CONTAINER_TASKS = LOADER.load_from_file(
 START = CONTAINER_TASKS[-2]
 GATEWAY_ID = "sha256:" + "a" * 64
 TUNNEL_ID = "sha256:" + "b" * 64
+GATEWAY_HASH = "c" * 64
+TUNNEL_HASH = "d" * 64
+STALE_HASH = "e" * 64
+
+
+def hash_variables(gateway: str, tunnel: str) -> dict[str, object]:
+    return {
+        "event_gateway_deploy_service_hashes": {
+            "gateway": GATEWAY_HASH,
+            "tunnel": TUNNEL_HASH,
+        },
+        "event_gateway_deploy_running_hash": {
+            "results": [{"stdout": gateway}, {"stdout": tunnel}]
+        },
+    }
 
 
 def test_playbook_targets_the_companion_group() -> None:
@@ -53,6 +68,7 @@ def test_secret_preflight_reads_only_file_metadata() -> None:
     check = MAIN_TASKS[2]
     assert check["loop"] == [
         "github_webhook_secret",
+        "grafana_webhook_secret",
         "event_gateway_session_tokens",
         "tunnel_token",
     ]
@@ -108,6 +124,7 @@ def test_start_uses_local_image_id_only_when_running_images_differ(
             "event_gateway_deploy_running": {
                 "results": [{"stdout": gateway}, {"stdout": tunnel}]
             },
+            **hash_variables(GATEWAY_HASH, TUNNEL_HASH),
         },
     )
     assert templar.evaluate_expression(START["when"]) is start
@@ -121,6 +138,88 @@ def test_start_uses_local_image_id_only_when_running_images_differ(
         "EVENT_GATEWAY_SESSION_BIND": "{{ event_gateway_deploy_session_bind }}",
         "DEPLOY_DOCKER_SUDO": "1",
     }
+
+
+@pytest.mark.parametrize(
+    ("gateway", "tunnel", "start"),
+    [
+        (GATEWAY_HASH, TUNNEL_HASH, False),
+        (STALE_HASH, TUNNEL_HASH, True),
+        (GATEWAY_HASH, STALE_HASH, True),
+        ("", TUNNEL_HASH, True),
+        (GATEWAY_HASH, "", True),
+    ],
+)
+def test_start_requires_running_config_hashes_to_match_compose(
+    gateway: str, tunnel: str, start: bool
+) -> None:
+    templar = Templar(
+        loader=LOADER,
+        variables={
+            **START["vars"],
+            "event_gateway_deploy_gateway_image": {"stdout": GATEWAY_ID},
+            "event_gateway_deploy_tunnel_image": {"stdout": TUNNEL_ID},
+            "event_gateway_deploy_running": {
+                "results": [
+                    {"stdout": f"{GATEWAY_ID} true"},
+                    {"stdout": f"{TUNNEL_ID} true"},
+                ]
+            },
+            **hash_variables(gateway, tunnel),
+        },
+    )
+    assert templar.evaluate_expression(START["when"]) is start
+
+
+def test_expected_hashes_come_from_compose_with_up_inputs() -> None:
+    task = next(
+        t for t in CONTAINER_TASKS if "desired Compose config hashes" in t["name"]
+    )
+    assert task["become"] is True
+    assert task["changed_when"] is False
+    templar = Templar(
+        loader=LOADER,
+        variables={
+            "event_gateway_deploy_dir": "/deploy",
+            "event_gateway_deploy_session_bind": "192.0.2.1",
+            "event_gateway_deploy_gateway_image": {"stdout": GATEWAY_ID},
+        },
+    )
+    assert templar.template(task["ansible.builtin.command"]["argv"]) == [
+        "env",
+        f"EVENT_GATEWAY_IMAGE={GATEWAY_ID}",
+        "EVENT_GATEWAY_SESSION_BIND=192.0.2.1",
+        "EVENT_GATEWAY_OTLP_ENDPOINT=",
+        "docker",
+        "compose",
+        "-f",
+        "/deploy/compose.yaml",
+        "config",
+        "--hash=*",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("hashes", "valid"),
+    [
+        ({"gateway": GATEWAY_HASH, "tunnel": TUNNEL_HASH}, True),
+        ({"gateway": GATEWAY_HASH}, False),
+        ({"tunnel": TUNNEL_HASH}, False),
+        ({"gateway": "", "tunnel": TUNNEL_HASH}, False),
+        ({"gateway": GATEWAY_HASH, "tunnel": "not-a-hash"}, False),
+    ],
+)
+def test_missing_expected_hash_fails(hashes: dict[str, str], valid: bool) -> None:
+    task = next(
+        t
+        for t in CONTAINER_TASKS
+        if "ansible.builtin.assert" in t and "hash" in t["name"]
+    )
+    templar = Templar(
+        loader=LOADER, variables={"event_gateway_deploy_service_hashes": hashes}
+    )
+    conditions = task["ansible.builtin.assert"]["that"]
+    assert all(templar.evaluate_expression(c) for c in conditions) is valid
 
 
 @pytest.mark.parametrize(

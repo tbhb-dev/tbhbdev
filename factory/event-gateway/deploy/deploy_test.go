@@ -23,6 +23,7 @@ const (
 	pull          = "--pull"
 	never         = "never"
 	hook          = "github_webhook_secret"
+	grafanaHook   = "grafana_webhook_secret"
 	sessionTokens = "event_gateway_session_tokens"
 	token         = "tunnel_token"
 	bindAddr      = "100.64.0.1"
@@ -69,6 +70,7 @@ func fixture(t *testing.T) string {
 
 	write("up.sh", string(script), 0o600)
 	write("secrets/"+hook, "", 0o400)
+	write("secrets/"+grafanaHook, "", 0o400)
 	write("secrets/"+sessionTokens, "", 0o400)
 	write("secrets/"+token, "", 0o400)
 	write(
@@ -210,7 +212,7 @@ func TestUpRefusesOtherReferences(t *testing.T) {
 func TestUpRequiresSecrets(t *testing.T) {
 	t.Parallel()
 
-	for _, name := range []string{hook, sessionTokens, token} {
+	for _, name := range []string{hook, grafanaHook, sessionTokens, token} {
 		path := func(dir string) string { return filepath.Join(dir, "secrets", name) }
 
 		for kind, mutate := range map[string]func(string){
@@ -423,13 +425,16 @@ func TestComposeSettings(t *testing.T) {
 			"\n    command:\n      - serve\n      - -listen\n      - \":8080\"\n      - -session-listen\n" +
 				"      - \":8081\"\n      - -read-token-file\n      - /run/secrets/event_gateway_session_tokens\n" +
 				"      - -github-secret-file\n      - /run/secrets/github_webhook_secret\n" +
+				"      - -grafana-secret-file\n      - /run/secrets/grafana_webhook_secret\n" +
 				"      - -store-dir\n      - /data/nats\n      - -otlp-endpoint=${EVENT_GATEWAY_OTLP_ENDPOINT:-}\n",
 			"\n    logging:\n      driver: journald\n      options:\n        tag: event-gateway\n",
 			"\n    ports:\n      # yamllint disable-line rule:line-length\n      - \"" +
 				"${EVENT_GATEWAY_SESSION_BIND:?set the host address for the session port, for example a tailnet address}" +
 				":8081:8081\"\n    volumes:\n      - data:/data\n",
 			"\n    secrets:\n      - source: github_webhook_secret\n        uid: \"65532\"\n" +
-				"        gid: \"65532\"\n        mode: 0400\n      - source: event_gateway_session_tokens\n" +
+				"        gid: \"65532\"\n        mode: 0400\n      - source: grafana_webhook_secret\n" +
+				"        uid: \"65532\"\n        gid: \"65532\"\n        mode: 0400\n" +
+				"      - source: event_gateway_session_tokens\n" +
 				"        uid: \"65532\"\n        gid: \"65532\"\n        mode: 0400\n",
 			"\n      test: [\"CMD\", \"/event-gateway\", \"healthcheck\"]\n      interval: 30s\n" +
 				"      timeout: 5s\n      retries: 3\n      start_period: 5s\n",
@@ -456,6 +461,7 @@ func TestComposeSettings(t *testing.T) {
 	for _, want := range []string{
 		"\nname: event-gateway\n", "\nvolumes:\n  data: {}\n",
 		"\n  github_webhook_secret:\n    file: ./secrets/github_webhook_secret\n",
+		"\n  grafana_webhook_secret:\n    file: ./secrets/grafana_webhook_secret\n",
 		"\n  event_gateway_session_tokens:\n    file: ./secrets/event_gateway_session_tokens\n",
 		"\n  tunnel_token:\n    file: ./secrets/tunnel_token\n",
 	} {
@@ -466,13 +472,14 @@ func TestComposeSettings(t *testing.T) {
 
 	if strings.Count(whole, "event_gateway_session_tokens:") != 1 ||
 		strings.Count(whole, "ports:") != 1 ||
-		strings.Contains(tunnel, sessionTokens) || strings.Contains(tunnel, "ports:") {
-		t.Error("session tokens or ports leaked outside gateway")
+		strings.Contains(tunnel, sessionTokens) || strings.Contains(tunnel, grafanaHook) ||
+		strings.Contains(tunnel, "ports:") {
+		t.Error("session tokens, grafana secret, or ports leaked outside gateway")
 	}
 
 	for _, banned := range []string{
 		":8080:", "8080:8080", "EVENT_GATEWAY_SESSION_BIND:-", "EVENT_GATEWAY_SESSION_BIND-",
-		"network_mode", "TUNNEL_TOKEN", "-grafana-secret-file", "-grafana-secret",
+		"network_mode", "TUNNEL_TOKEN",
 		"-read-listen", "labels:", "json-file",
 	} {
 		if strings.Contains(whole, banned) {

@@ -11,9 +11,9 @@
 # refused. The second form is the image id, for a host that loaded the image.
 #
 # It also refuses to start unless secrets/github_webhook_secret,
-# secrets/event_gateway_session_tokens and secrets/tunnel_token are regular
-# files, not symlinks, with mode 0400 and owner uid 65532, because Compose
-# leaves file secrets as the host has them, and unless
+# secrets/grafana_webhook_secret, secrets/event_gateway_session_tokens and
+# secrets/tunnel_token are regular files, not symlinks, with mode 0400 and owner
+# uid 65532, because Compose leaves file secrets as the host has them, and unless
 # EVENT_GATEWAY_SESSION_BIND is a literal IPv4 address in dotted-quad form
 # other than 0.0.0.0 (IPv4 only; a hostname, an IPv6 address, a port or a CIDR
 # suffix is refused).
@@ -106,7 +106,7 @@ if [ -n "$otlp" ]; then
   fi
 fi
 
-for name in github_webhook_secret event_gateway_session_tokens tunnel_token; do
+for name in github_webhook_secret grafana_webhook_secret event_gateway_session_tokens tunnel_token; do
   file=$deploy_dir/secrets/$name
   # find prints the path only when the file matches; a missing file prints nothing.
   if [ -L "$file" ] || [ ! -f "$file" ] ||
