@@ -64,6 +64,7 @@ cli_py_test(
         ":pr_test_support",
         "//factory/cli/src/tbhbdev/identity:attribution",
         "//factory/cli/src/tbhbdev/identity:records",
+        "//factory/cli/src/tbhbdev/identity:sessions",
         "//factory/cli/src/tbhbdev/identity:trailers",
         "//factory/cli/src/tbhbdev/pull_request:attribution",
         "//factory/cli/src/tbhbdev/pull_request:draft",
