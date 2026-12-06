@@ -19,11 +19,12 @@ cd "${BUILD_WORKSPACE_DIRECTORY:?run this target with bazel run}"
 base=$1
 if ((local_ref == 0)); then
   base="refs/remotes/origin/$1"
+  status=0
   git -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=20 \
-    fetch origin "refs/heads/$1:$base" >&2 || {
-    status=$?
+    fetch origin "refs/heads/$1:$base" >&2 || status=$?
+  if ((status != 0)); then
     printf 'pr_merge_base: could not fetch branch %s from origin (exit status %s)\n' "$1" "$status" >&2
     exit "$status"
-  }
+  fi
 fi
 exec git merge-base -- "$base" "$2"
