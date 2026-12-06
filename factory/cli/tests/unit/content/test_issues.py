@@ -269,6 +269,8 @@ def test_close_refused(
         ("public", "private", "Initiative", "Epic"),
         ("private", "private", "Epic", "Feature"),
         ("private", "private", "Epic", "Research"),
+        ("public", "public", "Feature", "Task"),
+        ("public", "public", "Incident", "Task"),
         ("private", "public", "Feature", "Task"),
         ("private", "public", "Feature", "Defect"),
         ("private", "public", "Feature", "Chore"),
@@ -331,6 +333,14 @@ def test_link_sub_issue_reuses_same_repo_visibility(tmp_path: Path) -> None:
     ]
     + [
         (
+            {"type": {"name": parent_type}},
+            {"type": {"name": "Task"}},
+            f"a Task cannot have a parent of type {parent_type}",
+        )
+        for parent_type in ("Initiative", "Epic", "Task")
+    ]
+    + [
+        (
             {"type": {"name": "Feature"}},
             child,
             "a public child of a private parent must have a recognized issue type",
@@ -348,7 +358,7 @@ def test_link_sub_issue_reuses_same_repo_visibility(tmp_path: Path) -> None:
             "only a private Feature can have a public leaf child",
         )
         for parent in (
-            {"type": {"name": "Epic"}},
+            {"type": {"name": "Chore"}},
             {"title": "Parent"},
             {"type": "Feature"},
             {"type": {"id": 456}},

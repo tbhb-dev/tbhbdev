@@ -28,6 +28,7 @@ SET_FIELD = issue_journal.SET_FIELD
 
 _PLANNING_ISSUE_TYPES = frozenset({"Initiative", "Epic", "Feature"})
 _LEAF_ISSUE_TYPES = frozenset({"Task", "Defect", "Chore", "Spike", "Research"})
+_TASK_BARRED_PARENTS = frozenset({"Initiative", "Epic", "Task"})
 _VAULT_ONLY_REPO = "tbhb-dev/tbhbdev"
 _PRIVATE_PATH = re.compile(
     r"(?<![\w.-])(?:(?:Decisions|Reports|Designs|Plans|Issues)[\\/]"
@@ -307,6 +308,9 @@ def _check_sub_issue(
     if child_type == "Research" and parent_type != "Epic":
         message = "Research can only have an Epic parent"
         raise Refused(message)
+    if child_type == "Task" and parent_type in _TASK_BARRED_PARENTS:
+        message = f"a Task cannot have a parent of type {parent_type}"
+        raise Refused(message)
     if parent_vis != "PRIVATE" or child_vis == "PRIVATE":
         return
     if child_type in _PLANNING_ISSUE_TYPES:
@@ -331,7 +335,8 @@ def link_sub_issue(
 ) -> Json | None:
     """Check issue types and repository visibility before adding a sub-issue.
 
-    Research requires an Epic parent. The visibility check allows links with
+    Research requires an Epic parent. A Task cannot have an Initiative, Epic,
+    or Task parent. The visibility check allows links with
     a public parent or a private child. A private parent can have a public
     child only when the parent is a Feature and the child is a Task, Defect,
     Chore, or Spike. These checks apply in dry runs. The link cannot check
