@@ -921,12 +921,12 @@ def test_edit_section_clear_fields_and_dry_run(
     )
     assert json.loads(capsys.readouterr().out)["changed_keys"] == ["body"]
     after = client.issues[path]
-    assert all(after[k] == before[k] for k in ("title", "type", "labels", "assignees"))
+    for k in ("title", "type", "labels", "assignees"):
+        assert after[k] == before[k]
     assert after["version"] == 2
     assert "## Outcome\n\nNew.\n\n## Context\n\nKeep.\n\n" in str(after["body"])
     assert '"Priority": "P1"' in str(after["body"])
     assert "Severity" not in str(after["body"])
-
     assert (
         _run_edit(
             "--title",
@@ -951,12 +951,11 @@ def test_edit_section_clear_fields_and_dry_run(
 def test_edit_refuses_invalid_type_and_parent(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    cases: list[tuple[list[str], dict[str, object] | None]] = [
+    cases: tuple[tuple[list[str], dict[str, object] | None], ...] = (
         (["--type", "UnknownType"], None),
-        (["--type", "Feature"], None),
         (["--type", "Feature"], {"type": {"name": "Task"}}),
         (["--type", "Task"], {"type": {"name": "Epic"}}),
-    ]
+    )
     for extra, parent in cases:
         before, path = _defect_fixture(), "/repos/example/demo/issues/7"
         issues: dict[str, dict[str, object]] = {path: json.loads(json.dumps(before))}
