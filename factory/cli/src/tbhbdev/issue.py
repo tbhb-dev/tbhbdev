@@ -1,4 +1,4 @@
-"""Issue staging, identity audit, read, and write commands."""
+"""Issue staging, audit, read, and write commands."""
 
 import argparse
 import json
@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, NoReturn, cast, override
 from uuid import UUID
 
 from tbhbdev import content_vet, issue_import
+from tbhbdev.content import issue_relations
 from tbhbdev.content.issue_client import GhClient
 from tbhbdev.content.issues import IssueRef
 from tbhbdev.pull_request.frontmatter import FrontmatterError, parse_frontmatter
@@ -367,7 +368,13 @@ def _run_staged(argv: list[str], prog: str) -> int:
         type=Path,
         help="Inventory with entries (name, id, aliases) and an optional id_map.",
     )
+    relations = commands.add_parser(
+        "relations-audit", help="Audit issue relations on a snapshot."
+    )
+    relations.add_argument("file", type=Path)
     args = parser.parse_args(argv)
+    if args.command == "relations-audit":
+        return issue_relations.audit(args.file, prog)
     if args.command == "lint":
         return _lint(args, prog)
     if args.command == "ids":
@@ -383,8 +390,12 @@ def _run_staged(argv: list[str], prog: str) -> int:
         except (OSError, TypeError, ValueError) as exc:
             print(f"{prog}: cannot read ID inventory: {exc}", file=sys.stderr)
             return 2
+    return _run_import(args.file, prog)
+
+
+def _run_import(file: Path, prog: str) -> int:
     try:
-        blocks, findings = issue_import.read(args.file.read_text(encoding="utf-8"))
+        blocks, findings = issue_import.read(file.read_text(encoding="utf-8"))
     except (OSError, UnicodeError) as exc:
         print(f"{prog}: cannot read issue blocks: {exc}", file=sys.stderr)
         return 2
@@ -453,9 +464,9 @@ def _lint(args: argparse.Namespace, prog: str) -> int:
 
 
 def main(argv: list[str], prog: str) -> int:
-    """Check staged blocks or IDs, lint a draft, or run an issue read or write."""
+    """Dispatch issue commands to their implementations."""
     verb = argv[:1]
-    if verb in (["import"], ["ids"], ["lint"]):
+    if verb in (["import"], ["ids"], ["lint"], ["relations-audit"]):
         return _run_staged(argv, prog)
     if verb and verb[0] in NEW_VERBS:
         return _run_new(argv, prog)

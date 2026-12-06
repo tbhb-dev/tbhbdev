@@ -35,6 +35,14 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "issue_relations",
+    srcs = ["issue_relations.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = ["//factory/cli/src/tbhbdev:issue_import"],
+)
+
+cli_py_library(
     name = "issues",
     srcs = ["issues.py"],
     imports = ["../.."],
