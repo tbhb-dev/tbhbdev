@@ -157,13 +157,31 @@ server {
 
 ## Credentials
 
-The Temporal vault has three items.
+The Temporal vault has three items for deployment configuration.
 
 - The password for the `temporal` role.
 - The object store key.
 - The backup passphrase.
 
-Git stores the references listed in the deployment-specifics document. The shared instance manages its Postgres superuser and exporter credentials. Postgres uses Salted Challenge Response Authentication Mechanism (SCRAM) authentication for every login role. Certificates come from the internal CA. Each private key stays on the host that uses it.
+Git stores the references listed in the deployment-specifics document. The shared instance manages its Postgres superuser and exporter credentials. Postgres uses Salted Challenge Response Authentication Mechanism (SCRAM) authentication for every login role.
+
+## First-apply certificates
+
+Before issuing leaves, confirm access to the CA and write access to the Temporal vault. The deployment settings supply the frontend DNS name and the two client identities. Run the command with `step`, OpenSSL, and `tbhbdev` on your path. Pass the trusted root and the provisioner that serves the CA leaf template.
+
+```bash
+python3 ops/apps/temporal/issue-certificates.py \
+  --ca-url "$CA_URL" --root "$CA_ROOT" \
+  --provisioner "$CA_PROVISIONER" \
+  --provisioner-password-file "$CA_PROVISIONER_PASSWORD_FILE" \
+  --frontend "$TEMPORAL_FRONTEND_DNS" \
+  --ui-identity "$TEMPORAL_UI_IDENTITY" \
+  --proof-identity "$TEMPORAL_PROOF_IDENTITY"
+```
+
+Before writing the `certificate` and `private-key` fields, the command checks the chain and key match for all three leaves. For the server leaf, the names are `temporal` and the frontend DNS name, and the usages are server and client. Each client leaf has a distinct identity. The UI proxy uses its separate HTTPS certificate.
+
+Run one issuance at a time. If a vault write fails, check which items the command created before rerunning. To roll back, revoke the issued leaves at the CA and delete their vault items through `tbhbdev secret`. Keep private keys out of logs and notes.
 
 ## Certificate renewal
 
