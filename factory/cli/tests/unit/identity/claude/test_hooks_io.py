@@ -407,14 +407,14 @@ def test_claude_main_events_follow_the_hook_cwd(
     (repo / "x.txt").write_text("x\n", encoding="utf-8")
     main = claude_data(repo, effort="high")
     claude_hooks.handle_claude(main, CLAUDE_HOOK_ENV)
-    assert sessions.load_record(SESSION_HASH, repo)["harness"] == "claude-code"
     response = {"bashEditDiff": "diff --git a/x.txt b/x.txt\n+++ b/x.txt\n"}
     post = {**main, "hook_event_name": "PostToolUse", "tool_response": response}
     claude_hooks.handle_claude(post, CLAUDE_HOOK_ENV)
     write = stdin_fixture(
         "claude-posttooluse-write.json", cwd=str(repo), transcript_path=""
     )
-    claude_hooks.handle_claude(write, CLAUDE_HOOK_ENV)
+    claude_hooks.handle_claude(write, {})
+    assert sessions.load_record(SESSION_HASH, repo)["harness"] == "claude-code:2.1.316"
     paths = sorted(str(r["path"]) for r in receipts_of(repo, SESSION_HASH))
     assert paths == ["hello.txt", "x.txt"]
     assert plain_checkout.is_dir()
