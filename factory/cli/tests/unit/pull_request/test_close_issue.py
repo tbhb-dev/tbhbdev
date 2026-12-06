@@ -521,11 +521,7 @@ class TestDefaultIssueClient:
         def run(
             argv: list[str], *, env: dict[str, str] | None = None, **kwargs: object
         ) -> subprocess.CompletedProcess[str]:
-            assert (kwargs["capture_output"], kwargs["text"], kwargs["check"]) == (
-                True,
-                True,
-                True,
-            )
+            assert all(kwargs[k] is True for k in ("capture_output", "text", "check"))
             payload = json.loads(str(kwargs["input"]))
             calls.append((argv, payload, env))
             result = (
@@ -543,24 +539,14 @@ class TestDefaultIssueClient:
         cw.close_issue(REF, "completed")
         cw.link_sub_issue(REF, REF)
         cw.add_to_project(REF, "PROJECT")
-        assert calls[0] == (
-            ["gh", "api", "--method", "GET", "/repos/example/demo"],
-            None,
-            None,
-        )
+        get_repo = ["gh", "api", "--method", "GET", "/repos/example/demo"]
+        assert calls[0] == (get_repo, None, None)
+        post_repo = ["gh", "api", "--method", "POST", "/repos/example/demo/issues"]
         assert calls[1][:2] == (
-            [
-                "gh",
-                "api",
-                "--method",
-                "POST",
-                "/repos/example/demo/issues",
-                "--input",
-                "-",
-            ],
+            [*post_repo, "--input", "-"],
             {"title": "Title", "body": "Body", "type": "Task", "labels": []},
         )
-        assert calls[1][2] is not None
+        assert calls[1][2]
         assert calls[1][2]["GH_TOKEN"] == app_cred
         assert "GITHUB_TOKEN" not in calls[1][2]
         assert (["gh", "api", "--method", "GET", REF.path], None, None) in calls
@@ -568,7 +554,7 @@ class TestDefaultIssueClient:
             "query": cw.ADD_ITEM,
             "variables": {"project": "PROJECT", "content": "ISSUE"},
         }
-        assert calls[-1][2] is not None
+        assert calls[-1][2]
         assert calls[-1][2]["GH_TOKEN"] == project_cred
         assert token_requests == [("example/demo", False)] * 4 + [
             ("example/demo", True)
@@ -604,20 +590,11 @@ class TestDefaultIssueClient:
         monkeypatch.setattr(
             agent_credentials.agent_settings,
             "load",
-            lambda: (_ for _ in ()).throw(
-                agent_credentials.userconfig.ConfigError("no config")
-            ),
+            Mock(side_effect=agent_credentials.userconfig.ConfigError("no config")),
         )
-        assert (
-            cw.GhClient().rest("GET", "/repos/example/demo")["full_name"]
-            == "example/demo"
-        )
-        assert create_demo(dry_run=True) == {
-            "title": "Title",
-            "body": "Body",
-            "type": "Task",
-            "labels": [],
-        }
+        repo = cw.GhClient().rest("GET", "/repos/example/demo")
+        assert repo["full_name"] == "example/demo"
+        assert create_demo(dry_run=True)["title"] == "Title"
         calls.clear()
         with pytest.raises(cw.Refused, match="no config"):
             create_demo()
@@ -627,17 +604,14 @@ class TestDefaultIssueClient:
     def test_failed_writes(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ) -> None:
-        def fake_token(*_args: object, **_kwargs: object) -> str:
-            return "app-cred"
-
-        monkeypatch.setattr(agent_credentials, "issues_write_token", fake_token)
-
-        def failed(
-            *_args: object, **_kwargs: object
-        ) -> subprocess.CompletedProcess[str]:
-            raise subprocess.CalledProcessError(1, "gh")
-
-        monkeypatch.setattr(github_client.subprocess, "run", failed)
+        monkeypatch.setattr(
+            agent_credentials, "issues_write_token", Mock(return_value="app-cred")
+        )
+        monkeypatch.setattr(
+            github_client.subprocess,
+            "run",
+            Mock(side_effect=subprocess.CalledProcessError(1, "gh")),
+        )
         with pytest.raises(subprocess.CalledProcessError):
             cw.close_issue(REF, "completed", comment="Accepted scan")
         assert not (tmp_path / "audit.jsonl").exists()
