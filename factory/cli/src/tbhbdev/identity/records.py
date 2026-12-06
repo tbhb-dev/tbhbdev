@@ -1,15 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-"""Hash session IDs and read values from identity records."""
+"""Hash identity IDs and prepare references for writers."""
 
 import hashlib
 import json
 import re
 from typing import cast
-lazy from collections.abc import Mapping
+lazy from collections.abc import Iterable, Mapping
+lazy from uuid import UUID
 
 HASH_RE = re.compile(r"sha-256-64:[0-9a-f]{16}")
+RUN_SLUG_NAME_LIMIT = 54  # A 63-character label reserves nine for "-" and the suffix.
 
 
 type Json = dict[str, object]
@@ -18,6 +20,33 @@ type Json = dict[str, object]
 def sha256_64(raw: object) -> str:
     """Hash a raw ID to ``sha-256-64:`` plus the first 16 hex of its SHA-256."""
     return "sha-256-64:" + hashlib.sha256(str(raw).encode()).hexdigest()[:16]
+
+
+def format_run_references(
+    runs: Iterable[tuple[UUID, str] | str], *, include_identity: bool
+) -> tuple[list[dict[str, str] | str], list[str]]:
+    """Return issue run entries and trailers in contribution order.
+
+    A resolved run supplies its UUID and name. An unresolved string stays
+    verbatim in the entries and has no trailer. Destinations that restrict
+    raw identities get only the resolved runs' hashed trailers.
+    """
+    entries: list[dict[str, str] | str] = []
+    trailers: list[str] = []
+    for run in runs:
+        if isinstance(run, str):
+            if include_identity:
+                entries.append(run)
+            continue
+        run_id, name = run
+        trailers.append(f"Run: run={sha256_64(run_id)}")
+        if include_identity:
+            prefix = re.sub(r"[^a-z0-9]+", "-", name.lower()).lstrip("-")
+            prefix = prefix[:RUN_SLUG_NAME_LIMIT].rstrip("-")
+            suffix = run_id.hex[-8:]
+            slug = f"{prefix}-{suffix}" if prefix else suffix
+            entries.append({"id": str(run_id), "name": name, "slug": slug})
+    return entries, trailers
 
 
 def hx(hashed: str) -> str:
