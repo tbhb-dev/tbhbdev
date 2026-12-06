@@ -249,6 +249,14 @@ def close_issue(  # noqa: PLR0913 -- Public plugin interface.
     return _write_text(ref, (api, caller), comment, state_reason, dry_run=dry_run)
 
 
+def _check_completed_close(api: Client, ref: IssueRef) -> None:
+    body = api.rest("GET", ref.path).get("body") or ""
+    draft = normalize(f"# Issue\n\n{body}", object="issue", variant="", metadata={})
+    if refusals := check_close(draft):
+        message = "\n".join(format_refusal(refusal) for refusal in refusals)
+        raise Refused(message)
+
+
 def _write_text(
     ref: IssueRef,
     context: tuple[Client, str],
@@ -257,7 +265,7 @@ def _write_text(
     *,
     dry_run: bool,
 ) -> Json | None:
-    api, caller = context
+    api, _ = context
     writes: dict[str, Json] = {}
     if comment is not None:
         comment = _outgoing_body(comment)
@@ -268,13 +276,7 @@ def _write_text(
     def validate(pending: Sequence[str]) -> None:
         # The initial close check covers both steps in a close receipt.
         if state_reason == "completed" and len(pending) == len(writes):
-            body = api.rest("GET", ref.path).get("body") or ""
-            draft = normalize(
-                f"# Issue\n\n{body}", object="issue", variant="", metadata={}
-            )
-            if refusals := check_close(draft):
-                message = "\n".join(format_refusal(refusal) for refusal in refusals)
-                raise Refused(message)
+            _check_completed_close(api, ref)
         if comment is not None and "add_comment" in pending:
             repo = f"{ref.owner}/{ref.repo}"
             _check_text(
@@ -289,17 +291,27 @@ def _write_text(
     with issue_journal.write_request(
         ref, "write_text", writes, tuple(writes), validate
     ) as state:
-        journal, receipt = state or (None, None)
-        for step in receipt.pending_steps if receipt is not None else writes:
-            if step == "add_comment":
-                api.rest("POST", f"{ref.path}/comments", writes[step])
-                _audit(ref, step, "pass", caller=caller)
-            else:
-                api.rest("PATCH", ref.path, writes[step])
-                _audit(ref, step, caller=caller)
-            if journal is not None and receipt is not None:
-                receipt = journal.advance(receipt, step, ref.issue_id)
+        _apply_text_writes(ref, context, writes, state)
     return None
+
+
+def _apply_text_writes(
+    ref: IssueRef,
+    context: tuple[Client, str],
+    writes: Mapping[str, Json],
+    state: tuple[issue_journal.IssueJournal, issue_journal.IssueReceipt] | None,
+) -> None:
+    api, caller = context
+    journal, receipt = state or (None, None)
+    for step in receipt.pending_steps if receipt is not None else writes:
+        if step == "add_comment":
+            api.rest("POST", f"{ref.path}/comments", writes[step])
+            _audit(ref, step, "pass", caller=caller)
+        else:
+            api.rest("PATCH", ref.path, writes[step])
+            _audit(ref, step, caller=caller)
+        if journal is not None and receipt is not None:
+            receipt = journal.advance(receipt, step, ref.issue_id)
 
 
 def _issue_type(issue: Json) -> str | None:
