@@ -1,29 +1,22 @@
 """Scan and audit GitHub issue and project writes."""
 
-import hashlib
-import os
 import re
 import subprocess  # nosec B404
-import tomllib
-import uuid
-from contextlib import ExitStack, suppress
-from dataclasses import asdict, replace
+from contextlib import suppress
 from html import unescape
-from pathlib import Path
-from typing import TYPE_CHECKING, NoReturn, cast
+from typing import TYPE_CHECKING
 from urllib.parse import unquote
 
 from tbhbdev.content import issue_create, issue_journal, issue_relationships
+from tbhbdev.content.issue_checked_create import (
+    check_pilot,
+    checked_create,
+    is_pilot_repo,
+)
 from tbhbdev.content.issue_client import Client, GhClient, IssueRef
 from tbhbdev.content.issue_client import audit as _audit
 from tbhbdev.content.issue_client import visibility as _visibility
-from tbhbdev.content_model import (
-    Json,
-    Refused,
-    normalize,
-    render_issue_body,
-    split_issue_record,
-)
+from tbhbdev.content_model import Json, Refused, normalize
 from tbhbdev.content_vet import check_close, format_refusal
 from tbhbdev.guard import secret_scan
 from tbhbdev.pull_request.tools import find_tool, root
@@ -57,42 +50,6 @@ ADD_ITEM = issue_journal.ADD_ITEM
 SET_FIELD = issue_journal.SET_FIELD
 
 _VAULT_ONLY_REPO = "tbhb-dev/tbhbdev"
-_OPAQUE_MARKER_LINE = re.compile(r"\n*<!-- tbhbdev-issue:[0-9a-f]+ -->\s*\Z")
-
-
-def _refuse(message: str) -> NoReturn:
-    raise Refused(message)
-
-
-def _pilot_repos() -> list[str] | None:
-    base = os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config"
-    cfg = Path(base) / "tbhbdev" / "config.toml"
-    if not cfg.is_file():
-        return None
-    try:
-        data = tomllib.loads(cfg.read_bytes().decode("utf-8"))
-    except (OSError, UnicodeError, tomllib.TOMLDecodeError) as exc:
-        _refuse(f"{cfg}: cannot read config: {exc}")
-    section = data.get("issues")
-    if not isinstance(section, dict) or (pilot := section.get("pilot")) is None:
-        return None
-    entries = cast("list[object]", pilot) if isinstance(pilot, list) else []
-    if not entries or not all(isinstance(e, str) and e for e in entries):
-        _refuse(f"{cfg}: [issues] pilot must be a non-empty list of strings")
-    return [str(e) for e in entries]
-
-
-def is_pilot_repo(repo: str) -> bool:
-    """Return whether ``repo`` is enabled in ``[issues] pilot``."""
-    return (pilot := _pilot_repos()) is not None and repo in pilot
-
-
-def _check_pilot(repo: str) -> None:
-    if (pilot := _pilot_repos()) is not None:
-        if repo not in pilot:
-            _refuse(f"repository {repo} is outside the configured pilot")
-    elif repo == _VAULT_ONLY_REPO:
-        _refuse(f"{_VAULT_ONLY_REPO} uses the local vault as its issue tracker")
 
 
 _PRIVATE_PATH = re.compile(
@@ -167,71 +124,6 @@ def _check_text(
         raise Refused(message)
 
 
-def _reserve_uuid(journal: issue_journal.IssueJournal, request_id: str) -> str:
-    key = hashlib.sha256(request_id.encode("utf-8")).hexdigest()
-    path = journal.root / f"uuid-{key}.txt"
-    if path.is_file():
-        return path.read_text(encoding="utf-8").strip()
-    reserved = str(uuid.uuid4())
-    path.write_text(reserved + "\n", encoding="utf-8")
-    return reserved
-
-
-def _extract_names(raw: object, key: str) -> set[str]:
-    if not isinstance(raw, list):
-        return set()
-    return {
-        v
-        for e in cast("list[object]", raw)
-        if isinstance(
-            v := e
-            if isinstance(e, str)
-            else (e.get(key) if isinstance(e, dict) else None),
-            str,
-        )
-    }
-
-
-def _verify_created_issue(
-    api: Client,
-    ref: IssueRef,
-    expected: dict[str, object],
-    receipt: issue_journal.IssueReceipt | None,
-) -> dict[str, object]:
-    created = api.rest("GET", ref.path)
-    if not isinstance(created, dict) or not isinstance(cb := created.get("body"), str):
-        _refuse(f"returned issue {ref.issue_id} is missing body")
-    if receipt and f"<!-- tbhbdev-issue:{receipt.opaque_marker} -->" not in cb:
-        _refuse(f"returned issue {ref.issue_id} is missing opaque marker")
-    try:
-        _, record = split_issue_record(_OPAQUE_MARKER_LINE.sub("", cb))
-    except (TypeError, ValueError) as exc:
-        _refuse(f"returned issue {ref.issue_id} has invalid record: {exc}")
-    if not isinstance(record, dict) or record.get("id") != expected["uuid"]:
-        _refuse(f"returned issue {ref.issue_id} missing reserved ID")
-    rt = created.get("type")
-    if (
-        created.get("title") != expected["title"]
-        or (rt.get("name") if isinstance(rt, dict) else rt) != expected["type"]
-    ):
-        _refuse(f"returned issue {ref.issue_id} title or type mismatch")
-    for k, nk in (("labels", "name"), ("assignees", "login")):
-        actual = _extract_names(created.get(k), nk)
-        if missing := [x for x in cast("list[str]", expected[k]) if x not in actual]:
-            _refuse(f"returned issue {ref.issue_id} missing {k}: {missing}")
-    if fields := cast("ProjectFields | None", expected.get("fields")):
-        rf = created.get("fields") or record.get("fields")
-        af = (
-            {str(k): str(v) for k, v in cast("dict[object, object]", rf).items()}
-            if isinstance(rf, dict)
-            else {}
-        )
-        for fk, fv in fields.items():
-            if isinstance(want := fv.get("text"), str) and af.get(fk) != want:
-                _refuse(f"returned issue {ref.issue_id} field {fk!r} mismatch")
-    return created
-
-
 def create_issue(  # noqa: PLR0913 -- Public plugin interface.
     repo: str,
     title: str,
@@ -249,7 +141,7 @@ def create_issue(  # noqa: PLR0913 -- Public plugin interface.
     request_id: str | None = None,
     receipt_out: dict[str, object] | None = None,
 ) -> IssueRef | Json:
-    _check_pilot(repo)
+    check_pilot(repo)
     api = _client(client, repo, projects=project is not None)
     visibility = _visibility(api, repo)
     body = _outgoing_body(body)
@@ -267,8 +159,13 @@ def create_issue(  # noqa: PLR0913 -- Public plugin interface.
         _check_project_fields(api, project, fields)
     elif fields:
         for field in fields.values():
-            if isinstance(value := field.get("text"), str):
-                _check_text(api, value, "issue project field", visibility, repo=repo)
+            _check_text(
+                api,
+                str(field.get("text", "")),
+                "issue project field",
+                visibility,
+                repo=repo,
+            )
     payload: Json = {"title": title, "body": body, "type": issue_type, "labels": labels}
     if assignees:
         payload["assignees"] = assignees
@@ -287,96 +184,12 @@ def create_issue(  # noqa: PLR0913 -- Public plugin interface.
         return issue_create.create_issue(
             (api, repo, payload, caller), (project, fields)
         )
-    return _checked_create(
+    return checked_create(
         (api, repo, payload, caller),
         (fields, project, request_id),
         dry_run=dry_run,
         receipt_out=receipt_out,
     )
-
-
-def _checked_create(
-    req: tuple[Client, str, Json, str],
-    opts: tuple[ProjectFields | None, str | None, str | None],
-    *,
-    dry_run: bool,
-    receipt_out: dict[str, object] | None,
-) -> IssueRef | Json:
-    api, repo, payload, caller = req
-    fields, project, request_id = opts
-    body = cast("str", payload["body"])
-    with ExitStack() as stack:
-        active = issue_journal.current_request.get()
-        if active is None:
-            stack.enter_context(
-                issue_journal.IssueJournal().request(
-                    request_id or f"create-{uuid.uuid4()}"
-                )
-            )
-            active = issue_journal.current_request.get()
-        if active is None:
-            _refuse("no active journal request")
-        reserved_uuid = _reserve_uuid(active.journal, active.request_id)
-        record: Json = {"id": reserved_uuid}
-        if fields:
-            record["fields"] = {
-                k: v
-                for k, val in fields.items()
-                if isinstance(v := val.get("text"), str)
-            }
-        payload["body"] = render_issue_body(body, record)
-        if dry_run:
-            ops = [
-                "create_issue",
-                *(issue_journal.project_steps(fields) if project else []),
-                "verify_issue",
-            ]
-            return {
-                "dry_run": True,
-                "uuid": reserved_uuid,
-                "operations": ops,
-                "issue": payload,
-            }
-        ref = issue_create.create_issue((api, repo, payload, caller), (project, fields))
-        receipt = active.journal.receipt(active.request_id)
-        try:
-            created = _verify_created_issue(
-                api,
-                ref,
-                {
-                    "uuid": reserved_uuid,
-                    "title": payload["title"],
-                    "type": payload["type"],
-                    "labels": payload["labels"],
-                    "assignees": payload.get("assignees", []),
-                    "fields": fields,
-                },
-                receipt,
-            )
-        except Refused:
-            if receipt is not None and receipt_out is not None:
-                receipt_out["receipt"] = asdict(
-                    replace(
-                        receipt,
-                        status="pending",
-                        pending_steps=(*receipt.pending_steps, "verify_issue"),
-                    )
-                )
-            raise
-        if receipt_out is not None:
-            rec_dict = asdict(receipt) if receipt is not None else {}
-            receipt_out["receipt"] = rec_dict
-            receipt_out["item"] = {
-                "number": ref.number,
-                "url": created.get("url", ""),
-                "id": reserved_uuid,
-                "title": payload["title"],
-                "type": payload["type"],
-                "labels": payload["labels"],
-                "assignees": payload.get("assignees", []),
-                "receipt": rec_dict,
-            }
-        return ref
 
 
 def add_comment(

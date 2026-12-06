@@ -35,15 +35,14 @@ from typing import TYPE_CHECKING
 from tbhbdev import issue_import, userconfig
 from tbhbdev.agent import settings as agent_settings
 from tbhbdev.content import issues as content
-from tbhbdev.content import task_parent
 from tbhbdev.identity import trailers as identity_trailers
 from tbhbdev.identity import worker_identity
 from tbhbdev.identity.commit import grammar as identity_commit_grammar
 from tbhbdev.pull_request import attribution as pr_attribution
 from tbhbdev.pull_request import description as pr_description
 from tbhbdev.pull_request import github as pr_github
+from tbhbdev.pull_request import issue_write, opened
 from tbhbdev.pull_request import metadata as pr_metadata
-from tbhbdev.pull_request import opened
 from tbhbdev.pull_request import repository as pr_repository
 from tbhbdev.pull_request import tools as pr_tools
 
@@ -325,82 +324,6 @@ def validate_issue(args: argparse.Namespace, body: str) -> None:
         raise content.Refused(message)
 
 
-def field_assignment(text: str) -> tuple[str, dict[str, object]]:
-    """Parse a ``KEY=VALUE`` field assignment."""
-    key, sep, raw = text.partition("=")
-    if not sep or not key.strip():
-        message = "expected KEY=VALUE"
-        raise argparse.ArgumentTypeError(message)
-    return key.strip(), {"text": raw}
-
-
-def write_issue(args: argparse.Namespace) -> int:
-    caller = "tbhbdev issue create"
-    if args.reason is not None:
-        caller += f": {args.reason}"
-    receipt_out: dict[str, object] = {}
-    try:
-        body = args.body_file.read_text(encoding="utf-8")
-        validate_issue(args, body)
-        if args.type == "Task" and args.parent is not None:
-            repo, number = args.parent
-            owner, name = (repo or args.repo).split("/")
-            task_parent.check_task_parent(content.IssueRef(owner, name, number))
-        fields = dict(args.field)
-        checked = bool(
-            fields
-            or args.assignee
-            or args.json
-            or args.request_id
-            or content.is_pilot_repo(args.repo)
-        )
-        result = content.create_issue(
-            args.repo,
-            args.title,
-            body,
-            issue_type=args.type,
-            labels=args.label,
-            assignees=args.assignee,
-            fields=fields or None,
-            caller=caller,
-            dry_run=args.dry_run,
-            verify=checked,
-            request_id=args.request_id,
-            receipt_out=receipt_out if checked else None,
-        )
-        if not isinstance(result, content.IssueRef):
-            if checked and args.parent is not None and isinstance(result, dict):
-                ops = result.get("operations")
-                if isinstance(ops, list):
-                    ops.append("link_sub_issue")
-            print(json.dumps(result))
-            return 0
-        if not checked or not args.json:
-            print(
-                f"https://github.com/{result.owner}/{result.repo}/issues/{result.number}"
-            )
-            print(result.number, flush=True)
-        if args.parent is not None:
-            repo, number = args.parent
-            owner, name = (repo or args.repo).split("/")
-            content.link_sub_issue(
-                content.IssueRef(owner, name, number), result, caller=caller
-            )
-        if checked and args.json:
-            print(json.dumps(receipt_out.get("item", {"number": result.number})))
-    except (OSError, UnicodeError, content.Refused) as exc:
-        if args.json and "receipt" in receipt_out:
-            print(json.dumps(receipt_out["receipt"]))
-        print(exc, file=sys.stderr)
-        return 1
-    except subprocess.CalledProcessError as exc:
-        if args.json and "receipt" in receipt_out:
-            print(json.dumps(receipt_out["receipt"]))
-        print(exc.stderr, end="", file=sys.stderr)
-        return exc.returncode
-    return 0
-
-
 def add_creation_arguments(creating: argparse.ArgumentParser) -> None:
     creating.add_argument(
         "--repo", required=True, type=issue_repository, metavar="OWNER/REPO"
@@ -414,7 +337,7 @@ def add_creation_arguments(creating: argparse.ArgumentParser) -> None:
         "--field",
         action="append",
         default=[],
-        type=field_assignment,
+        type=issue_write.field_assignment,
         metavar="KEY=VALUE",
     )
     creating.add_argument("--parent", type=parent_reference, metavar="N|OWNER/REPO#N")
@@ -540,11 +463,10 @@ def main(
     env: Mapping[str, str] | None = None,
 ) -> int:
     """Run the close or issue write the arguments name."""
-    parser = build_parser(prog)
-    args = parser.parse_args(argv)
+    args = build_parser(prog).parse_args(argv)
     if args.verb == "create":
         trailer(os.environ if env is None else env)
-        return write_issue(args)
+        return issue_write.write_issue(args, validate=validate_issue)
     if args.verb != "close":
         return write_relationship(args)
     env = os.environ if env is None else env
