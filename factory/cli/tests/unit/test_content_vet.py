@@ -156,6 +156,28 @@ def test_work_issue_schema(source: str) -> None:
     assert result == content_vet.CheckResult()
 
 
+@pytest.mark.parametrize(
+    ("area", "refusal_paths"),
+    [(None, ()), ("area:reports", ()), ("area:Reports", ("metadata.area",))],
+)
+def test_imported_issue_area(area: str | None, refusal_paths: tuple[str, ...]) -> None:
+    metadata: content_vet.Json = {
+        "type": "Feature",
+        "fields": {"source": "Import"},
+        "assignees": [],
+    }
+    if area is not None:
+        metadata["area"] = area
+    draft = normalize(
+        f"# {TITLE}\n\n## Context\n\nExports were requested in the original issue.\n",
+        object="issue",
+        variant="Imported",
+        metadata=metadata,
+    )
+    result = content_vet.check(draft, SCHEMAS)
+    assert tuple(item.path for item in result.refusals) == refusal_paths
+
+
 def test_service_issue_schema(tmp_path: Path) -> None:
     draft = normalize(
         "# Reports vanished during export\n",
@@ -176,6 +198,10 @@ def test_service_issue_schema(tmp_path: Path) -> None:
     )
     result = content_vet.check(draft, SCHEMAS, variant_schema=variant)
     assert result == content_vet.CheckResult()
+
+    draft["metadata"] = {"type": "Incident", "fields": {}}
+    result = content_vet.check(draft, SCHEMAS, variant_schema=variant)
+    assert tuple(item.path for item in result.refusals) == ("metadata.area",)
 
 
 @pytest.mark.parametrize(

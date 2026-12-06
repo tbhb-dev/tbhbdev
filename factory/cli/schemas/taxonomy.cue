@@ -19,12 +19,16 @@ package content
 // Where a draft came from.
 #Source: "Import" | "Review"
 
-// Typed work and service drafts share these required metadata fields.
+// Typed work and service drafts share these metadata constraints.
 #TypedIssue: {
+	variant: string
 	metadata: {
 		type!:   string & !=""
-		area!:   #AreaLabel
+		area?:   #AreaLabel
 		fields!: {...}
+		if variant != "imported" {
+			area!: #AreaLabel
+		}
 		...
 	}
 	...
