@@ -7,7 +7,7 @@ from html import unescape
 from typing import TYPE_CHECKING
 from urllib.parse import unquote
 
-from tbhbdev.content import issue_journal, issue_relationships
+from tbhbdev.content import issue_create, issue_journal, issue_relationships
 from tbhbdev.content.issue_client import Client, GhClient, IssueRef
 from tbhbdev.content.issue_client import audit as _audit
 from tbhbdev.content.issue_client import visibility as _visibility
@@ -163,11 +163,7 @@ def create_issue(  # noqa: PLR0913 -- Public plugin interface.
                 ),
             }
         return payload
-    return issue_journal.create_issue(
-        (api, repo, payload, caller),
-        (project, fields),
-        (IssueRef, _audit),
-    )
+    return issue_create.create_issue((api, repo, payload, caller), (project, fields))
 
 
 def add_comment(

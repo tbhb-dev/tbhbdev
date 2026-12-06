@@ -17,8 +17,7 @@ from tbhbdev.content_model import Refused
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Iterator, Mapping, Sequence
 
-    from tbhbdev.content.issue_client import Client
-    from tbhbdev.content.issues import IssueRef
+    from tbhbdev.content.issue_client import Client, IssueRef
     from tbhbdev.content_model import Json
 
 
@@ -258,7 +257,8 @@ def _check_revision(issue_id: str, expected: int | None, current: int) -> None:
         raise JournalConflict(message)
 
 
-def _digest(operation: str, inputs: Json) -> str:
+def request_digest(operation: str, inputs: Json) -> str:
+    """Hash the canonical operation and inputs stored in a receipt."""
     raw = json.dumps({"op": operation, "payload": inputs}, sort_keys=True)
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
@@ -278,7 +278,7 @@ def write_request(
         yield None
         return
     ref = refs[0]
-    digest = _digest(
+    digest = request_digest(
         operation,
         {"issue": ref.issue_id, "input": dict(inputs), "origin": active.origin},
     )
@@ -383,12 +383,6 @@ def project_preview(
     }
 
 
-def _parse_issue_id(ref_cls: type[IssueRef], issue_id: str) -> IssueRef:
-    repo_part, number_part = issue_id.rsplit("#", 1)
-    owner, repo = repo_part.split("/", 1)
-    return ref_cls(owner, repo, int(number_part))
-
-
 def write_project(
     ref: IssueRef,
     project: str,
@@ -421,49 +415,3 @@ def write_project(
         audit(ref, "set_project_field", caller=caller)
         if journal is not None and receipt is not None:
             receipt = journal.advance(receipt, step, ref.issue_id)
-
-
-def create_issue(
-    req: tuple[Client, str, Json, str],
-    proj: tuple[str | None, Mapping[str, Json] | None],
-    ops: tuple[type[IssueRef], Callable[..., None]],
-) -> IssueRef:
-    """Execute or resume a journaled or unjournaled issue creation."""
-    api, repo, payload, caller = req
-    project, fields = proj
-    ref_cls, audit = ops
-    write_ops = (api, caller, audit)
-
-    def _post() -> IssueRef:
-        owner, name = repo.split("/")
-        result = api.rest("POST", f"/repos/{repo}/issues", payload)
-        ref = ref_cls(owner, name, cast("int", result["number"]))
-        audit(ref, "create_issue", "pass", caller=caller)
-        return ref
-
-    active = current_request.get()
-    if active is None:
-        ref = _post()
-        if project is not None:
-            write_project(ref, project, fields, write_ops)
-        return ref
-    steps = ["create_issue", *(project_steps(fields) if project is not None else [])]
-    inputs: Json = {
-        "repo": repo,
-        "payload": payload,
-        "project": project,
-        "fields": dict(fields or {}),
-        "origin": active.origin,
-    }
-    digest = _digest("create_issue", inputs)
-    journal = active.journal
-    with journal.lock_ids([f"request:{active.request_id}"]):
-        receipt = journal.reserve(digest, steps)
-        if receipt.issue_id is None:
-            ref = _post()
-            receipt = journal.advance(receipt, "create_issue", ref.issue_id)
-        else:
-            ref = _parse_issue_id(ref_cls, receipt.issue_id)
-        if project is not None and receipt.pending_steps:
-            write_project(ref, project, fields, write_ops, (journal, receipt))
-        return ref
