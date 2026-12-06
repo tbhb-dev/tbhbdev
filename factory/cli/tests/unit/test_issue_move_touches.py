@@ -147,6 +147,7 @@ def test_move_touches_skips_and_lists_human_edited_issues(
         4: [
             {"editor": {"login": "alice", "__typename": "User"}},
             {"editor": {"login": "alice", "__typename": "User"}},
+            {"editor": None},
         ],
         5: [{"editor": {"login": "tbhbdev[bot]", "__typename": "Bot"}}],
     }
@@ -158,7 +159,7 @@ def test_move_touches_skips_and_lists_human_edited_issues(
 
     assert cli.main(["issue", "move-touches", "o/r#4", "o/r#5"]) == 0
     out = capsys.readouterr().out
-    assert "Skipped o/r#4: edited by alice" in out
+    assert "Skipped o/r#4: edited by alice, unknown\n" in out
     assert "Updated o/r#5" in out
     assert "/repos/o/r/issues/4" not in client_cls.patched
     assert "/repos/o/r/issues/5" in client_cls.patched
