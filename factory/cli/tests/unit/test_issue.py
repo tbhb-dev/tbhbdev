@@ -669,6 +669,7 @@ def _write_issue_store(path: Path, *, allow_offline: bool = True) -> dict[str, o
         ),
         ("update", "unavailable", ["update", "1", "--title", "Updated"], 2),
         ("update", "malformed", ["update", "1", "--if-version", "0"], 64),
+        ("update", "malformed", ["update", "1", "--request-id", "req-4"], 64),
         (
             "comment",
             "good",
@@ -769,6 +770,28 @@ def test_write_dry_run_leaves_issue_untouched(
     assert store.read_text(encoding="utf-8") == before
 
 
+def test_write_to_an_unwritable_store_is_unavailable(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    store = tmp_path / "issues.json"
+    _write_issue_store(store)
+    before = store.read_text(encoding="utf-8")
+    monkeypatch.setenv("TBHBDEV_ISSUE_STORE", str(store))
+    monkeypatch.setattr(store.__class__, "write_text", _refuse_write)
+
+    assert cli.main(["issue", "reopen", "2"]) == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err.startswith("tbhbdev")
+    assert store.read_text(encoding="utf-8") == before
+
+
+def _refuse_write(*_args: object, **_kwargs: object) -> int:
+    raise PermissionError
+
+
 def test_read_pagination_and_json_output(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -818,3 +841,12 @@ def test_existing_issue_usage_keeps_prior_exit_code(
         cli.main(argv)
     assert exc.value.code == 2
     assert capsys.readouterr().out == ""
+
+
+def test_local_comment_rejects_work_note_flags(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert (
+        cli.main(["issue", "comment", "7", "--body", "Note", "--kind", "update"]) == 64
+    )
+    assert "work notes require a live issue reference" in capsys.readouterr().err
