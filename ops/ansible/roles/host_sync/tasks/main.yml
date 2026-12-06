@@ -1,12 +1,55 @@
 ---
-- name: Install the ops command-line tool
+- name: Install the ops command-line tool for the unprivileged account
   ansible.builtin.include_role:
     name: tbhbops_tool
   vars:
     tbhbops_tool_user: "{{ host_sync_user }}"
     tbhbops_tool_commit: "{{ host_sync_tool_commit }}"
 
-- name: Sync settings as the tool account
+- name: Install the ops command-line tool for the privileged sync account
+  ansible.builtin.include_role:
+    name: tbhbops_tool
+  vars:
+    tbhbops_tool_user: "{{ host_sync_sync_user }}"
+    tbhbops_tool_commit: "{{ host_sync_tool_commit }}"
+
+- name: Check whether the privileged sync CLI is installed
+  ansible.builtin.stat:
+    path: "{{ tbhbops_tool_bin }}/tbhbops"
+  become: true
+  become_user: "{{ host_sync_sync_user }}"
+  register: host_sync_cli_stat
+  check_mode: false
+  when: ansible_check_mode
+
+- name: Report a pending settings sync before the CLI is installed
+  ansible.builtin.debug:
+    msg: "Would sync managed settings as {{ host_sync_sync_user }}"
+  changed_when: true
+  when:
+    - ansible_check_mode
+    - not host_sync_cli_stat.stat.exists
+
+- name: Check settings drift as the privileged account
+  ansible.builtin.command:
+    argv:
+      - "{{ tbhbops_tool_bin }}/tbhbops"
+      - settings
+      - sync
+      - --check
+    chdir: "{{ tbhbops_tool_home }}"
+  become: true
+  become_user: "{{ host_sync_sync_user }}"
+  environment:
+    HOME: "{{ tbhbops_tool_home }}"
+  register: host_sync_check_result
+  changed_when: "'would change' in host_sync_check_result.stdout_lines"
+  check_mode: false
+  when:
+    - ansible_check_mode
+    - host_sync_cli_stat.stat.exists
+
+- name: Sync settings as the privileged account
   ansible.builtin.command:
     argv:
       - "{{ tbhbops_tool_bin }}/tbhbops"
@@ -14,7 +57,7 @@
       - sync
     chdir: "{{ tbhbops_tool_home }}"
   become: true
-  become_user: "{{ host_sync_user }}"
+  become_user: "{{ host_sync_sync_user }}"
   environment:
     HOME: "{{ tbhbops_tool_home }}"
   register: host_sync_result

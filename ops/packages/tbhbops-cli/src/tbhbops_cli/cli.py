@@ -7,6 +7,7 @@
     tbhbops o11y init --data-dir PATH [--dry-run]
     tbhbops o11y render --source PATH --out PATH [--config-root ABSOLUTE_PATH]
     tbhbops o11y validate --source PATH
+    tbhbops settings sync [--check] [--token-file PATH]
 
 Run `tbhbops gitleaks generate --help` for the settings it reads.
 """
@@ -34,6 +35,7 @@ from tbhbops_cli import (
     inventory,
     play,
     s3,
+    settings,
     sources,
 )
 from tbhbops_cli.cli_connect import check, token_commands
@@ -168,6 +170,7 @@ def parser() -> argparse.ArgumentParser:
     o11y_command.add_parser(groups)
     play.parser(groups)
     s3.add_parser(groups)
+    settings.parser(groups)
     return top
 
 
@@ -301,6 +304,8 @@ def run(argv: list[str] | None, system: System, out: TextIO, err: TextIO) -> int
             return play.dispatch(args, system, out, err)
         if args.group == "s3":
             return s3.dispatch(args, system)
+        if args.group == "settings":
+            return settings.dispatch(args, system, out)
         if args.group == "o11y":
             return o11y_command.dispatch(args, system, out)
         if args.group == "gitleaks":
