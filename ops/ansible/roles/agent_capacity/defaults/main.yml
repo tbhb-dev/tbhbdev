@@ -1,0 +1,13 @@
+---
+agent_capacity_user: agent
+agent_capacity_repo: "{{ role_path }}/../../../.."
+agent_capacity_binary: /usr/local/bin/agent-capacity
+agent_capacity_spool_dir: ""
+agent_capacity_interval: 60s
+agent_capacity_otlp_endpoint: ""
+agent_capacity_otlp_protocol: http/protobuf
+agent_capacity_codex_home: ""
+agent_capacity_codex_account: primary
+agent_capacity_claude_transcripts: ""
+agent_capacity_claude_account: primary
+agent_capacity_run: true

@@ -1,0 +1,28 @@
+---
+- name: linux | Install the agent-capacity binary
+  ansible.builtin.copy:
+    src: "{{ agent_capacity_workdir.path }}/agent-capacity-{{ agent_capacity_target }}"
+    dest: "{{ agent_capacity_binary }}"
+    owner: root
+    group: root
+    mode: "0755"
+  notify: Restart agent-capacity
+
+- name: linux | Install the agent-capacity systemd unit
+  ansible.builtin.template:
+    src: agent-capacity.service.j2
+    dest: /etc/systemd/system/agent-capacity.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart agent-capacity
+
+- name: linux | Enable and start agent-capacity
+  ansible.builtin.systemd_service:
+    name: agent-capacity.service
+    daemon_reload: true
+    enabled: true
+    state: started
+  when:
+    - agent_capacity_run
+    - not ansible_check_mode

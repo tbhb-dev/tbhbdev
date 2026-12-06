@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>dev.tbhb.agent-capacity</string>
+    <key>UserName</key>
+    <string>{{ agent_capacity_user | e }}</string>
+    <key>WorkingDirectory</key>
+    <string>{{ agent_capacity_identity.home | e }}</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>{{ agent_capacity_binary | e }}</string>
+        <string>serve</string>
+        <string>--interval={{ agent_capacity_interval | e }}</string>
+        <string>--codex-account={{ agent_capacity_codex_account | e }}</string>
+        <string>--claude-account={{ agent_capacity_claude_account | e }}</string>
+    </array>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>AGENT_CAPACITY_SPOOL_DIR</key>
+        <string>{{ agent_capacity_effective_spool_dir | e }}</string>
+        <key>HOME</key>
+        <string>{{ agent_capacity_identity.home | e }}</string>
+        <key>OTEL_EXPORTER_OTLP_PROTOCOL</key>
+        <string>{{ agent_capacity_otlp_protocol | e }}</string>
+{% if agent_capacity_otlp_endpoint | length > 0 %}
+        <key>OTEL_EXPORTER_OTLP_ENDPOINT</key>
+        <string>{{ agent_capacity_otlp_endpoint | e }}</string>
+{% endif %}
+{% if agent_capacity_codex_home | length > 0 %}
+        <key>CODEX_HOME</key>
+        <string>{{ agent_capacity_codex_home | e }}</string>
+{% endif %}
+{% if agent_capacity_claude_transcripts | length > 0 %}
+        <key>AGENT_CAPACITY_CLAUDE_TRANSCRIPTS</key>
+        <string>{{ agent_capacity_claude_transcripts | e }}</string>
+{% endif %}
+    </dict>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
+    <key>StandardOutPath</key>
+    <string>{{ agent_capacity_identity.home | e }}/.local/state/agent-capacity/agent-capacity.log</string>
+    <key>StandardErrorPath</key>
+    <string>{{ agent_capacity_identity.home | e }}/.local/state/agent-capacity/agent-capacity.log</string>
+</dict>
+</plist>
