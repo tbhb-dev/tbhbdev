@@ -306,7 +306,8 @@ func (t *notifyingTransport) deliverChannel(ctx context.Context, session *mcp.Se
 	compacted := false
 
 	if event.provider == githubProvider && os.Getenv(payloadFormatEnv) != fullPayloadFormat {
-		if body, err := compact.Payload(event.provider, event.event, event.payload); err == nil {
+		body, err := compact.Payload(event.provider, event.event, event.payload)
+		if err == nil {
 			event.payload = body
 			compacted = true
 		}

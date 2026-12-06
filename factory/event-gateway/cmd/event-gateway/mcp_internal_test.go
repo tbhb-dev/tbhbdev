@@ -604,13 +604,14 @@ func deliverTestChannelEvent(t *testing.T, event channelEvent) channelParameters
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())
 
-		return channelParameters{}
+		return channelParameters{Meta: nil, Content: ""}
 	}
 }
 
 func TestMCPChannelCompaction(t *testing.T) {
 	const (
 		envName    = "EVENT_GATEWAY_PAYLOAD_FORMAT"
+		prEvent    = "pull_request"
 		largePad   = 70_000
 		labelCount = 50
 		labelSize  = 1500
@@ -628,7 +629,7 @@ func TestMCPChannelCompaction(t *testing.T) {
 	t.Setenv(envName, "")
 
 	params := deliverTestChannelEvent(t, channelEvent{
-		provider: githubProvider, event: "pull_request", repository: &repo, delivery: "d1",
+		provider: githubProvider, event: prEvent, repository: &repo, delivery: "d1",
 		payload: json.RawMessage(largePR),
 	})
 	checkEqual(t, params.Meta["compact"], "true")
@@ -640,7 +641,7 @@ func TestMCPChannelCompaction(t *testing.T) {
 
 	smallPR := `{"action":"opened","number":42,"_links":{"self":"x"}}`
 	params = deliverTestChannelEvent(t, channelEvent{
-		provider: githubProvider, event: "pull_request", repository: &repo, delivery: "d2",
+		provider: githubProvider, event: prEvent, repository: &repo, delivery: "d2",
 		payload: json.RawMessage(smallPR),
 	})
 	checkEqual(t, params.Meta["compact"], "")
@@ -653,7 +654,7 @@ func TestMCPChannelCompaction(t *testing.T) {
 	labels := strings.Repeat(`{"name":"`+labelName+`"},`, labelCount-1) + `{"name":"` + labelName + `"}`
 	hugeCompactPR := `{"action":"opened","pull_request":{"labels":[` + labels + `]}}`
 	params = deliverTestChannelEvent(t, channelEvent{
-		provider: githubProvider, event: "pull_request", repository: &repo, delivery: "d3",
+		provider: githubProvider, event: prEvent, repository: &repo, delivery: "d3",
 		payload: json.RawMessage(hugeCompactPR),
 	})
 	checkEqual(t, params.Meta["compact"], "true")
@@ -673,7 +674,7 @@ func TestMCPChannelCompaction(t *testing.T) {
 	// Invalid JSON GitHub payload is delivered unchanged.
 	badJSON := `{not-json`
 	params = deliverTestChannelEvent(t, channelEvent{
-		provider: githubProvider, event: "pull_request", repository: &repo, delivery: "d5",
+		provider: githubProvider, event: prEvent, repository: &repo, delivery: "d5",
 		payload: json.RawMessage(badJSON),
 	})
 	checkEqual(t, params.Meta["compact"], "")
