@@ -60,3 +60,15 @@ cli_py_test(
         "@cli_pip//pytest",
     ],
 )
+
+cli_py_test(
+    name = "test_issue_links",
+    srcs = ["test_issue_links.py"],
+    imports = ["../.."],
+    deps = [
+        ":test_issues",
+        "//factory/cli/src/tbhbdev/content:issues",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)

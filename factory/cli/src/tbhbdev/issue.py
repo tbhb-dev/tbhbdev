@@ -345,68 +345,49 @@ def _resolve_ref(
     raw: tuple[str | None, int], default_repo: str | None = None
 ) -> content.IssueRef:
     repo, number = raw
-    resolved = repo or default_repo or close.pr_repository.origin_repository()
-    owner, name = resolved.split("/", 1)
+    owner, name = (
+        repo or default_repo or close.pr_repository.origin_repository()
+    ).split("/", 1)
     return content.IssueRef(owner, name, number)
 
 
 def _build_link_parser(prog: str) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog=prog, description="Link or create issues.")
     sub = parser.add_subparsers(dest="verb", required=True)
-
     linking = sub.add_parser("link", help="Set or remove an issue link.")
     linking.add_argument("issue", type=close.issue_reference)
-    relation = linking.add_mutually_exclusive_group(required=True)
-    for flag, dest, metavar in (
-        ("--parent", "parent_issue", "PARENT"),
-        ("--blocked-by", "blocked_by", "BLOCKER"),
-        ("--blocking", "blocking", "BLOCKED"),
-        ("--duplicate-of", "duplicate_of", "TARGET"),
-        ("--related", "related", "ISSUE"),
-        ("--pr", "pr", "PR"),
+    rel = linking.add_mutually_exclusive_group(required=True)
+    for flag, dest in (
+        ("--parent", "parent_issue"),
+        ("--blocked-by", "blocked_by"),
+        ("--blocking", "blocking"),
+        ("--duplicate-of", "duplicate_of"),
+        ("--related", "related"),
+        ("--pr", "pr"),
     ):
-        relation.add_argument(
-            flag, dest=dest, metavar=metavar, type=close.issue_reference
-        )
-    linking.add_argument("--remove", action="store_true")
-    linking.add_argument("--dry-run", action="store_true")
-    linking.add_argument("--if-version", type=_positive_int, default=None)
-
-    for verb in ("link-sub", "unlink-sub", "block", "unblock"):
-        relationship = sub.add_parser(verb)
-        relationship.add_argument("--dry-run", action="store_true")
-        relationship.add_argument("--if-version", type=_positive_int, default=None)
-        if verb in {"block", "unblock"}:
-            relationship.add_argument(
-                "first", metavar="ISSUE", type=close.issue_reference
+        rel.add_argument(flag, dest=dest, type=close.issue_reference)
+    for p_sub in (
+        linking,
+        *(sub.add_parser(v) for v in ("link-sub", "unlink-sub", "block", "unblock")),
+    ):
+        p_sub.add_argument("--dry-run", action="store_true")
+        p_sub.add_argument("--if-version", type=_positive_int, default=None)
+        if p_sub is linking:
+            p_sub.add_argument("--remove", action="store_true")
+        elif p_sub.prog.endswith(("block", "unblock")):
+            p_sub.add_argument("first", type=close.issue_reference)
+            d = p_sub.add_mutually_exclusive_group(required=True)
+            d.add_argument(
+                "--by", "--blocked-by", dest="blocked_by", type=close.issue_reference
             )
-            direction = relationship.add_mutually_exclusive_group(required=True)
-            direction.add_argument(
-                "--by",
-                "--blocked-by",
-                dest="blocked_by",
-                metavar="BLOCKER",
-                type=close.issue_reference,
-            )
-            direction.add_argument(
-                "--blocking", metavar="BLOCKED", type=close.issue_reference
-            )
+            d.add_argument("--blocking", type=close.issue_reference)
         else:
-            relationship.add_argument(
-                "first", metavar="PARENT", type=close.issue_reference
-            )
-            relationship.add_argument(
-                "second", metavar="CHILD", type=close.issue_reference
-            )
-
+            p_sub.add_argument("first", type=close.issue_reference)
+            p_sub.add_argument("second", type=close.issue_reference)
     creating = sub.add_parser("create", help="Create a GitHub issue.")
     close.add_creation_arguments(creating)
     creating.add_argument(
-        "--blocked-by",
-        action="append",
-        default=[],
-        metavar="N|OWNER/REPO#N",
-        type=close.parent_reference,
+        "--blocked-by", action="append", default=[], type=close.parent_reference
     )
     return parser
 
@@ -415,85 +396,72 @@ def _link_spec(
     args: argparse.Namespace,
 ) -> tuple[tuple[str | None, int], tuple[str | None, int], str, bool]:
     if args.verb == "link":
-        mapping = (
-            (args.parent_issue, "parent"),
-            (args.blocked_by, "blocked-by"),
-            (args.blocking, "blocking"),
-            (args.duplicate_of, "duplicate-of"),
-            (args.related, "related"),
-            (args.pr, "pr"),
-        )
-        for target, relation in mapping:
-            if target is not None:
-                return args.issue, target, relation, args.remove
+        for attr, rel in (
+            ("parent_issue", "parent"),
+            ("blocked_by", "blocked-by"),
+            ("blocking", "blocking"),
+            ("duplicate_of", "duplicate-of"),
+            ("related", "related"),
+            ("pr", "pr"),
+        ):
+            if (target := getattr(args, attr)) is not None:
+                return args.issue, target, rel, args.remove
     if args.verb in {"link-sub", "unlink-sub"}:
         return args.second, args.first, "parent", args.verb == "unlink-sub"
     remove = args.verb == "unblock"
-    if args.blocked_by is not None:
-        return args.first, args.blocked_by, "blocked-by", remove
-    return args.first, args.blocking, "blocking", remove
+    return (
+        (args.first, args.blocked_by, "blocked-by", remove)
+        if args.blocked_by is not None
+        else (args.first, args.blocking, "blocking", remove)
+    )
 
 
-def _run_link(args: argparse.Namespace) -> int:
-    raw_source, raw_target, relation, remove = _link_spec(args)
+def _run_link_or_create(args: argparse.Namespace) -> int:
     try:
-        source = _resolve_ref(raw_source)
-        target = _resolve_ref(raw_target)
-        result = content.link_issue(
-            source,
-            target,
-            relation,
+        if args.verb == "create":
+            close.trailer(os.environ)
+            caller = (
+                f"tbhbdev issue create: {args.reason}"
+                if args.reason
+                else "tbhbdev issue create"
+            )
+            body = args.body_file.read_text(encoding="utf-8")
+            close.validate_issue(args, body)
+            res = content.create_issue(
+                args.repo,
+                args.title,
+                body,
+                issue_type=args.type,
+                labels=args.label,
+                caller=caller,
+                dry_run=args.dry_run,
+            )
+            if not isinstance(res, content.IssueRef):
+                print(json.dumps(res))
+                return EXIT_OK
+            print(
+                f"https://github.com/{res.owner}/{res.repo}/issues/{res.number}\n{res.number}",
+                flush=True,
+            )
+            edges = ([("parent", args.parent)] if args.parent is not None else []) + [
+                ("blocked-by", b) for b in args.blocked_by
+            ]
+            for rel, raw in edges:
+                content.link_issue(
+                    res, _resolve_ref(raw, args.repo), rel, caller=caller
+                )
+            return EXIT_OK
+        raw_src, raw_tgt, rel, remove = _link_spec(args)
+        out = content.link_issue(
+            _resolve_ref(raw_src),
+            _resolve_ref(raw_tgt),
+            rel,
             remove=remove,
             if_version=args.if_version,
             caller="tbhbdev issue",
             dry_run=args.dry_run,
         )
-    except subprocess.CalledProcessError as exc:
-        print(exc.stderr, end="", file=sys.stderr)
-        return exc.returncode
-    except content.Refused as exc:
-        print(exc, file=sys.stderr)
-        return EXIT_REFUSED
-    print(json.dumps(result))
-    return EXIT_OK
-
-
-def _run_create(args: argparse.Namespace) -> int:
-    close.trailer(os.environ)
-    caller = "tbhbdev issue create"
-    if args.reason is not None:
-        caller += f": {args.reason}"
-    try:
-        body = args.body_file.read_text(encoding="utf-8")
-        close.validate_issue(args, body)
-        result = content.create_issue(
-            args.repo,
-            args.title,
-            body,
-            issue_type=args.type,
-            labels=args.label,
-            caller=caller,
-            dry_run=args.dry_run,
-        )
-        if not isinstance(result, content.IssueRef):
-            print(json.dumps(result))
-            return EXIT_OK
-        print(f"https://github.com/{result.owner}/{result.repo}/issues/{result.number}")
-        print(result.number, flush=True)
-        if args.parent is not None:
-            content.link_issue(
-                result,
-                _resolve_ref(args.parent, args.repo),
-                "parent",
-                caller=caller,
-            )
-        for blocker in args.blocked_by:
-            content.link_issue(
-                result,
-                _resolve_ref(blocker, args.repo),
-                "blocked-by",
-                caller=caller,
-            )
+        print(json.dumps(out))
     except (OSError, UnicodeError, content.Refused) as exc:
         print(exc, file=sys.stderr)
         return EXIT_REFUSED
@@ -511,6 +479,5 @@ def main(argv: list[str], prog: str) -> int:
     if verb and verb[0] in NEW_VERBS:
         return _run_new(argv, prog)
     if verb and (verb[0] in LINK_VERBS or verb[0] == "create"):
-        args = _build_link_parser(prog).parse_args(argv)
-        return _run_create(args) if args.verb == "create" else _run_link(args)
+        return _run_link_or_create(_build_link_parser(prog).parse_args(argv))
     return close.main(["issue", *argv], prog=prog)
