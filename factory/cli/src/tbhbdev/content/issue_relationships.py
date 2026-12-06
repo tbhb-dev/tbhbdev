@@ -8,12 +8,19 @@ from tbhbdev.content_model import Json, Refused
 
 _PLANNING_ISSUE_TYPES = frozenset({"Initiative", "Epic", "Feature"})
 _LEAF_ISSUE_TYPES = frozenset({"Task", "Defect", "Chore", "Spike", "Research"})
+_TASK_BARRED_PARENTS = frozenset({"Initiative", "Epic", "Task"})
 
 
 def _issue_type(issue: Json) -> str | None:
     issue_type = issue.get("type")
     name = issue_type.get("name") if isinstance(issue_type, dict) else None
     return name if isinstance(name, str) else None
+
+
+def _task_parent_refusal(parent_type: str | None) -> str | None:
+    if parent_type in _TASK_BARRED_PARENTS:
+        return f"a Task cannot have a parent of type {parent_type}"
+    return None
 
 
 def _check_sub_issue(
@@ -27,6 +34,8 @@ def _check_sub_issue(
     child_vis = parent_vis if parent_repo == child_repo else visibility(api, child_repo)
     if child_type == "Research" and parent_type != "Epic":
         message = "Research can only have an Epic parent"
+    elif child_type == "Task" and (barred := _task_parent_refusal(parent_type)):
+        message = barred
     elif parent_vis != "PRIVATE" or child_vis == "PRIVATE":
         return
     elif child_type in _PLANNING_ISSUE_TYPES:
@@ -62,7 +71,8 @@ def link_sub_issue(
 ) -> Json | None:
     """Check issue types and repository visibility before adding a sub-issue.
 
-    Research requires an Epic parent. The visibility check allows links with
+    Research requires an Epic parent. A Task cannot have an Initiative, Epic,
+    or Task parent. The visibility check allows links with
     a public parent or a private child. A private parent can have a public
     child only when the parent is a Feature and the child is a Task, Defect,
     Chore, or Spike. These checks apply in dry runs. The link cannot check

@@ -716,6 +716,7 @@ def test_create_issue_refuses_tbhbdev_repo(
         ("public", "private", "Initiative", "Epic"),
         ("private", "private", "Epic", "Feature"),
         ("private", "private", "Epic", "Research"),
+        ("public", "public", "Incident", "Task"),
         ("private", "public", "Feature", "Task"),
         ("private", "public", "Feature", "Defect"),
         ("private", "public", "Feature", "Chore"),
@@ -758,6 +759,9 @@ def test_link_sub_issue_reuses_same_repo_visibility(tmp_path: Path) -> None:
     assert not (tmp_path / "audit.jsonl").exists()
 
 
+TASK = {"type": {"name": "Task"}}
+
+
 @pytest.mark.parametrize("dry_run", [False, True])
 @pytest.mark.parametrize(
     ("parent", "child", "reason"),
@@ -772,6 +776,10 @@ def test_link_sub_issue_reuses_same_repo_visibility(tmp_path: Path) -> None:
         for child_type in ("Initiative", "Epic", "Feature", "Research")
     ]
     + [
+        ({"type": {"name": kind}}, TASK, f"a Task cannot have a parent of type {kind}")
+        for kind in ("Initiative", "Epic", "Task")
+    ]
+    + [
         (
             {"type": {"name": "Feature"}},
             child,
@@ -784,13 +792,9 @@ def test_link_sub_issue_reuses_same_repo_visibility(tmp_path: Path) -> None:
         )
     ]
     + [
-        (
-            parent,
-            {"type": {"name": "Task"}},
-            "only a private Feature can have a public leaf child",
-        )
+        (parent, TASK, "only a private Feature can have a public leaf child")
         for parent in (
-            {"type": {"name": "Epic"}},
+            {"type": {"name": "Chore"}},
             {"title": "Parent"},
             {"type": "Feature"},
             {"type": {"id": 456}},
