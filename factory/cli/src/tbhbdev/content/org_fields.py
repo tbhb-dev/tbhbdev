@@ -107,8 +107,7 @@ def read_org_fields(
     return result
 
 
-def _field_input(spec: Json, value: str | float) -> tuple[Json, str | None]:
-    """Return the mutation input for one field and the option ID it selects."""
+def _field_input(spec: Json, value: str | float) -> Json:
     name = spec["name"]
     if spec["dataType"] == "MULTI_SELECT":
         message = f"{name} is a multi-select field, which is not supported"
@@ -119,17 +118,16 @@ def _field_input(spec: Json, value: str | float) -> tuple[Json, str | None]:
         if option is None:
             message = f"{name} has no option {value!r}"
             raise Refused(message)
-        option_id = cast("str", option["id"])
-        return {"fieldId": spec["id"], "singleSelectOptionId": option_id}, option_id
+        return {"fieldId": spec["id"], "singleSelectOptionId": option["id"]}
     return {
         "fieldId": spec["id"],
         _VALUE_KEYS[cast("str", spec["dataType"])]: value,
-    }, None
+    }
 
 
 def _plan_org_fields(
     api: Client, ref: IssueRef, values: Mapping[str, str | float], *, create: bool
-) -> tuple[Json, list[tuple[Json, Json, str | None]]]:
+) -> tuple[Json, list[tuple[Json, Json]]]:
     declared = {
         cast("str", spec["name"]): spec
         for spec in _nodes(
@@ -159,7 +157,7 @@ def _plan_org_fields(
         if declared[name]["dataType"] == "TEXT":
             _check_text(api, str(value), "issue field", visibility, repo=repo)
     chosen = [
-        (declared[name], *_field_input(declared[name], value))
+        (declared[name], _field_input(declared[name], value))
         for name, value in values.items()
     ]
     return issue, chosen
@@ -184,10 +182,10 @@ def preview_org_fields(
             {
                 "field": spec["name"],
                 "field_id": spec["id"],
-                "option_id": option_id,
+                "option_id": sent.get("singleSelectOptionId"),
                 "audience": spec["visibility"],
             }
-            for spec, _, option_id in chosen
+            for spec, sent in chosen
         ],
     }
 
@@ -210,6 +208,6 @@ def set_org_fields(
     issue, chosen = _plan_org_fields(api, ref, values, create=create)
     api.graphql(
         SET_ORG_FIELDS,
-        {"issue": issue["node_id"], "fields": [sent for _, sent, _ in chosen]},
+        {"issue": issue["node_id"], "fields": [sent for _, sent in chosen]},
     )
     _audit(ref, "set_org_fields", "pass", caller=caller)
