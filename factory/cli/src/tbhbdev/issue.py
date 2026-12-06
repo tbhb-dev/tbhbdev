@@ -158,18 +158,21 @@ def _run_read(args: argparse.Namespace, store_path: Path) -> str:
     )
 
 
+def _run_comment(args: argparse.Namespace, store_path: Path) -> str:
+    original = (args.original_author, args.original_time)
+    if match := _REFERENCE.fullmatch(args.id):
+        args.request_id = args.request_id or uuid4().hex
+        ref = IssueRef(match["owner"], match["repo"], int(match["number"]))
+        request = (args.request_id, args.if_version)
+        note = WorkNote(args.body, args.kind, args.corrects, original, request)
+        return json.dumps(content.add_comment(ref, note, dry_run=args.dry_run))
+    if args.kind or args.corrects or any(original):
+        msg = "work notes require a live issue reference (owner/repo#N)"
+        raise _UsageError(msg)
+    return _run_write(args, store_path)
+
+
 def _run_write(args: argparse.Namespace, store_path: Path) -> str:
-    if args.verb == "comment":
-        original = (args.original_author, args.original_time)
-        if match := _REFERENCE.fullmatch(args.id):
-            args.request_id = args.request_id or uuid4().hex
-            ref = IssueRef(match["owner"], match["repo"], int(match["number"]))
-            request = (args.request_id, args.if_version)
-            note = WorkNote(args.body, args.kind, args.corrects, original, request)
-            return json.dumps(content.add_comment(ref, note, dry_run=args.dry_run))
-        if args.kind or args.corrects or any(original):
-            msg = "work notes require a live issue reference (owner/repo#N)"
-            raise _UsageError(msg)
     store = _load_store(store_path)
     issues = cast("list[dict[str, object]]", store["issues"])
     index, item = _find_issue(issues, args.id)
@@ -205,10 +208,9 @@ def _run_new(argv: list[str], prog: str) -> int:
     try:
         args = _build_new_parser(prog).parse_args(argv)
         store_path = Path(os.environ.get("TBHBDEV_ISSUE_STORE", ".tbhbdev/issues.json"))
-        if args.verb in READ_VERBS:
-            output = _run_read(args, store_path)
-        else:
-            output = _run_write(args, store_path)
+        write = _run_comment if args.verb == "comment" else _run_write
+        run = _run_read if args.verb in READ_VERBS else write
+        output = run(args, store_path)
     except _UsageError as exc:
         print(f"{prog}: {exc}", file=sys.stderr)
         return EXIT_USAGE

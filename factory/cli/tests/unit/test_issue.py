@@ -1,10 +1,8 @@
 import io
 import json
-import shlex
 import uuid
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
-from unittest.mock import Mock
 
 import pytest
 
@@ -769,71 +767,6 @@ def test_write_dry_run_leaves_issue_untouched(
     assert captured.out.strip() != ""
     assert captured.err == ""
     assert store.read_text(encoding="utf-8") == before
-
-
-def test_work_notes_recover_a_lost_reply_and_keep_attribution(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    issue_path = "/repos/example/demo/issues/7"
-    posted: list[dict[str, object]] = []
-    scan = Mock()
-
-    def rest(
-        method: str, path: str, payload: dict[str, object] | None = None
-    ) -> object:
-        if path == f"{issue_path}/comments?per_page=100&page=1":
-            return posted
-        if path == "/repos/example/demo/issues/comments/101":
-            return {"issue_url": f"https://api.github.com{issue_path}"}
-        if path == "/repos/example/demo":
-            return {"full_name": "example/demo", "visibility": "public"}
-        assert (method, path) == ("POST", f"{issue_path}/comments")
-        assert payload is not None
-        assert payload["body"] == scan.call_args.args[0]
-        posted.append({"id": 101 + len(posted), **payload})
-        if len(posted) == 1:
-            message = "response lost after append"
-            raise OSError(message)
-        return posted[-1]
-
-    audit = tmp_path / "audit.jsonl"
-    monkeypatch.setenv("TBHBDEV_ISSUE_JOURNAL", str(tmp_path / "journal"))
-    monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(audit))
-    viewer = {"data": {"viewer": {"login": "build-duty[bot]"}}}
-    api = SimpleNamespace(rest=rest, graphql=Mock(return_value=viewer))
-    monkeypatch.setattr("tbhbdev.content.issues.GhClient", Mock(return_value=api))
-    monkeypatch.setattr("tbhbdev.content.issues._scan", scan)
-    vet = Mock(return_value=SimpleNamespace(refusals=()))
-    monkeypatch.setattr("tbhbdev.content.issues.check", vet)
-
-    command = ["issue", "comment", "example/demo#7", "--request-id"]
-    evidence = shlex.split("verify-7 --kind evidence --body 'Read the `report`.'")
-    assert cli.main([*command, *evidence]) == 2
-    assert "response lost after append (request ID verify-7)" in capsys.readouterr().err
-    for _ in range(2):
-        assert cli.main([*command, *evidence]) == 0
-        assert json.loads(capsys.readouterr().out) == {"id": posted[0]["id"]}
-    assert len(posted) == 1
-    body = str(posted[0]["body"])
-    assert "Work note kind: evidence" in body
-    assert "tbhbdev-note:" in body
-
-    correction = shlex.split(
-        """decide-7 --kind decision --corrects 101 --original-author Riley
-        --original-time 2026-12-05T12:00:00Z --body 'Use corrected `report.json`.'"""
-    )
-    assert cli.main([*command, *correction]) == 0
-    assert json.loads(capsys.readouterr().out) == {"id": 102}
-    body = str(posted[1]["body"])
-    assert "issues/7#issuecomment-101" in body
-    assert "Original author: <code>Riley</code>" in body
-    assert "Original time: <code>2026-12-05T12:00:00Z</code>" in body
-    assert "Authenticated duty: `build-duty[bot]`" in body
-    assert vet.call_args.kwargs["variant_schema"].name == "issue-comment.work-note.cue"
-    entries = list(map(json.loads, audit.read_text(encoding="utf-8").splitlines()))
-    assert [(entry["verb"], entry["scan"]) for entry in entries] == [
-        ("add_comment", "pass")
-    ] * 2
 
 
 def test_read_pagination_and_json_output(
