@@ -6,7 +6,7 @@ import re
 import tomllib
 import uuid
 from contextlib import ExitStack
-from dataclasses import asdict, replace
+from dataclasses import asdict
 from pathlib import Path
 from typing import TYPE_CHECKING, NoReturn, cast
 
@@ -85,11 +85,7 @@ def _verify_created_issue(
     _, rec = split_issue_record(_OPAQUE_MARKER_LINE.sub("", cb))
     rt = d.get("type")
     rf = d.get("fields") or (rec.get("fields") if isinstance(rec, dict) else None)
-    af = (
-        {str(k): str(v) for k, v in cast("dict[object, object]", rf).items()}
-        if isinstance(rf, dict)
-        else {}
-    )
+    af = rf if isinstance(rf, dict) else {}
     fields = cast("ProjectFields | None", exp.get("fields")) or {}
     marker = f"<!-- tbhbdev-issue:{rcpt.opaque_marker} -->" if rcpt else ""
     actual_rt = rt.get("name") if isinstance(rt, dict) else rt
@@ -156,20 +152,18 @@ def checked_create(
             )
         except Refused:
             if receipt is not None:
-                out["receipt"] = asdict(
-                    replace(
-                        receipt,
-                        status="pending",
-                        pending_steps=(*receipt.pending_steps, "verify_issue"),
-                    )
-                )
+                steps = [*receipt.pending_steps, "verify_issue"]
+                out["receipt"] = {
+                    **asdict(receipt),
+                    "status": "pending",
+                    "pending_steps": steps,
+                }
             raise
         rec_dict = asdict(receipt) if receipt is not None else {}
         out["receipt"] = rec_dict
+        item = {"number": ref.number, "url": created.get("url", ""), "id": uid}
         out["item"] = {
-            "number": ref.number,
-            "url": created.get("url", ""),
-            "id": uid,
+            **item,
             "receipt": rec_dict,
             "assignees": payload.get("assignees", []),
             **{k: payload[k] for k in ("title", "type", "labels")},

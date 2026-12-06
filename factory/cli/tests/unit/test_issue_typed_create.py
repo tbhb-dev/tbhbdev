@@ -1,4 +1,3 @@
-import importlib
 import json
 import uuid
 from typing import TYPE_CHECKING, cast
@@ -7,6 +6,7 @@ import pytest
 
 from tbhbdev import cli
 from tbhbdev.content import issue_journal
+from tbhbdev.pull_request import close as close_mod
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -64,11 +64,14 @@ class _Client:
                 {"login": str(x)} for x in cast("list[object]", d.get("assignees", []))
             ]
             extra = {"fields": {"work-type": "Wrong"}} if self.mismatch else {}
-            self.created[f"{p}/{n}"] = {
+            item = {
                 "number": n,
                 "id": 900 + n,
                 "url": f"https://github.com{p}/{n}",
                 "title": d["title"],
+            }
+            self.created[f"{p}/{n}"] = {
+                **item,
                 "body": d["body"],
                 "type": {"name": d["type"]},
                 "labels": lbls,
@@ -81,10 +84,9 @@ class _Client:
         return self.created.get(p, {})
 
 
-def test_typed_create_parity_and_dry_run(
+def test_typed_create_parity_dry_run_and_refusals(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    close_mod = importlib.import_module("tbhbdev.pull_request.close")
     base = _setup(monkeypatch, tmp_path)
     dc = _Client()
     monkeypatch.setattr("tbhbdev.content.issues.GhClient", lambda: dc)
@@ -102,11 +104,9 @@ def test_typed_create_parity_and_dry_run(
     cmd = ["issue", *base, "--request-id", "r2"]
     assert close_mod.main(cmd, prog="tbhbdev issue") == 0
     sd, ld = json.loads(s_out), json.loads(capsys.readouterr().out)
-    assert (sd["title"], sd["labels"], sd["assignees"]) == (
-        ld["title"],
-        ["area:reports"],
-        ["octocat"],
-    )
+    assert sd["title"] == ld["title"]
+    assert sd["labels"] == ["area:reports"]
+    assert sd["assignees"] == ["octocat"]
     assert uuid.UUID(sd["id"]).version in (4, 7)
     assert sd["receipt"]["status"] == "completed"
     assert [c[:2] for c in sc.calls] == [c[:2] for c in lc.calls]
@@ -120,11 +120,6 @@ def test_typed_create_parity_and_dry_run(
     assert cli.main(["issue", *base[:-1]]) == 0
     capsys.readouterr()
 
-
-def test_typed_create_refusals(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    base = _setup(monkeypatch, tmp_path)
     bc = _Client(mismatch=True)
     monkeypatch.setattr("tbhbdev.content.issues.GhClient", lambda: bc)
     assert cli.main(["issue", *base, "--request-id", "r-bad"]) == 1
