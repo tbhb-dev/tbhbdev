@@ -68,9 +68,12 @@ def _refuse_host_names(args: argparse.Namespace, loaded: Settings) -> None:
         raise ValueError(message)
 
 
-def _scan_config() -> source.ScanConfig:
+def _scan_config(profile: Profile) -> source.ScanConfig:
     reference = userconfig.optional_string("scan", "config")
     if reference is None:
+        if profile is Profile.BUILD:
+            message = "For builds, configure [scan] config with a private reference."
+            raise ValueError(message)
         print(
             "warning: no [scan] config is set; scanning with the public scan config",
             file=sys.stderr,
@@ -106,7 +109,7 @@ def _execute(args: argparse.Namespace) -> int:
         run.request = replace(run.request, commit=plan.resolve_ref(args.ref, refs))
     prompt_text = brief_inputs.checked_prompt(args)
     schema_text = brief_inputs.checked_schema(args)
-    scan = _scan_config()
+    scan = _scan_config(run.request.profile)
     bundle, run.cli_commit, digest = cli_bundle.installed()
     run.cli_sha256 = digest
     deadline = time.monotonic() + loaded.launch_wait_seconds

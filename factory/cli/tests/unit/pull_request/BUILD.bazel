@@ -158,6 +158,7 @@ cli_py_test(
     deps = [
         ":pr_draft_samples",
         ":pr_test_support",
+        "//factory/cli/src/tbhbdev:__init__",
         "//factory/cli/src/tbhbdev:userconfig",
         "//factory/cli/src/tbhbdev/identity/commit:policy",
         "//factory/cli/src/tbhbdev/pull_request:command",
