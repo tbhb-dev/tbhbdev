@@ -9,7 +9,6 @@ target: tbhb-dev/tbhbdev
 parent_target: tbhb-dev/tbhbdev
 blocked_by: []
 origin: [pr-831-review-launch-fault]
-priority: Expedite
 work_type: Unplanned
 source: Triage
 number:
@@ -21,7 +20,7 @@ generated:
     model: anthropic:claude-sonnet-5-5
     surface: cli
     at: "2026-12-06T04:00:00Z"
-not_ready: cue metadata.fields.source 5 errors in empty disjunction
+not_ready: CUE found five errors in the empty disjunction for metadata.fields.source.
 mech: returned
 ---
 
@@ -48,12 +47,12 @@ The Renovate lock update for an npm tool adds an `aube` dependency graph to `mis
 ## Acceptance criteria
 
 - AC1: `renovate.yaml` sets `RENOVATE_CUSTOM_ENV_VARIABLES` to `{"MISE_NPM_PACKAGE_MANAGER":"npm"}`.
-- AC2: A CI check fails when `mise.lock` contains `aube` or `.mise/locks/` contains a file.
+- AC2: CI fails when `mise.lock` contains `aube` or `.mise/locks/` contains a file.
 
 ## Verification
 
-- V1: Regression test: with the setting, `MISE_SAFE=1 mise lock` on a bumped `cspell` pin doesn't leave `aube` entries.
-- V2: Regression test: the CI check fails on a lock fixture containing `aube` and passes on main's lock.
+- `V1:` Regression test: with the setting, `MISE_SAFE=1 mise lock` on a bumped `cspell` pin doesn't leave `aube` entries.
+- `V2:` Regression test: the CI check fails on a lock fixture containing `aube` and passes on main's lock.
 
 ## Out of scope
 
