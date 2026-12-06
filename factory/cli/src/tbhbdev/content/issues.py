@@ -12,9 +12,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, cast
 from urllib.parse import unquote
 
-from tbhbdev import userconfig
 from tbhbdev.agent import credentials as agent_credentials
-from tbhbdev.agent import settings as agent_settings
 from tbhbdev.agent.model import Invalid
 from tbhbdev.content import issue_journal
 from tbhbdev.content_model import Json, Refused, normalize
@@ -72,16 +70,11 @@ class Client(Protocol):
 
 
 def _repo_from_path(path: str) -> str | None:
-    parts = path.lstrip("/").split("/")
-    if len(parts) >= 3 and parts[0] == "repos":  # noqa: PLR2004 -- /repos/<owner>/<repo>/...
-        return f"{parts[1]}/{parts[2]}"
-    return None
-
-
-def _write_env(token: str) -> dict[str, str]:
-    env = {k: v for k, v in os.environ.items() if k != "GITHUB_TOKEN"}
-    env["GH_TOKEN"] = token
-    return env
+    match path.lstrip("/").split("/"):
+        case ["repos", owner, name, *_]:
+            return f"{owner}/{name}"
+        case _:
+            return None
 
 
 class GhClient:
@@ -97,35 +90,27 @@ class GhClient:
         self._repo = repository
         self._projects = self._projects or projects
 
-    def _write_token(self, repository: str, *, projects: bool) -> str:
-        key = (repository, projects)
-        if key in self._tokens:
-            return self._tokens[key]
-        if not projects and (repository, True) in self._tokens:
-            return self._tokens[repository, True]
-        try:
-            loaded = agent_settings.load()
-        except userconfig.ConfigError as exc:
-            raise Refused(str(exc)) from None
-        creds = next(
-            (
-                c
-                for c in loaded.credentials
-                if c.issues_app_client_id is not None and c.issues_app_pem is not None
-            ),
-            None,
-        )
-        if creds is None:
-            message = "issues App credentials are not configured"
+    def _write_env(self, repository: str | None, *, projects: bool) -> dict[str, str]:
+        if repository is None:
+            message = "cannot determine repository for issues App token"
             raise Refused(message)
-        try:
-            token = agent_credentials.issues_token(creds, repository, projects=projects)
-        except Invalid as exc:
-            raise Refused(str(exc)) from None
-        self._tokens[key] = token
-        return token
+        key = (repository, projects)
+        token = self._tokens.get(key) or (
+            self._tokens.get((repository, True)) if not projects else None
+        )
+        if token is None:
+            try:
+                token = agent_credentials.issues_write_token(
+                    repository, projects=projects
+                )
+            except Invalid as exc:
+                raise Refused(str(exc)) from None
+            self._tokens[key] = token
+        env = {k: v for k, v in os.environ.items() if k != "GITHUB_TOKEN"}
+        env["GH_TOKEN"] = token
+        return env
 
-    def _run_rest(
+    def _run(
         self,
         method: str,
         path: str,
@@ -137,45 +122,32 @@ class GhClient:
         if payload is not None:
             argv += ["--input", "-"]
         # Fixed gh command and API arguments; content is JSON on stdin.
-        if env is None:
-            done = subprocess.run(  # nosec B603
-                argv,
-                input=json.dumps(payload),
-                capture_output=True,
-                text=True,
-                check=True,
-            )
-        else:
-            done = subprocess.run(  # nosec B603
-                argv,
-                input=json.dumps(payload),
-                capture_output=True,
-                text=True,
-                check=True,
-                env=env,
-            )
+        done = subprocess.run(  # nosec B603
+            argv,
+            input=json.dumps(payload),
+            capture_output=True,
+            text=True,
+            check=True,
+            env=env,
+        )
         return cast("Json", json.loads(done.stdout))
 
     def rest(self, method: str, path: str, payload: Json | None = None) -> Json:
         if method.upper() == "GET":
-            return self._run_rest(method, path, payload)
-        repository = self._repo or _repo_from_path(path)
-        if repository is None:
-            message = "cannot determine repository for issues App token"
-            raise Refused(message)
-        token = self._write_token(repository, projects=self._projects)
-        return self._run_rest(method, path, payload, env=_write_env(token))
+            return self._run(method, path, payload)
+        repo = self._repo or _repo_from_path(path)
+        return self._run(
+            method, path, payload, env=self._write_env(repo, projects=self._projects)
+        )
 
     def graphql(self, query: str, variables: Json) -> Json:
         payload: Json = {"query": query, "variables": variables}
-        if query.lstrip().startswith("query"):
-            response = self._run_rest("POST", "graphql", payload)
-        else:
-            if self._repo is None:
-                message = "cannot determine repository for issues App token"
-                raise Refused(message)
-            token = self._write_token(self._repo, projects=True)
-            response = self._run_rest("POST", "graphql", payload, env=_write_env(token))
+        env = (
+            None
+            if query.lstrip().startswith("query")
+            else self._write_env(self._repo, projects=True)
+        )
+        response = self._run("POST", "graphql", payload, env=env)
         if response.get("errors"):
             message = "GitHub GraphQL write failed"
             raise RuntimeError(message)
