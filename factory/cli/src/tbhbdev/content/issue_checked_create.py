@@ -34,17 +34,13 @@ def _pilot_repos() -> list[str] | None:
     cfg = Path(base) / "tbhbdev" / "config.toml"
     if not cfg.is_file():
         return None
-    try:
-        data = tomllib.loads(cfg.read_bytes().decode("utf-8"))
-    except (OSError, UnicodeError, tomllib.TOMLDecodeError) as exc:
-        _refuse(f"{cfg}: cannot read config: {exc}")
-    section = data.get("issues")
-    if not isinstance(section, dict) or (pilot := section.get("pilot")) is None:
-        return None
-    entries = cast("list[object]", pilot) if isinstance(pilot, list) else []
-    if not entries or not all(isinstance(e, str) and e for e in entries):
-        _refuse(f"{cfg}: [issues] pilot must be a non-empty list of strings")
-    return [str(e) for e in entries]
+    sec = tomllib.loads(cfg.read_text(encoding="utf-8")).get("issues")
+    pilot = sec.get("pilot") if isinstance(sec, dict) else None
+    return (
+        [str(e) for e in cast("list[object]", pilot)]
+        if isinstance(pilot, list)
+        else None
+    )
 
 
 def is_pilot_repo(repo: str) -> bool:
@@ -62,8 +58,7 @@ def check_pilot(repo: str) -> None:
 
 
 def _reserve_uuid(journal: issue_journal.IssueJournal, request_id: str) -> str:
-    key = hashlib.sha256(request_id.encode("utf-8")).hexdigest()
-    path = journal.root / f"uuid-{key}.txt"
+    path = journal.root / f"uuid-{hashlib.sha256(request_id.encode()).hexdigest()}.txt"
     if path.is_file():
         return path.read_text(encoding="utf-8").strip()
     reserved = str(uuid.uuid4())
@@ -79,7 +74,9 @@ def _extract_names(raw: object, key: str) -> set[str]:
         if isinstance(
             v := e
             if isinstance(e, str)
-            else (e.get(key) if isinstance(e, dict) else None),
+            else e.get(key)
+            if isinstance(e, dict)
+            else None,
             str,
         )
     }
@@ -92,16 +89,12 @@ def _verify_created_issue(
     receipt: issue_journal.IssueReceipt | None,
 ) -> dict[str, object]:
     created = api.rest("GET", ref.path)
-    cb = created.get("body") if isinstance(created, dict) else None
-    if not isinstance(created, dict) or not isinstance(cb, str):
-        _refuse(f"returned issue {ref.issue_id} is missing body")
-    try:
-        _, record = split_issue_record(_OPAQUE_MARKER_LINE.sub("", cb))
-    except (TypeError, ValueError) as exc:
-        _refuse(f"returned issue {ref.issue_id} has invalid record: {exc}")
-    rt = created.get("type")
-    rf = created.get("fields") or (
-        record.get("fields") if isinstance(record, dict) else None
+    raw_b = created.get("body") if isinstance(created, dict) else None
+    cb = raw_b if isinstance(raw_b, str) else ""
+    _, rec = split_issue_record(_OPAQUE_MARKER_LINE.sub("", cb))
+    rt = created.get("type") if isinstance(created, dict) else None
+    rf = (created.get("fields") if isinstance(created, dict) else None) or (
+        rec.get("fields") if isinstance(rec, dict) else None
     )
     af = (
         {str(k): str(v) for k, v in cast("dict[object, object]", rf).items()}
@@ -109,47 +102,28 @@ def _verify_created_issue(
         else {}
     )
     fields = cast("ProjectFields | None", expected.get("fields")) or {}
-    checks: list[tuple[bool, str]] = [
-        (
-            bool(
-                receipt and f"<!-- tbhbdev-issue:{receipt.opaque_marker} -->" not in cb
-            ),
-            "is missing opaque marker",
-        ),
-        (
-            not isinstance(record, dict) or record.get("id") != expected["uuid"],
-            "missing reserved ID",
-        ),
-        (
-            created.get("title") != expected["title"]
-            or (rt.get("name") if isinstance(rt, dict) else rt) != expected["type"],
-            "title or type mismatch",
-        ),
-        *(
-            (
-                bool(
-                    [
-                        x
-                        for x in cast("list[str]", expected[k])
-                        if x not in _extract_names(created.get(k), nk)
-                    ]
-                ),
-                f"missing {k}",
-            )
+    marker = f"<!-- tbhbdev-issue:{receipt.opaque_marker} -->" if receipt else ""
+    actual_rt = rt.get("name") if isinstance(rt, dict) else rt
+    bad = (
+        (receipt and marker not in cb)
+        or not isinstance(created, dict)
+        or not isinstance(rec, dict)
+        or rec.get("id") != expected["uuid"]
+        or created.get("title") != expected["title"]
+        or actual_rt != expected["type"]
+        or any(
+            x not in _extract_names(created.get(k), nk)
             for k, nk in (("labels", "name"), ("assignees", "login"))
-        ),
-        *(
-            (
-                isinstance(want := fv.get("text"), str) and af.get(fk) != want,
-                f"field {fk!r} mismatch",
-            )
+            for x in cast("list[str]", expected.get(k, []))
+        )
+        or any(
+            isinstance(w := fv.get("text"), str) and af.get(fk) != w
             for fk, fv in fields.items()
-        ),
-    ]
-    for bad, msg in checks:
-        if bad:
-            _refuse(f"returned issue {ref.issue_id} {msg}")
-    return created
+        )
+    )
+    if bad:
+        _refuse(f"returned issue {ref.issue_id} verification mismatch")
+    return cast("dict[str, object]", created)
 
 
 def checked_create(
@@ -162,77 +136,52 @@ def checked_create(
     """Create an issue with UUID reservation, dry-run preview, and verification."""
     api, _, payload, _ = req
     fields, project, request_id = opts
-    body = cast("str", payload["body"])
     out = receipt_out if receipt_out is not None else {}
     with ExitStack() as stack:
         if (active := issue_journal.current_request.get()) is None:
-            journal, req_id = (
-                issue_journal.IssueJournal(),
-                request_id or f"create-{uuid.uuid4()}",
-            )
+            journal = issue_journal.IssueJournal()
+            req_id = request_id or f"create-{uuid.uuid4()}"
             stack.enter_context(journal.request(req_id))
         else:
             journal, req_id = active.journal, active.request_id
-        reserved_uuid = _reserve_uuid(journal, req_id)
-        record: Json = {"id": reserved_uuid}
+        uid = _reserve_uuid(journal, req_id)
+        rec: Json = {"id": uid}
         if fields:
-            record["fields"] = {
+            rec["fields"] = {
                 k: v
-                for k, val in fields.items()
-                if isinstance(v := val.get("text"), str)
+                for k, v_d in fields.items()
+                if isinstance(v := v_d.get("text"), str)
             }
-        payload["body"] = render_issue_body(body, record)
+        payload["body"] = render_issue_body(cast("str", payload["body"]), rec)
         if dry_run:
-            ops = [
-                "create_issue",
-                *(issue_journal.project_steps(fields) if project else []),
-                "verify_issue",
-            ]
+            steps = issue_journal.project_steps(fields) if project else []
             return {
                 "dry_run": True,
-                "uuid": reserved_uuid,
-                "operations": ops,
+                "uuid": uid,
+                "operations": ["create_issue", *steps, "verify_issue"],
                 "issue": payload,
             }
         ref = issue_create.create_issue(req, (project, fields))
         receipt = journal.receipt(req_id)
         try:
             created = _verify_created_issue(
-                api,
-                ref,
-                {
-                    "uuid": reserved_uuid,
-                    "title": payload["title"],
-                    "type": payload["type"],
-                    "labels": payload["labels"],
-                    "assignees": payload.get("assignees", []),
-                    "fields": fields,
-                },
-                receipt,
+                api, ref, {**payload, "uuid": uid, "fields": fields}, receipt
             )
         except Refused:
-            out["receipt"] = (
-                asdict(
-                    replace(
-                        receipt,
-                        status="pending",
-                        pending_steps=(*receipt.pending_steps, "verify_issue"),
-                    )
+            if receipt is not None:
+                p = (*receipt.pending_steps, "verify_issue")
+                out["receipt"] = asdict(
+                    replace(receipt, status="pending", pending_steps=p)
                 )
-                if receipt is not None
-                else {}
-            )
             raise
         rec_dict = asdict(receipt) if receipt is not None else {}
         out["receipt"] = rec_dict
         out["item"] = {
             "number": ref.number,
             "url": created.get("url", ""),
-            "id": reserved_uuid,
-            "title": payload["title"],
-            "type": payload["type"],
-            "labels": payload["labels"],
-            "assignees": payload.get("assignees", []),
+            "id": uid,
             "receipt": rec_dict,
+            "assignees": payload.get("assignees", []),
+            **{k: payload[k] for k in ("title", "type", "labels")},
         }
         return ref

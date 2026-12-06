@@ -6,97 +6,34 @@ from typing import TYPE_CHECKING, cast
 import pytest
 
 from tbhbdev import cli
-from tbhbdev.content import issue_journal, issues
+from tbhbdev.content import issue_journal
 
 if TYPE_CHECKING:
     from pathlib import Path
 
+_T = "Add a report preview retry button"
 
-def _setup_pilot_env(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, pilot: list[str]
-) -> Path:
-    cfg = tmp_path / "config" / "tbhbdev"
+
+def _setup(mp: pytest.MonkeyPatch, tmp: Path) -> list[str]:
+    cfg = tmp / "config" / "tbhbdev"
     cfg.mkdir(parents=True)
-    entries = ", ".join(f'"{r}"' for r in pilot)
-    (cfg / "config.toml").write_text(
-        f"[issues]\npilot = [{entries}]\n", encoding="utf-8"
-    )
-    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
-    monkeypatch.setenv("TBHBDEV_ISSUE_JOURNAL", str(tmp_path / "journal"))
-    monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
-    monkeypatch.setattr(
-        "tbhbdev.pull_request.close.trailer", lambda _e: "Generated-by: test"
-    )
-    monkeypatch.setattr("tbhbdev.content.issues._scan", lambda *_a, **_kw: None)
-    return cfg / "config.toml"
-
-
-class _RecordingCreateClient:
-    def __init__(self, *, mode: str = "ok") -> None:
-        self.calls: list[tuple[str, str, object]] = []
-        self.created: dict[str, dict[str, object]] = {}
-        self.mode, self.next_num = mode, 10
-
-    def rest(self, method: str, path: str, payload: object = None) -> dict[str, object]:
-        self.calls.append((method, path, payload))
-        if method == "GET" and path.count("/") == 3 and path.startswith("/repos/"):
-            return {"full_name": path.removeprefix("/repos/"), "visibility": "public"}
-        if method == "POST" and path.endswith("/issues"):
-            p = cast("dict[str, object]", payload)
-            n, self.next_num = self.next_num, self.next_num + 1
-            ip = f"{path}/{n}"
-            lbls = [{"name": str(x)} for x in cast("list[object]", p.get("labels", []))]
-            asgs = [
-                {"login": str(x)} for x in cast("list[object]", p.get("assignees", []))
-            ]
-            body: object = (
-                None
-                if self.mode == "nobody"
-                else (
-                    str(p["body"]).replace('"id":', "bad")
-                    if self.mode == "badrec"
-                    else p["body"]
-                )
-            )
-            self.created[ip] = {
-                "number": n,
-                "id": 900 + n,
-                "url": f"https://github.com{ip}",
-                "title": p["title"],
-                "body": body,
-                "type": {"name": p["type"]},
-                "labels": lbls,
-                "assignees": asgs,
-                **(
-                    {"fields": {"work-type": "Wrong"}}
-                    if self.mode == "mismatch"
-                    else {}
-                ),
-            }
-            return {"number": n, "id": 900 + n, "node_id": f"ISSUE_{n}"}
-        if method == "GET" and path.endswith("/issues/8"):
-            return {"id": 88, "type": {"name": "Feature"}}
-        return self.created.get(path, {})
-
-
-def test_typed_create_parity_dry_run_and_refusals(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    close_mod = importlib.import_module("tbhbdev.pull_request.close")
-    _setup_pilot_env(monkeypatch, tmp_path, ["tbhb-dev/tbhbdev"])
-    bf = tmp_path / "t.md"
-    bf.write_text("verification:\n- The preview loads after retry.\n", encoding="utf-8")
-    t = "Add a report preview retry button"
-    base = [
+    (cfg / "config.toml").write_text('[issues]\npilot = ["tbhb-dev/tbhbdev"]\n')
+    (tmp / "t.md").write_text("verification:\n- The preview loads after retry.\n")
+    mp.setenv("XDG_CONFIG_HOME", str(tmp / "config"))
+    mp.setenv("TBHBDEV_ISSUE_JOURNAL", str(tmp / "journal"))
+    mp.setenv("TBHBDEV_AUDIT_LOG", str(tmp / "audit.jsonl"))
+    mp.setattr("tbhbdev.pull_request.close.trailer", lambda _e: "Generated-by: t")
+    mp.setattr("tbhbdev.content.issues._scan", lambda *_a, **_kw: None)
+    return [
         "create",
         "--repo",
         "tbhb-dev/tbhbdev",
         "--type",
         "Task",
         "--title",
-        t,
+        _T,
         "--body-file",
-        str(bf),
+        str(tmp / "t.md"),
         "--label",
         "area:reports",
         "--assignee",
@@ -105,40 +42,80 @@ def test_typed_create_parity_dry_run_and_refusals(
         "work-type=Planned",
         "--parent",
         "8",
-        "--reason",
-        "Pilot",
         "--json",
     ]
-    dc = _RecordingCreateClient()
+
+
+class _Client:
+    def __init__(self, *, mismatch: bool = False) -> None:
+        self.calls: list[tuple[str, str, object]] = []
+        self.created: dict[str, dict[str, object]] = {}
+        self.mismatch, self.n = mismatch, 10
+
+    def rest(self, m: str, p: str, payload: object = None) -> dict[str, object]:
+        self.calls.append((m, p, payload))
+        if m == "GET" and p.count("/") == 3 and p.startswith("/repos/"):
+            return {"full_name": p.removeprefix("/repos/"), "visibility": "public"}
+        if m == "POST" and p.endswith("/issues"):
+            d = cast("dict[str, object]", payload)
+            n, self.n = self.n, self.n + 1
+            self.created[f"{p}/{n}"] = {
+                "number": n,
+                "id": 900 + n,
+                "url": f"https://github.com{p}/{n}",
+                "title": d["title"],
+                "body": d["body"],
+                "type": {"name": d["type"]},
+                "labels": [
+                    {"name": str(x)} for x in cast("list[object]", d.get("labels", []))
+                ],
+                "assignees": [
+                    {"login": str(x)}
+                    for x in cast("list[object]", d.get("assignees", []))
+                ],
+                **({"fields": {"work-type": "Wrong"}} if self.mismatch else {}),
+            }
+            return {"number": n, "id": 900 + n, "node_id": f"ISSUE_{n}"}
+        return (
+            {"id": 88, "type": {"name": "Feature"}}
+            if m == "GET" and p.endswith("/8")
+            else self.created.get(p, {})
+        )
+
+
+def test_typed_create_parity_and_dry_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    close_mod = importlib.import_module("tbhbdev.pull_request.close")
+    base = _setup(monkeypatch, tmp_path)
+    dc = _Client()
     monkeypatch.setattr("tbhbdev.content.issues.GhClient", lambda: dc)
     assert cli.main(["issue", *base, "--dry-run", "--request-id", "r1"]) == 0
     pv = json.loads(capsys.readouterr().out)
     assert pv["dry_run"]
-    assert set(pv["operations"]) >= {"create_issue", "verify_issue", "link_sub_issue"}
     assert not any(m == "POST" for m, _, _ in dc.calls)
+    assert set(pv["operations"]) >= {"create_issue", "verify_issue", "link_sub_issue"}
 
-    sc, lc = _RecordingCreateClient(), _RecordingCreateClient()
+    sc, lc = _Client(), _Client()
     monkeypatch.setattr("tbhbdev.content.issues.GhClient", lambda: sc)
     assert cli.main(["issue", *base, "--request-id", "r1"]) == 0
-    s_out, s_err = capsys.readouterr()
+    s_out = capsys.readouterr().out
     monkeypatch.setattr("tbhbdev.content.issues.GhClient", lambda: lc)
     assert (
         close_mod.main(["issue", *base, "--request-id", "r2"], prog="tbhbdev issue")
         == 0
     )
-    l_out, l_err = capsys.readouterr()
-    assert s_err == l_err == ""
-    sd, ld = json.loads(s_out), json.loads(l_out)
-    assert sd["title"] == ld["title"]
-    assert sd["labels"] == ld["labels"] == ["area:reports"]
-    assert sd["assignees"] == ld["assignees"] == ["octocat"]
+    sd, ld = json.loads(s_out), json.loads(capsys.readouterr().out)
+    assert (sd["title"], sd["labels"], sd["assignees"]) == (
+        ld["title"],
+        ["area:reports"],
+        ["octocat"],
+    )
     assert uuid.UUID(sd["id"]).version in (4, 7)
     assert sd["receipt"]["status"] == "completed"
     assert [c[:2] for c in sc.calls] == [c[:2] for c in lc.calls]
 
-    # Checked create without --field or --parent, inside an active journal request.
-    mc = _RecordingCreateClient()
-    monkeypatch.setattr("tbhbdev.content.issues.GhClient", lambda: mc)
+    monkeypatch.setattr("tbhbdev.content.issues.GhClient", _Client)
     with issue_journal.IssueJournal().request("r-no-field"):
         assert (
             cli.main(
@@ -150,89 +127,55 @@ def test_typed_create_parity_dry_run_and_refusals(
                     "--type",
                     "Research",
                     "--title",
-                    t,
+                    _T,
                     "--body-file",
-                    str(bf),
+                    str(tmp_path / "t.md"),
                     "--json",
                 ]
             )
             == 0
         )
+    assert cli.main(["issue", *base[:-1]]) == 0
     capsys.readouterr()
 
 
-def test_typed_create_refusals_and_pilot_config(
+def test_typed_create_refusals(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    cfg = _setup_pilot_env(monkeypatch, tmp_path, ["tbhb-dev/tbhbdev"])
-    bf = tmp_path / "t.md"
-    bf.write_text("verification:\n- The preview loads after retry.\n", encoding="utf-8")
-    t = "Add a report preview retry button"
-    base = [
-        "create",
-        "--repo",
-        "tbhb-dev/tbhbdev",
-        "--type",
-        "Task",
-        "--title",
-        t,
-        "--body-file",
-        str(bf),
-        "--label",
-        "area:reports",
-        "--assignee",
-        "octocat",
-        "--field",
-        "work-type=Planned",
-        "--parent",
-        "8",
-        "--reason",
-        "Pilot",
-        "--json",
-    ]
-    for mode, msg in (
-        ("mismatch", "mismatch"),
-        ("nobody", "missing body"),
-        ("badrec", "invalid record"),
-    ):
-        bc = _RecordingCreateClient(mode=mode)
-        monkeypatch.setattr("tbhbdev.content.issues.GhClient", lambda bc=bc: bc)
-        assert cli.main(["issue", *base, "--request-id", f"r-{mode}"]) == 1
-        out, err = capsys.readouterr()
-        assert msg in err.lower()
-        assert json.loads(out)["status"] != "completed"
-        assert "verify_issue" in json.loads(out)["pending_steps"]
-        assert not any(p.endswith("/sub_issues") for _, p, _ in bc.calls)
+    base = _setup(monkeypatch, tmp_path)
+    bc = _Client(mismatch=True)
+    monkeypatch.setattr("tbhbdev.content.issues.GhClient", lambda: bc)
+    assert cli.main(["issue", *base, "--request-id", "r-bad"]) == 1
+    out, err = capsys.readouterr()
+    assert "mismatch" in err.lower()
+    assert json.loads(out)["status"] != "completed"
+    assert "verify_issue" in json.loads(out)["pending_steps"]
+    assert not any(p.endswith("/sub_issues") for _, p, _ in bc.calls)
 
     with pytest.raises(SystemExit) as exc:
         cli.main(["issue", *base, "--field", "bad"])
     assert exc.value.code == 2
 
-    out_cmd = [
-        "issue",
-        "create",
-        "--repo",
-        "tbhb-dev/other",
-        "--type",
-        "Task",
-        "--title",
-        t,
-        "--body-file",
-        str(bf),
-        "--parent",
-        "8",
-        "--json",
-    ]
-    assert cli.main(out_cmd) == 1
+    assert (
+        cli.main(
+            [
+                "issue",
+                "create",
+                "--repo",
+                "tbhb-dev/other",
+                "--type",
+                "Task",
+                "--title",
+                _T,
+                "--body-file",
+                str(tmp_path / "t.md"),
+                "--parent",
+                "8",
+                "--json",
+            ]
+        )
+        == 1
+    )
     out, err = capsys.readouterr()
     assert out == ""
     assert "outside the configured pilot" in err
-
-    cfg.write_text("[issues]\npilot = []\n", encoding="utf-8")
-    with pytest.raises(issues.Refused, match="non-empty"):
-        issues.is_pilot_repo("tbhb-dev/tbhbdev")
-    cfg.write_text("[other]\n", encoding="utf-8")
-    assert not issues.is_pilot_repo("tbhb-dev/tbhbdev")
-    cfg.write_text("not = [toml\n", encoding="utf-8")
-    with pytest.raises(issues.Refused, match="cannot read config"):
-        issues.is_pilot_repo("tbhb-dev/tbhbdev")

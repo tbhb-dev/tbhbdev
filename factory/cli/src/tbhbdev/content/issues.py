@@ -169,27 +169,23 @@ def create_issue(  # noqa: PLR0913 -- Public plugin interface.
     payload: Json = {"title": title, "body": body, "type": issue_type, "labels": labels}
     if assignees:
         payload["assignees"] = assignees
-    if not (verify or request_id is not None):
-        if dry_run:
-            return (
-                payload
-                if project is None
-                else {
-                    "issue": payload,
-                    "project": issue_journal.project_preview(
-                        project, "<created-issue-node-id>", fields
-                    ),
-                }
-            )
-        return issue_create.create_issue(
-            (api, repo, payload, caller), (project, fields)
+    if verify or request_id is not None:
+        return checked_create(
+            (api, repo, payload, caller),
+            (fields, project, request_id),
+            dry_run=dry_run,
+            receipt_out=receipt_out,
         )
-    return checked_create(
-        (api, repo, payload, caller),
-        (fields, project, request_id),
-        dry_run=dry_run,
-        receipt_out=receipt_out,
-    )
+    if dry_run:
+        if project is not None:
+            return {
+                "issue": payload,
+                "project": issue_journal.project_preview(
+                    project, "<created-issue-node-id>", fields
+                ),
+            }
+        return payload
+    return issue_create.create_issue((api, repo, payload, caller), (project, fields))
 
 
 def add_comment(

@@ -35,6 +35,7 @@ from typing import TYPE_CHECKING
 from tbhbdev import issue_import, userconfig
 from tbhbdev.agent import settings as agent_settings
 from tbhbdev.content import issues as content
+from tbhbdev.content import task_parent
 from tbhbdev.identity import trailers as identity_trailers
 from tbhbdev.identity import worker_identity
 from tbhbdev.identity.commit import grammar as identity_commit_grammar
@@ -324,6 +325,48 @@ def validate_issue(args: argparse.Namespace, body: str) -> None:
         raise content.Refused(message)
 
 
+def write_issue(args: argparse.Namespace) -> int:
+    caller = "tbhbdev issue create"
+    if args.reason is not None:
+        caller += f": {args.reason}"
+    try:
+        body = args.body_file.read_text(encoding="utf-8")
+        validate_issue(args, body)
+        if args.type == "Task" and args.parent is not None:
+            repo, number = args.parent
+            owner, name = (repo or args.repo).split("/")
+            task_parent.check_task_parent(content.IssueRef(owner, name, number))
+        if issue_write.is_checked(args):
+            return issue_write.write_checked_issue(args, body, caller)
+        result = content.create_issue(
+            args.repo,
+            args.title,
+            body,
+            issue_type=args.type,
+            labels=args.label,
+            caller=caller,
+            dry_run=args.dry_run,
+        )
+        if not isinstance(result, content.IssueRef):
+            print(json.dumps(result))
+            return 0
+        print(f"https://github.com/{result.owner}/{result.repo}/issues/{result.number}")
+        print(result.number, flush=True)
+        if args.parent is not None:
+            repo, number = args.parent
+            owner, name = (repo or args.repo).split("/")
+            content.link_sub_issue(
+                content.IssueRef(owner, name, number), result, caller=caller
+            )
+    except (OSError, UnicodeError, content.Refused) as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    except subprocess.CalledProcessError as exc:
+        print(exc.stderr, end="", file=sys.stderr)
+        return exc.returncode
+    return 0
+
+
 def add_creation_arguments(creating: argparse.ArgumentParser) -> None:
     creating.add_argument(
         "--repo", required=True, type=issue_repository, metavar="OWNER/REPO"
@@ -332,19 +375,10 @@ def add_creation_arguments(creating: argparse.ArgumentParser) -> None:
     creating.add_argument("--title", required=True)
     creating.add_argument("--body-file", required=True, type=Path, metavar="FILE")
     creating.add_argument("--label", action="append", default=[])
-    creating.add_argument("--assignee", action="append", default=[], metavar="LOGIN")
-    creating.add_argument(
-        "--field",
-        action="append",
-        default=[],
-        type=issue_write.field_assignment,
-        metavar="KEY=VALUE",
-    )
     creating.add_argument("--parent", type=parent_reference, metavar="N|OWNER/REPO#N")
     creating.add_argument("--reason", type=non_blank)
-    creating.add_argument("--request-id", type=non_blank, metavar="ID")
     creating.add_argument("--dry-run", action="store_true")
-    creating.add_argument("--json", action="store_true")
+    issue_write.add_checked_args(creating, non_blank)
 
 
 def link_spelling(args: argparse.Namespace) -> None:
@@ -466,7 +500,7 @@ def main(
     args = build_parser(prog).parse_args(argv)
     if args.verb == "create":
         trailer(os.environ if env is None else env)
-        return issue_write.write_issue(args, validate=validate_issue)
+        return write_issue(args)
     if args.verb != "close":
         return write_relationship(args)
     env = os.environ if env is None else env
