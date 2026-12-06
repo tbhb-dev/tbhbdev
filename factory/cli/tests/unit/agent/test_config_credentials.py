@@ -165,3 +165,27 @@ def test_gh_with_the_pull_requests_app_is_refused() -> None:
         "[agent.credentials.agent] gh must not be set with the pull_requests_app keys"
     )
     assert config.parse(gh_only()).credentials[0].pull_requests_app_pem is None
+
+
+def test_issues_app_references_are_optional() -> None:
+    cred = config.parse(GOOD).credentials[0]
+    assert (cred.issues_app_client_id, cred.issues_app_pem) == (None, None)
+    table = edited("credentials", "agent", "issues_app_client_id", value="v/i/c")
+    account = cast("Table", cast("Table", table["credentials"])["agent"])
+    account["issues_app_pem"] = "v/i/p"
+    cred = config.parse(table).credentials[0]
+    assert (cred.issues_app_client_id, cred.issues_app_pem) == ("v/i/c", "v/i/p")
+
+
+@pytest.mark.parametrize(
+    ("present", "missing"),
+    [
+        ("issues_app_client_id", "issues_app_pem"),
+        ("issues_app_pem", "issues_app_client_id"),
+    ],
+)
+def test_partial_issues_app_configuration_is_refused(
+    present: str, missing: str
+) -> None:
+    table = edited("credentials", "agent", present, value="v/i/ref")
+    assert refused(table) == f"[agent.credentials.agent] {missing} is required"

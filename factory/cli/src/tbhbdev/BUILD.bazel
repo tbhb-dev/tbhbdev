@@ -45,7 +45,7 @@ cli_py_library(
         ":content_decision_record",
         ":content_model",
         ":runner",
-        "//factory/cli/src/tbhbdev/content:issues",
+        "//factory/cli/src/tbhbdev/content:issue_client",
         "//factory/cli/src/tbhbdev/pull_request:frontmatter",
         "//factory/cli/src/tbhbdev/pull_request:repository",
         "//factory/cli/src/tbhbdev/repo:bootstrap",
@@ -112,10 +112,16 @@ cli_py_library(
 cli_py_library(
     name = "content_vet",
     srcs = ["content_vet.py"],
-    data = ["//factory/cli/src/tbhbdev/pm:schema_files"],
+    data = [
+        "//factory/cli:schemas",
+        "//factory/cli/src/tbhbdev/pm:schema_files",
+    ],
     imports = [".."],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = [":cue_runtime"],
+    deps = [
+        ":content_model",
+        ":cue_runtime",
+    ],
 )
 
 cli_py_library(
@@ -162,8 +168,27 @@ cli_py_library(
     imports = [".."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
+        ":content_vet",
+        ":issue_check",
         ":issue_import",
+        ":issue_status",
+        "//factory/cli/src/tbhbdev/content:issue_client",
+        "//factory/cli/src/tbhbdev/content:issue_relations",
+        "//factory/cli/src/tbhbdev/content:issues",
         "//factory/cli/src/tbhbdev/pull_request:close",
+    ],
+)
+
+cli_py_library(
+    name = "issue_check",
+    srcs = ["issue_check.py"],
+    imports = [".."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":content_vet",
+        "//factory/cli/src/tbhbdev/content:issue_client",
+        "//factory/cli/src/tbhbdev/content:issues",
+        "//factory/cli/src/tbhbdev/pull_request:frontmatter",
     ],
 )
 
@@ -172,6 +197,7 @@ cli_py_library(
     srcs = ["issue_import.py"],
     imports = [".."],
     visibility = ["//factory/cli:__subpackages__"],
+    deps = [":issue_status"],
 )
 
 cli_py_library(
@@ -394,4 +420,11 @@ cli_py_library(
     imports = [".."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [":__init__"],
+)
+
+cli_py_library(
+    name = "issue_status",
+    srcs = ["issue_status.py"],
+    imports = [".."],
+    visibility = ["//factory/cli:__subpackages__"],
 )

@@ -69,14 +69,14 @@
           "enum": ["generated", "assisted"]
         },
         "harness": {
-          "description": "Harness slug with an optional version after a colon, as in claude-code:2.1.316. Slugs: claude-code, codex, antigravity.",
+          "description": "Harness slug with an optional version after a colon, as in claude-code:2.1.316, or unknown for backfilled or imported entries. Slugs: claude-code, codex, antigravity.",
           "type": "string",
-          "pattern": "^(claude-code|codex|antigravity)(:[0-9A-Za-z][0-9A-Za-z._+-]*)?$"
+          "pattern": "^(unknown|(claude-code|codex|antigravity)(:[0-9A-Za-z][0-9A-Za-z._+-]*)?)$"
         },
         "model": {
-          "description": "The creator's canonical API model ID with its provider, as <provider>:<model-id>. Providers are OpenTelemetry gen_ai.provider.name values: anthropic, openai, gcp.gemini. No effort suffix.",
+          "description": "The creator's canonical API model ID with its provider, as <provider>:<model-id>, or unknown for backfilled or imported entries. Providers are OpenTelemetry gen_ai.provider.name values: anthropic, openai, gcp.gemini. No effort suffix.",
           "type": "string",
-          "pattern": "^(anthropic|openai|gcp\\.gemini):[0-9A-Za-z][0-9A-Za-z._-]*$"
+          "pattern": "^(unknown|(anthropic|openai|gcp\\.gemini):[0-9A-Za-z][0-9A-Za-z._-]*)$"
         },
         "effort": {
           "description": "Reasoning effort exactly as the harness reported it, lowercased, such as low, high, or max. Never mapped across vendors.",
@@ -96,9 +96,17 @@
           "description": "The subagent that did the work, in the same hashed form as session. Omitted for the root agent.",
           "$ref": "#/$defs/hashedId"
         },
+        "recovered": {
+          "description": "How or whether the contributor identity was recovered from logs or backfilled, such as true or session-log. No whitespace, semicolons, or commas.",
+          "type": "string",
+          "pattern": "^[^\\s;,]+$"
+        },
         "at": {
-          "description": "When the contribution was made: a UTC ISO 8601 date-time with whole seconds and a Z suffix.",
-          "$ref": "#/$defs/timestamp"
+          "description": "When the contribution was made: a UTC ISO 8601 date-time with whole seconds and a Z suffix, or unknown for backfilled or imported entries.",
+          "oneOf": [
+            { "$ref": "#/$defs/timestamp" },
+            { "const": "unknown" }
+          ]
         }
       }
     },

@@ -33,6 +33,16 @@ TRAILER_VALUE_CASES = [
     ),
     (f"LLM {GOOD}", None),
     ("LLM harness=antigravity;model=gcp.gemini:m;surface=cli", None),
+    ("LLM harness=unknown;model=unknown", None),
+    ("LLM harness=unknown;model=unknown;recovered=true", None),
+    ("LLM harness=claude-code;model=anthropic:m;recovered=session-log", None),
+    (f"LLM harness=unknown;model=unknown;recovered=true;session={ROOT}", None),
+    (
+        "LLM harness=unknown;recovered=true;model=unknown",
+        "attributes out of order or duplicated",
+    ),
+    ("LLM harness=unknown:1.0;model=unknown", "unknown harness unknown:1.0"),
+    ("LLM harness=cursor;model=m", "unknown harness cursor"),
     ("LLM harness=codex;model=openai:m some prose", None),
     ("LLM prose harness=codex:1:2;model=a=b;surface=c=d more prose", None),
     *[
@@ -106,6 +116,10 @@ def test_check_pair() -> None:
         == "bad session hash"
     )
     assert commit_grammar.check_pair("harness=codex:1:2") is None
+    assert commit_grammar.check_pair("harness=unknown") is None
+    assert commit_grammar.check_pair("harness=unknown:1") == "unknown harness unknown:1"
+    assert commit_grammar.check_pair("recovered=true") is None
+    assert commit_grammar.check_pair("recovered=a,b") == "bad attribute 'recovered=a,b'"
 
 
 def test_check_message_orders_and_signoff() -> None:
@@ -215,3 +229,27 @@ def test_check_message_accepts_the_tool_line_and_the_mixed_pair() -> None:
     assert commit_grammar.check_message(f"s\n\n{bad}\n{llm}\n") == [
         f"{bad}: version required"
     ]
+
+
+@pytest.mark.parametrize("part", ["build", "stack-parent", "review-fix", "refinement"])
+def test_check_value_accepts_each_part(part: str) -> None:
+    value = f"LLM harness=codex;model=m;part={part};session={ROOT}"
+    assert commit_grammar.check_value(value) is None
+    assert commit_grammar.check_value(value.replace(f";part={part}", "")) is None
+
+
+@pytest.mark.parametrize("part", ["Build", "other", "build-x", "stack_parent"])
+def test_check_value_rejects_an_unknown_part(part: str) -> None:
+    value = f"LLM harness=codex;model=m;part={part}"
+    assert commit_grammar.check_value(value) == f"bad part {part}"
+
+
+def test_check_value_keeps_part_in_alphabetical_order() -> None:
+    blob = f"harness=codex;model=m;session={ROOT};part=build"
+    assert commit_grammar.check_value(f"LLM {blob}") == (
+        "attributes out of order or duplicated"
+    )
+    blob = "harness=codex;model=m;part=build;part=build"
+    assert commit_grammar.check_value(f"LLM {blob}") == (
+        "attributes out of order or duplicated"
+    )

@@ -588,3 +588,21 @@ def test_check_pair_warns_on_stderr_in_process(
     assert capsys.readouterr().err == ""
     assert ai.check_pair("model=a=b") is None
     assert capsys.readouterr().err == ""
+
+
+@pytest.mark.parametrize("part", ["build", "stack-parent", "review-fix", "refinement"])
+def test_part_accepts(part: str) -> None:
+    assert ai.check_value(f"LLM harness=codex;model=m;part={part}") is None
+    assert ai.check_value(f"LLM {GOOD}") is None
+
+
+@pytest.mark.parametrize("part", ["Build", "other", "build-x"])
+def test_part_rejects(part: str) -> None:
+    assert ai.check_value(f"LLM harness=codex;model=m;part={part}") == (
+        f"bad part {part}"
+    )
+
+
+def test_part_keeps_alphabetical_order() -> None:
+    blob = f"harness=codex;model=m;session={ROOT};part=build"
+    assert ai.check_value(f"LLM {blob}") == "attributes out of order or duplicated"

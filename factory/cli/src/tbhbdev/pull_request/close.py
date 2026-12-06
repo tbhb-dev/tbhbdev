@@ -35,6 +35,7 @@ from typing import TYPE_CHECKING
 from tbhbdev import issue_import, userconfig
 from tbhbdev.agent import settings as agent_settings
 from tbhbdev.content import issues as content
+from tbhbdev.content import task_parent
 from tbhbdev.identity import trailers as identity_trailers
 from tbhbdev.identity import worker_identity
 from tbhbdev.identity.commit import grammar as identity_commit_grammar
@@ -331,6 +332,10 @@ def write_issue(args: argparse.Namespace) -> int:
     try:
         body = args.body_file.read_text(encoding="utf-8")
         validate_issue(args, body)
+        if args.type == "Task" and args.parent is not None:
+            repo, number = args.parent
+            owner, name = (repo or args.repo).split("/")
+            task_parent.check_task_parent(content.IssueRef(owner, name, number))
         result = content.create_issue(
             args.repo,
             args.title,
@@ -373,8 +378,21 @@ def add_creation_arguments(creating: argparse.ArgumentParser) -> None:
     creating.add_argument("--dry-run", action="store_true")
 
 
+def link_spelling(args: argparse.Namespace) -> None:
+    """Rewrite ``link`` as the old spelling that names the same write."""
+    if args.parent_issue is not None:
+        args.verb = "unlink-sub" if args.remove else "link-sub"
+        args.first, args.second = args.parent_issue, args.issue
+    else:
+        args.verb = "unblock" if args.remove else "block"
+        args.first, args.second = args.issue, args.blocked_by
+    args.blocking = None
+
+
 def write_relationship(args: argparse.Namespace) -> int:
     """Resolve both references and send the relationship write to content."""
+    if args.verb == "link":
+        link_spelling(args)
     if args.blocking is not None:
         first, second = args.blocking, args.first
     else:
@@ -430,6 +448,17 @@ def build_parser(prog: str | None = None) -> argparse.ArgumentParser:
                 "descend from the executable in the config's [agent.worker] table",
             )
             add_creation_arguments(one.add_parser("create"))
+            linking = one.add_parser("link")
+            linking.add_argument("issue", type=issue_reference)
+            relation = linking.add_mutually_exclusive_group(required=True)
+            relation.add_argument(
+                "--parent", dest="parent_issue", metavar="PARENT", type=issue_reference
+            )
+            relation.add_argument(
+                "--blocked-by", metavar="BLOCKER", type=issue_reference
+            )
+            linking.add_argument("--remove", action="store_true")
+            linking.add_argument("--dry-run", action="store_true")
             for verb in RELATIONSHIP_WRITES:
                 relationship = one.add_parser(verb)
                 relationship.add_argument("--dry-run", action="store_true")

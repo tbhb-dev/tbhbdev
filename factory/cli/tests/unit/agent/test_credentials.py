@@ -111,6 +111,43 @@ def test_build_refusal_names_failed_step_and_error_class(
     assert caught.value.__cause__ is None
 
 
+def test_issues_app_token(monkeypatch: pytest.MonkeyPatch) -> None:
+    settings = ex.host_settings()
+    without = settings.credentials[0]
+    refs = dataclasses.replace(
+        without, issues_app_client_id="v/i/c", issues_app_pem="v/i/p"
+    )
+    mint_calls: list[tuple[str, dict[str, str]]] = []
+    monkeypatch.setattr(secrets, "read", {"v/i/c": "cid", "v/i/p": "pem"}.__getitem__)
+
+    def fake_mint(
+        _env: object,
+        *,
+        app_id: str,
+        pem: str,
+        repository: str,
+        permissions: dict[str, str],
+    ) -> gh_app_api.Minted:
+        assert (app_id, pem) == ("cid", "pem")
+        mint_calls.append((repository, permissions))
+        return gh_app_api.Minted("app-tok", 3600)
+
+    monkeypatch.setattr(gh_app_api, "mint_token", fake_mint)
+    configured = dataclasses.replace(settings, credentials=(refs,))
+    monkeypatch.setattr(credentials.agent_settings, "load", lambda: configured)
+    assert credentials.issues_write_token("example/demo") == "app-tok"
+    assert credentials.issues_write_token("example/demo", projects=True) == "app-tok"
+    assert mint_calls == [
+        ("example/demo", {"issues": "write"}),
+        ("example/demo", {"issues": "write", "organization_projects": "write"}),
+    ]
+    with pytest.raises(Invalid, match="issues App credentials"):
+        credentials.issues_token(without, "example/demo")
+    monkeypatch.setattr(credentials.agent_settings, "load", lambda: settings)
+    with pytest.raises(Invalid, match="issues App credentials"):
+        credentials.issues_write_token("example/demo")
+
+
 REVIEW_VALUES = {
     "example/app/client": "fake-review-client-value",
     "example/app/pem": "fake-review-key-value",

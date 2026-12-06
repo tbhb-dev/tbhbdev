@@ -1,0 +1,12 @@
+{
+  "issue-types": {
+    "Task": "Part of a leaf that gets its own run. Sub-issue of one non-Task leaf or service record",
+    "Change": "Alters a running host, service or account, with its class, risk, plan, approver, rollback and verification",
+    "Request": "Asks the operator, or another role, for an action, access or information"
+  },
+  "issue-fields": {
+    "ID": "Immutable record identifier. Check it's unused across work items and decisions before writing",
+    "Name": "Human lookup slug from the filename. The native issue title stays the title",
+    "Severity": "Impact of a defect, an incident or a problem"
+  }
+}

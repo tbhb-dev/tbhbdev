@@ -67,6 +67,15 @@ Use GitHub's project and issue pages to confirm the options each role can see. A
 
 For rollback, disable pilot access and take `Work` out of service. Restore prior settings from the saved definitions, including the previous status automation where applicable. Preserve the project items and write receipts. Verify the restored access and status writer before resuming work.
 
+## Set organization issue descriptions
+
+The approved descriptions are grouped by issue type and issue field. [Organization issue descriptions](org-issue-descriptions.json)
+
+1. In GitHub organization settings, open **Issue types** and **Issue fields** as an organization administrator. Save the current description for every entry in the change record before editing. Record any blank descriptions.
+2. Set **Description** for Task, Change, and Request under **Issue types** and for ID, Name, and Severity under **Issue fields**. Use the supplied text exactly.
+3. Reopen each entry as an administrator and compare its description to the approved text. Use a separate member session to check the descriptions on an issue the member can access. Record the results for both roles, including any descriptions the member cannot see.
+4. To roll back, restore the saved descriptions through the same organization settings. Repeat the administrator and member readbacks against the saved text.
+
 ## Agent SSH interface
 
 `tbhbdev agent ssh-serve` is the forced command for the `agent` account. Put the controller's public key in that account's `authorized_keys` behind this prefix, with `<agent home>` replaced by its absolute home path:

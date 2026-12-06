@@ -22,6 +22,7 @@ DOC_FIELDS = (
     "surface",
     "session",
     "subagent",
+    "recovered",
     "at",
 )
 
@@ -36,13 +37,16 @@ DOC_PATTERNS = {
     name: re.compile(pattern)
     for name, pattern in {
         "role": r"generated|assisted",
-        "harness": r"(claude-code|codex|antigravity)(:[0-9A-Za-z][0-9A-Za-z._+-]*)?",
-        "model": r"(anthropic|openai|gcp\.gemini):[0-9A-Za-z][0-9A-Za-z._-]*",
+        "harness": (
+            r"unknown|(claude-code|codex|antigravity)(:[0-9A-Za-z][0-9A-Za-z._+-]*)?"
+        ),
+        "model": r"unknown|(anthropic|openai|gcp\.gemini):[0-9A-Za-z][0-9A-Za-z._-]*",
         "effort": r"[a-z0-9][a-z0-9._-]*",
         "surface": r"(?:(?![;,])[!-~])+",
         "session": HASHED_ID,
         "subagent": HASHED_ID,
-        "at": r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ",
+        "recovered": r"(?:(?![;,])[!-~])+",
+        "at": r"unknown|\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ",
     }.items()
 }
 
@@ -161,11 +165,13 @@ def merge_entry(old: Entry, new: Entry) -> Entry:
     """
     if new["role"] == "assisted" and old["role"] == "generated":
         return old
-    newer = new["at"] >= old["at"]
+    newer = old["at"] == "unknown" or (
+        new["at"] != "unknown" and new["at"] >= old["at"]
+    )
     merged = {**old, "role": new["role"]}
     if newer:
         merged["at"] = new["at"]
-    for name in ("effort", "surface"):
+    for name in ("effort", "surface", "recovered"):
         if name in new and (newer or name not in old):
             merged[name] = new[name]
     if ":" in new["harness"] and (newer or ":" not in old["harness"]):

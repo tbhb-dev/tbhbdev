@@ -74,7 +74,8 @@ read -r held
 	assert.Equal(t, "work", readings[0].Account)
 	blocked := filepath.Join(t.TempDir(), "file")
 	require.NoError(t, os.WriteFile(blocked, nil, 0o600))
-	require.Error(t, probeCodex(t.Context(), blocked, "work", now, nil))
+	_, err = probeCodex(t.Context(), blocked, "work", now, nil)
+	require.Error(t, err)
 }
 
 //nolint:paralleltest // fakeCodex changes PATH.
@@ -126,7 +127,8 @@ printf '%s\n' '{"id":2,"result":{"rateLimits":{}}}'
 read -r held
 `)
 
-	require.ErrorIs(t, probeCodex(t.Context(), t.TempDir(), "work", time.Now(), nil), capacity.ErrInvalidReading)
+	_, err := probeCodex(t.Context(), t.TempDir(), "work", time.Now(), nil)
+	require.ErrorIs(t, err, capacity.ErrInvalidReading)
 
 	args := []string{"--vendor=unknown", workFlag}
 
@@ -138,10 +140,11 @@ read -r held
 	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
 	defer cancel()
 
-	_, err := runCodexUsage(ctx)
+	_, err = runCodexUsage(ctx)
 	require.ErrorIs(t, err, context.DeadlineExceeded)
 	fakeCodex(t, "read -r init\nexit 3\n")
-	require.ErrorIs(t, probeCodex(t.Context(), t.TempDir(), "work", time.Now(), nil), io.EOF)
+	_, err = probeCodex(t.Context(), t.TempDir(), "work", time.Now(), nil)
+	require.ErrorIs(t, err, io.EOF)
 	fakeCodex(t, "read -r init\nprintf '{\"id\":1,\"result\":%1048576s}\\n' ''\n")
 	_, err = runCodexUsage(t.Context())
 	require.ErrorIs(t, err, io.ErrUnexpectedEOF)

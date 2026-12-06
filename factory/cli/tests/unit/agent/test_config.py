@@ -450,7 +450,9 @@ def _credential_errors() -> list[Case]:
     cases: list[Case] = []
     account = "[agent.credentials.agent]"
     for key in REFERENCE_KEYS:
-        if key in ("gh", "docker") or key.startswith("pull_requests_app"):
+        if key in ("gh", "docker") or key.startswith(
+            ("pull_requests_app", "issues_app")
+        ):
             continue
         _add(cases, ("credentials", "agent", key), MISSING, "is required", account)
     for key in REFERENCE_KEYS:

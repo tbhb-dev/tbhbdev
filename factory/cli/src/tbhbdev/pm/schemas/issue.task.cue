@@ -5,7 +5,7 @@ package content
 
 #Hints: task: {
 	title:          "Start with an imperative verb that names the work."
-	parent:         "Use the reference for the issue this work subdivides. The parent can be any issue type except Task."
+	parent:         "Use the reference for the issue this work subdivides. The parent can be a Feature, Defect, Chore, Spike, Research, or Incident, but not a Task, an Epic, or an Initiative."
 	description:    "Explain what the work is and why it matters in a few sentences."
 	verification:   "Give 1 to 3 ways to prove the task is complete." + #VerificationItemHint
 	"out-of-scope": #OutOfScopeHint
@@ -16,7 +16,7 @@ package content
 
 #KernelChecks: {
 	titleShape: {visible: =~#TaskShape, ...}
-	parentType: string & !="Task"
+	parentType: string & !="Task" & !="Epic" & !="Initiative"
 }
 
 #Variant: #Draft & {

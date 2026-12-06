@@ -23,14 +23,112 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "issue_create",
+    srcs = ["issue_create.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":issue_client",
+        ":issue_journal",
+        "//factory/cli/src/tbhbdev:content_model",
+    ],
+)
+
+cli_py_library(
+    name = "issue_journal",
+    srcs = ["issue_journal.py"],
+    imports = ["../.."],
+    pyi_deps = [":issue_client"],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = ["//factory/cli/src/tbhbdev:content_model"],
+)
+
+cli_py_library(
+    name = "issue_relations",
+    srcs = ["issue_relations.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = ["//factory/cli/src/tbhbdev:issue_import"],
+)
+
+cli_py_library(
     name = "issues",
     srcs = ["issues.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
+        ":issue_client",
+        ":issue_create",
+        ":issue_journal",
+        ":issue_relationships",
         "//factory/cli/src/tbhbdev:content_model",
         "//factory/cli/src/tbhbdev:content_vet",
         "//factory/cli/src/tbhbdev/guard:secret_scan",
         "//factory/cli/src/tbhbdev/pull_request:tools",
+    ],
+)
+
+cli_py_library(
+    name = "org_fields",
+    srcs = ["org_fields.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":issue_client",
+        ":issue_relationships",
+        ":issues",
+        "//factory/cli/src/tbhbdev:content_model",
+    ],
+)
+
+cli_py_library(
+    name = "issue_client",
+    srcs = ["issue_client.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        "//factory/cli/src/tbhbdev:content_model",
+        "//factory/cli/src/tbhbdev/agent:credentials",
+        "//factory/cli/src/tbhbdev/agent:model",
+    ],
+)
+
+cli_py_library(
+    name = "issue_relationships",
+    srcs = ["issue_relationships.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":issue_client",
+        ":issue_journal",
+        "//factory/cli/src/tbhbdev:content_model",
+    ],
+)
+
+cli_py_library(
+    name = "task_parent",
+    srcs = ["task_parent.py"],
+    imports = ["../.."],
+    pyi_deps = [":issue_client"],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":issue_relationships",
+        ":issues",
+        "//factory/cli/src/tbhbdev:content_model",
+    ],
+)
+
+cli_py_library(
+    name = "issue_edit",
+    srcs = ["issue_edit.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":issue_client",
+        ":issue_journal",
+        ":issues",
+        "//factory/cli/src/tbhbdev:content_model",
+        "//factory/cli/src/tbhbdev:content_vet",
+        "@cli_pip//markdown_it_py",
     ],
 )

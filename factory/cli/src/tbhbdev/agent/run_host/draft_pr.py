@@ -126,8 +126,17 @@ def _attempt(run: Run, workspace: Path, rc: int, base: str, tip: str) -> str:
             return "not opened: cannot verify the published tip and base branch"
         git = partial(push.history_git, directory)
         remote("fetch", "--no-tags", "--no-recurse-submodules", url, default_tip[1])
-        if problem := _size_problem(directory, default_tip[1], tip, branch):
-            return f"not opened: {problem}"
+        base_tree, tip_tree = git(
+            "rev-parse", f"{default_tip[1]}^{{tree}}", f"{tip}^{{tree}}"
+        ).splitlines()
+        trees_match = base_tree == tip_tree
+        problem = (
+            None
+            if trees_match
+            else _size_problem(directory, default_tip[1], tip, branch)
+        )
+        if trees_match or problem:
+            return f"not opened: {problem}" if problem else ""
         records = git("log", "--reverse", "--format=%H %T %s", f"{base}..{tip}")
         subjects, checks = _history(workspace, records)
         subject = title(subjects)

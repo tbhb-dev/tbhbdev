@@ -184,20 +184,13 @@ def _check_name(table: Table, key: str, text: str, pattern: re.Pattern[str]) -> 
     return text
 
 
-def _reviews_app(table: Table) -> tuple[str | None, str | None]:
-    keys = ("reviews_app_client_id", "reviews_app_pem")
+def _app_pair(table: Table, prefix: str) -> tuple[str | None, str | None]:
+    keys = (f"{prefix}_client_id", f"{prefix}_pem")
     if not table.values.keys() & set(keys):
         return None, None
-    return (
-        table.reference("reviews_app_client_id"),
-        table.reference("reviews_app_pem"),
-    )
-
-
-def _pull_requests_app(table: Table) -> tuple[str | None, str | None]:
-    keys = ("pull_requests_app_client_id", "pull_requests_app_pem")
-    if not table.values.keys() & set(keys):
-        return None, None
+    for key in keys:
+        if key in table.values:
+            table.reference(key)
     return table.reference(keys[0]), table.reference(keys[1])
 
 
@@ -214,11 +207,16 @@ def _credentials(table: Table) -> tuple[Credentials, ...]:
             "reviews_app_pem",
             "pull_requests_app_client_id",
             "pull_requests_app_pem",
+            "issues_app_client_id",
+            "issues_app_pem",
             "signing",
             "reviews_app_id",
         )
-        client_id, pem = _reviews_app(entry)
-        pull_requests_client_id, pull_requests_pem = _pull_requests_app(entry)
+        client_id, pem = _app_pair(entry, "reviews_app")
+        pull_requests_client_id, pull_requests_pem = _app_pair(
+            entry, "pull_requests_app"
+        )
+        issues_client_id, issues_pem = _app_pair(entry, "issues_app")
         gh = entry.reference("gh") if "gh" in entry.values else None
         if gh is not None and pull_requests_pem is not None:
             entry.fail("gh", "must not be set with the pull_requests_app keys")
@@ -232,6 +230,8 @@ def _credentials(table: Table) -> tuple[Credentials, ...]:
                 signing=entry.reference("signing"),
                 pull_requests_app_client_id=pull_requests_client_id,
                 pull_requests_app_pem=pull_requests_pem,
+                issues_app_client_id=issues_client_id,
+                issues_app_pem=issues_pem,
             )
         )
     return tuple(accounts)

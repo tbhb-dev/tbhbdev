@@ -1,0 +1,400 @@
+import json
+import shlex
+import subprocess  # nosec B404
+from types import SimpleNamespace
+from typing import TYPE_CHECKING, Any
+from unittest.mock import ANY, Mock, call
+
+import pytest
+
+from tbhbdev import content_vet, issue, issue_check
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+type IssueMap = dict[str, dict[str, object]]
+
+ISSUE = "/repos/example/demo/issues/7"
+COMMENT = ["comment", "example/demo#7", "--body", "Read the report."]
+VIEWER = {"data": {"viewer": {"login": "build-duty[bot]"}}}
+REPO = {"full_name": "example/demo", "visibility": "public"}
+
+
+def _run_comment(argv: list[str]) -> int:
+    return issue.main(argv, "tbhbdev issue")
+
+
+def _run(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    responses: IssueMap | Exception,
+    expected_code: int,
+    *,
+    lint_result: content_vet.CheckResult | None = None,
+) -> dict[str, Any]:
+    class Client:
+        def rest(self, method: str, path: str) -> dict[str, object]:
+            assert method == "GET"
+            if isinstance(responses, Exception):
+                raise responses
+            if path not in responses:
+                raise subprocess.CalledProcessError(1, ["gh", "api", path])
+            return responses[path]
+
+    monkeypatch.setattr("tbhbdev.issue_check.GhClient", Client)
+    monkeypatch.setattr(
+        "tbhbdev.issue_check.content_vet.lint",
+        lambda *_a, **_kw: lint_result or content_vet.CheckResult(),
+    )
+    assert issue_check.run("o/r#1", json_output=True) == expected_code
+    out = capsys.readouterr().out
+    if expected_code == 2:
+        assert "pass" not in out
+    return json.loads(out)
+
+
+def _payload(kind: str = "chore", parent_type: str | None = None) -> IssueMap:
+    issue: dict[str, object] = {
+        "title": "Valid title",
+        "body": "## Outcome\n\nValid body.",
+        "type": {"name": kind.capitalize()},
+        "labels": [{"name": "area:factory"}],
+    }
+    responses: IssueMap = {"/repos/o/r/issues/1": issue}
+    if parent_type:
+        issue["parent_issue_url"] = "https://api.github.com/repos/o/r/issues/10"
+        responses["/repos/o/r/issues/10"] = {"type": {"name": parent_type}}
+    return responses
+
+
+@pytest.mark.parametrize(
+    ("kind", "parent_type"),
+    [("chore", None), ("epic", "Initiative"), ("feature", "Epic")],
+)
+def test_check_issue_pass_and_lint_findings(
+    kind: str,
+    parent_type: str | None,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    ok = _run(monkeypatch, capsys, _payload(kind, parent_type), 0)
+    assert ok == {"schema_version": 1, "outcome": "pass", "findings": []}
+
+    warn = content_vet.CheckResult(
+        warnings=(content_vet.Finding("ci-restatement", "blocks.ac", "Warn"),)
+    )
+    warned = _run(monkeypatch, capsys, _payload(kind, parent_type), 0, lint_result=warn)
+    assert warned["outcome"] == "pass"
+    assert warned["findings"][0] == {
+        "rule": "ci-restatement",
+        "section": "ac",
+        "severity": "warning",
+        "message": "Warn",
+    }
+
+    bad = content_vet.CheckResult(
+        refusals=(content_vet.Finding("cue", "blocks.outcome", "Missing"),)
+    )
+    failed = _run(monkeypatch, capsys, _payload(kind, parent_type), 1, lint_result=bad)
+    assert failed["outcome"] == "fail"
+    assert failed["findings"][0]["rule"] == "cue"
+
+
+@pytest.mark.parametrize(
+    "labels",
+    [
+        "not-a-list",
+        [],
+        [{"name": "role:builder"}],
+        [{"name": "area:factory"}, {"name": "area:cli"}],
+        [{"name": "area:Invalid"}],
+    ],
+    ids=["invalid-payload", "missing", "no-area", "multiple", "invalid-format"],
+)
+def test_check_requires_one_valid_area_label(
+    labels: object,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    responses = _payload("chore")
+    responses["/repos/o/r/issues/1"]["labels"] = labels
+    result = _run(monkeypatch, capsys, responses, 1)
+    assert result["outcome"] == "fail"
+    assert any(
+        f["rule"] == "area-label" and f["section"] == "labels"
+        for f in result["findings"]
+    )
+
+
+@pytest.mark.parametrize(
+    ("kind", "parent_url", "parent_type"),
+    [
+        ("feature", None, None),
+        ("feature", "https://api.github.com/repos/o/r/issues/10", "Initiative"),
+        ("epic", None, None),
+        ("epic", "https://api.github.com/repos/o/r/issues/10", "Feature"),
+    ],
+    ids=["feat-none", "feat-wrong", "epic-none", "epic-wrong"],
+)
+def test_check_requires_right_parent_type(
+    kind: str,
+    parent_url: str | None,
+    parent_type: str | None,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    responses = _payload(kind)
+    responses["/repos/o/r/issues/1"]["parent_issue_url"] = parent_url
+    if parent_url and parent_type:
+        responses["/repos/o/r/issues/10"] = {"type": {"name": parent_type}}
+    result = _run(monkeypatch, capsys, responses, 1)
+    assert result["outcome"] == "fail"
+    assert any(
+        f["rule"] == "parent-type" and f["section"] == "parent"
+        for f in result["findings"]
+    )
+
+
+def _feat(parent_url: object) -> dict[str, object]:
+    return {
+        "title": "t",
+        "type": {"name": "Feature"},
+        "labels": [{"name": "area:factory"}],
+        "parent_issue_url": parent_url,
+    }
+
+
+@pytest.mark.parametrize(
+    ("responses", "rule"),
+    [
+        ({"/repos/o/r/issues/1": []}, "api-error"),
+        ({"/repos/o/r/issues/1": {"title": 123}}, "api-error"),
+        ({"/repos/o/r/issues/1": {"title": "t", "body": 123}}, "api-error"),
+        (
+            {"/repos/o/r/issues/1": {"title": "t", "type": {"name": "Unknown"}}},
+            "issue-type",
+        ),
+        ({"/repos/o/r/issues/1": _feat(123)}, "api-error"),
+        (
+            {"/repos/o/r/issues/1": _feat("https://api.github.com/other/1")},
+            "api-error",
+        ),
+        (
+            {
+                "/repos/o/r/issues/1": _feat(
+                    "https://api.github.com/repos/o/r/issues/10"
+                ),
+                "/repos/o/r/issues/10": [],
+            },
+            "api-error",
+        ),
+    ],
+)
+def test_check_errors(
+    responses: dict[str, Any],
+    rule: str,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    result = _run(monkeypatch, capsys, responses, 2)
+    assert result["outcome"] == "error"
+    assert any(f["rule"] == rule for f in result["findings"])
+
+
+def test_check_invalid_reference_and_api_exception(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert issue_check.run("not-an-issue", json_output=True) == 2
+    assert json.loads(capsys.readouterr().out)["findings"][0]["rule"] == "reference"
+
+    result = _run(
+        monkeypatch, capsys, subprocess.CalledProcessError(1, ["gh", "api"]), 2
+    )
+    assert result["outcome"] == "error"
+    assert result["findings"][0]["rule"] == "api-error"
+
+
+def test_check_text_output(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+) -> None:
+    class Client:
+        def rest(self, method: str, path: str) -> dict[str, object]:
+            assert method == "GET"
+            return _payload("chore")[path]
+
+    monkeypatch.setattr("tbhbdev.issue_check.GhClient", Client)
+    monkeypatch.setattr(
+        "tbhbdev.issue_check.content_vet.lint",
+        lambda *_a, **_kw: content_vet.CheckResult(
+            warnings=(content_vet.Finding("ci-restatement", "blocks.ac", "Warn"),)
+        ),
+    )
+    assert issue_check.run("o/r#1", json_output=False) == 0
+    out = capsys.readouterr().out
+    assert f"schema: version {content_vet.SCHEMA_VERSION}" in out
+    assert "warning ci-restatement [ac] Warn" in out
+    assert "outcome: pass" in out
+
+    assert issue.main(["check", "o/r#1", "--schemas", str(tmp_path)], "tbhbdev") == 0
+    assert f"schema: {tmp_path}" in capsys.readouterr().out
+
+
+def test_work_notes_recover_a_lost_reply_and_keep_attribution(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    posted: list[dict[str, object]] = []
+    scan = Mock()
+
+    def rest(
+        method: str, path: str, payload: dict[str, object] | None = None
+    ) -> object:
+        if path == f"{ISSUE}/comments?per_page=100&page=1":
+            return [{"body": "An unrelated comment"}] * 100
+        if path == f"{ISSUE}/comments?per_page=100&page=2":
+            return posted
+        if path == "/repos/example/demo/issues/comments/101":
+            return {"issue_url": f"https://api.github.com{ISSUE}"}
+        if path == "/repos/example/demo":
+            return REPO
+        assert (method, path) == ("POST", f"{ISSUE}/comments")
+        assert payload is not None
+        assert payload["body"] == scan.call_args.args[0]
+        posted.append({"id": 101 + len(posted), **payload})
+        if len(posted) == 1:
+            message = "response lost after append"
+            raise OSError(message)
+        return posted[-1]
+
+    audit = tmp_path / "audit.jsonl"
+    monkeypatch.setenv("TBHBDEV_ISSUE_JOURNAL", str(tmp_path / "journal"))
+    monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(audit))
+    api = SimpleNamespace(rest=rest, graphql=Mock(return_value=VIEWER))
+    monkeypatch.setattr("tbhbdev.content.issues.GhClient", Mock(return_value=api))
+    monkeypatch.setattr("tbhbdev.content.issues._scan", scan)
+    vet = Mock(return_value=content_vet.CheckResult())
+    monkeypatch.setattr("tbhbdev.content.issues.check", vet)
+
+    command = ["comment", "example/demo#7", "--request-id"]
+    evidence = shlex.split("verify-7 --kind evidence --body 'Read the `report`.'")
+    assert _run_comment([*command, *evidence]) == 2
+    assert "response lost after append (request ID verify-7)" in capsys.readouterr().err
+    for _ in range(2):
+        assert _run_comment([*command, *evidence]) == 0
+        assert json.loads(capsys.readouterr().out) == {"id": posted[0]["id"]}
+    assert len(posted) == 1
+    body = str(posted[0]["body"])
+    assert "Work note kind: evidence" in body
+    assert "tbhbdev-note:" in body
+
+    correction = shlex.split(
+        """decide-7 --kind decision --corrects 101 --original-author Riley
+        --original-time 2026-12-05T12:00:00Z --body 'Use corrected `report.json`.'"""
+    )
+    assert _run_comment([*command, *correction]) == 0
+    assert json.loads(capsys.readouterr().out) == {"id": 102}
+    body = str(posted[1]["body"])
+    assert "issues/7#issuecomment-101" in body
+    assert "Original author: <code>Riley</code>" in body
+    assert "Original time: <code>2026-12-05T12:00:00Z</code>" in body
+    assert "Authenticated duty: `build-duty[bot]`" in body
+    assert vet.call_args.kwargs["variant_schema"].name == "issue-comment.work-note.cue"
+    entries = list(map(json.loads, audit.read_text(encoding="utf-8").splitlines()))
+    assert [(entry["verb"], entry["scan"]) for entry in entries] == [
+        ("add_comment", "pass")
+    ] * 2
+
+
+@pytest.fixture
+def note_client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Mock:
+    api = Mock()
+    api.graphql.return_value = VIEWER
+    monkeypatch.setenv("TBHBDEV_ISSUE_JOURNAL", str(tmp_path / "journal"))
+    monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
+    monkeypatch.setattr("tbhbdev.content.issues.GhClient", Mock(return_value=api))
+    monkeypatch.setattr("tbhbdev.content.issues._scan", Mock())
+    monkeypatch.setattr(
+        "tbhbdev.content.issues.check", Mock(return_value=content_vet.CheckResult())
+    )
+    return api
+
+
+def test_dry_run_previews_a_scanned_note_without_writing(
+    note_client: Mock, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    note_client.rest.return_value = REPO
+    assert _run_comment([*COMMENT, "--dry-run"]) == 0
+    preview = json.loads(capsys.readouterr().out)["body"]
+    assert "Work note kind: update" in preview
+    assert "Read the report." in preview
+    note_client.rest.assert_called_once_with("GET", "/repos/example/demo")
+    assert not (tmp_path / "journal").exists()
+
+
+def test_invalid_note_refused_before_contacting_github(
+    note_client: Mock,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    refusal = content_vet.Finding("work-note", "", "Invalid work note")
+    monkeypatch.setattr(
+        "tbhbdev.content.issues.check",
+        Mock(return_value=content_vet.CheckResult((refusal,))),
+    )
+    assert _run_comment(COMMENT) == 1
+    assert "Invalid work note" in capsys.readouterr().err
+    note_client.graphql.assert_not_called()
+    note_client.rest.assert_not_called()
+
+
+def test_note_requires_an_authenticated_duty(
+    note_client: Mock, capsys: pytest.CaptureFixture[str]
+) -> None:
+    note_client.graphql.return_value = {"data": {"viewer": {"login": "invalid login"}}}
+    assert _run_comment(COMMENT) == 1
+    assert "cannot confirm the authenticated duty" in capsys.readouterr().err
+    note_client.rest.assert_not_called()
+
+
+def test_correction_refuses_a_comment_from_another_issue(
+    note_client: Mock, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    note_client.rest.side_effect = [
+        REPO,
+        {"issue_url": f"https://api.github.com{ISSUE}1"},
+    ]
+    assert _run_comment([*COMMENT, "--corrects", "101"]) == 1
+    assert "the corrected comment must belong to this issue" in capsys.readouterr().err
+    assert note_client.rest.call_count == 2
+    assert not (tmp_path / "audit.jsonl").exists()
+
+
+@pytest.mark.parametrize(
+    ("comments", "message"),
+    [
+        ({}, "work note recovery could not read issue comments"),
+        ([], "work note outcome is uncertain because its marker was not found"),
+    ],
+)
+def test_unconfirmed_write_stays_pending(
+    note_client: Mock,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    comments: object,
+    message: str,
+) -> None:
+    note_client.rest.side_effect = [REPO, {"id": 0}, REPO, comments]
+    argv = [*COMMENT, "--request-id", "unconfirmed"]
+    assert _run_comment(argv) == 2
+    assert "GitHub returned no comment ID" in capsys.readouterr().err
+    assert _run_comment(argv) == 2
+    assert message in capsys.readouterr().err
+    assert note_client.rest.call_args_list == [
+        call("GET", "/repos/example/demo"),
+        call("POST", f"{ISSUE}/comments", ANY),
+        call("GET", "/repos/example/demo"),
+        call("GET", f"{ISSUE}/comments?per_page=100&page=1"),
+    ]
+    assert not (tmp_path / "audit.jsonl").exists()

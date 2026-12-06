@@ -39,15 +39,18 @@ The `generated` list names the agents behind the latest change to the file. Each
 | Field | Required | Value |
 | --- | --- | --- |
 | `role` | yes | `generated` for `Generated-by`, or `assisted` for `Assisted-by`. |
-| `harness` | yes | `claude-code`, `codex`, or `antigravity`, with an optional `:<version>`, such as `claude-code:2.1.316`. |
-| `model` | yes | `<provider>:<model-id>`, such as `anthropic:claude-sonnet-5-5`. The providers are `anthropic`, `openai`, and `gcp.gemini`. |
-| `at` | yes | A date-time in Coordinated Universal Time with whole seconds and a `Z` suffix, such as `2026-11-02T09:30:00Z`. Quote it. |
+| `harness` | yes | `claude-code`, `codex`, or `antigravity`, with an optional `:<version>`, such as `claude-code:2.1.316`, or `unknown` when not known. |
+| `model` | yes | `<provider>:<model-id>`, such as `anthropic:claude-sonnet-5-5`, or `unknown` when not known. The providers are `anthropic`, `openai`, and `gcp.gemini`. |
+| `at` | yes | A date-time in Coordinated Universal Time with whole seconds and a `Z` suffix, such as `2026-11-02T09:30:00Z` (quote it), or `unknown` when not known. |
 | `effort` | no | The harness's reasoning effort in lowercase, such as `high`. |
 | `surface` | no | Where the harness ran, as it reported it, such as `cli`. No whitespace, semicolons, or commas. |
 | `session` | no | `sha-256-64:` and 16 lowercase hex digits, the hash of the root session ID. |
 | `subagent` | no | The same hashed form, for the subagent that did the work. Omitted for the root agent. |
+| `recovered` | no | Whether or how the identity was recovered from logs or backfilled, such as `"true"` or `session-log`. No whitespace, semicolons, or commas. |
 
 A hashed ID is the leftmost 64 bits of the Secure Hash Algorithm 256 hash of the raw ID, with no secret key. Never write a raw session or subagent ID.
+
+Backfilled notes and imported issues may use `unknown` for `harness`, `model`, and `at`, along with `recovered`. Commit trailers mirror this with `harness=unknown`, `model=unknown`, and `recovered=<value>` in canonical order.
 
 ## Verification
 
