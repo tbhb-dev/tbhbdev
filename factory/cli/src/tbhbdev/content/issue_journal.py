@@ -140,7 +140,7 @@ class IssueJournal:
             current_request.reset(token)
 
     def _save_receipt(self, rec: IssueReceipt) -> None:
-        self._save(self._key("req", rec.request_id), asdict(rec))
+        self._save(self._key("req", rec.request_id), cast("Json", asdict(rec)))
 
     def reserve(
         self, digest: str, steps: Sequence[str], issue_id: str | None = None
