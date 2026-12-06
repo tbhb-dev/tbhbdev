@@ -1,0 +1,34 @@
+---
+- name: macos | Ensure the binary directory exists
+  ansible.builtin.file:
+    path: "{{ agent_capacity_binary | dirname }}"
+    state: directory
+    owner: root
+    group: wheel
+    mode: "0755"
+
+- name: macos | Install the agent-capacity binary
+  ansible.builtin.copy:
+    src: "{{ agent_capacity_workdir.path }}/agent-capacity-{{ agent_capacity_target }}"
+    dest: "{{ agent_capacity_binary }}"
+    owner: root
+    group: wheel
+    mode: "0755"
+  register: agent_capacity_macos_binary
+
+- name: macos | Install the agent-capacity launch daemon
+  ansible.builtin.include_tasks: "{{ role_path }}/../../tasks/launch-daemon.yml"
+  vars:
+    launch_daemon_label: dev.tbhb.agent-capacity
+    launch_daemon_source: "{{ role_path }}/templates/dev.tbhb.agent-capacity.plist.j2"
+  when: agent_capacity_run
+
+- name: macos | Restart the launch daemon when the binary changed
+  ansible.builtin.command:
+    argv: [/bin/launchctl, kickstart, -k, system/dev.tbhb.agent-capacity]
+  changed_when: true
+  when:
+    - agent_capacity_run
+    - not ansible_check_mode
+    - agent_capacity_macos_binary is changed
+    - not (launch_daemon_plist is changed)

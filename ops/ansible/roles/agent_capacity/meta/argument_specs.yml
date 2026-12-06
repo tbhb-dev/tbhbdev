@@ -1,0 +1,62 @@
+---
+argument_specs:
+  main:
+    short_description: Install the agent-capacity collector and its launch files on Linux and macOS
+    description:
+      - >-
+        Builds the agent-capacity collector from factory/agent-capacity in the monorepo,
+        installs the binary on the target host, creates the spool directory, and installs the
+        systemd service on Linux or LaunchDaemon plist on macOS.
+    options:
+      agent_capacity_user:
+        type: str
+        default: agent
+        description: Existing account that runs the collector and owns the spool directory.
+      agent_capacity_repo:
+        type: str
+        description: Path to the monorepo root on the Ansible controller.
+      agent_capacity_binary:
+        type: str
+        default: /usr/local/bin/agent-capacity
+        description: Destination path for the agent-capacity binary on the target host.
+      agent_capacity_spool_dir:
+        type: str
+        default: ""
+        description: >-
+          Spool directory path. Empty defaults to ~/.local/state/agent-capacity/spool under the
+          collector account.
+      agent_capacity_interval:
+        type: str
+        default: 60s
+        description: Source read interval passed to agent-capacity serve --interval.
+      agent_capacity_otlp_endpoint:
+        type: str
+        default: ""
+        description: Optional OTLP endpoint URL for OTEL_EXPORTER_OTLP_ENDPOINT.
+      agent_capacity_otlp_protocol:
+        type: str
+        default: http/protobuf
+        choices:
+          - grpc
+          - http/protobuf
+        description: OTLP transport protocol for OTEL_EXPORTER_OTLP_PROTOCOL.
+      agent_capacity_codex_home:
+        type: str
+        default: ""
+        description: Optional Codex home directory for CODEX_HOME.
+      agent_capacity_codex_account:
+        type: str
+        default: primary
+        description: Codex account alias passed to --codex-account.
+      agent_capacity_claude_transcripts:
+        type: str
+        default: ""
+        description: Optional comma-separated Claude transcript paths for AGENT_CAPACITY_CLAUDE_TRANSCRIPTS.
+      agent_capacity_claude_account:
+        type: str
+        default: primary
+        description: Claude transcript account alias or absolute file path passed to --claude-account.
+      agent_capacity_run:
+        type: bool
+        default: true
+        description: Enable and start the service. False only where systemd or launchd is not running.

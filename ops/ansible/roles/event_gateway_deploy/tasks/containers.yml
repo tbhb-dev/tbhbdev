@@ -118,7 +118,56 @@
     - "'No such container' not in event_gateway_deploy_running.stderr"
   register: event_gateway_deploy_running
 
-- name: containers | Start the gateway and tunnel when a running image differs
+- name: containers | Read the desired Compose config hashes
+  become: true
+  ansible.builtin.command:
+    argv:
+      - env
+      - "EVENT_GATEWAY_IMAGE={{ event_gateway_deploy_gateway_image.stdout }}"
+      - "EVENT_GATEWAY_SESSION_BIND={{ event_gateway_deploy_session_bind }}"
+      - EVENT_GATEWAY_OTLP_ENDPOINT=
+      - docker
+      - compose
+      - -f
+      - "{{ event_gateway_deploy_dir }}/compose.yaml"
+      - config
+      - --hash=*
+  changed_when: false
+  no_log: true
+  register: event_gateway_deploy_config_hashes
+
+- name: containers | Index the desired config hashes by service
+  ansible.builtin.set_fact:
+    event_gateway_deploy_service_hashes: >-
+      {{ dict(event_gateway_deploy_config_hashes.stdout_lines | map('split', ' ')) }}
+
+- name: containers | Require a desired config hash for both services
+  ansible.builtin.assert:
+    that:
+      - event_gateway_deploy_service_hashes.get('gateway', '') is match('^[0-9a-f]{64}$')
+      - event_gateway_deploy_service_hashes.get('tunnel', '') is match('^[0-9a-f]{64}$')
+    fail_msg: Compose did not produce a config hash for both the gateway and the tunnel
+
+- name: containers | Inspect the running config hashes
+  become: true
+  ansible.builtin.command:
+    argv:
+      - docker
+      - container
+      - inspect
+      - --format
+      - "{{ '{{index .Config.Labels \"com.docker.compose.config-hash\"}}' }}"
+      - "event-gateway-{{ item }}-1"
+  loop:
+    - gateway
+    - tunnel
+  changed_when: false
+  failed_when:
+    - event_gateway_deploy_running_hash.rc != 0
+    - "'No such container' not in event_gateway_deploy_running_hash.stderr"
+  register: event_gateway_deploy_running_hash
+
+- name: containers | Start the gateway and tunnel when a running image or config differs
   become: true
   become_user: ops
   ansible.builtin.command:
@@ -136,7 +185,14 @@
     event_gateway_deploy_expected:
       - "{{ event_gateway_deploy_gateway_image.stdout }} true"
       - "{{ event_gateway_deploy_tunnel_image.stdout }} true"
-  when: event_gateway_deploy_running.results | map(attribute='stdout') | list != event_gateway_deploy_expected
+    event_gateway_deploy_expected_hashes:
+      - "{{ event_gateway_deploy_service_hashes.gateway }}"
+      - "{{ event_gateway_deploy_service_hashes.tunnel }}"
+  when: >-
+    event_gateway_deploy_running.results | map(attribute='stdout') | list
+    != event_gateway_deploy_expected
+    or event_gateway_deploy_running_hash.results | map(attribute='stdout') | list
+    != event_gateway_deploy_expected_hashes
   changed_when: true
 
 - name: containers | Require both Compose containers to be healthy

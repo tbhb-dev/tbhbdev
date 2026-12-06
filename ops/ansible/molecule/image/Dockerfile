@@ -172,3 +172,5 @@ FROM agent_workspace AS event_gateway_deploy
 RUN useradd --create-home --shell /bin/bash ops \
     && printf 'ops ALL=(ALL:ALL) NOPASSWD: ALL\n' > /etc/sudoers.d/ops \
     && chmod 0440 /etc/sudoers.d/ops
+
+FROM base AS agent_capacity
