@@ -8,6 +8,10 @@ from typing import NamedTuple
 from tbhbdev.guard.gh_options import (
     API_FIELD_FLAGS,
     API_VALUE_FLAGS,
+    ISSUE_ENDPOINT,
+    ISSUE_MUTATION,
+    ISSUE_READS,
+    WRITE_METHODS,
     after_global_options,
 )
 from tbhbdev.guard.options import flag_values, split_args
@@ -23,6 +27,9 @@ RETIRED_APPROVAL_RULE = "retired-approval-command"
 BRANCH_DELETE_RULE = "gh-api-branch-delete"
 REVIEW_THREAD_RULE = "gh-api-review-thread"
 ISSUE_CLOSE_RULE = "gh-issue-close"
+ISSUE_WRITE_RULE = "gh-issue-write"
+ISSUE_API_RULE = "gh-api-issue-write"
+ISSUE_GRAPHQL_RULE = "gh-graphql-issue-write"
 RUN_RERUN_RULE = "gh-run-rerun"
 PR_CLOSE_RULE = "gh-pr-close"
 PR_CREATE_RULE = "gh-pr-create"
@@ -35,7 +42,7 @@ PR_MERGE_RULE = "gh-pr-merge"
 SUBCOMMANDS = ("create", "edit", "merge", "ready", "close")
 
 
-GROUPS = {"pr": SUBCOMMANDS, "issue": ("close",), "run": ("rerun",)}
+GROUPS = {"pr": SUBCOMMANDS, "run": ("rerun",)}
 
 
 HINT_LINE = "tbhbdev hint:"
@@ -44,6 +51,12 @@ HINT_LINE = "tbhbdev hint:"
 FOOTER = (
     "Use `tbhbdev` for GitHub writes: `tbhbdev --help` lists the "
     "commands, and `tbhbdev session-context` reports this session's context."
+)
+
+
+CHECKED_ISSUE = (
+    "From the repository clone, use the checked `tbhbdev issue` command; "
+    "`tbhbdev issue --help` lists its verbs."
 )
 
 
@@ -111,10 +124,45 @@ def gh_match(rest: list[str]) -> Match | None:
     group, *args = words
     if args and args[0] in GROUPS.get(group, ()):
         return Match(args[0], args[1:], group)
-    if group == "api" and deletes_branch(args):
-        return Match("delete-branch", args, group)
-    if group == "api" and (thread := thread_mutation(args)):
+    if group == "issue" and args and args[0] not in ISSUE_READS | {"-h", "--help"}:
+        return Match(args[0], args[1:], group)
+    return api_match(args) if group == "api" else None
+
+
+def api_match(args: list[str]) -> Match | None:
+    """Match the arguments of ``gh api``: a branch delete or a blocked write."""
+    if deletes_branch(args):
+        return Match("delete-branch", args, "api")
+    if thread := thread_mutation(args):
         return Match(thread, [], "graphql")
+    if writes_issue(args):
+        return Match("write", args, "issue-api")
+    if mutation := issue_mutation(args):
+        return Match(mutation, [], "issue-graphql")
+    return None
+
+
+def writes_issue(args: list[str]) -> bool:
+    """Whether ``gh api`` args write to an issue, comment or Project route."""
+    endpoints = split_args(args, API_VALUE_FLAGS)[1]
+    if not endpoints or not ISSUE_ENDPOINT.fullmatch(endpoints[0].split("?")[0]):
+        return False
+    methods = flag_values(args, {"-X", "--method"}, API_VALUE_FLAGS)
+    if methods:
+        return methods[-1].upper() in WRITE_METHODS
+    # With no method, gh sends a POST once any field or input is given.
+    sends = flag_values(args, API_FIELD_FLAGS | {"--input"}, API_VALUE_FLAGS)
+    return bool(sends)
+
+
+def issue_mutation(args: list[str]) -> str | None:
+    """The mutation name of an issue, comment or Project mutation, if any."""
+    endpoints = split_args(args, API_VALUE_FLAGS)[1]
+    if not endpoints or endpoints[0] != "graphql":
+        return None
+    for value in flag_values(args, API_FIELD_FLAGS, API_VALUE_FLAGS):
+        if value.startswith("query=") and (match := ISSUE_MUTATION.search(value)):
+            return match[1]
     return None
 
 
@@ -190,13 +238,23 @@ def approval_message(text: str) -> Refusal | None:
     return None
 
 
-def other_hint(found: Match, number: str) -> Refusal | None:
-    """The block message for a close, rerun or branch delete; None for others."""
+def api_hint(found: Match, number: str) -> Refusal | None:
+    """The block message for a blocked ``gh api`` call; None for other groups."""
     if found.group == "api":
         return Refusal(
             BRANCH_DELETE_RULE,
             "A `gh api` branch delete is blocked. For a closed or merged PR, run "
             f"`tbhbdev pr delete-branch {number}` instead.",
+        )
+    if found.group == "issue-api":
+        return Refusal(
+            ISSUE_API_RULE,
+            f"A `gh api` issue, comment or Project write is blocked. {CHECKED_ISSUE}",
+        )
+    if found.group == "issue-graphql":
+        return Refusal(
+            ISSUE_GRAPHQL_RULE,
+            f"A `gh api graphql` `{found.sub}` mutation is blocked. {CHECKED_ISSUE}",
         )
     if found.group == "graphql":
         return Refusal(
@@ -205,13 +263,22 @@ def other_hint(found: Match, number: str) -> Refusal | None:
             f"clone, run `tbhbdev review {found.sub} <PR> <THREAD>`. Use "
             "`tbhbdev review threads <PR>` to find the thread ID.",
         )
+    return None
+
+
+def other_hint(found: Match, number: str) -> Refusal | None:
+    """The block message for a close, rerun or write; None for others."""
+    if api := api_hint(found, number):
+        return api
     blocked = f"`gh {found.group} {found.sub}` is blocked."
-    if found.group == "issue":
+    if found.group == "issue" and found.sub == "close":
         return Refusal(
             ISSUE_CLOSE_RULE,
             f"{blocked} From the repository clone, run `tbhbdev issue close "
             f"{number} --reason completed|not-planned [--comment TEXT]` (no --repo).",
         )
+    if found.group == "issue":
+        return Refusal(ISSUE_WRITE_RULE, f"{blocked} {CHECKED_ISSUE}")
     if found.group == "run":
         return Refusal(
             RUN_RERUN_RULE,

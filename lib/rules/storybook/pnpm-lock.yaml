@@ -12,8 +12,8 @@ importers:
   .:
     dependencies:
       '@storybook-astro/framework':
-        specifier: 1.19.0
-        version: 1.19.0(@storybook/react@10.6.9(storybook@10.6.9)(typescript@7.0.2))(storybook@10.6.9)(typescript@7.0.2)(vite@8.4.0(esbuild@0.28.2))(vitest@5.1.2)
+        specifier: 1.19.1
+        version: 1.19.1(@storybook/react@10.6.9(storybook@10.6.9)(typescript@7.0.2))(storybook@10.6.9)(typescript@7.0.2)(vite@8.4.0(esbuild@0.28.2))(vitest@5.1.2)
       '@storybook/addon-a11y':
         specifier: 10.6.9
         version: 10.6.9(storybook@10.6.9)
@@ -713,8 +713,8 @@ packages:
       rollup:
         optional: true
 
-  '@storybook-astro/framework@1.19.0':
-    resolution: {integrity: sha512-rtEhDnIbWm/ghkedWYLIZENEaXEb4BEP+8q2I90RH1OyeKP2b/K1ZiG7ZCKrfJPdpQSsY7v6aiXZCVpHbCA4pQ==}
+  '@storybook-astro/framework@1.19.1':
+    resolution: {integrity: sha512-oj2+wB3s1bN9n4JJ2LMQUC2mPpBvyXgigKJoypdZNtYX+1+pPHKqiM2uCiQKAKezgd6V8Z6642O5JLIZCcJGUQ==}
     engines: {node: '>=20.16.0 || >=22.19.0 || >=24.0.0'}
     peerDependencies:
       '@astrojs/alpinejs': ^0.4.5 || ^0.5.0 || ^1.0.0
@@ -773,8 +773,8 @@ packages:
       vitest:
         optional: true
 
-  '@storybook-astro/renderer@1.19.0':
-    resolution: {integrity: sha512-Oo7DGFSIMrFlOHJec5K3UPFZ8CiwF3r5DXRhytvAAbL+Y+i3qIys4rl5G+2DQ8xVevpMB0wLGeTM9SX3m8z4Ag==}
+  '@storybook-astro/renderer@1.19.1':
+    resolution: {integrity: sha512-HjSCABMxvbCd7373SArvBP+12HXJe5EK7tTaiZoJIVOKyB5RFEmtJHy0M/zAXAQBPVzrnicZCK9ZNtLcWL5QtA==}
     engines: {node: '>=20.16.0 || >=22.19.0 || >=24.0.0'}
     peerDependencies:
       '@storybook/react': ^10.0.0 || ^11.0.0-beta.0
@@ -2294,9 +2294,9 @@ snapshots:
       estree-walker: 2.0.2
       picomatch: 4.0.7
 
-  '@storybook-astro/framework@1.19.0(@storybook/react@10.6.9(storybook@10.6.9)(typescript@7.0.2))(storybook@10.6.9)(typescript@7.0.2)(vite@8.4.0(esbuild@0.28.2))(vitest@5.1.2)':
+  '@storybook-astro/framework@1.19.1(@storybook/react@10.6.9(storybook@10.6.9)(typescript@7.0.2))(storybook@10.6.9)(typescript@7.0.2)(vite@8.4.0(esbuild@0.28.2))(vitest@5.1.2)':
     dependencies:
-      '@storybook-astro/renderer': 1.19.0(@storybook/react@10.6.9(storybook@10.6.9)(typescript@7.0.2))(storybook@10.6.9)
+      '@storybook-astro/renderer': 1.19.1(@storybook/react@10.6.9(storybook@10.6.9)(typescript@7.0.2))(storybook@10.6.9)
       get-tsconfig: 5.0.0-beta.4
       hono: 4.13.16
       sanitize-html: 2.18.1
@@ -2307,7 +2307,7 @@ snapshots:
       typescript: 7.0.2
       vitest: 5.1.2(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(vite@8.4.0(esbuild@0.28.2))
 
-  '@storybook-astro/renderer@1.19.0(@storybook/react@10.6.9(storybook@10.6.9)(typescript@7.0.2))(storybook@10.6.9)':
+  '@storybook-astro/renderer@1.19.1(@storybook/react@10.6.9(storybook@10.6.9)(typescript@7.0.2))(storybook@10.6.9)':
     dependencies:
       storybook: 10.6.9
     optionalDependencies:
