@@ -594,7 +594,9 @@ class TestDefaultIssueClient:
         )
         repo = cw.GhClient().rest("GET", "/repos/example/demo")
         assert repo["full_name"] == "example/demo"
-        assert create_demo(dry_run=True)["title"] == "Title"
+        dry = create_demo(dry_run=True)
+        assert isinstance(dry, dict)
+        assert dry["title"] == "Title"
         calls.clear()
         with pytest.raises(cw.Refused, match="no config"):
             create_demo()
