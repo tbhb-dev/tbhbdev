@@ -35,9 +35,17 @@ cli_py_library(
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
+        ":policy_graphql",
         ":policy_paths",
         ":policy_ruleset",
     ],
+)
+
+cli_py_library(
+    name = "policy_graphql",
+    srcs = ["policy_graphql.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
 )
 
 cli_py_library(

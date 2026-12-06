@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from typing import cast
 from urllib.parse import unquote, urlsplit
 
-from tbhbdev.admin import policy_ruleset
+from tbhbdev.admin import policy_graphql, policy_ruleset
 from tbhbdev.admin.policy_paths import PART as _PART
 from tbhbdev.admin.policy_paths import REPO as _REPO
 
@@ -108,6 +108,8 @@ FAMILIES = (
         rf"{ORG}/properties/(?:schema(?:/{_PART})?|values)",
         "organization_custom_properties",
     ),
+    (rf"{ORG}/issue-types(?:/[0-9]+)?", "organization_issue_types"),
+    (rf"{ORG}/issue-fields(?:/[0-9]+)?", "organization_issue_fields"),
     (rf"{_REPO}/contents(?:/{_PART})*", "contents"),
     (
         rf"{_REPO}/pulls(?:/[0-9]+)?(?:/(?:reviews|comments|requested_reviewers)(?:/[0-9]+)?)?",
@@ -351,6 +353,10 @@ def explicit_refusal(
     body: dict[str, object],
     protected: frozenset[str] | None,
 ) -> str:
+    if method == "DELETE" and re.fullmatch(
+        rf"{ORG}/issue-(?:types|fields)(?:/[0-9]+)?", path
+    ):
+        return "endpoint_denied"
     if set(path.split("/")) & PAID or "security_and_analysis" in fields(body):
         return "paid_feature"
     if fields(body) & {"actions_spending_limit", "spending_limit", "use_static_ip"}:
@@ -369,6 +375,20 @@ def permission_for(path: str) -> str:
         if re.fullmatch(pattern, path):
             return permission
     return ""
+
+
+def _graphql_decision(
+    method: str, canonical: str, payload: dict[str, object]
+) -> Decision:
+    if method != "POST":
+        return Decision(allowed=False, code="endpoint_denied", path=canonical)
+    allowed, code = policy_graphql.check(OWNER, payload)
+    return Decision(
+        allowed=allowed,
+        code=code,
+        path=canonical,
+        permission="organization_projects" if allowed else "",
+    )
 
 
 def check(  # noqa: PLR0911  # Ordered default-deny decisions.
@@ -390,6 +410,8 @@ def check(  # noqa: PLR0911  # Ordered default-deny decisions.
     if owner and owner[1] != OWNER:
         return Decision(allowed=False, code="foreign_owner", path=canonical)
     payload: dict[str, object] = body or {}
+    if canonical == "/graphql":
+        return _graphql_decision(method, canonical, payload)
     code = explicit_refusal(method, canonical, payload, protected)
     if code:
         return Decision(allowed=False, code=code, path=canonical)

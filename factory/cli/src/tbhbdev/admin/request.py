@@ -60,6 +60,8 @@ def default_runtime() -> Runtime:
 
 
 def scope(decision: policy.Decision, method: str) -> tuple[str, dict[str, str]]:
+    if decision.path == "/graphql":
+        return policy.OWNER, {decision.permission: "write"}
     parts = decision.path.split("/")
     target = "/".join(parts[2:4]) if parts[1] == "repos" else parts[2]
     permission = (

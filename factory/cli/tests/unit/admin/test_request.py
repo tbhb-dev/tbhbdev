@@ -840,3 +840,39 @@ def test_archive_request_audit_and_protected_refusal(fake: Fake) -> None:
                 dry_run=dry_run,
             )
     assert fake.reads == fake.requests == []
+
+
+def test_graphql_request_scope_and_audit(fake: Fake) -> None:
+    body = {
+        "query": 'mutation C { createProjectV2(input: {title: "W"}) { id } }',
+        "variables": {"o": "O_1"},
+    }
+    decision = policy.check("POST", "/graphql", body)
+    assert request.scope(decision, "POST") == (
+        "tbhb-dev",
+        {"organization_projects": "write"},
+    )
+    assert request.call(fake.runtime, "POST", "/graphql", body, "create-work") == (
+        200,
+        '{"ok":true}',
+    )
+    assert fake.requests[-1].url.path == "/graphql"
+    log = fake.runtime.audit.directory / "calls.jsonl"
+    assert [
+        (e["phase"], e["decision"], e["reason"])
+        for e in map(json.loads, log.read_text().splitlines())
+    ] == [
+        ("before", "allow", "create-work"),
+        ("after", "allow", "create-work"),
+    ]
+    fake.reads.clear()
+    fake.requests.clear()
+    with pytest.raises(RefusedError, match=r"^project_deletion$"):
+        request.call(
+            fake.runtime,
+            "POST",
+            "/graphql",
+            {"query": 'mutation D { deleteProjectV2(input: {id: "P_1"}) { id } }'},
+            "del",
+        )
+    assert fake.reads == fake.requests == []
