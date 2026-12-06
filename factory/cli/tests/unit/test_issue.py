@@ -1,15 +1,13 @@
 import io
 import json
 import uuid
+from pathlib import Path
 from types import SimpleNamespace
-from typing import TYPE_CHECKING
 
 import pytest
 
 from tbhbdev import cli, issue_import
-
-if TYPE_CHECKING:
-    from pathlib import Path
+from tbhbdev.content.issue_client import IssueRef
 
 
 def test_check(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -619,6 +617,39 @@ def _write_issue_store(path: Path, *, allow_offline: bool = True) -> dict[str, o
     return payload
 
 
+def test_live_issue_reads(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = Path(__file__).with_name("testdata") / "issue_reads.json"
+    fixture = json.loads(path.read_text(encoding="utf-8"))
+    replies: dict[str, dict[str, object]] = fixture["replies"]
+    cases: list[
+        tuple[list[str], str, int, object, str, list[tuple[str, str, object]]]
+    ] = fixture["cases"]
+
+    def graphql(_client: object, query: str, variables: object) -> dict[str, object]:
+        field, reply, expected = next(responses)
+        assert field in query
+        assert expected is None or variables == expected
+        if reply == "unavailable":
+            raise OSError
+        return replies[reply]
+
+    monkeypatch.setattr("tbhbdev.content.issue_client.GhClient.graphql", graphql)
+    for argv, repo, status, stdout, stderr, requests in cases:
+
+        def gh(_argv: list[str], repo: str = repo) -> SimpleNamespace:
+            return SimpleNamespace(returncode=0, stdout=repo)
+
+        monkeypatch.setattr("tbhbdev.pull_request.close.gh", gh)
+        responses = iter(requests)
+        assert cli.main(["issue", *argv]) == status, argv
+        output = capsys.readouterr()
+        actual = json.loads(output.out) if isinstance(stdout, dict) else output.out
+        assert (actual, output.err) == (stdout, stderr), argv
+        assert next(responses, None) is None, argv
+
+
 @pytest.mark.parametrize(
     "case",
     [
@@ -850,3 +881,119 @@ def test_local_comment_rejects_work_note_flags(
         cli.main(["issue", "comment", "7", "--body", "Note", "--kind", "update"]) == 64
     )
     assert "work notes require a live issue reference" in capsys.readouterr().err
+
+
+def test_issue_link_replays_legacy_directions_and_supports_new_relations(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    calls: list[tuple[object, ...]] = []
+
+    def fake_link_issue(
+        source: object,
+        target: object,
+        relation: str,
+        **kwargs: object,
+    ) -> dict[str, object]:
+        remove = bool(kwargs.get("remove", False))
+        if_version = kwargs.get("if_version")
+        dry_run = bool(kwargs.get("dry_run", False))
+        calls.append((source, target, relation, remove, if_version, dry_run))
+        blocked, blocker = (
+            (source, target) if relation == "blocked-by" else (target, source)
+        )
+        return {
+            "action": "remove" if remove else "set",
+            "kind": "dependency"
+            if relation in {"blocked-by", "blocking"}
+            else relation,
+            "direction": relation,
+            "dry_run": dry_run,
+            "endpoints": {"source": str(source), "target": str(target)},
+            "forward": {"from": str(blocked), "to": str(blocker), "edge": "blocked_by"},
+            "inverse": {"from": str(blocker), "to": str(blocked), "edge": "blocking"},
+        }
+
+    monkeypatch.setattr("tbhbdev.issue.content.link_issue", fake_link_issue)
+    monkeypatch.setattr(
+        "tbhbdev.issue.close.pr_repository.origin_repository",
+        lambda: "example/demo",
+    )
+
+    assert cli.main(["issue", "block", "#7", "--by", "#9", "--dry-run"]) == 0
+    by_out = json.loads(capsys.readouterr().out)
+    assert cli.main(["issue", "block", "#9", "--blocking", "#7", "--dry-run"]) == 0
+    blocking_out = json.loads(capsys.readouterr().out)
+    assert by_out["forward"] == blocking_out["forward"]
+    assert by_out["inverse"] == blocking_out["inverse"]
+
+    assert (
+        cli.main(["issue", "link", "#7", "--duplicate-of", "#9", "--if-version", "2"])
+        == 0
+    )
+    dup_out = json.loads(capsys.readouterr().out)
+    assert dup_out["direction"] == "duplicate-of"
+    assert calls[-1][2:] == ("duplicate-of", False, 2, False)
+
+    assert cli.main(["issue", "link", "#7", "--pr", "example/demo#12"]) == 0
+    pr_out = json.loads(capsys.readouterr().out)
+    assert pr_out["direction"] == "pr"
+
+
+def test_issue_create_links_parent_and_blockers(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    body = tmp_path / "body.md"
+    body.write_text("criteria:\n- First\n", encoding="utf-8")
+    created_ref = IssueRef("example", "demo", 15)
+    linked: list[tuple[object, object, str]] = []
+
+    def fake_trailer(_env: object) -> str:
+        return "agent"
+
+    def fake_validate(*_args: object, **_kwargs: object) -> None:
+        return None
+
+    def fake_create(*_args: object, **_kwargs: object) -> IssueRef:
+        return created_ref
+
+    def fake_link(
+        src: object, tgt: object, rel: str, **_kwargs: object
+    ) -> dict[str, object]:
+        linked.append((src, tgt, rel))
+        return {}
+
+    monkeypatch.setattr("tbhbdev.issue.close.trailer", fake_trailer)
+    monkeypatch.setattr("tbhbdev.issue.close.validate_issue", fake_validate)
+    monkeypatch.setattr("tbhbdev.issue.content.create_issue", fake_create)
+    monkeypatch.setattr("tbhbdev.issue.content.link_issue", fake_link)
+
+    code = cli.main(
+        [
+            "issue",
+            "create",
+            "--repo",
+            "example/demo",
+            "--type",
+            "Feature",
+            "--title",
+            "Operators can link blockers on create",
+            "--body-file",
+            str(body),
+            "--parent",
+            "5",
+            "--blocked-by",
+            "6",
+            "--blocked-by",
+            "example/other#8",
+        ]
+    )
+    assert code == 0
+    assert capsys.readouterr().out.splitlines() == [
+        "https://github.com/example/demo/issues/15",
+        "15",
+    ]
+    assert len(linked) == 3
+    assert [rel for _, _, rel in linked] == ["parent", "blocked-by", "blocked-by"]

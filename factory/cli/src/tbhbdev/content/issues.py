@@ -4,7 +4,7 @@ import re
 import subprocess  # nosec B404
 from contextlib import suppress
 from html import unescape
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NoReturn, cast
 from urllib.parse import unquote
 
 from tbhbdev.content import (
@@ -43,6 +43,7 @@ __all__ = [
     "close_issue",
     "create_issue",
     "link_dependency",
+    "link_issue",
     "link_sub_issue",
     "unlink_dependency",
     "unlink_sub_issue",
@@ -337,3 +338,312 @@ def add_to_project(  # noqa: PLR0913 -- Public plugin interface.
 
 check_text = _check_text
 resolve_client = _client
+
+_MAX_CHILDREN = 100
+_MAX_PARENT_DEPTH = 8
+_REQUIRED_PARENT = {"Epic": "Initiative", "Feature": "Epic"}
+_LINK_KINDS = {
+    "parent": "parent",
+    "blocked-by": "dependency",
+    "blocking": "dependency",
+    "duplicate-of": "duplicate",
+    "related": "related",
+    "pr": "pr_prerequisite",
+}
+_NON_NATIVE_AUDIT = {
+    "duplicate-of": ("link_duplicate", "unlink_duplicate"),
+    "related": ("link_related", "unlink_related"),
+    "pr": ("link_pr_prerequisite", "unlink_pr_prerequisite"),
+}
+
+
+def _refuse(message: str) -> NoReturn:
+    raise Refused(message)
+
+
+def _read_endpoint(
+    api: Client,
+    ref: IssueRef,
+    *,
+    is_pr: bool = False,
+    expected_version: int | None = None,
+) -> Json:
+    path = f"/repos/{ref.owner}/{ref.repo}/pulls/{ref.number}" if is_pr else ref.path
+    try:
+        data = api.rest("GET", path)
+    except (OSError, RuntimeError, ValueError, subprocess.CalledProcessError) as exc:
+        msg = f"cannot read endpoint {ref.issue_id}"
+        raise Refused(msg) from exc
+    if not isinstance(data, dict) or type(data.get("id")) is not int:
+        _refuse(f"cannot read numeric ID for {ref.issue_id}")
+    if expected_version is not None and data.get("version") != expected_version:
+        _refuse(
+            f"version mismatch for {ref.issue_id}: "
+            f"expected {expected_version}, got {data.get('version')}"
+        )
+    return data
+
+
+def _issue_type_name(issue: Json) -> str | None:
+    issue_type = issue.get("type")
+    name = issue_type.get("name") if isinstance(issue_type, dict) else None
+    return name if isinstance(name, str) else None
+
+
+def _check_parent_constraints(
+    parent_ref: IssueRef,
+    child_ref: IssueRef,
+    parent_data: Json,
+    child_data: Json,
+) -> None:
+    if child_data.get("parent") or child_data.get("parent_issue_url"):
+        _refuse(f"{child_ref.issue_id} already has a parent")
+    child_type, parent_type = (
+        _issue_type_name(child_data),
+        _issue_type_name(parent_data),
+    )
+    if child_type == "Initiative":
+        _refuse(
+            f"Cannot link {child_ref.issue_id} under {parent_ref.issue_id}: "
+            "Initiative cannot have a parent"
+        )
+    if (
+        child_type in _REQUIRED_PARENT
+        and parent_type is not None
+        and parent_type != _REQUIRED_PARENT[child_type]
+    ):
+        _refuse(
+            f"Cannot link {child_ref.issue_id} under {parent_ref.issue_id}: "
+            f"{child_type} requires an {_REQUIRED_PARENT[child_type]} parent"
+        )
+    summary = parent_data.get("sub_issues_summary")
+    total = (
+        summary.get("total")
+        if isinstance(summary, dict)
+        else parent_data.get("child_count")
+    )
+    if type(total) is int and total >= _MAX_CHILDREN:
+        _refuse(f"{parent_ref.issue_id} has reached the child limit of {_MAX_CHILDREN}")
+    child_id = child_data["id"]
+    seen: set[object] = {child_id, parent_data["id"]}
+    depth = 1
+    current: object = parent_data
+    while isinstance(current, dict) and isinstance(
+        ancestor := current.get("parent"), dict
+    ):
+        ancestor_id = ancestor.get("id")
+        if ancestor_id == child_id or (
+            isinstance(ancestor_id, int) and ancestor_id in seen
+        ):
+            _refuse(f"parent cycle detected involving {child_ref.issue_id}")
+        if isinstance(ancestor_id, int):
+            seen.add(ancestor_id)
+        depth += 1
+        if depth > _MAX_PARENT_DEPTH:
+            _refuse(f"parent hierarchy exceeds maximum depth of {_MAX_PARENT_DEPTH}")
+        current = ancestor
+
+
+def _check_dependency_cycle(
+    api: Client,
+    blocked_ref: IssueRef,
+    blocker_ref: IssueRef,
+    blocked_data: Json,
+    blocker_data: Json,
+) -> None:
+    blocked_id = blocked_data["id"]
+    queue: list[Json] = [blocker_data]
+    seen: set[object] = {blocker_data["id"]}
+    while queue:
+        current = queue.pop(0)
+        raw_blockers = current.get("blocked_by")
+        if not isinstance(raw_blockers, list) and current is blocker_data:
+            with suppress(
+                OSError, RuntimeError, ValueError, subprocess.CalledProcessError
+            ):
+                fetched = api.rest("GET", f"{blocker_ref.path}/dependencies/blocked_by")
+                if isinstance(fetched, list):
+                    raw_blockers = fetched
+        if not isinstance(raw_blockers, list):
+            continue
+        for item in cast("list[object]", raw_blockers):
+            if not isinstance(item, dict):
+                continue
+            item_id = item.get("id")
+            if item_id == blocked_id:
+                _refuse(
+                    f"dependency cycle detected between {blocked_ref.issue_id} "
+                    f"and {blocker_ref.issue_id}"
+                )
+            if isinstance(item_id, int) and item_id not in seen:
+                seen.add(item_id)
+                queue.append(item)
+
+
+def _edge_descriptors(
+    source: IssueRef, target: IssueRef, relation: str
+) -> tuple[Json, Json]:
+    if relation in {"blocked-by", "blocking"}:
+        blocked, blocker = (
+            (source, target) if relation == "blocked-by" else (target, source)
+        )
+        return (
+            {"from": blocked.issue_id, "to": blocker.issue_id, "edge": "blocked_by"},
+            {"from": blocker.issue_id, "to": blocked.issue_id, "edge": "blocking"},
+        )
+    edges = {
+        "parent": ("parent", "sub_issue"),
+        "duplicate-of": ("duplicate_of", "duplicated_by"),
+        "related": ("related_to", "related_to"),
+        "pr": ("pr_prerequisite", "prerequisite_for"),
+    }
+    forward_edge, inverse_edge = edges[relation]
+    return (
+        {"from": source.issue_id, "to": target.issue_id, "edge": forward_edge},
+        {"from": target.issue_id, "to": source.issue_id, "edge": inverse_edge},
+    )
+
+
+def _check_link_visibility(
+    api: Client, source: IssueRef, target: IssueRef, relation: str
+) -> None:
+    source_repo, target_repo = (
+        f"{source.owner}/{source.repo}",
+        f"{target.owner}/{target.repo}",
+    )
+    source_vis = _visibility(api, source_repo)
+    target_vis = (
+        source_vis if source_repo == target_repo else _visibility(api, target_repo)
+    )
+    if relation in {"blocked-by", "duplicate-of", "related", "pr"}:
+        if source_vis == "PUBLIC" and target_vis != "PUBLIC":
+            _refuse(
+                f"public issue {source.issue_id} cannot reference "
+                f"non-public {target.issue_id}"
+            )
+    elif relation == "blocking" and target_vis == "PUBLIC" and source_vis != "PUBLIC":
+        _refuse(
+            f"public issue {target.issue_id} cannot reference "
+            f"non-public {source.issue_id}"
+        )
+
+
+def _apply_link(
+    api: Client,
+    endpoints: tuple[IssueRef, IssueRef],
+    endpoint_data: tuple[Json, Json],
+    relation: str,
+    options: tuple[bool, str, bool],
+) -> None:
+    source, target = endpoints
+    source_data, target_data = endpoint_data
+    remove, caller, dry_run = options
+    if relation == "parent":
+        if not remove:
+            _check_parent_constraints(target, source, target_data, source_data)
+            link_sub_issue(target, source, client=api, caller=caller, dry_run=dry_run)
+        else:
+            unlink_sub_issue(target, source, client=api, caller=caller, dry_run=dry_run)
+        return
+    if relation in {"blocked-by", "blocking"}:
+        blocked, blocker = (
+            (source, target) if relation == "blocked-by" else (target, source)
+        )
+        if not remove:
+            blocked_data, blocker_data = (
+                (source_data, target_data)
+                if relation == "blocked-by"
+                else (target_data, source_data)
+            )
+            _check_dependency_cycle(api, blocked, blocker, blocked_data, blocker_data)
+            link_dependency(
+                blocked, blocker, client=api, caller=caller, dry_run=dry_run
+            )
+        else:
+            unlink_dependency(
+                blocked, blocker, client=api, caller=caller, dry_run=dry_run
+            )
+        return
+    if not dry_run:
+        if relation == "duplicate-of":
+            payload: Json = (
+                {"state": "open"}
+                if remove
+                else {"state": "closed", "state_reason": "duplicate"}
+            )
+            api.rest("PATCH", source.path, payload)
+        _audit(source, _NON_NATIVE_AUDIT[relation][int(remove)], caller=caller)
+
+
+def link_issue(  # noqa: PLR0913 -- Public link helper preserving direction and version checks.
+    source: IssueRef,
+    target: IssueRef,
+    relation: str,
+    *,
+    remove: bool = False,
+    if_version: int | None = None,
+    target_version: int | None = None,
+    client: Client | None = None,
+    caller: str = "tbhbdev",
+    dry_run: bool = False,
+) -> Json:
+    """Validate and apply or remove an issue relationship or PR prerequisite."""
+    if relation not in _LINK_KINDS:
+        _refuse(f"unsupported link relation: {relation}")
+    if relation != "pr" and source == target:
+        _refuse(f"cannot link {source.issue_id} to itself")
+    api = _client(client, f"{source.owner}/{source.repo}")
+    source_data = _read_endpoint(api, source, expected_version=if_version)
+    target_data = _read_endpoint(
+        api, target, is_pr=(relation == "pr"), expected_version=target_version
+    )
+    if relation != "pr" and source_data["id"] == target_data["id"]:
+        _refuse(f"cannot link {source.issue_id} to itself")
+    if relation in {"parent", "blocked-by", "blocking", "duplicate-of"} and (
+        "pull_request" in source_data or "pull_request" in target_data
+    ):
+        _refuse(
+            "pull request cannot be linked as an issue edge; "
+            "use --pr for a PR prerequisite"
+        )
+    _check_link_visibility(api, source, target, relation)
+
+    merged = False
+    if relation == "pr":
+        merged = (
+            bool(target_data.get("merged")) or target_data.get("merged_at") is not None
+        )
+        if (
+            not remove
+            and str(target_data.get("state", "")).lower() == "closed"
+            and not merged
+        ):
+            _refuse(
+                f"PR {target.issue_id} is closed without merge; "
+                "only a merge satisfies a PR prerequisite"
+            )
+
+    _apply_link(
+        api,
+        (source, target),
+        (source_data, target_data),
+        relation,
+        (remove, caller, dry_run),
+    )
+
+    forward, inverse = _edge_descriptors(source, target, relation)
+    result: Json = {
+        "action": "remove" if remove else "set",
+        "kind": _LINK_KINDS[relation],
+        "direction": relation,
+        "dry_run": dry_run,
+        "endpoints": {
+            "source": {"ref": source.issue_id, "id": source_data["id"]},
+            "target": {"ref": target.issue_id, "id": target_data["id"]},
+        },
+        "forward": forward,
+        "inverse": inverse,
+    }
+    if relation == "pr":
+        result["satisfied"] = merged
+    return result
