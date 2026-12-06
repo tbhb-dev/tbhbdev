@@ -1,5 +1,4 @@
 from dataclasses import replace
-lazy from collections.abc import Mapping
 
 import pytest
 
@@ -246,10 +245,7 @@ def _make_record(
     *,
     status: str = "decided",
     reversible: bool = True,
-    basis: tuple[str, ...] = (
-        "pr:42",
-        "commit:0123456789abcdef0123456789abcdef01234567",
-    ),
+    basis: tuple[str, ...] = ("pr:42",),
     links: DecisionLinks | None = None,
 ) -> DecisionRecord:
     return DecisionRecord(
@@ -266,108 +262,80 @@ def _make_record(
 
 
 def test_decision_record_status_and_reversibility_field() -> None:
-    reversible_record = _make_record("decision:1", status="decided", reversible=True)
-    irreversible_record = _make_record(
-        "decision:2", status="superseded", reversible=False
-    )
-
-    assert reversible_record.type == "Decision"
-    assert reversible_record.status == "decided"
-    assert reversible_record.project_fields() == {REVERSIBILITY_FIELD: "reversible"}
-    assert irreversible_record.project_fields() == {REVERSIBILITY_FIELD: "irreversible"}
-
-    with pytest.raises(Refused):
-        _make_record("decision:3", status="Decided")
-    with pytest.raises(Refused):
-        _make_record("decision:4", status="unknown")
+    rec = _make_record("decision:1", status="decided", reversible=True)
+    irrev = _make_record("decision:2", status="superseded", reversible=False)
+    assert (rec.type, rec.status) == ("Decision", "decided")
+    assert rec.project_fields() == {REVERSIBILITY_FIELD: "reversible"}
+    assert irrev.project_fields() == {REVERSIBILITY_FIELD: "irreversible"}
+    for bad in ("Decided", "unknown"):
+        with pytest.raises(Refused):
+            _make_record("decision:3", status=bad)
 
 
 def test_decision_record_private_receipt_keeps_decider_and_decided_by_raw() -> None:
-    record = DecisionRecord(
-        id="decision:1",
-        status="decided",
-        reversible=True,
+    record = replace(
+        _make_record("decision:1"),
         decider="  Role: Operator  ",
         decided_by="  @tbhb (raw-id: 123)  ",
-        dates=DecisionDates(decided="2026-12-06", created="2026-12-05"),
-        basis=("pr:42",),
-        undo="Revert the pull request.",
     )
     receipt = record.private_receipt()
     assert receipt["decider"] == "  Role: Operator  "
     assert receipt["decided_by"] == "  @tbhb (raw-id: 123)  "
 
 
-@pytest.mark.parametrize(
-    "entry",
-    [
+def test_decision_record_accepts_valid_evidence_prefixes() -> None:
+    entries = (
         "pr:42",
         "commit:0123456789abcdef0123456789abcdef01234567",
         "run:98765",
         "issue:12",
         "decision:0007",
         "report:2026-12-06-audit",
-    ],
-)
-def test_decision_record_accepts_valid_evidence_prefixes(entry: str) -> None:
-    record = _make_record("decision:1", basis=(entry,))
-    assert record.basis == (entry,)
+    )
+    for entry in entries:
+        assert _make_record("decision:1", basis=(entry,)).basis == (entry,)
 
 
-@pytest.mark.parametrize(
-    "entry",
-    [
-        "url:https://example.test",
+def test_decision_record_rejects_invalid_evidence() -> None:
+    bad = (
+        "url:x",
         "pr:",
         "commit:HEAD",
         "commit:main",
         "commit:xyz1234",
         "issue",
-        "run:123 456",
-    ],
-)
-def test_decision_record_rejects_invalid_evidence(entry: str) -> None:
-    with pytest.raises(Refused):
-        _make_record("decision:1", basis=(entry,))
-
-
-def _decision(store: Mapping[str, StoredRecord], record_id: str) -> DecisionRecord:
-    record = store[record_id]
-    assert isinstance(record, DecisionRecord)
-    return record
+        "run:1 2",
+    )
+    for entry in bad:
+        with pytest.raises(Refused):
+            _make_record("decision:1", basis=(entry,))
 
 
 def test_decision_record_links_round_trip_both_directions() -> None:
-    d1 = _make_record("decision:1", status="decided")
+    d1 = _make_record("decision:1")
     d2 = _make_record(
         "decision:2",
         status="amended",
-        links=DecisionLinks(amends=("decision:1",)),
+        links=DecisionLinks(amends=("decision:1", "decision:99")),
     )
     d3 = _make_record(
         "decision:3",
-        status="decided",
         links=DecisionLinks(supersedes=("decision:1",), resolves=("issue:99",)),
     )
-
     store: dict[str, StoredRecord] = {}
-    assert "issue:99" not in store
-    store = write_decision_record(store, d1)
-    store = write_decision_record(store, d2)
-    store = write_decision_record(store, d3)
+    for rec in (d1, d2, d3):
+        store = write_decision_record(store, rec)
 
     round_tripped = deserialize_records(serialize_records(store))
-
     assert round_tripped["decision:1"].links.amended_by == ("decision:2",)
     assert round_tripped["decision:1"].links.superseded_by == ("decision:3",)
-    assert round_tripped["decision:2"].links.amends == ("decision:1",)
+    assert round_tripped["decision:2"].links.amends == ("decision:1", "decision:99")
     assert round_tripped["decision:3"].links.supersedes == ("decision:1",)
     assert round_tripped["decision:3"].links.resolves == ("issue:99",)
     assert round_tripped["issue:99"] == LinkEntry(
         id="issue:99", links=DecisionLinks(resolved_by=("decision:3",))
     )
-    assert round_tripped["issue:99"].links.resolved_by == ("decision:3",)
-    assert _decision(round_tripped, "decision:1").private_receipt()["decided_by"] == (
+    assert round_tripped["decision:1"].private_receipt()["decided_by"] == (
         "Tony Burns <tbhb@example.test>"
     )
 
@@ -376,27 +344,17 @@ def test_decision_record_issue_backlinks_survive_repeat_and_shared_writes() -> N
     resolves = DecisionLinks(resolves=("issue:99",))
     d3 = _make_record("decision:3", links=resolves)
     d4 = _make_record("decision:4", links=resolves)
-
     store = write_decision_record({}, d3)
-    store = write_decision_record(store, d3)
-    assert store["issue:99"].links.resolved_by == ("decision:3",)
-
-    store = write_decision_record(store, d4)
-    store = write_decision_record(store, d4)
-    store = write_decision_record(store, d3)
-
+    for rec in (d3, d4, d4, d3):
+        store = write_decision_record(store, rec)
     round_tripped = deserialize_records(serialize_records(store))
     assert round_tripped["issue:99"].links.resolved_by == ("decision:3", "decision:4")
-    assert round_tripped["decision:3"].links.resolves == ("issue:99",)
-    assert round_tripped["decision:4"].links.resolves == ("issue:99",)
 
 
 def test_decision_record_keeps_existing_issue_backlinks() -> None:
     issue = LinkEntry(id="issue:99", links=DecisionLinks(resolved_by=("decision:1",)))
     d3 = _make_record("decision:3", links=DecisionLinks(resolves=("issue:99",)))
-
     store = write_decision_record({"issue:99": issue}, d3)
-
     assert store["issue:99"].links.resolved_by == ("decision:1", "decision:3")
 
 
@@ -416,6 +374,8 @@ def test_decision_record_rejects_invalid_payloads() -> None:
         lambda: DecisionDates.from_dict({"decided": "2026-12-06", "created": 1}),
         lambda: DecisionLinks.from_dict({"amends": "bad"}),
         lambda: DecisionRecord.from_dict({}),
+        lambda: LinkEntry.from_dict({}),
+        lambda: LinkEntry.from_dict({"id": "issue:1", "links": "bad"}),
         lambda: deserialize_records("[]"),
     ):
         with pytest.raises(Refused):

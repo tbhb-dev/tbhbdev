@@ -30,17 +30,10 @@ __all__ = [
 DECISION_TYPE = "Decision"
 REVERSIBILITY_FIELD = "Reversibility"
 DECISION_STATUSES = frozenset(
-    {
-        "proposed",
-        "decided",
-        "active",
-        "superseded",
-        "amended",
-        "resolved",
-        "deprecated",
-        "revoked",
-        "rejected",
-    }
+    str.split(
+        "proposed decided active superseded amended "
+        "resolved deprecated revoked rejected"
+    )
 )
 EVIDENCE_PREFIXES = frozenset({"pr", "commit", "run", "issue", "decision", "report"})
 LINK_INVERSES = {
@@ -48,6 +41,7 @@ LINK_INVERSES = {
     "amends": "amended_by",
     "resolves": "resolved_by",
 }
+_LINK_FIELDS = tuple(key for pair in LINK_INVERSES.items() for key in pair)
 _TYPED_ID = re.compile(r"^([a-z][a-z0-9_-]*):([^\s]+)$")
 _COMMIT_SHA = re.compile(r"^[0-9a-f]{7,64}$")
 _FLOATING_REVS = frozenset({"HEAD", "latest", "main"})
@@ -192,14 +186,13 @@ def _validate_evidence(entry: str) -> str:
     prefix, revision = _parse_typed_id(entry)
     if prefix not in EVIDENCE_PREFIXES:
         message = f"Unsupported evidence prefix {prefix!r}"
-        raise Refused(message)
-    if revision in _FLOATING_REVS:
+    elif revision in _FLOATING_REVS:
         message = f"Evidence entry {entry!r} must use an exact revision"
-        raise Refused(message)
-    if prefix == "commit" and _COMMIT_SHA.fullmatch(revision) is None:
+    elif prefix == "commit" and _COMMIT_SHA.fullmatch(revision) is None:
         message = f"Commit evidence {entry!r} must use a lowercase hex revision"
-        raise Refused(message)
-    return entry
+    else:
+        return entry
+    raise Refused(message)
 
 
 def _validate_iso_date(value: str | None, field: str) -> None:
@@ -216,6 +209,14 @@ def _require_text(value: str, field: str) -> None:
     if not value.strip():
         message = f"Decision record requires non-empty {field}"
         raise Refused(message)
+
+
+def _get_str(data: Mapping[str, object], key: str, default: object = None) -> str:
+    value = data.get(key, default)
+    if not isinstance(value, str):
+        message = f"Expected string for {key!r}"
+        raise Refused(message)
+    return value
 
 
 @dataclass(frozen=True)
@@ -244,20 +245,14 @@ class DecisionDates:
     @classmethod
     def from_dict(cls, data: Mapping[str, object]) -> Self:
         """Build DecisionDates from a serialized mapping."""
-        decided = data.get("decided")
-        if not isinstance(decided, str):
-            message = "Decision dates require a string 'decided' value"
-            raise Refused(message)
         optional = {key: data.get(key) for key in ("created", "closed", "review_by")}
         for key, value in optional.items():
             if value is not None and not isinstance(value, str):
                 message = f"Decision date {key!r} must be a string"
                 raise Refused(message)
         return cls(
-            decided=decided,
-            created=cast("str | None", optional["created"]),
-            closed=cast("str | None", optional["closed"]),
-            review_by=cast("str | None", optional["review_by"]),
+            decided=_get_str(data, "decided"),
+            **cast("dict[str, str | None]", optional),
         )
 
 
@@ -273,32 +268,29 @@ class DecisionLinks:
     resolved_by: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
-        for forward, inverse in LINK_INVERSES.items():
-            for key in (forward, inverse):
-                for item in cast("tuple[str, ...]", getattr(self, key)):
-                    _parse_typed_id(item)
+        for key in _LINK_FIELDS:
+            for item in cast("tuple[str, ...]", getattr(self, key)):
+                _parse_typed_id(item)
 
     def to_dict(self) -> dict[str, list[str]]:
         """Serialize all link arrays as lists of typed IDs."""
         return {
             key: list(cast("tuple[str, ...]", getattr(self, key)))
-            for pair in LINK_INVERSES.items()
-            for key in pair
+            for key in _LINK_FIELDS
         }
 
     @classmethod
     def from_dict(cls, data: Mapping[str, object]) -> Self:
         """Build DecisionLinks from a serialized mapping."""
         parsed: dict[str, tuple[str, ...]] = {}
-        for pair in LINK_INVERSES.items():
-            for key in pair:
-                raw = data.get(key, [])
-                if not isinstance(raw, list) or not all(
-                    isinstance(item, str) for item in cast("list[object]", raw)
-                ):
-                    message = f"Link field {key!r} must be a list of typed IDs"
-                    raise Refused(message)
-                parsed[key] = tuple(cast("list[str]", raw))
+        for key in _LINK_FIELDS:
+            raw = data.get(key, [])
+            if not isinstance(raw, list) or not all(
+                isinstance(item, str) for item in cast("list[object]", raw)
+            ):
+                message = f"Link field {key!r} must be a list of typed IDs"
+                raise Refused(message)
+            parsed[key] = tuple(cast("list[str]", raw))
         return cls(**parsed)
 
 
@@ -355,24 +347,12 @@ class DecisionRecord:
     @classmethod
     def from_dict(cls, data: Mapping[str, object]) -> Self:
         """Build a DecisionRecord from a serialized mapping."""
-        record_id = data.get("id")
-        status = data.get("status")
         reversible = data.get("reversible")
-        decider = data.get("decider")
-        decided_by = data.get("decided_by")
-        undo = data.get("undo")
-        record_type = data.get("type", DECISION_TYPE)
         dates_raw = data.get("dates")
         basis_raw = data.get("basis")
         links_raw = data.get("links", {})
         if not (
-            isinstance(record_id, str)
-            and isinstance(status, str)
-            and isinstance(reversible, bool)
-            and isinstance(decider, str)
-            and isinstance(decided_by, str)
-            and isinstance(undo, str)
-            and isinstance(record_type, str)
+            isinstance(reversible, bool)
             and isinstance(dates_raw, Mapping)
             and isinstance(basis_raw, list)
             and all(isinstance(item, str) for item in cast("list[object]", basis_raw))
@@ -381,16 +361,16 @@ class DecisionRecord:
             message = "Invalid DecisionRecord payload"
             raise Refused(message)
         return cls(
-            id=record_id,
-            status=status,
+            id=_get_str(data, "id"),
+            status=_get_str(data, "status"),
             reversible=reversible,
-            decider=decider,
-            decided_by=decided_by,
+            decider=_get_str(data, "decider"),
+            decided_by=_get_str(data, "decided_by"),
             dates=DecisionDates.from_dict(cast("Mapping[str, object]", dates_raw)),
             basis=tuple(cast("list[str]", basis_raw)),
-            undo=undo,
+            undo=_get_str(data, "undo"),
             links=DecisionLinks.from_dict(cast("Mapping[str, object]", links_raw)),
-            type=record_type,
+            type=_get_str(data, "type", DECISION_TYPE),
         )
 
 
@@ -411,13 +391,12 @@ class LinkEntry:
     @classmethod
     def from_dict(cls, data: Mapping[str, object]) -> Self:
         """Build a LinkEntry from a serialized mapping."""
-        record_id = data.get("id")
         links_raw = data.get("links", {})
-        if not (isinstance(record_id, str) and isinstance(links_raw, Mapping)):
+        if not isinstance(links_raw, Mapping):
             message = "Invalid LinkEntry payload"
             raise Refused(message)
         return cls(
-            id=record_id,
+            id=_get_str(data, "id"),
             links=DecisionLinks.from_dict(cast("Mapping[str, object]", links_raw)),
         )
 
@@ -425,9 +404,7 @@ class LinkEntry:
 StoredRecord = DecisionRecord | LinkEntry
 
 
-def _with_link[T: (DecisionRecord, LinkEntry)](
-    record: T, field: str, target_id: str
-) -> T:
+def _with_link(record: StoredRecord, field: str, target_id: str) -> StoredRecord:
     existing = cast("tuple[str, ...]", getattr(record.links, field))
     if target_id in existing:
         return record
@@ -445,22 +422,22 @@ def write_decision_record(
     """
     updated = dict(records)
     updated[record.id] = record
-    for forward, inverse in LINK_INVERSES.items():
-        for target_id in cast("tuple[str, ...]", getattr(record.links, forward)):
-            if target_id not in updated and forward == "resolves":
-                updated[target_id] = LinkEntry(id=target_id)
-            if target_id in updated:
-                updated[target_id] = _with_link(updated[target_id], inverse, record.id)
-        for source_id in cast("tuple[str, ...]", getattr(record.links, inverse)):
-            if source_id in updated:
-                updated[source_id] = _with_link(updated[source_id], forward, record.id)
+    for src_field, dst_field in (
+        *LINK_INVERSES.items(),
+        *((inv, fwd) for fwd, inv in LINK_INVERSES.items()),
+    ):
+        for peer_id in cast("tuple[str, ...]", getattr(record.links, src_field)):
+            if peer_id not in updated:
+                if src_field != "resolves":
+                    continue
+                updated[peer_id] = LinkEntry(id=peer_id)
+            updated[peer_id] = _with_link(updated[peer_id], dst_field, record.id)
     return updated
 
 
 def serialize_records(records: Mapping[str, StoredRecord]) -> str:
     """Serialize a mapping of stored records to JSON."""
-    payload = {key: record.private_receipt() for key, record in records.items()}
-    return json.dumps(payload, indent=2)
+    return json.dumps({k: r.private_receipt() for k, r in records.items()}, indent=2)
 
 
 def deserialize_records(payload: str) -> dict[str, StoredRecord]:
