@@ -2,6 +2,7 @@
 # Copyright Tony Burns
 
 load("@rules_python//python:defs.bzl", "py_test")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("@tbhb_rules//repo:defs.bzl", "repo_files")
 
 package(default_visibility = ["//ops/packages:__subpackages__"])
@@ -59,6 +60,31 @@ py_test(
         "@cli_pip//ansible_core",
         "@cli_pip//pytest",
         "@cli_pip//pyyaml",
+    ],
+)
+
+py_test(
+    name = "postgres_tests",
+    srcs = glob(["apps/postgres/tests/test_*.py"]),
+    args = [
+        "-p",
+        "no:cacheprovider",
+        "ops/apps/postgres/tests",
+    ],
+    data = [":deployment_fixtures"],
+    legacy_create_init = False,
+    main_module = "pytest",
+    deps = ["@cli_pip//pytest"],
+)
+
+sh_test(
+    name = "postgres_docker_test",
+    timeout = "long",
+    srcs = ["apps/postgres/verify.sh"],
+    data = [":deployment_fixtures"],
+    tags = [
+        "no-sandbox",
+        "requires-network",
     ],
 )
 
