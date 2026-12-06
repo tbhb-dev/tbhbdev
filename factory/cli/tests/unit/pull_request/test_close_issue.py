@@ -8,7 +8,7 @@ import os
 import subprocess
 from functools import partial
 from typing import TYPE_CHECKING, override
-from unittest.mock import Mock, call, patch
+from unittest.mock import ANY, Mock, call, patch
 
 import pytest
 import unit.content.test_issues as issue_support
@@ -400,6 +400,86 @@ def test_journal_resumes_only_pending_project_fields(tmp_path: Path) -> None:
     done = journal.receipt("rm")
     assert done is not None
     assert (done.status, done.pending_steps) == ("completed", ())
+
+
+_UNPROCESSABLE = '{"errors":[{"type":"UNPROCESSABLE"}]}'
+
+
+@pytest.mark.usefixtures("scans")
+def test_project_adopts_existing_item(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client = RecordingClient()
+    visibility = {"data": {"node": {"id": "PROJECT", "public": True}}}
+    error = subprocess.CalledProcessError(1, "gh", output=_UNPROCESSABLE)
+    first_page = {
+        "nodes": [None, {"id": "OTHER_ITEM", "project": {"id": "OTHER"}}],
+        "pageInfo": {"hasNextPage": True, "endCursor": "next"},
+    }
+    last_page = {
+        "nodes": [{"id": "EXISTING", "project": {"id": "PROJECT"}}],
+        "pageInfo": {"hasNextPage": False, "endCursor": None},
+    }
+    graphql = Mock(
+        side_effect=[
+            visibility,
+            error,
+            {"data": {"node": {"projectItems": first_page}}},
+            {"data": {"node": {"projectItems": last_page}}},
+            {},
+        ]
+    )
+    monkeypatch.setattr(client, "graphql", graphql)
+    journal = IssueJournal(root=tmp_path / "journal")
+    value: cw.Json = {"singleSelectOptionId": "OPTION"}
+    with journal.request("adopt"):
+        cw.add_to_project(REF, "PROJECT", {"FIELD": value}, client=client)
+        cw.add_to_project(REF, "PROJECT", {"FIELD": value}, client=client)
+
+    assert graphql.call_args_list == [
+        call(ANY, {"project": "PROJECT"}),
+        call(cw.ADD_ITEM, {"project": "PROJECT", "content": "ISSUE"}),
+        call(ANY, {"content": "ISSUE", "cursor": None}),
+        call(ANY, {"content": "ISSUE", "cursor": "next"}),
+        call(
+            cw.SET_FIELD,
+            {
+                "project": "PROJECT",
+                "item": "EXISTING",
+                "field": "FIELD",
+                "value": value,
+            },
+        ),
+    ]
+    receipt = journal.receipt("adopt")
+    assert receipt is not None
+    assert receipt.data["project_item_id"] == "EXISTING"
+
+
+@pytest.mark.parametrize(
+    ("stdout", "lookup"),
+    [
+        (None, False),
+        ("invalid JSON", False),
+        ("[]", False),
+        ('{"errors":[{"type":"FORBIDDEN"}]}', False),
+        (_UNPROCESSABLE, True),
+    ],
+)
+@pytest.mark.usefixtures("scans")
+def test_project_preserves_add_error_without_matching_item(
+    stdout: str | None, lookup: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client = RecordingClient()
+    error = subprocess.CalledProcessError(1, "gh", output=stdout)
+    graphql = Mock(side_effect=[error, {"data": {"node": None}}])
+    monkeypatch.setattr(client, "graphql", graphql)
+
+    with pytest.raises(subprocess.CalledProcessError) as caught:
+        cw.add_to_project(REF, "PROJECT", client=client)
+
+    assert caught.value is error
+    assert graphql.call_count == (2 if lookup else 1)
 
 
 @pytest.mark.usefixtures("issue_client")

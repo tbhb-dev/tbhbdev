@@ -1,7 +1,29 @@
 load("@rules_python//python:defs.bzl", "py_test")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("@tbhb_rules//repo:defs.bzl", "repo_files")
 
 repo_files()
+
+sh_test(
+    name = "postgres17_gate_test",
+    timeout = "eternal",
+    srcs = ["postgres17-gate.sh"],
+    data = [
+        "compose.yaml",
+        "dynamicconfig/docker.yaml",
+        "schema-job.sh",
+        "tests/postgres17-ping.Dockerfile",
+        "tests/postgres17_ping.py",
+        "//ops:postgres_image_files",
+    ],
+    tags = [
+        "no-cache",
+        "no-remote",
+        "no-sandbox",
+        "requires-network",
+    ],
+    target_compatible_with = ["@platforms//os:linux"],
+)
 
 py_test(
     name = "temporal_tests",

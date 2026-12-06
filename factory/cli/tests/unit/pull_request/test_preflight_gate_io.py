@@ -102,3 +102,67 @@ def test_stage_record_does_not_satisfy_gate(pr_checkout: Path) -> None:
         f"tree {tree}\nbase {base}\nresult pass\n", encoding="utf-8"
     )
     assert preflight_gate.problem(head) == ""
+
+
+@pytest.mark.parametrize("record", ["missing", "fail", "pass"])
+def test_check_refuses_without_passing_result(pr_checkout: Path, record: str) -> None:
+    _, base = git("rev-parse", "HEAD")
+    source = pr_checkout / "lib/rules/lint/preflight/preflight.py"
+    source.parent.mkdir(parents=True)
+    source.touch()
+    assert git("add", str(source))[0] == 0
+    assert git("commit", "-qm", "Add preflight")[0] == 0
+    _, head = git("rev-parse", "HEAD")
+    _, tree = git("rev-parse", "HEAD^{tree}")
+    records = pr_checkout / ".git" / "tbhbdev-preflight"
+    records.mkdir()
+    if record != "missing":
+        result = "pass" if record == "pass" else "fail pyrefly-cli"
+        (records / head).write_text(
+            f"tree {tree}\nbase {base}\nresult {result}\n", encoding="utf-8"
+        )
+    expected = {
+        "missing": f"no preflight result for {head}; CI is the full check",
+        "fail": f"preflight failed at {head}: pyrefly-cli; CI is the full check",
+        "pass": "",
+    }[record]
+
+    assert preflight_gate.REFUSE
+    assert preflight_gate.check(head) == expected
+
+
+@pytest.mark.parametrize(
+    ("case", "reason"),
+    [
+        ("pass", ""),
+        ("incomplete", "no preflight result for {sha}"),
+        ("tree", "record for {sha} names a different tree"),
+        ("fail", "preflight failed at {sha}: prose"),
+        ("full-fail", "preflight failed at {sha}: actionlint"),
+    ],
+)
+def test_agent_record_gate_decisions(pr_checkout: Path, case: str, reason: str) -> None:
+    _, base = git("rev-parse", "HEAD")
+    source = pr_checkout / "lib/rules/lint/preflight/preflight.py"
+    source.parent.mkdir(parents=True)
+    source.touch()
+    assert git("add", str(source))[0] == 0
+    assert git("commit", "-qm", "Add preflight")[0] == 0
+    _, head = git("rev-parse", "HEAD")
+    _, tree = git("rev-parse", "HEAD^{tree}")
+    records = pr_checkout / ".git" / "tbhbdev-preflight"
+    records.mkdir()
+    agent_tree = "b" * 40 if case == "tree" else tree
+    agent_body = f"tree {agent_tree}\nbase {base}\nresult pass\n"
+    if case == "incomplete":
+        agent_body = "result pass\n"
+    elif case == "fail":
+        agent_body = f"tree {tree}\nbase {base}\nresult fail prose\n"
+    (records / f"{head}.agent").write_text(agent_body, encoding="utf-8")
+    if case == "full-fail":
+        (records / head).write_text(
+            f"tree {tree}\nbase {base}\nresult fail actionlint\n", encoding="utf-8"
+        )
+    expected = reason.format(sha=head) + "; CI is the full check" if reason else ""
+    assert preflight_gate.problem(head) == expected
+    assert preflight_gate.check(head) == expected
