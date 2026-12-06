@@ -281,6 +281,13 @@ def test_work_status_requires_ready(status: str, readiness: str | None) -> None:
     assert fields.writes == []
 
 
+def test_work_status_refuses_missing_readiness() -> None:
+    fields = WorkFields({})
+    with pytest.raises(Refused, match="Readiness must be Ready"):
+        of.set_work_field(REF, "Work status", "Todo", fields, client=OrgClient())
+    assert fields.writes == []
+
+
 @pytest.mark.parametrize("status", ["Todo", "In progress", "In review"])
 def test_defect_status_requires_verified(status: str) -> None:
     fields = WorkFields(
