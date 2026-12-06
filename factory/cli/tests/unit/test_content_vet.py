@@ -199,7 +199,8 @@ def test_service_issue_schema(tmp_path: Path) -> None:
     result = content_vet.check(draft, SCHEMAS, variant_schema=variant)
     assert result == content_vet.CheckResult()
 
-    draft["metadata"] = {"type": "Incident", "fields": {}}
+    fields: content_vet.Json = {}
+    draft["metadata"] = {"type": "Incident", "fields": fields}
     result = content_vet.check(draft, SCHEMAS, variant_schema=variant)
     assert tuple(item.path for item in result.refusals) == ("metadata.area",)
 
