@@ -80,20 +80,25 @@ py_test(
         "no:cacheprovider",
         "ops/apps/postgres/tests",
     ],
-    data = [
-        "apps/postgres/verify.sh",
-        ":postgres_image_files",
-    ],
+    data = [":deployment_fixtures"],
     legacy_create_init = False,
     main_module = "pytest",
-    deps = ["@cli_pip//pytest"],
+    deps = [
+        "@cli_pip//pytest",
+        "@cli_pip//pyyaml",
+    ],
 )
 
 sh_test(
     name = "postgres_docker_test",
     timeout = "long",
     srcs = ["apps/postgres/verify.sh"],
-    data = [":postgres_image_files"],
+    data = [
+        "apps/postgres/Dockerfile",
+        "apps/postgres/build.sh",
+    ],
+    env = {"BUILD_RLOCATIONPATH": "$(rlocationpath apps/postgres/build.sh)"},
+    env_inherit = ["DOCKER_HOST"],
     tags = [
         "no-sandbox",
         "requires-network",

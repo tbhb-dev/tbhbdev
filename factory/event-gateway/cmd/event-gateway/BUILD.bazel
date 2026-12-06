@@ -40,6 +40,7 @@ go_library(
     importpath = "github.com/tbhb-dev/tbhbdev/factory/event-gateway/cmd/event-gateway",
     visibility = ["//visibility:private"],
     deps = [
+        "//factory/event-gateway/internal/compact",
         "//factory/event-gateway/internal/eventfields",
         "//factory/event-gateway/internal/filter",
         "//factory/event-gateway/internal/routing",

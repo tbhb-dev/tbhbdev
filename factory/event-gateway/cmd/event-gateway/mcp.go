@@ -20,6 +20,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/tbhb-dev/tbhbdev/factory/event-gateway/internal/compact"
 	"github.com/tbhb-dev/tbhbdev/factory/event-gateway/internal/filter"
 )
 
@@ -36,10 +37,14 @@ const (
 	channelEventKey       = "event"
 	channelProviderKey    = "provider"
 	channelRepositoryKey  = "repository"
+	channelCompactKey     = "compact"
+	channelCompact        = "true"
 	channelTruncated      = "true"
 	channelWarning        = "warning"
 	claudeCodeClient      = "claude-code"
 	mcpServerName         = "event-gateway"
+	payloadFormatEnv      = "EVENT_GATEWAY_PAYLOAD_FORMAT"
+	fullPayloadFormat     = "full"
 	maxChannelContent     = 64 * 1024
 	maxChannelAttribute   = 256
 )
@@ -252,6 +257,10 @@ type channelParameters struct {
 }
 
 func channelParams(event channelEvent) channelParameters {
+	return buildChannelParams(event, false)
+}
+
+func buildChannelParams(event channelEvent, compacted bool) channelParameters {
 	meta := map[string]string{
 		channelProviderKey: channelAttribute(event.provider),
 		channelEventKey:    channelAttribute(event.event),
@@ -259,6 +268,10 @@ func channelParams(event channelEvent) channelParameters {
 	}
 	if event.repository != nil {
 		meta[channelRepositoryKey] = channelAttribute(*event.repository)
+	}
+
+	if compacted {
+		meta[channelCompactKey] = channelCompact
 	}
 
 	object := sessionJSON[map[string]json.RawMessage](event.payload)
@@ -290,7 +303,17 @@ func (t *notifyingTransport) deliverChannel(ctx context.Context, session *mcp.Se
 		return errChannelClient
 	}
 
-	return t.Notify(ctx, channelMethod, marshalStrings(channelParams(event)))
+	compacted := false
+
+	if event.provider == githubProvider && os.Getenv(payloadFormatEnv) != fullPayloadFormat {
+		body, err := compact.Payload(event.provider, event.event, event.payload)
+		if err == nil {
+			event.payload = body
+			compacted = true
+		}
+	}
+
+	return t.Notify(ctx, channelMethod, marshalStrings(buildChannelParams(event, compacted)))
 }
 
 type channelNotice struct {

@@ -1,0 +1,60 @@
+---
+- name: Prepare
+  hosts: all
+  become: true
+  tasks:
+    - name: Create the agent account
+      ansible.builtin.user:
+        name: agent
+        create_home: true
+        shell: /bin/bash
+
+    # The shared parents already carry the traversal ACL that host_telemetry
+    # grants Alloy, and the role must leave it in place.
+    - name: Create the Alloy account
+      ansible.builtin.user:
+        name: alloy
+        system: true
+        create_home: false
+        shell: /usr/sbin/nologin
+
+    - name: Create the shared parents and run log directory
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: agent
+        group: agent
+        mode: "0750"
+      loop:
+        - /home/agent/.local
+        - /home/agent/.local/state
+        - /home/agent/.local/state/tbhbdev
+        - /home/agent/.local/state/tbhbdev/agent-runs
+
+    - name: Grant Alloy traversal on the home and shared parents
+      ansible.builtin.command:
+        argv: [setfacl, -m, "u:alloy:--x", --, "{{ item }}"]
+      loop:
+        - /home/agent
+        - /home/agent/.local
+        - /home/agent/.local/state
+        - /home/agent/.local/state/tbhbdev
+      changed_when: true
+
+    - name: Grant Alloy discovery on the run log directory
+      ansible.builtin.command:
+        argv: [setfacl, -m, "u:alloy:r-x", --, /home/agent/.local/state/tbhbdev/agent-runs]
+      changed_when: true
+
+    - name: Write a representative run log
+      ansible.builtin.copy:
+        content: "run log\n"
+        dest: /home/agent/.local/state/tbhbdev/agent-runs/run.log
+        owner: agent
+        group: agent
+        mode: "0600"
+
+    - name: Grant Alloy read access to the run log
+      ansible.builtin.command:
+        argv: [setfacl, -m, "u:alloy:r--", --, /home/agent/.local/state/tbhbdev/agent-runs/run.log]
+      changed_when: true

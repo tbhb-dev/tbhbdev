@@ -49,7 +49,7 @@ deps:
   deploy:
     mayDependOn: [deploy]  # no imports from the module; go-arch-lint rejects an empty list
   cmd:
-    mayDependOn: [cmd, devserver, eventfields, filter, routing, temporaltarget]
+    mayDependOn: [cmd, compact, devserver, eventfields, filter, routing, temporaltarget]
     canUse: [mcp, nats, telemetry, temporal, websocket]
   eventfields:
     mayDependOn: [eventfields, filter]

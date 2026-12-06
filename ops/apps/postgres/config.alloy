@@ -1,0 +1,19 @@
+prometheus.scrape "postgres" {
+	targets = [
+		{"__address__" = "postgres-exporter:9187"},
+		{"__address__" = "pgbouncer-exporter:9127"},
+	]
+	forward_to = [otelcol.receiver.prometheus.default.receiver]
+}
+
+otelcol.receiver.prometheus "default" {
+	output {
+		metrics = [otelcol.exporter.otlphttp.default.input]
+	}
+}
+
+otelcol.exporter.otlphttp "default" {
+	client {
+		endpoint = sys.env("POSTGRES_OTLP_ENDPOINT")
+	}
+}

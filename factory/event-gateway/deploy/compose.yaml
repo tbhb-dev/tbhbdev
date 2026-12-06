@@ -13,11 +13,12 @@
 # to it joins the `edge` network and reaches it at gateway:8080.
 #
 # Secrets stay in files, secrets/github_webhook_secret,
-# secrets/event_gateway_session_tokens and secrets/tunnel_token beside this
-# file. Plain Compose ignores uid, gid and mode for file secrets, and the host
-# file keeps its ownership. So up.sh refuses to start unless each file is a
-# regular file, not a symlink, with mode 0400 and owner uid 65532. The long
-# form below records the same intent for Compose versions that apply it.
+# secrets/grafana_webhook_secret, secrets/event_gateway_session_tokens and
+# secrets/tunnel_token beside this file. Plain Compose ignores uid, gid and mode
+# for file secrets, and the host file keeps its ownership. So up.sh refuses to
+# start unless each file is a regular file, not a symlink, with mode 0400 and
+# owner uid 65532. The long form below records the same intent for Compose
+# versions that apply it.
 # The named `data` volume mounts at `/data`, which the image creates owned by
 # 65532:65532 so the gateway can write its JetStream store while the root
 # filesystem stays read-only.
@@ -68,6 +69,8 @@ services:
       - /run/secrets/event_gateway_session_tokens
       - -github-secret-file
       - /run/secrets/github_webhook_secret
+      - -grafana-secret-file
+      - /run/secrets/grafana_webhook_secret
       - -store-dir
       - /data/nats
       - -otlp-endpoint=${EVENT_GATEWAY_OTLP_ENDPOINT:-}
@@ -78,6 +81,10 @@ services:
       - data:/data
     secrets:
       - source: github_webhook_secret
+        uid: "65532"
+        gid: "65532"
+        mode: 0400
+      - source: grafana_webhook_secret
         uid: "65532"
         gid: "65532"
         mode: 0400
@@ -144,6 +151,8 @@ services:
 secrets:
   github_webhook_secret:
     file: ./secrets/github_webhook_secret
+  grafana_webhook_secret:
+    file: ./secrets/grafana_webhook_secret
   event_gateway_session_tokens:
     file: ./secrets/event_gateway_session_tokens
   tunnel_token:
