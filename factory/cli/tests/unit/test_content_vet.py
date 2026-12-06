@@ -207,27 +207,69 @@ def test_service_issue_schema(tmp_path: Path) -> None:
     draft = normalize(
         "# Reports vanished during export\n",
         object="issue",
-        variant="Incident",
-        metadata={"type": "Incident", "area": "area:reports", "fields": {}},
+        variant="Triage",
+        metadata={"type": "Triage", "area": "area:reports", "fields": {}},
     )
     assert content_vet.check(draft, SCHEMAS).refusals == (
         content_vet.Finding(
-            "issue-schema", "variant", "No issue schema supplied for Incident."
+            "issue-schema", "variant", "No issue schema supplied for Triage."
         ),
     )
 
-    variant = tmp_path / "issue.incident.cue"
-    variant.write_text("package content\n#Variant: {variant: #Incident, ...}\n")
+    variant = tmp_path / "issue.triage.cue"
+    variant.write_text("package content\n#Variant: {variant: #Triage, ...}\n")
     variant.with_name("issue-sections.cue").write_text(
-        'package content\n#Incident: "incident"\n'
+        'package content\n#Triage: "triage"\n'
     )
     result = content_vet.check(draft, SCHEMAS, variant_schema=variant)
     assert result == content_vet.CheckResult()
 
     fields: content_vet.Json = {}
-    draft["metadata"] = {"type": "Incident", "fields": fields}
+    draft["metadata"] = {"type": "Triage", "fields": fields}
     result = content_vet.check(draft, SCHEMAS, variant_schema=variant)
     assert tuple(item.path for item in result.refusals) == ("metadata.area",)
+
+
+@pytest.mark.parametrize(
+    ("name", "fields", "refusal_paths"),
+    [
+        ("no-work-type", {}, ()),
+        ("work-type", {"work-type": "Unplanned"}, ('metadata.fields."work-type"',)),
+        ("responder", {}, ()),
+        ("responder-misplaced", {}, ("blockOrder.1", "blockOrder.2")),
+    ],
+)
+def test_incident_has_no_work_type(
+    name: str, fields: content_vet.Json, refusal_paths: tuple[str, ...]
+) -> None:
+    path = (
+        TESTDATA / "incident" / f"{name}.{'invalid' if refusal_paths else 'valid'}.md"
+    )
+    metadata, body = parse_frontmatter(path.read_text(encoding="utf-8"))
+    assert cast("content_vet.Json", metadata)["fields"] == fields
+    result = content_vet.lint(
+        body, "incident", metadata=cast("content_vet.Json", metadata)
+    )
+    assert tuple(item.path for item in result.refusals) == refusal_paths
+
+
+@pytest.mark.parametrize(
+    ("name", "refusal_paths"),
+    [
+        ("responder", ()),
+        ("no-work-type", ()),
+        ("responder-misplaced", ("blockOrder.1", "blockOrder.2")),
+    ],
+)
+def test_incident_body_order_without_metadata(
+    name: str, refusal_paths: tuple[str, ...]
+) -> None:
+    path = (
+        TESTDATA / "incident" / f"{name}.{'invalid' if refusal_paths else 'valid'}.md"
+    )
+    _, body = parse_frontmatter(path.read_text(encoding="utf-8"))
+    result = content_vet.lint(body, "incident")
+    assert tuple(item.path for item in result.refusals) == refusal_paths
 
 
 @pytest.mark.parametrize(
