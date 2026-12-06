@@ -11,18 +11,24 @@ from typing import TYPE_CHECKING, override
 from unittest.mock import Mock, call, patch
 
 import pytest
-from unit.content.test_issues import REF, RecordingClient
+import unit.content.test_issues as issue_support
+from unit.content.test_issues import ITEM, REF, RecordingClient, create_demo
 from unit.pull_request.test_close import ENV
 from unit.pull_request.test_close import gh as close_gh
 
+from tbhbdev.agent import credentials as agent_credentials
+from tbhbdev.content import issue_client as github_client
+from tbhbdev.content import issues as cw
 from tbhbdev.content.issue_journal import IssueJournal, JournalConflict
 from tbhbdev.pull_request import close
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
 
 gh = close_gh
+scans = issue_support.scans
 
 
 @pytest.mark.parametrize(
@@ -117,7 +123,7 @@ def issue_client(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Mock:
         ("GET", public): {"full_name": "tbhb-dev/public-repo", "visibility": "public"},
         ("POST", f"{repo}/issues"): {"number": 9},
         ("POST", f"{public}/issues"): {"number": 9},
-        ("GET", f"{repo}/issues/9"): {"id": 123, "type": {"name": "Task"}},
+        ("GET", f"{repo}/issues/9"): {"id": 123, "type": {"name": "Feature"}},
         ("GET", f"{public}/issues/9"): {"id": 123, "type": {"name": "Chore"}},
         ("GET", f"{repo}/issues/8"): {"type": {"name": "Epic"}},
         ("GET", f"{other}/issues/8"): {"type": {"name": "Epic"}},
@@ -477,6 +483,89 @@ def test_issue_create_requires_task_parent(
     issue_client.rest.assert_not_called()
 
 
+TASK_BODY = "verification:\n- Reports arrive on time\n"
+
+
+def override_rest(
+    client: Mock, overrides: dict[tuple[str, str], close.content.Json]
+) -> None:
+    original: Callable[..., close.content.Json] = client.rest.side_effect
+
+    def respond(
+        method: str, path: str, payload: close.content.Json | None = None
+    ) -> close.content.Json:
+        return overrides.get((method, path)) or original(method, path, payload)
+
+    client.rest.side_effect = respond
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        (parent_type, dry_run)
+        for parent_type in ("Initiative", "Epic", "Task")
+        for dry_run in (False, True)
+    ],
+)
+@pytest.mark.usefixtures("gh")
+def test_issue_create_refuses_barred_task_parent_before_creating(
+    issue_args: list[str],
+    issue_client: Mock,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    case: tuple[str, bool],
+) -> None:
+    parent_type, dry_run = case
+    (tmp_path / "body.md").write_text(TASK_BODY, encoding="utf-8")
+    override_rest(
+        issue_client,
+        {("GET", f"/repos/{ISSUE_REPO}/issues/8"): {"type": {"name": parent_type}}},
+    )
+    argv = [*issue_args, "--type", "Task", "--parent", "8"]
+    if dry_run:
+        argv.append("--dry-run")
+    assert close.main(argv, env=ENV) == 1
+    refusal = (
+        f"Cannot create a Task under {ISSUE_REPO}#8: "
+        f"a Task cannot have a parent of type {parent_type}\n"
+    )
+    assert capsys.readouterr() == ("", refusal)
+    rest: Mock = issue_client.rest
+    assert [args for args in rest.call_args_list if args.args[0] != "GET"] == []
+    assert not (tmp_path / "audit.jsonl").exists()
+
+
+@pytest.mark.parametrize("parent_type", ["Feature", "Incident"])
+@pytest.mark.usefixtures("gh")
+def test_issue_create_links_task_under_allowed_parent(
+    issue_args: list[str],
+    issue_client: Mock,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    parent_type: str,
+) -> None:
+    (tmp_path / "body.md").write_text(TASK_BODY, encoding="utf-8")
+    override_rest(
+        issue_client,
+        {
+            ("GET", f"/repos/{ISSUE_REPO}/issues/8"): {"type": {"name": parent_type}},
+            ("GET", f"/repos/{ISSUE_REPO}/issues/9"): {
+                "id": 123,
+                "type": {"name": "Task"},
+            },
+        },
+    )
+    argv = [*issue_args, "--type", "Task", "--parent", "8"]
+    assert close.main(argv, env=ENV) == 0
+    assert capsys.readouterr() == (CREATED_ISSUE, "")
+    rest: Mock = issue_client.rest
+    writes = [args for args in rest.call_args_list if args.args[0] != "GET"]
+    assert [(w.args[0], w.args[1]) for w in writes] == [
+        ("POST", f"/repos/{ISSUE_REPO}/issues"),
+        ("POST", f"/repos/{ISSUE_REPO}/issues/8/sub_issues"),
+    ]
+
+
 @pytest.mark.usefixtures("gh")
 def test_issue_create_requires_an_agent(
     issue_args: list[str], issue_client: Mock
@@ -492,3 +581,138 @@ def test_issue_create_has_no_worker_path() -> None:
             ["issue", "create", "--worker-workflow", "w"]
         )
     assert caught.value.code == 2
+
+
+@pytest.mark.usefixtures("scans")
+class TestDefaultIssueClient:
+    """Exercise the default client used by issue writes."""
+
+    def test_default_client(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        calls: list[tuple[list[str], cw.Json | None, dict[str, str] | None]] = []
+        token_requests: list[tuple[str, bool]] = []
+        app_cred, project_cred = "example-issues-app", "example-issues-project"
+        monkeypatch.setenv("GH_TOKEN", "caller-login")
+        monkeypatch.setenv("GITHUB_TOKEN", "caller-env")
+
+        def fake_write_token(repository: str, *, projects: bool = False) -> str:
+            token_requests.append((repository, projects))
+            return project_cred if projects else app_cred
+
+        monkeypatch.setattr(agent_credentials, "issues_write_token", fake_write_token)
+
+        def run(
+            argv: list[str], *, env: dict[str, str] | None = None, **kwargs: object
+        ) -> subprocess.CompletedProcess[str]:
+            assert all(kwargs[k] is True for k in ("capture_output", "text", "check"))
+            payload = json.loads(str(kwargs["input"]))
+            calls.append((argv, payload, env))
+            result = (
+                ITEM
+                if argv[4] == "graphql"
+                else {"number": 7, "id": 123, "node_id": "ISSUE"}
+            )
+            if argv[4] == "/repos/example/demo":
+                result = {"full_name": "example/demo", "visibility": "public"}
+            return subprocess.CompletedProcess(argv, 0, json.dumps(result))
+
+        monkeypatch.setattr(github_client.subprocess, "run", run)
+        create_demo()
+        cw.add_comment(REF, "Comment")
+        cw.close_issue(REF, "completed")
+        cw.link_sub_issue(REF, REF)
+        cw.add_to_project(REF, "PROJECT")
+        get_repo = ["gh", "api", "--method", "GET", "/repos/example/demo"]
+        assert calls[0] == (get_repo, None, None)
+        post_repo = ["gh", "api", "--method", "POST", "/repos/example/demo/issues"]
+        assert calls[1][:2] == (
+            [*post_repo, "--input", "-"],
+            {"title": "Title", "body": "Body", "type": "Task", "labels": []},
+        )
+        assert calls[1][2]
+        assert calls[1][2]["GH_TOKEN"] == app_cred
+        assert "GITHUB_TOKEN" not in calls[1][2]
+        assert (["gh", "api", "--method", "GET", REF.path], None, None) in calls
+        assert calls[-1][1] == {
+            "query": cw.ADD_ITEM,
+            "variables": {"project": "PROJECT", "content": "ISSUE"},
+        }
+        assert calls[-1][2]
+        assert calls[-1][2]["GH_TOKEN"] == project_cred
+        assert token_requests == [("example/demo", False)] * 4 + [
+            ("example/demo", True)
+        ]
+
+        client = github_client.GhClient()
+        client.rest("POST", "/repos/example/demo/issues", {"title": "Cached"})
+        client.rest("POST", "/repos/example/demo/issues", {"title": "Cached 2"})
+        client.graphql("query { viewer { login } }", {})
+        assert len(token_requests) == 6
+        assert calls[-1][2] is None
+        with pytest.raises(cw.Refused, match="cannot determine repository"):
+            client.rest("POST", "other/path", {})
+
+        monkeypatch.delenv("TBHBDEV_AUDIT_LOG")
+        monkeypatch.setenv("HOME", str(tmp_path))
+        cw.add_comment(REF, "Default audit")
+        assert (tmp_path / ".local/state/tbhb/content-audit.jsonl").is_file()
+
+    def test_writes_fail_without_issues_app_and_reads_still_work(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        calls: list[list[str]] = []
+
+        def run(argv: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+            calls.append(argv)
+            data: cw.Json = {"number": 7, "id": 123, "node_id": "ISSUE", "body": ""}
+            if argv[4] == "/repos/example/demo":
+                data = {"full_name": "example/demo", "visibility": "public"}
+            return subprocess.CompletedProcess(argv, 0, json.dumps(data))
+
+        monkeypatch.setattr(github_client.subprocess, "run", run)
+        monkeypatch.setattr(
+            agent_credentials.agent_settings,
+            "load",
+            Mock(side_effect=agent_credentials.userconfig.ConfigError("no config")),
+        )
+        repo = cw.GhClient().rest("GET", "/repos/example/demo")
+        assert repo["full_name"] == "example/demo"
+        dry = create_demo(dry_run=True)
+        assert isinstance(dry, dict)
+        assert dry["title"] == "Title"
+        calls.clear()
+        with pytest.raises(cw.Refused, match="no config"):
+            create_demo()
+        assert calls == [["gh", "api", "--method", "GET", "/repos/example/demo"]]
+        assert not (tmp_path / "audit.jsonl").exists()
+
+    def test_failed_writes(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        monkeypatch.setattr(
+            agent_credentials, "issues_write_token", Mock(return_value="app-cred")
+        )
+        monkeypatch.setattr(
+            github_client.subprocess,
+            "run",
+            Mock(side_effect=subprocess.CalledProcessError(1, "gh")),
+        )
+        with pytest.raises(subprocess.CalledProcessError):
+            cw.close_issue(REF, "completed", comment="Accepted scan")
+        assert not (tmp_path / "audit.jsonl").exists()
+
+        def graph_error(
+            argv: list[str], **_kwargs: object
+        ) -> subprocess.CompletedProcess[str]:
+            result = (
+                {"errors": [{"message": "failed"}]}
+                if argv[4] == "graphql"
+                else {"node_id": "ISSUE"}
+            )
+            return subprocess.CompletedProcess(argv, 0, json.dumps(result))
+
+        monkeypatch.setattr(github_client.subprocess, "run", graph_error)
+        with pytest.raises(RuntimeError, match="GitHub GraphQL write failed"):
+            cw.add_to_project(REF, "PROJECT")
+        assert not (tmp_path / "audit.jsonl").exists()

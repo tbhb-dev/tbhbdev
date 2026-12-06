@@ -3,14 +3,14 @@
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol, cast
 
+from tbhbdev.content.issue_client import Client, GhClient
 from tbhbdev.content.issue_client import audit as _audit
 from tbhbdev.content.issue_client import visibility as _visibility
 from tbhbdev.content.issue_relationships import _issue_type
 from tbhbdev.content.issues import (
-    Client,
-    GhClient,
     IssueRef,
     _check_text,
+    _client,
 )
 from tbhbdev.content_model import Json, Refused
 
@@ -204,7 +204,7 @@ def set_org_fields(
     `create`, every declared field must be supplied; an Incident has no Work
     type. Project membership is separate: see `add_to_project`.
     """
-    api = client if client is not None else GhClient()
+    api = _client(client, f"{ref.owner}/{ref.repo}")
     issue, chosen = _plan_org_fields(api, ref, values, create=create)
     api.graphql(
         SET_ORG_FIELDS,

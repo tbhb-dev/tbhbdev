@@ -17,7 +17,8 @@ from tbhbdev.content_model import Refused
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Iterator, Mapping, Sequence
 
-    from tbhbdev.content.issues import Client, IssueRef
+    from tbhbdev.content.issue_client import Client
+    from tbhbdev.content.issues import IssueRef
     from tbhbdev.content_model import Json
 
 

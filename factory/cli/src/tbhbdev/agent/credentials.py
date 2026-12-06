@@ -10,8 +10,9 @@ from typing import TYPE_CHECKING
 
 import yaml
 
-from tbhbdev import secrets
+from tbhbdev import secrets, userconfig
 from tbhbdev.agent import host_tools, process_group, runfiles
+from tbhbdev.agent import settings as agent_settings
 from tbhbdev.agent.decisions import auth, config, repo
 from tbhbdev.agent.model import Harness, Invalid, Profile
 from tbhbdev.gh_app import api as gh_app_api
@@ -38,6 +39,8 @@ PUSH_PERMISSIONS = {
 # the sandbox.
 REVIEW_POST_PERMISSIONS = {"pull_requests": "write"}
 SIZE_REVIEW_POST_PERMISSIONS = {"statuses": "write"}
+ISSUES_PERMISSIONS = {"issues": "write"}
+ISSUES_PROJECT_PERMISSIONS = {"issues": "write", "organization_projects": "write"}
 REVIEW_PERMISSIONS = {
     "contents": "read",
     "pull_requests": "read",
@@ -107,6 +110,43 @@ def pull_requests_token(
         permissions,
         app="pull-requests",
     )
+
+
+def issues_token(
+    references: Credentials,
+    repository: str,
+    *,
+    projects: bool = False,
+) -> str:
+    """Mint the issues App token for one repository, with Projects write when needed."""
+    permissions = ISSUES_PROJECT_PERMISSIONS if projects else ISSUES_PERMISSIONS
+    return _app_token(
+        references.issues_app_client_id,
+        references.issues_app_pem,
+        repository,
+        permissions,
+        app="issues",
+    )
+
+
+def issues_write_token(repository: str, *, projects: bool = False) -> str:
+    """Load configured issues App credentials and mint a one-repo write token."""
+    try:
+        loaded = agent_settings.load()
+    except userconfig.ConfigError as exc:
+        raise Invalid(str(exc)) from None
+    creds = next(
+        (
+            c
+            for c in loaded.credentials
+            if c.issues_app_client_id is not None and c.issues_app_pem is not None
+        ),
+        None,
+    )
+    if creds is None:
+        message = "issues App credentials are not configured"
+        raise Invalid(message)
+    return issues_token(creds, repository, projects=projects)
 
 
 def _app_token(

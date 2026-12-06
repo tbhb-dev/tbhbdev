@@ -1,11 +1,13 @@
 import json
+import subprocess
 from dataclasses import dataclass, field
 lazy from collections.abc import Mapping
 lazy from pathlib import Path
 
 import pytest
 
-from tbhbdev.content import issues
+from tbhbdev.agent import credentials as agent_credentials
+from tbhbdev.content import issue_client, issues
 from tbhbdev.content import org_fields as of
 from tbhbdev.content_model import Json, Refused
 
@@ -237,6 +239,57 @@ def test_org_field_write_is_audited_and_scanned(
     assert scans == [("Ready", "issue field")]
     (entry,) = (tmp_path / "audit.jsonl").read_text().splitlines()
     assert json.loads(entry)["verb"] == "set_org_fields"
+
+
+def test_set_org_fields_uses_repo_scoped_app_token_for_mutation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[tuple[list[str], Json | None, dict[str, str] | None]] = []
+    token_requests: list[tuple[str, bool]] = []
+    app_cred = "example-issues-app"
+    monkeypatch.setenv("GH_TOKEN", "caller-login")
+    monkeypatch.setenv("GITHUB_TOKEN", "caller-env")
+
+    def fake_write_token(repository: str, *, projects: bool = False) -> str:
+        token_requests.append((repository, projects))
+        return app_cred
+
+    monkeypatch.setattr(agent_credentials, "issues_write_token", fake_write_token)
+
+    def run(
+        argv: list[str], *, env: dict[str, str] | None = None, **kwargs: object
+    ) -> subprocess.CompletedProcess[str]:
+        payload = json.loads(str(kwargs["input"]))
+        calls.append((argv, payload, env))
+        if argv[4] == "/repos/example/demo":
+            result: Json = {"visibility": "private", "full_name": "example/demo"}
+        elif argv[4] == f"/repos/example/demo/issues/{REF.number}":
+            result = {"node_id": "ISSUE", "type": {"name": "Task"}}
+        elif argv[4] == "graphql" and payload["query"] == of.ORG_FIELDS:
+            result = {"data": {"organization": {"issueFields": {"nodes": ORG_FIELDS}}}}
+        else:
+            assert argv[4] == "graphql"
+            assert payload["query"] == of.SET_ORG_FIELDS
+            result = {"data": {"setIssueFieldValue": {"issue": {"id": "ISSUE"}}}}
+        return subprocess.CompletedProcess(argv, 0, json.dumps(result))
+
+    monkeypatch.setattr(issue_client.subprocess, "run", run)
+    of.set_org_fields(REF, {"Priority": "High"})
+
+    assert len(calls) == 4
+    assert all(env is None for _, _, env in calls[:-1])
+    assert token_requests == [("example/demo", True)]
+    assert calls[-1][1] == {
+        "query": of.SET_ORG_FIELDS,
+        "variables": {
+            "issue": "ISSUE",
+            "fields": [{"fieldId": "F_PRIORITY", "singleSelectOptionId": "O_HIGH"}],
+        },
+    }
+    mutation_env = calls[-1][2]
+    assert mutation_env is not None
+    assert mutation_env["GH_TOKEN"] == app_cred
+    assert "GITHUB_TOKEN" not in mutation_env
 
 
 @dataclass(frozen=True)
