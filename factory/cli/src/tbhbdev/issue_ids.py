@@ -1,5 +1,6 @@
 """Audit the shared ID namespace of issues, decisions, and memories."""
 
+import json
 import sys
 from collections import defaultdict
 from typing import TYPE_CHECKING, cast
@@ -7,16 +8,17 @@ from uuid import UUID
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
+    from pathlib import Path
 
 
-def object_(value: object, label: str) -> dict[str, object]:
+def _object(value: object, label: str) -> dict[str, object]:
     if not isinstance(value, dict):
         message = f"{label} must be a JSON object"
         raise TypeError(message)
     return cast("dict[str, object]", value)
 
 
-def array(value: object, label: str) -> list[object]:
+def _array(value: object, label: str) -> list[object]:
     if not isinstance(value, list):
         message = f"{label} must be a JSON array"
         raise TypeError(message)
@@ -60,7 +62,7 @@ def report_aliases(
     aliases = _index(
         (row, _text(alias, "alias name"))
         for row, entry in enumerate(entries)
-        for alias in array(entry.get("aliases", []), "record aliases")
+        for alias in _array(entry.get("aliases", []), "record aliases")
     )
     sources = _index(enumerate(names))
     unmatched_ids = {}
@@ -118,3 +120,17 @@ def check_ids(entries: list[dict[str, object]], id_map: dict[str, object]) -> in
     sys.stdout.writelines(f"{line}\n" for line in report + alias_report)
     sys.stderr.writelines(f"{line}\n" for line in findings)
     return int(bool(findings))
+
+
+def run(file: Path, prog: str) -> int:
+    """Read an ID inventory JSON file and audit its IDs and aliases."""
+    try:
+        inventory = _object(json.loads(file.read_text(encoding="utf-8")), "inventory")
+        entries = _array(inventory.get("entries"), "entries")
+        return check_ids(
+            [_object(entry, "entry") for entry in entries],
+            _object(inventory.get("id_map", {}), "id_map"),
+        )
+    except (OSError, TypeError, ValueError) as exc:
+        print(f"{prog}: cannot read ID inventory: {exc}", file=sys.stderr)
+        return 2

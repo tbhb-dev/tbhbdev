@@ -16,6 +16,7 @@ lazy from collections.abc import Callable
 import pytest
 from agent_host_example import (
     constant,
+    git,
     host_settings,
     make_run,
 )
@@ -40,6 +41,7 @@ from tbhbdev.agent.model import (
     Harness,
     Invalid,
     Os,
+    Profile,
 )
 from tbhbdev.agent.run_host import bazel_shutdown as host_bazel_shutdown
 from tbhbdev.agent.run_host import dispatcher as host_dispatcher
@@ -48,6 +50,8 @@ from tbhbdev.agent.run_host import execution as host_execution
 from tbhbdev.agent.run_host import harness as host_harness
 from tbhbdev.agent.run_host import preflight as host_preflight
 from tbhbdev.identity.commit.policy import RUN_MODEL_ENV
+from tbhbdev.identity.records import sha256_64
+from tbhbdev.identity.trailers import start_ok
 lazy from tbhbdev.agent.run_host import state
 
 __all__ = ["pytestmark"]
@@ -238,6 +242,47 @@ def test_harness_deadlines(
             assert host_harness.run_harness(run, prepared, stack) == 124
             assert stopped == [23]
             assert "harness exited 124\n" in run.files.path("log").read_text()
+
+
+@pytest.mark.parametrize("preflight_only", [False, True])
+def test_review_records_launch_before_starting_harness(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, preflight_only: bool
+) -> None:
+    run = make_run(tmp_path, profile=Profile.REVIEW.value, commit="a" * 40)
+    prepared = preparation(run)
+    worktree = Path(prepared.paths.worktree)
+    git(worktree, "init")
+    launch_file = worktree / ".git" / "tbhb-alpha" / "launch.json"
+    run.files.write("prompt", "review")
+
+    def launch(
+        _spec: process_group.Launch, *, started: Callable[[Child], None]
+    ) -> Child:
+        record = json.loads(launch_file.read_text())
+        assert record["launch"] == sha256_64(run.files.name)
+        assert start_ok(record["started_at"])
+        assert "session" not in record
+        child = Child()
+        started(child)
+        return child
+
+    monkeypatch.setattr(process_group, "launch_owned", launch)
+    monkeypatch.setattr(process_group, "record", constant(None))
+    monkeypatch.setattr(process_group, "stop_started", constant(None))
+    with ExitStack() as stack:
+        result = host_harness.run_harness(
+            run, prepared, stack, preflight_only=preflight_only
+        )
+    assert result == (0 if preflight_only else 7)
+    assert launch_file.exists() is not preflight_only
+
+
+def test_review_without_git_store_is_invalid(tmp_path: Path) -> None:
+    run = make_run(tmp_path, profile=Profile.REVIEW.value, commit="a" * 40)
+    prepared = preparation(run)
+    run.files.write("prompt", "review")
+    with ExitStack() as stack, pytest.raises(Invalid, match="no git identity store"):
+        host_harness.run_harness(run, prepared, stack, preflight_only=False)
 
 
 def test_harness_measures_setup_and_model_seconds(

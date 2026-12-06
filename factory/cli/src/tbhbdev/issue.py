@@ -286,26 +286,9 @@ def _run_staged(argv: list[str], prog: str) -> int:
             schemas=args.schemas,
             set_readiness=args.set_readiness,
         )
-    return (
-        _run_ids_check(args.file, prog)
-        if args.command == "ids"
-        else _run_import(args.file, prog)
-    )
-
-
-def _run_ids_check(file: Path, prog: str) -> int:
-    try:
-        inventory = issue_ids.object_(
-            json.loads(file.read_text(encoding="utf-8")), "inventory"
-        )
-        entries = issue_ids.array(inventory.get("entries"), "entries")
-        return issue_ids.check_ids(
-            [issue_ids.object_(entry, "entry") for entry in entries],
-            issue_ids.object_(inventory.get("id_map", {}), "id_map"),
-        )
-    except (OSError, TypeError, ValueError) as exc:
-        print(f"{prog}: cannot read ID inventory: {exc}", file=sys.stderr)
-        return 2
+    if args.command == "ids":
+        return issue_ids.run(args.file, prog)
+    return _run_import(args.file, prog)
 
 
 def _run_import(file: Path, prog: str) -> int:
