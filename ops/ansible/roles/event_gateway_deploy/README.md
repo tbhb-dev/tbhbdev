@@ -23,17 +23,31 @@ The deployment script uses the local Docker image ID and passes `--pull never`.
 
 Install `bazelisk`, Docker, and Compose. Allow `ops` to run Docker with `sudo`.
 Pull the tunnel image pinned in `factory/event-gateway/deploy/compose.yaml` and provision the Cloudflare route.
-Under the checkout's `factory/event-gateway/deploy/secrets/`, provision `github_webhook_secret`, `event_gateway_session_tokens`, and `tunnel_token`.
+Under the checkout's `factory/event-gateway/deploy/secrets/`, provision `github_webhook_secret`, `grafana_webhook_secret`, `event_gateway_session_tokens`, and `tunnel_token`.
 Each must be a regular file owned by user ID 65532 with mode 0400.
-The role reports missing files after checkout so the administrator can provision them before the next run.
+The role checks for these four regular files under the configured checkout, `event_gateway_deploy_checkout`, in check mode too, and reports missing ones so the administrator can provision them before the next run.
+The secrets directory is ignored by Git, so updating the checkout in place leaves the files where the role looks for them.
 
 ## Deploy a release tag
 
-To deploy a release tag, resolve it to its full commit with `git rev-parse 'v0.1.10^{commit}'` and pass the result as `event_gateway_deploy_commit`.
-Run the playbook with `--check` first, then without it. Check mode stops after the secret check and leaves the containers alone.
-The role updates an existing checkout in place. To keep the old checkout for a rollback, move it aside before the run, because the role then clones to the checkout path.
+The example uses the gateway release `factory/event-gateway/v0.1.14`. Substitute the release you intend to deploy.
+In a clone of the monorepo, fetch the tag and peel it to its full commit:
+
+```sh
+git fetch origin tag factory/event-gateway/v0.1.14
+git rev-parse --verify 'refs/tags/factory/event-gateway/v0.1.14^{commit}'
+```
+
+For `v0.1.14` the result is `e65650c52aede5378524c5c1bd1a9a5abf446c95`. Pass the full commit as `event_gateway_deploy_commit`, because the role accepts only a 40-hex commit and not a tag name.
+
+Before the first run, record the commit the host runs now so you can roll back. On the target host, run `sudo -u ops git -C /home/ops/event-gateway-deploy/repo rev-parse HEAD`, or use your `event_gateway_deploy_checkout` path.
+
+Run the playbook with `--check` first, then without it. Leave the existing checkout in place for both runs.
+Both runs check the four secret files under that checkout, and the secrets live only there. If you move it aside, the check fails or the apply clones a checkout without them.
+Check mode does not update the checkout. It stops after the secret check and leaves the containers alone. The apply updates the checkout in place to the commit you passed.
 After the apply, the role waits until both containers report healthy. Confirm the session listener answers on port 8081 at the `event_gateway_deploy_session_bind` address.
 
 ## Rollback
 
-To return to a previous imported version, set `event_gateway_deploy_commit` to its full monorepo commit and apply the playbook again.
+To roll back, set `event_gateway_deploy_commit` to the pre-deploy commit you recorded and apply the playbook again through this role, with `--check` first.
+The role updates the same checkout in place, so the secret files stay available. Then confirm the session listener as above.
