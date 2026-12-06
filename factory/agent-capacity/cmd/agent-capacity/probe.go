@@ -167,11 +167,21 @@ func (r Runtime) runProbeLoop(
 	var nextReset time.Time
 
 	for {
-		readings, err := r.probeOnce(ctx, opts, now(), logger)
+		started := now()
+		readings, err := r.probeOnce(ctx, opts, started, logger)
 		current := now()
 
 		if err != nil {
 			logProbeFailure(ctx, opts, err, logger)
+
+			if !nextReset.IsZero() && started.Before(nextReset) && !nextReset.After(current) {
+				nextReset = time.Time{}
+				if ctx.Err() != nil {
+					return
+				}
+
+				continue
+			}
 		} else if reset, ok := earliestReset(readings, current); ok {
 			nextReset = reset
 		}

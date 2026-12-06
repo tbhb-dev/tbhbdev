@@ -602,6 +602,41 @@ func TestProbeIntervalKeepsRunningAfterFailure(t *testing.T) {
 	}
 }
 
+type probeTimerReq struct {
+	ch chan time.Time
+	d  time.Duration
+}
+
+type fakeProbeClock struct {
+	mu         sync.Mutex
+	now        time.Time
+	registered chan probeTimerReq
+}
+
+func newFakeProbeClock(start time.Time) *fakeProbeClock {
+	return &fakeProbeClock{mu: sync.Mutex{}, now: start, registered: make(chan probeTimerReq, 4)}
+}
+
+func (c *fakeProbeClock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	return c.now
+}
+
+func (c *fakeProbeClock) Set(t time.Time) {
+	c.mu.Lock()
+	c.now = t
+	c.mu.Unlock()
+}
+
+func (c *fakeProbeClock) NewTimer(d time.Duration) (<-chan time.Time, func()) {
+	ch := make(chan time.Time, 1)
+	c.registered <- probeTimerReq{ch: ch, d: d}
+
+	return ch, func() {}
+}
+
 func TestProbeResetTimeStartsAtOnce(t *testing.T) {
 	t.Parallel()
 
@@ -609,31 +644,9 @@ func TestProbeResetTimeStartsAtOnce(t *testing.T) {
 	defer cancel()
 
 	startTime := time.Unix(100000, 0).UTC()
-	now := startTime
 	resetAt := startTime.Add(5 * time.Minute)
 	interval := 15 * time.Minute
-
-	var nowMu sync.Mutex
-
-	readNow := func() time.Time {
-		nowMu.Lock()
-		defer nowMu.Unlock()
-
-		return now
-	}
-
-	type timerReq struct {
-		ch chan time.Time
-		d  time.Duration
-	}
-
-	registered := make(chan timerReq, 4)
-	newTimer := func(d time.Duration) (<-chan time.Time, func()) {
-		ch := make(chan time.Time, 1)
-		registered <- timerReq{ch: ch, d: d}
-
-		return ch, func() {}
-	}
+	clock := newFakeProbeClock(startTime)
 
 	calls := 0
 	path := filepath.Join(t.TempDir(), "events.jsonl")
@@ -668,25 +681,80 @@ func TestProbeResetTimeStartsAtOnce(t *testing.T) {
 	go func() {
 		defer close(done)
 
-		runtime.runProbeLoop(ctx, opts, slog.New(slog.DiscardHandler), readNow, newTimer)
+		runtime.runProbeLoop(ctx, opts, slog.New(slog.DiscardHandler), clock.Now, clock.NewTimer)
 	}()
 
 	// Wait until both interval (15m) and reset (5m) timers are registered.
-	intervalReq := <-registered
-	resetReq := <-registered
+	intervalReq := <-clock.registered
+	resetReq := <-clock.registered
 
 	assert.Equal(t, interval, intervalReq.d)
 	assert.Equal(t, resetAt.Sub(startTime), resetReq.d)
 
 	// Advance clock to resetAt and fire the reset timer: probe must run at once.
-	nowMu.Lock()
-	now = resetAt
-	nowMu.Unlock()
-
+	clock.Set(resetAt)
 	resetReq.ch <- resetAt
 
 	<-done
 	assert.Equal(t, 2, calls)
+}
+
+func TestProbeResetDeadlineCrossedOnTimeout(t *testing.T) {
+	t.Parallel()
+
+	validAgy, err := os.ReadFile(usageFixture)
+	require.NoError(t, err)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	resetAt := time.Date(2026, 11, 15, 7, 19, 38, 0, time.UTC)
+	interval := 5 * time.Minute
+	clock := newFakeProbeClock(resetAt.Add(-10 * time.Minute))
+
+	calls := 0
+	runtime := Runtime{
+		Usage: func(context.Context) ([]byte, error) {
+			calls++
+			if calls == 1 {
+				return validAgy, nil
+			}
+
+			if calls == 2 {
+				clock.Set(resetAt)
+			}
+
+			return nil, context.DeadlineExceeded
+		},
+	}
+
+	opts, err := parseProbe([]string{workFlag, "--spool-dir=" + t.TempDir(), "--interval=5m"})
+	require.NoError(t, err)
+
+	done := make(chan struct{})
+
+	go func() {
+		defer close(done)
+
+		runtime.runProbeLoop(ctx, opts, slog.New(slog.DiscardHandler), clock.Now, clock.NewTimer)
+	}()
+
+	intervalReq := <-clock.registered
+	resetReq := <-clock.registered
+	assert.Equal(t, interval, intervalReq.d)
+	assert.Equal(t, 10*time.Minute, resetReq.d)
+
+	fireAt := clock.Now().Add(interval)
+	clock.Set(fireAt)
+	intervalReq.ch <- fireAt
+
+	nextReq := <-clock.registered
+	assert.Equal(t, 3, calls)
+	assert.Equal(t, interval, nextReq.d)
+	assert.Empty(t, clock.registered)
+
+	cancel()
+	<-done
 }
 
 func TestEarliestReset(t *testing.T) {
