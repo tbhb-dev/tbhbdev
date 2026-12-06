@@ -27,6 +27,7 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":ship",
+        ":usage",
         "//factory/cli/src/tbhbdev:secrets",
         "//factory/cli/src/tbhbdev:telemetry",
         "//factory/cli/src/tbhbdev:userconfig",
@@ -78,4 +79,12 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent/launch/decisions:launcher",
         "//factory/cli/src/tbhbdev/identity:worker_identity",
     ],
+)
+
+cli_py_library(
+    name = "usage",
+    srcs = ["usage.py"],
+    imports = ["../../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = ["//factory/cli/src/tbhbdev/agent:model"],
 )

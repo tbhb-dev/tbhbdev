@@ -1072,20 +1072,50 @@ def test_prose_rejects_a_skip_entry_that_is_not_a_markdown_file(
     assert commands == []
 
 
+def test_prose_stage_runs_pinned_vale_and_sync(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".github").mkdir()
+    (tmp_path / ".github/prose-lint-debt.txt").write_text("", encoding="utf-8")
+    commands = _record_commands(monkeypatch)
+
+    asyncio.run(preflight.check("prose", REVISIONS, tmp_path))
+
+    sync_cmd = (*preflight.BAZEL_RUN, "//:vale_sync")
+    vale_cmd = (
+        "xargs",
+        "-0",
+        "-r",
+        *preflight.BAZEL_RUN,
+        f"--run_under=cd {tmp_path} &&",
+        "@tbhb_rules_vale//:vale",
+        "--",
+        "--no-wrap",
+    )
+    assert sync_cmd in commands
+    assert vale_cmd in commands
+    assert commands.index(sync_cmd) < commands.index(vale_cmd)
+    assert not any(
+        command[:2] == ("mise", "exec") and "vale" in command for command in commands
+    )
+
+
 def test_prose_skips_vale_after_a_failed_sync_but_runs_the_other_tools(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.chdir(tmp_path)
     (tmp_path / ".github").mkdir()
     (tmp_path / ".github/prose-lint-debt.txt").write_text("", encoding="utf-8")
-    commands = _record_commands(monkeypatch, {("mise", "exec", "--"): 1})
+    commands = _record_commands(monkeypatch, {preflight.BAZEL_RUN: 1})
 
     with pytest.raises(preflight.CheckError):
         asyncio.run(preflight.check("prose", REVISIONS, tmp_path))
 
+    assert (*preflight.BAZEL_RUN, "//:vale_sync") in commands
+    assert not any("@tbhb_rules_vale//:vale" in command for command in commands)
     ran = [command[3:] for command in commands if command[:3] == ("mise", "exec", "--")]
     assert ran == [
-        ("vale", "sync"),
         (
             "xargs",
             "-0",

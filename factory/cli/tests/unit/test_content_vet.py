@@ -134,7 +134,7 @@ def test_issue_checks(
     assert joined_check.path == "blocks.acceptance-criteria.content.1.items.0.visible"
 
 
-@pytest.mark.parametrize("source", ["review", "Import"])
+@pytest.mark.parametrize("source", ["review", "Audit", "Backport", "Operator"])
 def test_work_issue_schema(source: str) -> None:
     draft = normalize(
         "# Readers can retry previews\n\n"
@@ -163,7 +163,7 @@ def test_work_issue_schema(source: str) -> None:
 def test_imported_issue_area(area: str | None, refusal_paths: tuple[str, ...]) -> None:
     metadata: content_vet.Json = {
         "type": "Feature",
-        "fields": {"source": "Import"},
+        "fields": {"source": "Operator"},
         "assignees": [],
     }
     if area is not None:

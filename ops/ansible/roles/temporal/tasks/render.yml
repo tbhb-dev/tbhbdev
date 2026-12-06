@@ -8,26 +8,11 @@
     mode: '0700'
 
 # pipe executes on the controller. Never retain copy results in registered vars.
-- name: render | Deliver the secret files from controller lookups
-  ansible.builtin.copy:
-    content: "{{ lookup('ansible.builtin.pipe', temporal_lookup_command + ' ' + (item.ref | quote)) }}"
-    dest: "{{ temporal_root }}/.secrets/{{ item.name }}"
-    owner: "{{ item.owner }}"
-    group: "{{ item.owner }}"
-    mode: '0600'
-  loop:
-    # Postgres runs as 999 and reads its superuser password through a read-only mount.
-    - {name: pg, ref: "{{ temporal_postgres_ref }}", owner: '999'}
-    - {name: exporter, ref: "{{ temporal_exporter_ref }}", owner: root}
-    - {name: object-store, ref: "{{ temporal_object_store_ref }}", owner: root}
-    - {name: backup-passphrase, ref: "{{ temporal_backup_passphrase_ref }}", owner: root}
-  no_log: true
-  diff: false
-
 - name: render | Deliver the application role's environment file
   ansible.builtin.copy:
     content: |
-      POSTGRES_SEEDS=postgres
+      POSTGRES_SEEDS={{ temporal_postgres_host }}
+      DB_PORT=5432
       POSTGRES_USER=temporal
       POSTGRES_PWD={{ lookup('ansible.builtin.pipe', temporal_lookup_command + ' ' + (temporal_app_ref | quote)) }}
       SQL_PASSWORD={{ lookup('ansible.builtin.pipe', temporal_lookup_command + ' ' + (temporal_app_ref | quote)) }}
@@ -41,8 +26,6 @@
 - name: render | Write the Compose environment file
   ansible.builtin.copy:
     content: |
-      TEMPORAL_VOLUME={{ temporal_data_path }}
-      POSTGRES_LOG_DIR={{ temporal_logs_path }}
       TEMPORAL_OVERLAY_HOST={{ temporal_overlay_host }}
     dest: "{{ temporal_root }}/.env"
     owner: root

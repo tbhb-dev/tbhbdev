@@ -91,6 +91,7 @@ CREATE TABLE meta.load (
 CREATE TABLE factory.agent_run (
   host text NOT NULL,
   run text NOT NULL,
+  source_byte_offset bigint NOT NULL CHECK (source_byte_offset >= 0),
   index_v integer NOT NULL,
   request_v integer NOT NULL,
   kind text NOT NULL,
@@ -141,7 +142,7 @@ CREATE INDEX agent_run_trace_id_idx
   WHERE trace_id IS NOT NULL;
 ```
 
-- **Keys:** `PRIMARY KEY (host, run)` matches the archive key (`<host>/<run>`) and makes last-line-wins updates idempotent.
+- **Keys:** `PRIMARY KEY (host, run)` matches the archive key (`<host>/<run>`). `source_byte_offset` stores the starting byte of the accepted line for that row so the loader can preserve file order on replay.
 - **Indexes:** support run history by repository (`repo, started DESC`) and active or running sweep queries (`state, started DESC`). Separate partial indexes cover recent completions (`ended DESC`) and OpenTelemetry trace lookup (`trace_id`).
 
 #### 3. `factory.admin_audit_event` (from `calls.jsonl` and `segment-*.jsonl`)
@@ -285,23 +286,61 @@ CREATE INDEX bypass_merge_event_head_idx
 
 ### Roles and privileges
 
-Following the `tbhbdev analytics` pattern:
+`factory_owner` owns the `meta` and `factory` schemas and runs migrations under a PostgreSQL advisory lock inside one transaction per version. Following the `tbhbdev analytics` pattern, grant the loader and reader database access explicitly after revoking public access.
 
-- **`factory_owner`**: owns `meta` and `factory` schemas. Runs migrations under a PostgreSQL advisory lock inside one transaction per version.
-- **`factory_loader`**: `USAGE` on `meta, factory`, plus `SELECT, INSERT, UPDATE` on `meta.load` and `factory.agent_run`. Also gets `SELECT, INSERT` on `admin_audit_event`, `content_audit_event`, `repo_bootstrap_event`, `merge_write_event`, and `bypass_merge_event`.
-- **`factory_reader`**: `USAGE` on `meta, factory`. Gets `SELECT` on all tables in `meta` and `factory`.
-- `PUBLIC` has `CONNECT, TEMPORARY` on `factory` and `CREATE` on `public` revoked. All role passwords use Salted Challenge Response Authentication Mechanism (SCRAM) stored in 1Password.
+```sql
+REVOKE CONNECT, TEMPORARY ON DATABASE factory FROM PUBLIC;
+GRANT CONNECT ON DATABASE factory TO factory_loader, factory_reader;
+REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+
+GRANT USAGE ON SCHEMA meta, factory TO factory_loader, factory_reader;
+GRANT SELECT, INSERT, UPDATE ON meta.load, factory.agent_run TO factory_loader;
+GRANT SELECT, INSERT ON factory.admin_audit_event, factory.content_audit_event,
+  factory.repo_bootstrap_event, factory.merge_write_event, factory.bypass_merge_event
+  TO factory_loader;
+GRANT SELECT ON ALL TABLES IN SCHEMA meta, factory TO factory_reader;
+```
+
+All role passwords use Salted Challenge Response Authentication Mechanism (SCRAM) stored in 1Password.
 
 ### Backfilling from log files
 
 1. **Schema setup:** ops creates the empty `factory` database and `factory_owner` role with `CREATEROLE`. A migration runner applies `0001_initial.sql` under an advisory lock and records `version = 1` in `meta.migration`.
-2. **Idempotent backfill:** a loader reads each host's `.jsonl` files starting from `meta.load.byte_offset` (default `0`):
+2. **Idempotent backfill:** a loader reads each host's `.jsonl` files from the next unread byte, `meta.load.byte_offset` (default `0`).
    - **Malformed-line tolerance:** if a line isn't valid JSON (such as an interrupted rollback fragment in `calls.jsonl`), the loader logs a warning and skips that line instead of halting.
-   - **Upsert and append:** `index.jsonl` rows use `INSERT ... ON CONFLICT (host, run) DO UPDATE` when the incoming line's `byte_offset` or `ended` timestamp advances the row. All audit and event tables use `INSERT ... ON CONFLICT DO NOTHING` on `(source_host, source_file, byte_offset)` (and `(id, phase)` for `admin_audit_event`).
-   - **Checkpoint:** after committing each batch, the loader updates `meta.load` with the new `byte_offset`.
+   - **Run upsert:** `index.jsonl` rows use `INSERT ... ON CONFLICT (host, run) DO UPDATE` to replace the run state and its `source_byte_offset`. The update requires an incoming line's starting byte offset strictly greater than the stored offset. File order wins even when `ended` values match, as in `runfiles.latest()`.
+   - **Run source:** for this migration, each host has one stable, append-only `index.jsonl`. The loader checks for replacement or truncation before comparing offsets. If either occurs, the loader stops ingesting that source pending reconciliation and preserves its existing offsets.
+   - **Event append:** all audit and event tables use `INSERT ... ON CONFLICT DO NOTHING` on `(source_host, source_file, byte_offset)` (and `(id, phase)` for `admin_audit_event`).
+   - **Checkpoint:** after committing each batch, the loader records the next unread byte in `meta.load`.
 3. **Transition and cutover:**
    - During transition, hosts continue writing local `.jsonl` files while the loader tails them into Postgres.
    - Tools can enable direct Postgres writes per command once the loader catches up, using `source_file = 'direct'` and a synthetic monotonic or UUID `byte_offset` (or nullable source columns in a follow-up migration). `tbhbdev admin` keeps its local hash-chained `calls.jsonl` as primary so fail-closed auditing never depends on database availability.
+
+#### Run replay example
+
+The `ended` values match. At byte `0` the line has `kept = false`, while at byte `400` it has `kept = true`. This example changes `kept` and the stored offset. In a full upsert, the loader uses the same offset check to replace the run state.
+
+```sql
+PREPARE load_run_line (bigint, boolean) AS
+INSERT INTO factory.agent_run AS stored (
+  host, run, source_byte_offset, index_v, request_v, kind, harness, model,
+  account, repo, state, started, ended, kept
+) VALUES (
+  'host-a', 'run-a', $1, 1, 1, 'task', 'codex', 'example-model',
+  'example-account', 'example/repo', 'ended', '2026-12-06 02:00:00+00',
+  '2026-12-06 02:01:00+00', $2
+)
+ON CONFLICT (host, run) DO UPDATE
+SET kept = EXCLUDED.kept, source_byte_offset = EXCLUDED.source_byte_offset
+WHERE EXCLUDED.source_byte_offset > stored.source_byte_offset;
+
+BEGIN;
+EXECUTE load_run_line(0, false);
+EXECUTE load_run_line(400, true);
+COMMIT;
+```
+
+If the loader stops after this commit and before updating `meta.load`, it starts again at byte `0` and replays both lines. Replay preserves `kept = true` and `source_byte_offset = 400`.
 
 ## Risks and unknowns
 
@@ -309,7 +348,7 @@ Following the `tbhbdev analytics` pattern:
 | --- | --- | --- | --- |
 | `index.jsonl` field evolution (`class` vs `run_class`, legacy exit code) | Backfill fails on older rows | `runfiles.canonical_record` normalizes legacy keys before insert, and `jsonb` absorbs extra telemetry | Existing in `runfiles.py` |
 | Interrupted partial JSON lines in `calls.jsonl` | Backfill halts on parse error | Skip invalid JSON lines with a warning, matching the `admin.md` reader contract | Existing in `admin.md` |
-| Log rotation resets `byte_offset` to `0` | Loader skips rotated file or hits `meta.load` stale offset | Key `meta.load` on rotated filename (`segment-N.jsonl`) or detect file replacement and size shrink | New. `audit_receiver.py` uses numbered segments |
+| Log rotation resets `byte_offset` to `0` | Loader skips a rotated file or compares offsets from different files | Key audit checkpoints on the rotated filename (`segment-N.jsonl`). Stop ingesting a replaced or truncated `index.jsonl` pending reconciliation | `audit_receiver.py` uses numbered segments. The run loader needs replacement and truncation detection |
 | Direct database writes collide with `NOT NULL` `(source_host, source_file, byte_offset)` | Direct writers need synthetic values | Follow-up migration can relax `source_*` to nullable when direct writes replace the loader | New |
 
 ## Plan

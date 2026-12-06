@@ -1,7 +1,7 @@
 ---
 type: Defect
 fields:
-  source: Import
+  source: Operator
 assignees: []
 depends_on:
   - some-slug

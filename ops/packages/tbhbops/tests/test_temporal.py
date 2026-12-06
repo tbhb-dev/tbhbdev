@@ -13,18 +13,11 @@ ANSIBLE = next(
     if (path / "ansible" / "roles").is_dir()
 )
 ROLE = ANSIBLE / "roles" / "temporal"
-REFS = [
-    "temporal_postgres_ref",
-    "temporal_app_ref",
-    "temporal_exporter_ref",
-    "temporal_object_store_ref",
-    "temporal_backup_passphrase_ref",
-]
+REFS = ["temporal_app_ref"]
 INPUTS = {
     "temporal_root": "/fake/root",
-    "temporal_data_path": "/fake/data",
-    "temporal_logs_path": "/fake/logs",
     "temporal_overlay_host": "fake-host",
+    "temporal_postgres_host": "fake-postgres",
     "temporal_secrets_vault": "fake-vault",
     **{name: f"op://fake-vault/{name}/password" for name in REFS},
 }
@@ -48,7 +41,7 @@ def _passes(inputs: dict[str, str]) -> bool:
     )
 
 
-def test_the_checks_accept_five_secret_references() -> None:
+def test_the_checks_accept_one_secret_reference() -> None:
     assert _passes(INPUTS)
 
 
@@ -74,15 +67,15 @@ def test_the_checks_refuse_an_unnamed_vault() -> None:
     assert not _passes(INPUTS | {"temporal_secrets_vault": "bad/vault"})
 
 
-def test_the_role_refuses_to_run_when_a_volume_is_not_mounted() -> None:
+@pytest.mark.parametrize("bad", ["", "bad host", "host:5432", "host/path"])
+def test_the_checks_refuse_a_postgres_host_that_is_not_a_host_name(bad: str) -> None:
+    assert not _passes(INPUTS | {"temporal_postgres_host": bad})
+
+
+def test_the_role_mounts_no_volume_and_checks_none() -> None:
     main = _tasks("main.yml")
-    check = next(t for t in main if "mountpoint" in str(t))
-    assert check["ansible.builtin.command"]["argv"][:2] == ["mountpoint", "-q"]
-    assert check["loop"] == ["{{ temporal_data_path }}", "{{ temporal_logs_path }}"]
-    assert check["failed_when"] == "temporal_mount.rc != 0"
-    assert check["check_mode"] is False
-    include = next(t for t in main if "ansible.builtin.include_tasks" in t)
-    assert main.index(check) < main.index(include)
+    assert "mountpoint" not in str(main)
+    assert "temporal_data_path" not in str(main)
 
 
 def _file_tasks() -> list[dict]:
@@ -91,7 +84,7 @@ def _file_tasks() -> list[dict]:
 
 def test_every_environment_and_secret_file_has_mode_0600() -> None:
     copies = _file_tasks()
-    assert len(copies) == 3
+    assert len(copies) == 2
     for task in copies:
         assert task["ansible.builtin.copy"]["mode"] == "0600"
 
@@ -108,7 +101,7 @@ def test_the_secrets_directory_is_closed_to_others() -> None:
 
 def test_every_task_that_handles_a_secret_value_sets_no_log() -> None:
     handling = [t for t in _tasks("render.yml") if "lookup(" in str(t)]
-    assert len(handling) == 2
+    assert len(handling) == 1
     for task in handling:
         assert task["no_log"] is True
         assert task["diff"] is False

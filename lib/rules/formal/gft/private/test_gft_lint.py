@@ -13,9 +13,15 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 NODES: list[Node] = [
-    {"id": "R", "output": {"pr": "merged"}, "children": ["S", "D"]},
+    {"id": "R", "output": {"pr": "merged"}, "children": ["S", "D"], "detection": True},
     {"id": "S", "output": {"pr": ["open", "merged"]}},
-    {"id": "D", "output": {"pr": "open"}, "implicit_dont_act": True, "triggers": [{}]},
+    {
+        "id": "D",
+        "output": {"pr": "open"},
+        "role": "decide",
+        "implicit_dont_act": True,
+        "triggers": [{"id": "T", "leaf": "L1"}],
+    },
 ]
 EVENTS: list[Event] = [
     {"id": "TOP", "children": ["L1", "L2"]},
@@ -26,7 +32,7 @@ FILES = {
     "one.json": {"nodes": NODES[:2]},
     "two.json": {"nodes": NODES[2:]},
     "variables.json": {"variables": [{"id": "pr"}]},
-    "fault_tree.json": {"events": EVENTS},
+    "fault_tree.json": {"top_events": ["TOP"], "events": EVENTS},
 }
 
 
@@ -34,7 +40,7 @@ def model(nodes: list[Node] = NODES, events: list[Event] = EVENTS) -> Model:
     return Model(
         [{"nodes": nodes[:2]}, {"nodes": nodes[2:]}],
         {"variables": [{"id": "pr"}]},
-        {"events": events},
+        {"top_events": ["TOP"], "events": events},
     )
 
 
@@ -66,6 +72,111 @@ def test_clean_model_has_no_findings() -> None:
                 "L: state variable gone is not registered",
             ],
         ),
+        (
+            "unique-trigger-id",
+            [
+                *NODES,
+                {"id": "X", "output": {}, "triggers": [{"id": "T", "leaf": "L2"}]},
+            ],
+            EVENTS,
+            ["T: trigger id is used more than once"],
+        ),
+        (
+            "trigger-leaf",
+            [
+                {
+                    "id": "X",
+                    "output": {},
+                    "triggers": [
+                        {"id": "T", "leaf": "TOP"},
+                        {"id": "U", "leaf": "GONE"},
+                    ],
+                },
+            ],
+            EVENTS,
+            ["T: event TOP is no leaf", "U: event GONE is no leaf"],
+        ),
+        (
+            "unique-event-id",
+            NODES,
+            [*EVENTS, {"id": "L1"}],
+            ["L1: event id is used more than once"],
+        ),
+        (
+            "unresolved-event",
+            NODES,
+            [{"id": "OTHER", "children": ["L1", "GONE"]}, EVENTS[1]],
+            ["OTHER: child GONE is no event", "TOP: top event is missing"],
+        ),
+        (
+            "implicit-dont-act-role",
+            [
+                *NODES,
+                {"id": "X", "output": {}, "role": "sense", "implicit_dont_act": True},
+                {"id": "Y", "output": {}, "implicit_dont_act": True},
+                {
+                    "id": "Z",
+                    "output": {},
+                    "role": "respond",
+                    "implicit_dont_act": False,
+                },
+            ],
+            EVENTS,
+            [
+                "X: implicit don't-act requires a decide role",
+                "Y: implicit don't-act requires a decide role",
+            ],
+        ),
+        (
+            "node-cycle",
+            [
+                {"id": "A", "output": {}, "children": ["B"]},
+                {"id": "B", "output": {}, "children": ["C"]},
+                {"id": "C", "output": {}, "children": ["A"]},
+            ],
+            EVENTS,
+            ["node cycle: A -> B -> C -> A"],
+        ),
+        (
+            "series-order",
+            [
+                *NODES,
+                {
+                    "id": "A",
+                    "output": {},
+                    "children": ["RESPOND", "GONE", "SENSE", "D"],
+                },
+                {"id": "B", "output": {}, "children": ["D", "S", "RESPOND"]},
+                {"id": "C", "output": {}, "children": ["RESPOND", "D"], "gate": "OR"},
+                {"id": "SENSE", "output": {}, "role": "sense"},
+                {"id": "RESPOND", "output": {}, "role": "respond"},
+            ],
+            EVENTS,
+            ["A: children must run in sense, decide, respond order"],
+        ),
+        (
+            "undetected-path",
+            [
+                {"id": "A", "output": {}, "children": ["B", "C", "GONE"]},
+                {"id": "B", "output": {}, "children": ["D", "E"], "detection": True},
+                {
+                    "id": "C",
+                    "output": {},
+                    "children": ["D", "F", "G"],
+                    "detection": False,
+                },
+                {"id": "D", "output": {}},
+                {"id": "E", "output": {}},
+                {"id": "F", "output": {}, "detection": True},
+                {"id": "G", "output": {}, "children": ["C"]},
+                {"id": "H", "output": {}},
+            ],
+            EVENTS,
+            [
+                "D: path to a root has no detection",
+                "H: path to a root has no detection",
+            ],
+        ),
     ],
 )
 def test_rule(
@@ -74,7 +185,28 @@ def test_rule(
     assert gft_lint.RULES[rule](model(nodes, events)) == expected
 
 
-EXPECT = [f"{k}={v}" for k, v in gft_lint.counts(model(), []).items()]
+def test_registry_ids_must_be_unique_and_used() -> None:
+    clean = model()
+    registry = Model(
+        clean.fragments,
+        {"variables": [{"id": "pr"}, {"id": "pr"}, {"id": "spare"}]},
+        clean.fault_tree,
+    )
+    assert gft_lint.lint(registry) == [
+        "unique-state-variable-id pr: state variable id is used more than once",
+        "unused-variable spare: state variable is unused",
+    ]
+
+
+EXPECT = [
+    "nodes=3",
+    "phases=2",
+    "triggers=1",
+    "fault_tree_leaves=2",
+    "state_variables=1",
+    "errors=0",
+    "implicit_dont_act=1",
+]
 
 
 def run(tmp_path: Path, expect: list[str], two: object = FILES["two.json"]) -> int:
