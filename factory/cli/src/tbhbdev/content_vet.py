@@ -172,6 +172,21 @@ def _check_issue(
     return CheckResult(refusals, _issue_warnings(draft, kind, rules))
 
 
+def _unfit_variant(
+    metadata: Json, variant: str, variant_schema: Path | None
+) -> Finding | None:
+    kind = variant.casefold()
+    if metadata.get("status") == "Unverified" and kind != "defect":
+        return Finding(
+            "unverified-type", "metadata.status", "Only a Defect can be Unverified."
+        )
+    if variant_schema is None and kind not in _WORK_VARIANTS:
+        return Finding(
+            "issue-schema", "variant", f"No issue schema supplied for {variant}."
+        )
+    return None
+
+
 def check(
     draft: Json,
     schemas: Path,
@@ -196,17 +211,7 @@ def check(
         and definition in {"#Draft", "#Variant"}
     ):
         kind = variant.casefold()
-        if metadata.get("status") == "Unverified" and kind != "defect":
-            finding = Finding(
-                "unverified-type", "metadata.status", "Only a Defect can be Unverified."
-            )
-            return CheckResult((finding,))
-        if variant_schema is None and kind not in _WORK_VARIANTS:
-            finding = Finding(
-                "issue-schema",
-                "variant",
-                f"No issue schema supplied for {variant}.",
-            )
+        if finding := _unfit_variant(metadata, variant, variant_schema):
             return CheckResult((finding,))
         variant_schema = variant_schema or _ISSUE_SCHEMAS / f"issue.{kind}.cue"
         fields = metadata.get("fields")
