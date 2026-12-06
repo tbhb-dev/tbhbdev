@@ -3,7 +3,6 @@
 import argparse
 import json
 import os
-import re
 import subprocess  # nosec B404
 import sys
 from pathlib import Path
@@ -11,13 +10,11 @@ from typing import NoReturn, cast, override
 from uuid import uuid4
 
 from tbhbdev import content_vet, issue_check, issue_ids, issue_import, issue_status
-from tbhbdev.content import issue_relations
+from tbhbdev.content import issue_read, issue_relations
 from tbhbdev.content import issues as content
 from tbhbdev.content.issue_client import GhClient, SubprocessError
-from tbhbdev.content.issues import IssueRef, WorkNote
+from tbhbdev.content.issues import WorkNote
 lazy from tbhbdev.pull_request import close
-
-_REFERENCE = re.compile(r"(?P<owner>[\w.-]+)/(?P<repo>[\w.-]+)#(?P<number>[1-9][0-9]*)")
 
 EXIT_OK = 0
 EXIT_REFUSED = 1
@@ -25,8 +22,7 @@ EXIT_UNAVAILABLE = 2
 EXIT_USAGE = 64
 
 READ_VERBS = frozenset({"list", "show"})
-WRITE_VERBS = frozenset({"update", "comment", "reopen"})
-NEW_VERBS = READ_VERBS | WRITE_VERBS
+NEW_VERBS = READ_VERBS | {"update", "comment", "reopen", "view"}
 
 
 class _UsageError(Exception):
@@ -55,6 +51,13 @@ def _non_negative_int(raw: str) -> int:
     return _int_at_least(raw, 0)
 
 
+def _cursor_arg(raw: str) -> str:
+    if raw.isdigit() or raw.startswith("snap:"):
+        return raw
+    msg = f"expected non-negative integer or snapshot cursor, got {raw!r}"
+    raise argparse.ArgumentTypeError(msg)
+
+
 def _non_blank(raw: str) -> str:
     if not raw.strip():
         msg = "blank"
@@ -64,12 +67,9 @@ def _non_blank(raw: str) -> str:
 
 def _add_read_flags(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--json", action="store_true")
-    freshness = parser.add_mutually_exclusive_group()
-    freshness.add_argument("--offline", action="store_true")
-    freshness.add_argument("--snapshot", action="store_true")
-    freshness.add_argument("--fresh", action="store_true")
+    issue_read.add_freshness_flags(parser)
     parser.add_argument("--limit", type=_positive_int, default=None)
-    parser.add_argument("--cursor", type=_non_negative_int, default=0)
+    parser.add_argument("--cursor", type=_cursor_arg, default="0")
 
 
 def _add_write_flags(parser: argparse.ArgumentParser) -> None:
@@ -87,6 +87,10 @@ def _build_new_parser(prog: str) -> _Parser:
     show.add_argument("id", type=_non_blank)
     for reader in (listing, show):
         _add_read_flags(reader)
+    issue_read.add_list_flags(listing, _non_blank)
+
+    view = sub.add_parser("view", help="View a GitHub issue.")
+    issue_read.add_view_flags(view, _non_blank)
 
     update = sub.add_parser("update", help="Update an existing issue.")
     update.add_argument("--title", type=_non_blank, default=None)
@@ -137,8 +141,12 @@ def _run_read(args: argparse.Namespace, store_path: Path) -> str:
         raise content.Refused(msg)
     issues = cast("list[dict[str, object]]", store["issues"])
     if args.verb == "list":
-        end = args.cursor + args.limit if args.limit is not None else None
-        page = issues[args.cursor : end]
+        if not str(args.cursor).isdigit():
+            msg = f"invalid cursor: {args.cursor!r}"
+            raise _UsageError(msg)
+        cursor = int(args.cursor)
+        end = cursor + args.limit if args.limit is not None else None
+        page = issues[cursor:end]
         if args.json:
             return json.dumps({"issues": page})
         rows = (
@@ -156,9 +164,8 @@ def _run_read(args: argparse.Namespace, store_path: Path) -> str:
 
 def _run_comment(args: argparse.Namespace, store_path: Path) -> str:
     original = (args.original_author, args.original_time)
-    if match := _REFERENCE.fullmatch(args.id):
+    if (ref := issue_read.qualified_ref(args.id)) is not None:
         args.request_id = args.request_id or uuid4().hex
-        ref = IssueRef(match["owner"], match["repo"], int(match["number"]))
         request = (args.request_id, args.if_version)
         note = WorkNote(args.body, args.kind, args.corrects, original, request)
         return json.dumps(content.add_comment(ref, note, dry_run=args.dry_run))
@@ -206,13 +213,15 @@ def _run_new(argv: list[str], prog: str) -> int:
         args = parser.parse_args(argv)
         if args.verb == "update" and args.title is None and args.state is None:
             parser.error("update needs --title or --state")
+        if (status := issue_read.run_if_requested(args)) is not None:
+            return status
         store_path = Path(os.environ.get("TBHBDEV_ISSUE_STORE", ".tbhbdev/issues.json"))
         write = _run_comment if args.verb == "comment" else _run_write
         run = _run_read if args.verb in READ_VERBS else write
         output = run(args, store_path)
-    except (_UsageError, content.Refused) as exc:
+    except (_UsageError, argparse.ArgumentTypeError, content.Refused) as exc:
         print(f"{prog}: {exc}", file=sys.stderr)
-        return EXIT_USAGE if isinstance(exc, _UsageError) else EXIT_REFUSED
+        return EXIT_REFUSED if isinstance(exc, content.Refused) else EXIT_USAGE
     except (OSError, RuntimeError, TypeError, ValueError, SubprocessError) as exc:
         request = getattr(args, "request_id", None)
         suffix = f" (request ID {request})" if request else ""
@@ -306,10 +315,8 @@ def _read(source: str) -> tuple[str, str | None]:
     """Return the text to lint and the type the source names, if any."""
     if source == "-":
         return sys.stdin.read(), None
-    match = _REFERENCE.fullmatch(source)
-    if match is None:
+    if (ref := issue_read.qualified_ref(source)) is None:
         return Path(source).read_text(encoding="utf-8"), None
-    ref = IssueRef(match["owner"], match["repo"], int(match["number"]))
     issue = GhClient().rest("GET", ref.path)
     text = f"# {issue['title']}\n\n{issue.get('body') or ''}"
     return text, issue_check.issue_type_name(issue)
