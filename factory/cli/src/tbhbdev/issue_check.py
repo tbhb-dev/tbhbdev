@@ -4,25 +4,22 @@ import json
 import re
 import subprocess  # nosec B404
 from dataclasses import asdict, dataclass
+from pathlib import Path
 from typing import TYPE_CHECKING, NoReturn, cast
 from urllib.parse import urlparse
 
-from tbhbdev import content_vet
-from tbhbdev.content import org_fields
+from tbhbdev import content_vet, issue_readiness
 from tbhbdev.content.issue_client import GhClient
 from tbhbdev.content.issues import IssueRef
 from tbhbdev.pull_request.frontmatter import FrontmatterError, parse_frontmatter
 
 if TYPE_CHECKING:
-    from pathlib import Path
+    import argparse
 
 EXIT_PASS, EXIT_FAIL, EXIT_ERROR = 0, 1, 2
 _REFERENCE = re.compile(r"(?P<owner>[\w.-]+)/(?P<repo>[\w.-]+)#(?P<number>[1-9][0-9]*)")
 _AREA_LABEL = re.compile(r"^area:[a-z0-9][a-z0-9-]*(/[a-z0-9][a-z0-9-]*)*$")
 _PARENT_TYPES = {"feature": "Epic", "epic": "Initiative"}
-# The issues app writes Initiative through Task issues only.
-_APP_TYPES = frozenset({"Initiative", "Epic", "Feature", "Defect", "Chore", "Task"})
-_HELD_READINESS = frozenset({"Parked", "Needs info"})
 
 
 def lint_draft(text: str, kind: str, schemas: Path) -> content_vet.CheckResult:
@@ -130,26 +127,6 @@ def _check_parent(
     return []
 
 
-def _set_readiness(
-    ref: IssueRef, client: GhClient, issue: dict[str, object], *, passed: bool
-) -> list[CheckFinding]:
-    target = "Ready" if passed else "Draft"
-    fields = org_fields.read_org_fields(ref, client=client)
-    current = fields.get("Readiness")
-    held = current.value if current is not None else None
-    if issue.get("state") == "closed":
-        msg = "Readiness not set: the issue is closed."
-        return [CheckFinding("readiness", "readiness", "warning", msg)]
-    if held in _HELD_READINESS:
-        msg = f"Readiness not set: the issue is {held}."
-        return [CheckFinding("readiness", "readiness", "warning", msg)]
-    if current is not None and current.value == target:
-        return []
-    client.configure(f"{ref.owner}/{ref.repo}")
-    org_fields.set_work_field(ref, "Readiness", target, org_fields, client=client)
-    return []
-
-
 def _evaluate(
     source: str, schemas: Path, *, set_readiness: bool = False
 ) -> list[CheckFinding]:
@@ -168,7 +145,7 @@ def _evaluate(
     kind = (type_name or "").casefold()
     if kind not in content_vet.WORK_VARIANTS:
         _fail("issue-type", "type", f"Unknown or missing issue type: {type_name!r}.")
-    if set_readiness and type_name not in _APP_TYPES:
+    if set_readiness and type_name not in issue_readiness.APP_TYPES:
         _fail("issue-type", "type", f"The issues app cannot write a {type_name} issue.")
     lint = content_vet.lint(f"# {issue['title']}\n\n{raw_body or ''}", kind, schemas)
     findings = [
@@ -183,7 +160,8 @@ def _evaluate(
     findings.extend(_check_parent(client, issue, kind))
     if set_readiness:
         passed = not any(f.severity == "error" for f in findings)
-        findings.extend(_set_readiness(ref, client, issue, passed=passed))
+        if warning := issue_readiness.set_readiness(ref, client, issue, passed=passed):
+            findings.append(CheckFinding("readiness", "readiness", "warning", warning))
     return findings
 
 
@@ -218,3 +196,21 @@ def run(
         )
     outcome = "fail" if any(f.severity == "error" for f in findings) else "pass"
     return _emit(outcome, findings, json_output=json_output, schemas=schemas)
+
+
+def configure_parser(parser: argparse.ArgumentParser) -> None:
+    """Register arguments for the live issue check subcommand."""
+    parser.add_argument("source", help="owner/repo#N.")
+    parser.add_argument("--json", action="store_true")
+    parser.add_argument("--set-readiness", action="store_true")
+    parser.add_argument("--schemas", type=Path, default=content_vet.SCHEMAS)
+
+
+def run_args(args: argparse.Namespace) -> int:
+    """Run the check subcommand from parsed CLI arguments."""
+    return run(
+        args.source,
+        json_output=args.json,
+        schemas=args.schemas,
+        set_readiness=args.set_readiness,
+    )
