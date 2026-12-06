@@ -12,7 +12,7 @@ origin: [pr-831-review-launch-fault]
 work_type: Unplanned
 source: Triage
 number:
-destination: tbhbdev/.github/workflows
+destination: tbhbdev/GitHub workflows
 status: Draft
 generated:
   - role: generated
