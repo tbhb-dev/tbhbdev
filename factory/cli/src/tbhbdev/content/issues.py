@@ -2,11 +2,15 @@
 
 import json
 import os
+import re
 import subprocess  # nosec B404
+from contextlib import suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from html import unescape
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, cast
+from urllib.parse import unquote
 
 from tbhbdev.content_model import Json, Refused, normalize
 from tbhbdev.content_vet import check_close, format_refusal
@@ -16,9 +20,27 @@ from tbhbdev.pull_request.tools import find_tool, root
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
+type ProjectFields = Mapping[str, Json]
+
 _PLANNING_ISSUE_TYPES = frozenset({"Initiative", "Epic", "Feature"})
 _LEAF_ISSUE_TYPES = frozenset({"Task", "Defect", "Chore", "Spike", "Research"})
 _VAULT_ONLY_REPO = "tbhb-dev/tbhbdev"
+_PRIVATE_PATH = re.compile(
+    r"(?<![\w.-])(?:(?:Decisions|Reports|Designs|Plans|Issues)[\\/]"
+    r"|(?:\.bazel_env|\.local[\\/](?:bin|share[\\/](?:mise|tbhbdev)"
+    r"|state[\\/](?:tbhbdev|tbhb)))(?![\w.-]))"
+)
+_REPO_REFERENCE = re.compile(
+    r"(?<![\w./-])(?:https?://github\.com/)?(?P<repo>[a-z0-9-]+/[a-z0-9_.-]+)"
+    r"(?:#[0-9]+\b|/(?:issues|pull|actions)(?![\w.-]))",
+    re.IGNORECASE,
+)
+_FRONTMATTER = re.compile(
+    r"\A(---\r?\n)(.*?)(?=^---[ \t]*(?:\r?\n|$))", re.MULTILINE | re.DOTALL
+)
+_ORIGIN = re.compile(
+    r"""^(?:origin|"origin"|'origin'):[^\n]*(?:\n[ \t][^\n]*)*\n?""", re.MULTILINE
+)
 
 
 @dataclass(frozen=True)
@@ -51,9 +73,8 @@ class GhClient:
         return cast("Json", json.loads(done.stdout))
 
     def graphql(self, query: str, variables: Json) -> Json:
-        response = self.rest(
-            "POST", "graphql", {"query": query, "variables": variables}
-        )
+        payload: Json = {"query": query, "variables": variables}
+        response = self.rest("POST", "graphql", payload)
         if response.get("errors"):
             message = "GitHub GraphQL write failed"
             raise RuntimeError(message)
@@ -61,19 +82,17 @@ class GhClient:
 
 
 def _visibility(api: Client, repo: str) -> str:
-    """Return ``PRIVATE`` only for an exact ``private`` answer about this repository.
-
-    Only ``PRIVATE`` lets the scan skip the name rules. The match is exact so a
-    lookalike spelling can't qualify, and the answer must name the requested
-    repository exactly, with no case folding. Anything else counts as public
-    and returns "".
-    """
+    """Require GitHub to confirm the exact repository and its visibility."""
     answer = api.rest("GET", f"/repos/{repo}")
-    named = answer.get("full_name") == repo
-    return "PRIVATE" if named and answer.get("visibility") == "private" else ""
+    visibility = answer.get("visibility")
+    known = ("public", "internal", "private")
+    if answer.get("full_name") == repo and visibility in known:
+        return cast("str", visibility).upper()
+    message = "cannot confirm issue repository visibility"
+    raise Refused(message)
 
 
-def _scan(text: str, what: str, visibility: str = "") -> None:
+def _scan(text: str, what: str, visibility: str) -> None:
     try:
         secret_scan.scan(
             text,
@@ -82,8 +101,38 @@ def _scan(text: str, what: str, visibility: str = "") -> None:
             gitleaks=find_tool("gitleaks", unwrapped=True),
             visibility=visibility,
         )
-    except SystemExit as exc:
+    except secret_scan.FindingRefusal as exc:
         raise Refused(str(exc)) from None
+    except SystemExit, OSError, UnicodeError, subprocess.TimeoutExpired:
+        message = f"cannot scan {what} for secrets"
+        raise Refused(message) from None
+
+
+def _outgoing_body(text: str) -> str:
+    """Remove source-only frontmatter while keeping the remaining text as written."""
+    return _FRONTMATTER.sub(lambda match: match[1] + _ORIGIN.sub("", match[2]), text)
+
+
+def _check_text(
+    api: Client, text: str, what: str, visibility: str, *, repo: str = ""
+) -> None:
+    _scan(text, what, visibility)
+    decoded = unquote(unescape(text))
+    if visibility != "PRIVATE" and _PRIVATE_PATH.search(decoded):
+        message = (
+            f"refusing {what}: private path. Keep the draft for a private destination."
+        )
+        raise Refused(message)
+    references = {match["repo"] for match in _REPO_REFERENCE.finditer(decoded)}
+    for reference in sorted(references - {repo}):
+        with suppress(Refused, OSError, ValueError, subprocess.CalledProcessError):
+            if _visibility(api, reference) == "PUBLIC":
+                continue
+        message = (
+            f"refusing {what}: cannot confirm that a repository reference "
+            "is public. Keep the draft for its private destination."
+        )
+        raise Refused(message)
 
 
 def _audit(
@@ -115,7 +164,7 @@ def create_issue(  # noqa: PLR0913 -- Public plugin interface.
     *,
     issue_type: str,
     labels: Sequence[str] = (),
-    fields: Mapping[str, Json] | None = None,
+    fields: ProjectFields | None = None,
     project: str | None = None,
     client: Client | None = None,
     caller: str = "tbhbdev",
@@ -129,14 +178,23 @@ def create_issue(  # noqa: PLR0913 -- Public plugin interface.
         raise Refused(message)
     api = client if client is not None else GhClient()
     visibility = _visibility(api, repo)
-    _scan(title, "issue title", visibility)
-    _scan(body, "issue body", visibility)
+    body = _outgoing_body(body)
+    labels = list(labels)
+    for text, what in (
+        (title, "issue title"),
+        (body, "issue body"),
+        (issue_type, "issue type"),
+        *((label, "issue label") for label in labels),
+    ):
+        _check_text(api, text, what, visibility, repo=repo)
+    if project is not None and fields:
+        _check_project_fields(api, project, fields)
     owner, name = repo.split("/")
     payload: Json = {
         "title": title,
         "body": body,
         "type": issue_type,
-        "labels": list(labels),
+        "labels": labels,
     }
     if dry_run:
         if project is not None:
@@ -149,7 +207,7 @@ def create_issue(  # noqa: PLR0913 -- Public plugin interface.
     ref = IssueRef(owner, name, cast("int", result["number"]))
     _audit(ref, "create_issue", "pass", caller=caller)
     if project is not None:
-        add_to_project(ref, project, fields, client=api, caller=caller)
+        _write_project(ref, project, fields, api, caller)
     return ref
 
 
@@ -162,7 +220,9 @@ def add_comment(
     dry_run: bool = False,
 ) -> Json | None:
     api = client if client is not None else GhClient()
-    _scan(text, "issue comment", _visibility(api, f"{ref.owner}/{ref.repo}"))
+    repo = f"{ref.owner}/{ref.repo}"
+    text = _outgoing_body(text)
+    _check_text(api, text, "issue comment", _visibility(api, repo), repo=repo)
     payload: Json = {"body": text}
     if dry_run:
         return payload
@@ -206,11 +266,8 @@ def close_issue(  # noqa: PLR0913 -- Public plugin interface.
 
 def _issue_type(issue: Json) -> str | None:
     issue_type = issue.get("type")
-    if isinstance(issue_type, dict):
-        name = issue_type.get("name")
-        if isinstance(name, str):
-            return name
-    return None
+    name = issue_type.get("name") if isinstance(issue_type, dict) else None
+    return name if isinstance(name, str) else None
 
 
 def _check_link_visibility(
@@ -340,27 +397,42 @@ SET_FIELD = """mutation($project: ID!, $item: ID!, $field: ID!,
     projectId: $project, itemId: $item, fieldId: $field, value: $value
   }) { projectV2Item { id } }
 }"""
+_PROJECT_VISIBILITY = """query($project: ID!) {
+  node(id: $project) { ... on ProjectV2 { id public } }
+}"""
 
 
-def _project_preview(
-    project: str, content: object, fields: Mapping[str, Json] | None
-) -> Json:
+def _check_project_fields(api: Client, project: str, fields: ProjectFields) -> None:
+    response = api.graphql(_PROJECT_VISIBILITY, {"project": project})
+    data = response.get("data")
+    node = data.get("node") if isinstance(data, dict) else None
+    record = node if isinstance(node, dict) else {}
+    public = record.get("public")
+    if record.get("id") != project or not isinstance(public, bool):
+        message = "cannot confirm issue project visibility"
+        raise Refused(message)
+    visibility = "PUBLIC" if public else "PRIVATE"
+    for field in fields.values():
+        if isinstance(value := field.get("text"), str):
+            _check_text(api, value, "issue project field", visibility)
+
+
+def _field_variables(
+    project: str, item: object, fields: ProjectFields | None
+) -> list[Json]:
+    return [
+        {"project": project, "item": item, "field": field, "value": value}
+        for field, value in (fields or {}).items()
+    ]
+
+
+def _project_preview(project: str, node: object, fields: ProjectFields | None) -> Json:
+    variables = {"project": project, "content": node}
     return {
-        "add_item": {
-            "query": ADD_ITEM,
-            "variables": {"project": project, "content": content},
-        },
+        "add_item": {"query": ADD_ITEM, "variables": variables},
         "set_fields": [
-            {
-                "query": SET_FIELD,
-                "variables": {
-                    "project": project,
-                    "item": "<created-project-item-id>",
-                    "field": field,
-                    "value": value,
-                },
-            }
-            for field, value in (fields or {}).items()
+            {"query": SET_FIELD, "variables": value}
+            for value in _field_variables(project, "<created-project-item-id>", fields)
         ],
     }
 
@@ -368,7 +440,7 @@ def _project_preview(
 def add_to_project(  # noqa: PLR0913 -- Public plugin interface.
     ref: IssueRef,
     project: str,
-    fields: Mapping[str, Json] | None = None,
+    fields: ProjectFields | None = None,
     *,
     client: Client | None = None,
     caller: str = "tbhbdev",
@@ -376,24 +448,24 @@ def add_to_project(  # noqa: PLR0913 -- Public plugin interface.
 ) -> Json | None:
     """Accept a project node ID and field IDs mapped to GraphQL field values."""
     api = client if client is not None else GhClient()
-    issue = api.rest("GET", ref.path)
-    variables = {"project": project, "content": issue["node_id"]}
+    if fields:
+        _check_project_fields(api, project, fields)
     if dry_run:
-        return _project_preview(project, issue["node_id"], fields)
-    response = api.graphql(ADD_ITEM, variables)
+        content = api.rest("GET", ref.path)["node_id"]
+        return _project_preview(project, content, fields)
+    _write_project(ref, project, fields, api, caller)
+    return None
+
+
+def _write_project(
+    ref: IssueRef, project: str, fields: ProjectFields | None, api: Client, caller: str
+) -> None:
+    content = api.rest("GET", ref.path)["node_id"]
+    response = api.graphql(ADD_ITEM, {"project": project, "content": content})
     _audit(ref, "add_to_project", caller=caller)
     data = cast("Json", response["data"])
     added = cast("Json", data["addProjectV2ItemById"])
     item = cast("Json", added["item"])
-    for field, value in (fields or {}).items():
-        api.graphql(
-            SET_FIELD,
-            {
-                "project": project,
-                "item": item["id"],
-                "field": field,
-                "value": value,
-            },
-        )
-        _audit(ref, "set_project_field", caller=caller)
-    return None
+    for variables in _field_variables(project, item["id"], fields):
+        api.graphql(SET_FIELD, variables)
+        _audit(ref, "set_project_field", "pass", caller=caller)
