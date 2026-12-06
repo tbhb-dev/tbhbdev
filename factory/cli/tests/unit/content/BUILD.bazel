@@ -18,10 +18,25 @@ filegroup(
     visibility = ["//factory/cli/tests:__pkg__"],
 )
 
+# gazelle:resolve py unit.content.test_issues :test_issues_support
+
+cli_py_test(
+    name = "test_issue_journal",
+    srcs = ["test_issue_journal.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/content:issues",
+        "//factory/cli/tests:conftest",
+        "//factory/cli/tests/unit/content:test_issues_support",
+        "@cli_pip//pytest",
+    ],
+)
+
 cli_py_test(
     name = "test_issues",
     srcs = ["test_issues.py"],
     imports = ["../.."],
+    tags = ["imported"],
     deps = [
         "//factory/cli/src/tbhbdev/content:issues",
         "//factory/cli/src/tbhbdev/pull_request:close",
