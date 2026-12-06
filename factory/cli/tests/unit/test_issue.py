@@ -824,6 +824,79 @@ def test_local_comment_rejects_work_note_flags(
 
 
 @pytest.mark.parametrize(
+    "case",
+    [
+        ("unknown", "2", [], "TBHBDEV_ISSUE_WRITER must be vault or github"),
+        ("github", "2", [], "GitHub writes require owner/repo#N"),
+        ("github", "example/demo#2", ["--lock-held"], "accept no vault flags"),
+        (None, "2", ["--if-sha", "hash"], "require TBHBDEV_ISSUE_WRITER=vault"),
+        ("vault", "../outside", [], "the issue note must be inside the vault"),
+    ],
+)
+def test_writer_rejects_invalid_routing(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    case: tuple[str | None, str, list[str], str],
+) -> None:
+    writer, issue_id, flags, error = case
+    monkeypatch.setenv("TBHBDEV_ISSUE_STORE", str(tmp_path / "vault"))
+    if writer is None:
+        monkeypatch.delenv("TBHBDEV_ISSUE_WRITER", raising=False)
+    else:
+        monkeypatch.setenv("TBHBDEV_ISSUE_WRITER", writer)
+    client = Mock()
+    monkeypatch.setattr("tbhbdev.issue.GhClient", client)
+
+    assert cli.main(["issue", "reopen", issue_id, *flags]) == 64
+    assert error in capsys.readouterr().err
+    client.assert_not_called()
+
+
+def test_vault_writer_requires_frontmatter(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("TBHBDEV_ISSUE_WRITER", "vault")
+    monkeypatch.setenv("TBHBDEV_ISSUE_STORE", str(tmp_path))
+    note = tmp_path / "2.md"
+    before = b"Issue text without frontmatter.\n"
+    note.write_bytes(before)
+
+    digest = sha256(before).hexdigest()
+    assert cli.main(["issue", "reopen", "2", "--if-sha", digest]) == 1
+    assert "the issue note needs YAML frontmatter" in capsys.readouterr().err
+    assert note.read_bytes() == before
+
+
+def test_github_close_dry_run_validates_without_patching(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("TBHBDEV_ISSUE_WRITER", "github")
+    client = Mock()
+    client.rest.return_value = {"state": "open"}
+    monkeypatch.setattr("tbhbdev.issue.GhClient", Mock(return_value=client))
+    close_issue = Mock()
+    monkeypatch.setattr("tbhbdev.issue.content.close_issue", close_issue)
+    issue_id = "example/demo#2"
+
+    command = ["issue", "update", issue_id, "--state", "closed", "--dry-run"]
+    assert cli.main(command) == 0
+    assert json.loads(capsys.readouterr().out) == {
+        "dry_run": True,
+        "issue": {"state": "closed"},
+    }
+    client.rest.assert_called_once_with("GET", "/repos/example/demo/issues/2")
+    close_issue.assert_called_once()
+    ref, reason = close_issue.call_args.args
+    assert ref.path == "/repos/example/demo/issues/2"
+    assert reason == "completed"
+    assert close_issue.call_args.kwargs == {"client": client, "dry_run": True}
+
+
+@pytest.mark.parametrize(
     ("verb", "flags", "expected"),
     [
         ("update", ["--title", "Renamed"], b'title: "Renamed"\r\nstate: closed'),
@@ -867,7 +940,8 @@ def test_writer_selects_one_store(
     client.rest.assert_not_called()
     comment.assert_not_called()
 
-    checked = [*command, "--if-sha", sha256(before).hexdigest()]
+    digest = sha256(before).hexdigest()
+    checked = [*command, "--if-sha", digest, "--request-id", "req-1"]
     assert cli.main([*checked, "--dry-run"]) == 0
     assert note.read_bytes() == before
     with (tmp_path / ".lock").open("a") as lock:
@@ -879,6 +953,7 @@ def test_writer_selects_one_store(
     after = note.read_bytes()
     assert after.count(expected) == 1
     assert b"version: 1\r\n" in after
+    assert b'last_request_id: "req-1"\r\n' in after
 
     monkeypatch.setenv("TBHBDEV_ISSUE_WRITER", "github")
     assert cli.main(command) == 0
