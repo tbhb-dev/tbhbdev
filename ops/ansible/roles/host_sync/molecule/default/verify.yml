@@ -2,12 +2,133 @@
 - name: Verify
   hosts: all
   gather_facts: false
+  vars:
+    host_sync_role_root: "{{ playbook_dir }}/../.."
+    host_sync_ops_root: "{{ playbook_dir }}/../../../../.."
+    host_sync_venv_python: "{{ host_sync_fixture }}/home/.local/share/tbhbops-tool/venv/bin/python"
+    host_sync_expected_settings: |
+      {
+        "env": {
+          "HOST_SYNC": "1"
+        }
+      }
   tasks:
-    - name: Read the result of the installed settings sync
+    - name: Read the synced synthetic settings
       ansible.builtin.slurp:
-        src: "{{ host_sync_fixture }}/home/settings-synced"
+        src: "{{ host_sync_fixture }}/home/managed-settings.json"
       register: host_sync_settings
 
-    - name: Require the sync to write the expected settings
+    - name: Require the sync to write the expected synthetic settings
       ansible.builtin.assert:
-        that: host_sync_settings.content | b64decode == 'synced'
+        that: host_sync_settings.content | b64decode == host_sync_expected_settings
+        quiet: true
+
+    - name: Run check mode on current settings
+      ansible.builtin.command:
+        argv: ["{{ host_sync_fixture }}/home/.local/bin/tbhbops", settings, sync, --check]
+        chdir: "{{ host_sync_fixture }}/home"
+      environment:
+        HOME: "{{ host_sync_fixture }}/home"
+      register: host_sync_check_current
+      changed_when: false
+
+    - name: Drift the isolated destination to verify check mode
+      ansible.builtin.copy:
+        content: "{}\n"
+        dest: "{{ host_sync_fixture }}/home/managed-settings.json"
+        mode: '0644'
+
+    - name: Run check mode on drifted settings
+      ansible.builtin.command:
+        argv: ["{{ host_sync_fixture }}/home/.local/bin/tbhbops", settings, sync, --check]
+        chdir: "{{ host_sync_fixture }}/home"
+      environment:
+        HOME: "{{ host_sync_fixture }}/home"
+      register: host_sync_check_drift
+      changed_when: false
+
+    - name: Read the drifted destination after check mode
+      ansible.builtin.slurp:
+        src: "{{ host_sync_fixture }}/home/managed-settings.json"
+      register: host_sync_after_check
+
+    - name: Require check mode to report current/would-change without writing
+      ansible.builtin.assert:
+        that:
+          - "'current' in host_sync_check_current.stdout_lines"
+          - "'would change' in host_sync_check_drift.stdout_lines"
+          - host_sync_after_check.content | b64decode == "{}\n"
+        quiet: true
+
+    - name: Check the role privilege defaults and sync user
+      ansible.builtin.assert:
+        that:
+          - defaults.host_sync_user == 'agent'
+          - defaults.host_sync_sync_user == 'root'
+          - "'host_sync_sync_user' in sync_task.become_user"
+        quiet: true
+      vars:
+        defaults: "{{ lookup('ansible.builtin.file', host_sync_role_root + '/defaults/main.yml') | from_yaml }}"
+        role_tasks: "{{ lookup('ansible.builtin.file', host_sync_role_root + '/tasks/main.yml') | from_yaml }}"
+        sync_task: "{{ role_tasks | selectattr('name', 'equalto', 'Sync settings as the privileged account') | first }}"
+
+    - name: Exercise the real CLI privilege and credential contract with synthetic settings
+      ansible.builtin.command:
+        argv:
+          - "{{ host_sync_venv_python }}"
+          - -c
+          - |
+            import io, json
+            from pathlib import Path
+            from tbhbops_cli import settings
+            from tbhbops_cli.common import CliError
+
+            root = Path("{{ host_sync_fixture }}") / "cli-contract"
+            etc = root / "etc"
+            etc.mkdir(parents=True, mode=0o755)
+            token = etc / "connect-token"
+            token.write_text("synthetic-token\n", encoding="utf-8")
+            token.chmod(0o600)
+            target = root / "isolated" / "managed-settings.json"
+            doc = '{"env": {"SYNTHETIC": "1"}}'
+
+            def http(_m, url, _h, _b):
+                if url.endswith("/v1/vaults"):
+                    return 200, b'[{"id": "v1", "name": "vault"}]'
+                if url.endswith("/items"):
+                    return 200, b'[{"id": "i1", "title": "item"}]'
+                return 200, json.dumps({"fields": [{"label": "field", "value": doc}]}).encode()
+
+            env = {"OP_CONNECT_HOST": "https://example.invalid"}
+            run = lambda _a: ""
+            kw = {"token_file": token, "ref": "op://vault/item/field", "target": target}
+            out = io.StringIO()
+            try:
+                settings.sync(env, http, run, 1000, out, **kw, check=False)
+            except CliError as exc:
+                assert "requires root" in str(exc)
+            else:
+                raise AssertionError("expected non-root refusal")
+            assert not target.exists()
+
+            out = io.StringIO()
+            settings.sync(env, http, run, 1000, out, **kw, check=True)
+            assert out.getvalue().endswith("would change\n")
+            assert not target.exists()
+
+            token.chmod(0o644)
+            try:
+                settings.read_token(token)
+            except CliError as exc:
+                assert "token_file" in str(exc)
+            else:
+                raise AssertionError("expected unsafe mode error")
+            token.chmod(0o600)
+
+            out = io.StringIO()
+            settings.sync(env, http, run, 0, out, **kw, check=False)
+            assert out.getvalue() == "changed\n"
+            assert json.loads(target.read_text(encoding="utf-8")) == {"env": {"SYNTHETIC": "1"}}
+      environment:
+        PYTHONPATH: "{{ host_sync_ops_root }}/packages/tbhbops-cli/src:{{ host_sync_ops_root }}/packages/tbhbops/src"
+      changed_when: false

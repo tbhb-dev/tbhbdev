@@ -19,7 +19,9 @@ argument_specs:
       temporal_postgres_host:
         type: str
         required: true
-        description: Host name that reaches port 5432 of the shared Postgres server from the project network.
+        description: >-
+          Host name that reaches port 5432 of the selected Postgres server
+          (shared Postgres 17 or dedicated Postgres 16) from the project network.
       temporal_secrets_vault:
         type: str
         required: true
