@@ -826,7 +826,7 @@ def test_local_comment_rejects_work_note_flags(
 @pytest.mark.parametrize(
     ("verb", "flags", "expected"),
     [
-        ("update", ["--title", "Renamed"], b'title: "Renamed"\r\n'),
+        ("update", ["--title", "Renamed"], b'title: "Renamed"\r\nstate: closed'),
         ("comment", ["--body", "One comment"], b"One comment"),
         ("reopen", [], b"state: open\r\n"),
     ],
@@ -841,7 +841,9 @@ def test_writer_selects_one_store(
     issue_id = "example/demo#2"
     note = tmp_path / f"{issue_id}.md"
     note.parent.mkdir()
-    before = b"---\r\ntitle: Original\r\nstate: closed\r\n---\r\n\r\nIssue text.\r\n"
+    before = (
+        b"---\r\ntitle: >-\r\n  Original\r\nstate: closed\r\n---\r\nIssue text.\r\n"
+    )
     note.write_bytes(before)
     monkeypatch.setenv("TBHBDEV_ISSUE_STORE", str(tmp_path))
     monkeypatch.setenv("TBHBDEV_ISSUE_WRITER", "vault")

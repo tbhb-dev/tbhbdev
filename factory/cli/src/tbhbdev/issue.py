@@ -260,10 +260,10 @@ def _edit_note(args: argparse.Namespace, text: str) -> str:
         msg = "the issue note needs YAML frontmatter"
         raise content.Refused(msg)
     newline, header = match.groups()
-    values = dict(re.findall(r"(?m)^([a-z_]+):[ \t]*([^\r\n]*)", header))
-    version = int(values.get("version", "0"))
+    values = dict(re.findall(r"""(?m)^["']?([a-z_]+)["']?:[ \t]*([^#\r\n]*)""", header))
+    version = int(values.get("version", "0").strip(" \t\"'"))
     _check_version(args, version)
-    fields = _fields(args, values.get("state", "open").strip("\"'"))
+    fields = _fields(args, values.get("state", "open").strip(" \t\"'"))
     fields["version"] = str(version + 1)
     if "title" in fields:
         fields["title"] = json.dumps(fields["title"], ensure_ascii=False)
@@ -271,9 +271,9 @@ def _edit_note(args: argparse.Namespace, text: str) -> str:
         fields["last_request_id"] = json.dumps(args.request_id, ensure_ascii=False)
     for key, value in fields.items():
         line = f"{key}: {value}"
-        header, replaced = re.subn(
-            rf"(?m)^{key}:[^\r\n]*", lambda _, line=line: line, header
-        )
+        key_pattern = rf"""(?:{key}|"{key}"|'{key}')"""
+        pattern = rf"(?m)^{key_pattern}:[^\r\n]*(?:(?:\r?\n)+[ \t]+[^\r\n]*)*"
+        header, replaced = re.subn(pattern, lambda _, line=line: line, header)
         if not replaced:
             header += line + newline
     edited = text[: match.start(2)] + header + text[match.end(2) :]
