@@ -314,6 +314,11 @@ def test_a_failed_preflight_names_its_rule(monkeypatch: pytest.MonkeyPatch) -> N
     assert problems == ["refs/heads/agent/x: no result"]
 
 
+def test_a_human_push_without_a_record_is_not_refused() -> None:
+    rows = [("b" * 40, "refs/heads/fix/x", "0" * 40)]
+    assert pg.preflight_problems(rows, agent_push=False) == []
+
+
 @pytest.fixture
 def sent(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, str, str]]:
     """The refusal records ``main`` sends, as (rule, tool)."""

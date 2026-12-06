@@ -1,4 +1,4 @@
-"""Audit the shared ID inventory and alias mappings."""
+"""Audit the shared ID namespace of issues, decisions, and memories."""
 
 import json
 import sys

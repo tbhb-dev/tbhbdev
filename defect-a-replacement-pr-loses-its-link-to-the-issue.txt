@@ -1,0 +1,56 @@
+---
+issue_id: 98885f6d-19bb-4fb6-977d-6bb829e8f5b7
+type: Defect
+title: "A replacement PR loses its link to the issue"
+labels: [area/factory]
+parent: none
+parent_slug: epic-coordinator-moves-into-the-product
+target: tbhb-dev/tbhbdev
+parent_target: tbhb-dev/tbhbdev
+blocked_by: []
+origin: [coord incident loop reassessment, 2026-12-06]
+priority: Standard
+work_type: Unplanned
+source: Triage
+destination: tbhbdev
+status: Draft
+generated:
+  - role: generated
+    harness: claude-code:2.1.333
+    model: anthropic:claude-opus-5-5
+    surface: cli
+    session: sha-256-64:b170e37db0b59016
+    at: "2026-12-06T16:41:01Z"
+number:
+mech: returned
+not_ready: "mechanical check: prose_lint: lint: vale line 33 Google.Contractions: Use 'can't' instead of 'cannot'."
+---
+
+## Outcome
+
+plan-sync links a replacement PR to the issue it delivers when the PR opens, and closes the issue when the PR merges.
+
+## Context
+
+When a PR closes unmerged, `release_issue` resets the note to Ready and strips its `PR:` and `Run:` lines. A replacement PR for the same issue then has no link back to it, so plan-sync can't close the issue on merge.
+
+Touches: `2026-11-30-coord-plan-sync.v20.py:596-601`
+
+## Actual
+
+A replacement run opened a new PR for a released issue. plan-sync logged `no issue names run` on open, then `no issue names PR` on merge. Someone closed the issue by hand.
+
+## Reproduction
+
+1. Close a PR unmerged, so `release_issue` resets its note.
+2. Open a replacement PR whose body names the issue.
+3. See plan-sync log `no issue names run` on open and `no issue names PR` on merge.
+
+## Acceptance criteria
+
+- AC1: plan-sync links a replacement PR that references its issue in the body when the PR opens.
+- AC2: When that PR merges, plan-sync closes the issue.
+
+## Verification
+
+- V1: Regression test: a released issue and a replacement PR naming it end linked on open, closed on merge.
