@@ -18,7 +18,6 @@ from tbhbdev.content.issues import IssueRef, WorkNote
 lazy from tbhbdev.pull_request import close
 
 _REFERENCE = re.compile(r"(?P<owner>[\w.-]+)/(?P<repo>[\w.-]+)#(?P<number>[1-9][0-9]*)")
-_WORKFLOW = re.compile(r"[A-Za-z0-9._:-]{1,128}")
 
 EXIT_OK = 0
 EXIT_REFUSED = 1
@@ -26,7 +25,7 @@ EXIT_UNAVAILABLE = 2
 EXIT_USAGE = 64
 
 READ_VERBS = frozenset({"list", "show"})
-WRITE_VERBS = frozenset({"update", "comment", "reopen", "move", "close"})
+WRITE_VERBS = frozenset({"update", "comment", "reopen"})
 NEW_VERBS = READ_VERBS | WRITE_VERBS
 
 
@@ -61,26 +60,6 @@ def _non_blank(raw: str) -> str:
         msg = "blank"
         raise argparse.ArgumentTypeError(msg)
     return raw
-
-
-def _workflow(raw: str) -> str:
-    if not _WORKFLOW.fullmatch(raw):
-        msg = "must be 1 to 128 characters of A-Za-z0-9._:-"
-        raise argparse.ArgumentTypeError(msg)
-    return raw
-
-
-def _parse_live_ref(raw: str) -> IssueRef | None:
-    if match := _REFERENCE.fullmatch(raw):
-        return IssueRef(match["owner"], match["repo"], int(match["number"]))
-    return None
-
-
-def _authorize_actor(workflow: str | None) -> str:
-    try:
-        return close.closer(os.environ, workflow)
-    except SystemExit as exc:
-        raise content.Refused(str(exc)) from None
 
 
 def _add_read_flags(parser: argparse.ArgumentParser) -> None:
@@ -119,30 +98,7 @@ def _build_new_parser(prog: str) -> _Parser:
     comment.add_argument("--original-author", type=_non_blank)
     comment.add_argument("--original-time", type=_non_blank)
     reopen = sub.add_parser("reopen", help="Reopen a closed issue.")
-    reopen.add_argument(
-        "--status", choices=content.OPEN_WORK_STATUSES, default="Backlog"
-    )
-    reopen.add_argument("--reason", type=_non_blank, default=None)
-    reopen.add_argument("--worker-workflow", type=_workflow, default=None)
-
-    move = sub.add_parser("move", help="Move an open issue's Work status.")
-    move.add_argument("--status", choices=content.OPEN_WORK_STATUSES, default=None)
-    move.add_argument("--reason", type=_non_blank, default=None)
-    move.add_argument("--repo", type=_non_blank, default=None)
-    move.add_argument("--worker-workflow", type=_workflow, default=None)
-
-    closing = sub.add_parser("close", help="Close an issue with evidence.")
-    closing.add_argument(
-        "--reason", required=True, choices=sorted(content.CLOSE_STATE_REASONS)
-    )
-    closing.add_argument("--comment", type=_non_blank, default=None)
-    closing.add_argument(
-        "--pr", "--merged-pr", dest="merged_pr", type=_non_blank, default=None
-    )
-    closing.add_argument("--duplicate-of", type=_non_blank, default=None)
-    closing.add_argument("--worker-workflow", type=_workflow, default=None)
-
-    for writer in (update, comment, reopen, move, closing):
+    for writer in (update, comment, reopen):
         writer.add_argument("id", type=_non_blank)
         _add_write_flags(writer)
 
@@ -243,67 +199,6 @@ def _run_write(args: argparse.Namespace, store_path: Path) -> str:
     return json.dumps({"dry_run": args.dry_run, "issue": updated})
 
 
-def _run_transition(args: argparse.Namespace, store_path: Path) -> str:
-    ref = _parse_live_ref(args.id)
-    if args.verb == "reopen":
-        if ref is None:
-            return _run_write(args, store_path)
-        actor = _authorize_actor(args.worker_workflow)
-        args.request_id = args.request_id or uuid4().hex
-        return json.dumps(
-            content.reopen_issue(
-                ref,
-                status=args.status,
-                reason=args.reason,
-                actor=actor,
-                request=(args.request_id, args.if_version),
-                dry_run=args.dry_run,
-            )
-        )
-    if ref is None:
-        msg = f"{args.verb} requires a live issue reference (owner/repo#N)"
-        raise _UsageError(msg)
-    if args.verb == "move":
-        if args.repo is not None and args.status is not None:
-            msg = "cannot move status and repository in the same command"
-            raise content.Refused(msg)
-        if args.repo is not None:
-            msg = "repository move is not supported"
-            raise content.Refused(msg)
-        if args.status is None:
-            msg = "move needs --status"
-            raise _UsageError(msg)
-        if args.reason is None:
-            msg = "move with --status requires --reason"
-            raise _UsageError(msg)
-        actor = _authorize_actor(args.worker_workflow)
-        args.request_id = args.request_id or uuid4().hex
-        return json.dumps(
-            content.move_issue(
-                ref,
-                args.status,
-                args.reason,
-                actor=actor,
-                request=(args.request_id, args.if_version),
-                dry_run=args.dry_run,
-            )
-        )
-    actor = _authorize_actor(args.worker_workflow)
-    args.request_id = args.request_id or uuid4().hex
-    return json.dumps(
-        content.transition_close_issue(
-            ref,
-            args.reason,
-            comment=args.comment,
-            merged_pr=args.merged_pr,
-            duplicate_of=args.duplicate_of,
-            actor=actor,
-            request=(args.request_id, args.if_version),
-            dry_run=args.dry_run,
-        )
-    )
-
-
 def _run_new(argv: list[str], prog: str) -> int:
     args = argparse.Namespace()
     try:
@@ -312,14 +207,9 @@ def _run_new(argv: list[str], prog: str) -> int:
         if args.verb == "update" and args.title is None and args.state is None:
             parser.error("update needs --title or --state")
         store_path = Path(os.environ.get("TBHBDEV_ISSUE_STORE", ".tbhbdev/issues.json"))
-        if args.verb in READ_VERBS:
-            output = _run_read(args, store_path)
-        elif args.verb == "comment":
-            output = _run_comment(args, store_path)
-        elif args.verb in {"reopen", "move", "close"}:
-            output = _run_transition(args, store_path)
-        else:
-            output = _run_write(args, store_path)
+        write = _run_comment if args.verb == "comment" else _run_write
+        run = _run_read if args.verb in READ_VERBS else write
+        output = run(args, store_path)
     except (_UsageError, content.Refused) as exc:
         print(f"{prog}: {exc}", file=sys.stderr)
         return EXIT_USAGE if isinstance(exc, _UsageError) else EXIT_REFUSED
@@ -467,8 +357,6 @@ def main(argv: list[str], prog: str) -> int:
     verb = argv[:1]
     if verb in (["import"], ["ids"], ["lint"], ["check"], ["relations-audit"]):
         return _run_staged(argv, prog)
-    if verb == ["close"] and not any(_REFERENCE.fullmatch(arg) for arg in argv[1:]):
-        return close.main(["issue", *argv], prog=prog)
     if verb and verb[0] in NEW_VERBS:
         return _run_new(argv, prog)
     return close.main(["issue", *argv], prog=prog)

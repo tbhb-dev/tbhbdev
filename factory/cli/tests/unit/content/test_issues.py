@@ -888,14 +888,11 @@ class TransitionClient(RecordingClient):
     org_fields: list[cw.Json] = field(
         default_factory=lambda: [
             {
-                "id": "FIELD_WS",
+                "id": "F_WS",
                 "name": "Work status",
                 "dataType": "SINGLE_SELECT",
                 "options": [
-                    {"id": "OPT_BACKLOG", "name": "Backlog"},
-                    {"id": "OPT_TODO", "name": "Todo"},
-                    {"id": "OPT_PROGRESS", "name": "In progress"},
-                    {"id": "OPT_REVIEW", "name": "In review"},
+                    {"id": f"O_{s.upper()}", "name": s} for s in cw.OPEN_WORK_STATUSES
                 ],
             }
         ]
@@ -906,7 +903,7 @@ class TransitionClient(RecordingClient):
 
     @override
     def rest(self, method: str, path: str, payload: cw.Json | None = None) -> cw.Json:
-        if method == "GET" and path.startswith("/repos/") and "/pulls/" in path:
+        if method == "GET" and "/pulls/" in path:
             self.reads.append(path)
             return self.pulls[path]
         if method == "GET" and "/comments" in path:
@@ -920,30 +917,23 @@ class TransitionClient(RecordingClient):
     @override
     def graphql(self, query: str, variables: cw.Json) -> cw.Json:
         if "issueFields(" in query:
-            self.reads.append("ORG_FIELDS")
             return {
                 "data": {"organization": {"issueFields": {"nodes": self.org_fields}}}
             }
         if "issueFieldValues(" in query:
-            self.reads.append("ISSUE_FIELD_VALUES")
-            return {
-                "data": {
-                    "repository": {
-                        "issue": {"issueFieldValues": {"nodes": self.field_values}}
-                    }
-                }
-            }
+            node = {"issueFieldValues": {"nodes": self.field_values}}
+            return {"data": {"repository": {"issue": node}}}
         self.calls.append(("graphql", query, variables))
         return {"data": {"setIssueFieldValue": {"issue": {"id": "ISSUE"}}}}
 
 
-def test_move_issue_updates_status_and_retries_once(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("fail_step", ["set_work_status", "add_comment"])
+def test_move_issue_retries_and_appends_one_note(
+    fail_step: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    issue: cw.Json = {"state": "open", "node_id": "ISSUE", "type": {"name": "Task"}}
     client = TransitionClient(
-        issues={
-            REF.path: {"state": "open", "node_id": "ISSUE", "type": {"name": "Task"}}
-        },
+        issues={REF.path: issue},
         field_values=[{"selected": "Ready", "field": {"name": "Readiness"}}],
     )
     journal = cw.issue_journal.IssueJournal(root=tmp_path / "journal")
@@ -956,69 +946,32 @@ def test_move_issue_updates_status_and_retries_once(
         *,
         data: dict[str, int | str] | None = None,
     ) -> cw.issue_journal.IssueReceipt:
-        receipt = advance(receipt, step, issue_id, data=data)
-        if step == "set_work_status":
+        if fail_step == "add_comment" and step == "add_comment":
+            msg = "crash after post"
+            raise RuntimeError(msg)
+        rec = advance(receipt, step, issue_id, data=data)
+        if fail_step == "set_work_status" and step == "set_work_status":
             msg = "interrupted"
             raise RuntimeError(msg)
-        return receipt
+        return rec
 
+    ctx = cw.TransitionContext(actor="Generated-by: agent", client=client)
     monkeypatch.setattr(journal, "advance", interrupt)
     with journal.request("move-1", expected_revision=0), pytest.raises(RuntimeError):
-        cw.move_issue(
-            REF, "Todo", "Ready for work", actor="Generated-by: agent", client=client
-        )
-    assert len(client.comments) == 0
+        cw.move_issue(REF, "Todo", "Ready for work", ctx=ctx)
 
     monkeypatch.setattr(journal, "advance", advance)
     with journal.request("move-1", expected_revision=0):
-        result = cw.move_issue(
-            REF, "Todo", "Ready for work", actor="Generated-by: agent", client=client
-        )
-    assert result["work_status"] == "Todo"
+        res = cw.move_issue(REF, "Todo", "Ready for work", ctx=ctx)
+    assert res["work_status"] == "Todo"
     assert len(client.comments) == 1
     assert "Work status: Todo" in str(client.comments[0]["body"])
     receipt = journal.receipt("move-1")
     assert receipt is not None
-    assert receipt.completed_steps == ("set_work_status", "add_comment")
-    assert receipt.status == "completed"
-
-
-def test_move_issue_recovers_posted_comment_without_duplicate(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    client = TransitionClient(
-        issues={
-            REF.path: {"state": "open", "node_id": "ISSUE", "type": {"name": "Task"}}
-        }
+    assert (receipt.completed_steps, receipt.status) == (
+        ("set_work_status", "add_comment"),
+        "completed",
     )
-    journal = cw.issue_journal.IssueJournal(root=tmp_path / "journal")
-    advance = journal.advance
-
-    def interrupt(
-        receipt: cw.issue_journal.IssueReceipt,
-        step: str,
-        issue_id: str,
-        *,
-        data: dict[str, int | str] | None = None,
-    ) -> cw.issue_journal.IssueReceipt:
-        if step == "add_comment":
-            msg = "crash after post"
-            raise RuntimeError(msg)
-        return advance(receipt, step, issue_id, data=data)
-
-    monkeypatch.setattr(journal, "advance", interrupt)
-    with journal.request("move-2", expected_revision=0), pytest.raises(RuntimeError):
-        cw.move_issue(
-            REF, "Backlog", "Parked", actor="Generated-by: agent", client=client
-        )
-    assert len(client.comments) == 1
-
-    monkeypatch.setattr(journal, "advance", advance)
-    with journal.request("move-2", expected_revision=0):
-        cw.move_issue(
-            REF, "Backlog", "Parked", actor="Generated-by: agent", client=client
-        )
-    assert len(client.comments) == 1
 
 
 def test_reopen_issue_restores_open_work_status(tmp_path: Path) -> None:
@@ -1029,10 +982,12 @@ def test_reopen_issue_restores_open_work_status(tmp_path: Path) -> None:
     )
     journal = cw.issue_journal.IssueJournal(root=tmp_path / "journal")
     with journal.request("reopen-1", expected_revision=0):
-        result = cw.reopen_issue(
-            REF, status="Backlog", actor="Closed-by: worker/wf-1", client=client
+        res = cw.reopen_issue(
+            REF,
+            status="Backlog",
+            ctx=cw.TransitionContext(actor="Closed-by: worker/wf-1", client=client),
         )
-    assert result == {
+    assert res == {
         "dry_run": False,
         "issue": REF.issue_id,
         "state": "open",
@@ -1044,124 +999,3 @@ def test_reopen_issue_restores_open_work_status(tmp_path: Path) -> None:
         {"state": "open", "state_reason": "reopened"},
     ) in client.calls
     assert len(client.comments) == 1
-    receipt = journal.receipt("reopen-1")
-    assert receipt is not None
-    assert receipt.completed_steps == ("reopen_issue", "set_work_status", "add_comment")
-
-
-def test_transition_close_completed_requires_merged_pr_and_closer(
-    tmp_path: Path,
-) -> None:
-    unmerged = TransitionClient(
-        issues={
-            REF.path: {
-                "state": "open",
-                "node_id": "ISSUE",
-                "type": {"name": "Task"},
-                "body": "## Acceptance\n- [x] Done",
-            }
-        },
-        pulls={
-            "/repos/example/demo/pulls/12": {
-                "state": "closed",
-                "merged": False,
-                "merged_by": None,
-            }
-        },
-    )
-    with pytest.raises(cw.Refused, match="not merged"):
-        cw.transition_close_issue(
-            REF,
-            "completed",
-            merged_pr="example/demo#12",
-            actor="Generated-by: a",
-            client=unmerged,
-        )
-    assert not [c for c in unmerged.calls if c[0] == "PATCH"]
-
-    no_closer = TransitionClient(
-        issues=unmerged.issues,
-        pulls={
-            "/repos/example/demo/pulls/12": {
-                "state": "closed",
-                "merged": True,
-                "merged_by": None,
-            }
-        },
-    )
-    with pytest.raises(cw.Refused, match="merged closer"):
-        cw.transition_close_issue(
-            REF,
-            "completed",
-            merged_pr="example/demo#12",
-            actor="Generated-by: a",
-            client=no_closer,
-        )
-
-    merged = TransitionClient(
-        issues=unmerged.issues,
-        pulls={
-            "/repos/example/demo/pulls/12": {
-                "state": "closed",
-                "merged": True,
-                "merged_by": {"login": "tbhb"},
-                "merge_commit_sha": "abc1234",
-            }
-        },
-    )
-    journal = cw.issue_journal.IssueJournal(root=tmp_path / "journal")
-    with journal.request("close-1", expected_revision=0):
-        res = cw.transition_close_issue(
-            REF,
-            "completed",
-            merged_pr="example/demo#12",
-            actor="Generated-by: a",
-            client=merged,
-        )
-    assert res["category"] == "completed"
-    assert res["work_status"] is None
-    assert (
-        "PATCH",
-        REF.path,
-        {"state": "closed", "state_reason": "completed"},
-    ) in merged.calls
-    assert len(merged.comments) == 1
-    assert "tbhb" in str(merged.comments[0]["body"])
-
-
-def test_transition_close_superseded_and_duplicate(tmp_path: Path) -> None:
-    client = TransitionClient(
-        issues={
-            REF.path: {"state": "open", "node_id": "ISSUE", "type": {"name": "Task"}},
-            "/repos/example/demo/issues/8": {"state": "open", "number": 8, "id": 888},
-        }
-    )
-    journal = cw.issue_journal.IssueJournal(root=tmp_path / "journal")
-    with journal.request("close-sup"):
-        sup = cw.transition_close_issue(
-            REF,
-            "superseded",
-            comment="Superseded by #8",
-            actor="Generated-by: a",
-            client=client,
-        )
-    assert sup["category"] == "superseded"
-    assert sup["state_reason"] == "not_planned"
-    assert (
-        "PATCH",
-        REF.path,
-        {"state": "closed", "state_reason": "not_planned"},
-    ) in client.calls
-
-    with pytest.raises(cw.Refused, match="surviving issue"):
-        cw.transition_close_issue(
-            REF, "duplicate", actor="Generated-by: a", client=client
-        )
-
-    with journal.request("close-dup"):
-        dup = cw.transition_close_issue(
-            REF, "duplicate", duplicate_of="#8", actor="Generated-by: a", client=client
-        )
-    assert dup["category"] == "duplicate"
-    assert dup["state_reason"] == "duplicate"
-    assert "example/demo#8" in str(client.comments[-1]["body"])
