@@ -101,7 +101,8 @@ def test_typed_create_parity_dry_run_and_refusals(
     assert uuid.UUID(sd["id"]).version in (4, 7)
     assert [c[:2] for c in sc.calls] == [c[:2] for c in lc.calls]
 
-    monkeypatch.setattr("tbhbdev.content.issues.GhClient", _Client)
+    mc = _Client()
+    monkeypatch.setattr("tbhbdev.content.issues.GhClient", lambda: mc)
     with issue_journal.IssueJournal().request("r-no-field"):
         rc = ["issue", *base[:5], "--repo", "tbhb-dev/tbhbdev", "--type", "Research"]
         assert cli.main([*rc, "--dry-run"]) == 0
