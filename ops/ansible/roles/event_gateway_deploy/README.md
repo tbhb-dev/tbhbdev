@@ -26,7 +26,7 @@ Pull the tunnel image pinned in `factory/event-gateway/deploy/compose.yaml` and 
 Under the checkout's `factory/event-gateway/deploy/secrets/`, provision `github_webhook_secret`, `grafana_webhook_secret`, `event_gateway_session_tokens`, and `tunnel_token`.
 Each must be a regular file owned by user ID 65532 with mode 0400.
 The role checks for these four regular files under the configured checkout, `event_gateway_deploy_checkout`, in check mode too, and reports missing ones so the administrator can provision them before the next run.
-Git ignores the secrets directory, so an in-place update of the checkout leaves the files as they are.
+Git ignores the secrets directory, so an in-place checkout update doesn't remove the files.
 
 ## Deploy a release tag
 
@@ -43,8 +43,8 @@ For `v0.1.14` the result is `e65650c52aede5378524c5c1bd1a9a5abf446c95`. Pass the
 Before the first run, record the commit the host runs now so you can roll back. On the target host, run `sudo -u ops git -C /home/ops/event-gateway-deploy/repo rev-parse HEAD`, or use your `event_gateway_deploy_checkout` path.
 
 Run the playbook with `--check` first, then without it. Leave the existing checkout in place for both runs.
-Both runs check the four secret files under that checkout, and only that checkout holds the secrets. Moving the checkout aside fails the check, and the apply would clone a checkout without the secrets.
-Check mode keeps the checkout at its current commit. It stops after the secret check and leaves the containers alone. The apply updates the checkout in place to the commit you passed.
+Both runs check the four secret files under that checkout, and the secrets exist in no other place. Moving the checkout aside fails the check, and the apply would clone a checkout without the secrets.
+Check mode doesn't move the checkout off its current commit. It stops after the secret check and leaves the containers alone. The apply updates the checkout in place to the commit you passed.
 After the apply, the role waits until both containers report healthy. Confirm the session listener answers on port 8081 at the `event_gateway_deploy_session_bind` address.
 
 ## Rollback
