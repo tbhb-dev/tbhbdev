@@ -30,7 +30,7 @@ class TransitionClient:
     def rest(self, method: str, path: str, payload: cw.Json | None = None) -> cw.Json:
         if (method, path) == ("GET", "/repos/example/demo"):
             return {"visibility": "private", "full_name": "example/demo"}
-        if method == "GET" and path.endswith("/comments"):
+        if method == "GET" and "/comments" in path:
             return cast("cw.Json", cast("object", list(self.comments)))
         self.calls.append((method, path, payload))
         if method == "POST" and path.endswith("/comments") and payload is not None:
