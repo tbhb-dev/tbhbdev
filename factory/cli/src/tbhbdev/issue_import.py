@@ -1,7 +1,18 @@
-"""Read and check staged issue blocks."""
+"""Read, check, and freeze staged issue blocks and source manifests."""
 
+import hashlib
+import json
+import os
 import re
-from dataclasses import dataclass
+import time
+import uuid
+from collections import Counter
+from dataclasses import asdict, dataclass
+from typing import TYPE_CHECKING, NoReturn, cast
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+    from pathlib import Path
 
 CRITERIA = {
     "Initiative": (1, 6),
@@ -249,3 +260,201 @@ def title_warning(block: Block) -> bool:
         is not None
         or re.search(TITLE_SHAPES.get(block.type, ""), title) is None
     )
+
+
+PRIVATE_COMPANION_REPO = "private-companion"
+COLLECTIONS = ("issues", "plans", "archive", "decisions")
+DISPOSITIONS = ("active", "dropped", "adopted", "split")
+
+
+@dataclass(frozen=True)
+class SourceRecord:
+    name: str
+    collection: str
+    content: bytes
+    id: str = ""
+    aliases: tuple[str, ...] = ()
+    plan_positions: tuple[tuple[str, int], ...] = ()
+    repo: str = ""
+    request_key: str = ""
+    disposition: str = "active"
+    date: str = ""
+    required_endpoint: bool = False
+    birth_time_ms: int | None = None
+
+
+@dataclass(frozen=True)
+class FrozenEntry:
+    id: str
+    name: str
+    collection: str
+    sha256: str
+    aliases: tuple[str, ...]
+    plan_positions: tuple[tuple[str, int], ...]
+    repo: str
+    request_key: str
+    disposition: str
+    required_endpoint: bool
+
+
+@dataclass(frozen=True)
+class FrozenManifest:
+    entries: tuple[FrozenEntry, ...]
+    archive_ids: tuple[str, ...]
+    id_map: dict[str, str]
+    counts: dict[str, int]
+    digest: str
+
+
+def _fail(msg: str) -> NoReturn:
+    raise ValueError(msg)
+
+
+def _validate_uuid(value: str) -> str:
+    parsed = uuid.UUID(value)
+    if parsed.version not in (4, 7):
+        _fail(f"expected UUID v4 or v7, got v{parsed.version}: {value}")
+    return str(parsed)
+
+
+def _birth_uuid7(birth_time_ms: int | None) -> str:
+    ts = birth_time_ms if birth_time_ms is not None else time.time_ns() // 1_000_000
+    r = int.from_bytes(os.urandom(10), "big")
+    v = ((ts & 0xFFFFFFFFFFFF) << 80) | (0x7 << 76) | (((r >> 62) & 0xFFF) << 64)
+    return str(uuid.UUID(int=v | (0x2 << 62) | (r & ((1 << 62) - 1))))
+
+
+def _safe_child(root: Path, rel: str) -> Path:
+    target = (root / rel).resolve()
+    if not target.is_relative_to(root.resolve()):
+        _fail(f"path escapes root: {rel}")
+    return target
+
+
+def _write_safe(root: Path, rel: str, data: bytes) -> None:
+    out = _safe_child(root, rel)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_bytes(data)
+
+
+def _write_json(path: Path, data: object) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+
+def _load_id_map(path: Path) -> dict[str, str]:
+    if not path.exists():
+        return {}
+    raw: object = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(raw, dict):
+        _fail("id map must be a JSON object")
+    items = cast("dict[object, object]", raw).items()
+    return {str(k): _validate_uuid(str(v)) for k, v in items}
+
+
+def _digest(payload: dict[str, object]) -> str:
+    encoded = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def _entry_repo(rec: SourceRecord) -> str:
+    if (rec.collection == "decisions" and rec.date) or rec.disposition == "split":
+        if rec.repo and rec.repo != PRIVATE_COMPANION_REPO:
+            _fail(f"destination must be {PRIVATE_COMPANION_REPO} for {rec.name}")
+        return PRIVATE_COMPANION_REPO
+    return rec.repo
+
+
+def _freeze_entry(
+    rec: SourceRecord,
+    id_map: dict[str, str],
+    seen: tuple[set[str], set[str], set[str]],
+) -> FrozenEntry:
+    seen_keys, seen_ids, seen_names = seen
+    if rec.collection not in COLLECTIONS or rec.disposition not in DISPOSITIONS:
+        _fail(f"invalid collection or disposition for {rec.name}")
+    if not rec.request_key or rec.request_key in seen_keys:
+        _fail(f"duplicate request key: {rec.request_key}")
+    seen_keys.add(rec.request_key)
+    rid = (
+        _validate_uuid(rec.id)
+        if rec.id
+        else next((id_map[c] for c in (rec.name, *rec.aliases) if c in id_map), "")
+        or _birth_uuid7(rec.birth_time_ms)
+    )
+    if rid in seen_ids:
+        _fail(f"identity collision for {rid}")
+    seen_ids.add(rid)
+    names = (rec.name, *rec.aliases)
+    for name in names:
+        if name in seen_names:
+            _fail(f"alias collision for {name}")
+    seen_names.update(names)
+    id_map.update(dict.fromkeys(names, rid))
+    return FrozenEntry(
+        rid,
+        rec.name,
+        rec.collection,
+        hashlib.sha256(rec.content).hexdigest(),
+        rec.aliases,
+        rec.plan_positions,
+        _entry_repo(rec),
+        rec.request_key,
+        rec.disposition,
+        rec.required_endpoint,
+    )
+
+
+def freeze_inventory(
+    records: Sequence[SourceRecord], *, backup_dir: Path, id_map_path: Path
+) -> FrozenManifest:
+    """Freeze source records, persist birth-time v7 IDs, and write backup."""
+    id_map = _load_id_map(id_map_path)
+    seen: tuple[set[str], set[str], set[str]] = (set(), set(), set())
+    entries = tuple(_freeze_entry(r, id_map, seen) for r in records)
+    arch = sorted(
+        (e for e in entries if e.collection == "archive"),
+        key=lambda x: not x.required_endpoint,
+    )
+    archive_ids = tuple(e.id for e in arch)
+    col, disp = (
+        Counter(e.collection for e in entries),
+        Counter(e.disposition for e in entries),
+    )
+    counts = {
+        "open_issues": col["issues"],
+        "open_plans": col["plans"],
+        "archive": len(arch),
+        "required_closed_endpoints": sum(e.required_endpoint for e in arch),
+        "decisions": col["decisions"],
+        "dropped": disp["dropped"],
+        "adopted": disp["adopted"],
+        "split": disp["split"],
+    }
+    sorted_map = dict(sorted(id_map.items()))
+    payload: dict[str, object] = {
+        "entries": [asdict(e) for e in entries],
+        "archive_ids": list(archive_ids),
+        "id_map": sorted_map,
+        "counts": counts,
+    }
+    digest = _digest(payload)
+    _write_json(id_map_path, sorted_map)
+    for rec in records:
+        _write_safe(backup_dir, rec.name, rec.content)
+    _write_json(backup_dir / "manifest.json", payload | {"digest": digest})
+    return FrozenManifest(entries, archive_ids, sorted_map, counts, digest)
+
+
+def restore_backup(backup_dir: Path, dest_dir: Path) -> str:
+    """Restore a frozen source backup in isolation and verify its digest."""
+    raw = json.loads((backup_dir / "manifest.json").read_text(encoding="utf-8"))
+    expected = _digest({k: v for k, v in raw.items() if k != "digest"})
+    if raw["digest"] != expected:
+        _fail("manifest digest mismatch")
+    for entry in raw["entries"]:
+        data = _safe_child(backup_dir, entry["name"]).read_bytes()
+        if hashlib.sha256(data).hexdigest() != entry["sha256"]:
+            _fail(f"hash mismatch for {entry['name']}")
+        _write_safe(dest_dir, entry["name"], data)
+    return expected
