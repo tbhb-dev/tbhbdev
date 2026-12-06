@@ -463,3 +463,7 @@ def add_to_project(  # noqa: PLR0913 -- Public plugin interface.
     ) as state:
         issue_journal.write_project(ref, project, fields, (api, caller, _audit), state)
     return None
+
+
+check_text = _check_text
+resolve_client = _client
