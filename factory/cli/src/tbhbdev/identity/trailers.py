@@ -12,6 +12,8 @@ if TYPE_CHECKING:
 
 KEY_GEN = "Generated-by"
 KEY_ASSIST = "Assisted-by"
+# The part a session played in the PR; attribute values hold no spaces.
+PARTS = ("build", "stack-parent", "review-fix", "refinement")
 START_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 START_RE = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", re.ASCII)
 START_ATTR = re.compile(r"(?<![^\s;])started_at=([^\s;]+)")
@@ -101,6 +103,7 @@ ATTR_ORDER = [
     "harness",
     "launch",
     "model",
+    "part",
     "recovered",
     "session",
     "started_at",

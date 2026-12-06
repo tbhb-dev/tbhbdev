@@ -242,3 +242,15 @@ def test_a_marker_first_line_is_refused_despite_padding(pad: str) -> None:
     body = f"{pad}{UNFINISHED_MARK}{pad.strip(chr(10))}\n\n{SECTIONS}"
     with pytest.raises(SystemExit, match="still the rescue placeholder"):
         require_final_body(body)
+
+
+PART_GEN = GEN.replace(";session=", ";part=build;session=")
+PART_ASSIST = ASSIST + ";part=review-fix"
+
+
+@pytest.mark.usefixtures("tools")
+def test_part_attributes_survive_composition_and_the_trailer_round_trip() -> None:
+    message = message_of(f"## Why\n\nw\n\n{PART_GEN}\n{PART_ASSIST}\n")
+    assert message.endswith(f"\n\n{PART_GEN}\n{PART_ASSIST}\n")
+    assert read_back(message) == f"{PART_GEN}\n{PART_ASSIST}\n"
+    assert check_message(message) == []
