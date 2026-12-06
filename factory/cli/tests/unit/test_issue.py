@@ -1,8 +1,9 @@
+import importlib
 import io
 import json
 import uuid
 from types import SimpleNamespace
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import pytest
 
@@ -818,3 +819,333 @@ def test_existing_issue_usage_keeps_prior_exit_code(
         cli.main(argv)
     assert exc.value.code == 2
     assert capsys.readouterr().out == ""
+
+
+def _setup_pilot_env(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, pilot: list[str] | None = None
+) -> Path:
+    xdg = tmp_path / "config"
+    if pilot is not None:
+        cfg_dir = xdg / "tbhbdev"
+        cfg_dir.mkdir(parents=True)
+        entries = ", ".join(f'"{repo}"' for repo in pilot)
+        (cfg_dir / "config.toml").write_text(
+            f"[issues]\npilot = [{entries}]\n", encoding="utf-8"
+        )
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(xdg))
+    monkeypatch.setenv("TBHBDEV_ISSUE_JOURNAL", str(tmp_path / "journal"))
+    monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
+
+    def _trailer(_env: object) -> str:
+        return "Generated-by: test"
+
+    def _no_scan(*_args: object, **_kwargs: object) -> None:
+        return None
+
+    monkeypatch.setattr("tbhbdev.pull_request.close.trailer", _trailer)
+    monkeypatch.setattr("tbhbdev.content.issues._scan", _no_scan)
+    fake_lint(monkeypatch)
+    return tmp_path / "journal"
+
+
+class _RecordingCreateClient:
+    def __init__(
+        self,
+        *,
+        mismatch_field: str | None = None,
+        mismatch_title: str | None = None,
+    ) -> None:
+        self.calls: list[tuple[str, str, object]] = []
+        self.created: dict[str, dict[str, object]] = {}
+        self.mismatch_field = mismatch_field
+        self.mismatch_title = mismatch_title
+        self.next_number = 10
+
+    def rest(self, method: str, path: str, payload: object = None) -> dict[str, object]:
+        self.calls.append((method, path, payload))
+        if method == "GET" and path.count("/") == 3 and path.startswith("/repos/"):
+            repo = path.removeprefix("/repos/")
+            return {"full_name": repo, "visibility": "public"}
+        if method == "POST" and path.endswith("/issues"):
+            assert isinstance(payload, dict)
+            num = self.next_number
+            self.next_number += 1
+            repo = path.removeprefix("/repos/").removesuffix("/issues")
+            issue_path = f"/repos/{repo}/issues/{num}"
+            typed_payload = cast("dict[str, object]", payload)
+            raw_labels = typed_payload.get("labels", [])
+            raw_assignees = typed_payload.get("assignees", [])
+            labels_list = (
+                cast("list[object]", raw_labels) if isinstance(raw_labels, list) else []
+            )
+            assignees_list = (
+                cast("list[object]", raw_assignees)
+                if isinstance(raw_assignees, list)
+                else []
+            )
+            self.created[issue_path] = {
+                "number": num,
+                "id": 900 + num,
+                "node_id": f"ISSUE_{num}",
+                "url": f"https://github.com/{repo}/issues/{num}",
+                "title": self.mismatch_title or typed_payload["title"],
+                "body": typed_payload["body"],
+                "type": {"name": typed_payload["type"]},
+                "labels": [{"name": str(name)} for name in labels_list],
+                "assignees": [{"login": str(login)} for login in assignees_list],
+            }
+            return {"number": num, "id": 900 + num, "node_id": f"ISSUE_{num}"}
+        if method == "GET" and path in self.created:
+            return self.created[path]
+        if method == "GET" and path.endswith("/issues/8"):
+            return {"id": 88, "type": {"name": "Feature"}}
+        if method == "POST" and path.endswith("/sub_issues"):
+            return {}
+        return {}
+
+    def graphql(self, query: str, variables: dict[str, object]) -> dict[str, object]:
+        self.calls.append(("graphql", query, variables))
+        if "ProjectV2" in query and "public" in query:
+            return {"data": {"node": {"id": variables["project"], "public": True}}}
+        if "addProjectV2ItemById" in query:
+            return {"data": {"addProjectV2ItemById": {"item": {"id": "ITEM_1"}}}}
+        if "updateProjectV2ItemFieldValue" in query:
+            return {
+                "data": {
+                    "updateProjectV2ItemFieldValue": {"projectV2Item": {"id": "ITEM_1"}}
+                }
+            }
+        if "fieldValues" in query:
+            val = "Wrong" if self.mismatch_field == "work-type" else "Planned"
+            return {
+                "data": {
+                    "node": {
+                        "id": variables["item"],
+                        "fieldValues": {
+                            "nodes": [
+                                {
+                                    "text": val,
+                                    "field": {"id": "work-type", "name": "work-type"},
+                                }
+                            ]
+                        },
+                    }
+                }
+            }
+        return {}
+
+
+def _write_task_template(tmp_path: Path) -> Path:
+    template = tmp_path / "task.md"
+    template.write_text(
+        """---
+type: Task
+area: area:reports
+fields:
+  work-type: Planned
+assignees: [octocat]
+---
+
+# Add a report preview retry button
+
+## Description
+
+Add a retry button to the report preview. Readers can recover from a temporary
+loading error without leaving the report.
+
+## Verification
+
+- V1: The preview loads when readers retry after a temporary error.
+""",
+        encoding="utf-8",
+    )
+    return template
+
+
+def test_stable_and_legacy_create_match_against_recording_client(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    close_mod = importlib.import_module("tbhbdev.pull_request.close")
+    _setup_pilot_env(monkeypatch, tmp_path, ["tbhb-dev/tbhbdev"])
+    template = _write_task_template(tmp_path)
+
+    stable_client = _RecordingCreateClient()
+    monkeypatch.setattr("tbhbdev.content.issues.GhClient", lambda: stable_client)
+    argv_stable = [
+        "create",
+        "--repo",
+        "tbhb-dev/tbhbdev",
+        "--template",
+        str(template),
+        "--label",
+        "tech-debt",
+        "--assignee",
+        "hubot",
+        "--project",
+        "PVT_1",
+        "--parent",
+        "8",
+        "--reason",
+        "Pilot rollout",
+        "--request-id",
+        "req-stable",
+        "--json",
+    ]
+    assert cli.main(["issue", *argv_stable]) == 0
+    stable_out, stable_err = capsys.readouterr()
+
+    legacy_client = _RecordingCreateClient()
+    monkeypatch.setattr("tbhbdev.content.issues.GhClient", lambda: legacy_client)
+    argv_legacy = [
+        "issue",
+        "create",
+        "--repo",
+        "tbhb-dev/tbhbdev",
+        "--template",
+        str(template),
+        "--label",
+        "tech-debt",
+        "--assignee",
+        "hubot",
+        "--project",
+        "PVT_1",
+        "--parent",
+        "8",
+        "--reason",
+        "Pilot rollout",
+        "--request-id",
+        "req-legacy",
+        "--json",
+    ]
+    assert close_mod.main(argv_legacy, prog="tbhbdev issue") == 0
+    legacy_out, legacy_err = capsys.readouterr()
+
+    assert stable_err == legacy_err == ""
+    stable_data = json.loads(stable_out)
+    legacy_data = json.loads(legacy_out)
+    assert (
+        stable_data["title"]
+        == legacy_data["title"]
+        == "Add a report preview retry button"
+    )
+    assert stable_data["type"] == legacy_data["type"] == "Task"
+    assert (
+        stable_data["labels"] == legacy_data["labels"] == ["area:reports", "tech-debt"]
+    )
+    assert stable_data["assignees"] == legacy_data["assignees"] == ["octocat", "hubot"]
+    assert uuid.UUID(stable_data["id"]).version in (4, 7)
+    assert uuid.UUID(legacy_data["id"]).version in (4, 7)
+    assert stable_data["receipt"]["status"] == "completed"
+    assert legacy_data["receipt"]["status"] == "completed"
+    assert [c[:2] for c in stable_client.calls] == [c[:2] for c in legacy_client.calls]
+
+    # Verify readback happened before sub-issue link
+    methods_paths = [(m, p) for m, p, _ in stable_client.calls]
+    get_idx = methods_paths.index(("GET", "/repos/tbhb-dev/tbhbdev/issues/10"))
+    link_idx = methods_paths.index(
+        ("POST", "/repos/tbhb-dev/tbhbdev/issues/8/sub_issues")
+    )
+    assert get_idx < link_idx
+
+
+def test_create_dry_run_previews_checked_operations(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _setup_pilot_env(monkeypatch, tmp_path, ["tbhb-dev/tbhbdev"])
+    template = _write_task_template(tmp_path)
+    client = _RecordingCreateClient()
+    monkeypatch.setattr("tbhbdev.content.issues.GhClient", lambda: client)
+
+    assert (
+        cli.main(
+            [
+                "issue",
+                "create",
+                "--repo",
+                "tbhb-dev/tbhbdev",
+                "--template",
+                str(template),
+                "--project",
+                "PVT_1",
+                "--parent",
+                "8",
+                "--dry-run",
+            ]
+        )
+        == 0
+    )
+    out, err = capsys.readouterr()
+    assert err == ""
+    preview = json.loads(out)
+    assert preview["dry_run"] is True
+    assert "create_issue" in preview["operations"]
+    assert "verify_issue" in preview["operations"]
+    assert "add_to_project" in preview["operations"]
+    assert "link_sub_issue" in preview["operations"]
+    assert not any(m == "POST" for m, _, _ in client.calls)
+
+
+def test_create_rejects_repo_outside_pilot_and_mismatched_field_read(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _setup_pilot_env(monkeypatch, tmp_path, ["tbhb-dev/tbhbdev"])
+    template = _write_task_template(tmp_path)
+    client = _RecordingCreateClient()
+    monkeypatch.setattr("tbhbdev.content.issues.GhClient", lambda: client)
+
+    assert (
+        cli.main(
+            [
+                "issue",
+                "create",
+                "--repo",
+                "tbhb-dev/outside-pilot",
+                "--template",
+                str(template),
+                "--request-id",
+                "req-outside",
+                "--json",
+            ]
+        )
+        == 1
+    )
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert "outside the configured pilot" in err
+    assert not any(m == "POST" for m, _, _ in client.calls)
+
+    # Mismatched field read returns unfinished receipt and never links parent
+    bad_client = _RecordingCreateClient(mismatch_field="work-type")
+    monkeypatch.setattr("tbhbdev.content.issues.GhClient", lambda: bad_client)
+    assert (
+        cli.main(
+            [
+                "issue",
+                "create",
+                "--repo",
+                "tbhb-dev/tbhbdev",
+                "--template",
+                str(template),
+                "--project",
+                "PVT_1",
+                "--parent",
+                "8",
+                "--request-id",
+                "req-mismatch",
+                "--json",
+            ]
+        )
+        == 1
+    )
+    out, err = capsys.readouterr()
+    assert "mismatch" in err.lower()
+    receipt = json.loads(out)
+    assert receipt["status"] != "completed"
+    assert "verify_issue" in receipt["pending_steps"]
+    assert not any(p.endswith("/sub_issues") for _, p, _ in bad_client.calls)
