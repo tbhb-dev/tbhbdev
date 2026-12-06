@@ -30,30 +30,44 @@ class _UsageError(Exception):
     """Invalid command-line usage."""
 
 
+def _next_fence(fence: str | None, line: str) -> str | None:
+    s = line.lstrip()
+    if not s.startswith(("```", "~~~")):
+        return fence
+    if fence and s.startswith(fence):
+        return None
+    return fence or s[:3]
+
+
+def _find_touches_and_context(lines: list[str]) -> tuple[int, int, int] | None:
+    fence: str | None = None
+    ctx_start: int | None = None
+    t_idx: int | None = None
+    c_end = len(lines)
+    for i, ln in enumerate(lines):
+        fence = _next_fence(fence, ln)
+        if fence is not None:
+            continue
+        if ln.startswith("## ") and ctx_start is not None:
+            c_end = i
+            break
+        if ln.startswith("## ") and ln[3:].strip().casefold() == "context":
+            ctx_start = i
+        elif ctx_start is None and t_idx is None and ln.startswith("Touches:"):
+            t_idx = i
+    if ctx_start is None or t_idx is None:
+        return None
+    return t_idx, ctx_start, c_end
+
+
 def _move_touches_body(body: str) -> str:
     """Move a Touches: line before ## Context to the last line of ## Context."""
     prose, record = split_issue_record(body)
-    lines, fence, ctx_start, t_idx = prose.splitlines(), None, None, None
-    c_end = len(lines)
-    for i, ln in enumerate(lines):
-        s = ln.lstrip()
-        if s.startswith(("```", "~~~")):
-            fence = None if fence and s.startswith(fence) else (fence or s[:3])
-        elif fence is None and ln.startswith("## "):
-            if ctx_start is not None:
-                c_end = i
-                break
-            if ln[3:].strip().casefold() == "context":
-                ctx_start = i
-        elif (
-            fence is None
-            and ctx_start is None
-            and t_idx is None
-            and ln.startswith("Touches:")
-        ):
-            t_idx = i
-    if ctx_start is None or t_idx is None:
+    lines = prose.splitlines()
+    found = _find_touches_and_context(lines)
+    if found is None:
         return body
+    t_idx, ctx_start, c_end = found
     t_line, rem = lines.pop(t_idx), 1
     if t_idx < len(lines) and not lines[t_idx] and (t_idx == 0 or not lines[t_idx - 1]):
         del lines[t_idx]
@@ -67,25 +81,25 @@ def _move_touches_body(body: str) -> str:
     return render_issue_body(out, record) if record is not None else out
 
 
+def _editor_login(node: object) -> str | None:
+    ed = node.get("editor") if isinstance(node, dict) else None
+    if not isinstance(ed, dict):
+        return "unknown"
+    login = str(ed.get("login") or "unknown")
+    if ed.get("__typename") == "Bot" or login.endswith("[bot]"):
+        return None
+    return login
+
+
 def _human_editors(api: GhClient, ref: IssueRef) -> list[str]:
     v: Json = {"owner": ref.owner, "repo": ref.repo, "number": ref.number}
     cur: object = api.graphql(_USER_CONTENT_EDITS, v).get("data")
-    for key in ("repository", "issue", "userContentEdits"):
+    for key in ("repository", "issue", "userContentEdits", "nodes"):
         cur = cur.get(key) if isinstance(cur, dict) else None
-    raw_nodes = cur.get("nodes") if isinstance(cur, dict) else None
-    if not isinstance(raw_nodes, list):
+    if not isinstance(cur, list):
         return []
-    out: list[str] = []
-    for node in cast("list[object]", raw_nodes):
-        ed = node.get("editor") if isinstance(node, dict) else None
-        login = str(ed.get("login") or "unknown") if isinstance(ed, dict) else "unknown"
-        if isinstance(ed, dict) and (
-            ed.get("__typename") == "Bot" or login.endswith("[bot]")
-        ):
-            continue
-        if login not in out:
-            out.append(login)
-    return out
+    logins = (_editor_login(node) for node in cast("list[object]", cur))
+    return list(dict.fromkeys(login for login in logins if login is not None))
 
 
 def _resolve_targets(api: GhClient, targets: list[str]) -> list[IssueRef]:
