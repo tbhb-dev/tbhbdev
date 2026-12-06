@@ -36,9 +36,11 @@ def _pilot_repos() -> list[str] | None:
         return None
     sec = tomllib.loads(cfg.read_text(encoding="utf-8")).get("issues")
     pilot = sec.get("pilot") if isinstance(sec, dict) else None
-    if not isinstance(pilot, list):
-        return None
-    return [str(e) for e in cast("list[object]", pilot)]
+    return (
+        [str(e) for e in cast("list[object]", pilot)]
+        if isinstance(pilot, list)
+        else None
+    )
 
 
 def is_pilot_repo(repo: str) -> bool:
@@ -72,6 +74,22 @@ def _extract_names(raw: object, key: str) -> set[str]:
     return {v for v in vals if isinstance(v, str)}
 
 
+def _lists_and_fields_ok(
+    d: dict[str, object], rec: object, exp: dict[str, object]
+) -> bool:
+    rf = d.get("fields") or (rec.get("fields") if isinstance(rec, dict) else None)
+    af = rf if isinstance(rf, dict) else {}
+    fields = cast("ProjectFields | None", exp.get("fields")) or {}
+    return all(
+        x in _extract_names(d.get(k), nk)
+        for k, nk in (("labels", "name"), ("assignees", "login"))
+        for x in cast("list[str]", exp.get(k, []))
+    ) and all(
+        not isinstance(w := fv.get("text"), str) or af.get(fk) == w
+        for fk, fv in fields.items()
+    )
+
+
 def _verify_created_issue(
     api: Client,
     ref: IssueRef,
@@ -83,31 +101,34 @@ def _verify_created_issue(
     cb = raw_b if isinstance(raw_b := d.get("body"), str) else ""
     _, rec = split_issue_record(_OPAQUE_MARKER_LINE.sub("", cb))
     rt = d.get("type")
-    rf = d.get("fields") or (rec.get("fields") if isinstance(rec, dict) else None)
-    af = rf if isinstance(rf, dict) else {}
-    fields = cast("ProjectFields | None", exp.get("fields")) or {}
     marker = f"<!-- tbhbdev-issue:{rcpt.opaque_marker} -->" if rcpt else ""
     actual_rt = rt.get("name") if isinstance(rt, dict) else rt
-    ok_meta = (
-        isinstance(got, dict)
-        and d.get("title") == exp["title"]
-        and actual_rt == exp["type"]
-    )
-    ok_rec = isinstance(rec, dict) and rec.get("id") == exp["uuid"]
-    ok_lists = all(
-        x in _extract_names(d.get(k), nk)
-        for k, nk in (("labels", "name"), ("assignees", "login"))
-        for x in cast("list[str]", exp.get(k, []))
-    )
-    ok_fields = all(
-        not isinstance(w := fv.get("text"), str) or af.get(fk) == w
-        for fk, fv in fields.items()
-    )
-    if (rcpt and marker not in cb) or not (
-        ok_meta and ok_rec and ok_lists and ok_fields
+    if (
+        (rcpt and marker not in cb)
+        or not isinstance(got, dict)
+        or d.get("title") != exp["title"]
+        or actual_rt != exp["type"]
+        or not isinstance(rec, dict)
+        or rec.get("id") != exp["uuid"]
+        or not _lists_and_fields_ok(d, rec, exp)
     ):
         _refuse(f"returned issue {ref.issue_id} verification mismatch")
     return d
+
+
+def _prepare_body(
+    journal: issue_journal.IssueJournal,
+    req_id: str,
+    body: str,
+    fields: ProjectFields | None,
+) -> tuple[str, str]:
+    uid = _reserve_uuid(journal, req_id)
+    rec: Json = {"id": uid}
+    if fields:
+        rec["fields"] = {
+            k: v for k, vd in fields.items() if isinstance(v := vd.get("text"), str)
+        }
+    return uid, render_issue_body(body, rec)
 
 
 def checked_create(
@@ -128,13 +149,9 @@ def checked_create(
             stack.enter_context(journal.request(req_id))
         else:
             journal, req_id = active.journal, active.request_id
-        uid = _reserve_uuid(journal, req_id)
-        rec: Json = {"id": uid}
-        if fields:
-            rec["fields"] = {
-                k: v for k, vd in fields.items() if isinstance(v := vd.get("text"), str)
-            }
-        payload["body"] = render_issue_body(cast("str", payload["body"]), rec)
+        uid, payload["body"] = _prepare_body(
+            journal, req_id, cast("str", payload["body"]), fields
+        )
         if dry_run:
             steps = issue_journal.project_steps(fields) if project else []
             ops = ["create_issue", *steps, "verify_issue"]
@@ -147,18 +164,17 @@ def checked_create(
             )
         except Refused:
             if receipt is not None:
-                p = [*receipt.pending_steps, "verify_issue"]
                 out["receipt"] = {
                     **asdict(receipt),
                     "status": "pending",
-                    "pending_steps": p,
+                    "pending_steps": [*receipt.pending_steps, "verify_issue"],
                 }
             raise
-        rec_dict = asdict(receipt) if receipt is not None else {}
-        out["receipt"] = rec_dict
-        item = {"number": ref.number, "url": created.get("url", ""), "id": uid}
+        out["receipt"] = (rec_dict := asdict(receipt) if receipt is not None else {})
         out["item"] = {
-            **item,
+            "number": ref.number,
+            "url": created.get("url", ""),
+            "id": uid,
             "receipt": rec_dict,
             "assignees": payload.get("assignees", []),
             **{k: payload[k] for k in ("title", "type", "labels")},
