@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
+# gazelle:resolve py unit.content.test_issues :test_issues_support
+
 load("@tbhb_rules//repo:defs.bzl", "repo_files")
 load("//factory/cli:python.bzl", "cli_py_library")
 load("//factory/cli/tests:pytest.bzl", "cli_py_test")
@@ -25,6 +27,18 @@ cli_py_library(
     imports = ["../.."],
     pyi_deps = ["//factory/cli/src/tbhbdev:content_model"],
     visibility = ["//factory/cli/tests:__subpackages__"],
+)
+
+cli_py_test(
+    name = "test_issue_projects",
+    srcs = ["test_issue_projects.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/content:issues",
+        "//factory/cli/tests:conftest",
+        "//factory/cli/tests/unit/content:test_issues_support",
+        "@cli_pip//pytest",
+    ],
 )
 
 cli_py_test(
