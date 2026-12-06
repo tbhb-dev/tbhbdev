@@ -273,9 +273,12 @@ def _issue_type(issue: Json) -> str | None:
     return name if isinstance(name, str) else None
 
 
-def _check_link_visibility(
+def _check_sub_issue(
     parent_type: str | None, parent_vis: str, child_type: str | None, child_vis: str
 ) -> None:
+    if child_type == "Research" and parent_type != "Epic":
+        message = "Research can only have an Epic parent"
+        raise Refused(message)
     if parent_vis != "PRIVATE" or child_vis == "PRIVATE":
         return
     if child_type in _PLANNING_ISSUE_TYPES:
@@ -298,13 +301,14 @@ def link_sub_issue(
     caller: str = "tbhbdev",  # pragma: no mutate
     dry_run: bool = False,
 ) -> Json | None:
-    """Add a sub-issue after checking repository visibility, even in a dry run.
+    """Check issue types and repository visibility before adding a sub-issue.
 
-    The check allows links with a public parent or a private child. A private
-    parent can have a public child only when the parent is a Feature and the
-    child is a Task, Defect, Chore, Spike, or Research issue. The link cannot
-    check whether the child's text carries private detail. The public child's
-    title and body already pass the public-repository scan at creation.
+    Research requires an Epic parent. The visibility check allows links with
+    a public parent or a private child. A private parent can have a public
+    child only when the parent is a Feature and the child is a Task, Defect,
+    Chore, or Spike. These checks apply in dry runs. The link cannot check
+    whether the child's text carries private detail. The public child's title
+    and body already pass the public-repository scan at creation.
     """
     api = client if client is not None else GhClient()
     issue = api.rest("GET", child.path)
@@ -316,7 +320,7 @@ def link_sub_issue(
         parent_vis if parent_repo == child_repo else _visibility(api, child_repo)
     )
     try:
-        _check_link_visibility(
+        _check_sub_issue(
             _issue_type(parent_issue), parent_vis, _issue_type(issue), child_vis
         )
     except Refused as exc:
