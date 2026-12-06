@@ -491,7 +491,8 @@ def _scan_edit_payload(api: Client, repo: str, payload: Json) -> None:
         (cast("str", payload[k]), f"issue {k}")
         for k in ("title", "body", "type")
         if k in payload
-    ] + [
+    ]
+    texts += [
         (x, lbl)
         for k, lbl in (("labels", "issue label"), ("assignees", "issue assignee"))
         for x in cast("list[str]", payload.get(k, ()))
