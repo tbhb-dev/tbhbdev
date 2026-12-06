@@ -6,7 +6,6 @@ repo_files()
 py_test(
     name = "temporal_tests",
     srcs = [
-        "tests/test_backup.py",
         "tests/test_compose.py",
         "tests/test_namespaces_job.py",
         "tests/test_schema_job.py",
@@ -17,10 +16,8 @@ py_test(
         "ops/apps/temporal/tests",
     ],
     data = [
-        "backup/backup.py",
         "compose.yaml",
         "namespaces-job.sh",
-        "roles.sql",
         "schema-job.sh",
         "serve.json",
         "ui-tls.conf",

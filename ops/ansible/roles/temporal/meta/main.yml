@@ -1,7 +1,7 @@
 ---
 galaxy_info:
   author: tbhb
-  description: Render the environment and secret files of the Temporal server
+  description: Render the environment files of the Temporal server
   license: Apache-2.0
   min_ansible_version: "2.21"
   platforms:
