@@ -37,6 +37,7 @@ class Run:
     setup_seconds: float | None = None
     model_seconds: float | None = None
     publication_seconds: float | None = None
+    end_reason: tuple[int, str] | None = None
 
 
 @dataclass(frozen=True)

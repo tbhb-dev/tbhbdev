@@ -13,11 +13,13 @@ lazy import subprocess
 import pytest
 from agent_host_example import (
     constant,
+    git,
     make_run,
     repository,
 )
 from run_host_fixtures import (
     HOST_FIXTURES,
+    PUSH_RUN,
     Child,
     bazel_run,
     make_base,
@@ -442,6 +444,46 @@ def test_quota_error_at_the_end_of_the_log_ends_the_run_for_quota(
     row = end_row(run)
     assert row["exit_code"] == 3
     assert row["end_reason"] == "quota"
+
+
+@pytest.mark.parametrize(
+    ("code", "harness_log", "reason"),
+    [
+        (0, "", "no new commit: the build required one (--expect-commit)"),
+        (6, "AGY_ERROR RESOURCE_EXHAUSTED (code 429)\n", "quota"),
+    ],
+    ids=["missing-commit", "harness-exit-6"],
+)
+def test_build_end_reason_survives_rescue(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    code: int,
+    harness_log: str,
+    reason: str,
+) -> None:
+    run = make_run(tmp_path, expect_commit=True)
+    _, workspace = repository(tmp_path / "repository")
+    git(workspace, "switch", "-c", f"agent/{run.files.name}")
+    prepared = preparation(run)
+    prepared = dataclasses.replace(
+        prepared, paths=dataclasses.replace(prepared.paths, worktree=str(workspace))
+    )
+
+    def harness(*_args: object) -> int:
+        run.files.write("launched", "\n")
+        run.files.write("log", harness_log)
+        return code
+
+    monkeypatch.setattr(host_preflight, "preflight", constant(None))
+    monkeypatch.setattr(process_group, "prepare", constant(prepared))
+    monkeypatch.setattr(host_harness, "run_harness", harness)
+    monkeypatch.setattr(push, "run", PUSH_RUN)
+
+    assert host_execution.execute(run, "example") == 6
+    assert "fault publication: nothing to publish" in run.files.path("log").read_text()
+    row = end_row(run)
+    assert row["exit_code"] == 6
+    assert row["end_reason"] == reason
 
 
 def test_other_harness_failure_records_last_log_line_as_end_reason(

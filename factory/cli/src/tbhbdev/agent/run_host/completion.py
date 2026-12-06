@@ -193,7 +193,7 @@ def run_outcome(run: Run, rc: int) -> dict[str, object]:
         "bazel": bazel,
         "phase_seconds": phases,
         "published": published,
-        "end_reason": _end_reason(rc, tail, notice),
+        "end_reason": _end_reason(run.end_reason, rc, tail, notice),
     }
     if notice is not None:
         outcome["ended_for"] = dict(notice)
@@ -202,8 +202,15 @@ def run_outcome(run: Run, rc: int) -> dict[str, object]:
     return outcome
 
 
-def _end_reason(rc: int, tail: list[str], notice: dict[str, str | None] | None) -> str:
-    """The short reason a run stopped: exit class, quota, limit or last log line."""
+def _end_reason(
+    explicit: tuple[int, str] | None,
+    rc: int,
+    tail: list[str],
+    notice: dict[str, str | None] | None,
+) -> str:
+    """Use a recorded reason for this exit code, or infer one from the outcome."""
+    if explicit is not None and rc == explicit[0]:
+        return explicit[1]
     if rc in _RC_REASONS:
         return _RC_REASONS[rc]
     if any(_QUOTA_ERROR.search(line) for line in tail):

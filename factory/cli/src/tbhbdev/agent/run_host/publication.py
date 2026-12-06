@@ -166,9 +166,9 @@ def require_commit(run: Run, prepared: Prepared, rc: int) -> int:
     if rc or not (run.request.expect_commit or head.exists()):
         return rc
     if not head.exists():
-        run.files.write(
-            "log", "no new commit: the build required one (--expect-commit)\n"
-        )
+        reason = "no new commit: the build required one (--expect-commit)"
+        run.end_reason = (NO_COMMIT, reason)
+        run.files.write("log", f"{reason}\n")
         return NO_COMMIT
     if run.request.start_ref:
         result = rescue.publish(run, Path(prepared.paths.worktree), save_dirty=False)
