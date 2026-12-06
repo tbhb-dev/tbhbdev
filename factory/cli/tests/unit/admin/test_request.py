@@ -43,6 +43,21 @@ class Fake:
     stores: list[int] = field(default_factory=list)
 
 
+def assert_before_record(tmp_path: Path, req: httpx2.Request) -> None:
+    # The durable before record must exist before even installation lookup.
+    entries = [
+        json.loads(line)
+        for line in (tmp_path / "audit/calls.jsonl").read_text().splitlines()
+    ]
+    # Each request has its own durable before record, even when a lookup
+    # for the same call finished in between.
+    assert any(
+        e["phase"] == "before" and e["method"] == req.method
+        for e in entries
+        if not req.url.path.endswith(("/installation", "/access_tokens"))
+    ) or req.url.path.endswith(("/installation", "/access_tokens"))
+
+
 @pytest.fixture
 def fake(tmp_path: Path, config_file: Path) -> Fake:
     settings = request.Settings(item="item-admin", vault="vault-admin")
@@ -71,23 +86,14 @@ def fake(tmp_path: Path, config_file: Path) -> Fake:
 
     def transport(req: httpx2.Request) -> httpx2.Response:
         requests.append(req)
-        # The durable before record must exist before even installation lookup.
-        entries = [
-            json.loads(line)
-            for line in (tmp_path / "audit/calls.jsonl").read_text().splitlines()
-        ]
-        # Each request has its own durable before record, even when a lookup
-        # for the same call finished in between.
-        assert any(
-            e["phase"] == "before" and e["method"] == req.method
-            for e in entries
-            if not req.url.path.endswith(("/installation", "/access_tokens"))
-        ) or req.url.path.endswith(("/installation", "/access_tokens"))
+        assert_before_record(tmp_path, req)
         if result.failure == "network":
             raise httpx2.ReadError(TOKEN)
         if req.url.path.endswith("/installation"):
             return httpx2.Response(200, json={"id": 7})
         if req.url.path.endswith("/access_tokens"):
+            if result.failure == "token":
+                return httpx2.Response(422, json={"message": f"{TOKEN} {key}"})
             return httpx2.Response(
                 201, json={"token": TOKEN, "expires_at": "2030-01-01T00:00:00Z"}
             )
@@ -171,6 +177,18 @@ def test_no_io_on_refusal(
             {"organization_secrets": "read"},
         ),
         (
+            "GET",
+            "/orgs/tbhb-dev/issue-fields",
+            "tbhb-dev",
+            {"issue_fields": "read"},
+        ),
+        (
+            "GET",
+            "/orgs/tbhb-dev/issue-types",
+            "tbhb-dev",
+            {"issue_types": "read"},
+        ),
+        (
             "PUT",
             "/orgs/tbhb-dev/actions/secrets/build/repositories/8",
             "tbhb-dev",
@@ -199,8 +217,6 @@ def test_no_io_on_refusal(
 def test_scope_and_real_mint(
     fake: Fake, method: str, path: str, target: str, permissions: dict[str, str]
 ) -> None:
-    decision = policy.check(method, path)
-    assert request.scope(decision, method) == (target, permissions)
     assert request.call(fake.runtime, method, path, None, "test") == (
         200,
         '{"ok":true}',
@@ -215,6 +231,8 @@ def test_scope_and_real_mint(
     if "/" in target:
         expected["repositories"] = ["widget"]
     assert json.loads(fake.requests[1].content) == expected
+    decision = policy.check(method, path)
+    assert request.scope(decision, method) == (target, permissions)
     jwt = fake.requests[0].headers["authorization"].split()[1]
     assert (
         json.loads(base64.urlsafe_b64decode(jwt.split(".")[1] + "=="))["iss"]
@@ -246,6 +264,7 @@ def test_scope_and_real_mint(
         ("store", "credential_unavailable"),
         ("empty", "credential_unavailable"),
         ("network", "request_failed"),
+        ("token", "request_failed (HTTP 422)"),
         ("call", "request_failed"),
     ],
 )
