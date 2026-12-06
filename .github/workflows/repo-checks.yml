@@ -1,0 +1,129 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+# The repository-level checks that need Git history or the GitHub API, which
+# no sandboxed test can see. A repository's ci.yml calls this workflow as its
+# `repo` job. A job in a called workflow gets no environment secrets, so it
+# uses no remote cache.
+name: repo-checks
+
+on:
+  workflow_call:
+    inputs:
+      runs-on:
+        description: >-
+          The runner label. Unset, a private caller reads the org variable
+          and a public caller gets the hosted label.
+        required: false
+        type: string
+      timeout-minutes:
+        description: Minutes the job may run.
+        required: false
+        type: number
+        default: 15
+      gazelle-dirs:
+        description: >-
+          Directories whose Gazelle output must be current, split on
+          whitespace. Empty skips the check.
+        required: false
+        type: string
+        default: "."
+      module-dirs:
+        description: >-
+          Directories whose Bazel module must be tidy, split on whitespace.
+          Empty skips the check.
+        required: false
+        type: string
+        default: "."
+      pip-audit-target:
+        description: The Bazel target that audits Python dependencies. Empty skips it.
+        required: false
+        type: string
+        default: ""
+      govulncheck-target:
+        description: The Bazel target that audits Go dependencies. Empty skips it.
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: checks
+    runs-on: ${{ inputs.runs-on || (github.event.repository.private && vars.PRIVATE_RUNNER_LABEL || 'ubuntu-26.04') }}
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    steps:
+      # The checks read the complete history.
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # The local path would resolve in the caller's checkout, so name the
+      # action by repository.
+      - name: Set up Bazel for CI
+        uses: tbhb-dev/tbhbdev/.github/actions/setup-bazel-ci@1bdefe730b3feeaf20c28c930b97723c568b69cb  # main
+        with:
+          disk-cache: ${{ github.workflow }}-${{ github.job }}-ubuntu-26.04
+          cache-save: false
+          # Each check fetches what it runs.
+          targets: ""
+
+      - name: Check the commits of the range
+        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
+          HEAD_BRANCH: ${{ github.event.pull_request.head.ref || github.head_ref }}
+        run: |
+          base=$(git merge-base -- "$BASE_SHA" "$HEAD_SHA")
+          bazel run --config=ci @tbhb_rules//lint:commit_messages -- "$base" "$HEAD_SHA"
+          bazel run --config=ci @tbhb_rules//lint:commit_identity -- "$base" "$HEAD_SHA" "$HEAD_BRANCH"
+          bazel run --config=ci @tbhb_rules//lint:lint_baselines -- "$base" "$HEAD_SHA"
+          bazel run --config=ci @tbhb_rules//lint:trailing_newline -- "$base" "$HEAD_SHA"
+
+      - name: Scan pull request text
+        if: github.event_name == 'pull_request'
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          printf '%s\n\n%s\n' "$PR_TITLE" "$PR_BODY" | bazel run --config=ci @tbhb_rules//lint:gitleaks_text
+
+      - name: Check that Gazelle output is current
+        if: inputs.gazelle-dirs != ''
+        shell: bash
+        env:
+          DIRS: ${{ inputs.gazelle-dirs }}
+        run: |
+          for dir in $DIRS; do
+            (cd "$dir" && bazel run --config=ci //:gazelle -- -mode=diff)
+          done
+
+      - name: Check that the Bazel modules are tidy
+        if: inputs.module-dirs != ''
+        shell: bash
+        env:
+          DIRS: ${{ inputs.module-dirs }}
+        run: |
+          for dir in $DIRS; do
+            (cd "$dir" && bazel mod tidy)
+          done
+          git diff --exit-code -- '*MODULE.bazel' '*MODULE.bazel.lock'
+
+      - name: Audit the Python dependencies
+        if: inputs.pip-audit-target != ''
+        env:
+          TARGET: ${{ inputs.pip-audit-target }}
+        run: bazel run --config=ci "$TARGET"
+
+      - name: Audit the Go dependencies
+        if: inputs.govulncheck-target != ''
+        env:
+          TARGET: ${{ inputs.govulncheck-target }}
+        run: bazel run --config=ci "$TARGET"
