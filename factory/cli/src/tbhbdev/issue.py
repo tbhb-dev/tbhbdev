@@ -354,9 +354,8 @@ def _run_staged(argv: list[str], prog: str) -> int:
     lint.add_argument("--schemas", type=Path, default=content_vet.SCHEMAS)
     check = commands.add_parser("check", help="Check a live GitHub issue.")
     check.add_argument("source", help="owner/repo#N.")
-    check.add_argument("--json", action="store_true")
-    check.add_argument("--set-readiness", action="store_true")
-    check.add_argument("--comment", action="store_true")
+    for flag in ("--json", "--set-readiness", "--comment"):
+        check.add_argument(flag, action="store_true")
     check.add_argument("--schemas", type=Path, default=content_vet.SCHEMAS)
     stage = commands.add_parser("import", help="Check staged issue blocks.")
     stage.add_argument("file", type=Path)
@@ -386,9 +385,7 @@ def _run_staged(argv: list[str], prog: str) -> int:
         return issue_check.run(
             args.source,
             json_output=args.json,
-            schemas=args.schemas,
-            set_readiness=args.set_readiness,
-            comment=args.comment,
+            **{k: getattr(args, k) for k in ("schemas", "set_readiness", "comment")},
         )
     if args.command == "ids":
         try:

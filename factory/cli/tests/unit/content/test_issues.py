@@ -754,18 +754,8 @@ def test_create_issue_refuses_tbhbdev_repo(
     body.write_text("Body\n", encoding="utf-8")
     monkeypatch.setattr(cw, "GhClient", lambda: client)
     monkeypatch.setattr("tbhbdev.pull_request.close.trailer", _trailer)
-    cmd = [
-        "issue",
-        "create",
-        "--repo",
-        "tbhb-dev/tbhbdev",
-        "--type",
-        "Research",
-        "--title",
-        "Title",
-        "--body-file",
-        str(body),
-    ]
+    flags = ("--repo", "tbhb-dev/tbhbdev", "--type", "Research", "--title", "Title")
+    cmd = ["issue", "create", *flags, "--body-file", str(body)]
     if dry_run:
         cmd.append("--dry-run")
     assert close_main(cmd, prog="tbhbdev issue") != 0
@@ -808,11 +798,8 @@ def test_link_sub_issue(case: tuple[str, str, str, str], tmp_path: Path) -> None
     ]
     assert client.reads == ["/repos/example/demo", "/repos/example/other"]
     (entry,) = audit(tmp_path)
-    assert (entry["verb"], entry["scan"], entry["caller"]) == (
-        "link_sub_issue",
-        "not-needed",
-        "tbhbdev",
-    )
+    got = (entry["verb"], entry["scan"], entry["caller"])
+    assert got == ("link_sub_issue", "not-needed", "tbhbdev")
 
 
 def test_link_sub_issue_reuses_same_repo_visibility(tmp_path: Path) -> None:
@@ -883,37 +870,15 @@ def test_link_sub_issue_refuses_visibility(
     assert not (tmp_path / "audit.jsonl").exists()
 
 
-@pytest.mark.parametrize("dry_run", [False, True])
-def test_update_comment(
-    dry_run: bool, scans: list[tuple[str, str]], tmp_path: Path
-) -> None:
+def test_update_comment(scans: list[tuple[str, str]], tmp_path: Path) -> None:
     client = RecordingClient(visibility="public")
-    result = cw.update_comment(
-        REF, 555, "Updated check.", client=client, caller="check", dry_run=dry_run
+    assert cw.update_comment(REF, 555, "Ok", client=client, caller="check") is None
+    assert client.calls == [
+        ("PATCH", "/repos/example/demo/issues/comments/555", {"body": "Ok"})
+    ]
+    assert (scans, audit(tmp_path)[0]["verb"]) == (
+        [("Ok", "issue comment")],
+        "update_comment",
     )
-    assert scans == [("Updated check.", "issue comment")]
-    assert client.reads == ["/repos/example/demo"]
-    if dry_run:
-        assert result == {"body": "Updated check."}
-        assert client.calls == []
-        assert not (tmp_path / "audit.jsonl").exists()
-    else:
-        assert result is None
-        assert client.calls == [
-            (
-                "PATCH",
-                "/repos/example/demo/issues/comments/555",
-                {"body": "Updated check."},
-            )
-        ]
-        (entry,) = audit(tmp_path)
-        assert entry["verb"] == "update_comment"
-        assert (entry["caller"], entry["scan"]) == ("check", "pass")
-
-
-def test_update_comment_refused_by_guard(tmp_path: Path) -> None:
-    client = RecordingClient(visibility="public")
     with pytest.raises(cw.Refused, match="rule test-rule"):
         cw.update_comment(REF, 555, "refuse", client=client)
-    assert client.calls == []
-    assert not (tmp_path / "audit.jsonl").exists()

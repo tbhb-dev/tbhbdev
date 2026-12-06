@@ -179,14 +179,13 @@ def add_comment(
     return _write_text(ref, (api, caller), text, None, dry_run=dry_run)
 
 
-def update_comment(  # noqa: PLR0913 -- Public plugin interface.
+def update_comment(
     ref: IssueRef,
     comment_id: int,
     text: str,
     *,
     client: Client | None = None,
     caller: str = "tbhbdev",
-    dry_run: bool = False,
 ) -> Json | None:
     """Edit an existing issue comment after running the outgoing-text guard."""
     api = _client(client, f"{ref.owner}/{ref.repo}")
@@ -199,9 +198,6 @@ def update_comment(  # noqa: PLR0913 -- Public plugin interface.
             repo = f"{ref.owner}/{ref.repo}"
             _check_text(api, body, "issue comment", _visibility(api, repo), repo=repo)
 
-    if dry_run:
-        validate(("update_comment",))
-        return payload
     with issue_journal.write_request(
         (ref,),
         "update_comment",
