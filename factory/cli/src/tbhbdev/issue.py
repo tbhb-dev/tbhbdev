@@ -10,15 +10,12 @@ from pathlib import Path
 from typing import TYPE_CHECKING, NoReturn, cast, override
 from uuid import uuid4
 
-from markdown_it import MarkdownIt
-
 from tbhbdev import content_vet, issue_check, issue_ids, issue_import, issue_status
 from tbhbdev.content import issue_journal, issue_relations
 from tbhbdev.content import issues as content
 from tbhbdev.content.issue_client import GhClient, SubprocessError
 from tbhbdev.content.issue_client import audit as _audit
 from tbhbdev.content.issue_client import visibility as _visibility
-from tbhbdev.content.issue_edit import IssueEdit, edit_issue
 from tbhbdev.content.issues import IssueRef, WorkNote
 from tbhbdev.content_model import Json, render_issue_body, split_issue_record
 lazy from tbhbdev.pull_request import close
@@ -28,20 +25,11 @@ if TYPE_CHECKING:
 
 _REFERENCE = re.compile(r"(?P<owner>[\w.-]+)/(?P<repo>[\w.-]+)#(?P<number>[1-9][0-9]*)")
 _REPO = re.compile(r"(?P<owner>[\w.-]+)/(?P<repo>[\w.-]+)")
-_USER_CONTENT_EDITS = """query($owner: String!, $repo: String!, $number: Int!) {
-  repository(owner: $owner, name: $repo) {
-    issue(number: $number) {
-      userContentEdits(first: 100) {
-        nodes {
-          editor {
-            login
-            __typename
-          }
-        }
-      }
-    }
-  }
-}"""
+_USER_CONTENT_EDITS = (
+    "query($owner: String!, $repo: String!, $number: Int!) { "
+    "repository(owner: $owner, name: $repo) { issue(number: $number) { "
+    "userContentEdits(first: 100) { nodes { editor { login __typename } } } } } }"
+)
 
 EXIT_OK = 0
 EXIT_REFUSED = 1
@@ -392,146 +380,91 @@ def _lint(args: argparse.Namespace, prog: str) -> int:
     return 1 if result.refusals else 0
 
 
-def _parse_prose_structure(prose: str) -> tuple[set[int], list[tuple[int, str]]]:
-    tokens = MarkdownIt("commonmark").parse(prose)
-    fenced: set[int] = set()
-    headings: list[tuple[int, str]] = []
-    for index, token in enumerate(tokens):
-        if token.type in ("fence", "code_block") and token.map is not None:
-            fenced.update(range(token.map[0], token.map[1]))
-        elif (token.type, token.markup, token.level) == ("heading_open", "##", 0):
-            line_idx = cast("list[int]", token.map)[0]
-            headings.append((line_idx, tokens[index + 1].content.strip()))
-    return fenced, headings
-
-
-def _delete_line_and_gap(lines: list[str], index: int) -> int:
-    del lines[index]
-    removed = 1
-    if (
-        index < len(lines)
-        and lines[index] == ""
-        and (index == 0 or lines[index - 1] == "")
-    ):
-        del lines[index]
-        removed += 1
-    elif (
-        index > 0
-        and lines[index - 1] == ""
-        and (index == len(lines) or lines[index] == "")
-    ):
-        del lines[index - 1]
-        removed += 1
-    return removed
-
-
-def _move_touches_body(body: str) -> tuple[str, dict[str, str] | None]:
+def _move_touches_body(body: str) -> str:
     """Move a Touches: line before ## Context to the last line of ## Context."""
     prose, record = split_issue_record(body)
-    lines = prose.splitlines()
-    fenced, headings = _parse_prose_structure(prose)
-    ctx_pos = next(
-        (i for i, (_, name) in enumerate(headings) if name.casefold() == "context"),
-        None,
-    )
-    if ctx_pos is None:
-        return body, None
-    ctx_start = headings[ctx_pos][0]
-    ctx_end = headings[ctx_pos + 1][0] if ctx_pos + 1 < len(headings) else len(lines)
-    touches_idx = next(
-        (
-            i
-            for i in range(ctx_start)
-            if i not in fenced and lines[i].startswith("Touches:")
-        ),
-        None,
-    )
-    if touches_idx is None:
-        return body, None
-    prev_pos = next(
-        (i for i in range(ctx_pos - 1, -1, -1) if headings[i][0] < touches_idx), None
-    )
-    touches_line = lines[touches_idx]
-    removed = _delete_line_and_gap(lines, touches_idx)
-    ctx_start -= removed
-    ctx_end -= removed
-    content_end = ctx_end
-    while content_end > ctx_start + 1 and lines[content_end - 1] == "":
-        content_end -= 1
-    tail = [touches_line, *([""] if ctx_end < len(lines) else [])]
-    lines[content_end:ctx_end] = ["", *tail]
-    new_prose = "\n".join(lines).rstrip("\r\n") + ("\n" if prose.endswith("\n") else "")
-    new_body = render_issue_body(new_prose, record) if record is not None else new_prose
-    if prev_pos is None:
-        return new_body, None
-    prev_start, prev_name = headings[prev_pos]
-    prev_end = headings[prev_pos + 1][0] - removed
-    new_ctx_end = ctx_end - (ctx_end - content_end) + 1 + len(tail)
-    sections = {
-        prev_name: "\n".join(lines[prev_start + 1 : prev_end]).strip("\n"),
-        headings[ctx_pos][1]: "\n".join(lines[ctx_start + 1 : new_ctx_end]).strip("\n"),
-    }
-    return new_body, sections
+    lines, fence, ctx_start, t_idx = prose.splitlines(), None, None, None
+    c_end = len(lines)
+    for i, ln in enumerate(lines):
+        s = ln.lstrip()
+        if s.startswith(("```", "~~~")):
+            fence = None if fence and s.startswith(fence) else (fence or s[:3])
+        elif fence is None and ln.startswith("## "):
+            if ctx_start is not None:
+                c_end = i
+                break
+            if ln[3:].strip().casefold() == "context":
+                ctx_start = i
+        elif (
+            fence is None
+            and ctx_start is None
+            and t_idx is None
+            and ln.startswith("Touches:")
+        ):
+            t_idx = i
+    if ctx_start is None or t_idx is None:
+        return body
+    t_line, rem = lines.pop(t_idx), 1
+    if t_idx < len(lines) and not lines[t_idx] and (t_idx == 0 or not lines[t_idx - 1]):
+        del lines[t_idx]
+        rem += 1
+    elif (
+        t_idx > 0 and not lines[t_idx - 1] and (t_idx == len(lines) or not lines[t_idx])
+    ):
+        del lines[t_idx - 1]
+        rem += 1
+    ctx_start, c_end = ctx_start - rem, c_end - rem
+    end = c_end
+    while end > ctx_start + 1 and not lines[end - 1]:
+        end -= 1
+    lines[end:c_end] = ["", t_line, *([""] if c_end < len(lines) else [])]
+    out = "\n".join(lines).rstrip("\r\n") + ("\n" if prose.endswith("\n") else "")
+    return render_issue_body(out, record) if record is not None else out
 
 
 def _human_editors(api: GhClient, ref: IssueRef) -> list[str]:
-    response = api.graphql(
-        _USER_CONTENT_EDITS,
-        {"owner": ref.owner, "repo": ref.repo, "number": ref.number},
-    )
-    data = cast("dict[str, object]", response.get("data") or {})
-    repo_data = cast("dict[str, object]", data.get("repository") or {})
-    issue_data = cast("dict[str, object]", repo_data.get("issue") or {})
-    edits = cast("dict[str, object]", issue_data.get("userContentEdits") or {})
-    nodes = cast("list[object]", edits.get("nodes") or [])
-    editors: list[str] = []
-    for node in nodes:
-        if not isinstance(node, dict):
+    v: Json = {"owner": ref.owner, "repo": ref.repo, "number": ref.number}
+    cur: object = api.graphql(_USER_CONTENT_EDITS, v).get("data")
+    for key in ("repository", "issue", "userContentEdits"):
+        cur = cur.get(key) if isinstance(cur, dict) else None
+    raw_nodes = cur.get("nodes") if isinstance(cur, dict) else None
+    if not isinstance(raw_nodes, list):
+        return []
+    out: list[str] = []
+    for node in cast("list[object]", raw_nodes):
+        ed = node.get("editor") if isinstance(node, dict) else None
+        login = str(ed.get("login") or "unknown") if isinstance(ed, dict) else "unknown"
+        if isinstance(ed, dict) and (
+            ed.get("__typename") == "Bot" or login.endswith("[bot]")
+        ):
             continue
-        editor = node.get("editor")
-        if not isinstance(editor, dict):
-            login = "unknown"
-        elif editor.get("__typename") == "Bot" or str(
-            editor.get("login") or ""
-        ).endswith("[bot]"):
-            continue
-        else:
-            login = str(editor.get("login") or "unknown")
-        if login not in editors:
-            editors.append(login)
-    return editors
+        if login not in out:
+            out.append(login)
+    return out
 
 
 def _resolve_targets(api: GhClient, targets: list[str]) -> list[IssueRef]:
     refs: list[IssueRef] = []
-    for target in targets:
-        if match := _REFERENCE.fullmatch(target):
-            refs.append(IssueRef(match["owner"], match["repo"], int(match["number"])))
-            continue
-        if match := _REPO.fullmatch(target):
-            owner, repo = match["owner"], match["repo"]
-            page = 1
-            while True:
-                raw: object = api.rest(
-                    "GET",
-                    f"/repos/{owner}/{repo}/issues?state=open&per_page=100&page={page}",
-                )
-                if not isinstance(raw, list) or not raw:
-                    break
-                items = cast("list[dict[str, object]]", raw)
+    for t in targets:
+        if m := _REFERENCE.fullmatch(t):
+            refs.append(IssueRef(m["owner"], m["repo"], int(m["number"])))
+        elif m := _REPO.fullmatch(t):
+            o, r, page = m["owner"], m["repo"], 1
+            q = f"/repos/{o}/{r}/issues?state=open&per_page=100&page="
+            while isinstance(raw := api.rest("GET", f"{q}{page}"), list) and raw:
                 refs.extend(
-                    IssueRef(owner, repo, cast("int", item["number"]))
-                    for item in items
-                    if "pull_request" not in item
+                    IssueRef(o, r, cast("int", x["number"]))
+                    for x in raw
+                    if "pull_request" not in x
                 )
                 page += 1
-            continue
-        msg = f"invalid target {target!r}; expected owner/repo or owner/repo#N"
-        raise _UsageError(msg)
+        else:
+            msg = f"invalid target {t!r}; expected owner/repo or owner/repo#N"
+            raise _UsageError(msg)
     return refs
 
 
-def _patch_preamble_body(
+def _patch_body(
     api: GhClient, ref: IssueRef, current: Json, new_body: str, *, dry_run: bool
 ) -> None:
     repo = f"{ref.owner}/{ref.repo}"
@@ -544,53 +477,38 @@ def _patch_preamble_body(
     if dry_run:
         validate(("edit_issue",))
         return
-    payload: Json = {"body": new_body}
+    pl: Json = {"body": new_body}
     with issue_journal.write_request(
-        (ref,), "edit_issue", payload, ("edit_issue",), validate
+        (ref,), "edit_issue", pl, ("edit_issue",), validate
     ) as st:
-        journal, receipt = st or (None, None)
-        if receipt is not None and not receipt.pending_steps:
+        jnl, rcpt = st or (None, None)
+        if rcpt is not None and not rcpt.pending_steps:
             return
         latest = api.rest("GET", ref.path)
-        rev_keys = ("version", "updated_at", "body")
-        if tuple(latest.get(k) for k in rev_keys) != tuple(
-            current.get(k) for k in rev_keys
-        ):
+        keys = ("version", "updated_at", "body")
+        if tuple(latest.get(k) for k in keys) != tuple(current.get(k) for k in keys):
             msg = f"stale revision for {ref.issue_id}: issue changed before write"
             raise issue_journal.JournalConflict(msg)
-        api.rest("PATCH", ref.path, payload)
+        api.rest("PATCH", ref.path, pl)
         _audit(ref, "edit_issue", "pass", caller="tbhbdev issue")
-        if journal is not None and receipt is not None:
-            journal.advance(receipt, "edit_issue", ref.issue_id)
-
-
-def _apply_move_touches(api: GhClient, ref: IssueRef, *, dry_run: bool) -> str:
-    current = api.rest("GET", ref.path)
-    if editors := _human_editors(api, ref):
-        return f"Skipped {ref.issue_id}: edited by {', '.join(editors)}"
-    raw_body = str(current.get("body") or "")
-    new_body, sections = _move_touches_body(raw_body)
-    if new_body == raw_body:
-        return f"Unchanged {ref.issue_id}"
-    if sections is not None:
-        edit_issue(
-            ref,
-            IssueEdit(sections=sections),
-            client=api,
-            caller="tbhbdev issue",
-            dry_run=dry_run,
-        )
-    else:
-        _patch_preamble_body(api, ref, current, new_body, dry_run=dry_run)
-    return f"Would update {ref.issue_id}" if dry_run else f"Updated {ref.issue_id}"
+        if jnl is not None and rcpt is not None:
+            jnl.advance(rcpt, "edit_issue", ref.issue_id)
 
 
 def _run_move_touches(args: argparse.Namespace, prog: str) -> int:
     api = GhClient()
     try:
-        refs = _resolve_targets(api, args.targets)
-        for ref in refs:
-            print(_apply_move_touches(api, ref, dry_run=args.dry_run))
+        for ref in _resolve_targets(api, args.targets):
+            cur = api.rest("GET", ref.path)
+            if editors := _human_editors(api, ref):
+                print(f"Skipped {ref.issue_id}: edited by {', '.join(editors)}")
+                continue
+            raw_body = str(cur.get("body") or "")
+            if (new_body := _move_touches_body(raw_body)) == raw_body:
+                print(f"Unchanged {ref.issue_id}")
+                continue
+            _patch_body(api, ref, cur, new_body, dry_run=args.dry_run)
+            print(f"{'Would update' if args.dry_run else 'Updated'} {ref.issue_id}")
     except _UsageError as exc:
         print(f"{prog}: {exc}", file=sys.stderr)
         return EXIT_USAGE
@@ -603,18 +521,15 @@ def _run_move_touches(args: argparse.Namespace, prog: str) -> int:
     return EXIT_OK
 
 
+_STAGED = frozenset(
+    {"import", "ids", "lint", "check", "relations-audit", "move-touches"}
+)
+
+
 def main(argv: list[str], prog: str) -> int:
     """Dispatch issue commands to their implementations."""
-    verb = argv[:1]
-    if verb in (
-        ["import"],
-        ["ids"],
-        ["lint"],
-        ["check"],
-        ["relations-audit"],
-        ["move-touches"],
-    ):
+    if argv and argv[0] in _STAGED:
         return _run_staged(argv, prog)
-    if verb and verb[0] in NEW_VERBS:
+    if argv and argv[0] in NEW_VERBS:
         return _run_new(argv, prog)
     return close.main(["issue", *argv], prog=prog)
