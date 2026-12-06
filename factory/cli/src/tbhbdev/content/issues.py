@@ -289,7 +289,7 @@ def _write_text(
             return {"comment": writes["add_comment"], "issue": writes["close_issue"]}
         return next(iter(writes.values()))
     with issue_journal.write_request(
-        ref, "write_text", writes, tuple(writes), validate
+        (ref,), "write_text", writes, tuple(writes), validate
     ) as state:
         issue_journal.apply_text_writes(ref, writes, (*context, _audit), state)
     return None
@@ -302,14 +302,21 @@ def _issue_type(issue: Json) -> str | None:
 
 
 def _check_sub_issue(
-    parent_type: str | None, parent_vis: str, child_type: str | None, child_vis: str
+    api: Client, parent: IssueRef, child: IssueRef, issue: Json
 ) -> None:
+    parent_type = _issue_type(api.rest("GET", parent.path))
+    child_type = _issue_type(issue)
+    parent_repo = f"{parent.owner}/{parent.repo}"
+    child_repo = f"{child.owner}/{child.repo}"
+    parent_vis = _visibility(api, parent_repo)
+    child_vis = (
+        parent_vis if parent_repo == child_repo else _visibility(api, child_repo)
+    )
     if child_type == "Research" and parent_type != "Epic":
         message = "Research can only have an Epic parent"
-        raise Refused(message)
-    if parent_vis != "PRIVATE" or child_vis == "PRIVATE":
+    elif parent_vis != "PRIVATE" or child_vis == "PRIVATE":
         return
-    if child_type in _PLANNING_ISSUE_TYPES:
+    elif child_type in _PLANNING_ISSUE_TYPES:
         message = f"a private parent cannot have a public {child_type} child"
     elif child_type not in _LEAF_ISSUE_TYPES:
         message = "a public child of a private parent must have a recognized issue type"
@@ -317,7 +324,18 @@ def _check_sub_issue(
         message = "only a private Feature can have a public leaf child"
     else:
         return
+    message = f"Cannot link {child.issue_id} under {parent.issue_id}: {message}"
     raise Refused(message)
+
+
+def _resolve_relationship(
+    api: Client, refs: tuple[IssueRef, IssueRef], operation: str
+) -> int:
+    ref, other = refs
+    issue = api.rest("GET", other.path)
+    if operation == "link_sub_issue":
+        _check_sub_issue(api, ref, other, issue)
+    return cast("int", issue["id"])
 
 
 def link_sub_issue(
@@ -339,30 +357,13 @@ def link_sub_issue(
     and body already pass the public-repository scan at creation.
     """
     api = client if client is not None else GhClient()
-    issue = api.rest("GET", child.path)
-    parent_issue = api.rest("GET", parent.path)
-    parent_repo = f"{parent.owner}/{parent.repo}"
-    child_repo = f"{child.owner}/{child.repo}"
-    parent_vis = _visibility(api, parent_repo)
-    child_vis = (
-        parent_vis if parent_repo == child_repo else _visibility(api, child_repo)
+    return issue_journal.write_relationship(
+        (parent, child),
+        ("link_sub_issue", "POST", "/sub_issues", "sub_issue_id"),
+        (api, caller, _audit),
+        _resolve_relationship,
+        dry_run=dry_run,
     )
-    try:
-        _check_sub_issue(
-            _issue_type(parent_issue), parent_vis, _issue_type(issue), child_vis
-        )
-    except Refused as exc:
-        message = (
-            f"Cannot link {child_repo}#{child.number} "
-            f"under {parent_repo}#{parent.number}: {exc}"
-        )
-        raise Refused(message) from exc
-    payload = {"sub_issue_id": issue["id"]}
-    if dry_run:
-        return payload
-    api.rest("POST", f"{parent.path}/sub_issues", payload)
-    _audit(parent, "link_sub_issue", caller=caller)
-    return None
 
 
 def unlink_sub_issue(
@@ -375,13 +376,13 @@ def unlink_sub_issue(
 ) -> Json | None:
     """Remove a child from its parent issue."""
     api = client if client is not None else GhClient()
-    issue = api.rest("GET", child.path)
-    payload = {"sub_issue_id": issue["id"]}
-    if dry_run:
-        return payload
-    api.rest("DELETE", f"{parent.path}/sub_issue", payload)
-    _audit(parent, "unlink_sub_issue", caller=caller)
-    return None
+    return issue_journal.write_relationship(
+        (parent, child),
+        ("unlink_sub_issue", "DELETE", "/sub_issue", "sub_issue_id"),
+        (api, caller, _audit),
+        _resolve_relationship,
+        dry_run=dry_run,
+    )
 
 
 def link_dependency(
@@ -394,13 +395,13 @@ def link_dependency(
 ) -> Json | None:
     """Add a blocker to an issue."""
     api = client if client is not None else GhClient()
-    issue = api.rest("GET", blocker.path)
-    payload = {"issue_id": issue["id"]}
-    if dry_run:
-        return payload
-    api.rest("POST", f"{blocked.path}/dependencies/blocked_by", payload)
-    _audit(blocked, "link_dependency", caller=caller)
-    return None
+    return issue_journal.write_relationship(
+        (blocked, blocker),
+        ("link_dependency", "POST", "/dependencies/blocked_by", "issue_id"),
+        (api, caller, _audit),
+        _resolve_relationship,
+        dry_run=dry_run,
+    )
 
 
 def unlink_dependency(
@@ -413,12 +414,13 @@ def unlink_dependency(
 ) -> Json | None:
     """Remove a blocker from an issue."""
     api = client if client is not None else GhClient()
-    issue_id = api.rest("GET", blocker.path)["id"]
-    if dry_run:
-        return {"issue_id": issue_id}
-    api.rest("DELETE", f"{blocked.path}/dependencies/blocked_by/{issue_id}")
-    _audit(blocked, "unlink_dependency", caller=caller)
-    return None
+    return issue_journal.write_relationship(
+        (blocked, blocker),
+        ("unlink_dependency", "DELETE", "/dependencies/blocked_by", "issue_id"),
+        (api, caller, _audit),
+        _resolve_relationship,
+        dry_run=dry_run,
+    )
 
 
 _PROJECT_VISIBILITY = """query($project: ID!) {
@@ -464,7 +466,7 @@ def add_to_project(  # noqa: PLR0913 -- Public plugin interface.
         return issue_journal.project_preview(project, issue["node_id"], fields)
     inputs: Json = {"project": project, "fields": dict(fields or {})}
     with issue_journal.write_request(
-        ref, "add_to_project", inputs, steps, validate
+        (ref,), "add_to_project", inputs, steps, validate
     ) as state:
         issue_journal.write_project(ref, project, fields, (api, caller, _audit), state)
     return None
