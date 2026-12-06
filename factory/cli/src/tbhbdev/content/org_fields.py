@@ -8,6 +8,7 @@ from tbhbdev.content.issues import (
     IssueRef,
     _audit,
     _check_text,
+    _client,
     _issue_type,
     _visibility,
 )
@@ -203,7 +204,7 @@ def set_org_fields(
     `create`, every declared field must be supplied; an Incident has no Work
     type. Project membership is separate: see `add_to_project`.
     """
-    api = client if client is not None else GhClient()
+    api = _client(client, f"{ref.owner}/{ref.repo}")
     issue, chosen = _plan_org_fields(api, ref, values, create=create)
     api.graphql(
         SET_ORG_FIELDS,
