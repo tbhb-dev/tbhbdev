@@ -21,15 +21,32 @@ cert=$4
 key=$5
 shift 5
 sans=
+no_password=0
+insecure=0
 while [ "$#" -gt 0 ]; do
-    if [ "$1" = '--san' ]; then
-        case "$2" in
-            spiffe://*) sans="${sans}URI:$2," ;;
-            *) sans="${sans}DNS:$2," ;;
-        esac
-    fi
-    shift 2
+    case "$1" in
+        --no-password)
+            no_password=1
+            shift
+            ;;
+        --insecure)
+            insecure=1
+            shift
+            ;;
+        --san)
+            case "$2" in
+                spiffe://*) sans="${sans}URI:$2," ;;
+                *) sans="${sans}DNS:$2," ;;
+            esac
+            shift 2
+            ;;
+        *)
+            shift 2
+            ;;
+    esac
 done
+test "$no_password" -eq 1
+test "$insecure" -eq 1
 case "$sans" in
     DNS:*) usage=serverAuth,clientAuth ;;
     *) usage=clientAuth ;;

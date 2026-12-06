@@ -89,6 +89,8 @@ def main() -> None:
                     args.provisioner,
                     "--provisioner-password-file",
                     args.provisioner_password_file,
+                    "--no-password",
+                    "--insecure",
                     *(flag for name in names for flag in ("--san", name)),
                 ],
                 f"issue {title}",
