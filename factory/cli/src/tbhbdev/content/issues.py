@@ -1,6 +1,5 @@
 """Scan and audit GitHub issue and project writes."""
 
-import hashlib
 import json
 import os
 import re
@@ -22,9 +21,6 @@ from tbhbdev.pull_request.tools import find_tool, root
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
-IssueJournal = issue_journal.IssueJournal
-IssueReceipt = issue_journal.IssueReceipt
-JournalConflict = issue_journal.JournalConflict
 type ProjectFields = Mapping[str, Json]
 
 _PLANNING_ISSUE_TYPES = frozenset({"Initiative", "Epic", "Feature"})
@@ -61,12 +57,6 @@ class IssueRef:
     @property
     def issue_id(self) -> str:
         return f"{self.owner}/{self.repo}#{self.number}"
-
-
-def _parse_issue_id(issue_id: str) -> IssueRef:
-    repo_part, number_part = issue_id.rsplit("#", 1)
-    owner, repo = repo_part.split("/", 1)
-    return IssueRef(owner, repo, int(number_part))
 
 
 class Client(Protocol):
@@ -172,14 +162,6 @@ def _audit(
         stream.write(json.dumps(entry) + "\n")
 
 
-def _post_issue(api: Client, repo: str, payload: Json, caller: str) -> IssueRef:
-    owner, name = repo.split("/")
-    result = api.rest("POST", f"/repos/{repo}/issues", payload)
-    ref = IssueRef(owner, name, cast("int", result["number"]))
-    _audit(ref, "create_issue", "pass", caller=caller)
-    return ref
-
-
 def create_issue(  # noqa: PLR0913 -- Public plugin interface.
     repo: str,
     title: str,
@@ -225,38 +207,11 @@ def create_issue(  # noqa: PLR0913 -- Public plugin interface.
                 "project": _project_preview(project, "<created-issue-node-id>", fields),
             }
         return payload
-    active = issue_journal.current_request.get()
-    if active is None:
-        ref = _post_issue(api, repo, payload, caller)
-        if project is not None:
-            add_to_project(ref, project, fields, client=api, caller=caller)
-        return ref
-
-    project_steps = [
-        "add_to_project",
-        *(f"set_project_field:{f}" for f in (fields or {})),
-    ]
-    steps = ["create_issue", *(project_steps if project is not None else [])]
-    inputs: Json = {
-        "repo": repo,
-        "payload": payload,
-        "project": project,
-        "fields": dict(fields or {}),
-        "origin": active.origin,
-    }
-    canonical = json.dumps({"op": "create_issue", "payload": inputs}, sort_keys=True)
-    digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
-    journal = active.journal
-    with journal.lock_ids([f"request:{active.request_id}"]):
-        receipt = journal.reserve(digest, steps)
-        if receipt.issue_id is None:
-            ref = _post_issue(api, repo, payload, caller)
-            receipt = journal.advance(receipt, "create_issue", ref.issue_id)
-        else:
-            ref = _parse_issue_id(receipt.issue_id)
-        if project is not None and receipt.pending_steps:
-            _run_project_steps(ref, project, fields, (api, caller, journal, receipt))
-        return ref
+    return issue_journal.create_issue(
+        (api, repo, payload, caller),
+        (project, fields),
+        (IssueRef, _audit, ADD_ITEM, SET_FIELD),
+    )
 
 
 def add_comment(
@@ -485,43 +440,6 @@ def _project_preview(project: str, node: object, fields: ProjectFields | None) -
     }
 
 
-def _run_project_steps(
-    ref: IssueRef,
-    project: str,
-    fields: Mapping[str, Json] | None,
-    context: tuple[Client, str, IssueJournal | None, IssueReceipt | None],
-) -> None:
-    api, caller, journal, receipt = context
-    if receipt is not None and "add_to_project" in receipt.completed_steps:
-        item_id = receipt.data["project_item_id"]
-    else:
-        issue = api.rest("GET", ref.path)
-        variables = {"project": project, "content": issue["node_id"]}
-        response = api.graphql(ADD_ITEM, variables)
-        _audit(ref, "add_to_project", caller=caller)
-        data = cast("Json", response["data"])
-        added = cast("Json", data["addProjectV2ItemById"])
-        item_id = cast("str", cast("Json", added["item"])["id"])
-        if journal is not None and receipt is not None:
-            receipt = journal.advance(
-                receipt,
-                "add_to_project",
-                ref.issue_id,
-                data={"project_item_id": item_id},
-            )
-    for field_id, value in (fields or {}).items():
-        step = f"set_project_field:{field_id}"
-        if receipt is not None and step in receipt.completed_steps:
-            continue
-        api.graphql(
-            SET_FIELD,
-            {"project": project, "item": item_id, "field": field_id, "value": value},
-        )
-        _audit(ref, "set_project_field", caller=caller)
-        if journal is not None and receipt is not None:
-            receipt = journal.advance(receipt, step, ref.issue_id)
-
-
 def add_to_project(  # noqa: PLR0913 -- Public plugin interface.
     ref: IssueRef,
     project: str,
@@ -538,5 +456,7 @@ def add_to_project(  # noqa: PLR0913 -- Public plugin interface.
     if dry_run:
         issue = api.rest("GET", ref.path)
         return _project_preview(project, issue["node_id"], fields)
-    _run_project_steps(ref, project, fields, (api, caller, None, None))
+    issue_journal.write_project(
+        ref, project, fields, (api, caller, _audit, ADD_ITEM, SET_FIELD)
+    )
     return None
