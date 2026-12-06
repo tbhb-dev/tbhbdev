@@ -22,30 +22,11 @@ CRITERIA = {
     "Chore": (1, 3),
     "Spike": (1, 3),
 }
-TYPES = CRITERIA.keys() | {
-    "Task",
-    "Incident",
-    "Problem",
-    "Request",
-    "Change",
-    "Decision",
-}
-FIELDS = {
-    "type",
-    "labels",
-    "title",
-    "criteria",
-    "verification",
-    "owner",
-    "repo",
-    "evidence",
-    "parent",
-    "blocked-by",
-    "duplicate-of",
-    "status",
-    "ready",
-    "merged-pr",
-}
+EXTRA_TYPES = {"Task", "Incident", "Problem", "Request", "Change", "Decision"}
+TYPES = CRITERIA.keys() | EXTRA_TYPES
+BASE_FIELDS = {"type", "labels", "title", "criteria", "verification", "owner", "repo"}
+MORE_FIELDS = {"evidence", "parent", "blocked-by", "duplicate-of"}
+FIELDS = BASE_FIELDS | MORE_FIELDS | {"status", "ready", "merged-pr"}
 ITEM_FIELDS = {"criteria", "verification"}
 RELATIONS = ("parent", "blocked-by", "duplicate-of")
 PARENT_TYPES = {"Epic": "Initiative", "Feature": "Epic"}
@@ -137,11 +118,8 @@ def _fields(lines: list[str]) -> dict[str, list[str]]:
 def _parse_bool(field: str, fields: dict[str, list[str]]) -> bool:
     if field not in fields:
         return False
-    value = fields[field][0]
-    if value == "true":
-        return True
-    if value == "false":
-        return False
+    if (value := fields[field][0]) in ("true", "false"):
+        return value == "true"
     message = f"{field} must be true or false"
     raise ValueError(message)
 
@@ -210,13 +188,9 @@ def _counts(block: Block) -> list[Finding]:
     if block.type == "Task":
         if count:
             findings.append(Finding(block.id, "Task must have no criteria", count))
-        if not 1 <= len(block.verification) <= MAX_VERIFICATION:
+        if not 1 <= (vcount := len(block.verification)) <= MAX_VERIFICATION:
             findings.append(
-                Finding(
-                    block.id,
-                    "Task verification must be 1 to 3",
-                    len(block.verification),
-                )
+                Finding(block.id, "Task verification must be 1 to 3", vcount)
             )
     return findings
 
