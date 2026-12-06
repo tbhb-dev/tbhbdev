@@ -13,9 +13,7 @@ type IssueMap = dict[str, dict[str, object]]
 type Fixture = tuple[str, str, str, IssueMap]
 
 
-def _fake_client(
-    monkeypatch: pytest.MonkeyPatch, responses: IssueMap | Exception
-) -> None:
+def _fake(monkeypatch: pytest.MonkeyPatch, responses: IssueMap | Exception) -> None:
     class Client:
         def rest(self, method: str, path: str) -> dict[str, object]:
             assert method == "GET"
@@ -28,14 +26,10 @@ def _fake_client(
     monkeypatch.setattr("tbhbdev.issue_check.GhClient", Client)
 
 
-def _sec(*parts: tuple[str, str]) -> str:
-    return "\n\n".join(f"## {h}\n\n{b}" for h, b in parts)
-
-
-_EPIC_PARENT: IssueMap = {
+_EPIC: IssueMap = {
     "/repos/o/r/issues/10": {"title": "Parent", "type": {"name": "Initiative"}}
 }
-_FEAT_PARENT: IssueMap = {
+_FEAT: IssueMap = {
     "/repos/o/r/issues/10": {"title": "Parent", "type": {"name": "Epic"}}
 }
 
@@ -43,99 +37,91 @@ _VALID_FIXTURES: list[Fixture] = [
     (
         "chore",
         "Remove unused template helper",
-        _sec(
-            ("Outcome", "The unused helper is removed from the repository."),
-            ("Verification", "- V1: Helper file is absent."),
+        (
+            "## Outcome\n\nThe unused helper is removed from the repo.\n\n"
+            "## Verification\n\n- V1: Helper file is absent."
         ),
         {},
     ),
     (
         "defect",
         "Preview freezes when opened",
-        _sec(
-            ("Outcome", "Readers can reopen previews."),
-            ("Actual", "The preview freezes."),
-            ("Reproduction", "1. Open report."),
-            ("Acceptance criteria", "- AC1: Preview responds."),
-            ("Verification", "- V1: Regression test: Preview responds."),
+        (
+            "## Outcome\n\nReaders can reopen previews.\n\n## Actual\n\n"
+            "The preview freezes.\n\n## Reproduction\n\n1. Open report.\n\n"
+            "## Acceptance criteria\n\n- AC1: Preview responds.\n\n"
+            "## Verification\n\n- V1: Regression test: Preview responds."
         ),
         {},
     ),
     (
         "epic",
         "Weekly report delivery",
-        _sec(
-            ("Outcome", "Weekly reports arrive on Monday."),
-            ("Context", "Teams need scheduled reports."),
-            ("Acceptance criteria", "- AC1: Weekly reports arrive."),
-            ("Verification", "- V1: Monday run succeeds."),
+        (
+            "## Outcome\n\nWeekly reports arrive on Monday.\n\n## Context\n\n"
+            "Teams need scheduled reports.\n\n## Acceptance criteria\n\n"
+            "- AC1: Weekly reports arrive.\n\n## Verification\n\n- V1: Run succeeds."
         ),
-        _EPIC_PARENT,
+        _EPIC,
     ),
     (
         "feature",
         "Readers can retry previews",
-        _sec(
-            ("Outcome", "Readers can reopen previews."),
-            ("Context", "Readers need reliable previews."),
-            ("Acceptance criteria", "- AC1: Preview responds.\n- AC2: Retry works."),
-            ("Verification", "- V1: Preview responds."),
+        (
+            "## Outcome\n\nReaders can reopen previews.\n\n## Context\n\n"
+            "Readers need reliable previews.\n\n## Acceptance criteria\n\n"
+            "- AC1: Preview responds.\n- AC2: Retry works.\n\n"
+            "## Verification\n\n- V1: Preview responds."
         ),
-        _FEAT_PARENT,
+        _FEAT,
     ),
-    ("imported", "Original imported title", _sec(("Context", "Original text.")), {}),
+    ("imported", "Original imported title", "## Context\n\nOriginal text.", {}),
     (
         "incident",
         "Reports vanished during export",
-        _sec(
-            ("Context", "Exports stopped after the deploy."),
-            ("Next step", "Restore the export queue."),
+        (
+            "## Context\n\nExports stopped after deploy.\n\n"
+            "## Next step\n\nRestore the export queue."
         ),
         {},
     ),
     (
         "initiative",
         "Reports reach every team",
-        _sec(
-            ("Outcome", "Every team receives weekly reports."),
-            ("Context", "Manual exports are slow."),
-            ("Acceptance criteria", "- AC1: Teams receive reports."),
-            ("Verification", "- V1: Delivery log shows all teams."),
+        (
+            "## Outcome\n\nEvery team receives weekly reports.\n\n## Context\n\n"
+            "Manual exports are slow.\n\n## Acceptance criteria\n\n"
+            "- AC1: Teams receive reports.\n\n## Verification\n\n- V1: Log shows teams."
         ),
         {},
     ),
     (
         "research",
         "Which cache improves reports?",
-        _sec(
-            ("Question", "Which cache wins?"),
-            ("Decision", "Choose cache policy."),
-            ("Scope", "Compare cache results."),
-            ("Deliverable location", "reports/cache.md"),
-            (
-                "Verification",
-                "- V1: The report exists at the stated deliverable location",
-            ),
+        (
+            "## Question\n\nWhich cache wins?\n\n## Decision\n\nPick a cache.\n\n"
+            "## Scope\n\nCompare cache results.\n\n## Deliverable location\n\n"
+            "reports/cache.md\n\n## Verification\n\n"
+            "- V1: The report exists at the stated deliverable location"
         ),
         {},
     ),
     (
         "spike",
         "Which cache improves reports?",
-        _sec(
-            ("Question", "Which cache wins?"),
-            ("Decision", "Choose cache policy."),
-            ("Acceptance criteria", "- AC1: Preview responds."),
-            ("Verification", "- V1: Preview responds."),
+        (
+            "## Question\n\nWhich cache wins?\n\n## Decision\n\nPick a cache.\n\n"
+            "## Acceptance criteria\n\n- AC1: Preview responds.\n\n"
+            "## Verification\n\n- V1: Preview responds."
         ),
         {},
     ),
     (
         "task",
         "Add a report preview retry button",
-        _sec(
-            ("Description", "Add a retry button so readers recover from errors."),
-            ("Verification", "- V1: The preview loads when readers retry."),
+        (
+            "## Description\n\nAdd a retry button so readers recover from errors.\n\n"
+            "## Verification\n\n- V1: The preview loads when readers retry."
         ),
         {},
     ),
@@ -164,7 +150,7 @@ def test_check_valid_issue_per_type(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     kind, title, body, extra = fixture
-    _fake_client(monkeypatch, _payload(kind, title, body, extra))
+    _fake(monkeypatch, _payload(kind, title, body, extra))
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.chdir(tmp_path)
     assert issue_check.run("o/r#1", json_output=True) == 0
@@ -184,7 +170,7 @@ def test_check_invalid_issue_per_type(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     kind, title, _, extra = fixture
-    _fake_client(monkeypatch, _payload(kind, title, "Missing sections.", extra))
+    _fake(monkeypatch, _payload(kind, title, "Missing sections.", extra))
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.chdir(tmp_path)
     assert issue_check.run("o/r#1", json_output=True) == 1
@@ -212,7 +198,7 @@ def test_check_requires_one_valid_area_label(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     _, title, body, _ = _VALID_FIXTURES[0]
-    _fake_client(
+    _fake(
         monkeypatch,
         {
             "/repos/o/r/issues/1": {
@@ -240,12 +226,7 @@ def test_check_requires_one_valid_area_label(
         ("epic", None, None),
         ("epic", "https://api.github.com/repos/o/r/issues/10", "Feature"),
     ],
-    ids=[
-        "feature-no-parent",
-        "feature-wrong-parent",
-        "epic-no-parent",
-        "epic-wrong-parent",
-    ],
+    ids=["feat-none", "feat-wrong", "epic-none", "epic-wrong"],
 )
 def test_check_requires_right_parent_type(
     kind: str,
@@ -264,12 +245,9 @@ def test_check_requires_right_parent_type(
             "parent_issue_url": parent_url,
         }
     }
-    if parent_url is not None and parent_type is not None:
-        responses["/repos/o/r/issues/10"] = {
-            "title": "Parent",
-            "type": {"name": parent_type},
-        }
-    _fake_client(monkeypatch, responses)
+    if parent_url and parent_type:
+        responses["/repos/o/r/issues/10"] = {"type": {"name": parent_type}}
+    _fake(monkeypatch, responses)
     assert issue_check.run("o/r#1", json_output=True) == 1
     result = json.loads(capsys.readouterr().out)
     assert result["outcome"] == "fail"
@@ -282,7 +260,7 @@ def test_check_requires_right_parent_type(
 def test_check_api_failure_returns_error(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    _fake_client(monkeypatch, subprocess.CalledProcessError(1, ["gh", "api"]))
+    _fake(monkeypatch, subprocess.CalledProcessError(1, ["gh", "api"]))
     assert issue_check.run("o/r#1", json_output=True) == 2
     out = capsys.readouterr().out
     assert "pass" not in out
@@ -298,7 +276,7 @@ def test_check_parent_api_failure_returns_error(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     _, title, body, _ = next(row for row in _VALID_FIXTURES if row[0] == "feature")
-    _fake_client(
+    _fake(
         monkeypatch,
         {
             "/repos/o/r/issues/1": {
