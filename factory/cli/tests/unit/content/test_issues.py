@@ -168,10 +168,7 @@ def test_close_issue(reason: str, comment: str | None, tmp_path: Path) -> None:
     if comment is not None:
         expected.append(("POST", f"{REF.path}/comments", {"body": comment}))
     payload = {"state": "closed", "state_reason": reason.replace("-", "_")}
-    assert client.calls == [
-        *expected,
-        ("PATCH", REF.path, payload),
-    ]
+    assert client.calls == [*expected, ("PATCH", REF.path, payload)]
     assert audit(tmp_path)[-1]["verb"] == "close_issue"
 
 
@@ -298,9 +295,7 @@ def test_close_refused(
     ],
 )
 def test_link_sub_issue(
-    case: tuple[str, str, str, str],
-    tmp_path: Path,
-    scans: list[tuple[str, str]],
+    case: tuple[str, str, str, str], tmp_path: Path, scans: list[tuple[str, str]]
 ) -> None:
     parent_vis, child_vis, parent_type, child_type = case
     client = RecordingClient(
@@ -538,9 +533,7 @@ def test_alpha_issue_relationship(
 
 
 def test_alpha_issue_relationship_reports_api_error(
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
     def fail(argv: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
         assert argv == ["gh", "api", "--method", "GET", "/repos/example/other/issues/9"]
@@ -555,8 +548,7 @@ def test_alpha_issue_relationship_reports_api_error(
 
 @pytest.mark.parametrize("ref", ["7", "#0", "#-7", "#²", "bad#7", "example/..#7"])
 def test_alpha_issue_relationship_rejects_bad_refs(
-    ref: str,
-    capsys: pytest.CaptureFixture[str],
+    ref: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
     with pytest.raises(SystemExit) as exc:
         close_main(["issue", "link-sub", ref, "#9"], prog="tbhbdev issue")
@@ -566,8 +558,7 @@ def test_alpha_issue_relationship_rejects_bad_refs(
 
 @pytest.mark.parametrize("direction", [(), ("--by", "#9", "--blocking", "#8")])
 def test_alpha_issue_relationship_requires_one_direction(
-    direction: tuple[str, ...],
-    capsys: pytest.CaptureFixture[str],
+    direction: tuple[str, ...], capsys: pytest.CaptureFixture[str]
 ) -> None:
     with pytest.raises(SystemExit) as exc:
         close_main(["issue", "block", "#7", *direction], prog="tbhbdev issue")
