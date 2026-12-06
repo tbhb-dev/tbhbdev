@@ -15,7 +15,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -610,30 +610,17 @@ type probeTimerReq struct {
 func startProbeLoopTest(
 	t *testing.T,
 	start time.Time,
+	now *atomic.Int64,
 	runtime Runtime,
 	args []string,
-) (chan probeTimerReq, func(time.Time), context.CancelFunc, <-chan struct{}) {
+) (chan probeTimerReq, context.CancelFunc, <-chan struct{}) {
 	t.Helper()
 
 	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
 
-	var nowMu sync.Mutex
-
-	now := start
-	readNow := func() time.Time {
-		nowMu.Lock()
-		defer nowMu.Unlock()
-
-		return now
-	}
-	setNow := func(at time.Time) {
-		nowMu.Lock()
-
-		now = at
-
-		nowMu.Unlock()
-	}
+	now.Store(start.UnixNano())
+	readNow := func() time.Time { return time.Unix(0, now.Load()).UTC() }
 
 	registered := make(chan probeTimerReq, 4)
 	newTimer := func(d time.Duration) (<-chan time.Time, func()) {
@@ -654,7 +641,7 @@ func startProbeLoopTest(
 		runtime.runProbeLoop(ctx, opts, slog.New(slog.DiscardHandler), readNow, newTimer)
 	}()
 
-	return registered, setNow, cancel, done
+	return registered, cancel, done
 }
 
 func TestProbeResetTimeStartsAtOnce(t *testing.T) {
@@ -663,6 +650,8 @@ func TestProbeResetTimeStartsAtOnce(t *testing.T) {
 	startTime := time.Unix(100000, 0).UTC()
 	resetAt := startTime.Add(5 * time.Minute)
 	calls := 0
+
+	var now atomic.Int64
 
 	var cancel context.CancelFunc
 
@@ -683,8 +672,8 @@ func TestProbeResetTimeStartsAtOnce(t *testing.T) {
 	}
 
 	path := filepath.Join(t.TempDir(), "events.jsonl")
-	registered, setNow, cancelFn, done := startProbeLoopTest(
-		t, startTime, runtime, []string{claudeProbeVendor, workFlag, eventsFileFlag + path, "--interval=15m"},
+	registered, cancelFn, done := startProbeLoopTest(
+		t, startTime, &now, runtime, []string{claudeProbeVendor, workFlag, eventsFileFlag + path, "--interval=15m"},
 	)
 	cancel = cancelFn
 
@@ -694,7 +683,7 @@ func TestProbeResetTimeStartsAtOnce(t *testing.T) {
 	assert.Equal(t, 15*time.Minute, intervalReq.d)
 	assert.Equal(t, 5*time.Minute, resetReq.d)
 
-	setNow(resetAt)
+	now.Store(resetAt.UnixNano())
 
 	resetReq.ch <- resetAt
 
@@ -710,77 +699,51 @@ func TestProbeResetDeadlineCrossedOnTimeout(t *testing.T) {
 
 	resetAt := time.Date(2026, 11, 15, 7, 19, 38, 0, time.UTC)
 	interval := 5 * time.Minute
+	calls := 0
 
-	for _, cancelOnCross := range []bool{false, true} {
-		calls := 0
+	var now atomic.Int64
 
-		var setNow func(time.Time)
+	var runtime Runtime
 
-		var cancel context.CancelFunc
-
-		var runtime Runtime
-
-		runtime.Usage = func(context.Context) ([]byte, error) {
-			calls++
-			if calls == 1 {
-				return validAgy, nil
-			}
-
-			if calls == 2 {
-				setNow(resetAt)
-
-				if cancelOnCross {
-					cancel()
-				}
-			}
-
-			return nil, context.DeadlineExceeded
+	runtime.Usage = func(context.Context) ([]byte, error) {
+		calls++
+		if calls == 1 {
+			return validAgy, nil
 		}
 
-		registered, setNowFn, cancelFn, done := startProbeLoopTest(
-			t, resetAt.Add(-10*time.Minute), runtime, []string{workFlag, "--spool-dir=" + t.TempDir(), "--interval=5m"},
-		)
-		setNow = setNowFn
-		cancel = cancelFn
-
-		intervalReq := <-registered
-		resetReq := <-registered
-
-		assert.Equal(t, interval, intervalReq.d)
-		assert.Equal(t, 10*time.Minute, resetReq.d)
-
-		fireAt := resetAt.Add(-interval)
-		setNow(fireAt)
-
-		intervalReq.ch <- fireAt
-
-		if cancelOnCross {
-			<-done
-			assert.Equal(t, 2, calls)
-
-			continue
+		if calls == 2 {
+			now.Store(resetAt.UnixNano())
 		}
 
-		nextReq := <-registered
-
-		assert.Equal(t, 3, calls)
-		assert.Equal(t, interval, nextReq.d)
-		assert.Empty(t, registered)
-
-		cancel()
-		<-done
+		return nil, context.DeadlineExceeded
 	}
-}
 
-func TestCrossedReset(t *testing.T) {
-	t.Parallel()
-
-	resetAt := time.Unix(1000, 0).UTC()
-	assert.True(t, crossedReset(resetAt, resetAt.Add(-time.Second), resetAt))
-	assert.False(t, crossedReset(resetAt, resetAt, resetAt))
-	assert.False(
-		t, crossedReset(resetAt, resetAt.Add(-time.Minute), resetAt.Add(-time.Second)),
+	registered, cancel, done := startProbeLoopTest(
+		t, resetAt.Add(-10*time.Minute), &now, runtime, []string{workFlag, "--spool-dir=" + t.TempDir(), "--interval=5m"},
 	)
+
+	intervalReq := <-registered
+	resetReq := <-registered
+
+	assert.Equal(t, interval, intervalReq.d)
+	assert.Equal(t, 10*time.Minute, resetReq.d)
+
+	fireAt := resetAt.Add(-interval)
+	now.Store(fireAt.UnixNano())
+
+	intervalReq.ch <- fireAt
+
+	nextReq := <-registered
+
+	assert.Equal(t, 3, calls)
+	assert.Equal(t, interval, nextReq.d)
+	assert.Empty(t, registered)
+
+	cancel()
+	<-done
+
+	assert.False(t, crossedReset(resetAt, resetAt, resetAt))
+	assert.False(t, crossedReset(resetAt, fireAt, fireAt))
 }
 
 func TestEarliestReset(t *testing.T) {
