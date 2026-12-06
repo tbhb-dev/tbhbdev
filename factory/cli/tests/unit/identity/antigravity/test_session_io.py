@@ -171,12 +171,13 @@ def test_cmd_record_agy_edit(repo: Path, monkeypatch: pytest.MonkeyPatch) -> Non
     feed(monkeypatch, data)
     assert dispatcher.cmd_record("antigravity", env) == 0
     rec = sessions.load_record(records.sha256_64(CONV))
-    assert rec["harness"] == "antigravity"
+    assert rec["harness"] == "antigravity:1.4.12"
     assert rec["model"] == "gemini-3.8-flash-low"
     assert rec["brain_root"] == str(brain)
     name = f"{records.hx(records.sha256_64(CONV))}.json"
     expected = {
-        "harness": "antigravity",
+        "harness": "antigravity:1.4.12",
+        "root": records.sha256_64(CONV),
         "model": "gemini-3.8-flash-low",
         "brain_root": str(brain),
     }
@@ -187,6 +188,28 @@ def test_cmd_record_agy_edit(repo: Path, monkeypatch: pytest.MonkeyPatch) -> Non
     (got,) = receipts_of(repo, records.sha256_64(CONV))
     assert (got["path"], got["effort"], got["surface"]) == ("hello.txt", "low", "cli")
     assert got["model"] == "gcp.gemini:gemini-3.8-flash"
+
+
+def test_child_record_names_its_resolved_root(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    brain = repo.parent / "brain"
+    write_message(brain, SUB, "m.json", invoke(CONV, SUB))
+    feed(
+        monkeypatch,
+        {
+            "conversationId": SUB,
+            "workspacePaths": [str(repo)],
+            "artifactDirectoryPath": str(brain / SUB),
+        },
+    )
+    assert (
+        dispatcher.cmd_record("antigravity", {"ANTIGRAVITY_LS_VERSION": "cli-1.4.12"})
+        == 0
+    )
+    rec = sessions.load_record(records.sha256_64(SUB), repo)
+    assert rec["root"] == records.sha256_64(CONV)
+    assert rec["harness"] == "antigravity:1.4.12"
 
 
 def test_cmd_record_agy_ignores_non_edits(
