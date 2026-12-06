@@ -17,6 +17,7 @@ from tbhbdev import content_review, cue_runtime
 from tbhbdev.agent import credentials, review_post, run_stop_hook, runfiles
 from tbhbdev.agent.decisions import request as requests
 from tbhbdev.agent.model import Harness, Invalid, Profile, RunKind, RunRequest
+from tbhbdev.identity import records as identity_records
 from tbhbdev.identity.commit import grammar as identity_commit_grammar
 from tbhbdev.review import review, review_doc
 
@@ -44,8 +45,33 @@ def draft(event: str = "COMMENT", head: str = HEAD, *, findings: bool = False) -
     )
 
 
+VERSIONS = {"codex": "0.171.0", "claude-code": "2.1.0", "antigravity": "1.4.0"}
+
+
+def record_sessions(directory: Path, launch_name: str, flaw: str | None) -> None:
+    """Write the root session record each harness's hooks would leave."""
+    if flaw == "no-record":
+        return
+    sessions = directory / "sessions"
+    sessions.mkdir()
+    for slug, number in VERSIONS.items():
+        root = identity_records.sha256_64(f"session-{slug}")
+        record = {
+            "harness": slug if flaw == "no-version" else f"{slug}:{number}",
+            "root": root,
+            "launch": identity_records.sha256_64(
+                "other" if flaw == "other-launch" else launch_name
+            ),
+        }
+        (sessions / f"{identity_records.hx(root)}.json").write_text(json.dumps(record))
+
+
 def make(
-    tmp_path: Path, text: str | None, name: str = "review-7.md"
+    tmp_path: Path,
+    text: str | None,
+    name: str = "review-7.md",
+    *,
+    flaw: str | None = None,
 ) -> tuple[state.Run, state.Prepared]:
     workspace = tmp_path / "ws"
     directory = workspace / ".git" / "tbhb-alpha"
@@ -53,6 +79,7 @@ def make(
     if text is not None:
         (directory / name).write_text(text)
     files = runfiles.RunFiles(tmp_path / "runs", "r1")
+    record_sessions(directory, files.name, flaw)
     files.write("out.final", f"Review complete.\nVERDICT: GO {HEAD}\n")
     request = RunRequest(
         repo="github.com/o/r",
@@ -268,12 +295,13 @@ def test_posts_at_the_pinned_commit_with_identity_in_the_body(
     assert payload["body"].startswith("## Summary")
     assert "VERDICT:" not in payload["body"]
     assert HEAD not in payload["body"]
-    assert payload["body"].endswith(f"\n\n{review_post.stamp(run)}\n")
+    assert payload["body"].endswith(f"\n\n{review_post.stamp(run, tmp_path / 'ws')}\n")
     assert (
-        "Generated-by: LLM effort=high;harness=codex;launch=sha-256-64:"
+        "Generated-by: LLM effort=high;harness=codex:0.171.0;launch=sha-256-64:"
         in payload["body"]
     )
-    assert ";model=openai:gpt-6.2-sol;surface=exec" in payload["body"]
+    assert ";model=openai:gpt-6.2-sol;session=sha-256-64:" in payload["body"]
+    assert ";surface=exec" in payload["body"]
     assert run.files.path("review").read_text() == "github.com/o/r#7 99"
 
 
@@ -794,35 +822,65 @@ def test_a_build_cannot_mint_a_review_post_token(
     )
 
 
+def test_review_trailer_names_the_session_and_versioned_harness(
+    tmp_path: Path,
+) -> None:
+    run, _ = make(tmp_path, draft())
+    trailer = review_post.stamp(run, tmp_path / "ws")
+    session = identity_records.sha256_64("session-codex")
+    assert "harness=codex:0.171.0;" in trailer
+    assert f";session={session};" in trailer
+    assert identity_commit_grammar.check_message(trailer) == []
+
+
+@pytest.mark.parametrize("flaw", ["no-record", "no-version", "other-launch"])
+def test_review_without_session_or_version_refuses_to_post(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, flaw: str
+) -> None:
+    run, prepared = make(tmp_path, draft(), flaw=flaw)
+    monkeypatch.setattr(credentials, "review_post_token", mint_token)
+    api = Api(monkeypatch)
+    with pytest.raises(review_post.PostRefusedError, match="no session and harness"):
+        review_post.stamp(run, tmp_path / "ws")
+    assert not review_post.posted(run, prepared)
+    assert api.calls == []
+    assert "no session and harness version" in run.files.path("log").read_text()
+
+
 def test_review_attribution(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     run, _ = make(tmp_path, draft())
     request = replace(run.request, harness=Harness.AGY, variant="a")
     monkeypatch.setattr(run, "request", request)
-    trailer = review_post.stamp(run)
-    assert "harness=antigravity;" in trailer
+    trailer = review_post.stamp(run, tmp_path / "ws")
+    assert "harness=antigravity:1.4.0;" in trailer
     assert trailer.endswith(";variant=a")
     assert identity_commit_grammar.check_message(trailer) == []
     monkeypatch.setattr(run, "request", replace(request, variant="a;b"))
     with pytest.raises(review_post.PostRefusedError, match="invalid LLM trailer"):
-        review_post.stamp(run)
+        review_post.stamp(run, tmp_path / "ws")
     monkeypatch.setattr(run, "request", replace(request, model="a;b"))
     with pytest.raises(review_post.PostRefusedError, match="invalid LLM trailer"):
-        review_post.stamp(run)
+        review_post.stamp(run, tmp_path / "ws")
 
 
 @pytest.mark.parametrize(
     ("harness", "model", "effort", "expected"),
     [
-        (Harness.CODEX, "gpt-6.2-sol", "xhigh", "effort=xhigh;harness=codex;"),
-        (Harness.CLAUDE, "claude-opus-5-5", "high", "effort=high;harness=claude-code;"),
+        (Harness.CODEX, "gpt-6.2-sol", "xhigh", "effort=xhigh;harness=codex:0.171.0;"),
+        (
+            Harness.CLAUDE,
+            "claude-opus-5-5",
+            "high",
+            "effort=high;harness=claude-code:2.1.0;",
+        ),
         (Harness.AGY, "gemini-3.8-flash-low", "auto", None),
         (
             Harness.AGY,
             "gemini-3.8-flash-low",
             "high",
-            "effort=low;harness=antigravity;",
+            "effort=low;harness=antigravity:1.4.0;",
         ),
-        (Harness.AGY, "gemini-unknown", "high", "LLM harness=antigravity;"),
+        (Harness.AGY, "gemini-unknown", "high", "LLM harness=antigravity:1.4.0;"),
         (Harness.CODEX, "gpt-6.2-sol", "auto", None),
         (Harness.CLAUDE, "claude-opus-5-5", "auto", None),
         (Harness.AGY, "gemini-3.8-flash-low", "typo", None),
@@ -858,4 +916,4 @@ def test_review_launch_and_post_share_the_effort_rule(  # noqa: PLR0913, PLR0917
         assert api.calls == []
     else:
         requests.validate(run.request)
-        assert expected in review_post.stamp(run)
+        assert expected in review_post.stamp(run, tmp_path / "ws")

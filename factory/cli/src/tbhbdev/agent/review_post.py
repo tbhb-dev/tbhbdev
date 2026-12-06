@@ -21,6 +21,7 @@ from tbhbdev.content_review import check_review
 from tbhbdev.gh_app import api as gh_app_api
 from tbhbdev.identity import models as identity_models
 from tbhbdev.identity import records as identity_records
+from tbhbdev.identity import storage as identity_storage
 from tbhbdev.identity import trailers as identity_trailers
 from tbhbdev.identity.commit import grammar as identity_commit_grammar
 from tbhbdev.pull_request.frontmatter import parse_frontmatter
@@ -198,7 +199,31 @@ def create(sub: Submission, token: str, run: Run) -> int | None:
         )
 
 
-def stamp(run: Run) -> str:
+def run_session(run: Run, workspace: Path, slug: str) -> tuple[str, str]:
+    """The root session hash and versioned harness the run's hooks recorded.
+
+    Raises:
+        PostRefusedError: No root session of this launch recorded both.
+    """
+    launch = identity_records.sha256_64(run.files.name)
+    sessions = workspace / ".git" / identity_storage.STORE / "sessions"
+    for path in sorted(sessions.glob("*.json")):
+        record = identity_storage.read_record(path)
+        session = identity_records.hash_ok(record.get("root"))
+        harness = identity_records.as_str(record.get("harness"))
+        if (
+            record.get("launch") == launch
+            and session
+            and identity_records.hx(session) == path.stem
+            and harness
+            and harness.startswith(f"{slug}:")
+        ):
+            return session, harness
+    message = "no session and harness version recorded for this run"
+    raise PostRefusedError(message)
+
+
+def stamp(run: Run, workspace: Path) -> str:
     """Build the host-written attribution for the review."""
     request = run.request
     key = (
@@ -211,12 +236,14 @@ def stamp(run: Run) -> str:
     except Invalid as exc:
         raise PostRefusedError(str(exc)) from exc
     model, effort = identity_models.model_effort(key, request.model, raw_effort)
+    session, harness = run_session(run, workspace, identity_models.SLUGS[key])
     value = identity_trailers.format_value(
         {
             "effort": effort or "",
-            "harness": identity_models.SLUGS[key],
+            "harness": harness,
             "launch": identity_records.sha256_64(run.files.name),
             "model": model or "",
+            "session": session,
             "surface": request.kind.value,
             "variant": request.variant or "",
         }
@@ -307,7 +334,7 @@ def posted(run: Run, prepared: Prepared) -> bool:
             number,
             text,
             run.request.commit or "",
-            stamp(run),
+            stamp(run, workspace),
             workspace,
             document,
         )

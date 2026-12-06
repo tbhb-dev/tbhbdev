@@ -1,6 +1,7 @@
 """Host orchestration with fake credentials and disposable launch processes."""
 
 import dataclasses
+import json
 import subprocess
 from contextlib import ExitStack
 from pathlib import Path
@@ -33,6 +34,7 @@ from tbhbdev.agent.run_host import preflight as host_preflight
 from tbhbdev.agent.run_host import publication as host_publication
 from tbhbdev.agent.run_host import republish as host_republish
 from tbhbdev.agent.run_host import state
+from tbhbdev.identity import records as identity_records
 from tbhbdev.pull_request.draft import DRAFT
 
 __all__ = ["pytestmark"]
@@ -129,7 +131,17 @@ def test_review_post_failure_sets_the_completion_status(
     run.files.write("out.final", f"VERDICT: GO {run.request.commit}\n")
     if failure is None or isinstance(failure, TimeoutError):
         directory = Path(prepared.paths.worktree) / ".git" / "tbhb-alpha"
-        directory.mkdir(parents=True)
+        (directory / "sessions").mkdir(parents=True)
+        root = identity_records.sha256_64("session")
+        (directory / "sessions" / f"{identity_records.hx(root)}.json").write_text(
+            json.dumps(
+                {
+                    "harness": f"{run.request.harness.value}:1.0.0",
+                    "root": root,
+                    "launch": identity_records.sha256_64(run.files.name),
+                }
+            )
+        )
         draft = (
             f"---\npr: 7\ncommit_id: '{run.request.commit}'\nevent: COMMENT\n---\n"
             "## Summary\n\nThe change preserves existing behavior.\n\n"
