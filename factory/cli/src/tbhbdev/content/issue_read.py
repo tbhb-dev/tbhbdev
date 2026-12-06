@@ -119,6 +119,12 @@ class _GitHubReader:
         except OSError, RuntimeError, ValueError, SubprocessError:
             return {}
 
+    def _visible_nodes(self, batch: list[object], context: str) -> list[Json]:
+        visible = [node for node in batch if isinstance(node, dict)]
+        if len(batch) != len(visible):
+            self.problems.append(f"{context}: restricted endpoint")
+        return visible
+
     def pages(self, query: str, variables: Json, root: str, context: str) -> list[Json]:
         nodes: list[Json] = []
         cursor: str | None = None
@@ -131,12 +137,7 @@ class _GitHubReader:
                 reason = "missing page" if cursor else "restricted or unavailable"
                 self.problems.append(f"{context}: {reason}")
                 return nodes
-            visible = [
-                node for node in cast("list[object]", batch) if isinstance(node, dict)
-            ]
-            nodes.extend(visible)
-            if len(batch) != len(visible):
-                self.problems.append(f"{context}: restricted endpoint")
+            nodes.extend(self._visible_nodes(cast("list[object]", batch), context))
             match info:
                 case {"hasNextPage": False}:
                     break
