@@ -3,6 +3,7 @@
 import re
 import subprocess  # nosec B404
 from contextlib import suppress
+from dataclasses import dataclass
 from html import unescape
 from typing import TYPE_CHECKING, cast
 from urllib.parse import unquote, urlparse
@@ -32,6 +33,7 @@ __all__ = [
     "SET_FIELD",
     "Client",
     "GhClient",
+    "IssueEdit",
     "IssueRef",
     "Json",
     "ProjectFields",
@@ -467,34 +469,38 @@ def _source_revision(issue: Mapping[str, object]) -> tuple[object, ...]:
     )
 
 
-def _build_edit_payload(  # noqa: PLR0913 -- Internal builder for edit_issue.
-    current: Json,
-    *,
-    title: str | None,
-    issue_type: str | None,
-    labels: Sequence[str] | None,
-    assignees: Sequence[str] | None,
-    sections: Mapping[str, str] | None,
-    fields: Mapping[str, object] | None,
-    clear_fields: Sequence[str],
-) -> tuple[Json, str, str]:
+@dataclass(frozen=True)
+class IssueEdit:
+    """Selected fields and sections to patch on an existing issue."""
+
+    title: str | None = None
+    issue_type: str | None = None
+    labels: Sequence[str] | None = None
+    assignees: Sequence[str] | None = None
+    sections: Mapping[str, str] | None = None
+    fields: Mapping[str, object] | None = None
+    clear_fields: Sequence[str] = ()
+    expected_version: int | None = None
+
+
+def _build_edit_payload(current: Json, patch: IssueEdit) -> tuple[Json, str, str]:
     raw_body = current.get("body") or ""
     if not isinstance(raw_body, str):
         msg = "invalid issue body"
         raise Refused(msg)
     prose, existing_record = split_issue_record(raw_body)
-    new_prose = _patch_sections(prose, sections) if sections else prose
+    new_prose = _patch_sections(prose, patch.sections) if patch.sections else prose
     record: dict[str, object] = (
         dict(existing_record) if existing_record is not None else {}
     )
-    record_changed = bool(fields)
-    if fields:
-        record.update(fields)
-    for key in clear_fields:
+    record_changed = bool(patch.fields)
+    if patch.fields:
+        record.update(patch.fields)
+    for key in patch.clear_fields:
         if key in record:
             del record[key]
             record_changed = True
-    if sections or record_changed:
+    if patch.sections or record_changed:
         new_body = (
             render_issue_body(new_prose, record)
             if existing_record is not None or record
@@ -505,35 +511,28 @@ def _build_edit_payload(  # noqa: PLR0913 -- Internal builder for edit_issue.
 
     payload: Json = {}
     current_title = current.get("title") or ""
-    if title is not None and title != current_title:
-        payload["title"] = title
-    effective_title = title if title is not None else str(current_title)
+    if patch.title is not None and patch.title != current_title:
+        payload["title"] = patch.title
+    effective_title = patch.title if patch.title is not None else str(current_title)
     if new_body != raw_body:
         payload["body"] = new_body
-    if issue_type is not None and issue_type != _issue_type(current):
-        payload["type"] = issue_type
-    if labels is not None and list(labels) != _item_names(
+    if patch.issue_type is not None and patch.issue_type != _issue_type(current):
+        payload["type"] = patch.issue_type
+    if patch.labels is not None and list(patch.labels) != _item_names(
         current.get("labels"), "name"
     ):
-        payload["labels"] = list(labels)
-    if assignees is not None and list(assignees) != _item_names(
+        payload["labels"] = list(patch.labels)
+    if patch.assignees is not None and list(patch.assignees) != _item_names(
         current.get("assignees"), "login"
     ):
-        payload["assignees"] = list(assignees)
+        payload["assignees"] = list(patch.assignees)
     return payload, effective_title, new_body
 
 
-def edit_issue(  # noqa: PLR0913 -- Public plugin interface.
+def edit_issue(
     ref: IssueRef,
+    patch: IssueEdit,
     *,
-    title: str | None = None,
-    issue_type: str | None = None,
-    labels: Sequence[str] | None = None,
-    assignees: Sequence[str] | None = None,
-    sections: Mapping[str, str] | None = None,
-    fields: Mapping[str, object] | None = None,
-    clear_fields: Sequence[str] = (),
-    expected_version: int | None = None,
     client: Client | None = None,
     caller: str = "tbhbdev",
     dry_run: bool = False,
@@ -546,29 +545,22 @@ def edit_issue(  # noqa: PLR0913 -- Public plugin interface.
         msg = f"invalid issue payload for {ref.issue_id}"
         raise Refused(msg)
     current_version = _issue_version(current)
-    if expected_version is not None and current_version != expected_version:
+    if patch.expected_version is not None and current_version != patch.expected_version:
         msg = (
             f"stale revision for {ref.issue_id}: "
-            f"expected {expected_version}, got {current_version}"
+            f"expected {patch.expected_version}, got {current_version}"
         )
         raise issue_journal.JournalConflict(msg)
 
-    payload, effective_title, new_body = _build_edit_payload(
-        current,
-        title=title,
-        issue_type=issue_type,
-        labels=labels,
-        assignees=assignees,
-        sections=sections,
-        fields=fields,
-        clear_fields=clear_fields,
-    )
+    payload, effective_title, new_body = _build_edit_payload(current, patch)
 
     def validate(pending: Sequence[str]) -> None:
         if "edit_issue" not in pending:
             return
-        if issue_type is not None:
-            _validate_type_change(api, current, issue_type, effective_title, new_body)
+        if patch.issue_type is not None:
+            _validate_type_change(
+                api, current, patch.issue_type, effective_title, new_body
+            )
         texts = [
             (cast("str", payload[k]), label)
             for k, label in (

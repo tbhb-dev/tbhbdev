@@ -269,8 +269,7 @@ def _run_edit(args: argparse.Namespace) -> str:
     )
     try:
         with scope:
-            result = content_issues.edit_issue(
-                args.id,
+            patch = content_issues.IssueEdit(
                 title=args.title,
                 issue_type=args.issue_type,
                 labels=labels,
@@ -279,6 +278,10 @@ def _run_edit(args: argparse.Namespace) -> str:
                 fields=fields,
                 clear_fields=clear_fields,
                 expected_version=args.if_version,
+            )
+            result = content_issues.edit_issue(
+                args.id,
+                patch,
                 client=GhClient(),
                 caller="tbhbdev issue edit",
                 dry_run=args.dry_run,
