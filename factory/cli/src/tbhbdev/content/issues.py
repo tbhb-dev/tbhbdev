@@ -145,20 +145,22 @@ class IssueJournal:
 
     def receipt(self, request_id: str) -> IssueReceipt | None:
         """Load a persisted receipt by request ID."""
-        raw = self._load(self._key("req", request_id))
-        if raw is None:
+        r = self._load(self._key("req", request_id))
+        if r is None:
             return None
+        done = tuple(cast("list[str]", r["completed_steps"]))
+        todo = tuple(cast("list[str]", r["pending_steps"]))
         return IssueReceipt(
-            cast("str", raw["request_id"]),
-            cast("str | None", raw.get("issue_id")),
-            cast("str | None", raw.get("origin")),
-            cast("str", raw["request_digest"]),
-            cast("str", raw["opaque_marker"]),
-            cast("dict[str, int]", raw["revisions"]),
-            tuple(cast("list[str]", raw["completed_steps"])),
-            tuple(cast("list[str]", raw["pending_steps"])),
-            cast("str", raw["status"]),
-            cast("dict[str, str]", raw.get("data", {})),
+            cast("str", r["request_id"]),
+            cast("str | None", r.get("issue_id")),
+            cast("str | None", r.get("origin")),
+            cast("str", r["request_digest"]),
+            cast("str", r["opaque_marker"]),
+            cast("dict[str, int]", r["revisions"]),
+            done,
+            todo,
+            cast("str", r["status"]),
+            cast("dict[str, str]", r.get("data", {})),
         )
 
     def origin_of(self, issue: IssueRef | str) -> str | None:
@@ -431,41 +433,24 @@ def create_issue(  # noqa: PLR0913 -- Public plugin interface.
     out: list[IssueRef] = []
 
     def _exec(rec: IssueReceipt | None) -> None:
-        if (
-            rec is not None
-            and "create_issue" in rec.completed_steps
-            and rec.issue_id is not None
-        ):
+        if rec and "create_issue" in rec.completed_steps and rec.issue_id:
             ref = _parse_issue_id(rec.issue_id)
         else:
-            ref = IssueRef(
-                owner,
-                name,
-                cast(
-                    "int", api.rest("POST", f"/repos/{repo}/issues", payload)["number"]
-                ),
-            )
+            res = api.rest("POST", f"/repos/{repo}/issues", payload)
+            ref = IssueRef(owner, name, cast("int", res["number"]))
             _audit(ref, "create_issue", "pass", caller=caller)
-            if active is not None and rec is not None:
+            if active and rec:
                 rec = active.journal.advance(rec, "create_issue", issue_id=ref.issue_id)
         out.append(ref)
         if project is not None:
-            _run_project_steps(
-                ref,
-                project,
-                fields,
-                (api, caller, active.journal if active else None, rec),
-            )
+            j = active.journal if active else None
+            _run_project_steps(ref, project, fields, (api, caller, j, rec))
 
     _run_journaled(active, (), ("create_issue", d_in, steps), _exec)
-    if (
-        not out
-        and active is not None
-        and (done := active.journal.receipt(active.request_id)) is not None
-        and done.issue_id is not None
-    ):
-        return _parse_issue_id(done.issue_id)
-    return out[0]
+    if out:
+        return out[0]
+    done = active.journal.receipt(active.request_id) if active else None
+    return _parse_issue_id(cast("str", done.issue_id)) if done else out[0]
 
 
 def add_comment(
@@ -488,10 +473,11 @@ def add_comment(
         if receipt is not None and (active := _CURRENT_REQUEST.get()) is not None:
             active.journal.advance(receipt, "add_comment", issue_ids=(ref.issue_id,))
 
+    d: Json = {"issue": ref.issue_id, "body": text}
     _run_journaled(
         _CURRENT_REQUEST.get(),
         (ref.issue_id,),
-        ("add_comment", {"issue": ref.issue_id, "body": text}, ("add_comment",)),
+        ("add_comment", d, ("add_comment",)),
         _exec,
     )
     return None

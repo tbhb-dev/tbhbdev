@@ -799,17 +799,18 @@ def test_journal_origin_and_resume(tmp_path: Path) -> None:
     assert re.origin_of(REF) == "vault:f1"
     rec = re.receipt("req-1")
     assert rec is not None
-    assert (rec.issue_id, rec.origin, rec.status) == (
-        "example/demo#7",
-        "vault:f1",
-        "c" + "ompleted",
-    )
-    assert (rec.completed_steps, rec.revisions["current"]) == (("create_issue",), 1)
+    assert (
+        rec.issue_id,
+        rec.origin,
+        rec.status,
+        rec.completed_steps,
+        rec.revisions["current"],
+    ) == ("example/demo#7", "vault:f1", "completed", ("create_issue",), 1)
     assert rec.request_digest
     assert rec.opaque_marker
 
     fail = FailField()
-    flds: dict[str, cw.Json] = {"F1": {"text": "1"}, "F2": {"text": "2"}}
+    fields: dict[str, cw.Json] = {"F1": {"text": "1"}, "F2": {"text": "2"}}
     with (
         re.request("rm", expected_revision=0, origin="v:o2"),
         pytest.raises(RuntimeError),
@@ -820,17 +821,17 @@ def test_journal_origin_and_resume(tmp_path: Path) -> None:
             "B",
             issue_type="Task",
             project="P",
-            fields=flds,
+            fields=fields,
             client=fail,
         )
     assert all("origin" not in (p or {}) for _, _, p in fail.calls)
     pend = cw.IssueJournal(cache_dir=cache).receipt("rm")
     assert pend is not None
-    assert (pend.status, pend.completed_steps) == (
+    assert (pend.status, pend.completed_steps, pend.pending_steps) == (
         "pending",
         ("create_issue", "add_to_project"),
+        ("set_project_field:F1", "set_project_field:F2"),
     )
-    assert pend.pending_steps == ("set_project_field:F1", "set_project_field:F2")
     with (
         re.request("rc", expected_revision=0),
         pytest.raises(cw.JournalConflict, match="pending steps"),
@@ -846,7 +847,7 @@ def test_journal_origin_and_resume(tmp_path: Path) -> None:
                 "B",
                 issue_type="Task",
                 project="P",
-                fields=flds,
+                fields=fields,
                 client=resumed,
             )
             == REF
