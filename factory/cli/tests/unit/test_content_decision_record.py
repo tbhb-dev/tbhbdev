@@ -345,7 +345,7 @@ def test_decision_record_links_round_trip_both_directions() -> None:
     assert round_tripped["decision:1"].links.amended_by == ("decision:2",)
     assert round_tripped["decision:1"].links.superseded_by == ("decision:3",)
     assert round_tripped["decision:2"].links.amends == ("decision:1",)
-    assert round_tripped["decision:3"].links.supersedes == ("decision:1",)
+    assert round_tripped["decision:3"].links.supersedes == ("decision:1", "decision:99")
     assert round_tripped["decision:3"].links.resolves == ("issue:99",)
     assert round_tripped["issue:99"].links.resolved_by == ("decision:3",)
     assert round_tripped["decision:1"].private_receipt()["decided_by"] == (
