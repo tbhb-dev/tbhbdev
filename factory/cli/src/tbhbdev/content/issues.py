@@ -5,7 +5,6 @@ import subprocess  # nosec B404
 from contextlib import suppress
 from dataclasses import dataclass
 from html import escape, unescape
-from itertools import count
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 from urllib.parse import unquote
@@ -221,7 +220,8 @@ def _work_note_body(api: Client, ref: IssueRef, note: WorkNote) -> str:
 
 def _recover_work_note(api: Client, ref: IssueRef, marked_body: object) -> Json:
     page_size = 100
-    for page in count(1):
+    page = 1
+    while True:
         path = f"{ref.path}/comments?per_page={page_size}&page={page}"
         response: object = api.rest("GET", path)
         if not isinstance(response, list):
@@ -231,9 +231,9 @@ def _recover_work_note(api: Client, ref: IssueRef, marked_body: object) -> Json:
             if comment.get("body") == marked_body:
                 return comment
         if len(response) < page_size:
-            break
-    message = "work note outcome is uncertain because its marker was not found"
-    raise RuntimeError(message)
+            message = "work note outcome is uncertain because its marker was not found"
+            raise RuntimeError(message)
+        page += 1
 
 
 def add_comment(

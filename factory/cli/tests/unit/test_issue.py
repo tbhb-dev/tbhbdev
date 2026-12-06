@@ -841,3 +841,12 @@ def test_existing_issue_usage_keeps_prior_exit_code(
         cli.main(argv)
     assert exc.value.code == 2
     assert capsys.readouterr().out == ""
+
+
+def test_local_comment_rejects_work_note_flags(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert (
+        cli.main(["issue", "comment", "7", "--body", "Note", "--kind", "update"]) == 64
+    )
+    assert "work notes require a live issue reference" in capsys.readouterr().err
