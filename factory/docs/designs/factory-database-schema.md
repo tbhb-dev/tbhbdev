@@ -33,7 +33,7 @@ None.
 These design choices follow the existing `tbhbdev analytics` PostgreSQL conventions (`0001_initial.sql` and role grants), and tools or ops can revise them before or after the first migration:
 
 - **D1: separate `meta` and `factory` schemas.** `meta` holds migration and loader state (`meta.migration` and `meta.load`), while `factory` holds domain tables. Reversible in `0001_initial.sql` before first deploy.
-- **D2: natural keys for idempotent backfill, surrogate identities where order matters.** `agent_run` keys on `(host, run)` with last-line-wins upserts. `admin_audit_event` uses a monotonic `seq` identity plus `UNIQUE (id, phase)` to preserve the Secure Hash Algorithm (SHA) 256 `prev` hash chain. Append-only write logs use `id bigint GENERATED ALWAYS AS IDENTITY` plus a `(source_host, source_file, byte_offset)` uniqueness key so re-running the loader never duplicates rows.
+- **D2: natural keys for idempotent backfill, surrogate identities where order matters.** `agent_run` keys on `(host, run)` with last-line-wins updates. `admin_audit_event` uses a monotonic `seq` identity plus `UNIQUE (id, phase)` to preserve the Secure Hash Algorithm (SHA) 256 `prev` hash chain. Append-only write logs use `id bigint GENERATED ALWAYS AS IDENTITY` plus a `(source_host, source_file, byte_offset)` uniqueness key so re-running the loader never duplicates rows.
 - **D3: local hash-chained audit remains fail-closed primary during transition.** `tbhbdev admin` continues writing its local `calls.jsonl` (and sending `segment-N.jsonl` off-host) before any network or credential call, so a database outage never weakens or blocks fail-closed auditing.
 - **D4: JavaScript Object Notation Binary (JSONB) for nested telemetry payloads.** `usage`, `bazel`, `phase_seconds`, `published`, `ended_for` on `agent_run`, and `changed` on `repo_bootstrap_event` stay `jsonb` so schema evolution in command-line telemetry doesn't require Data Definition Language (DDL) migrations.
 
@@ -141,7 +141,7 @@ CREATE INDEX agent_run_trace_id_idx
   WHERE trace_id IS NOT NULL;
 ```
 
-- **Keys:** `PRIMARY KEY (host, run)` matches the archive key (`<host>/<run>`) and makes last-line-wins upserts idempotent.
+- **Keys:** `PRIMARY KEY (host, run)` matches the archive key (`<host>/<run>`) and makes last-line-wins updates idempotent.
 - **Indexes:** support run history by repository (`repo, started DESC`) and active or running sweep queries (`state, started DESC`). Separate partial indexes cover recent completions (`ended DESC`) and OpenTelemetry trace lookup (`trace_id`).
 
 #### 3. `factory.admin_audit_event` (from `calls.jsonl` and `segment-*.jsonl`)
