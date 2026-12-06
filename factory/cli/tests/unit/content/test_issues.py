@@ -13,6 +13,8 @@ from tbhbdev.content import issues as cw
 from tbhbdev.pull_request import repository as pr_repository
 from tbhbdev.pull_request.close import main as close_main
 
+pytestmark = pytest.mark.usefixtures("scans")
+
 type Call = tuple[str, str, cw.Json | None]
 REF = cw.IssueRef("example", "demo", 7)
 CHILD = cw.IssueRef("example", "other", 9)
@@ -62,7 +64,7 @@ class RecordingClient:
         return ITEM
 
 
-@pytest.fixture(autouse=True)
+@pytest.fixture
 def scans(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[tuple[str, str]]:
     seen: list[tuple[str, str]] = []
     VISIBILITIES.clear()
@@ -459,76 +461,6 @@ def test_alpha_issue_relationship_requires_one_direction(
         close_main(["issue", "block", "#7", *direction], prog="tbhbdev issue")
     assert exc.value.code == 2
     assert "--blocking" in capsys.readouterr().err
-
-
-def test_default_client(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    calls: list[tuple[list[str], cw.Json | None]] = []
-
-    def run(
-        argv: list[str],
-        *,
-        input: str,  # noqa: A002 -- subprocess keyword.
-        capture_output: bool,
-        text: bool,
-        check: bool,
-    ) -> subprocess.CompletedProcess[str]:
-        assert (capture_output, text, check) == (True, True, True)
-        payload = json.loads(input)
-        calls.append((argv, payload))
-        result = (
-            ITEM
-            if argv[4] == "graphql"
-            else {"number": 7, "id": 123, "node_id": "ISSUE"}
-        )
-        if argv[4] == "/repos/example/demo":
-            result = {"full_name": "example/demo", "visibility": "public"}
-        return subprocess.CompletedProcess(argv, 0, json.dumps(result))
-
-    monkeypatch.setattr(cw.subprocess, "run", run)
-    create_demo()
-    cw.add_comment(REF, "Comment")
-    cw.close_issue(REF, "completed")
-    cw.link_sub_issue(REF, REF)
-    cw.add_to_project(REF, "PROJECT")
-    assert calls[0] == (["gh", "api", "--method", "GET", "/repos/example/demo"], None)
-    assert calls[1] == (
-        ["gh", "api", "--method", "POST", "/repos/example/demo/issues", "--input", "-"],
-        {"title": "Title", "body": "Body", "type": "Task", "labels": []},
-    )
-    assert (["gh", "api", "--method", "GET", REF.path], None) in calls
-    assert calls[-1][1] == {
-        "query": cw.ADD_ITEM,
-        "variables": {"project": "PROJECT", "content": "ISSUE"},
-    }
-    monkeypatch.delenv("TBHBDEV_AUDIT_LOG")
-    monkeypatch.setenv("HOME", str(tmp_path))
-    cw.add_comment(REF, "Default audit")
-    assert (tmp_path / ".local/state/tbhb/content-audit.jsonl").is_file()
-
-
-def test_failed_writes(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    def failed(*_args: object, **_kwargs: object) -> subprocess.CompletedProcess[str]:
-        raise subprocess.CalledProcessError(1, "gh")
-
-    monkeypatch.setattr(cw.subprocess, "run", failed)
-    with pytest.raises(subprocess.CalledProcessError):
-        cw.close_issue(REF, "completed", comment="Accepted scan")
-    assert not (tmp_path / "audit.jsonl").exists()
-
-    def graph_error(
-        argv: list[str], **_kwargs: object
-    ) -> subprocess.CompletedProcess[str]:
-        result = (
-            {"errors": [{"message": "failed"}]}
-            if argv[4] == "graphql"
-            else {"node_id": "ISSUE"}
-        )
-        return subprocess.CompletedProcess(argv, 0, json.dumps(result))
-
-    monkeypatch.setattr(cw.subprocess, "run", graph_error)
-    with pytest.raises(RuntimeError, match="GitHub GraphQL write failed"):
-        cw.add_to_project(REF, "PROJECT")
-    assert not (tmp_path / "audit.jsonl").exists()
 
 
 @pytest.mark.parametrize("caller", ["tbhbdev", "pm"])

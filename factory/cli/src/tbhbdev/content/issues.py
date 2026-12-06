@@ -62,6 +62,17 @@ _ORIGIN = re.compile(
 )
 
 
+def _client(
+    client: Client | None, repository: str, *, projects: bool = False
+) -> Client:
+    if client is not None:
+        return client
+    api = GhClient()
+    if isinstance(GhClient, type) and isinstance(api, GhClient):
+        api.configure(repository, projects=projects)
+    return api
+
+
 def _scan(text: str, what: str, visibility: str) -> None:
     try:
         secret_scan.scan(
@@ -124,7 +135,7 @@ def create_issue(  # noqa: PLR0913 -- Public plugin interface.
             "create a local issue file instead of a GitHub issue"
         )
         raise Refused(message)
-    api = client if client is not None else GhClient()
+    api = _client(client, repo, projects=project is not None)
     visibility = _visibility(api, repo)
     body = _outgoing_body(body)
     labels = list(labels)
@@ -167,7 +178,7 @@ def add_comment(
     caller: str = "tbhbdev",
     dry_run: bool = False,
 ) -> Json | None:
-    api = client if client is not None else GhClient()
+    api = _client(client, f"{ref.owner}/{ref.repo}")
     return _write_text(ref, (api, caller), text, None, dry_run=dry_run)
 
 
@@ -185,7 +196,7 @@ def close_issue(  # noqa: PLR0913 -- Public plugin interface.
         "not-planned": "not_planned",
         "duplicate": "duplicate",
     }[reason]
-    api = client if client is not None else GhClient()
+    api = _client(client, f"{ref.owner}/{ref.repo}")
     return _write_text(ref, (api, caller), comment, state_reason, dry_run=dry_run)
 
 
@@ -245,7 +256,7 @@ def link_sub_issue(
     dry_run: bool = False,
 ) -> Json | None:
     """Delegate sub-issue linking to issue_relationships using issues.GhClient."""
-    api = client if client is not None else GhClient()
+    api = _client(client, f"{parent.owner}/{parent.repo}")
     return issue_relationships.link_sub_issue(
         parent, child, client=api, caller=caller, dry_run=dry_run
     )
@@ -260,7 +271,7 @@ def unlink_sub_issue(
     dry_run: bool = False,
 ) -> Json | None:
     """Delegate sub-issue unlinking to issue_relationships using issues.GhClient."""
-    api = client if client is not None else GhClient()
+    api = _client(client, f"{parent.owner}/{parent.repo}")
     return issue_relationships.unlink_sub_issue(
         parent, child, client=api, caller=caller, dry_run=dry_run
     )
@@ -275,7 +286,7 @@ def link_dependency(
     dry_run: bool = False,
 ) -> Json | None:
     """Delegate dependency linking to issue_relationships using issues.GhClient."""
-    api = client if client is not None else GhClient()
+    api = _client(client, f"{blocked.owner}/{blocked.repo}")
     return issue_relationships.link_dependency(
         blocked, blocker, client=api, caller=caller, dry_run=dry_run
     )
@@ -290,7 +301,7 @@ def unlink_dependency(
     dry_run: bool = False,
 ) -> Json | None:
     """Delegate dependency unlinking to issue_relationships using issues.GhClient."""
-    api = client if client is not None else GhClient()
+    api = _client(client, f"{blocked.owner}/{blocked.repo}")
     return issue_relationships.unlink_dependency(
         blocked, blocker, client=api, caller=caller, dry_run=dry_run
     )
@@ -326,7 +337,7 @@ def add_to_project(  # noqa: PLR0913 -- Public plugin interface.
     dry_run: bool = False,
 ) -> Json | None:
     """Accept a project node ID and field IDs mapped to GraphQL field values."""
-    api = client if client is not None else GhClient()
+    api = _client(client, f"{ref.owner}/{ref.repo}", projects=True)
 
     def validate(_pending: Sequence[str]) -> None:
         if fields:
