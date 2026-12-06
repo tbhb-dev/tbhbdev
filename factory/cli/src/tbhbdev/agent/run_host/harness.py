@@ -17,7 +17,7 @@ from tbhbdev.agent import (
 )
 from tbhbdev.agent.bundle import home
 from tbhbdev.agent.decisions import run_state
-from tbhbdev.agent.model import AgyPolicy, Harness, Policy, RunPaths
+from tbhbdev.agent.model import AgyPolicy, Harness, Invalid, Policy, Profile, RunPaths
 from tbhbdev.agent.run_host import (
     bazel_shutdown,
     command_line,
@@ -27,7 +27,11 @@ from tbhbdev.agent.run_host import (
     trace,
 )
 from tbhbdev.bazel import build_events
+from tbhbdev.identity import storage
 from tbhbdev.identity.commit.policy import RUN_MODEL_ENV
+from tbhbdev.identity.records import sha256_64
+from tbhbdev.identity.sessions import LAUNCH_FILE
+from tbhbdev.identity.trailers import utc
 from tbhbdev.install.hooks import run_hooks
 
 if TYPE_CHECKING:
@@ -96,6 +100,7 @@ def run_harness(
         stack.enter_context(gh_refresh.serve(gh, run.request, account, token))
     try:
         with process_group.defer_signals():
+            _record_review_launch(run, Path(paths.worktree))
             child = process_group.launch_owned(
                 process_group.Launch(command, env, paths.worktree, streams),
                 started=started,
@@ -118,6 +123,20 @@ def run_harness(
                     runfiles.copy_final(
                         run.tmpdir / "out.final", run.files.path("out.final")
                     )
+
+
+def _record_review_launch(run: Run, workspace: Path) -> None:
+    """Make the launch available for the review's first root session to claim."""
+    if run.request.profile is not Profile.REVIEW:
+        return
+    state = storage.state_dir(workspace)
+    if state is None:
+        message = "review workspace has no git identity store"
+        raise Invalid(message)
+    storage.write_json(
+        state / LAUNCH_FILE,
+        {"launch": sha256_64(run.files.name), "started_at": utc(time.time())},
+    )
 
 
 def harness_command(
