@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 import pytest
 
 from tbhbdev.content_decision_record import (
@@ -342,15 +344,33 @@ def test_decision_record_links_round_trip_both_directions() -> None:
     store: dict[str, DecisionRecord] = {}
     store = write_decision_record(store, d1)
     store = write_decision_record(store, d2)
+    links = DecisionLinks(amended_by=("decision:2",), resolved_by=("issue:99",))
+    store = write_decision_record(store, replace(d1, links=links))
     store = write_decision_record(store, d3)
 
     round_tripped = deserialize_records(serialize_records(store))
 
     assert round_tripped["decision:1"].links.amended_by == ("decision:2",)
     assert round_tripped["decision:1"].links.superseded_by == ("decision:3",)
+    assert round_tripped["decision:1"].links.resolved_by == ("issue:99",)
     assert round_tripped["decision:2"].links.amends == ("decision:1",)
     assert round_tripped["decision:3"].links.supersedes == ("decision:1",)
     assert round_tripped["decision:3"].links.resolves == ("issue:99",)
     assert round_tripped["decision:1"].private_receipt()["decided_by"] == (
         "Tony Burns <tbhb@example.test>"
     )
+
+
+def test_decision_record_rejects_invalid_payloads() -> None:
+    for build in (
+        lambda: DecisionDates(decided="bad"),
+        lambda: replace(_make_record("decision:1"), decider=" "),
+        lambda: replace(_make_record("decision:1"), type="Other"),
+        lambda: DecisionDates.from_dict({}),
+        lambda: DecisionDates.from_dict({"decided": "2026-12-06", "created": 1}),
+        lambda: DecisionLinks.from_dict({"amends": "bad"}),
+        lambda: DecisionRecord.from_dict({}),
+        lambda: deserialize_records("[]"),
+    ):
+        with pytest.raises(Refused):
+            build()
