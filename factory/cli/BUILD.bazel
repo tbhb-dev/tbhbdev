@@ -39,6 +39,7 @@ repo_files(visibility = [
 
 exports_files([
     "combine_coverage.sh",
+    "org-issue-descriptions.json",
     "pyproject.toml",
 ])
 

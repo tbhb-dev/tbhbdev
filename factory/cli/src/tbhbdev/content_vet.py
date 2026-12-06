@@ -22,6 +22,7 @@ WORK_VARIANTS = {
     "epic",
     "feature",
     "imported",
+    "incident",
     "initiative",
     "research",
     "spike",
@@ -281,7 +282,8 @@ def lint(
         result = check(draft, schemas)
     else:
         variant = _ISSUE_SCHEMAS / f"issue.{kind}.cue"
-        result = check(draft, schemas, variant_schema=variant, definition=_BODY)
+        body_schema = "_IncidentBody" if kind == "incident" else _BODY
+        result = check(draft, schemas, variant_schema=variant, definition=body_schema)
     return CheckResult(
         tuple(f for f in result.refusals if f.code != "parent-type"), result.warnings
     )
