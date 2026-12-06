@@ -5,5 +5,15 @@
   hosts: temporal
   gather_facts: false
   become: true
+  pre_tasks:
+    - name: Require the recorded Postgres 17 failure before applying the dedicated fallback
+      ansible.builtin.assert:
+        that:
+          - temporal_postgres17_failed_run | default(0) | int > 0
+        fail_msg: >-
+          Wait for the Temporal Postgres 17 CI gate. Apply this dedicated Postgres 16
+          deployment only after the gate fails and its run ID is recorded in
+          temporal_postgres17_failed_run.
+      when: not ansible_check_mode
   roles:
     - temporal
