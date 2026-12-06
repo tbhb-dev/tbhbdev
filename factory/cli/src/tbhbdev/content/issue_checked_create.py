@@ -53,7 +53,7 @@ def check_pilot(repo: str) -> None:
 
 
 def _has_names(d: dict[str, object], exp: dict[str, object], k: str, nk: str) -> bool:
-    items = raw if isinstance(raw := d.get(k), list) else ()
+    items = cast("list[object]", raw) if isinstance(raw := d.get(k), list) else ()
     names = {
         e if isinstance(e, str) else e.get(nk) if isinstance(e, dict) else None
         for e in items
@@ -113,14 +113,14 @@ def _reserve_uuid(journal: issue_journal.IssueJournal, req_id: str) -> str:
 
 def _checked_create(
     req: tuple[Client, str, str, str],
-    payload: dict[str, Json],
+    payload: dict[str, object],
     proj: tuple[str | None, ProjectFields | None],
     opts: tuple[str | None, bool, dict[str, object] | None],
 ) -> IssueRef | Json:
     api, repo, body, caller = req
     project, fields = proj
     request_id, dry_run, receipt_out = opts
-    out = {} if receipt_out is None else receipt_out
+    out: dict[str, object] = {} if receipt_out is None else receipt_out
     with ExitStack() as stack:
         if (active := issue_journal.current_request.get()) is None:
             journal = issue_journal.IssueJournal()
@@ -156,7 +156,8 @@ def _checked_create(
             "url": created.get("url", ""),
             "id": uid,
             "receipt": rec_dict,
-            **{k: payload.get(k, []) for k in ("title", "type", "labels", "assignees")},
+            "assignees": payload.get("assignees", []),
+            **{k: payload[k] for k in ("title", "type", "labels")},
         }
         return ref
 
@@ -188,7 +189,7 @@ def run_create(
         check_text_fn(api, text, what, visibility, repo=repo)
     if project is not None and fields:
         check_project_fn(api, project, fields)
-    payload: dict[str, Json] = {
+    payload: Json = {
         "title": title,
         "body": body,
         "type": issue_type,
