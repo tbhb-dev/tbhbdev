@@ -84,10 +84,9 @@ def _build_new_parser(prog: str) -> _Parser:
     show.add_argument("id", type=_non_blank)
     for reader in (listing, show):
         _add_read_flags(reader)
-    issue_read.add_list_flags(listing, _non_blank)
 
     view = sub.add_parser("view", help="View a GitHub issue.")
-    issue_read.add_view_flags(view, _non_blank)
+    issue_read.add_live_read_flags(listing, view, _non_blank)
 
     move = sub.add_parser("move", help="Check a proposed GitHub issue transfer.")
     move.add_argument("id", type=_non_blank, metavar="OWNER/REPO#N")

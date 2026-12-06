@@ -62,25 +62,18 @@ _PR_REF = re.compile(
 )
 
 
-def _add_flags(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--repo", action="append", metavar="OWNER/REPO")
-    parser.add_argument("--include", action="append", choices=SECTIONS)
-
-
-def add_list_flags(
-    parser: argparse.ArgumentParser, non_blank: Callable[[str], str]
+def add_live_read_flags(
+    listing: argparse.ArgumentParser,
+    view: argparse.ArgumentParser,
+    non_blank: Callable[[str], str],
 ) -> None:
-    _add_flags(parser)
+    view.add_argument("ref", type=non_blank)
+    view.add_argument("--json", action="store_true")
+    for parser in (listing, view):
+        parser.add_argument("--repo", action="append", metavar="OWNER/REPO")
+        parser.add_argument("--include", action="append", choices=SECTIONS)
     for name in _FILTERS:
-        parser.add_argument(f"--{name}", type=non_blank)
-
-
-def add_view_flags(
-    parser: argparse.ArgumentParser, non_blank: Callable[[str], str]
-) -> None:
-    parser.add_argument("ref", type=non_blank)
-    parser.add_argument("--json", action="store_true")
-    _add_flags(parser)
+        listing.add_argument(f"--{name}", type=non_blank)
 
 
 def qualified_ref(source: str) -> IssueRef | None:
@@ -131,11 +124,15 @@ class _GitHubReader:
                 return nodes
             visible, info = batch
             nodes.extend(visible)
-            valid, cursor = self._advance_cursor(info, seen, context)
-            if not valid:
-                return nodes
-            if cursor is None:
-                break
+            match info:
+                case {"hasNextPage": False}:
+                    break
+                case {"hasNextPage": True, "endCursor": str(end)} if end not in seen:
+                    seen.add(end)
+                    cursor = end
+                case _:
+                    self.problems.append(f"{context}: missing page cursor")
+                    return nodes
         count = _at(page, "totalCount")
         if not isinstance(count, int) or count != len(nodes):
             self.problems.append(f"{context}: restricted endpoints or missing results")
@@ -149,25 +146,11 @@ class _GitHubReader:
             reason = "missing page" if cursor else "restricted or unavailable"
             self.problems.append(f"{context}: {reason}")
             return None
-        visible = [
-            node for node in cast("list[object]", batch) if isinstance(node, dict)
-        ]
+        candidates = cast("list[object]", batch)
+        visible = [node for node in candidates if isinstance(node, dict)]
         if len(batch) != len(visible):
             self.problems.append(f"{context}: restricted endpoint")
         return visible, info
-
-    def _advance_cursor(
-        self, info: Json, seen: set[str], context: str
-    ) -> tuple[bool, str | None]:
-        match info:
-            case {"hasNextPage": False}:
-                return True, None
-            case {"hasNextPage": True, "endCursor": str(end)} if end not in seen:
-                seen.add(end)
-                return True, end
-            case _:
-                self.problems.append(f"{context}: missing page cursor")
-                return False, None
 
     def related(
         self, issue: Json, field: str, shape: str, *, options: str = ""
@@ -323,9 +306,8 @@ def _read_github_issues(
     keep = {"id", "address", "repo", "title", "state", "type", "revisions", "labels"}
     keep.update(sections)
     rows.sort(key=lambda row: (row["id"] is None, str(row["id"]), str(row["address"])))
-    return [
-        {key: value for key, value in row.items() if key in keep} for row in rows
-    ], reader.problems
+    rows = [{key: value for key, value in row.items() if key in keep} for row in rows]
+    return rows, reader.problems
 
 
 def _matching_reference(rows: list[Json], reference: str) -> list[Json]:
@@ -393,9 +375,8 @@ def _run(
         msg = "GitHub list options require a live read"
         raise argparse.ArgumentTypeError(msg)
     sections = args.include or []
-    rows, problems = _read_github_issues(
-        _repositories(args.repo or [], ref), ref, sections, filters
-    )
+    repos = _repositories(args.repo or [], ref)
+    rows, problems = _read_github_issues(repos, ref, sections, filters)
     result: Json = {"schema_version": 1, "complete": not problems, "problems": problems}
     if ref is not None:
         result["issue"] = _view_result(rows, ref, problems)
