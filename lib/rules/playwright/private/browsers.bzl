@@ -20,7 +20,7 @@ load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
 
 # The playwright-core release these browsers belong to, and its
 # browsers.json entries for chromium-headless-shell.
-PLAYWRIGHT_VERSION = "1.65.1"
+PLAYWRIGHT_VERSION = "1.65.2"
 CHROMIUM_HEADLESS_SHELL_REVISION = "1255"
 CHROMIUM_HEADLESS_SHELL_VERSION = "159.0.8154.6"
 
