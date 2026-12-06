@@ -1,0 +1,9 @@
+---
+- name: Destroy the fixture
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Remove the scratch checkout and home
+      ansible.builtin.file:
+        path: "{{ host_sync_fixture }}"
+        state: absent

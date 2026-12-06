@@ -1,0 +1,28 @@
+---
+- name: Prepare the fixture
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Create the scratch home
+      ansible.builtin.file:
+        path: "{{ host_sync_fixture }}/home"
+        state: directory
+        mode: '0700'
+
+    - name: Copy the fixture sources to the scratch checkout
+      ansible.builtin.copy:
+        src: source
+        dest: "{{ host_sync_fixture }}/"
+        mode: preserve
+
+    - name: Lock and commit the fixture packages
+      ansible.builtin.shell:
+        cmd: |
+          set -eu
+          uv lock
+          git init --quiet
+          git add .
+          git -c user.name=Molecule -c user.email=molecule@example.invalid \
+            commit --quiet -m 'Package the settings fixture'
+        chdir: "{{ host_sync_fixture }}/source"
+      changed_when: true

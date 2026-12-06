@@ -1,0 +1,13 @@
+---
+argument_specs:
+  main:
+    short_description: Install tbhbops and sync settings for a Linux account
+    options:
+      host_sync_user:
+        type: str
+        default: agent
+        description: Existing Linux account that owns the tool and runs the sync.
+      host_sync_tool_commit:
+        type: str
+        required: true
+        description: Full controller-side commit that provides tbhbops settings sync.
