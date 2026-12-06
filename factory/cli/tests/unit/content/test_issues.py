@@ -1,12 +1,14 @@
 import json
 import subprocess
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import partial
 from typing import Protocol
+from unittest.mock import Mock
 lazy from collections.abc import Callable
 lazy from pathlib import Path
 
 import pytest
+from unit.content.issue_create_cases import RECOVERY_CASES, RecoveryClient
 
 from tbhbdev.content import issue_relationships as ir
 from tbhbdev.content import issues as cw
@@ -131,6 +133,71 @@ def test_create_issue(scans: list[tuple[str, str]], tmp_path: Path) -> None:
     assert [(e["verb"], e["scan"]) for e in audit(tmp_path)] == [
         ("create_issue", "pass")
     ]
+
+
+@pytest.mark.parametrize(("case", "refusal"), RECOVERY_CASES)
+def test_create_recovery(case: str, refusal: str, tmp_path: Path) -> None:
+    client = RecoveryClient(case)
+    journal = cw.issue_journal.IssueJournal(root=tmp_path / "journal")
+    error = {
+        "rejected": subprocess.CalledProcessError,
+        "post-error": subprocess.CalledProcessError,
+        "invalid-post": cw.Refused,
+    }.get(case, TimeoutError)
+    with journal.request("lost"), pytest.raises(error):
+        create_demo(client=client)
+    receipt = journal.receipt("lost")
+    assert receipt is not None
+    post: cw.Json = {
+        "title": "Title",
+        "body": f"Body\n\n<!-- tbhbdev-issue:{receipt.opaque_marker} -->",
+        "type": "Task",
+        "labels": [],
+    }
+    assert client.posts == [post]
+    journal = cw.issue_journal.IssueJournal(root=journal.root)
+    with journal.request("lost"):
+        if refusal:
+            with pytest.raises(cw.Refused, match=refusal):
+                create_demo(client=client)
+        else:
+            assert create_demo(client=client) == REF
+            assert create_demo(client=client) == REF
+    receipt = journal.receipt("lost")
+    assert receipt is not None
+    assert receipt.issue_id == (None if refusal else REF.issue_id)
+    assert client.cursors == [None, "next"]
+    assert client.posts == [post] * (2 if case == "rejected" else 1)
+
+
+@pytest.mark.parametrize("save", [False, True])
+def test_create_refuses_conflicting_receipt(
+    *, save: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    journal = cw.issue_journal.IssueJournal(root=tmp_path / "journal")
+    client = RecordingClient()
+
+    def conflict(
+        receipt: cw.issue_journal.IssueReceipt, _step: str = "", _issue_id: str = ""
+    ) -> cw.issue_journal.IssueReceipt:
+        return replace(
+            receipt, issue_id="example/other#7", completed_steps=("create_issue",)
+        )
+
+    with journal.request("lost"):
+        if save:
+            create_demo(client=client)
+            receipt = journal.receipt("lost")
+            assert receipt is not None
+            monkeypatch.setattr(
+                journal, "reserve", Mock(return_value=conflict(receipt))
+            )
+        else:
+            monkeypatch.setattr(journal, "advance", conflict)
+        message = "conflicting reserved issue ID" if save else "could not confirm"
+        with pytest.raises(cw.issue_journal.JournalConflict, match=message):
+            create_demo(client=client)
+    assert [entry[0] for entry in client.calls] == ["POST"]
 
 
 def test_project(tmp_path: Path) -> None:

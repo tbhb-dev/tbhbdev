@@ -73,7 +73,7 @@ def _issue_page(api: Client, repo: str, variables: Json) -> tuple[list[object], 
     return nodes, info
 
 
-def _recover_created_issue(api: Client, repo: str, marker: str) -> IssueRef | None:
+def _find_marked_issue(api: Client, repo: str, marker: str) -> tuple[int, str] | None:
     owner, name = repo.split("/")
     cursor: str | None = None
     cursors: set[str] = set()
@@ -101,8 +101,13 @@ def _recover_created_issue(api: Client, repo: str, marker: str) -> IssueRef | No
             raise Refused(message)
         cursors.add(end)
         cursor = end
-    if candidate is None:
+    return candidate
+
+
+def _recover_created_issue(api: Client, repo: str, marker: str) -> IssueRef | None:
+    if (candidate := _find_marked_issue(api, repo, marker)) is None:
         return None
+    owner, name = repo.split("/")
     ref = IssueRef(owner, name, candidate[0])
     try:
         verified = api.rest("GET", ref.path)
@@ -115,9 +120,24 @@ def _recover_created_issue(api: Client, repo: str, marker: str) -> IssueRef | No
     return ref
 
 
-def _post_marked_issue(
-    api: Client, repo: str, payload: Json, marker: str, proof: Path
+def _resolve_create(
+    request: tuple[Client, str, Json, str],
+    receipt: issue_journal.IssueReceipt,
+    root: Path,
+    *,
+    resume: bool,
 ) -> int:
+    api, repo, payload, _ = request
+    marker = f"<!-- tbhbdev-issue:{receipt.opaque_marker} -->"
+    proof = root / f"rejected-{receipt.opaque_marker}"
+    if resume:
+        if ref := _recover_created_issue(api, repo, marker):
+            return ref.number
+        try:
+            proof.unlink()
+        except FileNotFoundError:
+            message = "issue create outcome is uncertain; keep the request"
+            raise Refused(message) from None
     try:
         result = api.rest(
             "POST",
@@ -163,18 +183,10 @@ def _create_with_receipt(
         existing = journal.receipt(request_id)
         receipt = journal.reserve(digest, steps)
         if receipt.issue_id is None:
-            marker = f"<!-- tbhbdev-issue:{receipt.opaque_marker} -->"
-            ref = _recover_created_issue(api, repo, marker) if existing else None
-            if ref is None:
-                proof = journal.root / f"rejected-{receipt.opaque_marker}"
-                if existing is not None:
-                    try:
-                        proof.unlink()
-                    except FileNotFoundError:
-                        message = "issue create outcome is uncertain; keep the request"
-                        raise Refused(message) from None
-                number = _post_marked_issue(api, repo, payload, marker, proof)
-                ref = IssueRef(owner, name, number)
+            number = _resolve_create(
+                request, receipt, journal.root, resume=existing is not None
+            )
+            ref = IssueRef(owner, name, number)
             receipt = journal.advance(receipt, step, ref.issue_id)
             if journal.receipt(request_id) != receipt:
                 message = (
