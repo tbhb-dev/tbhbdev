@@ -582,6 +582,105 @@ func TestMCPChannelContentLimit(t *testing.T) {
 	checkEqual(t, got.Content, "sample issues (action 'opened'): payload of 65537 bytes omitted.")
 }
 
+func deliverTestChannelEvent(t *testing.T, event channelEvent) channelParameters {
+	t.Helper()
+
+	notifications := make(chan *jsonrpc.Request, 1)
+	_, peer, notifier := connectMCPClient(t, claudeCodeClient, notifications)
+
+	ctx, cancel := context.WithTimeout(t.Context(), mcpTestTimeout)
+	defer cancel()
+
+	checkError(t, notifier.deliverChannel(ctx, peer, event))
+
+	select {
+	case req := <-notifications:
+		checkEqual(t, req.ID, jsonrpc.ID{})
+
+		var params channelParameters
+		checkError(t, json.Unmarshal(req.Params, &params))
+
+		return params
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+
+		return channelParameters{Meta: nil, Content: ""}
+	}
+}
+
+func TestMCPChannelCompaction(t *testing.T) {
+	const (
+		envName    = "EVENT_GATEWAY_PAYLOAD_FORMAT"
+		prEvent    = "pull_request"
+		largePad   = 70_000
+		labelCount = 50
+		labelSize  = 1500
+	)
+
+	repo := "owner/repo"
+	largePR := `{"action":"opened","number":42,"sender":{"login":"alice","id":1},"pull_request":{"number":42,` +
+		`"title":"Test PR","html_url":"https://github.com/owner/repo/pull/42","user":{"login":"alice","id":1},` +
+		`"body":"short"},"_links":{"self":{"href":"` + strings.Repeat("a", largePad) + `"}}}`
+	wantCompactPR := `{"action":"opened","number":42,"sender":{"login":"alice"},"pull_request":{"number":42,` +
+		`"title":"Test PR","html_url":"https://github.com/owner/repo/pull/42","user":{"login":"alice"},` +
+		`"body":"short"}}`
+
+	// AC1: Large pull_request arrives compacted with compact="true".
+	t.Setenv(envName, "")
+
+	params := deliverTestChannelEvent(t, channelEvent{
+		provider: githubProvider, event: prEvent, repository: &repo, delivery: "d1",
+		payload: json.RawMessage(largePR),
+	})
+	checkEqual(t, params.Meta["compact"], "true")
+	checkEqual(t, params.Meta["truncated"], "")
+	checkEqual(t, params.Content, wantCompactPR)
+
+	// AC2: Full-format variable delivers the original payload.
+	t.Setenv(envName, "full")
+
+	smallPR := `{"action":"opened","number":42,"_links":{"self":"x"}}`
+	params = deliverTestChannelEvent(t, channelEvent{
+		provider: githubProvider, event: prEvent, repository: &repo, delivery: "d2",
+		payload: json.RawMessage(smallPR),
+	})
+	checkEqual(t, params.Meta["compact"], "")
+	checkEqual(t, params.Content, smallPR)
+
+	// AC3: 64 KiB limit applies after compaction.
+	t.Setenv(envName, "")
+
+	labelName := strings.Repeat("b", labelSize)
+	labels := strings.Repeat(`{"name":"`+labelName+`"},`, labelCount-1) + `{"name":"` + labelName + `"}`
+	hugeCompactPR := `{"action":"opened","pull_request":{"labels":[` + labels + `]}}`
+	params = deliverTestChannelEvent(t, channelEvent{
+		provider: githubProvider, event: prEvent, repository: &repo, delivery: "d3",
+		payload: json.RawMessage(hugeCompactPR),
+	})
+	checkEqual(t, params.Meta["compact"], "true")
+	checkEqual(t, params.Meta["truncated"], "true")
+	checkEqual(t, strings.Contains(params.Content, "payload of "), true)
+	checkEqual(t, len(params.Content) < maxChannelContent, true)
+
+	// AC3: Grafana events keep their payload.
+	grafanaPayload := `{"status":"firing","url":"https://grafana.example/alert","_links":{"self":"x"}}`
+	params = deliverTestChannelEvent(t, channelEvent{
+		provider: grafanaProvider, event: "alert.firing", repository: nil, delivery: "d4",
+		payload: json.RawMessage(grafanaPayload),
+	})
+	checkEqual(t, params.Meta["compact"], "")
+	checkEqual(t, params.Content, grafanaPayload)
+
+	// Invalid JSON GitHub payload is delivered unchanged.
+	badJSON := `{not-json`
+	params = deliverTestChannelEvent(t, channelEvent{
+		provider: githubProvider, event: prEvent, repository: &repo, delivery: "d5",
+		payload: json.RawMessage(badJSON),
+	})
+	checkEqual(t, params.Meta["compact"], "")
+	checkEqual(t, params.Content, badJSON)
+}
+
 func TestMCPChannelNotice(t *testing.T) {
 	t.Parallel()
 

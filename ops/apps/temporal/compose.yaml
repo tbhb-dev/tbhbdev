@@ -6,52 +6,11 @@ x-hardening: &hardening
   security_opt: [no-new-privileges:true]
 
 services:
-  postgres:
-    <<: *hardening
-    image: postgres:16@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a
-    # The deployment creates and owns the data directory for this user.
-    user: "999:999"
-    mem_limit: 4g
-    environment:
-      POSTGRES_PASSWORD_FILE: /run/secrets/pg
-      PGDATA: /var/lib/postgresql/data/pgdata
-    volumes:
-      - type: bind
-        source: ${TEMPORAL_VOLUME:?Set the Temporal volume}/pgdata
-        target: /var/lib/postgresql/data/pgdata
-        bind: {create_host_path: false}
-      - ./.secrets/pg:/run/secrets/pg:ro
-      - type: bind
-        source: ${POSTGRES_LOG_DIR:?Set the Postgres log directory}
-        target: /var/log/postgresql
-        bind: {create_host_path: false}
-      - ./roles.sql:/etc/postgresql/roles.sql:ro
-    command:
-      - postgres
-      - -c
-      - max_connections=200
-      - -c
-      - shared_buffers=1GB
-      - -c
-      - logging_collector=on
-      - -c
-      - log_destination=jsonlog
-      - -c
-      - log_directory=/var/log/postgresql
-    healthcheck:
-      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "postgres"]
-      interval: 10s
-      timeout: 5s
-      retries: 12
-
   schema:
     <<: *hardening
     image: temporalio/admin-tools:1.32.2@sha256:4a95866efba29d7e17ab012df5232795e8b0ad0f7d5f9d1ec4df321f7792a754
     mem_limit: 256m
     restart: "no"
-    depends_on:
-      postgres:
-        condition: service_healthy
     volumes:
       - ./schema-job.sh:/etc/temporal/schema-job.sh:ro
     env_file: ./.secrets/temporal.env
@@ -67,7 +26,7 @@ services:
     volumes:
       - ./dynamicconfig/docker.yaml:/etc/temporal/config/dynamicconfig/docker.yaml:ro
       - ./certs/server:/certs:ro
-    # The deployment supplies POSTGRES_SEEDS with the database credentials.
+    # The deployment supplies the shared Postgres server and its credentials.
     env_file: ./.secrets/temporal.env
     environment:
       DB: postgres12

@@ -3,29 +3,11 @@
   ansible.builtin.assert:
     that:
       - temporal_root is match('^/[A-Za-z0-9_/-]+\Z')
-      - temporal_data_path is match('^/[A-Za-z0-9_/-]+\Z')
-      - temporal_logs_path is match('^/[A-Za-z0-9_/-]+\Z')
       - temporal_overlay_host is match('^[A-Za-z0-9-]+\Z')
+      - temporal_postgres_host is match('^[A-Za-z0-9.-]+\Z')
       - temporal_secrets_vault is match('^[A-Za-z0-9_-]+\Z')
-      - temporal_postgres_ref is match('^op://' ~ temporal_secrets_vault ~ '/[^/]+/[^/]+\Z')
       - temporal_app_ref is match('^op://' ~ temporal_secrets_vault ~ '/[^/]+/[^/]+\Z')
-      - temporal_exporter_ref is match('^op://' ~ temporal_secrets_vault ~ '/[^/]+/[^/]+\Z')
-      - temporal_object_store_ref is match('^op://' ~ temporal_secrets_vault ~ '/[^/]+/[^/]+\Z')
-      - temporal_backup_passphrase_ref is match('^op://' ~ temporal_secrets_vault ~ '/[^/]+/[^/]+\Z')
     quiet: true
-
-# Postgres fails on an unmounted volume instead of starting empty, and a data
-# directory on the root filesystem would fill it. Check mode must still check.
-- name: Check that the Postgres data and log volumes are mounted
-  ansible.builtin.command:
-    argv: [mountpoint, -q, "{{ item }}"]
-  loop:
-    - "{{ temporal_data_path }}"
-    - "{{ temporal_logs_path }}"
-  register: temporal_mount
-  failed_when: temporal_mount.rc != 0
-  changed_when: false
-  check_mode: false
 
 - name: Render the environment and secret files
   ansible.builtin.include_tasks: render.yml

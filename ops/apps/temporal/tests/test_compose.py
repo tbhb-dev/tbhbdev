@@ -17,7 +17,6 @@ def compose() -> dict[str, Any]:
 
 def test_services_are_hardened(compose: dict[str, Any]) -> None:
     assert set(compose["services"]) == {
-        "postgres",
         "schema",
         "temporal",
         "namespaces",
@@ -40,27 +39,19 @@ def test_services_share_one_network(compose: dict[str, Any]) -> None:
         assert set(service.get("networks", ["default"])) == {network}
 
 
-def test_host_paths_are_required(compose: dict[str, Any]) -> None:
-    volumes = compose["services"]["postgres"]["volumes"]
-    binds = {bind["target"]: bind for bind in volumes if isinstance(bind, dict)}
-    assert re.fullmatch(
-        r"\$\{TEMPORAL_VOLUME:\?[^}]*\}/pgdata",
-        binds["/var/lib/postgresql/data/pgdata"]["source"],
-    )
-    assert binds["/var/lib/postgresql/data/pgdata"]["bind"] == {
-        "create_host_path": False
-    }
-    assert re.fullmatch(
-        r"\$\{POSTGRES_LOG_DIR:\?[^}]*\}",
-        binds["/var/log/postgresql"]["source"],
-    )
-    assert binds["/var/log/postgresql"]["bind"] == {"create_host_path": False}
+def test_the_project_runs_no_postgres_and_mounts_no_data_volume(
+    compose: dict[str, Any],
+) -> None:
+    assert "postgres" not in compose["services"]
+    for service in compose["services"].values():
+        assert "postgres" not in service.get("depends_on", {})
+        for volume in service.get("volumes", []):
+            assert "pgdata" not in str(volume)
+            assert "/var/log/postgresql" not in str(volume)
 
 
 def test_file_mounts_are_read_only(compose: dict[str, Any]) -> None:
-    postgres_volumes = compose["services"]["postgres"]["volumes"]
     schema_volumes = compose["services"]["schema"]["volumes"]
-    assert "./roles.sql:/etc/postgresql/roles.sql:ro" in postgres_volumes
     assert "./schema-job.sh:/etc/temporal/schema-job.sh:ro" in schema_volumes
     for service in compose["services"].values():
         for volume in service.get("volumes", []):

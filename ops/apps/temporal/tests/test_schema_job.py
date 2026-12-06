@@ -6,7 +6,6 @@ from pathlib import Path
 
 APP_DIR = Path(__file__).parents[1]
 SCHEMA_JOB = APP_DIR / "schema-job.sh"
-ROLES_SQL = APP_DIR / "roles.sql"
 
 
 def _write_fake_sql_tool(tmp_path: Path, body: str) -> Path:
@@ -51,7 +50,7 @@ def test_schema_job_exists_and_starts_with_set_eu() -> None:
 
 
 def test_files_name_no_host_domain_or_address() -> None:
-    for path in (SCHEMA_JOB, ROLES_SQL):
+    for path in (SCHEMA_JOB,):
         text = path.read_text()
         assert not re.search(r"--ep\s+(?!\"\$)[A-Za-z0-9._-]+", text)
         assert not re.search(r"\b\d{1,3}(?:\.\d{1,3}){3}\b", text)
@@ -63,62 +62,16 @@ def test_files_name_no_host_domain_or_address() -> None:
         assert not re.search(r"https?://", text)
 
 
-def test_schema_job_creates_sets_up_and_updates_both_databases(
+def test_schema_job_initializes_and_updates_preprovisioned_empty_databases(
     tmp_path: Path,
 ) -> None:
-    log = tmp_path / "calls.log"
-    bin_dir = _write_fake_sql_tool(
-        tmp_path,
-        f'printf "%s|%s\\n" "$SQL_PASSWORD" "$*" >> "{log}"\n',
-    )
-
-    result = _run_schema_job(bin_dir)
-
-    assert result.returncode == 0, result.stderr
-    assert log.read_text().splitlines() == [
-        "app-password-placeholder|--plugin postgres12 --ep db-host-placeholder -p 5432 -u app-user-placeholder --db temporal create",
-        "app-password-placeholder|--plugin postgres12 --ep db-host-placeholder -p 5432 -u app-user-placeholder --db temporal setup-schema -v 0.0",
-        "app-password-placeholder|--plugin postgres12 --ep db-host-placeholder -p 5432 -u app-user-placeholder --db temporal update-schema -d /etc/temporal/schema/postgresql/v12/temporal/versioned",
-        "app-password-placeholder|--plugin postgres12 --ep db-host-placeholder -p 5432 -u app-user-placeholder --db temporal_visibility create",
-        "app-password-placeholder|--plugin postgres12 --ep db-host-placeholder -p 5432 -u app-user-placeholder --db temporal_visibility setup-schema -v 0.0",
-        "app-password-placeholder|--plugin postgres12 --ep db-host-placeholder -p 5432 -u app-user-placeholder --db temporal_visibility update-schema -d /etc/temporal/schema/postgresql/v12/visibility/versioned",
-    ]
-
-
-def test_schema_job_is_safe_on_already_setup_database(tmp_path: Path) -> None:
-    log = tmp_path / "calls.log"
-    bin_dir = _write_fake_sql_tool(
-        tmp_path,
-        f"""\
-printf "%s|%s\\n" "$SQL_PASSWORD" "$*" >> "{log}"
-case " $* " in
-  *" create "*)
-    echo 'pq: database already exists' >&2
-    exit 1
-    ;;
-esac
-""",
-    )
-
-    result = _run_schema_job(bin_dir, {"SQL_PASSWORD": "sql-password-placeholder"})
-
-    assert result.returncode == 0, result.stderr
-    assert log.read_text().splitlines() == [
-        "sql-password-placeholder|--plugin postgres12 --ep db-host-placeholder -p 5432 -u app-user-placeholder --db temporal create",
-        "sql-password-placeholder|--plugin postgres12 --ep db-host-placeholder -p 5432 -u app-user-placeholder --db temporal update-schema -d /etc/temporal/schema/postgresql/v12/temporal/versioned",
-        "sql-password-placeholder|--plugin postgres12 --ep db-host-placeholder -p 5432 -u app-user-placeholder --db temporal_visibility create",
-        "sql-password-placeholder|--plugin postgres12 --ep db-host-placeholder -p 5432 -u app-user-placeholder --db temporal_visibility update-schema -d /etc/temporal/schema/postgresql/v12/visibility/versioned",
-    ]
-
-
-def test_schema_job_sets_up_precreated_empty_database(tmp_path: Path) -> None:
     log = tmp_path / "calls.log"
     marker_dir = tmp_path / "markers"
     marker_dir.mkdir()
     bin_dir = _write_fake_sql_tool(
         tmp_path,
         f"""\
-printf "%s\\n" "$*" >> "{log}"
+printf "%s|%s\\n" "$SQL_PASSWORD" "$*" >> "{log}"
 db=""
 prev=""
 for arg in "$@"; do
@@ -129,7 +82,7 @@ for arg in "$@"; do
 done
 case " $* " in
   *" create "*)
-    echo "pq: database \\"$db\\" already exists" >&2
+    echo 'pq: permission denied to create database' >&2
     exit 1
     ;;
   *" setup-schema "*)
@@ -149,21 +102,75 @@ esac
 
     assert result.returncode == 0, result.stderr
     assert log.read_text().splitlines() == [
-        "--plugin postgres12 --ep db-host-placeholder -p 5432 -u app-user-placeholder --db temporal create",
-        "--plugin postgres12 --ep db-host-placeholder -p 5432 -u app-user-placeholder --db temporal update-schema -d /etc/temporal/schema/postgresql/v12/temporal/versioned",
-        "--plugin postgres12 --ep db-host-placeholder -p 5432 -u app-user-placeholder --db temporal setup-schema -v 0.0",
-        "--plugin postgres12 --ep db-host-placeholder -p 5432 -u app-user-placeholder --db temporal update-schema -d /etc/temporal/schema/postgresql/v12/temporal/versioned",
-        "--plugin postgres12 --ep db-host-placeholder -p 5432 -u app-user-placeholder --db temporal_visibility create",
-        "--plugin postgres12 --ep db-host-placeholder -p 5432 -u app-user-placeholder --db temporal_visibility update-schema -d /etc/temporal/schema/postgresql/v12/visibility/versioned",
-        "--plugin postgres12 --ep db-host-placeholder -p 5432 -u app-user-placeholder --db temporal_visibility setup-schema -v 0.0",
-        "--plugin postgres12 --ep db-host-placeholder -p 5432 -u app-user-placeholder --db temporal_visibility update-schema -d /etc/temporal/schema/postgresql/v12/visibility/versioned",
+        "app-password-placeholder|--plugin postgres12 --ep db-host-placeholder -p 5432 -u app-user-placeholder --db temporal update-schema -d /etc/temporal/schema/postgresql/v12/temporal/versioned",
+        "app-password-placeholder|--plugin postgres12 --ep db-host-placeholder -p 5432 -u app-user-placeholder --db temporal setup-schema -v 0.0",
+        "app-password-placeholder|--plugin postgres12 --ep db-host-placeholder -p 5432 -u app-user-placeholder --db temporal update-schema -d /etc/temporal/schema/postgresql/v12/temporal/versioned",
+        "app-password-placeholder|--plugin postgres12 --ep db-host-placeholder -p 5432 -u app-user-placeholder --db temporal_visibility update-schema -d /etc/temporal/schema/postgresql/v12/visibility/versioned",
+        "app-password-placeholder|--plugin postgres12 --ep db-host-placeholder -p 5432 -u app-user-placeholder --db temporal_visibility setup-schema -v 0.0",
+        "app-password-placeholder|--plugin postgres12 --ep db-host-placeholder -p 5432 -u app-user-placeholder --db temporal_visibility update-schema -d /etc/temporal/schema/postgresql/v12/visibility/versioned",
     ]
 
 
-def test_schema_job_fails_on_unexpected_database_error(tmp_path: Path) -> None:
+def test_schema_job_only_updates_initialized_databases(tmp_path: Path) -> None:
+    log = tmp_path / "calls.log"
     bin_dir = _write_fake_sql_tool(
         tmp_path,
-        """\
+        f"""\
+printf "%s|%s\\n" "$SQL_PASSWORD" "$*" >> "{log}"
+case " $* " in
+  *" create "*)
+    echo 'pq: permission denied to create database' >&2
+    exit 1
+    ;;
+esac
+""",
+    )
+
+    result = _run_schema_job(bin_dir, {"SQL_PASSWORD": "sql-password-placeholder"})
+
+    assert result.returncode == 0, result.stderr
+    assert log.read_text().splitlines() == [
+        "sql-password-placeholder|--plugin postgres12 --ep db-host-placeholder -p 5432 -u app-user-placeholder --db temporal update-schema -d /etc/temporal/schema/postgresql/v12/temporal/versioned",
+        "sql-password-placeholder|--plugin postgres12 --ep db-host-placeholder -p 5432 -u app-user-placeholder --db temporal_visibility update-schema -d /etc/temporal/schema/postgresql/v12/visibility/versioned",
+    ]
+
+
+def test_schema_job_fails_on_missing_database_without_setup(tmp_path: Path) -> None:
+    log = tmp_path / "calls.log"
+    bin_dir = _write_fake_sql_tool(
+        tmp_path,
+        f"""\
+printf "%s\\n" "$*" >> "{log}"
+case " $* " in
+  *" create "*)
+    echo 'pq: permission denied to create database' >&2
+    exit 1
+    ;;
+esac
+echo 'pq: database "temporal" does not exist' >&2
+exit 1
+""",
+    )
+
+    result = _run_schema_job(bin_dir)
+
+    assert result.returncode != 0
+    assert "does not exist" in result.stderr
+    assert "setup-schema" not in log.read_text()
+
+
+def test_schema_job_fails_on_unexpected_database_error(tmp_path: Path) -> None:
+    log = tmp_path / "calls.log"
+    bin_dir = _write_fake_sql_tool(
+        tmp_path,
+        f"""\
+printf "%s\\n" "$*" >> "{log}"
+case " $* " in
+  *" create "*)
+    echo 'pq: permission denied to create database' >&2
+    exit 1
+    ;;
+esac
 echo 'dial tcp: connection refused' >&2
 exit 1
 """,
@@ -173,12 +180,4 @@ exit 1
 
     assert result.returncode != 0
     assert "connection refused" in result.stderr
-
-
-def test_roles_sql_defines_first_run_roles() -> None:
-    assert ROLES_SQL.is_file()
-    sql = ROLES_SQL.read_text()
-    assert "SET password_encryption = 'scram-sha-256';" in sql
-    assert "CREATE ROLE temporal LOGIN CREATEDB PASSWORD :'temporal_password';" in sql
-    assert "CREATE ROLE temporal_exporter LOGIN PASSWORD :'exporter_password';" in sql
-    assert "GRANT pg_monitor TO temporal_exporter;" in sql
+    assert "setup-schema" not in log.read_text()

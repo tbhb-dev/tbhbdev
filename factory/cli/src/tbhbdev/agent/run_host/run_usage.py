@@ -13,6 +13,11 @@ type Value = int | float | str
 _CODEX_TOKENS = re.compile(r"^tokens used\n([0-9][0-9,]*)$", re.MULTILINE)
 # Claude writes one plain line to `.out` when an account hits a usage limit.
 _LIMIT_NOTICE = re.compile(r"You've hit your (\S+) limit(?: \xb7 resets (\S.*))?")
+# Antigravity writes `error: Individual quota reached, Resets in 15m` to its log.
+_AGY_LIMIT_NOTICE = re.compile(
+    r"^error:\s*(\S+) quota reached(?:,\s*Resets\s+(\S.*))?$",
+    re.MULTILINE,
+)
 
 
 def _number(value: object) -> int | float | None:
@@ -34,11 +39,18 @@ def unreported() -> dict[str, Value]:
 
 
 def limit_notice(out: str) -> dict[str, str | None] | None:
-    """The provider limit notice in a run's output, or None when absent."""
+    """The provider limit notice in a run's output or log, or None when absent."""
     match = _LIMIT_NOTICE.fullmatch(out.rstrip("\r\n"))
-    if match is None:
+    if match is not None:
+        return {"limit": match.group(1), "resets": match.group(2)}
+    agy = _AGY_LIMIT_NOTICE.search(out)
+    if agy is None:
         return None
-    return {"limit": match.group(1), "resets": match.group(2)}
+    resets = agy.group(2)
+    return {
+        "limit": agy.group(1).lower(),
+        "resets": resets.rstrip("\r") if resets is not None else None,
+    }
 
 
 def parse(harness: Harness, log_tail: str, out: str) -> dict[str, Value]:

@@ -1,6 +1,7 @@
 """Check the Temporal role's start-up order against a fake Docker."""
 
 import json
+import shlex
 import stat
 import subprocess
 from dataclasses import dataclass
@@ -20,11 +21,10 @@ TASKS = ANSIBLE / "roles" / "temporal" / "tasks"
 FAKE = """#!/bin/sh
 printf '%s\\n' "$*" >> "$FAKE_DOCKER_LOG"
 case "$*" in
-*schema_version*) exit "${FAKE_SCHEMA_RC:-0}" ;;
 *"ps --all"*) printf '%s\\n' "$FAKE_PS" ;;
 esac
 """
-SERVICES = ["postgres", "temporal", "ui", "ui-tls", "ts"]
+SERVICES = ["temporal", "ui", "ui-tls", "ts"]
 
 
 def _container(service: str, state: str = "running", health: str = "healthy") -> dict:
@@ -48,7 +48,7 @@ class Run:
     failed: bool
 
 
-def _run_up(tmp_path: Path, schema_rc: int = 0, ps: str = HEALTHY) -> Run:
+def _run_up(tmp_path: Path, ps: str = HEALTHY) -> Run:
     """Run each up.yml command through a fake docker and return what it logged.
 
     A task fails the role when its command exits non-zero, unless the task
@@ -84,7 +84,6 @@ def _run_up(tmp_path: Path, schema_rc: int = 0, ps: str = HEALTHY) -> Run:
             text=True,
             env={
                 "FAKE_DOCKER_LOG": str(log),
-                "FAKE_SCHEMA_RC": str(schema_rc),
                 "FAKE_PS": ps,
             },
         )
@@ -110,9 +109,7 @@ def _run_up(tmp_path: Path, schema_rc: int = 0, ps: str = HEALTHY) -> Run:
     return Run(commands, failed)
 
 
-PROBE = "exec -T postgres psql -U postgres -d temporal -tAc SELECT 1 FROM schema_version LIMIT 1"
 SCHEMA = "run --rm --no-deps schema"
-BEFORE_SCHEMA = ["up -d --wait postgres", PROBE]
 PS = "ps --all --format json"
 HEALTH = (
     "run --rm --no-deps --volume {root}/certs/ui-client:/certs:ro"
@@ -128,20 +125,14 @@ def _gate(tmp_path: Path) -> list[str]:
     return [PS, HEALTH.format(root=tmp_path)]
 
 
-def test_a_database_without_a_schema_runs_init_then_update_then_up_then_namespaces(
-    tmp_path: Path,
-) -> None:
-    assert _run_up(tmp_path, schema_rc=1) == Run(
-        [*BEFORE_SCHEMA, SCHEMA, SCHEMA, *AFTER_SCHEMA, *_gate(tmp_path)], failed=False
+def test_the_schema_job_runs_once_then_up_then_namespaces(tmp_path: Path) -> None:
+    assert _run_up(tmp_path) == Run(
+        [SCHEMA, *AFTER_SCHEMA, *_gate(tmp_path)], failed=False
     )
 
 
-def test_a_database_with_a_schema_skips_init_and_still_updates_before_up(
-    tmp_path: Path,
-) -> None:
-    assert _run_up(tmp_path, schema_rc=0) == Run(
-        [*BEFORE_SCHEMA, SCHEMA, *AFTER_SCHEMA, *_gate(tmp_path)], failed=False
-    )
+def test_no_step_starts_or_probes_a_postgres_container(tmp_path: Path) -> None:
+    assert not any("postgres" in command for command in _run_up(tmp_path).commands)
 
 
 def test_a_json_array_of_containers_passes_the_gate(tmp_path: Path) -> None:
@@ -184,3 +175,23 @@ def test_check_mode_runs_none_of_the_steps() -> None:
     include = main[-1]
     assert include["ansible.builtin.include_tasks"] == "up.yml"
     assert include["when"] == "not ansible_check_mode"
+
+
+def test_the_environment_file_names_the_shared_server_on_port_5432() -> None:
+    copy = next(
+        task["ansible.builtin.copy"]
+        for task in _load("render.yml")
+        if "ansible.builtin.copy" in task
+        and task["ansible.builtin.copy"]["dest"].endswith("/temporal.env")
+    )
+    environment = jinja2.Environment(undefined=jinja2.StrictUndefined)
+    environment.globals["lookup"] = lambda *_: "fake-password"
+    environment.filters["quote"] = shlex.quote
+    rendered = environment.from_string(copy["content"]).render(
+        temporal_postgres_host="fake-postgres",
+        temporal_lookup_command="fake-lookup",
+        temporal_app_ref="op://fake-vault/app/password",
+    )
+    assert "POSTGRES_SEEDS=fake-postgres\n" in rendered
+    assert "DB_PORT=5432\n" in rendered
+    assert "POSTGRES_SEEDS=postgres\n" not in rendered
