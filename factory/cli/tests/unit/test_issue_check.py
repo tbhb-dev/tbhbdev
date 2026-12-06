@@ -10,6 +10,7 @@ import pytest
 from tbhbdev import content_vet, issue, issue_check
 from tbhbdev.guard import secret_scan
 from tbhbdev.identity import trailers
+from tbhbdev.scan_config import path as scan_config_path
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -520,7 +521,8 @@ def test_comment_scans_under_the_staged_config(
     assert writes == []
     assert scanned == []
 
-    config = home / ".config/gitleaks/private.toml"
+    config = scan_config_path.resolve()
+    assert config == home / ".config/gitleaks/private.toml"
     config.parent.mkdir(parents=True)
     config.write_text('[[rules]]\nid = "tbhb-private-canary"\nregex = "canary"\n')
     assert run_with(invalid) == 1

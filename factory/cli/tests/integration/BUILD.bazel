@@ -51,7 +51,6 @@ cli_py_test(
     data = ["//:.github/workflows/issue-checks.yml"],
     imports = [".."],
     deps = [
-        "//factory/cli/src/tbhbdev/scan_config:path",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
         "@cli_pip//pyyaml",

@@ -8,8 +8,6 @@ from pathlib import Path
 import pytest
 import yaml
 
-from tbhbdev.scan_config import path as scan_config_path
-
 WORKSPACE = next(
     parent.parent
     for parent in Path(__file__).resolve().parents
@@ -37,13 +35,11 @@ def _run(name: str, home: Path, config: str | None) -> subprocess.CompletedProce
     )
 
 
-def test_staging_writes_the_config_where_the_cli_reads_it(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
+def test_staging_writes_the_config_in_the_home_directory(tmp_path: Path) -> None:
     done = _run("Stage the scan config", tmp_path, CANARY)
     assert done.returncode == 0, done.stderr
-    monkeypatch.setattr(Path, "home", lambda: tmp_path)
-    staged = scan_config_path.resolve()
+    # test_issue_check pins this same path to the one the scan reads.
+    staged = tmp_path / ".config/gitleaks/private.toml"
     assert staged.read_text() == CANARY + "\n"
     assert stat.S_IMODE(staged.stat().st_mode) == 0o600
     assert stat.S_IMODE(staged.parent.stat().st_mode) == 0o700
