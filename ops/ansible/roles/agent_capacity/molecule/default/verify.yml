@@ -1,0 +1,109 @@
+---
+- name: Verify
+  hosts: all
+  become: true
+  tasks:
+    - name: Run agent-capacity version
+      ansible.builtin.command:
+        argv: [/usr/local/bin/agent-capacity, version]
+      register: agent_capacity_version
+      changed_when: false
+
+    - name: Stat the spool directory
+      ansible.builtin.stat:
+        path: /home/agent/.local/state/agent-capacity/spool
+      register: agent_capacity_spool_stat
+
+    - name: Stat the systemd unit
+      ansible.builtin.stat:
+        path: /etc/systemd/system/agent-capacity.service
+      register: agent_capacity_unit_stat
+
+    - name: Read the systemd unit
+      ansible.builtin.slurp:
+        src: /etc/systemd/system/agent-capacity.service
+      register: agent_capacity_unit_raw
+
+    - name: Stat the shared parents
+      ansible.builtin.stat:
+        path: "{{ item }}"
+      loop:
+        - /home/agent/.local
+        - /home/agent/.local/state
+      register: agent_capacity_parent_stats
+
+    - name: Read the shared parent ACLs
+      ansible.builtin.command:
+        argv: [getfacl, --omit-header, --, "{{ item }}"]
+      loop:
+        - /home/agent/.local
+        - /home/agent/.local/state
+      register: agent_capacity_parent_acls
+      changed_when: false
+
+    - name: Read the run log as Alloy
+      ansible.builtin.command:
+        argv:
+          - setpriv
+          - --reuid=alloy
+          - --regid=alloy
+          - --clear-groups
+          - cat
+          - --
+          - /home/agent/.local/state/tbhbdev/agent-runs/run.log
+      register: agent_capacity_alloy_read
+      changed_when: false
+
+    - name: List the spool directory as Alloy
+      ansible.builtin.command:
+        argv:
+          - setpriv
+          - --reuid=alloy
+          - --regid=alloy
+          - --clear-groups
+          - ls
+          - --
+          - /home/agent/.local/state/agent-capacity/spool
+      register: agent_capacity_alloy_spool
+      changed_when: false
+      failed_when: agent_capacity_alloy_spool.rc == 0
+
+    - name: Stat the collector state directory
+      ansible.builtin.stat:
+        path: /home/agent/.local/state/agent-capacity
+      register: agent_capacity_state_stat
+
+    - name: Check the shared parents and the run log access
+      ansible.builtin.assert:
+        that:
+          - agent_capacity_parent_stats.results | map(attribute='stat.mode') | unique | list == ['0750']
+          - agent_capacity_parent_stats.results | map(attribute='stat.pw_name') | unique | list == ['agent']
+          - >-
+            agent_capacity_parent_acls.results | selectattr('stdout_lines', 'contains', 'user:alloy:--x')
+            | list | length == 2
+          - agent_capacity_alloy_read.stdout == 'run log'
+          - agent_capacity_state_stat.stat.mode == '0700'
+        quiet: true
+
+    - name: Check the binary, spool directory, and systemd unit
+      vars:
+        unit: "{{ agent_capacity_unit_raw.content | b64decode }}"
+      ansible.builtin.assert:
+        that:
+          - agent_capacity_version.stdout is search('^agent-capacity ')
+          - agent_capacity_spool_stat.stat.isdir
+          - agent_capacity_spool_stat.stat.pw_name == 'agent'
+          - agent_capacity_spool_stat.stat.mode == '0700'
+          - agent_capacity_unit_stat.stat.isreg
+          - agent_capacity_unit_stat.stat.pw_name == 'root'
+          - agent_capacity_unit_stat.stat.mode == '0644'
+          - "'User=agent' in unit.splitlines()"
+          - "'Environment=AGENT_CAPACITY_SPOOL_DIR=/home/agent/.local/state/agent-capacity/spool' in unit.splitlines()"
+          - "'Environment=OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf' in unit.splitlines()"
+          - "'Environment=OTEL_EXPORTER_OTLP_ENDPOINT=http://otlp.example.invalid:4318' in unit.splitlines()"
+          - "'Environment=CODEX_HOME=/home/agent/.codex' in unit.splitlines()"
+          - "'Environment=AGENT_CAPACITY_CLAUDE_TRANSCRIPTS=/home/agent/.claude/projects' in unit.splitlines()"
+          - >-
+              'ExecStart=/usr/local/bin/agent-capacity serve --interval=60s --codex-account=primary
+              --claude-account=primary' in unit.splitlines()
+        quiet: true

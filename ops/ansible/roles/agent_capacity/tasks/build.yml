@@ -1,0 +1,42 @@
+---
+- name: build | Build agent-capacity from factory/agent-capacity on the controller
+  delegate_to: localhost
+  run_once: true
+  check_mode: false
+  become: false
+  block:
+    - name: build | Collect unique target platforms in this play
+      ansible.builtin.set_fact:
+        agent_capacity_targets: >-
+          {{
+            ansible_play_batch
+            | map('extract', hostvars)
+            | map(attribute='agent_capacity_target')
+            | unique
+            | list
+          }}
+
+    - name: build | Create a temporary build directory
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: agent-capacity-
+      register: agent_capacity_workdir
+      changed_when: false
+
+    - name: build | Build static agent-capacity binaries
+      ansible.builtin.command:
+        argv:
+          - go
+          - build
+          - -trimpath
+          - -o
+          - "{{ agent_capacity_workdir.path }}/agent-capacity-{{ item }}"
+          - ./cmd/agent-capacity
+        chdir: "{{ agent_capacity_repo }}/factory/agent-capacity"
+      environment:
+        CGO_ENABLED: "0"
+        GOOS: "{{ item.split('-')[0] }}"
+        GOARCH: "{{ item.split('-')[1] }}"
+        PATH: "{{ lookup('env', 'HOME') }}/.local/share/mise/shims:{{ lookup('env', 'PATH') }}"
+      loop: "{{ agent_capacity_targets }}"
+      changed_when: false
