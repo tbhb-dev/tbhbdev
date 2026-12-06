@@ -89,10 +89,7 @@ def fake(tmp_path: Path, config_file: Path) -> Fake:
             return httpx2.Response(200, json={"id": 7})
         if req.url.path.endswith("/access_tokens"):
             if result.failure == "token":
-                authorization = req.headers["authorization"]
-                return httpx2.Response(
-                    422, json={"message": f"{TOKEN} {key} {authorization}"}
-                )
+                return httpx2.Response(422, json={"message": f"{TOKEN} {key}"})
             return httpx2.Response(
                 201, json={"token": TOKEN, "expires_at": "2030-01-01T00:00:00Z"}
             )
