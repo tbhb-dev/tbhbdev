@@ -97,19 +97,18 @@ def _verify_created_issue(
     return d
 
 
-def run_create(  # noqa: PLR0913 -- Internal helper for issues.create_issue.
+def run_create(
     req: tuple[Client, str, str, str],
     meta: tuple[str, str, list[str], list[str]],
-    opts: tuple[ProjectFields | None, str | None, str | None],
+    opts: tuple[ProjectFields | None, str | None, str | None, dict[str, object] | None],
     *,
     checks: CheckFns,
     flags: tuple[bool, bool],
-    receipt_out: dict[str, object] | None,
 ) -> IssueRef | Json:
     """Validate inputs and dispatch checked or plain issue creation."""
     api, repo, body, caller = req
     title, issue_type, labels, assignees = meta
-    fields, project, request_id = opts
+    fields, project, request_id, receipt_out = opts
     dry_run, verify = flags
     visibility_fn, check_text_fn, check_project_fn = checks
     visibility = visibility_fn(api, repo)

@@ -148,10 +148,9 @@ def create_issue(  # noqa: PLR0913 -- Public plugin interface.
     return run_create(
         (api, repo, _outgoing_body(body), caller),
         (title, issue_type, list(labels), list(assignees)),
-        (fields, project, request_id),
+        (fields, project, request_id, receipt_out),
         checks=(_visibility, _check_text, _check_project_fields),
         flags=(dry_run, verify),
-        receipt_out=receipt_out,
     )
 
 
