@@ -1,8 +1,12 @@
+import fcntl
 import io
 import json
+import shlex
 import uuid
+from hashlib import sha256
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
+from unittest.mock import Mock
 
 import pytest
 
@@ -648,16 +652,7 @@ def _write_issue_store(path: Path, *, allow_offline: bool = True) -> dict[str, o
         (
             "update",
             "good",
-            [
-                "update",
-                "1",
-                "--title",
-                "Updated",
-                "--request-id",
-                "req-1",
-                "--if-version",
-                "1",
-            ],
+            shlex.split("update 1 --title Updated --request-id req-1 --if-version 1"),
             0,
         ),
         ("update", "good", ["update", "1", "--state", "closed"], 0),
@@ -673,16 +668,9 @@ def _write_issue_store(path: Path, *, allow_offline: bool = True) -> dict[str, o
         (
             "comment",
             "good",
-            [
-                "comment",
-                "1",
-                "--body",
-                "Looks good",
-                "--request-id",
-                "req-2",
-                "--if-version",
-                "1",
-            ],
+            shlex.split(
+                'comment 1 --body "Looks good" --request-id req-2 --if-version 1'
+            ),
             0,
         ),
         ("comment", "rejected", ["comment", "999", "--body", "Looks good"], 1),
@@ -725,31 +713,11 @@ def test_new_issue_verbs_exit_and_stream_contract(
 
 
 @pytest.mark.parametrize(
-    "argv",
+    ("argv", "version"),
     [
-        [
-            "update",
-            "1",
-            "--title",
-            "Dry",
-            "--dry-run",
-            "--request-id",
-            "d1",
-            "--if-version",
-            "1",
-        ],
-        [
-            "comment",
-            "1",
-            "--body",
-            "Dry comment",
-            "--dry-run",
-            "--request-id",
-            "d2",
-            "--if-version",
-            "1",
-        ],
-        ["reopen", "2", "--dry-run", "--request-id", "d3", "--if-version", "2"],
+        (["update", "1", "--title", "Dry"], "1"),
+        (["comment", "1", "--body", "Dry comment"], "1"),
+        (["reopen", "2"], "2"),
     ],
 )
 def test_write_dry_run_leaves_issue_untouched(
@@ -757,13 +725,16 @@ def test_write_dry_run_leaves_issue_untouched(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     argv: list[str],
+    version: str,
 ) -> None:
     store = tmp_path / "issues.json"
     _write_issue_store(store)
     before = store.read_text(encoding="utf-8")
     monkeypatch.setenv("TBHBDEV_ISSUE_STORE", str(store))
 
-    assert cli.main(["issue", *argv]) == 0
+    flags = ["--dry-run", "--request-id", "dry", "--if-version", version]
+    command = ["issue", *argv, *flags]
+    assert cli.main(command) == 0
     captured = capsys.readouterr()
     assert captured.out.strip() != ""
     assert captured.err == ""
@@ -850,3 +821,68 @@ def test_local_comment_rejects_work_note_flags(
         cli.main(["issue", "comment", "7", "--body", "Note", "--kind", "update"]) == 64
     )
     assert "work notes require a live issue reference" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("verb", "flags", "expected"),
+    [
+        ("update", ["--title", "Renamed"], b'title: "Renamed"\r\n'),
+        ("comment", ["--body", "One comment"], b"One comment"),
+        ("reopen", [], b"state: open\r\n"),
+    ],
+)
+def test_writer_selects_one_store(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    verb: str,
+    flags: list[str],
+    expected: bytes,
+) -> None:
+    issue_id = "example/demo#2"
+    note = tmp_path / f"{issue_id}.md"
+    note.parent.mkdir()
+    before = b"---\r\ntitle: Original\r\nstate: closed\r\n---\r\n\r\nIssue text.\r\n"
+    note.write_bytes(before)
+    monkeypatch.setenv("TBHBDEV_ISSUE_STORE", str(tmp_path))
+    monkeypatch.setenv("TBHBDEV_ISSUE_WRITER", "vault")
+    client = Mock()
+    monkeypatch.setattr("tbhbdev.issue.GhClient", Mock(return_value=client))
+    monkeypatch.setattr("tbhbdev.issue.audit", Mock())
+    monkeypatch.setattr("tbhbdev.issue.visibility", Mock(return_value="PUBLIC"))
+    monkeypatch.setattr("tbhbdev.issue.content.check_text", Mock())
+    comment = Mock(return_value={"id": 7})
+    monkeypatch.setattr("tbhbdev.issue.content.add_comment", comment)
+    client.rest.return_value = {"state": "closed"}
+    command = ["issue", verb, issue_id, *flags]
+
+    flock = Mock(wraps=fcntl.flock)
+    monkeypatch.setattr(fcntl, "flock", flock)
+    assert cli.main(command) == 75
+    stale = sha256(before.replace(b"\r\n", b"\n")).hexdigest()
+    assert cli.main([*command, "--if-sha", stale]) == 75
+    assert note.read_bytes() == before
+    assert flock.call_count == 2
+    client.rest.assert_not_called()
+    comment.assert_not_called()
+
+    checked = [*command, "--if-sha", sha256(before).hexdigest()]
+    assert cli.main([*checked, "--dry-run"]) == 0
+    assert note.read_bytes() == before
+    with (tmp_path / ".lock").open("a") as lock:
+        flock(lock, fcntl.LOCK_EX)
+        flock.reset_mock()
+        flock.side_effect = AssertionError("caller already holds the lock")
+        assert cli.main([*checked, "--lock-held"]) == 0
+        flock.assert_not_called()
+    after = note.read_bytes()
+    assert after.count(expected) == 1
+    assert b"version: 1\r\n" in after
+
+    monkeypatch.setenv("TBHBDEV_ISSUE_WRITER", "github")
+    assert cli.main(command) == 0
+    assert note.read_bytes() == after
+    if verb == "comment":
+        comment.assert_called_once()
+    else:
+        payload = {"title": "Renamed"} if verb == "update" else {"state": "open"}
+        client.rest.assert_any_call("PATCH", "/repos/example/demo/issues/2", payload)

@@ -1,28 +1,30 @@
 """Issue staging, audit, read, and write commands."""
 
 import argparse
+import fcntl
 import json
 import os
 import re
 import subprocess  # nosec B404
 import sys
+from contextlib import nullcontext
+from hashlib import sha256
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import NoReturn, cast, override
 from uuid import uuid4
 
 from tbhbdev import content_vet, issue_check, issue_ids, issue_import, issue_status
 from tbhbdev.content import issue_relations
 from tbhbdev.content import issues as content
-from tbhbdev.content.issue_client import GhClient, SubprocessError
+from tbhbdev.content.issue_client import GhClient, SubprocessError, audit, visibility
 from tbhbdev.content.issues import IssueRef, WorkNote
 lazy from tbhbdev.pull_request import close
 
 _REFERENCE = re.compile(r"(?P<owner>[\w.-]+)/(?P<repo>[\w.-]+)#(?P<number>[1-9][0-9]*)")
+_NOTE = re.compile(r"\A---(\r?\n)(.*?)^---[ \t]*(?=\r?$)", re.MULTILINE | re.DOTALL)
 
-EXIT_OK = 0
-EXIT_REFUSED = 1
-EXIT_UNAVAILABLE = 2
-EXIT_USAGE = 64
+EXIT_STALE = 75
 
 READ_VERBS = frozenset({"list", "show"})
 WRITE_VERBS = frozenset({"update", "comment", "reopen"})
@@ -31,6 +33,10 @@ NEW_VERBS = READ_VERBS | WRITE_VERBS
 
 class _UsageError(Exception):
     """Invalid command-line usage."""
+
+
+class _StaleNote(content.Refused):
+    """The supplied hash doesn't match the vault note."""
 
 
 class _Parser(argparse.ArgumentParser):
@@ -73,9 +79,15 @@ def _add_read_flags(parser: argparse.ArgumentParser) -> None:
 
 
 def _add_write_flags(parser: argparse.ArgumentParser) -> None:
+    parser.epilog = (
+        "Set TBHBDEV_ISSUE_WRITER to vault or github. With vault selected, "
+        "TBHBDEV_ISSUE_STORE names the Markdown note directory."
+    )
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--request-id", type=_non_blank, default=None)
     parser.add_argument("--if-version", type=_positive_int, default=None)
+    parser.add_argument("--if-sha", help="SHA-256 of the vault note's raw bytes.")
+    parser.add_argument("--lock-held", action="store_true", help="Caller holds .lock.")
 
 
 def _build_new_parser(prog: str) -> _Parser:
@@ -106,11 +118,7 @@ def _build_new_parser(prog: str) -> _Parser:
 
 
 def _load_store(path: Path) -> dict[str, object]:
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
-        msg = f"cannot read issue store: {exc}"
-        raise RuntimeError(msg) from exc
+    data = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(data, dict) or not isinstance(data.get("issues"), list):
         msg = "invalid issue store format"
         raise TypeError(msg)
@@ -127,11 +135,11 @@ def _find_issue(
     raise content.Refused(msg)
 
 
-def _run_read(args: argparse.Namespace, store_path: Path) -> str:
+def _run_read(args: argparse.Namespace) -> str:
     if args.fresh:
         msg = "live issue source is unavailable"
         raise RuntimeError(msg)
-    store = _load_store(store_path)
+    store = _load_store(_store_path())
     if args.offline and store.get("allow_offline") is False:
         msg = "offline reads are disabled for this store"
         raise content.Refused(msg)
@@ -154,43 +162,139 @@ def _run_read(args: argparse.Namespace, store_path: Path) -> str:
     )
 
 
-def _run_comment(args: argparse.Namespace, store_path: Path) -> str:
-    original = (args.original_author, args.original_time)
-    if match := _REFERENCE.fullmatch(args.id):
+def _run_github(args: argparse.Namespace, ref: IssueRef) -> str:
+    if args.verb == "comment":
         args.request_id = args.request_id or uuid4().hex
-        ref = IssueRef(match["owner"], match["repo"], int(match["number"]))
+        original = (args.original_author, args.original_time)
         request = (args.request_id, args.if_version)
         note = WorkNote(args.body, args.kind, args.corrects, original, request)
         return json.dumps(content.add_comment(ref, note, dry_run=args.dry_run))
-    if args.kind or args.corrects or any(original):
+    api = GhClient()
+    current = api.rest("GET", ref.path)
+    _check_version(args, current.get("version"))
+    payload = _fields(args, current.get("state"))
+    if title := payload.get("title"):
+        repo = f"{ref.owner}/{ref.repo}"
+        content.check_text(api, title, "issue title", visibility(api, repo), repo=repo)
+    if payload.get("state") == "closed":
+        content.close_issue(ref, "completed", client=api, dry_run=True)
+    if args.dry_run:
+        return json.dumps({"dry_run": True, "issue": current | payload})
+    updated = api.rest("PATCH", ref.path, dict(payload))
+    audit(ref, args.verb, "pass")
+    return json.dumps({"dry_run": False, "issue": updated})
+
+
+def _run_write(args: argparse.Namespace) -> str:
+    writer = os.environ.get("TBHBDEV_ISSUE_WRITER")
+    match = _REFERENCE.fullmatch(args.id)
+    if writer == "github" or (writer is None and args.verb == "comment" and match):
+        if match is None or args.if_sha is not None or args.lock_held:
+            msg = "GitHub writes require owner/repo#N and accept no vault flags"
+            raise _UsageError(msg)
+        ref = IssueRef(match["owner"], match["repo"], int(match["number"]))
+        return _run_github(args, ref)
+    if writer not in (None, "vault"):
+        msg = "TBHBDEV_ISSUE_WRITER must be vault or github"
+        raise _UsageError(msg)
+    if args.verb == "comment" and any(
+        (args.kind, args.corrects, args.original_author, args.original_time)
+    ):
         msg = "work notes require a live issue reference (owner/repo#N)"
         raise _UsageError(msg)
-    return _run_write(args, store_path)
+    if writer == "vault":
+        return _run_vault(args, _store_path(".tbhbdev/issues").resolve())
+    if args.if_sha is not None or args.lock_held:
+        msg = "--if-sha and --lock-held require TBHBDEV_ISSUE_WRITER=vault"
+        raise _UsageError(msg)
+    return _run_snapshot_write(args)
 
 
-def _run_write(args: argparse.Namespace, store_path: Path) -> str:
+def _store_path(default: str = ".tbhbdev/issues.json") -> Path:
+    return Path(os.environ.get("TBHBDEV_ISSUE_STORE", default))
+
+
+def _check_version(args: argparse.Namespace, version: object) -> None:
+    if args.if_version is not None and version != args.if_version:
+        msg = f"version mismatch: expected {args.if_version}, got {version}"
+        raise content.Refused(msg)
+
+
+def _fields(args: argparse.Namespace, state: object) -> dict[str, str]:
+    if args.verb == "reopen":
+        if state == "open":
+            msg = f"issue {args.id} is already open"
+            raise content.Refused(msg)
+        return {"state": "open"}
+    return {
+        key: value for key in ("title", "state") if (value := getattr(args, key, None))
+    }
+
+
+def _run_vault(args: argparse.Namespace, vault: Path) -> str:
+    filename = args.id if args.id.endswith(".md") else f"{args.id}.md"
+    note = (vault / filename).resolve()
+    if not note.is_relative_to(vault):
+        msg = "the issue note must be inside the vault"
+        raise _UsageError(msg)
+    with nullcontext() if args.lock_held else (vault / ".lock").open("a") as lock:
+        if lock is not None:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        raw = note.read_bytes()
+        if args.if_sha != sha256(raw).hexdigest():
+            msg = "vault note changed or --if-sha was omitted"
+            raise _StaleNote(msg)
+        edited = _edit_note(args, raw.decode())
+        if not args.dry_run:
+            with TemporaryDirectory(dir=note.parent) as directory:
+                temporary = Path(directory) / note.name
+                temporary.write_bytes(edited.encode())
+                temporary.chmod(note.stat().st_mode & 0o777)
+                temporary.replace(note)
+    return json.dumps({"dry_run": args.dry_run, "issue": args.id, "note": edited})
+
+
+def _edit_note(args: argparse.Namespace, text: str) -> str:
+    match = _NOTE.match(text)
+    if match is None:
+        msg = "the issue note needs YAML frontmatter"
+        raise content.Refused(msg)
+    newline, header = match.groups()
+    values = dict(re.findall(r"(?m)^([a-z_]+):[ \t]*([^\r\n]*)", header))
+    version = int(values.get("version", "0"))
+    _check_version(args, version)
+    fields = _fields(args, values.get("state", "open").strip("\"'"))
+    fields["version"] = str(version + 1)
+    if "title" in fields:
+        fields["title"] = json.dumps(fields["title"], ensure_ascii=False)
+    if args.request_id is not None:
+        fields["last_request_id"] = json.dumps(args.request_id, ensure_ascii=False)
+    for key, value in fields.items():
+        line = f"{key}: {value}"
+        header, replaced = re.subn(
+            rf"(?m)^{key}:[^\r\n]*", lambda _, line=line: line, header
+        )
+        if not replaced:
+            header += line + newline
+    edited = text[: match.start(2)] + header + text[match.end(2) :]
+    if args.verb == "comment":
+        edited += f"{newline}{newline}## Comment{newline}{newline}{args.body}{newline}"
+    return edited
+
+
+def _run_snapshot_write(args: argparse.Namespace) -> str:
+    store_path = _store_path()
     store = _load_store(store_path)
     issues = cast("list[dict[str, object]]", store["issues"])
     index, item = _find_issue(issues, args.id)
-    if args.if_version is not None and item.get("version") != args.if_version:
-        msg = f"version mismatch: expected {args.if_version}, got {item.get('version')}"
-        raise content.Refused(msg)
-    updated = dict(item)
-    if args.verb == "update":
-        if args.title is not None:
-            updated["title"] = args.title
-        if args.state is not None:
-            updated["state"] = args.state
-    elif args.verb == "comment":
-        comments = list(cast("list[object]", updated.get("comments", [])))
-        comments.append({"body": args.body, "request_id": args.request_id})
-        updated["comments"] = comments
-    else:
-        if updated.get("state") == "open":
-            msg = f"issue {args.id} is already open"
-            raise content.Refused(msg)
-        updated["state"] = "open"
-    updated["version"] = cast("int", updated.get("version", 0)) + 1
+    version = item.get("version", 0)
+    _check_version(args, version)
+    updated = item | _fields(args, item.get("state"))
+    if args.verb == "comment":
+        comments = cast("list[object]", updated.get("comments", []))
+        note = {"body": args.body, "request_id": args.request_id}
+        updated["comments"] = [*comments, note]
+    updated["version"] = cast("int", version) + 1
     if args.request_id is not None:
         updated["last_request_id"] = args.request_id
     if not args.dry_run:
@@ -206,20 +310,19 @@ def _run_new(argv: list[str], prog: str) -> int:
         args = parser.parse_args(argv)
         if args.verb == "update" and args.title is None and args.state is None:
             parser.error("update needs --title or --state")
-        store_path = Path(os.environ.get("TBHBDEV_ISSUE_STORE", ".tbhbdev/issues.json"))
-        write = _run_comment if args.verb == "comment" else _run_write
-        run = _run_read if args.verb in READ_VERBS else write
-        output = run(args, store_path)
+        output = _run_read(args) if args.verb in READ_VERBS else _run_write(args)
     except (_UsageError, content.Refused) as exc:
         print(f"{prog}: {exc}", file=sys.stderr)
-        return EXIT_USAGE if isinstance(exc, _UsageError) else EXIT_REFUSED
+        if isinstance(exc, _StaleNote):
+            return EXIT_STALE
+        return 64 if isinstance(exc, _UsageError) else 1
     except (OSError, RuntimeError, TypeError, ValueError, SubprocessError) as exc:
         request = getattr(args, "request_id", None)
         suffix = f" (request ID {request})" if request else ""
         print(f"{prog}: {exc}{suffix}", file=sys.stderr)
-        return EXIT_UNAVAILABLE
+        return 2
     print(output)
-    return EXIT_OK
+    return 0
 
 
 def _run_staged(argv: list[str], prog: str) -> int:
