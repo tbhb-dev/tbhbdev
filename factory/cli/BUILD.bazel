@@ -137,6 +137,7 @@ filegroup(
         "//factory/cli/src/tbhbdev/run_end:package_files",
         "//factory/cli/src/tbhbdev/run_telemetry:package_files",
         "//factory/cli/src/tbhbdev/scan_config:package_files",
+        "//factory/cli/src/tbhbdev/self_improve:package_files",
         "//factory/cli/src/tbhbdev/session_archive:package_files",
     ],
     visibility = [
