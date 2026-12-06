@@ -183,3 +183,39 @@ def merge_trailers(found: list[Trailer]) -> list[Trailer]:
         if k == KEY_GEN or trailer_agent(v) not in generated
     ]
     return sorted(dict.fromkeys(kept), key=lambda kv: kv[0] != KEY_GEN)
+
+
+def last_paragraph(text: str) -> str:
+    """The final non-empty paragraph of ``text``, or an empty string."""
+    paragraph: list[str] = []
+    for line in reversed(text.splitlines()):
+        if line.strip():
+            paragraph.append(line)
+        elif paragraph:
+            break
+    return "\n".join(reversed(paragraph))
+
+
+def has_generated_trailer(text: str) -> bool:
+    """Whether the final paragraph of ``text`` has a ``Generated-by`` LLM trailer."""
+    return any(key == KEY_GEN for key, _ in llm_trailers(last_paragraph(text)))
+
+
+def ensure_generated_trailer(text: str, trailer: str | None = None) -> str:
+    """Return ``text`` with a ``Generated-by`` trailer in its final paragraph.
+
+    If ``text`` already ends with a ``Generated-by`` trailer paragraph, it is
+    returned unchanged. Otherwise, ``trailer`` (a full ``Generated-by: ...``
+    line or trailer value) is appended as a new paragraph; when ``trailer`` is
+    omitted or empty, ``ValueError`` is raised.
+    """
+    if has_generated_trailer(text):
+        return text
+    if not trailer or not trailer.strip():
+        msg = "missing Generated-by trailer in final paragraph"
+        raise ValueError(msg)
+    line = trailer.strip()
+    if not line.startswith(f"{KEY_GEN}:"):
+        line = f"{KEY_GEN}: {line}"
+    body = text.rstrip()
+    return f"{body}\n\n{line}\n" if body else f"{line}\n"
