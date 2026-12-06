@@ -1,9 +1,7 @@
 """Scan and audit GitHub issue and project writes."""
 
-import json
 import re
 import subprocess  # nosec B404
-import sys
 from contextlib import suppress
 from dataclasses import dataclass
 from html import escape, unescape
@@ -40,11 +38,11 @@ __all__ = [
     "WorkNote",
     "add_comment",
     "add_to_project",
-    "audit_record_blocks",
     "close_issue",
     "create_issue",
     "link_dependency",
     "link_sub_issue",
+    "split_issue_record",
     "unlink_dependency",
     "unlink_sub_issue",
 ]
@@ -52,14 +50,9 @@ __all__ = [
 ADD_ITEM = issue_journal.ADD_ITEM
 SET_FIELD = issue_journal.SET_FIELD
 WORK_NOTE_KINDS = ("update", "evidence", "handoff", "blocker", "decision", "answer")
-VAULT_RECORD_KEYS = (
-    "destination",
-    "stack_on",
-    "stack_reason",
-    "needs",
-    "blocked_by_unlinked",
+VAULT_RECORD_KEYS = frozenset(
+    ["destination", "stack_on", "stack_reason", "needs", "blocked_by_unlinked"]
 )
-_VAULT_RECORD_KEY_SET = frozenset(VAULT_RECORD_KEYS)
 
 _WORK_NOTE = Path(__file__).resolve().parents[1] / "pm"
 
@@ -475,69 +468,6 @@ def add_to_project(  # noqa: PLR0913 -- Public plugin interface.
     ) as state:
         issue_journal.write_project(ref, project, fields, (api, caller, _audit), state)
     return None
-
-
-def _missing_record_keys(entry: object) -> tuple[str, list[str]] | None:
-    if not isinstance(entry, dict):
-        msg = "issue entry must be a JSON object"
-        raise TypeError(msg)
-    item = cast("dict[str, object]", entry)
-    issue_id = item.get("id")
-    if not isinstance(issue_id, str) or not issue_id:
-        msg = "issue id must be a non-empty string"
-        raise ValueError(msg)
-    if item.get("state", "open") != "open" or not item.get("imported", True):
-        return None
-    raw_vault = item.get("vault", {})
-    if not isinstance(raw_vault, dict):
-        msg = f"vault for {issue_id} must be a JSON object"
-        raise TypeError(msg)
-    vault = cast("dict[str, object]", raw_vault)
-    raw_body = item.get("body", "")
-    if raw_body is None:
-        raw_body = ""
-    if not isinstance(raw_body, str):
-        msg = f"body for {issue_id} must be a string"
-        raise TypeError(msg)
-    _, existing = split_issue_record(raw_body)
-    present = existing if isinstance(existing, dict) else {}
-    missing = [
-        key
-        for key, value in vault.items()
-        if key in _VAULT_RECORD_KEY_SET and value is not None and key not in present
-    ]
-    return (issue_id, missing) if missing else None
-
-
-def _load_record_findings(file: Path) -> list[tuple[str, list[str]]]:
-    raw: object = json.loads(file.read_text(encoding="utf-8"))
-    if not isinstance(raw, dict):
-        msg = "snapshot must be a JSON object"
-        raise TypeError(msg)
-    raw_issues = cast("dict[str, object]", raw).get("issues")
-    if not isinstance(raw_issues, list):
-        msg = "snapshot issues must be a list"
-        raise TypeError(msg)
-    return [
-        finding
-        for entry in cast("list[object]", raw_issues)
-        if (finding := _missing_record_keys(entry)) is not None
-    ]
-
-
-def audit_record_blocks(file: Path, prog: str) -> int:
-    """Report open imported issues whose record blocks lack non-native vault keys."""
-    try:
-        findings = _load_record_findings(file)
-    except (OSError, UnicodeError, json.JSONDecodeError, TypeError, ValueError) as exc:
-        sys.stderr.write(f"{prog}: cannot read issue records: {exc}\n")
-        return 2
-    if not findings:
-        return 0
-    sys.stdout.writelines(
-        f"{issue_id}: {', '.join(missing)}\n" for issue_id, missing in findings
-    )
-    return 1
 
 
 check_text = _check_text
