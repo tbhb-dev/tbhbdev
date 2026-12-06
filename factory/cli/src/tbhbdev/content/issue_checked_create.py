@@ -67,7 +67,7 @@ def _reserve_uuid(journal: issue_journal.IssueJournal, request_id: str) -> str:
 def _extract_names(raw: object, key: str) -> set[str]:
     vals = (
         e if isinstance(e, str) else e.get(key) if isinstance(e, dict) else None
-        for e in (raw if isinstance(raw, list) else ())
+        for e in (cast("list[object]", raw) if isinstance(raw, list) else ())
     )
     return {v for v in vals if isinstance(v, str)}
 
