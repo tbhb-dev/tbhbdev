@@ -178,14 +178,15 @@ def _run_read(args: argparse.Namespace, store_path: Path) -> str:
     )
 
 
-def _apply_write(
-    args: argparse.Namespace, item: dict[str, object]
-) -> dict[str, object]:
+def _run_write(args: argparse.Namespace, store_path: Path) -> str:
+    store = _load_store(store_path)
+    issues = cast("list[dict[str, object]]", store["issues"])
+    index, item = _find_issue(issues, args.id)
+    if args.if_version is not None and item.get("version") != args.if_version:
+        msg = f"version mismatch: expected {args.if_version}, got {item.get('version')}"
+        raise _RefusalError(msg)
     updated = dict(item)
     if args.verb == "update":
-        if args.title is None and args.state is None:
-            msg = "update needs --title or --state"
-            raise _UsageError(msg)
         if args.title is not None:
             updated["title"] = args.title
         if args.state is not None:
@@ -199,31 +200,12 @@ def _apply_write(
             msg = f"issue {args.id} is already open"
             raise _RefusalError(msg)
         updated["state"] = "open"
-    return updated
-
-
-def _save_store(store: dict[str, object], store_path: Path) -> None:
-    try:
-        store_path.write_text(json.dumps(store, indent=2) + "\n", encoding="utf-8")
-    except OSError as exc:
-        msg = f"cannot write issue store: {exc}"
-        raise _UnavailableError(msg) from exc
-
-
-def _run_write(args: argparse.Namespace, store_path: Path) -> str:
-    store = _load_store(store_path)
-    issues = cast("list[dict[str, object]]", store["issues"])
-    index, item = _find_issue(issues, args.id)
-    if args.if_version is not None and item.get("version") != args.if_version:
-        msg = f"version mismatch: expected {args.if_version}, got {item.get('version')}"
-        raise _RefusalError(msg)
-    updated = _apply_write(args, item)
     updated["version"] = cast("int", updated.get("version", 0)) + 1
     if args.request_id is not None:
         updated["last_request_id"] = args.request_id
     if not args.dry_run:
         issues[index] = updated
-        _save_store(store, store_path)
+        store_path.write_text(json.dumps(store, indent=2) + "\n", encoding="utf-8")
     return json.dumps({"dry_run": args.dry_run, "issue": updated})
 
 
