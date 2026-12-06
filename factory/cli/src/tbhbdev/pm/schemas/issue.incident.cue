@@ -12,7 +12,7 @@ package content
 	relates_to:    #RelatedIssueHint
 }
 
-#Variant: #Draft & {
+#Variant: #Draft & _IncidentBody & {
 	object:  "issue"
 	variant: "incident"
 
@@ -31,7 +31,12 @@ package content
 		blocked_by?: [...#BlockerRef]
 		relates_to?: [...#IssueRef]
 	})
+}
 
+// The body of an Incident: blocks, metrics and section order. The full variant
+// and the metadata-free lint of a published issue both use it. It is a plain
+// struct, not a definition, so it stays open and unifies with #Draft.
+_IncidentBody: {
 	metrics: {
 		visible: words:     <=160
 		source: characters: <=1300

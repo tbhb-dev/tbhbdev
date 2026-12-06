@@ -254,6 +254,25 @@ def test_incident_has_no_work_type(
 
 
 @pytest.mark.parametrize(
+    ("name", "refusal_paths"),
+    [
+        ("responder", ()),
+        ("no-work-type", ()),
+        ("responder-misplaced", ("blockOrder.1", "blockOrder.2")),
+    ],
+)
+def test_incident_body_order_without_metadata(
+    name: str, refusal_paths: tuple[str, ...]
+) -> None:
+    path = (
+        TESTDATA / "incident" / f"{name}.{'invalid' if refusal_paths else 'valid'}.md"
+    )
+    _, body = parse_frontmatter(path.read_text(encoding="utf-8"))
+    result = content_vet.lint(body, "incident")
+    assert tuple(item.path for item in result.refusals) == refusal_paths
+
+
+@pytest.mark.parametrize(
     ("kind", "title", "refused"),
     [
         ("Initiative", "Reports reach customers daily", False),
