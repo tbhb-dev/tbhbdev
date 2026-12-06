@@ -21,10 +21,10 @@ visibility("//runtime/...")
 # Release assets of astral-sh/uv: asset name -> (url, sha256), one literal
 # per line for Renovate's regex manager.
 UV_ASSETS = {
-    "uv-aarch64-apple-darwin": ("https://github.com/astral-sh/uv/releases/download/0.13.10/uv-aarch64-apple-darwin.tar.gz", "e419bf07533bdbf48795fc793601c834dd79db57a8c49ce8e25cfe3a8639958d"),
-    "uv-aarch64-unknown-linux-gnu": ("https://github.com/astral-sh/uv/releases/download/0.13.10/uv-aarch64-unknown-linux-gnu.tar.gz", "14590f644805a6234ffe071154340669e38137f38e60aa9629690119704107d2"),
-    "uv-x86_64-pc-windows-msvc": ("https://github.com/astral-sh/uv/releases/download/0.13.10/uv-x86_64-pc-windows-msvc.zip", "297b3881fe1adfb922becc2c1613202abb41dc83ea5ff43d472aa087ca1f8683"),
-    "uv-x86_64-unknown-linux-gnu": ("https://github.com/astral-sh/uv/releases/download/0.13.10/uv-x86_64-unknown-linux-gnu.tar.gz", "bf65ac1a0af10f92c522d91ac096c7c0a39657647b155577e7836c2cbbb4526c"),
+    "uv-aarch64-apple-darwin": ("https://github.com/astral-sh/uv/releases/download/0.13.11/uv-aarch64-apple-darwin.tar.gz", "616883f2325f29ae6788147da00ad262cadd54eae17c8c79c61f848697deefbd"),
+    "uv-aarch64-unknown-linux-gnu": ("https://github.com/astral-sh/uv/releases/download/0.13.11/uv-aarch64-unknown-linux-gnu.tar.gz", "93abb5e26e6230ed38085027eb0bea73304c157d0313607a662bc92dbdd1b64c"),
+    "uv-x86_64-pc-windows-msvc": ("https://github.com/astral-sh/uv/releases/download/0.13.11/uv-x86_64-pc-windows-msvc.zip", "a3d41202a941be98284f1bd00dd469e9a2450e2207885b1db85b8680ba843b8b"),
+    "uv-x86_64-unknown-linux-gnu": ("https://github.com/astral-sh/uv/releases/download/0.13.11/uv-x86_64-unknown-linux-gnu.tar.gz", "302504ac093f11a479d0618c2ebacd08ebeae16eb396b95a306a303a1a5ae6e3"),
 }
 
 # (os, arch) as repository_ctx reports them -> asset name. Windows reports
