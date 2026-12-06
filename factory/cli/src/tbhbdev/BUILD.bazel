@@ -170,6 +170,7 @@ cli_py_library(
     deps = [
         ":content_vet",
         ":issue_import",
+        "//factory/cli/src/tbhbdev/content:issue_relations",
         "//factory/cli/src/tbhbdev/content:issues",
         "//factory/cli/src/tbhbdev/pull_request:close",
         "//factory/cli/src/tbhbdev/pull_request:frontmatter",

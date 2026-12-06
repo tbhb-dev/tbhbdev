@@ -1,4 +1,4 @@
-"""Issue staging, read, write, and snapshot relation audit commands."""
+"""Issue staging, audit, read, and write commands."""
 
 import argparse
 import json
@@ -7,196 +7,18 @@ import re
 import subprocess  # nosec B404
 import sys
 from collections import defaultdict
-from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, NoReturn, cast, override
+from uuid import UUID
 
 from tbhbdev import content_vet, issue_import
+from tbhbdev.content import issue_relations
 from tbhbdev.content.issues import GhClient, IssueRef
 from tbhbdev.pull_request.frontmatter import FrontmatterError, parse_frontmatter
 lazy from tbhbdev.pull_request import close
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
-
-MAX_CHILDREN = 100
-
-
-@dataclass(frozen=True)
-class _SnapshotNode:
-    id: str
-    restricted: bool
-    parent: str
-    blocked_by: tuple[str, ...]
-
-
-def _fail(message: str) -> NoReturn:
-    raise ValueError(message)
-
-
-def _string_list(entry: dict[str, object], key: str) -> tuple[str, ...]:
-    raw = entry.get(key, [])
-    if not isinstance(raw, list):
-        _fail(f"{key} must be a list")
-    items = cast("list[object]", raw)
-    result: list[str] = []
-    for item in items:
-        if not isinstance(item, str) or not item:
-            _fail(f"{key} entries must be non-empty strings")
-        result.append(item)
-    return tuple(result)
-
-
-def _parse_node(item: object, known: Mapping[str, _SnapshotNode]) -> _SnapshotNode:
-    if not isinstance(item, dict):
-        _fail("issue entry must be a JSON object")
-    entry = cast("dict[str, object]", item)
-    issue_id = entry.get("id")
-    if not isinstance(issue_id, str) or not issue_id:
-        _fail("issue id must be a non-empty string")
-    if issue_id in known:
-        _fail(f"duplicate issue id: {issue_id}")
-    parent = entry.get("parent")
-    if parent is not None and not isinstance(parent, str):
-        _fail(f"parent for {issue_id} must be a string or null")
-    restricted = entry.get("restricted", False)
-    if not isinstance(restricted, bool):
-        _fail(f"restricted for {issue_id} must be a boolean")
-    return _SnapshotNode(
-        id=issue_id,
-        restricted=restricted or entry.get("state") == "restricted",
-        parent=parent or "",
-        blocked_by=_string_list(entry, "blocked_by"),
-    )
-
-
-def _load_snapshot(path: Path) -> dict[str, _SnapshotNode]:
-    raw: object = json.loads(path.read_text(encoding="utf-8"))
-    if not isinstance(raw, dict):
-        _fail("snapshot must be a JSON object")
-    data = cast("dict[str, object]", raw)
-    if data.get("incomplete") is True:
-        _fail("snapshot is incomplete")
-    raw_issues = data.get("issues")
-    if not isinstance(raw_issues, list):
-        _fail("snapshot issues must be a list")
-    nodes: dict[str, _SnapshotNode] = {}
-    for item in cast("list[object]", raw_issues):
-        node = _parse_node(item, nodes)
-        nodes[node.id] = node
-    return nodes
-
-
-def _canonical_cycle(cycle: list[str]) -> tuple[str, ...]:
-    min_idx = min(range(len(cycle)), key=cycle.__getitem__)
-    return tuple(cycle[min_idx:] + cycle[:min_idx])
-
-
-class _CycleFinder:
-    def __init__(self, edges: Mapping[str, tuple[str, ...]]) -> None:
-        self.edges = edges
-        self.state: dict[str, int] = {}
-        self.stack: list[str] = []
-        self.pos: dict[str, int] = {}
-        self.frames: list[tuple[str, int]] = []
-        self.seen: set[tuple[str, ...]] = set()
-        self.cycles: list[tuple[str, ...]] = []
-
-    def push(self, node: str) -> None:
-        self.state[node] = 1
-        self.pos[node] = len(self.stack)
-        self.stack.append(node)
-        self.frames.append((node, 0))
-
-    def pop(self, node: str) -> None:
-        self.frames.pop()
-        self.stack.pop()
-        self.pos.pop(node)
-        self.state[node] = 2
-
-    def record(self, target: str) -> None:
-        canonical = _canonical_cycle(self.stack[self.pos[target] :])
-        if canonical not in self.seen:
-            self.seen.add(canonical)
-            self.cycles.append((*canonical, canonical[0]))
-
-    def step(self) -> None:
-        node, idx = self.frames[-1]
-        targets = self.edges.get(node, ())
-        if idx >= len(targets):
-            self.pop(node)
-            return
-        self.frames[-1] = (node, idx + 1)
-        target = targets[idx]
-        target_state = self.state.get(target, 0)
-        if target_state == 1:
-            self.record(target)
-        elif target_state == 0 and target in self.edges:
-            self.push(target)
-
-    def run(self) -> list[tuple[str, ...]]:
-        for start in self.edges:
-            if self.state.get(start, 0) == 0:
-                self.push(start)
-                while self.frames:
-                    self.step()
-        return self.cycles
-
-
-def _find_cycles(edges: Mapping[str, tuple[str, ...]]) -> list[tuple[str, ...]]:
-    return _CycleFinder(edges).run()
-
-
-def _endpoint_findings(
-    node: _SnapshotNode, nodes: Mapping[str, _SnapshotNode]
-) -> list[issue_import.Finding]:
-    findings: list[issue_import.Finding] = []
-    for target in node.blocked_by:
-        endpoint = nodes.get(target)
-        if endpoint is None:
-            findings.append(
-                issue_import.Finding(node.id, f"unresolved blocker {target}")
-            )
-        elif endpoint.restricted:
-            findings.append(
-                issue_import.Finding(node.id, f"restricted endpoint {target}")
-            )
-    parent_node = nodes.get(node.parent)
-    if parent_node is not None and parent_node.restricted:
-        findings.append(
-            issue_import.Finding(node.id, f"restricted endpoint {node.parent}")
-        )
-    return findings
-
-
-def _audit_relations(nodes: dict[str, _SnapshotNode]) -> list[issue_import.Finding]:
-    findings: list[issue_import.Finding] = []
-    children_by_parent: dict[str, set[str]] = defaultdict(set)
-    for node in nodes.values():
-        findings.extend(_endpoint_findings(node, nodes))
-        if node.parent:
-            children_by_parent[node.parent].add(node.id)
-    findings.extend(
-        issue_import.Finding(
-            parent_id, f"parent exceeds {MAX_CHILDREN} children", len(children)
-        )
-        for parent_id, children in children_by_parent.items()
-        if len(children) > MAX_CHILDREN
-    )
-    relation_graphs = (
-        ("blocked-by", {nid: node.blocked_by for nid, node in nodes.items()}),
-        (
-            "parent",
-            {nid: (node.parent,) if node.parent else () for nid, node in nodes.items()},
-        ),
-    )
-    for relation, edges in relation_graphs:
-        findings.extend(
-            issue_import.Finding(cycle[0], f"{relation} cycle: {' -> '.join(cycle)}")
-            for cycle in _find_cycles(edges)
-        )
-    return findings
-
+    from collections.abc import Iterable
 
 _REFERENCE = re.compile(r"(?P<owner>[\w.-]+)/(?P<repo>[\w.-]+)#(?P<number>[1-9][0-9]*)")
 
@@ -408,6 +230,168 @@ def _run_new(argv: list[str], prog: str) -> int:
     return EXIT_OK
 
 
+def _object(value: object, label: str) -> dict[str, object]:
+    if not isinstance(value, dict):
+        message = f"{label} must be a JSON object"
+        raise TypeError(message)
+    return cast("dict[str, object]", value)
+
+
+def _array(value: object, label: str) -> list[object]:
+    if not isinstance(value, list):
+        message = f"{label} must be a JSON array"
+        raise TypeError(message)
+    return cast("list[object]", value)
+
+
+def _text(value: object, label: str) -> str:
+    if not isinstance(value, str):
+        message = f"{label} must be a string"
+        raise TypeError(message)
+    return value
+
+
+def _uuid(value: str) -> UUID | None:
+    try:
+        parsed = UUID(value)
+    except ValueError:
+        return None
+    return parsed if parsed.version in (4, 7) else None
+
+
+def _index[T](claims: Iterable[tuple[int, T]]) -> dict[T, set[int]]:
+    rows: defaultdict[T, set[int]] = defaultdict(set)
+    for row, key in claims:
+        rows[key].add(row)
+    return rows
+
+
+def _sources(rows: set[int], names: list[str]) -> str:
+    return ", ".join(sorted(names[row] for row in rows))
+
+
+def report_aliases(
+    entries: list[dict[str, object]],
+    names: list[str],
+    parsed: list[UUID | None],
+    ids: dict[UUID, set[int]],
+    id_map: dict[str, object],
+) -> tuple[list[str], list[str]]:
+    """Resolve historical and declared aliases against the same records."""
+    aliases = _index(
+        (row, _text(alias, "alias name"))
+        for row, entry in enumerate(entries)
+        for alias in _array(entry.get("aliases", []), "record aliases")
+    )
+    sources = _index(enumerate(names))
+    unmatched_ids = {}
+    for alias, value in id_map.items():
+        raw_id = _text(value, "mapped ID").strip()
+        id_ = _uuid(raw_id)
+        rows = ids.get(id_, set()) if id_ is not None else set()
+        if not rows:
+            unmatched_ids[alias] = raw_id
+        # A consistent mapping for a current name does not introduce an alias.
+        if alias in aliases or not rows.intersection(sources.get(alias, ())):
+            aliases.setdefault(alias, set()).update(rows)
+    report = []
+    findings = []
+    for alias, claimed_rows in sorted(aliases.items()):
+        rows = claimed_rows.union(sources.get(alias, ()))
+        match list(rows):
+            case []:
+                findings.append(f"Unresolved alias {alias}: {unmatched_ids[alias]}")
+            case [row] if alias in unmatched_ids:
+                findings.append(
+                    f"Unresolved alias {alias}: {unmatched_ids[alias]}, {names[row]}"
+                )
+            case [row] if parsed[row] is None:
+                findings.append(f"Unresolved alias {alias}: {names[row]}")
+            case [row]:
+                report.append(f"Alias {alias}: {names[row]} ({parsed[row]})")
+            case _:
+                findings.append(f"Ambiguous alias {alias}: {_sources(rows, names)}")
+    return report, findings
+
+
+def check_ids(entries: list[dict[str, object]], id_map: dict[str, object]) -> int:
+    """Report identities and aliases in one inventory of all record sources."""
+    names = [_text(entry.get("name"), "record name") for entry in entries]
+    values = [
+        "" if (value := entry.get("id")) is None else _text(value, "record ID").strip()
+        for entry in entries
+    ]
+    parsed = list(map(_uuid, values))
+    ids = _index((row, id_) for row, id_ in enumerate(parsed) if id_ is not None)
+    alias_report, alias_findings = report_aliases(entries, names, parsed, ids, id_map)
+    report = []
+    findings = [
+        f"Invalid ID {value}: {name}" if value else f"Blank ID: {name}"
+        for name, value, id_ in zip(names, values, parsed, strict=True)
+        if id_ is None
+    ]
+    for id_, rows in sorted(ids.items()):
+        owners = _sources(rows, names)
+        report.append(f"UUID v{id_.version} {id_}: {owners}")
+        if len(rows) > 1:
+            findings.append(f"Duplicate ID {id_}: {owners}")
+    findings.extend(alias_findings)
+    sys.stdout.writelines(f"{line}\n" for line in report + alias_report)
+    sys.stderr.writelines(f"{line}\n" for line in findings)
+    return int(bool(findings))
+
+
+def _run_staged(argv: list[str], prog: str) -> int:
+    parser = argparse.ArgumentParser(
+        prog=prog, description="Work with issue drafts, issues, and IDs."
+    )
+    commands = parser.add_subparsers(dest="command", required=True)
+    lint = commands.add_parser("lint", help="Lint a draft or an issue.")
+    lint.add_argument(
+        "source", help="A draft file, - for standard input, or owner/repo#N."
+    )
+    lint.add_argument("--type", choices=sorted(content_vet.WORK_VARIANTS))
+    lint.add_argument("--schemas", type=Path, default=content_vet.SCHEMAS)
+    stage = commands.add_parser("import", help="Check staged issue blocks.")
+    stage.add_argument("file", type=Path)
+    stage.add_argument("--check", action="store_true", required=True)
+    ids = commands.add_parser("ids", help="Audit the shared ID namespace.")
+    ids_subcommands = ids.add_subparsers(required=True)
+    audit = ids_subcommands.add_parser(
+        "check",
+        help="Report IDs and resolve aliases without writing anything.",
+        description="Audit a JSON inventory of all issues, decisions, and memories.",
+    )
+    audit.add_argument(
+        "file",
+        type=Path,
+        help="Inventory with entries (name, id, aliases) and an optional id_map.",
+    )
+    relations = commands.add_parser(
+        "relations-audit", help="Audit issue relations on a snapshot."
+    )
+    relations.add_argument("file", type=Path)
+    args = parser.parse_args(argv)
+    if args.command == "relations-audit":
+        return issue_relations.audit(args.file, prog)
+    if args.command == "lint":
+        return _lint(args, prog)
+    if args.command == "ids":
+        try:
+            inventory = _object(
+                json.loads(args.file.read_text(encoding="utf-8")), "inventory"
+            )
+            entries = _array(inventory.get("entries"), "entries")
+            return check_ids(
+                [_object(entry, "entry") for entry in entries],
+                _object(inventory.get("id_map", {}), "id_map"),
+            )
+        except (OSError, TypeError, ValueError) as exc:
+            print(f"{prog}: cannot read ID inventory: {exc}", file=sys.stderr)
+            return 2
+    return _run_import(args.file, prog)
+
+
 def _run_import(file: Path, prog: str) -> int:
     try:
         blocks, findings = issue_import.read(file.read_text(encoding="utf-8"))
@@ -423,21 +407,6 @@ def _run_import(file: Path, prog: str) -> int:
     if findings:
         return 1
     print(f"Checked {len(blocks)} issue blocks.")
-    return 0
-
-
-def _run_relations_audit(file: Path, prog: str) -> int:
-    try:
-        nodes = _load_snapshot(file)
-    except (OSError, UnicodeError, json.JSONDecodeError, ValueError) as exc:
-        print(f"{prog}: cannot read issue snapshot: {exc}", file=sys.stderr)
-        return 2
-    findings = _audit_relations(nodes)
-    for finding in findings:
-        print(f"Refused {finding}", file=sys.stderr)
-    if findings:
-        return 1
-    print(f"Audited {len(nodes)} issues.")
     return 0
 
 
@@ -494,30 +463,10 @@ def _lint(args: argparse.Namespace, prog: str) -> int:
 
 
 def main(argv: list[str], prog: str) -> int:
-    """Check staged blocks, lint drafts, audit relations, or read/write issues."""
+    """Dispatch issue commands to their implementations."""
     verb = argv[:1]
+    if verb in (["import"], ["ids"], ["lint"], ["relations-audit"]):
+        return _run_staged(argv, prog)
     if verb and verb[0] in NEW_VERBS:
         return _run_new(argv, prog)
-    if verb not in (["import"], ["lint"], ["relations-audit"]):
-        return close.main(["issue", *argv], prog=prog)
-    parser = argparse.ArgumentParser(prog=prog, description="Work with issue drafts.")
-    commands = parser.add_subparsers(dest="command", required=True)
-    lint = commands.add_parser("lint", help="Lint a draft or an issue.")
-    lint.add_argument(
-        "source", help="A draft file, - for standard input, or owner/repo#N."
-    )
-    lint.add_argument("--type", choices=sorted(content_vet.WORK_VARIANTS))
-    lint.add_argument("--schemas", type=Path, default=content_vet.SCHEMAS)
-    stage = commands.add_parser("import", help="Check staged issue blocks.")
-    stage.add_argument("file", type=Path)
-    stage.add_argument("--check", action="store_true", required=True)
-    audit = commands.add_parser(
-        "relations-audit", help="Audit issue relations on a snapshot."
-    )
-    audit.add_argument("file", type=Path)
-    args = parser.parse_args(argv)
-    if args.command == "lint":
-        return _lint(args, prog)
-    if args.command == "relations-audit":
-        return _run_relations_audit(args.file, prog)
-    return _run_import(args.file, prog)
+    return close.main(["issue", *argv], prog=prog)

@@ -65,6 +65,102 @@ duplicate-of: feature
     assert set(tmp_path.iterdir()) == entries
 
 
+def test_ids_check_reports_shared_inventory(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    issue_id = "12345678-1234-4234-8234-123456789abc"
+    decision_id = "12345678-1234-7234-8234-123456789abc"
+    source = tmp_path / "inventory.json"
+    inventory = {
+        "entries": [
+            {"name": "decision", "id": decision_id},
+            {"name": "issue", "id": f" {issue_id.upper()} ", "aliases": ["old-issue"]},
+        ],
+        "id_map": {
+            "issue": issue_id,
+            "old-decision": decision_id,
+            "old-issue": issue_id,
+        },
+    }
+    original = json.dumps(inventory).encode("utf-8")
+    source.write_bytes(original)
+
+    assert cli.main(["issue", "ids", "check", str(source)]) == 0
+    captured = capsys.readouterr()
+    assert captured.out.splitlines() == [
+        f"UUID v4 {issue_id}: issue",
+        f"UUID v7 {decision_id}: decision",
+        f"Alias old-decision: decision ({decision_id})",
+        f"Alias old-issue: issue ({issue_id})",
+    ]
+    assert captured.err == ""
+    assert source.read_bytes() == original
+
+
+def test_ids_check_reports_collisions_and_unresolved_aliases(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    shared_id = "12345678-1234-4234-8234-123456789abc"
+    missing_id = "12345678-1234-7234-8234-123456789abc"
+    unsupported_id = "12345678-1234-1234-8234-123456789abc"
+    source = tmp_path / "inventory.json"
+    inventory = {
+        "entries": [
+            {"name": "memory", "id": shared_id},
+            {"name": "issue", "id": shared_id, "aliases": ["memory"]},
+            {"name": "decision", "aliases": ["old-decision"]},
+            {"name": "blank", "id": "  "},
+            {"name": "unsupported", "id": unsupported_id},
+            {"name": "malformed", "id": "bad-id"},
+        ],
+        "id_map": {"issue": missing_id, "old-issue": "bad-id"},
+    }
+    source.write_text(json.dumps(inventory), encoding="utf-8")
+
+    assert cli.main(["issue", "ids", "check", str(source)]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == f"UUID v4 {shared_id}: issue, memory\n"
+    assert captured.err.splitlines() == [
+        "Blank ID: decision",
+        "Blank ID: blank",
+        f"Invalid ID {unsupported_id}: unsupported",
+        "Invalid ID bad-id: malformed",
+        f"Duplicate ID {shared_id}: issue, memory",
+        f"Unresolved alias issue: {missing_id}, issue",
+        "Ambiguous alias memory: issue, memory",
+        "Unresolved alias old-decision: decision",
+        "Unresolved alias old-issue: bad-id",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("contents", "expected"),
+    [
+        (None, "No such file or directory"),
+        ("{", "Expecting property name"),
+        ("[]", "inventory must be a JSON object"),
+        ('{"entries": {}}', "entries must be a JSON array"),
+        ('{"entries": [null]}', "entry must be a JSON object"),
+        ('{"entries": [{}]}', "record name must be a string"),
+    ],
+)
+def test_ids_check_rejects_unreadable_inventory(
+    contents: str | None,
+    expected: str,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    source = tmp_path / "inventory.json"
+    if contents is not None:
+        source.write_text(contents, encoding="utf-8")
+
+    assert cli.main(["issue", "ids", "check", str(source)]) == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "cannot read ID inventory:" in captured.err
+    assert expected in captured.err
+
+
 @pytest.mark.parametrize(
     ("source", "expected"),
     [
@@ -378,115 +474,6 @@ def test_freeze_rejects_backup_path_escape(tmp_path: Path) -> None:
             id_map_path=tmp_path / "id.json",
         )
     assert not (tmp_path / "escape.md").exists()
-
-
-def test_relations_audit_resolves_closed_and_archived_endpoints(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    snapshot = tmp_path / "snapshot.json"
-    children = [
-        {"id": f"child-{i}", "state": "open", "parent": "p100"} for i in range(100)
-    ]
-    payload = {
-        "issues": [
-            {"id": "p100", "state": "open"},
-            *children,
-            {
-                "id": "open-1",
-                "state": "open",
-                "blocked_by": ["closed-1", "archived-1"],
-                "parent": "plan-1",
-            },
-            {"id": "plan-1", "state": "open"},
-            {"id": "closed-1", "state": "closed"},
-            {"id": "archived-1", "state": "archived"},
-        ]
-    }
-    snapshot.write_text(json.dumps(payload), encoding="utf-8")
-    assert cli.main(["issue", "relations-audit", str(snapshot)]) == 0
-    assert capsys.readouterr() == (f"Audited {len(payload['issues'])} issues.\n", "")
-
-
-def test_relations_audit_reports_cycle_dangling_blocker_and_child_limit(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    snapshot = tmp_path / "snapshot.json"
-    children = [
-        {"id": f"child-{i}", "state": "open", "parent": "p101"} for i in range(101)
-    ]
-    payload = {
-        "issues": [
-            {"id": "p101", "state": "open"},
-            *children,
-            {"id": "c1", "state": "open", "blocked_by": ["c2"]},
-            {"id": "c2", "state": "open", "blocked_by": ["c1", "c1"]},
-            {"id": "d1", "state": "open", "blocked_by": ["missing-blocker"]},
-        ]
-    }
-    snapshot.write_text(json.dumps(payload), encoding="utf-8")
-    assert cli.main(["issue", "relations-audit", str(snapshot)]) == 1
-    captured = capsys.readouterr()
-    assert captured.out == ""
-    lines = captured.err.splitlines()
-    assert len(lines) == 3
-    assert "Refused d1: unresolved blocker missing-blocker (count 1)" in lines
-    assert "Refused c1: blocked-by cycle: c1 -> c2 -> c1 (count 1)" in lines
-    assert "Refused p101: parent exceeds 100 children (count 101)" in lines
-
-
-def test_relations_audit_reports_restricted_endpoints(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    snapshot = tmp_path / "snapshot.json"
-    payload = {
-        "issues": [
-            {
-                "id": "open-1",
-                "state": "open",
-                "blocked_by": ["secret-1"],
-                "parent": "secret-2",
-            },
-            {"id": "secret-1", "state": "open", "restricted": True},
-            {"id": "secret-2", "state": "closed", "restricted": True},
-        ]
-    }
-    snapshot.write_text(json.dumps(payload), encoding="utf-8")
-    assert cli.main(["issue", "relations-audit", str(snapshot)]) == 1
-    captured = capsys.readouterr()
-    assert captured.out == ""
-    assert captured.err.splitlines() == [
-        "Refused open-1: restricted endpoint secret-1 (count 1)",
-        "Refused open-1: restricted endpoint secret-2 (count 1)",
-    ]
-
-
-@pytest.mark.parametrize(
-    "content",
-    [
-        None,
-        "{not json",
-        json.dumps({"incomplete": True, "issues": []}),
-        json.dumps({"issues": "not-a-list"}),
-        json.dumps({"issues": [{"id": "a"}, {"id": "a"}]}),
-        json.dumps({"issues": [{"id": "a", "blocked_by": "bad"}]}),
-        "[]",
-        json.dumps({"issues": ["not-an-object"]}),
-        json.dumps({"issues": [{}]}),
-        json.dumps({"issues": [{"id": "a", "parent": 1}]}),
-        json.dumps({"issues": [{"id": "a", "restricted": "yes"}]}),
-        json.dumps({"issues": [{"id": "a", "blocked_by": [""]}]}),
-    ],
-)
-def test_relations_audit_unreadable_snapshot_returns_2(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str], content: str | None
-) -> None:
-    snapshot = tmp_path / "snapshot.json"
-    if content is not None:
-        snapshot.write_text(content, encoding="utf-8")
-    assert cli.main(["issue", "relations-audit", str(snapshot)]) == 2
-    captured = capsys.readouterr()
-    assert captured.out == ""
-    assert "cannot read issue snapshot" in captured.err
 
 
 def finding(code: str, path: str) -> SimpleNamespace:
