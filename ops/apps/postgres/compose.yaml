@@ -55,7 +55,7 @@ services:
   pgbouncer:
     <<: *hardening
     # yamllint disable-line rule:line-length
-    image: edoburu/pgbouncer:v1.24.1-p0@sha256:53d98b3174b0842c475b9842fb0a733b2d9f7ec9da834ec42252aa553f48c628
+    image: edoburu/pgbouncer:v1.26.1-p0@sha256:488422e38cff912895d0d65d8963fcd306e6ac589a724398b6eb8e294e94d624
     mem_limit: 256m
     restart: unless-stopped
     depends_on:
