@@ -1,6 +1,6 @@
 import json
 import subprocess  # nosec B404
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import pytest
 
@@ -13,9 +13,14 @@ type IssueMap = dict[str, dict[str, object]]
 type Fixture = tuple[str, str, str, IssueMap]
 
 
-def _fake(monkeypatch: pytest.MonkeyPatch, responses: IssueMap | Exception) -> None:
+def _run(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    responses: IssueMap | Exception,
+    expected_code: int,
+) -> dict[str, Any]:
     class Client:
-        def rest(self, method: str, path: str) -> dict[str, object]:
+        def rest(self, method: str, path: str) -> dict[str, Any]:
             assert method == "GET"
             if isinstance(responses, Exception):
                 raise responses
@@ -24,14 +29,15 @@ def _fake(monkeypatch: pytest.MonkeyPatch, responses: IssueMap | Exception) -> N
             return responses[path]
 
     monkeypatch.setattr("tbhbdev.issue_check.GhClient", Client)
+    assert issue_check.run("o/r#1", json_output=True) == expected_code
+    out = capsys.readouterr().out
+    if expected_code == 2:
+        assert "pass" not in out
+    return json.loads(out)
 
 
-_EPIC: IssueMap = {
-    "/repos/o/r/issues/10": {"title": "Parent", "type": {"name": "Initiative"}}
-}
-_FEAT: IssueMap = {
-    "/repos/o/r/issues/10": {"title": "Parent", "type": {"name": "Epic"}}
-}
+_EPIC: IssueMap = {"/repos/o/r/issues/10": {"type": {"name": "Initiative"}}}
+_FEAT: IssueMap = {"/repos/o/r/issues/10": {"type": {"name": "Epic"}}}
 
 _VALID_FIXTURES: list[Fixture] = [
     (
@@ -143,43 +149,26 @@ def _payload(kind: str, title: str, body: str, extra: IssueMap) -> IssueMap:
 @pytest.mark.parametrize(
     "fixture", _VALID_FIXTURES, ids=[row[0] for row in _VALID_FIXTURES]
 )
-def test_check_valid_issue_per_type(
+def test_check_issue_per_type(
     fixture: Fixture,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     kind, title, body, extra = fixture
-    _fake(monkeypatch, _payload(kind, title, body, extra))
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.chdir(tmp_path)
-    assert issue_check.run("o/r#1", json_output=True) == 0
-    result = json.loads(capsys.readouterr().out)
-    assert result["schema_version"] == 1
-    assert result["outcome"] == "pass"
-    assert [f for f in result["findings"] if f["severity"] == "error"] == []
+    ok = _run(monkeypatch, capsys, _payload(kind, title, body, extra), 0)
+    assert ok["schema_version"] == 1
+    assert ok["outcome"] == "pass"
+    assert [f for f in ok["findings"] if f["severity"] == "error"] == []
 
-
-@pytest.mark.parametrize(
-    "fixture", _VALID_FIXTURES, ids=[row[0] for row in _VALID_FIXTURES]
-)
-def test_check_invalid_issue_per_type(
-    fixture: Fixture,
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    kind, title, _, extra = fixture
-    _fake(monkeypatch, _payload(kind, title, "Missing sections.", extra))
-    monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.chdir(tmp_path)
-    assert issue_check.run("o/r#1", json_output=True) == 1
-    result = json.loads(capsys.readouterr().out)
-    assert result["schema_version"] == 1
-    assert result["outcome"] == "fail"
-    assert any(
-        f["rule"] == "cue" and f["severity"] == "error" for f in result["findings"]
+    bad = _run(
+        monkeypatch, capsys, _payload(kind, title, "Missing sections.", extra), 1
     )
+    assert bad["schema_version"] == 1
+    assert bad["outcome"] == "fail"
+    assert any(f["rule"] == "cue" and f["severity"] == "error" for f in bad["findings"])
 
 
 @pytest.mark.parametrize(
@@ -198,19 +187,15 @@ def test_check_requires_one_valid_area_label(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     _, title, body, _ = _VALID_FIXTURES[0]
-    _fake(
-        monkeypatch,
-        {
-            "/repos/o/r/issues/1": {
-                "title": title,
-                "body": body,
-                "type": {"name": "Chore"},
-                "labels": labels,
-            }
-        },
-    )
-    assert issue_check.run("o/r#1", json_output=True) == 1
-    result = json.loads(capsys.readouterr().out)
+    responses: IssueMap = {
+        "/repos/o/r/issues/1": {
+            "title": title,
+            "body": body,
+            "type": {"name": "Chore"},
+            "labels": labels,
+        }
+    }
+    result = _run(monkeypatch, capsys, responses, 1)
     assert result["outcome"] == "fail"
     assert any(
         f["rule"] == "area-label" and f["section"] == "labels"
@@ -247,9 +232,7 @@ def test_check_requires_right_parent_type(
     }
     if parent_url and parent_type:
         responses["/repos/o/r/issues/10"] = {"type": {"name": parent_type}}
-    _fake(monkeypatch, responses)
-    assert issue_check.run("o/r#1", json_output=True) == 1
-    result = json.loads(capsys.readouterr().out)
+    result = _run(monkeypatch, capsys, responses, 1)
     assert result["outcome"] == "fail"
     assert any(
         f["rule"] == "parent-type" and f["section"] == "parent"
@@ -260,11 +243,8 @@ def test_check_requires_right_parent_type(
 def test_check_api_failure_returns_error(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    _fake(monkeypatch, subprocess.CalledProcessError(1, ["gh", "api"]))
-    assert issue_check.run("o/r#1", json_output=True) == 2
-    out = capsys.readouterr().out
-    assert "pass" not in out
-    result = json.loads(out)
+    err = subprocess.CalledProcessError(1, ["gh", "api"])
+    result = _run(monkeypatch, capsys, err, 2)
     assert result["schema_version"] == 1
     assert result["outcome"] == "error"
     assert any(
@@ -276,22 +256,16 @@ def test_check_parent_api_failure_returns_error(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     _, title, body, _ = next(row for row in _VALID_FIXTURES if row[0] == "feature")
-    _fake(
-        monkeypatch,
-        {
-            "/repos/o/r/issues/1": {
-                "title": title,
-                "body": body,
-                "type": {"name": "Feature"},
-                "labels": [{"name": "area:factory"}],
-                "parent_issue_url": "https://api.github.com/repos/o/r/issues/99",
-            }
-        },
-    )
-    assert issue_check.run("o/r#1", json_output=True) == 2
-    out = capsys.readouterr().out
-    assert "pass" not in out
-    result = json.loads(out)
+    responses: IssueMap = {
+        "/repos/o/r/issues/1": {
+            "title": title,
+            "body": body,
+            "type": {"name": "Feature"},
+            "labels": [{"name": "area:factory"}],
+            "parent_issue_url": "https://api.github.com/repos/o/r/issues/99",
+        }
+    }
+    result = _run(monkeypatch, capsys, responses, 2)
     assert result["outcome"] == "error"
     assert any(
         f["rule"] == "api-error" and f["section"] == "api" for f in result["findings"]
