@@ -3,7 +3,12 @@
 # Copyright Tony Burns
 set -euo pipefail
 
-script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+if [[ -n ${BUILD_RLOCATIONPATH:-} ]]; then
+  build_script=${TEST_SRCDIR:?}/${BUILD_RLOCATIONPATH}
+else
+  script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+  build_script=${script_dir}/build.sh
+fi
 suffix="${RANDOM:-0}-$$"
 image_tag="shared-postgres-ci:${suffix}"
 container_name="shared-postgres-ci-${suffix}"
@@ -14,7 +19,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-SOURCE_COMMIT=${SOURCE_COMMIT:-ci-verify} "${script_dir}/build.sh" "${image_tag}"
+SOURCE_COMMIT=${SOURCE_COMMIT:-ci-verify} "${build_script}" "${image_tag}"
 
 docker run -d \
   --name "${container_name}" \

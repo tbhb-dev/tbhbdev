@@ -84,7 +84,12 @@ sh_test(
     name = "postgres_docker_test",
     timeout = "long",
     srcs = ["apps/postgres/verify.sh"],
-    data = [":deployment_fixtures"],
+    data = [
+        "apps/postgres/Dockerfile",
+        "apps/postgres/build.sh",
+    ],
+    env = {"BUILD_RLOCATIONPATH": "$(rlocationpath apps/postgres/build.sh)"},
+    env_inherit = ["DOCKER_HOST"],
     tags = [
         "no-sandbox",
         "requires-network",

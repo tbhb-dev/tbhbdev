@@ -10,7 +10,7 @@ source_commit=${SOURCE_COMMIT:-$(git -C "${script_dir}" rev-parse HEAD)}
 docker build \
   --build-arg "SOURCE_COMMIT=${source_commit}" \
   --tag "${image_tag}" \
-  "${script_dir}"
+  - <"${script_dir}/Dockerfile"
 
 image_digest=$(docker image inspect --format '{{.Id}}' "${image_tag}")
 
