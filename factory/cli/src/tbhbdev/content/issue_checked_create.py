@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
 from tbhbdev.content import issue_create, issue_journal
+from tbhbdev.content.issue_client import SubprocessError
 from tbhbdev.content_model import Refused, render_issue_body, split_issue_record
 
 if TYPE_CHECKING:
@@ -83,7 +84,11 @@ def _verify_created_issue(
     exp: dict[str, object],
     rcpt: issue_journal.IssueReceipt,
 ) -> dict[str, object]:
-    got = api.rest("GET", ref.path)
+    try:
+        got = api.rest("GET", ref.path)
+    except (OSError, RuntimeError, ValueError, SubprocessError) as exc:
+        msg = f"cannot verify created issue {ref.issue_id}: {exc}"
+        raise Refused(msg) from None
     d = got if isinstance(got, dict) else {}
     cb = raw_b if isinstance(raw_b := d.get("body"), str) else ""
     _, rec = split_issue_record(_OPAQUE_MARKER_LINE.sub("", cb))
@@ -140,25 +145,37 @@ def _checked_create(
             steps = issue_journal.project_steps(fields) if project else []
             ops = ["create_issue", *steps, "verify_issue"]
             return {"dry_run": True, "uuid": uid, "operations": ops, "issue": payload}
-        ref = issue_create.create_issue((api, repo, payload, caller), proj)
-        receipt = cast("issue_journal.IssueReceipt", journal.receipt(req_id))
-        rec_dict = asdict(receipt)
+        ref = issue_create.create_issue(
+            (api, repo, payload, caller), proj, extra_steps=("verify_issue",)
+        )
         exp = {**payload, "uuid": uid, "fields": fields}
-        try:
-            created = _verify_created_issue(api, ref, exp, receipt)
-        except Refused:
-            pending = [*receipt.pending_steps, "verify_issue"]
-            out["receipt"] = {**rec_dict, "status": "pending", "pending_steps": pending}
-            raise
-        out["receipt"] = rec_dict
-        out["item"] = {
-            "number": ref.number,
-            "url": created.get("url", ""),
-            "id": uid,
-            "receipt": rec_dict,
-            "assignees": payload.get("assignees", []),
-            **{k: payload[k] for k in ("title", "type", "labels")},
-        }
+        with journal.lock_ids([f"request:{req_id}"]):
+            receipt = cast("issue_journal.IssueReceipt", journal.receipt(req_id))
+            url = ""
+            if "verify_issue" in receipt.pending_steps:
+                try:
+                    created = _verify_created_issue(api, ref, exp, receipt)
+                except Refused:
+                    out["receipt"] = asdict(receipt)
+                    raise
+                raw_url = created.get("url")
+                url = raw_url if isinstance(raw_url, str) else ""
+                data = {"url": url} if url else None
+                receipt = journal.advance(
+                    receipt, "verify_issue", ref.issue_id, data=data
+                )
+            else:
+                url = str(receipt.data.get("url", ""))
+            rec_dict = asdict(receipt)
+            out["receipt"] = rec_dict
+            out["item"] = {
+                "number": ref.number,
+                "url": url,
+                "id": uid,
+                "receipt": rec_dict,
+                "assignees": payload.get("assignees", []),
+                **{k: payload[k] for k in ("title", "type", "labels")},
+            }
         return ref
 
 

@@ -161,6 +161,8 @@ def _create_with_receipt(
     active: tuple[str, str | None],
     request: tuple[Client, str, Json, str],
     destination: tuple[str | None, Mapping[str, Json] | None],
+    *,
+    extra_steps: tuple[str, ...] = (),
 ) -> IssueRef:
     api, repo, payload, caller = request
     project, fields = destination
@@ -169,6 +171,7 @@ def _create_with_receipt(
     steps = [
         step,
         *(issue_journal.project_steps(fields) if project is not None else []),
+        *extra_steps,
     ]
     inputs: Json = {
         "repo": repo,
@@ -200,7 +203,9 @@ def _create_with_receipt(
                 message = "issue create recovery found a conflicting reserved issue ID"
                 raise issue_journal.JournalConflict(message)
             ref = IssueRef(owner, name, int(number))
-        if project is not None and receipt.pending_steps:
+        if project is not None and any(
+            s != "verify_issue" for s in receipt.pending_steps
+        ):
             issue_journal.write_project(
                 ref, project, fields, (api, caller, audit), (journal, receipt)
             )
@@ -210,12 +215,18 @@ def _create_with_receipt(
 def create_issue(
     request: tuple[Client, str, Json, str],
     destination: tuple[str | None, Mapping[str, Json] | None],
+    *,
+    extra_steps: tuple[str, ...] = (),
 ) -> IssueRef:
     """Create an issue and resume an active receipt if one exists."""
     active = issue_journal.current_request.get()
     if active is not None:
         return _create_with_receipt(
-            active.journal, (active.request_id, active.origin), request, destination
+            active.journal,
+            (active.request_id, active.origin),
+            request,
+            destination,
+            extra_steps=extra_steps,
         )
 
     api, repo, payload, caller = request

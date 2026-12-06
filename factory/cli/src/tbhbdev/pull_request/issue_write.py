@@ -31,14 +31,15 @@ def add_checked_args(
         "--field", action="append", default=[], type=field_assignment, metavar="K=V"
     )
     creating.add_argument("--request-id", type=non_blank, metavar="ID")
+    creating.add_argument("--project", type=non_blank, metavar="ID")
     creating.add_argument("--json", action="store_true")
 
 
 def is_checked(args: argparse.Namespace) -> bool:
     """Return whether ``args`` uses the checked create path."""
-    return any((args.field, args.assignee, args.json, args.request_id)) or (
-        content.is_pilot_repo(args.repo)
-    )
+    return any(
+        (args.field, args.assignee, args.json, args.request_id, args.project)
+    ) or content.is_pilot_repo(args.repo)
 
 
 def write_checked_issue(args: argparse.Namespace, body: str, caller: str) -> int:
@@ -55,6 +56,7 @@ def write_checked_issue(args: argparse.Namespace, body: str, caller: str) -> int
             labels=args.label,
             assignees=args.assignee,
             fields=dict(args.field) or None,
+            project=args.project,
             verify=True,
             request_id=args.request_id,
             receipt_out=receipt_out,

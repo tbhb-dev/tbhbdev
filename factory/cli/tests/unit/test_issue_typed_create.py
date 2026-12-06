@@ -1,5 +1,6 @@
 import json
 import shlex
+import subprocess
 import uuid
 from typing import TYPE_CHECKING, cast
 
@@ -33,10 +34,22 @@ def _setup(mp: pytest.MonkeyPatch, tmp: Path) -> list[str]:
 
 
 class _Client:
-    def __init__(self, *, mismatch: bool = False) -> None:
+    def __init__(self, *, mismatch: bool = False, fail_get: bool = False) -> None:
         self.calls: list[tuple[str, str, object]] = []
         self.created: dict[str, dict[str, object]] = {}
-        self.mismatch, self.n = mismatch, 10
+        self.mismatch, self.fail_get, self.n = mismatch, fail_get, 10
+
+    def graphql(self, query: str, variables: dict[str, object]) -> dict[str, object]:
+        self.calls.append(("GRAPHQL", query, variables))
+        if "node(id:" in query:
+            return {"data": {"node": {"id": variables["project"], "public": True}}}
+        if "addProjectV2ItemById" in query:
+            return {"data": {"addProjectV2ItemById": {"item": {"id": "PVTI_1"}}}}
+        return {
+            "data": {
+                "updateProjectV2ItemFieldValue": {"projectV2Item": {"id": "PVTI_1"}}
+            }
+        }
 
     def rest(self, m: str, p: str, payload: object = None) -> dict[str, object]:
         self.calls.append((m, p, payload))
@@ -52,6 +65,7 @@ class _Client:
             self.created[f"{p}/{n}"] = {
                 "number": n,
                 "id": 900 + n,
+                "node_id": f"ISSUE_{n}",
                 "title": d["title"],
                 "body": d["body"],
                 "type": {"name": d["type"]},
@@ -62,6 +76,8 @@ class _Client:
             return {"number": n, "id": 900 + n, "node_id": f"ISSUE_{n}"}
         if m == "GET" and p.endswith("/8"):
             return {"id": 88, "type": {"name": "Feature"}}
+        if m == "GET" and self.fail_get and p in self.created:
+            raise subprocess.CalledProcessError(1, ["gh", "api", p], stderr="HTTP 500")
         return self.created.get(p, {})
 
 
@@ -116,3 +132,91 @@ def test_typed_create_parity_dry_run_and_refusals(
     oc = ["issue", *base[:5], "--repo", "tbhb-dev/other", "--type", "Task"]
     assert cli.main([*oc, "--parent", "8", "--request-id", "r-other"]) == 1
     assert "outside the configured pilot" in capsys.readouterr().err
+
+
+def test_project_forwarding_and_verify_retry(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    base = _setup(monkeypatch, tmp_path)
+    p_args = ["issue", *base, "--project", "PVT_1"]
+    dc = _Client()
+    monkeypatch.setattr("tbhbdev.content.issues.GhClient", lambda: dc)
+    assert cli.main([*p_args, "--dry-run", "--request-id", "rp1"]) == 0
+    pv = json.loads(capsys.readouterr().out)
+    assert pv["operations"] == [
+        "create_issue",
+        "add_to_project",
+        "set_project_field:work-type",
+        "verify_issue",
+        "link_sub_issue",
+    ]
+    assert not any(
+        m == "POST" or (m == "GRAPHQL" and "mutation" in p) for m, p, _ in dc.calls
+    )
+
+    c1, c2 = _Client(), _Client()
+    monkeypatch.setattr("tbhbdev.content.issues.GhClient", lambda: c1)
+    assert cli.main([*p_args, "--request-id", "rp2"]) == 0
+    capsys.readouterr()
+    monkeypatch.setattr("tbhbdev.content.issues.GhClient", lambda: c2)
+    assert close_mod.main([*p_args, "--request-id", "rp3"], prog="tbhbdev issue") == 0
+    capsys.readouterr()
+    for client in (c1, c2):
+        gql = [(p, v) for m, p, v in client.calls if m == "GRAPHQL"]
+        assert any(
+            "addProjectV2ItemById" in q and v["project"] == "PVT_1" for q, v in gql
+        )
+        assert any(
+            "updateProjectV2ItemFieldValue" in q and v["field"] == "work-type"
+            for q, v in gql
+        )
+
+    fc = _Client(fail_get=True)
+    monkeypatch.setattr("tbhbdev.content.issues.GhClient", lambda: fc)
+    assert cli.main(["issue", *base, "--request-id", "r-get-fail"]) == 1
+    out, err = capsys.readouterr()
+    assert err.strip()
+    emitted = json.loads(out)
+    journal = issue_journal.IssueJournal()
+    disk = journal.receipt("r-get-fail")
+    assert disk is not None
+    assert emitted["status"] == "pending"
+    assert emitted["pending_steps"] == ["verify_issue"]
+    assert emitted["issue_id"] == disk.issue_id
+    assert emitted["pending_steps"] == list(disk.pending_steps)
+    assert not any(p.endswith("/sub_issues") for _, p, _ in fc.calls)
+
+    fc.fail_get = False
+    assert cli.main(["issue", *base, "--request-id", "r-get-fail"]) == 0
+    res = json.loads(capsys.readouterr().out)
+    assert res["id"] == str(uuid.UUID(res["id"]))
+    assert res["receipt"]["status"] == "completed"
+    assert res["receipt"]["completed_steps"] == ["create_issue", "verify_issue"]
+    assert sum(1 for m, p, _ in fc.calls if m == "POST" and p.endswith("/issues")) == 1
+    assert any(p.endswith("/sub_issues") for _, p, _ in fc.calls)
+
+    # --project selects checked path on its own.
+    pc = _Client()
+    monkeypatch.setattr("tbhbdev.content.issues.GhClient", lambda: pc)
+    monkeypatch.delenv("XDG_CONFIG_HOME")
+    assert (
+        cli.main(
+            [
+                "issue",
+                *base[:5],
+                "--repo",
+                "tbhb-dev/other",
+                "--type",
+                "Research",
+                "--project",
+                "PVT_1",
+                "--dry-run",
+            ]
+        )
+        == 0
+    )
+    assert json.loads(capsys.readouterr().out)["operations"] == [
+        "create_issue",
+        "add_to_project",
+        "verify_issue",
+    ]
