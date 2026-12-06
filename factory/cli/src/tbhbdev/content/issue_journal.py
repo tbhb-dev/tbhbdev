@@ -51,7 +51,7 @@ class IssueReceipt:
     completed_steps: tuple[str, ...] = ()
     pending_steps: tuple[str, ...] = ()
     status: str = "pending"
-    data: dict[str, str] = field(default_factory=dict)
+    data: dict[str, str | int] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -126,7 +126,7 @@ class IssueJournal:
             tuple(cast("list[str]", raw["completed_steps"])),
             tuple(cast("list[str]", raw["pending_steps"])),
             cast("str", raw["status"]),
-            cast("dict[str, str]", raw.get("data", {})),
+            cast("dict[str, str | int]", raw.get("data", {})),
         )
 
     def origin_of(self, issue: IssueRef | str) -> str | None:
@@ -217,7 +217,7 @@ class IssueJournal:
         step: str,
         issue_id: str,
         *,
-        data: Mapping[str, str] | None = None,
+        data: Mapping[str, str | int] | None = None,
     ) -> IssueReceipt:
         """Record a completed step and advance revisions when all steps finish."""
         todo = tuple(s for s in receipt.pending_steps if s != step)
@@ -264,28 +264,71 @@ def _digest(operation: str, inputs: Json) -> str:
 
 @contextmanager
 def write_request(
-    ref: IssueRef,
+    refs: tuple[IssueRef, ...],
     operation: str,
     inputs: Mapping[str, object],
     steps: Sequence[str],
     validate: Callable[[Sequence[str]], None],
 ) -> Generator[tuple[IssueJournal, IssueReceipt] | None]:
-    """Lock the request and issue through validation and all pending writes."""
+    """Lock the request and affected issues through validation and pending writes."""
     active = current_request.get()
     if active is None:
         validate(steps)
         yield None
         return
+    ref = refs[0]
     digest = _digest(
         operation,
         {"issue": ref.issue_id, "input": dict(inputs), "origin": active.origin},
     )
     journal = active.journal
-    with journal.lock_ids([f"request:{active.request_id}", ref.issue_id]):
+    issue_ids = sorted(endpoint.issue_id for endpoint in refs)
+    with journal.lock_ids([f"request:{active.request_id}", *issue_ids]):
         with journal.reservation(digest, steps, ref.issue_id) as receipt:
             if receipt.pending_steps:
                 validate(receipt.pending_steps)
         yield journal, receipt
+
+
+def write_relationship(
+    refs: tuple[IssueRef, IssueRef],
+    route: tuple[str, str, str, str],
+    ops: tuple[Client, str, Callable[..., None]],
+    resolve: Callable[[Client, tuple[IssueRef, IssueRef], str], int],
+    *,
+    dry_run: bool,
+) -> Json | None:
+    """Resolve an endpoint and send the pending relationship mutation."""
+    ref, other = refs
+    api, caller, audit = ops
+    operation, method, suffix, field = route
+    steps = ("resolve_endpoint", operation)
+    resolved: dict[str, int] = {}
+
+    def validate(pending: Sequence[str]) -> None:
+        if steps[0] in pending:
+            resolved["github_id"] = resolve(api, refs, operation)
+
+    if dry_run:
+        validate(steps)
+        return {field: resolved["github_id"]}
+    with write_request(
+        refs, operation, {"endpoint": other.issue_id}, steps, validate
+    ) as state:
+        journal, receipt = state or (None, None)
+        if receipt is not None and not receipt.pending_steps:
+            return None
+        if journal is not None and receipt is not None and resolved:
+            receipt = journal.advance(receipt, steps[0], ref.issue_id, data=resolved)
+        github_id = (receipt.data if receipt is not None else resolved)["github_id"]
+        if operation == "unlink_dependency":
+            api.rest(method, f"{ref.path}{suffix}/{github_id}")
+        else:
+            api.rest(method, f"{ref.path}{suffix}", {field: github_id})
+        audit(ref, operation, caller=caller)
+        if journal is not None and receipt is not None:
+            journal.advance(receipt, operation, ref.issue_id)
+    return None
 
 
 def apply_text_writes(
