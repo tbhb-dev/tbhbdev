@@ -112,6 +112,7 @@ def test_reopen_dry_run_and_unjournaled(
     )
     assert (res["state"], res["work_status"], len(c.comments)) == ("open", "Backlog", 1)
     assert ("PATCH", REF.path, {"state": "open", "state_reason": "reopened"}) in c.calls
+    c.issue["state"] = "open"
     assert cw.move_issue(
         REF, "Backlog", "C", ctx=cw.TransitionContext(client=c, dry_run=True)
     )["dry_run"]
