@@ -27,6 +27,13 @@ Under the checkout's `factory/event-gateway/deploy/secrets/`, provision `github_
 Each must be a regular file owned by user ID 65532 with mode 0400.
 The role reports missing files after checkout so the administrator can provision them before the next run.
 
+## Deploy a release tag
+
+The role takes a full commit, not a tag. Resolve the tag first, for example `git rev-parse 'v0.1.10^{commit}'`, and pass the result as `event_gateway_deploy_commit`.
+Run the playbook with `--check` first, then without it. Check mode stops after the secret check and does not touch containers.
+The role updates an existing checkout in place. To keep the old checkout for a rollback, move it aside before the run, because the role then clones to the checkout path.
+After the apply, the role waits until both containers report healthy. Confirm the session listener answers on port 8081 at the `event_gateway_deploy_session_bind` address.
+
 ## Rollback
 
 To return to a previous imported version, set `event_gateway_deploy_commit` to its full monorepo commit and apply the playbook again.
