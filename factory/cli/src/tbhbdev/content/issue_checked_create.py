@@ -116,6 +116,40 @@ def _reserve_uuid(journal: issue_journal.IssueJournal, req_id: str) -> str:
     return uid
 
 
+def _verify_and_record(
+    api: Client,
+    state: tuple[issue_journal.IssueJournal, str],
+    ref: IssueRef,
+    exp: dict[str, object],
+    out: dict[str, object],
+) -> None:
+    journal, req_id = state
+    with journal.lock_ids([f"request:{req_id}"]):
+        receipt = cast("issue_journal.IssueReceipt", journal.receipt(req_id))
+        if "verify_issue" in receipt.pending_steps:
+            try:
+                created = _verify_created_issue(api, ref, exp, receipt)
+            except Refused:
+                out["receipt"] = asdict(receipt)
+                raise
+            raw_url = created.get("url")
+            url = raw_url if isinstance(raw_url, str) else ""
+            data = {"url": url} if url else None
+            receipt = journal.advance(receipt, "verify_issue", ref.issue_id, data=data)
+        else:
+            url = str(receipt.data.get("url", ""))
+        rec_dict = asdict(receipt)
+        out["receipt"] = rec_dict
+        out["item"] = {
+            "number": ref.number,
+            "url": url,
+            "id": exp["uuid"],
+            "receipt": rec_dict,
+            "assignees": exp.get("assignees", []),
+            **{k: exp[k] for k in ("title", "type", "labels")},
+        }
+
+
 def _checked_create(
     req: tuple[Client, str, str, str],
     payload: dict[str, object],
@@ -148,34 +182,13 @@ def _checked_create(
         ref = issue_create.create_issue(
             (api, repo, payload, caller), proj, extra_steps=("verify_issue",)
         )
-        exp = {**payload, "uuid": uid, "fields": fields}
-        with journal.lock_ids([f"request:{req_id}"]):
-            receipt = cast("issue_journal.IssueReceipt", journal.receipt(req_id))
-            url = ""
-            if "verify_issue" in receipt.pending_steps:
-                try:
-                    created = _verify_created_issue(api, ref, exp, receipt)
-                except Refused:
-                    out["receipt"] = asdict(receipt)
-                    raise
-                raw_url = created.get("url")
-                url = raw_url if isinstance(raw_url, str) else ""
-                data = {"url": url} if url else None
-                receipt = journal.advance(
-                    receipt, "verify_issue", ref.issue_id, data=data
-                )
-            else:
-                url = str(receipt.data.get("url", ""))
-            rec_dict = asdict(receipt)
-            out["receipt"] = rec_dict
-            out["item"] = {
-                "number": ref.number,
-                "url": url,
-                "id": uid,
-                "receipt": rec_dict,
-                "assignees": payload.get("assignees", []),
-                **{k: payload[k] for k in ("title", "type", "labels")},
-            }
+        _verify_and_record(
+            api,
+            (journal, req_id),
+            ref,
+            {**payload, "uuid": uid, "fields": fields},
+            out,
+        )
         return ref
 
 
