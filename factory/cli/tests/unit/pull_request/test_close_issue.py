@@ -4,14 +4,18 @@
 """Tests for tbhbdev issue creation and issue relationships."""
 
 import json
+import os
 import subprocess
-from typing import TYPE_CHECKING
-from unittest.mock import Mock, call
+from functools import partial
+from typing import TYPE_CHECKING, override
+from unittest.mock import Mock, call, patch
 
 import pytest
+from unit.content.test_issues import REF, RecordingClient
 from unit.pull_request.test_close import ENV
 from unit.pull_request.test_close import gh as close_gh
 
+from tbhbdev.content.issue_journal import IssueJournal, JournalConflict
 from tbhbdev.pull_request import close
 
 if TYPE_CHECKING:
@@ -272,6 +276,110 @@ def test_issue_create_reports_issue_before_link_refusal(
             },
         ),
     ]
+
+
+@pytest.mark.usefixtures("gh")
+def test_issue_create_replays_journal_receipt(
+    issue_args: list[str],
+    issue_client: Mock,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    cache = tmp_path / "cache"
+    cache.mkdir()
+    journal = IssueJournal(cache_dir=cache)
+    with journal.request("req-1", expected_revision=0, origin="vault:f1"):
+        for _ in range(2):
+            assert close.main(issue_args, env=ENV) == 0
+            assert capsys.readouterr() == (CREATED_ISSUE, "")
+    [write] = [
+        entry for entry in issue_client.rest.call_args_list if entry.args[0] == "POST"
+    ]
+    assert "origin" not in write.args[2]
+    assert journal.root.stat().st_mode & 0o777 == 0o700
+    cache.rmdir()
+    journal = IssueJournal(cache_dir=cache)
+    issue_id = f"{ISSUE_REPO}#9"
+    assert journal.origin_of(issue_id) == "vault:f1"
+    receipt = journal.receipt("req-1")
+    assert receipt is not None
+    assert receipt.issue_id == issue_id
+    assert receipt.origin == "vault:f1"
+    assert receipt.status == "completed"
+    assert receipt.completed_steps == ("create_issue",)
+    assert receipt.revisions["current"] == 1
+    assert all((receipt.request_digest, receipt.opaque_marker))
+
+
+create_issue = partial(
+    close.content.create_issue, "example/demo", "T", "B", issue_type="Task"
+)
+
+
+class FailField(RecordingClient):
+    @override
+    def graphql(self, query: str, variables: close.content.Json) -> close.content.Json:
+        if variables.get("field") == "F2":
+            message = "boom"
+            raise RuntimeError(message)
+        return super().graphql(query, variables)
+
+
+@pytest.mark.usefixtures("issue_client")
+def test_journal_resumes_only_pending_project_fields(tmp_path: Path) -> None:
+    journal = IssueJournal(root=tmp_path / "journal")
+    fields: dict[str, close.content.Json] = {"F1": {"text": "1"}, "F2": {"text": "2"}}
+    create = partial(create_issue, project="P", fields=fields)
+
+    failed = FailField()
+    with journal.request("rm", origin="o"), pytest.raises(RuntimeError, match="boom"):
+        create(client=failed)
+    assert all("origin" not in (payload or {}) for _, _, payload in failed.calls)
+    journal = IssueJournal(root=journal.root)
+    pending = journal.receipt("rm")
+    assert pending is not None
+    assert (pending.status, pending.completed_steps, pending.pending_steps) == (
+        "pending",
+        ("create_issue", "add_to_project", "set_project_field:F1"),
+        ("set_project_field:F2",),
+    )
+    with journal.request("rc"), pytest.raises(JournalConflict, match="pending steps"):
+        journal.reserve("d", ("s",), REF.issue_id)
+
+    resumed = RecordingClient()
+    with journal.request("rm", origin="o"):
+        assert create(client=resumed) == REF
+    [(method, query, variables)] = resumed.calls
+    assert (method, query) == ("graphql", close.content.SET_FIELD)
+    value = {"text": "2"}
+    assert variables == {"project": "P", "item": "ITEM", "field": "F2", "value": value}
+    done = journal.receipt("rm")
+    assert done is not None
+    assert (done.status, done.pending_steps) == ("completed", ())
+
+
+@pytest.mark.usefixtures("issue_client")
+def test_journal_conflicts_and_lock_order(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("TBHBDEV_ISSUE_JOURNAL", str(tmp_path / "journal"))
+    journal, client = IssueJournal(), RecordingClient()
+    assert journal.root == tmp_path / "journal"
+    with journal.request("r1"):
+        create_issue(client=client)
+        with pytest.raises(JournalConflict, match="different input"):
+            create_issue(client=client, labels=["changed"])
+    revision_conflict = pytest.raises(JournalConflict, match="revision conflict")
+    with journal.request("r2", expected_revision=0), revision_conflict:
+        journal.reserve("d", ("s",), REF.issue_id)
+    with pytest.raises(JournalConflict, match="no active journal request"):
+        journal.reserve("d", ("s",), REF.issue_id)
+    with journal.request("r3", expected_revision=1):
+        assert journal.reserve("d", ("s",), REF.issue_id).revisions["current"] == 1
+
+    with patch("os.open", wraps=os.open) as open_file, journal.lock_ids(["b", "a"]):
+        opened = [entry.args[0] for entry in open_file.call_args_list]
+    assert (len(opened), opened) == (2, sorted(opened))
 
 
 @pytest.mark.usefixtures("gh")
