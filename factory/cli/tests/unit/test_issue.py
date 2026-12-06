@@ -417,7 +417,7 @@ def test_relations_audit_reports_cycle_dangling_blocker_and_child_limit(
             {"id": "p101", "state": "open"},
             *children,
             {"id": "c1", "state": "open", "blocked_by": ["c2"]},
-            {"id": "c2", "state": "open", "blocked_by": ["c1"]},
+            {"id": "c2", "state": "open", "blocked_by": ["c1", "c1"]},
             {"id": "d1", "state": "open", "blocked_by": ["missing-blocker"]},
         ]
     }
@@ -467,6 +467,12 @@ def test_relations_audit_reports_restricted_endpoints(
         json.dumps({"issues": "not-a-list"}),
         json.dumps({"issues": [{"id": "a"}, {"id": "a"}]}),
         json.dumps({"issues": [{"id": "a", "blocked_by": "bad"}]}),
+        "[]",
+        json.dumps({"issues": ["not-an-object"]}),
+        json.dumps({"issues": [{}]}),
+        json.dumps({"issues": [{"id": "a", "parent": 1}]}),
+        json.dumps({"issues": [{"id": "a", "restricted": "yes"}]}),
+        json.dumps({"issues": [{"id": "a", "blocked_by": [""]}]}),
     ],
 )
 def test_relations_audit_unreadable_snapshot_returns_2(
