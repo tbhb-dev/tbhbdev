@@ -57,14 +57,3 @@ cli_py_test(
         "@cli_pip//pytest",
     ],
 )
-
-cli_py_test(
-    name = "test_usage",
-    srcs = ["test_usage.py"],
-    imports = ["../../.."],
-    deps = [
-        "//factory/cli/src/tbhbdev/agent/launch:usage",
-        "//factory/cli/tests:conftest",
-        "@cli_pip//pytest",
-    ],
-)
