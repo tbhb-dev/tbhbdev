@@ -24,8 +24,7 @@ CRITERIA = {
     "Chore": (1, 3),
     "Spike": (1, 3),
 }
-OTHER_TYPES = {"Task", "Incident", "Problem", "Request", "Change", "Decision"}
-TYPES = CRITERIA.keys() | OTHER_TYPES
+TYPES = CRITERIA.keys() | {"Task", "Incident", "Problem", "Request", "Change"}
 FIELDS = {
     "type",
     "labels",
@@ -200,7 +199,7 @@ def _counts(block: Block) -> list[Finding]:
 
 def _check_block(block: Block, blocks: dict[str, Block]) -> list[Finding]:
     findings = _counts(block)
-    if block.type not in TYPES:
+    if block.type not in TYPES | {"Decision"}:
         findings.append(Finding(block.id, "unknown type"))
     parent = blocks.get(block.parent)
     parent_type = parent.type if parent else ""
