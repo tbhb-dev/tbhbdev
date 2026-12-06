@@ -36,6 +36,8 @@ def index_entry(
             "repo",
             "class",
             "variant",
+            "profile",
+            "effort",
             "reason",
             "role",
             "unsandboxed",

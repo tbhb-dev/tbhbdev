@@ -204,7 +204,9 @@ def _missing_commit_result(run: Run, prepared: Prepared) -> int:
                 )
                 return 0
             reason = "unfinished edits present"
-    run.files.write("log", f"no new commit: {reason}\n")
+    full_reason = f"no new commit: {reason}"
+    run.end_reason = (NO_COMMIT, full_reason)
+    run.files.write("log", f"{full_reason}\n")
     return NO_COMMIT
 
 
