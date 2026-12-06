@@ -51,6 +51,7 @@ class _Client:
 
             self.created[f"{p}/{n}"] = {
                 "number": n,
+                "id": 900 + n,
                 "title": d["title"],
                 "body": d["body"],
                 "type": {"name": d["type"]},
