@@ -7,14 +7,12 @@ import re
 import subprocess  # nosec B404
 import sys
 from collections import defaultdict
-from contextlib import nullcontext
 from pathlib import Path
 from typing import TYPE_CHECKING, NoReturn, cast, override
 from uuid import UUID
 
-from tbhbdev import content_vet, issue_check, issue_import, issue_status
+from tbhbdev import content_vet, issue_check, issue_edit, issue_import, issue_status
 from tbhbdev.content import issue_relations
-from tbhbdev.content import issues as content_issues
 from tbhbdev.content.issue_client import GhClient
 from tbhbdev.content.issues import IssueRef
 lazy from tbhbdev.pull_request import close
@@ -79,22 +77,6 @@ def _non_blank(raw: str) -> str:
     return raw
 
 
-def _reference(raw: str) -> IssueRef:
-    match = _REFERENCE.fullmatch(raw.strip())
-    if match is None:
-        msg = f"expected OWNER/REPO#N, got {raw!r}"
-        raise argparse.ArgumentTypeError(msg)
-    return IssueRef(match["owner"], match["repo"], int(match["number"]))
-
-
-def _key_value(raw: str) -> tuple[str, str]:
-    key, sep, value = raw.partition("=")
-    if not sep or not key.strip():
-        msg = f"expected KEY=VALUE, got {raw!r}"
-        raise argparse.ArgumentTypeError(msg)
-    return key.strip(), value
-
-
 def _add_read_flags(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--json", action="store_true")
     freshness = parser.add_mutually_exclusive_group()
@@ -136,18 +118,7 @@ def _build_new_parser(prog: str) -> _Parser:
     reopen_parser = sub.add_parser("reopen", help="Reopen a closed issue.")
     reopen_parser.add_argument("id", type=_non_blank)
     _add_write_flags(reopen_parser)
-
-    edit = sub.add_parser("edit", help="Edit fields and sections of a GitHub issue.")
-    edit.add_argument("id", type=_reference)
-    edit.add_argument("--title", type=_non_blank)
-    edit.add_argument("--type", dest="issue_type", type=_non_blank)
-    for flag in ("--label", "--assignee", "--clear-field"):
-        edit.add_argument(flag, action="append", type=_non_blank)
-    for flag in ("--field", "--section"):
-        edit.add_argument(flag, action="append", type=_key_value)
-    edit.add_argument("--clear-labels", action="store_true")
-    edit.add_argument("--clear-assignees", action="store_true")
-    _add_write_flags(edit)
+    issue_edit.add_parser(sub, _add_write_flags, _non_blank)
 
     return parser
 
@@ -239,60 +210,20 @@ def _run_write(args: argparse.Namespace, store_path: Path) -> str:
     return json.dumps({"dry_run": args.dry_run, "issue": updated})
 
 
-def _run_edit(args: argparse.Namespace) -> str:
-    if (args.label and args.clear_labels) or (args.assignee and args.clear_assignees):
-        msg = "cannot combine value and --clear-* flags"
-        raise _UsageError(msg)
-    scope = (
-        content_issues.issue_journal.IssueJournal().request(
-            args.request_id, expected_revision=args.if_version
-        )
-        if args.request_id is not None and not args.dry_run
-        else nullcontext()
-    )
-    patch = content_issues.IssueEdit(
-        title=args.title,
-        issue_type=args.issue_type,
-        labels=[] if args.clear_labels else args.label,
-        assignees=[] if args.clear_assignees else args.assignee,
-        sections=dict(args.section) if args.section else None,
-        fields=dict(args.field) if args.field else None,
-        clear_fields=tuple(args.clear_field or ()),
-        expected_version=args.if_version,
-    )
-    try:
-        with scope:
-            res = content_issues.edit_issue(
-                args.id,
-                patch,
-                client=GhClient(),
-                caller="tbhbdev issue edit",
-                dry_run=args.dry_run,
-            )
-    except content_issues.Refused as exc:
-        raise _RefusalError(str(exc)) from exc
-    except (
-        OSError,
-        subprocess.SubprocessError,
-        ValueError,
-        RuntimeError,
-        TypeError,
-    ) as exc:
-        raise _UnavailableError(str(exc)) from exc
-    return json.dumps(res)
-
-
 def _run_new(argv: list[str], prog: str) -> int:
     try:
         args = _build_new_parser(prog).parse_args(argv)
         if args.verb == "edit":
-            output = _run_edit(args)
+            output = issue_edit.run(args)
         else:
             store_path = _store_path()
             if args.verb in READ_VERBS:
                 output = _run_read(args, store_path)
             else:
                 output = _run_write(args, store_path)
+    except issue_edit.EditError as exc:
+        print(f"{prog}: {exc}", file=sys.stderr)
+        return exc.code
     except _UsageError as exc:
         print(f"{prog}: {exc}", file=sys.stderr)
         return EXIT_USAGE
