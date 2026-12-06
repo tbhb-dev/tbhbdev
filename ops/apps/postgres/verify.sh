@@ -4,6 +4,14 @@
 set -euo pipefail
 
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+if [[ -x "${script_dir}/build.sh" ]]; then
+  app_dir="${script_dir}"
+elif [[ -x "${script_dir}/apps/postgres/build.sh" ]]; then
+  app_dir="${script_dir}/apps/postgres"
+else
+  echo "build.sh not found relative to ${script_dir}" >&2
+  exit 1
+fi
 suffix="${RANDOM:-0}-$$"
 image_tag="shared-postgres-ci:${suffix}"
 container_name="shared-postgres-ci-${suffix}"
@@ -14,7 +22,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-SOURCE_COMMIT=${SOURCE_COMMIT:-ci-verify} "${script_dir}/build.sh" "${image_tag}"
+SOURCE_COMMIT=${SOURCE_COMMIT:-ci-verify} "${app_dir}/build.sh" "${image_tag}"
 
 docker run -d \
   --name "${container_name}" \

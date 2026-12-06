@@ -3,7 +3,8 @@
 # Copyright Tony Burns
 set -euo pipefail
 
-script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+script_path=$(readlink -f "${BASH_SOURCE[0]}")
+script_dir=$(cd "$(dirname "${script_path}")" && pwd)
 image_tag=${1:-shared-postgres:latest}
 source_commit=${SOURCE_COMMIT:-$(git -C "${script_dir}" rev-parse HEAD)}
 
