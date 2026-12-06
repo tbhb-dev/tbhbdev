@@ -24,20 +24,10 @@ cli_py_test(
     imports = ["../.."],
     tags = ["imported"],
     deps = [
+        "//factory/cli/src/tbhbdev/content:issue_relationships",
         "//factory/cli/src/tbhbdev/content:issues",
         "//factory/cli/src/tbhbdev/pull_request:close",
         "//factory/cli/src/tbhbdev/pull_request:repository",
-        "//factory/cli/tests:conftest",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_issue_relationships",
-    srcs = ["test_issue_relationships.py"],
-    imports = ["../.."],
-    deps = [
-        "//factory/cli/src/tbhbdev/content:issue_relationships",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
