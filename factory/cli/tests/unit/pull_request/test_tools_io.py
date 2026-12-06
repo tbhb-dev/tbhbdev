@@ -19,11 +19,19 @@ from unit.pull_request.pr_test_support import (
 )
 
 from tbhbdev.pinned_tools import pins as tool_pins
+from tbhbdev.pull_request import github as pr_github
 from tbhbdev.pull_request import tools as pr_tools
 
 draft_world = pr_test_support.draft_world
 host_names = pr_test_support.host_names
 world = pr_test_support.world
+
+
+def test_gh_dry_run_reports_success_and_no_output(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert pr_github.invoke_gh(["gh", "pr"], "b\n", dry_run=True) == (0, "")
+    assert capsys.readouterr().out == "gh pr\n\nb\n"
 
 
 @pytest.mark.parametrize("pin", [None, '{"vale": ""}', '{"vale": 123}', "{}", "{"])
