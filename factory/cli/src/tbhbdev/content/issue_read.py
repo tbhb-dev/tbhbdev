@@ -125,7 +125,7 @@ class _GitHubReader:
         seen = {""}
         while True:
             response = self.fetch(query, variables | {"cursor": cursor})
-            match _at(response, "data", root, "page"):
+            match cast("Json", _at(response, "data", root, "page")):
                 case {"nodes": list(batch), "pageInfo": dict(info)} as page:
                     pass
                 case _:
