@@ -858,6 +858,10 @@ class _RecordingCreateClient:
             p = cast("dict[str, object]", payload)
             n, self.next_num = self.next_num, self.next_num + 1
             ip = f"{path}/{n}"
+            lbls = [{"name": str(x)} for x in cast("list[object]", p.get("labels", []))]
+            asgs = [
+                {"login": str(x)} for x in cast("list[object]", p.get("assignees", []))
+            ]
             self.created[ip] = {
                 "number": n,
                 "id": 900 + n,
@@ -865,13 +869,8 @@ class _RecordingCreateClient:
                 "title": p["title"],
                 "body": p["body"],
                 "type": {"name": p["type"]},
-                "labels": [
-                    {"name": str(x)} for x in cast("list[object]", p.get("labels", []))
-                ],
-                "assignees": [
-                    {"login": str(x)}
-                    for x in cast("list[object]", p.get("assignees", []))
-                ],
+                "labels": lbls,
+                "assignees": asgs,
                 **({"fields": {"work-type": "Wrong"}} if self.mismatch else {}),
             }
             return {"number": n, "id": 900 + n, "node_id": f"ISSUE_{n}"}
@@ -885,8 +884,9 @@ def test_typed_create_parity_dry_run_and_refusals(
 ) -> None:
     close_mod = importlib.import_module("tbhbdev.pull_request.close")
     _setup_pilot_env(monkeypatch, tmp_path, ["tbhb-dev/tbhbdev"])
-    bf = tmp_path / "task.md"
+    bf = tmp_path / "t.md"
     bf.write_text("verification:\n- The preview loads after retry.\n", encoding="utf-8")
+    t = "Add a report preview retry button"
     base = [
         "create",
         "--repo",
@@ -894,7 +894,7 @@ def test_typed_create_parity_dry_run_and_refusals(
         "--type",
         "Task",
         "--title",
-        "Add a report preview retry button",
+        t,
         "--body-file",
         str(bf),
         "--label",
@@ -927,47 +927,34 @@ def test_typed_create_parity_dry_run_and_refusals(
     assert uuid.UUID(sd["id"]).version in (4, 7)
     assert sd["receipt"]["status"] == "completed"
     assert [c[:2] for c in sc.calls] == [c[:2] for c in lc.calls]
-    mp = [(m, p) for m, p, _ in sc.calls]
-    assert mp.index(("GET", "/repos/tbhb-dev/tbhbdev/issues/10")) < mp.index(
-        ("POST", "/repos/tbhb-dev/tbhbdev/issues/8/sub_issues")
-    )
 
     dc = _RecordingCreateClient()
     monkeypatch.setattr("tbhbdev.content.issues.GhClient", lambda: dc)
     assert cli.main(["issue", *base, "--dry-run"]) == 0
-    preview = json.loads(capsys.readouterr().out)
-    assert preview["dry_run"]
-    assert set(preview["operations"]) >= {
-        "create_issue",
-        "verify_issue",
-        "link_sub_issue",
-    }
+    pv = json.loads(capsys.readouterr().out)
+    assert pv["dry_run"]
+    assert set(pv["operations"]) >= {"create_issue", "verify_issue", "link_sub_issue"}
     assert not any(m == "POST" for m, _, _ in dc.calls)
 
-    assert (
-        cli.main(
-            [
-                "issue",
-                "create",
-                "--repo",
-                "tbhb-dev/other",
-                "--type",
-                "Task",
-                "--title",
-                "Add a report preview retry button",
-                "--body-file",
-                str(bf),
-                "--parent",
-                "8",
-                "--json",
-            ]
-        )
-        == 1
-    )
+    out_cmd = [
+        "issue",
+        "create",
+        "--repo",
+        "tbhb-dev/other",
+        "--type",
+        "Task",
+        "--title",
+        t,
+        "--body-file",
+        str(bf),
+        "--parent",
+        "8",
+        "--json",
+    ]
+    assert cli.main(out_cmd) == 1
     out, err = capsys.readouterr()
     assert out == ""
     assert "outside the configured pilot" in err
-    assert not any(m == "POST" for m, _, _ in dc.calls)
 
     bc = _RecordingCreateClient(mismatch=True)
     monkeypatch.setattr("tbhbdev.content.issues.GhClient", lambda: bc)

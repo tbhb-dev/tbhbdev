@@ -201,10 +201,7 @@ def _verify_created_issue(
     created = api.rest("GET", ref.path)
     if not isinstance(created, dict) or not isinstance(cb := created.get("body"), str):
         _refuse(f"returned issue {ref.issue_id} is missing body")
-    if (
-        receipt is not None
-        and f"<!-- tbhbdev-issue:{receipt.opaque_marker} -->" not in cb
-    ):
+    if receipt and f"<!-- tbhbdev-issue:{receipt.opaque_marker} -->" not in cb:
         _refuse(f"returned issue {ref.issue_id} is missing opaque marker")
     try:
         _, record = split_issue_record(_OPAQUE_MARKER_LINE.sub("", cb))

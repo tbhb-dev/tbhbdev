@@ -30,7 +30,7 @@ import sys
 import urllib.parse
 from pathlib import Path
 from textwrap import indent
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 from tbhbdev import issue_import, userconfig
 from tbhbdev.agent import settings as agent_settings
@@ -334,34 +334,6 @@ def field_assignment(text: str) -> tuple[str, dict[str, object]]:
     return key.strip(), {"text": raw}
 
 
-def _link_created_parent(
-    args: argparse.Namespace,
-    result: content.IssueRef,
-    caller: str,
-    receipt_out: dict[str, object],
-) -> int | None:
-    repo, number = args.parent
-    owner, name = (repo or args.repo).split("/")
-    try:
-        content.link_sub_issue(
-            content.IssueRef(owner, name, number), result, caller=caller
-        )
-    except (content.Refused, subprocess.CalledProcessError) as exc:
-        if args.json and "receipt" in receipt_out:
-            rec = cast("dict[str, object]", receipt_out["receipt"])
-            pending = [
-                *cast("list[str]", rec.get("pending_steps", [])),
-                "link_sub_issue",
-            ]
-            print(json.dumps({**rec, "status": "pending", "pending_steps": pending}))
-        if isinstance(exc, subprocess.CalledProcessError):
-            print(exc.stderr, end="", file=sys.stderr)
-            return exc.returncode
-        print(exc, file=sys.stderr)
-        return 1
-    return None
-
-
 def write_issue(args: argparse.Namespace) -> int:
     caller = "tbhbdev issue create"
     if args.reason is not None:
@@ -408,12 +380,12 @@ def write_issue(args: argparse.Namespace) -> int:
                 f"https://github.com/{result.owner}/{result.repo}/issues/{result.number}"
             )
             print(result.number, flush=True)
-        if (
-            args.parent is not None
-            and (err := _link_created_parent(args, result, caller, receipt_out))
-            is not None
-        ):
-            return err
+        if args.parent is not None:
+            repo, number = args.parent
+            owner, name = (repo or args.repo).split("/")
+            content.link_sub_issue(
+                content.IssueRef(owner, name, number), result, caller=caller
+            )
         if checked and args.json:
             print(json.dumps(receipt_out.get("item", {"number": result.number})))
     except (OSError, UnicodeError, content.Refused) as exc:
