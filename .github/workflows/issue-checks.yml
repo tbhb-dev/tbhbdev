@@ -1,0 +1,76 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+# Checks an issue when it changes: sets Readiness and keeps one validation
+# comment on a failed check. Actions cannot read the vault, so the job
+# mints a short-lived issues app token from the `issue-checks` environment
+# and passes it to the command in GH_TOKEN. The command's own writes are an
+# issue comment and a project field; neither raises an `issues` event, so
+# they start no further run.
+name: issue-checks
+
+on:
+  issues:
+    types:
+      - opened
+      - edited
+      - closed
+      - reopened
+      - labeled
+      - unlabeled
+      - transferred
+      - typed
+      - untyped
+
+permissions: {}
+
+# One run per issue at a time, in event order; a queued run reads the latest
+# text, so none is cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: check
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    environment: issue-checks
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Bazel for CI
+        uses: ./.github/actions/setup-bazel-ci
+        with:
+          disk-cache: ${{ github.workflow }}-${{ github.job }}-ubuntu-26.04
+
+      # The token is scoped to this repository and holds only what the check
+      # writes: issue comments and the organization's issue fields.
+      - name: Mint the issues app token
+        id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.ISSUES_CLIENT_ID }}
+          private-key: ${{ secrets.ISSUES_PRIVATE_KEY }}
+          repositories: ${{ github.event.repository.name }}
+          permission-issues: write
+          permission-organization-projects: write
+
+      # Issue text never reaches this script: the command reads the issue
+      # through the API from its number.
+      - name: Check the issue
+        shell: bash
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          REPOSITORY: ${{ github.repository }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+        run: |
+          bazelisk run --config=ci //factory/cli/src/tbhbdev:tbhbdev_bin -- \
+            issue check "${REPOSITORY}#${ISSUE_NUMBER}" \
+            --set-readiness --comment --skip-other-types

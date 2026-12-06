@@ -235,8 +235,8 @@ def _run_staged(argv: list[str], prog: str) -> int:
     lint.add_argument("--schemas", type=Path, default=content_vet.SCHEMAS)
     check = commands.add_parser("check", help="Check a live GitHub issue.")
     check.add_argument("source", help="owner/repo#N.")
-    check.add_argument("--json", action="store_true")
-    check.add_argument("--set-readiness", action="store_true")
+    for flag in ("--json", "--set-readiness", "--comment", "--skip-other-types"):
+        check.add_argument(flag, action="store_true")
     check.add_argument("--schemas", type=Path, default=content_vet.SCHEMAS)
     stage = commands.add_parser("import", help="Check staged issue blocks.")
     stage.add_argument("file", type=Path)
@@ -263,15 +263,37 @@ def _run_staged(argv: list[str], prog: str) -> int:
     if args.command == "lint":
         return _lint(args, prog)
     if args.command == "check":
+        if args.skip_other_types:
+            code = _skip_other_type(args.source, prog)
+            if code is not None:
+                return code
         return issue_check.run(
             args.source,
             json_output=args.json,
-            schemas=args.schemas,
-            set_readiness=args.set_readiness,
+            **{k: getattr(args, k) for k in ("schemas", "set_readiness", "comment")},
         )
     if args.command == "ids":
         return issue_ids.run(args.file, prog)
     return _run_import(args.file, prog)
+
+
+def _skip_other_type(source: str, prog: str) -> int | None:
+    """Return an exit code when the issue is not a type the check handles."""
+    match = _REFERENCE.fullmatch(source)
+    if match is None:
+        print(f"{prog}: expected owner/repo#N, got {source!r}", file=sys.stderr)
+        return EXIT_UNAVAILABLE
+    ref = IssueRef(match["owner"], match["repo"], int(match["number"]))
+    try:
+        found = GhClient().rest("GET", ref.path)
+    except (OSError, subprocess.SubprocessError, ValueError) as exc:
+        print(f"{prog}: cannot read the issue type: {exc}", file=sys.stderr)
+        return EXIT_UNAVAILABLE
+    type_name = issue_check.issue_type_name(found)
+    if type_name in issue_check.APP_TYPES:
+        return None
+    print(f"skipped: {type_name or 'untyped'} issues are not checked")
+    return EXIT_OK
 
 
 def _run_import(file: Path, prog: str) -> int:

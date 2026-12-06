@@ -1,6 +1,8 @@
 """Validate issue drafts and check live GitHub issues."""
 
+import importlib.metadata
 import json
+import os
 import re
 import subprocess  # nosec B404
 from dataclasses import asdict, dataclass
@@ -8,9 +10,11 @@ from typing import TYPE_CHECKING, NoReturn, cast
 from urllib.parse import urlparse
 
 from tbhbdev import content_vet
-from tbhbdev.content import org_fields
+from tbhbdev.content import issues, org_fields
 from tbhbdev.content.issue_client import GhClient
 from tbhbdev.content.issues import IssueRef
+from tbhbdev.identity import trailers
+from tbhbdev.pull_request import attribution as pr_attribution
 from tbhbdev.pull_request.frontmatter import FrontmatterError, parse_frontmatter
 
 if TYPE_CHECKING:
@@ -21,8 +25,9 @@ _REFERENCE = re.compile(r"(?P<owner>[\w.-]+)/(?P<repo>[\w.-]+)#(?P<number>[1-9][
 _AREA_LABEL = re.compile(r"^area:[a-z0-9][a-z0-9-]*(/[a-z0-9][a-z0-9-]*)*$")
 _PARENT_TYPES = {"feature": "Epic", "epic": "Initiative"}
 # The issues app writes Initiative through Task issues only.
-_APP_TYPES = frozenset({"Initiative", "Epic", "Feature", "Defect", "Chore", "Task"})
+APP_TYPES = frozenset({"Initiative", "Epic", "Feature", "Defect", "Chore", "Task"})
 _HELD_READINESS = frozenset({"Parked", "Needs info"})
+_COMMENT_MARKER = "<!-- tbhbdev:issue-check -->"
 
 
 def lint_draft(text: str, kind: str, schemas: Path) -> content_vet.CheckResult:
@@ -150,8 +155,81 @@ def _set_readiness(
     return []
 
 
+def _comment_trailer() -> str:
+    value = pr_attribution.posting_value(os.environ)
+    if value is not None:
+        return value
+    try:
+        ver = importlib.metadata.version("tbhbdev")
+    except importlib.metadata.PackageNotFoundError:
+        ver = "0"
+    return f"tbhbdev command=issue-check;version={ver}"
+
+
+def _format_comment(findings: list[CheckFinding], *, passed: bool) -> str:
+    if passed:
+        body = f"{_COMMENT_MARKER}\nIssue check resolved."
+    else:
+        lines = [f"- {f.severity} {f.rule} [{f.section}] {f.message}" for f in findings]
+        body = f"{_COMMENT_MARKER}\nIssue check failed:\n\n" + "\n".join(lines)
+    return trailers.ensure_generated_trailer(body, _comment_trailer())
+
+
+def _find_check_comment(ref: IssueRef, client: GhClient) -> tuple[int, str] | None:
+    comments = client.rest("GET", f"{ref.path}/comments")
+    if not isinstance(comments, list):
+        _fail("api-error", "api", "Invalid comments payload from API.")
+    for item in comments:
+        if (
+            isinstance(item, dict)
+            and isinstance(item.get("id"), int)
+            and isinstance(item.get("body"), str)
+            and _COMMENT_MARKER in item["body"].splitlines()
+        ):
+            return item["id"], item["body"]
+    return None
+
+
+def _same_comment(existing: str, desired: str) -> bool:
+    return (
+        trailers.LLM_LINES.sub("", existing).strip()
+        == trailers.LLM_LINES.sub("", desired).strip()
+    )
+
+
+def _sync_comment(
+    ref: IssueRef,
+    client: GhClient,
+    issue: dict[str, object],
+    findings: list[CheckFinding],
+    *,
+    passed: bool,
+) -> None:
+    if issue.get("state") == "closed":
+        return
+    existing = _find_check_comment(ref, client)
+    if passed and existing is None:
+        return
+    desired = _format_comment(findings, passed=passed)
+    if existing is not None:
+        comment_id, current_body = existing
+        if _same_comment(current_body, desired):
+            return
+        client.configure(f"{ref.owner}/{ref.repo}")
+        issues.update_comment(
+            ref, comment_id, desired, client=client, caller="issue-check"
+        )
+        return
+    client.configure(f"{ref.owner}/{ref.repo}")
+    issues.add_comment(ref, desired, client=client, caller="issue-check")
+
+
 def _evaluate(
-    source: str, schemas: Path, *, set_readiness: bool = False
+    source: str,
+    schemas: Path,
+    *,
+    set_readiness: bool = False,
+    comment: bool = False,
 ) -> list[CheckFinding]:
     match = _REFERENCE.fullmatch(source)
     if match is None:
@@ -168,7 +246,7 @@ def _evaluate(
     kind = (type_name or "").casefold()
     if kind not in content_vet.WORK_VARIANTS:
         _fail("issue-type", "type", f"Unknown or missing issue type: {type_name!r}.")
-    if set_readiness and type_name not in _APP_TYPES:
+    if (set_readiness or comment) and type_name not in APP_TYPES:
         _fail("issue-type", "type", f"The issues app cannot write a {type_name} issue.")
     lint = content_vet.lint(f"# {issue['title']}\n\n{raw_body or ''}", kind, schemas)
     findings = [
@@ -184,6 +262,9 @@ def _evaluate(
     if set_readiness:
         passed = not any(f.severity == "error" for f in findings)
         findings.extend(_set_readiness(ref, client, issue, passed=passed))
+    if comment:
+        passed = not any(f.severity == "error" for f in findings)
+        _sync_comment(ref, client, issue, findings, passed=passed)
     return findings
 
 
@@ -193,14 +274,18 @@ def run(
     json_output: bool = False,
     schemas: Path = content_vet.SCHEMAS,
     set_readiness: bool = False,
+    comment: bool = False,
 ) -> int:
     """Check a live GitHub issue against its type schema, area label, and parent.
 
     With `set_readiness`, a pass sets Readiness Ready and a fail sets Draft.
+    With `comment`, keeps one validation comment edited in place and resolved on pass.
     An error outcome writes nothing.
     """
     try:
-        findings = _evaluate(source, schemas, set_readiness=set_readiness)
+        findings = _evaluate(
+            source, schemas, set_readiness=set_readiness, comment=comment
+        )
     except _CheckError as exc:
         return _emit("error", [exc.finding], json_output=json_output, schemas=schemas)
     except (
@@ -209,6 +294,7 @@ def run(
         ValueError,
         RuntimeError,
         TypeError,
+        issues.Refused,
     ) as exc:
         return _emit(
             "error",
