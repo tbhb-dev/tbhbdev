@@ -352,6 +352,7 @@ def test_malformed_issue_record(
     "fence",
     [
         "```json\n{}\n```\n",
+        "```json tbhbdev-record-example\n{}\n```\n",
         "```json tbhbdev-record\n{}\n```\n\nMore text.\n",
         "> ```json tbhbdev-record\n> {}\n> ```\n",
     ],
