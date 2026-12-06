@@ -378,7 +378,6 @@ def write_issue(args: argparse.Namespace) -> int:
         checked = bool(
             fields
             or args.assignee
-            or args.project
             or args.json
             or args.request_id
             or content.is_pilot_repo(args.repo)
@@ -391,7 +390,6 @@ def write_issue(args: argparse.Namespace) -> int:
             labels=args.label,
             assignees=args.assignee,
             fields=fields or None,
-            project=args.project,
             caller=caller,
             dry_run=args.dry_run,
             verify=checked,
@@ -447,7 +445,6 @@ def add_creation_arguments(creating: argparse.ArgumentParser) -> None:
         type=field_assignment,
         metavar="KEY=VALUE",
     )
-    creating.add_argument("--project", type=non_blank, metavar="PROJECT_ID")
     creating.add_argument("--parent", type=parent_reference, metavar="N|OWNER/REPO#N")
     creating.add_argument("--reason", type=non_blank)
     creating.add_argument("--request-id", type=non_blank, metavar="ID")

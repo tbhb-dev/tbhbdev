@@ -944,22 +944,26 @@ def test_typed_create_parity_dry_run_and_refusals(
     }
     assert not any(m == "POST" for m, _, _ in dc.calls)
 
-    outside = [
-        "issue",
-        "create",
-        "--repo",
-        "tbhb-dev/other",
-        "--type",
-        "Task",
-        "--title",
-        "Add a report preview retry button",
-        "--body-file",
-        str(bf),
-        "--parent",
-        "8",
-        "--json",
-    ]
-    assert cli.main(outside) == 1
+    assert (
+        cli.main(
+            [
+                "issue",
+                "create",
+                "--repo",
+                "tbhb-dev/other",
+                "--type",
+                "Task",
+                "--title",
+                "Add a report preview retry button",
+                "--body-file",
+                str(bf),
+                "--parent",
+                "8",
+                "--json",
+            ]
+        )
+        == 1
+    )
     out, err = capsys.readouterr()
     assert out == ""
     assert "outside the configured pilot" in err

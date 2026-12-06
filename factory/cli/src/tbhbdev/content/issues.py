@@ -84,20 +84,15 @@ def _pilot_repos() -> list[str] | None:
 
 def is_pilot_repo(repo: str) -> bool:
     """Return whether ``repo`` is enabled in ``[issues] pilot``."""
-    pilot = _pilot_repos()
-    return pilot is not None and repo in pilot
+    return (pilot := _pilot_repos()) is not None and repo in pilot
 
 
 def _check_pilot(repo: str) -> None:
-    pilot = _pilot_repos()
-    if pilot is not None:
+    if (pilot := _pilot_repos()) is not None:
         if repo not in pilot:
             _refuse(f"repository {repo} is outside the configured pilot")
     elif repo == _VAULT_ONLY_REPO:
-        _refuse(
-            f"{_VAULT_ONLY_REPO} uses the local vault as its issue tracker; "
-            "create a local issue file instead of a GitHub issue"
-        )
+        _refuse(f"{_VAULT_ONLY_REPO} uses the local vault as its issue tracker")
 
 
 _PRIVATE_PATH = re.compile(
@@ -277,24 +272,24 @@ def create_issue(  # noqa: PLR0913 -- Public plugin interface.
         for field in fields.values():
             if isinstance(value := field.get("text"), str):
                 _check_text(api, value, "issue project field", visibility, repo=repo)
-
     payload: Json = {"title": title, "body": body, "type": issue_type, "labels": labels}
     if assignees:
         payload["assignees"] = assignees
     if not (verify or request_id is not None):
         if dry_run:
-            if project is None:
-                return payload
-            return {
-                "issue": payload,
-                "project": issue_journal.project_preview(
-                    project, "<created-issue-node-id>", fields
-                ),
-            }
+            return (
+                payload
+                if project is None
+                else {
+                    "issue": payload,
+                    "project": issue_journal.project_preview(
+                        project, "<created-issue-node-id>", fields
+                    ),
+                }
+            )
         return issue_create.create_issue(
             (api, repo, payload, caller), (project, fields)
         )
-
     return _checked_create(
         (api, repo, payload, caller),
         (fields, project, request_id),
@@ -339,17 +334,12 @@ def _checked_create(
                 *(issue_journal.project_steps(fields) if project else []),
                 "verify_issue",
             ]
-            preview: Json = {
+            return {
                 "dry_run": True,
                 "uuid": reserved_uuid,
                 "operations": ops,
                 "issue": payload,
             }
-            if project is not None:
-                preview["project"] = issue_journal.project_preview(
-                    project, "<created-issue-node-id>", fields
-                )
-            return preview
         ref = issue_create.create_issue((api, repo, payload, caller), (project, fields))
         receipt = active.journal.receipt(active.request_id)
         try:
@@ -381,17 +371,12 @@ def _checked_create(
             receipt_out["receipt"] = rec_dict
             receipt_out["item"] = {
                 "number": ref.number,
-                "url": created.get(
-                    "url",
-                    f"https://github.com/{ref.owner}/{ref.repo}/issues/{ref.number}",
-                ),
+                "url": created.get("url", ""),
                 "id": reserved_uuid,
-                "opaque_marker": receipt.opaque_marker if receipt is not None else None,
                 "title": payload["title"],
                 "type": payload["type"],
                 "labels": payload["labels"],
                 "assignees": payload.get("assignees", []),
-                "fields": {k: v.get("text") for k, v in (fields or {}).items()},
                 "receipt": rec_dict,
             }
         return ref
