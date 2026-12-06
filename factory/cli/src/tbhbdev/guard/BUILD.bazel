@@ -79,7 +79,10 @@ cli_py_library(
     srcs = ["secret_scan.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = ["@cli_pip//tomlkit"],
+    deps = [
+        "//factory/cli/src/tbhbdev/scan_config:path",
+        "@cli_pip//tomlkit",
+    ],
 )
 
 cli_py_library(
