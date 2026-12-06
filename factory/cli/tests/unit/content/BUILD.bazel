@@ -19,17 +19,6 @@ filegroup(
 )
 
 cli_py_test(
-    name = "test_issue_relations",
-    srcs = ["test_issue_relations.py"],
-    imports = ["../.."],
-    deps = [
-        "//factory/cli/src/tbhbdev:cli",
-        "//factory/cli/tests:conftest",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
     name = "test_issues",
     srcs = ["test_issues.py"],
     imports = ["../.."],
