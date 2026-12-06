@@ -141,4 +141,60 @@ def test_description_refuses_a_trailer_that_fails_the_grammar() -> None:
 def test_description_appends_the_merged_trailers() -> None:
     checked = pr_draft.Checked([], rendered=["# T", "", "## Why", "x"])
     got = pr_description.description(checked, GEN, [], "Opened-by: o")
-    assert got == f"## Why\nx\n\nOpened-by: o\nAssisted-by: {GEN}\n"
+    assert got == "## Why\nx\n\nOpened-by: o\n"
+
+
+SONNET = value(harness="claude-code", model="anthropic:claude-sonnet-5-5")
+GEMINI = value(harness="antigravity", model="google:gemini-3")
+CODEX = value(harness="codex", model="openai:gpt-6.1-sol")
+
+
+def part_of(body: str, line: str) -> str:
+    """The ``part=`` attribute of the body line that starts with ``line``."""
+    (found,) = [row for row in body.splitlines() if row.startswith(line)]
+    return found.split("part=")[1].split(";")[0].split()[0]
+
+
+def test_each_line_of_a_three_session_body_shows_its_part() -> None:
+    checked = pr_draft.Checked([], rendered=["# T", "", "## Why", "x"])
+    found = [("Generated-by", SONNET), ("Generated-by", GEMINI)]
+    runs = {identity_key(GEMINI): "review-fix", identity_key(CODEX): "refinement"}
+    got = pr_description.description(checked, CODEX, found, None, runs)
+    assert part_of(got, "Generated-by: " + SONNET[:30]) == "build"
+    assert part_of(got, "Generated-by: " + GEMINI[:30]) == "review-fix"
+    assert part_of(got, "Assisted-by: ") == "refinement"
+
+
+def test_a_posting_session_without_a_commit_or_run_adds_no_line() -> None:
+    checked = pr_draft.Checked([], rendered=["# T", "", "## Why", "x"])
+    got = pr_description.description(checked, CODEX, [("Generated-by", SONNET)])
+    assert "codex" not in got
+    assert got.count("Generated-by") == 1
+    assert pr_description.description(checked, CODEX, []) == "## Why\nx\n"
+
+
+@pytest.mark.parametrize("part", pr_description.PARTS)
+def test_the_four_parts_are_accepted(part: str) -> None:
+    checked = pr_draft.Checked([], rendered=["# T", "", "## Why", "x"])
+    runs = {identity_key(SONNET): part}
+    got = pr_description.description(
+        checked, None, [("Generated-by", SONNET)], None, runs
+    )
+    assert part_of(got, "Generated-by") == part
+
+
+def test_the_check_refuses_a_line_that_matches_no_commit_or_run() -> None:
+    line = f"Generated-by: {pr_description.with_part(CODEX, 'build')}"
+    known = {identity_key(SONNET)}
+    with pytest.raises(SystemExit, match="matches no commit or recorded run"):
+        pr_description.check_body(line + "\n", known)
+    pr_description.check_body(line + "\n", known | {identity_key(CODEX)})
+
+
+def test_the_check_refuses_a_line_without_a_valid_part() -> None:
+    known = {identity_key(SONNET)}
+    with pytest.raises(SystemExit, match="part"):
+        pr_description.check_body(f"Generated-by: {SONNET}\n", known)
+    bad = pr_description.with_part(SONNET, "draft")
+    with pytest.raises(SystemExit, match="part"):
+        pr_description.check_body(f"Assisted-by: {bad}\n", known)

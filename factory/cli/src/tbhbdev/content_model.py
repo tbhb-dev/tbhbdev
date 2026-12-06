@@ -1,5 +1,6 @@
 """Normalize Markdown into the Draft vocabulary in schemas/core.cue."""
 
+import json
 import re
 from bisect import bisect_right
 from collections import Counter
@@ -13,6 +14,8 @@ from mdit_py_plugins.tasklists import tasklists_plugin
 
 type Json = dict[str, object]
 _REVIEW_LOCATION = re.compile(r"(.+):([1-9][0-9]{0,9})")
+_ISSUE_RECORD_INFO = "json tbhbdev-record"
+_ISSUE_RECORD_VERSION = 1
 
 
 class Refused(RuntimeError):  # noqa: N818 -- Required public name.
@@ -340,6 +343,57 @@ def _group_block(
     return re.sub(r"[\W_]+", "-", heading.lower()).strip("-") or "section", block
 
 
+def _parse(markdown: str) -> list[SyntaxTreeNode]:
+    parser = (
+        MarkdownIt("commonmark", {"inline_definitions": True})
+        .enable(["table", "strikethrough"])
+        .use(tasklists_plugin)
+    )
+    return SyntaxTreeNode(parser.parse(markdown)).children
+
+
+def split_issue_record(markdown: str) -> tuple[str, Json | None]:
+    """Return the prose and values from the final issue record fence."""
+    if _ISSUE_RECORD_INFO not in markdown:
+        return markdown, None
+    nodes = _parse(markdown)
+    if not nodes or nodes[-1].type != "fence":
+        return markdown, None
+    node = nodes[-1]
+    if node.info.strip() != _ISSUE_RECORD_INFO:
+        return markdown, None
+    start, end = cast("tuple[int, int]", node.map)
+    offsets = _Document(markdown).offsets
+    closing = markdown[offsets[end - 1] : offsets[end]].strip(" \t\r\n")
+    if not closing.startswith(node.markup) or closing.strip(node.markup[0]):
+        message = "Issue record fence must be closed"
+        raise ValueError(message)
+    record: object = json.loads(node.content)
+    envelope = cast("Json", record) if isinstance(record, dict) else {}
+    version = envelope.get("version")
+    if type(version) is not int or version != _ISSUE_RECORD_VERSION:
+        message = "Unsupported issue record version"
+        raise ValueError(message)
+    values = envelope.get("values")
+    if not isinstance(values, dict):
+        message = "Issue record values must be an object"
+        raise TypeError(message)
+    return markdown[: offsets[start]], cast("Json", values)
+
+
+def render_issue_body(body: str, record: Json) -> str:
+    """Render the body for the issue writer to scan and send.
+
+    Replace an existing trailing record. The values must be JSON compatible.
+    """
+    body, _ = split_issue_record(body)
+    envelope = {"version": _ISSUE_RECORD_VERSION, "values": record}
+    payload = json.dumps(envelope, ensure_ascii=False, allow_nan=False, indent=2)
+    prose = body.rstrip("\r\n")
+    prefix = f"{prose}\n\n" if prose else ""
+    return f"{prefix}```{_ISSUE_RECORD_INFO}\n{payload}\n```\n"
+
+
 def normalize(
     markdown: str,
     *,
@@ -352,17 +406,15 @@ def normalize(
     Input starts with a nonempty level-one ATX title, except for the
     `issue-comment` and `pr-review` objects, which keep leading text as a
     `preamble` block. Section and draft word, character and paragraph metrics
-    exclude headings. Metadata must already contain JSON values. Frontmatter is
-    the caller's job.
+    exclude headings. For issues, use `split_issue_record` to read values from
+    the trailing record fence, which the Draft excludes. Metadata must already
+    contain JSON values. Frontmatter is the caller's job.
     """
     titled = object not in {"issue-comment", "pr-review"}
     markdown = markdown.replace("\x00", "\ufffd")  # The parser does too.
-    parser = (
-        MarkdownIt("commonmark", {"inline_definitions": True})
-        .enable(["table", "strikethrough"])
-        .use(tasklists_plugin)
-    )
-    nodes = SyntaxTreeNode(parser.parse(markdown)).children
+    if object == "issue":
+        markdown, _ = split_issue_record(markdown)
+    nodes = _parse(markdown)
     doc = _Document(markdown)
     blocks: dict[str, dict[str, builtins.object]] = {}
     groups = _groups(nodes[1:] if titled else nodes)

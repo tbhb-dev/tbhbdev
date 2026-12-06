@@ -14,6 +14,7 @@ CLAUDE = "claude"
 CODEX = "codex"
 ANTIGRAVITY = "antigravity"
 SLUGS = {CLAUDE: "claude-code", CODEX: "codex", ANTIGRAVITY: "antigravity"}
+PARTS = {"build", "stack-parent", "review-fix", "refinement"}
 EFFORTS = {"none", "minimal", "low", "medium", "high", "xhigh", "max"}
 ATTR_ORDER = [
     "class",
@@ -22,6 +23,7 @@ ATTR_ORDER = [
     "harness",
     "launch",
     "model",
+    "part",
     "session",
     "started_at",
     "subagent",
@@ -65,6 +67,8 @@ def check_pair(pair: str, committer_time: int | None = None) -> str | None:
         print(f"::warning::unknown attribute {key}", file=sys.stderr)
     elif key == "effort" and value not in EFFORTS:
         problem = f"bad effort {value}"
+    elif key == "part" and value not in PARTS:
+        problem = f"bad part {value}"
     elif key in {"launch", "session", "subagent"} and not HASH_RE.fullmatch(value):
         problem = f"bad {key} hash"
     elif key == "started_at":

@@ -33,6 +33,14 @@ class CachedInstallationMissingError(GhAppError):
     """A supplied installation id returned 404."""
 
 
+class TokenResponseError(GhAppError):
+    """The token endpoint returned an unsuccessful HTTP status."""
+
+    def __init__(self, message: str, status_code: int) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+
+
 @dataclass(frozen=True)
 class Minted:
     token: str = field(repr=False)
@@ -175,7 +183,11 @@ def exchange_token(  # noqa: PLR0913  # Optional installation cache seams.
         raise GhAppError(message) from None
     if known_installation is not None and reply.status_code == httpx2.codes.NOT_FOUND:
         raise CachedInstallationMissingError
-    return parse_token(json_object(reply))
+    payload = json_object(reply)
+    if not reply.is_success:
+        message = f"GitHub did not return a token: {detail(payload)}"
+        raise TokenResponseError(message, reply.status_code)
+    return parse_token(payload)
 
 
 def mint_token(  # noqa: PLR0913  # Explicit credentials and installation cache.
@@ -217,6 +229,8 @@ def mint_token(  # noqa: PLR0913  # Explicit credentials and installation cache.
         raise InstallationMissingError(MINT_FAILURE) from None
     except CachedInstallationMissingError:
         raise
+    except TokenResponseError as exc:
+        raise TokenResponseError(MINT_FAILURE, exc.status_code) from None
     except GhAppError:
         # An API error may echo a credential in its message field.
         raise GhAppError(MINT_FAILURE) from None

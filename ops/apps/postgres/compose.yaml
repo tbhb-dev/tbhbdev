@@ -1,0 +1,146 @@
+---
+name: postgres
+
+x-hardening: &hardening
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+
+services:
+  postgres:
+    <<: *hardening
+    # Built by ./build.sh from ./Dockerfile; pin the built digest on release.
+    # yamllint disable-line rule:line-length
+    image: shared-postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
+    # The deployment creates and owns the data and log directories for 999:999.
+    user: "999:999"
+    mem_limit: 4g
+    restart: unless-stopped
+    networks:
+      - default
+      - backup
+      - temporal
+    environment:
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+      PGDATA: /var/lib/postgresql/data/pgdata
+    volumes:
+      - type: bind
+        source: ${POSTGRES_DATA_DIR:?Set the Postgres data directory}/pgdata
+        target: /var/lib/postgresql/data/pgdata
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${POSTGRES_LOG_DIR:?Set the Postgres log directory}
+        target: /var/log/postgresql
+        bind: {create_host_path: false}
+      - ./.secrets/postgres_password:/run/secrets/postgres_password:ro
+    command:
+      - postgres
+      - -c
+      - shared_preload_libraries=age,pg_textsearch
+      - -c
+      - max_connections=200
+      - -c
+      - shared_buffers=1GB
+      - -c
+      - logging_collector=on
+      - -c
+      - log_destination=jsonlog
+      - -c
+      - log_directory=/var/log/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  pgbouncer:
+    <<: *hardening
+    # yamllint disable-line rule:line-length
+    image: edoburu/pgbouncer:v1.26.1-p0@sha256:488422e38cff912895d0d65d8963fcd306e6ac589a724398b6eb8e294e94d624
+    mem_limit: 256m
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      LISTEN_PORT: "6432"
+      POOL_MODE: transaction
+      MAX_CLIENT_CONN: "200"
+      DEFAULT_POOL_SIZE: "25"
+      AUTH_TYPE: scram-sha-256
+    volumes:
+      - ./.secrets/pgbouncer_userlist:/etc/pgbouncer/userlist.txt:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 6432 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  postgres-exporter:
+    <<: *hardening
+    # yamllint disable-line rule:line-length
+    image: quay.io/prometheuscommunity/postgres-exporter:v0.17.1@sha256:0000000000000000000000000000000000000000000000000000000000000000
+    mem_limit: 128m
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file: ./.secrets/postgres-exporter.env
+
+  pgbouncer-exporter:
+    <<: *hardening
+    # yamllint disable-line rule:line-length
+    image: prometheuscommunity/pgbouncer-exporter:v0.12.1@sha256:30f31b6c2efdad3647f8182cc7c1a3a19e42bae5d17387694989f969371c230d
+    mem_limit: 128m
+    restart: unless-stopped
+    depends_on:
+      pgbouncer:
+        condition: service_healthy
+    env_file: ./.secrets/pgbouncer-exporter.env
+
+  alloy:
+    <<: *hardening
+    # yamllint disable-line rule:line-length
+    image: grafana/alloy:v1.22.0@sha256:9acc2529bc1edb7f5b2bd801dd8334ebc80c158e3a9e5526ecd7c9a273d43189
+    mem_limit: 256m
+    restart: unless-stopped
+    depends_on:
+      - postgres-exporter
+      - pgbouncer-exporter
+    command:
+      - run
+      - /etc/alloy/config.alloy
+      - --storage.path=/var/lib/alloy/data
+    environment:
+      POSTGRES_OTLP_ENDPOINT: ${POSTGRES_OTLP_ENDPOINT:?Set the OTLP endpoint}
+    volumes:
+      - ./config.alloy:/etc/alloy/config.alloy:ro
+      - ${POSTGRES_LOG_DIR:?Set the Postgres log directory}:/var/log/postgresql:ro
+
+  ts:
+    # yamllint disable-line rule:line-length
+    image: tailscale/tailscale:v1.104.7@sha256:72c1e19e0aedca96b8533bbb0b4368564410ff20b17e53b804eb6c1f04a31be4
+    mem_limit: 256m
+    restart: unless-stopped
+    depends_on:
+      - pgbouncer
+    environment:
+      TS_AUTH_ONCE: "true"
+      TS_EXTRA_ARGS: --advertise-tags=tag:postgres
+      TS_HOSTNAME: ${POSTGRES_OVERLAY_HOST:?Set the Postgres overlay host}
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_USERSPACE: "true"
+      TS_SERVE_CONFIG: /config/serve.json
+    volumes:
+      - type: bind
+        source: ${POSTGRES_OVERLAY_STATE_DIR:-./ts-state}
+        target: /var/lib/tailscale
+      - ./serve.json:/config/serve.json:ro
+
+networks:
+  default: {}
+  backup:
+    external: true
+  temporal:
+    external: true

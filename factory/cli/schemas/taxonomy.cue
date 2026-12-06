@@ -17,7 +17,8 @@ package content
 #RoleLabel: =~"^role:[a-z0-9][a-z0-9-]*$"
 
 // Where the work originated.
-#Source: "Audit" | "Backport" | "Incident" | "Operator" | "Review"
+#Source: "Agent" | "Audit" | "Backport" | "Check" | "Coord" |
+	"Design work" | "Incident" | "Operator" | "Review" | "Triage"
 
 // Typed work and service drafts share these metadata constraints.
 #TypedIssue: {

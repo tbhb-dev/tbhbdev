@@ -1,17 +1,16 @@
 """Scan and audit GitHub issue and project writes."""
 
-import json
-import os
 import re
 import subprocess  # nosec B404
 from contextlib import suppress
-from dataclasses import dataclass
-from datetime import UTC, datetime
 from html import unescape
-from pathlib import Path
-from typing import TYPE_CHECKING, Protocol, cast
+from typing import TYPE_CHECKING
 from urllib.parse import unquote
 
+from tbhbdev.content import issue_create, issue_journal, issue_relationships
+from tbhbdev.content.issue_client import Client, GhClient, IssueRef
+from tbhbdev.content.issue_client import audit as _audit
+from tbhbdev.content.issue_client import visibility as _visibility
 from tbhbdev.content_model import Json, Refused, normalize
 from tbhbdev.content_vet import check_close, format_refusal
 from tbhbdev.guard import secret_scan
@@ -22,8 +21,28 @@ if TYPE_CHECKING:
 
 type ProjectFields = Mapping[str, Json]
 
-_PLANNING_ISSUE_TYPES = frozenset({"Initiative", "Epic", "Feature"})
-_LEAF_ISSUE_TYPES = frozenset({"Task", "Defect", "Chore", "Spike", "Research"})
+__all__ = [
+    "ADD_ITEM",
+    "SET_FIELD",
+    "Client",
+    "GhClient",
+    "IssueRef",
+    "Json",
+    "ProjectFields",
+    "Refused",
+    "add_comment",
+    "add_to_project",
+    "close_issue",
+    "create_issue",
+    "link_dependency",
+    "link_sub_issue",
+    "unlink_dependency",
+    "unlink_sub_issue",
+]
+
+ADD_ITEM = issue_journal.ADD_ITEM
+SET_FIELD = issue_journal.SET_FIELD
+
 _VAULT_ONLY_REPO = "tbhb-dev/tbhbdev"
 _PRIVATE_PATH = re.compile(
     r"(?<![\w.-])(?:(?:Decisions|Reports|Designs|Plans|Issues)[\\/]"
@@ -43,53 +62,15 @@ _ORIGIN = re.compile(
 )
 
 
-@dataclass(frozen=True)
-class IssueRef:
-    owner: str
-    repo: str
-    number: int
-
-    @property
-    def path(self) -> str:
-        return f"/repos/{self.owner}/{self.repo}/issues/{self.number}"
-
-
-class Client(Protocol):
-    def rest(self, method: str, path: str, payload: Json | None = None) -> Json: ...
-    def graphql(self, query: str, variables: Json) -> Json: ...
-
-
-class GhClient:
-    """Use gh's environment credentials and JSON on stdin."""
-
-    def rest(self, method: str, path: str, payload: Json | None = None) -> Json:
-        argv = ["gh", "api", "--method", method, path]
-        if payload is not None:
-            argv += ["--input", "-"]
-        # Fixed gh command and API arguments; content is JSON on stdin.
-        done = subprocess.run(  # nosec B603
-            argv, input=json.dumps(payload), capture_output=True, text=True, check=True
-        )
-        return cast("Json", json.loads(done.stdout))
-
-    def graphql(self, query: str, variables: Json) -> Json:
-        payload: Json = {"query": query, "variables": variables}
-        response = self.rest("POST", "graphql", payload)
-        if response.get("errors"):
-            message = "GitHub GraphQL write failed"
-            raise RuntimeError(message)
-        return response
-
-
-def _visibility(api: Client, repo: str) -> str:
-    """Require GitHub to confirm the exact repository and its visibility."""
-    answer = api.rest("GET", f"/repos/{repo}")
-    visibility = answer.get("visibility")
-    known = ("public", "internal", "private")
-    if answer.get("full_name") == repo and visibility in known:
-        return cast("str", visibility).upper()
-    message = "cannot confirm issue repository visibility"
-    raise Refused(message)
+def _client(
+    client: Client | None, repository: str, *, projects: bool = False
+) -> Client:
+    if client is not None:
+        return client
+    api = GhClient()
+    if isinstance(GhClient, type) and isinstance(api, GhClient):
+        api.configure(repository, projects=projects)
+    return api
 
 
 def _scan(text: str, what: str, visibility: str) -> None:
@@ -135,28 +116,6 @@ def _check_text(
         raise Refused(message)
 
 
-def _audit(
-    ref: IssueRef, verb: str, scan: str = "not-needed", *, caller: str = "tbhbdev"
-) -> None:
-    path = Path(
-        os.environ.get(
-            "TBHBDEV_AUDIT_LOG",
-            str(Path.home() / ".local/state/tbhb/content-audit.jsonl"),
-        )
-    )
-    path.parent.mkdir(parents=True, exist_ok=True)
-    entry = {
-        "time": datetime.now(UTC).isoformat(),
-        "verb": verb,
-        "caller": caller,
-        "repo": f"{ref.owner}/{ref.repo}",
-        "number": ref.number,
-        "scan": scan,
-    }
-    with path.open("a") as stream:
-        stream.write(json.dumps(entry) + "\n")
-
-
 def create_issue(  # noqa: PLR0913 -- Public plugin interface.
     repo: str,
     title: str,
@@ -176,7 +135,7 @@ def create_issue(  # noqa: PLR0913 -- Public plugin interface.
             "create a local issue file instead of a GitHub issue"
         )
         raise Refused(message)
-    api = client if client is not None else GhClient()
+    api = _client(client, repo, projects=project is not None)
     visibility = _visibility(api, repo)
     body = _outgoing_body(body)
     labels = list(labels)
@@ -189,7 +148,6 @@ def create_issue(  # noqa: PLR0913 -- Public plugin interface.
         _check_text(api, text, what, visibility, repo=repo)
     if project is not None and fields:
         _check_project_fields(api, project, fields)
-    owner, name = repo.split("/")
     payload: Json = {
         "title": title,
         "body": body,
@@ -200,15 +158,12 @@ def create_issue(  # noqa: PLR0913 -- Public plugin interface.
         if project is not None:
             return {
                 "issue": payload,
-                "project": _project_preview(project, "<created-issue-node-id>", fields),
+                "project": issue_journal.project_preview(
+                    project, "<created-issue-node-id>", fields
+                ),
             }
         return payload
-    result = api.rest("POST", f"/repos/{repo}/issues", payload)
-    ref = IssueRef(owner, name, cast("int", result["number"]))
-    _audit(ref, "create_issue", "pass", caller=caller)
-    if project is not None:
-        _write_project(ref, project, fields, api, caller)
-    return ref
+    return issue_create.create_issue((api, repo, payload, caller), (project, fields))
 
 
 def add_comment(
@@ -219,16 +174,8 @@ def add_comment(
     caller: str = "tbhbdev",
     dry_run: bool = False,
 ) -> Json | None:
-    api = client if client is not None else GhClient()
-    repo = f"{ref.owner}/{ref.repo}"
-    text = _outgoing_body(text)
-    _check_text(api, text, "issue comment", _visibility(api, repo), repo=repo)
-    payload: Json = {"body": text}
-    if dry_run:
-        return payload
-    api.rest("POST", f"{ref.path}/comments", payload)
-    _audit(ref, "add_comment", "pass", caller=caller)
-    return None
+    api = _client(client, f"{ref.owner}/{ref.repo}")
+    return _write_text(ref, (api, caller), text, None, dry_run=dry_run)
 
 
 def close_issue(  # noqa: PLR0913 -- Public plugin interface.
@@ -245,45 +192,54 @@ def close_issue(  # noqa: PLR0913 -- Public plugin interface.
         "not-planned": "not_planned",
         "duplicate": "duplicate",
     }[reason]
-    api = client if client is not None else GhClient()
-    if reason == "completed":
-        body = api.rest("GET", ref.path).get("body") or ""
-        draft = normalize(f"# Issue\n\n{body}", object="issue", variant="", metadata={})
-        if refusals := check_close(draft):
-            message = "\n".join(format_refusal(refusal) for refusal in refusals)
-            raise Refused(message)
-    payload: Json = {"state": "closed", "state_reason": state_reason}
+    api = _client(client, f"{ref.owner}/{ref.repo}")
+    return _write_text(ref, (api, caller), comment, state_reason, dry_run=dry_run)
+
+
+def _check_completed_close(api: Client, ref: IssueRef) -> None:
+    body = api.rest("GET", ref.path).get("body") or ""
+    draft = normalize(f"# Issue\n\n{body}", object="issue", variant="", metadata={})
+    if refusals := check_close(draft):
+        message = "\n".join(format_refusal(refusal) for refusal in refusals)
+        raise Refused(message)
+
+
+def _write_text(
+    ref: IssueRef,
+    context: tuple[Client, str],
+    comment: str | None,
+    state_reason: str | None,
+    *,
+    dry_run: bool,
+) -> Json | None:
+    api, _ = context
+    writes: dict[str, Json] = {}
     if comment is not None:
-        preview = add_comment(ref, comment, client=api, caller=caller, dry_run=dry_run)
-        if dry_run:
-            return {"comment": preview, "issue": payload}
+        comment = _outgoing_body(comment)
+        writes["add_comment"] = {"body": comment}
+    if state_reason is not None:
+        writes["close_issue"] = {"state": "closed", "state_reason": state_reason}
+
+    def validate(pending: Sequence[str]) -> None:
+        # The initial close check covers both steps in a close receipt.
+        if state_reason == "completed" and len(pending) == len(writes):
+            _check_completed_close(api, ref)
+        if comment is not None and "add_comment" in pending:
+            repo = f"{ref.owner}/{ref.repo}"
+            _check_text(
+                api, comment, "issue comment", _visibility(api, repo), repo=repo
+            )
+
     if dry_run:
-        return payload
-    api.rest("PATCH", ref.path, payload)
-    _audit(ref, "close_issue", caller=caller)
+        validate(tuple(writes))
+        if comment is not None and state_reason is not None:
+            return {"comment": writes["add_comment"], "issue": writes["close_issue"]}
+        return next(iter(writes.values()))
+    with issue_journal.write_request(
+        (ref,), "write_text", writes, tuple(writes), validate
+    ) as state:
+        issue_journal.apply_text_writes(ref, writes, (*context, _audit), state)
     return None
-
-
-def _issue_type(issue: Json) -> str | None:
-    issue_type = issue.get("type")
-    name = issue_type.get("name") if isinstance(issue_type, dict) else None
-    return name if isinstance(name, str) else None
-
-
-def _check_link_visibility(
-    parent_type: str | None, parent_vis: str, child_type: str | None, child_vis: str
-) -> None:
-    if parent_vis != "PRIVATE" or child_vis == "PRIVATE":
-        return
-    if child_type in _PLANNING_ISSUE_TYPES:
-        message = f"a private parent cannot have a public {child_type} child"
-    elif child_type not in _LEAF_ISSUE_TYPES:
-        message = "a public child of a private parent must have a recognized issue type"
-    elif parent_type != "Feature":
-        message = "only a private Feature can have a public leaf child"
-    else:
-        return
-    raise Refused(message)
 
 
 def link_sub_issue(
@@ -295,39 +251,11 @@ def link_sub_issue(
     caller: str = "tbhbdev",  # pragma: no mutate
     dry_run: bool = False,
 ) -> Json | None:
-    """Add a sub-issue after checking repository visibility, even in a dry run.
-
-    The check allows links with a public parent or a private child. A private
-    parent can have a public child only when the parent is a Feature and the
-    child is a Task, Defect, Chore, Spike, or Research issue. The link cannot
-    check whether the child's text carries private detail. The public child's
-    title and body already pass the public-repository scan at creation.
-    """
-    api = client if client is not None else GhClient()
-    issue = api.rest("GET", child.path)
-    parent_issue = api.rest("GET", parent.path)
-    parent_repo = f"{parent.owner}/{parent.repo}"
-    child_repo = f"{child.owner}/{child.repo}"
-    parent_vis = _visibility(api, parent_repo)
-    child_vis = (
-        parent_vis if parent_repo == child_repo else _visibility(api, child_repo)
+    """Delegate sub-issue linking to issue_relationships using issues.GhClient."""
+    api = _client(client, f"{parent.owner}/{parent.repo}")
+    return issue_relationships.link_sub_issue(
+        parent, child, client=api, caller=caller, dry_run=dry_run
     )
-    try:
-        _check_link_visibility(
-            _issue_type(parent_issue), parent_vis, _issue_type(issue), child_vis
-        )
-    except Refused as exc:
-        message = (
-            f"Cannot link {child_repo}#{child.number} "
-            f"under {parent_repo}#{parent.number}: {exc}"
-        )
-        raise Refused(message) from exc
-    payload = {"sub_issue_id": issue["id"]}
-    if dry_run:
-        return payload
-    api.rest("POST", f"{parent.path}/sub_issues", payload)
-    _audit(parent, "link_sub_issue", caller=caller)
-    return None
 
 
 def unlink_sub_issue(
@@ -338,15 +266,11 @@ def unlink_sub_issue(
     caller: str = "tbhbdev",
     dry_run: bool = False,
 ) -> Json | None:
-    """Remove a child from its parent issue."""
-    api = client if client is not None else GhClient()
-    issue = api.rest("GET", child.path)
-    payload = {"sub_issue_id": issue["id"]}
-    if dry_run:
-        return payload
-    api.rest("DELETE", f"{parent.path}/sub_issue", payload)
-    _audit(parent, "unlink_sub_issue", caller=caller)
-    return None
+    """Delegate sub-issue unlinking to issue_relationships using issues.GhClient."""
+    api = _client(client, f"{parent.owner}/{parent.repo}")
+    return issue_relationships.unlink_sub_issue(
+        parent, child, client=api, caller=caller, dry_run=dry_run
+    )
 
 
 def link_dependency(
@@ -357,15 +281,11 @@ def link_dependency(
     caller: str = "tbhbdev",
     dry_run: bool = False,
 ) -> Json | None:
-    """Add a blocker to an issue."""
-    api = client if client is not None else GhClient()
-    issue = api.rest("GET", blocker.path)
-    payload = {"issue_id": issue["id"]}
-    if dry_run:
-        return payload
-    api.rest("POST", f"{blocked.path}/dependencies/blocked_by", payload)
-    _audit(blocked, "link_dependency", caller=caller)
-    return None
+    """Delegate dependency linking to issue_relationships using issues.GhClient."""
+    api = _client(client, f"{blocked.owner}/{blocked.repo}")
+    return issue_relationships.link_dependency(
+        blocked, blocker, client=api, caller=caller, dry_run=dry_run
+    )
 
 
 def unlink_dependency(
@@ -376,27 +296,13 @@ def unlink_dependency(
     caller: str = "tbhbdev",
     dry_run: bool = False,
 ) -> Json | None:
-    """Remove a blocker from an issue."""
-    api = client if client is not None else GhClient()
-    issue_id = api.rest("GET", blocker.path)["id"]
-    if dry_run:
-        return {"issue_id": issue_id}
-    api.rest("DELETE", f"{blocked.path}/dependencies/blocked_by/{issue_id}")
-    _audit(blocked, "unlink_dependency", caller=caller)
-    return None
+    """Delegate dependency unlinking to issue_relationships using issues.GhClient."""
+    api = _client(client, f"{blocked.owner}/{blocked.repo}")
+    return issue_relationships.unlink_dependency(
+        blocked, blocker, client=api, caller=caller, dry_run=dry_run
+    )
 
 
-ADD_ITEM = """mutation($project: ID!, $content: ID!) {
-  addProjectV2ItemById(input: {projectId: $project, contentId: $content}) {
-    item { id }
-  }
-}"""
-SET_FIELD = """mutation($project: ID!, $item: ID!, $field: ID!,
-                       $value: ProjectV2FieldValue!) {
-  updateProjectV2ItemFieldValue(input: {
-    projectId: $project, itemId: $item, fieldId: $field, value: $value
-  }) { projectV2Item { id } }
-}"""
 _PROJECT_VISIBILITY = """query($project: ID!) {
   node(id: $project) { ... on ProjectV2 { id public } }
 }"""
@@ -417,26 +323,6 @@ def _check_project_fields(api: Client, project: str, fields: ProjectFields) -> N
             _check_text(api, value, "issue project field", visibility)
 
 
-def _field_variables(
-    project: str, item: object, fields: ProjectFields | None
-) -> list[Json]:
-    return [
-        {"project": project, "item": item, "field": field, "value": value}
-        for field, value in (fields or {}).items()
-    ]
-
-
-def _project_preview(project: str, node: object, fields: ProjectFields | None) -> Json:
-    variables = {"project": project, "content": node}
-    return {
-        "add_item": {"query": ADD_ITEM, "variables": variables},
-        "set_fields": [
-            {"query": SET_FIELD, "variables": value}
-            for value in _field_variables(project, "<created-project-item-id>", fields)
-        ],
-    }
-
-
 def add_to_project(  # noqa: PLR0913 -- Public plugin interface.
     ref: IssueRef,
     project: str,
@@ -447,25 +333,20 @@ def add_to_project(  # noqa: PLR0913 -- Public plugin interface.
     dry_run: bool = False,
 ) -> Json | None:
     """Accept a project node ID and field IDs mapped to GraphQL field values."""
-    api = client if client is not None else GhClient()
-    if fields:
-        _check_project_fields(api, project, fields)
+    api = _client(client, f"{ref.owner}/{ref.repo}", projects=True)
+
+    def validate(_pending: Sequence[str]) -> None:
+        if fields:
+            _check_project_fields(api, project, fields)
+
+    steps = issue_journal.project_steps(fields)
     if dry_run:
-        content = api.rest("GET", ref.path)["node_id"]
-        return _project_preview(project, content, fields)
-    _write_project(ref, project, fields, api, caller)
+        validate(steps)
+        issue = api.rest("GET", ref.path)
+        return issue_journal.project_preview(project, issue["node_id"], fields)
+    inputs: Json = {"project": project, "fields": dict(fields or {})}
+    with issue_journal.write_request(
+        (ref,), "add_to_project", inputs, steps, validate
+    ) as state:
+        issue_journal.write_project(ref, project, fields, (api, caller, _audit), state)
     return None
-
-
-def _write_project(
-    ref: IssueRef, project: str, fields: ProjectFields | None, api: Client, caller: str
-) -> None:
-    content = api.rest("GET", ref.path)["node_id"]
-    response = api.graphql(ADD_ITEM, {"project": project, "content": content})
-    _audit(ref, "add_to_project", caller=caller)
-    data = cast("Json", response["data"])
-    added = cast("Json", data["addProjectV2ItemById"])
-    item = cast("Json", added["item"])
-    for variables in _field_variables(project, item["id"], fields):
-        api.graphql(SET_FIELD, variables)
-        _audit(ref, "set_project_field", "pass", caller=caller)

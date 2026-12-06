@@ -1,21 +1,30 @@
 import json
 import subprocess
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from functools import partial
 from typing import Protocol
+from unittest.mock import Mock
 lazy from collections.abc import Callable
 lazy from pathlib import Path
 
 import pytest
+from unit.content.issue_create_cases import RECOVERY_CASES, RecoveryClient
 
+from tbhbdev.content import issue_relationships as ir
 from tbhbdev.content import issues as cw
 from tbhbdev.pull_request import repository as pr_repository
 from tbhbdev.pull_request.close import main as close_main
+
+pytestmark = pytest.mark.usefixtures("scans")
 
 type Call = tuple[str, str, cw.Json | None]
 REF = cw.IssueRef("example", "demo", 7)
 CHILD = cw.IssueRef("example", "other", 9)
 VISIBILITIES: list[str] = []
 ITEM: cw.Json = {"data": {"addProjectV2ItemById": {"item": {"id": "ITEM"}}}}
+create_demo = partial(
+    cw.create_issue, "example/demo", "Title", "Body", issue_type="Task"
+)
 
 
 @dataclass
@@ -47,6 +56,7 @@ class RecordingClient:
 
     def graphql(self, query: str, variables: cw.Json) -> cw.Json:
         if query.startswith("query"):
+            self.reads.append(query)
             return {
                 "data": {
                     "node": {"id": variables["project"], "public": self.project_public}
@@ -56,7 +66,7 @@ class RecordingClient:
         return ITEM
 
 
-@pytest.fixture(autouse=True)
+@pytest.fixture
 def scans(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[tuple[str, str]]:
     seen: list[tuple[str, str]] = []
     VISIBILITIES.clear()
@@ -125,30 +135,80 @@ def test_create_issue(scans: list[tuple[str, str]], tmp_path: Path) -> None:
     ]
 
 
+@pytest.mark.parametrize(("case", "refusal"), RECOVERY_CASES)
+def test_create_recovery(case: str, refusal: str, tmp_path: Path) -> None:
+    client = RecoveryClient(case)
+    journal = cw.issue_journal.IssueJournal(root=tmp_path / "journal")
+    error = {
+        "rejected": subprocess.CalledProcessError,
+        "post-error": subprocess.CalledProcessError,
+        "invalid-post": cw.Refused,
+    }.get(case, TimeoutError)
+    with journal.request("lost"), pytest.raises(error):
+        create_demo(client=client)
+    receipt = journal.receipt("lost")
+    assert receipt is not None
+    post: cw.Json = {
+        "title": "Title",
+        "body": f"Body\n\n<!-- tbhbdev-issue:{receipt.opaque_marker} -->",
+        "type": "Task",
+        "labels": [],
+    }
+    assert client.posts == [post]
+    journal = cw.issue_journal.IssueJournal(root=journal.root)
+    with journal.request("lost"):
+        if refusal:
+            with pytest.raises(cw.Refused, match=refusal):
+                create_demo(client=client)
+        else:
+            assert create_demo(client=client) == REF
+            assert create_demo(client=client) == REF
+    receipt = journal.receipt("lost")
+    assert receipt is not None
+    assert receipt.issue_id == (None if refusal else REF.issue_id)
+    assert client.cursors == [None, "next"]
+    assert client.posts == [post] * (2 if case == "rejected" else 1)
+
+
+@pytest.mark.parametrize("save", [False, True])
+def test_create_refuses_conflicting_receipt(
+    *, save: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    journal = cw.issue_journal.IssueJournal(root=tmp_path / "journal")
+    client = RecordingClient()
+
+    def conflict(
+        receipt: cw.issue_journal.IssueReceipt, _step: str = "", _issue_id: str = ""
+    ) -> cw.issue_journal.IssueReceipt:
+        return replace(
+            receipt, issue_id="example/other#7", completed_steps=("create_issue",)
+        )
+
+    with journal.request("lost"):
+        if save:
+            create_demo(client=client)
+            receipt = journal.receipt("lost")
+            assert receipt is not None
+            monkeypatch.setattr(
+                journal, "reserve", Mock(return_value=conflict(receipt))
+            )
+        else:
+            monkeypatch.setattr(journal, "advance", conflict)
+        message = "conflicting reserved issue ID" if save else "could not confirm"
+        with pytest.raises(cw.issue_journal.JournalConflict, match=message):
+            create_demo(client=client)
+    assert [entry[0] for entry in client.calls] == ["POST"]
+
+
 def test_project(tmp_path: Path) -> None:
     client = RecordingClient()
-    cw.create_issue(
-        "example/demo",
-        "Title",
-        "Body",
-        issue_type="Task",
-        project="PROJECT",
-        fields={"FIELD": {"singleSelectOptionId": "OPTION"}},
-        client=client,
-    )
+    value: cw.Json = {"singleSelectOptionId": "OPTION"}
+    create_demo(project="PROJECT", fields={"FIELD": value}, client=client)
+    variables = {"project": "PROJECT", "item": "ITEM", "field": "FIELD", "value": value}
     assert client.calls[1:] == [
         ("GET", REF.path, None),
         ("graphql", cw.ADD_ITEM, {"project": "PROJECT", "content": "ISSUE"}),
-        (
-            "graphql",
-            cw.SET_FIELD,
-            {
-                "project": "PROJECT",
-                "item": "ITEM",
-                "field": "FIELD",
-                "value": {"singleSelectOptionId": "OPTION"},
-            },
-        ),
+        ("graphql", cw.SET_FIELD, variables),
     ]
     assert [e["verb"] for e in audit(tmp_path)] == [
         "create_issue",
@@ -168,29 +228,106 @@ def test_add_comment(scans: list[tuple[str, str]], tmp_path: Path) -> None:
     assert audit(tmp_path)[0]["scan"] == "pass"
 
 
-@pytest.mark.parametrize(
-    ("reason", "wire"),
-    [
-        ("completed", "completed"),
-        ("not-planned", "not_planned"),
-        ("duplicate", "duplicate"),
-    ],
-)
+@pytest.mark.parametrize("reason", ["completed", "not-planned", "duplicate"])
 @pytest.mark.parametrize("comment", [None, "Done\n"])
-def test_close_issue(
-    reason: str, wire: str, comment: str | None, tmp_path: Path
-) -> None:
+def test_close_issue(reason: str, comment: str | None, tmp_path: Path) -> None:
     box = "x" if reason == "completed" else " "
     client = RecordingClient(body=f"## Acceptance criteria\n- [{box}] Show preview")
     cw.close_issue(REF, reason, comment=comment, client=client)
     expected: list[Call] = [("GET", REF.path, None)] if reason == "completed" else []
     if comment is not None:
         expected.append(("POST", f"{REF.path}/comments", {"body": comment}))
+    payload = {"state": "closed", "state_reason": reason.replace("-", "_")}
     assert client.calls == [
         *expected,
-        ("PATCH", REF.path, {"state": "closed", "state_reason": wire}),
+        ("PATCH", REF.path, payload),
     ]
     assert audit(tmp_path)[-1]["verb"] == "close_issue"
+
+
+JOURNALED_WRITES: dict[str, Callable[[cw.Client, str], object]] = {
+    "comment": lambda c, text: cw.add_comment(REF, text, client=c),
+    "close": lambda c, text: cw.close_issue(REF, "completed", comment=text, client=c),
+    "project": lambda c, text: cw.add_to_project(
+        REF, "P", {"F1": {"text": "one"}, "F2": {"text": text}}, client=c
+    ),
+}
+
+
+@pytest.mark.parametrize(
+    ("kind", "interrupt_after"),
+    [
+        ("comment", 1),
+        ("close", 1),
+        ("project", 1),
+        ("project", 2),
+        (cw.link_sub_issue, 1),
+        (cw.unlink_sub_issue, 1),
+        (cw.link_dependency, 1),
+        (cw.unlink_dependency, 1),
+    ],
+)
+def test_journal_retries_only_pending_writes(
+    kind: str | RelationshipWrite,
+    interrupt_after: int,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def write(client: RecordingClient, text: str) -> object:
+        if isinstance(kind, str):
+            return JOURNALED_WRITES[kind](client, text)
+        return kind(REF, CHILD if text == "Done" else REF, client=client)
+
+    baseline = RecordingClient(visibility="public")
+    client = RecordingClient(visibility="public")
+    write(baseline, "Done")
+    journal = cw.issue_journal.IssueJournal(root=tmp_path / "journal")
+    advance = journal.advance
+
+    def interrupt(
+        receipt: cw.issue_journal.IssueReceipt,
+        step: str,
+        issue_id: str,
+        *,
+        data: dict[str, int | str] | None = None,
+    ) -> cw.issue_journal.IssueReceipt:
+        receipt = advance(receipt, step, issue_id, data=data)
+        if len(receipt.completed_steps) == interrupt_after:
+            message = "interrupted after recording progress"
+            raise RuntimeError(message)
+        return receipt
+
+    monkeypatch.setattr(journal, "advance", interrupt)
+    with (
+        journal.request("original", expected_revision=0),
+        pytest.raises(RuntimeError, match="interrupted"),
+    ):
+        write(client, "Done")
+    if not isinstance(kind, str):
+        assert client.calls == baseline.calls[:-1]
+    client.issues[CHILD.path] = {"id": 456}
+    journal = cw.issue_journal.IssueJournal(root=journal.root)
+    with journal.request("original", expected_revision=0):
+        write(client, "Done")
+        write(client, "Done")
+    assert client.calls == baseline.calls
+    receipt = journal.receipt("original")
+    assert receipt is not None
+    assert (receipt.status, receipt.revisions["current"]) == ("completed", 1)
+    if not isinstance(kind, str):
+        assert receipt.data["github_id"] == 123
+        assert client.reads == baseline.reads
+
+    conflict = cw.issue_journal.JournalConflict
+    refused = RecordingClient()
+    with journal.request("original"), pytest.raises(conflict, match="different input"):
+        write(refused, "Changed")
+    with (
+        journal.request("racing", expected_revision=0),
+        pytest.raises(conflict, match="revision conflict"),
+    ):
+        write(refused, "Done")
+    assert refused.calls == refused.reads == []
 
 
 @pytest.mark.parametrize("dry_run", [False, True])
@@ -217,113 +354,6 @@ def test_close_refused(
     assert not (tmp_path / "audit.jsonl").exists()
 
 
-@pytest.mark.parametrize(
-    "case",
-    [
-        ("public", "private", "Initiative", "Epic"),
-        ("private", "private", "Epic", "Feature"),
-        ("private", "public", "Feature", "Task"),
-        ("private", "public", "Feature", "Defect"),
-        ("private", "public", "Feature", "Chore"),
-        ("private", "public", "Feature", "Spike"),
-        ("private", "public", "Feature", "Research"),
-    ],
-)
-def test_link_sub_issue(
-    case: tuple[str, str, str, str],
-    tmp_path: Path,
-    scans: list[tuple[str, str]],
-) -> None:
-    parent_vis, child_vis, parent_type, child_type = case
-    client = RecordingClient(
-        visibility=parent_vis,
-        full_name="example/demo",
-        other_visibility=child_vis,
-        issues={
-            REF.path: {"id": 456, "type": {"name": parent_type}},
-            CHILD.path: {"type": {"name": child_type}},
-        },
-    )
-    assert cw.link_sub_issue(REF, CHILD, client=client) is None
-    assert client.calls == [
-        ("GET", CHILD.path, None),
-        ("GET", REF.path, None),
-        ("POST", f"{REF.path}/sub_issues", {"sub_issue_id": 123}),
-    ]
-    assert client.reads == ["/repos/example/demo", "/repos/example/other"]
-    (entry,) = audit(tmp_path)
-    assert (entry["verb"], entry["scan"]) == ("link_sub_issue", "not-needed")
-    assert entry["caller"] == "tbhbdev"
-    assert scans == []
-
-
-def test_link_sub_issue_reuses_same_repo_visibility(tmp_path: Path) -> None:
-    child = cw.IssueRef("example", "demo", 9)
-    client = RecordingClient(
-        full_name="example/demo", issues={child.path: {"type": {"name": "Epic"}}}
-    )
-    assert cw.link_sub_issue(REF, child, client=client, dry_run=True) == {
-        "sub_issue_id": 123
-    }
-    assert client.calls == [("GET", child.path, None), ("GET", REF.path, None)]
-    assert client.reads == ["/repos/example/demo"]
-    assert not (tmp_path / "audit.jsonl").exists()
-
-
-@pytest.mark.parametrize("dry_run", [False, True])
-@pytest.mark.parametrize(
-    ("parent", "child", "reason"),
-    [
-        (
-            {"type": {"name": "Feature"}},
-            {"type": {"name": child_type}},
-            f"a private parent cannot have a public {child_type} child",
-        )
-        for child_type in ("Initiative", "Epic", "Feature")
-    ]
-    + [
-        (
-            {"type": {"name": "Feature"}},
-            child,
-            "a public child of a private parent must have a recognized issue type",
-        )
-        for child in (
-            {"title": "Child"},
-            {"type": {"name": "Other"}},
-            {"type": None, "title": "Child"},
-        )
-    ]
-    + [
-        (
-            parent,
-            {"type": {"name": "Task"}},
-            "only a private Feature can have a public leaf child",
-        )
-        for parent in (
-            {"type": {"name": "Epic"}},
-            {"title": "Parent"},
-            {"type": "Feature"},
-            {"type": {"id": 456}},
-            {"type": {"name": ["Feature"]}},
-        )
-    ],
-)
-def test_link_sub_issue_refuses_visibility(
-    parent: cw.Json, child: cw.Json, reason: str, dry_run: bool, tmp_path: Path
-) -> None:
-    client = RecordingClient(
-        full_name="example/demo", issues={REF.path: parent, CHILD.path: child}
-    )
-    with pytest.raises(cw.Refused) as exc:
-        cw.link_sub_issue(REF, CHILD, client=client, dry_run=dry_run)
-    assert str(exc.value) == (
-        f"Cannot link example/other#9 under example/demo#7: {reason}"
-    )
-    assert client.calls == [("GET", CHILD.path, None), ("GET", REF.path, None)]
-    assert client.reads == ["/repos/example/demo", "/repos/example/other"]
-    assert not (tmp_path / "audit.jsonl").exists()
-
-
 class RelationshipWrite(Protocol):
     def __call__(
         self,
@@ -343,52 +373,37 @@ class RelationshipWrite(Protocol):
         (
             cw.unlink_sub_issue,
             "unlink_sub_issue",
-            "DELETE",
-            "/sub_issue",
-            "sub_issue_id",
-            True,
+            {"sub_issue_id": 123},
+            ("DELETE", f"{REF.path}/sub_issue", {"sub_issue_id": 123}),
         ),
         (
             cw.link_dependency,
             "link_dependency",
-            "POST",
-            "/dependencies/blocked_by",
-            "issue_id",
-            True,
+            {"issue_id": 123},
+            ("POST", f"{REF.path}/dependencies/blocked_by", {"issue_id": 123}),
         ),
         (
             cw.unlink_dependency,
             "unlink_dependency",
-            "DELETE",
-            "/dependencies/blocked_by/123",
-            "issue_id",
-            False,
+            {"issue_id": 123},
+            ("DELETE", f"{REF.path}/dependencies/blocked_by/123", None),
         ),
     ],
 )
 def test_relationship_write(
-    case: tuple[RelationshipWrite, str, str, str, str, bool],
-    tmp_path: Path,
+    case: tuple[RelationshipWrite, str, cw.Json, Call], tmp_path: Path
 ) -> None:
-    write, verb, method, suffix, id_field, has_body = case
+    write, verb, preview, expected = case
     client = RecordingClient()
-    other = cw.IssueRef("example", "other", 9)
-    payload: cw.Json = {id_field: 123}
-    assert write(REF, other, client=client, caller="import", dry_run=True) == payload
-    assert client.calls == [("GET", other.path, None)]
+    assert write(REF, CHILD, client=client, caller="import", dry_run=True) == preview
+    assert client.calls == [("GET", CHILD.path, None)]
     assert not (tmp_path / "audit.jsonl").exists()
 
-    assert write(REF, other, client=client) is None
-    assert client.calls[1:] == [
-        ("GET", other.path, None),
-        (method, f"{REF.path}{suffix}", payload if has_body else None),
-    ]
+    assert write(REF, CHILD, client=client) is None
+    assert client.calls[1:] == [("GET", CHILD.path, None), expected]
     (entry,) = audit(tmp_path)
-    assert (entry["verb"], entry["caller"], entry["scan"]) == (
-        verb,
-        "tbhbdev",
-        "not-needed",
-    )
+    assert entry["verb"] == verb
+    assert (entry["caller"], entry["scan"]) == ("tbhbdev", "not-needed")
 
 
 @pytest.mark.parametrize("dry_run", [False, True])
@@ -515,89 +530,11 @@ def test_alpha_issue_relationship_requires_one_direction(
     assert "--blocking" in capsys.readouterr().err
 
 
-def test_default_client(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    calls: list[tuple[list[str], cw.Json | None]] = []
-
-    def run(
-        argv: list[str],
-        *,
-        input: str,  # noqa: A002 -- subprocess keyword.
-        capture_output: bool,
-        text: bool,
-        check: bool,
-    ) -> subprocess.CompletedProcess[str]:
-        assert (capture_output, text, check) == (True, True, True)
-        payload = json.loads(input)
-        calls.append((argv, payload))
-        result = (
-            ITEM
-            if argv[4] == "graphql"
-            else {"number": 7, "id": 123, "node_id": "ISSUE"}
-        )
-        if argv[4] == "/repos/example/demo":
-            result = {"full_name": "example/demo", "visibility": "public"}
-        return subprocess.CompletedProcess(argv, 0, json.dumps(result))
-
-    monkeypatch.setattr(cw.subprocess, "run", run)
-    cw.create_issue("example/demo", "Title", "Body", issue_type="Task")
-    cw.add_comment(REF, "Comment")
-    cw.close_issue(REF, "completed")
-    cw.link_sub_issue(REF, REF)
-    cw.add_to_project(REF, "PROJECT")
-    assert calls[0] == (["gh", "api", "--method", "GET", "/repos/example/demo"], None)
-    assert calls[1] == (
-        ["gh", "api", "--method", "POST", "/repos/example/demo/issues", "--input", "-"],
-        {"title": "Title", "body": "Body", "type": "Task", "labels": []},
-    )
-    assert (["gh", "api", "--method", "GET", REF.path], None) in calls
-    assert calls[-1][1] == {
-        "query": cw.ADD_ITEM,
-        "variables": {"project": "PROJECT", "content": "ISSUE"},
-    }
-    monkeypatch.delenv("TBHBDEV_AUDIT_LOG")
-    monkeypatch.setenv("HOME", str(tmp_path))
-    cw.add_comment(REF, "Default audit")
-    assert (tmp_path / ".local/state/tbhb/content-audit.jsonl").is_file()
-
-
-def test_failed_writes(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    def failed(*_args: object, **_kwargs: object) -> subprocess.CompletedProcess[str]:
-        raise subprocess.CalledProcessError(1, "gh")
-
-    monkeypatch.setattr(cw.subprocess, "run", failed)
-    with pytest.raises(subprocess.CalledProcessError):
-        cw.close_issue(REF, "completed", comment="Accepted scan")
-    assert not (tmp_path / "audit.jsonl").exists()
-
-    def graph_error(
-        argv: list[str], **_kwargs: object
-    ) -> subprocess.CompletedProcess[str]:
-        result = (
-            {"errors": [{"message": "failed"}]}
-            if argv[4] == "graphql"
-            else {"node_id": "ISSUE"}
-        )
-        return subprocess.CompletedProcess(argv, 0, json.dumps(result))
-
-    monkeypatch.setattr(cw.subprocess, "run", graph_error)
-    with pytest.raises(RuntimeError, match="GitHub GraphQL write failed"):
-        cw.add_to_project(REF, "PROJECT")
-    assert not (tmp_path / "audit.jsonl").exists()
-
-
 @pytest.mark.parametrize("caller", ["tbhbdev", "pm"])
 def test_audit_caller(caller: str, tmp_path: Path) -> None:
     client = RecordingClient()
-    cw.create_issue(
-        "example/demo",
-        "Title",
-        "Body",
-        issue_type="Task",
-        project="PROJECT",
-        fields={"FIELD": {"text": "value"}},
-        client=client,
-        caller=caller,
-    )
+    fields: dict[str, cw.Json] = {"FIELD": {"text": "value"}}
+    create_demo(project="PROJECT", fields=fields, client=client, caller=caller)
     cw.add_comment(REF, "Comment", client=client, caller=caller)
     cw.close_issue(REF, "completed", comment="Done", client=client, caller=caller)
     cw.link_sub_issue(REF, REF, client=client, caller=caller)
@@ -608,29 +545,21 @@ def test_audit_caller(caller: str, tmp_path: Path) -> None:
 @pytest.mark.parametrize("comment", [None, "Done"])
 def test_dry_run_text(comment: str | None, tmp_path: Path) -> None:
     client = RecordingClient()
-    assert cw.create_issue(
-        "example/demo",
-        "Title",
-        "Body",
-        issue_type="Task",
-        client=client,
-        dry_run=True,
-    ) == {"title": "Title", "body": "Body", "type": "Task", "labels": []}
+    assert create_demo(client=client, dry_run=True) == {
+        "title": "Title",
+        "body": "Body",
+        "type": "Task",
+        "labels": [],
+    }
     assert cw.add_comment(REF, "Comment", client=client, dry_run=True) == {
         "body": "Comment"
     }
     payload: cw.Json = {"state": "closed", "state_reason": "completed"}
     expected = {"comment": {"body": comment}, "issue": payload} if comment else payload
-    assert (
-        cw.close_issue(
-            REF,
-            "completed",
-            comment=comment,
-            client=client,
-            dry_run=True,
-        )
-        == expected
+    preview = cw.close_issue(
+        REF, "completed", comment=comment, client=client, dry_run=True
     )
+    assert preview == expected
     assert client.calls == [("GET", REF.path, None)]
     assert not (tmp_path / "audit.jsonl").exists()
 
@@ -657,27 +586,11 @@ def test_dry_run_ids(fields: dict[str, cw.Json] | None, tmp_path: Path) -> None:
         if fields
         else [],
     }
-    assert (
-        cw.add_to_project(REF, "PROJECT", fields, client=client, dry_run=True)
-        == project
-    )
-    created = cw.create_issue(
-        "example/demo",
-        "Title",
-        "Body",
-        issue_type="Task",
-        project="PROJECT",
-        fields=fields,
-        client=client,
-        dry_run=True,
-    )
-    project["add_item"] = {
-        "query": cw.ADD_ITEM,
-        "variables": {
-            "project": "PROJECT",
-            "content": "<created-issue-node-id>",
-        },
-    }
+    preview = cw.add_to_project(REF, "PROJECT", fields, client=client, dry_run=True)
+    assert preview == project
+    created = create_demo(project="PROJECT", fields=fields, client=client, dry_run=True)
+    variables = {"project": "PROJECT", "content": "<created-issue-node-id>"}
+    project["add_item"] = {"query": cw.ADD_ITEM, "variables": variables}
     assert created == {
         "issue": {"title": "Title", "body": "Body", "type": "Task", "labels": []},
         "project": project,
@@ -765,18 +678,13 @@ def test_writes_scan_with_the_repository_visibility(
 ) -> None:
     client = RecordingClient(visibility=reported, full_name=full_name)
     if passed is None:
-        with pytest.raises(cw.Refused, match="visibility"):
-            cw.create_issue(
-                "example/demo", "Title", "Body", issue_type="Task", client=client
-            )
-        with pytest.raises(cw.Refused, match="visibility"):
-            cw.add_comment(REF, "Comment", client=client)
+        for write in (create_demo, partial(cw.add_comment, REF, "Comment")):
+            with pytest.raises(cw.Refused, match="visibility"):
+                write(client=client)
         assert client.calls == []
         assert VISIBILITIES == []
     else:
-        cw.create_issue(
-            "example/demo", "Title", "Body", issue_type="Task", client=client
-        )
+        create_demo(client=client)
         cw.add_comment(REF, "Comment", client=client)
         assert set(VISIBILITIES) == {passed}
     assert client.reads == ["/repos/example/demo"] * 2
@@ -810,15 +718,7 @@ def test_project_evidence_refusals_precede_issue_creation(
     client = RecordingClient(project_public=public)
     fields: dict[str, cw.Json] = {"FIELD": {"text": evidence}}
     with pytest.raises(cw.Refused, match=reason):
-        cw.create_issue(
-            "example/demo",
-            "Title",
-            "Body",
-            issue_type="Task",
-            project="PROJECT",
-            fields=fields,
-            client=client,
-        )
+        create_demo(project="PROJECT", fields=fields, client=client)
     assert client.calls == []
     with pytest.raises(cw.Refused, match=reason):
         cw.add_to_project(REF, "PROJECT", fields, client=client)
@@ -874,4 +774,110 @@ def test_create_issue_refuses_tbhbdev_repo(
     assert "vault" in captured.err
     assert client.calls == []
     assert client.reads == []
+    assert not (tmp_path / "audit.jsonl").exists()
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        ("public", "private", "Initiative", "Epic"),
+        ("private", "private", "Epic", "Feature"),
+        ("private", "private", "Epic", "Research"),
+        ("public", "public", "Incident", "Task"),
+        ("private", "public", "Feature", "Task"),
+        ("private", "public", "Feature", "Defect"),
+        ("private", "public", "Feature", "Chore"),
+        ("private", "public", "Feature", "Spike"),
+    ],
+)
+def test_link_sub_issue(case: tuple[str, str, str, str], tmp_path: Path) -> None:
+    parent_vis, child_vis, parent_type, child_type = case
+    client = RecordingClient(
+        visibility=parent_vis,
+        other_visibility=child_vis,
+        issues={
+            REF.path: {"id": 456, "type": {"name": parent_type}},
+            CHILD.path: {"type": {"name": child_type}},
+        },
+    )
+    assert ir.link_sub_issue(REF, CHILD, client=client) is None
+    assert client.calls == [
+        ("GET", CHILD.path, None),
+        ("GET", REF.path, None),
+        ("POST", f"{REF.path}/sub_issues", {"sub_issue_id": 123}),
+    ]
+    assert client.reads == ["/repos/example/demo", "/repos/example/other"]
+    (entry,) = audit(tmp_path)
+    assert (entry["verb"], entry["scan"], entry["caller"]) == (
+        "link_sub_issue",
+        "not-needed",
+        "tbhbdev",
+    )
+
+
+def test_link_sub_issue_reuses_same_repo_visibility(tmp_path: Path) -> None:
+    child = cw.IssueRef("example", "demo", 9)
+    client = RecordingClient(issues={child.path: {"type": {"name": "Epic"}}})
+    assert ir.link_sub_issue(REF, child, client=client, dry_run=True) == {
+        "sub_issue_id": 123
+    }
+    assert client.calls == [("GET", child.path, None), ("GET", REF.path, None)]
+    assert client.reads == ["/repos/example/demo"]
+    assert not (tmp_path / "audit.jsonl").exists()
+
+
+TASK = {"type": {"name": "Task"}}
+
+
+@pytest.mark.parametrize("dry_run", [False, True])
+@pytest.mark.parametrize(
+    ("parent", "child", "reason"),
+    [
+        (
+            {"type": {"name": "Feature"}},
+            {"type": {"name": child_type}},
+            "Research can only have an Epic parent"
+            if child_type == "Research"
+            else f"a private parent cannot have a public {child_type} child",
+        )
+        for child_type in ("Initiative", "Epic", "Feature", "Research")
+    ]
+    + [
+        ({"type": {"name": kind}}, TASK, f"a Task cannot have a parent of type {kind}")
+        for kind in ("Initiative", "Epic", "Task")
+    ]
+    + [
+        (
+            {"type": {"name": "Feature"}},
+            child,
+            "a public child of a private parent must have a recognized issue type",
+        )
+        for child in (
+            {"title": "Child"},
+            {"type": {"name": "Other"}},
+            {"type": None, "title": "Child"},
+        )
+    ]
+    + [
+        (parent, TASK, "only a private Feature can have a public leaf child")
+        for parent in (
+            {"type": {"name": "Chore"}},
+            {"title": "Parent"},
+            {"type": "Feature"},
+            {"type": {"id": 456}},
+            {"type": {"name": ["Feature"]}},
+        )
+    ],
+)
+def test_link_sub_issue_refuses_visibility(
+    parent: cw.Json, child: cw.Json, reason: str, dry_run: bool, tmp_path: Path
+) -> None:
+    client = RecordingClient(issues={REF.path: parent, CHILD.path: child})
+    with pytest.raises(cw.Refused) as exc:
+        ir.link_sub_issue(REF, CHILD, client=client, dry_run=dry_run)
+    assert str(exc.value) == (
+        f"Cannot link example/other#9 under example/demo#7: {reason}"
+    )
+    assert client.calls == [("GET", CHILD.path, None), ("GET", REF.path, None)]
+    assert client.reads == ["/repos/example/demo", "/repos/example/other"]
     assert not (tmp_path / "audit.jsonl").exists()

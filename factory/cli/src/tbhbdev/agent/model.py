@@ -102,6 +102,8 @@ class Credentials:
     signing: str
     pull_requests_app_client_id: str | None = None
     pull_requests_app_pem: str | None = None
+    issues_app_client_id: str | None = None
+    issues_app_pem: str | None = None
 
 
 @dataclass(frozen=True)
@@ -244,3 +246,4 @@ class RunRequest:
     expect_commit: bool = False
     no_commit: bool = False
     attributes: tuple[tuple[str, str], ...] = ()
+    job_kind: str | None = None

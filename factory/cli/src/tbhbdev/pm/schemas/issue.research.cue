@@ -32,7 +32,7 @@ package content
 			source?:   #Source
 		})
 		assignees: [...string]
-		// An Epic, an Initiative, or none. The schema checks the reference format only.
+		// An Epic or none. The schema checks the reference format only.
 		parent?: #IssueRef
 		blocked_by?: [...#BlockerRef]
 		relates_to?: [...#IssueRef]

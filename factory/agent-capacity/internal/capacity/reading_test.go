@@ -141,6 +141,42 @@ func TestFreshnessCarriesUntilReset(t *testing.T) {
 	assert.Equal(t, "dropped", label)
 }
 
+func TestObserveReset(t *testing.T) {
+	t.Parallel()
+
+	now := reading().ObservedAt.Add(48 * time.Hour)
+	past := reading()
+	past.ResetAt = now.Add(-time.Hour)
+
+	got, age, label := capacity.Observe(past, now)
+	assert.Zero(t, got.UsedRatio)
+	assert.Equal(t, "reset", label)
+	assert.Equal(t, 48*time.Hour, age)
+	assert.InDelta(t, 0.25, past.UsedRatio, 0)
+
+	ahead := reading()
+	ahead.ResetAt = now.Add(time.Hour)
+	got, _, label = capacity.Observe(ahead, now)
+	assert.InDelta(t, 0.25, got.UsedRatio, 0)
+	assert.Equal(t, carried, label)
+
+	missing := reading()
+	got, _, label = capacity.Observe(missing, now)
+	assert.InDelta(t, 0.25, got.UsedRatio, 0)
+	assert.Equal(t, "dropped", label)
+}
+
+func TestObserveResetSkipsTokenOnlyReadings(t *testing.T) {
+	t.Parallel()
+
+	now := reading().ObservedAt
+	rolling := reading()
+	rolling.TokensOnly = true
+	rolling.ResetAt = now
+	_, _, label := capacity.Observe(rolling, now)
+	assert.Equal(t, fresh, label)
+}
+
 type sourceFunc func(context.Context, time.Time) ([]capacity.Reading, error)
 
 func (f sourceFunc) Read(ctx context.Context, now time.Time) ([]capacity.Reading, error) {

@@ -1,12 +1,15 @@
 from pathlib import Path
+from typing import cast
 from unittest.mock import Mock
 
 import pytest
 
 from tbhbdev import content_vet, cue_runtime
 from tbhbdev.content_model import normalize
+from tbhbdev.pull_request.frontmatter import parse_frontmatter
 
 SCHEMAS = Path(__file__).resolve().parents[2] / "schemas"
+TESTDATA = Path(__file__).resolve().parents[2] / "src/tbhbdev/pm/schemas/testdata"
 CI_HINT = "CI already checks this; state the observable outcome instead"
 TITLE = "Analysts can download reports"
 
@@ -134,7 +137,21 @@ def test_issue_checks(
     assert joined_check.path == "blocks.acceptance-criteria.content.1.items.0.visible"
 
 
-@pytest.mark.parametrize("source", ["review", "Audit", "Backport", "Operator"])
+APPROVED_SOURCES = (
+    "Operator",
+    "Review",
+    "Incident",
+    "Check",
+    "Backport",
+    "Triage",
+    "Coord",
+    "Agent",
+    "Design work",
+    "Audit",
+)
+
+
+@pytest.mark.parametrize("source", [*APPROVED_SOURCES, "review", "Unknown"])
 def test_work_issue_schema(source: str) -> None:
     draft = normalize(
         "# Readers can retry previews\n\n"
@@ -153,7 +170,15 @@ def test_work_issue_schema(source: str) -> None:
         },
     )
     result = content_vet.check(draft, SCHEMAS, parent_type="Epic")
-    assert result == content_vet.CheckResult()
+    if source == "Unknown":
+        diagnostic = "\n".join(
+            content_vet.format_refusal(item)
+            for item in result.refusals
+            if item.path == "metadata.fields.source"
+        )
+        assert all(f'"{value}"' in diagnostic for value in APPROVED_SOURCES), diagnostic
+    else:
+        assert result == content_vet.CheckResult()
 
 
 @pytest.mark.parametrize(
@@ -182,27 +207,69 @@ def test_service_issue_schema(tmp_path: Path) -> None:
     draft = normalize(
         "# Reports vanished during export\n",
         object="issue",
-        variant="Incident",
-        metadata={"type": "Incident", "area": "area:reports", "fields": {}},
+        variant="Triage",
+        metadata={"type": "Triage", "area": "area:reports", "fields": {}},
     )
     assert content_vet.check(draft, SCHEMAS).refusals == (
         content_vet.Finding(
-            "issue-schema", "variant", "No issue schema supplied for Incident."
+            "issue-schema", "variant", "No issue schema supplied for Triage."
         ),
     )
 
-    variant = tmp_path / "issue.incident.cue"
-    variant.write_text("package content\n#Variant: {variant: #Incident, ...}\n")
+    variant = tmp_path / "issue.triage.cue"
+    variant.write_text("package content\n#Variant: {variant: #Triage, ...}\n")
     variant.with_name("issue-sections.cue").write_text(
-        'package content\n#Incident: "incident"\n'
+        'package content\n#Triage: "triage"\n'
     )
     result = content_vet.check(draft, SCHEMAS, variant_schema=variant)
     assert result == content_vet.CheckResult()
 
     fields: content_vet.Json = {}
-    draft["metadata"] = {"type": "Incident", "fields": fields}
+    draft["metadata"] = {"type": "Triage", "fields": fields}
     result = content_vet.check(draft, SCHEMAS, variant_schema=variant)
     assert tuple(item.path for item in result.refusals) == ("metadata.area",)
+
+
+@pytest.mark.parametrize(
+    ("name", "fields", "refusal_paths"),
+    [
+        ("no-work-type", {}, ()),
+        ("work-type", {"work-type": "Unplanned"}, ('metadata.fields."work-type"',)),
+        ("responder", {}, ()),
+        ("responder-misplaced", {}, ("blockOrder.1", "blockOrder.2")),
+    ],
+)
+def test_incident_has_no_work_type(
+    name: str, fields: content_vet.Json, refusal_paths: tuple[str, ...]
+) -> None:
+    path = (
+        TESTDATA / "incident" / f"{name}.{'invalid' if refusal_paths else 'valid'}.md"
+    )
+    metadata, body = parse_frontmatter(path.read_text(encoding="utf-8"))
+    assert cast("content_vet.Json", metadata)["fields"] == fields
+    result = content_vet.lint(
+        body, "incident", metadata=cast("content_vet.Json", metadata)
+    )
+    assert tuple(item.path for item in result.refusals) == refusal_paths
+
+
+@pytest.mark.parametrize(
+    ("name", "refusal_paths"),
+    [
+        ("responder", ()),
+        ("no-work-type", ()),
+        ("responder-misplaced", ("blockOrder.1", "blockOrder.2")),
+    ],
+)
+def test_incident_body_order_without_metadata(
+    name: str, refusal_paths: tuple[str, ...]
+) -> None:
+    path = (
+        TESTDATA / "incident" / f"{name}.{'invalid' if refusal_paths else 'valid'}.md"
+    )
+    _, body = parse_frontmatter(path.read_text(encoding="utf-8"))
+    result = content_vet.lint(body, "incident")
+    assert tuple(item.path for item in result.refusals) == refusal_paths
 
 
 @pytest.mark.parametrize(
@@ -291,3 +358,112 @@ def test_vet_requires_pinned_binary(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(cue_runtime, "resolve", missing)
     with pytest.raises(cue_runtime.CueError, match="is not installed"):
         content_vet.check({}, SCHEMAS)
+
+
+@pytest.mark.parametrize("kind", sorted(content_vet.WORK_VARIANTS))
+def test_lint_draft_per_type(kind: str) -> None:
+    valid_meta, valid_body = parse_frontmatter(
+        (TESTDATA / kind / "blocked-by.valid.md").read_text(encoding="utf-8")
+    )
+    assert (
+        content_vet.lint(
+            valid_body, kind, metadata=cast("content_vet.Json", valid_meta)
+        ).refusals
+        == ()
+    )
+    invalid_meta, invalid_body = parse_frontmatter(
+        (TESTDATA / kind / "depends-on.invalid.md").read_text(encoding="utf-8")
+    )
+    (finding, *rest) = content_vet.lint(
+        invalid_body, kind, metadata=cast("content_vet.Json", invalid_meta)
+    ).refusals
+    assert (finding.code, finding.path, rest) == ("cue", "metadata.depends_on", [])
+    assert content_vet.section(finding) == "metadata"
+
+
+def test_lint_without_metadata_checks_the_body() -> None:
+    text = "# Analysts can download reports\n\n## Outcome\n\nToo short.\n"
+    result = content_vet.lint(text, "feature")
+    assert {content_vet.section(f) for f in result.refusals} >= {"outcome"}
+    assert content_vet.lint("no title", "feature").refusals == (
+        content_vet.Finding(
+            "draft", "", "Markdown must start with a nonempty level-one ATX heading"
+        ),
+    )
+
+
+INTAKE = (
+    "# Previews freeze when the report opens\n\n"
+    "## Outcome\n\nThe preview stays responsive when the report opens.\n\n"
+    "{actual}{reproduction}"
+    "## Acceptance criteria\n\n- AC1: The preview responds when the report opens.\n\n"
+    "## Verification\n\n- V1: {check}\n"
+)
+STEPS = "## Reproduction\n\n1. Open the monthly report.\n\n"
+ACTUAL = "## Actual\n\nThe preview stops responding.\n\n"
+OPEN_CHECK = "Open the report and confirm the preview responds."
+REGRESSION = "Regression test: Check that the report preview responds."
+
+
+def defect(
+    status: str, *, reproduction: str, check: str, actual: str = ACTUAL
+) -> content_vet.Json:
+    return normalize(
+        INTAKE.format(actual=actual, reproduction=reproduction, check=check),
+        object="issue",
+        variant="Defect",
+        metadata={
+            "type": "Defect",
+            "area": "area:reports",
+            "fields": {"work-type": "Unplanned", "severity": "SEV2"},
+            "status": status,
+            "assignees": [],
+        },
+    )
+
+
+def test_unverified_defect_needs_no_reproduction() -> None:
+    draft = defect("Unverified", reproduction="", check=OPEN_CHECK)
+    assert content_vet.check(draft, SCHEMAS) == content_vet.CheckResult()
+
+
+def test_unverified_defect_still_needs_the_failure() -> None:
+    draft = defect("Unverified", reproduction="", check=OPEN_CHECK, actual="")
+    result = content_vet.check(draft, SCHEMAS)
+    assert any(item.path.startswith("blocks.actual") for item in result.refusals)
+
+
+@pytest.mark.parametrize(
+    ("reproduction", "check", "path"),
+    [
+        ("", REGRESSION, "blocks.reproduction"),
+        (STEPS, OPEN_CHECK, "blocks.verification"),
+    ],
+)
+def test_ready_defect_needs_steps_and_a_regression_test(
+    reproduction: str, check: str, path: str
+) -> None:
+    draft = defect("Ready", reproduction=reproduction, check=check)
+    result = content_vet.check(draft, SCHEMAS)
+    assert any(item.path.startswith(path) for item in result.refusals)
+
+
+def test_ready_defect_with_steps_and_a_regression_test() -> None:
+    draft = defect("Ready", reproduction=STEPS, check=REGRESSION)
+    assert content_vet.check(draft, SCHEMAS) == content_vet.CheckResult()
+
+
+def test_non_defect_cannot_be_unverified() -> None:
+    draft = normalize(
+        f"# {TITLE}\n",
+        object="issue",
+        variant="Feature",
+        metadata={"type": "Feature", "status": "Unverified"},
+    )
+    result = content_vet.check(draft, SCHEMAS, parent_type="Epic")
+    assert result.refusals == (
+        content_vet.Finding(
+            "unverified-type", "metadata.status", "Only a Defect can be Unverified."
+        ),
+    )
+    assert content_vet.guide(result.refusals[0]).startswith("Use Draft")
