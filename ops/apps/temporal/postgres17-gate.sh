@@ -55,6 +55,8 @@ start_postgres() {
     -v temporal_password=gate-temporal <<'SQL'
 SET password_encryption = 'scram-sha-256';
 CREATE ROLE temporal LOGIN CREATEDB PASSWORD :'temporal_password';
+CREATE ROLE temporal_visibility NOLOGIN;
+GRANT temporal_visibility TO temporal;
 SQL
 }
 
@@ -89,6 +91,10 @@ install -m 644 "$app_dir/dynamicconfig/docker.yaml" "$work_dir/dynamicconfig.yam
 SOURCE_COMMIT=temporal-postgres17-gate "$app_dir/../postgres/build.sh" "$postgres_image"
 docker network create --internal "$project"
 start_postgres
+docker exec -i "$postgres" psql -U postgres -v ON_ERROR_STOP=1 <<'SQL'
+CREATE DATABASE temporal OWNER temporal;
+CREATE DATABASE temporal_visibility OWNER temporal_visibility;
+SQL
 
 docker run --rm -i --network "$project" --entrypoint sh \
   -e "POSTGRES_SEEDS=$pg_address" -e POSTGRES_USER=temporal -e SQL_PASSWORD=gate-temporal \
