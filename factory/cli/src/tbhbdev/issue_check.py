@@ -26,7 +26,7 @@ _AREA_LABEL = re.compile(r"^area:[a-z0-9][a-z0-9-]*(/[a-z0-9][a-z0-9-]*)*$")
 _PARENT_TYPES = {"feature": "Epic", "epic": "Initiative"}
 # The issues app writes Initiative through Task issues only.
 _APP_TYPES = frozenset({"Initiative", "Epic", "Feature", "Defect", "Chore", "Task"})
-_HELD_STATUSES = frozenset({"Parked", "Needs info"})
+_HELD_READINESS = frozenset({"Parked", "Needs info"})
 _COMMENT_MARKER = "<!-- tbhbdev:issue-check -->"
 
 
@@ -140,12 +140,14 @@ def _set_readiness(
 ) -> list[CheckFinding]:
     target = "Ready" if passed else "Draft"
     fields = org_fields.read_org_fields(ref, client=client)
-    status = fields.get("Work status")
-    held = status.value if status is not None else None
-    if issue.get("state") == "closed" or held in _HELD_STATUSES:
-        msg = f"Readiness not set: the issue is {held or 'closed'}."
-        return [CheckFinding("readiness", "readiness", "warning", msg)]
     current = fields.get("Readiness")
+    held = current.value if current is not None else None
+    if issue.get("state") == "closed":
+        msg = "Readiness not set: the issue is closed."
+        return [CheckFinding("readiness", "readiness", "warning", msg)]
+    if held in _HELD_READINESS:
+        msg = f"Readiness not set: the issue is {held}."
+        return [CheckFinding("readiness", "readiness", "warning", msg)]
     if current is not None and current.value == target:
         return []
     client.configure(f"{ref.owner}/{ref.repo}")

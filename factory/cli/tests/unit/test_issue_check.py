@@ -296,17 +296,25 @@ def test_set_readiness_writes_target_once(
     assert rerun == []
 
 
-@pytest.mark.parametrize("status", ["Parked", "Needs info"])
-def test_set_readiness_skips_held_statuses(
-    status: str,
+@pytest.mark.parametrize("refused", [False, True])
+@pytest.mark.parametrize("hold", ["Parked", "Needs info"])
+def test_set_readiness_skips_held_readiness(
+    hold: str,
+    refused: bool,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    fields = {"Work status": status, "Readiness": "Draft"}
-    code, writes = _readiness_run(monkeypatch, _payload("task"), fields)
-    assert code == 0
+    fields = {"Work status": "Backlog", "Readiness": hold}
+    code, writes = _readiness_run(
+        monkeypatch, _payload("task"), fields, refused=refused
+    )
+    assert code == (1 if refused else 0)
     assert writes == []
-    assert status in capsys.readouterr().out
+    findings = json.loads(capsys.readouterr().out)["findings"]
+    readiness = [f for f in findings if f["rule"] == "readiness"]
+    assert len(readiness) == 1
+    assert readiness[0]["severity"] == "warning"
+    assert hold in readiness[0]["message"]
 
 
 def test_set_readiness_skips_closed_issue(
