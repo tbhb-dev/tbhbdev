@@ -6,10 +6,11 @@ import json
 import os
 import secrets
 import tempfile
-from contextlib import ExitStack, contextmanager
+from contextlib import ExitStack, contextmanager, suppress
 from contextvars import ContextVar
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
+from subprocess import CalledProcessError  # nosec B404
 from typing import TYPE_CHECKING, cast
 
 from tbhbdev.content_model import Refused
@@ -24,6 +25,16 @@ if TYPE_CHECKING:
 ADD_ITEM = """mutation($project: ID!, $content: ID!) {
   addProjectV2ItemById(input: {projectId: $project, contentId: $content}) {
     item { id }
+  }
+}"""
+_PROJECT_ITEMS = """query($content: ID!, $cursor: String) {
+  node(id: $content) {
+    ... on Issue {
+      projectItems(first: 100, after: $cursor, includeArchived: true) {
+        nodes { id project { id } }
+        pageInfo { hasNextPage endCursor }
+      }
+    }
   }
 }"""
 SET_FIELD = """mutation($project: ID!, $item: ID!, $field: ID!,
@@ -383,6 +394,31 @@ def project_preview(
     }
 
 
+def _adopt_project_item(
+    api: Client, project: str, content: object, error: CalledProcessError
+) -> str:
+    errors: list[Json] = []
+    with suppress(json.JSONDecodeError):
+        payload: object = json.loads(error.stdout or "{}")
+        if isinstance(payload, dict):
+            errors = cast("list[Json]", payload.get("errors", []))
+    if not any(entry.get("type") == "UNPROCESSABLE" for entry in errors):
+        raise error
+
+    page_info: Json = {"hasNextPage": True, "endCursor": None}
+    while page_info.get("hasNextPage"):
+        response = api.graphql(
+            _PROJECT_ITEMS, {"content": content, "cursor": page_info["endCursor"]}
+        )
+        node = cast("Json | None", cast("Json", response["data"])["node"]) or {}
+        items = cast("Json", node.get("projectItems", {}))
+        for item in cast("list[Json | None]", items.get("nodes", [])):
+            if item is not None and cast("Json", item["project"])["id"] == project:
+                return cast("str", item["id"])
+        page_info = cast("Json", items.get("pageInfo", {}))
+    raise error
+
+
 def write_project(
     ref: IssueRef,
     project: str,
@@ -390,22 +426,28 @@ def write_project(
     ops: tuple[Client, str, Callable[..., None]],
     state: tuple[IssueJournal, IssueReceipt] | None = None,
 ) -> None:
-    """Add an issue to a project and set fields, skipping completed steps."""
+    """Add or reuse a project item and set fields, skipping completed steps."""
     api, caller, audit = ops
     journal, receipt = state or (None, None)
     if receipt is not None and "add_to_project" in receipt.completed_steps:
         item_id = receipt.data["project_item_id"]
     else:
         content = api.rest("GET", ref.path)["node_id"]
-        response = api.graphql(ADD_ITEM, {"project": project, "content": content})
+        try:
+            response = api.graphql(ADD_ITEM, {"project": project, "content": content})
+        except CalledProcessError as exc:
+            item_id = _adopt_project_item(api, project, content, exc)
+        else:
+            data = cast("Json", response["data"])
+            added = cast("Json", data["addProjectV2ItemById"])
+            item_id = cast("str", cast("Json", added["item"])["id"])
         audit(ref, "add_to_project", caller=caller)
-        data = cast("Json", response["data"])
-        added = cast("Json", data["addProjectV2ItemById"])
-        item_id = cast("str", cast("Json", added["item"])["id"])
-        if journal is not None and receipt is not None:
-            data = {"project_item_id": item_id}
-            receipt = journal.advance(
-                receipt, "add_to_project", ref.issue_id, data=data
+        if state is not None:
+            receipt = state[0].advance(
+                state[1],
+                "add_to_project",
+                ref.issue_id,
+                data={"project_item_id": item_id},
             )
     for variables in _field_variables(project, item_id, fields):
         step = f"set_project_field:{variables['field']}"
