@@ -63,6 +63,102 @@ duplicate-of: feature
     assert set(tmp_path.iterdir()) == entries
 
 
+def test_ids_check_reports_shared_inventory(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    issue_id = "12345678-1234-4234-8234-123456789abc"
+    decision_id = "12345678-1234-7234-8234-123456789abc"
+    source = tmp_path / "inventory.json"
+    inventory = {
+        "entries": [
+            {"name": "decision", "id": decision_id},
+            {"name": "issue", "id": f" {issue_id.upper()} ", "aliases": ["old-issue"]},
+        ],
+        "id_map": {
+            "issue": issue_id,
+            "old-decision": decision_id,
+            "old-issue": issue_id,
+        },
+    }
+    original = json.dumps(inventory).encode("utf-8")
+    source.write_bytes(original)
+
+    assert cli.main(["issue", "ids", "check", str(source)]) == 0
+    captured = capsys.readouterr()
+    assert captured.out.splitlines() == [
+        f"UUID v4 {issue_id}: issue",
+        f"UUID v7 {decision_id}: decision",
+        f"Alias old-decision: decision ({decision_id})",
+        f"Alias old-issue: issue ({issue_id})",
+    ]
+    assert captured.err == ""
+    assert source.read_bytes() == original
+
+
+def test_ids_check_reports_collisions_and_unresolved_aliases(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    shared_id = "12345678-1234-4234-8234-123456789abc"
+    missing_id = "12345678-1234-7234-8234-123456789abc"
+    unsupported_id = "12345678-1234-1234-8234-123456789abc"
+    source = tmp_path / "inventory.json"
+    inventory = {
+        "entries": [
+            {"name": "memory", "id": shared_id},
+            {"name": "issue", "id": shared_id, "aliases": ["memory"]},
+            {"name": "decision", "aliases": ["old-decision"]},
+            {"name": "blank", "id": "  "},
+            {"name": "unsupported", "id": unsupported_id},
+            {"name": "malformed", "id": "bad-id"},
+        ],
+        "id_map": {"issue": missing_id, "old-issue": "bad-id"},
+    }
+    source.write_text(json.dumps(inventory), encoding="utf-8")
+
+    assert cli.main(["issue", "ids", "check", str(source)]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == f"UUID v4 {shared_id}: issue, memory\n"
+    assert captured.err.splitlines() == [
+        "Blank ID: decision",
+        "Blank ID: blank",
+        f"Invalid ID {unsupported_id}: unsupported",
+        "Invalid ID bad-id: malformed",
+        f"Duplicate ID {shared_id}: issue, memory",
+        f"Unresolved alias issue: {missing_id}, issue",
+        "Ambiguous alias memory: issue, memory",
+        "Unresolved alias old-decision: decision",
+        "Unresolved alias old-issue: bad-id",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("contents", "expected"),
+    [
+        (None, "No such file or directory"),
+        ("{", "Expecting property name"),
+        ("[]", "inventory must be a JSON object"),
+        ('{"entries": {}}', "entries must be a JSON array"),
+        ('{"entries": [null]}', "entry must be a JSON object"),
+        ('{"entries": [{}]}', "record name must be a string"),
+    ],
+)
+def test_ids_check_rejects_unreadable_inventory(
+    contents: str | None,
+    expected: str,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    source = tmp_path / "inventory.json"
+    if contents is not None:
+        source.write_text(contents, encoding="utf-8")
+
+    assert cli.main(["issue", "ids", "check", str(source)]) == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "cannot read ID inventory:" in captured.err
+    assert expected in captured.err
+
+
 @pytest.mark.parametrize(
     ("source", "expected"),
     [
