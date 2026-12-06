@@ -9,12 +9,7 @@ from tbhbdev.content import issue_journal, issues
 from tbhbdev.content.issue_client import Client, IssueRef
 from tbhbdev.content.issue_client import audit as _audit
 from tbhbdev.content.issue_client import visibility as _visibility
-from tbhbdev.content_model import (
-    Json,
-    Refused,
-    render_issue_body,
-    split_issue_record,
-)
+from tbhbdev.content_model import Json, Refused, render_issue_body, split_issue_record
 from tbhbdev.content_vet import WORK_VARIANTS, format_refusal, lint
 
 if TYPE_CHECKING:
@@ -38,9 +33,8 @@ def _item_names(items: object, key: str) -> list[str]:
 
 
 def _patch_sections(prose: str, sections: Mapping[str, str]) -> str:
-    spans: list[tuple[str, int, int]] = []
-    lines, fence, name, start = prose.splitlines(), ("", 0), None, 0
-    for idx, line in enumerate([*prose.splitlines(), "## \x00"]):
+    spans, lines, fence, name, start = [], prose.splitlines(), ("", 0), None, 0
+    for idx, line in enumerate([*lines, "## \x00"]):
         if idx < len(lines) and (m := _FENCE.match(line)):
             mk = m.group(1)
             fence = (
@@ -57,8 +51,11 @@ def _patch_sections(prose: str, sections: Mapping[str, str]) -> str:
     for sec, s, e in reversed(spans):
         if (key := sec.casefold()) in by_key:
             matched.add(key)
-            tail = [""] if e < len(lines) else []
-            lines[s:e] = ["", by_key[key][1].strip("\r\n"), *tail]
+            lines[s:e] = [
+                "",
+                by_key[key][1].strip("\r\n"),
+                *([""] if e < len(lines) else []),
+            ]
     out = "\n".join(lines).rstrip("\r\n")
     for key, (sec_name, text) in by_key.items():
         if key not in matched:
@@ -76,10 +73,7 @@ def _validate_type_change(
     api: Client, current: Mapping[str, object], new_type: str, title: str, body: str
 ) -> None:
     kind, refusal = new_type.casefold(), ""
-    parent_url, req = (
-        current.get("parent_issue_url"),
-        _REQUIRED_PARENT.get(kind),
-    )
+    parent_url, req = current.get("parent_issue_url"), _REQUIRED_PARENT.get(kind)
     if kind not in WORK_VARIANTS:
         refusal = f"unknown issue type: {new_type!r}"
     elif req and (not isinstance(parent_url, str) or not parent_url):
@@ -129,7 +123,7 @@ def _build_edit_payload(current: Json, patch: IssueEdit) -> tuple[Json, str, str
     cur_title = current.get("title") or ""
     lbls = list(patch.labels) if patch.labels is not None else None
     asgn = list(patch.assignees) if patch.assignees is not None else None
-    candidates: tuple[tuple[str, object, object], ...] = (
+    candidates = (
         ("title", patch.title, cur_title),
         ("body", new_body if new_body != raw_body else None, raw_body),
         ("type", patch.issue_type, _issue_type(current)),
@@ -149,8 +143,10 @@ def edit_issue(
     dry_run: bool = False,
 ) -> Json:
     """Patch selected fields and sections of a GitHub issue with revision checks."""
-    repo = f"{ref.owner}/{ref.repo}"
-    api = issues.resolve_client(client, repo)
+    repo, api = (
+        f"{ref.owner}/{ref.repo}",
+        issues.resolve_client(client, f"{ref.owner}/{ref.repo}"),
+    )
     current = api.rest("GET", ref.path)
     raw_ver = current.get("version")
     cur_ver = raw_ver if type(raw_ver) is int else 0

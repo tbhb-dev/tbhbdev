@@ -49,8 +49,8 @@ def add_parser(
         edit.add_argument(flag, action="append", type=non_blank)
     for flag in ("--field", "--section"):
         edit.add_argument(flag, action="append", type=_key_value)
-    edit.add_argument("--clear-labels", action="store_true")
-    edit.add_argument("--clear-assignees", action="store_true")
+    for flag in ("--clear-labels", "--clear-assignees"):
+        edit.add_argument(flag, action="store_true")
     add_write_flags(edit)
 
 
@@ -59,22 +59,21 @@ def run(args: argparse.Namespace, prog: str) -> int:
     if (args.label and args.clear_labels) or (args.assignee and args.clear_assignees):
         print(f"{prog}: cannot combine value and --clear-* flags", file=sys.stderr)
         return 64
+    journal = issue_journal.IssueJournal()
     scope = (
-        issue_journal.IssueJournal().request(
-            args.request_id, expected_revision=args.if_version
-        )
+        journal.request(args.request_id, expected_revision=args.if_version)
         if args.request_id is not None and not args.dry_run
         else nullcontext()
     )
     patch = content_edit.IssueEdit(
-        title=args.title,
-        issue_type=args.issue_type,
-        labels=[] if args.clear_labels else args.label,
-        assignees=[] if args.clear_assignees else args.assignee,
-        sections=dict(args.section) if args.section else None,
-        fields=dict(args.field) if args.field else None,
-        clear_fields=tuple(args.clear_field or ()),
-        expected_version=args.if_version,
+        args.title,
+        args.issue_type,
+        [] if args.clear_labels else args.label,
+        [] if args.clear_assignees else args.assignee,
+        dict(args.section) if args.section else None,
+        dict(args.field) if args.field else None,
+        tuple(args.clear_field or ()),
+        args.if_version,
     )
     try:
         with scope:
