@@ -42,8 +42,8 @@ from tbhbdev.identity.commit import grammar as identity_commit_grammar
 from tbhbdev.pull_request import attribution as pr_attribution
 from tbhbdev.pull_request import description as pr_description
 from tbhbdev.pull_request import github as pr_github
-from tbhbdev.pull_request import issue_write, opened
 from tbhbdev.pull_request import metadata as pr_metadata
+from tbhbdev.pull_request import opened
 from tbhbdev.pull_request import repository as pr_repository
 from tbhbdev.pull_request import tools as pr_tools
 
@@ -336,8 +336,6 @@ def write_issue(args: argparse.Namespace) -> int:
             repo, number = args.parent
             owner, name = (repo or args.repo).split("/")
             task_parent.check_task_parent(content.IssueRef(owner, name, number))
-        if issue_write.is_checked(args):
-            return issue_write.write_checked_issue(args, body, caller)
         result = content.create_issue(
             args.repo,
             args.title,
@@ -378,7 +376,6 @@ def add_creation_arguments(creating: argparse.ArgumentParser) -> None:
     creating.add_argument("--parent", type=parent_reference, metavar="N|OWNER/REPO#N")
     creating.add_argument("--reason", type=non_blank)
     creating.add_argument("--dry-run", action="store_true")
-    issue_write.add_checked_args(creating, non_blank)
 
 
 def link_spelling(args: argparse.Namespace) -> None:

@@ -431,7 +431,6 @@ cli_py_library(
         ":attribution",
         ":description",
         ":github",
-        ":issue_write",
         ":metadata",
         ":opened",
         ":repository",
@@ -471,12 +470,4 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent:runfiles",
         "//factory/cli/src/tbhbdev/repo:location",
     ],
-)
-
-cli_py_library(
-    name = "issue_write",
-    srcs = ["issue_write.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = ["//factory/cli/src/tbhbdev/content:issues"],
 )
