@@ -38,6 +38,7 @@ __all__ = [
     "link_sub_issue",
     "unlink_dependency",
     "unlink_sub_issue",
+    "update_comment",
 ]
 
 ADD_ITEM = issue_journal.ADD_ITEM
@@ -176,6 +177,46 @@ def add_comment(
 ) -> Json | None:
     api = _client(client, f"{ref.owner}/{ref.repo}")
     return _write_text(ref, (api, caller), text, None, dry_run=dry_run)
+
+
+def update_comment(  # noqa: PLR0913 -- Public plugin interface.
+    ref: IssueRef,
+    comment_id: int,
+    text: str,
+    *,
+    client: Client | None = None,
+    caller: str = "tbhbdev",
+    dry_run: bool = False,
+) -> Json | None:
+    """Edit an existing issue comment after running the outgoing-text guard."""
+    api = _client(client, f"{ref.owner}/{ref.repo}")
+    body = _outgoing_body(text)
+    payload: Json = {"body": body}
+    path = f"/repos/{ref.owner}/{ref.repo}/issues/comments/{comment_id}"
+
+    def validate(pending: Sequence[str]) -> None:
+        if "update_comment" in pending:
+            repo = f"{ref.owner}/{ref.repo}"
+            _check_text(api, body, "issue comment", _visibility(api, repo), repo=repo)
+
+    if dry_run:
+        validate(("update_comment",))
+        return payload
+    with issue_journal.write_request(
+        (ref,),
+        "update_comment",
+        {"comment_id": comment_id, **payload},
+        ("update_comment",),
+        validate,
+    ) as state:
+        journal, receipt = state or (None, None)
+        if receipt is not None and not receipt.pending_steps:
+            return None
+        api.rest("PATCH", path, payload)
+        _audit(ref, "update_comment", "pass", caller=caller)
+        if journal is not None and receipt is not None:
+            journal.advance(receipt, "update_comment", ref.issue_id)
+    return None
 
 
 def close_issue(  # noqa: PLR0913 -- Public plugin interface.
