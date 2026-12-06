@@ -24,6 +24,67 @@
         src: /etc/systemd/system/agent-capacity.service
       register: agent_capacity_unit_raw
 
+    - name: Stat the shared parents
+      ansible.builtin.stat:
+        path: "{{ item }}"
+      loop:
+        - /home/agent/.local
+        - /home/agent/.local/state
+      register: agent_capacity_parent_stats
+
+    - name: Read the shared parent ACLs
+      ansible.builtin.command:
+        argv: [getfacl, --omit-header, --, "{{ item }}"]
+      loop:
+        - /home/agent/.local
+        - /home/agent/.local/state
+      register: agent_capacity_parent_acls
+      changed_when: false
+
+    - name: Read the run log as Alloy
+      ansible.builtin.command:
+        argv:
+          - setpriv
+          - --reuid=alloy
+          - --regid=alloy
+          - --clear-groups
+          - cat
+          - --
+          - /home/agent/.local/state/tbhbdev/agent-runs/run.log
+      register: agent_capacity_alloy_read
+      changed_when: false
+
+    - name: List the spool directory as Alloy
+      ansible.builtin.command:
+        argv:
+          - setpriv
+          - --reuid=alloy
+          - --regid=alloy
+          - --clear-groups
+          - ls
+          - --
+          - /home/agent/.local/state/agent-capacity/spool
+      register: agent_capacity_alloy_spool
+      changed_when: false
+      failed_when: agent_capacity_alloy_spool.rc == 0
+
+    - name: Stat the collector state directory
+      ansible.builtin.stat:
+        path: /home/agent/.local/state/agent-capacity
+      register: agent_capacity_state_stat
+
+    - name: Check the shared parents and the run log access
+      ansible.builtin.assert:
+        that:
+          - agent_capacity_parent_stats.results | map(attribute='stat.mode') | unique | list == ['0750']
+          - agent_capacity_parent_stats.results | map(attribute='stat.pw_name') | unique | list == ['agent']
+          - >-
+            agent_capacity_parent_acls.results | selectattr('stdout_lines', 'contains', 'user:alloy:--x')
+            | list | length == 2
+          - agent_capacity_alloy_read.stdout == 'run log'
+          - agent_capacity_state_stat.stat.mode == '0700'
+        quiet: true
+
     - name: Check the binary, spool directory, and systemd unit
       vars:
         unit: "{{ agent_capacity_unit_raw.content | b64decode }}"

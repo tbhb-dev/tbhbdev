@@ -42,17 +42,38 @@
       else (agent_capacity_lookup.stdout | from_json).home ~ '/.local/state/agent-capacity/spool' }}
     agent_capacity_target: "{{ goos_map[ansible_facts.system] }}-{{ goarch_map[ansible_facts.architecture] }}"
 
-- name: Create the default state directories under the collector home
-  ansible.builtin.file:
+- name: Inspect the shared state parents under the collector home
+  ansible.builtin.stat:
     path: "{{ agent_capacity_identity.home }}/{{ item }}"
+  loop:
+    - .local
+    - .local/state
+  register: agent_capacity_shared_parents
+  when: agent_capacity_spool_dir | length == 0 or ansible_facts.system == 'Darwin'
+
+# Other roles grant ACLs on these directories, so an existing one keeps its
+# mode, owner, and ACLs.
+- name: Create missing shared state parents for the collector
+  ansible.builtin.file:
+    path: "{{ agent_capacity_identity.home }}/{{ item.item }}"
     state: directory
     owner: "{{ agent_capacity_user }}"
     group: "{{ agent_capacity_identity.gid }}"
     mode: "0700"
-  loop:
-    - .local
-    - .local/state
-    - .local/state/agent-capacity
+  loop: "{{ agent_capacity_shared_parents.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+  when:
+    - item.stat is defined
+    - not item.stat.exists
+
+- name: Create the collector state directory
+  ansible.builtin.file:
+    path: "{{ agent_capacity_identity.home }}/.local/state/agent-capacity"
+    state: directory
+    owner: "{{ agent_capacity_user }}"
+    group: "{{ agent_capacity_identity.gid }}"
+    mode: "0700"
   when: agent_capacity_spool_dir | length == 0 or ansible_facts.system == 'Darwin'
 
 - name: Create the collector spool directory
