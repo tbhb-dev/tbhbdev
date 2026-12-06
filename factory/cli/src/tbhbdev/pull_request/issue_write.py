@@ -17,7 +17,8 @@ def field_assignment(text: str) -> tuple[str, dict[str, object]]:
     """Parse a ``KEY=VALUE`` field assignment."""
     key, sep, raw = text.partition("=")
     if not sep or not key.strip():
-        raise argparse.ArgumentTypeError("expected KEY=VALUE")  # noqa: EM101, TRY003
+        message = "expected KEY=VALUE"
+        raise argparse.ArgumentTypeError(message)
     return key.strip(), {"text": raw}
 
 
