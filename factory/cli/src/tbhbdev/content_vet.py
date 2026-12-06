@@ -22,6 +22,7 @@ WORK_VARIANTS = {
     "epic",
     "feature",
     "imported",
+    "incident",
     "initiative",
     "research",
     "spike",
