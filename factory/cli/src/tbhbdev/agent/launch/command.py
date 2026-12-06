@@ -30,7 +30,7 @@ from tbhbdev.identity import worker_identity
 from tbhbdev.scan_config import source
 
 _OPTIONAL = ("--ref", "--start-ref", "--reason", "--claude-profile")
-_EXTRA = ("--unsandboxed", "--schema", "--variant", "--role")
+_EXTRA = ("--unsandboxed", "--schema", "--variant", "--role", "--job-kind")
 _REFUSED_EXITS = {SLOT_FULL: "slot-full", REVIEW_RESERVE: "reserve"}
 _REFUSALS = (userconfig.ConfigError, OSError, ValueError, pkg.PackageNotFoundError)
 

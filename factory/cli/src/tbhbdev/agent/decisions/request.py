@@ -59,6 +59,7 @@ _FIELDS = frozenset(
         "expect_commit",
         "no_commit",
         "attributes",
+        "job_kind",
     }
 )
 
@@ -68,6 +69,7 @@ _REQUIRED_FIELDS = _FIELDS - {
     "max_concurrent_runs",
     "no_commit",
     "attributes",
+    "job_kind",
 }
 
 
@@ -213,6 +215,7 @@ def validate(request: RunRequest) -> None:
     _matches("class", request.class_, NAME)
     _matches("variant", request.variant, NAME)
     _matches("role", request.role, NAME)
+    _matches("job_kind", request.job_kind, NAME)
     reason = request.reason
     if reason is not None and not (
         reason.strip() and len(reason) <= _REASON_LIMIT and reason.isprintable()
@@ -262,6 +265,8 @@ def to_dict(request: RunRequest) -> dict[str, object]:
         data["no_commit"] = True
     if request.attributes:
         data["attributes"] = dict(request.attributes)
+    if request.job_kind is not None:
+        data["job_kind"] = request.job_kind
     return data
 
 
@@ -379,6 +384,7 @@ def parse(data: dict[str, object]) -> RunRequest:
         expect_commit=_flag(data, "expect_commit"),
         no_commit=_flag(data, "no_commit"),
         attributes=_attributes(data.get("attributes")),
+        job_kind=_maybe_text(data, "job_kind"),
     )
     validate(request)
     return request

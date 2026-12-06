@@ -214,6 +214,7 @@ def launch_request(
         if expect_commit is None
         else expect_commit,
         no_commit=expect_commit is False,
+        job_kind=getattr(args, "job_kind", None),
     )
     request.check_start_ref(run)
     return run

@@ -241,6 +241,33 @@ def test_finish_opens_a_draft_for_the_rescue_result(
         open_draft.assert_called_once_with(run, workspace, 7, result)
 
 
+@pytest.mark.parametrize(
+    ("job_kind", "opens"),
+    [("mech-fix", False), ("build-issue", True)],
+)
+def test_finish_skips_draft_pr_only_for_mech_fix(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    job_kind: str,
+    opens: bool,
+) -> None:
+    run = make_run(tmp_path, job_kind=job_kind)
+    prepared = preparation(run)
+    workspace = Path(prepared.paths.worktree)
+    on_fault = Mock(return_value="published")
+    open_draft = Mock()
+    monkeypatch.setattr(rescue, "on_fault", on_fault)
+    monkeypatch.setattr(host_completion.draft_pr, "open_draft", open_draft)
+
+    assert host_completion.finish(run, prepared, None, 7) == 7
+
+    on_fault.assert_called_once_with(run, workspace, 7)
+    if opens:
+        open_draft.assert_called_once_with(run, workspace, 7, "published")
+    else:
+        open_draft.assert_not_called()
+
+
 def test_rescue_saves_with_the_subject_the_draft_looks_for() -> None:
     assert rescue.SAVE == host_completion.draft_pr.SAVE
 
