@@ -26,24 +26,40 @@ Load only the `defs.bzl` files. Everything under `private/` is internal and can 
 
 ## Use
 
-Projects in the monorepo use the existing repository labels directly. A
-standalone repository can pin the monorepo with the following module file.
-Check out the same commit in a sibling directory named `tbhbdev` to supply
-the shared rules' Python dependency.
+Projects in the monorepo use the existing repository labels directly.
+For a standalone repository, pin the shared rules to a `lib/rules/v*` tag
+in `MODULE.bazel`. The Python module is in the same archive, with its own
+`strip_prefix`. Each merge that changes the rules cuts an annotated patch tag.
 
 ```starlark
 bazel_dep(name = "tbhb_rules")
-git_override(
-    module_name = "tbhb_rules",
-    commit = "<commit>",
-    remote = "https://github.com/tbhb-dev/tbhbdev.git",
-    strip_prefix = "lib/rules",
-)
 
-local_path_override(
-    module_name = "tbhb_rules_python",
-    path = "../tbhbdev/lib/rules/python",
+rules_url = "https://github.com/tbhb-dev/tbhbdev/archive/refs/tags/lib/rules/v0.1.0.tar.gz"
+rules_prefix = "tbhbdev-lib-rules-v0.1.0/lib/rules"
+rules_integrity = "sha256-<base64-digest>"
+
+archive_override(
+    module_name = "tbhb_rules",
+    urls = [rules_url],
+    strip_prefix = rules_prefix,
+    integrity = rules_integrity,
 )
+archive_override(
+    module_name = "tbhb_rules_python",
+    urls = [rules_url],
+    strip_prefix = rules_prefix + "/python",
+    integrity = rules_integrity,
+)
+```
+
+Use the same version in the URL and `strip_prefix`. Compute the `integrity`
+value from the downloaded archive.
+
+```bash
+curl --fail --location \
+  https://github.com/tbhb-dev/tbhbdev/archive/refs/tags/lib/rules/v0.1.0.tar.gz \
+  --output rules.tar.gz
+printf 'sha256-%s\n' "$(openssl dgst -sha256 -binary rules.tar.gz | openssl base64 -A)"
 ```
 
 Run rules tests from the monorepo root with `bazel test --build_tests_only
