@@ -3,7 +3,6 @@
 
 import subprocess
 import sys
-from typing import cast
 lazy from collections.abc import Callable
 lazy from pathlib import Path
 
@@ -368,7 +367,7 @@ def run_queue(
     write(repo, path, "pass\n" * 403)
     head = commit(repo)
     gh_calls: list[list[str]] = []
-    git_run = cast("Callable[..., subprocess.CompletedProcess[str]]", subprocess.run)
+    git_run: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run
 
     # Git runs for real; `gh` calls are recorded and list the given issues.
     def fake_run(
