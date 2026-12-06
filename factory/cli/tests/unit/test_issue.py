@@ -952,7 +952,7 @@ def test_edit_refuses_invalid_type_race_and_usage(
         assert client.issues[path] == before
 
     before, path = _defect_fixture(), "/repos/example/demo/issues/7"
-    client = _setup_edit(monkeypatch, tmp_path, {path: json.loads(json.dumps(before))})
+    client = _setup_edit(monkeypatch, tmp_path, {path: copy.deepcopy(before)})
     assert _run_edit("--title X --if-version 99") == 1
     assert not any(m == "PATCH" for m, _, _ in client.calls)
     gets = 0
@@ -965,7 +965,7 @@ def test_edit_refuses_invalid_type_race_and_usage(
                 store[p]["title"], store[p]["version"] = "Second writer won", 2
 
     racing = _setup_edit(
-        monkeypatch, tmp_path, {path: json.loads(json.dumps(before))}, on_get=race
+        monkeypatch, tmp_path, {path: copy.deepcopy(before)}, on_get=race
     )
     assert _run_edit("--title First --if-version 1") == 1
     assert "stale revision" in capsys.readouterr().err

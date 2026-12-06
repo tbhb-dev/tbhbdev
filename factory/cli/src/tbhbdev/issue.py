@@ -277,8 +277,7 @@ def _run_edit(args: argparse.Namespace) -> str:
         raise _RefusalError(str(exc)) from exc
     except (
         OSError,
-        UnicodeError,
-        subprocess.CalledProcessError,
+        subprocess.SubprocessError,
         ValueError,
         RuntimeError,
         TypeError,
