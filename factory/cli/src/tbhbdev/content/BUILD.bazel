@@ -84,9 +84,9 @@ cli_py_library(
     name = "task_parent",
     srcs = ["task_parent.py"],
     imports = ["../.."],
+    pyi_deps = [":issue_client"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        ":issue_client",
         ":issue_relationships",
         ":issues",
         "//factory/cli/src/tbhbdev:content_model",
