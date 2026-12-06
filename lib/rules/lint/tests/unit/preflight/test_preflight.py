@@ -32,7 +32,7 @@ def test_checks_for_changed_paths() -> None:
         "actionlint agent-capacity-images "
         "agent-capacity-vulnerabilities design-report gazelle "
         "github-metrics-vulnerabilities gitleaks-history lint-baselines "
-        "module-tidy pr-size prose"
+        "module-tidy pr-size prose pyrefly-cli"
     )
     assert set(always) == set(expected.split())
     paths = ["factory/cli/src/tbhbdev/alpha/command.py", "README.md"]
@@ -40,6 +40,20 @@ def test_checks_for_changed_paths() -> None:
         "affected-tests",
         "cli-coverage",
         "gitleaks-text",
+        *always,
+    )
+
+
+def test_type_checks_follow_changed_packages() -> None:
+    always = preflight.checks_for([], has_draft=False)
+    assert "pyrefly-cli" in always
+    assert preflight.FIXED_COMMANDS["pyrefly-cli"][-1] == "//factory/cli:pyrefly_test"
+    paths = ["lib/telemetry/src/x.py", "lib/ansible/y.py", "lib/other/z.py"]
+    assert preflight.checks_for(paths, has_draft=False) == (
+        "affected-tests",
+        "cli-coverage",
+        "pyrefly-ansible",
+        "pyrefly-telemetry",
         *always,
     )
 

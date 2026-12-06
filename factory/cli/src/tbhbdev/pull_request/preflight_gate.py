@@ -12,7 +12,7 @@ from pathlib import Path
 from tbhbdev.agent import runfiles
 from tbhbdev.repo.location import git
 
-REFUSE = False
+REFUSE = True
 RUN_LOG_ENV = "TBHBDEV_RUN_LOG"
 PREFLIGHT = "lib/rules/lint/preflight/preflight.py"
 RERUN = "; CI is the full check"

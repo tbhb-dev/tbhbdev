@@ -46,6 +46,7 @@ FIXED_COMMANDS = {
         *BAZEL_TEST,
         "//factory/github-metrics:govulncheck_test",
     ),
+    "pyrefly-cli": (*BAZEL_TEST, "//factory/cli:pyrefly_test"),
     "agent-capacity-images": (
         *BAZEL_TEST,
         "-c",
@@ -53,6 +54,11 @@ FIXED_COMMANDS = {
         "//factory/agent-capacity/container:image_multiarch",
         "//factory/agent-capacity/container:image_config_test",
     ),
+}
+# Type checks of other packages run when a path under the package changes.
+TYPE_CHECKS = {
+    "pyrefly-ansible": ("lib/ansible/", "//lib/ansible:pyrefly_test"),
+    "pyrefly-telemetry": ("lib/telemetry/", "//lib/telemetry:pyrefly_test"),
 }
 # The draft changes and advisories appear between runs, so these always run.
 LIVE = frozenset({"gitleaks-text", "agent-capacity-vulnerabilities"})
@@ -70,7 +76,12 @@ ALWAYS = (
 def checks_for(paths: list[str], *, has_draft: bool) -> tuple[str, ...]:
     affected = ("affected-tests", "cli-coverage") if paths else ()
     text = ("gitleaks-text",) if has_draft else ()
-    return (*affected, *text, *ALWAYS)
+    types = tuple(
+        name
+        for name, (prefix, _) in TYPE_CHECKS.items()
+        if any(path.startswith(prefix) for path in paths)
+    )
+    return (*affected, *text, *types, *ALWAYS)
 
 
 # True: the stage passed. False: it failed. None: the selection proved it unaffected.
@@ -470,6 +481,9 @@ async def check(
     if name in FIXED_COMMANDS:
         await run(*FIXED_COMMANDS[name])
         return
+    if name in TYPE_CHECKS:
+        await run(*BAZEL_TEST, TYPE_CHECKS[name][1])
+        return
     match name:
         case "affected-tests":
             await affected_tests(
@@ -559,7 +573,10 @@ async def main() -> int:
         description="Run the CI checks at the current commit."
     )
     parser.add_argument("base", nargs="?", default=DEFAULT_BASE)
-    parser.add_argument("--check", choices=checks_for(["BUILD.bazel"], has_draft=True))
+    parser.add_argument(
+        "--check",
+        choices=(*checks_for(["BUILD.bazel"], has_draft=True), *TYPE_CHECKS),
+    )
     args = parser.parse_args()
     if os.environ.get(RUN_ENV) and not args.check:
         say(RUN_REFUSAL)
