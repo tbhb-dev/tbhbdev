@@ -170,7 +170,6 @@ cli_py_library(
     deps = [
         ":content_vet",
         ":issue_check",
-        ":issue_edit",
         ":issue_import",
         ":issue_status",
         "//factory/cli/src/tbhbdev/content:issue_client",
@@ -428,17 +427,4 @@ cli_py_library(
     srcs = ["issue_status.py"],
     imports = [".."],
     visibility = ["//factory/cli:__subpackages__"],
-)
-
-cli_py_library(
-    name = "issue_edit",
-    srcs = ["issue_edit.py"],
-    imports = [".."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        ":content_model",
-        "//factory/cli/src/tbhbdev/content:issue_client",
-        "//factory/cli/src/tbhbdev/content:issue_edit",
-        "//factory/cli/src/tbhbdev/content:issue_journal",
-    ],
 )

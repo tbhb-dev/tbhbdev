@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, NoReturn, cast, override
 from uuid import UUID
 
-from tbhbdev import content_vet, issue_check, issue_edit, issue_import, issue_status
+from tbhbdev import content_vet, issue_check, issue_import, issue_status
 from tbhbdev.content import issue_relations
 from tbhbdev.content.issue_client import GhClient
 from tbhbdev.content.issues import IssueRef
@@ -28,7 +28,7 @@ EXIT_UNAVAILABLE = 2
 EXIT_USAGE = 64
 
 READ_VERBS = frozenset({"list", "show"})
-WRITE_VERBS = frozenset({"update", "comment", "reopen", "edit"})
+WRITE_VERBS = frozenset({"update", "comment", "reopen"})
 NEW_VERBS = READ_VERBS | WRITE_VERBS
 
 
@@ -118,7 +118,6 @@ def _build_new_parser(prog: str) -> _Parser:
     reopen_parser = sub.add_parser("reopen", help="Reopen a closed issue.")
     reopen_parser.add_argument("id", type=_non_blank)
     _add_write_flags(reopen_parser)
-    issue_edit.add_parser(sub, _add_write_flags, _non_blank)
 
     return parser
 
@@ -213,8 +212,6 @@ def _run_write(args: argparse.Namespace, store_path: Path) -> str:
 def _run_new(argv: list[str], prog: str) -> int:
     try:
         args = _build_new_parser(prog).parse_args(argv)
-        if args.verb == "edit":
-            return issue_edit.run(args, prog)
         store_path = _store_path()
         if args.verb in READ_VERBS:
             output = _run_read(args, store_path)
