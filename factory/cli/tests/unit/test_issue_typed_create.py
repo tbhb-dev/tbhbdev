@@ -126,10 +126,12 @@ def test_typed_create(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
     c1 = _Client()
     _call(c1, request_id="rp2", project="PVT_1", **kw)
-    gql = [(p, v) for m, p, v in c1.calls if m == "GRAPHQL"]
-    assert any("addProjectV2ItemById" in q and v["project"] == "PVT_1" for q, v in gql)
+    gql = [(p, v) for m, p, v in c1.calls if m == "GRAPHQL" and isinstance(v, dict)]
     assert any(
-        "updateProjectV2ItemFieldValue" in q and v["field"] == "w" for q, v in gql
+        "addProjectV2ItemById" in q and v.get("project") == "PVT_1" for q, v in gql
+    )
+    assert any(
+        "updateProjectV2ItemFieldValue" in q and v.get("field") == "w" for q, v in gql
     )
 
     fc, fo = _Client(fail_get=True), {}
