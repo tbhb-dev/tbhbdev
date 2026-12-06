@@ -10,7 +10,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 type IssueMap = dict[str, dict[str, object]]
-type Fixture = tuple[str, str, str, IssueMap]
+type Fixture = tuple[str, str, str]
 
 
 def _run(
@@ -20,7 +20,7 @@ def _run(
     expected_code: int,
 ) -> dict[str, Any]:
     class Client:
-        def rest(self, method: str, path: str) -> dict[str, Any]:
+        def rest(self, method: str, path: str) -> dict[str, object]:
             assert method == "GET"
             if isinstance(responses, Exception):
                 raise responses
@@ -36,8 +36,7 @@ def _run(
     return json.loads(out)
 
 
-_EPIC: IssueMap = {"/repos/o/r/issues/10": {"type": {"name": "Initiative"}}}
-_FEAT: IssueMap = {"/repos/o/r/issues/10": {"type": {"name": "Epic"}}}
+_PARENTS = {"epic": "Initiative", "feature": "Epic"}
 
 _VALID_FIXTURES: list[Fixture] = [
     (
@@ -47,7 +46,6 @@ _VALID_FIXTURES: list[Fixture] = [
             "## Outcome\n\nThe unused helper is removed from the repo.\n\n"
             "## Verification\n\n- V1: Helper file is absent."
         ),
-        {},
     ),
     (
         "defect",
@@ -58,7 +56,6 @@ _VALID_FIXTURES: list[Fixture] = [
             "## Acceptance criteria\n\n- AC1: Preview responds.\n\n"
             "## Verification\n\n- V1: Regression test: Preview responds."
         ),
-        {},
     ),
     (
         "epic",
@@ -68,7 +65,6 @@ _VALID_FIXTURES: list[Fixture] = [
             "Teams need scheduled reports.\n\n## Acceptance criteria\n\n"
             "- AC1: Weekly reports arrive.\n\n## Verification\n\n- V1: Run succeeds."
         ),
-        _EPIC,
     ),
     (
         "feature",
@@ -79,9 +75,8 @@ _VALID_FIXTURES: list[Fixture] = [
             "- AC1: Preview responds.\n- AC2: Retry works.\n\n"
             "## Verification\n\n- V1: Preview responds."
         ),
-        _FEAT,
     ),
-    ("imported", "Original imported title", "## Context\n\nOriginal text.", {}),
+    ("imported", "Original imported title", "## Context\n\nOriginal text."),
     (
         "incident",
         "Reports vanished during export",
@@ -89,7 +84,6 @@ _VALID_FIXTURES: list[Fixture] = [
             "## Context\n\nExports stopped after deploy.\n\n"
             "## Next step\n\nRestore the export queue."
         ),
-        {},
     ),
     (
         "initiative",
@@ -99,7 +93,6 @@ _VALID_FIXTURES: list[Fixture] = [
             "Manual exports are slow.\n\n## Acceptance criteria\n\n"
             "- AC1: Teams receive reports.\n\n## Verification\n\n- V1: Log shows teams."
         ),
-        {},
     ),
     (
         "research",
@@ -110,7 +103,6 @@ _VALID_FIXTURES: list[Fixture] = [
             "reports/cache.md\n\n## Verification\n\n"
             "- V1: The report exists at the stated deliverable location"
         ),
-        {},
     ),
     (
         "spike",
@@ -120,7 +112,6 @@ _VALID_FIXTURES: list[Fixture] = [
             "## Acceptance criteria\n\n- AC1: Preview responds.\n\n"
             "## Verification\n\n- V1: Preview responds."
         ),
-        {},
     ),
     (
         "task",
@@ -129,21 +120,22 @@ _VALID_FIXTURES: list[Fixture] = [
             "## Description\n\nAdd a retry button so readers recover from errors.\n\n"
             "## Verification\n\n- V1: The preview loads when readers retry."
         ),
-        {},
     ),
 ]
 
 
-def _payload(kind: str, title: str, body: str, extra: IssueMap) -> IssueMap:
+def _payload(kind: str, title: str, body: str) -> IssueMap:
     issue: dict[str, object] = {
         "title": title,
         "body": body,
         "type": {"name": kind.capitalize()},
         "labels": [{"name": "area:factory"}],
     }
-    if extra:
+    responses: IssueMap = {"/repos/o/r/issues/1": issue}
+    if parent_type := _PARENTS.get(kind):
         issue["parent_issue_url"] = "https://api.github.com/repos/o/r/issues/10"
-    return {"/repos/o/r/issues/1": issue, **extra}
+        responses["/repos/o/r/issues/10"] = {"type": {"name": parent_type}}
+    return responses
 
 
 @pytest.mark.parametrize(
@@ -155,17 +147,14 @@ def test_check_issue_per_type(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    kind, title, body, extra = fixture
+    kind, title, body = fixture
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.chdir(tmp_path)
-    ok = _run(monkeypatch, capsys, _payload(kind, title, body, extra), 0)
+    ok = _run(monkeypatch, capsys, _payload(kind, title, body), 0)
     assert ok["schema_version"] == 1
     assert ok["outcome"] == "pass"
     assert [f for f in ok["findings"] if f["severity"] == "error"] == []
-
-    bad = _run(
-        monkeypatch, capsys, _payload(kind, title, "Missing sections.", extra), 1
-    )
+    bad = _run(monkeypatch, capsys, _payload(kind, title, "Missing sections."), 1)
     assert bad["schema_version"] == 1
     assert bad["outcome"] == "fail"
     assert any(f["rule"] == "cue" and f["severity"] == "error" for f in bad["findings"])
@@ -186,15 +175,9 @@ def test_check_requires_one_valid_area_label(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    _, title, body, _ = _VALID_FIXTURES[0]
-    responses: IssueMap = {
-        "/repos/o/r/issues/1": {
-            "title": title,
-            "body": body,
-            "type": {"name": "Chore"},
-            "labels": labels,
-        }
-    }
+    _, title, body = _VALID_FIXTURES[0]
+    responses = _payload("chore", title, body)
+    responses["/repos/o/r/issues/1"]["labels"] = labels
     result = _run(monkeypatch, capsys, responses, 1)
     assert result["outcome"] == "fail"
     assert any(
@@ -220,16 +203,9 @@ def test_check_requires_right_parent_type(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    _, title, body, _ = next(row for row in _VALID_FIXTURES if row[0] == kind)
-    responses: IssueMap = {
-        "/repos/o/r/issues/1": {
-            "title": title,
-            "body": body,
-            "type": {"name": kind.capitalize()},
-            "labels": [{"name": "area:factory"}],
-            "parent_issue_url": parent_url,
-        }
-    }
+    _, title, body = next(row for row in _VALID_FIXTURES if row[0] == kind)
+    responses = _payload(kind, title, body)
+    responses["/repos/o/r/issues/1"]["parent_issue_url"] = parent_url
     if parent_url and parent_type:
         responses["/repos/o/r/issues/10"] = {"type": {"name": parent_type}}
     result = _run(monkeypatch, capsys, responses, 1)
@@ -240,32 +216,22 @@ def test_check_requires_right_parent_type(
     )
 
 
+@pytest.mark.parametrize("parent_fail", [False, True], ids=["issue", "parent"])
 def test_check_api_failure_returns_error(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    parent_fail: bool,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
-    err = subprocess.CalledProcessError(1, ["gh", "api"])
-    result = _run(monkeypatch, capsys, err, 2)
-    assert result["schema_version"] == 1
-    assert result["outcome"] == "error"
-    assert any(
-        f["rule"] == "api-error" and f["section"] == "api" for f in result["findings"]
-    )
-
-
-def test_check_parent_api_failure_returns_error(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    _, title, body, _ = next(row for row in _VALID_FIXTURES if row[0] == "feature")
-    responses: IssueMap = {
-        "/repos/o/r/issues/1": {
-            "title": title,
-            "body": body,
-            "type": {"name": "Feature"},
-            "labels": [{"name": "area:factory"}],
-            "parent_issue_url": "https://api.github.com/repos/o/r/issues/99",
-        }
-    }
+    if parent_fail:
+        _, title, body = next(row for row in _VALID_FIXTURES if row[0] == "feature")
+        responses: IssueMap | Exception = _payload("feature", title, body)
+        responses["/repos/o/r/issues/1"]["parent_issue_url"] = (
+            "https://api.github.com/repos/o/r/issues/99"
+        )
+    else:
+        responses = subprocess.CalledProcessError(1, ["gh", "api"])
     result = _run(monkeypatch, capsys, responses, 2)
+    assert result["schema_version"] == 1
     assert result["outcome"] == "error"
     assert any(
         f["rule"] == "api-error" and f["section"] == "api" for f in result["findings"]

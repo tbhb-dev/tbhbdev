@@ -3,7 +3,7 @@
 import json
 import re
 import subprocess  # nosec B404
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from typing import TYPE_CHECKING, NoReturn, cast
 from urllib.parse import urlparse
 
@@ -44,24 +44,12 @@ def _emit(
     outcome: str, findings: list[CheckFinding], *, json_output: bool, schemas: Path
 ) -> int:
     if json_output:
-        items = [
-            {
-                "rule": f.rule,
-                "section": f.section,
-                "severity": f.severity,
-                "message": f.message,
-            }
-            for f in findings
-        ]
-        print(
-            json.dumps(
-                {
-                    "schema_version": content_vet.SCHEMA_VERSION,
-                    "outcome": outcome,
-                    "findings": items,
-                }
-            )
-        )
+        payload = {
+            "schema_version": content_vet.SCHEMA_VERSION,
+            "outcome": outcome,
+            "findings": [asdict(f) for f in findings],
+        }
+        print(json.dumps(payload))
     else:
         pinned = schemas == content_vet.SCHEMAS
         ver = f"version {content_vet.SCHEMA_VERSION}" if pinned else schemas
@@ -108,29 +96,19 @@ def _check_parent(
         return []
     parent_url = issue.get("parent_issue_url")
     if parent_url is None or parent_url == "":
-        return [
-            CheckFinding(
-                "parent-type", "parent", "error", f"Parent must be an {expected}."
-            )
-        ]
+        msg = f"Parent must be an {expected}."
+        return [CheckFinding("parent-type", "parent", "error", msg)]
     if not isinstance(parent_url, str):
-        msg = "Invalid parent_issue_url from API."
-        raise TypeError(msg)
+        _fail("api-error", "api", "Invalid parent_issue_url from API.")
     parent_path = urlparse(parent_url).path
     if not parent_path.startswith("/repos/"):
-        msg = f"Invalid parent_issue_url path: {parent_path}"
-        raise ValueError(msg)
+        _fail("api-error", "api", f"Invalid parent_issue_url path: {parent_path}")
     parent_issue = client.rest("GET", parent_path)
     if not isinstance(parent_issue, dict):
-        msg = "Invalid parent issue payload from API."
-        raise TypeError(msg)
-    parent_type = _issue_type_name(parent_issue)
-    if (parent_type or "").casefold() != expected.casefold():
-        return [
-            CheckFinding(
-                "parent-type", "parent", "error", f"Parent must be an {expected}."
-            )
-        ]
+        _fail("api-error", "api", "Invalid parent issue payload from API.")
+    if (_issue_type_name(parent_issue) or "").casefold() != expected.casefold():
+        msg = f"Parent must be an {expected}."
+        return [CheckFinding("parent-type", "parent", "error", msg)]
     return []
 
 
