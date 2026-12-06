@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -49,6 +50,7 @@ type Runner struct {
 }
 
 type running struct {
+	logger         *slog.Logger
 	started        time.Time
 	nextStatus     time.Time
 	snapshotAt     time.Time
@@ -68,50 +70,46 @@ type running struct {
 	signedOutCount int
 }
 
-// Run returns zero only for durable stay-down reasons, and one for other ends.
+// Run returns zero only for durable stay-down reasons, and one for other ends. It logs the start and the end through
+// the logger the context carries.
 func (r Runner) Run(ctx context.Context) int {
 	options := r.Options
+	state := r.begin(ctx)
+
 	if !options.validRun() {
-		return 1
+		return state.setupFailed()
 	}
 
 	root, err := spool.SessionRoot(options.SpoolDir)
 	if err != nil {
-		return 1
+		return state.setupFailed()
 	}
 	defer root.Close()
 
-	clock := r.Clock
-	if clock == nil {
-		clock = wallClock{}
-	}
-
-	state := new(running)
-	state.options, state.clock, state.root = options, clock, root
-	state.status.Alias, state.status.Vendor = options.Account, options.Vendor
+	state.root = root
 
 	alias, err := options.openAlias()
 	if err != nil {
-		return 1
+		return state.setupFailed()
 	}
 	defer alias.Close()
 
 	state.alias = alias
 
 	if checkDirectories(alias, options.Vendor) != nil {
-		return 1
+		return state.setupFailed()
 	}
 
 	lock, err := lockAlias(alias)
 	if err != nil {
-		return 1
+		return state.setupFailed()
 	}
 	defer lock.Close()
 
 	state.status.Phase, state.status.Reason = phaseChecking, reasonNone
 	if state.loadRestarts() != nil {
 		// Publishing would replace the unreadable history with an empty one and reset the restart budget.
-		return 1
+		return state.setupFailed()
 	}
 
 	if code, done := state.initialApproval(); done {
@@ -223,6 +221,8 @@ func (s *running) finish(code int, reason string) int {
 			code, reason = 0, "restart_limit"
 		}
 	}
+
+	s.logEnd(code, reason)
 
 	if s.publish(phaseStopped, reason) != nil {
 		return 1
