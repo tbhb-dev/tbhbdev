@@ -122,15 +122,16 @@ class _GitHubReader:
     def pages(self, query: str, variables: Json, root: str, context: str) -> list[Json]:
         nodes: list[Json] = []
         cursor: str | None = None
-        seen: set[str] = set()
+        seen = {""}
         while True:
             response = self.fetch(query, variables | {"cursor": cursor})
-            page = _at(response, "data", root, "page")
-            batch, info = _at(page, "nodes"), _at(page, "pageInfo")
-            if not isinstance(batch, list) or not isinstance(info, dict):
-                reason = "missing page" if cursor else "restricted or unavailable"
-                self.problems.append(f"{context}: {reason}")
-                return nodes
+            match _at(response, "data", root, "page"):
+                case {"nodes": list(batch), "pageInfo": dict(info)} as page:
+                    pass
+                case _:
+                    reason = "missing page" if cursor else "restricted or unavailable"
+                    self.problems.append(f"{context}: {reason}")
+                    return nodes
             visible = [
                 node for node in cast("list[object]", batch) if isinstance(node, dict)
             ]
@@ -140,9 +141,7 @@ class _GitHubReader:
             match info:
                 case {"hasNextPage": False}:
                     break
-                case {"hasNextPage": True, "endCursor": str(end)} if (
-                    end and end not in seen
-                ):
+                case {"hasNextPage": True, "endCursor": str(end)} if end not in seen:
                     seen.add(end)
                     cursor = end
                 case _:
