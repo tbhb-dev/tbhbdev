@@ -1,5 +1,6 @@
 import io
 import json
+import shlex
 import uuid
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
@@ -666,16 +667,7 @@ def _write_issue_store(path: Path, *, allow_offline: bool = True) -> dict[str, o
         (
             "update",
             "good",
-            [
-                "update",
-                "1",
-                "--title",
-                "Updated",
-                "--request-id",
-                "req-1",
-                "--if-version",
-                "1",
-            ],
+            shlex.split("update 1 --title Updated --request-id req-1 --if-version 1"),
             0,
         ),
         ("update", "good", ["update", "1", "--state", "closed"], 0),
@@ -691,16 +683,9 @@ def _write_issue_store(path: Path, *, allow_offline: bool = True) -> dict[str, o
         (
             "comment",
             "good",
-            [
-                "comment",
-                "1",
-                "--body",
-                "Looks good",
-                "--request-id",
-                "req-2",
-                "--if-version",
-                "1",
-            ],
+            shlex.split(
+                'comment 1 --body "Looks good" --request-id req-2 --if-version 1'
+            ),
             0,
         ),
         ("comment", "rejected", ["comment", "999", "--body", "Looks good"], 1),
@@ -743,31 +728,11 @@ def test_new_issue_verbs_exit_and_stream_contract(
 
 
 @pytest.mark.parametrize(
-    "argv",
+    ("argv", "version"),
     [
-        [
-            "update",
-            "1",
-            "--title",
-            "Dry",
-            "--dry-run",
-            "--request-id",
-            "d1",
-            "--if-version",
-            "1",
-        ],
-        [
-            "comment",
-            "1",
-            "--body",
-            "Dry comment",
-            "--dry-run",
-            "--request-id",
-            "d2",
-            "--if-version",
-            "1",
-        ],
-        ["reopen", "2", "--dry-run", "--request-id", "d3", "--if-version", "2"],
+        (["update", "1", "--title", "Dry"], "1"),
+        (["comment", "1", "--body", "Dry comment"], "1"),
+        (["reopen", "2"], "2"),
     ],
 )
 def test_write_dry_run_leaves_issue_untouched(
@@ -775,13 +740,16 @@ def test_write_dry_run_leaves_issue_untouched(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     argv: list[str],
+    version: str,
 ) -> None:
     store = tmp_path / "issues.json"
     _write_issue_store(store)
     before = store.read_text(encoding="utf-8")
     monkeypatch.setenv("TBHBDEV_ISSUE_STORE", str(store))
 
-    assert cli.main(["issue", *argv]) == 0
+    flags = ["--dry-run", "--request-id", "dry", "--if-version", version]
+    command = ["issue", *argv, *flags]
+    assert cli.main(command) == 0
     captured = capsys.readouterr()
     assert captured.out.strip() != ""
     assert captured.err == ""
