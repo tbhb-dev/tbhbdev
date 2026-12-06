@@ -53,22 +53,22 @@ def parse(id_: str, type_: str, fields: dict[str, list[str]]) -> LegacyNote | No
 def _map_status(note: LegacyNote) -> StatusMapping:
     match note.status:
         case "Open":
-            status, reason = "Draft", "open note has not been refined"
+            work_status, reason = "Draft", "open note has not been refined"
         case "Unverified" if note.type != "Defect":
-            status, reason = "Draft", "unverified note needs verification"
+            work_status, reason = "Draft", "unverified note needs verification"
         case "Verified" if note.ready:
-            status, reason = "Ready", "verified note passes the Ready gate"
+            work_status, reason = "Ready", "verified note passes the Ready gate"
         case "Verified":
-            status, reason = "Draft", "verified note does not pass the Ready gate"
+            work_status, reason = "Draft", "verified note does not pass the Ready gate"
         case "Proposed":
-            status, reason = "Draft", "proposal awaits a decision"
+            work_status, reason = "Draft", "proposal awaits a decision"
         case "Done" if note.merged_pr:
-            status, reason = "Merged", "done note has a merged pull request"
+            work_status, reason = "Merged", "done note has a merged pull request"
         case "Done":
-            status, reason = "Draft", "done note has no merged pull request"
+            work_status, reason = "Draft", "done note has no merged pull request"
         case _:
             raise UnmappedStatusError(note)
-    return StatusMapping(note.id, status, reason)
+    return StatusMapping(note.id, work_status, reason)
 
 
 def map_statuses(
