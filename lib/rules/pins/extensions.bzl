@@ -269,24 +269,24 @@ def _tools_impl(mctx):
         name = "tbhb_rules_shfmt_macos_arm64",
         downloaded_file_path = "shfmt",
         executable = True,
-        sha256 = "b7c872db63553ccffc7253aba3ed7d4885a27d83f1ba567b1138c6315a5847e5",
-        url = "https://github.com/mvdan/sh/releases/download/v3.14.1/shfmt_v3.14.1_darwin_arm64",
+        sha256 = "f47c095e05b61181986ae2043ff5025b6b7232ac194a75f519ab3f8e364653a9",
+        url = "https://github.com/mvdan/sh/releases/download/v3.15.0/shfmt_v3.15.0_darwin_arm64",
     )
 
     http_file(
         name = "tbhb_rules_shfmt_linux_x86_64",
         downloaded_file_path = "shfmt",
         executable = True,
-        sha256 = "76e77641faa025814b77f153b29796b8e6fa2fca03e0c76a691608b86c7ea7bf",
-        url = "https://github.com/mvdan/sh/releases/download/v3.14.1/shfmt_v3.14.1_linux_amd64",
+        sha256 = "f2492d84c0608cccadabf7b1f94f0b669352f17c5d19ecac5f1418b6835f5e41",
+        url = "https://github.com/mvdan/sh/releases/download/v3.15.0/shfmt_v3.15.0_linux_amd64",
     )
 
     http_file(
         name = "tbhb_rules_shfmt_linux_arm64",
         downloaded_file_path = "shfmt",
         executable = True,
-        sha256 = "5f2db09dae91fca848f7adbdd014632e921a383863a2ad7e0450ad3aba0c6489",
-        url = "https://github.com/mvdan/sh/releases/download/v3.14.1/shfmt_v3.14.1_linux_arm64",
+        sha256 = "80d76b688845a088c186a33842ab92678de473535e8c4a52a8777d0c69bd435a",
+        url = "https://github.com/mvdan/sh/releases/download/v3.15.0/shfmt_v3.15.0_linux_arm64",
     )
 
     http_archive(
@@ -473,8 +473,8 @@ def _tools_impl(mctx):
         name = "tbhb_rules_shfmt_windows_x86_64",
         downloaded_file_path = "shfmt.exe",
         executable = True,
-        sha256 = "13629ce28442ca80b6b5a819f7574ab39e1c28c6e26734ca816c9714e04851df",
-        url = "https://github.com/mvdan/sh/releases/download/v3.14.1/shfmt_v3.14.1_windows_amd64.exe",
+        sha256 = "78a8d36b2e43fb791f47e34a8185f0252da0111dba89f86bc66482d0815859a5",
+        url = "https://github.com/mvdan/sh/releases/download/v3.15.0/shfmt_v3.15.0_windows_amd64.exe",
     )
 
     http_archive(
