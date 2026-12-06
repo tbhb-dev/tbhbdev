@@ -8,6 +8,7 @@ from unittest.mock import ANY, Mock, call
 import pytest
 
 from tbhbdev import content_vet, issue, issue_check
+from tbhbdev.identity import trailers
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -372,6 +373,224 @@ def test_set_readiness_refuses_types_outside_the_issues_app(
     assert code == 2
     assert writes == []
     assert json.loads(capsys.readouterr().out)["findings"][0]["rule"] == "issue-type"
+
+
+def _comment_client(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    responses: IssueMap,
+    comments: list[dict[str, object]],
+) -> tuple[list[tuple[str, str, object]], list[str]]:
+    writes: list[tuple[str, str, object]] = []
+    configured: list[str] = []
+
+    class Client:
+        def configure(self, repository: str, *, projects: bool = False) -> None:
+            assert not projects
+            configured.append(repository)
+
+        def rest(self, method: str, path: str, payload: object = None) -> object:
+            if method == "GET":
+                if path == "/repos/o/r":
+                    return {"visibility": "public", "full_name": "o/r"}
+                if path == "/repos/o/r/issues/1/comments":
+                    return list(comments)
+                return responses[path]
+            writes.append((method, path, payload))
+            if method == "POST" and path == "/repos/o/r/issues/1/comments":
+                assert isinstance(payload, dict)
+                comments.append({"id": 900 + len(comments), "body": payload["body"]})
+                return comments[-1]
+            if method == "PATCH" and path.startswith("/repos/o/r/issues/comments/"):
+                cid = int(path.rsplit("/", maxsplit=1)[-1])
+                assert isinstance(payload, dict)
+                for item in comments:
+                    if item["id"] == cid:
+                        item["body"] = payload["body"]
+                        return item
+            msg = f"unexpected call: {method} {path}"
+            raise AssertionError(msg)
+
+    monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
+    monkeypatch.setattr("tbhbdev.issue_check.GhClient", Client)
+    monkeypatch.setattr("tbhbdev.content.issues.root", lambda: tmp_path)
+    monkeypatch.setattr("tbhbdev.content.issues.find_tool", lambda name, **_k: name)
+    monkeypatch.setattr(
+        "tbhbdev.content.issues.secret_scan.scan", lambda *_a, **_k: None
+    )
+    return writes, configured
+
+
+def test_comment_lifecycle_v1_and_v2(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+) -> None:
+    comments: list[dict[str, object]] = [{"id": 1, "body": "Unrelated human comment."}]
+    writes, configured = _comment_client(
+        monkeypatch, tmp_path, _payload("task"), comments
+    )
+
+    def run_with(lint_result: content_vet.CheckResult) -> int:
+        monkeypatch.setattr(
+            "tbhbdev.issue_check.content_vet.lint", lambda *_a, **_k: lint_result
+        )
+        code = issue.main(["check", "o/r#1", "--json", "--comment"], "tbhbdev")
+        capsys.readouterr()
+        return code
+
+    fail1 = content_vet.CheckResult(
+        refusals=(content_vet.Finding("cue", "blocks.outcome", "Missing outcome"),)
+    )
+    assert run_with(fail1) == 1
+    assert len(comments) == 2
+    assert len(writes) == 1
+    assert writes[0][0] == "POST"
+    assert configured == ["o/r"]
+    body1 = str(comments[1]["body"])
+    assert "cue" in body1
+    assert "outcome" in body1
+    assert trailers.has_generated_trailer(body1)
+
+    # V2: rerun with same fail result doesn't write.
+    assert run_with(fail1) == 1
+    assert len(comments) == 2
+    assert len(writes) == 1
+
+    # V1: fix -> edits existing comment to resolved, count stays 1 check comment.
+    passed = content_vet.CheckResult()
+    assert run_with(passed) == 0
+    assert len(comments) == 2
+    assert len(writes) == 2
+    assert writes[1][:2] == ("PATCH", "/repos/o/r/issues/comments/901")
+    body_resolved = str(comments[1]["body"])
+    assert "resolved" in body_resolved.casefold()
+    assert trailers.has_generated_trailer(body_resolved)
+
+    # V2: rerun with same pass result doesn't write.
+    assert run_with(passed) == 0
+    assert len(comments) == 2
+    assert len(writes) == 2
+
+    # V1: fail-again -> edits the same comment with new findings.
+    fail2 = content_vet.CheckResult(
+        refusals=(content_vet.Finding("shape", "blocks.ac", "Missing AC"),)
+    )
+    assert run_with(fail2) == 1
+    assert len(comments) == 2
+    assert len(writes) == 3
+    assert writes[2][:2] == ("PATCH", "/repos/o/r/issues/comments/901")
+    body2 = str(comments[1]["body"])
+    assert "shape" in body2
+    assert "ac" in body2
+    assert trailers.has_generated_trailer(body2)
+
+
+def test_comment_pass_without_existing_comment_posts_nothing(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+) -> None:
+    comments: list[dict[str, object]] = []
+    writes, _ = _comment_client(monkeypatch, tmp_path, _payload("task"), comments)
+    monkeypatch.setattr(
+        "tbhbdev.issue_check.content_vet.lint",
+        lambda *_a, **_k: content_vet.CheckResult(),
+    )
+    assert issue.main(["check", "o/r#1", "--json", "--comment"], "tbhbdev") == 0
+    capsys.readouterr()
+    assert comments == []
+    assert writes == []
+
+
+def test_comment_skips_closed_and_error_outcomes(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+) -> None:
+    comments: list[dict[str, object]] = []
+    closed_payload = _payload("task")
+    closed_payload["/repos/o/r/issues/1"]["state"] = "closed"
+    writes, _ = _comment_client(monkeypatch, tmp_path, closed_payload, comments)
+    monkeypatch.setattr(
+        "tbhbdev.issue_check.content_vet.lint",
+        lambda *_a, **_k: content_vet.CheckResult(
+            refusals=(content_vet.Finding("cue", "blocks.outcome", "Missing"),)
+        ),
+    )
+    assert issue.main(["check", "o/r#1", "--json", "--comment"], "tbhbdev") == 1
+    capsys.readouterr()
+    assert writes == []
+
+    err_payload = _payload("task")
+    err_payload["/repos/o/r/issues/1"]["title"] = None
+    writes_err, _ = _comment_client(monkeypatch, tmp_path, err_payload, comments)
+    assert issue.main(["check", "o/r#1", "--json", "--comment"], "tbhbdev") == 2
+    capsys.readouterr()
+    assert writes_err == []
+
+
+@pytest.mark.parametrize("kind", ["spike", "research", "incident"])
+def test_comment_refuses_types_outside_the_issues_app(
+    kind: str,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+) -> None:
+    comments: list[dict[str, object]] = []
+    writes, _ = _comment_client(monkeypatch, tmp_path, _payload(kind), comments)
+    assert issue.main(["check", "o/r#1", "--json", "--comment"], "tbhbdev") == 2
+    assert writes == []
+    assert json.loads(capsys.readouterr().out)["findings"][0]["rule"] == "issue-type"
+
+
+def test_comment_uses_outgoing_text_guard(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+) -> None:
+    comments: list[dict[str, object]] = []
+    writes, _ = _comment_client(monkeypatch, tmp_path, _payload("task"), comments)
+    monkeypatch.setattr(
+        "tbhbdev.issue_check.content_vet.lint",
+        lambda *_a, **_k: content_vet.CheckResult(
+            refusals=(
+                content_vet.Finding("cue", "blocks.outcome", "See Plans/secret.md"),
+            )
+        ),
+    )
+    assert issue.main(["check", "o/r#1", "--json", "--comment"], "tbhbdev") == 2
+    assert writes == []
+    assert json.loads(capsys.readouterr().out)["outcome"] == "error"
+
+
+def test_comment_posting_trailer_and_invalid_comments_payload(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+) -> None:
+    comments: list[dict[str, object]] = []
+    _comment_client(monkeypatch, tmp_path, _payload("task"), comments)
+    monkeypatch.setattr(
+        "tbhbdev.issue_check.pr_attribution.posting_value", lambda _env: "agent=codex"
+    )
+    monkeypatch.setattr(
+        "tbhbdev.issue_check.content_vet.lint",
+        lambda *_a, **_k: content_vet.CheckResult(
+            refusals=(content_vet.Finding("cue", "blocks.outcome", "Missing"),)
+        ),
+    )
+    assert issue.main(["check", "o/r#1", "--json", "--comment"], "tbhbdev") == 1
+    capsys.readouterr()
+    assert "Generated-by: agent=codex" in str(comments[0]["body"])
+
+    class BadCommentsClient:
+        def rest(self, _method: str, path: str, _body: object = None) -> object:
+            return {} if path.endswith("/comments") else _payload("task")[path]
+
+    monkeypatch.setattr("tbhbdev.issue_check.GhClient", BadCommentsClient)
+    assert issue.main(["check", "o/r#1", "--json", "--comment"], "tbhbdev") == 2
+    assert json.loads(capsys.readouterr().out)["findings"][0]["rule"] == "api-error"
 
 
 def test_work_notes_recover_a_lost_reply_and_keep_attribution(
