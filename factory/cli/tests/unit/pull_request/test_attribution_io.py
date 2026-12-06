@@ -17,11 +17,13 @@ from unit.pull_request.pr_draft_samples import (
     GEN,
     GEN_LINE,
     OTHER,
+    H,
 )
 from unit.pull_request.pr_test_support import (
     OPENER,
     POSTING,
     PR_COMMITS_CALL,
+    ROOT,
     TARGET,
     World,
     ledgers,
@@ -33,8 +35,14 @@ from unit.pull_request.pr_test_support import (
 )
 
 from tbhbdev.identity import attribution as identity_attribution
+from tbhbdev.identity import sessions
 from tbhbdev.identity.records import sha256_64
-from tbhbdev.identity.trailers import format_value, merge_pr_trailers
+from tbhbdev.identity.trailers import (
+    format_value,
+    identity_key,
+    merge_pr_trailers,
+    replace_trailer_fields,
+)
 from tbhbdev.pull_request import attribution as pr_attribution
 from tbhbdev.pull_request import draft as pr_draft
 from tbhbdev.pull_request import draft_io as pr_draft_io
@@ -48,6 +56,11 @@ if TYPE_CHECKING:
 agent = pr_test_support.agent
 host_names = pr_test_support.host_names
 world = pr_test_support.world
+
+
+def built(value: str) -> str:
+    """The value as the body shows it for a build session."""
+    return replace_trailer_fields(value, {"part": "build"})
 
 
 def test_posting_value(world: World, agent: dict[str, str]) -> None:
@@ -127,7 +140,9 @@ def test_description_appends_a_trailer_paragraph(
     got = pr_attribution.description(
         checked_for(), agent, pr_attribution.branch_trailers("main")
     )
-    assert got.endswith(f"\nv\n\nGenerated-by: {GEN}\nAssisted-by: {POSTING}\n")
+    assert got.endswith(
+        f"\nv\n\nGenerated-by: {built(GEN)}\nAssisted-by: {built(POSTING)}\n"
+    )
     parsed = subprocess.run(
         ["git", "interpret-trailers", "--parse"],
         input=got,
@@ -135,7 +150,7 @@ def test_description_appends_a_trailer_paragraph(
         text=True,
         check=True,
     ).stdout
-    assert parsed == f"Generated-by: {GEN}\nAssisted-by: {POSTING}\n"
+    assert parsed == f"Generated-by: {built(GEN)}\nAssisted-by: {built(POSTING)}\n"
     assert "Signed-off-by" not in got
     assert "raw-session" not in got
 
@@ -149,7 +164,7 @@ def test_human_posting_adds_only_branch_trailers(world: World) -> None:
     got = pr_attribution.description(
         checked_for(), {}, pr_attribution.branch_trailers("main")
     )
-    assert got.endswith(f"v\n\nAssisted-by: {GEN}\n")
+    assert got.endswith(f"v\n\nAssisted-by: {built(GEN)}\n")
     assert got.count("Assisted-by") == 1
 
 
@@ -161,7 +176,7 @@ def test_posting_agent_already_on_the_branch_is_not_repeated(
     got = pr_attribution.description(
         checked_for(), agent, pr_attribution.branch_trailers("main")
     )
-    assert got.endswith(f"v\n\nGenerated-by: {POSTING}\n")
+    assert got.endswith(f"v\n\nGenerated-by: {built(POSTING)}\n")
 
 
 def test_a_resolved_posting_value_is_one_line_with_its_commit_trailer(
@@ -176,7 +191,7 @@ def test_a_resolved_posting_value_is_one_line_with_its_commit_trailer(
     )
     session = f"session={sha256_64('raw-session')}"
     lines = [line for line in got.splitlines() if session in line]
-    assert lines == [f"Generated-by: {POSTING}"]
+    assert lines == [f"Generated-by: {built(POSTING)}"]
     assert "Assisted-by" not in got
     assert pr_attribution.posting_value(agent) == POSTING
 
@@ -202,7 +217,7 @@ def test_the_posting_session_dedupes_against_its_commit_trailer(
     _, call = world.calls("gh")
     session = f"session={sha256_64('raw-session')}"
     lines = [line for line in str(call["stdin"]).splitlines() if session in line]
-    assert lines == [OPENER, f"Generated-by: {trailer}"]
+    assert lines == [OPENER, f"Generated-by: {built(trailer)}"]
 
 
 @pytest.mark.parametrize("argv", [["create"], ["edit", str(DRAFT), "--pr", "7"]])
@@ -241,7 +256,7 @@ def test_description_uses_the_frontmatter_base(world: World) -> None:
     assert run_main("create") == 0
     _, call = world.calls("gh")
     got = str(call["stdin"])
-    assert got.endswith(f"v\n\nAssisted-by: {GEN}\n")
+    assert got.endswith(f"v\n\nAssisted-by: {built(GEN)}\n")
     assert OTHER not in got
 
 
@@ -308,8 +323,9 @@ def test_edit_pr_40_uses_github_commit_trailers(
     _, commits, edit = world.calls("gh")
     assert commits["argv"] == argv
     assert str(edit["stdin"]).split("\n\n")[-1] == (
-        f"Generated-by: LLM {attrs}\nGenerated-by: LLM {merged}\n"
-        f"Assisted-by: {POSTING}\n"
+        f"Generated-by: {built(f'LLM {attrs}')}\n"
+        f"Generated-by: {built(f'LLM {merged}')}\n"
+        f"Assisted-by: {built(POSTING)}\n"
     )
     (scan,) = world.calls("gitleaks")
     assert scan["stdin"] == f"fix: x\n\n{edit['stdin']}"
@@ -357,7 +373,7 @@ def test_posting_agent_is_added_to_an_empty_branch(
     got = pr_attribution.description(
         checked_for(), agent, pr_attribution.branch_trailers("main")
     )
-    assert got.endswith(f"v\n\nAssisted-by: {POSTING}\n")
+    assert got.endswith(f"v\n\nAssisted-by: {built(POSTING)}\n")
 
 
 def test_a_posting_value_without_a_model_is_rejected(
@@ -454,8 +470,27 @@ def test_description_for_one_identity_ends_in_one_generated_by(
     body = pr_attribution.description(
         checked, agent, pr_attribution.branch_trailers("main")
     )
-    assert body.endswith(f"\nGenerated-by: {posting}\n")
+    assert body.endswith(f"\nGenerated-by: {built(posting)}\n")
     assert "Assisted-by" not in body
+
+
+def test_a_session_with_a_record_is_a_run_and_one_without_is_not(
+    world: World, agent: dict[str, str]
+) -> None:
+    key = identity_key(POSTING)
+    assert pr_attribution.recorded_runs(["LLM bad"]) == {}
+    sessions.write_record(ROOT, {"part": "review-fix"}, world.root)
+    assert pr_attribution.recorded_runs([POSTING]) == {key: "review-fix"}
+    got = pr_attribution.description(checked_for(), agent, [])
+    assert got.endswith(
+        f"v\n\nAssisted-by: {replace_trailer_fields(POSTING, {'part': 'review-fix'})}\n"
+    )
+
+
+def test_a_session_with_no_record_is_not_a_run(world: World) -> None:
+    del world
+    value = f"LLM harness=codex;model=o:m;session={H}{'d' * 16}"
+    assert pr_attribution.recorded_runs([value]) == {}
 
 
 LIVE = "Opened-by: LLM harness=codex;session=sha-256-64:cccccccccccccccc"
@@ -491,7 +526,9 @@ def test_edit_copies_the_live_opened_by_line(
     assert view["argv"] == ["pr", "view", "7", "--json", "body,url"]
     assert cast("list[str]", edit["argv"])[:3] == ["pr", "edit", "7"]
     opened_by = f"{kept}\n" if kept else ""
-    assert str(edit["stdin"]).endswith(f"\nv\n\n{opened_by}Assisted-by: {POSTING}\n")
+    assert str(edit["stdin"]).endswith(
+        f"\nv\n\n{opened_by}Assisted-by: {built(POSTING)}\n"
+    )
     assert not ledgers(world).exists()
 
 
