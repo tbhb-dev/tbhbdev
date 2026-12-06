@@ -4,13 +4,12 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from tbhbdev import issue_check
+from tbhbdev import content_vet, issue_check
 
 if TYPE_CHECKING:
     from pathlib import Path
 
 type IssueMap = dict[str, dict[str, object]]
-type Fixture = tuple[str, str, str]
 
 
 def _run(
@@ -18,6 +17,8 @@ def _run(
     capsys: pytest.CaptureFixture[str],
     responses: IssueMap | Exception,
     expected_code: int,
+    *,
+    lint_result: content_vet.CheckResult | None = None,
 ) -> dict[str, Any]:
     class Client:
         def rest(self, method: str, path: str) -> dict[str, object]:
@@ -29,6 +30,10 @@ def _run(
             return responses[path]
 
     monkeypatch.setattr("tbhbdev.issue_check.GhClient", Client)
+    monkeypatch.setattr(
+        "tbhbdev.issue_check.content_vet.lint",
+        lambda *_a, **_kw: lint_result or content_vet.CheckResult(),
+    )
     assert issue_check.run("o/r#1", json_output=True) == expected_code
     out = capsys.readouterr().out
     if expected_code == 2:
@@ -36,147 +41,83 @@ def _run(
     return json.loads(out)
 
 
-_PARENTS = {"epic": "Initiative", "feature": "Epic"}
-
-_VALID_FIXTURES: list[Fixture] = [
-    (
-        "chore",
-        "Remove unused template helper",
-        (
-            "## Outcome\n\nThe unused helper is removed from the repo.\n\n"
-            "## Verification\n\n- V1: Helper file is absent."
-        ),
-    ),
-    (
-        "defect",
-        "Preview freezes when opened",
-        (
-            "## Outcome\n\nReaders can reopen previews.\n\n## Actual\n\n"
-            "The preview freezes.\n\n## Reproduction\n\n1. Open report.\n\n"
-            "## Acceptance criteria\n\n- AC1: Preview responds.\n\n"
-            "## Verification\n\n- V1: Regression test: Preview responds."
-        ),
-    ),
-    (
-        "epic",
-        "Weekly report delivery",
-        (
-            "## Outcome\n\nWeekly reports arrive on Monday.\n\n## Context\n\n"
-            "Teams need scheduled reports.\n\n## Acceptance criteria\n\n"
-            "- AC1: Weekly reports arrive.\n\n## Verification\n\n- V1: Run succeeds."
-        ),
-    ),
-    (
-        "feature",
-        "Readers can retry previews",
-        (
-            "## Outcome\n\nReaders can reopen previews.\n\n## Context\n\n"
-            "Readers need reliable previews.\n\n## Acceptance criteria\n\n"
-            "- AC1: Preview responds.\n- AC2: Retry works.\n\n"
-            "## Verification\n\n- V1: Preview responds."
-        ),
-    ),
-    ("imported", "Original imported title", "## Context\n\nOriginal text."),
-    (
-        "incident",
-        "Reports vanished during export",
-        (
-            "## Context\n\nExports stopped after deploy.\n\n"
-            "## Next step\n\nRestore the export queue."
-        ),
-    ),
-    (
-        "initiative",
-        "Reports reach every team",
-        (
-            "## Outcome\n\nEvery team receives weekly reports.\n\n## Context\n\n"
-            "Manual exports are slow.\n\n## Acceptance criteria\n\n"
-            "- AC1: Teams receive reports.\n\n## Verification\n\n- V1: Log shows teams."
-        ),
-    ),
-    (
-        "research",
-        "Which cache improves reports?",
-        (
-            "## Question\n\nWhich cache wins?\n\n## Decision\n\nPick a cache.\n\n"
-            "## Scope\n\nCompare cache results.\n\n## Deliverable location\n\n"
-            "reports/cache.md\n\n## Verification\n\n"
-            "- V1: The report exists at the stated deliverable location"
-        ),
-    ),
-    (
-        "spike",
-        "Which cache improves reports?",
-        (
-            "## Question\n\nWhich cache wins?\n\n## Decision\n\nPick a cache.\n\n"
-            "## Acceptance criteria\n\n- AC1: Preview responds.\n\n"
-            "## Verification\n\n- V1: Preview responds."
-        ),
-    ),
-    (
-        "task",
-        "Add a report preview retry button",
-        (
-            "## Description\n\nAdd a retry button so readers recover from errors.\n\n"
-            "## Verification\n\n- V1: The preview loads when readers retry."
-        ),
-    ),
-]
-
-
-def _payload(kind: str, title: str, body: str) -> IssueMap:
+def _payload(kind: str = "chore", parent_type: str | None = None) -> IssueMap:
     issue: dict[str, object] = {
-        "title": title,
-        "body": body,
+        "title": "Valid title",
+        "body": "## Outcome\n\nValid body.",
         "type": {"name": kind.capitalize()},
         "labels": [{"name": "area:factory"}],
     }
     responses: IssueMap = {"/repos/o/r/issues/1": issue}
-    if parent_type := _PARENTS.get(kind):
+    if parent_type:
         issue["parent_issue_url"] = "https://api.github.com/repos/o/r/issues/10"
         responses["/repos/o/r/issues/10"] = {"type": {"name": parent_type}}
     return responses
 
 
 @pytest.mark.parametrize(
-    "fixture", _VALID_FIXTURES, ids=[row[0] for row in _VALID_FIXTURES]
+    ("kind", "parent_type"),
+    [("chore", None), ("epic", "Initiative"), ("feature", "Epic")],
 )
-def test_check_issue_per_type(
-    fixture: Fixture,
-    tmp_path: Path,
+def test_check_issue_pass_and_lint_findings(
+    kind: str,
+    parent_type: str | None,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    kind, title, body = fixture
-    monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.chdir(tmp_path)
-    ok = _run(monkeypatch, capsys, _payload(kind, title, body), 0)
+    ok = _run(monkeypatch, capsys, _payload(kind, parent_type), 0)
     assert ok["schema_version"] == 1
     assert ok["outcome"] == "pass"
-    assert [f for f in ok["findings"] if f["severity"] == "error"] == []
-    bad = _run(monkeypatch, capsys, _payload(kind, title, "Missing sections."), 1)
-    assert bad["schema_version"] == 1
-    assert bad["outcome"] == "fail"
-    assert any(f["rule"] == "cue" and f["severity"] == "error" for f in bad["findings"])
+    assert ok["findings"] == []
+
+    warn_only = content_vet.CheckResult(
+        warnings=(content_vet.Finding("ci-restatement", "blocks.ac", "Warn"),)
+    )
+    warned = _run(
+        monkeypatch, capsys, _payload(kind, parent_type), 0, lint_result=warn_only
+    )
+    assert warned["outcome"] == "pass"
+    assert warned["findings"] == [
+        {
+            "rule": "ci-restatement",
+            "section": "ac",
+            "severity": "warning",
+            "message": "Warn",
+        }
+    ]
+
+    bad = content_vet.CheckResult(
+        refusals=(content_vet.Finding("cue", "blocks.outcome", "Missing"),)
+    )
+    failed = _run(monkeypatch, capsys, _payload(kind, parent_type), 1, lint_result=bad)
+    assert failed["outcome"] == "fail"
+    assert failed["findings"] == [
+        {
+            "rule": "cue",
+            "section": "outcome",
+            "severity": "error",
+            "message": "Missing",
+        }
+    ]
 
 
 @pytest.mark.parametrize(
     "labels",
     [
+        "not-a-list",
         [],
         [{"name": "role:builder"}],
         [{"name": "area:factory"}, {"name": "area:cli"}],
         [{"name": "area:Invalid"}],
     ],
-    ids=["missing", "no-area", "multiple", "invalid-format"],
+    ids=["invalid-payload", "missing", "no-area", "multiple", "invalid-format"],
 )
 def test_check_requires_one_valid_area_label(
-    labels: list[dict[str, str]],
+    labels: object,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    _, title, body = _VALID_FIXTURES[0]
-    responses = _payload("chore", title, body)
+    responses = _payload("chore")
     responses["/repos/o/r/issues/1"]["labels"] = labels
     result = _run(monkeypatch, capsys, responses, 1)
     assert result["outcome"] == "fail"
@@ -203,8 +144,7 @@ def test_check_requires_right_parent_type(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    _, title, body = next(row for row in _VALID_FIXTURES if row[0] == kind)
-    responses = _payload(kind, title, body)
+    responses = _payload(kind)
     responses["/repos/o/r/issues/1"]["parent_issue_url"] = parent_url
     if parent_url and parent_type:
         responses["/repos/o/r/issues/10"] = {"type": {"name": parent_type}}
@@ -216,23 +156,108 @@ def test_check_requires_right_parent_type(
     )
 
 
-@pytest.mark.parametrize("parent_fail", [False, True], ids=["issue", "parent"])
-def test_check_api_failure_returns_error(
-    parent_fail: bool,
+@pytest.mark.parametrize(
+    ("responses", "rule"),
+    [
+        ({"/repos/o/r/issues/1": []}, "api-error"),
+        ({"/repos/o/r/issues/1": {"title": 123}}, "api-error"),
+        ({"/repos/o/r/issues/1": {"title": "t", "body": 123}}, "api-error"),
+        (
+            {"/repos/o/r/issues/1": {"title": "t", "type": {"name": "Unknown"}}},
+            "issue-type",
+        ),
+        (
+            {
+                "/repos/o/r/issues/1": {
+                    "title": "t",
+                    "type": {"name": "Feature"},
+                    "labels": [{"name": "area:factory"}],
+                    "parent_issue_url": 123,
+                }
+            },
+            "api-error",
+        ),
+        (
+            {
+                "/repos/o/r/issues/1": {
+                    "title": "t",
+                    "type": {"name": "Feature"},
+                    "labels": [{"name": "area:factory"}],
+                    "parent_issue_url": "https://api.github.com/other/1",
+                }
+            },
+            "api-error",
+        ),
+        (
+            {
+                "/repos/o/r/issues/1": {
+                    "title": "t",
+                    "type": {"name": "Feature"},
+                    "labels": [{"name": "area:factory"}],
+                    "parent_issue_url": "https://api.github.com/repos/o/r/issues/10",
+                },
+                "/repos/o/r/issues/10": [],
+            },
+            "api-error",
+        ),
+    ],
+)
+def test_check_errors(
+    responses: dict[str, Any],
+    rule: str,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    if parent_fail:
-        _, title, body = next(row for row in _VALID_FIXTURES if row[0] == "feature")
-        responses: IssueMap | Exception = _payload("feature", title, body)
-        responses["/repos/o/r/issues/1"]["parent_issue_url"] = (
-            "https://api.github.com/repos/o/r/issues/99"
-        )
-    else:
-        responses = subprocess.CalledProcessError(1, ["gh", "api"])
     result = _run(monkeypatch, capsys, responses, 2)
-    assert result["schema_version"] == 1
+    assert result["outcome"] == "error"
+    assert any(f["rule"] == rule for f in result["findings"])
+
+
+def test_check_invalid_reference(capsys: pytest.CaptureFixture[str]) -> None:
+    assert issue_check.run("not-an-issue", json_output=True) == 2
+    result = json.loads(capsys.readouterr().out)
+    assert result["outcome"] == "error"
+    assert result["findings"][0]["rule"] == "reference"
+
+
+def test_check_api_exception_returns_error(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    result = _run(
+        monkeypatch,
+        capsys,
+        subprocess.CalledProcessError(1, ["gh", "api"]),
+        2,
+    )
     assert result["outcome"] == "error"
     assert any(
         f["rule"] == "api-error" and f["section"] == "api" for f in result["findings"]
     )
+
+
+def test_check_text_output(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+) -> None:
+    class Client:
+        def rest(self, method: str, path: str) -> dict[str, object]:
+            assert method == "GET"
+            return _payload("chore")[path]
+
+    monkeypatch.setattr("tbhbdev.issue_check.GhClient", Client)
+    monkeypatch.setattr(
+        "tbhbdev.issue_check.content_vet.lint",
+        lambda *_a, **_kw: content_vet.CheckResult(
+            warnings=(content_vet.Finding("ci-restatement", "blocks.ac", "Warn"),)
+        ),
+    )
+    assert issue_check.run("o/r#1", json_output=False) == 0
+    out = capsys.readouterr().out
+    assert f"schema: version {content_vet.SCHEMA_VERSION}" in out
+    assert "warning ci-restatement [ac] Warn" in out
+    assert "outcome: pass" in out
+
+    assert issue_check.run("o/r#1", json_output=False, schemas=tmp_path) == 0
+    assert f"schema: {tmp_path}" in capsys.readouterr().out
