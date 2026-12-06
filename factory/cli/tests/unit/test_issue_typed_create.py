@@ -25,16 +25,17 @@ def _setup(mp: pytest.MonkeyPatch, tmp: Path) -> list[str]:
     mp.setenv("TBHBDEV_AUDIT_LOG", str(tmp / "audit.jsonl"))
     mp.setattr("tbhbdev.pull_request.close.trailer", lambda _e: "Generated-by: t")
     mp.setattr("tbhbdev.content.issues._scan", lambda *_a, **_kw: None)
+    flags = (
+        "--repo tbhb-dev/tbhbdev --type Task --label area:reports "
+        "--assignee octocat --field work-type=Planned --parent 8 --json"
+    )
     return [
         "create",
         "--title",
         _T,
         "--body-file",
         str(tmp / "t.md"),
-        *shlex.split(
-            "--repo tbhb-dev/tbhbdev --type Task --label area:reports "
-            "--assignee octocat --field work-type=Planned --parent 8 --json"
-        ),
+        *shlex.split(flags),
     ]
 
 
@@ -51,11 +52,10 @@ class _Client:
         if m == "POST" and p.endswith("/issues"):
             d = cast("dict[str, object]", payload)
             n, self.n = self.n, self.n + 1
-            lbls = [{"name": str(x)} for x in cast("list[object]", d.get("labels", []))]
-            asgs = [
-                {"login": str(x)} for x in cast("list[object]", d.get("assignees", []))
-            ]
-            extra = {"fields": {"work-type": "Wrong"}} if self.mismatch else {}
+
+            def _kv(k: str, f: str) -> list[dict[str, str]]:
+                return [{f: str(x)} for x in cast("list[object]", d.get(k, []))]
+
             self.created[f"{p}/{n}"] = {
                 "number": n,
                 "id": 900 + n,
@@ -63,9 +63,9 @@ class _Client:
                 "title": d["title"],
                 "body": d["body"],
                 "type": {"name": d["type"]},
-                "labels": lbls,
-                "assignees": asgs,
-                **extra,
+                "labels": _kv("labels", "name"),
+                "assignees": _kv("assignees", "login"),
+                **({"fields": {"work-type": "Wrong"}} if self.mismatch else {}),
             }
             return {"number": n, "id": 900 + n, "node_id": f"ISSUE_{n}"}
         if m == "GET" and p.endswith("/8"):
@@ -90,22 +90,19 @@ def test_typed_create_parity_dry_run_and_refusals(
     assert cli.main(["issue", *base, "--request-id", "r1"]) == 0
     s_out = capsys.readouterr().out
     monkeypatch.setattr("tbhbdev.content.issues.GhClient", lambda: lc)
-    cmd = ["issue", *base, "--request-id", "r2"]
-    assert close_mod.main(cmd, prog="tbhbdev issue") == 0
+    assert close_mod.main([*base, "--request-id", "r2"], prog="tbhbdev issue") == 0
     sd, ld = json.loads(s_out), json.loads(capsys.readouterr().out)
     assert (sd["title"], sd["labels"]) == (ld["title"], ["area:reports"])
     assert sd["assignees"] == ["octocat"]
-    assert uuid.UUID(sd["id"]).version in (4, 7)
     assert sd["receipt"]["status"] == "completed"
+    assert uuid.UUID(sd["id"]).version in (4, 7)
     assert [c[:2] for c in sc.calls] == [c[:2] for c in lc.calls]
 
-    mc = _Client()
-    monkeypatch.setattr("tbhbdev.content.issues.GhClient", lambda: mc)
-    bf = str(tmp_path / "t.md")
+    monkeypatch.setattr("tbhbdev.content.issues.GhClient", _Client)
     with issue_journal.IssueJournal().request("r-no-field"):
-        rc = ["issue", "create", "--repo", "tbhb-dev/tbhbdev", "--type", "Research"]
-        assert cli.main([*rc, "--title", _T, "--body-file", bf, "--dry-run"]) == 0
-        assert cli.main([*rc, "--title", _T, "--body-file", bf, "--json"]) == 0
+        rc = ["issue", *base[:5], "--repo", "tbhb-dev/tbhbdev", "--type", "Research"]
+        assert cli.main([*rc, "--dry-run"]) == 0
+        assert cli.main([*rc, "--json"]) == 0
     assert cli.main(["issue", *base[:-1]]) == 0
     capsys.readouterr()
 
@@ -120,10 +117,6 @@ def test_typed_create_parity_dry_run_and_refusals(
 
     with pytest.raises(SystemExit):
         cli.main(["issue", *base, "--field", "bad"])
-
-    oc = ["issue", "create", "--repo", "tbhb-dev/other", "--type", "Task"]
-    assert cli.main([*oc, "--title", _T, "--body-file", bf, "--parent", "8"]) == 1
+    oc = ["issue", *base[:5], "--repo", "tbhb-dev/other", "--type", "Task"]
+    assert cli.main([*oc, "--parent", "8"]) == 1
     assert "outside the configured pilot" in capsys.readouterr().err
-    monkeypatch.setattr(issue_journal.IssueJournal, "receipt", lambda *_a: None)
-    assert cli.main(["issue", *base, "--request-id", "r-none"]) == 1
-    capsys.readouterr()

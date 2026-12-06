@@ -10,12 +10,8 @@ from typing import TYPE_CHECKING, cast
 from urllib.parse import unquote
 from uuid import uuid4
 
-from tbhbdev.content import issue_create, issue_journal, issue_relationships
-from tbhbdev.content.issue_checked_create import (
-    check_pilot,
-    checked_create,
-    is_pilot_repo,
-)
+from tbhbdev.content import issue_journal, issue_relationships
+from tbhbdev.content.issue_checked_create import check_pilot, is_pilot_repo, run_create
 from tbhbdev.content.issue_client import Client, GhClient, IssueRef
 from tbhbdev.content.issue_client import audit as _audit
 from tbhbdev.content.issue_client import visibility as _visibility
@@ -56,8 +52,6 @@ SET_FIELD = issue_journal.SET_FIELD
 WORK_NOTE_KINDS = ("update", "evidence", "handoff", "blocker", "decision", "answer")
 
 _WORK_NOTE = Path(__file__).resolve().parents[1] / "pm"
-
-_VAULT_ONLY_REPO = "tbhb-dev/tbhbdev"
 
 
 _PRIVATE_PATH = re.compile(
@@ -151,49 +145,14 @@ def create_issue(  # noqa: PLR0913 -- Public plugin interface.
 ) -> IssueRef | Json:
     check_pilot(repo)
     api = _client(client, repo, projects=project is not None)
-    visibility = _visibility(api, repo)
-    body = _outgoing_body(body)
-    labels = list(labels)
-    assignees = list(assignees)
-    for text, what in (
-        (title, "issue title"),
-        (body, "issue body"),
-        (issue_type, "issue type"),
-        *((label, "issue label") for label in labels),
-        *((login, "issue assignee") for login in assignees),
-    ):
-        _check_text(api, text, what, visibility, repo=repo)
-    if project is not None and fields:
-        _check_project_fields(api, project, fields)
-    elif fields:
-        for field in fields.values():
-            _check_text(
-                api,
-                str(field.get("text", "")),
-                "issue project field",
-                visibility,
-                repo=repo,
-            )
-    payload: Json = {"title": title, "body": body, "type": issue_type, "labels": labels}
-    if assignees:
-        payload["assignees"] = assignees
-    if verify or request_id is not None:
-        return checked_create(
-            (api, repo, payload, caller),
-            (fields, project, request_id),
-            dry_run=dry_run,
-            receipt_out=receipt_out,
-        )
-    if dry_run:
-        if project is not None:
-            return {
-                "issue": payload,
-                "project": issue_journal.project_preview(
-                    project, "<created-issue-node-id>", fields
-                ),
-            }
-        return payload
-    return issue_create.create_issue((api, repo, payload, caller), (project, fields))
+    return run_create(
+        (api, repo, _outgoing_body(body), caller),
+        (title, issue_type, list(labels), list(assignees)),
+        (fields, project, request_id),
+        checks=(_visibility, _check_text, _check_project_fields),
+        flags=(dry_run, verify),
+        receipt_out=receipt_out,
+    )
 
 
 @dataclass(frozen=True)

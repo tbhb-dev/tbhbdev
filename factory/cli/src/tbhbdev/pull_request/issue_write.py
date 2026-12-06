@@ -70,10 +70,8 @@ def write_checked_issue(args: argparse.Namespace, body: str, caller: str) -> int
             return 0
         if args.parent is not None:
             repo, number = args.parent
-            owner, name = (repo or args.repo).split("/")
-            content.link_sub_issue(
-                content.IssueRef(owner, name, number), res, caller=caller
-            )
+            ref = content.IssueRef(*(repo or args.repo).split("/"), number)
+            content.link_sub_issue(ref, res, caller=caller)
         if args.json:
             print(json.dumps(receipt_out.get("item", {"number": res.number})))
         else:
