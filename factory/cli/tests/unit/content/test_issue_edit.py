@@ -124,15 +124,18 @@ def test_edit_issue_sections_fields_and_journal(
         )
     )
     assert "Severity" not in str(after["body"])
-    req_id = str(uuid.uuid4())
+    req_id, pre_req = str(uuid.uuid4()), json.loads(json.dumps(after))
     patch = IssueEdit(
         title="New", labels=("bug",), assignees=(), fields={"Severity": "SEV1"}
     )
-    for _ in range(2):
-        with issue_journal.IssueJournal().request(req_id):
-            edit_issue(ref, patch, client=client)
+    with issue_journal.IssueJournal().request(req_id):
+        edit_issue(ref, patch, client=client)
     assert (after["title"], after["labels"], after["assignees"]) == ("New", ["bug"], [])
     assert '"Severity": "SEV1"' in str(after["body"])
+    replay_client = _FakeClient({path: pre_req})
+    with issue_journal.IssueJournal().request(req_id):
+        assert edit_issue(ref, patch, client=replay_client)["version"] == 3
+    assert not replay_client.patched
 
 
 def test_edit_issue_refusals_and_conflicts(
@@ -163,8 +166,18 @@ def test_edit_issue_refusals_and_conflicts(
         with pytest.raises(Refused):
             edit_issue(ref, IssueEdit(issue_type=itype), client=client)
         assert not client.patched
+    task_item = {
+        **before,
+        "body": "## Task\n\nDo it.\n",
+        "parent_issue_url": "https://api.github.com/repos/example/demo/issues/2",
+    }
     c_ok = _setup(
-        monkeypatch, tmp_path, {path: {**before, "body": "## Task\n\nDo it.\n"}}
+        monkeypatch,
+        tmp_path,
+        {
+            path: task_item,
+            "/repos/example/demo/issues/2": {"type": {"name": "Feature"}},
+        },
     )
     assert edit_issue(ref, IssueEdit(issue_type="Task"), client=c_ok, dry_run=True)[
         "changed_keys"
