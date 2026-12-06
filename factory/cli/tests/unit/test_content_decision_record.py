@@ -1,6 +1,16 @@
 import pytest
 
-from tbhbdev.content_decision_record import check_decision_record
+from tbhbdev.content_decision_record import (
+    REVERSIBILITY_FIELD,
+    DecisionDates,
+    DecisionLinks,
+    DecisionRecord,
+    Refused,
+    check_decision_record,
+    deserialize_records,
+    serialize_records,
+    write_decision_record,
+)
 
 RECORD = """\
 # Use a shared decision log
@@ -224,3 +234,123 @@ def test_decision_record_rejects_quoted_sentences(text: str) -> None:
     assert check_decision_record(
         RECORD.replace("Teams need a place to find decisions.", text)
     ) == ["Line 5: start the line without a quoted sentence"]
+
+
+def _make_record(
+    record_id: str,
+    *,
+    status: str = "decided",
+    reversible: bool = True,
+    basis: tuple[str, ...] = (
+        "pr:42",
+        "commit:0123456789abcdef0123456789abcdef01234567",
+    ),
+    links: DecisionLinks | None = None,
+) -> DecisionRecord:
+    return DecisionRecord(
+        id=record_id,
+        status=status,
+        reversible=reversible,
+        decider="tbhb",
+        decided_by="Tony Burns <tbhb@example.test>",
+        dates=DecisionDates(decided="2026-12-06", created="2026-12-05"),
+        basis=basis,
+        undo="Revert the pull request.",
+        links=DecisionLinks() if links is None else links,
+    )
+
+
+def test_decision_record_status_and_reversibility_field() -> None:
+    reversible_record = _make_record("decision:1", status="decided", reversible=True)
+    irreversible_record = _make_record(
+        "decision:2", status="superseded", reversible=False
+    )
+
+    assert reversible_record.type == "Decision"
+    assert reversible_record.status == "decided"
+    assert reversible_record.project_fields() == {REVERSIBILITY_FIELD: "reversible"}
+    assert irreversible_record.project_fields() == {REVERSIBILITY_FIELD: "irreversible"}
+
+    with pytest.raises(Refused):
+        _make_record("decision:3", status="Decided")
+    with pytest.raises(Refused):
+        _make_record("decision:4", status="unknown")
+
+
+def test_decision_record_private_receipt_keeps_decider_and_decided_by_raw() -> None:
+    record = DecisionRecord(
+        id="decision:1",
+        status="decided",
+        reversible=True,
+        decider="  Role: Operator  ",
+        decided_by="  @tbhb (raw-id: 123)  ",
+        dates=DecisionDates(decided="2026-12-06", created="2026-12-05"),
+        basis=("pr:42",),
+        undo="Revert the pull request.",
+    )
+    receipt = record.private_receipt()
+    assert receipt["decider"] == "  Role: Operator  "
+    assert receipt["decided_by"] == "  @tbhb (raw-id: 123)  "
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        "pr:42",
+        "commit:0123456789abcdef0123456789abcdef01234567",
+        "run:98765",
+        "issue:12",
+        "decision:0007",
+        "report:2026-12-06-audit",
+    ],
+)
+def test_decision_record_accepts_valid_evidence_prefixes(entry: str) -> None:
+    record = _make_record("decision:1", basis=(entry,))
+    assert record.basis == (entry,)
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        "url:https://example.test",
+        "pr:",
+        "commit:HEAD",
+        "commit:main",
+        "commit:xyz1234",
+        "issue",
+        "run:123 456",
+    ],
+)
+def test_decision_record_rejects_invalid_evidence(entry: str) -> None:
+    with pytest.raises(Refused):
+        _make_record("decision:1", basis=(entry,))
+
+
+def test_decision_record_links_round_trip_both_directions() -> None:
+    d1 = _make_record("decision:1", status="decided")
+    d2 = _make_record(
+        "decision:2",
+        status="amended",
+        links=DecisionLinks(amends=("decision:1",)),
+    )
+    d3 = _make_record(
+        "decision:3",
+        status="decided",
+        links=DecisionLinks(supersedes=("decision:1",), resolves=("issue:99",)),
+    )
+
+    store: dict[str, DecisionRecord] = {}
+    store = write_decision_record(store, d1)
+    store = write_decision_record(store, d2)
+    store = write_decision_record(store, d3)
+
+    round_tripped = deserialize_records(serialize_records(store))
+
+    assert round_tripped["decision:1"].links.amended_by == ("decision:2",)
+    assert round_tripped["decision:1"].links.superseded_by == ("decision:3",)
+    assert round_tripped["decision:2"].links.amends == ("decision:1",)
+    assert round_tripped["decision:3"].links.supersedes == ("decision:1",)
+    assert round_tripped["decision:3"].links.resolves == ("issue:99",)
+    assert round_tripped["decision:1"].private_receipt()["decided_by"] == (
+        "Tony Burns <tbhb@example.test>"
+    )
