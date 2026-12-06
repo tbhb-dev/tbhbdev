@@ -497,3 +497,228 @@ def test_lint_refuses_unreadable_frontmatter(
     assert cli.main(["issue", "lint", "-", "--type", "task"]) == 1
     assert calls == []
     assert f"error draft [draft] {message}" in capsys.readouterr().out
+
+
+def _write_issue_store(path: Path, *, allow_offline: bool = True) -> dict[str, object]:
+    payload: dict[str, object] = {
+        "allow_offline": allow_offline,
+        "issues": [
+            {
+                "id": "1",
+                "title": "Open issue",
+                "state": "open",
+                "version": 1,
+                "comments": [],
+            },
+            {
+                "id": "2",
+                "title": "Closed issue",
+                "state": "closed",
+                "version": 2,
+                "comments": [],
+            },
+        ],
+    }
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    return payload
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        (
+            "list",
+            "good",
+            ["list", "--json", "--offline", "--limit", "1", "--cursor", "0"],
+            0,
+        ),
+        ("list", "good", ["list"], 0),
+        ("list", "good", ["list", "--cursor", "2"], 0),
+        ("list", "rejected", ["list", "--offline"], 1),
+        ("list", "unavailable", ["list", "--snapshot"], 2),
+        ("list", "invalid store", ["list"], 2),
+        ("list", "malformed", ["list", "--limit", "0"], 64),
+        ("list", "malformed", ["list", "--cursor", "bad"], 64),
+        (
+            "show",
+            "good",
+            ["show", "1", "--json", "--snapshot", "--limit", "1", "--cursor", "0"],
+            0,
+        ),
+        ("show", "good", ["show", "1"], 0),
+        ("show", "rejected", ["show", "999", "--snapshot"], 1),
+        ("show", "unavailable", ["show", "1", "--fresh"], 2),
+        ("show", "malformed", ["show", "1", "--offline", "--fresh"], 64),
+        (
+            "update",
+            "good",
+            [
+                "update",
+                "1",
+                "--title",
+                "Updated",
+                "--request-id",
+                "req-1",
+                "--if-version",
+                "1",
+            ],
+            0,
+        ),
+        ("update", "good", ["update", "1", "--state", "closed"], 0),
+        (
+            "update",
+            "rejected",
+            ["update", "1", "--title", "Updated", "--if-version", "99"],
+            1,
+        ),
+        ("update", "unavailable", ["update", "1", "--title", "Updated"], 2),
+        ("update", "malformed", ["update", "1", "--if-version", "0"], 64),
+        (
+            "comment",
+            "good",
+            [
+                "comment",
+                "1",
+                "--body",
+                "Looks good",
+                "--request-id",
+                "req-2",
+                "--if-version",
+                "1",
+            ],
+            0,
+        ),
+        ("comment", "rejected", ["comment", "999", "--body", "Looks good"], 1),
+        ("comment", "unavailable", ["comment", "1", "--body", "Looks good"], 2),
+        ("comment", "malformed", ["comment", "1"], 64),
+        (
+            "reopen",
+            "good",
+            ["reopen", "2", "--request-id", "req-3", "--if-version", "2"],
+            0,
+        ),
+        ("reopen", "rejected", ["reopen", "1", "--if-version", "1"], 1),
+        ("reopen", "unavailable", ["reopen", "2"], 2),
+        ("reopen", "malformed", ["reopen", "2", "--request-id", ""], 64),
+    ],
+)
+def test_new_issue_verbs_exit_and_stream_contract(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    case: tuple[str, str, list[str], int],
+) -> None:
+    verb, kind, argv, expected_code = case
+    store = tmp_path / "issues.json"
+    monkeypatch.setenv("TBHBDEV_ISSUE_STORE", str(store))
+    if kind == "invalid store":
+        store.write_text("{}", encoding="utf-8")
+    elif kind != "unavailable" or verb == "show":
+        _write_issue_store(store, allow_offline=(kind != "rejected" or verb != "list"))
+
+    code = cli.main(["issue", *argv])
+    captured = capsys.readouterr()
+    assert code == expected_code
+    if expected_code == 0:
+        assert captured.out.strip() != ""
+        assert captured.err == ""
+    else:
+        assert captured.out == ""
+        assert captured.err.strip() != ""
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        [
+            "update",
+            "1",
+            "--title",
+            "Dry",
+            "--dry-run",
+            "--request-id",
+            "d1",
+            "--if-version",
+            "1",
+        ],
+        [
+            "comment",
+            "1",
+            "--body",
+            "Dry comment",
+            "--dry-run",
+            "--request-id",
+            "d2",
+            "--if-version",
+            "1",
+        ],
+        ["reopen", "2", "--dry-run", "--request-id", "d3", "--if-version", "2"],
+    ],
+)
+def test_write_dry_run_leaves_issue_untouched(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    argv: list[str],
+) -> None:
+    store = tmp_path / "issues.json"
+    _write_issue_store(store)
+    before = store.read_text(encoding="utf-8")
+    monkeypatch.setenv("TBHBDEV_ISSUE_STORE", str(store))
+
+    assert cli.main(["issue", *argv]) == 0
+    captured = capsys.readouterr()
+    assert captured.out.strip() != ""
+    assert captured.err == ""
+    assert store.read_text(encoding="utf-8") == before
+
+
+def test_read_pagination_and_json_output(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    store = tmp_path / "issues.json"
+    _write_issue_store(store)
+    monkeypatch.setenv("TBHBDEV_ISSUE_STORE", str(store))
+
+    assert (
+        cli.main(
+            ["issue", "list", "--json", "--snapshot", "--limit", "1", "--cursor", "1"]
+        )
+        == 0
+    )
+    captured = capsys.readouterr()
+    assert captured.err == ""
+    data = json.loads(captured.out)
+    assert [item["id"] for item in data["issues"]] == ["2"]
+
+
+def test_write_updates_version_and_persists(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    store = tmp_path / "issues.json"
+    _write_issue_store(store)
+    monkeypatch.setenv("TBHBDEV_ISSUE_STORE", str(store))
+
+    assert (
+        cli.main(["issue", "update", "1", "--title", "Renamed", "--if-version", "1"])
+        == 0
+    )
+    assert capsys.readouterr().err == ""
+    updated = json.loads(store.read_text(encoding="utf-8"))["issues"][0]
+    assert updated["title"] == "Renamed"
+    assert updated["version"] == 2
+
+
+@pytest.mark.parametrize("argv", [["issue", "import"], ["issue"]])
+def test_existing_issue_usage_keeps_prior_exit_code(
+    capsys: pytest.CaptureFixture[str],
+    argv: list[str],
+) -> None:
+    with pytest.raises(SystemExit) as exc:
+        cli.main(argv)
+    assert exc.value.code == 2
+    assert capsys.readouterr().out == ""
