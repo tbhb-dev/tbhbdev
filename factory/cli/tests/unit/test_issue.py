@@ -850,3 +850,139 @@ def test_local_comment_rejects_work_note_flags(
         cli.main(["issue", "comment", "7", "--body", "Note", "--kind", "update"]) == 64
     )
     assert "work notes require a live issue reference" in capsys.readouterr().err
+
+
+def test_record_audit_reports_missing_keys_and_clears_after_write(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    source = tmp_path / "snapshot.json"
+    issues_data: list[dict[str, object]] = [
+        {
+            "id": "issue-1",
+            "state": "open",
+            "imported": True,
+            "vault": {
+                "needs": ["spec"],
+                "origin": "vault-only-origin",
+                "destination": "tbhb-dev/tbhbdev",
+                "body": "vault-only-note-body",
+                "blocked_by_unlinked": ["other-1"],
+                "stack_reason": "base",
+                "stack_on": "issue-0",
+            },
+            "body": "## Outcome\n\nSome text.\n",
+        },
+        {
+            "id": "issue-2",
+            "state": "open",
+            "imported": True,
+            "vault": {
+                "destination": "tbhb-dev/tbhbdev",
+                "stack_on": "issue-1",
+            },
+            "body": (
+                "## Outcome\n\nSome text.\n\n"
+                "```json tbhbdev-record\n"
+                '{"version": 1, "values": {"destination": "tbhb-dev/tbhbdev"}}\n'
+                "```\n"
+            ),
+        },
+        {
+            "id": "issue-closed",
+            "state": "closed",
+            "imported": True,
+            "vault": {"destination": "tbhb-dev/tbhbdev"},
+            "body": "## Outcome\n\nClosed.\n",
+        },
+        {
+            "id": "issue-native",
+            "state": "open",
+            "imported": False,
+            "vault": {"destination": "tbhb-dev/tbhbdev"},
+            "body": "## Outcome\n\nNative.\n",
+        },
+        {
+            "id": "issue-vault-only",
+            "state": "open",
+            "imported": True,
+            "vault": {"origin": "secret", "body": "private note"},
+            "body": "## Outcome\n\nPublic.\n",
+        },
+    ]
+    source.write_text(json.dumps({"issues": issues_data}), encoding="utf-8")
+
+    assert cli.main(["issue", "record-audit", str(source)]) == 1
+    captured = capsys.readouterr()
+    assert captured.err == ""
+    assert captured.out.splitlines() == [
+        "issue-1: needs, destination, blocked_by_unlinked, stack_reason, stack_on",
+        "issue-2: stack_on",
+    ]
+    assert "origin" not in captured.out
+    assert "vault-only-note-body" not in captured.out
+
+    # Repair both open imported issues by writing their tbhbdev-record blocks.
+    issues_data[0]["body"] = (
+        "## Outcome\n\nSome text.\n\n"
+        "```json tbhbdev-record\n"
+        + json.dumps(
+            {
+                "version": 1,
+                "values": {
+                    "needs": ["spec"],
+                    "destination": "tbhb-dev/tbhbdev",
+                    "blocked_by_unlinked": ["other-1"],
+                    "stack_reason": "base",
+                    "stack_on": "issue-0",
+                },
+            }
+        )
+        + "\n```\n"
+    )
+    issues_data[1]["body"] = (
+        "## Outcome\n\nSome text.\n\n"
+        "```json tbhbdev-record\n"
+        + json.dumps(
+            {
+                "version": 1,
+                "values": {
+                    "destination": "tbhb-dev/tbhbdev",
+                    "stack_on": "issue-1",
+                },
+            }
+        )
+        + "\n```\n"
+    )
+    source.write_text(json.dumps({"issues": issues_data}), encoding="utf-8")
+
+    assert cli.main(["issue", "record-audit", str(source)]) == 0
+    assert capsys.readouterr() == ("", "")
+
+
+@pytest.mark.parametrize(
+    ("contents", "expected"),
+    [
+        (None, "No such file or directory"),
+        ("{", "Expecting property name"),
+        ("[]", "snapshot must be a JSON object"),
+        ('{"issues": {}}', "snapshot issues must be a list"),
+        ('{"issues": [null]}', "issue entry must be a JSON object"),
+        ('{"issues": [{}]}', "issue id must be a non-empty string"),
+    ],
+)
+def test_record_audit_rejects_unreadable_snapshot(
+    contents: str | None,
+    expected: str,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    source = tmp_path / "snapshot.json"
+    if contents is not None:
+        source.write_text(contents, encoding="utf-8")
+
+    assert cli.main(["issue", "record-audit", str(source)]) == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "cannot read issue records:" in captured.err
+    assert expected in captured.err

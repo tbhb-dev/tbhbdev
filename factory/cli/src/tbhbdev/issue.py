@@ -257,9 +257,18 @@ def _run_staged(argv: list[str], prog: str) -> int:
         "relations-audit", help="Audit issue relations on a snapshot."
     )
     relations.add_argument("file", type=Path)
+    record_audit = commands.add_parser(
+        "record-audit",
+        help="Compare open imported issues against their record blocks.",
+    )
+    record_audit.add_argument("file", type=Path)
     args = parser.parse_args(argv)
-    if args.command == "relations-audit":
-        return issue_relations.audit(args.file, prog)
+    auditors = {
+        "relations-audit": issue_relations.audit,
+        "record-audit": content.audit_record_blocks,
+    }
+    if auditor := auditors.get(args.command):
+        return auditor(args.file, prog)
     if args.command == "lint":
         return _lint(args, prog)
     if args.command == "check":
@@ -355,7 +364,14 @@ def _lint(args: argparse.Namespace, prog: str) -> int:
 def main(argv: list[str], prog: str) -> int:
     """Dispatch issue commands to their implementations."""
     verb = argv[:1]
-    if verb in (["import"], ["ids"], ["lint"], ["check"], ["relations-audit"]):
+    if verb in (
+        ["import"],
+        ["ids"],
+        ["lint"],
+        ["check"],
+        ["relations-audit"],
+        ["record-audit"],
+    ):
         return _run_staged(argv, prog)
     if verb and verb[0] in NEW_VERBS:
         return _run_new(argv, prog)
