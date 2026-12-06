@@ -1,4 +1,4 @@
-import json
+import copy
 import uuid
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
@@ -29,7 +29,7 @@ class _FakeClient:
                 return {"full_name": "example/demo", "visibility": "private"}
             if callable(self._on_get):
                 self._on_get(path, self.issues)
-            return json.loads(json.dumps(self.issues[path]))
+            return copy.deepcopy(self.issues[path])
         assert method == "PATCH"
         assert payload is not None
         self.patched, cur = True, self.issues[path]
@@ -37,7 +37,10 @@ class _FakeClient:
             cur[k] = {"name": v} if k == "type" and isinstance(v, str) else v
         if isinstance(ver := cur.get("version"), int):
             cur["version"] = ver + 1
-        return json.loads(json.dumps(cur))
+        return copy.deepcopy(cur)
+
+    def graphql(self, *_a: object, **_kw: object) -> dict[str, object]:
+        return {}
 
 
 def _setup(
@@ -49,18 +52,22 @@ def _setup(
     client = _FakeClient(issues, on_get)
     mp.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
     mp.setenv("TBHBDEV_JOURNAL_DIR", str(tmp_path / "journal"))
-    for target, val in (
-        ("tbhbdev.content.issues.root", lambda: tmp_path),
-        ("tbhbdev.content.issues.find_tool", lambda name, **_kw: name),
-        ("tbhbdev.content.issues.secret_scan.scan", lambda *_a, **_kw: None),
-        (
-            "tbhbdev.content.issue_edit.lint",
-            lambda _t, kind: SimpleNamespace(
-                refusals=(Finding("m", "b", "x"),) if kind == "initiative" else ()
-            ),
-        ),
-    ):
-        mp.setattr(target, val)
+
+    def _tool(name: str, **_kw: object) -> str:
+        return name
+
+    def _noop(*_a: object, **_kw: object) -> None:
+        return None
+
+    def _lint(_t: str, kind: str) -> object:
+        return SimpleNamespace(
+            refusals=(Finding("m", "b", "x"),) if kind == "initiative" else ()
+        )
+
+    mp.setattr("tbhbdev.content.issues.root", lambda: tmp_path)
+    mp.setattr("tbhbdev.content.issues.find_tool", _tool)
+    mp.setattr("tbhbdev.content.issues.secret_scan.scan", _noop)
+    mp.setattr("tbhbdev.content.issue_edit.lint", _lint)
     return client
 
 
@@ -84,16 +91,18 @@ def _defect() -> dict[str, object]:
 def test_edit_issue_sections_fields_and_journal(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    ref, path = IssueRef("example", "demo", 7), "/repos/example/demo/issues/7"
-    client = _setup(monkeypatch, tmp_path, {path: _defect()})
-    assert (
-        edit_issue(ref, IssueEdit(), client=client, dry_run=True)["changed_keys"] == []
+    ref, path, ed = (
+        IssueRef("example", "demo", 7),
+        "/repos/example/demo/issues/7",
+        edit_issue,
     )
-    assert edit_issue(ref, IssueEdit(), client=client)["changed_keys"] == []
-    assert edit_issue(ref, IssueEdit(title="Export"), client=client)[
-        "changed_keys"
-    ] == ["title"]
-    dry = edit_issue(
+    client = _setup(monkeypatch, tmp_path, {path: _defect()})
+    assert ed(ref, IssueEdit(), client=client, dry_run=True)["changed_keys"] == []
+    assert ed(ref, IssueEdit(), client=client)["changed_keys"] == []
+    assert ed(ref, IssueEdit(title="Export"), client=client)["changed_keys"] == [
+        "title"
+    ]
+    dry = ed(
         ref,
         IssueEdit(title="Dry", clear_fields=("Severity",)),
         client=client,
@@ -104,7 +113,7 @@ def test_edit_issue_sections_fields_and_journal(
         ["body", "title"],
         3,
     )
-    res = edit_issue(
+    res = ed(
         ref,
         IssueEdit(
             sections={"Outcome": "New.", "Notes": "Added."},
@@ -124,7 +133,7 @@ def test_edit_issue_sections_fields_and_journal(
         )
     )
     assert "Severity" not in str(after["body"])
-    req_id, pre_req = str(uuid.uuid4()), json.loads(json.dumps(after))
+    req_id, pre_req = str(uuid.uuid4()), copy.deepcopy(after)
     patch = IssueEdit(
         title="New", labels=("bug",), assignees=(), fields={"Severity": "SEV1"}
     )
@@ -153,7 +162,7 @@ def test_edit_issue_refusals_and_conflicts(
         ("Task", {"type": {"name": "Epic"}}),
         ("Initiative", None),
     ):
-        item = json.loads(json.dumps(before))
+        item = copy.deepcopy(before)
         if itype == "Feature" and parent is None:
             item.pop("labels")
         issues: dict[str, dict[str, object]] = {path: item}
@@ -182,7 +191,7 @@ def test_edit_issue_refusals_and_conflicts(
     assert edit_issue(ref, IssueEdit(issue_type="Task"), client=c_ok, dry_run=True)[
         "changed_keys"
     ] == ["type"]
-    c_ver = _setup(monkeypatch, tmp_path, {path: json.loads(json.dumps(before))})
+    c_ver = _setup(monkeypatch, tmp_path, {path: copy.deepcopy(before)})
     with pytest.raises(issue_journal.JournalConflict):
         edit_issue(ref, IssueEdit(title="X", expected_version=99), client=c_ver)
     gets = 0
@@ -192,9 +201,7 @@ def test_edit_issue_refusals_and_conflicts(
         if p == path and (gets := gets + 1) == 2:
             store[p]["title"], store[p]["version"] = "Second writer won", 2
 
-    racing = _setup(
-        monkeypatch, tmp_path, {path: json.loads(json.dumps(before))}, on_get=race
-    )
+    racing = _setup(monkeypatch, tmp_path, {path: copy.deepcopy(before)}, on_get=race)
     with pytest.raises(issue_journal.JournalConflict):
         edit_issue(ref, IssueEdit(title="First", expected_version=1), client=racing)
     assert not racing.patched

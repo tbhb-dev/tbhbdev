@@ -33,7 +33,8 @@ def _item_names(items: object, key: str) -> list[str]:
 
 
 def _patch_sections(prose: str, sections: Mapping[str, str]) -> str:
-    spans, lines, fence, name, start = [], prose.splitlines(), ("", 0), None, 0
+    spans: list[tuple[str, int, int]] = []
+    lines, fence, name, start = prose.splitlines(), ("", 0), None, 0
     for idx, line in enumerate([*lines, "## \x00"]):
         if idx < len(lines) and (m := _FENCE.match(line)):
             mk = m.group(1)
