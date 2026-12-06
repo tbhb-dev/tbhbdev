@@ -1,0 +1,42 @@
+---
+# A systemd container, so the role restarts a running collector and reads its health.
+dependency:
+  name: galaxy
+  enabled: false
+driver:
+  name: docker
+platforms:
+  - name: agent-capacity-cutover-${MOLECULE_RUN_ID:-local}
+    image: agent-capacity-cutover:26.04
+    dockerfile: Dockerfile.j2
+    pre_build_image: false
+    privileged: true
+    command: /sbin/init
+    cgroupns_mode: private
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+prerun: false
+provisioner:
+  name: ansible
+  connection_options:
+    ansible_connection: community.docker.docker_api
+  inventory:
+    group_vars:
+      all:
+        agent_capacity_otlp_endpoint: http://otlp.example.invalid:4318
+        agent_capacity_clones: [/home/agent/clone]
+verifier:
+  name: ansible
+scenario:
+  # side_effect is the failed cutover, against the old collector. converge is the
+  # healthy one, so idempotence repeats a run that restarts nothing.
+  test_sequence:
+    - destroy
+    - syntax
+    - create
+    - prepare
+    - side_effect
+    - converge
+    - idempotence
+    - verify
+    - destroy

@@ -1,0 +1,29 @@
+---
+- name: Prepare
+  hosts: all
+  become: true
+  tasks:
+    - name: Create the agent account
+      ansible.builtin.user:
+        name: agent
+        create_home: true
+
+    - name: Install the old collector, a probe unit file and a clone on the old origin
+      ansible.builtin.shell: |
+        set -e
+        printf '#!/bin/sh\nexec sleep infinity\n' > /usr/local/bin/agent-capacity
+        chmod 0755 /usr/local/bin/agent-capacity
+        cat > /etc/systemd/system/agent-capacity.service <<UNIT
+        [Service]
+        ExecStart=/usr/local/bin/agent-capacity
+        UNIT
+        printf '[Service]\nExecStart=/bin/true\n' > /etc/systemd/system/agent-capacity-probe.service
+        runuser -u agent -- git init --quiet /home/agent/clone
+        runuser -u agent -- git -C /home/agent/clone remote add origin https://example.invalid/old.git
+        cp /usr/local/bin/agent-capacity /root/old-collector
+        cp /etc/systemd/system/agent-capacity.service /root/old-unit
+        systemctl daemon-reload
+        systemctl start agent-capacity.service
+        systemctl show -p MainPID --value agent-capacity.service > /root/old-pid
+      args:
+        creates: /root/old-pid

@@ -32,7 +32,19 @@ argument_specs:
       agent_capacity_otlp_endpoint:
         type: str
         default: ""
-        description: Optional OTLP endpoint URL for OTEL_EXPORTER_OTLP_ENDPOINT.
+        description: >-
+          OTLP endpoint URL for OTEL_EXPORTER_OTLP_ENDPOINT, used as given. Empty on Linux with
+          http/protobuf builds http://service.suffix:4318 from agent_capacity_otlp_service and the
+          MagicDNS suffix in tailscale status --json, and the run stops before any install if that
+          cannot be read. gRPC on Linux requires an explicit endpoint. Empty on macOS sets none.
+      agent_capacity_otlp_service:
+        type: str
+        default: otlp
+        description: Tailnet service name, the first label of the discovered endpoint.
+      agent_capacity_tailscale_bin:
+        type: str
+        default: tailscale
+        description: Tailscale command that endpoint discovery runs on Linux.
       agent_capacity_otlp_protocol:
         type: str
         default: http/protobuf

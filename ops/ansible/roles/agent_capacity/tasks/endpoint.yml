@@ -1,0 +1,46 @@
+---
+# An explicit endpoint is used as given. On Linux over HTTP/protobuf an empty one
+# is built as host_telemetry builds it: the otlp service, the tailnet's MagicDNS
+# suffix and port 4318. This runs before anything is installed.
+- name: endpoint | Require an explicit endpoint for gRPC on Linux
+  ansible.builtin.assert:
+    that: agent_capacity_otlp_endpoint | length > 0
+    fail_msg: gRPC needs an explicit agent_capacity_otlp_endpoint, because the tailnet service answers HTTP only.
+    quiet: true
+  when:
+    - ansible_facts.system == 'Linux'
+    - agent_capacity_otlp_protocol == 'grpc'
+
+- name: endpoint | Read the tailnet status
+  ansible.builtin.command:
+    argv: ["{{ agent_capacity_tailscale_bin }}", status, --json]
+  register: agent_capacity_ts_status
+  changed_when: false
+  check_mode: false
+  failed_when: false
+  when:
+    - ansible_facts.system == 'Linux'
+    - agent_capacity_otlp_protocol == 'http/protobuf'
+    - agent_capacity_otlp_endpoint | length == 0
+
+- name: endpoint | Require the MagicDNS suffix
+  vars:
+    agent_capacity_ts_suffix: >-
+      {{ ((agent_capacity_ts_status.stdout | from_json) if agent_capacity_ts_status.stdout is match('(?s)^\s*\{')
+      else {}).MagicDNSSuffix | default('') }}
+  ansible.builtin.assert:
+    that:
+      - agent_capacity_ts_status.rc == 0
+      - agent_capacity_ts_suffix | length > 0
+    fail_msg: >-
+      Could not read the MagicDNS suffix from {{ agent_capacity_tailscale_bin }} status --json.
+      Set agent_capacity_otlp_endpoint.
+    quiet: true
+  when: agent_capacity_ts_status is not skipped
+
+- name: endpoint | Choose the endpoint
+  ansible.builtin.set_fact:
+    agent_capacity_effective_otlp_endpoint: >-
+      {{ agent_capacity_otlp_endpoint if agent_capacity_ts_status is skipped
+      else 'http://' ~ agent_capacity_otlp_service ~ '.'
+      ~ (agent_capacity_ts_status.stdout | from_json).MagicDNSSuffix ~ ':4318' }}

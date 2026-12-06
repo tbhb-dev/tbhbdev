@@ -10,9 +10,19 @@ platforms:
     dockerfile: Dockerfile.j2
     pre_build_image: false
     command: sleep infinity
+    # The real playbook targets agent_hosts and logs in as a non-root ops.
+    groups: [agent_hosts]
 prerun: false
 provisioner:
   name: ansible
+  inventory:
+    group_vars:
+      all:
+        ansible_user: ops
+      agent_hosts:
+        agent_capacity_run: false
+        agent_capacity_codex_home: /home/agent/.codex
+        agent_capacity_claude_transcripts: /home/agent/.claude/projects
   connection_options:
     ansible_connection: community.docker.docker_api
 verifier:

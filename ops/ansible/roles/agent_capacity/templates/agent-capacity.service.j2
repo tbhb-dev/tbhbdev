@@ -8,8 +8,8 @@ After=network-online.target
 User={{ agent_capacity_user }}
 Environment=AGENT_CAPACITY_SPOOL_DIR={{ agent_capacity_effective_spool_dir }}
 Environment=OTEL_EXPORTER_OTLP_PROTOCOL={{ agent_capacity_otlp_protocol }}
-{% if agent_capacity_otlp_endpoint | length > 0 %}
-Environment=OTEL_EXPORTER_OTLP_ENDPOINT={{ agent_capacity_otlp_endpoint }}
+{% if agent_capacity_effective_otlp_endpoint | length > 0 %}
+Environment=OTEL_EXPORTER_OTLP_ENDPOINT={{ agent_capacity_effective_otlp_endpoint }}
 {% endif %}
 {% if agent_capacity_codex_home | length > 0 %}
 Environment=CODEX_HOME={{ agent_capacity_codex_home }}

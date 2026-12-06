@@ -1,0 +1,26 @@
+---
+- name: Verify
+  hosts: all
+  become: true
+  tasks:
+    - name: Read the service, the binary, the probe file and the clone
+      ansible.builtin.shell: |
+        pid=$(systemctl show -p MainPID --value agent-capacity.service)
+        echo "$pid $(cat /root/old-pid)"
+        echo "$(sha256sum < /proc/$pid/exe) $(sha256sum < /usr/local/bin/agent-capacity)"
+        test ! -e /etc/systemd/system/agent-capacity-probe.service && echo probe-gone
+        runuser -u agent -- git -C /home/agent/clone config --get remote.origin.url
+      register: agent_capacity_cutover
+      changed_when: false
+
+    - name: Check the new process runs the monorepo build and the cleanup ran after it
+      vars:
+        lines: "{{ agent_capacity_cutover.stdout_lines }}"
+      ansible.builtin.assert:
+        that:
+          - lines[0].split()[0] != '0'
+          - lines[0].split()[0] != lines[0].split()[1]
+          - lines[1].split()[0] == lines[1].split()[2]
+          - "'probe-gone' in lines"
+          - lines[-1] == 'https://github.com/tbhb-dev/tbhbdev.git'
+        quiet: true

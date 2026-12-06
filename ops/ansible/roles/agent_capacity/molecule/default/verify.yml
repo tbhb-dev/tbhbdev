@@ -24,6 +24,28 @@
         src: /etc/systemd/system/agent-capacity.service
       register: agent_capacity_unit_raw
 
+    - name: Read the shared parent ACLs
+      ansible.builtin.command:
+        argv: [getfacl, --omit-header, --, /home/agent/.local, /home/agent/.local/state]
+      register: agent_capacity_parent_acls
+      changed_when: false
+
+    - name: Read the run log as the Alloy account
+      ansible.builtin.command:
+        argv: [cat, /home/agent/.local/state/tbhbdev/agent-runs/run.log]
+      become: true
+      become_user: alloy
+      register: agent_capacity_alloy_read
+      changed_when: false
+
+    - name: Read the clone origin
+      ansible.builtin.command:
+        argv: [git, -C, /home/agent/Code/github.com/tbhb-dev/tools, config, --get, remote.origin.url]
+      become: true
+      become_user: agent
+      register: agent_capacity_clone_origin
+      changed_when: false
+
     - name: Check the binary, spool directory, and systemd unit
       vars:
         unit: "{{ agent_capacity_unit_raw.content | b64decode }}"
@@ -34,15 +56,81 @@
           - agent_capacity_spool_stat.stat.pw_name == 'agent'
           - agent_capacity_spool_stat.stat.mode == '0700'
           - agent_capacity_unit_stat.stat.isreg
+          - agent_capacity_alloy_read.stdout == 'fixture'
+          - agent_capacity_parent_acls.stdout_lines | select('equalto', 'user:alloy:--x') | list | length == 2
+          - agent_capacity_parent_acls.stdout_lines | select('equalto', 'mask::--x') | list | length == 2
+          - agent_capacity_clone_origin.stdout == 'https://github.com/tbhb-dev/tbhbdev.git'
           - agent_capacity_unit_stat.stat.pw_name == 'root'
           - agent_capacity_unit_stat.stat.mode == '0644'
           - "'User=agent' in unit.splitlines()"
           - "'Environment=AGENT_CAPACITY_SPOOL_DIR=/home/agent/.local/state/agent-capacity/spool' in unit.splitlines()"
           - "'Environment=OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf' in unit.splitlines()"
-          - "'Environment=OTEL_EXPORTER_OTLP_ENDPOINT=http://otlp.example.invalid:4318' in unit.splitlines()"
+          - "'Environment=OTEL_EXPORTER_OTLP_ENDPOINT=http://otlp.example.ts.net:4318' in unit.splitlines()"
           - "'Environment=CODEX_HOME=/home/agent/.codex' in unit.splitlines()"
           - "'Environment=AGENT_CAPACITY_CLAUDE_TRANSCRIPTS=/home/agent/.claude/projects' in unit.splitlines()"
           - >-
               'ExecStart=/usr/local/bin/agent-capacity serve --interval=60s --codex-account=primary
               --claude-account=primary' in unit.splitlines()
         quiet: true
+
+    - name: Forget the tailscale call the converge made
+      ansible.builtin.file:
+        path: /tmp/tailscale-called
+        state: absent
+
+    - name: Resolve an explicit endpoint without asking tailscale
+      ansible.builtin.include_role:
+        name: agent_capacity
+        tasks_from: endpoint.yml
+      vars:
+        agent_capacity_otlp_endpoint: http://explicit.example.invalid:4318
+
+    - name: Check the explicit endpoint, which never ran tailscale
+      ansible.builtin.stat:
+        path: /tmp/tailscale-called
+      register: agent_capacity_explicit_probe
+
+    - name: Assert the explicit endpoint won
+      ansible.builtin.assert:
+        that:
+          - not agent_capacity_explicit_probe.stat.exists
+          - agent_capacity_effective_otlp_endpoint == 'http://explicit.example.invalid:4318'
+        quiet: true
+
+    - name: Require an explicit endpoint for gRPC before anything is installed
+      block:
+        - name: Resolve an empty gRPC endpoint
+          ansible.builtin.include_role:
+            name: agent_capacity
+            tasks_from: endpoint.yml
+          vars:
+            agent_capacity_otlp_endpoint: ""
+            agent_capacity_otlp_protocol: grpc
+        - name: Fail if the empty gRPC endpoint resolved
+          ansible.builtin.fail:
+            msg: gRPC resolved without an endpoint
+      rescue:
+        - name: Check the gRPC failure came from the endpoint check
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_result.msg is search('explicit agent_capacity_otlp_endpoint')
+            quiet: true
+
+    - name: Report a tailnet without a MagicDNS suffix before anything is installed
+      block:
+        - name: Resolve against a tailscale that reports no suffix
+          ansible.builtin.include_role:
+            name: agent_capacity
+            tasks_from: endpoint.yml
+          vars:
+            agent_capacity_otlp_endpoint: ""
+            agent_capacity_tailscale_bin: /bin/true
+        - name: Fail if the empty suffix resolved
+          ansible.builtin.fail:
+            msg: an empty suffix resolved
+      rescue:
+        - name: Check the failure names the missing suffix
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_result.msg is search('MagicDNS suffix')
+            quiet: true

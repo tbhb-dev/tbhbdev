@@ -5,6 +5,8 @@ agent_capacity_binary: /usr/local/bin/agent-capacity
 agent_capacity_spool_dir: ""
 agent_capacity_interval: 60s
 agent_capacity_otlp_endpoint: ""
+agent_capacity_otlp_service: otlp
+agent_capacity_tailscale_bin: tailscale
 agent_capacity_otlp_protocol: http/protobuf
 agent_capacity_codex_home: ""
 agent_capacity_codex_account: primary

@@ -1,12 +1,5 @@
 ---
-# The container runs no systemd, so the unit is installed without starting it.
+# The real playbook, as the non-root ops login. The container runs no systemd, so the
+# unit is installed without starting it, and tailscale is the prepare stub.
 - name: Converge
-  hosts: all
-  become: true
-  roles:
-    - role: agent_capacity
-      vars:
-        agent_capacity_run: false
-        agent_capacity_otlp_endpoint: http://otlp.example.invalid:4318
-        agent_capacity_codex_home: /home/agent/.codex
-        agent_capacity_claude_transcripts: /home/agent/.claude/projects
+  ansible.builtin.import_playbook: "{{ playbook_dir }}/../../../../playbooks/agent-capacity.yml"

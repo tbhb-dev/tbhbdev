@@ -7,6 +7,9 @@
   hosts: agent_hosts:!windows
   gather_facts: true
   serial: 1
+  # The binary, unit and launch files are root-owned. The controller build and
+  # the git commands as the collector account override this per task.
+  become: true
   max_fail_percentage: 0
   vars:
     agent_capacity_clones:

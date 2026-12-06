@@ -1,0 +1,55 @@
+---
+# A replacement that cannot start: the cutover must stop before it removes anything.
+- name: Fail the cutover
+  hosts: all
+  become: true
+  tasks:
+    - name: Create the override directory
+      ansible.builtin.file:
+        path: /etc/systemd/system/agent-capacity.service.d
+        state: directory
+        mode: "0755"
+
+    - name: Make the replacement fail to start
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/agent-capacity.service.d/fail.conf
+        content: "[Service]\nExecStartPre=/bin/false\n"
+        mode: "0644"
+
+    - name: Run the role against the old collector
+      block:
+        - name: Install the replacement
+          ansible.builtin.include_role:
+            name: agent_capacity
+        - name: Fail if the cutover finished
+          ansible.builtin.fail:
+            msg: the cutover finished with a replacement that cannot start
+      rescue:
+        - name: Check the failure is the restart
+          ansible.builtin.assert:
+            that: ansible_failed_result.msg is not search('cutover finished')
+            quiet: true
+
+    - name: Read the probe file and the clone origin
+      ansible.builtin.shell: |
+        test -e /etc/systemd/system/agent-capacity-probe.service
+        runuser -u agent -- git -C /home/agent/clone config --get remote.origin.url
+      register: agent_capacity_after_failure
+      changed_when: false
+
+    - name: Check the probe file and the clone origin stayed
+      ansible.builtin.assert:
+        that: agent_capacity_after_failure.stdout == 'https://example.invalid/old.git'
+        quiet: true
+
+    - name: Put the old collector back and drop the failing override
+      ansible.builtin.shell: |
+        set -e
+        rm -rf /etc/systemd/system/agent-capacity.service.d
+        cp /root/old-collector /usr/local/bin/agent-capacity
+        cp /root/old-unit /etc/systemd/system/agent-capacity.service
+        systemctl daemon-reload
+        systemctl reset-failed agent-capacity.service || true
+        systemctl restart agent-capacity.service
+        systemctl show -p MainPID --value agent-capacity.service > /root/old-pid
+      changed_when: true

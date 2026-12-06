@@ -26,3 +26,9 @@
   when:
     - agent_capacity_run
     - not ansible_check_mode
+
+# The restart waits in the handler queue until the play ends. Run it now, so the
+# cutover reads the health of the replacement and a failed start stops the run
+# before anything from the old install is removed.
+- name: linux | Restart the collector before the cutover reads its health
+  ansible.builtin.meta: flush_handlers

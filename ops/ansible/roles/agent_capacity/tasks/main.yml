@@ -42,26 +42,56 @@
       else (agent_capacity_lookup.stdout | from_json).home ~ '/.local/state/agent-capacity/spool' }}
     agent_capacity_target: "{{ goos_map[ansible_facts.system] }}-{{ goarch_map[ansible_facts.architecture] }}"
 
-- name: Create the default state directories under the collector home
-  ansible.builtin.file:
-    path: "{{ agent_capacity_identity.home }}/{{ item }}"
-    state: directory
-    owner: "{{ agent_capacity_user }}"
-    group: "{{ agent_capacity_identity.gid }}"
-    mode: "0700"
-  loop:
-    - .local
-    - .local/state
-    - .local/state/agent-capacity
-  when: agent_capacity_spool_dir | length == 0 or ansible_facts.system == 'Darwin'
+- name: Resolve the OTLP endpoint before anything is installed
+  ansible.builtin.include_tasks: endpoint.yml
 
-- name: Create the collector spool directory
+# The shared .local and .local/state parents keep the owner, mode and ACLs they
+# have, since other accounts traverse them. Only missing directories are created.
+- name: Set the private directories and their parent chain
+  vars:
+    private_dirs: >-
+      {{ ([agent_capacity_identity.home ~ '/.local/state/agent-capacity']
+      if (agent_capacity_spool_dir | length == 0 or ansible_facts.system == 'Darwin') else [])
+      + [agent_capacity_effective_spool_dir] }}
+  ansible.builtin.set_fact:
+    agent_capacity_private_dirs: "{{ private_dirs }}"
+    agent_capacity_dir_chain: >-
+      {%- set ns = namespace(out=[]) -%}
+      {%- for dir in private_dirs -%}
+      {%- set acc = namespace(path='') -%}
+      {%- for part in dir.split('/')[1:] -%}
+      {%- set acc.path = acc.path ~ '/' ~ part -%}
+      {%- set ns.out = ns.out + [acc.path] -%}
+      {%- endfor -%}
+      {%- endfor -%}
+      {{ ns.out | unique | sort }}
+
+- name: Look for the parent directories
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop: "{{ agent_capacity_dir_chain }}"
+  register: agent_capacity_chain_stat
+
+- name: Create the missing parent directories for the collector account
   ansible.builtin.file:
-    path: "{{ agent_capacity_effective_spool_dir }}"
+    path: "{{ item.item }}"
     state: directory
     owner: "{{ agent_capacity_user }}"
     group: "{{ agent_capacity_identity.gid }}"
     mode: "0700"
+  loop: "{{ agent_capacity_chain_stat.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+  when: not item.stat.exists
+
+- name: Make the collector state and spool directories private
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ agent_capacity_user }}"
+    group: "{{ agent_capacity_identity.gid }}"
+    mode: "0700"
+  loop: "{{ agent_capacity_private_dirs }}"
 
 - name: Build and install agent-capacity and its launch files
   block:
