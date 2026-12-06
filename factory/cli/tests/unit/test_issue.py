@@ -376,3 +376,55 @@ def test_freeze_rejects_backup_path_escape(tmp_path: Path) -> None:
             id_map_path=tmp_path / "id.json",
         )
     assert not (tmp_path / "escape.md").exists()
+
+
+def test_resolver_indexes_manifest_and_resolves_notes(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    manifest = {
+        "entries": [
+            {"name": "notes/alpha.md", "id": "1", "address": "tbhb-dev/demo#1"},
+            {"name": "notes/beta.md", "id": "2", "address": "tbhb-dev/demo#2"},
+            {"name": "other/beta.md", "id": "3", "address": "tbhb-dev/demo#3"},
+            {"name": "notes/gamma.md", "id": "4"},
+        ],
+        "id_map": {"../notes/alpha.md#top": "1", "[[notes/gamma|G]]": "4"},
+    }
+    monkeypatch.setattr(issue_import, "read_manifest", lambda _path: manifest)
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
+    assert cli.main(["issue", "import", "m.json", "--rebuild-resolver"]) == 0
+    assert "Indexed 4 issue sources." in capsys.readouterr().out
+    index = tmp_path / "tbhbdev" / "issue-resolver" / "index.json"
+    assert json.loads(index.read_text(encoding="utf-8"))[0]["aliases"] == [
+        "notes/alpha"
+    ]
+
+    assert cli.main(["issue", "view", "[[notes/alpha]]"]) == 0
+    assert capsys.readouterr().out == "tbhb-dev/demo#1\n"
+    assert cli.main(["issue", "view", "alpha"]) == 0
+    assert capsys.readouterr().out == "tbhb-dev/demo#1\n"
+    assert cli.main(["issue", "view", "beta"]) == 1
+    assert "ambiguous alias" in capsys.readouterr().err
+    assert cli.main(["issue", "view", "missing"]) == 1
+    assert "no issue matches" in capsys.readouterr().err
+    assert cli.main(["issue", "view", "gamma"]) == 1
+    assert "no GitHub address" in capsys.readouterr().err
+
+
+def test_resolver_ambiguous_and_unloadable_index(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("XDG_STATE_HOME", "relative")
+    monkeypatch.setenv("HOME", str(tmp_path))
+    assert cli.main(["issue", "view", "alpha"]) == 2
+    assert "cannot load issue resolver" in capsys.readouterr().err
+    index = tmp_path / ".local" / "state" / "tbhbdev" / "issue-resolver" / "index.json"
+    index.parent.mkdir(parents=True)
+    row = {"path": "a.md", "slug": "a", "id": "1", "address": "x#1", "aliases": []}
+    index.write_text(json.dumps([row, {**row, "id": "2"}]), encoding="utf-8")
+    assert cli.main(["issue", "view", "a"]) == 1
+    assert "ambiguous alias" in capsys.readouterr().err
