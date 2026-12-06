@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, cast
 from tbhbdev.identity.commit.grammar import check_value
 from tbhbdev.identity.records import as_dict
 from tbhbdev.identity.trailers import (
+    PARTS,
     identity_key,
     llm_trailers,
     merge_pr_trailers,
@@ -21,10 +22,6 @@ if TYPE_CHECKING:
 
 
 OPENED_KEY = "Opened-by"
-
-
-# The part a session played in the PR; attribute values hold no spaces.
-PARTS = ("build", "stack-parent", "review-fix", "refinement")
 
 
 PART_ATTR = re.compile(r"(?<![^\s;])part=([^\s;]+)")
