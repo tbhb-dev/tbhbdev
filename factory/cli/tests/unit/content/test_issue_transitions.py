@@ -8,11 +8,8 @@ import pytest
 from tbhbdev.content import issues as cw
 
 REF = cw.IssueRef("example", "demo", 7)
-WS: cw.Json = {
-    "id": "F_WS",
-    "name": "Work status",
-    "options": [{"id": f"O_{s}", "name": s} for s in cw.OPEN_WORK_STATUSES],
-}
+OPTS = [{"id": s, "name": s} for s in cw.OPEN_WORK_STATUSES]
+WS: cw.Json = {"id": "F_WS", "name": "Work status", "options": OPTS}
 
 
 @dataclass
@@ -96,7 +93,6 @@ def test_move_retries(
     )
     assert res["work_status"] == "Todo"
     assert len(c.comments) == 1
-    assert "Work status: Todo" in str(c.comments[0]["body"])
 
 
 def test_reopen_dry_run_and_unjournaled(

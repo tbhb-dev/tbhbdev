@@ -179,11 +179,7 @@ def _transition(
             _validate_work_status(api, ref, issue, status)
         _check_note(api, ref, note, check_text)
 
-    inputs: dict[str, object] = {
-        "status": status,
-        "reason": reason,
-        "actor": opts.actor,
-    }
+    inputs: Json = {"status": status, "reason": reason, "actor": opts.actor}
     res: Json = {
         "issue": ref.issue_id,
         "work_status": status,
