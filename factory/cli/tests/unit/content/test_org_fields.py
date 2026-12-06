@@ -1,6 +1,6 @@
 import json
 from dataclasses import dataclass, field
-from typing import cast
+from typing import cast, override
 lazy from pathlib import Path
 
 import pytest
@@ -16,29 +16,41 @@ ORG_FIELDS: list[Json] = [
         "id": "F_PRIORITY",
         "name": "Priority",
         "dataType": "SINGLE_SELECT",
-        "audience": "ORGANIZATION",
+        "visibility": "RESTRICTED",
         "options": [{"id": "O_HIGH", "name": "High"}, {"id": "O_LOW", "name": "Low"}],
     },
     {
         "id": "F_READY",
         "name": "Readiness",
         "dataType": "TEXT",
-        "audience": "PUBLIC",
+        "visibility": "ALL",
         "options": [],
     },
     {
         "id": "F_ID",
         "name": "ID",
         "dataType": "NUMBER",
-        "audience": "ORGANIZATION",
+        "visibility": "RESTRICTED",
         "options": [],
     },
 ]
+DATE_FIELD: Json = {
+    "id": "F_DUE",
+    "name": "Due",
+    "dataType": "DATE",
+    "visibility": "ALL",
+}
+TAGS_FIELD: Json = {
+    "id": "F_TAGS",
+    "name": "Tags",
+    "dataType": "MULTI_SELECT",
+    "visibility": "ALL",
+}
 WORK_TYPE: Json = {
     "id": "F_WORK",
     "name": "Work type",
     "dataType": "SINGLE_SELECT",
-    "audience": "ORGANIZATION",
+    "visibility": "RESTRICTED",
     "options": [{"id": "O_BUILD", "name": "Build"}],
 }
 
@@ -83,6 +95,21 @@ class OrgClient:
     issue_type: str = "Task"
     mutations: list[Json] = field(default_factory=list)
 
+    def value_node(self, item: Json) -> Json | None:
+        """Shape one stored value like GitHub: typed alias plus field name."""
+        name = str(item["name"])
+        value = self.values.get(name)
+        if value is None or name in self.hidden:
+            return None
+        alias = {
+            "SINGLE_SELECT": "selected",
+            "NUMBER": "number",
+            "DATE": "date",
+            "TEXT": "text",
+            "MULTI_SELECT": "multi",
+        }[str(item["dataType"])]
+        return {alias: value, "field": {"name": name}}
+
     def rest(self, method: str, path: str, payload: Json | None = None) -> Json:
         assert payload is None
         if path == "/repos/example/demo":
@@ -95,12 +122,9 @@ class OrgClient:
             return {"data": {"organization": {"issueFields": {"nodes": self.declared}}}}
         if query == of.ISSUE_FIELD_VALUES:
             nodes = [
-                {
-                    "field": {"id": item["id"], "name": item["name"]},
-                    "viewerCanRead": item["name"] not in self.hidden,
-                    "value": self.values.get(str(item["name"])),
-                }
+                node
                 for item in self.declared
+                if (node := self.value_node(item)) is not None
             ]
             return {
                 "data": {
@@ -112,20 +136,61 @@ class OrgClient:
         return {"data": {}}
 
 
-def test_org_fields_read_tells_no_access_from_empty() -> None:
-    reader = OrgClient(values={"Priority": "High", "ID": 12}, hidden=frozenset({"ID"}))
+def test_org_fields_read_returns_each_value_kind() -> None:
+    reader = OrgClient(
+        values={
+            "Priority": "High",
+            "Readiness": "",
+            "ID": 12.5,
+            "Due": "2026-01-02",
+            "Tags": "a,b",
+        },
+        declared=[*ORG_FIELDS, DATE_FIELD, TAGS_FIELD],
+    )
     assert of.read_org_fields(REF, client=reader) == {
         "Priority": of.OrgFieldValue("High"),
-        "Readiness": of.OrgFieldValue(None),
-        "ID": of.OrgFieldValue(None, readable=False),
+        "Readiness": of.OrgFieldValue(""),
+        "ID": of.OrgFieldValue(12.5),
+        "Due": of.OrgFieldValue("2026-01-02"),
+        "Tags": of.OrgFieldValue("a,b"),
     }
+
+
+def test_org_fields_read_omits_entries_without_value_or_name() -> None:
+    class Odd(OrgClient):
+        @override
+        def graphql(self, query: str, variables: Json) -> Json:
+            if query != of.ISSUE_FIELD_VALUES:
+                return super().graphql(query, variables)
+            nodes: list[Json] = [{"text": "x"}, {"text": "y", "field": {}}, {}]
+            nodes.append({"text": None, "field": {"name": "Readiness"}})
+            nodes.append({"text": "", "field": {"name": "Empty"}})
+            issue = {"issueFieldValues": {"nodes": nodes}}
+            return {"data": {"repository": {"issue": issue}}}
+
+    assert of.read_org_fields(REF, client=Odd()) == {"Empty": of.OrgFieldValue("")}
+
+
+def test_queries_use_concrete_fragments_and_distinct_aliases() -> None:
+    for kind in ("Text", "Number", "Date", "SingleSelect", "MultiSelect"):
+        defined = f"... on IssueField{kind} {{ id name dataType visibility"
+        assert defined in of.ORG_FIELDS
+        assert f"... on IssueField{kind} {{ name }}" in of.ISSUE_FIELD_VALUES
+    assert "... on IssueFieldSingleSelect { id name dataType visibility options" in (
+        of.ORG_FIELDS
+    )
+    for alias in ("selected: name", "number: value", "date: value", "text: value"):
+        assert alias in of.ISSUE_FIELD_VALUES
+    assert "multi: value" in of.ISSUE_FIELD_VALUES
+    assert "audience" not in of.ORG_FIELDS
+    assert "viewerCanRead" not in of.ISSUE_FIELD_VALUES
 
 
 def test_two_readers_and_the_partial_update() -> None:
     owner = OrgClient()
     guest = OrgClient(hidden=frozenset({"Readiness", "ID"}))
     assert of.read_org_fields(REF, client=owner)["ID"] == of.OrgFieldValue(12)
-    assert of.read_org_fields(REF, client=guest)["ID"].readable is False
+    assert "ID" not in of.read_org_fields(REF, client=guest)
     of.set_org_fields(REF, {"Priority": "High"}, client=guest)
     assert guest.mutations == [
         {
@@ -168,6 +233,15 @@ def test_create_supplies_each_declared_field() -> None:
     assert len(client.mutations) == 1
 
 
+def test_multi_select_is_refused_and_not_required() -> None:
+    client = OrgClient(declared=[*ORG_FIELDS, TAGS_FIELD])
+    with pytest.raises(Refused, match="multi-select"):
+        of.set_org_fields(REF, {"Tags": "a"}, client=client)
+    full: dict[str, str | float] = {"Priority": "Low", "Readiness": "Ready", "ID": 1}
+    of.set_org_fields(REF, full, create=True, client=client)
+    assert len(client.mutations) == 1
+
+
 def test_incident_has_no_work_type() -> None:
     client = OrgClient(declared=[*ORG_FIELDS, WORK_TYPE], issue_type="Incident")
     full: dict[str, str | float] = {"Priority": "Low", "Readiness": "Ready", "ID": 1}
@@ -190,7 +264,7 @@ def test_unknown_field_or_option_is_refused(values: dict[str, str]) -> None:
     assert client.mutations == []
 
 
-def test_preview_lists_ids_and_audience_without_mutation() -> None:
+def test_preview_lists_ids_and_visibility_without_mutation() -> None:
     client = OrgClient()
     preview = of.preview_org_fields(REF, {"Priority": "High", "ID": 3}, client=client)
     assert preview == {
@@ -200,13 +274,13 @@ def test_preview_lists_ids_and_audience_without_mutation() -> None:
                 "field": "Priority",
                 "field_id": "F_PRIORITY",
                 "option_id": "O_HIGH",
-                "audience": "ORGANIZATION",
+                "audience": "RESTRICTED",
             },
             {
                 "field": "ID",
                 "field_id": "F_ID",
                 "option_id": None,
-                "audience": "ORGANIZATION",
+                "audience": "RESTRICTED",
             },
         ],
     }

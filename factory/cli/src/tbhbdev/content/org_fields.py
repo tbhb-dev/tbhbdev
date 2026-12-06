@@ -17,27 +17,48 @@ from tbhbdev.content_model import Json, Refused
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-ORG_FIELDS = """query($owner: String!) {
-  organization(login: $owner) {
-    issueFields(first: 50) {
-      nodes { id name dataType audience options { id name } }
-    }
-  }
-}"""
-ISSUE_FIELD_VALUES = """query($owner: String!, $repo: String!, $number: Int!) {
-  repository(owner: $owner, name: $repo) {
-    issue(number: $number) {
-      issueFieldValues(first: 50) {
-        nodes { field { id name } viewerCanRead value }
-      }
-    }
-  }
-}"""
+_FIELD_TYPES = (
+    "IssueFieldText",
+    "IssueFieldNumber",
+    "IssueFieldDate",
+    "IssueFieldSingleSelect",
+    "IssueFieldMultiSelect",
+)
+_NAMED = " ".join(f"... on {kind} {{ name }}" for kind in _FIELD_TYPES)
+_DEFINED = " ".join(
+    f"... on {kind} {{ id name dataType visibility"
+    + (" options { id name }" if kind == "IssueFieldSingleSelect" else "")
+    + " }"
+    for kind in _FIELD_TYPES
+)
+ORG_FIELDS = f"""query($owner: String!) {{
+  organization(login: $owner) {{
+    issueFields(first: 50) {{
+      nodes {{ {_DEFINED} }}
+    }}
+  }}
+}}"""
+ISSUE_FIELD_VALUES = f"""query($owner: String!, $repo: String!, $number: Int!) {{
+  repository(owner: $owner, name: $repo) {{
+    issue(number: $number) {{
+      issueFieldValues(first: 50) {{
+        nodes {{
+          ... on IssueFieldSingleSelectValue {{ selected: name field {{ {_NAMED} }} }}
+          ... on IssueFieldNumberValue {{ number: value field {{ {_NAMED} }} }}
+          ... on IssueFieldDateValue {{ date: value field {{ {_NAMED} }} }}
+          ... on IssueFieldTextValue {{ text: value field {{ {_NAMED} }} }}
+          ... on IssueFieldMultiSelectValue {{ multi: value field {{ {_NAMED} }} }}
+        }}
+      }}
+    }}
+  }}
+}}"""
 SET_ORG_FIELDS = """mutation($issue: ID!, $fields: [IssueFieldCreateOrUpdateInput!]!) {
   setIssueFieldValue(input: {issueId: $issue, issueFields: $fields}) {
     issue { id }
   }
 }"""
+_VALUE_ALIASES = ("selected", "number", "date", "text", "multi")
 _VALUE_KEYS = {"TEXT": "textValue", "NUMBER": "numberValue", "DATE": "dateValue"}
 _INCIDENT_WITHOUT = "Work type"
 
@@ -46,8 +67,7 @@ _INCIDENT_WITHOUT = "Work type"
 class OrgFieldValue:
     """An organization field as one reader sees it.
 
-    `readable` is false when the reader lacks access; `value` is then None
-    too, so only `readable` tells that apart from an empty field.
+    `readable` is true for every value the reader gets back.
     """
 
     value: str | float | None
@@ -64,7 +84,14 @@ def _nodes(response: Json, *path: str) -> list[Json]:
 def read_org_fields(
     ref: IssueRef, *, client: Client | None = None
 ) -> dict[str, OrgFieldValue]:
-    """Read an issue's organization fields as native values by field name."""
+    """Read an issue's organization fields as native values by field name.
+
+    A single select gives its option name, a number a float, a date and text
+    their strings, and a multi select GitHub's comma-separated string. GitHub
+    returns set values without `viewerCanRead`, so an entry without a returned
+    value and field name is omitted: its read access is unknown, and it is
+    not the same as an empty text value.
+    """
     api = client if client is not None else GhClient()
     response = api.graphql(
         ISSUE_FIELD_VALUES,
@@ -72,19 +99,20 @@ def read_org_fields(
     )
     result: dict[str, OrgFieldValue] = {}
     for node in _nodes(response, "repository", "issue", "issueFieldValues", "nodes"):
-        name = cast("Json", node["field"])["name"]
-        if node.get("viewerCanRead") is True:
-            result[cast("str", name)] = OrgFieldValue(
-                cast("str | float | None", node["value"])
-            )
-        else:
-            result[cast("str", name)] = OrgFieldValue(None, readable=False)
+        field = node.get("field")
+        name = field.get("name") if isinstance(field, dict) else None
+        alias = next((a for a in _VALUE_ALIASES if node.get(a) is not None), None)
+        if isinstance(name, str) and alias is not None:
+            result[name] = OrgFieldValue(cast("str | float", node[alias]))
     return result
 
 
 def _field_input(spec: Json, value: str | float) -> tuple[Json, str | None]:
     """Return the mutation input for one field and the option ID it selects."""
     name = spec["name"]
+    if spec["dataType"] == "MULTI_SELECT":
+        message = f"{name} is a multi-select field, which is not supported"
+        raise Refused(message)
     if spec["dataType"] == "SINGLE_SELECT":
         options = cast("list[Json]", spec["options"])
         option = next((item for item in options if item["name"] == value), None)
@@ -119,7 +147,9 @@ def _plan_org_fields(
     if incident and _INCIDENT_WITHOUT in values:
         message = f"an Incident has no {_INCIDENT_WITHOUT} field"
         raise Refused(message)
-    expected = set(declared) - ({_INCIDENT_WITHOUT} if incident else set())
+    expected = {
+        name for name, spec in declared.items() if spec["dataType"] != "MULTI_SELECT"
+    } - ({_INCIDENT_WITHOUT} if incident else set())
     if create and (missing := sorted(expected - set(values))):
         message = f"missing organization fields: {', '.join(missing)}"
         raise Refused(message)
@@ -142,7 +172,10 @@ def preview_org_fields(
     create: bool = False,
     client: Client | None = None,
 ) -> Json:
-    """List each field ID, option ID, and audience; send no mutation."""
+    """List each field ID, option ID, and audience; send no mutation.
+
+    The audience is GitHub's field visibility, `ALL` or `RESTRICTED`.
+    """
     api = client if client is not None else GhClient()
     _, chosen = _plan_org_fields(api, ref, values, create=create)
     return {
@@ -152,7 +185,7 @@ def preview_org_fields(
                 "field": spec["name"],
                 "field_id": spec["id"],
                 "option_id": option_id,
-                "audience": spec["audience"],
+                "audience": spec["visibility"],
             }
             for spec, _, option_id in chosen
         ],
