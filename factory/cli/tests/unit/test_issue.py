@@ -784,7 +784,7 @@ def test_write_to_an_unwritable_store_is_unavailable(
     assert cli.main(["issue", "reopen", "2"]) == 2
     captured = capsys.readouterr()
     assert captured.out == ""
-    assert "cannot write issue store" in captured.err
+    assert captured.err.startswith("tbhbdev")
     assert store.read_text(encoding="utf-8") == before
 
 

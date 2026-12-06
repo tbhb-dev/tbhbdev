@@ -229,7 +229,10 @@ def _run_write(args: argparse.Namespace, store_path: Path) -> str:
 
 def _run_new(argv: list[str], prog: str) -> int:
     try:
-        args = _build_new_parser(prog).parse_args(argv)
+        parser = _build_new_parser(prog)
+        args = parser.parse_args(argv)
+        if args.verb == "update" and args.title is None and args.state is None:
+            parser.error("update needs --title or --state")
         store_path = _store_path()
         if args.verb in READ_VERBS:
             output = _run_read(args, store_path)
@@ -241,7 +244,7 @@ def _run_new(argv: list[str], prog: str) -> int:
     except _RefusalError as exc:
         print(f"{prog}: {exc}", file=sys.stderr)
         return EXIT_REFUSED
-    except _UnavailableError as exc:
+    except (_UnavailableError, OSError) as exc:
         print(f"{prog}: {exc}", file=sys.stderr)
         return EXIT_UNAVAILABLE
     print(output)
