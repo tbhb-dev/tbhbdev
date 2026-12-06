@@ -67,26 +67,6 @@ class Client(Protocol):
     def graphql(self, query: str, variables: Json) -> Json: ...
 
 
-class _OrgFieldValue(Protocol):
-    @property
-    def value(self) -> str | float | None: ...
-
-    @property
-    def readable(self) -> bool: ...
-
-
-class OrgFieldAdapter(Protocol):
-    """The organization field operations required by workflow writes."""
-
-    def read_org_fields(
-        self, ref: IssueRef, *, client: Client
-    ) -> Mapping[str, _OrgFieldValue]: ...
-
-    def set_org_fields(
-        self, ref: IssueRef, values: Mapping[str, str | float], *, client: Client
-    ) -> None: ...
-
-
 class GhClient:
     """Use gh's environment credentials and JSON on stdin."""
 
@@ -319,45 +299,6 @@ def _issue_type(issue: Json) -> str | None:
     issue_type = issue.get("type")
     name = issue_type.get("name") if isinstance(issue_type, dict) else None
     return name if isinstance(name, str) else None
-
-
-def _field_value(fields: Mapping[str, _OrgFieldValue], name: str) -> str | float | None:
-    field = fields.get(name)
-    if field is None:
-        return None
-    if not field.readable:
-        message = f"cannot read {name} for the issue"
-        raise Refused(message)
-    return field.value
-
-
-def set_work_field(
-    ref: IssueRef,
-    field: str,
-    value: str,
-    adapter: OrgFieldAdapter,
-    *,
-    client: Client | None = None,
-) -> None:
-    """Write a workflow field through the adapter with readiness checks."""
-    api = client if client is not None else GhClient()
-    updates: dict[str, str | float] = {field: value}
-    if field == "Work status" and value in {"Todo", "In progress", "In review"}:
-        current = adapter.read_org_fields(ref, client=api)
-        if _field_value(current, "Readiness") != "Ready":
-            message = f"Readiness must be Ready to move to {value}"
-            raise Refused(message)
-        if (
-            _issue_type(api.rest("GET", ref.path)) == "Defect"
-            and _field_value(current, "Verification") != "Verified"
-        ):
-            message = f"Verification must be Verified to move a Defect to {value}"
-            raise Refused(message)
-    elif field == "Readiness" and value != "Ready":
-        current = adapter.read_org_fields(ref, client=api)
-        if _field_value(current, "Work status") == "Todo":
-            updates["Work status"] = "Backlog"
-    adapter.set_org_fields(ref, updates, client=api)
 
 
 def _check_sub_issue(

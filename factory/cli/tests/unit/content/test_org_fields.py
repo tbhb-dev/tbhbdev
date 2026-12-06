@@ -1,6 +1,7 @@
 import json
 from dataclasses import dataclass, field
 from typing import cast
+lazy from collections.abc import Mapping
 lazy from pathlib import Path
 
 import pytest
@@ -219,3 +220,111 @@ def test_org_field_write_is_audited_and_scanned(
     of.set_org_fields(REF, {"Readiness": "Ready"}, client=OrgClient(), caller="t")
     assert scans == [("Ready", "issue field")]
     assert [e["verb"] for e in audit(tmp_path)] == ["set_org_fields"]
+
+
+@dataclass(frozen=True)
+class FieldValue:
+    value: str | None
+    readable: bool = True
+
+
+@dataclass
+class WorkFields:
+    fields: dict[str, FieldValue]
+    writes: list[dict[str, str | float]] = field(default_factory=list)
+
+    def read_org_fields(
+        self, ref: issues.IssueRef, *, client: issues.Client | None = None
+    ) -> dict[str, FieldValue]:
+        assert ref == REF
+        assert client is not None
+        return dict(self.fields)
+
+    def set_org_fields(
+        self,
+        ref: issues.IssueRef,
+        values: Mapping[str, str | float],
+        *,
+        client: issues.Client | None = None,
+    ) -> None:
+        assert ref == REF
+        assert client is not None
+        self.writes.append(dict(values))
+        self.fields.update(
+            (name, FieldValue(str(value))) for name, value in values.items()
+        )
+
+
+@pytest.mark.parametrize("status", ["Todo", "In progress", "In review"])
+@pytest.mark.parametrize("readiness", ["Draft", "Needs info", "Parked", None])
+def test_work_status_requires_ready(status: str, readiness: str | None) -> None:
+    fields = WorkFields({"Readiness": FieldValue(readiness)})
+    with pytest.raises(Refused, match="Readiness must be Ready"):
+        of.set_work_field(REF, "Work status", status, fields, client=OrgClient())
+    assert fields.writes == []
+
+
+@pytest.mark.parametrize("status", ["Todo", "In progress", "In review"])
+def test_defect_status_requires_verified(status: str) -> None:
+    fields = WorkFields(
+        {"Readiness": FieldValue("Ready"), "Verification": FieldValue("Unverified")}
+    )
+    client = OrgClient(issue_type="Defect")
+    with pytest.raises(Refused, match="Verification must be Verified"):
+        of.set_work_field(REF, "Work status", status, fields, client=client)
+    assert fields.writes == []
+
+    of.set_work_field(REF, "Verification", "Verified", fields, client=client)
+    of.set_work_field(REF, "Work status", status, fields, client=client)
+    assert fields.writes == [{"Verification": "Verified"}, {"Work status": status}]
+
+
+@pytest.mark.parametrize(
+    ("current", "readiness", "expected"),
+    [
+        ("Todo", "Parked", "Backlog"),
+        ("Todo", "Ready", "Todo"),
+        ("In progress", "Parked", "In progress"),
+    ],
+)
+def test_readiness_updates_work_status(
+    current: str, readiness: str, expected: str
+) -> None:
+    client = OrgClient()
+    fields = WorkFields({"Readiness": FieldValue("Ready")})
+    of.set_work_field(REF, "Work status", current, fields, client=client)
+    of.set_work_field(REF, "Readiness", readiness, fields, client=client)
+    assert fields.read_org_fields(REF, client=client) == {
+        "Readiness": FieldValue(readiness),
+        "Work status": FieldValue(expected),
+    }
+    update = {"Readiness": readiness}
+    if current != expected:
+        update["Work status"] = expected
+    assert fields.writes == [{"Work status": current}, update]
+
+
+def test_backlog_move_needs_no_readiness() -> None:
+    fields = WorkFields({})
+    of.set_work_field(REF, "Work status", "Backlog", fields, client=OrgClient())
+    of.set_work_field(REF, "Readiness", "Parked", fields, client=OrgClient())
+    assert fields.writes == [{"Work status": "Backlog"}, {"Readiness": "Parked"}]
+
+
+@pytest.mark.parametrize(
+    ("hidden", "field_name", "value"),
+    [
+        ("Readiness", "Work status", "Todo"),
+        ("Verification", "Work status", "Todo"),
+        ("Work status", "Readiness", "Parked"),
+    ],
+)
+def test_work_transition_requires_readable_fields(
+    hidden: str, field_name: str, value: str
+) -> None:
+    fields = WorkFields({"Readiness": FieldValue("Ready")})
+    fields.fields[hidden] = FieldValue(None, readable=False)
+    client = OrgClient(issue_type="Defect")
+    with pytest.raises(Refused, match=f"cannot read {hidden}"):
+        of.set_work_field(REF, field_name, value, fields, client=client)
+    assert fields.writes == []
