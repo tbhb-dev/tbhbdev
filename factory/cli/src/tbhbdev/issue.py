@@ -13,6 +13,7 @@ from uuid import UUID
 
 from tbhbdev import content_vet, issue_check, issue_import, issue_status
 from tbhbdev.content import issue_relations
+from tbhbdev.content import issues as github_issues
 from tbhbdev.content.issue_client import GhClient
 from tbhbdev.content.issues import IssueRef
 lazy from tbhbdev.pull_request import close
@@ -27,7 +28,7 @@ EXIT_REFUSED = 1
 EXIT_UNAVAILABLE = 2
 EXIT_USAGE = 64
 
-READ_VERBS = frozenset({"list", "show"})
+READ_VERBS = frozenset({"list", "show", "view"})
 WRITE_VERBS = frozenset({"update", "comment", "reopen"})
 NEW_VERBS = READ_VERBS | WRITE_VERBS
 
@@ -87,6 +88,11 @@ def _add_read_flags(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--cursor", type=_non_negative_int, default=0)
 
 
+def _add_github_flags(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--repo", action="append", metavar="OWNER/REPO")
+    parser.add_argument("--include", action="append", choices=github_issues.SECTIONS)
+
+
 def _add_write_flags(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--request-id", type=_non_blank, default=None)
@@ -99,6 +105,14 @@ def _build_new_parser(prog: str) -> _Parser:
 
     list_parser = sub.add_parser("list", help="List issues.")
     _add_read_flags(list_parser)
+    _add_github_flags(list_parser)
+    for name in github_issues.FILTERS:
+        list_parser.add_argument(f"--{name}", type=_non_blank)
+
+    view_parser = sub.add_parser("view", help="View a GitHub issue.")
+    view_parser.add_argument("ref", type=_non_blank)
+    view_parser.add_argument("--json", action="store_true")
+    _add_github_flags(view_parser)
 
     show_parser = sub.add_parser("show", help="Show one issue.")
     show_parser.add_argument("id", type=_non_blank)
@@ -209,15 +223,80 @@ def _run_write(args: argparse.Namespace, store_path: Path) -> str:
     return json.dumps({"dry_run": args.dry_run, "issue": updated})
 
 
+def _run_github_read(args: argparse.Namespace, filters: dict[str, str]) -> int:
+    if args.verb == "list" and (args.offline or args.snapshot):
+        msg = "GitHub list options require a live read"
+        raise _UsageError(msg)
+    ref = args.ref if args.verb == "view" else None
+    if ref is not None and "#" in ref and (ref := _qualified_ref(ref)) is None:
+        msg = "expected a qualified address of the form owner/repo#N"
+        raise _UsageError(msg)
+    repos = args.repo or []
+    if not repos and not isinstance(ref, IssueRef):
+        done = close.gh(
+            ["repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner"]
+        )
+        if done.returncode or not done.stdout.strip():
+            msg = "cannot resolve the current GitHub repository; supply --repo"
+            raise _UnavailableError(msg)
+        repos = [done.stdout.strip()]
+    repos = [close.issue_repository(repo) for repo in repos]
+    rows, problems = github_issues.read_github_issues(
+        repos, ref, args.include or [], filters
+    )
+    if ref is not None:
+        if len(rows) > 1 or not (rows or problems):
+            addresses = ", ".join(str(row["address"]) for row in rows)
+            msg = (
+                f"ambiguous alias {ref}: {addresses}"
+                if rows
+                else f"issue {ref} not found"
+            )
+            raise _RefusalError(msg)
+        result: dict[str, object] = {"issue": next(iter(rows), None)}
+    else:
+        end = args.cursor + args.limit if args.limit is not None else len(rows)
+        rows, cursor = rows[args.cursor : end], end if end < len(rows) else None
+        result = {"issues": rows, "next_cursor": cursor}
+    if args.json:
+        print(
+            json.dumps(
+                {"schema_version": 1, "complete": not problems, "problems": problems}
+                | result
+            )
+        )
+    else:
+        for row in rows:
+            print(
+                f"{row['id'] or '-'}\t{row['address']}\t{row['state']}\t{row['title']}"
+            )
+            for section in args.include or []:
+                print(f"{section}: {json.dumps(row[section], ensure_ascii=False)}")
+        if not rows and not problems:
+            print("(no issues)")
+        sys.stderr.writelines(f"{problem}\n" for problem in problems)
+    return EXIT_UNAVAILABLE if problems else EXIT_OK
+
+
 def _run_new(argv: list[str], prog: str) -> int:
     try:
         args = _build_new_parser(prog).parse_args(argv)
+        if args.verb == "view":
+            return _run_github_read(args, {})
+        if args.verb == "list":
+            filters = {
+                name: value
+                for name in github_issues.FILTERS
+                if (value := getattr(args, name)) is not None
+            }
+            if args.repo or args.fresh or args.include or filters:
+                return _run_github_read(args, filters)
         store_path = _store_path()
         if args.verb in READ_VERBS:
             output = _run_read(args, store_path)
         else:
             output = _run_write(args, store_path)
-    except _UsageError as exc:
+    except (_UsageError, argparse.ArgumentTypeError) as exc:
         print(f"{prog}: {exc}", file=sys.stderr)
         return EXIT_USAGE
     except _RefusalError as exc:
@@ -426,14 +505,19 @@ def _run_import(file: Path, prog: str) -> int:
     return 0
 
 
+def _qualified_ref(source: str) -> IssueRef | None:
+    match = _REFERENCE.fullmatch(source)
+    return (
+        IssueRef(match["owner"], match["repo"], int(match["number"])) if match else None
+    )
+
+
 def _read(source: str) -> tuple[str, str | None]:
     """Return the text to lint and the type the source names, if any."""
     if source == "-":
         return sys.stdin.read(), None
-    match = _REFERENCE.fullmatch(source)
-    if match is None:
+    if (ref := _qualified_ref(source)) is None:
         return Path(source).read_text(encoding="utf-8"), None
-    ref = IssueRef(match["owner"], match["repo"], int(match["number"]))
     issue = GhClient().rest("GET", ref.path)
     issue_type = issue.get("type")
     name = issue_type.get("name") if isinstance(issue_type, dict) else None
