@@ -411,15 +411,20 @@ def _write_issue_store(path: Path, *, allow_offline: bool = True) -> dict[str, o
             ["list", "--json", "--offline", "--limit", "1", "--cursor", "0"],
             0,
         ),
+        ("list", "good", ["list"], 0),
+        ("list", "good", ["list", "--cursor", "2"], 0),
         ("list", "rejected", ["list", "--offline"], 1),
         ("list", "unavailable", ["list", "--snapshot"], 2),
+        ("list", "invalid store", ["list"], 2),
         ("list", "malformed", ["list", "--limit", "0"], 64),
+        ("list", "malformed", ["list", "--cursor", "bad"], 64),
         (
             "show",
             "good",
             ["show", "1", "--json", "--snapshot", "--limit", "1", "--cursor", "0"],
             0,
         ),
+        ("show", "good", ["show", "1"], 0),
         ("show", "rejected", ["show", "999", "--snapshot"], 1),
         ("show", "unavailable", ["show", "1", "--fresh"], 2),
         ("show", "malformed", ["show", "1", "--offline", "--fresh"], 64),
@@ -438,6 +443,7 @@ def _write_issue_store(path: Path, *, allow_offline: bool = True) -> dict[str, o
             ],
             0,
         ),
+        ("update", "good", ["update", "1", "--state", "closed"], 0),
         (
             "update",
             "rejected",
@@ -484,10 +490,10 @@ def test_new_issue_verbs_exit_and_stream_contract(
     verb, kind, argv, expected_code = case
     store = tmp_path / "issues.json"
     monkeypatch.setenv("TBHBDEV_ISSUE_STORE", str(store))
-    if kind != "unavailable" or (verb == "show" and kind == "unavailable"):
+    if kind == "invalid store":
+        store.write_text("{}", encoding="utf-8")
+    elif kind != "unavailable" or verb == "show":
         _write_issue_store(store, allow_offline=(kind != "rejected" or verb != "list"))
-    if kind == "unavailable" and verb != "show":
-        store.unlink(missing_ok=True)
 
     code = cli.main(["issue", *argv])
     captured = capsys.readouterr()
@@ -586,10 +592,12 @@ def test_write_updates_version_and_persists(
     assert updated["version"] == 2
 
 
-def test_existing_import_keeps_prior_usage_exit_code(
+@pytest.mark.parametrize("argv", [["issue", "import"], ["issue"]])
+def test_existing_issue_usage_keeps_prior_exit_code(
     capsys: pytest.CaptureFixture[str],
+    argv: list[str],
 ) -> None:
     with pytest.raises(SystemExit) as exc:
-        cli.main(["issue", "import"])
+        cli.main(argv)
     assert exc.value.code == 2
     assert capsys.readouterr().out == ""

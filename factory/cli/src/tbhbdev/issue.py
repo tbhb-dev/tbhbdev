@@ -183,7 +183,7 @@ def _run_write(args: argparse.Namespace, store_path: Path) -> str:
         comments = list(cast("list[object]", updated.get("comments", [])))
         comments.append({"body": args.body, "request_id": args.request_id})
         updated["comments"] = comments
-    elif args.verb == "reopen":
+    else:
         if updated.get("state") == "open":
             msg = f"issue {args.id} is already open"
             raise _RefusalError(msg)
