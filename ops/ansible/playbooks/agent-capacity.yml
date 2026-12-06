@@ -1,0 +1,15 @@
+---
+# Cut the capacity collector over to the monorepo build, one host at a time.
+# Run with --check on the first host, then apply. A host's old binary and
+# launch files stay until its health read works, and a failed host stops the
+# run before the next one is touched. --limit selects only inventory members.
+- name: Install the agent-capacity collector and retire the probe files
+  hosts: agent_hosts:!windows
+  gather_facts: true
+  serial: 1
+  max_fail_percentage: 0
+  vars:
+    agent_capacity_clones:
+      - "{{ agent_capacity_identity.home }}/Code/github.com/tbhb-dev/tools"
+  roles:
+    - agent_capacity

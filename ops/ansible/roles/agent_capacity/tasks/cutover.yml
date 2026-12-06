@@ -1,0 +1,90 @@
+---
+# Runs after the install tasks. Nothing from the previous install is removed
+# until the health read of the new collector works.
+- name: cutover | Read the collector health
+  ansible.builtin.command:
+    argv: "{{ ['systemctl', 'is-active', '--quiet', 'agent-capacity.service'] if ansible_facts.system == 'Linux'
+      else ['/bin/launchctl', 'print', 'system/dev.tbhb.agent-capacity'] }}"
+  changed_when: false
+  when:
+    - agent_capacity_run
+    - not ansible_check_mode
+
+- name: cutover | Read the installed binary checksum
+  ansible.builtin.stat:
+    path: "{{ agent_capacity_binary }}"
+    checksum_algorithm: sha256
+  register: agent_capacity_installed
+  when: not ansible_check_mode
+
+- name: cutover | Read the monorepo build checksum
+  ansible.builtin.stat:
+    path: "{{ agent_capacity_workdir.path }}/agent-capacity-{{ agent_capacity_target }}"
+    checksum_algorithm: sha256
+  delegate_to: localhost
+  run_once: true
+  become: false
+  register: agent_capacity_built
+  when: not ansible_check_mode
+
+- name: cutover | Require the installed binary to be the monorepo build
+  ansible.builtin.assert:
+    that: agent_capacity_installed.stat.checksum == agent_capacity_built.stat.checksum
+    fail_msg: "{{ agent_capacity_binary }} is not the binary built from the monorepo."
+    quiet: true
+  when: not ansible_check_mode
+
+- name: cutover | Find the probe launch files
+  ansible.builtin.find:
+    paths: "{{ '/etc/systemd/system' if ansible_facts.system == 'Linux' else '/Library/LaunchDaemons' }}"
+    patterns: >-
+      {{ ['agent-capacity-probe*'] if ansible_facts.system == 'Linux'
+      else ['dev.tbhb.agent-capacity-probe*'] }}
+  register: agent_capacity_probe_files
+
+# A launch file that is still loaded is a running probe, so only the unloaded
+# ones go. Check mode reads the same state, so it reports what would go.
+- name: cutover | Read which probe launch files are loaded
+  ansible.builtin.command:
+    argv: "{{ ['systemctl', 'is-active', '--quiet', item.path | basename]
+      if ansible_facts.system == 'Linux'
+      else ['/bin/launchctl', 'print', 'system/' ~ (item.path | basename | regex_replace('\\.plist$', ''))] }}"
+  loop: "{{ agent_capacity_probe_files.files }}"
+  loop_control:
+    label: "{{ item.path }}"
+  register: agent_capacity_probe_state
+  check_mode: false
+  changed_when: false
+  failed_when: false
+
+- name: cutover | Remove the unloaded probe launch files
+  ansible.builtin.file:
+    path: "{{ item.item.path }}"
+    state: absent
+  loop: "{{ agent_capacity_probe_state.results }}"
+  loop_control:
+    label: "{{ item.item.path }}"
+  when: item.rc != 0
+
+- name: cutover | Read the clone origins
+  ansible.builtin.command:
+    argv: [git, config, --get, remote.origin.url]
+    chdir: "{{ item }}"
+  loop: "{{ agent_capacity_clones }}"
+  become: true
+  become_user: "{{ agent_capacity_user }}"
+  register: agent_capacity_clone_origins
+  check_mode: false
+  changed_when: false
+
+- name: cutover | Repoint the host clones to the monorepo
+  ansible.builtin.command:
+    argv: [git, remote, set-url, origin, "{{ agent_capacity_monorepo_url }}"]
+    chdir: "{{ item.item }}"
+  loop: "{{ agent_capacity_clone_origins.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+  become: true
+  become_user: "{{ agent_capacity_user }}"
+  changed_when: true
+  when: item.stdout != agent_capacity_monorepo_url

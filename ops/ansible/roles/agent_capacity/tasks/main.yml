@@ -1,0 +1,91 @@
+---
+- name: Check the platform and collector inputs
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.system in ['Linux', 'Darwin']
+      - ansible_facts.architecture in ['x86_64', 'aarch64', 'arm64']
+      - agent_capacity_user is match('^[a-z_][a-z0-9_-]{0,31}$')
+      - agent_capacity_interval is match('^[0-9]+(ns|us|µs|ms|s|m|h)$')
+      - agent_capacity_otlp_protocol in ['grpc', 'http/protobuf']
+      - agent_capacity_otlp_endpoint == '' or agent_capacity_otlp_endpoint is match('^https?://[^/\s"]+$')
+      - agent_capacity_codex_account is match('^[a-z0-9][a-z0-9_-]{0,31}$')
+      - agent_capacity_claude_account is match('^([a-z0-9][a-z0-9_-]{0,31}|/.*)$')
+    quiet: true
+
+- name: Read the collector account home and IDs
+  ansible.builtin.command:
+    argv:
+      - python3
+      - -c
+      - >-
+        import json, pwd, sys;
+        account = pwd.getpwnam(sys.argv[1]);
+        print(json.dumps(dict(home=account.pw_dir, uid=account.pw_uid, gid=account.pw_gid)))
+      - "{{ agent_capacity_user }}"
+  register: agent_capacity_lookup
+  check_mode: false
+  changed_when: false
+
+- name: Set collector identity, spool path, and target platform
+  vars:
+    goos_map:
+      Linux: linux
+      Darwin: darwin
+    goarch_map:
+      x86_64: amd64
+      aarch64: arm64
+      arm64: arm64
+  ansible.builtin.set_fact:
+    agent_capacity_identity: "{{ agent_capacity_lookup.stdout | from_json }}"
+    agent_capacity_effective_spool_dir: >-
+      {{ agent_capacity_spool_dir if agent_capacity_spool_dir | length > 0
+      else (agent_capacity_lookup.stdout | from_json).home ~ '/.local/state/agent-capacity/spool' }}
+    agent_capacity_target: "{{ goos_map[ansible_facts.system] }}-{{ goarch_map[ansible_facts.architecture] }}"
+
+- name: Create the default state directories under the collector home
+  ansible.builtin.file:
+    path: "{{ agent_capacity_identity.home }}/{{ item }}"
+    state: directory
+    owner: "{{ agent_capacity_user }}"
+    group: "{{ agent_capacity_identity.gid }}"
+    mode: "0700"
+  loop:
+    - .local
+    - .local/state
+    - .local/state/agent-capacity
+  when: agent_capacity_spool_dir | length == 0 or ansible_facts.system == 'Darwin'
+
+- name: Create the collector spool directory
+  ansible.builtin.file:
+    path: "{{ agent_capacity_effective_spool_dir }}"
+    state: directory
+    owner: "{{ agent_capacity_user }}"
+    group: "{{ agent_capacity_identity.gid }}"
+    mode: "0700"
+
+- name: Build and install agent-capacity and its launch files
+  block:
+    - name: Build agent-capacity on the controller
+      ansible.builtin.include_tasks: build.yml
+
+    - name: Install the Linux collector binary and systemd unit
+      ansible.builtin.include_tasks: linux.yml
+      when: ansible_facts.system == 'Linux'
+
+    - name: Install the macOS collector binary and launch daemon
+      ansible.builtin.include_tasks: macos.yml
+      when: ansible_facts.system == 'Darwin'
+
+    - name: Check the reloaded collector, then retire the probe files and repoint the clones
+      ansible.builtin.include_tasks: cutover.yml
+  always:
+    - name: Remove the controller build directory
+      ansible.builtin.file:
+        path: "{{ agent_capacity_workdir.path }}"
+        state: absent
+      delegate_to: localhost
+      run_once: true
+      check_mode: false
+      become: false
+      changed_when: false
+      when: agent_capacity_workdir is defined
