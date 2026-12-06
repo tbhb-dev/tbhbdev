@@ -168,15 +168,19 @@ cli_py_library(
     imports = [".."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
+        ":content_model",
         ":content_vet",
         ":issue_check",
         ":issue_ids",
         ":issue_import",
         ":issue_status",
         "//factory/cli/src/tbhbdev/content:issue_client",
+        "//factory/cli/src/tbhbdev/content:issue_edit",
+        "//factory/cli/src/tbhbdev/content:issue_journal",
         "//factory/cli/src/tbhbdev/content:issue_relations",
         "//factory/cli/src/tbhbdev/content:issues",
         "//factory/cli/src/tbhbdev/pull_request:close",
+        "@cli_pip//markdown_it_py",
     ],
 )
 
