@@ -119,12 +119,6 @@ class _GitHubReader:
         except OSError, RuntimeError, ValueError, SubprocessError:
             return {}
 
-    def _visible_nodes(self, batch: list[object], context: str) -> list[Json]:
-        visible = [node for node in batch if isinstance(node, dict)]
-        if len(batch) != len(visible):
-            self.problems.append(f"{context}: restricted endpoint")
-        return visible
-
     def pages(self, query: str, variables: Json, root: str, context: str) -> list[Json]:
         nodes: list[Json] = []
         cursor: str | None = None
@@ -132,25 +126,48 @@ class _GitHubReader:
         while True:
             response = self.fetch(query, variables | {"cursor": cursor})
             page = _at(response, "data", root, "page")
-            batch, info = _at(page, "nodes"), _at(page, "pageInfo")
-            if not isinstance(batch, list) or not isinstance(info, dict):
-                reason = "missing page" if cursor else "restricted or unavailable"
-                self.problems.append(f"{context}: {reason}")
+            batch = self._page_batch(page, cursor, context)
+            if batch is None:
                 return nodes
-            nodes.extend(self._visible_nodes(cast("list[object]", batch), context))
-            match info:
-                case {"hasNextPage": False}:
-                    break
-                case {"hasNextPage": True, "endCursor": str(end)} if end not in seen:
-                    seen.add(end)
-                    cursor = end
-                case _:
-                    self.problems.append(f"{context}: missing page cursor")
-                    return nodes
+            visible, info = batch
+            nodes.extend(visible)
+            valid, cursor = self._advance_cursor(info, seen, context)
+            if not valid:
+                return nodes
+            if cursor is None:
+                break
         count = _at(page, "totalCount")
         if not isinstance(count, int) or count != len(nodes):
             self.problems.append(f"{context}: restricted endpoints or missing results")
         return nodes
+
+    def _page_batch(
+        self, page: object, cursor: str | None, context: str
+    ) -> tuple[list[Json], Json] | None:
+        batch, info = _at(page, "nodes"), _at(page, "pageInfo")
+        if not isinstance(batch, list) or not isinstance(info, dict):
+            reason = "missing page" if cursor else "restricted or unavailable"
+            self.problems.append(f"{context}: {reason}")
+            return None
+        visible = [
+            node for node in cast("list[object]", batch) if isinstance(node, dict)
+        ]
+        if len(batch) != len(visible):
+            self.problems.append(f"{context}: restricted endpoint")
+        return visible, info
+
+    def _advance_cursor(
+        self, info: Json, seen: set[str], context: str
+    ) -> tuple[bool, str | None]:
+        match info:
+            case {"hasNextPage": False}:
+                return True, None
+            case {"hasNextPage": True, "endCursor": str(end)} if end not in seen:
+                seen.add(end)
+                return True, end
+            case _:
+                self.problems.append(f"{context}: missing page cursor")
+                return False, None
 
     def related(
         self, issue: Json, field: str, shape: str, *, options: str = ""
