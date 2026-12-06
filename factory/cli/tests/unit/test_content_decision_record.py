@@ -295,25 +295,20 @@ def test_decision_record_private_receipt_keeps_decider_and_decided_by_raw() -> N
     assert receipt["decided_by"] == "  @tbhb (raw-id: 123)  "
 
 
-@pytest.mark.parametrize(
-    "entry",
-    [
+def test_decision_record_accepts_valid_evidence_prefixes() -> None:
+    for entry in (
         "pr:42",
         "commit:0123456789abcdef0123456789abcdef01234567",
         "run:98765",
         "issue:12",
         "decision:0007",
         "report:2026-12-06-audit",
-    ],
-)
-def test_decision_record_accepts_valid_evidence_prefixes(entry: str) -> None:
-    record = _make_record("decision:1", basis=(entry,))
-    assert record.basis == (entry,)
+    ):
+        assert _make_record("decision:1", basis=(entry,)).basis == (entry,)
 
 
-@pytest.mark.parametrize(
-    "entry",
-    [
+def test_decision_record_rejects_invalid_evidence() -> None:
+    for entry in (
         "url:https://example.test",
         "pr:",
         "commit:HEAD",
@@ -321,11 +316,9 @@ def test_decision_record_accepts_valid_evidence_prefixes(entry: str) -> None:
         "commit:xyz1234",
         "issue",
         "run:123 456",
-    ],
-)
-def test_decision_record_rejects_invalid_evidence(entry: str) -> None:
-    with pytest.raises(Refused):
-        _make_record("decision:1", basis=(entry,))
+    ):
+        with pytest.raises(Refused):
+            _make_record("decision:1", basis=(entry,))
 
 
 def test_decision_record_links_round_trip_both_directions() -> None:
@@ -338,7 +331,9 @@ def test_decision_record_links_round_trip_both_directions() -> None:
     d3 = _make_record(
         "decision:3",
         status="decided",
-        links=DecisionLinks(supersedes=("decision:1",), resolves=("issue:99",)),
+        links=DecisionLinks(
+            supersedes=("decision:1", "decision:99"), resolves=("issue:99",)
+        ),
     )
 
     store = write_decision_record({}, d1)
@@ -381,6 +376,7 @@ def test_decision_record_rejects_invalid_payloads() -> None:
         lambda: DecisionDates.from_dict({"decided": "2026-12-06", "created": 1}),
         lambda: DecisionLinks.from_dict({"amends": "bad"}),
         lambda: DecisionRecord.from_dict({}),
+        lambda: deserialize_records('{"x": {"entry": "links"}}'),
         lambda: deserialize_records("[]"),
     ):
         with pytest.raises(Refused):

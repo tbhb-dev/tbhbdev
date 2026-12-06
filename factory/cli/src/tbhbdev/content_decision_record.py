@@ -244,21 +244,15 @@ class DecisionDates:
     @classmethod
     def from_dict(cls, data: Mapping[str, object]) -> Self:
         """Build DecisionDates from a serialized mapping."""
-        decided = data.get("decided")
-        if not isinstance(decided, str):
-            message = "Decision dates require a string 'decided' value"
+        dates = {
+            key: data.get(key) for key in ("decided", "created", "closed", "review_by")
+        }
+        if not isinstance(dates["decided"], str) or any(
+            value is not None and not isinstance(value, str) for value in dates.values()
+        ):
+            message = "Decision dates require string values"
             raise Refused(message)
-        optional = {key: data.get(key) for key in ("created", "closed", "review_by")}
-        for key, value in optional.items():
-            if value is not None and not isinstance(value, str):
-                message = f"Decision date {key!r} must be a string"
-                raise Refused(message)
-        return cls(
-            decided=decided,
-            created=cast("str | None", optional["created"]),
-            closed=cast("str | None", optional["closed"]),
-            review_by=cast("str | None", optional["review_by"]),
-        )
+        return cls(**cast("dict[str, str]", dates))
 
 
 @dataclass(frozen=True)
@@ -355,24 +349,17 @@ class DecisionRecord:
     @classmethod
     def from_dict(cls, data: Mapping[str, object]) -> Self:
         """Build a DecisionRecord from a serialized mapping."""
-        record_id = data.get("id")
-        status = data.get("status")
+        texts = {
+            key: data.get(key, DECISION_TYPE if key == "type" else None)
+            for key in ("id", "status", "decider", "decided_by", "undo", "type")
+        }
         reversible = data.get("reversible")
-        decider = data.get("decider")
-        decided_by = data.get("decided_by")
-        undo = data.get("undo")
-        record_type = data.get("type", DECISION_TYPE)
         dates_raw = data.get("dates")
         basis_raw = data.get("basis")
         links_raw = data.get("links", {})
         if not (
-            isinstance(record_id, str)
-            and isinstance(status, str)
+            all(isinstance(value, str) for value in texts.values())
             and isinstance(reversible, bool)
-            and isinstance(decider, str)
-            and isinstance(decided_by, str)
-            and isinstance(undo, str)
-            and isinstance(record_type, str)
             and isinstance(dates_raw, Mapping)
             and isinstance(basis_raw, list)
             and all(isinstance(item, str) for item in cast("list[object]", basis_raw))
@@ -381,16 +368,16 @@ class DecisionRecord:
             message = "Invalid DecisionRecord payload"
             raise Refused(message)
         return cls(
-            id=record_id,
-            status=status,
+            id=cast("str", texts["id"]),
+            status=cast("str", texts["status"]),
             reversible=reversible,
-            decider=decider,
-            decided_by=decided_by,
+            decider=cast("str", texts["decider"]),
+            decided_by=cast("str", texts["decided_by"]),
             dates=DecisionDates.from_dict(cast("Mapping[str, object]", dates_raw)),
             basis=tuple(cast("list[str]", basis_raw)),
-            undo=undo,
+            undo=cast("str", texts["undo"]),
             links=DecisionLinks.from_dict(cast("Mapping[str, object]", links_raw)),
-            type=record_type,
+            type=cast("str", texts["type"]),
         )
 
 
@@ -428,14 +415,14 @@ def write_decision_record(
     updated = dict(records)
     updated[record.id] = record
     for forward, inverse in LINK_INVERSES.items():
-        for target_id in cast("tuple[str, ...]", getattr(record.links, forward)):
-            if target_id not in updated and forward == "resolves":
-                updated[target_id] = LinkEntry(id=target_id)
-            if target_id in updated:
-                updated[target_id] = _with_link(updated[target_id], inverse, record.id)
-        for source_id in cast("tuple[str, ...]", getattr(record.links, inverse)):
-            if source_id in updated:
-                updated[source_id] = _with_link(updated[source_id], forward, record.id)
+        for src_field, dst_field in ((forward, inverse), (inverse, forward)):
+            for target_id in cast("tuple[str, ...]", getattr(record.links, src_field)):
+                if target_id not in updated and src_field == "resolves":
+                    updated[target_id] = LinkEntry(id=target_id)
+                if target_id in updated:
+                    updated[target_id] = _with_link(
+                        updated[target_id], dst_field, record.id
+                    )
     return updated
 
 
