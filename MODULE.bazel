@@ -67,6 +67,10 @@ bazel_dep(name = "rules_python_gazelle_plugin", version = "2.5.1")
 bazel_dep(name = "buildifier_prebuilt", version = "10.1.0")
 bazel_dep(name = "rules_shell", version = "0.6.1")
 
+factory_packages = use_repo_rule("//factory:package_inventory.bzl", "package_inventory")
+
+factory_packages(name = "factory_packages")
+
 # Runs each lib/rules e2e workspace as a Bazel test (//:rules_smoke_*).
 bazel_dep(name = "rules_bazel_integration_test", version = "0.37.1", dev_dependency = True)
 

@@ -63,11 +63,13 @@ sh_test(
     args = [
         "$(rootpath :lib_visibility_query)",
         "$(rootpath :factory_visibility_query)",
+        "$(rootpath @factory_packages//:packages.txt)",
     ],
     data = [
         "BUILD.bazel",
         "go.bzl",
         ":factory_visibility_query",
         ":lib_visibility_query",
+        "@factory_packages//:packages.txt",
     ],
 )
