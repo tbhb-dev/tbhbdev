@@ -50,6 +50,18 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "org_fields",
+    srcs = ["org_fields.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":issue_client",
+        ":issues",
+        "//factory/cli/src/tbhbdev:content_model",
+    ],
+)
+
+cli_py_library(
     name = "issue_client",
     srcs = ["issue_client.py"],
     imports = ["../.."],

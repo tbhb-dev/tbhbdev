@@ -26,6 +26,8 @@ PERMISSION_NAMES = frozenset(
         "deployments",
         "discussions",
         "environments",
+        "issue_fields",
+        "issue_types",
         "issues",
         "merge_queues",
         "members",
