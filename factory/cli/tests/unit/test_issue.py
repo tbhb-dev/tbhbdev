@@ -1,8 +1,9 @@
+import copy
 import io
 import json
 import uuid
 from types import SimpleNamespace
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -822,7 +823,7 @@ def test_existing_issue_usage_keeps_prior_exit_code(
 
 class _FakeIssueClient:
     def __init__(
-        self, issues: dict[str, dict[str, object]], *, on_get: object | None = None
+        self, issues: dict[str, dict[str, object]], *, on_get: object = None
     ) -> None:
         self.calls: list[tuple[str, str, dict[str, object] | None]] = []
         self.issues, self._on_get = issues, on_get
@@ -836,19 +837,15 @@ class _FakeIssueClient:
                 return {"full_name": "example/demo", "visibility": "private"}
             if callable(self._on_get):
                 self._on_get(path, self.issues)
-            return cast("dict[str, object]", json.loads(json.dumps(self.issues[path])))
+            return copy.deepcopy(self.issues[path])
         assert method == "PATCH"
         assert payload is not None
         cur = self.issues[path]
-        for key, value in payload.items():
-            cur[key] = (
-                {"name": value} if key == "type" and isinstance(value, str) else value
-            )
-        if isinstance(cur.get("version"), int):
-            version = cur["version"]
-            assert isinstance(version, int)
-            cur["version"] = version + 1
-        return cast("dict[str, object]", json.loads(json.dumps(cur)))
+        for k, v in payload.items():
+            cur[k] = {"name": v} if k == "type" and isinstance(v, str) else v
+        if isinstance(ver := cur.get("version"), int):
+            cur["version"] = ver + 1
+        return copy.deepcopy(cur)
 
 
 def _setup_edit(
@@ -875,15 +872,15 @@ def _setup_edit(
 
 def _defect_fixture() -> dict[str, object]:
     body = (
-        "## Outcome\n\nOld outcome.\n\n## Context\n\nKeep.\n\n"
+        "## Outcome\n\nOld.\n\n## Context\n\nKeep.\n\n"
         '```json tbhbdev-record\n{"version": 1, '
         '"values": {"Severity": "SEV2", "Priority": "P1"}}\n```\n'
     )
     return {
         "number": 7,
-        "title": "Report export fails",
+        "title": "Export fails",
         "type": {"name": "Defect"},
-        "labels": [{"name": "area:cli"}, {"name": "bug"}],
+        "labels": [{"name": "area:cli"}],
         "assignees": [{"login": "alice"}],
         "version": 1,
         "body": body,
@@ -918,15 +915,13 @@ def test_edit_section_clear_fields_and_dry_run(
     assert '"Priority": "P1"' in str(after["body"])
     assert "Severity" not in str(after["body"])
     assert (
-        _run_edit(
-            "--title New --label area:cli --clear-assignees --field Severity=SEV1"
-        )
+        _run_edit("--title New --label bug --clear-assignees --field Severity=SEV1")
         == 0
     )
     capsys.readouterr()
     assert (after["title"], after["labels"], after["assignees"]) == (
         "New",
-        ["area:cli"],
+        ["bug"],
         [],
     )
     assert '"Severity": "SEV1"' in str(after["body"])
