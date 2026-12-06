@@ -51,7 +51,9 @@ def _make_move_touches_client(
             self, _query: str, variables: dict[str, object]
         ) -> dict[str, object]:
             number = int(str(variables["number"]))
-            nodes = edits_by_number.get(number, [])
+            if number not in edits_by_number:
+                return {"data": None}
+            nodes = edits_by_number[number]
             return {
                 "data": {
                     "repository": {"issue": {"userContentEdits": {"nodes": nodes}}}
@@ -81,7 +83,8 @@ def test_move_touches_moves_preamble_and_section_lines_and_preserves_record(
             "version": 1,
             "body": (
                 "## Outcome\n\nGoal.\n\nTouches: `b.py`\n\n"
-                "## Context\n\nBody two.\n\n## Verification\n\n- V1\n"
+                "## Context\n\nBody two.\n```\n## Not a heading\n```\n\n"
+                "## Verification\n\n- V1\n"
             ),
         },
         3: {
@@ -90,25 +93,35 @@ def test_move_touches_moves_preamble_and_section_lines_and_preserves_record(
             "version": 1,
             "body": "## Context\n\nBody three.\n\nTouches: `c.py`\n",
         },
+        7: {
+            "number": 7,
+            "title": "No blank after touches",
+            "version": 1,
+            "body": "Touches: `g.py`\n## Context\n\nBody seven.\n",
+        },
     }
     client_cls = _make_move_touches_client(issues_by_number, {})
-    monkeypatch.setattr("tbhbdev.issue.GhClient", client_cls)
+    monkeypatch.setattr("tbhbdev.issue_move_touches.GhClient", client_cls)
     monkeypatch.setattr("tbhbdev.content.issues._scan", _noop_scan)
     monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
     monkeypatch.setenv("HOME", str(tmp_path))
 
-    assert cli.main(["issue", "move-touches", "o/r#1", "o/r#2", "o/r#3"]) == 0
+    assert cli.main(["issue", "move-touches", "o/r#1", "o/r#2", "o/r#3", "o/r#7"]) == 0
     out = capsys.readouterr().out
     assert "Updated o/r#1" in out
     assert "Updated o/r#2" in out
     assert "Unchanged o/r#3" in out
+    assert "Updated o/r#7" in out
     assert client_cls.patched["/repos/o/r/issues/1"]["body"] == (
         "## Context\n\nBody one.\n\nTouches: `a.py`" + record
     )
     assert client_cls.patched["/repos/o/r/issues/2"]["body"] == (
         "## Outcome\n\nGoal.\n\n"
-        "## Context\n\nBody two.\n\nTouches: `b.py`\n\n"
+        "## Context\n\nBody two.\n```\n## Not a heading\n```\n\nTouches: `b.py`\n\n"
         "## Verification\n\n- V1\n"
+    )
+    assert client_cls.patched["/repos/o/r/issues/7"]["body"] == (
+        "## Context\n\nBody seven.\n\nTouches: `g.py`\n"
     )
     assert "/repos/o/r/issues/3" not in client_cls.patched
 
@@ -131,11 +144,14 @@ def test_move_touches_skips_and_lists_human_edited_issues(
         },
     }
     edits_by_number: dict[int, list[dict[str, object]]] = {
-        4: [{"editor": {"login": "alice", "__typename": "User"}}],
+        4: [
+            {"editor": {"login": "alice", "__typename": "User"}},
+            {"editor": {"login": "alice", "__typename": "User"}},
+        ],
         5: [{"editor": {"login": "tbhbdev[bot]", "__typename": "Bot"}}],
     }
     client_cls = _make_move_touches_client(issues_by_number, edits_by_number)
-    monkeypatch.setattr("tbhbdev.issue.GhClient", client_cls)
+    monkeypatch.setattr("tbhbdev.issue_move_touches.GhClient", client_cls)
     monkeypatch.setattr("tbhbdev.content.issues._scan", _noop_scan)
     monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
     monkeypatch.setenv("HOME", str(tmp_path))
@@ -160,7 +176,7 @@ def test_move_touches_dry_run_on_repo(
         },
     }
     client_cls = _make_move_touches_client(issues_by_number, {})
-    monkeypatch.setattr("tbhbdev.issue.GhClient", client_cls)
+    monkeypatch.setattr("tbhbdev.issue_move_touches.GhClient", client_cls)
     monkeypatch.setattr("tbhbdev.content.issues._scan", _noop_scan)
     monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
     monkeypatch.setenv("HOME", str(tmp_path))
@@ -169,3 +185,47 @@ def test_move_touches_dry_run_on_repo(
     out = capsys.readouterr().out
     assert "Would update o/r#6" in out
     assert client_cls.patched == {}
+
+
+def test_move_touches_error_exits(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    issues_by_number: dict[int, dict[str, object]] = {
+        8: {
+            "number": 8,
+            "title": "Stale",
+            "version": 1,
+            "body": "Touches: `h.py`\n\n## Context\n\nBody eight.\n",
+        },
+    }
+    base_cls = _make_move_touches_client(issues_by_number, {})
+    calls = 0
+
+    class StaleClient(base_cls):  # type: ignore[valid-type, misc]
+        def rest(
+            self, method: str, path: str, payload: dict[str, object] | None = None
+        ) -> object:
+            nonlocal calls
+            if method == "GET" and path == "/repos/o/r/issues/8":
+                calls += 1
+                res = super().rest(method, path, payload)
+                if calls > 1:
+                    res["version"] = 2  # type: ignore[index]
+                return res
+            return super().rest(method, path, payload)
+
+    monkeypatch.setattr("tbhbdev.issue_move_touches.GhClient", StaleClient)
+    monkeypatch.setattr("tbhbdev.content.issues._scan", _noop_scan)
+    monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
+    monkeypatch.setenv("HOME", str(tmp_path))
+
+    assert cli.main(["issue", "move-touches", "bad-target"]) == 64
+    assert cli.main(["issue", "move-touches", "o/r#8"]) == 1
+
+    class ErrorClient(base_cls):  # type: ignore[valid-type, misc]
+        def rest(self, *_args: object, **_kwargs: object) -> object:
+            msg = "boom"
+            raise OSError(msg)
+
+    monkeypatch.setattr("tbhbdev.issue_move_touches.GhClient", ErrorClient)
+    assert cli.main(["issue", "move-touches", "o/r#8"]) == 2

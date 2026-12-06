@@ -7,29 +7,24 @@ import re
 import subprocess  # nosec B404
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING, NoReturn, cast, override
+from typing import NoReturn, cast, override
 from uuid import uuid4
 
-from tbhbdev import content_vet, issue_check, issue_ids, issue_import, issue_status
-from tbhbdev.content import issue_journal, issue_relations
+from tbhbdev import (
+    content_vet,
+    issue_check,
+    issue_ids,
+    issue_import,
+    issue_move_touches,
+    issue_status,
+)
+from tbhbdev.content import issue_relations
 from tbhbdev.content import issues as content
 from tbhbdev.content.issue_client import GhClient, SubprocessError
-from tbhbdev.content.issue_client import audit as _audit
-from tbhbdev.content.issue_client import visibility as _visibility
 from tbhbdev.content.issues import IssueRef, WorkNote
-from tbhbdev.content_model import Json, render_issue_body, split_issue_record
 lazy from tbhbdev.pull_request import close
 
-if TYPE_CHECKING:
-    from collections.abc import Sequence
-
 _REFERENCE = re.compile(r"(?P<owner>[\w.-]+)/(?P<repo>[\w.-]+)#(?P<number>[1-9][0-9]*)")
-_REPO = re.compile(r"(?P<owner>[\w.-]+)/(?P<repo>[\w.-]+)")
-_USER_CONTENT_EDITS = (
-    "query($owner: String!, $repo: String!, $number: Int!) { "
-    "repository(owner: $owner, name: $repo) { issue(number: $number) { "
-    "userContentEdits(first: 100) { nodes { editor { login __typename } } } } } }"
-)
 
 EXIT_OK = 0
 EXIT_REFUSED = 1
@@ -281,7 +276,7 @@ def _run_staged(argv: list[str], prog: str) -> int:
     if args.command == "relations-audit":
         return issue_relations.audit(args.file, prog)
     if args.command == "move-touches":
-        return _run_move_touches(args, prog)
+        return issue_move_touches.run(args.targets, dry_run=args.dry_run, prog=prog)
     if args.command == "lint":
         return _lint(args, prog)
     if args.command == "check":
@@ -378,147 +373,6 @@ def _lint(args: argparse.Namespace, prog: str) -> int:
             print(f"{severity} {finding.code} [{section}] {finding.message}")
     print(f"{len(result.refusals)} errors, {len(result.warnings)} warnings.")
     return 1 if result.refusals else 0
-
-
-def _move_touches_body(body: str) -> str:
-    """Move a Touches: line before ## Context to the last line of ## Context."""
-    prose, record = split_issue_record(body)
-    lines, fence, ctx_start, t_idx = prose.splitlines(), None, None, None
-    c_end = len(lines)
-    for i, ln in enumerate(lines):
-        s = ln.lstrip()
-        if s.startswith(("```", "~~~")):
-            fence = None if fence and s.startswith(fence) else (fence or s[:3])
-        elif fence is None and ln.startswith("## "):
-            if ctx_start is not None:
-                c_end = i
-                break
-            if ln[3:].strip().casefold() == "context":
-                ctx_start = i
-        elif (
-            fence is None
-            and ctx_start is None
-            and t_idx is None
-            and ln.startswith("Touches:")
-        ):
-            t_idx = i
-    if ctx_start is None or t_idx is None:
-        return body
-    t_line, rem = lines.pop(t_idx), 1
-    if t_idx < len(lines) and not lines[t_idx] and (t_idx == 0 or not lines[t_idx - 1]):
-        del lines[t_idx]
-        rem += 1
-    elif (
-        t_idx > 0 and not lines[t_idx - 1] and (t_idx == len(lines) or not lines[t_idx])
-    ):
-        del lines[t_idx - 1]
-        rem += 1
-    ctx_start, c_end = ctx_start - rem, c_end - rem
-    end = c_end
-    while end > ctx_start + 1 and not lines[end - 1]:
-        end -= 1
-    lines[end:c_end] = ["", t_line, *([""] if c_end < len(lines) else [])]
-    out = "\n".join(lines).rstrip("\r\n") + ("\n" if prose.endswith("\n") else "")
-    return render_issue_body(out, record) if record is not None else out
-
-
-def _human_editors(api: GhClient, ref: IssueRef) -> list[str]:
-    v: Json = {"owner": ref.owner, "repo": ref.repo, "number": ref.number}
-    cur: object = api.graphql(_USER_CONTENT_EDITS, v).get("data")
-    for key in ("repository", "issue", "userContentEdits"):
-        cur = cur.get(key) if isinstance(cur, dict) else None
-    raw_nodes = cur.get("nodes") if isinstance(cur, dict) else None
-    if not isinstance(raw_nodes, list):
-        return []
-    out: list[str] = []
-    for node in cast("list[object]", raw_nodes):
-        ed = node.get("editor") if isinstance(node, dict) else None
-        login = str(ed.get("login") or "unknown") if isinstance(ed, dict) else "unknown"
-        if isinstance(ed, dict) and (
-            ed.get("__typename") == "Bot" or login.endswith("[bot]")
-        ):
-            continue
-        if login not in out:
-            out.append(login)
-    return out
-
-
-def _resolve_targets(api: GhClient, targets: list[str]) -> list[IssueRef]:
-    refs: list[IssueRef] = []
-    for t in targets:
-        if m := _REFERENCE.fullmatch(t):
-            refs.append(IssueRef(m["owner"], m["repo"], int(m["number"])))
-        elif m := _REPO.fullmatch(t):
-            o, r, page = m["owner"], m["repo"], 1
-            q = f"/repos/{o}/{r}/issues?state=open&per_page=100&page="
-            while isinstance(raw := api.rest("GET", f"{q}{page}"), list) and raw:
-                refs.extend(
-                    IssueRef(o, r, cast("int", x["number"]))
-                    for x in raw
-                    if "pull_request" not in x
-                )
-                page += 1
-        else:
-            msg = f"invalid target {t!r}; expected owner/repo or owner/repo#N"
-            raise _UsageError(msg)
-    return refs
-
-
-def _patch_body(
-    api: GhClient, ref: IssueRef, current: Json, new_body: str, *, dry_run: bool
-) -> None:
-    repo = f"{ref.owner}/{ref.repo}"
-
-    def validate(_pending: Sequence[str]) -> None:
-        content.check_text(
-            api, new_body, "issue body", _visibility(api, repo), repo=repo
-        )
-
-    if dry_run:
-        validate(("edit_issue",))
-        return
-    pl: Json = {"body": new_body}
-    with issue_journal.write_request(
-        (ref,), "edit_issue", pl, ("edit_issue",), validate
-    ) as st:
-        jnl, rcpt = st or (None, None)
-        if rcpt is not None and not rcpt.pending_steps:
-            return
-        latest = api.rest("GET", ref.path)
-        keys = ("version", "updated_at", "body")
-        if tuple(latest.get(k) for k in keys) != tuple(current.get(k) for k in keys):
-            msg = f"stale revision for {ref.issue_id}: issue changed before write"
-            raise issue_journal.JournalConflict(msg)
-        api.rest("PATCH", ref.path, pl)
-        _audit(ref, "edit_issue", "pass", caller="tbhbdev issue")
-        if jnl is not None and rcpt is not None:
-            jnl.advance(rcpt, "edit_issue", ref.issue_id)
-
-
-def _run_move_touches(args: argparse.Namespace, prog: str) -> int:
-    api = GhClient()
-    try:
-        for ref in _resolve_targets(api, args.targets):
-            cur = api.rest("GET", ref.path)
-            if editors := _human_editors(api, ref):
-                print(f"Skipped {ref.issue_id}: edited by {', '.join(editors)}")
-                continue
-            raw_body = str(cur.get("body") or "")
-            if (new_body := _move_touches_body(raw_body)) == raw_body:
-                print(f"Unchanged {ref.issue_id}")
-                continue
-            _patch_body(api, ref, cur, new_body, dry_run=args.dry_run)
-            print(f"{'Would update' if args.dry_run else 'Updated'} {ref.issue_id}")
-    except _UsageError as exc:
-        print(f"{prog}: {exc}", file=sys.stderr)
-        return EXIT_USAGE
-    except (content.Refused, issue_journal.JournalConflict) as exc:
-        print(f"{prog}: {exc}", file=sys.stderr)
-        return EXIT_REFUSED
-    except (OSError, RuntimeError, TypeError, ValueError, SubprocessError) as exc:
-        print(f"{prog}: {exc}", file=sys.stderr)
-        return EXIT_UNAVAILABLE
-    return EXIT_OK
 
 
 _STAGED = frozenset(

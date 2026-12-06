@@ -168,17 +168,29 @@ cli_py_library(
     imports = [".."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        ":content_model",
         ":content_vet",
         ":issue_check",
         ":issue_ids",
         ":issue_import",
+        ":issue_move_touches",
         ":issue_status",
         "//factory/cli/src/tbhbdev/content:issue_client",
-        "//factory/cli/src/tbhbdev/content:issue_journal",
         "//factory/cli/src/tbhbdev/content:issue_relations",
         "//factory/cli/src/tbhbdev/content:issues",
         "//factory/cli/src/tbhbdev/pull_request:close",
+    ],
+)
+
+cli_py_library(
+    name = "issue_move_touches",
+    srcs = ["issue_move_touches.py"],
+    imports = [".."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":content_model",
+        "//factory/cli/src/tbhbdev/content:issue_client",
+        "//factory/cli/src/tbhbdev/content:issue_journal",
+        "//factory/cli/src/tbhbdev/content:issues",
     ],
 )
 
