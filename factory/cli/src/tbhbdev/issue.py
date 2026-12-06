@@ -7,12 +7,14 @@ import re
 import subprocess  # nosec B404
 import sys
 from collections import defaultdict
+from contextlib import nullcontext
 from pathlib import Path
 from typing import TYPE_CHECKING, NoReturn, cast, override
 from uuid import UUID
 
 from tbhbdev import content_vet, issue_check, issue_import, issue_status
 from tbhbdev.content import issue_relations
+from tbhbdev.content import issues as content_issues
 from tbhbdev.content.issue_client import GhClient
 from tbhbdev.content.issues import IssueRef
 lazy from tbhbdev.pull_request import close
@@ -28,7 +30,7 @@ EXIT_UNAVAILABLE = 2
 EXIT_USAGE = 64
 
 READ_VERBS = frozenset({"list", "show"})
-WRITE_VERBS = frozenset({"update", "comment", "reopen"})
+WRITE_VERBS = frozenset({"update", "comment", "reopen", "edit"})
 NEW_VERBS = READ_VERBS | WRITE_VERBS
 
 
@@ -77,6 +79,22 @@ def _non_blank(raw: str) -> str:
     return raw
 
 
+def _reference(raw: str) -> IssueRef:
+    match = _REFERENCE.fullmatch(raw.strip())
+    if match is None:
+        msg = f"expected OWNER/REPO#N, got {raw!r}"
+        raise argparse.ArgumentTypeError(msg)
+    return IssueRef(match["owner"], match["repo"], int(match["number"]))
+
+
+def _key_value(raw: str) -> tuple[str, str]:
+    key, sep, value = raw.partition("=")
+    if not sep or not key.strip():
+        msg = f"expected KEY=VALUE, got {raw!r}"
+        raise argparse.ArgumentTypeError(msg)
+    return key.strip(), value
+
+
 def _add_read_flags(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--json", action="store_true")
     freshness = parser.add_mutually_exclusive_group()
@@ -118,6 +136,27 @@ def _build_new_parser(prog: str) -> _Parser:
     reopen_parser = sub.add_parser("reopen", help="Reopen a closed issue.")
     reopen_parser.add_argument("id", type=_non_blank)
     _add_write_flags(reopen_parser)
+
+    edit_parser = sub.add_parser(
+        "edit", help="Edit selected fields and sections of a GitHub issue."
+    )
+    edit_parser.add_argument("id", type=_reference)
+    edit_parser.add_argument("--title", type=_non_blank, default=None)
+    edit_parser.add_argument("--type", dest="issue_type", type=_non_blank, default=None)
+    edit_parser.add_argument("--label", action="append", default=None, type=_non_blank)
+    edit_parser.add_argument("--clear-labels", action="store_true")
+    edit_parser.add_argument(
+        "--assignee", action="append", default=None, type=_non_blank
+    )
+    edit_parser.add_argument("--clear-assignees", action="store_true")
+    edit_parser.add_argument("--field", action="append", default=None, type=_key_value)
+    edit_parser.add_argument(
+        "--clear-field", action="append", default=None, type=_non_blank
+    )
+    edit_parser.add_argument(
+        "--section", action="append", default=None, type=_key_value
+    )
+    _add_write_flags(edit_parser)
 
     return parser
 
@@ -209,14 +248,66 @@ def _run_write(args: argparse.Namespace, store_path: Path) -> str:
     return json.dumps({"dry_run": args.dry_run, "issue": updated})
 
 
+def _run_edit(args: argparse.Namespace) -> str:
+    if args.label is not None and args.clear_labels:
+        msg = "cannot combine --label and --clear-labels"
+        raise _UsageError(msg)
+    if args.assignee is not None and args.clear_assignees:
+        msg = "cannot combine --assignee and --clear-assignees"
+        raise _UsageError(msg)
+    labels = [] if args.clear_labels else args.label
+    assignees = [] if args.clear_assignees else args.assignee
+    fields = dict(args.field) if args.field else None
+    sections = dict(args.section) if args.section else None
+    clear_fields = tuple(args.clear_field or ())
+    scope = (
+        content_issues.issue_journal.IssueJournal().request(
+            args.request_id, expected_revision=args.if_version
+        )
+        if args.request_id is not None and not args.dry_run
+        else nullcontext()
+    )
+    try:
+        with scope:
+            result = content_issues.edit_issue(
+                args.id,
+                title=args.title,
+                issue_type=args.issue_type,
+                labels=labels,
+                assignees=assignees,
+                sections=sections,
+                fields=fields,
+                clear_fields=clear_fields,
+                expected_version=args.if_version,
+                client=GhClient(),
+                caller="tbhbdev issue edit",
+                dry_run=args.dry_run,
+            )
+    except content_issues.Refused as exc:
+        raise _RefusalError(str(exc)) from exc
+    except (
+        OSError,
+        UnicodeError,
+        subprocess.CalledProcessError,
+        ValueError,
+        RuntimeError,
+        TypeError,
+    ) as exc:
+        raise _UnavailableError(str(exc)) from exc
+    return json.dumps(result)
+
+
 def _run_new(argv: list[str], prog: str) -> int:
     try:
         args = _build_new_parser(prog).parse_args(argv)
-        store_path = _store_path()
-        if args.verb in READ_VERBS:
-            output = _run_read(args, store_path)
+        if args.verb == "edit":
+            output = _run_edit(args)
         else:
-            output = _run_write(args, store_path)
+            store_path = _store_path()
+            if args.verb in READ_VERBS:
+                output = _run_read(args, store_path)
+            else:
+                output = _run_write(args, store_path)
     except _UsageError as exc:
         print(f"{prog}: {exc}", file=sys.stderr)
         return EXIT_USAGE
