@@ -12,6 +12,8 @@ from tbhbdev.content import issues as cw
 from tbhbdev.pull_request import repository as pr_repository
 from tbhbdev.pull_request.close import main as close_main
 
+pytestmark = pytest.mark.usefixtures("scans")
+
 type Call = tuple[str, str, cw.Json | None]
 REF = cw.IssueRef("example", "demo", 7)
 CHILD = cw.IssueRef("example", "other", 9)
@@ -61,7 +63,7 @@ class RecordingClient:
         return ITEM
 
 
-@pytest.fixture(autouse=True)
+@pytest.fixture
 def scans(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[tuple[str, str]]:
     seen: list[tuple[str, str]] = []
     VISIBILITIES.clear()
