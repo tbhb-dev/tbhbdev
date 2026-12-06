@@ -115,7 +115,8 @@ def test_typed_create_parity_and_dry_run(
     assert sd["receipt"]["status"] == "completed"
     assert [c[:2] for c in sc.calls] == [c[:2] for c in lc.calls]
 
-    monkeypatch.setattr("tbhbdev.content.issues.GhClient", _Client)
+    mc = _Client()
+    monkeypatch.setattr("tbhbdev.content.issues.GhClient", lambda: mc)
     with issue_journal.IssueJournal().request("r-no-field"):
         assert (
             cli.main(

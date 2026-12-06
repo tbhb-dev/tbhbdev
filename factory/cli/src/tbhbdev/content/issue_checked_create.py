@@ -123,7 +123,7 @@ def _verify_created_issue(
     )
     if bad:
         _refuse(f"returned issue {ref.issue_id} verification mismatch")
-    return cast("dict[str, object]", created)
+    return created
 
 
 def checked_create(
