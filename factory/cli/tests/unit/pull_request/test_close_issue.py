@@ -117,7 +117,7 @@ def issue_client(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Mock:
         ("GET", public): {"full_name": "tbhb-dev/public-repo", "visibility": "public"},
         ("POST", f"{repo}/issues"): {"number": 9},
         ("POST", f"{public}/issues"): {"number": 9},
-        ("GET", f"{repo}/issues/9"): {"id": 123, "type": {"name": "Task"}},
+        ("GET", f"{repo}/issues/9"): {"id": 123, "type": {"name": "Feature"}},
         ("GET", f"{public}/issues/9"): {"id": 123, "type": {"name": "Chore"}},
         ("GET", f"{repo}/issues/8"): {"type": {"name": "Epic"}},
         ("GET", f"{other}/issues/8"): {"type": {"name": "Epic"}},
