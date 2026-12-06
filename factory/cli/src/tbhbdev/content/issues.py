@@ -486,23 +486,6 @@ def _build_edit_payload(current: Json, patch: IssueEdit) -> tuple[Json, str, str
     return payload, patch.title if patch.title is not None else str(cur_title), new_body
 
 
-def _scan_edit_payload(api: Client, repo: str, payload: Json) -> None:
-    texts = [
-        (cast("str", payload[k]), f"issue {k}")
-        for k in ("title", "body", "type")
-        if k in payload
-    ]
-    texts += [
-        (x, lbl)
-        for k, lbl in (("labels", "issue label"), ("assignees", "issue assignee"))
-        for x in cast("list[str]", payload.get(k, ()))
-    ]
-    if texts:
-        vis = _visibility(api, repo)
-        for text, lbl in texts:
-            _check_text(api, text, lbl, vis, repo=repo)
-
-
 def edit_issue(
     ref: IssueRef,
     patch: IssueEdit,
@@ -529,7 +512,17 @@ def edit_issue(
             return
         if patch.issue_type is not None:
             _validate_type_change(api, current, patch.issue_type, eff_title, new_body)
-        _scan_edit_payload(api, repo, payload)
+        texts = [
+            (cast("str", payload[k]), f"issue {k}")
+            for k in ("title", "body", "type")
+            if k in payload
+        ]
+        for k, lbl in (("labels", "issue label"), ("assignees", "issue assignee")):
+            texts.extend((x, lbl) for x in cast("list[str]", payload.get(k, ())))
+        if texts:
+            vis = _visibility(api, repo)
+            for text, lbl in texts:
+                _check_text(api, text, lbl, vis, repo=repo)
 
     out: Json = {
         "dry_run": dry_run,
@@ -563,5 +556,8 @@ def edit_issue(
         if journal is not None and receipt is not None:
             journal.advance(receipt, "edit_issue", ref.issue_id)
     raw_new = updated.get("version") if isinstance(updated, dict) else None
-    new_ver = raw_new if type(raw_new) is int else cur_ver + 1
-    return {**out, "version": new_ver, "issue_data": updated}
+    return {
+        **out,
+        "version": raw_new if type(raw_new) is int else cur_ver + 1,
+        "issue_data": updated,
+    }
