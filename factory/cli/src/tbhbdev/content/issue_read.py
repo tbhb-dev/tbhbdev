@@ -13,13 +13,13 @@ from tbhbdev.content_model import split_issue_record
 lazy from tbhbdev.pull_request import close
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Callable, Mapping, Sequence
 
     from tbhbdev.content_model import Json
 
 
 _REFERENCE = re.compile(r"(?P<owner>[\w.-]+)/(?P<repo>[\w.-]+)#(?P<number>[1-9][0-9]*)")
-FILTERS = ("state", "type", "status", "priority", "label", "run", "pr", "query")
+_FILTERS = ("state", "type", "status", "priority", "label", "run", "pr", "query")
 SECTIONS = ("body", "fields", "relations", "notes", "runs")
 _REPOSITORY = """query($owner: String!, $name: String!, %s) {
   repository(owner: $owner, name: $name) { %s }
@@ -70,9 +70,14 @@ class UnavailableError(Exception):
     """Required input or source is unavailable."""
 
 
-def add_flags(parser: argparse.ArgumentParser) -> None:
+def add_flags(
+    parser: argparse.ArgumentParser, *, filter_type: Callable[[str], str] | None = None
+) -> None:
     parser.add_argument("--repo", action="append", metavar="OWNER/REPO")
     parser.add_argument("--include", action="append", choices=SECTIONS)
+    if filter_type is not None:
+        for name in _FILTERS:
+            parser.add_argument(f"--{name}", type=filter_type)
 
 
 def qualified_ref(source: str) -> IssueRef | None:
@@ -323,11 +328,8 @@ def run_if_requested(args: argparse.Namespace) -> int | None:
     if args.verb == "view":
         return _run(args, {})
     if args.verb == "list":
-        filters = {
-            name: value
-            for name in FILTERS
-            if (value := getattr(args, name)) is not None
-        }
+        flags = vars(args)
+        filters = {name: flags[name] for name in _FILTERS if flags[name] is not None}
         if args.repo or args.fresh or args.include or filters:
             return _run(args, filters)
     return None

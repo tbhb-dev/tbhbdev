@@ -26,8 +26,7 @@ EXIT_UNAVAILABLE = 2
 EXIT_USAGE = 64
 
 READ_VERBS = frozenset({"list", "show"})
-WRITE_VERBS = frozenset({"update", "comment", "reopen"})
-NEW_VERBS = READ_VERBS | WRITE_VERBS | {"view"}
+NEW_VERBS = READ_VERBS | {"update", "comment", "reopen", "view"}
 
 
 class _UsageError(Exception):
@@ -89,9 +88,7 @@ def _build_new_parser(prog: str) -> _Parser:
 
     list_parser = sub.add_parser("list", help="List issues.")
     _add_read_flags(list_parser)
-    issue_read.add_flags(list_parser)
-    for name in issue_read.FILTERS:
-        list_parser.add_argument(f"--{name}", type=_non_blank)
+    issue_read.add_flags(list_parser, filter_type=_non_blank)
 
     view_parser = sub.add_parser("view", help="View a GitHub issue.")
     view_parser.add_argument("ref", type=_non_blank)
