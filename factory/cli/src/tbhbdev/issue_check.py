@@ -1,4 +1,4 @@
-"""Check a live GitHub issue against its type schema, area label, and parent."""
+"""Validate issue drafts and check live GitHub issues."""
 
 import json
 import re
@@ -10,6 +10,7 @@ from urllib.parse import urlparse
 from tbhbdev import content_vet
 from tbhbdev.content.issue_client import GhClient
 from tbhbdev.content.issues import IssueRef
+from tbhbdev.pull_request.frontmatter import FrontmatterError, parse_frontmatter
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -18,6 +19,19 @@ EXIT_PASS, EXIT_FAIL, EXIT_ERROR = 0, 1, 2
 _REFERENCE = re.compile(r"(?P<owner>[\w.-]+)/(?P<repo>[\w.-]+)#(?P<number>[1-9][0-9]*)")
 _AREA_LABEL = re.compile(r"^area:[a-z0-9][a-z0-9-]*(/[a-z0-9][a-z0-9-]*)*$")
 _PARENT_TYPES = {"feature": "Epic", "epic": "Initiative"}
+
+
+def lint_draft(text: str, kind: str, schemas: Path) -> content_vet.CheckResult:
+    """Lint issue text with optional YAML frontmatter."""
+    try:
+        metadata, body = parse_frontmatter(text)
+    except FrontmatterError as exc:
+        return content_vet.CheckResult((content_vet.Finding("draft", "", str(exc)),))
+    if metadata is not None and not isinstance(metadata, dict):
+        return content_vet.CheckResult(
+            (content_vet.Finding("draft", "", "Frontmatter must be a mapping."),)
+        )
+    return content_vet.lint(body, kind, schemas, metadata=metadata)
 
 
 @dataclass(frozen=True)

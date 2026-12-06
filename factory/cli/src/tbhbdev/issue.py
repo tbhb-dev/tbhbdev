@@ -11,11 +11,10 @@ from pathlib import Path
 from typing import TYPE_CHECKING, NoReturn, cast, override
 from uuid import UUID
 
-from tbhbdev import content_vet, issue_check, issue_import
+from tbhbdev import content_vet, issue_check, issue_import, issue_status
 from tbhbdev.content import issue_relations
 from tbhbdev.content.issue_client import GhClient
 from tbhbdev.content.issues import IssueRef
-from tbhbdev.pull_request.frontmatter import FrontmatterError, parse_frontmatter
 lazy from tbhbdev.pull_request import close
 
 if TYPE_CHECKING:
@@ -406,6 +405,13 @@ def _run_import(file: Path, prog: str) -> int:
         print(f"{prog}: cannot read issue blocks: {exc}", file=sys.stderr)
         return 2
     findings.extend(issue_import.check(blocks))
+    notes = [b.legacy for b in blocks.values() if b.legacy]
+    report: dict[str, object] = {}
+    if notes and not findings:
+        try:
+            report = issue_status.report(len(blocks), notes)
+        except issue_status.UnmappedStatusError as exc:
+            findings.append(issue_import.Finding(exc.note_id, str(exc)))
     for finding in findings:
         print(f"Refused {finding}", file=sys.stderr)
     for block in blocks.values():
@@ -413,7 +419,10 @@ def _run_import(file: Path, prog: str) -> int:
             print(f"Warning {block.id}: title shape", file=sys.stderr)
     if findings:
         return 1
-    print(f"Checked {len(blocks)} issue blocks.")
+    if report:
+        print(json.dumps(report, indent=2))
+    else:
+        print(f"Checked {len(blocks)} issue blocks.")
     return 0
 
 
@@ -431,18 +440,6 @@ def _read(source: str) -> tuple[str, str | None]:
     return f"# {issue['title']}\n\n{issue.get('body') or ''}", name
 
 
-def _lint_text(text: str, kind: str, schemas: Path) -> content_vet.CheckResult:
-    try:
-        metadata, body = parse_frontmatter(text)
-    except FrontmatterError as exc:
-        return content_vet.CheckResult((content_vet.Finding("draft", "", str(exc)),))
-    if metadata is not None and not isinstance(metadata, dict):
-        return content_vet.CheckResult(
-            (content_vet.Finding("draft", "", "Frontmatter must be a mapping."),)
-        )
-    return content_vet.lint(body, kind, schemas, metadata=metadata)
-
-
 def _lint(args: argparse.Namespace, prog: str) -> int:
     try:
         text, named = _read(args.source)
@@ -454,7 +451,7 @@ def _lint(args: argparse.Namespace, prog: str) -> int:
         print(f"{prog}: give --type for this source", file=sys.stderr)
         return 2
     schemas: Path = args.schemas
-    result = _lint_text(text, kind, schemas)
+    result = issue_check.lint_draft(text, kind, schemas)
     pinned = schemas == content_vet.SCHEMAS
     version = f"version {content_vet.SCHEMA_VERSION}" if pinned else schemas
     print(f"schema: {version}")

@@ -10,6 +10,8 @@ from collections import Counter
 from dataclasses import asdict, dataclass
 from typing import TYPE_CHECKING, NoReturn, cast
 
+from tbhbdev import issue_status
+
 if TYPE_CHECKING:
     from collections.abc import Sequence
     from pathlib import Path
@@ -35,7 +37,7 @@ FIELDS = {
     "parent",
     "blocked-by",
     "duplicate-of",
-}
+} | issue_status.FIELDS
 ITEM_FIELDS = {"criteria", "verification"}
 RELATIONS = ("parent", "blocked-by", "duplicate-of")
 PARENT_TYPES = {"Epic": "Initiative", "Feature": "Epic"}
@@ -76,6 +78,7 @@ class Block:
     parent: str
     blocked_by: tuple[str, ...]
     duplicate_of: str
+    legacy: issue_status.LegacyNote | None = None
 
     def targets(self, relation: str) -> tuple[str, ...]:
         return {
@@ -147,6 +150,7 @@ def _block(id_: str, lines: list[str]) -> Block:
         get("parent"),
         _comma_list(get("blocked-by")),
         get("duplicate-of"),
+        issue_status.parse(id_, get("type"), fields),
     )
 
 
@@ -195,7 +199,7 @@ def _counts(block: Block) -> list[Finding]:
 
 def _check_block(block: Block, blocks: dict[str, Block]) -> list[Finding]:
     findings = _counts(block)
-    if block.type not in TYPES:
+    if block.type not in TYPES | {"Decision"}:
         findings.append(Finding(block.id, "unknown type"))
     parent = blocks.get(block.parent)
     parent_type = parent.type if parent else ""

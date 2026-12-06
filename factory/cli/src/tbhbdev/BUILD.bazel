@@ -171,11 +171,11 @@ cli_py_library(
         ":content_vet",
         ":issue_check",
         ":issue_import",
+        ":issue_status",
         "//factory/cli/src/tbhbdev/content:issue_client",
         "//factory/cli/src/tbhbdev/content:issue_relations",
         "//factory/cli/src/tbhbdev/content:issues",
         "//factory/cli/src/tbhbdev/pull_request:close",
-        "//factory/cli/src/tbhbdev/pull_request:frontmatter",
     ],
 )
 
@@ -188,6 +188,7 @@ cli_py_library(
         ":content_vet",
         "//factory/cli/src/tbhbdev/content:issue_client",
         "//factory/cli/src/tbhbdev/content:issues",
+        "//factory/cli/src/tbhbdev/pull_request:frontmatter",
     ],
 )
 
@@ -196,6 +197,7 @@ cli_py_library(
     srcs = ["issue_import.py"],
     imports = [".."],
     visibility = ["//factory/cli:__subpackages__"],
+    deps = [":issue_status"],
 )
 
 cli_py_library(
@@ -418,4 +420,11 @@ cli_py_library(
     imports = [".."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [":__init__"],
+)
+
+cli_py_library(
+    name = "issue_status",
+    srcs = ["issue_status.py"],
+    imports = [".."],
+    visibility = ["//factory/cli:__subpackages__"],
 )
