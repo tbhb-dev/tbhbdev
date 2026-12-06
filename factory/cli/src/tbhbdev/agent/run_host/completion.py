@@ -102,7 +102,11 @@ def publish_fault(run: Run, prepared: Prepared | None, rc: int) -> None:
     """Publish the run's work, then try a draft pull request for the result."""
     workspace = Path(prepared.paths.worktree) if prepared is not None else None
     result = rescue.on_fault(run, workspace, rc)
-    if workspace is not None and result is not None:
+    if (
+        workspace is not None
+        and result is not None
+        and run.request.job_kind != "mech-fix"
+    ):
         draft_pr.open_draft(run, workspace, rc, result)
 
 
