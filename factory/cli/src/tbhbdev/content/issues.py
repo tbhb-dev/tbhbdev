@@ -544,22 +544,9 @@ def _field_input(spec: Json, value: str | float) -> tuple[Json, str | None]:
     }, None
 
 
-def set_org_fields(  # noqa: PLR0913 -- Public plugin interface.
-    ref: IssueRef,
-    values: Mapping[str, str | float],
-    *,
-    create: bool = False,
-    client: Client | None = None,
-    caller: str = "tbhbdev",
-    dry_run: bool = False,
-) -> Json | None:
-    """Set organization fields by name, sending only the fields in `values`.
-
-    Field and option IDs are discovered under the caller's identity. With
-    `create`, every declared field must be supplied; an Incident has no Work
-    type. Project membership is separate: see `add_to_project`.
-    """
-    api = client if client is not None else GhClient()
+def _plan_org_fields(
+    api: Client, ref: IssueRef, values: Mapping[str, str | float], *, create: bool
+) -> tuple[Json, list[tuple[Json, Json, str | None]]]:
     declared = {
         cast("str", spec["name"]): spec
         for spec in _nodes(
@@ -590,22 +577,51 @@ def set_org_fields(  # noqa: PLR0913 -- Public plugin interface.
         (declared[name], *_field_input(declared[name], value))
         for name, value in values.items()
     ]
-    if dry_run:
-        return {
-            "query": SET_ORG_FIELDS,
-            "fields": [
-                {
-                    "field": spec["name"],
-                    "field_id": spec["id"],
-                    "option_id": option_id,
-                    "audience": spec["audience"],
-                }
-                for spec, _, option_id in chosen
-            ],
-        }
+    return issue, chosen
+
+
+def preview_org_fields(
+    ref: IssueRef,
+    values: Mapping[str, str | float],
+    *,
+    create: bool = False,
+    client: Client | None = None,
+) -> Json:
+    """List each field ID, option ID, and audience; send no mutation."""
+    api = client if client is not None else GhClient()
+    _, chosen = _plan_org_fields(api, ref, values, create=create)
+    return {
+        "query": SET_ORG_FIELDS,
+        "fields": [
+            {
+                "field": spec["name"],
+                "field_id": spec["id"],
+                "option_id": option_id,
+                "audience": spec["audience"],
+            }
+            for spec, _, option_id in chosen
+        ],
+    }
+
+
+def set_org_fields(
+    ref: IssueRef,
+    values: Mapping[str, str | float],
+    *,
+    create: bool = False,
+    client: Client | None = None,
+    caller: str = "tbhbdev",
+) -> None:
+    """Set organization fields by name, sending only the fields in `values`.
+
+    Field and option IDs are discovered under the caller's identity. With
+    `create`, every declared field must be supplied; an Incident has no Work
+    type. Project membership is separate: see `add_to_project`.
+    """
+    api = client if client is not None else GhClient()
+    issue, chosen = _plan_org_fields(api, ref, values, create=create)
     api.graphql(
         SET_ORG_FIELDS,
         {"issue": issue["node_id"], "fields": [sent for _, sent, _ in chosen]},
     )
     _audit(ref, "set_org_fields", "pass", caller=caller)
-    return None

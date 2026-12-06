@@ -1030,9 +1030,7 @@ def test_unknown_field_or_option_is_refused(values: dict[str, str]) -> None:
 
 def test_preview_lists_ids_and_audience_without_mutation() -> None:
     client = OrgClient()
-    preview = cw.set_org_fields(
-        REF, {"Priority": "High", "ID": 3}, client=client, dry_run=True
-    )
+    preview = cw.preview_org_fields(REF, {"Priority": "High", "ID": 3}, client=client)
     assert preview == {
         "query": cw.SET_ORG_FIELDS,
         "fields": [
