@@ -56,7 +56,11 @@ def scans(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[tuple[str, st
 
     monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
     monkeypatch.setattr(issues, "root", lambda: tmp_path)
-    monkeypatch.setattr(issues, "find_tool", lambda name, **_kw: name)
+
+    def find_tool(name: str, **_kwargs: object) -> str:
+        return name
+
+    monkeypatch.setattr(issues, "find_tool", find_tool)
     monkeypatch.setattr(issues.secret_scan, "scan", scan)
     return seen
 
