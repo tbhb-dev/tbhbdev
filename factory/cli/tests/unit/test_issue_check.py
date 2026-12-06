@@ -8,6 +8,7 @@ from unittest.mock import ANY, Mock, call
 import pytest
 
 from tbhbdev import content_vet, issue, issue_check
+from tbhbdev.agent import credentials as agent_credentials
 from tbhbdev.identity import trailers
 
 if TYPE_CHECKING:
@@ -749,3 +750,161 @@ def test_unconfirmed_write_stays_pending(
         call("GET", f"{ISSUE}/comments?per_page=100&page=1"),
     ]
     assert not (tmp_path / "audit.jsonl").exists()
+
+
+def _task_payload(*, valid: bool = True) -> dict[str, object]:
+    return {
+        "node_id": "n1",
+        "title": "Add issue check workflow",
+        "body": "## Outcome\n\nOk.\n",
+        "state": "open",
+        "type": {"name": "Task"},
+        "labels": [{"name": "area:factory"}] if valid else [],
+    }
+
+
+def _mock_gh(
+    monkeypatch: pytest.MonkeyPatch,
+    issue_payload: dict[str, object],
+    *,
+    readiness: str | None = None,
+    comments: list[dict[str, object]] | None = None,
+    fail_get: bool = False,
+) -> list[dict[str, str] | None]:
+    envs: list[dict[str, str] | None] = []
+    f_nodes = (
+        [{"selected": readiness, "field": {"name": "Readiness"}}] if readiness else []
+    )
+    org_nodes = [
+        {
+            "id": "f1",
+            "name": "Readiness",
+            "dataType": "SINGLE_SELECT",
+            "visibility": "PUBLIC",
+            "options": [
+                {"id": "o1", "name": "Ready"},
+                {"id": "o2", "name": "Draft"},
+            ],
+        }
+    ]
+
+    def fake_run(
+        argv: list[str],
+        *,
+        env: dict[str, str] | None = None,
+        **kwargs: object,
+    ) -> subprocess.CompletedProcess[str]:
+        envs.append(env)
+        method, path = (
+            argv[argv.index("--method") + 1],
+            argv[argv.index("--method") + 2],
+        )
+        if fail_get and method == "GET":
+            raise subprocess.CalledProcessError(1, argv, stderr="forced API error")
+        raw = kwargs.get("input")
+        body = json.loads(raw) if path == "graphql" and isinstance(raw, str) else {}
+        query = str(body.get("query", "")) if isinstance(body, dict) else ""
+        gql: object = (
+            {"data": {"organization": {"issueFields": {"nodes": org_nodes}}}}
+            if "organization(" in query
+            else {
+                "data": {
+                    "repository": {
+                        "issue": {"id": "n1", "issueFieldValues": {"nodes": f_nodes}}
+                    }
+                }
+            }
+        )
+        if path == "graphql" and not query.lstrip().startswith("query"):
+            gql = {"data": {"setIssueFieldValue": {"issue": {"id": "n1"}}}}
+        routes: dict[tuple[str, str], object] = {
+            ("GET", "/repos/o/r/issues/1"): issue_payload,
+            ("GET", "/repos/o/r/issues/1/comments"): comments or [],
+            ("GET", "/repos/o/r"): {"full_name": "o/r", "visibility": "public"},
+            ("POST", "/repos/o/r/issues/1/comments"): {"id": 99},
+            ("POST", "graphql"): gql,
+        }
+        return subprocess.CompletedProcess(
+            argv, 0, json.dumps(routes.get((method, path), {})), ""
+        )
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    return envs
+
+
+def _patch_check_io(
+    monkeypatch: pytest.MonkeyPatch, findings: tuple[content_vet.Finding, ...] = ()
+) -> None:
+    monkeypatch.setenv("GH_TOKEN", "env-app-token")
+    monkeypatch.setattr("tbhbdev.content.issues._scan", Mock())
+    monkeypatch.setattr("tbhbdev.content.issue_client.audit", Mock())
+    monkeypatch.setattr(
+        "tbhbdev.issue_check.content_vet.lint",
+        Mock(return_value=content_vet.CheckResult(findings)),
+    )
+
+
+def test_issue_check_prefers_gh_token_over_vault(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _patch_check_io(monkeypatch)
+    vault = Mock(side_effect=AssertionError("vault should not be read"))
+    monkeypatch.setattr(agent_credentials, "issues_write_token", vault)
+    envs = _mock_gh(monkeypatch, _task_payload(), readiness="Draft")
+    assert (
+        issue.main(["check", "o/r#1", "--set-readiness", "--comment"], "tbhbdev") == 0
+    )
+    vault.assert_not_called()
+    assert [e for e in envs if e is not None]
+    assert all(e.get("GH_TOKEN") == "env-app-token" for e in envs if e is not None)
+
+
+@pytest.mark.parametrize(
+    "issue_type",
+    ["Incident", "Problem", "Request", "Decision", "Research", "Spike", None],
+)
+def test_issue_check_skips_other_issue_types(
+    issue_type: str | None,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    payload = _task_payload()
+    payload["type"] = {"name": issue_type} if issue_type is not None else None
+    envs = _mock_gh(monkeypatch, payload)
+    args = ["check", "o/r#1", "--set-readiness", "--comment", "--skip-other-types"]
+    assert issue.main(args, "tbhbdev") == 0
+    assert len(envs) == 1
+    assert "skip" in capsys.readouterr().out.lower()
+
+
+def test_issue_check_rerun_on_unchanged_issue_does_not_write(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    finding = content_vet.Finding("task-verification", "verification", "Add section.")
+    _patch_check_io(monkeypatch, (finding,))
+    payload = _task_payload(valid=False)
+    args = ["check", "o/r#1", "--set-readiness", "--comment", "--skip-other-types"]
+    first = _mock_gh(monkeypatch, payload)
+    assert issue.main(args, "tbhbdev") == 1
+    assert any(e is not None for e in first)
+    body = (
+        "<!-- tbhbdev:issue-check -->\nIssue check failed:\n\n"
+        "- error task-verification [verification] Add section.\n"
+        "- error area-label [labels] Issue must have exactly one area label."
+    )
+    second = _mock_gh(
+        monkeypatch, payload, readiness="Draft", comments=[{"id": 99, "body": body}]
+    )
+    assert issue.main(args, "tbhbdev") == 1
+    assert all(e is None for e in second)
+
+
+def test_issue_check_forced_api_error_fails_without_writing(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("GH_TOKEN", "env-app-token")
+    envs = _mock_gh(monkeypatch, _task_payload(), fail_get=True)
+    args = ["check", "o/r#1", "--set-readiness", "--comment", "--skip-other-types"]
+    assert issue.main(args, "tbhbdev") == 2
+    assert "tbhbdev:" in capsys.readouterr().err
+    assert all(e is None for e in envs)
