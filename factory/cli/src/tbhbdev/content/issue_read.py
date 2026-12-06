@@ -25,13 +25,13 @@ _REPOSITORY = """query($owner: String!, $name: String!, %s) {
   repository(owner: $owner, name: $name) { %s }
 }"""
 _ISSUE_FIELDS = "id number title body state issueType { name } updatedAt lastEditedAt"
-_PAGE_INFO = "totalCount pageInfo { hasNextPage endCursor }"
+_CONNECTION = (
+    "page: %s(first: 100, after: $cursor%s) {"
+    " nodes { %s } totalCount pageInfo { hasNextPage endCursor } }"
+)
 _REPOSITORY_PAGE = _REPOSITORY % (
     "$cursor: String",
-    (
-        "page: issues(first: 100, after: $cursor, states: [OPEN, CLOSED]) {"
-        f"nodes {{ {_ISSUE_FIELDS} }} {_PAGE_INFO} }}"
-    ),
+    _CONNECTION % ("issues", ", states: [OPEN, CLOSED]", _ISSUE_FIELDS),
 )
 _QUALIFIED_ISSUE = _REPOSITORY % (
     "$number: Int!",
@@ -123,39 +123,39 @@ class _GitHubReader:
         while True:
             response = self.fetch(query, variables | {"cursor": cursor})
             page = _at(response, "data", root, "page")
-            batch = _at(page, "nodes")
-            info = _at(page, "pageInfo")
-            if not isinstance(batch, list) or not isinstance(info, dict):
-                reason = "missing page" if cursor else "restricted or unavailable"
-                self.problems.append(f"{context}: {reason}")
-                return nodes
+            match _at(page, "nodes"), _at(page, "pageInfo"):
+                case list(batch), dict(info):
+                    pass
+                case _:
+                    reason = "missing page" if cursor else "restricted or unavailable"
+                    self.problems.append(f"{context}: {reason}")
+                    return nodes
             visible = [
                 node for node in cast("list[object]", batch) if isinstance(node, dict)
             ]
             nodes.extend(visible)
             if len(batch) != len(visible):
                 self.problems.append(f"{context}: restricted endpoint")
-            more = info.get("hasNextPage")
-            if more is False:
-                count = _at(page, "totalCount")
-                if not isinstance(count, int) or count != len(nodes):
-                    reason = "restricted endpoints or missing results"
-                    self.problems.append(f"{context}: {reason}")
-                return nodes
-            end = info.get("endCursor")
-            if more is not True or not isinstance(end, str) or not end or end in seen:
-                self.problems.append(f"{context}: missing page cursor")
-                return nodes
-            seen.add(end)
-            cursor = end
+            match info:
+                case {"hasNextPage": False}:
+                    break
+                case {"hasNextPage": True, "endCursor": str(end)} if (
+                    end and end not in seen
+                ):
+                    seen.add(end)
+                    cursor = end
+                case _:
+                    self.problems.append(f"{context}: missing page cursor")
+                    return nodes
+        count = _at(page, "totalCount")
+        if not isinstance(count, int) or count != len(nodes):
+            self.problems.append(f"{context}: restricted endpoints or missing results")
+        return nodes
 
     def related(
         self, issue: Json, field: str, shape: str, *, options: str = ""
     ) -> list[Json]:
-        connection = (
-            f"page: {field}(first: 100, after: $cursor{options}) {{"
-            f"nodes {{ {shape} }} {_PAGE_INFO} }}"
-        )
+        connection = _CONNECTION % (field, options, shape)
         return self.pages(
             _NODE % (", $cursor: String", connection),
             {"id": issue["node_id"]},
@@ -206,22 +206,7 @@ class _GitHubReader:
         ):
             row["notes"] = self.related(row, "comments", "id body updatedAt")
         if "relations" in sections:
-            response = self.fetch(
-                _NODE % ("", f"parent {{ {_ENDPOINT} }}"), {"id": row["node_id"]}
-            )
-            parent = _at(response, "data", "node", "parent")
-            parent_address = _endpoint(parent) if isinstance(parent, dict) else None
-            relations = {
-                field: [_endpoint(node) for node in self.related(row, field, _ENDPOINT)]
-                for field in _RELATIONS
-            }
-            if (
-                not isinstance(_at(response, "data", "node"), dict)
-                or any("restricted" in endpoints for endpoints in relations.values())
-                or parent_address == "restricted"
-            ):
-                self.problems.append(f"{row['address']}: restricted relation endpoint")
-            row["relations"] = relations | {"parent": parent_address}
+            row["relations"] = self.relations(row)
         notes = cast("list[Json]", row.get("notes", []))
         text = "\n".join([str(row["body"]), *(str(note["body"]) for note in notes)])
         if "runs" in sections or "run" in filters:
@@ -238,6 +223,44 @@ class _GitHubReader:
                 for repo, number in _PR_REF.findall(text)
             ]
         return row
+
+    def relations(self, row: Json) -> Json:
+        query = _NODE % ("", f"parent {{ {_ENDPOINT} }}")
+        node = _at(self.fetch(query, {"id": row["node_id"]}), "data", "node")
+        parent = _at(node, "parent")
+        parent_address = _endpoint(parent) if isinstance(parent, dict) else None
+        relations = {
+            field: [_endpoint(node) for node in self.related(row, field, _ENDPOINT)]
+            for field in _RELATIONS
+        }
+        if (
+            not isinstance(node, dict)
+            or parent_address == "restricted"
+            or any("restricted" in endpoints for endpoints in relations.values())
+        ):
+            self.problems.append(f"{row['address']}: restricted relation endpoint")
+        return {**relations, "parent": parent_address}
+
+    def summaries(
+        self, repos: Sequence[str], reference: IssueRef | str | None
+    ) -> list[Json]:
+        if isinstance(reference, IssueRef):
+            owner, name = reference.owner, reference.repo
+            variables: Json = {"owner": owner, "name": name, "number": reference.number}
+            response = self.fetch(_QUALIFIED_ISSUE, variables)
+            node = _at(response, "data", "repository", "issue")
+            if isinstance(node, dict):
+                return [self.summary(node, f"{owner}/{name}".casefold())]
+            self.problems.append(f"{reference.issue_id}: restricted or unavailable")
+            return []
+        rows = []
+        for repo in dict.fromkeys(repo.casefold() for repo in repos):
+            owner, name = repo.split("/", 1)
+            nodes = self.pages(
+                _REPOSITORY_PAGE, {"owner": owner, "name": name}, "repository", repo
+            )
+            rows.extend(self.summary(node, repo) for node in nodes)
+        return rows
 
 
 def _matches(row: Json, filters: Mapping[str, str]) -> bool:
@@ -272,50 +295,14 @@ def _read_github_issues(
 ) -> tuple[list[Json], list[str]]:
     """Read visible GitHub issues and report any gaps in the result."""
     reader = _GitHubReader()
-    rows = []
-    if isinstance(reference, IssueRef):
-        response = reader.fetch(
-            _QUALIFIED_ISSUE,
-            {
-                "owner": reference.owner,
-                "name": reference.repo,
-                "number": reference.number,
-            },
-        )
-        if not isinstance(node := _at(response, "data", "repository", "issue"), dict):
-            return [], [f"{reference.issue_id}: restricted or unavailable"]
-        repo = f"{reference.owner}/{reference.repo}".casefold()
-        rows.append(reader.summary(node, repo))
-    else:
-        for repo in dict.fromkeys(repo.casefold() for repo in repos):
-            owner, name = repo.split("/", 1)
-            nodes = reader.pages(
-                _REPOSITORY_PAGE, {"owner": owner, "name": name}, "repository", repo
-            )
-            rows.extend(reader.summary(node, repo) for node in nodes)
-        if reference is not None:
-            identifier = _uuid(reference)
-            rows = [
-                row
-                for row in rows
-                if (
-                    row["id"] == identifier
-                    if identifier
-                    else reference
-                    in (
-                        _at(row, "fields", "Name"),
-                        *cast("list[str]", _at(row, "fields", "aliases") or []),
-                    )
-                )
-            ]
-            if len(rows) <= 1 and reader.problems:
-                return [], reader.problems
+    rows = reader.summaries(repos, reference)
+    if isinstance(reference, str):
+        rows = _matching_reference(rows, reference)
+        if len(rows) <= 1 and reader.problems:
+            return [], reader.problems
     if reference is None or len(rows) == 1:
-        rows = [
-            row
-            for row in (reader.details(row, sections, filters) for row in rows)
-            if _matches(row, filters)
-        ]
+        detailed = (reader.details(row, sections, filters) for row in rows)
+        rows = [row for row in detailed if _matches(row, filters)]
     keep = {"id", "address", "repo", "title", "state", "type", "revisions", "labels"}
     keep.update(sections)
     rows.sort(key=lambda row: (row["id"] is None, str(row["id"]), str(row["address"])))
@@ -324,9 +311,24 @@ def _read_github_issues(
     ], reader.problems
 
 
+def _matching_reference(rows: list[Json], reference: str) -> list[Json]:
+    if identifier := _uuid(reference):
+        return [row for row in rows if row["id"] == identifier]
+    matches = []
+    for row in rows:
+        aliases = cast("list[str]", _at(row, "fields", "aliases") or [])
+        if reference in (_at(row, "fields", "Name"), *aliases):
+            matches.append(row)
+    return matches
+
+
 def run_if_requested(args: argparse.Namespace) -> int | None:
     if args.verb == "view":
-        return _run(args, {})
+        ref = qualified_ref(args.ref) if "#" in args.ref else args.ref
+        if ref is None:
+            msg = "expected a qualified address of the form owner/repo#N"
+            raise argparse.ArgumentTypeError(msg)
+        return _run(args, {}, ref)
     if args.verb == "list":
         flags = vars(args)
         filters = {name: flags[name] for name in _FILTERS if flags[name] is not None}
@@ -335,15 +337,7 @@ def run_if_requested(args: argparse.Namespace) -> int | None:
     return None
 
 
-def _run(args: argparse.Namespace, filters: dict[str, str]) -> int:
-    if args.verb == "list" and (args.offline or args.snapshot):
-        msg = "GitHub list options require a live read"
-        raise argparse.ArgumentTypeError(msg)
-    ref = args.ref if args.verb == "view" else None
-    if ref is not None and "#" in ref and (ref := qualified_ref(ref)) is None:
-        msg = "expected a qualified address of the form owner/repo#N"
-        raise argparse.ArgumentTypeError(msg)
-    repos = args.repo or []
+def _repositories(repos: list[str], ref: IssueRef | str | None) -> list[str]:
     if not repos and not isinstance(ref, IssueRef):
         done = close.gh(
             ["repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner"]
@@ -352,19 +346,42 @@ def _run(args: argparse.Namespace, filters: dict[str, str]) -> int:
             msg = "cannot resolve the current GitHub repository; supply --repo"
             raise UnavailableError(msg)
         repos = [done.stdout.strip()]
-    repos = [close.issue_repository(repo) for repo in repos]
-    rows, problems = _read_github_issues(repos, ref, args.include or [], filters)
+    return [close.issue_repository(repo) for repo in repos]
+
+
+def _view_result(
+    rows: list[Json], ref: IssueRef | str, problems: list[str]
+) -> Json | None:
+    if len(rows) == 1 or (not rows and problems):
+        return next(iter(rows), None)
+    addresses = ", ".join(str(row["address"]) for row in rows)
+    msg = f"ambiguous alias {ref}: {addresses}" if rows else f"issue {ref} not found"
+    raise RefusalError(msg)
+
+
+def _print_rows(rows: list[Json], sections: Sequence[str], problems: list[str]) -> None:
+    for row in rows:
+        print(f"{row['id'] or '-'}\t{row['address']}\t{row['state']}\t{row['title']}")
+        for section in sections:
+            print(f"{section}: {json.dumps(row[section], ensure_ascii=False)}")
+    if not rows and not problems:
+        print("(no issues)")
+    sys.stderr.writelines(f"{problem}\n" for problem in problems)
+
+
+def _run(
+    args: argparse.Namespace, filters: dict[str, str], ref: IssueRef | str | None = None
+) -> int:
+    if ref is None and (args.offline or args.snapshot):
+        msg = "GitHub list options require a live read"
+        raise argparse.ArgumentTypeError(msg)
+    sections = args.include or []
+    rows, problems = _read_github_issues(
+        _repositories(args.repo or [], ref), ref, sections, filters
+    )
     result: Json = {"schema_version": 1, "complete": not problems, "problems": problems}
     if ref is not None:
-        if len(rows) > 1 or not (rows or problems):
-            addresses = ", ".join(str(row["address"]) for row in rows)
-            msg = (
-                f"ambiguous alias {ref}: {addresses}"
-                if rows
-                else f"issue {ref} not found"
-            )
-            raise RefusalError(msg)
-        result["issue"] = next(iter(rows), None)
+        result["issue"] = _view_result(rows, ref, problems)
     else:
         end = args.cursor + args.limit if args.limit is not None else len(rows)
         rows, cursor = rows[args.cursor : end], end if end < len(rows) else None
@@ -372,13 +389,5 @@ def _run(args: argparse.Namespace, filters: dict[str, str]) -> int:
     if args.json:
         print(json.dumps(result))
     else:
-        for row in rows:
-            print(
-                f"{row['id'] or '-'}\t{row['address']}\t{row['state']}\t{row['title']}"
-            )
-            for section in args.include or []:
-                print(f"{section}: {json.dumps(row[section], ensure_ascii=False)}")
-        if not rows and not problems:
-            print("(no issues)")
-        sys.stderr.writelines(f"{problem}\n" for problem in problems)
+        _print_rows(rows, sections, problems)
     return 2 if problems else 0
