@@ -53,6 +53,7 @@ def test_secret_preflight_reads_only_file_metadata() -> None:
     check = MAIN_TASKS[2]
     assert check["loop"] == [
         "github_webhook_secret",
+        "grafana_webhook_secret",
         "event_gateway_session_tokens",
         "tunnel_token",
     ]
