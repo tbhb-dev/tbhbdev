@@ -355,7 +355,7 @@ def _refuse(msg: str) -> NoReturn:
     raise Refused(msg)
 
 
-def _read_endpoint(
+def _read_ep(
     api: Client, ref: IssueRef, *, is_pr: bool = False, ver: object = None
 ) -> Json:
     path = f"/repos/{ref.owner}/{ref.repo}/pulls/{ref.number}" if is_pr else ref.path
@@ -448,19 +448,17 @@ def link_issue(
     **opts: object,
 ) -> Json:
     """Validate and apply or remove an issue relationship or PR prerequisite."""
-    if relation not in _LINK_SPEC:
-        _refuse(f"unsupported link relation: {relation}")
-    if relation != "pr" and source == target:
-        _refuse(f"cannot link {source.issue_id} to itself")
+    if relation not in _LINK_SPEC or (relation != "pr" and source == target):
+        _refuse(f"invalid link {source.issue_id} -> {target.issue_id} ({relation})")
     rem, caller, dry = (
         bool(opts.get("remove", False)),
         str(opts.get("caller", "tbhbdev")),
         bool(opts.get("dry_run", False)),
     )
     api = _client(client, f"{source.owner}/{source.repo}")
-    s_data = _read_endpoint(api, source, ver=opts.get("if_version"))
-    t_data = _read_endpoint(
-        api, target, is_pr=(relation == "pr"), ver=opts.get("target_version")
+    s_data, t_data = (
+        _read_ep(api, source, ver=opts.get("if_version")),
+        _read_ep(api, target, is_pr=(relation == "pr"), ver=opts.get("target_version")),
     )
     if relation != "pr" and s_data["id"] == t_data["id"]:
         _refuse(f"cannot link {source.issue_id} to itself")
@@ -511,7 +509,7 @@ def link_issue(
             )
         _audit(source, f"{'un' if rem else ''}link_{kind}", caller=caller)
     f_ref, t_ref = (target, source) if relation == "blocking" else (source, target)
-    res: Json = {
+    return {
         "action": "remove" if rem else "set",
         "kind": kind,
         "direction": relation,
@@ -522,5 +520,4 @@ def link_issue(
         },
         "forward": {"from": f_ref.issue_id, "to": t_ref.issue_id, "edge": f_edge},
         "inverse": {"from": t_ref.issue_id, "to": f_ref.issue_id, "edge": i_edge},
-    }
-    return res | extra
+    } | extra

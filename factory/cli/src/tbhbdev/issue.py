@@ -341,24 +341,22 @@ def _lint(args: argparse.Namespace, prog: str) -> int:
     return 1 if result.refusals else 0
 
 
-_LINK_FLAGS = (
-    ("--parent", "parent_issue", "parent"),
-    ("--blocked-by", "blocked_by", "blocked-by"),
-    ("--blocking", "blocking", "blocking"),
-    ("--duplicate-of", "duplicate_of", "duplicate-of"),
-    ("--related", "related", "related"),
-    ("--pr", "pr", "pr"),
-)
+_LINK_MAP = {
+    "parent_issue": "parent",
+    "blocked_by": "blocked-by",
+    "blocking": "blocking",
+    "duplicate_of": "duplicate-of",
+    "related": "related",
+    "pr": "pr",
+}
 
 
 def _resolve_ref(
-    raw: tuple[str | None, int], default_repo: str | None = None
+    raw: tuple[str | None, int], repo: str | None = None
 ) -> content.IssueRef:
-    repo, number = raw
-    owner, name = (
-        repo or default_repo or close.pr_repository.origin_repository()
-    ).split("/", 1)
-    return content.IssueRef(owner, name, number)
+    r, num = raw
+    owner, name = (r or repo or close.pr_repository.origin_repository()).split("/", 1)
+    return content.IssueRef(owner, name, num)
 
 
 def _build_link_parser(prog: str) -> argparse.ArgumentParser:
@@ -367,8 +365,12 @@ def _build_link_parser(prog: str) -> argparse.ArgumentParser:
     linking = sub.add_parser("link", help="Set or remove an issue link.")
     linking.add_argument("issue", type=close.issue_reference)
     rel = linking.add_mutually_exclusive_group(required=True)
-    for flag, dest, _ in _LINK_FLAGS:
-        rel.add_argument(flag, dest=dest, type=close.issue_reference)
+    for dest, flag in _LINK_MAP.items():
+        rel.add_argument(
+            f"--{flag.replace('parent', 'parent')}",
+            dest=dest,
+            type=close.issue_reference,
+        )
     for sub_p in (
         linking,
         *(sub.add_parser(v) for v in ("link-sub", "unlink-sub", "block", "unblock")),
@@ -433,7 +435,7 @@ def _run_link_or_create(args: argparse.Namespace) -> int:
         if args.verb == "link":
             src, tgt, rel, rem = next(
                 (args.issue, getattr(args, d), r, args.remove)
-                for _, d, r in _LINK_FLAGS
+                for d, r in _LINK_MAP.items()
                 if getattr(args, d) is not None
             )
         elif args.verb in {"link-sub", "unlink-sub"}:
@@ -450,16 +452,19 @@ def _run_link_or_create(args: argparse.Namespace) -> int:
                 if args.blocked_by is not None
                 else (args.first, args.blocking, "blocking")
             )
-        out = content.link_issue(
-            _resolve_ref(src),
-            _resolve_ref(tgt),
-            rel,
-            remove=rem,
-            if_version=args.if_version,
-            caller="tbhbdev issue",
-            dry_run=args.dry_run,
+        print(
+            json.dumps(
+                content.link_issue(
+                    _resolve_ref(src),
+                    _resolve_ref(tgt),
+                    rel,
+                    remove=rem,
+                    if_version=args.if_version,
+                    caller="tbhbdev issue",
+                    dry_run=args.dry_run,
+                )
+            )
         )
-        print(json.dumps(out))
     except (OSError, UnicodeError, content.Refused) as exc:
         print(exc, file=sys.stderr)
         return EXIT_REFUSED
