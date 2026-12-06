@@ -1,6 +1,9 @@
-"""Policy rules for archive-only repository writes and protected repositories."""
+"""Policy rules for repository archives and organization issue definitions."""
 
 # cspell:words bhbdev adget
+
+import json
+from pathlib import Path
 
 import pytest
 
@@ -131,6 +134,44 @@ def test_org_issue_definitions(
             allowed=code == "allowed", code=code, path=path, permission=permission
         )
     )
+
+
+def test_approved_org_issue_descriptions() -> None:
+    path = Path("org-issue-descriptions.json")
+    descriptions: dict[str, dict[str, str]] = json.loads(
+        path.read_text(encoding="utf-8")
+    )
+    assert descriptions == {
+        "issue-types": {
+            "Task": (
+                "Part of a leaf that gets its own run. "
+                "Sub-issue of one non-Task leaf or service record"
+            ),
+            "Change": (
+                "Alters a running host, service or account, with its class, risk, "
+                "plan, approver, rollback and verification"
+            ),
+            "Request": (
+                "Asks the operator, or another role, "
+                "for an action, access or information"
+            ),
+        },
+        "issue-fields": {
+            "ID": (
+                "Immutable record identifier. "
+                "Check it's unused across work items and decisions before writing"
+            ),
+            "Name": (
+                "Human lookup slug from the filename. "
+                "The native issue title stays the title"
+            ),
+            "Severity": "Impact of a defect, an incident or a problem",
+        },
+    }
+    for family, entries in descriptions.items():
+        endpoint = f"/orgs/tbhb-dev/{family}/42"
+        for description in entries.values():
+            assert policy.check("PATCH", endpoint, {"description": description}).allowed
 
 
 @pytest.mark.parametrize(
