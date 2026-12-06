@@ -134,7 +134,21 @@ def test_issue_checks(
     assert joined_check.path == "blocks.acceptance-criteria.content.1.items.0.visible"
 
 
-@pytest.mark.parametrize("source", ["review", "Audit", "Backport", "Operator"])
+APPROVED_SOURCES = (
+    "Operator",
+    "Review",
+    "Incident",
+    "Check",
+    "Backport",
+    "Triage",
+    "Coord",
+    "Agent",
+    "Design work",
+    "Audit",
+)
+
+
+@pytest.mark.parametrize("source", [*APPROVED_SOURCES, "review", "Unknown"])
 def test_work_issue_schema(source: str) -> None:
     draft = normalize(
         "# Readers can retry previews\n\n"
@@ -153,7 +167,15 @@ def test_work_issue_schema(source: str) -> None:
         },
     )
     result = content_vet.check(draft, SCHEMAS, parent_type="Epic")
-    assert result == content_vet.CheckResult()
+    if source == "Unknown":
+        diagnostic = "\n".join(
+            content_vet.format_refusal(item)
+            for item in result.refusals
+            if item.path == "metadata.fields.source"
+        )
+        assert all(f'"{value}"' in diagnostic for value in APPROVED_SOURCES), diagnostic
+    else:
+        assert result == content_vet.CheckResult()
 
 
 @pytest.mark.parametrize(
