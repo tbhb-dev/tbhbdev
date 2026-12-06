@@ -40,32 +40,32 @@ def _tokenize(query: str) -> list[_Token] | None:
         match = _TOKEN_SPEC.match(query, pos)
         if match is None:
             return None
-        pos = match.end()
-        kind = match.lastgroup
-        if kind is None or kind == "SKIP":
-            continue
-        raw = match.group(kind)
-        if kind == "BLOCK":
-            tokens.append(_Token("STRING", raw[3:-3].replace('\\"""', '"""')))
-        elif kind == "STRING":
-            val = raw[1:-1].replace('\\"', '"').replace("\\\\", "\\")
-            tokens.append(_Token("STRING", val))
-        else:
-            tokens.append(_Token(kind, raw))
+        pos, kind = match.end(), match.lastgroup
+        if kind and kind != "SKIP":
+            raw = match.group(kind)
+            if kind == "BLOCK":
+                tokens.append(_Token("STRING", raw[3:-3].replace('\\"""', '"""')))
+            elif kind == "STRING":
+                tokens.append(
+                    _Token(
+                        "STRING", raw[1:-1].replace('\\"', '"').replace("\\\\", "\\")
+                    )
+                )
+            else:
+                tokens.append(_Token(kind, raw))
     return tokens
 
 
 def _close(tokens: list[_Token], start: int, open_ch: str, close_ch: str) -> int:
     if start >= len(tokens) or tokens[start] != _Token("PUNCT", open_ch):
         return -1
-    depth = 1
-    for idx in range(start + 1, len(tokens)):
-        if tokens[idx] == _Token("PUNCT", open_ch):
-            depth += 1
-        elif tokens[idx] == _Token("PUNCT", close_ch):
-            depth -= 1
-            if depth == 0:
-                return idx
+    depth = 0
+    for idx in range(start, len(tokens)):
+        depth += (tokens[idx] == _Token("PUNCT", open_ch)) - (
+            tokens[idx] == _Token("PUNCT", close_ch)
+        )
+        if depth == 0:
+            return idx
     return -1
 
 

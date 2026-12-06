@@ -153,44 +153,33 @@ def test_org_issue_definitions(
 
 
 @pytest.mark.parametrize(
-    ("query", "variables"),
+    "query",
     [
-        ("mutation C { createProjectV2(input: {}) { projectV2 { id } } }", None),
-        ("mutation U { updateProjectV2(input: {}) { projectV2 { id } } }", None),
+        "mutation C { createProjectV2(input: {}) { projectV2 { id } } }",
+        "mutation U { updateProjectV2(input: {}) { projectV2 { id } } }",
+        "mutation CF { createProjectV2Field(input: {}) { projectV2Field { id } } }",
         (
-            (
-                "mutation CF { createProjectV2Field(input: {})"
-                " { projectV2Field { ... on ProjectV2SingleSelectField { id } } } }"
-            ),
-            None,
+            "mutation UF { updateProjectV2Field(input: {})"
+            " { projectV2Field { ... on ProjectV2SingleSelectField { id } } } }"
         ),
-        (
-            (
-                "mutation UF { updateProjectV2Field(input: {})"
-                " { projectV2Field { ... on ProjectV2SingleSelectField { id } } } }"
-            ),
-            None,
-        ),
-        (
-            "mutation L { linkProjectV2ToRepository(input: {}) { repository { id } } }",
-            None,
-        ),
-        ('query Q { organization(login: "tbhb-dev") { id } }', None),
-        (
-            (
-                "query QV($l: String!)"
-                " { organization(login: $l) { projectV2(number: 1) { id } } }"
-            ),
-            {"l": "tbhb-dev"},
-        ),
+        "mutation L { linkProjectV2ToRepository(input: {}) { repository { id } } }",
+        'query Q { organization(login: "tbhb-dev") { id projectV2 { id } } }',
     ],
 )
-def test_graphql_project_operations_allowed(
-    query: str, variables: dict[str, object] | None
-) -> None:
-    body: dict[str, object] = {"query": query}
-    if variables is not None:
-        body["variables"] = variables
+def test_graphql_project_operations_allowed(query: str) -> None:
+    assert policy.check("POST", "/graphql", {"query": query}) == policy.Decision(
+        allowed=True,
+        code="allowed",
+        path="/graphql",
+        permission="organization_projects",
+    )
+
+
+def test_graphql_org_query_with_variable_allowed() -> None:
+    body: dict[str, object] = {
+        "query": "query Q($l: String!) { organization(login: $l) { id } }",
+        "variables": {"l": "tbhb-dev"},
+    }
     assert policy.check("POST", "/graphql", body) == policy.Decision(
         allowed=True,
         code="allowed",
@@ -200,50 +189,44 @@ def test_graphql_project_operations_allowed(
 
 
 @pytest.mark.parametrize(
-    ("query", "extra", "code"),
+    ("query", "code"),
     [
-        ("mutation D { deleteProjectV2(input: {}) { id } }", {}, "project_deletion"),
+        ("mutation D { deleteProjectV2(input: {}) { id } }", "project_deletion"),
+        ("mutation D { deleteProjectV2Field(input: {}) { id } }", "project_deletion"),
+        ("mutation D { deleteProjectV2Item(input: {}) { id } }", "project_deletion"),
+        ("mutation D { x: deleteProjectV2(input: {}) { id } }", "project_deletion"),
+        ('query F { organization(login: "other-org") { id } }', "foreign_owner"),
+        ("mutation { createProjectV2(input: {}) { id } }", "unnamed_operation"),
+        ('query { organization(login: "tbhb-dev") { id } }', "unnamed_operation"),
+        ('{ organization(login: "tbhb-dev") { id } }', "unnamed_operation"),
+        ("mutation A { addProjectV2ItemById(input: {}) { id } }", "endpoint_denied"),
+        ("query V { viewer { login } }", "endpoint_denied"),
         (
-            "mutation D { deleteProjectV2Field(input: {}) { id } }",
-            {},
-            "project_deletion",
-        ),
-        (
-            "mutation D { deleteProjectV2Item(input: {}) { id } }",
-            {},
-            "project_deletion",
-        ),
-        ("mutation D { x: deleteProjectV2(input: {}) { id } }", {}, "project_deletion"),
-        ('query F { organization(login: "other-org") { id } }', {}, "foreign_owner"),
-        (
-            "query FV($l: String!) { organization(login: $l) { id } }",
-            {"variables": {"l": "other-org"}},
-            "foreign_owner",
-        ),
-        ("mutation { createProjectV2(input: {}) { id } }", {}, "unnamed_operation"),
-        ('query { organization(login: "tbhb-dev") { id } }', {}, "unnamed_operation"),
-        ('{ organization(login: "tbhb-dev") { id } }', {}, "unnamed_operation"),
-        (
-            "mutation A { addProjectV2ItemById(input: {}) { id } }",
-            {},
-            "endpoint_denied",
-        ),
-        ("query V { viewer { login } }", {}, "endpoint_denied"),
-        (
-            'query M { organization(login: "tbhb-dev") { membersWithRole { id } } }',
-            {},
-            "endpoint_denied",
-        ),
-        (
-            "mutation C { createProjectV2(input: {}) { id } }",
-            {"operationName": "Other"},
+            'query M { organization(login: "tbhb-dev") { members { id } } }',
             "endpoint_denied",
         ),
     ],
 )
-def test_graphql_project_operations_refused(
-    query: str, extra: dict[str, object], code: str
-) -> None:
-    assert policy.check("POST", "/graphql", {"query": query, **extra}) == (
-        policy.Decision(allowed=False, code=code, path="/graphql")
+def test_graphql_project_operations_refused(query: str, code: str) -> None:
+    assert policy.check("POST", "/graphql", {"query": query}) == policy.Decision(
+        allowed=False, code=code, path="/graphql"
     )
+
+
+def test_graphql_foreign_var_and_mismatched_operation_name() -> None:
+    assert policy.check(
+        "POST",
+        "/graphql",
+        {
+            "query": "query F($l: String!) { organization(login: $l) { id } }",
+            "variables": {"l": "other"},
+        },
+    ) == policy.Decision(allowed=False, code="foreign_owner", path="/graphql")
+    assert policy.check(
+        "POST",
+        "/graphql",
+        {
+            "query": "mutation C { createProjectV2(input: {}) { id } }",
+            "operationName": "Other",
+        },
+    ) == policy.Decision(allowed=False, code="endpoint_denied", path="/graphql")
