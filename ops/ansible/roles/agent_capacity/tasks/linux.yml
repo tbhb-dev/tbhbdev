@@ -6,7 +6,7 @@
     owner: root
     group: root
     mode: "0755"
-  notify: Restart agent-capacity
+  register: agent_capacity_linux_binary
 
 - name: linux | Install the agent-capacity systemd unit
   ansible.builtin.template:
@@ -15,7 +15,7 @@
     owner: root
     group: root
     mode: "0644"
-  notify: Restart agent-capacity
+  register: agent_capacity_linux_unit
 
 - name: linux | Enable and start agent-capacity
   ansible.builtin.systemd_service:
@@ -27,8 +27,44 @@
     - agent_capacity_run
     - not ansible_check_mode
 
-# The restart waits in the handler queue until the play ends. Run it now, so the
-# cutover reads the health of the replacement and a failed start stops the run
-# before anything from the old install is removed.
+- name: linux | Check whether the running collector predates the installed files
+  ansible.builtin.command:
+    argv:
+      - python3
+      - -c
+      - |
+        import os, subprocess, sys
+        pid = int(subprocess.check_output(
+            ["systemctl", "show", "-p", "MainPID", "--value", "agent-capacity.service"],
+            text=True,
+        ).strip() or 0)
+        try:
+            exe_ok = pid > 0 and os.path.realpath(f"/proc/{pid}/exe") == os.path.realpath(sys.argv[1])
+            proc_ns = os.stat(f"/proc/{pid}").st_mtime_ns
+        except OSError:
+            exe_ok, proc_ns = False, 0
+        files_ns = max(max(os.stat(p).st_mtime_ns, os.stat(p).st_ctime_ns) for p in sys.argv[1:])
+        print("stale" if (not exe_ok or proc_ns < files_ns) else "current")
+      - "{{ agent_capacity_binary }}"
+      - /etc/systemd/system/agent-capacity.service
+  register: agent_capacity_linux_state
+  changed_when: false
+  when:
+    - agent_capacity_run
+    - not ansible_check_mode
+
+# Restart immediately when the installed files changed or the running process
+# predates them (for example after an interrupted rollout), so cutover reads
+# the replacement's health before removing probes or repointing clones.
 - name: linux | Restart the collector before the cutover reads its health
-  ansible.builtin.meta: flush_handlers
+  ansible.builtin.systemd_service:
+    name: agent-capacity.service
+    daemon_reload: true
+    state: restarted
+  when:
+    - agent_capacity_run
+    - not ansible_check_mode
+    - >-
+      (agent_capacity_linux_binary is changed)
+      or (agent_capacity_linux_unit is changed)
+      or (agent_capacity_linux_state.stdout == 'stale')
