@@ -2,6 +2,7 @@
 - name: gitleaks | Install gitleaks binary and private config for this account
   become: true
   become_user: "{{ agent_workspace_user }}"
+  when: not ansible_check_mode
   vars:
     agent_workspace_gitleaks_cache: "{{ agent_workspace_home }}/.cache/gitleaks"
     agent_workspace_gitleaks_release: >-

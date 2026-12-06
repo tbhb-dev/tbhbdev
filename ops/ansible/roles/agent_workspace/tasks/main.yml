@@ -183,7 +183,6 @@
       ansible.builtin.include_tasks: gitleaks.yml
       vars:
         agent_workspace_config_home: "{{ agent_workspace_home }}"
-      when: not ansible_check_mode
 
     - name: Read the reviews App credentials through the controller's Connect token
       ansible.builtin.set_fact:
