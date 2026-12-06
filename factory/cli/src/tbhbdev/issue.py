@@ -137,26 +137,21 @@ def _build_new_parser(prog: str) -> _Parser:
     reopen_parser.add_argument("id", type=_non_blank)
     _add_write_flags(reopen_parser)
 
-    edit_parser = sub.add_parser(
-        "edit", help="Edit selected fields and sections of a GitHub issue."
-    )
-    edit_parser.add_argument("id", type=_reference)
-    edit_parser.add_argument("--title", type=_non_blank, default=None)
-    edit_parser.add_argument("--type", dest="issue_type", type=_non_blank, default=None)
-    edit_parser.add_argument("--label", action="append", default=None, type=_non_blank)
-    edit_parser.add_argument("--clear-labels", action="store_true")
-    edit_parser.add_argument(
-        "--assignee", action="append", default=None, type=_non_blank
-    )
-    edit_parser.add_argument("--clear-assignees", action="store_true")
-    edit_parser.add_argument("--field", action="append", default=None, type=_key_value)
-    edit_parser.add_argument(
-        "--clear-field", action="append", default=None, type=_non_blank
-    )
-    edit_parser.add_argument(
-        "--section", action="append", default=None, type=_key_value
-    )
-    _add_write_flags(edit_parser)
+    edit = sub.add_parser("edit", help="Edit fields and sections of a GitHub issue.")
+    edit.add_argument("id", type=_reference)
+    edit.add_argument("--title", type=_non_blank)
+    edit.add_argument("--type", dest="issue_type", type=_non_blank)
+    for flag, kind in (
+        ("--label", _non_blank),
+        ("--assignee", _non_blank),
+        ("--field", _key_value),
+        ("--clear-field", _non_blank),
+        ("--section", _key_value),
+    ):
+        edit.add_argument(flag, action="append", type=kind)
+    edit.add_argument("--clear-labels", action="store_true")
+    edit.add_argument("--clear-assignees", action="store_true")
+    _add_write_flags(edit)
 
     return parser
 
@@ -249,17 +244,9 @@ def _run_write(args: argparse.Namespace, store_path: Path) -> str:
 
 
 def _run_edit(args: argparse.Namespace) -> str:
-    if args.label is not None and args.clear_labels:
-        msg = "cannot combine --label and --clear-labels"
+    if (args.label and args.clear_labels) or (args.assignee and args.clear_assignees):
+        msg = "cannot combine value and --clear-* flags"
         raise _UsageError(msg)
-    if args.assignee is not None and args.clear_assignees:
-        msg = "cannot combine --assignee and --clear-assignees"
-        raise _UsageError(msg)
-    labels = [] if args.clear_labels else args.label
-    assignees = [] if args.clear_assignees else args.assignee
-    fields = dict(args.field) if args.field else None
-    sections = dict(args.section) if args.section else None
-    clear_fields = tuple(args.clear_field or ())
     scope = (
         content_issues.issue_journal.IssueJournal().request(
             args.request_id, expected_revision=args.if_version
@@ -267,19 +254,19 @@ def _run_edit(args: argparse.Namespace) -> str:
         if args.request_id is not None and not args.dry_run
         else nullcontext()
     )
+    patch = content_issues.IssueEdit(
+        title=args.title,
+        issue_type=args.issue_type,
+        labels=[] if args.clear_labels else args.label,
+        assignees=[] if args.clear_assignees else args.assignee,
+        sections=dict(args.section) if args.section else None,
+        fields=dict(args.field) if args.field else None,
+        clear_fields=tuple(args.clear_field or ()),
+        expected_version=args.if_version,
+    )
     try:
         with scope:
-            patch = content_issues.IssueEdit(
-                title=args.title,
-                issue_type=args.issue_type,
-                labels=labels,
-                assignees=assignees,
-                sections=sections,
-                fields=fields,
-                clear_fields=clear_fields,
-                expected_version=args.if_version,
-            )
-            result = content_issues.edit_issue(
+            res = content_issues.edit_issue(
                 args.id,
                 patch,
                 client=GhClient(),
@@ -297,7 +284,7 @@ def _run_edit(args: argparse.Namespace) -> str:
         TypeError,
     ) as exc:
         raise _UnavailableError(str(exc)) from exc
-    return json.dumps(result)
+    return json.dumps(res)
 
 
 def _run_new(argv: list[str], prog: str) -> int:

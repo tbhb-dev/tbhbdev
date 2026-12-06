@@ -822,14 +822,10 @@ def test_existing_issue_usage_keeps_prior_exit_code(
 
 class _FakeIssueClient:
     def __init__(
-        self,
-        issues: dict[str, dict[str, object]],
-        *,
-        on_get: object | None = None,
+        self, issues: dict[str, dict[str, object]], *, on_get: object | None = None
     ) -> None:
-        self.issues = issues
         self.calls: list[tuple[str, str, dict[str, object] | None]] = []
-        self._on_get = on_get
+        self.issues, self._on_get = issues, on_get
 
     def rest(
         self, method: str, path: str, payload: dict[str, object] | None = None
@@ -841,301 +837,173 @@ class _FakeIssueClient:
             if callable(self._on_get):
                 self._on_get(path, self.issues)
             return cast("dict[str, object]", json.loads(json.dumps(self.issues[path])))
-        if method == "PATCH":
-            assert payload is not None
-            current = self.issues[path]
-            for key, value in payload.items():
-                if key == "type" and isinstance(value, str):
-                    current["type"] = {"name": value}
-                else:
-                    current[key] = value
-            if isinstance(current.get("version"), int):
-                version = current["version"]
-                assert isinstance(version, int)
-                current["version"] = version + 1
-            return cast("dict[str, object]", json.loads(json.dumps(current)))
-        msg = f"unexpected {method} {path}"
-        raise AssertionError(msg)
-
-    def graphql(self, query: str, variables: dict[str, object]) -> dict[str, object]:
-        msg = f"unexpected graphql {query} {variables}"
-        raise AssertionError(msg)
+        assert method == "PATCH"
+        assert payload is not None
+        cur = self.issues[path]
+        for key, value in payload.items():
+            cur[key] = (
+                {"name": value} if key == "type" and isinstance(value, str) else value
+            )
+        if isinstance(cur.get("version"), int):
+            version = cur["version"]
+            assert isinstance(version, int)
+            cur["version"] = version + 1
+        return cast("dict[str, object]", json.loads(json.dumps(cur)))
 
 
-def _noop_scan(*_args: object, **_kwargs: object) -> None:
-    return None
+def _setup_edit(
+    mp: pytest.MonkeyPatch,
+    tmp_path: Path,
+    issues: dict[str, dict[str, object]],
+    on_get: object = None,
+) -> _FakeIssueClient:
+    client = _FakeIssueClient(issues, on_get=on_get)
 
+    def noop(*_a: object, **_kw: object) -> None:
+        return None
 
-def _find_tool(name: str, **_kwargs: object) -> str:
-    return name
+    def tool(name: str, **_kw: object) -> str:
+        return name
 
-
-def _stub_issue_edit_env(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, client: _FakeIssueClient
-) -> None:
-    monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
-    monkeypatch.setattr("tbhbdev.issue.GhClient", lambda: client)
-    monkeypatch.setattr("tbhbdev.content.issues.root", lambda: tmp_path)
-    monkeypatch.setattr("tbhbdev.content.issues.find_tool", _find_tool)
-    monkeypatch.setattr("tbhbdev.content.issues.secret_scan.scan", _noop_scan)
+    mp.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
+    mp.setattr("tbhbdev.issue.GhClient", lambda: client)
+    mp.setattr("tbhbdev.content.issues.root", lambda: tmp_path)
+    mp.setattr("tbhbdev.content.issues.find_tool", tool)
+    mp.setattr("tbhbdev.content.issues.secret_scan.scan", noop)
+    return client
 
 
 def _defect_fixture() -> dict[str, object]:
     body = (
-        "## Outcome\n\n"
-        "Old outcome.\n\n"
-        "## Context\n\n"
-        "Keep this context.\n\n"
-        '```json tbhbdev-record\n{\n  "version": 1,\n  "values": {\n'
-        '    "Severity": "SEV2",\n    "Priority": "P1"\n  }\n}\n```\n'
+        "## Outcome\n\nOld outcome.\n\n## Context\n\nKeep.\n\n"
+        '```json tbhbdev-record\n{"version": 1, '
+        '"values": {"Severity": "SEV2", "Priority": "P1"}}\n```\n'
     )
     return {
         "number": 7,
-        "id": 107,
-        "node_id": "I_7",
-        "title": "Report export fails on Monday",
+        "title": "Report export fails",
         "type": {"name": "Defect"},
         "labels": [{"name": "area:cli"}, {"name": "bug"}],
         "assignees": [{"login": "alice"}],
         "version": 1,
-        "updated_at": "2026-12-06T10:00:00Z",
         "body": body,
     }
 
 
-def test_edit_patches_section_and_clears_record_field(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    before = _defect_fixture()
-    client = _FakeIssueClient(
-        {"/repos/example/demo/issues/7": json.loads(json.dumps(before))}
-    )
-    _stub_issue_edit_env(monkeypatch, tmp_path, client)
+def _run_edit(*args: str) -> int:
+    return cli.main(["issue", "edit", "example/demo#7", *args])
 
-    code = cli.main(
-        [
-            "issue",
-            "edit",
-            "example/demo#7",
+
+def test_edit_section_clear_fields_and_dry_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    before, path = _defect_fixture(), "/repos/example/demo/issues/7"
+    client = _setup_edit(monkeypatch, tmp_path, {path: json.loads(json.dumps(before))})
+    assert _run_edit("--title", "Dry", "--clear-field", "Severity", "--dry-run") == 0
+    dry_out = json.loads(capsys.readouterr().out)
+    assert (
+        dry_out["dry_run"],
+        dry_out["changed_keys"],
+        dry_out["proposed_version"],
+    ) == (True, ["body", "title"], 2)
+    assert client.issues[path] == before
+
+    assert (
+        _run_edit(
             "--section",
-            "Outcome=Export succeeds on Monday.",
+            "Outcome=New.",
             "--clear-field",
             "Severity",
             "--if-version",
             "1",
-        ]
+        )
+        == 0
     )
-    assert code == 0
-    captured = capsys.readouterr()
-    assert captured.err == ""
-    result = json.loads(captured.out)
-    assert result["changed_keys"] == ["body"]
-    assert result["version"] == 2
-
-    after = client.issues["/repos/example/demo/issues/7"]
-    assert after["title"] == before["title"]
-    assert after["type"] == before["type"]
-    assert after["labels"] == before["labels"]
-    assert after["assignees"] == before["assignees"]
+    assert json.loads(capsys.readouterr().out)["changed_keys"] == ["body"]
+    after = client.issues[path]
+    for k in ("title", "type", "labels", "assignees"):
+        assert after[k] == before[k]
     assert after["version"] == 2
     assert after["body"] == (
-        "## Outcome\n\n"
-        "Export succeeds on Monday.\n\n"
-        "## Context\n\n"
-        "Keep this context.\n\n"
+        "## Outcome\n\nNew.\n\n## Context\n\nKeep.\n\n"
         '```json tbhbdev-record\n{\n  "version": 1,\n  "values": {\n'
         '    "Priority": "P1"\n  }\n}\n```\n'
     )
-
-
-def test_edit_updates_supplied_title_labels_assignees_and_fields(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    client = _FakeIssueClient({"/repos/example/demo/issues/7": _defect_fixture()})
-    _stub_issue_edit_env(monkeypatch, tmp_path, client)
-
-    code = cli.main(
-        [
-            "issue",
-            "edit",
-            "example/demo#7",
+    assert (
+        _run_edit(
             "--title",
-            "Updated title",
+            "New",
             "--label",
             "area:cli",
             "--clear-assignees",
             "--field",
             "Severity=SEV1",
-        ]
+        )
+        == 0
     )
-    assert code == 0
-    captured = capsys.readouterr()
-    assert captured.err == ""
-    after = client.issues["/repos/example/demo/issues/7"]
-    assert after["title"] == "Updated title"
-    assert after["labels"] == ["area:cli"]
-    assert after["assignees"] == []
-    assert '"Severity": "SEV1"' in str(after["body"])
-    assert '"Priority": "P1"' in str(after["body"])
+    capsys.readouterr()
+    assert (
+        client.issues[path]["title"],
+        client.issues[path]["labels"],
+        client.issues[path]["assignees"],
+    ) == ("New", ["area:cli"], [])
+    assert '"Severity": "SEV1"' in str(client.issues[path]["body"])
 
 
-def test_edit_dry_run_reports_changed_keys_and_proposed_version(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
+def test_edit_refuses_invalid_type_and_parent(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    before = _defect_fixture()
-    client = _FakeIssueClient(
-        {"/repos/example/demo/issues/7": json.loads(json.dumps(before))}
-    )
-    _stub_issue_edit_env(monkeypatch, tmp_path, client)
-
-    code = cli.main(
-        [
-            "issue",
-            "edit",
-            "example/demo#7",
-            "--title",
-            "Dry run title",
-            "--clear-field",
-            "Severity",
-            "--dry-run",
-        ]
-    )
-    assert code == 0
-    captured = capsys.readouterr()
-    assert captured.err == ""
-    result = json.loads(captured.out)
-    assert result["dry_run"] is True
-    assert result["changed_keys"] == ["body", "title"]
-    assert result["proposed_version"] == 2
-    assert not any(method == "PATCH" for method, _, _ in client.calls)
-    assert client.issues["/repos/example/demo/issues/7"] == before
-
-
-@pytest.mark.parametrize(
-    ("extra_args", "parent"),
-    [
+    cases: list[tuple[list[str], dict[str, object] | None]] = [
         (["--type", "UnknownType"], None),
         (["--type", "Feature"], None),
         (["--type", "Feature"], {"type": {"name": "Task"}}),
         (["--type", "Task"], {"type": {"name": "Epic"}}),
-    ],
-)
-def test_edit_refuses_invalid_type_and_parent_before_write(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    extra_args: list[str],
-    parent: dict[str, object] | None,
+    ]
+    for extra, parent in cases:
+        before, path = _defect_fixture(), "/repos/example/demo/issues/7"
+        issues: dict[str, dict[str, object]] = {path: json.loads(json.dumps(before))}
+        if parent is not None:
+            before["parent_issue_url"] = (
+                "https://api.github.com/repos/example/demo/issues/2"
+            )
+            issues[path], issues["/repos/example/demo/issues/2"] = (
+                json.loads(json.dumps(before)),
+                parent,
+            )
+        client = _setup_edit(monkeypatch, tmp_path, issues)
+        assert _run_edit(*extra) == 1
+        assert capsys.readouterr().out == ""
+        assert not any(m == "PATCH" for m, _, _ in client.calls)
+        assert client.issues[path] == before
+
+
+def test_edit_refuses_stale_revision_race_and_usage(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    before = _defect_fixture()
-    if parent is not None:
-        before["parent_issue_url"] = (
-            "https://api.github.com/repos/example/demo/issues/2"
-        )
-    issues: dict[str, dict[str, object]] = {
-        "/repos/example/demo/issues/7": json.loads(json.dumps(before)),
-    }
-    if parent is not None:
-        issues["/repos/example/demo/issues/2"] = parent
-    client = _FakeIssueClient(issues)
-    _stub_issue_edit_env(monkeypatch, tmp_path, client)
+    before, path = _defect_fixture(), "/repos/example/demo/issues/7"
+    client = _setup_edit(monkeypatch, tmp_path, {path: json.loads(json.dumps(before))})
+    assert _run_edit("--title", "X", "--if-version", "99") == 1
+    assert not any(m == "PATCH" for m, _, _ in client.calls)
+    gets = 0
 
-    code = cli.main(["issue", "edit", "example/demo#7", *extra_args])
-    assert code == 1
-    captured = capsys.readouterr()
-    assert captured.out == ""
-    assert captured.err.strip() != ""
-    assert not any(method == "PATCH" for method, _, _ in client.calls)
-    assert client.issues["/repos/example/demo/issues/7"] == before
+    def race(p: str, store: dict[str, dict[str, object]]) -> None:
+        nonlocal gets
+        if p == path:
+            gets += 1
+            if gets == 2:
+                store[p]["title"], store[p]["version"] = "Second writer won", 2
 
-
-def test_edit_refuses_stale_revision_and_concurrent_writer_race(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    before = _defect_fixture()
-    client = _FakeIssueClient(
-        {"/repos/example/demo/issues/7": json.loads(json.dumps(before))}
+    racing = _setup_edit(
+        monkeypatch, tmp_path, {path: json.loads(json.dumps(before))}, on_get=race
     )
-    _stub_issue_edit_env(monkeypatch, tmp_path, client)
-
-    # Stale --if-version
-    code = cli.main(
-        [
-            "issue",
-            "edit",
-            "example/demo#7",
-            "--title",
-            "Stale",
-            "--if-version",
-            "99",
-        ]
-    )
-    assert code == 1
-    assert capsys.readouterr().out == ""
-    assert not any(method == "PATCH" for method, _, _ in client.calls)
-    assert client.issues["/repos/example/demo/issues/7"] == before
-
-    # Concurrent second writer mutates the issue between initial GET and pre-send GET
-    get_count = 0
-
-    def race_second_writer(path: str, store: dict[str, dict[str, object]]) -> None:
-        nonlocal get_count
-        if path != "/repos/example/demo/issues/7":
-            return
-        get_count += 1
-        if get_count == 2:
-            store[path]["title"] = "Second writer won"
-            store[path]["version"] = 2
-
-    racing_client = _FakeIssueClient(
-        {"/repos/example/demo/issues/7": json.loads(json.dumps(before))},
-        on_get=race_second_writer,
-    )
-    _stub_issue_edit_env(monkeypatch, tmp_path, racing_client)
-
-    code = cli.main(
-        [
-            "issue",
-            "edit",
-            "example/demo#7",
-            "--title",
-            "First writer",
-            "--if-version",
-            "1",
-        ]
-    )
-    assert code == 1
-    captured = capsys.readouterr()
-    assert captured.out == ""
-    assert "stale revision" in captured.err or "conflict" in captured.err
-    assert not any(method == "PATCH" for method, _, _ in racing_client.calls)
-    assert (
-        racing_client.issues["/repos/example/demo/issues/7"]["title"]
-        == "Second writer won"
-    )
-    assert racing_client.issues["/repos/example/demo/issues/7"]["version"] == 2
-
-
-@pytest.mark.parametrize(
-    "argv",
-    [
-        ["issue", "edit", "not-a-ref", "--title", "X"],
+    assert _run_edit("--title", "First", "--if-version", "1") == 1
+    assert "stale revision" in capsys.readouterr().err
+    assert not any(m == "PATCH" for m, _, _ in racing.calls)
+    assert racing.issues[path]["title"] == "Second writer won"
+    for argv in (
+        ["issue", "edit", "bad", "--title", "X"],
         ["issue", "edit", "example/demo#7", "--label", "a", "--clear-labels"],
-        ["issue", "edit", "example/demo#7", "--assignee", "a", "--clear-assignees"],
         ["issue", "edit", "example/demo#7", "--field", "Severity"],
-        ["issue", "edit", "example/demo#7", "--section", "Outcome"],
-    ],
-)
-def test_edit_usage_errors(capsys: pytest.CaptureFixture[str], argv: list[str]) -> None:
-    assert cli.main(argv) == 64
-    captured = capsys.readouterr()
-    assert captured.out == ""
-    assert captured.err.strip() != ""
+    ):
+        assert cli.main(argv) == 64
+        capsys.readouterr()

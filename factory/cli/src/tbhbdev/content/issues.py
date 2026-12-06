@@ -368,105 +368,74 @@ def _item_names(items: object, key: str) -> list[str]:
     if not isinstance(items, list):
         return []
     return [
-        item if isinstance(item, str) else cast("str", item[key])
-        for item in cast("list[object]", items)
-        if isinstance(item, str)
-        or (isinstance(item, dict) and isinstance(item.get(key), str))
+        x if isinstance(x, str) else cast("str", x[key])
+        for x in cast("list[object]", items)
+        if isinstance(x, str) or (isinstance(x, dict) and isinstance(x.get(key), str))
     ]
 
 
 def _patch_sections(prose: str, sections: Mapping[str, str]) -> str:
-    """Replace named H2 sections in Markdown prose, appending any missing ones."""
-    lines = prose.splitlines()
     spans: list[tuple[str, int, int]] = []
-    fence_char, fence_len, current_name, content_start = "", 0, None, 0
+    lines, fence, name, start = prose.splitlines(), ("", 0), None, 0
     for idx, line in enumerate(lines):
-        if fence := _FENCE.match(line):
-            marker = fence.group(1)
-            if not fence_char:
-                fence_char, fence_len = marker[0], len(marker)
-            elif marker[0] == fence_char and len(marker) >= fence_len:
-                fence_char, fence_len = "", 0
-            continue
-        if not fence_char and (heading := _H2_HEADING.match(line)):
-            if current_name is not None:
-                spans.append((current_name, content_start, idx))
-            current_name, content_start = heading.group(1).strip(), idx + 1
-    if current_name is not None:
-        spans.append((current_name, content_start, len(lines)))
-
+        if m := _FENCE.match(line):
+            mk = m.group(1)
+            if not fence[0]:
+                fence = (mk[0], len(mk))
+            elif mk[0] == fence[0] and len(mk) >= fence[1]:
+                fence = ("", 0)
+        elif not fence[0] and (h := _H2_HEADING.match(line)):
+            if name is not None:
+                spans.append((name, start, idx))
+            name, start = h.group(1).strip(), idx + 1
+    if name is not None:
+        spans.append((name, start, len(lines)))
     by_key = {k.strip().casefold(): (k.strip(), v) for k, v in sections.items()}
     matched: set[str] = set()
-    for name, start, end in reversed(spans):
-        key = name.casefold()
-        if key not in by_key:
-            continue
-        matched.add(key)
-        replacement = ["", by_key[key][1].strip("\r\n")]
-        if end < len(lines):
-            replacement.append("")
-        lines[start:end] = replacement
-
-    result = "\n".join(lines).rstrip("\r\n")
-    for key, (name, new_text) in by_key.items():
+    for sec, s, e in reversed(spans):
+        if (key := sec.casefold()) in by_key:
+            matched.add(key)
+            lines[s:e] = [
+                "",
+                by_key[key][1].strip("\r\n"),
+                *([""] if e < len(lines) else []),
+            ]
+    out = "\n".join(lines).rstrip("\r\n")
+    for key, (sec_name, text) in by_key.items():
         if key not in matched:
-            block = f"## {name}\n\n{new_text.strip()}"
-            result = f"{result}\n\n{block}" if result else block
-    return f"{result}\n" if result else ""
+            block = f"## {sec_name}\n\n{text.strip()}"
+            out = f"{out}\n\n{block}" if out else block
+    return f"{out}\n" if out else ""
 
 
 def _issue_type(issue: Mapping[str, object]) -> str | None:
-    issue_type = issue.get("type")
-    name = issue_type.get("name") if isinstance(issue_type, dict) else None
-    return name if isinstance(name, str) else None
+    t = issue.get("type")
+    if isinstance(t, dict) and isinstance(name := t.get("name"), str):
+        return name
+    return None
 
 
 def _validate_type_change(
     api: Client, current: Mapping[str, object], new_type: str, title: str, body: str
 ) -> None:
-    kind = new_type.casefold()
-    if kind not in WORK_VARIANTS:
+    if (kind := new_type.casefold()) not in WORK_VARIANTS:
         msg = f"unknown issue type: {new_type!r}"
         raise Refused(msg)
-    parent_url = current.get("parent_issue_url")
-    required = _REQUIRED_PARENT.get(kind)
-    if required is not None and (not isinstance(parent_url, str) or not parent_url):
-        msg = f"{new_type} requires a parent of type {required}"
+    parent_url, req = current.get("parent_issue_url"), _REQUIRED_PARENT.get(kind)
+    if req and (not isinstance(parent_url, str) or not parent_url):
+        msg = f"{new_type} requires a parent of type {req}"
         raise Refused(msg)
-    if isinstance(parent_url, str) and parent_url and (required or kind == "task"):
-        parent_type = _issue_type(api.rest("GET", urlparse(parent_url).path))
-        if required and (parent_type or "").casefold() != required.casefold():
-            msg = (
-                f"{new_type} requires a parent of type {required}, got {parent_type!r}"
-            )
+    if isinstance(parent_url, str) and parent_url and (req or kind == "task"):
+        ptype = _issue_type(api.rest("GET", urlparse(parent_url).path))
+        if req and (ptype or "").casefold() != req.casefold():
+            msg = f"{new_type} requires a parent of type {req}, got {ptype!r}"
             raise Refused(msg)
-        if kind == "task" and parent_type in {"Initiative", "Epic", "Task"}:
-            msg = f"a Task cannot have a parent of type {parent_type}"
+        if kind == "task" and ptype in {"Initiative", "Epic", "Task"}:
+            msg = f"a Task cannot have a parent of type {ptype}"
             raise Refused(msg)
     prose, _ = split_issue_record(body)
-    result = lint(f"# {title}\n\n{prose}", kind)
-    if result.refusals:
-        raise Refused("\n".join(format_refusal(r) for r in result.refusals))
-
-
-def _issue_version(issue: Mapping[str, object]) -> int:
-    version = issue.get("version")
-    return version if type(version) is int else 0
-
-
-def _source_revision(issue: Mapping[str, object]) -> tuple[object, ...]:
-    return tuple(
-        issue.get(k)
-        for k in (
-            "version",
-            "updated_at",
-            "title",
-            "body",
-            "type",
-            "labels",
-            "assignees",
-        )
-    )
+    if refusals := lint(f"# {title}\n\n{prose}", kind).refusals:
+        raise Refused("\n".join(format_refusal(r) for r in refusals))
 
 
 @dataclass(frozen=True)
@@ -488,32 +457,29 @@ def _build_edit_payload(current: Json, patch: IssueEdit) -> tuple[Json, str, str
     if not isinstance(raw_body, str):
         msg = "invalid issue body"
         raise Refused(msg)
-    prose, existing_record = split_issue_record(raw_body)
+    prose, existing = split_issue_record(raw_body)
     new_prose = _patch_sections(prose, patch.sections) if patch.sections else prose
-    record: dict[str, object] = (
-        dict(existing_record) if existing_record is not None else {}
-    )
-    record_changed = bool(patch.fields)
+    record: dict[str, object] = dict(existing) if existing is not None else {}
+    rec_changed = bool(patch.fields)
     if patch.fields:
         record.update(patch.fields)
     for key in patch.clear_fields:
         if key in record:
             del record[key]
-            record_changed = True
-    if patch.sections or record_changed:
-        new_body = (
+            rec_changed = True
+    new_body = (
+        (
             render_issue_body(new_prose, record)
-            if existing_record is not None or record
+            if existing is not None or record
             else new_prose
         )
-    else:
-        new_body = raw_body
-
+        if patch.sections or rec_changed
+        else raw_body
+    )
     payload: Json = {}
-    current_title = current.get("title") or ""
-    if patch.title is not None and patch.title != current_title:
+    cur_title = current.get("title") or ""
+    if patch.title is not None and patch.title != cur_title:
         payload["title"] = patch.title
-    effective_title = patch.title if patch.title is not None else str(current_title)
     if new_body != raw_body:
         payload["body"] = new_body
     if patch.issue_type is not None and patch.issue_type != _issue_type(current):
@@ -526,7 +492,7 @@ def _build_edit_payload(current: Json, patch: IssueEdit) -> tuple[Json, str, str
         current.get("assignees"), "login"
     ):
         payload["assignees"] = list(patch.assignees)
-    return payload, effective_title, new_body
+    return payload, patch.title if patch.title is not None else str(cur_title), new_body
 
 
 def edit_issue(
@@ -538,47 +504,44 @@ def edit_issue(
     dry_run: bool = False,
 ) -> Json:
     """Patch selected fields and sections of a GitHub issue with revision checks."""
-    repo = f"{ref.owner}/{ref.repo}"
-    api = _client(client, repo)
+    repo, api = f"{ref.owner}/{ref.repo}", _client(client, f"{ref.owner}/{ref.repo}")
     current = api.rest("GET", ref.path)
     if not isinstance(current, dict):
         msg = f"invalid issue payload for {ref.issue_id}"
         raise Refused(msg)
-    current_version = _issue_version(current)
-    if patch.expected_version is not None and current_version != patch.expected_version:
+    raw_ver = current.get("version")
+    cur_ver = raw_ver if type(raw_ver) is int else 0
+    if patch.expected_version is not None and cur_ver != patch.expected_version:
         msg = (
             f"stale revision for {ref.issue_id}: "
-            f"expected {patch.expected_version}, got {current_version}"
+            f"expected {patch.expected_version}, got {cur_ver}"
         )
         raise issue_journal.JournalConflict(msg)
-
-    payload, effective_title, new_body = _build_edit_payload(current, patch)
+    payload, eff_title, new_body = _build_edit_payload(current, patch)
 
     def validate(pending: Sequence[str]) -> None:
         if "edit_issue" not in pending:
             return
         if patch.issue_type is not None:
-            _validate_type_change(
-                api, current, patch.issue_type, effective_title, new_body
-            )
+            _validate_type_change(api, current, patch.issue_type, eff_title, new_body)
         texts = [
-            (cast("str", payload[k]), label)
-            for k, label in (
+            (cast("str", payload[k]), lbl)
+            for k, lbl in (
                 ("title", "issue title"),
                 ("body", "issue body"),
                 ("type", "issue type"),
             )
             if k in payload
         ] + [
-            (item, label)
-            for k, label in (("labels", "issue label"), ("assignees", "issue assignee"))
+            (item, lbl)
+            for k, lbl in (("labels", "issue label"), ("assignees", "issue assignee"))
             if k in payload
             for item in cast("list[str]", payload[k])
         ]
         if texts:
             vis = _visibility(api, repo)
-            for text, label in texts:
-                _check_text(api, text, label, vis, repo=repo)
+            for text, lbl in texts:
+                _check_text(api, text, lbl, vis, repo=repo)
 
     if dry_run:
         validate(("edit_issue",))
@@ -586,7 +549,7 @@ def edit_issue(
             "dry_run": True,
             "issue": ref.issue_id,
             "changed_keys": sorted(payload),
-            "proposed_version": current_version + (1 if payload else 0),
+            "proposed_version": cur_ver + (1 if payload else 0),
             "payload": payload,
         }
     if not payload:
@@ -594,22 +557,31 @@ def edit_issue(
             "dry_run": False,
             "issue": ref.issue_id,
             "changed_keys": [],
-            "version": current_version,
+            "version": cur_ver,
         }
     with issue_journal.write_request(
         (ref,), "edit_issue", payload, ("edit_issue",), validate
-    ) as state:
-        journal, receipt = state or (None, None)
+    ) as st:
+        journal, receipt = st or (None, None)
         if receipt is not None and not receipt.pending_steps:
             return {
                 "dry_run": False,
                 "issue": ref.issue_id,
                 "changed_keys": sorted(payload),
-                "version": current_version,
+                "version": cur_ver,
             }
         latest = api.rest("GET", ref.path)
-        if not isinstance(latest, dict) or _source_revision(latest) != _source_revision(
-            current
+        rev_keys = (
+            "version",
+            "updated_at",
+            "title",
+            "body",
+            "type",
+            "labels",
+            "assignees",
+        )
+        if not isinstance(latest, dict) or any(
+            latest.get(k) != current.get(k) for k in rev_keys
         ):
             msg = f"stale revision for {ref.issue_id}: issue changed before write"
             raise issue_journal.JournalConflict(msg)
@@ -617,15 +589,15 @@ def edit_issue(
         _audit(ref, "edit_issue", "pass", caller=caller)
         if journal is not None and receipt is not None:
             journal.advance(receipt, "edit_issue", ref.issue_id)
-    new_version = (
-        _issue_version(updated)
+    new_ver = (
+        updated["version"]
         if isinstance(updated, dict) and type(updated.get("version")) is int
-        else current_version + 1
+        else cur_ver + 1
     )
     return {
         "dry_run": False,
         "issue": ref.issue_id,
         "changed_keys": sorted(payload),
-        "version": new_version,
+        "version": new_ver,
         "issue_data": updated,
     }
