@@ -383,6 +383,27 @@ def test_lint_draft_per_type(kind: str) -> None:
     assert content_vet.section(finding) == "metadata"
 
 
+def lint_valid(kind: str, drop: str | None = None, **change: str) -> list[str]:
+    parsed, body = parse_frontmatter(
+        (TESTDATA / kind / "blocked-by.valid.md").read_text(encoding="utf-8")
+    )
+    meta = {**cast("dict[str, object]", parsed), **change}
+    if drop is not None:
+        del meta[drop]
+    result = content_vet.lint(body, kind, metadata=cast("content_vet.Json", meta))
+    return [f.path for f in result.refusals]
+
+
+def test_lint_feature_parent_is_optional_with_the_shipped_schema() -> None:
+    assert lint_valid("feature", drop="parent") == []
+    assert lint_valid("feature") == []
+    assert lint_valid("feature", parent="not a ref") == ["metadata.parent"]
+
+
+def test_lint_epic_still_requires_a_parent() -> None:
+    assert lint_valid("epic", drop="parent") == ["metadata.parent"]
+
+
 def test_lint_without_metadata_checks_the_body() -> None:
     text = "# Analysts can download reports\n\n## Outcome\n\nToo short.\n"
     result = content_vet.lint(text, "feature")
