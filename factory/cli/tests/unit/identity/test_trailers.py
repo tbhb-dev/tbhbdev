@@ -245,3 +245,31 @@ def test_trailer_lines_match_tool_values_and_llm_values() -> None:
     text = f"s\n\nGenerated-by: {tool}\nAssisted-by: {ASSIST_OTHER[1]}\nNote: x\n"
     assert trailers.llm_trailers(text) == [("Generated-by", tool), ASSIST_OTHER]
     assert trailers.LLM_LINES.sub("", text) == "s\n\nNote: x\n"
+
+
+def test_last_paragraph_and_has_generated_trailer() -> None:
+    assert trailers.last_paragraph("") == ""
+    assert trailers.last_paragraph("first\n\nsecond\nthird\n\n") == "second\nthird"
+    assert not trailers.has_generated_trailer("")
+    assert not trailers.has_generated_trailer(f"{GEN_ROOT[0]}: {GEN_ROOT[1]}\n\nbody")
+    assert not trailers.has_generated_trailer(
+        f"body\n\n{ASSIST_ROOT[0]}: {ASSIST_ROOT[1]}"
+    )
+    assert trailers.has_generated_trailer(f"body\n\n{GEN_ROOT[0]}: {GEN_ROOT[1]}\n")
+
+
+def test_ensure_generated_trailer() -> None:
+    existing = f"body\n\n{GEN_ROOT[0]}: {GEN_ROOT[1]}\n"
+    assert trailers.ensure_generated_trailer(existing) == existing
+    assert (
+        trailers.ensure_generated_trailer("body\n", GEN_ROOT[1])
+        == f"body\n\n{GEN_ROOT[0]}: {GEN_ROOT[1]}\n"
+    )
+    assert (
+        trailers.ensure_generated_trailer("", f"{GEN_ROOT[0]}: {GEN_ROOT[1]}")
+        == f"{GEN_ROOT[0]}: {GEN_ROOT[1]}\n"
+    )
+    with pytest.raises(ValueError, match="missing Generated-by trailer"):
+        trailers.ensure_generated_trailer("body")
+    with pytest.raises(ValueError, match="missing Generated-by trailer"):
+        trailers.ensure_generated_trailer("body", "   ")

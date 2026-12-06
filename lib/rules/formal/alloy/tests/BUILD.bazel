@@ -1,0 +1,95 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+load("@tbhb_rules//testing:defs.bzl", "expect_failure_test")
+load("//:defs.bzl", "alloy_check_test")
+
+repo_files()
+
+# The counter model has one check that holds (UNSAT), one check that finds a
+# counterexample (SAT) and one run that finds an instance (SAT).
+alloy_check_test(
+    name = "counter_test",
+    expect = {
+        "CounterAtHigh": "SAT",
+        "EveryCounterBounded": "UNSAT",
+        "NeverHigh": "SAT",
+    },
+    model = "Counter.als",
+)
+
+# Wrong declarations must fail: each target is manual, so it runs only inside
+# its proof.
+alloy_check_test(
+    name = "unsat_declared_sat",
+    expect = {
+        "CounterAtHigh": "SAT",
+        "EveryCounterBounded": "SAT",
+        "NeverHigh": "SAT",
+    },
+    model = "Counter.als",
+    tags = ["manual"],
+)
+
+expect_failure_test(
+    name = "rejects_flipped_result",
+    exit_status = 1,
+    pattern = "^alloy_check_test: expected EveryCounterBounded to be SAT, but Alloy reported UNSAT$",
+    test = ":unsat_declared_sat",
+)
+
+# A check declared UNSAT that finds a counterexample fails.
+alloy_check_test(
+    name = "counterexample_declared_unsat",
+    expect = {
+        "CounterAtHigh": "SAT",
+        "EveryCounterBounded": "UNSAT",
+        "NeverHigh": "UNSAT",
+    },
+    model = "Counter.als",
+    tags = ["manual"],
+)
+
+expect_failure_test(
+    name = "rejects_counterexample_declared_unsat",
+    exit_status = 1,
+    pattern = "^alloy_check_test: expected NeverHigh to be UNSAT, but Alloy reported SAT$",
+    test = ":counterexample_declared_unsat",
+)
+
+alloy_check_test(
+    name = "missing_command",
+    expect = {
+        "CounterAtHigh": "SAT",
+        "EveryCounterBounded": "UNSAT",
+        "NeverHigh": "SAT",
+        "NoSuchCheck": "UNSAT",
+    },
+    model = "Counter.als",
+    tags = ["manual"],
+)
+
+expect_failure_test(
+    name = "rejects_missing_command",
+    exit_status = 1,
+    pattern = "^alloy_check_test: the model has no command named NoSuchCheck$",
+    test = ":missing_command",
+)
+
+alloy_check_test(
+    name = "undeclared_command",
+    expect = {
+        "CounterAtHigh": "SAT",
+        "EveryCounterBounded": "UNSAT",
+    },
+    model = "Counter.als",
+    tags = ["manual"],
+)
+
+expect_failure_test(
+    name = "rejects_undeclared_command",
+    exit_status = 1,
+    pattern = "^alloy_check_test: the model command NeverHigh has no expected result$",
+    test = ":undeclared_command",
+)

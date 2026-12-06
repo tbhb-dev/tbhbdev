@@ -737,6 +737,15 @@ def _tools_impl(mctx):
         url = "https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar",
     )
 
+    # Alloy 6.2.0's distribution jar bundles the SAT solvers and its command-line
+    # driver, so a small Java runner on the pinned JRE needs nothing else.
+    http_file(
+        name = "tbhb_rules_alloy_jar",
+        downloaded_file_path = "alloy.jar",
+        sha256 = "6b8c1cb5bc93bedfc7c61435c4e1ab6e688a242dc702a394628d9a9801edb78d",
+        url = "https://github.com/AlloyTools/org.alloytools.alloy/releases/download/v6.2.0/org.alloytools.alloy.dist.jar",
+    )
+
     http_archive(
         name = "tbhb_rules_jre_linux_x86_64",
         build_file_content = _EXPORT_TREE.format("bin/java"),
@@ -805,6 +814,17 @@ def _tools_impl(mctx):
             "linux_x86_64": "@tbhb_rules_plantuml_jar//file:plantuml.jar",
             "macos_arm64": "@tbhb_rules_plantuml_jar//file:plantuml.jar",
             "macos_x86_64": "@tbhb_rules_plantuml_jar//file:plantuml.jar",
+        },
+    )
+
+    _tool_files_hub(
+        name = "tbhb_rules_alloy_dist",
+        tool = "alloy",
+        files = {
+            "linux_arm64": "@tbhb_rules_alloy_jar//file:alloy.jar",
+            "linux_x86_64": "@tbhb_rules_alloy_jar//file:alloy.jar",
+            "macos_arm64": "@tbhb_rules_alloy_jar//file:alloy.jar",
+            "macos_x86_64": "@tbhb_rules_alloy_jar//file:alloy.jar",
         },
     )
 
