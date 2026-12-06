@@ -52,7 +52,10 @@ start_postgres() {
     return 1
   fi
   docker exec -i "$postgres" psql -U postgres -v ON_ERROR_STOP=1 \
-    -v temporal_password=gate-temporal -v exporter_password=gate-exporter <"$app_dir/roles.sql"
+    -v temporal_password=gate-temporal <<'SQL'
+SET password_encryption = 'scram-sha-256';
+CREATE ROLE temporal LOGIN CREATEDB PASSWORD :'temporal_password';
+SQL
 }
 
 start_server() {

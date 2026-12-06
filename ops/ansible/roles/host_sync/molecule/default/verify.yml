@@ -1,0 +1,13 @@
+---
+- name: Verify
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Read the result of the installed settings sync
+      ansible.builtin.slurp:
+        src: "{{ host_sync_fixture }}/home/settings-synced"
+      register: host_sync_settings
+
+    - name: Require the sync to write the expected settings
+      ansible.builtin.assert:
+        that: host_sync_settings.content | b64decode == 'synced'

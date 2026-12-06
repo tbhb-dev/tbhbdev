@@ -1,7 +1,7 @@
 ---
 type: Defect
 fields:
-  source: Import
+  source: Review
 assignees: []
 relates_to:
   - owner/repo#12

@@ -16,8 +16,8 @@ package content
 // checks the name against the role list kept outside this public file.
 #RoleLabel: =~"^role:[a-z0-9][a-z0-9-]*$"
 
-// Where a draft came from.
-#Source: "Import" | "Review"
+// Where the work originated.
+#Source: "Audit" | "Backport" | "Incident" | "Operator" | "Review"
 
 // Typed work and service drafts share these metadata constraints.
 #TypedIssue: {

@@ -1,0 +1,10 @@
+---
+- name: Converge
+  hosts: all
+  vars:
+    tbhbops_tool_repo: "{{ host_sync_fixture }}/source"
+  roles:
+    - role: host_sync
+      host_sync_user: "{{ ansible_facts.user_id }}"
+      host_sync_tool_commit: >-
+        {{ lookup('ansible.builtin.pipe', 'git -C ' ~ (tbhbops_tool_repo | quote) ~ ' rev-parse HEAD') }}

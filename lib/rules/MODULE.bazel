@@ -118,6 +118,10 @@ single_version_override(
 
 # Only test packages load rules_testing.
 bazel_dep(name = "rules_testing", version = "0.9.0")
+
+# The monorepo runs this module's checks as external targets, so they
+# need a regular dependency. Archive consumers pin both modules from
+# the same tag, with a separate strip prefix for each module.
 bazel_dep(name = "tbhb_rules_python", version = "0.0.0")
 local_path_override(
     module_name = "tbhb_rules_python",

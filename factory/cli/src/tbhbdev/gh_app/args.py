@@ -13,7 +13,8 @@ if TYPE_CHECKING:
 APP_PATTERN = re.compile(r"[a-z0-9][a-z0-9-]*[a-z0-9]")
 REPO_PATTERN = re.compile(r"[A-Za-z0-9._-]+/[A-Za-z0-9._-]+")
 PERMISSION_PATTERN = re.compile(r"[a-z][a-z_]*:(?:read|write)", re.ASCII)
-# GitHub's repository permission names, so a typo fails before any network call.
+# GitHub's repository and organization permission names, so a typo fails before
+# any network call.
 PERMISSION_NAMES = frozenset(
     {
         "actions",
@@ -27,7 +28,27 @@ PERMISSION_NAMES = frozenset(
         "environments",
         "issues",
         "merge_queues",
+        "members",
         "metadata",
+        "organization_administration",
+        "organization_announcement_banners",
+        "organization_codespaces",
+        "organization_codespaces_secrets",
+        "organization_codespaces_settings",
+        "organization_copilot_seat_management",
+        "organization_custom_org_roles",
+        "organization_custom_properties",
+        "organization_custom_roles",
+        "organization_events",
+        "organization_hooks",
+        "organization_packages",
+        "organization_personal_access_token_requests",
+        "organization_personal_access_tokens",
+        "organization_plan",
+        "organization_projects",
+        "organization_secrets",
+        "organization_self_hosted_runners",
+        "organization_user_blocking",
         "packages",
         "pages",
         "pull_requests",
@@ -39,6 +60,7 @@ PERMISSION_NAMES = frozenset(
         "security_events",
         "single_file",
         "statuses",
+        "team_discussions",
         "vulnerability_alerts",
         "workflows",
     }

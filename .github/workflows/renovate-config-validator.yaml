@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+# Reusable Renovate configuration validator for tbhb-dev repositories.
+name: Validate Renovate configuration (reusable)
+
+on:
+  workflow_call:
+    inputs:
+      configs:
+        type: string
+        description: "Space-separated Renovate config files to validate"
+        required: false
+        default: ".github/renovate.json5"
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate Renovate configuration
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      # Tag plus digest pins the Renovate container by content.
+      # renovate: datasource=docker depName=ghcr.io/renovatebot/renovate
+      RENOVATE_IMAGE:
+        ghcr.io/renovatebot/renovate:44.206.2@sha256:d515a99f5d14d1c62b792ee61339d165dd9d20ee82ca9d5379daf639050bab51
+    steps:
+      - name: Harden the runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c  # v2.23.0
+        with:
+          egress-policy: audit
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Validate Renovate configuration
+        shell: bash
+        env:
+          CONFIGS: ${{ inputs.configs }}
+          GITHUB_COM_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          read -ra config_files <<< "${CONFIGS}"
+          if [[ ${#config_files[@]} -eq 0 ]]; then
+            echo "::error::No Renovate config files specified"
+            exit 1
+          fi
+          docker run --rm \
+            -v "${GITHUB_WORKSPACE}:/work:ro" \
+            -w /work \
+            -e GITHUB_COM_TOKEN \
+            "${RENOVATE_IMAGE}" \
+            renovate-config-validator --strict "${config_files[@]}"

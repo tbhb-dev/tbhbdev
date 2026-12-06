@@ -42,6 +42,17 @@ POLL_REASON = Refusal(
 )
 
 
+PGREP_RULE = "pgrep-self-match"
+
+
+PGREP_REASON = Refusal(
+    PGREP_RULE,
+    "Don't wait with an unbracketed pgrep -f: the pattern matches its own command "
+    "line, so the loop never ends. Bracket the first character of the pattern, "
+    "for example pgrep -f '[N]AME' instead of pgrep -f NAME.",
+)
+
+
 GH_RUN = re.compile(r"\bgh\b.*\brun\b", re.DOTALL)
 
 
@@ -254,9 +265,13 @@ def inspect(text: str, *, repeated: bool = False) -> tuple[Refusal | None, set[s
     """The deny reason for a shell text, or None, and the programs it runs.
 
     Each open loop collects the programs run from its keyword to its
-    ``done``; an outer loop also collects its inner loops' programs.
+    ``done``; an outer loop also collects its inner loops' programs. A loop
+    that runs ``gh`` is a GitHub poll; one that only waits on ``pgrep -f`` with
+    ``sleep`` is refused for the pgrep, once the rest of the text has been
+    scanned for ``gh``.
     """
     loops: list[set[str]] = []
+    pgrep_loop = False
     programs: set[str] = set()
     scanner = BodyScanner(text)
     for index, command in enumerate(scanner.run()):
@@ -268,8 +283,9 @@ def inspect(text: str, *, repeated: bool = False) -> tuple[Refusal | None, set[s
         programs |= seen
         for loop in loops:
             loop.update(seen)
-            if "gh" in loop or {"sleep", SELF_MATCHING_PGREP} <= loop:
+            if "gh" in loop:
                 return POLL_REASON, programs
+            pgrep_loop = pgrep_loop or {"sleep", SELF_MATCHING_PGREP} <= loop
         if seen == {"done"} and loops:
             loops.pop()
-    return None, programs
+    return (PGREP_REASON if pgrep_loop else None), programs

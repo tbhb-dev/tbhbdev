@@ -1,0 +1,23 @@
+---
+- name: Install the ops command-line tool
+  ansible.builtin.include_role:
+    name: tbhbops_tool
+  vars:
+    tbhbops_tool_user: "{{ host_sync_user }}"
+    tbhbops_tool_commit: "{{ host_sync_tool_commit }}"
+
+- name: Sync settings as the tool account
+  ansible.builtin.command:
+    argv:
+      - "{{ tbhbops_tool_bin }}/tbhbops"
+      - settings
+      - sync
+    chdir: "{{ tbhbops_tool_home }}"
+  become: true
+  become_user: "{{ host_sync_user }}"
+  environment:
+    HOME: "{{ tbhbops_tool_home }}"
+  register: host_sync_result
+  # The CLI prints a standalone changed line when it writes settings.
+  changed_when: "'changed' in host_sync_result.stdout_lines"
+  when: not ansible_check_mode

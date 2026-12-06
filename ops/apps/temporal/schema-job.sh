@@ -1,5 +1,5 @@
 #!/bin/sh
-# Create, initialize, and update the Temporal Postgres schemas. Safe to repeat.
+# Initialize and update the Temporal Postgres schemas. Safe to repeat.
 set -eu
 
 host=${POSTGRES_SEEDS:?Set POSTGRES_SEEDS}
@@ -17,21 +17,6 @@ run_tool() {
 migrate_db() {
   db=$1
   schema_dir="/etc/temporal/schema/postgresql/v12/$2/versioned"
-
-  if output=$(run_tool "$db" create 2>&1); then
-    [ -z "$output" ] || printf '%s\n' "$output"
-    run_tool "$db" setup-schema -v 0.0
-    run_tool "$db" update-schema -d "$schema_dir"
-    return
-  fi
-
-  case $output in
-  *'already exists'*) ;;
-  *)
-    printf '%s\n' "$output" >&2
-    exit 1
-    ;;
-  esac
 
   if output=$(run_tool "$db" update-schema -d "$schema_dir" 2>&1); then
     [ -z "$output" ] || printf '%s\n' "$output"
