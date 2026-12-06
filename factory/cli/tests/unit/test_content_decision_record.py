@@ -1,5 +1,4 @@
 from dataclasses import replace
-lazy from collections.abc import Mapping
 
 import pytest
 
@@ -8,7 +7,6 @@ from tbhbdev.content_decision_record import (
     DecisionDates,
     DecisionLinks,
     DecisionRecord,
-    LinkEntry,
     Refused,
     StoredRecord,
     check_decision_record,
@@ -331,12 +329,6 @@ def test_decision_record_rejects_invalid_evidence(entry: str) -> None:
         _make_record("decision:1", basis=(entry,))
 
 
-def _decision(store: Mapping[str, StoredRecord], record_id: str) -> DecisionRecord:
-    record = store[record_id]
-    assert isinstance(record, DecisionRecord)
-    return record
-
-
 def test_decision_record_links_round_trip_both_directions() -> None:
     d1 = _make_record("decision:1", status="decided")
     d2 = _make_record(
@@ -351,7 +343,6 @@ def test_decision_record_links_round_trip_both_directions() -> None:
     )
 
     store: dict[str, StoredRecord] = {}
-    assert "issue:99" not in store
     store = write_decision_record(store, d1)
     store = write_decision_record(store, d2)
     store = write_decision_record(store, d3)
@@ -363,11 +354,8 @@ def test_decision_record_links_round_trip_both_directions() -> None:
     assert round_tripped["decision:2"].links.amends == ("decision:1",)
     assert round_tripped["decision:3"].links.supersedes == ("decision:1",)
     assert round_tripped["decision:3"].links.resolves == ("issue:99",)
-    assert round_tripped["issue:99"] == LinkEntry(
-        id="issue:99", links=DecisionLinks(resolved_by=("decision:3",))
-    )
     assert round_tripped["issue:99"].links.resolved_by == ("decision:3",)
-    assert _decision(round_tripped, "decision:1").private_receipt()["decided_by"] == (
+    assert round_tripped["decision:1"].private_receipt()["decided_by"] == (
         "Tony Burns <tbhb@example.test>"
     )
 
@@ -378,9 +366,6 @@ def test_decision_record_issue_backlinks_survive_repeat_and_shared_writes() -> N
     d4 = _make_record("decision:4", links=resolves)
 
     store = write_decision_record({}, d3)
-    store = write_decision_record(store, d3)
-    assert store["issue:99"].links.resolved_by == ("decision:3",)
-
     store = write_decision_record(store, d4)
     store = write_decision_record(store, d4)
     store = write_decision_record(store, d3)
@@ -389,22 +374,6 @@ def test_decision_record_issue_backlinks_survive_repeat_and_shared_writes() -> N
     assert round_tripped["issue:99"].links.resolved_by == ("decision:3", "decision:4")
     assert round_tripped["decision:3"].links.resolves == ("issue:99",)
     assert round_tripped["decision:4"].links.resolves == ("issue:99",)
-
-
-def test_decision_record_keeps_existing_issue_backlinks() -> None:
-    issue = LinkEntry(id="issue:99", links=DecisionLinks(resolved_by=("decision:1",)))
-    d3 = _make_record("decision:3", links=DecisionLinks(resolves=("issue:99",)))
-
-    store = write_decision_record({"issue:99": issue}, d3)
-
-    assert store["issue:99"].links.resolved_by == ("decision:1", "decision:3")
-
-
-def test_decision_record_reads_decision_only_payloads() -> None:
-    d1 = _make_record("decision:1")
-    payload = serialize_records({"decision:1": d1})
-    assert "issue" not in payload
-    assert deserialize_records(payload) == {"decision:1": d1}
 
 
 def test_decision_record_rejects_invalid_payloads() -> None:

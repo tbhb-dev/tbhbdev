@@ -401,33 +401,15 @@ class LinkEntry:
     id: str
     links: DecisionLinks = DecisionLinks()
 
-    def __post_init__(self) -> None:
-        _parse_typed_id(self.id)
-
     def private_receipt(self) -> dict[str, object]:
         """Return the serialized links-only entry."""
         return {"entry": _LINKS_ENTRY, "id": self.id, "links": self.links.to_dict()}
-
-    @classmethod
-    def from_dict(cls, data: Mapping[str, object]) -> Self:
-        """Build a LinkEntry from a serialized mapping."""
-        record_id = data.get("id")
-        links_raw = data.get("links", {})
-        if not (isinstance(record_id, str) and isinstance(links_raw, Mapping)):
-            message = "Invalid LinkEntry payload"
-            raise Refused(message)
-        return cls(
-            id=record_id,
-            links=DecisionLinks.from_dict(cast("Mapping[str, object]", links_raw)),
-        )
 
 
 StoredRecord = DecisionRecord | LinkEntry
 
 
-def _with_link[T: (DecisionRecord, LinkEntry)](
-    record: T, field: str, target_id: str
-) -> T:
+def _with_link(record: StoredRecord, field: str, target_id: str) -> StoredRecord:
     existing = cast("tuple[str, ...]", getattr(record.links, field))
     if target_id in existing:
         return record
@@ -480,6 +462,11 @@ def deserialize_records(payload: str) -> dict[str, StoredRecord]:
 
 
 def _stored_from_dict(value: Mapping[str, object]) -> StoredRecord:
-    if value.get("entry") == _LINKS_ENTRY:
-        return LinkEntry.from_dict(value)
-    return DecisionRecord.from_dict(value)
+    if value.get("entry") != _LINKS_ENTRY:
+        return DecisionRecord.from_dict(value)
+    entry_id, links = value.get("id"), value.get("links", {})
+    if not (isinstance(entry_id, str) and isinstance(links, Mapping)):
+        message = "Invalid LinkEntry payload"
+        raise Refused(message)
+    links_map = cast("Mapping[str, object]", links)
+    return LinkEntry(entry_id, DecisionLinks.from_dict(links_map))
