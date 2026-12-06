@@ -930,7 +930,7 @@ def test_edit_section_clear_fields_and_dry_run(
     assert '"Severity": "SEV1"' in str(client.issues[path]["body"])
 
 
-def test_edit_refuses_invalid_type_and_parent(
+def test_edit_refuses_invalid_type_race_and_usage(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     cases: tuple[tuple[str, dict[str, object] | None], ...] = (
@@ -945,18 +945,16 @@ def test_edit_refuses_invalid_type_and_parent(
             before["parent_issue_url"] = (
                 "https://api.github.com/repos/example/demo/issues/2"
             )
-            issues[path] = json.loads(json.dumps(before))
-            issues["/repos/example/demo/issues/2"] = parent
+            issues[path], issues["/repos/example/demo/issues/2"] = (
+                json.loads(json.dumps(before)),
+                parent,
+            )
         client = _setup_edit(monkeypatch, tmp_path, issues)
         assert _run_edit(extra) == 1
         assert capsys.readouterr().out == ""
         assert not any(m == "PATCH" for m, _, _ in client.calls)
         assert client.issues[path] == before
 
-
-def test_edit_refuses_stale_revision_race_and_usage(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
     before, path = _defect_fixture(), "/repos/example/demo/issues/7"
     client = _setup_edit(monkeypatch, tmp_path, {path: json.loads(json.dumps(before))})
     assert _run_edit("--title X --if-version 99") == 1
