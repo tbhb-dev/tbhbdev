@@ -22,6 +22,10 @@ MAX_RESPONSE = 1024 * 1024
 HTTP_OK = 200
 HTTP_NOT_FOUND = 404
 AUTHORIZATION = "Authorization"
+TOKEN_PERMISSION_NAMES = {
+    "organization_issue_fields": "issue_fields",
+    "organization_issue_types": "issue_types",
+}
 HEADERS = {
     "Accept": "application/vnd.github+json",
     "X-GitHub-Api-Version": "2022-11-28",
@@ -67,7 +71,7 @@ def scope(decision: policy.Decision, method: str) -> tuple[str, dict[str, str]]:
     permission = (
         "metadata"
         if method == "GET" and re.fullmatch(policy_paths.REPO, decision.path)
-        else decision.permission
+        else TOKEN_PERMISSION_NAMES.get(decision.permission, decision.permission)
     )
     return target, {permission: "read" if method == "GET" else "write"}
 
@@ -152,6 +156,9 @@ def send(
             text = data.decode(errors="replace")
             redacted = redact(text, minted.token, key)
             return response.status_code, redacted, redacted != text
+    except gh_app_api.TokenResponseError as exc:
+        msg = f"request_failed (HTTP {exc.status_code})"
+        raise RefusedError(msg) from None
     except gh_app_runtime.GhAppError, httpx2.HTTPError:
         msg = "request_failed"
         raise RefusedError(msg) from None
