@@ -331,6 +331,10 @@ def write_issue(args: argparse.Namespace) -> int:
     try:
         body = args.body_file.read_text(encoding="utf-8")
         validate_issue(args, body)
+        if args.type == "Task" and args.parent is not None:
+            repo, number = args.parent
+            owner, name = (repo or args.repo).split("/")
+            content.check_task_parent(content.IssueRef(owner, name, number))
         result = content.create_issue(
             args.repo,
             args.title,

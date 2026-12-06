@@ -302,6 +302,25 @@ def _issue_type(issue: Json) -> str | None:
     return name if isinstance(name, str) else None
 
 
+def _task_parent_refusal(parent_type: str | None) -> str | None:
+    if parent_type in _TASK_BARRED_PARENTS:
+        return f"a Task cannot have a parent of type {parent_type}"
+    return None
+
+
+def check_task_parent(parent: IssueRef, *, client: Client | None = None) -> None:
+    """Refuse a parent that cannot hold a new Task, before the Task exists.
+
+    Raises:
+        Refused: The parent is an Initiative, Epic, or Task.
+    """
+    api = client if client is not None else GhClient()
+    parent_type = _issue_type(api.rest("GET", parent.path))
+    if message := _task_parent_refusal(parent_type):
+        message = f"Cannot create a Task under {parent.issue_id}: {message}"
+        raise Refused(message)
+
+
 def _check_sub_issue(
     api: Client, parent: IssueRef, child: IssueRef, issue: Json
 ) -> None:
@@ -315,8 +334,8 @@ def _check_sub_issue(
     )
     if child_type == "Research" and parent_type != "Epic":
         message = "Research can only have an Epic parent"
-    elif child_type == "Task" and parent_type in _TASK_BARRED_PARENTS:
-        message = f"a Task cannot have a parent of type {parent_type}"
+    elif child_type == "Task" and (barred := _task_parent_refusal(parent_type)):
+        message = barred
     elif parent_vis != "PRIVATE" or child_vis == "PRIVATE":
         return
     elif child_type in _PLANNING_ISSUE_TYPES:

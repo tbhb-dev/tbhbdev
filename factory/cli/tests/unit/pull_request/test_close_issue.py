@@ -19,6 +19,7 @@ from tbhbdev.content.issue_journal import IssueJournal, JournalConflict
 from tbhbdev.pull_request import close
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
 
@@ -475,6 +476,89 @@ def test_issue_create_requires_task_parent(
         "Refused issue: Task requires a parent (count 0)\n",
     )
     issue_client.rest.assert_not_called()
+
+
+TASK_BODY = "verification:\n- Reports arrive on time\n"
+
+
+def override_rest(
+    client: Mock, overrides: dict[tuple[str, str], close.content.Json]
+) -> None:
+    original: Callable[..., close.content.Json] = client.rest.side_effect
+
+    def respond(
+        method: str, path: str, payload: close.content.Json | None = None
+    ) -> close.content.Json:
+        return overrides.get((method, path)) or original(method, path, payload)
+
+    client.rest.side_effect = respond
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        (parent_type, dry_run)
+        for parent_type in ("Initiative", "Epic", "Task")
+        for dry_run in (False, True)
+    ],
+)
+@pytest.mark.usefixtures("gh")
+def test_issue_create_refuses_barred_task_parent_before_creating(
+    issue_args: list[str],
+    issue_client: Mock,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    case: tuple[str, bool],
+) -> None:
+    parent_type, dry_run = case
+    (tmp_path / "body.md").write_text(TASK_BODY, encoding="utf-8")
+    override_rest(
+        issue_client,
+        {("GET", f"/repos/{ISSUE_REPO}/issues/8"): {"type": {"name": parent_type}}},
+    )
+    argv = [*issue_args, "--type", "Task", "--parent", "8"]
+    if dry_run:
+        argv.append("--dry-run")
+    assert close.main(argv, env=ENV) == 1
+    refusal = (
+        f"Cannot create a Task under {ISSUE_REPO}#8: "
+        f"a Task cannot have a parent of type {parent_type}\n"
+    )
+    assert capsys.readouterr() == ("", refusal)
+    rest: Mock = issue_client.rest
+    assert [args for args in rest.call_args_list if args.args[0] != "GET"] == []
+    assert not (tmp_path / "audit.jsonl").exists()
+
+
+@pytest.mark.parametrize("parent_type", ["Feature", "Incident"])
+@pytest.mark.usefixtures("gh")
+def test_issue_create_links_task_under_allowed_parent(
+    issue_args: list[str],
+    issue_client: Mock,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    parent_type: str,
+) -> None:
+    (tmp_path / "body.md").write_text(TASK_BODY, encoding="utf-8")
+    override_rest(
+        issue_client,
+        {
+            ("GET", f"/repos/{ISSUE_REPO}/issues/8"): {"type": {"name": parent_type}},
+            ("GET", f"/repos/{ISSUE_REPO}/issues/9"): {
+                "id": 123,
+                "type": {"name": "Task"},
+            },
+        },
+    )
+    argv = [*issue_args, "--type", "Task", "--parent", "8"]
+    assert close.main(argv, env=ENV) == 0
+    assert capsys.readouterr() == (CREATED_ISSUE, "")
+    rest: Mock = issue_client.rest
+    writes = [args for args in rest.call_args_list if args.args[0] != "GET"]
+    assert [(w.args[0], w.args[1]) for w in writes] == [
+        ("POST", f"/repos/{ISSUE_REPO}/issues"),
+        ("POST", f"/repos/{ISSUE_REPO}/issues/8/sub_issues"),
+    ]
 
 
 @pytest.mark.usefixtures("gh")
