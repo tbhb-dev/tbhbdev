@@ -14,6 +14,7 @@ from tbhbdev.content_model import (
     _visible,
     normalize,
     render_issue_body,
+    split_issue_record,
 )
 
 
@@ -284,9 +285,14 @@ def test_issue_record_is_excluded_from_sections(newline: str) -> None:
         '{"version": 1, "values": {"State": "In Review"}}\n'
         "```\n"
     ).replace("\n", newline)
-    expected = _normalize(markdown)
-    expected["metadata"] = {"record": {"State": "In Review"}}
-    assert _normalize(markdown + block) == expected
+    metadata: dict[str, object] = {"type": "Feature", "assignees": ["writer"]}
+    assert normalize(
+        markdown + block, object="issue", variant="feature", metadata=metadata
+    ) == normalize(markdown, object="issue", variant="feature", metadata=metadata)
+    assert split_issue_record(markdown + block) == (
+        markdown,
+        {"State": "In Review"},
+    )
 
 
 def test_issue_record_round_trip() -> None:
@@ -302,11 +308,10 @@ def test_issue_record_round_trip() -> None:
     rendered = render_issue_body(body, values)
     assert rendered.startswith(f"{body}\n\n```json tbhbdev-record\n")
     assert rendered.endswith("\n```\n")
-    draft = _normalize(f"# T\n\n{rendered}")
-    assert _at(draft, "metadata", "record") == values
+    assert split_issue_record(rendered) == (f"{body}\n\n", values)
     updated = render_issue_body(rendered, {})
     assert updated == render_issue_body(body, {})
-    assert _at(_normalize(f"# T\n\n{updated}"), "metadata", "record") == {}
+    assert split_issue_record(updated) == (f"{body}\n\n", {})
 
 
 @pytest.mark.parametrize("version", ["2", "true", "1.0", '"1"', "null"])
@@ -347,12 +352,15 @@ def test_malformed_issue_record(
     "fence",
     [
         "```json\n{}\n```\n",
+        "```json tbhbdev-record-example\n{}\n```\n",
         "```json tbhbdev-record\n{}\n```\n\nMore text.\n",
         "> ```json tbhbdev-record\n> {}\n> ```\n",
     ],
 )
 def test_other_code_fences_stay_in_issue_sections(fence: str) -> None:
-    result = _normalize(f"# T\n\n## Example\n\n{fence}")
+    source = f"# T\n\n## Example\n\n{fence}"
+    assert split_issue_record(source) == (source, None)
+    result = _normalize(source)
     assert result["metadata"] == {}
     assert _at(result, "blocks", "example", "metrics", "fencedCodeBlocks") == 1
 
