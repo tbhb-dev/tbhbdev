@@ -161,9 +161,10 @@ url = "https://github.com/cocogitto/cocogitto/releases/download/7.0.0/cocogitto-
 url_api = "https://api.github.com/repos/cocogitto/cocogitto/releases/assets/366659431"
 
 [[tools.cspell]]
-version = "10.5.2"
+version = "10.6.0"
+aube = { path = ".mise/locks/cspell/10.6.0", digest = "sha256:6f5508b90605905324311932817a7c0c99da03f3c2ce89253e550cd125ac8245" }
 backend = "npm:cspell"
-specifiers = ["10.5.2"]
+specifiers = ["10.6.0"]
 
 [[tools.cue]]
 version = "0.18.0"
