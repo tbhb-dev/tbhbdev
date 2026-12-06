@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
+import subprocess
+import sys
+lazy from collections.abc import Callable
 lazy from pathlib import Path
 
 import pytest
@@ -10,6 +13,7 @@ from lint.check_lint_baselines import (
     classify_go_source,
     go_ceilings,
     go_source_metrics,
+    main,
     source_metrics,
 )
 from lint.private.git_read import git_output
@@ -350,3 +354,74 @@ def test_pr_draft_already_in_base_is_not_new(repo: Path) -> None:
     base = commit(repo)
     write(repo, draft, "Edited body\n")
     assert check(repo, base, commit(repo)) == []
+
+
+def run_queue(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, event: str, listing: str
+) -> tuple[int, list[list[str]]]:
+    """Run main() over a module that grew to 403 lines; return the `gh` calls."""
+    configure(repo, "a -> b")
+    path = f"{CLI}/src/issue.py"
+    write(repo, path, "pass\n" * 398)
+    base = commit(repo)
+    write(repo, path, "pass\n" * 403)
+    head = commit(repo)
+    gh_calls: list[list[str]] = []
+    git_run: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run
+
+    # Git runs for real; `gh` calls are recorded and list the given issues.
+    def fake_run(
+        args: list[str], **kwargs: object
+    ) -> subprocess.CompletedProcess[bytes] | subprocess.CompletedProcess[str]:
+        if args[0] != "gh":
+            return git_run(args, **kwargs)
+        gh_calls.append(args)
+        return subprocess.CompletedProcess(args, 0, listing, "")
+
+    monkeypatch.setattr("lint.check_lint_baselines.subprocess.run", fake_run)
+    monkeypatch.setenv("BUILD_WORKSPACE_DIRECTORY", str(repo))
+    monkeypatch.setenv("GITHUB_EVENT_NAME", event)
+    monkeypatch.setattr(sys, "argv", ["lint_baselines", base, head])
+    return main(), gh_calls
+
+
+def test_pull_request_over_ceiling_fails_without_filing(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    status, gh_calls = run_queue(repo, monkeypatch, "pull_request", "[]")
+    assert status == 1
+    assert gh_calls == []
+
+
+def test_queue_over_ceiling_passes_and_files_once(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    status, gh_calls = run_queue(repo, monkeypatch, "merge_group", "[]")
+    assert status == 0
+    created = [call for call in gh_calls if "create" in call]
+    assert len(created) == 1
+    assert "chore: split factory/cli/src/issue.py" in created[0]
+    body = created[0][created[0].index("--body") + 1]
+    assert "403 code lines" in body
+    assert "ceiling of 400" in body
+
+
+def test_queue_over_ceiling_skips_an_open_issue(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    listing = '[{"title": "chore: split factory/cli/src/issue.py"}]'
+    status, gh_calls = run_queue(repo, monkeypatch, "merge_group", listing)
+    assert status == 0
+    assert not any("create" in call for call in gh_calls)
+
+
+def test_queue_still_fails_on_other_growth(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    configure(repo, "a -> b")
+    base = commit(repo)
+    configure(repo, "a -> c")
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "merge_group")
+    monkeypatch.setenv("BUILD_WORKSPACE_DIRECTORY", str(repo))
+    monkeypatch.setattr(sys, "argv", ["lint_baselines", base, commit(repo)])
+    assert main() == 1
