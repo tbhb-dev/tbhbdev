@@ -268,11 +268,11 @@ def test_close_refused(
     [
         ("public", "private", "Initiative", "Epic"),
         ("private", "private", "Epic", "Feature"),
+        ("private", "private", "Epic", "Research"),
         ("private", "public", "Feature", "Task"),
         ("private", "public", "Feature", "Defect"),
         ("private", "public", "Feature", "Chore"),
         ("private", "public", "Feature", "Spike"),
-        ("private", "public", "Feature", "Research"),
     ],
 )
 def test_link_sub_issue(
@@ -323,9 +323,11 @@ def test_link_sub_issue_reuses_same_repo_visibility(tmp_path: Path) -> None:
         (
             {"type": {"name": "Feature"}},
             {"type": {"name": child_type}},
-            f"a private parent cannot have a public {child_type} child",
+            "Research can only have an Epic parent"
+            if child_type == "Research"
+            else f"a private parent cannot have a public {child_type} child",
         )
-        for child_type in ("Initiative", "Epic", "Feature")
+        for child_type in ("Initiative", "Epic", "Feature", "Research")
     ]
     + [
         (
@@ -357,9 +359,7 @@ def test_link_sub_issue_reuses_same_repo_visibility(tmp_path: Path) -> None:
 def test_link_sub_issue_refuses_visibility(
     parent: cw.Json, child: cw.Json, reason: str, dry_run: bool, tmp_path: Path
 ) -> None:
-    client = RecordingClient(
-        full_name="example/demo", issues={REF.path: parent, CHILD.path: child}
-    )
+    client = RecordingClient(issues={REF.path: parent, CHILD.path: child})
     with pytest.raises(cw.Refused) as exc:
         cw.link_sub_issue(REF, CHILD, client=client, dry_run=dry_run)
     assert str(exc.value) == (
