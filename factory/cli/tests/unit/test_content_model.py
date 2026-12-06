@@ -321,7 +321,7 @@ def test_unsupported_issue_record_version(version: str) -> None:
 @pytest.mark.parametrize(
     ("payload", "closing", "error", "message"),
     [
-        ('{"version": 1,', "```", ValueError, "Invalid issue record JSON"),
+        ('{"version": 1,', "```", json.JSONDecodeError, "Expecting property name"),
         (
             '{"version": 1, "values": []}',
             "```",

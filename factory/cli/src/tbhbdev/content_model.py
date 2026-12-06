@@ -151,25 +151,18 @@ class _Document:
 
     def take_issue_record(self, nodes: list[SyntaxTreeNode]) -> tuple[str, Json | None]:
         """Read the final record fence and remove its node from the body."""
-        node = nodes[-1] if nodes else None
-        if (
-            node is None
-            or node.type != "fence"
-            or node.info.strip() != _ISSUE_RECORD_INFO
-        ):
+        if not nodes or nodes[-1].type != "fence":
+            return self.source, None
+        node = nodes[-1]
+        if node.info.strip() != _ISSUE_RECORD_INFO:
             return self.source, None
         start, end = cast("tuple[int, int]", node.map)
-        closing = self.source[self.offsets[end - 1] : self.offsets[end]].strip(
-            " \t\r\n"
-        )
+        last_line = self.source[self.offsets[end - 1] : self.offsets[end]]
+        closing = last_line.strip(" \t\r\n")
         if not closing.startswith(node.markup) or closing.strip(node.markup[0]):
             message = "Issue record fence must be closed"
             raise ValueError(message)
-        try:
-            record = cast("object", json.loads(node.content))
-        except json.JSONDecodeError as exc:
-            message = "Invalid issue record JSON"
-            raise ValueError(message) from exc
+        record: object = json.loads(node.content)
         envelope = cast("Json", record) if isinstance(record, dict) else {}
         version = envelope.get("version")
         if type(version) is not int or version != _ISSUE_RECORD_VERSION:
@@ -391,12 +384,8 @@ def render_issue_body(body: str, record: Json) -> str:
     Replace an existing trailing record. The values must be JSON compatible.
     """
     body, _ = _Document(body).take_issue_record(_parse(body))
-    payload = json.dumps(
-        {"version": _ISSUE_RECORD_VERSION, "values": record},
-        ensure_ascii=False,
-        allow_nan=False,
-        indent=2,
-    )
+    envelope = {"version": _ISSUE_RECORD_VERSION, "values": record}
+    payload = json.dumps(envelope, ensure_ascii=False, allow_nan=False, indent=2)
     prose = body.rstrip("\r\n")
     prefix = f"{prose}\n\n" if prose else ""
     return f"{prefix}```{_ISSUE_RECORD_INFO}\n{payload}\n```\n"
