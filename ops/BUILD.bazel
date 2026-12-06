@@ -2,12 +2,22 @@
 # Copyright Tony Burns
 
 load("@rules_python//python:defs.bzl", "py_test")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("@tbhb_rules//repo:defs.bzl", "repo_files")
 
 package(default_visibility = ["//ops/packages:__subpackages__"])
 
 # ops/tofu is in .bazelignore until its OpenTofu pin exists, so the chain skips it.
 repo_files(exclude_subpackages = ["tofu"])
+
+filegroup(
+    name = "postgres_image_files",
+    srcs = [
+        "apps/postgres/Dockerfile",
+        "apps/postgres/build.sh",
+    ],
+    visibility = ["//ops/apps/temporal:__pkg__"],
+)
 
 filegroup(
     name = "deployment_fixtures",
@@ -59,6 +69,34 @@ py_test(
         "@cli_pip//ansible_core",
         "@cli_pip//pytest",
         "@cli_pip//pyyaml",
+    ],
+)
+
+py_test(
+    name = "postgres_tests",
+    srcs = glob(["apps/postgres/tests/test_*.py"]),
+    args = [
+        "-p",
+        "no:cacheprovider",
+        "ops/apps/postgres/tests",
+    ],
+    data = [
+        "apps/postgres/verify.sh",
+        ":postgres_image_files",
+    ],
+    legacy_create_init = False,
+    main_module = "pytest",
+    deps = ["@cli_pip//pytest"],
+)
+
+sh_test(
+    name = "postgres_docker_test",
+    timeout = "long",
+    srcs = ["apps/postgres/verify.sh"],
+    data = [":postgres_image_files"],
+    tags = [
+        "no-sandbox",
+        "requires-network",
     ],
 )
 

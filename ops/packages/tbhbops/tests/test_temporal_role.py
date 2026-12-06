@@ -184,3 +184,15 @@ def test_check_mode_runs_none_of_the_steps() -> None:
     include = main[-1]
     assert include["ansible.builtin.include_tasks"] == "up.yml"
     assert include["when"] == "not ansible_check_mode"
+
+
+def test_dedicated_postgres_apply_requires_a_failed_gate_run() -> None:
+    play = yaml.safe_load((ANSIBLE / "playbooks" / "temporal.yml").read_text())[0]
+    gate = play["pre_tasks"][0]
+    assert gate["when"] == "not ansible_check_mode"
+    condition = jinja2.Environment().compile_expression(
+        gate["ansible.builtin.assert"]["that"][0]
+    )
+    assert not condition()
+    assert not condition(temporal_postgres17_failed_run="0")
+    assert condition(temporal_postgres17_failed_run="12345")

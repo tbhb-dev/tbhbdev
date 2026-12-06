@@ -39,7 +39,7 @@ None.
 ### D12. Which versions run, and how are they pinned?
 
 - **Decided:** 2026-11-24, by ops. Amended 2026-11-29.
-- **Rule:** the Temporal server and `admin-tools` images at 1.32.2, the UI at its newest release at build, and nginx and Alloy at the versions the observability stack pins. Every image pins its digest at build. Renovate proposes bumps, and ops merges the server and `admin-tools` bumps together. The shared Postgres instance sets the Postgres version and its exporter. Temporal must list that version as tested, and 16 is the newest that it lists today. Ops checks this before any Postgres major upgrade.
+- **Rule:** the Temporal server and `admin-tools` images at 1.32.2, the UI at its newest release at build, and nginx and Alloy at the versions the observability stack pins. Every image pins its digest at build. Renovate proposes bumps, and ops merges the server and `admin-tools` bumps together. The first apply waits for `//ops/apps/temporal:postgres17_gate_test` in CI. Ops checks that CI selected the target for the image and Temporal versions going into the apply. On success, Temporal uses the shared Postgres 17 instance. If the target fails, ops records the CI run ID in `temporal_postgres17_failed_run` and applies the dedicated Postgres 16 deployment. A pending, skipped, or cancelled test leaves the first apply waiting.
 - **Undo:** two-way door, inside the upgrade rules of D5.
 - **Record:** the pull request that amends this decision.
 
