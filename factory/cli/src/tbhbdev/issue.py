@@ -355,6 +355,7 @@ def _run_staged(argv: list[str], prog: str) -> int:
     check = commands.add_parser("check", help="Check a live GitHub issue.")
     check.add_argument("source", help="owner/repo#N.")
     check.add_argument("--json", action="store_true")
+    check.add_argument("--set-readiness", action="store_true")
     check.add_argument("--schemas", type=Path, default=content_vet.SCHEMAS)
     stage = commands.add_parser("import", help="Check staged issue blocks.")
     stage.add_argument("file", type=Path)
@@ -381,7 +382,12 @@ def _run_staged(argv: list[str], prog: str) -> int:
     if args.command == "lint":
         return _lint(args, prog)
     if args.command == "check":
-        return issue_check.run(args.source, json_output=args.json, schemas=args.schemas)
+        return issue_check.run(
+            args.source,
+            json_output=args.json,
+            schemas=args.schemas,
+            set_readiness=args.set_readiness,
+        )
     if args.command == "ids":
         try:
             inventory = _object(
