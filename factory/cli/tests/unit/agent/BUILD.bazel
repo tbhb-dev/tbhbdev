@@ -286,6 +286,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/agent:run_stop_hook",
         "//factory/cli/src/tbhbdev/agent:runfiles",
         "//factory/cli/src/tbhbdev/agent/decisions:request",
+        "//factory/cli/src/tbhbdev/identity:records",
         "//factory/cli/src/tbhbdev/identity/commit:grammar",
         "//factory/cli/src/tbhbdev/review",
         "//factory/cli/src/tbhbdev/review:review_doc",

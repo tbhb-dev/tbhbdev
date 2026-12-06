@@ -1,6 +1,8 @@
 """Host orchestration with fake credentials and disposable launch processes."""
 
 import dataclasses
+import io
+import json
 import subprocess
 from contextlib import ExitStack
 from pathlib import Path
@@ -24,6 +26,7 @@ from run_host_fixtures import (
 
 from tbhbdev.agent import credentials, process_group, push, review_post, runfiles
 from tbhbdev.agent.model import (
+    Harness,
     Invalid,
     Profile,
 )
@@ -33,11 +36,116 @@ from tbhbdev.agent.run_host import preflight as host_preflight
 from tbhbdev.agent.run_host import publication as host_publication
 from tbhbdev.agent.run_host import republish as host_republish
 from tbhbdev.agent.run_host import state
+from tbhbdev.identity import dispatcher as identity_dispatcher
+from tbhbdev.identity import records as identity_records
 from tbhbdev.pull_request.draft import DRAFT
 
 __all__ = ["pytestmark"]
 
 pytestmark = HOST_FIXTURES
+
+
+@pytest.mark.parametrize(
+    ("harness", "model", "versioned_harness"),
+    [
+        (Harness.CODEX, "gpt-6.2-sol", "codex:0.171.0"),
+        (Harness.CLAUDE, "claude-opus-5-5", "claude-code:2.1.316"),
+        (Harness.AGY, "gemini-3.8-flash-low", "antigravity:1.4.12"),
+    ],
+)
+def test_review_posts_the_identity_recorded_at_session_start(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    harness: Harness,
+    model: str,
+    versioned_harness: str,
+) -> None:
+    run = make_run(
+        tmp_path,
+        profile="review",
+        commit="a" * 40,
+        harness=harness.value,
+        model=model,
+        reason="review",
+        timeout=60,
+        claude_profile="primary" if harness is Harness.CLAUDE else None,
+    )
+    prepared = preparation(run)
+    workspace = Path(prepared.paths.worktree)
+    git(workspace, "init")
+    git(
+        workspace,
+        "remote",
+        "add",
+        "origin",
+        "https://github.com/tbhb-dev/example-repo.git",
+    )
+    directory = workspace / ".git" / "tbhb-alpha"
+    directory.mkdir()
+    launch = identity_records.sha256_64(run.files.name)
+    session = "01a19ebf-adec-7210-8ba8-550921c2b924"
+    (directory / "launch.json").write_text(
+        json.dumps({"launch": launch, "started_at": "2026-12-06T05:02:52Z"})
+    )
+
+    transcript = tmp_path / "transcript.jsonl"
+    event: dict[str, object] = {
+        "hook_event_name": "SessionStart",
+        "source": "startup",
+        "model": model,
+        "cwd": str(workspace),
+        "session_id": session,
+        "transcript_path": str(transcript),
+    }
+    env: dict[str, str] = {}
+    if harness is Harness.CODEX:
+        transcript.write_text(
+            json.dumps(
+                {
+                    "type": "session_meta",
+                    "payload": {
+                        "id": session,
+                        "cli_version": "0.171.0",
+                        "source": "exec",
+                    },
+                }
+            )
+            + "\n"
+        )
+    elif harness is Harness.CLAUDE:
+        env = {"CLAUDE_CODE_EXECPATH": "/example/claude/versions/2.1.316"}
+    else:
+        event = {
+            "conversationId": session,
+            "workspacePaths": [str(workspace)],
+            "artifactDirectoryPath": str(tmp_path / "brain" / session),
+            "modelName": model,
+        }
+        env = {"ANTIGRAVITY_LS_VERSION": "cli-1.4.12"}
+    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(event)))
+    hook = "antigravity" if harness is Harness.AGY else harness.value
+    assert identity_dispatcher.cmd_record(hook, env) == 0
+
+    (directory / "review-7.md").write_text(
+        f"---\npr: 7\ncommit_id: '{run.request.commit}'\nevent: COMMENT\n---\n"
+        "## Summary\n\nThe change preserves existing behavior.\n\n"
+        "## Verification\n\n- Read the diff.\n"
+    )
+    run.files.write(
+        "out.final", f"Review complete.\nVERDICT: GO {run.request.commit}\n"
+    )
+    monkeypatch.setattr(credentials, "review_post_token", Mock(return_value="fake"))
+    post = Mock(return_value={"id": 8})
+    monkeypatch.setattr(review_post, "api", post)
+    assert review_post.posted(run, prepared), (
+        run.files.path("log").exists() and run.files.path("log").read_text()
+    )
+    post.assert_called_once_with("POST", ANY, "fake", ANY)
+    trailer = post.call_args.args[3]["body"].rstrip().splitlines()[-1]
+    assert trailer.startswith("Generated-by: LLM ")
+    assert f"harness={versioned_harness};" in trailer
+    assert f"launch={launch};" in trailer
+    assert f"session={identity_records.sha256_64(session)};" in trailer
 
 
 @pytest.mark.parametrize(
@@ -129,7 +237,17 @@ def test_review_post_failure_sets_the_completion_status(
     run.files.write("out.final", f"VERDICT: GO {run.request.commit}\n")
     if failure is None or isinstance(failure, TimeoutError):
         directory = Path(prepared.paths.worktree) / ".git" / "tbhb-alpha"
-        directory.mkdir(parents=True)
+        (directory / "sessions").mkdir(parents=True)
+        root = identity_records.sha256_64("session")
+        (directory / "sessions" / f"{identity_records.hx(root)}.json").write_text(
+            json.dumps(
+                {
+                    "harness": f"{run.request.harness.value}:1.0.0",
+                    "root": root,
+                    "launch": identity_records.sha256_64(run.files.name),
+                }
+            )
+        )
         draft = (
             f"---\npr: 7\ncommit_id: '{run.request.commit}'\nevent: COMMENT\n---\n"
             "## Summary\n\nThe change preserves existing behavior.\n\n"
