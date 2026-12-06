@@ -120,9 +120,12 @@ def test_valid_range(repo: Repository, capsys: pytest.CaptureFixture[str]) -> No
             ],
         ),
         (
-            {"message": MESSAGE + "Assisted-by: LLM harness=unknown;model=test\n"},
+            {"message": MESSAGE + "Assisted-by: LLM harness=unknown:1;model=test\n"},
             [
-                "Assisted-by: LLM harness=unknown;model=test: unknown harness unknown",
+                (
+                    "Assisted-by: LLM harness=unknown:1;model=test: "
+                    "unknown harness unknown:1"
+                ),
             ],
         ),
         (

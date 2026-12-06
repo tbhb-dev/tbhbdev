@@ -34,7 +34,11 @@ def check_pair(pair: str) -> str | None:
         problem = f"bad started_at {value}"
     elif key == "part" and value not in PARTS:
         problem = f"bad part {value}"
-    elif key == "harness" and value.partition(":")[0] not in SLUGS.values():
+    elif (
+        key == "harness"
+        and value != "unknown"
+        and value.partition(":")[0] not in SLUGS.values()
+    ):
         problem = f"unknown harness {value}"
     return problem
 

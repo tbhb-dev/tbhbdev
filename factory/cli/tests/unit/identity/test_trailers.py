@@ -69,13 +69,14 @@ def test_format_order_and_omission() -> None:
         "surface": "cli",
         "subagent": H + "b" * 16,
         "model": "anthropic:m",
+        "recovered": "true",
         "harness": "claude-code:2.1.316",
         "effort": "high",
         "session": ROOT,
     }
     assert trailers.format_value(attrs) == (
         "LLM effort=high;harness=claude-code:2.1.316;model=anthropic:m;"
-        f"session={ROOT};subagent={H}{'b' * 16};surface=cli"
+        f"recovered=true;session={ROOT};subagent={H}{'b' * 16};surface=cli"
     )
     assert (
         trailers.format_value({"harness": "antigravity"}) == "LLM harness=antigravity"
@@ -85,7 +86,7 @@ def test_format_order_and_omission() -> None:
     )
     assert sorted(trailers.ATTR_ORDER) == trailers.ATTR_ORDER
     assert {"class", "command", "launch", "version"} <= set(trailers.ATTR_ORDER)
-    assert len(trailers.ATTR_ORDER) == 13
+    assert len(trailers.ATTR_ORDER) == 14
     assert "part" in trailers.ATTR_ORDER
 
 

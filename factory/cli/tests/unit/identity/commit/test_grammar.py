@@ -33,6 +33,16 @@ TRAILER_VALUE_CASES = [
     ),
     (f"LLM {GOOD}", None),
     ("LLM harness=antigravity;model=gcp.gemini:m;surface=cli", None),
+    ("LLM harness=unknown;model=unknown", None),
+    ("LLM harness=unknown;model=unknown;recovered=true", None),
+    ("LLM harness=claude-code;model=anthropic:m;recovered=session-log", None),
+    (f"LLM harness=unknown;model=unknown;recovered=true;session={ROOT}", None),
+    (
+        "LLM harness=unknown;recovered=true;model=unknown",
+        "attributes out of order or duplicated",
+    ),
+    ("LLM harness=unknown:1.0;model=unknown", "unknown harness unknown:1.0"),
+    ("LLM harness=cursor;model=m", "unknown harness cursor"),
     ("LLM harness=codex;model=openai:m some prose", None),
     ("LLM prose harness=codex:1:2;model=a=b;surface=c=d more prose", None),
     *[
@@ -106,6 +116,10 @@ def test_check_pair() -> None:
         == "bad session hash"
     )
     assert commit_grammar.check_pair("harness=codex:1:2") is None
+    assert commit_grammar.check_pair("harness=unknown") is None
+    assert commit_grammar.check_pair("harness=unknown:1") == "unknown harness unknown:1"
+    assert commit_grammar.check_pair("recovered=true") is None
+    assert commit_grammar.check_pair("recovered=a,b") == "bad attribute 'recovered=a,b'"
 
 
 def test_check_message_orders_and_signoff() -> None:

@@ -104,6 +104,7 @@ ATTR_ORDER = [
     "launch",
     "model",
     "part",
+    "recovered",
     "session",
     "started_at",
     "subagent",
