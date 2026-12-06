@@ -1,18 +1,16 @@
 """Scan and audit GitHub issue and project writes."""
 
-import json
-import os
 import re
 import subprocess  # nosec B404
 from contextlib import suppress
-from dataclasses import dataclass
-from datetime import UTC, datetime
 from html import unescape
-from pathlib import Path
-from typing import TYPE_CHECKING, Protocol, cast
+from typing import TYPE_CHECKING
 from urllib.parse import unquote
 
-from tbhbdev.content import issue_journal
+from tbhbdev.content import issue_journal, issue_relationships
+from tbhbdev.content.issue_client import Client, GhClient, IssueRef
+from tbhbdev.content.issue_client import audit as _audit
+from tbhbdev.content.issue_client import visibility as _visibility
 from tbhbdev.content_model import Json, Refused, normalize
 from tbhbdev.content_vet import check_close, format_refusal
 from tbhbdev.guard import secret_scan
@@ -23,12 +21,28 @@ if TYPE_CHECKING:
 
 type ProjectFields = Mapping[str, Json]
 
+__all__ = [
+    "ADD_ITEM",
+    "SET_FIELD",
+    "Client",
+    "GhClient",
+    "IssueRef",
+    "Json",
+    "ProjectFields",
+    "Refused",
+    "add_comment",
+    "add_to_project",
+    "close_issue",
+    "create_issue",
+    "link_dependency",
+    "link_sub_issue",
+    "unlink_dependency",
+    "unlink_sub_issue",
+]
+
 ADD_ITEM = issue_journal.ADD_ITEM
 SET_FIELD = issue_journal.SET_FIELD
 
-_PLANNING_ISSUE_TYPES = frozenset({"Initiative", "Epic", "Feature"})
-_LEAF_ISSUE_TYPES = frozenset({"Task", "Defect", "Chore", "Spike", "Research"})
-_TASK_BARRED_PARENTS = frozenset({"Initiative", "Epic", "Task"})
 _VAULT_ONLY_REPO = "tbhb-dev/tbhbdev"
 _PRIVATE_PATH = re.compile(
     r"(?<![\w.-])(?:(?:Decisions|Reports|Designs|Plans|Issues)[\\/]"
@@ -46,59 +60,6 @@ _FRONTMATTER = re.compile(
 _ORIGIN = re.compile(
     r"""^(?:origin|"origin"|'origin'):[^\n]*(?:\n[ \t][^\n]*)*\n?""", re.MULTILINE
 )
-
-
-@dataclass(frozen=True)
-class IssueRef:
-    owner: str
-    repo: str
-    number: int
-
-    @property
-    def path(self) -> str:
-        return f"/repos/{self.owner}/{self.repo}/issues/{self.number}"
-
-    @property
-    def issue_id(self) -> str:
-        return f"{self.owner}/{self.repo}#{self.number}"
-
-
-class Client(Protocol):
-    def rest(self, method: str, path: str, payload: Json | None = None) -> Json: ...
-    def graphql(self, query: str, variables: Json) -> Json: ...
-
-
-class GhClient:
-    """Use gh's environment credentials and JSON on stdin."""
-
-    def rest(self, method: str, path: str, payload: Json | None = None) -> Json:
-        argv = ["gh", "api", "--method", method, path]
-        if payload is not None:
-            argv += ["--input", "-"]
-        # Fixed gh command and API arguments; content is JSON on stdin.
-        done = subprocess.run(  # nosec B603
-            argv, input=json.dumps(payload), capture_output=True, text=True, check=True
-        )
-        return cast("Json", json.loads(done.stdout))
-
-    def graphql(self, query: str, variables: Json) -> Json:
-        payload: Json = {"query": query, "variables": variables}
-        response = self.rest("POST", "graphql", payload)
-        if response.get("errors"):
-            message = "GitHub GraphQL write failed"
-            raise RuntimeError(message)
-        return response
-
-
-def _visibility(api: Client, repo: str) -> str:
-    """Require GitHub to confirm the exact repository and its visibility."""
-    answer = api.rest("GET", f"/repos/{repo}")
-    visibility = answer.get("visibility")
-    known = ("public", "internal", "private")
-    if answer.get("full_name") == repo and visibility in known:
-        return cast("str", visibility).upper()
-    message = "cannot confirm issue repository visibility"
-    raise Refused(message)
 
 
 def _scan(text: str, what: str, visibility: str) -> None:
@@ -142,28 +103,6 @@ def _check_text(
             "is public. Keep the draft for its private destination."
         )
         raise Refused(message)
-
-
-def _audit(
-    ref: IssueRef, verb: str, scan: str = "not-needed", *, caller: str = "tbhbdev"
-) -> None:
-    path = Path(
-        os.environ.get(
-            "TBHBDEV_AUDIT_LOG",
-            str(Path.home() / ".local/state/tbhb/content-audit.jsonl"),
-        )
-    )
-    path.parent.mkdir(parents=True, exist_ok=True)
-    entry = {
-        "time": datetime.now(UTC).isoformat(),
-        "verb": verb,
-        "caller": caller,
-        "repo": f"{ref.owner}/{ref.repo}",
-        "number": ref.number,
-        "scan": scan,
-    }
-    with path.open("a") as stream:
-        stream.write(json.dumps(entry) + "\n")
 
 
 def create_issue(  # noqa: PLR0913 -- Public plugin interface.
@@ -296,57 +235,6 @@ def _write_text(
     return None
 
 
-def _issue_type(issue: Json) -> str | None:
-    issue_type = issue.get("type")
-    name = issue_type.get("name") if isinstance(issue_type, dict) else None
-    return name if isinstance(name, str) else None
-
-
-def _task_parent_refusal(parent_type: str | None) -> str | None:
-    if parent_type in _TASK_BARRED_PARENTS:
-        return f"a Task cannot have a parent of type {parent_type}"
-    return None
-
-
-def _check_sub_issue(
-    api: Client, parent: IssueRef, child: IssueRef, issue: Json
-) -> None:
-    parent_type = _issue_type(api.rest("GET", parent.path))
-    child_type = _issue_type(issue)
-    parent_repo = f"{parent.owner}/{parent.repo}"
-    child_repo = f"{child.owner}/{child.repo}"
-    parent_vis = _visibility(api, parent_repo)
-    child_vis = (
-        parent_vis if parent_repo == child_repo else _visibility(api, child_repo)
-    )
-    if child_type == "Research" and parent_type != "Epic":
-        message = "Research can only have an Epic parent"
-    elif child_type == "Task" and (barred := _task_parent_refusal(parent_type)):
-        message = barred
-    elif parent_vis != "PRIVATE" or child_vis == "PRIVATE":
-        return
-    elif child_type in _PLANNING_ISSUE_TYPES:
-        message = f"a private parent cannot have a public {child_type} child"
-    elif child_type not in _LEAF_ISSUE_TYPES:
-        message = "a public child of a private parent must have a recognized issue type"
-    elif parent_type != "Feature":
-        message = "only a private Feature can have a public leaf child"
-    else:
-        return
-    message = f"Cannot link {child.issue_id} under {parent.issue_id}: {message}"
-    raise Refused(message)
-
-
-def _resolve_relationship(
-    api: Client, refs: tuple[IssueRef, IssueRef], operation: str
-) -> int:
-    ref, other = refs
-    issue = api.rest("GET", other.path)
-    if operation == "link_sub_issue":
-        _check_sub_issue(api, ref, other, issue)
-    return cast("int", issue["id"])
-
-
 def link_sub_issue(
     parent: IssueRef,
     child: IssueRef,
@@ -356,23 +244,10 @@ def link_sub_issue(
     caller: str = "tbhbdev",  # pragma: no mutate
     dry_run: bool = False,
 ) -> Json | None:
-    """Check issue types and repository visibility before adding a sub-issue.
-
-    Research requires an Epic parent. A Task cannot have an Initiative, Epic,
-    or Task parent. The visibility check allows links with
-    a public parent or a private child. A private parent can have a public
-    child only when the parent is a Feature and the child is a Task, Defect,
-    Chore, or Spike. These checks apply in dry runs. The link cannot check
-    whether the child's text carries private detail. The public child's title
-    and body already pass the public-repository scan at creation.
-    """
+    """Delegate sub-issue linking to issue_relationships using issues.GhClient."""
     api = client if client is not None else GhClient()
-    return issue_journal.write_relationship(
-        (parent, child),
-        ("link_sub_issue", "POST", "/sub_issues", "sub_issue_id"),
-        (api, caller, _audit),
-        _resolve_relationship,
-        dry_run=dry_run,
+    return issue_relationships.link_sub_issue(
+        parent, child, client=api, caller=caller, dry_run=dry_run
     )
 
 
@@ -384,14 +259,10 @@ def unlink_sub_issue(
     caller: str = "tbhbdev",
     dry_run: bool = False,
 ) -> Json | None:
-    """Remove a child from its parent issue."""
+    """Delegate sub-issue unlinking to issue_relationships using issues.GhClient."""
     api = client if client is not None else GhClient()
-    return issue_journal.write_relationship(
-        (parent, child),
-        ("unlink_sub_issue", "DELETE", "/sub_issue", "sub_issue_id"),
-        (api, caller, _audit),
-        _resolve_relationship,
-        dry_run=dry_run,
+    return issue_relationships.unlink_sub_issue(
+        parent, child, client=api, caller=caller, dry_run=dry_run
     )
 
 
@@ -403,14 +274,10 @@ def link_dependency(
     caller: str = "tbhbdev",
     dry_run: bool = False,
 ) -> Json | None:
-    """Add a blocker to an issue."""
+    """Delegate dependency linking to issue_relationships using issues.GhClient."""
     api = client if client is not None else GhClient()
-    return issue_journal.write_relationship(
-        (blocked, blocker),
-        ("link_dependency", "POST", "/dependencies/blocked_by", "issue_id"),
-        (api, caller, _audit),
-        _resolve_relationship,
-        dry_run=dry_run,
+    return issue_relationships.link_dependency(
+        blocked, blocker, client=api, caller=caller, dry_run=dry_run
     )
 
 
@@ -422,14 +289,10 @@ def unlink_dependency(
     caller: str = "tbhbdev",
     dry_run: bool = False,
 ) -> Json | None:
-    """Remove a blocker from an issue."""
+    """Delegate dependency unlinking to issue_relationships using issues.GhClient."""
     api = client if client is not None else GhClient()
-    return issue_journal.write_relationship(
-        (blocked, blocker),
-        ("unlink_dependency", "DELETE", "/dependencies/blocked_by", "issue_id"),
-        (api, caller, _audit),
-        _resolve_relationship,
-        dry_run=dry_run,
+    return issue_relationships.unlink_dependency(
+        blocked, blocker, client=api, caller=caller, dry_run=dry_run
     )
 
 

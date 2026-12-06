@@ -1,13 +1,13 @@
 """Refuse a Task parent that cannot hold a Task, before the Task exists."""
 
+from typing import TYPE_CHECKING
+
 from tbhbdev.content import issues
-from tbhbdev.content.issues import (
-    Client,
-    IssueRef,
-    _issue_type,
-    _task_parent_refusal,
-)
+from tbhbdev.content.issue_relationships import _issue_type, _task_parent_refusal
 from tbhbdev.content_model import Refused
+
+if TYPE_CHECKING:
+    from tbhbdev.content.issue_client import Client, IssueRef
 
 
 def check_task_parent(parent: IssueRef, *, client: Client | None = None) -> None:
