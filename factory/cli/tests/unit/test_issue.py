@@ -636,10 +636,11 @@ def test_live_issue_reads(
 
     monkeypatch.setattr("tbhbdev.content.issue_client.GhClient.graphql", graphql)
     for argv, repo, status, stdout, stderr, requests in cases:
-        monkeypatch.setattr(
-            "tbhbdev.pull_request.close.gh",
-            lambda _, repo=repo: SimpleNamespace(returncode=0, stdout=repo),
-        )
+
+        def gh(_argv: list[str], repo: str = repo) -> SimpleNamespace:
+            return SimpleNamespace(returncode=0, stdout=repo)
+
+        monkeypatch.setattr("tbhbdev.pull_request.close.gh", gh)
         responses = iter(requests)
         assert cli.main(["issue", *argv]) == status, argv
         output = capsys.readouterr()
