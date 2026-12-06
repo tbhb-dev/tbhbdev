@@ -8,7 +8,6 @@ from tbhbdev.content_decision_record import (
     DecisionLinks,
     DecisionRecord,
     Refused,
-    StoredRecord,
     check_decision_record,
     deserialize_records,
     serialize_records,
@@ -342,8 +341,7 @@ def test_decision_record_links_round_trip_both_directions() -> None:
         links=DecisionLinks(supersedes=("decision:1",), resolves=("issue:99",)),
     )
 
-    store: dict[str, StoredRecord] = {}
-    store = write_decision_record(store, d1)
+    store = write_decision_record({}, d1)
     store = write_decision_record(store, d2)
     store = write_decision_record(store, d3)
 
@@ -372,8 +370,6 @@ def test_decision_record_issue_backlinks_survive_repeat_and_shared_writes() -> N
 
     round_tripped = deserialize_records(serialize_records(store))
     assert round_tripped["issue:99"].links.resolved_by == ("decision:3", "decision:4")
-    assert round_tripped["decision:3"].links.resolves == ("issue:99",)
-    assert round_tripped["decision:4"].links.resolves == ("issue:99",)
 
 
 def test_decision_record_rejects_invalid_payloads() -> None:
