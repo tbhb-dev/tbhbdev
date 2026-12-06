@@ -1,7 +1,7 @@
 ---
-# The schema job creates and sets up a missing schema, then updates it, and is
-# safe to repeat against the shared server.
-- name: up | Create and update the schema before the server starts
+# The schema job initializes a missing schema and updates both pre-provisioned
+# databases, and is safe to repeat against the shared server.
+- name: up | Initialize and update the schema before the server starts
   ansible.builtin.command:
     argv: [docker, compose, run, --rm, --no-deps, schema]
     chdir: "{{ temporal_root }}"
