@@ -292,9 +292,8 @@ def test_issue_create_replays_journal_receipt(
         for _ in range(2):
             assert close.main(issue_args, env=ENV) == 0
             assert capsys.readouterr() == (CREATED_ISSUE, "")
-    [write] = [
-        entry for entry in issue_client.rest.call_args_list if entry.args[0] == "POST"
-    ]
+    rest: Mock = issue_client.rest
+    [write] = [entry for entry in rest.call_args_list if entry.args[0] == "POST"]
     assert "origin" not in write.args[2]
     assert journal.root.stat().st_mode & 0o777 == 0o700
     cache.rmdir()
