@@ -441,9 +441,8 @@ def _read(source: str) -> tuple[str, str | None]:
         return Path(source).read_text(encoding="utf-8"), None
     ref = IssueRef(match["owner"], match["repo"], int(match["number"]))
     issue = GhClient().rest("GET", ref.path)
-    issue_type = issue.get("type")
-    name = issue_type.get("name") if isinstance(issue_type, dict) else None
-    return f"# {issue['title']}\n\n{issue.get('body') or ''}", name
+    text = f"# {issue['title']}\n\n{issue.get('body') or ''}"
+    return text, issue_check.issue_type_name(issue)
 
 
 def _lint(args: argparse.Namespace, prog: str) -> int:

@@ -78,7 +78,7 @@ def _emit(
     return {"pass": EXIT_PASS, "fail": EXIT_FAIL}.get(outcome, EXIT_ERROR)
 
 
-def _issue_type_name(issue: dict[str, object]) -> str | None:
+def issue_type_name(issue: dict[str, object]) -> str | None:
     issue_type = issue.get("type")
     name = issue_type.get("name") if isinstance(issue_type, dict) else None
     return name if isinstance(name, str) else None
@@ -124,7 +124,7 @@ def _check_parent(
     parent_issue = client.rest("GET", parent_path)
     if not isinstance(parent_issue, dict):
         _fail("api-error", "api", "Invalid parent issue payload from API.")
-    if (_issue_type_name(parent_issue) or "").casefold() != expected.casefold():
+    if (issue_type_name(parent_issue) or "").casefold() != expected.casefold():
         msg = f"Parent must be an {expected}."
         return [CheckFinding("parent-type", "parent", "error", msg)]
     return []
@@ -162,7 +162,7 @@ def _evaluate(
     raw_body = issue.get("body")
     if raw_body is not None and not isinstance(raw_body, str):
         _fail("api-error", "api", "Invalid issue body from API.")
-    type_name = _issue_type_name(issue)
+    type_name = issue_type_name(issue)
     kind = (type_name or "").casefold()
     if kind not in content_vet.WORK_VARIANTS:
         _fail("issue-type", "type", f"Unknown or missing issue type: {type_name!r}.")
