@@ -187,6 +187,72 @@ def _format_note(lines: Sequence[str], actor: str) -> str:
     return f"{body}\n\n{actor}" if actor else body
 
 
+def _transition(
+    ref: IssueRef,
+    ops: tuple[Client, _CheckText],
+    opts: TransitionContext,
+    params: tuple[str, str | None, bool],
+) -> Json:
+    status, reason, reopen = params
+    api, check_text = ops
+    issue = api.rest("GET", ref.path)
+    lines = (
+        (
+            "Reopened issue.",
+            f"Work status: {status}",
+            f"Reason: {reason}" if reason else "",
+        )
+        if reopen
+        else (f"Work status: {status}", f"Reason: {reason}")
+    )
+    note = _format_note(lines, opts.actor)
+    operation = "reopen_issue" if reopen else "move_issue"
+    steps = (
+        ("reopen_issue", "set_work_status", "add_comment")
+        if reopen
+        else ("set_work_status", "add_comment")
+    )
+
+    def validate(pending: Sequence[str]) -> None:
+        if reopen and "reopen_issue" in pending and issue.get("state") == "open":
+            _refuse(f"issue {ref.issue_id} is already open")
+        if "set_work_status" in pending:
+            if not reopen and issue.get("state") == "closed":
+                _refuse(f"cannot move closed issue {ref.issue_id}; reopen it first")
+            _validate_work_status(api, ref, issue, status)
+        _check_note(api, ref, note, check_text)
+
+    def apply_step(step: str) -> Mapping[str, str | int]:
+        if step == "reopen_issue":
+            api.rest("PATCH", ref.path, {"state": "open", "state_reason": "reopened"})
+            _audit(ref, "reopen_issue", caller=opts.caller)
+            return {"state": "open"}
+        _apply_work_status(api, ref, issue, status, opts.caller)
+        return (
+            {"work_status": status}
+            if reopen
+            else {"work_status": status, "reason": reason or ""}
+        )
+
+    inputs: dict[str, object] = {
+        "status": status,
+        "reason": reason,
+        "actor": opts.actor,
+    }
+    res: Json = (
+        {"issue": ref.issue_id, "state": "open", "work_status": status}
+        if reopen
+        else {"issue": ref.issue_id, "work_status": status}
+    )
+    return _run_transition(
+        (api, ref, check_text),
+        (operation, inputs, steps),
+        (validate, apply_step, note),
+        res,
+        opts,
+    )
+
+
 def move_issue(
     ref: IssueRef,
     status: str,
@@ -196,34 +262,7 @@ def move_issue(
     ctx: TransitionContext | None = None,
 ) -> Json:
     """Move an open issue to a new Work status with a reason and one note."""
-    opts = ctx or TransitionContext()
-    api, check_text = ops
-    issue = api.rest("GET", ref.path)
-    note = _format_note((f"Work status: {status}", f"Reason: {reason}"), opts.actor)
-
-    def validate(pending: Sequence[str]) -> None:
-        if "set_work_status" in pending:
-            if issue.get("state") == "closed":
-                _refuse(f"cannot move closed issue {ref.issue_id}; reopen it first")
-            _validate_work_status(api, ref, issue, status)
-        _check_note(api, ref, note, check_text)
-
-    def apply_step(_step: str) -> Mapping[str, str | int]:
-        _apply_work_status(api, ref, issue, status, opts.caller)
-        return {"work_status": status, "reason": reason}
-
-    inputs: dict[str, object] = {
-        "status": status,
-        "reason": reason,
-        "actor": opts.actor,
-    }
-    return _run_transition(
-        (api, ref, check_text),
-        ("move_issue", inputs, ("set_work_status", "add_comment")),
-        (validate, apply_step, note),
-        {"issue": ref.issue_id, "work_status": status},
-        opts,
-    )
+    return _transition(ref, ops, ctx or TransitionContext(), (status, reason, False))
 
 
 def reopen_issue(
@@ -235,38 +274,4 @@ def reopen_issue(
     ctx: TransitionContext | None = None,
 ) -> Json:
     """Reopen a closed issue, restore an open Work status, and append one note."""
-    opts = ctx or TransitionContext()
-    api, check_text = ops
-    issue = api.rest("GET", ref.path)
-    rline = f"Reason: {reason}" if reason else ""
-    note = _format_note(
-        ("Reopened issue.", f"Work status: {status}", rline), opts.actor
-    )
-
-    def validate(pending: Sequence[str]) -> None:
-        if "reopen_issue" in pending and issue.get("state") == "open":
-            _refuse(f"issue {ref.issue_id} is already open")
-        if "set_work_status" in pending:
-            _validate_work_status(api, ref, issue, status)
-        _check_note(api, ref, note, check_text)
-
-    def apply_step(step: str) -> Mapping[str, str | int]:
-        if step == "reopen_issue":
-            api.rest("PATCH", ref.path, {"state": "open", "state_reason": "reopened"})
-            _audit(ref, "reopen_issue", caller=opts.caller)
-            return {"state": "open"}
-        _apply_work_status(api, ref, issue, status, opts.caller)
-        return {"work_status": status}
-
-    inputs: dict[str, object] = {
-        "status": status,
-        "reason": reason,
-        "actor": opts.actor,
-    }
-    return _run_transition(
-        (api, ref, check_text),
-        ("reopen_issue", inputs, ("reopen_issue", "set_work_status", "add_comment")),
-        (validate, apply_step, note),
-        {"issue": ref.issue_id, "state": "open", "work_status": status},
-        opts,
-    )
+    return _transition(ref, ops, ctx or TransitionContext(), (status, reason, True))

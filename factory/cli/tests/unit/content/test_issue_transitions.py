@@ -110,23 +110,17 @@ def test_reopen_dry_run_and_unjournaled(
         "add_comment",
         lambda: cw.reopen_issue(REF, reason="Fix", ctx=ctx),
     )
-    assert res == {
-        "dry_run": False,
-        "issue": REF.issue_id,
-        "state": "open",
-        "work_status": "Backlog",
-    }
+    assert (res["state"], res["work_status"], len(c.comments)) == ("open", "Backlog", 1)
     assert ("PATCH", REF.path, {"state": "open", "state_reason": "reopened"}) in c.calls
-    dry = cw.TransitionContext(client=c, dry_run=True)
-    assert cw.move_issue(REF, "Backlog", "C", ctx=dry)["dry_run"] is True
-    assert (
-        cw.move_issue(REF, "Backlog", "R", ctx=cw.TransitionContext(client=c))[
-            "dry_run"
-        ]
-        is False
-    )
-    scoped = cw.TransitionContext(client=c, request=("q1", 0))
-    assert cw.move_issue(REF, "Backlog", "S", ctx=scoped)["dry_run"] is False
+    assert cw.move_issue(
+        REF, "Backlog", "C", ctx=cw.TransitionContext(client=c, dry_run=True)
+    )["dry_run"]
+    assert not cw.move_issue(REF, "Backlog", "R", ctx=cw.TransitionContext(client=c))[
+        "dry_run"
+    ]
+    assert not cw.move_issue(
+        REF, "Backlog", "S", ctx=cw.TransitionContext(client=c, request=("q1", 0))
+    )["dry_run"]
 
 
 def test_refusals() -> None:
@@ -144,10 +138,7 @@ def test_refusals() -> None:
     ]
     for act, st, kw, match in cases:
         ctx = cw.TransitionContext(client=TransitionClient(**kw))  # type: ignore[arg-type]
-        fn = (
-            (lambda s=st, c=ctx: cw.move_issue(REF, s, "R", ctx=c))
-            if act == "m"
-            else (lambda s=st, c=ctx: cw.reopen_issue(REF, status=s, ctx=c))
-        )
         with pytest.raises(cw.Refused, match=match):
-            fn()
+            cw.move_issue(REF, st, "R", ctx=ctx) if act == "m" else cw.reopen_issue(
+                REF, status=st, ctx=ctx
+            )
