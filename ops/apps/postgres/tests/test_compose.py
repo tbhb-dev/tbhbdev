@@ -1,0 +1,117 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+"""Offline tests for the shared Postgres Compose project."""
+
+import json
+import re
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+
+APP = Path(__file__).parents[1]
+COMPOSE = APP / "compose.yaml"
+
+IMAGE_DIGEST_RE = re.compile(r"[^@]+@sha256:[0-9a-f]{64}")
+SHARED_POSTGRES_IMAGE_RE = re.compile(
+    r"^shared-postgres(?::[A-Za-z0-9_.-]+)?@sha256:[0-9a-f]{64}$"
+)
+
+
+@pytest.fixture
+def compose() -> dict[str, Any]:
+    return yaml.safe_load(COMPOSE.read_text(encoding="utf-8"))
+
+
+def test_services_are_hardened(compose: dict[str, Any]) -> None:
+    expected_services = {
+        "postgres",
+        "pgbouncer",
+        "postgres-exporter",
+        "pgbouncer-exporter",
+        "alloy",
+        "ts",
+    }
+    assert set(compose["services"]) == expected_services
+    for name, service in compose["services"].items():
+        assert "ports" not in service
+        assert service["mem_limit"]
+        if name != "ts":
+            assert service["cap_drop"] == ["ALL"]
+            assert "no-new-privileges:true" in service["security_opt"]
+        assert IMAGE_DIGEST_RE.fullmatch(service["image"])
+
+
+def test_postgres_uses_pinned_shared_image_digest(compose: dict[str, Any]) -> None:
+    postgres = compose["services"]["postgres"]
+    assert SHARED_POSTGRES_IMAGE_RE.fullmatch(postgres["image"])
+    assert postgres["user"] == "999:999"
+
+
+def test_networks_include_backup_and_temporal(compose: dict[str, Any]) -> None:
+    networks = compose["networks"]
+    assert "default" in networks
+    assert "backup" in networks
+    assert "temporal" in networks
+    assert networks["backup"].get("external") is True
+    assert networks["temporal"].get("external") is True
+
+    postgres_networks = set(compose["services"]["postgres"]["networks"])
+    assert {"default", "backup", "temporal"} <= postgres_networks
+
+
+def test_pgbouncer_depends_on_healthy_postgres(compose: dict[str, Any]) -> None:
+    pgbouncer = compose["services"]["pgbouncer"]
+    assert pgbouncer["depends_on"] == {"postgres": {"condition": "service_healthy"}}
+
+
+def test_exporters_depend_on_their_targets(compose: dict[str, Any]) -> None:
+    pg_exporter = compose["services"]["postgres-exporter"]
+    pgb_exporter = compose["services"]["pgbouncer-exporter"]
+    assert "postgres" in pg_exporter["depends_on"]
+    assert "pgbouncer" in pgb_exporter["depends_on"]
+
+
+def test_alloy_mounts_config(compose: dict[str, Any]) -> None:
+    alloy = compose["services"]["alloy"]
+    assert "./config.alloy:/etc/alloy/config.alloy:ro" in alloy["volumes"]
+    assert (APP / "config.alloy").is_file()
+
+
+def test_ts_sidecar_forwards_pgbouncer(compose: dict[str, Any]) -> None:
+    sidecar = compose["services"]["ts"]
+    assert sidecar["environment"]["TS_SERVE_CONFIG"] == "/config/serve.json"
+    assert "./serve.json:/config/serve.json:ro" in sidecar["volumes"]
+    services = json.loads((APP / "serve.json").read_text(encoding="utf-8"))["Services"]
+    forwards = {
+        port: rule["TCPForward"]
+        for service in services.values()
+        for port, rule in service["TCP"].items()
+    }
+    assert "pgbouncer:6432" in forwards.values()
+
+
+def test_host_paths_are_required_and_file_mounts_are_read_only(
+    compose: dict[str, Any],
+) -> None:
+    volumes = compose["services"]["postgres"]["volumes"]
+    binds = {bind["target"]: bind for bind in volumes if isinstance(bind, dict)}
+    assert re.fullmatch(
+        r"\$\{POSTGRES_DATA_DIR:\?[^}]*\}/pgdata",
+        binds["/var/lib/postgresql/data/pgdata"]["source"],
+    )
+    assert binds["/var/lib/postgresql/data/pgdata"]["bind"] == {
+        "create_host_path": False
+    }
+    assert re.fullmatch(
+        r"\$\{POSTGRES_LOG_DIR:\?[^}]*\}",
+        binds["/var/log/postgresql"]["source"],
+    )
+    assert binds["/var/log/postgresql"]["bind"] == {"create_host_path": False}
+
+    for service in compose["services"].values():
+        for volume in service.get("volumes", []):
+            if isinstance(volume, str):
+                assert volume.endswith(":ro")
