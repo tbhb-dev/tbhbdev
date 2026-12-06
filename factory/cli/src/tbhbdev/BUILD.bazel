@@ -184,6 +184,7 @@ cli_py_library(
     srcs = ["issue_import.py"],
     imports = [".."],
     visibility = ["//factory/cli:__subpackages__"],
+    deps = [":issue_status"],
 )
 
 cli_py_library(

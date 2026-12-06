@@ -7,7 +7,6 @@ import re
 import subprocess  # nosec B404
 import sys
 from collections import defaultdict
-from dataclasses import asdict
 from pathlib import Path
 from typing import TYPE_CHECKING, NoReturn, cast, override
 from uuid import UUID
@@ -394,22 +393,6 @@ def _run_staged(argv: list[str], prog: str) -> int:
     return _run_import(args.file, prog)
 
 
-def _legacy_notes(
-    blocks: dict[str, issue_import.Block],
-) -> list[issue_status.LegacyNote]:
-    return [
-        issue_status.LegacyNote(
-            block.id,
-            block.type,
-            block.status,
-            merged_pr=block.merged_pr,
-            ready=block.ready,
-        )
-        for block in blocks.values()
-        if block.status
-    ]
-
-
 def _run_import(file: Path, prog: str) -> int:
     try:
         blocks, findings = issue_import.read(file.read_text(encoding="utf-8"))
@@ -417,18 +400,13 @@ def _run_import(file: Path, prog: str) -> int:
         print(f"{prog}: cannot read issue blocks: {exc}", file=sys.stderr)
         return 2
     findings.extend(issue_import.check(blocks))
-    mapped: list[issue_status.StatusMapping] = []
-    receipt: dict[str, str] = {}
-    notes = _legacy_notes(blocks) if not findings else []
-    if notes:
+    notes = [b.legacy for b in blocks.values() if b.legacy]
+    report: dict[str, object] = {}
+    if notes and not findings:
         try:
-            mapped, receipt = issue_status.map_statuses(notes)
-        except ValueError as exc:
-            note_id = next(
-                (note.id for note in notes if f"for {note.id}:" in str(exc)),
-                "<status>",
-            )
-            findings.append(issue_import.Finding(note_id, str(exc)))
+            report = issue_status.report(len(blocks), notes)
+        except issue_status.UnmappedStatusError as exc:
+            findings.append(issue_import.Finding(exc.note_id, str(exc)))
     for finding in findings:
         print(f"Refused {finding}", file=sys.stderr)
     for block in blocks.values():
@@ -436,13 +414,7 @@ def _run_import(file: Path, prog: str) -> int:
             print(f"Warning {block.id}: title shape", file=sys.stderr)
     if findings:
         return 1
-    if notes:
-        report = {
-            "checked": len(blocks),
-            "mappings": [asdict(entry) for entry in mapped],
-            "receipt": receipt,
-            "proposed_decisions": issue_status.proposed_decisions(notes),
-        }
+    if report:
         print(json.dumps(report, indent=2))
     else:
         print(f"Checked {len(blocks)} issue blocks.")
