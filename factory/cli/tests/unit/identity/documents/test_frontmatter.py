@@ -55,6 +55,10 @@ def test_valid_entry() -> None:
         model="openai:gpt-5.6-sol",
     )
     assert documents_frontmatter.valid_entry(full)
+    assert documents_frontmatter.valid_entry(
+        entry(harness="unknown", model="unknown", at="unknown", recovered="true")
+    )
+    assert documents_frontmatter.valid_entry(entry(recovered="session-log"))
 
 
 @pytest.mark.parametrize(
@@ -62,9 +66,11 @@ def test_valid_entry() -> None:
     [
         {"role": "author"},
         {"harness": "gemini-cli"},
+        {"harness": "unknown:1.0"},
         {"harness": "claude-code:"},
         {"harness": "claude-code:2.1 beta"},
         {"model": "claude-opus-5-5"},
+        {"model": "unknown:1"},
         {"model": "azure:gpt"},
         {"model": "anthropic:"},
         {"effort": "High"},
@@ -73,11 +79,16 @@ def test_valid_entry() -> None:
         {"surface": "café"},
         {"surface": "a b"},
         {"surface": ""},
+        {"recovered": "a b"},
+        {"recovered": "a;b"},
+        {"recovered": "a,b"},
+        {"recovered": ""},
         {"session": "sha-256-64:ABCDEF0123456789"},
         {"session": "sha-256-64:abc"},
         {"subagent": "raw-id"},
         {"at": "2026-11-02 10:00:00"},
         {"at": "2026-11-02T10:00:00+00:00"},
+        {"at": "unknown:1"},
         {"unknown": "x"},
     ],
 )
@@ -170,7 +181,12 @@ def test_yaml_scalar_words_are_matched_exactly() -> None:
 
 def test_render_entry_orders_the_fields_canonically() -> None:
     full = entry(
-        effort="high", surface="cli", session=SESSION, subagent=CHILD, role="assisted"
+        effort="high",
+        surface="cli",
+        session=SESSION,
+        subagent=CHILD,
+        recovered="true",
+        role="assisted",
     )
     shuffled = dict(reversed(list(full.items())))
     expected = [
@@ -181,6 +197,7 @@ def test_render_entry_orders_the_fields_canonically() -> None:
         "  surface: cli",
         f"  session: {SESSION}",
         f"  subagent: {CHILD}",
+        '  recovered: "true"',
         f'  at: "{AT1}"',
     ]
     assert documents_frontmatter.render_entry(shuffled, 0) == expected
@@ -337,6 +354,13 @@ def test_parse_entries_rejects(lines: list[str]) -> None:
         ),
         (entry(), entry(role="assisted", at=AT2, effort="x"), entry()),
         (entry(role="generated"), entry(role="generated", at=AT2), entry(at=AT2)),
+        (entry(at="unknown"), entry(at=AT1), entry(at=AT1)),
+        (entry(at=AT1), entry(at="unknown"), entry(at=AT1)),
+        (
+            entry(at="unknown"),
+            entry(at="unknown", recovered="true"),
+            entry(at="unknown", recovered="true"),
+        ),
     ],
 )
 def test_merge_entry(old: Entry, new: Entry, expected: Entry) -> None:
