@@ -119,9 +119,9 @@ services:
 
 Connection settings for the server and the `schema` and `init` jobs come from `.secrets/temporal.env`. Set `POSTGRES_SEEDS=<shared-postgres-host>` and `DB_PORT=5432`. In the shared Postgres project, publish port 5432 on an address the Temporal project network can reach. Limit access to approved clients. This connects straight to Postgres and skips PgBouncer ([D14](D-decisions.md#d14-does-the-server-connect-through-pgbouncer)). Set `POSTGRES_USER=temporal`. Pass its password as `POSTGRES_PWD` for the server and `SQL_PASSWORD` for the jobs.
 
-Before the first deploy, ops connects with `psql` as the shared instance's administrative role. Run `SET password_encryption = 'scram-sha-256'` and `CREATE ROLE temporal LOGIN PASSWORD :'temporal_password'`, using the password from the vault. Then run `CREATE ROLE temporal_visibility NOLOGIN`. Give each database its matching role as owner and grant `temporal` membership in `temporal_visibility` so the login can manage both schemas. If `temporal-sql-tool create` needs to create a missing database, grant `temporal` `CREATEDB` for that step. Assign the new database to its matching owner and revoke `CREATEDB` afterward.
+Before the first deploy, ops connects with `psql` as the shared instance's administrative role. Run `SET password_encryption = 'scram-sha-256'` and `CREATE ROLE temporal LOGIN PASSWORD :'temporal_password'`, using the password from the vault. Then run `CREATE ROLE temporal_visibility NOLOGIN`, grant `temporal` membership in `temporal_visibility` so the login can manage both schemas, and create the `temporal` and `temporal_visibility` databases with their matching roles as owners. The `temporal` login operates without `CREATEDB`.
 
-As a pre-deploy check, connect from the Temporal project network as `temporal` and run `SELECT 1` against both databases. Step 5 writes `schema-job.sh`. For a missing database, `init` runs `temporal-sql-tool --plugin postgres12 --ep "$POSTGRES_SEEDS" -p "$DB_PORT" -u temporal --db <database> create`. To set up both schemas, `init` runs `setup-schema -v 0.0` with the same connection flags. On every deploy, the schema job runs `temporal-sql-tool --plugin postgres12 --ep "$POSTGRES_SEEDS" -p "$DB_PORT" -u temporal --db <database> update-schema -d /etc/temporal/schema/postgresql/v12/<schema>/versioned` for `temporal` (schema `temporal`) and `temporal_visibility` (schema `visibility`). Both updates must succeed.
+As a pre-deploy check, connect from the Temporal project network as `temporal` and run `SELECT 1` against both databases. Step 5 writes `schema-job.sh`. On every deploy, the schema job runs `temporal-sql-tool --plugin postgres12 --ep "$POSTGRES_SEEDS" -p "$DB_PORT" -u temporal --db <database> update-schema -d /etc/temporal/schema/postgresql/v12/<schema>/versioned` against `temporal` (schema `temporal`) and `temporal_visibility` (schema `visibility`). When `schema_version` doesn't exist yet on a pre-provisioned empty database, the schema job runs `setup-schema -v 0.0` with the same connection flags and retries `update-schema` for that database. Both updates must succeed.
 
 Inside the project, the server keeps its default ports: 7233 to 7239 for gRPC and 6933 to 6939 for membership. The network hides them from everything outside it. Together, the frontend and internode blocks take their client-auth setting from one server variable. Its `server.pem` has both server and client usages and the Compose service name `temporal` as a subject alternative name. The template also uses it for internode connections and for client connections from the built-in worker. On its side, the UI mounts its own client certificate and key and verifies the frontend certificate against the name `temporal` in that certificate. Step 2 includes the name of the frontend service in the server certificate for remote clients.
 
@@ -157,13 +157,31 @@ server {
 
 ## Credentials
 
-The Temporal vault has three items.
+The Temporal vault has three items for deployment configuration.
 
 - The password for the `temporal` role.
 - The object store key.
 - The backup passphrase.
 
-Git stores the references listed in the deployment-specifics document. The shared instance manages its Postgres superuser and exporter credentials. Postgres uses Salted Challenge Response Authentication Mechanism (SCRAM) authentication for every login role. Certificates come from the internal CA. Each private key stays on the host that uses it.
+Git stores the references listed in the deployment-specifics document. The shared instance manages its Postgres superuser and exporter credentials. Postgres uses Salted Challenge Response Authentication Mechanism (SCRAM) authentication for every login role.
+
+## First-apply certificates
+
+Before issuing leaves, confirm access to the CA and write access to the Temporal vault. The deployment settings supply the frontend DNS name and the two client identities. Run the command with `step`, OpenSSL, and `tbhbdev` on your path. Pass the trusted root and the provisioner that serves the CA leaf template.
+
+```bash
+python3 ops/apps/temporal/issue-certificates.py \
+  --ca-url "$CA_URL" --root "$CA_ROOT" \
+  --provisioner "$CA_PROVISIONER" \
+  --provisioner-password-file "$CA_PROVISIONER_PASSWORD_FILE" \
+  --frontend "$TEMPORAL_FRONTEND_DNS" \
+  --ui-identity "$TEMPORAL_UI_IDENTITY" \
+  --proof-identity "$TEMPORAL_PROOF_IDENTITY"
+```
+
+Before writing the `certificate` and `private-key` fields, the command checks the chain and key match for all three leaves. For the server leaf, the names are `temporal` and the frontend DNS name, and the usages are server and client. Each client leaf has a distinct identity. The UI proxy uses its separate HTTPS certificate.
+
+Run one issuance at a time. If a vault write fails, check which items the command created before rerunning. To roll back, revoke the issued leaves at the CA and delete their vault items through `tbhbdev secret`. Keep private keys out of logs and notes.
 
 ## Certificate renewal
 

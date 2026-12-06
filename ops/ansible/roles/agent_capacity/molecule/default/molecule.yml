@@ -6,9 +6,9 @@ driver:
   name: docker
 platforms:
   - name: agent-capacity-ubuntu-2604-${MOLECULE_RUN_ID:-local}
-    image: agent-capacity-ubuntu:26.04
-    dockerfile: Dockerfile.j2
-    pre_build_image: false
+    # The runner builds this content-addressed image when its cache is missing.
+    image: ${MOLECULE_IMAGE}
+    pre_build_image: true
     command: sleep infinity
     # The real playbook targets agent_hosts and logs in as a non-root ops.
     groups: [agent_hosts]

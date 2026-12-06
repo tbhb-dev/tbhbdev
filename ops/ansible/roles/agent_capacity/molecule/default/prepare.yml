@@ -3,18 +3,68 @@
   hosts: all
   become: true
   tasks:
-    - name: Create the agent, alloy and ops accounts
+    - name: Create the agent and ops accounts
       ansible.builtin.user:
         name: "{{ item }}"
-        create_home: "{{ item != 'alloy' }}"
+        create_home: true
         shell: /bin/bash
-      loop: [agent, alloy, ops]
+      loop: [agent, ops]
 
     - name: Let ops escalate without a password
       ansible.builtin.copy:
         dest: /etc/sudoers.d/ops
         content: "ops ALL=(ALL:ALL) NOPASSWD: ALL\n"
         mode: "0440"
+
+    # The shared parents already carry the traversal ACL that host_telemetry
+    # grants Alloy, and the role must leave it in place.
+    - name: Create the Alloy account
+      ansible.builtin.user:
+        name: alloy
+        system: true
+        create_home: false
+        shell: /usr/sbin/nologin
+
+    - name: Create the shared parents and run log directory
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: agent
+        group: agent
+        mode: "0750"
+      loop:
+        - /home/agent/.local
+        - /home/agent/.local/state
+        - /home/agent/.local/state/tbhbdev
+        - /home/agent/.local/state/tbhbdev/agent-runs
+
+    - name: Grant Alloy traversal on the home and shared parents
+      ansible.builtin.command:
+        argv: [setfacl, -m, "u:alloy:--x", --, "{{ item }}"]
+      loop:
+        - /home/agent
+        - /home/agent/.local
+        - /home/agent/.local/state
+        - /home/agent/.local/state/tbhbdev
+      changed_when: true
+
+    - name: Grant Alloy discovery on the run log directory
+      ansible.builtin.command:
+        argv: [setfacl, -m, "u:alloy:r-x", --, /home/agent/.local/state/tbhbdev/agent-runs]
+      changed_when: true
+
+    - name: Write a representative run log
+      ansible.builtin.copy:
+        content: "run log\n"
+        dest: /home/agent/.local/state/tbhbdev/agent-runs/run.log
+        owner: agent
+        group: agent
+        mode: "0600"
+
+    - name: Grant Alloy read access to the run log
+      ansible.builtin.command:
+        argv: [setfacl, -m, "u:alloy:r--", --, /home/agent/.local/state/tbhbdev/agent-runs/run.log]
+      changed_when: true
 
     - name: Stub tailscale with a MagicDNS suffix, recording each call
       ansible.builtin.copy:
@@ -25,20 +75,9 @@
           touch /tmp/tailscale-called
           printf '{"MagicDNSSuffix":"example.ts.net"}\n'
 
-    # Shared parents carry Alloy's traverse ACL, as host_telemetry leaves them.
-    - name: Create the shared parents, a run log and the clone
+    - name: Create the clone
       ansible.builtin.shell: |
         set -e
-        install -d -o agent -g agent -m 0700 /home/agent /home/agent/.local /home/agent/.local/state \
-          /home/agent/.local/state/tbhbdev /home/agent/.local/state/tbhbdev/agent-runs
-        for d in /home/agent /home/agent/.local /home/agent/.local/state /home/agent/.local/state/tbhbdev; do
-          setfacl -m u:alloy:--x "$d"
-        done
-        setfacl -m u:alloy:r-x /home/agent/.local/state/tbhbdev/agent-runs
-        runlog=/home/agent/.local/state/tbhbdev/agent-runs/run.log
-        echo fixture > "$runlog"
-        chown agent:agent "$runlog"
-        setfacl -m u:alloy:r-- "$runlog"
         clone=/home/agent/Code/github.com/tbhb-dev/tools
         install -d -o agent -g agent "$clone"
         runuser -u agent -- git init --quiet "$clone"
