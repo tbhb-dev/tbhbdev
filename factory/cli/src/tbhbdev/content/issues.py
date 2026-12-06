@@ -19,7 +19,7 @@ from tbhbdev.content.issue_client import audit as _audit
 from tbhbdev.content.issue_client import visibility as _visibility
 from tbhbdev.content.issue_projects import ProjectFields
 from tbhbdev.content.issue_work_notes import WORK_NOTE_KINDS, WorkNote
-from tbhbdev.content_model import Json, Refused, normalize
+from tbhbdev.content_model import Json, Refused, normalize, split_issue_record
 from tbhbdev.content_vet import check, check_close, format_refusal
 from tbhbdev.guard import secret_scan
 from tbhbdev.pull_request.tools import find_tool, root
@@ -44,6 +44,7 @@ __all__ = [
     "create_issue",
     "link_dependency",
     "link_sub_issue",
+    "split_issue_record",
     "unlink_dependency",
     "unlink_sub_issue",
     "update_comment",
