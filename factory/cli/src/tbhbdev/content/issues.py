@@ -467,20 +467,14 @@ def _build_edit_payload(current: Json, patch: IssueEdit) -> tuple[Json, str, str
             else new_prose
         )
     cur_title = current.get("title") or ""
+    lbls = list(patch.labels) if patch.labels is not None else None
+    asgn = list(patch.assignees) if patch.assignees is not None else None
     candidates: tuple[tuple[str, object, object], ...] = (
         ("title", patch.title, cur_title),
         ("body", new_body if new_body != raw_body else None, raw_body),
         ("type", patch.issue_type, _issue_type(current)),
-        (
-            "labels",
-            list(patch.labels) if patch.labels is not None else None,
-            _item_names(current.get("labels"), "name"),
-        ),
-        (
-            "assignees",
-            list(patch.assignees) if patch.assignees is not None else None,
-            _item_names(current.get("assignees"), "login"),
-        ),
+        ("labels", lbls, _item_names(current.get("labels"), "name")),
+        ("assignees", asgn, _item_names(current.get("assignees"), "login")),
     )
     payload: Json = {k: v for k, v, cur in candidates if v is not None and v != cur}
     return payload, patch.title if patch.title is not None else str(cur_title), new_body

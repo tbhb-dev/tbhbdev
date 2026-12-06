@@ -141,14 +141,10 @@ def _build_new_parser(prog: str) -> _Parser:
     edit.add_argument("id", type=_reference)
     edit.add_argument("--title", type=_non_blank)
     edit.add_argument("--type", dest="issue_type", type=_non_blank)
-    for flag, kind in (
-        ("--label", _non_blank),
-        ("--assignee", _non_blank),
-        ("--field", _key_value),
-        ("--clear-field", _non_blank),
-        ("--section", _key_value),
-    ):
-        edit.add_argument(flag, action="append", type=kind)
+    for flag in ("--label", "--assignee", "--clear-field"):
+        edit.add_argument(flag, action="append", type=_non_blank)
+    for flag in ("--field", "--section"):
+        edit.add_argument(flag, action="append", type=_key_value)
     edit.add_argument("--clear-labels", action="store_true")
     edit.add_argument("--clear-assignees", action="store_true")
     _add_write_flags(edit)
