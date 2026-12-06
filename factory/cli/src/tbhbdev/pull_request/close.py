@@ -378,8 +378,21 @@ def add_creation_arguments(creating: argparse.ArgumentParser) -> None:
     creating.add_argument("--dry-run", action="store_true")
 
 
+def link_spelling(args: argparse.Namespace) -> None:
+    """Rewrite ``link`` as the old spelling that names the same write."""
+    if args.parent_issue is not None:
+        args.verb = "unlink-sub" if args.remove else "link-sub"
+        args.first, args.second = args.parent_issue, args.issue
+    else:
+        args.verb = "unblock" if args.remove else "block"
+        args.first, args.second = args.issue, args.blocked_by
+    args.blocking = None
+
+
 def write_relationship(args: argparse.Namespace) -> int:
     """Resolve both references and send the relationship write to content."""
+    if args.verb == "link":
+        link_spelling(args)
     if args.blocking is not None:
         first, second = args.blocking, args.first
     else:
@@ -435,6 +448,17 @@ def build_parser(prog: str | None = None) -> argparse.ArgumentParser:
                 "descend from the executable in the config's [agent.worker] table",
             )
             add_creation_arguments(one.add_parser("create"))
+            linking = one.add_parser("link")
+            linking.add_argument("issue", type=issue_reference)
+            relation = linking.add_mutually_exclusive_group(required=True)
+            relation.add_argument(
+                "--parent", dest="parent_issue", metavar="PARENT", type=issue_reference
+            )
+            relation.add_argument(
+                "--blocked-by", metavar="BLOCKER", type=issue_reference
+            )
+            linking.add_argument("--remove", action="store_true")
+            linking.add_argument("--dry-run", action="store_true")
             for verb in RELATIONSHIP_WRITES:
                 relationship = one.add_parser(verb)
                 relationship.add_argument("--dry-run", action="store_true")

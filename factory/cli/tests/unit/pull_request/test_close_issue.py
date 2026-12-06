@@ -88,6 +88,45 @@ def test_issue_blocks_using_local_references(
     )
 
 
+@pytest.mark.parametrize(
+    "case",
+    [
+        ("link-sub", ["#7", "#9"], ["#9", "--parent", "#7"]),
+        ("unlink-sub", ["#7", "#9"], ["#9", "--parent", "#7", "--remove"]),
+        ("block", ["#7", "--by", "#9"], ["#7", "--blocked-by", "#9"]),
+        ("unblock", ["#7", "--by", "#9"], ["#7", "--blocked-by", "#9", "--remove"]),
+    ],
+)
+@pytest.mark.parametrize("dry_run", [False, True])
+@pytest.mark.usefixtures("gh")
+def test_issue_link_matches_old_spellings(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    case: tuple[str, list[str], list[str]],
+    dry_run: bool,
+) -> None:
+    verb, old, new = case
+    write = Mock(return_value={"id": 5} if dry_run else None)
+    monkeypatch.setitem(close.RELATIONSHIP_WRITES, verb, write)
+    flags = ["--dry-run"] if dry_run else []
+    outputs = []
+    for argv in (["issue", verb, *old, *flags], ["issue", "link", *new, *flags]):
+        assert close.main(argv) == 0
+        outputs.append(capsys.readouterr())
+    assert outputs[0] == outputs[1]
+    assert outputs[0].out == ('{"id": 5}\n' if dry_run else "")
+    assert write.call_args_list[0] == write.call_args_list[1]
+    assert write.call_args.kwargs == {"caller": "tbhbdev issue", "dry_run": dry_run}
+
+
+def test_issue_link_needs_one_relation(capsys: pytest.CaptureFixture[str]) -> None:
+    for extra in (["--remove"], ["--parent", "#7", "--blocked-by", "#8"]):
+        with pytest.raises(SystemExit) as exc:
+            close.main(["issue", "link", "#9", *extra])
+        assert exc.value.code == 2
+    assert "one of the arguments --parent --blocked-by" in capsys.readouterr().err
+
+
 ISSUE_REPO = "tbhb-dev/work-private"
 ISSUE_TITLE = "Improve weekly report delivery"
 ISSUE_BODY = "criteria:\n- Reports reach every team\nevidence:\n### Delivery notes\n"
