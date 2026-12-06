@@ -297,6 +297,12 @@ def test_freeze_rebuild_after_rename_and_restore_backup(tmp_path: Path) -> None:
     (bdir / "issues/new.md").write_bytes(b"tampered")
     with pytest.raises(ValueError, match="hash mismatch"):
         issue_import.restore_backup(bdir, tmp_path / "tampered")
+    manifest_path = bdir / "manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest["digest"] = "invalid"
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    with pytest.raises(ValueError, match="manifest digest mismatch"):
+        issue_import.restore_backup(bdir, tmp_path / "invalid-manifest")
 
 
 def test_freeze_rejects_collisions_and_bad_destinations(tmp_path: Path) -> None:
@@ -315,6 +321,21 @@ def test_freeze_rejects_collisions_and_bad_destinations(tmp_path: Path) -> None:
                 _rec("decisions/b.md", "decisions", "k2", id=v7),
             ],
             "identity collision",
+        ),
+        (
+            [
+                _rec("issues/a.md", "issues", "k1", aliases=("issues/old.md",)),
+                _rec("issues/b.md", "issues", "k2", id=v7, aliases=("issues/old.md",)),
+            ],
+            "alias collision for issues/old.md",
+        ),
+        (
+            [_rec("unknown/a.md", "unknown", "k1")],
+            "invalid collection or disposition",
+        ),
+        (
+            [_rec("issues/a.md", "issues", "k1", disposition="unknown")],
+            "invalid collection or disposition",
         ),
         (
             [
@@ -338,3 +359,20 @@ def test_freeze_rejects_collisions_and_bad_destinations(tmp_path: Path) -> None:
             issue_import.freeze_inventory(
                 records, backup_dir=tmp_path / "b", id_map_path=tmp_path / "id.json"
             )
+
+
+def test_freeze_rejects_non_object_id_map(tmp_path: Path) -> None:
+    id_map = tmp_path / "id.json"
+    id_map.write_text("[]", encoding="utf-8")
+    with pytest.raises(ValueError, match="id map must be a JSON object"):
+        issue_import.freeze_inventory([], backup_dir=tmp_path / "b", id_map_path=id_map)
+
+
+def test_freeze_rejects_backup_path_escape(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="path escapes root"):
+        issue_import.freeze_inventory(
+            [_rec("../escape.md", "issues", "k1")],
+            backup_dir=tmp_path / "b",
+            id_map_path=tmp_path / "id.json",
+        )
+    assert not (tmp_path / "escape.md").exists()

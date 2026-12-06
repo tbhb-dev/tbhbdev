@@ -357,10 +357,18 @@ def _digest(payload: dict[str, object]) -> str:
     return hashlib.sha256(encoded).hexdigest()
 
 
+def _entry_repo(rec: SourceRecord) -> str:
+    if (rec.collection == "decisions" and rec.date) or rec.disposition == "split":
+        if rec.repo and rec.repo != PRIVATE_COMPANION_REPO:
+            _fail(f"destination must be {PRIVATE_COMPANION_REPO} for {rec.name}")
+        return PRIVATE_COMPANION_REPO
+    return rec.repo
+
+
 def _freeze_entry(
     rec: SourceRecord,
     id_map: dict[str, str],
-    seen: tuple[set[str], set[str], dict[str, str]],
+    seen: tuple[set[str], set[str], set[str]],
 ) -> FrozenEntry:
     seen_keys, seen_ids, seen_names = seen
     if rec.collection not in COLLECTIONS or rec.disposition not in DISPOSITIONS:
@@ -377,16 +385,12 @@ def _freeze_entry(
     if rid in seen_ids:
         _fail(f"identity collision for {rid}")
     seen_ids.add(rid)
-    for alias in (rec.name, *rec.aliases):
-        if alias in seen_names and seen_names[alias] != rid:
-            _fail(f"alias collision for {alias}")
-        seen_names[alias] = rid
-        id_map[alias] = rid
-    repo = rec.repo
-    if (rec.collection == "decisions" and rec.date) or rec.disposition == "split":
-        if repo and repo != PRIVATE_COMPANION_REPO:
-            _fail(f"destination must be {PRIVATE_COMPANION_REPO} for {rec.name}")
-        repo = PRIVATE_COMPANION_REPO
+    names = (rec.name, *rec.aliases)
+    for name in names:
+        if name in seen_names:
+            _fail(f"alias collision for {name}")
+    seen_names.update(names)
+    id_map.update(dict.fromkeys(names, rid))
     return FrozenEntry(
         rid,
         rec.name,
@@ -394,7 +398,7 @@ def _freeze_entry(
         hashlib.sha256(rec.content).hexdigest(),
         rec.aliases,
         rec.plan_positions,
-        repo,
+        _entry_repo(rec),
         rec.request_key,
         rec.disposition,
         rec.required_endpoint,
@@ -406,7 +410,7 @@ def freeze_inventory(
 ) -> FrozenManifest:
     """Freeze source records, persist birth-time v7 IDs, and write backup."""
     id_map = _load_id_map(id_map_path)
-    seen: tuple[set[str], set[str], dict[str, str]] = (set(), set(), {})
+    seen: tuple[set[str], set[str], set[str]] = (set(), set(), set())
     entries = tuple(_freeze_entry(r, id_map, seen) for r in records)
     arch = sorted(
         (e for e in entries if e.collection == "archive"),
