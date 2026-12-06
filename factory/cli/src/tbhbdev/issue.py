@@ -365,47 +365,28 @@ def _lint(args: argparse.Namespace, prog: str) -> int:
     return 1 if result.refusals else 0
 
 
-def _missing_record_keys(entry: object) -> tuple[str, list[str]] | None:
-    if not isinstance(entry, dict):
-        msg = "issue entry must be a JSON object"
-        raise TypeError(msg)
-    item = cast("dict[str, object]", entry)
-    issue_id = item.get("id")
-    if not isinstance(issue_id, str) or not issue_id:
-        msg = "issue id must be a non-empty string"
-        raise ValueError(msg)
-    if item.get("state", "open") != "open" or not item.get("imported", True):
+def _missing_record_keys(entry: dict[str, object]) -> tuple[str, list[str]] | None:
+    issue_id = str(entry["id"])
+    if entry.get("state", "open") != "open" or not entry.get("imported", True):
         return None
-    vault = item.get("vault", {})
-    if not isinstance(vault, dict):
-        msg = f"vault for {issue_id} must be a JSON object"
-        raise TypeError(msg)
-    raw_body = "" if item.get("body") is None else item.get("body")
-    if not isinstance(raw_body, str):
-        msg = f"body for {issue_id} must be a string"
-        raise TypeError(msg)
-    _, existing = content.split_issue_record(raw_body)
+    vault = cast("dict[str, object]", entry.get("vault") or {})
+    raw_body = entry.get("body")
+    _, existing = content.split_issue_record("" if raw_body is None else str(raw_body))
     present = existing if isinstance(existing, dict) else {}
-    missing: list[str] = [
+    missing = [
         k
-        for k, v in cast("dict[str, object]", vault).items()
+        for k, v in vault.items()
         if k in VAULT_RECORD_KEYS and v is not None and k not in present
     ]
     return (issue_id, missing) if missing else None
 
 
 def _load_record_findings(file: Path) -> list[tuple[str, list[str]]]:
-    raw: object = json.loads(file.read_text(encoding="utf-8"))
-    if not isinstance(raw, dict):
-        msg = "snapshot must be a JSON object"
-        raise TypeError(msg)
-    raw_issues = cast("dict[str, object]", raw).get("issues")
-    if not isinstance(raw_issues, list):
-        msg = "snapshot issues must be a list"
-        raise TypeError(msg)
+    raw = cast("dict[str, object]", json.loads(file.read_text(encoding="utf-8")))
+    raw_issues = cast("list[dict[str, object]]", raw["issues"])
     return [
         finding
-        for entry in cast("list[object]", raw_issues)
+        for entry in raw_issues
         if (finding := _missing_record_keys(entry)) is not None
     ]
 
@@ -413,7 +394,15 @@ def _load_record_findings(file: Path) -> list[tuple[str, list[str]]]:
 def _audit_record_blocks(file: Path, prog: str) -> int:
     try:
         findings = _load_record_findings(file)
-    except (OSError, UnicodeError, json.JSONDecodeError, TypeError, ValueError) as exc:
+    except (
+        OSError,
+        UnicodeError,
+        json.JSONDecodeError,
+        TypeError,
+        ValueError,
+        KeyError,
+        AttributeError,
+    ) as exc:
         print(f"{prog}: cannot read issue records: {exc}", file=sys.stderr)
         return 2
     for issue_id, missing in findings:
