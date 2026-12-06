@@ -130,12 +130,12 @@ def test_check_requires_one_valid_area_label(
 @pytest.mark.parametrize(
     ("kind", "parent_url", "parent_type"),
     [
-        ("feature", None, None),
         ("feature", "https://api.github.com/repos/o/r/issues/10", "Initiative"),
+        ("feature", "https://api.github.com/repos/o/r/issues/10", "Feature"),
         ("epic", None, None),
         ("epic", "https://api.github.com/repos/o/r/issues/10", "Feature"),
     ],
-    ids=["feat-none", "feat-wrong", "epic-none", "epic-wrong"],
+    ids=["feat-initiative", "feat-feature", "epic-none", "epic-wrong"],
 )
 def test_check_requires_right_parent_type(
     kind: str,
@@ -154,6 +154,16 @@ def test_check_requires_right_parent_type(
         f["rule"] == "parent-type" and f["section"] == "parent"
         for f in result["findings"]
     )
+
+
+def test_check_accepts_feature_without_parent(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    responses = _payload("feature")
+    responses["/repos/o/r/issues/1"]["parent_issue_url"] = None
+    result = _run(monkeypatch, capsys, responses, 0)
+    assert not any(f["rule"] == "parent-type" for f in result["findings"])
 
 
 def _feat(parent_url: object) -> dict[str, object]:

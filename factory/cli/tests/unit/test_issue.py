@@ -208,6 +208,21 @@ blocked-by: task
 criteria:
 - One criterion
 
+### nested
+type: Feature
+title: Daily report delivery
+parent: orphan
+criteria:
+- One criterion
+- Another criterion
+
+### orphan
+type: Feature
+title: Daily report digest
+criteria:
+- One criterion
+- Another criterion
+
 ### debt
 type: debt
 parent: epic
@@ -238,6 +253,7 @@ duplicate-of: loop
         "Refused feature: criteria must be 2 to 5 (count 1)",
         "Refused feature: parent is a Task (count 1)",
         "Refused feature: Feature requires a parent of type Epic (count 1)",
+        "Refused nested: Feature requires a parent of type Epic (count 1)",
         "Refused debt: unknown type (count 1)",
         "Refused other: unknown parent target (count 1)",
         "Refused loop: parent cycle (count 1)",
@@ -249,6 +265,8 @@ duplicate-of: loop
         "Warning task: title shape",
         "Warning epic: title shape",
         "Warning feature: title shape",
+        "Warning nested: title shape",
+        "Warning orphan: title shape",
         "Warning debt: title shape",
     ]
 

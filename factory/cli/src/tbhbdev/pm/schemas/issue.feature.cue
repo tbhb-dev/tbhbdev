@@ -33,7 +33,7 @@ package content
 			source?:     #Source
 		})
 		assignees: [...string]
-		parent: #IssueRef
+		parent?: #IssueRef
 		blocked_by?: [...#BlockerRef]
 		relates_to?: [...#IssueRef]
 	})
