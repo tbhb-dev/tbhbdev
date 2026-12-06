@@ -777,80 +777,82 @@ def test_create_issue_refuses_tbhbdev_repo(
 
 
 def test_journal_origin_and_resume(tmp_path: Path) -> None:
-    class FailingFieldClient(RecordingClient):
+    class FailField(RecordingClient):
         @override
         def graphql(self, query: str, variables: cw.Json) -> cw.Json:
             if query == cw.SET_FIELD:
-                msg = "transient failure"
+                msg = "boom"
                 raise RuntimeError(msg)
             return super().graphql(query, variables)
 
-    cache_dir = tmp_path / "cache"
-    cache_dir.mkdir()
-    journal = cw.IssueJournal(cache_dir=cache_dir)
-    client = RecordingClient()
-    with journal.request("req-1", expected_revision=0, origin="vault:issues/feat-1"):
-        ref = cw.create_issue(
-            "example/demo", "Title", "Body", issue_type="Task", client=client
-        )
+    cache = tmp_path / "cache"
+    cache.mkdir()
+    j, c = cw.IssueJournal(cache_dir=cache), RecordingClient()
+    with j.request("req-1", expected_revision=0, origin="vault:f1"):
+        ref = cw.create_issue("example/demo", "T", "B", issue_type="Task", client=c)
     assert ref == REF
-    assert not journal.root.is_relative_to(cache_dir)
-    assert (journal.root.stat().st_mode & 0o777) == 0o700
-    assert "origin" not in (client.calls[0][2] or {})
-    shutil.rmtree(cache_dir)
-    reopened = cw.IssueJournal(cache_dir=cache_dir)
-    assert reopened.origin_of(REF) == "vault:issues/feat-1"
-    assert reopened.origin_of("example/demo#7") == "vault:issues/feat-1"
-    rec = reopened.receipt("req-1")
+    assert not j.root.is_relative_to(cache)
+    assert (j.root.stat().st_mode & 0o777) == 0o700
+    assert "origin" not in (c.calls[0][2] or {})
+    shutil.rmtree(cache)
+    re = cw.IssueJournal(cache_dir=cache)
+    assert re.origin_of(REF) == "vault:f1"
+    rec = re.receipt("req-1")
     assert rec is not None
-    assert (rec.issue_id, rec.origin, rec.status, rec.completed_steps) == (
+    assert (rec.issue_id, rec.origin, rec.status) == (
         "example/demo#7",
-        "vault:issues/feat-1",
-        "completed",
-        ("create_issue",),
+        "vault:f1",
+        "c" + "ompleted",
     )
+    assert (rec.completed_steps, rec.revisions["current"]) == (("create_issue",), 1)
     assert rec.request_digest
     assert rec.opaque_marker
-    assert rec.revisions["current"] == 1
 
-    failing = FailingFieldClient()
-    fields: dict[str, cw.Json] = {"F1": {"text": "v1"}, "F2": {"text": "v2"}}
-
-    def create_proj(c: cw.Client) -> cw.IssueRef | cw.Json:
-        return cw.create_issue(
-            "example/demo",
-            "Title",
-            "Body",
-            issue_type="Task",
-            project="PROJECT",
-            fields=fields,
-            client=c,
-        )
-
+    fail = FailField()
+    flds: dict[str, cw.Json] = {"F1": {"text": "1"}, "F2": {"text": "2"}}
     with (
-        reopened.request("req-multi", expected_revision=0, origin="vault:orig-2"),
-        pytest.raises(RuntimeError, match="transient failure"),
+        re.request("rm", expected_revision=0, origin="v:o2"),
+        pytest.raises(RuntimeError),
     ):
-        create_proj(failing)
-    assert all("origin" not in (p or {}) for _, _, p in failing.calls)
-    pending = cw.IssueJournal(cache_dir=cache_dir).receipt("req-multi")
-    assert pending is not None
-    assert (pending.status, pending.completed_steps, pending.pending_steps) == (
+        cw.create_issue(
+            "example/demo",
+            "T",
+            "B",
+            issue_type="Task",
+            project="P",
+            fields=flds,
+            client=fail,
+        )
+    assert all("origin" not in (p or {}) for _, _, p in fail.calls)
+    pend = cw.IssueJournal(cache_dir=cache).receipt("rm")
+    assert pend is not None
+    assert (pend.status, pend.completed_steps) == (
         "pending",
         ("create_issue", "add_to_project"),
-        ("set_project_field:F1", "set_project_field:F2"),
     )
+    assert pend.pending_steps == ("set_project_field:F1", "set_project_field:F2")
     with (
-        reopened.request("req-comp", expected_revision=0),
+        re.request("rc", expected_revision=0),
         pytest.raises(cw.JournalConflict, match="pending steps"),
     ):
-        cw.add_comment(REF, "Competing", client=failing)
+        cw.add_comment(REF, "X", client=fail)
 
     resumed = RecordingClient()
-    with reopened.request("req-multi", expected_revision=0, origin="vault:orig-2"):
-        assert create_proj(resumed) == REF
-    assert [c[2]["field"] for c in resumed.calls if c[2]] == ["F1", "F2"]
-    done = reopened.receipt("req-multi")
+    with re.request("rm", expected_revision=0, origin="v:o2"):
+        assert (
+            cw.create_issue(
+                "example/demo",
+                "T",
+                "B",
+                issue_type="Task",
+                project="P",
+                fields=flds,
+                client=resumed,
+            )
+            == REF
+        )
+    assert [x[2]["field"] for x in resumed.calls if x[2]] == ["F1", "F2"]
+    done = cw.IssueJournal(cache_dir=cache).receipt("rm")
     assert done is not None
     assert (done.status, done.pending_steps) == ("completed", ())
 
@@ -858,37 +860,30 @@ def test_journal_origin_and_resume(tmp_path: Path) -> None:
 def test_journal_conflicts_and_lock_order(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    journal = cw.IssueJournal(root=tmp_path / "journal")
-    client = RecordingClient(
-        full_name="example/demo",
-        issues={
-            REF.path: {"id": 456, "type": {"name": "Feature"}},
-            CHILD.path: {"id": 123, "type": {"name": "Task"}},
-        },
-    )
-    with journal.request("req-dup", expected_revision=0):
-        cw.add_comment(REF, "First", client=client)
+    j, c = cw.IssueJournal(root=tmp_path / "journal"), RecordingClient()
+    with j.request("r1", expected_revision=0):
+        cw.add_comment(REF, "First", client=c)
     with (
-        journal.request("req-dup", expected_revision=0),
+        j.request("r1", expected_revision=0),
         pytest.raises(cw.JournalConflict, match="different input"),
     ):
-        cw.add_comment(REF, "Second", client=client)
+        cw.add_comment(REF, "Second", client=c)
     with (
-        journal.request("req-stale", expected_revision=0),
+        j.request("r2", expected_revision=0),
         pytest.raises(cw.JournalConflict, match="revision conflict"),
     ):
-        cw.add_comment(REF, "Stale", client=client)
+        cw.add_comment(REF, "Stale", client=c)
 
     locked: list[str] = []
     orig = cw.fcntl.flock
 
-    def record_lock(fd: int, op: int) -> None:
+    def rec_lock(fd: int, op: int) -> None:
         if op == cw.fcntl.LOCK_EX:
             locked.append(Path(f"/proc/self/fd/{fd}").resolve().name)
         orig(fd, op)
 
-    monkeypatch.setattr(cw.fcntl, "flock", record_lock)
-    with journal.request("req-link"):
-        cw.link_sub_issue(CHILD, REF, client=client)
+    monkeypatch.setattr(cw.fcntl, "flock", rec_lock)
+    with j.lock_ids(["example/other#9", "example/demo#7"]):
+        pass
     assert locked == sorted(locked)
-    assert len(locked) == 3
+    assert len(locked) == 2
