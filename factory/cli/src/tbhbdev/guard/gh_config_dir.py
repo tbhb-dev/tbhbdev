@@ -32,6 +32,7 @@ from tbhbdev.guard.shell_commands import (
     skip_prefix,
 )
 from tbhbdev.repo.location import read_hook_stdin
+from tbhbdev.run_telemetry.refusals import send_refusal
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -142,7 +143,8 @@ def main() -> int:
         text, antigravity = command_of(read_hook_stdin())
         reason = verdict(text, os.environ.get(VARIABLE, ""), str(Path.home()))
         if reason:
-            print(deny(reason, tool="Bash", antigravity=antigravity, hook=HOOK))
+            send_refusal(reason.rule, "Bash", HOOK)
+            print(deny(reason, antigravity=antigravity))
     except Exception:  # noqa: BLE001  # fail open on any crash
         return 0
     return 0

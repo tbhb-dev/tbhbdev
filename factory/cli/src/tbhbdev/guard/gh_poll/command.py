@@ -8,6 +8,7 @@ from tbhbdev.guard.gh_poll.decision import inspect
 from tbhbdev.guard.git_hooks import verdict
 from tbhbdev.guard.payload import command_of, deny, tool_of
 from tbhbdev.repo.location import read_hook_stdin
+from tbhbdev.run_telemetry.refusals import send_refusal
 
 HOOK = "guard-gh-poll"
 
@@ -20,5 +21,6 @@ def main() -> int:
         tool = tool_of(data)
         message = inspect(text)[0] or verdict(text)
         if message:
-            print(deny(message, tool=tool, antigravity=antigravity, hook=HOOK))
+            send_refusal(message.rule, tool, HOOK)
+            print(deny(message, antigravity=antigravity))
     return 0

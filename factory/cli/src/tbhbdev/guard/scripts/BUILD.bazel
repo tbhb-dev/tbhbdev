@@ -22,6 +22,7 @@ cli_py_library(
         ":filesystem",
         "//factory/cli/src/tbhbdev/guard:payload",
         "//factory/cli/src/tbhbdev/repo:location",
+        "//factory/cli/src/tbhbdev/run_telemetry:refusals",
     ],
 )
 
