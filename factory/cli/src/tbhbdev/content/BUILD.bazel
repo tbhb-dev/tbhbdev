@@ -60,6 +60,7 @@ cli_py_library(
         ":issue_client",
         ":issue_create",
         ":issue_journal",
+        ":issue_projects",
         ":issue_relationships",
         "//factory/cli/src/tbhbdev:content_model",
         "//factory/cli/src/tbhbdev:content_vet",
@@ -114,6 +115,18 @@ cli_py_library(
     deps = [
         ":issue_relationships",
         ":issues",
+        "//factory/cli/src/tbhbdev:content_model",
+    ],
+)
+
+cli_py_library(
+    name = "issue_projects",
+    srcs = ["issue_projects.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":issue_client",
+        ":issue_journal",
         "//factory/cli/src/tbhbdev:content_model",
     ],
 )

@@ -10,7 +10,12 @@ from typing import TYPE_CHECKING, cast
 from urllib.parse import unquote
 from uuid import uuid4
 
-from tbhbdev.content import issue_create, issue_journal, issue_relationships
+from tbhbdev.content import (
+    issue_create,
+    issue_journal,
+    issue_projects,
+    issue_relationships,
+)
 from tbhbdev.content.issue_client import Client, GhClient, IssueRef
 from tbhbdev.content.issue_client import audit as _audit
 from tbhbdev.content.issue_client import visibility as _visibility
@@ -156,22 +161,15 @@ def create_issue(  # noqa: PLR0913 -- Public plugin interface.
     ):
         _check_text(api, text, what, visibility, repo=repo)
     if project is not None and fields:
-        _check_project_fields(api, project, fields)
-    payload: Json = {
-        "title": title,
-        "body": body,
-        "type": issue_type,
-        "labels": labels,
-    }
+        issue_projects.check_project_fields(api, project, fields, _check_text)
+    payload: Json = {"title": title, "body": body, "type": issue_type, "labels": labels}
     if dry_run:
-        if project is not None:
-            return {
-                "issue": payload,
-                "project": issue_journal.project_preview(
-                    project, "<created-issue-node-id>", fields
-                ),
-            }
-        return payload
+        if project is None:
+            return payload
+        preview = issue_journal.project_preview(
+            project, "<created-issue-node-id>", fields
+        )
+        return {"issue": payload, "project": preview}
     return issue_create.create_issue((api, repo, payload, caller), (project, fields))
 
 
@@ -306,17 +304,14 @@ def update_comment(
     payload: Json = {"body": body}
     path = f"/repos/{ref.owner}/{ref.repo}/issues/comments/{comment_id}"
 
-    def validate(pending: Sequence[str]) -> None:
-        if "update_comment" in pending:
-            repo = f"{ref.owner}/{ref.repo}"
-            _check_text(api, body, "issue comment", _visibility(api, repo), repo=repo)
+    repo = f"{ref.owner}/{ref.repo}"
 
+    def validate(_pending: Sequence[str]) -> None:
+        _check_text(api, body, "issue comment", _visibility(api, repo), repo=repo)
+
+    inputs = {"comment_id": comment_id, **payload}
     with issue_journal.write_request(
-        (ref,),
-        "update_comment",
-        {"comment_id": comment_id, **payload},
-        ("update_comment",),
-        validate,
+        (ref,), "update_comment", inputs, ("update_comment",), validate
     ) as state:
         journal, receipt = state or (None, None)
         if receipt is not None and not receipt.pending_steps:
@@ -453,26 +448,6 @@ def unlink_dependency(
     )
 
 
-_PROJECT_VISIBILITY = """query($project: ID!) {
-  node(id: $project) { ... on ProjectV2 { id public } }
-}"""
-
-
-def _check_project_fields(api: Client, project: str, fields: ProjectFields) -> None:
-    response = api.graphql(_PROJECT_VISIBILITY, {"project": project})
-    data = response.get("data")
-    node = data.get("node") if isinstance(data, dict) else None
-    record = node if isinstance(node, dict) else {}
-    public = record.get("public")
-    if record.get("id") != project or not isinstance(public, bool):
-        message = "cannot confirm issue project visibility"
-        raise Refused(message)
-    visibility = "PUBLIC" if public else "PRIVATE"
-    for field in fields.values():
-        if isinstance(value := field.get("text"), str):
-            _check_text(api, value, "issue project field", visibility)
-
-
 def add_to_project(  # noqa: PLR0913 -- Public plugin interface.
     ref: IssueRef,
     project: str,
@@ -484,19 +459,6 @@ def add_to_project(  # noqa: PLR0913 -- Public plugin interface.
 ) -> Json | None:
     """Accept a project node ID and field IDs mapped to GraphQL field values."""
     api = _client(client, f"{ref.owner}/{ref.repo}", projects=True)
-
-    def validate(_pending: Sequence[str]) -> None:
-        if fields:
-            _check_project_fields(api, project, fields)
-
-    steps = issue_journal.project_steps(fields)
-    if dry_run:
-        validate(steps)
-        issue = api.rest("GET", ref.path)
-        return issue_journal.project_preview(project, issue["node_id"], fields)
-    inputs: Json = {"project": project, "fields": dict(fields or {})}
-    with issue_journal.write_request(
-        (ref,), "add_to_project", inputs, steps, validate
-    ) as state:
-        issue_journal.write_project(ref, project, fields, (api, caller, _audit), state)
-    return None
+    return issue_projects.add_to_project(
+        ref, project, fields, (api, caller, _check_text), dry_run=dry_run
+    )

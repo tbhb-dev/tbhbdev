@@ -873,12 +873,12 @@ def test_link_sub_issue_refuses_visibility(
 def test_update_comment(scans: list[tuple[str, str]], tmp_path: Path) -> None:
     client = RecordingClient(visibility="public")
     assert cw.update_comment(REF, 555, "Ok", client=client, caller="check") is None
-    assert client.calls == [
-        ("PATCH", "/repos/example/demo/issues/comments/555", {"body": "Ok"})
-    ]
-    assert (scans, audit(tmp_path)[0]["verb"]) == (
-        [("Ok", "issue comment")],
-        "update_comment",
-    )
+    assert scans == [("Ok", "issue comment")]
+    assert audit(tmp_path)[0]["verb"] == "update_comment"
     with pytest.raises(cw.Refused, match="rule test-rule"):
         cw.update_comment(REF, 555, "refuse", client=client)
+    with cw.issue_journal.IssueJournal(root=tmp_path / "journal").request("edit-1"):
+        cw.update_comment(REF, 555, "Again", client=client, caller="check")
+        cw.update_comment(REF, 555, "Again", client=client, caller="check")
+    assert client.calls[0][:2] == ("PATCH", "/repos/example/demo/issues/comments/555")
+    assert [c[2] for c in client.calls] == [{"body": "Ok"}, {"body": "Again"}]

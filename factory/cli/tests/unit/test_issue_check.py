@@ -564,6 +564,35 @@ def test_comment_uses_outgoing_text_guard(
     assert json.loads(capsys.readouterr().out)["outcome"] == "error"
 
 
+def test_comment_posting_trailer_and_invalid_comments_payload(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+) -> None:
+    comments: list[dict[str, object]] = []
+    _comment_client(monkeypatch, tmp_path, _payload("task"), comments)
+    monkeypatch.setattr(
+        "tbhbdev.issue_check.pr_attribution.posting_value", lambda _env: "agent=codex"
+    )
+    monkeypatch.setattr(
+        "tbhbdev.issue_check.content_vet.lint",
+        lambda *_a, **_k: content_vet.CheckResult(
+            refusals=(content_vet.Finding("cue", "blocks.outcome", "Missing"),)
+        ),
+    )
+    assert issue.main(["check", "o/r#1", "--json", "--comment"], "tbhbdev") == 1
+    capsys.readouterr()
+    assert "Generated-by: agent=codex" in str(comments[0]["body"])
+
+    class BadCommentsClient:
+        def rest(self, _method: str, path: str, _body: object = None) -> object:
+            return {} if path.endswith("/comments") else _payload("task")[path]
+
+    monkeypatch.setattr("tbhbdev.issue_check.GhClient", BadCommentsClient)
+    assert issue.main(["check", "o/r#1", "--json", "--comment"], "tbhbdev") == 2
+    assert json.loads(capsys.readouterr().out)["findings"][0]["rule"] == "api-error"
+
+
 def test_work_notes_recover_a_lost_reply_and_keep_attribution(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
