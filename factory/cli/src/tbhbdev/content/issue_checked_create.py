@@ -52,23 +52,28 @@ def check_pilot(repo: str) -> None:
         raise Refused(msg)
 
 
+def _has_names(d: dict[str, object], exp: dict[str, object], k: str, nk: str) -> bool:
+    items = raw if isinstance(raw := d.get(k), list) else ()
+    names = {
+        e if isinstance(e, str) else e.get(nk) if isinstance(e, dict) else None
+        for e in items
+    }
+    return all(x in names for x in cast("list[str]", exp.get(k, [])))
+
+
 def _lists_and_fields_ok(
     d: dict[str, object], rec: object, exp: dict[str, object]
 ) -> bool:
     rf = d.get("fields") or (rec.get("fields") if isinstance(rec, dict) else None)
     af = rf if isinstance(rf, dict) else {}
     fields = cast("ProjectFields | None", exp.get("fields")) or {}
-    for k, nk in (("labels", "name"), ("assignees", "login")):
-        raw = d.get(k)
-        names = {
-            e if isinstance(e, str) else e.get(nk) if isinstance(e, dict) else None
-            for e in (cast("list[object]", raw) if isinstance(raw, list) else ())
-        }
-        if not all(x in names for x in cast("list[str]", exp.get(k, []))):
-            return False
-    return all(
-        not isinstance(w := fv.get("text"), str) or af.get(fk) == w
-        for fk, fv in fields.items()
+    return (
+        _has_names(d, exp, "labels", "name")
+        and _has_names(d, exp, "assignees", "login")
+        and all(
+            not isinstance(w := fv.get("text"), str) or af.get(fk) == w
+            for fk, fv in fields.items()
+        )
     )
 
 
@@ -97,6 +102,67 @@ def _verify_created_issue(
     return d
 
 
+def _reserve_uuid(journal: issue_journal.IssueJournal, req_id: str) -> str:
+    upath = journal.root / f"uuid-{hashlib.sha256(req_id.encode()).hexdigest()}.txt"
+    if upath.is_file():
+        return upath.read_text(encoding="utf-8").strip()
+    uid = str(uuid.uuid4())
+    upath.write_text(uid + "\n", encoding="utf-8")
+    return uid
+
+
+def _checked_create(
+    req: tuple[Client, str, str, str],
+    payload: dict[str, object],
+    proj: tuple[str | None, ProjectFields | None],
+    opts: tuple[str | None, bool, dict[str, object] | None],
+) -> IssueRef | Json:
+    api, repo, body, caller = req
+    project, fields = proj
+    request_id, dry_run, receipt_out = opts
+    out = {} if receipt_out is None else receipt_out
+    with ExitStack() as stack:
+        if (active := issue_journal.current_request.get()) is None:
+            journal = issue_journal.IssueJournal()
+            req_id = request_id or f"create-{uuid.uuid4()}"
+            stack.enter_context(journal.request(req_id))
+        else:
+            journal, req_id = active.journal, active.request_id
+        uid = _reserve_uuid(journal, req_id)
+        flds = {
+            k: v
+            for k, vd in (fields or {}).items()
+            if isinstance(v := vd.get("text"), str)
+        }
+        rec: Json = {"id": uid, **({"fields": flds} if flds else {})}
+        payload["body"] = render_issue_body(body, rec)
+        if dry_run:
+            steps = issue_journal.project_steps(fields) if project else []
+            ops = ["create_issue", *steps, "verify_issue"]
+            return {"dry_run": True, "uuid": uid, "operations": ops, "issue": payload}
+        ref = issue_create.create_issue((api, repo, payload, caller), proj)
+        receipt = cast("issue_journal.IssueReceipt", journal.receipt(req_id))
+        rec_dict = asdict(receipt)
+        try:
+            created = _verify_created_issue(
+                api, ref, {**payload, "uuid": uid, "fields": fields}, receipt
+            )
+        except Refused:
+            pending = [*receipt.pending_steps, "verify_issue"]
+            out["receipt"] = {**rec_dict, "status": "pending", "pending_steps": pending}
+            raise
+        out["receipt"] = rec_dict
+        out["item"] = {
+            "number": ref.number,
+            "url": created.get("url", ""),
+            "id": uid,
+            "receipt": rec_dict,
+            "assignees": payload.get("assignees", []),
+            **{k: payload[k] for k in ("title", "type", "labels")},
+        }
+        return ref
+
+
 def run_create(
     req: tuple[Client, str, str, str],
     meta: tuple[str, str, list[str], list[str]],
@@ -112,82 +178,35 @@ def run_create(
     dry_run, verify = flags
     visibility_fn, check_text_fn, check_project_fn = checks
     visibility = visibility_fn(api, repo)
+    field_vals = () if project else (fields or {}).values()
     for text, what in (
         (title, "issue title"),
         (body, "issue body"),
         (issue_type, "issue type"),
         *((x, "issue label") for x in labels),
         *((x, "issue assignee") for x in assignees),
-        *(
-            (str(f.get("text", "")), "issue project field")
-            for f in (fields or {}).values()
-            if project is None
-        ),
+        *((str(f.get("text", "")), "issue project field") for f in field_vals),
     ):
         check_text_fn(api, text, what, visibility, repo=repo)
     if project is not None and fields:
         check_project_fn(api, project, fields)
-    payload: Json = {
+    payload: dict[str, object] = {
         "title": title,
         "body": body,
         "type": issue_type,
         "labels": labels,
-        **({"assignees": assignees} if assignees else {}),
     }
-    if not (verify or request_id is not None):
-        if not dry_run:
-            return issue_create.create_issue(
-                (api, repo, payload, caller), (project, fields)
-            )
-        if project is None:
-            return payload
-        pv = issue_journal.project_preview(project, "<created-issue-node-id>", fields)
-        return {"issue": payload, "project": pv}
-    out = receipt_out if receipt_out is not None else {}
-    with ExitStack() as stack:
-        if (active := issue_journal.current_request.get()) is None:
-            journal = issue_journal.IssueJournal()
-            req_id = request_id or f"create-{uuid.uuid4()}"
-            stack.enter_context(journal.request(req_id))
-        else:
-            journal, req_id = active.journal, active.request_id
-        upath = journal.root / f"uuid-{hashlib.sha256(req_id.encode()).hexdigest()}.txt"
-        if upath.is_file():
-            uid = upath.read_text(encoding="utf-8").strip()
-        else:
-            uid = str(uuid.uuid4())
-            upath.write_text(uid + "\n", encoding="utf-8")
-        flds = {
-            k: v
-            for k, vd in (fields or {}).items()
-            if isinstance(v := vd.get("text"), str)
-        }
-        rec: Json = {"id": uid, **({"fields": flds} if flds else {})}
-        payload["body"] = render_issue_body(body, rec)
-        if dry_run:
-            steps = issue_journal.project_steps(fields) if project else []
-            ops = ["create_issue", *steps, "verify_issue"]
-            return {"dry_run": True, "uuid": uid, "operations": ops, "issue": payload}
-        ref = issue_create.create_issue((api, repo, payload, caller), (project, fields))
-        receipt = cast("issue_journal.IssueReceipt", journal.receipt(req_id))
-        try:
-            created = _verify_created_issue(
-                api, ref, {**payload, "uuid": uid, "fields": fields}, receipt
-            )
-        except Refused:
-            out["receipt"] = {
-                **asdict(receipt),
-                "status": "pending",
-                "pending_steps": [*receipt.pending_steps, "verify_issue"],
-            }
-            raise
-        out["receipt"] = (rec_dict := asdict(receipt))
-        out["item"] = {
-            "number": ref.number,
-            "url": created.get("url", ""),
-            "id": uid,
-            "receipt": rec_dict,
-            "assignees": payload.get("assignees", []),
-            **{k: payload[k] for k in ("title", "type", "labels")},
-        }
-        return ref
+    if assignees:
+        payload["assignees"] = assignees
+    if verify or request_id is not None:
+        return _checked_create(
+            req, payload, (project, fields), (request_id, dry_run, receipt_out)
+        )
+    if not dry_run:
+        return issue_create.create_issue(
+            (api, repo, payload, caller), (project, fields)
+        )
+    if project is None:
+        return payload
+    pv = issue_journal.project_preview(project, "<created-issue-node-id>", fields)
+    return {"issue": payload, "project": pv}

@@ -122,5 +122,5 @@ def test_typed_create_parity_dry_run_and_refusals(
     with pytest.raises(SystemExit):
         cli.main(["issue", *base, "--field", "bad"])
     oc = ["issue", *base[:5], "--repo", "tbhb-dev/other", "--type", "Task"]
-    assert cli.main([*oc, "--parent", "8"]) == 1
+    assert cli.main([*oc, "--parent", "8", "--request-id", "r-other"]) == 1
     assert "outside the configured pilot" in capsys.readouterr().err

@@ -59,7 +59,6 @@ cli_py_library(
     deps = [
         ":issue_checked_create",
         ":issue_client",
-        ":issue_create",
         ":issue_journal",
         ":issue_relationships",
         "//factory/cli/src/tbhbdev:content_model",
