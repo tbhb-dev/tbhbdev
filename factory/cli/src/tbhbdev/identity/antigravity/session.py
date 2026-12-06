@@ -129,7 +129,8 @@ def save_agy_session(
     state = state_dir(hook_cwd(data))
     if not state:
         return None
-    path = state / "sessions" / f"{hx(sha256_64(sid))}.json"
+    session = sha256_64(sid)
+    path = state / "sessions" / f"{hx(session)}.json"
     # The executing conversation can be a subagent: only its root claims the launch.
     artifacts = as_str(data.get("artifactDirectoryPath"))
     brain = (
@@ -137,22 +138,23 @@ def save_agy_session(
         if artifacts
         else agy_brain_root(storage.read_record(path), env)
     )
-    root = sha256_64(agy_root(brain, sid) if brain else sid)
-    once = start_fields(sha256_64(sid), root, hook_cwd(data))
+    ident = agy_ident(sid, {}, env, brain)
+    once = start_fields(session, ident.root, hook_cwd(data))
     with locked(state):
         rec = storage.read_record(path)
         rec.update({k: v for k, v in once.items() if v and k not in rec})
-        rec["harness"] = SLUGS[harness]
+        rec["root"] = ident.root
+        if ident.harness != SLUGS[harness] or "harness" not in rec:
+            rec["harness"] = ident.harness
         if model and not model.startswith("<"):
             rec["model"] = model
         if effort:
             rec["effort"] = effort
-        brain = as_str(data.get("artifactDirectoryPath"))
-        if brain:
-            rec["brain_root"] = str(Path(brain).parent)
+        if artifacts:
+            rec["brain_root"] = str(brain)
         write_json(path, rec)
     fixed = {k: rec.get(k) for k in ("started_at", "launch")}
-    sessions.write_user_record(sha256_64(sid), without(rec, fixed), fixed)
+    sessions.write_user_record(session, without(rec, fixed), fixed)
     return rec
 
 
