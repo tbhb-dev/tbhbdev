@@ -1,0 +1,57 @@
+---
+issue_id: 01a24c7e-5b21-7c40-9d18-3f6a2e8c4b17
+type: Defect
+title: "Incident Status line quotes launcher output with host names"
+labels: [area/factory]
+parent: none
+parent_slug: epic-coordinator-moves-into-the-product
+target: tbhb-dev/tbhbdev
+parent_target: tbhb-dev/tbhbdev
+blocked_by: []
+origin: [incident loop v56 build, 2026-12-06]
+priority: Standard
+work_type: Unplanned
+source: Triage
+destination: tbhbdev
+status: Draft
+generated:
+  - role: generated
+    harness: claude-code:2.1.333
+    model: anthropic:claude-opus-5-5
+    surface: cli
+    session: sha-256-64:b170e37db0b59016
+    at: "2026-12-06T17:42:39Z"
+number:
+run:
+mech: returned
+not_ready: "mechanical check: prose_lint: lint: vale line 40 ai-tells.ServesAsDodge: AI copula dodge: 'The v46 test suite's two *************** cases fail on v56: a Status lin"
+---
+
+## Outcome
+
+An Incident note whose diagnosis launch returned no run still passes lint, and the loop writes it.
+
+## Context
+
+`status_lines` puts the launcher's last output line into the `launcher-no-run` Status text. That line can include a host name or a home path. Since the lint fix, the wrapper refuses such a note with `FIX gitleaks`. The loop then never writes the Incident.
+
+Touches: `2026-12-01-coord-incident-loop.v56.py`
+
+## Actual
+
+The two `launcher-no-run` cases in the v46 suite fail on v56 because lint refuses a Status line quoting a host fault line or a launcher command with a home path.
+
+## Reproduction
+
+1. Run `python3 -I 2026-12-01-coord-incident-loop-test.v46.py` against v56.
+2. See the two `launcher-no-run` Status line cases fail with a gitleaks refusal.
+
+## Acceptance criteria
+
+- AC1: The `launcher-no-run` Status text keeps the refusal cause but drops host names and home paths.
+- AC2: lint passes the note that contains it.
+
+## Verification
+
+- V1: Regression test: both quoted lines from the v46 suite render Status text that the real lint wrapper passes.
+- V2: A test shows the refusal cause is still in the Status text.

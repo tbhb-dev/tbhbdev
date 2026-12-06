@@ -62,6 +62,30 @@ _VALUE_ALIASES = ("selected", "number", "date", "text", "multi")
 _VALUE_KEYS = {"TEXT": "textValue", "NUMBER": "numberValue", "DATE": "dateValue"}
 _INCIDENT_WITHOUT = "Work type"
 
+# Keys are (project Status, Readiness, Verification). A status-only row takes
+# precedence over any organization field values.
+_VAULT_STATUS_BY_FIELDS: dict[
+    tuple[str | None, str | float | None, str | float | None], str
+] = {
+    # The importer gives Open and Proposed the same fields as Draft.
+    ("Backlog", "Draft", None): "Draft",
+    ("Backlog", "Draft", "Verified"): "Draft",
+    ("Backlog", "Needs info", None): "Needs info",
+    ("Backlog", "Needs info", "Verified"): "Needs info",
+    ("Backlog", "Parked", None): "Parked",
+    ("Backlog", "Parked", "Verified"): "Parked",
+    ("Backlog", "Draft", "Unverified"): "Unverified",
+    ("Todo", "Ready", None): "Ready",
+    ("Todo", "Ready", "Verified"): "Ready",
+    ("In progress", "Ready", None): "In progress",
+    ("In progress", "Ready", "Verified"): "In progress",
+    ("In review", "Ready", None): "In review",
+    ("In review", "Ready", "Verified"): "In review",
+    ("Done", None, None): "Closed",
+    ("Not planned", None, None): "Superseded",
+    ("Duplicate", None, None): "Superseded",
+}
+
 
 @dataclass(frozen=True)
 class OrgFieldValue:
@@ -241,6 +265,24 @@ def _field_value(fields: Mapping[str, _OrgFieldValue], name: str) -> str | float
         message = f"cannot read {name} for the issue"
         raise Refused(message)
     return field.value
+
+
+def read_vault_status(
+    ref: IssueRef, status: str | None, *, client: Client | None = None
+) -> str:
+    """Combine the Work project's Status with the issue's organization fields."""
+    if terminal := _VAULT_STATUS_BY_FIELDS.get((status, None, None)):
+        return terminal
+    fields = read_org_fields(ref, client=client)
+    readiness = _field_value(fields, "Readiness")
+    verification = _field_value(fields, "Verification")
+    if vault_status := _VAULT_STATUS_BY_FIELDS.get((status, readiness, verification)):
+        return vault_status
+    message = (
+        f"cannot read vault status for {ref.issue_id} from Status {status!r}, "
+        f"Readiness {readiness!r}, and Verification {verification!r}"
+    )
+    raise Refused(message)
 
 
 def set_work_field(
