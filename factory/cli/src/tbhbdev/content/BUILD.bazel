@@ -137,9 +137,9 @@ cli_py_library(
     name = "issue_checked_create",
     srcs = ["issue_checked_create.py"],
     imports = ["../.."],
-    pyi_deps = [":issue_client"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
+        ":issue_client",
         ":issue_create",
         ":issue_journal",
         "//factory/cli/src/tbhbdev:content_model",
