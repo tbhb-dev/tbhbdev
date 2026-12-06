@@ -1,0 +1,316 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@rules_python//python:defs.bzl", "py_test")
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+
+repo_files(visibility = ["//factory/cli:__subpackages__"])
+
+filegroup(
+    name = "template_files",
+    srcs = glob(
+        ["*"],
+        exclude = ["BUILD.bazel"],
+    ),
+)
+
+genrule(
+    name = "vet_templates_main",
+    outs = ["vet_templates.py"],
+    cmd = """cat > $@ <<'EOF'
+\"\"\"Vet each pm template (filled and bad) against its variant schema.\"\"\"
+
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+from tbhbdev.content_model import normalize
+
+SHARED = Path("factory/cli/schemas")
+PM = Path("factory/cli/src/tbhbdev/pm/schemas")
+TEMPLATES_DIR = Path("factory/cli/src/tbhbdev/pm/templates")
+
+CASES = {
+    "chore.md.tmpl": {
+        "object": "issue",
+        "variant": "chore",
+        "metadata": {
+            "type": "Chore",
+            "area": "area:factory",
+            "fields": {"work-type": "Planned"},
+            "assignees": [],
+        },
+        "good": {
+            "title": "Remove unused template helper",
+            "outcome": "The unused template helper is removed from the repository.",
+            "first_verification": "Unused helper deleted in commit",
+        },
+        "bad": {
+            "title": "Remove unused template helper",
+            "outcome": "The unused template helper is removed from the repository.",
+            "first_verification": "",
+        },
+    },
+    "defect.md.tmpl": {
+        "object": "issue",
+        "variant": "defect",
+        "metadata": {
+            "type": "Defect",
+            "area": "area:factory",
+            "fields": {"work-type": "Planned", "severity": "SEV3"},
+            "assignees": [],
+        },
+        "good": {
+            "title": "Template check fails when work note is empty",
+            "outcome": "Template validation rejects empty work notes with a clear error.",
+            "actual": "Empty work notes pass validation without an error.",
+            "first_step": "Run the template validator on an empty work note",
+            "first_criterion": "Empty work notes fail validation",
+            "regression_test": "Empty work note fails schema check",
+        },
+        "bad": {
+            "title": "Template check fails when work note is empty",
+            "outcome": "Template validation rejects empty work notes with a clear error.",
+            "actual": "Empty work notes pass validation without an error.",
+            "first_step": "Run the template validator on an empty work note",
+            "first_criterion": "Empty work notes fail validation",
+            "regression_test": "",
+        },
+    },
+    "epic.md.tmpl": {
+        "object": "issue",
+        "variant": "epic",
+        "metadata": {
+            "type": "Epic",
+            "area": "area:factory",
+            "parent": "owner/repo#1",
+            "fields": {"work-type": "Planned"},
+            "assignees": [],
+        },
+        "good": {
+            "title": "Command-line issue management",
+            "outcome": "Operators can manage issues from the command-line tool.",
+            "context": "The command-line tool imports issue templates and schemas.",
+            "first_criterion": "Templates and schemas live in the tool",
+            "first_verification": "Schema and template tests pass in CI",
+        },
+        "bad": {
+            "title": "Command-line issue management",
+            "outcome": "Operators can manage issues from the command-line tool.",
+            "context": "The command-line tool imports issue templates and schemas.",
+            "first_criterion": "",
+            "first_verification": "Schema and template tests pass in CI",
+        },
+    },
+    "feature.md.tmpl": {
+        "object": "issue",
+        "variant": "feature",
+        "metadata": {
+            "type": "Feature",
+            "area": "area:factory",
+            "parent": "owner/repo#1",
+            "fields": {"work-type": "Planned"},
+            "assignees": [],
+        },
+        "good": {
+            "title": "Operator can validate issue drafts locally",
+            "outcome": "Operators can validate issue drafts before filing them.",
+            "context": "Local validation catches formatting and schema errors early.",
+            "first_criterion": "Valid drafts pass schema validation",
+            "second_criterion": "Invalid drafts report clear schema errors",
+            "first_verification": "Draft validation tests pass in CI",
+        },
+        "bad": {
+            "title": "Operator can validate issue drafts locally",
+            "outcome": "Operators can validate issue drafts before filing them.",
+            "context": "Local validation catches formatting and schema errors early.",
+            "first_criterion": "",
+            "second_criterion": "Invalid drafts report clear schema errors",
+            "first_verification": "Draft validation tests pass in CI",
+        },
+    },
+    "initiative.md.tmpl": {
+        "object": "issue",
+        "variant": "initiative",
+        "metadata": {
+            "type": "Initiative",
+            "area": "area:factory",
+            "fields": {"work-type": "Planned"},
+            "assignees": [],
+        },
+        "good": {
+            "title": "Unified factory command-line tool",
+            "outcome": "All project management workflows run from one command-line tool.",
+            "context": "Consolidating standalone repositories simplifies maintenance.",
+            "first_criterion": "Issue schemas and templates live in the tool",
+            "first_verification": "Monorepo verification and schema tests pass",
+        },
+        "bad": {
+            "title": "Unified factory command-line tool",
+            "outcome": "All project management workflows run from one command-line tool.",
+            "context": "Consolidating standalone repositories simplifies maintenance.",
+            "first_criterion": "",
+            "first_verification": "Monorepo verification and schema tests pass",
+        },
+    },
+    "research.md.tmpl": {
+        "object": "issue",
+        "variant": "research",
+        "metadata": {
+            "type": "Research",
+            "area": "area:factory",
+            "fields": {},
+            "assignees": [],
+        },
+        "good": {
+            "title": "Which template format works best?",
+            "question": "Which template format works best for issue drafts?",
+            "decision": "Choose the simplest format that renders without extra dependencies.",
+            "scope": "Evaluate existing issue templates and their placeholders.",
+            "deliverable_location": "docs/research/template-format.md",
+        },
+        "bad": {
+            "title": "Not a question",
+            "question": "Which template format works best for issue drafts?",
+            "decision": "Choose the simplest format that renders without extra dependencies.",
+            "scope": "Evaluate existing issue templates and their placeholders.",
+            "deliverable_location": "docs/research/template-format.md",
+        },
+    },
+    "spike.md.tmpl": {
+        "object": "issue",
+        "variant": "spike",
+        "metadata": {
+            "type": "Spike",
+            "area": "area:factory",
+            "fields": {"work-type": "Planned"},
+            "assignees": [],
+        },
+        "good": {
+            "title": "Can CUE validate rendered templates?",
+            "question": "Can CUE validate rendered issue templates directly?",
+            "decision": "Adopt direct CUE validation if it runs within one second.",
+            "first_criterion": "Prototype validates all nine templates",
+            "first_verification": "Prototype script exits zero on rendered templates",
+        },
+        "bad": {
+            "title": "Not a question",
+            "question": "Can CUE validate rendered issue templates directly?",
+            "decision": "Adopt direct CUE validation if it runs within one second.",
+            "first_criterion": "Prototype validates all nine templates",
+            "first_verification": "Prototype script exits zero on rendered templates",
+        },
+    },
+    "task.md.tmpl": {
+        "object": "issue",
+        "variant": "task",
+        "metadata": {
+            "type": "Task",
+            "area": "area:factory",
+            "parent": "owner/repo#1",
+            "fields": {"work-type": "Planned"},
+            "assignees": [],
+        },
+        "good": {
+            "title": "Import issue templates into CLI",
+            "description": "Copy the nine issue templates from the source repository into the CLI package.",
+            "first_verification": "All nine templates pass schema validation",
+        },
+        "bad": {
+            "title": "Import issue templates into CLI",
+            "description": "Too short",
+            "first_verification": "All nine templates pass schema validation",
+        },
+    },
+    "work-note.txt": {
+        "object": "issue-comment",
+        "variant": "work-note",
+        "metadata": {},
+        "good": {
+            "note": "Verified in PR `owner/repo#42` and CI passed.",
+        },
+        "bad": {
+            "note": "Done.",
+        },
+    },
+}
+
+
+def render(template: str, values: dict[str, str]) -> str:
+    rendered = template
+    for key, val in values.items():
+        rendered = rendered.replace("{{" + key + "}}", val)
+    return rendered
+
+
+def vet(cue: str, case: dict, text: str) -> tuple[bool, str]:
+    obj = case["object"]
+    variant = case["variant"]
+    draft = normalize(text, object=obj, variant=variant, metadata=case["metadata"])
+    if obj == "issue":
+        schemas = [
+            *(str(SHARED / name) for name in ("core.cue", "issue.cue", "taxonomy.cue")),
+            str(PM / "issue-sections.cue"),
+            str(PM / f"issue.{variant}.cue"),
+        ]
+    else:
+        schemas = [
+            *(str(SHARED / name) for name in ("core.cue", "taxonomy.cue")),
+            str(PM / f"issue-comment.{variant}.cue"),
+        ]
+    done = subprocess.run(
+        [cue, "vet", "-c", "-d", "#Variant", *schemas, "json:", "-"],
+        input=json.dumps(draft),
+        capture_output=True,
+        encoding="utf-8",
+        check=False,
+    )
+    return done.returncode == 0, done.stderr
+
+
+def main() -> int:
+    cue = str(Path(sys.argv[1]).resolve())
+    errors: list[str] = []
+    for name, case in CASES.items():
+        path = TEMPLATES_DIR / name
+        if not path.is_file():
+            errors.append(f"{name}: missing template file")
+            continue
+        raw = path.read_text(encoding="utf-8")
+        good_text = render(raw, case["good"])
+        if "{{" in good_text:
+            errors.append(f"{name}: unreplaced placeholder in good render")
+            continue
+        ok, stderr = vet(cue, case, good_text)
+        if not ok:
+            errors.append(f"{name}: filled template refused: {stderr.strip()}")
+        bad_text = render(raw, case["bad"])
+        bad_ok, _ = vet(cue, case, bad_text)
+        if bad_ok:
+            errors.append(f"{name}: bad render unexpectedly accepted")
+    print(f"checked {len(CASES)} templates, {len(errors)} errors")
+    if errors:
+        print("\\n".join(errors))
+    return 1 if errors else 0
+
+
+sys.exit(main())
+EOF""",
+)
+
+py_test(
+    name = "vet_templates_test",
+    srcs = [":vet_templates_main"],
+    args = ["$(rootpath @cue_test_tool//:cue)"],
+    data = [
+        ":template_files",
+        "//factory/cli:schemas",
+        "//factory/cli/src/tbhbdev/pm:repo_files",
+        "@cue_test_tool//:cue",
+    ],
+    main = "vet_templates.py",
+    deps = [
+        "//factory/cli/src/tbhbdev:content_model",
+    ],
+)
