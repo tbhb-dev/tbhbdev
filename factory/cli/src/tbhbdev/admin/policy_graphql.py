@@ -12,18 +12,13 @@ ALLOWED_MUTATIONS = frozenset(
         "linkProjectV2ToRepository",
     }
 )
-REFUSED_DELETES = frozenset(
-    {"deleteProjectV2", "deleteProjectV2Field", "deleteProjectV2Item"}
-)
 ALLOWED_ORG_FIELDS = frozenset({"id", "login", "name", "projectV2", "projectsV2"})
 BODY_KEYS = frozenset({"query", "variables", "operationName"})
 
 _TOKEN_SPEC = re.compile(
     r"(?P<SKIP>[\s,]+|#[^\r\n]*)"
-    r"|(?P<BLOCK>\"\"\"(?:\\.|\"(?!\"\")|[^\"\\])*\"\"\")"
     r"|(?P<STRING>\"(?:\\.|[^\"\\\r\n])*\")"
     r"|(?P<PUNCT>\.\.\.|[{}():=@\[\]$!])"
-    r"|(?P<NUMBER>-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?)"
     r"|(?P<NAME>[A-Za-z_][A-Za-z0-9_]*)"
 )
 
@@ -43,9 +38,7 @@ def _tokenize(query: str) -> list[_Token] | None:
         pos, kind = match.end(), match.lastgroup
         if kind and kind != "SKIP":
             raw = match.group(kind)
-            if kind == "BLOCK":
-                tokens.append(_Token("STRING", raw[3:-3].replace('\\"""', '"""')))
-            elif kind == "STRING":
+            if kind == "STRING":
                 tokens.append(
                     _Token(
                         "STRING", raw[1:-1].replace('\\"', '"').replace("\\\\", "\\")
@@ -69,16 +62,14 @@ def _close(tokens: list[_Token], start: int, open_ch: str, close_ch: str) -> int
     return -1
 
 
-def _skip_directives(tokens: list[_Token], idx: int) -> int:
-    while idx < len(tokens) and tokens[idx] == _Token("PUNCT", "@"):
-        if idx + 1 >= len(tokens) or tokens[idx + 1].kind != "NAME":
-            return -1
-        idx += 2
-        if idx < len(tokens) and tokens[idx] == _Token("PUNCT", "("):
-            idx = _close(tokens, idx, "(", ")") + 1
-            if idx <= 0:
-                return -1
-    return idx
+def _field_name(tokens: list[_Token], idx: int, end: int) -> tuple[str, int] | None:
+    if tokens[idx].kind != "NAME":
+        return None
+    if idx + 1 < end and tokens[idx + 1] == _Token("PUNCT", ":"):
+        if idx + 2 >= end or tokens[idx + 2].kind != "NAME":
+            return None
+        return tokens[idx + 2].value, idx + 3
+    return tokens[idx].value, idx + 1
 
 
 def _extract_login(
@@ -101,36 +92,39 @@ def _extract_login(
     return None
 
 
+def _parse_field(
+    tokens: list[_Token], idx: int, end: int
+) -> tuple[tuple[str, int, int, int, int], int] | None:
+    parsed = _field_name(tokens, idx, end)
+    if parsed is None:
+        return None
+    name, idx = parsed
+    arg_start = idx
+    if idx < end and tokens[idx] == _Token("PUNCT", "("):
+        idx = _close(tokens, idx, "(", ")") + 1
+        if idx <= 0 or idx > end:
+            return None
+    arg_end = idx
+    sub_start = sub_end = idx
+    if idx < end and tokens[idx] == _Token("PUNCT", "{"):
+        sub_end = _close(tokens, idx, "{", "}")
+        if sub_end < 0 or sub_end >= end:
+            return None
+        sub_start, idx = idx + 1, sub_end + 1
+    return (name, arg_start, arg_end, sub_start, sub_end), idx
+
+
 def _parse_top_fields(
     tokens: list[_Token], start: int, end: int
 ) -> list[tuple[str, int, int, int, int]] | None:
     fields: list[tuple[str, int, int, int, int]] = []
     idx = start
     while idx < end:
-        if tokens[idx].kind != "NAME":
+        parsed = _parse_field(tokens, idx, end)
+        if parsed is None:
             return None
-        name = tokens[idx].value
-        idx += 1
-        if idx < end and tokens[idx] == _Token("PUNCT", ":"):
-            if idx + 1 >= end or tokens[idx + 1].kind != "NAME":
-                return None
-            name, idx = tokens[idx + 1].value, idx + 2
-        arg_start = idx
-        if idx < end and tokens[idx] == _Token("PUNCT", "("):
-            idx = _close(tokens, idx, "(", ")") + 1
-            if idx <= 0 or idx > end:
-                return None
-        arg_end = idx
-        idx = _skip_directives(tokens, idx)
-        if idx < 0 or idx > end:
-            return None
-        sub_start = sub_end = idx
-        if idx < end and tokens[idx] == _Token("PUNCT", "{"):
-            sub_end = _close(tokens, idx, "{", "}")
-            if sub_end < 0 or sub_end >= end:
-                return None
-            sub_start, idx = idx + 1, sub_end + 1
-        fields.append((name, arg_start, arg_end, sub_start, sub_end))
+        field, idx = parsed
+        fields.append(field)
     return fields
 
 
@@ -172,14 +166,23 @@ def _parse_operation(
     idx = 2
     if idx < len(tokens) and tokens[idx] == _Token("PUNCT", "("):
         idx = _close(tokens, idx, "(", ")") + 1
-    idx = _skip_directives(tokens, idx) if idx > 0 else -1
-    body_close = _close(tokens, idx, "{", "}") if idx >= 0 else -1
+    body_close = _close(tokens, idx, "{", "}") if idx > 0 else -1
     fields = (
         _parse_top_fields(tokens, idx + 1, body_close)
         if 0 <= body_close == len(tokens) - 1
         else None
     )
     return "endpoint_denied" if not fields else (tokens[0].value, fields)
+
+
+def _check_mutation(fields: list[tuple[str, int, int, int, int]]) -> tuple[bool, str]:
+    if any(f[0].startswith("deleteProjectV2") for f in fields):
+        return False, "project_deletion"
+    return (
+        (True, "allowed")
+        if all(f[0] in ALLOWED_MUTATIONS for f in fields)
+        else (False, "endpoint_denied")
+    )
 
 
 def check(owner: str, body: dict[str, object]) -> tuple[bool, str]:
@@ -201,19 +204,12 @@ def check(owner: str, body: dict[str, object]) -> tuple[bool, str]:
     ):
         return False, "invalid_body"
     tokens = _tokenize(query)
-    parsed = _parse_operation(tokens, op_name) if tokens else "endpoint_denied"
+    if not tokens:
+        return False, "endpoint_denied"
+    parsed = _parse_operation(tokens, op_name)
     if isinstance(parsed, str):
         return False, parsed
     op_type, fields = parsed
     if op_type == "mutation":
-        if any(
-            f[0] in REFUSED_DELETES or f[0].startswith("deleteProjectV2")
-            for f in fields
-        ):
-            return False, "project_deletion"
-        return (
-            (True, "allowed")
-            if all(f[0] in ALLOWED_MUTATIONS for f in fields)
-            else (False, "endpoint_denied")
-        )
-    return _check_query(owner, tokens or [], fields, variables or {})
+        return _check_mutation(fields)
+    return _check_query(owner, tokens, fields, variables or {})

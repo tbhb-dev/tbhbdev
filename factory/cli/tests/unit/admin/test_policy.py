@@ -106,36 +106,17 @@ def test_non_archive_write_to_self_repository_still_passes() -> None:
 @pytest.mark.parametrize(
     ("method", "path", "code", "permission"),
     [
-        ("GET", "/orgs/tbhb-dev/issue-types", "allowed", "organization_issue_types"),
-        ("POST", "/orgs/tbhb-dev/issue-types", "allowed", "organization_issue_types"),
-        ("GET", "/orgs/tbhb-dev/issue-types/42", "allowed", "organization_issue_types"),
-        ("PUT", "/orgs/tbhb-dev/issue-types/42", "allowed", "organization_issue_types"),
-        (
-            "PATCH",
-            "/orgs/tbhb-dev/issue-types/42",
-            "allowed",
-            "organization_issue_types",
-        ),
-        ("GET", "/orgs/tbhb-dev/issue-fields", "allowed", "organization_issue_fields"),
-        ("POST", "/orgs/tbhb-dev/issue-fields", "allowed", "organization_issue_fields"),
-        (
-            "GET",
-            "/orgs/tbhb-dev/issue-fields/42",
-            "allowed",
-            "organization_issue_fields",
-        ),
-        (
-            "PATCH",
-            "/orgs/tbhb-dev/issue-fields/42",
-            "allowed",
-            "organization_issue_fields",
-        ),
-        (
-            "PUT",
-            "/orgs/tbhb-dev/issue-fields/42",
-            "allowed",
-            "organization_issue_fields",
-        ),
+        *[
+            (m, f"/orgs/tbhb-dev/issue-{k}{s}", "allowed", f"organization_issue_{k}")
+            for k in ("types", "fields")
+            for m, s in (
+                ("GET", ""),
+                ("POST", ""),
+                ("GET", "/42"),
+                ("PATCH", "/42"),
+                ("PUT", "/42"),
+            )
+        ],
         ("DELETE", "/orgs/tbhb-dev/issue-types/42", "endpoint_denied", ""),
         ("DELETE", "/orgs/tbhb-dev/issue-fields/42", "endpoint_denied", ""),
         ("GET", "/orgs/other-org/issue-types", "foreign_owner", ""),
@@ -196,6 +177,7 @@ def test_graphql_org_query_with_variable_allowed() -> None:
         ("mutation D { deleteProjectV2Item(input: {}) { id } }", "project_deletion"),
         ("mutation D { x: deleteProjectV2(input: {}) { id } }", "project_deletion"),
         ('query F { organization(login: "other-org") { id } }', "foreign_owner"),
+        ('query U { user(login: "x") { id } }', "foreign_owner"),
         ("mutation { createProjectV2(input: {}) { id } }", "unnamed_operation"),
         ('query { organization(login: "tbhb-dev") { id } }', "unnamed_operation"),
         ('{ organization(login: "tbhb-dev") { id } }', "unnamed_operation"),
@@ -205,6 +187,14 @@ def test_graphql_org_query_with_variable_allowed() -> None:
             'query M { organization(login: "tbhb-dev") { members { id } } }',
             "endpoint_denied",
         ),
+        ("query B { ? }", "endpoint_denied"),
+        ("query X bad { id }", "endpoint_denied"),
+        ('query U { organization(login: "tbhb-dev") { id ', "endpoint_denied"),
+        ("query B { 1 }", "endpoint_denied"),
+        ("query B { a: 1 }", "endpoint_denied"),
+        ('query B { organization(login: "tbhb-dev" { id } }', "endpoint_denied"),
+        ("query O { organization(login: 1) { id } }", "endpoint_denied"),
+        ("subscription S { projectV2 { id } }", "endpoint_denied"),
     ],
 )
 def test_graphql_project_operations_refused(query: str, code: str) -> None:
@@ -230,3 +220,6 @@ def test_graphql_foreign_var_and_mismatched_operation_name() -> None:
             "operationName": "Other",
         },
     ) == policy.Decision(allowed=False, code="endpoint_denied", path="/graphql")
+    assert policy.check(
+        "POST", "/graphql", {"query": "query Q { id }", "variables": []}
+    ) == policy.Decision(allowed=False, code="invalid_body", path="/graphql")

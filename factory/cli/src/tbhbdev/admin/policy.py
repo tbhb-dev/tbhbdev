@@ -353,6 +353,10 @@ def explicit_refusal(
     body: dict[str, object],
     protected: frozenset[str] | None,
 ) -> str:
+    if method == "DELETE" and re.fullmatch(
+        rf"{ORG}/issue-(?:types|fields)(?:/[0-9]+)?", path
+    ):
+        return "endpoint_denied"
     if set(path.split("/")) & PAID or "security_and_analysis" in fields(body):
         return "paid_feature"
     if fields(body) & {"actions_spending_limit", "spending_limit", "use_static_ip"}:
@@ -371,6 +375,20 @@ def permission_for(path: str) -> str:
         if re.fullmatch(pattern, path):
             return permission
     return ""
+
+
+def _graphql_decision(
+    method: str, canonical: str, payload: dict[str, object]
+) -> Decision:
+    if method != "POST":
+        return Decision(allowed=False, code="endpoint_denied", path=canonical)
+    allowed, code = policy_graphql.check(OWNER, payload)
+    return Decision(
+        allowed=allowed,
+        code=code,
+        path=canonical,
+        permission="organization_projects" if allowed else "",
+    )
 
 
 def check(  # noqa: PLR0911  # Ordered default-deny decisions.
@@ -393,21 +411,7 @@ def check(  # noqa: PLR0911  # Ordered default-deny decisions.
         return Decision(allowed=False, code="foreign_owner", path=canonical)
     payload: dict[str, object] = body or {}
     if canonical == "/graphql":
-        if method != "POST":
-            return Decision(allowed=False, code="endpoint_denied", path=canonical)
-        allowed, code = policy_graphql.check(OWNER, payload)
-        if not allowed:
-            return Decision(allowed=False, code=code, path=canonical)
-        return Decision(
-            allowed=True,
-            code="allowed",
-            path=canonical,
-            permission="organization_projects",
-        )
-    if method == "DELETE" and re.fullmatch(
-        rf"{ORG}/issue-(?:types|fields)(?:/[0-9]+)?", canonical
-    ):
-        return Decision(allowed=False, code="endpoint_denied", path=canonical)
+        return _graphql_decision(method, canonical, payload)
     code = explicit_refusal(method, canonical, payload, protected)
     if code:
         return Decision(allowed=False, code=code, path=canonical)
