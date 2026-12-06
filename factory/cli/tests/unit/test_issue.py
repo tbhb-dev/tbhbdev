@@ -890,8 +890,8 @@ def _defect_fixture() -> dict[str, object]:
     }
 
 
-def _run_edit(*args: str) -> int:
-    return cli.main(["issue", "edit", "example/demo#7", *args])
+def _run_edit(cmdline: str) -> int:
+    return cli.main(["issue", "edit", "example/demo#7", *cmdline.split()])
 
 
 def test_edit_section_clear_fields_and_dry_run(
@@ -899,25 +899,15 @@ def test_edit_section_clear_fields_and_dry_run(
 ) -> None:
     before, path = _defect_fixture(), "/repos/example/demo/issues/7"
     client = _setup_edit(monkeypatch, tmp_path, {path: json.loads(json.dumps(before))})
-    assert _run_edit("--title", "Dry", "--clear-field", "Severity", "--dry-run") == 0
-    dry_out = json.loads(capsys.readouterr().out)
-    assert (
-        dry_out["dry_run"],
-        dry_out["changed_keys"],
-        dry_out["proposed_version"],
-    ) == (True, ["body", "title"], 2)
+    assert _run_edit("--title Dry --clear-field Severity --dry-run") == 0
+    dry = json.loads(capsys.readouterr().out)
+    assert dry["dry_run"] is True
+    assert dry["changed_keys"] == ["body", "title"]
+    assert dry["proposed_version"] == 2
     assert client.issues[path] == before
 
     assert (
-        _run_edit(
-            "--section",
-            "Outcome=New.",
-            "--clear-field",
-            "Severity",
-            "--if-version",
-            "1",
-        )
-        == 0
+        _run_edit("--section Outcome=New. --clear-field Severity --if-version 1") == 0
     )
     assert json.loads(capsys.readouterr().out)["changed_keys"] == ["body"]
     after = client.issues[path]
@@ -929,32 +919,24 @@ def test_edit_section_clear_fields_and_dry_run(
     assert "Severity" not in str(after["body"])
     assert (
         _run_edit(
-            "--title",
-            "New",
-            "--label",
-            "area:cli",
-            "--clear-assignees",
-            "--field",
-            "Severity=SEV1",
+            "--title New --label area:cli --clear-assignees --field Severity=SEV1"
         )
         == 0
     )
     capsys.readouterr()
-    assert (
-        client.issues[path]["title"],
-        client.issues[path]["labels"],
-        client.issues[path]["assignees"],
-    ) == ("New", ["area:cli"], [])
+    assert client.issues[path]["title"] == "New"
+    assert client.issues[path]["labels"] == ["area:cli"]
+    assert client.issues[path]["assignees"] == []
     assert '"Severity": "SEV1"' in str(client.issues[path]["body"])
 
 
 def test_edit_refuses_invalid_type_and_parent(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    cases: tuple[tuple[list[str], dict[str, object] | None], ...] = (
-        (["--type", "UnknownType"], None),
-        (["--type", "Feature"], {"type": {"name": "Task"}}),
-        (["--type", "Task"], {"type": {"name": "Epic"}}),
+    cases: tuple[tuple[str, dict[str, object] | None], ...] = (
+        ("--type UnknownType", None),
+        ("--type Feature", {"type": {"name": "Task"}}),
+        ("--type Task", {"type": {"name": "Epic"}}),
     )
     for extra, parent in cases:
         before, path = _defect_fixture(), "/repos/example/demo/issues/7"
@@ -963,12 +945,10 @@ def test_edit_refuses_invalid_type_and_parent(
             before["parent_issue_url"] = (
                 "https://api.github.com/repos/example/demo/issues/2"
             )
-            issues[path], issues["/repos/example/demo/issues/2"] = (
-                json.loads(json.dumps(before)),
-                parent,
-            )
+            issues[path] = json.loads(json.dumps(before))
+            issues["/repos/example/demo/issues/2"] = parent
         client = _setup_edit(monkeypatch, tmp_path, issues)
-        assert _run_edit(*extra) == 1
+        assert _run_edit(extra) == 1
         assert capsys.readouterr().out == ""
         assert not any(m == "PATCH" for m, _, _ in client.calls)
         assert client.issues[path] == before
@@ -979,7 +959,7 @@ def test_edit_refuses_stale_revision_race_and_usage(
 ) -> None:
     before, path = _defect_fixture(), "/repos/example/demo/issues/7"
     client = _setup_edit(monkeypatch, tmp_path, {path: json.loads(json.dumps(before))})
-    assert _run_edit("--title", "X", "--if-version", "99") == 1
+    assert _run_edit("--title X --if-version 99") == 1
     assert not any(m == "PATCH" for m, _, _ in client.calls)
     gets = 0
 
@@ -993,7 +973,7 @@ def test_edit_refuses_stale_revision_race_and_usage(
     racing = _setup_edit(
         monkeypatch, tmp_path, {path: json.loads(json.dumps(before))}, on_get=race
     )
-    assert _run_edit("--title", "First", "--if-version", "1") == 1
+    assert _run_edit("--title First --if-version 1") == 1
     assert "stale revision" in capsys.readouterr().err
     assert not any(m == "PATCH" for m, _, _ in racing.calls)
     assert racing.issues[path]["title"] == "Second writer won"

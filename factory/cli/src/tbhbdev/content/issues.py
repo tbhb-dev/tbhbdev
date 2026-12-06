@@ -377,29 +377,25 @@ def _item_names(items: object, key: str) -> list[str]:
 def _patch_sections(prose: str, sections: Mapping[str, str]) -> str:
     spans: list[tuple[str, int, int]] = []
     lines, fence, name, start = prose.splitlines(), ("", 0), None, 0
-    for idx, line in enumerate(lines):
-        if m := _FENCE.match(line):
+    for idx, line in enumerate([*prose.splitlines(), "## \x00"]):
+        if idx < len(lines) and (m := _FENCE.match(line)):
             mk = m.group(1)
-            if not fence[0]:
-                fence = (mk[0], len(mk))
-            elif mk[0] == fence[0] and len(mk) >= fence[1]:
-                fence = ("", 0)
+            fence = (
+                (mk[0], len(mk))
+                if not fence[0]
+                else (("", 0) if mk[0] == fence[0] and len(mk) >= fence[1] else fence)
+            )
         elif not fence[0] and (h := _H2_HEADING.match(line)):
             if name is not None:
                 spans.append((name, start, idx))
             name, start = h.group(1).strip(), idx + 1
-    if name is not None:
-        spans.append((name, start, len(lines)))
     by_key = {k.strip().casefold(): (k.strip(), v) for k, v in sections.items()}
     matched: set[str] = set()
     for sec, s, e in reversed(spans):
         if (key := sec.casefold()) in by_key:
             matched.add(key)
-            lines[s:e] = [
-                "",
-                by_key[key][1].strip("\r\n"),
-                *([""] if e < len(lines) else []),
-            ]
+            tail = [""] if e < len(lines) else []
+            lines[s:e] = ["", by_key[key][1].strip("\r\n"), *tail]
     out = "\n".join(lines).rstrip("\r\n")
     for key, (sec_name, text) in by_key.items():
         if key not in matched:
@@ -410,29 +406,29 @@ def _patch_sections(prose: str, sections: Mapping[str, str]) -> str:
 
 def _issue_type(issue: Mapping[str, object]) -> str | None:
     t = issue.get("type")
-    if isinstance(t, dict) and isinstance(name := t.get("name"), str):
-        return name
-    return None
+    return t["name"] if isinstance(t, dict) and isinstance(t.get("name"), str) else None
 
 
 def _validate_type_change(
     api: Client, current: Mapping[str, object], new_type: str, title: str, body: str
 ) -> None:
-    if (kind := new_type.casefold()) not in WORK_VARIANTS:
-        msg = f"unknown issue type: {new_type!r}"
-        raise Refused(msg)
-    parent_url, req = current.get("parent_issue_url"), _REQUIRED_PARENT.get(kind)
-    if req and (not isinstance(parent_url, str) or not parent_url):
-        msg = f"{new_type} requires a parent of type {req}"
-        raise Refused(msg)
-    if isinstance(parent_url, str) and parent_url and (req or kind == "task"):
+    kind, refusal = new_type.casefold(), ""
+    parent_url, req = (
+        current.get("parent_issue_url"),
+        _REQUIRED_PARENT.get(new_type.casefold()),
+    )
+    if kind not in WORK_VARIANTS:
+        refusal = f"unknown issue type: {new_type!r}"
+    elif req and (not isinstance(parent_url, str) or not parent_url):
+        refusal = f"{new_type} requires a parent of type {req}"
+    elif isinstance(parent_url, str) and parent_url and (req or kind == "task"):
         ptype = _issue_type(api.rest("GET", urlparse(parent_url).path))
         if req and (ptype or "").casefold() != req.casefold():
-            msg = f"{new_type} requires a parent of type {req}, got {ptype!r}"
-            raise Refused(msg)
-        if kind == "task" and ptype in {"Initiative", "Epic", "Task"}:
-            msg = f"a Task cannot have a parent of type {ptype}"
-            raise Refused(msg)
+            refusal = f"{new_type} requires a parent of type {req}, got {ptype!r}"
+        elif kind == "task" and ptype in {"Initiative", "Epic", "Task"}:
+            refusal = f"a Task cannot have a parent of type {ptype}"
+    if refusal:
+        raise Refused(refusal)
     prose, _ = split_issue_record(body)
     if refusals := lint(f"# {title}\n\n{prose}", kind).refusals:
         raise Refused("\n".join(format_refusal(r) for r in refusals))
