@@ -12,7 +12,8 @@ from typing import TYPE_CHECKING, NoReturn, cast, override
 from uuid import UUID
 
 from tbhbdev import content_vet, issue_import
-from tbhbdev.content.issues import GhClient, IssueRef
+from tbhbdev.content.issue_client import GhClient
+from tbhbdev.content.issues import IssueRef
 from tbhbdev.pull_request.frontmatter import FrontmatterError, parse_frontmatter
 lazy from tbhbdev.pull_request import close
 

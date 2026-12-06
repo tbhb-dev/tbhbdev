@@ -22,8 +22,11 @@ create_demo = partial(
 
 @pytest.fixture(autouse=True)
 def _isolate(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    def noop(*_args: object, **_kwargs: object) -> None:
+        pass
+
     monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
-    monkeypatch.setattr(cw, "_scan", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(cw, "_scan", noop)
 
 
 def _agent_table(**account_extra: object) -> dict[str, object]:

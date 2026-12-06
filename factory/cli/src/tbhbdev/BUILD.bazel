@@ -45,7 +45,7 @@ cli_py_library(
         ":content_decision_record",
         ":content_model",
         ":runner",
-        "//factory/cli/src/tbhbdev/content:issues",
+        "//factory/cli/src/tbhbdev/content:issue_client",
         "//factory/cli/src/tbhbdev/pull_request:frontmatter",
         "//factory/cli/src/tbhbdev/pull_request:repository",
         "//factory/cli/src/tbhbdev/repo:bootstrap",
@@ -170,6 +170,7 @@ cli_py_library(
     deps = [
         ":content_vet",
         ":issue_import",
+        "//factory/cli/src/tbhbdev/content:issue_client",
         "//factory/cli/src/tbhbdev/content:issues",
         "//factory/cli/src/tbhbdev/pull_request:close",
         "//factory/cli/src/tbhbdev/pull_request:frontmatter",
