@@ -1,9 +1,11 @@
 """Patch selected fields and sections of an existing GitHub issue."""
 
-import re
 from dataclasses import dataclass
+from itertools import pairwise
 from typing import TYPE_CHECKING, cast
 from urllib.parse import urlparse
+
+from markdown_it import MarkdownIt
 
 from tbhbdev.content import issue_journal, issues
 from tbhbdev.content.issue_client import Client, IssueRef
@@ -17,8 +19,6 @@ if TYPE_CHECKING:
 
 __all__ = ["IssueEdit", "edit_issue"]
 
-_H2_HEADING = re.compile(r"^##[ \t]+(.+?)[ \t]*#*[ \t]*$")
-_FENCE = re.compile(r"^[ \t]{0,3}(`{3,}|~{3,})")
 _REQUIRED_PARENT = {"feature": "Epic", "epic": "Initiative", "research": "Epic"}
 
 
@@ -33,36 +33,33 @@ def _item_names(items: object, key: str) -> list[str]:
 
 
 def _patch_sections(prose: str, sections: Mapping[str, str]) -> str:
-    spans: list[tuple[str, int, int]] = []
-    lines, fence, name, start = prose.splitlines(), ("", 0), None, 0
-    for idx, line in enumerate([*lines, "## \x00"]):
-        if idx < len(lines) and (m := _FENCE.match(line)):
-            mk = m.group(1)
-            fence = (
-                (mk[0], len(mk))
-                if not fence[0]
-                else (("", 0) if mk[0] == fence[0] and len(mk) >= fence[1] else fence)
-            )
-        elif not fence[0] and (h := _H2_HEADING.match(line)):
-            if name is not None:
-                spans.append((name, start, idx))
-            name, start = h.group(1).strip(), idx + 1
-    by_key = {k.strip().casefold(): (k.strip(), v) for k, v in sections.items()}
+    lines = prose.splitlines()
+    tokens = MarkdownIt("commonmark").parse(prose)
+    headings = [
+        (cast("list[int]", token.map)[0], tokens[index + 1].content.casefold())
+        for index, token in enumerate(tokens)
+        if (token.type, token.markup, token.level) == ("heading_open", "##", 0)
+    ]
+    headings.append((len(lines), ""))
+    by_key = {
+        name.strip().casefold(): (name.strip(), text) for name, text in sections.items()
+    }
     matched: set[str] = set()
-    for sec, s, e in reversed(spans):
-        if (key := sec.casefold()) in by_key:
+    for (start, key), (end, _) in reversed(list(pairwise(headings))):
+        if key in by_key:
             matched.add(key)
-            lines[s:e] = [
+            lines[start + 1 : end] = [
                 "",
                 by_key[key][1].strip("\r\n"),
-                *([""] if e < len(lines) else []),
+                *([""] if end < len(lines) else []),
             ]
-    out = "\n".join(lines).rstrip("\r\n")
-    for key, (sec_name, text) in by_key.items():
-        if key not in matched:
-            block = f"## {sec_name}\n\n{text.strip()}"
-            out = f"{out}\n\n{block}" if out else block
-    return f"{out}\n" if out else ""
+    blocks = ["\n".join(lines).rstrip("\r\n")]
+    blocks.extend(
+        f"## {name}\n\n{text.strip()}"
+        for key, (name, text) in by_key.items()
+        if key not in matched
+    )
+    return "\n\n".join(filter(None, blocks)) + "\n"
 
 
 def _issue_type(issue: Mapping[str, object]) -> str | None:
@@ -70,21 +67,29 @@ def _issue_type(issue: Mapping[str, object]) -> str | None:
     return t["name"] if isinstance(t, dict) and isinstance(t.get("name"), str) else None
 
 
+def _parent_refusal(api: Client, parent_url: object, new_type: str) -> str:
+    kind = new_type.casefold()
+    required = _REQUIRED_PARENT.get(kind)
+    if not isinstance(parent_url, str) or not parent_url:
+        return f"{new_type} requires a parent of type {required}" if required else ""
+    if not required and kind != "task":
+        return ""
+    parent_type = _issue_type(api.rest("GET", urlparse(parent_url).path))
+    if required and (parent_type or "").casefold() != required.casefold():
+        return f"{new_type} requires a parent of type {required}, got {parent_type!r}"
+    if kind == "task" and parent_type in {"Initiative", "Epic", "Task"}:
+        return f"a Task cannot have a parent of type {parent_type}"
+    return ""
+
+
 def _validate_type_change(
-    api: Client, current: Mapping[str, object], new_type: str, title: str, body: str
+    api: Client, current: Json, new_type: str, title: str, body: str
 ) -> None:
-    kind, refusal = new_type.casefold(), ""
-    parent_url, req = current.get("parent_issue_url"), _REQUIRED_PARENT.get(kind)
+    kind = new_type.casefold()
     if kind not in WORK_VARIANTS:
         refusal = f"unknown issue type: {new_type!r}"
-    elif req and (not isinstance(parent_url, str) or not parent_url):
-        refusal = f"{new_type} requires a parent of type {req}"
-    elif isinstance(parent_url, str) and parent_url and (req or kind == "task"):
-        ptype = _issue_type(api.rest("GET", urlparse(parent_url).path))
-        if req and (ptype or "").casefold() != req.casefold():
-            refusal = f"{new_type} requires a parent of type {req}, got {ptype!r}"
-        elif kind == "task" and ptype in {"Initiative", "Epic", "Task"}:
-            refusal = f"a Task cannot have a parent of type {ptype}"
+        raise Refused(refusal)
+    refusal = _parent_refusal(api, current.get("parent_issue_url"), new_type)
     if refusal:
         raise Refused(refusal)
     prose, _ = split_issue_record(body)
@@ -106,33 +111,53 @@ class IssueEdit:
     expected_version: int | None = None
 
 
+def _edited_body(raw_body: str, patch: IssueEdit) -> str:
+    prose, existing = split_issue_record(raw_body)
+    record = dict(existing or {})
+    record.update(patch.fields or {})
+    for key in patch.clear_fields:
+        record.pop(key, None)
+    if not (patch.sections or patch.fields or record != (existing or {})):
+        return raw_body
+    if patch.sections:
+        prose = _patch_sections(prose, patch.sections)
+    return render_issue_body(prose, record) if existing is not None or record else prose
+
+
 def _build_edit_payload(current: Json, patch: IssueEdit) -> tuple[Json, str, str]:
     raw_body = str(current.get("body") or "")
-    prose, existing = split_issue_record(raw_body)
-    new_prose = _patch_sections(prose, patch.sections) if patch.sections else prose
-    record: dict[str, object] = dict(existing or {})
-    if patch.fields:
-        record.update(patch.fields)
-    cleared = any(record.pop(k, None) is not None for k in patch.clear_fields)
-    new_body = raw_body
-    if patch.sections or patch.fields or cleared:
-        new_body = (
-            render_issue_body(new_prose, record)
-            if existing is not None or record
-            else new_prose
-        )
+    new_body = _edited_body(raw_body, patch)
     cur_title = current.get("title") or ""
     lbls = list(patch.labels) if patch.labels is not None else None
     asgn = list(patch.assignees) if patch.assignees is not None else None
     candidates = (
         ("title", patch.title, cur_title),
-        ("body", new_body if new_body != raw_body else None, raw_body),
+        ("body", new_body, raw_body),
         ("type", patch.issue_type, _issue_type(current)),
         ("labels", lbls, _item_names(current.get("labels"), "name")),
         ("assignees", asgn, _item_names(current.get("assignees"), "login")),
     )
     payload: Json = {k: v for k, v, cur in candidates if v is not None and v != cur}
     return payload, patch.title if patch.title is not None else str(cur_title), new_body
+
+
+def _scan_edit(api: Client, repo: str, payload: Json) -> None:
+    texts = [
+        (cast("str", payload[key]), f"issue {key}")
+        for key in ("title", "body", "type")
+        if key in payload
+    ]
+    for key, label in (("labels", "issue label"), ("assignees", "issue assignee")):
+        texts.extend((text, label) for text in cast("list[str]", payload.get(key, ())))
+    if texts:
+        visibility = _visibility(api, repo)
+        for text, label in texts:
+            issues.check_text(api, text, label, visibility, repo=repo)
+
+
+def _revision(issue: Json) -> tuple[object, ...]:
+    keys = ("version", "updated_at", "title", "body", "type", "labels", "assignees")
+    return tuple(issue.get(key) for key in keys)
 
 
 def edit_issue(
@@ -144,10 +169,8 @@ def edit_issue(
     dry_run: bool = False,
 ) -> Json:
     """Patch selected fields and sections of a GitHub issue with revision checks."""
-    repo, api = (
-        f"{ref.owner}/{ref.repo}",
-        issues.resolve_client(client, f"{ref.owner}/{ref.repo}"),
-    )
+    repo = f"{ref.owner}/{ref.repo}"
+    api = issues.resolve_client(client, repo)
     current = api.rest("GET", ref.path)
     raw_ver = current.get("version")
     cur_ver = raw_ver if type(raw_ver) is int else 0
@@ -159,17 +182,7 @@ def edit_issue(
     def validate(_pending: Sequence[str]) -> None:
         if patch.issue_type is not None:
             _validate_type_change(api, current, patch.issue_type, eff_title, new_body)
-        texts = [
-            (cast("str", payload[k]), f"issue {k}")
-            for k in ("title", "body", "type")
-            if k in payload
-        ]
-        for k, lbl in (("labels", "issue label"), ("assignees", "issue assignee")):
-            texts.extend((x, lbl) for x in cast("list[str]", payload.get(k, ())))
-        if texts:
-            vis = _visibility(api, repo)
-            for text, lbl in texts:
-                issues.check_text(api, text, lbl, vis, repo=repo)
+        _scan_edit(api, repo, payload)
 
     out: Json = {
         "dry_run": dry_run,
@@ -192,8 +205,7 @@ def edit_issue(
         if receipt is not None and not receipt.pending_steps:
             return {**out, "version": cur_ver}
         latest = api.rest("GET", ref.path)
-        rev = ("version", "updated_at", "title", "body", "type", "labels", "assignees")
-        if any(latest.get(k) != current.get(k) for k in rev):
+        if _revision(latest) != _revision(current):
             msg = f"stale revision for {ref.issue_id}: issue changed before write"
             raise issue_journal.JournalConflict(msg)
         updated = api.rest("PATCH", ref.path, payload)

@@ -129,5 +129,6 @@ cli_py_library(
         ":issues",
         "//factory/cli/src/tbhbdev:content_model",
         "//factory/cli/src/tbhbdev:content_vet",
+        "@cli_pip//markdown_it_py",
     ],
 )
