@@ -5,9 +5,6 @@ import (
 	"strings"
 )
 
-// Mirrors the shared taxonomy's #Source. Identical definitions unify, so the shared copy can arrive later.
-#Source: "Import"
-
 // A discovery verb and preposition must start a sentence.
 #DiscoveryAttribution: #"(?:Found|Noted|Raised|Reported|Spotted|Flagged|Identified|Discovered|Surfaced|Seen|Uncovered)\s+(?:in|during|by|while|at)\b"#
 
