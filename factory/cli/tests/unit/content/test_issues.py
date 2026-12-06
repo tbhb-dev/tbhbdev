@@ -222,11 +222,11 @@ def test_close_refused(
     [
         ("public", "private", "Initiative", "Epic"),
         ("private", "private", "Epic", "Feature"),
+        ("private", "private", "Epic", "Research"),
         ("private", "public", "Feature", "Task"),
         ("private", "public", "Feature", "Defect"),
         ("private", "public", "Feature", "Chore"),
         ("private", "public", "Feature", "Spike"),
-        ("private", "public", "Feature", "Research"),
     ],
 )
 def test_link_sub_issue(
@@ -306,6 +306,13 @@ def test_link_sub_issue_reuses_same_repo_visibility(tmp_path: Path) -> None:
             {"type": {"id": 456}},
             {"type": {"name": ["Feature"]}},
         )
+    ]
+    + [
+        (
+            {"type": {"name": "Feature"}},
+            {"type": {"name": "Research"}},
+            "Research can only have an Epic parent",
+        ),
     ],
 )
 def test_link_sub_issue_refuses_visibility(
