@@ -8,11 +8,15 @@ from pathlib import Path
 from typing import cast
 
 from tbhbdev import cue_runtime
+from tbhbdev.content_model import Refused, normalize
 
 type Json = dict[str, object]
 
+SCHEMA_VERSION = 1
+SCHEMAS = Path(__file__).resolve().parents[2] / "schemas"
 _ISSUE_SCHEMAS = Path(__file__).parent / "pm" / "schemas"
-_WORK_VARIANTS = {
+_BODY = "{blocks: #Variant.blocks, metrics: #Variant.metrics, ...}"
+WORK_VARIANTS = {
     "chore",
     "defect",
     "epic",
@@ -180,7 +184,7 @@ def _unfit_variant(
         return Finding(
             "unverified-type", "metadata.status", "Only a Defect can be Unverified."
         )
-    if variant_schema is None and kind not in _WORK_VARIANTS:
+    if variant_schema is None and kind not in WORK_VARIANTS:
         return Finding(
             "issue-schema", "variant", f"No issue schema supplied for {variant}."
         )
@@ -245,3 +249,39 @@ def check(
     if vet.returncode:
         return CheckResult(_cue_refusals(vet.stderr, rules["ci"]))
     return _check_issue(draft, parent_type, rules)
+
+
+def section(finding: Finding) -> str:
+    """Name the draft section a finding points at."""
+    top, _, rest = finding.path.partition(".")
+    return rest.partition(".")[0] if top == "blocks" else top or "draft"
+
+
+def lint(
+    body: str,
+    kind: str,
+    schemas: Path = SCHEMAS,
+    *,
+    metadata: Json | None = None,
+) -> CheckResult:
+    """Check a rendered issue body and optional metadata against its type's schema.
+
+    Metadata gets the full type check. Without it only the title, sections
+    and size limits are checked. The parent's type is not known here, so that
+    rule is left to the writer. Nothing outside the inputs and the schema
+    files is read.
+    """
+    try:
+        draft = normalize(
+            body.lstrip("\n"), object="issue", variant=kind, metadata=metadata or {}
+        )
+    except (Refused, ValueError) as exc:
+        return CheckResult((Finding("draft", "", str(exc)),))
+    if metadata:
+        result = check(draft, schemas)
+    else:
+        variant = _ISSUE_SCHEMAS / f"issue.{kind}.cue"
+        result = check(draft, schemas, variant_schema=variant, definition=_BODY)
+    return CheckResult(
+        tuple(f for f in result.refusals if f.code != "parent-type"), result.warnings
+    )

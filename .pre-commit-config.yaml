@@ -148,3 +148,15 @@ repos:
         types: [markdown]
         stages: [pre-push]
         require_serial: true
+
+      - id: pyrefly
+        name: pyrefly
+        language: system
+        entry: >-
+          mise exec -- bazelisk test
+          //factory/cli:pyrefly_test
+          //lib/ansible:pyrefly_test
+          //lib/telemetry:pyrefly_test
+        types: [python]
+        stages: [pre-push]
+        pass_filenames: false
