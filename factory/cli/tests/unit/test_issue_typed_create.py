@@ -90,7 +90,10 @@ def test_typed_create_parity_dry_run_and_refusals(
     assert cli.main(["issue", *base, "--request-id", "r1"]) == 0
     s_out = capsys.readouterr().out
     monkeypatch.setattr("tbhbdev.content.issues.GhClient", lambda: lc)
-    assert close_mod.main([*base, "--request-id", "r2"], prog="tbhbdev issue") == 0
+    assert (
+        close_mod.main(["issue", *base, "--request-id", "r2"], prog="tbhbdev issue")
+        == 0
+    )
     sd, ld = json.loads(s_out), json.loads(capsys.readouterr().out)
     assert (sd["title"], sd["labels"]) == (ld["title"], ["area:reports"])
     assert sd["assignees"] == ["octocat"]
