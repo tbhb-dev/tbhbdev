@@ -1,2 +1,3 @@
 ---
 host_sync_user: agent
+host_sync_sync_user: root
