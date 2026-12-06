@@ -1,9 +1,57 @@
 """Validate Markdown decision records."""
 
+import json
 import re
-from typing import cast
+from collections.abc import Mapping
+from dataclasses import dataclass, replace
+from datetime import datetime
+from typing import Self, cast
 
-from tbhbdev.content_model import Json, normalize
+from tbhbdev.content_model import Json, Refused, normalize
+
+__all__ = [
+    "DECISION_STATUSES",
+    "DECISION_TYPE",
+    "EVIDENCE_PREFIXES",
+    "LINK_INVERSES",
+    "REVERSIBILITY_FIELD",
+    "DecisionDates",
+    "DecisionLinks",
+    "DecisionRecord",
+    "LinkEntry",
+    "Refused",
+    "StoredRecord",
+    "check_decision_record",
+    "deserialize_records",
+    "serialize_records",
+    "write_decision_record",
+]
+
+DECISION_TYPE = "Decision"
+REVERSIBILITY_FIELD = "Reversibility"
+DECISION_STATUSES = frozenset(
+    {
+        "proposed",
+        "decided",
+        "active",
+        "superseded",
+        "amended",
+        "resolved",
+        "deprecated",
+        "revoked",
+        "rejected",
+    }
+)
+EVIDENCE_PREFIXES = frozenset({"pr", "commit", "run", "issue", "decision", "report"})
+LINK_INVERSES = {
+    "supersedes": "superseded_by",
+    "amends": "amended_by",
+    "resolves": "resolved_by",
+}
+_TYPED_ID = re.compile(r"^([a-z][a-z0-9_-]*):([^\s]+)$")
+_COMMIT_SHA = re.compile(r"^[0-9a-f]{7,64}$")
+_FLOATING_REVS = frozenset({"HEAD", "latest", "main"})
+_LINKS_ENTRY = "links"
 
 _RECORD_SECTIONS = ("Context", "Decision", "Consequences")
 _RECORD_OPTIONS = "Options considered"
@@ -130,3 +178,282 @@ def check_decision_record(markdown: str) -> list[str]:
             _record_options(block, content, refusals)
         _record_paragraphs(content, refusals)
     return refusals
+
+
+def _parse_typed_id(value: str) -> tuple[str, str]:
+    match = _TYPED_ID.fullmatch(value)
+    if match is None:
+        message = f"Expected typed ID '<prefix>:<id>', got {value!r}"
+        raise Refused(message)
+    return match.group(1), match.group(2)
+
+
+def _validate_evidence(entry: str) -> str:
+    prefix, revision = _parse_typed_id(entry)
+    if prefix not in EVIDENCE_PREFIXES:
+        message = f"Unsupported evidence prefix {prefix!r}"
+        raise Refused(message)
+    if revision in _FLOATING_REVS:
+        message = f"Evidence entry {entry!r} must use an exact revision"
+        raise Refused(message)
+    if prefix == "commit" and _COMMIT_SHA.fullmatch(revision) is None:
+        message = f"Commit evidence {entry!r} must use a lowercase hex revision"
+        raise Refused(message)
+    return entry
+
+
+def _validate_iso_date(value: str | None, field: str) -> None:
+    if value is None:
+        return
+    try:
+        datetime.fromisoformat(value)
+    except ValueError as exc:
+        message = f"Invalid ISO date for {field}: {value!r}"
+        raise Refused(message) from exc
+
+
+def _require_text(value: str, field: str) -> None:
+    if not value.strip():
+        message = f"Decision record requires non-empty {field}"
+        raise Refused(message)
+
+
+@dataclass(frozen=True)
+class DecisionDates:
+    """Dates stored on a Decision issue record."""
+
+    decided: str
+    created: str | None = None
+    closed: str | None = None
+    review_by: str | None = None
+
+    def __post_init__(self) -> None:
+        _validate_iso_date(self.decided, "decided")
+        _validate_iso_date(self.created, "created")
+        _validate_iso_date(self.closed, "closed")
+        _validate_iso_date(self.review_by, "review_by")
+
+    def to_dict(self) -> dict[str, str]:
+        """Serialize non-empty dates to a mapping."""
+        return {
+            key: value
+            for key in ("decided", "created", "closed", "review_by")
+            if isinstance(value := getattr(self, key), str)
+        }
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, object]) -> Self:
+        """Build DecisionDates from a serialized mapping."""
+        dates = {
+            key: data.get(key) for key in ("decided", "created", "closed", "review_by")
+        }
+        if not isinstance(dates["decided"], str) or any(
+            value is not None and not isinstance(value, str) for value in dates.values()
+        ):
+            message = "Decision dates require string values"
+            raise Refused(message)
+        return cls(**cast("dict[str, str]", dates))
+
+
+@dataclass(frozen=True)
+class DecisionLinks:
+    """Typed forward and inverse links between decisions and issues."""
+
+    supersedes: tuple[str, ...] = ()
+    superseded_by: tuple[str, ...] = ()
+    amends: tuple[str, ...] = ()
+    amended_by: tuple[str, ...] = ()
+    resolves: tuple[str, ...] = ()
+    resolved_by: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        for forward, inverse in LINK_INVERSES.items():
+            for key in (forward, inverse):
+                for item in cast("tuple[str, ...]", getattr(self, key)):
+                    _parse_typed_id(item)
+
+    def to_dict(self) -> dict[str, list[str]]:
+        """Serialize all link arrays as lists of typed IDs."""
+        return {
+            key: list(cast("tuple[str, ...]", getattr(self, key)))
+            for pair in LINK_INVERSES.items()
+            for key in pair
+        }
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, object]) -> Self:
+        """Build DecisionLinks from a serialized mapping."""
+        parsed: dict[str, tuple[str, ...]] = {}
+        for pair in LINK_INVERSES.items():
+            for key in pair:
+                raw = data.get(key, [])
+                if not isinstance(raw, list) or not all(
+                    isinstance(item, str) for item in cast("list[object]", raw)
+                ):
+                    message = f"Link field {key!r} must be a list of typed IDs"
+                    raise Refused(message)
+                parsed[key] = tuple(cast("list[str]", raw))
+        return cls(**parsed)
+
+
+@dataclass(frozen=True)
+class DecisionRecord:
+    """Structured validity, authority, basis, undo, and links for a Decision."""
+
+    id: str
+    status: str
+    reversible: bool
+    decider: str
+    decided_by: str
+    dates: DecisionDates
+    basis: tuple[str, ...]
+    undo: str
+    links: DecisionLinks = DecisionLinks()
+    type: str = DECISION_TYPE
+
+    def __post_init__(self) -> None:
+        _parse_typed_id(self.id)
+        if self.type != DECISION_TYPE:
+            message = f"Decision record type must be {DECISION_TYPE!r}"
+            raise Refused(message)
+        if self.status not in DECISION_STATUSES:
+            message = f"Invalid lowercase decision status {self.status!r}"
+            raise Refused(message)
+        _require_text(self.decider, "decider")
+        _require_text(self.decided_by, "decided_by")
+        _require_text(self.undo, "undo")
+        for entry in self.basis:
+            _validate_evidence(entry)
+
+    def project_fields(self) -> dict[str, str]:
+        """Map decision attributes to GitHub project fields."""
+        return {
+            REVERSIBILITY_FIELD: "reversible" if self.reversible else "irreversible"
+        }
+
+    def private_receipt(self) -> dict[str, object]:
+        """Return the private receipt keeping decider and decided_by raw."""
+        return {
+            "id": self.id,
+            "type": self.type,
+            "status": self.status,
+            "reversible": self.reversible,
+            "decider": self.decider,
+            "decided_by": self.decided_by,
+            "dates": self.dates.to_dict(),
+            "basis": list(self.basis),
+            "undo": self.undo,
+            "links": self.links.to_dict(),
+        }
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, object]) -> Self:
+        """Build a DecisionRecord from a serialized mapping."""
+        texts = {
+            key: data.get(key, DECISION_TYPE if key == "type" else None)
+            for key in ("id", "status", "decider", "decided_by", "undo", "type")
+        }
+        reversible = data.get("reversible")
+        dates_raw = data.get("dates")
+        basis_raw = data.get("basis")
+        links_raw = data.get("links", {})
+        if not (
+            all(isinstance(value, str) for value in texts.values())
+            and isinstance(reversible, bool)
+            and isinstance(dates_raw, Mapping)
+            and isinstance(basis_raw, list)
+            and all(isinstance(item, str) for item in cast("list[object]", basis_raw))
+            and isinstance(links_raw, Mapping)
+        ):
+            message = "Invalid DecisionRecord payload"
+            raise Refused(message)
+        return cls(
+            id=cast("str", texts["id"]),
+            status=cast("str", texts["status"]),
+            reversible=reversible,
+            decider=cast("str", texts["decider"]),
+            decided_by=cast("str", texts["decided_by"]),
+            dates=DecisionDates.from_dict(cast("Mapping[str, object]", dates_raw)),
+            basis=tuple(cast("list[str]", basis_raw)),
+            undo=cast("str", texts["undo"]),
+            links=DecisionLinks.from_dict(cast("Mapping[str, object]", links_raw)),
+            type=cast("str", texts["type"]),
+        )
+
+
+@dataclass(frozen=True)
+class LinkEntry:
+    """Links-only entry for a target, such as an issue, that has no record."""
+
+    id: str
+    links: DecisionLinks = DecisionLinks()
+
+    def private_receipt(self) -> dict[str, object]:
+        """Return the serialized links-only entry."""
+        return {"entry": _LINKS_ENTRY, "id": self.id, "links": self.links.to_dict()}
+
+
+StoredRecord = DecisionRecord | LinkEntry
+
+
+def _with_link(record: StoredRecord, field: str, target_id: str) -> StoredRecord:
+    existing = cast("tuple[str, ...]", getattr(record.links, field))
+    if target_id in existing:
+        return record
+    updated_links = replace(record.links, **{field: (*existing, target_id)})
+    return replace(record, links=updated_links)
+
+
+def write_decision_record(
+    records: Mapping[str, StoredRecord], record: DecisionRecord
+) -> dict[str, StoredRecord]:
+    """Store a DecisionRecord and mirror all typed links both ways.
+
+    A missing `resolves` target gets a links-only entry so its `resolved_by`
+    backlink is kept.
+    """
+    updated = dict(records)
+    updated[record.id] = record
+    for forward, inverse in LINK_INVERSES.items():
+        for src_field, dst_field in ((forward, inverse), (inverse, forward)):
+            for target_id in cast("tuple[str, ...]", getattr(record.links, src_field)):
+                if target_id not in updated and src_field == "resolves":
+                    updated[target_id] = LinkEntry(id=target_id)
+                if target_id in updated:
+                    updated[target_id] = _with_link(
+                        updated[target_id], dst_field, record.id
+                    )
+    return updated
+
+
+def serialize_records(records: Mapping[str, StoredRecord]) -> str:
+    """Serialize a mapping of stored records to JSON."""
+    payload = {key: record.private_receipt() for key, record in records.items()}
+    return json.dumps(payload, indent=2)
+
+
+def deserialize_records(payload: str) -> dict[str, StoredRecord]:
+    """Deserialize a JSON mapping of stored records.
+
+    Payloads holding only Decision records still load unchanged.
+    """
+    raw = json.loads(payload)
+    if not isinstance(raw, dict):
+        message = "Expected JSON object of decision records"
+        raise Refused(message)
+    return {
+        key: _stored_from_dict(cast("Mapping[str, object]", value))
+        for key, value in cast("dict[object, object]", raw).items()
+        if isinstance(key, str) and isinstance(value, Mapping)
+    }
+
+
+def _stored_from_dict(value: Mapping[str, object]) -> StoredRecord:
+    if value.get("entry") != _LINKS_ENTRY:
+        return DecisionRecord.from_dict(value)
+    entry_id, links = value.get("id"), value.get("links", {})
+    if not (isinstance(entry_id, str) and isinstance(links, Mapping)):
+        message = "Invalid LinkEntry payload"
+        raise Refused(message)
+    links_map = cast("Mapping[str, object]", links)
+    return LinkEntry(entry_id, DecisionLinks.from_dict(links_map))

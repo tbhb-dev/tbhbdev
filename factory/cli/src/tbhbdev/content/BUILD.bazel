@@ -120,6 +120,21 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "issue_edit",
+    srcs = ["issue_edit.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":issue_client",
+        ":issue_journal",
+        ":issues",
+        "//factory/cli/src/tbhbdev:content_model",
+        "//factory/cli/src/tbhbdev:content_vet",
+        "@cli_pip//markdown_it_py",
+    ],
+)
+
+cli_py_library(
     name = "issue_projects",
     srcs = ["issue_projects.py"],
     imports = ["../.."],

@@ -28,6 +28,7 @@ scenario:
     - destroy
     - syntax
     - prepare
+    - check
     - converge
     - idempotence
     - verify

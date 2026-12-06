@@ -462,3 +462,7 @@ def add_to_project(  # noqa: PLR0913 -- Public plugin interface.
     return issue_projects.add_to_project(
         ref, project, fields, (api, caller, _check_text), dry_run=dry_run
     )
+
+
+check_text = _check_text
+resolve_client = _client
