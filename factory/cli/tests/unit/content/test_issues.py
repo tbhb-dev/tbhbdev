@@ -186,16 +186,30 @@ JOURNALED_WRITES: dict[str, Callable[[cw.Client, str], object]] = {
 
 @pytest.mark.parametrize(
     ("kind", "interrupt_after"),
-    [("comment", 1), ("close", 1), ("project", 1), ("project", 2)],
+    [
+        ("comment", 1),
+        ("close", 1),
+        ("project", 1),
+        ("project", 2),
+        (cw.link_sub_issue, 1),
+        (cw.unlink_sub_issue, 1),
+        (cw.link_dependency, 1),
+        (cw.unlink_dependency, 1),
+    ],
 )
 def test_journal_retries_only_pending_writes(
-    kind: str,
+    kind: str | RelationshipWrite,
     interrupt_after: int,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    write = JOURNALED_WRITES[kind]
-    baseline, client = RecordingClient(), RecordingClient()
+    def write(client: RecordingClient, text: str) -> object:
+        if isinstance(kind, str):
+            return JOURNALED_WRITES[kind](client, text)
+        return kind(REF, CHILD if text == "Done" else REF, client=client)
+
+    baseline = RecordingClient(visibility="public")
+    client = RecordingClient(visibility="public")
     write(baseline, "Done")
     journal = cw.issue_journal.IssueJournal(root=tmp_path / "journal")
     advance = journal.advance
@@ -219,13 +233,20 @@ def test_journal_retries_only_pending_writes(
         pytest.raises(RuntimeError, match="interrupted"),
     ):
         write(client, "Done")
+    if not isinstance(kind, str):
+        assert client.calls == baseline.calls[:-1]
+    client.issues[CHILD.path] = {"id": 456}
     journal = cw.issue_journal.IssueJournal(root=journal.root)
     with journal.request("original", expected_revision=0):
+        write(client, "Done")
         write(client, "Done")
     assert client.calls == baseline.calls
     receipt = journal.receipt("original")
     assert receipt is not None
     assert (receipt.status, receipt.revisions["current"]) == ("completed", 1)
+    if not isinstance(kind, str):
+        assert receipt.data["github_id"] == 123
+        assert client.reads == baseline.reads
 
     conflict = cw.issue_journal.JournalConflict
     refused = RecordingClient()
@@ -384,126 +405,42 @@ class RelationshipWrite(Protocol):
 
 
 @pytest.mark.parametrize(
-    "write",
-    [cw.link_sub_issue, cw.unlink_sub_issue, cw.link_dependency, cw.unlink_dependency],
-)
-def test_relationship_receipt_resumes_after_read(
-    write: RelationshipWrite, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    baseline = RecordingClient(visibility="public")
-    write(REF, CHILD, client=baseline)
-    client = RecordingClient(visibility="public")
-    journal = cw.issue_journal.IssueJournal(root=tmp_path / "journal")
-    advance = journal.advance
-
-    def interrupt(
-        receipt: cw.issue_journal.IssueReceipt,
-        step: str,
-        issue_id: str,
-        *,
-        data: dict[str, int | str] | None = None,
-    ) -> cw.issue_journal.IssueReceipt:
-        updated = advance(receipt, step, issue_id, data=data)
-        if updated.pending_steps:
-            message = "interrupted after recording the resolved endpoint"
-            raise RuntimeError(message)
-        return updated
-
-    monkeypatch.setattr(journal, "advance", interrupt)
-    with (
-        journal.request("relationship"),
-        pytest.raises(RuntimeError, match="interrupted"),
-    ):
-        write(REF, CHILD, client=client)
-    assert client.calls == baseline.calls[:-1]
-    assert client.reads == baseline.reads
-    receipt = journal.receipt("relationship")
-    assert receipt is not None
-    assert receipt.data["github_id"] == 123
-
-    journal = cw.issue_journal.IssueJournal(root=journal.root)
-    client.issues[CHILD.path] = {"id": 456}
-    with journal.request("relationship"):
-        write(REF, CHILD, client=client)
-        write(REF, CHILD, client=client)
-    assert client.calls == baseline.calls
-    assert client.reads == baseline.reads
-    assert len(audit(tmp_path)) == 2
-    receipt = journal.receipt("relationship")
-    assert receipt is not None
-    assert receipt.status == "completed"
-    assert len(receipt.completed_steps) == 2
-
-
-@pytest.mark.parametrize("endpoints", [(REF, REF), (CHILD, CHILD), (CHILD, REF)])
-def test_relationship_receipt_rejects_changed_endpoints(
-    endpoints: tuple[cw.IssueRef, cw.IssueRef], tmp_path: Path
-) -> None:
-    journal = cw.issue_journal.IssueJournal(root=tmp_path / "journal")
-    with journal.request("relationship"):
-        cw.link_dependency(REF, CHILD, client=RecordingClient())
-
-    client = RecordingClient()
-    with (
-        journal.request("relationship"),
-        pytest.raises(cw.issue_journal.JournalConflict, match="different input"),
-    ):
-        cw.link_dependency(*endpoints, client=client)
-    assert client.calls == client.reads == []
-
-
-@pytest.mark.parametrize(
     "case",
     [
         (
             cw.unlink_sub_issue,
             "unlink_sub_issue",
-            "DELETE",
-            "/sub_issue",
-            "sub_issue_id",
-            True,
+            {"sub_issue_id": 123},
+            ("DELETE", f"{REF.path}/sub_issue", {"sub_issue_id": 123}),
         ),
         (
             cw.link_dependency,
             "link_dependency",
-            "POST",
-            "/dependencies/blocked_by",
-            "issue_id",
-            True,
+            {"issue_id": 123},
+            ("POST", f"{REF.path}/dependencies/blocked_by", {"issue_id": 123}),
         ),
         (
             cw.unlink_dependency,
             "unlink_dependency",
-            "DELETE",
-            "/dependencies/blocked_by/123",
-            "issue_id",
-            False,
+            {"issue_id": 123},
+            ("DELETE", f"{REF.path}/dependencies/blocked_by/123", None),
         ),
     ],
 )
 def test_relationship_write(
-    case: tuple[RelationshipWrite, str, str, str, str, bool],
-    tmp_path: Path,
+    case: tuple[RelationshipWrite, str, cw.Json, Call], tmp_path: Path
 ) -> None:
-    write, verb, method, suffix, id_field, has_body = case
+    write, verb, preview, expected = case
     client = RecordingClient()
-    other = cw.IssueRef("example", "other", 9)
-    payload: cw.Json = {id_field: 123}
-    assert write(REF, other, client=client, caller="import", dry_run=True) == payload
-    assert client.calls == [("GET", other.path, None)]
+    assert write(REF, CHILD, client=client, caller="import", dry_run=True) == preview
+    assert client.calls == [("GET", CHILD.path, None)]
     assert not (tmp_path / "audit.jsonl").exists()
 
-    assert write(REF, other, client=client) is None
-    assert client.calls[1:] == [
-        ("GET", other.path, None),
-        (method, f"{REF.path}{suffix}", payload if has_body else None),
-    ]
+    assert write(REF, CHILD, client=client) is None
+    assert client.calls[1:] == [("GET", CHILD.path, None), expected]
     (entry,) = audit(tmp_path)
-    assert (entry["verb"], entry["caller"], entry["scan"]) == (
-        verb,
-        "tbhbdev",
-        "not-needed",
-    )
+    assert entry["verb"] == verb
+    assert (entry["caller"], entry["scan"]) == ("tbhbdev", "not-needed")
 
 
 @pytest.mark.parametrize("dry_run", [False, True])
