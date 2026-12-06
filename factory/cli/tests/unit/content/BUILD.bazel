@@ -65,10 +65,10 @@ cli_py_test(
     name = "test_issue_snapshot",
     srcs = ["test_issue_snapshot.py"],
     imports = ["../.."],
+    pyi_deps = ["@cli_pip//pytest"],
     deps = [
         "//factory/cli/src/tbhbdev:cli",
         "//factory/cli/src/tbhbdev/content:issue_snapshot",
         "//factory/cli/tests:conftest",
-        "@cli_pip//pytest",
     ],
 )
