@@ -15,10 +15,23 @@ from typing import TYPE_CHECKING, cast
 from tbhbdev.content_model import Refused
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Generator, Mapping, Sequence
+    from collections.abc import Callable, Generator, Iterator, Mapping, Sequence
 
     from tbhbdev.content.issues import Client, IssueRef
     from tbhbdev.content_model import Json
+
+
+ADD_ITEM = """mutation($project: ID!, $content: ID!) {
+  addProjectV2ItemById(input: {projectId: $project, contentId: $content}) {
+    item { id }
+  }
+}"""
+SET_FIELD = """mutation($project: ID!, $item: ID!, $field: ID!,
+                       $value: ProjectV2FieldValue!) {
+  updateProjectV2ItemFieldValue(input: {
+    projectId: $project, itemId: $item, fieldId: $field, value: $value
+  }) { projectV2Item { id } }
+}"""
 
 
 class JournalConflict(Refused):
@@ -146,6 +159,14 @@ class IssueJournal:
         self, digest: str, steps: Sequence[str], issue_id: str | None = None
     ) -> IssueReceipt:
         """Reserve a request before sending it, or return a matching receipt."""
+        with self.reservation(digest, steps, issue_id) as receipt:
+            return receipt
+
+    @contextmanager
+    def reservation(
+        self, digest: str, steps: Sequence[str], issue_id: str | None
+    ) -> Generator[IssueReceipt]:
+        """Check conflicts before validation and persist after it succeeds."""
         spec = current_request.get()
         if spec is None:
             message = "no active journal request"
@@ -155,7 +176,12 @@ class IssueJournal:
             if existing.request_digest != digest:
                 message = f"request_id {spec.request_id!r} reused with different input"
                 raise JournalConflict(message)
-            return existing
+            if issue_id is not None:
+                _check_revision(
+                    issue_id, spec.expected_revision, existing.revisions["base"]
+                )
+            yield existing
+            return
         key = self._key("issue", issue_id) if issue_id is not None else None
         state = (self._load(key) if key is not None else None) or {}
         current = cast("int", state.get("revision", 0))
@@ -165,11 +191,8 @@ class IssueJournal:
             message = f"issue {issue_id} has pending steps from {active_id}: {pending}"
             raise JournalConflict(message)
         expected = spec.expected_revision
-        if expected not in (None, current) and issue_id is not None:
-            message = (
-                f"revision conflict for {issue_id}: expected {expected}, got {current}"
-            )
-            raise JournalConflict(message)
+        if issue_id is not None:
+            _check_revision(issue_id, expected, current)
         revisions = {"base": current, "current": current}
         if expected is not None:
             revisions["expected"] = expected
@@ -182,11 +205,11 @@ class IssueJournal:
             revisions,
             pending_steps=tuple(steps),
         )
+        yield rec
         self._save_receipt(rec)
         if key is not None:
             state.update(active_request_id=spec.request_id, pending_steps=list(steps))
             self._save(key, state)
-        return rec
 
     def advance(
         self,
@@ -226,6 +249,76 @@ class IssueJournal:
         return upd
 
 
+def _check_revision(issue_id: str, expected: int | None, current: int) -> None:
+    if expected not in (None, current):
+        message = (
+            f"revision conflict for {issue_id}: expected {expected}, got {current}"
+        )
+        raise JournalConflict(message)
+
+
+def _digest(operation: str, inputs: Json) -> str:
+    raw = json.dumps({"op": operation, "payload": inputs}, sort_keys=True)
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+@contextmanager
+def write_request(
+    ref: IssueRef,
+    operation: str,
+    inputs: Mapping[str, object],
+    steps: Sequence[str],
+    validate: Callable[[Sequence[str]], None],
+) -> Generator[tuple[IssueJournal, IssueReceipt] | None]:
+    """Lock the request and issue through validation and all pending writes."""
+    active = current_request.get()
+    if active is None:
+        validate(steps)
+        yield None
+        return
+    digest = _digest(
+        operation,
+        {"issue": ref.issue_id, "input": dict(inputs), "origin": active.origin},
+    )
+    journal = active.journal
+    with journal.lock_ids([f"request:{active.request_id}", ref.issue_id]):
+        with journal.reservation(digest, steps, ref.issue_id) as receipt:
+            if receipt.pending_steps:
+                validate(receipt.pending_steps)
+        yield journal, receipt
+
+
+def project_steps(fields: Mapping[str, Json] | None) -> list[str]:
+    return [
+        "add_to_project",
+        *(f"set_project_field:{field}" for field in (fields or {})),
+    ]
+
+
+def _field_variables(
+    project: str, item: object, fields: Mapping[str, Json] | None
+) -> Iterator[Json]:
+    for field_id, value in (fields or {}).items():
+        yield {"project": project, "item": item, "field": field_id, "value": value}
+
+
+def project_preview(
+    project: str, node: object, fields: Mapping[str, Json] | None
+) -> Json:
+    return {
+        "add_item": {
+            "query": ADD_ITEM,
+            "variables": {"project": project, "content": node},
+        },
+        "set_fields": [
+            {"query": SET_FIELD, "variables": variables}
+            for variables in _field_variables(
+                project, "<created-project-item-id>", fields
+            )
+        ],
+    }
+
+
 def _parse_issue_id(ref_cls: type[IssueRef], issue_id: str) -> IssueRef:
     repo_part, number_part = issue_id.rsplit("#", 1)
     owner, repo = repo_part.split("/", 1)
@@ -236,17 +329,17 @@ def write_project(
     ref: IssueRef,
     project: str,
     fields: Mapping[str, Json] | None,
-    ops: tuple[Client, str, Callable[..., None], str, str],
+    ops: tuple[Client, str, Callable[..., None]],
     state: tuple[IssueJournal, IssueReceipt] | None = None,
 ) -> None:
     """Add an issue to a project and set fields, skipping completed steps."""
-    api, caller, audit, add_item_q, set_field_q = ops
+    api, caller, audit = ops
     journal, receipt = state or (None, None)
     if receipt is not None and "add_to_project" in receipt.completed_steps:
         item_id = receipt.data["project_item_id"]
     else:
         content = api.rest("GET", ref.path)["node_id"]
-        response = api.graphql(add_item_q, {"project": project, "content": content})
+        response = api.graphql(ADD_ITEM, {"project": project, "content": content})
         audit(ref, "add_to_project", caller=caller)
         data = cast("Json", response["data"])
         added = cast("Json", data["addProjectV2ItemById"])
@@ -256,17 +349,11 @@ def write_project(
             receipt = journal.advance(
                 receipt, "add_to_project", ref.issue_id, data=data
             )
-    for field_id, value in (fields or {}).items():
-        step = f"set_project_field:{field_id}"
+    for variables in _field_variables(project, item_id, fields):
+        step = f"set_project_field:{variables['field']}"
         if receipt is not None and step in receipt.completed_steps:
             continue
-        req: Json = {
-            "project": project,
-            "item": item_id,
-            "field": field_id,
-            "value": value,
-        }
-        api.graphql(set_field_q, req)
+        api.graphql(SET_FIELD, variables)
         audit(ref, "set_project_field", caller=caller)
         if journal is not None and receipt is not None:
             receipt = journal.advance(receipt, step, ref.issue_id)
@@ -275,13 +362,13 @@ def write_project(
 def create_issue(
     req: tuple[Client, str, Json, str],
     proj: tuple[str | None, Mapping[str, Json] | None],
-    ops: tuple[type[IssueRef], Callable[..., None], str, str],
+    ops: tuple[type[IssueRef], Callable[..., None]],
 ) -> IssueRef:
     """Execute or resume a journaled or unjournaled issue creation."""
     api, repo, payload, caller = req
     project, fields = proj
-    ref_cls, audit, add_item_q, set_field_q = ops
-    write_ops = (api, caller, audit, add_item_q, set_field_q)
+    ref_cls, audit = ops
+    write_ops = (api, caller, audit)
 
     def _post() -> IssueRef:
         owner, name = repo.split("/")
@@ -296,8 +383,7 @@ def create_issue(
         if project is not None:
             write_project(ref, project, fields, write_ops)
         return ref
-    p_steps = ["add_to_project", *(f"set_project_field:{f}" for f in (fields or {}))]
-    steps = ["create_issue", *(p_steps if project is not None else [])]
+    steps = ["create_issue", *(project_steps(fields) if project is not None else [])]
     inputs: Json = {
         "repo": repo,
         "payload": payload,
@@ -305,8 +391,7 @@ def create_issue(
         "fields": dict(fields or {}),
         "origin": active.origin,
     }
-    raw = json.dumps({"op": "create_issue", "payload": inputs}, sort_keys=True)
-    digest = hashlib.sha256(raw.encode("utf-8")).hexdigest()
+    digest = _digest("create_issue", inputs)
     journal = active.journal
     with journal.lock_ids([f"request:{active.request_id}"]):
         receipt = journal.reserve(digest, steps)
