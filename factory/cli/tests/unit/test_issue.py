@@ -1,12 +1,15 @@
 import io
 import json
+import subprocess
 import uuid
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
+from unittest.mock import Mock
 
 import pytest
 
-from tbhbdev import cli, issue_import
+from tbhbdev import cli, content_vet, issue_import
+from tbhbdev.agent import credentials as agent_credentials
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -850,3 +853,268 @@ def test_local_comment_rejects_work_note_flags(
         cli.main(["issue", "comment", "7", "--body", "Note", "--kind", "update"]) == 64
     )
     assert "work notes require a live issue reference" in capsys.readouterr().err
+
+
+def _valid_task_payload() -> dict[str, object]:
+    return {
+        "node_id": "issue-node-1",
+        "title": "Add issue check workflow",
+        "body": "## Outcome\n\nWorkflow runs.\n\n## Verification\n\n- Check passes.\n",
+        "state": "open",
+        "type": {"name": "Task"},
+        "labels": [{"name": "area:factory"}],
+    }
+
+
+def _invalid_task_payload() -> dict[str, object]:
+    return {
+        "node_id": "issue-node-1",
+        "title": "Add issue check workflow",
+        "body": "## Outcome\n\nWorkflow runs.\n",
+        "state": "open",
+        "type": {"name": "Task"},
+        "labels": [],
+    }
+
+
+def _mock_gh_subprocess(
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    issue_payload: dict[str, object],
+    readiness_value: str | None = None,
+    comments: list[dict[str, object]] | None = None,
+    fail_on_get: bool = False,
+) -> list[tuple[list[str], dict[str, str] | None]]:
+    calls: list[tuple[list[str], dict[str, str] | None]] = []
+    comment_list = list(comments or [])
+
+    def fake_run(
+        argv: list[str],
+        *,
+        env: dict[str, str] | None = None,
+        **kwargs: object,
+    ) -> subprocess.CompletedProcess[str]:
+        calls.append((argv, env))
+        method = argv[argv.index("--method") + 1]
+        path = argv[argv.index("--method") + 2]
+        if fail_on_get and method == "GET":
+            raise subprocess.CalledProcessError(1, argv, stderr="forced API error")
+        response: object = {}
+        if method == "GET" and path == "/repos/o/r/issues/1":
+            response = issue_payload
+        elif method == "GET" and path == "/repos/o/r/issues/1/comments":
+            response = comment_list
+        elif method == "GET" and path == "/repos/o/r":
+            response = {"full_name": "o/r", "visibility": "public"}
+        elif method == "POST" and path == "/repos/o/r/issues/1/comments":
+            response = {"id": 99}
+        elif path == "graphql":
+            raw_input = kwargs.get("input")
+            body = json.loads(raw_input if isinstance(raw_input, str) else "{}")
+            query = str(body.get("query", ""))
+            if not query.lstrip().startswith("query"):
+                response = {
+                    "data": {"setIssueFieldValue": {"issue": {"id": "issue-node-1"}}}
+                }
+            elif "organization(" in query:
+                response = {
+                    "data": {
+                        "organization": {
+                            "issueFields": {
+                                "nodes": [
+                                    {
+                                        "id": "field-readiness",
+                                        "name": "Readiness",
+                                        "dataType": "SINGLE_SELECT",
+                                        "visibility": "PUBLIC",
+                                        "options": [
+                                            {"id": "opt-ready", "name": "Ready"},
+                                            {"id": "opt-draft", "name": "Draft"},
+                                        ],
+                                    }
+                                ]
+                            }
+                        }
+                    }
+                }
+            else:
+                nodes = (
+                    [
+                        {
+                            "selected": readiness_value,
+                            "field": {"name": "Readiness"},
+                        }
+                    ]
+                    if readiness_value is not None
+                    else []
+                )
+                response = {
+                    "data": {
+                        "repository": {
+                            "issue": {
+                                "id": "issue-node-1",
+                                "issueFieldValues": {"nodes": nodes},
+                            }
+                        }
+                    }
+                }
+        return subprocess.CompletedProcess(argv, 0, json.dumps(response), "")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    return calls
+
+
+def test_issue_check_prefers_gh_token_over_vault(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("GH_TOKEN", "env-app-token")
+    vault = Mock(side_effect=AssertionError("vault should not be read"))
+    monkeypatch.setattr(agent_credentials, "issues_write_token", vault)
+    monkeypatch.setattr("tbhbdev.content.issues._scan", Mock())
+    monkeypatch.setattr("tbhbdev.content.issue_client.audit", Mock())
+    monkeypatch.setattr(
+        "tbhbdev.issue_check.content_vet.lint",
+        Mock(return_value=content_vet.CheckResult()),
+    )
+    calls = _mock_gh_subprocess(
+        monkeypatch,
+        issue_payload=_valid_task_payload(),
+        readiness_value="Draft",
+    )
+
+    code = cli.main(["issue", "check", "o/r#1", "--set-readiness", "--comment"])
+
+    assert code == 0
+    vault.assert_not_called()
+    write_envs = [env for _, env in calls if env is not None]
+    assert write_envs
+    assert all(env.get("GH_TOKEN") == "env-app-token" for env in write_envs)
+
+
+@pytest.mark.parametrize(
+    "issue_type",
+    ["Incident", "Problem", "Request", "Decision", "Research", "Spike", None],
+)
+def test_issue_check_skips_other_issue_types(
+    issue_type: str | None,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    payload = _valid_task_payload()
+    payload["type"] = {"name": issue_type} if issue_type is not None else None
+    calls = _mock_gh_subprocess(monkeypatch, issue_payload=payload)
+
+    code = cli.main(
+        [
+            "issue",
+            "check",
+            "o/r#1",
+            "--set-readiness",
+            "--comment",
+            "--skip-other-types",
+        ]
+    )
+
+    assert code == 0
+    assert len(calls) == 1
+    assert "skip" in capsys.readouterr().out.lower()
+
+
+def test_issue_check_rerun_on_unchanged_issue_does_not_write(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("GH_TOKEN", "env-app-token")
+    monkeypatch.setattr("tbhbdev.content.issues._scan", Mock())
+    monkeypatch.setattr("tbhbdev.content.issue_client.audit", Mock())
+    monkeypatch.setattr(
+        "tbhbdev.issue_check.content_vet.lint",
+        Mock(
+            return_value=content_vet.CheckResult(
+                (
+                    content_vet.Finding(
+                        "task-verification",
+                        "verification",
+                        "Add a ## Verification section.",
+                    ),
+                )
+            )
+        ),
+    )
+    payload = _invalid_task_payload()
+
+    first_calls = _mock_gh_subprocess(
+        monkeypatch, issue_payload=payload, readiness_value=None, comments=[]
+    )
+    assert (
+        cli.main(
+            [
+                "issue",
+                "check",
+                "o/r#1",
+                "--set-readiness",
+                "--comment",
+                "--skip-other-types",
+            ]
+        )
+        == 1
+    )
+    assert any(env is not None for _, env in first_calls)
+
+    # Second run with Readiness already Draft and identical validation comment.
+    second_calls = _mock_gh_subprocess(
+        monkeypatch,
+        issue_payload=payload,
+        readiness_value="Draft",
+        comments=[
+            {
+                "id": 99,
+                "body": (
+                    "<!-- tbhbdev:issue-check -->\n"
+                    "Issue check failed:\n\n"
+                    "- error task-verification [verification] "
+                    "Add a ## Verification section.\n"
+                    "- error area-label [labels] "
+                    "Issue must have exactly one area label."
+                ),
+            }
+        ],
+    )
+    assert (
+        cli.main(
+            [
+                "issue",
+                "check",
+                "o/r#1",
+                "--set-readiness",
+                "--comment",
+                "--skip-other-types",
+            ]
+        )
+        == 1
+    )
+    assert all(env is None for _, env in second_calls)
+
+
+def test_issue_check_forced_api_error_fails_without_writing(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("GH_TOKEN", "env-app-token")
+    calls = _mock_gh_subprocess(
+        monkeypatch, issue_payload=_valid_task_payload(), fail_on_get=True
+    )
+
+    code = cli.main(
+        [
+            "issue",
+            "check",
+            "o/r#1",
+            "--set-readiness",
+            "--comment",
+            "--skip-other-types",
+        ]
+    )
+
+    assert code == 2
+    assert "tbhbdev issue:" in capsys.readouterr().err
+    assert all(env is None for _, env in calls)

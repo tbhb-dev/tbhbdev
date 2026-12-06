@@ -18,6 +18,7 @@ from tbhbdev.content.issues import IssueRef, WorkNote
 lazy from tbhbdev.pull_request import close
 
 _REFERENCE = re.compile(r"(?P<owner>[\w.-]+)/(?P<repo>[\w.-]+)#(?P<number>[1-9][0-9]*)")
+_APP_TYPES = frozenset({"Initiative", "Epic", "Feature", "Defect", "Chore", "Task"})
 
 EXIT_OK = 0
 EXIT_REFUSED = 1
@@ -235,8 +236,8 @@ def _run_staged(argv: list[str], prog: str) -> int:
     lint.add_argument("--schemas", type=Path, default=content_vet.SCHEMAS)
     check = commands.add_parser("check", help="Check a live GitHub issue.")
     check.add_argument("source", help="owner/repo#N.")
-    check.add_argument("--json", action="store_true")
-    check.add_argument("--set-readiness", action="store_true")
+    for flag in ("--json", "--set-readiness", "--comment", "--skip-other-types"):
+        check.add_argument(flag, action="store_true")
     check.add_argument("--schemas", type=Path, default=content_vet.SCHEMAS)
     stage = commands.add_parser("import", help="Check staged issue blocks.")
     stage.add_argument("file", type=Path)
@@ -263,12 +264,7 @@ def _run_staged(argv: list[str], prog: str) -> int:
     if args.command == "lint":
         return _lint(args, prog)
     if args.command == "check":
-        return issue_check.run(
-            args.source,
-            json_output=args.json,
-            schemas=args.schemas,
-            set_readiness=args.set_readiness,
-        )
+        return _run_check(args, prog)
     if args.command == "ids":
         try:
             inventory = issue_ids.object_(
@@ -283,6 +279,67 @@ def _run_staged(argv: list[str], prog: str) -> int:
             print(f"{prog}: cannot read ID inventory: {exc}", file=sys.stderr)
             return 2
     return _run_import(args.file, prog)
+
+
+class _EnvGhClient(GhClient):
+    """GhClient that uses GH_TOKEN from the environment instead of the vault."""
+
+    @override
+    def configure(self, repository: str, *, projects: bool = False) -> None:
+        super().configure(repository, projects=projects)
+        token = os.environ.get("GH_TOKEN", "").strip()
+        if token:
+            self._tokens[(repository, projects)] = token
+            self._tokens[(repository, True)] = token
+
+
+def _skip_other_type(args: argparse.Namespace) -> int | None:
+    if not args.skip_other_types:
+        return None
+    match = _REFERENCE.fullmatch(args.source)
+    if match is None:
+        return None
+    ref = IssueRef(match["owner"], match["repo"], int(match["number"]))
+    issue = issue_check.GhClient().rest("GET", ref.path)
+    if not isinstance(issue, dict):
+        return None
+    type_name = issue_check.issue_type_name(issue)
+    if type_name in _APP_TYPES:
+        return None
+    if args.json:
+        print(json.dumps({"outcome": "skipped", "findings": []}))
+    else:
+        print(f"Skipped issue type: {type_name!r}")
+    return EXIT_OK
+
+
+def _run_check(args: argparse.Namespace, prog: str) -> int:
+    token = os.environ.get("GH_TOKEN", "").strip()
+    original_client = issue_check.GhClient
+    if token and original_client is GhClient:
+        issue_check.GhClient = _EnvGhClient
+    try:
+        try:
+            skipped = _skip_other_type(args)
+        except (
+            OSError,
+            subprocess.SubprocessError,
+            ValueError,
+            RuntimeError,
+            TypeError,
+            content.Refused,
+        ) as exc:
+            print(f"{prog}: {exc}", file=sys.stderr)
+            return EXIT_UNAVAILABLE
+        if skipped is not None:
+            return skipped
+        return issue_check.run(
+            args.source,
+            json_output=args.json,
+            **{k: getattr(args, k) for k in ("schemas", "set_readiness", "comment")},
+        )
+    finally:
+        issue_check.GhClient = original_client
 
 
 def _run_import(file: Path, prog: str) -> int:
