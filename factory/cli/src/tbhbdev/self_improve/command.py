@@ -92,11 +92,8 @@ def parse(argv: Sequence[str]) -> argparse.Namespace:
     """Parse `loop self-improve` flags.
 
     Raises:
-        gh_app_args.UsageError: ARGV is not `loop self-improve [flags]`.
+        gh_app_args.UsageError: ARGV contains invalid flags.
     """
-    if list(argv[:2]) != ["loop", "self-improve"]:
-        message = "expected `loop self-improve`"
-        raise gh_app_args.UsageError(message)
     parser = gh_app_args.Parser(add_help=False)
     # One pass is all there is; the flag lets a scheduler say so.
     parser.add_argument("--once", action="store_true")
@@ -104,7 +101,7 @@ def parse(argv: Sequence[str]) -> argparse.Namespace:
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--signals", default=DEFAULT_SIGNALS)
     parser.add_argument("--records", default=DEFAULT_RECORDS)
-    return parser.parse_args(argv[2:])
+    return parser.parse_args(argv)
 
 
 def main(argv: Sequence[str], prog: str = "tbhbdev factory") -> int:
@@ -115,7 +112,7 @@ def main(argv: Sequence[str], prog: str = "tbhbdev factory") -> int:
         sys.stderr.write(f"{prog}: {error}\n{USAGE.format(prog=prog)}")
         return EXIT_USAGE
     writes = not (ns.check or ns.dry_run)
-    url = os.environ.get(LOKI_URL_ENV)
+    url = os.environ.get(LOKI_URL_ENV, "")
     if writes and not url:
         sys.stderr.write(f"{prog}: {LOKI_URL_ENV} is not set\n")
         return EXIT_UNREADABLE
@@ -127,7 +124,7 @@ def main(argv: Sequence[str], prog: str = "tbhbdev factory") -> int:
         sys.stderr.write(f"{prog}: cannot read input: {error!r}\n")
         return EXIT_UNREADABLE
     for before, record in moves:
-        if writes and url:
+        if writes:
             line = {
                 "id": record["id"],
                 "trigger": record["trigger"],

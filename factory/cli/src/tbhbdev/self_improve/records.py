@@ -13,7 +13,6 @@ from typing import TYPE_CHECKING, TypedDict
 if TYPE_CHECKING:
     from pathlib import Path
 
-FIELDS = ("id", "trigger", "subject", "state", "opened_at", "updated_at", "evidence")
 # Trigger name to the count of signals that opens a candidate.
 THRESHOLDS = {"repeated-failure": 3, "slow-check": 5, "review-rework": 2}
 # The allowed state moves, as (from, to). A new record starts from `None`.
@@ -48,9 +47,10 @@ def fires(signal: Signal) -> bool:
     Raises:
         ValueError: The trigger is not in `THRESHOLDS`.
     """
-    threshold = THRESHOLDS.get(signal["trigger"])
+    trigger = signal["trigger"]
+    threshold = THRESHOLDS.get(trigger)
     if threshold is None:
-        message = f"unknown trigger {signal['trigger']!r}"
+        message = f"unknown trigger {trigger!r}"
         raise ValueError(message)
     return signal["count"] >= threshold
 
@@ -61,15 +61,15 @@ def record_id(signal: Signal) -> str:
     return f"{signal['trigger']}-{slug}"
 
 
-def open_candidate(signal: Signal, now: str) -> Record:
+def open_candidate(signal: Signal, opened_at: str) -> Record:
     """A new record in state `candidate` for SIGNAL."""
     return {
         "id": record_id(signal),
         "trigger": signal["trigger"],
         "subject": signal["subject"],
         "state": "candidate",
-        "opened_at": now,
-        "updated_at": now,
+        "opened_at": opened_at,
+        "updated_at": opened_at,
         "evidence": signal["count"],
     }
 

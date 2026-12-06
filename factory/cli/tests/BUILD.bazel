@@ -335,7 +335,6 @@ filegroup(
         "//factory/cli/tests/unit/review:package_files",
         "//factory/cli/tests/unit/run_end:package_files",
         "//factory/cli/tests/unit/run_telemetry:package_files",
-        "//factory/cli/tests/unit/self_improve:package_files",
         "//factory/cli/tests/unit/session_archive:package_files",
     ],
     visibility = ["//factory/cli:__pkg__"],

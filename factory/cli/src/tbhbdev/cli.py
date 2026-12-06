@@ -40,7 +40,7 @@ Tool = Command
 def factory(argv: list[str], prog: str) -> int:
     """Run `loop self-improve`, or `loop conform` for any other `factory` args."""
     if argv[:2] == ["loop", "self-improve"]:
-        return self_improve_command.main(argv, prog)
+        return self_improve_command.main(argv[2:], prog)
     return loop_conform_command.main(argv, prog)
 
 
