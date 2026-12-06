@@ -27,7 +27,7 @@ The checkout search covered filenames and contents for the coordinator's state f
 ## Run the replays
 
 ```sh
-timeout 600 bazelisk test //docs/models/pr-loop/testdata:unresolved_threads_test //docs/models/pr-loop/testdata:stale_build_files_test //docs/models/pr-loop/testdata:rereview_budget_test
+timeout 600 bazelisk test //docs/models/pr-loop/testdata:all
 ```
 
 The thread and review-budget tests require counterexamples to `ThreadsBlockEnqueue` and `ReviewBudgetHolds`. The queue-failure test checks `QueueFailureRoutesToFix` in seven states at depth seven.
