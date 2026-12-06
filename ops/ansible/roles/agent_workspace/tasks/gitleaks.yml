@@ -2,6 +2,11 @@
 - name: gitleaks | Install gitleaks binary and private config for this account
   become: true
   become_user: "{{ agent_workspace_user }}"
+  vars:
+    agent_workspace_gitleaks_cache: "{{ agent_workspace_home }}/.cache/gitleaks"
+    agent_workspace_gitleaks_release: >-
+      gitleaks_{{ agent_workspace_gitleaks_version }}_{{ agent_workspace_gitleaks_platform }}
+    agent_workspace_gitleaks_dir: "{{ agent_workspace_gitleaks_cache }}/{{ agent_workspace_gitleaks_release }}"
   block:
     - name: gitleaks | Check supported platform for gitleaks release
       ansible.builtin.assert:
@@ -18,32 +23,43 @@
         mode: "{{ item.mode }}"
       loop:
         - {path: "{{ [agent_workspace_config_home, '.config', 'gitleaks'] | join('/') }}", mode: '0700'}
-        - {path: "{{ [agent_workspace_home, '.cache', 'gitleaks'] | join('/') }}", mode: '0700'}
+        - {path: "{{ agent_workspace_gitleaks_cache }}", mode: '0700'}
+        - {path: "{{ agent_workspace_gitleaks_dir }}", mode: '0700'}
         - {path: "{{ [agent_workspace_home, '.local', 'bin'] | join('/') }}", mode: '0755'}
 
     - name: gitleaks | Download the release tarball
       ansible.builtin.get_url:
         url: >-
-          https://github.com/gitleaks/gitleaks/releases/download/v{{ agent_workspace_gitleaks_version }}/gitleaks_{{
-          agent_workspace_gitleaks_version }}_{{ agent_workspace_gitleaks_platform }}.tar.gz
-        dest: >-
-          {{ [agent_workspace_home, '.cache', 'gitleaks'] | join('/') }}/gitleaks_{{
-          agent_workspace_gitleaks_version }}_{{ agent_workspace_gitleaks_platform }}.tar.gz
+          https://github.com/gitleaks/gitleaks/releases/download/v{{ agent_workspace_gitleaks_version }}/{{
+          agent_workspace_gitleaks_release }}.tar.gz
+        dest: "{{ agent_workspace_gitleaks_cache }}/{{ agent_workspace_gitleaks_release }}.tar.gz"
         checksum: sha256:{{ agent_workspace_gitleaks_sha256[agent_workspace_gitleaks_platform] }}
         mode: '0644'
-      register: agent_workspace_gitleaks_archive
 
-    # A check run can't unpack a tarball it would only download.
-    - name: gitleaks | Install the binary
-      ansible.builtin.unarchive:
-        src: >-
-          {{ [agent_workspace_home, '.cache', 'gitleaks'] | join('/') }}/gitleaks_{{
-          agent_workspace_gitleaks_version }}_{{ agent_workspace_gitleaks_platform }}.tar.gz
-        dest: "{{ [agent_workspace_home, '.local', 'bin'] | join('/') }}"
-        remote_src: true
-        include: [gitleaks]
+    # The tar command supports both BSD tar on macOS and GNU tar on Linux.
+    - name: gitleaks | Unpack the binary
+      ansible.builtin.command:
+        argv:
+          - tar
+          - -xzf
+          - "{{ agent_workspace_gitleaks_cache }}/{{ agent_workspace_gitleaks_release }}.tar.gz"
+          - -C
+          - "{{ agent_workspace_gitleaks_dir }}"
+          - gitleaks
+        creates: "{{ agent_workspace_gitleaks_dir }}/gitleaks"
+
+    - name: gitleaks | Make the unpacked binary executable
+      ansible.builtin.file:
+        path: "{{ agent_workspace_gitleaks_dir }}/gitleaks"
+        state: file
         mode: '0755'
-      when: not (ansible_check_mode and agent_workspace_gitleaks_archive is changed)
+
+    - name: gitleaks | Install the binary
+      ansible.builtin.copy:
+        src: "{{ agent_workspace_gitleaks_dir }}/gitleaks"
+        dest: "{{ agent_workspace_home }}/.local/bin/gitleaks"
+        remote_src: true
+        mode: '0755'
 
     - name: gitleaks | Write the validated private gitleaks config atomically
       ansible.builtin.copy:
