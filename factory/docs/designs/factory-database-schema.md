@@ -20,7 +20,7 @@ decisions_open: 0
 
 ## Summary
 
-Factory CLI commands and host supervisors currently persist operational records as local JSON Lines (`.jsonl`) files under XDG state directories. Searching across hosts, joining run outcomes with GitHub writes, and retaining tamper-evident audit logs require manual file collection.
+Factory command-line tools and host supervisors persist operational records as local JSON Lines (`.jsonl`) files under X Desktop Group (XDG) state directories. Cross-host queries, joins between run outcomes and GitHub writes, and centralized retention all require manual file collection.
 
 This design specifies the first PostgreSQL migration (`0001_initial.sql`) for the `factory` database on the shared Postgres instance. It defines six tables across two schemas (`meta` and `factory`), their primary keys, uniqueness constraints, and indexes, along with an idempotent backfill and dual-write transition from existing JSON Lines logs.
 
@@ -30,37 +30,37 @@ None.
 
 ## Already decided
 
-These design choices follow the existing `tbhbdev analytics` PostgreSQL conventions (`0001_initial.sql` and role grants) and can be changed before or after the first migration:
+These design choices follow the existing `tbhbdev analytics` PostgreSQL conventions (`0001_initial.sql` and role grants), and tools or ops can revise them before or after the first migration:
 
-- **D1: Separate `meta` and `factory` schemas.** `meta` holds migration and loader state (`meta.migration`, `meta.load`), while `factory` holds domain tables. Reversible in `0001_initial.sql` before first deploy.
-- **D2: Natural keys for idempotent backfill, surrogate identities where order matters.** `agent_run` keys on `(host, run)` with last-line-wins upserts; `admin_audit_event` uses a monotonic `seq` identity plus `UNIQUE (id, phase)` to preserve the SHA-256 `prev` hash chain; append-only write logs use `id bigint GENERATED ALWAYS AS IDENTITY` plus a `(source_host, source_file, byte_offset)` uniqueness key so re-running the loader never duplicates rows.
-- **D3: Local hash-chained audit remains fail-closed primary during transition.** `tbhbdev admin` continues writing its local `calls.jsonl` (and shipping `segment-N.jsonl` off-host) before any network or credential call, so a database outage never weakens or blocks fail-closed auditing.
-- **D4: JSONB for nested telemetry payloads.** `usage`, `bazel`, `phase_seconds`, `published`, `ended_for` on `agent_run`, and `changed` on `repo_bootstrap_event` stay `jsonb` so schema evolution in CLI telemetry does not require DDL migrations.
+- **D1: separate `meta` and `factory` schemas.** `meta` holds migration and loader state (`meta.migration` and `meta.load`), while `factory` holds domain tables. Reversible in `0001_initial.sql` before first deploy.
+- **D2: natural keys for idempotent backfill, surrogate identities where order matters.** `agent_run` keys on `(host, run)` with last-line-wins upserts. `admin_audit_event` uses a monotonic `seq` identity plus `UNIQUE (id, phase)` to preserve the Secure Hash Algorithm (SHA) 256 `prev` hash chain. Append-only write logs use `id bigint GENERATED ALWAYS AS IDENTITY` plus a `(source_host, source_file, byte_offset)` uniqueness key so re-running the loader never duplicates rows.
+- **D3: local hash-chained audit remains fail-closed primary during transition.** `tbhbdev admin` continues writing its local `calls.jsonl` (and sending `segment-N.jsonl` off-host) before any network or credential call, so a database outage never weakens or blocks fail-closed auditing.
+- **D4: JavaScript Object Notation Binary (JSONB) for nested telemetry payloads.** `usage`, `bazel`, `phase_seconds`, `published`, `ended_for` on `agent_run`, and `changed` on `repo_bootstrap_event` stay `jsonb` so schema evolution in command-line telemetry doesn't require Data Definition Language (DDL) migrations.
 
 ## Proposal
 
 The `factory` database contains two schemas: `meta` (migration tracking and file-offset checkpoints) and `factory` (operational records).
 
-| Schema | Table | Source JSON Lines file | Purpose |
+| Schema | Table | Source log | Purpose |
 | --- | --- | --- | --- |
-| `meta` | `meta.migration` | — | Applied migration versions and timestamps |
-| `meta` | `meta.load` | — | Per-host, per-file byte-offset checkpoints for backfill |
+| `meta` | `meta.migration` | None | Applied migration versions and timestamps |
+| `meta` | `meta.load` | None | Per-host, per-file byte-offset checkpoints for backfill |
 | `factory` | `factory.agent_run` | `index.jsonl` | Latest state and outcome per `(host, run)` |
-| `factory` | `factory.admin_audit_event` | `calls.jsonl`, `segment-*.jsonl` | Hash-chained `before`/`after` records for `tbhbdev admin` |
-| `factory` | `factory.content_audit_event` | `content-audit.jsonl` | Issue and project write audit log |
+| `factory` | `factory.admin_audit_event` | `calls.jsonl`, `segment-*.jsonl` | Hash-chained `before` and `after` records for `tbhbdev admin` |
+| `factory` | `factory.content_audit_event` | `content-audit.jsonl` | Audit log for issue and project writes |
 | `factory` | `factory.repo_bootstrap_event` | `repo-bootstrap.jsonl` | Repository creation and settings drift log |
 | `factory` | `factory.merge_write_event` | `merge-writes.jsonl` | Merge-queue write ledger |
 | `factory` | `factory.bypass_merge_event` | `bypass-merges.jsonl` | Bypass-merge intent and outcome audit log |
 
 ### Out of scope for the first migration
 
-- **Opened pull request ledger (`opened/<root hex>.json`):** Per-session JSON read offline by local guards without network access; stays file-backed.
-- **Raw harness transcripts and capacity probes:** External Claude/Codex session logs and `agent-capacity` probe outputs remain on host/object storage.
-- **`github-metrics` state:** Uses its own embedded `bbolt` store.
+- **Opened pull request ledger (`opened/<root hex>.json`):** per-session JSON read offline by local guards without network access. It stays file-backed.
+- **Raw harness transcripts and capacity probes:** external Claude and Codex session logs and `agent-capacity` probe outputs remain on host or object storage.
+- **`github-metrics` state:** uses its own embedded `bbolt` store.
 
 ## How it works
 
-### Schema DDL (`0001_initial.sql`)
+### Schema definitions (`0001_initial.sql`)
 
 #### 1. `meta` tables
 
@@ -85,7 +85,7 @@ CREATE TABLE meta.load (
 
 #### 2. `factory.agent_run` (from `index.jsonl`)
 
-`runfiles.latest()` reduces `index.jsonl` by keeping the last line per `run` on a host (`running` at start, `ended` at completion or sweep, plus `cleaned`/`kept` updates). `factory.agent_run` stores the reduced current row per `(host, run)`.
+`runfiles.latest()` reduces `index.jsonl` by keeping the last line per `run` on a host (`running` at start, `ended` at completion or sweep, plus `cleaned` and `kept` updates). `factory.agent_run` stores the reduced current row per `(host, run)`.
 
 ```sql
 CREATE TABLE factory.agent_run (
@@ -142,9 +142,9 @@ CREATE INDEX agent_run_trace_id_idx
 ```
 
 - **Keys:** `PRIMARY KEY (host, run)` matches the archive key (`<host>/<run>`) and makes last-line-wins upserts idempotent.
-- **Indexes:** Cover per-repository run history (`repo, started DESC`), active/running sweep queries (`state, started DESC`), recent completions (`ended DESC`), and OpenTelemetry trace lookup (`trace_id`).
+- **Indexes:** support run history by repository (`repo, started DESC`) and active or running sweep queries (`state, started DESC`). Separate partial indexes cover recent completions (`ended DESC`) and OpenTelemetry trace lookup (`trace_id`).
 
-#### 3. `factory.admin_audit_event` (from `calls.jsonl` / `segment-*.jsonl`)
+#### 3. `factory.admin_audit_event` (from `calls.jsonl` and `segment-*.jsonl`)
 
 Each `tbhbdev admin` call writes a `before` record and, when executed, an `after` record sharing the same 32-hex `id`, chained via SHA-256 `prev`.
 
@@ -181,8 +181,8 @@ CREATE INDEX admin_audit_event_path_time_idx
   ON factory.admin_audit_event (path, time DESC);
 ```
 
-- **Keys:** `seq` preserves insertion/chain order; `UNIQUE (id, phase)` enforces at most one `before` and one `after` row per call; `UNIQUE (source_host, source_file, byte_offset)` guarantees idempotent backfill.
-- **Indexes:** Support time-range audits, refusal analysis (`decision, code, time DESC`), and endpoint history (`path, time DESC`).
+- **Keys:** `seq` preserves insertion and chain order. `UNIQUE (id, phase)` enforces at most one `before` and one `after` row per call. `UNIQUE (source_host, source_file, byte_offset)` guarantees idempotent backfill.
+- **Indexes:** support time-range audits (`time DESC`) and refusal analysis (`decision, code, time DESC`), plus endpoint history (`path, time DESC`).
 
 #### 4. `factory.content_audit_event` (from `content-audit.jsonl`)
 
@@ -287,43 +287,43 @@ CREATE INDEX bypass_merge_event_head_idx
 
 Following the `tbhbdev analytics` pattern:
 
-- **`factory_owner`**: Owns `meta` and `factory` schemas; runs migrations under a PostgreSQL advisory lock inside a single transaction per version.
-- **`factory_loader`**: `USAGE` on `meta, factory`; `SELECT, INSERT, UPDATE` on `meta.load` and `factory.agent_run`; `SELECT, INSERT` on the append-only audit/event tables (`admin_audit_event`, `content_audit_event`, `repo_bootstrap_event`, `merge_write_event`, `bypass_merge_event`).
-- **`factory_reader`**: `USAGE` on `meta, factory`; `SELECT` on all tables in `meta` and `factory`.
+- **`factory_owner`**: owns `meta` and `factory` schemas. Runs migrations under a PostgreSQL advisory lock inside one transaction per version.
+- **`factory_loader`**: `USAGE` on `meta, factory`, plus `SELECT, INSERT, UPDATE` on `meta.load` and `factory.agent_run`. Also gets `SELECT, INSERT` on `admin_audit_event`, `content_audit_event`, `repo_bootstrap_event`, `merge_write_event`, and `bypass_merge_event`.
+- **`factory_reader`**: `USAGE` on `meta, factory`. Gets `SELECT` on all tables in `meta` and `factory`.
 - `PUBLIC` has `CONNECT, TEMPORARY` on `factory` and `CREATE` on `public` revoked. All role passwords use Salted Challenge Response Authentication Mechanism (SCRAM) stored in 1Password.
 
-### Migration from JSON Lines
+### Backfilling from log files
 
-1. **Schema setup:** Ops creates the empty `factory` database and `factory_owner` role with `CREATEROLE`. A migration runner applies `0001_initial.sql` under an advisory lock and records `version = 1` in `meta.migration`.
-2. **Idempotent backfill:** A loader reads each host's `.jsonl` files starting from `meta.load.byte_offset` (default `0`):
-   - **Malformed-line tolerance:** If a line is not valid JSON (for example, an interrupted rollback fragment in `calls.jsonl`), the loader logs a warning and skips it rather than halting.
-   - **Upsert vs. append:** `index.jsonl` rows use `INSERT ... ON CONFLICT (host, run) DO UPDATE` when the incoming line's `byte_offset` or `ended` timestamp advances the row. All audit/event tables use `INSERT ... ON CONFLICT DO NOTHING` on `(source_host, source_file, byte_offset)` (and `(id, phase)` for `admin_audit_event`).
-   - **Checkpoint:** After committing each batch, the loader updates `meta.load` with the new `byte_offset`.
+1. **Schema setup:** ops creates the empty `factory` database and `factory_owner` role with `CREATEROLE`. A migration runner applies `0001_initial.sql` under an advisory lock and records `version = 1` in `meta.migration`.
+2. **Idempotent backfill:** a loader reads each host's `.jsonl` files starting from `meta.load.byte_offset` (default `0`):
+   - **Malformed-line tolerance:** if a line isn't valid JSON (such as an interrupted rollback fragment in `calls.jsonl`), the loader logs a warning and skips that line instead of halting.
+   - **Upsert and append:** `index.jsonl` rows use `INSERT ... ON CONFLICT (host, run) DO UPDATE` when the incoming line's `byte_offset` or `ended` timestamp advances the row. All audit and event tables use `INSERT ... ON CONFLICT DO NOTHING` on `(source_host, source_file, byte_offset)` (and `(id, phase)` for `admin_audit_event`).
+   - **Checkpoint:** after committing each batch, the loader updates `meta.load` with the new `byte_offset`.
 3. **Transition and cutover:**
    - During transition, hosts continue writing local `.jsonl` files while the loader tails them into Postgres.
-   - Direct Postgres writes from CLI tools can be enabled per command once the loader catches up, using `source_file = 'direct'` and a synthetic monotonic or UUID `byte_offset` (or nullable source columns in a follow-up migration). `tbhbdev admin` keeps its local hash-chained `calls.jsonl` as primary so fail-closed auditing never depends on database availability.
+   - Tools can enable direct Postgres writes per command once the loader catches up, using `source_file = 'direct'` and a synthetic monotonic or UUID `byte_offset` (or nullable source columns in a follow-up migration). `tbhbdev admin` keeps its local hash-chained `calls.jsonl` as primary so fail-closed auditing never depends on database availability.
 
 ## Risks and unknowns
 
 | Risk or unknown | Effect if it goes wrong | What handles it | Evidence |
 | --- | --- | --- | --- |
-| `index.jsonl` field evolution (`class` vs `run_class`, `legacy` exit code) | Backfill fails on older rows | `runfiles.canonical_record` normalizes legacy keys before insert; `jsonb` absorbs extra telemetry | Existing in `runfiles.py` |
-| Interrupted partial JSON lines in `calls.jsonl` | Backfill halts on parse error | Skip invalid JSON lines with a warning, matching `admin.md` reader contract | Existing in `admin.md` |
-| Log rotation resets `byte_offset` to `0` | Loader skips rotated file or hits `meta.load` stale offset | Key `meta.load` on rotated filename (`segment-N.jsonl`) or detect inode/size shrink | New; `audit_receiver.py` uses numbered segments |
-| Direct DB writes collide with `NOT NULL` `(source_host, source_file, byte_offset)` | Direct writers need synthetic values | Follow-up migration can relax `source_*` to nullable when direct writes replace the loader | New |
+| `index.jsonl` field evolution (`class` vs `run_class`, legacy exit code) | Backfill fails on older rows | `runfiles.canonical_record` normalizes legacy keys before insert, and `jsonb` absorbs extra telemetry | Existing in `runfiles.py` |
+| Interrupted partial JSON lines in `calls.jsonl` | Backfill halts on parse error | Skip invalid JSON lines with a warning, matching the `admin.md` reader contract | Existing in `admin.md` |
+| Log rotation resets `byte_offset` to `0` | Loader skips rotated file or hits `meta.load` stale offset | Key `meta.load` on rotated filename (`segment-N.jsonl`) or detect file replacement and size shrink | New. `audit_receiver.py` uses numbered segments |
+| Direct database writes collide with `NOT NULL` `(source_host, source_file, byte_offset)` | Direct writers need synthetic values | Follow-up migration can relax `source_*` to nullable when direct writes replace the loader | New |
 
 ## Plan
 
 | Step | What changes | Done when | Owner |
 | --- | --- | --- | --- |
 | 1 | Review and approve this schema design | `status` moves to `decided` | tools |
-| 2 | Create `factory` database and `factory_owner` / `factory_loader` / `factory_reader` credentials on shared Postgres | `factory_owner` connects via SCRAM | ops |
-| 3 | Implement `0001_initial.sql` and migration/contract tests (modeled on `tbhbdev analytics`) | Targeted unit and disposable Postgres tests pass | tools |
-| 4 | Implement the JSON Lines backfill loader with `meta.load` checkpoints | Backfill of sample `index.jsonl`, `calls.jsonl`, `content-audit.jsonl`, `repo-bootstrap.jsonl`, `merge-writes.jsonl`, and `bypass-merges.jsonl` is idempotent | tools |
+| 2 | Create `factory` database and `factory_owner`, `factory_loader`, and `factory_reader` credentials on shared Postgres | `factory_owner` connects via SCRAM | ops |
+| 3 | Add `0001_initial.sql` and migration/contract tests (modeled on `tbhbdev analytics`) | Targeted unit and disposable Postgres tests pass | tools |
+| 4 | Add the JSON Lines backfill loader with `meta.load` checkpoints | Backfill of sample `index.jsonl`, `calls.jsonl`, `content-audit.jsonl`, `repo-bootstrap.jsonl`, `merge-writes.jsonl`, and `bypass-merges.jsonl` is idempotent | tools |
 | 5 | Enable scheduled backfill on agent hosts and verify row counts against source files | `meta.load` advances cleanly across hosts | ops / tools |
 
 ### Later
 
-- Direct PostgreSQL writes from non-critical CLI ledgers (`content-audit`, `repo-bootstrap`, `merge-writes`) with local fallback.
+- Direct PostgreSQL writes from non-critical command-line ledgers (`content-audit`, `repo-bootstrap`, `merge-writes`) with local fallback.
 - Partitioning or retention policies on `factory.admin_audit_event` and `factory.agent_run` once row counts grow.
 - Grafana dashboards reading from `factory_reader`.
