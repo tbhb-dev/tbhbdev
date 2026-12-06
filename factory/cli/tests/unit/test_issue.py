@@ -850,3 +850,144 @@ def test_local_comment_rejects_work_note_flags(
         cli.main(["issue", "comment", "7", "--body", "Note", "--kind", "update"]) == 64
     )
     assert "work notes require a live issue reference" in capsys.readouterr().err
+
+
+def test_legacy_numeric_close_keeps_exit_codes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen: list[tuple[list[str], str | None]] = []
+
+    def fake_close(argv: list[str], prog: str | None = None) -> int:
+        seen.append((argv, prog))
+        return 4
+
+    monkeypatch.setattr("tbhbdev.issue.close.main", fake_close)
+    assert cli.main(["issue", "close", "7", "--reason", "completed"]) == 4
+    assert seen == [(["issue", "close", "7", "--reason", "completed"], "tbhbdev issue")]
+
+
+def test_move_requires_reason_and_rejects_simultaneous_repo_move(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert cli.main(["issue", "move", "example/demo#7", "--status", "Todo"]) == 64
+    assert "reason" in capsys.readouterr().err
+
+    assert (
+        cli.main(
+            [
+                "issue",
+                "move",
+                "example/demo#7",
+                "--status",
+                "Todo",
+                "--reason",
+                "Ready",
+                "--repo",
+                "example/other",
+            ]
+        )
+        == 1
+    )
+    assert "repository" in capsys.readouterr().err
+
+
+def test_unauthorized_reopen_is_refused(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def refuse(*_args: object, **_kwargs: object) -> str:
+        msg = "not closing: the caller isn't a recognized agent session"
+        raise SystemExit(msg)
+
+    monkeypatch.setattr("tbhbdev.issue.close.closer", refuse)
+    assert cli.main(["issue", "reopen", "example/demo#7"]) == 1
+    assert "recognized agent session" in capsys.readouterr().err
+
+
+def test_authorized_reopen_and_worker_workflow_preserved(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def worker_closer(_env: object, wf: str | None) -> str:
+        return f"Closed-by: worker/{wf}"
+
+    monkeypatch.setattr("tbhbdev.issue.close.closer", worker_closer)
+    calls: list[tuple[object, dict[str, object]]] = []
+
+    def fake_reopen(ref: object, **kwargs: object) -> dict[str, object]:
+        calls.append((ref, kwargs))
+        return {
+            "dry_run": False,
+            "issue": "example/demo#7",
+            "state": "open",
+            "work_status": "Backlog",
+        }
+
+    monkeypatch.setattr("tbhbdev.issue.content.reopen_issue", fake_reopen)
+    assert (
+        cli.main(["issue", "reopen", "example/demo#7", "--worker-workflow", "wf-1"])
+        == 0
+    )
+    out = json.loads(capsys.readouterr().out)
+    assert out["work_status"] == "Backlog"
+    assert calls[0][1]["actor"] == "Closed-by: worker/wf-1"
+
+
+def test_live_close_superseded_duplicate_and_unmerged_pr(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def agent_closer(_env: object, _wf: str | None) -> str:
+        return "Generated-by: a"
+
+    monkeypatch.setattr("tbhbdev.issue.close.closer", agent_closer)
+    calls: list[tuple[str, dict[str, object]]] = []
+
+    def fake_close(_ref: object, reason: str, **kwargs: object) -> dict[str, object]:
+        calls.append((reason, kwargs))
+        if reason == "completed":
+            msg = (
+                "cannot close example/demo#7: "
+                "pull request example/demo#12 is not merged"
+            )
+            raise cli.issue.content.Refused(msg)
+        return {
+            "dry_run": False,
+            "issue": "example/demo#7",
+            "state": "closed",
+            "category": reason,
+            "work_status": None,
+        }
+
+    monkeypatch.setattr("tbhbdev.issue.content.transition_close_issue", fake_close)
+    assert cli.main(["issue", "close", "example/demo#7", "--reason", "superseded"]) == 0
+    assert json.loads(capsys.readouterr().out)["category"] == "superseded"
+
+    assert (
+        cli.main(
+            [
+                "issue",
+                "close",
+                "example/demo#7",
+                "--reason",
+                "duplicate",
+                "--duplicate-of",
+                "example/demo#8",
+            ]
+        )
+        == 0
+    )
+    assert json.loads(capsys.readouterr().out)["category"] == "duplicate"
+
+    assert (
+        cli.main(
+            [
+                "issue",
+                "close",
+                "example/demo#7",
+                "--reason",
+                "completed",
+                "--pr",
+                "example/demo#12",
+            ]
+        )
+        == 1
+    )
+    assert "not merged" in capsys.readouterr().err
