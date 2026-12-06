@@ -292,6 +292,25 @@ def test_scratch_launch_ships_a_request_without_a_repo_or_commit(
     assert (sent["expect_commit"], sent["fetch_refs"]) == (False, [])
 
 
+def test_launch_stores_job_kind_from_flag(
+    brief: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    shipped: list[transport.Inputs] = []
+
+    def capture(*args: object) -> None:
+        assert isinstance(args[4], transport.Inputs)
+        shipped.append(args[4])
+
+    monkeypatch.setattr(ship, "send", capture)
+    monkeypatch.setattr(transport, "call", noop)
+    monkeypatch.setattr(startup, "poll_launch", zero)
+    monkeypatch.setattr(launch, "listing", forbid)
+    assert command.main(scratch_argv(brief, "--job-kind", "mech-fix"), PROG) == 0
+    sent = json.loads(shipped[0].request)
+    assert sent["job_kind"] == "mech-fix"
+    assert metadata.load(settings(), "sample").request.job_kind == "mech-fix"
+
+
 @pytest.mark.parametrize("flag", ["--repo", "--ref", "--fetch-ref"])
 def test_scratch_launch_refuses_a_repository_option(
     brief: Path, monkeypatch: pytest.MonkeyPatch, flag: str
