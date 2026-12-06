@@ -339,21 +339,15 @@ def add_to_project(  # noqa: PLR0913 -- Public plugin interface.
 check_text = _check_text
 resolve_client = _client
 
-_MAX_CHILDREN = 100
-_MAX_DEPTH = 8
+_MAX_CHILDREN, _MAX_DEPTH = 100, 8
 _REQ_PARENT = {"Epic": "Initiative", "Feature": "Epic"}
-_EDGES = {
+_LINK_SPEC = {
     "parent": ("parent", "parent", "sub_issue"),
     "blocked-by": ("dependency", "blocked_by", "blocking"),
     "blocking": ("dependency", "blocked_by", "blocking"),
     "duplicate-of": ("duplicate", "duplicate_of", "duplicated_by"),
     "related": ("related", "related_to", "related_to"),
     "pr": ("pr_prerequisite", "pr_prerequisite", "prerequisite_for"),
-}
-_AUDIT = {
-    "duplicate-of": ("link_duplicate", "unlink_duplicate"),
-    "related": ("link_related", "unlink_related"),
-    "pr": ("link_pr_prerequisite", "unlink_pr_prerequisite"),
 }
 
 
@@ -362,7 +356,7 @@ def _refuse(msg: str) -> NoReturn:
 
 
 def _read_endpoint(
-    api: Client, ref: IssueRef, *, is_pr: bool = False, version: object = None
+    api: Client, ref: IssueRef, *, is_pr: bool = False, ver: object = None
 ) -> Json:
     path = f"/repos/{ref.owner}/{ref.repo}/pulls/{ref.number}" if is_pr else ref.path
     try:
@@ -372,8 +366,8 @@ def _read_endpoint(
         raise Refused(msg) from exc
     if not isinstance(data, dict) or type(data.get("id")) is not int:
         _refuse(f"cannot read numeric ID for {ref.issue_id}")
-    if version is not None and data.get("version") != version:
-        _refuse(f"version mismatch for {ref.issue_id}: expected {version}")
+    if ver is not None and data.get("version") != ver:
+        _refuse(f"version mismatch for {ref.issue_id}: expected {ver}")
     return data
 
 
@@ -382,8 +376,8 @@ def _check_parent(
 ) -> None:
     if c_data.get("parent") or c_data.get("parent_issue_url"):
         _refuse(f"{child.issue_id} already has a parent")
-    ct = c_type.get("name") if isinstance(c_type := c_data.get("type"), dict) else None
-    pt = p_type.get("name") if isinstance(p_type := p_data.get("type"), dict) else None
+    ct = c_t.get("name") if isinstance(c_t := c_data.get("type"), dict) else None
+    pt = p_t.get("name") if isinstance(p_t := p_data.get("type"), dict) else None
     if ct == "Initiative":
         _refuse(f"Cannot link {child.issue_id}: Initiative cannot have a parent")
     if (
@@ -392,12 +386,11 @@ def _check_parent(
         and isinstance(pt, str)
         and pt != _REQ_PARENT[ct]
     ):
-        req = _REQ_PARENT[ct]
-        _refuse(f"Cannot link {child.issue_id}: {ct} requires an {req} parent")
-    summary = p_data.get("sub_issues_summary")
-    total = (
-        summary.get("total") if isinstance(summary, dict) else p_data.get("child_count")
-    )
+        _refuse(
+            f"Cannot link {child.issue_id}: {ct} requires an {_REQ_PARENT[ct]} parent"
+        )
+    s = p_data.get("sub_issues_summary")
+    total = s.get("total") if isinstance(s, dict) else p_data.get("child_count")
     if type(total) is int and total >= _MAX_CHILDREN:
         _refuse(f"{parent.issue_id} reached child limit {_MAX_CHILDREN}")
     seen: set[object] = {c_data["id"], p_data["id"]}
@@ -436,47 +429,14 @@ def _check_dep_cycle(
                     queue.append(item)
 
 
-def _apply_link(
-    api: Client,
-    refs: tuple[IssueRef, IssueRef],
-    data: tuple[Json, Json],
-    relation: str,
-    opts: tuple[bool, str, bool],
-) -> None:
-    source, target = refs
-    s_data, t_data = data
-    remove, caller, dry_run = opts
-    if relation == "parent":
-        if not remove:
-            _check_parent(target, source, t_data, s_data)
-            link_sub_issue(target, source, client=api, caller=caller, dry_run=dry_run)
-        else:
-            unlink_sub_issue(target, source, client=api, caller=caller, dry_run=dry_run)
-    elif relation in {"blocked-by", "blocking"}:
-        blocked, blocker = (
-            (source, target) if relation == "blocked-by" else (target, source)
+def _check_pr(target: IssueRef, t_data: Json, *, rem: bool) -> Json:
+    merged = bool(t_data.get("merged")) or t_data.get("merged_at") is not None
+    if not rem and str(t_data.get("state", "")).lower() == "closed" and not merged:
+        _refuse(
+            f"PR {target.issue_id} is closed without merge; "
+            "only a merge satisfies a PR prerequisite"
         )
-        if not remove:
-            b_id = (s_data if relation == "blocked-by" else t_data)["id"]
-            _check_dep_cycle(
-                api, b_id, blocker, t_data if relation == "blocked-by" else s_data
-            )
-            link_dependency(
-                blocked, blocker, client=api, caller=caller, dry_run=dry_run
-            )
-        else:
-            unlink_dependency(
-                blocked, blocker, client=api, caller=caller, dry_run=dry_run
-            )
-    elif not dry_run:
-        if relation == "duplicate-of":
-            body: Json = (
-                {"state": "open"}
-                if remove
-                else {"state": "closed", "state_reason": "duplicate"}
-            )
-            api.rest("PATCH", source.path, body)
-        _audit(source, _AUDIT[relation][int(remove)], caller=caller)
+    return {"satisfied": merged}
 
 
 def link_issue(
@@ -488,19 +448,19 @@ def link_issue(
     **opts: object,
 ) -> Json:
     """Validate and apply or remove an issue relationship or PR prerequisite."""
-    if relation not in _EDGES:
+    if relation not in _LINK_SPEC:
         _refuse(f"unsupported link relation: {relation}")
     if relation != "pr" and source == target:
         _refuse(f"cannot link {source.issue_id} to itself")
-    remove, caller, dry_run = (
+    rem, caller, dry = (
         bool(opts.get("remove", False)),
         str(opts.get("caller", "tbhbdev")),
         bool(opts.get("dry_run", False)),
     )
     api = _client(client, f"{source.owner}/{source.repo}")
-    s_data = _read_endpoint(api, source, version=opts.get("if_version"))
+    s_data = _read_endpoint(api, source, ver=opts.get("if_version"))
     t_data = _read_endpoint(
-        api, target, is_pr=(relation == "pr"), version=opts.get("target_version")
+        api, target, is_pr=(relation == "pr"), ver=opts.get("target_version")
     )
     if relation != "pr" and s_data["id"] == t_data["id"]:
         _refuse(f"cannot link {source.issue_id} to itself")
@@ -508,37 +468,54 @@ def link_issue(
         "pull_request" in s_data or "pull_request" in t_data
     ):
         _refuse("pull request cannot be an issue edge; use --pr")
-    s_repo, t_repo = f"{source.owner}/{source.repo}", f"{target.owner}/{target.repo}"
-    s_vis = _visibility(api, s_repo)
-    t_vis = s_vis if s_repo == t_repo else _visibility(api, t_repo)
+    s_vis = _visibility(api, f"{source.owner}/{source.repo}")
+    t_vis = (
+        s_vis
+        if (source.owner, source.repo) == (target.owner, target.repo)
+        else _visibility(api, f"{target.owner}/{target.repo}")
+    )
     if (
-        relation in {"blocked-by", "duplicate-of", "related", "pr"}
+        relation not in {"blocking", "parent"}
         and s_vis == "PUBLIC"
         and t_vis != "PUBLIC"
     ) or (relation == "blocking" and t_vis == "PUBLIC" and s_vis != "PUBLIC"):
         _refuse(f"public issue cannot reference non-public {target.issue_id}")
-    merged = False
-    if relation == "pr":
-        merged = bool(t_data.get("merged")) or t_data.get("merged_at") is not None
-        if (
-            not remove
-            and str(t_data.get("state", "")).lower() == "closed"
-            and not merged
-        ):
-            _refuse(
-                f"PR {target.issue_id} is closed without merge; "
-                "only a merge satisfies a PR prerequisite"
+    extra = _check_pr(target, t_data, rem=rem) if relation == "pr" else {}
+    kind, f_edge, i_edge = _LINK_SPEC[relation]
+    if relation == "parent":
+        if not rem:
+            _check_parent(target, source, t_data, s_data)
+        (link_sub_issue, unlink_sub_issue)[rem](
+            target, source, client=api, caller=caller, dry_run=dry
+        )
+    elif relation in {"blocked-by", "blocking"}:
+        blk, blkr = (source, target) if relation == "blocked-by" else (target, source)
+        if not rem:
+            _check_dep_cycle(
+                api,
+                (s_data if relation == "blocked-by" else t_data)["id"],
+                blkr,
+                t_data if relation == "blocked-by" else s_data,
             )
-    _apply_link(
-        api, (source, target), (s_data, t_data), relation, (remove, caller, dry_run)
-    )
-    kind, f_edge, i_edge = _EDGES[relation]
+        (link_dependency, unlink_dependency)[rem](
+            blk, blkr, client=api, caller=caller, dry_run=dry
+        )
+    elif not dry:
+        if relation == "duplicate-of":
+            api.rest(
+                "PATCH",
+                source.path,
+                {"state": "open"}
+                if rem
+                else {"state": "closed", "state_reason": "duplicate"},
+            )
+        _audit(source, f"{'un' if rem else ''}link_{kind}", caller=caller)
     f_ref, t_ref = (target, source) if relation == "blocking" else (source, target)
-    result: Json = {
-        "action": "remove" if remove else "set",
+    res: Json = {
+        "action": "remove" if rem else "set",
         "kind": kind,
         "direction": relation,
-        "dry_run": dry_run,
+        "dry_run": dry,
         "endpoints": {
             "source": {"ref": source.issue_id, "id": s_data["id"]},
             "target": {"ref": target.issue_id, "id": t_data["id"]},
@@ -546,6 +523,4 @@ def link_issue(
         "forward": {"from": f_ref.issue_id, "to": t_ref.issue_id, "edge": f_edge},
         "inverse": {"from": t_ref.issue_id, "to": f_ref.issue_id, "edge": i_edge},
     }
-    if relation == "pr":
-        result["satisfied"] = merged
-    return result
+    return res | extra

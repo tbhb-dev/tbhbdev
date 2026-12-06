@@ -341,6 +341,16 @@ def _lint(args: argparse.Namespace, prog: str) -> int:
     return 1 if result.refusals else 0
 
 
+_LINK_FLAGS = (
+    ("--parent", "parent_issue", "parent"),
+    ("--blocked-by", "blocked_by", "blocked-by"),
+    ("--blocking", "blocking", "blocking"),
+    ("--duplicate-of", "duplicate_of", "duplicate-of"),
+    ("--related", "related", "related"),
+    ("--pr", "pr", "pr"),
+)
+
+
 def _resolve_ref(
     raw: tuple[str | None, int], default_repo: str | None = None
 ) -> content.IssueRef:
@@ -357,63 +367,32 @@ def _build_link_parser(prog: str) -> argparse.ArgumentParser:
     linking = sub.add_parser("link", help="Set or remove an issue link.")
     linking.add_argument("issue", type=close.issue_reference)
     rel = linking.add_mutually_exclusive_group(required=True)
-    for flag, dest in (
-        ("--parent", "parent_issue"),
-        ("--blocked-by", "blocked_by"),
-        ("--blocking", "blocking"),
-        ("--duplicate-of", "duplicate_of"),
-        ("--related", "related"),
-        ("--pr", "pr"),
-    ):
+    for flag, dest, _ in _LINK_FLAGS:
         rel.add_argument(flag, dest=dest, type=close.issue_reference)
-    for p_sub in (
+    for sub_p in (
         linking,
         *(sub.add_parser(v) for v in ("link-sub", "unlink-sub", "block", "unblock")),
     ):
-        p_sub.add_argument("--dry-run", action="store_true")
-        p_sub.add_argument("--if-version", type=_positive_int, default=None)
-        if p_sub is linking:
-            p_sub.add_argument("--remove", action="store_true")
-        elif p_sub.prog.endswith(("block", "unblock")):
-            p_sub.add_argument("first", type=close.issue_reference)
-            d = p_sub.add_mutually_exclusive_group(required=True)
+        sub_p.add_argument("--dry-run", action="store_true")
+        sub_p.add_argument("--if-version", type=_positive_int, default=None)
+        if sub_p is linking:
+            sub_p.add_argument("--remove", action="store_true")
+        elif sub_p.prog.endswith(("block", "unblock")):
+            sub_p.add_argument("first", type=close.issue_reference)
+            d = sub_p.add_mutually_exclusive_group(required=True)
             d.add_argument(
                 "--by", "--blocked-by", dest="blocked_by", type=close.issue_reference
             )
             d.add_argument("--blocking", type=close.issue_reference)
         else:
-            p_sub.add_argument("first", type=close.issue_reference)
-            p_sub.add_argument("second", type=close.issue_reference)
+            sub_p.add_argument("first", type=close.issue_reference)
+            sub_p.add_argument("second", type=close.issue_reference)
     creating = sub.add_parser("create", help="Create a GitHub issue.")
     close.add_creation_arguments(creating)
     creating.add_argument(
         "--blocked-by", action="append", default=[], type=close.parent_reference
     )
     return parser
-
-
-def _link_spec(
-    args: argparse.Namespace,
-) -> tuple[tuple[str | None, int], tuple[str | None, int], str, bool]:
-    if args.verb == "link":
-        for attr, rel in (
-            ("parent_issue", "parent"),
-            ("blocked_by", "blocked-by"),
-            ("blocking", "blocking"),
-            ("duplicate_of", "duplicate-of"),
-            ("related", "related"),
-            ("pr", "pr"),
-        ):
-            if (target := getattr(args, attr)) is not None:
-                return args.issue, target, rel, args.remove
-    if args.verb in {"link-sub", "unlink-sub"}:
-        return args.second, args.first, "parent", args.verb == "unlink-sub"
-    remove = args.verb == "unblock"
-    return (
-        (args.first, args.blocked_by, "blocked-by", remove)
-        if args.blocked_by is not None
-        else (args.first, args.blocking, "blocking", remove)
-    )
 
 
 def _run_link_or_create(args: argparse.Namespace) -> int:
@@ -451,12 +430,31 @@ def _run_link_or_create(args: argparse.Namespace) -> int:
                     res, _resolve_ref(raw, args.repo), rel, caller=caller
                 )
             return EXIT_OK
-        raw_src, raw_tgt, rel, remove = _link_spec(args)
+        if args.verb == "link":
+            src, tgt, rel, rem = next(
+                (args.issue, getattr(args, d), r, args.remove)
+                for _, d, r in _LINK_FLAGS
+                if getattr(args, d) is not None
+            )
+        elif args.verb in {"link-sub", "unlink-sub"}:
+            src, tgt, rel, rem = (
+                args.second,
+                args.first,
+                "parent",
+                args.verb == "unlink-sub",
+            )
+        else:
+            rem = cast("bool", args.verb == "unblock")
+            src, tgt, rel = (
+                (args.first, args.blocked_by, "blocked-by")
+                if args.blocked_by is not None
+                else (args.first, args.blocking, "blocking")
+            )
         out = content.link_issue(
-            _resolve_ref(raw_src),
-            _resolve_ref(raw_tgt),
+            _resolve_ref(src),
+            _resolve_ref(tgt),
             rel,
-            remove=remove,
+            remove=rem,
             if_version=args.if_version,
             caller="tbhbdev issue",
             dry_run=args.dry_run,
