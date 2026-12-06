@@ -1,7 +1,8 @@
 """Deploy the managed agent settings from the 1Password Connect server.
 
-The command reads the Connect token from a root-owned file that is never a
-symlink, fetches the settings document and writes it as root. Check mode reports
+The command reads the agent's provisioned Connect token, a mode 0600 file that is
+never a symlink and is owned by root or the agent account, fetches the settings
+document from the shared vault that token reads and writes it as root. Check mode reports
 the proposed change and writes nothing. Its standalone ``changed`` line is what
 the Ansible role reads.
 """
@@ -9,6 +10,7 @@ the Ansible role reads.
 import difflib
 import json
 import os
+import pwd
 import stat
 import tempfile
 from pathlib import Path
@@ -25,9 +27,13 @@ if TYPE_CHECKING:
 
     from tbhbops_cli.cli import System
 
-TOKEN_FILE = Path("/etc/tbhbops/connect-token")  # nosec B105
+# The token the Linux installer leaves for the agent; its grants reach host-0-shared.
+TOKEN_OWNER = "agent"  # nosec B105
+TOKEN_FILE = Path(  # nosec B105
+    f"/home/{TOKEN_OWNER}/.config/tbhbdev/secrets/connect-token"
+)
 TARGET = Path("/etc/claude-code/managed-settings.json")
-REFERENCE = "op:\x2f/hosts/agent-managed-settings/settings"
+REFERENCE = "op:\x2f/host-0-shared/agent-managed-settings/settings"
 UNSAFE = "token_file: Credential file is unavailable or unsafe"  # nosec B105
 BAD_ITEM = "the settings item is unavailable or not a JSON object"
 PRIVATE_MODE = 0o600
@@ -55,13 +61,24 @@ def parser(groups: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     )
 
 
+def owners() -> set[int]:
+    """The accounts that may own the token: the caller, root and the agent."""
+    found = {0, os.geteuid()}
+    try:
+        found.add(pwd.getpwnam(TOKEN_OWNER).pw_uid)
+    except KeyError:
+        pass
+    return found
+
+
 def read_token(path: Path) -> str:
     """Read the token after checking the opened directory and file."""
+    allowed = owners()
     try:
         directory = os.open(path.parent, DIRECTORY_FLAGS)
         try:
             parent = os.fstat(directory)
-            if parent.st_uid not in {0, os.geteuid()} or parent.st_mode & 0o022:
+            if parent.st_uid not in allowed or parent.st_mode & 0o022:
                 raise CliError(UNSAFE)
             descriptor = os.open(path.name, FILE_FLAGS, dir_fd=directory)
         finally:
@@ -71,7 +88,7 @@ def read_token(path: Path) -> str:
             if (
                 not stat.S_ISREG(found.st_mode)
                 or stat.S_IMODE(found.st_mode) != PRIVATE_MODE
-                or found.st_uid != os.geteuid()
+                or found.st_uid not in allowed
             ):
                 raise CliError(UNSAFE)
             token = stream.read().decode().strip()

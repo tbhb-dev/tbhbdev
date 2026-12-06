@@ -182,3 +182,10 @@ def test_the_command_refuses_to_write_without_root_through_the_cli(
     argv = ["settings", "sync", "--token-file", str(token_file)]
     assert cli.run(argv, system, io.StringIO(), err) == 1
     assert "requires root" in err.getvalue()
+
+
+def test_the_defaults_match_the_provisioned_agent_token() -> None:
+    assert settings.TOKEN_FILE == Path(
+        "/home/agent/.config/tbhbdev/secrets/connect-token"
+    )
+    assert settings.REFERENCE.startswith("op:\x2f/host-0-shared/")
