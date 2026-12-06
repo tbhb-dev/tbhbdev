@@ -7,7 +7,7 @@ import re
 
 from tbhbdev.identity.models import EFFORTS, SLUGS
 from tbhbdev.identity.records import HASH_RE
-from tbhbdev.identity.trailers import ATTR_ORDER, KEY_ASSIST, KEY_GEN, start_ok
+from tbhbdev.identity.trailers import ATTR_ORDER, KEY_ASSIST, KEY_GEN, PARTS, start_ok
 
 REQUIRED = {"LLM": ("harness", "model"), "tbhbdev": ("command", "version")}
 
@@ -32,6 +32,8 @@ def check_pair(pair: str) -> str | None:
         problem = f"bad {key} hash"
     elif key == "started_at" and not start_ok(value):
         problem = f"bad started_at {value}"
+    elif key == "part" and value not in PARTS:
+        problem = f"bad part {value}"
     elif (
         key == "harness"
         and value != "unknown"

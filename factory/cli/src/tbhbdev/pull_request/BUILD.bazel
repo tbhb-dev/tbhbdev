@@ -39,6 +39,7 @@ cli_py_library(
         ":tools",
         "//factory/cli/src/tbhbdev/identity:attribution",
         "//factory/cli/src/tbhbdev/identity:models",
+        "//factory/cli/src/tbhbdev/identity:sessions",
         "//factory/cli/src/tbhbdev/identity:trailers",
         "//factory/cli/src/tbhbdev/identity/commit:grammar",
     ],

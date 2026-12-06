@@ -32,7 +32,7 @@ from unit.pull_request.pr_test_support import (
 from tbhbdev.guard.secret_scan import REPO_RULES, without_name_rules
 from tbhbdev.identity import records, sessions
 from tbhbdev.identity.claude import commands
-from tbhbdev.identity.trailers import format_value
+from tbhbdev.identity.trailers import format_value, replace_trailer_fields
 from tbhbdev.pull_request import attribution as pr_attribution
 from tbhbdev.pull_request import opened
 from tbhbdev.pull_request.draft import DRAFT
@@ -41,6 +41,11 @@ agent = pr_test_support.agent
 draft_world = pr_test_support.draft_world
 host_names = pr_test_support.host_names
 world = pr_test_support.world
+
+
+def built(value: str) -> str:
+    """The value as the body shows it for a build session."""
+    return replace_trailer_fields(value, {"part": "build"})
 
 
 def value(**attrs: str) -> str:
@@ -57,7 +62,7 @@ def test_create_scans_the_final_title_and_body(
     assert call["cwd"] == str(world.root)
     _, gh = world.calls("gh")
     assert call["stdin"] == f"fix: x\n\n{gh['stdin']}"
-    assert str(call["stdin"]).endswith(f"Assisted-by: {POSTING}\n")
+    assert str(call["stdin"]).endswith(f"Assisted-by: {built(POSTING)}\n")
 
 
 def test_edit_scans_the_final_title_and_body(world: World) -> None:
@@ -258,7 +263,7 @@ def test_create_writes_opened_by_first_and_the_ledger(
     assert run_main("create", env=agent) == 0
     _, call = world.calls("gh")
     assert str(call["stdin"]).endswith(
-        f"\nv\n\n{OPENER}\nGenerated-by: {GEN}\nAssisted-by: {POSTING}\n"
+        f"\nv\n\n{OPENER}\nGenerated-by: {built(GEN)}\nAssisted-by: {built(POSTING)}\n"
     )
     assert "subagent=" not in OPENER
     path = ledgers(world) / f"{records.hx(ROOT)}.json"
@@ -324,7 +329,8 @@ def test_a_subagent_opens_under_its_root(
     if root_model:
         assert str(call["stdin"]).endswith(
             f"\n\n{OPENER}\nAssisted-by: LLM harness=claude-code:2.1.0;"
-            f"model=anthropic:claude-x;session={ROOT};subagent={child};surface=cli\n"
+            f"model=anthropic:claude-x;part=build;session={ROOT};"
+            f"subagent={child};surface=cli\n"
         )
         assert opened.read_ledger(ROOT) == {"tbhb-dev/tbhbdev#1"}
     else:
