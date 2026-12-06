@@ -895,7 +895,7 @@ def test_edit_section_clear_fields_and_dry_run(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     before, path = _defect_fixture(), "/repos/example/demo/issues/7"
-    client = _setup_edit(monkeypatch, tmp_path, {path: json.loads(json.dumps(before))})
+    client = _setup_edit(monkeypatch, tmp_path, {path: copy.deepcopy(before)})
     assert _run_edit("--title Dry --clear-field Severity --dry-run") == 0
     dry = json.loads(capsys.readouterr().out)
     assert (dry["dry_run"], dry["changed_keys"], dry["proposed_version"]) == (
@@ -919,39 +919,31 @@ def test_edit_section_clear_fields_and_dry_run(
         == 0
     )
     capsys.readouterr()
-    assert (after["title"], after["labels"], after["assignees"]) == (
-        "New",
-        ["bug"],
-        [],
-    )
+    assert (after["title"], after["labels"], after["assignees"]) == ("New", ["bug"], [])
     assert '"Severity": "SEV1"' in str(after["body"])
 
 
 def test_edit_refuses_invalid_type_race_and_usage(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    cases: tuple[tuple[str, dict[str, object] | None], ...] = (
+    before, path = _defect_fixture(), "/repos/example/demo/issues/7"
+    for extra, parent in (
         ("--type UnknownType", None),
         ("--type Feature", {"type": {"name": "Task"}}),
-    )
-    for extra, parent in cases:
-        before, path = _defect_fixture(), "/repos/example/demo/issues/7"
-        issues: dict[str, dict[str, object]] = {path: json.loads(json.dumps(before))}
+    ):
+        item = copy.deepcopy(before)
+        issues: dict[str, dict[str, object]] = {path: item}
         if parent is not None:
-            before["parent_issue_url"] = (
+            item["parent_issue_url"] = (
                 "https://api.github.com/repos/example/demo/issues/2"
             )
-            issues[path], issues["/repos/example/demo/issues/2"] = (
-                json.loads(json.dumps(before)),
-                parent,
-            )
+            issues["/repos/example/demo/issues/2"] = dict[str, object](parent)
         client = _setup_edit(monkeypatch, tmp_path, issues)
         assert _run_edit(extra) == 1
         assert capsys.readouterr().out == ""
         assert not any(m == "PATCH" for m, _, _ in client.calls)
-        assert client.issues[path] == before
+        assert client.issues[path] == item
 
-    before, path = _defect_fixture(), "/repos/example/demo/issues/7"
     client = _setup_edit(monkeypatch, tmp_path, {path: copy.deepcopy(before)})
     assert _run_edit("--title X --if-version 99") == 1
     assert not any(m == "PATCH" for m, _, _ in client.calls)
