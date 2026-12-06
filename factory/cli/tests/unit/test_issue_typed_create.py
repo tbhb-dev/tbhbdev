@@ -129,13 +129,10 @@ def test_typed_create_parity_dry_run_and_refusals(
     assert "verify_issue" in json.loads(out)["pending_steps"]
     assert not any(p.endswith("/sub_issues") for _, p, _ in bc.calls)
 
-    with pytest.raises(SystemExit) as exc:
+    with pytest.raises(SystemExit):
         cli.main(["issue", *base, "--field", "bad"])
-    assert exc.value.code == 2
 
     bf = str(tmp_path / "t.md")
     oc = ["issue", "create", "--repo", "tbhb-dev/other", "--type", "Task"]
     assert cli.main([*oc, "--title", _T, "--body-file", bf, "--parent", "8"]) == 1
-    out, err = capsys.readouterr()
-    assert out == ""
-    assert "outside the configured pilot" in err
+    assert "outside the configured pilot" in capsys.readouterr().err

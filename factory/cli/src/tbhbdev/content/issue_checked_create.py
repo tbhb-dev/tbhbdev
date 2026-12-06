@@ -148,11 +148,11 @@ def checked_create(
             )
         except Refused:
             if receipt is not None:
-                steps = [*receipt.pending_steps, "verify_issue"]
+                p = [*receipt.pending_steps, "verify_issue"]
                 out["receipt"] = {
                     **asdict(receipt),
                     "status": "pending",
-                    "pending_steps": steps,
+                    "pending_steps": p,
                 }
             raise
         rec_dict = asdict(receipt) if receipt is not None else {}
