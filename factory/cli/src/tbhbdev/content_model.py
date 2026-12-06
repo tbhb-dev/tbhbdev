@@ -149,32 +149,6 @@ class _Document:
         if self.offsets[-1] != len(source):
             self.offsets.append(len(source))
 
-    def take_issue_record(self, nodes: list[SyntaxTreeNode]) -> tuple[str, Json | None]:
-        """Read the final record fence and remove its node from the body."""
-        if not nodes or nodes[-1].type != "fence":
-            return self.source, None
-        node = nodes[-1]
-        if node.info.strip() != _ISSUE_RECORD_INFO:
-            return self.source, None
-        start, end = cast("tuple[int, int]", node.map)
-        last_line = self.source[self.offsets[end - 1] : self.offsets[end]]
-        closing = last_line.strip(" \t\r\n")
-        if not closing.startswith(node.markup) or closing.strip(node.markup[0]):
-            message = "Issue record fence must be closed"
-            raise ValueError(message)
-        record: object = json.loads(node.content)
-        envelope = cast("Json", record) if isinstance(record, dict) else {}
-        version = envelope.get("version")
-        if type(version) is not int or version != _ISSUE_RECORD_VERSION:
-            message = "Unsupported issue record version"
-            raise ValueError(message)
-        values = envelope.get("values")
-        if not isinstance(values, dict):
-            message = "Issue record values must be an object"
-            raise TypeError(message)
-        nodes.pop()
-        return self.source[: self.offsets[start]], cast("Json", values)
-
     def point(self, offset: int) -> dict[str, int]:
         line = bisect_right(self.offsets, offset) - 1
         if offset == len(self.source) and not self.source.endswith(("\n", "\r")):
@@ -378,12 +352,41 @@ def _parse(markdown: str) -> list[SyntaxTreeNode]:
     return SyntaxTreeNode(parser.parse(markdown)).children
 
 
+def split_issue_record(markdown: str) -> tuple[str, Json | None]:
+    """Return the prose and values from the final issue record fence."""
+    if _ISSUE_RECORD_INFO not in markdown:
+        return markdown, None
+    nodes = _parse(markdown)
+    if not nodes or nodes[-1].type != "fence":
+        return markdown, None
+    node = nodes[-1]
+    if node.info.strip() != _ISSUE_RECORD_INFO:
+        return markdown, None
+    start, end = cast("tuple[int, int]", node.map)
+    offsets = _Document(markdown).offsets
+    closing = markdown[offsets[end - 1] : offsets[end]].strip(" \t\r\n")
+    if not closing.startswith(node.markup) or closing.strip(node.markup[0]):
+        message = "Issue record fence must be closed"
+        raise ValueError(message)
+    record: object = json.loads(node.content)
+    envelope = cast("Json", record) if isinstance(record, dict) else {}
+    version = envelope.get("version")
+    if type(version) is not int or version != _ISSUE_RECORD_VERSION:
+        message = "Unsupported issue record version"
+        raise ValueError(message)
+    values = envelope.get("values")
+    if not isinstance(values, dict):
+        message = "Issue record values must be an object"
+        raise TypeError(message)
+    return markdown[: offsets[start]], cast("Json", values)
+
+
 def render_issue_body(body: str, record: Json) -> str:
     """Render the body for the issue writer to scan and send.
 
     Replace an existing trailing record. The values must be JSON compatible.
     """
-    body, _ = _Document(body).take_issue_record(_parse(body))
+    body, _ = split_issue_record(body)
     envelope = {"version": _ISSUE_RECORD_VERSION, "values": record}
     payload = json.dumps(envelope, ensure_ascii=False, allow_nan=False, indent=2)
     prose = body.rstrip("\r\n")
@@ -403,19 +406,16 @@ def normalize(
     Input starts with a nonempty level-one ATX title, except for the
     `issue-comment` and `pr-review` objects, which keep leading text as a
     `preamble` block. Section and draft word, character and paragraph metrics
-    exclude headings. For issues, a trailing record fence contributes its values
-    to metadata under `record`. Other metadata must already contain JSON values.
-    Frontmatter is the caller's job.
+    exclude headings. For issues, use `split_issue_record` to read values from
+    the trailing record fence, which the Draft excludes. Metadata must already
+    contain JSON values. Frontmatter is the caller's job.
     """
     titled = object not in {"issue-comment", "pr-review"}
     markdown = markdown.replace("\x00", "\ufffd")  # The parser does too.
+    if object == "issue":
+        markdown, _ = split_issue_record(markdown)
     nodes = _parse(markdown)
     doc = _Document(markdown)
-    if object == "issue":
-        markdown, record = doc.take_issue_record(nodes)
-        if record is not None:
-            metadata = {**metadata, "record": record}
-            doc = _Document(markdown)
     blocks: dict[str, dict[str, builtins.object]] = {}
     groups = _groups(nodes[1:] if titled else nodes)
     starts = [doc.offsets[cast("tuple[int, int]", g[0].map)[0]] for g in groups]
