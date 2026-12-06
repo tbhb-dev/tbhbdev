@@ -44,3 +44,14 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/pull_request:tools",
     ],
 )
+
+cli_py_library(
+    name = "org_fields",
+    srcs = ["org_fields.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":issues",
+        "//factory/cli/src/tbhbdev:content_model",
+    ],
+)
