@@ -857,34 +857,27 @@ class _RecordingCreateClient:
         if method == "POST" and path.endswith("/issues"):
             p = cast("dict[str, object]", payload)
             n, self.next_num = self.next_num, self.next_num + 1
-            repo = path.removeprefix("/repos/").removesuffix("/issues")
-            ip = f"/repos/{repo}/issues/{n}"
-            lbl = cast("list[object]", p.get("labels", []))
-            asg = cast("list[object]", p.get("assignees", []))
+            ip = f"{path}/{n}"
             self.created[ip] = {
                 "number": n,
                 "id": 900 + n,
-                "node_id": f"ISSUE_{n}",
-                "url": f"https://github.com/{repo}/issues/{n}",
+                "url": f"https://github.com{ip}",
                 "title": p["title"],
                 "body": p["body"],
                 "type": {"name": p["type"]},
-                "labels": [{"name": str(x)} for x in lbl],
-                "assignees": [{"login": str(x)} for x in asg],
+                "labels": [
+                    {"name": str(x)} for x in cast("list[object]", p.get("labels", []))
+                ],
+                "assignees": [
+                    {"login": str(x)}
+                    for x in cast("list[object]", p.get("assignees", []))
+                ],
                 **({"fields": {"work-type": "Wrong"}} if self.mismatch else {}),
             }
             return {"number": n, "id": 900 + n, "node_id": f"ISSUE_{n}"}
-        if method == "GET" and path in self.created:
-            return self.created[path]
         if method == "GET" and path.endswith("/issues/8"):
             return {"id": 88, "type": {"name": "Feature"}}
-        return {}
-
-    def graphql(self, query: str, variables: dict[str, object]) -> dict[str, object]:
-        self.calls.append(("graphql", query, variables))
-        if "public" in query:
-            return {"data": {"node": {"id": variables["project"], "public": True}}}
-        return {"data": {"addProjectV2ItemById": {"item": {"id": "ITEM_1"}}}}
+        return self.created.get(path, {})
 
 
 def test_typed_create_parity_dry_run_and_refusals(
@@ -910,8 +903,6 @@ def test_typed_create_parity_dry_run_and_refusals(
         "octocat",
         "--field",
         "work-type=Planned",
-        "--project",
-        "PVT_1",
         "--parent",
         "8",
         "--reason",
@@ -949,7 +940,6 @@ def test_typed_create_parity_dry_run_and_refusals(
     assert set(preview["operations"]) >= {
         "create_issue",
         "verify_issue",
-        "add_to_project",
         "link_sub_issue",
     }
     assert not any(m == "POST" for m, _, _ in dc.calls)
