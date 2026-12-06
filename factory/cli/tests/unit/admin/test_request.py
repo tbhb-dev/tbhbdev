@@ -43,6 +43,21 @@ class Fake:
     stores: list[int] = field(default_factory=list)
 
 
+def assert_before_record(tmp_path: Path, req: httpx2.Request) -> None:
+    # The durable before record must exist before even installation lookup.
+    entries = [
+        json.loads(line)
+        for line in (tmp_path / "audit/calls.jsonl").read_text().splitlines()
+    ]
+    # Each request has its own durable before record, even when a lookup
+    # for the same call finished in between.
+    assert any(
+        e["phase"] == "before" and e["method"] == req.method
+        for e in entries
+        if not req.url.path.endswith(("/installation", "/access_tokens"))
+    ) or req.url.path.endswith(("/installation", "/access_tokens"))
+
+
 @pytest.fixture
 def fake(tmp_path: Path, config_file: Path) -> Fake:
     settings = request.Settings(item="item-admin", vault="vault-admin")
@@ -71,18 +86,7 @@ def fake(tmp_path: Path, config_file: Path) -> Fake:
 
     def transport(req: httpx2.Request) -> httpx2.Response:
         requests.append(req)
-        # The durable before record must exist before even installation lookup.
-        entries = [
-            json.loads(line)
-            for line in (tmp_path / "audit/calls.jsonl").read_text().splitlines()
-        ]
-        # Each request has its own durable before record, even when a lookup
-        # for the same call finished in between.
-        assert any(
-            e["phase"] == "before" and e["method"] == req.method
-            for e in entries
-            if not req.url.path.endswith(("/installation", "/access_tokens"))
-        ) or req.url.path.endswith(("/installation", "/access_tokens"))
+        assert_before_record(tmp_path, req)
         if result.failure == "network":
             raise httpx2.ReadError(TOKEN)
         if req.url.path.endswith("/installation"):
