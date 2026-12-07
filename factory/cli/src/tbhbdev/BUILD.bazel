@@ -349,14 +349,6 @@ py_binary(
 )
 
 cli_py_library(
-    name = "github_tls",
-    srcs = ["github_tls.py"],
-    imports = [".."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = ["@cli_pip//certifi"],
-)
-
-cli_py_library(
     name = "content_decision_record",
     srcs = ["content_decision_record.py"],
     imports = [".."],
