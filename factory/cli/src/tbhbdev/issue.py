@@ -22,7 +22,7 @@ from tbhbdev import (
     issue_move_touches,
     issue_status,
 )
-from tbhbdev.content import issue_relations, org_fields
+from tbhbdev.content import issue_relations
 from tbhbdev.content import issues as content
 from tbhbdev.content.issue_client import GhClient, SubprocessError, audit, visibility
 from tbhbdev.content.issues import IssueRef, WorkNote
@@ -114,12 +114,6 @@ def _build_new_parser(prog: str) -> _Parser:
     update = sub.add_parser("update", help="Update an existing issue.")
     update.add_argument("--title", type=_non_blank, default=None)
     update.add_argument("--state", choices=("open", "closed"), default=None)
-    update.add_argument(
-        "--status",
-        type=_non_blank,
-        default=None,
-        help="Vault status; GitHub writes set Status, Readiness, and Verification.",
-    )
     comment = sub.add_parser("comment", help="Append a note to owner/repo#N.")
     comment.add_argument("--body", required=True, type=_non_blank)
     comment.add_argument("--kind", choices=content.WORK_NOTE_KINDS)
@@ -197,18 +191,13 @@ def _run_github(args: argparse.Namespace, ref: IssueRef) -> str:
         content.close_issue(ref, "completed", client=api, dry_run=True)
     if args.dry_run:
         return json.dumps({"dry_run": True, "issue": current | payload})
-    if args.status:
-        org_fields.write_vault_status(ref, args.status, org_fields, client=api)
-    updated = api.rest("PATCH", ref.path, dict(payload)) if payload else current
+    updated = api.rest("PATCH", ref.path, dict(payload))
     audit(ref, args.verb, "pass")
     return json.dumps({"dry_run": False, "issue": updated})
 
 
 def _run_write(args: argparse.Namespace) -> str:
     writer = os.environ.get("TBHBDEV_ISSUE_WRITER")
-    if getattr(args, "status", None) and writer != "github":
-        msg = "--status requires TBHBDEV_ISSUE_WRITER=github"
-        raise _UsageError(msg)
     match = _REFERENCE.fullmatch(args.id)
     if writer == "github" or (writer is None and args.verb == "comment" and match):
         if match is None or args.if_sha is not None or args.lock_held:
@@ -330,8 +319,8 @@ def _run_new(argv: list[str], prog: str) -> int:
     try:
         parser = _build_new_parser(prog)
         args = parser.parse_args(argv)
-        if args.verb == "update" and not (args.title or args.state or args.status):
-            parser.error("update needs --title, --state, or --status")
+        if args.verb == "update" and args.title is None and args.state is None:
+            parser.error("update needs --title or --state")
         output = _run_read(args) if args.verb in READ_VERBS else _run_write(args)
     except (_UsageError, content.Refused) as exc:
         print(f"{prog}: {exc}", file=sys.stderr)
