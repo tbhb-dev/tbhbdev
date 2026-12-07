@@ -44,7 +44,7 @@ def _repo_from_path(path: str) -> str | None:
             return None
 
 
-class GhClient:
+class GitHubClient:
     """Use gh for reads and the issues App token for writes."""
 
     def __init__(self) -> None:
@@ -57,13 +57,22 @@ class GhClient:
         self._repo = repository
         self._projects = self._projects or projects
 
+    @staticmethod
+    def _job_token() -> str | None:
+        """Return the token an Actions job passes in place of the vault."""
+        if os.environ.get("GITHUB_ACTIONS") != "true":
+            return None
+        return os.environ.get("GH_TOKEN") or None
+
     def _write_env(self, repository: str | None, *, projects: bool) -> dict[str, str]:
         if repository is None:
             message = "cannot determine repository for issues App token"
             raise Refused(message)
         key = (repository, projects)
-        token = self._tokens.get(key) or (
-            self._tokens.get((repository, True)) if not projects else None
+        token = (
+            self._job_token()
+            or self._tokens.get(key)
+            or (self._tokens.get((repository, True)) if not projects else None)
         )
         if token is None:
             try:

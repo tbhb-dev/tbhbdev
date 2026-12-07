@@ -250,7 +250,7 @@ write_file(
                 "tbhbdev.identity.records": 237,
                 "tbhbdev.identity.trailers": 187,
                 "tbhbdev.pinned_tools.__init__": 180,
-                "tbhbdev.pinned_tools.resolve": 180,
+                "tbhbdev.support.resolve": 180,
             },
         }),
         "",

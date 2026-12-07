@@ -31,3 +31,14 @@ cli_py_test(
         "@cli_pip//pytest",
     ],
 )
+
+cli_py_test(
+    name = "test_resolve",
+    srcs = ["test_resolve.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/support:resolve",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)

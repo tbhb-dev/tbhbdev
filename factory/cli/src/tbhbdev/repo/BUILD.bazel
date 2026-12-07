@@ -27,7 +27,10 @@ cli_py_library(
     srcs = ["location.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = ["//factory/cli/src/tbhbdev/identity:trailers"],
+    deps = [
+        "//factory/cli/src/tbhbdev/identity:trailers",
+        "//factory/cli/src/tbhbdev/support:process",
+    ],
 )
 
 cli_py_library(

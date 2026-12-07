@@ -10,7 +10,7 @@ import httpx2
 
 from tbhbdev import secrets
 from tbhbdev.gh_app.api import detail, github_client, json_object, mint_token
-from tbhbdev.gh_app.runtime import GhAppError, default_env
+from tbhbdev.gh_app.runtime import GitHubAppError, default_env
 from tbhbdev.install.git.hooks import require_git_hooks
 from tbhbdev.merge import write
 from tbhbdev.merge.compose import build_message, require_final_body
@@ -121,7 +121,7 @@ def bypass_merge(
             "commit_message": message.body,
         }
         status, reason = put_merge(token, target, number, payload)
-    except (secrets.SecretsError, GhAppError, OSError, ValueError) as exc:
+    except (secrets.SecretsError, GitHubAppError, OSError, ValueError) as exc:
         status, reason = 0, f"token mint {type(exc).__name__}"
     row["result"] = "merged" if status == MERGED else f"failed: {status} {reason}"
     try:

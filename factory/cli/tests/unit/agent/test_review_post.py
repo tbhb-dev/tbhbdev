@@ -482,7 +482,7 @@ def test_validate_finds_the_pinned_cue_outside_a_checkout(
     def resolve(root: Path | None = None) -> Path:
         if not ((root or Path.cwd()) / "mise.toml").is_file():
             message = "cue not found"
-            raise cue_runtime.CueError(message)
+            raise cue_runtime.CUEError(message)
         return pinned()
 
     monkeypatch.chdir(outside)
@@ -632,7 +632,7 @@ def fail_token_mint(run: state.Run, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         credentials.gh_app_api,
         "mint_token",
-        Mock(side_effect=credentials.gh_app_runtime.GhAppError(MINT_ERROR_MARKER)),
+        Mock(side_effect=credentials.gh_app_runtime.GitHubAppError(MINT_ERROR_MARKER)),
     )
     monkeypatch.setattr(httpx2, "request", forbidden)
 
@@ -646,7 +646,7 @@ def test_a_failed_token_mint_logs_step_and_error_class(
     log = run.files.path("log").read_text()
     assert log == (
         "review not posted: reviews App token unavailable "
-        "(step: mint; error: GhAppError)\n"
+        "(step: mint; error: GitHubAppError)\n"
     )
     assert MINT_ERROR_MARKER not in log
 
@@ -662,7 +662,7 @@ def test_a_failed_sizing_token_mint_logs_step_and_error_class(
     log = run.files.path("log").read_text()
     assert log == (
         "review not posted: reviews App token with commit-status write access "
-        "unavailable (step: mint; error: GhAppError)\n"
+        "unavailable (step: mint; error: GitHubAppError)\n"
     )
     assert MINT_ERROR_MARKER not in log
 

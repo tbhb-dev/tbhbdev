@@ -176,7 +176,7 @@ def issue_client(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Mock:
         return responses[method, path]
 
     client = Mock(spec=close.content.Client, rest=Mock(side_effect=respond))
-    monkeypatch.setattr(close.content, "GhClient", lambda: client)
+    monkeypatch.setattr(close.content, "GitHubClient", lambda: client)
     monkeypatch.setattr(close.content, "_scan", Mock())
     monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
     return client
@@ -763,7 +763,7 @@ class TestDefaultIssueClient:
             ("example/demo", True)
         ]
 
-        client = github_client.GhClient()
+        client = github_client.GitHubClient()
         client.rest("POST", "/repos/example/demo/issues", {"title": "Cached"})
         client.rest("POST", "/repos/example/demo/issues", {"title": "Cached 2"})
         client.graphql("query { viewer { login } }", {})
@@ -795,7 +795,7 @@ class TestDefaultIssueClient:
             "load",
             Mock(side_effect=agent_credentials.userconfig.ConfigError("no config")),
         )
-        repo = cw.GhClient().rest("GET", "/repos/example/demo")
+        repo = cw.GitHubClient().rest("GET", "/repos/example/demo")
         assert repo["full_name"] == "example/demo"
         dry = create_demo(dry_run=True)
         assert isinstance(dry, dict)

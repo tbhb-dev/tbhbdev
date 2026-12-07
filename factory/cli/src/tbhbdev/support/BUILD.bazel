@@ -6,15 +6,39 @@ load("//factory/cli:python.bzl", "cli_py_library")
 
 repo_files(visibility = ["//factory/cli:__subpackages__"])
 
+cli_py_library(
+    name = "__init__",
+    srcs = ["__init__.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
+    name = "json",
+    srcs = ["json.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
 filegroup(
     name = "package_files",
-    srcs = glob(["*.py"]),
+    srcs = glob(
+        ["**"],
+        exclude = ["BUILD.bazel"],
+    ),
     visibility = ["//factory/cli:__pkg__"],
 )
 
 cli_py_library(
-    name = "__init__",
-    srcs = ["__init__.py"],
+    name = "process",
+    srcs = ["process.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
+    name = "polling",
+    srcs = ["polling.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
 )
@@ -25,9 +49,22 @@ cli_py_library(
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        "//factory/cli/src/tbhbdev/agent:gh_refresh",
-        "//factory/cli/src/tbhbdev/agent:model",
-        "//factory/cli/src/tbhbdev/pinned_tools:resolve",
-        "//factory/cli/src/tbhbdev/repo:location",
+        ":github_refresh",
+        ":process",
+        ":resolve",
     ],
+)
+
+cli_py_library(
+    name = "github_refresh",
+    srcs = ["github_refresh.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
+    name = "resolve",
+    srcs = ["resolve.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
 )

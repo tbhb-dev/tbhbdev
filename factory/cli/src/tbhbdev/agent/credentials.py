@@ -17,6 +17,9 @@ from tbhbdev.agent.decisions import auth, config, repo
 from tbhbdev.agent.model import Harness, Invalid, Profile
 from tbhbdev.gh_app import api as gh_app_api
 from tbhbdev.gh_app import runtime as gh_app_runtime
+from tbhbdev.support import polling
+from tbhbdev.support.github_refresh import FRESH_REFUSAL
+lazy from tbhbdev.support.json import JSONValue
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -191,7 +194,7 @@ TOKEN_ERRORS = (
     ValueError,
     KeyError,
     TypeError,
-    gh_app_runtime.GhAppError,
+    gh_app_runtime.GitHubAppError,
 )
 
 
@@ -253,7 +256,6 @@ def push_token(
 
 # Installation tokens live one hour; refresh five minutes early.
 FRESH_SECONDS = 3300
-FRESH_REFUSAL = "could not get a fresh GitHub credential before push"
 
 
 @dataclass(frozen=True)
@@ -409,13 +411,17 @@ def signing_agent(key: str, tmpdir: Path, deadline: float) -> subprocess.Popen[s
 
 
 def agent_ready(agent: subprocess.Popen[str], socket: Path, deadline: float) -> None:
-    while not socket.exists():
-        if agent.poll() is not None:
-            message = "run signing agent could not start"
-            raise Invalid(message)
-        if time.monotonic() >= deadline:
-            raise TimeoutError
-        time.sleep(0.01)
+    ready = polling.until(
+        lambda: socket.exists() or agent.poll() is not None,
+        deadline=deadline,
+        interval=0.01,
+    )
+    if socket.exists():
+        return
+    if ready:
+        message = "run signing agent could not start"
+        raise Invalid(message)
+    raise TimeoutError
 
 
 def auth_copy(source: Path, destination: Path) -> str | None:
@@ -433,7 +439,7 @@ def auth_after(destination: Path) -> str:
         message = "codex auth parent is redirected"
         raise Invalid(message)
     text = runfiles.read_owned(destination, 1024 * 1024, "codex auth")
-    document: auth.Json = json.loads(text)
+    document: JSONValue = json.loads(text)
     if not isinstance(document, dict):
         message = f"auth: found {auth.json_type(document)}; expected object"
         raise Invalid(message)

@@ -273,6 +273,7 @@ filegroup(
     ) + [
         "//factory/cli/tests/integration:test_ci_workflow_io.py",
         "//factory/cli/tests/integration:test_content_review.py",
+        "//factory/cli/tests/integration:test_issue_checks_workflow_io.py",
         "//factory/cli/tests/integration/agent:package_files",
         "//factory/cli/tests/integration/agent/decisions:package_files",
         "//factory/cli/tests/integration/agent/run_host:package_files",
@@ -449,6 +450,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent/driver:metadata",
         "//factory/cli/src/tbhbdev/agent/driver:startup",
         "//factory/cli/src/tbhbdev/agent/driver:version_heal",
+        "//factory/cli/src/tbhbdev/support:polling",
     ],
 )
 

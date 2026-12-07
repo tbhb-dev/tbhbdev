@@ -10,10 +10,9 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import TYPE_CHECKING
 
-from tbhbdev.agent import gh_refresh
-from tbhbdev.agent.model import Invalid
-from tbhbdev.pinned_tools.resolve import resolve
-from tbhbdev.repo.location import git as repo_git
+from tbhbdev.support import github_refresh
+from tbhbdev.support.process import git as repo_git
+from tbhbdev.support.resolve import resolve
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Generator, Mapping, Sequence
@@ -86,8 +85,8 @@ def find_tools(
 def _refresh_for_gh(argv: Sequence[str]) -> None:
     if argv and Path(argv[0]).name == GH:
         try:
-            gh_refresh.refresh_if_served()
-        except Invalid as exc:
+            github_refresh.refresh_if_served()
+        except github_refresh.RefreshError as exc:
             raise SystemExit(str(exc)) from None
 
 
