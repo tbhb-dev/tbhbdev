@@ -4,7 +4,7 @@ import re
 import subprocess  # nosec B404
 from contextlib import suppress
 from html import unescape
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 from urllib.parse import unquote
 
 from tbhbdev.content import (
@@ -12,6 +12,7 @@ from tbhbdev.content import (
     issue_journal,
     issue_projects,
     issue_relationships,
+    issue_roll_up,
     issue_transitions,
     issue_work_notes,
 )
@@ -19,12 +20,7 @@ from tbhbdev.content.issue_client import Client, GhClient, IssueRef
 from tbhbdev.content.issue_client import audit as _audit
 from tbhbdev.content.issue_client import visibility as _visibility
 from tbhbdev.content.issue_projects import ProjectFields
-from tbhbdev.content.issue_relationships import _issue_type
-from tbhbdev.content.issue_transitions import (
-    OPEN_WORK_STATUSES,
-    TransitionContext,
-    _read_field_values,
-)
+from tbhbdev.content.issue_transitions import OPEN_WORK_STATUSES, TransitionContext
 from tbhbdev.content.issue_work_notes import WORK_NOTE_KINDS, WorkNote
 from tbhbdev.content_model import Json, Refused, normalize, split_issue_record
 from tbhbdev.content_vet import check, check_close, format_refusal
@@ -413,89 +409,20 @@ def reopen_issue(
     )
 
 
-_ROLL_UP_TYPES = frozenset({"Epic", "Initiative"})
-_STARTED_STATUSES = frozenset({"In progress", "In review"})
-_ISSUE_URL = re.compile(
-    r"/repos/(?P<owner>[^/]+)/(?P<repo>[^/]+)/issues/(?P<number>\d+)$"
-)
-_PAGE_SIZE = 100
-
-
-def _ref_from_url(url: object) -> IssueRef | None:
-    match = _ISSUE_URL.search(url) if isinstance(url, str) else None
-    return match and IssueRef(match["owner"], match["repo"], int(match["number"]))
-
-
-def _roll_up(
-    target: tuple[Client, str], ref: IssueRef, issue: Json, values: dict[str, str]
-) -> bool:
-    """Move a Ready Epic or Initiative to In progress; report whether it moved."""
-    ready = values.get("Readiness") == "Ready" and values.get("Work status") == "Todo"
-    if _issue_type(issue) not in _ROLL_UP_TYPES or not ready:
-        return False
-    api, caller = target
-    ctx = TransitionContext(client=api, caller=caller)
-    reason = "An issue under this one started or closed."
-    issue_transitions.move_issue(
-        ref, "In progress", reason, (api, _check_text), ctx=ctx
-    )
-    return True
-
-
 def roll_up_ancestors(
     ref: IssueRef, *, client: Client | None = None, caller: str = "tbhbdev"
 ) -> list[str]:
-    """Move each Ready Epic or Initiative above ref to In progress.
-
-    Only a Todo ancestor whose Readiness is Ready moves, so an ancestor never
-    moves backward and is never closed. Return the ids of the issues moved.
-    """
+    """Move each Ready Epic or Initiative above ref to In progress."""
     api = _client(client, f"{ref.owner}/{ref.repo}", projects=True)
-    moved: list[str] = []
-    issue = api.rest("GET", ref.path)
-    while (parent := _ref_from_url(issue.get("parent_issue_url"))) is not None:
-        issue = api.rest("GET", parent.path)
-        if _roll_up((api, caller), parent, issue, _read_field_values(api, parent)):
-            moved.append(parent.issue_id)
-    return moved
-
-
-def _sub_issues(api: Client, ref: IssueRef) -> list[IssueRef]:
-    found: list[IssueRef] = []
-    page = 1
-    while True:
-        path = f"{ref.path}/sub_issues?per_page={_PAGE_SIZE}&page={page}"
-        children = cast("list[Json]", cast("object", api.rest("GET", path)))
-        found += [c for child in children if (c := _ref_from_url(child.get("url")))]
-        if len(children) < _PAGE_SIZE:
-            return found
-        page += 1
-
-
-def _repair(target: tuple[Client, str], ref: IssueRef, moved: list[str]) -> bool:
-    """Roll up below ref first, then report whether ref's tree has started."""
-    api, _ = target
-    issue = api.rest("GET", ref.path)
-    closed = issue.get("state") == "closed"
-    values = dict[str, str]() if closed else _read_field_values(api, ref)
-    below = [_repair(target, child, moved) for child in _sub_issues(api, ref)]
-    if any(below) and _roll_up(target, ref, issue, values):
-        moved.append(ref.issue_id)
-    return closed or values.get("Work status") in _STARTED_STATUSES or any(below)
+    return issue_roll_up.roll_up_ancestors(ref, (api, _check_text), caller)
 
 
 def repair_roll_up(
     ref: IssueRef, *, client: Client | None = None, caller: str = "tbhbdev"
 ) -> list[str]:
-    """Move each Ready Epic or Initiative in ref's tree that has started work.
-
-    Walk ref and everything under it. An ancestor moves to In progress when a
-    descendant is In progress, In review or closed. Return the ids moved.
-    """
+    """Move each Ready Epic or Initiative in ref's tree that has started work."""
     api = _client(client, f"{ref.owner}/{ref.repo}", projects=True)
-    moved: list[str] = []
-    _repair((api, caller), ref, moved)
-    return moved
+    return issue_roll_up.repair_roll_up(ref, (api, _check_text), caller)
 
 
 check_text = _check_text
