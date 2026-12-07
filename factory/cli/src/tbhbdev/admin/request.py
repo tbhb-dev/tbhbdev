@@ -159,7 +159,7 @@ def send(
     except gh_app_api.TokenResponseError as exc:
         msg = f"request_failed (HTTP {exc.status_code})"
         raise RefusedError(msg) from None
-    except gh_app_runtime.GhAppError, httpx2.HTTPError:
+    except gh_app_runtime.GitHubAppError, httpx2.HTTPError:
         msg = "request_failed"
         raise RefusedError(msg) from None
 

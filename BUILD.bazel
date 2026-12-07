@@ -32,6 +32,9 @@ exports_files([
     ".pre-commit-config.yaml",
 ])
 
+# //factory/cli/tests/integration:test_issue_checks_workflow_io
+exports_files([".github/workflows/issue-checks.yml"])
+
 # @tbhb_rules//repo/tests:affected_targets_test
 exports_files([".github/actions/affected-targets/action.yml"])
 

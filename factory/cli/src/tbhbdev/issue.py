@@ -20,11 +20,12 @@ from tbhbdev import (
     issue_ids,
     issue_import,
     issue_move_touches,
+    issue_record_audit,
     issue_status,
 )
-from tbhbdev.content import issue_relations
+from tbhbdev.content import issue_client, issue_relations
 from tbhbdev.content import issues as content
-from tbhbdev.content.issue_client import GhClient, SubprocessError, audit, visibility
+from tbhbdev.content.issue_client import GitHubClient, SubprocessError, visibility
 from tbhbdev.content.issues import IssueRef, WorkNote
 lazy from tbhbdev.pull_request import close
 
@@ -32,10 +33,6 @@ _REFERENCE = re.compile(r"(?P<owner>[\w.-]+)/(?P<repo>[\w.-]+)#(?P<number>[1-9][
 _NOTE = re.compile(r"\A---(\r?\n)(.*?)^---[ \t]*(?=\r?$)", re.MULTILINE | re.DOTALL)
 
 EXIT_STALE = 75
-
-VAULT_RECORD_KEYS = frozenset(
-    ["destination", "stack_on", "stack_reason", "needs", "blocked_by_unlinked"]
-)
 
 READ_VERBS = frozenset({"list", "show"})
 WRITE_VERBS = frozenset({"update", "comment", "reopen"})
@@ -180,7 +177,7 @@ def _run_github(args: argparse.Namespace, ref: IssueRef) -> str:
         request = (args.request_id, args.if_version)
         note = WorkNote(args.body, args.kind, args.corrects, original, request)
         return json.dumps(content.add_comment(ref, note, dry_run=args.dry_run))
-    api = GhClient()
+    api = GitHubClient()
     current = api.rest("GET", ref.path)
     _check_version(args, current.get("version"))
     payload = _fields(args, current.get("state"))
@@ -192,7 +189,7 @@ def _run_github(args: argparse.Namespace, ref: IssueRef) -> str:
     if args.dry_run:
         return json.dumps({"dry_run": True, "issue": current | payload})
     updated = api.rest("PATCH", ref.path, dict(payload))
-    audit(ref, args.verb, "pass")
+    issue_client.audit(ref, args.verb, "pass")
     return json.dumps({"dry_run": False, "issue": updated})
 
 
@@ -349,7 +346,7 @@ def _run_staged(argv: list[str], prog: str) -> int:
     lint.add_argument("--schemas", type=Path, default=content_vet.SCHEMAS)
     check = commands.add_parser("check", help="Check a live GitHub issue.")
     check.add_argument("source", help="owner/repo#N.")
-    for flag in ("--json", "--set-readiness", "--comment"):
+    for flag in ("--json", "--set-readiness", "--comment", "--skip-other-types"):
         check.add_argument(flag, action="store_true")
     check.add_argument("--schemas", type=Path, default=content_vet.SCHEMAS)
     stage = commands.add_parser("import", help="Check staged issue blocks.")
@@ -387,7 +384,7 @@ def _run_staged(argv: list[str], prog: str) -> int:
     args = parser.parse_args(argv)
     auditors = {
         "relations-audit": issue_relations.audit,
-        "record-audit": _audit_record_blocks,
+        "record-audit": issue_record_audit.run,
     }
     if auditor := auditors.get(args.command):
         return auditor(args.file, prog)
@@ -396,14 +393,41 @@ def _run_staged(argv: list[str], prog: str) -> int:
     if args.command == "lint":
         return _lint(args, prog)
     if args.command == "check":
-        return issue_check.run(
-            args.source,
-            json_output=args.json,
-            **{k: getattr(args, k) for k in ("schemas", "set_readiness", "comment")},
-        )
+        return _run_check(args, prog)
     if args.command == "ids":
         return issue_ids.run(args.file, prog)
     return _run_import(args.file, prog)
+
+
+def _run_check(args: argparse.Namespace, prog: str) -> int:
+    if args.skip_other_types:
+        code = _skip_other_type(args.source, prog)
+        if code is not None:
+            return code
+    return issue_check.run(
+        args.source,
+        json_output=args.json,
+        **{k: getattr(args, k) for k in ("schemas", "set_readiness", "comment")},
+    )
+
+
+def _skip_other_type(source: str, prog: str) -> int | None:
+    """Return an exit code when the issue is not a type the check handles."""
+    match = _REFERENCE.fullmatch(source)
+    if match is None:
+        print(f"{prog}: expected owner/repo#N, got {source!r}", file=sys.stderr)
+        return 2
+    ref = IssueRef(match["owner"], match["repo"], int(match["number"]))
+    try:
+        found = GitHubClient().rest("GET", ref.path)
+    except (OSError, subprocess.SubprocessError, ValueError) as exc:
+        print(f"{prog}: cannot read the issue type: {exc}", file=sys.stderr)
+        return 2
+    type_name = issue_check.issue_type_name(found)
+    if type_name in issue_check.APP_TYPES:
+        return None
+    print(f"skipped: {type_name or 'untyped'} issues are not checked")
+    return 0
 
 
 def _run_import(file: Path, prog: str) -> int:
@@ -442,7 +466,7 @@ def _read(source: str) -> tuple[str, str | None]:
     if match is None:
         return Path(source).read_text(encoding="utf-8"), None
     ref = IssueRef(match["owner"], match["repo"], int(match["number"]))
-    issue = GhClient().rest("GET", ref.path)
+    issue = GitHubClient().rest("GET", ref.path)
     text = f"# {issue['title']}\n\n{issue.get('body') or ''}"
     return text, issue_check.issue_type_name(issue)
 
@@ -484,51 +508,6 @@ _STAGED = frozenset(
         "move-touches",
     }
 )
-
-
-def _missing_record_keys(entry: dict[str, object]) -> tuple[str, list[str]] | None:
-    issue_id = str(entry["id"])
-    if entry.get("state", "open") != "open" or not entry.get("imported", True):
-        return None
-    vault = cast("dict[str, object]", entry.get("vault") or {})
-    raw_body = entry.get("body")
-    _, existing = content.split_issue_record("" if raw_body is None else str(raw_body))
-    present = existing if isinstance(existing, dict) else {}
-    missing = [
-        k
-        for k, v in vault.items()
-        if k in VAULT_RECORD_KEYS and v is not None and k not in present
-    ]
-    return (issue_id, missing) if missing else None
-
-
-def _load_record_findings(file: Path) -> list[tuple[str, list[str]]]:
-    raw = cast("dict[str, object]", json.loads(file.read_text(encoding="utf-8")))
-    raw_issues = cast("list[dict[str, object]]", raw["issues"])
-    return [
-        finding
-        for entry in raw_issues
-        if (finding := _missing_record_keys(entry)) is not None
-    ]
-
-
-def _audit_record_blocks(file: Path, prog: str) -> int:
-    try:
-        findings = _load_record_findings(file)
-    except (
-        OSError,
-        UnicodeError,
-        json.JSONDecodeError,
-        TypeError,
-        ValueError,
-        KeyError,
-        AttributeError,
-    ) as exc:
-        print(f"{prog}: cannot read issue records: {exc}", file=sys.stderr)
-        return 2
-    for issue_id, missing in findings:
-        print(f"{issue_id}: {', '.join(missing)}")
-    return 1 if findings else 0
 
 
 def main(argv: list[str], prog: str) -> int:

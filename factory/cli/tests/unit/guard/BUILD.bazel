@@ -196,6 +196,7 @@ cli_py_test(
     imports = ["../.."],
     deps = [
         "//factory/cli/src/tbhbdev/guard:pre_push_guard",
+        "//factory/cli/src/tbhbdev/support:process",
         "//factory/cli/tests:conftest",
         "//factory/cli/tests/unit/guard:test_pre_push_guard_hooks_io_support",
         "@cli_pip//pytest",

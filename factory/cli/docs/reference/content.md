@@ -24,7 +24,7 @@ Import issue and project writes from `tbhbdev.content.issues`.
 - `link_sub_issue(parent, child, *, client=None)` reads the child's database ID and links it to the parent, including across repositories in the organization.
 - `add_to_project(ref, project, fields=None, *, client=None)` adds an issue to a Projects v2 project. `project` is the project node ID. `fields` maps field node IDs to GraphQL field values, such as `{"FIELD_ID": {"singleSelectOptionId": "OPTION_ID"}}`.
 
-`IssueRef(owner, repo, number)` is a frozen `dataclass`. Every write accepts an injected `Client` with `rest(method, path, payload=None)` and `graphql(query, variables)` methods returning dictionaries. The default `GhClient` runs `gh api` with JSON input and inherits credentials from the environment. API errors propagate to the caller. Earlier successful writes remain applied if a later step fails.
+`IssueRef(owner, repo, number)` is a frozen `dataclass`. Every write accepts an injected `Client` with `rest(method, path, payload=None)` and `graphql(query, variables)` methods returning dictionaries. The default `GitHubClient` runs `gh api` with JSON input and inherits credentials from the environment. API errors propagate to the caller. Earlier successful writes remain applied if a later step fails.
 
 ## Review validation
 

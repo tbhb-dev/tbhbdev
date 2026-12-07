@@ -1,3 +1,3 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
-"""Helpers shared by the modules that run hooks."""
+"""Shared helpers and types the CLI modules call instead of repeating their own."""
