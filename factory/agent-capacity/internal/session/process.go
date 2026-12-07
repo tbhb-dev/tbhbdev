@@ -20,6 +20,8 @@ import (
 	"github.com/creack/pty"
 )
 
+var _ error = syscall.Errno(0)
+
 const (
 	loginWarning      = "Your login expires in 3 days"
 	terminalDrainWait = 100 * time.Millisecond
