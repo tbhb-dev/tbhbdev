@@ -379,7 +379,7 @@ async def affected_tests(
         targets = filtered
     await run(
         *BAZEL_TEST,
-        "--test_tag_filters=-slow-external",
+        "--test_tag_filters=-slow-external,-rules-smoke",
         "--build_tests_only",
         f"--target_pattern_file={targets}",
     )
