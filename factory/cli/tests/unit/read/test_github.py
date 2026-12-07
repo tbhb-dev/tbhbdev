@@ -432,3 +432,28 @@ def test_bootstrap_requests_and_stores_issue_type(tmp_path: Path) -> None:
     assert any("issueType { name }" in q for q in queries)
     rows = store.list_rows("issue")
     assert [r["type"] for r in rows] == ["Task", None]
+
+
+def test_graph_links_are_hydrated_across_nested_pages(tmp_path: Path) -> None:
+    def link(num: int) -> dict[str, object]:
+        return {"number": num, "repository": {"nameWithOwner": "tbhb-dev/Alpha"}}
+
+    issue = sc.snap_issue(1, "a") | {
+        "parent": link(9),
+        "subIssues": sc.sp([link(3)]),
+        "blockedBy": sc.sp([link(5)], "B1"),
+    }
+
+    def respond(query: str, _vars: dict[str, object]) -> dict[str, object]:
+        if "repository(" in query:
+            return sc.snap_repo([issue])
+        return {"data": {"node": {"blockedBy": sc.sp([link(4)])}}}
+
+    store = snap.IssueSnapshotStore(tmp_path / "s.sqlite3", _SCOPE)
+    store.bootstrap(sc.SnapClient(respond))
+    graph = store.list_rows("issue")[0]["graph"]
+    assert graph == {
+        "parent": "tbhb-dev/alpha#9",
+        "sub_issues": ["tbhb-dev/alpha#3"],
+        "blocked_by": ["tbhb-dev/alpha#4", "tbhb-dev/alpha#5"],
+    }

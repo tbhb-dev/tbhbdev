@@ -424,3 +424,39 @@ def test_list_rejects_snap_cursor_with_filter_before_reading_store(
     captured = capsys.readouterr()
     assert captured.out == ""
     assert "snapshot cursor cannot be used with list filters" in captured.err
+
+
+def _list_snapshot(*extra: str) -> int:
+    base = ["issue", "list", "--repo", "tbhb-dev/alpha", "--limit", "1", "--json"]
+    return cli.main([*base, *extra])
+
+
+def test_list_refuses_a_snap_cursor_under_another_reader(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _seed(tmp_path, monkeypatch, ["First", "Second"])
+    monkeypatch.setenv("TBHBDEV_SNAPSHOT_READER", "alice")
+    assert _list_snapshot("--snapshot") == 0
+    cursor = json.loads(capsys.readouterr().out)["next_cursor"]
+
+    monkeypatch.setenv("TBHBDEV_SNAPSHOT_READER", "bob")
+    assert _list_snapshot("--cursor", cursor) != 0
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "another reader" in captured.err
+
+
+def test_offline_read_refuses_after_the_credential_is_revoked(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    db = _seed(tmp_path, monkeypatch, ["First", "Second"])
+    scope = snap.SnapshotScope("default", ("tbhb-dev/alpha",))
+    snap.IssueSnapshotStore(db, scope).revoke_credential()
+    assert cli.main(["issue", "view", "tbhb-dev/alpha#1", "--offline", "--json"]) != 0
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "credential revoked" in captured.err

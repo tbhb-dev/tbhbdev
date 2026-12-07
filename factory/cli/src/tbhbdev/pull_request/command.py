@@ -8,8 +8,7 @@ from functools import partial
 from typing import TYPE_CHECKING, cast
 
 from tbhbdev import userconfig
-from tbhbdev.agent.decisions import host_names
-from tbhbdev.config import loader
+from tbhbdev.config import host_names, loader
 from tbhbdev.gh_app.shim import agent_operation
 from tbhbdev.identity.records import AttributionError
 from tbhbdev.install.git.hooks import require_git_hooks

@@ -59,7 +59,6 @@ from unit.pull_request.pr_test_support import (
 
 from tbhbdev.identity.commit.policy import AGENT_EMAIL
 from tbhbdev.identity.trailers import replace_trailer_fields
-from tbhbdev.support import preflight_gate
 
 agent = pr_test_support.agent
 draft_world = pr_test_support.draft_world
@@ -281,7 +280,7 @@ def test_agent_create_refuses_before_contacting_github(
     world.git("add", str(source))
     world.git("commit", "-qm", "Add preflight")
     sha = world.git("rev-parse", "HEAD").strip()
-    monkeypatch.setattr(preflight_gate, "REFUSE", True)
+    monkeypatch.setattr(pr_command.preflight_gate, "REFUSE", True)
 
     assert run_main("create", env=agent) == 1
     assert world.calls("gh") == world.calls("gh.repo") == []

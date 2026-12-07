@@ -38,7 +38,8 @@ def snap_issue(
         "issueType": {"name": issue_type} if issue_type is not None else None,
     }
     e, cur = sp([]), "C1" if more_comments else None
-    return base | {"issueFieldValues": e, "labels": e, "comments": sp(c, cur)}
+    nested = {"issueFieldValues": e, "labels": e, "comments": sp(c, cur)}
+    return base | nested | {"subIssues": e, "blockedBy": e}
 
 
 def snap_repo(issues: list[object], cursor: str | None = None) -> Json:
