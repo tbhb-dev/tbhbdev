@@ -144,6 +144,13 @@ def test_issue_unblock_accepts_githubs_empty_delete_response(
     assert capsys.readouterr() == ("", "")
 
 
+def test_link_duplicate_dry_run_does_not_write(link_api: Mock, tmp_path: Path) -> None:
+    argv = ["issue", "link", "example/demo#7", "--duplicate-of", "example/other#9"]
+    assert close.main([*argv, "--dry-run"]) == 0
+    link_api.graphql.assert_not_called()
+    assert not (tmp_path / "audit.jsonl").exists()
+
+
 @dataclass
 class Gh:
     """A stub gh: canned view output, and a record of what ran."""

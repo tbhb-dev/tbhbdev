@@ -13,6 +13,7 @@ CHILD = IssueRef("example", "demo", 1)
 OTHER = IssueRef("example", "demo", 2)
 CLOSED_PR = IssueRef("example", "demo", 8)
 MERGED_PR = IssueRef("example", "demo", 9)
+PRIVATE = IssueRef("example", "secret", 3)
 
 
 def node(number: int) -> str:
@@ -35,6 +36,8 @@ class Fake:
             return {}
         if path == "/repos/example/demo":
             return {"full_name": "example/demo", "visibility": "public"}
+        if path == "/repos/example/secret":
+            return {"full_name": "example/secret", "visibility": "private"}
         if path.endswith("/dependencies/blocked_by?per_page=100"):
             return []  # type: ignore[return-value]
         number = int(path.rsplit("/", 1)[1])
@@ -205,7 +208,12 @@ def test_a_failed_check_writes_nothing() -> None:
         edges.set_edge(api, edges.Kind.BLOCKER, CHILD, CHILD)
     with pytest.raises(Refused, match="cannot be its own duplicate"):
         edges.set_edge(api, edges.Kind.DUPLICATE, CHILD, CHILD)
+    with pytest.raises(Refused, match="is a pull request"):
+        edges.set_edge(api, edges.Kind.DUPLICATE, CHILD, CLOSED_PR)
+    with pytest.raises(Refused, match="cannot name a private duplicate target"):
+        edges.set_edge(api, edges.Kind.DUPLICATE, CHILD, PRIVATE)
     assert api.writes == []
+    assert api.calls == []
 
 
 def test_v1_only_a_merged_pull_request_satisfies_a_prerequisite() -> None:
