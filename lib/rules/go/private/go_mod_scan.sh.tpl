@@ -49,6 +49,10 @@ export GOTELEMETRY=off
 
 cd "$mod"
 "$go" mod vendor
+if [[ ! -f "$mod/vendor/modules.txt" ]]; then
+  echo "go_mod_scan_test: ok: no dependencies to scan"
+  exit 0
+fi
 
 # Exit 1 is a finding and 2 an operational failure; the report is on stdout.
 status=0
