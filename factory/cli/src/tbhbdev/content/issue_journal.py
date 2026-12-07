@@ -147,6 +147,11 @@ class IssueJournal:
         state = self._load(self._key("issue", issue_id)) or {}
         return cast("str | None", state.get("origin"))
 
+    def pending_steps(self, issue: str) -> tuple[str, ...]:
+        """Read the steps still pending for an issue address."""
+        state = self._load(self._key("issue", issue)) or {}
+        return tuple(cast("list[str]", state.get("pending_steps", [])))
+
     @contextmanager
     def request(
         self,

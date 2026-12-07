@@ -43,3 +43,8 @@ Use `owner/repo#N` for a qualified issue reference or `'#N'` for an issue in the
 GitHub requires the same repository owner for the parent and child when adding a sub-issue.
 With `--dry-run`, the command looks up the related issue and prints its numeric ID as JSON.
 This mode skips the write and audit entry.
+
+Use `tbhbdev issue pickup CONTEXT --repo OWNER/REPO` to select eligible issues in plan order.
+The JSON context supplies an ID map, ordered plans with slot limits, and watcher history.
+The command reports the selected IDs, each issue's plan memberships, and any reasons it could not be selected.
+Pass `--snapshot` to read a cached snapshot up to five minutes old, and use `--plan`, `--parent`, or `--blocker` to filter the report.
