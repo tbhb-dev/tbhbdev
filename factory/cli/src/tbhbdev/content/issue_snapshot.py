@@ -42,7 +42,7 @@ _REPO_QUERY = f"""query($owner: String!, $name: String!, $cursor: String) {{
 repository(owner: $owner, name: $name) {{
 nameWithOwner visibility isArchived defaultBranchRef {{ name }} updatedAt
 issues(first: 100, after: $cursor, states: [OPEN, CLOSED]) {{
-nodes {{ id number title body state updatedAt
+nodes {{ id number title body state updatedAt issueType {{ name }}
 parent {{ {_LINK} }}
 issueFieldValues(first: 100) {{ nodes {{ {_F_VALS} }} pageInfo {{
 hasNextPage endCursor }} }} labels(first: 100) {{ nodes {{ name }} pageInfo {{
@@ -216,6 +216,7 @@ def _issue_row(api: Client, repo: str, node: Json) -> Json:
 
         nested[fname] = _paginate(_fetch, ctx, initial=node.get(fname))
     lbls = nested["labels"]
+    issue_type = node.get("issueType")
     return {
         "address": addr,
         "repo": repo,
@@ -223,6 +224,7 @@ def _issue_row(api: Client, repo: str, node: Json) -> Json:
         "node_id": node_id,
         "title": str(node.get("title", "")),
         "state": str(node.get("state", "")).lower(),
+        "type": issue_type.get("name") if isinstance(issue_type, dict) else None,
         "body": str(node.get("body", "")),
         "fields": _extract_fields(nested["issueFieldValues"]),
         "labels": [r["name"] for r in lbls if isinstance(r.get("name"), str)],
@@ -459,11 +461,23 @@ class IssueSnapshotStore:
             if api is None:
                 _refuse("fresh snapshot requires an authorized client")
             self.bootstrap(api, work_project=work_project)
-        self._refuse_if_revoked()
-        with closing(sqlite3.connect(self.db_path)) as conn:
-            meta = conn.execute("SELECT published_at FROM snapshot_meta").fetchone()
-        if meta is None:
-            _refuse("no snapshot published")
+        kinds: dict[str, list[Json]] = {"repository": [], "issue": [], "work_item": []}
+        with closing(sqlite3.connect(self.db_path)) as conn, conn:
+            conn.execute("BEGIN")
+            if conn.execute(
+                "SELECT 1 FROM snapshot_revoked WHERE credential = ?",
+                (self.scope.credential,),
+            ).fetchone():
+                _refuse("credential revoked")
+            meta = conn.execute(
+                "SELECT published_at FROM snapshot_meta WHERE scope_key = ?",
+                (self.scope.key,),
+            ).fetchone()
+            if meta is None:
+                _refuse("no snapshot published")
+            for kind, row in conn.execute(
+                "SELECT kind, row_json FROM snapshot_rows ORDER BY row_key"
+            ):
+                kinds[kind].append(cast("Json", json.loads(row)))
         age = (datetime.now(UTC) - datetime.fromisoformat(meta[0])).total_seconds()
-        kinds = ("repository", "issue", "work_item")
-        return SnapshotResult({k: self.list_rows(k) for k in kinds}, age)
+        return SnapshotResult(kinds, age)

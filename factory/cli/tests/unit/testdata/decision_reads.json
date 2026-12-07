@@ -1,0 +1,20 @@
+[
+  [1, "Runtime ruling", {"status": "superseded"}],
+  [2, "Replacement", {
+    "links": {"supersedes": ["decision:1"]},
+    "dates": {"decided": "2026-06-01"},
+    "authority_basis": {"kind": "pre-authorization", "evidence": "issue:example/demo#7"}
+  }],
+  [3, "Amendment", {
+    "scope": [],
+    "links": {"amends": ["decision:2"]},
+    "dates": {"decided": "2026-06-03"}
+  }],
+  [4, "Runtime relay", {
+    "authority_basis": {"kind": "relay", "evidence": "issue:example/demo#7"}
+  }],
+  [5, "Runtime partial", {"pending_steps": ["link"]}],
+  [6, "Runtime outside scope", {"scope": ["docs"]}],
+  [8, "Runtime inaccessible", {"links": {"amended_by": ["decision:hidden"]}}],
+  [9, "Runtime unsupported", {"decided_by": "agent"}]
+]

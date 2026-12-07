@@ -1,10 +1,19 @@
-"""Read the Decision issue contract from a GitHub issue response."""
+"""Read Decision issue drafts and rulings."""
 
 import re
+import sqlite3
+from collections import defaultdict
+from contextlib import closing
 from dataclasses import dataclass
-from typing import Self, cast
+from datetime import UTC, datetime
+from typing import TYPE_CHECKING, Self, cast
 
-from tbhbdev.content_model import Json, Refused
+from tbhbdev.content_decision_record import LINK_INVERSES, DecisionRecord
+from tbhbdev.content_model import Json, Refused, split_issue_record
+
+if TYPE_CHECKING:
+    import argparse
+    from datetime import date
 
 ADR_LABEL = "adr"
 DECISION_TYPE = "Decision"
@@ -21,6 +30,13 @@ _PULL_URL = r"https://github\.com/[A-Za-z0-9-]+/[A-Za-z0-9._-]+/pull/[1-9][0-9]*
 _LINK_LINE = re.compile(rf"^{ADR_LINK_KEY}:[ \t]*({_PULL_URL})[ \t]*$", re.MULTILINE)
 _HEADING = re.compile(r"^##[ \t]+(.+?)[ \t]*$", re.MULTILINE)
 _OPTION = re.compile(r"^[ \t]*([1-9][0-9]*)\.[ \t]+(.+? - .+)$", re.MULTILINE)
+_REPLACED = "superseded_by"
+_AMENDED = "amended_by"
+_FOLLOW = (_REPLACED, _AMENDED)
+_PRECEDENT_LIMIT = 10
+_INVERSE = LINK_INVERSES | {
+    inverse: forward for forward, inverse in LINK_INVERSES.items()
+}
 
 
 def _required(data: Json, name: str) -> str:
@@ -74,3 +90,203 @@ class Decision:
             " ".join(options[selected].split()),
             " ".join(_required(sections, UNDO).split()),
         )
+
+
+@dataclass(frozen=True)
+class _Ruling:
+    issue: Json
+    body: str
+    values: Json
+    record: DecisionRecord | None
+
+    def validity(self, at: date) -> str:
+        record = self.record
+        if record is None:
+            return "unknown"
+        if datetime.fromisoformat(record.dates.decided).date() > at:
+            return "not-yet-effective"
+        if record.status in {"proposed", "rejected"}:
+            return "invalid"
+        if record.status in {"deprecated", "revoked", "resolved"}:
+            return "invalid" if at >= datetime.now(UTC).date() else "unknown"
+        return "valid"
+
+
+def _ruling(row: Json) -> _Ruling | None:
+    body = str(row.get("body", ""))
+    try:
+        body, values = split_issue_record(body)
+    except TypeError, ValueError:
+        body, values = "", None
+    fields = values or {}
+    if (row.get("type") or fields.get("type")) != DECISION_TYPE and not (
+        not row.get("type") and ADR_LABEL in cast("list[str]", row.get("labels", []))
+    ):
+        return None
+    try:
+        record = DecisionRecord.from_dict(fields)
+    except Refused:
+        record = None
+    return _Ruling(row, body, fields, record)
+
+
+def _matches(rulings: dict[str, _Ruling], query: str) -> list[str]:
+    terms = " ".join(f'"{word}"' for word in re.findall(r"[^\W_]+", query))
+    if not terms:
+        return []
+    with closing(sqlite3.connect(":memory:")) as db:
+        db.execute(
+            "CREATE VIRTUAL TABLE ruling_text USING fts5(id UNINDEXED, title, body)"
+        )
+        db.executemany(
+            "INSERT INTO ruling_text VALUES (?, ?, ?)",
+            [(key, row.issue["title"], row.body) for key, row in rulings.items()],
+        )
+        sql = "SELECT id FROM ruling_text WHERE ruling_text MATCH ? ORDER BY rank, id"
+        return [str(key) for (key,) in db.execute(sql, (terms,))]
+
+
+type _Links = dict[str, set[str]]
+
+
+def _visible_links(
+    rulings: dict[str, _Ruling], endpoints: set[str]
+) -> tuple[dict[str, _Links], set[str]]:
+    graph: dict[str, _Links] = {key: defaultdict(set) for key in rulings}
+    unknown: set[str] = set()
+    for key, row in rulings.items():
+        if row.record is None or row.values.get("pending_steps"):
+            unknown.add(key)
+        links = row.record.links.to_dict() if row.record else {}
+        for direction, targets in links.items():
+            visible = endpoints if direction == "resolves" else rulings.keys()
+            graph[key][direction].update(visible & set(targets))
+            if set(targets) - visible:
+                unknown.add(key)
+            for target in rulings.keys() & set(targets):
+                graph[target][_INVERSE[direction]].add(key)
+    return graph, unknown
+
+
+def _authority(row: _Ruling, endpoints: set[str]) -> str:
+    basis = row.values.get("authority_basis")
+    if not row.record or not isinstance(basis, dict):
+        return "unknown"
+    evidence, kind = basis.get("evidence"), basis.get("kind")
+    if not isinstance(evidence, str) or evidence not in row.record.basis:
+        return "unknown"
+    if evidence.startswith(("issue:", "decision:")) and evidence not in endpoints:
+        return "unknown"
+    if kind == "pre-authorization" or (
+        kind == "operator-direct" and row.record.decided_by in {"tbhb", "@tbhb"}
+    ):
+        return "operator"
+    return "unknown"
+
+
+def _precedents(
+    seeds: list[str],
+    graph: dict[str, _Links],
+    validity: dict[str, str],
+    eligible: set[str],
+) -> list[str]:
+    stack, seen, matches = seeds[::-1], set[str](), list[str]()
+    while stack and len(matches) < _PRECEDENT_LIMIT:
+        key = stack.pop()
+        if key in seen or validity[key] in {"invalid", "not-yet-effective"}:
+            continue
+        seen.add(key)
+        if key in eligible and validity[key] != "superseded":
+            matches.append(key)
+        for link in _FOLLOW:
+            stack.extend(sorted(graph[key][link], reverse=True))
+    return matches
+
+
+def _result(row: _Ruling, links: _Links, validity: str, endpoints: set[str]) -> Json:
+    receipt = row.record.private_receipt() if row.record else {}
+    return receipt | {
+        "id": receipt.get("id", row.issue["address"]),
+        "address": row.issue["address"],
+        "title": row.issue["title"],
+        "state": row.issue["state"],
+        "body": row.body,
+        "duty": row.values.get("duty"),
+        "basis": receipt.get("basis", []),
+        "authority_basis": row.values.get("authority_basis"),
+        "links": {name: sorted(ids) for name, ids in links.items() if ids},
+        "validity": validity,
+        "authority": "unknown" if validity == "unknown" else _authority(row, endpoints),
+    }
+
+
+def _validity(
+    rulings: dict[str, _Ruling], graph: dict[str, _Links], unknown: set[str], at: date
+) -> dict[str, str]:
+    validity = {key: row.validity(at) for key, row in rulings.items()}
+    unknown.update(
+        key
+        for key, row in rulings.items()
+        if row.record
+        and row.record.status == "superseded"
+        and not graph[key][_REPLACED]
+    )
+    unknown.update(key for key, status in validity.items() if status == "unknown")
+    effective = {key for key, status in validity.items() if status == "valid"}
+    while gaps := {
+        key
+        for key in effective - unknown
+        if any(graph[key][link] & unknown for link in _FOLLOW)
+    }:
+        unknown.update(gaps)
+    replaced = {key for key in effective if graph[key][_REPLACED] & effective}
+    return (
+        validity
+        | dict.fromkeys(replaced, "superseded")
+        | dict.fromkeys(unknown, "unknown")
+    )
+
+
+def read_rulings(rows: list[Json], args: argparse.Namespace) -> list[Json]:
+    """Read rulings and assess their validity as of the requested day."""
+    rulings = {
+        ruling.record.id if ruling.record else str(row["address"]): ruling
+        for row in rows
+        if (ruling := _ruling(row))
+    }
+    endpoints = set(rulings) | {f"issue:{row['address']}" for row in rows}
+    endpoints.update(
+        f"issue:{fields['ID']}"
+        for row in rows
+        if isinstance(fields := row.get("fields"), dict) and fields.get("ID")
+    )
+    graph, unknown = _visible_links(rulings, endpoints)
+    validity = _validity(rulings, graph, unknown, args.at)
+    if args.decision_verb == "list":
+        keys = list(rulings)
+    elif args.decision_verb in {"search", "precedent"}:
+        keys = _matches(rulings, args.term)
+    else:
+        ref = args.term.casefold()
+        keys = [
+            key
+            for key, row in rulings.items()
+            if ref in (key.casefold(), str(row.issue["address"]).casefold())
+        ]
+    if args.decision_verb == "precedent":
+        scope = set(cast("list[str]", args.scope))
+        eligible = {
+            key
+            for key, row in rulings.items()
+            if not scope
+            or not row.values.get("scope")
+            or scope.intersection(cast("list[str]", row.values["scope"]))
+        }
+        keys = _precedents(
+            [key for key in keys if key in eligible], graph, validity, eligible
+        )
+    return [
+        _result(row, graph[key], validity[key], endpoints)
+        | ({"history": row.issue.get("comments", [])} if args.history else {})
+        for key, row in ((key, rulings[key]) for key in keys)
+    ]

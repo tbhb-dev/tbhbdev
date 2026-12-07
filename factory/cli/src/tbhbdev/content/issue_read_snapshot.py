@@ -82,11 +82,7 @@ def run_snapshot_read(
     """Serve issue view or list from the local snapshot store."""
     sections = args.include or []
     repos = _snapshot_repos(args, ref, ops)
-    db_path = Path(
-        os.environ.get("TBHBDEV_ISSUE_SNAPSHOT") or ".tbhbdev/issue-snapshot.sqlite3"
-    )
-    credential = os.environ.get("TBHBDEV_SNAPSHOT_CREDENTIAL") or "default"
-    store = IssueSnapshotStore(db_path, SnapshotScope(credential, tuple(repos)))
+    store = snapshot_store(repos)
     rows = store.run_snapshot(offline=True).rows["issue"]
     repo_set = {repo.casefold() for repo in repos}
     rows = [row for row in rows if str(row.get("repo", "")).casefold() in repo_set]
@@ -98,3 +94,12 @@ def run_snapshot_read(
     page, next_cursor = _snapshot_list(args, store, rows, filters, ops)
     result.update(issues=page, next_cursor=next_cursor)
     return ops.emit(args, result, page, sections, [])
+
+
+def snapshot_store(repos: Sequence[str]) -> IssueSnapshotStore:
+    """Open the configured snapshot for the requested repository access set."""
+    db_path = Path(
+        os.environ.get("TBHBDEV_ISSUE_SNAPSHOT") or ".tbhbdev/issue-snapshot.sqlite3"
+    )
+    credential = os.environ.get("TBHBDEV_SNAPSHOT_CREDENTIAL") or "default"
+    return IssueSnapshotStore(db_path, SnapshotScope(credential, tuple(repos)))
