@@ -375,3 +375,38 @@ def test_main_twice_trusts_every_codex_hook_and_sets_the_environment(
         for p in world.home.rglob("*")
         if p.is_file()
     }
+
+
+def test_main_removes_home_mise_files(
+    world: World, capsys: pytest.CaptureFixture[str]
+) -> None:
+    mise_dir = world.home / ".config" / "mise"
+    mise_dir.mkdir(parents=True)
+    config = mise_dir / "config.toml"
+    lock = mise_dir / "mise.lock"
+    config.write_text('[tools]\ncue = "0.18.0"\n', encoding="utf-8")
+    lock.write_text("", encoding="utf-8")
+
+    assert command.main(["--dry-run"], "tbhbdev install") == 0
+    out = capsys.readouterr().out
+    assert f"would remove {config}\n" in out
+    assert f"would remove {lock}\n" in out
+    assert config.exists()
+    assert lock.exists()
+
+    assert command.main([], "tbhbdev install") == 0
+    assert not config.exists()
+    assert not lock.exists()
+
+
+def test_main_hooks_only_removes_home_mise_files(world: World) -> None:
+    mise_dir = world.home / ".config" / "mise"
+    mise_dir.mkdir(parents=True)
+    config = mise_dir / "config.toml"
+    lock = mise_dir / "mise.lock"
+    config.write_text('[tools]\ncue = "0.18.0"\n', encoding="utf-8")
+    lock.write_text("", encoding="utf-8")
+
+    assert command.main(["--hooks-only"], "tbhbdev install") == 0
+    assert not config.exists()
+    assert not lock.exists()
