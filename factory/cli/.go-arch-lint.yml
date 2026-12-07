@@ -17,6 +17,7 @@ components:
   e2e: {in: internal/e2e}
   gometrics: {in: cmd/gometrics}
   main: {in: cmd/tbhbdev-next}
+  releaseverify: {in: cmd/releaseverify}
   repo: {in: internal/domain/repo}
   telemetry: {in: internal/adapters/telemetry}
 
@@ -25,5 +26,6 @@ deps:
   e2e: {mayDependOn: [e2e], canUse: [testscript]}
   gometrics: {mayDependOn: [gometrics], canUse: [packages]}
   main: {mayDependOn: [main, cli]}
+  releaseverify: {mayDependOn: [releaseverify]}
   repo: {mayDependOn: [repo]}
   telemetry: {mayDependOn: [telemetry]}

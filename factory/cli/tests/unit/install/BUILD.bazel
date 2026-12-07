@@ -231,6 +231,18 @@ cli_py_test(
 )
 
 cli_py_test(
+    name = "test_stage_io",
+    srcs = ["test_stage_io.py"],
+    imports = ["../.."],
+    deps = [
+        ":conftest",
+        "//factory/cli/src/tbhbdev/install:stage",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
     name = "test_version_check",
     srcs = ["test_version_check.py"],
     imports = ["../.."],

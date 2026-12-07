@@ -17,9 +17,11 @@ const (
 	exitOK          = 0
 	exitFailure     = 1
 	exitInterrupted = 2
-	version         = "dev"
 	usage           = "Usage: tbhbdev-next [--help] [--version [--json]]\n"
 )
+
+// version is "dev" unless a release build stamps it with the release version.
+var version = "dev"
 
 var errUnexpectedArgument = errors.New("unexpected argument")
 
