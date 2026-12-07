@@ -148,6 +148,13 @@ def test_sub_issue_cycle_is_refused() -> None:
         checks.check_sub_issue(api, PARENT, CHILD)
 
 
+def test_self_sub_issue_is_refused() -> None:
+    api = fake_for_link()
+
+    with pytest.raises(Refused, match="would form a cycle"):
+        checks.check_sub_issue(api, PARENT, PARENT)
+
+
 def test_child_limit_is_refused() -> None:
     api = fake_for_link()
     api.put(PARENT, kind="Feature", children=checks.MAX_CHILDREN)
@@ -187,6 +194,26 @@ def test_dependency_cycle_is_refused() -> None:
         {"id": 1002, "number": 2, "repository_url": "https://x/repos/example/demo"}
     ]
     api.pages[f"{CHILD.path}/dependencies/blocked_by?per_page=100"] = []
+
+    with pytest.raises(Refused, match="would form a cycle"):
+        checks.check_dependency(api, CHILD, PARENT)
+
+
+def test_transitive_dependency_cycle_with_a_shared_blocker_is_refused() -> None:
+    api = fake_for_link()
+    intermediate = IssueRef("example", "demo", 4)
+    shared = IssueRef("example", "demo", 5)
+    api.put(intermediate)
+    api.put(shared)
+    api.pages[f"{PARENT.path}/dependencies/blocked_by?per_page=100"] = [
+        api.pages[shared.path],
+        api.pages[intermediate.path],
+    ]
+    api.pages[f"{intermediate.path}/dependencies/blocked_by?per_page=100"] = [
+        api.pages[shared.path],
+        api.pages[CHILD.path],
+    ]
+    api.pages[f"{shared.path}/dependencies/blocked_by?per_page=100"] = []
 
     with pytest.raises(Refused, match="would form a cycle"):
         checks.check_dependency(api, CHILD, PARENT)
