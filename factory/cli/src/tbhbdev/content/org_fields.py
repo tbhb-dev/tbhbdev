@@ -1,5 +1,7 @@
 """Read and set GitHub organization issue fields."""
 
+import json
+import sys
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol, cast
 
@@ -16,6 +18,7 @@ from tbhbdev.content_model import Json, Refused
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
+    from pathlib import Path
 
 _FIELD_TYPES = (
     "IssueFieldText",
@@ -376,6 +379,31 @@ def find_invalid_vault_status_issues(
         if triple not in _VAULT_STATUS_BY_FIELDS:
             invalid.append((str(entry["id"]), triple))
     return invalid
+
+
+def audit_status_rows(file: Path, prog: str) -> int:
+    """List open issues whose (Status, Readiness, Verification) are unlisted."""
+    try:
+        raw = cast("dict[str, object]", json.loads(file.read_text(encoding="utf-8")))
+        raw_issues = cast("list[dict[str, object]]", raw["issues"])
+        findings = find_invalid_vault_status_issues(raw_issues)
+    except (
+        OSError,
+        UnicodeError,
+        json.JSONDecodeError,
+        TypeError,
+        ValueError,
+        KeyError,
+        AttributeError,
+    ) as exc:
+        print(f"{prog}: cannot read issue statuses: {exc}", file=sys.stderr)
+        return 2
+    for issue_id, (status, readiness, verification) in findings:
+        print(
+            f"{issue_id}: Status={status!r}, "
+            f"Readiness={readiness!r}, Verification={verification!r}"
+        )
+    return 1 if findings else 0
 
 
 def set_work_field(

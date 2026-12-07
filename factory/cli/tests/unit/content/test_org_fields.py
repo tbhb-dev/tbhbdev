@@ -911,3 +911,39 @@ def test_find_invalid_vault_status_issues() -> None:
         ("2", ("Todo", "Draft", None)),
         ("3", ("Todo", "Ready", "Unverified")),
     ]
+
+
+def test_audit_status_rows(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    rows = [
+        {
+            "id": "1",
+            "state": "open",
+            "fields": {"Work status": "Backlog", "Readiness": "Draft"},
+        },
+        {
+            "id": "2",
+            "state": "open",
+            "fields": {"Work status": "Todo", "Readiness": "Draft"},
+        },
+        {
+            "id": "3",
+            "state": "closed",
+            "fields": {"Work status": "Todo", "Readiness": "Draft"},
+        },
+    ]
+    source = tmp_path / "snapshot.json"
+    source.write_text(json.dumps({"issues": rows}), encoding="utf-8")
+    assert of.audit_status_rows(source, "tbhbdev issue") == 1
+    out, err = capsys.readouterr()
+    assert err == ""
+    assert out.splitlines() == [
+        "2: Status='Todo', Readiness='Draft', Verification=None"
+    ]
+
+    rows[1]["fields"] = {"Work status": "Todo", "Readiness": "Ready"}
+    source.write_text(json.dumps({"issues": rows}), encoding="utf-8")
+    assert of.audit_status_rows(source, "tbhbdev issue") == 0
+    assert capsys.readouterr() == ("", "")
+
+    assert of.audit_status_rows(tmp_path / "missing.json", "tbhbdev issue") == 2
+    assert "cannot read issue statuses:" in capsys.readouterr().err

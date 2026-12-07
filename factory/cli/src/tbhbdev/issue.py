@@ -399,7 +399,7 @@ def _run_staged(argv: list[str], prog: str) -> int:
     auditors = {
         "relations-audit": issue_relations.audit,
         "record-audit": _audit_record_blocks,
-        "status-audit": _audit_status_rows,
+        "status-audit": org_fields.audit_status_rows,
     }
     if auditor := auditors.get(args.command):
         return auditor(args.file, prog)
@@ -525,30 +525,6 @@ def _audit_record_blocks(file: Path, prog: str) -> int:
         return 2
     for issue_id, missing in findings:
         print(f"{issue_id}: {', '.join(missing)}")
-    return 1 if findings else 0
-
-
-def _audit_status_rows(file: Path, prog: str) -> int:
-    try:
-        raw = cast("dict[str, object]", json.loads(file.read_text(encoding="utf-8")))
-        raw_issues = cast("list[dict[str, object]]", raw["issues"])
-        findings = org_fields.find_invalid_vault_status_issues(raw_issues)
-    except (
-        OSError,
-        UnicodeError,
-        json.JSONDecodeError,
-        TypeError,
-        ValueError,
-        KeyError,
-        AttributeError,
-    ) as exc:
-        print(f"{prog}: cannot read issue statuses: {exc}", file=sys.stderr)
-        return 2
-    for issue_id, (status, readiness, verification) in findings:
-        print(
-            f"{issue_id}: Status={status!r}, "
-            f"Readiness={readiness!r}, Verification={verification!r}"
-        )
     return 1 if findings else 0
 
 

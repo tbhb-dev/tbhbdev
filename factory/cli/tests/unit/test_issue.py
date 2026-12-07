@@ -924,39 +924,3 @@ def test_update_status_on_github_writes_org_fields(
         ("Draft", True),
         ("Parked", False),
     ]
-
-
-def test_status_audit(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    rows = [
-        {
-            "id": "1",
-            "state": "open",
-            "fields": {"Work status": "Backlog", "Readiness": "Draft"},
-        },
-        {
-            "id": "2",
-            "state": "open",
-            "fields": {"Work status": "Todo", "Readiness": "Draft"},
-        },
-        {
-            "id": "3",
-            "state": "closed",
-            "fields": {"Work status": "Todo", "Readiness": "Draft"},
-        },
-    ]
-    source = tmp_path / "snapshot.json"
-    source.write_text(json.dumps({"issues": rows}), encoding="utf-8")
-    assert cli.main(["issue", "status-audit", str(source)]) == 1
-    out, err = capsys.readouterr()
-    assert err == ""
-    assert out.splitlines() == [
-        "2: Status='Todo', Readiness='Draft', Verification=None"
-    ]
-
-    rows[1]["fields"] = {"Work status": "Todo", "Readiness": "Ready"}
-    source.write_text(json.dumps({"issues": rows}), encoding="utf-8")
-    assert cli.main(["issue", "status-audit", str(source)]) == 0
-    assert capsys.readouterr() == ("", "")
-
-    assert cli.main(["issue", "status-audit", str(tmp_path / "missing.json")]) == 2
-    assert "cannot read issue statuses:" in capsys.readouterr().err
