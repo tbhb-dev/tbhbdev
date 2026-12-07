@@ -122,7 +122,7 @@ def test_final_message_verdict(tier: Tier, delta: bool, variant: Variant) -> Non
     assert "`tbhbdev review check 385 --no-lint`" in prompt
     assert "fix the draft and run the check again, up to 3 tries" in prompt
     assert "After 3 failed tries, stop and print the failing check output" in prompt
-    assert "exactly one `.git/tbhb-alpha/review-385.md`" in prompt
+    assert "exactly one `.git/tbhbdev-state/review-385.md`" in prompt
     assert "Give one or two sentences of reasons in Summary" in prompt
     assert "matching the review event" in prompt
     assert "Keep the line in the final message only" in prompt

@@ -67,7 +67,7 @@ def test_record_outside_tbhb_dev_keeps_the_repository_untouched(
     feed(monkeypatch, {"session_id": "s", "model": "m", "cwd": str(repo)})
     assert dispatcher.cmd_record(harness, {"CODEX_SESSION_ID": "s"}) == 0
     assert capsys.readouterr() == ("", "")
-    assert not (repo / ".git" / "tbhb-alpha").exists()
+    assert not (repo / ".git" / "tbhbdev-state").exists()
     user_record = storage.user_store() / f"{records.hx(records.sha256_64('s'))}.json"
     if harness == "claude":
         assert loaded(user_record)["payload_model"] == "m"
@@ -119,7 +119,7 @@ def test_cmd_record_session_from_env_and_filters(
     # No session anywhere, or no repository: nothing is written.
     feed(monkeypatch, {"model": "m"})
     assert dispatcher.cmd_record("antigravity", {}) == 0
-    assert len(list((repo / ".git" / "tbhb-alpha" / "sessions").glob("*"))) == 1
+    assert len(list((repo / ".git" / "tbhbdev-state" / "sessions").glob("*"))) == 1
 
 
 def test_cmd_record_outside_a_repository(
@@ -146,7 +146,7 @@ def test_cmd_record_uses_the_hook_cwd_outside_a_repository(
     outside.mkdir()
     feed(monkeypatch, {"session_id": "s", "model": "m", "cwd": str(outside)})
     assert dispatcher.cmd_record("claude", {}) == 0
-    assert not (repo / ".git" / "tbhb-alpha" / "sessions").exists()
+    assert not (repo / ".git" / "tbhbdev-state" / "sessions").exists()
     assert (
         storage.user_store() / f"{records.hx(records.sha256_64('s'))}.json"
     ).is_file()
@@ -190,7 +190,7 @@ def test_cmd_record_uses_the_hook_cwd_in_another_owners_repository(
     feed(monkeypatch, {"session_id": "s", "cwd": str(foreign)})
     assert dispatcher.cmd_record("claude", {}) == 0
     assert no_start(loaded(user_record)) == expected
-    assert not (foreign / ".git" / "tbhb-alpha").exists()
+    assert not (foreign / ".git" / "tbhbdev-state").exists()
     assert run_git(foreign, "status", "--porcelain") == status
     assert sorted((foreign / ".git").iterdir()) == entries
     assert list(plain_checkout.iterdir()) == []
@@ -272,8 +272,8 @@ def test_foreign_hooks_keep_no_commands_edits_or_subagent_records(
         },
     )
     assert dispatcher.cmd_record("claude", {}) == 0
-    assert not (foreign / ".git" / "tbhb-alpha").exists()
-    assert not (repo / ".git" / "tbhb-alpha").exists()
+    assert not (foreign / ".git" / "tbhbdev-state").exists()
+    assert not (repo / ".git" / "tbhbdev-state").exists()
     if agent:
         assert not storage.user_store().exists()
     else:
@@ -353,7 +353,7 @@ def test_main_dispatch(
     )
 
 
-def test_runs_as_tbhbdev_alpha_identity(tmp_path: Path) -> None:
+def test_runs_as_tbhbdev_identity(tmp_path: Path) -> None:
     done = subprocess.run(
         ["tbhbdev", "identity", "nope"],
         capture_output=True,
@@ -537,12 +537,12 @@ def test_e2e_two_sessions_in_two_worktrees_commit_apart(
         claude_write(tree, "same.txt", f"{raw}\n", session_id=raw)
     gitdirs = {raw: wired / ".git" / "worktrees" / raw for raw in trees}
     for raw, gitdir in gitdirs.items():
-        store = gitdir / "tbhb-alpha"
+        store = gitdir / "tbhbdev-state"
         assert [p.stem for p in (store / "sessions").glob("*.json")] == [
             records.hx(records.sha256_64(raw))
         ]
         assert len(list((store / "edits").rglob("*.json"))) == 1
-    assert not (wired / ".git" / "tbhb-alpha" / "edits").exists()
+    assert not (wired / ".git" / "tbhbdev-state" / "edits").exists()
     for raw, tree in trees.items():
         run_git(tree, "add", "same.txt")
         done = git_commit(
@@ -556,7 +556,7 @@ def test_e2e_two_sessions_in_two_worktrees_commit_apart(
                 "surface=cli"
             )
         ]
-        (receipt,) = (gitdirs[raw] / "tbhb-alpha" / "edits").rglob("*.json")
+        (receipt,) = (gitdirs[raw] / "tbhbdev-state" / "edits").rglob("*.json")
         assert loaded(receipt)["consumed"] is True
 
 
@@ -565,7 +565,7 @@ def test_cmd_record_writes_the_sessions_directory(
 ) -> None:
     feed(monkeypatch, {"session_id": "s", "model": "m"})
     assert dispatcher.cmd_record("antigravity", {}) == 0
-    assert sorted(os.listdir(repo / ".git" / "tbhb-alpha")) == ["lock", "sessions"]  # noqa: PTH208 -- exact on-disk names
+    assert sorted(os.listdir(repo / ".git" / "tbhbdev-state")) == ["lock", "sessions"]  # noqa: PTH208 -- exact on-disk names
 
 
 @pytest.mark.usefixtures("repo")

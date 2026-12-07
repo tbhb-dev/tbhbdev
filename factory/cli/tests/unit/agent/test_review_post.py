@@ -72,7 +72,7 @@ def make(
     flaw: str | None = None,
 ) -> tuple[state.Run, state.Prepared]:
     workspace = tmp_path / "ws"
-    directory = workspace / ".git" / "tbhb-alpha"
+    directory = workspace / ".git" / "tbhbdev-state"
     directory.mkdir(parents=True)
     if text is not None:
         (directory / name).write_text(text)
@@ -496,7 +496,7 @@ def test_validate_finds_the_pinned_cue_outside_a_checkout(
 
 def test_two_drafts_are_refused(tmp_path: Path) -> None:
     run, prepared = make(tmp_path, draft())
-    directory = tmp_path / "ws" / ".git" / "tbhb-alpha"
+    directory = tmp_path / "ws" / ".git" / "tbhbdev-state"
     (directory / "review-8.md").write_text(draft())
     assert not review_post.posted(run, prepared)
     assert "found 2" in run.files.path("log").read_text()
@@ -538,7 +538,7 @@ def test_host_and_cli_prefer_the_same_draft(
             "Occurs when: a caller retries a write.\n\n## Verification",
         )
     run, prepared = make(tmp_path, text, "review-7.doc.md")
-    directory = tmp_path / "ws" / ".git" / "tbhb-alpha"
+    directory = tmp_path / "ws" / ".git" / "tbhbdev-state"
     (directory / "review-7.md").write_text("An invalid standard draft.")
     monkeypatch.setattr(review, "draft_directory", lambda: directory)
     assert review.main(["check", "7", "--no-lint"], "review") == 0

@@ -15,8 +15,8 @@ since `render` keeps nothing else. A missing file, table or key is not an error
 for these hooks: checks that need a setting do nothing without it. The sign-off
 check runs without configuration.
 
-    rule          text `alpha state-guard` prints at session start
-    hosts         `["name=role", ...]`, which `alpha session-context` lists;
+    rule          text `tbhbdev state-guard` prints at session start
+    hosts         `["name=role", ...]`, which `tbhbdev session-context` lists;
                   a name alone, with no `=`, has no role
 """
 

@@ -319,7 +319,7 @@ def test_main_defaults_to_the_process_environment(
     assert pr_command.main(["check"]) == 0
 
 
-def test_runs_as_tbhbdev_alpha_pr(world: World) -> None:
+def test_runs_as_tbhbdev_pr(world: World) -> None:
     write_draft(world)
     (world.bin / "bazelisk").unlink()
     world.fake("bash", rc=1, stderr="missing counter")
