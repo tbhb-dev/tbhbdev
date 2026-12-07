@@ -4,6 +4,8 @@ import re
 from typing import TYPE_CHECKING, TypedDict, cast
 
 from tbhbdev.review.review_doc import ReviewError
+from tbhbdev.support.github_graphql import GraphQLError
+from tbhbdev.support.github_graphql import graphql as send_graphql
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -58,13 +60,10 @@ type Repository = dict[str, dict[str, ThreadPage]]
 
 
 def graphql(api: ReviewAPI, query: str, **variables: object) -> dict[str, object]:
-    response = api.request("POST", "graphql", {"query": query, "variables": variables})
-    match cast("dict[str, object]", response):  # pragma: no mutate -- cast
-        case {"data": dict(data)}:
-            return cast("dict[str, object]", data)  # pragma: no mutate -- cast
-        case _:
-            message = "GitHub returned no GraphQL data"
-            raise ReviewError(message)
+    try:
+        return send_graphql(api, query, **variables)
+    except GraphQLError as exc:
+        raise ReviewError(str(exc)) from exc
 
 
 def threads(api: ReviewAPI, repo: str, pr: int) -> Iterator[Thread]:

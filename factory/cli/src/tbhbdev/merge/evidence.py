@@ -175,15 +175,10 @@ def app_reviews(rows: list[object]) -> list[Review]:
     return reviews
 
 
-def review_snapshot(output: str, head: str) -> list[Review]:
+def review_snapshot(data: dict[str, object], head: str) -> list[Review]:
     """Decode the complete review list for the expected head."""
-    try:
-        data: object = json.loads(output)
-    except ValueError:
-        error = "gh review lookup returned invalid JSON"
-        raise SystemExit(error) from None
-    connection = object_fields(data) or {}
-    for key in ("data", "repository", "pullRequest"):
+    connection: dict[str, object] = data
+    for key in ("repository", "pullRequest"):
         connection = object_fields(connection.get(key)) or {}
     if not connection:
         message = "gh review lookup returned no usable pull request review data"
