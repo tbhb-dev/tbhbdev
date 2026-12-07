@@ -42,12 +42,23 @@ def check(budget: Path, root: Path) -> int:
 def main(argv: list[str]) -> int:
     if argv[:1] == ["--check"]:
         return check(Path(argv[1]), Path(argv[2]))
+    # The Go section follows `--go BASE.json HEAD.json`, the output of the
+    # factory/cli/cmd/gometrics collector on each side. A missing or broken
+    # file raises, so a failed collection never yields a Python-only report.
+    argv, go = (
+        (argv[: argv.index("--go")], argv[argv.index("--go") + 1 :])
+        if "--go" in argv
+        else (argv, [])
+    )
     base, head = (snapshot(Path(path)) for path in argv)
     for name, report in (("base", base), ("head", head)):
         data = json.dumps(report, indent=2, sort_keys=True)
         Path(f"{name}.json").write_text(data + "\n", encoding="utf-8")
     sys.stdout.write(difference(base, head))
     sys.stdout.write(f"\nMedian test reach: {median_test_reach(head):g}\n")
+    if go:
+        go_base, go_head = (snapshot(Path(path)) for path in go)
+        sys.stdout.write("\n" + difference(go_base, go_head, "Go design report"))
     return 0
 
 

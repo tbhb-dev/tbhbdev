@@ -2,6 +2,7 @@
 # Copyright Tony Burns
 
 load("@rules_go//go:def.bzl", "go_binary", "go_library")
+load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
 load("@tbhb_rules//repo:defs.bzl", "repo_files")
 load("//factory:go.bzl", "go_test")
 load(":sdk.bzl", "go_command")
@@ -25,6 +26,21 @@ go_binary(
 )
 
 go_command(name = "go_command")
+
+# Prints the metrics of a Go module for the design report, with the pinned SDK:
+# `bazel run //factory/cli/cmd/gometrics:report -- MODULE_DIR`.
+sh_binary(
+    name = "report",
+    srcs = ["report.sh"],
+    data = [
+        ":go_command",
+        ":gometrics",
+    ],
+    env = {
+        "GOMETRICS": "$(rlocationpath :gometrics)",
+        "GO_COMMAND": "$(rlocationpath :go_command)",
+    },
+)
 
 go_test(
     name = "gometrics_test",

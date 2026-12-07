@@ -44,8 +44,8 @@ def changed_row(name: str, old: ModuleMetrics, new: ModuleMetrics) -> str:
     return f"- {label(name)}{status}{detail}"
 
 
-def difference(base: Report, head: Report) -> str:
-    result = ["# CLI design report", "", totals_table(base["totals"], head["totals"])]
+def difference(base: Report, head: Report, title: str = "CLI design report") -> str:
+    result = [f"# {title}", "", totals_table(base["totals"], head["totals"])]
     before, after = base["modules"], head["modules"]
     rows = [
         changed_row(name, before.get(name, {}), after.get(name, {}))
