@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
-# cspell:words gometrics
+# cspell:words gometrics hotspots
 
 import json
 import os
@@ -109,6 +109,32 @@ class DesignReportTest(TestCase):
         assert "cumulative component dependency | 2 | 2 | +0 |" in python_part
         assert "| cumulative component dependency | 3 | 4 | +1 |" in go_part
         assert "<code>d</code> (new)" in go_part
+
+    def test_history_ranks_coupling_and_hotspots(self) -> None:
+        # Three commits: a and b change together twice, c once with both.
+        log = "\0\na.py\nb.py\n\0\na.py\nb.py\nc.py\n\0\na.py\n"
+        output = StringIO()
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "log.txt").write_text(log, encoding="utf-8")
+            for name, lines in (("a.py", 1), ("b.py", 10), ("c.py", 100)):
+                (root / name).write_text("x\n" * lines, encoding="utf-8")
+            with redirect_stdout(output):
+                assert run_report(["--history", str(root / "log.txt"), tmp]) == 0
+        report = output.getvalue()
+        coupling, hotspots = report.split("## Hotspots")
+        pairs = [line for line in coupling.splitlines() if line.startswith("| `")]
+        assert pairs == [
+            "| `a.py` | `b.py` | 2 |",
+            "| `a.py` | `c.py` | 1 |",
+            "| `b.py` | `c.py` | 1 |",
+        ]
+        rows = [line for line in hotspots.splitlines() if line.startswith("| `")]
+        assert rows == [
+            "| `c.py` | 1 | 100 | 100 |",
+            "| `b.py` | 2 | 10 | 20 |",
+            "| `a.py` | 3 | 1 | 3 |",
+        ]
 
     def test_difference(self) -> None:
         base = measure({"pkg.a": "pass"}, {})
