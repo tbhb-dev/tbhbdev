@@ -10,6 +10,8 @@ allow:
 
 components:
   x: {in: "."}
+  errs: {in: "errs"}
 
 deps:
   x: {mayDependOn: [x]}
+  errs: {mayDependOn: [errs]}

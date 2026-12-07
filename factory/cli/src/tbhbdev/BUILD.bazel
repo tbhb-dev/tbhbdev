@@ -49,6 +49,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/pull_request:frontmatter",
         "//factory/cli/src/tbhbdev/pull_request:repository",
         "//factory/cli/src/tbhbdev/repo:bootstrap",
+        "//factory/cli/src/tbhbdev/support:locks",
     ],
 )
 
@@ -184,6 +185,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/content:issues",
         "//factory/cli/src/tbhbdev/pull_request:close",
         "//factory/cli/src/tbhbdev/pull_request:issue_creation",
+        "//factory/cli/src/tbhbdev/support:locks",
     ],
 )
 

@@ -1,8 +1,8 @@
 """Issue staging, audit, read, and write commands."""
 
 import argparse
-import fcntl
 import json
+import os
 import re
 import subprocess  # nosec B404
 import sys
@@ -28,6 +28,7 @@ from tbhbdev.content import issue_client, issue_read, issue_relations, issue_tra
 from tbhbdev.content import issues as content
 from tbhbdev.content.issue_client import GitHubClient, SubprocessError, visibility
 from tbhbdev.content.issues import IssueRef, WorkNote
+from tbhbdev.support import locks
 from tbhbdev.userconfig import ConfigError
 lazy from tbhbdev.pull_request import close, issue_creation
 
@@ -245,9 +246,8 @@ def _run_vault(args: argparse.Namespace, vault: Path) -> str:
     if not note.is_relative_to(vault):
         msg = "the issue note must be inside the vault"
         raise _UsageError(msg)
-    with nullcontext() if args.lock_held else (vault / ".lock").open("a") as lock:
-        if lock is not None:
-            fcntl.flock(lock, fcntl.LOCK_EX)
+    flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT
+    with nullcontext() if args.lock_held else locks.locked_path(vault / ".lock", flags):
         raw = note.read_bytes()
         if args.if_sha != sha256(raw).hexdigest():
             msg = "vault note changed or --if-sha was omitted"

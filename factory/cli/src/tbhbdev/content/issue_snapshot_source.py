@@ -1,10 +1,10 @@
 """Read event gateway hints and complete pages from GitHub."""
 
 from datetime import UTC, datetime, timedelta
+from subprocess import SubprocessError  # nosec B404
 from time import sleep
 from typing import TYPE_CHECKING, NoReturn, cast
 
-from tbhbdev.content.issue_client import SubprocessError
 from tbhbdev.content_model import Refused
 
 if TYPE_CHECKING:
