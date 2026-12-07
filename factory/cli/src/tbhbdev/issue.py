@@ -30,6 +30,7 @@ from tbhbdev.content.issue_client import GitHubClient, SubprocessError, visibili
 from tbhbdev.content.issues import IssueRef, WorkNote
 from tbhbdev.support import locks
 from tbhbdev.userconfig import ConfigError
+lazy from tbhbdev.content import issue_export
 lazy from tbhbdev.pull_request import close, issue_creation
 
 _NOTE = re.compile(r"\A---(\r?\n)(.*?)^---[ \t]*(?=\r?$)", re.MULTILINE | re.DOTALL)
@@ -70,6 +71,10 @@ def _non_negative_int(raw: str) -> int:
     return _int_at_least(raw, 0)
 
 
+def _cursor(raw: str) -> int | str:
+    return raw if raw.startswith("snap:") else _non_negative_int(raw)
+
+
 def _non_blank(raw: str) -> str:
     if not raw.strip():
         msg = "blank"
@@ -79,12 +84,9 @@ def _non_blank(raw: str) -> str:
 
 def _add_read_flags(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--json", action="store_true")
-    freshness = parser.add_mutually_exclusive_group()
-    freshness.add_argument("--offline", action="store_true")
-    freshness.add_argument("--snapshot", action="store_true")
-    freshness.add_argument("--fresh", action="store_true")
+    issue_read.add_freshness_flags(parser)
     parser.add_argument("--limit", type=_positive_int, default=None)
-    parser.add_argument("--cursor", type=_non_negative_int, default=0)
+    parser.add_argument("--cursor", type=_cursor, default=0)
 
 
 def _add_write_flags(parser: argparse.ArgumentParser) -> None:
@@ -484,13 +486,10 @@ def _lint(args: argparse.Namespace, prog: str) -> int:
     pinned = schemas == content_vet.SCHEMAS
     version = f"version {content_vet.SCHEMA_VERSION}" if pinned else schemas
     print(f"schema: {version}")
-    for severity, findings in (
-        ("error", result.refusals),
-        ("warning", result.warnings),
-    ):
+    for sev, findings in (("error", result.refusals), ("warning", result.warnings)):
         for finding in findings:
             section = content_vet.section(finding)
-            print(f"{severity} {finding.code} [{section}] {finding.message}")
+            print(f"{sev} {finding.code} [{section}] {finding.message}")
     print(f"{len(result.refusals)} errors, {len(result.warnings)} warnings.")
     return 1 if result.refusals else 0
 
@@ -499,6 +498,8 @@ def main(argv: list[str], prog: str) -> int:
     """Dispatch issue commands to their implementations."""
     if argv[:1] == ["create"]:
         return issue_creation.main(argv[1:], prog)
+    if argv[:1] == ["export"]:
+        return issue_export.main(argv[1:], prog)
     if argv and argv[0] in {
         "import",
         "ids",

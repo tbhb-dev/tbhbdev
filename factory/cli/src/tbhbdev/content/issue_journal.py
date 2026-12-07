@@ -64,6 +64,7 @@ class IssueReceipt:
     pending_steps: tuple[str, ...] = ()
     status: str = "pending"
     data: dict[str, str | int] = field(default_factory=dict)
+    watermark: int = 0
 
 
 @dataclass(frozen=True)
@@ -139,6 +140,7 @@ class IssueJournal:
             tuple(cast("list[str]", raw["pending_steps"])),
             cast("str", raw["status"]),
             cast("dict[str, str | int]", raw.get("data", {})),
+            cast("int", raw.get("watermark", 0)),
         )
 
     def origin_of(self, issue: IssueRef | str) -> str | None:
@@ -237,12 +239,16 @@ class IssueJournal:
         revs = dict(receipt.revisions)
         key = self._key("issue", issue_id)
         state = self._load(key) or {}
+        state["issue_id"] = issue_id
         if receipt.origin is not None:
             state["origin"] = receipt.origin
+        wm = receipt.watermark
         if done:
-            revs["current"] = state["revision"] = (
-                cast("int", state.get("revision", 0)) + 1
-            )
+            wm_data = self._load("watermarks") or {}
+            wm = cast("int", wm_data.get("seq", 0)) + 1
+            self._save("watermarks", {**wm_data, "seq": wm})
+            revs["current"] = rev = cast("int", state.get("revision", 0)) + 1
+            state.update(revision=rev, watermark=wm)
             state.pop("active_request_id", None)
             state.pop("pending_steps", None)
         else:
@@ -256,6 +262,7 @@ class IssueJournal:
             pending_steps=todo,
             status="completed" if done else "pending",
             data={**receipt.data, **(data or {})},
+            watermark=wm,
         )
         self._save_receipt(upd)
         return upd
