@@ -172,7 +172,6 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/pull_request:sizing",
         "//factory/cli/src/tbhbdev/pull_request:tools",
         "//factory/cli/src/tbhbdev/support:git",
-        "//factory/cli/src/tbhbdev/support:preflight_gate",
         "//factory/cli/src/tbhbdev/support:tools",
         "//factory/cli/tests:conftest",
         "//factory/cli/tests:fake_tool",
@@ -533,7 +532,10 @@ cli_py_test(
         "io",
     ],
     deps = [
+        "//factory/cli/src/tbhbdev:content_model",
         "//factory/cli/src/tbhbdev:userconfig",
+        "//factory/cli/src/tbhbdev/content:issue_client",
+        "//factory/cli/src/tbhbdev/content:issue_link_edges",
         "//factory/cli/src/tbhbdev/identity:trailers",
         "//factory/cli/src/tbhbdev/pull_request:attribution",
         "//factory/cli/src/tbhbdev/pull_request:close",

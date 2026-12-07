@@ -3,7 +3,6 @@
 
 """Read and write private files in the user and worktree stores."""
 
-import fcntl
 import json
 import os
 from contextlib import contextmanager
@@ -12,6 +11,7 @@ from pathlib import Path
 lazy from collections.abc import Generator
 
 from tbhbdev.support import git as git_repo
+from tbhbdev.support import locks
 from tbhbdev.support.base_dirs import load_base_dirs
 from tbhbdev.support.files import AGENT_STATE, agent_state_dir
 lazy from tbhbdev.identity.records import Json
@@ -94,8 +94,7 @@ def locked(store: Path, name: str = "lock") -> Generator[None]:
     may hold the shared store's ``marks.lock`` while it writes receipts.
     """
     store.mkdir(parents=True, exist_ok=True)
-    with (store / name).open("a") as handle:
-        fcntl.flock(handle, fcntl.LOCK_EX)
+    with locks.locked_path(store / name, os.O_WRONLY | os.O_APPEND | os.O_CREAT):
         yield
 
 
