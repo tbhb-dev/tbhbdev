@@ -743,17 +743,16 @@ def test_list_by_plan_ranks_members_and_keeps_memberships(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    store = tmp_path / "issues.json"
     plans = [{"a": 2, "b": 1}, {"a": 1}, {"b": 5}]
     rows = [{"id": str(n), "plan_positions": p} for n, p in enumerate(plans)]
-    store.write_text(json.dumps({"issues": rows}), encoding="utf-8")
-    monkeypatch.setenv("TBHBDEV_ISSUE_STORE", str(store))
+    (tmp_path / "s.json").write_text(json.dumps({"issues": rows}), encoding="utf-8")
+    monkeypatch.setenv("TBHBDEV_ISSUE_STORE", str(tmp_path / "s.json"))
 
     assert cli.main(["issue", "list", "--json", "--plan", "a"]) == 0
 
     listed = json.loads(capsys.readouterr().out)["issues"]
-    assert [(i["id"], i["rank"]) for i in listed] == [("1", 1), ("0", 2)]
-    assert listed[1]["plan_positions"] == plans[0]
+    ranked = [(i["id"], i["rank"], i["plan_positions"]) for i in listed]
+    assert ranked == [("1", 1, plans[1]), ("0", 2, plans[0])]
 
 
 @pytest.mark.parametrize(
