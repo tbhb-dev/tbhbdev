@@ -24,6 +24,9 @@ filegroup(
         "//factory/go-vanity:repo_files",
         "//factory/x:repo_files",
         "//factory/x/errs:repo_files",
+        "//factory/x/output:repo_files",
+        "//factory/x/process:repo_files",
+        "//factory/x/process/processtest:repo_files",
     ],
     visibility = ["//:__pkg__"],
 )

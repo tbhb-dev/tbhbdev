@@ -9,10 +9,9 @@ from typing import TYPE_CHECKING
 
 import httpx2
 
-from tbhbdev import github_tls
 from tbhbdev.agent import credentials, host_tools, push, runfiles
 from tbhbdev.agent.decisions import repo
-from tbhbdev.agent.decisions.runfiles_names import PR
+from tbhbdev.agent.decisions.runfiles_names import FETCHED_BASES, PR
 from tbhbdev.agent.run_host.publication_plan import branch_name
 from tbhbdev.guard import secret_scan
 from tbhbdev.identity.commit import grammar
@@ -21,6 +20,7 @@ from tbhbdev.pull_request.body import UNFINISHED_MARK
 from tbhbdev.pull_request.description import trailer_lines
 from tbhbdev.pull_request.draft import Checked
 from tbhbdev.pull_request.metadata import remote_head
+from tbhbdev.support import github_tls, pr_title
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -28,23 +28,25 @@ if TYPE_CHECKING:
     from tbhbdev.agent.run_host.state import Run
 
 SAVE = "rescue: save failed run work"
-# The save subject is not a Conventional Commit header, so it never becomes a title.
-TITLE = "chore(rescue): save unfinished run work"
-# The types the merge check allows; cog verify rejects a space or tab in a scope.
-# A merge appends " (#NNNN)" under a 72 limit.
-HEADER = re.compile(
-    r"(?:build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test)"
-    r"(?:\([^()\s]+\))?!?: \S.*"
-)
-MAX_TITLE = 64
+NO_TITLE = "no run commit has a valid pull request title"
 TIME_LIMIT = 124
 IO_SECONDS = 5
 
 
-def title(subjects: Sequence[str]) -> str:
-    """Use the earliest work commit if the merge check accepts it, else TITLE."""
-    work = next((subject for subject in subjects if subject != SAVE), TITLE)
-    return work if HEADER.fullmatch(work) and len(work) <= MAX_TITLE else TITLE
+class DraftTitleError(ValueError):
+    """The run has no verifiable title for a rescue draft."""
+
+
+def title(subjects: Sequence[str], directory: Path) -> str | None:
+    """Use the newest run subject that passes the pull request title check."""
+    return next(
+        (
+            subject
+            for subject in subjects
+            if subject != SAVE and not pr_title.title_problems(subject, cwd=directory)
+        ),
+        None,
+    )
 
 
 def body(rc: int, checks: Sequence[str], *, saved: bool) -> str:
@@ -73,9 +75,13 @@ def open_draft(run: Run, workspace: Path, rc: int, publication: str) -> None:
                 return
             tip = run.files.path("head").read_text().strip()
             base = run.files.path("base").read_text().strip()
-            if base == tip:
-                return
-            result = _attempt(run, workspace, rc, base, tip)
+            result = (
+                f"not opened: {NO_TITLE}"
+                if base == tip
+                else _attempt(run, workspace, rc, base, tip)
+            )
+        except DraftTitleError as exc:
+            result = f"not opened: {exc}"
         except secret_scan.FindingRefusal:
             result = "not opened: gitleaks finds a secret in the PR title or body"
     if result:
@@ -126,6 +132,15 @@ def _attempt(run: Run, workspace: Path, rc: int, base: str, tip: str) -> str:
             return "not opened: cannot verify the published tip and base branch"
         git = partial(push.history_git, directory)
         remote("fetch", "--no-tags", "--no-recurse-submodules", url, default_tip[1])
+        records = git(
+            "log",
+            "--date-order",
+            "--format=%H %T %s",
+            f"{base}..{tip}",
+            f"^{default_tip[1]}",
+            *_fetched_exclusions(run),
+        )
+        subject, text = _draft_content(workspace, directory, base, records, rc)
         base_tree, tip_tree = git(
             "rev-parse", f"{default_tip[1]}^{{tree}}", f"{tip}^{{tree}}"
         ).splitlines()
@@ -137,10 +152,6 @@ def _attempt(run: Run, workspace: Path, rc: int, base: str, tip: str) -> str:
         )
         if trees_match or problem:
             return f"not opened: {problem}" if problem else ""
-        records = git("log", "--reverse", "--format=%H %T %s", f"{base}..{tip}")
-        subjects, checks = _history(workspace, records)
-        subject = title(subjects)
-        text = body(rc, checks, saved=SAVE in subjects)
         fmt = "--format=%(trailers:only,unfold)"
         found = trailer_lines(
             git("log", "--reverse", fmt, f"{default_tip[1]}..{tip}"), grammar.LINE
@@ -155,6 +166,28 @@ def _attempt(run: Run, workspace: Path, rc: int, base: str, tip: str) -> str:
         payload |= {"base": base_branch, "body": text}
         reply = client.post(endpoint, json=payload)
     return _record(run, reply, target, root)
+
+
+def _fetched_exclusions(run: Run) -> list[str]:
+    """Exclude history pinned before the run could move its tracking refs."""
+    if all(ref == run.request.start_ref for ref in run.request.fetch_refs):
+        return []
+    fetched_bases = run.files.path(FETCHED_BASES.removeprefix("."))
+    if not fetched_bases.is_file():
+        message = "cannot verify the fetched base commits"
+        raise DraftTitleError(message)
+    return [f"^{commit}" for commit in fetched_bases.read_text().split()]
+
+
+def _draft_content(
+    workspace: Path, directory: Path, base: str, records: str, rc: int
+) -> tuple[str, str]:
+    subjects, checks = _history(workspace, records)
+    for config in ("mise.toml", "cog.toml"):
+        _copy_policy(directory, base, config)
+    if (subject := title(subjects, directory)) is None:
+        raise DraftTitleError(NO_TITLE)
+    return subject, body(rc, checks, saved=SAVE in subjects)
 
 
 def _record(run: Run, reply: httpx2.Response, target: str, root: str | None) -> str:

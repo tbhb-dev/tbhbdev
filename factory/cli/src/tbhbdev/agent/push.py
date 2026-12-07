@@ -7,7 +7,8 @@ from contextlib import contextmanager, suppress
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from tbhbdev.agent import host_tools, runfiles, worktree_git
+from tbhbdev.agent import host_tools, runfiles, worktree_git, worktree_mirror
+from tbhbdev.agent.decisions.runfiles_names import FETCHED_BASES
 from tbhbdev.agent.model import Profile
 from tbhbdev.support import process
 
@@ -35,9 +36,7 @@ def run(
     workspace = Path(prepared.paths.worktree)
     reference = f"refs/heads/agent/{run.files.name}"
     before, _ = local_refs(workspace)
-    run.files.write("base", before[reference])
-    if (start_ref := run.request.start_ref) is not None:
-        run.files.write("log", f"start ref: {start_ref} at {before[reference]}\n")
+    _record_bases(run, before, reference)
 
     rc = harness(run, prepared, stack)
     if run.files.uncertain:
@@ -63,6 +62,24 @@ def run(
         )
         return 4
     return rc
+
+
+def _record_bases(run: Run, before: dict[str, str], reference: str) -> None:
+    """Record the checkout and fetched tips before the harness can move them."""
+    base = before[reference]
+    run.files.write("base", base)
+    if (start_ref := run.request.start_ref) is not None:
+        run.files.write("log", f"start ref: {start_ref} at {base}\n")
+    fetched = [
+        worktree_mirror.fetched_ref(ref).removeprefix("refs/heads/")
+        for ref in run.request.fetch_refs
+        if ref != start_ref
+    ]
+    tracking = [f"refs/remotes/origin/{ref}" for ref in fetched]
+    if tracking and all(ref in before for ref in tracking):
+        run.files.write(
+            FETCHED_BASES.removeprefix("."), "\n".join(before[ref] for ref in tracking)
+        )
 
 
 def recovery_tip(ref: str, before: dict[str, str], after: dict[str, str]) -> str | None:

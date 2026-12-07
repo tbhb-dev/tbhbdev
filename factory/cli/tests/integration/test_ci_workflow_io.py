@@ -93,7 +93,8 @@ case "$1" in
   test)
     for arg in "$@"; do
       case "$arg" in
-        --nocache_test_results) exit 1 ;;
+        --nocache_test_results | --test_arg=*) exit 1 ;;
+        --nozip_undeclared_test_outputs) exit 1 ;;
         --build_event_json_file=*) cp events.json "${arg#*=}" ;;
       esac
     done
@@ -124,6 +125,14 @@ esac
         if line.startswith("SF:")
     )
     assert sources == ["SF:src/tbhbdev/first.py", "SF:src/tbhbdev/second.py"]
+
+
+def test_cli_tests_collect_coverage_in_every_run() -> None:
+    # Coverage flags on the command line change the action key, so Bazel would
+    # rerun every test a shard already ran. The target itself carries them.
+    pytest_bzl = (WORKSPACE / "factory/cli/tests/pytest.bzl").read_text()
+    assert '"--cov=tbhbdev"' in pytest_bzl
+    assert '"--cov-branch"' in pytest_bzl
 
 
 def _run_shell(
@@ -291,6 +300,8 @@ def test_ci_publishes_affected_targets(
 ) -> None:
     steps = _workflow_steps(_workflow_jobs()["affected-targets"])
     publish = next(step for step in steps if step.get("id") == "selection")
+    all_targets = b"//..." in targets.splitlines()
+    assert _mapping(publish["env"])["REASON"] == "${{ steps.affected.outputs.reason }}"
     source = tmp_path / "targets.txt"
     source.write_bytes(targets)
     log = source.with_name("target-determinator.log")
@@ -303,14 +314,21 @@ def test_ci_publishes_affected_targets(
         SHA256SUM,
         TARGETS=str(source),
         SORTED_TARGETS=str(sorted_targets),
+        ALL=str(all_targets).lower(),
+        REASON="target-determinator failed with exit status 1: progress 50%0A",
         GITHUB_OUTPUT=str(output),
         GITHUB_STEP_SUMMARY=str(summary),
     )
     assert sorted_targets.read_bytes() == expected
-    assert dict(line.split("=", 1) for line in output.read_text().splitlines()) == {
-        "digest": hashlib.sha256(expected).hexdigest(),
-        "cli": cli,
-    }
+    out = dict(line.split("=", 1) for line in output.read_text().splitlines())
+    assert out == {"digest": hashlib.sha256(expected).hexdigest(), "cli": cli}
+    warning = (
+        "::warning::Affected target selection fell back to every test "
+        "(target-determinator failed with exit status 1: progress 50%250A)."
+    )
+    before_logs = run.stdout.split("::stop-commands::", 1)[0].splitlines()
+    assert ("::warning::" in run.stdout) == all_targets
+    assert (warning in before_logs) == all_targets
     labels = expected.decode().splitlines()
     for printed in (run.stdout, summary.read_text()):
         lines = [line.removeprefix("  | ").strip() for line in printed.splitlines()]
@@ -597,12 +615,8 @@ def test_ci_conclusion_accepts_a_skipped_cli_coverage_only_when_unselected(
     step = next(step for step in _workflow_steps(conclusion) if "run" in step)
 
     def conclude(needs: dict[object, dict[str, object]]) -> int:
-        return subprocess.run(
-            _shell_command(step, SHA256SUM),
-            env={**os.environ, "EVENT": event, "NEEDS": json.dumps(needs)},
-            check=False,
-            capture_output=True,
-            text=True,
+        return _run_shell(
+            step, SHA256SUM, check=False, EVENT=event, NEEDS=json.dumps(needs)
         ).returncode
 
     assert conclude(needs) == 0
@@ -647,9 +661,8 @@ def test_ci_conclusion_rejects_failed_selection_or_shard(job: str) -> None:
     needs: dict[object, dict[str, object]] = {
         name: {"result": "success"} for name in _list(_mapping(conclusion)["needs"])
     }
-    needs["affected-targets"]["outputs"] = {
-        "digest": hashlib.sha256(b"//:tests\n").hexdigest()
-    }
+    digest = hashlib.sha256(b"//:tests\n").hexdigest()
+    needs["affected-targets"]["outputs"] = {"digest": digest}
     needs[job]["result"] = "failure"
     step = next(step for step in _workflow_steps(conclusion) if "run" in step)
     run = _run_shell(
@@ -754,10 +767,8 @@ def test_prose_skip_list(
         assert f"vale: {imported_copy}" in run.stdout.splitlines()
     else:
         assert run.returncode != 0
-        assert (
-            "Prose skip list entry must name an existing Markdown file: removed.md"
-            in run.stderr
-        )
+        msg = "Prose skip list entry must name an existing Markdown file: removed.md"
+        assert msg in run.stderr
 
 
 def test_ci_has_no_prose_job() -> None:

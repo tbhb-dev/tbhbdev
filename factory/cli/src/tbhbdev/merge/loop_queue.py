@@ -39,7 +39,7 @@ def queue_step(view: _Json | None, recorded: Recorded, now: datetime) -> QueueSt
     """Read the merge queue state of a queued pull request."""
     if view is None:
         head = recorded.get("head", "")[:8]
-        return QueueStep("needs_model", f"merge queue read failed at {head}", {}, ())
+        return QueueStep("wait", f"merge queue read failed at {head}", {}, ())
     head = str(view["headRefOid"])[:8]
     if view["merged"] or view["state"] == "MERGED":
         return QueueStep("done", f"state=MERGED head={head}", {"done": 1}, ())

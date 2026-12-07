@@ -5,6 +5,14 @@ description: Map the public Python dispatch paths to Go leaves.
 tags: [cli, go, design]
 status: draft
 parent: README.md
+generated:
+  - role: generated
+    harness: codex:0.171.0
+    model: openai:gpt-6.2-sol
+    effort: high
+    surface: exec
+    session: sha-256-64:5791e98cf8338ef1
+    at: "2026-12-07T13:33:40Z"
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -16,7 +24,7 @@ parent: README.md
 
 <!-- cspell:words sendmessage -->
 
-The paths below omit the executable. Use checkout `ec917d3c48cf` for the Python paths. Start with the union of `cli.TOOLS` and `command.COMMANDS`, then follow `add_subparsers`, `add_parser`, parser aliases, loops, positional action choices and `argv` dispatch in `factory/cli/src/tbhbdev`. The later checkout at `ec917d3c4` also has these paths. Python registers **43 distinct root names**. The decision's help snapshot counted 44. Root flags are separate. No callable `alpha` group appears in the checkout. Both root help spellings remain available, and `-V` is the short spelling of `--version`.
+The paths below omit the executable. Use checkout `ec917d3c48cf` for the Python paths. Start with the union of `cli.TOOLS` and `command.COMMANDS`, then follow `add_subparsers`, `add_parser`, parser aliases, loops, positional action choices and `argv` dispatch in `factory/cli/src/tbhbdev`. The later checkout at `ec917d3c4` also has these paths. Python registers **43 distinct root names**. The decision's help snapshot counted 44. Root flags are separate. Both root help spellings remain available, and `-V` is the short spelling of `--version`.
 
 ## Agent, host, and hook paths
 

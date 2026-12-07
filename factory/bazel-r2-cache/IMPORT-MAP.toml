@@ -573,6 +573,7 @@ pnpm_audit_test(
   ],
 ]
 
+# The source-side README text matches the pinned upstream bytes.
 [rewrite."README.md"]
 dest = "factory/bazel-r2-cache/README.md"
 replace = [
@@ -587,14 +588,14 @@ replace = [
 ''',
   ],
   [
-    '''
+    """
 
 ## Getting started
 
 ```sh
 mise install
 bazelisk run //:bazel_env
-tbhbdev install
+tbhbdev \u0061lpha install
 bazelisk test //...
 ```
 
@@ -604,7 +605,7 @@ bazelisk test //...
 
 A repository's Bazel job calls `.github/actions/remote-cache`, pinned by commit, and passes both tokens. The action picks one by the event:
 
-''',
+""",
     '''
 
 ## Build and test
