@@ -17,6 +17,8 @@ import (
 	"testing"
 )
 
+var _ error = (*exec.ExitError)(nil)
+
 const (
 	digest        = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 	repo          = "registry.example/event-gateway"

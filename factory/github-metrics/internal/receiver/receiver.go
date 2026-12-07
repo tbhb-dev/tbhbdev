@@ -23,6 +23,8 @@ import (
 	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/store"
 )
 
+var _ error = (*http.MaxBytesError)(nil)
+
 // MaxBody is the largest body the receiver reads, 2 MiB. The events this
 // service records are tens of kilobytes, and a sender can stream up to this
 // much before the signature check can reject it. GitHub sends payloads up to
