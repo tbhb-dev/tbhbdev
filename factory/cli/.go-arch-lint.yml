@@ -12,7 +12,7 @@ vendors:
   packages: {in: golang.org/x/tools/go/packages}
 
 components:
-  gometrics: {in: checks/gometrics}
+  gometrics: {in: cmd/gometrics}
   main: {in: cmd/tbhbdev-next}
   repo: {in: internal/domain/repo}
 

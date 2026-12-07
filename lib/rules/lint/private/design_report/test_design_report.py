@@ -28,7 +28,7 @@ class DesignReportTest(TestCase):
         assert report["totals"]["initializers_with_statements"] == 0
 
     def test_go_report_matches_python_shared_metrics(self) -> None:
-        # factory/cli/checks/gometrics measures the same three packages and
+        # factory/cli/cmd/gometrics measures the same three packages and
         # expects these numbers in its Go test.
         python = measure(
             {

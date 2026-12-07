@@ -23,7 +23,7 @@ def read_tree(root: Path) -> dict[str, str]:
 
 
 def snapshot(root: Path) -> Report:
-    # A Go module arrives as the JSON report that factory/cli/checks/gometrics
+    # A Go module arrives as the JSON report that factory/cli/cmd/gometrics
     # prints, since go/packages loads it.
     if root.suffix == ".json":
         report: Report = json.loads(root.read_text(encoding="utf-8"))

@@ -6,25 +6,25 @@
     "a": {
       "fan_in": 0,
       "fan_out": 2,
+      "functions": 1,
       "instability": 1,
       "lines": 11,
-      "functions": 1,
       "public_names": 1
     },
     "b": {
       "fan_in": 1,
       "fan_out": 1,
+      "functions": 1,
       "instability": 0.5,
       "lines": 5,
-      "functions": 1,
       "public_names": 1
     },
     "c": {
       "fan_in": 2,
       "fan_out": 0,
+      "functions": 1,
       "instability": 0,
       "lines": 3,
-      "functions": 1,
       "public_names": 1
     }
   }

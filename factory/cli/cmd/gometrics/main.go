@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"go/ast"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"golang.org/x/tools/go/packages"
@@ -22,16 +23,10 @@ const mode = packages.NeedName | packages.NeedFiles | packages.NeedImports |
 
 var errUsage = errors.New("usage: gometrics MODULE_DIR")
 
-// Metrics holds the per-package numbers that the Python report also has. The
-// JSON names are the Python report's.
-type Metrics struct {
-	FanIn       int     `json:"fan_in"`  //nolint:tagliatelle // The Python report reads these names.
-	FanOut      int     `json:"fan_out"` //nolint:tagliatelle // The Python report reads these names.
-	Instability float64 `json:"instability"`
-	Lines       int     `json:"lines"`
-	Functions   int     `json:"functions"`
-	PublicNames int     `json:"public_names"` //nolint:tagliatelle // The Python report reads these names.
-}
+// Metrics holds the per-package numbers that the Python report also has,
+// under the Python report's names: fan_in, fan_out, instability, lines,
+// functions and public_names.
+type Metrics map[string]float64
 
 // Report is the JSON the Python design report reads in place of a source tree.
 type Report struct {
@@ -40,10 +35,10 @@ type Report struct {
 }
 
 func main() {
-	err := run(os.Args[1:], os.Stdout) //nolint:forbidigo // The command's entry point.
+	err := run(os.Args[1:], os.Stdout)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err) //nolint:forbidigo // The command's entry point.
-		os.Exit(1)                   //nolint:forbidigo // The command's entry point.
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
 	}
 }
 
@@ -63,8 +58,11 @@ func run(args []string, out *os.File) error {
 	}
 
 	_, err = fmt.Fprintf(out, "%s\n", data)
+	if err != nil {
+		return fmt.Errorf("write the report: %w", err)
+	}
 
-	return err //nolint:wrapcheck // The write error says enough.
+	return nil
 }
 
 // measure loads the packages of the module in dir and counts them.
@@ -115,9 +113,9 @@ func measure(dir string) (Report, error) {
 	for _, pkg := range loaded {
 		module := names[pkg.PkgPath]
 		metrics := count(pkg)
-		metrics.FanIn, metrics.FanOut = fanIn[module], len(edges[module])
-		metrics.Instability = float64(metrics.FanOut) /
-			float64(max(1, metrics.FanIn+metrics.FanOut))
+		fanOut := len(edges[module])
+		metrics["fan_in"], metrics["fan_out"] = float64(fanIn[module]), float64(fanOut)
+		metrics["instability"] = float64(fanOut) / float64(max(1, fanIn[module]+fanOut))
 		report.Modules[module] = metrics
 		report.Totals["cumulative_component_dependency"] += len(reachable(edges, module))
 	}
@@ -158,12 +156,12 @@ func reachable(edges map[string][]string, start string) []string {
 
 // count measures the files of one package.
 func count(pkg *packages.Package) Metrics {
-	var metrics Metrics
+	metrics := Metrics{"lines": 0, "functions": 0, "public_names": 0}
 
 	for _, file := range pkg.GoFiles {
-		text, err := os.ReadFile(file) //nolint:gosec // The files are the loaded package's.
+		text, err := os.ReadFile(filepath.Clean(file))
 		if err == nil {
-			metrics.Lines += bytes.Count(text, []byte("\n"))
+			metrics["lines"] += float64(bytes.Count(text, []byte("\n")))
 		}
 	}
 
@@ -171,11 +169,11 @@ func count(pkg *packages.Package) Metrics {
 		for _, decl := range file.Decls {
 			switch decl := decl.(type) {
 			case *ast.FuncDecl:
-				metrics.Functions++
-				metrics.PublicNames += exported(decl.Recv == nil, decl.Name)
+				metrics["functions"]++
+				metrics["public_names"] += float64(exported(decl.Recv == nil, decl.Name))
 			case *ast.GenDecl:
 				for _, spec := range decl.Specs {
-					metrics.PublicNames += specNames(spec)
+					metrics["public_names"] += float64(specNames(spec))
 				}
 			}
 		}
