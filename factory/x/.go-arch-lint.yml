@@ -10,6 +10,13 @@ allow:
 
 components:
   x: {in: "."}
+  testkit: {in: testkit}
+
+vendors:
+  testscript: {in: github.com/rogpeppe/go-internal/testscript}
 
 deps:
   x: {mayDependOn: [x]}
+  testkit:
+    mayDependOn: [testkit]
+    canUse: [testscript]
