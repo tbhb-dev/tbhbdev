@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
+// Command gometrics prints the design metrics of a Go module as the JSON
+// report that the shared design report reads next to the Python metrics.
 package main
 
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"go/ast"
 	"os"
@@ -34,21 +37,23 @@ type Report struct {
 }
 
 func main() {
-	if len(os.Args) != 2 {
-		fmt.Fprintln(os.Stderr, "usage: gometrics MODULE_DIR")
-		os.Exit(2)
-	}
-	report, err := measure(os.Args[1])
-	if err != nil {
+	if err := run(os.Args[1:]); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
+	}
+}
+
+func run(args []string) error {
+	if len(args) != 1 {
+		return errors.New("usage: gometrics MODULE_DIR")
+	}
+	report, err := measure(args[0])
+	if err != nil {
+		return err
 	}
 	out, err := json.MarshalIndent(report, "", "  ")
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
-	}
 	fmt.Printf("%s\n", out)
+	return err
 }
 
 // measure loads the packages of the module in dir and counts them.
