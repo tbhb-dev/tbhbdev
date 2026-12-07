@@ -7,7 +7,8 @@ name: macos-cache-fill
 # Fills the Bazel remote cache with macOS arm64 results. Only a push to main
 # gets the main token, so only this trigger writes the namespace that agent
 # hosts read. It is not a required check and the ci workflow's `conclusion`
-# job does not wait for it. To revert, delete this file.
+# job does not wait for it. The Bazel setup also saves the repository cache for
+# macOS CI. To revert, delete this file.
 on:
   push:
     branches: [main]
@@ -53,7 +54,7 @@ jobs:
         uses: ./.github/actions/setup-bazel-ci
         with:
           disk-cache: "false"
-          cache-save: "false"
+          cache-save: "true"
 
       - name: Use the remote cache
         uses: tbhb-dev/bazel-r2-cache/.github/actions/remote-cache@bdd7e71f0281998f10a52f253bcf4b9ec81396e8  # main
