@@ -12,7 +12,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/bazelbuild/buildtools/build"
+	"github.com/bazel-contrib/buildtools/v10/build"
 )
 
 // Pin identifies an archive and the platform and version Bazel expects.
