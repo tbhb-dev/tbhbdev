@@ -116,7 +116,7 @@
               import pwd
               import sys
 
-              assert sys.argv[1:] in [['alpha', 'install'], ['alpha', 'install', '--dry-run']]
+              assert sys.argv[1:] in [['install'], ['install', '--dry-run']]
               assert os.environ['SSH_AUTH_SOCK'] == ''
               # Mirrors the real installer's find_prek(): prek, else mise exec, else this error.
               if shutil.which('prek') is not None:
@@ -132,6 +132,6 @@
               assert pathlib.Path.cwd() == repository
               assert (repository / '.git').is_dir()
               marker = home / '.fixture-installed'
-              if sys.argv[1:] == ['alpha', 'install'] and not marker.exists():
+              if sys.argv[1:] == ['install'] and not marker.exists():
                   marker.write_text(str(repository))
                   print('wrote fixture harness hooks')

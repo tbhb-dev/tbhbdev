@@ -13,7 +13,6 @@ from tbhbdev.config import loader
 from tbhbdev.gh_app.shim import agent_operation
 from tbhbdev.identity.records import AttributionError
 from tbhbdev.install.git.hooks import require_git_hooks
-from tbhbdev.pull_request import preflight_gate
 
 if TYPE_CHECKING:
     import argparse
@@ -47,6 +46,7 @@ from tbhbdev.pull_request.tools import (
     GITLEAKS,
     SCC,
 )
+from tbhbdev.support import preflight_gate
 
 
 def command(args: argparse.Namespace, env: Mapping[str, str]) -> int:

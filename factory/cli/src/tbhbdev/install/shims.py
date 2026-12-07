@@ -3,16 +3,20 @@
 import os
 import stat
 import sys
+from typing import TYPE_CHECKING
 
 from tbhbdev.gh_app.shim import bin_dir, wrapper_text
 from tbhbdev.install.model import PROG
-from tbhbdev.install.scripts import SSH_SHIM_MARK, SSH_SHIM_TEXT
+from tbhbdev.install.scripts import SSH_SHIM_PATTERN, SSH_SHIM_TEXT
+
+if TYPE_CHECKING:
+    import re
 
 GH_SHIM_MODE = 0o755
 
 
 def install_shim(
-    name: str, text: str, *, dry_run: bool, mark: str | None = None
+    name: str, text: str, *, dry_run: bool, mark: re.Pattern[str] | None = None
 ) -> int:
     """Write the agent-bin executable NAME with TEXT unless it is in place.
 
@@ -22,7 +26,7 @@ def install_shim(
     label = f"{name}-shim"
     try:
         current = path.read_text(errors="replace") if path.is_file() else None
-        if mark and current is not None and mark not in current:
+        if mark and current is not None and not mark.search(current):
             print(f"{PROG}: {label}: {path} is not ours; left alone", file=sys.stderr)
             return 1
         mode = stat.S_IMODE(path.stat().st_mode) if current is not None else None
@@ -54,4 +58,4 @@ def install_ssh_shim(*, dry_run: bool) -> int:
 
     scp and sftp call /usr/bin/ssh directly on macOS and Ubuntu, so they skip it.
     """
-    return install_shim("ssh", SSH_SHIM_TEXT, dry_run=dry_run, mark=SSH_SHIM_MARK)
+    return install_shim("ssh", SSH_SHIM_TEXT, dry_run=dry_run, mark=SSH_SHIM_PATTERN)

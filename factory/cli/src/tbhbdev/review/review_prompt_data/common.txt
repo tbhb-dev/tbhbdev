@@ -9,7 +9,7 @@ Keep the run and commit out of the body. The host supplies attribution and GitHu
 
 Run `tbhbdev review draft ${pr}` and set `commit_id` to ${head}.
 Set `event: APPROVE` for GO or `event: REQUEST_CHANGES` for BLOCK.
-Run `tbhbdev review check ${pr} --no-lint` and leave exactly one `.git/tbhb-alpha/review-${pr}.md` for the run host to post.
+Run `tbhbdev review check ${pr} --no-lint` and leave exactly one `.git/tbhbdev-state/review-${pr}.md` for the run host to post.
 If the check fails, fix the draft and run the check again, up to 3 tries. After 3 failed tries, stop and print the failing check output.
 
 After writing the draft, end your final message with exactly one of these lines, matching the review event. Keep the line in the final message only. Print nothing after that line.

@@ -8,9 +8,9 @@ from unittest.mock import ANY, Mock, call
 import pytest
 
 from tbhbdev import content_vet, issue, issue_check
-from tbhbdev.guard import secret_scan
+from tbhbdev.content import issues
+from tbhbdev.guard import scan_config_path, secret_scan
 from tbhbdev.identity import trailers
-from tbhbdev.scan_config import path as scan_config_path
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -425,8 +425,10 @@ def _comment_client(
 
     monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
     monkeypatch.setattr("tbhbdev.issue_check.GitHubClient", Client)
-    monkeypatch.setattr("tbhbdev.content.issues.root", lambda: tmp_path)
-    monkeypatch.setattr("tbhbdev.content.issues.find_tool", lambda name, **_k: name)
+    monkeypatch.setattr(
+        "tbhbdev.content.issues.git", lambda *_a, **_k: (0, str(tmp_path))
+    )
+    monkeypatch.setattr("tbhbdev.content.issues.resolve", lambda name, *_a, **_k: name)
     monkeypatch.setattr(
         "tbhbdev.content.issues.secret_scan.scan", lambda *_a, **_k: None
     )
@@ -908,3 +910,15 @@ def test_forced_api_error_fails_and_leaves_readiness_alone(
     assert issue.main(argv, "tbhbdev") == 2
     assert json.loads(capsys.readouterr().out)["outcome"] == "error"
     writes.assert_not_called()
+
+
+def test_scan_outside_a_worktree_runs_from_the_current_directory(
+    private_issue_scans: list[tuple[str, str]],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    monkeypatch.setattr(issues, "git", Mock(return_value=(128, "")))
+    monkeypatch.chdir(tmp_path)
+    api = Mock(rest=Mock(return_value={"full_name": "o/r", "visibility": "private"}))
+    issues.add_comment(issues.IssueRef("o", "r", 7), "Ready", client=api, dry_run=True)
+    assert private_issue_scans == [("Ready", "issue comment")]
