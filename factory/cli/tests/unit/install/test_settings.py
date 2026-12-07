@@ -140,17 +140,15 @@ def test_merge_events_refuses_a_config_it_cannot_read(
 def test_merge_antigravity_keeps_user_handlers_in_legacy_groups() -> None:
     old = {"command": "tbhbdev alpha old # tbhbdev alpha install"}
     name = "tbhbdev-alpha-identity"
-    merged = settings.merged_config(
-        "antigravity",
-        {
-            "tbhbdev-alpha-run-stop": {"Stop": [old]},
-            name: {
-                "SessionStart": [old, THEIRS],
-                "PreToolUse": [{"hooks": [old, THEIRS]}],
-                "metadata": "keep",
-            },
+    config: Json = {
+        "tbhbdev-alpha-run-stop": {"Stop": [old]},
+        name: {
+            "SessionStart": [old, THEIRS],
+            "PreToolUse": [{"hooks": [old, THEIRS]}],
+            "metadata": "keep",
         },
-    )
+    }
+    merged = settings.merged_config("antigravity", config)
     assert merged == {
         **hooks.agy_hooks(),
         name: {

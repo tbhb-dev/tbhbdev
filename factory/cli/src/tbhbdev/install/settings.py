@@ -66,7 +66,7 @@ def merge_events(
         message = "its hooks key is not an object"
         raise InstallError(message)
     hooks = dict(cast("Json", current))  # pragma: no mutate
-    has_managed = False
+    should_merge = install_missing
     for event in [*hooks, *(e for e in desired if e not in hooks)]:
         groups = hooks.get(event, [])
         if not isinstance(groups, list):
@@ -74,30 +74,27 @@ def merge_events(
             raise InstallError(message)
         listed = cast("list[object]", groups)  # pragma: no mutate
         kept, first = strip_ours(listed)
-        has_managed |= first is not None
+        should_merge |= first is not None
         at = len(kept) if first is None else first
         merged = [*kept[:at], *desired.get(event, []), *kept[at:]]
         if merged or first is None:
             hooks[event] = merged
         else:
             del hooks[event]
-    if has_managed or install_missing:
-        return {**config, "hooks": hooks}
-    return config
+    return {**config, "hooks": hooks} if should_merge else config
 
 
 def antigravity_user_events(events: Json) -> Json:
     remaining = dict(events)
     for event, entries in events.items():
-        if isinstance(entries, list) and entries:
-            groups = [
-                entry for entry in cast("list[object]", entries) if not ours(entry)
-            ]
-            kept, _ = strip_ours(groups)
-            if kept:
-                remaining[event] = kept
-            else:
-                del remaining[event]
+        if not isinstance(entries, list) or not entries:
+            continue
+        groups = [entry for entry in cast("list[object]", entries) if not ours(entry)]
+        kept, _ = strip_ours(groups)
+        if kept:
+            remaining[event] = kept
+        else:
+            del remaining[event]
     return remaining
 
 
@@ -108,13 +105,12 @@ def merge_antigravity(config: Json) -> Json:
     for name in desired:
         legacy = name.replace("tbhbdev-", "tbhbdev-alpha-", 1)
         events = config.get(legacy)
-        if not isinstance(events, dict):
-            continue
-        remaining = antigravity_user_events(cast("Json", events))
-        if remaining:
-            merged[legacy] = remaining
-        else:
-            del merged[legacy]
+        if isinstance(events, dict):
+            remaining = antigravity_user_events(cast("Json", events))
+            if remaining:
+                merged[legacy] = remaining
+            else:
+                del merged[legacy]
     return merged
 
 

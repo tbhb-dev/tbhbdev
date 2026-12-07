@@ -58,7 +58,7 @@ def test_a_claude_install_strips_the_old_send_message_and_stop_guards(
 ) -> None:
     path = isolated_home / ".claude" / "settings.json"
     path.parent.mkdir()
-    guard = {"type": "command", "command": marked("state-guard"), "timeout": 10}
+    guard = {"command": "tbhbdev alpha state-guard # tbhbdev alpha install"}
     old = {
         "hooks": {
             "Stop": [{"hooks": [THEIRS]}, {"hooks": [guard]}],
@@ -69,7 +69,7 @@ def test_a_claude_install_strips_the_old_send_message_and_stop_guards(
         }
     }
     path.write_text(json.dumps(old))
-    assert harness_config.install_config("claude", {}, dry_run=False) == 0
+    assert harness_config.install_config("claude", {}, dry_run=False, refresh=True) == 0
     events = installed_claude_hooks(isolated_home)
     assert events["Stop"] == [
         {"hooks": [THEIRS]},
@@ -90,8 +90,7 @@ def test_install_config_keeps_the_users_settings_and_backs_up(
     monkeypatch.setattr(files, "stamp", lambda: "T")
     path = isolated_home / ".claude" / "settings.json"
     path.parent.mkdir()
-    legacy = {"command": "tbhbdev alpha run-stop-hook claude # tbhbdev alpha install"}
-    old = {"model": "opus", "hooks": {"Stop": [{"hooks": [THEIRS, legacy]}]}}
+    old = {"model": "opus", "hooks": {"Stop": [{"hooks": [THEIRS]}]}}
     path.write_text(json.dumps(old))
     assert harness_config.install_config("claude", {}, dry_run=False) == 0
     backup = path.with_name("settings.json.tbhbdev-backup.T")
@@ -103,7 +102,7 @@ def test_install_config_keeps_the_users_settings_and_backs_up(
         "model": "opus",
         "hooks": {
             **hooks.claude_hooks(),
-            "Stop": [*hooks.stop_hooks("claude")["Stop"], {"hooks": [THEIRS]}],
+            "Stop": [{"hooks": [THEIRS]}, *hooks.stop_hooks("claude")["Stop"]],
         },
         "env": {"SSH_AUTH_SOCK": ""},
     }
@@ -187,25 +186,17 @@ def test_install_config_reports_a_config_it_cannot_write(
         config.chmod(0o700)
 
 
-USER_HOOKS = b'{ "hooks": {"Stop": [{"hooks": [{"command":"my hook"}]}]} }\r\n'
-
-
-@pytest.mark.parametrize(
-    ("harness", "relative"),
-    [("claude", ".claude/settings.json"), ("codex", ".codex/hooks.json")],
-)
-@pytest.mark.parametrize(("old", "status"), [(b"", 1), (b" \t\n", 1), (USER_HOOKS, 0)])
-def test_install_config_preserves_blank_or_user_only_settings(
-    isolated_home: Path,
-    harness: str,
-    relative: str,
-    old: bytes,
-    status: int,
+@pytest.mark.parametrize("harness", ["claude", "codex"])
+@pytest.mark.parametrize("old", [b"", b" \t\n", b"{"])
+@pytest.mark.parametrize("refresh", [False, True])
+def test_install_config_preserves_invalid_settings(
+    isolated_home: Path, harness: str, old: bytes, refresh: bool
 ) -> None:
-    path = isolated_home / relative
+    path = harness_config.config_path(harness, {}, isolated_home)
     path.parent.mkdir()
     path.write_bytes(old)
-    assert harness_config.install_config(harness, {}, dry_run=False) == status
+    status = harness_config.install_config(harness, {}, dry_run=False, refresh=refresh)
+    assert status == 1
     assert path.read_bytes() == old
     assert sorted(path.parent.iterdir()) == [path]
 

@@ -39,12 +39,11 @@ def main(argv: list[str], prog: str) -> int:
     env = os.environ
     if args.hook:
         return session_start(env)
-    status = migrate_state(
-        load_base_dirs(env).state_home / "tbhbdev", dry_run=args.dry_run
-    )
+    state = load_base_dirs(env).state_home / "tbhbdev"
+    status = migrate_state(state, dry_run=args.dry_run)
     if args.hooks_only:
         status |= migrate_managed_clones(Path.home())
-        return status | install_harness_hooks(dry_run=False)
+        return status | install_harness_hooks(dry_run=False, refresh=True)
     status |= install_check_tools(dry_run=args.dry_run)
     status |= install_git_hooks(None, dry_run=args.dry_run)
     status |= install_gh_shim(dry_run=args.dry_run)
@@ -54,8 +53,8 @@ def main(argv: list[str], prog: str) -> int:
     return status
 
 
-def install_harness_hooks(*, dry_run: bool) -> int:
+def install_harness_hooks(*, dry_run: bool, refresh: bool = False) -> int:
     status = 0
     for harness in HARNESSES:
-        status |= install_config(harness, os.environ, dry_run=dry_run)
+        status |= install_config(harness, os.environ, dry_run=dry_run, refresh=refresh)
     return status

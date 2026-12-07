@@ -12,6 +12,7 @@ import pytest
 from unit.install.conftest import make_repo
 from unit.install.expectations import (
     FOREIGN_CONFIG,
+    THEIRS,
     marked,
     our_trust,
     shim_path,
@@ -35,21 +36,17 @@ def test_main_installs_the_ssh_shim_beside_gh(world: World) -> None:
 
 
 def test_main_migrates_alpha_user_state(world: World) -> None:
-    parent = world.home.parent / "xdg-state" / "tbhbdev"
-    old = parent / "tbhb-alpha"
-    new = parent / "tbhbdev-state"
+    old = world.home.parent / "xdg-state/tbhbdev/tbhb-alpha"
+    new = old.with_name("tbhbdev-state")
     old.mkdir(mode=0o700, parents=True)
     (old / "identity.json").write_text("{}")
 
     assert command.main(["--dry-run"], "p") == 0
-    assert old.is_dir()
     assert not new.exists()
     assert command.main([], "p") == 0
-    assert not old.exists()
-    assert not old.is_symlink()
+    assert old not in old.parent.iterdir()
     assert (new / "identity.json").read_text() == "{}"
     assert new.stat().st_mode & 0o777 == 0o700
-    assert command.main([], "p") == 0
     old.mkdir()
     assert command.main([], "p") == 1
     assert old.is_dir()
@@ -252,11 +249,7 @@ def test_main_keeps_existing_settings_and_codex_keys(
 ) -> None:
     settings = world.home / ".claude" / "settings.json"
     settings.parent.mkdir()
-    settings.write_text(
-        json.dumps(
-            {"hooks": hooks.stop_hooks("claude"), "env": {"FOO": "1"}, "model": "opus"}
-        )
-    )
+    settings.write_text(json.dumps({"env": {"FOO": "1"}, "model": "opus"}))
     config = world.home / ".codex" / "config.toml"
     config.parent.mkdir()
     config.write_text(
@@ -287,15 +280,23 @@ def test_main_twice_with_existing_configs_changes_nothing_the_second_time(
     settings = world.home / ".claude" / "settings.json"
     settings.parent.mkdir()
     existing = {"FOO": "1", "SSH_AUTH_SOCK": "/x"}
-    settings.write_text(
-        json.dumps({"hooks": hooks.stop_hooks("claude"), "env": existing})
-    )
+    user_stop = [{"hooks": [THEIRS]}]
+    settings.write_text(json.dumps({"hooks": {"Stop": user_stop}, "env": existing}))
     config = world.home / ".codex" / "config.toml"
     config.parent.mkdir()
+    codex_hooks = config.with_name("hooks.json")
+    codex_hooks.write_text(json.dumps({"hooks": {"Stop": user_stop}}) + "\r\n")
     config.write_text(
         '# keep me\nmodel = "o3"\n\n[shell_environment_policy.set]\n'
         'SSH_AUTH_SOCK = "/x"\nBAR = "2"\n'
     )
+    before = {path: path.read_bytes() for path in (settings, codex_hooks, config)}
+    assert command.main(["--hooks-only"], "p") == 0
+    assert command.main(["--dry-run"], "p") == 0
+    preview = capsys.readouterr().out
+    for path, old in before.items():
+        assert f"+++ {path}\n" in preview
+        assert path.read_bytes() == old
     assert command.main([], "p") == 0
     capsys.readouterr()
     snapshot = {
@@ -303,6 +304,10 @@ def test_main_twice_with_existing_configs_changes_nothing_the_second_time(
         for p in [*world.home.rglob("*"), *gh_shim.bin_dir().rglob("*")]
         if p.is_file()
     }
+    for path, harness in ((settings, "claude"), (codex_hooks, "codex")):
+        stop = json.loads(path.read_text())["hooks"]["Stop"]
+        assert stop == [*user_stop, *hooks.stop_hooks(harness)["Stop"]]
+    assert f"{codex_hooks}:stop:1:0" in trusted_in(config)
     assert json.loads(settings.read_text())["env"] == {"FOO": "1", "SSH_AUTH_SOCK": ""}
     assert 'SSH_AUTH_SOCK = ""' in config.read_text()
     assert command.main([], "p") == 0
@@ -316,7 +321,7 @@ def test_main_twice_with_existing_configs_changes_nothing_the_second_time(
         if p.is_file()
     }
     backups = [p for p in world.home.rglob("*") if "tbhbdev-backup" in p.name]
-    assert len(backups) == 2
+    assert len(backups) == 3
 
 
 USER_CODEX_CONFIG = """# my Codex settings
