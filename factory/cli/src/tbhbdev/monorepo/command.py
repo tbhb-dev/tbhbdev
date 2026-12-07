@@ -12,7 +12,6 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from tbhbdev.guard.terminal import terminal_text
 from tbhbdev.monorepo import pathmap
 from tbhbdev.monorepo.source import (
     EXECUTABLE,
@@ -24,6 +23,7 @@ from tbhbdev.monorepo.source import (
     resolve,
 )
 from tbhbdev.monorepo.verify import check
+from tbhbdev.support.terminal import terminal_text
 
 if TYPE_CHECKING:
     from collections.abc import Callable

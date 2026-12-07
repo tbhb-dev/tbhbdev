@@ -20,6 +20,7 @@ filegroup(
     srcs = [
         ":repo_files",
         "//factory/x/errs:repo_files",
+        "//factory/x/output:repo_files",
         "//factory/x/process:repo_files",
         "//factory/x/process/processtest:repo_files",
         "//factory/x/testkit:repo_files",
@@ -36,12 +37,14 @@ go_library(
 X_GO_TARGETS = [
     ":x",
     "//factory/x/errs",
+    "//factory/x/output",
     "//factory/x/process",
     "//factory/x/testkit",
 ]
 
 X_TEST_TARGETS = [
     "//factory/x/errs:errs_test",
+    "//factory/x/output:output_test",
     "//factory/x/process:process_test",
     "//factory/x/process/processtest:processtest_test",
     "//factory/x/testkit:testkit_test",

@@ -35,6 +35,7 @@ cli_py_test(
         "//:.pre-commit-config.yaml",
         "//factory/cli:combine_coverage.sh",
         "//factory/cli/tests:cspell_advisory_fixture",
+        "//factory/cli/tests:pytest.bzl",
     ],
     imports = [".."],
     deps = [

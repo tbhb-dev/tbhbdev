@@ -5,8 +5,7 @@ from typing import TYPE_CHECKING
 
 import httpx2
 
-from tbhbdev import github_tls
-from tbhbdev.support import github_auth
+from tbhbdev.support import github_auth, github_tls
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
