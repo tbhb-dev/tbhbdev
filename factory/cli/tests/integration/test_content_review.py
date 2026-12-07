@@ -335,7 +335,8 @@ def test_check_review_runs_the_cue_the_checkout_pins(
 
 def test_check_review_reports_silent_failure(monkeypatch: pytest.MonkeyPatch) -> None:
     def quiet(*_args: object, **kwargs: object) -> subprocess.CompletedProcess[bytes]:
-        assert kwargs["capture_output"] is True
+        assert kwargs["stdout"] == subprocess.PIPE
+        assert kwargs["stderr"] == subprocess.PIPE
         assert kwargs["check"] is False
         assert kwargs["timeout"] == 10
         return subprocess.CompletedProcess(["cue"], 1, stdout=b"", stderr=b"\n")
