@@ -12,9 +12,9 @@ load(":pytest.bzl", "IO_PACKAGES", "cli_py_test")
 # gazelle:resolve py coverage @cli_pip//coverage
 # gazelle:resolve py unit.admin.test_request //factory/cli/tests/unit/admin:test_request_support
 # gazelle:resolve py unit.agent.test_agent_credentials //factory/cli/tests/unit/agent:test_agent_credentials_support
-# gazelle:resolve py unit.agent.test_config //factory/cli/tests/unit/agent:test_config_support
 # gazelle:resolve py unit.agent.decisions.test_request //factory/cli/tests/unit/agent/decisions:test_request_support
 # gazelle:resolve py unit.agent.test_settings //factory/cli/tests/unit/agent:test_settings_support
+# gazelle:resolve py unit.config.test_agent //factory/cli/tests/unit/config:test_agent_support
 
 package(default_testonly = True)
 
@@ -273,6 +273,7 @@ filegroup(
     ) + [
         "//factory/cli/tests/integration:test_ci_workflow_io.py",
         "//factory/cli/tests/integration:test_content_review.py",
+        "//factory/cli/tests/integration:test_issue_checks_workflow_io.py",
         "//factory/cli/tests/integration/agent:package_files",
         "//factory/cli/tests/integration/agent/decisions:package_files",
         "//factory/cli/tests/integration/agent/run_host:package_files",
@@ -319,6 +320,7 @@ filegroup(
         "//factory/cli/tests/unit/analytics:package_files",
         "//factory/cli/tests/unit/bazel:package_files",
         "//factory/cli/tests/unit/build_launch:package_files",
+        "//factory/cli/tests/unit/config:package_files",
         "//factory/cli/tests/unit/content:package_files",
         "//factory/cli/tests/unit/gh_app:package_files",
         "//factory/cli/tests/unit/guard:package_files",
@@ -336,6 +338,7 @@ filegroup(
         "//factory/cli/tests/unit/run_end:package_files",
         "//factory/cli/tests/unit/run_telemetry:package_files",
         "//factory/cli/tests/unit/session_archive:package_files",
+        "//factory/cli/tests/unit/support:package_files",
     ],
     visibility = ["//factory/cli:__pkg__"],
 )
@@ -448,6 +451,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent/driver:metadata",
         "//factory/cli/src/tbhbdev/agent/driver:startup",
         "//factory/cli/src/tbhbdev/agent/driver:version_heal",
+        "//factory/cli/src/tbhbdev/support:polling",
     ],
 )
 

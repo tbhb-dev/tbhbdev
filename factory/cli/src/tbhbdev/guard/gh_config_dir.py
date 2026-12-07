@@ -31,8 +31,8 @@ from tbhbdev.guard.shell_commands import (
     simple_commands,
     skip_prefix,
 )
-from tbhbdev.repo.location import read_hook_stdin
 from tbhbdev.run_telemetry.refusals import send_refusal
+from tbhbdev.support.hook_input import read_hook_stdin
 
 if TYPE_CHECKING:
     from collections.abc import Iterator

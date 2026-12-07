@@ -19,7 +19,6 @@ from integration.gh_app.fakes import (
     mode,
 )
 
-from tbhbdev.agent import host_tools
 from tbhbdev.gh_app import runtime as gh_app_runtime
 from tbhbdev.gh_app import signing as gh_app_signing
 
@@ -120,7 +119,7 @@ def verify(jwt: str, key: Key, tmp_path: Path) -> subprocess.CompletedProcess[by
 
 
 def signing_env(
-    tmp_path: Path, openssl: gh_app_runtime.OpenSsl = gh_app_runtime.run_openssl
+    tmp_path: Path, openssl: gh_app_runtime.OpenSSL = gh_app_runtime.run_openssl
 ) -> gh_app_runtime.Env:
     return gh_app_runtime.Env(
         tmp_path / "state",
@@ -175,7 +174,9 @@ def test_the_key_file_is_gone_after_a_parse_failure(tmp_path: Path) -> None:
         seen.append(Path(argv[2]))
         return gh_app_runtime.run_openssl(argv, data)
 
-    with pytest.raises(gh_app_runtime.GhAppError, match="private_key does not parse"):
+    with pytest.raises(
+        gh_app_runtime.GitHubAppError, match="private_key does not parse"
+    ):
         gh_app_signing.sign(signing_env(tmp_path, spy), APP_ID, "not a key")
     assert not seen[0].parent.exists()
 
@@ -191,15 +192,15 @@ def test_a_failed_signature_is_an_error(
             return subprocess.CompletedProcess(argv, 0, RSA_TEXT, b"")
         return subprocess.CompletedProcess(argv, returncode, stdout, b"")
 
-    with pytest.raises(gh_app_runtime.GhAppError, match="cannot sign the JWT"):
+    with pytest.raises(gh_app_runtime.GitHubAppError, match="cannot sign the JWT"):
         gh_app_signing.sign(signing_env(tmp_path, fake), APP_ID, rsa.pem)
 
 
 def test_openssl_missing_is_an_error(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, rsa: Key
 ) -> None:
-    monkeypatch.setattr(host_tools, "search", lambda: str(tmp_path))
-    with pytest.raises(gh_app_runtime.GhAppError, match="openssl isn't installed"):
+    monkeypatch.setenv("PATH", str(tmp_path))
+    with pytest.raises(gh_app_runtime.GitHubAppError, match="openssl isn't installed"):
         gh_app_signing.sign(signing_env(tmp_path), APP_ID, rsa.pem)
 
 
@@ -213,7 +214,7 @@ def test_an_ec_key_is_refused_before_any_signature(tmp_path: Path, ec_key: Key) 
         calls.append(argv[0])
         return gh_app_runtime.run_openssl(argv, data)
 
-    with pytest.raises(gh_app_runtime.GhAppError, match="not an RSA key") as caught:
+    with pytest.raises(gh_app_runtime.GitHubAppError, match="not an RSA key") as caught:
         gh_app_signing.sign(signing_env(tmp_path, spy), APP_ID, ec_key.pem)
     assert calls == ["pkey"]
     assert ec_key.body[:30] not in str(caught.value)

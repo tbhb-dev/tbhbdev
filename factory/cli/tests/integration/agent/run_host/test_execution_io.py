@@ -215,7 +215,7 @@ def test_startup_deadline_stops_the_recorded_setup_group(
             else original(path, *args)
         )
 
-    def read(_reference: str) -> str:
+    def read(_reference: str, **_kwargs: object) -> str:
         return hang()
 
     def boot() -> str:
@@ -426,7 +426,7 @@ def test_run_builds_required_shims_before_harness(
         return subprocess.CompletedProcess([], 1, b"", b"")
 
     call = Mock(side_effect=build)
-    monkeypatch.setattr(shims.subprocess, "run", call)
+    monkeypatch.setattr(subprocess, "run", call)
     assert host_execution.execute(run, "example") == expected
     assert run.files.path("exit_code").read_text() == f"{expected}\n"
     assert not base.exists()
@@ -437,9 +437,12 @@ def test_run_builds_required_shims_before_harness(
         which.assert_called_once()
         call.assert_called_once_with(
             ["/tools/bazelisk", "run", "//:bazel_env"],
-            cwd=workspace,
-            capture_output=True,
+            input=None,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
             timeout=shims.SHIM_SECONDS,
+            cwd=workspace,
+            env=None,
             check=False,
         )
     else:

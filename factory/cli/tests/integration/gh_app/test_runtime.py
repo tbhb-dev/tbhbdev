@@ -2,6 +2,7 @@
 # Copyright Tony Burns
 """The GitHub App environment and OpenSSL runner."""
 
+import shutil
 import subprocess
 import time
 from pathlib import Path
@@ -9,7 +10,6 @@ from pathlib import Path
 import pytest
 
 from tbhbdev import secrets
-from tbhbdev.agent import host_tools
 from tbhbdev.gh_app import runtime as gh_app_runtime
 
 
@@ -36,6 +36,10 @@ def test_default_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     assert env.transport is None
     assert abs(env.now() - time.time()) < 5
 
+    custom = gh_app_runtime.default_env(resolve=lambda name: f"/custom/{name}")
+    assert custom.store is not secrets.Store
+    assert custom.openssl is not gh_app_runtime.run_openssl
+
 
 def test_run_openssl(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     done = gh_app_runtime.run_openssl(["dgst", "-sha256"], b"abc")
@@ -50,9 +54,19 @@ def test_run_openssl(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
         ).returncode
         != 0
     )
-    monkeypatch.setattr(host_tools, "search", lambda: str(tmp_path))
-    with pytest.raises(gh_app_runtime.GhAppError, match=r"^openssl isn't installed$"):
+    monkeypatch.setenv("PATH", str(tmp_path))
+    with pytest.raises(
+        gh_app_runtime.GitHubAppError, match=r"^openssl isn't installed$"
+    ):
         gh_app_runtime.run_openssl(["version"], b"")
+    with pytest.raises(
+        gh_app_runtime.GitHubAppError, match=r"^openssl isn't installed$"
+    ):
+        gh_app_runtime.run_openssl(
+            ["version"],
+            b"",
+            resolve=lambda _name: (_ for _ in ()).throw(FileNotFoundError()),
+        )
 
 
 def test_run_openssl_runs_openssl_with_its_input_and_captures_its_output(
@@ -69,13 +83,15 @@ def test_run_openssl_runs_openssl_with_its_input_and_captures_its_output(
     monkeypatch.setattr(subprocess, "run", fake_run)
     gh_app_runtime.run_openssl(["version"], b"in")
     gh_app_runtime.run_openssl(["version"])
+    openssl = shutil.which("openssl")
+    assert openssl is not None
     assert calls == [
         (
-            [host_tools.resolve("openssl"), "version"],
+            [openssl, "version"],
             {"input": b"in", "capture_output": True, "check": False},
         ),
         (
-            [host_tools.resolve("openssl"), "version"],
+            [openssl, "version"],
             {"input": None, "capture_output": True, "check": False},
         ),
     ]

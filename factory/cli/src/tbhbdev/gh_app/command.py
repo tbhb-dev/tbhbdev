@@ -44,7 +44,7 @@ from tbhbdev.gh_app.args import (
 from tbhbdev.gh_app.runtime import (
     RUN_ENV,
     Env,
-    GhAppError,
+    GitHubAppError,
     Reader,
 )
 from tbhbdev.gh_app.state import (
@@ -61,14 +61,11 @@ from tbhbdev.gh_app.state import (
     reusable,
     write_file,
 )
-
-EXIT_FAILURE = 1
-EXIT_USAGE = 2
-EXIT_COOLDOWN = 75
+from tbhbdev.support.exit_codes import EXIT_ERROR, EXIT_FAILURE, EXIT_TEMPFAIL
 
 
-def unreadable(args: Args, name: str) -> GhAppError:
-    return GhAppError(f"cannot read {name} from {args.vault}/github-app-{args.app}")
+def unreadable(args: Args, name: str) -> GitHubAppError:
+    return GitHubAppError(f"cannot read {name} from {args.vault}/github-app-{args.app}")
 
 
 def read_field(store: Reader, args: Args, name: str) -> str:
@@ -104,7 +101,7 @@ def request_token(env: Env, args: Args, jwt: str) -> Minted:
     except InstallationMissingError:
         owner, _ = split_repo(args.repo)
         message = f"app {args.app} has no installation for {args.repo} or {owner}"
-        raise GhAppError(message) from None
+        raise GitHubAppError(message) from None
 
 
 def mint(args: Args, env: Env) -> int:
@@ -130,7 +127,7 @@ def mint(args: Args, env: Env) -> int:
     until = cooldown_until(read_text(cooldown_path(env.state, args.app)), now)
     if until is not None:
         sys.stderr.write(f"{cooldown_message(until)}\n")
-        return EXIT_COOLDOWN
+        return EXIT_TEMPFAIL
     app_id, key = read_fields(env, args)
     jwt = gh_app_signing.sign(env, app_id, key)
     if args.dry_run:
@@ -163,7 +160,7 @@ def cooldown_status(args: Args, env: Env) -> int:
         sys.stdout.write("no cooldown\n")
         return 0
     sys.stdout.write(f"{cooldown_message(until)}\n")
-    return EXIT_COOLDOWN
+    return EXIT_TEMPFAIL
 
 
 def dispatch(args: Args, env: Env) -> int:
@@ -183,7 +180,7 @@ def main(argv: list[str], prog: str, *, env: Env | None = None) -> int:
         return 0
     except UsageError as exc:
         sys.stderr.write(f"{prog}: {exc}\n{USAGE.format(prog=prog)}")
-        return EXIT_USAGE
+        return EXIT_ERROR
     if os.environ.get(RUN_ENV):
         sys.stderr.write(
             f"{prog}: refused inside an agent run; a run never mints an App token\n"
@@ -191,7 +188,7 @@ def main(argv: list[str], prog: str, *, env: Env | None = None) -> int:
         return EXIT_FAILURE
     try:
         return dispatch(args, env or gh_app_runtime.default_env())
-    except GhAppError as exc:
+    except GitHubAppError as exc:
         sys.stderr.write(f"{exc}\n")
         return EXIT_FAILURE
     except OSError as exc:

@@ -7,33 +7,32 @@ from typing import TYPE_CHECKING
 
 import httpx2
 
-from tbhbdev.gh_app.runtime import GhAppError
+from tbhbdev.gh_app.runtime import GitHubAppError
 from tbhbdev.gh_app.signing import sign_in_memory
-from tbhbdev.support import github_tls
+from tbhbdev.support import github_auth, github_rest
+lazy from tbhbdev.support.json import JSON
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
     from tbhbdev.gh_app.runtime import Env
 
-type Json = dict[str, object]
 # A run this long of token characters in a failure message may be a credential.
 SECRET_LIKE = re.compile(r"[A-Za-z0-9_.~+/=-]{20,}")
-TOKEN_PATTERN = re.compile(r"[A-Za-z0-9_.~+/=-]+")
-API = "https://api.github.com"
-TIMEOUT = httpx2.Timeout(10.0, connect=5.0)
+API = github_rest.ROOT
+TIMEOUT = github_rest.APP.timeout
 MINT_FAILURE = "GitHub App token mint failed"
 
 
-class InstallationMissingError(GhAppError):
+class InstallationMissingError(GitHubAppError):
     """Neither the repository nor its owner has an installation."""
 
 
-class CachedInstallationMissingError(GhAppError):
+class CachedInstallationMissingError(GitHubAppError):
     """A supplied installation id returned 404."""
 
 
-class TokenResponseError(GhAppError):
+class TokenResponseError(GitHubAppError):
     """The token endpoint returned an unsuccessful HTTP status."""
 
     def __init__(self, message: str, status_code: int) -> None:
@@ -59,14 +58,14 @@ def token_body(
     *,
     all_repos: bool,
     permissions: Mapping[str, str] | tuple[tuple[str, str], ...] = (),
-) -> Json:
-    body: Json = {} if all_repos else {"repositories": [repo.partition("/")[2]]}
+) -> JSON:
+    body: JSON = {} if all_repos else {"repositories": [repo.partition("/")[2]]}
     if permissions:
         body["permissions"] = dict(permissions)
     return body
 
 
-def json_object(response: httpx2.Response) -> Json:
+def json_object(response: httpx2.Response) -> JSON:
     try:
         payload = response.json()
     except ValueError:
@@ -74,7 +73,7 @@ def json_object(response: httpx2.Response) -> Json:
     return payload if isinstance(payload, dict) else {}
 
 
-def detail(payload: Json) -> str:
+def detail(payload: JSON) -> str:
     """GitHub's own `message` field, minus anything that looks like a credential."""
     reason = payload.get("message")
     if not isinstance(reason, str) or not reason:
@@ -100,19 +99,19 @@ def expiry(value: object) -> int | None:
     return None if moment.tzinfo is None else int(moment.timestamp())
 
 
-def parse_token(payload: Json) -> Minted:
+def parse_token(payload: JSON) -> Minted:
     """The token and its expiry in GitHub's reply.
 
     Raises:
-        GhAppError: The reply lacks either. The message quotes GitHub's own
+        GitHubAppError: The reply lacks either. The message quotes GitHub's own
             `message` field and nothing else.
     """
     token = payload.get("token")
     epoch = expiry(payload.get("expires_at"))
-    if isinstance(token, str) and TOKEN_PATTERN.fullmatch(token) and epoch is not None:
+    if isinstance(token, str) and github_auth.is_token(token) and epoch is not None:
         return Minted(token, epoch)
     message = f"GitHub did not return a token: {detail(payload)}"
-    raise GhAppError(message)
+    raise GitHubAppError(message)
 
 
 def find_installation(client: httpx2.Client, repo: str) -> int | None:
@@ -121,7 +120,7 @@ def find_installation(client: httpx2.Client, repo: str) -> int | None:
     Only a 404 moves on to the owner.
 
     Raises:
-        GhAppError: GitHub answered a lookup with anything else but an id.
+        GitHubAppError: GitHub answered a lookup with anything else but an id.
     """
     for path in lookup_paths(repo):
         response = client.get(path)
@@ -133,7 +132,7 @@ def find_installation(client: httpx2.Client, repo: str) -> int | None:
                 f"the installation lookup failed with status {response.status_code}: "
                 f"{detail(json_object(response))}"
             )
-            raise GhAppError(message)
+            raise GitHubAppError(message)
         return ident
     return None
 
@@ -142,25 +141,14 @@ def github_client(
     bearer: str, *, transport: httpx2.BaseTransport | None = None
 ) -> httpx2.Client:
     """A GitHub API client that sends BEARER and ignores the proxy environment."""
-    return httpx2.Client(
-        base_url=API,
-        headers={
-            "Accept": "application/vnd.github+json",
-            "X-GitHub-Api-Version": "2022-11-28",
-            "Authorization": f"Bearer {bearer}",
-        },
-        timeout=TIMEOUT,
-        transport=transport,
-        trust_env=False,
-        verify=github_tls.public_roots(),
-    )
+    return github_rest.client(github_rest.APP, bearer, transport=transport)
 
 
 def exchange_token(  # noqa: PLR0913  # Optional installation cache seams.
     env: Env,
     repository: str,
     jwt: str,
-    body: Json,
+    body: JSON,
     *,
     known_installation: int | None = None,
     installation_found: Callable[[int], None] | None = None,
@@ -180,7 +168,7 @@ def exchange_token(  # noqa: PLR0913  # Optional installation cache seams.
             )
     except httpx2.HTTPError as exc:
         message = f"the GitHub request failed: {type(exc).__name__}"
-        raise GhAppError(message) from None
+        raise GitHubAppError(message) from None
     if known_installation is not None and reply.status_code == httpx2.codes.NOT_FOUND:
         raise CachedInstallationMissingError
     payload = json_object(reply)
@@ -205,13 +193,13 @@ def mint_token(  # noqa: PLR0913  # Explicit credentials and installation cache.
     REPOSITORY names OWNER/REPO, or just OWNER for organization permissions.
 
     Raises:
-        GhAppError: Permissions, signing or the token exchange failed.
+        GitHubAppError: Permissions, signing or the token exchange failed.
     """
     if not permissions or any(
         value not in {"read", "write"} for value in permissions.values()
     ):
         message = "permissions must be nonempty and contain only read or write"
-        raise GhAppError(message)
+        raise GitHubAppError(message)
     jwt = sign_in_memory(env, app_id, pem)
     body = token_body(
         repository, all_repos="/" not in repository, permissions=permissions
@@ -231,6 +219,6 @@ def mint_token(  # noqa: PLR0913  # Explicit credentials and installation cache.
         raise
     except TokenResponseError as exc:
         raise TokenResponseError(MINT_FAILURE, exc.status_code) from None
-    except GhAppError:
+    except GitHubAppError:
         # An API error may echo a credential in its message field.
-        raise GhAppError(MINT_FAILURE) from None
+        raise GitHubAppError(MINT_FAILURE) from None

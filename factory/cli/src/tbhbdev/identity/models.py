@@ -9,6 +9,7 @@ from typing import Literal
 lazy from collections.abc import Mapping
 
 from tbhbdev.identity.records import Json, as_str
+from tbhbdev.support.model import LAUNCH_VERSION_ENV
 
 EFFORTS = {"none", "minimal", "low", "medium", "high", "xhigh", "max"}
 BAD_VALUE = re.compile(r"[\s;,]")
@@ -48,13 +49,14 @@ def version(
     key: Literal["claude", "codex", "antigravity"], env: Mapping[str, str]
 ) -> str | None:
     """The harness version from its environment, or None."""
+    launched = env.get(LAUNCH_VERSION_ENV) or None
     if key == "claude":
         path = env.get("CLAUDE_CODE_EXECPATH")
-        return PurePath(path).name if path else None
+        return PurePath(path).name if path else launched
     if key == "codex":
         return env.get("CODEX_VERSION") or None
     ls_version = env.get("ANTIGRAVITY_LS_VERSION")
-    return ls_version.removeprefix("cli-") if ls_version else None
+    return ls_version.removeprefix("cli-") if ls_version else launched
 
 
 def surface_ok(value: object) -> str | None:

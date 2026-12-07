@@ -11,7 +11,7 @@ from urllib.parse import urlparse
 
 from tbhbdev import content_vet
 from tbhbdev.content import issues, org_fields
-from tbhbdev.content.issue_client import GhClient
+from tbhbdev.content.issue_client import GitHubClient
 from tbhbdev.content.issues import IssueRef
 from tbhbdev.identity import trailers
 from tbhbdev.pull_request import attribution as pr_attribution
@@ -25,7 +25,7 @@ _REFERENCE = re.compile(r"(?P<owner>[\w.-]+)/(?P<repo>[\w.-]+)#(?P<number>[1-9][
 _AREA_LABEL = re.compile(r"^area:[a-z0-9][a-z0-9-]*(/[a-z0-9][a-z0-9-]*)*$")
 _PARENT_TYPES = {"feature": "Epic", "epic": "Initiative"}
 # The issues app writes Initiative through Task issues only.
-_APP_TYPES = frozenset({"Initiative", "Epic", "Feature", "Defect", "Chore", "Task"})
+APP_TYPES = frozenset({"Initiative", "Epic", "Feature", "Defect", "Chore", "Task"})
 _HELD_READINESS = frozenset({"Parked", "Needs info"})
 _COMMENT_MARKER = "<!-- tbhbdev:issue-check -->"
 
@@ -112,7 +112,7 @@ def _check_area_label(labels: object) -> list[CheckFinding]:
 
 
 def _check_parent(
-    client: GhClient, issue: dict[str, object], kind: str
+    client: GitHubClient, issue: dict[str, object], kind: str
 ) -> list[CheckFinding]:
     expected = _PARENT_TYPES.get(kind)
     if expected is None:
@@ -138,7 +138,7 @@ def _check_parent(
 
 
 def _set_readiness(
-    ref: IssueRef, client: GhClient, issue: dict[str, object], *, passed: bool
+    ref: IssueRef, client: GitHubClient, issue: dict[str, object], *, passed: bool
 ) -> list[CheckFinding]:
     target = "Ready" if passed else "Draft"
     fields = org_fields.read_org_fields(ref, client=client)
@@ -177,7 +177,7 @@ def _format_comment(findings: list[CheckFinding], *, passed: bool) -> str:
     return trailers.ensure_generated_trailer(body, _comment_trailer())
 
 
-def _find_check_comment(ref: IssueRef, client: GhClient) -> tuple[int, str] | None:
+def _find_check_comment(ref: IssueRef, client: GitHubClient) -> tuple[int, str] | None:
     comments = client.rest("GET", f"{ref.path}/comments")
     if not isinstance(comments, list):
         _fail("api-error", "api", "Invalid comments payload from API.")
@@ -201,7 +201,7 @@ def _same_comment(existing: str, desired: str) -> bool:
 
 def _sync_comment(
     ref: IssueRef,
-    client: GhClient,
+    client: GitHubClient,
     issue: dict[str, object],
     findings: list[CheckFinding],
     *,
@@ -237,7 +237,7 @@ def _evaluate(
     if match is None:
         _fail("reference", "reference", f"Invalid issue reference: {source}")
     ref = IssueRef(match["owner"], match["repo"], int(match["number"]))
-    client = GhClient()
+    client = GitHubClient()
     issue = client.rest("GET", ref.path)
     if not isinstance(issue, dict) or not isinstance(issue.get("title"), str):
         _fail("api-error", "api", "Invalid issue payload from API.")
@@ -248,7 +248,7 @@ def _evaluate(
     kind = (type_name or "").casefold()
     if kind not in content_vet.WORK_VARIANTS:
         _fail("issue-type", "type", f"Unknown or missing issue type: {type_name!r}.")
-    if (set_readiness or comment) and type_name not in _APP_TYPES:
+    if (set_readiness or comment) and type_name not in APP_TYPES:
         _fail("issue-type", "type", f"The issues app cannot write a {type_name} issue.")
     lint = content_vet.lint(f"# {issue['title']}\n\n{raw_body or ''}", kind, schemas)
     findings = [

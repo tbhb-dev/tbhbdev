@@ -7,7 +7,7 @@ import agent_host_example as ex
 import pytest
 
 from tbhbdev import secrets
-from tbhbdev.agent import credentials
+from tbhbdev.agent import credentials, host_tools
 from tbhbdev.agent.model import Invalid
 from tbhbdev.gh_app import api as gh_app_api
 from tbhbdev.gh_app import runtime as gh_app_runtime
@@ -67,7 +67,7 @@ PR_VALUES = {
         ("non_github_host", "configuration", "Invalid"),
         ("client_read", "client id read", "Invalid"),
         ("key_read", "key read", "Invalid"),
-        ("mint_gh_app_error", "mint", "GhAppError"),
+        ("mint_gh_app_error", "mint", "GitHubAppError"),
         ("mint_os_error", "mint", "OSError"),
     ],
 )
@@ -88,7 +88,7 @@ def test_build_refusal_names_failed_step_and_error_class(
     elif scenario == "missing_pem":
         refs = dataclasses.replace(refs, pull_requests_app_pem=None)
 
-    def fake_read(reference: str) -> str:
+    def fake_read(reference: str, **_kwargs: object) -> str:
         if scenario == "client_read" and reference == "example/pr/client":
             message = "distinctive-client-read-failure"
             raise secrets.SecretsError(message)
@@ -100,7 +100,7 @@ def test_build_refusal_names_failed_step_and_error_class(
     def fake_mint(*_args: object, **_kwargs: object) -> gh_app_api.Minted:
         message = "distinctive-mint-failure"
         if scenario == "mint_gh_app_error":
-            raise gh_app_runtime.GhAppError(message)
+            raise gh_app_runtime.GitHubAppError(message)
         raise OSError(message)
 
     monkeypatch.setattr(secrets, "read", fake_read)
@@ -118,7 +118,11 @@ def test_issues_app_token(monkeypatch: pytest.MonkeyPatch) -> None:
         without, issues_app_client_id="v/i/c", issues_app_pem="v/i/p"
     )
     mint_calls: list[tuple[str, dict[str, str]]] = []
-    monkeypatch.setattr(secrets, "read", {"v/i/c": "cid", "v/i/p": "pem"}.__getitem__)
+
+    def fake_read(ref: str, **_kwargs: object) -> str:
+        return {"v/i/c": "cid", "v/i/p": "pem"}[ref]
+
+    monkeypatch.setattr(secrets, "read", fake_read)
 
     def fake_mint(
         _env: object,
@@ -157,7 +161,7 @@ REVIEW_FAILURES = [
     ("missing_configuration", "configuration", "Invalid"),
     ("client_read", "client id read", "Invalid"),
     ("key_read", "key read", "Invalid"),
-    ("mint_app_error", "mint", "GhAppError"),
+    ("mint_app_error", "mint", "GitHubAppError"),
     ("mint_os_error", "mint", "OSError"),
 ]
 
@@ -174,7 +178,7 @@ def refuse_review_token(monkeypatch: pytest.MonkeyPatch, scenario: str) -> None:
             credentials=(dataclasses.replace(references, reviews_app_pem=None),),
         )
 
-    def fake_read(reference: str) -> str:
+    def fake_read(reference: str, **_kwargs: object) -> str:
         if (scenario, reference) in {
             ("client_read", "example/app/client"),
             ("key_read", "example/app/pem"),
@@ -184,7 +188,7 @@ def refuse_review_token(monkeypatch: pytest.MonkeyPatch, scenario: str) -> None:
 
     def fake_mint(*_args: object, **_kwargs: object) -> gh_app_api.Minted:
         if scenario == "mint_app_error":
-            raise gh_app_runtime.GhAppError(REVIEW_ERROR_MARKER)
+            raise gh_app_runtime.GitHubAppError(REVIEW_ERROR_MARKER)
         assert scenario == "mint_os_error"
         raise OSError(REVIEW_ERROR_MARKER)
 
@@ -231,7 +235,7 @@ def test_build_refusal_redacts_secrets_references_and_underlying_message(
     refs = ex.pull_requests_app_settings().credentials[0]
     distinctive = "distinctive-underlying-error-marker"
 
-    def fake_read(reference: str) -> str:
+    def fake_read(reference: str, **_kwargs: object) -> str:
         if (scenario == "client_read" and reference == "example/pr/client") or (
             scenario == "key_read" and reference == "example/pr/pem"
         ):
@@ -240,7 +244,7 @@ def test_build_refusal_redacts_secrets_references_and_underlying_message(
 
     def fake_mint(*_args: object, **_kwargs: object) -> gh_app_api.Minted:
         if scenario == "mint_gh_app_error":
-            raise gh_app_runtime.GhAppError(distinctive)
+            raise gh_app_runtime.GitHubAppError(distinctive)
         raise OSError(distinctive)
 
     monkeypatch.setattr(secrets, "read", fake_read)
@@ -255,3 +259,31 @@ def test_build_refusal_redacts_secrets_references_and_underlying_message(
     ):
         assert forbidden not in text
     assert caught.value.__cause__ is None
+
+
+def test_credentials_passes_host_tools_resolve(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    read_resolvers: list[object] = []
+    env_resolvers: list[object] = []
+
+    def fake_read(reference: str, *, resolve: object = None) -> str:
+        read_resolvers.append(resolve)
+        return PR_VALUES[reference]
+
+    def fake_default_env(*, resolve: object = None) -> gh_app_runtime.Env:
+        env_resolvers.append(resolve)
+        return gh_app_runtime.Env(
+            tmp_path, lambda: 1000, secrets.Store, gh_app_runtime.run_openssl
+        )
+
+    def fake_mint(*_args: object, **_kwargs: object) -> gh_app_api.Minted:
+        return gh_app_api.Minted("tok", 3600)
+
+    monkeypatch.setattr(secrets, "read", fake_read)
+    monkeypatch.setattr(gh_app_runtime, "default_env", fake_default_env)
+    monkeypatch.setattr(gh_app_api, "mint_token", fake_mint)
+    refs = ex.pull_requests_app_settings().credentials[0]
+    assert credentials.github_token(ex.run_request(), refs) == "tok"
+    assert read_resolvers == [host_tools.resolve, host_tools.resolve]
+    assert env_resolvers == [host_tools.resolve]

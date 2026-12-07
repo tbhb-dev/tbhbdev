@@ -1,0 +1,129 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+# Checks an issue when it changes: sets Readiness and keeps one validation
+# comment on a failed check. Actions cannot read the vault, so the job
+# mints a short-lived issues app token from the `issue-checks` environment
+# and passes it to the command in GH_TOKEN. The command's own writes are an
+# issue comment and a project field; neither raises an `issues` event, so
+# they start no further run. Every comment goes through the command's
+# fail-closed secret scan, which reads a private config; the job stages it
+# from the `ISSUE_CHECKS_SCAN_CONFIG` secret of the same environment and
+# removes it when the job ends.
+name: issue-checks
+
+on:
+  issues:
+    types:
+      - opened
+      - edited
+      - closed
+      - reopened
+      - labeled
+      - unlabeled
+      - transferred
+      - typed
+      - untyped
+
+permissions: {}
+
+# One run per issue at a time, in event order; a queued run reads the latest
+# text, so none is cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: check
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    environment: issue-checks
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Stop before any issue write when the environment has no scan config.
+      # The file goes where the CLI reads the host's config, in the runner's
+      # home directory: outside the checkout, so no cache, log or artifact
+      # step sees it. The secret is in this step's environment only.
+      - name: Stage the scan config
+        shell: bash
+        env:
+          SCAN_CONFIG: ${{ secrets.ISSUE_CHECKS_SCAN_CONFIG }}
+        run: |
+          if [[ -z ${SCAN_CONFIG} ]]; then
+            echo "::error::The issue-checks environment has no" \
+              "ISSUE_CHECKS_SCAN_CONFIG secret; the check cannot scan comments."
+            exit 1
+          fi
+          canary="^[[:space:]]*id[[:space:]]*=[[:space:]]*[\"']tbhb-private-canary[\"']"
+          if ! grep -Eq "$canary" <<<"$SCAN_CONFIG"; then
+            echo "::error::ISSUE_CHECKS_SCAN_CONFIG has no tbhb-private-canary" \
+              "rule, so it is not the private gitleaks config."
+            exit 1
+          fi
+          umask 077
+          config="${HOME}/.config/gitleaks/private.toml"
+          mkdir -p -- "${config%/*}"
+          printf '%s\n' "$SCAN_CONFIG" >"$config"
+
+      - name: Set up Bazel for CI
+        uses: ./.github/actions/setup-bazel-ci
+        with:
+          disk-cache: ${{ github.workflow }}-${{ github.job }}-ubuntu-26.04
+
+      # The token is scoped to this repository and holds only what the check
+      # writes: issue comments and the organization's issue fields.
+      - name: Mint the issues app token
+        id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.ISSUES_CLIENT_ID }}
+          private-key: ${{ secrets.ISSUES_PRIVATE_KEY }}
+          repositories: ${{ github.event.repository.name }}
+          permission-issues: write
+          permission-organization-projects: write
+
+      # The command resolves the checkout's pinned cue and raw gitleaks from
+      # mise. Nothing is cached, so a restore cannot supply a stale tool.
+      - name: Install the pinned tools
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92  # v5.5.0
+        with:
+          version: 2026.12.0
+          cache: false
+          install_args: cue gitleaks
+
+      # Run from the checkout, not Bazel's runfiles: the tool pins, the
+      # committed gitleaks config and the scan root all come from the working
+      # directory.
+      - name: Resolve the pinned tools
+        shell: bash
+        run: |
+          bazelisk run --config=ci --run_under="cd ${GITHUB_WORKSPACE} &&" \
+            //factory/cli/src/tbhbdev:tbhbdev_bin -- cue path
+          mise which gitleaks
+
+      # Issue text never reaches this script: the command reads the issue
+      # through the API from its number.
+      - name: Check the issue
+        shell: bash
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          REPOSITORY: ${{ github.repository }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+        run: |
+          bazelisk run --config=ci --run_under="cd ${GITHUB_WORKSPACE} &&" \
+            //factory/cli/src/tbhbdev:tbhbdev_bin -- \
+            issue check "${REPOSITORY}#${ISSUE_NUMBER}" \
+            --set-readiness --comment --skip-other-types
+
+      - name: Remove the scan config
+        if: always()
+        shell: bash
+        run: rm -f -- "${HOME}/.config/gitleaks/private.toml"

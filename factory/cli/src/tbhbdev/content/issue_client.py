@@ -11,6 +11,7 @@ from typing import Protocol, cast
 from tbhbdev.agent import credentials as agent_credentials
 from tbhbdev.agent.model import Invalid
 from tbhbdev.content_model import Json, Refused
+from tbhbdev.support import gh_command
 
 CalledProcessError = subprocess.CalledProcessError
 SubprocessError = subprocess.SubprocessError
@@ -36,6 +37,12 @@ class Client(Protocol):
     def graphql(self, query: str, variables: Json) -> Json: ...
 
 
+class CheckText(Protocol):
+    def __call__(
+        self, api: Client, text: str, what: str, visibility: str, *, repo: str = ""
+    ) -> None: ...
+
+
 def _repo_from_path(path: str) -> str | None:
     match path.lstrip("/").split("/"):
         case ["repos", owner, name, *_]:
@@ -44,7 +51,7 @@ def _repo_from_path(path: str) -> str | None:
             return None
 
 
-class GhClient:
+class GitHubClient:
     """Use gh for reads and the issues App token for writes."""
 
     def __init__(self) -> None:
@@ -57,13 +64,22 @@ class GhClient:
         self._repo = repository
         self._projects = self._projects or projects
 
+    @staticmethod
+    def _job_token() -> str | None:
+        """Return the token an Actions job passes in place of the vault."""
+        if os.environ.get("GITHUB_ACTIONS") != "true":
+            return None
+        return os.environ.get("GH_TOKEN") or None
+
     def _write_env(self, repository: str | None, *, projects: bool) -> dict[str, str]:
         if repository is None:
             message = "cannot determine repository for issues App token"
             raise Refused(message)
         key = (repository, projects)
-        token = self._tokens.get(key) or (
-            self._tokens.get((repository, True)) if not projects else None
+        token = (
+            self._job_token()
+            or self._tokens.get(key)
+            or (self._tokens.get((repository, True)) if not projects else None)
         )
         if token is None:
             try:
@@ -85,18 +101,10 @@ class GhClient:
         *,
         env: dict[str, str] | None = None,
     ) -> Json:
-        argv = ["gh", "api", "--method", method, path]
+        argv = [gh_command.GH, "api", "--method", method, path]
         if payload is not None:
             argv += ["--input", "-"]
-        # Fixed gh command and API arguments; content is JSON on stdin.
-        done = subprocess.run(  # nosec B603
-            argv,
-            input=json.dumps(payload),
-            capture_output=True,
-            text=True,
-            check=True,
-            env=env,
-        )
+        done = gh_command.run(argv, stdin=json.dumps(payload), env=env)
         return cast("Json", json.loads(done.stdout))
 
     def rest(self, method: str, path: str, payload: Json | None = None) -> Json:

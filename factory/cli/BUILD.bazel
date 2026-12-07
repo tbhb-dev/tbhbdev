@@ -121,6 +121,7 @@ filegroup(
         "//factory/cli/src/tbhbdev/analytics/decisions:package_files",
         "//factory/cli/src/tbhbdev/bazel:package_files",
         "//factory/cli/src/tbhbdev/build_launch:package_files",
+        "//factory/cli/src/tbhbdev/config:package_files",
         "//factory/cli/src/tbhbdev/content:package_files",
         "//factory/cli/src/tbhbdev/gh_app:package_files",
         "//factory/cli/src/tbhbdev/guard:package_files",
@@ -218,6 +219,7 @@ python_tool(
     tags = ["manual"],
 )
 
+# Both the import contracts and the acronym check inspect the CLI source tree.
 tree_check_test(
     name = "lint_guards_test",
     srcs = [
@@ -240,7 +242,7 @@ write_file(
         json.encode({
             "median": 32,
             "modules": {
-                "tbhbdev.__init__": 407,
+                "tbhbdev.__init__": 408,
                 "tbhbdev.agent.__init__": 225,
                 "tbhbdev.agent.decisions.__init__": 184,
                 "tbhbdev.agent.model": 217,

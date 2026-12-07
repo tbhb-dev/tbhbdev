@@ -102,12 +102,24 @@ def checkout(
 
 def mock_scan_failure(monkeypatch: pytest.MonkeyPatch, change: str) -> None:
     errors = {"silent error": "0 commits scanned", "scan error": "ERR scan failed"}
-    if change in errors or change == "finding without commit":
-        code = rescue.FINDING if change == "finding without commit" else 0
-        scan = Mock(
-            return_value=Mock(returncode=code, stderr=errors.get(change, ""), stdout="")
-        )
-        monkeypatch.setattr(rescue, "subprocess", Mock(run=scan))
+    if change in (*errors, "finding without commit", "scan timeout", "scan missing"):
+        real_run = subprocess.run
+
+        def run(
+            argv: list[str], **kwargs: object
+        ) -> subprocess.CompletedProcess[bytes]:
+            if Path(argv[0]).name != "gitleaks":
+                return real_run(argv, **kwargs)  # type: ignore[call-overload]
+            if change == "scan timeout":
+                raise subprocess.TimeoutExpired(argv, 60)
+            if change == "scan missing":
+                raise FileNotFoundError(argv[0])
+            code = rescue.FINDING if change == "finding without commit" else 0
+            return subprocess.CompletedProcess(
+                argv, code, b"", errors.get(change, "").encode()
+            )
+
+        monkeypatch.setattr("tbhbdev.support.process.subprocess.run", run)
 
 
 @pytest.mark.parametrize(
@@ -130,6 +142,8 @@ def mock_scan_failure(monkeypatch: pytest.MonkeyPatch, change: str) -> None:
         ("no private canary", UNAVAILABLE),
         ("silent error", UNAVAILABLE),
         ("scan error", UNAVAILABLE),
+        ("scan timeout", UNAVAILABLE),
+        ("scan missing", UNAVAILABLE),
         (
             "checkout error",
             f"{SAVE_FAILURE}: CalledProcessError: exit status 128",
@@ -210,8 +224,8 @@ def test_fault_publication(
     ("error", "cause"),
     [
         (
-            rescue.GhAppError("installation unavailable"),
-            "GhAppError: installation unavailable",
+            rescue.GitHubAppError("installation unavailable"),
+            "GitHubAppError: installation unavailable",
         ),
         (ValueError("x" * 400), "ValueError: " + "x" * 400),
         (

@@ -1,22 +1,28 @@
 import copy
 import json
+import os
 import subprocess
 import uuid
 from dataclasses import dataclass, field
 from types import SimpleNamespace
 from typing import cast
+from unittest.mock import Mock
 lazy from collections.abc import Callable, Mapping
 lazy from pathlib import Path
 
 import pytest
+from unit.content import snapshot_cases as sc
 
 from tbhbdev.agent import credentials as agent_credentials
 from tbhbdev.content import issue_client, issue_journal, issues
+from tbhbdev.content import issue_snapshot as snap
 from tbhbdev.content import org_fields as of
 from tbhbdev.content.issue_edit import IssueEdit, edit_issue
 from tbhbdev.content.issues import TransitionContext
 from tbhbdev.content_model import Json, Refused
 from tbhbdev.content_vet import Finding
+
+pytestmark = pytest.mark.usefixtures("private_issue_scans")
 
 REF = issues.IssueRef("example", "demo", 7)
 
@@ -43,29 +49,6 @@ COMPLETE_VALUES: dict[str, str | float] = {
     "Readiness": "Ready",
     "ID": 1,
 }
-
-
-@pytest.fixture(autouse=True)
-def scans(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[tuple[str, str]]:
-    seen: list[tuple[str, str]] = []
-
-    def scan(
-        text: str, what: str, *, root: Path, gitleaks: str, visibility: str
-    ) -> None:
-        assert (root, gitleaks) == (tmp_path, "gitleaks")
-        assert visibility == "PRIVATE"
-        seen.append((text, what))
-
-    monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
-    monkeypatch.setenv("TBHBDEV_ISSUE_JOURNAL", str(tmp_path / "journal"))
-    monkeypatch.setattr(issues, "root", lambda: tmp_path)
-
-    def find_tool(name: str, **_kwargs: object) -> str:
-        return name
-
-    monkeypatch.setattr(issues, "find_tool", find_tool)
-    monkeypatch.setattr(issues.secret_scan, "scan", scan)
-    return seen
 
 
 @dataclass
@@ -319,10 +302,10 @@ def test_preview_lists_ids_and_visibility_without_mutation() -> None:
 
 
 def test_org_field_write_is_audited_and_scanned(
-    scans: list[tuple[str, str]], tmp_path: Path
+    private_issue_scans: list[tuple[str, str]], tmp_path: Path
 ) -> None:
     of.set_org_fields(REF, {"Readiness": "Ready"}, client=OrgClient(), caller="t")
-    assert scans == [("Ready", "issue field")]
+    assert private_issue_scans == [("Ready", "issue field")]
     (entry,) = (tmp_path / "audit.jsonl").read_text().splitlines()
     assert json.loads(entry)["verb"] == "set_org_fields"
 
@@ -363,7 +346,9 @@ def test_set_org_fields_uses_repo_scoped_app_token_for_mutation(
     of.set_org_fields(REF, {"Priority": "High"})
 
     assert len(calls) == 4
-    assert all(env is None for _, _, env in calls[:-1])
+    assert all(
+        env == {**os.environ, "GH_PROMPT_DISABLED": "1"} for _, _, env in calls[:-1]
+    )
     assert token_requests == [("example/demo", True)]
     assert calls[-1][1] == {
         "query": of.SET_ORG_FIELDS,
@@ -376,6 +361,44 @@ def test_set_org_fields_uses_repo_scoped_app_token_for_mutation(
     assert mutation_env is not None
     assert mutation_env["GH_TOKEN"] == app_cred
     assert "GITHUB_TOKEN" not in mutation_env
+
+
+@pytest.mark.parametrize(
+    ("actions", "token", "expected", "vault_calls"),
+    [
+        ("true", "job-token", "job-token", 0),
+        ("true", None, "vault-token", 1),
+        (None, "caller-login", "vault-token", 1),
+    ],
+)
+def test_actions_job_token_replaces_the_vault_token(
+    actions: str | None,
+    token: str | None,
+    expected: str,
+    vault_calls: int,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    monkeypatch.delenv("GH_TOKEN", raising=False)
+    if actions:
+        monkeypatch.setenv("GITHUB_ACTIONS", actions)
+    if token:
+        monkeypatch.setenv("GH_TOKEN", token)
+    vault = Mock(return_value="vault-token")
+    monkeypatch.setattr(agent_credentials, "issues_write_token", vault)
+    envs: list[object] = []
+
+    def run(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        envs.append(kwargs["env"])
+        return subprocess.CompletedProcess(argv, 0, "{}")
+
+    monkeypatch.setattr(issue_client.subprocess, "run", run)
+
+    issue_client.GitHubClient().rest("PATCH", "/repos/example/demo/issues/1", {})
+
+    assert isinstance(envs[0], dict)
+    assert envs[0]["GH_TOKEN"] == expected
+    assert vault.call_count == vault_calls
 
 
 @dataclass(frozen=True)
@@ -772,3 +795,140 @@ def test_transition_refusals() -> None:
             issues.move_issue(REF, status, "R", ctx=TransitionContext(client=client))
     with pytest.raises(Refused, match="already open"):
         issues.reopen_issue(REF, ctx=TransitionContext(client=TransitionClient()))
+
+
+@pytest.mark.parametrize(
+    ("vault_status", "writes"),
+    [
+        ("Draft", {"Readiness": "Draft", "Work status": "Backlog"}),
+        ("Needs info", {"Readiness": "Needs info", "Work status": "Backlog"}),
+        ("Parked", {"Readiness": "Parked", "Work status": "Backlog"}),
+        (
+            "Unverified",
+            {
+                "Readiness": "Draft",
+                "Verification": "Unverified",
+                "Work status": "Backlog",
+            },
+        ),
+    ],
+)
+def test_backlog_vault_status_writes_matching_fields(
+    vault_status: str, writes: dict[str, str]
+) -> None:
+    fields = WorkFields({"Work status": FieldValue("Todo")})
+    client = OrgClient(issue_type="Defect")
+    of.write_vault_status(REF, vault_status, fields, client=client)
+    assert fields.writes == [writes]
+
+
+@pytest.mark.parametrize(
+    ("vault_status", "work_status"),
+    [
+        ("Ready", "Todo"),
+        ("In progress", "In progress"),
+        ("In review", "In review"),
+        ("Closed", "Done"),
+        ("Superseded", "Not planned"),
+    ],
+)
+def test_work_vault_status_writes_work_status(
+    vault_status: str, work_status: str
+) -> None:
+    fields = WorkFields({"Readiness": FieldValue("Ready")})
+    of.write_vault_status(REF, vault_status, fields, client=OrgClient())
+    assert fields.writes == [{"Work status": work_status}]
+
+
+@pytest.mark.parametrize("vault_status", ["Ready", "In progress", "In review"])
+def test_vault_status_write_never_makes_ready(vault_status: str) -> None:
+    fields = WorkFields({"Readiness": FieldValue("Draft")})
+    with pytest.raises(Refused, match="Readiness must be Ready"):
+        of.write_vault_status(REF, vault_status, fields, client=OrgClient())
+    assert fields.writes == []
+
+
+def test_unverified_vault_status_needs_a_defect() -> None:
+    fields = WorkFields({})
+    with pytest.raises(Refused, match="only a Defect"):
+        of.write_vault_status(REF, "Unverified", fields, client=OrgClient())
+    assert fields.writes == []
+
+
+def test_parked_refused_while_defect_is_unverified() -> None:
+    fields = WorkFields({"Verification": FieldValue("Unverified")})
+    with pytest.raises(Refused, match="verify the Defect"):
+        of.write_vault_status(REF, "Parked", fields, client=OrgClient())
+    assert fields.writes == []
+
+
+def test_unknown_vault_status_is_refused() -> None:
+    with pytest.raises(Refused, match="not a vault status"):
+        of.write_vault_status(REF, "Open", WorkFields({}), client=OrgClient())
+
+
+def test_off_table_issues_lists_rows_outside_the_table() -> None:
+    rows = [
+        ("a", "Backlog", "Draft", None),
+        ("b", "Todo", "Draft", None),
+        ("c", "Backlog", "Draft", "Unverified"),
+        ("d", "Todo", "Ready", "Unverified"),
+        ("e", "Done", "Parked", "Unverified"),
+        ("f", None, None, None),
+    ]
+    assert of.off_table_issues(rows) == ["b", "d", "f"]
+
+
+_SCOPE = snap.SnapshotScope("app-cred-1", ("tbhb-dev/alpha",))
+_EV = snap.DeliveryEvent
+
+
+def test_v1_edit_during_bootstrap_is_replayed_and_published(tmp_path: Path) -> None:
+    store = snap.IssueSnapshotStore(tmp_path / "v1.sqlite3", _SCOPE)
+    store.bootstrap(
+        sc.SnapClient(lambda q, v: sc.v1(store, _EV, q, v)), work_project="PVT_WORK"
+    )
+    rows = store.list_rows("issue")
+    assert [r["address"] for r in rows] == ["tbhb-dev/alpha#1", "tbhb-dev/alpha#2"]
+    assert (rows[0]["title"], rows[0]["state"]) == ("Edited", "closed")
+    assert len(store.list_rows("repository")) == 1
+    work = store.list_rows("work_item")
+    assert (work[0]["issue_address"], work[0]["status"]) == ("tbhb-dev/alpha#1", "Todo")
+
+
+def test_v2_failed_nested_page_publishes_nothing(tmp_path: Path) -> None:
+    store = snap.IssueSnapshotStore(tmp_path / "v2.sqlite3", _SCOPE)
+    with pytest.raises(Refused, match="nested page"):
+        store.bootstrap(sc.SnapClient(sc.v2))
+    assert all(store.list_rows(k) == [] for k in ("issue", "repository", "work_item"))
+
+
+def test_snapshot_nested_page_delete_and_scope_mismatch(tmp_path: Path) -> None:
+    db = tmp_path / "s.sqlite3"
+    store = snap.IssueSnapshotStore(db, _SCOPE)
+    store.bootstrap(sc.SnapClient(lambda q, _v: sc.del_handler(store, _EV, q)))
+    assert store.list_rows("issue") == []
+    with pytest.raises(Refused, match="outside bootstrap"):
+        store.deliver(snap.DeliveryEvent("issue", "delete", "tbhb-dev/alpha#1"))
+    with pytest.raises(Refused, match="scope mismatch"):
+        snap.IssueSnapshotStore(db, snap.SnapshotScope("other", ("tbhb-dev/alpha",)))
+
+
+def test_snapshot_scope_validation() -> None:
+    for cred, repos, match in [("", ("a/b",), "blank"), ("c", ("bad",), "invalid")]:
+        with pytest.raises(Refused, match=match):
+            snap.SnapshotScope(cred, repos)
+
+
+@pytest.mark.parametrize(("repo_resp", "work_resp", "match"), sc.REFUSAL_CASES)
+def test_snapshot_bootstrap_refusals(
+    tmp_path: Path, repo_resp: Json, work_resp: Json | None, match: str
+) -> None:
+    store = snap.IssueSnapshotStore(tmp_path / "r.sqlite3", _SCOPE)
+
+    def handler(q: str, _v: Json) -> Json:
+        return work_resp if "ProjectV2" in q and work_resp else repo_resp
+
+    wp = "PVT" if work_resp else None
+    with pytest.raises(Refused, match=match):
+        store.bootstrap(sc.SnapClient(handler), work_project=wp)

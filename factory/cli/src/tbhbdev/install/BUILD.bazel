@@ -142,7 +142,8 @@ cli_py_library(
         ":scripts",
         "//factory/cli/src/tbhbdev/gh_app:shim",
         "//factory/cli/src/tbhbdev/install/git:hooks",
-        "//factory/cli/src/tbhbdev/repo:location",
+        "//factory/cli/src/tbhbdev/support:git",
+        "//factory/cli/src/tbhbdev/support:hook_input",
     ],
 )
 
@@ -176,6 +177,7 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":hooks",
+        "//factory/cli/src/tbhbdev/support:json",
         "@cli_pip//tomlkit",
     ],
 )
@@ -189,7 +191,7 @@ cli_py_library(
         ":model",
         "//factory/cli/src/tbhbdev/pinned_tools:pins",
         "//factory/cli/src/tbhbdev/pinned_tools:resolve",
-        "//factory/cli/src/tbhbdev/repo:location",
+        "//factory/cli/src/tbhbdev/support:git",
     ],
 )
 
@@ -201,6 +203,5 @@ cli_py_library(
     deps = [
         "//factory/cli/src/tbhbdev:userconfig",
         "//factory/cli/src/tbhbdev:version",
-        "//factory/cli/src/tbhbdev/agent:session_context",
     ],
 )

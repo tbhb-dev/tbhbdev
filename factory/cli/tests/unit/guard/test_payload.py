@@ -12,7 +12,7 @@ from tbhbdev.guard.payload import Refusal, command_of, decision, deny, tool_of
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-    from tbhbdev.repo.location import Json
+    from tbhbdev.support.hook_input import Json
 
 
 def test_command_payloads() -> None:

@@ -9,7 +9,7 @@ from unittest.mock import Mock
 import pytest
 
 from tbhbdev.pull_request import preflight_gate
-from tbhbdev.repo.location import git
+from tbhbdev.support.git import git
 
 if TYPE_CHECKING:
     from pathlib import Path

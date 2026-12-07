@@ -3,10 +3,10 @@
 import argparse
 import fcntl
 import json
-import os
 import re
 import subprocess  # nosec B404
 import sys
+from argparse import ArgumentTypeError
 from contextlib import nullcontext
 from hashlib import sha256
 from pathlib import Path
@@ -20,26 +20,23 @@ from tbhbdev import (
     issue_ids,
     issue_import,
     issue_move_touches,
+    issue_record_audit,
     issue_status,
+    userconfig,
 )
-from tbhbdev.content import issue_relations
+from tbhbdev.content import issue_client, issue_read, issue_relations, issue_transfer
 from tbhbdev.content import issues as content
-from tbhbdev.content.issue_client import GhClient, SubprocessError, audit, visibility
+from tbhbdev.content.issue_client import GitHubClient, SubprocessError, visibility
 from tbhbdev.content.issues import IssueRef, WorkNote
-lazy from tbhbdev.pull_request import close
+from tbhbdev.userconfig import ConfigError
+lazy from tbhbdev.pull_request import close, issue_creation
 
-_REFERENCE = re.compile(r"(?P<owner>[\w.-]+)/(?P<repo>[\w.-]+)#(?P<number>[1-9][0-9]*)")
 _NOTE = re.compile(r"\A---(\r?\n)(.*?)^---[ \t]*(?=\r?$)", re.MULTILINE | re.DOTALL)
 
 EXIT_STALE = 75
 
-VAULT_RECORD_KEYS = frozenset(
-    ["destination", "stack_on", "stack_reason", "needs", "blocked_by_unlinked"]
-)
-
 READ_VERBS = frozenset({"list", "show"})
-WRITE_VERBS = frozenset({"update", "comment", "reopen"})
-NEW_VERBS = READ_VERBS | WRITE_VERBS
+NEW_VERBS = READ_VERBS | {"update", "comment", "reopen", "view", "move"}
 
 
 class _UsageError(Exception):
@@ -60,7 +57,7 @@ def _int_at_least(raw: str, minimum: int) -> int:
     value = int(raw)
     if value < minimum:
         msg = f"expected >= {minimum}, got {raw!r}"
-        raise argparse.ArgumentTypeError(msg)
+        raise ArgumentTypeError(msg)
     return value
 
 
@@ -75,7 +72,7 @@ def _non_negative_int(raw: str) -> int:
 def _non_blank(raw: str) -> str:
     if not raw.strip():
         msg = "blank"
-        raise argparse.ArgumentTypeError(msg)
+        raise ArgumentTypeError(msg)
     return raw
 
 
@@ -110,6 +107,9 @@ def _build_new_parser(prog: str) -> _Parser:
     show.add_argument("id", type=_non_blank)
     for reader in (listing, show):
         _add_read_flags(reader)
+
+    view = sub.add_parser("view", help="View a GitHub issue.")
+    issue_transfer.add_flags(sub.add_parser, listing, view, _non_blank)
 
     update = sub.add_parser("update", help="Update an existing issue.")
     update.add_argument("--title", type=_non_blank, default=None)
@@ -180,7 +180,7 @@ def _run_github(args: argparse.Namespace, ref: IssueRef) -> str:
         request = (args.request_id, args.if_version)
         note = WorkNote(args.body, args.kind, args.corrects, original, request)
         return json.dumps(content.add_comment(ref, note, dry_run=args.dry_run))
-    api = GhClient()
+    api = GitHubClient()
     current = api.rest("GET", ref.path)
     _check_version(args, current.get("version"))
     payload = _fields(args, current.get("state"))
@@ -192,22 +192,18 @@ def _run_github(args: argparse.Namespace, ref: IssueRef) -> str:
     if args.dry_run:
         return json.dumps({"dry_run": True, "issue": current | payload})
     updated = api.rest("PATCH", ref.path, dict(payload))
-    audit(ref, args.verb, "pass")
+    issue_client.audit(ref, args.verb, "pass")
     return json.dumps({"dry_run": False, "issue": updated})
 
 
 def _run_write(args: argparse.Namespace) -> str:
-    writer = os.environ.get("TBHBDEV_ISSUE_WRITER")
-    match = _REFERENCE.fullmatch(args.id)
-    if writer == "github" or (writer is None and args.verb == "comment" and match):
-        if match is None or args.if_sha is not None or args.lock_held:
+    writer = userconfig.load_issue().writer
+    ref = issue_read.qualified_ref(args.id)
+    if writer == "github" or (writer is None and args.verb == "comment" and ref):
+        if ref is None or args.if_sha is not None or args.lock_held:
             msg = "GitHub writes require owner/repo#N and accept no vault flags"
             raise _UsageError(msg)
-        ref = IssueRef(match["owner"], match["repo"], int(match["number"]))
         return _run_github(args, ref)
-    if writer not in (None, "vault"):
-        msg = "TBHBDEV_ISSUE_WRITER must be vault or github"
-        raise _UsageError(msg)
     if args.verb == "comment" and any(
         (args.kind, args.corrects, args.original_author, args.original_time)
     ):
@@ -222,7 +218,7 @@ def _run_write(args: argparse.Namespace) -> str:
 
 
 def _store_path(default: str = ".tbhbdev/issues.json") -> Path:
-    return Path(os.environ.get("TBHBDEV_ISSUE_STORE", default))
+    return userconfig.load_issue().store or Path(default)
 
 
 def _check_version(args: argparse.Namespace, version: object) -> None:
@@ -321,12 +317,14 @@ def _run_new(argv: list[str], prog: str) -> int:
         args = parser.parse_args(argv)
         if args.verb == "update" and args.title is None and args.state is None:
             parser.error("update needs --title or --state")
+        if (status := issue_transfer.run_if_requested(args)) is not None:
+            return status
         output = _run_read(args) if args.verb in READ_VERBS else _run_write(args)
-    except (_UsageError, content.Refused) as exc:
+    except (_UsageError, ArgumentTypeError, content.Refused, ConfigError) as exc:
         print(f"{prog}: {exc}", file=sys.stderr)
         if isinstance(exc, _StaleNote):
             return EXIT_STALE
-        return 64 if isinstance(exc, _UsageError) else 1
+        return 1 if isinstance(exc, content.Refused) else 64
     except (OSError, RuntimeError, TypeError, ValueError, SubprocessError) as exc:
         request = getattr(args, "request_id", None)
         suffix = f" (request ID {request})" if request else ""
@@ -349,7 +347,7 @@ def _run_staged(argv: list[str], prog: str) -> int:
     lint.add_argument("--schemas", type=Path, default=content_vet.SCHEMAS)
     check = commands.add_parser("check", help="Check a live GitHub issue.")
     check.add_argument("source", help="owner/repo#N.")
-    for flag in ("--json", "--set-readiness", "--comment"):
+    for flag in ("--json", "--set-readiness", "--comment", "--skip-other-types"):
         check.add_argument(flag, action="store_true")
     check.add_argument("--schemas", type=Path, default=content_vet.SCHEMAS)
     stage = commands.add_parser("import", help="Check staged issue blocks.")
@@ -387,7 +385,7 @@ def _run_staged(argv: list[str], prog: str) -> int:
     args = parser.parse_args(argv)
     auditors = {
         "relations-audit": issue_relations.audit,
-        "record-audit": _audit_record_blocks,
+        "record-audit": issue_record_audit.run,
     }
     if auditor := auditors.get(args.command):
         return auditor(args.file, prog)
@@ -396,14 +394,40 @@ def _run_staged(argv: list[str], prog: str) -> int:
     if args.command == "lint":
         return _lint(args, prog)
     if args.command == "check":
-        return issue_check.run(
-            args.source,
-            json_output=args.json,
-            **{k: getattr(args, k) for k in ("schemas", "set_readiness", "comment")},
-        )
+        return _run_check(args, prog)
     if args.command == "ids":
         return issue_ids.run(args.file, prog)
     return _run_import(args.file, prog)
+
+
+def _run_check(args: argparse.Namespace, prog: str) -> int:
+    if args.skip_other_types:
+        code = _skip_other_type(args.source, prog)
+        if code is not None:
+            return code
+    return issue_check.run(
+        args.source,
+        json_output=args.json,
+        **{k: getattr(args, k) for k in ("schemas", "set_readiness", "comment")},
+    )
+
+
+def _skip_other_type(source: str, prog: str) -> int | None:
+    """Return an exit code when the issue is not a type the check handles."""
+    ref = issue_read.qualified_ref(source)
+    if ref is None:
+        print(f"{prog}: expected owner/repo#N, got {source!r}", file=sys.stderr)
+        return 2
+    try:
+        found = GitHubClient().rest("GET", ref.path)
+    except (OSError, subprocess.SubprocessError, ValueError) as exc:
+        print(f"{prog}: cannot read the issue type: {exc}", file=sys.stderr)
+        return 2
+    type_name = issue_check.issue_type_name(found)
+    if type_name in issue_check.APP_TYPES:
+        return None
+    print(f"skipped: {type_name or 'untyped'} issues are not checked")
+    return 0
 
 
 def _run_import(file: Path, prog: str) -> int:
@@ -438,11 +462,9 @@ def _read(source: str) -> tuple[str, str | None]:
     """Return the text to lint and the type the source names, if any."""
     if source == "-":
         return sys.stdin.read(), None
-    match = _REFERENCE.fullmatch(source)
-    if match is None:
+    if (ref := issue_read.qualified_ref(source)) is None:
         return Path(source).read_text(encoding="utf-8"), None
-    ref = IssueRef(match["owner"], match["repo"], int(match["number"]))
-    issue = GhClient().rest("GET", ref.path)
+    issue = GitHubClient().rest("GET", ref.path)
     text = f"# {issue['title']}\n\n{issue.get('body') or ''}"
     return text, issue_check.issue_type_name(issue)
 
@@ -473,8 +495,11 @@ def _lint(args: argparse.Namespace, prog: str) -> int:
     return 1 if result.refusals else 0
 
 
-_STAGED = frozenset(
-    {
+def main(argv: list[str], prog: str) -> int:
+    """Dispatch issue commands to their implementations."""
+    if argv[:1] == ["create"]:
+        return issue_creation.main(argv[1:], prog)
+    if argv and argv[0] in {
         "import",
         "ids",
         "lint",
@@ -482,58 +507,7 @@ _STAGED = frozenset(
         "relations-audit",
         "record-audit",
         "move-touches",
-    }
-)
-
-
-def _missing_record_keys(entry: dict[str, object]) -> tuple[str, list[str]] | None:
-    issue_id = str(entry["id"])
-    if entry.get("state", "open") != "open" or not entry.get("imported", True):
-        return None
-    vault = cast("dict[str, object]", entry.get("vault") or {})
-    raw_body = entry.get("body")
-    _, existing = content.split_issue_record("" if raw_body is None else str(raw_body))
-    present = existing if isinstance(existing, dict) else {}
-    missing = [
-        k
-        for k, v in vault.items()
-        if k in VAULT_RECORD_KEYS and v is not None and k not in present
-    ]
-    return (issue_id, missing) if missing else None
-
-
-def _load_record_findings(file: Path) -> list[tuple[str, list[str]]]:
-    raw = cast("dict[str, object]", json.loads(file.read_text(encoding="utf-8")))
-    raw_issues = cast("list[dict[str, object]]", raw["issues"])
-    return [
-        finding
-        for entry in raw_issues
-        if (finding := _missing_record_keys(entry)) is not None
-    ]
-
-
-def _audit_record_blocks(file: Path, prog: str) -> int:
-    try:
-        findings = _load_record_findings(file)
-    except (
-        OSError,
-        UnicodeError,
-        json.JSONDecodeError,
-        TypeError,
-        ValueError,
-        KeyError,
-        AttributeError,
-    ) as exc:
-        print(f"{prog}: cannot read issue records: {exc}", file=sys.stderr)
-        return 2
-    for issue_id, missing in findings:
-        print(f"{issue_id}: {', '.join(missing)}")
-    return 1 if findings else 0
-
-
-def main(argv: list[str], prog: str) -> int:
-    """Dispatch issue commands to their implementations."""
-    if argv and argv[0] in _STAGED:
+    }:
         return _run_staged(argv, prog)
     if argv and argv[0] in NEW_VERBS:
         return _run_new(argv, prog)

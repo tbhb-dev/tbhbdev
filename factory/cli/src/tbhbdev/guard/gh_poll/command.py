@@ -7,8 +7,8 @@ from contextlib import suppress
 from tbhbdev.guard.gh_poll.decision import inspect
 from tbhbdev.guard.git_hooks import verdict
 from tbhbdev.guard.payload import command_of, deny, tool_of
-from tbhbdev.repo.location import read_hook_stdin
 from tbhbdev.run_telemetry.refusals import send_refusal
+from tbhbdev.support.hook_input import read_hook_stdin
 
 HOOK = "guard-gh-poll"
 

@@ -13,6 +13,7 @@ import subprocess  # nosec B404
 import sys
 import tokenize
 import tomllib
+import zlib
 from codecs import BOM_UTF8
 from collections import Counter
 from io import BytesIO
@@ -28,6 +29,7 @@ type TomlDocument = dict[str, object]
 
 MODULE_LIMIT = "max-module-lines"
 TEST_LIMIT = "max-test-lines"
+LAYERS = "layers"
 IGNORED_DRAFT = ".github/PULL_REQUEST_DRAFT.md"
 CONFIG_PATH = re.compile(r"factory/[^/]+/(pyproject\.toml|go-lint-baselines\.toml)")
 NOQA = re.compile(r"#\s*(?:(?:ruff|flake8):\s*)?noqa\b(?::\s*(.*))?", re.IGNORECASE)
@@ -51,6 +53,12 @@ def project_ceilings(doc: TomlDocument) -> Ceilings | None:
         for contract in contracts
         for edge in cast("list[str]", contract.get("ignore_imports", []))
     )
+    # A layers contract records a fingerprint of its layers, so a change to
+    # them is visible to growth().
+    for contract in contracts:
+        if LAYERS in contract:
+            layers = "\n".join(cast("list[str]", contract[LAYERS]))
+            ceilings[cast("str", contract["id"]), LAYERS] = zlib.crc32(layers.encode())
     limits = cast("dict[str, int] | None", tool.get("lint-baselines"))
     if limits is None:
         # Older revisions kept the module limit in Pylint's format table.
@@ -191,10 +199,19 @@ def file_growth(
 
 
 def growth(before: Ceilings, after: Ceilings) -> list[str]:
+    # Tightening a contract's layers may expose imports that the new layers
+    # forbid, so those can be recorded in the same change that tightens them.
+    tightened = {
+        section
+        for (section, key), value in after.items()
+        if key == LAYERS and (section, key) in before and before[section, key] != value
+    }
     return [
         f"{section} / {key} grew from {before.get((section, key), 0)} to {ceiling}"
         for (section, key), ceiling in sorted(after.items())
-        if ceiling > before.get((section, key), 0)
+        if key != LAYERS
+        and section not in tightened
+        and ceiling > before.get((section, key), 0)
     ]
 
 

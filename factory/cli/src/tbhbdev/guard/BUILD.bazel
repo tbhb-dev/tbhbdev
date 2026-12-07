@@ -52,7 +52,7 @@ cli_py_library(
     name = "payload",
     srcs = ["payload.py"],
     imports = ["../.."],
-    pyi_deps = ["//factory/cli/src/tbhbdev/repo:location"],
+    pyi_deps = ["//factory/cli/src/tbhbdev/support:hook_input"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":refusal",
@@ -93,8 +93,8 @@ cli_py_library(
     deps = [
         ":payload",
         "//factory/cli/src/tbhbdev/identity/claude:logs",
-        "//factory/cli/src/tbhbdev/repo:location",
         "//factory/cli/src/tbhbdev/run_telemetry:refusals",
+        "//factory/cli/src/tbhbdev/support:hook_input",
     ],
 )
 
@@ -106,8 +106,8 @@ cli_py_library(
     deps = [
         ":payload",
         ":shell_commands",
-        "//factory/cli/src/tbhbdev/repo:location",
         "//factory/cli/src/tbhbdev/run_telemetry:refusals",
+        "//factory/cli/src/tbhbdev/support:hook_input",
     ],
 )
 
@@ -130,8 +130,8 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":payload",
-        "//factory/cli/src/tbhbdev/repo:location",
         "//factory/cli/src/tbhbdev/run_telemetry:refusals",
+        "//factory/cli/src/tbhbdev/support:hook_input",
     ],
 )
 
@@ -142,8 +142,8 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":payload",
-        "//factory/cli/src/tbhbdev/repo:location",
         "//factory/cli/src/tbhbdev/run_telemetry:refusals",
+        "//factory/cli/src/tbhbdev/support:hook_input",
     ],
 )
 
@@ -162,8 +162,8 @@ cli_py_library(
     deps = [
         ":trailers",
         "//factory/cli/src/tbhbdev:userconfig",
-        "//factory/cli/src/tbhbdev/repo:location",
         "//factory/cli/src/tbhbdev/run_telemetry:refusals",
+        "//factory/cli/src/tbhbdev/support:hook_input",
     ],
 )
 
@@ -171,7 +171,7 @@ cli_py_library(
     name = "trailers",
     srcs = ["trailers.py"],
     imports = ["../.."],
-    pyi_deps = ["//factory/cli/src/tbhbdev/repo:location"],
+    pyi_deps = ["//factory/cli/src/tbhbdev/support:hook_input"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":git_command",
@@ -189,13 +189,14 @@ cli_py_library(
         ":payload",
         ":push_rules",
         "//factory/cli/src/tbhbdev:userconfig",
-        "//factory/cli/src/tbhbdev/agent:settings",
         "//factory/cli/src/tbhbdev/agent:signing_keys",
         "//factory/cli/src/tbhbdev/agent/decisions:host_names",
+        "//factory/cli/src/tbhbdev/config:loader",
         "//factory/cli/src/tbhbdev/gh_app:shim",
         "//factory/cli/src/tbhbdev/identity/commit:policy",
         "//factory/cli/src/tbhbdev/pull_request:preflight_gate",
-        "//factory/cli/src/tbhbdev/repo:location",
         "//factory/cli/src/tbhbdev/run_telemetry:refusals",
+        "//factory/cli/src/tbhbdev/support:git",
+        "//factory/cli/src/tbhbdev/support:process",
     ],
 )

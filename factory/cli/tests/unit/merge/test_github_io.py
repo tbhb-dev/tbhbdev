@@ -271,6 +271,7 @@ def test_merge_refuses_invalid_required_checks(
         ),
         ({"reviews_out": "<html>"}, "gh review lookup returned invalid JSON"),
         ({"reviews_out": "{}"}, "no usable pull request review data"),
+        ({"reviews_out": '{"data": {}}'}, "no usable pull request review data"),
     ],
 )
 def test_merge_refuses_when_reviews_cannot_be_read(

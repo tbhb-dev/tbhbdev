@@ -10,7 +10,7 @@ from tbhbdev.identity import storage
 from tbhbdev.identity.receipts import EDITS
 from tbhbdev.identity.records import hx
 from tbhbdev.identity.storage import Repo, locked, write_json
-from tbhbdev.repo import location as git_repo
+from tbhbdev.support import git as git_repo
 
 CLAIMS = "claims"
 
