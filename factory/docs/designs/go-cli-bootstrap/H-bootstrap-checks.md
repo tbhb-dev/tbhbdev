@@ -16,7 +16,14 @@ parent: README.md
 
 <!-- cspell:words apidiff hotspots rdeps -->
 
-The IDs continue the [Epic](H-bootstrap-epic.md). Each row includes BUILD targets and fixtures. `DOC1` names the external repository docs Epic 1, which supplies the shared macros. `DOC3` is its Epic 3, which supplies the root C4 workspace.
+The IDs continue the [Epic](H-bootstrap-epic.md). Each row includes BUILD targets and fixtures.
+
+| External blocker | Repository documentation issue | Filing slug |
+| --- | --- | --- |
+| DOC1 | Epic 1 (shared documentation schema and macros) | `epic-shared-documentation-schema-and-macros` |
+| DOC3 | Epic 3 (root C4 workspace) | `epic-root-c4-workspace` |
+
+Use these slugs to register the two documentation epics or resolve their existing issue references before filing their dependents. S0b, S7, and A14 use DOC1 in `blocked_by`. A13 uses DOC3, and D8 uses A13.
 
 [Briefs, test tooling, and shared packages](H-bootstrap-tooling.md)
 
@@ -26,7 +33,7 @@ The IDs continue the [Epic](H-bootstrap-epic.md). Each row includes BUILD target
 
 ## Design checks after the first packages
 
-D1 restores the Python report first. Report base and head for each metric. After a metric is stable for a week of PRs, gate regressions against base in a cached Bazel test. Keep the nightly history report advisory. U2 owns config usage parity.
+D1 restored the Python report. Report base and head for each metric. After a metric is stable for a week of PRs, gate regressions against base in a cached Bazel test. Keep the nightly history report advisory. U2 owns config usage parity.
 
 | Issue | `blocked_by` | Touches and verification |
 | --- | --- | --- |
@@ -43,7 +50,7 @@ D1 restores the Python report first. Report base and head for each metric. After
 
 ## Architecture documentation
 
-The Go plan delivers the first subsystem set in the docs design’s Epic 4. File one issue per section under `factory/cli/docs/architecture/`. Use the twelve numbered filenames in the layout. Each section lists its source pages. On merge, replace the source text in the design with a link to the merged section. Until the repository has the DOC1 checks, check only Vale and links. Then gate section changes with `arc42_docs`. command-line architecture decision
+The Go plan delivers the first subsystem set in the docs design’s Epic 4. File one issue per section under `factory/cli/docs/architecture/`. Use the twelve numbered filenames in the layout. Each section lists its source pages. On merge, replace the source text in the design with a link to the merged section. Until the repository has the DOC1 checks, check only Vale and links. Then gate section changes with `arc42_docs`. File A13 with DOC3’s issue reference in `blocked_by`.
 
 | Issue | `blocked_by` | Section and verification |
 | --- | --- | --- |

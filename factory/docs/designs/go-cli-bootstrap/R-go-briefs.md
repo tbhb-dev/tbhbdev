@@ -20,7 +20,14 @@ B1 stages all three sections behind a default-off switch. B2 stages `go.txt` und
 
 > Read the brief’s exact checkout paths. The renderer lists the relevant pages under `docs/standards/` individually, including `docs/standards/ux-cli-human.md`, `docs/standards/ux-cli-agent.md` and `docs/standards/configuration.md` for those surfaces. Read the arc42 pages for the affected module and cite rules by ID. Record the property, safety or liveness, assumptions, and witness before editing. B1 tests those required fields in the build record. State the property and caller contract before editing. Limit command code to parsing and dispatch. Put policy and its interface in the domain, write IO in the adapter, and add the exact arch edge with the package. Use the existing runner, rooted file API, and test helpers.
 >
-> Run `bazelisk run //:gazelle`, inspect the diff and run `bazelisk test //:gazelle_test` and the affected module's Bazel tests. For the mixed command-line tool tree include `//factory/cli/go_checks/...` and the changed Go package tests. Run module lint, go fix, arch, race, gobco, and applicable budget targets. Exercise the user's entry point. Record each Verification result and its target.
+> Exercise the command as the caller runs it. Record each Verification result and its target. Follow the [repository build rules](../../../../AGENTS.md#build-rules) before the first push. Commit the work first. At that commit run these stages in order, then push.
+>
+> 1. `bazelisk run //:preflight -- --check affected-tests`
+> 2. `bazelisk run //:preflight -- --check gazelle`
+> 3. `bazelisk run //:preflight -- --check prose`
+> 4. `bazelisk run //:preflight -- --check lint-baselines`
+>
+> If a stage fails, fix the code, commit again, and rerun that stage. CI runs the full check. If CI names a failing stage, rerun that stage locally with `bazelisk run //:preflight -- --check <stage>`.
 
 ## Review brief format
 
