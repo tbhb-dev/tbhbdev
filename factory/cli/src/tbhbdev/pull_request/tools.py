@@ -3,6 +3,7 @@
 """Tool names and shared helpers used by pull request commands."""
 
 from tbhbdev.support.tools import (
+    COG,
     GH,
     GIT,
     find_tool,
@@ -16,6 +17,7 @@ from tbhbdev.support.tools import (
 )
 
 __all__ = [
+    "COG",
     "GH",
     "GIT",
     "find_tool",
@@ -30,5 +32,4 @@ __all__ = [
 
 SCC = "scc"
 BAZEL = "bazelisk"
-COG = "cog"
 GITLEAKS = "gitleaks"

@@ -4,6 +4,7 @@
 package config_test
 
 import (
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -302,6 +303,27 @@ func TestNewRejectsBadLegacyInput(t *testing.T) {
 	assertBadInput(t, tests)
 }
 
+func TestNewReportsEveryFailingKey(t *testing.T) {
+	t.Parallel()
+
+	_, err := config.New(layerInput(config.LayerUser, map[string]any{
+		hourlyLimitKey: -1,
+		timeoutKey:     -1,
+	}))
+	if err == nil {
+		t.Fatal("New() error = nil; want both range errors")
+	}
+
+	for _, want := range []string{
+		"gh_budget.hourly_limit (user user.toml): -1 is outside 0 to 15000",
+		"cli.github_timeout (user user.toml): -1 is outside 1 to 600",
+	} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q lacks %q", err, want)
+		}
+	}
+}
+
 func TestNewAcceptsIndependentBudgetBounds(t *testing.T) {
 	t.Parallel()
 
@@ -401,5 +423,21 @@ func TestSecretValueIsMaskedAndNeverInErrors(t *testing.T) {
 		if err == nil || strings.Contains(err.Error(), "/run/pw") {
 			t.Errorf("%s error = %v; want a refusal without the value", key, err)
 		}
+	}
+}
+
+func TestResolveDirs(t *testing.T) {
+	t.Parallel()
+
+	got := config.ResolveDirs("/home/a", map[string]string{"XDG_CONFIG_HOME": "/cfg", "XDG_STATE_HOME": "rel"})
+	want := config.Dirs{
+		Config: "/cfg",
+		State:  filepath.Join("/home/a", ".local/state"),
+		Cache:  filepath.Join("/home/a", ".cache"),
+		Data:   filepath.Join("/home/a", ".local/share"),
+	}
+
+	if got != want {
+		t.Errorf("ResolveDirs() = %+v; want %+v", got, want)
 	}
 }

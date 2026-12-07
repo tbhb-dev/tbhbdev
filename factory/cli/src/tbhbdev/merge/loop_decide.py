@@ -105,25 +105,37 @@ def _checks_step(observed: Observed, recorded: Recorded) -> Step | None:
     return None
 
 
+def _next_review_step(observed: Observed, recorded: Recorded, rounds_left: int) -> Step:
+    head = observed.head
+    if rounds_left <= 0:
+        return _step(head, "needs_model", "faulted")
+    if observed.is_draft:
+        return _step(head, "act", "mark ready", "mark_ready")
+    return _step(
+        head, "act", f"launch review round {recorded.rounds + 1}", "launch_review"
+    )
+
+
 def _review_run_step(
     observed: Observed, recorded: Recorded, rounds_left: int
 ) -> Step | None:
     head = observed.head
     if recorded.review_head != head:
-        if observed.review_run is not None and observed.review_decision == "APPROVED":
-            return _step(head, "needs_model", "head moved after review")
-        return None
+        return (
+            _next_review_step(observed, recorded, rounds_left)
+            if observed.review_run is not None
+            and observed.review_decision == "APPROVED"
+            else None
+        )
 
-    match observed.review_run:
-        case "running":
+    match observed.review_run, observed.review_decision:
+        case "running", _:
             return _step(head, "wait", "review running")
-        case "stalled":
-            reason = "review stalled"
-        case "ended_badly":
-            reason = "review ended badly"
-        case "ended_ok" if not observed.review_decision:
-            reason = "review ended without a decision"
-        case "ended_ok" if observed.review_decision == "CHANGES_REQUESTED" and not (
+        case ("stalled", _) | ("ended_ok", ""):
+            return _next_review_step(observed, recorded, rounds_left)
+        case "ended_badly", _:
+            return _step(head, "needs_model", "review ended badly")
+        case "ended_ok", "CHANGES_REQUESTED" if not (
             recorded.rereview and rounds_left > 0
         ):
             if rounds_left <= 0:
@@ -136,7 +148,7 @@ def _review_run_step(
     return _step(head, "needs_model", reason)
 
 
-def _approved_step(observed: Observed, recorded: Recorded) -> Step:
+def _approved_step(observed: Observed, recorded: Recorded) -> Step | None:
     head = observed.head
     judged = (
         recorded.judged_head == head
@@ -144,11 +156,11 @@ def _approved_step(observed: Observed, recorded: Recorded) -> Step:
         or (recorded.review_head == head and observed.review_run == "ended_ok")
     )
     if not judged:
-        return _step(head, "needs_model", "no judged head recorded")
+        return None
     if recorded.held:
         return _step(head, "needs_model", "HELD, not merged")
     if observed.is_draft:
-        return _step(head, "needs_model", "approved PR is still a draft")
+        return _step(head, "act", "mark ready", "mark_ready")
     return _step(head, "act", "merge", "merge")
 
 
@@ -160,19 +172,15 @@ def decide(observed: Observed, recorded: Recorded) -> Step:
     )
     if step is not None:
         return step
-    head = observed.head
     if observed.review_decision == "APPROVED":
-        return _approved_step(observed, recorded)
-    if rounds_left <= 0:
-        return _step(head, "needs_model", "faulted")
+        return _approved_step(observed, recorded) or _next_review_step(
+            observed, recorded, rounds_left
+        )
     if (
-        observed.review_decision == "CHANGES_REQUESTED"
-        and recorded.review_head in (None, head)
+        rounds_left > 0
+        and observed.review_decision == "CHANGES_REQUESTED"
+        and recorded.review_head in (None, observed.head)
         and not recorded.rereview
     ):
-        return _step(head, "needs_model", "needs a fix brief")
-    if observed.is_draft:
-        return _step(head, "act", "mark ready", "mark_ready")
-    return _step(
-        head, "act", f"launch review round {recorded.rounds + 1}", "launch_review"
-    )
+        return _step(observed.head, "needs_model", "needs a fix brief")
+    return _next_review_step(observed, recorded, rounds_left)
