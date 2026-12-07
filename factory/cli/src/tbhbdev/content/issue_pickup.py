@@ -7,6 +7,7 @@ import sqlite3
 from collections import Counter, defaultdict
 from pathlib import Path, PurePosixPath
 from typing import NotRequired, TypedDict, cast
+lazy from collections.abc import Iterator
 
 from tbhbdev.content.issue_client import GitHubClient, SubprocessError
 from tbhbdev.content.issue_journal import IssueJournal
@@ -117,23 +118,30 @@ class _Pickup:
             ancestor = self.resolve(parent) if parent is not None else None
         return None
 
+    def _missing_dependency(self, reference: str, *, allow_pr: bool) -> str | None:
+        pr = qualified_ref(reference) if allow_pr else None
+        if pr is None:
+            return f"missing access to blocker {self.resolve(reference)}"
+        try:
+            return None if satisfied(self.api, pr) else f"unmerged PR {reference}"
+        except OSError, RuntimeError, SubprocessError:
+            return f"missing access to PR {reference}"
+
     def dependencies(self, row: Json, stack: str | None) -> str | None:
         needs = cast("list[str]", _fields(row).get("needs", []))
         for reference in dict.fromkeys([*_blockers(row), *needs]):
             key = self.resolve(reference)
-            if blocker := self.rows.get(key):
-                if self.journal.pending_steps(str(blocker["address"])):
-                    return f"pending writes for {key}"
-                if blocker["state"] != "closed" and key != stack:
-                    return f"open blocker {key}"
-            elif reference in needs and (pr := qualified_ref(reference)):
-                try:
-                    if not satisfied(self.api, pr):
-                        return f"unmerged PR {reference}"
-                except OSError, RuntimeError, SubprocessError:
-                    return f"missing access to PR {reference}"
-            else:
-                return f"missing access to blocker {key}"
+            blocker = self.rows.get(key)
+            if blocker is None:
+                if reason := self._missing_dependency(
+                    reference, allow_pr=reference in needs
+                ):
+                    return reason
+                continue
+            if self.journal.pending_steps(str(blocker["address"])):
+                return f"pending writes for {key}"
+            if blocker["state"] != "closed" and key != stack:
+                return f"open blocker {key}"
         return None
 
     def reason(self, key: str) -> str | None:
@@ -171,32 +179,38 @@ class _Pickup:
         self.claims[key] = paths
         return None
 
+    def _active_entries(self) -> Iterator[tuple[_Plan, str]]:
+        for plan in self.plans:
+            if plan["active"]:
+                for key in dict.fromkeys(map(self.resolve, plan["issues"])):
+                    yield plan, key
+
     def select(self) -> tuple[dict[str, str | None], dict[str, list[str]]]:
         selected: dict[str, str | None] = {}
         reasons: defaultdict[str, list[str]] = defaultdict(list)
         used = Counter(run["plan"] for run in self.active.values())
         planned: set[str] = set()
-        for plan in (plan for plan in self.plans if plan["active"]):
+        for plan, key in self._active_entries():
             plan_id = plan["id"]
-            for key in dict.fromkeys(map(self.resolve, plan["issues"])):
-                planned.add(key)
-                if key in selected:
-                    continue
-                if used[plan_id] >= plan["slots"]:
-                    reasons[key].append(f"plan {plan_id} has no slots")
-                elif reason := self.reason(key):
-                    reasons[key].append(reason)
-                else:
-                    selected[key] = plan_id
-                    used[plan_id] += 1
+            planned.add(key)
+            if key in selected:
+                continue
+            if used[plan_id] >= plan["slots"]:
+                reasons[key].append(f"plan {plan_id} has no slots")
+            elif reason := self.reason(key):
+                reasons[key].append(reason)
+            else:
+                selected[key] = plan_id
+                used[plan_id] += 1
         for key, row in self.rows.items():
-            if key not in planned:
-                if _fields(row).get("Priority") != "Expedite":
-                    reasons[key].append("no active plan or Expedite priority")
-                elif reason := self.reason(key):
-                    reasons[key].append(reason)
-                else:
-                    selected[key] = None
+            if key in planned:
+                continue
+            if _fields(row).get("Priority") != "Expedite":
+                reasons[key].append("no active plan or Expedite priority")
+            elif reason := self.reason(key):
+                reasons[key].append(reason)
+            else:
+                selected[key] = None
         return selected, reasons
 
     def matches(self, args: argparse.Namespace, key: str, row: Json) -> bool:

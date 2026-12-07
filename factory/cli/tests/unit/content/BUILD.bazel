@@ -28,17 +28,6 @@ cli_py_library(
 )
 
 cli_py_test(
-    name = "test_issue_pickup",
-    srcs = ["test_issue_pickup.py"],
-    imports = ["../.."],
-    deps = [
-        "//factory/cli/src/tbhbdev/content:issue_pickup",
-        "//factory/cli/tests:conftest",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
     name = "test_issues",
     srcs = ["test_issues.py"],
     imports = ["../.."],

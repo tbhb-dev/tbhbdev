@@ -1,13 +1,13 @@
 ---
-description: Creating issues, sub-issues and dependencies.
+description: Creating, linking, and picking up issues.
 generated:
   - role: generated
-    harness: claude-code:2.1.319
-    model: anthropic:claude-sonnet-5-5
+    harness: codex:0.171.0
+    model: openai:gpt-6.2-sol
     effort: high
-    surface: sdk-cli
-    session: sha-256-64:e23dce32b8825437
-    at: "2026-11-26T03:16:54Z"
+    surface: exec
+    session: sha-256-64:b6da2d7e9e518aa3
+    at: "2026-12-07T20:18:36Z"
 status: stable
 tags: [agent-tools]
 title: Issue commands
