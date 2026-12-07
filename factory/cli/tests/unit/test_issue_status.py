@@ -9,7 +9,7 @@ from unittest.mock import Mock
 import pytest
 
 from tbhbdev import cli, issue_status
-from tbhbdev.content import issue_client
+from tbhbdev.content import issue_client, issues
 from tbhbdev.content import issue_link_checks as checks
 from tbhbdev.content_model import Json, Refused
 
@@ -585,7 +585,7 @@ def test_second_parent_is_refused() -> None:
     api.put(CHILD, parent=issue_client.IssueRef("example", "demo", 9))
 
     with pytest.raises(Refused, match="already has a parent"):
-        checks.check_sub_issue(api, PARENT, CHILD)
+        issues.link_sub_issue(PARENT, CHILD, client=api)
 
 
 def test_unreadable_endpoint_is_refused() -> None:
@@ -707,7 +707,7 @@ def test_dependency_cycle_is_refused() -> None:
     api.pages[f"{CHILD.path}/dependencies/blocked_by?per_page=100"] = []
 
     with pytest.raises(Refused, match="would form a cycle"):
-        checks.check_dependency(api, CHILD, PARENT)
+        issues.link_dependency(CHILD, PARENT, client=api)
 
 
 def test_transitive_dependency_cycle_with_a_shared_blocker_is_refused() -> None:

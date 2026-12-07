@@ -8,7 +8,6 @@ from typing import TYPE_CHECKING, cast
 from urllib.parse import urlparse
 
 from tbhbdev.content import issue_client
-from tbhbdev.content.issue_relationships import _check_sub_issue
 from tbhbdev.content_model import Json, Refused
 
 if TYPE_CHECKING:
@@ -18,6 +17,58 @@ if TYPE_CHECKING:
 
 MAX_DEPTH = 8
 MAX_CHILDREN = 100
+
+
+_PLANNING_ISSUE_TYPES = frozenset({"Initiative", "Epic", "Feature"})
+_LEAF_ISSUE_TYPES = frozenset({"Task", "Defect", "Chore", "Spike", "Research"})
+_TASK_BARRED_PARENTS = frozenset({"Initiative", "Epic", "Task"})
+
+
+def _issue_type(issue: Json) -> str | None:
+    issue_type = issue.get("type")
+    name = issue_type.get("name") if isinstance(issue_type, dict) else None
+    return name if isinstance(name, str) else None
+
+
+def _task_parent_refusal(parent_type: str | None) -> str | None:
+    if parent_type in _TASK_BARRED_PARENTS:
+        return f"a Task cannot have a parent of type {parent_type}"
+    return None
+
+
+def _check_sub_issue(
+    api: Client,
+    parent: IssueRef,
+    child: IssueRef,
+    parent_issue: Json,
+    child_issue: Json,
+) -> None:
+    parent_type = _issue_type(parent_issue)
+    child_type = _issue_type(child_issue)
+    parent_repo = f"{parent.owner}/{parent.repo}"
+    child_repo = f"{child.owner}/{child.repo}"
+    parent_vis = issue_client.visibility(api, parent_repo)
+    child_vis = (
+        parent_vis
+        if parent_repo == child_repo
+        else issue_client.visibility(api, child_repo)
+    )
+    if child_type == "Research" and parent_type != "Epic":
+        message = "Research can only have an Epic parent"
+    elif child_type == "Task" and (barred := _task_parent_refusal(parent_type)):
+        message = barred
+    elif parent_vis != "PRIVATE" or child_vis == "PRIVATE":
+        return
+    elif child_type in _PLANNING_ISSUE_TYPES:
+        message = f"a private parent cannot have a public {child_type} child"
+    elif child_type not in _LEAF_ISSUE_TYPES:
+        message = "a public child of a private parent must have a recognized issue type"
+    elif parent_type != "Feature":
+        message = "only a private Feature can have a public leaf child"
+    else:
+        return
+    message = f"Cannot link {child.issue_id} under {parent.issue_id}: {message}"
+    raise Refused(message)
 
 
 def _read(api: Client, path: str, label: str, version: str | None = None) -> Json:
@@ -82,7 +133,7 @@ def check_sub_issue(
     if child_issue.get("parent_issue_url"):
         message = f"{child.issue_id} already has a parent"
         raise Refused(message)
-    _check_sub_issue(api, parent, child, child_issue)
+    _check_sub_issue(api, parent, child, parent_issue, child_issue)
     summary = cast("Json", parent_issue.get("sub_issues_summary") or {})
     if cast("int", summary.get("total", 0)) >= MAX_CHILDREN:
         message = f"{parent.issue_id} already has {MAX_CHILDREN} sub-issues"

@@ -12,7 +12,7 @@ from unittest.mock import ANY, Mock, call, patch
 
 import pytest
 import unit.content.test_issues as issue_support
-from unit.content.test_issues import ITEM, REF, RecordingClient, create_demo
+from unit.content.test_issues import CHILD, ITEM, REF, RecordingClient, create_demo
 from unit.pull_request.test_close import ENV
 from unit.pull_request.test_close import gh as close_gh
 
@@ -734,13 +734,17 @@ class TestDefaultIssueClient:
             )
             if argv[4] == "/repos/example/demo":
                 result = {"full_name": "example/demo", "visibility": "public"}
+            if argv[4] == "/repos/example/other":
+                result = {"full_name": "example/other", "visibility": "public"}
+            if argv[4] == CHILD.path:
+                result = {"id": 456}
             return subprocess.CompletedProcess(argv, 0, json.dumps(result))
 
         monkeypatch.setattr(github_client.subprocess, "run", run)
         create_demo()
         cw.add_comment(REF, "Comment")
         cw.close_issue(REF, "completed")
-        cw.link_sub_issue(REF, REF)
+        cw.link_sub_issue(REF, CHILD)
         cw.add_to_project(REF, "PROJECT")
         get_repo = ["gh", "api", "--method", "GET", "/repos/example/demo"]
         assert calls[0] == (get_repo, None, None)

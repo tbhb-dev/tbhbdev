@@ -2,7 +2,7 @@ import json
 import subprocess
 from dataclasses import dataclass, field, replace
 from functools import partial
-from typing import Protocol
+from typing import Protocol, cast
 from unittest.mock import Mock
 lazy from collections.abc import Callable
 lazy from pathlib import Path
@@ -20,6 +20,7 @@ pytestmark = pytest.mark.usefixtures("scans")
 type Call = tuple[str, str, cw.Json | None]
 REF = cw.IssueRef("example", "demo", 7)
 CHILD = cw.IssueRef("example", "other", 9)
+BLOCKED_BY = "/dependencies/blocked_by?per_page=100"
 VISIBILITIES: list[str] = []
 ITEM: cw.Json = {"data": {"addProjectV2ItemById": {"item": {"id": "ITEM"}}}}
 create_demo = partial(
@@ -46,10 +47,13 @@ class RecordingClient:
             self.reads.append(path)
             return {"visibility": self.other_visibility, "full_name": "example/other"}
         self.calls.append((method, path, payload))
+        if path.endswith(BLOCKED_BY):
+            return cast("cw.Json", [])
         return {
             "number": 7,
-            "id": 123,
+            "id": 456 if path == REF.path else 123,
             "node_id": "ISSUE",
+            "url": f"https://api.github.com{path}",
             "body": self.body,
             **self.issues.get(path, {}),
         }
@@ -398,12 +402,19 @@ def test_relationship_write(
 ) -> None:
     write, verb, preview, expected = case
     client = RecordingClient()
+    reads: list[Call] = [("GET", CHILD.path, None)]
+    if verb == "link_dependency":
+        reads = [
+            ("GET", REF.path, None),
+            *reads,
+            ("GET", CHILD.path + BLOCKED_BY, None),
+        ]
     assert write(REF, CHILD, client=client, caller="import", dry_run=True) == preview
-    assert client.calls == [("GET", CHILD.path, None)]
+    assert client.calls == reads
     assert not (tmp_path / "audit.jsonl").exists()
 
     assert write(REF, CHILD, client=client) is None
-    assert client.calls[1:] == [("GET", CHILD.path, None), expected]
+    assert client.calls == [*reads, *reads, expected]
     (entry,) = audit(tmp_path)
     assert entry["verb"] == verb
     assert (entry["caller"], entry["scan"]) == ("tbhbdev", "not-needed")
@@ -476,11 +487,14 @@ def test_alpha_issue_relationship(
     assert close_main(cmd, prog="tbhbdev issue") == 0
     assert len(lookups) == origin_calls
     reads: list[Call] = [("GET", f"/repos/{lookup_repo}/issues/9", None)]
+    if argv[0] in ("link-sub", "block"):
+        reads.insert(0, ("GET", REF.path, None))
     if argv[0] == "link-sub":
-        reads.append(("GET", REF.path, None))
         assert client.reads == ["/repos/example/demo", "/repos/example/other"]
     else:
         assert client.reads == []
+    if argv[0] == "block":
+        reads.append(("GET", f"/repos/{lookup_repo}/issues/9{BLOCKED_BY}", None))
     output = capsys.readouterr()
     assert output.err == ""
     if dry_run:
@@ -505,7 +519,7 @@ def test_alpha_issue_relationship_reports_api_error(
         raise subprocess.CalledProcessError(4, argv, stderr="issue missing\n")
 
     monkeypatch.setattr(cw.subprocess, "run", fail)
-    args = ["issue", "block", "example/demo#7", "--by", "example/other#9"]
+    args = ["issue", "unlink-sub", "example/demo#7", "example/other#9"]
     assert close_main(args, prog="tbhbdev issue") == 4
     assert capsys.readouterr() == ("", "issue missing\n")
     assert not (tmp_path / "audit.jsonl").exists()
@@ -535,12 +549,12 @@ def test_alpha_issue_relationship_requires_one_direction(
 
 @pytest.mark.parametrize("caller", ["tbhbdev", "pm"])
 def test_audit_caller(caller: str, tmp_path: Path) -> None:
-    client = RecordingClient()
+    client = RecordingClient(other_visibility="private")
     fields: dict[str, cw.Json] = {"FIELD": {"text": "value"}}
     create_demo(project="PROJECT", fields=fields, client=client, caller=caller)
     cw.add_comment(REF, "Comment", client=client, caller=caller)
     cw.close_issue(REF, "completed", comment="Done", client=client, caller=caller)
-    cw.link_sub_issue(REF, REF, client=client, caller=caller)
+    cw.link_sub_issue(REF, CHILD, client=client, caller=caller)
     assert len(audit(tmp_path)) == 7
     assert {entry["caller"] for entry in audit(tmp_path)} == {caller}
 
@@ -569,7 +583,7 @@ def test_dry_run_text(comment: str | None, tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("fields", [None, {"FIELD": {"text": "Reports/sample.md"}}])
 def test_dry_run_ids(fields: dict[str, cw.Json] | None, tmp_path: Path) -> None:
-    client = RecordingClient(project_public=False)
+    client = RecordingClient(project_public=False, other_visibility="private")
     project: cw.Json = {
         "add_item": {
             "query": cw.ADD_ITEM,
@@ -598,10 +612,10 @@ def test_dry_run_ids(fields: dict[str, cw.Json] | None, tmp_path: Path) -> None:
         "issue": {"title": "Title", "body": "Body", "type": "Task", "labels": []},
         "project": project,
     }
-    assert cw.link_sub_issue(REF, REF, client=client, dry_run=True) == {
+    assert cw.link_sub_issue(REF, CHILD, client=client, dry_run=True) == {
         "sub_issue_id": 123
     }
-    assert client.calls == [("GET", REF.path, None)] * 3
+    assert client.calls == [("GET", REF.path, None)] * 2 + [("GET", CHILD.path, None)]
     assert not (tmp_path / "audit.jsonl").exists()
 
 
@@ -795,8 +809,8 @@ def test_link_sub_issue(case: tuple[str, str, str, str], tmp_path: Path) -> None
     )
     assert ir.link_sub_issue(REF, CHILD, client=client) is None
     assert client.calls == [
-        ("GET", CHILD.path, None),
         ("GET", REF.path, None),
+        ("GET", CHILD.path, None),
         ("POST", f"{REF.path}/sub_issues", {"sub_issue_id": 123}),
     ]
     assert client.reads == ["/repos/example/demo", "/repos/example/other"]
@@ -811,7 +825,7 @@ def test_link_sub_issue_reuses_same_repo_visibility(tmp_path: Path) -> None:
     assert ir.link_sub_issue(REF, child, client=client, dry_run=True) == {
         "sub_issue_id": 123
     }
-    assert client.calls == [("GET", child.path, None), ("GET", REF.path, None)]
+    assert client.calls == [("GET", REF.path, None), ("GET", child.path, None)]
     assert client.reads == ["/repos/example/demo"]
     assert not (tmp_path / "audit.jsonl").exists()
 
@@ -868,7 +882,7 @@ def test_link_sub_issue_refuses_visibility(
     assert str(exc.value) == (
         f"Cannot link example/other#9 under example/demo#7: {reason}"
     )
-    assert client.calls == [("GET", CHILD.path, None), ("GET", REF.path, None)]
+    assert client.calls == [("GET", REF.path, None), ("GET", CHILD.path, None)]
     assert client.reads == ["/repos/example/demo", "/repos/example/other"]
     assert not (tmp_path / "audit.jsonl").exists()
 
