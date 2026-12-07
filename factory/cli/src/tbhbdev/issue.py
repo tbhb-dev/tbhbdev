@@ -415,11 +415,10 @@ def _run_check(args: argparse.Namespace, prog: str) -> int:
 
 def _skip_other_type(source: str, prog: str) -> int | None:
     """Return an exit code when the issue is not a type the check handles."""
-    match = _REFERENCE.fullmatch(source)
-    if match is None:
+    ref = issue_read.qualified_ref(source)
+    if ref is None:
         print(f"{prog}: expected owner/repo#N, got {source!r}", file=sys.stderr)
         return 2
-    ref = IssueRef(match["owner"], match["repo"], int(match["number"]))
     try:
         found = GhClient().rest("GET", ref.path)
     except (OSError, subprocess.SubprocessError, ValueError) as exc:
