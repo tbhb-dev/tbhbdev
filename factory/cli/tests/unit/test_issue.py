@@ -660,7 +660,6 @@ def _write_issue_store(path: Path, *, allow_offline: bool = True) -> dict[str, o
         ),
         ("list", "good", ["list"], 0),
         ("list", "good", ["list", "--cursor", "2"], 0),
-        ("list", "good", ["list", "--plan", "a"], 0),
         ("list", "rejected", ["list", "--offline"], 1),
         ("list", "unavailable", ["list", "--snapshot"], 2),
         ("list", "invalid store", ["list"], 2),
@@ -745,8 +744,8 @@ def test_list_by_plan_ranks_members_and_keeps_memberships(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     store = tmp_path / "issues.json"
-    positions: list[dict[str, int] | None] = [{"a": 2, "b": 1}, {"a": 1}, {"b": 5}]
-    rows = [{"id": str(n), "plan_positions": p} for n, p in enumerate(positions)]
+    plans = [{"a": 2, "b": 1}, {"a": 1}, {"b": 5}]
+    rows = [{"id": str(n), "plan_positions": p} for n, p in enumerate(plans)]
     store.write_text(json.dumps({"issues": rows}), encoding="utf-8")
     monkeypatch.setenv("TBHBDEV_ISSUE_STORE", str(store))
 
@@ -754,7 +753,7 @@ def test_list_by_plan_ranks_members_and_keeps_memberships(
 
     listed = json.loads(capsys.readouterr().out)["issues"]
     assert [(i["id"], i["rank"]) for i in listed] == [("1", 1), ("0", 2)]
-    assert listed[1]["plan_positions"] == {"a": 2, "b": 1}
+    assert listed[1]["plan_positions"] == plans[0]
 
 
 @pytest.mark.parametrize(
