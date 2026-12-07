@@ -17,6 +17,7 @@ from tbhbdev.agent.decisions import auth, config, repo
 from tbhbdev.agent.model import Harness, Invalid, Profile
 from tbhbdev.gh_app import api as gh_app_api
 from tbhbdev.gh_app import runtime as gh_app_runtime
+from tbhbdev.support import polling
 lazy from tbhbdev.support.json import JSONValue
 
 if TYPE_CHECKING:
@@ -410,13 +411,17 @@ def signing_agent(key: str, tmpdir: Path, deadline: float) -> subprocess.Popen[s
 
 
 def agent_ready(agent: subprocess.Popen[str], socket: Path, deadline: float) -> None:
-    while not socket.exists():
-        if agent.poll() is not None:
-            message = "run signing agent could not start"
-            raise Invalid(message)
-        if time.monotonic() >= deadline:
-            raise TimeoutError
-        time.sleep(0.01)
+    ready = polling.until(
+        lambda: socket.exists() or agent.poll() is not None,
+        deadline=deadline,
+        interval=0.01,
+    )
+    if socket.exists():
+        return
+    if ready:
+        message = "run signing agent could not start"
+        raise Invalid(message)
+    raise TimeoutError
 
 
 def auth_copy(source: Path, destination: Path) -> str | None:

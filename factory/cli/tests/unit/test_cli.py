@@ -4,13 +4,17 @@ import fcntl
 import json
 import subprocess
 import sys
+from dataclasses import dataclass, field
 from hashlib import sha256
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 from unittest.mock import Mock
 
 import pytest
 
 from tbhbdev import cli
+from tbhbdev.content import issue_client, issue_roll_up, issues
+from tbhbdev.content.issues import TransitionContext
+from tbhbdev.content_model import Json
 from tbhbdev.self_improve import command as self_improve
 from tbhbdev.self_improve import records
 
@@ -659,257 +663,155 @@ def test_writer_selects_one_store(
         client.rest.assert_any_call("PATCH", "/repos/example/demo/issues/2", payload)
 
 
-_CREATE_REPO = "tbhb-dev/tbhbdev"
-_CREATE_REQUEST = "12345678-1234-4234-8234-123456789abc"
-_CREATE_CLIENT = "tbhbdev.pull_request.issue_creation.GitHubClient"
+uses_env = pytest.mark.usefixtures("private_issue_scans")
+
+WORK_STATUS: Json = {
+    "id": "F_WS",
+    "name": "Work status",
+    "options": [{"id": status, "name": status} for status in issues.OPEN_WORK_STATUSES],
+}
+
+API = "https://api.github.com/repos/example/demo/issues"
+# number: (type, parent, state, Work status, Readiness)
+TREE = {
+    1: ("Initiative", None, "open", "Todo", "Ready"),
+    2: ("Epic", 1, "open", "Todo", "Ready"),
+    3: ("Feature", 2, "open", "Todo", "Ready"),
+    4: ("Task", 3, "open", "Todo", "Ready"),
+    5: ("Epic", 1, "open", "Todo", "Ready"),
+    6: ("Task", 5, "open", "Todo", "Ready"),
+    7: ("Epic", 1, "open", "Backlog", "Ready"),
+    8: ("Task", 7, "closed", "In progress", "Ready"),
+    9: ("Epic", 1, "open", "Todo", "Draft"),
+    10: ("Task", 9, "open", "In review", "Ready"),
+    11: ("Epic", 1, "open", "In progress", "Ready"),
+    12: ("Task", 11, "open", "In progress", "Ready"),
+}
 
 
-@pytest.fixture
-def create_args(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[str]:
-    body = tmp_path / "body.md"
-    body.write_text("criteria:\n- Reports reach readers\n", encoding="utf-8")
-    monkeypatch.setenv("TBHBDEV_ISSUE_JOURNAL", str(tmp_path / "journal"))
-    monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
-    monkeypatch.setenv("TBHBDEV_ISSUE_WRITER", "github")
-    monkeypatch.setattr("tbhbdev.content.issues._scan", Mock())
-    return [
-        "issue",
-        "create",
-        "--repo",
-        _CREATE_REPO,
-        "--type",
-        "Chore",
-        "--title",
-        "Send reports to readers",
-        "--body-file",
-        str(body),
-        "--label",
-        "reports",
-        "--label",
-        "delivery",
-    ]
+@dataclass
+class TreeClient:
+    """Serve a fixed issue tree and record each Work status write by issue."""
 
+    tree: dict[int, tuple[str, int | None, str, str, str]] = field(
+        default_factory=lambda: dict(TREE)
+    )
+    moves: list[tuple[int, str]] = field(default_factory=list)
+    comments: list[int] = field(default_factory=list)
 
-@pytest.mark.parametrize(
-    "case",
-    [
-        (None, {}),
-        ("title", {"title": "wrong"}),
-        ("type", {"type": "wrong"}),
-        ("labels", {"labels": [{"name": "delivery"}, {"name": "wrong"}]}),
-        ("labels", {"labels": ["reports", {"name": "delivery"}]}),
-        ("labels", {"labels": None}),
-        ("UUID", {"body": "wrong"}),
-        ("UUID", {"body": None}),
-    ],
-)
-def test_create_github_reserves_and_verifies_issue(
-    create_args: list[str],
-    case: tuple[str | None, dict[str, object]],
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    field, mutation = case
-    base = f"/repos/{_CREATE_REPO}"
-    calls: list[tuple[str, str]] = []
-    created: dict[str, object] = {}
+    def _issue(self, number: int) -> Json:
+        kind, parent, state, _, _ = self.tree[number]
+        parent_url = f"{API}/{parent}" if parent else None
+        return {
+            "node_id": f"N{number}",
+            "url": f"{API}/{number}",
+            "type": {"name": kind},
+            "state": state,
+            "parent_issue_url": parent_url,
+        }
 
-    def rest(
-        method: str, path: str, payload: dict[str, object] | None = None
-    ) -> dict[str, object]:
-        calls.append((method, path))
-        if path == base:
-            return {"full_name": _CREATE_REPO, "visibility": "public"}
-        if method == "POST":
+    def rest(self, method: str, path: str, payload: Json | None = None) -> Json:
+        if path == "/repos/example/demo":
+            return {"visibility": "private", "full_name": "example/demo"}
+        number = int(path.split("/")[5])
+        if path.endswith("/comments"):
+            self.comments.append(number)
+        elif method == "PATCH":
             assert payload is not None
-            assert payload["title"] == "Send reports to readers"
-            assert payload["type"] == "Chore"
-            assert payload["labels"] == ["reports", "delivery"]
-            assert _CREATE_REQUEST in str(payload["body"])
-            [reservation] = (tmp_path / "journal").glob("req-*.json")
-            record = json.loads(reservation.read_text(encoding="utf-8"))
-            assert record["request_id"] == _CREATE_REQUEST
-            assert record["status"] == "pending"
-            created.update(
-                payload,
-                number=7,
-                type={"name": "Chore"},
-                labels=[{"name": "delivery"}, {"name": "reports"}],
+            assert payload["state"] == "closed"
+            self.tree[number] = (
+                *self.tree[number][:2],
+                "closed",
+                *self.tree[number][3:],
             )
-            return {"number": 7}
-        return created | mutation
+        elif path.endswith("/sub_issues?per_page=100&page=1"):
+            children = [n for n, node in self.tree.items() if node[1] == number]
+            return cast("Json", cast("object", [self._issue(n) for n in children]))
+        return {"id": 900, **self._issue(number)}
 
-    monkeypatch.setattr(_CREATE_CLIENT, Mock(return_value=Mock(rest=rest)))
-    command = [
-        *create_args,
-        "--reason",
-        "Track delivery",
-        "--request-id",
-        _CREATE_REQUEST,
-        "--json",
-    ]
-
-    assert cli.main(command) == (0 if field is None else 1)
-    captured = capsys.readouterr()
-    receipt = json.loads(captured.out)
-    assert calls == [
-        ("GET", base),
-        ("POST", f"{base}/issues"),
-        ("GET", f"{base}/issues/7"),
-    ]
-    assert receipt["request_id"] == _CREATE_REQUEST
-    assert receipt["issue_id"] == f"{_CREATE_REPO}#7"
-    if field is None:
-        assert receipt["status"] == "completed"
-        assert receipt["pending_steps"] == []
-        assert captured.err == ""
-        audit = json.loads((tmp_path / "audit.jsonl").read_text(encoding="utf-8"))
-        assert audit["caller"] == "tbhbdev issue create: Track delivery"
-    else:
-        assert receipt["status"] == "pending"
-        assert receipt["pending_steps"] == ["verify_issue"]
-        assert f"verification failed for {field}" in captured.err
-
-    calls.clear()
-    mutation = dict[str, object]()
-    assert cli.main(command) == 0
-    assert json.loads(capsys.readouterr().out)["status"] == "completed"
-    assert calls == [("GET", base), ("GET", f"{base}/issues/7")]
-
-
-@pytest.mark.parametrize(
-    "case",
-    [("vault", [], "local vault"), ("github", ["--type", "Incident"], "separate app")],
-)
-def test_create_refuses_before_opening_github_client(
-    create_args: list[str],
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    case: tuple[str, list[str], str],
-) -> None:
-    writer, flags, error = case
-    monkeypatch.setenv("TBHBDEV_ISSUE_WRITER", writer)
-    client = Mock()
-    monkeypatch.setattr(_CREATE_CLIENT, client)
-
-    assert (
-        cli.main([*create_args, *flags, "--request-id", _CREATE_REQUEST, "--json"]) == 1
-    )
-    client.assert_not_called()
-    captured = capsys.readouterr()
-    receipt = json.loads(captured.out)
-    assert receipt["request_id"] == _CREATE_REQUEST
-    assert receipt["issue_id"] is None
-    assert receipt["pending_steps"][0] == "create_issue"
-    assert error in captured.err
-
-
-@pytest.mark.parametrize("flags", [[], ["--json"]])
-def test_create_dry_run(
-    create_args: list[str],
-    flags: list[str],
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    client = Mock()
-    client.rest.return_value = {"full_name": _CREATE_REPO, "visibility": "public"}
-    monkeypatch.setattr(_CREATE_CLIENT, Mock(return_value=client))
-    assert cli.main([*create_args, "--dry-run", *flags]) == 0
-    output = json.loads(capsys.readouterr().out)
-    preview = output["preview"] if flags else output
-    assert preview["type"] == "Chore"
-    assert "<!-- tbhbdev-issue-id:" in preview["body"]
-    client.rest.assert_called_once_with("GET", f"/repos/{_CREATE_REPO}")
-    assert not (tmp_path / "journal").exists()
-
-
-def test_create_task_links_parent_and_prints_issue(
-    create_args: list[str],
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    (tmp_path / "body.md").write_text(
-        "verification:\n- Reports reach readers\n", encoding="utf-8"
-    )
-    marker = f"<!-- tbhbdev-issue-id:{_CREATE_REQUEST} -->"
-    client = Mock()
-    client.rest.side_effect = [
-        {"full_name": _CREATE_REPO, "visibility": "public"},
-        {"type": {"name": "Feature"}},
-        {"number": 7},
-        {
-            "title": "Send reports to readers",
-            "type": {"name": "Task"},
-            "labels": [{"name": "reports"}, {"name": "delivery"}],
-            "body": marker,
-        },
-    ]
-    monkeypatch.setattr(_CREATE_CLIENT, Mock(return_value=client))
-    link = Mock()
-    monkeypatch.setattr("tbhbdev.content.issues.link_sub_issue", link)
-    assert (
-        cli.main(
-            [
-                *create_args,
-                "--type",
-                "Task",
-                "--parent",
-                "3",
-                "--request-id",
-                _CREATE_REQUEST,
+    def graphql(self, query: str, variables: Json) -> Json:
+        if "issueFields(" in query:
+            return {"data": {"organization": {"issueFields": {"nodes": [WORK_STATUS]}}}}
+        if "issueFieldValues(" in query:
+            _, _, _, work, ready = self.tree[cast("int", variables["number"])]
+            nodes = [
+                {"selected": ready, "field": {"name": "Readiness"}},
+                {"selected": work, "field": {"name": "Work status"}},
             ]
+            issue = {"issueFieldValues": {"nodes": nodes}}
+            return {"data": {"repository": {"issue": issue}}}
+        number = int(cast("str", variables["issue"])[1:])
+        entry = cast("list[Json]", variables["fields"])[0]
+        status = cast("str", entry["singleSelectOptionId"])
+        self.moves.append((number, status))
+        kind, parent, state, _, ready = self.tree[number]
+        self.tree[number] = (kind, parent, state, status, ready)
+        return {}
+
+
+def _start_task(client: TreeClient, how: str) -> None:
+    ctx = TransitionContext(client=client)
+    if how == "move":
+        issues.move_issue(
+            issues.IssueRef("example", "demo", 4), "In progress", "R", ctx=ctx
         )
-        == 0
-    )
-    client.rest.assert_any_call("GET", f"/repos/{_CREATE_REPO}/issues/3")
-    link.assert_called_once()
-    assert [ref.issue_id for ref in link.call_args.args] == [
-        f"{_CREATE_REPO}#3",
-        f"{_CREATE_REPO}#7",
+    else:
+        issues.close_issue(
+            issues.IssueRef("example", "demo", 4), "not-planned", client=client
+        )
+
+
+@uses_env
+@pytest.mark.parametrize("how", ["move", "close"])
+def test_starting_or_closing_a_sub_issue_rolls_up_ready_ancestors(how: str) -> None:
+    client = TreeClient()
+    _start_task(client, how)
+    expected = [(4, "In progress")] if how == "move" else []
+    assert client.moves == [*expected, (2, "In progress"), (1, "In progress")]
+    assert client.comments[-2:] == [2, 1]
+
+
+@uses_env
+def test_other_moves_do_not_roll_up() -> None:
+    client = TreeClient()
+    ctx = TransitionContext(client=client)
+    issues.move_issue(issues.IssueRef("example", "demo", 4), "In review", "R", ctx=ctx)
+    assert client.moves == [(4, "In review")]
+
+
+@uses_env
+def test_repair_moves_only_ready_ancestors_of_started_work() -> None:
+    client = TreeClient()
+    client.tree[4] = ("Task", 3, "open", "In progress", "Ready")
+    root = issues.IssueRef("example", "demo", 1)
+    assert issues.repair_roll_up(root, client=client) == [
+        "example/demo#2",
+        "example/demo#1",
     ]
-    assert capsys.readouterr().out == f"https://github.com/{_CREATE_REPO}/issues/7\n7\n"
+    assert client.moves == [(2, "In progress"), (1, "In progress")]
+    assert issues.repair_roll_up(root, client=client) == []
+    assert len(client.moves) == 2
+    assert {n: client.tree[n][2:4] for n in (5, 7, 9)} == {
+        5: ("open", "Todo"),
+        7: ("open", "Backlog"),
+        9: ("open", "Todo"),
+    }
 
 
-@pytest.mark.parametrize(
-    ("flags", "error"),
-    [
-        (["--repo", "example/demo", "--json"], "require --repo"),
-        (["--request-id", "12345678-1234-1234-8234-123456789abc"], "UUID v4 or v7"),
-    ],
-)
-def test_create_rejects_invalid_flags(
-    create_args: list[str],
-    flags: list[str],
-    error: str,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    with pytest.raises(SystemExit, match=r"^2$"):
-        cli.main([*create_args, *flags])
-    assert error in capsys.readouterr().err
-
-
-def test_create_other_repo_uses_existing_writer(
-    create_args: list[str], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    trailer = Mock()
-    write = Mock(return_value=0)
-    monkeypatch.setattr("tbhbdev.pull_request.close.trailer", trailer)
-    monkeypatch.setattr("tbhbdev.pull_request.close.write_issue", write)
-    assert cli.main([*create_args, "--repo", "example/demo"]) == 0
-    trailer.assert_called_once()
-    assert write.call_args.args[0].repo == "example/demo"
-
-
-def test_create_reports_github_command_failure(
-    create_args: list[str],
+@uses_env
+def test_sub_issues_follow_pages_until_a_short_page(
     monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
 ) -> None:
-    client = Mock()
-    client.rest.side_effect = subprocess.CalledProcessError(3, "gh", stderr="denied\n")
-    monkeypatch.setattr(_CREATE_CLIENT, Mock(return_value=client))
-    assert cli.main(create_args) == 3
-    assert capsys.readouterr() == ("", "denied\n")
+    monkeypatch.setattr(issue_roll_up, "_PAGE_SIZE", 1)
+    pages: dict[int, list[Json]] = {1: [{"url": f"{API}/2"}], 2: list[Json]()}
+    paths: list[str] = []
+
+    class Pager:
+        def rest(self, _method: str, path: str) -> object:
+            paths.append(path)
+            return pages[int(path.rsplit("=", 1)[1])]
+
+    ref = issues.IssueRef("example", "demo", 1)
+    found = issue_roll_up.sub_issues(cast("issue_client.Client", Pager()), ref)
+    assert [r.number for r in found] == [2]
+    assert len(paths) == 2

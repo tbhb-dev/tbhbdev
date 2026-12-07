@@ -10,6 +10,7 @@ from tbhbdev.agent.driver.decisions import lifecycle as rules
 from tbhbdev.agent.driver.decisions import output
 from tbhbdev.agent.driver.decisions.lifecycle import answer_state, state
 from tbhbdev.agent.model import Invalid, Profile
+from tbhbdev.support import polling
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -46,25 +47,31 @@ def status_local(files: runfiles.RunFiles) -> int:
 
 
 def kill_local(files: runfiles.RunFiles, wait_seconds: int) -> int:
-    deadline = time.monotonic() + wait_seconds
-    while True:
+    results: list[int] = []
+
+    def killed() -> bool:
         with runfiles.try_lock(files.path("run.lock")) as unlocked:
             if files.exit_code_path().is_file():
                 print("already finished")
-                return 0
+                results.append(0)
+                return True
             if not run_state.setup_record(
                 _phase(files), launched=files.path("launched").exists()
             ):
                 with suppress(FileNotFoundError):
                     recorded = process_group.read_record(files)
-                    return process_group.kill_recorded(files, recorded)
+                    results.append(process_group.kill_recorded(files, recorded))
+                    return True
             if unlocked:
                 message = f"{files.name}: no process group recorded, lock not held"
                 raise Invalid(message)
-        if time.monotonic() >= deadline:
-            message = f"{files.name}: timed out waiting for a process group"
-            raise Invalid(message)
-        time.sleep(0.1)
+        return False
+
+    deadline = time.monotonic() + wait_seconds
+    if not polling.until(killed, deadline=deadline, interval=0.1):
+        message = f"{files.name}: timed out waiting for a process group"
+        raise Invalid(message)
+    return results[0]
 
 
 def _report_finished(run: Run, reading: transport.Reading) -> None:
@@ -199,32 +206,38 @@ def _retry_stop_call[Result](run: Run, call: Callable[[], Result]) -> Result:
 def kill(settings: Settings, run: Run) -> int:
     _retry_stop_call(run, lambda: close_session(settings, run))
     deadline = time.monotonic() + settings.kill_grace_seconds + 2
-    while True:
-        reading = _retry_stop_call(
-            run,
-            lambda: transport.read(
-                settings,
-                run.host,
-                (run.name, run.owner),
-                timeout=min(30, max(1, deadline - time.monotonic())),
-            ),
-        )
-        action = rules.kill(
-            reading.exit_code,
-            session=reading.session,
-            expired=time.monotonic() >= deadline,
-        )
-        if action == "finished":
-            return 0
-        if action == "write":
-            transport.shell(
-                settings,
-                run.host,
-                remote_run.fallback(run.name, settings.sockets_dir),
-                transport.Stdin(run.owner),
+    readings: list[transport.Reading] = []
+
+    def finished() -> bool:
+        readings.append(
+            _retry_stop_call(
+                run,
+                lambda: transport.read(
+                    settings,
+                    run.host,
+                    (run.name, run.owner),
+                    timeout=min(30, max(1, deadline - time.monotonic())),
+                ),
             )
-            return 0
-        if action == "refuse":
-            message = f"{run.name}: session still exists; return code left to run-host"
-            raise Invalid(message)
-        time.sleep(0.5)
+        )
+        reading = readings[-1]
+        expired = time.monotonic() >= deadline
+        return (
+            rules.kill(reading.exit_code, session=reading.session, expired=expired)
+            != "poll"
+        )
+
+    polling.until(finished, deadline=deadline, interval=0.5)
+    reading = readings[-1]
+    action = rules.kill(reading.exit_code, session=reading.session, expired=True)
+    if action == "write":
+        transport.shell(
+            settings,
+            run.host,
+            remote_run.fallback(run.name, settings.sockets_dir),
+            transport.Stdin(run.owner),
+        )
+    elif action == "refuse":
+        message = f"{run.name}: session still exists; return code left to run-host"
+        raise Invalid(message)
+    return 0
