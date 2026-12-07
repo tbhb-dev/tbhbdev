@@ -133,7 +133,7 @@ EXPECTED = model.Settings(
     hosts=(
         model.Host(  # noqa: S604 -- a config key, not a subprocess flag
             name="example-linux",
-            os=model.Os.LINUX,
+            os=model.OS.LINUX,
             shell="bash",
             account="agent",
             accounts=("agent",),
