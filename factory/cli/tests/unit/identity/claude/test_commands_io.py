@@ -118,14 +118,14 @@ def test_a_commit_in_another_clone_finds_the_agent(repo: Path, tmp_path: Path) -
     assert claude_commands.match_command_agent(ROOT, [line], other) == CHILD
     claude_commands.finish_command(ROOT, "git commit -m x", CHILD, repo)
     assert claude_commands.match_command_agent(ROOT, [line], other) is None
-    assert not (other / ".git" / "tbhb-alpha").exists()
+    assert not (other / ".git" / "tbhbdev-state").exists()
 
 
 def test_a_repository_store_it_cant_lock_still_finishes_the_user_copy(
     repo: Path,
 ) -> None:
     claude_commands.record_command(ROOT, CHILD, "ls", repo)
-    (repo / ".git" / "tbhb-alpha" / "lock").mkdir()
+    (repo / ".git" / "tbhbdev-state" / "lock").mkdir()
     claude_commands.finish_command(ROOT, "ls", CHILD, repo)
     (rec,) = pending(repo)
     assert rec["done"] is None
@@ -150,7 +150,7 @@ def test_commands_from_a_directory_outside_a_repository_still_match(
 
 
 def time_of(repo: Path) -> float:
-    (path,) = (repo / ".git" / "tbhb-alpha" / "cmds" / ("a" * 16)).glob("*.json")
+    (path,) = (repo / ".git" / "tbhbdev-state" / "cmds" / ("a" * 16)).glob("*.json")
     return float(cast("float", loaded(path)["ts"]))
 
 
@@ -211,17 +211,17 @@ def test_command_records_skip_done_and_unreadable(repo: Path) -> None:
     claude_commands.record_command(ROOT, CHILD, "ls", repo)
     claude_commands.record_command(ROOT, CHILD, "pwd", repo)
     claude_commands.finish_command(ROOT, "pwd", CHILD, repo)
-    folder = repo / ".git" / "tbhb-alpha" / "cmds" / ("a" * 16)
+    folder = repo / ".git" / "tbhbdev-state" / "cmds" / ("a" * 16)
     (folder / "junk.json").write_text("{", encoding="utf-8")
     (folder / "empty.json").write_text("{}", encoding="utf-8")
-    store = repo / ".git" / "tbhb-alpha"
+    store = repo / ".git" / "tbhbdev-state"
     got = [rec for _, rec in claude_commands.command_records(store, ROOT)]
     assert [rec["cmd"] for rec in got] == [cmd_hashes("ls")]
     assert list(claude_commands.command_records(store, OTHER)) == []
 
 
 def test_store_directory_names(repo: Path, tmp_path: Path) -> None:
-    store = repo / ".git" / "tbhb-alpha"
+    store = repo / ".git" / "tbhbdev-state"
     (repo / "a.txt").write_text("a\n", encoding="utf-8")
     sessions.write_record(ROOT, {"model": "m"})
     claude_commands.record_command(ROOT, None, "ls")
@@ -245,7 +245,7 @@ def test_store_directory_names(repo: Path, tmp_path: Path) -> None:
 
 
 def test_finish_command_prefers_the_newest_not_the_last_path(repo: Path) -> None:
-    cmds = repo / ".git" / "tbhb-alpha" / "cmds" / records.hx(ROOT)
+    cmds = repo / ".git" / "tbhbdev-state" / "cmds" / records.hx(ROOT)
     hashes = cmd_hashes("ls")
     for name, ts in (("a.json", 20), ("z.json", 10)):
         storage.write_json(
@@ -257,7 +257,7 @@ def test_finish_command_prefers_the_newest_not_the_last_path(repo: Path) -> None
 
 
 def test_finish_command_ties_go_to_the_first_record(repo: Path) -> None:
-    store = repo / ".git" / "tbhb-alpha"
+    store = repo / ".git" / "tbhbdev-state"
     cmds = store / "cmds" / records.hx(ROOT)
     for name in ("one.json", "two.json"):
         storage.write_json(

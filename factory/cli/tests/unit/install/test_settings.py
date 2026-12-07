@@ -137,10 +137,10 @@ def test_merge_events_refuses_a_config_it_cannot_read(
 
 
 def test_merge_groups_sets_its_named_groups_and_keeps_the_rest() -> None:
-    config: Json = {"mine": {"Pre": []}, "tbhbdev-alpha-identity": {"old": []}}
+    config: Json = {"mine": {"Pre": []}, "tbhbdev-identity": {"old": []}}
     merged = settings.merged_config("antigravity", config)
     assert merged == {"mine": {"Pre": []}, **hooks.agy_hooks()}
-    assert list(merged)[:2] == ["mine", "tbhbdev-alpha-identity"]
+    assert list(merged)[:2] == ["mine", "tbhbdev-identity"]
 
 
 def test_merged_config_per_harness() -> None:

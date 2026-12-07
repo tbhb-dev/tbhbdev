@@ -69,7 +69,7 @@ def test_record_child_stores_hashes_only(repo: Path) -> None:
     }
     # File names and ids are hashes. (The transcript path is a filesystem path
     # the harness chose, and kept as is.)
-    names = [p.name for p in (repo / ".git" / "tbhb-alpha").rglob("*.json")]
+    names = [p.name for p in (repo / ".git" / "tbhbdev-state").rglob("*.json")]
     assert names == [f"{records.hx(agent)}.json"]
 
 
@@ -334,7 +334,7 @@ def test_e2e_claude_edit_then_commit(wired: Path) -> None:
         f"model=anthropic:claude-opus-5-5;session={session};surface=cli"
     )
     assert identity_trailers.start_ok(identity_trailers.trailer_start(line)) is not None
-    receipts = list((wired / ".git" / "tbhb-alpha" / "edits").rglob("*.json"))
+    receipts = list((wired / ".git" / "tbhbdev-state" / "edits").rglob("*.json"))
     assert [loaded(p)["consumed"] for p in receipts] == [True]
     # Consumed: a later commit of another file falls back to the committer.
     stage(wired, "b.txt")
@@ -352,7 +352,7 @@ def test_claude_events_follow_the_hook_cwd_not_the_process_cwd(
     assert sessions.load_record(AGENT, repo)["effort"] == "high"
     assert sessions.load_record(AGENT, repo)["root"] == SESSION_HASH
     assert sessions.load_record(SESSION_HASH, repo) == {}
-    cmds = repo / ".git" / "tbhb-alpha" / "cmds"
+    cmds = repo / ".git" / "tbhbdev-state" / "cmds"
     assert os.listdir(cmds) == [records.hx(SESSION_HASH)]  # noqa: PTH208 -- exact on-disk names
     (rec,) = pending(repo)
     assert (rec["agent"], rec["done"]) == (AGENT, None)

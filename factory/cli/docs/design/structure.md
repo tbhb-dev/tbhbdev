@@ -38,7 +38,7 @@ The `cli-layers` contract in `factory/cli/pyproject.toml` orders the packages fr
 
 ## Command registration
 
-Put a new module in `factory/cli/src/tbhbdev/<package>/`, with the package named for its subject, and put its tests at the mirrored path. Keep new files out of `factory/cli/src/tbhbdev/alpha/`. CI rejects them there except on cleanup branches. Bind a new command by adding one entry to the command table in `factory/cli/src/tbhbdev/cli.py`.
+Put a new module in `factory/cli/src/tbhbdev/<package>/`, with the package named for its subject, and put its tests at the mirrored path. Bind a new command by adding one entry to the command table in `factory/cli/src/tbhbdev/cli.py`.
 
 ## Logic apart from I/O
 
