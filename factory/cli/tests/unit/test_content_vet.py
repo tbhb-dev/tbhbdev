@@ -354,9 +354,12 @@ def test_vet_fails_without_a_diagnostic(monkeypatch: pytest.MonkeyPatch) -> None
     assert content_vet.format_refusal(finding).startswith("CUE validation failed.\n")
 
 
-def test_vet_reports_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("subcommand", ["vet", "export"])
+def test_vet_reports_timeout(monkeypatch: pytest.MonkeyPatch, subcommand: str) -> None:
     def slow(argv: list[str], **_kwargs: object) -> subprocess.CompletedProcess[bytes]:
-        raise subprocess.TimeoutExpired(argv, 30)
+        if argv[1] == subcommand:
+            raise subprocess.TimeoutExpired(argv, 30)
+        return subprocess.CompletedProcess(argv, 0, stdout=b"", stderr=b"")
 
     monkeypatch.setattr(cue_runtime, "resolve", lambda: Path("/unused"))
     monkeypatch.setattr("tbhbdev.support.process.subprocess.run", slow)
