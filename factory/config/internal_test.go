@@ -32,7 +32,14 @@ func TestRegistryCoversPythonReadersBothWays(t *testing.T) {
 
 	keys := schema()
 	python := pythonKeys()
-	outsideScope := []string{"cli.github_timeout", "analytics.password_file"} // read by other tables' readers
+	outsideScope := []string{
+		"cli.github_timeout", "op.account", "connect.endpoints", "admin.vault", "admin.item",
+		"admin.protected_repositories", "analytics.host", "analytics.port", "analytics.database",
+		"analytics.user", "analytics.password_file", "analytics.reader_password_file",
+		"analytics.grafana_password_file", "analytics.loader_password_file", "analytics.owner_role",
+		"analytics.loader_role", "analytics.reader_role", "analytics.grafana_role",
+		"analytics.loader_enabled",
+	} // read by other tables' readers
 
 	for _, name := range python {
 		if _, found := keys[name]; !found {
