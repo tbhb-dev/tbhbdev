@@ -277,8 +277,6 @@ _STAGE_AFTER_PUSH = re.compile(
 
 
 def _push_gate_problems(prose: str) -> list[str]:
-    if not preflight_policy.REFUSE:
-        return []
     if (
         _SKIP_REQUIRED_STAGE.search(prose)
         or _PUSH_BEFORE_CHECKS.search(prose)
