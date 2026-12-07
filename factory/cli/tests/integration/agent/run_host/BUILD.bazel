@@ -408,6 +408,7 @@ cli_py_test(
     name = "test_workspace_io",
     srcs = ["test_workspace_io.py"],
     imports = ["../../.."],
+    tags = ["ci-only"],
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev/agent:credentials",

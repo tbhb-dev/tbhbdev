@@ -327,6 +327,7 @@ gitleaks_history(
 gitleaks_history_test(
     name = "gitleaks_history_test",
     config = ".gitleaks.toml",
+    tags = ["ci-only"],
 )
 
 editorconfig_checker_test(

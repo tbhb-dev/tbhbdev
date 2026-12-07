@@ -105,6 +105,10 @@ Notes on individual tools:
 
 Run `bazelisk run @tbhb_rules//lint:pr_merge_base -- main HEAD` to fetch the base branch from `origin` and print its merge base with `HEAD`. The command stops if the fetch fails. To use an exact revision already in your checkout, pass `--ref` before the base commit hash.
 
+### Test tags
+
+Agent preflight filters out `slow-external` tests that depend on slow external services, `ci-only` tests that need the CI runner image or job setup, and `rules-smoke` tests that exercise the published rules in separate workspaces. CI continues to run tests carrying `ci-only`.
+
 ### Shared vocabulary
 
 `cspell_test` and `vale_test` inherit the public tool names in `lint/vocabulary/words.txt`, including `workerd`, without a word list in each consuming repository. Add common public tool and product names there. Keep repository-specific terms in the consuming repository's own dictionaries or Vale vocabulary.
