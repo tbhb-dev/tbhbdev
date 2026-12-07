@@ -3,7 +3,7 @@
 import re
 from importlib.resources import files
 from string import Template
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, TypedDict, Unpack, cast
 
 from tbhbdev.pull_request.frontmatter import parse_frontmatter
 from tbhbdev.review import review
@@ -94,14 +94,17 @@ def _design_report(report: str | None, head: str | int) -> str:
     return f"### Design report\nMissing: no matching design-report artifact for {head}."
 
 
-def render(  # noqa: PLR0913 -- Explicit brief selection and optional attachments.
+class _RenderOptions(TypedDict, total=False):
+    go: bool
+    design_report: str | None
+
+
+def render(
     tier: Tier,
     delta: bool,  # noqa: FBT001 -- Shared selection arguments for both renderers.
     variant: Variant,
     fields: Mapping[str, str | int],
-    *,
-    go: bool = False,
-    design_report: str | None = None,
+    **options: Unpack[_RenderOptions],
 ) -> str:
     """Render reviewer instructions and the five lenses.
 
@@ -109,6 +112,8 @@ def render(  # noqa: PLR0913 -- Explicit brief selection and optional attachment
     Set go=True to include the opt-in Go review section.
     Pass design_report to attach the matching design-report diff, or None when missing.
     """
+    go = options.get("go", False)
+    design_report = options.get("design_report")
     values = _values(tier, variant, fields, delta=delta)
     instructions, _ = _common()
     depth = _load(_PROMPTS[tier, variant])
