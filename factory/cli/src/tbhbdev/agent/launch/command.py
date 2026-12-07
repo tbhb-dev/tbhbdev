@@ -8,7 +8,7 @@ from dataclasses import replace
 from importlib import metadata as pkg
 
 from tbhbdev import secrets, telemetry, userconfig
-from tbhbdev.agent import cli_bundle, settings, transport
+from tbhbdev.agent import cli_bundle, host_tools, settings, transport
 from tbhbdev.agent.decisions import host_names, request
 from tbhbdev.agent.driver import (
     arguments,
@@ -79,7 +79,9 @@ def _scan_config(profile: Profile) -> source.ScanConfig:
         )
         scan = source.public()
     else:
-        scan = source.load(reference, secrets.read)
+        scan = source.load(
+            reference, lambda ref: secrets.read(ref, resolve=host_tools.resolve)
+        )
     telemetry.attributes(
         **{
             "tbhb.scan_config.sha256": scan.sha256,

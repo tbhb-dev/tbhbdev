@@ -107,6 +107,18 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "github_rest",
+    srcs = ["github_rest.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":github_auth",
+        "//factory/cli/src/tbhbdev:github_tls",
+        "@cli_pip//httpx2",
+    ],
+)
+
+cli_py_library(
     name = "preflight_gate",
     srcs = ["preflight_gate.py"],
     imports = ["../.."],

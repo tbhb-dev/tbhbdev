@@ -364,6 +364,14 @@ async def affected_tests(
     finally:
         await shutdown_bazel(checkout)
     selection = await asyncio.to_thread(output.read_text)
+    lines = selection.splitlines()
+    fallback = "all=true" in lines
+    if fallback:
+        reason = next(
+            (line[7:] for line in lines if line.startswith("reason=")),
+            "no reason reported",
+        )
+        say(f"Warning: affected test selection fell back to all targets: {reason}")
     target_file = selected_file(selection)
     if not target_file:
         raise OSError(errno.EIO, "affected-targets did not report a target file")
@@ -371,15 +379,13 @@ async def affected_tests(
     if not (await asyncio.to_thread(targets.stat)).st_size:
         return
     if coverage_paths is not None and await cli_tests_affected(scratch, coverage_paths):
-        filtered = await exclude_covered_cli_tests(
-            targets, scratch, fallback="all=true" in selection.splitlines()
-        )
+        filtered = await exclude_covered_cli_tests(targets, scratch, fallback=fallback)
         if filtered is None:
             return
         targets = filtered
     await run(
         *BAZEL_TEST,
-        "--test_tag_filters=-slow-external,-rules-smoke",
+        "--test_tag_filters=-slow-external,-ci-only,-rules-smoke",
         "--build_tests_only",
         f"--target_pattern_file={targets}",
     )
