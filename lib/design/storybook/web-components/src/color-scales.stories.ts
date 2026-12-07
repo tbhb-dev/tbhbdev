@@ -17,7 +17,7 @@ const row = (name: string, scale: string, alpha: boolean) =>
     (step) =>
       html`<button
           type="button"
-          class="tbhb-swatch ${alpha ? "tbhb-alpha" : ""}"
+          class="tbhb-swatch ${alpha ? "tbhb-swatch-alpha" : ""}"
           data-scale=${scale}
           data-step=${swatchStep(step, alpha)}
           aria-label=${swatchName(scale, step, alpha)}

@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+id: go-testing-024
+language: Go
+severity: error
+files:
+  - "**/*_test.go"
+message: Use synctest.Test for test sleeps, or give a wall-clock exception with a reason.
+rule:
+  kind: call_expression
+  has:
+    field: function
+    pattern:
+      context: time.Sleep()
+      selector: selector_expression
+  not:
+    inside:
+      stopBy: end
+      kind: func_literal
+      inside:
+        kind: argument_list
+        inside:
+          field: arguments
+          kind: call_expression
+          has:
+            field: function
+            pattern:
+              context: synctest.Test()
+              selector: selector_expression
+---
+id: go-testing-024-reason
+language: Go
+severity: error
+files:
+  - "**/*_test.go"
+message: "Explain the exception beside the sleep with // ast-grep-ignore: go-testing-024 -- REASON."
+rule:
+  kind: comment
+  regex: '^/[/*]\s*ast-grep-ignore:[^\n]*\bgo-testing-024\b'
+  not:
+    all:
+      - regex: '^//[ \t]*ast-grep-ignore:[ \t]*go-testing-024 +--[ \t]+.*\p{L}'
+      - inside:
+          stopBy: end
+          kind: block

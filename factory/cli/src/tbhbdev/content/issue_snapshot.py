@@ -25,10 +25,13 @@ date: value field { ... on IssueFieldDate { name } } }
 ... on IssueFieldSingleSelectValue { selected: name field {
 ... on IssueFieldSingleSelect { name } } } ... on IssueFieldMultiSelectValue {
 multi: value field { ... on IssueFieldMultiSelect { name } } }"""
+_LINK = "number repository { nameWithOwner }"
 _NESTED = {
     "issueFieldValues": _F_VALS,
     "labels": "name",
     "comments": "id body updatedAt",
+    "subIssues": _LINK,
+    "blockedBy": _LINK,
 }
 _W_FIELDS = """... on ProjectV2ItemFieldSingleSelectValue { name field {
 ... on ProjectV2SingleSelectField { name } } }
@@ -39,11 +42,14 @@ _REPO_QUERY = f"""query($owner: String!, $name: String!, $cursor: String) {{
 repository(owner: $owner, name: $name) {{
 nameWithOwner visibility isArchived defaultBranchRef {{ name }} updatedAt
 issues(first: 100, after: $cursor, states: [OPEN, CLOSED]) {{
-nodes {{ id number title body state updatedAt
+nodes {{ id number title body state issueType {{ name }} updatedAt
+parent {{ {_LINK} }}
 issueFieldValues(first: 100) {{ nodes {{ {_F_VALS} }} pageInfo {{
 hasNextPage endCursor }} }} labels(first: 100) {{ nodes {{ name }} pageInfo {{
 hasNextPage endCursor }} }} comments(first: 100) {{ nodes {{ id body updatedAt }}
-pageInfo {{ hasNextPage endCursor }} }} }}
+pageInfo {{ hasNextPage endCursor }} }}
+subIssues(first: 100) {{ nodes {{ {_LINK} }} pageInfo {{ hasNextPage endCursor }} }}
+blockedBy(first: 100) {{ nodes {{ {_LINK} }} pageInfo {{ hasNextPage endCursor }} }} }}
 pageInfo {{ hasNextPage endCursor }} }} }} }}"""
 _WORK_QUERY = f"""query($project: ID!, $cursor: String) {{ node(id: $project) {{
 ... on ProjectV2 {{ id title items(first: 100, after: $cursor) {{ nodes {{ id updatedAt
@@ -168,6 +174,26 @@ def _extract_fields(nodes: list[Json]) -> Json:
     return out
 
 
+def _link_address(node: object) -> str | None:
+    repo = node.get("repository") if isinstance(node, dict) else None
+    name = repo.get("nameWithOwner") if isinstance(repo, dict) else None
+    number = node.get("number") if isinstance(node, dict) else None
+    if isinstance(name, str) and type(number) is int:
+        return f"{name.casefold()}#{number}"
+    return None
+
+
+def _graph(node: Json, nested: dict[str, list[Json]]) -> Json:
+    def addresses(name: str) -> list[str]:
+        return sorted(a for n in nested[name] if (a := _link_address(n)))
+
+    return {
+        "parent": _link_address(node.get("parent")),
+        "sub_issues": addresses("subIssues"),
+        "blocked_by": addresses("blockedBy"),
+    }
+
+
 def _issue_row(api: Client, repo: str, node: Json) -> Json:
     number, node_id = node.get("number"), node.get("id")
     if type(number) is not int or not isinstance(node_id, str):
@@ -190,6 +216,8 @@ def _issue_row(api: Client, repo: str, node: Json) -> Json:
 
         nested[fname] = _paginate(_fetch, ctx, initial=node.get(fname))
     lbls = nested["labels"]
+    issue_type = node.get("issueType")
+    type_name = issue_type.get("name") if isinstance(issue_type, dict) else None
     return {
         "address": addr,
         "repo": repo,
@@ -197,10 +225,12 @@ def _issue_row(api: Client, repo: str, node: Json) -> Json:
         "node_id": node_id,
         "title": str(node.get("title", "")),
         "state": str(node.get("state", "")).lower(),
+        "type": type_name if isinstance(type_name, str) else None,
         "body": str(node.get("body", "")),
         "fields": _extract_fields(nested["issueFieldValues"]),
         "labels": [r["name"] for r in lbls if isinstance(r.get("name"), str)],
         "comments": nested["comments"],
+        "graph": _graph(node, nested),
         "updated_at": node.get("updatedAt"),
     }
 

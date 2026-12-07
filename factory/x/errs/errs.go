@@ -156,9 +156,17 @@ func ExitCode(err error) ExitClass {
 		return ExitOK
 	}
 
-	structured, hasStructured := errors.AsType[*Error](err)
-	if hasStructured && structured.ExitClass != 0 {
-		return structured.ExitClass
+	for current := err; current != nil; {
+		structured, ok := errors.AsType[*Error](current)
+		if !ok {
+			break
+		}
+
+		if structured.ExitClass != ExitOK {
+			return structured.ExitClass
+		}
+
+		current = structured.Cause
 	}
 
 	if child, hasChild := errors.AsType[*ChildExitError](err); hasChild {
@@ -201,12 +209,17 @@ func Redact(text string, secrets ...string) string {
 		return len(right) - len(left)
 	})
 
-	result := text
+	parts := []string{text}
 	for _, secret := range sorted {
-		result = strings.ReplaceAll(result, secret, Redacted)
+		next := make([]string, 0, len(parts))
+		for _, part := range parts {
+			next = append(next, strings.Split(part, secret)...)
+		}
+
+		parts = next
 	}
 
-	return result
+	return strings.Join(parts, Redacted)
 }
 
 // Secret is a string wrapper whose formatted, JSON, text, and slog representations are redacted.
