@@ -3,7 +3,7 @@
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
-from tbhbdev.agent.model import Host, Invalid, Os
+from tbhbdev.agent.model import OS, Host, Invalid
 
 if TYPE_CHECKING:
     from tbhbdev.agent.model import Settings
@@ -29,11 +29,11 @@ def recorded_host(settings: Settings, name: str, account: str) -> Host:
     """
     if any(host.name == name for host in settings.hosts):
         return select_host(settings, name, account)
-    return Host(name, Os.LINUX, "sh", account, (account,), max_concurrent_runs=0)
+    return Host(name, OS.LINUX, "sh", account, (account,), max_concurrent_runs=0)
 
 
 def candidates(
-    settings: Settings, system: Os, account: str | None, exclude: str | None
+    settings: Settings, system: OS, account: str | None, exclude: str | None
 ) -> list[Host]:
     return [
         host
