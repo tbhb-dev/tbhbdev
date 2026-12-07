@@ -1,0 +1,42 @@
+---
+type: Epic
+title: "Configuration is one typed model with separate IO"
+labels: [area/factory]
+parent: initiative-cli-shared-code-lives-in-one-enforced-support-layer
+parent_slug: initiative-cli-shared-code-lives-in-one-enforced-support-layer
+target: tbhb-dev/tbhbdev
+parent_target: tbhb-dev/tbhbdev
+blocked_by: []
+origin: [Plans/2026-12-06-cli-support-layer.md]
+priority: Standard
+work_type: Planned
+source: Operator
+number:
+destination: tbhbdev/factory/cli
+status: Draft
+generated:
+  - role: generated
+    harness: claude-code
+    model: anthropic:claude-sonnet-5-5
+    at: "2026-12-07T01:06:40Z"
+---
+
+## Outcome
+
+Command-line configuration uses one typed model. One module reads files and environment and resolves X Desktop Group (XDG) directories.
+
+## Context
+
+About 75 `userconfig` references span 10 packages. The pull request package and `guard` import `agent.settings` sideways. Code resolves XDG directories in 12 to 13 places and parses environment variables ad hoc. A spike maps every source first.
+
+## Acceptance criteria
+
+- AC1: a written design maps every configuration file and environment variable, along with each default.
+- AC2: frozen `dataclass` types model configuration and don't perform IO.
+- AC3: one loader module reads files and environment variables and looks up XDG directories.
+- AC4: the shared XDG lookup rejects relative paths.
+
+## Verification
+
+- V1: a search finds one XDG directory lookup in the command-line tool source.
+- V2: A search finds no `os.environ` read in the configuration model modules.
