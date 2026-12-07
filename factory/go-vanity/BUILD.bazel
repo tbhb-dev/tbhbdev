@@ -3,6 +3,7 @@
 
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@npm_go_vanity//:defs.bzl", "npm_link_all_packages")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("@tbhb_rules//repo:defs.bzl", "repo_files")
 load("@tbhb_rules_cloudflare//:defs.bzl", "worker_bundle", "worker_types_test")
 load(
@@ -19,6 +20,14 @@ load(
 package(default_visibility = ["//factory:__subpackages__"])
 
 repo_files(visibility = ["//factory:__pkg__"])
+
+sh_test(
+    name = "publish_module_test",
+    size = "small",
+    srcs = ["publish_module_test.sh"],
+    data = ["publish_module.sh"],
+    env = {"PUBLISH_RLOCATIONPATH": "$(rlocationpath :publish_module.sh)"},
+)
 
 # The Worker's own npm packages, which the TypeScript checks read.
 npm_link_all_packages(name = "node_modules")
