@@ -176,6 +176,7 @@ cli_py_library(
         ":issue_move_touches",
         ":issue_record_audit",
         ":issue_status",
+        ":userconfig",
         "//factory/cli/src/tbhbdev/content:issue_client",
         "//factory/cli/src/tbhbdev/content:issue_read",
         "//factory/cli/src/tbhbdev/content:issue_relations",
@@ -297,7 +298,10 @@ cli_py_library(
     data = ["//factory/cli/src:distribution_metadata"],
     imports = [".."],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = ["@cli_pip//tbhb_telemetry"],
+    deps = [
+        ":userconfig",
+        "@cli_pip//tbhb_telemetry",
+    ],
 )
 
 cli_py_library(

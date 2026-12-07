@@ -18,7 +18,7 @@ NAME = model.NAME
 Harness = model.Harness
 Host = model.Host
 Invalid = model.Invalid
-Os = model.Os
+OS = model.OS
 Profile = model.Profile
 
 # The run request's schema version. A reader refuses any other version.

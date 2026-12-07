@@ -41,7 +41,7 @@ def test_a_host_may_run_on_macos_with_a_dotted_name() -> None:
     host = config.parse(table).hosts[0]
     assert (host.name, host.os, host.shell) == (
         "example.mac-1",
-        model.Os.MACOS,
+        model.OS.MACOS,
         "zsh",
     )
 
