@@ -484,8 +484,8 @@ def _event(seq: int, delivery: str, kind: str) -> Json:
     }
 
 
-def _event_page(last_seq: int, *events: Json, **metadata: object) -> Json:
-    return {"last_seq": last_seq, "events": list(events), **metadata}
+def _event_page(last_seq: int, *events: Json) -> Json:
+    return {"last_seq": last_seq, "events": list(events)}
 
 
 def test_event_refresh_matches_full_read_after_a_gap_and_work_removal(
@@ -518,8 +518,7 @@ def test_event_refresh_matches_full_read_after_a_gap_and_work_removal(
         _event(3, "new", "projects_v2_item"),
         _event(4, "old", "sub_issues"),
         _event(5, "new", "projects_v2_item"),
-        gap={"from": 1, "to": 2},
-    )
+    ) | {"gap": {"from": 1, "to": 2}}
     store.refresh_events(api, events, work_project="WORK")
     full = snap.IssueSnapshotStore(tmp_path / "full.db", _SCOPE)
     full.bootstrap(api, work_project="WORK")
