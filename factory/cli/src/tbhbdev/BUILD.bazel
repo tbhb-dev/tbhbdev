@@ -176,6 +176,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/content:issue_client",
         "//factory/cli/src/tbhbdev/content:issue_read",
         "//factory/cli/src/tbhbdev/content:issue_relations",
+        "//factory/cli/src/tbhbdev/content:issue_transfer",
         "//factory/cli/src/tbhbdev/content:issues",
         "//factory/cli/src/tbhbdev/pull_request:close",
     ],

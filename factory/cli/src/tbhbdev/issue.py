@@ -15,10 +15,9 @@ from typing import NoReturn, cast, override
 from uuid import uuid4
 
 from tbhbdev import content_vet, issue_check, issue_ids, issue_import, issue_status
-from tbhbdev.content import issue_read, issue_relations
+from tbhbdev.content import issue_read, issue_relations, issue_transfer
 from tbhbdev.content import issues as content
 from tbhbdev.content.issue_client import GhClient, SubprocessError, audit, visibility
-from tbhbdev.content.issue_read import _CONNECTION, _REPOSITORY, _at, _GitHubReader
 from tbhbdev.content.issues import IssueRef, WorkNote
 lazy from tbhbdev.pull_request import close
 
@@ -104,12 +103,7 @@ def _build_new_parser(prog: str) -> _Parser:
         _add_read_flags(reader)
 
     view = sub.add_parser("view", help="View a GitHub issue.")
-    issue_read.add_live_read_flags(listing, view, _non_blank)
-
-    move = sub.add_parser("move", help="Check a proposed GitHub issue transfer.")
-    move.add_argument("id", type=_non_blank, metavar="OWNER/REPO#N")
-    move.add_argument("--repo", required=True, metavar="OWNER/REPO")
-    move.add_argument("--dry-run", action="store_true", required=True)
+    issue_transfer.add_flags(sub.add_parser, listing, view, _non_blank)
 
     update = sub.add_parser("update", help="Update an existing issue.")
     update.add_argument("--title", type=_non_blank, default=None)
@@ -220,98 +214,6 @@ def _run_write(args: argparse.Namespace) -> str:
     return _run_snapshot_write(args)
 
 
-def _transfer_audience(reader: _GitHubReader, repo: str) -> tuple[str, set[object]]:
-    metadata = reader.api.rest("GET", f"/repos/{repo}")
-    visibility = str(metadata.get("visibility")).upper()
-    if (
-        str(metadata.get("full_name")).casefold() != repo
-        or _at(metadata, "owner", "type") != "Organization"
-        or visibility not in {"PUBLIC", "INTERNAL", "PRIVATE"}
-    ):
-        msg = f"cannot confirm organization repository and visibility for {repo}"
-        raise content.Refused(msg)
-    if visibility == "PUBLIC":
-        return visibility, set()
-    owner, name = repo.split("/")
-    query = _REPOSITORY % ("$cursor: String", _CONNECTION % ("collaborators", "", "id"))
-    rows = reader.pages(query, {"owner": owner, "name": name}, "repository", repo)
-    if reader.problems or any(not isinstance(row.get("id"), str) for row in rows):
-        msg = f"cannot verify repository audience for {repo}"
-        raise content.Refused(msg)
-    return visibility, {row["id"] for row in rows}
-
-
-def _run_move(args: argparse.Namespace) -> str:
-    ref = issue_read.qualified_ref(args.id.casefold())
-    if ref is None:
-        msg = "expected a qualified address of the form owner/repo#N"
-        raise _UsageError(msg)
-    source = close.issue_repository(f"{ref.owner}/{ref.repo}")
-    target = close.issue_repository(args.repo).casefold()
-    if source == target or ref.owner != target.split("/", 1)[0]:
-        msg = "transfer requires a different repository in the same organization"
-        raise content.Refused(msg)
-    reader = _GitHubReader()
-    source_visibility, source_readers = _transfer_audience(reader, source)
-    visibility, readers = _transfer_audience(reader, target)
-    if visibility != source_visibility or readers != source_readers:
-        msg = "source and destination have incompatible visibility or audiences"
-        raise content.Refused(msg)
-    rows = reader.summaries([], ref)
-    if not rows or reader.problems:
-        msg = "cannot verify the source issue and its ID"
-        raise content.Refused(msg)
-    row = rows[0]
-    query = """query($id: ID!) { node(id: $id) { ... on Issue {
-      number repository { nameWithOwner } body milestone { title description }
-    } } }"""
-    details = _at(reader.fetch(query, {"id": row["node_id"]}), "data", "node")
-    if (
-        str(_at(details, "repository", "nameWithOwner")).casefold() != source
-        or _at(details, "number") != ref.number
-        or not isinstance(body := _at(details, "body"), str)
-    ):
-        msg = "cannot verify that the source address still names the issue"
-        raise content.Refused(msg)
-    result = {"old_address": ref.issue_id, "destination": target, "id": row["id"]}
-    if row["state"] == "closed":
-        return json.dumps(result | {"capability": "closed-unverified"})
-
-    comments = reader.related(row, "comments", "id body")
-    labels = reader.related(row, "labels", "name description")
-    titles = reader.related(
-        row,
-        "timelineItems",
-        "... on RenamedTitleEvent { previousTitle currentTitle }",
-        options=", itemTypes: [RENAMED_TITLE_EVENT]",
-    )
-    connection = _CONNECTION % ("userContentEdits", "", "diff deletedAt")
-    query = (
-        "query($id: ID!, $cursor: String) { node(id: $id) {"
-        f" ... on Issue {{ {connection} }} ... on IssueComment {{ {connection} }} }} }}"
-    )
-    edits = [
-        edit
-        for node_id in (row["node_id"], *(comment["id"] for comment in comments))
-        for edit in reader.pages(query, {"id": node_id}, "node", "issue history")
-    ]
-    if reader.problems or any(
-        edit.get("deletedAt") or not isinstance(edit.get("diff"), str) for edit in edits
-    ):
-        msg = "cannot scan incomplete issue history"
-        raise content.Refused(msg)
-    fields = cast("dict[str, object]", row["fields"])
-    milestone = _at(details, "milestone")
-    history = [row["title"], body, *fields.values()]
-    if isinstance(milestone, dict):
-        history.extend(milestone.values())
-    for item in (*comments, *labels, *titles, *edits):
-        history.extend(item.values())
-    text = "\n".join(str(value) for value in history if value is not None)
-    content.check_text(reader.api, text, "issue history", visibility, repo=target)
-    return json.dumps(result | {"capability": "open-preflight-passed"})
-
-
 def _store_path(default: str = ".tbhbdev/issues.json") -> Path:
     return Path(os.environ.get("TBHBDEV_ISSUE_STORE", default))
 
@@ -412,14 +314,9 @@ def _run_new(argv: list[str], prog: str) -> int:
         args = parser.parse_args(argv)
         if args.verb == "update" and args.title is None and args.state is None:
             parser.error("update needs --title or --state")
-        if (status := issue_read.run_if_requested(args)) is not None:
+        if (status := issue_transfer.run_if_requested(args)) is not None:
             return status
-        if args.verb == "move":
-            output = _run_move(args)
-        elif args.verb in READ_VERBS:
-            output = _run_read(args)
-        else:
-            output = _run_write(args)
+        output = _run_read(args) if args.verb in READ_VERBS else _run_write(args)
     except (_UsageError, argparse.ArgumentTypeError, content.Refused) as exc:
         print(f"{prog}: {exc}", file=sys.stderr)
         if isinstance(exc, _StaleNote):

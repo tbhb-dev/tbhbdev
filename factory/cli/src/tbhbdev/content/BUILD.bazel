@@ -171,3 +171,15 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/pull_request:close",
     ],
 )
+
+cli_py_library(
+    name = "issue_transfer",
+    srcs = ["issue_transfer.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":issue_read",
+        ":issues",
+        "//factory/cli/src/tbhbdev/pull_request:close",
+    ],
+)
