@@ -7,7 +7,8 @@ issue number, so each check reads both endpoints and returns their IDs.
 from typing import TYPE_CHECKING, cast
 from urllib.parse import urlparse
 
-from tbhbdev.content import issue_client, issue_relationships
+from tbhbdev.content import issue_client
+from tbhbdev.content.issue_relationships import _check_sub_issue
 from tbhbdev.content_model import Json, Refused
 
 if TYPE_CHECKING:
@@ -81,7 +82,7 @@ def check_sub_issue(
     if child_issue.get("parent_issue_url"):
         message = f"{child.issue_id} already has a parent"
         raise Refused(message)
-    issue_relationships._check_sub_issue(api, parent, child, child_issue)  # noqa: SLF001
+    _check_sub_issue(api, parent, child, child_issue)
     summary = cast("Json", parent_issue.get("sub_issues_summary") or {})
     if cast("int", summary.get("total", 0)) >= MAX_CHILDREN:
         message = f"{parent.issue_id} already has {MAX_CHILDREN} sub-issues"
