@@ -2,13 +2,16 @@
 # Copyright Tony Burns
 
 load("@tbhb_rules//repo:defs.bzl", "repo_files")
-load("@tbhb_rules_go//:defs.bzl", "go_arch_lint_test", "go_fix_test")
+load("@tbhb_rules_go//:defs.bzl", "go_arch_lint_test", "go_fix_test", "go_mod_tidy_test")
+load("//factory:go.bzl", "go_sibling_pin_test")
 
 repo_files(visibility = ["//factory/cli:__pkg__"])
 
 GO_TARGETS = [
     "//factory/cli/cmd/tbhbdev-next",
     "//factory/cli/internal/domain/repo",
+    "//factory/cli/internal/siblingpin",
+    "//factory/cli/internal/siblingpin:siblingpin_test",
 ]
 
 go_arch_lint_test(
@@ -25,4 +28,18 @@ go_fix_test(
     go_mod = "//factory/cli:go.mod",
     go_sum = "//factory/cli:go.sum",
     proxy = "@cli_go_mod_proxy//:proxy",
+)
+
+go_mod_tidy_test(
+    name = "go_mod_tidy_test",
+    srcs = ["//factory/cli:repo_files"],
+    go_mod = "//factory/cli:go.mod",
+    go_sum = "//factory/cli:go.sum",
+    proxy = "@cli_go_mod_proxy//:proxy",
+)
+
+go_sibling_pin_test(
+    name = "sibling_pin_test",
+    go_mod = "//factory/cli:go.mod",
+    go_sum = "//factory/cli:go.sum",
 )

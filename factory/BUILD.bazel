@@ -6,6 +6,8 @@ load("@rules_shell//shell:sh_test.bzl", "sh_test")
 
 package(default_visibility = ["//factory:__subpackages__"])
 
+exports_files(["sibling-tags.manifest"])
+
 package_group(
     name = "internal",
     packages = ["//factory/..."],

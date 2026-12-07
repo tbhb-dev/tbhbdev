@@ -47,6 +47,7 @@ jobs:
           client-id: ${{ secrets.GO_MODULE_RELEASE_CLIENT_ID }}
           private-key: ${{ secrets.GO_MODULE_RELEASE_PRIVATE_KEY }}
           permission-contents: write
+          permission-pull-requests: write
 
       - name: Verify tag rulesets
         shell: bash
@@ -86,6 +87,16 @@ jobs:
           if [[ -n $X_FIRST ]]; then
             bash factory/go-vanity/publish_module.sh x "$X_FIRST"
           fi
+
+      - name: Bump stale sibling module pins
+        shell: bash
+        env:
+          GH_TOKEN: ${{ steps.release-token.outputs.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh auth setup-git
+          bash factory/go-vanity/tag_manifest.sh
+          bash factory/go-vanity/bump_sibling_pins.sh
 
   affected-targets:
     if: github.event_name != 'push'
@@ -276,6 +287,15 @@ jobs:
         with:
           name: affected-targets
           path: ${{ runner.temp }}
+
+      - name: Generate sibling module tag manifest
+        if: matrix.shard != 'macos'
+        shell: bash
+        run: bash factory/go-vanity/tag_manifest.sh
+
+      - name: Check sibling module pins
+        if: matrix.shard == 1
+        run: bazelisk test --config=ci //factory/cli/go_checks:sibling_pin_test //factory/config:sibling_pin_test
 
       # The numbered shards run the selected tests that aren't tagged `macos`.
       # The macOS shard runs the selected tests that are.

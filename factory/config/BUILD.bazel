@@ -4,6 +4,7 @@
 load("@rules_go//go:def.bzl", "go_library")
 load("@tbhb_rules//repo:defs.bzl", "repo_files")
 load("@tbhb_rules_go//:defs.bzl", "go_arch_lint_test", "go_fix_test")
+load("//factory:go.bzl", "go_sibling_pin_test")
 
 # gazelle:map_kind go_test go_test //factory:go.bzl
 # gazelle:prefix go.tbhb.dev/tbhbdev/factory/config
@@ -32,4 +33,10 @@ go_fix_test(
     go_mod = "go.mod",
     go_sum = "go.sum",
     proxy = "@config_go_mod_proxy//:proxy",
+)
+
+go_sibling_pin_test(
+    name = "sibling_pin_test",
+    go_mod = "go.mod",
+    go_sum = "go.sum",
 )
