@@ -28,8 +28,8 @@ def module_limits(metrics: ModuleMetrics) -> list[str]:
     limits = []
     if metrics["lines"] > LINE_LIMIT:
         limits.append(f"{metrics['lines']} lines (limit {LINE_LIMIT})")
-    if metrics["initializer_statements"]:
-        limits.append(f"{metrics['initializer_statements']} initializer statements")
+    if statements := metrics.get("initializer_statements"):
+        limits.append(f"{statements} initializer statements")
     return limits
 
 

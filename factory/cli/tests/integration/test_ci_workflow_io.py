@@ -513,6 +513,18 @@ def test_ci_design_report_is_a_pull_request_only_artifact() -> None:
     assert upload["path"] == "design-report.md"
 
 
+def test_ci_go_package_budgets_gate_the_merge() -> None:
+    jobs = _workflow_jobs()
+    assert "bazel" in _list(_mapping(jobs["conclusion"])["needs"])
+    (step,) = [
+        step
+        for step in _workflow_steps(jobs["bazel"])
+        if "//factory/cli/go_checks:go_package_budget" in str(step.get("run", ""))
+    ]
+    assert step["if"] == "matrix.shard == 1"
+    assert '"$base" "$HEAD_SHA"' in str(step["run"])
+
+
 def test_post_merge_checks_workflow_is_gone() -> None:
     assert not (WORKSPACE / ".github/workflows/post-merge-checks.yml").exists()
 

@@ -535,6 +535,13 @@ async def check(
         case "lint-baselines":
             target = "@tbhb_rules//lint:lint_baselines"
             await run(*BAZEL_RUN, target, "--", merge_base, head)
+            await run(
+                *BAZEL_RUN,
+                "//factory/cli/go_checks:go_package_budget",
+                "--",
+                merge_base,
+                head,
+            )
         case "gitleaks-text":
             draft = await asyncio.to_thread(DRAFT.read_bytes)
             await run(*BAZEL_RUN, "@tbhb_rules//lint:gitleaks_text", stdin=draft)

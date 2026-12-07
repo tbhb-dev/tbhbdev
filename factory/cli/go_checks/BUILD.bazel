@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
+load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
 load("@tbhb_rules//format:defs.bzl", "format_test")
 load("@tbhb_rules//repo:defs.bzl", "repo_files")
 load("@tbhb_rules//testing:defs.bzl", "expect_failure_test")
@@ -10,9 +11,26 @@ load(":go_lint.bzl", "golangci_lint_test")
 repo_files(visibility = ["//factory/cli:__pkg__"])
 
 GO_TARGETS = [
+    "//factory/cli/cmd/gometrics",
+    "//factory/cli/cmd/gometrics:gometrics_test",
     "//factory/cli/cmd/tbhbdev-next",
     "//factory/cli/internal/domain/repo",
 ]
+
+sh_binary(
+    name = "go_package_budget",
+    srcs = ["//factory/cli:checks/go_package_budget.sh"],
+    args = [
+        "$(rlocationpath //factory/cli/cmd/gometrics:go_command)",
+        "$(rlocationpath //factory/cli/cmd/gometrics)",
+        "$(rlocationpath @tbhb_rules//lint/private/design_report)",
+    ],
+    data = [
+        "//factory/cli/cmd/gometrics",
+        "//factory/cli/cmd/gometrics:go_command",
+        "@tbhb_rules//lint/private/design_report",
+    ],
+)
 
 go_arch_lint_test(
     name = "go_arch_lint_test",

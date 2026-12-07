@@ -52,6 +52,7 @@ exports_files(
 filegroup(
     name = "go_files",
     srcs = [
+        "//factory/cli/cmd/gometrics:repo_files",
         "//factory/cli/cmd/tbhbdev-next:repo_files",
         "//factory/cli/internal/domain/repo:repo_files",
     ],
@@ -63,6 +64,11 @@ exports_files([
     "org-issue-descriptions.json",
     "pyproject.toml",
 ])
+
+exports_files(
+    ["checks/go_package_budget.sh"],
+    visibility = ["//factory/cli/go_checks:__pkg__"],
+)
 
 py_binary(
     name = "coverage_py",
