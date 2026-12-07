@@ -394,13 +394,9 @@ def test_kill_grace_and_poll_bounds(
     assert launch(remote) == 0
     config = dataclasses.replace(CONFIG, kill_grace_seconds=grace)
     run = metadata.load(config, "sample")
-    ticks = iter([0, 0, grace + 1, grace + 1, grace + 2])
+    ticks = iter([0, 0, grace + 1, grace + 1, grace + 2, grace + 2])
     sleeps: list[float] = []
-    monkeypatch.setattr(
-        lifecycle,
-        "time",
-        SimpleNamespace(monotonic=lambda: next(ticks), sleep=sleeps.append),
-    )
+    set_clock(monkeypatch, lambda: next(ticks), sleeps.append)
     scripts: list[str] = []
     timeouts: list[float] = []
 
