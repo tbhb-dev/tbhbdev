@@ -57,6 +57,38 @@ def _entry(row: Json | None, issue_id: str, journal: IssueJournal) -> Json:
     return entry
 
 
+def _page_inventory(
+    api: Client, store: IssueSnapshotStore, work_project: str | None
+) -> tuple[dict[str, Json] | None, list[str], list[str]]:
+    """Page the inventory; return its rows by address, Work members and problems."""
+    try:
+        store.bootstrap(api, work_project=work_project)
+        rows = {str(r["address"]): r for r in store.list_rows("issue")}
+        items = store.list_rows("work_item")
+    except Refused as exc:
+        return None, [], [f"inventory not fully paged: {exc}"]
+    members = sorted(str(r["issue_address"]) for r in items if r.get("issue_address"))
+    return rows, members, []
+
+
+def _find_row(
+    api: Client, issue_id: str, rows: dict[str, Json], problems: list[str]
+) -> Json | None:
+    """Find the inventory row for an issue, following a transfer if it moved."""
+    if row := rows.get(issue_id):
+        return row
+    owner_repo, _, number = issue_id.partition("#")
+    owner, _, repo = owner_repo.partition("/")
+    target = _follow_transfer(api, IssueRef(owner, repo, int(number)))
+    if target and target != issue_id:
+        if row := rows.get(target):
+            return row
+        problems.append(f"{issue_id} moved to {target}, which is not accessible")
+    else:
+        problems.append(f"{issue_id} is missing from the inventory without a transfer")
+    return None
+
+
 def export_changes(
     api: Client,
     store: IssueSnapshotStore,
@@ -72,19 +104,7 @@ def export_changes(
     issue vanished without a transfer, or the journal advanced mid-export.
     """
     w0 = _watermark(journal.receipts())
-    problems: list[str] = []
-    rows: dict[str, Json] | None = None
-    members: list[str] = []
-    try:
-        store.bootstrap(api, work_project=work_project)
-        rows = {str(r["address"]): r for r in store.list_rows("issue")}
-        members = sorted(
-            str(r["issue_address"])
-            for r in store.list_rows("work_item")
-            if r.get("issue_address")
-        )
-    except Refused as exc:
-        problems.append(f"inventory not fully paged: {exc}")
+    rows, members, problems = _page_inventory(api, store, work_project)
     receipts = journal.receipts()
     w1 = _watermark(receipts)
     if w0 != w1:
@@ -95,26 +115,16 @@ def export_changes(
         if r.issue_id is None
     ]
     seen = cast("dict[str, int]", since.get("w1", {}))
-    entries: list[Json] = []
-    for issue_id, revision in sorted(w1.items()):
-        if revision <= seen.get(issue_id, 0):
-            continue
-        row = rows.get(issue_id) if rows is not None else None
-        if rows is not None and row is None:
-            owner_repo, _, number = issue_id.partition("#")
-            owner, _, repo = owner_repo.partition("/")
-            target = _follow_transfer(api, IssueRef(owner, repo, int(number)))
-            row = rows.get(target) if target else None
-            if row is None:
-                problems.append(
-                    f"{issue_id} moved to {target}, which is not accessible"
-                    if target and target != issue_id
-                    else f"{issue_id} is missing from the inventory without a transfer"
-                )
-        entries.append(_entry(row, issue_id, journal))
-    removed = sorted(
-        set(cast("list[str]", since.get("work_members", []))) - set(members)
-    )
+    entries = [
+        _entry(
+            _find_row(api, issue_id, rows, problems) if rows is not None else None,
+            issue_id,
+            journal,
+        )
+        for issue_id, revision in sorted(w1.items())
+        if revision > seen.get(issue_id, 0)
+    ]
+    before = set(cast("list[str]", since.get("work_members", [])))
     return {
         "schema_version": 1,
         "complete": not problems,
@@ -122,6 +132,6 @@ def export_changes(
         "w0": w0,
         "w1": w1,
         "work_members": members,
-        "removed_work_members": removed if work_project else [],
+        "removed_work_members": sorted(before - set(members)) if work_project else [],
         "issues": entries,
     }

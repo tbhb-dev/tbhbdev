@@ -64,27 +64,14 @@ cli_py_test(
 )
 
 cli_py_test(
-    name = "test_issue_export",
-    srcs = ["test_issue_export.py"],
-    imports = ["../.."],
-    deps = [
-        ":snapshot_cases",
-        "//factory/cli/src/tbhbdev:content_model",
-        "//factory/cli/src/tbhbdev/content:issue_export",
-        "//factory/cli/src/tbhbdev/content:issue_journal",
-        "//factory/cli/src/tbhbdev/content:issue_snapshot",
-        "//factory/cli/tests:conftest",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
     name = "test_issue_snapshot",
     srcs = ["test_issue_snapshot.py"],
     imports = ["../.."],
     deps = [
         ":snapshot_cases",
         "//factory/cli/src/tbhbdev:content_model",
+        "//factory/cli/src/tbhbdev/content:issue_export",
+        "//factory/cli/src/tbhbdev/content:issue_journal",
         "//factory/cli/src/tbhbdev/content:issue_snapshot",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
