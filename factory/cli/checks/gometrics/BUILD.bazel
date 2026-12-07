@@ -12,14 +12,14 @@ go_library(
     name = "gometrics_lib",
     srcs = ["main.go"],
     importpath = "go.tbhb.dev/tbhbdev/factory/cli/checks/gometrics",
-    visibility = ["//visibility:private"],
+    visibility = ["//factory/cli/go_checks:__pkg__"],
     deps = ["@org_golang_x_tools//go/packages"],
 )
 
 go_binary(
     name = "gometrics",
     embed = [":gometrics_lib"],
-    visibility = ["//lib/rules:__subpackages__"],
+    visibility = ["//factory/cli/go_checks:__pkg__"],
 )
 
 go_command(name = "go_command")
@@ -30,4 +30,5 @@ go_test(
     data = glob(["testdata/**"]) + [":go_command"],
     embed = [":gometrics_lib"],
     env = {"GO_COMMAND": "$(rlocationpath :go_command)"},
+    visibility = ["//factory/cli/go_checks:__pkg__"],
 )

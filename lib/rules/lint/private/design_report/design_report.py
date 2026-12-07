@@ -26,7 +26,8 @@ def snapshot(root: Path) -> Report:
     # A Go module arrives as the JSON report that factory/cli/checks/gometrics
     # prints, since go/packages loads it.
     if root.suffix == ".json":
-        return json.loads(root.read_text(encoding="utf-8"))
+        report: Report = json.loads(root.read_text(encoding="utf-8"))
+        return report
     return measure(read_tree(root / "src"), read_tree(root / "tests"))
 
 
