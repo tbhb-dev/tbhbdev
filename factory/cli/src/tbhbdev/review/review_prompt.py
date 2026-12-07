@@ -92,10 +92,13 @@ def render(
     delta: bool,  # noqa: FBT001 -- Shared selection arguments for both renderers.
     variant: Variant,
     fields: Mapping[str, str | int],
+    *,
+    design_report: str | None = None,
 ) -> str:
-    """Render reviewer instructions and the five lenses.
+    """Render reviewer instructions, the five lenses and the design report.
 
     Pass head, repo, and pr in fields. Delta reviews also require base_reviewed.
+    Pass the design report built for head; None says that no report exists.
     """
     values = _values(tier, variant, fields, delta=delta)
     instructions, _ = _common()
@@ -104,7 +107,14 @@ def render(
         depth += _escalation_rules()
     scope = _load("delta.txt") if delta else ""
     lenses = "\n".join(_load(f"{lens}.txt") for lens in _LENSES)
-    return _fill(f"{scope}{depth}\n{lenses}\n{instructions}", values)
+    opening = _fill(f"{scope}{depth}\n{lenses}\n", values)
+    head = values["head"]
+    report = (
+        f"Design report for {head}:\n{design_report}\n"
+        if design_report is not None
+        else f"No design report is available for {head}.\n"
+    )
+    return f"{opening}{report}\n{_fill(instructions, values)}"
 
 
 def skeleton(
