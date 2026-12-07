@@ -38,7 +38,7 @@ class RecordingStore:
     def __init__(self) -> None:
         self.reads: list[str] = []
 
-    def read(self, reference: str) -> str:
+    def read(self, reference: str, **_kwargs: object) -> str:
         self.reads.append(reference)
         return VALUES[reference]
 

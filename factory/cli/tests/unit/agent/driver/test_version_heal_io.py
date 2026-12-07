@@ -45,7 +45,8 @@ INSTALL = ["/bin/sh", "-c", cli_build.script(HEAD, URL)]
 SUMMARY = f"{OLD} {HEAD} ok 0.1s"
 LIVE = Path(getpwuid(os.getuid()).pw_dir) / ".local/bin/tbhbdev"
 RETRY = "_TBHB_AGENT_VERSION_HEAL"
-ORIGIN = subprocess.CompletedProcess(GIT, 0, f"{HEAD}\t{REF}\n")
+ORIGIN = subprocess.CompletedProcess(GIT, 0, f"{HEAD}\t{REF}\n".encode())
+INSTALLED = subprocess.CompletedProcess(INSTALL, 0, SUMMARY.encode())
 NETWORK_ENV = {
     "HTTPS_PROXY": "http://proxy.example:3128",
     "SSL_CERT_FILE": "/example/uv-ca.pem",
@@ -167,8 +168,8 @@ def test_heal_checks_main_when_driver_and_host_match(
 ) -> None:
     shell = Mock(side_effect=[OLD_LINE, SUMMARY, after])
     monkeypatch.setattr(version_heal.version, "line", lambda: OLD_LINE)
-    run = Mock(side_effect=[ORIGIN, subprocess.CompletedProcess(INSTALL, 0, SUMMARY)])
-    monkeypatch.setattr(version_heal.subprocess, "run", run)
+    run = Mock(side_effect=[ORIGIN, INSTALLED])
+    monkeypatch.setattr(subprocess, "run", run)
     monkeypatch.setattr(version_heal, "restart", Mock())
     monkeypatch.setattr(version_heal.transport, "shell", shell)
     status = version_heal.heal_hosts(CONFIG, [HOST.name])
@@ -190,8 +191,8 @@ def test_heal_prints_the_original_version_before_a_driver_restart(
 ) -> None:
     shell = Mock(side_effect=[OLD_LINE, SUMMARY])
     monkeypatch.setattr(version_heal.version, "line", lambda: OLD_LINE)
-    run = Mock(side_effect=[ORIGIN, subprocess.CompletedProcess(INSTALL, 0, SUMMARY)])
-    monkeypatch.setattr(version_heal.subprocess, "run", run)
+    run = Mock(side_effect=[ORIGIN, INSTALLED])
+    monkeypatch.setattr(subprocess, "run", run)
     monkeypatch.setattr(version_heal, "restart", Mock(side_effect=SystemExit(0)))
     monkeypatch.setattr(version_heal.transport, "shell", shell)
     with pytest.raises(SystemExit):
@@ -267,7 +268,7 @@ def test_driver_sync_execs_the_same_argv_once(
 ) -> None:
     argv = ["/example/bin/tbhbdev", "agent", "exec", "sample", "brief.md"]
     original = f"version mismatch: driver {OLD_LINE!r}; host {installed!r}"
-    run = Mock(side_effect=[ORIGIN, subprocess.CompletedProcess(INSTALL, 0, SUMMARY)])
+    run = Mock(side_effect=[ORIGIN, INSTALLED])
     shell = Mock(return_value=SUMMARY)
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("UV_TOOL_BIN_DIR", str(tmp_path))
@@ -297,8 +298,10 @@ def test_driver_sync_execs_the_same_argv_once(
     assert install_call["env"] == origin_call["env"]
     assert "UV_TOOL_BIN_DIR" not in install_call["env"]
     assert {key: install_call["env"][key] for key in NETWORK_ENV} == NETWORK_ENV
-    assert run.call_args.kwargs["check"] is False
-    assert run.call_args.kwargs["stderr"] == subprocess.DEVNULL
+    for call in (origin_call, install_call):
+        assert call["check"] is False
+        assert call["input"] == b""
+        assert call["stderr"] == subprocess.DEVNULL
     assert RETRY not in os.environ
     log = capsys.readouterr().err.splitlines()
     assert log[-1] == f"version heal: {SUMMARY}"
@@ -351,7 +354,7 @@ def test_module_restart_uses_switched_entry_point(
 @pytest.mark.parametrize(
     ("local", "installed", "failure"),
     [
-        (OLD_LINE, NEW_LINE, FileNotFoundError("uv missing")),
+        (OLD_LINE, NEW_LINE, PermissionError("cannot start installer")),
         (NEW_LINE, OLD_LINE, transport.TransportError("SSH failed")),
     ],
 )
@@ -369,11 +372,33 @@ def test_sync_failure_preserves_the_mismatch(
 
 
 @pytest.mark.parametrize(
+    ("failure", "message"),
+    [
+        (FileNotFoundError(), "local install shell could not start"),
+        (subprocess.TimeoutExpired(INSTALL, 1), "local install timed out"),
+        (subprocess.CompletedProcess(INSTALL, 1, b"build failed"), "build failed"),
+    ],
+)
+def test_local_install_failure_does_not_restart(
+    monkeypatch: pytest.MonkeyPatch, failure: object, message: str
+) -> None:
+    monkeypatch.setattr(subprocess, "run", Mock(side_effect=[ORIGIN, failure]))
+    restart = Mock()
+    monkeypatch.setattr(version_heal, "restart", restart)
+
+    with pytest.raises(Invalid, match=message):
+        version_heal.check(CONFIG, HOST, OLD_LINE, NEW_LINE)
+    restart.assert_not_called()
+
+
+@pytest.mark.parametrize(
     ("origin", "installed"),
     [
         (OSError("Git missing"), OLD_LINE),
-        (subprocess.CompletedProcess(GIT, 1, ""), OLD_LINE),
-        (subprocess.CompletedProcess(GIT, 0, "garbled"), OLD_LINE),
+        (FileNotFoundError(), OLD_LINE),
+        (subprocess.TimeoutExpired(GIT, 1, output=b"partial"), OLD_LINE),
+        (subprocess.CompletedProcess(GIT, 1, b""), OLD_LINE),
+        (subprocess.CompletedProcess(GIT, 0, b"garbled"), OLD_LINE),
     ],
 )
 def test_no_install_preserves_the_mismatch(

@@ -7,8 +7,8 @@ from contextlib import suppress
 from datetime import UTC, datetime
 
 from tbhbdev.guard.payload import Refusal, deny
-from tbhbdev.repo.location import read_hook_stdin
 from tbhbdev.run_telemetry.refusals import send_refusal
+from tbhbdev.support.hook_input import read_hook_stdin
 
 HOOK = "guard-sendmessage-clock"
 LIMIT_MIN = 5

@@ -45,7 +45,7 @@ def fake_host_bin(tmp_path: Path, request: pytest.FixtureRequest) -> Path:
 def fake_secrets(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake_host_bin: Path
 ) -> None:
-    def read(reference: str) -> str:
+    def read(reference: str, **_kwargs: object) -> str:
         return VALUES[reference]
 
     def installation(*_args: object) -> str:

@@ -1,10 +1,10 @@
 """The agent config `[otel]` table names where runs export telemetry."""
 
 import pytest
-from unit.agent.test_config import GOOD, NON_BLANK, Table
+from unit.config.test_agent import GOOD, NON_BLANK, Table
 
-from tbhbdev.agent.decisions import config
-from tbhbdev.agent.model import Invalid
+from tbhbdev.config import agent as config
+from tbhbdev.support.model import Invalid
 
 OTEL_SHAPE = "must be an http or https URL with no credentials, path, query or fragment"
 OTEL_UNLISTED = "host must be listed in [agent.sandbox] network_domains"

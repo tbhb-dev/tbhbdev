@@ -514,14 +514,22 @@ def test_unselected_stage_and_unchanged_head_are_unchanged(
     assert not other_records.exists()
 
 
-def test_affected_tests_excludes_slow_external(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("fallback", [False, True])
+def test_affected_tests_filters_tags_and_reports_fallback(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    fallback: bool,
 ) -> None:
     targets = tmp_path / "targets.txt"
     targets.write_text(
         "//ops/ansible:lint_test\n//ops/ansible:syntax_test\n", encoding="utf-8"
     )
-    (tmp_path / "selection").write_text(f"file={targets}\n", encoding="utf-8")
+    reason = "target-determinator failed with exit status 1: cquery failed"
+    (tmp_path / "selection").write_text(
+        f"all={str(fallback).lower()}\nreason={reason}\nfile={targets}\n",
+        encoding="utf-8",
+    )
     commands: list[tuple[object, ...]] = []
 
     async def fake_run(*command: object, **_kwargs: object) -> bytes:
@@ -536,10 +544,16 @@ def test_affected_tests_excludes_slow_external(
         "bazelisk",
         "test",
         "--config=ci",
-        "--test_tag_filters=-slow-external",
+        "--test_tag_filters=-slow-external,-ci-only,-rules-smoke",
         "--build_tests_only",
         f"--target_pattern_file={targets}",
     )
+    warning = capsys.readouterr().err
+    if fallback:
+        assert "Warning: affected test selection fell back to all targets" in warning
+        assert reason in warning
+    else:
+        assert not warning
 
 
 CLI_TEST = "//factory/cli/tests/unit:test_command"

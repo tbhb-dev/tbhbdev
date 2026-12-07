@@ -23,14 +23,6 @@ cli_py_library(
 )
 
 cli_py_library(
-    name = "location",
-    srcs = ["location.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = ["//factory/cli/src/tbhbdev/identity:trailers"],
-)
-
-cli_py_library(
     name = "bootstrap",
     srcs = ["bootstrap.py"],
     imports = ["../.."],
@@ -39,6 +31,7 @@ cli_py_library(
         ":settings",
         "//factory/cli/src/tbhbdev:gh_agent",
         "//factory/cli/src/tbhbdev:plugins",
+        "//factory/cli/src/tbhbdev/support:gh_command",
     ],
 )
 

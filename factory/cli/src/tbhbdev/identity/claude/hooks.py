@@ -32,7 +32,7 @@ from tbhbdev.identity.receipts import write_edit
 from tbhbdev.identity.records import Json, as_str, first_str, sha256_64
 from tbhbdev.identity.sessions import load_record, start_fields, write_record
 from tbhbdev.identity.trailers import utc
-from tbhbdev.repo.location import hook_cwd
+from tbhbdev.support.hook_input import hook_cwd
 
 
 def record_child(data: Json, effort: str | None) -> str:

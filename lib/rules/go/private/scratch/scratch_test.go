@@ -71,6 +71,40 @@ func TestNewCopiesTheModuleAndIsolatesGo(t *testing.T) {
 	}
 }
 
+func TestNewPointsReplaceAtSiblings(t *testing.T) {
+	src := t.TempDir()
+	entries := []Entry{
+		{RoleMod, write(t, src, "go.mod", "module m\n\nreplace s => ../s\n"), "go.mod"},
+		{RoleMod, write(t, src, "s.mod", "module s\n"), "../s/go.mod"},
+	}
+	w, err := New("scratch-test-", entries, "go", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Close()
+	got, err := os.ReadFile(filepath.Join(w.Mod, "go.mod"))
+	want := "module m\n\nreplace s => " + filepath.ToSlash(w.Dir) + "/s\n"
+	if err != nil || string(got) != want {
+		t.Errorf("go.mod is %q, %v; want %q", got, err, want)
+	}
+	if _, err := os.Stat(filepath.Join(w.Dir, "s", "go.mod")); err != nil {
+		t.Errorf("the sibling is not next to the module: %v", err)
+	}
+}
+
+func TestNewKeepsGoModWithoutSiblings(t *testing.T) {
+	src := t.TempDir()
+	mod := "module m\n\nreplace s => ../s\n"
+	w, err := New("scratch-test-", []Entry{{RoleMod, write(t, src, "go.mod", mod), "go.mod"}}, "go", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Close()
+	if got, err := os.ReadFile(filepath.Join(w.Mod, "go.mod")); err != nil || string(got) != mod {
+		t.Errorf("go.mod is %q, %v; want it unchanged", got, err)
+	}
+}
+
 func TestNewRejectsAMissingSource(t *testing.T) {
 	entries := []Entry{{RoleMod, filepath.Join(t.TempDir(), "absent"), "go.mod"}}
 	if _, err := New("scratch-test-", entries, "go", ""); err == nil {

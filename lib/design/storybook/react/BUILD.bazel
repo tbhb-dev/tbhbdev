@@ -41,6 +41,7 @@ storybook_test(
     srcs = SRCS,
     framework = "react",
     node_modules = ":node_modules",
+    tags = ["ci-only"],
 )
 
 # `bazel run //lib/design/storybook/react:dev` serves this Storybook alone; `bazel run

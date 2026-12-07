@@ -41,6 +41,7 @@ storybook_test(
     srcs = SRCS,
     framework = "astro",
     node_modules = ":node_modules",
+    tags = ["ci-only"],
 )
 
 # `bazel run //lib/design/storybook/astro:dev` serves this Storybook alone; `bazel run

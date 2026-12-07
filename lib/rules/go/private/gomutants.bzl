@@ -127,7 +127,7 @@ slice (the `changes` output group).""",
     toolchains = [GO_TOOLCHAIN],
 )
 
-def gomutants_test(name, tests, go_mod, go_sum = None, proxy = None, data = [], flags = [], cpus = 0, changes = None, require_scope = "any", mutation_oses = None, advisory = False, **kwargs):
+def gomutants_test(name, tests, go_mod, go_sum = None, proxy = None, siblings = [], data = [], flags = [], cpus = 0, changes = None, require_scope = "any", mutation_oses = None, advisory = False, **kwargs):
     """Mutation-tests Go packages with gomutants and fails unless every mutant was killed or timed out (within a cap).
 
     Creates one gomutants_report per package that a test in `tests` is in,
@@ -148,6 +148,7 @@ def gomutants_test(name, tests, go_mod, go_sum = None, proxy = None, data = [], 
         go_sum: The module's go.sum, when it has requirements.
         proxy: A go_mod_proxy repository's `:proxy` target made from go.sum,
             when the module has requirements.
+        siblings: The go.mod of each sibling module the module depends on.
         data: Other files the tests read, in the module directory.
         flags: More gomutants flags, after the defaults
             `--timeout-min=20s --test-flags=-failfast`, or on a Windows
@@ -184,6 +185,7 @@ def gomutants_test(name, tests, go_mod, go_sum = None, proxy = None, data = [], 
             go_mod = go_mod,
             go_sum = go_sum,
             proxy = proxy,
+            siblings = siblings,
             data = data,
             flags = flags,
             cpus = cpus,

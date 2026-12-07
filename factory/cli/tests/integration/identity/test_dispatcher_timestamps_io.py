@@ -11,7 +11,7 @@ from tbhbdev.identity import records as identity_records
 from tbhbdev.identity import sessions as identity_sessions
 from tbhbdev.identity import trailers
 from tbhbdev.identity.commit import hooks as identity_commit_hooks
-from tbhbdev.repo.location import git
+from tbhbdev.support.git import git
 
 if TYPE_CHECKING:
     from pathlib import Path

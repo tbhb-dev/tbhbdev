@@ -70,7 +70,7 @@ def zero(*_args: object, **_kwargs: object) -> int:
     return 0
 
 
-def scan_text(_reference: str) -> str:
+def scan_text(_reference: str, **_kwargs: object) -> str:
     return SCAN_TEXT
 
 
@@ -689,7 +689,7 @@ def test_launch_ships_the_scan_config_and_records_only_its_hash_and_rules(
 def test_a_failing_client_or_a_text_without_the_canary_refuses_the_launch(
     brief: Path, monkeypatch: pytest.MonkeyPatch, text: str | None
 ) -> None:
-    def read(_reference: str) -> str:
+    def read(_reference: str, **_kwargs: object) -> str:
         if text is None:
             raise secrets.SecretsError
         return text
