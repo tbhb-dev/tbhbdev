@@ -165,6 +165,14 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "pr_title",
+    srcs = ["pr_title.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [":tools"],
+)
+
+cli_py_library(
     name = "tools",
     srcs = ["tools.py"],
     imports = ["../.."],

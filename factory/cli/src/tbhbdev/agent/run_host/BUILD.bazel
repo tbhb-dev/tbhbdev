@@ -222,6 +222,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/pull_request:publish",
         "//factory/cli/src/tbhbdev/pull_request:size_gate",
         "//factory/cli/src/tbhbdev/pull_request:sizing",
+        "//factory/cli/src/tbhbdev/support:pr_title",
         "@cli_pip//httpx2",
     ],
 )
