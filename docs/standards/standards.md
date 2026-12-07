@@ -37,5 +37,6 @@ This standard has no exceptions.
 
 ## Related
 
+- [Go testing standard](go-testing.md)
 - [Repository instructions](../../AGENTS.md)
 - [Constitution](../constitution/README.md)
