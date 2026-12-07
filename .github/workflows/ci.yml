@@ -503,7 +503,7 @@ jobs:
         uses: ./.github/actions/setup-bazel-ci
         with:
           disk-cache: ${{ github.workflow }}-${{ github.job }}-ubuntu-26.04
-          # The report tool is the only target this job builds.
+          # The report tools are the only targets this job builds.
           targets: ""
 
       - name: Use the remote cache
@@ -513,8 +513,15 @@ jobs:
 
       - name: Compare design metrics
         run: |
+          # The head's collector measures both sides with the pinned Go SDK.
+          for side in base head; do
+            dir=factory/cli
+            [ "$side" = base ] && dir=design-base/factory/cli
+            bazel run --config=ci //factory/cli/cmd/gometrics:report -- "$PWD/$dir" > "go-$side.json"
+          done
           bazel run --config=ci --run_under="cd $PWD &&" \
-            @tbhb_rules//lint/private/design_report -- design-base/factory/cli factory/cli > design-report.md
+            @tbhb_rules//lint/private/design_report -- design-base/factory/cli factory/cli \
+            --go go-base.json go-head.json > design-report.md
           cat design-report.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload design report
