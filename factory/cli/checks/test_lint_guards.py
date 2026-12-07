@@ -3,6 +3,7 @@
 import shutil
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -79,6 +80,30 @@ def test_import_contract(
 
     shrunk = lint()
     assert shrunk.returncode == 0, shrunk.stdout + shrunk.stderr
+
+
+def test_every_top_level_package_is_in_one_layer() -> None:
+    pyproject = tomllib.loads(CONFIG.read_text(encoding="utf-8"))
+    contracts = pyproject["tool"]["importlinter"]["contracts"]
+    layers_contract = next(c for c in contracts if c["id"] == "cli-layers")
+    layers: list[str] = layers_contract["layers"]
+    assert layers[-1] == "tbhbdev.support"
+
+    layered: list[str] = []
+    for entry in layers:
+        for group in entry.split("|"):
+            for module in group.split(":"):
+                name = module.strip()
+                if name.startswith("tbhbdev."):
+                    layered.append(name.removeprefix("tbhbdev."))
+
+    packages = sorted(
+        path.name
+        for path in (CLI / "src/tbhbdev").iterdir()
+        if path.is_dir() and (path / "__init__.py").is_file()
+    )
+    for package in packages:
+        assert layered.count(package) == 1, package
 
 
 if __name__ == "__main__":
