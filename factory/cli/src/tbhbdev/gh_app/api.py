@@ -10,6 +10,7 @@ import httpx2
 from tbhbdev import github_tls
 from tbhbdev.gh_app.runtime import GhAppError
 from tbhbdev.gh_app.signing import sign_in_memory
+from tbhbdev.support import github_auth
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -19,7 +20,6 @@ if TYPE_CHECKING:
 type Json = dict[str, object]
 # A run this long of token characters in a failure message may be a credential.
 SECRET_LIKE = re.compile(r"[A-Za-z0-9_.~+/=-]{20,}")
-TOKEN_PATTERN = re.compile(r"[A-Za-z0-9_.~+/=-]+")
 API = "https://api.github.com"
 TIMEOUT = httpx2.Timeout(10.0, connect=5.0)
 MINT_FAILURE = "GitHub App token mint failed"
@@ -109,7 +109,7 @@ def parse_token(payload: Json) -> Minted:
     """
     token = payload.get("token")
     epoch = expiry(payload.get("expires_at"))
-    if isinstance(token, str) and TOKEN_PATTERN.fullmatch(token) and epoch is not None:
+    if isinstance(token, str) and github_auth.is_token(token) and epoch is not None:
         return Minted(token, epoch)
     message = f"GitHub did not return a token: {detail(payload)}"
     raise GhAppError(message)
@@ -144,11 +144,7 @@ def github_client(
     """A GitHub API client that sends BEARER and ignores the proxy environment."""
     return httpx2.Client(
         base_url=API,
-        headers={
-            "Accept": "application/vnd.github+json",
-            "X-GitHub-Api-Version": "2022-11-28",
-            "Authorization": f"Bearer {bearer}",
-        },
+        headers=github_auth.bearer_headers(bearer),
         timeout=TIMEOUT,
         transport=transport,
         trust_env=False,
