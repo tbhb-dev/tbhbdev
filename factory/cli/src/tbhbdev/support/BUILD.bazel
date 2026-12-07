@@ -149,3 +149,30 @@ cli_py_library(
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
 )
+
+cli_py_library(
+    name = "github_refresh",
+    srcs = ["github_refresh.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
+    name = "resolve",
+    srcs = ["resolve.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
+    name = "tools",
+    srcs = ["tools.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":gh_command",
+        ":git",
+        ":github_refresh",
+        ":resolve",
+    ],
+)

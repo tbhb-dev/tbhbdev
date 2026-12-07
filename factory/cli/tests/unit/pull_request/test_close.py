@@ -14,7 +14,8 @@ from agent_example import settings
 
 from tbhbdev import userconfig
 from tbhbdev.identity import trailers as identity_trailers
-from tbhbdev.pull_request import attribution, close, opened, repository, tools
+from tbhbdev.pull_request import attribution, close, opened, repository
+from tbhbdev.support import tools
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -341,7 +342,7 @@ def test_a_non_blank_reason_is_kept_as_given(gh: Gh) -> None:
     assert "  why  \n" in gh.calls[-1][-1]
 
 
-def test_the_real_gh_runs_through_pr_run(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_real_gh_runs_through_shared_tools(monkeypatch: pytest.MonkeyPatch) -> None:
     seen: list[list[str]] = []
 
     def fake_run(argv: list[str], **_: object) -> subprocess.CompletedProcess[str]:

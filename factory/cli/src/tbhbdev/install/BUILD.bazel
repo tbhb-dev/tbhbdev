@@ -11,9 +11,6 @@ filegroup(
     srcs = glob(["*.py"]) + [
         "//factory/cli/src/tbhbdev/install/git:package_files",
         "//factory/cli/src/tbhbdev/install/statusline:package_files",
-        # Keep the resolver available to the hermetic Python checks.
-        "//factory/cli/src/tbhbdev/pinned_tools:__init___init_import",
-        "//factory/cli/src/tbhbdev/pinned_tools:resolve_init_import",
     ],
     visibility = ["//factory/cli:__pkg__"],
 )
@@ -52,7 +49,7 @@ cli_py_library(
     srcs = ["cli_build.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = ["//factory/cli/src/tbhbdev/pinned_tools:resolve"],
+    deps = ["//factory/cli/src/tbhbdev/support:resolve"],
 )
 
 cli_py_library(
@@ -190,8 +187,8 @@ cli_py_library(
     deps = [
         ":model",
         "//factory/cli/src/tbhbdev/pinned_tools:pins",
-        "//factory/cli/src/tbhbdev/pinned_tools:resolve",
         "//factory/cli/src/tbhbdev/support:git",
+        "//factory/cli/src/tbhbdev/support:resolve",
     ],
 )
 

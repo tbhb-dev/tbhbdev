@@ -20,6 +20,7 @@ from tbhbdev.config import agent as config
 from tbhbdev.gh_app import api as gh_app_api
 from tbhbdev.gh_app import runtime as gh_app_runtime
 from tbhbdev.support import polling, process
+from tbhbdev.support.github_refresh import FRESH_REFUSAL
 lazy from tbhbdev.support.json import JSONValue
 
 if TYPE_CHECKING:
@@ -257,7 +258,6 @@ def push_token(
 
 # Installation tokens live one hour; refresh five minutes early.
 FRESH_SECONDS = 3300
-FRESH_REFUSAL = "could not get a fresh GitHub credential before push"
 
 
 @dataclass(frozen=True)
