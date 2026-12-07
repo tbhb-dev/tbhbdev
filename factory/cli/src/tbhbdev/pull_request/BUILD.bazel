@@ -409,6 +409,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent:model",
         "//factory/cli/src/tbhbdev/pinned_tools:resolve",
         "//factory/cli/src/tbhbdev/repo:location",
+        "//factory/cli/src/tbhbdev/support:gh_command",
     ],
 )
 

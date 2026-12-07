@@ -712,7 +712,8 @@ class TestDefaultIssueClient:
         calls: list[tuple[list[str], cw.Json | None, dict[str, str] | None]] = []
         token_requests: list[tuple[str, bool]] = []
         app_cred, project_cred = "example-issues-app", "example-issues-project"
-        monkeypatch.setenv("GH_TOKEN", "caller-login")
+        caller_cred = "caller-login"
+        monkeypatch.setenv("GH_TOKEN", caller_cred)
         monkeypatch.setenv("GITHUB_TOKEN", "caller-env")
 
         def fake_write_token(repository: str, *, projects: bool = False) -> str:
@@ -724,7 +725,7 @@ class TestDefaultIssueClient:
         def run(
             argv: list[str], *, env: dict[str, str] | None = None, **kwargs: object
         ) -> subprocess.CompletedProcess[str]:
-            assert all(kwargs[k] is True for k in ("capture_output", "text", "check"))
+            assert all(kwargs[k] is True for k in ("capture_output", "text"))
             payload = json.loads(str(kwargs["input"]))
             calls.append((argv, payload, env))
             result = (
@@ -743,7 +744,10 @@ class TestDefaultIssueClient:
         cw.link_sub_issue(REF, REF)
         cw.add_to_project(REF, "PROJECT")
         get_repo = ["gh", "api", "--method", "GET", "/repos/example/demo"]
-        assert calls[0] == (get_repo, None, None)
+        assert calls[0][:2] == (get_repo, None)
+        read_env = calls[0][2]
+        assert read_env
+        assert read_env["GH_TOKEN"] == caller_cred
         post_repo = ["gh", "api", "--method", "POST", "/repos/example/demo/issues"]
         assert calls[1][:2] == (
             [*post_repo, "--input", "-"],
@@ -752,7 +756,7 @@ class TestDefaultIssueClient:
         assert calls[1][2]
         assert calls[1][2]["GH_TOKEN"] == app_cred
         assert "GITHUB_TOKEN" not in calls[1][2]
-        assert (["gh", "api", "--method", "GET", REF.path], None, None) in calls
+        assert (["gh", "api", "--method", "GET", REF.path], None, read_env) in calls
         assert calls[-1][1] == {
             "query": cw.ADD_ITEM,
             "variables": {"project": "PROJECT", "content": "ISSUE"},
@@ -768,7 +772,7 @@ class TestDefaultIssueClient:
         client.rest("POST", "/repos/example/demo/issues", {"title": "Cached 2"})
         client.graphql("query { viewer { login } }", {})
         assert len(token_requests) == 6
-        assert calls[-1][2] is None
+        assert calls[-1][2] == read_env
         with pytest.raises(cw.Refused, match="cannot determine repository"):
             client.rest("POST", "other/path", {})
 
