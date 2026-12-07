@@ -25,12 +25,11 @@ import (
 )
 
 const (
-	envOTLPEndpoint     = "OTEL_EXPORTER_OTLP_ENDPOINT"
-	envFallbackEndpoint = "TBHB_TELEMETRY_ENDPOINT"
-	envAllowHosts       = "TBHB_TELEMETRY_ALLOW_HOSTS"
-	envSDKDisabled      = "OTEL_SDK_DISABLED"
-	envClaudeConfigDir  = "CLAUDE_CONFIG_DIR"
-
+	envOTLPEndpoint       = "OTEL_EXPORTER_OTLP_ENDPOINT"
+	envFallbackEndpoint   = "TBHB_TELEMETRY_ENDPOINT"
+	envAllowHosts         = "TBHB_TELEMETRY_ALLOW_HOSTS"
+	envSDKDisabled        = "OTEL_SDK_DISABLED"
+	envClaudeConfigDir    = "CLAUDE_CONFIG_DIR"
 	maxSettingsBytes      = 64 * 1024
 	maxAllowHostsRawBytes = 4096
 	maxAllowHostEntryLen  = 253
@@ -47,36 +46,22 @@ var (
 // Source identifies where a telemetry setting was resolved from.
 type Source string
 
-const (
-	// SourceNone indicates no source supplied the setting.
-	SourceNone Source = "none"
-	// SourceEnvironment indicates the setting came from process environment variables.
-	SourceEnvironment Source = "environment"
-	// SourceManaged indicates the setting came from the host's managed settings file.
-	SourceManaged Source = "managed"
-	// SourceUser indicates the setting came from the user's Claude settings file.
-	SourceUser Source = "user"
-)
-
 // FileStatus describes the outcome of inspecting a settings file.
 type FileStatus string
 
+// Sources and file inspection statuses.
 const (
-	// FileStatusSkipped indicates the file was not inspected because telemetry is off or all keys were resolved.
-	FileStatusSkipped FileStatus = "skipped"
-	// FileStatusLoaded indicates the file was a valid regular JSON settings file within the size limit.
-	FileStatusLoaded FileStatus = "loaded"
-	// FileStatusAbsent indicates the settings file does not exist.
-	FileStatusAbsent FileStatus = "absent"
-	// FileStatusNamedPipe indicates the settings path is a FIFO and was skipped without blocking.
-	FileStatusNamedPipe FileStatus = "named_pipe"
-	// FileStatusNonRegular indicates the settings path is not a regular file.
+	SourceNone           Source     = "none"
+	SourceEnvironment    Source     = "environment"
+	SourceManaged        Source     = "managed"
+	SourceUser           Source     = "user"
+	FileStatusSkipped    FileStatus = "skipped"
+	FileStatusLoaded     FileStatus = "loaded"
+	FileStatusAbsent     FileStatus = "absent"
+	FileStatusNamedPipe  FileStatus = "named_pipe"
 	FileStatusNonRegular FileStatus = "non_regular"
-	// FileStatusOversized indicates the settings file exceeded the 64 KiB read limit.
-	FileStatusOversized FileStatus = "oversized"
-	// FileStatusInvalid indicates the settings file could not be decoded as a settings object.
-	FileStatusInvalid FileStatus = "invalid"
-	// FileStatusUnreadable indicates the settings file could not be opened or read.
+	FileStatusOversized  FileStatus = "oversized"
+	FileStatusInvalid    FileStatus = "invalid"
 	FileStatusUnreadable FileStatus = "unreadable"
 )
 
@@ -101,53 +86,41 @@ type Settings struct {
 
 // Resolve reads telemetry settings from the environment, managed settings, and user settings.
 func Resolve(opts Options) (Settings, error) {
-	getenv := opts.Getenv
-	if getenv == nil {
-		getenv = os.Getenv
+	if opts.Getenv == nil {
+		opts.Getenv = os.Getenv
 	}
 
-	homeDir := opts.HomeDir
-	if homeDir == nil {
-		homeDir = os.UserHomeDir
+	if opts.HomeDir == nil {
+		opts.HomeDir = os.UserHomeDir
 	}
 
-	managedPath := opts.ManagedPath
-	if managedPath == "" {
-		managedPath = defaultManagedPath()
+	if opts.ManagedPath == "" {
+		opts.ManagedPath = defaultManagedPath()
 	}
 
 	var res Settings
 
-	res.EndpointSource = SourceNone
-	res.AllowHostsSource = SourceNone
-	res.ManagedStatus = FileStatusSkipped
-	res.UserStatus = FileStatusSkipped
+	res.EndpointSource, res.AllowHostsSource = SourceNone, SourceNone
+	res.ManagedStatus, res.UserStatus = FileStatusSkipped, FileStatusSkipped
 
-	if strings.EqualFold(strings.TrimSpace(getenv(envSDKDisabled)), "true") {
+	if strings.EqualFold(strings.TrimSpace(opts.Getenv(envSDKDisabled)), "true") {
 		res.Disabled = true
 
 		return res, nil
 	}
 
-	err := applyEnvironment(&res, getenv)
+	err := applyEnvironment(&res, opts.Getenv)
 	if err != nil {
 		return Settings{}, err
 	}
 
-	if res.needsMore() && managedPath != "" {
-		var vals map[string]string
-
-		vals, res.ManagedStatus = readSettingsFile(managedPath)
-		res.applyValues(vals, SourceManaged)
+	if res.needsMore() && opts.ManagedPath != "" {
+		res.ManagedStatus = applyFile(&res, opts.ManagedPath, SourceManaged)
 	}
 
 	if res.needsMore() {
-		userPath := resolveUserPath(getenv, homeDir)
-		if userPath != "" {
-			var vals map[string]string
-
-			vals, res.UserStatus = readSettingsFile(userPath)
-			res.applyValues(vals, SourceUser)
+		if userPath := resolveUserPath(opts.Getenv, opts.HomeDir); userPath != "" {
+			res.UserStatus = applyFile(&res, userPath, SourceUser)
 		} else {
 			res.UserStatus = FileStatusAbsent
 		}
@@ -160,26 +133,20 @@ func Resolve(opts Options) (Settings, error) {
 	return res, nil
 }
 
-func (s *Settings) needsMore() bool {
-	return s.EndpointSource == SourceNone || s.AllowHostsSource == SourceNone
+func defaultManagedPath() string {
+	if runtime.GOOS == "darwin" {
+		return "/Library/Application Support/ClaudeCode/managed-settings.json"
+	}
+
+	if runtime.GOOS == "linux" {
+		return "/etc/claude-code/managed-settings.json"
+	}
+
+	return ""
 }
 
-func (s *Settings) applyValues(vals map[string]string, source Source) {
-	if s.EndpointSource == SourceNone {
-		endpoint := vals[envOTLPEndpoint]
-		if endpoint != "" {
-			s.Endpoint = endpoint
-			s.EndpointSource = source
-		}
-	}
-
-	if s.AllowHostsSource == SourceNone {
-		hosts := vals[envAllowHosts]
-		if hosts != "" {
-			s.AllowHosts = hosts
-			s.AllowHostsSource = source
-		}
-	}
+func (s *Settings) needsMore() bool {
+	return s.EndpointSource == SourceNone || s.AllowHostsSource == SourceNone
 }
 
 func applyEnvironment(res *Settings, getenv func(string) string) error {
@@ -194,33 +161,18 @@ func applyEnvironment(res *Settings, getenv func(string) string) error {
 			return err
 		}
 
-		res.Endpoint = endpoint
-		res.EndpointSource = SourceEnvironment
+		res.Endpoint, res.EndpointSource = endpoint, SourceEnvironment
 	}
 
-	hosts := getenv(envAllowHosts)
-	if hosts != "" {
-		res.AllowHosts = hosts
-		res.AllowHostsSource = SourceEnvironment
+	if hosts := getenv(envAllowHosts); hosts != "" {
+		res.AllowHosts, res.AllowHostsSource = hosts, SourceEnvironment
 	}
 
 	return nil
 }
 
-func defaultManagedPath() string {
-	switch runtime.GOOS {
-	case "darwin":
-		return "/Library/Application Support/ClaudeCode/managed-settings.json"
-	case "linux":
-		return "/etc/claude-code/managed-settings.json"
-	default:
-		return ""
-	}
-}
-
 func resolveUserPath(getenv func(string) string, homeDir func() (string, error)) string {
-	dir := getenv(envClaudeConfigDir)
-	if dir != "" {
+	if dir := getenv(envClaudeConfigDir); dir != "" {
 		return filepath.Join(dir, "settings.json")
 	}
 
@@ -232,40 +184,32 @@ func resolveUserPath(getenv func(string) string, homeDir func() (string, error))
 	return filepath.Join(home, ".claude", "settings.json")
 }
 
-func openSettingsFile(path string) (*os.File, FileStatus) {
+func applyFile(res *Settings, path string, source Source) FileStatus {
+	vals, status := readSettingsFile(path)
+	if res.EndpointSource == SourceNone && vals[envOTLPEndpoint] != "" {
+		res.Endpoint, res.EndpointSource = vals[envOTLPEndpoint], source
+	}
+
+	if res.AllowHostsSource == SourceNone && vals[envAllowHosts] != "" {
+		res.AllowHosts, res.AllowHostsSource = vals[envAllowHosts], source
+	}
+
+	return status
+}
+
+func readSettingsFile(path string) (map[string]string, FileStatus) {
 	root, err := os.OpenRoot(filepath.Dir(path))
 	if err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			return nil, FileStatusAbsent
-		}
-
-		return nil, FileStatusUnreadable
+		return nil, mapOpenErr(err)
 	}
 
 	file, openErr := root.OpenFile(filepath.Base(path), os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	closeRootErr := root.Close()
 
-	if openErr != nil {
-		if errors.Is(openErr, fs.ErrNotExist) {
-			return nil, FileStatusAbsent
-		}
-
-		return nil, FileStatusUnreadable
-	}
-
-	if closeRootErr != nil {
+	if openErr != nil || closeRootErr != nil {
 		closeQuietly(file)
 
-		return nil, FileStatusUnreadable
-	}
-
-	return file, FileStatusLoaded
-}
-
-func readSettingsFile(path string) (map[string]string, FileStatus) {
-	file, openStatus := openSettingsFile(path)
-	if openStatus != FileStatusLoaded {
-		return nil, openStatus
+		return nil, mapOpenErr(openErr)
 	}
 
 	info, statErr := file.Stat()
@@ -275,14 +219,11 @@ func readSettingsFile(path string) (map[string]string, FileStatus) {
 		return nil, FileStatusUnreadable
 	}
 
-	mode := info.Mode()
-	if mode&fs.ModeNamedPipe != 0 {
+	if mode := info.Mode(); mode&fs.ModeNamedPipe != 0 {
 		closeQuietly(file)
 
 		return nil, FileStatusNamedPipe
-	}
-
-	if !mode.IsRegular() {
+	} else if !mode.IsRegular() {
 		closeQuietly(file)
 
 		return nil, FileStatusNonRegular
@@ -302,6 +243,25 @@ func readSettingsFile(path string) (map[string]string, FileStatus) {
 	return decodeSettingsFile(data)
 }
 
+func mapOpenErr(err error) FileStatus {
+	if errors.Is(err, fs.ErrNotExist) {
+		return FileStatusAbsent
+	}
+
+	return FileStatusUnreadable
+}
+
+func closeQuietly(file *os.File) {
+	if file == nil {
+		return
+	}
+
+	err := file.Close()
+	if err != nil {
+		return
+	}
+}
+
 func decodeSettingsFile(data []byte) (map[string]string, FileStatus) {
 	var doc struct {
 		Env map[string]any `json:"env"`
@@ -315,25 +275,12 @@ func decodeSettingsFile(data []byte) (map[string]string, FileStatus) {
 	out := make(map[string]string)
 
 	for _, key := range []string{envOTLPEndpoint, envAllowHosts} {
-		raw, present := doc.Env[key]
-		if !present {
-			continue
-		}
-
-		str, isStr := raw.(string)
-		if isStr && str != "" && !strings.ContainsRune(str, '\x00') {
+		if str, isStr := doc.Env[key].(string); isStr && str != "" && !strings.ContainsRune(str, '\x00') {
 			out[key] = str
 		}
 	}
 
 	return out, FileStatusLoaded
-}
-
-func closeQuietly(file *os.File) {
-	err := file.Close()
-	if err != nil {
-		return
-	}
 }
 
 // ValidateEndpoint checks that rawURL is a valid HTTP(S) URL whose host is allowed.
@@ -356,15 +303,8 @@ func parseHTTPURL(rawURL string) (*url.URL, error) {
 	}
 
 	parsed, err := url.Parse(rawURL)
-	if err != nil {
-		return nil, ErrInvalidEndpoint
-	}
-
-	if parsed.Scheme != "http" && parsed.Scheme != "https" {
-		return nil, ErrInvalidEndpoint
-	}
-
-	if parsed.Hostname() == "" || parsed.Port() == "0" {
+	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") ||
+		parsed.Hostname() == "" || parsed.Port() == "0" {
 		return nil, ErrInvalidEndpoint
 	}
 
@@ -408,11 +348,9 @@ func IsHostAllowed(host, allowHosts string) bool {
 
 // NewTransport wraps base (or a default http.Transport) to block dials to disallowed hosts.
 func NewTransport(base *http.Transport, allowHosts string) *http.Transport {
-	var transport *http.Transport
+	transport := new(http.Transport)
 	if base != nil {
 		transport = base.Clone()
-	} else {
-		transport = new(http.Transport)
 	}
 
 	origDial := transport.DialContext
