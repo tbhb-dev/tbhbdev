@@ -741,23 +741,28 @@ class TestDefaultIssueClient:
 
         monkeypatch.setattr(agent_credentials, "issues_write_token", fake_write_token)
 
+        responses: dict[str, cw.Json] = {
+            "graphql": ITEM,
+            "/repos/example/demo": {
+                "full_name": "example/demo",
+                "visibility": "public",
+            },
+            "/repos/example/other": {
+                "full_name": "example/other",
+                "visibility": "public",
+            },
+            CHILD.path: {"id": 456},
+        }
+
         def run(
             argv: list[str], *, env: dict[str, str] | None = None, **kwargs: object
         ) -> subprocess.CompletedProcess[str]:
             assert all(kwargs[k] is True for k in ("capture_output", "text", "check"))
             payload = json.loads(str(kwargs["input"]))
             calls.append((argv, payload, env))
-            result = (
-                ITEM
-                if argv[4] == "graphql"
-                else {"number": 7, "id": 123, "node_id": "ISSUE"}
+            result = responses.get(
+                argv[4], {"number": 7, "id": 123, "node_id": "ISSUE"}
             )
-            if argv[4] == "/repos/example/demo":
-                result = {"full_name": "example/demo", "visibility": "public"}
-            if argv[4] == "/repos/example/other":
-                result = {"full_name": "example/other", "visibility": "public"}
-            if argv[4] == CHILD.path:
-                result = {"id": 456}
             return subprocess.CompletedProcess(argv, 0, json.dumps(result))
 
         monkeypatch.setattr(github_client.subprocess, "run", run)
