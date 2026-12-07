@@ -38,7 +38,7 @@ None.
 
 ## Resolution criteria
 
-- AC1: on [`main`](https://github.com/tbhb-dev/tbhbdev/blob/main/factory/cli/src/tbhbdev/agent/run_host/execution.py), assign `Invalid` and `OSError`/`ValueError`/`SubprocessError` distinct non-1 exit codes (or record failure classes). Log exception messages.
+- AC1: on `main`, [code](factory/cli/src/tbhbdev/agent/run_host/execution.py) logs exception messages and distinguishes `Invalid` from `OSError`/`ValueError`/`SubprocessError` by non-1 exit codes or failure classes.
 
 ## Recurrence check
 
@@ -50,4 +50,4 @@ None.
 
 ## Next step
 
-In `execution.py`, assign distinct non-1 exit codes (or record the failure class) for `Invalid` and `OSError`/`ValueError`/`SubprocessError`. Log the exception message.
+In `execution.py`, distinguish `Invalid` from `OSError`/`ValueError`/`SubprocessError` with distinct non-1 exit codes or failure classes. Log exception messages.
