@@ -114,7 +114,9 @@ def test_ci_restatement(criterion: str, refused: bool, variant_schema: Path) -> 
         ("Defect", "Reports vanish after export", None, (), ("defect-title",)),
         ("Defect", "Reports vanish when filters change", None, (), ()),
         ("Epic", "Daily report delivery", "Task", ("parent-type",), ()),
-        ("Feature", TITLE, None, ("parent-type",), ()),
+        ("Feature", TITLE, None, (), ()),
+        ("Feature", TITLE, "Feature", ("parent-type",), ()),
+        ("Epic", "Daily report delivery", None, ("parent-type",), ()),
         ("Initiative", "Daily report delivery", None, (), ()),
     ],
 )
@@ -379,6 +381,27 @@ def test_lint_draft_per_type(kind: str) -> None:
     ).refusals
     assert (finding.code, finding.path, rest) == ("cue", "metadata.depends_on", [])
     assert content_vet.section(finding) == "metadata"
+
+
+def lint_valid(kind: str, drop: str | None = None, **change: str) -> list[str]:
+    parsed, body = parse_frontmatter(
+        (TESTDATA / kind / "blocked-by.valid.md").read_text(encoding="utf-8")
+    )
+    meta = {**cast("dict[str, object]", parsed), **change}
+    if drop is not None:
+        del meta[drop]
+    result = content_vet.lint(body, kind, metadata=cast("content_vet.Json", meta))
+    return [f.path for f in result.refusals]
+
+
+def test_lint_feature_parent_is_optional_with_the_shipped_schema() -> None:
+    assert lint_valid("feature", drop="parent") == []
+    assert lint_valid("feature") == []
+    assert lint_valid("feature", parent="not a ref") == ["metadata.parent"]
+
+
+def test_lint_epic_still_requires_a_parent() -> None:
+    assert lint_valid("epic", drop="parent") == ["metadata.parent"]
 
 
 def test_lint_without_metadata_checks_the_body() -> None:
