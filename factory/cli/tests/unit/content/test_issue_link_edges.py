@@ -1,3 +1,4 @@
+import subprocess
 from typing import TYPE_CHECKING, cast
 
 import pytest
@@ -42,6 +43,7 @@ class Fake:
             "id": 1000 + number,
             "node_id": node(number),
             "url": path,
+            "updated_at": "v1",
             "type": {"name": "Task"},
         }
         if path.startswith("/repos/example/demo/pulls/"):
@@ -217,3 +219,30 @@ def test_v1_only_a_merged_pull_request_satisfies_a_prerequisite() -> None:
 def test_a_closed_issue_blocker_is_satisfied_and_an_open_one_is_not() -> None:
     api = Fake()
     assert not edges.satisfied(api, OTHER)
+
+
+@pytest.mark.parametrize(
+    "kind", [edges.Kind.PARENT, edges.Kind.BLOCKER, edges.Kind.DUPLICATE]
+)
+def test_set_edge_refuses_stale_version(kind: edges.Kind) -> None:
+    api = Fake()
+    with pytest.raises(Refused, match="changed since it was read"):
+        edges.set_edge(api, kind, CHILD, OTHER, versions={CHILD.issue_id: "v0"})
+    assert api.writes == []
+    assert api.calls == []
+
+
+def test_set_duplicate_refuses_unreadable_endpoint(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    api = Fake()
+
+    def missing_gh(method: str, path: str, payload: Json | None = None) -> Json:
+        if path == OTHER.path:
+            raise subprocess.CalledProcessError(1, ["gh"])
+        return Fake.rest(api, method, path, payload)
+
+    monkeypatch.setattr(api, "rest", missing_gh)
+    with pytest.raises(Refused, match="cannot read"):
+        edges.set_edge(api, edges.Kind.DUPLICATE, CHILD, OTHER)
+    assert api.calls == []

@@ -13,6 +13,8 @@ from tbhbdev.content import issue_link_checks
 from tbhbdev.content_model import Json, Refused
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from tbhbdev.content.issue_client import Client, IssueRef
 
 
@@ -73,35 +75,52 @@ def _unmark_duplicate(api: Client, issue: IssueRef, target: IssueRef) -> None:
         api.graphql(_REOPEN, {"input": {"issueId": sent["duplicateId"]}})
 
 
-def _check(api: Client, kind: Kind, issue: IssueRef, target: IssueRef) -> None:
+def _check(
+    api: Client,
+    kind: Kind,
+    issue: IssueRef,
+    target: IssueRef,
+    versions: Mapping[str, str],
+) -> tuple[int, int] | tuple[str, str]:
     if kind is Kind.PARENT:
-        issue_link_checks.check_sub_issue(api, target, issue)
-    elif kind is Kind.BLOCKER:
-        issue_link_checks.check_dependency(api, issue, target)
-    elif issue == target:
+        return issue_link_checks.check_sub_issue(api, target, issue, versions=versions)
+    if kind is Kind.BLOCKER:
+        return issue_link_checks.check_dependency(api, issue, target, versions=versions)
+    if issue == target:
         message = f"{issue.issue_id} cannot be its own duplicate"
         raise Refused(message)
+    issue_data, target_data = issue_link_checks.read_endpoints(
+        api, (issue, target), versions
+    )
+    return cast("str", issue_data["node_id"]), cast("str", target_data["node_id"])
 
 
-def set_edge(api: Client, kind: Kind, issue: IssueRef, target: IssueRef) -> Edge:
+def set_edge(
+    api: Client,
+    kind: Kind,
+    issue: IssueRef,
+    target: IssueRef,
+    *,
+    versions: Mapping[str, str] = {},
+) -> Edge:
     """Check, then set the parent, blocker, or duplicate target of ``issue``.
 
     Raises:
         Refused: A link check fails; nothing is written.
     """
-    _check(api, kind, issue, target)
+    first, second = _check(api, kind, issue, target, versions)
     body: Json
     if kind is Kind.PARENT:
-        body = {"sub_issue_id": _id(api, issue)}
+        body = {"sub_issue_id": second}
         api.rest("POST", f"{target.path}/sub_issues", body)
     elif kind is Kind.BLOCKER:
-        body = {"issue_id": _id(api, target)}
+        body = {"issue_id": second}
         api.rest("POST", f"{issue.path}/dependencies/blocked_by", body)
     else:
         body = {
-            "issueId": _node_id(api, issue),
+            "issueId": first,
             "stateReason": "DUPLICATE",
-            "duplicateIssueId": _node_id(api, target),
+            "duplicateIssueId": second,
         }
         api.graphql(_CLOSE, {"input": body})
     return Edge(kind, issue, target, *_DIRECTIONS[kind])

@@ -86,9 +86,10 @@ def _read(api: Client, path: str, label: str, version: str | None = None) -> Jso
     return issue
 
 
-def _endpoints(
-    api: Client, refs: tuple[IssueRef, IssueRef], versions: Mapping[str, str]
+def read_endpoints(
+    api: Client, refs: tuple[IssueRef, IssueRef], versions: Mapping[str, str] = {}
 ) -> tuple[Json, Json]:
+    """Read two endpoints, refusing missing issues, bad IDs, or stale versions."""
     first, second = (
         _read(api, ref.path, ref.issue_id, versions.get(ref.issue_id)) for ref in refs
     )
@@ -129,7 +130,7 @@ def check_sub_issue(
     Raises:
         Refused: An endpoint is unreadable or changed, or a rule fails.
     """
-    parent_issue, child_issue = _endpoints(api, (parent, child), versions)
+    parent_issue, child_issue = read_endpoints(api, (parent, child), versions)
     if child_issue.get("parent_issue_url"):
         message = f"{child.issue_id} already has a parent"
         raise Refused(message)
@@ -184,7 +185,7 @@ def check_dependency(
     if blocked == blocker:
         message = f"{blocked.issue_id} cannot depend on itself"
         raise Refused(message)
-    blocked_issue, blocker_issue = _endpoints(api, (blocked, blocker), versions)
+    blocked_issue, blocker_issue = read_endpoints(api, (blocked, blocker), versions)
     blocked_repo, blocker_repo = (
         f"{ref.owner}/{ref.repo}" for ref in (blocked, blocker)
     )

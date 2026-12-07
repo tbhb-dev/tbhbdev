@@ -305,6 +305,17 @@ def test_issue_create_writes_and_audits(
     ] == expected
 
 
+@pytest.mark.usefixtures("gh", "issue_client")
+def test_issue_create_links_the_blocker(
+    issue_args: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    link = Mock()
+    monkeypatch.setattr(close.content, "link_dependency", link)
+    assert close.main([*issue_args, "--blocked-by", "5"], env=ENV) == 0
+    blocked, blocker = link.call_args.args
+    assert (blocked.number, blocker.number) == (9, 5)
+
+
 @pytest.mark.usefixtures("gh")
 def test_issue_create_reports_issue_before_link_refusal(
     issue_args: list[str],
@@ -558,8 +569,8 @@ def test_issue_create_reports_missing_file(
     [
         ("--type", "Other", "invalid choice"),
         ("--repo", "tools", "expected owner/repo"),
-        ("--parent", "#8", "expected N or owner/repo#N"),
-        ("--parent", "0", "expected owner/repo#N or #N"),
+        ("--parent", "#0", "expected owner/repo#N or #N"),
+        ("--blocked-by", "0", "expected owner/repo#N or #N"),
         ("--reason", "", "must not be blank"),
     ],
 )
@@ -598,7 +609,8 @@ def test_issue_create_help(capsys: pytest.CaptureFixture[str]) -> None:
     output = capsys.readouterr().out
     assert "--repo OWNER/REPO" in output
     assert "--body-file FILE" in output
-    assert "--parent N|OWNER/REPO#N" in output
+    assert "--parent N|#N|OWNER/REPO#N" in output
+    assert "--blocked-by N|#N|OWNER/REPO#N" in output
 
 
 @pytest.mark.usefixtures("gh")

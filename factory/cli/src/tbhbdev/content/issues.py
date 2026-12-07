@@ -20,6 +20,13 @@ from tbhbdev.content import (
 from tbhbdev.content.issue_client import Client, GitHubClient, IssueRef
 from tbhbdev.content.issue_client import audit as _audit
 from tbhbdev.content.issue_client import visibility as _visibility
+from tbhbdev.content.issue_link_edges import (
+    Edge,
+    Kind,
+    remove_edge,
+    satisfied,
+    set_edge,
+)
 from tbhbdev.content.issue_projects import ProjectFields
 from tbhbdev.content.issue_transitions import OPEN_WORK_STATUSES, TransitionContext
 from tbhbdev.content.issue_work_notes import WORK_NOTE_KINDS, WorkNote
@@ -38,9 +45,11 @@ __all__ = [
     "SET_FIELD",
     "WORK_NOTE_KINDS",
     "Client",
+    "Edge",
     "GitHubClient",
     "IssueRef",
     "Json",
+    "Kind",
     "ProjectFields",
     "Refused",
     "TransitionContext",
@@ -52,9 +61,12 @@ __all__ = [
     "link_dependency",
     "link_sub_issue",
     "move_issue",
+    "remove_edge",
     "reopen_issue",
     "repair_roll_up",
     "roll_up_ancestors",
+    "satisfied",
+    "set_edge",
     "split_issue_record",
     "unlink_dependency",
     "unlink_sub_issue",

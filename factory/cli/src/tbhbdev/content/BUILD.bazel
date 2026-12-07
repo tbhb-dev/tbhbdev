@@ -63,6 +63,7 @@ cli_py_library(
         ":issue_client",
         ":issue_create",
         ":issue_journal",
+        ":issue_link_edges",
         ":issue_projects",
         ":issue_relationships",
         ":issue_roll_up",
