@@ -37,7 +37,8 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/identity/commit:claims",
         "//factory/cli/src/tbhbdev/identity/commit:hooks",
         "//factory/cli/src/tbhbdev/identity/documents:hooks",
-        "//factory/cli/src/tbhbdev/repo:location",
+        "//factory/cli/src/tbhbdev/support:git",
+        "//factory/cli/src/tbhbdev/support:hook_input",
     ],
 )
 
@@ -105,7 +106,7 @@ cli_py_library(
         ":models",
         ":records",
         ":storage",
-        "//factory/cli/src/tbhbdev/repo:location",
+        "//factory/cli/src/tbhbdev/support:git",
     ],
 )
 
@@ -136,7 +137,7 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":records",
-        "//factory/cli/src/tbhbdev/repo:location",
+        "//factory/cli/src/tbhbdev/support:git",
     ],
 )
 

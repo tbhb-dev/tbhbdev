@@ -22,7 +22,7 @@ from tbhbdev.pull_request import publish as pr_publish
 from tbhbdev.pull_request import sizing as pr_sizing
 from tbhbdev.pull_request import tools as pr_tools
 from tbhbdev.pull_request.draft import DRAFT
-from tbhbdev.repo.location import git
+from tbhbdev.support.git import git
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
