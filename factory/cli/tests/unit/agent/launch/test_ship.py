@@ -1,7 +1,4 @@
-"""Bundle transfer streams owner, inputs, and the CLI archive.
-
-A launched review brief also ships with the design report CI built for its commit.
-"""
+"""Bundle transfer streams owner, inputs, and the CLI archive."""
 
 import hashlib
 import io
@@ -10,26 +7,31 @@ import subprocess
 import sys
 import tarfile
 import zipfile
-from typing import TYPE_CHECKING, NoReturn
+from contextlib import redirect_stdout
+from typing import TYPE_CHECKING
+from unittest.mock import Mock
 
 import pytest
 from agent_example import LINUX, settings
+from agent_host_example import make_run
 from unit.agent.decisions.test_request import BUILD
 
-from tbhbdev import pr_loop_review_brief, secrets, userconfig
+from tbhbdev import secrets, userconfig
 from tbhbdev.agent import cli_bundle, transport
 from tbhbdev.agent import settings as agent_settings
 from tbhbdev.agent.decisions import request
-from tbhbdev.agent.driver import design_report, startup
+from tbhbdev.agent.driver import startup
 from tbhbdev.agent.driver.decisions.metadata import Run
+from tbhbdev.agent.go_sections import SNAPSHOT
 from tbhbdev.agent.launch import command, ship
 from tbhbdev.agent.launch.decisions import bootstrap
 from tbhbdev.agent.model import Invalid
+from tbhbdev.agent.run_host.execution import prepare_brief
 from tbhbdev.agent.transport import Inputs
-from tbhbdev.review import review_prompt
+from tbhbdev.pr_loop_review_brief import main as render_review
+from tbhbdev.support import gh_command
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
     from pathlib import Path
 
 DIGEST = "a" * 64
@@ -120,6 +122,7 @@ def test_send_requires_cli_digest(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 PROG = "tbhbdev agent launch"
+REPO = "tbhb-dev/tbhbdev"
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
 BUNDLE_DIGEST = "b" * 64
 QUIET = "0.5 4 33554432 16777216 100 0 - -"
@@ -127,7 +130,7 @@ SCAN_TEXT = '[[rules]]\nid = "tbhb-private-canary"\n'
 
 
 def launch_argv(prompt: Path, *extra: str) -> list[str]:
-    base = ("--host", LINUX.name, "--repo", "example-org/example-repo")
+    base = ("--host", LINUX.name, "--repo", REPO)
     opts = ("--model", "example-model", "--effort", "high", "--profile", "review")
     return [*base, *opts, *extra, "sample", str(prompt)]
 
@@ -149,7 +152,9 @@ def zero(*_args: object, **_kwargs: object) -> int:
 
 
 @pytest.fixture
-def brief(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, isolated_home: Path) -> Path:
+def prompt_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, isolated_home: Path
+) -> Path:
     assert isolated_home.is_dir()
     path = tmp_path / "brief.md"
     monkeypatch.setattr(secrets, "read", scan_text)
@@ -164,220 +169,140 @@ def brief(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, isolated_home: Path) 
     return path
 
 
-REPO = "example-org/example-repo"
+def ship_brief(
+    prompt_file: Path, monkeypatch: pytest.MonkeyPatch, text: str, *args: str
+) -> Inputs:
+    prompt_file.write_text(text)
+    send = Mock()
+    monkeypatch.setattr(ship, "send", send)
+    monkeypatch.setattr(transport, "call", noop)
+    monkeypatch.setattr(startup, "poll_launch", zero)
+    assert command.main(launch_argv(prompt_file, "--ref", COMMIT, *args), PROG) == 0
+    send.assert_called_once()
+    inputs: object = send.call_args.args[4]
+    assert isinstance(inputs, Inputs)
+    assert inputs.prompt == text
+    return inputs
+
+
+NUMBER = 7
 BASE = "a" * 40
 PRIOR = "c" * 40
-REPORT = "| module | before | after |\n| tbhbdev.review | 3 | {4} |\n"
 STALE = "d" * 40
+MARKER = "<!-- template: review-round.v3 v3 -->\n"
+REPORT = "| tbhbdev.review | 3 | {4} | $head |\n"
 
 
-def zipped(name: str, text: str) -> bytes:
+def report_zip() -> bytes:
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w") as archive:
-        archive.writestr(name, text)
+        archive.writestr("design-report.md", REPORT)
     return out.getvalue()
 
 
-def fake_github(
-    *, head: str = COMMIT, base: str = BASE, event: str = "pull_request"
-) -> Callable[[str], bytes]:
-    """One unexpired design-report artifact from one CI run, as GitHub reports it."""
+def workflow_run(run_id: int, base: str, head: str, author: str) -> dict[str, object]:
+    return {
+        "id": run_id,
+        "event": "pull_request",
+        "head_sha": head,
+        "repository": {"full_name": REPO},
+        "pull_requests": [{"number": NUMBER, "base": {"sha": base}}],
+        "actor": {"login": author},
+    }
+
+
+@pytest.fixture
+def artifact(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> bool:
+    case = request.param
+    matching = case in {"operator", "agent"}
     root = f"repos/{REPO}"
-    answers: dict[str, bytes] = {
-        f"{root}/pulls/7": json.dumps(
-            {"base": {"sha": BASE}, "head": {"sha": COMMIT}}
-        ).encode(),
-        f"{root}/actions/artifacts?name=design-report&per_page=100": json.dumps(
-            {
-                "artifacts": [
-                    {
-                        "id": 5,
-                        "expired": False,
-                        "workflow_run": {"id": 9, "head_sha": head},
-                    },
-                    {
-                        "id": 6,
-                        "expired": True,
-                        "workflow_run": {"id": 9, "head_sha": head},
-                    },
-                ]
-            }
-        ).encode(),
-        f"{root}/actions/runs/9": json.dumps(
-            {
-                "event": event,
-                "head_sha": head,
-                "repository": {"full_name": REPO},
-                "pull_requests": [{"number": 7, "base": {"sha": base}}],
-            }
-        ).encode(),
-        f"{root}/actions/artifacts/5/zip": zipped("design-report.md", REPORT),
+    author = "tbhb" if case == "operator" else "tbhb-agent"
+    runs = [
+        workflow_run(8, STALE, COMMIT, author),
+        workflow_run(9, BASE, STALE, author),
+    ]
+    if case != "stale":
+        runs.append(workflow_run(10, BASE, COMMIT, author))
+    artifacts = [{"id": 11, "name": "design-report", "expired": True}]
+    if case not in {"missing", "stale"}:
+        artifacts.append({"id": 12, "name": "design-report", "expired": False})
+    responses = {
+        f"{root}/actions/workflows/ci.yml/runs?event=pull_request&head_sha={COMMIT}": (
+            json.dumps({"workflow_runs": runs}).encode()
+        ),
+        f"{root}/actions/runs/10/artifacts?name=design-report": (
+            json.dumps({"artifacts": artifacts}).encode()
+        ),
     }
+    if matching or case == "unreadable":
+        responses[f"{root}/actions/artifacts/12/zip"] = (
+            report_zip() if matching else b"invalid ZIP"
+        )
 
-    def get(path: str) -> bytes:
-        return answers[path]
+    def github(argv: list[str], **_: object) -> subprocess.CompletedProcess[bytes]:
+        assert argv[:-1] == ["gh", "api", "--hostname", "github.com", "--method", "GET"]
+        assert argv[-1] in responses, f"Unexpected CI artifact request: {argv[-1]}"
+        return subprocess.CompletedProcess(argv, 0, stdout=responses[argv[-1]])
 
-    return get
-
-
-def unreachable(path: str) -> NoReturn:
-    raise OSError(path)
-
-
-def review_brief(*, delta: bool) -> str:
-    fields = {
-        "run": "sample",
-        "provider": "example",
-        "model": "example-model",
-        "host": "example-host",
-        "head": COMMIT,
-        "repo": REPO,
-        "pr": 7,
-    }
-    if delta:
-        fields["base_reviewed"] = PRIOR
-    return review_prompt.render(1, delta, "a", fields)
+    monkeypatch.setattr(gh_command, "run", github)
+    return matching
 
 
-def shipped_prompt(
-    brief: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    text: str,
-    github: Callable[[str], bytes],
-) -> str:
-    brief.write_text(text)
-    shipped: list[transport.Inputs] = []
-
-    def capture(*args: object) -> None:
-        assert isinstance(args[4], transport.Inputs)
-        shipped.append(args[4])
-
-    monkeypatch.setattr(design_report, "api", github)
-    monkeypatch.setattr(ship, "send", capture)
-    monkeypatch.setattr(transport, "call", noop)
-    monkeypatch.setattr(startup, "poll_launch", zero)
-    argv = launch_argv(brief, "--ref", COMMIT)
-    assert command.main(argv, PROG) == 0
-    return shipped[0].prompt
-
-
-@pytest.mark.parametrize("delta", [False, True], ids=["initial", "delta"])
-def test_review_brief_ships_the_matching_design_report(
-    brief: Path, monkeypatch: pytest.MonkeyPatch, *, delta: bool
-) -> None:
-    text = review_brief(delta=delta)
-    prompt = shipped_prompt(brief, monkeypatch, text, fake_github())
-    assert f"Design report for {COMMIT}:\n{REPORT}\n" in prompt
-    assert "No design report" not in prompt
-    assert prompt == text.replace(
-        f"No design report is available for {COMMIT}.\n",
-        f"Design report for {COMMIT}:\n{REPORT}\n",
-    )
-    assert ("Base-reviewed: " + PRIOR in prompt) is delta
-    assert prompt.rstrip().endswith(f"VERDICT: BLOCK {COMMIT}")
-
-
-@pytest.mark.parametrize("delta", [False, True], ids=["initial", "delta"])
+@pytest.mark.parametrize("go", [False, True], ids=["generic", "go"])
+@pytest.mark.parametrize("round_number", [1, 2], ids=["initial", "delta"])
 @pytest.mark.parametrize(
-    "github",
-    [
-        fake_github(head=STALE),
-        fake_github(base=STALE),
-        fake_github(event="push"),
-        unreachable,
-    ],
-    ids=["wrong-head", "wrong-base", "not-a-pull-request-run", "unreachable"],
+    "artifact", ["operator", "agent", "stale", "missing", "unreadable"], indirect=True
 )
-def test_review_brief_states_a_missing_design_report(
-    brief: Path,
+def test_delivered_review_brief(
+    prompt_file: Path,
     monkeypatch: pytest.MonkeyPatch,
-    github: Callable[[str], bytes],
+    round_number: int,
     *,
-    delta: bool,
+    go: bool,
+    artifact: bool,
 ) -> None:
-    text = review_brief(delta=delta)
-    prompt = shipped_prompt(brief, monkeypatch, text, github)
-    assert prompt == text
-    assert f"No design report is available for {COMMIT}.\n" in prompt
+    argv = [
+        str(NUMBER),
+        "--repo",
+        REPO,
+        "--base-ref",
+        "main",
+        "--base-commit",
+        BASE,
+        "--head",
+        COMMIT,
+        "--round",
+        str(round_number),
+    ]
+    if round_number == 2:
+        argv.extend(("--previous-head", PRIOR))
+    with redirect_stdout(io.StringIO()) as output:
+        assert render_review(argv, "tbhbdev review brief") == 0
+    brief = output.getvalue()
+    assert brief.startswith(f"{MARKER}# Review tbhbdev#{NUMBER}")
 
+    launch_args = ()
+    workspace = prompt_file.parent
+    if go:
+        launch_args = (
+            "--attr",
+            "tbhb.brief.go-sections=true",
+            "--attr",
+            f"tbhb.brief.go-base={BASE}",
+        )
+        snapshot = workspace / SNAPSHOT
+        snapshot.parent.mkdir()
+        snapshot.write_text("example.go\0\0example.go\0")
+    inputs = ship_brief(prompt_file, monkeypatch, brief, *launch_args)
+    run = make_run(workspace, **json.loads(inputs.request))
+    prepare_brief(run, workspace, inputs.prompt, preflight_only=False)
+    delivered = run.files.path("prompt").read_text()
 
-LOOP_BRIEFS = {
-    "initial": (1, None, None),
-    "delta": (2, PRIOR, None),
-    "merge": (3, PRIOR, PRIOR),
-}
-
-
-def loop_brief(kind: str) -> str:
-    """The PR loop's own brief: no generic PR sentence and no placeholder."""
-    round_number, previous, merged = LOOP_BRIEFS[kind]
-    return pr_loop_review_brief.review_brief(
-        "example", 7, COMMIT, "main", round_number, previous, merged
+    assert delivered.count(MARKER) == 1
+    assert delivered.count("## Go review\n") == int(go)
+    assert (f"`git diff {PRIOR} {COMMIT}`" in delivered) is (round_number == 2)
+    assert delivered.count(f"Design report for {COMMIT}:\n{REPORT}") == int(artifact)
+    assert delivered.count(REPORT) == int(artifact)
+    assert delivered.count(f"No design report is available for {COMMIT}.\n") == int(
+        not artifact
     )
-
-
-@pytest.mark.parametrize("kind", LOOP_BRIEFS)
-def test_loop_brief_ships_the_matching_design_report(
-    brief: Path, monkeypatch: pytest.MonkeyPatch, kind: str
-) -> None:
-    text = loop_brief(kind)
-    assert "No design report" not in text
-    prompt = shipped_prompt(brief, monkeypatch, text, fake_github())
-    section = f"Design report for {COMMIT}:\n{REPORT}\n"
-    assert prompt.startswith(text.rstrip("\n"))
-    assert prompt.endswith(section)
-    assert prompt.count(REPORT) == 1
-    assert "No design report" not in prompt
-
-
-@pytest.mark.parametrize("kind", LOOP_BRIEFS)
-@pytest.mark.parametrize(
-    "github",
-    [fake_github(head=STALE), fake_github(base=STALE), unreachable],
-    ids=["wrong-head", "wrong-base", "unreachable"],
-)
-def test_loop_brief_states_a_missing_design_report_once(
-    brief: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    github: Callable[[str], bytes],
-    kind: str,
-) -> None:
-    text = loop_brief(kind)
-    prompt = shipped_prompt(brief, monkeypatch, text, github)
-    notice = f"No design report is available for {COMMIT}.\n"
-    assert prompt.startswith(text.rstrip("\n"))
-    assert prompt.endswith(notice)
-    assert prompt.count("No design report") == 1
-    assert "Design report for" not in prompt
-
-
-def test_brief_without_a_pull_request_is_shipped_unchanged(
-    brief: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    prompt = shipped_prompt(brief, monkeypatch, "Review it.\n", unreachable)
-    assert prompt == "Review it.\n"
-
-
-def test_api_reads_a_path_through_gh(monkeypatch: pytest.MonkeyPatch) -> None:
-    calls: list[list[str]] = []
-
-    def run(argv: list[str], **_: object) -> subprocess.CompletedProcess[bytes]:
-        calls.append(argv)
-        return subprocess.CompletedProcess(argv, 0, stdout=b"{}")
-
-    def executable(name: str) -> str:
-        return name
-
-    monkeypatch.setattr(transport, "executable", executable)
-    monkeypatch.setattr(design_report.gh_command, "run", run)
-    assert design_report.api("repos/a/b") == b"{}"
-    assert calls == [["gh", "api", "--method", "GET", "repos/a/b"]]
-
-
-def test_report_is_not_fetched_from_a_host_other_than_github(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(design_report, "api", unreachable)
-    text = loop_brief("initial")
-    prompt = design_report.with_report(text, "git.example.test/org/repo", COMMIT)
-    assert prompt.endswith(f"No design report is available for {COMMIT}.\n")

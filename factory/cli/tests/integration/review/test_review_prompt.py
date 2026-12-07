@@ -291,28 +291,3 @@ def test_field_cannot_leave_placeholder(value: str) -> None:
         review_prompt.render(
             1, delta=False, variant="a", fields=FIELDS | {"repo": value}
         )
-
-
-REPORT = (
-    "| module | before | after |\n| --- | --- | --- |\n| tbhbdev.review | 3 | {4} |\n"
-)
-
-
-@pytest.mark.parametrize("delta", [False, True], ids=["initial", "delta"])
-@pytest.mark.parametrize("tier", [1, 2])
-def test_design_report_is_attached_for_the_head(tier: Tier, *, delta: bool) -> None:
-    fields = FIELDS | {"base_reviewed": BASE_REVIEWED} if delta else FIELDS
-    fields = fields | {"design_report": REPORT}
-    prompt = review_prompt.render(tier, delta, "a", fields)
-    assert f"Design report for {HEAD}:\n{REPORT}\n" in prompt
-    assert "No design report" not in prompt
-    # The report sits before the closing instructions, so the verdict ends the prompt.
-    assert prompt.index(REPORT) < prompt.index("VERDICT: GO")
-
-
-@pytest.mark.parametrize("delta", [False, True], ids=["initial", "delta"])
-def test_missing_design_report_is_stated(*, delta: bool) -> None:
-    fields = FIELDS | {"base_reviewed": BASE_REVIEWED} if delta else FIELDS
-    prompt = review_prompt.render(1, delta, "a", fields)
-    assert f"No design report is available for {HEAD}.\n" in prompt
-    assert "Design report for" not in prompt

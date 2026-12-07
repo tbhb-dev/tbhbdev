@@ -18,6 +18,7 @@ lazy from tbhbdev import (
     cue_runtime,
     escalate,
     issue,
+    pr_loop_review_brief,
     secret,
     version,
 )
@@ -86,6 +87,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         stream.write(usage(TOOLS))
         return 0 if args else 2
     name, rest = args[0], args[1:]
+    if name == "review" and rest[:1] == ["brief"]:
+        return pr_loop_review_brief.main(rest[1:], "tbhbdev review brief")
     tool = TOOLS.get(name)
     if tool is None:
         sys.stderr.write(f"tbhbdev: unknown tool {name!r}\n{usage(TOOLS)}")

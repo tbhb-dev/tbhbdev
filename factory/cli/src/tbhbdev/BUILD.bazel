@@ -85,6 +85,7 @@ cli_py_library(
         ":cue_runtime",
         ":escalate",
         ":issue",
+        ":pr_loop_review_brief",
         ":secret",
         ":version",
         "//factory/cli/src/tbhbdev/admin:command",
@@ -454,7 +455,10 @@ cli_py_library(
     srcs = ["pr_loop_review_brief.py"],
     imports = [".."],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = ["//factory/cli/src/tbhbdev/merge:loop_decide"],
+    deps = [
+        "//factory/cli/src/tbhbdev/agent/driver:design_report",
+        "//factory/cli/src/tbhbdev/merge:loop_decide",
+    ],
 )
 
 cli_py_library(

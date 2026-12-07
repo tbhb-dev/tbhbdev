@@ -335,6 +335,7 @@ def main(argv: list[str], prog: str) -> int:
     check = sub.add_parser("check")
     check.add_argument("number", type=int)
     check.add_argument("--no-lint", action="store_true", help="skip prose linters")
+    sub.add_parser("brief", help="render a review brief for a pinned pull request")
     sub.add_parser("policy", help="check a worktree's review policy files")
     post = sub.add_parser("post")
     post.add_argument("number", type=int)

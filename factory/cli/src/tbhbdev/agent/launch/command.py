@@ -12,7 +12,6 @@ from tbhbdev.agent import cli_bundle, host_tools, settings, transport
 from tbhbdev.agent.decisions import request
 from tbhbdev.agent.driver import (
     arguments,
-    design_report,
     dispatch,
     hosts,
     metadata,
@@ -25,7 +24,7 @@ from tbhbdev.agent.driver.decisions.output import sandbox
 from tbhbdev.agent.launch import ship, usage
 from tbhbdev.agent.launch.decisions import bootstrap
 from tbhbdev.agent.launch.decisions import launch as plan
-from tbhbdev.agent.model import Invalid, Profile, RunRequest, Settings
+from tbhbdev.agent.model import Invalid, Profile, Settings
 from tbhbdev.agent.run_host.publication import REVIEW_RESERVE, SLOT_FULL
 from tbhbdev.config import host_names
 from tbhbdev.identity import worker_identity
@@ -93,14 +92,6 @@ def _scan_config(profile: Profile) -> source.ScanConfig:
     return scan
 
 
-def _brief(args: argparse.Namespace, request: RunRequest) -> str:
-    """The checked brief; a review brief also gets the design report for its commit."""
-    text = brief_inputs.checked_prompt(args)
-    if request.profile is not Profile.REVIEW or request.commit is None:
-        return text
-    return design_report.with_report(text, request.repo, request.commit)
-
-
 def _execute(args: argparse.Namespace) -> int:
     loaded = settings.load()
     _refuse_host_names(args, loaded)
@@ -119,7 +110,7 @@ def _execute(args: argparse.Namespace) -> int:
         listed = plan.COMMIT.fullmatch(args.ref) is None
         refs = driver_launch.listing(run.request.repo, args.ref) if listed else ""
         run.request = replace(run.request, commit=plan.resolve_ref(args.ref, refs))
-    prompt_text = _brief(args, run.request)
+    prompt_text = brief_inputs.checked_prompt(args)
     schema_text = brief_inputs.checked_schema(args)
     scan = _scan_config(run.request.profile)
     bundle, run.cli_commit, run.cli_sha256 = cli_bundle.installed()

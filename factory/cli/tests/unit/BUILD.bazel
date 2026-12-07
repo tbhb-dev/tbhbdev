@@ -118,6 +118,7 @@ cli_py_test(
     imports = [".."],
     deps = [
         "//factory/cli/src/tbhbdev:pr_loop_review_brief",
+        "//factory/cli/src/tbhbdev/agent/driver:design_report",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],

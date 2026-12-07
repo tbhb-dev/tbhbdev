@@ -1,7 +1,13 @@
 """Render the PR loop's instructions for one review run."""
 
+import argparse
+import sys
+from dataclasses import dataclass
+
+from tbhbdev.agent.driver import design_report
 from tbhbdev.merge.loop_decide import MAX_ROUNDS
 
+_TEMPLATE = "<!-- template: review-round.v3 v3 -->"
 NO_TESTS = (
     "Judge the change by reading the diff and the code. Run no tests, no linters, no "
     "Bazel, no pytest, no ruff, no pylint, no Gazelle, no coverage, no mutation probes "
@@ -64,22 +70,32 @@ _REVIEW_RULES = (
 )
 
 
+@dataclass(frozen=True)
+class ReviewTarget:
+    repository: str
+    number: int
+    base_ref: str
+    base_commit: str
+    head: str
+
+
 def review_brief(
-    name: str,
-    pr: int,
-    head: str,
-    base: str,
+    target: ReviewTarget,
     round_number: int,
     *prior_heads: *tuple[str | None, str | None],
 ) -> str:
     """Return the brief at head, given the previous review and pre-merge heads."""
     previous_head, merged_from = prior_heads
+    name = target.repository.rsplit("/", 1)[-1]
+    pr, head, base = target.number, target.head, target.base_ref
+    evidence = design_report.section(target.repository, pr, target.base_commit, head)
     commands = (
         f"Use `tbhbdev review draft {pr}` and `tbhbdev review check`. "
         f"{_CHECK_DRAFT.format(pr=pr)}"
     )
     if merged_from is not None:
         return (
+            f"{_TEMPLATE}\n"
             f"# Review {name}#{pr} after a merge with main, head {head[:12]}\n\n"
             f"Pull request {pr} was approved at {merged_from}. Since then the only "
             "change is that main was merged into the branch, with conflicts "
@@ -93,10 +109,11 @@ def review_brief(
             "severity. No findings is the expected result.\n"
             f"{NO_TESTS}\n"
             f"{commands}\n"
-            f"{_VERDICT}\n\n"
+            f"{_VERDICT}\n\n{evidence}"
         )
 
     lines = [
+        _TEMPLATE,
         f"# Review {name}#{pr}, round {round_number} of {MAX_ROUNDS}, head {head[:12]}",
         "",
         (
@@ -121,4 +138,25 @@ def review_brief(
             _REVIEW_RULES,
         )
     )
-    return "\n".join(lines) + "\n\n"
+    return "\n".join(lines) + f"\n\n{evidence}"
+
+
+def main(argv: list[str], prog: str) -> int:
+    """Write a review brief from the coordinator's pinned PR metadata."""
+    parser = argparse.ArgumentParser(prog=prog, description=__doc__)
+    parser.add_argument("number", type=int)
+    parser.add_argument("--repo", required=True)
+    parser.add_argument("--base-ref", required=True)
+    parser.add_argument("--base-commit", required=True)
+    parser.add_argument("--head", required=True)
+    parser.add_argument("--round", type=int, required=True)
+    parser.add_argument("--previous-head")
+    parser.add_argument("--merged-from")
+    args = parser.parse_args(argv)
+    target = ReviewTarget(
+        args.repo, args.number, args.base_ref, args.base_commit, args.head
+    )
+    sys.stdout.write(
+        review_brief(target, args.round, args.previous_head, args.merged_from)
+    )
+    return 0

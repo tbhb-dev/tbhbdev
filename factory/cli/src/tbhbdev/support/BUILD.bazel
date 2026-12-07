@@ -183,10 +183,3 @@ cli_py_library(
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
 )
-
-cli_py_library(
-    name = "review_brief",
-    srcs = ["review_brief.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-)

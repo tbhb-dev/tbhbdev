@@ -1,4 +1,4 @@
-"""Attach the CI design report to a pull request review brief at launch."""
+"""Read the CI design report for the commits in a pull request brief."""
 
 import io
 import json
@@ -6,17 +6,15 @@ import subprocess  # nosec B404
 import zipfile
 from typing import cast
 
-from tbhbdev.agent import transport
 from tbhbdev.agent.decisions import repo
 from tbhbdev.agent.model import Invalid
-from tbhbdev.support import gh_command, review_brief
+from tbhbdev.support import gh_command
 
 ARTIFACT = "design-report"
 REPORT_FILE = "design-report.md"
 GITHUB = "github.com"
 _TIMEOUT = 30
 _REFUSALS = (
-    gh_command.GHCommandError,
     OSError,
     subprocess.SubprocessError,
     Invalid,
@@ -28,8 +26,8 @@ _REFUSALS = (
 
 
 def api(path: str) -> bytes:
-    """GET PATH from the GitHub REST API as the launching account."""
-    argv = [transport.executable("gh"), "api", "--method", "GET", path]
+    """GET PATH from the GitHub REST API as the brief producer."""
+    argv = [gh_command.GH, "api", "--hostname", GITHUB, "--method", "GET", path]
     return gh_command.run(argv, stdin=b"", timeout=_TIMEOUT).stdout
 
 
@@ -58,39 +56,40 @@ def _from_run(run: object, slug: str, number: int, base: str, head: str) -> bool
     )
 
 
-def _find(slug: str, number: int, head: str) -> str | None:
+def _find(slug: str, number: int, base: str, head: str) -> str | None:
     root = f"repos/{slug}"
-    base = str(_at(_json(f"{root}/pulls/{number}"), "base", "sha"))
-    listed = _json(f"{root}/actions/artifacts?name={ARTIFACT}&per_page=100")
+    runs = _json(
+        f"{root}/actions/workflows/ci.yml/runs?event=pull_request&head_sha={head}"
+    )
+    for run in cast("list[object]", _at(runs, "workflow_runs")):
+        if _from_run(run, slug, number, base, head):
+            report = _from_artifacts(root, _at(run, "id"))
+            if report is not None:
+                return report
+    return None
+
+
+def _from_artifacts(root: str, run_id: object) -> str | None:
+    listed = _json(f"{root}/actions/runs/{run_id}/artifacts?name={ARTIFACT}")
     for artifact in cast("list[object]", _at(listed, "artifacts")):
-        run_id = _at(artifact, "workflow_run", "id")
-        if (
-            _at(artifact, "expired")
-            or _at(artifact, "workflow_run", "head_sha") != head
-        ):
-            continue
-        if _from_run(_json(f"{root}/actions/runs/{run_id}"), slug, number, base, head):
+        if _at(artifact, "name") == ARTIFACT and not _at(artifact, "expired"):
             data = api(f"{root}/actions/artifacts/{_at(artifact, 'id')}/zip")
             with zipfile.ZipFile(io.BytesIO(data)) as archive:
                 return archive.read(REPORT_FILE).decode("utf-8")
     return None
 
 
-def with_report(prompt: str, repository: str, head: str) -> str:
-    """PROMPT with the design report CI built for HEAD, when PROMPT judges a PR.
-
-    The report must come from a live design-report artifact of a pull request
-    run on the same repository, pull request, base and HEAD. Any failure to find
-    it leaves one missing-report statement in the brief.
-    """
-    number = review_brief.pull_request_of(prompt)
-    if number is None:
-        return prompt
-    report = None
+def section(repository: str, number: int, base: str, head: str) -> str:
+    """Render CI's report for the pinned PR range, or a missing-report notice."""
     try:
         git_host, owner, project = repo.parts(repository)
-        if git_host == GITHUB:
-            report = _find(f"{owner}/{project}", number, head)
+        report = (
+            _find(f"{owner}/{project}", number, base, head)
+            if git_host == GITHUB
+            else None
+        )
     except _REFUSALS:
         report = None
-    return review_brief.attach_report(prompt, head, report)
+    if report is None:
+        return f"No design report is available for {head}.\n"
+    return f"Design report for {head}:\n{report.rstrip()}\n"
