@@ -18,7 +18,8 @@ B1 stages all three sections behind a default-off switch. B2 stages `go.txt` und
 
 For an evaluation run, pass `--attr tbhb.brief.go-sections=true` to `tbhbdev agent launch`.
 Builds take paths from the issue's `Touches` line.
-For a review or a build with `--role ci_fix`, also pass `--attr tbhb.brief.go-base=REF` with the pull request's base ref or commit available in the run checkout.
+For a review or a build with `--role ci_fix`, also pass `--attr tbhb.brief.go-base=REF`.
+Use the ref or commit that the pull request targets and make it available in the run checkout.
 The run host uses the diff from its merge base with the pinned head, including deletions.
 
 ## build-issue.v4
