@@ -2,7 +2,7 @@
 # Copyright Tony Burns
 
 load("@bazel_skylib//:bzl_library.bzl", "bzl_library")
-load("@rules_go//go:def.bzl", "go_binary", "go_cross_binary")
+load("@rules_go//go:def.bzl", "go_cross_binary")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 
 package(default_visibility = ["//factory:__subpackages__"])
@@ -81,17 +81,6 @@ sh_test(
     ],
 )
 
-# The release build of the root binary. Its version comes from the stable
-# workspace status: `--stamp --workspace_status_command=factory/release_status.sh`.
-go_binary(
-    name = "tbhbdev-next-release",
-    embed = ["//factory/cli/cmd/tbhbdev-next:tbhbdev-next_lib"],
-    pure = "on",
-    static = "on",
-    tags = ["manual"],
-    x_defs = {"go.tbhb.dev/tbhbdev/factory/cli/internal/cli.version": "{STABLE_TBHBDEV_VERSION}"},
-)
-
 RELEASE_PLATFORMS = [
     "linux_amd64",
     "linux_arm64",
@@ -104,7 +93,7 @@ RELEASE_PLATFORMS = [
         name = "tbhbdev-next_" + platform,
         platform = "@rules_go//go/toolchain:" + platform,
         tags = ["manual"],
-        target = ":tbhbdev-next-release",
+        target = "//factory/cli/cmd/tbhbdev-next:tbhbdev-next-release",
     )
     for platform in RELEASE_PLATFORMS
 ]

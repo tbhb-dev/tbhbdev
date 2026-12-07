@@ -4,7 +4,6 @@
 load("@rules_go//go:def.bzl", "go_binary", "go_library")
 load("@tbhb_rules//repo:defs.bzl", "repo_files")
 
-# gazelle:go_visibility //factory:__pkg__
 # gazelle:go_visibility //factory/cli/go_checks:__pkg__
 # gazelle:go_visibility //factory/cli/internal/e2e:__pkg__
 
@@ -15,7 +14,6 @@ go_library(
     srcs = ["main.go"],
     importpath = "go.tbhb.dev/tbhbdev/factory/cli/cmd/tbhbdev-next",
     visibility = [
-        "//factory:__pkg__",
         "//factory/cli/go_checks:__pkg__",
         "//factory/cli/internal/e2e:__pkg__",
     ],
@@ -29,4 +27,16 @@ go_binary(
         "//factory/cli/go_checks:__pkg__",
         "//factory/cli/internal/e2e:__pkg__",
     ],
+)
+
+# The release build. Its version comes from the stable workspace status:
+# `--stamp --workspace_status_command=factory/release_status.sh`.
+go_binary(
+    name = "tbhbdev-next-release",
+    embed = [":tbhbdev-next_lib"],
+    pure = "on",
+    static = "on",
+    tags = ["manual"],
+    visibility = ["//factory:__pkg__"],
+    x_defs = {"go.tbhb.dev/tbhbdev/factory/cli/internal/cli.version": "{STABLE_TBHBDEV_VERSION}"},
 )
