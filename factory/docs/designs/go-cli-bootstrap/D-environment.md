@@ -53,7 +53,7 @@ Config discovery ignores Git directory overrides, set, or empty. Layer permissio
 | `TBHBDEV_CONFIG` | `load.file` | path | discover five files | all config users | No |
 | `TBHBDEV_GITHUB_TIMEOUT` | `cli.github_timeout` | duration | `20s` | repo view | No |
 | `TBHBDEV_ISSUE_JOURNAL` | `issue.journal` | directory | cache root/tbhb/issue-journal | issue | No |
-| `TBHBDEV_ISSUE_STORE` | `issue.store` | path | .tbhbdev/issues.json for snapshots, .tbhbdev/issues for vault writes | issue | No |
+| `TBHBDEV_ISSUE_STORE` | `issue.store` | path | Checkout-local defaults for snapshots and issue writes | issue | No |
 | `TBHBDEV_ISSUE_WRITER` | `issue.writer` | vault or GitHub | GitHub for qualified comments, otherwise command routing | issue | No |
 | `TBHBDEV_LOKI_URL` | `loop.loki_url` | URL | required to query | self-improve | No |
 | `TBHBDEV_NO_USER_CONFIG` | `load.no_user_config` | boolean | false | all config users | No |

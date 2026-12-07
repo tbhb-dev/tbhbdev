@@ -16,9 +16,11 @@ parent: README.md
 
 <!-- cspell:words forbidigo stdlib -->
 
-After approval file the remaining rows across H through H4 except **file later**, which await the settled tree or a consuming port. Lists give direct blockers. Repository rows include tests and BUILD changes in one PR (400 code lines, 1,500 raw). File plan records for loop tooling issues B1, B3, and D1b so their blockers resolve. Use generic briefs through B3. [Delivery](H-bootstrap-delivery.md) · [Checks and command-line arc42 sections](H-bootstrap-checks.md)
+File this Epic with the Initiative ‘The factory runs on a Go command-line tool’ as its parent. Set the Epic’s `parent_slug` to `initiative-the-factory-runs-on-a-go-cli`.
 
-Issue 25 closes on four reproducible v0.1.0 assets with checksums, installed on every agent host and used in every Python-launched run.
+After approval file the remaining rows in this appendix and the [tooling](H-bootstrap-tooling.md), [checks](H-bootstrap-checks.md), and delivery appendices. Skip rows marked **complete** or **file later**. Lists give direct blockers. Repository rows include tests and BUILD changes in one PR (400 code lines, 1,500 raw). File plan records for loop tooling issues B1, B3, and D1b so their blockers resolve. Use generic briefs through B3. [Delivery](H-bootstrap-delivery.md) · [Checks and command-line arc42 sections](H-bootstrap-checks.md)
+
+Issue 22 publishes four reproducible `v0.1.0` skeleton assets with checksums. Root help and `--version` are available in the release, and the hook path is verified with a test-only fixture. A later release requires 12b, 13, 17, and U1b. Issues 24 and 25 verify that later release’s install and use in Python-launched runs.
 
 ## First standards and review evidence
 
@@ -26,14 +28,14 @@ Index each standard on merge. Check headings, links, and rule IDs. [Standards an
 
 | Issue | `blocked_by` | Touches and verification |
 | --- | --- | --- |
-| S0. Standard for writing standards (already filed) | [] | Add the six required headings and permanent rule IDs to `docs/standards/standards.md`. Link it once from `docs/README.md`. Verify the diff touches only those two files. Filed issue |
+| S0. Standard for writing standards (**complete**) | [] | The [standard](../../../../docs/standards/standards.md) defines the six headings and permanent rule IDs. [PR 1414](https://github.com/tbhb-dev/tbhbdev/pull/1414) |
 | S1. Go and boundaries | [S0] | Add `go.md` and `go-boundaries.md`. Test allowed and forbidden edges per module and map each size limit to its check. |
 | S2. Testing | [S0] | Add `go-testing.md`. Trace safety and liveness properties, fake, and time rules to checks. |
 | S3. Performance | [S0] | Add `go-performance.md`. List each budget's input, margin, and job. |
 | S4. Human UX | [S0] | Add `ux-cli-human.md`. Match help, flags, errors, and accessibility rules to U1 fixtures. |
 | S5. Agent UX | [S0] | Add `ux-cli-agent.md`. Trace mode, status, schema, replay and dry-run rules to tests. |
 | S6. Configuration | [S0] | Add `configuration.md`. Match the eight layers, permissions and origins to golden files and each environment name to its owner. |
-| D1. Restore the design report (already filed) | [] | Change only `.github/workflows/ci.yml` and `factory/cli/tests/integration/test_ci_workflow_io.py`. The PR-only `@tbhb_rules//lint/private/design_report` Bazel job uploads `design-report.md` as artifact `design-report`. Verify the integration suite passes and `conclusion` omits the job. Filed issue |
+| D1. Restore the design report (**complete**) | [] | The PR-only job uploads `design-report.md` as artifact `design-report`, and `conclusion` omits the job. [PR 1413](https://github.com/tbhb-dev/tbhbdev/pull/1413) |
 
 [Standards and report follow-ups, brief staging, and test tooling](H-bootstrap-tooling.md)
 
@@ -41,7 +43,7 @@ Index each standard on merge. Check headings, links, and rule IDs. [Standards an
 
 | Issue | `blocked_by` | Touches and verification |
 | --- | --- | --- |
-| L0. Sibling module sources (already filed) | [] | Reuse the rules Chore. Require its two-module arch, vulnerability, branch, and mutation fixture on main. |
+| L0. Sibling module sources (**complete**) | [] | The two-module arch, vulnerability, branch, and mutation fixture is on main. [PR 1397](https://github.com/tbhb-dev/tbhbdev/pull/1397) |
 | L1. Scope `golangci` to its module | [L0] | Extend the sibling fixture. Check library and test findings under each module’s config and an empty sibling contribution to the consumer report. [Aspect change](E-modules-and-bazel.md) |
 | 2. Isolate Python coverage | [] | Test the CI selector on Go-only, Python, mixed, and broad affected labels. A Go edit that affects root `repo_files` must still skip Python coverage. |
 | 1. Checked module roots | [2, T1] | Add workspace modules, owners, READMEs, proxy declarations, arch configs, minimal binary and `//factory/cli/go_checks`. Pass three arch and three go-fix targets, reject an illegal edge, and preserve Python labels. |
@@ -63,10 +65,12 @@ Index each standard on merge. Check headings, links, and rule IDs. [Standards an
 | 11. Output and errors | [4, 6] | Test x/errs and x/output markers, streams, terminal precedence, exit classes, and redaction. Publish x and verify tag, zip, and index. |
 | 12. Root and binary skeleton | [7, 11, T4, X1, L1] | Wire main, Factory and internal/e2e to published x. Test cancellation, invalid flags, root help and `--version --json` with broken config. |
 | 12c. Bind the config loader | [10, 12] | Pin config and connect the resolver to the loader for work commands. Verify the local Bazel edge, standalone zip and golden worktree origins through the Factory. |
-| 12a. Class dispatch and hook fixture | [12c] | Classify before parsing. Create the test-only `tbhbdev-next-e2e` main and link its hook through the production input, dispatch, and invocation path. Check fixed stdin, exact response/status and untouched wrapper `argv`. |
+| 12a. Class dispatch and hook fixture | [12c] | Classify before parsing. Create the test-only `tbhbdev-next-e2e` main and link its hook through the production input, dispatch, and invocation path. Declare the fixture binary as `data` in the linked-process `go_test`. Check fixed stdin, exact response/status and untouched wrapper `argv`. |
 | 12b. Version leaf (**file later**) | [12] | Check both help forms and version JSON against the linked stamp. |
-| 13. Config inspection (**file later**) | [12c] | Wire both leaves to the Factory snapshot. Test origins, masks, and offline failures. Check Gazelle’s sibling edge, standalone build, lint, arch, pin, and package checks. |
+| 13. Config inspection (**file later**) | [12c] | Wire both leaves to the Factory snapshot. Test origins, masks, and offline failures. Check that `config show` reports the quota limit as zero and identifies the worktree as its source. Check Gazelle’s sibling edge, standalone build, lint, arch, pin, and package checks. |
 
 ## Parallel width
 
-The widest layer has **39** of the 83 start-now issues. Its members are 5, 20, 21a, 25a, A2, A3, A4, A6, A8, A9, A11, A12, A14, D1a, D1b, D1c, D3, D4, D5, D6, D7, D8, D9, D10, D11, S0b, S1, S3, S4, S5, T1a, T1b, T1c, T4a, T5, T7a, T7b, T8, and U1. None depends on another, and 39 chains cover the graph. Set `wip` and `awaiting_max` to 39 at filing. Recompute both after adding issues. Shared PR and account limits still apply. Plan limits
+Of the 92 rows, 80 are for initial filing, nine are for later filing, and three record completed work. D1a is also complete and is outside the tables. The width calculation uses the 80 initial rows and their transitive dependencies within that set. DOC1 and DOC3 remain external blockers.
+
+The largest set of mutually independent issues has **38** members. Its members are 5, 20, 21a, 25a, A2, A3, A4, A6, A8, A9, A11, A12, A14, D1b, D1c, D3, D4, D5, D6, D7, D8, D9, D10, D11, S0b, S1, S3, S4, S5, T1a, T1b, T1c, T4a, T5, T7a, T7b, T8, and U1. None depends on another, and 38 dependency chains cover the initial rows. Set `wip` and `awaiting_max` to 38 at filing. Recompute both after adding issues. Shared PR and account limits still apply. Plan limits

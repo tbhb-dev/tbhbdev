@@ -21,11 +21,11 @@ decisions_open: 0
 
 ## Summary
 
-`tbhbdev-next` is the destination for everything in or planned for the Python command-line tool. That includes agent commands, hooks, executable wrappers, and the prototype loops. Business rules live in Go domain packages and remain there when Temporal takes over scheduling and retries. Python stays for analytics and data science. The bootstrap provides four read-only leaves alongside Python. `version view` identifies the build, `config show` explains where a setting came from, `config check` validates the files and `repo view` proves an authenticated, quota-controlled read. Decision, including scope and maintainability
+`tbhbdev-next` is the destination for everything in or planned for the Python command-line tool. That includes agent commands, hooks, executable wrappers, and the prototype loops. Business rules live in Go domain packages and remain there when Temporal takes over scheduling and retries. Python stays for analytics and data science. The first Go release provides root help and `--version` alongside Python. A test-only fixture verifies hook dispatch. A later release adds four proposed read-only leaves. `version view` identifies the build, `config show` explains where a setting came from, `config check` validates the files and `repo view` proves an authenticated, quota-controlled read. Decision, including scope and maintainability
 
 ## Decisions for tbhb
 
-None. File issues with dependencies on the command tree after its next revision.
+None for the skeleton release. File the leaf and vocabulary issues for the later release after reviewers approve the revised command tree.
 
 ## Already decided
 
@@ -46,7 +46,7 @@ Config uses plain Go `Validate` methods and a cached CUE parity test. Issue, rev
 
 ## How it works
 
-The bootstrap builds and installs a separate Go executable while the Python entry point serves existing callers. New commands exercise the shared configuration loader, the output formats, and a GitHub read through the quota adapter. The port map and compatibility tests guide later changes.
+The bootstrap builds and installs a separate Go executable while the Python entry point serves existing callers. The later release’s commands exercise the shared configuration loader, the output formats, and a GitHub read through the quota adapter. The port map and compatibility tests guide later changes.
 
 ## Risks and unknowns
 
@@ -57,7 +57,7 @@ The bootstrap builds and installs a separate Go executable while the Python entr
 
 ## Plan
 
-1. After design review, land `docs/standards/standards.md` first, then the other standards. Stage the Go brief sections and review lens. Use generic live briefs until the frozen-tree evaluation passes. Bootstrap the three modules, isolate Python CI, and prove published sibling imports. Release the [four command leaves](B-commands-and-tests.md). Close after the published `factory/cli/v0.1.0` release passes install, upgrade, rollback and real-read checks, runs on every agent host and serves calls inside Python-launched runs. [Epic and dependencies](H-bootstrap-epic.md)
+1. After design review, land `docs/standards/standards.md` first, then the other standards. Stage the Go brief sections and review lens. Use generic live briefs until the frozen-tree evaluation passes. Bootstrap the three modules, isolate Python CI, and prove published sibling imports. Publish the `factory/cli/v0.1.0` skeleton. The later release waits for the [four command leaves](B-commands-and-tests.md) and the vocabulary check. Verify install, upgrade, rollback, and the authenticated read before bundling that release into Python-launched runs. [Epic and dependencies](H-bootstrap-epic.md)
 2. Port each inventory group in caller-sized changes. Start each with protocol fixtures and domain properties. Port the loops as explicit state transitions and replay their traces. Move orchestration to Temporal when its workflow is ready. [Port map](I-port-map.md) · [Model replay](M-test-doubles-and-models.md)
 3. Move quota reservation and self-install into Go. Switch hooks, wrappers, and the `tbhbdev` entry point after their callers pass compatibility tests.
 4. Retire the Python command-line tool once only the analytics and data-science workloads remain. [Quota and GitHub](N-adapters.md) · [Install](G-release-and-install.md)
