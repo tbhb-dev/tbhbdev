@@ -6,13 +6,11 @@
 package main
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"go/ast"
 	"os"
-	"path/filepath"
 	"strings"
 
 	"golang.org/x/tools/go/packages"
@@ -158,14 +156,9 @@ func reachable(edges map[string][]string, start string) []string {
 func count(pkg *packages.Package) Metrics {
 	metrics := Metrics{"lines": 0, "functions": 0, "public_names": 0}
 
-	for _, file := range pkg.GoFiles {
-		text, err := os.ReadFile(filepath.Clean(file)) //nolint:gosec // go/packages lists the file names
-		if err == nil {
-			metrics["lines"] += float64(bytes.Count(text, []byte("\n")))
-		}
-	}
-
 	for _, file := range pkg.Syntax {
+		metrics["lines"] += float64(pkg.Fset.File(file.Pos()).LineCount())
+
 		for _, decl := range file.Decls {
 			switch decl := decl.(type) {
 			case *ast.FuncDecl:
