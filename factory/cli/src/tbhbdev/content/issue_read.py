@@ -333,6 +333,9 @@ def run_if_requested(args: argparse.Namespace) -> int | None:
         filters = {name: flags[name] for name in _FILTERS if flags[name] is not None}
         if args.repo or args.fresh or args.include or filters:
             return _run(args, filters)
+    if args.verb == "show" and args.fresh:
+        msg = "live issue source is unavailable"
+        raise RuntimeError(msg)
     return None
 
 

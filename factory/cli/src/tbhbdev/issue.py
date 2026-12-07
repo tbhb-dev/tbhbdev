@@ -1,26 +1,33 @@
 """Issue staging, audit, read, and write commands."""
 
 import argparse
+import fcntl
 import json
 import os
+import re
 import subprocess  # nosec B404
 import sys
+from contextlib import nullcontext
+from hashlib import sha256
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import NoReturn, cast, override
 from uuid import uuid4
 
 from tbhbdev import content_vet, issue_check, issue_ids, issue_import, issue_status
-from tbhbdev.content import issue_read, issue_relations
+from tbhbdev.content import issue_read, issue_relations, issue_transfer
 from tbhbdev.content import issues as content
-from tbhbdev.content.issue_client import GhClient, SubprocessError
-from tbhbdev.content.issue_read import _CONNECTION, _REPOSITORY, _at, _GitHubReader
-from tbhbdev.content.issues import WorkNote, _check_text
+from tbhbdev.content.issue_client import GhClient, SubprocessError, audit, visibility
+from tbhbdev.content.issues import IssueRef, WorkNote
 lazy from tbhbdev.pull_request import close
 
-EXIT_OK = 0
-EXIT_REFUSED = 1
-EXIT_UNAVAILABLE = 2
-EXIT_USAGE = 64
+_NOTE = re.compile(r"\A---(\r?\n)(.*?)^---[ \t]*(?=\r?$)", re.MULTILINE | re.DOTALL)
+
+EXIT_STALE = 75
+
+VAULT_RECORD_KEYS = frozenset(
+    ["destination", "stack_on", "stack_reason", "needs", "blocked_by_unlinked"]
+)
 
 READ_VERBS = frozenset({"list", "show"})
 NEW_VERBS = READ_VERBS | {"update", "comment", "reopen", "view", "move"}
@@ -28,6 +35,10 @@ NEW_VERBS = READ_VERBS | {"update", "comment", "reopen", "view", "move"}
 
 class _UsageError(Exception):
     """Invalid command-line usage."""
+
+
+class _StaleNote(content.Refused):
+    """The supplied hash doesn't match the vault note."""
 
 
 class _Parser(argparse.ArgumentParser):
@@ -70,9 +81,15 @@ def _add_read_flags(parser: argparse.ArgumentParser) -> None:
 
 
 def _add_write_flags(parser: argparse.ArgumentParser) -> None:
+    parser.epilog = (
+        "Set TBHBDEV_ISSUE_WRITER to vault or github. With vault selected, "
+        "TBHBDEV_ISSUE_STORE names the Markdown note directory."
+    )
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--request-id", type=_non_blank, default=None)
     parser.add_argument("--if-version", type=_positive_int, default=None)
+    parser.add_argument("--if-sha", help="SHA-256 of the vault note's raw bytes.")
+    parser.add_argument("--lock-held", action="store_true", help="Caller holds .lock.")
 
 
 def _build_new_parser(prog: str) -> _Parser:
@@ -89,9 +106,7 @@ def _build_new_parser(prog: str) -> _Parser:
     issue_read.add_live_read_flags(listing, view, _non_blank)
 
     move = sub.add_parser("move", help="Check a proposed GitHub issue transfer.")
-    move.add_argument("id", type=_non_blank, metavar="OWNER/REPO#N")
-    move.add_argument("--repo", required=True, metavar="OWNER/REPO")
-    move.add_argument("--dry-run", action="store_true", required=True)
+    issue_transfer.add_flags(move, _non_blank)
 
     update = sub.add_parser("update", help="Update an existing issue.")
     update.add_argument("--title", type=_non_blank, default=None)
@@ -111,11 +126,7 @@ def _build_new_parser(prog: str) -> _Parser:
 
 
 def _load_store(path: Path) -> dict[str, object]:
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
-        msg = f"cannot read issue store: {exc}"
-        raise RuntimeError(msg) from exc
+    data = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(data, dict) or not isinstance(data.get("issues"), list):
         msg = "invalid issue store format"
         raise TypeError(msg)
@@ -132,11 +143,8 @@ def _find_issue(
     raise content.Refused(msg)
 
 
-def _run_read(args: argparse.Namespace, store_path: Path) -> str:
-    if args.fresh:
-        msg = "live issue source is unavailable"
-        raise RuntimeError(msg)
-    store = _load_store(store_path)
+def _run_read(args: argparse.Namespace) -> str:
+    store = _load_store(_store_path())
     if args.offline and store.get("allow_offline") is False:
         msg = "offline reads are disabled for this store"
         raise content.Refused(msg)
@@ -159,134 +167,138 @@ def _run_read(args: argparse.Namespace, store_path: Path) -> str:
     )
 
 
-def _run_comment(args: argparse.Namespace, store_path: Path) -> str:
-    original = (args.original_author, args.original_time)
-    if (ref := issue_read.qualified_ref(args.id)) is not None:
+def _run_github(args: argparse.Namespace, ref: IssueRef) -> str:
+    if args.verb == "comment":
         args.request_id = args.request_id or uuid4().hex
+        original = (args.original_author, args.original_time)
         request = (args.request_id, args.if_version)
         note = WorkNote(args.body, args.kind, args.corrects, original, request)
         return json.dumps(content.add_comment(ref, note, dry_run=args.dry_run))
-    if args.kind or args.corrects or any(original):
+    api = GhClient()
+    current = api.rest("GET", ref.path)
+    _check_version(args, current.get("version"))
+    payload = _fields(args, current.get("state"))
+    if title := payload.get("title"):
+        repo = f"{ref.owner}/{ref.repo}"
+        content.check_text(api, title, "issue title", visibility(api, repo), repo=repo)
+    if payload.get("state") == "closed":
+        content.close_issue(ref, "completed", client=api, dry_run=True)
+    if args.dry_run:
+        return json.dumps({"dry_run": True, "issue": current | payload})
+    updated = api.rest("PATCH", ref.path, dict(payload))
+    audit(ref, args.verb, "pass")
+    return json.dumps({"dry_run": False, "issue": updated})
+
+
+def _run_write(args: argparse.Namespace) -> str:
+    writer = os.environ.get("TBHBDEV_ISSUE_WRITER")
+    ref = issue_read.qualified_ref(args.id)
+    if writer == "github" or (writer is None and args.verb == "comment" and ref):
+        if ref is None or args.if_sha is not None or args.lock_held:
+            msg = "GitHub writes require owner/repo#N and accept no vault flags"
+            raise _UsageError(msg)
+        return _run_github(args, ref)
+    if writer not in (None, "vault"):
+        msg = "TBHBDEV_ISSUE_WRITER must be vault or github"
+        raise _UsageError(msg)
+    if args.verb == "comment" and any(
+        (args.kind, args.corrects, args.original_author, args.original_time)
+    ):
         msg = "work notes require a live issue reference (owner/repo#N)"
         raise _UsageError(msg)
-    return _run_write(args, store_path)
-
-
-def _transfer_audience(reader: _GitHubReader, repo: str) -> tuple[str, set[object]]:
-    metadata = reader.api.rest("GET", f"/repos/{repo}")
-    visibility = str(metadata.get("visibility")).upper()
-    if (
-        str(metadata.get("full_name")).casefold() != repo
-        or _at(metadata, "owner", "type") != "Organization"
-        or visibility not in {"PUBLIC", "INTERNAL", "PRIVATE"}
-    ):
-        msg = f"cannot confirm organization repository and visibility for {repo}"
-        raise content.Refused(msg)
-    if visibility == "PUBLIC":
-        return visibility, set()
-    owner, name = repo.split("/")
-    query = _REPOSITORY % ("$cursor: String", _CONNECTION % ("collaborators", "", "id"))
-    rows = reader.pages(query, {"owner": owner, "name": name}, "repository", repo)
-    if reader.problems or any(not isinstance(row.get("id"), str) for row in rows):
-        msg = f"cannot verify repository audience for {repo}"
-        raise content.Refused(msg)
-    return visibility, {row["id"] for row in rows}
-
-
-def _run_move(args: argparse.Namespace) -> str:
-    ref = issue_read.qualified_ref(args.id.casefold())
-    if ref is None:
-        msg = "expected a qualified address of the form owner/repo#N"
+    if writer == "vault":
+        return _run_vault(args, _store_path(".tbhbdev/issues").resolve())
+    if args.if_sha is not None or args.lock_held:
+        msg = "--if-sha and --lock-held require TBHBDEV_ISSUE_WRITER=vault"
         raise _UsageError(msg)
-    source = close.issue_repository(f"{ref.owner}/{ref.repo}")
-    target = close.issue_repository(args.repo).casefold()
-    if source == target or ref.owner != target.split("/", 1)[0]:
-        msg = "transfer requires a different repository in the same organization"
-        raise content.Refused(msg)
-    reader = _GitHubReader()
-    source_visibility, source_readers = _transfer_audience(reader, source)
-    visibility, readers = _transfer_audience(reader, target)
-    if visibility != source_visibility or readers != source_readers:
-        msg = "source and destination have incompatible visibility or audiences"
-        raise content.Refused(msg)
-    rows = reader.summaries([], ref)
-    if not rows or reader.problems:
-        msg = "cannot verify the source issue and its ID"
-        raise content.Refused(msg)
-    row = rows[0]
-    query = """query($id: ID!) { node(id: $id) { ... on Issue {
-      number repository { nameWithOwner } body milestone { title description }
-    } } }"""
-    details = _at(reader.fetch(query, {"id": row["node_id"]}), "data", "node")
-    if (
-        str(_at(details, "repository", "nameWithOwner")).casefold() != source
-        or _at(details, "number") != ref.number
-        or not isinstance(body := _at(details, "body"), str)
-    ):
-        msg = "cannot verify that the source address still names the issue"
-        raise content.Refused(msg)
-    result = {"old_address": ref.issue_id, "destination": target, "id": row["id"]}
-    if row["state"] == "closed":
-        return json.dumps(result | {"capability": "closed-unverified"})
-
-    comments = reader.related(row, "comments", "id body")
-    labels = reader.related(row, "labels", "name description")
-    titles = reader.related(
-        row,
-        "timelineItems",
-        "... on RenamedTitleEvent { previousTitle currentTitle }",
-        options=", itemTypes: [RENAMED_TITLE_EVENT]",
-    )
-    connection = _CONNECTION % ("userContentEdits", "", "diff deletedAt")
-    query = (
-        "query($id: ID!, $cursor: String) { node(id: $id) {"
-        f" ... on Issue {{ {connection} }} ... on IssueComment {{ {connection} }} }} }}"
-    )
-    edits = [
-        edit
-        for node_id in (row["node_id"], *(comment["id"] for comment in comments))
-        for edit in reader.pages(query, {"id": node_id}, "node", "issue history")
-    ]
-    if reader.problems or any(
-        edit.get("deletedAt") or not isinstance(edit.get("diff"), str) for edit in edits
-    ):
-        msg = "cannot scan incomplete issue history"
-        raise content.Refused(msg)
-    fields = cast("dict[str, object]", row["fields"])
-    milestone = _at(details, "milestone")
-    history = [row["title"], body, *fields.values()]
-    if isinstance(milestone, dict):
-        history.extend(milestone.values())
-    for item in (*comments, *labels, *titles, *edits):
-        history.extend(item.values())
-    text = "\n".join(str(value) for value in history if value is not None)
-    _check_text(reader.api, text, "issue history", visibility, repo=target)
-    return json.dumps(result | {"capability": "open-preflight-passed"})
+    return _run_snapshot_write(args)
 
 
-def _run_write(args: argparse.Namespace, store_path: Path) -> str:
+def _store_path(default: str = ".tbhbdev/issues.json") -> Path:
+    return Path(os.environ.get("TBHBDEV_ISSUE_STORE", default))
+
+
+def _check_version(args: argparse.Namespace, version: object) -> None:
+    if args.if_version is not None and version != args.if_version:
+        msg = f"version mismatch: expected {args.if_version}, got {version}"
+        raise content.Refused(msg)
+
+
+def _fields(args: argparse.Namespace, state: object) -> dict[str, str]:
+    if args.verb == "reopen":
+        if state == "open":
+            msg = f"issue {args.id} is already open"
+            raise content.Refused(msg)
+        return {"state": "open"}
+    return {
+        key: value for key in ("title", "state") if (value := getattr(args, key, None))
+    }
+
+
+def _run_vault(args: argparse.Namespace, vault: Path) -> str:
+    filename = args.id if args.id.endswith(".md") else f"{args.id}.md"
+    note = (vault / filename).resolve()
+    if not note.is_relative_to(vault):
+        msg = "the issue note must be inside the vault"
+        raise _UsageError(msg)
+    with nullcontext() if args.lock_held else (vault / ".lock").open("a") as lock:
+        if lock is not None:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        raw = note.read_bytes()
+        if args.if_sha != sha256(raw).hexdigest():
+            msg = "vault note changed or --if-sha was omitted"
+            raise _StaleNote(msg)
+        edited = _edit_note(args, raw.decode())
+        if not args.dry_run:
+            with TemporaryDirectory(dir=note.parent) as directory:
+                temporary = Path(directory) / note.name
+                temporary.write_bytes(edited.encode())
+                temporary.chmod(note.stat().st_mode & 0o777)
+                temporary.replace(note)
+    return json.dumps({"dry_run": args.dry_run, "issue": args.id, "note": edited})
+
+
+def _edit_note(args: argparse.Namespace, text: str) -> str:
+    match = _NOTE.match(text)
+    if match is None:
+        msg = "the issue note needs YAML frontmatter"
+        raise content.Refused(msg)
+    newline, header = match.groups()
+    values = dict(re.findall(r"""(?m)^["']?([a-z_]+)["']?:[ \t]*([^#\r\n]*)""", header))
+    version = int(values.get("version", "0").strip(" \t\"'"))
+    _check_version(args, version)
+    fields = _fields(args, values.get("state", "open").strip(" \t\"'"))
+    fields["version"] = str(version + 1)
+    if "title" in fields:
+        fields["title"] = json.dumps(fields["title"], ensure_ascii=False)
+    if args.request_id is not None:
+        fields["last_request_id"] = json.dumps(args.request_id, ensure_ascii=False)
+    for key, value in fields.items():
+        line = f"{key}: {value}"
+        key_pattern = rf"""(?:{key}|"{key}"|'{key}')"""
+        pattern = rf"(?m)^{key_pattern}:[^\r\n]*(?:(?:\r?\n)+[ \t]+[^\r\n]*)*"
+        header, replaced = re.subn(pattern, lambda _, line=line: line, header)
+        if not replaced:
+            header += line + newline
+    edited = text[: match.start(2)] + header + text[match.end(2) :]
+    if args.verb == "comment":
+        edited += f"{newline}{newline}## Comment{newline}{newline}{args.body}{newline}"
+    return edited
+
+
+def _run_snapshot_write(args: argparse.Namespace) -> str:
+    store_path = _store_path()
     store = _load_store(store_path)
     issues = cast("list[dict[str, object]]", store["issues"])
     index, item = _find_issue(issues, args.id)
-    if args.if_version is not None and item.get("version") != args.if_version:
-        msg = f"version mismatch: expected {args.if_version}, got {item.get('version')}"
-        raise content.Refused(msg)
-    updated = dict(item)
-    if args.verb == "update":
-        if args.title is not None:
-            updated["title"] = args.title
-        if args.state is not None:
-            updated["state"] = args.state
-    elif args.verb == "comment":
-        comments = list(cast("list[object]", updated.get("comments", [])))
-        comments.append({"body": args.body, "request_id": args.request_id})
-        updated["comments"] = comments
-    else:
-        if updated.get("state") == "open":
-            msg = f"issue {args.id} is already open"
-            raise content.Refused(msg)
-        updated["state"] = "open"
-    updated["version"] = cast("int", updated.get("version", 0)) + 1
+    version = item.get("version", 0)
+    _check_version(args, version)
+    updated = item | _fields(args, item.get("state"))
+    if args.verb == "comment":
+        comments = cast("list[object]", updated.get("comments", []))
+        note = {"body": args.body, "request_id": args.request_id}
+        updated["comments"] = [*comments, note]
+    updated["version"] = cast("int", version) + 1
     if args.request_id is not None:
         updated["last_request_id"] = args.request_id
     if not args.dry_run:
@@ -304,20 +316,20 @@ def _run_new(argv: list[str], prog: str) -> int:
             parser.error("update needs --title or --state")
         if (status := issue_read.run_if_requested(args)) is not None:
             return status
-        store_path = Path(os.environ.get("TBHBDEV_ISSUE_STORE", ".tbhbdev/issues.json"))
-        write = _run_comment if args.verb == "comment" else _run_write
-        run = _run_read if args.verb in READ_VERBS else write
-        output = _run_move(args) if args.verb == "move" else run(args, store_path)
+        run = _run_read if args.verb in READ_VERBS else _run_write
+        output = issue_transfer.run(args) if args.verb == "move" else run(args)
     except (_UsageError, argparse.ArgumentTypeError, content.Refused) as exc:
         print(f"{prog}: {exc}", file=sys.stderr)
-        return EXIT_REFUSED if isinstance(exc, content.Refused) else EXIT_USAGE
+        if isinstance(exc, _StaleNote):
+            return EXIT_STALE
+        return 1 if isinstance(exc, content.Refused) else 64
     except (OSError, RuntimeError, TypeError, ValueError, SubprocessError) as exc:
         request = getattr(args, "request_id", None)
         suffix = f" (request ID {request})" if request else ""
         print(f"{prog}: {exc}{suffix}", file=sys.stderr)
-        return EXIT_UNAVAILABLE
+        return 2
     print(output)
-    return EXIT_OK
+    return 0
 
 
 def _run_staged(argv: list[str], prog: str) -> int:
@@ -333,8 +345,8 @@ def _run_staged(argv: list[str], prog: str) -> int:
     lint.add_argument("--schemas", type=Path, default=content_vet.SCHEMAS)
     check = commands.add_parser("check", help="Check a live GitHub issue.")
     check.add_argument("source", help="owner/repo#N.")
-    check.add_argument("--json", action="store_true")
-    check.add_argument("--set-readiness", action="store_true")
+    for flag in ("--json", "--set-readiness", "--comment"):
+        check.add_argument(flag, action="store_true")
     check.add_argument("--schemas", type=Path, default=content_vet.SCHEMAS)
     stage = commands.add_parser("import", help="Check staged issue blocks.")
     stage.add_argument("file", type=Path)
@@ -355,17 +367,25 @@ def _run_staged(argv: list[str], prog: str) -> int:
         "relations-audit", help="Audit issue relations on a snapshot."
     )
     relations.add_argument("file", type=Path)
+    record_audit = commands.add_parser(
+        "record-audit",
+        help="Compare open imported issues against their record blocks.",
+    )
+    record_audit.add_argument("file", type=Path)
     args = parser.parse_args(argv)
-    if args.command == "relations-audit":
-        return issue_relations.audit(args.file, prog)
+    auditors = {
+        "relations-audit": issue_relations.audit,
+        "record-audit": _audit_record_blocks,
+    }
+    if auditor := auditors.get(args.command):
+        return auditor(args.file, prog)
     if args.command == "lint":
         return _lint(args, prog)
     if args.command == "check":
         return issue_check.run(
             args.source,
             json_output=args.json,
-            schemas=args.schemas,
-            set_readiness=args.set_readiness,
+            **{k: getattr(args, k) for k in ("schemas", "set_readiness", "comment")},
         )
     if args.command == "ids":
         return issue_ids.run(args.file, prog)
@@ -437,10 +457,62 @@ def _lint(args: argparse.Namespace, prog: str) -> int:
     return 1 if result.refusals else 0
 
 
+def _missing_record_keys(entry: dict[str, object]) -> tuple[str, list[str]] | None:
+    issue_id = str(entry["id"])
+    if entry.get("state", "open") != "open" or not entry.get("imported", True):
+        return None
+    vault = cast("dict[str, object]", entry.get("vault") or {})
+    raw_body = entry.get("body")
+    _, existing = content.split_issue_record("" if raw_body is None else str(raw_body))
+    present = existing if isinstance(existing, dict) else {}
+    missing = [
+        k
+        for k, v in vault.items()
+        if k in VAULT_RECORD_KEYS and v is not None and k not in present
+    ]
+    return (issue_id, missing) if missing else None
+
+
+def _load_record_findings(file: Path) -> list[tuple[str, list[str]]]:
+    raw = cast("dict[str, object]", json.loads(file.read_text(encoding="utf-8")))
+    raw_issues = cast("list[dict[str, object]]", raw["issues"])
+    return [
+        finding
+        for entry in raw_issues
+        if (finding := _missing_record_keys(entry)) is not None
+    ]
+
+
+def _audit_record_blocks(file: Path, prog: str) -> int:
+    try:
+        findings = _load_record_findings(file)
+    except (
+        OSError,
+        UnicodeError,
+        json.JSONDecodeError,
+        TypeError,
+        ValueError,
+        KeyError,
+        AttributeError,
+    ) as exc:
+        print(f"{prog}: cannot read issue records: {exc}", file=sys.stderr)
+        return 2
+    for issue_id, missing in findings:
+        print(f"{issue_id}: {', '.join(missing)}")
+    return 1 if findings else 0
+
+
 def main(argv: list[str], prog: str) -> int:
     """Dispatch issue commands to their implementations."""
     verb = argv[:1]
-    if verb in (["import"], ["ids"], ["lint"], ["check"], ["relations-audit"]):
+    if verb in (
+        ["import"],
+        ["ids"],
+        ["lint"],
+        ["check"],
+        ["relations-audit"],
+        ["record-audit"],
+    ):
         return _run_staged(argv, prog)
     if verb and verb[0] in NEW_VERBS:
         return _run_new(argv, prog)

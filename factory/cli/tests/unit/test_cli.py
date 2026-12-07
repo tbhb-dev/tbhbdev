@@ -1,8 +1,10 @@
 """Tests for the `tbhbdev` command's dispatch to its tools."""
 
+import fcntl
 import json
 import subprocess
 import sys
+from hashlib import sha256
 from typing import TYPE_CHECKING
 from unittest.mock import Mock
 
@@ -14,6 +16,8 @@ from tbhbdev.self_improve import records
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from tbhbdev.content_model import Json
 
 USAGE = cli.usage(cli.TOOLS)
 
@@ -497,3 +501,310 @@ def test_relations_audit_unreadable_snapshot_returns_2(
     captured = capsys.readouterr()
     assert captured.out == ""
     assert "cannot read issue snapshot" in captured.err
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        ("unknown", "2", [], "TBHBDEV_ISSUE_WRITER must be vault or github"),
+        ("github", "2", [], "GitHub writes require owner/repo#N"),
+        ("github", "example/demo#2", ["--lock-held"], "accept no vault flags"),
+        (None, "2", ["--if-sha", "hash"], "require TBHBDEV_ISSUE_WRITER=vault"),
+        ("vault", "../outside", [], "the issue note must be inside the vault"),
+    ],
+)
+def test_writer_rejects_invalid_routing(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    case: tuple[str | None, str, list[str], str],
+) -> None:
+    writer, issue_id, flags, error = case
+    monkeypatch.setenv("TBHBDEV_ISSUE_STORE", str(tmp_path / "vault"))
+    if writer is None:
+        monkeypatch.delenv("TBHBDEV_ISSUE_WRITER", raising=False)
+    else:
+        monkeypatch.setenv("TBHBDEV_ISSUE_WRITER", writer)
+    client = Mock()
+    monkeypatch.setattr("tbhbdev.issue.GhClient", client)
+
+    assert cli.main(["issue", "reopen", issue_id, *flags]) == 64
+    assert error in capsys.readouterr().err
+    client.assert_not_called()
+
+
+def test_vault_writer_requires_frontmatter(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("TBHBDEV_ISSUE_WRITER", "vault")
+    monkeypatch.setenv("TBHBDEV_ISSUE_STORE", str(tmp_path))
+    note = tmp_path / "2.md"
+    before = b"Issue text without frontmatter.\n"
+    note.write_bytes(before)
+
+    digest = sha256(before).hexdigest()
+    assert cli.main(["issue", "reopen", "2", "--if-sha", digest]) == 1
+    assert "the issue note needs YAML frontmatter" in capsys.readouterr().err
+    assert note.read_bytes() == before
+
+
+def test_vault_write_without_request_id_preserves_previous_id(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("TBHBDEV_ISSUE_WRITER", "vault")
+    monkeypatch.setenv("TBHBDEV_ISSUE_STORE", str(tmp_path))
+    note = tmp_path / "2.md"
+    before = b'---\nstate: closed\nlast_request_id: "prior"\n---\nIssue text.\n'
+    note.write_bytes(before)
+
+    digest = sha256(before).hexdigest()
+    assert cli.main(["issue", "reopen", "2", "--if-sha", digest]) == 0
+    assert note.read_bytes() == (
+        b'---\nstate: open\nlast_request_id: "prior"\nversion: 1\n---\nIssue text.\n'
+    )
+
+
+def test_github_close_dry_run_validates_without_patching(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("TBHBDEV_ISSUE_WRITER", "github")
+    client = Mock()
+    client.rest.return_value = {"state": "open"}
+    monkeypatch.setattr("tbhbdev.issue.GhClient", Mock(return_value=client))
+    close_issue = Mock()
+    monkeypatch.setattr("tbhbdev.issue.content.close_issue", close_issue)
+    issue_id = "example/demo#2"
+
+    command = ["issue", "update", issue_id, "--state", "closed", "--dry-run"]
+    assert cli.main(command) == 0
+    assert json.loads(capsys.readouterr().out) == {
+        "dry_run": True,
+        "issue": {"state": "closed"},
+    }
+    client.rest.assert_called_once_with("GET", "/repos/example/demo/issues/2")
+    close_issue.assert_called_once()
+    ref, reason = close_issue.call_args.args
+    assert ref.path == "/repos/example/demo/issues/2"
+    assert reason == "completed"
+    assert close_issue.call_args.kwargs == {"client": client, "dry_run": True}
+
+
+@pytest.mark.parametrize(
+    ("verb", "flags", "expected"),
+    [
+        ("update", ["--title", "Renamed"], b'title: "Renamed"\r\nstate: closed'),
+        ("comment", ["--body", "One comment"], b"One comment"),
+        ("reopen", [], b"state: open\r\n"),
+    ],
+)
+def test_writer_selects_one_store(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    verb: str,
+    flags: list[str],
+    expected: bytes,
+) -> None:
+    issue_id = "example/demo#2"
+    note = tmp_path / f"{issue_id}.md"
+    note.parent.mkdir()
+    before = (
+        b"---\r\ntitle: >-\r\n  Original\r\nstate: closed\r\n---\r\nIssue text.\r\n"
+    )
+    note.write_bytes(before)
+    monkeypatch.setenv("TBHBDEV_ISSUE_STORE", str(tmp_path))
+    monkeypatch.setenv("TBHBDEV_ISSUE_WRITER", "vault")
+    client = Mock()
+    monkeypatch.setattr("tbhbdev.issue.GhClient", Mock(return_value=client))
+    monkeypatch.setattr("tbhbdev.issue.audit", Mock())
+    monkeypatch.setattr("tbhbdev.issue.visibility", Mock(return_value="PUBLIC"))
+    monkeypatch.setattr("tbhbdev.issue.content.check_text", Mock())
+    comment = Mock(return_value={"id": 7})
+    monkeypatch.setattr("tbhbdev.issue.content.add_comment", comment)
+    client.rest.return_value = {"state": "closed"}
+    command = ["issue", verb, issue_id, *flags]
+
+    flock = Mock(wraps=fcntl.flock)
+    monkeypatch.setattr(fcntl, "flock", flock)
+    assert cli.main(command) == 75
+    stale = sha256(before.replace(b"\r\n", b"\n")).hexdigest()
+    assert cli.main([*command, "--if-sha", stale]) == 75
+    assert note.read_bytes() == before
+    assert flock.call_count == 2
+    client.rest.assert_not_called()
+    comment.assert_not_called()
+
+    digest = sha256(before).hexdigest()
+    checked = [*command, "--if-sha", digest, "--request-id", "req-1"]
+    assert cli.main([*checked, "--dry-run"]) == 0
+    assert note.read_bytes() == before
+    with (tmp_path / ".lock").open("a") as lock:
+        flock(lock, fcntl.LOCK_EX)
+        flock.reset_mock()
+        flock.side_effect = AssertionError("caller already holds the lock")
+        assert cli.main([*checked, "--lock-held"]) == 0
+        flock.assert_not_called()
+    after = note.read_bytes()
+    assert after.count(expected) == 1
+    assert b"version: 1\r\n" in after
+    assert b'last_request_id: "req-1"\r\n' in after
+
+    monkeypatch.setenv("TBHBDEV_ISSUE_WRITER", "github")
+    assert cli.main(command) == 0
+    assert note.read_bytes() == after
+    if verb == "comment":
+        comment.assert_called_once()
+    else:
+        payload = {"title": "Renamed"} if verb == "update" else {"state": "open"}
+        client.rest.assert_any_call("PATCH", "/repos/example/demo/issues/2", payload)
+
+
+_MOVE_UUID = "11111111-1111-4111-8111-111111111111"
+_MOVE_SOURCE = "example/source"
+_MOVE_TARGET = "example/dest"
+
+
+def _move_page(root: str, *nodes: Json) -> Json:
+    return {
+        "data": {
+            root: {
+                "page": {
+                    "nodes": list(nodes),
+                    "totalCount": len(nodes),
+                    "pageInfo": {"hasNextPage": False},
+                },
+            },
+        },
+    }
+
+
+def _issue_replies(case: str) -> dict[str, Json]:
+    node: Json = {
+        "id": "I_issue",
+        "number": 7,
+        "title": "Original title",
+        "body": "Issue body",
+        "state": "CLOSED" if case == "closed" else "OPEN",
+        "updatedAt": "2026-01-01T00:00:00Z",
+    }
+    details: Json = node | {
+        "repository": {
+            "nameWithOwner": _MOVE_TARGET if case == "moved" else _MOVE_SOURCE
+        },
+    }
+    if case != "no-milestone":
+        details["milestone"] = {"title": "Milestone title"}
+    edits: Json = {
+        "diff": "Prior text",
+        "deletedAt": "2026-01-01" if case == "deleted-edit" else None,
+    }
+    return {
+        "issue(number:": {
+            "data": {"repository": {"issue": None if case == "missing" else node}}
+        },
+        "issueFieldValues(": _move_page(
+            "node", {"field": {"name": "ID"}, "text": _MOVE_UUID}
+        ),
+        "milestone {": {"data": {"node": details}},
+        "comments(": _move_page("node", {"id": "IC_comment", "body": "Comment text"}),
+        "labels(": _move_page("node", {"name": "Label name"}),
+        "timelineItems(": _move_page("node", {"previousTitle": "Prior title"}),
+        "userContentEdits(": _move_page("node", edits),
+    }
+
+
+class _GitHub:
+    def __init__(self, case: str) -> None:
+        self.case = case
+        self.replies = _issue_replies(case)
+
+    def rest(self, method: str, path: str) -> Json:
+        assert method == "GET"
+        repo = path.removeprefix("/repos/")
+        assert repo in {_MOVE_SOURCE, _MOVE_TARGET}
+        case = self.case
+        private = case in {"private", "audience", "restricted-audience"} or (
+            case == "visibility" and repo == _MOVE_SOURCE
+        )
+        return {
+            "full_name": repo,
+            "owner": {"type": "User" if case == "bad-repository" else "Organization"},
+            "visibility": "private" if private else "public",
+        }
+
+    def graphql(self, query: str, variables: Json) -> Json:
+        if "collaborators(" in query:
+            if self.case == "restricted-audience":
+                return _move_page("repository", {})
+            login = variables["name"] if self.case == "audience" else "same-reader"
+            return _move_page("repository", {"id": login})
+        return next(reply for field, reply in self.replies.items() if field in query)
+
+
+@pytest.mark.parametrize(
+    ("case", "status", "expected"),
+    [
+        ("open", 0, "open-preflight-passed"),
+        ("closed", 0, "closed-unverified"),
+        ("private", 0, "open-preflight-passed"),
+        ("no-milestone", 0, "open-preflight-passed"),
+        ("bad-repository", 1, "cannot confirm organization repository"),
+        ("visibility", 1, "incompatible visibility or audiences"),
+        ("audience", 1, "incompatible visibility or audiences"),
+        ("restricted-audience", 1, "cannot verify repository audience"),
+        ("missing", 1, "cannot verify the source issue and its ID"),
+        ("moved", 1, "source address still names the issue"),
+        ("deleted-edit", 1, "cannot scan incomplete issue history"),
+        ("same-repo", 1, "requires a different repository"),
+        ("invalid-address", 64, "expected a qualified address"),
+    ],
+)
+def test_move_preflight(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    case: str,
+    status: int,
+    expected: str,
+) -> None:
+    address = "7" if case == "invalid-address" else f"{_MOVE_SOURCE}#7"
+    target = _MOVE_SOURCE if case == "same-repo" else _MOVE_TARGET
+    scans: list[str] = []
+
+    def scan(
+        _api: object, text: str, what: str, _visibility: str, *, repo: str
+    ) -> None:
+        assert (what, repo) == ("issue history", _MOVE_TARGET)
+        scans.append(text)
+
+    github = _GitHub(case)
+    monkeypatch.setattr("tbhbdev.content.issue_client.GhClient.rest", github.rest)
+    monkeypatch.setattr("tbhbdev.content.issue_client.GhClient.graphql", github.graphql)
+    monkeypatch.setattr("tbhbdev.content.issue_transfer.check_text", scan)
+    monkeypatch.setenv("TBHBDEV_ISSUE_WRITER", "vault")
+
+    assert cli.main(["issue", "move", address, "--repo", target, "--dry-run"]) == status
+    result = capsys.readouterr()
+    if status:
+        assert expected in result.err
+        assert not result.out
+    else:
+        assert json.loads(result.out) == {
+            "old_address": address,
+            "destination": target,
+            "id": _MOVE_UUID,
+            "capability": expected,
+        }
+    if expected == "open-preflight-passed":
+        (text,) = scans
+        for part in (
+            "Issue body",
+            "Comment text",
+            "Label name",
+            "Prior title",
+            "Prior text",
+        ):
+            assert part in text
+    else:
+        assert not scans

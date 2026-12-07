@@ -6,8 +6,10 @@
 
 import argparse
 import ast
+import json
 import os
 import re
+import subprocess  # nosec B404
 import sys
 import tokenize
 import tomllib
@@ -32,6 +34,7 @@ NOQA = re.compile(r"#\s*(?:(?:ruff|flake8):\s*)?noqa\b(?::\s*(.*))?", re.IGNOREC
 CODES = re.compile(r"[A-Z]+\d+(?:[\s,]+[A-Z]+\d+)*", re.IGNORECASE)
 NOLINT = re.compile(r"//[ \t]*nolint(?=$|[ \t:]|//)(?::([^/]*))?")
 GO_GENERATED = re.compile(r"// Code generated .* DO NOT EDIT\.")
+OVERSIZE = re.compile(r"(.+): (\d+) code lines \(ceiling (\d+)\)")
 GO_TOKEN = re.compile(
     r"""//[^\n]*|/\*[\s\S]*?\*/|`[^`]*`|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'"""
 )
@@ -270,6 +273,39 @@ def check(root: Path, base: str, head: str) -> list[str]:
     return errors
 
 
+def gh(*args: str, root: Path) -> str:
+    return subprocess.run(  # noqa: S603  # nosec B603, B607
+        ["gh", *args],  # noqa: S607
+        cwd=root,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+
+
+def file_split_issues(root: Path, oversized: list[str]) -> None:
+    for message in oversized:
+        match = cast("re.Match[str]", OVERSIZE.fullmatch(message))
+        path, lines, ceiling = match.groups()
+        title = f"chore: split {path}"
+        body = (
+            f"`{path}` has {lines} code lines, over its ceiling of {ceiling}."
+            " Split it into smaller modules with no behavior change."
+        )
+        try:
+            search = f"{title} in:title"
+            listing = gh(
+                *("issue", "list", "--state", "open", "--search", search),
+                *("--json", "title"),
+                root=root,
+            )
+            if any(issue["title"] == title for issue in json.loads(listing)):
+                continue
+            gh("issue", "create", "--title", title, "--body", body, root=root)
+        except (OSError, subprocess.CalledProcessError) as error:
+            sys.stderr.write(f"lint_baselines: could not file {title!r}: {error}\n")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("revisions", nargs=2, metavar=("base", "head"))
@@ -280,6 +316,11 @@ def main() -> int:
     except (GitError, KeyError, SyntaxError, tokenize.TokenError, ValueError) as error:
         sys.stderr.write(f"lint_baselines: {error}\n")
         return 2
+    if os.environ.get("GITHUB_EVENT_NAME") == "merge_group":
+        # The queue gates main, so a size ceiling files a split issue, not a failure.
+        oversized = [error for error in errors if OVERSIZE.fullmatch(error)]
+        errors = [error for error in errors if error not in oversized]
+        file_split_issues(root, oversized)
     for error in errors:
         sys.stderr.write(f"lint_baselines: {error}\n")
     return int(bool(errors))
