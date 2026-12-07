@@ -458,6 +458,7 @@ def change_checkout(workspace: Path, change: str) -> None:
         ("stacked", ""),
         ("stacked base only", "no run commit has a valid pull request title"),
         ("stacked invalid title", "no run commit has a valid pull request title"),
+        ("stacked missing base", "cannot verify the fetched base commits"),
     ],
 )
 def test_fault_draft(
@@ -472,10 +473,10 @@ def test_fault_draft(
     run, ready = launched_run(workspace, base)
     if change.startswith("stacked"):
         (workspace / "stack.txt").write_text("base work\n")
-        run.files.write(
-            "fetched_bases", commit(workspace, "chore: prepare the stack base")
-        )
+        stacked_base = commit(workspace, "chore: prepare the stack base")
         run.request = replace(run.request, fetch_refs=(STACK_REF,))
+        if change != "stacked missing base":
+            run.files.write("fetched_bases", stacked_base)
     tip, subject = prepare_fault_draft_checkout(workspace, change, monkeypatch)
     pulls.configure_mock(side_effect=replies(change))
     tokens, header = {"without token": ([None, None], None)}.get(
