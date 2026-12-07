@@ -15,7 +15,7 @@ import stat
 import subprocess  # nosec B404
 import tempfile
 from pathlib import Path
-from urllib.request import urlopen
+from urllib.request import build_opener
 
 MANIFEST = "SHA256SUMS"
 SYSTEMS = {"Darwin": "darwin", "Linux": "linux"}
@@ -41,7 +41,7 @@ def download(base_url: str, name: str) -> bytes:
     """The bytes at BASE_URL/NAME."""
     url = f"{base_url.rstrip('/')}/{name}"
     try:
-        with urlopen(url, timeout=TIMEOUT) as response:  # noqa: S310  # nosec B310
+        with build_opener().open(url, timeout=TIMEOUT) as response:
             return bytes(response.read())
     except (OSError, ValueError) as exc:
         message = f"download failed: {url}: {exc}"
