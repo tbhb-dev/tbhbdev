@@ -8,6 +8,7 @@ repo_files(visibility = ["//factory/cli:__subpackages__"])
 
 exports_files([
     "test_adr.py",
+    "test_adr_decision.py",
     "test_cli.py",
     "test_content_model.py",
     "test_content_vet.py",
@@ -336,6 +337,30 @@ cli_py_test(
 )
 
 cli_py_test(
+    name = "test_decision_read",
+    srcs = ["test_decision_read.py"],
+    imports = [".."],
+    pyi_deps = ["@cli_pip//pytest"],
+    deps = [
+        "//factory/cli/src/tbhbdev:adr_decision",
+        "//factory/cli/src/tbhbdev:cli",
+        "//factory/cli/src/tbhbdev/content:decision_read",
+        "//factory/cli/src/tbhbdev/content:issue_snapshot",
+        "//factory/cli/tests:conftest",
+    ],
+)
+
+cli_py_test(
+    name = "test_adr_decision",
+    srcs = ["test_adr_decision.py"],
+    imports = [".."],
+    deps = [
+        "//factory/cli/src/tbhbdev:adr_decision",
+        "//factory/cli/tests:conftest",
+    ],
+)
+
+cli_py_test(
     name = "test_adr",
     srcs = ["test_adr.py"],
     imports = [".."],
@@ -420,7 +445,9 @@ cli_py_test(
     imports = [".."],
     deps = [
         "//factory/cli/src/tbhbdev:cli",
+        "//factory/cli/src/tbhbdev/content:issue_snapshot",
         "//factory/cli/tests:conftest",
+        "//factory/cli/tests/unit/content:snapshot_cases",
         "@cli_pip//pytest",
     ],
 )

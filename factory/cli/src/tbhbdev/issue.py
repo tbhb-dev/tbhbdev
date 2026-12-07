@@ -24,7 +24,13 @@ from tbhbdev import (
     issue_status,
     userconfig,
 )
-from tbhbdev.content import issue_client, issue_read, issue_relations, issue_transfer
+from tbhbdev.content import (
+    decision_read,
+    issue_client,
+    issue_read,
+    issue_relations,
+    issue_transfer,
+)
 from tbhbdev.content import issues as content
 from tbhbdev.content.issue_client import GitHubClient, SubprocessError, visibility
 from tbhbdev.content.issues import IssueRef, WorkNote
@@ -35,7 +41,7 @@ _NOTE = re.compile(r"\A---(\r?\n)(.*?)^---[ \t]*(?=\r?$)", re.MULTILINE | re.DOT
 
 EXIT_STALE = 75
 
-READ_VERBS = frozenset({"list", "show"})
+READ_VERBS = frozenset({"list", "show", "search"})
 NEW_VERBS = READ_VERBS | {"update", "comment", "reopen", "view", "move"}
 
 
@@ -53,47 +59,14 @@ class _Parser(argparse.ArgumentParser):
         raise _UsageError(message)
 
 
-def _int_at_least(raw: str, minimum: int) -> int:
-    value = int(raw)
-    if value < minimum:
-        msg = f"expected >= {minimum}, got {raw!r}"
-        raise ArgumentTypeError(msg)
-    return value
-
-
-def _positive_int(raw: str) -> int:
-    return _int_at_least(raw, 1)
-
-
-def _non_negative_int(raw: str) -> int:
-    return _int_at_least(raw, 0)
-
-
-def _non_blank(raw: str) -> str:
-    if not raw.strip():
-        msg = "blank"
-        raise ArgumentTypeError(msg)
-    return raw
-
-
-def _add_read_flags(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--json", action="store_true")
-    freshness = parser.add_mutually_exclusive_group()
-    freshness.add_argument("--offline", action="store_true")
-    freshness.add_argument("--snapshot", action="store_true")
-    freshness.add_argument("--fresh", action="store_true")
-    parser.add_argument("--limit", type=_positive_int, default=None)
-    parser.add_argument("--cursor", type=_non_negative_int, default=0)
-
-
 def _add_write_flags(parser: argparse.ArgumentParser) -> None:
     parser.epilog = (
         "Set TBHBDEV_ISSUE_WRITER to vault or github. With vault selected, "
         "TBHBDEV_ISSUE_STORE names the Markdown note directory."
     )
     parser.add_argument("--dry-run", action="store_true")
-    parser.add_argument("--request-id", type=_non_blank, default=None)
-    parser.add_argument("--if-version", type=_positive_int, default=None)
+    parser.add_argument("--request-id", type=decision_read.non_blank, default=None)
+    parser.add_argument("--if-version", type=decision_read.positive_int, default=None)
     parser.add_argument("--if-sha", help="SHA-256 of the vault note's raw bytes.")
     parser.add_argument("--lock-held", action="store_true", help="Caller holds .lock.")
 
@@ -104,25 +77,25 @@ def _build_new_parser(prog: str) -> _Parser:
 
     listing = sub.add_parser("list", help="List issues.")
     show = sub.add_parser("show", help="Show one issue.")
-    show.add_argument("id", type=_non_blank)
-    for reader in (listing, show):
-        _add_read_flags(reader)
-
+    show.add_argument("id", type=decision_read.non_blank)
     view = sub.add_parser("view", help="View a GitHub issue.")
-    issue_transfer.add_flags(sub.add_parser, listing, view, _non_blank)
+    issue_transfer.add_flags(sub.add_parser, listing, view, decision_read.non_blank)
+    decision_read.add_flags(sub.add_parser, (listing, show, view))
 
     update = sub.add_parser("update", help="Update an existing issue.")
-    update.add_argument("--title", type=_non_blank, default=None)
+    update.add_argument("--title", type=decision_read.non_blank, default=None)
     update.add_argument("--state", choices=("open", "closed"), default=None)
     comment = sub.add_parser("comment", help="Append a note to owner/repo#N.")
-    comment.add_argument("--body", required=True, type=_non_blank)
+    comment.add_argument("--body", required=True, type=decision_read.non_blank)
     comment.add_argument("--kind", choices=content.WORK_NOTE_KINDS)
-    comment.add_argument("--corrects", type=_positive_int, metavar="COMMENT_ID")
-    comment.add_argument("--original-author", type=_non_blank)
-    comment.add_argument("--original-time", type=_non_blank)
+    comment.add_argument(
+        "--corrects", type=decision_read.positive_int, metavar="COMMENT_ID"
+    )
+    comment.add_argument("--original-author", type=decision_read.non_blank)
+    comment.add_argument("--original-time", type=decision_read.non_blank)
     reopen = sub.add_parser("reopen", help="Reopen a closed issue.")
     for writer in (update, comment, reopen):
-        writer.add_argument("id", type=_non_blank)
+        writer.add_argument("id", type=decision_read.non_blank)
         _add_write_flags(writer)
 
     return parser
@@ -317,6 +290,12 @@ def _run_new(argv: list[str], prog: str) -> int:
         args = parser.parse_args(argv)
         if args.verb == "update" and args.title is None and args.state is None:
             parser.error("update needs --title or --state")
+        if (
+            status := decision_read.run_if_requested(
+                args, lambda: _load_store(_store_path())
+            )
+        ) is not None:
+            return status
         if (status := issue_transfer.run_if_requested(args)) is not None:
             return status
         output = _run_read(args) if args.verb in READ_VERBS else _run_write(args)
@@ -499,7 +478,7 @@ def main(argv: list[str], prog: str) -> int:
     """Dispatch issue commands to their implementations."""
     if argv[:1] == ["create"]:
         return issue_creation.main(argv[1:], prog)
-    if argv and argv[0] in {
+    staged = {
         "import",
         "ids",
         "lint",
@@ -507,7 +486,8 @@ def main(argv: list[str], prog: str) -> int:
         "relations-audit",
         "record-audit",
         "move-touches",
-    }:
+    }
+    if argv and argv[0] in staged:
         return _run_staged(argv, prog)
     if argv and argv[0] in NEW_VERBS:
         return _run_new(argv, prog)
