@@ -114,39 +114,53 @@ func Resolve(opts Options) (Settings, error) {
 		return Settings{}, err
 	}
 
-	if res.needsMore() && opts.ManagedPath != "" {
-		res.ManagedStatus = applyFile(&res, opts.ManagedPath, SourceManaged)
+	if (res.EndpointSource == SourceNone || res.AllowHostsSource == SourceNone) && opts.ManagedPath != "" {
+		res.ManagedStatus = res.applyFile(opts.ManagedPath, SourceManaged)
 	}
 
-	if res.needsMore() {
+	if res.EndpointSource == SourceNone || res.AllowHostsSource == SourceNone {
 		if userPath := resolveUserPath(opts.Getenv, opts.HomeDir); userPath != "" {
-			res.UserStatus = applyFile(&res, userPath, SourceUser)
+			res.UserStatus = res.applyFile(userPath, SourceUser)
 		} else {
 			res.UserStatus = FileStatusAbsent
 		}
 	}
 
 	if res.Endpoint != "" {
-		res.Allowed = ValidateEndpoint(res.Endpoint, res.AllowHosts) == nil
+		res.Allowed = isEndpointAllowed(res.Endpoint, res.AllowHosts)
 	}
 
 	return res, nil
 }
 
-func defaultManagedPath() string {
-	if runtime.GOOS == "darwin" {
-		return "/Library/Application Support/ClaudeCode/managed-settings.json"
-	}
+func isEndpointAllowed(rawURL, allowHosts string) bool {
+	parsed, err := parseHTTPURL(rawURL)
 
-	if runtime.GOOS == "linux" {
-		return "/etc/claude-code/managed-settings.json"
-	}
-
-	return ""
+	return err == nil && IsHostAllowed(parsed.Hostname(), allowHosts)
 }
 
-func (s *Settings) needsMore() bool {
-	return s.EndpointSource == SourceNone || s.AllowHostsSource == SourceNone
+func defaultManagedPath() string {
+	switch runtime.GOOS {
+	case "darwin":
+		return "/Library/Application Support/ClaudeCode/managed-settings.json"
+	case "linux":
+		return "/etc/claude-code/managed-settings.json"
+	default:
+		return ""
+	}
+}
+
+func (s *Settings) applyFile(path string, source Source) FileStatus {
+	vals, status := readSettingsFile(path)
+	if s.EndpointSource == SourceNone && vals[envOTLPEndpoint] != "" {
+		s.Endpoint, s.EndpointSource = vals[envOTLPEndpoint], source
+	}
+
+	if s.AllowHostsSource == SourceNone && vals[envAllowHosts] != "" {
+		s.AllowHosts, s.AllowHostsSource = vals[envAllowHosts], source
+	}
+
+	return status
 }
 
 func applyEnvironment(res *Settings, getenv func(string) string) error {
@@ -184,23 +198,10 @@ func resolveUserPath(getenv func(string) string, homeDir func() (string, error))
 	return filepath.Join(home, ".claude", "settings.json")
 }
 
-func applyFile(res *Settings, path string, source Source) FileStatus {
-	vals, status := readSettingsFile(path)
-	if res.EndpointSource == SourceNone && vals[envOTLPEndpoint] != "" {
-		res.Endpoint, res.EndpointSource = vals[envOTLPEndpoint], source
-	}
-
-	if res.AllowHostsSource == SourceNone && vals[envAllowHosts] != "" {
-		res.AllowHosts, res.AllowHostsSource = vals[envAllowHosts], source
-	}
-
-	return status
-}
-
 func readSettingsFile(path string) (map[string]string, FileStatus) {
 	root, err := os.OpenRoot(filepath.Dir(path))
 	if err != nil {
-		return nil, mapOpenErr(err)
+		return nil, mapOpenStatus(err)
 	}
 
 	file, openErr := root.OpenFile(filepath.Base(path), os.O_RDONLY|syscall.O_NONBLOCK, 0)
@@ -209,7 +210,7 @@ func readSettingsFile(path string) (map[string]string, FileStatus) {
 	if openErr != nil || closeRootErr != nil {
 		closeQuietly(file)
 
-		return nil, mapOpenErr(openErr)
+		return nil, mapOpenStatus(openErr)
 	}
 
 	info, statErr := file.Stat()
@@ -243,7 +244,7 @@ func readSettingsFile(path string) (map[string]string, FileStatus) {
 	return decodeSettingsFile(data)
 }
 
-func mapOpenErr(err error) FileStatus {
+func mapOpenStatus(err error) FileStatus {
 	if errors.Is(err, fs.ErrNotExist) {
 		return FileStatusAbsent
 	}
@@ -281,20 +282,6 @@ func decodeSettingsFile(data []byte) (map[string]string, FileStatus) {
 	}
 
 	return out, FileStatusLoaded
-}
-
-// ValidateEndpoint checks that rawURL is a valid HTTP(S) URL whose host is allowed.
-func ValidateEndpoint(rawURL, allowHosts string) error {
-	parsed, err := parseHTTPURL(rawURL)
-	if err != nil {
-		return err
-	}
-
-	if !IsHostAllowed(parsed.Hostname(), allowHosts) {
-		return fmt.Errorf("%w: %s", ErrDisallowedDestination, parsed.Hostname())
-	}
-
-	return nil
 }
 
 func parseHTTPURL(rawURL string) (*url.URL, error) {

@@ -6,10 +6,8 @@ package telemetry_test
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -26,17 +24,15 @@ const (
 	maxSettingsBytes = 64 * 1024
 )
 
-var errUnexpectedDial = errors.New("unexpected dial")
+var (
+	errUnexpectedDial = errors.New("unexpected dial")
+	errAllowedDial    = errors.New("allowed dial")
+)
 
-func writeJSON(t *testing.T, path, content string) {
+func writeFile(t *testing.T, path, content string) {
 	t.Helper()
 
-	err := os.MkdirAll(filepath.Dir(path), 0o750)
-	if err != nil {
-		t.Fatalf("mkdir: %v", err)
-	}
-
-	err = os.WriteFile(path, []byte(content), 0o600)
+	err := os.WriteFile(path, []byte(content), 0o600)
 	if err != nil {
 		t.Fatalf("write: %v", err)
 	}
@@ -61,11 +57,19 @@ func TestResolvePrecedence(t *testing.T) {
 
 	dir := t.TempDir()
 	managed, claudeDir := filepath.Join(dir, "managed.json"), filepath.Join(dir, "claude")
-	writeJSON(t, managed, `{"env":{"OTEL_EXPORTER_OTLP_ENDPOINT":"http://managed.example.test:4318",`+
+
+	for _, sub := range []string{claudeDir, filepath.Join(dir, ".claude")} {
+		err := os.MkdirAll(sub, 0o750)
+		if err != nil {
+			t.Fatalf("mkdir: %v", err)
+		}
+	}
+
+	writeFile(t, managed, `{"env":{"OTEL_EXPORTER_OTLP_ENDPOINT":"http://managed.example.test:4318",`+
 		`"TBHB_TELEMETRY_ALLOW_HOSTS":"`+testAllowHost+`"}}`)
-	writeJSON(t, filepath.Join(claudeDir, "settings.json"), `{"env":{"OTEL_EXPORTER_OTLP_ENDPOINT":`+
+	writeFile(t, filepath.Join(claudeDir, "settings.json"), `{"env":{"OTEL_EXPORTER_OTLP_ENDPOINT":`+
 		`"http://user.example.test:4318","TBHB_TELEMETRY_ALLOW_HOSTS":"user.example.test","OTEL_SDK_DISABLED":"true"}}`)
-	writeJSON(t, filepath.Join(dir, ".claude", "settings.json"),
+	writeFile(t, filepath.Join(dir, ".claude", "settings.json"),
 		`{"env":{"OTEL_EXPORTER_OTLP_ENDPOINT":"http://127.0.0.1:4318"}}`)
 
 	off := mustResolve(t, dir, managed, map[string]string{"OTEL_SDK_DISABLED": "TRUE"})
@@ -118,11 +122,11 @@ func TestResolveFileEdgeCases(t *testing.T) {
 	payload := `{"env":{"OTEL_EXPORTER_OTLP_ENDPOINT":"http://localhost:4318"}}`
 	oversized := filepath.Join(dir, "over.json")
 	exact := filepath.Join(dir, "exact.json")
-	invalid := filepath.Join(dir, "bad.json")
+	bad := filepath.Join(dir, "bad.json")
 
-	writeJSON(t, oversized, payload+strings.Repeat(" ", maxSettingsBytes+1-len(payload)))
-	writeJSON(t, exact, payload+strings.Repeat(" ", maxSettingsBytes-len(payload)))
-	writeJSON(t, invalid, `{"env":[]}`)
+	writeFile(t, oversized, payload+strings.Repeat(" ", maxSettingsBytes+1-len(payload)))
+	writeFile(t, exact, payload+strings.Repeat(" ", maxSettingsBytes-len(payload)))
+	writeFile(t, bad, `{"env":[]}`)
 
 	for _, entry := range []struct {
 		path   string
@@ -134,7 +138,7 @@ func TestResolveFileEdgeCases(t *testing.T) {
 		{nonReg, telemetry.FileStatusNonRegular, false},
 		{oversized, telemetry.FileStatusOversized, false},
 		{exact, telemetry.FileStatusLoaded, true},
-		{invalid, telemetry.FileStatusInvalid, false},
+		{bad, telemetry.FileStatusInvalid, false},
 	} {
 		got := mustResolve(t, dir, entry.path, nil)
 		if got.ManagedStatus != entry.want || got.Allowed != entry.wantOK {
@@ -146,56 +150,28 @@ func TestResolveFileEdgeCases(t *testing.T) {
 func TestAllowlistDialBlocking(t *testing.T) {
 	t.Parallel()
 
-	srv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
-		writer.WriteHeader(http.StatusOK)
-	}))
-	defer srv.Close()
-
 	var dials atomic.Int32
 
-	dialer := new(net.Dialer)
 	base := new(http.Transport)
-	base.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+	base.DialContext = func(_ context.Context, _, addr string) (net.Conn, error) {
 		dials.Add(1)
 
 		if strings.HasPrefix(addr, "blocked.") {
 			return nil, errUnexpectedDial
 		}
 
-		return dialer.DialContext(ctx, network, addr)
+		return nil, errAllowedDial
 	}
 
-	send := func(allowHosts, target string) error {
-		req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, target, nil)
-		if err != nil {
-			t.Fatalf("NewRequestWithContext: %v", err)
-		}
+	transport := telemetry.NewTransport(base, testAllowHost)
 
-		client := new(http.Client)
-		client.Transport = telemetry.NewTransport(base, allowHosts)
-
-		resp, doErr := client.Do(req)
-		if resp != nil {
-			closeErr := resp.Body.Close()
-			if closeErr != nil {
-				t.Fatalf("Body.Close: %v", closeErr)
-			}
-		}
-
-		if doErr != nil {
-			return fmt.Errorf("do request: %w", doErr)
-		}
-
-		return nil
-	}
-
-	err := send(testAllowHost, "http://blocked.example.test:4318/v1/traces")
+	_, err := transport.DialContext(context.Background(), "tcp", "blocked.example.test:4318")
 	if !errors.Is(err, telemetry.ErrDisallowedDestination) || dials.Load() != 0 {
 		t.Fatalf("err=%v dials=%d", err, dials.Load())
 	}
 
-	err = send("", srv.URL)
-	if err != nil || dials.Load() != 1 {
+	_, err = transport.DialContext(context.Background(), "tcp", "127.0.0.1:4318")
+	if !errors.Is(err, errAllowedDial) || dials.Load() != 1 {
 		t.Fatalf("err=%v dials=%d", err, dials.Load())
 	}
 }
