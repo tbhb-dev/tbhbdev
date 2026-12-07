@@ -31,6 +31,7 @@ HEAD = "a" * 40
 OLD = "b" * 40
 NEW_LINE = f"tbhbdev 0 ({HEAD})"
 OLD_LINE = f"tbhbdev 0 ({OLD})"
+UNSTAMPED_LINE = "tbhbdev 0 (editable /example)"
 URL = "https://github.com/tbhb-dev/tbhbdev"
 REF = "refs/heads/main"
 GIT_OVERRIDES = ("-c", "credential.helper=", "-c", "http.extraHeader=")
@@ -90,7 +91,9 @@ def test_read_origin_uses_fixed_url_and_clean_git_context(
     run = Mock(return_value=ORIGIN)
     monkeypatch.setattr(subprocess, "run", run)
 
-    assert version_heal.sync(CONFIG, HOST, NEW_LINE, NEW_LINE) == HEAD
+    assert version_heal.read_origin(
+        [GIT[0], "ls-remote", URL, REF], version_check.TIMEOUT
+    ) == (0, f"{HEAD}\t{REF}\n")
     run.assert_called_once()
     assert run.call_args.args == (GIT,)
     cwd = Path(run.call_args.kwargs["cwd"])
@@ -143,15 +146,14 @@ def test_heal_ignores_path_overrides_and_root_git_config(
     monkeypatch.setattr(version_heal, "_TEMP_ROOT", str(root))
     monkeypatch.chdir(root)
     restart = Mock()
-    shell = Mock()
+    shell = Mock(return_value=f"tbhbdev 0 ({head})")
+    monkeypatch.setattr(version_heal.version, "line", lambda: OLD_LINE)
     monkeypatch.setattr(version_heal, "restart", restart)
     monkeypatch.setattr(cli_build, "script", Mock(return_value="exec uv --version"))
     monkeypatch.setattr(transport, "shell", shell)
-    installed = f"tbhbdev 0 ({head})"
-
-    assert version_heal.check(CONFIG, HOST, OLD_LINE, installed)
+    assert version_heal.heal_hosts(CONFIG, [HOST.name]) == 0
     restart.assert_called_once()
-    shell.assert_not_called()
+    shell.assert_called_once()
 
 
 def test_versions_match_without_sync(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -160,6 +162,24 @@ def test_versions_match_without_sync(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(transport, "shell", unexpected)
     assert version_heal.check(CONFIG, HOST, OLD_LINE, OLD_LINE) is None
     unexpected.assert_not_called()
+
+
+def test_sync_targets_driver_when_main_is_ahead(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    run = Mock(side_effect=[ORIGIN, INSTALLED])
+    shell = Mock(return_value=f"{HEAD} {OLD} ok 0.1s")
+    restart = Mock()
+    monkeypatch.setattr(subprocess, "run", run)
+    monkeypatch.setattr(version_heal, "restart", restart)
+    monkeypatch.setattr(version_heal.transport, "shell", shell)
+
+    version_heal.sync(CONFIG, HOST, OLD_LINE, NEW_LINE)
+
+    shell.assert_called_once()
+    assert cli_build.script(OLD, URL) in shell.call_args.args[2]
+    run.assert_not_called()
+    restart.assert_not_called()
 
 
 @pytest.mark.parametrize("after", [NEW_LINE, OLD_LINE])
@@ -208,7 +228,6 @@ def test_host_sync_retries_review_preflight(
     capsys: pytest.CaptureFixture[str],
     host_after: str,
 ) -> None:
-    run = Mock(return_value=ORIGIN)
     shell = Mock(
         side_effect=[
             OLD_LINE,
@@ -219,7 +238,6 @@ def test_host_sync_retries_review_preflight(
         ]
     )
     stream = Mock()
-    monkeypatch.setattr(subprocess, "run", run)
     monkeypatch.setattr(version, "line", lambda: NEW_LINE)
     monkeypatch.setattr(transport, "shell", shell)
     monkeypatch.setattr(
@@ -233,9 +251,6 @@ def test_host_sync_retries_review_preflight(
     prompt.write_text("Review the example.\n")
     argv = execution_arguments(prompt, "--profile", "review", "--ref", "topic")
     assert run_agent(argv) == (0 if host_after == NEW_LINE else 1)
-    run.assert_called_once()
-    assert run.call_args.args == (GIT,)
-    assert run.call_args.kwargs["env"]["GIT_TERMINAL_PROMPT"] == "0"
     calls = [c.args for c in shell.call_args_list]
     probe, install, limits_call, _slot, preflight = calls
     assert "--version" in probe[2]
@@ -267,7 +282,7 @@ def test_driver_sync_execs_the_same_argv_once(
     installed: str,
 ) -> None:
     argv = ["/example/bin/tbhbdev", "agent", "exec", "sample", "brief.md"]
-    original = f"version mismatch: driver {OLD_LINE!r}; host {installed!r}"
+    original = f"version mismatch: driver {UNSTAMPED_LINE!r}; host {installed!r}"
     run = Mock(side_effect=[ORIGIN, INSTALLED])
     shell = Mock(return_value=SUMMARY)
     monkeypatch.chdir(tmp_path)
@@ -290,7 +305,7 @@ def test_driver_sync_execs_the_same_argv_once(
     monkeypatch.setattr(subprocess, "run", run)
     monkeypatch.setattr(transport, "shell", shell)
     with pytest.raises(SystemExit):
-        version_heal.check(CONFIG, HOST, OLD_LINE, installed)
+        version_heal.check(CONFIG, HOST, UNSTAMPED_LINE, installed)
     restart.assert_called_once()
     assert [call.args[0] for call in run.call_args_list] == [GIT, INSTALL]
     origin_call, install_call = [call.kwargs for call in run.call_args_list]
@@ -354,7 +369,7 @@ def test_module_restart_uses_switched_entry_point(
 @pytest.mark.parametrize(
     ("local", "installed", "failure"),
     [
-        (OLD_LINE, NEW_LINE, PermissionError("cannot start installer")),
+        (UNSTAMPED_LINE, NEW_LINE, PermissionError("cannot start installer")),
         (NEW_LINE, OLD_LINE, transport.TransportError("SSH failed")),
     ],
 )
@@ -387,32 +402,32 @@ def test_local_install_failure_does_not_restart(
     monkeypatch.setattr(version_heal, "restart", restart)
 
     with pytest.raises(Invalid, match=message):
-        version_heal.check(CONFIG, HOST, OLD_LINE, NEW_LINE)
+        version_heal.check(CONFIG, HOST, UNSTAMPED_LINE, NEW_LINE)
     restart.assert_not_called()
 
 
 @pytest.mark.parametrize(
-    ("origin", "installed"),
+    "origin",
     [
-        (OSError("Git missing"), OLD_LINE),
-        (FileNotFoundError(), OLD_LINE),
-        (subprocess.TimeoutExpired(GIT, 1, output=b"partial"), OLD_LINE),
-        (subprocess.CompletedProcess(GIT, 1, b""), OLD_LINE),
-        (subprocess.CompletedProcess(GIT, 0, b"garbled"), OLD_LINE),
+        OSError("Git missing"),
+        FileNotFoundError(),
+        subprocess.TimeoutExpired(GIT, 1, output=b"partial"),
+        subprocess.CompletedProcess(GIT, 1, b""),
+        subprocess.CompletedProcess(GIT, 0, b"garbled"),
     ],
 )
 def test_no_install_preserves_the_mismatch(
-    monkeypatch: pytest.MonkeyPatch, origin: object, installed: str
+    monkeypatch: pytest.MonkeyPatch, origin: object
 ) -> None:
     run = Mock(side_effect=[origin])
     shell = Mock()
     monkeypatch.setattr(subprocess, "run", run)
     monkeypatch.setattr(transport, "shell", shell)
     with pytest.raises(Invalid) as caught:
-        version_heal.check(CONFIG, HOST, NEW_LINE, installed)
+        version_heal.check(CONFIG, HOST, UNSTAMPED_LINE, OLD_LINE)
     assert (
         str(caught.value)
-        == f"version mismatch: driver {NEW_LINE!r}; host {installed!r}"
+        == f"version mismatch: driver {UNSTAMPED_LINE!r}; host {OLD_LINE!r}"
     )
     run.assert_called_once()
     shell.assert_not_called()
@@ -439,7 +454,7 @@ def test_sync_guards(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(subprocess, "run", Mock(return_value=ORIGIN))
     monkeypatch.setattr(version_heal, "restart", unexpected)
     with pytest.raises(OSError, match="restart"):
-        version_heal.sync(CONFIG, HOST, OLD_LINE, NEW_LINE)
+        version_heal.sync(CONFIG, HOST, UNSTAMPED_LINE, NEW_LINE)
     unexpected.assert_not_called()
     monkeypatch.delenv(RETRY)
     monkeypatch.setattr(version, "line", lambda: NEW_LINE)

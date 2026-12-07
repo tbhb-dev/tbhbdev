@@ -31,7 +31,8 @@ Steering requires a build without `--schema`. If the run is unknown or its threa
 ## Version and launch options
 
 When `tbhbdev agent exec` evaluates a candidate host, it reads the host's installed command-line tool version and heals a mismatch before checking limits, admitted runs, or slots.
-It looks up the head of `tbhb-dev/tbhbdev` on `main` and installs that commit on each side that differs, at most once per host per driver invocation.
+It installs the driver's commit on each mismatched host, at most once per host per driver invocation.
+If the driver lacks a commit stamp, it uses the head of `tbhb-dev/tbhbdev` on `main` and installs that commit on each side that differs.
 If a heal fails, the host's refusal message includes `heal failed: <cause>`, and automatic selection continues to the next candidate host.
 It logs each successful install to standard error.
 If it updates the driver, it re-executes the command with the original arguments.
