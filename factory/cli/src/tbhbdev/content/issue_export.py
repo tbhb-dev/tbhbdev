@@ -1,14 +1,21 @@
 """Export the issues that changed in a private interval of the writer journal."""
 
+import json
+import os
+from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
-from tbhbdev.content.issue_client import IssueRef, SubprocessError
+from tbhbdev.content.issue_client import GitHubClient, IssueRef, SubprocessError
+from tbhbdev.content.issue_journal import IssueJournal
+from tbhbdev.content.issue_snapshot import IssueSnapshotStore, SnapshotScope
 from tbhbdev.content_model import Refused
 
 if TYPE_CHECKING:
+    import argparse
+    from collections.abc import Callable
+
     from tbhbdev.content.issue_client import Client
-    from tbhbdev.content.issue_journal import IssueJournal, IssueReceipt
-    from tbhbdev.content.issue_snapshot import IssueSnapshotStore
+    from tbhbdev.content.issue_journal import IssueReceipt
     from tbhbdev.content_model import Json
 
 
@@ -135,3 +142,30 @@ def export_changes(
         "removed_work_members": sorted(before - set(members)) if work_project else [],
         "issues": entries,
     }
+
+
+def add_flags(add: Callable[..., argparse.ArgumentParser]) -> None:
+    """Add the export verb to the issue command."""
+    export = add("export", help="Export issues changed in the journal.")
+    export.add_argument("--repo", action="append", required=True, metavar="OWNER/REPO")
+    export.add_argument("--since", type=Path, help="A previous export to continue.")
+    export.add_argument("--work-project", help="Work project node ID.")
+
+
+def run(args: argparse.Namespace) -> int:
+    """Print the export and return 1 when it is incomplete."""
+    since = json.loads(args.since.read_text(encoding="utf-8")) if args.since else {}
+    credential = os.environ.get("TBHBDEV_SNAPSHOT_CREDENTIAL") or "default"
+    cache = (
+        os.environ.get("TBHBDEV_ISSUE_SNAPSHOT") or ".tbhbdev/issue-snapshot.sqlite3"
+    )
+    scope = SnapshotScope(credential, tuple(args.repo))
+    result = export_changes(
+        GitHubClient(),
+        IssueSnapshotStore(cache, scope),
+        IssueJournal(),
+        since=since,
+        work_project=args.work_project,
+    )
+    print(json.dumps(result, indent=2))
+    return 0 if result["complete"] else 1

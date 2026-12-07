@@ -5,7 +5,7 @@ import json
 from typing import cast
 lazy from collections.abc import Callable
 
-from tbhbdev.content import issue_read
+from tbhbdev.content import issue_export, issue_read
 from tbhbdev.content import issues as content
 from tbhbdev.content.issue_read import _CONNECTION, _REPOSITORY, _at, _GitHubReader
 lazy from tbhbdev.pull_request import close
@@ -17,8 +17,9 @@ def add_flags(
     view: argparse.ArgumentParser,
     text: Callable[[str], str],
 ) -> None:
-    """Add the live read flags and the move verb to the issue command."""
+    """Add the live read flags, the export verb and the move verb."""
     issue_read.add_live_read_flags(listing, view, text)
+    issue_export.add_flags(add)
     move = add("move", help="Check a proposed GitHub issue transfer.")
     move.add_argument("id", type=text, metavar="OWNER/REPO#N")
     move.add_argument("--repo", required=True, metavar="OWNER/REPO")
@@ -26,7 +27,9 @@ def add_flags(
 
 
 def run_if_requested(args: argparse.Namespace) -> int | None:
-    """Run the move verb, or defer to the live read verbs."""
+    """Run the export or move verb, or defer to the live read verbs."""
+    if args.verb == "export":
+        return issue_export.run(args)
     if args.verb != "move":
         return issue_read.run_if_requested(args)
     print(_run_move(args.id, args.repo))

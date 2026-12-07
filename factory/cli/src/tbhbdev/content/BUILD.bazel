@@ -236,6 +236,7 @@ cli_py_library(
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
+        ":issue_export",
         ":issue_read",
         ":issues",
         "//factory/cli/src/tbhbdev/pull_request:close",
@@ -257,13 +258,11 @@ cli_py_library(
     name = "issue_export",
     srcs = ["issue_export.py"],
     imports = ["../.."],
-    pyi_deps = [
-        ":issue_journal",
-        ":issue_snapshot",
-    ],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":issue_client",
+        ":issue_journal",
+        ":issue_snapshot",
         "//factory/cli/src/tbhbdev:content_model",
     ],
 )

@@ -882,7 +882,7 @@ def test_export_reports_an_incomplete_inventory(
         def graphql(self, query: str, variables: dict[str, object]) -> object:
             raise RuntimeError((query, variables))
 
-    monkeypatch.setattr("tbhbdev.issue.GitHubClient", Hidden)
+    monkeypatch.setattr("tbhbdev.content.issue_export.GitHubClient", Hidden)
     monkeypatch.setenv("TBHBDEV_ISSUE_SNAPSHOT", str(tmp_path / "cache.sqlite3"))
     argv = ["issue", "export", "--repo", "tbhb-dev/alpha"]
     assert cli.main(argv) == 1

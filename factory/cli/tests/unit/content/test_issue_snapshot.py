@@ -181,6 +181,7 @@ class _Api:
         self, pages: Callable[[], Json], rest: Callable[[], Json] | None = None
     ) -> None:
         self.pages, self.moved = pages, rest
+        self.requests: list[Json] = []
 
     def rest(self, method: str, path: str, payload: Json | None = None) -> Json:
         assert (method, path, payload) == (
@@ -192,7 +193,8 @@ class _Api:
             raise RuntimeError(path)
         return self.moved()
 
-    def graphql(self, query: str, variables: Json) -> Json:  # noqa: ARG002
+    def graphql(self, query: str, variables: Json) -> Json:
+        self.requests.append(variables)
         if "repository(" in query:
             return self.pages()
         return {"data": {"node": {"id": "PVT_WORK", "items": sc.sp([_ITEM])}}}
