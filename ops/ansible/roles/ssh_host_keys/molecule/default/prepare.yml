@@ -1,6 +1,6 @@
 ---
 - name: Prepare accounts
-  hosts: all
+  hosts: ssh_host_keys_test_targets
   become: true
   tasks:
     - name: Create the accounts
