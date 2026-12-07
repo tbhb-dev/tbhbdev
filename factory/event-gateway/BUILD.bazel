@@ -8,6 +8,7 @@ load(
     "@tbhb_rules_go//:defs.bzl",
     "go_arch_lint_test",
     "go_deadcode_test",
+    "go_fix_test",
     "go_mod_scan_test",
     "go_mod_tidy_test",
     "gobco_test",
@@ -62,6 +63,14 @@ golangci_lint_test(
 go_deadcode_test(
     name = "go_deadcode_test",
     srcs = GO_TARGETS,
+)
+
+go_fix_test(
+    name = "go_fix_test",
+    srcs = GO_TARGETS,
+    go_mod = ":go.mod",
+    go_sum = ":go.sum",
+    proxy = "@event_gateway_go_mod_proxy//:proxy",
 )
 
 go_arch_lint_test(
