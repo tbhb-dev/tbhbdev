@@ -52,13 +52,13 @@ def zero(*_args: object, **_kwargs: object) -> int:
 def brief(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, isolated_home: Path) -> Path:
     assert isolated_home.is_dir()
     path = tmp_path / "brief.md"
+    monkeypatch.setattr(secrets, "read", scan_text)
     monkeypatch.setattr(agent_settings, "load", settings)
     monkeypatch.setattr(cli_bundle, "installed", lambda: (b"bundle", COMMIT, DIGEST))
-    monkeypatch.setattr(transport, "shell", quiet)
     config = userconfig.path()
     config.parent.mkdir(parents=True)
-    config.write_text('[scan]\nconfig = "vault/item/scan"\n')
-    monkeypatch.setattr(secrets, "read", scan_text)
+    config.write_text("[scan]\nconfig = 'vault/item/scan'\n")
+    monkeypatch.setattr(transport, "shell", quiet)
     return path
 
 
