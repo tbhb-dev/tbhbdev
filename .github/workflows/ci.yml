@@ -32,6 +32,7 @@ jobs:
       count: ${{ steps.affected.outputs.count }}
       digest: ${{ steps.selection.outputs.digest }}
       cli: ${{ steps.selection.outputs.cli }}
+      td-failed: ${{ startsWith(steps.affected.outputs.reason, 'target-determinator failed with exit status ') }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -474,5 +475,9 @@ jobs:
           if ! jq -e '."affected-targets".outputs.digest | type == "string" and length == 64' \
             <<<"$NEEDS" >/dev/null; then
             echo "The affected-target list digest was missing or invalid." >&2
+            exit 1
+          fi
+          if jq -e '."affected-targets".outputs."td-failed" == "true"' <<<"$NEEDS" >/dev/null; then
+            echo "Target-determinator failed. See the affected-targets job for diagnostics." >&2
             exit 1
           fi

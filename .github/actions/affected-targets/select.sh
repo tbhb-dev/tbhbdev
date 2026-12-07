@@ -308,8 +308,12 @@ select_targets() {
 
       # The determinator queries the same labels at both revisions and hashes
       # configured dependencies in local overrides too.
+      # Bazel skips incompatible explicit targets. TD v0.34.1 repeats the
+      # entire label set in its own compatibility cquery, exceeding Linux's
+      # per-argument limit for this workspace.
       run_step target-determinator "$TD" -verbose -bazel bazelisk \
         -nocache_results -delete-cached-worktree -before-query-error-behavior=fatal \
+        -filter-incompatible-targets=false \
         -targets "$targets" "${opts[@]/#/-bazel-opts=}" "$BASE_SHA" >"$td_output" || return
       # Verbose stdout includes optional reasons and can repeat a label for different configurations.
       step='reading target-determinator explanations'

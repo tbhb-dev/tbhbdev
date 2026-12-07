@@ -158,6 +158,8 @@ def test_ci_shards_affected_targets(tmp_path: Path) -> None:
         "count": "${{ steps.affected.outputs.count }}",
         "digest": "${{ steps.selection.outputs.digest }}",
         "cli": "${{ steps.selection.outputs.cli }}",
+        "td-failed": "${{ startsWith(steps.affected.outputs.reason, "
+        "'target-determinator failed with exit status ') }}",
     }
     assert str(upload["uses"]).startswith("actions/upload-artifact@")
     assert upload["with"] == {
@@ -348,6 +350,8 @@ def test_ci_cli_coverage_gates_the_merge() -> None:
         "count": "${{ steps.affected.outputs.count }}",
         "digest": "${{ steps.selection.outputs.digest }}",
         "cli": "${{ steps.selection.outputs.cli }}",
+        "td-failed": "${{ startsWith(steps.affected.outputs.reason, "
+        "'target-determinator failed with exit status ') }}",
     }
     assert coverage["runs-on"] == "ubuntu-26.04"
     assert coverage["environment"] == bazel["environment"]
@@ -455,6 +459,27 @@ def test_ci_conclusion_rejects_failed_selection_or_shard(job: str) -> None:
     )
     assert run.returncode != 0
     assert run.stderr.strip() == "A required job did not succeed."
+
+
+def test_ci_conclusion_rejects_failed_determinator_after_fallback() -> None:
+    conclusion = _workflow_jobs()["conclusion"]
+    needs: dict[object, dict[str, object]] = {
+        name: {"result": "success"} for name in _list(_mapping(conclusion)["needs"])
+    }
+    needs["affected-targets"]["outputs"] = {
+        "digest": hashlib.sha256(b"//...\n").hexdigest(),
+        "td-failed": "true",
+    }
+    step = next(step for step in _workflow_steps(conclusion) if "run" in step)
+    run = subprocess.run(
+        _shell_command(step),
+        env={**os.environ, "EVENT": "merge_group", "NEEDS": json.dumps(needs)},
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert run.returncode == 1
+    assert "Target-determinator failed." in run.stderr
 
 
 @pytest.fixture

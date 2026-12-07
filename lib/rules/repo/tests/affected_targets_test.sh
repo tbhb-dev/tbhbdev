@@ -343,7 +343,7 @@ run 'pull request' pull_request "$docs_head" false 4
 [[ $targets == $'//:gazelle_test\n//:gitleaks_history_test\n//go:cmd_test\n//go:lib_test' ]] || fail 'targets output'
 grep -qF 'Selected 4 test targets' "$GITHUB_STEP_SUMMARY" || fail 'summary count'
 for arg in -verbose -bazel bazelisk -targets -bazel-opts=--config=ci -bazel-opts=--keep_going \
-  -bazel-opts=--skip_incompatible_explicit_targets "$base"; do
+  -filter-incompatible-targets=false -bazel-opts=--skip_incompatible_explicit_targets "$base"; do
   grep -qxF -- "$arg" "$ARGS_LOG" || fail "target-determinator missed argument $arg"
 done
 last=$(tail -n 1 "$ARGS_LOG")
