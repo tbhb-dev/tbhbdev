@@ -126,11 +126,20 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "go_sections",
+    srcs = ["go_sections.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [":model"],
+)
+
+cli_py_library(
     name = "worktree_checkout",
     srcs = ["worktree_checkout.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
+        ":go_sections",
         ":host_tools",
         ":model",
         ":runfiles",

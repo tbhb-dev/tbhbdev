@@ -14,6 +14,13 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "touches",
+    srcs = ["touches.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
     name = "git",
     srcs = ["git.py"],
     imports = ["../.."],
