@@ -406,7 +406,11 @@ def build_parser(prog: str | None = None) -> argparse.ArgumentParser:
     )
     sub = parser.add_subparsers(dest="kind", required=True)
     for kind in ("pr", "issue"):
-        one = sub.add_parser(kind).add_subparsers(dest="verb", required=True)
+        suffix = f" {kind}"
+        kind_prog = parser.prog.removesuffix(suffix) + suffix
+        one = sub.add_parser(kind, prog=kind_prog).add_subparsers(
+            dest="verb", required=True
+        )
         closing = one.add_parser("close")
         closing.add_argument("number", type=int)
         closing.add_argument("--dry-run", action="store_true")
