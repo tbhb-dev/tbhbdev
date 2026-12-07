@@ -10,19 +10,30 @@ repo_files(visibility = ["//factory/x:__pkg__"])
 go_library(
     name = "testkit",
     testonly = True,
-    srcs = ["testkit.go"],
+    srcs = [
+        "cobra.go",
+        "testkit.go",
+    ],
     importpath = "go.tbhb.dev/tbhbdev/factory/x/testkit",
     visibility = ["//factory:__subpackages__"],
-    deps = ["@com_github_rogpeppe_go_internal//testscript"],
+    deps = [
+        "@com_github_rogpeppe_go_internal//testscript",
+        "@com_github_spf13_cobra//:cobra",
+        "@com_github_spf13_pflag//:pflag",
+    ],
 )
 
 go_test(
     name = "testkit_test",
-    srcs = ["testkit_test.go"],
+    srcs = [
+        "cobra_test.go",
+        "testkit_test.go",
+    ],
     data = glob(["testdata/**"]),
     visibility = ["//factory/x:__pkg__"],
     deps = [
         ":testkit",
         "@com_github_rogpeppe_go_internal//testscript",
+        "@com_github_spf13_cobra//:cobra",
     ],
 )

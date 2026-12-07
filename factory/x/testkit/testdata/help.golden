@@ -1,0 +1,11 @@
+View a repository record
+
+Usage:
+  demo repo view [flags]
+
+Flags:
+  -h, --help   help for view
+      --json   write JSON output
+
+Global Flags:
+      --verbose   enable verbose output
