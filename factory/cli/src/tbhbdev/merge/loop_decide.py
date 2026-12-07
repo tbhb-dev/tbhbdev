@@ -5,7 +5,7 @@ from typing import Literal
 
 MAX_ROUNDS = 3
 
-type _Kind = Literal["done", "wait", "act", "needs_model"]
+type _Kind = Literal["done", "wait", "act", "needs_model", "stop"]
 type _Action = Literal[
     "merge_main", "mark_ready", "launch_review", "merge", "rerun_ci", "fix_body"
 ]
@@ -131,7 +131,8 @@ def _review_run_step(
                 reason = f"{rounds_left} {unit} left, needs a fix brief"
         case _:
             return None
-    return _step(head, "needs_model", reason)
+    kind: _Kind = "stop" if reason.startswith("faulted") else "needs_model"
+    return _step(head, kind, reason)
 
 
 def _approved_step(observed: Observed, recorded: Recorded) -> Step:
@@ -144,7 +145,7 @@ def _approved_step(observed: Observed, recorded: Recorded) -> Step:
     if not judged:
         return _step(head, "needs_model", "no judged head recorded")
     if recorded.held:
-        return _step(head, "needs_model", "HELD, not merged")
+        return _step(head, "stop", "HELD, not merged")
     if observed.mergeable != "MERGEABLE":
         return _step(head, "needs_model", "mergeability unknown")
     if observed.is_draft:
@@ -164,7 +165,7 @@ def decide(observed: Observed, recorded: Recorded) -> Step:
     if observed.review_decision == "APPROVED":
         return _approved_step(observed, recorded)
     if rounds_left <= 0:
-        return _step(head, "needs_model", "faulted")
+        return _step(head, "stop", "faulted")
     if (
         observed.review_decision == "CHANGES_REQUESTED"
         and recorded.review_head in (None, head)
