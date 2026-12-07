@@ -70,5 +70,5 @@ def test_paginate_refuses_a_next_page_off_github() -> None:
 
 def test_paginate_refuses_a_page_that_is_not_a_list() -> None:
     client, _ = serve([{"message": "no"}])
-    with pytest.raises(ValueError, match="not a JSON list"):
+    with pytest.raises(TypeError, match="not a JSON list"):
         github_rest.paginate(client, "/items")

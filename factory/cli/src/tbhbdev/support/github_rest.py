@@ -56,7 +56,8 @@ def paginate(http: httpx2.Client, path: str) -> list[object]:
 
     Raises:
         httpx2.HTTPStatusError: A page answered with an unsuccessful status.
-        ValueError: A page is not a JSON list, or its next link leaves GitHub.
+        TypeError: A page is not a JSON list.
+        ValueError: The next link of a page leaves GitHub.
     """
     items: list[object] = []
     url: str | None = path
@@ -66,7 +67,7 @@ def paginate(http: httpx2.Client, path: str) -> list[object]:
         page = response.json()
         if not isinstance(page, list):
             message = "a page of the list is not a JSON list"
-            raise ValueError(message)  # noqa: TRY004  # Malformed reply.
+            raise TypeError(message)
         items.extend(page)
         url = response.links.get("next", {}).get("url")
         params = None
