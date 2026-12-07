@@ -14,7 +14,6 @@ from unit.pull_request import pr_test_support
 from unit.pull_request.pr_draft_samples import replace_once
 
 import tbhbdev
-from tbhbdev.guard import preflight_gate
 from tbhbdev.pull_request import command as pr_command
 from tbhbdev.pull_request import draft as pr_draft
 from tbhbdev.pull_request import draft_io as pr_draft_io
@@ -23,6 +22,7 @@ from tbhbdev.pull_request import sizing as pr_sizing
 from tbhbdev.pull_request import tools as pr_tools
 from tbhbdev.pull_request.draft import DRAFT
 from tbhbdev.repo.location import git
+from tbhbdev.support import preflight_gate
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

@@ -8,8 +8,8 @@ from unittest.mock import Mock
 import pytest
 
 from tbhbdev.guard import pre_push_guard as pg
-from tbhbdev.guard import preflight_gate
 from tbhbdev.guard import push_rules as rule_names
+from tbhbdev.support import preflight_gate
 
 if TYPE_CHECKING:
     from collections.abc import Callable

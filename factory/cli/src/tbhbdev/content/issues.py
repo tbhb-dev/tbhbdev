@@ -27,7 +27,7 @@ from tbhbdev.content_model import Json, Refused, normalize, split_issue_record
 from tbhbdev.content_vet import check, check_close, format_refusal
 from tbhbdev.guard import secret_scan
 from tbhbdev.pinned_tools.resolve import resolve
-from tbhbdev.repo.location import git
+from tbhbdev.support.git import git
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

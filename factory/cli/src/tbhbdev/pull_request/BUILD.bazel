@@ -130,9 +130,9 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent/decisions:host_names",
         "//factory/cli/src/tbhbdev/config:loader",
         "//factory/cli/src/tbhbdev/gh_app:shim",
-        "//factory/cli/src/tbhbdev/guard:preflight_gate",
         "//factory/cli/src/tbhbdev/identity:records",
         "//factory/cli/src/tbhbdev/install/git:hooks",
+        "//factory/cli/src/tbhbdev/support:preflight_gate",
     ],
 )
 
