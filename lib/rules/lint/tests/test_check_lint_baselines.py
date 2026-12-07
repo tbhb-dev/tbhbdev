@@ -76,6 +76,50 @@ def test_lint_baseline_growth(repo: Path) -> None:
     ]
 
 
+def configure_layers(repo: Path, layers: str, edge: str) -> None:
+    write(
+        repo,
+        CONFIG,
+        f"""
+[[tool.importlinter.contracts]]
+id = "example"
+layers = ["{layers}"]
+ignore_imports = ["{edge}"]
+
+[tool.lint-baselines]
+max-module-lines = 400
+max-test-lines = 800
+""",
+    )
+
+
+def test_tightened_layers_may_record_new_imports(repo: Path) -> None:
+    configure_layers(repo, "a : b", "a -> b")
+    base = commit(repo)
+    configure_layers(repo, "a | b", "a -> c")
+    tightened = commit(repo)
+    configure_layers(repo, "a | b", "a -> d")
+    regrown = commit(repo)
+    assert check(repo, base, tightened) == []
+    assert check(repo, tightened, regrown) == [
+        f"{CONFIG}: example / a -> d grew from 0 to 1"
+    ]
+
+
+def test_lint_baseline_shrink_passes_and_regrowth_fails(repo: Path) -> None:
+    configure(repo, "a -> b")
+    full = commit(repo)
+    path = repo / CONFIG
+    path.write_text(path.read_text().replace('["a -> b"]', "[]"), encoding="utf-8")
+    shrunk = commit(repo)
+    configure(repo, "a -> b")
+    regrown = commit(repo)
+    assert check(repo, full, shrunk) == []
+    assert check(repo, shrunk, regrown) == [
+        f"{CONFIG}: example / a -> b grew from 0 to 1"
+    ]
+
+
 def test_lint_baselines_with_legacy_config(repo: Path) -> None:
     write(
         repo,
