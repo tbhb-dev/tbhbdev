@@ -4,13 +4,13 @@
 ---
 # Checks an issue when it changes: sets Readiness and keeps one validation
 # comment on a failed check. Actions cannot read the vault, so the job
-# mints a short-lived issues app token from the `issue-checks` environment
+# mints a short-lived issues app token from repository secrets
 # and passes it to the command in GH_TOKEN. The command's own writes are an
 # issue comment and a project field; neither raises an `issues` event, so
 # they start no further run. Every comment goes through the command's
 # fail-closed secret scan, which reads a private config; the job stages it
-# from the `ISSUE_CHECKS_SCAN_CONFIG` secret of the same environment and
-# removes it when the job ends.
+# from the repository's `ISSUE_CHECKS_SCAN_CONFIG` secret and removes it
+# when the job ends.
 name: issue-checks
 
 on:
@@ -39,7 +39,6 @@ jobs:
     name: check
     runs-on: ubuntu-26.04
     timeout-minutes: 15
-    environment: issue-checks
     permissions:
       contents: read
     steps:
@@ -48,7 +47,7 @@ jobs:
         with:
           persist-credentials: false
 
-      # Stop before any issue write when the environment has no scan config.
+      # Stop before any issue write when the repository has no scan config.
       # The file goes where the CLI reads the host's config, in the runner's
       # home directory: outside the checkout, so no cache, log or artifact
       # step sees it. The secret is in this step's environment only.
@@ -58,7 +57,7 @@ jobs:
           SCAN_CONFIG: ${{ secrets.ISSUE_CHECKS_SCAN_CONFIG }}
         run: |
           if [[ -z ${SCAN_CONFIG} ]]; then
-            echo "::error::The issue-checks environment has no" \
+            echo "::error::The repository has no" \
               "ISSUE_CHECKS_SCAN_CONFIG secret; the check cannot scan comments."
             exit 1
           fi
