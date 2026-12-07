@@ -49,11 +49,14 @@ func TestResolvePrecedence(t *testing.T) {
 	dir := t.TempDir()
 	managed, claudeDir := filepath.Join(dir, "managed.json"), filepath.Join(dir, "claude")
 
-	for _, sub := range []string{claudeDir, filepath.Join(dir, ".claude")} {
-		err := os.MkdirAll(sub, 0o750)
-		if err != nil {
-			t.Fatalf("mkdir: %v", err)
-		}
+	err := os.MkdirAll(claudeDir, 0o750)
+	if err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+
+	err = os.MkdirAll(filepath.Join(dir, ".claude"), 0o750)
+	if err != nil {
+		t.Fatalf("mkdir: %v", err)
 	}
 
 	writeFile(t, managed, `{"env":{"OTEL_EXPORTER_OTLP_ENDPOINT":"http://managed.example.test:4318",`+
@@ -88,7 +91,7 @@ func TestResolvePrecedence(t *testing.T) {
 		return map[string]string{"OTEL_EXPORTER_OTLP_ENDPOINT": "ftp://collector.example.test:4318"}[key]
 	}
 
-	_, err := telemetry.Resolve(opts)
+	_, err = telemetry.Resolve(opts)
 	if !errors.Is(err, telemetry.ErrInvalidEndpoint) {
 		t.Fatalf("invalid env error = %v", err)
 	}
@@ -131,8 +134,7 @@ func TestResolveFileEdgeCases(t *testing.T) {
 		{exact, telemetry.FileStatusLoaded, true},
 		{bad, telemetry.FileStatusInvalid, false},
 	} {
-		got := mustResolve(t, dir, entry.path, nil)
-		if got.ManagedStatus != entry.want || got.Allowed != entry.wantOK {
+		if got := mustResolve(t, dir, entry.path, nil); got.ManagedStatus != entry.want || got.Allowed != entry.wantOK {
 			t.Fatalf("path=%s got (%q, %v)", entry.path, got.ManagedStatus, got.Allowed)
 		}
 	}

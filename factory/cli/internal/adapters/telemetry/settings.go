@@ -191,7 +191,11 @@ func resolveUserPath(getenv func(string) string, homeDir func() (string, error))
 func readSettingsFile(path string) (map[string]string, FileStatus) {
 	root, err := os.OpenRoot(filepath.Dir(path))
 	if err != nil {
-		return nil, mapOpenStatus(err)
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, FileStatusAbsent
+		}
+
+		return nil, FileStatusUnreadable
 	}
 
 	file, openErr := root.OpenFile(filepath.Base(path), os.O_RDONLY|syscall.O_NONBLOCK, 0)
@@ -200,7 +204,11 @@ func readSettingsFile(path string) (map[string]string, FileStatus) {
 	if openErr != nil || closeRootErr != nil {
 		closeQuietly(file)
 
-		return nil, mapOpenStatus(openErr)
+		if errors.Is(openErr, fs.ErrNotExist) {
+			return nil, FileStatusAbsent
+		}
+
+		return nil, FileStatusUnreadable
 	}
 
 	info, statErr := file.Stat()
@@ -232,14 +240,6 @@ func readSettingsFile(path string) (map[string]string, FileStatus) {
 	}
 
 	return decodeSettingsFile(data)
-}
-
-func mapOpenStatus(err error) FileStatus {
-	if errors.Is(err, fs.ErrNotExist) {
-		return FileStatusAbsent
-	}
-
-	return FileStatusUnreadable
 }
 
 func closeQuietly(file *os.File) {
