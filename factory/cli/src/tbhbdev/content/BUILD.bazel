@@ -232,6 +232,18 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "issue_export",
+    srcs = ["issue_export.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":issue_journal",
+        ":issue_read",
+        "//factory/cli/src/tbhbdev:content_model",
+    ],
+)
+
+cli_py_library(
     name = "issue_transfer",
     srcs = ["issue_transfer.py"],
     imports = ["../.."],

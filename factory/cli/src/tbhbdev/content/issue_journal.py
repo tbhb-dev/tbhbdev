@@ -126,20 +126,20 @@ class IssueJournal:
     def receipt(self, request_id: str) -> IssueReceipt | None:
         """Load a persisted receipt by request ID."""
         raw = self._load(self._key("req", request_id))
-        if raw is None:
-            return None
-        return IssueReceipt(
-            cast("str", raw["request_id"]),
-            cast("str | None", raw.get("issue_id")),
-            cast("str | None", raw.get("origin")),
-            cast("str", raw["request_digest"]),
-            cast("str", raw["opaque_marker"]),
-            cast("dict[str, int]", raw["revisions"]),
-            tuple(cast("list[str]", raw["completed_steps"])),
-            tuple(cast("list[str]", raw["pending_steps"])),
-            cast("str", raw["status"]),
-            cast("dict[str, str | int]", raw.get("data", {})),
+        return None if raw is None else _receipt_from(raw)
+
+    def watermark(self) -> int:
+        """Return the position of the last receipt write in this journal."""
+        return cast("int", (self._load("watermark") or {}).get("seq", 0))
+
+    def receipts(self) -> list[IssueReceipt]:
+        """Load every persisted receipt, oldest write first."""
+        stored = (
+            cast("Json", json.loads(path.read_text(encoding="utf-8")))
+            for path in self.root.glob("req-*.json")
         )
+        ordered = sorted(stored, key=lambda raw: cast("int", raw.get("seq", 0)))
+        return [_receipt_from(raw) for raw in ordered]
 
     def origin_of(self, issue: IssueRef | str) -> str | None:
         """Return the recorded origin for an issue ID, or None."""
@@ -165,7 +165,13 @@ class IssueJournal:
             current_request.reset(token)
 
     def _save_receipt(self, rec: IssueReceipt) -> None:
-        self._save(self._key("req", rec.request_id), cast("Json", asdict(rec)))
+        with locks.locked_path(
+            self.root / "watermark.lock", os.O_CREAT | os.O_RDWR, 0o600
+        ):
+            seq = self.watermark() + 1
+            self._save("watermark", {"seq": seq})
+            payload = asdict(rec) | {"seq": seq}
+            self._save(self._key("req", rec.request_id), cast("Json", payload))
 
     def reserve(
         self, digest: str, steps: Sequence[str], issue_id: str | None = None
@@ -259,6 +265,21 @@ class IssueJournal:
         )
         self._save_receipt(upd)
         return upd
+
+
+def _receipt_from(raw: Json) -> IssueReceipt:
+    return IssueReceipt(
+        cast("str", raw["request_id"]),
+        cast("str | None", raw.get("issue_id")),
+        cast("str | None", raw.get("origin")),
+        cast("str", raw["request_digest"]),
+        cast("str", raw["opaque_marker"]),
+        cast("dict[str, int]", raw["revisions"]),
+        tuple(cast("list[str]", raw["completed_steps"])),
+        tuple(cast("list[str]", raw["pending_steps"])),
+        cast("str", raw["status"]),
+        cast("dict[str, str | int]", raw.get("data", {})),
+    )
 
 
 def _check_revision(issue_id: str, expected: int | None, current: int) -> None:

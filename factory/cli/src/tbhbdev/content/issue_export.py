@@ -1,0 +1,70 @@
+"""Export every issue in the authorized inventory with its private origin."""
+
+import json
+from typing import TYPE_CHECKING
+lazy import argparse
+lazy from collections.abc import Callable
+
+from tbhbdev.content.issue_journal import IssueJournal
+from tbhbdev.content.issue_read import _GitHubReader
+
+if TYPE_CHECKING:
+    from tbhbdev.content_model import Json
+
+_TRANSITIONS = (
+    "__typename ... on ClosedEvent { createdAt } ... on ReopenedEvent { createdAt }"
+)
+_TRANSITION_TYPES = ", itemTypes: [CLOSED_EVENT, REOPENED_EVENT]"
+
+
+def add_flags(add: Callable[..., argparse.ArgumentParser]) -> None:
+    """Add the export verb to the issue command."""
+    export = add("export", help="Export issues with their private journal origin.")
+    export.add_argument("--repo", action="append", required=True, metavar="OWNER/REPO")
+
+
+def run(args: argparse.Namespace) -> tuple[str, int]:
+    """Return the export as JSON and an exit status: 1 when it is incomplete."""
+    journal = IssueJournal()
+    start = journal.watermark()
+    reader = _GitHubReader()
+    issues = [_export(reader, row) for row in reader.summaries(args.repo, None)]
+    end = journal.watermark()
+    receipts = [r for r in journal.receipts() if r.issue_id]
+    present = {str(issue["address"]).casefold() for issue in issues}
+    repos = {repo.casefold() for repo in args.repo}
+    removed = sorted(
+        {
+            str(r.issue_id)
+            for r in receipts
+            if str(r.issue_id).casefold().split("#")[0] in repos
+            and str(r.issue_id).casefold() not in present
+        }
+    )
+    for issue in issues:
+        mine = [r for r in receipts if str(r.issue_id).casefold() == issue["address"]]
+        issue["origin"] = next((r.origin for r in reversed(mine) if r.origin), None)
+        issue["journal_revision"] = mine[-1].revisions["current"] if mine else None
+    problems = [
+        *reader.problems,
+        *(f"{address}: removed without a recorded transfer" for address in removed),
+    ]
+    if start != end:
+        problems.append(f"journal advanced during export: {start} to {end}")
+    result = {
+        "watermarks": {"start": start, "end": end},
+        "complete": not problems,
+        "problems": problems,
+        "removed": removed,
+        "issues": issues,
+    }
+    return json.dumps(result), 1 if problems else 0
+
+
+def _export(reader: _GitHubReader, row: Json) -> Json:
+    reader.details(row, ("notes", "relations"), {})
+    row["edges"] = row.pop("relations")
+    row["transitions"] = reader.related(
+        row, "timelineItems", _TRANSITIONS, options=_TRANSITION_TYPES
+    )
+    return row
