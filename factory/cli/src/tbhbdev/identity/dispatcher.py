@@ -19,7 +19,7 @@ lazy from tbhbdev.identity.models import CLAUDE, CODEX, SLUGS, detect
 lazy from tbhbdev.identity.payload import parse_stdin
 lazy from tbhbdev.identity.records import AttributionError
 lazy from tbhbdev.identity.storage import state_dir
-lazy from tbhbdev.repo.location import hook_cwd, in_tbhb_dev, read_hook_stdin
+lazy from tbhbdev.support.hook_input import hook_cwd, in_tbhb_dev, read_hook_stdin
 
 
 def cmd_record(harness: str, env: Mapping[str, str]) -> int:

@@ -48,7 +48,7 @@ cli_py_test(
     name = "test_payload",
     srcs = ["test_payload.py"],
     imports = ["../.."],
-    pyi_deps = ["//factory/cli/src/tbhbdev/repo:location"],
+    pyi_deps = ["//factory/cli/src/tbhbdev/support:hook_input"],
     deps = [
         "//factory/cli/src/tbhbdev/guard:payload",
         "//factory/cli/src/tbhbdev/run_telemetry:records",  # keep: the test patches its send

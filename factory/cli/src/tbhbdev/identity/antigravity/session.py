@@ -27,7 +27,7 @@ from tbhbdev.identity.receipts import write_edit
 from tbhbdev.identity.records import Json, as_str, hx, sha256_64, without
 from tbhbdev.identity.sessions import load_record, start_fields
 from tbhbdev.identity.storage import locked, state_dir, write_json
-from tbhbdev.repo.location import hook_cwd
+from tbhbdev.support.hook_input import hook_cwd
 
 
 def agy_parent(brain_root: Path, cid: str) -> str | None:

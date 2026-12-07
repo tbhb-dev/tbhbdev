@@ -41,9 +41,13 @@ from tbhbdev.identity.diagnostics import PROG
 from tbhbdev.identity.models import Ident, detect
 from tbhbdev.identity.receipts import load_edits
 from tbhbdev.identity.records import AttributionError
-from tbhbdev.identity.trailers import KEY_GEN, llm_trailers, trailer_start
+from tbhbdev.identity.trailers import (
+    KEY_GEN,
+    branch_created_at,
+    llm_trailers,
+    trailer_start,
+)
 from tbhbdev.repo import location as git_repo
-from tbhbdev.repo.location import branch_created_at
 
 
 def cmd_trailer(msgfile: str, source: str | None, env: Mapping[str, str]) -> int:

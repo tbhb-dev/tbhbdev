@@ -32,6 +32,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/install:model",
         "//factory/cli/src/tbhbdev/install:scripts",
         "//factory/cli/src/tbhbdev/repo:location",
+        "//factory/cli/src/tbhbdev/support:hook_input",
     ],
 )
 

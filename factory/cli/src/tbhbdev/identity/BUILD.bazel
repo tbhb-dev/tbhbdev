@@ -37,7 +37,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/identity/commit:claims",
         "//factory/cli/src/tbhbdev/identity/commit:hooks",
         "//factory/cli/src/tbhbdev/identity/documents:hooks",
-        "//factory/cli/src/tbhbdev/repo:location",
+        "//factory/cli/src/tbhbdev/support:hook_input",
     ],
 )
 
@@ -54,6 +54,7 @@ cli_py_library(
     srcs = ["trailers.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
+    deps = ["//factory/cli/src/tbhbdev/repo:location"],
 )
 
 filegroup(
