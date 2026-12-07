@@ -4,10 +4,12 @@ import argparse
 import json
 import os
 import re
+import sqlite3
 import subprocess  # nosec B404
 import sys
 from argparse import ArgumentTypeError
-from contextlib import nullcontext
+from contextlib import closing, nullcontext
+from datetime import date
 from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -15,6 +17,7 @@ from typing import NoReturn, cast, override
 from uuid import uuid4
 
 from tbhbdev import (
+    adr_decision,
     content_vet,
     issue_check,
     issue_ids,
@@ -27,6 +30,7 @@ from tbhbdev import (
 from tbhbdev.content import issue_client, issue_read, issue_relations, issue_transfer
 from tbhbdev.content import issues as content
 from tbhbdev.content.issue_client import GitHubClient, SubprocessError, visibility
+from tbhbdev.content.issue_snapshot import IssueSnapshotStore, SnapshotScope
 from tbhbdev.content.issues import IssueRef, WorkNote
 from tbhbdev.support import locks
 from tbhbdev.userconfig import ConfigError
@@ -36,7 +40,7 @@ _NOTE = re.compile(r"\A---(\r?\n)(.*?)^---[ \t]*(?=\r?$)", re.MULTILINE | re.DOT
 
 EXIT_STALE = 75
 
-READ_VERBS = frozenset({"list", "show"})
+READ_VERBS = frozenset({"list", "show", "search", "precedent"})
 NEW_VERBS = READ_VERBS | {"update", "comment", "reopen", "view", "move"}
 
 
@@ -81,11 +85,21 @@ def _non_blank(raw: str) -> str:
     return raw
 
 
+def _iso_date(raw: str) -> date:
+    try:
+        return date.fromisoformat(raw.strip())
+    except ValueError as exc:
+        msg = f"expected YYYY-MM-DD date, got {raw!r}"
+        raise ArgumentTypeError(msg) from exc
+
+
 def _add_read_flags(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--json", action="store_true")
     issue_read.add_freshness_flags(parser)
     parser.add_argument("--limit", type=_positive_int, default=None)
     parser.add_argument("--cursor", type=_cursor, default=0)
+    parser.add_argument("--history", action="store_true")
+    parser.add_argument("--date", type=_iso_date, default=None)
 
 
 def _add_write_flags(parser: argparse.ArgumentParser) -> None:
@@ -107,10 +121,19 @@ def _build_new_parser(prog: str) -> _Parser:
     listing = sub.add_parser("list", help="List issues.")
     show = sub.add_parser("show", help="Show one issue.")
     show.add_argument("id", type=_non_blank)
-    for reader in (listing, show):
+    search = sub.add_parser("search", help="Search decisions.")
+    search.add_argument("query", nargs="?", default="")
+    search.add_argument("--repo", action="append", metavar="OWNER/REPO")
+    precedent = sub.add_parser("precedent", help="Find precedent decisions.")
+    precedent.add_argument("query", nargs="?", default="")
+    precedent.add_argument("--scope", action="append", default=[])
+    precedent.add_argument("--repo", action="append", metavar="OWNER/REPO")
+    for reader in (listing, show, search, precedent):
         _add_read_flags(reader)
 
     view = sub.add_parser("view", help="View a GitHub issue.")
+    view.add_argument("--history", action="store_true")
+    view.add_argument("--date", type=_iso_date, default=None)
     issue_transfer.add_flags(sub.add_parser, listing, view, _non_blank)
 
     update = sub.add_parser("update", help="Update an existing issue.")
@@ -148,10 +171,125 @@ def _find_issue(
     raise content.Refused(msg)
 
 
+def _load_snapshot_rows(
+    repos: list[str] | None,
+) -> tuple[list[dict[str, object]], float]:
+    db_path = Path(
+        os.environ.get("TBHBDEV_ISSUE_SNAPSHOT") or ".tbhbdev/issue-snapshot.sqlite3"
+    )
+    credential = os.environ.get("TBHBDEV_SNAPSHOT_CREDENTIAL") or "default"
+    resolved = [r.casefold() for r in (repos or [])]
+    if not resolved and db_path.exists():
+        with closing(sqlite3.connect(db_path)) as conn:
+            meta = conn.execute(
+                "SELECT access_set_json FROM snapshot_meta WHERE id = 1"
+            ).fetchone()
+            if meta is not None:
+                resolved = cast("list[str]", json.loads(meta[0]))
+    snap = IssueSnapshotStore(
+        db_path, SnapshotScope(credential, tuple(resolved))
+    ).run_snapshot(offline=True)
+    rows = snap.rows["issue"]
+    if resolved:
+        repo_set = set(resolved)
+        rows = [r for r in rows if str(r.get("repo", "")).casefold() in repo_set]
+    return rows, snap.age_seconds
+
+
+def _find_snapshot_item(
+    rows: list[dict[str, object]], target: str
+) -> dict[str, object]:
+    folded = target.casefold()
+    for row in rows:
+        fid = str(
+            cast("dict[str, object]", row.get("fields") or {}).get("ID", "")
+        ).casefold()
+        if folded in {
+            str(row.get("address", "")).casefold(),
+            str(row.get("id", "")).casefold(),
+            fid,
+        }:
+            return row
+    msg = f"issue {target} not found"
+    raise content.Refused(msg)
+
+
+def _format_decision_line(item: dict[str, object]) -> str:
+    ident = item.get("address") or item.get("id")
+    if "validity" in item:
+        return (
+            f"{ident}\t{item['validity']}\t{item['authority']}"
+            f"\t{item['actual_duty']}\t{item['title']}"
+        )
+    return f"{ident}\t{item.get('state')}\t{item.get('title')}"
+
+
+def _run_decision_snapshot(args: argparse.Namespace) -> str:
+    if args.fresh:
+        msg = "live issue source is unavailable"
+        raise RuntimeError(msg)
+    rows, age = _load_snapshot_rows(getattr(args, "repo", None))
+    opts = adr_decision.ReadOptions(
+        as_of=getattr(args, "date", None),
+        index_age=age,
+        include_history=bool(getattr(args, "history", False)),
+    )
+    cursor, limit = getattr(args, "cursor", 0), getattr(args, "limit", None)
+    offset = cursor if isinstance(cursor, int) else 0
+    end = offset + limit if limit is not None else None
+    if args.verb in {"search", "precedent"}:
+        matches = (
+            adr_decision.search_decisions(rows, args.query, opts)[offset:end]
+            if args.verb == "search"
+            else adr_decision.find_precedent(
+                rows, query=args.query, scope=args.scope, options=opts
+            )
+        )
+        if args.json:
+            return json.dumps(
+                {
+                    "schema_version": 1,
+                    "index_age": age,
+                    "count": len(matches),
+                    "matches": matches,
+                }
+            )
+        return "\n".join(_format_decision_line(m) for m in matches) or "(no matches)"
+
+    visible = {
+        str(r.get("address") or r.get("id") or ""): r
+        for r in rows
+        if r.get("address") or r.get("id")
+    }
+    enriched = [
+        adr_decision.evaluate_decision(r, visible, opts)
+        if adr_decision.is_decision_row(r)
+        else r
+        for r in rows
+    ]
+    if args.verb in {"show", "view"}:
+        item = _find_snapshot_item(
+            enriched, args.id if args.verb == "show" else args.ref
+        )
+        return (
+            json.dumps({"schema_version": 1, "index_age": age, "issue": item})
+            if args.json
+            else _format_decision_line(item)
+        )
+    page = enriched[offset:end]
+    if args.json:
+        return json.dumps({"schema_version": 1, "index_age": age, "issues": page})
+    return "\n".join(_format_decision_line(row) for row in page) or "(no issues)"
+
+
 def _run_read(args: argparse.Namespace) -> str:
     if args.fresh:
         msg = "live issue source is unavailable"
         raise RuntimeError(msg)
+    if args.verb in {"search", "precedent"} or (
+        (args.offline or args.snapshot) and os.environ.get("TBHBDEV_ISSUE_SNAPSHOT")
+    ):
+        return _run_decision_snapshot(args)
     store = _load_store(_store_path())
     if args.offline and store.get("allow_offline") is False:
         msg = "offline reads are disabled for this store"
@@ -318,9 +456,19 @@ def _run_new(argv: list[str], prog: str) -> int:
         args = parser.parse_args(argv)
         if args.verb == "update" and args.title is None and args.state is None:
             parser.error("update needs --title or --state")
-        if (status := issue_transfer.run_if_requested(args)) is not None:
+        use_decision_snap = (
+            args.verb in {"view", "list"}
+            and (args.offline or args.snapshot)
+            and bool(os.environ.get("TBHBDEV_ISSUE_SNAPSHOT"))
+            and not isinstance(getattr(args, "cursor", 0), str)
+            and (args.verb == "view" or args.limit is None)
+        )
+        if use_decision_snap:
+            output = _run_decision_snapshot(args)
+        elif (status := issue_transfer.run_if_requested(args)) is not None:
             return status
-        output = _run_read(args) if args.verb in READ_VERBS else _run_write(args)
+        else:
+            output = _run_read(args) if args.verb in READ_VERBS else _run_write(args)
     except (_UsageError, ArgumentTypeError, content.Refused, ConfigError) as exc:
         print(f"{prog}: {exc}", file=sys.stderr)
         if isinstance(exc, _StaleNote):

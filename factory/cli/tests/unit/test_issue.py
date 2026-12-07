@@ -1,7 +1,9 @@
 import io
 import json
 import shlex
+import sqlite3
 import uuid
+from hashlib import sha256
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
@@ -882,3 +884,332 @@ def test_record_audit(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> Non
     assert capsys.readouterr() == ("", "")
     assert cli.main(["issue", "record-audit", str(tmp_path / "m.json")]) == 2
     assert "cannot read issue records:" in capsys.readouterr().err
+
+
+def _seed_decision_snapshot(
+    db: Path,
+    issues: list[dict[str, object]],
+    *,
+    repo: str = "tbhb-dev/alpha",
+    published_at: str = "2026-08-01T12:00:00+00:00",
+) -> None:
+    scope_key = sha256(json.dumps(["default", [repo]]).encode("utf-8")).hexdigest()
+    with sqlite3.connect(db) as conn:
+        conn.executescript(
+            """
+            CREATE TABLE IF NOT EXISTS snapshot_meta (
+                id INTEGER PRIMARY KEY CHECK (id = 1), scope_key TEXT NOT NULL,
+                credential TEXT NOT NULL, access_set_json TEXT NOT NULL,
+                published_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS snapshot_rows (
+                kind TEXT NOT NULL, row_key TEXT NOT NULL,
+                row_json TEXT NOT NULL, PRIMARY KEY (kind, row_key)
+            );
+            CREATE TABLE IF NOT EXISTS snapshot_revoked (credential TEXT PRIMARY KEY);
+            CREATE TABLE IF NOT EXISTS snapshot_pins (snapshot_id TEXT PRIMARY KEY);
+            CREATE TABLE IF NOT EXISTS snapshot_pin_rows (
+                snapshot_id TEXT NOT NULL, kind TEXT NOT NULL,
+                row_key TEXT NOT NULL, row_json TEXT NOT NULL,
+                PRIMARY KEY (snapshot_id, kind, row_key)
+            );
+            """
+        )
+        conn.execute(
+            "INSERT OR REPLACE INTO snapshot_meta VALUES (1, ?, ?, ?, ?)",
+            (scope_key, "default", json.dumps([repo]), published_at),
+        )
+        conn.execute("DELETE FROM snapshot_rows")
+        for row in issues:
+            conn.execute(
+                "INSERT INTO snapshot_rows VALUES (?, ?, ?)",
+                ("issue", str(row["address"]), json.dumps(row)),
+            )
+
+
+def _decision_row(number: int, title: str, **opts: object) -> dict[str, object]:
+    decided = str(opts.get("decided", "2026-01-01"))
+    fields: dict[str, object] = {
+        "ID": str(uuid.UUID(int=number, version=7)),
+        "Decider": opts.get("duty", "operator"),
+        "Basis": opts.get("basis", "operator_decision"),
+        "Decided": decided,
+        "Scope": opts.get("scope", []),
+    }
+    for key in ("superseded_by", "superseded_at", "amends", "amended_by"):
+        if opts.get(key) is not None:
+            fields[key] = opts[key]
+    return {
+        "address": f"tbhb-dev/alpha#{number}",
+        "repo": "tbhb-dev/alpha",
+        "number": number,
+        "node_id": f"ISSUE_{number}",
+        "title": title,
+        "state": opts.get("state", "closed"),
+        "type": "Decision",
+        "body": opts.get("body", "Decision body"),
+        "fields": fields,
+        "labels": ["adr"],
+        "comments": [{"id": f"C_{number}", "body": "Note", "updatedAt": decided}],
+        "graph": {
+            "parent": None,
+            "sub_issues": [],
+            "blocked_by": opts.get("blocked_by", []),
+        },
+        "updated_at": f"{decided}T00:00:00Z",
+    }
+
+
+def test_decision_read_verbs_return_duty_basis_validity_links_age_and_history(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    db = tmp_path / "snap.sqlite3"
+    r1 = _decision_row(
+        1,
+        "Use SQLite FTS5 for search",
+        state="closed",
+        duty="operator",
+        basis="operator_decision",
+        scope=["cli", "search"],
+    )
+    _seed_decision_snapshot(db, [r1])
+    monkeypatch.setenv("TBHBDEV_ISSUE_SNAPSHOT", str(db))
+
+    for argv in (
+        ["issue", "show", "tbhb-dev/alpha#1", "--snapshot", "--json"],
+        ["issue", "view", "tbhb-dev/alpha#1", "--snapshot", "--json"],
+        ["issue", "list", "--repo", "tbhb-dev/alpha", "--snapshot", "--json"],
+        ["issue", "search", "SQLite", "--repo", "tbhb-dev/alpha", "--json"],
+    ):
+        assert cli.main(argv) == 0
+        payload = json.loads(capsys.readouterr().out)
+        item = (
+            payload["issue"]
+            if "issue" in payload
+            else (payload["issues"] if "issues" in payload else payload["matches"])[0]
+        )
+        assert item["actual_duty"] == "operator"
+        assert item["authority"] == "operator"
+        assert item["basis"] == "operator_decision"
+        assert item["validity"] == "valid"
+        assert item["issue_state"] == "closed"
+        assert isinstance(item["visible_links"], dict)
+        assert isinstance(payload["index_age"], (int, float))
+        assert "history" not in item
+
+    assert (
+        cli.main(
+            [
+                "issue",
+                "search",
+                "SQLite",
+                "--repo",
+                "tbhb-dev/alpha",
+                "--history",
+                "--json",
+            ]
+        )
+        == 0
+    )
+    with_history = json.loads(capsys.readouterr().out)["matches"][0]
+    assert isinstance(with_history["history"], list)
+    assert len(with_history["history"]) >= 1
+
+
+def test_decision_precedent_at_two_dates_and_inaccessible_successor(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    db = tmp_path / "snap.sqlite3"
+    r1 = _decision_row(
+        1,
+        "Deploy rule v1",
+        decided="2026-01-01",
+        scope=["deploy", "cli"],
+        superseded_by="tbhb-dev/alpha#2",
+        superseded_at="2026-06-01",
+    )
+    r2 = _decision_row(
+        2,
+        "Deploy rule v2",
+        decided="2026-06-01",
+        scope=["deploy"],
+        amended_by=["tbhb-dev/alpha#3"],
+    )
+    r3 = _decision_row(
+        3,
+        "Deploy rule v2 amendment",
+        decided="2026-07-01",
+        scope=["deploy"],
+        amends="tbhb-dev/alpha#2",
+    )
+    r4 = _decision_row(
+        4,
+        "Global empty scope rule",
+        decided="2026-01-01",
+        scope=[],
+        superseded_by="tbhb-dev/private#99",
+        superseded_at="2026-06-01",
+    )
+    _seed_decision_snapshot(db, [r1, r2, r3, r4])
+    monkeypatch.setenv("TBHBDEV_ISSUE_SNAPSHOT", str(db))
+
+    # Date 1: before supersession (2026-03-01)
+    assert (
+        cli.main(
+            [
+                "issue",
+                "precedent",
+                "--repo",
+                "tbhb-dev/alpha",
+                "--scope",
+                "deploy",
+                "--date",
+                "2026-03-01",
+                "--json",
+            ]
+        )
+        == 0
+    )
+    early = json.loads(capsys.readouterr().out)
+    early_addrs = {m["address"]: m for m in early["matches"]}
+    assert set(early_addrs) == {"tbhb-dev/alpha#1", "tbhb-dev/alpha#4"}
+    assert early_addrs["tbhb-dev/alpha#1"]["validity"] == "valid"
+    assert early_addrs["tbhb-dev/alpha#4"]["validity"] == "valid"
+    assert early_addrs["tbhb-dev/alpha#4"]["authority"] == "operator"
+
+    # Date 2: after supersession and amendment (2026-08-01)
+    assert (
+        cli.main(
+            [
+                "issue",
+                "precedent",
+                "--repo",
+                "tbhb-dev/alpha",
+                "--scope",
+                "deploy",
+                "--date",
+                "2026-08-01",
+                "--json",
+            ]
+        )
+        == 0
+    )
+    late = json.loads(capsys.readouterr().out)
+    late_addrs = {m["address"]: m for m in late["matches"]}
+    assert "tbhb-dev/alpha#2" in late_addrs
+    assert "tbhb-dev/alpha#3" in late_addrs
+    assert "tbhb-dev/alpha#1" not in late_addrs
+    assert late_addrs["tbhb-dev/alpha#4"]["validity"] == "superseded"
+    assert late_addrs["tbhb-dev/alpha#4"]["authority"] == "unknown"
+    assert "tbhb-dev/private#99" in late_addrs["tbhb-dev/alpha#4"]["missing_endpoints"]
+
+
+def test_decision_precedent_caps_at_ten_and_explicit_zero_matches(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    db = tmp_path / "snap.sqlite3"
+    rows = [_decision_row(i, f"Policy ruling {i}", scope=["ops"]) for i in range(1, 15)]
+    _seed_decision_snapshot(db, rows)
+    monkeypatch.setenv("TBHBDEV_ISSUE_SNAPSHOT", str(db))
+
+    assert (
+        cli.main(
+            [
+                "issue",
+                "precedent",
+                "--repo",
+                "tbhb-dev/alpha",
+                "--scope",
+                "ops",
+                "--json",
+            ]
+        )
+        == 0
+    )
+    out = json.loads(capsys.readouterr().out)
+    assert len(out["matches"]) == 10
+
+    assert (
+        cli.main(
+            [
+                "issue",
+                "search",
+                "nonexistent-term-xyz",
+                "--repo",
+                "tbhb-dev/alpha",
+                "--json",
+            ]
+        )
+        == 0
+    )
+    empty_json = json.loads(capsys.readouterr().out)
+    assert empty_json["matches"] == []
+    assert empty_json["count"] == 0
+
+    assert (
+        cli.main(
+            ["issue", "search", "nonexistent-term-xyz", "--repo", "tbhb-dev/alpha"]
+        )
+        == 0
+    )
+    assert "(no matches)" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        ("operator", "operator_decision", "operator"),
+        ("operator", "operator_channel", "operator"),
+        ("operator", "pre_authorization", "operator"),
+        ("operator", "reserved_matter", "operator"),
+        ("operator", "constitution", "operator"),
+        ("operator", "relay", "search_lead"),
+        ("operator", "quoted", "search_lead"),
+        ("operator", "issue_text", "search_lead"),
+        ("operator", "undocumented_claim", "unknown"),
+        ("operator", "", "unknown"),
+    ],
+)
+def test_decision_operator_bases_and_relay_search_lead(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    case: tuple[str, str, str],
+) -> None:
+    duty, basis, expected_authority = case
+    db = tmp_path / "snap.sqlite3"
+    row = _decision_row(1, "Authority check", duty=duty, basis=basis)
+    _seed_decision_snapshot(db, [row])
+    monkeypatch.setenv("TBHBDEV_ISSUE_SNAPSHOT", str(db))
+
+    assert cli.main(["issue", "show", "tbhb-dev/alpha#1", "--snapshot", "--json"]) == 0
+    item = json.loads(capsys.readouterr().out)["issue"]
+    assert item["authority"] == expected_authority
+
+
+def test_decision_missing_endpoint_makes_authority_unknown(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    db = tmp_path / "snap.sqlite3"
+    row = _decision_row(
+        1,
+        "Restricted link check",
+        duty="operator",
+        basis="operator_decision",
+        blocked_by=["restricted"],
+    )
+    _seed_decision_snapshot(db, [row])
+    monkeypatch.setenv("TBHBDEV_ISSUE_SNAPSHOT", str(db))
+
+    assert cli.main(["issue", "view", "tbhb-dev/alpha#1", "--snapshot", "--json"]) == 0
+    item = json.loads(capsys.readouterr().out)["issue"]
+    assert item["authority"] == "unknown"
+    assert item["missing_endpoints"] == ["restricted"]
