@@ -17,14 +17,14 @@ import argparse
 import contextlib
 import json
 import os
-import subprocess  # nosec B404
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from tbhbdev import gh_agent, plugins
 from tbhbdev.repo import settings
+from tbhbdev.support import gh_command
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -71,27 +71,25 @@ def gh_api(method: str, path: str, body: Mapping[str, object] | None = None) -> 
         GhError: gh can't run, fails for any other reason, or replies with
             something that isn't JSON.
     """
-    argv = ["gh", "api", "--method", method, path]
+    argv = [gh_command.GH, "api", "--method", method, path]
     if body is not None:
         argv += ["--input", "-"]
     try:
-        done = subprocess.run(  # nosec B603
+        done = gh_command.run(
             argv,
-            input="" if body is None else json.dumps(body),
-            capture_output=True,
-            text=True,
-            check=False,
+            stdin="" if body is None else json.dumps(body),
             env=gh_env(os.environ, Path.home()),
         )
+    except gh_command.GHCommandError as exc:
+        stderr = cast("str", exc.stderr)
+        why = " ".join(stderr.split())
+        message = f"gh api {method} {path} failed (exit {exc.returncode}): {why}"
+        if exc.returncode == 1 and "HTTP 404" in stderr:
+            raise NotFoundError(message) from exc
+        raise GhError(message) from exc
     except OSError as exc:
         message = f"cannot run gh: {exc}"
         raise GhError(message) from exc
-    if done.returncode != 0:
-        why = " ".join(done.stderr.split())
-        message = f"gh api {method} {path} failed (exit {done.returncode}): {why}"
-        if done.returncode == 1 and "HTTP 404" in done.stderr:
-            raise NotFoundError(message)
-        raise GhError(message)
     try:
         return json.loads(done.stdout)
     except ValueError as exc:

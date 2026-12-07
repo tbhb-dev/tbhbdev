@@ -122,6 +122,7 @@ cli_py_library(
     deps = [
         ":content_model",
         ":cue_runtime",
+        "//factory/cli/src/tbhbdev/support:process",
     ],
 )
 
@@ -176,10 +177,14 @@ cli_py_library(
         ":issue_move_touches",
         ":issue_record_audit",
         ":issue_status",
+        ":userconfig",
         "//factory/cli/src/tbhbdev/content:issue_client",
+        "//factory/cli/src/tbhbdev/content:issue_read",
         "//factory/cli/src/tbhbdev/content:issue_relations",
+        "//factory/cli/src/tbhbdev/content:issue_transfer",
         "//factory/cli/src/tbhbdev/content:issues",
         "//factory/cli/src/tbhbdev/pull_request:close",
+        "//factory/cli/src/tbhbdev/pull_request:issue_creation",
         "//factory/cli/src/tbhbdev/support:locks",
     ],
 )
@@ -282,7 +287,8 @@ cli_py_library(
         ":secrets_connect",
         ":userconfig",
         "//factory/cli/src/tbhbdev/agent:host_tools",
-        "//factory/cli/src/tbhbdev/agent:model",
+        "//factory/cli/src/tbhbdev/support:model",
+        "//factory/cli/src/tbhbdev/support:process",
         "@cli_pip//cryptography",
         "@cli_pip//httpx",
         "@cli_pip//httpx2",
@@ -296,7 +302,10 @@ cli_py_library(
     data = ["//factory/cli/src:distribution_metadata"],
     imports = [".."],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = ["@cli_pip//tbhb_telemetry"],
+    deps = [
+        ":userconfig",
+        "@cli_pip//tbhb_telemetry",
+    ],
 )
 
 cli_py_library(
@@ -361,6 +370,7 @@ cli_py_library(
     deps = [
         ":content_model",
         ":cue_runtime",
+        "//factory/cli/src/tbhbdev/support:process",
     ],
 )
 

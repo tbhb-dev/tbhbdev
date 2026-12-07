@@ -9,6 +9,7 @@ from datetime import UTC, datetime
 from uuid import uuid4
 lazy from pathlib import Path
 
+from tbhbdev.support import files as support_files
 from tbhbdev.support import locks
 lazy from tbhbdev.admin.policy import Decision
 
@@ -51,11 +52,7 @@ class Audit:
 
     @staticmethod
     def sync_directory(path: Path) -> None:
-        descriptor = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-        try:
-            os.fsync(descriptor)
-        finally:
-            os.close(descriptor)
+        support_files.sync_directory(path, follow_symlinks=False)
 
     @staticmethod
     def validate(info: os.stat_result, *, mode: int) -> None:

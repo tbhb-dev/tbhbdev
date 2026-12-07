@@ -39,6 +39,7 @@ cli_py_library(
         ":settings",
         "//factory/cli/src/tbhbdev:gh_agent",
         "//factory/cli/src/tbhbdev:plugins",
+        "//factory/cli/src/tbhbdev/support:gh_command",
     ],
 )
 
@@ -47,6 +48,7 @@ cli_py_library(
     srcs = ["settings.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
+    deps = ["//factory/cli/src/tbhbdev/support:github"],
 )
 
 cli_py_library(

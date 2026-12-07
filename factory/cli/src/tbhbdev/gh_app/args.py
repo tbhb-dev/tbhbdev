@@ -6,12 +6,12 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, NoReturn, override
 
 from tbhbdev.gh_app.state import parse_epoch
+from tbhbdev.support.github import valid_repo
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
 APP_PATTERN = re.compile(r"[a-z0-9][a-z0-9-]*[a-z0-9]")
-REPO_PATTERN = re.compile(r"[A-Za-z0-9._-]+/[A-Za-z0-9._-]+")
 PERMISSION_PATTERN = re.compile(r"[a-z][a-z_]*:(?:read|write)", re.ASCII)
 # GitHub's repository and organization permission names, so a typo fails before
 # any network call.
@@ -198,12 +198,6 @@ def parse_permissions(values: list[str] | None) -> tuple[tuple[str, str], ...]:
             raise UsageError(message)
         pairs[name] = level
     return tuple(sorted(pairs.items()))
-
-
-def valid_repo(repo: str) -> bool:
-    """Whether REPO is OWNER/REPO, with no part that climbs or stays in a path."""
-    parts = repo.split("/")
-    return REPO_PATTERN.fullmatch(repo) is not None and not set(parts) & set(NOT_A_PART)
 
 
 def valid_vault(vault: str) -> bool:

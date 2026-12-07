@@ -21,6 +21,7 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":policy",
+        "//factory/cli/src/tbhbdev/support:files",
         "//factory/cli/src/tbhbdev/support:locks",
     ],
 )

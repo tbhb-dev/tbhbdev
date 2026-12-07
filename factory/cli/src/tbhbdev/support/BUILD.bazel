@@ -30,8 +30,8 @@ filegroup(
 )
 
 cli_py_library(
-    name = "locks",
-    srcs = ["locks.py"],
+    name = "model",
+    srcs = ["model.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
 )
@@ -46,6 +46,48 @@ cli_py_library(
 cli_py_library(
     name = "polling",
     srcs = ["polling.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
+    name = "github_graphql",
+    srcs = ["github_graphql.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
+    name = "gh_command",
+    srcs = ["gh_command.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
+    name = "github",
+    srcs = ["github.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
+    name = "github_auth",
+    srcs = ["github_auth.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
+    name = "files",
+    srcs = ["files.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
+    name = "locks",
+    srcs = ["locks.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
 )

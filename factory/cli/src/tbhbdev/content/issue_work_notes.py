@@ -4,11 +4,11 @@ import re
 from dataclasses import dataclass
 from html import escape
 from pathlib import Path
-from typing import TYPE_CHECKING, Protocol, cast
+from typing import TYPE_CHECKING, cast
 from uuid import uuid4
 
 from tbhbdev.content import issue_journal
-from tbhbdev.content.issue_client import Client, IssueRef
+from tbhbdev.content.issue_client import CheckText, Client, IssueRef
 from tbhbdev.content.issue_client import audit as _audit
 from tbhbdev.content.issue_client import visibility as _visibility
 from tbhbdev.content_model import Json, Refused, normalize
@@ -20,12 +20,6 @@ if TYPE_CHECKING:
 WORK_NOTE_KINDS = ("update", "evidence", "handoff", "blocker", "decision", "answer")
 
 _WORK_NOTE = Path(__file__).resolve().parents[1] / "pm"
-
-
-class _CheckText(Protocol):
-    def __call__(
-        self, api: Client, text: str, what: str, visibility: str, *, repo: str = ""
-    ) -> None: ...
 
 
 @dataclass(frozen=True)
@@ -105,7 +99,7 @@ def add_work_note(
     ref: IssueRef,
     note: WorkNote,
     context: tuple[Client, str],
-    checks: tuple[_CheckText, Callable[..., CheckResult]],
+    checks: tuple[CheckText, Callable[..., CheckResult]],
     *,
     dry_run: bool = False,
 ) -> Json:

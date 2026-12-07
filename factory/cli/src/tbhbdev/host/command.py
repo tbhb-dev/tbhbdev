@@ -25,7 +25,7 @@ from tbhbdev import command, userconfig, version
 from tbhbdev.agent import admission, credentials, host_tools, settings
 from tbhbdev.agent.bundle import home as bundle_home
 from tbhbdev.agent.decisions import limits, remote_host, repo
-from tbhbdev.agent.model import DEFAULT_RUN_MEMORY_MIB, Harness, Host, Invalid, Os
+from tbhbdev.agent.model import DEFAULT_RUN_MEMORY_MIB, OS, Harness, Host, Invalid
 from tbhbdev.host import repair
 from tbhbdev.pinned_tools import pins as tool_pins
 
@@ -159,7 +159,7 @@ def _host() -> tuple[Host, int]:
         if host.name == here:
             return host, memory
     user = getpass.getuser()
-    system = Os.MACOS if sys.platform == "darwin" else Os.LINUX
+    system = OS.MACOS if sys.platform == "darwin" else OS.LINUX
     host = Host(here, system, "sh", user, (user,))
     return host, memory
 

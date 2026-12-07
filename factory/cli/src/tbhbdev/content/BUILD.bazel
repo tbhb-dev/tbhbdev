@@ -42,6 +42,7 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         "//factory/cli/src/tbhbdev:content_model",
+        "//factory/cli/src/tbhbdev:userconfig",
         "//factory/cli/src/tbhbdev/support:locks",
     ],
 )
@@ -65,6 +66,7 @@ cli_py_library(
         ":issue_journal",
         ":issue_projects",
         ":issue_relationships",
+        ":issue_roll_up",
         ":issue_transitions",
         ":issue_work_notes",
         "//factory/cli/src/tbhbdev:content_model",
@@ -96,6 +98,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev:content_model",
         "//factory/cli/src/tbhbdev/agent:credentials",
         "//factory/cli/src/tbhbdev/agent:model",
+        "//factory/cli/src/tbhbdev/support:gh_command",
     ],
 )
 
@@ -174,5 +177,42 @@ cli_py_library(
         ":issue_journal",
         ":issue_work_notes",
         "//factory/cli/src/tbhbdev:content_model",
+    ],
+)
+
+cli_py_library(
+    name = "issue_read",
+    srcs = ["issue_read.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":issue_client",
+        "//factory/cli/src/tbhbdev:content_model",
+        "//factory/cli/src/tbhbdev/pull_request:close",
+    ],
+)
+
+cli_py_library(
+    name = "issue_roll_up",
+    srcs = ["issue_roll_up.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":issue_client",
+        ":issue_relationships",
+        ":issue_transitions",
+        "//factory/cli/src/tbhbdev:content_model",
+    ],
+)
+
+cli_py_library(
+    name = "issue_transfer",
+    srcs = ["issue_transfer.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":issue_read",
+        ":issues",
+        "//factory/cli/src/tbhbdev/pull_request:close",
     ],
 )

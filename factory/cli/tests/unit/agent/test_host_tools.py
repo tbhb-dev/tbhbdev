@@ -9,7 +9,7 @@ from agent_example import settings
 from fake_tool import write_fake
 
 from tbhbdev.agent import host_tools
-from tbhbdev.agent.model import Invalid, Os
+from tbhbdev.agent.model import OS, Invalid
 
 
 def report_versions(monkeypatch: pytest.MonkeyPatch, reports: dict[Path, str]) -> None:
@@ -50,9 +50,9 @@ def test_executable_link_walk_refuses_missing_paths(tmp_path: Path) -> None:
         host_tools.executable_links(tmp_path / "missing")
 
 
-@pytest.mark.parametrize("os", Os)
+@pytest.mark.parametrize("os", OS)
 def test_host_path_is_fixed_and_scoped(
-    os: Os, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    os: OS, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     original = settings()
     configured = dataclasses.replace(
@@ -61,7 +61,7 @@ def test_host_path_is_fixed_and_scoped(
     )
     monkeypatch.setenv("PATH", "/untrusted")
     entries = ("/usr/bin", "/bin", "/usr/sbin", "/sbin")
-    if os is Os.MACOS:
+    if os is OS.MACOS:
         entries += ("/opt/homebrew/bin", "/usr/local/bin")
     assert host_tools.search_path(configured, os) == (*entries, "/example/bin")
     directories = ":".join((*entries, "/example/bin"))
