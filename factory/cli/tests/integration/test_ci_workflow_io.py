@@ -304,11 +304,33 @@ def test_ci_gates_merges_on_bazel_jobs_only() -> None:
         "bazel",
         "cli-coverage",
         "gazelle-current",
+        "design-report",
         "pr-size",
         "conclusion",
     }
     conclusion = _mapping(jobs["conclusion"])
-    assert set(_list(conclusion["needs"])) == set(jobs) - {"conclusion"}
+    assert set(_list(conclusion["needs"])) == set(jobs) - {
+        "conclusion",
+        "design-report",
+    }
+
+
+def test_ci_design_report_is_a_pull_request_only_artifact() -> None:
+    jobs = _workflow_jobs()
+    report = _mapping(jobs["design-report"])
+    assert report["if"] == "github.event_name == 'pull_request'"
+    assert "design-report" not in _list(_mapping(jobs["conclusion"])["needs"])
+
+    steps = _workflow_steps(report)
+    runs = [str(step["run"]) for step in steps if "run" in step]
+    assert any(
+        "bazel run" in run and "@tbhb_rules//lint/private/design_report" in run
+        for run in runs
+    )
+    upload = _mapping(steps[-1]["with"])
+    assert str(steps[-1]["uses"]).startswith("actions/upload-artifact@")
+    assert upload["name"] == "design-report"
+    assert upload["path"] == "design-report.md"
 
 
 def test_post_merge_checks_workflow_is_gone() -> None:
