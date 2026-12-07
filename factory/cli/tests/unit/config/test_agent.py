@@ -6,9 +6,9 @@ from typing import cast
 
 import pytest
 
-from tbhbdev.agent import model
-from tbhbdev.agent.decisions import config
-from tbhbdev.agent.model import Invalid
+from tbhbdev.config import agent as config
+from tbhbdev.config import model
+from tbhbdev.support.model import OS, Host, Invalid
 
 type Table = dict[str, object]
 
@@ -131,9 +131,9 @@ EXPECTED = model.Settings(
         ),
     ),
     hosts=(
-        model.Host(  # noqa: S604 -- a config key, not a subprocess flag
+        Host(  # noqa: S604 -- a config key, not a subprocess flag
             name="example-linux",
-            os=model.OS.LINUX,
+            os=OS.LINUX,
             shell="bash",
             account="agent",
             accounts=("agent",),

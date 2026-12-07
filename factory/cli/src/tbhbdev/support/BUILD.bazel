@@ -72,6 +72,13 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "files",
+    srcs = ["files.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
     name = "github_rest",
     srcs = ["github_rest.py"],
     imports = ["../.."],

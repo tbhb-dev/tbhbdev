@@ -11,6 +11,8 @@ from pathlib import Path
 from threading import Lock
 from typing import TYPE_CHECKING
 
+from tbhbdev import userconfig
+
 if TYPE_CHECKING:
     from collections.abc import Callable
 
@@ -42,7 +44,7 @@ _NUMERIC_KEYS = frozenset(
     }
 )
 
-_KEYS = ("OTEL_EXPORTER_OTLP_ENDPOINT", "TBHB_TELEMETRY_ALLOW_HOSTS")
+_KEYS = userconfig.TELEMETRY_EXPORT_KEYS
 _MANAGED_SETTINGS = {
     "darwin": Path("/Library/Application Support/ClaudeCode/managed-settings.json"),
     "linux": Path("/etc/claude-code/managed-settings.json"),
@@ -79,41 +81,43 @@ def _apply_settings(path: Path, source: str, sources: dict[str, str]) -> None:
         if isinstance(value, str) and value:
             # An unrepresentable value, such as one with a NUL, leaves the key unset.
             with suppress(ValueError):
-                os.environ[key] = value
+                userconfig.set_telemetry_export_value(key, value)
                 sources[key] = source
 
 
-def _resolve_environment() -> None:
-    disabled = os.environ.get("OTEL_SDK_DISABLED")
-    if disabled is not None and disabled.lower() == "true":
+def _resolve_settings(config: userconfig.TelemetryConfig) -> None:
+    if config.endpoint_override is not None:
+        userconfig.set_telemetry_export_value(_KEYS[0], config.endpoint_override)
+    if config.disabled:
         return
-    sources = {key: "environment" for key in _KEYS if os.environ.get(key)}
+    sources = config.sources.copy()
     managed = _MANAGED_SETTINGS.get(sys.platform)
     if len(sources) < len(_KEYS) and managed is not None:
         _apply_settings(managed, "managed", sources)
     if len(sources) < len(_KEYS):
         with suppress(RuntimeError):  # Path.home() can fail for an unknown account.
-            config_dir = Path(
-                os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude"
-            )
+            config_dir = config.claude_config_dir or Path.home() / ".claude"
             _apply_settings(config_dir / "settings.json", "user", sources)
 
     _report(sources)
 
 
 def _report(sources: dict[str, str]) -> None:
+    details = "; ".join(f"{key} from {sources.get(key, 'none')}" for key in _KEYS)
+    warning = (
+        ""
+        if len(sources) == len(_KEYS)
+        else "; warning: the exporter may drop the launch trace"
+    )
+    _write_diagnostic(f"telemetry: {details}{warning}\n")
+
+
+def _write_diagnostic(line: str) -> None:
     stderr = sys.stderr
     if stderr is None or stderr.closed:
         return
     # Claim the only report for this process without waiting or retrying the write.
     if _REPORTED.acquire(blocking=False):
-        details = "; ".join(f"{key} from {sources.get(key, 'none')}" for key in _KEYS)
-        warning = (
-            ""
-            if len(sources) == len(_KEYS)
-            else "; warning: the exporter may drop the launch trace"
-        )
-        line = f"telemetry: {details}{warning}\n"
         with suppress(OSError, ValueError):
             if sys.__stderr__ is stderr:
                 # A failed buffered write can be retried during interpreter shutdown.
@@ -154,6 +158,12 @@ def attributes(**values: AttributeValue) -> None:
 
 
 def command(main: Callable[[], int]) -> int:
+    try:
+        config = userconfig.load_telemetry()
+    except userconfig.ConfigError as exc:
+        _write_diagnostic(f"telemetry: {exc}\n")
+        return main()
+
     result = 0  # pragma: no mutate -- read only after main assigns it
     error: BaseException | None = None
     started = False  # pragma: no mutate -- None takes the same fallback path
@@ -171,15 +181,8 @@ def command(main: Callable[[], int]) -> int:
 
     # A telemetry failure before main falls back; one after main keeps its result.
     with suppress(Exception):
-        endpoint = os.environ.get("TBHB_TELEMETRY_ENDPOINT", "")
-        if (
-            not os.environ.get("OTEL_EXPORTER_OTLP_ENDPOINT", "").strip()
-            and endpoint.strip()
-        ):
-            os.environ["OTEL_EXPORTER_OTLP_ENDPOINT"] = endpoint
-
         with suppress(Exception):
-            _resolve_environment()
+            _resolve_settings(config)
 
         import tbhb_telemetry  # noqa: PLC0415 -- other commands must not import it
 

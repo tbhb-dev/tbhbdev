@@ -1,11 +1,11 @@
 """Build the Bazel shims that a worktree's commit hooks require."""
 
 import re
-import subprocess  # nosec B404
 from pathlib import Path
 
 from tbhbdev.agent import worktree_errors
 from tbhbdev.agent.model import Invalid, Profile
+from tbhbdev.support import process
 
 SHIM_SECONDS = 600
 _HOOK_CONFIGS = (".pre-commit-config.yaml", ".pre-commit-config.yml", "prek.toml")
@@ -48,19 +48,16 @@ def _build(workspace: Path, tool: str, directory: Path, names: set[str]) -> None
     target = f"//{package}:bazel_env"
     command = f"{Path(tool).name} run {target}"
     try:
-        result = subprocess.run(  # nosec B603
-            [tool, "run", target],
-            cwd=workspace,
-            capture_output=True,
-            timeout=SHIM_SECONDS,
-            check=False,
-        )
-    except subprocess.TimeoutExpired as exc:
-        message = f"hook shims: {command} timed out after {SHIM_SECONDS} seconds"
-        raise Invalid(message) from exc
+        result = process.run([tool, "run", target], cwd=workspace, timeout=SHIM_SECONDS)
     except OSError as exc:
         message = f"hook shims: could not start {command}"
         raise Invalid(message) from exc
+    if result.outcome is process.Outcome.TIMED_OUT:
+        message = f"hook shims: {command} timed out after {SHIM_SECONDS} seconds"
+        raise Invalid(message)
+    if result.outcome is process.Outcome.MISSING:
+        message = f"hook shims: could not start {command}"
+        raise Invalid(message)
     # The target can build the shims and then fail when direnv is unavailable.
     required = sorted(names) or [""]
     missing = [

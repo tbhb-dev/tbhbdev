@@ -2,13 +2,13 @@
 
 import json
 import re
-import subprocess  # nosec B404
 from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
 from tbhbdev import cue_runtime
 from tbhbdev.content_model import Refused, normalize
+from tbhbdev.support.process import Outcome, Result, run
 
 type Json = dict[str, object]
 
@@ -77,18 +77,21 @@ def format_refusal(finding: Finding) -> str:
     return f"{location}{finding.message}\n{guide(finding)}"
 
 
-def _cue(
-    binary: Path, *arguments: str, data: str | None = None
-) -> subprocess.CompletedProcess[str]:
+def _cue(binary: Path, *arguments: str, data: str | None = None) -> Result:
     # The executable and schemas are trusted. Draft data goes on stdin.
-    return subprocess.run(  # nosec B603
+    return run(
         [str(binary), *arguments],
-        input=data,
-        capture_output=True,
-        encoding="utf-8",
-        check=False,
         timeout=30,
+        stdin=data.encode("utf-8") if data is not None else None,
     )
+
+
+def _process_error(result: Result, binary: Path) -> CheckResult | None:
+    if result.outcome is Outcome.TIMED_OUT:
+        return CheckResult((Finding("cue", "", "CUE validation timed out."),))
+    if result.outcome is Outcome.MISSING:
+        return CheckResult((Finding("cue", "", f"{binary} is not installed."),))
+    return None
 
 
 def _cue_refusals(stderr: str, ci_pattern: str) -> tuple[Finding, ...]:
@@ -245,12 +248,19 @@ def check(
         "-",
         data=json.dumps(draft),
     )
+    if error := _process_error(vet, binary):
+        return error
     patterns = _cue(binary, "export", *shared, "-e", _PATTERNS, "--out", "json")
-    if patterns.returncode:
-        return CheckResult(_cue_refusals((vet.stderr or patterns.stderr), ""))
-    rules = cast("dict[str, str]", json.loads(patterns.stdout))
-    if vet.returncode:
-        return CheckResult(_cue_refusals(vet.stderr, rules["ci"]))
+    if error := _process_error(patterns, binary):
+        return error
+    if not patterns.ok:
+        stderr = (vet.stderr or patterns.stderr).decode("utf-8", errors="replace")
+        return CheckResult(_cue_refusals(stderr, ""))
+    rules = cast("dict[str, str]", json.loads(patterns.stdout.decode("utf-8")))
+    if not vet.ok:
+        return CheckResult(
+            _cue_refusals(vet.stderr.decode("utf-8", errors="replace"), rules["ci"])
+        )
     return _check_issue(draft, parent_type, rules)
 
 
