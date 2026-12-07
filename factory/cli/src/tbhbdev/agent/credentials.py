@@ -18,6 +18,7 @@ from tbhbdev.agent.model import Harness, Invalid, Profile
 from tbhbdev.gh_app import api as gh_app_api
 from tbhbdev.gh_app import runtime as gh_app_runtime
 from tbhbdev.support import polling
+lazy from tbhbdev.support.json import JSONValue
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -438,7 +439,7 @@ def auth_after(destination: Path) -> str:
         message = "codex auth parent is redirected"
         raise Invalid(message)
     text = runfiles.read_owned(destination, 1024 * 1024, "codex auth")
-    document: auth.Json = json.loads(text)
+    document: JSONValue = json.loads(text)
     if not isinstance(document, dict):
         message = f"auth: found {auth.json_type(document)}; expected object"
         raise Invalid(message)

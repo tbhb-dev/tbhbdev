@@ -90,7 +90,7 @@ def test_invalid_json(before: str, after: str) -> None:
     ],
 )
 def test_refresh_can_add_only_codex_serialized_fields(
-    key: str, value: auth.Json, reason: str | None
+    key: str, value: auth.JSONValue, reason: str | None
 ) -> None:
     assert auth.validate("{}", json.dumps({key: value})) == reason
 
@@ -261,7 +261,7 @@ def test_unknown_token_key() -> None:
         ("fixture", "string"),
     ],
 )
-def test_json_type(value: auth.Json, kind: str) -> None:
+def test_json_type(value: auth.JSONValue, kind: str) -> None:
     assert auth.json_type(value) == kind
 
 
