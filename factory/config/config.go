@@ -4,6 +4,7 @@
 package config
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"maps"
@@ -47,7 +48,12 @@ func New(inputs ...Input) (Config, error) {
 
 	var errs []error
 
-	for _, input := range inputs {
+	ordered := slices.Clone(inputs)
+	slices.SortStableFunc(ordered, func(a, b Input) int {
+		return cmp.Compare(a.Layer, b.Layer)
+	})
+
+	for _, input := range ordered {
 		origin := Origin{Layer: input.Layer, Source: input.Source}
 		flat := map[string]any{}
 		flatten("", input.Values, flat)
