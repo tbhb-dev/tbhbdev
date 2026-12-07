@@ -52,6 +52,7 @@ exports_files(
 filegroup(
     name = "go_files",
     srcs = [
+        "//factory/cli/cmd/gometrics:repo_files",
         "//factory/cli/cmd/tbhbdev-next:repo_files",
         "//factory/cli/internal/domain/repo:repo_files",
     ],
@@ -244,10 +245,18 @@ python_tool(
 tree_check_test(
     name = "lint_guards_test",
     srcs = [
+        ":go.mod",
+        ":go.sum",
+        ":go_files",
         ":pyproject.toml",
         ":source_files",
     ],
-    path_tools = [":import_linter_test.tool"],
+    path_tools = [
+        ":import_linter_test.tool",
+        "//factory/cli/cmd/gometrics",
+        "//factory/cli/cmd/gometrics:go_tool",
+        "@tbhb_rules//lint/private/design_report",
+    ],
     tool = ":lint_guards_test_tool",
 )
 

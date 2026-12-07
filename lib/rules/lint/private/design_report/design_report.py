@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
+# cspell:words gometrics
 
 import json
 import sys
@@ -23,6 +24,11 @@ def read_tree(root: Path) -> dict[str, str]:
 
 
 def snapshot(root: Path) -> Report:
+    # A Go module arrives as the JSON report that factory/cli/cmd/gometrics
+    # prints, since go/packages loads it.
+    if root.suffix == ".json":
+        report: Report = json.loads(root.read_text(encoding="utf-8"))
+        return report
     return measure(read_tree(root / "src"), read_tree(root / "tests"))
 
 

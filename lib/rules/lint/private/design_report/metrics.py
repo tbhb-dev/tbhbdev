@@ -8,7 +8,7 @@ import re
 import statistics
 import tokenize
 from collections import Counter
-from typing import TYPE_CHECKING, TypedDict
+from typing import TYPE_CHECKING, NotRequired, TypedDict
 
 import graph
 
@@ -66,9 +66,13 @@ MAPPINGS = {"dict", "builtins.dict", "typing.Dict"} | {
 }
 
 
+type InterfaceInfo = dict[str, int | str]
+
+
 class Report(TypedDict):
     totals: dict[str, int]
     modules: dict[str, graph.ModuleMetrics]
+    interfaces: NotRequired[list[InterfaceInfo]]
 
 
 class Budget(TypedDict, total=False):
@@ -76,8 +80,16 @@ class Budget(TypedDict, total=False):
     modules: dict[str, int]
 
 
+INTERFACE_METHOD_LIMIT = 5
+
+
 def median_test_reach(report: Report) -> float:
-    reach = [int(metrics["test_files"]) for metrics in report["modules"].values()]
+    # A Go package has no test reach until the Go report counts it.
+    reach = [
+        int(metrics["test_files"])
+        for metrics in report["modules"].values()
+        if "test_files" in metrics
+    ]
     return statistics.median(reach) if reach else 0
 
 
@@ -92,6 +104,31 @@ def budget_failures(report: Report, budget: Budget) -> list[str]:
             failures.append(f"{name} has a test reach budget but is not a module")
         elif (reach := report["modules"][name]["test_files"]) > ceiling:
             failures.append(f"{name} test reach {reach} is over budget {ceiling}")
+    failures.extend(interface_failures(report))
+    return failures
+
+
+def interface_failures(report: Report) -> list[str]:
+    failures = []
+    interfaces = report.get("interfaces", ())
+    for iface in interfaces:
+        pkg = str(iface["package"])
+        qualified = f"{pkg}.{iface['name']}" if pkg else str(iface["name"])
+        methods = int(iface["methods"])
+        providers = int(iface["providers"])
+        hand_fakes = int(iface["handFakes"])
+        generated_fakes = int(iface["generatedFakes"])
+        if methods > INTERFACE_METHOD_LIMIT:
+            failures.append(
+                f"{qualified} has {methods} methods (limit {INTERFACE_METHOD_LIMIT})"
+            )
+        if generated_fakes > 0:
+            failures.append(
+                f"{qualified} has {generated_fakes} generated fake(s); "
+                "generated fakes cover only third-party interfaces"
+            )
+        if providers == 1 and hand_fakes == 0:
+            failures.append(f"{qualified} has 1 concrete provider and no hand fake")
     return failures
 
 
