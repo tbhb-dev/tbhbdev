@@ -811,3 +811,85 @@ def test_transition_refusals() -> None:
             issues.move_issue(REF, status, "R", ctx=TransitionContext(client=client))
     with pytest.raises(Refused, match="already open"):
         issues.reopen_issue(REF, ctx=TransitionContext(client=TransitionClient()))
+
+
+@pytest.mark.parametrize(
+    ("vault_status", "writes"),
+    [
+        ("Draft", {"Readiness": "Draft", "Work status": "Backlog"}),
+        ("Needs info", {"Readiness": "Needs info", "Work status": "Backlog"}),
+        ("Parked", {"Readiness": "Parked", "Work status": "Backlog"}),
+        (
+            "Unverified",
+            {
+                "Readiness": "Draft",
+                "Verification": "Unverified",
+                "Work status": "Backlog",
+            },
+        ),
+    ],
+)
+def test_backlog_vault_status_writes_matching_fields(
+    vault_status: str, writes: dict[str, str]
+) -> None:
+    fields = WorkFields({"Work status": FieldValue("Todo")})
+    client = OrgClient(issue_type="Defect")
+    of.write_vault_status(REF, vault_status, fields, client=client)
+    assert fields.writes == [writes]
+
+
+@pytest.mark.parametrize(
+    ("vault_status", "work_status"),
+    [
+        ("Ready", "Todo"),
+        ("In progress", "In progress"),
+        ("In review", "In review"),
+        ("Closed", "Done"),
+        ("Superseded", "Not planned"),
+    ],
+)
+def test_work_vault_status_writes_work_status(
+    vault_status: str, work_status: str
+) -> None:
+    fields = WorkFields({"Readiness": FieldValue("Ready")})
+    of.write_vault_status(REF, vault_status, fields, client=OrgClient())
+    assert fields.writes == [{"Work status": work_status}]
+
+
+@pytest.mark.parametrize("vault_status", ["Ready", "In progress", "In review"])
+def test_vault_status_write_never_makes_ready(vault_status: str) -> None:
+    fields = WorkFields({"Readiness": FieldValue("Draft")})
+    with pytest.raises(Refused, match="Readiness must be Ready"):
+        of.write_vault_status(REF, vault_status, fields, client=OrgClient())
+    assert fields.writes == []
+
+
+def test_unverified_vault_status_needs_a_defect() -> None:
+    fields = WorkFields({})
+    with pytest.raises(Refused, match="only a Defect"):
+        of.write_vault_status(REF, "Unverified", fields, client=OrgClient())
+    assert fields.writes == []
+
+
+def test_parked_refused_while_defect_is_unverified() -> None:
+    fields = WorkFields({"Verification": FieldValue("Unverified")})
+    with pytest.raises(Refused, match="verify the Defect"):
+        of.write_vault_status(REF, "Parked", fields, client=OrgClient())
+    assert fields.writes == []
+
+
+def test_unknown_vault_status_is_refused() -> None:
+    with pytest.raises(Refused, match="not a vault status"):
+        of.write_vault_status(REF, "Open", WorkFields({}), client=OrgClient())
+
+
+def test_off_table_issues_lists_rows_outside_the_table() -> None:
+    rows = [
+        ("a", "Backlog", "Draft", None),
+        ("b", "Todo", "Draft", None),
+        ("c", "Backlog", "Draft", "Unverified"),
+        ("d", "Todo", "Ready", "Unverified"),
+        ("e", "Done", "Parked", "Unverified"),
+        ("f", None, None, None),
+    ]
+    assert of.off_table_issues(rows) == ["b", "d", "f"]
