@@ -15,7 +15,7 @@ from tbhbdev.content.issues import (
 from tbhbdev.content_model import Json, Refused
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Iterable, Mapping
 
 _FIELD_TYPES = (
     "IssueFieldText",
@@ -285,6 +285,99 @@ def read_vault_status(
     raise Refused(message)
 
 
+_WORK_STATUS_BY_VAULT_STATUS = {
+    "Ready": "Todo",
+    "In progress": "In progress",
+    "In review": "In review",
+}
+_BACKLOG_READINESS_STATUSES = frozenset({"Draft", "Needs info", "Parked"})
+
+
+class _DefaultAdapter:
+    def read_org_fields(
+        self, ref: IssueRef, *, client: Client
+    ) -> Mapping[str, _OrgFieldValue]:
+        return read_org_fields(ref, client=client)
+
+    def set_org_fields(
+        self, ref: IssueRef, values: Mapping[str, str | float], *, client: Client
+    ) -> None:
+        set_org_fields(ref, values, client=client)
+
+
+def _check_ready_to_work(
+    api: Client, ref: IssueRef, adapter: OrgFieldAdapter, work_status: str
+) -> None:
+    current = adapter.read_org_fields(ref, client=api)
+    if _field_value(current, "Readiness") != "Ready":
+        message = f"Readiness must be Ready to move to {work_status}"
+        raise Refused(message)
+    if (
+        _issue_type(api.rest("GET", ref.path)) == "Defect"
+        and _field_value(current, "Verification") != "Verified"
+    ):
+        message = f"Verification must be Verified to move a Defect to {work_status}"
+        raise Refused(message)
+
+
+def write_vault_status(
+    ref: IssueRef,
+    vault_status: str,
+    adapter: OrgFieldAdapter | None = None,
+    *,
+    client: Client | None = None,
+    dry_run: bool = False,
+) -> dict[str, str]:
+    """Write the Status, Readiness, and Verification fields for a vault status."""
+    api = client if client is not None else GhClient()
+    target: OrgFieldAdapter = _DefaultAdapter() if adapter is None else adapter
+    if vault_status in _BACKLOG_READINESS_STATUSES:
+        updates = {"Work status": "Backlog", "Readiness": vault_status}
+    elif vault_status == "Unverified":
+        if _issue_type(api.rest("GET", ref.path)) != "Defect":
+            message = "Unverified is only valid for Defect issues"
+            raise Refused(message)
+        updates = {
+            "Work status": "Backlog",
+            "Readiness": "Draft",
+            "Verification": "Unverified",
+        }
+    elif work_status := _WORK_STATUS_BY_VAULT_STATUS.get(vault_status):
+        _check_ready_to_work(api, ref, target, work_status)
+        updates = {"Work status": work_status}
+    else:
+        message = f"cannot write vault status {vault_status!r}"
+        raise Refused(message)
+    if not dry_run:
+        target.set_org_fields(ref, updates, client=api)
+    return updates
+
+
+def find_invalid_vault_status_issues(
+    entries: Iterable[Mapping[str, object]],
+) -> list[tuple[str, tuple[object, object, object]]]:
+    """Return open issue IDs whose (Status, Readiness, Verification) are unlisted."""
+    invalid: list[tuple[str, tuple[object, object, object]]] = []
+    for entry in entries:
+        if entry.get("state", "open") != "open":
+            continue
+        raw_fields = entry.get("fields")
+        fields = (
+            cast("dict[str, object]", raw_fields)
+            if isinstance(raw_fields, dict)
+            else entry
+        )
+        status = (
+            fields.get("Work status")
+            if "Work status" in fields
+            else fields.get("Status")
+        )
+        triple = (status, fields.get("Readiness"), fields.get("Verification"))
+        if triple not in _VAULT_STATUS_BY_FIELDS:
+            invalid.append((str(entry["id"]), triple))
+    return invalid
+
+
 def set_work_field(
     ref: IssueRef,
     field: str,
@@ -297,16 +390,7 @@ def set_work_field(
     api = client if client is not None else GhClient()
     updates: dict[str, str | float] = {field: value}
     if field == "Work status" and value in {"Todo", "In progress", "In review"}:
-        current = adapter.read_org_fields(ref, client=api)
-        if _field_value(current, "Readiness") != "Ready":
-            message = f"Readiness must be Ready to move to {value}"
-            raise Refused(message)
-        if (
-            _issue_type(api.rest("GET", ref.path)) == "Defect"
-            and _field_value(current, "Verification") != "Verified"
-        ):
-            message = f"Verification must be Verified to move a Defect to {value}"
-            raise Refused(message)
+        _check_ready_to_work(api, ref, adapter, value)
     elif field == "Readiness" and value != "Ready":
         current = adapter.read_org_fields(ref, client=api)
         if _field_value(current, "Work status") == "Todo":

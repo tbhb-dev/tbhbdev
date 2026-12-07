@@ -4,7 +4,8 @@ import subprocess
 import uuid
 from dataclasses import dataclass, field
 from types import SimpleNamespace
-lazy from collections.abc import Mapping
+from typing import cast
+lazy from collections.abc import Callable, Mapping
 lazy from pathlib import Path
 
 import pytest
@@ -13,6 +14,7 @@ from tbhbdev.agent import credentials as agent_credentials
 from tbhbdev.content import issue_client, issue_journal, issues
 from tbhbdev.content import org_fields as of
 from tbhbdev.content.issue_edit import IssueEdit, edit_issue
+from tbhbdev.content.issues import TransitionContext
 from tbhbdev.content_model import Json, Refused
 from tbhbdev.content_vet import Finding
 
@@ -55,6 +57,7 @@ def scans(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[tuple[str, st
         seen.append((text, what))
 
     monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
+    monkeypatch.setenv("TBHBDEV_ISSUE_JOURNAL", str(tmp_path / "journal"))
     monkeypatch.setattr(issues, "root", lambda: tmp_path)
 
     def find_tool(name: str, **_kwargs: object) -> str:
@@ -663,3 +666,248 @@ def test_edit_issue_refusals_and_conflicts(
     with pytest.raises(issue_journal.JournalConflict):
         edit_issue(ref, IssueEdit(title="First", expected_version=1), client=racing)
     assert not racing.patched
+
+
+READY: Json = {"selected": "Ready", "field": {"name": "Readiness"}}
+OPTIONS = [{"id": status, "name": status} for status in issues.OPEN_WORK_STATUSES]
+WORK_STATUS: Json = {"id": "F_WS", "name": "Work status", "options": OPTIONS}
+
+
+@dataclass
+class TransitionClient:
+    issue: Json = field(default_factory=lambda: {"state": "open"})
+    fields: list[Json] = field(default_factory=lambda: [WORK_STATUS])
+    values: list[Json] = field(default_factory=list)
+    comments: list[Json] = field(default_factory=list)
+
+    def rest(self, method: str, path: str, payload: Json | None = None) -> Json:
+        if method == "GET" and path.startswith(f"{REF.path}/comments"):
+            return cast("Json", cast("object", self.comments))
+        if method == "POST":
+            self.comments.append({"id": 900, **(payload or {})})
+            return self.comments[-1]
+        if method == "PATCH":
+            assert payload == {"state": "open", "state_reason": "reopened"}
+            self.issue["state"] = "open"
+        repo = {"full_name": "example/demo", "visibility": "private"}
+        return {"node_id": "ISSUE", **repo, **self.issue}
+
+    def graphql(self, query: str, variables: Json) -> Json:
+        if "issueFields(" in query and variables["owner"] == REF.owner:
+            return {"data": {"organization": {"issueFields": {"nodes": self.fields}}}}
+        if "issueFieldValues(" in query:
+            issue = {"issueFieldValues": {"nodes": self.values}}
+            return {"data": {"repository": {"issue": issue}}}
+        return {}
+
+
+def _retry(
+    monkeypatch: pytest.MonkeyPatch, failed_step: str, transition: Callable[[], Json]
+) -> Json:
+    journal = issue_journal.IssueJournal()
+    advance = journal.advance
+
+    def crash(
+        receipt: issue_journal.IssueReceipt,
+        step: str,
+        issue_id: str,
+        data: dict[str, int | str] | None = None,
+    ) -> issue_journal.IssueReceipt:
+        if step == failed_step == "add_comment":
+            raise RuntimeError(step)
+        result = advance(receipt, step, issue_id, data=data)
+        if step == failed_step:
+            raise RuntimeError(step)
+        return result
+
+    with monkeypatch.context() as patch, journal.request("r", expected_revision=0):
+        patch.setattr(journal, "advance", crash)
+        with pytest.raises(RuntimeError):
+            transition()
+    with journal.request("r", expected_revision=0):
+        return transition()
+
+
+@pytest.mark.parametrize("failed_step", ["set_work_status", "add_comment"])
+def test_move_retries(monkeypatch: pytest.MonkeyPatch, failed_step: str) -> None:
+    client = TransitionClient(values=[{}, READY])
+    ctx = TransitionContext(actor="Generated-by: agent", client=client)
+    result = _retry(
+        monkeypatch, failed_step, lambda: issues.move_issue(REF, "Todo", "R", ctx=ctx)
+    )
+    assert (result["work_status"], len(client.comments)) == ("Todo", 1)
+
+
+def test_reopen_retries(monkeypatch: pytest.MonkeyPatch) -> None:
+    client = TransitionClient(issue={"state": "closed"})
+    ctx = TransitionContext(actor="Closed-by: worker/wf-1", client=client)
+    result = _retry(
+        monkeypatch,
+        "add_comment",
+        lambda: issues.reopen_issue(REF, reason="Fix", ctx=ctx),
+    )
+    assert result["state"] == client.issue["state"] == "open"
+    assert (result["work_status"], len(client.comments)) == ("Backlog", 1)
+
+
+def test_move_request_modes() -> None:
+    client = TransitionClient()
+    for dry_run, key in [(True, None), (False, None), (False, "q1")]:
+        ctx = TransitionContext(client=client, dry_run=dry_run, request=(key, 0))
+        assert issues.move_issue(REF, "Backlog", "R", ctx=ctx)["dry_run"] == dry_run
+
+
+def test_transition_refusals() -> None:
+    no_option = TransitionClient(fields=[{**WORK_STATUS, "options": []}])
+    defect = TransitionClient(issue={"type": {"name": "Defect"}}, values=[READY])
+    for status, client, message in [
+        ("Backlog", TransitionClient(issue={"state": "closed"}), "closed"),
+        ("Done", TransitionClient(), "invalid Work status"),
+        ("Backlog", TransitionClient(fields=[]), "no Work status field"),
+        ("Todo", no_option, "no option"),
+        ("Todo", TransitionClient(), "Readiness must be Ready"),
+        ("Todo", defect, "Verification"),
+    ]:
+        with pytest.raises(Refused, match=message):
+            issues.move_issue(REF, status, "R", ctx=TransitionContext(client=client))
+    with pytest.raises(Refused, match="already open"):
+        issues.reopen_issue(REF, ctx=TransitionContext(client=TransitionClient()))
+
+
+@pytest.mark.parametrize(
+    ("vault_status", "issue_type", "initial_readiness", "expected"),
+    [
+        ("Draft", "Task", None, {"Work status": "Backlog", "Readiness": "Draft"}),
+        (
+            "Needs info",
+            "Task",
+            "Ready",
+            {"Work status": "Backlog", "Readiness": "Needs info"},
+        ),
+        ("Parked", "Task", "Draft", {"Work status": "Backlog", "Readiness": "Parked"}),
+        (
+            "Unverified",
+            "Defect",
+            None,
+            {
+                "Work status": "Backlog",
+                "Readiness": "Draft",
+                "Verification": "Unverified",
+            },
+        ),
+        ("Ready", "Task", "Ready", {"Work status": "Todo", "Readiness": "Ready"}),
+        (
+            "In progress",
+            "Task",
+            "Ready",
+            {"Work status": "In progress", "Readiness": "Ready"},
+        ),
+        (
+            "In review",
+            "Task",
+            "Ready",
+            {"Work status": "In review", "Readiness": "Ready"},
+        ),
+    ],
+)
+def test_write_vault_status_sets_matching_fields_in_one_write(
+    vault_status: str,
+    issue_type: str,
+    initial_readiness: str | None,
+    expected: dict[str, str],
+) -> None:
+    initial = (
+        {"Readiness": FieldValue(initial_readiness)}
+        if initial_readiness is not None
+        else {}
+    )
+    fields = WorkFields(initial)
+    client = OrgClient(issue_type=issue_type)
+    written = of.write_vault_status(REF, vault_status, fields, client=client)
+    assert len(fields.writes) == 1
+    assert fields.writes[0] == written
+    actual = {k: v.value for k, v in fields.fields.items()}
+    assert actual == expected
+    round_trip_client = OrgClient(
+        nodes=[
+            {"selected": val, "field": {"name": name}}
+            for name, val in expected.items()
+            if name in {"Readiness", "Verification"}
+        ]
+    )
+    assert (
+        of.read_vault_status(REF, expected["Work status"], client=round_trip_client)
+        == vault_status
+    )
+
+
+@pytest.mark.parametrize(
+    ("vault_status", "issue_type", "readiness", "verification", "match"),
+    [
+        ("Unverified", "Task", None, None, "Defect"),
+        ("Ready", "Task", "Draft", None, "Readiness must be Ready"),
+        ("In progress", "Task", "Needs info", None, "Readiness must be Ready"),
+        ("In review", "Task", "Parked", None, "Readiness must be Ready"),
+        ("Ready", "Defect", "Ready", "Unverified", "Verification must be Verified"),
+        ("Closed", "Task", "Ready", None, "cannot write vault status"),
+    ],
+)
+def test_write_vault_status_refusals(
+    vault_status: str,
+    issue_type: str,
+    readiness: str | None,
+    verification: str | None,
+    match: str,
+) -> None:
+    initial: dict[str, FieldValue] = {}
+    if readiness is not None:
+        initial["Readiness"] = FieldValue(readiness)
+    if verification is not None:
+        initial["Verification"] = FieldValue(verification)
+    fields = WorkFields(initial)
+    client = OrgClient(issue_type=issue_type)
+    with pytest.raises(Refused, match=match):
+        of.write_vault_status(REF, vault_status, fields, client=client)
+    assert fields.writes == []
+
+
+def test_write_vault_status_dry_run_makes_no_writes() -> None:
+    fields = WorkFields({"Readiness": FieldValue("Ready")})
+    planned = of.write_vault_status(
+        REF, "In progress", fields, client=OrgClient(), dry_run=True
+    )
+    assert planned == {"Work status": "In progress"}
+    assert fields.writes == []
+
+
+def test_find_invalid_vault_status_issues() -> None:
+    entries: list[dict[str, object]] = [
+        {
+            "id": "1",
+            "state": "open",
+            "fields": {"Work status": "Backlog", "Readiness": "Draft"},
+        },
+        {
+            "id": "2",
+            "state": "open",
+            "fields": {"Work status": "Todo", "Readiness": "Draft"},
+        },
+        {
+            "id": "3",
+            "state": "open",
+            "fields": {
+                "Work status": "Todo",
+                "Readiness": "Ready",
+                "Verification": "Unverified",
+            },
+        },
+        {
+            "id": "4",
+            "state": "closed",
+            "fields": {"Work status": "Todo", "Readiness": "Draft"},
+        },
+    ]
+    assert of.find_invalid_vault_status_issues(entries) == [
+        ("2", ("Todo", "Draft", None)),
+        ("3", ("Todo", "Ready", "Unverified")),
+    ]

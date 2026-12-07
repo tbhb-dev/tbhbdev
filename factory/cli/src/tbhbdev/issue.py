@@ -15,7 +15,7 @@ from typing import NoReturn, cast, override
 from uuid import uuid4
 
 from tbhbdev import content_vet, issue_check, issue_ids, issue_import, issue_status
-from tbhbdev.content import issue_relations
+from tbhbdev.content import issue_relations, org_fields
 from tbhbdev.content import issues as content
 from tbhbdev.content.issue_client import GhClient, SubprocessError, audit, visibility
 from tbhbdev.content.issues import IssueRef, WorkNote
@@ -107,6 +107,7 @@ def _build_new_parser(prog: str) -> _Parser:
     update = sub.add_parser("update", help="Update an existing issue.")
     update.add_argument("--title", type=_non_blank, default=None)
     update.add_argument("--state", choices=("open", "closed"), default=None)
+    update.add_argument("--status", type=_non_blank, default=None)
     comment = sub.add_parser("comment", help="Append a note to owner/repo#N.")
     comment.add_argument("--body", required=True, type=_non_blank)
     comment.add_argument("--kind", choices=content.WORK_NOTE_KINDS)
@@ -182,11 +183,22 @@ def _run_github(args: argparse.Namespace, ref: IssueRef) -> str:
         content.check_text(api, title, "issue title", visibility(api, repo), repo=repo)
     if payload.get("state") == "closed":
         content.close_issue(ref, "completed", client=api, dry_run=True)
+    status_fields: dict[str, str] | None = None
+    if getattr(args, "status", None) is not None:
+        status_fields = org_fields.write_vault_status(
+            ref, args.status, client=api, dry_run=args.dry_run
+        )
     if args.dry_run:
-        return json.dumps({"dry_run": True, "issue": current | payload})
-    updated = api.rest("PATCH", ref.path, dict(payload))
+        res: dict[str, object] = {"dry_run": True, "issue": current | payload}
+        if status_fields is not None:
+            res["fields"] = status_fields
+        return json.dumps(res)
+    updated = api.rest("PATCH", ref.path, dict(payload)) if payload else current
     audit(ref, args.verb, "pass")
-    return json.dumps({"dry_run": False, "issue": updated})
+    res = {"dry_run": False, "issue": updated}
+    if status_fields is not None:
+        res["fields"] = status_fields
+    return json.dumps(res)
 
 
 def _run_write(args: argparse.Namespace) -> str:
@@ -268,6 +280,8 @@ def _edit_note(args: argparse.Namespace, text: str) -> str:
     version = int(values.get("version", "0").strip(" \t\"'"))
     _check_version(args, version)
     fields = _fields(args, values.get("state", "open").strip(" \t\"'"))
+    if getattr(args, "status", None) is not None:
+        fields["status"] = args.status
     fields["version"] = str(version + 1)
     if "title" in fields:
         fields["title"] = json.dumps(fields["title"], ensure_ascii=False)
@@ -294,6 +308,8 @@ def _run_snapshot_write(args: argparse.Namespace) -> str:
     version = item.get("version", 0)
     _check_version(args, version)
     updated = item | _fields(args, item.get("state"))
+    if getattr(args, "status", None) is not None:
+        updated["status"] = args.status
     if args.verb == "comment":
         comments = cast("list[object]", updated.get("comments", []))
         note = {"body": args.body, "request_id": args.request_id}
@@ -312,8 +328,13 @@ def _run_new(argv: list[str], prog: str) -> int:
     try:
         parser = _build_new_parser(prog)
         args = parser.parse_args(argv)
-        if args.verb == "update" and args.title is None and args.state is None:
-            parser.error("update needs --title or --state")
+        if (
+            args.verb == "update"
+            and args.title is None
+            and args.state is None
+            and args.status is None
+        ):
+            parser.error("update needs --title, --state, or --status")
         output = _run_read(args) if args.verb in READ_VERBS else _run_write(args)
     except (_UsageError, content.Refused) as exc:
         print(f"{prog}: {exc}", file=sys.stderr)
@@ -369,10 +390,16 @@ def _run_staged(argv: list[str], prog: str) -> int:
         help="Compare open imported issues against their record blocks.",
     )
     record_audit.add_argument("file", type=Path)
+    status_audit = commands.add_parser(
+        "status-audit",
+        help="List open issues whose Status, Readiness, and Verification are unlisted.",
+    )
+    status_audit.add_argument("file", type=Path)
     args = parser.parse_args(argv)
     auditors = {
         "relations-audit": issue_relations.audit,
         "record-audit": _audit_record_blocks,
+        "status-audit": _audit_status_rows,
     }
     if auditor := auditors.get(args.command):
         return auditor(args.file, prog)
@@ -501,6 +528,30 @@ def _audit_record_blocks(file: Path, prog: str) -> int:
     return 1 if findings else 0
 
 
+def _audit_status_rows(file: Path, prog: str) -> int:
+    try:
+        raw = cast("dict[str, object]", json.loads(file.read_text(encoding="utf-8")))
+        raw_issues = cast("list[dict[str, object]]", raw["issues"])
+        findings = org_fields.find_invalid_vault_status_issues(raw_issues)
+    except (
+        OSError,
+        UnicodeError,
+        json.JSONDecodeError,
+        TypeError,
+        ValueError,
+        KeyError,
+        AttributeError,
+    ) as exc:
+        print(f"{prog}: cannot read issue statuses: {exc}", file=sys.stderr)
+        return 2
+    for issue_id, (status, readiness, verification) in findings:
+        print(
+            f"{issue_id}: Status={status!r}, "
+            f"Readiness={readiness!r}, Verification={verification!r}"
+        )
+    return 1 if findings else 0
+
+
 def main(argv: list[str], prog: str) -> int:
     """Dispatch issue commands to their implementations."""
     verb = argv[:1]
@@ -511,6 +562,7 @@ def main(argv: list[str], prog: str) -> int:
         ["check"],
         ["relations-audit"],
         ["record-audit"],
+        ["status-audit"],
     ):
         return _run_staged(argv, prog)
     if verb and verb[0] in NEW_VERBS:

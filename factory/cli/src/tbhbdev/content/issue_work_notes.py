@@ -74,7 +74,10 @@ def _work_note_body(
     return "\n".join(f"- {line}" for line in lines) + f"\n\n{text}"
 
 
-def _recover_work_note(api: Client, ref: IssueRef, marked_body: object) -> Json:
+def find_comment_by_marker(
+    api: Client, ref: IssueRef, marked_body: object
+) -> Json | None:
+    """Return the first issue comment whose body matches marked_body, or None."""
     page_size = 100
     page = 1
     while True:
@@ -87,9 +90,15 @@ def _recover_work_note(api: Client, ref: IssueRef, marked_body: object) -> Json:
             if comment.get("body") == marked_body:
                 return comment
         if len(response) < page_size:
-            message = "work note outcome is uncertain because its marker was not found"
-            raise RuntimeError(message)
+            return None
         page += 1
+
+
+def _recover_work_note(api: Client, ref: IssueRef, marked_body: object) -> Json:
+    if (found := find_comment_by_marker(api, ref, marked_body)) is not None:
+        return found
+    message = "work note outcome is uncertain because its marker was not found"
+    raise RuntimeError(message)
 
 
 def add_work_note(
