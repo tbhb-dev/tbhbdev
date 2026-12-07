@@ -919,5 +919,6 @@ def test_scan_outside_a_worktree_runs_from_the_current_directory(
 ) -> None:
     monkeypatch.setattr(issues, "git", Mock(return_value=(128, "")))
     monkeypatch.chdir(tmp_path)
-    issues._scan("Ready", "issue field", "PRIVATE")  # noqa: SLF001
-    assert private_issue_scans
+    api = Mock(rest=Mock(return_value={"full_name": "o/r", "visibility": "private"}))
+    issues.add_comment(issues.IssueRef("o", "r", 7), "Ready", client=api, dry_run=True)
+    assert private_issue_scans == [("Ready", "issue comment")]
