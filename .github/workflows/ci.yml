@@ -210,8 +210,11 @@ jobs:
             # runner loads and builds nothing else.
             macos_tag='(^\[|, )macos(, |\]$)'
             nightly_tag='(^\[|, )nightly-only(, |\]$)'
-            positive=$(LC_ALL=C sort "$TARGETS" | awk 'NF && !/^-/' | paste -sd+ -)
-            excluded=$(LC_ALL=C sort "$TARGETS" | awk 'NF && /^-/ { print substr($0, 2) }' | paste -sd+ -)
+            # A bare plus can be part of a Bazel label. Space the union operators.
+            positive=$(LC_ALL=C sort "$TARGETS" |
+              awk 'NF && !/^-/ { printf "%s%s", separator, $0; separator = " + " }')
+            excluded=$(LC_ALL=C sort "$TARGETS" |
+              awk 'NF && /^-/ { printf "%s%s", separator, substr($0, 2); separator = " + " }')
             if [[ -z $positive ]]; then
               echo "No macos targets."
               exit 0
