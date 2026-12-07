@@ -128,3 +128,10 @@ cli_py_library(
         ":git",
     ],
 )
+
+cli_py_library(
+    name = "base_dirs",
+    srcs = ["base_dirs.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)

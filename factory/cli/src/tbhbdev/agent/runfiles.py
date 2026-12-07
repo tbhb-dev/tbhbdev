@@ -8,12 +8,13 @@ import shutil
 import stat
 import subprocess  # nosec B404
 from contextlib import contextmanager, suppress
-from pathlib import Path
 from typing import TYPE_CHECKING
+lazy from pathlib import Path
 
 from tbhbdev.agent.decisions import request, runfiles_names
 from tbhbdev.agent.model import NAME, Invalid
 from tbhbdev.support import files as support_files
+from tbhbdev.support.base_dirs import load_base_dirs
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -32,10 +33,7 @@ _RUN_DIR_ACL_MODE = 0o750
 
 
 def state_home(home: Path) -> Path:
-    state = os.environ.get("XDG_STATE_HOME")
-    if state is not None and Path(state).is_absolute():
-        return Path(state)
-    return home / ".local" / "state"
+    return load_base_dirs(home=home).state_home
 
 
 def private_dir(path: Path) -> Path:

@@ -29,6 +29,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
+from tbhbdev.support.base_dirs import load_base_dirs
+
 if TYPE_CHECKING:
     from typing import Literal
 
@@ -63,8 +65,7 @@ def issue_journal_path() -> Path:
     """Read the journal override, defaulting to the user cache directory."""
     if root := os.environ.get("TBHBDEV_ISSUE_JOURNAL"):
         return Path(root)
-    base = os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache"
-    return Path(base) / "tbhb" / "issue-journal"
+    return load_base_dirs().cache_home / "tbhb" / "issue-journal"
 
 
 @dataclass(frozen=True)
@@ -123,8 +124,7 @@ def path() -> Path:
 
     An empty `XDG_CONFIG_HOME` counts as unset, as in the shell's `:-`.
     """
-    base = os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config"
-    return Path(base) / "tbhbdev" / "config.toml"
+    return load_base_dirs().config_home / "tbhbdev" / "config.toml"
 
 
 def _load(wanted: str) -> dict[str, object]:
