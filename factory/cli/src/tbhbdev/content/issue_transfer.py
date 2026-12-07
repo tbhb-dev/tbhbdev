@@ -72,7 +72,7 @@ def _run_move(address: str, repository: str) -> str:
         msg = "source and destination have incompatible visibility or audiences"
         raise content.Refused(msg)
     rows = reader.summaries([], ref)
-    if not rows or reader.problems:
+    if reader.problems:
         msg = "cannot verify the source issue and its ID"
         raise content.Refused(msg)
     row = rows[0]
@@ -91,6 +91,14 @@ def _run_move(address: str, repository: str) -> str:
     if row["state"] == "closed":
         return json.dumps(result | {"capability": "closed-unverified"})
 
+    text = _history(reader, row, body, _at(details, "milestone"))
+    content.check_text(reader.api, text, "issue history", visibility, repo=target)
+    return json.dumps(result | {"capability": "open-preflight-passed"})
+
+
+def _history(
+    reader: _GitHubReader, row: dict[str, object], body: str, milestone: object
+) -> str:
     comments = reader.related(row, "comments", "id body")
     labels = reader.related(row, "labels", "name description")
     titles = reader.related(
@@ -115,12 +123,9 @@ def _run_move(address: str, repository: str) -> str:
         msg = "cannot scan incomplete issue history"
         raise content.Refused(msg)
     fields = cast("dict[str, object]", row["fields"])
-    milestone = _at(details, "milestone")
     history = [row["title"], body, *fields.values()]
     if isinstance(milestone, dict):
         history.extend(milestone.values())
     for item in (*comments, *labels, *titles, *edits):
         history.extend(item.values())
-    text = "\n".join(str(value) for value in history if value is not None)
-    content.check_text(reader.api, text, "issue history", visibility, repo=target)
-    return json.dumps(result | {"capability": "open-preflight-passed"})
+    return "\n".join(str(value) for value in history if value is not None)
