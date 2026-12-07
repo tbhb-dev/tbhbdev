@@ -141,16 +141,18 @@ func TestNewAcceptsIndependentBudgetBounds(t *testing.T) {
 		t.Fatalf("New() error = %v", err)
 	}
 
-	limit, ok := cfg.Get(hourlyLimitKey)
 	wantLimitOrigin := config.Origin{Layer: config.LayerUser, Source: userSource}
-	if !ok || limit.Value != 300 || limit.Origin != wantLimitOrigin {
-		t.Errorf("Get(%s) = %+v, %v; want 300 from %+v", hourlyLimitKey, limit, ok, wantLimitOrigin)
+	limit, limitOK := cfg.Get(hourlyLimitKey)
+
+	if !limitOK || limit.Value != 300 || limit.Origin != wantLimitOrigin {
+		t.Errorf("Get(%s) = %+v, %v; want 300 from %+v", hourlyLimitKey, limit, limitOK, wantLimitOrigin)
 	}
 
-	floor, ok := cfg.Get(coreFloorKey)
 	wantFloorOrigin := config.Origin{Layer: config.LayerWorktree, Source: worktreeSource}
-	if !ok || floor.Value != 1000 || floor.Origin != wantFloorOrigin {
-		t.Errorf("Get(%s) = %+v, %v; want 1000 from %+v", coreFloorKey, floor, ok, wantFloorOrigin)
+	floor, floorOK := cfg.Get(coreFloorKey)
+
+	if !floorOK || floor.Value != 1000 || floor.Origin != wantFloorOrigin {
+		t.Errorf("Get(%s) = %+v, %v; want 1000 from %+v", coreFloorKey, floor, floorOK, wantFloorOrigin)
 	}
 }
 
@@ -162,14 +164,14 @@ func TestNewAcceptsZeroHourlyLimitWithPositiveCoreFloor(t *testing.T) {
 		t.Fatalf("New() error = %v", err)
 	}
 
-	limit, ok := cfg.Get(hourlyLimitKey)
-	if !ok || limit.Value != 0 {
-		t.Errorf("Get(%s) = %+v, %v; want 0", hourlyLimitKey, limit, ok)
+	limit, limitOK := cfg.Get(hourlyLimitKey)
+	if !limitOK || limit.Value != 0 {
+		t.Errorf("Get(%s) = %+v, %v; want 0", hourlyLimitKey, limit, limitOK)
 	}
 
-	floor, ok := cfg.Get(coreFloorKey)
-	if !ok || floor.Value != 1000 {
-		t.Errorf("Get(%s) = %+v, %v; want 1000", coreFloorKey, floor, ok)
+	floor, floorOK := cfg.Get(coreFloorKey)
+	if !floorOK || floor.Value != 1000 {
+		t.Errorf("Get(%s) = %+v, %v; want 1000", coreFloorKey, floor, floorOK)
 	}
 }
 
