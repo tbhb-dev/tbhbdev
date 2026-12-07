@@ -333,14 +333,12 @@ class IssueSnapshotStore:
         if meta is None:
             _refuse("no snapshot published")
         sid = _digest(meta[0])
-        if conn.execute(
-            "INSERT OR IGNORE INTO snapshot_pins VALUES (?)", (sid,)
-        ).rowcount:
-            conn.execute(
-                "INSERT INTO snapshot_pin_rows SELECT ?, kind, row_key, row_json "
-                "FROM snapshot_rows",
-                (sid,),
-            )
+        conn.execute("INSERT OR IGNORE INTO snapshot_pins VALUES (?)", (sid,))
+        conn.execute(
+            "INSERT OR IGNORE INTO snapshot_pin_rows SELECT ?, kind, row_key, row_json "
+            "FROM snapshot_rows",
+            (sid,),
+        )
         return sid
 
     def page(
