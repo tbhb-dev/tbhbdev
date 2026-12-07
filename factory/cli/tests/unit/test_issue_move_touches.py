@@ -1,0 +1,232 @@
+from typing import TYPE_CHECKING, ClassVar
+
+lazy import pytest
+
+from tbhbdev import cli
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+
+def _noop_scan(*_args: object, **_kwargs: object) -> None:
+    return None
+
+
+def _make_move_touches_client(
+    issues_by_number: dict[int, dict[str, object]],
+    edits_by_number: dict[int, list[dict[str, object]]],
+) -> type:
+    class Client:
+        patched: ClassVar[dict[str, dict[str, object]]] = {}
+
+        def configure(self, _repo: str, *, projects: bool = False) -> None:
+            _ = projects
+
+        def rest(
+            self, method: str, path: str, payload: dict[str, object] | None = None
+        ) -> object:
+            if method == "GET" and path == "/repos/o/r":
+                return {"full_name": "o/r", "visibility": "public"}
+            if method == "GET" and path.startswith("/repos/o/r/issues?"):
+                empty: list[dict[str, object]] = []
+                return (
+                    list(issues_by_number.values())
+                    if path.endswith("page=1")
+                    else empty
+                )
+            if method == "GET" and path.startswith("/repos/o/r/issues/"):
+                number = int(path.rsplit("/", 1)[-1])
+                return dict(issues_by_number[number])
+            if method == "PATCH" and path.startswith("/repos/o/r/issues/"):
+                number = int(path.rsplit("/", 1)[-1])
+                assert payload is not None
+                Client.patched[path] = dict(payload)
+                updated = {**issues_by_number[number], **payload}
+                issues_by_number[number] = updated
+                return updated
+            msg = f"unexpected REST call: {method} {path}"
+            raise AssertionError(msg)
+
+        def graphql(
+            self, _query: str, variables: dict[str, object]
+        ) -> dict[str, object]:
+            number = int(str(variables["number"]))
+            if number not in edits_by_number:
+                return {"data": None}
+            nodes = edits_by_number[number]
+            return {
+                "data": {
+                    "repository": {"issue": {"userContentEdits": {"nodes": nodes}}}
+                }
+            }
+
+    return Client
+
+
+def test_move_touches_moves_preamble_and_section_lines_and_preserves_record(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    record = (
+        '\n\n```json tbhbdev-record\n{\n  "version": 1,\n'
+        '  "values": {\n    "Source": "Review"\n  }\n}\n```\n'
+    )
+    issues_by_number: dict[int, dict[str, object]] = {
+        1: {
+            "number": 1,
+            "title": "Imported preamble",
+            "version": 1,
+            "body": "Touches: `a.py`\n\n## Context\n\nBody one." + record,
+        },
+        2: {
+            "number": 2,
+            "title": "Imported section",
+            "version": 1,
+            "body": (
+                "## Outcome\n\nGoal.\n\nTouches: `b.py`\n\n"
+                "## Context\n\nBody two.\n```\n## Not a heading\n```\n\n"
+                "## Verification\n\n- V1\n"
+            ),
+        },
+        3: {
+            "number": 3,
+            "title": "Already moved",
+            "version": 1,
+            "body": "## Context\n\nBody three.\n\nTouches: `c.py`\n",
+        },
+        7: {
+            "number": 7,
+            "title": "No blank after touches",
+            "version": 1,
+            "body": "Touches: `g.py`\n## Context\n\nBody seven.\n",
+        },
+    }
+    client_cls = _make_move_touches_client(issues_by_number, {})
+    monkeypatch.setattr("tbhbdev.issue_move_touches.GhClient", client_cls)
+    monkeypatch.setattr("tbhbdev.content.issues._scan", _noop_scan)
+    monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
+    monkeypatch.setenv("HOME", str(tmp_path))
+
+    assert cli.main(["issue", "move-touches", "o/r#1", "o/r#2", "o/r#3", "o/r#7"]) == 0
+    out = capsys.readouterr().out
+    assert "Updated o/r#1" in out
+    assert "Updated o/r#2" in out
+    assert "Unchanged o/r#3" in out
+    assert "Updated o/r#7" in out
+    assert client_cls.patched["/repos/o/r/issues/1"]["body"] == (
+        "## Context\n\nBody one.\n\nTouches: `a.py`" + record
+    )
+    assert client_cls.patched["/repos/o/r/issues/2"]["body"] == (
+        "## Outcome\n\nGoal.\n\n"
+        "## Context\n\nBody two.\n```\n## Not a heading\n```\n\nTouches: `b.py`\n\n"
+        "## Verification\n\n- V1\n"
+    )
+    assert client_cls.patched["/repos/o/r/issues/7"]["body"] == (
+        "## Context\n\nBody seven.\n\nTouches: `g.py`\n"
+    )
+    assert "/repos/o/r/issues/3" not in client_cls.patched
+
+
+def test_move_touches_skips_and_lists_human_edited_issues(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    issues_by_number: dict[int, dict[str, object]] = {
+        4: {
+            "number": 4,
+            "title": "Human edited",
+            "version": 1,
+            "body": "Touches: `d.py`\n\n## Context\n\nBody four.\n",
+        },
+        5: {
+            "number": 5,
+            "title": "Bot edited",
+            "version": 1,
+            "body": "Touches: `e.py`\n\n## Context\n\nBody five.\n",
+        },
+    }
+    edits_by_number: dict[int, list[dict[str, object]]] = {
+        4: [
+            {"editor": {"login": "alice", "__typename": "User"}},
+            {"editor": {"login": "alice", "__typename": "User"}},
+            {"editor": None},
+        ],
+        5: [{"editor": {"login": "tbhbdev[bot]", "__typename": "Bot"}}],
+    }
+    client_cls = _make_move_touches_client(issues_by_number, edits_by_number)
+    monkeypatch.setattr("tbhbdev.issue_move_touches.GhClient", client_cls)
+    monkeypatch.setattr("tbhbdev.content.issues._scan", _noop_scan)
+    monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
+    monkeypatch.setenv("HOME", str(tmp_path))
+
+    assert cli.main(["issue", "move-touches", "o/r#4", "o/r#5"]) == 0
+    out = capsys.readouterr().out
+    assert "Skipped o/r#4: edited by alice, unknown\n" in out
+    assert "Updated o/r#5" in out
+    assert "/repos/o/r/issues/4" not in client_cls.patched
+    assert "/repos/o/r/issues/5" in client_cls.patched
+
+
+def test_move_touches_dry_run_on_repo(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    issues_by_number: dict[int, dict[str, object]] = {
+        6: {
+            "number": 6,
+            "title": "Repo issue",
+            "version": 1,
+            "body": "Touches: `f.py`\n\n## Context\n\nBody six.\n",
+        },
+    }
+    client_cls = _make_move_touches_client(issues_by_number, {})
+    monkeypatch.setattr("tbhbdev.issue_move_touches.GhClient", client_cls)
+    monkeypatch.setattr("tbhbdev.content.issues._scan", _noop_scan)
+    monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
+    monkeypatch.setenv("HOME", str(tmp_path))
+
+    assert cli.main(["issue", "move-touches", "o/r", "--dry-run"]) == 0
+    out = capsys.readouterr().out
+    assert "Would update o/r#6" in out
+    assert client_cls.patched == {}
+
+
+def test_move_touches_error_exits(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    issues_by_number: dict[int, dict[str, object]] = {
+        8: {
+            "number": 8,
+            "title": "Stale",
+            "version": 1,
+            "body": "Touches: `h.py`\n\n## Context\n\nBody eight.\n",
+        },
+    }
+    base_cls = _make_move_touches_client(issues_by_number, {})
+    calls = 0
+
+    class StaleClient(base_cls):  # type: ignore[valid-type, misc]
+        def rest(
+            self, method: str, path: str, payload: dict[str, object] | None = None
+        ) -> object:
+            nonlocal calls
+            if method == "GET" and path == "/repos/o/r/issues/8":
+                calls += 1
+                res = super().rest(method, path, payload)
+                if calls > 1:
+                    res["version"] = 2  # type: ignore[index]
+                return res
+            return super().rest(method, path, payload)
+
+    monkeypatch.setattr("tbhbdev.issue_move_touches.GhClient", StaleClient)
+    monkeypatch.setattr("tbhbdev.content.issues._scan", _noop_scan)
+    monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
+    monkeypatch.setenv("HOME", str(tmp_path))
+
+    assert cli.main(["issue", "move-touches", "bad-target"]) == 64
+    assert cli.main(["issue", "move-touches", "o/r#8"]) == 1
+
+    class ErrorClient(base_cls):  # type: ignore[valid-type, misc]
+        def rest(self, *_args: object, **_kwargs: object) -> object:
+            msg = "boom"
+            raise OSError(msg)
+
+    monkeypatch.setattr("tbhbdev.issue_move_touches.GhClient", ErrorClient)
+    assert cli.main(["issue", "move-touches", "o/r#8"]) == 2
