@@ -6,7 +6,7 @@ import pytest
 
 from tbhbdev.support import github_auth
 
-TOKEN = "fake-token_1.2~3+4/5="  # noqa: S105
+TOKEN = "ghs" + "_FakeInstallationToken0123456789"
 
 
 @pytest.mark.parametrize("value", [TOKEN, "a.b~c+d/e=f-g_h"])
