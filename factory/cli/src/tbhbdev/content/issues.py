@@ -19,7 +19,7 @@ from tbhbdev.content.issue_client import audit as _audit
 from tbhbdev.content.issue_client import visibility as _visibility
 from tbhbdev.content.issue_projects import ProjectFields
 from tbhbdev.content.issue_work_notes import WORK_NOTE_KINDS, WorkNote
-from tbhbdev.content_model import Json, Refused, normalize
+from tbhbdev.content_model import Json, Refused, normalize, split_issue_record
 from tbhbdev.content_vet import check, check_close, format_refusal
 from tbhbdev.guard import secret_scan
 from tbhbdev.pull_request.tools import find_tool, root
@@ -44,8 +44,10 @@ __all__ = [
     "create_issue",
     "link_dependency",
     "link_sub_issue",
+    "split_issue_record",
     "unlink_dependency",
     "unlink_sub_issue",
+    "update_comment",
 ]
 
 ADD_ITEM = issue_journal.ADD_ITEM
@@ -165,14 +167,12 @@ def create_issue(  # noqa: PLR0913 -- Public plugin interface.
         "labels": labels,
     }
     if dry_run:
-        if project is not None:
-            return {
-                "issue": payload,
-                "project": issue_journal.project_preview(
-                    project, "<created-issue-node-id>", fields
-                ),
-            }
-        return payload
+        if project is None:
+            return payload
+        preview = issue_journal.project_preview(
+            project, "<created-issue-node-id>", fields
+        )
+        return {"issue": payload, "project": preview}
     return issue_create.create_issue((api, repo, payload, caller), (project, fields))
 
 
@@ -192,6 +192,39 @@ def add_comment(
     return issue_work_notes.add_work_note(
         ref, text, (api, caller), (_check_text, check), dry_run=dry_run
     )
+
+
+def update_comment(
+    ref: IssueRef,
+    comment_id: int,
+    text: str,
+    *,
+    client: Client | None = None,
+    caller: str = "tbhbdev",
+) -> Json | None:
+    """Edit an existing issue comment after running the outgoing-text guard."""
+    api = _client(client, f"{ref.owner}/{ref.repo}")
+    body = _outgoing_body(text)
+    payload: Json = {"body": body}
+    path = f"/repos/{ref.owner}/{ref.repo}/issues/comments/{comment_id}"
+
+    repo = f"{ref.owner}/{ref.repo}"
+
+    def validate(_pending: Sequence[str]) -> None:
+        _check_text(api, body, "issue comment", _visibility(api, repo), repo=repo)
+
+    inputs = {"comment_id": comment_id, **payload}
+    with issue_journal.write_request(
+        (ref,), "update_comment", inputs, ("update_comment",), validate
+    ) as state:
+        journal, receipt = state or (None, None)
+        if receipt is not None and not receipt.pending_steps:
+            return None
+        api.rest("PATCH", path, payload)
+        _audit(ref, "update_comment", "pass", caller=caller)
+        if journal is not None and receipt is not None:
+            journal.advance(receipt, "update_comment", ref.issue_id)
+    return None
 
 
 def close_issue(  # noqa: PLR0913 -- Public plugin interface.
