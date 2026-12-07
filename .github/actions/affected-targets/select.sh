@@ -304,17 +304,22 @@ select_targets() {
   if [[ -s $out/candidates ]]; then
     check_base_candidates "$scope" || return
     if [[ -s $out/common-candidates ]]; then
-      targets=$(label_set "$out/common-candidates") || return
+      # TD v0.34.1 uses each label set twice in a single compatibility query.
+      # Leave room for that query's syntax within Linux's 128 KiB argument limit.
+      step='batching candidate tests'
+      jq -Rr '@json' "$out/common-candidates" | LC_ALL=C awk '
+        length(batch) + length($0) + 1 > 65000 { print "set(" batch ")"; batch = "" }
+        { batch = (batch == "" ? "" : batch " ") $0 }
+        END { if (batch != "") print "set(" batch ")" }
+      ' >"$out/td-queries" || return
 
-      # The determinator queries the same labels at both revisions and hashes
-      # configured dependencies in local overrides too.
-      # Bazel skips incompatible explicit targets. TD v0.34.1 repeats the
-      # entire label set in its own compatibility cquery, exceeding Linux's
-      # per-argument limit for this workspace.
-      run_step target-determinator "$TD" -verbose -bazel bazelisk \
-        -nocache_results -delete-cached-worktree -before-query-error-behavior=fatal \
-        -filter-incompatible-targets=false \
-        -targets "$targets" "${opts[@]/#/-bazel-opts=}" "$BASE_SHA" >"$td_output" || return
+      # The determinator compares each batch at both revisions. If any batch
+      # fails, discard the partial selection and fall back to all patterns.
+      while IFS= read -r targets; do
+        run_step target-determinator "$TD" -verbose -bazel bazelisk \
+          -nocache_results -delete-cached-worktree -before-query-error-behavior=fatal \
+          -targets "$targets" "${opts[@]/#/-bazel-opts=}" "$BASE_SHA" >>"$td_output" || return
+      done <"$out/td-queries"
       # Verbose stdout includes optional reasons and can repeat a label for different configurations.
       step='reading target-determinator explanations'
       cat "$td_output" >>"$log" || return

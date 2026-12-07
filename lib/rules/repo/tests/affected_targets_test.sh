@@ -32,6 +32,10 @@ matches_tag() {
   [[ "[$1]" =~ $regex ]]
 }
 query_candidates() {
+  if [[ $FAKE_QUERY == large ]]; then
+    awk 'BEGIN { for (i = 1; i <= 1600; i++) printf "//long/package/name/for/target/determinator:example_test_%04d\n", i }'
+    return
+  fi
   if [[ $FAKE_QUERY == near_manual && ${!#} != *'attr(tags,'* && ${!#} != *//go:near_manual_test* ]]; then
     echo //go:near_manual_test
   fi
@@ -108,7 +112,7 @@ if [[ ${0##*/} == bazelisk ]]; then
   exit
 fi
 printf '%s\n' "$@" >"$ARGS_LOG"
-if [[ " $* " == *' -before-query-error-behavior=fatal '* ]]; then
+if [[ $FAKE_QUERY != large && " $* " == *' -before-query-error-behavior=fatal '* ]]; then
   args=("$@")
   for ((i = 1; i < $#; i++)); do
     [[ ${args[i-1]} == -targets ]] || continue
@@ -120,6 +124,18 @@ if [[ " $* " == *' -before-query-error-behavior=fatal '* ]]; then
 fi
 straggle() { (sleep 2 && git checkout -q "$1" && : >"$CHILD_MARK") </dev/null >/dev/null 2>&1 & }
 case $FAKE in
+  large | large_fail)
+    for arg in "$@"; do
+      [[ ${#arg} -le 65005 ]] || { echo 'oversized compatibility cquery' >&2; exit 3; }
+      [[ $arg == set\(* ]] || continue
+      for id in 0001 1600; do
+        if [[ $arg == *"example_test_$id"* ]]; then
+          [[ $FAKE != large_fail || $id != 1600 ]] || exit 3
+          echo "//long/package/name/for/target/determinator:example_test_$id"
+        fi
+      done
+    done
+    ;;
   two)
     printf '%s\n' '//go:lib_test Changes: FileContents' '//go:cmd_test Changes: Dependency'
     printf '%s\n' '//go:lib_test Changes: AnotherConfiguration'
@@ -343,7 +359,7 @@ run 'pull request' pull_request "$docs_head" false 4
 [[ $targets == $'//:gazelle_test\n//:gitleaks_history_test\n//go:cmd_test\n//go:lib_test' ]] || fail 'targets output'
 grep -qF 'Selected 4 test targets' "$GITHUB_STEP_SUMMARY" || fail 'summary count'
 for arg in -verbose -bazel bazelisk -targets -bazel-opts=--config=ci -bazel-opts=--keep_going \
-  -filter-incompatible-targets=false -bazel-opts=--skip_incompatible_explicit_targets "$base"; do
+  -bazel-opts=--skip_incompatible_explicit_targets "$base"; do
   grep -qxF -- "$arg" "$ARGS_LOG" || fail "target-determinator missed argument $arg"
 done
 last=$(tail -n 1 "$ARGS_LOG")
@@ -353,6 +369,11 @@ for arg in cquery --output=jsonproto --config=ci --keep_going --skip_incompatibl
   grep -qxF -- "$arg" "$CQUERY_LOG" || fail "cquery missed argument $arg"
 done
 grep -Fq -- 'set("//:gazelle_test" "//:gitleaks_history_test" "//go:cmd_test" "//go:lib_test")' "$CQUERY_LOG" || fail 'cquery missed selected tests'
+
+FAKE_QUERY=large FAKE=large run 'large candidate set' merge_group "$docs_head" false 4
+[[ $targets == *example_test_0001*example_test_1600 ]] || fail 'large candidate set: missing results from a batch'
+FAKE_QUERY=large FAKE=large_fail run 'later batch fails' merge_group "$docs_head"
+[[ $reason == 'target-determinator failed with exit status 3' ]] || fail 'later batch failure: wrong reason'
 while IFS= read -r pattern; do
   grep -Fq -- "${pattern#-}" "$QUERY_LOG" || fail "candidate query missed $pattern"
 done <<<"$fallback"
