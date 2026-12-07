@@ -11,7 +11,7 @@ lazy from pathlib import Path
 import pytest
 
 from tbhbdev.agent import credentials as agent_credentials
-from tbhbdev.content import issue_client, issue_journal, issues
+from tbhbdev.content import issue_client, issue_journal, issue_roll_up, issues
 from tbhbdev.content import org_fields as of
 from tbhbdev.content.issue_edit import IssueEdit, edit_issue
 from tbhbdev.content.issues import TransitionContext
@@ -896,3 +896,21 @@ def test_repair_moves_only_ready_ancestors_of_started_work() -> None:
         7: ("open", "Backlog"),
         9: ("open", "Todo"),
     }
+
+
+def test_sub_issues_follow_pages_until_a_short_page(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(issue_roll_up, "_PAGE_SIZE", 1)
+    pages = {1: [{"url": f"{API}/2"}], 2: []}
+    paths: list[str] = []
+
+    class Pager:
+        def rest(self, _method: str, path: str) -> object:
+            paths.append(path)
+            return pages[int(path.rsplit("=", 1)[1])]
+
+    ref = issues.IssueRef("example", "demo", 1)
+    found = issue_roll_up._sub_issues(cast("issue_client.Client", Pager()), ref)  # noqa: SLF001
+    assert [r.number for r in found] == [2]
+    assert len(paths) == 2
