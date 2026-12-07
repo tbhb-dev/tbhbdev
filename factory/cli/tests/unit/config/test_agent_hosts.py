@@ -7,7 +7,7 @@ import pytest
 from unit.config.test_agent import GOOD, GOOD_ACCOUNT, PATHS, Table, edited, refused
 
 from tbhbdev.config import agent as config
-from tbhbdev.support.model import Host, Invalid, Os
+from tbhbdev.support.model import OS, Host, Invalid
 
 
 def test_credentials_is_not_a_host_key() -> None:
@@ -40,7 +40,7 @@ def test_a_host_may_run_on_macos_with_a_dotted_name() -> None:
     host = config.parse(table).hosts[0]
     assert (host.name, host.os, host.shell) == (
         "example.mac-1",
-        Os.MACOS,
+        OS.MACOS,
         "zsh",
     )
 

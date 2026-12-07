@@ -27,9 +27,9 @@ from tbhbdev.support.model import (
     DEFAULT_MAX_CONCURRENT_RUNS,
     DEFAULT_RUN_MEMORY_MIB,
     NAME,
+    OS,
     Host,
     Invalid,
-    Os,
 )
 
 __all__ = [
@@ -322,7 +322,7 @@ def _host(table: Table) -> Host:
         "proven_harnesses",
     )
     name = _check_name(table, "name", table.text("name"), _HOST_NAME)
-    os = table.choice("os", Os)
+    os = table.choice("os", OS)
     shell = table.text("shell")
     if shell not in _PROGRAMS:
         table.fail("shell", f"must be one of {', '.join(_PROGRAMS)}")
