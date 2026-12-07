@@ -68,6 +68,26 @@ def test_main_installs_the_git_hooks_and_every_harness(
     assert (world.hooks / "commit-msg").is_file()
 
 
+def test_main_hooks_only_replaces_legacy_harness_hooks(world: World) -> None:
+    settings = world.home / ".claude" / "settings.json"
+    settings.parent.mkdir()
+    legacy = "tbhbdev alpha guard-gh-poll # tbhbdev alpha install"
+    handler = {"type": "command", "command": legacy}
+    settings.write_text(
+        json.dumps({"hooks": {"PreToolUse": [hooks.group("Bash", handler)]}})
+    )
+
+    assert command.main(["--hooks-only"], "tbhbdev install") == 0
+
+    written = settings.read_text()
+    assert legacy not in written
+    assert marked("guard-gh-poll") in written
+    assert (world.home / ".codex" / "hooks.json").is_file()
+    assert (world.home / ".gemini" / "config" / "hooks.json").is_file()
+    assert world.prek_calls() == []
+    assert not gh_shim.bin_dir().exists()
+
+
 def test_main_hook_installs_only_the_payloads_git_hooks(
     world: World,
     tmp_path: Path,
