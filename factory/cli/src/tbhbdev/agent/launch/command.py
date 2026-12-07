@@ -9,7 +9,7 @@ from importlib import metadata as pkg
 
 from tbhbdev import secrets, telemetry, userconfig
 from tbhbdev.agent import cli_bundle, host_tools, settings, transport
-from tbhbdev.agent.decisions import host_names, request
+from tbhbdev.agent.decisions import request
 from tbhbdev.agent.driver import (
     arguments,
     dispatch,
@@ -26,6 +26,7 @@ from tbhbdev.agent.launch.decisions import bootstrap
 from tbhbdev.agent.launch.decisions import launch as plan
 from tbhbdev.agent.model import Invalid, Profile, Settings
 from tbhbdev.agent.run_host.publication import REVIEW_RESERVE, SLOT_FULL
+from tbhbdev.config import host_names
 from tbhbdev.identity import worker_identity
 from tbhbdev.scan_config import source
 

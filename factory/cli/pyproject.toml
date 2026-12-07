@@ -169,8 +169,6 @@ ignore_imports = [
   "tbhbdev.guard.op.edits -> tbhbdev.identity.antigravity.payload",
   "tbhbdev.guard.ops_no_lazy_stop -> tbhbdev.run_telemetry.refusals",
   "tbhbdev.guard.payload -> tbhbdev.identity.antigravity.payload",
-  "tbhbdev.guard.pre_push_guard -> tbhbdev.agent.decisions.host_names",
-  "tbhbdev.guard.pre_push_guard -> tbhbdev.agent.signing_keys",
   "tbhbdev.guard.pre_push_guard -> tbhbdev.gh_app.shim",
   "tbhbdev.guard.pre_push_guard -> tbhbdev.identity.commit.policy",
   "tbhbdev.guard.pre_push_guard -> tbhbdev.run_telemetry.refusals",
@@ -224,7 +222,6 @@ ignore_imports = [
   "tbhbdev.pull_request.close -> tbhbdev.identity.commit.grammar",
   "tbhbdev.pull_request.close -> tbhbdev.identity.trailers",
   "tbhbdev.pull_request.close -> tbhbdev.identity.worker_identity",
-  "tbhbdev.pull_request.command -> tbhbdev.agent.decisions.host_names",
   "tbhbdev.pull_request.command -> tbhbdev.gh_app.shim",
   "tbhbdev.pull_request.command -> tbhbdev.identity.records",
   "tbhbdev.pull_request.command -> tbhbdev.install.git.hooks",
@@ -275,6 +272,22 @@ ignore_imports = [
 ]
 
 [[tool.importlinter.contracts]]
+id = "cli-agent-consumers"
+name = "Guard and pull request do not import agent"
+type = "forbidden"
+source_modules = ["tbhbdev.guard", "tbhbdev.pull_request"]
+forbidden_modules = ["tbhbdev.agent"]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+id = "cli-guard-consumers"
+name = "Guard does not import pull request"
+type = "forbidden"
+source_modules = ["tbhbdev.guard"]
+forbidden_modules = ["tbhbdev.pull_request"]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
 id = "cli-decisions"
 name = "Decision and model imports"
 type = "forbidden"
@@ -283,6 +296,7 @@ source_modules = [
   "tbhbdev.**.decisions",
   "tbhbdev.**.model",
   "tbhbdev.config.agent",
+  "tbhbdev.config.host_names",
   "tbhbdev.config.table",
   "tbhbdev.identity.antigravity.payload",
   "tbhbdev.identity.claude.matching",

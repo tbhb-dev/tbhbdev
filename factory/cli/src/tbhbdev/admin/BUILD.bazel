@@ -22,6 +22,7 @@ cli_py_library(
     deps = [
         ":policy",
         "//factory/cli/src/tbhbdev/support:files",
+        "//factory/cli/src/tbhbdev/support:locks",
     ],
 )
 

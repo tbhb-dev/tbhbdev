@@ -188,9 +188,9 @@ cli_py_library(
     deps = [
         ":payload",
         ":push_rules",
+        ":signing_keys",
         "//factory/cli/src/tbhbdev:userconfig",
-        "//factory/cli/src/tbhbdev/agent:signing_keys",
-        "//factory/cli/src/tbhbdev/agent/decisions:host_names",
+        "//factory/cli/src/tbhbdev/config:host_names",
         "//factory/cli/src/tbhbdev/config:loader",
         "//factory/cli/src/tbhbdev/gh_app:shim",
         "//factory/cli/src/tbhbdev/identity/commit:policy",
@@ -207,4 +207,15 @@ cli_py_library(
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = ["//factory/cli/src/tbhbdev:bundle_home"],
+)
+
+cli_py_library(
+    name = "signing_keys",
+    srcs = ["signing_keys.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        "//factory/cli/src/tbhbdev/support:github_tls",
+        "@cli_pip//httpx2",
+    ],
 )

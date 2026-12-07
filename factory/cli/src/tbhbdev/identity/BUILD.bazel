@@ -143,6 +143,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/support:base_dirs",
         "//factory/cli/src/tbhbdev/support:files",
         "//factory/cli/src/tbhbdev/support:git",
+        "//factory/cli/src/tbhbdev/support:locks",
     ],
 )
 

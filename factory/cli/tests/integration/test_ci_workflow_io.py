@@ -431,6 +431,7 @@ def test_ci_gates_merges_on_bazel_jobs_only() -> None:
         "cli-coverage",
         "gazelle-current",
         "design-report",
+        "publish-go-modules",
         "pr-size",
         "conclusion",
     }
@@ -438,7 +439,60 @@ def test_ci_gates_merges_on_bazel_jobs_only() -> None:
     assert set(_list(conclusion["needs"])) == set(jobs) - {
         "conclusion",
         "design-report",
+        "publish-go-modules",
     }
+
+
+@pytest.mark.parametrize(("bypass", "status"), [("always", 0), ("never", 1)])
+def test_ci_go_module_publisher_requires_an_authorized_app(
+    bypass: str, status: int
+) -> None:
+    job = _mapping(_workflow_jobs()["publish-go-modules"])
+    assert "github.event_name == 'push' && github.ref == 'refs/heads/main'" in str(
+        job["if"]
+    )
+    assert job["environment"] == "go-module-release"
+    step = next(s for s in _workflow_steps(job) if s["name"] == "Verify tag rulesets")
+    rulesets = [
+        {
+            "target": "tag",
+            "enforcement": "active",
+            "current_user_can_bypass": mode,
+            "conditions": {
+                "ref_name": {
+                    "include": [
+                        "refs/tags/factory/config/v*",
+                        "refs/tags/factory/x/v*",
+                    ],
+                    "exclude": (),
+                }
+            },
+            "rules": [{"type": name} for name in rules],
+        }
+        for mode, rules in [(bypass, ["creation"]), ("never", ["update", "deletion"])]
+    ]
+    stub = r"""gh() {
+  case $2 in
+    */rulesets/1) printf '%s\n' "$CREATION_RULES" ;;
+    */rulesets/2) printf '%s\n' "$IMMUTABILITY_RULES" ;;
+  esac
+}
+"""
+    result = subprocess.run(
+        _shell_command(step, stub),
+        env={
+            **os.environ,
+            "GITHUB_REPOSITORY": "org/repo",
+            "CREATION_RULESET": "1",
+            "IMMUTABILITY_RULESET": "2",
+            "CREATION_RULES": json.dumps(rulesets[0]),
+            "IMMUTABILITY_RULES": json.dumps(rulesets[1]),
+        },
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == status, result.stderr
 
 
 def test_ci_design_report_is_a_pull_request_only_artifact() -> None:
