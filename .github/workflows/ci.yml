@@ -311,8 +311,30 @@ jobs:
             exit 0
           fi
           # The history scan runs in its own step, with its range.
-          LC_ALL=C sort "$TARGETS" | awk -v shard="$SHARD" -v count="$SHARD_COUNT" \
-            'NF && !/^-/ && !/^(@@)?\/\/:gitleaks_history_test$/ && (positive++ % count == shard - 1)' >"$shard_targets"
+          if awk 'NF && !/^-/ && /(^|\/)\.\.\.$/ { found = 1; exit } END { exit !found }' "$TARGETS"; then
+            positive=$(awk 'NF && !/^-/' "$TARGETS" | jq -Rr '@json' | paste -sd ' ' -)
+            excluded=$(awk 'NF && /^-/ { print substr($0, 2) }' "$TARGETS" | jq -Rr '@json' | paste -sd ' ' -)
+            query="kind('.*_test rule|test_suite rule', set($positive) except set($excluded //:gitleaks_history_test))"
+            bazel query --config=ci --output=label "$query" |
+              sed 's/:[^:]*$//' |
+              LC_ALL=C sort |
+              uniq -c |
+              LC_ALL=C sort -k1,1nr -k2,2 |
+              awk -v shard="$SHARD" -v count="$SHARD_COUNT" '
+                {
+                  min = 1
+                  for (i = 2; i <= count; i++) {
+                    if (load[i] < load[min]) min = i
+                  }
+                  load[min] += $1
+                  if (min == shard) print $2 ":all"
+                }
+              ' >"$shard_targets"
+          else
+            LC_ALL=C sort "$TARGETS" | awk -v shard="$SHARD" -v count="$SHARD_COUNT" \
+              'NF && !/^-/ && !/^(@@)?\/\/:gitleaks_history_test$/ &&
+                (positive++ % count == shard - 1)' >"$shard_targets"
+          fi
           if [[ ! -s $shard_targets ]]; then
             echo "No targets in shard $SHARD."
             exit 0
