@@ -113,6 +113,18 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "issue_link_checks",
+    srcs = ["issue_link_checks.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":issue_client",
+        ":issue_relationships",
+        "//factory/cli/src/tbhbdev:content_model",
+    ],
+)
+
+cli_py_library(
     name = "task_parent",
     srcs = ["task_parent.py"],
     imports = ["../.."],
