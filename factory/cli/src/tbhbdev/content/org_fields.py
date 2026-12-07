@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol, cast
 
-from tbhbdev.content.issue_client import Client, GhClient
+from tbhbdev.content.issue_client import Client, GitHubClient
 from tbhbdev.content.issue_client import audit as _audit
 from tbhbdev.content.issue_client import visibility as _visibility
 from tbhbdev.content.issue_relationships import _issue_type
@@ -124,7 +124,7 @@ def read_org_fields(
     value and field name is omitted: its read access is unknown, and it is
     not the same as an empty text value.
     """
-    api = client if client is not None else GhClient()
+    api = client if client is not None else GitHubClient()
     response = api.graphql(
         ISSUE_FIELD_VALUES,
         {"owner": ref.owner, "repo": ref.repo, "number": ref.number},
@@ -206,7 +206,7 @@ def preview_org_fields(
 
     The audience is GitHub's field visibility, `ALL` or `RESTRICTED`.
     """
-    api = client if client is not None else GhClient()
+    api = client if client is not None else GitHubClient()
     _, chosen = _plan_org_fields(api, ref, values, create=create)
     return {
         "query": SET_ORG_FIELDS,
@@ -302,7 +302,7 @@ def set_work_field(
     client: Client | None = None,
 ) -> None:
     """Write a workflow field through the adapter with readiness checks."""
-    api = client if client is not None else GhClient()
+    api = client if client is not None else GitHubClient()
     updates: dict[str, str | float] = {field: value}
     if field == "Work status" and value in {"Todo", "In progress", "In review"}:
         current = adapter.read_org_fields(ref, client=api)
@@ -334,7 +334,7 @@ def write_vault_status(
     Only the check sets Readiness Ready, so Ready, In progress, and In review
     need Readiness already Ready. The write must land on a row of the table.
     """
-    api = client if client is not None else GhClient()
+    api = client if client is not None else GitHubClient()
     if work_status := _WORK_STATUS_BY_VAULT.get(vault_status):
         set_work_field(ref, "Work status", work_status, adapter, client=api)
         return

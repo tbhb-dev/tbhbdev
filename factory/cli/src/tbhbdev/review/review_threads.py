@@ -10,7 +10,7 @@ from tbhbdev.support.github_graphql import graphql as send_graphql
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-    from tbhbdev.review.review_doc import Api
+    from tbhbdev.review.review_doc import ReviewAPI
 
 THREADS = """\
 query($owner: String!, $repo: String!, $pr: Int!, $after: String) {
@@ -59,14 +59,14 @@ type ThreadPage = dict[str, list[Thread] | Object]
 type Repository = dict[str, dict[str, ThreadPage]]
 
 
-def graphql(api: Api, query: str, **variables: object) -> dict[str, object]:
+def graphql(api: ReviewAPI, query: str, **variables: object) -> dict[str, object]:
     try:
         return send_graphql(api, query, **variables)
     except GraphQLError as exc:
         raise ReviewError(str(exc)) from exc
 
 
-def threads(api: Api, repo: str, pr: int) -> Iterator[Thread]:
+def threads(api: ReviewAPI, repo: str, pr: int) -> Iterator[Thread]:
     owner, name = repo.split("/", 1)  # pragma: no mutate -- origin has one slash
     after = None
     while True:
@@ -88,7 +88,7 @@ def threads(api: Api, repo: str, pr: int) -> Iterator[Thread]:
         raise ReviewError(message)
 
 
-def list_rows(api: Api, repo: str, pr: int, *, unresolved: bool) -> Iterator[str]:
+def list_rows(api: ReviewAPI, repo: str, pr: int, *, unresolved: bool) -> Iterator[str]:
     for thread in threads(api, repo, pr):
         resolved = thread["isResolved"]
         if unresolved and resolved:
@@ -103,7 +103,7 @@ def list_rows(api: Api, repo: str, pr: int, *, unresolved: bool) -> Iterator[str
         yield f"{thread['id']}\t{thread['path']}:{line}\t{state}\t{author}\t{summary}"
 
 
-def comment_thread(api: Api, repo: str, pr: int, comment_id: str) -> str:
+def comment_thread(api: ReviewAPI, repo: str, pr: int, comment_id: str) -> str:
     # GitHub exposes the root comment on a reply, and threads on the PR.
     comment = api.request("GET", f"repos/{repo}/pulls/comments/{comment_id}")
     match cast("dict[str, object]", comment):  # pragma: no mutate -- cast
@@ -119,7 +119,7 @@ def comment_thread(api: Api, repo: str, pr: int, comment_id: str) -> str:
     raise ReviewError(message)
 
 
-def thread_id(api: Api, repo: str, pr: int, thread: str) -> str:
+def thread_id(api: ReviewAPI, repo: str, pr: int, thread: str) -> str:
     if THREAD_ID.fullmatch(thread) is None:
         message = "expected a PRRT_ thread ID or a positive review comment database ID"
         raise ReviewError(message)
@@ -137,7 +137,7 @@ def thread_id(api: Api, repo: str, pr: int, thread: str) -> str:
             raise ReviewError(message)
 
 
-def update(api: Api, repo: str, pr: int, thread: str, command: str) -> str:
+def update(api: ReviewAPI, repo: str, pr: int, thread: str, command: str) -> str:
     """Check a thread's target, change its state, and report GitHub's result."""
     target = thread_id(api, repo, pr, thread)
     operation = f"{command}ReviewThread"

@@ -81,7 +81,7 @@ def test_resolve_refuses_with_one_message_when_cue_cannot_install(
 ) -> None:
     live_in(monkeypatch, checkout(tmp_path, installed=False))
     monkeypatch.setattr("shutil.which", no_mise)
-    with pytest.raises(cr.CueError, match=rf"cue {PIN} .* is not installed"):
+    with pytest.raises(cr.CUEError, match=rf"cue {PIN} .* is not installed"):
         cr.resolve()
 
 

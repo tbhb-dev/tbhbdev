@@ -3,7 +3,13 @@
 from typing import cast
 
 from tbhbdev.content import issue_journal
-from tbhbdev.content.issue_client import Client, GhClient, IssueRef, audit, visibility
+from tbhbdev.content.issue_client import (
+    Client,
+    GitHubClient,
+    IssueRef,
+    audit,
+    visibility,
+)
 from tbhbdev.content_model import Json, Refused
 
 _PLANNING_ISSUE_TYPES = frozenset({"Initiative", "Epic", "Feature"})
@@ -79,7 +85,7 @@ def link_sub_issue(
     whether the child's text carries private detail. The public child's title
     and body already pass the public-repository scan at creation.
     """
-    api = client if client is not None else GhClient()
+    api = client if client is not None else GitHubClient()
     return issue_journal.write_relationship(
         (parent, child),
         ("link_sub_issue", "POST", "/sub_issues", "sub_issue_id"),
@@ -98,7 +104,7 @@ def unlink_sub_issue(
     dry_run: bool = False,
 ) -> Json | None:
     """Remove a child from its parent issue."""
-    api = client if client is not None else GhClient()
+    api = client if client is not None else GitHubClient()
     return issue_journal.write_relationship(
         (parent, child),
         ("unlink_sub_issue", "DELETE", "/sub_issue", "sub_issue_id"),
@@ -117,7 +123,7 @@ def link_dependency(
     dry_run: bool = False,
 ) -> Json | None:
     """Add a blocker to an issue."""
-    api = client if client is not None else GhClient()
+    api = client if client is not None else GitHubClient()
     return issue_journal.write_relationship(
         (blocked, blocker),
         ("link_dependency", "POST", "/dependencies/blocked_by", "issue_id"),
@@ -136,7 +142,7 @@ def unlink_dependency(
     dry_run: bool = False,
 ) -> Json | None:
     """Remove a blocker from an issue."""
-    api = client if client is not None else GhClient()
+    api = client if client is not None else GitHubClient()
     return issue_journal.write_relationship(
         (blocked, blocker),
         ("unlink_dependency", "DELETE", "/dependencies/blocked_by", "issue_id"),

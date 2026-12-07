@@ -192,7 +192,7 @@ TOKEN_ERRORS = (
     ValueError,
     KeyError,
     TypeError,
-    gh_app_runtime.GhAppError,
+    gh_app_runtime.GitHubAppError,
 )
 
 
