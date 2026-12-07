@@ -242,14 +242,14 @@ write_file(
         json.encode({
             "median": 32,
             "modules": {
-                "tbhbdev.__init__": 409,
+                "tbhbdev.__init__": 407,
                 "tbhbdev.agent.__init__": 225,
                 "tbhbdev.agent.decisions.__init__": 184,
                 "tbhbdev.agent.model": 217,
                 "tbhbdev.guard.__init__": 190,
                 "tbhbdev.identity.__init__": 254,
-                "tbhbdev.identity.models": 206,
-                "tbhbdev.identity.records": 238,
+                "tbhbdev.identity.models": 205,
+                "tbhbdev.identity.records": 237,
                 "tbhbdev.identity.trailers": 187,
                 "tbhbdev.pinned_tools.__init__": 180,
                 "tbhbdev.pinned_tools.resolve": 180,
