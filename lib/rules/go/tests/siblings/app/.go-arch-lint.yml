@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+# label may use the sibling module lib, and nothing else outside the module.
+version: 3
+
+allow:
+  depOnAnyVendor: false
+  deepScan: false  # deep scanning runs the go command; the test has none
+
+components:
+  label: {in: label}
+
+vendors:
+  lib: {in: example.com/siblings/lib}
+
+deps:
+  label:
+    canUse: [lib]
