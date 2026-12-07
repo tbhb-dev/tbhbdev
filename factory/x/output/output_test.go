@@ -13,45 +13,45 @@ import (
 	"go.tbhb.dev/tbhbdev/factory/x/output"
 )
 
+const (
+	agentEnv  = "AI_AGENT"
+	claudeEnv = "CLAUDECODE"
+	modeEnv   = "TBHBDEV_OUTPUT"
+)
+
+var errRead = errors.New("read sentinel")
+
 func TestResolvePrecedence(t *testing.T) {
 	t.Parallel()
 
 	cases := []struct {
-		name         string
-		explicit     []output.Mode
 		env          map[string]string
+		name         string
 		agentDefault output.Mode
 		want         output.Mode
+		explicit     []output.Mode
 	}{
-		{name: "terminal", want: output.Human},
-		{name: "unknown marker", env: map[string]string{"CODEX_HOME": "set"}, want: output.Human},
-		{name: "empty markers", env: map[string]string{"AI_AGENT": "", "CLAUDECODE": ""}, want: output.Human},
-		{name: "AI agent", env: map[string]string{"AI_AGENT": "1"}, agentDefault: output.JSON, want: output.JSON},
-		{name: "Claude", env: map[string]string{"CLAUDECODE": "1"}, agentDefault: output.Plain, want: output.Plain},
-		{
-			name: "both markers", env: map[string]string{"AI_AGENT": "1", "CLAUDECODE": "1"},
-			agentDefault: output.JSON, want: output.JSON,
-		},
-		{
-			name: "environment over marker", env: map[string]string{"TBHBDEV_OUTPUT": "human", "AI_AGENT": "1"},
-			agentDefault: output.JSON, want: output.Human,
-		},
-		{
-			name: "matching explicit choices over invalid environment", explicit: []output.Mode{output.JSON, output.JSON},
-			env: map[string]string{"TBHBDEV_OUTPUT": "invalid"}, want: output.JSON,
-		},
-		{
-			name: "explicit plain over environment", explicit: []output.Mode{output.Plain},
-			env: map[string]string{"TBHBDEV_OUTPUT": "json"}, want: output.Plain,
-		},
+		{nil, "terminal", "", output.Human, nil},
+		{map[string]string{"CODEX_HOME": "set"}, "unknown marker", "", output.Human, nil},
+		{map[string]string{agentEnv: "", claudeEnv: ""}, "empty markers", "", output.Human, nil},
+		{map[string]string{agentEnv: "1"}, "AI agent", output.JSON, output.JSON, nil},
+		{map[string]string{claudeEnv: "1"}, "Claude", output.Plain, output.Plain, nil},
+		{map[string]string{agentEnv: "1", claudeEnv: "1"}, "both markers", output.JSON, output.JSON, nil},
+		{map[string]string{modeEnv: "human", agentEnv: "1"}, "environment over marker", output.JSON, output.Human, nil},
+		{map[string]string{modeEnv: "bad"}, "matching flags", "", output.JSON, []output.Mode{output.JSON, output.JSON}},
+		{map[string]string{modeEnv: "json"}, "flag over environment", "", output.Plain, []output.Mode{output.Plain}},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			writer, err := output.Resolve(tc.explicit, tc.agentDefault, tc.env, output.Streams{StdoutTTY: true})
-			if err != nil || writer.Mode != tc.want {
-				t.Fatalf("Resolve mode = %q, err = %v, want %q", writer.Mode, err, tc.want)
+			var streams output.Streams
+
+			streams.StdoutTTY = true
+
+			writer, err := output.Resolve(testCase.explicit, testCase.agentDefault, testCase.env, streams)
+			if err != nil || writer.Mode != testCase.want {
+				t.Fatalf("Resolve mode = %q, err = %v, want %q", writer.Mode, err, testCase.want)
 			}
 		})
 	}
@@ -61,32 +61,37 @@ func TestInvalidSelectorUsesPlainStderr(t *testing.T) {
 	t.Parallel()
 
 	cases := []struct {
-		name     string
-		explicit []output.Mode
 		env      map[string]string
+		name     string
 		want     string
+		explicit []output.Mode
 	}{
-		{"conflict", []output.Mode{output.JSON, output.Plain}, nil, "conflicting output modes\n"},
-		{"empty explicit", []output.Mode{""}, nil, "output mode must be json, plain, or human\n"},
-		{"invalid environment", nil, map[string]string{"TBHBDEV_OUTPUT": "bad"},
-			"TBHBDEV_OUTPUT must be json, plain, or human\n"},
+		{nil, "conflict", "conflicting output modes\n", []output.Mode{output.JSON, output.Plain}},
+		{nil, "empty explicit", "output mode must be json, plain, or human\n", []output.Mode{""}},
+		{map[string]string{modeEnv: "bad"}, "invalid environment", modeEnv + " must be json, plain, or human\n", nil},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
 			var stdout, stderr bytes.Buffer
-			writer, err := output.Resolve(tc.explicit, output.JSON, tc.env, output.Streams{
-				Stdout: &stdout, Stderr: &stderr, StdoutTTY: true,
-			})
+
+			streams := output.Streams{
+				Stdout: &stdout, Stderr: &stderr, StdinTTY: false, StdoutTTY: true, StderrTTY: false,
+			}
+
+			writer, err := output.Resolve(testCase.explicit, output.JSON, testCase.env, streams)
 			if err == nil || writer.Mode != output.Plain {
 				t.Fatalf("Resolve mode = %q, err = %v, want plain with error", writer.Mode, err)
 			}
-			if writeErr := writer.Diagnostic(err); writeErr != nil {
+
+			writeErr := writer.Diagnostic(err)
+			if writeErr != nil {
 				t.Fatal(writeErr)
 			}
-			if stdout.Len() != 0 || stderr.String() != tc.want {
-				t.Fatalf("stdout = %q, stderr = %q, want empty stdout and %q", &stdout, &stderr, tc.want)
+
+			if stdout.Len() != 0 || stderr.String() != testCase.want {
+				t.Fatalf("stdout = %q, stderr = %q, want empty stdout and %q", &stdout, &stderr, testCase.want)
 			}
 		})
 	}
@@ -96,35 +101,52 @@ func TestTerminalFeatures(t *testing.T) {
 	t.Parallel()
 
 	cases := []struct {
-		name         string
-		explicit     []output.Mode
 		env          map[string]string
-		terminals    output.Streams
+		name         string
 		wantMode     output.Mode
+		explicit     []output.Mode
+		terminals    [3]bool
 		wantFeatures [3]bool
 	}{
-		{"stdout only", nil, nil, output.Streams{StdoutTTY: true}, output.Human, [3]bool{true, false, false}},
-		{"stderr only", nil, nil, output.Streams{StderrTTY: true}, output.Plain, [3]bool{}},
-		{"prompt on stderr", []output.Mode{output.Human}, nil,
-			output.Streams{StdinTTY: true, StderrTTY: true}, output.Human, [3]bool{false, true, true}},
-		{"plain", []output.Mode{output.Plain}, nil, output.Streams{StdoutTTY: true}, output.Plain, [3]bool{}},
-		{"json", []output.Mode{output.JSON}, nil, output.Streams{StdoutTTY: true}, output.JSON, [3]bool{}},
-		{"agent", []output.Mode{output.Human}, map[string]string{"AI_AGENT": "1"},
-			output.Streams{StdinTTY: true, StdoutTTY: true, StderrTTY: true}, output.Human, [3]bool{}},
-		{"no color", nil, map[string]string{"NO_COLOR": "0"},
-			output.Streams{StdinTTY: true, StdoutTTY: true, StderrTTY: true}, output.Human, [3]bool{false, false, true}},
-		{"dumb terminal", nil, map[string]string{"TERM": "dumb"},
-			output.Streams{StdinTTY: true, StdoutTTY: true, StderrTTY: true}, output.Human, [3]bool{}},
+		{nil, "stdout only", output.Human, nil, [3]bool{false, true, false}, [3]bool{true, false, false}},
+		{nil, "stderr only", output.Plain, nil, [3]bool{false, false, true}, [3]bool{}},
+		{
+			nil, "prompt on stderr", output.Human,
+			[]output.Mode{output.Human},
+			[3]bool{true, false, true},
+			[3]bool{false, true, true},
+		},
+		{nil, "plain", output.Plain, []output.Mode{output.Plain}, [3]bool{false, true, false}, [3]bool{}},
+		{nil, "json", output.JSON, []output.Mode{output.JSON}, [3]bool{false, true, false}, [3]bool{}},
+		{
+			map[string]string{agentEnv: "1"},
+			"agent", output.Human,
+			[]output.Mode{output.Human},
+			[3]bool{true, true, true},
+			[3]bool{},
+		},
+		{
+			map[string]string{"NO_COLOR": "0"},
+			"no color", output.Human, nil,
+			[3]bool{true, true, true},
+			[3]bool{false, false, true},
+		},
+		{map[string]string{"TERM": "dumb"}, "dumb terminal", output.Human, nil, [3]bool{true, true, true}, [3]bool{}},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			writer, err := output.Resolve(tc.explicit, output.JSON, tc.env, tc.terminals)
+			streams := output.Streams{
+				Stdout: nil, Stderr: nil,
+				StdinTTY: testCase.terminals[0], StdoutTTY: testCase.terminals[1], StderrTTY: testCase.terminals[2],
+			}
+			writer, err := output.Resolve(testCase.explicit, output.JSON, testCase.env, streams)
 			features := [3]bool{writer.ColorStdout, writer.ColorStderr, writer.CanPrompt}
-			if err != nil || writer.Mode != tc.wantMode || features != tc.wantFeatures {
-				t.Fatalf("mode = %q, features = %v, err = %v; want %q and %v",
-					writer.Mode, features, err, tc.wantMode, tc.wantFeatures)
+
+			if err != nil || writer.Mode != testCase.wantMode || features != testCase.wantFeatures {
+				t.Fatalf("Resolve = %q, %v, %v; want %q and %v", writer.Mode, features, err,
+					testCase.wantMode, testCase.wantFeatures)
 			}
 		})
 	}
@@ -143,18 +165,24 @@ func TestResultAndProgressStreams(t *testing.T) {
 			t.Parallel()
 
 			var stdout, stderr bytes.Buffer
+
 			writer, err := output.Resolve([]output.Mode{mode}, output.JSON, nil, output.Streams{
-				Stdout: &stdout, Stderr: &stderr,
+				Stdout: &stdout, Stderr: &stderr, StdinTTY: false, StdoutTTY: false, StderrTTY: false,
 			})
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := writer.Result("result\n\n", map[string]string{"value": "result"}); err != nil {
+
+			err = writer.Result("result\n\n", map[string]string{"value": "result"})
+			if err != nil {
 				t.Fatal(err)
 			}
-			if err := writer.Progress("working"); err != nil {
+
+			err = writer.Progress("working")
+			if err != nil {
 				t.Fatal(err)
 			}
+
 			if stdout.String() != want || stderr.String() != "working\n" {
 				t.Fatalf("stdout = %q, stderr = %q, want %q and working", &stdout, &stderr, want)
 			}
@@ -165,21 +193,25 @@ func TestResultAndProgressStreams(t *testing.T) {
 func TestDiagnosticRedactsAndUsesStderr(t *testing.T) {
 	t.Parallel()
 
-	for _, marker := range []string{"AI_AGENT", "CLAUDECODE"} {
+	for _, marker := range []string{agentEnv, claudeEnv} {
 		t.Run(marker, func(t *testing.T) {
 			t.Parallel()
 
 			var stdout, stderr bytes.Buffer
+
 			writer, err := output.Resolve(nil, output.JSON, map[string]string{marker: "1"}, output.Streams{
-				Stdout: &stdout, Stderr: &stderr,
+				Stdout: &stdout, Stderr: &stderr, StdinTTY: false, StdoutTTY: false, StderrTTY: false,
 			})
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := writer.Diagnostic(errors.New("read sentinel"), "sentinel"); err != nil {
+
+			err = writer.Diagnostic(errRead, "sentinel")
+			if err != nil {
 				t.Fatal(err)
 			}
-			const want = "{\"code\":\"failure\",\"message\":\"read [redacted]\",\"hint\":\"\",\"exit_class\":1}\n"
+
+			const want = "{\"code\":\"failure\",\"exit_class\":1,\"hint\":\"\",\"message\":\"read [redacted]\"}\n"
 			if stdout.Len() != 0 || stderr.String() != want {
 				t.Fatalf("stdout = %q, stderr = %q, want empty stdout and %q", &stdout, &stderr, want)
 			}
@@ -191,22 +223,33 @@ func TestStructuredDiagnostic(t *testing.T) {
 	t.Parallel()
 
 	var stderr bytes.Buffer
-	writer, err := output.Resolve([]output.Mode{output.JSON}, output.Plain, nil, output.Streams{Stderr: &stderr})
+
+	streams := output.Streams{Stdout: nil, Stderr: &stderr, StdinTTY: false, StdoutTTY: false, StderrTTY: false}
+
+	writer, err := output.Resolve([]output.Mode{output.JSON}, output.Plain, nil, streams)
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	denial := &errs.Error{
-		Code: "auth_required", Message: "expired token sentinel", Hint: "renew sentinel", ExitClass: errs.ExitAuth,
+		Cause: nil, Code: "auth_required", Message: "expired token sentinel", Hint: "renew sentinel",
+		ExitClass: errs.ExitAuth, Reported: false,
 	}
-	if err := writer.Diagnostic(fmt.Errorf("read failed: %w", denial), "sentinel"); err != nil {
+
+	err = writer.Diagnostic(fmt.Errorf("read failed: %w", denial), "sentinel")
+	if err != nil {
 		t.Fatal(err)
 	}
+
 	denial.Reported = true
-	if err := writer.Diagnostic(fmt.Errorf("already wrote: %w", denial), "sentinel"); err != nil {
+
+	err = writer.Diagnostic(fmt.Errorf("already wrote: %w", denial), "sentinel")
+	if err != nil {
 		t.Fatal(err)
 	}
-	const want = `{"code":"auth_required","message":"expired token [redacted]",` +
-		`"hint":"renew [redacted]","exit_class":4}` + "\n"
+
+	const want = `{"code":"auth_required","exit_class":4,` +
+		`"hint":"renew [redacted]","message":"expired token [redacted]"}` + "\n"
 	if stderr.String() != want {
 		t.Fatalf("stderr = %q, want %q", &stderr, want)
 	}

@@ -161,9 +161,11 @@ func ExitCode(err error) ExitClass {
 		if !ok {
 			break
 		}
+
 		if structured.ExitClass != ExitOK {
 			return structured.ExitClass
 		}
+
 		current = structured.Cause
 	}
 
@@ -213,6 +215,7 @@ func Redact(text string, secrets ...string) string {
 		for _, part := range parts {
 			next = append(next, strings.Split(part, secret)...)
 		}
+
 		parts = next
 	}
 
