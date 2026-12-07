@@ -4,7 +4,7 @@ import re
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
-from tbhbdev.agent.decisions import config, request
+from tbhbdev.agent.decisions import request
 from tbhbdev.agent.launch.decisions.launcher import is_reviewer
 from tbhbdev.agent.model import (
     Harness,
@@ -13,6 +13,7 @@ from tbhbdev.agent.model import (
     RunKind,
     RunRequest,
 )
+from tbhbdev.config import agent as config
 from tbhbdev.identity import models as identity
 
 if TYPE_CHECKING:

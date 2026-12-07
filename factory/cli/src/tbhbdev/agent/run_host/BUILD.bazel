@@ -342,8 +342,8 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent:ownership",
         "//factory/cli/src/tbhbdev/agent:runfiles",
         "//factory/cli/src/tbhbdev/agent:settings",
-        "//factory/cli/src/tbhbdev/agent/decisions:config",
         "//factory/cli/src/tbhbdev/agent/decisions:request",
+        "//factory/cli/src/tbhbdev/config:agent",
     ],
 )
 
