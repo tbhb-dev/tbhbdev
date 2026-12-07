@@ -254,6 +254,10 @@ def test_ci_publishes_affected_targets(
 ) -> None:
     steps = _workflow_steps(_workflow_jobs()["affected-targets"])
     publish = next(step for step in steps if step.get("id") == "selection")
+    all_targets = b"//..." in targets.splitlines()
+    assert _mapping(publish["env"])["REASON"] == (
+        "${{ steps.affected.outputs.reason }}"
+    )
     source = tmp_path / "targets.txt"
     source.write_bytes(targets)
     log = source.with_name("target-determinator.log")
@@ -267,6 +271,8 @@ def test_ci_publishes_affected_targets(
             **os.environ,
             "TARGETS": str(source),
             "SORTED_TARGETS": str(sorted_targets),
+            "ALL": str(all_targets).lower(),
+            "REASON": "target-determinator failed with exit status 1: progress 50%0A",
             "GITHUB_OUTPUT": str(output),
             "GITHUB_STEP_SUMMARY": str(summary),
         },
@@ -279,6 +285,13 @@ def test_ci_publishes_affected_targets(
         "digest": hashlib.sha256(expected).hexdigest(),
         "cli": cli,
     }
+    warning = (
+        "::warning::Affected target selection fell back to every test "
+        "(target-determinator failed with exit status 1: progress 50%250A)."
+    )
+    before_logs = run.stdout.split("::stop-commands::", 1)[0].splitlines()
+    assert ("::warning::" in run.stdout) == all_targets
+    assert (warning in before_logs) == all_targets
     labels = expected.decode().splitlines()
     for printed in (run.stdout, summary.read_text()):
         lines = [line.removeprefix("  | ").strip() for line in printed.splitlines()]
