@@ -6,6 +6,7 @@ import json
 import re
 import subprocess  # nosec B404
 import sys
+from argparse import ArgumentTypeError
 from contextlib import nullcontext
 from hashlib import sha256
 from pathlib import Path
@@ -27,6 +28,7 @@ from tbhbdev.content import issue_client, issue_read, issue_relations
 from tbhbdev.content import issues as content
 from tbhbdev.content.issue_client import GitHubClient, SubprocessError, visibility
 from tbhbdev.content.issues import IssueRef, WorkNote
+from tbhbdev.userconfig import ConfigError
 lazy from tbhbdev.pull_request import close
 
 _NOTE = re.compile(r"\A---(\r?\n)(.*?)^---[ \t]*(?=\r?$)", re.MULTILINE | re.DOTALL)
@@ -55,7 +57,7 @@ def _int_at_least(raw: str, minimum: int) -> int:
     value = int(raw)
     if value < minimum:
         msg = f"expected >= {minimum}, got {raw!r}"
-        raise argparse.ArgumentTypeError(msg)
+        raise ArgumentTypeError(msg)
     return value
 
 
@@ -70,7 +72,7 @@ def _non_negative_int(raw: str) -> int:
 def _non_blank(raw: str) -> str:
     if not raw.strip():
         msg = "blank"
-        raise argparse.ArgumentTypeError(msg)
+        raise ArgumentTypeError(msg)
     return raw
 
 
@@ -318,12 +320,7 @@ def _run_new(argv: list[str], prog: str) -> int:
         if (status := issue_read.run_if_requested(args)) is not None:
             return status
         output = _run_read(args) if args.verb in READ_VERBS else _run_write(args)
-    except (
-        _UsageError,
-        argparse.ArgumentTypeError,
-        content.Refused,
-        userconfig.ConfigError,
-    ) as exc:
+    except (_UsageError, ArgumentTypeError, content.Refused, ConfigError) as exc:
         print(f"{prog}: {exc}", file=sys.stderr)
         if isinstance(exc, _StaleNote):
             return EXIT_STALE
