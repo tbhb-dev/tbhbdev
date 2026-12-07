@@ -37,5 +37,6 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/install:files",
         "//factory/cli/src/tbhbdev/install:model",
         "//factory/cli/src/tbhbdev/install:settings",
+        "//factory/cli/src/tbhbdev/support:base_dirs",
     ],
 )
