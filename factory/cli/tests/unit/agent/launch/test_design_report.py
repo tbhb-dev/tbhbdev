@@ -214,7 +214,10 @@ def test_api_reads_a_path_through_gh(monkeypatch: pytest.MonkeyPatch) -> None:
         calls.append(argv)
         return subprocess.CompletedProcess(argv, 0, stdout=b"{}")
 
-    monkeypatch.setattr(transport, "executable", lambda name: name)
+    def executable(name: str) -> str:
+        return name
+
+    monkeypatch.setattr(transport, "executable", executable)
     monkeypatch.setattr(design_report.gh_command, "run", run)
     assert design_report.api("repos/a/b") == b"{}"
     assert calls == [["gh", "api", "--method", "GET", "repos/a/b"]]
