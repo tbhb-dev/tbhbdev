@@ -9,7 +9,7 @@ REFUSE_STOP = 2
 _MAX_LAST_LENGTH = 160
 _REFUSAL_KEYS = frozenset({"refused_head", "refused_n", "refused_last"})
 
-type _Kind = Literal["wait", "needs_model"]
+type _Kind = Literal["wait", "stop"]
 
 
 def _count(recorded: Mapping[str, object], key: str) -> int:
@@ -59,7 +59,7 @@ def record_refusal(
         )
     return (
         updates,
-        "needs_model",
+        "stop",
         (
             f"{what}: launch refused {count} times at {head[:8]},"
             f" launches stopped until the head changes or `set ... no_host=0`: {last}"

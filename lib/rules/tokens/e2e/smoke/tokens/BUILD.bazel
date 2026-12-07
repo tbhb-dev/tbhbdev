@@ -115,5 +115,7 @@ js_test(
     # Playwright follows the browsers' links to their real paths; rules_js's
     # fs patch would keep the link paths instead.
     patch_node_fs = False,
+    # It launches Chromium, whose libraries agent hosts lack.
+    tags = ["ci-only"],
     target_compatible_with = NOT_WINDOWS,
 )
