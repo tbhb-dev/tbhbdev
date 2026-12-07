@@ -60,7 +60,7 @@ def test_issue_relationship_reports_refusal(
     def refuse(*_args: object, **_kwargs: object) -> None:
         raise close.content.Refused(message)
 
-    monkeypatch.setitem(close.RELATIONSHIP_WRITES, "link-sub", refuse)
+    monkeypatch.setitem(close.issue_link.RELATIONSHIP_WRITES, "link-sub", refuse)
     assert close.main(["issue", "link-sub", "example/parent#7", "example/child#9"]) == 1
     assert capsys.readouterr() == ("", f"{message}\n")
 
@@ -92,7 +92,7 @@ def test_issue_blocks_using_local_references(
     result, dry_run, code = case
     error = subprocess.CalledProcessError(code, "gh", stderr="API error\n")
     write = Mock(return_value=result, side_effect=error if code else None)
-    monkeypatch.setitem(close.RELATIONSHIP_WRITES, "block", write)
+    monkeypatch.setitem(close.issue_link.RELATIONSHIP_WRITES, "block", write)
     argv = ["issue", "block", "#7", "--blocking", "#9"]
     assert close.main([*argv, "--dry-run"] if dry_run else argv) == code
     expected = ("{}\n" if result is not None else "", error.stderr if code else "")
@@ -124,7 +124,7 @@ def test_issue_link_matches_old_spellings(
 ) -> None:
     verb, old, new = case
     write = Mock(return_value={"id": 5} if dry_run else None)
-    monkeypatch.setitem(close.RELATIONSHIP_WRITES, verb, write)
+    monkeypatch.setitem(close.issue_link.RELATIONSHIP_WRITES, verb, write)
     flags = ["--dry-run"] if dry_run else []
     outputs = []
     for argv in (["issue", verb, *old, *flags], ["issue", "link", *new, *flags]):
@@ -558,8 +558,8 @@ def test_issue_create_reports_missing_file(
     [
         ("--type", "Other", "invalid choice"),
         ("--repo", "tools", "expected owner/repo"),
-        ("--parent", "#8", "expected N or owner/repo#N"),
-        ("--parent", "0", "expected owner/repo#N or #N"),
+        ("--parent", "#0", "expected owner/repo#N or #N"),
+        ("--blocked-by", "0", "expected owner/repo#N or #N"),
         ("--reason", "", "must not be blank"),
     ],
 )
@@ -598,7 +598,8 @@ def test_issue_create_help(capsys: pytest.CaptureFixture[str]) -> None:
     output = capsys.readouterr().out
     assert "--repo OWNER/REPO" in output
     assert "--body-file FILE" in output
-    assert "--parent N|OWNER/REPO#N" in output
+    assert "--parent N|#N|OWNER/REPO#N" in output
+    assert "--blocked-by N|#N|OWNER/REPO#N" in output
 
 
 @pytest.mark.usefixtures("gh")

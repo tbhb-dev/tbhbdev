@@ -23,7 +23,6 @@ registered worker, which has no agent session, close one with a
 import argparse
 import json
 import os
-import re
 import shlex
 import subprocess  # nosec B404
 import sys
@@ -32,7 +31,7 @@ from pathlib import Path
 from textwrap import indent
 from typing import TYPE_CHECKING
 
-from tbhbdev import issue_import, userconfig
+from tbhbdev import issue_import, issue_link, userconfig
 from tbhbdev.config import loader
 from tbhbdev.content import issues as content
 from tbhbdev.content import task_parent
@@ -52,12 +51,6 @@ if TYPE_CHECKING:
 
 REASONS = {"completed": "completed", "not-planned": "not planned"}
 ISSUE_TYPES = issue_import.TYPES | {"Research", "Decision"}
-RELATIONSHIP_WRITES = {
-    "link-sub": content.link_sub_issue,
-    "unlink-sub": content.unlink_sub_issue,
-    "block": content.link_dependency,
-    "unblock": content.unlink_dependency,
-}
 
 
 def view(kind: str, number: int, repo: str | None = None) -> dict[str, object]:
@@ -269,29 +262,11 @@ def non_blank(text: str) -> str:
     return text
 
 
-def issue_reference(text: str) -> tuple[str, int]:
-    """Parse a qualified or local issue reference."""
-    repo, _, number = text.partition("#")
-    if not re.fullmatch(r"[1-9][0-9]*", number) or (
-        repo and not pr_metadata.NAME_WITH_OWNER.fullmatch(repo)
-    ):
-        message = "expected owner/repo#N or #N"
-        raise argparse.ArgumentTypeError(message)
-    return repo, int(number)
-
-
 def issue_repository(text: str) -> str:
     if not pr_metadata.NAME_WITH_OWNER.fullmatch(text):
         message = "expected owner/repo"
         raise argparse.ArgumentTypeError(message)
     return text
-
-
-def parent_reference(text: str) -> tuple[str, int]:
-    if text.startswith("#"):
-        message = "expected N or owner/repo#N"
-        raise argparse.ArgumentTypeError(message)
-    return issue_reference(text if "#" in text else f"#{text}")
 
 
 def validate_issue(args: argparse.Namespace, body: str) -> None:
@@ -327,10 +302,9 @@ def write_issue(args: argparse.Namespace) -> int:
     try:
         body = args.body_file.read_text(encoding="utf-8")
         validate_issue(args, body)
-        if args.type == "Task" and args.parent is not None:
-            repo, number = args.parent
-            owner, name = (repo or args.repo).split("/")
-            task_parent.check_task_parent(content.IssueRef(owner, name, number))
+        parent = issue_link.resolve(args.parent, args.repo) if args.parent else None
+        if args.type == "Task" and parent is not None:
+            task_parent.check_task_parent(parent)
         result = content.create_issue(
             args.repo,
             args.title,
@@ -345,12 +319,11 @@ def write_issue(args: argparse.Namespace) -> int:
             return 0
         print(f"https://github.com/{result.owner}/{result.repo}/issues/{result.number}")
         print(result.number, flush=True)
-        if args.parent is not None:
-            repo, number = args.parent
-            owner, name = (repo or args.repo).split("/")
-            content.link_sub_issue(
-                content.IssueRef(owner, name, number), result, caller=caller
-            )
+        if parent is not None:
+            content.link_sub_issue(parent, result, caller=caller)
+        if args.blocked_by is not None:
+            blocker = issue_link.resolve(args.blocked_by, args.repo)
+            content.link_dependency(result, blocker, caller=caller)
     except (OSError, UnicodeError, content.Refused) as exc:
         print(exc, file=sys.stderr)
         return 1
@@ -368,54 +341,12 @@ def add_creation_arguments(creating: argparse.ArgumentParser) -> None:
     creating.add_argument("--title", required=True)
     creating.add_argument("--body-file", required=True, type=Path, metavar="FILE")
     creating.add_argument("--label", action="append", default=[])
-    creating.add_argument("--parent", type=parent_reference, metavar="N|OWNER/REPO#N")
+    for flag in ("--parent", "--blocked-by"):
+        creating.add_argument(
+            flag, type=issue_link.local_reference, metavar=issue_link.REFERENCE
+        )
     creating.add_argument("--reason", type=non_blank)
     creating.add_argument("--dry-run", action="store_true")
-
-
-def link_spelling(args: argparse.Namespace) -> None:
-    """Rewrite ``link`` as the old spelling that names the same write."""
-    if args.parent_issue is not None:
-        args.verb = "unlink-sub" if args.remove else "link-sub"
-        args.first, args.second = args.parent_issue, args.issue
-    else:
-        args.verb = "unblock" if args.remove else "block"
-        args.first, args.second = args.issue, args.blocked_by
-    args.blocking = None
-
-
-def write_relationship(args: argparse.Namespace) -> int:
-    """Resolve both references and send the relationship write to content."""
-    if args.verb == "link":
-        link_spelling(args)
-    if args.blocking is not None:
-        first, second = args.blocking, args.first
-    else:
-        first, second = args.first, args.second
-    first_repo, first_number = first
-    second_repo, second_number = second
-    if not first_repo or not second_repo:
-        repo = pr_repository.origin_repository()
-        first_repo = first_repo or repo
-        second_repo = second_repo or repo
-    first_owner, first_name = first_repo.split("/")
-    second_owner, second_name = second_repo.split("/")
-    try:
-        result = RELATIONSHIP_WRITES[args.verb](
-            content.IssueRef(first_owner, first_name, first_number),
-            content.IssueRef(second_owner, second_name, second_number),
-            caller="tbhbdev issue",
-            dry_run=args.dry_run,
-        )
-    except subprocess.CalledProcessError as exc:
-        print(exc.stderr, end="", file=sys.stderr)
-        return exc.returncode
-    except content.Refused as exc:
-        print(exc, file=sys.stderr)
-        return 1
-    if result is not None:
-        print(json.dumps(result))
-    return 0
 
 
 def build_parser(prog: str | None = None) -> argparse.ArgumentParser:
@@ -443,43 +374,7 @@ def build_parser(prog: str | None = None) -> argparse.ArgumentParser:
                 "descend from the executable in the config's [agent.worker] table",
             )
             add_creation_arguments(one.add_parser("create"))
-            linking = one.add_parser("link")
-            linking.add_argument("issue", type=issue_reference)
-            relation = linking.add_mutually_exclusive_group(required=True)
-            relation.add_argument(
-                "--parent", dest="parent_issue", metavar="PARENT", type=issue_reference
-            )
-            relation.add_argument(
-                "--blocked-by", metavar="BLOCKER", type=issue_reference
-            )
-            linking.add_argument("--remove", action="store_true")
-            linking.add_argument("--dry-run", action="store_true")
-            for verb in RELATIONSHIP_WRITES:
-                relationship = one.add_parser(verb)
-                relationship.add_argument("--dry-run", action="store_true")
-                if verb in {"block", "unblock"}:
-                    relationship.add_argument(
-                        "first", metavar="ISSUE", type=issue_reference
-                    )
-                    direction = relationship.add_mutually_exclusive_group(required=True)
-                    direction.add_argument(
-                        "--by",
-                        "--blocked-by",
-                        dest="second",
-                        metavar="BLOCKER",
-                        type=issue_reference,
-                    )
-                    direction.add_argument(
-                        "--blocking", metavar="BLOCKED", type=issue_reference
-                    )
-                else:
-                    relationship.add_argument(
-                        "first", metavar="PARENT", type=issue_reference
-                    )
-                    relationship.add_argument(
-                        "second", metavar="CHILD", type=issue_reference
-                    )
-                    relationship.set_defaults(blocking=None)
+            issue_link.add_arguments(one.add_parser)
     return parser
 
 
@@ -494,7 +389,7 @@ def main(
         trailer(os.environ if env is None else env)
         return write_issue(args)
     if args.verb != "close":
-        return write_relationship(args)
+        return issue_link.write_relationship(args)
     env = os.environ if env is None else env
     line = closer(env, getattr(args, "worker_workflow", None))
     repo = pr_repository.origin_repository()
