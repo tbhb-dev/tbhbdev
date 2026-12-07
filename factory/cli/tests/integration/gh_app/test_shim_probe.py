@@ -158,6 +158,7 @@ def test_reserve_only_enforced_values_and_origins(
         "not json",
         "[]",
         "{}",
+        json.dumps({"hourly_limit": 1}),
         _payload(limit=-1),
         _payload(limit=True),
         _payload(limit=1, limit_origin=""),
@@ -192,8 +193,30 @@ def test_reserve_only_rejects_invalid_and_unreadable_config_before_state_changes
     unreadable = _run(session, "gh-shim", "--reserve-only", stdin=_payload())
     assert unreadable.returncode == 1
     assert unreadable.stderr.startswith("gh-shim: refused,")
+    config.rmdir()
+    config.write_bytes(b"\xff")
+    bad_utf8 = _run(session, "gh-shim", "--reserve-only", stdin=_payload())
+    assert bad_utf8.returncode == 1
+    assert "cannot parse" in bad_utf8.stderr
     assert not state.exists()
     assert _calls(real) == []
+
+
+def test_reserve_only_rejects_extra_args_and_missing_gh(
+    env_root: tuple[dict[str, str], Path, Path, Path, Path],
+) -> None:
+    env, _, shim, _, _ = env_root
+    extra = _run(env, "gh-shim", "--reserve-only", "extra")
+    assert extra.returncode == 2
+    assert "usage: tbhbdev gh-shim --reserve-only" in extra.stderr
+    no_gh = _run(
+        {**env, "CLAUDECODE": "1", "PATH": str(shim)},
+        "gh-shim",
+        "--reserve-only",
+        stdin=_payload(),
+    )
+    assert no_gh.returncode == 127
+    assert "no gh on PATH besides the shim" in no_gh.stderr
 
 
 def test_reserve_only_succeeds_outside_session_without_state_or_config(

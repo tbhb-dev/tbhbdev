@@ -456,11 +456,8 @@ def _reserve_enforced(
 ) -> int:
     try:
         op_limit, op_floor = operator_limits()
-    except (userconfig.ConfigError, OSError) as exc:
-        return _refuse_io(exc)
-    enforced_limit = _enforce(op_limit, req_limit, pick_min=True)
-    enforced_floor = _enforce(op_floor, req_floor, pick_min=False)
-    try:
+        enforced_limit = _enforce(op_limit, req_limit, pick_min=True)
+        enforced_floor = _enforce(op_floor, req_floor, pick_min=False)
         reserve(gh, root, None, enforced_limit.value, enforced_floor.value)
     except RefusalError as exc:
         print(
