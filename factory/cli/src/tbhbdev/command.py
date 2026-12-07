@@ -29,6 +29,7 @@ COMMAND_MODULES = {
     "guard-agent-model": ("tbhbdev.guard.agent_model", "main"),
     "gh-shim": ("tbhbdev.gh_app.shim", "main"),
     "agent-env": ("tbhbdev.gh_app.shim", "agent_env"),
+    "quota-protocol": ("tbhbdev.gh_app.shim", "quota_protocol"),
     "pr": ("tbhbdev.pull_request.command", "main"),
     "review": ("tbhbdev.review.review", "main"),
     "run": ("tbhbdev.pull_request.rerun", "main"),

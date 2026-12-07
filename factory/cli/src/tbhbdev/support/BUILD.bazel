@@ -14,6 +14,13 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "touches",
+    srcs = ["touches.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
     name = "git",
     srcs = ["git.py"],
     imports = ["../.."],
@@ -144,9 +151,28 @@ cli_py_library(
 )
 
 cli_py_library(
-    name = "gh_refresh",
-    srcs = ["gh_refresh.py"],
+    name = "github_refresh",
+    srcs = ["github_refresh.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = [":model"],
+)
+
+cli_py_library(
+    name = "resolve",
+    srcs = ["resolve.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
+    name = "tools",
+    srcs = ["tools.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":gh_command",
+        ":git",
+        ":github_refresh",
+        ":resolve",
+    ],
 )

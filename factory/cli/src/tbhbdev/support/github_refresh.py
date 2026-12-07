@@ -1,16 +1,18 @@
-"""Request a fresh GitHub installation token from a running token server."""
+"""Request fresh GitHub credentials from the local token server."""
 
 import os
 import socket
 from contextlib import suppress
 from pathlib import Path
 
-from tbhbdev.support.model import Invalid
-
 SOCKET_NAME = "token.sock"
 OK = "ok\n"
 TIMEOUT = 30.0
 FRESH_REFUSAL = "could not get a fresh GitHub credential before push"
+
+
+class RefreshError(Exception):
+    """The token server could not refresh the credential."""
 
 
 def refresh_if_served() -> None:
@@ -24,4 +26,4 @@ def refresh_if_served() -> None:
         client.connect(str(sock))
         reply = client.makefile().readline()
     if reply != OK:
-        raise Invalid(reply.strip() or FRESH_REFUSAL)
+        raise RefreshError(reply.strip() or FRESH_REFUSAL)

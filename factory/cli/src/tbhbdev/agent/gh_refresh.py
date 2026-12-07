@@ -14,7 +14,8 @@ from typing import TYPE_CHECKING
 from tbhbdev.agent import credentials
 from tbhbdev.agent.decisions import repo
 from tbhbdev.agent.model import Invalid
-from tbhbdev.support.gh_refresh import FRESH_REFUSAL, OK, SOCKET_NAME, TIMEOUT
+from tbhbdev.support import github_refresh
+from tbhbdev.support.github_refresh import FRESH_REFUSAL, OK, SOCKET_NAME, TIMEOUT
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
@@ -121,3 +122,11 @@ def serve(
         cleanup.callback(thread.join, 5)
         cleanup.callback(os.write, wake_w, b"x")
         yield sock
+
+
+def refresh_if_served() -> None:
+    """Ask the host token server to refresh the credential for this run."""
+    try:
+        github_refresh.refresh_if_served()
+    except github_refresh.RefreshError as exc:
+        raise Invalid(str(exc)) from None

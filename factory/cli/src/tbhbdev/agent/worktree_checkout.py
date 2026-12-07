@@ -10,6 +10,7 @@ from pathlib import Path
 lazy from collections.abc import Callable, Iterator, Mapping
 
 from tbhbdev.agent import (
+    go_sections,
     host_tools,
     runfiles,
     worktree_clone,
@@ -167,6 +168,19 @@ def fetch_commit(
             return worktree_mirror.fetch_commit(mirror, request, token)
 
 
+def _prepare_mirror(repository: str, url: str, stack: ExitStack) -> Path:
+    mirror = worktree_mirror.mirror_path(Path.home(), repository)
+    if any(p.is_symlink() for p in (mirror, *mirror.parents[:3])):
+        message = "host mirror paths must not be symbolic links"
+        raise Invalid(message)
+    with worktree_errors.preparation_step("mirror directory"):
+        mirror = runfiles.private_dir(mirror)
+        stack.enter_context(runfiles.locked(mirror / "agent-mirror.lock"))
+    with worktree_errors.preparation_step("mirror init"):
+        worktree_mirror.configure_mirror(mirror, url)
+    return mirror
+
+
 def create(
     clone: Path,
     name: str,
@@ -189,17 +203,9 @@ def create(
     if worktree.parent.is_symlink():
         message = "run clone parent must not be a symbolic link"
         raise Invalid(message)
-    mirror = worktree_mirror.mirror_path(Path.home(), request.repo)
-    if any(p.is_symlink() for p in (mirror, *mirror.parents[:3])):
-        message = "host mirror paths must not be symbolic links"
-        raise Invalid(message)
     with ExitStack() as stack:
         discard = stack.enter_context(ExitStack())
-        with worktree_errors.preparation_step("mirror directory"):
-            mirror = runfiles.private_dir(mirror)
-            stack.enter_context(runfiles.locked(mirror / "agent-mirror.lock"))
-        with worktree_errors.preparation_step("mirror init"):
-            worktree_mirror.configure_mirror(mirror, url)
+        mirror = _prepare_mirror(request.repo, url, stack)
         read = request.profile is Profile.READ
         with worktree_errors.preparation_step("clone"):
             worktree.parent.mkdir(exist_ok=True)
@@ -241,6 +247,25 @@ def create(
                 worktree_git.git(worktree, "checkout", "--detach", commit, "--")
         with worktree_errors.preparation_step("git metadata"):
             worktree_clone.prepare_git(worktree)
+            if (evaluation := go_sections.evaluation(request)) is not None:
+                _, base = evaluation
+                changed = (
+                    worktree_git.git(
+                        worktree,
+                        "diff",
+                        "--name-only",
+                        "-z",
+                        "--no-renames",
+                        f"{base}...{commit}",
+                        "--",
+                    ).rstrip("\0")
+                    if base is not None
+                    else ""
+                )
+                tracked = worktree_git.git(worktree, "ls-files", "-z")
+                runfiles.atomic(
+                    worktree / go_sections.SNAPSHOT, f"{changed}\0\0{tracked}"
+                )
         if request.profile is Profile.BUILD:
             # A review never commits, so the tools its commit hooks use may differ.
             prepare_check_tools(worktree, name, hook_env)

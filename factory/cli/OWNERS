@@ -1,3 +1,3 @@
-# Shared Python command-line tools.
-# Depends on lib/rules and external Python packages.
+# Shared Python tools and the Go command-line tool.
+# Depends on lib/rules, external Python packages, and the Go standard library.
 @tbhb

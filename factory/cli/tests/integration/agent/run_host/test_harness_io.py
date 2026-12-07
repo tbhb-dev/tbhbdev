@@ -32,6 +32,7 @@ from run_host_fixtures import (
 from tbhbdev.agent import (
     bazel_servers,
     credentials,
+    gh_refresh,
     host_tools,
     process_group,
     render,
@@ -53,7 +54,6 @@ from tbhbdev.agent.run_host import preflight as host_preflight
 from tbhbdev.identity.commit.policy import RUN_MODEL_ENV
 from tbhbdev.identity.records import sha256_64
 from tbhbdev.identity.trailers import start_ok
-from tbhbdev.support import gh_refresh
 from tbhbdev.support.model import LAUNCH_VERSION_ENV
 lazy from tbhbdev.agent.run_host import state
 

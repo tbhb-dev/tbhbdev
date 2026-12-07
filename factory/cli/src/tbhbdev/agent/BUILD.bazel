@@ -37,7 +37,7 @@ cli_py_library(
     deps = [
         ":model",
         "//factory/cli/src/tbhbdev/pinned_tools:pins",
-        "//factory/cli/src/tbhbdev/pinned_tools:resolve",
+        "//factory/cli/src/tbhbdev/support:resolve",
     ],
 )
 
@@ -116,11 +116,20 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "go_sections",
+    srcs = ["go_sections.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [":model"],
+)
+
+cli_py_library(
     name = "worktree_checkout",
     srcs = ["worktree_checkout.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
+        ":go_sections",
         ":host_tools",
         ":model",
         ":runfiles",
@@ -216,7 +225,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/config:agent",
         "//factory/cli/src/tbhbdev/gh_app:api",
         "//factory/cli/src/tbhbdev/gh_app:runtime",
-        "//factory/cli/src/tbhbdev/support:gh_refresh",
+        "//factory/cli/src/tbhbdev/support:github_refresh",
         "//factory/cli/src/tbhbdev/support:json",
         "//factory/cli/src/tbhbdev/support:polling",
         "//factory/cli/src/tbhbdev/support:process",
@@ -233,7 +242,7 @@ cli_py_library(
         ":credentials",
         ":model",
         "//factory/cli/src/tbhbdev/agent/decisions:repo",
-        "//factory/cli/src/tbhbdev/support:gh_refresh",
+        "//factory/cli/src/tbhbdev/support:github_refresh",
     ],
 )
 
