@@ -22,14 +22,9 @@ from tbhbdev import (
     issue_move_touches,
     issue_status,
 )
-from tbhbdev.content import issue_relations
+from tbhbdev.content import issue_client, issue_relations
 from tbhbdev.content import issues as content
-from tbhbdev.content.issue_client import (
-    GitHubClient,
-    SubprocessError,
-    audit,
-    visibility,
-)
+from tbhbdev.content.issue_client import GitHubClient, SubprocessError, visibility
 from tbhbdev.content.issues import IssueRef, WorkNote
 lazy from tbhbdev.pull_request import close
 
@@ -197,7 +192,7 @@ def _run_github(args: argparse.Namespace, ref: IssueRef) -> str:
     if args.dry_run:
         return json.dumps({"dry_run": True, "issue": current | payload})
     updated = api.rest("PATCH", ref.path, dict(payload))
-    audit(ref, args.verb, "pass")
+    issue_client.audit(ref, args.verb, "pass")
     return json.dumps({"dry_run": False, "issue": updated})
 
 
