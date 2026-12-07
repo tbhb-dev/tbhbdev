@@ -891,7 +891,10 @@ def test_update_comment(scans: list[tuple[str, str]], tmp_path: Path) -> None:
 def test_scan_outside_a_worktree_runs_from_the_current_directory(
     scans: list[tuple[str, str]], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    monkeypatch.setattr(cw, "git", lambda *_a, **_k: (128, ""))
+    def git(*_args: str, **_kwargs: object) -> tuple[int, str]:
+        return 128, ""
+
+    monkeypatch.setattr(cw, "git", git)
     monkeypatch.chdir(tmp_path)
     create_demo(client=RecordingClient(), dry_run=True)
     assert scans
