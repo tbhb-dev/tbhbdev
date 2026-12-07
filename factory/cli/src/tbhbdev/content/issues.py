@@ -3,12 +3,14 @@
 import re
 import subprocess  # nosec B404
 from contextlib import suppress
+from functools import partial
 from html import unescape
 from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.parse import unquote
 
 from tbhbdev.content import (
+    decision_writes,
     issue_create,
     issue_journal,
     issue_link_edges,
@@ -18,7 +20,13 @@ from tbhbdev.content import (
     issue_transitions,
     issue_work_notes,
 )
-from tbhbdev.content.issue_client import Client, GitHubClient, IssueRef
+from tbhbdev.content.issue_client import (
+    ISSUES_APP,
+    REQUESTS_APP,
+    Client,
+    GitHubClient,
+    IssueRef,
+)
 from tbhbdev.content.issue_client import audit as _audit
 from tbhbdev.content.issue_client import visibility as _visibility
 from tbhbdev.content.issue_projects import ProjectFields
@@ -50,11 +58,14 @@ __all__ = [
     "WorkNote",
     "add_comment",
     "add_to_project",
+    "answer_decision",
     "close_issue",
     "create_issue",
     "link_dependency",
     "link_sub_issue",
     "move_issue",
+    "propose_decision",
+    "record_decision",
     "reopen_issue",
     "repair_roll_up",
     "roll_up_ancestors",
@@ -86,16 +97,27 @@ _FRONTMATTER = re.compile(
 _ORIGIN = re.compile(
     r"""^(?:origin|"origin"|'origin'):[^\n]*(?:\n[ \t][^\n]*)*\n?""", re.MULTILINE
 )
+_REQUESTS_TYPES = frozenset({"Decision", "Request"})
 
 
 def _client(
-    client: Client | None, repository: str, *, projects: bool = False
+    client: Client | None,
+    repository: str,
+    *,
+    projects: bool = False,
+    app: str = ISSUES_APP,
 ) -> Client:
     if client is not None:
+        if app == REQUESTS_APP and getattr(client, "app", None) != REQUESTS_APP:
+            msg = (
+                "Decision and Request issues require tbhb-dev-agent-requests; "
+                "refusing issues app token"
+            )
+            raise Refused(msg)
         return client
     api = GitHubClient()
     if isinstance(GitHubClient, type) and isinstance(api, GitHubClient):
-        api.configure(repository, projects=projects)
+        api.configure(repository, projects=projects, app=app)
     return api
 
 
@@ -158,12 +180,10 @@ def create_issue(  # noqa: PLR0913 -- Public plugin interface.
     dry_run: bool = False,
 ) -> IssueRef | Json:
     if repo == _VAULT_ONLY_REPO:
-        message = (
-            f"{_VAULT_ONLY_REPO} uses the local vault as its issue tracker; "
-            "create a local issue file instead of a GitHub issue"
-        )
-        raise Refused(message)
-    api = _client(client, repo, projects=project is not None)
+        msg = f"{_VAULT_ONLY_REPO} uses the local vault; create a local issue file"
+        raise Refused(msg)
+    app = REQUESTS_APP if issue_type in _REQUESTS_TYPES else ISSUES_APP
+    api = _client(client, repo, projects=project is not None, app=app)
     visibility = _visibility(api, repo)
     body = _outgoing_body(body)
     labels = list(labels)
@@ -178,12 +198,7 @@ def create_issue(  # noqa: PLR0913 -- Public plugin interface.
         issue_projects.check_project_fields(
             api, project, fields, check_text=_check_text
         )
-    payload: Json = {
-        "title": title,
-        "body": body,
-        "type": issue_type,
-        "labels": labels,
-    }
+    payload: Json = {"title": title, "body": body, "type": issue_type, "labels": labels}
     if dry_run:
         if project is None:
             return payload
@@ -254,11 +269,7 @@ def close_issue(  # noqa: PLR0913 -- Public plugin interface.
     caller: str = "tbhbdev",
     dry_run: bool = False,
 ) -> Json | None:
-    state_reason = {
-        "completed": "completed",
-        "not-planned": "not_planned",
-        "duplicate": "duplicate",
-    }[reason]
+    state_reason = {"not-planned": "not_planned"}.get(reason, reason)
     api = _client(client, f"{ref.owner}/{ref.repo}")
     result = _write_text(ref, (api, caller), comment, state_reason, dry_run=dry_run)
     if not dry_run:
@@ -382,11 +393,8 @@ def write_duplicate(
         api, issue, target, remove=remove, dry_run=dry_run
     )
     if not dry_run:
-        _audit(
-            issue,
-            "unlink_duplicate" if remove else "link_duplicate",
-            caller="tbhbdev issue",
-        )
+        verb = "unlink_duplicate" if remove else "link_duplicate"
+        _audit(issue, verb, caller="tbhbdev issue")
     return edge
 
 
@@ -449,6 +457,12 @@ def repair_roll_up(
     """Move each Ready Epic or Initiative in ref's tree that has started work."""
     api = _client(client, f"{ref.owner}/{ref.repo}", projects=True)
     return issue_roll_up.repair_roll_up(ref, (api, _check_text), caller)
+
+
+_DECISION_OPS: decision_writes.WriteOps = (_client, _check_text, create_issue)
+propose_decision = partial(decision_writes.propose_decision, ops=_DECISION_OPS)
+answer_decision = partial(decision_writes.answer_decision, ops=_DECISION_OPS)
+record_decision = partial(decision_writes.record_decision, ops=_DECISION_OPS)
 
 
 check_text = _check_text

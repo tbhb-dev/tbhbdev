@@ -30,6 +30,7 @@ from tbhbdev.content.issue_client import GitHubClient, SubprocessError, visibili
 from tbhbdev.content.issues import IssueRef, WorkNote
 from tbhbdev.support import locks
 from tbhbdev.userconfig import ConfigError
+lazy from tbhbdev.content import decision_cli, issue_read_snapshot
 lazy from tbhbdev.pull_request import close, issue_creation
 
 _NOTE = re.compile(r"\A---(\r?\n)(.*?)^---[ \t]*(?=\r?$)", re.MULTILINE | re.DOTALL)
@@ -370,42 +371,31 @@ def _run_staged(argv: list[str], prog: str) -> int:
         "relations-audit", help="Audit issue relations on a snapshot."
     )
     relations.add_argument("file", type=Path)
-    move_touches = commands.add_parser(
-        "move-touches",
-        help="Move Touches: lines before ## Context to the end of ## Context.",
-    )
-    move_touches.add_argument(
-        "targets", nargs="+", help="owner/repo or owner/repo#N targets."
-    )
+    move_touches = commands.add_parser("move-touches", help="Move Touches: lines.")
+    move_touches.add_argument("targets", nargs="+", help="owner/repo or owner/repo#N.")
     move_touches.add_argument("--dry-run", action="store_true")
-    record_audit = commands.add_parser(
-        "record-audit",
-        help="Compare open imported issues against their record blocks.",
-    )
+    record_audit = commands.add_parser("record-audit", help="Compare open issues.")
     record_audit.add_argument("file", type=Path)
     args = parser.parse_args(argv)
-    auditors = {
+    readers = {
         "relations-audit": issue_relations.audit,
         "record-audit": issue_record_audit.run,
+        "ids": issue_ids.run,
+        "import": _run_import,
     }
-    if auditor := auditors.get(args.command):
-        return auditor(args.file, prog)
+    if reader := readers.get(args.command):
+        return reader(args.file, prog)
     if args.command == "move-touches":
         return issue_move_touches.run(args.targets, dry_run=args.dry_run, prog=prog)
-    if args.command == "lint":
-        return _lint(args, prog)
-    if args.command == "check":
-        return _run_check(args, prog)
-    if args.command == "ids":
-        return issue_ids.run(args.file, prog)
-    return _run_import(args.file, prog)
+    return _lint(args, prog) if args.command == "lint" else _run_check(args, prog)
 
 
 def _run_check(args: argparse.Namespace, prog: str) -> int:
-    if args.skip_other_types:
-        code = _skip_other_type(args.source, prog)
-        if code is not None:
-            return code
+    if (
+        args.skip_other_types
+        and (code := _skip_other_type(args.source, prog)) is not None
+    ):
+        return code
     return issue_check.run(
         args.source,
         json_output=args.json,
@@ -498,9 +488,16 @@ def _lint(args: argparse.Namespace, prog: str) -> int:
 
 def main(argv: list[str], prog: str) -> int:
     """Dispatch issue commands to their implementations."""
+    if argv[:1] == ["decision"]:
+        handler = (
+            decision_cli
+            if argv[1:2] in (["propose"], ["answer"], ["record"])
+            else issue_read_snapshot
+        )
+        return handler.main(argv[1:], prog)
     if argv[:1] == ["create"]:
         return issue_creation.main(argv[1:], prog)
-    if argv and argv[0] in {
+    staged = {
         "import",
         "ids",
         "lint",
@@ -508,7 +505,8 @@ def main(argv: list[str], prog: str) -> int:
         "relations-audit",
         "record-audit",
         "move-touches",
-    }:
+    }
+    if argv and argv[0] in staged:
         return _run_staged(argv, prog)
     if argv and argv[0] in NEW_VERBS | {"restore"}:
         return _run_new(argv, prog)

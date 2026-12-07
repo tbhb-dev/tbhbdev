@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING, cast
 
 from tbhbdev.content import issue_journal
 from tbhbdev.content.issue_client import (
+    REQUESTS_APP,
     CalledProcessError,
     IssueRef,
     SubprocessError,
@@ -193,7 +194,14 @@ def _create_with_receipt(
                     "issue create recovery could not confirm the reserved issue ID"
                 )
                 raise issue_journal.JournalConflict(message)
-            audit(ref, step, "pass", caller=caller)
+            app = getattr(api, "app", None)
+            audit(
+                ref,
+                step,
+                "pass",
+                caller=caller,
+                app=app if app == REQUESTS_APP else None,
+            )
         else:
             bound_repo, _, number = receipt.issue_id.partition("#")
             if step not in receipt.completed_steps or bound_repo != repo:
@@ -223,7 +231,14 @@ def create_issue(
     owner, name = repo.split("/")
     result = api.rest("POST", f"/repos/{repo}/issues", payload)
     ref = IssueRef(owner, name, cast("int", result["number"]))
-    audit(ref, "create_issue", "pass", caller=caller)
+    app = getattr(api, "app", None)
+    audit(
+        ref,
+        "create_issue",
+        "pass",
+        caller=caller,
+        app=app if app == REQUESTS_APP else None,
+    )
     if project is not None:
         issue_journal.write_project(ref, project, fields, (api, caller, audit))
     return ref

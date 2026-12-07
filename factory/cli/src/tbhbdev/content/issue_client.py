@@ -52,20 +52,31 @@ def _repo_from_path(path: str) -> str | None:
 
 
 _ISSUE_MUTATIONS = ("closeIssue(", "reopenIssue(", "unmarkIssueAsDuplicate(")
+ISSUES_APP = "tbhb-dev-agent-issues"
+REQUESTS_APP = "tbhb-dev-agent-requests"
 
 
 class GitHubClient:
-    """Use gh for reads and the issues App token for writes."""
+    """Use gh for reads and the issues or requests App token for writes."""
 
     def __init__(self) -> None:
         self._repo: str | None = None
         self._projects = False
-        self._tokens: dict[tuple[str, bool], str] = {}
+        self._app = ISSUES_APP
+        self._tokens: dict[tuple[str, str, bool], str] = {}
 
-    def configure(self, repository: str, *, projects: bool = False) -> None:
-        """Record the target repository and whether writes need Projects access."""
+    @property
+    def app(self) -> str:
+        """Return the configured GitHub App name."""
+        return self._app
+
+    def configure(
+        self, repository: str, *, projects: bool = False, app: str = ISSUES_APP
+    ) -> None:
+        """Record the target repository, Projects access, and App identity."""
         self._repo = repository
         self._projects = self._projects or projects
+        self._app = app
 
     @staticmethod
     def _job_token() -> str | None:
@@ -78,16 +89,26 @@ class GitHubClient:
         if repository is None:
             message = "cannot determine repository for issues App token"
             raise Refused(message)
-        key = (repository, projects)
+        key = (self._app, repository, projects)
         token = (
             self._job_token()
             or self._tokens.get(key)
-            or (self._tokens.get((repository, True)) if not projects else None)
+            or (
+                self._tokens.get((self._app, repository, True))
+                if not projects
+                else None
+            )
         )
         if token is None:
             try:
-                token = agent_credentials.issues_write_token(
-                    repository, projects=projects
+                token = (
+                    agent_credentials.requests_write_token(
+                        repository, projects=projects
+                    )
+                    if self._app == REQUESTS_APP
+                    else agent_credentials.issues_write_token(
+                        repository, projects=projects
+                    )
                 )
             except Invalid as exc:
                 raise Refused(str(exc)) from None
@@ -146,7 +167,12 @@ def visibility(api: Client, repo: str) -> str:
 
 
 def audit(
-    ref: IssueRef, verb: str, scan: str = "not-needed", *, caller: str = "tbhbdev"
+    ref: IssueRef,
+    verb: str,
+    scan: str = "not-needed",
+    *,
+    caller: str = "tbhbdev",
+    app: str | None = None,
 ) -> None:
     path = Path(
         os.environ.get(
@@ -155,7 +181,7 @@ def audit(
         )
     )
     path.parent.mkdir(parents=True, exist_ok=True)
-    entry = {
+    entry: Json = {
         "time": datetime.now(UTC).isoformat(),
         "verb": verb,
         "caller": caller,
@@ -163,5 +189,7 @@ def audit(
         "number": ref.number,
         "scan": scan,
     }
+    if app is not None:
+        entry["app"] = app
     with path.open("a") as stream:
         stream.write(json.dumps(entry) + "\n")

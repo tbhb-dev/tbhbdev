@@ -61,6 +61,7 @@ cli_py_library(
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
+        ":decision_writes",
         ":issue_client",
         ":issue_create",
         ":issue_journal",
@@ -285,7 +286,38 @@ cli_py_library(
     deps = [
         ":issue_client",
         ":issue_snapshot",
+        "//factory/cli/src/tbhbdev:adr_decision",
         "//factory/cli/src/tbhbdev:content_model",
+        "//factory/cli/src/tbhbdev:runner",
         "//factory/cli/src/tbhbdev/support:git",
+    ],
+)
+
+cli_py_library(
+    name = "decision_cli",
+    srcs = ["decision_cli.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":decision_writes",
+        ":issue_client",
+        ":issue_read",
+        ":issue_read_snapshot",
+        ":issues",
+        "//factory/cli/src/tbhbdev:userconfig",
+    ],
+)
+
+cli_py_library(
+    name = "decision_writes",
+    srcs = ["decision_writes.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":issue_client",
+        ":issue_transitions",
+        "//factory/cli/src/tbhbdev:adr_decision",
+        "//factory/cli/src/tbhbdev:content_decision_record",
+        "//factory/cli/src/tbhbdev:content_model",
     ],
 )

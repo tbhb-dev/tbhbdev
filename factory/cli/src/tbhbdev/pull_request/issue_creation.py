@@ -10,7 +10,12 @@ from uuid import UUID, uuid4
 from tbhbdev import issue_check
 from tbhbdev.content import issue_client, issue_create, issue_journal, task_parent
 from tbhbdev.content import issues as content
-from tbhbdev.content.issue_client import GitHubClient, visibility
+from tbhbdev.content.issue_client import (
+    ISSUES_APP,
+    REQUESTS_APP,
+    GitHubClient,
+    visibility,
+)
 from tbhbdev.content.issues import _outgoing_body
 from tbhbdev.pull_request import close
 
@@ -59,6 +64,10 @@ def _create_on_github(args: argparse.Namespace, receipt: content.Json) -> None:
         "labels": args.label,
     }
     api = GitHubClient()
+    if args.type in {"Decision", "Request"}:
+        api.configure(_PUBLIC_REPO, app=REQUESTS_APP)
+    else:
+        api.configure(_PUBLIC_REPO, app=ISSUES_APP)
     visibility_name = visibility(api, _PUBLIC_REPO)
     for text, what in (
         (args.title, "issue title"),
@@ -137,7 +146,7 @@ def main(argv: list[str], prog: str) -> int:
                 "create a local issue file instead of a GitHub issue"
             )
             raise content.Refused(msg)
-        if args.type in {"Incident", "Problem", "Request", "Decision"}:
+        if args.type in {"Incident", "Problem"}:
             msg = f"{args.type} issues use a separate app"
             raise content.Refused(msg)
         _create_on_github(args, receipt)

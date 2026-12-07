@@ -134,24 +134,36 @@ def issues_token(
     )
 
 
-def issues_write_token(repository: str, *, projects: bool = False) -> str:
-    """Load configured issues App credentials and mint a one-repo write token."""
+def _app_pair(creds: Credentials, app: str) -> tuple[str | None, str | None]:
+    return (
+        (creds.requests_app_client_id, creds.requests_app_pem)
+        if app == "requests"
+        else (creds.issues_app_client_id, creds.issues_app_pem)
+    )
+
+
+def _app_write_token(repository: str, *, app: str, projects: bool = False) -> str:
     try:
         loaded = agent_settings.load()
     except userconfig.ConfigError as exc:
         raise Invalid(str(exc)) from None
-    creds = next(
-        (
-            c
-            for c in loaded.credentials
-            if c.issues_app_client_id is not None and c.issues_app_pem is not None
-        ),
-        None,
-    )
+    creds = next((c for c in loaded.credentials if None not in _app_pair(c, app)), None)
     if creds is None:
-        message = "issues App credentials are not configured"
+        message = f"{app} App credentials are not configured"
         raise Invalid(message)
-    return issues_token(creds, repository, projects=projects)
+    client_id, pem = _app_pair(creds, app)
+    perms = ISSUES_PROJECT_PERMISSIONS if projects else ISSUES_PERMISSIONS
+    return _app_token(client_id, pem, repository, perms, app=app)
+
+
+def issues_write_token(repository: str, *, projects: bool = False) -> str:
+    """Load configured issues App credentials and mint a one-repo write token."""
+    return _app_write_token(repository, app="issues", projects=projects)
+
+
+def requests_write_token(repository: str, *, projects: bool = False) -> str:
+    """Load configured requests App credentials and mint a one-repo write token."""
+    return _app_write_token(repository, app="requests", projects=projects)
 
 
 def _app_token(
