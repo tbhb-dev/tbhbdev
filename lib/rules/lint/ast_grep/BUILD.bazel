@@ -39,6 +39,30 @@ ast_grep_test(
     rule_dir = ":no_io_rules",
 )
 
+filegroup(
+    name = "go_test_sleep_rules",
+    srcs = glob(["rules/go_test_sleep/**/*.yml"]),
+    visibility = ["//visibility:public"],
+)
+
+ast_grep_lint(
+    name = "go_test_sleep_planted",
+    srcs = glob(["rules/go_test_sleep/testdata/*.go"]),
+    rule_dirs = [":go_test_sleep_rules"],
+)
+
+sh_test(
+    name = "go_test_sleep_planted_test",
+    srcs = ["rules/go_test_sleep/planted_test.sh"],
+    data = [":go_test_sleep_planted"],
+    env = {"SCAN_RLOCATIONPATH": "$(rlocationpath :go_test_sleep_planted)"},
+    # Tech debt: validate the ast-grep subprocess on Windows and remove this exclusion.
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+)
+
 ast_grep_lint(
     name = "no_io_planted",
     srcs = glob(["rules/no_io/testdata/**/*.py"]),

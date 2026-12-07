@@ -3,7 +3,7 @@
 
 ---
 # Vendored from rules#422 at aa2f970279ca268aea6e6fc7fc3851a5b3d2fc5e.
-# Chooses the Bazel test targets a pull request, merge group, or manual dispatch can affect.
+# Chooses the Bazel test targets affected by the change from an event's base.
 # Run it after checkout with `fetch-depth: 0` and after setup-bazel-ci, which
 # puts bazelisk on PATH. When it can't decide, it selects the root and all
 # shared rules modules.
@@ -15,7 +15,9 @@ description: >-
 
 inputs:
   base:
-    description: Base commit for a manual dispatch. Defaults to the dispatched commit's first parent.
+    description: >-
+      Base commit for a schedule or manual dispatch. A dispatch without one
+      uses the dispatched commit's first parent.
     required: false
   working-directory:
     description: The directory of the Bazel workspace to query.

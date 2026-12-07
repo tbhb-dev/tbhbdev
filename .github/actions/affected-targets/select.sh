@@ -145,8 +145,8 @@ head=$(git rev-parse HEAD 2>/dev/null) || die "no Git checkout, so the event's h
 want=${HEAD_SHA:-$head}
 [[ -n ${HEAD_SHA:-} ]] || finish all "no event head to check the checkout $head against"
 
-# Any other event, such as push or schedule, tests everything.
-[[ ${EVENT:-} == pull_request || ${EVENT:-} == merge_group || ${EVENT:-} == workflow_dispatch ]] ||
+# Other events, such as push, test everything.
+[[ ${EVENT:-} == pull_request || ${EVENT:-} == merge_group || ${EVENT:-} == workflow_dispatch || ${EVENT:-} == schedule ]] ||
   finish all "a '${EVENT:-}' event tests everything"
 [[ $head == "$want" ]] || finish all "the checkout $head is not the event's head $want"
 [[ ${QUERY:-} != *$'\n'* ]] || finish all 'the query is not one line'

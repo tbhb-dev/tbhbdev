@@ -80,7 +80,8 @@ def test_bypass_merge_audit_file_is_shipped_with_its_own_job() -> None:
     assert config.count('loki.source.file "bypass_merge" {') == 1
     block = config.split('loki.source.file "bypass_merge" {', 1)[1].split("\n}", 1)[0]
     assert (
-        '__path__     = "/home/agent/.local/state/tbhbdev/tbhb*/bypass-merges.jsonl",'
+        '__path__     = "/home/agent/.local/state/tbhbdev/tbhbdev-state/'
+        'bypass-merges.jsonl",'
     ) in block
     assert 'service_name = "bypass-merge",' in block
     assert 'job          = "bypass-merge",' in block

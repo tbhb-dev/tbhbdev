@@ -3,7 +3,6 @@
 
 """Read and write private files in the user and worktree stores."""
 
-import fcntl
 import json
 import os
 from contextlib import contextmanager
@@ -12,8 +11,9 @@ from pathlib import Path
 lazy from collections.abc import Generator
 
 from tbhbdev.support import git as git_repo
+from tbhbdev.support import locks
 from tbhbdev.support.base_dirs import load_base_dirs
-from tbhbdev.support.files import AGENT_STATE, agent_state_dir
+from tbhbdev.support.files import AGENT_STATE
 lazy from tbhbdev.identity.records import Json
 
 STORE = AGENT_STATE
@@ -41,7 +41,7 @@ def stores(cwd: Path | None = None) -> list[Path]:
         return []
     own, common = (Path(line) for line in out.split("\n"))
     dirs = [common, *sorted((common / "worktrees").glob("*"))]
-    return [agent_state_dir(d) for d in dirs if d != own] + [agent_state_dir(own)]
+    return [d / STORE for d in dirs if d != own] + [own / STORE]
 
 
 def state_dir(cwd: Path | None = None) -> Path | None:
@@ -63,9 +63,7 @@ def repo_info(cwd: Path | None = None) -> Repo | None:
     if code != 0:
         return None
     top, own, common = out.split("\n")
-    return Repo(
-        Path(top).resolve(), agent_state_dir(Path(own)), agent_state_dir(Path(common))
-    )
+    return Repo(Path(top).resolve(), Path(own) / STORE, Path(common) / STORE)
 
 
 def read_record(path: Path) -> Json:
@@ -94,8 +92,7 @@ def locked(store: Path, name: str = "lock") -> Generator[None]:
     may hold the shared store's ``marks.lock`` while it writes receipts.
     """
     store.mkdir(parents=True, exist_ok=True)
-    with (store / name).open("a") as handle:
-        fcntl.flock(handle, fcntl.LOCK_EX)
+    with locks.locked_path(store / name, os.O_WRONLY | os.O_APPEND | os.O_CREAT):
         yield
 
 
@@ -116,7 +113,7 @@ def user_store() -> Path:
     A session's hooks write to the store of its project's repository, but it
     may commit in another clone. This store keeps its record for those.
     """
-    return agent_state_dir(load_base_dirs().state_home / "tbhbdev")
+    return load_base_dirs().state_home / "tbhbdev" / STORE
 
 
 def write_private_json(path: Path, obj: Json) -> None:

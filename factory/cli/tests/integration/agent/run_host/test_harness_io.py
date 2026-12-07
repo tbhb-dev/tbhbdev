@@ -4,6 +4,7 @@ import dataclasses
 import json
 import os
 import signal
+import socket
 import subprocess
 import sys
 import tempfile
@@ -31,6 +32,7 @@ from run_host_fixtures import (
 from tbhbdev.agent import (
     bazel_servers,
     credentials,
+    gh_refresh,
     host_tools,
     process_group,
     render,
@@ -862,6 +864,19 @@ def test_run_harness_serves_gh_refresh_while_running(
     with ExitStack() as stack:
         assert host_harness.run_harness(run, prepared, stack) == 0
     assert (seen, sock.exists()) == ([True], False)
+
+
+def test_missing_or_dead_socket(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("GH_CONFIG_DIR", raising=False)
+    gh_refresh.refresh_if_served()
+    monkeypatch.setenv("GH_CONFIG_DIR", str(tmp_path))
+    gh_refresh.refresh_if_served()
+    with socket.socket(socket.AF_UNIX) as dead:
+        dead.bind(str(tmp_path / gh_refresh.SOCKET_NAME))
+    with pytest.raises(Invalid, match=gh_refresh.FRESH_REFUSAL):
+        gh_refresh.refresh_if_served()
 
 
 @pytest.mark.parametrize(

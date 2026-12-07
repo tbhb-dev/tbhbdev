@@ -6,13 +6,13 @@ from typing import TYPE_CHECKING
 from tbhbdev import telemetry, userconfig
 from tbhbdev.agent import admission, app_server, settings, ssh_serve, sweep
 from tbhbdev.agent.bundle import run
-from tbhbdev.agent.decisions import host_names
 from tbhbdev.agent.driver import arguments
 from tbhbdev.agent.driver import dispatch as coordinator
 from tbhbdev.agent.driver.decisions.steering import CLAUDE_UNAVAILABLE
 from tbhbdev.agent.launch import command as launch_command
 from tbhbdev.agent.model import Invalid
 from tbhbdev.agent.run_host import configuration, dispatcher
+from tbhbdev.config import host_names
 
 if TYPE_CHECKING:
     import argparse
