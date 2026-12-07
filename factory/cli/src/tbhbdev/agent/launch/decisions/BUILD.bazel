@@ -43,8 +43,8 @@ cli_py_library(
     deps = [
         ":launcher",
         "//factory/cli/src/tbhbdev/agent:model",
-        "//factory/cli/src/tbhbdev/agent/decisions:config",
         "//factory/cli/src/tbhbdev/agent/decisions:request",
+        "//factory/cli/src/tbhbdev/config:agent",
         "//factory/cli/src/tbhbdev/identity:models",
     ],
 )

@@ -4,11 +4,10 @@ import copy
 from typing import cast
 
 import pytest
-from unit.agent.test_config import GOOD, GOOD_ACCOUNT, PATHS, Table, edited, refused
+from unit.config.test_agent import GOOD, GOOD_ACCOUNT, PATHS, Table, edited, refused
 
-from tbhbdev.agent import model
-from tbhbdev.agent.decisions import config
-from tbhbdev.agent.model import Invalid
+from tbhbdev.config import agent as config
+from tbhbdev.support.model import OS, Host, Invalid
 
 
 def test_credentials_is_not_a_host_key() -> None:
@@ -41,7 +40,7 @@ def test_a_host_may_run_on_macos_with_a_dotted_name() -> None:
     host = config.parse(table).hosts[0]
     assert (host.name, host.os, host.shell) == (
         "example.mac-1",
-        model.Os.MACOS,
+        OS.MACOS,
         "zsh",
     )
 
@@ -172,7 +171,7 @@ def test_host_tbhbdev_path(program: str | None) -> None:
         assert str(caught.value) == f"[[agent.host]] tbhbdev {why}"
 
 
-def limits_host(**changes: object) -> model.Host:
+def limits_host(**changes: object) -> Host:
     host = cast("list[Table]", GOOD["host"])[0]
     return config.hosts({"host": [host | changes]})[0]
 

@@ -79,6 +79,7 @@ layers = [
   "tbhbdev.cli",
   "tbhbdev.admin | tbhbdev.analytics | tbhbdev.adr | tbhbdev.agy | tbhbdev.issue | tbhbdev.secret | tbhbdev.prose_check | tbhbdev.gitleaks_check | tbhbdev.loop_conform | tbhbdev.self_improve",
   "tbhbdev.agent | tbhbdev.bazel | tbhbdev.build_launch | tbhbdev.content | tbhbdev.gh_app | tbhbdev.guard | tbhbdev.host | tbhbdev.identity | tbhbdev.install | tbhbdev.merge | tbhbdev.monorepo | tbhbdev.pull_request | tbhbdev.read | tbhbdev.repo | tbhbdev.review | tbhbdev.run_telemetry | tbhbdev.scan_config | tbhbdev.secrets | tbhbdev.session_archive",
+  "tbhbdev.config",
   "tbhbdev.runner | tbhbdev.userconfig | tbhbdev.secrets_connect | tbhbdev.telemetry | tbhbdev.gh_agent | tbhbdev.plugins | tbhbdev.content_decision_record | tbhbdev.content_review | tbhbdev.content_vet | tbhbdev.cue_runtime",
   "tbhbdev.version | tbhbdev.adr_decision | tbhbdev.issue_import | tbhbdev.pinned_tools | tbhbdev.run_end",
   "tbhbdev.content_model",
@@ -158,6 +159,7 @@ ignore_imports = [
   "tbhbdev.content.issue_client -> tbhbdev.agent.credentials",
   "tbhbdev.content.issue_client -> tbhbdev.agent.model",
   "tbhbdev.content.issue_read -> tbhbdev.pull_request.close",
+  "tbhbdev.content.issue_transfer -> tbhbdev.pull_request.close",
   "tbhbdev.content.issues -> tbhbdev.guard.secret_scan",
   "tbhbdev.content.issues -> tbhbdev.pull_request.tools",
   "tbhbdev.content_review -> tbhbdev.cue_runtime",
@@ -184,7 +186,6 @@ ignore_imports = [
   "tbhbdev.guard.ops_no_lazy_stop -> tbhbdev.run_telemetry.refusals",
   "tbhbdev.guard.payload -> tbhbdev.identity.antigravity.payload",
   "tbhbdev.guard.pre_push_guard -> tbhbdev.agent.decisions.host_names",
-  "tbhbdev.guard.pre_push_guard -> tbhbdev.agent.settings",
   "tbhbdev.guard.pre_push_guard -> tbhbdev.agent.signing_keys",
   "tbhbdev.guard.pre_push_guard -> tbhbdev.gh_app.shim",
   "tbhbdev.guard.pre_push_guard -> tbhbdev.identity.commit.policy",
@@ -263,14 +264,12 @@ ignore_imports = [
   "tbhbdev.pull_request.attribution -> tbhbdev.identity.models",
   "tbhbdev.pull_request.attribution -> tbhbdev.identity.sessions",
   "tbhbdev.pull_request.attribution -> tbhbdev.identity.trailers",
-  "tbhbdev.pull_request.close -> tbhbdev.agent.settings",
   "tbhbdev.pull_request.close -> tbhbdev.content.issues",
   "tbhbdev.pull_request.close -> tbhbdev.content.task_parent",
   "tbhbdev.pull_request.close -> tbhbdev.identity.commit.grammar",
   "tbhbdev.pull_request.close -> tbhbdev.identity.trailers",
   "tbhbdev.pull_request.close -> tbhbdev.identity.worker_identity",
   "tbhbdev.pull_request.command -> tbhbdev.agent.decisions.host_names",
-  "tbhbdev.pull_request.command -> tbhbdev.agent.settings",
   "tbhbdev.pull_request.command -> tbhbdev.gh_app.shim",
   "tbhbdev.pull_request.command -> tbhbdev.identity.records",
   "tbhbdev.pull_request.command -> tbhbdev.install.git.hooks",
@@ -284,6 +283,12 @@ ignore_imports = [
   "tbhbdev.pull_request.hook -> tbhbdev.identity.payload",
   "tbhbdev.pull_request.hook -> tbhbdev.identity.records",
   "tbhbdev.pull_request.hook -> tbhbdev.repo.location",
+  "tbhbdev.pull_request.issue_creation -> tbhbdev.content.issue_client",
+  "tbhbdev.pull_request.issue_creation -> tbhbdev.content.issue_create",
+  "tbhbdev.pull_request.issue_creation -> tbhbdev.content.issue_journal",
+  "tbhbdev.pull_request.issue_creation -> tbhbdev.content.issues",
+  "tbhbdev.pull_request.issue_creation -> tbhbdev.content.task_parent",
+  "tbhbdev.pull_request.issue_creation -> tbhbdev.issue_check",
   "tbhbdev.pull_request.opened -> tbhbdev.identity.antigravity.session",
   "tbhbdev.pull_request.opened -> tbhbdev.identity.attribution",
   "tbhbdev.pull_request.opened -> tbhbdev.identity.models",
@@ -322,6 +327,7 @@ ignore_imports = [
   "tbhbdev.session_archive.fetch -> tbhbdev.agent.decisions.runfiles_names",
   "tbhbdev.session_archive.fetch -> tbhbdev.agent.model",
   "tbhbdev.session_archive.fetch -> tbhbdev.agent.runfiles",
+  "tbhbdev.telemetry -> tbhbdev.userconfig",
 ]
 
 [[tool.importlinter.contracts]]
@@ -332,6 +338,8 @@ unmatched_ignore_imports_alerting = "error"
 source_modules = [
   "tbhbdev.**.decisions",
   "tbhbdev.**.model",
+  "tbhbdev.config.agent",
+  "tbhbdev.config.table",
   "tbhbdev.identity.antigravity.payload",
   "tbhbdev.identity.claude.matching",
   "tbhbdev.identity.claude.payload",
@@ -426,6 +434,23 @@ max-test-lines = 800
 min-similarity-lines = 4
 ignore-imports = true
 ignore-docstrings = true
+
+[tool.type-definition-guard.baseline.alias]
+# Existing copies by body and module. An additional module fails the guard.
+"dict[str, object]" = [
+  "tbhbdev.agy",
+  "tbhbdev.bazel.build_events",
+  "tbhbdev.content_model",
+  "tbhbdev.content_vet",
+  "tbhbdev.gh_app.shim",
+  "tbhbdev.install.model",
+  "tbhbdev.merge.loop_queue",
+  "tbhbdev.repo.location",
+  "tbhbdev.repo.settings",
+  "tbhbdev.review.review_threads",
+  "tbhbdev.secrets_connect",
+  "tbhbdev.support.json",
+]
 
 [tool.pyrefly]
 project-includes = ["src", "tests"]

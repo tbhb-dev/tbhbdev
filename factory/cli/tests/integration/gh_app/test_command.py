@@ -275,7 +275,7 @@ def test_the_cache_path_layout(
         "",
     )
     # GitHub can't name a repository `+all`, so it never shares a directory.
-    assert not gh_app_args.REPO_PATTERN.fullmatch("o/+all")
+    assert not gh_app_args.valid_repo("o/+all")
 
 
 @pytest.mark.parametrize(
