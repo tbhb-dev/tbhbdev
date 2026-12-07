@@ -31,7 +31,10 @@ cli_py_test(
     name = "test_issue_plans",
     srcs = ["test_issue_plans.py"],
     imports = ["../.."],
-    deps = ["//factory/cli/src/tbhbdev/content:issue_plans"],
+    deps = [
+        "//factory/cli/src/tbhbdev/content:issue_plans",
+        "//factory/cli/tests:conftest",
+    ],
 )
 
 cli_py_test(
