@@ -15,7 +15,7 @@ from tbhbdev.agent import credentials
 from tbhbdev.agent.decisions import repo
 from tbhbdev.agent.model import Invalid
 from tbhbdev.support import github_refresh
-from tbhbdev.support.github_refresh import OK, SOCKET_NAME, TIMEOUT
+from tbhbdev.support.github_refresh import FRESH_REFUSAL, OK, SOCKET_NAME, TIMEOUT
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
@@ -26,7 +26,7 @@ CLIENT_SCRIPT = (
     f"import os,socket,sys;s=socket.socket(socket.AF_UNIX);s.settimeout({TIMEOUT});"
     f"s.connect(os.path.join(os.environ['GH_CONFIG_DIR'],{SOCKET_NAME!r}));"
     "r=s.makefile().readline();s.close();"
-    f"sys.exit(0 if r=={OK!r} else (r.strip() or {credentials.FRESH_REFUSAL!r}))"
+    f"sys.exit(0 if r=={OK!r} else (r.strip() or {FRESH_REFUSAL!r}))"
 )
 
 
@@ -112,7 +112,7 @@ def serve(
                     _write_hosts_pinned(dir_fd, host, tok)
                     stored = credentials.StoredToken(tok, clock())
             except Invalid, OSError:
-                return f"{credentials.FRESH_REFUSAL}\n", 60.0
+                return f"{FRESH_REFUSAL}\n", 60.0
             else:
                 return OK, max(stored.minted_at + ttl - clock(), 0.0)
 

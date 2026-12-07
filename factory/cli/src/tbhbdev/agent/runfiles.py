@@ -1,6 +1,5 @@
 """Private run files and the host's append-only index."""
 
-import fcntl
 import json
 import os
 import re
@@ -14,6 +13,7 @@ lazy from pathlib import Path
 from tbhbdev.agent.decisions import request, runfiles_names
 from tbhbdev.agent.model import NAME, Invalid
 from tbhbdev.support import files as support_files
+from tbhbdev.support import locks
 from tbhbdev.support.base_dirs import load_base_dirs
 
 if TYPE_CHECKING:
@@ -101,9 +101,7 @@ def copy_final(source: Path, destination: Path) -> None:
 @contextmanager
 def locked(path: Path) -> Generator[None]:
     """Lock a stable sibling file, never a file that gets replaced."""
-    fd = os.open(path, os.O_CREAT | os.O_RDWR, 0o600)
-    with os.fdopen(fd, "a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+    with locks.locked_path(path, os.O_CREAT | os.O_RDWR, 0o600):
         yield
 
 
@@ -117,7 +115,7 @@ def try_lock(path: Path) -> Generator[bool]:
         return
     with os.fdopen(fd, "a") as lock:
         try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            locks.acquire(lock.fileno(), blocking=False)
             free = True
         except BlockingIOError:
             free = False

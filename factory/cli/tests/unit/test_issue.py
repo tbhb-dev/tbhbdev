@@ -13,6 +13,17 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
+@pytest.mark.parametrize("verb", ["link", "link-sub", "unlink-sub", "block", "unblock"])
+def test_relationship_help_names_the_command(
+    verb: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit) as exc:
+        cli.main(["issue", verb, "--help"])
+
+    assert exc.value.code == 0
+    assert capsys.readouterr().out.startswith(f"usage: tbhbdev issue {verb} ")
+
+
 def test_check(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     source = tmp_path / "issues.md"
     source.write_text(

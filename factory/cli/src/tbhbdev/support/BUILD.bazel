@@ -178,6 +178,13 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "locks",
+    srcs = ["locks.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
     name = "review_brief",
     srcs = ["review_brief.py"],
     imports = ["../.."],
