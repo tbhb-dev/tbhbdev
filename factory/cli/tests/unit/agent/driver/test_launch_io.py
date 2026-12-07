@@ -596,6 +596,45 @@ def test_explicit_codex_harness(remote: Remote) -> None:
     assert launch(remote, "--harness", "codex") == 0
 
 
+def test_exec_launches_when_driver_is_one_commit_behind_main(
+    remote: Remote, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    driver, main = "a" * 40, "b" * 40
+    version_line = f"tbhbdev 0 ({driver})"
+    monkeypatch.setattr(version, "line", lambda: version_line)
+    monkeypatch.setattr(
+        version_heal,
+        "read_origin",
+        Mock(return_value=(0, f"{main}\trefs/heads/main\n")),
+    )
+    remote.configure(version=f"tbhbdev 0 ({main})")
+    original = transport.shell
+
+    def shell(
+        config: model.Settings,
+        host: model.Host,
+        script: str,
+        stdin: transport.Stdin | None = None,
+        *,
+        timeout: float = 30,
+    ) -> str:
+        if "#subdirectory=factory/cli" in script:
+            if f"@{driver}#subdirectory=factory/cli" not in script:
+                return "unknown unknown failed 0.0s\ninstall failed\n"
+            remote.configure(version=version_line)
+            return f"{main} {driver} ok 0.1s\n"
+        return original(config, host, script, stdin, timeout=timeout)
+
+    monkeypatch.setattr(transport, "shell", shell)
+    monkeypatch.setattr(
+        version_heal, "_run_isolated", Mock(side_effect=AssertionError("local install"))
+    )
+
+    assert launch(remote) == 0
+    assert (remote.state / "sample.launched").is_file()
+    assert "version mismatch" not in capsys.readouterr().err
+
+
 def test_review_version_mismatch_precedes_clone_read(
     remote: Remote, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -13,27 +13,20 @@ from tbhbdev.pull_request.body import UNFINISHED_MARK
 SAVE = "rescue: save failed run work"
 
 
-def test_title() -> None:
-    assert draft_pr.title([SAVE, "fix(x): first", "second"]) == "fix(x): first"
-    assert draft_pr.title([SAVE]) == draft_pr.TITLE
-    assert draft_pr.title([SAVE, "first"]) == draft_pr.TITLE
-    assert draft_pr.title(["feat: " + "a" * 59]) == draft_pr.TITLE
-    assert draft_pr.title(["feat: " + "a" * 58]) == "feat: " + "a" * 58
+def test_title_uses_the_first_valid_work_subject(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    check = Mock(side_effect=[["invalid title"], []])
+    monkeypatch.setattr(draft_pr.pr_title, "title_problems", check)
 
-
-def test_title_refuses_a_scope_the_merge_check_refuses() -> None:
-    # `cog verify` rejects a space or tab inside the scope, which the merge
-    # check runs on the title even after approval.
-    for subject in ("feat(a b): x", "feat(a\tb)!: x", "feat(): x", "feat(x) : y"):
-        assert draft_pr.title([subject]) == draft_pr.TITLE
-    assert draft_pr.title(["feat(a/b)!: x"]) == "feat(a/b)!: x"
-
-
-def test_title_is_a_merge_ready_header() -> None:
-    for subjects in ([SAVE], [SAVE, "first"], ["a" * 101], ["fix(x): ok", SAVE]):
-        title = draft_pr.title(subjects)
-        assert draft_pr.HEADER.fullmatch(title)
-        assert len(f"{title} (#9999)") <= 72
+    assert draft_pr.title([SAVE, "invalid", "fix: recent", "fix: older"], tmp_path) == (
+        "fix: recent"
+    )
+    assert [call.args for call in check.call_args_list] == [
+        ("invalid",),
+        ("fix: recent",),
+    ]
+    assert draft_pr.title([SAVE], tmp_path) is None
 
 
 def test_body() -> None:
@@ -84,7 +77,7 @@ def draft_run(tmp_path: Path, repo: str, head: str, base: str = "aaa") -> Mock:
         path=path,
         write=write,
     )
-    request = SimpleNamespace(repo=repo, start_ref=None)
+    request = SimpleNamespace(repo=repo, start_ref=None, fetch_refs=())
     return Mock(files=files, request=request, written=written)
 
 
@@ -98,7 +91,12 @@ def test_open_draft_skips_a_run_without_new_work(
 
     draft_pr.open_draft(run, tmp_path, 1, "published")
 
-    assert run.written == []
+    expected = (
+        [("log", f"draft pull request: not opened: {draft_pr.NO_TITLE}\n")]
+        if head
+        else []
+    )
+    assert run.written == expected
 
 
 def test_open_draft_logs_an_unsupported_repository(tmp_path: Path) -> None:

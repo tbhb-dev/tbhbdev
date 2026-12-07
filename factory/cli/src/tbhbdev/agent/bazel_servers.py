@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING
 
 from tbhbdev.agent import host_tools, process_group, runfiles
 from tbhbdev.agent.model import Invalid
+from tbhbdev.support import polling
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -195,13 +196,17 @@ def stop_tree(base: Path, server: Server, grace: float) -> tuple[str, int]:
         return result, 0
     live = _alive(list(server.below))
     total = len(live)
+
+    def stopped() -> bool:
+        nonlocal live
+        live = _alive(live)
+        return not live
+
     for number, delay in ((signal.SIGTERM, grace), (signal.SIGKILL, 0.2)):
         for pid, started in live:
             with suppress(OSError):
                 _send(pid, started, number)
-        deadline = time.monotonic() + delay
-        while (live := _alive(live)) and time.monotonic() < deadline:
-            time.sleep(0.02)
+        polling.until(stopped, deadline=time.monotonic() + delay, interval=0.02)
     return result, total - len(live)
 
 

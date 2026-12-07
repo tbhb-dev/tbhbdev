@@ -58,6 +58,8 @@ linters:
           deny:
             - pkg: math/rand$
               desc: "Use math/rand/v2 instead"
+            - pkg: go.tbhb.dev/tbhbdev/factory/x/testkit
+              desc: "testkit is for tests only"
             - pkg: go.tbhb.dev/tbhbdev/factory/config/configtest$
               desc: "Use configtest only in tests"
         "non-main files":

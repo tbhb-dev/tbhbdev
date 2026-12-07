@@ -4,6 +4,7 @@
 package config_test
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -18,6 +19,8 @@ const (
 	hourlyLimitKey   = "gh_budget.hourly_limit"
 	coreFloorKey     = "gh_budget.core_floor"
 	analyticsFileKey = "analytics.password_file"
+	maskedValue      = "********"
+	unknownKey       = "unknown key"
 )
 
 func user(values map[string]any) config.Input {
@@ -99,7 +102,7 @@ func TestNewRejectsBadInput(t *testing.T) {
 		},
 		{
 			name:  "unknown key",
-			want:  "cli.nope (user user.toml): unknown key",
+			want:  "cli.nope (user user.toml): " + unknownKey,
 			input: user(map[string]any{"cli.nope": 1}),
 		},
 		{
@@ -123,6 +126,27 @@ func TestNewRejectsBadInput(t *testing.T) {
 				t.Errorf("New() error = %v; want it to contain %q", err, testCase.want)
 			}
 		})
+	}
+}
+
+func TestNewReportsEveryFailingKey(t *testing.T) {
+	t.Parallel()
+
+	_, err := config.New(user(map[string]any{
+		hourlyLimitKey: -1,
+		timeoutKey:     -1,
+	}))
+	if err == nil {
+		t.Fatal("New() error = nil; want both range errors")
+	}
+
+	for _, want := range []string{
+		"gh_budget.hourly_limit (user user.toml): -1 is outside 0 to 15000",
+		"cli.github_timeout (user user.toml): -1 is outside 1 to 600",
+	} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q lacks %q", err, want)
+		}
 	}
 }
 
@@ -205,7 +229,7 @@ func TestSecretValueIsMaskedAndNeverInErrors(t *testing.T) {
 	}
 
 	got, _ := cfg.Get(analyticsFileKey)
-	if got.Display() != "********" {
+	if got.Display() != maskedValue {
 		t.Errorf("Display() = %q; want masked", got.Display())
 	}
 
@@ -215,5 +239,21 @@ func TestSecretValueIsMaskedAndNeverInErrors(t *testing.T) {
 	})
 	if err == nil || strings.Contains(err.Error(), "/run/pw") {
 		t.Errorf("error = %v; want a refusal without the value", err)
+	}
+}
+
+func TestResolveDirs(t *testing.T) {
+	t.Parallel()
+
+	got := config.ResolveDirs("/home/a", map[string]string{"XDG_CONFIG_HOME": "/cfg", "XDG_STATE_HOME": "rel"})
+	want := config.Dirs{
+		Config: "/cfg",
+		State:  filepath.Join("/home/a", ".local/state"),
+		Cache:  filepath.Join("/home/a", ".cache"),
+		Data:   filepath.Join("/home/a", ".local/share"),
+	}
+
+	if got != want {
+		t.Errorf("ResolveDirs() = %+v; want %+v", got, want)
 	}
 }
