@@ -10,8 +10,10 @@ allow:
 
 components:
   main: {in: cmd/tbhbdev-next}
+  telemetry: {in: internal/adapters/telemetry}
   repo: {in: internal/domain/repo}
 
 deps:
-  main: {mayDependOn: [main, repo]}
+  main: {mayDependOn: [main, repo, telemetry]}
+  telemetry: {mayDependOn: [telemetry]}
   repo: {mayDependOn: [repo]}

@@ -13,6 +13,7 @@ go_library(
     srcs = ["main.go"],
     importpath = "go.tbhb.dev/tbhbdev/factory/cli/cmd/tbhbdev-next",
     visibility = ["//factory/cli/go_checks:__pkg__"],
+    deps = ["//factory/cli/internal/adapters/telemetry"],
 )
 
 go_binary(
