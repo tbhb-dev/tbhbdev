@@ -109,7 +109,7 @@ loki.process "run_logs" {
 // job `bypass-merge`. Alloy discovers ledgers that appear after startup.
 loki.source.file "bypass_merge" {
   targets = [{
-    __path__     = "{{ '/Users/agent' if (ansible_facts | default({})).get('system') == 'Darwin' else '/home/agent' }}/.local/state/tbhbdev/tbhb*/bypass-merges.jsonl",
+    __path__     = "{{ '/Users/agent' if (ansible_facts | default({})).get('system') == 'Darwin' else '/home/agent' }}/.local/state/tbhbdev/tbhbdev-state/bypass-merges.jsonl",
     host         = constants.hostname,
     job          = "bypass-merge",
     service_name = "bypass-merge",

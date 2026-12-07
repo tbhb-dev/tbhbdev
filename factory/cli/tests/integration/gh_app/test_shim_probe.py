@@ -16,7 +16,7 @@ import pytest
 from fake_tool import pythonpath, write_fake
 
 SRC = Path(__file__).resolve().parents[3] / "src"
-SHIM_MARK = "# tbhbdev alpha gh-shim (tbhbdev alpha install)"
+SHIM_MARK = "# tbhbdev gh-shim (tbhbdev install)"
 FAKE_GH = (
     "import json, os, sys\n"
     "here = os.path.dirname(os.path.abspath(__file__))\n"

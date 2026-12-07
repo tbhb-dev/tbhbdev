@@ -141,7 +141,6 @@ def test_store_is_read_from_the_same_names(
     repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     store = repo / ".git" / "tbhbdev-state"
-    store.mkdir()
     info = storage.repo_info()
     assert info is not None
     seen = spy_dirs(monkeypatch)

@@ -112,7 +112,7 @@ function open(swatch: HTMLElement) {
         style: `--tbhb-swatch: var(${solid})`,
       }),
       element("div", {
-        class: "tbhb-swatch tbhb-alpha",
+        class: "tbhb-swatch tbhb-swatch-alpha",
         style: `--tbhb-swatch: var(${alpha})`,
       }),
     ),

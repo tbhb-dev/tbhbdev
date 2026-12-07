@@ -6,6 +6,8 @@
 # under the checks it ships.
 
 load("@bazel_skylib//:bzl_library.bzl", "bzl_library")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load("@tbhb_rules//lint:defs.bzl", "ast_grep_lint")
 load("@tbhb_rules//repo:defs.bzl", "repo_files")
 load("//:defs.bzl", "go_deadcode_test", "go_fix_test", "go_mod_tidy_test", "gobco_test", "gomutants_test", "govulncheck", "govulncheck_test")
 load(":linters.bzl", "self_lint_test")
@@ -49,6 +51,23 @@ GO_SRCS = [
     "//tools/sdkchecksums:checksums.go",
     "//tools/sdkchecksums:checksums_test.go",
 ]
+
+ast_grep_lint(
+    name = "go_test_sleep_scan",
+    srcs = [src for src in GO_SRCS if src.endswith("_test.go")],
+    rule_dirs = ["@tbhb_rules//lint/ast_grep:go_test_sleep_rules"],
+)
+
+sh_test(
+    name = "go_test_sleep_test",
+    srcs = [":go_test_sleep_scan"],
+    data = [":go_test_sleep_scan"],
+    # Tech debt: validate the ast-grep subprocess on Windows and remove this exclusion.
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+)
 
 self_lint_test(
     name = "golangci_lint_test",

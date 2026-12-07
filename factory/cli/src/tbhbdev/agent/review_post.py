@@ -60,7 +60,7 @@ def find_draft(workspace: Path) -> tuple[int, str, bool]:
     Raises:
         PostRefusedError: The run did not leave drafts for exactly one pull request.
     """
-    directory = workspace / ".git" / "tbhbdev-state"
+    directory = workspace / ".git" / identity_storage.STORE
     found = {
         int(match[1])
         for path in directory.glob("review-*.md")

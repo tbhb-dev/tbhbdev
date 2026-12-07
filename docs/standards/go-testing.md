@@ -37,7 +37,7 @@ Apply these rules to new and changed tests for the Go factory command-line tool 
 | `go-testing-021` | `must` | Observe asynchronous state after `synctest.Wait()` using channels created inside the bubble when the test needs to coordinate goroutines. | The assertion observes completed work without relying on the order in which runnable goroutines happen to execute. | [Virtual time check](#virtual-time-check) |
 | `go-testing-022` | `must` | Exercise real sockets and child processes outside the virtual time bubble. | External I/O can keep the bubble from advancing its clock. | [Real boundary check](#real-boundary-check) |
 | `go-testing-023` | `must` | Inject a small clock backed by `clockwork` when time and external I/O must interact outside the bubble, and document why. | The test can advance time while preserving the external boundary. | Pull request review (`prose-only`) |
-| `go-testing-024` | `must` | Keep test calls to `time.Sleep` inside a `synctest` bubble. | A wall-clock sleep makes the test slower and leaves scheduling to the host. | Pull request review (`prose-only`) pending the [planned sleep check](../../factory/docs/designs/go-cli-bootstrap/H-bootstrap-tooling.md#test-tooling-and-shared-packages) |
+| `go-testing-024` | `must` | Keep test calls to `time.Sleep` inside a `synctest` bubble. | A wall-clock sleep makes the test slower and leaves scheduling to the host. | `@tbhb_rules_go//tests/self:go_test_sleep_test` for the Go rules module and pull request review elsewhere |
 
 ### Retired IDs (never reused)
 
@@ -95,7 +95,7 @@ Cite the Go test that drives the timer or goroutine. Check for no effect before 
 
 ## Exceptions
 
-`go-testing-024` allows a wall-clock sleep in an adapter test when an external process or real socket makes virtual time unsuitable and the test has no observable event to await. Record the rule ID and reason beside the call and bound the test with a deadline.
+`go-testing-024` allows a wall-clock sleep in an adapter test when an external process or real socket makes virtual time unsuitable and the test has no observable event to await. Put `// ast-grep-ignore: go-testing-024 -- REASON` beside the call with the actual reason and bound the test with a deadline.
 
 ## Related
 
