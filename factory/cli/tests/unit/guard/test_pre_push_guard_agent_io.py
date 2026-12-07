@@ -148,12 +148,12 @@ def test_an_unreadable_object_query_refuses_the_push(
         if query == "for-each-ref" and query in argv:
             return subprocess.CompletedProcess(argv, 1, "")
         if query == "batch" and argv[-1].startswith("--batch-check"):
-            return subprocess.CompletedProcess(argv, 1, "")
+            return subprocess.CompletedProcess(argv, 1, b"", b"")
         if query == "commit" and "cat-file" in argv and "commit" in argv:
-            return subprocess.CompletedProcess(argv, 1, b"")
+            return subprocess.CompletedProcess(argv, 1, b"", b"")
         return run(argv, **kwargs)
 
-    monkeypatch.setattr(pg.subprocess, "run", fail_object_query)
+    monkeypatch.setattr("tbhbdev.support.process.subprocess.run", fail_object_query)
     assert push_agent(monkeypatch, head) == 1
     tool = query if query == "for-each-ref" else "cat-file"
     assert f"git {tool}" in capsys.readouterr().err

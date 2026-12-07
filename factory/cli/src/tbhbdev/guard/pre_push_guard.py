@@ -12,7 +12,6 @@ logs ``old -> new`` on stderr for every rewrite it allows.
 
 import os
 import re
-import subprocess  # nosec B404
 import sys
 import tempfile
 from functools import cached_property
@@ -31,6 +30,7 @@ from tbhbdev.identity.commit.policy import AGENT_EMAIL
 from tbhbdev.pull_request import preflight_gate
 from tbhbdev.repo.location import git, is_tbhb_dev_url
 from tbhbdev.run_telemetry.refusals import send_refusal
+from tbhbdev.support.process import run
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -56,6 +56,7 @@ AGENT_BRANCH_PREFIXES = (AGENT_BRANCH_PREFIX, "refs/heads/renovate/")
 AGENT_KEY = Path(".config/tbhbdev/agent-signing-key.pub")
 FINGERPRINT = re.compile(r"SHA256:\S+")
 RANGE_LIMIT = 1000
+TOOL_TIMEOUT = 30
 HOOK = "pre-push-guard"
 TOOL = "git-push"
 # SHA-1 repositories write `gpgsig`, SHA-256 repositories `gpgsig-sha256`.
@@ -67,15 +68,13 @@ class InspectionError(ValueError):
 
 
 def key_fingerprint(path: str, public_key: str | None = None) -> str:
-    done = subprocess.run(  # nosec B603 B607
+    done = run(
         ["ssh-keygen", "-l", "-f", path],
-        input=public_key,
-        capture_output=True,
-        text=True,
-        check=False,
+        timeout=TOOL_TIMEOUT,
+        stdin=public_key.encode() if public_key is not None else None,
     )
-    found = FINGERPRINT.search(done.stdout)
-    return found[0] if done.returncode == 0 and found else ""
+    found = FINGERPRINT.search(done.stdout.decode(errors="replace"))
+    return found[0] if done.ok and found else ""
 
 
 def agent_fingerprint() -> str:
@@ -144,14 +143,13 @@ def signature_fingerprint(raw: bytes) -> str:
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder) / "signature"
         path.write_bytes(signature + b"\n")
-        done = subprocess.run(  # nosec B603 B607
+        done = run(
             ["ssh-keygen", "-Y", "check-novalidate", "-n", "git", "-s", str(path)],
-            input=rest,
-            capture_output=True,
-            check=False,
+            timeout=TOOL_TIMEOUT,
+            stdin=rest,
         )
     found = FINGERPRINT.search((done.stdout + done.stderr).decode(errors="replace"))
-    return found[0] if done.returncode == 0 and found else ""
+    return found[0] if done.ok and found else ""
 
 
 def remote_tips() -> list[str]:
@@ -167,43 +165,39 @@ def remote_tips() -> list[str]:
 
 def known_objects(shas: list[str]) -> list[str]:
     """The shas this clone holds, from one ``cat-file --batch-check`` call."""
-    done = subprocess.run(  # nosec B603 B607
+    done = run(
         ["git", *SAFE, "cat-file", "--batch-check=%(objectname)"],
-        input="".join(f"{sha}\n" for sha in shas),
-        capture_output=True,
-        text=True,
-        check=False,
+        timeout=TOOL_TIMEOUT,
+        stdin="".join(f"{sha}\n" for sha in shas).encode(),
     )
-    if done.returncode:
+    if not done.ok:
         message = "git cat-file --batch-check could not inspect the push's objects"
         raise InspectionError(message)
-    return [row for row in done.stdout.splitlines() if not row.endswith(" missing")]
+    rows = done.stdout.decode(errors="replace").splitlines()
+    return [row for row in rows if not row.endswith(" missing")]
 
 
 def pushed_commits(
     local: str, exclude: list[str], directory: Path | None = None
 ) -> tuple[int, list[str]]:
     """The commits reachable from ``local`` but not from ``exclude``, capped."""
-    done = subprocess.run(  # nosec B603 B607
+    done = run(
         ["git", *SAFE, "rev-list", f"--max-count={RANGE_LIMIT + 1}", "--stdin"],
-        input="\n".join([local, "--not", *exclude]) + "\n",
-        capture_output=True,
-        text=True,
-        check=False,
+        timeout=TOOL_TIMEOUT,
+        stdin=("\n".join([local, "--not", *exclude]) + "\n").encode(),
         cwd=directory,
     )
-    return done.returncode, done.stdout.split()
+    return (0 if done.ok else 1), done.stdout.decode(errors="replace").split()
 
 
 def commit_bytes(sha: str, directory: Path | None = None) -> bytes:
     """The commit object as git stores it, byte for byte."""
-    done = subprocess.run(  # nosec B603 B607
+    done = run(
         ["git", *SAFE, "cat-file", "commit", sha],
-        capture_output=True,
-        check=False,
+        timeout=TOOL_TIMEOUT,
         cwd=directory,
     )
-    if done.returncode or not done.stdout:
+    if not done.ok or not done.stdout:
         message = f"git cat-file could not read commit {sha}"
         raise InspectionError(message)
     return done.stdout
