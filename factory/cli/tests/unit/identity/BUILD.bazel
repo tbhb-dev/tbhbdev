@@ -177,6 +177,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/identity:records",
         "//factory/cli/tests/unit/identity:identity_examples",
         "@cli_pip//hypothesis",
+        "@cli_pip//pytest",
     ],
 )
 

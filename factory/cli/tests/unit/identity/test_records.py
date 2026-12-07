@@ -7,6 +7,7 @@
 import hashlib
 from uuid import UUID
 
+import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 from unit.identity.identity_examples import LAUNCH
@@ -59,6 +60,21 @@ def test_format_run_references_omits_entries_for_restricted_destinations() -> No
 
     assert entries == []
     assert trailers == [f"Run: run={records.sha256_64(run_id)}"]
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [("x", "x"), ("", None), (None, None), (3, None), (["x"], None)],
+)
+def test_as_str(value: object, expected: str | None) -> None:
+    assert records.as_str(value) == expected
+
+
+def test_as_dict() -> None:
+    assert records.as_dict({"a": 1}) == {"a": 1}
+    assert records.as_dict({}) == {}
+    assert records.as_dict([1]) is None
+    assert records.as_dict("x") is None
 
 
 def test_first_str_takes_first_nonempty_string() -> None:
