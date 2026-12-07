@@ -208,6 +208,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/content:issue_journal",
         "//factory/cli/src/tbhbdev/content:issues",
         "//factory/cli/src/tbhbdev/pull_request:body",
+        "//factory/cli/src/tbhbdev/support:exit_codes",
     ],
 )
 
@@ -286,13 +287,9 @@ cli_py_library(
     deps = [
         ":secrets_connect",
         ":userconfig",
-        "//factory/cli/src/tbhbdev/agent:host_tools",
         "//factory/cli/src/tbhbdev/support:model",
         "//factory/cli/src/tbhbdev/support:process",
         "@cli_pip//cryptography",
-        "@cli_pip//httpx",
-        "@cli_pip//httpx2",
-        "@cli_pip//onepasswordconnectsdk",
     ],
 )
 

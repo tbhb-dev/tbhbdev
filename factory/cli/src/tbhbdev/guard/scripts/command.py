@@ -6,8 +6,8 @@ import os
 
 from tbhbdev.guard.payload import command_of, deny, tool_of
 from tbhbdev.guard.scripts.filesystem import first_refusal
-from tbhbdev.repo.location import read_hook_stdin
 from tbhbdev.run_telemetry.refusals import send_refusal
+from tbhbdev.support.hook_input import read_hook_stdin
 
 HOOK = "guard-scripts"
 

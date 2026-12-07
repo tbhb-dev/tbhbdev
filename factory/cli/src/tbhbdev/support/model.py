@@ -7,6 +7,9 @@ from enum import StrEnum
 DEFAULT_RUN_MEMORY_MIB = 6 * 1024
 DEFAULT_MAX_CONCURRENT_RUNS = 3
 
+# The launcher sets this for hooks that lack a native harness version.
+LAUNCH_VERSION_ENV = "TBHB_HARNESS_VERSION"
+
 # An identifier that reaches a file name, a tmux session name or an argv: run
 # names, accounts, profiles and the run's class, variant and role.
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")

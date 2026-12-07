@@ -516,7 +516,7 @@ def test_private_build_fetch_retries_over_https_with_the_pull_requests_token(
     reads: list[str] = []
     minted: list[dict[str, object]] = []
 
-    def read(reference: str) -> str:
+    def read(reference: str, **_kwargs: object) -> str:
         reads.append(reference)
         return store[reference]
 

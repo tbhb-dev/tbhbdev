@@ -288,7 +288,6 @@ def test_token_without_the_keychain_tool_fails(
     monkeypatch.setattr(secrets.platform, "system", lambda: "Darwin")
     (tmp_path / "empty").mkdir()
     monkeypatch.setenv("PATH", str(tmp_path / "empty"))
-    monkeypatch.setattr(secrets.host_tools, "search", lambda: str(tmp_path / "empty"))
     with pytest.raises(secrets.SecretsError) as caught:
         secrets.token()
     assert str(caught.value) == (
@@ -302,12 +301,31 @@ def resolved_security(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> str:
     monkeypatch.setenv("HOME", str(tmp_path))
     executable = str(tmp_path / "host-bin" / "security")
 
-    def resolve(name: str) -> str:
-        assert name == "security"
-        return executable
+    def which(name: str, **_kwargs: object) -> str | None:
+        return executable if name == "security" else None
 
-    monkeypatch.setattr(secrets.host_tools, "resolve", resolve)
+    monkeypatch.setattr(secrets.shutil, "which", which)
     return executable
+
+
+def test_token_uses_explicit_resolver(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(secrets.platform, "system", lambda: "Darwin")
+    monkeypatch.delenv(secrets.TEST_TOKEN_ENV, raising=False)
+    seen: list[str] = []
+
+    def resolve(name: str) -> str:
+        seen.append(name)
+        return str(tmp_path / "custom-security")
+
+    def run(argv: list[str], **_kwargs: object) -> subprocess.CompletedProcess[bytes]:
+        assert argv[0] == str(tmp_path / "custom-security")
+        return subprocess.CompletedProcess(argv, 0, b"resolved-token\n", b"")
+
+    monkeypatch.setattr("tbhbdev.support.process.subprocess.run", run)
+    assert secrets.token(resolve=resolve) == "resolved-token"
+    assert seen == ["security"]
 
 
 @pytest.mark.parametrize("command", ["unlock-keychain", "find-generic-password"])

@@ -20,28 +20,26 @@ message.
 
 import os
 import platform
+import shutil
 import stat
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Protocol, override
+from typing import TYPE_CHECKING, Protocol
+lazy from collections.abc import Callable
 
-import httpx
-import httpx2
 from cryptography.exceptions import UnsupportedAlgorithm
 from cryptography.hazmat.primitives import serialization
-from onepasswordconnectsdk import client as connect_client
 
 from tbhbdev import userconfig
 from tbhbdev.secrets_connect import (
-    NOT_FOUND,
-    TIMEOUT,
     Connect,
+    ConnectUnavailableError,
     Json,
     SecretsError,
+    _ExplicitConnect,
     _objects,
 )
 from tbhbdev.support.process import Outcome, Result, run
-lazy from tbhbdev.agent import host_tools
 lazy from tbhbdev.support.model import Invalid
 
 if TYPE_CHECKING:
@@ -131,6 +129,13 @@ def _linux_token() -> str:
     return value
 
 
+def _resolve_security(resolve: Callable[[str], str] | None) -> str:
+    security = resolve("security") if resolve is not None else shutil.which("security")
+    if security is None:
+        raise FileNotFoundError
+    return security
+
+
 def _run_keychain(argv: list[str]) -> Result:
     result = run(argv, timeout=KEYCHAIN_TIMEOUT)
     if result.outcome is Outcome.TIMED_OUT:
@@ -142,7 +147,7 @@ def _run_keychain(argv: list[str]) -> Result:
     return result
 
 
-def token() -> str:
+def token(*, resolve: Callable[[str], str] | None = None) -> str:
     """The Connect token in the current user's keychain or token file.
 
     Raises:
@@ -155,8 +160,8 @@ def token() -> str:
     if platform.system() != "Darwin":
         return _linux_token()
     try:
-        security = host_tools.resolve("security")
-    except Invalid:
+        security = _resolve_security(resolve)
+    except FileNotFoundError, Invalid:
         message = "can't read the Connect token: security isn't installed"
         raise SecretsError(message) from None
     # The keychain has no password, so unlocking it is idempotent and
@@ -212,9 +217,9 @@ def _text(value: Json, key: str) -> str:
     return entry if isinstance(entry, str) else ""
 
 
-def connect() -> Connect:
+def connect(*, resolve: Callable[[str], str] | None = None) -> Connect:
     """Connect with this user's token, at the configured endpoints."""
-    return Connect(token(), endpoints())
+    return Connect(token(resolve=resolve), endpoints())
 
 
 @dataclass(frozen=True)
@@ -302,8 +307,13 @@ def _new_field(label: str, value: str) -> Json:
 class Store:
     """Items in the vaults the token can reach, by vault and item name or ID."""
 
-    def __init__(self, backend: Backend | None = None) -> None:
-        self._backend = backend or connect()
+    def __init__(
+        self,
+        backend: Backend | None = None,
+        *,
+        resolve: Callable[[str], str] | None = None,
+    ) -> None:
+        self._backend = backend or connect(resolve=resolve)
 
     def _vault(self, ref: str) -> tuple[str, str]:
         vaults = self._backend.vaults()
@@ -486,58 +496,9 @@ class Store:
             raise SecretsError(message) from exc
 
 
-def read(ref: str) -> str:
+def read(ref: str, *, resolve: Callable[[str], str] | None = None) -> str:
     """The value a `vault/item/field` or `op://vault/item/field` reference names."""
-    return Store().read(ref)
-
-
-class ConnectUnavailableError(SecretsError):
-    """Every explicitly supplied endpoint failed."""
-
-
-class ExplicitItemMissingError(SecretsError):
-    """Connect could not find the requested item."""
-
-
-class _ExplicitClient(connect_client.Client):
-    @override  # noqa: V105  # The SDK calls this session factory.
-    def create_session(self, url: str, token: str) -> httpx.Client:
-        # The SDK's default session reads a timeout from the environment even
-        # with explicit config. Keep its protocol and headers, but no defaults.
-        return httpx.Client(
-            base_url=url,
-            headers=self.build_headers(token),
-            timeout=TIMEOUT,
-            trust_env=False,
-            verify=httpx2.create_ssl_context(trust_env=False),
-        )
-
-
-class _ExplicitConnect(Connect):
-    @override
-    def _client(self, url: str) -> connect_client.Client:
-        if url not in self._clients:
-            httpx.URL(url)
-            self._clients[url] = _ExplicitClient(url, self._token)
-        return self._clients[url]
-
-    @override
-    def _send(
-        self, url: str, method: str, path: str, body: Json | None
-    ) -> tuple[httpx.Response | None, bool]:
-        response, done = super()._send(url, method, path, body)
-        if response is not None and response.status_code == NOT_FOUND:
-            raise ExplicitItemMissingError
-        return response, done
-
-    @override
-    def _call(self, method: str, path: str, body: Json | None = None) -> object:
-        try:
-            return super()._call(method, path, body)
-        except ExplicitItemMissingError:
-            raise
-        except SecretsError:
-            raise ConnectUnavailableError from None
+    return Store(resolve=resolve).read(ref)
 
 
 def explicit_item(token: str, vault: str, item: str, *, urls: Sequence[str]) -> Item:

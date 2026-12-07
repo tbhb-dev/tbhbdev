@@ -48,15 +48,41 @@ cli_py_test(
     srcs = ["test_org_fields.py"],
     imports = ["../.."],
     deps = [
+        ":snapshot_cases",
         "//factory/cli/src/tbhbdev:content_model",
         "//factory/cli/src/tbhbdev:content_vet",
         "//factory/cli/src/tbhbdev/agent:credentials",
         "//factory/cli/src/tbhbdev/content:issue_client",
         "//factory/cli/src/tbhbdev/content:issue_edit",
         "//factory/cli/src/tbhbdev/content:issue_journal",
+        "//factory/cli/src/tbhbdev/content:issue_snapshot",
         "//factory/cli/src/tbhbdev/content:issues",
         "//factory/cli/src/tbhbdev/content:org_fields",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
+)
+
+cli_py_test(
+    name = "test_issue_snapshot",
+    srcs = ["test_issue_snapshot.py"],
+    imports = ["../.."],
+    deps = [
+        ":snapshot_cases",
+        "//factory/cli/src/tbhbdev:content_model",
+        "//factory/cli/src/tbhbdev/content:issue_snapshot",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_library(
+    name = "snapshot_cases",
+    srcs = ["snapshot_cases.py"],
+    imports = ["../.."],
+    pyi_deps = [
+        "//factory/cli/src/tbhbdev:content_model",
+        "//factory/cli/src/tbhbdev/content:issue_snapshot",
+    ],
+    visibility = ["//factory/cli/tests:__subpackages__"],
 )

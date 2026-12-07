@@ -75,6 +75,6 @@ cli_py_library(
         ":frontmatter",
         ":selection",
         "//factory/cli/src/tbhbdev/identity:diagnostics",
-        "//factory/cli/src/tbhbdev/repo:location",
+        "//factory/cli/src/tbhbdev/support:git",
     ],
 )

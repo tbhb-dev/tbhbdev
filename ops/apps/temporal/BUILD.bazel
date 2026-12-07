@@ -17,6 +17,7 @@ sh_test(
         "//ops:postgres_image_files",
     ],
     tags = [
+        "ci-only",
         "no-cache",
         "no-remote",
         "no-sandbox",

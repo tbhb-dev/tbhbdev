@@ -313,6 +313,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/identity:records",
         "//factory/cli/src/tbhbdev/identity:trailers",
         "//factory/cli/src/tbhbdev/identity/commit:policy",
+        "//factory/cli/src/tbhbdev/support:model",
         "//factory/cli/tests:agent_host_example",
         "//factory/cli/tests:conftest",
         "//factory/cli/tests:run_host_fixtures",
@@ -407,6 +408,7 @@ cli_py_test(
     name = "test_workspace_io",
     srcs = ["test_workspace_io.py"],
     imports = ["../../.."],
+    tags = ["ci-only"],
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev/agent:credentials",
