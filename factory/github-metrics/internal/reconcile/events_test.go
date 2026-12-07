@@ -17,6 +17,8 @@ import (
 	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/reconcile"
 )
 
+var _ error = (*json.SyntaxError)(nil)
+
 const (
 	closedEvent = "closed"
 	eventsPath  = "/repos/o/r/issues/7/events?per_page=100"

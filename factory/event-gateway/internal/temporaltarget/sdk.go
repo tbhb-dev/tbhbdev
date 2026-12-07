@@ -22,6 +22,8 @@ import (
 	sdk "go.temporal.io/sdk/client"
 )
 
+var _ error = (*os.PathError)(nil)
+
 // SDKClient delivers event references through the Temporal SDK.
 type SDKClient struct{ client sdk.Client }
 
