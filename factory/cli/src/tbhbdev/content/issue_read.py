@@ -119,8 +119,7 @@ class _GitHubReader:
         while True:
             response = self.fetch(query, variables | {"cursor": cursor})
             page = _at(response, "data", root, "page")
-            batch = self._page_batch(page, cursor, context)
-            if batch is None:
+            if (batch := self._page_batch(page, cursor, context)) is None:
                 return nodes
             visible, info = batch
             nodes.extend(visible)
