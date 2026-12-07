@@ -1,4 +1,4 @@
-"""Where an alpha hook runs: its repository, worktree and origin.
+"""Where a hook runs: its repository, worktree and origin.
 
 Every harness hook that `tbhbdev install` writes is user-level, so it
 fires in every repository the harness works in. Each one first asks

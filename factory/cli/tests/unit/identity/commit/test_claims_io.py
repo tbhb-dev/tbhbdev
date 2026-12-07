@@ -58,7 +58,7 @@ def test_write_claim_writes_nothing_when_the_index_has_no_tree(
     assert info is not None
     monkeypatch.setattr(git_repo, "git", returning((128, "")))
     commit_claims.write_claim(info, ROOT, [Path("a.json")])
-    assert not (repo / ".git" / "tbhb-alpha").exists()
+    assert not (repo / ".git" / "tbhbdev-state").exists()
 
 
 def test_cmd_trailer_claims_what_it_credits(repo: Path, tmp_path: Path) -> None:
@@ -99,7 +99,7 @@ def test_cmd_consume_consumes_exactly_the_claim_of_the_committed_tree(
     info = storage.repo_info()
     assert info is not None
     commit_claims.write_claim(info, ROOT, [claimed, edits_dir(repo) / "missing.json"])
-    stale = repo / ".git" / "tbhb-alpha" / "claims" / "stale.json"
+    stale = repo / ".git" / "tbhbdev-state" / "claims" / "stale.json"
     storage.write_json(stale, {"root": ROOT, "receipts": ["later.json"]})
     commit(repo)
     assert commit_claims.cmd_consume() == 0
@@ -194,7 +194,7 @@ def test_e2e_failed_commit_then_retry_keeps_the_subagent_trailer(
     done = git_commit(wired, "feat: ab", CLAUDE_E2E)
     assert done.returncode == 0, done.stderr
     assert sorted(generated_subagents(wired), key=str) == [None, SUB_E2E]
-    receipts = list((wired / ".git" / "tbhb-alpha" / "edits").rglob("*.json"))
+    receipts = list((wired / ".git" / "tbhbdev-state" / "edits").rglob("*.json"))
     assert [loaded(p)["consumed"] for p in receipts] == [True, True]
 
 
@@ -243,7 +243,7 @@ def test_e2e_a_formatter_rewrite_keeps_the_subagent_trailer(wired: Path) -> None
     done = git_commit(wired, "feat: b", CLAUDE_E2E)
     assert done.returncode == 0, done.stderr
     assert generated_subagents(wired) == [SUB_E2E]
-    (receipt,) = (wired / ".git" / "tbhb-alpha" / "edits").rglob("*.json")
+    (receipt,) = (wired / ".git" / "tbhbdev-state" / "edits").rglob("*.json")
     assert loaded(receipt)["consumed"] is True
 
 

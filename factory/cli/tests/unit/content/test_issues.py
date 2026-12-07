@@ -450,7 +450,7 @@ def test_relationship_write(
         ),
     ],
 )
-def test_alpha_issue_relationship(
+def test_issue_relationship(
     case: tuple[list[str], Call, str, cw.Json, int],
     dry_run: bool,
     monkeypatch: pytest.MonkeyPatch,
@@ -495,7 +495,7 @@ def test_alpha_issue_relationship(
         assert entry["caller"] == "tbhbdev issue"
 
 
-def test_alpha_issue_relationship_reports_api_error(
+def test_issue_relationship_reports_api_error(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     tmp_path: Path,
@@ -512,7 +512,7 @@ def test_alpha_issue_relationship_reports_api_error(
 
 
 @pytest.mark.parametrize("ref", ["7", "#0", "#-7", "#²", "bad#7", "example/..#7"])
-def test_alpha_issue_relationship_rejects_bad_refs(
+def test_issue_relationship_rejects_bad_refs(
     ref: str,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
@@ -523,7 +523,7 @@ def test_alpha_issue_relationship_rejects_bad_refs(
 
 
 @pytest.mark.parametrize("direction", [(), ("--by", "#9", "--blocking", "#8")])
-def test_alpha_issue_relationship_requires_one_direction(
+def test_issue_relationship_requires_one_direction(
     direction: tuple[str, ...],
     capsys: pytest.CaptureFixture[str],
 ) -> None:

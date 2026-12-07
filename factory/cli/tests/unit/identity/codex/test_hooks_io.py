@@ -71,7 +71,7 @@ def test_e2e_codex_rollout_edit_then_commit(
 
 
 def store_of(repo: Path) -> Path:
-    return repo / ".git" / "tbhb-alpha"
+    return repo / ".git" / "tbhbdev-state"
 
 
 def test_codex_sessionstart_records_the_root_thread(
@@ -263,7 +263,7 @@ def test_installed_codex_command_works_from_a_subdirectory(
         "list[dict[str, str]]", install.codex_hooks()["PostToolUse"][0]["hooks"]
     )
     command = handler["command"]
-    assert command == "tbhbdev identity record codex # tbhbdev alpha install"
+    assert command == "tbhbdev identity record codex # tbhbdev install"
     data = hook_data("codex-hook-posttooluse-apply-patch.json", repo, root)
     done = subprocess.run(
         ["sh", "-c", command],
