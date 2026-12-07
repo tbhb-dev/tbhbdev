@@ -17,6 +17,7 @@ from unit.identity.identity_examples import (
 )
 
 from tbhbdev.identity import models, trailers
+from tbhbdev.support.model import LAUNCH_VERSION_ENV
 
 
 def test_detect_innermost_wins() -> None:
@@ -280,3 +281,19 @@ def test_agy_models_table_rows_are_exact() -> None:
     assert models.AGY_MODELS == AGY_TABLE_ROWS
     for key, (provider, model, effort) in AGY_TABLE_ROWS.items():
         assert models.agy_model(key) == (f"{provider}:{model}", effort)
+
+
+def test_version_falls_back_to_the_launcher_stamp() -> None:
+    stamp = {LAUNCH_VERSION_ENV: "2.1.333"}
+    assert models.version("claude", stamp) == "2.1.333"
+    assert models.version("antigravity", stamp) == "2.1.333"
+    assert models.version("codex", stamp) is None
+    native = {
+        **stamp,
+        "CLAUDE_CODE_EXECPATH": "/x/2.1.316",
+        "ANTIGRAVITY_LS_VERSION": "cli-1.5.25",
+        "CODEX_VERSION": "0.171.0",
+    }
+    assert models.version("claude", native) == "2.1.316"
+    assert models.version("antigravity", native) == "1.5.25"
+    assert models.version("codex", native) == "0.171.0"

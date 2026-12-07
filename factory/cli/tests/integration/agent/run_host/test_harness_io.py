@@ -52,6 +52,7 @@ from tbhbdev.agent.run_host import preflight as host_preflight
 from tbhbdev.identity.commit.policy import RUN_MODEL_ENV
 from tbhbdev.identity.records import sha256_64
 from tbhbdev.identity.trailers import start_ok
+from tbhbdev.support.model import LAUNCH_VERSION_ENV
 lazy from tbhbdev.agent.run_host import state
 
 __all__ = ["pytestmark"]
@@ -861,3 +862,26 @@ def test_run_harness_serves_gh_refresh_while_running(
     with ExitStack() as stack:
         assert host_harness.run_harness(run, prepared, stack) == 0
     assert (seen, sock.exists()) == ([True], False)
+
+
+@pytest.mark.parametrize(
+    ("harness", "banner", "expected"),
+    [
+        (Harness.CLAUDE, "2.1.333 (Claude Code)", {LAUNCH_VERSION_ENV: "2.1.333"}),
+        (Harness.AGY, "1.5.25", {LAUNCH_VERSION_ENV: "1.5.25"}),
+        (Harness.CLAUDE, "no version here", {}),
+        (Harness.CODEX, "0.171.0", {}),
+    ],
+)
+def test_launch_version_is_read_from_the_harness_binary(
+    tmp_path: Path, harness: Harness, banner: str, expected: dict[str, str]
+) -> None:
+    binary = tmp_path / "harness"
+    binary.write_text(f"#!/bin/sh\necho '{banner}'\n")
+    binary.chmod(0o755)
+    assert host_harness.launch_version(harness, str(binary)) == expected
+
+
+def test_launch_version_ignores_a_missing_binary(tmp_path: Path) -> None:
+    missing = str(tmp_path / "absent")
+    assert host_harness.launch_version(Harness.CLAUDE, missing) == {}
