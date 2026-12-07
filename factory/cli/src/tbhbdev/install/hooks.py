@@ -1,6 +1,5 @@
 """Hook registrations for Claude Code, Codex and Antigravity."""
 
-import re
 import shlex
 from typing import TYPE_CHECKING, cast
 
@@ -9,7 +8,6 @@ if TYPE_CHECKING:
 
 
 MARK = "# tbhbdev install"
-_INSTALL_MARK = re.compile(r" # tbhbdev (?:[a-z]+ )?install\Z")
 AGY_EDITS = (
     "write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content"
 )
@@ -26,7 +24,7 @@ def ours(entry: object) -> bool:
         return False
     fields = cast("Json", entry)  # pragma: no mutate
     text = fields.get("command")
-    return isinstance(text, str) and _INSTALL_MARK.search(text) is not None
+    return isinstance(text, str) and text.endswith(f" {MARK}")
 
 
 def command(args: str, *, program: str = "tbhbdev") -> str:

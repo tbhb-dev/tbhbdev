@@ -16,16 +16,14 @@ run_bazel() { "$deadline" --foreground --kill-after=20s 25m bazelisk "$@"; }
 run_bazel query 'kind("^py_test rule$", //factory/cli/tests/...)' >"$temp/targets"
 test -s "$temp/targets"
 
-# The checked-in coverage config follows Python subprocesses. Keep raw
-# branch arcs from each test until the single coverage.py report.
+# Each test target records raw branch arcs itself, so this run has the action
+# keys of the CI shards and reuses their cached results. Keep the arcs from
+# each test until the single coverage.py report.
 test_status=0
 # Download the raw coverage files so they can be read from local paths.
 run_bazel test --config=ci --remote_download_regex='.*/test\.outputs/\.coverage$' \
   --target_pattern_file="$temp/targets" \
   --build_event_json_file="$temp/events.json" \
-  --nozip_undeclared_test_outputs \
-  --test_arg=--cov=tbhbdev --test_arg=--cov-config=pyproject.toml \
-  --test_arg=--cov-branch --test_arg=--cov-report= --test_arg=--cov-fail-under=0 \
   || test_status=$?
 
 echo 'Ten slowest targets (milliseconds)'

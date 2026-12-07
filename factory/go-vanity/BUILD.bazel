@@ -29,6 +29,14 @@ sh_test(
     env = {"PUBLISH_RLOCATIONPATH": "$(rlocationpath :publish_module.sh)"},
 )
 
+sh_test(
+    name = "tag_manifest_test",
+    size = "small",
+    srcs = ["tag_manifest_test.sh"],
+    data = ["tag_manifest.sh"],
+    env = {"TAG_MANIFEST_RLOCATIONPATH": "$(rlocationpath :tag_manifest.sh)"},
+)
+
 # The Worker's own npm packages, which the TypeScript checks read.
 npm_link_all_packages(name = "node_modules")
 

@@ -64,6 +64,7 @@ cli_py_library(
         ":issue_client",
         ":issue_create",
         ":issue_journal",
+        ":issue_link_edges",
         ":issue_projects",
         ":issue_relationships",
         ":issue_roll_up",
@@ -200,6 +201,7 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":issue_client",
+        ":issue_read_snapshot",
         "//factory/cli/src/tbhbdev:content_model",
         "//factory/cli/src/tbhbdev/pull_request:close",
     ],
@@ -248,5 +250,18 @@ cli_py_library(
     deps = [
         ":issue_link_checks",
         "//factory/cli/src/tbhbdev:content_model",
+    ],
+)
+
+cli_py_library(
+    name = "issue_read_snapshot",
+    srcs = ["issue_read_snapshot.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":issue_client",
+        ":issue_snapshot",
+        "//factory/cli/src/tbhbdev:content_model",
+        "//factory/cli/src/tbhbdev/support:git",
     ],
 )

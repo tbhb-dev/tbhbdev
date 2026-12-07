@@ -21,7 +21,6 @@ if TYPE_CHECKING:
 
 IDENTITY_MARKS = (
     git_templates.SHIM_MARK,
-    "# tbhbdev interim agent identity hook (tbhbdev interim install)",
     "# ascm interim agent identity hook (tools/interim/install.sh)",
 )
 

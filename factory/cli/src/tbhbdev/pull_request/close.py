@@ -373,6 +373,8 @@ def relationship_edge(
     if verb == "link" and args.parent is not None:
         return "unlink-sub" if args.remove else "link-sub", args.parent, first
     if verb == "link":
+        if args.duplicate_of is not None:
+            return "duplicate", first, args.duplicate_of
         verb = "unblock" if args.remove else "block"
     return verb, first, second
 
@@ -381,21 +383,43 @@ def write_relationship(args: argparse.Namespace) -> int:
     """Send the relationship write to content."""
     verb, first, second = relationship_edge(args)
     repo = pr_repository.origin_repository() if not first[0] or not second[0] else ""
+    first_ref, second_ref = issue_ref(first, repo), issue_ref(second, repo)
     try:
-        result = RELATIONSHIP_WRITES[verb](
-            issue_ref(first, repo),
-            issue_ref(second, repo),
-            caller="tbhbdev issue",
-            dry_run=args.dry_run,
-        )
+        if verb == "duplicate":
+            edge = content.write_duplicate(
+                first_ref, second_ref, remove=args.remove, dry_run=args.dry_run
+            )
+            result = None
+        else:
+            result = RELATIONSHIP_WRITES[verb](
+                first_ref, second_ref, caller="tbhbdev issue", dry_run=args.dry_run
+            )
+            edge = (
+                content.Edge.between(content.EdgeKind.PARENT, second_ref, first_ref)
+                if verb.endswith("-sub")
+                else content.Edge.between(
+                    content.EdgeKind.BLOCKER, first_ref, second_ref
+                )
+            )
     except subprocess.CalledProcessError as exc:
         print(exc.stderr, end="", file=sys.stderr)
         return exc.returncode
-    except content.Refused as exc:
+    except (content.Refused, RuntimeError) as exc:
         print(exc, file=sys.stderr)
         return 1
     if result is not None:
         print(json.dumps(result))
+    elif args.verb == "link":
+        print(
+            json.dumps(
+                {
+                    "issue": edge.issue.issue_id,
+                    "target": edge.target.issue_id,
+                    "forward": edge.forward,
+                    "reverse": edge.reverse,
+                }
+            )
+        )
     return 0
 
 

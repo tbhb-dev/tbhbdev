@@ -17,7 +17,7 @@ from tbhbdev.agent.decisions import runfiles_names as files
 from tbhbdev.agent.model import Invalid
 
 # Keep the transport's existing terminal_text export.
-from tbhbdev.guard.terminal import terminal_text as terminal_text  # noqa: PLC0414
+from tbhbdev.support.terminal import terminal_text as terminal_text  # noqa: PLC0414
 
 if TYPE_CHECKING:
     from tbhbdev.agent.model import Host, Settings
