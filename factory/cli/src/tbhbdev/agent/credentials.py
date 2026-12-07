@@ -62,7 +62,7 @@ class Delivery:
 
 def read(reference: str, *, label: str) -> str:
     try:
-        value = secrets.read(reference)
+        value = secrets.read(reference, resolve=host_tools.resolve)
     except secrets.SecretsError, OSError, ValueError:
         value = ""
     if not value.strip():
@@ -175,7 +175,7 @@ def _app_token(
         step = "mint"
         # Explicit permissions, so the token stays narrow whatever the App holds.
         return gh_app_api.mint_token(
-            gh_app_runtime.default_env(),
+            gh_app_runtime.default_env(resolve=host_tools.resolve),
             app_id=client_id,
             pem=pem,
             repository=f"{owner}/{name}",

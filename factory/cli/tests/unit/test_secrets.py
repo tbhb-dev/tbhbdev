@@ -844,9 +844,10 @@ def test_converted_key_reaches_only_ssh_add_stdin(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(
-        secrets, "connect", lambda: secrets.Connect(fake.token, [fake.url])
-    )
+    def fake_connect(**_kwargs: object) -> secrets.Connect:
+        return secrets.Connect(fake.token, [fake.url])
+
+    monkeypatch.setattr(secrets, "connect", fake_connect)
     settings = build_settings()
     refs = dataclasses.replace(
         settings.credentials[0],

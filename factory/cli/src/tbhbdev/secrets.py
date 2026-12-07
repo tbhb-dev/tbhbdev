@@ -20,11 +20,13 @@ message.
 
 import os
 import platform
+import shutil
 import stat
 import subprocess  # nosec B404
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, override
+lazy from collections.abc import Callable
 
 import httpx
 import httpx2
@@ -41,7 +43,6 @@ from tbhbdev.secrets_connect import (
     SecretsError,
     _objects,
 )
-lazy from tbhbdev.agent import host_tools
 lazy from tbhbdev.support.model import Invalid
 
 if TYPE_CHECKING:
@@ -131,7 +132,14 @@ def _linux_token() -> str:
     return value
 
 
-def token() -> str:
+def _resolve_security(resolve: Callable[[str], str] | None) -> str:
+    security = resolve("security") if resolve is not None else shutil.which("security")
+    if security is None:
+        raise FileNotFoundError
+    return security
+
+
+def token(*, resolve: Callable[[str], str] | None = None) -> str:
     """The Connect token in the current user's keychain or token file.
 
     Raises:
@@ -144,7 +152,7 @@ def token() -> str:
     if platform.system() != "Darwin":
         return _linux_token()
     try:
-        security = host_tools.resolve("security")
+        security = _resolve_security(resolve)
         # The keychain has no password, so unlocking it is idempotent and
         # holds no secret. It is locked again after every restart.
         subprocess.run(  # nosec B603 B607
@@ -223,9 +231,9 @@ def _text(value: Json, key: str) -> str:
     return entry if isinstance(entry, str) else ""
 
 
-def connect() -> Connect:
+def connect(*, resolve: Callable[[str], str] | None = None) -> Connect:
     """Connect with this user's token, at the configured endpoints."""
-    return Connect(token(), endpoints())
+    return Connect(token(resolve=resolve), endpoints())
 
 
 @dataclass(frozen=True)
@@ -313,8 +321,13 @@ def _new_field(label: str, value: str) -> Json:
 class Store:
     """Items in the vaults the token can reach, by vault and item name or ID."""
 
-    def __init__(self, backend: Backend | None = None) -> None:
-        self._backend = backend or connect()
+    def __init__(
+        self,
+        backend: Backend | None = None,
+        *,
+        resolve: Callable[[str], str] | None = None,
+    ) -> None:
+        self._backend = backend or connect(resolve=resolve)
 
     def _vault(self, ref: str) -> tuple[str, str]:
         vaults = self._backend.vaults()
@@ -497,9 +510,9 @@ class Store:
             raise SecretsError(message) from exc
 
 
-def read(ref: str) -> str:
+def read(ref: str, *, resolve: Callable[[str], str] | None = None) -> str:
     """The value a `vault/item/field` or `op://vault/item/field` reference names."""
-    return Store().read(ref)
+    return Store(resolve=resolve).read(ref)
 
 
 class ConnectUnavailableError(SecretsError):
