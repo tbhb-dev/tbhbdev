@@ -16,6 +16,12 @@ parent: README.md
 
 B1 stages all three sections behind a default-off switch. B2 stages `go.txt` under the same selection. Until B3 passes, only evaluation runs opt in. After activation, the loop scripts select these sections for a change touching Go source, a Go module, its Bazel rules, or its checks. At build time use the issue's Touches. At review and CI-fix time also inspect the changed paths, including removed files. Render the labels and module paths for that change into the brief. Keep the normal issue Outcome, Verification, tier, and delta instructions. Checkout-relative references must resolve. For each command-line section, cite the merged page under `factory/cli/docs/architecture/` or give its Go bootstrap issue and supply the source design page. On merge that source becomes a link. Vale and links check sections until DOC1 supplies `arc42_docs`. [Section issues](H-bootstrap-checks.md) [Standards](Q-standards.md)
 
+For an evaluation run, pass `--attr tbhb.brief.go-sections=true` to `tbhbdev agent launch`.
+Builds take paths from the issue's `Touches` line.
+For a review or a build with `--role ci_fix`, also pass `--attr tbhb.brief.go-base=REF`.
+Use the ref or commit that the pull request targets and make it available in the run checkout.
+The run host uses the diff from its merge base with the pinned head, including deletions.
+
 ## build-issue.v4
 
 > Read the brief’s exact checkout paths. The renderer lists the relevant pages under `docs/standards/` individually, including `docs/standards/ux-cli-human.md`, `docs/standards/ux-cli-agent.md` and `docs/standards/configuration.md` for those surfaces. Read the arc42 pages for the affected module and cite rules by ID. Record the property, safety or liveness, assumptions, and witness before editing. B1 tests those required fields in the build record. State the property and caller contract before editing. Limit command code to parsing and dispatch. Put policy and its interface in the domain, write IO in the adapter, and add the exact arch edge with the package. Use the existing runner, rooted file API, and test helpers.

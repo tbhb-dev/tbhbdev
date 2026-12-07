@@ -7,6 +7,7 @@ import json
 import subprocess
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, cast
+from unittest.mock import Mock
 
 import pytest
 from agent_example import settings
@@ -16,7 +17,8 @@ from tbhbdev.content import issue_link_edges as edges
 from tbhbdev.content.issue_client import IssueRef
 from tbhbdev.content_model import Json, Refused
 from tbhbdev.identity import trailers as identity_trailers
-from tbhbdev.pull_request import attribution, close, opened, repository, tools
+from tbhbdev.pull_request import attribution, close, opened, repository
+from tbhbdev.support import tools
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -343,7 +345,7 @@ def test_a_non_blank_reason_is_kept_as_given(gh: Gh) -> None:
     assert "  why  \n" in gh.calls[-1][-1]
 
 
-def test_the_real_gh_runs_through_pr_run(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_real_gh_runs_through_shared_tools(monkeypatch: pytest.MonkeyPatch) -> None:
     seen: list[list[str]] = []
 
     def fake_run(argv: list[str], **_: object) -> subprocess.CompletedProcess[str]:
@@ -793,14 +795,12 @@ class EdgeClient:
             "id": 1000 + number,
             "node_id": node(number),
             "url": path,
-            "type": {"name": "Task"},
+            "type": {"name": "Feature" if number == OTHER.number else "Task"},
         }
         if path.startswith("/repos/example/demo/pulls/"):
             return {"merged": number == MERGED_PR.number}
         if number >= CLOSED_PR.number:
             issue |= {"state": "closed", "pull_request": {}}
-        if number == OTHER.number:
-            issue["type"] = {"name": "Feature"}
         return issue
 
     def graphql(self, query: str, variables: Json) -> Json:
@@ -968,3 +968,38 @@ def test_v1_only_a_merged_pull_request_satisfies_a_prerequisite() -> None:
 def test_a_closed_issue_blocker_is_satisfied_and_an_open_one_is_not() -> None:
     api = EdgeClient()
     assert not edges.satisfied(api, OTHER)
+
+
+@pytest.mark.parametrize("remove", [False, True])
+def test_dependency_flags_write_the_same_edge(
+    monkeypatch: pytest.MonkeyPatch, remove: bool
+) -> None:
+    blocked, blocker = (f"/repos/example/demo/issues/{n}" for n in (7, 9))
+    answers: dict[str, object] = {
+        blocked: {"id": 107, "url": blocked},
+        blocker: {"id": 109, "url": blocker},
+        f"{blocker}/dependencies/blocked_by?per_page=100": list[object](),
+    }
+    verb = "unblock" if remove else "block"
+    path = f"{blocked}/dependencies/blocked_by"
+    expected = (
+        ("DELETE", f"{path}/109") if remove else ("POST", path, {"issue_id": 109})
+    )
+    writes = Mock(return_value={})
+
+    def rest(method: str, url: str, *args: object) -> object:
+        return answers[url] if method == "GET" else writes(method, url, *args)
+
+    monkeypatch.setattr("tbhbdev.content.issues.GitHubClient", lambda: Mock(rest=rest))
+    monkeypatch.setattr("tbhbdev.content.issue_relationships.audit", Mock())
+    first, second = "example/demo#7", "example/demo#9"
+    link = ["link", first, "--blocked-by", second]
+    for argv in (
+        [verb, first, "--by", second],
+        [verb, first, "--blocked-by", second],
+        [verb, second, "--blocking", first],
+        [*link, "--remove"] if remove else link,
+    ):
+        assert close.main(["issue", *argv]) == 0
+        writes.assert_called_once_with(*expected)
+        writes.reset_mock()

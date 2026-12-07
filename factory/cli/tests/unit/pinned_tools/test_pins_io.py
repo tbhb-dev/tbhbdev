@@ -13,6 +13,18 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
+@pytest.mark.parametrize("pin", [None, '{"vale": ""}', '{"vale": 123}', "{}", "{"])
+def test_tool_version_pin_must_be_readable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, pin: str | None
+) -> None:
+    path = tmp_path / "pins.json"
+    monkeypatch.setattr(tool_pins, "VERSIONS", path)
+    if pin is not None:
+        path.write_text(pin)
+    with pytest.raises(SystemExit, match=r"vale version pin.*pins.json"):
+        tool_pins.pinned_version("vale")
+
+
 @pytest.mark.parametrize(
     ("installed", "problem"),
     [

@@ -1,0 +1,7 @@
+### Go
+- G1 Does the command translate arguments into a typed request? Does the domain own its interfaces, with SDK and process calls confined to adapters?
+- G2 Can the model validate supplied data without IO? Does only config/load read settings, preserve origins and reject surplus keys?
+- G3 Do wrapping and error types preserve cause, code, fix and exit class? Do the actual stdout, stderr and status match the caller's contract?
+- G4 Which property fails on a bad transition? Do race, branch coverage, fuzz seeds and a built-binary fixture exercise that boundary?
+- G5 Can help, version and hook dispatch start without eager setup? Do import, init, allocation and size checks cover the change?
+- G6 Does Gazelle produce a clean tree? Do module, arch, modern Go and nogo checks pass on the changed packages and their tests?

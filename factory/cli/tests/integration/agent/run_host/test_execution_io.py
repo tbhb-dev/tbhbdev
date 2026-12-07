@@ -3,6 +3,7 @@
 import dataclasses
 import json
 import os
+import re
 import select
 import shutil
 import subprocess
@@ -19,7 +20,9 @@ from unittest.mock import Mock
 
 import pytest
 from agent_host_example import (
+    commit,
     constant,
+    git,
     local_mirror_fetches,
     make_run,
     repository,
@@ -546,6 +549,119 @@ def test_the_brief_carries_the_harness_subagent_rule(
     text = run.files.path("prompt").read_text()
     assert (render.AGY_SUBAGENTS in text) is (harness is Harness.AGY)
     assert (render.CODEX_SUBAGENTS in text) is (harness is Harness.CODEX)
+
+
+@pytest.mark.parametrize(
+    ("kind", "enabled", "selection"),
+    [
+        (kind, enabled, selection)
+        for kind in ("build", "review", "ci_fix")
+        for enabled, selection in (
+            (False, "go"),
+            (True, "go"),
+            (True, "mixed"),
+            (True, "python"),
+            (True, "standalone"),
+        )
+    ]
+    + [("read", True, "go"), ("review", True, "missing-base")],
+)
+def test_go_evaluation_brief(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    kind: str,
+    selection: str,
+    *,
+    enabled: bool,
+) -> None:
+    # Use a local checkout so the review and CI-fix cases see a real deletion.
+    checkout, clone = repository(tmp_path / "repo")
+    local_mirror_fetches(monkeypatch, checkout.parent / "origin")
+    module = checkout / "factory/cli"
+    package = module / "internal/example"
+    package.mkdir(parents=True)
+    (module / "go.mod").write_text("module example\n")
+    (module / "BUILD.bazel").write_text('py_test(name = "python_test")\n')
+    checks = module / "go_checks"
+    checks.mkdir()
+    (checks / "BUILD.bazel").write_text('go_fix_test(name = "go_fix_test")\n')
+    (package / "BUILD.bazel").write_text('go_test(name = "example_test")\n')
+    source = (checkout if selection == "standalone" else package) / "example.go"
+    source.write_text("package example\n")
+    base = commit(checkout, "add Go package")
+    paths = []
+    if selection != "python":
+        source.unlink()
+        paths.append(source.relative_to(checkout).as_posix())
+    if selection in {"mixed", "python"}:
+        (module / "example.py").write_text("# Python change\n")
+        paths.append("factory/cli/example.py")
+    head = commit(checkout, "change package")
+    git(checkout, "push", "origin", "main", "HEAD:refs/heads/fix")
+    pinned = kind in {"read", "review"}
+    attributes = {"tbhb.brief.go-sections": "true"} if enabled else {}
+    if enabled and kind in {"review", "ci_fix"} and selection != "missing-base":
+        attributes["tbhb.brief.go-base"] = base
+    run = make_run(
+        tmp_path,
+        profile=kind if pinned else "build",
+        commit=head if pinned else None,
+        role=kind,
+        expect_commit=not pinned,
+        attributes=attributes,
+        fetch_refs=["refs/heads/fix"] if kind == "ci_fix" else [],
+        start_ref="refs/heads/fix" if kind == "ci_fix" else None,
+    )
+    monkeypatch.setenv("HOME", str(run.home))
+    if selection == "missing-base":
+        with pytest.raises(Invalid, match="Go evaluation reviews and CI fixes need"):
+            worktree_checkout.create(clone, run.files.name, run.request)
+        return
+    worktree = worktree_checkout.create(clone, run.files.name, run.request)
+    text = "## Outcome\n\nKeep this task.\n\n## Verification\n\nKeep this check.\n"
+    if kind == "build":
+        text += f"\nTouches: {', '.join(paths)}\n"
+    host_execution.prepare_brief(run, worktree, text, preflight_only=True)
+    actual = run.files.path("prompt").read_text()
+    generic = render.brief(
+        text,
+        profile=run.request.profile,
+        harness=run.request.harness,
+        start_ref=run.request.start_ref,
+    )
+    if not enabled or selection == "python" or kind == "read":
+        assert actual == generic
+        return
+    section = actual.removeprefix(generic)
+    assert section.startswith("\n\n## Go ")
+    if selection == "standalone":
+        assert "affected module declarations" not in section
+        assert re.findall(r"`(//[^`]+)`", section) == ["//:gazelle_test"]
+        return
+    assert re.findall(r"`([^`]+\.md)`", section) == [
+        "docs/standards/go.md",
+        "docs/standards/go-boundaries.md",
+        "docs/standards/go-testing.md",
+        "docs/standards/go-performance.md",
+        "docs/standards/ux-cli-human.md",
+        "docs/standards/ux-cli-agent.md",
+        "docs/standards/configuration.md",
+        "factory/docs/designs/go-cli-bootstrap/E-modules-and-bazel.md",
+        "factory/docs/designs/go-cli-bootstrap/J-boundaries.md",
+        "factory/docs/designs/go-cli-bootstrap/C-output-and-errors.md",
+        "factory/docs/designs/go-cli-bootstrap/D-configuration.md",
+    ]
+    assert "`factory/cli/go.mod`" in section
+    assert re.findall(r"`(//[^`]+)`", section) == [
+        "//:gazelle_test",
+        "//factory/cli/go_checks:go_fix_test",
+        "//factory/cli/internal/example:example_test",
+    ]
+    assert {
+        "build": "assumptions and witness",
+        "review": "assigned tier and round",
+        "ci_fix": "--test_output=errors",
+    }[kind] in section
 
 
 @pytest.mark.parametrize(

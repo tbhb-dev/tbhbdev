@@ -36,6 +36,17 @@ repo_files(visibility = [
 # gazelle:python_generation_mode file
 # gazelle:map_kind py_library cli_py_library //factory/cli:python.bzl
 # gazelle:exclude checks
+# gazelle:map_kind go_test go_test //factory:go.bzl
+# gazelle:prefix go.tbhb.dev/tbhbdev/factory/cli
+
+exports_files(
+    [
+        ".go-arch-lint.yml",
+        "go.mod",
+        "go.sum",
+    ],
+    visibility = ["//factory/cli/go_checks:__pkg__"],
+)
 
 exports_files([
     "combine_coverage.sh",
@@ -252,7 +263,7 @@ write_file(
                 "tbhbdev.identity.records": 237,
                 "tbhbdev.identity.trailers": 187,
                 "tbhbdev.pinned_tools.__init__": 180,
-                "tbhbdev.pinned_tools.resolve": 180,
+                "tbhbdev.support.resolve": 180,
             },
         }),
         "",
