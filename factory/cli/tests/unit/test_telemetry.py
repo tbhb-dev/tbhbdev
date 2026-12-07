@@ -272,7 +272,7 @@ def test_diagnostic_ignores_stream_errors(
     monkeypatch.setattr(stderr, operation, fail)
     with monkeypatch.context() as patch:
         patch.setattr(sys, "stderr", stderr)
-        telemetry._resolve_environment()  # noqa: SLF001 -- bypass the outer safeguard
+        telemetry._report({})  # noqa: SLF001 -- bypass the outer safeguard
     assert fail.call_count == 1
 
 
@@ -281,7 +281,7 @@ def test_diagnostic_writes_to_original_stderr(
 ) -> None:
     with monkeypatch.context() as patch:
         patch.setattr(sys, "stderr", sys.__stderr__)
-        telemetry._resolve_environment()  # noqa: SLF001 -- exercise the diagnostic
+        telemetry._report({})  # noqa: SLF001 -- exercise the diagnostic
     assert capfd.readouterr() == ("", diagnostic("none", "none"))
 
 
@@ -415,6 +415,21 @@ def test_endpoint_default(
     assert dict(os.environ) == expected_environment
 
 
+def test_invalid_endpoint_reports_once_and_preserves_launch(
+    monkeypatch: pytest.MonkeyPatch,
+    local_export: dict[str, str | None],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("TBHB_TELEMETRY_ENDPOINT", "not-a-url")
+
+    assert telemetry.command(lambda: 7) == 7
+    assert local_export == {}
+    assert capsys.readouterr() == (
+        "",
+        "telemetry: TBHB_TELEMETRY_ENDPOINT must be an HTTP or HTTPS URL\n",
+    )
+
+
 class InlineExportThread(threading.Thread):
     """Run the export worker before telemetry waits for its result."""
 
@@ -519,7 +534,7 @@ def test_resolver_failure_preserves_launch(
         print("launch")  # noqa: T201 -- exercise the CLI's standard output
         return outcome
 
-    monkeypatch.setattr(telemetry, "_resolve_environment", broken)
+    monkeypatch.setattr(telemetry, "_resolve_settings", broken)
     monkeypatch.setattr(agent_settings, "load", settings)
     monkeypatch.setattr(coordinator, "dispatch", launch)
     assert run_agent(execution_arguments(tmp_path / "prompt")) == outcome

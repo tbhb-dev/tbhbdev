@@ -531,6 +531,18 @@ def test_writer_rejects_invalid_routing(
     client.assert_not_called()
 
 
+def test_issue_reports_invalid_store_once(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("TBHBDEV_ISSUE_STORE", "")
+
+    assert cli.main(["issue", "list"]) == 64
+    assert capsys.readouterr() == (
+        "",
+        "tbhbdev issue: TBHBDEV_ISSUE_STORE must be a non-blank path\n",
+    )
+
+
 def test_vault_writer_requires_frontmatter(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
