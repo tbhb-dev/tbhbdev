@@ -410,3 +410,22 @@ def test_main_hooks_only_removes_home_mise_files(world: World) -> None:
     assert command.main(["--hooks-only"], "tbhbdev install") == 0
     assert not config.exists()
     assert not lock.exists()
+
+
+def test_main_reports_unremovable_home_mise_file(
+    world: World,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    mise_dir = world.home / ".config" / "mise"
+    mise_dir.mkdir(parents=True)
+    config = mise_dir / "config.toml"
+    config.write_text('[tools]\ncue = "0.18.0"\n', encoding="utf-8")
+
+    def fail_unlink(self: Path, *, missing_ok: bool = False) -> None:
+        del self, missing_ok
+        raise OSError
+
+    monkeypatch.setattr(type(config), "unlink", fail_unlink)
+    assert command.main(["--hooks-only"], "tbhbdev install") == 1
+    assert f"could not remove {config}:" in capsys.readouterr().err

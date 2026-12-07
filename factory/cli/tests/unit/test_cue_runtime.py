@@ -142,3 +142,15 @@ def test_resolve_finds_installed_mise_cue_for_checkout_without_cue_pin(
     (other / "mise.toml").write_text('[tools]\ngo = "1.27.4"\n', encoding="utf-8")
     monkeypatch.setattr("shutil.which", no_mise)
     assert cr.resolve(other) == installed
+
+
+def test_resolve_ignores_incomplete_mise_cue_install_dir(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    (tmp_path / "mise/installs/cue/0.0.0").mkdir(parents=True)
+    other = tmp_path / "other"
+    other.mkdir()
+    (other / "mise.toml").write_text('[tools]\ngo = "1.27.4"\n', encoding="utf-8")
+    monkeypatch.setattr("shutil.which", no_mise)
+    with pytest.raises(cr.CUEError):
+        cr.resolve(other)
