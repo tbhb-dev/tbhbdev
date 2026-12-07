@@ -24,15 +24,10 @@ from tbhbdev import (
     issue_status,
     userconfig,
 )
-from tbhbdev.content import (
-    issue_client,
-    issue_plans,
-    issue_read,
-    issue_relations,
-    issue_transfer,
-)
+from tbhbdev.content import issue_client, issue_read, issue_relations, issue_transfer
 from tbhbdev.content import issues as content
 from tbhbdev.content.issue_client import GitHubClient, SubprocessError, visibility
+from tbhbdev.content.issue_plans import members
 from tbhbdev.content.issues import IssueRef, WorkNote
 from tbhbdev.support import locks
 from tbhbdev.userconfig import ConfigError
@@ -165,8 +160,7 @@ def _run_read(args: argparse.Namespace) -> str:
         raise content.Refused(msg)
     issues = cast("list[dict[str, object]]", store["issues"])
     if args.verb == "list":
-        if args.plan:
-            issues = issue_plans.members(issues, args.plan)
+        issues = members(issues, args.plan)
         end = args.cursor + args.limit if args.limit is not None else None
         page = issues[args.cursor : end]
         if args.json:
