@@ -10,7 +10,7 @@ uv run --package tbhbdev tbhbdev <tool> [args...]
 
 `tbhbdev` with no arguments lists the tools. After the tool's name come that tool's own arguments, and it exits with its own codes.
 
-To put `tbhbdev` on PATH, which the agent harness and Git hooks need, install it as a uv tool:
+To put `tbhbdev` on PATH, which the harness and Git hooks need, install it as a uv tool:
 
 ```sh
 uv tool install "git+https://github.com/tbhb-dev/tbhbdev#subdirectory=factory/cli"
@@ -129,7 +129,7 @@ The GitHub credential (`gh`) is optional. Without it, a build run requests its G
 - [Prose check](docs/reference/prose-check.md)
 - [Agent hosts](docs/reference/agent-hosts.md)
 - [Plugins](docs/reference/plugins.md)
-- [Agent commands](docs/reference/agent/commands/index.md)
+- [Agent commands](docs/reference/agent-tools/commands/index.md)
 
 ## Layout
 

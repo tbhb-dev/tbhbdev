@@ -27,7 +27,7 @@ if [[ $failed != null ]]; then
   status=1
 fi
 if [[ $branch_exempt == false ]]; then
-  added_file=$(mktemp "${TMPDIR:-/tmp}/pr-size-added.XXXXXX")
+  added_file=$(mktemp "${TMPDIR:-/tmp}/pr-size-paths.XXXXXX")
   trap 'rm -f "$added_file"' EXIT
   "$git" -C "$BUILD_WORKSPACE_DIRECTORY" diff -M --diff-filter=A --name-only -z "$1...$2" >"$added_file"
   flat_added=()

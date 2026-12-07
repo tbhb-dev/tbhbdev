@@ -290,4 +290,4 @@ printf 'def test_old(): assert True\n' >factory/cli/tests/test_existing.py
 "$git" rm -q factory/cli/tests/test_delete_me.py
 commit
 flat_check 0 agent/feature-work
-printf 'PASS: both limits, boundaries, free lines, exemptions, Bazel, Renovate, the root-commit baseline and the flat-test gate\n'
+printf 'PASS: both limits, boundaries, free lines, exemptions, Bazel, Renovate, the root-commit baseline, the flat-test gate\n'

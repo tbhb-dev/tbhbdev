@@ -24,13 +24,13 @@ okf_version: "0.2"
 * [Content writes](reference/content.md) - Shared GitHub content validation and writes for plugins.
 * [Content model](reference/content-model.md) - Markdown normalization, source spans, and content metrics.
 * [Plugins](reference/plugins.md) - Configuration from installed packages.
-* [Agent commands](reference/agent/commands.md) - Interim agent commands, installation, and harness hooks.
-* [Agent configuration](reference/agent/agent-configuration.md) - Agent settings, run requests, and host preparation.
-* [Agent isolation limits](reference/agent/agent-isolation-limits.md) - Agent isolation constraints, coordination, and cleanup.
-* [agy brain directories](reference/agent/agy-brain-directories.md) - How an agy run maps to its brain directory, and which brain files a reader may open.
-* [Secret scan](reference/agent/secret-scan.md) - Secret scanning for pull request and merge messages.
-* [No self-approval](reference/agent/no-self-approval.md) - Pull request authorship, approval guards, and closing commands.
-* [Review drafts](reference/agent/review-drafts.md) - Drafting and checking pull request reviews.
-* [Repository settings](reference/agent/repository-settings.md) - Standard repository settings and bootstrap behavior.
-* [Monorepo import](reference/agent/monorepo.md) - Mapping, importing and verifying a public repository's files at one commit.
-* [GitHub polling](reference/agent/github-polling.md) - GitHub event delivery, polling guards, and request budgets.
+* [Agent commands](reference/agent-tools/commands.md) - Interim agent commands, installation, and harness hooks.
+* [Agent configuration](reference/agent-tools/agent-configuration.md) - Agent settings, run requests, and host preparation.
+* [Agent isolation limits](reference/agent-tools/agent-isolation-limits.md) - Agent isolation constraints, coordination, and cleanup.
+* [agy brain directories](reference/agent-tools/agy-brain-directories.md) - How an agy run maps to its brain directory, and which brain files a reader may open.
+* [Secret scan](reference/agent-tools/secret-scan.md) - Secret scanning for pull request and merge messages.
+* [No self-approval](reference/agent-tools/no-self-approval.md) - Pull request authorship, approval guards, and closing commands.
+* [Review drafts](reference/agent-tools/review-drafts.md) - Drafting and checking pull request reviews.
+* [Repository settings](reference/agent-tools/repository-settings.md) - Standard repository settings and bootstrap behavior.
+* [Monorepo import](reference/agent-tools/monorepo.md) - Mapping, importing and verifying a public repository's files at one commit.
+* [GitHub polling](reference/agent-tools/github-polling.md) - GitHub event delivery, polling guards, and request budgets.

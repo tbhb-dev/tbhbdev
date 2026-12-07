@@ -16,7 +16,7 @@ import {
 const swatch = (scale: string, step: number, alpha: boolean) =>
   html`<button
     type="button"
-    class="tbhb-swatch ${alpha ? "tbhb-alpha" : "tbhb-solid"}"
+    class="tbhb-swatch ${alpha ? "tbhb-swatch-alpha" : "tbhb-solid"}"
     data-scale=${scale}
     data-step=${swatchStep(step, alpha)}
     aria-label=${swatchName(scale, step, alpha)}

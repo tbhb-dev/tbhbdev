@@ -20,7 +20,7 @@
     "labels": [],
     "draft": false,
     "head": {
-      "ref": "chore/tbhbdev-cli",
+      "ref": "chore/tbhbdev",
       "sha": "307f8c4852a38a3cf61e6a1ef299d1eb217fdead"
     },
     "base": {

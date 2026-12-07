@@ -17,7 +17,7 @@ from unittest.mock import Mock
 import pytest
 from fake_tool import write_fake
 
-from tbhbdev import command as command_registry
+from tbhbdev import command as cli_command
 from tbhbdev import userconfig
 from tbhbdev.agent.model import OS, Host
 from tbhbdev.host import command as hc
@@ -191,7 +191,7 @@ def test_cli(monkeypatch: pytest.MonkeyPatch) -> None:
     result = hc.cli_check()
     assert (result.ok, result.repair) == (False, "reinstall-cli")
     monkeypatch.setattr(hc.version, "line", lambda: "tbhbdev 0.1.0 (abc123)")
-    monkeypatch.setitem(command_registry.COMMAND_MODULES, "gone", ("tbhbdev.gone", "x"))
+    monkeypatch.setitem(cli_command.COMMAND_MODULES, "gone", ("tbhbdev.gone", "x"))
     assert "tbhbdev.gone" in hc.cli_check().value
 
 

@@ -169,7 +169,7 @@ filegroup(
 
 filegroup(
     name = "agent_docs",
-    srcs = glob(["docs/reference/agent/**"]),
+    srcs = glob(["docs/reference/agent-tools/**"]),
     visibility = [
         "//factory/cli/tests:__pkg__",
         "//factory/cli/tests/integration/monorepo:__pkg__",

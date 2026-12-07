@@ -42,7 +42,7 @@ func ReadManifest(name string) ([]Entry, error) {
 		return nil, err
 	}
 	var entries []Entry
-	for _, line := range strings.Split(strings.TrimSuffix(string(data), "\n"), "\n") {
+	for line := range strings.SplitSeq(strings.TrimSuffix(string(data), "\n"), "\n") {
 		fields := strings.Split(line, "\t")
 		if len(fields) != 3 {
 			return nil, fmt.Errorf("manifest line %q is not <role>\\t<source>\\t<path>", line)

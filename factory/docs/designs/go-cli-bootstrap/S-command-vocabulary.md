@@ -5,14 +5,6 @@ description: Use one list of nouns, one list of verbs and one cached tree check.
 tags: [cli, go, design]
 status: draft
 parent: README.md
-generated:
-  - role: generated
-    harness: codex:0.171.0
-    model: openai:gpt-6.2-sol
-    effort: high
-    surface: exec
-    session: sha-256-64:5791e98cf8338ef1
-    at: "2026-12-07T13:33:40Z"
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -24,7 +16,7 @@ generated:
 
 <!-- cspell:words sendmessage -->
 
-Use `<noun> <verb>` or `<noun> <noun> <verb>`. Use the noun for the object. A nested noun narrows it, as in `review thread list`. The [mapping](S-command-tree.md) covers existing entry points. The bootstrap adds `version view`, `config show [KEY]`, `config check` and `repo view`. Root help and version flags are shortcuts. Keep Cobra's built-in help and completion machinery from introducing unregistered public leaves.
+Use `<noun> <verb>` or `<noun> <noun> <verb>` for a runnable path. A nested noun narrows the object, as in `review thread list`. See the [mapping](S-command-tree.md) for existing entry points. The skeleton release includes root help and version flags. Proposed leaves for the later release include `version view`, `config show [KEY]`, `config check` and `repo view`. Keep Cobra's built-in help and completion machinery from introducing unregistered public leaves.
 
 ## Nouns
 
@@ -62,4 +54,4 @@ Product names, established abbreviations and fixed hook subjects are literal ent
 
 ## Cached test for the Cobra command tree
 
-Build the real root with inert providers. Skip Cobra's built-in `help` and `completion` subtrees by name. Walk all other registered children, including hidden commands and aliases. Assert two or three words per runnable path. Check groups against the noun list and leaves against the verb list. Match each canonical leaf to one operation in the reviewed map. Fail on duplicate operation IDs or a missing or extra release path. Reject runnable groups and collisions between aliases and leaves. Check that the two root flags identify the same build and every experimental leaf shows its stability in help and warns on use. Mark future ports as planned in the inventory so the bootstrap test requires only released leaves. Test the checker against an extra level, plural group, unknown verb, and two paths for one operation. Bazel declares the vocabulary, expected operations, and command packages as inputs. The cached check runs without IO or a clock. [Epic](H-bootstrap-epic.md)
+Build the real root with inert providers. Skip Cobra's built-in `help` and `completion` subtrees by name. Walk all other registered children, including hidden commands and aliases. Assert two or three words per runnable path. Groups must use nouns from the list and leaves must use verbs from the list. Match each canonical leaf to one operation in the reviewed map. Fail on duplicate operation IDs or a missing or extra release path. Reject runnable groups and collisions between aliases and leaves. Require both root version flags to identify the same build. Every experimental leaf must show its stability in help and warn on use. Mark future ports as planned in the inventory so U1b requires only the leaves in the later release. Test the checker against an extra level, plural group, unknown verb, and two paths for one operation. Bazel declares the vocabulary, expected operations, and command packages as inputs. The cached check runs without IO or a clock. [Epic](H-bootstrap-epic.md)

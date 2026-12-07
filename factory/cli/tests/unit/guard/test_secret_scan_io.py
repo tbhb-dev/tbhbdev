@@ -12,7 +12,8 @@ from pathlib import Path
 import pytest
 from fake_tool import PRIVATE_CONFIG, write_fake, write_private_config
 
-from tbhbdev.guard import secret_scan
+import tbhbdev
+from tbhbdev.guard import scan_config_path, secret_scan
 
 # A committed config with one rule of its own and none of gitleaks' defaults,
 # so each finding below comes from exactly one of the two configs.
@@ -560,3 +561,45 @@ def test_a_github_token_is_refused_in_a_repository_without_extend(root: Path) ->
     (root / ".gitleaks.toml").write_text(OVERRIDE)
     token = "gh" + "p_" + "aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY3zA5"
     assert "github-pat" in refusal(f"the token is {token}\n", root)
+
+
+def launched(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
+    """Place the CLI package in a run bundle `run.1.cli`; its folder of runs."""
+    runs = tmp_path / "agent-runs"
+    module = runs / "run.1.cli" / "lib" / "tbhbdev" / "__init__.py"
+    monkeypatch.setattr(tbhbdev, "__file__", str(module))
+    return runs
+
+
+def test_a_launch_reads_the_scan_config_beside_its_bundle(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    runs = launched(monkeypatch, tmp_path)
+    runs.mkdir()
+    shipped = runs / "run.1.scan.toml"
+    shipped.write_text("")
+
+    assert scan_config_path.resolve() == shipped
+
+
+def test_a_launch_without_a_scan_config_refuses_despite_the_home_file(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    launched(monkeypatch, tmp_path)
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    home_file = tmp_path / "home" / ".config" / "gitleaks" / "private.toml"
+    home_file.parent.mkdir(parents=True)
+    home_file.write_text("")
+
+    with pytest.raises(SystemExit, match="the launch didn't include a scan config"):
+        scan_config_path.resolve()
+
+
+def test_outside_a_launch_the_home_file_is_read(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(tbhbdev, "__file__", "/usr/lib/tbhbdev/x.py")
+    monkeypatch.setenv("HOME", str(tmp_path))
+
+    home_file = tmp_path / ".config" / "gitleaks" / "private.toml"
+    assert scan_config_path.resolve() == home_file

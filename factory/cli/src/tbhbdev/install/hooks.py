@@ -24,7 +24,7 @@ def ours(entry: object) -> bool:
         return False
     fields = cast("Json", entry)  # pragma: no mutate
     text = fields.get("command")
-    return isinstance(text, str) and text.endswith(MARK)
+    return isinstance(text, str) and text.endswith(f" {MARK}")
 
 
 def command(args: str, *, program: str = "tbhbdev") -> str:

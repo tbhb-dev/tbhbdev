@@ -2,12 +2,9 @@
 description: Fail-closed gitleaks scan of text before it is posted.
 generated:
   - role: generated
-    harness: codex:0.171.0
-    model: openai:gpt-6.2-sol
-    effort: high
-    surface: exec
-    session: sha-256-64:5791e98cf8338ef1
-    at: "2026-12-07T13:33:40Z"
+    harness: claude-code
+    model: anthropic:claude-sonnet-5-5
+    at: "2026-11-22T00:00:00Z"
 status: stable
 tags: [secrets]
 title: Gitleaks check
@@ -16,7 +13,7 @@ type: Reference
 
 # Gitleaks check
 
-`tbhbdev.gitleaks_check` scans text for secrets before a tool posts it. It's a thin public wrapper over the [secret scan](agent/secret-scan.md) of `tbhbdev pr` and `tbhbdev merge`, which describes the private config, the canary rule and the visibility rules.
+`tbhbdev.gitleaks_check` scans text for secrets before a tool posts it. It's a thin public wrapper over the [secret scan](agent-tools/secret-scan.md) of `tbhbdev pr` and `tbhbdev merge`, which describes the private config, the canary rule and the visibility rules.
 
 ```python
 scan_text(text: str, what: str, *, root: Path, gitleaks: str, visibility: str) -> None

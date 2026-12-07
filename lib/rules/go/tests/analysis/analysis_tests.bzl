@@ -10,10 +10,11 @@ load("@rules_testing//lib:truth.bzl", "matching")
 load("@rules_testing//lib:unit_test.bzl", "unit_test")
 load("@rules_testing//lib:util.bzl", "util")
 load("@tbhb_rules//quality:defs.bzl", "mutation_os_constraints")
-load("//:defs.bzl", "GolangciLintInfo", "go_arch_lint_test", "go_deadcode_test", "go_mod_scan_test", "go_mod_tidy_test", "golangci_lint_aspect_factory", "gomutants_test")
+load("//:defs.bzl", "GolangciLintInfo", "go_arch_lint_test", "go_deadcode_test", "go_fix_test", "go_mod_scan_test", "go_mod_tidy_test", "golangci_lint_aspect_factory", "gomutants_test")
 load("//private:golangci_lint.bzl", "main_repo_label")
 load("//private:gomutants.bzl", "default_flags")
 load("//tests/golangci:linters.bzl", "fixture_lint", "fixture_lint_test")
+load("//tests/siblings:linters.bzl", "app_lint")
 
 FIXTURE = "//tests/golangci/fixture"
 
@@ -34,6 +35,7 @@ def _reports_rule(aspect):
 # The reports an aspect makes for `deps`, as default outputs.
 fixture_reports = _reports_rule(fixture_lint)
 tests_only_reports = _reports_rule(tests_only_lint)
+app_reports = _reports_rule(app_lint)
 
 def _report_files(*names):
     predicates = []
@@ -71,6 +73,10 @@ def _test_binary_without_sources(name):
 def _test_rule_kinds(name):
     util.helper_target(tests_only_reports, name = name + "_subject", deps = [FIXTURE + "/b:b_test"], testonly = True)
     analysis_test(name = name, impl = _expect_reports("b_test"), target = name + "_subject")
+
+def _test_scopes_to_go_mod(name):
+    util.helper_target(app_reports, name = name + "_subject", deps = ["//tests/siblings/app/label:label_test"], testonly = True)
+    analysis_test(name = name, impl = _expect_reports("label", "label_test"), target = name + "_subject")
 
 def _expect_failure(text):
     def impl(env, target):
@@ -323,6 +329,52 @@ def _test_mutation_oses_bad_name(name):
         expect_failure = True,
     )
 
+def _test_fix_without_go_sources(name):
+    util.helper_target(
+        go_fix_test,
+        name = name + "_subject",
+        srcs = [FIXTURE + ":repo_files"],
+        go_mod = FIXTURE + ":go.mod",
+        tags = ["manual"],
+    )
+    analysis_test(
+        name = name,
+        impl = _expect_failure("srcs reach no Go source of the main repository"),
+        target = name + "_subject",
+        expect_failure = True,
+    )
+
+def _test_fix_source_outside_module(name):
+    util.helper_target(
+        go_fix_test,
+        name = name + "_subject",
+        srcs = ["//tests/gofix/outdated"],
+        go_mod = "//tests/gofix/modern:go.mod",
+        tags = ["manual"],
+    )
+    analysis_test(
+        name = name,
+        impl = _expect_failure("tests/gofix/outdated/outdated.go is not in the module directory *tests/gofix/modern/"),
+        target = name + "_subject",
+        expect_failure = True,
+    )
+
+def _test_fix_proxy_not_a_proxy(name):
+    util.helper_target(
+        go_fix_test,
+        name = name + "_subject",
+        srcs = ["//tests/gofix/modern"],
+        go_mod = "//tests/gofix/modern:go.mod",
+        proxy = "//tests/gofix/modern:go.mod",
+        tags = ["manual"],
+    )
+    analysis_test(
+        name = name,
+        impl = _expect_failure("proxy must be a go_mod_proxy repository's :proxy target"),
+        target = name + "_subject",
+        expect_failure = True,
+    )
+
 def analysis_test_suite(name):
     test_suite(
         name = name,
@@ -331,6 +383,9 @@ def analysis_test_suite(name):
             _test_arch_lint_without_go_sources,
             _test_binary_without_sources,
             _test_deadcode_without_go_targets,
+            _test_fix_proxy_not_a_proxy,
+            _test_fix_source_outside_module,
+            _test_fix_without_go_sources,
             _test_follows_deps_and_embed,
             _test_gomutants_flags_by_exec_os,
             _test_gomutants_forwards_gate_attrs,
@@ -341,6 +396,7 @@ def analysis_test_suite(name):
             _test_lint_src_reaching_nothing,
             _test_main_repo_label,
             _test_rule_kinds,
+            _test_scopes_to_go_mod,
             _test_scan_source_outside_module,
             _test_scan_tags,
             _test_tidy_proxy_not_a_proxy,
