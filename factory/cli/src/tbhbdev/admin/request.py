@@ -12,11 +12,12 @@ lazy from pathlib import Path
 
 import httpx2
 
-from tbhbdev import github_tls, secrets
+from tbhbdev import secrets
 from tbhbdev.admin import approvals, policy, policy_paths
 from tbhbdev.admin.audit import Audit, RefusedError, record
 from tbhbdev.gh_app import api as gh_app_api
 from tbhbdev.gh_app import runtime as gh_app_runtime
+from tbhbdev.support import github_tls
 from tbhbdev.support.base_dirs import load_base_dirs
 
 MAX_RESPONSE = 1024 * 1024

@@ -221,27 +221,34 @@ def test_approval_at_head_can_supply_judgment() -> None:
 
 
 @pytest.mark.parametrize(
-    ("mergeable", "is_draft", "kind", "action", "reason"),
+    ("is_draft", "kind", "action", "reason"),
     [
-        ("MERGEABLE", False, "act", "merge", "merge"),
-        ("UNKNOWN", False, "needs_model", None, "mergeability unknown"),
-        ("MERGEABLE", True, "act", "mark_ready", "mark ready"),
-        ("UNKNOWN", True, "act", "mark_ready", "mark ready"),
+        (False, "act", "merge", "merge"),
+        (True, "act", "mark_ready", "mark ready"),
     ],
 )
-def test_judged_approval_checks_mergeability_and_draft(
-    mergeable: Literal["MERGEABLE", "UNKNOWN"],
+def test_judged_approval_checks_draft(
     kind: Literal["act", "needs_model"],
     action: Literal["merge", "mark_ready"] | None,
     reason: str,
     *,
     is_draft: bool,
 ) -> None:
-    observed = replace(
-        GREEN, review_decision="APPROVED", mergeable=mergeable, is_draft=is_draft
-    )
+    observed = replace(GREEN, review_decision="APPROVED", is_draft=is_draft)
     assert loop.decide(observed, replace(START, judged_head=HEAD)) == loop.Step(
         kind, action, f"abcd1234 {reason}"
+    )
+
+
+@pytest.mark.parametrize(
+    ("judged_head", "is_draft"), [(HEAD, False), (None, False), (HEAD, True)]
+)
+def test_unknown_mergeability_waits(judged_head: str | None, *, is_draft: bool) -> None:
+    observed = replace(
+        GREEN, review_decision="APPROVED", mergeable="UNKNOWN", is_draft=is_draft
+    )
+    assert loop.decide(observed, replace(START, judged_head=judged_head)) == loop.Step(
+        "wait", None, "abcd1234 GitHub is still computing mergeability"
     )
 
 
