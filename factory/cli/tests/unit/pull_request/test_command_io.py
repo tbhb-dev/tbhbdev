@@ -23,6 +23,7 @@ from tbhbdev.pull_request import sizing as pr_sizing
 from tbhbdev.pull_request import tools as pr_tools
 from tbhbdev.pull_request.draft import DRAFT
 from tbhbdev.repo.location import git
+from tbhbdev.support import tools as support_tools
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -410,7 +411,7 @@ def test_create_checks_the_branch_for_host_names(
     config.parent.mkdir()
     config.write_bytes(config_bytes)
     monkeypatch.setattr(pr_command, "require_git_hooks", Mock(return_value=True))
-    monkeypatch.setattr(pr_tools, "find_tools", Mock(return_value={}))
+    monkeypatch.setattr(support_tools, "find_tools", Mock(return_value={}))
     git = Mock(return_value=git_result)
     monkeypatch.setattr(pr_tools, "git", git)
     read_checked = Mock()
@@ -467,7 +468,7 @@ def test_pr_keeps_earliest_start(verb: str, monkeypatch: pytest.MonkeyPatch) -> 
     monkeypatch.setattr(pr_draft_io, "read_checked", Mock(return_value=draft))
     monkeypatch.setattr(pr_sizing, "check_size", Mock())
     monkeypatch.setattr(pr_publish, "post_text", Mock())
-    monkeypatch.setattr(pr_tools, "find_tools", Mock(return_value={}))
+    monkeypatch.setattr(support_tools, "find_tools", Mock(return_value={}))
     monkeypatch.setattr(pr_tools, "find_tool", str)
     monkeypatch.setattr(pr_tools, "run", run)
     args = ["create"] if verb == "create" else ["edit", str(DRAFT), "--pr", "40"]

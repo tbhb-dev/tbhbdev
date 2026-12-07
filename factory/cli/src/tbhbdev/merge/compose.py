@@ -26,7 +26,7 @@ from tbhbdev.pull_request.body import (
 )
 from tbhbdev.pull_request.description import OPENED_LINE
 from tbhbdev.pull_request.prose import title_problems
-from tbhbdev.pull_request.tools import GIT, find_tool, run
+from tbhbdev.support.tools import GIT, find_tool, run
 
 SYNTAX = Syntax(FENCE, INLINE_CODE, heading_of)
 REQUIRED_SECTIONS = ("Why", "Behavior change", "Verification")

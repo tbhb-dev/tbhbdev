@@ -29,7 +29,7 @@ from tbhbdev.merge.rules import (
     required_checks,
 )
 from tbhbdev.pull_request.metadata import NAME_WITH_OWNER, target_of_pr
-from tbhbdev.pull_request.tools import GH, find_tool, run
+from tbhbdev.support.tools import GH, find_tool, run
 
 VIEW_FIELDS = (
     "title,body,headRefOid,baseRefName,state,isDraft,mergeable,"

@@ -19,8 +19,8 @@ from tbhbdev.pull_request import frontmatter
 from tbhbdev.pull_request import github as pr_github
 from tbhbdev.pull_request import prose as pr_prose
 from tbhbdev.pull_request import repository as pr_repository
-from tbhbdev.pull_request import tools as pr_tools
 from tbhbdev.review import review_doc, review_policy, review_threads
+from tbhbdev.support import tools
 
 SCHEMA = {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -49,7 +49,7 @@ TEMPLATE = (
 
 def draft_directory() -> Path:
     """The directory for reviews in this worktree."""
-    code, directory = pr_tools.git("rev-parse", "--git-dir")
+    code, directory = tools.git("rev-parse", "--git-dir")
     if code != 0:
         message = "review drafts require a git worktree"
         raise SystemExit(message)
@@ -75,9 +75,9 @@ def fetch_head(number: int) -> str:
     Raises:
         SystemExit: gh fails or does not return a head SHA.
     """
-    done = pr_tools.run(
+    done = tools.run(
         [
-            pr_tools.find_tool(pr_tools.GH),
+            tools.find_tool(tools.GH),
             "pr",
             "view",
             str(number),
@@ -189,12 +189,12 @@ class GhApi:
     def request(
         self, method: str, path: str, payload: dict[str, object] | None = None
     ) -> object:
-        args = [pr_tools.find_tool(pr_tools.GH), "api", "--method", method, path]
+        args = [tools.find_tool(tools.GH), "api", "--method", method, path]
         stdin = ""
         if payload is not None:
             args += ["--input", "-"]
             stdin = json.dumps(payload)
-        if (done := pr_tools.run(args, stdin=stdin)).returncode != 0:
+        if (done := tools.run(args, stdin=stdin)).returncode != 0:
             raise review_doc.ReviewError(done.stderr.strip())
         try:
             return json.loads(done.stdout or "null")

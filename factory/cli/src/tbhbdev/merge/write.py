@@ -17,7 +17,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from tbhbdev.identity.storage import locked, user_store
-from tbhbdev.pull_request.tools import GH, find_tool, run
+from tbhbdev.support.tools import GH, find_tool, run
 
 if TYPE_CHECKING:
     import subprocess  # nosec B404
