@@ -59,7 +59,8 @@ def test_build_succeeds_with_only_referenced_shim(
     fake.assert_called_once_with(
         command,
         input=None,
-        capture_output=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
         timeout=600,
         cwd=tmp_path,
         env=None,

@@ -216,7 +216,7 @@ def history_git(
         timeout=HISTORY_TIMEOUT,
         stdin=revisions.encode() if revisions is not None else None,
         cwd=directory,
-        env=env,
+        options=process.Options(env=env),
     )
     if result.outcome is process.Outcome.TIMED_OUT:
         raise subprocess.TimeoutExpired(

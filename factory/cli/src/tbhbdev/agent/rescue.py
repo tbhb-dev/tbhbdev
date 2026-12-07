@@ -258,12 +258,14 @@ def scan(directory: Path, base: str, tip: str, exclude: list[str]) -> str | None
             [host_tools.resolve("gitleaks"), "git", *args, str(directory)],
             timeout=SCAN_SECONDS,
             cwd=directory,
-            env={
-                "PATH": host_tools.search(),
-                "GIT_CONFIG_GLOBAL": "/dev/null",
-                "GIT_CONFIG_NOSYSTEM": "1",
-                "GIT_NO_REPLACE_OBJECTS": "1",
-            },
+            options=process.Options(
+                env={
+                    "PATH": host_tools.search(),
+                    "GIT_CONFIG_GLOBAL": "/dev/null",
+                    "GIT_CONFIG_NOSYSTEM": "1",
+                    "GIT_NO_REPLACE_OBJECTS": "1",
+                },
+            ),
         )
     except FAILURES:
         return "secret scan unavailable"
