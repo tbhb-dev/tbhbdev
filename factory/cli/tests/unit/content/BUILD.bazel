@@ -44,19 +44,6 @@ cli_py_test(
 )
 
 cli_py_test(
-    name = "test_issue_link_checks",
-    srcs = ["test_issue_link_checks.py"],
-    imports = ["../.."],
-    deps = [
-        "//factory/cli/src/tbhbdev:content_model",
-        "//factory/cli/src/tbhbdev/content:issue_client",
-        "//factory/cli/src/tbhbdev/content:issue_link_checks",
-        "//factory/cli/tests:conftest",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
     name = "test_org_fields",
     srcs = ["test_org_fields.py"],
     imports = ["../.."],
@@ -67,6 +54,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/content:issue_client",
         "//factory/cli/src/tbhbdev/content:issue_edit",
         "//factory/cli/src/tbhbdev/content:issue_journal",
+        "//factory/cli/src/tbhbdev/content:issue_link_checks",
         "//factory/cli/src/tbhbdev/content:issues",
         "//factory/cli/src/tbhbdev/content:org_fields",
         "//factory/cli/tests:conftest",
