@@ -374,3 +374,10 @@ def test_list_pages_with_snap_cursor_returning_pinned_rows(
     page2 = json.loads(capsys.readouterr().out)
     assert [row["title"] for row in page2["issues"]] == ["Third"]
     assert page2["next_cursor"] is None
+
+
+def test_list_rejects_fresh_with_snap_cursor(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert cli.main(["issue", "list", "--fresh", "--cursor", "snap:abc"]) == 64
+    assert "snapshot cursor cannot be used with --fresh" in capsys.readouterr().err

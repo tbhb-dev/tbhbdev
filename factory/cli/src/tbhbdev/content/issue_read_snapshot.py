@@ -88,9 +88,8 @@ def run_snapshot_read(
     credential = os.environ.get("TBHBDEV_SNAPSHOT_CREDENTIAL") or "default"
     store = IssueSnapshotStore(db_path, SnapshotScope(credential, tuple(repos)))
     rows = store.run_snapshot(offline=True).rows["issue"]
-    if repos:
-        repo_set = {repo.casefold() for repo in repos}
-        rows = [row for row in rows if str(row.get("repo", "")).casefold() in repo_set]
+    repo_set = {repo.casefold() for repo in repos}
+    rows = [row for row in rows if str(row.get("repo", "")).casefold() in repo_set]
     result: Json = {"schema_version": 1, "complete": True, "problems": []}
     if ref is not None:
         matched, issue = _snapshot_view(rows, ref, ops)
