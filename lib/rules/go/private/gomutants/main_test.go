@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -50,12 +51,7 @@ func TestMain(m *testing.M) {
 func fakeGomutants(rc string) int {
 	args := os.Args[1:]
 	has := func(flag string) bool {
-		for _, a := range args {
-			if a == flag {
-				return true
-			}
-		}
-		return false
+		return slices.Contains(args, flag)
 	}
 	proxy := os.Getenv("FAKE_GOMUTANTS_PROXY")
 	if proxy == "" {

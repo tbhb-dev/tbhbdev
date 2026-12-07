@@ -72,6 +72,7 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         "//factory/cli/src/tbhbdev:secrets",
+        "//factory/cli/src/tbhbdev/support:base_dirs",
         "//factory/cli/src/tbhbdev/support:model",
     ],
 )
@@ -107,6 +108,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev:userconfig",
         "//factory/cli/src/tbhbdev/identity:storage",
         "//factory/cli/src/tbhbdev/identity/commit:policy",
+        "//factory/cli/src/tbhbdev/support:base_dirs",
         "//factory/cli/src/tbhbdev/support:gh_command",
     ],
 )

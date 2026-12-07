@@ -4,8 +4,11 @@ import socket
 
 from tbhbdev import userconfig
 from tbhbdev.config import agent
+from tbhbdev.support.base_dirs import BaseDirs, load_base_dirs
 from tbhbdev.support.model import Invalid
 lazy from tbhbdev.config.model import Settings
+
+__all__ = ["BaseDirs", "known_host_names", "load_agent", "load_base_dirs"]
 
 
 def load_agent() -> Settings:

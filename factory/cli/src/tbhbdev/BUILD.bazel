@@ -318,6 +318,7 @@ cli_py_library(
     srcs = ["userconfig.py"],
     imports = [".."],
     visibility = ["//factory/cli:__subpackages__"],
+    deps = ["//factory/cli/src/tbhbdev/support:base_dirs"],
 )
 
 cli_py_library(

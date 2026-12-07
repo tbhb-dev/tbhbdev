@@ -140,6 +140,7 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":records",
+        "//factory/cli/src/tbhbdev/support:base_dirs",
         "//factory/cli/src/tbhbdev/support:files",
         "//factory/cli/src/tbhbdev/support:git",
     ],

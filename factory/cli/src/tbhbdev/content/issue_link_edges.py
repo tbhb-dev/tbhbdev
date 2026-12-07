@@ -44,6 +44,35 @@ def _id(api: Client, ref: IssueRef) -> int:
     return cast("int", api.rest("GET", ref.path)["id"])
 
 
+def _node_id(api: Client, ref: IssueRef) -> str:
+    return cast("str", api.rest("GET", ref.path)["node_id"])
+
+
+_CLOSE = """mutation($input: CloseIssueInput!) {
+  closeIssue(input: $input) { issue { state } }
+}"""
+_UNMARK = """mutation($input: UnmarkIssueAsDuplicateInput!) {
+  unmarkIssueAsDuplicate(input: $input) {
+    duplicate { ... on Issue { state } }
+  }
+}"""
+_REOPEN = """mutation($input: ReopenIssueInput!) {
+  reopenIssue(input: $input) { issue { state } }
+}"""
+
+
+def _unmark_duplicate(api: Client, issue: IssueRef, target: IssueRef) -> None:
+    sent: Json = {
+        "duplicateId": _node_id(api, issue),
+        "canonicalId": _node_id(api, target),
+    }
+    reply = api.graphql(_UNMARK, {"input": sent})
+    data = cast("Json", reply["data"])
+    result = cast("Json", data["unmarkIssueAsDuplicate"])
+    if cast("Json", result["duplicate"]).get("state") == "CLOSED":
+        api.graphql(_REOPEN, {"input": {"issueId": sent["duplicateId"]}})
+
+
 def _check(api: Client, kind: Kind, issue: IssueRef, target: IssueRef) -> None:
     if kind is Kind.PARENT:
         issue_link_checks.check_sub_issue(api, target, issue)
@@ -70,11 +99,11 @@ def set_edge(api: Client, kind: Kind, issue: IssueRef, target: IssueRef) -> Edge
         api.rest("POST", f"{issue.path}/dependencies/blocked_by", body)
     else:
         body = {
-            "state": "closed",
-            "state_reason": "duplicate",
-            "duplicate_of": target.number,
+            "issueId": _node_id(api, issue),
+            "stateReason": "DUPLICATE",
+            "duplicateIssueId": _node_id(api, target),
         }
-        api.rest("PATCH", issue.path, body)
+        api.graphql(_CLOSE, {"input": body})
     return Edge(kind, issue, target, *_DIRECTIONS[kind])
 
 
@@ -87,7 +116,7 @@ def remove_edge(api: Client, kind: Kind, issue: IssueRef, target: IssueRef) -> E
         path = f"{issue.path}/dependencies/blocked_by/{_id(api, target)}"
         api.rest("DELETE", path)
     else:
-        api.rest("PATCH", issue.path, {"state": "open", "duplicate_of": None})
+        _unmark_duplicate(api, issue, target)
     return Edge(kind, issue, target, *_DIRECTIONS[kind])
 
 

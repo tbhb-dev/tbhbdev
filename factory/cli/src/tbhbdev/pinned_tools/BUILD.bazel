@@ -35,5 +35,8 @@ cli_py_library(
     data = ["pr-tool-versions.json"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = [":resolve"],
+    deps = [
+        ":resolve",
+        "//factory/cli/src/tbhbdev/support:base_dirs",
+    ],
 )
