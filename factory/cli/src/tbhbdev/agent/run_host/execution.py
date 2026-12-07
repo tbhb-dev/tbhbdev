@@ -31,6 +31,19 @@ from tbhbdev.agent.run_host import (
 from tbhbdev.agent.run_host.state import Prepared, Run, RunInterruptedError
 from tbhbdev.support.touches import parse_touches
 
+INVALID_EXIT = 202
+OS_ERROR_EXIT = 203
+VALUE_ERROR_EXIT = 204
+SUBPROCESS_ERROR_EXIT = 205
+
+# Invalid subclasses ValueError, so check it before ValueError.
+_SETUP_FAILURES: tuple[tuple[type[Exception], int], ...] = (
+    (Invalid, INVALID_EXIT),
+    (subprocess.SubprocessError, SUBPROCESS_ERROR_EXIT),
+    (ValueError, VALUE_ERROR_EXIT),
+    (OSError, OS_ERROR_EXIT),
+)
+
 
 def execute(run: Run, text: str, *, preflight_only: bool = False) -> int:
     """Keep cleanup protected until the completion record is durable."""
@@ -99,12 +112,10 @@ def _execute(
         rc = 124
     except RunInterruptedError, EOFError:
         rc = 143
-    except Invalid as exc:
-        run.files.write("log", f"{exc}\n")
-    except OSError, ValueError, subprocess.SubprocessError:
-        run.files.write(
-            "log", "run failed; check the clone and credential references\n"
-        )
+    except (Invalid, OSError, ValueError, subprocess.SubprocessError) as exc:
+        rc = next(code for kind, code in _SETUP_FAILURES if isinstance(exc, kind))
+        message = str(exc) or type(exc).__name__
+        run.files.write("log", f"{message}\n")
     finally:
         stack.enter_context(process_group.ignore_signals())
         rc = completion.finish(run, prepared, agent, rc)

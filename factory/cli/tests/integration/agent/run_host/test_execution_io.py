@@ -272,8 +272,8 @@ def test_claude_review_reaches_preparation(
 
     monkeypatch.setattr(process_group, "prepare", prepare)
     run.files.receive(run.request)
-    assert host_execution.execute(run, "example") == 1
-    assert run.files.path("exit_code").read_text() == "1\n"
+    assert host_execution.execute(run, "example") == host_execution.INVALID_EXIT
+    assert run.files.path("exit_code").read_text() == f"{host_execution.INVALID_EXIT}\n"
     assert reached == [True]
     assert "preparation reached" in run.files.path("log").read_text()
     assert not (run.tmpdir / "ssh.sock").exists()
@@ -293,9 +293,47 @@ def test_failed_launch_still_records_completion(
         raise OSError
 
     monkeypatch.setattr(process_group, "launch_owned", launch)
-    assert host_execution.execute(run, "example") == 1
-    assert run.files.path("exit_code").read_text() == "1\n"
+    assert host_execution.execute(run, "example") == host_execution.OS_ERROR_EXIT
+    assert (
+        run.files.path("exit_code").read_text() == f"{host_execution.OS_ERROR_EXIT}\n"
+    )
     assert not run.files.path("launched").exists()
+
+
+@pytest.mark.parametrize(
+    ("error", "attr"),
+    [
+        (Invalid("invalid setup"), "INVALID_EXIT"),
+        (OSError("os setup error"), "OS_ERROR_EXIT"),
+        (ValueError("bad value"), "VALUE_ERROR_EXIT"),
+        (subprocess.SubprocessError("git failed"), "SUBPROCESS_ERROR_EXIT"),
+    ],
+)
+def test_setup_failure_records_distinct_exit_code_and_message(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    error: Exception,
+    attr: str,
+) -> None:
+    codes = {
+        host_execution.INVALID_EXIT,
+        host_execution.OS_ERROR_EXIT,
+        host_execution.VALUE_ERROR_EXIT,
+        host_execution.SUBPROCESS_ERROR_EXIT,
+    }
+    assert len(codes) == 4
+    assert 1 not in codes
+
+    def prepare(operation: Callable[[], object], *_args: object) -> object:
+        return operation()
+
+    run = make_run(tmp_path)
+    monkeypatch.setattr(process_group, "prepare", prepare)
+    monkeypatch.setattr(host_workspace, "prepare_workspace", Mock(side_effect=error))
+    expected = getattr(host_execution, attr)
+    assert host_execution.execute(run, "example") == expected
+    assert run.files.path("exit_code").read_text() == f"{expected}\n"
+    assert str(error) in run.files.path("log").read_text()
 
 
 def test_execute_preserves_path_for_unsandboxed_runs(
@@ -314,7 +352,13 @@ def test_execute_preserves_path_for_unsandboxed_runs(
 
 
 @pytest.mark.parametrize(
-    ("outcome", "rc"), [("success", 0), ("failure", 1), ("timeout", 124), ("exit", 7)]
+    ("outcome", "rc"),
+    [
+        ("success", 0),
+        ("failure", host_execution.OS_ERROR_EXIT),
+        ("timeout", 124),
+        ("exit", 7),
+    ],
 )
 def test_exec_removes_its_pytest_tree_after_each_outcome(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, outcome: str, rc: int
@@ -391,7 +435,11 @@ def test_exec_removes_its_pytest_tree_after_each_outcome(
 
 @pytest.mark.parametrize(
     ("hook_reference", "enabled", "expected"),
-    [(True, True, 7), (True, False, 1), (False, False, 7)],
+    [
+        (True, True, 7),
+        (True, False, host_execution.INVALID_EXIT),
+        (False, False, 7),
+    ],
 )
 def test_run_builds_required_shims_before_harness(
     tmp_path: Path,
@@ -670,8 +718,8 @@ def test_go_evaluation_brief(
         (None, 7),
         ("timeout", 124),
         ("interrupt", 143),
-        ("invalid", 1),
-        ("os", 1),
+        ("invalid", host_execution.INVALID_EXIT),
+        ("os", host_execution.OS_ERROR_EXIT),
         ("auth", 1),
     ],
 )
@@ -719,7 +767,7 @@ def test_finish_orders_cleanup_auth_agent_index_and_atomic_rc(
     )
     messages = {
         "invalid": "safe preparation error\n",
-        "os": "run failed; check the clone and credential references\n",
+        "os": "unprinted-error-material\n",
         "auth": "codex auth write-back failed\n",
     }
     notice = "unsandboxed full access authorized_by=None\n"
