@@ -234,9 +234,7 @@ tree_check_test(
 # on one source module. The budget records the median over all modules and the
 # ten highest counts (the tenth is tied, so eleven are named) at origin/main
 # c3ee3843, where the median is 32 of 423 test files. A ceiling may only go
-# down; raising one needs a design reason, not a convenience. The launch design
-# report tests (test_design_report) add one file: test_command is at its size
-# baseline, so they cannot join it.
+# down; raising one needs a design reason, not a convenience.
 write_file(
     name = "test_reach_budget",
     out = "test_reach_budget.json",

@@ -302,7 +302,8 @@ REPORT = (
 @pytest.mark.parametrize("tier", [1, 2])
 def test_design_report_is_attached_for_the_head(tier: Tier, *, delta: bool) -> None:
     fields = FIELDS | {"base_reviewed": BASE_REVIEWED} if delta else FIELDS
-    prompt = review_prompt.render(tier, delta, "a", fields, design_report=REPORT)
+    fields = fields | {"design_report": REPORT}
+    prompt = review_prompt.render(tier, delta, "a", fields)
     assert f"Design report for {HEAD}:\n{REPORT}\n" in prompt
     assert "No design report" not in prompt
     # The report sits before the closing instructions, so the verdict ends the prompt.

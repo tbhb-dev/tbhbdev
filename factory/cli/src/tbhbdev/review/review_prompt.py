@@ -25,7 +25,17 @@ _PROMPTS = {
 # These lens IDs are separate from the review floor's R and FE IDs.
 _LENSES = ("correctness", "security", "tests-and-coverage", "docs", "scope")
 _FIELDS = frozenset(
-    {"run", "provider", "model", "host", "head", "repo", "pr", "base_reviewed"}
+    {
+        "run",
+        "provider",
+        "model",
+        "host",
+        "head",
+        "repo",
+        "pr",
+        "base_reviewed",
+        "design_report",
+    }
 )
 _TEMPLATE_FIELDS = _FIELDS | {"tier", "variant"}
 _UNFILLED = re.compile(r"\{[^{}\n]+\}|\$(?:\{|[A-Za-z_])")
@@ -88,19 +98,19 @@ def _fill(text: str, values: Mapping[str, str | int]) -> str:
     return filled
 
 
-def render(  # noqa: PLR0913 -- Shared selection arguments plus two keyword options.
+def render(
     tier: Tier,
     delta: bool,  # noqa: FBT001 -- Shared selection arguments for both renderers.
     variant: Variant,
     fields: Mapping[str, str | int],
     *,
-    design_report: str | None = None,
     go: bool = False,
 ) -> str:
     """Render reviewer instructions, the five lenses and the design report.
 
     Pass head, repo, and pr in fields. Delta reviews also require base_reviewed.
-    Pass the design report built for head; None says that no report exists.
+    Add design_report to fields for the report built for head; without it the
+    brief says that no report exists.
     Set go=True to include the opt-in Go review section.
     """
     values = _values(tier, variant, fields, delta=delta)
@@ -112,7 +122,10 @@ def render(  # noqa: PLR0913 -- Shared selection arguments plus two keyword opti
     lenses = "\n".join(_load(f"{lens}.txt") for lens in _LENSES)
     extra = f"\n{_load('go.txt')}" if go else ""
     opening = _fill(f"{scope}{depth}\n{lenses}{extra}\n", values)
-    report = report_section(str(values["head"]), design_report)
+    design_report = values.get("design_report")
+    report = report_section(
+        str(values["head"]), None if design_report is None else str(design_report)
+    )
     return f"{opening}{report}\n{_fill(instructions, values)}"
 
 
