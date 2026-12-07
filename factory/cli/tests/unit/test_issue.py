@@ -777,11 +777,12 @@ def test_list_plan_rejects_github_and_sqlite_routes(
     monkeypatch.setenv("TBHBDEV_ISSUE_STORE", str(store))
     if snapshot:
         monkeypatch.setenv("TBHBDEV_ISSUE_SNAPSHOT", str(tmp_path / "snap.sqlite"))
+
+    def _no_read(*_args: object, **_kwargs: object) -> None:
+        pytest.fail("backend read attempted")
+
     for name in ("_repositories", "_read_github_issues", "run_snapshot_read"):
-        monkeypatch.setattr(
-            f"tbhbdev.content.issue_read.{name}",
-            lambda *_a, **_k: pytest.fail("backend read attempted"),
-        )
+        monkeypatch.setattr(f"tbhbdev.content.issue_read.{name}", _no_read)
 
     code = issue.main(["list", "--plan", "a", *argv], "tbhbdev issue")
 

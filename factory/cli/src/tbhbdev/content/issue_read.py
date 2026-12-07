@@ -333,25 +333,28 @@ def run_if_requested(args: argparse.Namespace) -> int | None:
             msg = "expected a qualified address of the form owner/repo#N"
             raise argparse.ArgumentTypeError(msg)
         return _run(args, {}, ref)
-    if args.verb == "list":
+    if args.verb == "list" and _selects_backend(args):
+        if getattr(args, "plan", None) is not None:
+            msg = "--plan requires the local JSON issue store"
+            raise argparse.ArgumentTypeError(msg)
         flags = vars(args)
-        filters = {name: flags[name] for name in _FILTERS if flags[name] is not None}
-        snapshot_flag = (args.offline or args.snapshot) and bool(
-            os.environ.get("TBHBDEV_ISSUE_SNAPSHOT")
-        )
-        if (
-            args.repo
-            or args.fresh
-            or args.include
-            or filters
-            or isinstance(args.cursor, str)
-            or snapshot_flag
-        ):
-            if getattr(args, "plan", None) is not None:
-                msg = "--plan requires the local JSON issue store"
-                raise argparse.ArgumentTypeError(msg)
-            return _run(args, filters)
+        return _run(args, {n: flags[n] for n in _FILTERS if flags[n] is not None})
     return None
+
+
+def _selects_backend(args: argparse.Namespace) -> bool:
+    flags = vars(args)
+    snapshot_flag = (args.offline or args.snapshot) and bool(
+        os.environ.get("TBHBDEV_ISSUE_SNAPSHOT")
+    )
+    return bool(
+        args.repo
+        or args.fresh
+        or args.include
+        or any(flags[name] is not None for name in _FILTERS)
+        or isinstance(args.cursor, str)
+        or snapshot_flag
+    )
 
 
 def _repositories(repos: Sequence[str], ref: IssueRef | str | None) -> list[str]:
