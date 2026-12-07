@@ -17,6 +17,7 @@ from tbhbdev.pull_request import repository as pr_repository
 from tbhbdev.pull_request import size_gate as sg
 from tbhbdev.pull_request import sizing as pr_sizing
 from tbhbdev.pull_request import tools as pr_tools
+from tbhbdev.support import tools as support_tools
 
 
 @pytest.mark.parametrize(
@@ -336,7 +337,7 @@ def mock_pr_tools(monkeypatch: pytest.MonkeyPatch) -> None:
     def paths(names: tuple[str, ...], **_options: object) -> dict[str, str]:
         return {name: f"/tools/{name}" for name in names}
 
-    monkeypatch.setattr(pr_tools, "find_tools", Mock(side_effect=paths))
+    monkeypatch.setattr(support_tools, "find_tools", Mock(side_effect=paths))
 
 
 @pytest.fixture(autouse=True)
