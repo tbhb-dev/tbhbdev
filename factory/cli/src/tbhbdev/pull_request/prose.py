@@ -19,17 +19,15 @@ from tbhbdev.pull_request.prose_output import (
     parse_lines,
     parse_styles,
     parse_vale,
-    title_findings,
 )
-from tbhbdev.pull_request.tools import BAZEL, COG
+from tbhbdev.pull_request.tools import BAZEL
+from tbhbdev.support import pr_title
+
+MAX_TITLE = pr_title.MAX_TITLE
+title_problems = pr_title.title_problems
 
 # Config files each linter reads, mirrored into the temp tree by symlink.
 CONFIGS = (".vale.ini", ".vale", ".cspell.jsonc", ".cspell-words.txt", ".rumdl.toml")
-
-
-# A merge appends " (#N)" and the header must fit 72; 64 leaves room
-# for a pull request number of up to four digits.
-MAX_TITLE = 72 - len(" (#9999)")
 
 
 # Module constants, not literals in the functions: macOS file systems ignore
@@ -42,16 +40,6 @@ VALE_SYNC = "//:vale_sync"
 # The title is a commit header, so the sentence-case heading rule does not apply
 # to line 1: a finding on it reads (1, "vale project.HeadingTitleCase: ...").
 TITLE_ALERT = (1, "vale project.HeadingTitleCase")
-
-
-def title_problems(title: str, limit: int = MAX_TITLE) -> list[str]:
-    """Why a title is not a Conventional Commit header that fits limit."""
-    done = pr_tools.run(
-        [pr_tools.find_tool(COG), "verify", "--file", "-"],
-        cwd=pr_tools.root(),
-        stdin=title,
-    )
-    return title_findings(title, limit, done.returncode, done.stderr)
 
 
 LINTERS: tuple[tuple[str, tuple[str, ...], Callable[[str], list[Problem]]], ...] = (

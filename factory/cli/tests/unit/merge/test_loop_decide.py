@@ -149,9 +149,7 @@ def test_conflict_takes_merge_main_before_rerun_ci() -> None:
     ("phase", "decision", "rounds", "kind", "reason"),
     [
         ("running", "APPROVED", 1, "wait", "review running"),
-        ("stalled", "", 1, "needs_model", "review stalled"),
         ("ended_badly", "", 1, "needs_model", "review ended badly"),
-        ("ended_ok", "", 1, "needs_model", "review ended without a decision"),
         (
             "ended_ok",
             "CHANGES_REQUESTED",
@@ -185,13 +183,36 @@ def test_review_run_at_head(
     )
 
 
-def test_head_moved_after_review_takes_precedence_over_new_approval() -> None:
-    observed = replace(
-        GREEN, review_run="ended_ok", review_decision="APPROVED", approved_at_head=True
+@pytest.mark.parametrize(
+    ("observed", "recorded"),
+    [
+        (
+            replace(
+                GREEN,
+                review_run="ended_ok",
+                review_decision="APPROVED",
+                approved_at_head=True,
+            ),
+            replace(START, review_head=OLD_HEAD),
+        ),
+        (replace(GREEN, review_decision="APPROVED"), START),
+        (replace(GREEN, review_run="ended_ok"), replace(START, review_head=HEAD)),
+        (replace(GREEN, review_run="stalled"), replace(START, review_head=HEAD)),
+        (
+            replace(GREEN, review_run="stalled", review_decision="CHANGES_REQUESTED"),
+            replace(START, review_head=HEAD),
+        ),
+    ],
+)
+def test_review_relaunch_obeys_round_budget(
+    observed: loop.Observed, recorded: loop.Recorded
+) -> None:
+    step = loop.decide(observed, replace(recorded, rounds=loop.MAX_ROUNDS - 1))
+    assert step == loop.Step(
+        "act", "launch_review", f"abcd1234 launch review round {loop.MAX_ROUNDS}"
     )
-    assert loop.decide(observed, replace(START, review_head=OLD_HEAD)) == loop.Step(
-        "needs_model", None, "abcd1234 head moved after review"
-    )
+    step = loop.decide(observed, replace(recorded, rounds=loop.MAX_ROUNDS))
+    assert step == loop.Step("needs_model", None, "abcd1234 faulted")
 
 
 def test_approval_at_head_can_supply_judgment() -> None:
@@ -200,33 +221,34 @@ def test_approval_at_head_can_supply_judgment() -> None:
 
 
 @pytest.mark.parametrize(
-    ("mergeable", "is_draft", "kind", "action", "reason"),
+    ("is_draft", "kind", "action", "reason"),
     [
-        ("MERGEABLE", False, "act", "merge", "merge"),
-        ("UNKNOWN", False, "needs_model", None, "mergeability unknown"),
-        ("MERGEABLE", True, "needs_model", None, "approved PR is still a draft"),
+        (False, "act", "merge", "merge"),
+        (True, "act", "mark_ready", "mark ready"),
     ],
 )
-def test_judged_approval_checks_mergeability_and_draft(
-    mergeable: Literal["MERGEABLE", "UNKNOWN"],
+def test_judged_approval_checks_draft(
     kind: Literal["act", "needs_model"],
-    action: Literal["merge"] | None,
+    action: Literal["merge", "mark_ready"] | None,
     reason: str,
     *,
     is_draft: bool,
 ) -> None:
-    observed = replace(
-        GREEN, review_decision="APPROVED", mergeable=mergeable, is_draft=is_draft
-    )
+    observed = replace(GREEN, review_decision="APPROVED", is_draft=is_draft)
     assert loop.decide(observed, replace(START, judged_head=HEAD)) == loop.Step(
         kind, action, f"abcd1234 {reason}"
     )
 
 
-def test_approval_without_judgment_needs_model() -> None:
-    observed = replace(GREEN, review_decision="APPROVED")
-    assert loop.decide(observed, START) == loop.Step(
-        "needs_model", None, "abcd1234 no judged head recorded"
+@pytest.mark.parametrize(
+    ("judged_head", "is_draft"), [(HEAD, False), (None, False), (HEAD, True)]
+)
+def test_unknown_mergeability_waits(judged_head: str | None, *, is_draft: bool) -> None:
+    observed = replace(
+        GREEN, review_decision="APPROVED", mergeable="UNKNOWN", is_draft=is_draft
+    )
+    assert loop.decide(observed, replace(START, judged_head=judged_head)) == loop.Step(
+        "wait", None, "abcd1234 GitHub is still computing mergeability"
     )
 
 

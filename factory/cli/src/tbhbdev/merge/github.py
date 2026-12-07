@@ -3,6 +3,7 @@
 """Read the pull request, its repository rules and its merge queue from GitHub."""
 
 import json
+import time
 from typing import cast
 from urllib.parse import quote
 
@@ -122,6 +123,11 @@ def verify_head(
     number: int, expected: str | None
 ) -> tuple[PullRequest, str, list[object]]:
     request = fetch(number)
+    for delay in (0.5, 1, 2):
+        if request.mergeable != "UNKNOWN":
+            break
+        time.sleep(delay)
+        request = fetch(number)
     prefix = f"not merging PR #{number}: "
     if reasons := refusals(request) or approval_reasons(request, expected):
         error = prefix + "; ".join(reasons)

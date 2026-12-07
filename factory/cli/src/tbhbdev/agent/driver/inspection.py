@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 from tbhbdev.agent import transport
 from tbhbdev.agent.decisions import remote_inspection, remote_run
 from tbhbdev.agent.model import Invalid, Profile
-from tbhbdev.guard.terminal import terminal_text
+from tbhbdev.support.terminal import terminal_text
 
 if TYPE_CHECKING:
     from tbhbdev.agent.driver.decisions.metadata import Run
