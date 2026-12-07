@@ -2,6 +2,7 @@
 
 import io
 import json
+import subprocess
 import zipfile
 from typing import TYPE_CHECKING, NoReturn
 
@@ -204,3 +205,16 @@ def test_brief_without_a_pull_request_is_shipped_unchanged(
 ) -> None:
     prompt = shipped_prompt(brief, monkeypatch, "Review it.\n", unreachable)
     assert prompt == "Review it.\n"
+
+
+def test_api_reads_a_path_through_gh(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[list[str]] = []
+
+    def run(argv: list[str], **_: object) -> subprocess.CompletedProcess[bytes]:
+        calls.append(argv)
+        return subprocess.CompletedProcess(argv, 0, stdout=b"{}")
+
+    monkeypatch.setattr(transport, "executable", lambda name: name)
+    monkeypatch.setattr(design_report.gh_command, "run", run)
+    assert design_report.api("repos/a/b") == b"{}"
+    assert calls == [["gh", "api", "--method", "GET", "repos/a/b"]]
