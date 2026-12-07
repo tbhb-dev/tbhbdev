@@ -188,6 +188,16 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "issue_link",
+    srcs = ["issue_link.py"],
+    imports = [".."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        "//factory/cli/src/tbhbdev/pull_request:metadata",
+    ],
+)
+
+cli_py_library(
     name = "issue_record_audit",
     srcs = ["issue_record_audit.py"],
     imports = [".."],
