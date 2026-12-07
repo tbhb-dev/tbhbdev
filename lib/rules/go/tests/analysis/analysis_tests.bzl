@@ -122,6 +122,24 @@ def _test_arch_lint_without_go_sources(name):
         expect_failure = True,
     )
 
+def _test_arch_lint_source_outside_siblings(name):
+    # A sibling is let in by its go.mod; any other directory is still outside.
+    util.helper_target(
+        go_arch_lint_test,
+        name = name + "_subject",
+        srcs = [FIXTURE + "/a"],
+        config = "//tests/siblings/app:.go-arch-lint.yml",
+        go_mod = "//tests/siblings/app:go.mod",
+        siblings = ["//tests/siblings/lib:go.mod"],
+        tags = ["manual"],
+    )
+    analysis_test(
+        name = name,
+        impl = _expect_failure("tests/golangci/fixture/a/a.go is not in the module directory tests/siblings/app/"),
+        target = name + "_subject",
+        expect_failure = True,
+    )
+
 def _test_tidy_source_outside_module(name):
     util.helper_target(
         go_mod_tidy_test,
@@ -309,6 +327,7 @@ def analysis_test_suite(name):
     test_suite(
         name = name,
         tests = [
+            _test_arch_lint_source_outside_siblings,
             _test_arch_lint_without_go_sources,
             _test_binary_without_sources,
             _test_deadcode_without_go_targets,
