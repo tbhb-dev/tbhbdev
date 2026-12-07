@@ -164,8 +164,7 @@ class IssueJournal:
         with self.lock_ids(["watermark"]):
             seq = self.watermark() + 1
             self._save("watermark", {"seq": seq})
-            payload = cast("Json", asdict(rec) | {"seq": seq})
-            self._save(self._key("req", rec.request_id), payload)
+            self._save(self._key("req", rec.request_id), asdict(rec) | {"seq": seq})
 
     def reserve(
         self, digest: str, steps: Sequence[str], issue_id: str | None = None
