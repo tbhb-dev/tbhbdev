@@ -415,12 +415,14 @@ def test_endpoint_default(
     assert dict(os.environ) == expected_environment
 
 
+@pytest.mark.parametrize("endpoint", ["not-a-url", "https://collector.example:bad"])
 def test_invalid_endpoint_reports_once_and_preserves_launch(
+    endpoint: str,
     monkeypatch: pytest.MonkeyPatch,
     local_export: dict[str, str | None],
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    monkeypatch.setenv("TBHB_TELEMETRY_ENDPOINT", "not-a-url")
+    monkeypatch.setenv("TBHB_TELEMETRY_ENDPOINT", endpoint)
 
     assert telemetry.command(lambda: 7) == 7
     assert local_export == {}
