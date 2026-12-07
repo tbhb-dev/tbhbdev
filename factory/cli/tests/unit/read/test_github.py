@@ -1,4 +1,4 @@
-"""Tests for the GET-only GitHub transport, the budget and the credential."""
+"""Tests for the GET-only GitHub transport and its gh subprocess runner."""
 
 import subprocess
 from unittest.mock import Mock
@@ -8,10 +8,51 @@ import pytest
 
 from tbhbdev.gh_app import shim as gh_shim
 from tbhbdev.read import github
+from tbhbdev.support import gh_command
 
 FAKE = "fake-read-value"  # Stub credential.
 PATH = "/repos/o/r/pulls/7"
 GH = "/fake/bin/gh"
+
+
+@pytest.mark.parametrize("inherit", [True, False])
+def test_gh_command_uses_the_selected_environment(
+    monkeypatch: pytest.MonkeyPatch, inherit: bool
+) -> None:
+    monkeypatch.setenv("GH_CONFIG_DIR", "inherited")
+    monkeypatch.setenv("GH_PROMPT_DISABLED", "0")
+    env = None if inherit else {"GH_CONFIG_DIR": "selected"}
+    argv = ["gh", "api", "example"]
+    reply = subprocess.CompletedProcess(argv, 0, "reply", "")
+    invoke = Mock(return_value=reply)
+    monkeypatch.setattr(subprocess, "run", invoke)
+
+    assert gh_command.run(argv, env=env, stdin="request") is reply
+    assert invoke.call_args.args == (argv,)
+    options = invoke.call_args.kwargs
+    assert options["input"] == "request"
+    assert options["text"] is True
+    assert options["env"]["GH_CONFIG_DIR"] == ("inherited" if inherit else "selected")
+    assert options["env"]["GH_PROMPT_DISABLED"] == "1"
+    assert env == (None if inherit else {"GH_CONFIG_DIR": "selected"})
+
+
+def test_gh_command_raises_one_error_with_the_exit_code_and_output(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    argv = ["/example/bin/gh", "pr", "view", "1"]
+    reply = subprocess.CompletedProcess(argv, 4, b"reply\n", b"denied\n")
+    invoke = Mock(return_value=reply)
+    monkeypatch.setattr(subprocess, "run", invoke)
+
+    with pytest.raises(gh_command.GhCommandError, match="exit 4") as error:
+        gh_command.run(argv, stdin=b"")
+
+    assert invoke.call_args.args == (argv,)
+    assert invoke.call_args.kwargs["text"] is False
+    assert error.value.returncode == 4
+    assert error.value.stdout == b"reply\n"
+    assert error.value.stderr == b"denied\n"
 
 
 class Fake:
