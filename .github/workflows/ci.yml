@@ -63,16 +63,29 @@ jobs:
         env:
           TARGETS: ${{ steps.affected.outputs.file }}
           SORTED_TARGETS: ${{ runner.temp }}/affected-targets.txt
+          ALL: ${{ steps.affected.outputs.all }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || inputs.base }}
+          HEAD_SHA: ${{ github.event.merge_group.head_sha || github.sha }}
         run: |
           LC_ALL=C sort "$TARGETS" >"$SORTED_TARGETS"
           digest=$(sha256sum <"$SORTED_TARGETS")
           printf 'digest=%s\n' "${digest%% *}" >>"$GITHUB_OUTPUT"
           # The fallback selects `//...`, which covers the CLI.
+          cli=false
           if grep -Eq '^(@@)?//(\.\.\.|factory/(\.\.\.|cli[/:]))' "$SORTED_TARGETS"; then
-            echo "cli=true" >>"$GITHUB_OUTPUT"
-          else
-            echo "cli=false" >>"$GITHUB_OUTPUT"
+            cli=true
           fi
+          # A Go edit can reach the CLI tests through the root repo_files, but
+          # it changes no Python line. The fallback to every target can't tell
+          # what the change reaches, so it keeps the coverage job.
+          changed=${SORTED_TARGETS%/*}/changed-paths
+          if [[ $cli == true && $ALL != true && -n $BASE_SHA ]] &&
+            git diff -z --name-only --no-renames "$BASE_SHA" "$HEAD_SHA" >"$changed" &&
+            [[ -s $changed ]] &&
+            ! grep -zqvE '(^|/)([^/]+\.go|go\.(mod|sum|work|work\.sum))$' "$changed"; then
+            cli=false
+          fi
+          echo "cli=$cli" >>"$GITHUB_OUTPUT"
 
           token=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
           echo "::stop-commands::$token"

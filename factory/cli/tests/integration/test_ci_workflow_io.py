@@ -279,6 +279,70 @@ def test_ci_publishes_affected_targets(
     assert log.read_text().strip() in run.stdout
 
 
+@pytest.mark.parametrize(
+    ("changed", "targets", "everything", "cli"),
+    [
+        # A Go edit reaches the CLI tests through the root repo_files.
+        (["go/main.go", "go.mod"], b"//factory/cli/t:t\n", "false", "false"),
+        (["lib/x.go"], b"//:a\n", "false", "false"),
+        (["factory/cli/src/tbhbdev/x.py"], b"//factory/cli/t:t\n", "false", "true"),
+        (
+            ["go/main.go", "factory/cli/src/tbhbdev/x.py"],
+            b"//factory/cli/t:t\n",
+            "false",
+            "true",
+        ),
+        (["go/main.go", "docs/guide.md"], b"//factory/cli/t:t\n", "false", "true"),
+        # The fallback to every target can't tell what a change reaches.
+        (["go/main.go"], b"//...\n", "true", "true"),
+        (["factory/cli/src/tbhbdev/x.py"], b"//...\n", "true", "true"),
+    ],
+)
+def test_ci_skips_cli_coverage_for_go_only_edits(
+    tmp_path: Path,
+    changed: list[str],
+    targets: bytes,
+    everything: str,
+    cli: str,
+) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    subprocess.run([*GIT, "init", "--quiet"], cwd=repo, check=True)
+    (repo / "base.txt").write_text("base\n")
+    subprocess.run([*GIT, "add", "--all"], cwd=repo, check=True)
+    subprocess.run([*GIT, "commit", "--quiet", "-m", "base"], cwd=repo, check=True)
+    for path in changed:
+        (repo / path).parent.mkdir(parents=True, exist_ok=True)
+        (repo / path).write_text("changed\n")
+    subprocess.run([*GIT, "add", "--all"], cwd=repo, check=True)
+    subprocess.run([*GIT, "commit", "--quiet", "-m", "head"], cwd=repo, check=True)
+
+    steps = _workflow_steps(_workflow_jobs()["affected-targets"])
+    publish = next(step for step in steps if step.get("id") == "selection")
+    source = tmp_path / "targets.txt"
+    source.write_bytes(targets)
+    output = tmp_path / "output"
+    subprocess.run(
+        _shell_command(publish, SHA256SUM),
+        cwd=repo,
+        env={
+            **os.environ,
+            "TARGETS": str(source),
+            "SORTED_TARGETS": str(tmp_path / "affected-targets.txt"),
+            "GITHUB_OUTPUT": str(output),
+            "GITHUB_STEP_SUMMARY": str(tmp_path / "summary"),
+            "ALL": everything,
+            "BASE_SHA": "HEAD^",
+            "HEAD_SHA": "HEAD",
+        },
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    selected = dict(line.split("=", 1) for line in output.read_text().splitlines())
+    assert selected["cli"] == cli
+
+
 def test_ci_test_steps_do_not_exclude_slow_external() -> None:
     jobs = _workflow_jobs()
     test_runs: list[str] = []
