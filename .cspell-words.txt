@@ -258,6 +258,7 @@ gofumpt
 goheader
 golangci
 golines
+gometrics
 gomod
 gomodguard
 gomodscan
