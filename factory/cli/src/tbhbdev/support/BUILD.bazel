@@ -137,6 +137,13 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "fence",
+    srcs = ["fence.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
     name = "github_refresh",
     srcs = ["github_refresh.py"],
     imports = ["../.."],

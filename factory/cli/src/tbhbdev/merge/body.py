@@ -6,6 +6,8 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
 
+from tbhbdev.support.fence import next_fence
+
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
@@ -42,27 +44,23 @@ class Line:
     text: str
     code: bool
     heading: str = ""
-    fence: str = ""
 
 
 @dataclass(frozen=True)
 class Syntax[Source: MarkdownLine]:
     """Markdown patterns and heading detection from the pull request parser."""
 
-    fence: re.Pattern[str]
     inline_code: re.Pattern[str]
     heading_of: Callable[[Source], tuple[int, str] | None]
 
     def render_line(self, source: Source) -> Line:
         """Supply the parser's heading and fence information to the renderer."""
         heading = self.heading_of(source)
-        marker = self.fence.match(source.raw) if source.code else None
         return Line(
             source.raw,
             source.text,
             source.code,
             heading[1] if heading else "",
-            marker[1] if marker else "",
         )
 
 
@@ -127,15 +125,6 @@ class Pending:
     parts: list[str]
 
 
-def close_fence(line: Line, marker: str) -> bool:
-    """True when the line closes a fence opened with ``marker``."""
-    return (
-        line.raw.strip() == line.fence
-        and line.fence.startswith(marker[0])
-        and len(line.fence) >= len(marker)
-    )
-
-
 @dataclass
 class Renderer:
     """Turns section lines into blocks of plain text, one string per block."""
@@ -167,11 +156,12 @@ class Renderer:
 
     def feed_code(self, line: Line, code: list[str]) -> None:
         """Take a line inside a fence: indent it, or close the block."""
-        if close_fence(line, self.marker):
+        self.marker = next_fence(self.marker, line.raw)
+        if self.marker:
+            code.append(CODE_INDENT + line.raw if line.raw.strip() else "")
+        else:
             self.blocks.append("\n".join(code))
             self.code = None
-        else:
-            code.append(CODE_INDENT + line.raw if line.raw.strip() else "")
 
     def feed_row(self, row: str) -> None:
         """Take a table row: add it to the table's block, as written."""
@@ -197,7 +187,7 @@ class Renderer:
         elif line.code:
             self.flush()
             self.in_list = False  # pragma: no mutate -- None is as falsy
-            self.marker = line.fence
+            self.marker = next_fence("", line.raw)
             self.code = []
         elif not line.text.strip():
             self.flush()
