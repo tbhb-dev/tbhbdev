@@ -18,6 +18,11 @@ load(":pytest.bzl", "IO_PACKAGES", "cli_py_test")
 
 package(default_testonly = True)
 
+exports_files(
+    ["pytest.bzl"],
+    visibility = ["//factory/cli/tests/integration:__pkg__"],
+)
+
 repo_files(
     testonly = False,
     visibility = ["//factory/cli:__subpackages__"],
