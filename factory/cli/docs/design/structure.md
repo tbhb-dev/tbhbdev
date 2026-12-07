@@ -28,6 +28,10 @@ An `__init__.py` holds a docstring that describes the package, without imports, 
 - A test imports only the module under test.
 - Ruff sorts imports and treats `tbhbdev` as first-party.
 
+## Type names
+
+Capitalize every letter of the acronyms `API`, `GH`, `JSON`, and `OS` in class names and `type` aliases, as in `JSONReader` and `RemoteAPI`. Types that wrap the `gh` command can use `Gh` if their full name is in the allowlist. The `//factory/cli:lint_guards_test` target checks these names and lists the existing JSON aliases that are exempt.
+
 ## Layers
 
 The `cli-layers` contract in `factory/cli/pyproject.toml` orders the packages from `tbhbdev.cli` at the top down to `tbhbdev.content_model` at the bottom. A module imports only from its own layer or the layers below it. Siblings joined with `:` are independent of each other. The `import-linter` check fails on a violation and on an ignored import that no longer matches.
