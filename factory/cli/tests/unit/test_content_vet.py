@@ -355,10 +355,10 @@ def test_vet_fails_without_a_diagnostic(monkeypatch: pytest.MonkeyPatch) -> None
 def test_vet_requires_pinned_binary(monkeypatch: pytest.MonkeyPatch) -> None:
     def missing() -> Path:
         message = "cue 0.18.0 is not installed"
-        raise cue_runtime.CueError(message)
+        raise cue_runtime.CUEError(message)
 
     monkeypatch.setattr(cue_runtime, "resolve", missing)
-    with pytest.raises(cue_runtime.CueError, match="is not installed"):
+    with pytest.raises(cue_runtime.CUEError, match="is not installed"):
         content_vet.check({}, SCHEMAS)
 
 
