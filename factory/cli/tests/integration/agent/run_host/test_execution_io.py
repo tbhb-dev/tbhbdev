@@ -438,7 +438,8 @@ def test_run_builds_required_shims_before_harness(
         call.assert_called_once_with(
             ["/tools/bazelisk", "run", "//:bazel_env"],
             input=None,
-            capture_output=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
             timeout=shims.SHIM_SECONDS,
             cwd=workspace,
             env=None,

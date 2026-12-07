@@ -323,7 +323,8 @@ def test_the_session_asks_tmux_for_the_pane_title(
             ["tmux", "display-message", "-p", "-t", "%9", "#{pane_title}"],
             {
                 "input": None,
-                "capture_output": True,
+                "stdout": subprocess.PIPE,
+                "stderr": subprocess.PIPE,
                 "timeout": launcher.TMUX_TIMEOUT_SECONDS,
                 "cwd": None,
                 "env": None,
