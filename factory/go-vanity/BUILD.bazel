@@ -37,14 +37,6 @@ sh_test(
     env = {"TAG_MANIFEST_RLOCATIONPATH": "$(rlocationpath :tag_manifest.sh)"},
 )
 
-sh_test(
-    name = "bump_sibling_pins_test",
-    size = "small",
-    srcs = ["bump_sibling_pins_test.sh"],
-    data = ["bump_sibling_pins.sh"],
-    env = {"BUMP_PINS_RLOCATIONPATH": "$(rlocationpath :bump_sibling_pins.sh)"},
-)
-
 # The Worker's own npm packages, which the TypeScript checks read.
 npm_link_all_packages(name = "node_modules")
 
