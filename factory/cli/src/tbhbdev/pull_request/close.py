@@ -33,8 +33,8 @@ from typing import TYPE_CHECKING
 
 from tbhbdev import issue_import, issue_link, userconfig
 from tbhbdev.config import loader
-from tbhbdev.content import issue_link_edges, task_parent
 from tbhbdev.content import issues as content
+from tbhbdev.content import task_parent
 from tbhbdev.identity import trailers as identity_trailers
 from tbhbdev.identity import worker_identity
 from tbhbdev.identity.commit import grammar as identity_commit_grammar
@@ -395,12 +395,10 @@ def write_relationship(args: argparse.Namespace) -> int:
                 first_ref, second_ref, caller="tbhbdev issue", dry_run=args.dry_run
             )
             edge = (
-                issue_link_edges.Edge.between(
-                    issue_link_edges.Kind.PARENT, second_ref, first_ref
-                )
+                content.Edge.between(content.EdgeKind.PARENT, second_ref, first_ref)
                 if verb.endswith("-sub")
-                else issue_link_edges.Edge.between(
-                    issue_link_edges.Kind.BLOCKER, first_ref, second_ref
+                else content.Edge.between(
+                    content.EdgeKind.BLOCKER, first_ref, second_ref
                 )
             )
     except subprocess.CalledProcessError as exc:

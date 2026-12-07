@@ -6,7 +6,7 @@
 import json
 import subprocess
 from dataclasses import dataclass, field, replace
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 from unittest.mock import Mock, call
 
 import pytest
@@ -37,17 +37,19 @@ LINK_TARGET = "/repos/example/other/issues/9"
 
 @pytest.fixture
 def link_api(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Mock:
-    replies = {
+    replies: dict[str, object] = {
         LINK_ISSUE: {"id": 456, "node_id": "DUP"},
         LINK_TARGET: {"id": 123, "node_id": "CANONICAL", "url": LINK_TARGET},
-        f"{LINK_TARGET}/dependencies/blocked_by?per_page=100": [],
+        f"{LINK_TARGET}/dependencies/blocked_by?per_page=100": list[object](),
         "/repos/example/demo": {"full_name": "example/demo", "visibility": "public"},
         "/repos/example/other": {"full_name": "example/other", "visibility": "public"},
     }
+
+    def rest(method: str, path: str, *_payload: object) -> object:
+        return replies[path] if method == "GET" else dict[str, object]()
+
     api = Mock()
-    api.rest.side_effect = lambda method, path, *_: (
-        replies[path] if method == "GET" else {}
-    )
+    api.rest.side_effect = rest
     monkeypatch.setattr(close.content, "GitHubClient", lambda: api)
     monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
     return api
@@ -95,7 +97,9 @@ def test_link_duplicate_reports_the_written_edge(
     }
     argv = ["issue", "link", "example/demo#7", "--duplicate-of", "example/other#9"]
     assert close.main([*argv, *(["--remove"] if remove else [])]) == 0
-    query, variables = link_api.graphql.call_args.args
+    query, variables = cast(
+        "tuple[str, dict[str, dict[str, str]]]", link_api.graphql.call_args.args
+    )
     if remove:
         assert "unmarkIssueAsDuplicate" in query
         assert variables == {

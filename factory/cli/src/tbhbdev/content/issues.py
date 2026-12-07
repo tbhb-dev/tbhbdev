@@ -39,6 +39,8 @@ __all__ = [
     "SET_FIELD",
     "WORK_NOTE_KINDS",
     "Client",
+    "Edge",
+    "EdgeKind",
     "GitHubClient",
     "IssueRef",
     "Json",
@@ -64,6 +66,8 @@ __all__ = [
 
 ADD_ITEM = issue_journal.ADD_ITEM
 SET_FIELD = issue_journal.SET_FIELD
+Edge = issue_link_edges.Edge
+EdgeKind = issue_link_edges.Kind
 
 _VAULT_ONLY_REPO = "tbhb-dev/tbhbdev"
 _PRIVATE_PATH = re.compile(
@@ -371,7 +375,7 @@ def unlink_dependency(
 
 def write_duplicate(
     issue: IssueRef, target: IssueRef, *, remove: bool, dry_run: bool
-) -> issue_link_edges.Edge:
+) -> Edge:
     """Write and audit a duplicate relationship with the issues App."""
     api = _client(None, f"{issue.owner}/{issue.repo}")
     edge = issue_link_edges.write_duplicate(
