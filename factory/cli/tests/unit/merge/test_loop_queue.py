@@ -24,11 +24,11 @@ def _view(
     }
 
 
-def test_failed_read_needs_the_model() -> None:
+def test_failed_read_waits_for_the_next_read() -> None:
     step = queue.queue_step(None, {"head": "feed5678feed5678"}, NOW)
 
     assert step == queue.QueueStep(
-        "needs_model", "merge queue read failed at feed5678", {}, ()
+        "wait", "merge queue read failed at feed5678", {}, ()
     )
 
 
