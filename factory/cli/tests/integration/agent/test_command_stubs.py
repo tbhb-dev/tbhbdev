@@ -39,7 +39,7 @@ def _noop(*_args: object, **_kwargs: object) -> str:
     return ""
 
 
-def _scan_text(_reference: str) -> str:
+def _scan_text(_reference: str, **_kwargs: object) -> str:
     return '[[rules]]\nid = "tbhb-private-canary"\n'
 
 

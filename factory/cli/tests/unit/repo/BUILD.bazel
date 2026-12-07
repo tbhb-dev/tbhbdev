@@ -98,6 +98,7 @@ cli_py_test(
     imports = ["../.."],
     deps = [
         "//factory/cli/src/tbhbdev:secrets",
+        "//factory/cli/src/tbhbdev:secrets_connect",
         "//factory/cli/src/tbhbdev/gh_app:api",
         "//factory/cli/src/tbhbdev/repo:token",
         "//factory/cli/tests:conftest",

@@ -55,7 +55,7 @@ VALUES = {
 def fake_reader(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     calls: list[str] = []
 
-    def read(reference: str) -> str:
+    def read(reference: str, **_kwargs: object) -> str:
         calls.append(reference)
         return VALUES[reference]
 
@@ -189,7 +189,7 @@ def test_anonymous_docker_reads_no_docker_credential(
 def test_claude_empty_or_failed_read_names_profile_and_reference(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, value: str | None
 ) -> None:
-    def read(reference: str) -> str:
+    def read(reference: str, **_kwargs: object) -> str:
         if reference != "example/primary/token":
             return VALUES[reference]
         if value is None:
@@ -307,7 +307,11 @@ def test_review_token_request_is_read_only_for_only_run_repository(
         runtime.run_openssl,
         httpx2.MockTransport(respond),
     )
-    monkeypatch.setattr(runtime, "default_env", lambda: env)
+
+    def fake_default_env(**_kwargs: object) -> runtime.Env:
+        return env
+
+    monkeypatch.setattr(runtime, "default_env", fake_default_env)
     credentials.deliver(
         run_request(profile="review", commit="0" * 40), host_settings(), tmp_path
     )
@@ -335,7 +339,7 @@ def test_missing_credentials_report_only_label_and_reference(
     label: str,
     profile: str,
 ) -> None:
-    def read(actual: str) -> str:
+    def read(actual: str, **_kwargs: object) -> str:
         return "" if actual == reference else VALUES[actual]
 
     def installation(*_args: object) -> str:
@@ -375,7 +379,11 @@ def test_app_token_scope_ignores_planted_origin(
         "https://github.com/example-other/other.git",
     )
     env = runtime.Env(tmp_path, lambda: 1000, secrets.Store, runtime.run_openssl)
-    monkeypatch.setattr(runtime, "default_env", lambda: env)
+
+    def fake_default_env(**_kwargs: object) -> runtime.Env:
+        return env
+
+    monkeypatch.setattr(runtime, "default_env", fake_default_env)
     monkeypatch.setitem(VALUES, "example/app/pem", "fake pem")
     scopes: list[object] = []
 
@@ -532,7 +540,11 @@ def test_build_token_request_names_one_repository_and_write_permissions(
         runtime.run_openssl,
         httpx2.MockTransport(respond),
     )
-    monkeypatch.setattr(runtime, "default_env", lambda: env)
+
+    def fake_default_env(**_kwargs: object) -> runtime.Env:
+        return env
+
+    monkeypatch.setattr(runtime, "default_env", fake_default_env)
     # The build path signs in memory, never through the key-file signer.
     monkeypatch.setattr(signing, "sign", no_key_file)
     credentials.deliver(run_request(), pull_requests_settings(), tmp_path)
@@ -650,7 +662,7 @@ def test_build_refuses_when_one_pull_requests_app_reference_is_missing(
 def test_pull_requests_token_names_the_unreadable_reference(
     monkeypatch: pytest.MonkeyPatch, reference: str
 ) -> None:
-    def read(actual: str) -> str:
+    def read(actual: str, **_kwargs: object) -> str:
         return "" if actual == reference else VALUES[actual]
 
     monkeypatch.setattr(secrets, "read", read)
