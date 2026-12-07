@@ -36,6 +36,28 @@ repo_files(visibility = [
 # gazelle:python_generation_mode file
 # gazelle:map_kind py_library cli_py_library //factory/cli:python.bzl
 # gazelle:exclude checks
+# gazelle:map_kind go_test go_test //factory:go.bzl
+# gazelle:prefix go.tbhb.dev/tbhbdev/factory/cli
+
+exports_files(
+    [
+        ".go-arch-lint.yml",
+        ".golangci.yml",
+        "go.mod",
+        "go.sum",
+    ],
+    visibility = ["//factory/cli/go_checks:__pkg__"],
+)
+
+filegroup(
+    name = "go_files",
+    srcs = [
+        "//factory/cli/cmd/tbhbdev-next:repo_files",
+        "//factory/cli/internal/adapters/telemetry:repo_files",
+        "//factory/cli/internal/domain/repo:repo_files",
+    ],
+    visibility = ["//factory/cli/go_checks:__pkg__"],
+)
 
 exports_files([
     "combine_coverage.sh",
@@ -169,7 +191,7 @@ filegroup(
 
 filegroup(
     name = "agent_docs",
-    srcs = glob(["docs/reference/alpha/**"]),
+    srcs = glob(["docs/reference/agent-tools/**"]),
     visibility = [
         "//factory/cli/tests:__pkg__",
         "//factory/cli/tests/integration/monorepo:__pkg__",
@@ -242,7 +264,7 @@ write_file(
         json.encode({
             "median": 32,
             "modules": {
-                "tbhbdev.__init__": 408,
+                "tbhbdev.__init__": 407,
                 "tbhbdev.agent.__init__": 225,
                 "tbhbdev.agent.decisions.__init__": 184,
                 "tbhbdev.agent.model": 217,
@@ -252,7 +274,7 @@ write_file(
                 "tbhbdev.identity.records": 237,
                 "tbhbdev.identity.trailers": 187,
                 "tbhbdev.pinned_tools.__init__": 180,
-                "tbhbdev.pinned_tools.resolve": 180,
+                "tbhbdev.support.resolve": 180,
             },
         }),
         "",

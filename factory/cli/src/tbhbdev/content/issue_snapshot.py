@@ -7,9 +7,9 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from hashlib import sha256
 from pathlib import Path
+from subprocess import SubprocessError  # nosec B404
 from typing import TYPE_CHECKING, Literal, NoReturn, cast
 
-from tbhbdev.content.issue_client import SubprocessError
 from tbhbdev.content_model import Refused
 
 if TYPE_CHECKING:
@@ -25,10 +25,13 @@ date: value field { ... on IssueFieldDate { name } } }
 ... on IssueFieldSingleSelectValue { selected: name field {
 ... on IssueFieldSingleSelect { name } } } ... on IssueFieldMultiSelectValue {
 multi: value field { ... on IssueFieldMultiSelect { name } } }"""
+_LINK = "number repository { nameWithOwner }"
 _NESTED = {
     "issueFieldValues": _F_VALS,
     "labels": "name",
     "comments": "id body updatedAt",
+    "subIssues": _LINK,
+    "blockedBy": _LINK,
 }
 _W_FIELDS = """... on ProjectV2ItemFieldSingleSelectValue { name field {
 ... on ProjectV2SingleSelectField { name } } }
@@ -39,11 +42,14 @@ _REPO_QUERY = f"""query($owner: String!, $name: String!, $cursor: String) {{
 repository(owner: $owner, name: $name) {{
 nameWithOwner visibility isArchived defaultBranchRef {{ name }} updatedAt
 issues(first: 100, after: $cursor, states: [OPEN, CLOSED]) {{
-nodes {{ id number title body state updatedAt
+nodes {{ id number title body state issueType {{ name }} updatedAt
+parent {{ {_LINK} }}
 issueFieldValues(first: 100) {{ nodes {{ {_F_VALS} }} pageInfo {{
 hasNextPage endCursor }} }} labels(first: 100) {{ nodes {{ name }} pageInfo {{
 hasNextPage endCursor }} }} comments(first: 100) {{ nodes {{ id body updatedAt }}
-pageInfo {{ hasNextPage endCursor }} }} }}
+pageInfo {{ hasNextPage endCursor }} }}
+subIssues(first: 100) {{ nodes {{ {_LINK} }} pageInfo {{ hasNextPage endCursor }} }}
+blockedBy(first: 100) {{ nodes {{ {_LINK} }} pageInfo {{ hasNextPage endCursor }} }} }}
 pageInfo {{ hasNextPage endCursor }} }} }} }}"""
 _WORK_QUERY = f"""query($project: ID!, $cursor: String) {{ node(id: $project) {{
 ... on ProjectV2 {{ id title items(first: 100, after: $cursor) {{ nodes {{ id updatedAt
@@ -55,6 +61,7 @@ id INTEGER PRIMARY KEY CHECK (id = 1), scope_key TEXT NOT NULL,
 credential TEXT NOT NULL, access_set_json TEXT NOT NULL, published_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS snapshot_rows (kind TEXT NOT NULL, row_key TEXT NOT NULL,
 row_json TEXT NOT NULL, PRIMARY KEY (kind, row_key));
+CREATE TABLE IF NOT EXISTS snapshot_revoked (credential TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS snapshot_pins (snapshot_id TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS snapshot_pin_rows (snapshot_id TEXT NOT NULL,
 kind TEXT NOT NULL, row_key TEXT NOT NULL, row_json TEXT NOT NULL,
@@ -91,6 +98,14 @@ class SnapshotScope:
     def key(self) -> str:
         b = json.dumps([self.credential, list(self.access_set)]).encode("utf-8")
         return sha256(b).hexdigest()
+
+
+@dataclass(frozen=True)
+class SnapshotResult:
+    """Published rows by kind and the seconds since they were published."""
+
+    rows: dict[str, list[Json]]
+    age_seconds: float
 
 
 @dataclass(frozen=True)
@@ -159,6 +174,26 @@ def _extract_fields(nodes: list[Json]) -> Json:
     return out
 
 
+def _link_address(node: object) -> str | None:
+    repo = node.get("repository") if isinstance(node, dict) else None
+    name = repo.get("nameWithOwner") if isinstance(repo, dict) else None
+    number = node.get("number") if isinstance(node, dict) else None
+    if isinstance(name, str) and type(number) is int:
+        return f"{name.casefold()}#{number}"
+    return None
+
+
+def _graph(node: Json, nested: dict[str, list[Json]]) -> Json:
+    def addresses(name: str) -> list[str]:
+        return sorted(a for n in nested[name] if (a := _link_address(n)))
+
+    return {
+        "parent": _link_address(node.get("parent")),
+        "sub_issues": addresses("subIssues"),
+        "blocked_by": addresses("blockedBy"),
+    }
+
+
 def _issue_row(api: Client, repo: str, node: Json) -> Json:
     number, node_id = node.get("number"), node.get("id")
     if type(number) is not int or not isinstance(node_id, str):
@@ -181,6 +216,8 @@ def _issue_row(api: Client, repo: str, node: Json) -> Json:
 
         nested[fname] = _paginate(_fetch, ctx, initial=node.get(fname))
     lbls = nested["labels"]
+    issue_type = node.get("issueType")
+    type_name = issue_type.get("name") if isinstance(issue_type, dict) else None
     return {
         "address": addr,
         "repo": repo,
@@ -188,10 +225,12 @@ def _issue_row(api: Client, repo: str, node: Json) -> Json:
         "node_id": node_id,
         "title": str(node.get("title", "")),
         "state": str(node.get("state", "")).lower(),
+        "type": type_name if isinstance(type_name, str) else None,
         "body": str(node.get("body", "")),
         "fields": _extract_fields(nested["issueFieldValues"]),
         "labels": [r["name"] for r in lbls if isinstance(r.get("name"), str)],
         "comments": nested["comments"],
+        "graph": _graph(node, nested),
         "updated_at": node.get("updatedAt"),
     }
 
@@ -235,6 +274,28 @@ class IssueSnapshotStore:
             ).fetchone()
             if row is not None and row[0] != self.scope.key:
                 _refuse("snapshot store scope mismatch")
+
+    def _refuse_if_revoked(self) -> None:
+        with closing(sqlite3.connect(self.db_path)) as conn:
+            hit = conn.execute(
+                "SELECT 1 FROM snapshot_revoked WHERE credential = ?",
+                (self.scope.credential,),
+            ).fetchone()
+        if hit is not None:
+            _refuse("credential revoked")
+
+    def revoke_credential(self) -> None:
+        """Drop this credential's cached data so later reads are refused."""
+        with closing(sqlite3.connect(self.db_path)) as conn, conn:
+            conn.execute("BEGIN IMMEDIATE")
+            conn.execute(
+                "INSERT OR IGNORE INTO snapshot_revoked VALUES (?)",
+                (self.scope.credential,),
+            )
+            conn.execute("DELETE FROM snapshot_meta")
+            conn.execute("DELETE FROM snapshot_rows")
+            conn.execute("DELETE FROM snapshot_pins")
+            conn.execute("DELETE FROM snapshot_pin_rows")
 
     def deliver(self, event: DeliveryEvent) -> None:
         """Buffer a delivery event while bootstrap capture is active."""
@@ -297,6 +358,7 @@ class IssueSnapshotStore:
 
     def bootstrap(self, api: Client, *, work_project: str | None = None) -> None:
         """Page repository states and Work items under capture, replay, and publish."""
+        self._refuse_if_revoked()
         self._capture_buffer = []
         t: dict[str, dict[str, Json]] = {"repository": {}, "issue": {}, "work_item": {}}
         try:
@@ -321,6 +383,7 @@ class IssueSnapshotStore:
         self, kind: Literal["repository", "issue", "work_item"]
     ) -> list[Json]:
         """Return published rows for the given snapshot kind."""
+        self._refuse_if_revoked()
         with closing(sqlite3.connect(self.db_path)) as conn:
             rows = conn.execute(
                 "SELECT row_json FROM snapshot_rows WHERE kind = ? ORDER BY row_key",
@@ -353,6 +416,7 @@ class IssueSnapshotStore:
 
         A cursor is a ``snap:`` token binding the snapshot, query, and reader.
         """
+        self._refuse_if_revoked()
         if limit < 1:
             _refuse("page limit must be positive")
         who, query = _digest(reader), _digest(kind, limit)
@@ -382,3 +446,27 @@ class IssueSnapshotStore:
         more = len(rows) > limit
         nxt = f"{_PREFIX}:{sid}:{query}:{who}:{offset + limit}" if more else None
         return [cast("Json", json.loads(r[0])) for r in rows[:limit]], nxt
+
+    def run_snapshot(
+        self,
+        api: Client | None = None,
+        *,
+        offline: bool = False,
+        work_project: str | None = None,
+    ) -> SnapshotResult:
+        """Return published rows and their age, refreshing first unless offline.
+
+        Offline serves the last complete snapshot; fresh needs an authorized client.
+        """
+        if not offline:
+            if api is None:
+                _refuse("fresh snapshot requires an authorized client")
+            self.bootstrap(api, work_project=work_project)
+        self._refuse_if_revoked()
+        with closing(sqlite3.connect(self.db_path)) as conn:
+            meta = conn.execute("SELECT published_at FROM snapshot_meta").fetchone()
+        if meta is None:
+            _refuse("no snapshot published")
+        age = (datetime.now(UTC) - datetime.fromisoformat(meta[0])).total_seconds()
+        kinds = ("repository", "issue", "work_item")
+        return SnapshotResult({k: self.list_rows(k) for k in kinds}, age)

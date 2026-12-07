@@ -4,12 +4,14 @@ import re
 import subprocess  # nosec B404
 from contextlib import suppress
 from html import unescape
+from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.parse import unquote
 
 from tbhbdev.content import (
     issue_create,
     issue_journal,
+    issue_link_edges,
     issue_projects,
     issue_relationships,
     issue_roll_up,
@@ -25,7 +27,8 @@ from tbhbdev.content.issue_work_notes import WORK_NOTE_KINDS, WorkNote
 from tbhbdev.content_model import Json, Refused, normalize, split_issue_record
 from tbhbdev.content_vet import check, check_close, format_refusal
 from tbhbdev.guard import secret_scan
-from tbhbdev.pull_request.tools import find_tool, root
+from tbhbdev.support.git import git
+from tbhbdev.support.resolve import resolve
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -36,6 +39,8 @@ __all__ = [
     "SET_FIELD",
     "WORK_NOTE_KINDS",
     "Client",
+    "Edge",
+    "EdgeKind",
     "GitHubClient",
     "IssueRef",
     "Json",
@@ -61,6 +66,8 @@ __all__ = [
 
 ADD_ITEM = issue_journal.ADD_ITEM
 SET_FIELD = issue_journal.SET_FIELD
+Edge = issue_link_edges.Edge
+EdgeKind = issue_link_edges.Kind
 
 _VAULT_ONLY_REPO = "tbhb-dev/tbhbdev"
 _PRIVATE_PATH = re.compile(
@@ -94,11 +101,13 @@ def _client(
 
 def _scan(text: str, what: str, visibility: str) -> None:
     try:
+        code, top = git("rev-parse", "--show-toplevel")
+        root = Path(top) if code == 0 else Path.cwd()
         secret_scan.scan(
             text,
             what,
-            root=root(),
-            gitleaks=find_tool("gitleaks", unwrapped=True),
+            root=root,
+            gitleaks=resolve("gitleaks", root, unwrapped=True),
             visibility=visibility,
         )
     except secret_scan.FindingRefusal as exc:
@@ -362,6 +371,23 @@ def unlink_dependency(
     return issue_relationships.unlink_dependency(
         blocked, blocker, client=api, caller=caller, dry_run=dry_run
     )
+
+
+def write_duplicate(
+    issue: IssueRef, target: IssueRef, *, remove: bool, dry_run: bool
+) -> Edge:
+    """Write and audit a duplicate relationship with the issues App."""
+    api = _client(None, f"{issue.owner}/{issue.repo}")
+    edge = issue_link_edges.write_duplicate(
+        api, issue, target, remove=remove, dry_run=dry_run
+    )
+    if not dry_run:
+        _audit(
+            issue,
+            "unlink_duplicate" if remove else "link_duplicate",
+            caller="tbhbdev issue",
+        )
+    return edge
 
 
 def add_to_project(  # noqa: PLR0913 -- Public plugin interface.

@@ -30,3 +30,40 @@ cli_py_test(
         "@cli_pip//pytest",
     ],
 )
+
+cli_py_test(
+    name = "test_preflight_gate_io",
+    srcs = ["test_preflight_gate_io.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/support:git",
+        "//factory/cli/src/tbhbdev/support:preflight_gate",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_resolve",
+    srcs = ["test_resolve.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/support:resolve",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_tools_io",
+    srcs = ["test_tools_io.py"],
+    data = ["//:cli_check_inputs"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/support:tools",
+        "//factory/cli/tests:conftest",
+        "//factory/cli/tests:fake_tool",
+        "//factory/cli/tests/unit/pull_request:pr_test_support",
+        "@cli_pip//pytest",
+    ],
+)

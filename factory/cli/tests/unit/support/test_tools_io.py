@@ -1,0 +1,201 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+"""Tests for shared CLI tools."""
+
+import sys
+from pathlib import Path
+
+import pytest
+from fake_tool import write_fake
+from unit.pull_request import pr_test_support
+from unit.pull_request.pr_test_support import TOOL_VERSIONS, World, pin_vale
+
+from tbhbdev.support import tools
+
+draft_world = pr_test_support.draft_world
+host_names = pr_test_support.host_names
+world = pr_test_support.world
+
+
+def worktree_tool(
+    world: World,
+    name: str,
+    body: str = "raise SystemExit('unexpected shim invocation')",
+) -> Path:
+    shim = world.root / ".bazel_env" / "bin" / name
+    shim.parent.mkdir(parents=True, exist_ok=True)
+    write_fake(shim, body)
+    return shim
+
+
+def test_find_tool_prefers_the_worktree_shim_to_path(draft_world: World) -> None:
+    shim = worktree_tool(draft_world, "vale", f"print({TOOL_VERSIONS['vale']!r})")
+    write_fake(draft_world.bin / "vale", "print('0.0.0')")
+    assert tools.find_tool("vale") == str(shim)
+
+
+def test_find_tool_prefers_the_raw_gitleaks_shim(draft_world: World) -> None:
+    worktree_tool(draft_world, "gitleaks")
+    shim = worktree_tool(draft_world, "gitleaks-raw")
+    assert tools.find_tool("gitleaks", unwrapped=True) == str(shim)
+
+
+def test_find_tool_runs_the_pinned_tool_before_an_older_one_on_path(
+    draft_world: World, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    pinned = pin_vale(draft_world, monkeypatch, tmp_path)
+    write_fake(pinned, "print('{}')")
+    write_fake(draft_world.bin / "vale", "print('vale version 3.25.1')")
+    assert tools.find_tool("vale") == str(pinned)
+
+
+def test_find_tool_installs_the_missing_pinned_tool(
+    draft_world: World, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    pin_vale(draft_world, monkeypatch, tmp_path)
+    installed = tmp_path / "elsewhere" / "vale"
+    installed.parent.mkdir()
+    write_fake(installed, "print('{}')")
+    draft_world.fake(
+        "mise",
+        cases={"which vale": {"rc": 0, "stdout": f"{installed}\n", "stderr": ""}},
+    )
+    assert tools.find_tool("vale") == str(installed)
+    assert [call["argv"] for call in draft_world.calls("mise")] == [
+        ["install", "vale@3.28.1"],
+        ["which", "vale", "--tool=vale@3.28.1"],
+    ]
+
+
+def test_find_tool_stops_with_the_resolver_message_without_mise(
+    draft_world: World, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    pin_vale(draft_world, monkeypatch, tmp_path)
+    draft_world.fake("mise", rc=1, stderr="no network")
+    with pytest.raises(SystemExit) as error:
+        tools.find_tool("vale")
+    assert str(error.value) == (
+        f"vale 3.28.1 (pinned in {draft_world.root / 'mise.toml'}) is not installed "
+        "and could not be installed: mise install exited 1: no network"
+    )
+
+
+@pytest.mark.parametrize("name", ["gh", "git"])
+def test_find_tool_keeps_the_path_lookup_for_gh_and_git(
+    draft_world: World, name: str
+) -> None:
+    (draft_world.root / "mise.toml").write_text(f'[tools]\n{name} = "0.0.1"\n')
+    found = tools.find_tool(name)
+    assert Path(found).name == name
+    assert draft_world.calls("mise") == []
+
+
+def test_find_tool_falls_back_to_mise_for_gh(
+    draft_world: World, tmp_path: Path
+) -> None:
+    (draft_world.bin / "gh").unlink()
+    installed = tmp_path / "installed" / "gh"
+    installed.parent.mkdir()
+    write_fake(installed, "print('ok')")
+    draft_world.fake("mise", stdout=f"{installed}\n")
+    assert tools.find_tool("gh") == str(installed)
+    assert draft_world.calls("mise")[0]["argv"] == ["which", "gh"]
+
+
+def test_find_tool_prefers_the_worktree_shim_to_mise_for_gh(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    shim = worktree_tool(world, "gh")
+    (world.bin / "gh").unlink()
+    world.fake("mise", stdout="/mise/gh\n")
+    monkeypatch.chdir(world.root / ".github")
+    assert tools.find_tool("gh") == str(shim)
+    assert world.calls("mise") == []
+
+
+def test_find_tool_missing(draft_world: World) -> None:
+    (draft_world.bin / "gh").unlink()
+    with pytest.raises(SystemExit, match=r"gh not found in \.bazel_env"):
+        tools.find_tool("gh")
+    draft_world.fake("mise", rc=1, stderr="not installed")
+    with pytest.raises(SystemExit, match="gh not found"):
+        tools.find_tool("gh")
+    draft_world.fake("mise", rc=0, stdout="\n")
+    with pytest.raises(SystemExit, match="gh not found"):
+        tools.find_tool("gh")
+
+
+def test_find_tool_names_an_unpinned_missing_tool(draft_world: World) -> None:
+    del draft_world
+    with pytest.raises(SystemExit, match=r"^absent_tool not found$"):
+        tools.find_tool("absent_tool")
+
+
+def test_find_tools_returns_each_path(world: World) -> None:
+    shim = worktree_tool(world, "cog")
+    (world.bin / "cog").unlink()
+    leak = worktree_tool(world, "gitleaks-raw")
+    (world.bin / "gitleaks").unlink()
+    assert tools.find_tools(["cog", "vale", "gitleaks"], unwrapped={"gitleaks"}) == {
+        "cog": str(shim),
+        "vale": str(world.bin / "vale"),
+        "gitleaks": str(leak),
+    }
+
+
+def test_run_gives_the_child_no_terminal(world: World) -> None:
+    del world
+    done = tools.run(
+        [
+            str(Path(sys.executable)),
+            "-c",
+            "import sys;print(sys.stdin.isatty(), repr(sys.stdin.read()))",
+        ]
+    )
+    assert done.stdout == "False ''\n"
+    done = tools.run(
+        [sys.executable, "-c", "import sys;print(sys.stdin.read())"], stdin="hi"
+    )
+    assert done.stdout == "hi\n"
+
+
+def test_run_uses_the_given_directory(tmp_path: Path) -> None:
+    done = tools.run(
+        [sys.executable, "-c", "import os;print(os.getcwd())"], cwd=tmp_path
+    )
+    assert done.stdout.strip() == str(tmp_path.resolve())
+
+
+@pytest.fixture
+def hooked(world: World, monkeypatch: pytest.MonkeyPatch) -> World:
+    (world.root / "sub").mkdir()
+    monkeypatch.chdir(world.root)
+    return world
+
+
+def test_root_outside_a_repository_is_the_directory_given(
+    hooked: World, tmp_path: Path
+) -> None:
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    assert Path.cwd() == hooked.root
+    assert tools.root(elsewhere) == elsewhere
+
+
+def test_run_refreshes_gh_token_before_invoking_gh(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    gh, rf = tmp_path / "gh", tools.github_refresh
+    events: list[int] = []
+    write_fake(gh, "print('ok')")
+    refusal = rf.FRESH_REFUSAL
+    monkeypatch.setattr(rf, "refresh_if_served", lambda: events.append(1))
+    assert (tools.run([str(gh), "pr", "create"]).stdout, events) == ("ok\n", [1])
+
+    def refuse() -> None:
+        raise rf.RefreshError(refusal)
+
+    monkeypatch.setattr(rf, "refresh_if_served", refuse)
+    with pytest.raises(SystemExit, match=refusal):
+        tools.run([str(gh), "pr", "create"])

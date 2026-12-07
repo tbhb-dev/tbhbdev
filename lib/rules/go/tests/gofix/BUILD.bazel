@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+load("@tbhb_rules//testing:defs.bzl", "expect_failure_test")
+load("//:defs.bzl", "go_fix_test")
+
+repo_files()
+
+go_fix_test(
+    name = "modern_test",
+    srcs = ["//tests/gofix/modern"],
+    go_mod = "//tests/gofix/modern:go.mod",
+)
+
+# Proof. The wrapped test is manual and must fail when go fix -diff finds changes.
+go_fix_test(
+    name = "proof_outdated",
+    srcs = ["//tests/gofix/outdated"],
+    go_mod = "//tests/gofix/outdated:go.mod",
+    tags = ["manual"],
+)
+
+expect_failure_test(
+    name = "proof_outdated_fails",
+    pattern = "\\+func Echo\\(v any\\) any",
+    test = ":proof_outdated",
+)

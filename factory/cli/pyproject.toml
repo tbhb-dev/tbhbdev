@@ -91,9 +91,6 @@ ignore_imports = [
   "tbhbdev.agent.credentials -> tbhbdev.secrets",
   "tbhbdev.agent.decisions.request -> tbhbdev.identity.models",
   "tbhbdev.agent.driver.arguments -> tbhbdev.identity.worker_identity",
-  "tbhbdev.agent.driver.decisions.output -> tbhbdev.guard.terminal",
-  "tbhbdev.agent.driver.inspection -> tbhbdev.guard.terminal",
-  "tbhbdev.agent.driver.steering -> tbhbdev.guard.terminal",
   "tbhbdev.agent.driver.version_heal -> tbhbdev.install.cli_build",
   "tbhbdev.agent.driver.version_heal -> tbhbdev.install.version_check",
   "tbhbdev.agent.launch.command -> tbhbdev.identity.worker_identity",
@@ -143,14 +140,12 @@ ignore_imports = [
   "tbhbdev.agent.run_stop_hook -> tbhbdev.identity.records",
   "tbhbdev.agent.run_stop_hook -> tbhbdev.identity.storage",
   "tbhbdev.agent.run_stop_hook -> tbhbdev.pull_request.size_gate",
-  "tbhbdev.agent.transport -> tbhbdev.guard.terminal",
   "tbhbdev.agent.worktree_checkout -> tbhbdev.install.check_tools",
   "tbhbdev.agent.worktree_checkout -> tbhbdev.install.model",
   "tbhbdev.agent.worktree_hooks -> tbhbdev.gh_app.shim",
   "tbhbdev.agent.worktree_hooks -> tbhbdev.guard.pre_push_guard",
   "tbhbdev.agent.worktree_hooks -> tbhbdev.identity.commit.policy",
   "tbhbdev.agent.worktree_hooks -> tbhbdev.install.scripts",
-  "tbhbdev.agent.worktree_hooks -> tbhbdev.pull_request.preflight_gate",
   "tbhbdev.bazel.wrapper -> tbhbdev.run_telemetry.records",
   "tbhbdev.build_launch.brief -> tbhbdev.agent.driver.decisions.prompt",
   "tbhbdev.build_launch.brief -> tbhbdev.agent.model",
@@ -159,7 +154,6 @@ ignore_imports = [
   "tbhbdev.content.issue_read -> tbhbdev.pull_request.close",
   "tbhbdev.content.issue_transfer -> tbhbdev.pull_request.close",
   "tbhbdev.content.issues -> tbhbdev.guard.secret_scan",
-  "tbhbdev.content.issues -> tbhbdev.pull_request.tools",
   "tbhbdev.content_review -> tbhbdev.cue_runtime",
   "tbhbdev.content_vet -> tbhbdev.cue_runtime",
   "tbhbdev.gh_app.command -> tbhbdev.secrets",
@@ -175,15 +169,11 @@ ignore_imports = [
   "tbhbdev.guard.op.edits -> tbhbdev.identity.antigravity.payload",
   "tbhbdev.guard.ops_no_lazy_stop -> tbhbdev.run_telemetry.refusals",
   "tbhbdev.guard.payload -> tbhbdev.identity.antigravity.payload",
-  "tbhbdev.guard.pre_push_guard -> tbhbdev.agent.decisions.host_names",
-  "tbhbdev.guard.pre_push_guard -> tbhbdev.agent.signing_keys",
   "tbhbdev.guard.pre_push_guard -> tbhbdev.gh_app.shim",
   "tbhbdev.guard.pre_push_guard -> tbhbdev.identity.commit.policy",
-  "tbhbdev.guard.pre_push_guard -> tbhbdev.pull_request.preflight_gate",
   "tbhbdev.guard.pre_push_guard -> tbhbdev.run_telemetry.refusals",
   "tbhbdev.guard.scripts.command -> tbhbdev.run_telemetry.refusals",
   "tbhbdev.guard.scripts.writes -> tbhbdev.identity.antigravity.payload",
-  "tbhbdev.guard.secret_scan -> tbhbdev.scan_config.path",
   "tbhbdev.guard.sendmessage_clock -> tbhbdev.run_telemetry.refusals",
   "tbhbdev.guard.state -> tbhbdev.run_telemetry.refusals",
   "tbhbdev.host.command -> tbhbdev.agent.admission",
@@ -208,25 +198,19 @@ ignore_imports = [
   "tbhbdev.merge.command -> tbhbdev.pull_request.attribution",
   "tbhbdev.merge.command -> tbhbdev.pull_request.publish",
   "tbhbdev.merge.command -> tbhbdev.pull_request.repository",
-  "tbhbdev.merge.command -> tbhbdev.pull_request.tools",
   "tbhbdev.merge.command -> tbhbdev.secrets",
   "tbhbdev.merge.compose -> tbhbdev.identity.commit.grammar",
   "tbhbdev.merge.compose -> tbhbdev.pull_request.body",
   "tbhbdev.merge.compose -> tbhbdev.pull_request.description",
   "tbhbdev.merge.compose -> tbhbdev.pull_request.prose",
-  "tbhbdev.merge.compose -> tbhbdev.pull_request.tools",
   "tbhbdev.merge.github -> tbhbdev.identity.commit.policy",
   "tbhbdev.merge.github -> tbhbdev.identity.models",
   "tbhbdev.merge.github -> tbhbdev.identity.records",
   "tbhbdev.merge.github -> tbhbdev.identity.trailers",
   "tbhbdev.merge.github -> tbhbdev.pull_request.metadata",
-  "tbhbdev.merge.github -> tbhbdev.pull_request.tools",
   "tbhbdev.merge.remove -> tbhbdev.pull_request.metadata",
-  "tbhbdev.merge.remove -> tbhbdev.pull_request.tools",
   "tbhbdev.merge.review_gate -> tbhbdev.identity.trailers",
   "tbhbdev.merge.write -> tbhbdev.identity.storage",
-  "tbhbdev.merge.write -> tbhbdev.pull_request.tools",
-  "tbhbdev.monorepo.command -> tbhbdev.guard.terminal",
   "tbhbdev.pull_request.arguments -> tbhbdev.identity.models",
   "tbhbdev.pull_request.attribution -> tbhbdev.identity.attribution",
   "tbhbdev.pull_request.attribution -> tbhbdev.identity.commit.grammar",
@@ -238,7 +222,6 @@ ignore_imports = [
   "tbhbdev.pull_request.close -> tbhbdev.identity.commit.grammar",
   "tbhbdev.pull_request.close -> tbhbdev.identity.trailers",
   "tbhbdev.pull_request.close -> tbhbdev.identity.worker_identity",
-  "tbhbdev.pull_request.command -> tbhbdev.agent.decisions.host_names",
   "tbhbdev.pull_request.command -> tbhbdev.gh_app.shim",
   "tbhbdev.pull_request.command -> tbhbdev.identity.records",
   "tbhbdev.pull_request.command -> tbhbdev.install.git.hooks",
@@ -263,10 +246,7 @@ ignore_imports = [
   "tbhbdev.pull_request.opened -> tbhbdev.identity.records",
   "tbhbdev.pull_request.opened -> tbhbdev.identity.sessions",
   "tbhbdev.pull_request.opened -> tbhbdev.identity.storage",
-  "tbhbdev.pull_request.preflight_gate -> tbhbdev.agent.runfiles",
   "tbhbdev.pull_request.publish -> tbhbdev.guard.secret_scan",
-  "tbhbdev.pull_request.tools -> tbhbdev.agent.gh_refresh",
-  "tbhbdev.pull_request.tools -> tbhbdev.agent.model",
   "tbhbdev.read.github -> tbhbdev.gh_app.shim",
   "tbhbdev.repo.token -> tbhbdev.gh_app.api",
   "tbhbdev.repo.token -> tbhbdev.gh_app.runtime",
@@ -277,12 +257,10 @@ ignore_imports = [
   "tbhbdev.review.review -> tbhbdev.pull_request.github",
   "tbhbdev.review.review -> tbhbdev.pull_request.prose",
   "tbhbdev.review.review -> tbhbdev.pull_request.repository",
-  "tbhbdev.review.review -> tbhbdev.pull_request.tools",
   "tbhbdev.review.review_doc -> tbhbdev.identity.commit.grammar",
   "tbhbdev.review.review_doc -> tbhbdev.identity.trailers",
   "tbhbdev.review.review_doc -> tbhbdev.pull_request.frontmatter",
   "tbhbdev.review.review_doc -> tbhbdev.pull_request.prose",
-  "tbhbdev.review.review_doc -> tbhbdev.pull_request.tools",
   "tbhbdev.review.review_policy -> tbhbdev.pull_request.frontmatter",
   "tbhbdev.review.review_prompt -> tbhbdev.pull_request.frontmatter",
   "tbhbdev.run_telemetry.tool_calls -> tbhbdev.identity.records",
@@ -294,6 +272,22 @@ ignore_imports = [
 ]
 
 [[tool.importlinter.contracts]]
+id = "cli-agent-consumers"
+name = "Guard and pull request do not import agent"
+type = "forbidden"
+source_modules = ["tbhbdev.guard", "tbhbdev.pull_request"]
+forbidden_modules = ["tbhbdev.agent"]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+id = "cli-guard-consumers"
+name = "Guard does not import pull request"
+type = "forbidden"
+source_modules = ["tbhbdev.guard"]
+forbidden_modules = ["tbhbdev.pull_request"]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
 id = "cli-decisions"
 name = "Decision and model imports"
 type = "forbidden"
@@ -302,6 +296,7 @@ source_modules = [
   "tbhbdev.**.decisions",
   "tbhbdev.**.model",
   "tbhbdev.config.agent",
+  "tbhbdev.config.host_names",
   "tbhbdev.config.table",
   "tbhbdev.identity.antigravity.payload",
   "tbhbdev.identity.claude.matching",
@@ -602,7 +597,7 @@ addopts = [
   "--strict-config",
   "--import-mode=importlib",
 ]
-# The alpha tests share fake_tool.py.
+# The CLI tests share fake_tool.py.
 pythonpath = ["tests"]
 testpaths = ["tests"]
 

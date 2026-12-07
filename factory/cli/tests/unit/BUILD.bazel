@@ -219,9 +219,10 @@ cli_py_test(
         "//factory/cli/src/tbhbdev:content_vet",
         "//factory/cli/src/tbhbdev:issue",
         "//factory/cli/src/tbhbdev:issue_check",
+        "//factory/cli/src/tbhbdev/content:issues",
+        "//factory/cli/src/tbhbdev/guard:scan_config_path",
         "//factory/cli/src/tbhbdev/guard:secret_scan",
         "//factory/cli/src/tbhbdev/identity:trailers",
-        "//factory/cli/src/tbhbdev/scan_config:path",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
@@ -316,6 +317,7 @@ cli_py_test(
     deps = [
         "//factory/cli/src/tbhbdev:cli",
         "//factory/cli/src/tbhbdev:userconfig",
+        "//factory/cli/src/tbhbdev/config:loader",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
@@ -418,7 +420,9 @@ cli_py_test(
     imports = [".."],
     deps = [
         "//factory/cli/src/tbhbdev:cli",
+        "//factory/cli/src/tbhbdev/content:issue_snapshot",
         "//factory/cli/tests:conftest",
+        "//factory/cli/tests/unit/content:snapshot_cases",
         "@cli_pip//pytest",
     ],
 )

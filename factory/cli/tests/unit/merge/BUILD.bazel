@@ -122,6 +122,7 @@ cli_py_test(
         ":conftest",
         "//factory/cli/src/tbhbdev/merge:body",
         "//factory/cli/src/tbhbdev/pull_request:body",
+        "//factory/cli/src/tbhbdev/support:fence",
         "//factory/cli/tests:conftest",
         "@cli_pip//hypothesis",
         "@cli_pip//pytest",

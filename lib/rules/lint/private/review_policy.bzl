@@ -60,7 +60,7 @@ scratch directory still finds it.""",
 )
 
 def review_policy_test(name, srcs, path = ".", **kwargs):
-    """Runs tbhbdev's `alpha review policy check` over a copy of `srcs`.
+    """Runs tbhbdev's `review policy check` over a copy of `srcs`.
 
     The check reads the review files a repository has under `.github`
     (pull_request_review.toml, PULL_REQUEST_REVIEW_TEMPLATE.md,

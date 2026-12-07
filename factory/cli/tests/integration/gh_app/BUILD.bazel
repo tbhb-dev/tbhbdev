@@ -122,3 +122,16 @@ cli_py_test(
         "@cli_pip//pytest",
     ],
 )
+
+cli_py_test(
+    name = "test_shim_probe",
+    srcs = ["test_shim_probe.py"],
+    extra_deps = ["//factory/cli/src/tbhbdev/gh_app:shim"],
+    imports = ["../.."],
+    deps = [
+        ":conftest",
+        "//factory/cli/tests:conftest",
+        "//factory/cli/tests:fake_tool",
+        "@cli_pip//pytest",
+    ],
+)

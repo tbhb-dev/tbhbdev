@@ -28,7 +28,7 @@ function Row({
         <button
           key={step}
           type="button"
-          className={alpha ? "tbhb-swatch tbhb-alpha" : "tbhb-swatch"}
+          className={alpha ? "tbhb-swatch tbhb-swatch-alpha" : "tbhb-swatch"}
           data-scale={scale}
           data-step={swatchStep(step, alpha)}
           aria-label={swatchName(scale, step, alpha)}

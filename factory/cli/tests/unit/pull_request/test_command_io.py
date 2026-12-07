@@ -17,11 +17,11 @@ import tbhbdev
 from tbhbdev.pull_request import command as pr_command
 from tbhbdev.pull_request import draft as pr_draft
 from tbhbdev.pull_request import draft_io as pr_draft_io
-from tbhbdev.pull_request import preflight_gate
 from tbhbdev.pull_request import publish as pr_publish
 from tbhbdev.pull_request import sizing as pr_sizing
 from tbhbdev.pull_request import tools as pr_tools
 from tbhbdev.pull_request.draft import DRAFT
+from tbhbdev.support import tools as support_tools
 from tbhbdev.support.git import git
 
 if TYPE_CHECKING:
@@ -43,6 +43,7 @@ import sys
 from fake_tool import PR_ORIGIN as ORIGIN
 from fake_tool import (
     pythonpath,
+    write_fake,
 )
 from unit.pull_request.pr_draft_samples import BASE
 from unit.pull_request.pr_test_support import (
@@ -51,6 +52,7 @@ from unit.pull_request.pr_test_support import (
     SRC,
     World,
     ledgers,
+    pin_vale,
     run_main,
     write_draft,
 )
@@ -62,6 +64,75 @@ agent = pr_test_support.agent
 draft_world = pr_test_support.draft_world
 host_names = pr_test_support.host_names
 world = pr_test_support.world
+
+
+def test_pr_check_runs_the_pinned_vale(
+    world: World, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    pinned = pin_vale(world, monkeypatch, tmp_path)
+    log = tmp_path / "pinned-vale.log"
+    record = f"open({str(log)!r}, 'a').write(sys.argv[0] + '\\n')"
+    write_fake(pinned, f"import sys\n{record}\nprint('{{}}')")
+    write_fake(world.bin / "vale", "raise SystemExit('the older vale on PATH ran')")
+    write_draft(world)
+    assert run_main("check") == 0
+    assert str(pinned) in log.read_text()
+
+
+@pytest.mark.parametrize("verb", ["check", "create"])
+def test_pr_stops_at_the_first_missing_tool_before_reading_the_draft(
+    world: World, verb: str
+) -> None:
+    (world.bin / "cog").unlink()
+    (world.bin / "cspell").unlink()
+    with pytest.raises(SystemExit) as error:
+        run_main(verb)
+    assert str(error.value) == "cog not found"
+
+
+@pytest.mark.parametrize("verb", ["check", "create"])
+def test_pr_refuses_to_run_without_scc(world: World, verb: str) -> None:
+    (world.bin / "scc").unlink()
+    write_draft(world)
+    args = ("create", "--dry-run") if verb == "create" else ("check",)
+    with pytest.raises(SystemExit, match="scc not found"):
+        run_main(*args)
+
+
+def test_create_reuses_the_tools_resolved_at_startup(world: World) -> None:
+    gh = world.bin / "gh"
+    installed_gh = gh.with_name("installed-gh")
+    gh.rename(installed_gh)
+    git = world.root.parent / "git_dir" / "git"
+    installed_git = world.root.parent / "installed" / git.name
+    installed_git.parent.mkdir()
+    git.rename(installed_git)
+    world.fake(
+        "mise",
+        cases={
+            "which gh": {"rc": 0, "stdout": f"{installed_gh}\n", "stderr": ""},
+            "which git": {"rc": 0, "stdout": f"{installed_git}\n", "stderr": ""},
+        },
+    )
+    write_draft(world)
+    assert run_main("create", "--dry-run") == 0
+    assert [call["argv"] for call in world.calls("mise")] == [
+        ["which", "git"],
+        ["which", "gh"],
+    ]
+    installed_gh.rename(gh)
+    assert pr_tools.find_tool("gh") == str(gh)
+
+
+def test_create_needs_gh(world: World) -> None:
+    (world.bin / "gh").unlink()
+    write_draft(world)
+    with pytest.raises(SystemExit) as error:
+        run_main("create")
+    assert str(error.value) == (
+        "gh not found in .bazel_env, on PATH or through `mise which`; "
+        "run `bazelisk run //:bazel_env` or `mise install`"
+    )
 
 
 def test_check_prints_ok(
@@ -209,7 +280,7 @@ def test_agent_create_refuses_before_contacting_github(
     world.git("add", str(source))
     world.git("commit", "-qm", "Add preflight")
     sha = world.git("rev-parse", "HEAD").strip()
-    monkeypatch.setattr(preflight_gate, "REFUSE", True)
+    monkeypatch.setattr(pr_command.preflight_gate, "REFUSE", True)
 
     assert run_main("create", env=agent) == 1
     assert world.calls("gh") == world.calls("gh.repo") == []
@@ -319,7 +390,7 @@ def test_main_defaults_to_the_process_environment(
     assert pr_command.main(["check"]) == 0
 
 
-def test_runs_as_tbhbdev_alpha_pr(world: World) -> None:
+def test_runs_as_tbhbdev_pr(world: World) -> None:
     write_draft(world)
     (world.bin / "bazelisk").unlink()
     world.fake("bash", rc=1, stderr="missing counter")
@@ -410,7 +481,7 @@ def test_create_checks_the_branch_for_host_names(
     config.parent.mkdir()
     config.write_bytes(config_bytes)
     monkeypatch.setattr(pr_command, "require_git_hooks", Mock(return_value=True))
-    monkeypatch.setattr(pr_tools, "find_tools", Mock(return_value={}))
+    monkeypatch.setattr(support_tools, "find_tools", Mock(return_value={}))
     git = Mock(return_value=git_result)
     monkeypatch.setattr(pr_tools, "git", git)
     read_checked = Mock()
@@ -467,7 +538,7 @@ def test_pr_keeps_earliest_start(verb: str, monkeypatch: pytest.MonkeyPatch) -> 
     monkeypatch.setattr(pr_draft_io, "read_checked", Mock(return_value=draft))
     monkeypatch.setattr(pr_sizing, "check_size", Mock())
     monkeypatch.setattr(pr_publish, "post_text", Mock())
-    monkeypatch.setattr(pr_tools, "find_tools", Mock(return_value={}))
+    monkeypatch.setattr(support_tools, "find_tools", Mock(return_value={}))
     monkeypatch.setattr(pr_tools, "find_tool", str)
     monkeypatch.setattr(pr_tools, "run", run)
     args = ["create"] if verb == "create" else ["edit", str(DRAFT), "--pr", "40"]

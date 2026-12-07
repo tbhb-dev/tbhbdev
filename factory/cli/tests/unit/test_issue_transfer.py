@@ -1,9 +1,17 @@
 import json
+import sqlite3
+from contextlib import closing
+from typing import TYPE_CHECKING, Any
 from unittest.mock import Mock
 
 import pytest
+from unit.content import snapshot_cases as sc
 
 from tbhbdev import cli
+from tbhbdev.content import issue_snapshot as snap
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 _ID = "12345678-1234-4234-8234-123456789abc"
 
@@ -226,3 +234,229 @@ def test_issue_move_refuses_incomplete_history(
     assert _move() == 1
     assert "cannot scan incomplete issue history" in capsys.readouterr().err
     github.scan.assert_not_called()
+
+
+_REPO = "tbhb-dev/alpha"
+
+
+def _issue_json(capsys: pytest.CaptureFixture[str], *args: str) -> dict[str, Any]:
+    assert cli.main(["issue", *args, "--json"]) == 0
+    return json.loads(capsys.readouterr().out)
+
+
+def _list_json(capsys: pytest.CaptureFixture[str], *args: str) -> dict[str, Any]:
+    return _issue_json(capsys, "list", "--repo", _REPO, *args)
+
+
+def _seed(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    titles: list[str],
+    *,
+    types: list[str | None] | None = None,
+) -> Path:
+    db = tmp_path / "snap.sqlite3"
+    store = snap.IssueSnapshotStore(db, snap.SnapshotScope("default", (_REPO,)))
+    issue_types = types or [None] * len(titles)
+    issues: list[object] = [
+        sc.snap_issue(n, t, issue_type=it)
+        for n, (t, it) in enumerate(zip(titles, issue_types, strict=True), 1)
+    ]
+    store.bootstrap(sc.SnapClient(lambda _q, _v: sc.snap_repo(issues)))
+    monkeypatch.setenv("TBHBDEV_ISSUE_SNAPSHOT", str(db))
+    return db
+
+
+def _fake_live_graphql(_client: object, query: str, _v: object) -> dict[str, object]:
+    node = {
+        "id": "ISSUE_1",
+        "number": 1,
+        "title": "Live issue",
+        "state": "OPEN",
+        "body": "",
+        "issueType": {"name": "Task"},
+        "updatedAt": "2026-12-06T12:00:00Z",
+        "lastEditedAt": None,
+    }
+    empty: dict[str, object] = {
+        "nodes": [],
+        "totalCount": 0,
+        "pageInfo": {"hasNextPage": False, "endCursor": None},
+    }
+    if "issue(number:" in query:
+        return {"data": {"repository": {"issue": node}}}
+    if "page: issues(" in query:
+        page = {**empty, "nodes": [node], "totalCount": 1}
+        return {"data": {"repository": {"page": page}}}
+    if "page: issueFieldValues(" in query:
+        page = {
+            **empty,
+            "nodes": [{"field": {"name": "ID"}, "text": _ID}],
+            "totalCount": 1,
+        }
+        return {"data": {"node": {"page": page}}}
+    return {"data": {"node": {"page": empty}}}
+
+
+@pytest.mark.parametrize("flag", ["--offline", "--snapshot", "--fresh"])
+def test_view_and_list_accept_each_freshness_flag(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    flag: str,
+) -> None:
+    _seed(tmp_path, monkeypatch, ["Alpha one", "Alpha two"])
+    monkeypatch.setattr(
+        "tbhbdev.content.issue_client.GitHubClient.graphql", _fake_live_graphql
+    )
+    assert _issue_json(capsys, "view", f"{_REPO}#1", flag)["issue"]["address"] == (
+        f"{_REPO}#1"
+    )
+    assert len(_list_json(capsys, flag)["issues"]) >= 1
+
+
+@pytest.mark.parametrize(("verb", "target"), [("view", [f"{_REPO}#1"]), ("list", [])])
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [("--offline", "--snapshot"), ("--offline", "--fresh"), ("--snapshot", "--fresh")],
+)
+def test_view_and_list_reject_two_freshness_flags_together(
+    capsys: pytest.CaptureFixture[str],
+    verb: str,
+    target: list[str],
+    first: str,
+    second: str,
+) -> None:
+    assert cli.main(["issue", verb, *target, first, second]) == 64
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "not allowed with argument" in captured.err
+
+
+def test_list_pages_with_snap_cursor_returning_pinned_rows(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _seed(tmp_path, monkeypatch, ["First", "Second", "Third"])
+    p1 = _list_json(capsys, "--snapshot", "--limit", "2")
+    assert [row["title"] for row in p1["issues"]] == ["First", "Second"]
+    cursor = p1["next_cursor"]
+    assert isinstance(cursor, str)
+    assert cursor.startswith("snap:")
+
+    _seed(tmp_path, monkeypatch, ["Edited", "Second", "EditedThird", "Fourth"])
+    p2 = _list_json(capsys, "--limit", "2", "--cursor", cursor)
+    assert [row["title"] for row in p2["issues"]] == ["Third"]
+    assert p2["next_cursor"] is None
+
+
+def test_list_rejects_fresh_with_snap_cursor(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert cli.main(["issue", "list", "--fresh", "--cursor", "snap:abc"]) == 64
+    assert "snapshot cursor cannot be used with --fresh" in capsys.readouterr().err
+
+
+def test_offline_list_resolves_local_github_origin_without_repo(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _seed(tmp_path, monkeypatch, ["Alpha one"])
+    git_mock = Mock(return_value=(0, f"git@github.com:{_REPO}.git"))
+    monkeypatch.setattr("tbhbdev.content.issue_read_snapshot.git", git_mock)
+    fail = Mock(side_effect=AssertionError("GitHub should not be called"))
+    monkeypatch.setattr("tbhbdev.content.issue_client.GitHubClient.graphql", fail)
+    monkeypatch.setattr("tbhbdev.pull_request.close.gh", fail)
+
+    out = _issue_json(capsys, "list", "--offline")
+    assert [row["title"] for row in out["issues"]] == ["Alpha one"]
+
+    git_mock.side_effect = [
+        (0, "/var/cache/agent-mirrors/github.com/tbhb-dev/tbhbdev.git"),
+        (0, f"https://github.com/{_REPO}.git"),
+    ]
+    out = _issue_json(capsys, "list", "--offline")
+    assert [row["title"] for row in out["issues"]] == ["Alpha one"]
+
+    git_mock.side_effect = None
+    git_mock.return_value = (0, f"https://gitlab.com/{_REPO}.git")
+    assert cli.main(["issue", "list", "--offline", "--json"]) == 2
+    assert "supply --repo" in capsys.readouterr().err
+
+
+def test_snapshot_type_filter_and_legacy_missing_type_diagnostic(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    db = _seed(tmp_path, monkeypatch, ["Task issue", "Untyped"], types=["Task", None])
+    out = _list_json(capsys, "--offline", "--type", "Task")
+    assert [row["title"] for row in out["issues"]] == ["Task issue"]
+
+    with closing(sqlite3.connect(db)) as conn, conn:
+        key = ("issue", f"{_REPO}#2")
+        raw = conn.execute(
+            "SELECT row_json FROM snapshot_rows WHERE kind = ? AND row_key = ?", key
+        ).fetchone()
+        assert raw is not None
+        legacy = json.loads(raw[0])
+        legacy.pop("type")
+        conn.execute(
+            "UPDATE snapshot_rows SET row_json = ? WHERE kind = ? AND row_key = ?",
+            (json.dumps(legacy), *key),
+        )
+
+    cmd = ["issue", "list", "--repo", _REPO, "--offline", "--type", "Task"]
+    assert cli.main(cmd) == 1
+    assert "refresh the snapshot" in capsys.readouterr().err
+    assert len(_list_json(capsys, "--offline", "--state", "open")["issues"]) == 2
+
+
+def test_list_rejects_snap_cursor_with_filter_before_reading_store(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("TBHBDEV_ISSUE_SNAPSHOT", str(tmp_path / "missing.sqlite3"))
+    assert cli.main(["issue", "list", "--cursor", "snap:abc", "--state", "open"]) == 64
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "snapshot cursor cannot be used with list filters" in captured.err
+
+
+def _list_snapshot(*extra: str) -> int:
+    base = ["issue", "list", "--repo", "tbhb-dev/alpha", "--limit", "1", "--json"]
+    return cli.main([*base, *extra])
+
+
+def test_list_refuses_a_snap_cursor_under_another_reader(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _seed(tmp_path, monkeypatch, ["First", "Second"])
+    monkeypatch.setenv("TBHBDEV_SNAPSHOT_READER", "alice")
+    assert _list_snapshot("--snapshot") == 0
+    cursor = json.loads(capsys.readouterr().out)["next_cursor"]
+
+    monkeypatch.setenv("TBHBDEV_SNAPSHOT_READER", "bob")
+    assert _list_snapshot("--cursor", cursor) != 0
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "another reader" in captured.err
+
+
+def test_offline_read_refuses_after_the_credential_is_revoked(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    db = _seed(tmp_path, monkeypatch, ["First", "Second"])
+    scope = snap.SnapshotScope("default", ("tbhb-dev/alpha",))
+    snap.IssueSnapshotStore(db, scope).revoke_credential()
+    assert cli.main(["issue", "view", "tbhb-dev/alpha#1", "--offline", "--json"]) != 0
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "credential revoked" in captured.err

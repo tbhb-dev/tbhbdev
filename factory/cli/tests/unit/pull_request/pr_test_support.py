@@ -297,7 +297,7 @@ OPENER = (
 
 def ledgers(world: World) -> Path:
     """The directory of opened ledgers in the world's user store."""
-    return world.root.parent / "state" / "tbhbdev" / "tbhb-alpha" / "opened"
+    return world.root.parent / "state" / "tbhbdev" / "tbhbdev-state" / "opened"
 
 
 def seed_session(world: World, model: str | None = "claude-opus-5-5") -> None:
@@ -420,3 +420,12 @@ def assert_trunk_count(counter: Mock, world: World) -> None:
 def gh_object(value: dict[str, object]) -> dict[str, object]:
     """A successful fake gh response with one JSON object."""
     return {"rc": 0, "stdout": json.dumps(value), "stderr": ""}
+
+
+def pin_vale(world: World, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
+    """Pin vale in the checkout's mise.toml and point mise at an empty data dir."""
+    (world.root / "mise.toml").write_text('[tools]\nvale = "3.28.1"\n')
+    monkeypatch.setenv("MISE_DATA_DIR", str(tmp_path / "mise"))
+    pinned = tmp_path / "mise" / "installs" / "vale" / "3.28.1" / "vale"
+    pinned.parent.mkdir(parents=True)
+    return pinned

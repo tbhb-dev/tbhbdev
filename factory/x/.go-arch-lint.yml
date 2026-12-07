@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+# cspell:words processtest
+
+---
+version: 3
+
+allow:
+  depOnAnyVendor: false
+  deepScan: false
+
+components:
+  x: {in: "."}
+  errs: {in: "errs"}
+  output: {in: "output"}
+  process: {in: "process"}
+  processtest: {in: "process/processtest"}
+
+deps:
+  x: {mayDependOn: [x]}
+  errs: {mayDependOn: [errs]}
+  output: {mayDependOn: [errs, output]}
+  process: {mayDependOn: [process]}
+  processtest: {mayDependOn: [process, processtest]}

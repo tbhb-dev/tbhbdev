@@ -51,6 +51,9 @@ def _repo_from_path(path: str) -> str | None:
             return None
 
 
+_ISSUE_MUTATIONS = ("closeIssue(", "reopenIssue(", "unmarkIssueAsDuplicate(")
+
+
 class GitHubClient:
     """Use gh for reads and the issues App token for writes."""
 
@@ -105,6 +108,8 @@ class GitHubClient:
         if payload is not None:
             argv += ["--input", "-"]
         done = gh_command.run(argv, stdin=json.dumps(payload), env=env)
+        if method == "DELETE" and not done.stdout:
+            return {}
         return cast("Json", json.loads(done.stdout))
 
     def rest(self, method: str, path: str, payload: Json | None = None) -> Json:
@@ -117,11 +122,11 @@ class GitHubClient:
 
     def graphql(self, query: str, variables: Json) -> Json:
         payload: Json = {"query": query, "variables": variables}
-        env = (
-            None
-            if query.lstrip().startswith("query")
-            else self._write_env(self._repo, projects=True)
-        )
+        env = None
+        if not query.lstrip().startswith("query"):
+            issue_only = any(name in query for name in _ISSUE_MUTATIONS)
+            projects = self._projects or not issue_only
+            env = self._write_env(self._repo, projects=projects)
         response = self._run("POST", "graphql", payload, env=env)
         if response.get("errors"):
             message = "GitHub GraphQL write failed"

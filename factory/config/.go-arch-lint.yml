@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+# cspell:words configtest
+
+---
+version: 3
+
+allow:
+  depOnAnyVendor: false
+  deepScan: false
+
+components:
+  config: {in: "."}
+  configtest: {in: "configtest"}
+
+deps:
+  config: {mayDependOn: [config]}
+  configtest: {mayDependOn: [config, configtest]}

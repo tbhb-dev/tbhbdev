@@ -70,6 +70,8 @@ def test_render_and_validate(
     assert _resource(depth) in prompt
     lens_text = "\n".join(_resource(lens) for lens in LENSES)
     assert f"\n{lens_text}\n" in prompt
+    assert "### Go" not in prompt
+    assert "- G1 " not in prompt
     assert ("The security lens is mandatory" in prompt) == (tier == 2)
     assert "PULL_REQUEST_REVIEW_CHECKLIST.md" not in prompt
     rule_ids = re.findall(r"^- (FE\d+) ", prompt, re.MULTILINE)
@@ -122,7 +124,7 @@ def test_final_message_verdict(tier: Tier, delta: bool, variant: Variant) -> Non
     assert "`tbhbdev review check 385 --no-lint`" in prompt
     assert "fix the draft and run the check again, up to 3 tries" in prompt
     assert "After 3 failed tries, stop and print the failing check output" in prompt
-    assert "exactly one `.git/tbhb-alpha/review-385.md`" in prompt
+    assert "exactly one `.git/tbhbdev-state/review-385.md`" in prompt
     assert "Give one or two sentences of reasons in Summary" in prompt
     assert "matching the review event" in prompt
     assert "Keep the line in the final message only" in prompt
@@ -148,6 +150,38 @@ def test_installed_lens_ids() -> None:
             assert item_id == f"{prefix}{index}"
             assert item_id not in seen
             seen.add(item_id)
+
+
+@pytest.mark.parametrize(
+    ("tier", "delta", "variant", "depth"),
+    [
+        (1, False, "a", "tier-1"),
+        (2, False, "a", "tier-2-a"),
+        (2, True, "b", "tier-2-b"),
+    ],
+)
+def test_go_opt_in_renders_once(
+    tier: Tier, delta: bool, variant: Variant, depth: str
+) -> None:
+    fields = FIELDS | {"base_reviewed": BASE_REVIEWED} if delta else FIELDS
+    prompt = review_prompt.render(tier, delta, variant, fields, go=True)
+    go_text = _resource("go")
+    assert prompt.count(go_text) == 1
+    assert prompt.count("### Go") == 1
+    assert _resource(depth) in prompt
+    lens_text = "\n".join(_resource(lens) for lens in LENSES)
+    assert f"\n{lens_text}\n{go_text}\n" in prompt
+    if delta:
+        assert prompt.startswith(f"Base-reviewed: {BASE_REVIEWED}\n")
+    assert not re.search(r"[{}$]", prompt)
+
+
+def test_go_instructions_format() -> None:
+    heading, *items = _resource("go").splitlines()
+    assert heading == "### Go"
+    assert len(items) == 6
+    for index, item in enumerate(items, start=1):
+        assert re.fullmatch(rf"- G{index} .+\?", item) is not None
 
 
 def test_archive_preserves_resource_names_and_encoding(

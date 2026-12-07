@@ -7,7 +7,7 @@ if TYPE_CHECKING:
     from tbhbdev.install.model import Json
 
 
-MARK = "# tbhbdev alpha install"
+MARK = "# tbhbdev install"
 AGY_EDITS = (
     "write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content"
 )
@@ -24,7 +24,7 @@ def ours(entry: object) -> bool:
         return False
     fields = cast("Json", entry)  # pragma: no mutate
     text = fields.get("command")
-    return isinstance(text, str) and text.endswith(MARK)
+    return isinstance(text, str) and text.endswith(f" {MARK}")
 
 
 def command(args: str, *, program: str = "tbhbdev") -> str:
@@ -143,33 +143,33 @@ def agy_hooks() -> Json:
     """Antigravity's named hook groups, the ones the repositories used to carry."""
     record = handler("identity record antigravity", AGY_TIMEOUT)
     return {
-        "tbhbdev-alpha-run-stop": stop_hooks("antigravity"),
-        "tbhbdev-alpha-identity": {
+        "tbhbdev-run-stop": stop_hooks("antigravity"),
+        "tbhbdev-identity": {
             "SessionStart": [handler("identity record antigravity")],
             "PreToolUse": [group("run_command", record)],
             "PostToolUse": [group(AGY_EDITS, record)],
         },
-        "tbhbdev-alpha-op-account": {
+        "tbhbdev-op-account": {
             "PreToolUse": [
                 group("run_command", handler("guard-op", AGY_TIMEOUT)),
                 group(AGY_EDITS, handler("guard-op", AGY_TIMEOUT)),
             ],
         },
-        "tbhbdev-alpha-pull-request": {
+        "tbhbdev-pull-request": {
             "PreToolUse": [group("run_command", handler("guard-gh-pr", AGY_TIMEOUT))],
             "PostToolUse": [
                 group(AGY_EDITS, handler("pr hook antigravity", AGY_PR_TIMEOUT))
             ],
         },
-        "tbhbdev-alpha-gh-poll": {
+        "tbhbdev-gh-poll": {
             "PreToolUse": [group("run_command", handler("guard-gh-poll", AGY_TIMEOUT))],
         },
-        "tbhbdev-alpha-gh-config-dir": {
+        "tbhbdev-gh-config-dir": {
             "PreToolUse": [
                 group("run_command", handler("guard-gh-config-dir", AGY_TIMEOUT))
             ],
         },
-        "tbhbdev-alpha-scripts": {
+        "tbhbdev-scripts": {
             "PreToolUse": [
                 group("run_command|write_file", handler("guard-scripts", AGY_TIMEOUT))
             ],

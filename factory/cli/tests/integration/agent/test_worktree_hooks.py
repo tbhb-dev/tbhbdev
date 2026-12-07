@@ -38,7 +38,7 @@ IDENTITY_HOOKS = (
     ("post-commit", "consume"),
 )
 PATH_IDENTITY_HOOK = """#!/bin/sh
-# tbhbdev alpha agent identity hook (tbhbdev alpha install)
+# tbhbdev agent identity hook (tbhbdev install)
 export TBHBDEV_REQUIRE_IDENTITY=1
 if ! command -v tbhbdev >/dev/null 2>&1; then
   echo "{hook}: tbhbdev is required on PATH for commit identity" >&2
@@ -155,7 +155,7 @@ def test_unshipped_run_preserves_hook_text(tmp_path: Path) -> None:
     expected_pre_push = "\n".join(
         (
             f"#!{Path(sys.base_prefix, 'bin', 'python3')}",
-            "# tbhbdev alpha agent identity hook (tbhbdev alpha install)",
+            "# tbhbdev agent identity hook (tbhbdev install)",
             "import os",
             "import pathlib",
             "import re",

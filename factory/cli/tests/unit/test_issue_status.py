@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from types import SimpleNamespace
 from typing import cast
-from unittest.mock import Mock
+from unittest.mock import Mock, call
 
 import pytest
 
@@ -429,7 +429,7 @@ def test_create_dry_run(
     assert not (tmp_path / "journal").exists()
 
 
-def test_create_task_links_parent_and_prints_issue(
+def test_create_task_links_parent_and_blocker_and_prints_issue(
     create_args: list[str],
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -454,6 +454,8 @@ def test_create_task_links_parent_and_prints_issue(
     monkeypatch.setattr(_CREATE_CLIENT, Mock(return_value=client))
     link = Mock()
     monkeypatch.setattr("tbhbdev.content.issues.link_sub_issue", link)
+    block = Mock()
+    monkeypatch.setattr("tbhbdev.content.issues.link_dependency", block)
     assert (
         cli.main(
             [
@@ -461,7 +463,9 @@ def test_create_task_links_parent_and_prints_issue(
                 "--type",
                 "Task",
                 "--parent",
-                "3",
+                "#3",
+                "--blocked-by",
+                "example/demo#5",
                 "--request-id",
                 _CREATE_REQUEST,
             ]
@@ -473,6 +477,11 @@ def test_create_task_links_parent_and_prints_issue(
     assert [ref.issue_id for ref in link.call_args.args] == [
         f"{_CREATE_REPO}#3",
         f"{_CREATE_REPO}#7",
+    ]
+    block.assert_called_once()
+    assert [ref.issue_id for ref in block.call_args.args] == [
+        f"{_CREATE_REPO}#7",
+        "example/demo#5",
     ]
     assert capsys.readouterr().out == f"https://github.com/{_CREATE_REPO}/issues/7\n7\n"
 
@@ -517,6 +526,130 @@ def test_create_reports_github_command_failure(
     monkeypatch.setattr(_CREATE_CLIENT, Mock(return_value=client))
     assert cli.main(create_args) == 3
     assert capsys.readouterr() == ("", "denied\n")
+
+
+LINK_ISSUE = "/repos/example/demo/issues/7"
+LINK_TARGET = "/repos/example/other/issues/9"
+
+
+@pytest.fixture
+def link_api(monkeypatch: pytest.MonkeyPatch) -> Mock:
+    replies: dict[str, object] = {
+        LINK_ISSUE: {"id": 456, "node_id": "DUP"},
+        LINK_TARGET: {"id": 123, "node_id": "CANONICAL", "url": LINK_TARGET},
+        f"{LINK_TARGET}/dependencies/blocked_by?per_page=100": list[object](),
+        "/repos/example/demo": {"full_name": "example/demo", "visibility": "public"},
+        "/repos/example/other": {"full_name": "example/other", "visibility": "public"},
+    }
+
+    def rest(method: str, path: str, *_payload: object) -> object:
+        return replies[path] if method == "GET" else dict[str, object]()
+
+    api = Mock()
+    api.rest.side_effect = rest
+    monkeypatch.setattr(issues, "GitHubClient", lambda: api)
+    monkeypatch.setattr("tbhbdev.content.issues._audit", Mock())
+    monkeypatch.setattr("tbhbdev.content.issue_relationships.audit", Mock())
+    return api
+
+
+@pytest.mark.parametrize(
+    ("flag", "directions", "write"),
+    [
+        (
+            "--parent",
+            ("parent", "sub_issue"),
+            call("POST", f"{LINK_TARGET}/sub_issues", {"sub_issue_id": 456}),
+        ),
+        (
+            "--blocked-by",
+            ("blocked_by", "blocks"),
+            call("POST", f"{LINK_ISSUE}/dependencies/blocked_by", {"issue_id": 123}),
+        ),
+    ],
+)
+def test_link_reports_the_written_edge(
+    flag: str,
+    directions: tuple[str, str],
+    write: object,
+    link_api: Mock,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert cli.main(["issue", "link", "example/demo#7", flag, "example/other#9"]) == 0
+    assert link_api.rest.call_args == write
+    forward, reverse = directions
+    assert json.loads(capsys.readouterr().out) == {
+        "issue": "example/demo#7",
+        "target": "example/other#9",
+        "forward": forward,
+        "reverse": reverse,
+    }
+
+
+@pytest.mark.parametrize("remove", [False, True])
+def test_link_duplicate_reports_the_written_edge(
+    remove: bool, link_api: Mock, capsys: pytest.CaptureFixture[str]
+) -> None:
+    link_api.graphql.return_value = {
+        "data": {"unmarkIssueAsDuplicate": {"duplicate": {"state": "OPEN"}}}
+    }
+    argv = ["issue", "link", "example/demo#7", "--duplicate-of", "example/other#9"]
+    assert cli.main([*argv, *(["--remove"] if remove else [])]) == 0
+    query, variables = cast(
+        "tuple[str, dict[str, dict[str, str]]]", link_api.graphql.call_args.args
+    )
+    if remove:
+        assert "unmarkIssueAsDuplicate" in query
+        assert variables == {
+            "input": {"duplicateId": "DUP", "canonicalId": "CANONICAL"}
+        }
+    else:
+        assert "closeIssue" in query
+        assert variables == {
+            "input": {
+                "issueId": "DUP",
+                "duplicateIssueId": "CANONICAL",
+                "stateReason": "DUPLICATE",
+            }
+        }
+    assert json.loads(capsys.readouterr().out) == {
+        "issue": "example/demo#7",
+        "target": "example/other#9",
+        "forward": "duplicate_of",
+        "reverse": "duplicates",
+    }
+
+
+def test_issue_unblock_accepts_githubs_empty_delete_response(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def run(argv: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        method, path = argv[-2:]
+        if method == "GET":
+            assert path == LINK_TARGET
+            return subprocess.CompletedProcess(argv, 0, stdout='{"id":123}')
+        assert (method, path) == ("DELETE", f"{LINK_ISSUE}/dependencies/blocked_by/123")
+        return subprocess.CompletedProcess(argv, 0, stdout="")
+
+    monkeypatch.setattr("tbhbdev.content.issue_relationships.audit", Mock())
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.setenv("GH_TOKEN", "test-token")
+    monkeypatch.setattr(subprocess, "run", run)
+    assert (
+        cli.main(["issue", "unblock", "example/demo#7", "--by", "example/other#9"]) == 0
+    )
+    assert capsys.readouterr() == ("", "")
+
+
+def test_link_duplicate_dry_run_does_not_write(
+    link_api: Mock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    audit = Mock()
+    monkeypatch.setattr("tbhbdev.content.issues._audit", audit)
+    argv = ["issue", "link", "example/demo#7", "--duplicate-of", "example/other#9"]
+    assert cli.main([*argv, "--dry-run"]) == 0
+    link_api.graphql.assert_not_called()
+    audit.assert_not_called()
 
 
 PARENT = issue_client.IssueRef("example", "demo", 1)
@@ -572,6 +705,29 @@ def fake_for_link() -> LinkFake:
         "visibility": "private",
     }
     return api
+
+
+@pytest.mark.parametrize(
+    ("target", "message"),
+    [
+        (PARENT, "is a pull request"),
+        (PRIVATE, "cannot name a private duplicate target"),
+    ],
+)
+def test_duplicate_refuses_invalid_target(
+    target: issue_client.IssueRef,
+    message: str,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    api = fake_for_link()
+    api.put(PRIVATE)
+    api.pages[PARENT.path] = {"id": 1001, "pull_request": {}}
+    monkeypatch.setattr(issues, "GitHubClient", lambda: api)
+
+    argv = ["issue", "link", CHILD.issue_id, "--duplicate-of", target.issue_id]
+    assert cli.main(argv) == 1
+    assert message in capsys.readouterr().err
 
 
 def test_sub_issue_returns_numeric_ids() -> None:
@@ -648,6 +804,29 @@ def test_depth_at_the_limit_is_accepted() -> None:
     api.put(PARENT, kind="Feature", parent=above)
 
     assert checks.check_sub_issue(api, PARENT, CHILD) == (1001, 1002)
+
+
+@pytest.mark.parametrize("descendant_children", [0, 1])
+def test_adding_a_subtree_checks_the_depth_of_its_descendants(
+    descendant_children: int,
+) -> None:
+    api = fake_for_link()
+    above = None
+    for number in range(100, 100 + checks.MAX_DEPTH - 3):
+        ref = issue_client.IssueRef("example", "demo", number)
+        api.put(ref, kind="Feature", parent=above)
+        above = ref
+    api.put(PARENT, kind="Feature", parent=above)
+    api.put(CHILD, children=1)
+    descendant = issue_client.IssueRef("example", "demo", 10)
+    api.put(descendant, parent=CHILD, children=descendant_children)
+    api.pages[f"{CHILD.path}/sub_issues?per_page=100"] = [api.pages[descendant.path]]
+
+    if descendant_children:
+        with pytest.raises(Refused, match="deeper than 8 levels"):
+            checks.check_sub_issue(api, PARENT, CHILD)
+    else:
+        assert checks.check_sub_issue(api, PARENT, CHILD) == (1001, 1002)
 
 
 def test_sub_issue_cycle_is_refused() -> None:

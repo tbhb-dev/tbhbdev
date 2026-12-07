@@ -93,7 +93,8 @@ case "$1" in
   test)
     for arg in "$@"; do
       case "$arg" in
-        --nocache_test_results) exit 1 ;;
+        --nocache_test_results | --test_arg=*) exit 1 ;;
+        --nozip_undeclared_test_outputs) exit 1 ;;
         --build_event_json_file=*) cp events.json "${arg#*=}" ;;
       esac
     done
@@ -124,6 +125,14 @@ esac
         if line.startswith("SF:")
     )
     assert sources == ["SF:src/tbhbdev/first.py", "SF:src/tbhbdev/second.py"]
+
+
+def test_cli_tests_collect_coverage_in_every_run() -> None:
+    # Coverage flags on the command line change the action key, so Bazel would
+    # rerun every test a shard already ran. The target itself carries them.
+    pytest_bzl = (WORKSPACE / "factory/cli/tests/pytest.bzl").read_text()
+    assert '"--cov=tbhbdev"' in pytest_bzl
+    assert '"--cov-branch"' in pytest_bzl
 
 
 def test_ci_shards_affected_targets(tmp_path: Path) -> None:
@@ -245,6 +254,10 @@ def test_ci_publishes_affected_targets(
 ) -> None:
     steps = _workflow_steps(_workflow_jobs()["affected-targets"])
     publish = next(step for step in steps if step.get("id") == "selection")
+    all_targets = b"//..." in targets.splitlines()
+    assert _mapping(publish["env"])["REASON"] == (
+        "${{ steps.affected.outputs.reason }}"
+    )
     source = tmp_path / "targets.txt"
     source.write_bytes(targets)
     log = source.with_name("target-determinator.log")
@@ -258,6 +271,8 @@ def test_ci_publishes_affected_targets(
             **os.environ,
             "TARGETS": str(source),
             "SORTED_TARGETS": str(sorted_targets),
+            "ALL": str(all_targets).lower(),
+            "REASON": "target-determinator failed with exit status 1: progress 50%0A",
             "GITHUB_OUTPUT": str(output),
             "GITHUB_STEP_SUMMARY": str(summary),
         },
@@ -270,6 +285,13 @@ def test_ci_publishes_affected_targets(
         "digest": hashlib.sha256(expected).hexdigest(),
         "cli": cli,
     }
+    warning = (
+        "::warning::Affected target selection fell back to every test "
+        "(target-determinator failed with exit status 1: progress 50%250A)."
+    )
+    before_logs = run.stdout.split("::stop-commands::", 1)[0].splitlines()
+    assert ("::warning::" in run.stdout) == all_targets
+    assert (warning in before_logs) == all_targets
     labels = expected.decode().splitlines()
     for printed in (run.stdout, summary.read_text()):
         lines = [line.removeprefix("  | ").strip() for line in printed.splitlines()]
@@ -277,6 +299,132 @@ def test_ci_publishes_affected_targets(
         if not labels:
             assert "No affected targets." in lines
     assert log.read_text().strip() in run.stdout
+
+
+@pytest.mark.parametrize(
+    ("changed", "targets", "cli", "trigger"),
+    [
+        # A Go edit reaches the CLI tests through the root repo_files.
+        (
+            ["go/main.go", "go.mod"],
+            b"//factory/cli/t:t\n",
+            "false",
+            ("pull_request", "HEAD^"),
+        ),
+        (
+            ["lib/x.go"],
+            b"//:a\n",
+            "false",
+            ("pull_request", "HEAD^"),
+        ),
+        (
+            ["factory/cli/src/tbhbdev/x.py"],
+            b"//factory/cli/t:t\n",
+            "true",
+            ("pull_request", "HEAD^"),
+        ),
+        (
+            ["go/main.go", "factory/cli/src/tbhbdev/x.py"],
+            b"//factory/cli/t:t\n",
+            "true",
+            ("pull_request", "HEAD^"),
+        ),
+        (
+            ["go/main.go", "docs/guide.md"],
+            b"//factory/cli/t:t\n",
+            "true",
+            ("pull_request", "HEAD^"),
+        ),
+        # The fallback to every target can't tell what a change reaches.
+        (
+            ["go/main.go"],
+            b"//...\n",
+            "true",
+            ("pull_request", "HEAD^"),
+        ),
+        (
+            ["factory/cli/src/tbhbdev/x.py"],
+            b"//...\n",
+            "true",
+            ("pull_request", "HEAD^"),
+        ),
+        # A blank-base manual dispatch diffs against the first parent.
+        (
+            ["go/main.go"],
+            b"//factory/cli/t:t\n",
+            "false",
+            ("workflow_dispatch", ""),
+        ),
+        (
+            ["go/main.go", "factory/cli/src/tbhbdev/x.py"],
+            b"//factory/cli/t:t\n",
+            "true",
+            ("workflow_dispatch", ""),
+        ),
+        (
+            ["go/main.go"],
+            b"//...\n",
+            "true",
+            ("workflow_dispatch", ""),
+        ),
+        (
+            ["go/main.go"],
+            b"//factory/cli/t:t\n",
+            "false",
+            ("workflow_dispatch", "HEAD^"),
+        ),
+        (
+            ["docs/guide.md"],
+            b"//factory/cli/t:t\n",
+            "true",
+            ("workflow_dispatch", "HEAD^"),
+        ),
+    ],
+)
+def test_ci_skips_cli_coverage_for_go_only_edits(
+    tmp_path: Path,
+    changed: list[str],
+    targets: bytes,
+    cli: str,
+    trigger: tuple[str, str],
+) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    subprocess.run([*GIT, "init", "--quiet"], cwd=repo, check=True)
+    (repo / "base.txt").write_text("base\n")
+    subprocess.run([*GIT, "add", "--all"], cwd=repo, check=True)
+    subprocess.run([*GIT, "commit", "--quiet", "-m", "base"], cwd=repo, check=True)
+    for path in changed:
+        (repo / path).parent.mkdir(parents=True, exist_ok=True)
+        (repo / path).write_text("changed\n")
+    subprocess.run([*GIT, "add", "--all"], cwd=repo, check=True)
+    subprocess.run([*GIT, "commit", "--quiet", "-m", "head"], cwd=repo, check=True)
+
+    steps = _workflow_steps(_workflow_jobs()["affected-targets"])
+    publish = next(step for step in steps if step.get("id") == "selection")
+    source = tmp_path / "targets.txt"
+    source.write_bytes(targets)
+    output = tmp_path / "output"
+    subprocess.run(
+        _shell_command(publish, SHA256SUM),
+        cwd=repo,
+        env={
+            **os.environ,
+            "TARGETS": str(source),
+            "SORTED_TARGETS": str(tmp_path / "affected-targets.txt"),
+            "GITHUB_OUTPUT": str(output),
+            "GITHUB_STEP_SUMMARY": str(tmp_path / "summary"),
+            "ALL": str(targets == b"//...\n").lower(),
+            "EVENT": trigger[0],
+            "BASE_SHA": trigger[1],
+            "HEAD_SHA": "HEAD",
+        },
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    selected = dict(line.split("=", 1) for line in output.read_text().splitlines())
+    assert selected["cli"] == cli
 
 
 def test_ci_test_steps_do_not_exclude_slow_external() -> None:
@@ -305,6 +453,7 @@ def test_ci_gates_merges_on_bazel_jobs_only() -> None:
         "cli-coverage",
         "gazelle-current",
         "design-report",
+        "publish-go-modules",
         "pr-size",
         "conclusion",
     }
@@ -312,7 +461,60 @@ def test_ci_gates_merges_on_bazel_jobs_only() -> None:
     assert set(_list(conclusion["needs"])) == set(jobs) - {
         "conclusion",
         "design-report",
+        "publish-go-modules",
     }
+
+
+@pytest.mark.parametrize(("bypass", "status"), [("always", 0), ("never", 1)])
+def test_ci_go_module_publisher_requires_an_authorized_app(
+    bypass: str, status: int
+) -> None:
+    job = _mapping(_workflow_jobs()["publish-go-modules"])
+    assert "github.event_name == 'push' && github.ref == 'refs/heads/main'" in str(
+        job["if"]
+    )
+    assert job["environment"] == "go-module-release"
+    step = next(s for s in _workflow_steps(job) if s["name"] == "Verify tag rulesets")
+    rulesets = [
+        {
+            "target": "tag",
+            "enforcement": "active",
+            "current_user_can_bypass": mode,
+            "conditions": {
+                "ref_name": {
+                    "include": [
+                        "refs/tags/factory/config/v*",
+                        "refs/tags/factory/x/v*",
+                    ],
+                    "exclude": (),
+                }
+            },
+            "rules": [{"type": name} for name in rules],
+        }
+        for mode, rules in [(bypass, ["creation"]), ("never", ["update", "deletion"])]
+    ]
+    stub = r"""gh() {
+  case $2 in
+    */rulesets/1) printf '%s\n' "$CREATION_RULES" ;;
+    */rulesets/2) printf '%s\n' "$IMMUTABILITY_RULES" ;;
+  esac
+}
+"""
+    result = subprocess.run(
+        _shell_command(step, stub),
+        env={
+            **os.environ,
+            "GITHUB_REPOSITORY": "org/repo",
+            "CREATION_RULESET": "1",
+            "IMMUTABILITY_RULESET": "2",
+            "CREATION_RULES": json.dumps(rulesets[0]),
+            "IMMUTABILITY_RULES": json.dumps(rulesets[1]),
+        },
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == status, result.stderr
 
 
 def test_ci_design_report_is_a_pull_request_only_artifact() -> None:

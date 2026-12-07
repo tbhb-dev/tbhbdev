@@ -14,20 +14,19 @@ from typing import TYPE_CHECKING
 from tbhbdev.agent import credentials
 from tbhbdev.agent.decisions import repo
 from tbhbdev.agent.model import Invalid
+from tbhbdev.support import github_refresh
+from tbhbdev.support.github_refresh import FRESH_REFUSAL, OK, SOCKET_NAME, TIMEOUT
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
 
     from tbhbdev.agent.model import Credentials, RunRequest
 
-SOCKET_NAME = "token.sock"
-OK = "ok\n"
-TIMEOUT = 30.0
 CLIENT_SCRIPT = (
     f"import os,socket,sys;s=socket.socket(socket.AF_UNIX);s.settimeout({TIMEOUT});"
     f"s.connect(os.path.join(os.environ['GH_CONFIG_DIR'],{SOCKET_NAME!r}));"
     "r=s.makefile().readline();s.close();"
-    f"sys.exit(0 if r=={OK!r} else (r.strip() or {credentials.FRESH_REFUSAL!r}))"
+    f"sys.exit(0 if r=={OK!r} else (r.strip() or {FRESH_REFUSAL!r}))"
 )
 
 
@@ -113,7 +112,7 @@ def serve(
                     _write_hosts_pinned(dir_fd, host, tok)
                     stored = credentials.StoredToken(tok, clock())
             except Invalid, OSError:
-                return f"{credentials.FRESH_REFUSAL}\n", 60.0
+                return f"{FRESH_REFUSAL}\n", 60.0
             else:
                 return OK, max(stored.minted_at + ttl - clock(), 0.0)
 
@@ -126,14 +125,8 @@ def serve(
 
 
 def refresh_if_served() -> None:
-    """Ask the host token server to refresh hosts.yml when running inside a run."""
-    gh_dir = os.environ.get("GH_CONFIG_DIR")
-    if not gh_dir or not (sock := Path(gh_dir) / SOCKET_NAME).is_socket():
-        return
-    reply = ""
-    with suppress(OSError), socket.socket(socket.AF_UNIX) as client:
-        client.settimeout(TIMEOUT)
-        client.connect(str(sock))
-        reply = client.makefile().readline()
-    if reply != OK:
-        raise Invalid(reply.strip() or credentials.FRESH_REFUSAL)
+    """Ask the host token server to refresh the credential for this run."""
+    try:
+        github_refresh.refresh_if_served()
+    except github_refresh.RefreshError as exc:
+        raise Invalid(str(exc)) from None

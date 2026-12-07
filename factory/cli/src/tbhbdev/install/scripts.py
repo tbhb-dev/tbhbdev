@@ -1,5 +1,6 @@
 """Generate Git hook scripts and user-level shell shims."""
 
+import re
 import shlex
 from typing import TYPE_CHECKING
 
@@ -9,7 +10,8 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
     from pathlib import PurePath
 
-SHIM_MARK = "# tbhbdev alpha agent identity hook (tbhbdev alpha install)"
+SHIM_MARK = "# tbhbdev agent identity hook (tbhbdev install)"
+IDENTITY_SHIM_MARK = re.compile(rf"^{re.escape(SHIM_MARK)}$", re.MULTILINE)
 IDENTITY_HOOKS = (
     ("prepare-commit-msg", "trailer"),
     ("commit-msg", "check"),
@@ -133,7 +135,8 @@ def identity_shim(
     )
 
 
-SSH_SHIM_MARK = "# tbhbdev alpha install: ssh shim"
+SSH_SHIM_MARK = "# tbhbdev install: ssh shim"
+SSH_SHIM_PATTERN = re.compile(rf"^{re.escape(SSH_SHIM_MARK)}$", re.MULTILINE)
 
 
 # A command-line -o beats the IdentityAgent in the operator's ssh config. The

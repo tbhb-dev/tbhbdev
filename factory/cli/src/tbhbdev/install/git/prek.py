@@ -5,7 +5,7 @@ import sys
 from typing import TYPE_CHECKING
 
 from tbhbdev.install.model import InstallError
-from tbhbdev.pinned_tools.resolve import resolve
+from tbhbdev.support.resolve import resolve
 
 if TYPE_CHECKING:
     from pathlib import Path

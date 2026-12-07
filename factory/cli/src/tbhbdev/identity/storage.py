@@ -3,7 +3,6 @@
 
 """Read and write private files in the user and worktree stores."""
 
-import fcntl
 import json
 import os
 from contextlib import contextmanager
@@ -12,9 +11,12 @@ from pathlib import Path
 lazy from collections.abc import Generator
 
 from tbhbdev.support import git as git_repo
+from tbhbdev.support import locks
+from tbhbdev.support.base_dirs import load_base_dirs
+from tbhbdev.support.files import AGENT_STATE
 lazy from tbhbdev.identity.records import Json
 
-STORE = "tbhb-alpha"
+STORE = AGENT_STATE
 
 
 @dataclass(frozen=True)
@@ -90,8 +92,7 @@ def locked(store: Path, name: str = "lock") -> Generator[None]:
     may hold the shared store's ``marks.lock`` while it writes receipts.
     """
     store.mkdir(parents=True, exist_ok=True)
-    with (store / name).open("a") as handle:
-        fcntl.flock(handle, fcntl.LOCK_EX)
+    with locks.locked_path(store / name, os.O_WRONLY | os.O_APPEND | os.O_CREAT):
         yield
 
 
@@ -112,8 +113,7 @@ def user_store() -> Path:
     A session's hooks write to the store of its project's repository, but it
     may commit in another clone. This store keeps its record for those.
     """
-    state = os.environ.get("XDG_STATE_HOME") or str(Path.home() / ".local" / "state")
-    return Path(state) / "tbhbdev" / STORE
+    return load_base_dirs().state_home / "tbhbdev" / STORE
 
 
 def write_private_json(path: Path, obj: Json) -> None:

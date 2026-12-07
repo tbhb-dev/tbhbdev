@@ -1,0 +1,48 @@
+---
+description: Creating issues, sub-issues and dependencies.
+generated:
+  - role: generated
+    harness: claude-code:2.1.319
+    model: anthropic:claude-sonnet-5-5
+    effort: high
+    surface: sdk-cli
+    session: sha-256-64:e23dce32b8825437
+    at: "2026-11-26T03:16:54Z"
+status: stable
+tags: [agent-tools]
+title: Issue commands
+type: Reference
+---
+
+# Issue commands
+
+`tbhbdev issue create --repo OWNER/REPO --type TYPE --title TEXT --body-file FILE` creates a GitHub issue from a recognized agent session.
+Creating issues in `tbhb-dev/tbhbdev` is refused because the local vault is its issue tracker.
+Repeat `--label L` to add labels.
+Use `--parent` to set a parent and `--blocked-by` to set a blocker.
+Both accept `N` or `'#N'` in the repository named by `--repo`, or `owner/repo#N` in another repository.
+`--reason TEXT` adds a note to the local audit caller entry.
+The command prints the issue URL and number before attempting the links.
+A link refusal leaves the created issue open and exits with an error.
+
+For types that `tbhbdev issue import --check` accepts, write the body using staged issue fields such as `criteria:` or `verification:` with list items and `evidence:` for supporting text.
+Supply the type, title, and parent as command options.
+Research and Decision skip the importer check.
+The shared content scans apply to every type.
+With `--dry-run`, the command prints the creation payload as JSON and skips the write, links, and audit entry.
+
+Use `tbhbdev issue link ISSUE --parent PARENT`, `--blocked-by BLOCKER`, or `--duplicate-of CANONICAL` to link existing issues.
+With `issue link`, a bare issue number refers to the current repository's origin.
+Add `--remove` to remove the specified relationship.
+Successful writes print JSON with the `issue` and `target` references and the `forward` and `reverse` relationship names.
+Marking an issue as a duplicate closes it, and removing the duplicate relationship reopens it.
+Related work links are informational. A pull request prerequisite is satisfied once the pull request merges.
+
+`tbhbdev issue link-sub PARENT CHILD` adds a sub-issue, and `unlink-sub PARENT CHILD` removes it.
+A private issue can have a public sub-issue only when the parent is a Feature and the child is a Task, Defect, Chore, Spike, or Research issue.
+`block BLOCKED --by BLOCKER` adds a dependency, and `unblock BLOCKED --by BLOCKER` removes it.
+Use `--blocked-by` as an alias for `--by`, or pass `BLOCKER --blocking BLOCKED` to specify the blocker first.
+Use `owner/repo#N` for a qualified issue reference or `'#N'` for an issue in the current repository's origin.
+GitHub requires the same repository owner for the parent and child when adding a sub-issue.
+With `--dry-run`, parent and blocker operations print the numeric ID payload as JSON, and duplicate operations print the relationship they would change.
+This mode skips the write and audit entry.

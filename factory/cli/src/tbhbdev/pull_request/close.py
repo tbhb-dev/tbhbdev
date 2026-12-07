@@ -7,7 +7,7 @@ leave a final comment that holds the reason and the posting agent's
 ``Generated-by`` trailer. Each refuses anything that isn't open, and an
 invoker that isn't a recognized agent session, because the trailer names one.
 
-Provisional, until @tbhb decides open question 11 of the alpha-review
+Provisional, until @tbhb decides open question 11 of the review
 proposal: a session closes a pull request it opened freely, which the opened
 ledger decides. It closes another agent's pull request only with a reason,
 which the comment records along with the fact that the closer isn't the opener.
@@ -23,7 +23,6 @@ registered worker, which has no agent session, close one with a
 import argparse
 import json
 import os
-import re
 import shlex
 import subprocess  # nosec B404
 import sys
@@ -32,7 +31,7 @@ from pathlib import Path
 from textwrap import indent
 from typing import TYPE_CHECKING
 
-from tbhbdev import issue_import, userconfig
+from tbhbdev import issue_import, issue_link, userconfig
 from tbhbdev.config import loader
 from tbhbdev.content import issues as content
 from tbhbdev.content import task_parent
@@ -269,15 +268,11 @@ def non_blank(text: str) -> str:
     return text
 
 
-def issue_reference(text: str) -> tuple[str, int]:
-    """Parse a qualified or local issue reference."""
-    repo, _, number = text.partition("#")
-    if not re.fullmatch(r"[1-9][0-9]*", number) or (
-        repo and not pr_metadata.NAME_WITH_OWNER.fullmatch(repo)
-    ):
-        message = "expected owner/repo#N or #N"
-        raise argparse.ArgumentTypeError(message)
-    return repo, int(number)
+def issue_ref(ref: tuple[str, int], default_repo: str) -> content.IssueRef:
+    """Resolve a parsed reference against the command's default repository."""
+    repo, number = ref
+    owner, name = (repo or default_repo).split("/")
+    return content.IssueRef(owner, name, number)
 
 
 def issue_repository(text: str) -> str:
@@ -285,13 +280,6 @@ def issue_repository(text: str) -> str:
         message = "expected owner/repo"
         raise argparse.ArgumentTypeError(message)
     return text
-
-
-def parent_reference(text: str) -> tuple[str, int]:
-    if text.startswith("#"):
-        message = "expected N or owner/repo#N"
-        raise argparse.ArgumentTypeError(message)
-    return issue_reference(text if "#" in text else f"#{text}")
 
 
 def validate_issue(args: argparse.Namespace, body: str) -> None:
@@ -327,10 +315,9 @@ def write_issue(args: argparse.Namespace) -> int:
     try:
         body = args.body_file.read_text(encoding="utf-8")
         validate_issue(args, body)
-        if args.type == "Task" and args.parent is not None:
-            repo, number = args.parent
-            owner, name = (repo or args.repo).split("/")
-            task_parent.check_task_parent(content.IssueRef(owner, name, number))
+        parent = issue_ref(args.parent, args.repo) if args.parent else None
+        if args.type == "Task" and parent is not None:
+            task_parent.check_task_parent(parent)
         result = content.create_issue(
             args.repo,
             args.title,
@@ -345,12 +332,11 @@ def write_issue(args: argparse.Namespace) -> int:
             return 0
         print(f"https://github.com/{result.owner}/{result.repo}/issues/{result.number}")
         print(result.number, flush=True)
-        if args.parent is not None:
-            repo, number = args.parent
-            owner, name = (repo or args.repo).split("/")
-            content.link_sub_issue(
-                content.IssueRef(owner, name, number), result, caller=caller
-            )
+        if parent is not None:
+            content.link_sub_issue(parent, result, caller=caller)
+        if args.blocked_by is not None:
+            blocker = issue_ref(args.blocked_by, args.repo)
+            content.link_dependency(result, blocker, caller=caller)
     except (OSError, UnicodeError, content.Refused) as exc:
         print(exc, file=sys.stderr)
         return 1
@@ -368,53 +354,72 @@ def add_creation_arguments(creating: argparse.ArgumentParser) -> None:
     creating.add_argument("--title", required=True)
     creating.add_argument("--body-file", required=True, type=Path, metavar="FILE")
     creating.add_argument("--label", action="append", default=[])
-    creating.add_argument("--parent", type=parent_reference, metavar="N|OWNER/REPO#N")
+    for flag in ("--parent", "--blocked-by"):
+        creating.add_argument(
+            flag, type=issue_link.local_reference, metavar=issue_link.REFERENCE
+        )
     creating.add_argument("--reason", type=non_blank)
     creating.add_argument("--dry-run", action="store_true")
 
 
-def link_spelling(args: argparse.Namespace) -> None:
-    """Rewrite ``link`` as the old spelling that names the same write."""
-    if args.parent_issue is not None:
-        args.verb = "unlink-sub" if args.remove else "link-sub"
-        args.first, args.second = args.parent_issue, args.issue
-    else:
-        args.verb = "unblock" if args.remove else "block"
-        args.first, args.second = args.issue, args.blocked_by
-    args.blocking = None
+def relationship_edge(
+    args: argparse.Namespace,
+) -> tuple[str, tuple[str, int], tuple[str, int]]:
+    """Normalize the verb and direction of a relationship command."""
+    verb = args.verb
+    first, second = args.first, args.second
+    if args.blocking is not None:
+        first, second = args.blocking, first
+    if verb == "link" and args.parent is not None:
+        return "unlink-sub" if args.remove else "link-sub", args.parent, first
+    if verb == "link":
+        if args.duplicate_of is not None:
+            return "duplicate", first, args.duplicate_of
+        verb = "unblock" if args.remove else "block"
+    return verb, first, second
 
 
 def write_relationship(args: argparse.Namespace) -> int:
-    """Resolve both references and send the relationship write to content."""
-    if args.verb == "link":
-        link_spelling(args)
-    if args.blocking is not None:
-        first, second = args.blocking, args.first
-    else:
-        first, second = args.first, args.second
-    first_repo, first_number = first
-    second_repo, second_number = second
-    if not first_repo or not second_repo:
-        repo = pr_repository.origin_repository()
-        first_repo = first_repo or repo
-        second_repo = second_repo or repo
-    first_owner, first_name = first_repo.split("/")
-    second_owner, second_name = second_repo.split("/")
+    """Send the relationship write to content."""
+    verb, first, second = relationship_edge(args)
+    repo = pr_repository.origin_repository() if not first[0] or not second[0] else ""
+    first_ref, second_ref = issue_ref(first, repo), issue_ref(second, repo)
     try:
-        result = RELATIONSHIP_WRITES[args.verb](
-            content.IssueRef(first_owner, first_name, first_number),
-            content.IssueRef(second_owner, second_name, second_number),
-            caller="tbhbdev issue",
-            dry_run=args.dry_run,
-        )
+        if verb == "duplicate":
+            edge = content.write_duplicate(
+                first_ref, second_ref, remove=args.remove, dry_run=args.dry_run
+            )
+            result = None
+        else:
+            result = RELATIONSHIP_WRITES[verb](
+                first_ref, second_ref, caller="tbhbdev issue", dry_run=args.dry_run
+            )
+            edge = (
+                content.Edge.between(content.EdgeKind.PARENT, second_ref, first_ref)
+                if verb.endswith("-sub")
+                else content.Edge.between(
+                    content.EdgeKind.BLOCKER, first_ref, second_ref
+                )
+            )
     except subprocess.CalledProcessError as exc:
         print(exc.stderr, end="", file=sys.stderr)
         return exc.returncode
-    except content.Refused as exc:
+    except (content.Refused, RuntimeError) as exc:
         print(exc, file=sys.stderr)
         return 1
     if result is not None:
         print(json.dumps(result))
+    elif args.verb == "link":
+        print(
+            json.dumps(
+                {
+                    "issue": edge.issue.issue_id,
+                    "target": edge.target.issue_id,
+                    "forward": edge.forward,
+                    "reverse": edge.reverse,
+                }
+            )
+        )
     return 0
 
 
@@ -425,7 +430,11 @@ def build_parser(prog: str | None = None) -> argparse.ArgumentParser:
     )
     sub = parser.add_subparsers(dest="kind", required=True)
     for kind in ("pr", "issue"):
-        one = sub.add_parser(kind).add_subparsers(dest="verb", required=True)
+        suffix = f" {kind}"
+        kind_prog = parser.prog.removesuffix(suffix) + suffix
+        one = sub.add_parser(kind, prog=kind_prog).add_subparsers(
+            dest="verb", required=True
+        )
         closing = one.add_parser("close")
         closing.add_argument("number", type=int)
         closing.add_argument("--dry-run", action="store_true")
@@ -443,43 +452,7 @@ def build_parser(prog: str | None = None) -> argparse.ArgumentParser:
                 "descend from the executable in the config's [agent.worker] table",
             )
             add_creation_arguments(one.add_parser("create"))
-            linking = one.add_parser("link")
-            linking.add_argument("issue", type=issue_reference)
-            relation = linking.add_mutually_exclusive_group(required=True)
-            relation.add_argument(
-                "--parent", dest="parent_issue", metavar="PARENT", type=issue_reference
-            )
-            relation.add_argument(
-                "--blocked-by", metavar="BLOCKER", type=issue_reference
-            )
-            linking.add_argument("--remove", action="store_true")
-            linking.add_argument("--dry-run", action="store_true")
-            for verb in RELATIONSHIP_WRITES:
-                relationship = one.add_parser(verb)
-                relationship.add_argument("--dry-run", action="store_true")
-                if verb in {"block", "unblock"}:
-                    relationship.add_argument(
-                        "first", metavar="ISSUE", type=issue_reference
-                    )
-                    direction = relationship.add_mutually_exclusive_group(required=True)
-                    direction.add_argument(
-                        "--by",
-                        "--blocked-by",
-                        dest="second",
-                        metavar="BLOCKER",
-                        type=issue_reference,
-                    )
-                    direction.add_argument(
-                        "--blocking", metavar="BLOCKED", type=issue_reference
-                    )
-                else:
-                    relationship.add_argument(
-                        "first", metavar="PARENT", type=issue_reference
-                    )
-                    relationship.add_argument(
-                        "second", metavar="CHILD", type=issue_reference
-                    )
-                    relationship.set_defaults(blocking=None)
+            issue_link.add_arguments(one.add_parser)
     return parser
 
 

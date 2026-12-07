@@ -23,17 +23,13 @@ cli_py_library(
 )
 
 cli_py_library(
-    name = "resolve",
-    srcs = ["resolve.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-)
-
-cli_py_library(
     name = "pins",
     srcs = ["pins.py"],
     data = ["pr-tool-versions.json"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = [":resolve"],
+    deps = [
+        "//factory/cli/src/tbhbdev/support:base_dirs",
+        "//factory/cli/src/tbhbdev/support:resolve",
+    ],
 )

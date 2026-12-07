@@ -1,6 +1,5 @@
 """Persist private receipts and progress for issue writes."""
 
-import fcntl
 import hashlib
 import json
 import os
@@ -15,6 +14,7 @@ from typing import TYPE_CHECKING, cast
 
 from tbhbdev import userconfig
 from tbhbdev.content_model import Refused
+from tbhbdev.support import locks
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Iterator, Mapping, Sequence
@@ -116,9 +116,11 @@ class IssueJournal:
         """Lock affected IDs in deterministic sorted order."""
         with ExitStack() as stack:
             for name in sorted({self._key("lock", item) for item in ids}):
-                fd = os.open(self.root / f"{name}.lock", os.O_CREAT | os.O_RDWR, 0o600)
-                stack.callback(os.close, fd)
-                fcntl.flock(fd, fcntl.LOCK_EX)
+                stack.enter_context(
+                    locks.locked_path(
+                        self.root / f"{name}.lock", os.O_CREAT | os.O_RDWR, 0o600
+                    )
+                )
             yield
 
     def receipt(self, request_id: str) -> IssueReceipt | None:

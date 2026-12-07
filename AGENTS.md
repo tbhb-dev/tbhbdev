@@ -72,13 +72,13 @@ Before the first push, commit the work: every stage selects from the branch head
 
 - Use a short docstring in `__init__.py` to describe the package. Leave out imports, re-exports, and code. In reviews, keep the docstring and avoid asking for an empty initializer.
 - Mirror the module structure of `src` in `tests/unit` and `tests/integration`, omitting the top-level package folder. A test at `tests/unit/agent/test_admission.py` covers `src/tbhbdev/agent/admission.py`. When you move or split a module, move its tests to the matching path in the same pull request. Don't block a pull request because untouched tests are still in their old locations.
-- Put new CLI modules in `factory/cli/src/tbhbdev/<package>/`, name the package for its subject, and put tests at the matching paths. Keep new files out of `factory/cli/src/tbhbdev/alpha/`. CI rejects new files there except on cleanup branches. Bind new commands by editing the existing command table.
+- Put new CLI modules in `factory/cli/src/tbhbdev/<package>/`, name the package for its subject, and put tests at the matching paths. Bind new commands by editing the existing command table.
 
 ## Commands
 
 - `bazelisk build //...` and `bazelisk test //...` run all builds and repository checks, and agent runs use the preflight command and leave whole-repository runs to CI.
 - `bazelisk run //:gazelle` updates generated `BUILD.bazel` files, and `bazelisk run //:gazelle -- -mode=diff` (or `bazelisk test //:gazelle_test`) fails when generated `BUILD.bazel` files are stale.
-- Use Conventional Commits without sign-off trailers, and use `tbhbdev alpha pr create` for pull requests.
+- Use Conventional Commits without sign-off trailers, and use `tbhbdev pr create` for pull requests.
 
 ## Tier 2 paths
 

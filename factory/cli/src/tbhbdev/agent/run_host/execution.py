@@ -10,6 +10,7 @@ from pathlib import Path
 from tbhbdev.agent import (
     admission,
     credentials,
+    go_sections,
     host_tools,
     process_group,
     push,
@@ -28,6 +29,7 @@ from tbhbdev.agent.run_host import (
     workspace,
 )
 from tbhbdev.agent.run_host.state import Prepared, Run, RunInterruptedError
+from tbhbdev.support.touches import parse_touches
 
 
 def execute(run: Run, text: str, *, preflight_only: bool = False) -> int:
@@ -128,15 +130,23 @@ def prepare_brief(
     needs_shims = not preflight_only and shims.needed(workspace, run.request.profile)
     if needs_shims:
         build_shims(run, workspace)
-    run.files.write(
-        "prompt",
-        render.brief(
-            text,
-            profile=run.request.profile,
-            harness=run.request.harness,
-            start_ref=run.request.start_ref,
-        ),
+    prompt = render.brief(
+        text,
+        profile=run.request.profile,
+        harness=run.request.harness,
+        start_ref=run.request.start_ref,
     )
+    if (evaluation := go_sections.evaluation(run.request)) is not None:
+        kind, _ = evaluation
+        snapshot = (workspace / go_sections.SNAPSHOT).read_text(encoding="utf-8")
+        changed, tracked = snapshot.split("\0\0", maxsplit=1)
+        paths = changed.split("\0")
+        if kind == "build" or any(
+            line.startswith("Touches:") for line in text.splitlines()
+        ):
+            paths.extend(path.partition(":")[0] for path in parse_touches(text))
+        prompt += go_sections.render(kind, workspace, paths, tracked.split("\0"))
+    run.files.write("prompt", prompt)
     if not needs_shims:
         run.files.write("phase", "brief")
 
