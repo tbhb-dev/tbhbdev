@@ -9,8 +9,7 @@ repo_files()
 
 # The modules import one another by file name, which holds for a script run
 # from this directory.
-_SOURCES = [
-    "design_report.py",
+_METRIC_SOURCES = [
     "graph.py",
     "comparison.py",
     "metrics.py",
@@ -21,23 +20,46 @@ _SOURCES = [
 # `bazel run --run_under="cd $PWD &&" @tbhb_rules//lint/private/design_report -- BASE HEAD`.
 python_tool(
     name = "design_report",
-    data = _SOURCES,
+    data = _METRIC_SOURCES,
     main = "design_report.py",
     python_env = "@tbhb_rules_python_runtime//:env",
     visibility = ["//visibility:public"],
 )
 
 python_tool(
+    name = "history_report",
+    data = _METRIC_SOURCES,
+    main = "history_report.py",
+    python_env = "@tbhb_rules_python_runtime//:env",
+    visibility = ["//visibility:public"],
+)
+
+python_tool(
     name = "test_design_report",
-    data = _SOURCES + glob(["testdata/**"]),
+    data = _METRIC_SOURCES + ["design_report.py"] + glob(["testdata/**"]),
     main = "test_design_report.py",
+    python_env = "@tbhb_rules_python_runtime//:env",
+)
+
+python_tool(
+    name = "test_history_report",
+    data = _METRIC_SOURCES + ["history_report.py"],
+    main = "test_history_report.py",
     python_env = "@tbhb_rules_python_runtime//:env",
 )
 
 sh_test(
     name = "design_report_test",
     srcs = ["design_report_test.sh"],
-    data = [":test_design_report"],
-    env = {"TEST_RLOCATIONPATH": "$(rlocationpath :test_design_report)"},
+    data = [
+        ":test_design_report",
+        ":test_history_report",
+        "@tbhb_rules_git//:git",
+    ],
+    env = {
+        "GIT_RLOCATIONPATH": "$(rlocationpath @tbhb_rules_git//:git)",
+        "HISTORY_TEST_RLOCATIONPATH": "$(rlocationpath :test_history_report)",
+        "TEST_RLOCATIONPATH": "$(rlocationpath :test_design_report)",
+    },
     visibility = ["//visibility:public"],
 )

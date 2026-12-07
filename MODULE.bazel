@@ -172,6 +172,7 @@ use_repo(
     "io_temporal_go_sdk",
     "org_golang_google_protobuf",
     "org_golang_x_sys",
+    "org_golang_x_tools",
 )
 
 go_mod_proxy = use_extension("@tbhb_rules_go//:extensions.bzl", "go_mod_proxy")

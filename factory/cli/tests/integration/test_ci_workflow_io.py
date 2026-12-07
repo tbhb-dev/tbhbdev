@@ -535,6 +535,22 @@ def test_ci_design_report_is_a_pull_request_only_artifact() -> None:
     assert upload["path"] == "design-report.md"
 
 
+def test_design_history_runs_nightly_outside_required_ci() -> None:
+    path = WORKSPACE / ".github/workflows/design-history.yml"
+    workflow = _mapping(yaml.safe_load(path.read_text()))
+    assert set(_mapping(workflow[True])) == {"schedule"}  # YAML 1.1 reads `on` as true.
+    report = _mapping(_mapping(workflow["jobs"])["design-history"])
+    checkout, _, generate, upload = _workflow_steps(report)
+    assert _mapping(checkout["with"])["fetch-depth"] == 0
+    run = str(generate["run"])
+    assert "//factory/cli/cmd/gometrics:report" in run
+    assert "--since=90.days --no-merges" in run
+    assert ":history_report -- factory/cli go-head.json history.z" in run
+    assert _mapping(upload["with"])["path"] == "design-history.md"
+    conclusion = _mapping(_workflow_jobs()["conclusion"])
+    assert "design-history" not in _list(conclusion["needs"])
+
+
 def test_post_merge_checks_workflow_is_gone() -> None:
     assert not (WORKSPACE / ".github/workflows/post-merge-checks.yml").exists()
 

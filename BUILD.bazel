@@ -29,6 +29,7 @@ exports_files([
 
 # //factory/cli/tests:test_ci_workflow_io
 exports_files([
+    ".github/workflows/design-history.yml",
     ".pre-commit-config.yaml",
 ])
 

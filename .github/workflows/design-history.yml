@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+name: design-history
+
+on:
+  schedule:
+    - cron: "43 3 * * *"
+
+permissions:
+  contents: read
+
+jobs:
+  design-history:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout source and history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Bazel for CI
+        uses: ./.github/actions/setup-bazel-ci
+        with:
+          targets: ""
+
+      - name: Rank change coupling and hotspots
+        run: |
+          bazel run --config=ci //factory/cli/cmd/gometrics:report -- "$PWD/factory/cli" > go-head.json
+          git -C factory/cli log --since=90.days --no-merges --no-renames \
+            --name-only -z --format=tformat:%x00 --relative -- . > history.z
+          bazel run --config=ci --run_under="cd $PWD &&" \
+            @tbhb_rules//lint/private/design_report:history_report -- factory/cli go-head.json history.z \
+            > design-history.md
+          cat design-history.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload design history
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: design-history
+          path: design-history.md
+          if-no-files-found: error
