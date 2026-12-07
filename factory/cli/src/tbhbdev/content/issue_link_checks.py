@@ -86,12 +86,17 @@ def _read(api: Client, path: str, label: str, version: str | None = None) -> Jso
     return issue
 
 
-def _endpoints(
-    api: Client, refs: tuple[IssueRef, IssueRef], versions: Mapping[str, str]
+def read_endpoints(
+    api: Client, refs: tuple[IssueRef, IssueRef], versions: Mapping[str, str] = {}
 ) -> tuple[Json, Json]:
+    """Resolve both native issue endpoints and check any expected versions."""
     first, second = (
         _read(api, ref.path, ref.issue_id, versions.get(ref.issue_id)) for ref in refs
     )
+    for ref, issue in zip(refs, (first, second), strict=True):
+        if "pull_request" in issue:
+            message = f"{ref.issue_id} is a pull request. Supply a GitHub issue."
+            raise Refused(message)
     return first, second
 
 
@@ -108,6 +113,26 @@ def _ancestors(api: Client, issue: Json, child_id: int) -> int:
             message = "the link would form a cycle"
             raise Refused(message)
     return depth
+
+
+def _sub_issue_count(issue: Json) -> int:
+    summary = cast("Json", issue.get("sub_issues_summary") or {})
+    return cast("int", summary.get("total", 0))
+
+
+def _check_descendant_depth(api: Client, issue: Json, levels_left: int) -> None:
+    if not _sub_issue_count(issue):
+        return
+    if levels_left == 0:
+        message = f"the new child would sit deeper than {MAX_DEPTH} levels"
+        raise Refused(message)
+    path = urlparse(cast("str", issue["url"])).path
+    children = cast(
+        "list[Json]",
+        cast("object", api.rest("GET", f"{path}/sub_issues?per_page={MAX_CHILDREN}")),
+    )
+    for child in children:
+        _check_descendant_depth(api, child, levels_left - 1)
 
 
 def check_sub_issue(
@@ -129,19 +154,19 @@ def check_sub_issue(
     Raises:
         Refused: An endpoint is unreadable or changed, or a rule fails.
     """
-    parent_issue, child_issue = _endpoints(api, (parent, child), versions)
+    parent_issue, child_issue = read_endpoints(api, (parent, child), versions)
     if child_issue.get("parent_issue_url"):
         message = f"{child.issue_id} already has a parent"
         raise Refused(message)
     _check_sub_issue(api, parent, child, parent_issue, child_issue)
-    summary = cast("Json", parent_issue.get("sub_issues_summary") or {})
-    if cast("int", summary.get("total", 0)) >= MAX_CHILDREN:
+    if _sub_issue_count(parent_issue) >= MAX_CHILDREN:
         message = f"{parent.issue_id} already has {MAX_CHILDREN} sub-issues"
         raise Refused(message)
     if parent_issue["id"] == child_issue["id"]:
         message = "the link would form a cycle"
         raise Refused(message)
-    _ancestors(api, parent_issue, cast("int", child_issue["id"]))
+    depth = _ancestors(api, parent_issue, cast("int", child_issue["id"]))
+    _check_descendant_depth(api, child_issue, MAX_DEPTH - 2 - depth)
     return cast("int", parent_issue["id"]), cast("int", child_issue["id"])
 
 
@@ -165,6 +190,17 @@ def _blocked_by_cycle(api: Client, blocker: Json, blocked_id: int) -> bool:
     return False
 
 
+def exposes_private_target(api: Client, issue: IssueRef, target: IssueRef) -> bool:
+    """Check whether a directional link would expose a private endpoint."""
+    issue_repo = f"{issue.owner}/{issue.repo}"
+    target_repo = f"{target.owner}/{target.repo}"
+    return (
+        issue_repo != target_repo
+        and issue_client.visibility(api, target_repo) == "PRIVATE"
+        and issue_client.visibility(api, issue_repo) != "PRIVATE"
+    )
+
+
 def check_dependency(
     api: Client,
     blocked: IssueRef,
@@ -184,14 +220,8 @@ def check_dependency(
     if blocked == blocker:
         message = f"{blocked.issue_id} cannot depend on itself"
         raise Refused(message)
-    blocked_issue, blocker_issue = _endpoints(api, (blocked, blocker), versions)
-    blocked_repo, blocker_repo = (
-        f"{ref.owner}/{ref.repo}" for ref in (blocked, blocker)
-    )
-    if blocked_repo != blocker_repo and (
-        issue_client.visibility(api, blocker_repo) == "PRIVATE"
-        and issue_client.visibility(api, blocked_repo) != "PRIVATE"
-    ):
+    blocked_issue, blocker_issue = read_endpoints(api, (blocked, blocker), versions)
+    if exposes_private_target(api, blocked, blocker):
         message = f"a public issue cannot depend on a private one: {blocker.issue_id}"
         raise Refused(message)
     if _blocked_by_cycle(api, blocker_issue, cast("int", blocked_issue["id"])):
