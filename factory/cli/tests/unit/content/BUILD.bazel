@@ -44,6 +44,16 @@ cli_py_test(
 )
 
 cli_py_test(
+    name = "test_issue_restore",
+    srcs = ["test_issue_restore.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/content:issue_restore",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
     name = "test_org_fields",
     srcs = ["test_org_fields.py"],
     imports = ["../.."],
