@@ -9,56 +9,39 @@ import re
 from dataclasses import dataclass
 from enum import StrEnum
 
+from tbhbdev.support import model
+
+# Keep the agent model's imports available to existing callers.
+DEFAULT_RUN_MEMORY_MIB = model.DEFAULT_RUN_MEMORY_MIB
+DEFAULT_MAX_CONCURRENT_RUNS = model.DEFAULT_MAX_CONCURRENT_RUNS
+NAME = model.NAME
+Harness = model.Harness
+Host = model.Host
+Invalid = model.Invalid
+Os = model.Os
+Profile = model.Profile
+
 # The run request's schema version. A reader refuses any other version.
 REQUEST_VERSION = 2
-DEFAULT_RUN_MEMORY_MIB = 6 * 1024
-DEFAULT_MAX_CONCURRENT_RUNS = 3
 DEFAULT_BAZEL_BASE_MIN_AGE_DAYS = 2
 # The Codex model for a spawned agent that names none: the model that
 # tbhb-dev/wiki `models/README.md` pairs with Sonnet (line 58) and names as the
 # non-trial Codex builder (line 45). Its `gpt-6.2-sol` is unverified (line 73).
 DEFAULT_CODEX_SUBAGENT_MODEL = "gpt-6.1-sol"
 
-# An identifier that reaches a file name, a tmux session name or an argv: run
-# names, accounts, profiles and the run's class, variant and role.
-NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
 # A host name, which may be a dotted ssh name: lower-case labels joined by dots.
 _HOST_LABEL = r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?"
 HOST_NAME = re.compile(rf"(?=.{{1,63}}\Z){_HOST_LABEL}(?:\.{_HOST_LABEL})*")
-
-
-class Invalid(ValueError):  # noqa: N818 -- the message names the invalid value
-    """A setting, repo argument or run request that fails validation."""
 
 
 class RunKind(StrEnum):
     EXEC = "exec"
 
 
-class Harness(StrEnum):
-    CODEX = "codex"
-    CLAUDE = "claude"
-    AGY = "agy"
-
-
-class Profile(StrEnum):
-    """The purpose of a run."""
-
-    BUILD = "build"
-    REVIEW = "review"
-    READ = "read"
-    SCRATCH = "scratch"
-
-
 class WebSearch(StrEnum):
     LIVE = "live"
     CACHED = "cached"
     DISABLED = "disabled"
-
-
-class Os(StrEnum):
-    LINUX = "linux"
-    MACOS = "macos"
 
 
 @dataclass(frozen=True)
@@ -120,25 +103,6 @@ class Claude:
 
     default_profile: str
     profiles: tuple[ClaudeProfile, ...]
-
-
-@dataclass(frozen=True)
-class Host:
-    name: str
-    os: Os
-    shell: str
-    account: str
-    accounts: tuple[str, ...]
-    tbhbdev: str | None = None
-    load_limit: int | None = None
-    min_memory_available_percent: int = 20
-    max_swap_used_percent: int = 80
-    max_memory_pressure_avg10: int = 10
-    max_memory_pressure_level: int = 4
-    limits_warn_only: bool = False
-    max_concurrent_runs: int = DEFAULT_MAX_CONCURRENT_RUNS
-    build_shims: bool = True
-    auto_select: bool = False
 
 
 @dataclass(frozen=True)

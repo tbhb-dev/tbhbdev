@@ -42,7 +42,7 @@ from tbhbdev.secrets_connect import (
     _objects,
 )
 lazy from tbhbdev.agent import host_tools
-lazy from tbhbdev.agent.model import Invalid
+lazy from tbhbdev.support.model import Invalid
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
