@@ -480,16 +480,9 @@ def test_ci_test_steps_do_not_exclude_slow_external() -> None:
 def test_ci_gates_merges_on_bazel_jobs_only() -> None:
     jobs = _workflow_jobs()
     assert set(jobs) == {
-        "affected-targets",
-        "bazel",
-        "cli-coverage",
-        "gazelle-current",
-        "design-report",
-        "publish-go-modules",
-        "pr-size",
-        "release-assets",
-        "release-run",
-        "conclusion",
+        *["affected-targets", "bazel", "cli-coverage", "gazelle-current"],
+        *["design-report", "publish-go-modules", "pr-size", "conclusion"],
+        *["release-assets", "release-run"],
     }
     conclusion = _mapping(jobs["conclusion"])
     assert set(_list(conclusion["needs"])) == set(jobs) - {
