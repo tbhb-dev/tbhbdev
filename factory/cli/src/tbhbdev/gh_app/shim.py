@@ -458,16 +458,17 @@ def _reserve_enforced(
         op_limit, op_floor = operator_limits()
         enforced_limit = _enforce(op_limit, req_limit, pick_min=True)
         enforced_floor = _enforce(op_floor, req_floor, pick_min=False)
-        reserve(gh, root, None, enforced_limit.value, enforced_floor.value)
-    except RefusalError as exc:
-        print(
-            f"{PROG}: refused by the agent gh budget ([{TABLE}] in "
-            f"{userconfig.path()}; enforced hourly_limit={enforced_limit.value} "
-            f"({enforced_limit.origin}), core_floor={enforced_floor.value} "
-            f"({enforced_floor.origin})): {exc}. {POLL_REASON}",
-            file=sys.stderr,
-        )
-        return REFUSED
+        try:
+            reserve(gh, root, None, enforced_limit.value, enforced_floor.value)
+        except RefusalError as exc:
+            print(
+                f"{PROG}: refused by the agent gh budget ([{TABLE}] in "
+                f"{userconfig.path()}; enforced hourly_limit={enforced_limit.value} "
+                f"({enforced_limit.origin}), core_floor={enforced_floor.value} "
+                f"({enforced_floor.origin})): {exc}. {POLL_REASON}",
+                file=sys.stderr,
+            )
+            return REFUSED
     except (userconfig.ConfigError, OSError) as exc:
         return _refuse_io(exc)
     return 0
