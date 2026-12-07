@@ -24,13 +24,12 @@ from tbhbdev import (
     issue_status,
     userconfig,
 )
-from tbhbdev.content import issue_client, issue_read, issue_relations
+from tbhbdev.content import issue_client, issue_read, issue_relations, issue_restore
 from tbhbdev.content import issues as content
 from tbhbdev.content.issue_client import GitHubClient, SubprocessError, visibility
 from tbhbdev.content.issues import IssueRef, WorkNote
 from tbhbdev.support import locks
 from tbhbdev.userconfig import ConfigError
-lazy from tbhbdev.content import issue_restore
 lazy from tbhbdev.pull_request import close, issue_creation
 
 _NOTE = re.compile(r"\A---(\r?\n)(.*?)^---[ \t]*(?=\r?$)", re.MULTILINE | re.DOTALL)
