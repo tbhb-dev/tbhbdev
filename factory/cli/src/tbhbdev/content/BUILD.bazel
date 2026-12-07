@@ -263,7 +263,6 @@ cli_py_library(
     deps = [
         ":issue_client",
         "//factory/cli/src/tbhbdev:content_model",
-        "//factory/cli/src/tbhbdev/gh_app:shim",
     ],
 )
 

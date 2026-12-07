@@ -232,6 +232,16 @@ def test_event_refresh_matches_full_read_after_a_gap_and_work_removal(
     pages[5] = {"last_seq": 6, "events": [_event(6, "old", "sub_issues")]}
     budget_check = RefreshClient(Mock(side_effect=AssertionError))
     store.refresh_events(budget_check, events, work_project="WORK")
+    stale = _event(7, "old", "sub_issues") | {"received_at": "2000-01-01T00:00:00Z"}
+    pages[6] = {"last_seq": 7, "events": [stale]}
+    with pytest.raises(AssertionError):
+        store.refresh_events(budget_check, events, work_project="WORK")
+    store.refresh_events(api, events, work_project="WORK")
+    with closing(sqlite3.connect(store.db_path)) as conn, conn:
+        conn.execute("UPDATE snapshot_event_position SET compared_on = '2000-01-01'")
+    parent["title"] = "Nightly edit"
+    store.refresh_events(api, events, work_project="WORK")
+    assert store.list_rows("issue")[0]["title"] == "Nightly edit"
 
 
 def test_throttled_refresh_keeps_rows_and_cursor(tmp_path: Path) -> None:

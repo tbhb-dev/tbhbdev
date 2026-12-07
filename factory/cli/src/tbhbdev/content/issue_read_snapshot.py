@@ -120,8 +120,10 @@ def run_snapshot_read(
         try:
             _refresh(store, endpoint)
         except (
+            KeyError,
             OSError,
             RuntimeError,
+            TypeError,
             ValueError,
             sqlite3.Error,
             SubprocessError,

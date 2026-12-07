@@ -6,7 +6,6 @@ from typing import TYPE_CHECKING, NoReturn, cast
 
 from tbhbdev.content.issue_client import SubprocessError
 from tbhbdev.content_model import Refused
-from tbhbdev.gh_app.shim import limits
 
 if TYPE_CHECKING:
     import sqlite3
@@ -20,6 +19,7 @@ id INTEGER PRIMARY KEY CHECK (id = 1), seq INTEGER NOT NULL,
 compared_on TEXT NOT NULL, work_project TEXT);
 CREATE TABLE IF NOT EXISTS snapshot_deliveries (delivery TEXT PRIMARY KEY);"""
 _MAX_BACKLOG = timedelta(seconds=60)
+_GRAPHQL_RESERVE = 1000
 # Leave room for a repository page and its nested connections.
 _PAGE_COST_ALLOWANCE = 10
 
@@ -38,11 +38,10 @@ def _remaining(answer: Json, root: str, key: str) -> int:
 
 
 class RefreshClient:
-    """Keep the configured GitHub reserve available during a refresh."""
+    """Keep a GitHub GraphQL reserve available during a refresh."""
 
     def __init__(self, api: Client) -> None:
         self.api = api
-        _, self.floor = limits()
         self.remaining = self._quota()
 
     def _quota(self) -> int:
@@ -52,7 +51,7 @@ class RefreshClient:
         query = query.replace("{", "{ rateLimit { remaining } ", 1)
         retried = False
         while True:
-            if self.remaining < self.floor + _PAGE_COST_ALLOWANCE:
+            if self.remaining < _GRAPHQL_RESERVE + _PAGE_COST_ALLOWANCE:
                 _refuse("GitHub GraphQL reserve reached")
             try:
                 answer = self.api.graphql(query, variables)
@@ -64,7 +63,7 @@ class RefreshClient:
                     _refuse("GitHub throttled the refresh after one retry")
                 retried = True
                 self.remaining = self._quota()
-                if self.remaining >= self.floor + _PAGE_COST_ALLOWANCE:
+                if self.remaining >= _GRAPHQL_RESERVE + _PAGE_COST_ALLOWANCE:
                     sleep(60)
                 continue
             self.remaining = _remaining(answer, "data", "rateLimit")
@@ -84,34 +83,20 @@ def _consume_page(
     backlog_cutoff = datetime.now(UTC) - _MAX_BACKLOG
     previous = cursor
     for event in cast("list[Json]", events):
-        if not isinstance(event, dict):
-            _refuse("invalid event gateway envelope")
-        seq, received = event.get("seq"), event.get("received_at")
-        if (
-            type(seq) is not int
-            or not previous < seq <= after
-            or not isinstance(received, str)
-        ):
-            _refuse("invalid event gateway sequence or timestamp")
-        received_at = datetime.fromisoformat(received)
-        if received_at.tzinfo is None:
-            _refuse("invalid event gateway timestamp")
+        seq = cast("int", event["seq"])
+        if not previous < seq <= after:
+            _refuse("invalid event gateway sequence")
+        received_at = datetime.fromisoformat(cast("str", event["received_at"]))
         refresh |= seq != previous + 1 or received_at < backlog_cutoff
         previous = seq
-        kind = event.get("event")
-        if (
-            event.get("provider") == "github"
-            and isinstance(kind, str)
-            and (
-                kind in {"issues", "sub_issues", "label", "repository"}
-                or kind.startswith(("issue_", "projects_v2", "pull_request"))
-            )
+        kind = cast("str", event["event"])
+        if event["provider"] == "github" and (
+            kind in {"issues", "sub_issues", "label", "repository"}
+            or kind.startswith(("issue_", "projects_v2", "pull_request"))
         ):
-            delivery = event.get("delivery")
-            if not isinstance(delivery, str) or not delivery:
-                _refuse("invalid event gateway delivery ID")
             inserted = conn.execute(
-                "INSERT OR IGNORE INTO snapshot_deliveries VALUES (?)", (delivery,)
+                "INSERT OR IGNORE INTO snapshot_deliveries VALUES (?)",
+                (event["delivery"],),
             )
             refresh |= inserted.rowcount == 1
     if previous != after and (events or not gap):
