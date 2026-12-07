@@ -5,7 +5,6 @@ load("@rules_go//go:def.bzl", "go_library")
 load("@tbhb_rules//format:defs.bzl", "format_test")
 load("@tbhb_rules//repo:defs.bzl", "repo_files")
 load("@tbhb_rules_go//:defs.bzl", "go_arch_lint_test", "go_fix_test", "go_mod_scan_test", "go_mod_tidy_test", "govulncheck", "govulncheck_test")
-load("//factory:go.bzl", "go_sibling_pin_test")
 load(":go_lint.bzl", "golangci_lint_test")
 
 # gazelle:map_kind go_test go_test //factory:go.bzl
@@ -85,10 +84,4 @@ format_test(
     ],
     formatters = ["@tbhb_rules_go//:golangci_fmt"],
     strip_prefix = "factory/config",
-)
-
-go_sibling_pin_test(
-    name = "sibling_pin_test",
-    go_mod = "go.mod",
-    go_sum = "go.sum",
 )

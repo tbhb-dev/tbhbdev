@@ -5,7 +5,6 @@ load("@tbhb_rules//format:defs.bzl", "format_test")
 load("@tbhb_rules//repo:defs.bzl", "repo_files")
 load("@tbhb_rules//testing:defs.bzl", "expect_failure_test")
 load("@tbhb_rules_go//:defs.bzl", "go_arch_lint_test", "go_deadcode_test", "go_fix_test", "go_mod_scan_test", "go_mod_tidy_test", "govulncheck", "govulncheck_test")
-load("//factory:go.bzl", "go_sibling_pin_test")
 load(":go_lint.bzl", "golangci_lint_test")
 
 repo_files(visibility = ["//factory/cli:__pkg__"])
@@ -13,8 +12,6 @@ repo_files(visibility = ["//factory/cli:__pkg__"])
 GO_TARGETS = [
     "//factory/cli/cmd/tbhbdev-next",
     "//factory/cli/internal/domain/repo",
-    "//factory/cli/internal/siblingpin",
-    "//factory/cli/internal/siblingpin:siblingpin_test",
 ]
 
 go_arch_lint_test(
@@ -157,9 +154,3 @@ PROOF_REASONS = {
     )
     for proof, pattern in PROOF_REASONS.items()
 ]
-
-go_sibling_pin_test(
-    name = "sibling_pin_test",
-    go_mod = "//factory/cli:go.mod",
-    go_sum = "//factory/cli:go.sum",
-)

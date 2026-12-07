@@ -277,15 +277,6 @@ jobs:
           name: affected-targets
           path: ${{ runner.temp }}
 
-      - name: Generate sibling module tag manifest
-        if: matrix.shard != 'macos'
-        shell: bash
-        run: bash factory/go-vanity/tag_manifest.sh
-
-      - name: Check sibling module pins
-        if: matrix.shard == 1
-        run: bazelisk test --config=ci //factory/cli/go_checks:sibling_pin_test //factory/config:sibling_pin_test
-
       # The numbered shards run the selected tests that aren't tagged `macos`.
       # The macOS shard runs the selected tests that are.
       - name: Test
