@@ -14,6 +14,7 @@ load("//:defs.bzl", "GolangciLintInfo", "go_arch_lint_test", "go_deadcode_test",
 load("//private:golangci_lint.bzl", "main_repo_label")
 load("//private:gomutants.bzl", "default_flags")
 load("//tests/golangci:linters.bzl", "fixture_lint", "fixture_lint_test")
+load("//tests/siblings:linters.bzl", "app_lint")
 
 FIXTURE = "//tests/golangci/fixture"
 
@@ -34,6 +35,7 @@ def _reports_rule(aspect):
 # The reports an aspect makes for `deps`, as default outputs.
 fixture_reports = _reports_rule(fixture_lint)
 tests_only_reports = _reports_rule(tests_only_lint)
+app_reports = _reports_rule(app_lint)
 
 def _report_files(*names):
     predicates = []
@@ -71,6 +73,10 @@ def _test_binary_without_sources(name):
 def _test_rule_kinds(name):
     util.helper_target(tests_only_reports, name = name + "_subject", deps = [FIXTURE + "/b:b_test"], testonly = True)
     analysis_test(name = name, impl = _expect_reports("b_test"), target = name + "_subject")
+
+def _test_scopes_to_go_mod(name):
+    util.helper_target(app_reports, name = name + "_subject", deps = ["//tests/siblings/app/label:label_test"], testonly = True)
+    analysis_test(name = name, impl = _expect_reports("label", "label_test"), target = name + "_subject")
 
 def _expect_failure(text):
     def impl(env, target):
@@ -341,6 +347,7 @@ def analysis_test_suite(name):
             _test_lint_src_reaching_nothing,
             _test_main_repo_label,
             _test_rule_kinds,
+            _test_scopes_to_go_mod,
             _test_scan_source_outside_module,
             _test_scan_tags,
             _test_tidy_proxy_not_a_proxy,

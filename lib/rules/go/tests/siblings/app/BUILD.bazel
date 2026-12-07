@@ -8,6 +8,7 @@ repo_files()
 exports_files(
     [
         ".go-arch-lint.yml",
+        ".golangci.yml",
         "go.mod",
     ],
     visibility = ["//tests:__subpackages__"],
