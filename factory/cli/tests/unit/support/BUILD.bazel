@@ -25,6 +25,5 @@ cli_py_test(
     deps = [
         "//factory/cli/src/tbhbdev/support:process",
         "//factory/cli/tests:conftest",
-        "@cli_pip//pytest",
     ],
 )
