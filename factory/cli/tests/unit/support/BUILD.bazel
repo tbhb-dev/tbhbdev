@@ -19,6 +19,17 @@ filegroup(
 )
 
 cli_py_test(
+    name = "test_touches",
+    srcs = ["test_touches.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/support:touches",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
     name = "test_git_io",
     srcs = ["test_git_io.py"],
     imports = ["../.."],

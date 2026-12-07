@@ -127,8 +127,6 @@ ignore_imports = [
   "tbhbdev.agent.run_host.draft_pr -> tbhbdev.pull_request.publish",
   "tbhbdev.agent.run_host.draft_pr -> tbhbdev.pull_request.size_gate",
   "tbhbdev.agent.run_host.draft_pr -> tbhbdev.pull_request.sizing",
-  "tbhbdev.agent.run_host.execution -> tbhbdev.build_launch.overlap",
-  "tbhbdev.agent.run_host.execution -> tbhbdev.review.go_sections",
   "tbhbdev.agent.run_host.harness -> tbhbdev.bazel.build_events",
   "tbhbdev.agent.run_host.harness -> tbhbdev.identity.commit.policy",
   "tbhbdev.agent.run_host.harness -> tbhbdev.identity.records",

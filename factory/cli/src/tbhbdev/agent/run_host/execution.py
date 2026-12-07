@@ -21,6 +21,7 @@ from tbhbdev.agent.model import Invalid, Profile
 from tbhbdev.agent.run_host import (
     completion,
     environment,
+    go_sections,
     harness,
     preflight,
     publication,
@@ -29,8 +30,7 @@ from tbhbdev.agent.run_host import (
     workspace,
 )
 from tbhbdev.agent.run_host.state import Prepared, Run, RunInterruptedError
-from tbhbdev.build_launch.overlap import parse_touches
-from tbhbdev.review import go_sections
+from tbhbdev.support.touches import parse_touches
 
 
 def execute(run: Run, text: str, *, preflight_only: bool = False) -> int:
