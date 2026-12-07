@@ -1,0 +1,10 @@
+---
+version: 3
+
+components:
+  domain: {in: core}
+  entry: {in: app}
+
+deps:
+  domain: {mayDependOn: [domain]}
+  entry: {mayDependOn: [entry, domain]}

@@ -28,8 +28,8 @@ def module_limits(metrics: ModuleMetrics) -> list[str]:
     limits = []
     if metrics["lines"] > LINE_LIMIT:
         limits.append(f"{metrics['lines']} lines (limit {LINE_LIMIT})")
-    if metrics["initializer_statements"]:
-        limits.append(f"{metrics['initializer_statements']} initializer statements")
+    if statements := metrics.get("initializer_statements"):
+        limits.append(f"{statements} initializer statements")
     return limits
 
 
@@ -42,6 +42,19 @@ def changed_row(name: str, old: ModuleMetrics, new: ModuleMetrics) -> str:
     ]
     detail = f" — {', '.join(changes)}" if changes else ""
     return f"- {label(name)}{status}{detail}"
+
+
+def layers_table(head: Report) -> str:
+    rows = [
+        "| Package | Layer | Instability | Abstractness | Distance |",
+        "| --- | --- | ---: | ---: | ---: |",
+    ]
+    for name, layer in sorted(head.get("layers", {}).items()):
+        metrics = head["modules"][name]
+        keys = ("instability", "abstractness", "distance")
+        figures = " | ".join(f"{metrics[key]:.2f}" for key in keys)
+        rows.append(f"| {label(name)} | {label(layer)} | {figures} |")
+    return "\n".join(rows)
 
 
 def difference(base: Report, head: Report) -> str:
@@ -61,4 +74,6 @@ def difference(base: Report, head: Report) -> str:
     ]
     if offenders:
         result.extend(("", "## New modules over limits", "", *offenders))
+    if head.get("layers"):
+        result.extend(("", "## Go packages by layer", "", layers_table(head)))
     return "\n".join(result) + "\n"
