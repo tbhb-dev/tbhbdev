@@ -76,6 +76,16 @@ def test_lint_baseline_growth(repo: Path) -> None:
     ]
 
 
+def test_lint_baseline_shrink_passes_and_regrowth_fails(repo: Path) -> None:
+    configure(repo, "a -> b")
+    full = commit(repo)
+    path = repo / CONFIG
+    path.write_text(path.read_text().replace('["a -> b"]', "[]"), encoding="utf-8")
+    shrunk = commit(repo)
+    assert check(repo, full, shrunk) == []
+    assert check(repo, shrunk, full) == [f"{CONFIG}: example / a -> b grew from 0 to 1"]
+
+
 def test_lint_baselines_with_legacy_config(repo: Path) -> None:
     write(
         repo,
