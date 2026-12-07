@@ -19,7 +19,10 @@ cli_py_library(
     srcs = ["audit.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = [":policy"],
+    deps = [
+        ":policy",
+        "//factory/cli/src/tbhbdev/support:files",
+    ],
 )
 
 py_binary(
