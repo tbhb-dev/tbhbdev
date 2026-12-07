@@ -106,9 +106,12 @@ func makeSlice(changes string, entries []scratch.Entry, prefix string) (slice, e
 	if c.Version != 1 || c.Files == nil {
 		return slice{}, fmt.Errorf("%s: not a version 1 change set", changes)
 	}
+	// A change set keys files by repository path; the scratch destination of
+	// a sibling's file is ../<name>/..., relative to the module directory.
 	byPath := map[string]scratch.Entry{}
+	repoPrefix := repoRelative(prefix)
 	for _, e := range entries {
-		byPath[prefix+e.Rel] = e
+		byPath[path.Join(repoPrefix, e.Rel)] = e
 	}
 	files := map[string][]span{}
 	for repoPath, change := range c.Files {
@@ -138,6 +141,18 @@ func makeSlice(changes string, entries []scratch.Entry, prefix string) (slice, e
 		files[e.Rel] = spans
 	}
 	return slice{Scope: "diff", Files: files}, nil
+}
+
+// repoRelative drops the ../<canonical-repo>/ marker Bazel puts on the
+// short path of a file in an external repository.
+func repoRelative(prefix string) string {
+	if rest, ok := strings.CutPrefix(prefix, "../"); ok {
+		if _, after, ok := strings.Cut(rest, "/"); ok {
+			return after
+		}
+		return ""
+	}
+	return prefix
 }
 
 // funcSpans widens each range to the whole functions (with their doc

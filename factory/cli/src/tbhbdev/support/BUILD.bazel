@@ -14,6 +14,20 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "git",
+    srcs = ["git.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
+    name = "hook_input",
+    srcs = ["hook_input.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
     name = "json",
     srcs = ["json.py"],
     imports = ["../.."],
@@ -81,6 +95,13 @@ cli_py_library(
 cli_py_library(
     name = "files",
     srcs = ["files.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
+    name = "exit_codes",
+    srcs = ["exit_codes.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
 )

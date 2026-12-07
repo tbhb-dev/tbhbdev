@@ -39,7 +39,7 @@ from unit.identity.identity_fixtures import (
 from tbhbdev.identity import records, storage
 from tbhbdev.identity.commit import claims as commit_claims
 from tbhbdev.identity.commit import hooks as commit_hooks
-from tbhbdev.repo import location as git_repo
+from tbhbdev.support import git as git_repo
 
 
 def test_write_claim_keys_the_receipts_by_the_index_tree(repo: Path) -> None:

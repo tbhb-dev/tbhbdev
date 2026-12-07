@@ -25,8 +25,8 @@ cli_py_library(
         ":shell_calls",
         "//factory/cli/src/tbhbdev:userconfig",
         "//factory/cli/src/tbhbdev/guard:payload",
-        "//factory/cli/src/tbhbdev/repo:location",
         "//factory/cli/src/tbhbdev/run_telemetry:refusals",
+        "//factory/cli/src/tbhbdev/support:hook_input",
     ],
 )
 
@@ -45,7 +45,7 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         "//factory/cli/src/tbhbdev/identity/antigravity:payload",
-        "//factory/cli/src/tbhbdev/repo:location",
+        "//factory/cli/src/tbhbdev/support:hook_input",
     ],
 )
 

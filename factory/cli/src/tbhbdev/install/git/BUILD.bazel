@@ -31,7 +31,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/gh_app:shim",
         "//factory/cli/src/tbhbdev/install:model",
         "//factory/cli/src/tbhbdev/install:scripts",
-        "//factory/cli/src/tbhbdev/repo:location",
+        "//factory/cli/src/tbhbdev/support:git",
     ],
 )
 
@@ -66,6 +66,6 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/install:files",
         "//factory/cli/src/tbhbdev/install:model",
         "//factory/cli/src/tbhbdev/install:scripts",
-        "//factory/cli/src/tbhbdev/repo:location",
+        "//factory/cli/src/tbhbdev/support:git",
     ],
 )

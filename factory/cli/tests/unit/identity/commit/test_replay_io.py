@@ -52,7 +52,7 @@ from tbhbdev.identity.claude import ancestry as claude_ancestry
 from tbhbdev.identity.commit import grammar as commit_grammar
 from tbhbdev.identity.commit import hooks as commit_hooks
 from tbhbdev.identity.commit import replay as commit_replay
-from tbhbdev.repo import location as git_repo
+from tbhbdev.support import git as git_repo
 
 
 def test_amended_trailers_reads_head_only_when_amending(

@@ -11,9 +11,11 @@ lazy from collections.abc import Callable, Mapping
 lazy from pathlib import Path
 
 import pytest
+from unit.content import snapshot_cases as sc
 
 from tbhbdev.agent import credentials as agent_credentials
 from tbhbdev.content import issue_client, issue_journal, issues
+from tbhbdev.content import issue_snapshot as snap
 from tbhbdev.content import org_fields as of
 from tbhbdev.content.issue_edit import IssueEdit, edit_issue
 from tbhbdev.content.issues import TransitionContext
@@ -875,3 +877,58 @@ def test_off_table_issues_lists_rows_outside_the_table() -> None:
         ("f", None, None, None),
     ]
     assert of.off_table_issues(rows) == ["b", "d", "f"]
+
+
+_SCOPE = snap.SnapshotScope("app-cred-1", ("tbhb-dev/alpha",))
+_EV = snap.DeliveryEvent
+
+
+def test_v1_edit_during_bootstrap_is_replayed_and_published(tmp_path: Path) -> None:
+    store = snap.IssueSnapshotStore(tmp_path / "v1.sqlite3", _SCOPE)
+    store.bootstrap(
+        sc.SnapClient(lambda q, v: sc.v1(store, _EV, q, v)), work_project="PVT_WORK"
+    )
+    rows = store.list_rows("issue")
+    assert [r["address"] for r in rows] == ["tbhb-dev/alpha#1", "tbhb-dev/alpha#2"]
+    assert (rows[0]["title"], rows[0]["state"]) == ("Edited", "closed")
+    assert len(store.list_rows("repository")) == 1
+    work = store.list_rows("work_item")
+    assert (work[0]["issue_address"], work[0]["status"]) == ("tbhb-dev/alpha#1", "Todo")
+
+
+def test_v2_failed_nested_page_publishes_nothing(tmp_path: Path) -> None:
+    store = snap.IssueSnapshotStore(tmp_path / "v2.sqlite3", _SCOPE)
+    with pytest.raises(Refused, match="nested page"):
+        store.bootstrap(sc.SnapClient(sc.v2))
+    assert all(store.list_rows(k) == [] for k in ("issue", "repository", "work_item"))
+
+
+def test_snapshot_nested_page_delete_and_scope_mismatch(tmp_path: Path) -> None:
+    db = tmp_path / "s.sqlite3"
+    store = snap.IssueSnapshotStore(db, _SCOPE)
+    store.bootstrap(sc.SnapClient(lambda q, _v: sc.del_handler(store, _EV, q)))
+    assert store.list_rows("issue") == []
+    with pytest.raises(Refused, match="outside bootstrap"):
+        store.deliver(snap.DeliveryEvent("issue", "delete", "tbhb-dev/alpha#1"))
+    with pytest.raises(Refused, match="scope mismatch"):
+        snap.IssueSnapshotStore(db, snap.SnapshotScope("other", ("tbhb-dev/alpha",)))
+
+
+def test_snapshot_scope_validation() -> None:
+    for cred, repos, match in [("", ("a/b",), "blank"), ("c", ("bad",), "invalid")]:
+        with pytest.raises(Refused, match=match):
+            snap.SnapshotScope(cred, repos)
+
+
+@pytest.mark.parametrize(("repo_resp", "work_resp", "match"), sc.REFUSAL_CASES)
+def test_snapshot_bootstrap_refusals(
+    tmp_path: Path, repo_resp: Json, work_resp: Json | None, match: str
+) -> None:
+    store = snap.IssueSnapshotStore(tmp_path / "r.sqlite3", _SCOPE)
+
+    def handler(q: str, _v: Json) -> Json:
+        return work_resp if "ProjectV2" in q and work_resp else repo_resp
+
+    wp = "PVT" if work_resp else None
+    with pytest.raises(Refused, match=match):
+        store.bootstrap(sc.SnapClient(handler), work_project=wp)

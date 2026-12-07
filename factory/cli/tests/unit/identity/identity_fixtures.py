@@ -41,7 +41,7 @@ from tbhbdev.identity import (
 )
 from tbhbdev.identity.codex import rollout as codex_rollout
 from tbhbdev.identity.commit import policy as commit_policy
-from tbhbdev.repo import location as git_repo
+from tbhbdev.support import git as git_repo
 
 SRC = Path(dispatcher.__file__).parents[2]
 

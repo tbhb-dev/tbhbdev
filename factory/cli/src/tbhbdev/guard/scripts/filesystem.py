@@ -10,13 +10,13 @@ from typing import TYPE_CHECKING
 from tbhbdev.guard.scripts.decision import refusal, under
 from tbhbdev.guard.scripts.paths import Place, normalize
 from tbhbdev.guard.scripts.writes import targets
-from tbhbdev.repo.location import hook_cwd
+from tbhbdev.support.hook_input import hook_cwd
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
     from tbhbdev.guard.payload import Refusal
-    from tbhbdev.repo.location import Json
+    from tbhbdev.support.hook_input import Json
 
 
 def main_repo_names(top: Path, dot_git: Path) -> list[str]:
