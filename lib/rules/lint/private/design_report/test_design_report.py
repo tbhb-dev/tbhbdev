@@ -73,6 +73,17 @@ class DesignReportTest(TestCase):
         )
         assert median_test_reach(head) == 0
 
+    def test_go_packages_listed_with_layer_and_distance(self) -> None:
+        # The same two packages that the Go test measures in its layers fixture.
+        report = snapshot(FIXTURES / "go_layers.json")
+        table = difference(report, report).split("## Go packages by layer")[1]
+        core = "| <code>core</code> | <code>domain</code> | 0.00 | 0.50 | 0.50 |"
+        app = "| <code>app</code> | <code>entry</code> | 1.00 | 0.00 | 0.00 |"
+        assert core in table
+        assert app in table
+        empty = measure({}, {})
+        assert "Go packages by layer" not in difference(empty, empty)
+
     def test_standard_report_appends_go_section(self) -> None:
         # The shared entry point reads two Python trees and the Go collector
         # output of each side, as preflight and CI call it.

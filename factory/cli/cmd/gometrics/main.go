@@ -12,9 +12,11 @@ import (
 	"fmt"
 	"go/ast"
 	"go/types"
+	"maps"
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"golang.org/x/tools/go/packages"
@@ -44,6 +46,8 @@ type Metrics map[string]float64
 type Report struct {
 	Totals  map[string]int     `json:"totals"`
 	Modules map[string]Metrics `json:"modules"`
+	// Layers names the go-arch-lint component that holds each package.
+	Layers map[string]string `json:"layers"`
 }
 
 func main() {
@@ -97,13 +101,14 @@ func measure(dir string) (Report, error) {
 	}
 
 	names := map[string]string{}
+	root := ""
 
 	for _, pkg := range loaded {
 		if len(pkg.Errors) > 0 {
 			return Report{}, pkg.Errors[0]
 		}
 
-		names[pkg.PkgPath] = name(pkg)
+		names[pkg.PkgPath], root = name(pkg), pkg.Module.Dir
 	}
 
 	edges := map[string][]string{}
@@ -120,7 +125,7 @@ func measure(dir string) (Report, error) {
 		}
 	}
 
-	report := Report{Totals: map[string]int{}, Modules: map[string]Metrics{}}
+	report := Report{Totals: map[string]int{}, Modules: map[string]Metrics{}, Layers: nil}
 
 	for _, pkg := range loaded {
 		module := names[pkg.PkgPath]
@@ -131,6 +136,11 @@ func measure(dir string) (Report, error) {
 		metrics[distance] = math.Abs(metrics[abstractness] + metrics[instability] - 1)
 		report.Modules[module] = metrics
 		report.Totals["cumulative_component_dependency"] += len(reachable(edges, module))
+	}
+
+	report.Layers, err = layers(root, slices.Sorted(maps.Keys(report.Modules)))
+	if err != nil {
+		return Report{}, err
 	}
 
 	return report, nil
