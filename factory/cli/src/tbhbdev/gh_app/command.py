@@ -61,10 +61,7 @@ from tbhbdev.gh_app.state import (
     reusable,
     write_file,
 )
-
-EXIT_FAILURE = 1
-EXIT_USAGE = 2
-EXIT_COOLDOWN = 75
+from tbhbdev.support.exit_codes import EXIT_ERROR, EXIT_FAILURE, EXIT_TEMPFAIL
 
 
 def unreadable(args: Args, name: str) -> GitHubAppError:
@@ -130,7 +127,7 @@ def mint(args: Args, env: Env) -> int:
     until = cooldown_until(read_text(cooldown_path(env.state, args.app)), now)
     if until is not None:
         sys.stderr.write(f"{cooldown_message(until)}\n")
-        return EXIT_COOLDOWN
+        return EXIT_TEMPFAIL
     app_id, key = read_fields(env, args)
     jwt = gh_app_signing.sign(env, app_id, key)
     if args.dry_run:
@@ -163,7 +160,7 @@ def cooldown_status(args: Args, env: Env) -> int:
         sys.stdout.write("no cooldown\n")
         return 0
     sys.stdout.write(f"{cooldown_message(until)}\n")
-    return EXIT_COOLDOWN
+    return EXIT_TEMPFAIL
 
 
 def dispatch(args: Args, env: Env) -> int:
@@ -183,7 +180,7 @@ def main(argv: list[str], prog: str, *, env: Env | None = None) -> int:
         return 0
     except UsageError as exc:
         sys.stderr.write(f"{prog}: {exc}\n{USAGE.format(prog=prog)}")
-        return EXIT_USAGE
+        return EXIT_ERROR
     if os.environ.get(RUN_ENV):
         sys.stderr.write(
             f"{prog}: refused inside an agent run; a run never mints an App token\n"

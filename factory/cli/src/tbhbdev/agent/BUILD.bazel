@@ -67,7 +67,8 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/identity:records",
         "//factory/cli/src/tbhbdev/identity:storage",
         "//factory/cli/src/tbhbdev/pull_request:size_gate",
-        "//factory/cli/src/tbhbdev/repo:location",
+        "//factory/cli/src/tbhbdev/support:git",
+        "//factory/cli/src/tbhbdev/support:hook_input",
     ],
 )
 
@@ -192,7 +193,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/identity/commit:policy",
         "//factory/cli/src/tbhbdev/install:scripts",
         "//factory/cli/src/tbhbdev/pull_request:preflight_gate",
-        "//factory/cli/src/tbhbdev/repo:location",
+        "//factory/cli/src/tbhbdev/support:git",
     ],
 )
 

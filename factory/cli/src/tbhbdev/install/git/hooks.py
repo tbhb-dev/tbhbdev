@@ -15,7 +15,7 @@ from tbhbdev.install.git.shims import (
 )
 from tbhbdev.install.model import PROG, InstallError
 from tbhbdev.install.scripts import IDENTITY_HOOKS, SHIM_MARK
-from tbhbdev.repo.location import git, in_tbhb_dev
+from tbhbdev.support.git import git, in_tbhb_dev
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

@@ -9,7 +9,7 @@ from tbhbdev.guard.refusal import Refusal
 from tbhbdev.identity.antigravity.payload import agy_tool
 
 if TYPE_CHECKING:
-    from tbhbdev.repo.location import Json
+    from tbhbdev.support.hook_input import Json
 
 # Refusal moved to tbhbdev.guard.refusal; the other guard modules still import
 # it from here.

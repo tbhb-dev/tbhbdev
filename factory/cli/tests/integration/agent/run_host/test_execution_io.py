@@ -215,7 +215,7 @@ def test_startup_deadline_stops_the_recorded_setup_group(
             else original(path, *args)
         )
 
-    def read(_reference: str) -> str:
+    def read(_reference: str, **_kwargs: object) -> str:
         return hang()
 
     def boot() -> str:

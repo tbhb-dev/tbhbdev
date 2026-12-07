@@ -236,7 +236,7 @@ def test_check_launch_requirements(
     )
     marker = os.urandom(16).hex()
 
-    def read(_reference: str) -> str:
+    def read(_reference: str, **_kwargs: object) -> str:
         if credential == "unreadable":
             raise OSError(marker)
         return marker
