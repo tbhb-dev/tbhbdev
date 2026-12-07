@@ -542,8 +542,9 @@ def test_event_refresh_matches_full_read_after_a_gap_and_work_removal(
     store.refresh_events(api, events, work_project="WORK")
     assert store.list_rows("issue")[0]["title"] == "Nightly edit"
 
+    empty_page: Json = {}
     for page, problem in (
-        ({}, "invalid event gateway page"),
+        (empty_page, "invalid event gateway page"),
         (_event_page(9, {"seq": 10}), "invalid event gateway sequence"),
         (_event_page(9), "cursor does not match"),
     ):
