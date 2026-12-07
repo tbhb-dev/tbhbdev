@@ -9,8 +9,7 @@ from typing import cast
 from tbhbdev.agent import transport
 from tbhbdev.agent.decisions import repo
 from tbhbdev.agent.model import Invalid
-from tbhbdev.review import review_prompt
-from tbhbdev.support import gh_command
+from tbhbdev.support import gh_command, review_brief
 
 ARTIFACT = "design-report"
 REPORT_FILE = "design-report.md"
@@ -84,7 +83,7 @@ def with_report(prompt: str, repository: str, head: str) -> str:
     run on the same repository, pull request, base and HEAD. Any failure to find
     it leaves the brief's missing-report statement in place.
     """
-    number = review_prompt.pull_request_of(prompt)
+    number = review_brief.pull_request_of(prompt)
     if number is None:
         return prompt
     try:
@@ -96,4 +95,4 @@ def with_report(prompt: str, repository: str, head: str) -> str:
         return prompt
     if report is None:
         return prompt
-    return review_prompt.attach_report(prompt, head, report)
+    return review_brief.attach_report(prompt, head, report)

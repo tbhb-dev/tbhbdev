@@ -93,6 +93,7 @@ cli_py_library(
         ":review_doc",
         ":review_policy",
         "//factory/cli/src/tbhbdev/pull_request:frontmatter",
+        "//factory/cli/src/tbhbdev/support:review_brief",
     ],
 )
 

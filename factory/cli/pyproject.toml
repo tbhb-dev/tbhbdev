@@ -92,7 +92,6 @@ ignore_imports = [
   "tbhbdev.agent.decisions.request -> tbhbdev.identity.models",
   "tbhbdev.agent.driver.arguments -> tbhbdev.identity.worker_identity",
   "tbhbdev.agent.driver.decisions.output -> tbhbdev.guard.terminal",
-  "tbhbdev.agent.driver.design_report -> tbhbdev.review.review_prompt",
   "tbhbdev.agent.driver.inspection -> tbhbdev.guard.terminal",
   "tbhbdev.agent.driver.steering -> tbhbdev.guard.terminal",
   "tbhbdev.agent.driver.version_heal -> tbhbdev.install.cli_build",
