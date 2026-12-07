@@ -7,8 +7,10 @@ from dataclasses import replace
 import pytest
 
 from tbhbdev.gh_app import args as gh_app_args
+from tbhbdev.support import github_auth
 
 REPO = "acme/widget"
+TOKEN = "ghs" + "_FakeInstallationToken0123456789"
 
 BASE = gh_app_args.Args(
     app="bot",
@@ -218,3 +220,21 @@ def test_usage_errors_say_what_is_wrong(argv: list[str], message: str) -> None:
 def test_the_parser_raises_where_argparse_would_print_help() -> None:
     with pytest.raises(gh_app_args.HelpRequestedError):
         gh_app_args.Parser().print_help()
+
+
+@pytest.mark.parametrize("value", [TOKEN, "a.b~c+d/e=f-g_h"])
+def test_is_token_accepts_token_characters(value: str) -> None:
+    assert github_auth.is_token(value)
+
+
+@pytest.mark.parametrize("value", ["", "a b", "bad\nx", "a:b", 5, None])
+def test_is_token_refuses_anything_else(value: object) -> None:
+    assert not github_auth.is_token(value)
+
+
+def test_bearer_headers_send_the_token_unchanged() -> None:
+    assert github_auth.bearer_headers(TOKEN) == {
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "Authorization": f"Bearer {TOKEN}",
+    }
