@@ -22,6 +22,7 @@ from tbhbdev.pull_request.body import (
     scan,
     split_blocks,
 )
+from tbhbdev.support.fence import next_fence
 
 
 def body_text(body: str) -> str:
@@ -254,3 +255,28 @@ def test_one_line_paragraphs_still_wrap_at_72() -> None:
 
 def test_an_empty_fence_does_not_make_a_preamble() -> None:
     assert body_text("```\n```\n") == ""
+
+
+@pytest.mark.parametrize(
+    ("marker", "line", "expected"),
+    [
+        ("", "plain text", ""),
+        ("", "```", "```"),
+        ("", "~~~~ info", "~~~~"),
+        ("", "   ```py", "```"),
+        ("", "    ```", ""),
+        ("```", "x", "```"),
+        ("```", "```", ""),
+        ("```", "  ```  ", ""),
+        ("```", "`````", ""),
+        ("```", "``` info", "```"),
+        ("````", "```", "````"),
+        ("````", "`````", ""),
+        ("```", "~~~", "```"),
+        ("~~~", "```", "~~~"),
+        ("~~~", "~~~~", ""),
+        ("```", "    ```", "```"),
+    ],
+)
+def test_next_fence(marker: str, line: str, expected: str) -> None:
+    assert next_fence(marker, line) == expected
