@@ -64,6 +64,7 @@ func New(inputs ...Input) (Config, error) {
 		}
 	}
 
+	errs = append(errs, crossField(values)...)
 	if len(errs) > 0 {
 		return Config{}, errors.Join(errs...)
 	}
@@ -141,4 +142,22 @@ func toInt(raw any) (int, bool) {
 	}
 
 	return 0, false
+}
+
+func crossField(values map[string]Value) []error {
+	floor, limit := values[keyCoreFloor], values[keyHourlyLimit]
+
+	floorN, floorOK := floor.Value.(int)
+	limitN, limitOK := limit.Value.(int)
+
+	if !floorOK || !limitOK || floorN <= limitN {
+		return nil
+	}
+
+	return []error{&Error{
+		Key:    keyCoreFloor,
+		Origin: floor.Origin,
+		Reason: fmt.Sprintf("%d exceeds %s %d from %s %s",
+			floorN, keyHourlyLimit, limitN, limit.Origin.Layer, limit.Origin.Source),
+	}}
 }

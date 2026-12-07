@@ -4,6 +4,7 @@
 package config_test
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -123,6 +124,28 @@ func TestNewRejectsBadInput(t *testing.T) {
 	}
 }
 
+func TestNewReportsCrossFieldAndEveryFailingKey(t *testing.T) {
+	t.Parallel()
+
+	_, err := config.New(user(map[string]any{
+		hourlyLimitKey:         100,
+		"gh_budget.core_floor": 200,
+		timeoutKey:             -1,
+	}))
+	if err == nil {
+		t.Fatal("New() error = nil; want cross-field and range errors")
+	}
+
+	for _, want := range []string{
+		"gh_budget.core_floor (user user.toml): 200 exceeds gh_budget.hourly_limit 100 from user user.toml",
+		"cli.github_timeout (user user.toml): -1 is outside 1 to 600",
+	} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q lacks %q", err, want)
+		}
+	}
+}
+
 func TestSecretValueIsMaskedAndNeverInErrors(t *testing.T) {
 	t.Parallel()
 
@@ -142,5 +165,21 @@ func TestSecretValueIsMaskedAndNeverInErrors(t *testing.T) {
 	})
 	if err == nil || strings.Contains(err.Error(), "/run/pw") {
 		t.Errorf("error = %v; want a refusal without the value", err)
+	}
+}
+
+func TestResolveDirs(t *testing.T) {
+	t.Parallel()
+
+	got := config.ResolveDirs("/home/a", map[string]string{"XDG_CONFIG_HOME": "/cfg", "XDG_STATE_HOME": "rel"})
+	want := config.Dirs{
+		Config: "/cfg",
+		State:  filepath.Join("/home/a", ".local/state"),
+		Cache:  filepath.Join("/home/a", ".cache"),
+		Data:   filepath.Join("/home/a", ".local/share"),
+	}
+
+	if got != want {
+		t.Errorf("ResolveDirs() = %+v; want %+v", got, want)
 	}
 }
