@@ -263,7 +263,7 @@ for scenario in success fuzz_failure no_targets; do
   calls=$(<"$dir/fuzz-calls")
   call_count=$(wc -l <"$dir/fuzz-calls")
   case $scenario in
-  success) [[ $status == 0 && $call_count == 2 ]] && grep -Fq 'factory/m/p run --config=ci @rules_go//go -- test -run=^$ -fuzz=^FuzzA$ -fuzztime=30s .' <<<"$calls" ;;
+  success) [[ $status == 0 && $call_count -eq 2 ]] && grep -Fq 'factory/m/p run --config=ci @rules_go//go -- test -run=^$ -fuzz=^FuzzA$ -fuzztime=30s .' <<<"$calls" ;;
   fuzz_failure) [[ $status != 0 ]] && grep -q 'FuzzB' <<<"$calls" && grep -q 'FuzzA.*FAIL' "$dir/summary" ;;
   no_targets) [[ $status != 0 && -z $calls ]] ;;
   esac || {
