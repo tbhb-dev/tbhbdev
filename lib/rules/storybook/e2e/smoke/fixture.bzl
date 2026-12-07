@@ -60,6 +60,8 @@ def storybook_fixture(framework, heading, refusals = False, node_modules = "//:n
             "TBHB_PLAYWRIGHT_HELPER": "$(rlocationpath @tbhb_rules_playwright//:browsers_path)",
         },
         patch_node_fs = False,
+        # It launches Chromium, whose libraries agent hosts lack.
+        tags = ["ci-only"],
         target_compatible_with = NOT_WINDOWS,
     )
 

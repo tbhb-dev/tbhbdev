@@ -261,6 +261,8 @@ cli_py_library(
         ":model",
         ":runfiles",
         ":worktree_git",
+        ":worktree_mirror",
+        "//factory/cli/src/tbhbdev/agent/decisions:runfiles_names",
         "//factory/cli/src/tbhbdev/support:process",
     ],
 )
@@ -335,6 +337,7 @@ cli_py_library(
         ":model",
         ":process_group",
         ":runfiles",
+        "//factory/cli/src/tbhbdev/support:polling",
     ],
 )
 
@@ -357,6 +360,7 @@ cli_py_library(
         ":model",
         ":runfiles",
         "//factory/cli/src/tbhbdev/agent/decisions:run_state",
+        "//factory/cli/src/tbhbdev/support:polling",
     ],
 )
 
