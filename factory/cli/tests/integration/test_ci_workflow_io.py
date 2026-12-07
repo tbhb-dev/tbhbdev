@@ -280,30 +280,91 @@ def test_ci_publishes_affected_targets(
 
 
 @pytest.mark.parametrize(
-    ("changed", "targets", "everything", "cli"),
+    ("changed", "targets", "cli", "trigger"),
     [
         # A Go edit reaches the CLI tests through the root repo_files.
-        (["go/main.go", "go.mod"], b"//factory/cli/t:t\n", "false", "false"),
-        (["lib/x.go"], b"//:a\n", "false", "false"),
-        (["factory/cli/src/tbhbdev/x.py"], b"//factory/cli/t:t\n", "false", "true"),
+        (
+            ["go/main.go", "go.mod"],
+            b"//factory/cli/t:t\n",
+            "false",
+            ("pull_request", "HEAD^"),
+        ),
+        (
+            ["lib/x.go"],
+            b"//:a\n",
+            "false",
+            ("pull_request", "HEAD^"),
+        ),
+        (
+            ["factory/cli/src/tbhbdev/x.py"],
+            b"//factory/cli/t:t\n",
+            "true",
+            ("pull_request", "HEAD^"),
+        ),
         (
             ["go/main.go", "factory/cli/src/tbhbdev/x.py"],
             b"//factory/cli/t:t\n",
-            "false",
             "true",
+            ("pull_request", "HEAD^"),
         ),
-        (["go/main.go", "docs/guide.md"], b"//factory/cli/t:t\n", "false", "true"),
+        (
+            ["go/main.go", "docs/guide.md"],
+            b"//factory/cli/t:t\n",
+            "true",
+            ("pull_request", "HEAD^"),
+        ),
         # The fallback to every target can't tell what a change reaches.
-        (["go/main.go"], b"//...\n", "true", "true"),
-        (["factory/cli/src/tbhbdev/x.py"], b"//...\n", "true", "true"),
+        (
+            ["go/main.go"],
+            b"//...\n",
+            "true",
+            ("pull_request", "HEAD^"),
+        ),
+        (
+            ["factory/cli/src/tbhbdev/x.py"],
+            b"//...\n",
+            "true",
+            ("pull_request", "HEAD^"),
+        ),
+        # A blank-base manual dispatch diffs against the first parent.
+        (
+            ["go/main.go"],
+            b"//factory/cli/t:t\n",
+            "false",
+            ("workflow_dispatch", ""),
+        ),
+        (
+            ["go/main.go", "factory/cli/src/tbhbdev/x.py"],
+            b"//factory/cli/t:t\n",
+            "true",
+            ("workflow_dispatch", ""),
+        ),
+        (
+            ["go/main.go"],
+            b"//...\n",
+            "true",
+            ("workflow_dispatch", ""),
+        ),
+        (
+            ["go/main.go"],
+            b"//factory/cli/t:t\n",
+            "false",
+            ("workflow_dispatch", "HEAD^"),
+        ),
+        (
+            ["docs/guide.md"],
+            b"//factory/cli/t:t\n",
+            "true",
+            ("workflow_dispatch", "HEAD^"),
+        ),
     ],
 )
 def test_ci_skips_cli_coverage_for_go_only_edits(
     tmp_path: Path,
     changed: list[str],
     targets: bytes,
-    everything: str,
     cli: str,
+    trigger: tuple[str, str],
 ) -> None:
     repo = tmp_path / "repo"
     repo.mkdir()
@@ -331,8 +392,9 @@ def test_ci_skips_cli_coverage_for_go_only_edits(
             "SORTED_TARGETS": str(tmp_path / "affected-targets.txt"),
             "GITHUB_OUTPUT": str(output),
             "GITHUB_STEP_SUMMARY": str(tmp_path / "summary"),
-            "ALL": everything,
-            "BASE_SHA": "HEAD^",
+            "ALL": str(targets == b"//...\n").lower(),
+            "EVENT": trigger[0],
+            "BASE_SHA": trigger[1],
             "HEAD_SHA": "HEAD",
         },
         check=True,
