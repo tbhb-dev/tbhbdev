@@ -282,9 +282,6 @@ cli_py_library(
         ":userconfig",
         "//factory/cli/src/tbhbdev/support:model",
         "@cli_pip//cryptography",
-        "@cli_pip//httpx",
-        "@cli_pip//httpx2",
-        "@cli_pip//onepasswordconnectsdk",
     ],
 )
 

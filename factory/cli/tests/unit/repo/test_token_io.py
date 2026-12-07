@@ -19,7 +19,7 @@ import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 
-from tbhbdev import secrets
+from tbhbdev import secrets, secrets_connect
 from tbhbdev.gh_app import api as gh_app_api
 from tbhbdev.repo import token as rt
 
@@ -187,7 +187,7 @@ def connect_transport(monkeypatch: pytest.MonkeyPatch) -> list[httpx.Request]:
         verify: SSLContext,
     ) -> httpx.Client:
         assert trust_env is False
-        assert timeout == secrets.TIMEOUT
+        assert timeout == secrets_connect.TIMEOUT
         return real(
             base_url=base_url,
             headers=headers,
@@ -332,7 +332,7 @@ def test_explicit_protocol_errors(status: int, monkeypatch: pytest.MonkeyPatch) 
 
     monkeypatch.setattr(secrets.Connect, "_send", send)
     error = (
-        secrets.ExplicitItemMissingError
+        secrets_connect.ExplicitItemMissingError
         if status == 404
         else secrets.ConnectUnavailableError
     )

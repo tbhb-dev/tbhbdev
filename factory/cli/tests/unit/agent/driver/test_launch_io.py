@@ -300,7 +300,7 @@ def test_refuse_live_duplicate_build(
     userconfig.path().write_text('[scan]\nconfig = "vault/item/scan"\n')
     scan = '[[rules]]\nid = "tbhb-private-canary"\n'
 
-    def read(_ref: str) -> str:
+    def read(_ref: str, **_kwargs: object) -> str:
         return scan
 
     monkeypatch.setattr(secrets, "read", read)

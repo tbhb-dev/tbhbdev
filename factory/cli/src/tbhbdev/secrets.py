@@ -25,22 +25,19 @@ import stat
 import subprocess  # nosec B404
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Protocol, override
+from typing import TYPE_CHECKING, Protocol
 lazy from collections.abc import Callable
 
-import httpx
-import httpx2
 from cryptography.exceptions import UnsupportedAlgorithm
 from cryptography.hazmat.primitives import serialization
-from onepasswordconnectsdk import client as connect_client
 
 from tbhbdev import userconfig
 from tbhbdev.secrets_connect import (
-    NOT_FOUND,
-    TIMEOUT,
     Connect,
+    ConnectUnavailableError,
     Json,
     SecretsError,
+    _ExplicitConnect,
     _objects,
 )
 lazy from tbhbdev.support.model import Invalid
@@ -513,55 +510,6 @@ class Store:
 def read(ref: str, *, resolve: Callable[[str], str] | None = None) -> str:
     """The value a `vault/item/field` or `op://vault/item/field` reference names."""
     return Store(resolve=resolve).read(ref)
-
-
-class ConnectUnavailableError(SecretsError):
-    """Every explicitly supplied endpoint failed."""
-
-
-class ExplicitItemMissingError(SecretsError):
-    """Connect could not find the requested item."""
-
-
-class _ExplicitClient(connect_client.Client):
-    @override  # noqa: V105  # The SDK calls this session factory.
-    def create_session(self, url: str, token: str) -> httpx.Client:
-        # The SDK's default session reads a timeout from the environment even
-        # with explicit config. Keep its protocol and headers, but no defaults.
-        return httpx.Client(
-            base_url=url,
-            headers=self.build_headers(token),
-            timeout=TIMEOUT,
-            trust_env=False,
-            verify=httpx2.create_ssl_context(trust_env=False),
-        )
-
-
-class _ExplicitConnect(Connect):
-    @override
-    def _client(self, url: str) -> connect_client.Client:
-        if url not in self._clients:
-            httpx.URL(url)
-            self._clients[url] = _ExplicitClient(url, self._token)
-        return self._clients[url]
-
-    @override
-    def _send(
-        self, url: str, method: str, path: str, body: Json | None
-    ) -> tuple[httpx.Response | None, bool]:
-        response, done = super()._send(url, method, path, body)
-        if response is not None and response.status_code == NOT_FOUND:
-            raise ExplicitItemMissingError
-        return response, done
-
-    @override
-    def _call(self, method: str, path: str, body: Json | None = None) -> object:
-        try:
-            return super()._call(method, path, body)
-        except ExplicitItemMissingError:
-            raise
-        except SecretsError:
-            raise ConnectUnavailableError from None
 
 
 def explicit_item(token: str, vault: str, item: str, *, urls: Sequence[str]) -> Item:
