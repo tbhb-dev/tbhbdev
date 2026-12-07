@@ -248,6 +248,7 @@ cli_py_library(
         ":model",
         ":runfiles",
         ":worktree_git",
+        "//factory/cli/src/tbhbdev/support:process",
     ],
 )
 
@@ -266,6 +267,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/gh_app:runtime",
         "//factory/cli/src/tbhbdev/guard:pre_push_guard",
         "//factory/cli/src/tbhbdev/guard:secret_scan",
+        "//factory/cli/src/tbhbdev/support:process",
     ],
 )
 
@@ -411,6 +413,7 @@ cli_py_library(
     deps = [
         ":model",
         ":worktree_errors",
+        "//factory/cli/src/tbhbdev/support:process",
     ],
 )
 
