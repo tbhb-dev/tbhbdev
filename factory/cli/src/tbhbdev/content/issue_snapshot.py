@@ -54,11 +54,20 @@ _SCHEMA = """CREATE TABLE IF NOT EXISTS snapshot_meta (
 id INTEGER PRIMARY KEY CHECK (id = 1), scope_key TEXT NOT NULL,
 credential TEXT NOT NULL, access_set_json TEXT NOT NULL, published_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS snapshot_rows (kind TEXT NOT NULL, row_key TEXT NOT NULL,
-row_json TEXT NOT NULL, PRIMARY KEY (kind, row_key));"""
+row_json TEXT NOT NULL, PRIMARY KEY (kind, row_key));
+CREATE TABLE IF NOT EXISTS snapshot_pins (snapshot_id TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS snapshot_pin_rows (snapshot_id TEXT NOT NULL,
+kind TEXT NOT NULL, row_key TEXT NOT NULL, row_json TEXT NOT NULL,
+PRIMARY KEY (snapshot_id, kind, row_key));"""
+_PREFIX = "snap"
 
 
 def _refuse(message: str) -> NoReturn:
     raise Refused(message)
+
+
+def _digest(*parts: object) -> str:
+    return sha256(json.dumps(parts).encode("utf-8")).hexdigest()[:16]
 
 
 @dataclass(frozen=True)
@@ -318,3 +327,60 @@ class IssueSnapshotStore:
                 (kind,),
             ).fetchall()
             return [cast("Json", json.loads(r[0])) for r in rows]
+
+    def _pin(self, conn: sqlite3.Connection) -> str:
+        meta = conn.execute("SELECT published_at FROM snapshot_meta").fetchone()
+        if meta is None:
+            _refuse("no snapshot published")
+        sid = _digest(meta[0])
+        if conn.execute(
+            "INSERT OR IGNORE INTO snapshot_pins VALUES (?)", (sid,)
+        ).rowcount:
+            conn.execute(
+                "INSERT INTO snapshot_pin_rows SELECT ?, kind, row_key, row_json "
+                "FROM snapshot_rows",
+                (sid,),
+            )
+        return sid
+
+    def page(
+        self,
+        kind: Literal["repository", "issue", "work_item"],
+        reader: str,
+        *,
+        limit: int,
+        cursor: str | None = None,
+    ) -> tuple[list[Json], str | None]:
+        """Return one page of rows pinned to a snapshot and the next cursor.
+
+        A cursor is a ``snap:`` token binding the snapshot, query, and reader.
+        """
+        if limit < 1:
+            _refuse("page limit must be positive")
+        who, query = _digest(reader), _digest(kind, limit)
+        with closing(sqlite3.connect(self.db_path)) as conn, conn:
+            conn.execute("BEGIN IMMEDIATE")
+            if cursor is None:
+                sid, offset = self._pin(conn), 0
+            else:
+                tag, sid, c_query, c_who, c_offset = (cursor.split(":") + [""] * 5)[:5]
+                if tag != _PREFIX or not c_offset.isdigit():
+                    _refuse("invalid snapshot cursor")
+                if c_who != who:
+                    _refuse("snapshot cursor belongs to another reader")
+                if c_query != query:
+                    _refuse("snapshot cursor belongs to another query")
+                offset = int(c_offset)
+                known = conn.execute(
+                    "SELECT 1 FROM snapshot_pins WHERE snapshot_id = ?", (sid,)
+                ).fetchone()
+                if known is None:
+                    _refuse("unknown snapshot")
+            rows = conn.execute(
+                "SELECT row_json FROM snapshot_pin_rows WHERE snapshot_id = ? "
+                "AND kind = ? ORDER BY row_key LIMIT ? OFFSET ?",
+                (sid, kind, limit + 1, offset),
+            ).fetchall()
+        more = len(rows) > limit
+        nxt = f"{_PREFIX}:{sid}:{query}:{who}:{offset + limit}" if more else None
+        return [cast("Json", json.loads(r[0])) for r in rows[:limit]], nxt
