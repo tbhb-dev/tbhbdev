@@ -429,7 +429,7 @@ def test_create_dry_run(
     assert not (tmp_path / "journal").exists()
 
 
-def test_create_task_links_parent_and_prints_issue(
+def test_create_task_links_parent_and_blocker_and_prints_issue(
     create_args: list[str],
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -454,6 +454,8 @@ def test_create_task_links_parent_and_prints_issue(
     monkeypatch.setattr(_CREATE_CLIENT, Mock(return_value=client))
     link = Mock()
     monkeypatch.setattr("tbhbdev.content.issues.link_sub_issue", link)
+    block = Mock()
+    monkeypatch.setattr("tbhbdev.content.issues.link_dependency", block)
     assert (
         cli.main(
             [
@@ -461,7 +463,9 @@ def test_create_task_links_parent_and_prints_issue(
                 "--type",
                 "Task",
                 "--parent",
-                "3",
+                "#3",
+                "--blocked-by",
+                "example/demo#5",
                 "--request-id",
                 _CREATE_REQUEST,
             ]
@@ -473,6 +477,11 @@ def test_create_task_links_parent_and_prints_issue(
     assert [ref.issue_id for ref in link.call_args.args] == [
         f"{_CREATE_REPO}#3",
         f"{_CREATE_REPO}#7",
+    ]
+    block.assert_called_once()
+    assert [ref.issue_id for ref in block.call_args.args] == [
+        f"{_CREATE_REPO}#7",
+        "example/demo#5",
     ]
     assert capsys.readouterr().out == f"https://github.com/{_CREATE_REPO}/issues/7\n7\n"
 

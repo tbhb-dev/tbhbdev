@@ -92,10 +92,13 @@ def render(
     delta: bool,  # noqa: FBT001 -- Shared selection arguments for both renderers.
     variant: Variant,
     fields: Mapping[str, str | int],
+    *,
+    go: bool = False,
 ) -> str:
     """Render reviewer instructions and the five lenses.
 
     Pass head, repo, and pr in fields. Delta reviews also require base_reviewed.
+    Set go=True to include the opt-in Go review section.
     """
     values = _values(tier, variant, fields, delta=delta)
     instructions, _ = _common()
@@ -104,7 +107,8 @@ def render(
         depth += _escalation_rules()
     scope = _load("delta.txt") if delta else ""
     lenses = "\n".join(_load(f"{lens}.txt") for lens in _LENSES)
-    return _fill(f"{scope}{depth}\n{lenses}\n{instructions}", values)
+    extra = f"\n{_load('go.txt')}" if go else ""
+    return _fill(f"{scope}{depth}\n{lenses}{extra}\n{instructions}", values)
 
 
 def skeleton(

@@ -10,7 +10,6 @@ from cue_fixtures import review_cue as review_cue  # noqa: PLC0414
 from tbhbdev.pull_request import attribution as pr_attribution
 from tbhbdev.pull_request import prose as pr_prose
 from tbhbdev.pull_request import repository as pr_repository
-from tbhbdev.pull_request import tools as pr_tools
 from tbhbdev.pull_request.prose import lint as lint_review_prose
 from tbhbdev.review import review as cli
 from tbhbdev.review import review_doc as review
@@ -242,7 +241,7 @@ def test_cli_can_retry_and_dismiss_a_posted_decision(
 def test_cli_posts_a_checked_document_without_vale_config(
     draft: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(pr_tools, "root", lambda: draft.parent)
+    monkeypatch.setattr(review.tools, "root", lambda: draft.parent)
     monkeypatch.setattr(pr_prose, "lint", lint_review_prose)
     api = FakeApi(LIVE, [], {"id": 16})
     monkeypatch.setattr(cli, "GhApi", lambda: api)
@@ -256,7 +255,7 @@ def test_lint_post_reports_vale_execution_failure(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     (tmp_path / pr_prose.VALE_INI).touch()
-    monkeypatch.setattr(pr_tools, "root", lambda: tmp_path)
+    monkeypatch.setattr(review.tools, "root", lambda: tmp_path)
     monkeypatch.setattr(
         pr_prose, "lint", Mock(side_effect=SystemExit("vale not found"))
     )
@@ -481,8 +480,8 @@ def test_gh_api(
         assert stdin == (json.dumps(payload) if payload is not None else "")
         return CompletedProcess(args, code, stdout, error + "\n")
 
-    monkeypatch.setattr(pr_tools, "find_tool", {pr_tools.GH: "/fake/gh"}.__getitem__)
-    monkeypatch.setattr(pr_tools, "run", run)
+    monkeypatch.setattr(cli.tools, "find_tool", {cli.tools.GH: "/fake/gh"}.__getitem__)
+    monkeypatch.setattr(cli.tools, "run", run)
     if error:
         with pytest.raises(review.ReviewError, match=f"^{error}$"):
             cli.GhApi().request("POST", REVIEWS, payload)
