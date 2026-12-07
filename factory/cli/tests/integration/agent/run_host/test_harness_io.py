@@ -50,9 +50,9 @@ from tbhbdev.agent.run_host import execution as host_execution
 from tbhbdev.agent.run_host import harness as host_harness
 from tbhbdev.agent.run_host import preflight as host_preflight
 from tbhbdev.identity.commit.policy import RUN_MODEL_ENV
-from tbhbdev.identity.models import LAUNCH_VERSION_ENV
 from tbhbdev.identity.records import sha256_64
 from tbhbdev.identity.trailers import start_ok
+from tbhbdev.support.model import LAUNCH_VERSION_ENV
 lazy from tbhbdev.agent.run_host import state
 
 __all__ = ["pytestmark"]

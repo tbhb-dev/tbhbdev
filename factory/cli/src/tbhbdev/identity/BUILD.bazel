@@ -46,7 +46,10 @@ cli_py_library(
     srcs = ["models.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = [":records"],
+    deps = [
+        ":records",
+        "//factory/cli/src/tbhbdev/support:model",
+    ],
 )
 
 cli_py_library(

@@ -9,6 +9,7 @@ from typing import Literal
 lazy from collections.abc import Mapping
 
 from tbhbdev.identity.records import Json, as_str
+from tbhbdev.support.model import LAUNCH_VERSION_ENV
 
 EFFORTS = {"none", "minimal", "low", "medium", "high", "xhigh", "max"}
 BAD_VALUE = re.compile(r"[\s;,]")
@@ -42,11 +43,6 @@ AGY_MODELS: dict[str, tuple[str, str, str | None]] = {
 AGY_MODELS["gpt-oss-120b-medium"] = ("openai", "gpt-oss-120b", "medium")
 for _orchestrator in ("gemini-pro-orchestrator", "gemini-pro-orchestrator-argon"):
     AGY_MODELS[_orchestrator] = ("gcp.gemini", _orchestrator, None)
-
-
-# The launcher sets this from the binary it started: hooks of a managed run do
-# not see the variables the harness exports to its tools.
-LAUNCH_VERSION_ENV = "TBHB_HARNESS_VERSION"
 
 
 def version(

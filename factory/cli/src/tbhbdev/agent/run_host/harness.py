@@ -30,11 +30,11 @@ from tbhbdev.agent.run_host import (
 from tbhbdev.bazel import build_events
 from tbhbdev.identity import storage
 from tbhbdev.identity.commit.policy import RUN_MODEL_ENV
-from tbhbdev.identity.models import LAUNCH_VERSION_ENV
 from tbhbdev.identity.records import sha256_64
 from tbhbdev.identity.sessions import LAUNCH_FILE
 from tbhbdev.identity.trailers import utc
 from tbhbdev.install.hooks import run_hooks
+from tbhbdev.support.model import LAUNCH_VERSION_ENV
 
 if TYPE_CHECKING:
     from tbhbdev.agent.run_host.state import Prepared, Run
