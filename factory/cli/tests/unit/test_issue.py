@@ -739,9 +739,7 @@ def test_new_issue_verbs_exit_and_stream_contract(
 
 
 def test_list_by_plan_ranks_members_and_keeps_memberships(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     plans = [{"a": 2, "b": 1}, {"a": 1}, {"b": 5}]
     rows = [{"id": str(n), "plan_positions": p} for n, p in enumerate(plans)]
@@ -750,8 +748,8 @@ def test_list_by_plan_ranks_members_and_keeps_memberships(
 
     assert cli.main(["issue", "list", "--json", "--plan", "a"]) == 0
 
-    listed = json.loads(capsys.readouterr().out)["issues"]
-    ranked = [(i["id"], i["rank"], i["plan_positions"]) for i in listed]
+    out = json.loads(capsys.readouterr().out)["issues"]
+    ranked = [(i["id"], i["rank"], i["plan_positions"]) for i in out]
     assert ranked == [("1", 1, plans[1]), ("0", 2, plans[0])]
 
 
