@@ -1,7 +1,6 @@
 """Issue staging, audit, read, and write commands."""
 
 import argparse
-import fcntl
 import json
 import os
 import re
@@ -26,6 +25,7 @@ from tbhbdev.content import issue_relations
 from tbhbdev.content import issues as content
 from tbhbdev.content.issue_client import GhClient, SubprocessError, audit, visibility
 from tbhbdev.content.issues import IssueRef, WorkNote
+from tbhbdev.support import locks
 lazy from tbhbdev.pull_request import close
 
 _REFERENCE = re.compile(r"(?P<owner>[\w.-]+)/(?P<repo>[\w.-]+)#(?P<number>[1-9][0-9]*)")
@@ -248,9 +248,11 @@ def _run_vault(args: argparse.Namespace, vault: Path) -> str:
     if not note.is_relative_to(vault):
         msg = "the issue note must be inside the vault"
         raise _UsageError(msg)
-    with nullcontext() if args.lock_held else (vault / ".lock").open("a") as lock:
-        if lock is not None:
-            fcntl.flock(lock, fcntl.LOCK_EX)
+    with (
+        nullcontext()
+        if args.lock_held
+        else locks.locked_path(vault / ".lock", os.O_WRONLY | os.O_APPEND | os.O_CREAT)
+    ):
         raw = note.read_bytes()
         if args.if_sha != sha256(raw).hexdigest():
             msg = "vault note changed or --if-sha was omitted"

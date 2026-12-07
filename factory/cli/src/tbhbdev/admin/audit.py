@@ -1,6 +1,5 @@
 """Durable append-only audit records, required before any secret or HTTP call."""
 
-import fcntl
 import hashlib
 import json
 import os
@@ -10,6 +9,7 @@ from datetime import UTC, datetime
 from uuid import uuid4
 lazy from pathlib import Path
 
+from tbhbdev.support import locks
 lazy from tbhbdev.admin.policy import Decision
 
 FILE_MODE = 0o600
@@ -138,7 +138,7 @@ class Audit:
             Audit.validate(os.fstat(descriptor), mode=FILE_MODE)
             # The lock covers the size snapshot through the rollback, so a failed
             # writer can't cut off another writer's durable record.
-            fcntl.flock(descriptor, fcntl.LOCK_EX)
+            locks.acquire(descriptor)
             Audit.same_file(directory, descriptor)
             Audit.heal_tail(descriptor)
             chained = {**record, "prev": Audit.chain_head(descriptor)}

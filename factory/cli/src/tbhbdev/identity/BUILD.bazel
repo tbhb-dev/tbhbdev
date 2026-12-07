@@ -136,6 +136,7 @@ cli_py_library(
     deps = [
         ":records",
         "//factory/cli/src/tbhbdev/repo:location",
+        "//factory/cli/src/tbhbdev/support:locks",
     ],
 )
 
