@@ -1,14 +1,17 @@
 """Execute snapshot-backed issue view and list commands."""
 
+import argparse
 import os
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple, cast
 
 from tbhbdev.content.issue_client import IssueRef
 from tbhbdev.content.issue_snapshot import IssueSnapshotStore, SnapshotScope
+from tbhbdev.content_model import Refused
+from tbhbdev.pull_request import metadata as pr_metadata
+from tbhbdev.support.git import git
 
 if TYPE_CHECKING:
-    import argparse
     from collections.abc import Callable, Mapping, Sequence
 
     from tbhbdev.content_model import Json
@@ -17,7 +20,6 @@ if TYPE_CHECKING:
 class SnapshotReadOps(NamedTuple):
     """Callbacks shared with live issue reads."""
 
-    resolve_repos: Callable[[Sequence[str], IssueRef | str | None], list[str]]
     validate_repo: Callable[[str], str]
     resolve_reference: Callable[[list[Json], str], list[Json]]
     view_issue: Callable[[list[Json], list[str], IssueRef | str], Json | None]
@@ -27,14 +29,27 @@ class SnapshotReadOps(NamedTuple):
     ]
 
 
+def _origin_repo() -> str:
+    code, url = git("remote", "get-url", "origin")
+    cleaned = url.strip()
+    if code == 0 and (prefix := pr_metadata.GITHUB_REMOTE.match(cleaned)):
+        repo = cleaned[prefix.end() :].removesuffix("/").removesuffix(".git")
+        if pr_metadata.NAME_WITH_OWNER.fullmatch(repo):
+            return repo
+    msg = "cannot resolve the current GitHub repository; supply --repo"
+    raise RuntimeError(msg)
+
+
 def _snapshot_repos(
     args: argparse.Namespace,
     ref: IssueRef | str | None,
     ops: SnapshotReadOps,
 ) -> list[str]:
-    if isinstance(ref, IssueRef) and not args.repo:
+    if args.repo:
+        return [ops.validate_repo(repo) for repo in args.repo]
+    if isinstance(ref, IssueRef):
         return [ops.validate_repo(f"{ref.owner}/{ref.repo}")]
-    return ops.resolve_repos(args.repo or [], ref)
+    return [ops.validate_repo(_origin_repo())]
 
 
 def _snapshot_view(
@@ -67,6 +82,9 @@ def _snapshot_list(
         limit = args.limit or max(len(rows), 1)
         cursor_arg = cursor_val if isinstance(cursor_val, str) else None
         return store.page("issue", reader, limit=limit, cursor=cursor_arg)
+    if "type" in filters and any("type" not in row for row in rows):
+        msg = "snapshot rows are missing issue type; refresh the snapshot"
+        raise Refused(msg)
     filtered = [row for row in rows if ops.matches(row, filters)] if filters else rows
     offset = cast("int", cursor_val)
     end = offset + args.limit if args.limit is not None else len(filtered)
@@ -80,6 +98,9 @@ def run_snapshot_read(
     ops: SnapshotReadOps,
 ) -> int:
     """Serve issue view or list from the local snapshot store."""
+    if ref is None and filters and isinstance(getattr(args, "cursor", 0), str):
+        msg = "snapshot cursor cannot be used with list filters"
+        raise argparse.ArgumentTypeError(msg)
     sections = args.include or []
     repos = _snapshot_repos(args, ref, ops)
     db_path = Path(

@@ -135,3 +135,19 @@ def test_v2_revoked_credential_is_refused_offline_and_fresh(tmp_path: Path) -> N
     reopened = snap.IssueSnapshotStore(tmp_path / "s.sqlite3", _SCOPE)
     with pytest.raises(Refused, match="credential revoked"):
         reopened.run_snapshot(offline=True)
+
+
+def test_bootstrap_requests_and_stores_issue_type(tmp_path: Path) -> None:
+    queries: list[str] = []
+
+    def handler(q: str, _v: object) -> dict[str, object]:
+        queries.append(q)
+        return sc.snap_repo(
+            [sc.snap_issue(1, "Typed", issue_type="Task"), sc.snap_issue(2, "Untyped")]
+        )
+
+    store = snap.IssueSnapshotStore(tmp_path / "s.sqlite3", _SCOPE)
+    store.bootstrap(sc.SnapClient(handler))
+    assert any("issueType { name }" in q for q in queries)
+    rows = store.list_rows("issue")
+    assert [r["type"] for r in rows] == ["Task", None]
