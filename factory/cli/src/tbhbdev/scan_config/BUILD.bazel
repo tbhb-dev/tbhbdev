@@ -20,15 +20,6 @@ cli_py_library(
 )
 
 cli_py_library(
-    name = "path",
-    srcs = ["path.py"],
-    extra_deps = [":__init__"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = ["//factory/cli/src/tbhbdev:bundle_home"],
-)
-
-cli_py_library(
     name = "source",
     srcs = ["source.py"],
     extra_deps = [":__init__"],

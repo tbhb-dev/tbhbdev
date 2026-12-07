@@ -1,4 +1,4 @@
-"""Static imports that include the alpha command modules in the CLI binary."""
+"""Static imports that include command modules in the CLI binary."""
 
 from tbhbdev.agent import command as agent
 from tbhbdev.agent import run_stop_hook, session_context

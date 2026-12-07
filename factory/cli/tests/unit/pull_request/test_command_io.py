@@ -17,7 +17,6 @@ import tbhbdev
 from tbhbdev.pull_request import command as pr_command
 from tbhbdev.pull_request import draft as pr_draft
 from tbhbdev.pull_request import draft_io as pr_draft_io
-from tbhbdev.pull_request import preflight_gate
 from tbhbdev.pull_request import publish as pr_publish
 from tbhbdev.pull_request import sizing as pr_sizing
 from tbhbdev.pull_request import tools as pr_tools
@@ -57,6 +56,7 @@ from unit.pull_request.pr_test_support import (
 
 from tbhbdev.identity.commit.policy import AGENT_EMAIL
 from tbhbdev.identity.trailers import replace_trailer_fields
+from tbhbdev.support import preflight_gate
 
 agent = pr_test_support.agent
 draft_world = pr_test_support.draft_world
@@ -319,7 +319,7 @@ def test_main_defaults_to_the_process_environment(
     assert pr_command.main(["check"]) == 0
 
 
-def test_runs_as_tbhbdev_alpha_pr(world: World) -> None:
+def test_runs_as_tbhbdev_pr(world: World) -> None:
     write_draft(world)
     (world.bin / "bazelisk").unlink()
     world.fake("bash", rc=1, stderr="missing counter")

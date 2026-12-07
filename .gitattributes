@@ -1,10 +1,13 @@
 * text=auto eol=lf
 *.bat text eol=crlf
 *.cmd text eol=crlf
-go.sum -diff
+go.sum -diff linguist-generated
 MODULE.bazel.lock -diff linguist-generated
 uv.lock -diff linguist-generated
 
+*.pb.go linguist-generated
+*_string.go linguist-generated
+mock_*.go linguist-generated
 lib/semconv/python/tbhb_semconv/*.py linguist-generated
 lib/rules/**/*.d2.svg linguist-generated
 lib/rules/**/*.d2.png binary linguist-generated

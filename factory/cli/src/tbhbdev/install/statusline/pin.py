@@ -20,6 +20,7 @@ from tbhbdev.install.statusline.command import (
     statusline_package,
     statusline_script,
 )
+from tbhbdev.support.base_dirs import load_base_dirs
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -35,8 +36,7 @@ STATUSLINE_DIGEST = "920e056560d0dd296363b145d96c91bf727934adf2831fd80647c556654
 
 def statusline_root() -> Path:
     """The directory the pinned ccstatusline is installed in."""
-    base = os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share"
-    return Path(base) / "tbhbdev" / "ccstatusline" / STATUSLINE_VERSION
+    return load_base_dirs().data_home / "tbhbdev" / "ccstatusline" / STATUSLINE_VERSION
 
 
 def package_digest(package: Path) -> str | None:

@@ -119,6 +119,24 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "preflight_gate",
+    srcs = ["preflight_gate.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":files",
+        ":git",
+    ],
+)
+
+cli_py_library(
+    name = "base_dirs",
+    srcs = ["base_dirs.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
     name = "locks",
     srcs = ["locks.py"],
     imports = ["../.."],

@@ -45,6 +45,8 @@ Draft for `docs/standards/configuration.md` (S6). The standard covers macOS and 
 
 4. Migrate supported old file versions in memory. Check key names, allowed layers, and native types on each input. Merge maps recursively by literal key, replace an entire list (including with an empty list), and replace scalars. Keep each winning leaf's layer and source. Distinguish absent from empty and zero by type. Ignore missing optional files, fail on a present malformed or unreadable file, then check the complete snapshot. Load once per work command. `config show` reports origins and masks secrets. `config check` reports the source, key, and fix offline. [Environment bindings and coverage](D-environment.md)
 
+5. Resolve the Go quota request through these same layers, including in skip and replacement modes. In an agent session, the Python reservation helper reads the operator quota from the same file as the ordinary shim in either mode. `config show` reports the Go snapshot values and origins. Reservation diagnostics report the enforced values and origins after the helper applies the smaller hourly limit and larger core floor. [Quota adapter](N-adapters.md)
+
 ## How it's checked
 
 Issues 8 to 10 use a hermetic home, environment, and scratch worktrees. Give each layer a distinct value for the same repo-safe key. Save value, layer, and normalized source in each golden. For each adjacent pair, remove the higher layer and assert the lower origin reappears.

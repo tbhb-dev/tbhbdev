@@ -72,7 +72,8 @@ cli_py_library(
         "//factory/cli/src/tbhbdev:content_model",
         "//factory/cli/src/tbhbdev:content_vet",
         "//factory/cli/src/tbhbdev/guard:secret_scan",
-        "//factory/cli/src/tbhbdev/pull_request:tools",
+        "//factory/cli/src/tbhbdev/pinned_tools:resolve",
+        "//factory/cli/src/tbhbdev/support:git",
     ],
 )
 

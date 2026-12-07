@@ -17,7 +17,7 @@ DIST_INFO = {
     + COMMIT.encode()
     + b'"}}',
 }
-PINS = {"zeta": "zeta==2.0", "alpha": "alpha==1.0", "tbhbdev": "tbhbdev==0"}
+PINS = {"zeta": "zeta==2.0", "delta": "delta==1.0", "tbhbdev": "tbhbdev==0"}
 
 
 def test_deterministic_bundle() -> None:
@@ -44,7 +44,7 @@ def test_bundle_contents() -> None:
         "tbhbdev/old.pyc": b"cache",
     }
     bundle, _ = pack(package, DIST_INFO, identity=COMMIT, distributions=PINS)
-    expected = {**PACKAGE, **DIST_INFO, "requirements.txt": b"alpha==1.0\nzeta==2.0\n"}
+    expected = {**PACKAGE, **DIST_INFO, "requirements.txt": b"delta==1.0\nzeta==2.0\n"}
     with tarfile.open(fileobj=io.BytesIO(bundle), mode="r:") as archive:
         assert archive.getnames() == sorted(expected)
         for entry in archive:
