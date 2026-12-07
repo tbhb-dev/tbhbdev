@@ -2,15 +2,16 @@ import io
 import json
 import shlex
 import uuid
+from pathlib import Path
 from types import SimpleNamespace
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import pytest
 
 from tbhbdev import cli, issue_import
 
 if TYPE_CHECKING:
-    from pathlib import Path
+    from collections.abc import Callable
 
 
 def test_check(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -797,6 +798,89 @@ def test_read_pagination_and_json_output(
     assert captured.err == ""
     data = json.loads(captured.out)
     assert [item["id"] for item in data["issues"]] == ["2"]
+
+
+type SnapshotCommands = tuple[
+    Callable[[list[str]], dict[str, object]], list[dict[str, object]], list[object]
+]
+
+
+@pytest.fixture
+def snapshot_commands(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> SnapshotCommands:
+    path = Path(__file__).with_name("testdata") / "issue_reads.json"
+    reply = json.loads(path.read_text(encoding="utf-8"))["snapshot"]
+    nodes = reply["data"]["repository"]["issues"]["nodes"]
+    requests: list[object] = []
+
+    def gh(argv: list[str], *, stdin: str) -> SimpleNamespace:
+        assert argv == ["gh", "auth", "token"]
+        assert stdin == ""
+        return SimpleNamespace(returncode=0, stdout="test-credential\n")
+
+    def graphql(_client: object, query: str, variables: object) -> dict[str, object]:
+        assert "issues(first:" in query
+        assert variables == {"owner": "octo", "name": "demo", "cursor": None}
+        requests.append(variables)
+        return cast("dict[str, object]", reply)
+
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
+    monkeypatch.delenv("TBHBDEV_ISSUE_STORE", raising=False)
+    monkeypatch.setattr("tbhbdev.content.issue_read.gh_command.run", gh)
+    monkeypatch.setattr("tbhbdev.content.issue_client.GitHubClient.graphql", graphql)
+
+    def run(argv: list[str]) -> dict[str, object]:
+        assert cli.main(["issue", *argv, "--repo", "octo/demo", "--json"]) == 0
+        output = capsys.readouterr()
+        assert output.err == ""
+        return cast("dict[str, object]", json.loads(output.out))
+
+    return run, nodes, requests
+
+
+@pytest.mark.parametrize(
+    ("argv", "key"), [(["view", "octo/demo#7"], "issue"), (["list"], "issues")]
+)
+def test_issue_snapshot_flags(
+    argv: list[str],
+    key: str,
+    snapshot_commands: SnapshotCommands,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    run, nodes, requests = snapshot_commands
+    original = run([*argv, "--fresh"])[key]
+    assert original
+    nodes[0]["title"] = "Edited issue"
+    assert run([*argv, "--offline"])[key] == original
+    assert run([*argv, "--snapshot"])[key] == original
+    assert len(requests) == 1
+    assert run([*argv, "--fresh"])[key] != original
+    assert len(requests) == 2
+
+    assert cli.main(["issue", *argv, "--snapshot", "--fresh"]) == 64
+    assert "not allowed with argument" in capsys.readouterr().err
+
+
+def test_issue_list_snapshot_cursor_keeps_pinned_rows(
+    snapshot_commands: SnapshotCommands,
+) -> None:
+    run, nodes, requests = snapshot_commands
+    args = ["list", "--limit", "1"]
+    first = run([*args, "--fresh"])
+    rows = cast("list[dict[str, object]]", first["issues"])
+    assert [row["title"] for row in rows] == ["Closed issue"]
+    cursor = first["next_cursor"]
+    assert isinstance(cursor, str)
+    assert cursor.startswith("snap:")
+
+    nodes[1]["title"] = "Edited issue"
+    run(["list", "--fresh"])
+    second = run([*args, "--cursor", cursor])
+    rows = cast("list[dict[str, object]]", second["issues"])
+    assert [row["title"] for row in rows] == ["Open issue"]
+    assert second["next_cursor"] is None
+    assert len(requests) == 2
 
 
 def test_write_updates_version_and_persists(

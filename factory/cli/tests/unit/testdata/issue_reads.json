@@ -24,6 +24,19 @@
     "linked pull request": {"data": {"node": {"page": {"nodes": [{"number": 22, "repository": {"nameWithOwner": "octo/demo"}}], "totalCount": 1, "pageInfo": {"hasNextPage": false, "endCursor": null}}}}},
     "restricted relation": {"data": {"node": {"page": {"nodes": [{"number": 8, "repository": null}], "totalCount": 1, "pageInfo": {"hasNextPage": false, "endCursor": null}}}}}
   },
+  "snapshot": {
+    "data": {
+      "repository": {
+        "issues": {
+          "nodes": [
+            {"id": "Issue_B", "number": 7, "title": "Closed issue", "state": "CLOSED", "body": "Deploy needle work from https://github.com/octo/demo/actions/runs/42\n\n```json tbhbdev-record\n{\"version\": 1, \"values\": {\"Name\": \"current-slug\", \"aliases\": [\"old-slug\"]}}\n```\n", "issueType": {"name": "Task"}, "updatedAt": "2026-12-06T12:00:00Z", "lastEditedAt": null, "issueFieldValues": {"nodes": [{"field": {"name": "ID"}, "text": "00000000-0000-4000-8000-000000000002"}], "pageInfo": {"hasNextPage": false, "endCursor": null}}, "labels": {"nodes": [], "pageInfo": {"hasNextPage": false, "endCursor": null}}, "comments": {"nodes": [], "pageInfo": {"hasNextPage": false, "endCursor": null}}},
+            {"id": "Issue_A", "number": 8, "title": "Open issue", "state": "OPEN", "body": "", "issueType": {"name": "Task"}, "updatedAt": "2026-12-06T12:00:00Z", "lastEditedAt": null, "issueFieldValues": {"nodes": [{"field": {"name": "ID"}, "text": "00000000-0000-4000-8000-000000000001"}], "pageInfo": {"hasNextPage": false, "endCursor": null}}, "labels": {"nodes": [], "pageInfo": {"hasNextPage": false, "endCursor": null}}, "comments": {"nodes": [], "pageInfo": {"hasNextPage": false, "endCursor": null}}}
+          ],
+          "pageInfo": {"hasNextPage": false, "endCursor": null}
+        }
+      }
+    }
+  },
   "cases": [
     [
       ["list", "--repo", "Octo/demo", "--repo", "octo/other", "--repo", "OCTO/DEMO", "--json", "--include", "body", "--include", "fields", "--include", "notes", "--include", "runs", "--include", "relations", "--state", "closed", "--type", "TASK", "--status", "active", "--priority", "high", "--label", "Backend", "--run", "42", "--pr", "octo/demo#21", "--query", "NEEDLE"],
@@ -116,7 +129,7 @@
       ]
     ],
     [
-      ["list", "--fresh", "--limit", "1", "--json"],
+      ["list", "--repo", "octo/demo", "--limit", "1", "--json"],
       "octo/demo\n", 0,
       {
         "schema_version": 1,
@@ -412,10 +425,10 @@
       ]
     ],
     [
-      ["list", "--repo", "octo/demo", "--offline"],
+      ["list", "--repo", "octo/demo", "--offline", "--include", "relations"],
       "", 64,
       "",
-      "tbhbdev issue: GitHub list options require a live read\n",
+      "tbhbdev issue: issue snapshots do not store relations or linked pull requests\n",
       []
     ],
     [
@@ -433,7 +446,7 @@
       []
     ],
     [
-      ["list", "--fresh"],
+      ["list", "--state", "open"],
       "", 2,
       "",
       "tbhbdev issue: cannot resolve the current GitHub repository; supply --repo\n",

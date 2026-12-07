@@ -35,8 +35,7 @@ _NOTE = re.compile(r"\A---(\r?\n)(.*?)^---[ \t]*(?=\r?$)", re.MULTILINE | re.DOT
 
 EXIT_STALE = 75
 
-READ_VERBS = frozenset({"list", "show"})
-NEW_VERBS = READ_VERBS | {"update", "comment", "reopen", "view", "move"}
+NEW_VERBS = frozenset({"list", "show", "update", "comment", "reopen", "view", "move"})
 
 
 class _UsageError(Exception):
@@ -65,25 +64,11 @@ def _positive_int(raw: str) -> int:
     return _int_at_least(raw, 1)
 
 
-def _non_negative_int(raw: str) -> int:
-    return _int_at_least(raw, 0)
-
-
 def _non_blank(raw: str) -> str:
     if not raw.strip():
         msg = "blank"
         raise ArgumentTypeError(msg)
     return raw
-
-
-def _add_read_flags(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--json", action="store_true")
-    freshness = parser.add_mutually_exclusive_group()
-    freshness.add_argument("--offline", action="store_true")
-    freshness.add_argument("--snapshot", action="store_true")
-    freshness.add_argument("--fresh", action="store_true")
-    parser.add_argument("--limit", type=_positive_int, default=None)
-    parser.add_argument("--cursor", type=_non_negative_int, default=0)
 
 
 def _add_write_flags(parser: argparse.ArgumentParser) -> None:
@@ -105,8 +90,8 @@ def _build_new_parser(prog: str) -> _Parser:
     listing = sub.add_parser("list", help="List issues.")
     show = sub.add_parser("show", help="Show one issue.")
     show.add_argument("id", type=_non_blank)
-    for reader in (listing, show):
-        _add_read_flags(reader)
+    issue_read.add_read_flags(show)
+    issue_read.add_page_flags(show)
 
     view = sub.add_parser("view", help="View a GitHub issue.")
     issue_transfer.add_flags(sub.add_parser, listing, view, _non_blank)
@@ -126,51 +111,6 @@ def _build_new_parser(prog: str) -> _Parser:
         _add_write_flags(writer)
 
     return parser
-
-
-def _load_store(path: Path) -> dict[str, object]:
-    data = json.loads(path.read_text(encoding="utf-8"))
-    if not isinstance(data, dict) or not isinstance(data.get("issues"), list):
-        msg = "invalid issue store format"
-        raise TypeError(msg)
-    return cast("dict[str, object]", data)
-
-
-def _find_issue(
-    issues: list[dict[str, object]], issue_id: str
-) -> tuple[int, dict[str, object]]:
-    for index, item in enumerate(issues):
-        if item.get("id") == issue_id:
-            return index, item
-    msg = f"issue {issue_id} not found"
-    raise content.Refused(msg)
-
-
-def _run_read(args: argparse.Namespace) -> str:
-    if args.fresh:
-        msg = "live issue source is unavailable"
-        raise RuntimeError(msg)
-    store = _load_store(_store_path())
-    if args.offline and store.get("allow_offline") is False:
-        msg = "offline reads are disabled for this store"
-        raise content.Refused(msg)
-    issues = cast("list[dict[str, object]]", store["issues"])
-    if args.verb == "list":
-        end = args.cursor + args.limit if args.limit is not None else None
-        page = issues[args.cursor : end]
-        if args.json:
-            return json.dumps({"issues": page})
-        rows = (
-            f"{row.get('id')}\t{row.get('state')}\t{row.get('title')}" for row in page
-        )
-        return "\n".join(rows) or "(no issues)"
-    _, item = _find_issue(issues, args.id)
-    if args.json:
-        return json.dumps(item)
-    return (
-        f"{item.get('id')}: {item.get('title')}"
-        f" [{item.get('state')}] (v{item.get('version')})"
-    )
 
 
 def _run_github(args: argparse.Namespace, ref: IssueRef) -> str:
@@ -210,15 +150,11 @@ def _run_write(args: argparse.Namespace) -> str:
         msg = "work notes require a live issue reference (owner/repo#N)"
         raise _UsageError(msg)
     if writer == "vault":
-        return _run_vault(args, _store_path(".tbhbdev/issues").resolve())
+        return _run_vault(args, issue_read.local_store(".tbhbdev/issues").resolve())
     if args.if_sha is not None or args.lock_held:
         msg = "--if-sha and --lock-held require TBHBDEV_ISSUE_WRITER=vault"
         raise _UsageError(msg)
     return _run_snapshot_write(args)
-
-
-def _store_path(default: str = ".tbhbdev/issues.json") -> Path:
-    return userconfig.load_issue().store or Path(default)
 
 
 def _check_version(args: argparse.Namespace, version: object) -> None:
@@ -290,10 +226,10 @@ def _edit_note(args: argparse.Namespace, text: str) -> str:
 
 
 def _run_snapshot_write(args: argparse.Namespace) -> str:
-    store_path = _store_path()
-    store = _load_store(store_path)
+    store_path = issue_read.local_store()
+    store = issue_read.load_store(store_path)
     issues = cast("list[dict[str, object]]", store["issues"])
-    index, item = _find_issue(issues, args.id)
+    index, item = issue_read.find_issue(issues, args.id)
     version = item.get("version", 0)
     _check_version(args, version)
     updated = item | _fields(args, item.get("state"))
@@ -319,7 +255,7 @@ def _run_new(argv: list[str], prog: str) -> int:
             parser.error("update needs --title or --state")
         if (status := issue_transfer.run_if_requested(args)) is not None:
             return status
-        output = _run_read(args) if args.verb in READ_VERBS else _run_write(args)
+        output = _run_write(args)
     except (_UsageError, ArgumentTypeError, content.Refused, ConfigError) as exc:
         print(f"{prog}: {exc}", file=sys.stderr)
         if isinstance(exc, _StaleNote):

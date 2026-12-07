@@ -1,15 +1,23 @@
-"""Read and filter live GitHub issues."""
+"""Read and filter live, saved, and local issues."""
 
 import argparse
 import json
+import os
 import re
+import sqlite3
 import sys
 from contextlib import suppress
+from hashlib import sha256
+from pathlib import Path
 from typing import TYPE_CHECKING, cast
 from uuid import UUID
 
+from tbhbdev import userconfig
 from tbhbdev.content.issue_client import GitHubClient, IssueRef, SubprocessError
+from tbhbdev.content.issue_snapshot import IssueSnapshotStore, SnapshotScope
 from tbhbdev.content_model import Refused, split_issue_record
+from tbhbdev.support import gh_command
+from tbhbdev.support.git import git
 lazy from tbhbdev.pull_request import close
 
 if TYPE_CHECKING:
@@ -55,6 +63,10 @@ _FIELD_KEYS = ("text", "number", "date", "selected", "multi")
 _ENDPOINT = "number repository { nameWithOwner }"
 _RELATIONS = ("subIssues", "blockedBy", "blocking", "relatesTo")
 _REPO = r"[a-z0-9-]+/[a-z0-9_.-]+"
+_ORIGIN = re.compile(
+    rf"(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)({_REPO})/?",
+    re.IGNORECASE,
+)
 _RUN_REF = re.compile(
     rf"(?:https://github\.com/{_REPO}/actions/runs/|\brun +)([0-9]+)\b", re.IGNORECASE
 )
@@ -63,18 +75,95 @@ _PR_REF = re.compile(
 )
 
 
+def _page_number(raw: str, minimum: int) -> int:
+    value = int(raw)
+    if value < minimum:
+        msg = f"expected >= {minimum}, got {raw!r}"
+        raise argparse.ArgumentTypeError(msg)
+    return value
+
+
+def add_read_flags(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--json", action="store_true")
+    freshness = parser.add_mutually_exclusive_group()
+    freshness.add_argument(
+        "--offline", action="store_true", help="Read a saved snapshot."
+    )
+    freshness.add_argument(
+        "--snapshot", action="store_true", help="Read a saved snapshot."
+    )
+    freshness.add_argument(
+        "--fresh", action="store_true", help="Refresh the snapshot from GitHub."
+    )
+
+
+def add_page_flags(parser: argparse.ArgumentParser, *, snapshot: bool = False) -> None:
+    def cursor(raw: str) -> int | str:
+        return raw if snapshot and raw.startswith("snap:") else _page_number(raw, 0)
+
+    parser.add_argument("--limit", type=lambda raw: _page_number(raw, 1))
+    parser.add_argument("--cursor", type=cursor, default=0)
+
+
 def add_live_read_flags(
     listing: argparse.ArgumentParser,
     view: argparse.ArgumentParser,
     non_blank: Callable[[str], str],
 ) -> None:
     view.add_argument("ref", type=non_blank)
-    view.add_argument("--json", action="store_true")
     for parser in (listing, view):
+        add_read_flags(parser)
         parser.add_argument("--repo", action="append", metavar="OWNER/REPO")
         parser.add_argument("--include", action="append", choices=SECTIONS)
+    add_page_flags(listing, snapshot=True)
     for name in _FILTERS:
         listing.add_argument(f"--{name}", type=non_blank)
+
+
+def local_store(default: str = ".tbhbdev/issues.json") -> Path:
+    return userconfig.load_issue().store or Path(default)
+
+
+def load_store(path: Path) -> Json:
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict) or not isinstance(data.get("issues"), list):
+        msg = "invalid issue store format"
+        raise TypeError(msg)
+    return cast("Json", data)
+
+
+def find_issue(issues: list[Json], issue_id: str) -> tuple[int, Json]:
+    for index, item in enumerate(issues):
+        if item.get("id") == issue_id:
+            return index, item
+    msg = f"issue {issue_id} not found"
+    raise Refused(msg)
+
+
+def _read_local(args: argparse.Namespace) -> str:
+    if args.fresh:
+        msg = "live issue source is unavailable"
+        raise RuntimeError(msg)
+    store = load_store(local_store())
+    if args.offline and store.get("allow_offline") is False:
+        msg = "offline reads are disabled for this store"
+        raise Refused(msg)
+    issues = cast("list[Json]", store["issues"])
+    if args.verb == "list":
+        page, _cursor = _slice_page(issues, args.cursor, args.limit)
+        if args.json:
+            return json.dumps({"issues": page})
+        rows = (
+            f"{row.get('id')}\t{row.get('state')}\t{row.get('title')}" for row in page
+        )
+        return "\n".join(rows) or "(no issues)"
+    _, item = find_issue(issues, args.id)
+    if args.json:
+        return json.dumps(item)
+    return (
+        f"{item.get('id')}: {item.get('title')}"
+        f" [{item.get('state')}] (v{item.get('version')})"
+    )
 
 
 def qualified_ref(source: str) -> IssueRef | None:
@@ -199,8 +288,7 @@ class _GitHubReader:
             row["notes"] = self.related(row, "comments", "id body updatedAt")
         if "relations" in sections:
             row["relations"] = self.relations(row)
-        notes = cast("list[Json]", row.get("notes", []))
-        text = "\n".join([str(row["body"]), *(str(note["body"]) for note in notes)])
+        text = _issue_text(row)
         if "runs" in sections or "run" in filters:
             row["runs"] = sorted(set(_RUN_REF.findall(text)))
         if "pr" in filters:
@@ -277,6 +365,17 @@ def _matches(row: Json, filters: Mapping[str, str]) -> bool:
     )
 
 
+def _issue_text(row: Json) -> str:
+    notes = cast("list[Json]", row.get("notes", []))
+    return "\n".join([str(row["body"]), *(str(note["body"]) for note in notes)])
+
+
+def _project_rows(rows: list[Json], sections: Sequence[str]) -> list[Json]:
+    keep = {"id", "address", "repo", "title", "state", "type", "revisions", "labels"}
+    keep.update(sections)
+    return [{key: value for key, value in row.items() if key in keep} for row in rows]
+
+
 def _resolve_reference(rows: list[Json], reference: str) -> list[Json]:
     if identifier := _uuid(reference):
         return [row for row in rows if row["id"] == identifier]
@@ -304,14 +403,14 @@ def _read_github_issues(
     if reference is None or len(rows) == 1:
         detailed = (reader.details(row, sections, filters) for row in rows)
         rows = [row for row in detailed if _matches(row, filters)]
-    keep = {"id", "address", "repo", "title", "state", "type", "revisions", "labels"}
-    keep.update(sections)
     rows.sort(key=lambda row: (row["id"] is None, str(row["id"]), str(row["address"])))
-    rows = [{key: value for key, value in row.items() if key in keep} for row in rows]
-    return rows, reader.problems
+    return _project_rows(rows, sections), reader.problems
 
 
 def run_if_requested(args: argparse.Namespace) -> int | None:
+    if args.verb == "show":
+        print(_read_local(args))
+        return 0
     if args.verb == "view":
         ref = qualified_ref(args.ref) if "#" in args.ref else args.ref
         if ref is None:
@@ -321,8 +420,18 @@ def run_if_requested(args: argparse.Namespace) -> int | None:
     if args.verb == "list":
         flags = vars(args)
         filters = {name: flags[name] for name in _FILTERS if flags[name] is not None}
-        if args.repo or args.fresh or args.include or filters:
+        if (
+            args.repo
+            or args.fresh
+            or args.include
+            or filters
+            or isinstance(args.cursor, str)
+        ):
             return _run(args, filters)
+        if (args.offline or args.snapshot) and userconfig.load_issue().store is None:
+            return _run(args, filters)
+        print(_read_local(args))
+        return 0
     return None
 
 
@@ -338,14 +447,114 @@ def _repositories(repos: Sequence[str], ref: IssueRef | str | None) -> list[str]
     return [close.issue_repository(repo) for repo in repos]
 
 
+def _snapshot_scope(repos: list[str], ref: IssueRef | str | None) -> SnapshotScope:
+    if isinstance(ref, IssueRef):
+        repos = [f"{ref.owner}/{ref.repo}"]
+    if not repos:
+        repo = os.environ.get("GH_REPO", "").removeprefix("github.com/")
+        if not repo:
+            code, url = git("remote", "get-url", "origin")
+            if code == 0 and (match := _ORIGIN.fullmatch(url)):
+                repo = match[1].removesuffix(".git")
+        if not repo:
+            msg = "cannot resolve the current GitHub repository; supply --repo"
+            raise RuntimeError(msg)
+        repos = [repo]
+    repos = [close.issue_repository(repo) for repo in repos]
+    token = gh_command.run([gh_command.GH, "auth", "token"], stdin="").stdout.strip()
+    if not token:
+        msg = "no GitHub credential for issue snapshots"
+        raise Refused(msg)
+    return SnapshotScope(sha256(token.encode()).hexdigest(), tuple(repos))
+
+
+def _snapshot_row(row: Json, problems: list[str]) -> Json:
+    try:
+        body, record = split_issue_record(cast("str", row["body"]))
+    except TypeError, ValueError:
+        problems.append(f"{row['address']}: invalid issue record")
+        body, record = row["body"], None
+    fields = (record or {}) | cast("Json", row["fields"])
+    identifier = _uuid(fields.get("ID"))
+    if identifier is None:
+        problems.append(f"{row['address']}: missing or restricted issue UUID")
+    issue = row | {
+        "id": identifier,
+        "body": body,
+        "fields": fields,
+        "type": row.get("type"),
+        "revisions": {
+            "updated_at": row["updated_at"],
+            "body_edited_at": row.get("body_edited_at"),
+        },
+        "notes": row["comments"],
+    }
+    issue["runs"] = sorted(set(_RUN_REF.findall(_issue_text(issue))))
+    return issue
+
+
+def _slice_page(
+    rows: list[Json], offset: int, limit: int | None
+) -> tuple[list[Json], int | None]:
+    end = offset + limit if limit is not None else len(rows)
+    return rows[offset:end], end if end < len(rows) else None
+
+
+def _read_snapshot(
+    args: argparse.Namespace,
+    sections: Sequence[str],
+    filters: dict[str, str],
+    ref: IssueRef | str | None,
+) -> tuple[list[Json], list[str], int | str | None]:
+    if "relations" in sections or "pr" in filters:
+        msg = "issue snapshots do not store relations or linked pull requests"
+        raise argparse.ArgumentTypeError(msg)
+    cursor = getattr(args, "cursor", 0)
+    limit = getattr(args, "limit", None)
+    if isinstance(cursor, str) and limit is None:
+        msg = "a snapshot cursor requires the original --limit"
+        raise argparse.ArgumentTypeError(msg)
+    scope = _snapshot_scope(args.repo or [], ref)
+    cache = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
+    directory = cache / "tbhb" / "issue-snapshots"
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    next_cursor: int | str | None = None
+    try:
+        store = IssueSnapshotStore(directory / f"{scope.key}.sqlite3", scope)
+        refresh = args.fresh and not isinstance(cursor, str)
+        result = store.run_snapshot(
+            GitHubClient() if refresh else None, offline=not refresh
+        )
+        raw = result.rows["issue"]
+        if limit is not None and (cursor == 0 or isinstance(cursor, str)):
+            reader = json.dumps([scope.key, filters], sort_keys=True)
+            token = cursor if isinstance(cursor, str) else None
+            raw, next_cursor = store.page("issue", reader, limit=limit, cursor=token)
+    except sqlite3.Error as exc:
+        msg = f"cannot read issue snapshot: {exc}"
+        raise RuntimeError(msg) from None
+    if isinstance(ref, IssueRef):
+        raw = [row for row in raw if row["address"] == ref.issue_id.casefold()]
+    problems: list[str] = []
+    rows = [_snapshot_row(row, problems) for row in raw]
+    if isinstance(ref, str):
+        rows = _resolve_reference(rows, ref)
+    if filters:
+        rows = [row for row in rows if _matches(row, filters)]
+    if isinstance(cursor, int) and cursor:
+        rows, next_cursor = _slice_page(rows, cursor, limit)
+    return _project_rows(rows, sections), problems, next_cursor
+
+
 def _view_issue(
     rows: list[Json], problems: list[str], ref: IssueRef | str
 ) -> Json | None:
     if len(rows) == 1 or (not rows and problems):
         return next(iter(rows), None)
     addrs = ", ".join(str(row["address"]) for row in rows)
+    name = ref.issue_id if isinstance(ref, IssueRef) else ref
     raise Refused(
-        f"ambiguous alias {ref}: {addrs}" if rows else f"issue {ref} not found"
+        f"ambiguous alias {name}: {addrs}" if rows else f"issue {name} not found"
     )
 
 
@@ -363,18 +572,24 @@ def _print_rows(rows: list[Json], sections: Sequence[str], problems: list[str]) 
 def _run(
     args: argparse.Namespace, filters: dict[str, str], ref: IssueRef | str | None = None
 ) -> int:
-    if ref is None and (args.offline or args.snapshot):
-        msg = "GitHub list options require a live read"
-        raise argparse.ArgumentTypeError(msg)
     sections = args.include or []
-    repos = _repositories(args.repo or [], ref)
-    rows, problems = _read_github_issues(repos, ref, sections, filters)
+    if (
+        args.offline
+        or args.snapshot
+        or args.fresh
+        or isinstance(getattr(args, "cursor", 0), str)
+    ):
+        rows, problems, cursor = _read_snapshot(args, sections, filters, ref)
+    else:
+        repos = _repositories(args.repo or [], ref)
+        rows, problems = _read_github_issues(repos, ref, sections, filters)
+        cursor = None
+        if ref is None:
+            rows, cursor = _slice_page(rows, args.cursor, args.limit)
     result: Json = {"schema_version": 1, "complete": not problems, "problems": problems}
     if ref is not None:
         result["issue"] = _view_issue(rows, problems, ref)
     else:
-        end = args.cursor + args.limit if args.limit is not None else len(rows)
-        rows, cursor = rows[args.cursor : end], end if end < len(rows) else None
         result.update(issues=rows, next_cursor=cursor)
     if args.json:
         print(json.dumps(result))
