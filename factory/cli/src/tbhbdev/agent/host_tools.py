@@ -13,7 +13,7 @@ if TYPE_CHECKING:
 
 from tbhbdev.agent.model import OS, Invalid, Settings
 from tbhbdev.pinned_tools import pins as tool_pins
-from tbhbdev.pinned_tools import resolve as pinned_resolve
+from tbhbdev.support import resolve as pinned_resolve
 
 _SEARCH: ContextVar[str] = ContextVar(
     "host_search", default="/usr/bin:/bin:/usr/sbin:/sbin"

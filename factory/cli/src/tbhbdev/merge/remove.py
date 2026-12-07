@@ -12,7 +12,7 @@ from tbhbdev.merge.evidence import object_fields
 from tbhbdev.merge.github import branch_rules, queue_state
 from tbhbdev.merge.rules import has_merge_queue
 from tbhbdev.pull_request.metadata import target_of_pr
-from tbhbdev.pull_request.tools import GH, find_tool, run
+from tbhbdev.support.tools import GH, find_tool, run
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
