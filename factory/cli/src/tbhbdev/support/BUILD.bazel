@@ -126,6 +126,13 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "preflight_policy",
+    srcs = ["preflight_policy.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
     name = "preflight_gate",
     srcs = ["preflight_gate.py"],
     imports = ["../.."],
@@ -133,6 +140,7 @@ cli_py_library(
     deps = [
         ":files",
         ":git",
+        ":preflight_policy",
     ],
 )
 

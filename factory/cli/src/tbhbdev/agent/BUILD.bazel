@@ -416,6 +416,7 @@ cli_py_library(
     deps = [
         ":model",
         "//factory/cli/src/tbhbdev/pull_request:body",
+        "//factory/cli/src/tbhbdev/support:preflight_policy",
     ],
 )
 

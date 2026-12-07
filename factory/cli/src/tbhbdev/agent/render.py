@@ -2,6 +2,7 @@
 
 from tbhbdev.agent.model import Harness, Profile
 from tbhbdev.pull_request.body import UNFINISHED_MARK
+from tbhbdev.support import preflight_policy
 
 FINAL_ONLY = (
     "Put the result in your final answer; progress updates are allowed. "
@@ -28,6 +29,11 @@ CODEX_SUBAGENTS = (
 BUILD_TIME_LIMIT = (
     "The run ends at its time limit, and any work you have not pushed by then "
     "can be lost."
+)
+_REQUIRED_STAGES = ", ".join(f"`{stage}`" for stage in preflight_policy.REQUIRED_STAGES)
+BEFORE_PUSH = (
+    "Before every push, commit your changes and pass the four required preflight "
+    f"stages ({_REQUIRED_STAGES}) with `bazelisk run //:preflight -- --check <stage>`."
 )
 BUILD_PUBLICATION = (
     "Push your `agent/` branch with `git push --set-upstream origin HEAD`. "
@@ -71,8 +77,7 @@ def brief(
         branch = start_ref.removeprefix("refs/heads/")
         text = (
             "Commit your changes locally and update the existing pull request branch.\n"
-            f"{BUILD_TIME_LIMIT} "
-            "Push as soon as the first re-run of what failed passes.\n"
+            f"{BUILD_TIME_LIMIT} {BEFORE_PUSH}\n"
             f"{REWRITE_RESCUE_BODY}\n"
             f"For a fast-forward, run `git push origin HEAD:{start_ref}`.\n"
             "To publish a rewrite, use a lease with the fetched commit.\n"
@@ -86,9 +91,8 @@ def brief(
     elif profile is Profile.BUILD:
         text = (
             f"Commit your changes locally. {BUILD_PUBLICATION}\n"
-            f"{BUILD_TIME_LIMIT} "
-            "Push and open the draft pull request as soon as the first tests of your "
-            "change pass, before running any wider checks. "
+            f"{BUILD_TIME_LIMIT} {BEFORE_PUSH} "
+            "Open the draft pull request on your first push. "
             "Push again after later commits. "
             "Use one long wait for a long command instead of polling it repeatedly.\n"
             f"{text}"
