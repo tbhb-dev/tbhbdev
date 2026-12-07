@@ -93,7 +93,8 @@ case "$1" in
   test)
     for arg in "$@"; do
       case "$arg" in
-        --nocache_test_results) exit 1 ;;
+        --nocache_test_results | --test_arg=*) exit 1 ;;
+        --nozip_undeclared_test_outputs) exit 1 ;;
         --build_event_json_file=*) cp events.json "${arg#*=}" ;;
       esac
     done
@@ -124,6 +125,14 @@ esac
         if line.startswith("SF:")
     )
     assert sources == ["SF:src/tbhbdev/first.py", "SF:src/tbhbdev/second.py"]
+
+
+def test_cli_tests_collect_coverage_in_every_run() -> None:
+    # Coverage flags on the command line change the action key, so Bazel would
+    # rerun every test a shard already ran. The target itself carries them.
+    pytest_bzl = (WORKSPACE / "factory/cli/tests/pytest.bzl").read_text()
+    assert '"--cov=tbhbdev"' in pytest_bzl
+    assert '"--cov-branch"' in pytest_bzl
 
 
 def test_ci_shards_affected_targets(tmp_path: Path) -> None:
