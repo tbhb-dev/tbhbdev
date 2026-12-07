@@ -31,6 +31,7 @@ cli_py_library(
         ":runtime",
         ":signing",
         "//factory/cli/src/tbhbdev:github_tls",
+        "//factory/cli/src/tbhbdev/support:github_auth",
         "//factory/cli/src/tbhbdev/support:json",
         "@cli_pip//httpx2",
     ],
@@ -41,7 +42,10 @@ cli_py_library(
     srcs = ["args.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = [":state"],
+    deps = [
+        ":state",
+        "//factory/cli/src/tbhbdev/support:github",
+    ],
 )
 
 cli_py_library(

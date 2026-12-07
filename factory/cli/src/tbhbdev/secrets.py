@@ -22,7 +22,6 @@ import os
 import platform
 import shutil
 import stat
-import subprocess  # nosec B404
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
@@ -40,6 +39,7 @@ from tbhbdev.secrets_connect import (
     _ExplicitConnect,
     _objects,
 )
+from tbhbdev.support.process import Outcome, Result, run
 lazy from tbhbdev.support.model import Invalid
 
 if TYPE_CHECKING:
@@ -136,6 +136,17 @@ def _resolve_security(resolve: Callable[[str], str] | None) -> str:
     return security
 
 
+def _run_keychain(argv: list[str]) -> Result:
+    result = run(argv, timeout=KEYCHAIN_TIMEOUT)
+    if result.outcome is Outcome.TIMED_OUT:
+        message = f"the keychain read timed out after {KEYCHAIN_TIMEOUT} seconds"
+        raise SecretsError(message)
+    if result.outcome is Outcome.MISSING:
+        message = "can't read the Connect token: security isn't installed"
+        raise SecretsError(message)
+    return result
+
+
 def token(*, resolve: Callable[[str], str] | None = None) -> str:
     """The Connect token in the current user's keychain or token file.
 
@@ -150,39 +161,17 @@ def token(*, resolve: Callable[[str], str] | None = None) -> str:
         return _linux_token()
     try:
         security = _resolve_security(resolve)
-        # The keychain has no password, so unlocking it is idempotent and
-        # holds no secret. It is locked again after every restart.
-        subprocess.run(  # nosec B603 B607
-            [security, "unlock-keychain", "-p", "", KEYCHAIN],
-            capture_output=True,
-            timeout=KEYCHAIN_TIMEOUT,
-            # False is the default, written out for ruff. The pragma hides the
-            # equivalent check=None and dropped-check mutants, not check=True.
-            check=(  # pragma: no mutate
-                False
-            ),
-        )
-        argv = [security, "find-generic-password", "-s", SERVICE, "-a", ACCOUNT]
-        argv += ["-w", KEYCHAIN]
-        done = subprocess.run(  # nosec B603
-            argv,
-            capture_output=True,
-            text=True,
-            timeout=KEYCHAIN_TIMEOUT,
-            # False is the default, written out for ruff. The pragma hides the
-            # equivalent check=None and dropped-check mutants, not check=True.
-            check=(  # pragma: no mutate
-                False
-            ),
-        )
-    except subprocess.TimeoutExpired:
-        message = f"the keychain read timed out after {KEYCHAIN_TIMEOUT} seconds"
-        raise SecretsError(message) from None
     except FileNotFoundError, Invalid:
         message = "can't read the Connect token: security isn't installed"
         raise SecretsError(message) from None
-    value = done.stdout.rstrip("\n")
-    if done.returncode != 0 or not value:
+    # The keychain has no password, so unlocking it is idempotent and
+    # holds no secret. It is locked again after every restart.
+    _run_keychain([security, "unlock-keychain", "-p", "", KEYCHAIN])
+    argv = [security, "find-generic-password", "-s", SERVICE, "-a", ACCOUNT]
+    argv += ["-w", KEYCHAIN]
+    done = _run_keychain(argv)
+    value = done.stdout.decode(errors="replace").rstrip("\n")
+    if not done.ok or not value:
         message = (
             "no Connect token in this user's keychain. "
             "Use the operator's host tooling to install it."

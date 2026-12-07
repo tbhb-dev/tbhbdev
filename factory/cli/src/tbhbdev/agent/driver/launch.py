@@ -1,15 +1,17 @@
 """Prepare a launch and transfer it to the selected host."""
 
+import errno
 import json
+import locale
 import os
 import secrets
 import shlex
-import subprocess  # nosec B404
 import time
 from contextlib import suppress
 from dataclasses import replace
 from datetime import UTC, datetime
 from importlib import metadata
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 lazy from opentelemetry.trace.propagation.tracecontext import (
@@ -37,6 +39,7 @@ from tbhbdev.agent.launch import launcher
 from tbhbdev.agent.launch.decisions import launch as plan
 from tbhbdev.agent.launch.decisions.launcher import check as check_launcher
 from tbhbdev.agent.model import Invalid, Profile
+from tbhbdev.support import process
 
 if TYPE_CHECKING:
     import argparse
@@ -61,7 +64,7 @@ def listing(repository: str, ref: str) -> str:
     """The `ls-remote` lines for REF and its peeled tag, as the launching account."""
     git_host, owner, project = repo.parts(repository)
     url = f"https://{git_host}/{owner}/{project}.git"
-    command = (
+    command = [
         transport.executable("git"),
         *shlex.split(remote_shell.GIT_FLAGS)[1:],
         "-c",
@@ -72,7 +75,7 @@ def listing(repository: str, ref: str) -> str:
         url,
         ref,
         ref + "^{}",
-    )
+    ]
     env = {key: os.environ[key] for key in _LOOKUP_ENV if key in os.environ}
     env.update(
         PATH=os.pathsep.join(
@@ -85,24 +88,26 @@ def listing(repository: str, ref: str) -> str:
         GIT_CONFIG_NOSYSTEM="1",
         GIT_ASKPASS="/bin/false",
     )
-    try:
-        done = subprocess.run(  # nosec B603
-            command,
-            env=env,
-            cwd="/",
-            capture_output=True,
-            text=True,
-            timeout=_LOOKUP_SECONDS,
-            check=False,
-        )
-    except subprocess.TimeoutExpired:
+    done = process.run(
+        command,
+        cwd=Path("/"),
+        timeout=_LOOKUP_SECONDS,
+        options=process.Options(env=env),
+    )
+    if done.outcome is process.Outcome.TIMED_OUT:
         message = f"ref lookup timed out after {_LOOKUP_SECONDS} seconds"
-        raise Invalid(message) from None
+        raise Invalid(message)
+    if done.outcome is process.Outcome.MISSING:
+        raise FileNotFoundError(errno.ENOENT, os.strerror(errno.ENOENT), command[0])
+    encoding = locale.getpreferredencoding(do_setlocale=False)
     if done.returncode:
-        detail = worktree_errors.safe_stderr_detail(done.stderr) or "no error output"
+        detail = (
+            worktree_errors.safe_stderr_detail(done.stderr.decode(encoding))
+            or "no error output"
+        )
         message = f"ref lookup failed ({done.returncode}): {detail}"
         raise Invalid(message)
-    return done.stdout
+    return done.stdout.decode(encoding)
 
 
 def prepare(

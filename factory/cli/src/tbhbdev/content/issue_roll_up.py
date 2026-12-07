@@ -4,16 +4,15 @@ import re
 from typing import cast
 
 from tbhbdev.content import issue_transitions
-from tbhbdev.content.issue_client import Client, IssueRef
+from tbhbdev.content.issue_client import CheckText, Client, IssueRef
 from tbhbdev.content.issue_relationships import _issue_type
 from tbhbdev.content.issue_transitions import (
     TransitionContext,
-    _CheckText,
     _read_field_values,
 )
 lazy from tbhbdev.content_model import Json
 
-type Target = tuple[Client, _CheckText, str]
+type Target = tuple[Client, CheckText, str]
 
 _ROLL_UP_TYPES = frozenset({"Epic", "Initiative"})
 _STARTED_STATUSES = frozenset({"In progress", "In review"})
@@ -43,7 +42,7 @@ def _roll_up(
 
 
 def roll_up_ancestors(
-    ref: IssueRef, ops: tuple[Client, _CheckText], caller: str
+    ref: IssueRef, ops: tuple[Client, CheckText], caller: str
 ) -> list[str]:
     """Move each Ready Epic or Initiative above ref to In progress.
 
@@ -86,7 +85,7 @@ def _repair(target: Target, ref: IssueRef, moved: list[str]) -> bool:
 
 
 def repair_roll_up(
-    ref: IssueRef, ops: tuple[Client, _CheckText], caller: str
+    ref: IssueRef, ops: tuple[Client, CheckText], caller: str
 ) -> list[str]:
     """Move each Ready Epic or Initiative in ref's tree that has started work.
 

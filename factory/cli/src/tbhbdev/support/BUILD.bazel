@@ -56,3 +56,24 @@ cli_py_library(
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
 )
+
+cli_py_library(
+    name = "github",
+    srcs = ["github.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
+    name = "github_auth",
+    srcs = ["github_auth.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
+    name = "files",
+    srcs = ["files.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)

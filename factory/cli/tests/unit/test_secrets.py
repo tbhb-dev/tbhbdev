@@ -863,11 +863,11 @@ def test_converted_key_reaches_only_ssh_add_stdin(
     agent = Mock(spec=subprocess.Popen)
     monkeypatch.setattr(subprocess, "Popen", Mock(return_value=agent))
     monkeypatch.setattr(credentials, "agent_ready", Mock())
-    add = Mock()
+    add = Mock(return_value=subprocess.CompletedProcess([], 0))
     monkeypatch.setattr(subprocess, "run", add)
     assert credentials.signing_agent(delivery.signing, tmp_path, 10) is agent
     assert add.call_args.args == ([credentials.host_tools.resolve("ssh-add"), "-"],)
-    assert add.call_args.kwargs["input"] == delivery.signing
+    assert add.call_args.kwargs["input"] == delivery.signing.encode()
     for path in tmp_path.rglob("*"):
         if path.is_file():
             content = path.read_bytes()

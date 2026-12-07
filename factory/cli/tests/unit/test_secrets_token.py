@@ -319,11 +319,11 @@ def test_token_uses_explicit_resolver(
         seen.append(name)
         return str(tmp_path / "custom-security")
 
-    def run(argv: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+    def run(argv: list[str], **_kwargs: object) -> subprocess.CompletedProcess[bytes]:
         assert argv[0] == str(tmp_path / "custom-security")
-        return subprocess.CompletedProcess(argv, 0, "resolved-token\n", "")
+        return subprocess.CompletedProcess(argv, 0, b"resolved-token\n", b"")
 
-    monkeypatch.setattr(secrets.subprocess, "run", run)
+    monkeypatch.setattr("tbhbdev.support.process.subprocess.run", run)
     assert secrets.token(resolve=resolve) == "resolved-token"
     assert seen == ["security"]
 
@@ -336,7 +336,7 @@ def test_keychain_timeout(
     monkeypatch.delenv(secrets.TEST_TOKEN_ENV, raising=False)
     commands: list[str] = []
 
-    def run(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+    def run(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[bytes]:
         assert argv[0] == resolved_security
         assert kwargs["timeout"] == secrets.KEYCHAIN_TIMEOUT == 10.0
         commands.append(argv[1])
@@ -344,12 +344,12 @@ def test_keychain_timeout(
             raise subprocess.TimeoutExpired(
                 argv,
                 secrets.KEYCHAIN_TIMEOUT,
-                output="stdout-marker",
-                stderr="stderr-marker",
+                output=b"stdout-marker",
+                stderr=b"stderr-marker",
             )
-        return subprocess.CompletedProcess(argv, 0, "fake-token\n", "")
+        return subprocess.CompletedProcess(argv, 0, b"fake-token\n", b"")
 
-    monkeypatch.setattr(secrets.subprocess, "run", run)
+    monkeypatch.setattr("tbhbdev.support.process.subprocess.run", run)
     with pytest.raises(secrets.SecretsError) as caught:
         secrets.token()
     assert str(caught.value) == "the keychain read timed out after 10.0 seconds"
@@ -359,15 +359,35 @@ def test_keychain_timeout(
     assert "stderr-marker" not in message
 
 
+def test_keychain_missing_executable(
+    monkeypatch: pytest.MonkeyPatch, resolved_security: str
+) -> None:
+    monkeypatch.setattr(secrets.platform, "system", lambda: "Darwin")
+    monkeypatch.delenv(secrets.TEST_TOKEN_ENV, raising=False)
+
+    def missing(
+        argv: list[str], **_kwargs: object
+    ) -> subprocess.CompletedProcess[bytes]:
+        assert argv[0] == resolved_security
+        raise FileNotFoundError
+
+    monkeypatch.setattr("tbhbdev.support.process.subprocess.run", missing)
+    with pytest.raises(secrets.SecretsError) as caught:
+        secrets.token()
+    assert str(caught.value) == (
+        "can't read the Connect token: security isn't installed"
+    )
+
+
 def fake_runs(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
     """Every command token runs, each printing a fake token and succeeding."""
     commands: list[list[str]] = []
 
-    def run(argv: list[str], **_: bool) -> subprocess.CompletedProcess[str]:
+    def run(argv: list[str], **_: bool) -> subprocess.CompletedProcess[bytes]:
         commands.append(argv)
-        return subprocess.CompletedProcess(argv, 0, "fake-token\n", "")
+        return subprocess.CompletedProcess(argv, 0, b"fake-token\n", b"")
 
-    monkeypatch.setattr(secrets.subprocess, "run", run)
+    monkeypatch.setattr("tbhbdev.support.process.subprocess.run", run)
     monkeypatch.delenv(secrets.TEST_TOKEN_ENV, raising=False)
     return commands
 
@@ -388,20 +408,20 @@ def test_token_on_macos_uses_resolved_security(
     ]
 
 
-@pytest.mark.parametrize(("returncode", "stdout"), [(0, ""), (1, "fake-token\n")])
+@pytest.mark.parametrize(("returncode", "stdout"), [(0, b""), (1, b"fake-token\n")])
 def test_macos_rejects_empty_or_failed_keychain_reads(
     monkeypatch: pytest.MonkeyPatch,
     returncode: int,
-    stdout: str,
+    stdout: bytes,
     resolved_security: str,
 ) -> None:
     monkeypatch.setattr(secrets.platform, "system", lambda: "Darwin")
 
-    def run(argv: list[str], **_: object) -> subprocess.CompletedProcess[str]:
+    def run(argv: list[str], **_: object) -> subprocess.CompletedProcess[bytes]:
         assert argv[0] == resolved_security
-        return subprocess.CompletedProcess(argv, returncode, stdout, "")
+        return subprocess.CompletedProcess(argv, returncode, stdout, b"")
 
-    monkeypatch.setattr(secrets.subprocess, "run", run)
+    monkeypatch.setattr("tbhbdev.support.process.subprocess.run", run)
     with pytest.raises(secrets.SecretsError) as caught:
         secrets.token()
     assert str(caught.value) == (

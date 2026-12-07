@@ -1,11 +1,11 @@
 """Reading the launching session's name and id from the harness."""
 
 import os
-import subprocess  # nosec B404
 
 from tbhbdev.agent.launch.decisions import launcher as rules
 from tbhbdev.agent.model import Invalid
 from tbhbdev.identity import worker_identity
+from tbhbdev.support import process
 
 TMUX_TIMEOUT_SECONDS = 5
 
@@ -32,13 +32,12 @@ def session(
             raise Invalid(message)
         return worker_identity.name(workflow), session_id
     try:
-        result = subprocess.run(  # nosec B603 B607 -- fixed tmux argv
+        result = process.run(
             ["tmux", "display-message", "-p", "-t", pane, "#{pane_title}"],
-            capture_output=True,
-            text=True,
             timeout=TMUX_TIMEOUT_SECONDS,
-            check=True,
         )
-    except OSError, subprocess.SubprocessError:
+    except OSError:
         return None, session_id
-    return rules.session_name(result.stdout), session_id
+    if not result.ok:
+        return None, session_id
+    return rules.session_name(result.stdout.decode(errors="replace")), session_id

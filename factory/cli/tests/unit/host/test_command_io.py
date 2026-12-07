@@ -19,7 +19,7 @@ from fake_tool import write_fake
 
 from tbhbdev import command as alpha_command
 from tbhbdev import userconfig
-from tbhbdev.agent.model import Host, Os
+from tbhbdev.agent.model import OS, Host
 from tbhbdev.host import command as hc
 
 if TYPE_CHECKING:
@@ -166,7 +166,7 @@ def test_load_and_admitted_inform_only(monkeypatch: pytest.MonkeyPatch) -> None:
     assert "load 99 >= limit 4" in load.value
     assert (admitted.ok, admitted.value) == (True, "2")
     here = socket.gethostname().partition(".")[0]
-    host = Host(here, Os.LINUX, "sh", "a", ("a",))
+    host = Host(here, OS.LINUX, "sh", "a", ("a",))
     other = replace(host, name="other")
     loaded = SimpleNamespace(hosts=(other, host), run_memory_mib=1)  # one is ours
     monkeypatch.setattr(hc.settings, "load", lambda: loaded)

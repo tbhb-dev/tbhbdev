@@ -1,15 +1,33 @@
-"""Exercise CLI import contract violations and stale exceptions."""
+"""Check CLI import contracts, type names, and duplicate type definitions."""
 
+import ast
+import re
 import shutil
 import subprocess
 import sys
 import tomllib
+from collections import defaultdict
 from pathlib import Path
 
 import pytest
 
 CLI = Path("factory/cli")
 CONFIG = CLI / "pyproject.toml"
+SOURCE = CLI / "src/tbhbdev"
+ACRONYMS = {name.lower(): name for name in ("API", "GH", "JSON", "OS")}
+CAPWORDS_PART = re.compile(r"[A-Z]+(?=[A-Z][a-z]|[^A-Za-z]|$)|[A-Z]?[a-z]+")
+GH_TYPE_NAMES = {"GhApi", "GhError", "GhResult", "GhTransport"}
+LEGACY_JSON_ALIASES = {
+    ("agy.py", "Json"),
+    ("content_model.py", "Json"),
+    ("content_vet.py", "Json"),
+    ("gh_app/shim.py", "Json"),
+    ("install/model.py", "Json"),
+    ("merge/loop_queue.py", "_Json"),
+    ("repo/location.py", "Json"),
+    ("secrets_connect.py", "Json"),
+    ("support/json.py", "Json"),
+}
 
 
 @pytest.mark.parametrize(
@@ -45,7 +63,7 @@ CONFIG = CLI / "pyproject.toml"
 def test_import_contract(
     contract: str, module: str, target: str, statement: str
 ) -> None:
-    path = CLI / "src/tbhbdev" / (module.replace(".", "/") + ".py")
+    path = SOURCE / (module.replace(".", "/") + ".py")
     original = path.read_text(encoding="utf-8")
     config = CONFIG.read_text(encoding="utf-8")
     edge = f"tbhbdev.{module} -> {target}"
@@ -99,11 +117,184 @@ def test_every_top_level_package_is_in_one_layer() -> None:
 
     packages = sorted(
         path.name
-        for path in (CLI / "src/tbhbdev").iterdir()
+        for path in SOURCE.iterdir()
         if path.is_dir() and (path / "__init__.py").is_file()
     )
     for package in packages:
         assert layered.count(package) == 1, package
+
+
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [
+        ("type First = list[ str ]", "Second = list[str]"),
+        ("type First = str | int", "Second = str | int"),
+        (
+            "type First = tuple[str, int]",
+            "from typing import TypeAlias\nSecond: TypeAlias = tuple[str, int]",
+        ),
+        (
+            (
+                "from typing import Protocol\n"
+                "class First(Protocol):\n    def read(self) -> str: ..."
+            ),
+            (
+                "import typing\n"
+                "class Second(typing.Protocol):\n    def read(self) -> str: ..."
+            ),
+        ),
+        (
+            "from typing import TypedDict\nclass First(TypedDict):\n    name: str",
+            "from typing import TypedDict\nclass Second(TypedDict):\n    name: str",
+        ),
+    ],
+)
+def test_copied_definition_reports_both_modules(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, first: str, second: str
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    sources = CLI / "src/tbhbdev"
+    sources.mkdir(parents=True)
+    CONFIG.touch()
+    (sources / "first.py").write_text(first, encoding="utf-8")
+    test_unique_type_definitions()
+
+    (sources / "second.py").write_text(second, encoding="utf-8")
+    with pytest.raises(AssertionError, match=r"tbhbdev\.first.*tbhbdev\.second"):
+        test_unique_type_definitions()
+
+
+def test_unique_type_definitions() -> None:
+    config = tomllib.loads(CONFIG.read_text(encoding="utf-8"))
+    baseline = (
+        config.get("tool", {}).get("type-definition-guard", {}).get("baseline", {})
+    )
+    modules_by_definition: defaultdict[tuple[str, str], set[str]] = defaultdict(set)
+    src = CLI / "src"
+    for path in sorted((src / "tbhbdev").rglob("*.py")):
+        module = ".".join(path.relative_to(src).with_suffix("").parts)
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in tree.body:
+            match node:
+                case ast.ClassDef(bases=bases, body=body):
+                    kinds = {
+                        ast.unparse(base).split("[", 1)[0].rsplit(".", 1)[-1]
+                        for base in bases
+                    } & {"Protocol", "TypedDict"}
+                    for kind in kinds:
+                        text = ast.unparse(ast.Module(body=body, type_ignores=[]))
+                        modules_by_definition[kind, text].add(module)
+                case ast.TypeAlias(value=value):
+                    modules_by_definition["alias", ast.unparse(value)].add(module)
+                case ast.AnnAssign(
+                    annotation=annotation, value=ast.expr() as value
+                ) if ast.unparse(annotation).rsplit(".", 1)[-1] == "TypeAlias":
+                    modules_by_definition["alias", ast.unparse(value)].add(module)
+                # The CLI also has implicit aliases such as Runner and StoredRecord.
+                case ast.Assign(
+                    targets=[ast.Name(id=name)],
+                    value=(
+                        ast.Subscript(value=ast.Name())
+                        | ast.BinOp(op=ast.BitOr(), left=ast.Name(), right=ast.Name())
+                    ) as value,
+                ) if name[0].isupper() and not name.isupper():
+                    modules_by_definition["alias", ast.unparse(value)].add(module)
+
+    duplicates = [
+        f"{kind} {body!r} is defined in {', '.join(sorted(modules))}"
+        for (kind, body), modules in sorted(modules_by_definition.items())
+        if len(modules) > 1 and modules.difference(baseline.get(kind, {}).get(body, []))
+    ]
+    assert not duplicates, "\n".join(duplicates)
+
+
+def test_baseline_rejects_copy_in_new_module(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    sources = CLI / "src/tbhbdev"
+    sources.mkdir(parents=True)
+    CONFIG.write_text(
+        "[tool.type-definition-guard.baseline.alias]\n"
+        '"dict[str, object]" = ["tbhbdev.first", "tbhbdev.second"]\n',
+        encoding="utf-8",
+    )
+    for name in ("first", "second"):
+        (sources / f"{name}.py").write_text(
+            "type Data = dict[str, object]", encoding="utf-8"
+        )
+    test_unique_type_definitions()
+
+    (sources / "third.py").write_text("type Copy = dict[str, object]", encoding="utf-8")
+    with pytest.raises(
+        AssertionError, match=r"tbhbdev\.first.*tbhbdev\.second.*tbhbdev\.third"
+    ):
+        test_unique_type_definitions()
+
+
+def acronym_violations(source: str, path: str) -> list[str]:
+    violations: list[str] = []
+    for node in ast.walk(ast.parse(source, filename=path)):
+        match node:
+            case ast.ClassDef(name=name):
+                pass
+            case ast.TypeAlias(name=ast.Name(id=name)):
+                if (path, name) in LEGACY_JSON_ALIASES:
+                    continue
+            case _:
+                continue
+        if name in GH_TYPE_NAMES:
+            continue
+        expected = CAPWORDS_PART.sub(
+            lambda part: ACRONYMS.get(part[0].lower(), part[0]), name
+        )
+        if name != expected:
+            violations.append(f"{path}:{node.lineno}: {name} should be {expected}")
+    return violations
+
+
+def test_type_names_capitalize_acronyms() -> None:
+    violations = [
+        violation
+        for path in sorted(SOURCE.rglob("*.py"))
+        for violation in acronym_violations(
+            path.read_text(encoding="utf-8"), path.relative_to(SOURCE).as_posix()
+        )
+    ]
+    assert not violations, "\n".join(violations)
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        ("class JsonThing: pass", ["example.py:1: JsonThing should be JSONThing"]),
+        ("class GhThing: pass", ["example.py:1: GhThing should be GHThing"]),
+        ("class GhApiThing: pass", ["example.py:1: GhApiThing should be GHAPIThing"]),
+        ("type _ClientApi = object", ["example.py:1: _ClientApi should be _ClientAPI"]),
+        (
+            "class Outer:\n    class OsInfo: pass",
+            ["example.py:2: OsInfo should be OSInfo"],
+        ),
+        ("class JSONAPIClient: pass\ntype OSInfo = object", []),
+        ("class GhError: pass\nclass GhApi: pass", []),
+        ("class Host: pass\ndef fetchJson(): pass", []),
+    ],
+)
+def test_acronym_spelling(source: str, expected: list[str]) -> None:
+    assert acronym_violations(source, "example.py") == expected
+
+
+def test_exact_gh_exception(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        sys.modules[__name__], "GH_TYPE_NAMES", GH_TYPE_NAMES | {"GhThing"}
+    )
+    assert not acronym_violations("class GhThing: pass", "example.py")
+
+
+def test_legacy_json_exception_applies_only_to_the_listed_alias() -> None:
+    assert not acronym_violations("type Json = dict[str, object]", "support/json.py")
+    assert acronym_violations("type Json = dict[str, object]", "example.py")
+    assert acronym_violations("class Json: pass", "support/json.py")
 
 
 if __name__ == "__main__":
