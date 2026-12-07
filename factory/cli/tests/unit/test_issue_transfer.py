@@ -1,7 +1,7 @@
 import json
 import sqlite3
 from contextlib import closing
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 from unittest.mock import Mock
 
 import pytest
@@ -236,6 +236,11 @@ def test_issue_move_refuses_incomplete_history(
     github.scan.assert_not_called()
 
 
+def _issue_json(capsys: pytest.CaptureFixture[str], *args: str) -> dict[str, Any]:
+    assert cli.main(["issue", *args, "--json"]) == 0
+    return json.loads(capsys.readouterr().out)
+
+
 def _seed_cli_snapshot(
     path: Path, titles: list[str], *, types: list[str | None] | None = None
 ) -> None:
@@ -271,19 +276,12 @@ def _fake_live_graphql(
     if "issue(number:" in query:
         return {"data": {"repository": {"issue": node}}}
     if "page: issues(" in query:
-        return {
-            "data": {
-                "repository": {"page": {**empty, "nodes": [node], "totalCount": 1}}
-            }
-        }
+        page = {**empty, "nodes": [node], "totalCount": 1}
+        return {"data": {"repository": {"page": page}}}
     if "page: issueFieldValues(" in query:
-        field = {
-            "field": {"name": "ID"},
-            "text": "00000000-0000-4000-8000-000000000001",
-        }
-        return {
-            "data": {"node": {"page": {**empty, "nodes": [field], "totalCount": 1}}}
-        }
+        field = {"field": {"name": "ID"}, "text": _ID}
+        page = {**empty, "nodes": [field], "totalCount": 1}
+        return {"data": {"node": {"page": page}}}
     return {"data": {"node": {"page": empty}}}
 
 
@@ -300,13 +298,9 @@ def test_view_and_list_accept_each_freshness_flag(
     monkeypatch.setattr(
         "tbhbdev.content.issue_client.GitHubClient.graphql", _fake_live_graphql
     )
-
-    assert cli.main(["issue", "view", "tbhb-dev/alpha#1", flag, "--json"]) == 0
-    view_out = json.loads(capsys.readouterr().out)
+    view_out = _issue_json(capsys, "view", "tbhb-dev/alpha#1", flag)
     assert view_out["issue"]["address"] == "tbhb-dev/alpha#1"
-
-    assert cli.main(["issue", "list", "--repo", "tbhb-dev/alpha", flag, "--json"]) == 0
-    list_out = json.loads(capsys.readouterr().out)
+    list_out = _issue_json(capsys, "list", "--repo", "tbhb-dev/alpha", flag)
     assert len(list_out["issues"]) >= 1
 
 
@@ -339,49 +333,20 @@ def test_list_pages_with_snap_cursor_returning_pinned_rows(
     db = tmp_path / "snap.sqlite3"
     _seed_cli_snapshot(db, ["First", "Second", "Third"])
     monkeypatch.setenv("TBHBDEV_ISSUE_SNAPSHOT", str(db))
-
-    assert (
-        cli.main(
-            [
-                "issue",
-                "list",
-                "--repo",
-                "tbhb-dev/alpha",
-                "--snapshot",
-                "--limit",
-                "2",
-                "--json",
-            ]
-        )
-        == 0
+    p1 = _issue_json(
+        capsys, "list", "--repo", "tbhb-dev/alpha", "--snapshot", "--limit", "2"
     )
-    page1 = json.loads(capsys.readouterr().out)
-    assert [row["title"] for row in page1["issues"]] == ["First", "Second"]
-    cursor = page1["next_cursor"]
+    assert [row["title"] for row in p1["issues"]] == ["First", "Second"]
+    cursor = p1["next_cursor"]
     assert isinstance(cursor, str)
     assert cursor.startswith("snap:")
 
     _seed_cli_snapshot(db, ["Edited", "Second", "EditedThird", "Fourth"])
-
-    assert (
-        cli.main(
-            [
-                "issue",
-                "list",
-                "--repo",
-                "tbhb-dev/alpha",
-                "--limit",
-                "2",
-                "--cursor",
-                cursor,
-                "--json",
-            ]
-        )
-        == 0
+    p2 = _issue_json(
+        capsys, "list", "--repo", "tbhb-dev/alpha", "--limit", "2", "--cursor", cursor
     )
-    page2 = json.loads(capsys.readouterr().out)
-    assert [row["title"] for row in page2["issues"]] == ["Third"]
-    assert page2["next_cursor"] is None
+    assert [row["title"] for row in p2["issues"]] == ["Third"]
+    assert p2["next_cursor"] is None
 
 
 def test_list_rejects_fresh_with_snap_cursor(
@@ -411,8 +376,7 @@ def test_offline_list_resolves_local_github_origin_without_repo(
     monkeypatch.setattr("tbhbdev.content.issue_client.GitHubClient.graphql", _fail)
     monkeypatch.setattr("tbhbdev.pull_request.close.gh", _fail)
 
-    assert cli.main(["issue", "list", "--offline", "--json"]) == 0
-    out = json.loads(capsys.readouterr().out)
+    out = _issue_json(capsys, "list", "--offline")
     assert [row["title"] for row in out["issues"]] == ["Alpha one"]
 
     monkeypatch.setattr(
@@ -431,23 +395,9 @@ def test_snapshot_type_filter_and_legacy_missing_type_diagnostic(
     db = tmp_path / "snap.sqlite3"
     _seed_cli_snapshot(db, ["Task issue", "Untyped issue"], types=["Task", None])
     monkeypatch.setenv("TBHBDEV_ISSUE_SNAPSHOT", str(db))
-
-    assert (
-        cli.main(
-            [
-                "issue",
-                "list",
-                "--repo",
-                "tbhb-dev/alpha",
-                "--offline",
-                "--type",
-                "Task",
-                "--json",
-            ]
-        )
-        == 0
+    out = _issue_json(
+        capsys, "list", "--repo", "tbhb-dev/alpha", "--offline", "--type", "Task"
     )
-    out = json.loads(capsys.readouterr().out)
     assert [row["title"] for row in out["issues"]] == ["Task issue"]
 
     with closing(sqlite3.connect(db)) as conn, conn:
@@ -463,38 +413,13 @@ def test_snapshot_type_filter_and_legacy_missing_type_diagnostic(
             (json.dumps(legacy), *key),
         )
 
-    assert (
-        cli.main(
-            [
-                "issue",
-                "list",
-                "--repo",
-                "tbhb-dev/alpha",
-                "--offline",
-                "--type",
-                "Task",
-                "--json",
-            ]
-        )
-        == 1
-    )
+    args = ["issue", "list", "--repo", "tbhb-dev/alpha", "--offline", "--type", "Task"]
+    assert cli.main([*args, "--json"]) == 1
     assert "refresh the snapshot" in capsys.readouterr().err
-    assert (
-        cli.main(
-            [
-                "issue",
-                "list",
-                "--repo",
-                "tbhb-dev/alpha",
-                "--offline",
-                "--state",
-                "open",
-                "--json",
-            ]
-        )
-        == 0
+    out2 = _issue_json(
+        capsys, "list", "--repo", "tbhb-dev/alpha", "--offline", "--state", "open"
     )
-    assert len(json.loads(capsys.readouterr().out)["issues"]) == 2
+    assert len(out2["issues"]) == 2
 
 
 def test_list_rejects_snap_cursor_with_filter_before_reading_store(
@@ -505,43 +430,25 @@ def test_list_rejects_snap_cursor_with_filter_before_reading_store(
     db = tmp_path / "snap.sqlite3"
     _seed_cli_snapshot(db, ["First", "Second"])
     monkeypatch.setenv("TBHBDEV_ISSUE_SNAPSHOT", str(db))
-
-    assert (
-        cli.main(
-            [
-                "issue",
-                "list",
-                "--repo",
-                "tbhb-dev/alpha",
-                "--snapshot",
-                "--limit",
-                "1",
-                "--json",
-            ]
-        )
-        == 0
+    p1 = _issue_json(
+        capsys, "list", "--repo", "tbhb-dev/alpha", "--snapshot", "--limit", "1"
     )
-    cursor = json.loads(capsys.readouterr().out)["next_cursor"]
+    cursor = p1["next_cursor"]
     assert isinstance(cursor, str)
     assert cursor.startswith("snap:")
 
     monkeypatch.setenv("TBHBDEV_ISSUE_SNAPSHOT", str(tmp_path / "missing.sqlite3"))
-    assert (
-        cli.main(
-            [
-                "issue",
-                "list",
-                "--repo",
-                "tbhb-dev/alpha",
-                "--cursor",
-                cursor,
-                "--state",
-                "open",
-                "--json",
-            ]
-        )
-        == 64
-    )
+    args = [
+        "issue",
+        "list",
+        "--repo",
+        "tbhb-dev/alpha",
+        "--cursor",
+        cursor,
+        "--state",
+        "open",
+    ]
+    assert cli.main([*args, "--json"]) == 64
     captured = capsys.readouterr()
     assert captured.out == ""
     assert "snapshot cursor cannot be used with list filters" in captured.err

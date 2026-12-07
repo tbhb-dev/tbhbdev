@@ -41,10 +41,14 @@ class SnapshotReadOps(NamedTuple):
 def _origin_repo() -> str:
     code, url = git("remote", "get-url", "origin")
     cleaned = url.strip()
-    if code == 0 and (prefix := _GITHUB_REMOTE.match(cleaned)):
-        repo = cleaned[prefix.end() :].removesuffix("/").removesuffix(".git")
-        if _NAME_WITH_OWNER.fullmatch(repo):
-            return repo
+    if (
+        code == 0
+        and (prefix := _GITHUB_REMOTE.match(cleaned))
+        and _NAME_WITH_OWNER.fullmatch(
+            repo := cleaned[prefix.end() :].removesuffix("/").removesuffix(".git")
+        )
+    ):
+        return repo
     msg = "cannot resolve the current GitHub repository; supply --repo"
     raise RuntimeError(msg)
 
