@@ -879,17 +879,6 @@ def test_off_table_issues_lists_rows_outside_the_table() -> None:
     assert of.off_table_issues(rows) == ["b", "d", "f"]
 
 
-def test_scan_outside_a_worktree_runs_from_the_current_directory(
-    private_issue_scans: list[tuple[str, str]],
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-) -> None:
-    monkeypatch.setattr(issues, "git", Mock(return_value=(128, "")))
-    monkeypatch.chdir(tmp_path)
-    of.set_org_fields(REF, {"Readiness": "Ready"}, client=OrgClient(), caller="t")
-    assert private_issue_scans
-
-
 _SCOPE = snap.SnapshotScope("app-cred-1", ("tbhb-dev/alpha",))
 _EV = snap.DeliveryEvent
 

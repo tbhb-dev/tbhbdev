@@ -219,6 +219,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev:content_vet",
         "//factory/cli/src/tbhbdev:issue",
         "//factory/cli/src/tbhbdev:issue_check",
+        "//factory/cli/src/tbhbdev/content:issues",
         "//factory/cli/src/tbhbdev/guard:scan_config_path",
         "//factory/cli/src/tbhbdev/guard:secret_scan",
         "//factory/cli/src/tbhbdev/identity:trailers",

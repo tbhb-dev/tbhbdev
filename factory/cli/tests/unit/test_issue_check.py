@@ -8,6 +8,7 @@ from unittest.mock import ANY, Mock, call
 import pytest
 
 from tbhbdev import content_vet, issue, issue_check
+from tbhbdev.content import issues
 from tbhbdev.guard import scan_config_path, secret_scan
 from tbhbdev.identity import trailers
 
@@ -909,3 +910,14 @@ def test_forced_api_error_fails_and_leaves_readiness_alone(
     assert issue.main(argv, "tbhbdev") == 2
     assert json.loads(capsys.readouterr().out)["outcome"] == "error"
     writes.assert_not_called()
+
+
+def test_scan_outside_a_worktree_runs_from_the_current_directory(
+    private_issue_scans: list[tuple[str, str]],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    monkeypatch.setattr(issues, "git", Mock(return_value=(128, "")))
+    monkeypatch.chdir(tmp_path)
+    issues._scan("Ready", "issue field", "PRIVATE")  # noqa: SLF001
+    assert private_issue_scans
