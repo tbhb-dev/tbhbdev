@@ -27,11 +27,11 @@ jobs:
         with:
           targets: ""
 
-      - name: Rank change coupling and hotspots
+      - name: Rank change coupling and hot spots
         run: |
           bazel run --config=ci //factory/cli/cmd/gometrics:report -- "$PWD/factory/cli" > go-head.json
           git -C factory/cli log --since=90.days --no-merges --no-renames \
-            --name-only -z --format=tformat:%x00 --relative -- . > history.z
+            --name-only -z --format=%x00 --relative -- . > history.z
           bazel run --config=ci --run_under="cd $PWD &&" \
             @tbhb_rules//lint/private/design_report:history_report -- factory/cli go-head.json history.z \
             > design-history.md

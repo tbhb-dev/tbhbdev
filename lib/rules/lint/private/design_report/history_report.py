@@ -44,7 +44,7 @@ def main(argv: list[str]) -> None:
 
     churn: Counter[str] = Counter()
     pairs: Counter[tuple[str, str]] = Counter()
-    # `git log --format=tformat:%x00 --name-only -z` starts each path list
+    # `git log --format=%x00 --name-only -z` starts each path list
     # with two NULs and a newline.
     for change in history.read_bytes().split(b"\0\0\n"):
         files = complexity.keys() & {os.fsdecode(name) for name in change.split(b"\0")}
@@ -53,7 +53,7 @@ def main(argv: list[str]) -> None:
 
     coupling = sorted(pairs, key=lambda pair: (-pairs[pair], pair))[:RANK_LIMIT]
     scores = {name: commits * complexity[name] for name, commits in churn.items()}
-    hotspots = sorted(scores, key=lambda name: (-scores[name], name))[:RANK_LIMIT]
+    hot_spots = sorted(scores, key=lambda name: (-scores[name], name))[:RANK_LIMIT]
     rows = [
         "# CLI design history",
         "",
@@ -74,7 +74,7 @@ def main(argv: list[str]) -> None:
     rows.extend(
         [
             "",
-            "## Hotspots",
+            "## Hot spots",
             "",
             "Score = commits touching the file times current complexity.",
             "Complexity counts functions and decisions, with a minimum of one.",
@@ -84,9 +84,9 @@ def main(argv: list[str]) -> None:
     rows.extend(
         f"- {label(name)} · {scores[name]} "
         f"({churn[name]} commits x {complexity[name]} complexity)"
-        for name in hotspots
+        for name in hot_spots
     )
-    if not hotspots:
+    if not hot_spots:
         rows.append("No source files changed.")
     sys.stdout.write("\n".join([*rows, ""]))
 

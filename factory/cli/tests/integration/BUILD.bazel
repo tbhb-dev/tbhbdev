@@ -32,7 +32,6 @@ cli_py_test(
     data = [
         "//:.github/prose-lint.sh",
         "//:.github/workflows/ci.yml",
-        "//:.github/workflows/design-history.yml",
         "//:.pre-commit-config.yaml",
         "//factory/cli:combine_coverage.sh",
         "//factory/cli/tests:cspell_advisory_fixture",
@@ -42,6 +41,21 @@ cli_py_test(
     deps = [
         "//factory/cli/tests:conftest",
         "@cli_pip//coverage",
+        "@cli_pip//pytest",
+        "@cli_pip//pyyaml",
+    ],
+)
+
+cli_py_test(
+    name = "test_design_history_workflow_io",
+    srcs = ["test_design_history_workflow_io.py"],
+    data = [
+        "//:.github/workflows/ci.yml",
+        "//:.github/workflows/design-history.yml",
+    ],
+    imports = [".."],
+    deps = [
+        "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
         "@cli_pip//pyyaml",
     ],

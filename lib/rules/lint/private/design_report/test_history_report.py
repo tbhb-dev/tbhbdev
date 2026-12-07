@@ -13,7 +13,7 @@ from history_report import main as run_report
 
 
 class HistoryReportTest(TestCase):
-    def test_history_ranks_coupling_and_hotspots(self) -> None:
+    def test_history_ranks_coupling_and_hot_spots(self) -> None:
         with TemporaryDirectory() as tmp:
             repo = Path(tmp)
             cli = repo / "factory/cli"
@@ -69,7 +69,7 @@ class HistoryReportTest(TestCase):
                         "--no-renames",
                         "--name-only",
                         "-z",
-                        "--format=tformat:%x00",
+                        "--format=%x00",
                         "--relative",
                         "--",
                         ".",
@@ -81,13 +81,13 @@ class HistoryReportTest(TestCase):
             with redirect_stdout(output):
                 run_report([str(cli), str(go), str(history)])
         report = output.getvalue()
-        coupling, hotspots = report.split("## Hotspots")
+        coupling, hot_spots = report.split("## Hot spots")
         assert [line for line in coupling.splitlines() if line.startswith("- ")] == [
             "- <code>cmd/b.go</code> and <code>src/a.py</code> · 3 commits",
             "- <code>cmd/b.go</code> and <code>src/c.py</code> · 2 commits",
             "- <code>src/a.py</code> and <code>src/c.py</code> · 2 commits",
         ]
-        assert [line for line in hotspots.splitlines() if line.startswith("- ")] == [
+        assert [line for line in hot_spots.splitlines() if line.startswith("- ")] == [
             "- <code>cmd/b.go</code> · 9 (3 commits x 3 complexity)",
             "- <code>src/a.py</code> · 6 (3 commits x 2 complexity)",
             "- <code>src/c.py</code> · 4 (4 commits x 1 complexity)",
