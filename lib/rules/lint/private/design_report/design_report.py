@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
+# cspell:words gometrics
 
 import json
 import sys
@@ -7,6 +8,7 @@ import tokenize
 from pathlib import Path
 
 from comparison import difference
+from history import analyze_history, format_history
 from metrics import Report, budget_failures, measure, median_test_reach
 
 
@@ -23,6 +25,11 @@ def read_tree(root: Path) -> dict[str, str]:
 
 
 def snapshot(root: Path) -> Report:
+    # A Go module arrives as the JSON report that factory/cli/cmd/gometrics
+    # prints, since go/packages loads it.
+    if root.suffix == ".json":
+        report: Report = json.loads(root.read_text(encoding="utf-8"))
+        return report
     return measure(read_tree(root / "src"), read_tree(root / "tests"))
 
 
@@ -36,6 +43,9 @@ def check(budget: Path, root: Path) -> int:
 def main(argv: list[str]) -> int:
     if argv[:1] == ["--check"]:
         return check(Path(argv[1]), Path(argv[2]))
+    if argv[:1] == ["--history"]:
+        sys.stdout.write(format_history(analyze_history(Path(argv[1]))))
+        return 0
     base, head = (snapshot(Path(path)) for path in argv)
     for name, report in (("base", base), ("head", head)):
         data = json.dumps(report, indent=2, sort_keys=True)

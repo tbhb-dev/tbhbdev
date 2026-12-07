@@ -13,6 +13,7 @@ _SOURCES = [
     "design_report.py",
     "graph.py",
     "comparison.py",
+    "history.py",
     "metrics.py",
 ]
 
@@ -37,7 +38,13 @@ python_tool(
 sh_test(
     name = "design_report_test",
     srcs = ["design_report_test.sh"],
-    data = [":test_design_report"],
-    env = {"TEST_RLOCATIONPATH": "$(rlocationpath :test_design_report)"},
+    data = [
+        ":test_design_report",
+        "@tbhb_rules_git//:git",
+    ],
+    env = {
+        "GIT_RLOCATIONPATH": "$(rlocationpath @tbhb_rules_git//:git)",
+        "TEST_RLOCATIONPATH": "$(rlocationpath :test_design_report)",
+    },
     visibility = ["//visibility:public"],
 )

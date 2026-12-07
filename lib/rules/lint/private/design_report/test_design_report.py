@@ -1,16 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
+# cspell:words gometrics hotspot hotspots pkgb
 
 import json
+import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase, main
 
 from comparison import difference
-from metrics import measure
+from history import analyze_history
+from metrics import measure, median_test_reach
 
 from design_report import main as run_report
-from design_report import read_tree
+from design_report import read_tree, snapshot
 
 FIXTURES = Path(__file__).with_name("testdata")
 
@@ -26,6 +29,36 @@ class DesignReportTest(TestCase):
         assert (init["fan_in"], init["test_files"]) == (1, 2)
         assert report["totals"]["cumulative_component_dependency"] == 2
         assert report["totals"]["initializers_with_statements"] == 0
+
+    def test_go_report_matches_python_shared_metrics(self) -> None:
+        # factory/cli/cmd/gometrics measures the same three packages and
+        # expects these numbers in its Go test.
+        python = measure(
+            {
+                "a": "import b\nimport c\n\n\ndef run():\n    b.g()\n    c.f()\n",
+                "b": "import c\n\n\ndef g():\n    c.f()\n",
+                "c": "def f():\n    pass\n",
+            },
+            {},
+        )
+        go = snapshot(FIXTURES / "go_base.json")
+        shared = ("fan_in", "fan_out", "instability", "functions", "public_names")
+        for name, metrics in go["modules"].items():
+            with self.subTest(name=name):
+                assert {k: metrics[k] for k in shared} == {
+                    k: python["modules"][name][k] for k in shared
+                }
+        total = "cumulative_component_dependency"
+        assert go["totals"][total] == python["totals"][total] == 3
+
+    def test_go_base_and_head_change(self) -> None:
+        base = snapshot(FIXTURES / "go_base.json")
+        head = snapshot(FIXTURES / "go_head.json")
+        report = difference(base, head)
+        assert "| cumulative component dependency | 3 | 4 | +1 |" in report
+        assert "<code>d</code> (new) — fan out 0 → 1, functions 0 → 1" in report
+        assert "<code>c</code> — fan in 2 → 3" in report
+        assert median_test_reach(head) == 0
 
     def test_difference(self) -> None:
         base = measure({"pkg.a": "pass"}, {})
@@ -104,6 +137,97 @@ class DesignReportTest(TestCase):
                 totals = measure({"sample": text}, {})["totals"]
                 assert totals["Any"] == int(expected_any)
                 assert totals["dict_str_object_annotations"] == int(expected_mapping)
+
+    def test_history_coupling_and_hotspots(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+
+            def commit(msg: str, files: dict[str, str]) -> None:
+                for rel, content in files.items():
+                    path = root / rel
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_text(content, encoding="utf-8")
+                subprocess.run(["git", "add", "-A"], cwd=root, check=True)
+                subprocess.run(
+                    [
+                        "git",
+                        "-c",
+                        "user.name=test",
+                        "-c",
+                        "user.email=test@example.invalid",
+                        "commit",
+                        "-qm",
+                        msg,
+                    ],
+                    cwd=root,
+                    check=True,
+                )
+
+            beta_code = (
+                "def complex_fn(x, y):\n"
+                "    if x > 0 and y > 0:\n"
+                "        for i in range(x):\n"
+                "            if i % 2 == 0 or y > 5:\n"
+                "                return i\n"
+                "    return 0\n"
+            )
+            gamma_go = (
+                "package pkgb\n\n"
+                "func run(x int) int {\n"
+                "    if x > 0 {\n"
+                "        for i := 0; i < x; i++ {\n"
+                "            return i\n"
+                "        }\n"
+                "    }\n"
+                "    return 0\n"
+                "}\n"
+            )
+            commit(
+                "init",
+                {
+                    "pkg_a/alpha.py": "def a():\n    return 1\n",
+                    "pkg_a/beta.py": beta_code,
+                    "pkg_b/gamma.go": gamma_go,
+                },
+            )
+            commit(
+                "pair beta and gamma",
+                {
+                    "pkg_a/beta.py": beta_code + "# v2\n",
+                    "pkg_b/gamma.go": gamma_go + "// v2\n",
+                },
+            )
+            commit(
+                "pair beta and delta",
+                {
+                    "pkg_a/beta.py": beta_code + "# v3\n",
+                    "pkg_b/delta.py": "def d():\n    return 1\n",
+                },
+            )
+            commit(
+                "update delta",
+                {
+                    "pkg_b/delta.py": "def d():\n    return 2\n",
+                },
+            )
+
+            report = analyze_history(root)
+            coupling_pairs = [
+                (c.file_a, c.file_b, c.co_changes) for c in report["coupling"]
+            ]
+            assert coupling_pairs[0] == ("pkg_a/beta.py", "pkg_b/gamma.go", 2)
+            assert ("pkg_a/alpha.py", "pkg_a/beta.py") not in {
+                (c.file_a, c.file_b) for c in report["coupling"]
+            }
+
+            hotspot_files = [h.file for h in report["hotspots"]]
+            assert hotspot_files[0] == "pkg_a/beta.py"
+            assert hotspot_files.index("pkg_b/gamma.go") < hotspot_files.index(
+                "pkg_b/delta.py"
+            )
+            assert hotspot_files[-1] == "pkg_a/alpha.py"
+            assert run_report(["--history", str(root)]) == 0
 
 
 if __name__ == "__main__":

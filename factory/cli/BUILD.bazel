@@ -52,6 +52,7 @@ exports_files(
 filegroup(
     name = "go_files",
     srcs = [
+        "//factory/cli/cmd/gometrics:repo_files",
         "//factory/cli/cmd/tbhbdev-next:repo_files",
         "//factory/cli/internal/domain/repo:repo_files",
     ],
