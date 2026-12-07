@@ -98,7 +98,7 @@ class IssueJournal:
     def _key(prefix: str, value: str) -> str:
         return f"{prefix}-{hashlib.sha256(value.encode('utf-8')).hexdigest()}"
 
-    def _save(self, name: str, payload: Json) -> None:
+    def _save(self, name: str, payload: Mapping[str, object]) -> None:
         with tempfile.NamedTemporaryFile(dir=self.root, delete=False) as stream:
             stream.write((json.dumps(payload, sort_keys=True) + "\n").encode("utf-8"))
             stream.flush()
