@@ -536,7 +536,7 @@ def test_affected_tests_excludes_slow_external(
         "bazelisk",
         "test",
         "--config=ci",
-        "--test_tag_filters=-slow-external",
+        "--test_tag_filters=-slow-external,-rules-smoke",
         "--build_tests_only",
         f"--target_pattern_file={targets}",
     )

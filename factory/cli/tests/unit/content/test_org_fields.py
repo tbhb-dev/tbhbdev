@@ -1,5 +1,6 @@
 import copy
 import json
+import os
 import subprocess
 import uuid
 from dataclasses import dataclass, field
@@ -343,7 +344,9 @@ def test_set_org_fields_uses_repo_scoped_app_token_for_mutation(
     of.set_org_fields(REF, {"Priority": "High"})
 
     assert len(calls) == 4
-    assert all(env is None for _, _, env in calls[:-1])
+    assert all(
+        env == {**os.environ, "GH_PROMPT_DISABLED": "1"} for _, _, env in calls[:-1]
+    )
     assert token_requests == [("example/demo", True)]
     assert calls[-1][1] == {
         "query": of.SET_ORG_FIELDS,
