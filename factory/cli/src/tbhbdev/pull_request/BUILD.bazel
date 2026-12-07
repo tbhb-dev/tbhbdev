@@ -117,7 +117,6 @@ cli_py_library(
         ":github",
         ":hook",
         ":metadata",
-        ":preflight_gate",
         ":prose",
         ":publish",
         ":ready",
@@ -134,6 +133,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/gh_app:shim",
         "//factory/cli/src/tbhbdev/identity:records",
         "//factory/cli/src/tbhbdev/install/git:hooks",
+        "//factory/cli/src/tbhbdev/support:preflight_gate",
     ],
 )
 
@@ -477,16 +477,5 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/identity:sessions",
         "//factory/cli/src/tbhbdev/identity:storage",
         "//factory/cli/src/tbhbdev/identity/antigravity:session",
-    ],
-)
-
-cli_py_library(
-    name = "preflight_gate",
-    srcs = ["preflight_gate.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        "//factory/cli/src/tbhbdev/agent:runfiles",
-        "//factory/cli/src/tbhbdev/support:git",
     ],
 )

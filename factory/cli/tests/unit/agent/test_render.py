@@ -64,7 +64,7 @@ def test_review_brief() -> None:
     assert "Keep the commit and run details out of the review body" in review
     assert "Keep the final verdict line in your final answer only" in review
     assert "`tbhbdev review check N --no-lint`" in review
-    assert "exactly one `.git/tbhb-alpha/review-N.md`" in review
+    assert "exactly one `.git/tbhbdev-state/review-N.md`" in review
     assert review.endswith("\nexample")
 
 

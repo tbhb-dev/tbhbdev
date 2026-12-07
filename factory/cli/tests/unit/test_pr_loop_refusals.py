@@ -71,9 +71,9 @@ def test_refusal_at_new_head_counts_from_one() -> None:
 
 def test_host_names_replaced_and_last_line_cut() -> None:
     long_tail = "x" * 200
-    output = f"ignored\n  alpha-2 and alpha refused: {long_tail}  \n\n   \n"
+    output = f"ignored\n  check-2 and check refused: {long_tail}  \n\n   \n"
     updates, kind, reason = refusals.record_refusal(
-        {}, HEAD, "review", output, ("alpha", "alpha-2")
+        {}, HEAD, "review", output, ("check", "check-2")
     )
     expected_last = f"host and host refused: {long_tail}"[:160]
     assert len(expected_last) == 160

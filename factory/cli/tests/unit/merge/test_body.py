@@ -118,10 +118,10 @@ def test_prose_wraps_and_joins_soft_breaks() -> None:
 
 
 def test_list_items_keep_markers_with_a_hanging_indent() -> None:
-    items = "- " + "alpha " * 20 + "\n  more\n2. second\n  * nested\n"
+    items = "- " + "delta " * 20 + "\n  more\n2. second\n  * nested\n"
     out = message_of(f"## Verification\n\n{items}").splitlines()
-    assert out[3].startswith("- alpha")
-    assert out[4].startswith("  alpha") or out[4].startswith("  more")
+    assert out[3].startswith("- delta")
+    assert out[4].startswith("  delta") or out[4].startswith("  more")
     assert any(line.startswith("2. second") for line in out)
     assert "  * nested" in out
     assert all(len(line) <= WIDTH for line in out)
