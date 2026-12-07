@@ -113,7 +113,7 @@ def fetch_reviews(target: str, number: int, head: str) -> list[Review]:
             raise EvidenceError(message) from None
         error = f"gh review lookup failed: {exc}"
         raise SystemExit(error) from exc
-    return review_snapshot(json.dumps({"data": data}), head)
+    return review_snapshot(data, head)
 
 
 def own_commits(target: str, base: str, head: str) -> frozenset[str]:
