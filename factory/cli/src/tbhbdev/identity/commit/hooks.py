@@ -3,6 +3,7 @@
 
 """Stamp and validate commit messages from the Git hooks."""
 
+import re
 import subprocess  # nosec B404
 import sys
 from pathlib import Path
@@ -41,13 +42,26 @@ from tbhbdev.identity.diagnostics import PROG
 from tbhbdev.identity.models import Ident, detect
 from tbhbdev.identity.receipts import load_edits
 from tbhbdev.identity.records import AttributionError
-from tbhbdev.identity.trailers import (
-    KEY_GEN,
-    branch_created_at,
-    llm_trailers,
-    trailer_start,
-)
+from tbhbdev.identity.trailers import KEY_GEN, llm_trailers, trailer_start, utc
 from tbhbdev.repo import location as git_repo
+
+
+def branch_created_at(top: Path) -> str | None:
+    """Return the first branch creation time in the current branch's reflog."""
+    code, branch = git_repo.git("symbolic-ref", "--quiet", "HEAD", cwd=top)
+    if code != 0:
+        return None
+    _, log = git_repo.git(
+        "reflog",
+        "show",
+        "--grep-reflog=^branch: Created from ",
+        "--date=raw",
+        "--format=%gd",
+        branch,
+        cwd=top,
+    )
+    matches = re.findall(r"@\{(\d+) [+-]\d{4}\}", log)
+    return utc(int(matches[-1])) if matches else None
 
 
 def cmd_trailer(msgfile: str, source: str | None, env: Mapping[str, str]) -> int:

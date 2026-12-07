@@ -6,9 +6,6 @@
 import re
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
-lazy from pathlib import Path
-
-from tbhbdev.repo.location import git
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -25,24 +22,6 @@ START_ATTR = re.compile(r"(?<![^\s;])started_at=([^\s;]+)")
 def utc(timestamp: float) -> str:
     """A UTC ISO 8601 time with whole seconds and a Z suffix."""
     return datetime.fromtimestamp(timestamp, UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
-def branch_created_at(top: Path) -> str | None:
-    """Return the first branch creation time in the current branch's reflog."""
-    code, branch = git("symbolic-ref", "--quiet", "HEAD", cwd=top)
-    if code != 0:
-        return None
-    _, log = git(
-        "reflog",
-        "show",
-        "--grep-reflog=^branch: Created from ",
-        "--date=raw",
-        "--format=%gd",
-        branch,
-        cwd=top,
-    )
-    matches = re.findall(r"@\{(\d+) [+-]\d{4}\}", log)
-    return utc(int(matches[-1])) if matches else None
 
 
 def start_ok(value: object) -> str | None:
