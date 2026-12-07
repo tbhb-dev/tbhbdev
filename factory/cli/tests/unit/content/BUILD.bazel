@@ -49,6 +49,7 @@ cli_py_test(
     imports = ["../.."],
     deps = [
         "//factory/cli/src/tbhbdev/content:issue_restore",
+        "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
 )
