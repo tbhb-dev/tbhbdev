@@ -43,10 +43,10 @@ if TYPE_CHECKING:
     from types import ModuleType
 
 
-def test_alpha_is_not_a_tool(capsys: pytest.CaptureFixture[str]) -> None:
+def test_alpha_dispatches_unknown_tool(capsys: pytest.CaptureFixture[str]) -> None:
     assert "alpha" not in cli.TOOLS
     assert cli.main(["alpha", "status"]) == 2
-    assert "tbhbdev: unknown tool 'alpha'" in capsys.readouterr().err
+    assert "tbhbdev: unknown tool 'status'" in capsys.readouterr().err
 
 
 def test_every_registered_command_is_a_tool() -> None:
