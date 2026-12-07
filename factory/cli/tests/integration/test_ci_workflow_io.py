@@ -479,21 +479,16 @@ def test_ci_test_steps_do_not_exclude_slow_external() -> None:
 
 def test_ci_gates_merges_on_bazel_jobs_only() -> None:
     jobs = _workflow_jobs()
-    assert set(jobs) == {
+    required = {
         "affected-targets",
         "bazel",
         "cli-coverage",
         "gazelle-current",
         "design-report",
-        "publish-go-modules",
         "pr-size",
-        "conclusion",
     }
-    conclusion = _mapping(jobs["conclusion"])
-    assert set(_list(conclusion["needs"])) == set(jobs) - {
-        "conclusion",
-        "publish-go-modules",
-    }
+    assert set(jobs) == required | {"conclusion", "publish-go-modules"}
+    assert set(_list(_mapping(jobs["conclusion"])["needs"])) == required
 
 
 @pytest.mark.parametrize(("bypass", "status"), [("always", 0), ("never", 1)])
@@ -545,21 +540,15 @@ def test_ci_go_module_publisher_requires_an_authorized_app(
 
 
 def test_ci_design_report_enforces_go_package_budgets() -> None:
-    jobs = _workflow_jobs()
-    report = _mapping(jobs["design-report"])
-    assert (
-        report["if"]
-        == "github.event_name == 'pull_request' || github.event_name == 'merge_group'"
-    )
-    assert "design-report" in _list(_mapping(jobs["conclusion"])["needs"])
+    report = _mapping(_workflow_jobs()["design-report"])
+    events = ("pull_request", "merge_group")
+    assert report["if"] == " || ".join(f"github.event_name == '{e}'" for e in events)
 
     steps = _workflow_steps(report)
-    runs = [str(step["run"]) for step in steps if "run" in step]
-    assert any(
-        "bazel run" in run and "@tbhb_rules//lint/private/design_report" in run
-        for run in runs
-    )
-    assert any("--go go-base.json go-head.json" in run for run in runs)
+    run = next(str(step["run"]) for step in steps if "run" in step)
+    assert "bazel run" in run
+    assert "@tbhb_rules//lint/private/design_report" in run
+    assert "--go go-base.json go-head.json" in run
     upload = _mapping(steps[-1]["with"])
     assert str(steps[-1]["uses"]).startswith("actions/upload-artifact@")
     assert upload["name"] == "design-report"
@@ -645,9 +634,8 @@ def test_ci_conclusion_requires_the_selection_digest(
     event: str, targets: bytes | None, pr_size: str, accepted: bool
 ) -> None:
     conclusion = _mapping(_workflow_jobs()["conclusion"])
-    required = _list(conclusion["needs"])
     needs: dict[object, dict[str, object]] = {
-        job: {"result": "success"} for job in required
+        job: {"result": "success"} for job in _list(conclusion["needs"])
     }
     needs["pr-size"]["result"] = pr_size
     if event == "workflow_dispatch":

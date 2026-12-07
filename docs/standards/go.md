@@ -33,9 +33,9 @@ This standard applies to all Go modules and Go source, test, and build files in 
 Each Go module declares Bazel test targets for `golangci_lint_test`, `go_mod_tidy_test`, `go_mod_scan_test`, `go_deadcode_test`, `govulncheck_test`, and `format_test`.
 Root `//:nogo` checks Go packages during compilation, and `//:gazelle_test` verifies generated `BUILD.bazel` files.
 `@tbhb_rules//lint:pr_size` enforces pull request line limits in the `pr-size` CI job.
-The `design-report` job compares packages in the Go workspace on the base and head of a pull request or merge group.
-Each metric has a ceiling of its target or the base count, whichever is higher.
-The job counts lines with code in non-test declarations and counts exported package-level names.
+In pull requests and merge groups, `design-report` counts lines containing code in non-test declarations and exported package-level names for each workspace package.
+Each metric can grow to its target.
+If the base count is already higher, the job accepts that count or a reduction.
 Reviewers check rules whose `enforced_by` cites pull request review against changed files until the repository merges those automated checks.
 
 ## Exceptions
