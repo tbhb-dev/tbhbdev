@@ -1,0 +1,25 @@
+{
+  "totals": {
+    "cumulative_component_dependency": 1
+  },
+  "layers": {
+    "app": "entry",
+    "core": "domain"
+  },
+  "modules": {
+    "app": {
+      "abstractness": 0,
+      "distance": 0,
+      "fan_in": 0,
+      "fan_out": 1,
+      "instability": 1
+    },
+    "core": {
+      "abstractness": 0.5,
+      "distance": 0.5,
+      "fan_in": 1,
+      "fan_out": 0,
+      "instability": 0
+    }
+  }
+}

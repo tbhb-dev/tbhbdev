@@ -122,7 +122,11 @@ func (s *treeWalkState) checkOneFlag(
 		if prev, exists := localShort[flag.Shorthand]; exists && prev != flag.Name {
 			return fmt.Errorf(
 				"%w: -%s shared by --%s and --%s on %s",
-				ErrFlagConflict, flag.Shorthand, prev, flag.Name, cmdPath,
+				ErrFlagConflict,
+				flag.Shorthand,
+				prev,
+				flag.Name,
+				cmdPath,
 			)
 		}
 
@@ -132,7 +136,11 @@ func (s *treeWalkState) checkOneFlag(
 	if prevType, exists := s.flagTypes[flag.Name]; exists && prevType != flag.Value.Type() {
 		return fmt.Errorf(
 			"%w: --%s type %s conflicts with %s on %s",
-			ErrFlagConflict, flag.Name, flag.Value.Type(), prevType, cmdPath,
+			ErrFlagConflict,
+			flag.Name,
+			flag.Value.Type(),
+			prevType,
+			cmdPath,
 		)
 	}
 

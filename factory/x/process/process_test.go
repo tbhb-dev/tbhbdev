@@ -15,6 +15,8 @@ import (
 	"go.tbhb.dev/tbhbdev/factory/x/process"
 )
 
+var _ error = (*exec.ExitError)(nil)
+
 const shellPath = "/bin/sh"
 
 func TestRunStreams(t *testing.T) {

@@ -30,6 +30,8 @@ import (
 	"go.opentelemetry.io/otel/metric"
 )
 
+var _ error = syscall.Errno(0)
+
 const (
 	parkedStream     = "PARKED"
 	parkedPrefix     = "parked."

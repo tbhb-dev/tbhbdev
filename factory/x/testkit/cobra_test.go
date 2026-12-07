@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"path/filepath"
 	"testing"
 	"time"
@@ -43,6 +44,15 @@ func newCmd(use, short string) *cobra.Command {
 	return cmd
 }
 
+func writeLine(out io.Writer, line string) error {
+	_, err := fmt.Fprintln(out, line)
+	if err != nil {
+		return fmt.Errorf("write %q: %w", line, err)
+	}
+
+	return nil
+}
+
 func newFixtureTree(state *fixtureState) *cobra.Command {
 	root := newCmd("demo", "Demo command tree")
 	root.PersistentFlags().Bool("verbose", false, "enable verbose output")
@@ -64,12 +74,7 @@ func newFixtureTree(state *fixtureState) *cobra.Command {
 			return nil
 		}
 
-		_, err := fmt.Fprintln(cmd.OutOrStdout(), "repo: tbhbdev")
-		if err != nil {
-			return fmt.Errorf("write view output: %w", err)
-		}
-
-		return nil
+		return writeLine(cmd.OutOrStdout(), "repo: tbhbdev")
 	}
 
 	apply := newCmd(cmdApply, "Apply a record change")
@@ -78,9 +83,9 @@ func newFixtureTree(state *fixtureState) *cobra.Command {
 	apply.RunE = func(cmd *cobra.Command, _ []string) error {
 		state.ran = true
 
-		_, err := fmt.Fprintln(cmd.ErrOrStderr(), "progress: applying item-1")
+		err := writeLine(cmd.ErrOrStderr(), "progress: applying item-1")
 		if err != nil {
-			return fmt.Errorf("write progress: %w", err)
+			return err
 		}
 
 		msg := "applied item-1"
@@ -91,12 +96,7 @@ func newFixtureTree(state *fixtureState) *cobra.Command {
 			state.effects++
 		}
 
-		_, err = fmt.Fprintln(cmd.OutOrStdout(), msg)
-		if err != nil {
-			return fmt.Errorf("write apply output: %w", err)
-		}
-
-		return nil
+		return writeLine(cmd.OutOrStdout(), msg)
 	}
 
 	repo := newCmd(cmdRepo, "Manage repositories")

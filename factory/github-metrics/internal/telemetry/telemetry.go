@@ -24,6 +24,8 @@ import (
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 )
 
+var _ error = syscall.Errno(0)
+
 const idleConnTimeout = 45 * time.Second
 
 var errDefaultTransport = errors.New("default HTTP transport is not an *http.Transport")
