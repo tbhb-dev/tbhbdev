@@ -110,6 +110,7 @@ def resolve(name: str, top: Path, *, unwrapped: bool = False) -> str:
         pins = {}
     pin = pins.get(key)
 
+    # Embedded standalone by install.cli_build; keep stdlib-only.
     home = Path.home()
     data = Path(os.environ.get("XDG_DATA_HOME") or home / ".local/share")
     root = Path(os.environ.get("MISE_DATA_DIR") or data / "mise").absolute()

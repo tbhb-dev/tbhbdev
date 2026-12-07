@@ -9,7 +9,8 @@ import tomllib
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
-from tbhbdev.pinned_tools.resolve import installed_executable
+from tbhbdev.support.base_dirs import load_base_dirs
+from tbhbdev.support.resolve import installed_executable
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -101,8 +102,8 @@ def pin_problems(
 
 def installed_tools(pins: Mapping[str, str], home: Path) -> dict[str, str]:
     """Find executables in the exact mise install directories for these pins."""
-    data = os.environ.get("XDG_DATA_HOME") or home / ".local/share"
-    root = Path(os.environ.get("MISE_DATA_DIR") or Path(data) / "mise")
+    data = load_base_dirs(home=home).data_home
+    root = Path(os.environ.get("MISE_DATA_DIR") or data / "mise")
     tools: dict[str, str] = {}
     for key, pin in pins.items():
         name = CHECK_TOOLS[key]

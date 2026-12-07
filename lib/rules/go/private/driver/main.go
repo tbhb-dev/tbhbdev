@@ -38,6 +38,7 @@ import (
 	"go/parser"
 	"go/token"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"sort"
@@ -426,9 +427,7 @@ func splitXTest(p *flatPackage) *flatPackage {
 	}
 	p.GoFiles, p.CompiledGoFiles = own, own
 	imports := map[string]string{p.PkgPath: p.ID}
-	for path, id := range p.Imports {
-		imports[path] = id
-	}
+	maps.Copy(imports, p.Imports)
 	return &flatPackage{
 		ID:              p.ID + xtestSuffix,
 		Name:            p.Name + "_test",

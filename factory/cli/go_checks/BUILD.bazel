@@ -1,0 +1,156 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@tbhb_rules//format:defs.bzl", "format_test")
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+load("@tbhb_rules//testing:defs.bzl", "expect_failure_test")
+load("@tbhb_rules_go//:defs.bzl", "go_arch_lint_test", "go_deadcode_test", "go_fix_test", "go_mod_scan_test", "go_mod_tidy_test", "govulncheck", "govulncheck_test")
+load(":go_lint.bzl", "golangci_lint_test")
+
+repo_files(visibility = ["//factory/cli:__pkg__"])
+
+GO_TARGETS = [
+    "//factory/cli/cmd/tbhbdev-next",
+    "//factory/cli/internal/domain/repo",
+]
+
+go_arch_lint_test(
+    name = "go_arch_lint_test",
+    size = "small",
+    srcs = GO_TARGETS,
+    config = "//factory/cli:.go-arch-lint.yml",
+    go_mod = "//factory/cli:go.mod",
+)
+
+go_fix_test(
+    name = "go_fix_test",
+    srcs = GO_TARGETS,
+    go_mod = "//factory/cli:go.mod",
+    go_sum = "//factory/cli:go.sum",
+    proxy = "@cli_go_mod_proxy//:proxy",
+)
+
+golangci_lint_test(
+    name = "golangci_lint_test",
+    srcs = GO_TARGETS,
+    expect_linted = ["//factory/cli:go_files"],
+)
+
+go_deadcode_test(
+    name = "go_deadcode_test",
+    srcs = GO_TARGETS,
+)
+
+go_mod_scan_test(
+    name = "go_mod_scan_test",
+    srcs = ["//factory/cli:go_files"],
+    go_mod = "//factory/cli:go.mod",
+    go_sum = "//factory/cli:go.sum",
+    proxy = "@cli_go_mod_proxy//:proxy",
+)
+
+go_mod_tidy_test(
+    name = "go_mod_tidy_test",
+    srcs = ["//factory/cli:go_files"],
+    go_mod = "//factory/cli:go.mod",
+    go_sum = "//factory/cli:go.sum",
+    proxy = "@cli_go_mod_proxy//:proxy",
+)
+
+govulncheck(
+    name = "govulncheck",
+    srcs = GO_TARGETS,
+    go_mod = "//factory/cli:go.mod",
+    go_sum = "//factory/cli:go.sum",
+    proxy = "@cli_go_mod_proxy//:proxy",
+)
+
+govulncheck_test(
+    name = "govulncheck_test",
+    srcs = GO_TARGETS,
+    cacheable = True,
+    go_mod = "//factory/cli:go.mod",
+    go_sum = "//factory/cli:go.sum",
+    proxy = "@cli_go_mod_proxy//:proxy",
+)
+
+format_test(
+    name = "go_format_test",
+    srcs = [
+        "//factory/cli:.golangci.yml",
+        "//factory/cli:go.mod",
+        "//factory/cli:go_files",
+    ],
+    formatters = ["@tbhb_rules_go//:golangci_fmt"],
+    strip_prefix = "factory/cli",
+)
+
+golangci_lint_test(
+    name = "fixture_goodfmt_lint_test",
+    srcs = ["//factory/cli/go_checks/fixtures/internal/domain/goodfmt"],
+)
+
+PROOF_TAGS = ["manual"]
+
+golangci_lint_test(
+    name = "proof_baddep",
+    srcs = ["//factory/cli/go_checks/fixtures/internal/domain/baddep"],
+    tags = PROOF_TAGS,
+)
+
+golangci_lint_test(
+    name = "proof_badprint",
+    srcs = ["//factory/cli/go_checks/fixtures/internal/domain/badprint"],
+    tags = PROOF_TAGS,
+)
+
+go_arch_lint_test(
+    name = "proof_unclassified",
+    size = "small",
+    srcs = GO_TARGETS + ["//factory/cli/go_checks/fixtures/unclassified"],
+    config = "//factory/cli:.go-arch-lint.yml",
+    go_mod = "//factory/cli:go.mod",
+    tags = PROOF_TAGS,
+)
+
+ARCH_FIXTURE_TARGETS = [
+    "//factory/cli/go_checks/fixtures/arch/internal/adapters/x",
+    "//factory/cli/go_checks/fixtures/arch/internal/cli",
+    "//factory/cli/go_checks/fixtures/arch/internal/cmd/a",
+    "//factory/cli/go_checks/fixtures/arch/internal/cmd/b",
+]
+
+go_arch_lint_test(
+    name = "proof_leaf_sibling",
+    size = "small",
+    srcs = ARCH_FIXTURE_TARGETS,
+    config = "//factory/cli/go_checks/fixtures/arch:.go-arch-lint.yml",
+    go_mod = "//factory/cli/go_checks/fixtures/arch:go.mod",
+    tags = PROOF_TAGS,
+)
+
+go_arch_lint_test(
+    name = "proof_adapter_factory",
+    size = "small",
+    srcs = ARCH_FIXTURE_TARGETS,
+    config = "//factory/cli/go_checks/fixtures/arch:.go-arch-lint.yml",
+    go_mod = "//factory/cli/go_checks/fixtures/arch:go.mod",
+    tags = PROOF_TAGS,
+)
+
+PROOF_REASONS = {
+    "proof_adapter_factory": "adapter",
+    "proof_baddep": "\\(depguard\\)",
+    "proof_badprint": "\\(forbidigo\\)",
+    "proof_leaf_sibling": "leaf_b",
+    "proof_unclassified": "unclassified",
+}
+
+[
+    expect_failure_test(
+        name = proof + "_fails",
+        pattern = pattern,
+        test = ":" + proof,
+    )
+    for proof, pattern in PROOF_REASONS.items()
+]

@@ -32,7 +32,7 @@ from tbhbdev.merge.rules import requires_queue
 from tbhbdev.pull_request.attribution import posting_value
 from tbhbdev.pull_request.publish import scan_secrets
 from tbhbdev.pull_request.repository import repo_visibility
-from tbhbdev.pull_request.tools import GH
+from tbhbdev.support.tools import GH
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

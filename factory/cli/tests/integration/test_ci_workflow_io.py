@@ -279,6 +279,132 @@ def test_ci_publishes_affected_targets(
     assert log.read_text().strip() in run.stdout
 
 
+@pytest.mark.parametrize(
+    ("changed", "targets", "cli", "trigger"),
+    [
+        # A Go edit reaches the CLI tests through the root repo_files.
+        (
+            ["go/main.go", "go.mod"],
+            b"//factory/cli/t:t\n",
+            "false",
+            ("pull_request", "HEAD^"),
+        ),
+        (
+            ["lib/x.go"],
+            b"//:a\n",
+            "false",
+            ("pull_request", "HEAD^"),
+        ),
+        (
+            ["factory/cli/src/tbhbdev/x.py"],
+            b"//factory/cli/t:t\n",
+            "true",
+            ("pull_request", "HEAD^"),
+        ),
+        (
+            ["go/main.go", "factory/cli/src/tbhbdev/x.py"],
+            b"//factory/cli/t:t\n",
+            "true",
+            ("pull_request", "HEAD^"),
+        ),
+        (
+            ["go/main.go", "docs/guide.md"],
+            b"//factory/cli/t:t\n",
+            "true",
+            ("pull_request", "HEAD^"),
+        ),
+        # The fallback to every target can't tell what a change reaches.
+        (
+            ["go/main.go"],
+            b"//...\n",
+            "true",
+            ("pull_request", "HEAD^"),
+        ),
+        (
+            ["factory/cli/src/tbhbdev/x.py"],
+            b"//...\n",
+            "true",
+            ("pull_request", "HEAD^"),
+        ),
+        # A blank-base manual dispatch diffs against the first parent.
+        (
+            ["go/main.go"],
+            b"//factory/cli/t:t\n",
+            "false",
+            ("workflow_dispatch", ""),
+        ),
+        (
+            ["go/main.go", "factory/cli/src/tbhbdev/x.py"],
+            b"//factory/cli/t:t\n",
+            "true",
+            ("workflow_dispatch", ""),
+        ),
+        (
+            ["go/main.go"],
+            b"//...\n",
+            "true",
+            ("workflow_dispatch", ""),
+        ),
+        (
+            ["go/main.go"],
+            b"//factory/cli/t:t\n",
+            "false",
+            ("workflow_dispatch", "HEAD^"),
+        ),
+        (
+            ["docs/guide.md"],
+            b"//factory/cli/t:t\n",
+            "true",
+            ("workflow_dispatch", "HEAD^"),
+        ),
+    ],
+)
+def test_ci_skips_cli_coverage_for_go_only_edits(
+    tmp_path: Path,
+    changed: list[str],
+    targets: bytes,
+    cli: str,
+    trigger: tuple[str, str],
+) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    subprocess.run([*GIT, "init", "--quiet"], cwd=repo, check=True)
+    (repo / "base.txt").write_text("base\n")
+    subprocess.run([*GIT, "add", "--all"], cwd=repo, check=True)
+    subprocess.run([*GIT, "commit", "--quiet", "-m", "base"], cwd=repo, check=True)
+    for path in changed:
+        (repo / path).parent.mkdir(parents=True, exist_ok=True)
+        (repo / path).write_text("changed\n")
+    subprocess.run([*GIT, "add", "--all"], cwd=repo, check=True)
+    subprocess.run([*GIT, "commit", "--quiet", "-m", "head"], cwd=repo, check=True)
+
+    steps = _workflow_steps(_workflow_jobs()["affected-targets"])
+    publish = next(step for step in steps if step.get("id") == "selection")
+    source = tmp_path / "targets.txt"
+    source.write_bytes(targets)
+    output = tmp_path / "output"
+    subprocess.run(
+        _shell_command(publish, SHA256SUM),
+        cwd=repo,
+        env={
+            **os.environ,
+            "TARGETS": str(source),
+            "SORTED_TARGETS": str(tmp_path / "affected-targets.txt"),
+            "GITHUB_OUTPUT": str(output),
+            "GITHUB_STEP_SUMMARY": str(tmp_path / "summary"),
+            "ALL": str(targets == b"//...\n").lower(),
+            "EVENT": trigger[0],
+            "BASE_SHA": trigger[1],
+            "HEAD_SHA": "HEAD",
+        },
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    selected = dict(line.split("=", 1) for line in output.read_text().splitlines())
+    assert selected["cli"] == cli
+
+
 def test_ci_test_steps_do_not_exclude_slow_external() -> None:
     jobs = _workflow_jobs()
     test_runs: list[str] = []
@@ -305,6 +431,7 @@ def test_ci_gates_merges_on_bazel_jobs_only() -> None:
         "cli-coverage",
         "gazelle-current",
         "design-report",
+        "publish-go-modules",
         "pr-size",
         "conclusion",
     }
@@ -312,7 +439,60 @@ def test_ci_gates_merges_on_bazel_jobs_only() -> None:
     assert set(_list(conclusion["needs"])) == set(jobs) - {
         "conclusion",
         "design-report",
+        "publish-go-modules",
     }
+
+
+@pytest.mark.parametrize(("bypass", "status"), [("always", 0), ("never", 1)])
+def test_ci_go_module_publisher_requires_an_authorized_app(
+    bypass: str, status: int
+) -> None:
+    job = _mapping(_workflow_jobs()["publish-go-modules"])
+    assert "github.event_name == 'push' && github.ref == 'refs/heads/main'" in str(
+        job["if"]
+    )
+    assert job["environment"] == "go-module-release"
+    step = next(s for s in _workflow_steps(job) if s["name"] == "Verify tag rulesets")
+    rulesets = [
+        {
+            "target": "tag",
+            "enforcement": "active",
+            "current_user_can_bypass": mode,
+            "conditions": {
+                "ref_name": {
+                    "include": [
+                        "refs/tags/factory/config/v*",
+                        "refs/tags/factory/x/v*",
+                    ],
+                    "exclude": (),
+                }
+            },
+            "rules": [{"type": name} for name in rules],
+        }
+        for mode, rules in [(bypass, ["creation"]), ("never", ["update", "deletion"])]
+    ]
+    stub = r"""gh() {
+  case $2 in
+    */rulesets/1) printf '%s\n' "$CREATION_RULES" ;;
+    */rulesets/2) printf '%s\n' "$IMMUTABILITY_RULES" ;;
+  esac
+}
+"""
+    result = subprocess.run(
+        _shell_command(step, stub),
+        env={
+            **os.environ,
+            "GITHUB_REPOSITORY": "org/repo",
+            "CREATION_RULESET": "1",
+            "IMMUTABILITY_RULESET": "2",
+            "CREATION_RULES": json.dumps(rulesets[0]),
+            "IMMUTABILITY_RULES": json.dumps(rulesets[1]),
+        },
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == status, result.stderr
 
 
 def test_ci_design_report_is_a_pull_request_only_artifact() -> None:

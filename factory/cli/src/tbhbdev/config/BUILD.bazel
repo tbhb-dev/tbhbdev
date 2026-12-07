@@ -43,6 +43,7 @@ cli_py_library(
         ":agent",
         ":model",
         "//factory/cli/src/tbhbdev:userconfig",
+        "//factory/cli/src/tbhbdev/support:base_dirs",
         "//factory/cli/src/tbhbdev/support:model",
     ],
 )

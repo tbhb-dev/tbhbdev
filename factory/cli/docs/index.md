@@ -4,6 +4,10 @@ okf_version: "0.2"
 
 # Tools docs
 
+## Architecture
+
+* [Architecture](architecture/index.md) - The architecture of `tbhbdev-next`, the Go command-line tool.
+
 ## Designs
 
 * [GitHub read commands](design/gh-read-commands.md) - GitHub queries, compact output, event waits, and one rule for agent use of the command-line tool.

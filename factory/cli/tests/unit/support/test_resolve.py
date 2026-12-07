@@ -7,7 +7,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from tbhbdev.pinned_tools.resolve import install_pins, resolve
+from tbhbdev.support.resolve import install_pins, resolve
 
 if TYPE_CHECKING:
     from pathlib import Path

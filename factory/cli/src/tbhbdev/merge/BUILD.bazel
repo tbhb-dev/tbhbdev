@@ -24,6 +24,7 @@ cli_py_library(
     srcs = ["body.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
+    deps = ["//factory/cli/src/tbhbdev/support:fence"],
 )
 
 cli_py_library(
@@ -49,7 +50,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/pull_request:attribution",
         "//factory/cli/src/tbhbdev/pull_request:publish",
         "//factory/cli/src/tbhbdev/pull_request:repository",
-        "//factory/cli/src/tbhbdev/pull_request:tools",
+        "//factory/cli/src/tbhbdev/support:tools",
         "@cli_pip//httpx2",
     ],
 )
@@ -77,8 +78,8 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/identity:trailers",
         "//factory/cli/src/tbhbdev/identity/commit:policy",
         "//factory/cli/src/tbhbdev/pull_request:metadata",
-        "//factory/cli/src/tbhbdev/pull_request:tools",
         "//factory/cli/src/tbhbdev/support:github_graphql",
+        "//factory/cli/src/tbhbdev/support:tools",
     ],
 )
 
@@ -109,7 +110,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/pull_request:body",
         "//factory/cli/src/tbhbdev/pull_request:description",
         "//factory/cli/src/tbhbdev/pull_request:prose",
-        "//factory/cli/src/tbhbdev/pull_request:tools",
+        "//factory/cli/src/tbhbdev/support:tools",
     ],
 )
 
@@ -162,7 +163,7 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         "//factory/cli/src/tbhbdev/identity:storage",
-        "//factory/cli/src/tbhbdev/pull_request:tools",
+        "//factory/cli/src/tbhbdev/support:tools",
     ],
 )
 
@@ -177,7 +178,7 @@ cli_py_library(
         ":rules",
         ":write",
         "//factory/cli/src/tbhbdev/pull_request:metadata",
-        "//factory/cli/src/tbhbdev/pull_request:tools",
+        "//factory/cli/src/tbhbdev/support:tools",
     ],
 )
 

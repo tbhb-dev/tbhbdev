@@ -130,7 +130,7 @@ cli_py_library(
     srcs = ["cue_runtime.py"],
     imports = [".."],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = ["//factory/cli/src/tbhbdev/pinned_tools:resolve"],
+    deps = ["//factory/cli/src/tbhbdev/support:resolve"],
 )
 
 cli_py_library(
@@ -184,6 +184,16 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/content:issues",
         "//factory/cli/src/tbhbdev/pull_request:close",
         "//factory/cli/src/tbhbdev/pull_request:issue_creation",
+    ],
+)
+
+cli_py_library(
+    name = "issue_link",
+    srcs = ["issue_link.py"],
+    imports = [".."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        "//factory/cli/src/tbhbdev/pull_request:metadata",
     ],
 )
 
@@ -308,6 +318,7 @@ cli_py_library(
     srcs = ["userconfig.py"],
     imports = [".."],
     visibility = ["//factory/cli:__subpackages__"],
+    deps = ["//factory/cli/src/tbhbdev/support:base_dirs"],
 )
 
 cli_py_library(
