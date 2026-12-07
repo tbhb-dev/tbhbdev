@@ -902,7 +902,7 @@ def test_sub_issues_follow_pages_until_a_short_page(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(issue_roll_up, "_PAGE_SIZE", 1)
-    pages = {1: [{"url": f"{API}/2"}], 2: []}
+    pages: dict[int, list[Json]] = {1: [{"url": f"{API}/2"}], 2: list[Json]()}
     paths: list[str] = []
 
     class Pager:
