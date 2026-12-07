@@ -549,8 +549,8 @@
     },
     "@@tbhb_rules_go+//:extensions.bzl%go_mod_proxy": {
       "general": {
-        "bzlTransitiveDigest": "d+aJfWyHtvw15XRr3GCXF8ABJb7tZ9TtQRIX66t8F8g=",
-        "usagesDigest": "WaftexZsGnDe7RhjzBDEFt1H8HKokSdWYQCQuZgJnIU=",
+        "bzlTransitiveDigest": "Ma2UVs3q0fbX8FPYNN4Z25ZeCqwcX72zuTejmh+UoLY=",
+        "usagesDigest": "v+lEvk1as2KEzoe52h5iO86reFXSHs70DZ7JL4jQb0w=",
         "recordedInputs": [],
         "generatedRepoSpecs": {
           "github_metrics_go_mod_proxy": {
@@ -571,6 +571,27 @@
             "repoRuleId": "@@tbhb_rules_go+//private:go_mod_proxy.bzl%go_mod_proxy_repo",
             "attributes": {
               "go_sum": "@@//factory/event-gateway:go.sum",
+              "proxy_url": "https://proxy.golang.org"
+            }
+          },
+          "cli_go_mod_proxy": {
+            "repoRuleId": "@@tbhb_rules_go+//private:go_mod_proxy.bzl%go_mod_proxy_repo",
+            "attributes": {
+              "go_sum": "@@//factory/cli:go.sum",
+              "proxy_url": "https://proxy.golang.org"
+            }
+          },
+          "config_go_mod_proxy": {
+            "repoRuleId": "@@tbhb_rules_go+//private:go_mod_proxy.bzl%go_mod_proxy_repo",
+            "attributes": {
+              "go_sum": "@@//factory/config:go.sum",
+              "proxy_url": "https://proxy.golang.org"
+            }
+          },
+          "x_go_mod_proxy": {
+            "repoRuleId": "@@tbhb_rules_go+//private:go_mod_proxy.bzl%go_mod_proxy_repo",
+            "attributes": {
+              "go_sum": "@@//factory/x:go.sum",
               "proxy_url": "https://proxy.golang.org"
             }
           },
