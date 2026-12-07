@@ -69,7 +69,7 @@ MAPPINGS = {"dict", "builtins.dict", "typing.Dict"} | {
 class Report(TypedDict):
     totals: dict[str, int]
     modules: dict[str, graph.ModuleMetrics]
-    commandImportPath: NotRequired[list[str]]
+    chain: NotRequired[list[str]]
 
 
 class Budget(TypedDict, total=False):

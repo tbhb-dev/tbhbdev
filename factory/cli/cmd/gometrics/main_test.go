@@ -112,7 +112,7 @@ func TestMeasureCommandImportDepth(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	want := `"commandImportPath":["cmd/app","internal/bridge","internal/domain/deep"]`
+	want := `"chain":["cmd/app","internal/bridge","internal/domain/deep"]`
 	if !strings.Contains(string(data), want) {
 		t.Errorf("report = %s, want %s", data, want)
 	}

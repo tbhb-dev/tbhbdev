@@ -36,9 +36,9 @@ type Metrics map[string]float64
 
 // Report is the JSON the Python design report reads in place of a source tree.
 type Report struct {
-	Totals            map[string]int     `json:"totals"`
-	Modules           map[string]Metrics `json:"modules"`
-	CommandImportPath []string           `json:"commandImportPath,omitempty"`
+	Totals  map[string]int     `json:"totals"`
+	Modules map[string]Metrics `json:"modules"`
+	Chain   []string           `json:"chain,omitempty"`
 }
 
 func main() {
@@ -115,7 +115,7 @@ func measure(dir string) (Report, error) {
 		}
 	}
 
-	report := Report{Totals: map[string]int{}, Modules: map[string]Metrics{}, CommandImportPath: nil}
+	report := Report{Totals: map[string]int{}, Modules: map[string]Metrics{}, Chain: nil}
 	paths := map[string][]string{}
 
 	for _, pkg := range loaded {
@@ -129,7 +129,7 @@ func measure(dir string) (Report, error) {
 
 		if pkg.Name == "main" {
 			path := longestDomainPath(edges, module, paths)
-			report.CommandImportPath = longerPath(report.CommandImportPath, path)
+			report.Chain = longerPath(report.Chain, path)
 		}
 	}
 
