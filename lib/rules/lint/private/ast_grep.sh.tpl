@@ -43,7 +43,8 @@ status=0
 for config in "${configs[@]}"; do
   # Short diagnostics go to stdout, including findings below error severity.
   # A suppression may belong to a rule in another config scanned by this loop.
-  "$tool" scan --config "$runfiles/$config" --report-style short --color never --off=unused-suppression \
+  "$tool" scan --config "$runfiles/$config" --report-style short --color never \
+    --off=unused-suppression --error=no-suppress-all \
     --no-ignore hidden --no-ignore dot --no-ignore exclude --no-ignore global --no-ignore vcs . \
     >"$work/diagnostics" || status=$?
   if [[ -s $work/diagnostics ]]; then

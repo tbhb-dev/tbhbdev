@@ -2,7 +2,6 @@
 
 import difflib
 import json
-import re
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
@@ -93,14 +92,7 @@ def merged_config(harness: str, config: Json) -> Json:
         return {**merged, "env": {**fields, **AGENT_ENVIRONMENT}}
     if harness == CODEX:
         return merge_events(config, codex_hooks())
-    desired = agy_hooks()
-    # Earlier installers put an extra word in their namespaced group names.
-    kept = {
-        key: value
-        for key, value in config.items()
-        if key in desired or re.sub(r"^tbhbdev-[a-z]+-", "tbhbdev-", key) not in desired
-    }
-    return {**kept, **desired}
+    return {**config, **agy_hooks()}
 
 
 def parse_config(text: str | None) -> Json:
