@@ -10,3 +10,4 @@ Contributors and automation read `docs/`. Products depend on `lib/` only and mus
 - [Constitution](constitution/README.md) — Full draft text of the factory constitution.
 - [Models](models/README.md) — Formal and semi-formal system models.
 - [Standard for writing standards](standards/standards.md) — How to write and change a repository standard.
+- [Configuration standard](standards/configuration.md) — Layers, permissions, and origins for command-line tool settings.
