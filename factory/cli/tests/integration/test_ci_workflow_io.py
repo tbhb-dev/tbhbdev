@@ -487,6 +487,8 @@ def test_ci_gates_merges_on_bazel_jobs_only() -> None:
         "design-report",
         "publish-go-modules",
         "pr-size",
+        "release-assets",
+        "release-run",
         "conclusion",
     }
     conclusion = _mapping(jobs["conclusion"])

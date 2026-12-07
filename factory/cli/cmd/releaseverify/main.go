@@ -17,7 +17,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"strings"
 )
 
@@ -25,113 +24,148 @@ const (
 	manifestName = "SHA256SUMS"
 	exitFailure  = 1
 	exitUsage    = 2
+	argCount     = 2
 )
 
-type asset struct{ goos, goarch string }
+var (
+	errUsage    = errors.New("usage: releaseverify DIR VERSION")
+	errDigest   = errors.New("digest does not match the manifest")
+	errCPU      = errors.New("wrong format or cpu")
+	errStamp    = errors.New("stamp not found")
+	errUnlisted = errors.New("not an asset of this release")
+)
 
-func (a asset) name() string { return "tbhbdev-next_" + a.goos + "_" + a.goarch }
+// asset is one release file and the format and CPU it must have, as identify
+// reports them.
+type asset struct {
+	name     string
+	identity string
+}
 
-var assets = []asset{{"linux", "amd64"}, {"linux", "arm64"}, {"darwin", "amd64"}, {"darwin", "arm64"}}
+func assets() []asset {
+	return []asset{
+		{"tbhbdev-next_linux_amd64", "elf ELFCLASS64 EM_X86_64"},
+		{"tbhbdev-next_linux_arm64", "elf ELFCLASS64 EM_AARCH64"},
+		{"tbhbdev-next_darwin_amd64", "macho Exec CpuAmd64"},
+		{"tbhbdev-next_darwin_arm64", "macho Exec CpuArm64"},
+	}
+}
 
 func main() {
 	os.Exit(run(os.Args[1:], os.Stderr))
 }
 
 func run(args []string, stderr io.Writer) int {
-	if len(args) != 2 || args[1] == "" {
-		fmt.Fprintln(stderr, "usage: releaseverify DIR VERSION")
+	err := errUsage
 
-		return exitUsage
+	if len(args) == argCount {
+		pair := [2]string(args)
+		err = verify(pair[0], pair[1])
 	}
 
-	if err := verify(args[0], args[1]); err != nil {
-		fmt.Fprintln(stderr, err)
+	if err == nil {
+		return 0
+	}
 
+	code := exitFailure
+	if errors.Is(err, errUsage) {
+		code = exitUsage
+	}
+
+	_, writeErr := fmt.Fprintln(stderr, err)
+	if writeErr != nil {
 		return exitFailure
 	}
 
-	return 0
+	return code
 }
 
 // verify checks every asset and the manifest, and reports all failures.
-func verify(dir, version string) error {
-	manifest, err := os.ReadFile(filepath.Join(dir, manifestName))
+func verify(dir, version string) (err error) {
+	if version == "" {
+		return errUsage
+	}
+
+	root, err := os.OpenRoot(dir)
 	if err != nil {
-		return err
+		return fmt.Errorf("open %s: %w", dir, err)
+	}
+
+	defer func() { err = errors.Join(err, root.Close()) }()
+
+	manifest, err := root.ReadFile(manifestName)
+	if err != nil {
+		return fmt.Errorf("read the manifest: %w", err)
 	}
 
 	digests := map[string]string{}
 
 	for line := range strings.SplitSeq(strings.TrimSpace(string(manifest)), "\n") {
-		if digest, name, ok := strings.Cut(line, "  "); ok {
+		digest, name, ok := strings.Cut(line, "  ")
+		if ok {
 			digests[name] = digest
 		}
 	}
 
 	var errs []error
 
-	for _, a := range assets {
-		if err := verifyAsset(dir, a, digests[a.name()], version); err != nil {
-			errs = append(errs, fmt.Errorf("%s: %w", a.name(), err))
+	for _, target := range assets() {
+		err = verifyAsset(root, target, digests[target.name], version)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", target.name, err))
 		}
 
-		delete(digests, a.name())
+		delete(digests, target.name)
 	}
 
 	for name := range digests {
-		errs = append(errs, fmt.Errorf("%s is not in %s of this release", name, manifestName))
+		errs = append(errs, fmt.Errorf("%s in %s: %w", name, manifestName, errUnlisted))
 	}
 
 	return errors.Join(errs...)
 }
 
-func verifyAsset(dir string, a asset, want, version string) error {
-	data, err := os.ReadFile(filepath.Join(dir, a.name()))
+func verifyAsset(root *os.Root, target asset, want, version string) error {
+	data, err := root.ReadFile(target.name)
+	if err != nil {
+		return fmt.Errorf("read: %w", err)
+	}
+
+	sum := sha256.Sum256(data)
+
+	got := hex.EncodeToString(sum[:])
+	if got != want {
+		return fmt.Errorf("%w: got %s, want %q", errDigest, got, want)
+	}
+
+	got, err = identify(data)
 	if err != nil {
 		return err
 	}
 
-	sum := sha256.Sum256(data)
-	if got := hex.EncodeToString(sum[:]); got != want {
-		return fmt.Errorf("digest %s does not match the manifest's %q", got, want)
-	}
-
-	if err := checkCPU(data, a); err != nil {
-		return err
+	if got != target.identity {
+		return fmt.Errorf("%w: got %q, want %q", errCPU, got, target.identity)
 	}
 
 	if !bytes.Contains(data, []byte(version)) {
-		return fmt.Errorf("stamp %q not found", version)
+		return fmt.Errorf("%w: %q", errStamp, version)
 	}
 
 	return nil
 }
 
-// checkCPU parses the executable and compares its format and CPU to the asset's.
-func checkCPU(data []byte, a asset) error {
-	if a.goos == "linux" {
-		file, err := elf.NewFile(bytes.NewReader(data))
-		if err != nil {
-			return err
-		}
-
-		want := map[string]elf.Machine{"amd64": elf.EM_X86_64, "arm64": elf.EM_AARCH64}[a.goarch]
-		if file.Class != elf.ELFCLASS64 || file.Machine != want {
-			return fmt.Errorf("cpu %v %v, want 64-bit %v", file.Class, file.Machine, want)
-		}
-
-		return nil
+// identify names the format and CPU of an executable, as "elf CLASS MACHINE" or
+// "macho TYPE CPU".
+func identify(data []byte) (string, error) {
+	file, elfErr := elf.NewFile(bytes.NewReader(data))
+	if elfErr == nil {
+		return fmt.Sprintf("elf %v %v", file.Class, file.Machine), nil
 	}
 
-	file, err := macho.NewFile(bytes.NewReader(data))
-	if err != nil {
-		return err
+	obj, machoErr := macho.NewFile(bytes.NewReader(data))
+	if machoErr == nil {
+		return fmt.Sprintf("macho %v %v", obj.Type, obj.Cpu), nil
 	}
 
-	want := map[string]macho.Cpu{"amd64": macho.CpuAmd64, "arm64": macho.CpuArm64}[a.goarch]
-	if file.Cpu != want || file.Type != macho.TypeExec {
-		return fmt.Errorf("cpu %v type %v, want %v executable", file.Cpu, file.Type, want)
-	}
-
-	return nil
+	return "", fmt.Errorf("%w: %w", errCPU, errors.Join(elfErr, machoErr))
 }
