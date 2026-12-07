@@ -11,14 +11,17 @@ import (
 )
 
 const (
+	userSource       = "user.toml"
 	repositorySource = "repo.toml"
+	worktreeSource   = "worktree.toml"
 	timeoutKey       = "cli.github_timeout"
 	hourlyLimitKey   = "gh_budget.hourly_limit"
+	coreFloorKey     = "gh_budget.core_floor"
 	analyticsFileKey = "analytics.password_file"
 )
 
 func user(values map[string]any) config.Input {
-	return config.Input{Layer: config.LayerUser, Source: "user.toml", Values: values}
+	return config.Input{Layer: config.LayerUser, Source: userSource, Values: values}
 }
 
 func TestNewLoadsDefaults(t *testing.T) {
@@ -53,7 +56,7 @@ func TestNewMergesNestedValuesAndKeepsOrigins(t *testing.T) {
 	limit, _ := cfg.Get(hourlyLimitKey)
 	timeout, _ := cfg.Get(timeoutKey)
 
-	if limit.Value != 4000 || limit.Origin != (config.Origin{Layer: config.LayerUser, Source: "user.toml"}) {
+	if limit.Value != 4000 || limit.Origin != (config.Origin{Layer: config.LayerUser, Source: userSource}) {
 		t.Errorf("hourly_limit = %+v; want 4000 from user.toml", limit)
 	}
 
@@ -120,6 +123,76 @@ func TestNewRejectsBadInput(t *testing.T) {
 				t.Errorf("New() error = %v; want it to contain %q", err, testCase.want)
 			}
 		})
+	}
+}
+
+func TestNewAcceptsIndependentBudgetBounds(t *testing.T) {
+	t.Parallel()
+
+	cfg, err := config.New(
+		user(map[string]any{hourlyLimitKey: 300}),
+		config.Input{
+			Layer:  config.LayerWorktree,
+			Source: worktreeSource,
+			Values: map[string]any{coreFloorKey: 1000},
+		},
+	)
+	if err != nil {
+		t.Fatalf("New() error = %v", err)
+	}
+
+	wantLimitOrigin := config.Origin{Layer: config.LayerUser, Source: userSource}
+	limit, limitOK := cfg.Get(hourlyLimitKey)
+
+	if !limitOK || limit.Value != 300 || limit.Origin != wantLimitOrigin {
+		t.Errorf("Get(%s) = %+v, %v; want 300 from %+v", hourlyLimitKey, limit, limitOK, wantLimitOrigin)
+	}
+
+	wantFloorOrigin := config.Origin{Layer: config.LayerWorktree, Source: worktreeSource}
+	floor, floorOK := cfg.Get(coreFloorKey)
+
+	if !floorOK || floor.Value != 1000 || floor.Origin != wantFloorOrigin {
+		t.Errorf("Get(%s) = %+v, %v; want 1000 from %+v", coreFloorKey, floor, floorOK, wantFloorOrigin)
+	}
+}
+
+func TestNewAcceptsZeroHourlyLimitWithPositiveCoreFloor(t *testing.T) {
+	t.Parallel()
+
+	cfg, err := config.New(user(map[string]any{hourlyLimitKey: 0, coreFloorKey: 1000}))
+	if err != nil {
+		t.Fatalf("New() error = %v", err)
+	}
+
+	limit, limitOK := cfg.Get(hourlyLimitKey)
+	if !limitOK || limit.Value != 0 {
+		t.Errorf("Get(%s) = %+v, %v; want 0", hourlyLimitKey, limit, limitOK)
+	}
+
+	floor, floorOK := cfg.Get(coreFloorKey)
+	if !floorOK || floor.Value != 1000 {
+		t.Errorf("Get(%s) = %+v, %v; want 1000", coreFloorKey, floor, floorOK)
+	}
+}
+
+func TestNewOrdersLayersByPrecedence(t *testing.T) {
+	t.Parallel()
+
+	cfg, err := config.New(
+		config.Input{
+			Layer:  config.LayerFlags,
+			Source: "flags",
+			Values: map[string]any{timeoutKey: 15},
+		},
+		user(map[string]any{timeoutKey: 45}),
+	)
+	if err != nil {
+		t.Fatalf("New() error = %v", err)
+	}
+
+	got, _ := cfg.Get(timeoutKey)
+	if got.Value != 15 || got.Origin.Layer != config.LayerFlags {
+		t.Errorf("Get(%s) = %+v; want 15 from flags", timeoutKey, got)
 	}
 }
 

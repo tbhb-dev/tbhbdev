@@ -196,6 +196,17 @@ sh_test(
     }),
 )
 
+filegroup(
+    name = "go_golden_update_rules",
+    srcs = glob(["rules/go_golden_update/**/*.yml"]),
+    visibility = ["//visibility:public"],
+)
+
+ast_grep_test(
+    name = "go_golden_update_rule_test",
+    rule_dir = ":go_golden_update_rules",
+)
+
 ast_grep_lint(
     name = "clean",
     srcs = ["testdata/clean.py"],
