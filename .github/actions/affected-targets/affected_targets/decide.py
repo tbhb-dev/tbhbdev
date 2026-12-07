@@ -65,7 +65,7 @@ GITLEAKS = (
 def initial_reason(event, head, want, query):
     if not want:
         return f"no event head to check the checkout {head} against"
-    if event not in {"pull_request", "merge_group", "workflow_dispatch"}:
+    if event not in {"pull_request", "merge_group", "workflow_dispatch", "schedule"}:
         return f"a '{event}' event tests everything"
     if head != want:
         return f"the checkout {head} is not the event's head {want}"

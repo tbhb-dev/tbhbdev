@@ -10,6 +10,7 @@ allow:
 
 components:
   x: {in: "."}
+  errs: {in: "errs"}
   testkit: {in: testkit}
 
 vendors:
@@ -17,6 +18,7 @@ vendors:
 
 deps:
   x: {mayDependOn: [x]}
+  errs: {mayDependOn: [errs]}
   testkit:
     mayDependOn: [testkit]
     canUse: [testscript]
