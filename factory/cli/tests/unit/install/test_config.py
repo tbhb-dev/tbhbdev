@@ -4,6 +4,7 @@ import json
 import os
 from typing import TYPE_CHECKING, cast
 
+import pytest
 from unit.install.expectations import THEIRS, marked
 
 from tbhbdev.install import config as harness_config
@@ -11,8 +12,6 @@ from tbhbdev.install import files, hooks
 
 if TYPE_CHECKING:
     from pathlib import Path
-
-    import pytest
 
     from tbhbdev.install.model import Json
 
@@ -91,7 +90,8 @@ def test_install_config_keeps_the_users_settings_and_backs_up(
     monkeypatch.setattr(files, "stamp", lambda: "T")
     path = isolated_home / ".claude" / "settings.json"
     path.parent.mkdir()
-    old = {"model": "opus", "hooks": {"Stop": [{"hooks": [THEIRS]}]}}
+    legacy = {"command": "tbhbdev alpha run-stop-hook claude # tbhbdev alpha install"}
+    old = {"model": "opus", "hooks": {"Stop": [{"hooks": [THEIRS, legacy]}]}}
     path.write_text(json.dumps(old))
     assert harness_config.install_config("claude", {}, dry_run=False) == 0
     backup = path.with_name("settings.json.tbhbdev-backup.T")
@@ -103,7 +103,7 @@ def test_install_config_keeps_the_users_settings_and_backs_up(
         "model": "opus",
         "hooks": {
             **hooks.claude_hooks(),
-            "Stop": [{"hooks": [THEIRS]}, *hooks.stop_hooks("claude")["Stop"]],
+            "Stop": [*hooks.stop_hooks("claude")["Stop"], {"hooks": [THEIRS]}],
         },
         "env": {"SSH_AUTH_SOCK": ""},
     }
@@ -187,25 +187,27 @@ def test_install_config_reports_a_config_it_cannot_write(
         config.chmod(0o700)
 
 
-def test_install_config_fills_an_empty_config(
+USER_HOOKS = b'{ "hooks": {"Stop": [{"hooks": [{"command":"my hook"}]}]} }\r\n'
+
+
+@pytest.mark.parametrize(
+    ("harness", "relative"),
+    [("claude", ".claude/settings.json"), ("codex", ".codex/hooks.json")],
+)
+@pytest.mark.parametrize(("old", "status"), [(b"", 1), (b" \t\n", 1), (USER_HOOKS, 0)])
+def test_install_config_preserves_blank_or_user_only_settings(
     isolated_home: Path,
-    capsys: pytest.CaptureFixture[str],
-    monkeypatch: pytest.MonkeyPatch,
+    harness: str,
+    relative: str,
+    old: bytes,
+    status: int,
 ) -> None:
-    monkeypatch.setattr(files, "stamp", lambda: "T")
-    path = isolated_home / ".claude" / "settings.json"
+    path = isolated_home / relative
     path.parent.mkdir()
-    path.write_text("\n")
-    assert harness_config.install_config("claude", {}, dry_run=False) == 0
-    backup = path.with_name("settings.json.tbhbdev-backup.T")
-    assert capsys.readouterr().out == (
-        f"claude: wrote {path}; the old one is {backup}\n"
-    )
-    assert backup.read_text() == "\n"
-    assert json.loads(path.read_text()) == {
-        "hooks": hooks.claude_hooks(),
-        "env": {"SSH_AUTH_SOCK": ""},
-    }
+    path.write_bytes(old)
+    assert harness_config.install_config(harness, {}, dry_run=False) == status
+    assert path.read_bytes() == old
+    assert sorted(path.parent.iterdir()) == [path]
 
 
 def test_install_config_other_harnesses_trust_nothing(isolated_home: Path) -> None:

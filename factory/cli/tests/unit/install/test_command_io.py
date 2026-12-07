@@ -9,6 +9,7 @@ import tomllib
 from typing import TYPE_CHECKING
 
 import pytest
+from unit.install.conftest import make_repo
 from unit.install.expectations import (
     FOREIGN_CONFIG,
     marked,
@@ -49,19 +50,10 @@ def test_main_migrates_alpha_user_state(world: World) -> None:
     assert (new / "identity.json").read_text() == "{}"
     assert new.stat().st_mode & 0o777 == 0o700
     assert command.main([], "p") == 0
-
-
-def test_main_reports_colliding_state_directories(world: World) -> None:
-    parent = world.home.parent / "xdg-state" / "tbhbdev"
-    old = parent / "tbhb-alpha"
-    new = parent / "tbhbdev-state"
-    for path in (old, new):
-        path.mkdir(parents=True)
-        (path / "identity.json").write_text(path.name)
-
+    old.mkdir()
     assert command.main([], "p") == 1
-    assert (old / "identity.json").read_text() == old.name
-    assert (new / "identity.json").read_text() == new.name
+    assert old.is_dir()
+    assert (new / "identity.json").read_text() == "{}"
 
 
 def test_main_fails_when_only_the_statusline_step_fails(
@@ -99,11 +91,22 @@ def test_main_installs_the_git_hooks_and_every_harness(
     assert (world.hooks / "commit-msg").is_file()
 
 
-def test_main_hooks_only_installs_every_harness(world: World) -> None:
+def test_hooks_only_installs_harnesses_and_migrates_git_hooks(
+    world: World,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    clone = make_repo(world.home / "Code/github.com/tbhb-dev/example")
+    managed = clone / ".git" / "hooks"
+    legacy = "# tbhbdev alpha agent identity hook (tbhbdev alpha install)\n"
+    shims = [managed / name for name in ("commit-msg", "pre-push")]
+    for path in shims:
+        path.write_text(legacy)
+    monkeypatch.chdir(world.home)
     assert command.main(["--hooks-only"], "tbhbdev install") == 0
+    for path in shims:
+        assert "# tbhbdev agent identity hook (tbhbdev install)" in path.read_text()
     assert (world.home / ".claude" / "settings.json").is_file()
     assert (world.home / ".codex" / "hooks.json").is_file()
-    assert (world.home / ".gemini" / "config" / "hooks.json").is_file()
     assert world.prek_calls() == []
     assert not gh_shim.bin_dir().exists()
 
@@ -249,7 +252,11 @@ def test_main_keeps_existing_settings_and_codex_keys(
 ) -> None:
     settings = world.home / ".claude" / "settings.json"
     settings.parent.mkdir()
-    settings.write_text(json.dumps({"env": {"FOO": "1"}, "model": "opus"}))
+    settings.write_text(
+        json.dumps(
+            {"hooks": hooks.stop_hooks("claude"), "env": {"FOO": "1"}, "model": "opus"}
+        )
+    )
     config = world.home / ".codex" / "config.toml"
     config.parent.mkdir()
     config.write_text(
@@ -279,7 +286,10 @@ def test_main_twice_with_existing_configs_changes_nothing_the_second_time(
 ) -> None:
     settings = world.home / ".claude" / "settings.json"
     settings.parent.mkdir()
-    settings.write_text(json.dumps({"env": {"FOO": "1", "SSH_AUTH_SOCK": "/x"}}))
+    existing = {"FOO": "1", "SSH_AUTH_SOCK": "/x"}
+    settings.write_text(
+        json.dumps({"hooks": hooks.stop_hooks("claude"), "env": existing})
+    )
     config = world.home / ".codex" / "config.toml"
     config.parent.mkdir()
     config.write_text(

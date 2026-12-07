@@ -1,5 +1,6 @@
 """Install Git hook shims that chain prek and the CLI."""
 
+import os
 import sys
 from pathlib import Path
 
@@ -79,8 +80,12 @@ def install_identity_hook(
         except FileNotFoundError as exc:
             message = f"prek install -f --hook-type {name} wrote no {hook}"
             raise InstallError(message) from exc
+    write_identity_hook(hook, verb)
+
+
+def write_identity_hook(hook: Path, verb: str) -> None:
     hook.write_text(
-        identity_shim(name, verb, TBHB_DEV_ORIGIN_ERE, AGENT_MARKERS, AGENT_EMAIL)
+        identity_shim(hook.name, verb, TBHB_DEV_ORIGIN_ERE, AGENT_MARKERS, AGENT_EMAIL)
     )
     hook.chmod(0o755)
 
@@ -101,7 +106,37 @@ def install_pre_push_hook(hooks: Path) -> None:
     legacy = hooks / "pre-push.legacy"
     if legacy.is_file() and identity_hook_text(legacy.read_text(errors="replace")):
         legacy.unlink()
+    write_pre_push_hook(hook)
+
+
+def write_pre_push_hook(hook: Path) -> None:
+    """Write just the guard wrapper, leaving the prek chain in place."""
     # The base interpreter outlives the worktree that installed these shared hooks.
     python = Path(sys.base_prefix, "bin", "python3")
     hook.write_text(pre_push_shim(python, TBHB_DEV_ORIGIN.pattern, {}))
     hook.chmod(0o755)
+
+
+def has_pre_push_chain(hooks: Path) -> bool:
+    """Whether the existing managed wrapper already has an executable chain."""
+    hook = hooks / "pre-push"
+    chain = hooks / "pre-push.prek"
+    return (
+        hook.is_file()
+        and identity_hook_text(hook.read_text(errors="replace"))
+        and chain.is_file()
+        and os.access(chain, os.X_OK)
+    )
+
+
+def migrate_git_shim(hook: Path, verb: str = "") -> None:
+    """Refresh an alpha-marked wrapper without reinstalling its chain."""
+    if (
+        not hook.is_symlink()
+        and hook.is_file()
+        and LEGACY_IDENTITY_SHIM_MARK.search(hook.read_text(errors="replace"))
+    ):
+        if verb:
+            write_identity_hook(hook, verb)
+        else:
+            write_pre_push_hook(hook)

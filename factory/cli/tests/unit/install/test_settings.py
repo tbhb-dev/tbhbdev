@@ -95,10 +95,8 @@ def test_merge_events_is_idempotent_and_keeps_everything_else() -> None:
     assert settings.merge_events(once, DESIRED) == once
 
 
-@pytest.mark.parametrize(
-    "marked", [MINE, {"command": "tbhbdev alpha old # tbhbdev alpha install"}]
-)
-def test_merge_events_replaces_its_own_where_they_stood(marked: Json) -> None:
+def test_merge_events_replaces_its_own_where_they_stood() -> None:
+    marked = {"command": "tbhbdev alpha old # tbhbdev alpha install"}
     config: Json = {
         "hooks": {
             "Pre": [
@@ -139,15 +137,29 @@ def test_merge_events_refuses_a_config_it_cannot_read(
         settings.merge_events(config, DESIRED)
 
 
-def test_merge_groups_sets_its_named_groups_and_keeps_the_rest() -> None:
-    config: Json = {
-        "mine": {"Pre": []},
-        "tbhbdev-identity": {"old": []},
-        "tbhbdev-alpha-identity": {"old": []},
+def test_merge_antigravity_keeps_user_handlers_in_legacy_groups() -> None:
+    old = {"command": "tbhbdev alpha old # tbhbdev alpha install"}
+    name = "tbhbdev-alpha-identity"
+    merged = settings.merged_config(
+        "antigravity",
+        {
+            "tbhbdev-alpha-run-stop": {"Stop": [old]},
+            name: {
+                "SessionStart": [old, THEIRS],
+                "PreToolUse": [{"hooks": [old, THEIRS]}],
+                "metadata": "keep",
+            },
+        },
+    )
+    assert merged == {
+        **hooks.agy_hooks(),
+        name: {
+            "SessionStart": [THEIRS],
+            "PreToolUse": [{"hooks": [THEIRS]}],
+            "metadata": "keep",
+        },
     }
-    merged = settings.merged_config("antigravity", config)
-    assert merged == {"mine": {"Pre": []}, **hooks.agy_hooks()}
-    assert list(merged)[:2] == ["mine", "tbhbdev-identity"]
+    assert settings.merged_config("antigravity", merged) == merged
 
 
 def test_merged_config_per_harness() -> None:
@@ -171,7 +183,6 @@ def test_merged_config_refuses_an_env_that_is_not_an_object() -> None:
 
 def test_parse_config() -> None:
     assert settings.parse_config(None) == {}
-    assert settings.parse_config(" \t\n") == {}
     assert settings.parse_config('{"a": 1}\n') == {"a": 1}
     with pytest.raises(model.InstallError, match=r"^it is not a JSON object$"):
         settings.parse_config("[]")

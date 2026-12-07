@@ -27,10 +27,12 @@ def install_config(harness: str, env: Mapping[str, str], *, dry_run: bool) -> in
     path = config_path(harness, env, Path.home())
     try:
         old, config = read_config(path)
-        merged = merged_config(harness, config)
+        merged = merged_config(harness, config, install_missing=old is None)
     except InstallError as exc:
         print(f"{PROG}: {harness}: cannot merge into {path}: {exc}", file=sys.stderr)
         return 1
+    if merged is config:
+        return 0
     if old is not None and merged == config:
         print(f"{harness}: {path} is up to date")
         status = 0
@@ -38,7 +40,7 @@ def install_config(harness: str, env: Mapping[str, str], *, dry_run: bool) -> in
         new = format_config(merged)
         status = apply_config(harness, path, old, new, dry_run=dry_run)
     if harness == CODEX and status == 0:
-        status = trust_codex_hooks(path, merged, env, dry_run=dry_run)
+        status = trust_codex_hooks(path, config, merged, env, dry_run=dry_run)
     return status
 
 

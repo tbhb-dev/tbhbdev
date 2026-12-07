@@ -58,13 +58,6 @@ def test_read_config(tmp_path: Path) -> None:
         files.read_config(path)
 
 
-@pytest.mark.parametrize("text", ["", " \n\t\n"])
-def test_read_config_empty_is_the_empty_object(tmp_path: Path, text: str) -> None:
-    path = tmp_path / "c.json"
-    path.write_text(text)
-    assert files.read_config(path) == (text, {})
-
-
 def test_read_config_reports_a_file_it_cannot_read(tmp_path: Path) -> None:
     path = tmp_path / "c.json"
     path.write_bytes(b"\xff{}")

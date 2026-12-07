@@ -10,8 +10,10 @@ from tbhbdev.install.files import migrate_state
 from tbhbdev.install.git.lock import LOCK_WAIT, hooks_lock
 from tbhbdev.install.git.prek import find_prek, prek_install
 from tbhbdev.install.git.shims import (
+    has_pre_push_chain,
     install_identity_hook,
     install_pre_push_hook,
+    migrate_git_shim,
     require_pre_push_hook,
 )
 from tbhbdev.install.model import PROG, InstallError
@@ -25,7 +27,9 @@ if TYPE_CHECKING:
 HOOKS_PATH = ("config", "--get", "core.hooksPath")
 
 
-def install_git_hooks(cwd: Path | None, *, dry_run: bool) -> int:
+def install_git_hooks(
+    cwd: Path | None, *, dry_run: bool, migrate_only: bool = False
+) -> int:
     """Install the git hooks of the clone containing `cwd`."""
     code, out = git(
         "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir",
@@ -51,28 +55,52 @@ def install_git_hooks(cwd: Path | None, *, dry_run: bool) -> int:
         return status
     hooks = common / "hooks"
     try:
+        if migrate_only:
+            with hooks_lock(hooks, LOCK_WAIT):
+                for name, verb in (*IDENTITY_HOOKS, ("pre-push", "")):
+                    migrate_git_shim(hooks / name, verb)
+        else:
+            refresh_git_hooks(top, hooks, dry_run=dry_run)
+    except (InstallError, OSError) as exc:
+        print(f"{PROG}: error: {exc}", file=sys.stderr)
+        return 1
+    return status
+
+
+def refresh_git_hooks(top: Path, hooks: Path, *, dry_run: bool) -> None:
+    """Install the managed hooks while preserving an existing pre-push chain."""
+    require_pre_push_hook(hooks)
+    if dry_run:
+        names = ", ".join(name for name, _ in IDENTITY_HOOKS)
+        print(
+            "would install prek's pre-commit and pre-push hooks"
+            f" and the {names} identity hooks in {hooks}"
+        )
+        return
+    prek = find_prek(top)
+    hooks.mkdir(exist_ok=True)
+    with hooks_lock(hooks, LOCK_WAIT):
         require_pre_push_hook(hooks)
-        if dry_run:
-            names = ", ".join(name for name, _ in IDENTITY_HOOKS)
-            print(
-                "would install prek's pre-commit and pre-push hooks"
-                f" and the {names} identity hooks in {hooks}"
-            )
-            return status
-        prek = find_prek(top)
-        hooks.mkdir(exist_ok=True)
-        with hooks_lock(hooks, LOCK_WAIT):
-            require_pre_push_hook(hooks)
+        if has_pre_push_chain(hooks):
+            prek_install(prek, top, "--hook-type", "pre-commit")
+            migrate_git_shim(hooks / "pre-push")
+        else:
             prek_install(
                 prek, top, "--hook-type", "pre-commit", "--hook-type", "pre-push"
             )
             install_pre_push_hook(hooks)
-            for pair in IDENTITY_HOOKS:
-                install_identity_hook(prek, top, hooks, pair)
-    except InstallError as exc:
-        print(f"{PROG}: error: {exc}", file=sys.stderr)
-        return 1
+        for pair in IDENTITY_HOOKS:
+            install_identity_hook(prek, top, hooks, pair)
     print(f"{PROG}: installed git hooks in {hooks}")
+
+
+def migrate_managed_clones(home: Path) -> int:
+    """Refresh old Git hooks in the managed checkout layout used by heal."""
+    status = 0
+    for hooks in (home / "Code/github.com/tbhb-dev").glob("*/.git/hooks/"):
+        status |= install_git_hooks(
+            hooks.parent.parent, dry_run=False, migrate_only=True
+        )
     return status
 
 
