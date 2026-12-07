@@ -53,28 +53,19 @@ if TYPE_CHECKING:
 
 REASONS = {"completed": "completed", "not-planned": "not planned"}
 ISSUE_TYPES = issue_import.TYPES | {"Research", "Decision"}
-
-
-def _relationship_write(  # noqa: PLR0913 -- Bound by the command table below.
-    first: content.IssueRef,
-    second: content.IssueRef,
-    *,
-    kind: issue_link_edges.EdgeKind,
-    remove: bool,
-    caller: str,
-    dry_run: bool,
-) -> content.Json | None:
-    source, target = (second, first) if kind == "parent" else (first, second)
-    return issue_link_edges.write_edge(
-        source, target, kind, remove=remove, caller=caller, dry_run=dry_run
-    ).preview
-
-
 RELATIONSHIP_WRITES = {
-    "link-sub": partial(_relationship_write, kind="parent", remove=False),
-    "unlink-sub": partial(_relationship_write, kind="parent", remove=True),
-    "block": partial(_relationship_write, kind="blocked-by", remove=False),
-    "unblock": partial(_relationship_write, kind="blocked-by", remove=True),
+    "link-sub": partial(
+        issue_link_edges.write_relationship_preview, action=("parent", False)
+    ),
+    "unlink-sub": partial(
+        issue_link_edges.write_relationship_preview, action=("parent", True)
+    ),
+    "block": partial(
+        issue_link_edges.write_relationship_preview, action=("blocked-by", False)
+    ),
+    "unblock": partial(
+        issue_link_edges.write_relationship_preview, action=("blocked-by", True)
+    ),
 }
 
 

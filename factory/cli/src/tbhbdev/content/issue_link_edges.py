@@ -37,7 +37,14 @@ class EdgeChange:
     satisfied: bool | None
 
 
-def _record_update(values: Json, target: str, kind: EdgeKind, *, remove: bool) -> Json:
+@dataclass(frozen=True)
+class WriteOptions:
+    client: Client | None = None
+    caller: str = "tbhbdev"
+    dry_run: bool = False
+
+
+def _record_update(values: Json, target: str, kind: str, *, remove: bool) -> Json:
     changed = values.copy()
     if kind == "duplicate-of":
         if not remove:
@@ -58,12 +65,13 @@ def _record_update(values: Json, target: str, kind: EdgeKind, *, remove: bool) -
     return changed
 
 
-def _write_record_edge(  # noqa: PLR0913 -- Same write options as native edges.
-    api: Client, edge: Edge, kind: EdgeKind, *, remove: bool, caller: str, dry_run: bool
+def _write_record_edge(
+    edge: Edge, options: WriteOptions, *, remove: bool
 ) -> tuple[Json | None, bool | None]:
-    source, target = edge.source, edge.target
+    source, kind, target = edge.source, edge.kind, edge.target
     operation = f"{'remove' if remove else 'set'}_{kind.replace('-', '_')}"
     repo = f"{source.owner}/{source.repo}"
+    api = issues.resolve_client(options.client, repo)
     original = ""
     payload: Json = {}
     satisfied = None
@@ -95,7 +103,7 @@ def _write_record_edge(  # noqa: PLR0913 -- Same write options as native edges.
             issues.check_text(api, body, "issue body", visibility(api, repo), repo=repo)
             payload["body"] = body
 
-    if dry_run:
+    if options.dry_run:
         validate((operation,))
         return payload, satisfied
     with issue_journal.write_request(
@@ -114,21 +122,19 @@ def _write_record_edge(  # noqa: PLR0913 -- Same write options as native edges.
                 message = f"{source.issue_id} changed before the link could be written"
                 raise issue_journal.JournalConflict(message)
             api.rest("PATCH", source.path, payload)
-            audit(source, operation, "pass", caller=caller)
+            audit(source, operation, "pass", caller=options.caller)
         if journal is not None and receipt is not None:
             journal.advance(receipt, operation, source.issue_id)
     return None, satisfied
 
 
-def write_edge(  # noqa: PLR0913 -- Public write options match the other issue writers.
+def write_edge(
     source: IssueRef,
     target: IssueRef,
     kind: EdgeKind,
     *,
-    client: Client | None = None,
     remove: bool = False,
-    caller: str = "tbhbdev",
-    dry_run: bool = False,
+    options: WriteOptions = WriteOptions(),
 ) -> EdgeChange:
     """Set or remove a link from an issue to its target.
 
@@ -141,13 +147,42 @@ def write_edge(  # noqa: PLR0913 -- Public write options match the other issue w
     satisfied = None
     if kind == "parent":
         write = issues.unlink_sub_issue if remove else issues.link_sub_issue
-        preview = write(target, source, client=client, caller=caller, dry_run=dry_run)
+        preview = write(
+            target,
+            source,
+            client=options.client,
+            caller=options.caller,
+            dry_run=options.dry_run,
+        )
     elif kind == "blocked-by":
         write = issues.unlink_dependency if remove else issues.link_dependency
-        preview = write(source, target, client=client, caller=caller, dry_run=dry_run)
-    else:
-        api = issues.resolve_client(client, f"{source.owner}/{source.repo}")
-        preview, satisfied = _write_record_edge(
-            api, forward, kind, remove=remove, caller=caller, dry_run=dry_run
+        preview = write(
+            source,
+            target,
+            client=options.client,
+            caller=options.caller,
+            dry_run=options.dry_run,
         )
+    else:
+        preview, satisfied = _write_record_edge(forward, options, remove=remove)
     return EdgeChange(forward, reverse, preview, satisfied)
+
+
+def write_relationship_preview(
+    first: IssueRef,
+    second: IssueRef,
+    *,
+    action: tuple[EdgeKind, bool],
+    caller: str,
+    dry_run: bool,
+) -> Json | None:
+    """Preserve the command's parent-first arguments and preview payload."""
+    kind, remove = action
+    source, target = (second, first) if kind == "parent" else (first, second)
+    return write_edge(
+        source,
+        target,
+        kind,
+        remove=remove,
+        options=WriteOptions(caller=caller, dry_run=dry_run),
+    ).preview

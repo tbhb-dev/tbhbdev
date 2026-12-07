@@ -73,8 +73,9 @@ def test_set_and_remove_edges(
     issue_and_client: tuple[links.Json, Mock],
 ) -> None:
     issue, api = issue_and_client
+    options = links.WriteOptions(client=api)
     for remove, expected in ((False, add_call), (True, remove_call)):
-        result = links.write_edge(ISSUE, TARGET, kind, client=api, remove=remove)
+        result = links.write_edge(ISSUE, TARGET, kind, options=options, remove=remove)
         assert result.forward == links.Edge(ISSUE, kind, TARGET)
         assert result.reverse == links.Edge(TARGET, reverse, ISSUE)
         if expected is None:
@@ -88,10 +89,11 @@ def test_only_merged_pull_requests_satisfy_prerequisites(
     issue_and_client: tuple[links.Json, Mock],
 ) -> None:
     issue, api = issue_and_client
+    options = links.WriteOptions(client=api)
     related = "Description\n\n## Related\n\n- example/project#9\n"
     issue["body"] = related
     for pr, expected in ((TARGET, False), (OTHER_PR, True)):
-        result = links.write_edge(ISSUE, pr, "prerequisite", client=api)
+        result = links.write_edge(ISSUE, pr, "prerequisite", options=options)
         assert result.satisfied is expected
         assert result.forward == links.Edge(ISSUE, "prerequisite", pr)
         assert result.reverse == links.Edge(pr, "prerequisite-for", ISSUE)
@@ -99,7 +101,9 @@ def test_only_merged_pull_requests_satisfy_prerequisites(
     _, record = links.split_issue_record(str(issue["body"]))
     assert record == {"prerequisites": [TARGET.issue_id, OTHER_PR.issue_id]}
 
-    removed = links.write_edge(ISSUE, TARGET, "prerequisite", client=api, remove=True)
+    removed = links.write_edge(
+        ISSUE, TARGET, "prerequisite", options=options, remove=True
+    )
     assert removed.forward == links.Edge(ISSUE, "prerequisite", TARGET)
     assert removed.reverse == links.Edge(TARGET, "prerequisite-for", ISSUE)
     _, record = links.split_issue_record(str(issue["body"]))
