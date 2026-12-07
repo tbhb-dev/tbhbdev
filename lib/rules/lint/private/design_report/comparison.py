@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
+# cspell:words apidiff
 
 from html import escape
 from typing import TYPE_CHECKING, TypedDict
