@@ -406,53 +406,68 @@ def _emit_result(
     return 2 if problems else 0
 
 
+def _snapshot_repos(args: argparse.Namespace, ref: IssueRef | str | None) -> list[str]:
+    if isinstance(ref, IssueRef) and not args.repo:
+        return [close.issue_repository(f"{ref.owner}/{ref.repo}")]
+    return _repositories(args.repo or [], ref)
+
+
+def _snapshot_view(
+    rows: list[Json], ref: IssueRef | str
+) -> tuple[list[Json], Json | None]:
+    matched = (
+        [
+            row
+            for row in rows
+            if str(row.get("address", "")).casefold() == ref.issue_id.casefold()
+        ]
+        if isinstance(ref, IssueRef)
+        else _resolve_reference(rows, ref)
+    )
+    return matched, _view_issue(matched, [], ref)
+
+
+def _snapshot_list(
+    args: argparse.Namespace,
+    store: IssueSnapshotStore,
+    rows: list[Json],
+    filters: dict[str, str],
+) -> tuple[list[Json], int | str | None]:
+    cursor_val = getattr(args, "cursor", 0)
+    if isinstance(cursor_val, str) or (
+        args.limit is not None and not filters and cursor_val == 0
+    ):
+        reader = os.environ.get("TBHBDEV_SNAPSHOT_READER") or "default"
+        limit = args.limit or max(len(rows), 1)
+        cursor_arg = cursor_val if isinstance(cursor_val, str) else None
+        return store.page("issue", reader, limit=limit, cursor=cursor_arg)
+    filtered = [row for row in rows if _matches(row, filters)] if filters else rows
+    offset = cast("int", cursor_val)
+    end = offset + args.limit if args.limit is not None else len(filtered)
+    return filtered[offset:end], end if end < len(filtered) else None
+
+
 def _run_snapshot(
     args: argparse.Namespace, filters: dict[str, str], ref: IssueRef | str | None
 ) -> int:
     sections = args.include or []
-    repos = (
-        [close.issue_repository(f"{ref.owner}/{ref.repo}")]
-        if isinstance(ref, IssueRef) and not args.repo
-        else _repositories(args.repo or [], ref)
-    )
+    repos = _snapshot_repos(args, ref)
     db_path = Path(
         os.environ.get("TBHBDEV_ISSUE_SNAPSHOT") or ".tbhbdev/issue-snapshot.sqlite3"
     )
     credential = os.environ.get("TBHBDEV_SNAPSHOT_CREDENTIAL") or "default"
-    reader = os.environ.get("TBHBDEV_SNAPSHOT_READER") or "default"
     store = IssueSnapshotStore(db_path, SnapshotScope(credential, tuple(repos)))
-    snapshot = store.run_snapshot(offline=True)
-    result: Json = {"schema_version": 1, "complete": True, "problems": []}
-    rows = snapshot.rows["issue"]
+    rows = store.run_snapshot(offline=True).rows["issue"]
     if repos:
         repo_set = {repo.casefold() for repo in repos}
         rows = [row for row in rows if str(row.get("repo", "")).casefold() in repo_set]
+    result: Json = {"schema_version": 1, "complete": True, "problems": []}
     if ref is not None:
-        matched = (
-            [
-                row
-                for row in rows
-                if str(row.get("address", "")).casefold() == ref.issue_id.casefold()
-            ]
-            if isinstance(ref, IssueRef)
-            else _resolve_reference(rows, ref)
-        )
-        result["issue"] = _view_issue(matched, [], ref)
+        matched, issue = _snapshot_view(rows, ref)
+        result["issue"] = issue
         return _emit_result(args, result, matched, sections, [])
-    if isinstance(args.cursor, str) or (
-        args.limit is not None and not filters and args.cursor == 0
-    ):
-        limit = args.limit or max(len(rows), 1)
-        cursor_arg = args.cursor if isinstance(args.cursor, str) else None
-        rows, next_cursor = store.page("issue", reader, limit=limit, cursor=cursor_arg)
-        result.update(issues=rows, next_cursor=next_cursor)
-        return _emit_result(args, result, rows, sections, [])
-    if filters:
-        rows = [row for row in rows if _matches(row, filters)]
-    offset = cast("int", args.cursor)
-    end = offset + args.limit if args.limit is not None else len(rows)
-    page, cursor = rows[offset:end], end if end < len(rows) else None
-    result.update(issues=page, next_cursor=cursor)
+    page, next_cursor = _snapshot_list(args, store, rows, filters)
+    result.update(issues=page, next_cursor=next_cursor)
     return _emit_result(args, result, page, sections, [])
 
 
