@@ -70,9 +70,8 @@ class _Pickup:
                 raise Refused(msg)
             self.rows[identifier] = row | {"body": body, "fields": fields}
             self.refs[address] = identifier
-        self.plans = sorted(
-            cast("list[_Plan]", context["plans"]), key=lambda plan: plan["priority"]
-        )
+        plans = cast("list[_Plan]", context["plans"])
+        self.plans = sorted(plans, key=lambda plan: plan["priority"])
         runs: list[_Run] = cast("list[_Run]", context["watcher_history"])
         history = {self.resolve(run["issue"]): run for run in runs}
         self.active = {key: run for key, run in history.items() if run["active"]}
@@ -80,14 +79,12 @@ class _Pickup:
         self.memberships: defaultdict[str, list[Json]] = defaultdict(list)
         for plan in self.plans:
             for rank, entry in enumerate(plan["issues"], 1):
-                self.memberships[self.resolve(entry)].append(
-                    {"plan": plan["id"], "rank": rank}
-                )
+                membership: Json = {"plan": plan["id"], "rank": rank}
+                self.memberships[self.resolve(entry)].append(membership)
 
     def resolve(self, reference: str) -> str:
-        return self.refs.get(
-            reference, self.refs.get(reference.casefold(), reference)
-        ).casefold()
+        folded = reference.casefold()
+        return self.refs.get(reference, self.refs.get(folded, folded)).casefold()
 
     def unavailable(self) -> list[str]:
         return [
@@ -116,8 +113,8 @@ class _Pickup:
             ancestor = self.resolve(parent) if parent is not None else None
         return None
 
-    def _missing_dependency(self, reference: str, *, allow_pr: bool) -> str | None:
-        pr = qualified_ref(reference) if allow_pr else None
+    def _missing_dependency(self, reference: str, needs: list[str]) -> str | None:
+        pr = qualified_ref(reference) if reference in needs else None
         if pr is None:
             return f"missing access to blocker {self.resolve(reference)}"
         try:
@@ -131,9 +128,7 @@ class _Pickup:
             key = self.resolve(reference)
             blocker = self.rows.get(key)
             if blocker is None:
-                if reason := self._missing_dependency(
-                    reference, allow_pr=reference in needs
-                ):
+                if reason := self._missing_dependency(reference, needs):
                     return reason
                 continue
             if self.journal.pending_steps(str(blocker["address"])):
@@ -163,10 +158,9 @@ class _Pickup:
         except ValueError:
             return "missing or invalid Touches"
         for owner, claims in self.claims.items():
-            other = self.rows[owner]
             if (
                 owner != stack
-                and _destination(row) == _destination(other)
+                and _destination(row) == _destination(self.rows[owner])
                 and any(
                     path.is_relative_to(claim) or claim.is_relative_to(path)
                     for claim in claims
@@ -214,9 +208,8 @@ class _Pickup:
     def matches(self, args: argparse.Namespace, key: str, row: Json) -> bool:
         if args.plan and all(m["plan"] != args.plan for m in self.memberships[key]):
             return False
-        if args.parent and self.resolve(_parent(row) or "") != self.resolve(
-            args.parent
-        ):
+        parent = args.parent
+        if parent and self.resolve(_parent(row) or "") != self.resolve(parent):
             return False
         return not args.blocker or self.resolve(args.blocker) in map(
             self.resolve, _blockers(row)
@@ -239,21 +232,14 @@ def main(argv: list[str], prog: str) -> int:
     )
     parser.add_argument("context", type=Path, help="Plan owner JSON export.")
     parser.add_argument("--repo", action="append", metavar="OWNER/REPO", required=True)
-    parser.add_argument(
-        "--snapshot",
-        action="store_true",
-        help="Use cached issue rows up to five minutes old.",
-    )
+    parser.add_argument("--snapshot", action="store_true", help="Use cache (max 5 min)")
     for selector in ("plan", "parent", "blocker"):
         parser.add_argument(f"--{selector}")
     args = parser.parse_args(argv)
     result: Json = {"selected": [], "issues": [], "problems": []}
     try:
         context = cast("Json", json.loads(args.context.read_text(encoding="utf-8")))
-        db = (
-            os.environ.get("TBHBDEV_ISSUE_SNAPSHOT")
-            or ".tbhbdev/issue-snapshot.sqlite3"
-        )
+        db = os.getenv("TBHBDEV_ISSUE_SNAPSHOT") or ".tbhbdev/issue-snapshot.sqlite3"
         credential = os.environ.get("TBHBDEV_SNAPSHOT_CREDENTIAL") or "default"
         store = IssueSnapshotStore(db, SnapshotScope(credential, tuple(args.repo)))
         api = GitHubClient()

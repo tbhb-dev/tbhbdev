@@ -385,18 +385,21 @@ def _run_staged(argv: list[str], prog: str) -> int:
     )
     record_audit.add_argument("file", type=Path)
     args = parser.parse_args(argv)
+    auditors = {
+        "relations-audit": issue_relations.audit,
+        "record-audit": issue_record_audit.run,
+    }
+    if auditor := auditors.get(args.command):
+        return auditor(args.file, prog)
     if args.command == "move-touches":
         return issue_move_touches.run(args.targets, dry_run=args.dry_run, prog=prog)
     if args.command == "lint":
         return _lint(args, prog)
     if args.command == "check":
         return _run_check(args, prog)
-    return {
-        "relations-audit": issue_relations.audit,
-        "record-audit": issue_record_audit.run,
-        "ids": issue_ids.run,
-        "import": _run_import,
-    }[args.command](args.file, prog)
+    if args.command == "ids":
+        return issue_ids.run(args.file, prog)
+    return _run_import(args.file, prog)
 
 
 def _run_check(args: argparse.Namespace, prog: str) -> int:
