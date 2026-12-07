@@ -10,10 +10,10 @@ from typing import cast
 lazy from collections.abc import Iterable, Mapping
 lazy from uuid import UUID
 
+from tbhbdev.support.json import Json, as_dict, as_str
+
 # Re-exported until the other modules import these from `tbhbdev.support.json`.
-from tbhbdev.support.json import Json as Json  # noqa: PLC0414
-from tbhbdev.support.json import as_dict as as_dict  # noqa: PLC0414
-from tbhbdev.support.json import as_str as as_str  # noqa: PLC0414
+__all__ = ["Json", "as_dict", "as_str"]
 
 HASH_RE = re.compile(r"sha-256-64:[0-9a-f]{16}")
 RUN_SLUG_NAME_LIMIT = 54  # A 63-character label reserves nine for "-" and the suffix.

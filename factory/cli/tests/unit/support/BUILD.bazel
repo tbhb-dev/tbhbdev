@@ -24,6 +24,7 @@ cli_py_test(
     imports = ["../.."],
     deps = [
         "//factory/cli/src/tbhbdev/support:json",
+        "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
 )
