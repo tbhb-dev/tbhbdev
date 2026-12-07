@@ -37,8 +37,8 @@ def test_command_table() -> None:
         agent agent-env brief gh-app gh-shim guard-agent-model guard-gh-config-dir
         guard-gh-poll guard-gh-pr guard-op guard-ops-no-lazy-stop guard-scripts
         guard-sendmessage-clock host identity install merge merge-queue-remove
-        monorepo pr pre-push-guard repo review run run-stop-hook session-context
-        state-guard verify-range version-check worktree-sweep
+        monorepo pr pre-push-guard quota-protocol repo review run run-stop-hook
+        session-context state-guard verify-range version-check worktree-sweep
     """
     table = command.COMMAND_MODULES
     assert command.COMMANDS.keys() == table.keys() - {"issue"} == set(names.split())
@@ -71,6 +71,13 @@ def test_dispatch_merge_help(capsys: pytest.CaptureFixture[str]) -> None:
 def test_dispatch_agent_help(capsys: pytest.CaptureFixture[str]) -> None:
     assert dispatch(["agent", "--help"], "p") == 0
     assert capsys.readouterr().out.startswith("usage: p agent ")
+
+
+def test_dispatch_quota_protocol(capsys: pytest.CaptureFixture[str]) -> None:
+    assert dispatch(["quota-protocol"], "p") == 0
+    assert capsys.readouterr() == ("1\n", "")
+    assert command_modules.gh_shim.quota_protocol(["extra"], "p") == 2
+    assert "usage: p" in capsys.readouterr().err
 
 
 def test_missing_command_module(
