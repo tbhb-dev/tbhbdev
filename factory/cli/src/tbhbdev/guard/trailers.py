@@ -10,7 +10,7 @@ from tbhbdev.guard.payload import Refusal
 from tbhbdev.guard.shell_commands import program_of, simple_commands
 
 if TYPE_CHECKING:
-    from tbhbdev.repo.location import Json
+    from tbhbdev.support.hook_input import Json
 
 
 TRAILER = re.compile(r"(?i)(signed-off-by|co-authored-by)\s*:")

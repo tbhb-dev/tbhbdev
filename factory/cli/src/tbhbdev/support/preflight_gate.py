@@ -10,7 +10,7 @@ from contextlib import suppress
 from pathlib import Path
 
 from tbhbdev.support.files import append_text
-from tbhbdev.support.process import git
+from tbhbdev.support.git import git
 
 REFUSE = True
 RUN_LOG_ENV = "TBHBDEV_RUN_LOG"

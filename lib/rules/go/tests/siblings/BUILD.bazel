@@ -1,0 +1,42 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+# app is a module that imports its sibling module lib (go.mod `replace`s it
+# with ../lib). Every rule that runs over a module takes the sibling.
+
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+load("//:defs.bzl", "go_arch_lint_test", "gobco_test", "gomutants_test", "govulncheck_test")
+
+repo_files()
+
+SIBLINGS = ["//tests/siblings/lib:go.mod"]
+
+go_arch_lint_test(
+    name = "arch_lint_test",
+    srcs = ["//tests/siblings/app/label:label_test"],
+    config = "//tests/siblings/app:.go-arch-lint.yml",
+    go_mod = "//tests/siblings/app:go.mod",
+    siblings = SIBLINGS,
+)
+
+govulncheck_test(
+    name = "govulncheck_test",
+    srcs = ["//tests/siblings/app/label:label_test"],
+    go_mod = "//tests/siblings/app:go.mod",
+    siblings = SIBLINGS,
+)
+
+gobco_test(
+    name = "gobco_test",
+    go_mod = "//tests/siblings/app:go.mod",
+    siblings = SIBLINGS,
+    tests = ["//tests/siblings/app/label:label_test"],
+)
+
+gomutants_test(
+    name = "gomutants_test",
+    go_mod = "//tests/siblings/app:go.mod",
+    require_scope = "full",
+    siblings = SIBLINGS,
+    tests = ["//tests/siblings/app/label:label_test"],
+)

@@ -19,12 +19,25 @@ filegroup(
 )
 
 cli_py_test(
+    name = "test_git_io",
+    srcs = ["test_git_io.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/support:git",
+        "//factory/cli/src/tbhbdev/support:hook_input",
+        "//factory/cli/tests:conftest",
+        "//factory/cli/tests:origin_urls",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
     name = "test_preflight_gate_io",
     srcs = ["test_preflight_gate_io.py"],
     imports = ["../.."],
     deps = [
+        "//factory/cli/src/tbhbdev/support:git",
         "//factory/cli/src/tbhbdev/support:preflight_gate",
-        "//factory/cli/src/tbhbdev/support:process",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],

@@ -13,7 +13,7 @@ lazy import pytest
 
 from tbhbdev.identity import models, sessions
 from tbhbdev.identity.commit import inputs as commit_inputs
-from tbhbdev.repo import location as git_repo
+from tbhbdev.support import git as git_repo
 
 
 def committer_of(

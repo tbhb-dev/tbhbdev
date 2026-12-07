@@ -17,8 +17,8 @@ import sys
 
 from tbhbdev.guard.payload import Refusal
 from tbhbdev.identity.claude.logs import transcript_model
-from tbhbdev.repo.location import Json, read_hook_stdin
 from tbhbdev.run_telemetry.refusals import send_refusal
+from tbhbdev.support.hook_input import Json, read_hook_stdin
 
 HOOK = "guard-agent-model"
 TOOL = "Agent"

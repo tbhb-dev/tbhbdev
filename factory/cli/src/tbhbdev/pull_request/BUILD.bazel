@@ -233,7 +233,8 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/identity:records",
         "//factory/cli/src/tbhbdev/identity/antigravity:payload",
         "//factory/cli/src/tbhbdev/identity/codex:payload",
-        "//factory/cli/src/tbhbdev/repo:location",
+        "//factory/cli/src/tbhbdev/support:git",
+        "//factory/cli/src/tbhbdev/support:hook_input",
     ],
 )
 
@@ -408,8 +409,8 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent:gh_refresh",
         "//factory/cli/src/tbhbdev/agent:model",
         "//factory/cli/src/tbhbdev/pinned_tools:resolve",
-        "//factory/cli/src/tbhbdev/repo:location",
         "//factory/cli/src/tbhbdev/support:gh_command",
+        "//factory/cli/src/tbhbdev/support:git",
     ],
 )
 

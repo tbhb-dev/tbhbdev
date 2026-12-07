@@ -72,7 +72,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev:content_vet",
         "//factory/cli/src/tbhbdev/guard:secret_scan",
         "//factory/cli/src/tbhbdev/pinned_tools:resolve",
-        "//factory/cli/src/tbhbdev/support:process",
+        "//factory/cli/src/tbhbdev/support:git",
     ],
 )
 
@@ -214,5 +214,16 @@ cli_py_library(
         ":issue_read",
         ":issues",
         "//factory/cli/src/tbhbdev/pull_request:close",
+    ],
+)
+
+cli_py_library(
+    name = "issue_snapshot",
+    srcs = ["issue_snapshot.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":issue_client",
+        "//factory/cli/src/tbhbdev:content_model",
     ],
 )
