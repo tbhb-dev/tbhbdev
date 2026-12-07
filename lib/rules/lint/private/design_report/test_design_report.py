@@ -1,18 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
+# cspell:words gometrics hotspots
 
 import json
+import os
+import shutil
+from contextlib import redirect_stdout
+from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase, main
 
 from comparison import difference
-from metrics import measure
+from metrics import measure, median_test_reach
 
 from design_report import main as run_report
-from design_report import read_tree
+from design_report import read_tree, snapshot
 
 FIXTURES = Path(__file__).with_name("testdata")
+
+
+def failure(argv: list[str]) -> type[Exception]:
+    try:
+        run_report(argv)
+    except (ValueError, OSError) as error:
+        return type(error)
+    raise AssertionError(argv)
 
 
 class DesignReportTest(TestCase):
@@ -26,6 +39,102 @@ class DesignReportTest(TestCase):
         assert (init["fan_in"], init["test_files"]) == (1, 2)
         assert report["totals"]["cumulative_component_dependency"] == 2
         assert report["totals"]["initializers_with_statements"] == 0
+
+    def test_go_report_matches_python_shared_metrics(self) -> None:
+        # factory/cli/cmd/gometrics measures the same three packages and
+        # expects these numbers in its Go test.
+        python = measure(
+            {
+                "a": "import b\nimport c\n\n\ndef run():\n    b.g()\n    c.f()\n",
+                "b": "import c\n\n\ndef g():\n    c.f()\n",
+                "c": "def f():\n    pass\n",
+            },
+            {},
+        )
+        go = snapshot(FIXTURES / "go_base.json")
+        shared = ("fan_in", "fan_out", "instability", "functions", "public_names")
+        for name, metrics in go["modules"].items():
+            with self.subTest(name=name):
+                assert {k: metrics[k] for k in shared} == {
+                    k: python["modules"][name][k] for k in shared
+                }
+        total = "cumulative_component_dependency"
+        assert go["totals"][total] == python["totals"][total] == 3
+
+    def test_go_base_and_head_change(self) -> None:
+        base = snapshot(FIXTURES / "go_base.json")
+        head = snapshot(FIXTURES / "go_head.json")
+        report = difference(base, head)
+        assert "| cumulative component dependency | 3 | 4 | +1 |" in report
+        assert "<code>d</code> (new) — fan out 0 → 1, functions 0 → 1" in report
+        assert "<code>c</code> — fan in 2 → 3" in report
+        assert median_test_reach(head) == 0
+
+    def test_go_packages_listed_with_layer_and_distance(self) -> None:
+        # The same two packages that the Go test measures in its layers fixture.
+        report = snapshot(FIXTURES / "go_layers.json")
+        table = difference(report, report).split("## Go packages by layer")[1]
+        core = "| <code>core</code> | <code>domain</code> | 0.00 | 0.50 | 0.50 |"
+        app = "| <code>app</code> | <code>entry</code> | 1.00 | 0.00 | 0.00 |"
+        assert core in table
+        assert app in table
+        empty = measure({}, {})
+        assert "Go packages by layer" not in difference(empty, empty)
+
+    def test_standard_report_appends_go_section(self) -> None:
+        # The shared entry point reads two Python trees and the Go collector
+        # output of each side, as preflight and CI call it.
+        go = ["--go", str(FIXTURES / "go_base.json"), str(FIXTURES / "go_head.json")]
+        python, combined = StringIO(), StringIO()
+        with TemporaryDirectory() as tmp:
+            (Path(tmp) / "tests").mkdir()
+            shutil.copytree(FIXTURES / "src", Path(tmp) / "src")
+            argv = [tmp, tmp]
+            cwd = Path.cwd()
+            os.chdir(tmp)
+            try:
+                with redirect_stdout(python):
+                    assert run_report(argv) == 0
+                with redirect_stdout(combined):
+                    assert run_report([*argv, *go]) == 0
+                # A broken collection must not give a Python-only report.
+                assert failure([*argv, "--go", go[1]]) is ValueError
+                missing = failure([*argv, "--go", "missing.json", "missing.json"])
+                assert missing is FileNotFoundError
+            finally:
+                os.chdir(cwd)
+        report = combined.getvalue()
+        assert report.startswith(python.getvalue())
+        python_part, go_part = report.split("# Go design report")
+        assert "cumulative component dependency | 2 | 2 | +0 |" in python_part
+        assert "| cumulative component dependency | 3 | 4 | +1 |" in go_part
+        assert "<code>d</code> (new)" in go_part
+
+    def test_history_ranks_coupling_and_hotspots(self) -> None:
+        # Three commits: a and b change together twice, c once with both.
+        log = "\0\na.py\nb.py\n\0\na.py\nb.py\nc.py\n\0\na.py\n"
+        output = StringIO()
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "log.txt").write_text(log, encoding="utf-8")
+            for name, lines in (("a.py", 1), ("b.py", 10), ("c.py", 100)):
+                (root / name).write_text("x\n" * lines, encoding="utf-8")
+            with redirect_stdout(output):
+                assert run_report(["--history", str(root / "log.txt"), tmp]) == 0
+        report = output.getvalue()
+        coupling, hotspots = report.split("## Hotspots")
+        pairs = [line for line in coupling.splitlines() if line.startswith("| `")]
+        assert pairs == [
+            "| `a.py` | `b.py` | 2 |",
+            "| `a.py` | `c.py` | 1 |",
+            "| `b.py` | `c.py` | 1 |",
+        ]
+        rows = [line for line in hotspots.splitlines() if line.startswith("| `")]
+        assert rows == [
+            "| `c.py` | 1 | 100 | 100 |",
+            "| `b.py` | 2 | 10 | 20 |",
+            "| `a.py` | 3 | 1 | 3 |",
+        ]
 
     def test_difference(self) -> None:
         base = measure({"pkg.a": "pass"}, {})

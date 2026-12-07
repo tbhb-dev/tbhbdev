@@ -86,6 +86,13 @@ def cli_py_test(name, srcs, deps = [], data = [], extra_deps = [], pyi_deps = []
             "faulthandler_timeout=45",
             "-o",
             "faulthandler_exit_on_timeout=true",
+            # Raw branch arcs for //factory/cli:coverage. They live in the
+            # target, not on the command line, so every run has one action key.
+            "--cov=tbhbdev",
+            "--cov-config=pyproject.toml",
+            "--cov-branch",
+            "--cov-report=",
+            "--cov-fail-under=0",
         ] + ([] if io_test else ["-p", "bazel_test_io"]) + [
             package + "/" + filename,
         ],

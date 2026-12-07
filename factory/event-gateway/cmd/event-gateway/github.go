@@ -20,6 +20,8 @@ import (
 	"github.com/nats-io/nats.go"
 )
 
+var _ error = (*http.MaxBytesError)(nil)
+
 const (
 	defaultBodyCap = 5 << 20
 	githubProvider = "github"

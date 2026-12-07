@@ -11,8 +11,8 @@ from pathlib import Path
 
 from tbhbdev.support.files import append_text
 from tbhbdev.support.git import git
+from tbhbdev.support.preflight_policy import REFUSE
 
-REFUSE = True
 RUN_LOG_ENV = "TBHBDEV_RUN_LOG"
 PREFLIGHT = "lib/rules/lint/preflight/preflight.py"
 RERUN = "; CI is the full check"

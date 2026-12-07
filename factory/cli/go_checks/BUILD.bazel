@@ -10,21 +10,30 @@ load(":go_lint.bzl", "golangci_lint_test")
 repo_files(visibility = ["//factory/cli:__pkg__"])
 
 GO_TARGETS = [
+    "//factory/cli/cmd/gometrics",
+    "//factory/cli/cmd/gometrics:gometrics_test",
     "//factory/cli/cmd/tbhbdev-next",
+    "//factory/cli/internal/adapters/telemetry",
     "//factory/cli/internal/domain/repo",
+]
+
+GO_TEST_TARGETS = [
+    "//factory/cli/internal/adapters/telemetry:telemetry_test",
+    "//factory/cli/internal/cli:cli_test",
+    "//factory/cli/internal/e2e:e2e_test",
 ]
 
 go_arch_lint_test(
     name = "go_arch_lint_test",
     size = "small",
-    srcs = GO_TARGETS,
+    srcs = GO_TARGETS + GO_TEST_TARGETS,
     config = "//factory/cli:.go-arch-lint.yml",
     go_mod = "//factory/cli:go.mod",
 )
 
 go_fix_test(
     name = "go_fix_test",
-    srcs = GO_TARGETS,
+    srcs = GO_TARGETS + GO_TEST_TARGETS,
     go_mod = "//factory/cli:go.mod",
     go_sum = "//factory/cli:go.sum",
     proxy = "@cli_go_mod_proxy//:proxy",
@@ -32,13 +41,16 @@ go_fix_test(
 
 golangci_lint_test(
     name = "golangci_lint_test",
-    srcs = GO_TARGETS,
+    srcs = GO_TARGETS + GO_TEST_TARGETS,
     expect_linted = ["//factory/cli:go_files"],
 )
 
 go_deadcode_test(
     name = "go_deadcode_test",
-    srcs = GO_TARGETS,
+    srcs = [
+        "//factory/cli/cmd/tbhbdev-next",
+        "//factory/cli/internal/domain/repo",
+    ],
 )
 
 go_mod_scan_test(
@@ -107,7 +119,7 @@ golangci_lint_test(
 go_arch_lint_test(
     name = "proof_unclassified",
     size = "small",
-    srcs = GO_TARGETS + ["//factory/cli/go_checks/fixtures/unclassified"],
+    srcs = GO_TARGETS + GO_TEST_TARGETS + ["//factory/cli/go_checks/fixtures/unclassified"],
     config = "//factory/cli:.go-arch-lint.yml",
     go_mod = "//factory/cli:go.mod",
     tags = PROOF_TAGS,

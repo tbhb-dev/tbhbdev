@@ -8,7 +8,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from tbhbdev.support import preflight_gate
+from tbhbdev.support import preflight_gate, preflight_policy
 from tbhbdev.support.git import git
 
 if TYPE_CHECKING:
@@ -166,3 +166,12 @@ def test_agent_record_gate_decisions(pr_checkout: Path, case: str, reason: str) 
     expected = reason.format(sha=head) + "; CI is the full check" if reason else ""
     assert preflight_gate.problem(head) == expected
     assert preflight_gate.check(head) == expected
+
+
+def test_required_stages_match_preflight_agent_checks() -> None:
+    assert preflight_policy.REQUIRED_STAGES == (
+        "affected-tests",
+        "gazelle",
+        "prose",
+        "lint-baselines",
+    )

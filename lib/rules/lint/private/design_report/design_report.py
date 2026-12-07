@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
+# cspell:words gometrics
 
 import json
 import sys
@@ -7,6 +8,7 @@ import tokenize
 from pathlib import Path
 
 from comparison import difference
+from coupling import commits, ranking
 from metrics import Report, budget_failures, measure, median_test_reach
 
 
@@ -23,6 +25,11 @@ def read_tree(root: Path) -> dict[str, str]:
 
 
 def snapshot(root: Path) -> Report:
+    # A Go module arrives as the JSON report that factory/cli/cmd/gometrics
+    # prints, since go/packages loads it.
+    if root.suffix == ".json":
+        report: Report = json.loads(root.read_text(encoding="utf-8"))
+        return report
     return measure(read_tree(root / "src"), read_tree(root / "tests"))
 
 
@@ -33,15 +40,40 @@ def check(budget: Path, root: Path) -> int:
     return bool(failures)
 
 
+def history(log: Path, root: Path) -> str:
+    # The log is `git log --name-only --format=%x00`. Advisory: it never gates.
+    changes = commits(log.read_text(encoding="utf-8"))
+    complexity = {
+        name: (root / name).read_bytes().count(b"\n")
+        for name in set().union(*changes)
+        if (root / name).is_file()
+    }
+    return ranking(changes, complexity)
+
+
 def main(argv: list[str]) -> int:
+    if argv[:1] == ["--history"]:
+        sys.stdout.write(history(Path(argv[1]), Path(argv[2])))
+        return 0
     if argv[:1] == ["--check"]:
         return check(Path(argv[1]), Path(argv[2]))
+    # The Go section follows `--go BASE.json HEAD.json`, the output of the
+    # factory/cli/cmd/gometrics collector on each side. A missing or broken
+    # file raises, so a failed collection never yields a Python-only report.
+    argv, go = (
+        (argv[: argv.index("--go")], argv[argv.index("--go") + 1 :])
+        if "--go" in argv
+        else (argv, [])
+    )
     base, head = (snapshot(Path(path)) for path in argv)
     for name, report in (("base", base), ("head", head)):
         data = json.dumps(report, indent=2, sort_keys=True)
         Path(f"{name}.json").write_text(data + "\n", encoding="utf-8")
     sys.stdout.write(difference(base, head))
     sys.stdout.write(f"\nMedian test reach: {median_test_reach(head):g}\n")
+    if go:
+        go_base, go_head = (snapshot(Path(path)) for path in go)
+        sys.stdout.write("\n" + difference(go_base, go_head, "Go design report"))
     return 0
 
 

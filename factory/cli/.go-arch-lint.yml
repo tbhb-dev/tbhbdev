@@ -8,10 +8,22 @@ allow:
   depOnAnyVendor: false
   deepScan: false
 
+vendors:
+  packages: {in: golang.org/x/tools/go/packages}
+  testscript: {in: github.com/rogpeppe/go-internal/testscript}
+
 components:
+  cli: {in: internal/cli}
+  e2e: {in: internal/e2e}
+  gometrics: {in: cmd/gometrics}
   main: {in: cmd/tbhbdev-next}
   repo: {in: internal/domain/repo}
+  telemetry: {in: internal/adapters/telemetry}
 
 deps:
-  main: {mayDependOn: [main, repo]}
+  cli: {mayDependOn: [cli]}
+  e2e: {mayDependOn: [e2e], canUse: [testscript]}
+  gometrics: {mayDependOn: [gometrics], canUse: [packages]}
+  main: {mayDependOn: [main, cli]}
   repo: {mayDependOn: [repo]}
+  telemetry: {mayDependOn: [telemetry]}
