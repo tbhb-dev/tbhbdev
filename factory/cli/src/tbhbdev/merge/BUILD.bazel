@@ -78,6 +78,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/identity/commit:policy",
         "//factory/cli/src/tbhbdev/pull_request:metadata",
         "//factory/cli/src/tbhbdev/pull_request:tools",
+        "//factory/cli/src/tbhbdev/support:github_graphql",
     ],
 )
 
@@ -177,6 +178,7 @@ cli_py_library(
         ":write",
         "//factory/cli/src/tbhbdev/pull_request:metadata",
         "//factory/cli/src/tbhbdev/pull_request:tools",
+        "//factory/cli/src/tbhbdev/support:github_graphql",
     ],
 )
 
