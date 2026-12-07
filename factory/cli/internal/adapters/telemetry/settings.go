@@ -232,15 +232,40 @@ func resolveUserPath(getenv func(string) string, homeDir func() (string, error))
 	return filepath.Join(home, ".claude", "settings.json")
 }
 
-func readSettingsFile(path string) (map[string]string, FileStatus) {
-	//nolint:gosec // Reads only configured managed/user settings paths.
-	file, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+func openSettingsFile(path string) (*os.File, FileStatus) {
+	root, err := os.OpenRoot(filepath.Dir(path))
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil, FileStatusAbsent
 		}
 
 		return nil, FileStatusUnreadable
+	}
+
+	file, openErr := root.OpenFile(filepath.Base(path), os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	closeRootErr := root.Close()
+
+	if openErr != nil {
+		if errors.Is(openErr, fs.ErrNotExist) {
+			return nil, FileStatusAbsent
+		}
+
+		return nil, FileStatusUnreadable
+	}
+
+	if closeRootErr != nil {
+		closeQuietly(file)
+
+		return nil, FileStatusUnreadable
+	}
+
+	return file, FileStatusLoaded
+}
+
+func readSettingsFile(path string) (map[string]string, FileStatus) {
+	file, openStatus := openSettingsFile(path)
+	if openStatus != FileStatusLoaded {
+		return nil, openStatus
 	}
 
 	info, statErr := file.Stat()
