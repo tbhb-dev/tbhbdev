@@ -59,12 +59,15 @@ def scans(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[tuple[str, st
 
     monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
     monkeypatch.setenv("TBHBDEV_ISSUE_JOURNAL", str(tmp_path / "journal"))
-    monkeypatch.setattr(issues, "root", lambda: tmp_path)
 
-    def find_tool(name: str, **_kwargs: object) -> str:
+    def git(*_args: str, **_kwargs: object) -> tuple[int, str]:
+        return 0, str(tmp_path)
+
+    def resolve(name: str, *_args: object, **_kwargs: object) -> str:
         return name
 
-    monkeypatch.setattr(issues, "find_tool", find_tool)
+    monkeypatch.setattr(issues, "git", git)
+    monkeypatch.setattr(issues, "resolve", resolve)
     monkeypatch.setattr(issues.secret_scan, "scan", scan)
     return seen
 

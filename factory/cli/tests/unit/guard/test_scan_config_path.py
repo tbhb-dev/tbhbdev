@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 import tbhbdev
-from tbhbdev.scan_config import path
+from tbhbdev.guard import scan_config_path as path
 
 if TYPE_CHECKING:
     from pathlib import Path

@@ -11,9 +11,9 @@ from tbhbdev import userconfig
 from tbhbdev.agent import settings
 from tbhbdev.agent.decisions import host_names
 from tbhbdev.gh_app.shim import agent_operation
+from tbhbdev.guard import preflight_gate
 from tbhbdev.identity.records import AttributionError
 from tbhbdev.install.git.hooks import require_git_hooks
-from tbhbdev.pull_request import preflight_gate
 
 if TYPE_CHECKING:
     import argparse

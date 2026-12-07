@@ -61,6 +61,17 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "preflight_gate",
+    srcs = ["preflight_gate.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        "//factory/cli/src/tbhbdev/agent:runfiles",
+        "//factory/cli/src/tbhbdev/repo:location",
+    ],
+)
+
+cli_py_library(
     name = "push_rules",
     srcs = ["push_rules.py"],
     imports = ["../.."],
@@ -75,12 +86,20 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "scan_config_path",
+    srcs = ["scan_config_path.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = ["//factory/cli/src/tbhbdev:bundle_home"],
+)
+
+cli_py_library(
     name = "secret_scan",
     srcs = ["secret_scan.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        "//factory/cli/src/tbhbdev/scan_config:path",
+        ":scan_config_path",
         "@cli_pip//tomlkit",
     ],
 )
@@ -194,6 +213,7 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":payload",
+        ":preflight_gate",
         ":push_rules",
         "//factory/cli/src/tbhbdev:userconfig",
         "//factory/cli/src/tbhbdev/agent:settings",
@@ -201,7 +221,6 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent/decisions:host_names",
         "//factory/cli/src/tbhbdev/gh_app:shim",
         "//factory/cli/src/tbhbdev/identity/commit:policy",
-        "//factory/cli/src/tbhbdev/pull_request:preflight_gate",
         "//factory/cli/src/tbhbdev/repo:location",
         "//factory/cli/src/tbhbdev/run_telemetry:refusals",
         "//factory/cli/src/tbhbdev/support:process",

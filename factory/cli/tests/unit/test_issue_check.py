@@ -8,9 +8,8 @@ from unittest.mock import ANY, Mock, call
 import pytest
 
 from tbhbdev import content_vet, issue, issue_check
-from tbhbdev.guard import secret_scan
+from tbhbdev.guard import scan_config_path, secret_scan
 from tbhbdev.identity import trailers
-from tbhbdev.scan_config import path as scan_config_path
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -425,8 +424,10 @@ def _comment_client(
 
     monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
     monkeypatch.setattr("tbhbdev.issue_check.GitHubClient", Client)
-    monkeypatch.setattr("tbhbdev.content.issues.root", lambda: tmp_path)
-    monkeypatch.setattr("tbhbdev.content.issues.find_tool", lambda name, **_k: name)
+    monkeypatch.setattr(
+        "tbhbdev.content.issues.git", lambda *_a, **_k: (0, str(tmp_path))
+    )
+    monkeypatch.setattr("tbhbdev.content.issues.resolve", lambda name, *_a, **_k: name)
     monkeypatch.setattr(
         "tbhbdev.content.issues.secret_scan.scan", lambda *_a, **_k: None
     )

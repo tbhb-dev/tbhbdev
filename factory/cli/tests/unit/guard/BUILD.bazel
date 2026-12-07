@@ -209,8 +209,8 @@ cli_py_test(
     imports = ["../.."],
     deps = [
         "//factory/cli/src/tbhbdev/guard:pre_push_guard",
+        "//factory/cli/src/tbhbdev/guard:preflight_gate",
         "//factory/cli/src/tbhbdev/guard:push_rules",
-        "//factory/cli/src/tbhbdev/pull_request:preflight_gate",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
@@ -223,6 +223,30 @@ cli_py_test(
     deps = [
         "//factory/cli/src/tbhbdev:userconfig",
         "//factory/cli/src/tbhbdev/guard:pre_push_guard",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_preflight_gate_io",
+    srcs = ["test_preflight_gate_io.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/guard:preflight_gate",
+        "//factory/cli/src/tbhbdev/repo:location",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_scan_config_path",
+    srcs = ["test_scan_config_path.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev:__init__",
+        "//factory/cli/src/tbhbdev/guard:scan_config_path",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
