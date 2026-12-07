@@ -1,1 +1,1 @@
-"""Shared primitives for CLI packages."""
+"""Shared helpers for CLI packages."""

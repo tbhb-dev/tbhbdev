@@ -51,7 +51,9 @@ def test_run_openssl(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
         != 0
     )
     monkeypatch.setattr(host_tools, "search", lambda: str(tmp_path))
-    with pytest.raises(gh_app_runtime.GhAppError, match=r"^openssl isn't installed$"):
+    with pytest.raises(
+        gh_app_runtime.GitHubAppError, match=r"^openssl isn't installed$"
+    ):
         gh_app_runtime.run_openssl(["version"], b"")
 
 

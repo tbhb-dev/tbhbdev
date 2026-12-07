@@ -197,7 +197,7 @@ def _mint(
         raise RepoTokenError(kind="installation") from None
     except gh_app_api.CachedInstallationMissingError:
         raise
-    except gh_app_runtime.GhAppError:
+    except gh_app_runtime.GitHubAppError:
         raise RepoTokenError(kind="mint") from None
 
 

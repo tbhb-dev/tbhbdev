@@ -16,7 +16,7 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
 
-class CueError(RuntimeError):
+class CUEError(RuntimeError):
     """The pinned cue is missing or could not be installed."""
 
 
@@ -38,7 +38,7 @@ def resolve(root: Path | None = None) -> Path:
     except SystemExit as exc:
         if on_path := shutil.which("cue"):
             return Path(on_path).absolute()
-        raise CueError(str(exc)) from exc
+        raise CUEError(str(exc)) from exc
 
 
 def main(argv: Sequence[str], prog: str) -> int:
@@ -48,7 +48,7 @@ def main(argv: Sequence[str], prog: str) -> int:
         return 2
     try:
         path = resolve()
-    except CueError as exc:
+    except CUEError as exc:
         sys.stderr.write(f"{prog}: {exc}\n")
         return 1
     sys.stdout.write(f"{path}\n")
