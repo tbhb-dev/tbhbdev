@@ -193,6 +193,12 @@ func TestMakeSlice(t *testing.T) {
 	}
 }
 
+func TestRepoRelative(t *testing.T) {
+	if got := repoRelative("../repo"); got != "" {
+		t.Errorf("repoRelative(%q) = %q, want empty string", "../repo", got)
+	}
+}
+
 // A sibling module's file is placed at ../lib/... in the scratch module, but
 // quality's change set keys it by its repository path.
 func TestMakeSliceSibling(t *testing.T) {
