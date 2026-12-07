@@ -47,6 +47,7 @@ cli_py_library(
     srcs = ["settings.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
+    deps = ["//factory/cli/src/tbhbdev/support:github"],
 )
 
 cli_py_library(
