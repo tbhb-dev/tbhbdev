@@ -6,11 +6,10 @@ import time
 
 import httpx2
 
-from tbhbdev import github_tls, userconfig
+from tbhbdev import userconfig
 from tbhbdev.gh_app import shim as gh_shim
-from tbhbdev.support import gh_command
+from tbhbdev.support import gh_command, github_rest
 
-API = "https://api.github.com"
 HOST = "github.com"
 TIMEOUT = 20
 HTTP_OK = 200
@@ -72,16 +71,9 @@ def build_client(
     token: str, *, transport: httpx2.BaseTransport | None = None
 ) -> httpx2.Client:
     """A client that refuses, before sending, any request but a bodiless GET."""
-    return httpx2.Client(
-        base_url=API,
-        headers={
-            "Accept": "application/vnd.github+json",
-            "Authorization": f"Bearer {token}",
-        },
-        timeout=TIMEOUT,
-        follow_redirects=False,
-        trust_env=False,
-        verify=github_tls.public_roots(),
+    return github_rest.client(
+        github_rest.READ,
+        token,
         transport=transport,
         event_hooks={"request": [_only_bare_get]},
     )
