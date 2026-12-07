@@ -63,3 +63,18 @@ cli_py_library(
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
 )
+
+cli_py_library(
+    name = "gh_refresh",
+    srcs = ["gh_refresh.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [":model"],
+)
+
+cli_py_library(
+    name = "run_log",
+    srcs = ["run_log.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)

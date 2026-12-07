@@ -20,14 +20,13 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from tbhbdev import userconfig
-from tbhbdev.agent import settings
-from tbhbdev.agent.decisions import host_names
-from tbhbdev.agent.signing_keys import public_keys
+from tbhbdev.config import host_names, loader
 from tbhbdev.gh_app.shim import RUN_NAME_ENV, agent_operation, session_root
+from tbhbdev.guard import preflight_gate
 from tbhbdev.guard import push_rules as rules
 from tbhbdev.guard.payload import Refusal
+from tbhbdev.guard.signing_keys import public_keys
 from tbhbdev.identity.commit.policy import AGENT_EMAIL
-from tbhbdev.pull_request import preflight_gate
 from tbhbdev.repo.location import git, is_tbhb_dev_url
 from tbhbdev.run_telemetry.refusals import send_refusal
 from tbhbdev.support.process import run
@@ -53,7 +52,7 @@ PUSHED_TIPS_FILE = "tbhbdev-pushed-tips"
 PROTECTED = frozenset({"refs/heads/main", "refs/heads/master"})
 AGENT_BRANCH_PREFIX = "refs/heads/agent/"
 AGENT_BRANCH_PREFIXES = (AGENT_BRANCH_PREFIX, "refs/heads/renovate/")
-AGENT_KEY = Path(".config/tbhbdev/agent-signing-key.pub")
+AGENT_KEY = Path(".config", "tbhbdev", "agent-signing-key.pub")
 FINGERPRINT = re.compile(r"SHA256:\S+")
 RANGE_LIMIT = 1000
 TOOL_TIMEOUT = 30
@@ -399,7 +398,7 @@ def _push_rows(lines: Sequence[str]) -> list[tuple[str, str, str]] | None:
         _, local, ref, old = line.split()  # ValueError: main() refuses the push
         if ref.startswith("refs/heads/") and local.strip("0") and not old.strip("0"):
             if known_hosts is None:
-                known_hosts = settings.known_host_names()
+                known_hosts = loader.known_host_names()
             if host_names.contains_host_name(
                 ref.removeprefix("refs/heads/"), known_hosts
             ):

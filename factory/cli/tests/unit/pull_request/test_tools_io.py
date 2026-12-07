@@ -295,7 +295,7 @@ def test_run_refreshes_gh_token_before_invoking_gh(
     gh, rf = tmp_path / "gh", pr_tools.gh_refresh
     events: list[int] = []
     write_fake(gh, "print('ok')")
-    refusal = rf.credentials.FRESH_REFUSAL
+    refusal = rf.FRESH_REFUSAL
     monkeypatch.setattr(rf, "refresh_if_served", lambda: events.append(1))
     assert (pr_tools.run([str(gh), "pr", "create"]).stdout, events) == ("ok\n", [1])
 

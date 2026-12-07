@@ -1,0 +1,82 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+load("//factory/cli/tests:pytest.bzl", "cli_py_test")
+
+package(default_testonly = True)
+
+repo_files(
+    testonly = False,
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+filegroup(
+    name = "package_files",
+    testonly = False,
+    srcs = glob(["*.py"]),
+    visibility = ["//factory/cli/tests:__pkg__"],
+)
+
+cli_py_test(
+    name = "test_agent",
+    srcs = ["test_agent.py"],
+    imports = ["../.."],
+    tags = ["imported"],
+    deps = [
+        "//factory/cli/src/tbhbdev/config:agent",
+        "//factory/cli/src/tbhbdev/config:model",
+        "//factory/cli/src/tbhbdev/support:model",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_agent_credentials",
+    srcs = ["test_agent_credentials.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/config:agent",
+        "//factory/cli/tests:conftest",
+        "//factory/cli/tests/unit/config:test_agent_support",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_agent_hosts",
+    srcs = ["test_agent_hosts.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/config:agent",
+        "//factory/cli/src/tbhbdev/support:model",
+        "//factory/cli/tests:conftest",
+        "//factory/cli/tests/unit/config:test_agent_support",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_agent_otel",
+    srcs = ["test_agent_otel.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/config:agent",
+        "//factory/cli/src/tbhbdev/support:model",
+        "//factory/cli/tests:conftest",
+        "//factory/cli/tests/unit/config:test_agent_support",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_host_names",
+    srcs = ["test_host_names.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/config:host_names",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)

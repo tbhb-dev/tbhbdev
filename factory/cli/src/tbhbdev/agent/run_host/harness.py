@@ -33,6 +33,7 @@ from tbhbdev.identity.records import sha256_64
 from tbhbdev.identity.sessions import LAUNCH_FILE
 from tbhbdev.identity.trailers import utc
 from tbhbdev.install.hooks import run_hooks
+from tbhbdev.support.run_log import open_log
 
 if TYPE_CHECKING:
     from tbhbdev.agent.run_host.state import Prepared, Run
@@ -78,7 +79,7 @@ def run_harness(
     streams = (
         stack.enter_context(run.files.path("prompt").open()),
         stack.enter_context(run.files.path("out").open("w")),
-        stack.enter_context(runfiles.open_log(run.files.path("log"))),
+        stack.enter_context(open_log(run.files.path("log"))),
     )
     if time.monotonic() >= run.deadline:
         raise TimeoutError

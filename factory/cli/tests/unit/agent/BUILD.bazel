@@ -31,18 +31,6 @@ cli_py_test(
 )
 
 cli_py_test(
-    name = "test_signing_keys_io",
-    srcs = ["test_signing_keys_io.py"],
-    imports = ["../.."],
-    deps = [
-        "//factory/cli/src/tbhbdev/agent:signing_keys",
-        "//factory/cli/tests:conftest",
-        "@cli_pip//httpx2",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
     name = "test_run_stop_hook_io",
     srcs = ["test_run_stop_hook_io.py"],
     imports = ["../.."],
@@ -100,19 +88,6 @@ cli_py_test(
     imports = ["../.."],
     deps = [
         "//factory/cli/src/tbhbdev/agent/decisions:auth",
-        "//factory/cli/tests:conftest",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_config",
-    srcs = ["test_config.py"],
-    imports = ["../.."],
-    tags = ["imported"],
-    deps = [
-        "//factory/cli/src/tbhbdev/agent:model",
-        "//factory/cli/src/tbhbdev/agent/decisions:config",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
@@ -424,44 +399,6 @@ cli_py_test(
 )
 
 cli_py_test(
-    name = "test_config_credentials",
-    srcs = ["test_config_credentials.py"],
-    imports = ["../.."],
-    deps = [
-        "//factory/cli/src/tbhbdev/agent/decisions:config",
-        "//factory/cli/tests:conftest",
-        "//factory/cli/tests/unit/agent:test_config_support",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_config_hosts",
-    srcs = ["test_config_hosts.py"],
-    imports = ["../.."],
-    deps = [
-        "//factory/cli/src/tbhbdev/agent:model",
-        "//factory/cli/src/tbhbdev/agent/decisions:config",
-        "//factory/cli/tests:conftest",
-        "//factory/cli/tests/unit/agent:test_config_support",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_config_otel",
-    srcs = ["test_config_otel.py"],
-    imports = ["../.."],
-    deps = [
-        "//factory/cli/src/tbhbdev/agent:model",
-        "//factory/cli/src/tbhbdev/agent/decisions:config",
-        "//factory/cli/tests:conftest",
-        "//factory/cli/tests/unit/agent:test_config_support",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
     name = "test_credentials_auth",
     srcs = ["test_credentials_auth.py"],
     imports = ["../.."],
@@ -513,6 +450,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/agent:gh_refresh",
         "//factory/cli/src/tbhbdev/agent:model",
         "//factory/cli/src/tbhbdev/agent:worktree_clone",
+        "//factory/cli/src/tbhbdev/support:gh_refresh",
         "//factory/cli/tests:agent_host_example",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",

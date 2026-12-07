@@ -13,6 +13,7 @@ from tbhbdev.identity.records import as_str, parse_line
 from tbhbdev.identity.storage import read_tail
 from tbhbdev.pull_request.size_gate import SIZE_REVIEW, size_verdict
 from tbhbdev.repo.location import git, read_hook_stdin
+from tbhbdev.support.run_log import append_text
 
 if TYPE_CHECKING:
     from tbhbdev.agent.model import RunRequest
@@ -144,7 +145,7 @@ def retry(run: StopRun, reason: str) -> bool:
         except FileNotFoundError:
             blocked = 0
         if blocked >= MAX_BLOCKS:
-            runfiles.append_text(
+            append_text(
                 Path(run["log"]),
                 f"run-stop-hook: allowing stop after {MAX_BLOCKS} blocks. {reason}\n",
             )

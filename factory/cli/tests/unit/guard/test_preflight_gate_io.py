@@ -8,7 +8,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from tbhbdev.pull_request import preflight_gate
+from tbhbdev.guard import preflight_gate
 from tbhbdev.repo.location import git
 
 if TYPE_CHECKING:

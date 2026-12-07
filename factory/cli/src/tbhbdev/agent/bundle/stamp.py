@@ -9,7 +9,7 @@ lazy from collections.abc import Sequence
 
 import tbhbdev
 from tbhbdev import version
-lazy from tbhbdev.agent.runfiles import open_log
+lazy from tbhbdev.support.run_log import open_log
 
 LOG_ENV = "TBHBDEV_RUN_LOG"
 DIR_ENV = "TBHBDEV_RUN_STAMP_DIR"

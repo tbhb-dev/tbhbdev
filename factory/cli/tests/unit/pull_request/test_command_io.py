@@ -17,7 +17,6 @@ import tbhbdev
 from tbhbdev.pull_request import command as pr_command
 from tbhbdev.pull_request import draft as pr_draft
 from tbhbdev.pull_request import draft_io as pr_draft_io
-from tbhbdev.pull_request import preflight_gate
 from tbhbdev.pull_request import publish as pr_publish
 from tbhbdev.pull_request import sizing as pr_sizing
 from tbhbdev.pull_request import tools as pr_tools
@@ -209,7 +208,7 @@ def test_agent_create_refuses_before_contacting_github(
     world.git("add", str(source))
     world.git("commit", "-qm", "Add preflight")
     sha = world.git("rev-parse", "HEAD").strip()
-    monkeypatch.setattr(preflight_gate, "REFUSE", True)
+    monkeypatch.setattr(pr_command.preflight_gate, "REFUSE", True)
 
     assert run_main("create", env=agent) == 1
     assert world.calls("gh") == world.calls("gh.repo") == []

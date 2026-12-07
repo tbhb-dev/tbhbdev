@@ -1,16 +1,16 @@
 """Exercise the host-side GitHub token refresher through Git and gh."""
 
 import os
-import socket
 import subprocess
 import time
 from typing import TYPE_CHECKING
 
 import agent_host_example as ex
-import pytest
+lazy import pytest
 
 from tbhbdev.agent import credentials, gh_refresh, worktree_clone
 from tbhbdev.agent.model import Invalid, Profile
+from tbhbdev.support import gh_refresh as refresh_client
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -50,7 +50,7 @@ def test_credential_helper_refresh_symlink_safety_and_refusal(
 
     def mint(_refs: object, repo: str, perms: dict[str, str]) -> str:
         if fail_next[0]:
-            raise Invalid(credentials.FRESH_REFUSAL)
+            raise Invalid(refresh_client.FRESH_REFUSAL)
         minted.append((repo, perms))
         return f"fresh-{len(minted)}"
 
@@ -71,28 +71,17 @@ def test_credential_helper_refresh_symlink_safety_and_refusal(
         gh_dir.symlink_to(outside, target_is_directory=True)
         monkeypatch.setenv("GH_CONFIG_DIR", str(moved))
         now[0] = 15400.0
-        gh_refresh.refresh_if_served()
+        refresh_client.refresh_if_served()
         assert not (outside / "hosts.yml").exists()
         assert (moved / "hosts.yml").read_text() == hy("github.com", "fresh-2")
         fail_next[0], now[0] = True, 22600.0
         refused = fill(clone)
         assert refused.returncode != 0
-        assert credentials.FRESH_REFUSAL in refused.stderr
-    assert not (moved / gh_refresh.SOCKET_NAME).exists()
+        assert refresh_client.FRESH_REFUSAL in refused.stderr
+    assert not (moved / refresh_client.SOCKET_NAME).exists()
 
 
-def test_proactive_refresh_and_missing_or_dead_socket(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.delenv("GH_CONFIG_DIR", raising=False)
-    gh_refresh.refresh_if_served()
-    monkeypatch.setenv("GH_CONFIG_DIR", str(tmp_path))
-    gh_refresh.refresh_if_served()
-    with socket.socket(socket.AF_UNIX) as dead:
-        dead.bind(str(tmp_path / gh_refresh.SOCKET_NAME))
-    with pytest.raises(Invalid, match=credentials.FRESH_REFUSAL):
-        gh_refresh.refresh_if_served()
-
+def test_proactive_refresh(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     hosts, want = tmp_path / "hosts.yml", credentials.hosts_yaml("github.com", "pro")
     hosts.write_text(credentials.hosts_yaml("github.com", "old"))
     monkeypatch.setattr(credentials, "pull_requests_token", ex.constant("pro"))

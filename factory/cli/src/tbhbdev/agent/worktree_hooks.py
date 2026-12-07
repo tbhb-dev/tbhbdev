@@ -13,10 +13,9 @@ from tbhbdev.agent import host_tools, runfiles
 from tbhbdev.agent.bundle import home
 from tbhbdev.agent.model import Invalid
 from tbhbdev.gh_app.shim import RUN_NAME_ENV
-from tbhbdev.guard import pre_push_guard
+from tbhbdev.guard import pre_push_guard, preflight_gate
 from tbhbdev.identity.commit.policy import RUN_HOOK_ENV
 from tbhbdev.install.scripts import IDENTITY_HOOKS, SHIM_MARK, pre_push_shim
-from tbhbdev.pull_request import preflight_gate
 from tbhbdev.repo.location import TBHB_DEV_ORIGIN
 
 RUN_IDENTITY_SHIM = """#!/bin/sh

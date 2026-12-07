@@ -10,10 +10,10 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import TYPE_CHECKING
 
-from tbhbdev.agent import gh_refresh
-from tbhbdev.agent.model import Invalid
 from tbhbdev.pinned_tools.resolve import resolve
 from tbhbdev.repo.location import git as repo_git
+from tbhbdev.support import gh_refresh
+from tbhbdev.support.model import Invalid
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Generator, Mapping, Sequence
