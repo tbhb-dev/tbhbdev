@@ -160,10 +160,26 @@ def test_finish_keeps_the_rollout_before_removing_codex_home(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     run, prepared, kept = prepare_with_rollout(tmp_path, monkeypatch)
+    (Path(prepared.paths.codex_home) / "sessions" / "notes.txt").write_text("notes\n")
     assert host_completion.finish(run, prepared, None, 0) == 0
     copy = kept / run.files.name / "codex" / "rollout-a.jsonl"
     assert copy.read_text() == "rollout\n"
+    assert not (kept / run.files.name / "codex" / "notes.txt").exists()
     assert not Path(prepared.paths.codex_home).exists()
+
+
+def test_finish_skips_symlinked_sessions_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = make_run(tmp_path)
+    prepared = preparation(run)
+    monkeypatch.setattr(credentials, "auth_write_back", constant(None))
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "rollout-a.jsonl").write_text("outside\n")
+    (Path(prepared.paths.codex_home) / "sessions").symlink_to(outside)
+    assert host_auth.finish_auth(run, prepared) is None
+    assert not (tmp_path / "state" / "tbhbdev" / "sessions" / "kept").exists()
 
 
 @pytest.mark.parametrize("rc", [0, 3])

@@ -1,1 +1,1 @@
-"""Shared low-level helpers and types for the CLI with no domain dependencies."""
+"""Shared low-level helpers and types for CLI modules, with no domain dependencies."""

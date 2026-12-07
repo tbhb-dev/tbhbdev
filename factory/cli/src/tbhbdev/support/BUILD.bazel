@@ -28,3 +28,10 @@ filegroup(
     ),
     visibility = ["//factory/cli:__pkg__"],
 )
+
+cli_py_library(
+    name = "process",
+    srcs = ["process.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
