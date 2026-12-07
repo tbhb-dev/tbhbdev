@@ -4,7 +4,9 @@
 package main
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -34,7 +36,7 @@ func diffAPIs(baseRoot, headRoot string) (APIDiffReport, error) {
 	for _, rel := range modules {
 		baseDir, headDir := filepath.Join(baseRoot, rel), filepath.Join(headRoot, rel)
 
-		present, err := bothExist(filepath.Join(baseDir, "go.mod"), filepath.Join(headDir, "go.mod"))
+		present, err := bothExist(baseDir, headDir)
 		if err != nil {
 			return APIDiffReport{}, err
 		}
@@ -55,17 +57,17 @@ func diffAPIs(baseRoot, headRoot string) (APIDiffReport, error) {
 }
 
 func bothExist(first, second string) (bool, error) {
-	for _, path := range []string{first, second} {
-		_, err := os.Stat(filepath.Clean(path)) //nolint:gosec // paths are joined from CLI roots and fixed module names
+	for _, dir := range []string{first, second} {
+		_, err := fs.Stat(os.DirFS(dir), "go.mod")
 		if err == nil {
 			continue
 		}
 
-		if os.IsNotExist(err) {
+		if errors.Is(err, fs.ErrNotExist) {
 			return false, nil
 		}
 
-		return false, fmt.Errorf("stat %s: %w", path, err)
+		return false, fmt.Errorf("stat %s: %w", dir, err)
 	}
 
 	return true, nil

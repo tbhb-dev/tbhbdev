@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"go/ast"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -182,7 +183,7 @@ func count(pkg *packages.Package) Metrics {
 	metrics := Metrics{"lines": 0, "functions": 0, "public_names": 0}
 
 	for _, file := range pkg.GoFiles {
-		text, err := os.ReadFile(filepath.Clean(file)) //nolint:gosec // file comes from go/packages
+		text, err := fs.ReadFile(os.DirFS(filepath.Dir(file)), filepath.Base(file))
 		if err == nil {
 			metrics["lines"] += float64(bytes.Count(text, []byte("\n")))
 		}
