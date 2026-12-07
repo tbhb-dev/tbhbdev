@@ -233,11 +233,9 @@ cli_py_library(
     name = "issue_snapshot",
     srcs = ["issue_snapshot.py"],
     imports = ["../.."],
+    pyi_deps = [":issue_client"],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        ":issue_client",
-        "//factory/cli/src/tbhbdev:content_model",
-    ],
+    deps = ["//factory/cli/src/tbhbdev:content_model"],
 )
 
 cli_py_library(
