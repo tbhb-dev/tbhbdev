@@ -2,7 +2,7 @@
 
 import pytest
 
-from tbhbdev.agent.decisions.host_names import contains_host_name
+from tbhbdev.config.host_names import contains_host_name
 
 
 @pytest.mark.parametrize(

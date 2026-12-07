@@ -9,7 +9,6 @@ import pytest
 
 from tbhbdev.guard import pre_push_guard as pg
 from tbhbdev.guard import push_rules as rule_names
-from tbhbdev.support import preflight_gate
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -49,7 +48,7 @@ def test_start_ref_push(
     branch, shas, ancestry, expected = case
     monkeypatch.setenv(pg.RUN_START_REF_ENV, "refs/heads/fix/topic")
     monkeypatch.setenv(pg.RUN_START_TIP_ENV, "a" * 40)
-    monkeypatch.setattr(preflight_gate, "check", Mock(return_value=""))
+    monkeypatch.setattr(pg.preflight_gate, "check", Mock(return_value=""))
     for name in ("remote_tips", "known_objects", "agent_commit_problems"):
         monkeypatch.setattr(pg, name, Mock(return_value=[]))
     git = Mock(side_effect=[(0, str(tmp_path)), (ancestry, ""), (0, "a" * 40)])
@@ -80,7 +79,7 @@ def push(
     """Push ``local`` over ``old``; the launch pin is a and git dir is tmp_path."""
     monkeypatch.setenv(pg.RUN_START_REF_ENV, "refs/heads/fix/topic")
     monkeypatch.setenv(pg.RUN_START_TIP_ENV, "a" * 40)
-    monkeypatch.setattr(preflight_gate, "check", Mock(return_value=""))
+    monkeypatch.setattr(pg.preflight_gate, "check", Mock(return_value=""))
     for name in ("remote_tips", "known_objects", "agent_commit_problems"):
         monkeypatch.setattr(pg, name, Mock(return_value=[]))
     monkeypatch.setattr(pg, "git", Mock(return_value=(0, str(tmp_path))))
@@ -208,9 +207,9 @@ def test_push_preflight_gate(
     monkeypatch.setattr(pg, "remote_tips", Mock(return_value=[]))
     monkeypatch.setattr(pg, "ref_problems", Mock(return_value=[]))
     rev_parse = Mock(return_value=(0, f"{tmp_path}\n{tree}"))
-    monkeypatch.setattr(preflight_gate, "git", rev_parse)
+    monkeypatch.setattr(pg.preflight_gate, "git", rev_parse)
     monkeypatch.setattr(
-        preflight_gate.subprocess, "run", Mock(return_value=Mock(returncode=0))
+        pg.preflight_gate.subprocess, "run", Mock(return_value=Mock(returncode=0))
     )
     if recorded:
         records = tmp_path / "tbhbdev-preflight"
@@ -224,7 +223,7 @@ def test_push_preflight_gate(
     monkeypatch.delenv(pg.RUN_START_REF_ENV, raising=False)
     monkeypatch.setattr(pg, "agent_operation", Mock(return_value=agent))
     monkeypatch.setattr(pg, "session_root", Mock(return_value=None))
-    monkeypatch.setattr(preflight_gate, "REFUSE", refuse)
+    monkeypatch.setattr(pg.preflight_gate, "REFUSE", refuse)
     row = f"HEAD^ {pushed} refs/heads/agent/example {base}\n"
     monkeypatch.setattr(sys, "stdin", io.StringIO(row))
 
@@ -307,7 +306,7 @@ def test_a_destination_that_is_allowed_has_no_problem() -> None:
 
 
 def test_a_failed_preflight_names_its_rule(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(preflight_gate, "check", Mock(return_value="no result"))
+    monkeypatch.setattr(pg.preflight_gate, "check", Mock(return_value="no result"))
     rows = [("b" * 40, "refs/heads/agent/x", "0" * 40)]
     problems = pg.preflight_problems(rows, agent_push=True)
     assert rules(problems) == [rule_names.PREFLIGHT]

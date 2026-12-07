@@ -172,7 +172,6 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/pull_request:sizing",
         "//factory/cli/src/tbhbdev/pull_request:tools",
         "//factory/cli/src/tbhbdev/support:git",
-        "//factory/cli/src/tbhbdev/support:preflight_gate",
         "//factory/cli/src/tbhbdev/support:tools",
         "//factory/cli/tests:conftest",
         "//factory/cli/tests:fake_tool",
