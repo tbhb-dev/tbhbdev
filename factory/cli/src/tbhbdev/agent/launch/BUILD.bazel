@@ -39,6 +39,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent/decisions:host_names",
         "//factory/cli/src/tbhbdev/agent/decisions:request",
         "//factory/cli/src/tbhbdev/agent/driver:arguments",
+        "//factory/cli/src/tbhbdev/agent/driver:design_report",
         "//factory/cli/src/tbhbdev/agent/driver:dispatch",
         "//factory/cli/src/tbhbdev/agent/driver:hosts",
         "//factory/cli/src/tbhbdev/agent/driver:inputs",
