@@ -120,7 +120,7 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":github_auth",
-        "//factory/cli/src/tbhbdev:github_tls",
+        ":github_tls",
         "@cli_pip//httpx2",
     ],
 )
@@ -180,6 +180,21 @@ cli_py_library(
 cli_py_library(
     name = "locks",
     srcs = ["locks.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
+    name = "github_tls",
+    srcs = ["github_tls.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = ["@cli_pip//certifi"],
+)
+
+cli_py_library(
+    name = "terminal",
+    srcs = ["terminal.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
 )
