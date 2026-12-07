@@ -221,6 +221,30 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "issue_export",
+    srcs = ["issue_export.py"],
+    imports = ["../.."],
+    pyi_deps = ["//factory/cli/src/tbhbdev:content_model"],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":issue_journal",
+        ":issue_read",
+        ":issue_transfer",
+    ],
+)
+
+cli_py_library(
+    name = "issue_restore",
+    srcs = ["issue_restore.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":issue_export",
+        "//factory/cli/src/tbhbdev:content_model",
+    ],
+)
+
+cli_py_library(
     name = "issue_transfer",
     srcs = ["issue_transfer.py"],
     imports = ["../.."],

@@ -135,6 +135,37 @@ def test_cli_tests_collect_coverage_in_every_run() -> None:
     assert '"--cov-branch"' in pytest_bzl
 
 
+def _run_shell(
+    step: dict[object, object],
+    prefix: str = "",
+    *,
+    cwd: Path | None = None,
+    check: bool = True,
+    **env: str,
+) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        _shell_command(step, prefix),
+        cwd=cwd,
+        env={**os.environ, **env},
+        check=check,
+        capture_output=True,
+        text=True,
+    )
+
+
+def _run_ci_test_shard(
+    test: dict[object, object], fake_bazel: str, targets: Path, shard: int
+) -> list[str]:
+    return _run_shell(
+        test,
+        fake_bazel,
+        TARGETS=str(targets),
+        RUNNER_TEMP=str(targets.parent),
+        SHARD=str(shard),
+        SHARD_COUNT="4",
+    ).stdout.splitlines()
+
+
 def test_ci_shards_affected_targets(tmp_path: Path) -> None:
     jobs = _workflow_jobs()
     affected = _mapping(jobs["affected-targets"])
@@ -179,9 +210,7 @@ def test_ci_shards_affected_targets(tmp_path: Path) -> None:
     steps = _workflow_steps(bazel)
     assert cache in steps
     assert all(step.get("uses") != selector["uses"] for step in steps)
-    download = next(
-        step for step in steps if step["name"] == "Download the affected targets"
-    )
+    download = next(s for s in steps if s["name"] == "Download the affected targets")
     assert str(download["uses"]).startswith("actions/download-artifact@")
     assert download["with"] == {
         "name": "affected-targets",
@@ -199,44 +228,61 @@ def test_ci_shards_affected_targets(tmp_path: Path) -> None:
     }
 
     targets = tmp_path / "affected targets.txt"
-    fake_bazel = """bazel() {
-        [[ "$1 $2 $3 $4" == "test --config=ci --build_tests_only"* ]]
-        [[ "$4" == --test_tag_filters=-macos ]]
-        cat "${5#--target_pattern_file=}"
-    }
-    """
-    no_exclusions: list[str] = []
-    empty_case: tuple[list[str], list[str]] = ([], [])
-    for selected, exclusions in (
-        (["//:d", "//:a", "//:e", "//:b", "//:c"], no_exclusions),
-        (["@rules//...", "//..."], ["-//:manual", "-@rules//:manual"]),
-        empty_case,
-    ):
-        targets.write_text(
-            "".join(f"{target}\n" for target in [*selected, *exclusions])
-        )
-        for shard in shards:
-            assert isinstance(shard, int)
-            run = subprocess.run(
-                _shell_command(test, fake_bazel),
-                env={
-                    **os.environ,
-                    "TARGETS": str(targets),
-                    "RUNNER_TEMP": str(tmp_path),
-                    "SHARD": str(shard),
-                    "SHARD_COUNT": str(len(shards)),
-                },
-                check=True,
-                capture_output=True,
-                text=True,
-            )
-            expected = sorted(selected)[shard - 1 :: len(shards)]
-            expected_output = (
-                [*expected, *exclusions, "-//:gitleaks_history_test"]
-                if expected
-                else [f"No targets in shard {shard}."]
-            )
-            assert run.stdout.splitlines() == expected_output
+    fake_bazel = (
+        'bazel() { [[ "$1 $2 $3 $4" == "test --config=ci --build_tests_only'
+        ' --test_tag_filters=-macos" ]] && cat "${5#--target_pattern_file=}"; }\n'
+    )
+    targets.write_text("//:d\n//:a\n//:e\n//:b\n//:c\n")
+    for shard in shards:
+        assert isinstance(shard, int)
+        expected = sorted(["//:d", "//:a", "//:e", "//:b", "//:c"])[shard - 1 :: 4]
+        out = [*expected, "-//:gitleaks_history_test"]
+        assert _run_ci_test_shard(test, fake_bazel, targets, shard) == out
+    targets.write_text("")
+    assert _run_ci_test_shard(test, fake_bazel, targets, 1) == [
+        "No targets in shard 1."
+    ]
+
+
+def _split_shard_lines(lines: list[str]) -> tuple[list[str], list[str]]:
+    pos = [x for x in lines if not x.startswith("-")]
+    return pos, [x for x in lines if x.startswith("-")]
+
+
+def test_ci_shards_fallback_by_package_weight(tmp_path: Path) -> None:
+    bazel = _mapping(_workflow_jobs()["bazel"])
+    test = next(step for step in _workflow_steps(bazel) if step["name"] == "Test")
+    targets = tmp_path / "affected targets.txt"
+    pkgs = [f"//{p}:all" for p in "abcd"] + ["@r//1:all", "@r//2:all"]
+    pkg_weights = dict(zip(pkgs, [6, 4, 3, 2, 2, 1], strict=True))
+    labels = " ".join(
+        f"{p[:-4]}:t{i}" for p, n in pkg_weights.items() for i in range(n)
+    )
+    fake_bazel = (
+        "bazel() { if [[ $1 == query ]]; then"
+        ' [[ "$2 $3" == "--config=ci --output=label" &&'
+        " $4 == *\"kind('.*_test rule|test_suite rule'\"* &&"
+        ' $4 == *"//:gitleaks_history_test"* ]];'
+        f" printf '%s\\n' {labels}; else"
+        ' [[ "$1 $2 $3 $4" == "test --config=ci --build_tests_only'
+        ' --test_tag_filters=-macos" ]];'
+        ' cat "${5#--target_pattern_file=}"; fi; }\n'
+    )
+    exclusions = ["-//:manual", "-@rules//:manual"]
+    targets.write_text("".join(f"{t}\n" for t in ["@r//...", "//...", *exclusions]))
+    runs = [
+        _split_shard_lines(_run_ci_test_shard(test, fake_bazel, targets, s))
+        for s in (1, 2, 3, 4)
+    ]
+    for pos, neg in runs:
+        assert pos
+        assert all(p.endswith(":all") for p in pos)
+        assert neg == [*exclusions, "-//:gitleaks_history_test"]
+    assigned = [pkg for pos, _ in runs for pkg in pos]
+    assert len(assigned) == len(set(assigned))
+    assert set(assigned) == set(pkg_weights)
+    weights = [sum(pkg_weights[p] for p in pos) for pos, _ in runs]
+    assert max(weights) - min(weights) <= 2
 
 
 @pytest.mark.parametrize(
@@ -254,6 +300,8 @@ def test_ci_publishes_affected_targets(
 ) -> None:
     steps = _workflow_steps(_workflow_jobs()["affected-targets"])
     publish = next(step for step in steps if step.get("id") == "selection")
+    all_targets = b"//..." in targets.splitlines()
+    assert _mapping(publish["env"])["REASON"] == "${{ steps.affected.outputs.reason }}"
     source = tmp_path / "targets.txt"
     source.write_bytes(targets)
     log = source.with_name("target-determinator.log")
@@ -261,24 +309,26 @@ def test_ci_publishes_affected_targets(
     output = tmp_path / "output"
     summary = tmp_path / "summary"
     sorted_targets = tmp_path / "affected-targets.txt"
-    run = subprocess.run(
-        _shell_command(publish, SHA256SUM),
-        env={
-            **os.environ,
-            "TARGETS": str(source),
-            "SORTED_TARGETS": str(sorted_targets),
-            "GITHUB_OUTPUT": str(output),
-            "GITHUB_STEP_SUMMARY": str(summary),
-        },
-        check=True,
-        capture_output=True,
-        text=True,
+    run = _run_shell(
+        publish,
+        SHA256SUM,
+        TARGETS=str(source),
+        SORTED_TARGETS=str(sorted_targets),
+        ALL=str(all_targets).lower(),
+        REASON="target-determinator failed with exit status 1: progress 50%0A",
+        GITHUB_OUTPUT=str(output),
+        GITHUB_STEP_SUMMARY=str(summary),
     )
     assert sorted_targets.read_bytes() == expected
-    assert dict(line.split("=", 1) for line in output.read_text().splitlines()) == {
-        "digest": hashlib.sha256(expected).hexdigest(),
-        "cli": cli,
-    }
+    out = dict(line.split("=", 1) for line in output.read_text().splitlines())
+    assert out == {"digest": hashlib.sha256(expected).hexdigest(), "cli": cli}
+    warning = (
+        "::warning::Affected target selection fell back to every test "
+        "(target-determinator failed with exit status 1: progress 50%250A)."
+    )
+    before_logs = run.stdout.split("::stop-commands::", 1)[0].splitlines()
+    assert ("::warning::" in run.stdout) == all_targets
+    assert (warning in before_logs) == all_targets
     labels = expected.decode().splitlines()
     for printed in (run.stdout, summary.read_text()):
         lines = [line.removeprefix("  | ").strip() for line in printed.splitlines()]
@@ -392,23 +442,18 @@ def test_ci_skips_cli_coverage_for_go_only_edits(
     source = tmp_path / "targets.txt"
     source.write_bytes(targets)
     output = tmp_path / "output"
-    subprocess.run(
-        _shell_command(publish, SHA256SUM),
+    _run_shell(
+        publish,
+        SHA256SUM,
         cwd=repo,
-        env={
-            **os.environ,
-            "TARGETS": str(source),
-            "SORTED_TARGETS": str(tmp_path / "affected-targets.txt"),
-            "GITHUB_OUTPUT": str(output),
-            "GITHUB_STEP_SUMMARY": str(tmp_path / "summary"),
-            "ALL": str(targets == b"//...\n").lower(),
-            "EVENT": trigger[0],
-            "BASE_SHA": trigger[1],
-            "HEAD_SHA": "HEAD",
-        },
-        check=True,
-        capture_output=True,
-        text=True,
+        TARGETS=str(source),
+        SORTED_TARGETS=str(tmp_path / "affected-targets.txt"),
+        GITHUB_OUTPUT=str(output),
+        GITHUB_STEP_SUMMARY=str(tmp_path / "summary"),
+        ALL=str(targets == b"//...\n").lower(),
+        EVENT=trigger[0],
+        BASE_SHA=trigger[1],
+        HEAD_SHA="HEAD",
     )
     selected = dict(line.split("=", 1) for line in output.read_text().splitlines())
     assert selected["cli"] == cli
@@ -487,19 +532,15 @@ def test_ci_go_module_publisher_requires_an_authorized_app(
   esac
 }
 """
-    result = subprocess.run(
-        _shell_command(step, stub),
-        env={
-            **os.environ,
-            "GITHUB_REPOSITORY": "org/repo",
-            "CREATION_RULESET": "1",
-            "IMMUTABILITY_RULESET": "2",
-            "CREATION_RULES": json.dumps(rulesets[0]),
-            "IMMUTABILITY_RULES": json.dumps(rulesets[1]),
-        },
+    result = _run_shell(
+        step,
+        stub,
         check=False,
-        capture_output=True,
-        text=True,
+        GITHUB_REPOSITORY="org/repo",
+        CREATION_RULESET="1",
+        IMMUTABILITY_RULESET="2",
+        CREATION_RULES=json.dumps(rulesets[0]),
+        IMMUTABILITY_RULES=json.dumps(rulesets[1]),
     )
     assert result.returncode == status, result.stderr
 
@@ -574,12 +615,8 @@ def test_ci_conclusion_accepts_a_skipped_cli_coverage_only_when_unselected(
     step = next(step for step in _workflow_steps(conclusion) if "run" in step)
 
     def conclude(needs: dict[object, dict[str, object]]) -> int:
-        return subprocess.run(
-            _shell_command(step, SHA256SUM),
-            env={**os.environ, "EVENT": event, "NEEDS": json.dumps(needs)},
-            check=False,
-            capture_output=True,
-            text=True,
+        return _run_shell(
+            step, SHA256SUM, check=False, EVENT=event, NEEDS=json.dumps(needs)
         ).returncode
 
     assert conclude(needs) == 0
@@ -614,13 +651,7 @@ def test_ci_conclusion_requires_the_selection_digest(
     needs["affected-targets"]["outputs"] = {"digest": digest}
 
     step = next(step for step in _workflow_steps(conclusion) if "run" in step)
-    run = subprocess.run(
-        _shell_command(step, SHA256SUM),
-        env={**os.environ, "EVENT": event, "NEEDS": json.dumps(needs)},
-        check=False,
-        capture_output=True,
-        text=True,
-    )
+    run = _run_shell(step, SHA256SUM, check=False, EVENT=event, NEEDS=json.dumps(needs))
     assert (run.returncode == 0) == accepted, run.stderr
 
 
@@ -630,17 +661,12 @@ def test_ci_conclusion_rejects_failed_selection_or_shard(job: str) -> None:
     needs: dict[object, dict[str, object]] = {
         name: {"result": "success"} for name in _list(_mapping(conclusion)["needs"])
     }
-    needs["affected-targets"]["outputs"] = {
-        "digest": hashlib.sha256(b"//:tests\n").hexdigest()
-    }
+    digest = hashlib.sha256(b"//:tests\n").hexdigest()
+    needs["affected-targets"]["outputs"] = {"digest": digest}
     needs[job]["result"] = "failure"
     step = next(step for step in _workflow_steps(conclusion) if "run" in step)
-    run = subprocess.run(
-        _shell_command(step, SHA256SUM),
-        env={**os.environ, "EVENT": "pull_request", "NEEDS": json.dumps(needs)},
-        check=False,
-        capture_output=True,
-        text=True,
+    run = _run_shell(
+        step, SHA256SUM, check=False, EVENT="pull_request", NEEDS=json.dumps(needs)
     )
     assert run.returncode != 0
     assert run.stderr.strip() == "A required job did not succeed."
@@ -741,10 +767,8 @@ def test_prose_skip_list(
         assert f"vale: {imported_copy}" in run.stdout.splitlines()
     else:
         assert run.returncode != 0
-        assert (
-            "Prose skip list entry must name an existing Markdown file: removed.md"
-            in run.stderr
-        )
+        msg = "Prose skip list entry must name an existing Markdown file: removed.md"
+        assert msg in run.stderr
 
 
 def test_ci_has_no_prose_job() -> None:
@@ -762,15 +786,9 @@ def test_prose_test_tool_skips_listed_markdown(
     tool = runfiles / "pin/tool"
     tool.write_text('#!/bin/bash\nprintf "%s\\n" "$@"\n')
     tool.chmod(0o755)
+    cmd = ["bash", ".github/prose-lint.sh", "test-tool", "pin/tool", "--no-exit", "."]
     run = subprocess.run(
-        [
-            "bash",
-            ".github/prose-lint.sh",
-            "test-tool",
-            "pin/tool",
-            "--no-exit",
-            ".",
-        ],
+        cmd,
         cwd=tmp_path,
         env={**env, "RUNFILES_DIR": str(runfiles)},
         check=False,

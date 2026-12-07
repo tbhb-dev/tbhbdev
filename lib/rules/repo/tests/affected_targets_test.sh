@@ -100,6 +100,8 @@ if [[ ${0##*/} == bazelisk ]]; then
     exit
   fi
   printf '%s\n' "$@" >"$CQUERY_LOG"
+  final=${!#}
+  [[ $FAKE_QUERY != chunks ]] || ((${#final} <= 40100)) || { echo 'oversized target set' >&2 && exit 10; }
   [[ $FAKE_CQUERY != fail ]] || { echo 'ERROR: analysis failed' >&2 && exit 7; }
   case ${!#} in
     *:manual_test*) tag=manual ;;

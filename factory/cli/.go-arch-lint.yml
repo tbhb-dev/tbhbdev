@@ -15,8 +15,10 @@ components:
   gometrics: {in: cmd/gometrics}
   main: {in: cmd/tbhbdev-next}
   repo: {in: internal/domain/repo}
+  telemetry: {in: internal/adapters/telemetry}
 
 deps:
   gometrics: {mayDependOn: [gometrics], canUse: [packages]}
   main: {mayDependOn: [main, repo]}
   repo: {mayDependOn: [repo]}
+  telemetry: {mayDependOn: [telemetry]}

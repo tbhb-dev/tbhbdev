@@ -3,6 +3,8 @@
 
 package config
 
+import "slices"
+
 // Kind is the native type a key accepts.
 type Kind int
 
@@ -10,12 +12,17 @@ type Kind int
 const (
 	KindInt Kind = iota + 1
 	KindString
+	KindStrings
+	KindDuration
+	KindTables
+	KindAny
 )
 
 // Key declares one setting: its type, default, bounds and where it may appear.
 type Key struct {
 	Default any
 	Name    string
+	Choices []string
 	Kind    Kind
 	Min     int
 	Max     int
@@ -34,7 +41,7 @@ const (
 
 const (
 	defaultGitHubTimeout = 30
-	defaultHourlyLimit   = 5000
+	defaultHourlyLimit   = 300
 	defaultCoreFloor     = 1000
 	maxGitHubTimeout     = 600
 	maxBudgetValue       = 15000
@@ -42,11 +49,12 @@ const (
 
 // schema returns the closed key registry by name.
 func schema() map[string]Key {
-	keys := []Key{
+	keys := slices.Concat(legacyKeys(), []Key{
 		{
 			Name:     keyGitHubTimeout,
 			Kind:     KindInt,
 			Default:  defaultGitHubTimeout,
+			Choices:  nil,
 			Min:      1,
 			Max:      maxGitHubTimeout,
 			Secret:   false,
@@ -56,6 +64,7 @@ func schema() map[string]Key {
 			Name:     keyHourlyLimit,
 			Kind:     KindInt,
 			Default:  defaultHourlyLimit,
+			Choices:  nil,
 			Min:      0,
 			Max:      maxBudgetValue,
 			Secret:   false,
@@ -65,13 +74,17 @@ func schema() map[string]Key {
 			Name:     keyCoreFloor,
 			Kind:     KindInt,
 			Default:  defaultCoreFloor,
+			Choices:  nil,
 			Min:      0,
 			Max:      maxBudgetValue,
 			Secret:   false,
 			RepoSafe: false,
 		},
-		{Name: keyAnalyticsFile, Kind: KindString, Default: "", Min: 0, Max: 0, Secret: true, RepoSafe: false},
-	}
+		{
+			Name: keyAnalyticsFile, Kind: KindString, Default: "", Choices: nil, Min: 0, Max: 0, Secret: true,
+			RepoSafe: false,
+		},
+	})
 	byName := make(map[string]Key, len(keys))
 
 	for _, key := range keys {
