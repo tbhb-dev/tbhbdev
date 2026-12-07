@@ -24,6 +24,7 @@ BRANCH = ".branch"
 PR = ".pr"
 REVIEW = ".review"
 BASE = ".base"
+FETCHED_BASES = ".fetched_bases"
 HEAD = ".head"
 EXIT_CODE = ".exit_code"
 LEGACY_EXIT_CODE = ".rc"
@@ -52,6 +53,7 @@ SUFFIXES = (
     PR,
     REVIEW,
     BASE,
+    FETCHED_BASES,
     HEAD,
     KEEP,
     EXIT_CODE_PENDING,

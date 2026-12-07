@@ -34,6 +34,8 @@ from tbhbdev.guard import pre_push_guard
 BRANCH = "agent/example"
 REF = f"refs/heads/{BRANCH}"
 START_REF = "refs/heads/topic"
+STACK_REF = "refs/pull/12/head"
+OWN_SUBJECT = "fix: finish build work"
 REPO = "tbhb-dev/example-repo"
 FOUND = "kept local: secret scan found a secret"
 UNAVAILABLE = "kept local: secret scan unavailable"
@@ -453,6 +455,10 @@ def change_checkout(workspace: Path, change: str) -> None:
         ("post denied", "draft attempt failed"),
         ("invalid number", "PR creation returned no number"),
         ("title finding", "gitleaks finds a secret"),
+        ("stacked", ""),
+        ("stacked base only", "no run commit has a valid pull request title"),
+        ("stacked invalid title", "no run commit has a valid pull request title"),
+        ("stacked missing base", "cannot verify the fetched base commits"),
     ],
 )
 def test_fault_draft(
@@ -465,6 +471,12 @@ def test_fault_draft(
     workspace, base, remote = checkout
     rc = 11 if change == "already pushed" else 124
     run, ready = launched_run(workspace, base)
+    if change.startswith("stacked"):
+        (workspace / "stack.txt").write_text("base work\n")
+        stacked_base = commit(workspace, "chore: prepare the stack base")
+        run.request = replace(run.request, fetch_refs=(STACK_REF,))
+        if change != "stacked missing base":
+            run.files.write("fetched_bases", stacked_base)
     tip, subject = prepare_fault_draft_checkout(workspace, change, monkeypatch)
     pulls.configure_mock(side_effect=replies(change))
     tokens, header = {"without token": ([None, None], None)}.get(
@@ -489,8 +501,7 @@ def test_fault_draft(
     else:
         assert str(requests[1].url) == PULLS
         payload = json.loads(requests[1].content)
-        title = draft_pr.title([subject])
-        assert (payload["title"], payload["head"]) == (title, BRANCH)
+        assert (payload["title"], payload["head"]) == (subject, BRANCH)
         assert payload["draft"] is True
         assert run.files.path("pr").read_text().strip() == "31"
         assert "draft pull request: opened 31" in log
@@ -501,7 +512,12 @@ def test_fault_draft(
 def prepare_fault_draft_checkout(
     workspace: Path, change: str, monkeypatch: pytest.MonkeyPatch
 ) -> tuple[str, str]:
-    subject = "fix: host-x" if change == "title finding" else "build work"
+    if change == "stacked base only":
+        return git(workspace, "rev-parse", "HEAD"), ""
+    subject = {
+        "title finding": "fix: host-x",
+        "stacked invalid title": "build work",
+    }.get(change, OWN_SUBJECT)
     if change == "large":
         (workspace / "large.py").write_text("n = 1\n" * 401)
     (workspace / "work.txt").write_text("work\n")
@@ -534,7 +550,11 @@ def replies(change: str) -> list[httpx2.Response | Exception]:
 def launched_run(
     workspace: Path, base: str, *, start_ref: str | None = None
 ) -> tuple[state.Run, state.Prepared]:
-    run = make_run(workspace.parent, start_ref=start_ref, fetch_refs=[START_REF])
+    run = make_run(
+        workspace.parent,
+        start_ref=start_ref,
+        fetch_refs=[start_ref] if start_ref else [],
+    )
     run.bazel_shutdown = {}
     ready = preparation(run)
     ready = replace(ready, paths=replace(ready.paths, worktree=str(workspace)))
@@ -572,7 +592,7 @@ def test_run_end_publishes_unpublished_head(
         git(workspace, "push", "origin", REF)
         run.files.write("branch", BRANCH)
     (workspace / "work.txt").write_text("work\n")
-    tip = commit(workspace, "build work")
+    tip = commit(workspace, OWN_SUBJECT)
     if rc == 9:
         run.files.write("head", tip)
     if dirty:
@@ -616,7 +636,7 @@ def test_head_already_on_origin_makes_no_second_push(
     workspace, base, remote = checkout
     run, ready = launched_run(workspace, base)
     (workspace / "work.txt").write_text("work\n")
-    tip = commit(workspace, "build work")
+    tip = commit(workspace, OWN_SUBJECT)
     git(workspace, "push", "origin", REF)
     run.files.write("head", tip)
     run.files.write("branch", BRANCH)
@@ -678,7 +698,7 @@ def test_start_ref_already_published_cases(
     origin = workspace.parent / "origin"
     run, ready = launched_run(workspace, base, start_ref=START_REF)
     (workspace / "work.txt").write_text("work\n")
-    tip = commit(workspace, "topic work")
+    tip = commit(workspace, "fix: finish topic work")
     run.files.write("head", tip)
     if change == "start ref already published":
         git(workspace, "push", "origin", f"HEAD:{START_REF}")

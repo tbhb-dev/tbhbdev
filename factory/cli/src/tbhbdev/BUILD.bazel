@@ -182,10 +182,10 @@ cli_py_library(
         ":issue_status",
         ":userconfig",
         "//factory/cli/src/tbhbdev/content:issue_client",
+        "//factory/cli/src/tbhbdev/content:issue_export",
         "//factory/cli/src/tbhbdev/content:issue_read",
         "//factory/cli/src/tbhbdev/content:issue_read_snapshot",
         "//factory/cli/src/tbhbdev/content:issue_relations",
-        "//factory/cli/src/tbhbdev/content:issue_transfer",
         "//factory/cli/src/tbhbdev/content:issues",
         "//factory/cli/src/tbhbdev/pull_request:close",
         "//factory/cli/src/tbhbdev/pull_request:issue_creation",
@@ -350,14 +350,6 @@ py_binary(
         ":cli",
         "//factory/cli/src/tbhbdev:command_modules",
     ],
-)
-
-cli_py_library(
-    name = "github_tls",
-    srcs = ["github_tls.py"],
-    imports = [".."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = ["@cli_pip//certifi"],
 )
 
 cli_py_library(

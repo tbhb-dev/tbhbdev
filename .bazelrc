@@ -25,6 +25,9 @@ build:ci --color=yes
 common:ci --remote_download_outputs=minimal
 # Cap remote execution and cache calls at 60 seconds in CI.
 common:ci --remote_timeout=60
+# Keep raw coverage files unzipped for //factory/cli:coverage in every CI run,
+# so its test actions match the shards' cached results.
+test:ci --nozip_undeclared_test_outputs
 
 startup --windows_enable_symlinks
 startup --max_idle_secs=900

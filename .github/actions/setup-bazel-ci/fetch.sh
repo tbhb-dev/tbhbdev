@@ -7,10 +7,18 @@
 # the local graph first, then fetch every listed target that it declares.
 # Go tools also require the workspace to expose tbhb_rules_go. Other external
 # tools are mandatory. Retry download and mirror failures within the budget;
-# other query, mapping or fetch failures stop immediately. The composite
-# action discards the incomplete cache on failure.
+# other query, mapping or fetch failures stop immediately.
 set -euo pipefail
-: "${TARGETS:?}"
+: "${TARGETS?}"
+
+# The action saves exact repository caches after a successful default fetch.
+if [[ -z $TARGETS || ($TARGETS == @default && ${REPOSITORY_CACHE_HIT:-} == true) ]]; then
+  echo 'Bazel prefetch: 0 seconds (skipped)'
+  if [[ -n ${GITHUB_OUTPUT:-} ]]; then
+    echo 'seconds=0' >>"$GITHUB_OUTPUT"
+  fi
+  exit 0
+fi
 
 start=$(date +%s)
 deadline=${DEADLINE:-$((start + BUDGET * 60))}
@@ -147,7 +155,9 @@ for workspace in "${workspaces[@]}"; do
     retry bazelisk fetch --config=ci "${targets[@]}"
   )
 done
+end=$(date +%s)
+seconds=$((end - start))
+echo "Bazel prefetch: $seconds seconds"
 if [[ -n ${GITHUB_OUTPUT:-} ]]; then
-  end=$(date +%s)
-  echo "seconds=$((end - start))" >>"$GITHUB_OUTPUT"
+  echo "seconds=$seconds" >>"$GITHUB_OUTPUT"
 fi

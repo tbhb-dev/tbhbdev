@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 from tbhbdev.agent.decisions import request
 from tbhbdev.agent.driver.decisions.credentials import check_secret
 from tbhbdev.agent.model import Invalid, Profile
+from tbhbdev.support import preflight_policy
 
 if TYPE_CHECKING:
     import argparse
@@ -252,7 +253,38 @@ def prompt_launch_problems(
             "the brief asks to update a PR branch. "
             f"Use `--fetch-ref {ref} --start-ref {ref}`"
         )
+    if profile is Profile.BUILD:
+        problems.extend(_push_gate_problems(prose))
     return problems
+
+
+_REQUIRED_STAGE = "|".join(
+    re.escape(stage) for stage in preflight_policy.REQUIRED_STAGES
+)
+_SKIP_REQUIRED_STAGE = re.compile(
+    rf"(?:{NEGATION.pattern}|\bskip\b)[^.;:\n]*\b(?:{_REQUIRED_STAGE})\b",
+    re.IGNORECASE,
+)
+_PUSH_BEFORE_CHECKS = re.compile(
+    r"\bbefore running any wider checks\b"
+    r"|\bpush\b[^.;:\n]*\bas soon as the first (?:tests|re-run)\b",
+    re.IGNORECASE,
+)
+_STAGE_AFTER_PUSH = re.compile(
+    rf"\bafter (?:the (?:first )?push|pushing)\b[^.;:\n]*\b(?:{_REQUIRED_STAGE})\b",
+    re.IGNORECASE,
+)
+
+
+def _push_gate_problems(prose: str) -> list[str]:
+    if (
+        _SKIP_REQUIRED_STAGE.search(prose)
+        or _PUSH_BEFORE_CHECKS.search(prose)
+        or _STAGE_AFTER_PUSH.search(prose)
+    ):
+        stages = ", ".join(preflight_policy.REQUIRED_STAGES)
+        return [f"the brief contradicts the push gate: pass {stages} before every push"]
+    return []
 
 
 def check_schema(schema: str) -> None:
