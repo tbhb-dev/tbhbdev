@@ -284,6 +284,9 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent:push",
         "//factory/cli/src/tbhbdev/agent:render",
         "//factory/cli/src/tbhbdev/agent:shims",
+        "//factory/cli/src/tbhbdev/agent:worktree_git",
+        "//factory/cli/src/tbhbdev/build_launch:overlap",
+        "//factory/cli/src/tbhbdev/review:go_sections",
     ],
 )
 

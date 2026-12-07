@@ -23,6 +23,13 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "go_sections",
+    srcs = ["go_sections.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
     name = "review",
     srcs = ["review.py"],
     data = [":review_data"],

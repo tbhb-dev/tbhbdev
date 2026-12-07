@@ -15,6 +15,7 @@ from tbhbdev.agent import (
     push,
     render,
     shims,
+    worktree_git,
 )
 from tbhbdev.agent.model import Invalid, Profile
 from tbhbdev.agent.run_host import (
@@ -28,6 +29,8 @@ from tbhbdev.agent.run_host import (
     workspace,
 )
 from tbhbdev.agent.run_host.state import Prepared, Run, RunInterruptedError
+from tbhbdev.build_launch.overlap import parse_touches
+from tbhbdev.review import go_sections
 
 
 def execute(run: Run, text: str, *, preflight_only: bool = False) -> int:
@@ -128,6 +131,40 @@ def prepare_brief(
     needs_shims = not preflight_only and shims.needed(workspace, run.request.profile)
     if needs_shims:
         build_shims(run, workspace)
+    section = ""
+    request = run.request
+    attributes = dict(request.attributes)
+    if attributes.get("tbhb.brief.go-sections") == "true" and request.profile in {
+        Profile.BUILD,
+        Profile.REVIEW,
+    }:
+        kind = "review" if request.profile is Profile.REVIEW else "build"
+        if kind == "build" and request.role == "ci_fix":
+            kind = "ci_fix"
+        paths: list[str] = []
+        if kind == "build" or any(
+            line.startswith("Touches:") for line in text.splitlines()
+        ):
+            paths = [path.partition(":")[0] for path in parse_touches(text)]
+        if kind != "build":
+            if not (base := attributes.get("tbhb.brief.go-base")):
+                message = (
+                    "Go evaluation reviews and CI fixes need "
+                    "--attr tbhb.brief.go-base=REF"
+                )
+                raise Invalid(message)
+            changed = worktree_git.git(
+                workspace,
+                "diff",
+                "--name-only",
+                "-z",
+                "--no-renames",
+                f"{base}...HEAD",
+                "--",
+            )
+            paths.extend(changed.split("\0"))
+        tracked = worktree_git.git(workspace, "ls-files", "-z").split("\0")
+        section = go_sections.render(kind, workspace, paths, tracked)
     run.files.write(
         "prompt",
         render.brief(
@@ -135,7 +172,8 @@ def prepare_brief(
             profile=run.request.profile,
             harness=run.request.harness,
             start_ref=run.request.start_ref,
-        ),
+        )
+        + section,
     )
     if not needs_shims:
         run.files.write("phase", "brief")
