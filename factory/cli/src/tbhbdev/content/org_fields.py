@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Protocol, cast
 from tbhbdev.content.issue_client import Client, GitHubClient
 from tbhbdev.content.issue_client import audit as _audit
 from tbhbdev.content.issue_client import visibility as _visibility
-from tbhbdev.content.issue_relationships import _issue_type
+from tbhbdev.content.issue_link_checks import _issue_type
 from tbhbdev.content.issues import (
     IssueRef,
     _check_text,

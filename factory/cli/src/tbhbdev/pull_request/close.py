@@ -28,14 +28,15 @@ import shlex
 import subprocess  # nosec B404
 import sys
 import urllib.parse
+from functools import partial
 from pathlib import Path
 from textwrap import indent
 from typing import TYPE_CHECKING
 
 from tbhbdev import issue_import, userconfig
 from tbhbdev.config import loader
+from tbhbdev.content import issue_link_edges, task_parent
 from tbhbdev.content import issues as content
-from tbhbdev.content import task_parent
 from tbhbdev.identity import trailers as identity_trailers
 from tbhbdev.identity import worker_identity
 from tbhbdev.identity.commit import grammar as identity_commit_grammar
@@ -52,11 +53,28 @@ if TYPE_CHECKING:
 
 REASONS = {"completed": "completed", "not-planned": "not planned"}
 ISSUE_TYPES = issue_import.TYPES | {"Research", "Decision"}
+
+
+def _relationship_write(  # noqa: PLR0913 -- Bound by the command table below.
+    first: content.IssueRef,
+    second: content.IssueRef,
+    *,
+    kind: issue_link_edges.EdgeKind,
+    remove: bool,
+    caller: str,
+    dry_run: bool,
+) -> content.Json | None:
+    source, target = (second, first) if kind == "parent" else (first, second)
+    return issue_link_edges.write_edge(
+        source, target, kind, remove=remove, caller=caller, dry_run=dry_run
+    ).preview
+
+
 RELATIONSHIP_WRITES = {
-    "link-sub": content.link_sub_issue,
-    "unlink-sub": content.unlink_sub_issue,
-    "block": content.link_dependency,
-    "unblock": content.unlink_dependency,
+    "link-sub": partial(_relationship_write, kind="parent", remove=False),
+    "unlink-sub": partial(_relationship_write, kind="parent", remove=True),
+    "block": partial(_relationship_write, kind="blocked-by", remove=False),
+    "unblock": partial(_relationship_write, kind="blocked-by", remove=True),
 }
 
 

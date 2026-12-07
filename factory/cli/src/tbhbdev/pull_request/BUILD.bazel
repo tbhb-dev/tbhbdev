@@ -456,6 +456,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev:issue_import",
         "//factory/cli/src/tbhbdev:userconfig",
         "//factory/cli/src/tbhbdev/config:loader",
+        "//factory/cli/src/tbhbdev/content:issue_link_edges",
         "//factory/cli/src/tbhbdev/content:issues",
         "//factory/cli/src/tbhbdev/content:task_parent",
         "//factory/cli/src/tbhbdev/identity:trailers",
