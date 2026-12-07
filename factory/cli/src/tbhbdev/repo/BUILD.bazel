@@ -39,6 +39,7 @@ cli_py_library(
         ":settings",
         "//factory/cli/src/tbhbdev:gh_agent",
         "//factory/cli/src/tbhbdev:plugins",
+        "//factory/cli/src/tbhbdev/config:loader",
     ],
 )
 

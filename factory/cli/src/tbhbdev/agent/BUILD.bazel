@@ -74,6 +74,7 @@ cli_py_library(
         ":model",
         "//factory/cli/src/tbhbdev/agent/decisions:request",
         "//factory/cli/src/tbhbdev/agent/decisions:runfiles_names",
+        "//factory/cli/src/tbhbdev/config:loader",
     ],
 )
 

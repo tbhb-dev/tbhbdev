@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
 
 from tbhbdev import secrets
+from tbhbdev.config.loader import load_base_dirs
 lazy from tbhbdev.agent import host_tools
 lazy from tbhbdev.support.model import Invalid
 
@@ -45,8 +46,7 @@ class Env:
 
 
 def state_root(environ: dict[str, str], home: Path) -> Path:
-    base = environ.get("XDG_STATE_HOME") or str(home / ".local" / "state")
-    return Path(base) / "gh-app"
+    return load_base_dirs(env=environ, home=home).state_home / "gh-app"
 
 
 def run_openssl(

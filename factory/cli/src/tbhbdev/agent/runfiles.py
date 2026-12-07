@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 
 from tbhbdev.agent.decisions import request, runfiles_names
 from tbhbdev.agent.model import NAME, Invalid
+from tbhbdev.config.loader import load_base_dirs
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -31,10 +32,7 @@ _RUN_DIR_ACL_MODE = 0o750
 
 
 def state_home(home: Path) -> Path:
-    state = os.environ.get("XDG_STATE_HOME")
-    if state is not None and Path(state).is_absolute():
-        return Path(state)
-    return home / ".local" / "state"
+    return load_base_dirs(home=home).state_home
 
 
 def private_dir(path: Path) -> Path:

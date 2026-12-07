@@ -7,6 +7,8 @@ import tomllib
 from pathlib import Path
 from typing import cast
 
+from tbhbdev.config.loader import load_base_dirs
+
 # These mise keys differ from the names of their executables.
 _KEYS = {"cog": "cocogitto", "ryl": "github:owenlamont/ryl", "scc": "aqua:boyter/scc"}
 
@@ -110,8 +112,9 @@ def resolve(name: str, top: Path, *, unwrapped: bool = False) -> str:
         pins = {}
     pin = pins.get(key)
 
-    home = Path.home()
-    data = Path(os.environ.get("XDG_DATA_HOME") or home / ".local/share")
+    dirs = load_base_dirs()
+    home = dirs.home
+    data = dirs.data_home
     root = Path(os.environ.get("MISE_DATA_DIR") or data / "mise").absolute()
     shims = (root / "shims").resolve()
     reason = ""

@@ -84,6 +84,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from tbhbdev import userconfig
+from tbhbdev.config.loader import load_base_dirs
 from tbhbdev.gh_app.runtime import RUN_ENV
 from tbhbdev.identity.commit.policy import AGENT_EMAIL
 from tbhbdev.identity.storage import locked, write_private_json
@@ -134,14 +135,12 @@ class RefusalError(Exception):
 
 def bin_dir() -> Path:
     """The directory the shim is installed in."""
-    base = os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share"
-    return Path(base) / "tbhbdev" / "agent-bin"
+    return load_base_dirs().data_home / "tbhbdev" / "agent-bin"
 
 
 def state_dir() -> Path:
     """The budget's state directory, shared by every session of the user."""
-    base = os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state"
-    return Path(base) / "tbhbdev" / "gh-budget"
+    return load_base_dirs().state_home / "tbhbdev" / "gh-budget"
 
 
 def wrapper_text() -> str:

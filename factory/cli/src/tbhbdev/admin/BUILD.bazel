@@ -61,6 +61,7 @@ cli_py_library(
         ":policy_paths",
         "//factory/cli/src/tbhbdev:github_tls",
         "//factory/cli/src/tbhbdev:secrets",
+        "//factory/cli/src/tbhbdev/config:loader",
         "//factory/cli/src/tbhbdev/gh_app:api",
         "//factory/cli/src/tbhbdev/gh_app:runtime",
         "@cli_pip//httpx2",

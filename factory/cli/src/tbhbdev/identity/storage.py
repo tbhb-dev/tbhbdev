@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 lazy from collections.abc import Generator
 
+from tbhbdev.config.loader import load_base_dirs
 from tbhbdev.repo import location as git_repo
 lazy from tbhbdev.identity.records import Json
 
@@ -112,8 +113,7 @@ def user_store() -> Path:
     A session's hooks write to the store of its project's repository, but it
     may commit in another clone. This store keeps its record for those.
     """
-    state = os.environ.get("XDG_STATE_HOME") or str(Path.home() / ".local" / "state")
-    return Path(state) / "tbhbdev" / STORE
+    return load_base_dirs().state_home / "tbhbdev" / STORE
 
 
 def write_private_json(path: Path, obj: Json) -> None:

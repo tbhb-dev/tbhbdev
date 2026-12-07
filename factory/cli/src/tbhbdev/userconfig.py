@@ -20,11 +20,12 @@ check runs without configuration.
                   a name alone, with no `=`, has no role
 """
 
-import os
 import re
 import tomllib
 from json.encoder import encode_basestring
-from pathlib import Path
+lazy from pathlib import Path
+
+from tbhbdev.config.loader import load_base_dirs
 
 
 class ConfigError(Exception):
@@ -36,8 +37,7 @@ def path() -> Path:
 
     An empty `XDG_CONFIG_HOME` counts as unset, as in the shell's `:-`.
     """
-    base = os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config"
-    return Path(base) / "tbhbdev" / "config.toml"
+    return load_base_dirs().config_home / "tbhbdev" / "config.toml"
 
 
 def _load(wanted: str) -> dict[str, object]:
