@@ -109,6 +109,7 @@ def _build_new_parser(prog: str) -> _Parser:
     show.add_argument("id", type=_non_blank)
     for reader in (listing, show):
         _add_read_flags(reader)
+    listing.add_argument("--plan", type=_non_blank, help="Only issues in this plan.")
 
     view = sub.add_parser("view", help="View a GitHub issue.")
     issue_transfer.add_flags(sub.add_parser, listing, view, _non_blank)
@@ -148,6 +149,23 @@ def _find_issue(
     raise content.Refused(msg)
 
 
+def _plan_members(
+    issues: list[dict[str, object]], plan: str
+) -> list[dict[str, object]]:
+    """Return the issues in a plan by rank, with all of their memberships kept.
+
+    Each issue keeps an independent position per plan in ``plan_positions``.
+    """
+    ranked: list[tuple[int, dict[str, object]]] = [
+        (positions[plan], item)
+        for item in issues
+        if isinstance(positions := item.get("plan_positions"), dict)
+        and isinstance(positions.get(plan), int)
+    ]
+    ranked.sort(key=lambda pair: pair[0])
+    return [item | {"rank": rank} for rank, item in ranked]
+
+
 def _run_read(args: argparse.Namespace) -> str:
     if args.fresh:
         msg = "live issue source is unavailable"
@@ -158,6 +176,8 @@ def _run_read(args: argparse.Namespace) -> str:
         raise content.Refused(msg)
     issues = cast("list[dict[str, object]]", store["issues"])
     if args.verb == "list":
+        if args.plan:
+            issues = _plan_members(issues, args.plan)
         end = args.cursor + args.limit if args.limit is not None else None
         page = issues[args.cursor : end]
         if args.json:

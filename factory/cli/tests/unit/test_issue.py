@@ -3,7 +3,7 @@ import json
 import shlex
 import uuid
 from types import SimpleNamespace
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import pytest
 
@@ -736,6 +736,27 @@ def test_new_issue_verbs_exit_and_stream_contract(
     else:
         assert captured.out == ""
         assert captured.err.strip() != ""
+
+
+def test_list_by_plan_orders_by_rank_and_keeps_memberships(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    store = tmp_path / "issues.json"
+    payload = _write_issue_store(store)
+    issues = cast("list[dict[str, object]]", payload["issues"])
+    issues[0]["plan_positions"] = {"a": 2, "b": 1}
+    issues[1]["plan_positions"] = {"a": 1}
+    issues.append({"id": "3", "title": "Other", "plan_positions": {"b": 5}})
+    store.write_text(json.dumps(payload), encoding="utf-8")
+    monkeypatch.setenv("TBHBDEV_ISSUE_STORE", str(store))
+
+    assert cli.main(["issue", "list", "--json", "--plan", "a"]) == 0
+    listed = json.loads(capsys.readouterr().out)["issues"]
+    assert [(i["id"], i["rank"]) for i in listed] == [("2", 1), ("1", 2)]
+    assert listed[1]["plan_positions"] == {"a": 2, "b": 1}
+    assert json.loads(store.read_text(encoding="utf-8")) == payload
 
 
 @pytest.mark.parametrize(

@@ -54,6 +54,9 @@ def add_arguments(add_parser: Callable[[str], argparse.ArgumentParser]) -> None:
             direction.add_argument(
                 "--blocked-by", dest="second", metavar="BLOCKER", type=local_reference
             )
+            direction.add_argument(
+                "--duplicate-of", metavar="CANONICAL", type=local_reference
+            )
             parser.add_argument("--remove", action="store_true")
             parser.set_defaults(blocking=None)
         else:
