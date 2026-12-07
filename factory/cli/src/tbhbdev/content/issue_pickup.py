@@ -152,7 +152,8 @@ class _Pickup:
         stack = None
         if target := fields.get("stack_on"):
             stack = self.resolve(str(target))
-            allow_stack = self.active.get(stack, {}).get("allow_stack")
+            run = self.active.get(stack)
+            allow_stack = run is not None and run.get("allow_stack")
             if not fields.get("stack_reason") or not allow_stack:
                 return f"stack on {stack} is not permitted"
         if reason := self.prerequisites(key, stack):
