@@ -5,6 +5,7 @@ load("@rules_go//go:def.bzl", "go_library")
 load("@tbhb_rules//format:defs.bzl", "format_test")
 load("@tbhb_rules//repo:defs.bzl", "repo_files")
 load("@tbhb_rules_go//:defs.bzl", "go_arch_lint_test", "go_fix_test", "go_mod_scan_test", "go_mod_tidy_test", "govulncheck", "govulncheck_test")
+load("//factory:go.bzl", "go_test")
 load(":go_lint.bzl", "golangci_lint_test")
 
 # gazelle:map_kind go_test go_test //factory:go.bzl
@@ -15,9 +16,20 @@ repo_files(visibility = ["//factory:__pkg__"])
 
 go_library(
     name = "config",
-    srcs = ["doc.go"],
+    srcs = [
+        "config.go",
+        "doc.go",
+        "layer.go",
+        "schema.go",
+    ],
     importpath = "go.tbhb.dev/tbhbdev/factory/config",
     visibility = ["//factory:__subpackages__"],
+)
+
+go_test(
+    name = "config_test",
+    srcs = ["config_test.go"],
+    deps = [":config"],
 )
 
 go_arch_lint_test(
@@ -38,7 +50,10 @@ go_fix_test(
 
 golangci_lint_test(
     name = "golangci_lint_test",
-    srcs = [":config"],
+    srcs = [
+        ":config",
+        ":config_test",
+    ],
     expect_linted = [":repo_files"],
 )
 
