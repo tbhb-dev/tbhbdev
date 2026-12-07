@@ -60,7 +60,7 @@ def test_issue_relationship_reports_refusal(
     def refuse(*_args: object, **_kwargs: object) -> None:
         raise close.content.Refused(message)
 
-    monkeypatch.setitem(close.issue_link.RELATIONSHIP_WRITES, "link-sub", refuse)
+    monkeypatch.setitem(close.RELATIONSHIP_WRITES, "link-sub", refuse)
     assert close.main(["issue", "link-sub", "example/parent#7", "example/child#9"]) == 1
     assert capsys.readouterr() == ("", f"{message}\n")
 
@@ -92,7 +92,7 @@ def test_issue_blocks_using_local_references(
     result, dry_run, code = case
     error = subprocess.CalledProcessError(code, "gh", stderr="API error\n")
     write = Mock(return_value=result, side_effect=error if code else None)
-    monkeypatch.setitem(close.issue_link.RELATIONSHIP_WRITES, "block", write)
+    monkeypatch.setitem(close.RELATIONSHIP_WRITES, "block", write)
     argv = ["issue", "block", "#7", "--blocking", "#9"]
     assert close.main([*argv, "--dry-run"] if dry_run else argv) == code
     expected = ("{}\n" if result is not None else "", error.stderr if code else "")
@@ -124,7 +124,7 @@ def test_issue_link_matches_old_spellings(
 ) -> None:
     verb, old, new = case
     write = Mock(return_value={"id": 5} if dry_run else None)
-    monkeypatch.setitem(close.issue_link.RELATIONSHIP_WRITES, verb, write)
+    monkeypatch.setitem(close.RELATIONSHIP_WRITES, verb, write)
     flags = ["--dry-run"] if dry_run else []
     outputs = []
     for argv in (["issue", verb, *old, *flags], ["issue", "link", *new, *flags]):
@@ -869,3 +869,46 @@ class TestDefaultIssueClient:
         with pytest.raises(RuntimeError, match="GitHub GraphQL write failed"):
             cw.add_to_project(REF, "PROJECT")
         assert not (tmp_path / "audit.jsonl").exists()
+
+
+@pytest.mark.parametrize("remove", [False, True])
+def test_dependency_flags_write_the_same_edge(
+    monkeypatch: pytest.MonkeyPatch, remove: bool
+) -> None:
+    blocked = "/repos/example/demo/issues/7"
+    blocker = "/repos/example/demo/issues/9"
+    answers: dict[str, object] = {
+        blocked: {"id": 107, "url": blocked},
+        blocker: {"id": 109, "url": blocker},
+        f"{blocker}/dependencies/blocked_by?per_page=100": list[object](),
+    }
+    verb = "unblock" if remove else "block"
+    path = f"{blocked}/dependencies/blocked_by"
+    expected = (
+        ("DELETE", f"{path}/109") if remove else ("POST", path, {"issue_id": 109})
+    )
+    client = Mock()
+    writes: list[tuple[object, ...]] = []
+
+    def rest(method: str, url: str, *rest_args: object) -> object:
+        if method == "GET":
+            return answers[url]
+        writes.append((method, url, *rest_args))
+        return dict[str, object]()
+
+    client.rest.side_effect = rest
+    monkeypatch.setattr(
+        "tbhbdev.content.issues.GitHubClient", Mock(return_value=client)
+    )
+    monkeypatch.setattr("tbhbdev.content.issue_relationships.audit", Mock())
+    first, second = "example/demo#7", "example/demo#9"
+    link = ["link", first, "--blocked-by", second]
+    for argv in (
+        [verb, first, "--by", second],
+        [verb, first, "--blocked-by", second],
+        [verb, second, "--blocking", first],
+        [*link, "--remove"] if remove else link,
+    ):
+        assert close.main(["issue", *argv]) == 0
+        assert writes == [expected]
+        writes.clear()

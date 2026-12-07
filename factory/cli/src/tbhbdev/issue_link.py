@@ -1,28 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-"""Parse and write issue parent and blocker relationships."""
+"""Parse the issue parent and blocker relationship arguments."""
 
 import argparse
-import json
 import re
-import subprocess  # nosec B404
-import sys
 from typing import TYPE_CHECKING
 
-from tbhbdev.content import issues as content
-from tbhbdev.pull_request import metadata, repository
+from tbhbdev.pull_request import metadata
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Callable
 
-RELATIONSHIP_WRITES = {
-    "link-sub": content.link_sub_issue,
-    "unlink-sub": content.unlink_sub_issue,
-    "block": content.link_dependency,
-    "unblock": content.unlink_dependency,
-}
-VERBS = ("link", *RELATIONSHIP_WRITES)
+VERBS = ("link", "link-sub", "unlink-sub", "block", "unblock")
 REFERENCE = "N|#N|OWNER/REPO#N"
 
 
@@ -40,13 +30,6 @@ def reference(text: str) -> tuple[str, int]:
 def local_reference(text: str) -> tuple[str, int]:
     """Parse a relationship reference, also accepting a bare local number."""
     return reference(text if "#" in text else f"#{text}")
-
-
-def resolve(ref: tuple[str, int], default_repo: str) -> content.IssueRef:
-    """Resolve a parsed reference against the command's default repository."""
-    repo, number = ref
-    owner, name = (repo or default_repo).split("/")
-    return content.IssueRef(owner, name, number)
 
 
 def add_arguments(add_parser: Callable[[str], argparse.ArgumentParser]) -> None:
@@ -78,41 +61,3 @@ def add_arguments(add_parser: Callable[[str], argparse.ArgumentParser]) -> None:
                 "--by", "--blocked-by", dest="second", metavar="BLOCKER", type=reference
             )
             direction.add_argument("--blocking", metavar="BLOCKED", type=reference)
-
-
-def write_relationship(args: argparse.Namespace) -> int:
-    """Normalize the direction, then send the relationship write to content."""
-    verb = args.verb
-    first, second = args.first, args.second
-    if args.blocking is not None:
-        first, second = args.blocking, first
-    if verb == "link":
-        if args.parent is not None:
-            first, second = args.parent, first
-            verb = "unlink-sub" if args.remove else "link-sub"
-        else:
-            verb = "unblock" if args.remove else "block"
-    repo = repository.origin_repository() if not first[0] or not second[0] else ""
-    try:
-        result = RELATIONSHIP_WRITES[verb](
-            resolve(first, repo),
-            resolve(second, repo),
-            caller="tbhbdev issue",
-            dry_run=args.dry_run,
-        )
-    except subprocess.CalledProcessError as exc:
-        print(exc.stderr, end="", file=sys.stderr)
-        return exc.returncode
-    except content.Refused as exc:
-        print(exc, file=sys.stderr)
-        return 1
-    if result is not None:
-        print(json.dumps(result))
-    return 0
-
-
-def main(argv: Sequence[str], prog: str) -> int:
-    """Run an issue relationship command."""
-    parser = argparse.ArgumentParser(prog=prog)
-    add_arguments(parser.add_subparsers(dest="verb", required=True).add_parser)
-    return write_relationship(parser.parse_args(argv))

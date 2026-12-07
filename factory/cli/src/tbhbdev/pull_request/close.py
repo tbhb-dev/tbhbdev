@@ -51,6 +51,12 @@ if TYPE_CHECKING:
 
 REASONS = {"completed": "completed", "not-planned": "not planned"}
 ISSUE_TYPES = issue_import.TYPES | {"Research", "Decision"}
+RELATIONSHIP_WRITES = {
+    "link-sub": content.link_sub_issue,
+    "unlink-sub": content.unlink_sub_issue,
+    "block": content.link_dependency,
+    "unblock": content.unlink_dependency,
+}
 
 
 def view(kind: str, number: int, repo: str | None = None) -> dict[str, object]:
@@ -262,6 +268,13 @@ def non_blank(text: str) -> str:
     return text
 
 
+def issue_ref(ref: tuple[str, int], default_repo: str) -> content.IssueRef:
+    """Resolve a parsed reference against the command's default repository."""
+    repo, number = ref
+    owner, name = (repo or default_repo).split("/")
+    return content.IssueRef(owner, name, number)
+
+
 def issue_repository(text: str) -> str:
     if not pr_metadata.NAME_WITH_OWNER.fullmatch(text):
         message = "expected owner/repo"
@@ -302,7 +315,7 @@ def write_issue(args: argparse.Namespace) -> int:
     try:
         body = args.body_file.read_text(encoding="utf-8")
         validate_issue(args, body)
-        parent = issue_link.resolve(args.parent, args.repo) if args.parent else None
+        parent = issue_ref(args.parent, args.repo) if args.parent else None
         if args.type == "Task" and parent is not None:
             task_parent.check_task_parent(parent)
         result = content.create_issue(
@@ -322,7 +335,7 @@ def write_issue(args: argparse.Namespace) -> int:
         if parent is not None:
             content.link_sub_issue(parent, result, caller=caller)
         if args.blocked_by is not None:
-            blocker = issue_link.resolve(args.blocked_by, args.repo)
+            blocker = issue_ref(args.blocked_by, args.repo)
             content.link_dependency(result, blocker, caller=caller)
     except (OSError, UnicodeError, content.Refused) as exc:
         print(exc, file=sys.stderr)
@@ -347,6 +360,43 @@ def add_creation_arguments(creating: argparse.ArgumentParser) -> None:
         )
     creating.add_argument("--reason", type=non_blank)
     creating.add_argument("--dry-run", action="store_true")
+
+
+def relationship_edge(
+    args: argparse.Namespace,
+) -> tuple[str, tuple[str, int], tuple[str, int]]:
+    """Normalize the verb and direction of a relationship command."""
+    verb = args.verb
+    first, second = args.first, args.second
+    if args.blocking is not None:
+        first, second = args.blocking, first
+    if verb == "link" and args.parent is not None:
+        return "unlink-sub" if args.remove else "link-sub", args.parent, first
+    if verb == "link":
+        verb = "unblock" if args.remove else "block"
+    return verb, first, second
+
+
+def write_relationship(args: argparse.Namespace) -> int:
+    """Send the relationship write to content."""
+    verb, first, second = relationship_edge(args)
+    repo = pr_repository.origin_repository() if not first[0] or not second[0] else ""
+    try:
+        result = RELATIONSHIP_WRITES[verb](
+            issue_ref(first, repo),
+            issue_ref(second, repo),
+            caller="tbhbdev issue",
+            dry_run=args.dry_run,
+        )
+    except subprocess.CalledProcessError as exc:
+        print(exc.stderr, end="", file=sys.stderr)
+        return exc.returncode
+    except content.Refused as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    if result is not None:
+        print(json.dumps(result))
+    return 0
 
 
 def build_parser(prog: str | None = None) -> argparse.ArgumentParser:
@@ -389,7 +439,7 @@ def main(
         trailer(os.environ if env is None else env)
         return write_issue(args)
     if args.verb != "close":
-        return issue_link.write_relationship(args)
+        return write_relationship(args)
     env = os.environ if env is None else env
     line = closer(env, getattr(args, "worker_workflow", None))
     repo = pr_repository.origin_repository()

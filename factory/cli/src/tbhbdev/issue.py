@@ -29,7 +29,6 @@ from tbhbdev.content import issues as content
 from tbhbdev.content.issue_client import GitHubClient, SubprocessError, visibility
 from tbhbdev.content.issues import IssueRef, WorkNote
 from tbhbdev.userconfig import ConfigError
-lazy from tbhbdev import issue_link
 lazy from tbhbdev.pull_request import close, issue_creation
 
 _NOTE = re.compile(r"\A---(\r?\n)(.*?)^---[ \t]*(?=\r?$)", re.MULTILINE | re.DOTALL)
@@ -498,16 +497,18 @@ def _lint(args: argparse.Namespace, prog: str) -> int:
 
 def main(argv: list[str], prog: str) -> int:
     """Dispatch issue commands to their implementations."""
-    match argv:
-        case ["create", *rest]:
-            return issue_creation.main(rest, prog)
-        case [verb, *_] if verb in NEW_VERBS:
-            return _run_new(argv, prog)
-        case ["import" | "ids" | "lint" | "check", *_] | [
-            "relations-audit" | "record-audit" | "move-touches",
-            *_,
-        ]:
-            return _run_staged(argv, prog)
-        case [verb, *_] if verb in issue_link.VERBS:
-            return issue_link.main(argv, prog)
+    if argv[:1] == ["create"]:
+        return issue_creation.main(argv[1:], prog)
+    if argv and argv[0] in {
+        "import",
+        "ids",
+        "lint",
+        "check",
+        "relations-audit",
+        "record-audit",
+        "move-touches",
+    }:
+        return _run_staged(argv, prog)
+    if argv and argv[0] in NEW_VERBS:
+        return _run_new(argv, prog)
     return close.main(["issue", *argv], prog=prog)

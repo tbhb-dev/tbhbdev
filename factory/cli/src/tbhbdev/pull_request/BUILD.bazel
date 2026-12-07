@@ -246,7 +246,6 @@ cli_py_library(
     deps = [
         ":close",
         "//factory/cli/src/tbhbdev:issue_check",
-        "//factory/cli/src/tbhbdev:issue_link",
         "//factory/cli/src/tbhbdev/content:issue_client",
         "//factory/cli/src/tbhbdev/content:issue_create",
         "//factory/cli/src/tbhbdev/content:issue_journal",

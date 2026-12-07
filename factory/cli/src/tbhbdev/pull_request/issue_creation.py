@@ -7,7 +7,7 @@ import sys
 from typing import cast
 from uuid import UUID, uuid4
 
-from tbhbdev import issue_check, issue_link
+from tbhbdev import issue_check
 from tbhbdev.content import issue_client, issue_create, issue_journal, task_parent
 from tbhbdev.content import issues as content
 from tbhbdev.content.issue_client import GitHubClient, visibility
@@ -67,7 +67,7 @@ def _create_on_github(args: argparse.Namespace, receipt: content.Json) -> None:
         *((label, "issue label") for label in args.label),
     ):
         content.check_text(api, text, what, visibility_name, repo=_PUBLIC_REPO)
-    parent = issue_link.resolve(args.parent, _PUBLIC_REPO) if args.parent else None
+    parent = close.issue_ref(args.parent, _PUBLIC_REPO) if args.parent else None
     if parent is not None and args.type == "Task":
         task_parent.check_task_parent(parent, client=api)
     if args.dry_run:
@@ -96,7 +96,7 @@ def _create_on_github(args: argparse.Namespace, receipt: content.Json) -> None:
             content.link_sub_issue(parent, ref, client=api, caller=caller)
         pending.remove("link_parent")
     if args.blocked_by is not None:
-        blocker = issue_link.resolve(args.blocked_by, _PUBLIC_REPO)
+        blocker = close.issue_ref(args.blocked_by, _PUBLIC_REPO)
         with journal.request(f"{request_id}:blocker"):
             content.link_dependency(ref, blocker, client=api, caller=caller)
         pending.remove("link_blocker")
