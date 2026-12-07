@@ -13,6 +13,14 @@ load(":go_lint.bzl", "golangci_lint_test")
 
 repo_files(visibility = ["//factory:__pkg__"])
 
+filegroup(
+    name = "module_files",
+    srcs = [
+        ":repo_files",
+        "//factory/x/errs:repo_files",
+    ],
+)
+
 go_library(
     name = "x",
     srcs = ["doc.go"],
@@ -20,17 +28,26 @@ go_library(
     visibility = ["//factory:__subpackages__"],
 )
 
+X_GO_TARGETS = [
+    ":x",
+    "//factory/x/errs",
+]
+
+X_TEST_TARGETS = [
+    "//factory/x/errs:errs_test",
+]
+
 go_arch_lint_test(
     name = "go_arch_lint_test",
     size = "small",
-    srcs = [":x"],
+    srcs = X_GO_TARGETS + X_TEST_TARGETS,
     config = ".go-arch-lint.yml",
     go_mod = "go.mod",
 )
 
 go_fix_test(
     name = "go_fix_test",
-    srcs = [":x"],
+    srcs = X_GO_TARGETS + X_TEST_TARGETS,
     go_mod = "go.mod",
     go_sum = "go.sum",
     proxy = "@x_go_mod_proxy//:proxy",
@@ -38,13 +55,13 @@ go_fix_test(
 
 golangci_lint_test(
     name = "golangci_lint_test",
-    srcs = [":x"],
-    expect_linted = [":repo_files"],
+    srcs = X_GO_TARGETS + X_TEST_TARGETS,
+    expect_linted = [":module_files"],
 )
 
 go_mod_scan_test(
     name = "go_mod_scan_test",
-    srcs = [":repo_files"],
+    srcs = [":module_files"],
     go_mod = ":go.mod",
     go_sum = ":go.sum",
     proxy = "@x_go_mod_proxy//:proxy",
@@ -52,7 +69,7 @@ go_mod_scan_test(
 
 go_mod_tidy_test(
     name = "go_mod_tidy_test",
-    srcs = [":repo_files"],
+    srcs = [":module_files"],
     go_mod = ":go.mod",
     go_sum = ":go.sum",
     proxy = "@x_go_mod_proxy//:proxy",
@@ -60,7 +77,7 @@ go_mod_tidy_test(
 
 govulncheck(
     name = "govulncheck",
-    srcs = [":x"],
+    srcs = X_GO_TARGETS,
     go_mod = ":go.mod",
     go_sum = ":go.sum",
     proxy = "@x_go_mod_proxy//:proxy",
@@ -68,7 +85,7 @@ govulncheck(
 
 govulncheck_test(
     name = "govulncheck_test",
-    srcs = [":x"],
+    srcs = X_GO_TARGETS,
     cacheable = True,
     go_mod = ":go.mod",
     go_sum = ":go.sum",
@@ -80,7 +97,7 @@ format_test(
     srcs = [
         ":.golangci.yml",
         ":go.mod",
-        ":repo_files",
+        ":module_files",
     ],
     formatters = ["@tbhb_rules_go//:golangci_fmt"],
     strip_prefix = "factory/x",
