@@ -102,9 +102,7 @@ cli_py_library(
     deps = [
         ":runtime",
         "//factory/cli/src/tbhbdev:userconfig",
-        "//factory/cli/src/tbhbdev/guard/gh_poll:decision",
         "//factory/cli/src/tbhbdev/identity:storage",
         "//factory/cli/src/tbhbdev/identity/commit:policy",
-        "//factory/cli/src/tbhbdev/repo:location",
     ],
 )

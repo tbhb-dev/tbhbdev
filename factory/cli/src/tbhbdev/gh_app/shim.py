@@ -85,10 +85,8 @@ from typing import TYPE_CHECKING
 
 from tbhbdev import userconfig
 from tbhbdev.gh_app.runtime import RUN_ENV
-from tbhbdev.guard.gh_poll.decision import POLL_REASON
 from tbhbdev.identity.commit.policy import AGENT_EMAIL
 from tbhbdev.identity.storage import locked, write_private_json
-from tbhbdev.repo.location import git
 
 if TYPE_CHECKING:
     from collections.abc import Generator, Mapping
@@ -96,6 +94,11 @@ if TYPE_CHECKING:
 type Json = dict[str, object]
 
 PROG = "gh-shim"
+POLL_REASON = (
+    "Don't poll GitHub. Subscribe to the awrel event instead, for example "
+    "check_run conclusion events for the repository through awrel, and act when "
+    "it arrives. Bulk and polling GitHub reads are blocked."
+)
 SHIM_MARK = "# tbhbdev alpha gh-shim (tbhbdev alpha install)"
 ROOT_ENV = "TBHB_GH_ROOT_SESSION"
 AGENT_ENV = "TBHB_GH_AGENT"
@@ -219,8 +222,16 @@ def agent_operation(env: Mapping[str, str]) -> bool:
         return True
     if env.get("GIT_COMMITTER_EMAIL") == AGENT_EMAIL:
         return True
-    code, email = git("config", "--get", "user.email")
-    return code == 0 and email == AGENT_EMAIL
+    try:
+        config = subprocess.run(  # nosec B603 B607
+            ["git", "config", "--get", "user.email"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except OSError:
+        return False
+    return config.returncode == 0 and config.stdout.strip("\n") == AGENT_EMAIL
 
 
 def whole(section: Json, key: str, default: int) -> int:

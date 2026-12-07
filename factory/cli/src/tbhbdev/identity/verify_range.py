@@ -3,14 +3,20 @@
 import argparse
 import subprocess  # nosec B404
 import sys
+import unicodedata
 
-from tbhbdev.guard.terminal import terminal_text
 from tbhbdev.identity import trailers as identity_trailers
 from tbhbdev.identity.commit import grammar as trailer_grammar
 from tbhbdev.identity.commit import picking as identity_commit_picking
 from tbhbdev.identity.commit import policy as identity_policy
 
 SUBJECT_LIMIT = 72
+
+
+def _terminal_text(text: str) -> str:
+    return "".join(
+        ch for ch in text if ch in {"\n", "\t"} or unicodedata.category(ch)[0] != "C"
+    )
 
 
 def problems(
@@ -167,14 +173,14 @@ def main(argv: list[str], prog: str) -> int:
             if reasons:
                 failed += 1
                 result = (
-                    "FAIL " + "; ".join(terminal_text(why) for why in reasons) + " |"
+                    "FAIL " + "; ".join(_terminal_text(why) for why in reasons) + " |"
                 )
             else:
                 result = "ok"
             display_sha = sha if args.identity_only else sha[:7]
-            print(f"{display_sha} {result} {terminal_text(subject)}")
+            print(f"{display_sha} {result} {_terminal_text(subject)}")
         print(f"verify-range: {len(commits)} commits, {failed} failed")
     except (OSError, subprocess.CalledProcessError) as exc:
-        print(f"{prog}: {terminal_text(str(exc))}", file=sys.stderr)
+        print(f"{prog}: {_terminal_text(str(exc))}", file=sys.stderr)
         return 2
     return int(failed != 0)
