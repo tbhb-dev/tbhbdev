@@ -4,8 +4,7 @@
 
 set -euo pipefail
 
-out="factory/sibling-tags.manifest"
-commit="HEAD"
+out="factory/sibling-tags.manifest" commit="HEAD"
 while (($# > 0)); do
   case $1 in
   --out)

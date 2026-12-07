@@ -39,20 +39,19 @@ git tag -a 'factory/config/v0.1.11' -m 'config v0.1.11' "$c_side"
 git push -q origin side "refs/tags/factory/config/v0.1.11:refs/tags/factory/config/v0.1.11"
 git checkout -q main
 
-bash "$generator" --out "$TEST_TMPDIR/m1.txt"
-m1=$(<"$TEST_TMPDIR/m1.txt")
-[[ $m1 == "$(printf 'go.tbhb.dev/tbhbdev/factory/config v0.1.10 %s clean\ngo.tbhb.dev/tbhbdev/factory/x none - dirty' "$c2")" ]]
+check_manifest() {
+  bash "$generator" --out "$TEST_TMPDIR/m.txt"
+  [[ $(<"$TEST_TMPDIR/m.txt") == "$(printf '%s\n%s' "$1" "$2")" ]]
+}
+
+check_manifest "go.tbhb.dev/tbhbdev/factory/config v0.1.10 $c2 clean" "go.tbhb.dev/tbhbdev/factory/x none - dirty"
 
 # Late tag on the same commit changes the manifest output.
 git tag -a 'factory/config/v0.1.12' -m 'late tag' "$c2"
 git push -q origin "refs/tags/factory/config/v0.1.12:refs/tags/factory/config/v0.1.12"
-bash "$generator" --out "$TEST_TMPDIR/m2.txt"
-m2=$(<"$TEST_TMPDIR/m2.txt")
-[[ $m2 == "$(printf 'go.tbhb.dev/tbhbdev/factory/config v0.1.12 %s clean\ngo.tbhb.dev/tbhbdev/factory/x none - dirty' "$c2")" ]]
+check_manifest "go.tbhb.dev/tbhbdev/factory/config v0.1.12 $c2 clean" "go.tbhb.dev/tbhbdev/factory/x none - dirty"
 
 # Untagged release source change marks the module dirty.
 printf 'const Untagged = 1\n' >>factory/config/pkg/source.go
 git commit -qam 'Untagged release source change' && git push -q origin main
-bash "$generator" --out "$TEST_TMPDIR/m3.txt"
-m3=$(<"$TEST_TMPDIR/m3.txt")
-[[ $m3 == "$(printf 'go.tbhb.dev/tbhbdev/factory/config v0.1.12 %s dirty\ngo.tbhb.dev/tbhbdev/factory/x none - dirty' "$c2")" ]]
+check_manifest "go.tbhb.dev/tbhbdev/factory/config v0.1.12 $c2 dirty" "go.tbhb.dev/tbhbdev/factory/x none - dirty"

@@ -22,6 +22,8 @@ func TestCheckSiblingPins(t *testing.T) {
 		dirtyM = mod + " v0.1.10 " + sha + " dirty\n"
 		okMod  = "module go.tbhb.dev/tbhbdev/factory/cli\n\nrequire " + mod + " v0.1.10\n"
 		okSum  = mod + " v0.1.10 h1:abc=\n" + mod + " v0.1.10/go.mod h1:def=\n"
+		oldSum = mod + " v0.1.9 h1:a=\n" + mod + " v0.1.9/go.mod h1:b=\n"
+		pseudo = "module m\nrequire " + mod + " v0.1.11-0.20261207000000-abcdef123456\n"
 	)
 
 	tests := []struct {
@@ -30,33 +32,12 @@ func TestCheckSiblingPins(t *testing.T) {
 	}{
 		{"no sibling requires", "", "module go.tbhb.dev/tbhbdev/factory/cli\n", "", "", false},
 		{"current pin and sums", cleanM, okMod, okSum, "", false},
-		{
-			"stale pin",
-			cleanM,
-			"module m\nrequire " + mod + " v0.1.9\n",
-			okSum,
-			"does not match manifest",
-			false,
-		},
+		{"stale pin", cleanM, "module m\nrequire " + mod + " v0.1.9\n", okSum, "does not match manifest", false},
 		{"missing manifest tag", mod + " none - dirty\n", okMod, okSum, "has no ancestor tag", false},
 		{"stale sum missing zip", cleanM, okMod, mod + " v0.1.10/go.mod h1:def=\n", "stale or missing go.sum", false},
-		{
-			"stale sum old version",
-			cleanM,
-			okMod,
-			mod + " v0.1.9 h1:a=\n" + mod + " v0.1.9/go.mod h1:b=\n",
-			"stale or missing go.sum",
-			false,
-		},
+		{"stale sum old version", cleanM, okMod, oldSum, "stale or missing go.sum", false},
 		{"local replace rejected", cleanM, okMod + "\nreplace " + mod + " => ../config\n", okSum, "forbidden", false},
-		{
-			"untagged pseudo-version",
-			cleanM,
-			"module m\nrequire " + mod + " v0.1.11-0.20261207000000-abcdef123456\n",
-			okSum,
-			"untagged version",
-			false,
-		},
+		{"untagged pseudo-version", cleanM, pseudo, okSum, "untagged version", false},
 		{"dirty allowed non-release", dirtyM, okMod, okSum, "", false},
 		{"dirty fails in release", dirtyM, okMod, okSum, "untagged changes", true},
 	}
@@ -65,14 +46,22 @@ func TestCheckSiblingPins(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			manifestPath, goModPath, goSumPath := writeTestFiles(
-				t,
-				testCase.manifest,
-				testCase.goMod,
-				testCase.goSum,
-			)
+			dir := t.TempDir()
+			write := func(name, body string) string {
+				path := filepath.Join(dir, name)
 
-			err := siblingpin.Check(manifestPath, goModPath, goSumPath, testCase.release)
+				err := os.WriteFile(path, []byte(body), 0o600)
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				return path
+			}
+
+			mPath := write("m", testCase.manifest)
+			modPath, sumPath := write("go.mod", testCase.goMod), write("go.sum", testCase.goSum)
+
+			err := siblingpin.Check(mPath, modPath, sumPath, testCase.release)
 			if testCase.wantErr == "" && err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
@@ -82,27 +71,4 @@ func TestCheckSiblingPins(t *testing.T) {
 			}
 		})
 	}
-}
-
-func writeTestFiles(t *testing.T, manifest, goMod, goSum string) (string, string, string) {
-	t.Helper()
-
-	dir := t.TempDir()
-	files := []struct{ name, body string }{
-		{"m", manifest},
-		{"go.mod", goMod},
-		{"go.sum", goSum},
-	}
-	paths := make([]string, len(files))
-
-	for i, item := range files {
-		paths[i] = filepath.Join(dir, item.name)
-
-		err := os.WriteFile(paths[i], []byte(item.body), 0o600)
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	return paths[0], paths[1], paths[2]
 }

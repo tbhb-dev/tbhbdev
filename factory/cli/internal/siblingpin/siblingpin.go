@@ -10,7 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strconv"
+	"regexp"
 	"strings"
 )
 
@@ -20,21 +20,12 @@ const (
 )
 
 var (
-	errNoAncestorTag   = errors.New("sibling has no ancestor tag in manifest")
-	errPinMismatch     = errors.New("sibling pin does not match manifest")
-	errUntaggedChanges = errors.New("release source for sibling has untagged changes")
-	errStaleGoSum      = errors.New("stale or missing go.sum entries")
-	errInvalidManifest = errors.New("invalid manifest line")
-	errSiblingReplace  = errors.New("sibling replace directive is forbidden")
-	errLocalReplace    = errors.New("local replace directive is forbidden")
-	errIndirectSibling = errors.New("sibling must be a direct dependency")
-	errUntaggedSibling = errors.New("sibling uses untagged version")
+	errPinCheck     = errors.New("siblingpin")
+	releaseSemverRe = regexp.MustCompile(`^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$`)
 )
 
-// ManifestEntry describes the latest ancestor tag for one sibling module.
-type ManifestEntry struct {
-	Version string
-	State   string
+type manifestEntry struct {
+	version, state string
 }
 
 // Check verifies that sibling module pins in goModPath and goSumPath match
@@ -43,7 +34,7 @@ type ManifestEntry struct {
 func Check(manifestPath, goModPath, goSumPath string, release bool) error {
 	modBytes, err := readFile(goModPath)
 	if err != nil {
-		return fmt.Errorf("read go.mod: %w", err)
+		return err
 	}
 
 	requires, err := parseGoMod(string(modBytes))
@@ -53,7 +44,7 @@ func Check(manifestPath, goModPath, goSumPath string, release bool) error {
 
 	manifestBytes, err := readFile(manifestPath)
 	if err != nil {
-		return fmt.Errorf("read manifest: %w", err)
+		return err
 	}
 
 	manifest, err := parseManifest(string(manifestBytes))
@@ -63,7 +54,7 @@ func Check(manifestPath, goModPath, goSumPath string, release bool) error {
 
 	sumBytes, err := readFile(goSumPath)
 	if err != nil {
-		return fmt.Errorf("read go.sum: %w", err)
+		return err
 	}
 
 	return verifyRequires(requires, manifest, parseGoSum(string(sumBytes)), release)
@@ -86,49 +77,44 @@ func readFile(path string) ([]byte, error) {
 	}
 
 	data, err := root.ReadFile(file)
-	closeErr := root.Close()
+	if closeErr := root.Close(); err == nil {
+		err = closeErr
+	}
 
 	if err != nil {
 		return nil, fmt.Errorf("read %s: %w", file, err)
-	}
-
-	if closeErr != nil {
-		return nil, fmt.Errorf("close root %s: %w", dir, closeErr)
 	}
 
 	return data, nil
 }
 
 func verifyRequires(
-	requires map[string]string,
-	manifest map[string]ManifestEntry,
-	sums map[string]bool,
-	release bool,
+	requires map[string]string, manifest map[string]manifestEntry, sums map[string]bool, release bool,
 ) error {
 	for mod, wantVer := range requires {
 		entry, ok := manifest[mod]
-		if !ok || entry.Version == "none" {
-			return fmt.Errorf("%w: %s", errNoAncestorTag, mod)
+		if !ok || entry.version == "none" {
+			return fmt.Errorf("%w: %s has no ancestor tag in manifest", errPinCheck, mod)
 		}
 
-		if wantVer != entry.Version {
-			return fmt.Errorf("%w: %s pin %s != %s", errPinMismatch, mod, wantVer, entry.Version)
+		if wantVer != entry.version {
+			return fmt.Errorf("%w: %s pin %s does not match manifest %s", errPinCheck, mod, wantVer, entry.version)
 		}
 
-		if release && entry.State != "clean" {
-			return fmt.Errorf("%w: %s", errUntaggedChanges, mod)
+		if release && entry.state != "clean" {
+			return fmt.Errorf("%w: release source for %s has untagged changes", errPinCheck, mod)
 		}
 
 		if !sums[mod+" "+wantVer] || !sums[mod+" "+wantVer+"/go.mod"] {
-			return fmt.Errorf("%w: %s %s", errStaleGoSum, mod, wantVer)
+			return fmt.Errorf("%w: stale or missing go.sum entries for %s %s", errPinCheck, mod, wantVer)
 		}
 	}
 
 	return nil
 }
 
-func parseManifest(content string) (map[string]ManifestEntry, error) {
-	entries := make(map[string]ManifestEntry)
+func parseManifest(content string) (map[string]manifestEntry, error) {
+	entries := make(map[string]manifestEntry)
 
 	for raw := range strings.SplitSeq(content, "\n") {
 		line := strings.TrimSpace(raw)
@@ -138,10 +124,10 @@ func parseManifest(content string) (map[string]ManifestEntry, error) {
 
 		fields := strings.Fields(line)
 		if len(fields) != manifestFieldCount {
-			return nil, fmt.Errorf("%w: %q", errInvalidManifest, line)
+			return nil, fmt.Errorf("%w: invalid manifest line %q", errPinCheck, line)
 		}
 
-		entries[fields[0]] = ManifestEntry{Version: fields[1], State: fields[3]}
+		entries[fields[0]] = manifestEntry{version: fields[1], state: fields[3]}
 	}
 
 	return entries, nil
@@ -189,13 +175,12 @@ func checkReplaceLine(line string) error {
 	}
 
 	if strings.HasPrefix(leftFields[0], siblingPrefix) {
-		return fmt.Errorf("%w: %s", errSiblingReplace, leftFields[0])
+		return fmt.Errorf("%w: sibling replace directive is forbidden: %s", errPinCheck, leftFields[0])
 	}
 
-	if strings.HasPrefix(rightFields[0], "./") ||
-		strings.HasPrefix(rightFields[0], "../") ||
-		strings.HasPrefix(rightFields[0], "/") {
-		return fmt.Errorf("%w: %s", errLocalReplace, rightFields[0])
+	target := rightFields[0]
+	if strings.HasPrefix(target, "./") || strings.HasPrefix(target, "../") || strings.HasPrefix(target, "/") {
+		return fmt.Errorf("%w: local replace directive is forbidden: %s", errPinCheck, target)
 	}
 
 	return nil
@@ -208,11 +193,11 @@ func parseRequireLine(line, comment string, requires map[string]string) error {
 	}
 
 	if strings.Contains(comment, "indirect") {
-		return fmt.Errorf("%w: %s", errIndirectSibling, fields[0])
+		return fmt.Errorf("%w: %s must be a direct dependency", errPinCheck, fields[0])
 	}
 
-	if !isReleaseSemver(fields[1]) {
-		return fmt.Errorf("%w: %s %s", errUntaggedSibling, fields[0], fields[1])
+	if !releaseSemverRe.MatchString(fields[1]) {
+		return fmt.Errorf("%w: %s uses untagged version %s", errPinCheck, fields[0], fields[1])
 	}
 
 	requires[fields[0]] = fields[1]
@@ -230,26 +215,4 @@ func parseGoSum(content string) map[string]bool {
 	}
 
 	return sums
-}
-
-func isReleaseSemver(version string) bool {
-	rest, ok := strings.CutPrefix(version, "v")
-
-	parts := strings.Split(rest, ".")
-	if !ok || len(parts) != 3 {
-		return false
-	}
-
-	for _, part := range parts {
-		if part == "" || (len(part) > 1 && part[0] == '0') {
-			return false
-		}
-
-		_, err := strconv.Atoi(part)
-		if err != nil {
-			return false
-		}
-	}
-
-	return true
 }
