@@ -20,6 +20,7 @@ go_library(
         "config.go",
         "doc.go",
         "layer.go",
+        "legacy.go",
         "schema.go",
     ],
     importpath = "go.tbhb.dev/tbhbdev/factory/config",
@@ -28,8 +29,12 @@ go_library(
 
 go_test(
     name = "config_test",
-    srcs = ["config_test.go"],
-    deps = [":config"],
+    srcs = [
+        "config_test.go",
+        "internal_test.go",
+        "legacy_test.go",
+    ],
+    embed = [":config"],
 )
 
 go_arch_lint_test(
