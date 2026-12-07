@@ -4,6 +4,7 @@
 package config_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -15,6 +16,12 @@ const (
 	timeoutKey       = "cli.github_timeout"
 	hourlyLimitKey   = "gh_budget.hourly_limit"
 	analyticsFileKey = "analytics.password_file"
+	connectKey       = "connect.endpoints"
+	analyticsPortKey = "analytics.port"
+	loaderEnabledKey = "analytics.loader_enabled"
+	opAccountValue   = "example.1password.com"
+	connectURL       = "https://connect.example.com"
+	analyticsDBName  = "analytics"
 )
 
 func user(values map[string]any) config.Input {
@@ -32,6 +39,41 @@ func TestNewLoadsDefaults(t *testing.T) {
 	got, ok := cfg.Get(timeoutKey)
 	if !ok || got.Value != 30 || got.Origin.Layer != config.LayerDefaults {
 		t.Errorf("Get(cli.github_timeout) = %+v, %v; want default 30", got, ok)
+	}
+
+	wantScalars := map[string]any{
+		"op.account":                      "",
+		"admin.vault":                     "",
+		"admin.item":                      "",
+		"analytics.host":                  "localhost",
+		"analytics.port":                  5432,
+		"analytics.database":              analyticsDBName,
+		"analytics.user":                  "analytics_owner",
+		"analytics.password_file":         "",
+		"analytics.reader_password_file":  "",
+		"analytics.grafana_password_file": "",
+		"analytics.loader_password_file":  "",
+		"analytics.owner_role":            "analytics_owner",
+		"analytics.loader_role":           "analytics_loader",
+		"analytics.reader_role":           "analytics_reader",
+		"analytics.grafana_role":          "grafana_reader",
+		"analytics.loader_enabled":        false,
+	}
+
+	for key, want := range wantScalars {
+		gotValue, found := cfg.Get(key)
+		if !found || gotValue.Value != want || gotValue.Origin.Layer != config.LayerDefaults {
+			t.Errorf("Get(%s) = %+v, %v; want default %v", key, gotValue, found, want)
+		}
+	}
+
+	for _, key := range []string{connectKey, "admin.protected_repositories"} {
+		gotValue, found := cfg.Get(key)
+		gotSlice, isSlice := gotValue.Value.([]string)
+
+		if !found || !isSlice || len(gotSlice) != 0 || gotValue.Origin.Layer != config.LayerDefaults {
+			t.Errorf("Get(%s) = %+v, %v; want empty []string default", key, gotValue, found)
+		}
 	}
 }
 
@@ -62,17 +104,89 @@ func TestNewMergesNestedValuesAndKeepsOrigins(t *testing.T) {
 	}
 }
 
+func TestNewRegistersOperatorConnectAdminAndAnalytics(t *testing.T) {
+	t.Parallel()
+
+	cfg, err := config.New(user(map[string]any{
+		"op": map[string]any{"account": opAccountValue},
+		"connect": map[string]any{
+			"endpoints": []any{"https://connect-1.example.com", "https://connect-2.example.com"},
+		},
+		"admin": map[string]any{
+			"vault":                  "vault-admin",
+			"item":                   "item-admin",
+			"protected_repositories": []string{},
+		},
+		"analytics": map[string]any{
+			"host":           "db.example.com",
+			"port":           5433,
+			"loader_enabled": true,
+		},
+	}))
+	if err != nil {
+		t.Fatalf("New() error = %v", err)
+	}
+
+	account, _ := cfg.Get("op.account")
+	if account.Value != opAccountValue {
+		t.Errorf("op.account = %+v; want %s", account, opAccountValue)
+	}
+
+	endpoints, _ := cfg.Get(connectKey)
+	gotEndpoints, hasEndpoints := endpoints.Value.([]string)
+	wantEndpoints := []string{"https://connect-1.example.com", "https://connect-2.example.com"}
+
+	if !hasEndpoints || !slices.Equal(gotEndpoints, wantEndpoints) {
+		t.Errorf("connect.endpoints = %v; want %v", gotEndpoints, wantEndpoints)
+	}
+
+	protected, _ := cfg.Get("admin.protected_repositories")
+	gotProtected, ok := protected.Value.([]string)
+
+	if !ok || len(gotProtected) != 0 {
+		t.Errorf("admin.protected_repositories = %+v; want empty slice", protected)
+	}
+
+	port, _ := cfg.Get(analyticsPortKey)
+	if port.Value != 5433 {
+		t.Errorf("analytics.port = %+v; want 5433", port)
+	}
+
+	loaderEnabled, _ := cfg.Get(loaderEnabledKey)
+	if loaderEnabled.Value != true {
+		t.Errorf("analytics.loader_enabled = %+v; want true", loaderEnabled)
+	}
+}
+
+func repo(values map[string]any) config.Input {
+	return config.Input{Layer: config.LayerRepository, Source: repositorySource, Values: values}
+}
+
+type badInputCase struct {
+	name  string
+	want  string
+	input config.Input
+}
+
+func assertBadInput(t *testing.T, tests []badInputCase) {
+	t.Helper()
+
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			_, err := config.New(testCase.input)
+			if err == nil || !strings.Contains(err.Error(), testCase.want) {
+				t.Errorf("New() error = %v; want it to contain %q", err, testCase.want)
+			}
+		})
+	}
+}
+
 func TestNewRejectsBadInput(t *testing.T) {
 	t.Parallel()
 
-	repo := func(values map[string]any) config.Input {
-		return config.Input{Layer: config.LayerRepository, Source: repositorySource, Values: values}
-	}
-	tests := []struct {
-		name  string
-		want  string
-		input config.Input
-	}{
+	tests := []badInputCase{
 		{
 			name:  "string for int",
 			want:  "cli.github_timeout (user user.toml): want an integer, got string",
@@ -111,36 +225,101 @@ func TestNewRejectsBadInput(t *testing.T) {
 		},
 	}
 
-	for _, testCase := range tests {
-		t.Run(testCase.name, func(t *testing.T) {
-			t.Parallel()
+	assertBadInput(t, tests)
+}
 
-			_, err := config.New(testCase.input)
-			if err == nil || !strings.Contains(err.Error(), testCase.want) {
-				t.Errorf("New() error = %v; want it to contain %q", err, testCase.want)
-			}
-		})
+func TestNewRejectsBadLegacyInput(t *testing.T) {
+	t.Parallel()
+
+	tests := []badInputCase{
+		{
+			name:  "int for bool",
+			want:  "analytics.loader_enabled (user user.toml): want a boolean, got int",
+			input: user(map[string]any{loaderEnabledKey: 1}),
+		},
+		{
+			name:  "string for strings",
+			want:  "connect.endpoints (user user.toml): want a list of strings, got string",
+			input: user(map[string]any{connectKey: connectURL}),
+		},
+		{
+			name:  "non-string element in strings",
+			want:  "connect.endpoints (user user.toml): want a list of strings, got []interface {}",
+			input: user(map[string]any{connectKey: []any{connectURL, 1}}),
+		},
+		{
+			name:  "empty connect endpoints",
+			want:  "connect.endpoints (user user.toml): must not be empty",
+			input: user(map[string]any{connectKey: []string{}}),
+		},
+		{
+			name:  "empty string in strings",
+			want:  "admin.protected_repositories (user user.toml): contains an empty string",
+			input: user(map[string]any{"admin.protected_repositories": []string{""}}),
+		},
+		{
+			name:  "port below range",
+			want:  "analytics.port (user user.toml): 0 is outside 1 to 65535",
+			input: user(map[string]any{analyticsPortKey: 0}),
+		},
+		{
+			name:  "port above range",
+			want:  "analytics.port (user user.toml): 65536 is outside 1 to 65535",
+			input: user(map[string]any{analyticsPortKey: 65536}),
+		},
+		{
+			name:  "op in repository",
+			want:  "op.account (repository repo.toml): not allowed in the committed repository layer",
+			input: repo(map[string]any{"op.account": opAccountValue}),
+		},
+		{
+			name:  "connect in repository",
+			want:  "connect.endpoints (repository repo.toml): not allowed in the committed repository layer",
+			input: repo(map[string]any{connectKey: []string{connectURL}}),
+		},
+		{
+			name:  "admin in repository",
+			want:  "admin.vault (repository repo.toml): not allowed in the committed repository layer",
+			input: repo(map[string]any{"admin.vault": "vault-admin"}),
+		},
+		{
+			name:  "analytics in repository",
+			want:  "analytics.host (repository repo.toml): not allowed in the committed repository layer",
+			input: repo(map[string]any{"analytics.host": "localhost"}),
+		},
 	}
+
+	assertBadInput(t, tests)
 }
 
 func TestSecretValueIsMaskedAndNeverInErrors(t *testing.T) {
 	t.Parallel()
 
-	cfg, err := config.New(user(map[string]any{analyticsFileKey: "/run/pw"}))
-	if err != nil {
-		t.Fatalf("New() error = %v", err)
+	secretKeys := []string{
+		analyticsFileKey,
+		"analytics.reader_password_file",
+		"analytics.grafana_password_file",
+		"analytics.loader_password_file",
 	}
 
-	got, _ := cfg.Get(analyticsFileKey)
-	if got.Display() != "********" {
-		t.Errorf("Display() = %q; want masked", got.Display())
-	}
+	for _, key := range secretKeys {
+		cfg, err := config.New(user(map[string]any{key: "/run/pw"}))
+		if err != nil {
+			t.Fatalf("New(%s) error = %v", key, err)
+		}
 
-	_, err = config.New(config.Input{
-		Layer: config.LayerRepository, Source: repositorySource,
-		Values: map[string]any{analyticsFileKey: "/run/pw"},
-	})
-	if err == nil || strings.Contains(err.Error(), "/run/pw") {
-		t.Errorf("error = %v; want a refusal without the value", err)
+		got, _ := cfg.Get(key)
+		if got.Display() != "********" {
+			t.Errorf("%s Display() = %q; want masked", key, got.Display())
+		}
+
+		_, err = config.New(config.Input{
+			Layer:  config.LayerRepository,
+			Source: repositorySource,
+			Values: map[string]any{key: "/run/pw"},
+		})
+		if err == nil || strings.Contains(err.Error(), "/run/pw") {
+			t.Errorf("%s error = %v; want a refusal without the value", key, err)
+		}
 	}
 }

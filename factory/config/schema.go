@@ -10,6 +10,8 @@ type Kind int
 const (
 	KindInt Kind = iota + 1
 	KindString
+	KindBool
+	KindStrings
 )
 
 // Key declares one setting: its type, default, bounds and where it may appear.
@@ -26,51 +28,84 @@ type Key struct {
 }
 
 const (
-	keyGitHubTimeout = "cli.github_timeout"
-	keyHourlyLimit   = "gh_budget.hourly_limit"
-	keyCoreFloor     = "gh_budget.core_floor"
-	keyAnalyticsFile = "analytics.password_file"
+	keyGitHubTimeout          = "cli.github_timeout"
+	keyHourlyLimit            = "gh_budget.hourly_limit"
+	keyCoreFloor              = "gh_budget.core_floor"
+	keyOpAccount              = "op.account"
+	keyConnectEndpoints       = "connect.endpoints"
+	keyAdminVault             = "admin.vault"
+	keyAdminItem              = "admin.item"
+	keyAdminProtectedRepos    = "admin.protected_repositories"
+	keyAnalyticsHost          = "analytics.host"
+	keyAnalyticsPort          = "analytics.port"
+	keyAnalyticsDatabase      = "analytics.database"
+	keyAnalyticsUser          = "analytics.user"
+	keyAnalyticsFile          = "analytics.password_file"
+	keyAnalyticsReaderFile    = "analytics.reader_password_file"
+	keyAnalyticsGrafanaFile   = "analytics.grafana_password_file"
+	keyAnalyticsLoaderFile    = "analytics.loader_password_file"
+	keyAnalyticsOwnerRole     = "analytics.owner_role"
+	keyAnalyticsLoaderRole    = "analytics.loader_role"
+	keyAnalyticsReaderRole    = "analytics.reader_role"
+	keyAnalyticsGrafanaRole   = "analytics.grafana_role"
+	keyAnalyticsLoaderEnabled = "analytics.loader_enabled"
 )
 
 const (
 	defaultGitHubTimeout = 30
 	defaultHourlyLimit   = 5000
 	defaultCoreFloor     = 1000
+	defaultAnalyticsPort = 5432
+	defaultAnalyticsDB   = "analytics"
 	maxGitHubTimeout     = 600
 	maxBudgetValue       = 15000
+	maxAnalyticsPort     = 65535
 )
+
+func stringKey(name, def string, secret bool) Key {
+	return Key{Name: name, Kind: KindString, Default: def, Min: 0, Max: 0, Secret: secret, RepoSafe: false}
+}
+
+func intKey(name string, def, minVal, maxVal int, repoSafe bool) Key {
+	return Key{Name: name, Kind: KindInt, Default: def, Min: minVal, Max: maxVal, Secret: false, RepoSafe: repoSafe}
+}
+
+func stringsKey(name string, minLen int) Key {
+	return Key{Name: name, Kind: KindStrings, Default: []string{}, Min: minLen, Max: 0, Secret: false, RepoSafe: false}
+}
 
 // schema returns the closed key registry by name.
 func schema() map[string]Key {
 	keys := []Key{
+		intKey(keyGitHubTimeout, defaultGitHubTimeout, 1, maxGitHubTimeout, true),
+		intKey(keyHourlyLimit, defaultHourlyLimit, 0, maxBudgetValue, false),
+		intKey(keyCoreFloor, defaultCoreFloor, 0, maxBudgetValue, false),
+		stringKey(keyOpAccount, "", false),
+		stringsKey(keyConnectEndpoints, 1),
+		stringKey(keyAdminVault, "", false),
+		stringKey(keyAdminItem, "", false),
+		stringsKey(keyAdminProtectedRepos, 0),
+		stringKey(keyAnalyticsHost, "localhost", false),
+		intKey(keyAnalyticsPort, defaultAnalyticsPort, 1, maxAnalyticsPort, false),
+		stringKey(keyAnalyticsDatabase, defaultAnalyticsDB, false),
+		stringKey(keyAnalyticsUser, "analytics_owner", false),
+		stringKey(keyAnalyticsFile, "", true),
+		stringKey(keyAnalyticsReaderFile, "", true),
+		stringKey(keyAnalyticsGrafanaFile, "", true),
+		stringKey(keyAnalyticsLoaderFile, "", true),
+		stringKey(keyAnalyticsOwnerRole, "analytics_owner", false),
+		stringKey(keyAnalyticsLoaderRole, "analytics_loader", false),
+		stringKey(keyAnalyticsReaderRole, "analytics_reader", false),
+		stringKey(keyAnalyticsGrafanaRole, "grafana_reader", false),
 		{
-			Name:     keyGitHubTimeout,
-			Kind:     KindInt,
-			Default:  defaultGitHubTimeout,
-			Min:      1,
-			Max:      maxGitHubTimeout,
-			Secret:   false,
-			RepoSafe: true,
-		},
-		{
-			Name:     keyHourlyLimit,
-			Kind:     KindInt,
-			Default:  defaultHourlyLimit,
+			Name:     keyAnalyticsLoaderEnabled,
+			Kind:     KindBool,
+			Default:  false,
 			Min:      0,
-			Max:      maxBudgetValue,
+			Max:      0,
 			Secret:   false,
 			RepoSafe: false,
 		},
-		{
-			Name:     keyCoreFloor,
-			Kind:     KindInt,
-			Default:  defaultCoreFloor,
-			Min:      0,
-			Max:      maxBudgetValue,
-			Secret:   false,
-			RepoSafe: false,
-		},
-		{Name: keyAnalyticsFile, Kind: KindString, Default: "", Min: 0, Max: 0, Secret: true, RepoSafe: false},
 	}
 	byName := make(map[string]Key, len(keys))
 

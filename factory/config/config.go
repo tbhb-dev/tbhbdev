@@ -127,9 +127,34 @@ func check(keys map[string]Key, name string, raw any, origin Origin) (any, error
 		}
 
 		return fail("want a string, got %T", raw)
+	case KindBool:
+		if b, ok := raw.(bool); ok {
+			return b, nil
+		}
+
+		return fail("want a boolean, got %T", raw)
+	case KindStrings:
+		return checkStrings(key, raw, fail)
 	}
 
 	return fail("unsupported key type")
+}
+
+func checkStrings(key Key, raw any, fail func(string, ...any) (any, error)) (any, error) {
+	entries, ok := toStrings(raw)
+	if !ok {
+		return fail("want a list of strings, got %T", raw)
+	}
+
+	if key.Min > 0 && len(entries) < key.Min {
+		return fail("must not be empty")
+	}
+
+	if slices.Contains(entries, "") {
+		return fail("contains an empty string")
+	}
+
+	return entries, nil
 }
 
 func toInt(raw any) (int, bool) {
@@ -141,4 +166,25 @@ func toInt(raw any) (int, bool) {
 	}
 
 	return 0, false
+}
+
+func toStrings(raw any) ([]string, bool) {
+	switch entries := raw.(type) {
+	case []string:
+		return slices.Clone(entries), true
+	case []any:
+		out := make([]string, len(entries))
+		for idx, entry := range entries {
+			s, ok := entry.(string)
+			if !ok {
+				return nil, false
+			}
+
+			out[idx] = s
+		}
+
+		return out, true
+	}
+
+	return nil, false
 }
