@@ -203,7 +203,7 @@ class GhApi:
             raise review_doc.ReviewError(message) from exc
 
 
-def api_author(api: review_doc.Api) -> str:
+def api_author(api: review_doc.ReviewAPI) -> str:
     user = api.request("GET", "user")
     match cast("dict[str, object] | None", user):  # pragma: no mutate -- cast
         case {"login": str(login)} if login:

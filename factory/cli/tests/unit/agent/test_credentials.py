@@ -67,7 +67,7 @@ PR_VALUES = {
         ("non_github_host", "configuration", "Invalid"),
         ("client_read", "client id read", "Invalid"),
         ("key_read", "key read", "Invalid"),
-        ("mint_gh_app_error", "mint", "GhAppError"),
+        ("mint_gh_app_error", "mint", "GitHubAppError"),
         ("mint_os_error", "mint", "OSError"),
     ],
 )
@@ -100,7 +100,7 @@ def test_build_refusal_names_failed_step_and_error_class(
     def fake_mint(*_args: object, **_kwargs: object) -> gh_app_api.Minted:
         message = "distinctive-mint-failure"
         if scenario == "mint_gh_app_error":
-            raise gh_app_runtime.GhAppError(message)
+            raise gh_app_runtime.GitHubAppError(message)
         raise OSError(message)
 
     monkeypatch.setattr(secrets, "read", fake_read)
@@ -157,7 +157,7 @@ REVIEW_FAILURES = [
     ("missing_configuration", "configuration", "Invalid"),
     ("client_read", "client id read", "Invalid"),
     ("key_read", "key read", "Invalid"),
-    ("mint_app_error", "mint", "GhAppError"),
+    ("mint_app_error", "mint", "GitHubAppError"),
     ("mint_os_error", "mint", "OSError"),
 ]
 
@@ -184,7 +184,7 @@ def refuse_review_token(monkeypatch: pytest.MonkeyPatch, scenario: str) -> None:
 
     def fake_mint(*_args: object, **_kwargs: object) -> gh_app_api.Minted:
         if scenario == "mint_app_error":
-            raise gh_app_runtime.GhAppError(REVIEW_ERROR_MARKER)
+            raise gh_app_runtime.GitHubAppError(REVIEW_ERROR_MARKER)
         assert scenario == "mint_os_error"
         raise OSError(REVIEW_ERROR_MARKER)
 
@@ -240,7 +240,7 @@ def test_build_refusal_redacts_secrets_references_and_underlying_message(
 
     def fake_mint(*_args: object, **_kwargs: object) -> gh_app_api.Minted:
         if scenario == "mint_gh_app_error":
-            raise gh_app_runtime.GhAppError(distinctive)
+            raise gh_app_runtime.GitHubAppError(distinctive)
         raise OSError(distinctive)
 
     monkeypatch.setattr(secrets, "read", fake_read)

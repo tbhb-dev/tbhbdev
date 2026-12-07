@@ -466,7 +466,7 @@ def test_alpha_issue_relationship(
         return client
 
     monkeypatch.setattr(pr_repository, "origin_repository", origin)
-    monkeypatch.setattr(cw, "GhClient", client_factory)
+    monkeypatch.setattr(cw, "GitHubClient", client_factory)
     cmd = ["issue", *argv]
     if dry_run:
         cmd.append("--dry-run")
@@ -752,7 +752,7 @@ def test_create_issue_refuses_tbhbdev_repo(
 
     body = tmp_path / "body.md"
     body.write_text("Body\n", encoding="utf-8")
-    monkeypatch.setattr(cw, "GhClient", lambda: client)
+    monkeypatch.setattr(cw, "GitHubClient", lambda: client)
     monkeypatch.setattr("tbhbdev.pull_request.close.trailer", _trailer)
     flags = ("--repo", "tbhb-dev/tbhbdev", "--type", "Research", "--title", "Title")
     cmd = ["issue", "create", *flags, "--body-file", str(body)]

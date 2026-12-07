@@ -44,7 +44,7 @@ def _repo_from_path(path: str) -> str | None:
             return None
 
 
-class GhClient:
+class GitHubClient:
     """Use gh for reads and the issues App token for writes."""
 
     def __init__(self) -> None:
