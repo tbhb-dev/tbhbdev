@@ -1,6 +1,7 @@
 """Host orchestration with fake credentials and disposable launch processes."""
 
 import dataclasses
+import io
 import json
 import os
 import re
@@ -11,6 +12,7 @@ import sys
 import tempfile
 import time
 import tomllib
+import zipfile
 from contextlib import ExitStack
 from functools import partial
 from pathlib import Path
@@ -18,6 +20,7 @@ from types import SimpleNamespace
 from typing import TYPE_CHECKING, cast
 from unittest.mock import Mock
 
+import httpx2
 import pytest
 from agent_host_example import (
     commit,
@@ -62,6 +65,7 @@ from tbhbdev.agent.run_host import harness as host_harness
 from tbhbdev.agent.run_host import intake as host_intake
 from tbhbdev.agent.run_host import preflight as host_preflight
 from tbhbdev.agent.run_host import workspace as host_workspace
+from tbhbdev.support import github_rest
 lazy from tbhbdev.agent.run_host import state
 
 if TYPE_CHECKING:
@@ -618,11 +622,13 @@ def test_go_evaluation_brief(
             worktree_checkout.create(clone, run.files.name, run.request)
         return
     worktree = worktree_checkout.create(clone, run.files.name, run.request)
-    text = "## Outcome\n\nKeep this task.\n\n## Verification\n\nKeep this check.\n"
-    if kind == "build":
-        text += f"\nTouches: {', '.join(paths)}\n"
+    text = "## Outcome\n\nKeep this task.\n\n## Verification\n\nKeep this check.\n" + (
+        f"\nTouches: {', '.join(paths)}\n" if kind == "build" else ""
+    )
     host_execution.prepare_brief(run, worktree, text, preflight_only=True)
-    actual = run.files.path("prompt").read_text()
+    actual, _, _ = (
+        run.files.path("prompt").read_text().partition("\n\n### Design report\n")
+    )
     generic = render.brief(
         text,
         profile=run.request.profile,
@@ -630,7 +636,7 @@ def test_go_evaluation_brief(
         start_ref=run.request.start_ref,
     )
     if not enabled or selection == "python" or kind == "read":
-        assert actual == generic
+        assert actual == (generic.rstrip("\n") if kind == "review" else generic)
         return
     section = actual.removeprefix(generic)
     assert section.startswith("\n\n## Go ")
@@ -804,3 +810,69 @@ def test_unproven_harness_stop_keeps_rc_and_withholds_auth(
     assert log[1].startswith("argv: ")
     assert log[2:] == ["harness exited 7", "run group stop unproven; phase unknown"]
     assert not (run.home / ".codex" / "auth.json").exists()
+
+
+@pytest.mark.parametrize("delta", [False, True], ids=["initial", "delta"])
+@pytest.mark.parametrize("go_enabled", [False, True], ids=["generic", "go"])
+@pytest.mark.parametrize(
+    "case",
+    ["match", "missing", "wrong-base", "wrong-head", "unique-open", "ambiguous-open"],
+)
+def test_prepare_brief_attaches_design_report_for_review(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    delta: bool,
+    go_enabled: bool,
+    case: str,
+) -> None:
+    pr_base, base_reviewed, head = "a" * 40, "b" * 40, "c" * 40
+    wt = tmp_path / "wt"
+    (wt / ".git").mkdir(parents=True)
+    (wt / ".git/tbhbdev-go-brief-paths").write_text("example.go\0\0example.go")
+    (wt / "BUILD.bazel").write_text('py_test(name = "p")\n')
+    (wt / "example.go").write_text("package example\n")
+    go_b = base_reviewed if delta else pr_base
+    attrs = {"tbhb.brief.go-sections": "true", "tbhb.brief.go-base": go_b}
+    kw: dict[str, object] = {"profile": "review", "commit": head, "role": "review"}
+    run = make_run(tmp_path, **kw, attributes=attrs if go_enabled else {})
+    report_body = "# CLI design report\n\n| Metric | Base | Head | Difference |"
+    r_head = "0" * 40 if case == "wrong-head" else head
+    r_base = "0" * 40 if case == "wrong-base" else pr_base
+    pr = {"number": 1516, "base": {"sha": pr_base}, "head": {"sha": head}}
+    open_pr = pr | {"state": "open"}
+    wr_pr = {"number": 1516, "base": {"sha": r_base}, "head": {"sha": r_head}}
+    wr: dict[str, object] = {"id": 77, "event": "pull_request", "head_sha": r_head}
+    wr["pull_requests"] = [wr_pr]
+    runs: list[object] = [] if case == "missing" else [wr]
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("design-report.md", report_body)
+    art = {"id": 99, "name": "design-report", "expired": False}
+    extra = [open_pr | {"number": 1518}] if case == "ambiguous-open" else []
+    by_suffix: dict[str, object] = {"/pulls/1516": open_pr, "/pulls": [open_pr, *extra]}
+    by_suffix["/runs"] = {"workflow_runs": runs}
+    by_suffix["/artifacts"] = {"artifacts": [art]}
+
+    def respond(req: httpx2.Request) -> httpx2.Response:
+        if req.url.path.endswith("/zip"):
+            return httpx2.Response(200, content=buf.getvalue())
+        body = next(v for k, v in by_suffix.items() if req.url.path.endswith(k))
+        return httpx2.Response(200, json=body)
+
+    monkeypatch.setattr(credentials, "fetch_token", constant("example-token"))
+    transport = httpx2.MockTransport(respond)
+    client = httpx2.Client(base_url=github_rest.ROOT, transport=transport)
+    monkeypatch.setattr(github_rest, "client", constant(client))
+    subj = "commit" if case.endswith("-open") else "pull request 1516"
+    lead = f"Review {subj} {head}."
+    d_txt = f"Base-reviewed: {base_reviewed}\ngit diff {base_reviewed} {head}\n"
+    text = f"{lead}\n{d_txt if delta else ''}"
+    host_execution.prepare_brief(run, wt, text, preflight_only=True)
+    actual = run.files.path("prompt").read_text()
+    assert text in actual
+    assert ("\n\n## Go " in actual) is go_enabled
+    assert actual.count("### Design report\n") == 1
+    head_msg = f"Missing: no matching design-report artifact for {head}."
+    body = report_body if case in {"match", "unique-open"} else head_msg
+    assert f"### Design report\n{body}" in actual

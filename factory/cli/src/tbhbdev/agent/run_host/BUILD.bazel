@@ -268,6 +268,7 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":completion",
+        ":design_report",
         ":environment",
         ":harness",
         ":preflight",
@@ -432,4 +433,21 @@ cli_py_library(
     imports = ["../../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = ["@cli_pip//opentelemetry_api"],
+)
+
+cli_py_library(
+    name = "design_report",
+    srcs = ["design_report.py"],
+    imports = ["../../.."],
+    pyi_deps = [":state"],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        "//factory/cli/src/tbhbdev/agent:credentials",
+        "//factory/cli/src/tbhbdev/agent:model",
+        "//factory/cli/src/tbhbdev/agent/decisions:repo",
+        "//factory/cli/src/tbhbdev/support:design_report",
+        "//factory/cli/src/tbhbdev/support:github_rest",
+        "//factory/cli/src/tbhbdev/support:github_tls",
+        "@cli_pip//httpx2",
+    ],
 )

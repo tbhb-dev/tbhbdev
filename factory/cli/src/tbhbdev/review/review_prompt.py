@@ -9,6 +9,7 @@ from tbhbdev.pull_request.frontmatter import parse_frontmatter
 from tbhbdev.review import review
 from tbhbdev.review.review_doc import ReviewError
 from tbhbdev.review.review_policy import CHECKLIST
+from tbhbdev.support import design_report as design_report_format
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -87,11 +88,9 @@ def _fill(text: str, values: Mapping[str, str | int]) -> str:
     return filled
 
 
-def _design_report(report: str | None, head: str | int) -> str:
-    body = report.strip() if report is not None else ""
-    if body:
-        return f"### Design report\n{body}"
-    return f"### Design report\nMissing: no matching design-report artifact for {head}."
+def design_report(report: str | None, head: str | int) -> str:
+    """Format the design-report section or its explicit missing-report line."""
+    return design_report_format.format_section(report, head)
 
 
 class _RenderOptions(TypedDict, total=False):
@@ -113,7 +112,7 @@ def render(
     Pass design_report to attach the matching design-report diff, or None when missing.
     """
     go = options.get("go", False)
-    design_report = options.get("design_report")
+    report_text = options.get("design_report")
     values = _values(tier, variant, fields, delta=delta)
     instructions, _ = _common()
     depth = _load(_PROMPTS[tier, variant])
@@ -123,7 +122,7 @@ def render(
     lenses = "\n".join(_load(f"{lens}.txt") for lens in _LENSES)
     extra = f"\n{_load('go.txt')}" if go else ""
     lead = _fill(f"{scope}{depth}\n{lenses}{extra}", values)
-    report = _design_report(design_report, values["head"])
+    report = design_report(report_text, values["head"])
     tail = _fill(instructions, values)
     return f"{lead}\n{report}\n{tail}"
 

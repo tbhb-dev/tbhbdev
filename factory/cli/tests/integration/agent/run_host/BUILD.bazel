@@ -281,10 +281,12 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/agent/run_host:preflight",
         "//factory/cli/src/tbhbdev/agent/run_host:state",
         "//factory/cli/src/tbhbdev/agent/run_host:workspace",
+        "//factory/cli/src/tbhbdev/support:github_rest",
         "//factory/cli/tests:agent_host_example",
         "//factory/cli/tests:conftest",
         "//factory/cli/tests:run_host_fixtures",
         "//factory/cli/tests/integration/agent:conftest",
+        "@cli_pip//httpx2",
         "@cli_pip//pytest",
     ],
 )
