@@ -62,12 +62,10 @@ func TestCheckSiblingPins(t *testing.T) {
 			modPath, sumPath := write("go.mod", testCase.goMod), write("go.sum", testCase.goSum)
 
 			err := siblingpin.Check(mPath, modPath, sumPath, testCase.release)
-			if testCase.wantErr == "" && err != nil {
-				t.Fatalf("unexpected error: %v", err)
-			}
-
-			if testCase.wantErr != "" && (err == nil || !strings.Contains(err.Error(), testCase.wantErr)) {
-				t.Fatalf("expected %q, got %v", testCase.wantErr, err)
+			if err != nil && (testCase.wantErr == "" || !strings.Contains(err.Error(), testCase.wantErr)) {
+				t.Fatalf("got err=%v, want %q", err, testCase.wantErr)
+			} else if err == nil && testCase.wantErr != "" {
+				t.Fatalf("expected %q, got nil", testCase.wantErr)
 			}
 		})
 	}

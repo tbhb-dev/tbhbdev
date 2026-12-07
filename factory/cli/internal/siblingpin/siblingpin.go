@@ -141,6 +141,8 @@ func parseGoMod(content string) (map[string]string, error) {
 		code, comment, _ := strings.Cut(raw, "//")
 		line := strings.TrimSpace(code)
 
+		var err error
+
 		switch {
 		case line == "", line == ")":
 			if line == ")" {
@@ -151,15 +153,13 @@ func parseGoMod(content string) (map[string]string, error) {
 		case strings.HasPrefix(line, "replace ("):
 			section = "replace"
 		case section == "replace" || strings.HasPrefix(line, "replace "):
-			err := checkReplaceLine(line)
-			if err != nil {
-				return nil, err
-			}
+			err = checkReplaceLine(line)
 		case section == "require" || strings.HasPrefix(line, "require "):
-			err := parseRequireLine(line, comment, requires)
-			if err != nil {
-				return nil, err
-			}
+			err = parseRequireLine(line, comment, requires)
+		}
+
+		if err != nil {
+			return nil, err
 		}
 	}
 

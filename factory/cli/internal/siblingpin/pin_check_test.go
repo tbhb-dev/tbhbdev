@@ -19,9 +19,6 @@ var (
 
 func TestSiblingPins(t *testing.T) {
 	t.Parallel()
-	if *manifestFlag == "" || *goModFlag == "" || *goSumFlag == "" {
-		t.Fatal("-manifest, -gomod, and -gosum are required")
-	}
 	if err := siblingpin.Check(*manifestFlag, *goModFlag, *goSumFlag, *releaseFlag); err != nil {
 		t.Fatal(err)
 	}

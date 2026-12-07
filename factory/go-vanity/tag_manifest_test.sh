@@ -34,8 +34,7 @@ git push -q origin main --tags
 git checkout -qb side "$c1"
 printf 'const Side = 1\n' >>factory/config/pkg/source.go
 git commit -qam 'Divergent config'
-c_side=$(git rev-parse HEAD)
-git tag -a 'factory/config/v0.1.11' -m 'config v0.1.11' "$c_side"
+git tag -a 'factory/config/v0.1.11' -m 'config v0.1.11' HEAD
 git push -q origin side "refs/tags/factory/config/v0.1.11:refs/tags/factory/config/v0.1.11"
 git checkout -q main
 
