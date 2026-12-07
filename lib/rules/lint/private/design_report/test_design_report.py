@@ -127,7 +127,8 @@ class DesignReportTest(TestCase):
                         modules = {
                             "example/pkg": {"lines": loc, "public_names": exports}
                         }
-                        data = {"totals": {}, "modules": modules if loc else {}}
+                        totals: dict[str, int] = {}
+                        data = {"totals": totals, "modules": modules if loc else {}}
                         path.write_text(json.dumps(data), encoding="utf-8")
                     errors = StringIO()
                     with (
