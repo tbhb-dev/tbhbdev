@@ -42,7 +42,7 @@ _REPO_QUERY = f"""query($owner: String!, $name: String!, $cursor: String) {{
 repository(owner: $owner, name: $name) {{
 nameWithOwner visibility isArchived defaultBranchRef {{ name }} updatedAt
 issues(first: 100, after: $cursor, states: [OPEN, CLOSED]) {{
-nodes {{ id number title body state updatedAt
+nodes {{ id number title body state issueType {{ name }} updatedAt
 parent {{ {_LINK} }}
 issueFieldValues(first: 100) {{ nodes {{ {_F_VALS} }} pageInfo {{
 hasNextPage endCursor }} }} labels(first: 100) {{ nodes {{ name }} pageInfo {{
@@ -214,6 +214,8 @@ def _issue_row(api: Client, repo: str, node: Json) -> Json:
 
         nested[fname] = _paginate(_fetch, ctx, initial=node.get(fname))
     lbls = nested["labels"]
+    issue_type = node.get("issueType")
+    type_name = issue_type.get("name") if isinstance(issue_type, dict) else None
     return {
         "address": addr,
         "repo": repo,
@@ -221,6 +223,7 @@ def _issue_row(api: Client, repo: str, node: Json) -> Json:
         "node_id": node_id,
         "title": str(node.get("title", "")),
         "state": str(node.get("state", "")).lower(),
+        "type": type_name if isinstance(type_name, str) else None,
         "body": str(node.get("body", "")),
         "fields": _extract_fields(nested["issueFieldValues"]),
         "labels": [r["name"] for r in lbls if isinstance(r.get("name"), str)],

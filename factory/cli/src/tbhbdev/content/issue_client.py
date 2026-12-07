@@ -108,6 +108,8 @@ class GitHubClient:
         if payload is not None:
             argv += ["--input", "-"]
         done = gh_command.run(argv, stdin=json.dumps(payload), env=env)
+        if method == "DELETE" and not done.stdout:
+            return {}
         return cast("Json", json.loads(done.stdout))
 
     def rest(self, method: str, path: str, payload: Json | None = None) -> Json:

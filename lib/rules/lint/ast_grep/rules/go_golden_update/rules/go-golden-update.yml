@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+id: go-golden-update
+language: Go
+severity: error
+files:
+  - "**/*_test.go"
+message: Golden update flag must default to false; pass -update explicitly to regenerate.
+rule:
+  any:
+    - pattern: flag.Bool("update", true, $USAGE)
+    - pattern: flag.BoolVar($PTR, "update", true, $USAGE)

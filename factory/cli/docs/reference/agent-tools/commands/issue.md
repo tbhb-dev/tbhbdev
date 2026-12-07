@@ -31,9 +31,12 @@ Research and Decision skip the importer check.
 The shared content scans apply to every type.
 With `--dry-run`, the command prints the creation payload as JSON and skips the write, links, and audit entry.
 
-Use `tbhbdev issue link ISSUE --parent PARENT` or `tbhbdev issue link ISSUE --blocked-by BLOCKER` to link existing issues.
+Use `tbhbdev issue link ISSUE --parent PARENT`, `--blocked-by BLOCKER`, or `--duplicate-of CANONICAL` to link existing issues.
 With `issue link`, a bare issue number refers to the current repository's origin.
 Add `--remove` to remove the specified relationship.
+Successful writes print JSON with the `issue` and `target` references and the `forward` and `reverse` relationship names.
+Marking an issue as a duplicate closes it, and removing the duplicate relationship reopens it.
+Related work links are informational. A pull request prerequisite is satisfied once the pull request merges.
 
 `tbhbdev issue link-sub PARENT CHILD` adds a sub-issue, and `unlink-sub PARENT CHILD` removes it.
 A private issue can have a public sub-issue only when the parent is a Feature and the child is a Task, Defect, Chore, Spike, or Research issue.
@@ -41,7 +44,7 @@ A private issue can have a public sub-issue only when the parent is a Feature an
 Use `--blocked-by` as an alias for `--by`, or pass `BLOCKER --blocking BLOCKED` to specify the blocker first.
 Use `owner/repo#N` for a qualified issue reference or `'#N'` for an issue in the current repository's origin.
 GitHub requires the same repository owner for the parent and child when adding a sub-issue.
-With `--dry-run`, the command looks up the related issue and prints its numeric ID as JSON.
+With `--dry-run`, parent and blocker operations print the numeric ID payload as JSON, and duplicate operations print the relationship they would change.
 This mode skips the write and audit entry.
 
 Use `tbhbdev issue pickup CONTEXT --repo OWNER/REPO` to select eligible issues in plan order.

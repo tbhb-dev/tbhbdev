@@ -26,6 +26,7 @@ def test_file_names() -> None:
         ".pr",
         ".review",
         ".base",
+        ".fetched_bases",
         ".head",
         ".keep",
         ".exit_code.pending",

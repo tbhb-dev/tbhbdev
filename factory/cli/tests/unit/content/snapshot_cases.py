@@ -22,9 +22,21 @@ def sp(nodes: list[object], cur: str | None = None) -> Json:
     return {"nodes": nodes, "pageInfo": pi}
 
 
-def snap_issue(num: int, title: str, *, more_comments: bool = False) -> Json:
+def snap_issue(
+    num: int,
+    title: str,
+    *,
+    more_comments: bool = False,
+    issue_type: str | None = None,
+) -> Json:
     c: list[object] = [{"id": "IC_1", "body": "First"}] if more_comments else []
-    base: Json = {"id": f"ISSUE_{num}", "number": num, "title": title, "state": "OPEN"}
+    base: Json = {
+        "id": f"ISSUE_{num}",
+        "number": num,
+        "title": title,
+        "state": "OPEN",
+        "issueType": {"name": issue_type} if issue_type is not None else None,
+    }
     e, cur = sp([]), "C1" if more_comments else None
     nested = {"issueFieldValues": e, "labels": e, "comments": sp(c, cur)}
     return base | nested | {"subIssues": e, "blockedBy": e}
