@@ -772,7 +772,7 @@ def test_create_github_reserves_and_verifies_issue(
         assert f"verification failed for {field}" in captured.err
 
     calls.clear()
-    mutation = {}
+    mutation = dict[str, object]()
     assert cli.main(command) == 0
     assert json.loads(capsys.readouterr().out)["status"] == "completed"
     assert calls == [("GET", base), ("GET", f"{base}/issues/7")]
