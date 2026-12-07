@@ -911,6 +911,6 @@ def test_sub_issues_follow_pages_until_a_short_page(
             return pages[int(path.rsplit("=", 1)[1])]
 
     ref = issues.IssueRef("example", "demo", 1)
-    found = issue_roll_up._sub_issues(cast("issue_client.Client", Pager()), ref)  # noqa: SLF001
+    found = issue_roll_up.sub_issues(cast("issue_client.Client", Pager()), ref)
     assert [r.number for r in found] == [2]
     assert len(paths) == 2

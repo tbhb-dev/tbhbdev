@@ -61,7 +61,7 @@ def roll_up_ancestors(
     return moved
 
 
-def _sub_issues(api: Client, ref: IssueRef) -> list[IssueRef]:
+def sub_issues(api: Client, ref: IssueRef) -> list[IssueRef]:
     found: list[IssueRef] = []
     page = 1
     while True:
@@ -79,7 +79,7 @@ def _repair(target: Target, ref: IssueRef, moved: list[str]) -> bool:
     issue = api.rest("GET", ref.path)
     closed = issue.get("state") == "closed"
     values = dict[str, str]() if closed else _read_field_values(api, ref)
-    below = [_repair(target, child, moved) for child in _sub_issues(api, ref)]
+    below = [_repair(target, child, moved) for child in sub_issues(api, ref)]
     if any(below) and _roll_up(target, ref, issue, values):
         moved.append(ref.issue_id)
     return closed or values.get("Work status") in _STARTED_STATUSES or any(below)
