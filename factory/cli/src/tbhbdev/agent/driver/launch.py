@@ -88,7 +88,12 @@ def listing(repository: str, ref: str) -> str:
         GIT_CONFIG_NOSYSTEM="1",
         GIT_ASKPASS="/bin/false",
     )
-    done = process.run(command, env=env, cwd=Path("/"), timeout=_LOOKUP_SECONDS)
+    done = process.run(
+        command,
+        cwd=Path("/"),
+        timeout=_LOOKUP_SECONDS,
+        options=process.Options(env=env),
+    )
     if done.outcome is process.Outcome.TIMED_OUT:
         message = f"ref lookup timed out after {_LOOKUP_SECONDS} seconds"
         raise Invalid(message)

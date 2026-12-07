@@ -57,10 +57,9 @@ def _run_isolated(argv: list[str], timeout: float) -> process.Result:
         return process.run(
             argv,
             cwd=Path(cwd),
-            env=heal_env(cwd),
             stdin=b"",
-            capture="stdout",
             timeout=timeout,
+            options=process.Options(env=heal_env(cwd), capture="stdout"),
         )
 
 

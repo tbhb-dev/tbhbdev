@@ -43,14 +43,21 @@ class Result:
         return self.outcome is Outcome.OK
 
 
-def run(  # noqa: PLR0913 -- Input, output, and process settings are independent.
+@dataclass(frozen=True)
+class Options:
+    """The child environment and which output streams to capture."""
+
+    env: Mapping[str, str]
+    capture: Literal["all", "stdout", "none"] = "all"
+
+
+def run(
     argv: list[str],
     *,
     timeout: float,
     stdin: bytes | None = None,
     cwd: Path | None = None,
-    env: Mapping[str, str] | None = None,
-    capture: Literal["all", "stdout", "none"] = "all",
+    options: Options | None = None,
 ) -> Result:
     """Run ``argv`` for at most ``timeout`` seconds, discarding uncaptured streams.
 
@@ -58,6 +65,7 @@ def run(  # noqa: PLR0913 -- Input, output, and process settings are independent
     never raised. Any other ``OSError``, such as a program that is not
     executable, propagates.
     """
+    capture = options.capture if options is not None else "all"
     try:
         done = subprocess.run(  # nosec B603
             argv,
@@ -66,7 +74,7 @@ def run(  # noqa: PLR0913 -- Input, output, and process settings are independent
             stderr=subprocess.PIPE if capture == "all" else subprocess.DEVNULL,
             timeout=timeout,
             cwd=cwd,
-            env=env,
+            env=options.env if options is not None else None,
             check=False,
         )
     except subprocess.TimeoutExpired as error:

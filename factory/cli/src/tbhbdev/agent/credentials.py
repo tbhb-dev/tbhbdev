@@ -399,8 +399,7 @@ def signing_agent(key: str, tmpdir: Path, deadline: float) -> subprocess.Popen[s
         result = process.run(
             command,
             stdin=key.encode(),
-            env={"SSH_AUTH_SOCK": str(socket)},
-            capture="none",
+            options=process.Options(env={"SSH_AUTH_SOCK": str(socket)}, capture="none"),
             timeout=timeout,
         )
         keep_agent = result.ok
