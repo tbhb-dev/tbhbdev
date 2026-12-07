@@ -8,8 +8,10 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -37,20 +39,15 @@ func Read(options Options) (config.Config, error) {
 	paths := filePaths(options)
 	inputs := make([]config.Input, 0, len(paths)+len(options.Env)+len(options.Flags))
 
-	for layer := config.LayerSystem; layer <= config.LayerWorktree; layer++ {
-		path, present := paths[layer]
-		if !present {
-			continue
-		}
-
-		origin := config.Origin{Layer: layer, Source: path}
+	for _, layer := range slices.Sorted(maps.Keys(paths)) {
+		origin := config.Origin{Layer: layer, Source: paths[layer]}
 
 		values, err := decode(origin, options.Replacement != "")
 		if err != nil {
 			return config.Config{}, err
 		}
 
-		inputs = append(inputs, config.Input{Layer: layer, Source: path, Values: values})
+		inputs = append(inputs, config.Input{Layer: layer, Source: origin.Source, Values: values})
 	}
 
 	for _, binding := range []struct{ env, key, suffix string }{
@@ -79,7 +76,12 @@ func Read(options Options) (config.Config, error) {
 		})
 	}
 
-	return config.New(inputs...) //nolint:wrapcheck // The model already reports each key and source.
+	snapshot, err := config.New(inputs...)
+	if err != nil {
+		return snapshot, fmt.Errorf("validate settings: %w", err)
+	}
+
+	return snapshot, nil
 }
 
 func filePaths(options Options) map[config.Layer]string {
@@ -171,11 +173,7 @@ func readFile(path string, required, committed bool) ([]byte, error) {
 
 	info, err := os.Stat(path)
 	switch {
-	case errors.Is(err, fs.ErrNotExist):
-		if required || link {
-			return nil, fs.ErrNotExist
-		}
-
+	case errors.Is(err, fs.ErrNotExist) && !required && !link:
 		return nil, nil
 	case err != nil:
 		return nil, fmt.Errorf("inspect configuration: %w", err)
