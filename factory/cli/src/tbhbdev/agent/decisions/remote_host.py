@@ -36,7 +36,7 @@ def check_slot(host: Host, profile: Profile) -> str:
     return "# tbhbdev-check-slot\n" + PREFIX + f"exec {program(host)} {command}\n"
 
 
-# `alpha host check` writes this file with `"fit": false` for an unfit host.
+# `tbhbdev host check` writes this file with `"fit": false` for an unfit host.
 FITNESS_CHECK = (
     'if grep -q \'"fit": false\' "$HOME/.local/state/tbhbdev/host-fitness.json" '
     "2>/dev/null; then echo unfit; fi\n"

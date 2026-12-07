@@ -18,8 +18,8 @@ first on PATH in agent sessions only:
   first on PATH, sets ``TBHB_GH_AGENT=1``, and sets ``TBHB_GH_ROOT_SESSION``
   to a fresh ID unless it's already set, then runs the harness.
 
-Every process the session starts inherits that PATH, so a script's
-``subprocess.run(["gh", ...])`` reaches the shim too. The shim finds the real
+Every process the session starts inherits that PATH, so subprocess calls to
+``gh`` reach the shim too. The shim finds the real
 gh as the first ``gh`` on PATH that isn't a file it wrote. The real gh and the
 quota sample run without the shim's directory on PATH, so a version manager's
 shim (such as mise's) that falls back to the next ``gh`` on PATH can't loop
@@ -73,6 +73,7 @@ of the inherited environment.
 import hashlib
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess  # nosec B404
@@ -87,6 +88,7 @@ from tbhbdev import userconfig
 from tbhbdev.gh_app.runtime import RUN_ENV
 from tbhbdev.identity.commit.policy import AGENT_EMAIL
 from tbhbdev.identity.storage import locked, write_private_json
+from tbhbdev.support import gh_command
 
 if TYPE_CHECKING:
     from collections.abc import Generator, Mapping
@@ -99,7 +101,10 @@ POLL_REASON = (
     "check_run conclusion events for the repository through awrel, and act when "
     "it arrives. Bulk and polling GitHub reads are blocked."
 )
-SHIM_MARK = "# tbhbdev alpha gh-shim (tbhbdev alpha install)"
+SHIM_MARK = "# tbhbdev gh-shim (tbhbdev install)"
+_SHIM_MARK = re.compile(
+    rb"# tbhbdev (?:[a-z]+ )?gh-shim \(tbhbdev (?:[a-z]+ )?install\)"
+)
 ROOT_ENV = "TBHB_GH_ROOT_SESSION"
 AGENT_ENV = "TBHB_GH_AGENT"
 # Variables whose value names a root session, most specific first.
@@ -171,7 +176,7 @@ def is_shim(path: str) -> bool:
             head = handle.read(HEAD)
     except OSError:
         return False
-    return SHIM_MARK.encode() in head
+    return _SHIM_MARK.search(head) is not None
 
 
 def real_gh(env: Mapping[str, str] | None = None) -> str | None:
@@ -275,11 +280,9 @@ def recent_calls(path: Path, now: float) -> list[float]:
 def sample(gh: str) -> int | None:
     """The account's core remaining from ``gh api rate_limit``, or None."""
     try:
-        done = subprocess.run(  # nosec B603 -- the resolved gh, fixed arguments
+        done = gh_command.run(
             [gh, "api", "rate_limit"],
-            capture_output=True,
-            text=True,
-            check=True,
+            stdin="",
             timeout=SAMPLE_TIMEOUT,
             env=env_without_shims(os.environ),
         )

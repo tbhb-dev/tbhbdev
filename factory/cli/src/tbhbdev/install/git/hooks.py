@@ -14,8 +14,8 @@ from tbhbdev.install.git.shims import (
     require_pre_push_hook,
 )
 from tbhbdev.install.model import PROG, InstallError
-from tbhbdev.install.scripts import IDENTITY_HOOKS, SHIM_MARK
-from tbhbdev.repo.location import git, in_tbhb_dev
+from tbhbdev.install.scripts import IDENTITY_HOOKS, IDENTITY_SHIM_MARK
+from tbhbdev.support.git import git, in_tbhb_dev
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -83,7 +83,9 @@ def git_hooks_problem() -> str:
         try:
             if not hook.is_file() or not os.access(hook, os.X_OK):
                 return f"{hook} is missing or not executable"
-            if name in shims and SHIM_MARK not in hook.read_text(errors="replace"):
+            if name in shims and not IDENTITY_SHIM_MARK.search(
+                hook.read_text(errors="replace")
+            ):
                 return f"{hook} is missing the tbhbdev hook"
         except OSError as exc:
             return f"cannot read {hook}: {exc.strerror}"

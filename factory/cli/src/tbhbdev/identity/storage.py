@@ -11,10 +11,11 @@ from dataclasses import dataclass
 from pathlib import Path
 lazy from collections.abc import Generator
 
-from tbhbdev.repo import location as git_repo
+from tbhbdev.support import git as git_repo
+from tbhbdev.support.files import AGENT_STATE, agent_state_dir
 lazy from tbhbdev.identity.records import Json
 
-STORE = "tbhb-alpha"
+STORE = AGENT_STATE
 
 
 @dataclass(frozen=True)
@@ -39,7 +40,7 @@ def stores(cwd: Path | None = None) -> list[Path]:
         return []
     own, common = (Path(line) for line in out.split("\n"))
     dirs = [common, *sorted((common / "worktrees").glob("*"))]
-    return [d / STORE for d in dirs if d != own] + [own / STORE]
+    return [agent_state_dir(d) for d in dirs if d != own] + [agent_state_dir(own)]
 
 
 def state_dir(cwd: Path | None = None) -> Path | None:
@@ -61,7 +62,9 @@ def repo_info(cwd: Path | None = None) -> Repo | None:
     if code != 0:
         return None
     top, own, common = out.split("\n")
-    return Repo(Path(top).resolve(), Path(own) / STORE, Path(common) / STORE)
+    return Repo(
+        Path(top).resolve(), agent_state_dir(Path(own)), agent_state_dir(Path(common))
+    )
 
 
 def read_record(path: Path) -> Json:
@@ -113,7 +116,7 @@ def user_store() -> Path:
     may commit in another clone. This store keeps its record for those.
     """
     state = os.environ.get("XDG_STATE_HOME") or str(Path.home() / ".local" / "state")
-    return Path(state) / "tbhbdev" / STORE
+    return agent_state_dir(Path(state) / "tbhbdev")
 
 
 def write_private_json(path: Path, obj: Json) -> None:

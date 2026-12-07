@@ -219,9 +219,10 @@ cli_py_test(
         "//factory/cli/src/tbhbdev:content_vet",
         "//factory/cli/src/tbhbdev:issue",
         "//factory/cli/src/tbhbdev:issue_check",
+        "//factory/cli/src/tbhbdev/content:issues",
+        "//factory/cli/src/tbhbdev/guard:scan_config_path",
         "//factory/cli/src/tbhbdev/guard:secret_scan",
         "//factory/cli/src/tbhbdev/identity:trailers",
-        "//factory/cli/src/tbhbdev/scan_config:path",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
@@ -234,7 +235,11 @@ cli_py_test(
     imports = [".."],
     deps = [
         "//factory/cli/src/tbhbdev:cli",
+        "//factory/cli/src/tbhbdev:content_model",
         "//factory/cli/src/tbhbdev:issue_status",
+        "//factory/cli/src/tbhbdev/content:issue_client",
+        "//factory/cli/src/tbhbdev/content:issue_link_checks",
+        "//factory/cli/src/tbhbdev/content:issues",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
@@ -261,6 +266,7 @@ cli_py_test(
     tags = ["io"],
     deps = [
         "//factory/cli/src/tbhbdev:secrets",
+        "//factory/cli/src/tbhbdev:secrets_connect",
         "//factory/cli/src/tbhbdev/agent:credentials",
         "//factory/cli/tests:agent_host_example",
         "//factory/cli/tests:conftest",
@@ -399,6 +405,17 @@ cli_py_test(
 cli_py_test(
     name = "test_issue_move_touches",
     srcs = ["test_issue_move_touches.py"],
+    imports = [".."],
+    deps = [
+        "//factory/cli/src/tbhbdev:cli",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_issue_transfer",
+    srcs = ["test_issue_transfer.py"],
     imports = [".."],
     deps = [
         "//factory/cli/src/tbhbdev:cli",

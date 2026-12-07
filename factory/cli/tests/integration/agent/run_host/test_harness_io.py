@@ -54,7 +54,7 @@ from tbhbdev.identity.commit.policy import RUN_MODEL_ENV
 from tbhbdev.identity.records import sha256_64
 from tbhbdev.identity.trailers import start_ok
 from tbhbdev.support import gh_refresh
-from tbhbdev.support.run_log import open_log
+from tbhbdev.support.model import LAUNCH_VERSION_ENV
 lazy from tbhbdev.agent.run_host import state
 
 __all__ = ["pytestmark"]
@@ -76,7 +76,7 @@ def test_claude_settings_name_the_stop_hook_program(
     value, executable = host_preflight.resolve_harness(run, prepared.paths)
     command = host_harness.harness_command(run, prepared, value, executable)
     settings = json.loads(command[command.index("--settings") + 1])
-    stop = f"{program} run-stop-hook claude # tbhbdev alpha install"
+    stop = f"{program} run-stop-hook claude # tbhbdev install"
     assert settings["hooks"]["Stop"] == [
         {
             "hooks": [
@@ -94,7 +94,7 @@ def test_claude_settings_name_the_stop_hook_program(
             "hooks": [
                 {
                     "type": "command",
-                    "command": f"{program} guard-gh-poll # tbhbdev alpha install",
+                    "command": f"{program} guard-gh-poll # tbhbdev install",
                 }
             ],
         }
@@ -255,7 +255,7 @@ def test_review_records_launch_before_starting_harness(
     prepared = preparation(run)
     worktree = Path(prepared.paths.worktree)
     git(worktree, "init")
-    launch_file = worktree / ".git" / "tbhb-alpha" / "launch.json"
+    launch_file = worktree / ".git" / "tbhbdev-state" / "launch.json"
     run.files.write("prompt", "review")
 
     def launch(
@@ -843,27 +843,6 @@ def check_launch_contract(
         assert "--output-last-message" not in spec.command
 
 
-def test_log_open_failure_closes_the_descriptor(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    opened: list[int] = []
-    real_open = os.open
-
-    def record(path: str, flags: int, mode: int) -> int:
-        opened.append(real_open(path, flags, mode))
-        return opened[-1]
-
-    def refuse(_fd: int, _mode: int) -> None:
-        raise PermissionError
-
-    monkeypatch.setattr(os, "open", record)
-    monkeypatch.setattr(os, "fchmod", refuse)
-    with pytest.raises(PermissionError):
-        open_log(tmp_path / "run.log")
-    with pytest.raises(OSError, match="Bad file descriptor"):
-        os.fstat(opened[0])
-
-
 def test_run_harness_serves_gh_refresh_while_running(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -898,3 +877,26 @@ def test_missing_or_dead_socket(
         dead.bind(str(tmp_path / gh_refresh.SOCKET_NAME))
     with pytest.raises(Invalid, match=gh_refresh.FRESH_REFUSAL):
         gh_refresh.refresh_if_served()
+
+
+@pytest.mark.parametrize(
+    ("harness", "banner", "expected"),
+    [
+        (Harness.CLAUDE, "2.1.333 (Claude Code)", {LAUNCH_VERSION_ENV: "2.1.333"}),
+        (Harness.AGY, "1.5.25", {LAUNCH_VERSION_ENV: "1.5.25"}),
+        (Harness.CLAUDE, "no version here", {}),
+        (Harness.CODEX, "0.171.0", {}),
+    ],
+)
+def test_launch_version_is_read_from_the_harness_binary(
+    tmp_path: Path, harness: Harness, banner: str, expected: dict[str, str]
+) -> None:
+    binary = tmp_path / "harness"
+    binary.write_text(f"#!/bin/sh\necho '{banner}'\n")
+    binary.chmod(0o755)
+    assert host_harness.launch_version(harness, str(binary)) == expected
+
+
+def test_launch_version_ignores_a_missing_binary(tmp_path: Path) -> None:
+    missing = str(tmp_path / "absent")
+    assert host_harness.launch_version(Harness.CLAUDE, missing) == {}

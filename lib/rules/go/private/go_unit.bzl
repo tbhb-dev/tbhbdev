@@ -9,6 +9,10 @@ on, `data`, and go.mod and go.sum into a scratch module (the `scratch` Go
 package, which reads the manifest written here), and runs the tool with the
 toolchain's go, offline.
 
+A module may depend on sibling modules (`siblings`): their go.mod and the
+sources `srcs` or `tests` reach are copied next to the module, as `../<name>`,
+where its `replace` directives point.
+
 A rule that runs over the whole module, at test time, takes `srcs` instead
 (MODULE_ATTRS and `go_module`): the same scratch module and manifest, with
 paths relative to the runfiles directory.
@@ -20,6 +24,13 @@ load(":go_srcs.bzl", "GoSrcsInfo", "go_srcs_aspect")
 visibility(["//", "//private/...", "//tests/..."])
 
 GO_TOOLCHAIN = "@rules_go//go:toolchain"
+
+# The go.mod files of the modules next to the one a rule runs over, which the
+# module requires and `replace`s with `../<name>`.
+SIBLINGS_ATTR = attr.label_list(
+    allow_files = ["go.mod"],
+    doc = "The go.mod of each sibling module the module depends on: a module in the same parent directory, which go.mod `replace`s with `../<name>`. Its sources come through `srcs` or `tests`.",
+)
 
 # The attributes of a rule over a module: its go.mod, go.sum and proxy, and
 # the files its tests read.
@@ -34,6 +45,7 @@ MODULE_ATTRS = {
         allow_files = True,
         doc = "The `:proxy` target of a go_mod_proxy repository made from go.sum, when the module has requirements.",
     ),
+    "siblings": SIBLINGS_ATTR,
 }
 
 # The attributes a unit's rule takes.
@@ -63,18 +75,70 @@ def tool_binary(target, basename):
             return f
     return target[DefaultInfo].files_to_run.executable
 
+def sibling_dirs(prefix, go_mods):
+    """The sibling modules' directories, checked.
+
+    Args:
+        prefix: The module's directory as a short-path prefix ("" at the root).
+        go_mods: The go.mod Files of the siblings.
+
+    Returns:
+        A dict from each sibling's short-path prefix to its path relative to
+        the module directory, such as `{"factory/config/": "../config/"}`.
+    """
+    if go_mods and not prefix:
+        fail("a module at the repository root has no sibling module")
+    parent = _dirname(prefix.rstrip("/"))
+    parent = parent + "/" if parent else ""
+    dirs = {}
+    for go_mod in go_mods:
+        sibling = go_mod.short_path[:-len("go.mod")]
+        name = sibling[len(parent):].rstrip("/")
+        if not sibling.startswith(parent) or not name or "/" in name or sibling == prefix:
+            fail("{} is not next to the module directory {}: a sibling is another directory of {}".format(sibling, prefix, parent or "."))
+        dirs[sibling] = "../" + name + "/"
+    return dirs
+
+def module_rel(prefix, siblings, f):
+    """A file's path in the scratch module, relative to the module directory.
+
+    Args:
+        prefix: The module's directory as a short-path prefix.
+        siblings: The dict `sibling_dirs` returns.
+        f: The File.
+
+    Returns:
+        The path, `../<name>/...` for a file of a sibling, or None for a file
+        in neither.
+    """
+    if f.short_path.startswith(prefix):
+        return f.short_path[len(prefix):]
+    for sibling, rel in siblings.items():
+        if f.short_path.startswith(sibling):
+            return rel + f.short_path[len(sibling):]
+    return None
+
 def _module_files(ctx, prefix, entries, verb):
-    """Adds the rule's data, go.mod and go.sum to entries, and checks them all."""
+    """Adds the rule's data, go.mod and go.sum to entries; checks and places them all.
+
+    Returns:
+        A list of (role, File, path relative to the module directory).
+    """
     entries = entries + [("data", f) for f in ctx.files.data]
     entries.append(("mod", ctx.file.go_mod))
     if ctx.file.go_sum:
         entries.append(("mod", ctx.file.go_sum))
-    for _, f in entries:
+    siblings = sibling_dirs(prefix, ctx.files.siblings)
+    entries += [("mod", f) for f in ctx.files.siblings]
+    placed = []
+    for role, f in entries:
         if f.owner.repo_name != ctx.label.repo_name:
             fail("{} is from repository @{}; only files of the test's repository can be {}".format(f.short_path, f.owner.repo_name, verb))
-        if not f.short_path.startswith(prefix):
+        rel = module_rel(prefix, siblings, f)
+        if rel == None:
             fail("{} is not in the module directory {}".format(f.short_path, prefix or "."))
-    return entries
+        placed.append((role, f, rel))
+    return placed
 
 def _proxy_root(ctx):
     """The go_mod_proxy directory of the rule's proxy, or None."""
@@ -123,12 +187,12 @@ def go_unit(ctx, verb):
     if not [f for role, f in entries if role == "mut"]:
         fail("the tests in {} reach no source of their own package".format(directory or "."))
     entries = _module_files(ctx, prefix, entries, verb)
-    files = [f for _, f in entries]
+    files = [f for _, f, _ in entries]
 
     manifest = ctx.actions.declare_file(ctx.label.name + ".manifest")
     ctx.actions.write(manifest, "".join([
-        "{}\t{}\t{}\n".format(role, f.path, f.short_path[len(prefix):])
-        for role, f in entries
+        "{}\t{}\t{}\n".format(role, f.path, rel)
+        for role, f, rel in entries
     ]))
 
     sdk = ctx.toolchains[GO_TOOLCHAIN].sdk
@@ -175,8 +239,8 @@ def go_module(ctx, verb):
 
     manifest = ctx.actions.declare_file(ctx.label.name + ".manifest")
     ctx.actions.write(manifest, "".join([
-        "{}\t{}\t{}\n".format(role, f.short_path, f.short_path[len(prefix):])
-        for role, f in entries
+        "{}\t{}\t{}\n".format(role, f.short_path, rel)
+        for role, f, rel in entries
     ]))
 
     flags = [
@@ -191,7 +255,7 @@ def go_module(ctx, verb):
     if proxy:
         flags += ["-proxy", proxy.short_path.rpartition("/")[0]]
     return struct(
-        files = [f for _, f in entries],
+        files = [f for _, f, _ in entries],
         manifest = manifest,
         flags = flags,
     )

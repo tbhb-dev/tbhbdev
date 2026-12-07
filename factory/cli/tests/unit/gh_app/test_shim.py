@@ -156,7 +156,7 @@ def test_wrapper_text_runs_this_interpreter_isolated() -> None:
     lines = gh_shim.wrapper_text().split("\n")
     assert lines == [
         "#!/bin/sh",
-        "# tbhbdev alpha gh-shim (tbhbdev alpha install)",
+        "# tbhbdev gh-shim (tbhbdev install)",
         f'exec {shlex.quote(sys.executable)} -I -m tbhbdev gh-shim "$@"',
         "",
     ]
@@ -356,9 +356,14 @@ def test_sample_none_for_another_shape(
             {
                 "capture_output": True,
                 "text": True,
-                "check": True,
+                "check": False,
+                "input": "",
+                "cwd": None,
                 "timeout": 15,
-                "env": gh_shim.env_without_shims(os.environ),
+                "env": {
+                    **gh_shim.env_without_shims(os.environ),
+                    "GH_PROMPT_DISABLED": "1",
+                },
             },
         )
     ]
@@ -886,7 +891,11 @@ def test_sample_runs_without_the_shim_directory(
 
     monkeypatch.setattr(gh_shim.subprocess, "run", run)
     assert gh_shim.sample(world.gh) == 7
-    assert seen["env"] == {**os.environ, "PATH": str(world.real)}
+    assert seen["env"] == {
+        **os.environ,
+        "PATH": str(world.real),
+        "GH_PROMPT_DISABLED": "1",
+    }
 
 
 # The marker comes from the environment: a file that holds it counts as a shim.

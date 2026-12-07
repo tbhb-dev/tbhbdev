@@ -17,7 +17,7 @@ from unittest.mock import Mock
 import pytest
 from fake_tool import write_fake
 
-from tbhbdev import command as alpha_command
+from tbhbdev import command as cli_command
 from tbhbdev import userconfig
 from tbhbdev.agent.model import OS, Host
 from tbhbdev.host import command as hc
@@ -191,7 +191,7 @@ def test_cli(monkeypatch: pytest.MonkeyPatch) -> None:
     result = hc.cli_check()
     assert (result.ok, result.repair) == (False, "reinstall-cli")
     monkeypatch.setattr(hc.version, "line", lambda: "tbhbdev 0.1.0 (abc123)")
-    monkeypatch.setitem(alpha_command.COMMAND_MODULES, "gone", ("tbhbdev.gone", "x"))
+    monkeypatch.setitem(cli_command.COMMAND_MODULES, "gone", ("tbhbdev.gone", "x"))
     assert "tbhbdev.gone" in hc.cli_check().value
 
 
@@ -236,7 +236,7 @@ def test_check_launch_requirements(
     )
     marker = os.urandom(16).hex()
 
-    def read(_reference: str) -> str:
+    def read(_reference: str, **_kwargs: object) -> str:
         if credential == "unreadable":
             raise OSError(marker)
         return marker

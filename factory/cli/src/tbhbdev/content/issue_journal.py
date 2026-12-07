@@ -13,6 +13,7 @@ from pathlib import Path
 from subprocess import CalledProcessError  # nosec B404
 from typing import TYPE_CHECKING, cast
 
+from tbhbdev import userconfig
 from tbhbdev.content_model import Refused
 
 if TYPE_CHECKING:
@@ -89,9 +90,7 @@ class IssueJournal:
         elif cache_dir is not None:
             self.root = cache_dir.parent / "issue-journal"
         else:
-            base = os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache"
-            env_root = os.environ.get("TBHBDEV_ISSUE_JOURNAL")
-            self.root = Path(env_root or Path(base) / "tbhb/issue-journal")
+            self.root = userconfig.issue_journal_path()
         self.root.mkdir(parents=True, exist_ok=True)
         self.root.chmod(0o700)
 

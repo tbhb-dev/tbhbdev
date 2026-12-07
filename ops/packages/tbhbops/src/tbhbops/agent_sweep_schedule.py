@@ -14,16 +14,16 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
 
-SWEEP_ARGS = ("alpha", "agent", "sweep")
+SWEEP_ARGS = ("agent", "sweep")
 MACOS_LABEL = "dev.tbhb.agent.sweep"
 _DURATION = re.compile(r"^(?P<value>[0-9]+)(?:s|sec|m|min|h|hr)$")
 
 
 def _runs_sweep(argv: list[str]) -> bool:
     return (
-        len(argv) >= 4
+        bool(argv)
         and Path(argv[0]).name == "tbhbdev"
-        and tuple(argv[1:4]) == SWEEP_ARGS
+        and tuple(argv[1 : 1 + len(SWEEP_ARGS)]) == SWEEP_ARGS
     )
 
 
@@ -56,7 +56,7 @@ def _linux_gaps(
             gaps.append(f"{host}: sweep service unit is invalid")
         else:
             if not _runs_sweep(argv):
-                gaps.append(f"{host}: sweep service lacks tbhbdev alpha agent sweep")
+                gaps.append(f"{host}: sweep service lacks tbhbdev agent sweep")
     if tmr_text is None:
         gaps.append(f"{host}: sweep timer unit is missing")
     elif (tmr := _ini(tmr_text)) is None:
@@ -93,7 +93,7 @@ def _macos_gaps(host: str, plist_text: str | None, *, loaded: bool) -> list[str]
                 and _runs_sweep(args)
             )
             if not ok_args:
-                gaps.append(f"{host}: sweep daemon lacks tbhbdev alpha agent sweep")
+                gaps.append(f"{host}: sweep daemon lacks tbhbdev agent sweep")
             iv = data.get("StartInterval")
             if not isinstance(iv, int) or isinstance(iv, bool) or iv <= 0:
                 gaps.append(f"{host}: sweep daemon has no valid StartInterval")

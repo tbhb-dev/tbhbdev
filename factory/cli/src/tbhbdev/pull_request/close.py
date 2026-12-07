@@ -7,7 +7,7 @@ leave a final comment that holds the reason and the posting agent's
 ``Generated-by`` trailer. Each refuses anything that isn't open, and an
 invoker that isn't a recognized agent session, because the trailer names one.
 
-Provisional, until @tbhb decides open question 11 of the alpha-review
+Provisional, until @tbhb decides open question 11 of the review
 proposal: a session closes a pull request it opened freely, which the opened
 ledger decides. It closes another agent's pull request only with a reason,
 which the comment records along with the fact that the closer isn't the opener.
@@ -45,7 +45,7 @@ from tbhbdev.pull_request import github as pr_github
 from tbhbdev.pull_request import metadata as pr_metadata
 from tbhbdev.pull_request import opened
 from tbhbdev.pull_request import repository as pr_repository
-from tbhbdev.pull_request import tools as pr_tools
+from tbhbdev.pull_request.tools import gh
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -58,11 +58,6 @@ RELATIONSHIP_WRITES = {
     "block": content.link_dependency,
     "unblock": content.unlink_dependency,
 }
-
-
-def gh(argv: Sequence[str]) -> subprocess.CompletedProcess[str]:
-    """Run gh with the arguments."""
-    return pr_tools.run([pr_tools.find_tool(pr_tools.GH), *argv])
 
 
 def view(kind: str, number: int, repo: str | None = None) -> dict[str, object]:

@@ -7,19 +7,21 @@ import re
 import shutil
 import stat
 import subprocess  # nosec B404
-import tempfile
 from contextlib import contextmanager, suppress
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from tbhbdev.agent.decisions import request, runfiles_names
 from tbhbdev.agent.model import NAME, Invalid
-from tbhbdev.support.run_log import append_text
+from tbhbdev.support import files as support_files
 
 if TYPE_CHECKING:
     from collections.abc import Generator
 
     from tbhbdev.agent.model import RunRequest
+
+append_text = support_files.append_text
+open_log = support_files.open_log
 
 INDEX = "index.jsonl"
 INDEX_LOCK = "index.lock"
@@ -69,22 +71,7 @@ def has_run_log_acl(path: Path) -> bool:
 
 def atomic(path: Path, text: str) -> None:
     """Replace PATH with a complete, mode-600 file on the same filesystem."""
-    fd, temporary = tempfile.mkstemp(dir=path.parent)
-    try:
-        with os.fdopen(fd, "w") as out:
-            out.write(text)
-            out.flush()
-            os.fsync(out.fileno())
-        Path(temporary).replace(path)
-    except BaseException:
-        failed = Path(tempfile.mkdtemp(prefix=".failed-", dir=path.parent))
-        Path(temporary).replace(failed / "incomplete")
-        raise
-    directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
-    try:
-        os.fsync(directory)
-    finally:
-        os.close(directory)
+    support_files.write_atomic(path, text)
 
 
 def read_owned(source: Path, limit: int, label: str) -> str:
@@ -201,8 +188,8 @@ def index_entries(text: str) -> dict[str, dict[str, object]]:
 def latest(root: Path) -> dict[str, dict[str, object]]:
     """Reduce the index to its last line per run, without rewriting it."""
     with locked(root / INDEX_LOCK):
-        path = root / INDEX
-        return index_entries(path.read_text()) if path.exists() else {}
+        text = support_files.read_text(root / INDEX)
+        return index_entries(text) if text is not None else {}
 
 
 _RECORD_LIMIT = 512

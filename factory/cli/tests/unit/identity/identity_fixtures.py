@@ -41,7 +41,7 @@ from tbhbdev.identity import (
 )
 from tbhbdev.identity.codex import rollout as codex_rollout
 from tbhbdev.identity.commit import policy as commit_policy
-from tbhbdev.repo import location as git_repo
+from tbhbdev.support import git as git_repo
 
 SRC = Path(dispatcher.__file__).parents[2]
 
@@ -180,7 +180,7 @@ def write_transcript(path: Path, *records: Json) -> Path:
 
 
 def pending(repo: Path) -> list[Json]:
-    cmds = repo / ".git" / "tbhb-alpha" / "cmds"
+    cmds = repo / ".git" / "tbhbdev-state" / "cmds"
     return [loaded(p) for p in sorted(cmds.rglob("*.json"))]
 
 
@@ -215,7 +215,7 @@ def claude_data(
 
 def receipts_of(repo: Path, root: str) -> list[Json]:
     store = storage.Repo(
-        repo, repo / ".git" / "tbhb-alpha", repo / ".git" / "tbhb-alpha"
+        repo, repo / ".git" / "tbhbdev-state", repo / ".git" / "tbhbdev-state"
     )
     return sorted(
         (r for _, r in receipts.load_edits(store, root)), key=lambda r: str(r["path"])
@@ -281,7 +281,7 @@ def commit(repo: Path, message: str = "m") -> None:
 
 
 def edits_dir(repo: Path, root: str = ROOT) -> Path:
-    return repo / ".git" / "tbhb-alpha" / "edits" / records.hx(root)
+    return repo / ".git" / "tbhbdev-state" / "edits" / records.hx(root)
 
 
 def put_receipt(repo: Path, name: str, receipt: Json, root: str = ROOT) -> Path:
@@ -291,7 +291,7 @@ def put_receipt(repo: Path, name: str, receipt: Json, root: str = ROOT) -> Path:
 
 
 def claims_of(repo: Path) -> dict[str, Json]:
-    folder = repo / ".git" / "tbhb-alpha" / "claims"
+    folder = repo / ".git" / "tbhbdev-state" / "claims"
     return {p.stem: loaded(p) for p in sorted(folder.glob("*.json"))}
 
 
@@ -618,7 +618,7 @@ NOW = 1_794_614_400.0
 @pytest.fixture
 def launch_file(repo: Path) -> Path:
     """The launch file a launcher writes before its harness starts."""
-    path = repo / ".git" / "tbhb-alpha" / "launch.json"
+    path = repo / ".git" / "tbhbdev-state" / "launch.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps({"launch": LAUNCH, "started_at": EARLY}))
     return path

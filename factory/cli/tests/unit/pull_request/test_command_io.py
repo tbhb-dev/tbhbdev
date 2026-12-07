@@ -21,7 +21,7 @@ from tbhbdev.pull_request import publish as pr_publish
 from tbhbdev.pull_request import sizing as pr_sizing
 from tbhbdev.pull_request import tools as pr_tools
 from tbhbdev.pull_request.draft import DRAFT
-from tbhbdev.repo.location import git
+from tbhbdev.support.git import git
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -318,7 +318,7 @@ def test_main_defaults_to_the_process_environment(
     assert pr_command.main(["check"]) == 0
 
 
-def test_runs_as_tbhbdev_alpha_pr(world: World) -> None:
+def test_runs_as_tbhbdev_pr(world: World) -> None:
     write_draft(world)
     (world.bin / "bazelisk").unlink()
     world.fake("bash", rc=1, stderr="missing counter")

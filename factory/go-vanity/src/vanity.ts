@@ -17,6 +17,7 @@ export const MODULES: ReadonlySet<string> = new Set([
   "awrel",
   "event-gateway",
   "gomodscan",
+  "tbhbdev",
 ]);
 
 /** The go-import and go-source page for a module, as `go get` reads it. */

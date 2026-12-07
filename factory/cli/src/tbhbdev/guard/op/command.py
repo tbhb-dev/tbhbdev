@@ -11,8 +11,8 @@ from tbhbdev.guard.op.edits import writes
 from tbhbdev.guard.op.file_calls import file_calls
 from tbhbdev.guard.op.shell_calls import shell_calls
 from tbhbdev.guard.payload import command_of, deny, tool_of
-from tbhbdev.repo.location import read_hook_stdin
 from tbhbdev.run_telemetry.refusals import send_refusal
+from tbhbdev.support.hook_input import read_hook_stdin
 
 if TYPE_CHECKING:
     from collections.abc import Iterator

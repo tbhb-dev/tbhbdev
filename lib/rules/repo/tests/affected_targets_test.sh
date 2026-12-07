@@ -32,6 +32,10 @@ matches_tag() {
   [[ "[$1]" =~ $regex ]]
 }
 query_candidates() {
+  if [[ $FAKE_QUERY == chunks ]]; then
+    printf '//chunk/%064d:test\n' {1..900}
+    return 0
+  fi
   if [[ $FAKE_QUERY == near_manual && ${!#} != *'attr(tags,'* && ${!#} != *//go:near_manual_test* ]]; then
     echo //go:near_manual_test
   fi
@@ -113,6 +117,10 @@ if [[ " $* " == *' -before-query-error-behavior=fatal '* ]]; then
   for ((i = 1; i < $#; i++)); do
     [[ ${args[i-1]} == -targets ]] || continue
     requested=$(jq -rn --arg targets "${args[i]}" '$targets | scan("\"[^\"]+\"") | fromjson') || exit 1
+    if [[ $FAKE_QUERY == chunks ]]; then
+      ((${#args[i]} <= 40000)) || { echo 'oversized target set' >&2 && exit 10; }
+      printf '%s\n' "${#args[i]}" >>"$CHUNK_LOG"
+    fi
     while IFS= read -r label; do
       [[ -z $label ]] || grep -qxF -- "$label" "$BASE_CANDIDATES" || exit 6
     done <<<"$requested"
@@ -127,9 +135,9 @@ case $FAKE in
   two_and_buildifier) printf '//go:lib_test\n//go:cmd_test\n//:buildifier_test\n' ;;
   tagged) printf '//go:lib_test\n//go:manual_test\n//go:cmd_test\n' ;;
   cli_leaf)
-    [[ $(git diff --name-only "${!#}" HEAD) == factory/cli/src/tbhbdev/alpha/repo_token.py ]] || exit 8
+    [[ $(git diff --name-only "${!#}" HEAD) == factory/cli/src/tbhbdev/repo_token/command.py ]] || exit 8
     printf '//factory/cli:%s_test\n' bandit complexipy deptry pip_audit pylint pyrefly ruff vulture
-    printf '//factory/cli/tests:test_alpha_%s\n' agent_invariants repo_token
+    printf '//factory/cli/tests:test_%s\n' agent_invariants repo_token
     if [[ $* == *'"//factory/cli:mutmut_test"'* ]]; then
       printf '//factory/cli:mutmut_test\n'
     fi
@@ -155,6 +163,15 @@ case $FAKE in
   litter) : >stray && exit 3 ;;
   smudge) echo x >>../README.md && echo //go:lib_test ;;
   bare) printf 'ERROR: no newline' >&2 && exit 3 ;;
+  chunks) printf '%s\n' "$requested" ;;
+  chunk_fail)
+    if [[ $requested == *00000900:test ]]; then
+      printf 'ERROR: second chunk failed\nextra detail\n' >&2
+      exit 3
+    fi
+    echo 'first chunk succeeded' >&2
+    printf '%s\n' "$requested"
+    ;;
 esac
 MOCK
 # This git fails the subcommand BREAK names, with a workflow command in its error.
@@ -168,7 +185,7 @@ export PATH="$scratch/bin:$PATH" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM
 export GIT_CEILING_DIRECTORIES=$scratch GIT_CONFIG_COUNT=1
 export GIT_CONFIG_KEY_0=protocol.file.allow GIT_CONFIG_VALUE_0=always
 export RUNNER_TEMP=$scratch/tmp ARGS_LOG=$scratch/args ENV_LOG=$scratch/env TD=$scratch/fake-td
-export BASE_CANDIDATES=$scratch/base-candidates
+export BASE_CANDIDATES=$scratch/base-candidates CHUNK_LOG=$scratch/chunks
 export QUERY_LOG=$scratch/query CQUERY_LOG=$scratch/cquery CHILD_MARK=$scratch/child-ran
 export QUERY='' FAKE_QUERY='' FAKE_CQUERY='' BAZEL_OPTS='--config=ci --keep_going'
 export GITHUB_OUTPUT=$scratch/output GITHUB_STEP_SUMMARY=$scratch/summary
@@ -358,6 +375,19 @@ while IFS= read -r pattern; do
 done <<<"$fallback"
 grep -Fq -- 'except set(@tbhb_rules//tools:mutmut_test @tbhb_rules_go//tests/self:gomutants_test @tbhb_rules_python//private:mutmut_test)' \
   "$QUERY_LOG" || fail 'candidate query did not exclude mutation tests before hashing'
+
+FAKE_QUERY=chunks FAKE=chunks run 'chunked candidate tests' pull_request "$docs_head" false 902
+chunk_count=$(wc -l <"$CHUNK_LOG")
+[[ $chunk_count -eq 2 ]] || fail 'expected two target-determinator calls'
+diff -u <(
+  printf '%s\n' //:gazelle_test //:gitleaks_history_test
+  printf '//chunk/%064d:test\n' {1..900}
+) "$file" ||
+  fail 'chunked candidate tests: wrong union'
+FAKE_QUERY=chunks FAKE=chunk_fail run 'later chunk failure' pull_request "$docs_head"
+[[ $reason == 'target-determinator failed with exit status 3: ERROR: second chunk failed' ]] ||
+  fail 'later chunk failure: expected first stderr line from the failed invocation'
+
 # A test target the base lacks adds itself to the selection; nothing else is added.
 FAKE_QUERY=added FAKE=none run 'added test target' pull_request "$docs_head" false 3
 [[ $targets == $'//:gazelle_test\n//:gitleaks_history_test\n//go:lib_test' ]] || fail 'added test target: wrong targets'
@@ -372,7 +402,8 @@ FAKE_QUERY=only_new FAKE=none run 'only a new test candidate' pull_request "$doc
 [[ ! -e $ARGS_LOG ]] || fail 'target-determinator ran without shared candidates'
 grep -Fq '"//go:lib_test"' "$CQUERY_LOG" || fail 'cquery missed the new test'
 FAKE_QUERY=fail run 'candidate query failure' pull_request "$docs_head"
-[[ $reason == *'candidate tests failed with exit status 6' ]] || fail 'candidate query failure: status missing'
+[[ $reason == 'the query of candidate tests failed with exit status 6: ERROR: loading failed' ]] ||
+  fail 'candidate query failure: wrong reason'
 
 # `bazel test //...` can still run a manual test through a test_suite.
 FAKE=tagged run 'manual tag' pull_request "$docs_head"
@@ -382,12 +413,13 @@ for tag in 'review manual' 'review, manual'; do
   [[ $targets == $'//:gazelle_test\n//:gitleaks_history_test\n//go:near_manual_test' ]] || fail 'near-match manual tag: missing test'
 done
 FAKE_CQUERY=fail run 'tag cquery failure' pull_request "$docs_head"
-[[ $reason == *'exit status 7' ]] || fail 'tag cquery failure: status missing'
+[[ $reason == 'the cquery of manual tags failed with exit status 7: ERROR: analysis failed' ]] ||
+  fail 'tag cquery failure: wrong reason'
 
-cli_head=$(commit factory/cli/src/tbhbdev/alpha/repo_token.py)
+cli_head=$(commit factory/cli/src/tbhbdev/repo_token/command.py)
 BASE_SHA=$docs_head FAKE=cli_leaf run 'CLI leaf edit' pull_request "$cli_head" false 12
 cli_tests=$(printf '%s\n' "$targets" | grep '^//factory/cli/tests:')
-[[ $cli_tests == $'//factory/cli/tests:test_alpha_agent_invariants\n//factory/cli/tests:test_alpha_repo_token' ]] ||
+[[ $cli_tests == $'//factory/cli/tests:test_agent_invariants\n//factory/cli/tests:test_repo_token' ]] ||
   fail 'CLI leaf edit: wrong per-file tests'
 [[ $targets != *mutmut_test* ]] || fail 'CLI leaf edit: selected nightly mutation test'
 grep -qF 'Selected 12 test targets' "$GITHUB_STEP_SUMMARY" || fail 'CLI leaf edit: summary count'
@@ -404,12 +436,13 @@ FAKE=none run 'no changed files' pull_request "$base" false 1
 [[ $targets == '//:gitleaks_history_test' ]] || fail 'only the history scan'
 FAKE=smudge run 'changed under a selection' pull_request "$docs_head"
 FAKE=fail run 'tool failure' pull_request "$docs_head"
-[[ $reason == *'exit status 3' ]] || fail 'failure status missing'
+[[ $reason == 'target-determinator failed with exit status 3: ERROR: cquery failed' ]] || fail 'tool failure: wrong reason'
 first=$file
 run 'second run in the job' pull_request "$docs_head" false 4
 [[ $file != "$first" ]] || fail 'second run: same file'
 diff -u <(printf '%s\n' "$fallback") "$first" || fail 'second run: replaced the first file'
 FAKE=bare run 'log with no last newline' pull_request "$docs_head"
+[[ $reason == 'target-determinator failed with exit status 3: ERROR: no newline' ]] || fail 'missing unterminated stderr'
 BAZEL_OPTS=$'--config=ci\n--keep_going' refuse 'bazel-opts on two lines'
 FAKE=hang TIMEOUT_SECONDS=1 run 'timeout' pull_request "$docs_head"
 [[ $reason == *'timed out'* ]] || fail 'timeout reason missing'
@@ -473,7 +506,8 @@ test_suite(name = "suite", tests = ["//private:manual_test", ":not_test"])
 BUILD
 bad_suite_head=$(commit)
 BASE_SHA=$suite_head FAKE_QUERY=suite FAKE=none run 'suite includes a filegroup' pull_request "$bad_suite_head"
-[[ $reason == *'candidate tests failed with exit status 6' ]] || fail 'invalid suite member: wrong reason'
+[[ $reason == *'candidate tests failed with exit status 6: ERROR: suite member does not refer to a test or test_suite rule' ]] ||
+  fail 'invalid suite member: wrong reason'
 
 git checkout -q "$rules_head"
 rules_config=$(commit lib/rules/diagrams/d2/preset.bazelrc)

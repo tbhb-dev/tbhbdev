@@ -316,7 +316,8 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/identity:trailers",
         "//factory/cli/src/tbhbdev/identity/commit:policy",
         "//factory/cli/src/tbhbdev/install:hooks",
-        "//factory/cli/src/tbhbdev/support:run_log",
+        "//factory/cli/src/tbhbdev/support:files",
+        "//factory/cli/src/tbhbdev/support:model",
     ],
 )
 

@@ -3,10 +3,10 @@
 import argparse
 import fcntl
 import json
-import os
 import re
 import subprocess  # nosec B404
 import sys
+from argparse import ArgumentTypeError
 from contextlib import nullcontext
 from hashlib import sha256
 from pathlib import Path
@@ -22,19 +22,21 @@ from tbhbdev import (
     issue_move_touches,
     issue_record_audit,
     issue_status,
+    userconfig,
 )
-from tbhbdev.content import issue_client, issue_read, issue_relations
+from tbhbdev.content import issue_client, issue_read, issue_relations, issue_transfer
 from tbhbdev.content import issues as content
 from tbhbdev.content.issue_client import GitHubClient, SubprocessError, visibility
 from tbhbdev.content.issues import IssueRef, WorkNote
-lazy from tbhbdev.pull_request import close
+from tbhbdev.userconfig import ConfigError
+lazy from tbhbdev.pull_request import close, issue_creation
 
 _NOTE = re.compile(r"\A---(\r?\n)(.*?)^---[ \t]*(?=\r?$)", re.MULTILINE | re.DOTALL)
 
 EXIT_STALE = 75
 
 READ_VERBS = frozenset({"list", "show"})
-NEW_VERBS = READ_VERBS | {"update", "comment", "reopen", "view"}
+NEW_VERBS = READ_VERBS | {"update", "comment", "reopen", "view", "move"}
 
 
 class _UsageError(Exception):
@@ -55,7 +57,7 @@ def _int_at_least(raw: str, minimum: int) -> int:
     value = int(raw)
     if value < minimum:
         msg = f"expected >= {minimum}, got {raw!r}"
-        raise argparse.ArgumentTypeError(msg)
+        raise ArgumentTypeError(msg)
     return value
 
 
@@ -70,7 +72,7 @@ def _non_negative_int(raw: str) -> int:
 def _non_blank(raw: str) -> str:
     if not raw.strip():
         msg = "blank"
-        raise argparse.ArgumentTypeError(msg)
+        raise ArgumentTypeError(msg)
     return raw
 
 
@@ -107,7 +109,7 @@ def _build_new_parser(prog: str) -> _Parser:
         _add_read_flags(reader)
 
     view = sub.add_parser("view", help="View a GitHub issue.")
-    issue_read.add_live_read_flags(listing, view, _non_blank)
+    issue_transfer.add_flags(sub.add_parser, listing, view, _non_blank)
 
     update = sub.add_parser("update", help="Update an existing issue.")
     update.add_argument("--title", type=_non_blank, default=None)
@@ -195,16 +197,13 @@ def _run_github(args: argparse.Namespace, ref: IssueRef) -> str:
 
 
 def _run_write(args: argparse.Namespace) -> str:
-    writer = os.environ.get("TBHBDEV_ISSUE_WRITER")
+    writer = userconfig.load_issue().writer
     ref = issue_read.qualified_ref(args.id)
     if writer == "github" or (writer is None and args.verb == "comment" and ref):
         if ref is None or args.if_sha is not None or args.lock_held:
             msg = "GitHub writes require owner/repo#N and accept no vault flags"
             raise _UsageError(msg)
         return _run_github(args, ref)
-    if writer not in (None, "vault"):
-        msg = "TBHBDEV_ISSUE_WRITER must be vault or github"
-        raise _UsageError(msg)
     if args.verb == "comment" and any(
         (args.kind, args.corrects, args.original_author, args.original_time)
     ):
@@ -219,7 +218,7 @@ def _run_write(args: argparse.Namespace) -> str:
 
 
 def _store_path(default: str = ".tbhbdev/issues.json") -> Path:
-    return Path(os.environ.get("TBHBDEV_ISSUE_STORE", default))
+    return userconfig.load_issue().store or Path(default)
 
 
 def _check_version(args: argparse.Namespace, version: object) -> None:
@@ -318,10 +317,10 @@ def _run_new(argv: list[str], prog: str) -> int:
         args = parser.parse_args(argv)
         if args.verb == "update" and args.title is None and args.state is None:
             parser.error("update needs --title or --state")
-        if (status := issue_read.run_if_requested(args)) is not None:
+        if (status := issue_transfer.run_if_requested(args)) is not None:
             return status
         output = _run_read(args) if args.verb in READ_VERBS else _run_write(args)
-    except (_UsageError, argparse.ArgumentTypeError, content.Refused) as exc:
+    except (_UsageError, ArgumentTypeError, content.Refused, ConfigError) as exc:
         print(f"{prog}: {exc}", file=sys.stderr)
         if isinstance(exc, _StaleNote):
             return EXIT_STALE
@@ -496,8 +495,11 @@ def _lint(args: argparse.Namespace, prog: str) -> int:
     return 1 if result.refusals else 0
 
 
-_STAGED = frozenset(
-    {
+def main(argv: list[str], prog: str) -> int:
+    """Dispatch issue commands to their implementations."""
+    if argv[:1] == ["create"]:
+        return issue_creation.main(argv[1:], prog)
+    if argv and argv[0] in {
         "import",
         "ids",
         "lint",
@@ -505,13 +507,7 @@ _STAGED = frozenset(
         "relations-audit",
         "record-audit",
         "move-touches",
-    }
-)
-
-
-def main(argv: list[str], prog: str) -> int:
-    """Dispatch issue commands to their implementations."""
-    if argv and argv[0] in _STAGED:
+    }:
         return _run_staged(argv, prog)
     if argv and argv[0] in NEW_VERBS:
         return _run_new(argv, prog)

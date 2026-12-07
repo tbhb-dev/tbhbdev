@@ -12,7 +12,7 @@ from unittest.mock import ANY, Mock, call, patch
 
 import pytest
 import unit.content.test_issues as issue_support
-from unit.content.test_issues import ITEM, REF, RecordingClient, create_demo
+from unit.content.test_issues import CHILD, ITEM, REF, RecordingClient, create_demo
 from unit.pull_request.test_close import ENV
 from unit.pull_request.test_close import gh as close_gh
 
@@ -63,6 +63,23 @@ def test_issue_relationship_reports_refusal(
     monkeypatch.setitem(close.RELATIONSHIP_WRITES, "link-sub", refuse)
     assert close.main(["issue", "link-sub", "example/parent#7", "example/child#9"]) == 1
     assert capsys.readouterr() == ("", f"{message}\n")
+
+
+@pytest.mark.usefixtures("scans")
+def test_issue_relationship_reports_api_error(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+) -> None:
+    def fail(argv: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        assert argv == ["gh", "api", "--method", "GET", "/repos/example/other/issues/9"]
+        raise subprocess.CalledProcessError(4, argv, stderr="issue missing\n")
+
+    monkeypatch.setattr(cw.subprocess, "run", fail)
+    args = ["issue", "unlink-sub", "example/demo#7", "example/other#9"]
+    assert close.main(args, prog="tbhbdev issue") == 4
+    assert capsys.readouterr() == ("", "issue missing\n")
+    assert not (tmp_path / "audit.jsonl").exists()
 
 
 @pytest.mark.parametrize("case", [({}, True, 0), (None, False, 0), (None, True, 4)])
@@ -162,10 +179,10 @@ def issue_client(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Mock:
         ("GET", public): {"full_name": "tbhb-dev/public-repo", "visibility": "public"},
         ("POST", f"{repo}/issues"): {"number": 9},
         ("POST", f"{public}/issues"): {"number": 9},
-        ("GET", f"{repo}/issues/9"): {"id": 123, "type": {"name": "Feature"}},
+        ("GET", f"{repo}/issues/9"): {"id": 123, "type": {"name": "Epic"}},
         ("GET", f"{public}/issues/9"): {"id": 123, "type": {"name": "Chore"}},
-        ("GET", f"{repo}/issues/8"): {"type": {"name": "Epic"}},
-        ("GET", f"{other}/issues/8"): {"type": {"name": "Epic"}},
+        ("GET", f"{repo}/issues/8"): {"id": 122, "type": {"name": "Epic"}},
+        ("GET", f"{other}/issues/8"): {"id": 124, "type": {"name": "Epic"}},
         ("POST", f"{repo}/issues/8/sub_issues"): {},
         ("POST", f"{other}/issues/8/sub_issues"): {},
     }
@@ -667,7 +684,10 @@ def test_issue_create_links_task_under_allowed_parent(
     override_rest(
         issue_client,
         {
-            ("GET", f"/repos/{ISSUE_REPO}/issues/8"): {"type": {"name": parent_type}},
+            ("GET", f"/repos/{ISSUE_REPO}/issues/8"): {
+                "id": 122,
+                "type": {"name": parent_type},
+            },
             ("GET", f"/repos/{ISSUE_REPO}/issues/9"): {
                 "id": 123,
                 "type": {"name": "Task"},
@@ -712,7 +732,8 @@ class TestDefaultIssueClient:
         calls: list[tuple[list[str], cw.Json | None, dict[str, str] | None]] = []
         token_requests: list[tuple[str, bool]] = []
         app_cred, project_cred = "example-issues-app", "example-issues-project"
-        monkeypatch.setenv("GH_TOKEN", "caller-login")
+        caller_cred = "caller-login"
+        monkeypatch.setenv("GH_TOKEN", caller_cred)
         monkeypatch.setenv("GITHUB_TOKEN", "caller-env")
 
         def fake_write_token(repository: str, *, projects: bool = False) -> str:
@@ -721,29 +742,41 @@ class TestDefaultIssueClient:
 
         monkeypatch.setattr(agent_credentials, "issues_write_token", fake_write_token)
 
+        responses: dict[str, cw.Json] = {
+            "graphql": ITEM,
+            "/repos/example/demo": {
+                "full_name": "example/demo",
+                "visibility": "public",
+            },
+            "/repos/example/other": {
+                "full_name": "example/other",
+                "visibility": "public",
+            },
+            CHILD.path: {"id": 456},
+        }
+
         def run(
             argv: list[str], *, env: dict[str, str] | None = None, **kwargs: object
         ) -> subprocess.CompletedProcess[str]:
-            assert all(kwargs[k] is True for k in ("capture_output", "text", "check"))
+            assert all(kwargs[k] is True for k in ("capture_output", "text"))
             payload = json.loads(str(kwargs["input"]))
             calls.append((argv, payload, env))
-            result = (
-                ITEM
-                if argv[4] == "graphql"
-                else {"number": 7, "id": 123, "node_id": "ISSUE"}
+            result = responses.get(
+                argv[4], {"number": 7, "id": 123, "node_id": "ISSUE"}
             )
-            if argv[4] == "/repos/example/demo":
-                result = {"full_name": "example/demo", "visibility": "public"}
             return subprocess.CompletedProcess(argv, 0, json.dumps(result))
 
         monkeypatch.setattr(github_client.subprocess, "run", run)
         create_demo()
         cw.add_comment(REF, "Comment")
         cw.close_issue(REF, "completed")
-        cw.link_sub_issue(REF, REF)
+        cw.link_sub_issue(REF, CHILD)
         cw.add_to_project(REF, "PROJECT")
         get_repo = ["gh", "api", "--method", "GET", "/repos/example/demo"]
-        assert calls[0] == (get_repo, None, None)
+        assert calls[0][:2] == (get_repo, None)
+        read_env = calls[0][2]
+        assert read_env
+        assert read_env["GH_TOKEN"] == caller_cred
         post_repo = ["gh", "api", "--method", "POST", "/repos/example/demo/issues"]
         assert calls[1][:2] == (
             [*post_repo, "--input", "-"],
@@ -752,7 +785,7 @@ class TestDefaultIssueClient:
         assert calls[1][2]
         assert calls[1][2]["GH_TOKEN"] == app_cred
         assert "GITHUB_TOKEN" not in calls[1][2]
-        assert (["gh", "api", "--method", "GET", REF.path], None, None) in calls
+        assert (["gh", "api", "--method", "GET", REF.path], None, read_env) in calls
         assert calls[-1][1] == {
             "query": cw.ADD_ITEM,
             "variables": {"project": "PROJECT", "content": "ISSUE"},
@@ -768,7 +801,7 @@ class TestDefaultIssueClient:
         client.rest("POST", "/repos/example/demo/issues", {"title": "Cached 2"})
         client.graphql("query { viewer { login } }", {})
         assert len(token_requests) == 6
-        assert calls[-1][2] is None
+        assert calls[-1][2] == read_env
         with pytest.raises(cw.Refused, match="cannot determine repository"):
             client.rest("POST", "other/path", {})
 

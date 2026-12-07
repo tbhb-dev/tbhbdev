@@ -28,7 +28,6 @@ def test_verdict(monkeypatch: pytest.MonkeyPatch, status: int) -> None:
         sys.executable,
         "-m",
         "tbhbdev",
-        "alpha",
         "review",
         "policy",
         "check",

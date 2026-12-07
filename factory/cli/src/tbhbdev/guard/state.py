@@ -6,8 +6,8 @@ import sys
 
 from tbhbdev import userconfig
 from tbhbdev.guard.trailers import pre_tool_reason
-from tbhbdev.repo.location import Json, read_hook_stdin
 from tbhbdev.run_telemetry.refusals import send_refusal
+from tbhbdev.support.hook_input import Json, read_hook_stdin
 
 HOOK = "state-guard"
 TABLE = "harness"

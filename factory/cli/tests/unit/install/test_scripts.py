@@ -12,7 +12,7 @@ from tbhbdev.install.scripts import (
 
 def test_pre_push_shim_default_text() -> None:
     expected = """#!/example/python3
-# tbhbdev alpha agent identity hook (tbhbdev alpha install)
+# tbhbdev agent identity hook (tbhbdev install)
 import os
 import pathlib
 import re

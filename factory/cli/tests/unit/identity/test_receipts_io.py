@@ -28,7 +28,7 @@ lazy import pytest
 
 from tbhbdev.identity import models, receipts, records, sessions, storage
 from tbhbdev.identity.claude import commands as claude_commands
-from tbhbdev.repo import location as git_repo
+from tbhbdev.support import git as git_repo
 
 
 def test_rel_to_repo(repo: Path, plain_checkout: Path, tmp_path: Path) -> None:
@@ -62,7 +62,9 @@ def test_rel_to_repo_rejects_paths_above_the_top(
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()
     fake = storage.Repo(
-        elsewhere, elsewhere / ".git" / "tbhb-alpha", elsewhere / ".git" / "tbhb-alpha"
+        elsewhere,
+        elsewhere / ".git" / "tbhbdev-state",
+        elsewhere / ".git" / "tbhbdev-state",
     )
     monkeypatch.setattr(storage, "repo_info", lambda _cwd=None: fake)
     assert receipts.rel_to_repo(str(repo / "f"), repo) is None
@@ -99,7 +101,7 @@ def test_write_edit_stores_a_receipt(repo: Path, plain_checkout: Path) -> None:
     receipts.write_edit(who, str(plain_checkout / "elsewhere.txt"), plain_checkout)
     receipts.write_edit(who, None, repo)
     store = storage.Repo(
-        repo, repo / ".git" / "tbhb-alpha", repo / ".git" / "tbhb-alpha"
+        repo, repo / ".git" / "tbhbdev-state", repo / ".git" / "tbhbdev-state"
     )
     found = {str(r["path"]): r for _, r in receipts.load_edits(store, ROOT)}
     assert sorted(found) == ["gone.txt", "sub/f.txt"]
@@ -119,7 +121,7 @@ def test_write_edit_stores_a_receipt(repo: Path, plain_checkout: Path) -> None:
 
 def test_load_edits_skips_consumed_and_unreadable(repo: Path) -> None:
     store = storage.Repo(
-        repo, repo / ".git" / "tbhb-alpha", repo / ".git" / "tbhb-alpha"
+        repo, repo / ".git" / "tbhbdev-state", repo / ".git" / "tbhbdev-state"
     )
     who = make_ident()
     folder = store.state / "edits" / ("a" * 16)
@@ -138,7 +140,8 @@ def test_load_edits_skips_consumed_and_unreadable(repo: Path) -> None:
 def test_store_is_read_from_the_same_names(
     repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    store = repo / ".git" / "tbhb-alpha"
+    store = repo / ".git" / "tbhbdev-state"
+    store.mkdir()
     info = storage.repo_info()
     assert info is not None
     seen = spy_dirs(monkeypatch)

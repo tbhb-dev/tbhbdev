@@ -69,7 +69,7 @@ from tbhbdev.identity.claude import ancestry as claude_ancestry
 from tbhbdev.identity.commit import grammar as commit_grammar
 from tbhbdev.identity.commit import hooks as commit_hooks
 from tbhbdev.identity.commit import policy as commit_policy
-from tbhbdev.repo import location as git_repo
+from tbhbdev.support import git as git_repo
 
 
 def test_foreign_root_session_supplies_the_commit_trailer_model(
@@ -105,7 +105,7 @@ def test_foreign_root_session_supplies_the_commit_trailer_model(
             ),
         )
     ]
-    assert not (foreign / ".git" / "tbhb-alpha").exists()
+    assert not (foreign / ".git" / "tbhbdev-state").exists()
 
 
 @pytest.mark.usefixtures("repo")
@@ -160,7 +160,7 @@ def test_cmd_trailer_scans_codex_rollouts(repo: Path, tmp_path: Path) -> None:
         "Generated-by: LLM effort=high;harness=codex:1;"
         f"model=openai:gpt-5.6-sol;session={session}\n"
     )
-    assert len(list((repo / ".git" / "tbhb-alpha" / "marks").glob("*.json"))) == 1
+    assert len(list((repo / ".git" / "tbhbdev-state" / "marks").glob("*.json"))) == 1
     # Claude does not scan rollouts.
     other = msg_file(tmp_path)
     assert commit_hooks.cmd_trailer(str(other), None, CLAUDE_COMMIT_ENV) == 0
