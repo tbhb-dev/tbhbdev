@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
+# cspell:words gometrics
 
 import argparse
 import asyncio
@@ -33,6 +34,7 @@ DRAFT = Path(".github/PULL_REQUEST_DRAFT.md")
 BAZEL_TEST = ("bazelisk", "test", "--config=ci")
 BAZEL_RUN = ("bazelisk", "run", "--config=ci")
 BAZEL_SHUTDOWN_SECONDS = 30
+GO_METRICS = "//factory/cli/cmd/gometrics:report"
 FIXED_COMMANDS = {
     "gazelle": ("bazelisk", "run", "//:gazelle", "--", "-mode=diff"),
     "actionlint": (*BAZEL_TEST, "//:actionlint_test"),
@@ -472,9 +474,19 @@ async def pr_size(revisions: Revisions, checkout: Path) -> None:
     await run(*BAZEL_RUN, target, "--", base, head, cwd=checkout, env=env)
 
 
+async def go_metrics(module: Path, report: Path) -> None:
+    # The head's collector measures both sides, so one SDK and one collector
+    # produce comparable numbers. A failure raises and fails the check.
+    data = await run(*BAZEL_RUN, GO_METRICS, "--", module, capture=True)
+    await asyncio.to_thread(report.write_bytes, data)
+
+
 async def design_report(checkout: Path, scratch: Path) -> None:
     target, root = "@tbhb_rules//lint/private/design_report", Path.cwd()
     await run(*BAZEL_TEST, f"{target}:design_report_test")
+    go = scratch / "go-base.json", scratch / "go-head.json"
+    await go_metrics((checkout / "factory/cli").resolve(), go[0])
+    await go_metrics((root / "factory/cli").resolve(), go[1])
     report = await run(
         *BAZEL_RUN,
         f"--run_under=cd {shlex.quote(str(scratch))} &&",
@@ -482,6 +494,8 @@ async def design_report(checkout: Path, scratch: Path) -> None:
         "--",
         (checkout / "factory/cli").resolve(),
         (root / "factory/cli").resolve(),
+        "--go",
+        *go,
         capture=True,
     )
     await asyncio.to_thread((scratch / "design-report.md").write_bytes, report)

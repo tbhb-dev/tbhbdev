@@ -26,10 +26,10 @@ def label(name: str) -> str:
 
 def module_limits(metrics: ModuleMetrics) -> list[str]:
     limits = []
-    if metrics["lines"] > LINE_LIMIT:
+    if "initializer_statements" in metrics and metrics["lines"] > LINE_LIMIT:
         limits.append(f"{metrics['lines']} lines (limit {LINE_LIMIT})")
-    if metrics["initializer_statements"]:
-        limits.append(f"{metrics['initializer_statements']} initializer statements")
+    if statements := metrics.get("initializer_statements"):
+        limits.append(f"{statements} initializer statements")
     return limits
 
 
@@ -44,8 +44,8 @@ def changed_row(name: str, old: ModuleMetrics, new: ModuleMetrics) -> str:
     return f"- {label(name)}{status}{detail}"
 
 
-def difference(base: Report, head: Report) -> str:
-    result = ["# CLI design report", "", totals_table(base["totals"], head["totals"])]
+def difference(base: Report, head: Report, title: str = "CLI design report") -> str:
+    result = [f"# {title}", "", totals_table(base["totals"], head["totals"])]
     before, after = base["modules"], head["modules"]
     rows = [
         changed_row(name, before.get(name, {}), after.get(name, {}))

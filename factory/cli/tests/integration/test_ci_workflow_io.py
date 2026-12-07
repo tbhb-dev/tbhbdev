@@ -460,7 +460,6 @@ def test_ci_gates_merges_on_bazel_jobs_only() -> None:
     conclusion = _mapping(jobs["conclusion"])
     assert set(_list(conclusion["needs"])) == set(jobs) - {
         "conclusion",
-        "design-report",
         "publish-go-modules",
     }
 
@@ -517,11 +516,11 @@ def test_ci_go_module_publisher_requires_an_authorized_app(
     assert result.returncode == status, result.stderr
 
 
-def test_ci_design_report_is_a_pull_request_only_artifact() -> None:
+def test_ci_design_report_gates_pull_requests_and_uploads_an_artifact() -> None:
     jobs = _workflow_jobs()
     report = _mapping(jobs["design-report"])
     assert report["if"] == "github.event_name == 'pull_request'"
-    assert "design-report" not in _list(_mapping(jobs["conclusion"])["needs"])
+    assert "design-report" in _list(_mapping(jobs["conclusion"])["needs"])
 
     steps = _workflow_steps(report)
     runs = [str(step["run"]) for step in steps if "run" in step]
@@ -623,6 +622,8 @@ def test_ci_conclusion_requires_the_selection_digest(
         job: {"result": "success"} for job in required
     }
     needs["pr-size"]["result"] = pr_size
+    if event != "pull_request":
+        needs["design-report"]["result"] = "skipped"
     digest = hashlib.sha256(targets).hexdigest() if targets is not None else ""
     needs["affected-targets"]["outputs"] = {"digest": digest}
 
@@ -637,7 +638,9 @@ def test_ci_conclusion_requires_the_selection_digest(
     assert (run.returncode == 0) == accepted, run.stderr
 
 
-@pytest.mark.parametrize("job", ["affected-targets", "bazel", "cli-coverage"])
+@pytest.mark.parametrize(
+    "job", ["affected-targets", "bazel", "cli-coverage", "design-report"]
+)
 def test_ci_conclusion_rejects_failed_selection_or_shard(job: str) -> None:
     conclusion = _workflow_jobs()["conclusion"]
     needs: dict[object, dict[str, object]] = {
