@@ -594,7 +594,7 @@ replace = [
 ```sh
 mise install
 bazelisk run //:bazel_env
-tbhbdev alpha install
+tbhbdev install
 bazelisk test //...
 ```
 

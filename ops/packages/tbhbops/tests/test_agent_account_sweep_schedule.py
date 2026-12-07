@@ -81,7 +81,7 @@ def test_linux_schedule_units_render(home: str, iv: int) -> None:
     assert dict(svc["Service"]) == {
         "type": "oneshot",
         "environment": f"PATH={home}/.local/bin:/usr/local/bin:/usr/bin:/bin",
-        "execstart": f"{home}/.local/bin/tbhbdev alpha agent sweep",
+        "execstart": f"{home}/.local/bin/tbhbdev agent sweep",
         "standardoutput": f"append:{log}",
         "standarderror": f"append:{log}",
     }
@@ -105,7 +105,7 @@ def test_macos_schedule_plist_renders(home: str, iv: int) -> None:
         "Label": "dev.tbhb.agent.sweep",
         "UserName": "agent",
         "WorkingDirectory": home,
-        "ProgramArguments": [f"{home}/.local/bin/tbhbdev", "alpha", "agent", "sweep"],
+        "ProgramArguments": [f"{home}/.local/bin/tbhbdev", "agent", "sweep"],
         "EnvironmentVariables": {"HOME": home, "PATH": p},
         "StandardOutPath": log,
         "StandardErrorPath": log,
@@ -193,10 +193,10 @@ def test_host_class_schedule_check_on_linux_and_macos() -> None:
     tmr = _render("agent-sweep.timer.j2", agent_account_home="/home/agent")
     ok_kw = {"service_text": svc, "timer_text": tmr, "enabled": True, "active": True}
     assert check.schedule_gaps("linux-a", "Linux", **ok_kw) == []
-    bad = svc.replace("tbhbdev alpha agent sweep", "agent-run-cleanup.sh")
+    bad = svc.replace("tbhbdev agent sweep", "agent-run-cleanup.sh")
     bad_kw = ok_kw | {"service_text": bad, "enabled": False}
     assert check.schedule_gaps("linux-a", "Linux", **bad_kw) == [
-        "linux-a: sweep service lacks tbhbdev alpha agent sweep",
+        "linux-a: sweep service lacks tbhbdev agent sweep",
         "linux-a: sweep timer is not enabled",
     ]
 
@@ -205,7 +205,7 @@ def test_host_class_schedule_check_on_linux_and_macos() -> None:
     assert check.schedule_gaps("mac-a", "Darwin", plist_text=plist, loaded=True) == []
     bad_p = plist.replace("<string>sweep</string>", "<string>status</string>")
     assert check.schedule_gaps("mac-a", "Darwin", plist_text=bad_p, loaded=False) == [
-        "mac-a: sweep daemon lacks tbhbdev alpha agent sweep",
+        "mac-a: sweep daemon lacks tbhbdev agent sweep",
         "mac-a: sweep launch daemon is not loaded",
     ]
 

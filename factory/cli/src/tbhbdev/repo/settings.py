@@ -1,4 +1,4 @@
-"""The repository settings ``alpha repo bootstrap`` applies: pure functions.
+"""The repository settings ``tbhbdev repo bootstrap`` applies: pure functions.
 
 Nothing here reads a file, runs a program or prints. The config text comes in
 as a string, GitHub's reply as a mapping, and each function returns a value:

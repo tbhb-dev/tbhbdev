@@ -14,13 +14,6 @@ cli_py_library(
 )
 
 cli_py_library(
-    name = "base_dirs",
-    srcs = ["base_dirs.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-)
-
-cli_py_library(
     name = "git",
     srcs = ["git.py"],
     imports = ["../.."],
@@ -123,4 +116,22 @@ cli_py_library(
         "//factory/cli/src/tbhbdev:github_tls",
         "@cli_pip//httpx2",
     ],
+)
+
+cli_py_library(
+    name = "preflight_gate",
+    srcs = ["preflight_gate.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":files",
+        ":git",
+    ],
+)
+
+cli_py_library(
+    name = "base_dirs",
+    srcs = ["base_dirs.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
 )

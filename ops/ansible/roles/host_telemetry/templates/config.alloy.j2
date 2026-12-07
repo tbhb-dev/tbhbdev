@@ -106,16 +106,20 @@ loki.process "run_logs" {
 }
 
 // Each row of the bypass merge audit file goes out as its own entry under the
-// job `bypass-merge`. The file appears with the first bypass merge, and Alloy
-// waits for a missing file.
+// job `bypass-merge`. Alloy discovers ledgers that appear after startup.
 loki.source.file "bypass_merge" {
   targets = [{
-    __path__     = "{{ '/Users/agent' if (ansible_facts | default({})).get('system') == 'Darwin' else '/home/agent' }}/.local/state/tbhbdev/tbhb-alpha/bypass-merges.jsonl",
+    __path__     = "{{ '/Users/agent' if (ansible_facts | default({})).get('system') == 'Darwin' else '/home/agent' }}/.local/state/tbhbdev/tbhb*/bypass-merges.jsonl",
     host         = constants.hostname,
     job          = "bypass-merge",
     service_name = "bypass-merge",
   }]
   forward_to = [otelcol.receiver.loki.default.receiver]
+
+  file_match {
+    enabled     = true
+    sync_period = "10s"
+  }
 }
 
 otelcol.receiver.loki "default" {

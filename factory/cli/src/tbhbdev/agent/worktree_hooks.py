@@ -16,7 +16,7 @@ from tbhbdev.gh_app.shim import RUN_NAME_ENV
 from tbhbdev.guard import pre_push_guard
 from tbhbdev.identity.commit.policy import RUN_HOOK_ENV
 from tbhbdev.install.scripts import IDENTITY_HOOKS, SHIM_MARK, pre_push_shim
-from tbhbdev.pull_request import preflight_gate
+from tbhbdev.support import preflight_gate
 from tbhbdev.support.git import TBHB_DEV_ORIGIN
 
 RUN_IDENTITY_SHIM = """#!/bin/sh

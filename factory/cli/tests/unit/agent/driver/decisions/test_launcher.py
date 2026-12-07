@@ -35,7 +35,7 @@ def test_a_review_profile_run_is_reviewer_role_too(
     assert rules.is_reviewer(role, profile) is expected
 
 
-@pytest.mark.parametrize("launcher_name", ["tools", "helper", "alpha"])
+@pytest.mark.parametrize("launcher_name", ["tools", "helper", "delta"])
 def test_any_named_session_may_launch_reviews(launcher_name: str) -> None:
     rules.check(launcher_name)
 
