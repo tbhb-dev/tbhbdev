@@ -5,6 +5,7 @@ import uuid
 from dataclasses import dataclass, field
 from types import SimpleNamespace
 from typing import cast
+from unittest.mock import Mock
 lazy from collections.abc import Callable, Mapping
 lazy from pathlib import Path
 
@@ -376,6 +377,44 @@ def test_set_org_fields_uses_repo_scoped_app_token_for_mutation(
     assert mutation_env is not None
     assert mutation_env["GH_TOKEN"] == app_cred
     assert "GITHUB_TOKEN" not in mutation_env
+
+
+@pytest.mark.parametrize(
+    ("actions", "token", "expected", "vault_calls"),
+    [
+        ("true", "job-token", "job-token", 0),
+        ("true", None, "vault-token", 1),
+        (None, "caller-login", "vault-token", 1),
+    ],
+)
+def test_actions_job_token_replaces_the_vault_token(
+    actions: str | None,
+    token: str | None,
+    expected: str,
+    vault_calls: int,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    monkeypatch.delenv("GH_TOKEN", raising=False)
+    if actions:
+        monkeypatch.setenv("GITHUB_ACTIONS", actions)
+    if token:
+        monkeypatch.setenv("GH_TOKEN", token)
+    vault = Mock(return_value="vault-token")
+    monkeypatch.setattr(agent_credentials, "issues_write_token", vault)
+    envs: list[object] = []
+
+    def run(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        envs.append(kwargs["env"])
+        return subprocess.CompletedProcess(argv, 0, "{}")
+
+    monkeypatch.setattr(issue_client.subprocess, "run", run)
+
+    issue_client.GhClient().rest("PATCH", "/repos/example/demo/issues/1", {})
+
+    assert isinstance(envs[0], dict)
+    assert envs[0]["GH_TOKEN"] == expected
+    assert vault.call_count == vault_calls
 
 
 @dataclass(frozen=True)
