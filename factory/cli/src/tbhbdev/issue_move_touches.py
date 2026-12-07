@@ -11,6 +11,7 @@ from tbhbdev.content.issue_client import audit as _audit
 from tbhbdev.content.issue_client import visibility as _visibility
 from tbhbdev.content.issues import IssueRef
 from tbhbdev.content_model import Json, render_issue_body, split_issue_record
+from tbhbdev.pull_request.body import fence_flags
 
 _REFERENCE = re.compile(r"(?P<owner>[\w.-]+)/(?P<repo>[\w.-]+)#(?P<number>[1-9][0-9]*)")
 _REPO = re.compile(r"(?P<owner>[\w.-]+)/(?P<repo>[\w.-]+)")
@@ -30,23 +31,13 @@ class _UsageError(Exception):
     """Invalid command-line usage."""
 
 
-def _next_fence(fence: str | None, line: str) -> str | None:
-    s = line.lstrip()
-    if not s.startswith(("```", "~~~")):
-        return fence
-    if fence and s.startswith(fence):
-        return None
-    return fence or s[:3]
-
-
 def _find_touches_and_context(lines: list[str]) -> tuple[int, int, int] | None:
-    fence: str | None = None
+    flags, _ = fence_flags(lines)
     ctx_start: int | None = None
     t_idx: int | None = None
     c_end = len(lines)
-    for i, ln in enumerate(lines):
-        fence = _next_fence(fence, ln)
-        if fence is not None:
+    for i, (ln, in_fence) in enumerate(zip(lines, flags, strict=True)):
+        if in_fence:
             continue
         if ln.startswith("## ") and ctx_start is not None:
             c_end = i

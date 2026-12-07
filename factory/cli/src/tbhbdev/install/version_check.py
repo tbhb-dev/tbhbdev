@@ -24,7 +24,6 @@ from collections.abc import Callable
 from pathlib import Path
 
 from tbhbdev import userconfig, version
-from tbhbdev.agent import session_context
 
 REPO_URL = "https://github.com/tbhb-dev/tbhbdev"
 TOOL_PATH = "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin"
@@ -60,8 +59,10 @@ def local_name() -> str:
 
 def default_hosts() -> list[str]:
     """The hosts of the user config, or none."""
-    entries = userconfig.optional_strings(session_context.TABLE, "hosts")
-    return list(session_context.parse_hosts(entries)) if entries else []
+    entries = userconfig.optional_strings("harness", "hosts")
+    if not entries:
+        return []
+    return list(dict.fromkeys(entry.partition("=")[0].strip() for entry in entries))
 
 
 def parse_stamp(output: str) -> str | None:
