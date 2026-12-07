@@ -3,10 +3,10 @@
 import argparse
 import fcntl
 import json
-import os
 import re
 import subprocess  # nosec B404
 import sys
+from argparse import ArgumentTypeError
 from contextlib import nullcontext
 from hashlib import sha256
 from pathlib import Path
@@ -22,11 +22,13 @@ from tbhbdev import (
     issue_move_touches,
     issue_record_audit,
     issue_status,
+    userconfig,
 )
 from tbhbdev.content import issue_client, issue_read, issue_relations
 from tbhbdev.content import issues as content
 from tbhbdev.content.issue_client import GitHubClient, SubprocessError, visibility
 from tbhbdev.content.issues import IssueRef, WorkNote
+from tbhbdev.userconfig import ConfigError
 lazy from tbhbdev.pull_request import close
 
 _NOTE = re.compile(r"\A---(\r?\n)(.*?)^---[ \t]*(?=\r?$)", re.MULTILINE | re.DOTALL)
@@ -55,7 +57,7 @@ def _int_at_least(raw: str, minimum: int) -> int:
     value = int(raw)
     if value < minimum:
         msg = f"expected >= {minimum}, got {raw!r}"
-        raise argparse.ArgumentTypeError(msg)
+        raise ArgumentTypeError(msg)
     return value
 
 
@@ -70,7 +72,7 @@ def _non_negative_int(raw: str) -> int:
 def _non_blank(raw: str) -> str:
     if not raw.strip():
         msg = "blank"
-        raise argparse.ArgumentTypeError(msg)
+        raise ArgumentTypeError(msg)
     return raw
 
 
@@ -195,16 +197,13 @@ def _run_github(args: argparse.Namespace, ref: IssueRef) -> str:
 
 
 def _run_write(args: argparse.Namespace) -> str:
-    writer = os.environ.get("TBHBDEV_ISSUE_WRITER")
+    writer = userconfig.load_issue().writer
     ref = issue_read.qualified_ref(args.id)
     if writer == "github" or (writer is None and args.verb == "comment" and ref):
         if ref is None or args.if_sha is not None or args.lock_held:
             msg = "GitHub writes require owner/repo#N and accept no vault flags"
             raise _UsageError(msg)
         return _run_github(args, ref)
-    if writer not in (None, "vault"):
-        msg = "TBHBDEV_ISSUE_WRITER must be vault or github"
-        raise _UsageError(msg)
     if args.verb == "comment" and any(
         (args.kind, args.corrects, args.original_author, args.original_time)
     ):
@@ -219,7 +218,7 @@ def _run_write(args: argparse.Namespace) -> str:
 
 
 def _store_path(default: str = ".tbhbdev/issues.json") -> Path:
-    return Path(os.environ.get("TBHBDEV_ISSUE_STORE", default))
+    return userconfig.load_issue().store or Path(default)
 
 
 def _check_version(args: argparse.Namespace, version: object) -> None:
@@ -321,7 +320,7 @@ def _run_new(argv: list[str], prog: str) -> int:
         if (status := issue_read.run_if_requested(args)) is not None:
             return status
         output = _run_read(args) if args.verb in READ_VERBS else _run_write(args)
-    except (_UsageError, argparse.ArgumentTypeError, content.Refused) as exc:
+    except (_UsageError, ArgumentTypeError, content.Refused, ConfigError) as exc:
         print(f"{prog}: {exc}", file=sys.stderr)
         if isinstance(exc, _StaleNote):
             return EXIT_STALE

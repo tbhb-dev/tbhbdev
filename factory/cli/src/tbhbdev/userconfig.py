@@ -23,12 +23,99 @@ check runs without configuration.
 import os
 import re
 import tomllib
+from dataclasses import dataclass
 from json.encoder import encode_basestring
 from pathlib import Path
+from typing import TYPE_CHECKING
+from urllib.parse import urlsplit
+
+if TYPE_CHECKING:
+    from typing import Literal
+
+
+TELEMETRY_EXPORT_KEYS = ("OTEL_EXPORTER_OTLP_ENDPOINT", "TBHB_TELEMETRY_ALLOW_HOSTS")
 
 
 class ConfigError(Exception):
-    """The config file is missing, isn't TOML, or lacks a value."""
+    """A required configuration value is missing or invalid."""
+
+
+@dataclass(frozen=True)
+class IssueConfig:
+    writer: Literal["vault", "github"] | None
+    store: Path | None
+
+
+def load_issue() -> IssueConfig:
+    """Read the issue writer and store overrides."""
+    writer = os.environ.get("TBHBDEV_ISSUE_WRITER")
+    if writer not in (None, "vault", "github"):
+        message = "TBHBDEV_ISSUE_WRITER must be vault or github"
+        raise ConfigError(message)
+    store = os.environ.get("TBHBDEV_ISSUE_STORE")
+    if store is not None and not store.strip():
+        message = "TBHBDEV_ISSUE_STORE must be a non-blank path"
+        raise ConfigError(message)
+    return IssueConfig(writer, Path(store) if store is not None else None)
+
+
+def issue_journal_path() -> Path:
+    """Read the journal override, defaulting to the user cache directory."""
+    if root := os.environ.get("TBHBDEV_ISSUE_JOURNAL"):
+        return Path(root)
+    base = os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache"
+    return Path(base) / "tbhb" / "issue-journal"
+
+
+@dataclass(frozen=True)
+class TelemetryConfig:
+    endpoint_override: str | None
+    sources: dict[str, str]
+    disabled: bool
+    claude_config_dir: Path | None
+
+
+def load_telemetry() -> TelemetryConfig:
+    """Read the launch export settings, including the selected endpoint's source."""
+    endpoint_key, hosts_key = TELEMETRY_EXPORT_KEYS
+    fallback_key = "TBHB_TELEMETRY_ENDPOINT"
+    endpoint = os.environ.get(endpoint_key, "")
+    fallback = os.environ.get(fallback_key, "")
+    override = fallback if not endpoint.strip() and fallback.strip() else None
+    selected = (override or endpoint).strip()
+    if selected:
+        key = fallback_key if override else endpoint_key
+        try:
+            url = urlsplit(selected)
+            valid = (
+                url.scheme in {"http", "https"}
+                and url.hostname is not None
+                and url.port != 0
+                and not any(character.isspace() for character in selected)
+            )
+        except ValueError:
+            valid = False
+        if not valid:
+            message = f"{key} must be an HTTP or HTTPS URL"
+            raise ConfigError(message)
+    sources = {
+        key: "environment"
+        for key, value in (
+            (endpoint_key, override or endpoint),
+            (hosts_key, os.environ.get(hosts_key)),
+        )
+        if value
+    }
+    disabled = os.environ.get("OTEL_SDK_DISABLED", "").lower() == "true"
+    directory = os.environ.get("CLAUDE_CONFIG_DIR")
+    return TelemetryConfig(
+        override, sources, disabled, Path(directory) if directory else None
+    )
+
+
+def set_telemetry_export_value(key: str, value: str) -> None:
+    """Pass a resolved export setting to the SDK, which reads process variables."""
+    os.environ[key] = value
 
 
 def path() -> Path:
