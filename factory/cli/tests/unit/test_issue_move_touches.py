@@ -101,7 +101,7 @@ def test_move_touches_moves_preamble_and_section_lines_and_preserves_record(
         },
     }
     client_cls = _make_move_touches_client(issues_by_number, {})
-    monkeypatch.setattr("tbhbdev.issue_move_touches.GhClient", client_cls)
+    monkeypatch.setattr("tbhbdev.issue_move_touches.GitHubClient", client_cls)
     monkeypatch.setattr("tbhbdev.content.issues._scan", _noop_scan)
     monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
     monkeypatch.setenv("HOME", str(tmp_path))
@@ -152,7 +152,7 @@ def test_move_touches_skips_and_lists_human_edited_issues(
         5: [{"editor": {"login": "tbhbdev[bot]", "__typename": "Bot"}}],
     }
     client_cls = _make_move_touches_client(issues_by_number, edits_by_number)
-    monkeypatch.setattr("tbhbdev.issue_move_touches.GhClient", client_cls)
+    monkeypatch.setattr("tbhbdev.issue_move_touches.GitHubClient", client_cls)
     monkeypatch.setattr("tbhbdev.content.issues._scan", _noop_scan)
     monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
     monkeypatch.setenv("HOME", str(tmp_path))
@@ -177,7 +177,7 @@ def test_move_touches_dry_run_on_repo(
         },
     }
     client_cls = _make_move_touches_client(issues_by_number, {})
-    monkeypatch.setattr("tbhbdev.issue_move_touches.GhClient", client_cls)
+    monkeypatch.setattr("tbhbdev.issue_move_touches.GitHubClient", client_cls)
     monkeypatch.setattr("tbhbdev.content.issues._scan", _noop_scan)
     monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
     monkeypatch.setenv("HOME", str(tmp_path))
@@ -215,7 +215,7 @@ def test_move_touches_error_exits(
                 return res
             return super().rest(method, path, payload)
 
-    monkeypatch.setattr("tbhbdev.issue_move_touches.GhClient", StaleClient)
+    monkeypatch.setattr("tbhbdev.issue_move_touches.GitHubClient", StaleClient)
     monkeypatch.setattr("tbhbdev.content.issues._scan", _noop_scan)
     monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
     monkeypatch.setenv("HOME", str(tmp_path))
@@ -228,5 +228,36 @@ def test_move_touches_error_exits(
             msg = "boom"
             raise OSError(msg)
 
-    monkeypatch.setattr("tbhbdev.issue_move_touches.GhClient", ErrorClient)
+    monkeypatch.setattr("tbhbdev.issue_move_touches.GitHubClient", ErrorClient)
     assert cli.main(["issue", "move-touches", "o/r#8"]) == 2
+
+
+def test_move_touches_keeps_touches_outside_four_backtick_fence(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    issues_by_number: dict[int, dict[str, object]] = {
+        9: {
+            "number": 9,
+            "title": "Four-backtick fence",
+            "version": 1,
+            "body": (
+                "Touches: `i.py`\n\n"
+                "## Context\n\nBody.\n\n"
+                "````\n```\n## Notes\n```\n````\n\n"
+                "## Verification\n\n- V1\n"
+            ),
+        },
+    }
+    client_cls = _make_move_touches_client(issues_by_number, {})
+    monkeypatch.setattr("tbhbdev.issue_move_touches.GitHubClient", client_cls)
+    monkeypatch.setattr("tbhbdev.content.issues._scan", _noop_scan)
+    monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
+    monkeypatch.setenv("HOME", str(tmp_path))
+
+    assert cli.main(["issue", "move-touches", "o/r#9"]) == 0
+    assert client_cls.patched["/repos/o/r/issues/9"]["body"] == (
+        "## Context\n\nBody.\n\n"
+        "````\n```\n## Notes\n```\n````\n\n"
+        "Touches: `i.py`\n\n"
+        "## Verification\n\n- V1\n"
+    )

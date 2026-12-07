@@ -12,7 +12,7 @@ from tbhbdev.agent import credentials, host_tools, push, rescue
 from tbhbdev.agent.decisions import repo
 from tbhbdev.agent.model import Invalid
 from tbhbdev.agent.run_host import publication_plan
-from tbhbdev.gh_app.runtime import GhAppError
+from tbhbdev.gh_app.runtime import GitHubAppError
 from tbhbdev.guard import pre_push_guard as guard
 
 if TYPE_CHECKING:
@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     from tbhbdev.agent.run_host.state import Prepared, Run
 
 NO_PUSH_MOVED = 12
-FAILURES = (OSError, ValueError, subprocess.SubprocessError, Invalid, GhAppError)
+FAILURES = (OSError, ValueError, subprocess.SubprocessError, Invalid, GitHubAppError)
 FETCH = ("fetch", "--no-tags", "--no-recurse-submodules", "--")
 PUSH = ("push", "--no-follow-tags", "--recurse-submodules=no", "--")
 PICK = ("cherry-pick", "--allow-empty", "--keep-redundant-commits")

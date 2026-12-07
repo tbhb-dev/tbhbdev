@@ -524,7 +524,7 @@ def test_writer_rejects_invalid_routing(
     else:
         monkeypatch.setenv("TBHBDEV_ISSUE_WRITER", writer)
     client = Mock()
-    monkeypatch.setattr("tbhbdev.issue.GhClient", client)
+    monkeypatch.setattr("tbhbdev.issue.GitHubClient", client)
 
     assert cli.main(["issue", "reopen", issue_id, *flags]) == 64
     assert error in capsys.readouterr().err
@@ -571,7 +571,7 @@ def test_github_close_dry_run_validates_without_patching(
     monkeypatch.setenv("TBHBDEV_ISSUE_WRITER", "github")
     client = Mock()
     client.rest.return_value = {"state": "open"}
-    monkeypatch.setattr("tbhbdev.issue.GhClient", Mock(return_value=client))
+    monkeypatch.setattr("tbhbdev.issue.GitHubClient", Mock(return_value=client))
     close_issue = Mock()
     monkeypatch.setattr("tbhbdev.issue.content.close_issue", close_issue)
     issue_id = "example/demo#2"
@@ -615,8 +615,8 @@ def test_writer_selects_one_store(
     monkeypatch.setenv("TBHBDEV_ISSUE_STORE", str(tmp_path))
     monkeypatch.setenv("TBHBDEV_ISSUE_WRITER", "vault")
     client = Mock()
-    monkeypatch.setattr("tbhbdev.issue.GhClient", Mock(return_value=client))
-    monkeypatch.setattr("tbhbdev.issue.audit", Mock())
+    monkeypatch.setattr("tbhbdev.issue.GitHubClient", Mock(return_value=client))
+    monkeypatch.setattr("tbhbdev.content.issue_client.audit", Mock())
     monkeypatch.setattr("tbhbdev.issue.visibility", Mock(return_value="PUBLIC"))
     monkeypatch.setattr("tbhbdev.issue.content.check_text", Mock())
     comment = Mock(return_value={"id": 7})
