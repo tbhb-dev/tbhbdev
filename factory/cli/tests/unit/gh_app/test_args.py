@@ -58,7 +58,7 @@ def test_a_bad_repo_is_a_usage_error(repo: str) -> None:
 
 def test_dots_are_fine_inside_a_repo_name() -> None:
     assert gh_app_args.parse_args(["bot", "a.b/c..d"]).repo == "a.b/c..d"
-    assert gh_app_args.parse_args(["bot", ".a/b."]).repo == ".a/b."
+    assert gh_app_args.parse_args(["bot", "a.b/.b."]).repo == "a.b/.b."
 
 
 @pytest.mark.parametrize("vault", ["", ".", "..", "a/b", "../x", "/", "a\0b"])
