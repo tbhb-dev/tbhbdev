@@ -85,3 +85,6 @@ def test_bypass_merge_audit_file_is_shipped_with_its_own_job() -> None:
     assert 'service_name = "bypass-merge",' in block
     assert 'job          = "bypass-merge",' in block
     assert "forward_to = [otelcol.receiver.loki.default.receiver]" in block
+    assert (
+        '  file_match {\n    enabled     = true\n    sync_period = "10s"\n  }'
+    ) in block
