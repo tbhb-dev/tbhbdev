@@ -33,7 +33,7 @@ from textwrap import indent
 from typing import TYPE_CHECKING
 
 from tbhbdev import issue_import, userconfig
-from tbhbdev.agent import settings as agent_settings
+from tbhbdev.config import loader
 from tbhbdev.content import issues as content
 from tbhbdev.content import task_parent
 from tbhbdev.identity import trailers as identity_trailers
@@ -118,7 +118,7 @@ def closer(env: Mapping[str, str], workflow: str | None) -> str:
     if workflow is None or pr_attribution.posting_value(env) is not None:
         return trailer(env)
     try:
-        registered = agent_settings.load().worker_path
+        registered = loader.load_agent().worker_path
     except userconfig.ConfigError as exc:
         raise SystemExit(str(exc)) from exc
     if why := worker_identity.refusal(registered):

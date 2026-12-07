@@ -2,38 +2,36 @@
 
 The table arrives already parsed, as `userconfig.table` returns it. Parsing has
 defaults for connection bounds, Codex's `web_search` and the host executable.
-Errors name
-the key, as `[agent.sandbox] audit_dir must be ...`. The caller adds the config
-file's path.
+Errors name the key, as `[agent.sandbox] audit_dir must be ...`. The caller
+adds the config file's path.
 """
 
 import re
 from pathlib import PurePosixPath
 from typing import cast
 
-from tbhbdev.agent.decisions.config_table import Table, parse_duration
-from tbhbdev.agent.model import (
+from tbhbdev.config.model import (
     DEFAULT_BAZEL_BASE_MIN_AGE_DAYS,
     DEFAULT_CODEX_SUBAGENT_MODEL,
-    DEFAULT_MAX_CONCURRENT_RUNS,
-    DEFAULT_RUN_MEMORY_MIB,
-    HOST_NAME,
-    NAME,
-    OS,
     Claude,
     ClaudeProfile,
     Codex,
     Credentials,
-    Host,
-    Invalid,
     Sandbox,
     SandboxPath,
     Settings,
     WebSearch,
 )
+from tbhbdev.config.table import Table, parse_duration
+from tbhbdev.support.model import (
+    DEFAULT_MAX_CONCURRENT_RUNS,
+    DEFAULT_RUN_MEMORY_MIB,
+    NAME,
+    OS,
+    Host,
+    Invalid,
+)
 
-# `parse_duration` lives in `config_table`, which `Table` needs; callers keep
-# reading it here.
 __all__ = [
     "bazel_base_min_age_days",
     "find_profile",
@@ -41,6 +39,10 @@ __all__ = [
     "parse",
     "parse_duration",
 ]
+
+# DNS labels joined by dots, with the length limit used by agent hosts.
+_HOST_LABEL = r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?"
+_HOST_NAME = re.compile(rf"(?=.{{1,63}}\Z){_HOST_LABEL}(?:\.{_HOST_LABEL})*")
 
 _PROGRAMS = ("bash", "zsh")
 _MAX_PERCENT = 100
@@ -81,7 +83,7 @@ def _network_domains(table: Table) -> tuple[str, ...]:
     if "network_domains" not in table.values:
         return ()
     entries = table.strings("network_domains")
-    if any(not HOST_NAME.fullmatch(e) for e in entries):
+    if any(not _HOST_NAME.fullmatch(e) for e in entries):
         table.fail("network_domains", "must contain exact host names without wildcards")
     return entries
 
@@ -319,7 +321,7 @@ def _host(table: Table) -> Host:
         "unsandboxed",
         "proven_harnesses",
     )
-    name = _check_name(table, "name", table.text("name"), HOST_NAME)
+    name = _check_name(table, "name", table.text("name"), _HOST_NAME)
     os = table.choice("os", OS)
     shell = table.text("shell")
     if shell not in _PROGRAMS:

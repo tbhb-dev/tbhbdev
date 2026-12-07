@@ -71,6 +71,7 @@ def test_loads_the_example_from_the_home_config(
     monkeypatch.delenv("XDG_CONFIG_HOME")
     monkeypatch.setenv("HOME", str(home))
     loaded = settings.load()
+    assert type(loaded).__module__ == "tbhbdev.config.model"
     assert loaded.launch_wait_seconds == 120
     assert loaded.agy_timeout_seconds == 900
     assert loaded.codex == model.Codex(model.WebSearch.LIVE, model.WebSearch.CACHED)
