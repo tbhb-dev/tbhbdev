@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+version: 3
+
+allow:
+  depOnAnyVendor: false
+  deepScan: false
+
+components:
+  leaf_a: {in: internal/cmd/a}
+  leaf_b: {in: internal/cmd/b}
+  factory: {in: internal/cli}
+  adapter: {in: internal/adapters/x}
+
+deps:
+  leaf_a: {mayDependOn: [leaf_a]}
+  leaf_b: {mayDependOn: [leaf_b]}
+  factory: {mayDependOn: [factory]}
+  adapter: {mayDependOn: [adapter]}
