@@ -12,6 +12,8 @@ repo_files(visibility = ["//factory/cli:__pkg__"])
 GO_TARGETS = [
     "//factory/cli/cmd/gometrics",
     "//factory/cli/cmd/gometrics:gometrics_test",
+    "//factory/cli/cmd/releaseverify",
+    "//factory/cli/cmd/releaseverify:releaseverify_test",
     "//factory/cli/cmd/tbhbdev-next",
     "//factory/cli/internal/adapters/telemetry",
     "//factory/cli/internal/domain/repo",
@@ -19,6 +21,8 @@ GO_TARGETS = [
 
 GO_TEST_TARGETS = [
     "//factory/cli/internal/adapters/telemetry:telemetry_test",
+    "//factory/cli/internal/cli:cli_test",
+    "//factory/cli/internal/e2e:e2e_test",
 ]
 
 go_arch_lint_test(
@@ -117,7 +121,7 @@ golangci_lint_test(
 go_arch_lint_test(
     name = "proof_unclassified",
     size = "small",
-    srcs = GO_TARGETS + ["//factory/cli/go_checks/fixtures/unclassified"],
+    srcs = GO_TARGETS + GO_TEST_TARGETS + ["//factory/cli/go_checks/fixtures/unclassified"],
     config = "//factory/cli:.go-arch-lint.yml",
     go_mod = "//factory/cli:go.mod",
     tags = PROOF_TAGS,

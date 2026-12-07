@@ -448,6 +448,94 @@ jobs:
         run: |
           printf '%s\n\n%s\n' "$PR_TITLE" "$PR_BODY" | bazel run --config=ci @tbhb_rules//lint:gitleaks_text
 
+  # A release build: four stamped platform assets and a SHA-256 manifest, built
+  # twice from one commit to prove they match, then verified on every platform.
+  release-assets:
+    name: release-assets
+    if: github.event_name != 'push'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Bazel for CI
+        uses: ./.github/actions/setup-bazel-ci
+        with:
+          disk-cache: ${{ github.workflow }}-${{ github.job }}-ubuntu-26.04
+          targets: ""
+
+      - name: Build the assets twice and compare them
+        shell: bash
+        run: |
+          flags=(--stamp --workspace_status_command=factory/release_status.sh)
+          second=(--output_base="$RUNNER_TEMP/second")
+          version=0.0.0-$(git rev-parse --short=12 HEAD)
+          bazelisk build "${flags[@]}" //factory:release_assets
+          # The second build has its own output base and no cache, so it rebuilds.
+          bazelisk "${second[@]}" build "${flags[@]}" --disk_cache= \
+            --noremote_accept_cached --noremote_upload_local_results //factory:release_assets
+          mkdir -p release second
+          collect() {
+            local root
+            root=$(bazelisk "${@:2}" info execution_root 2>/dev/null)
+            bazelisk "${@:2}" cquery "${flags[@]}" --output=files //factory:release_assets 2>/dev/null |
+              while read -r file; do cp "$root/$file" "$1/"; done
+          }
+          collect release
+          collect second "${second[@]}"
+          chmod -R u+w release second
+          for file in release/*; do
+            name=${file##*/}
+            cmp "$file" "second/$name"
+            [[ $name == SHA256SUMS ]] && continue
+            first_id=$(bazelisk run @rules_go//go -- tool buildid "$PWD/$file")
+            second_id=$(bazelisk run @rules_go//go -- tool buildid "$PWD/second/$name")
+            [[ -n $first_id && $first_id == "$second_id" ]] || { echo "build ID differs for $name" >&2; exit 1; }
+          done
+          bazelisk run //factory/cli/cmd/releaseverify -- "$PWD/release" "$version"
+
+      - name: Upload the release assets
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: release-assets
+          path: release
+          retention-days: 3
+          if-no-files-found: error
+
+  # The root binary runs on each declared runner. The Intel macOS asset has no
+  # Intel runner: the job above checks its Mach-O header and CPU instead.
+  release-run:
+    name: release-run (${{ matrix.runner }})
+    needs: release-assets
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: ubuntu-26.04, asset: tbhbdev-next_linux_amd64}
+          - {runner: ubuntu-26.04-arm, asset: tbhbdev-next_linux_arm64}
+          - {runner: xcode-27, asset: tbhbdev-next_darwin_arm64}
+    steps:
+      - name: Download the release assets
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: release-assets
+          path: release
+
+      - name: Run the root binary
+        shell: bash
+        env:
+          ASSET: ${{ matrix.asset }}
+        run: |
+          chmod +x "release/$ASSET"
+          release/"$ASSET" --version --json | tee version.json
+          grep -q '"schema_version":1' version.json
+          grep -Eq '"version":"0\.0\.0-[0-9a-f]{12}"' version.json
+
   pr-size:
     name: pr-size
     if: github.event_name == 'pull_request'
@@ -562,6 +650,8 @@ jobs:
       - cli-coverage
       - gazelle-current
       - pr-size
+      - release-assets
+      - release-run
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
