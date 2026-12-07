@@ -29,7 +29,7 @@ from tbhbdev.content import issues as content
 from tbhbdev.content.issue_client import GitHubClient, SubprocessError, visibility
 from tbhbdev.content.issues import IssueRef, WorkNote
 from tbhbdev.userconfig import ConfigError
-lazy from tbhbdev.pull_request import close
+lazy from tbhbdev.pull_request import close, issue_creation
 
 _NOTE = re.compile(r"\A---(\r?\n)(.*?)^---[ \t]*(?=\r?$)", re.MULTILINE | re.DOTALL)
 
@@ -495,8 +495,11 @@ def _lint(args: argparse.Namespace, prog: str) -> int:
     return 1 if result.refusals else 0
 
 
-_STAGED = frozenset(
-    {
+def main(argv: list[str], prog: str) -> int:
+    """Dispatch issue commands to their implementations."""
+    if argv[:1] == ["create"]:
+        return issue_creation.main(argv[1:], prog)
+    if argv and argv[0] in {
         "import",
         "ids",
         "lint",
@@ -504,13 +507,7 @@ _STAGED = frozenset(
         "relations-audit",
         "record-audit",
         "move-touches",
-    }
-)
-
-
-def main(argv: list[str], prog: str) -> int:
-    """Dispatch issue commands to their implementations."""
-    if argv and argv[0] in _STAGED:
+    }:
         return _run_staged(argv, prog)
     if argv and argv[0] in NEW_VERBS:
         return _run_new(argv, prog)
