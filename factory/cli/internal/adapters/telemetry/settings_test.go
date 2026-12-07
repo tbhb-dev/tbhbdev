@@ -4,14 +4,10 @@
 package telemetry_test
 
 import (
-	"context"
 	"errors"
-	"net"
-	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
-	"sync/atomic"
 	"syscall"
 	"testing"
 
@@ -22,11 +18,6 @@ const (
 	testEndpointURL  = "http://collector.example.test:4318"
 	testAllowHost    = "collector.example.test"
 	maxSettingsBytes = 64 * 1024
-)
-
-var (
-	errUnexpectedDial = errors.New("unexpected dial")
-	errAllowedDial    = errors.New("allowed dial")
 )
 
 func writeFile(t *testing.T, path, content string) {
@@ -81,13 +72,13 @@ func TestResolvePrecedence(t *testing.T) {
 		"TBHB_TELEMETRY_ENDPOINT": testEndpointURL, "CLAUDE_CONFIG_DIR": claudeDir,
 	})
 	if merged.Disabled || !merged.Allowed || merged.Endpoint != testEndpointURL ||
-		merged.EndpointSource != telemetry.SourceEnvironment ||
-		merged.AllowHosts != testAllowHost || merged.AllowHostsSource != telemetry.SourceManaged {
+		merged.EndpointSource != "environment" ||
+		merged.AllowHosts != testAllowHost || merged.AllowHostsSource != "managed" {
 		t.Fatalf("merged got %+v", merged)
 	}
 
 	user := mustResolve(t, dir, filepath.Join(dir, "absent.json"), nil)
-	if !user.Allowed || user.EndpointSource != telemetry.SourceUser {
+	if !user.Allowed || user.EndpointSource != "user" {
 		t.Fatalf("user got %+v", user)
 	}
 
@@ -147,31 +138,22 @@ func TestResolveFileEdgeCases(t *testing.T) {
 	}
 }
 
-func TestAllowlistDialBlocking(t *testing.T) {
+func TestAllowlist(t *testing.T) {
 	t.Parallel()
 
-	var dials atomic.Int32
-
-	base := new(http.Transport)
-	base.DialContext = func(_ context.Context, _, addr string) (net.Conn, error) {
-		dials.Add(1)
-
-		if strings.HasPrefix(addr, "blocked.") {
-			return nil, errUnexpectedDial
+	for _, entry := range []struct {
+		host  string
+		allow string
+		want  bool
+	}{
+		{"localhost", "", true},
+		{"127.0.0.1", "", true},
+		{"::1", "", true},
+		{"blocked.example.test", testAllowHost, false},
+		{testAllowHost, testAllowHost, true},
+	} {
+		if got := telemetry.IsHostAllowed(entry.host, entry.allow); got != entry.want {
+			t.Fatalf("IsHostAllowed(%q, %q) = %v, want %v", entry.host, entry.allow, got, entry.want)
 		}
-
-		return nil, errAllowedDial
-	}
-
-	transport := telemetry.NewTransport(base, testAllowHost)
-
-	_, err := transport.DialContext(context.Background(), "tcp", "blocked.example.test:4318")
-	if !errors.Is(err, telemetry.ErrDisallowedDestination) || dials.Load() != 0 {
-		t.Fatalf("err=%v dials=%d", err, dials.Load())
-	}
-
-	_, err = transport.DialContext(context.Background(), "tcp", "127.0.0.1:4318")
-	if !errors.Is(err, errAllowedDial) || dials.Load() != 1 {
-		t.Fatalf("err=%v dials=%d", err, dials.Load())
 	}
 }

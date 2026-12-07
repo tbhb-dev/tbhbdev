@@ -5,14 +5,10 @@
 package telemetry
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"io/fs"
-	"net"
-	"net/http"
 	"net/netip"
 	"net/url"
 	"os"
@@ -30,31 +26,21 @@ const (
 	envAllowHosts         = "TBHB_TELEMETRY_ALLOW_HOSTS"
 	envSDKDisabled        = "OTEL_SDK_DISABLED"
 	envClaudeConfigDir    = "CLAUDE_CONFIG_DIR"
+	sourceNone            = "none"
 	maxSettingsBytes      = 64 * 1024
 	maxAllowHostsRawBytes = 4096
 	maxAllowHostEntryLen  = 253
 	maxAllowHostsCount    = 8
 )
 
-var (
-	// ErrInvalidEndpoint reports a malformed or non-HTTP(S) telemetry endpoint URL.
-	ErrInvalidEndpoint = errors.New("telemetry endpoint must be an HTTP or HTTPS URL")
-	// ErrDisallowedDestination reports a telemetry destination outside the loopback and allowlist rules.
-	ErrDisallowedDestination = errors.New("telemetry destination is not in the allowlist")
-)
-
-// Source identifies where a telemetry setting was resolved from.
-type Source string
+// ErrInvalidEndpoint reports a malformed or non-HTTP(S) telemetry endpoint URL.
+var ErrInvalidEndpoint = errors.New("telemetry endpoint must be an HTTP or HTTPS URL")
 
 // FileStatus describes the outcome of inspecting a settings file.
 type FileStatus string
 
-// Sources and file inspection statuses.
+// File inspection statuses.
 const (
-	SourceNone           Source     = "none"
-	SourceEnvironment    Source     = "environment"
-	SourceManaged        Source     = "managed"
-	SourceUser           Source     = "user"
 	FileStatusSkipped    FileStatus = "skipped"
 	FileStatusLoaded     FileStatus = "loaded"
 	FileStatusAbsent     FileStatus = "absent"
@@ -75,9 +61,9 @@ type Options struct {
 // Settings holds the resolved telemetry endpoint configuration and discovery statuses.
 type Settings struct {
 	Endpoint         string
-	EndpointSource   Source
+	EndpointSource   string
 	AllowHosts       string
-	AllowHostsSource Source
+	AllowHostsSource string
 	ManagedStatus    FileStatus
 	UserStatus       FileStatus
 	Disabled         bool
@@ -100,7 +86,7 @@ func Resolve(opts Options) (Settings, error) {
 
 	var res Settings
 
-	res.EndpointSource, res.AllowHostsSource = SourceNone, SourceNone
+	res.EndpointSource, res.AllowHostsSource = sourceNone, sourceNone
 	res.ManagedStatus, res.UserStatus = FileStatusSkipped, FileStatusSkipped
 
 	if strings.EqualFold(strings.TrimSpace(opts.Getenv(envSDKDisabled)), "true") {
@@ -114,13 +100,13 @@ func Resolve(opts Options) (Settings, error) {
 		return Settings{}, err
 	}
 
-	if (res.EndpointSource == SourceNone || res.AllowHostsSource == SourceNone) && opts.ManagedPath != "" {
-		res.ManagedStatus = res.applyFile(opts.ManagedPath, SourceManaged)
+	if res.needsMore() && opts.ManagedPath != "" {
+		res.ManagedStatus = res.applyFile(opts.ManagedPath, "managed")
 	}
 
-	if res.EndpointSource == SourceNone || res.AllowHostsSource == SourceNone {
+	if res.needsMore() {
 		if userPath := resolveUserPath(opts.Getenv, opts.HomeDir); userPath != "" {
-			res.UserStatus = res.applyFile(userPath, SourceUser)
+			res.UserStatus = res.applyFile(userPath, "user")
 		} else {
 			res.UserStatus = FileStatusAbsent
 		}
@@ -150,13 +136,17 @@ func defaultManagedPath() string {
 	}
 }
 
-func (s *Settings) applyFile(path string, source Source) FileStatus {
+func (s *Settings) needsMore() bool {
+	return s.EndpointSource == sourceNone || s.AllowHostsSource == sourceNone
+}
+
+func (s *Settings) applyFile(path, source string) FileStatus {
 	vals, status := readSettingsFile(path)
-	if s.EndpointSource == SourceNone && vals[envOTLPEndpoint] != "" {
+	if s.EndpointSource == sourceNone && vals[envOTLPEndpoint] != "" {
 		s.Endpoint, s.EndpointSource = vals[envOTLPEndpoint], source
 	}
 
-	if s.AllowHostsSource == SourceNone && vals[envAllowHosts] != "" {
+	if s.AllowHostsSource == sourceNone && vals[envAllowHosts] != "" {
 		s.AllowHosts, s.AllowHostsSource = vals[envAllowHosts], source
 	}
 
@@ -175,11 +165,11 @@ func applyEnvironment(res *Settings, getenv func(string) string) error {
 			return err
 		}
 
-		res.Endpoint, res.EndpointSource = endpoint, SourceEnvironment
+		res.Endpoint, res.EndpointSource = endpoint, "environment"
 	}
 
 	if hosts := getenv(envAllowHosts); hosts != "" {
-		res.AllowHosts, res.AllowHostsSource = hosts, SourceEnvironment
+		res.AllowHosts, res.AllowHostsSource = hosts, "environment"
 	}
 
 	return nil
@@ -331,32 +321,4 @@ func IsHostAllowed(host, allowHosts string) bool {
 	}
 
 	return slices.Contains(allowed, normalized)
-}
-
-// NewTransport wraps base (or a default http.Transport) to block dials to disallowed hosts.
-func NewTransport(base *http.Transport, allowHosts string) *http.Transport {
-	transport := new(http.Transport)
-	if base != nil {
-		transport = base.Clone()
-	}
-
-	origDial := transport.DialContext
-	if origDial == nil {
-		origDial = new(net.Dialer).DialContext
-	}
-
-	transport.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
-		host, _, err := net.SplitHostPort(addr)
-		if err != nil {
-			host = addr
-		}
-
-		if !IsHostAllowed(host, allowHosts) {
-			return nil, fmt.Errorf("%w: %s", ErrDisallowedDestination, host)
-		}
-
-		return origDial(ctx, network, addr)
-	}
-
-	return transport
 }
