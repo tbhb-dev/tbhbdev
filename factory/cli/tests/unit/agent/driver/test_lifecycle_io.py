@@ -2,6 +2,7 @@
 
 import dataclasses
 import json
+import time
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
 from unittest.mock import DEFAULT, Mock
@@ -23,6 +24,7 @@ from tbhbdev.agent.driver import (
     metadata,
 )
 from tbhbdev.agent.driver.decisions import output
+from tbhbdev.support import polling
 
 if TYPE_CHECKING:
     from agent_driver_example import Remote
@@ -394,13 +396,9 @@ def test_kill_grace_and_poll_bounds(
     assert launch(remote) == 0
     config = dataclasses.replace(CONFIG, kill_grace_seconds=grace)
     run = metadata.load(config, "sample")
-    ticks = iter([0, 0, grace + 1, grace + 1, grace + 2])
+    ticks = iter([0, 0, grace + 1, grace + 1, grace + 2, grace + 2])
     sleeps: list[float] = []
-    monkeypatch.setattr(
-        lifecycle,
-        "time",
-        SimpleNamespace(monotonic=lambda: next(ticks), sleep=sleeps.append),
-    )
+    set_clock(monkeypatch, lambda: next(ticks), sleeps.append)
     scripts: list[str] = []
     timeouts: list[float] = []
 
@@ -537,3 +535,37 @@ def test_wait_keeps_an_unsandboxed_success(
     assert command("wait") == 0
     assert expected in capsys.readouterr().out
     assert metadata.metadata_path("sample").exists()
+
+
+def test_until_checks_once_after_deadline(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(time, "monotonic", lambda: 10)
+    checks: list[int] = []
+
+    def condition() -> bool:
+        checks.append(1)
+        return True
+
+    assert polling.until(condition, deadline=0, interval=1) is True
+    assert checks == [1]
+
+
+def test_until_sleeps_the_interval_until_the_condition_holds(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sleeps: list[float] = []
+    monkeypatch.setattr(time, "monotonic", lambda: 0)
+    monkeypatch.setattr(time, "sleep", sleeps.append)
+    answers = iter([False, False, True])
+
+    assert polling.until(lambda: next(answers), deadline=5, interval=0.25) is True
+    assert sleeps == [0.25, 0.25]
+
+
+def test_until_returns_false_at_the_deadline(monkeypatch: pytest.MonkeyPatch) -> None:
+    sleeps: list[float] = []
+    now = iter([0, 1, 2])
+    monkeypatch.setattr(time, "monotonic", lambda: next(now))
+    monkeypatch.setattr(time, "sleep", sleeps.append)
+
+    assert polling.until(lambda: False, deadline=2, interval=3) is False
+    assert sleeps == [3, 3]

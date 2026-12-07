@@ -1,1 +1,3 @@
-"""Shared helpers and types the CLI modules call instead of repeating their own."""
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+"""Shared low-level helpers and types for CLI modules, with no domain dependencies."""
