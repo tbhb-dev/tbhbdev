@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
-# cspell:words gometrics hotspots
+# cspell:words gometrics hotspots rdeps
 
 import json
 import os
@@ -60,6 +60,16 @@ class DesignReportTest(TestCase):
                 }
         total = "cumulative_component_dependency"
         assert go["totals"][total] == python["totals"][total] == 3
+
+    def test_go_test_reach_counts_tests_sharing_a_dependency(self) -> None:
+        # The rdeps file is what `bazel query 'kind(go_test, rdeps(//..., LIB))'`
+        # prints for each package: two tests, t1 on a and t2 on b, share c.
+        modules = snapshot(FIXTURES / "go_base.json")["modules"]
+        assert {name: m["test_files"] for name, m in modules.items()} == {
+            "a": 1,
+            "b": 2,
+            "c": 2,
+        }
 
     def test_go_base_and_head_change(self) -> None:
         base = snapshot(FIXTURES / "go_base.json")
