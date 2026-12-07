@@ -16,6 +16,7 @@ bzl_library(
         "//:defs",
         "//private:gomutants",
         "//tests/golangci:linters_bzl",
+        "//tests/siblings:linters_bzl",
         "@rules_go//go:def",
         "@tbhb_rules//quality:defs",
     ],

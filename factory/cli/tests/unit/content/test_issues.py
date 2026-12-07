@@ -88,13 +88,14 @@ def scans(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[tuple[str, st
             raise SystemExit(message)
 
     monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
-    monkeypatch.setattr(cw, "root", lambda: tmp_path)
 
-    def find_tool(name: str, **_kwargs: object) -> str:
-        assert _kwargs == {"unwrapped": True}
+    monkeypatch.setattr(cw, "git", Mock(return_value=(0, str(tmp_path))))
+
+    def resolve(name: str, top: Path, **_kwargs: object) -> str:
+        assert (top, _kwargs) == (tmp_path, {"unwrapped": True})
         return name
 
-    monkeypatch.setattr(cw, "find_tool", find_tool)
+    monkeypatch.setattr(cw, "resolve", resolve)
     monkeypatch.setattr(cw.secret_scan, "scan", scan)
     return seen
 
@@ -461,7 +462,7 @@ def test_relationship_write(
         ),
     ],
 )
-def test_alpha_issue_relationship(
+def test_issue_relationship(
     case: tuple[list[str], Call, str, cw.Json, int],
     dry_run: bool,
     monkeypatch: pytest.MonkeyPatch,
@@ -510,7 +511,7 @@ def test_alpha_issue_relationship(
 
 
 @pytest.mark.parametrize("ref", ["7", "#0", "#-7", "#²", "bad#7", "example/..#7"])
-def test_alpha_issue_relationship_rejects_bad_refs(
+def test_issue_relationship_rejects_bad_refs(
     ref: str,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
@@ -521,7 +522,7 @@ def test_alpha_issue_relationship_rejects_bad_refs(
 
 
 @pytest.mark.parametrize("direction", [(), ("--by", "#9", "--blocking", "#8")])
-def test_alpha_issue_relationship_requires_one_direction(
+def test_issue_relationship_requires_one_direction(
     direction: tuple[str, ...],
     capsys: pytest.CaptureFixture[str],
 ) -> None:

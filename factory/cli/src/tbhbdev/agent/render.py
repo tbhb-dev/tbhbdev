@@ -52,7 +52,7 @@ REVIEW_PUBLICATION = (
     "Keep the final verdict line in your final answer only. "
     "Follow the generated draft's guidance and run "
     "`tbhbdev review check N --no-lint`. "
-    "Leave exactly one `.git/tbhb-alpha/review-N.md` for the run host to post."
+    "Leave exactly one `.git/tbhbdev-state/review-N.md` for the run host to post."
 )
 
 

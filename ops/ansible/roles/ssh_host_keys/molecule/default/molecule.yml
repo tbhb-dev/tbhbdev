@@ -8,9 +8,22 @@ platforms:
   - name: ssh-host-keys-ubuntu-2604-${MOLECULE_RUN_ID:-local}
     image: ${MOLECULE_IMAGE}
     pre_build_image: true
+    groups:
+      - agent_hosts
+      - ssh_host_keys_test_targets
 prerun: false
 provisioner:
   name: ansible
+  inventory:
+    hosts:
+      agent_hosts:
+        hosts:
+          peer-b:
+          peer-a:
+        children:
+          windows:
+            hosts:
+              windows-peer:
   connection_options:
     ansible_connection: community.docker.docker_api
 verifier:

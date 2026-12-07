@@ -63,6 +63,37 @@ class DesignReportTest(TestCase):
                     budget.write_text(json.dumps(ceilings), encoding="utf-8")
                     assert run_report(["--check", str(budget), str(root)]) == status
 
+    def test_inline_exceptions_by_rule_id(self) -> None:
+        base = (
+            "a = 1  # noqa: E501\n"
+            "b = 2  # noqa: E501\n"
+            "c = f()  # type: ignore[attr-defined]\n"
+        )
+        head = base + (
+            "d = 3  # noqa: PLR0913, e501\n"
+            "e = 4  # noqa\n"
+            "f = g()  # pyrefly: ignore[bad-call]  # noqa: E501\n"
+            "h = i()  # type: ignore[attr-defined, misc]\n"
+            "j = k()  # pyright: ignore\n"
+        )
+        before = measure({"sample": base}, {})
+        after = measure({"sample": head}, {})
+        counts = {
+            "noqa E501": (2, 4),
+            "noqa PLR0913": (0, 1),
+            "noqa bare": (0, 1),
+            "type ignore attr-defined": (1, 2),
+            "type ignore misc": (0, 1),
+            "pyrefly ignore bad-call": (0, 1),
+            "pyright ignore bare": (0, 1),
+        }
+        table = difference(before, after)
+        for name, (old, new) in counts.items():
+            with self.subTest(name=name):
+                assert before["totals"].get(name, 0) == old
+                assert after["totals"][name] == new
+                assert f"| {name} | {old} | {new} | {new - old:+d} |" in table
+
     def test_annotations(self) -> None:
         fixture = FIXTURES / "annotations.txt"
         imports = "import typing as t\nfrom collections.abc import Mapping as M\n"

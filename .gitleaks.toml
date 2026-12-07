@@ -167,10 +167,6 @@ description = "This file states the rule's own pattern, which matches the direct
 paths = ['''^\.gitleaks\.toml$''']
 
 [[rules.allowlists]]
-description = "Tests that build agent paths as input for the hooks they test; the paths are fixtures, not credentials"
-paths = ['''^factory/cli/tests/test_alpha_(codex_trust|guard_gh_config_dir)\.py$''']
-
-[[rules.allowlists]]
 description = "The awrel MCP server reads its connect token from a file; .mcp.json names the file, not the token"
 paths = ['''^factory/cli/\.mcp\.json$''']
 regexTarget = "line"

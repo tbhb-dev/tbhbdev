@@ -35,7 +35,7 @@ def test_checks_for_changed_paths() -> None:
         "module-tidy pr-size prose pyrefly-cli"
     )
     assert set(always) == set(expected.split())
-    paths = ["factory/cli/src/tbhbdev/alpha/command.py", "README.md"]
+    paths = ["factory/cli/src/tbhbdev/command.py", "README.md"]
     assert preflight.checks_for(paths, has_draft=True) == (
         "affected-tests",
         "cli-coverage",
