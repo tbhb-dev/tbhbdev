@@ -80,7 +80,7 @@ def gh_api(method: str, path: str, body: Mapping[str, object] | None = None) -> 
             stdin="" if body is None else json.dumps(body),
             env=gh_env(os.environ, Path.home()),
         )
-    except gh_command.GhCommandError as exc:
+    except gh_command.GHCommandError as exc:
         stderr = cast("str", exc.stderr)
         why = " ".join(stderr.split())
         message = f"gh api {method} {path} failed (exit {exc.returncode}): {why}"

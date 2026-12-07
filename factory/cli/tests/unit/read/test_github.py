@@ -45,7 +45,7 @@ def test_gh_command_raises_one_error_with_the_exit_code_and_output(
     invoke = Mock(return_value=reply)
     monkeypatch.setattr(subprocess, "run", invoke)
 
-    with pytest.raises(gh_command.GhCommandError, match="exit 4") as error:
+    with pytest.raises(gh_command.GHCommandError, match="exit 4") as error:
         gh_command.run(argv, stdin=b"")
 
     assert invoke.call_args.args == (argv,)

@@ -97,7 +97,7 @@ def _gh_result[T: (str, bytes)](
         raise SystemExit(str(exc)) from None
     try:
         return gh_command.run(argv, stdin=stdin, cwd=cwd)
-    except gh_command.GhCommandError as exc:
+    except gh_command.GHCommandError as exc:
         return subprocess.CompletedProcess(
             exc.cmd, exc.returncode, exc.stdout, exc.stderr
         )

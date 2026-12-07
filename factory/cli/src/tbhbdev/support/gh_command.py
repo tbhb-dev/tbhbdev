@@ -14,7 +14,7 @@ if TYPE_CHECKING:
 GH = "gh"
 
 
-class GhCommandError(subprocess.CalledProcessError):
+class GHCommandError(subprocess.CalledProcessError):
     """GitHub CLI exited unsuccessfully, with its output and status captured."""
 
     @override
@@ -33,7 +33,7 @@ def run[T: (str, bytes)](
     """Run gh with its executable in argv and the supplied or inherited environment.
 
     The child cannot prompt. The type of stdin also selects the output type.
-    A nonzero exit raises GhCommandError.
+    A nonzero exit raises GHCommandError.
     """
     child_env = dict(os.environ if env is None else env)
     child_env["GH_PROMPT_DISABLED"] = "1"
@@ -49,5 +49,5 @@ def run[T: (str, bytes)](
         timeout=timeout,
     )
     if done.returncode != 0:
-        raise GhCommandError(done.returncode, command, done.stdout, done.stderr)
+        raise GHCommandError(done.returncode, command, done.stdout, done.stderr)
     return cast("subprocess.CompletedProcess[T]", done)
