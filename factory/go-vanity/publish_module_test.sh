@@ -5,8 +5,6 @@
 set -euo pipefail
 
 publisher="$TEST_SRCDIR/$PUBLISH_RLOCATIONPATH"
-git_tool="$TEST_SRCDIR/$GIT_RLOCATIONPATH"
-export PATH="${git_tool%/*}:$PATH"
 export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TEMPLATE_DIR=
 export GIT_AUTHOR_NAME=Rehearsal GIT_AUTHOR_EMAIL=rehearsal@example.com
 export GIT_COMMITTER_NAME=Rehearsal GIT_COMMITTER_EMAIL=rehearsal@example.com

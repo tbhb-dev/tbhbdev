@@ -25,14 +25,8 @@ sh_test(
     name = "publish_module_test",
     size = "small",
     srcs = ["publish_module_test.sh"],
-    data = [
-        "publish_module.sh",
-        "@tbhb_rules_git//:git",
-    ],
-    env = {
-        "GIT_RLOCATIONPATH": "$(rlocationpath @tbhb_rules_git//:git)",
-        "PUBLISH_RLOCATIONPATH": "$(rlocationpath :publish_module.sh)",
-    },
+    data = ["publish_module.sh"],
+    env = {"PUBLISH_RLOCATIONPATH": "$(rlocationpath :publish_module.sh)"},
 )
 
 # The Worker's own npm packages, which the TypeScript checks read.
