@@ -16,9 +16,7 @@ const siblingPrefix = "go.tbhb.dev/tbhbdev/factory/"
 
 // ManifestEntry describes the latest ancestor tag for one sibling module.
 type ManifestEntry struct {
-	Module  string
 	Version string
-	Commit  string
 	State   string
 }
 
@@ -31,13 +29,9 @@ func Check(manifestPath, goModPath, goSumPath string, release bool) error {
 		return fmt.Errorf("read go.mod: %w", err)
 	}
 	requires, err := parseGoMod(string(modBytes))
-	if err != nil {
+	if err != nil || len(requires) == 0 {
 		return err
 	}
-	if len(requires) == 0 {
-		return nil
-	}
-
 	manifestBytes, err := os.ReadFile(manifestPath)
 	if err != nil {
 		return fmt.Errorf("read manifest: %w", err)
@@ -46,7 +40,6 @@ func Check(manifestPath, goModPath, goSumPath string, release bool) error {
 	if err != nil {
 		return err
 	}
-
 	sumBytes, err := os.ReadFile(goSumPath)
 	if err != nil {
 		return fmt.Errorf("read go.sum: %w", err)
@@ -82,117 +75,72 @@ func parseManifest(content string) (map[string]ManifestEntry, error) {
 		if len(fields) != 4 {
 			return nil, fmt.Errorf("invalid manifest line %q", line)
 		}
-		entries[fields[0]] = ManifestEntry{
-			Module:  fields[0],
-			Version: fields[1],
-			Commit:  fields[2],
-			State:   fields[3],
-		}
+		entries[fields[0]] = ManifestEntry{Version: fields[1], State: fields[3]}
 	}
 	return entries, nil
 }
 
 func parseGoMod(content string) (map[string]string, error) {
 	requires := make(map[string]string)
-	inRequire := false
-	inReplace := false
-
+	section := ""
 	for raw := range strings.SplitSeq(content, "\n") {
 		code, comment, _ := strings.Cut(raw, "//")
 		line := strings.TrimSpace(code)
-		if line == "" {
-			continue
-		}
-		if line == ")" {
-			inRequire = false
-			inReplace = false
-			continue
-		}
-		if strings.HasPrefix(line, "require (") {
-			inRequire = true
-			continue
-		}
-		if strings.HasPrefix(line, "replace (") {
-			inReplace = true
-			continue
-		}
-
-		if inReplace || strings.HasPrefix(line, "replace ") {
-			spec := strings.TrimPrefix(line, "replace ")
-			if err := checkReplace(spec); err != nil {
-				return nil, err
+		switch {
+		case line == "", line == ")":
+			if line == ")" {
+				section = ""
 			}
-			continue
-		}
-
-		if inRequire || strings.HasPrefix(line, "require ") {
-			spec := strings.TrimPrefix(line, "require ")
-			fields := strings.Fields(spec)
-			if len(fields) < 2 {
-				continue
+		case strings.HasPrefix(line, "require ("):
+			section = "require"
+		case strings.HasPrefix(line, "replace ("):
+			section = "replace"
+		case section == "replace" || strings.HasPrefix(line, "replace "):
+			left, right, ok := strings.Cut(strings.TrimPrefix(line, "replace "), "=>")
+			lf, rf := strings.Fields(left), strings.Fields(right)
+			if ok && len(lf) > 0 && len(rf) > 0 {
+				if strings.HasPrefix(lf[0], siblingPrefix) {
+					return nil, fmt.Errorf("sibling replace directive is forbidden: %s", lf[0])
+				}
+				if strings.HasPrefix(rf[0], "./") || strings.HasPrefix(rf[0], "../") || strings.HasPrefix(rf[0], "/") {
+					return nil, fmt.Errorf("local replace directive is forbidden: %s", rf[0])
+				}
 			}
-			mod, ver := fields[0], fields[1]
-			if !strings.HasPrefix(mod, siblingPrefix) {
+		case section == "require" || strings.HasPrefix(line, "require "):
+			fields := strings.Fields(strings.TrimPrefix(line, "require "))
+			if len(fields) < 2 || !strings.HasPrefix(fields[0], siblingPrefix) {
 				continue
 			}
 			if strings.Contains(comment, "indirect") {
-				return nil, fmt.Errorf("sibling %s must be a direct dependency", mod)
+				return nil, fmt.Errorf("sibling %s must be a direct dependency", fields[0])
 			}
-			if !isReleaseSemver(ver) {
-				return nil, fmt.Errorf("sibling %s uses untagged version %s", mod, ver)
+			if !isReleaseSemver(fields[1]) {
+				return nil, fmt.Errorf("sibling %s uses untagged version %s", fields[0], fields[1])
 			}
-			requires[mod] = ver
+			requires[fields[0]] = fields[1]
 		}
 	}
 	return requires, nil
 }
 
-func checkReplace(spec string) error {
-	left, right, ok := strings.Cut(spec, "=>")
-	if !ok {
-		return nil
-	}
-	leftFields := strings.Fields(left)
-	rightFields := strings.Fields(right)
-	if len(leftFields) == 0 || len(rightFields) == 0 {
-		return nil
-	}
-	if strings.HasPrefix(leftFields[0], siblingPrefix) {
-		return fmt.Errorf("sibling replace directive is forbidden: %s", leftFields[0])
-	}
-	target := rightFields[0]
-	if strings.HasPrefix(target, "./") || strings.HasPrefix(target, "../") || strings.HasPrefix(target, "/") {
-		return fmt.Errorf("local replace directive is forbidden: %s", target)
-	}
-	return nil
-}
-
 func parseGoSum(content string) map[string]bool {
 	sums := make(map[string]bool)
 	for raw := range strings.SplitSeq(content, "\n") {
-		fields := strings.Fields(raw)
-		if len(fields) != 3 || !strings.HasPrefix(fields[2], "h1:") {
-			continue
+		if f := strings.Fields(raw); len(f) == 3 && strings.HasPrefix(f[2], "h1:") {
+			sums[f[0]+" "+f[1]] = true
 		}
-		sums[fields[0]+" "+fields[1]] = true
 	}
 	return sums
 }
 
 func isReleaseSemver(v string) bool {
 	rest, ok := strings.CutPrefix(v, "v")
-	if !ok {
-		return false
-	}
 	parts := strings.Split(rest, ".")
-	if len(parts) != 3 {
+	if !ok || len(parts) != 3 {
 		return false
 	}
 	for _, p := range parts {
-		if p == "" {
-			return false
-		}
-		if len(p) > 1 && p[0] == '0' {
+		if p == "" || (len(p) > 1 && p[0] == '0') {
 			return false
 		}
 		if _, err := strconv.Atoi(p); err != nil {

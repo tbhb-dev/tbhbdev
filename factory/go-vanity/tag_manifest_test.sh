@@ -17,11 +17,10 @@ cd "$TEST_TMPDIR/work"
 for mod in config x; do
   mkdir -p "factory/$mod/pkg"
   printf 'module go.tbhb.dev/tbhbdev/factory/%s\n' "$mod" >"factory/$mod/go.mod"
-  printf '' >"factory/$mod/go.sum"
+  : >"factory/$mod/go.sum"
   printf 'package pkg\n' >"factory/$mod/pkg/source.go"
 done
-git add factory
-git commit -qm 'Initial modules'
+git add factory && git commit -qm 'Initial modules'
 c1=$(git rev-parse HEAD)
 git tag -a 'factory/config/v0.1.9' -m 'config v0.1.9' "$c1"
 
@@ -38,28 +37,22 @@ git commit -qam 'Divergent config'
 c_side=$(git rev-parse HEAD)
 git tag -a 'factory/config/v0.1.11' -m 'config v0.1.11' "$c_side"
 git push -q origin side "refs/tags/factory/config/v0.1.11:refs/tags/factory/config/v0.1.11"
-
 git checkout -q main
 
-# Numeric tag order (v0.1.10 > v0.1.9) and divergent history (v0.1.11 ignored).
 bash "$generator" --out "$TEST_TMPDIR/m1.txt"
-expected_m1=$(printf 'go.tbhb.dev/tbhbdev/factory/config v0.1.10 %s clean\ngo.tbhb.dev/tbhbdev/factory/x none - dirty' "$c2")
 m1=$(<"$TEST_TMPDIR/m1.txt")
-[[ $m1 == "$expected_m1" ]]
+[[ $m1 == "$(printf 'go.tbhb.dev/tbhbdev/factory/config v0.1.10 %s clean\ngo.tbhb.dev/tbhbdev/factory/x none - dirty' "$c2")" ]]
 
 # Late tag on the same commit changes the manifest output.
 git tag -a 'factory/config/v0.1.12' -m 'late tag' "$c2"
 git push -q origin "refs/tags/factory/config/v0.1.12:refs/tags/factory/config/v0.1.12"
 bash "$generator" --out "$TEST_TMPDIR/m2.txt"
-expected_m2=$(printf 'go.tbhb.dev/tbhbdev/factory/config v0.1.12 %s clean\ngo.tbhb.dev/tbhbdev/factory/x none - dirty' "$c2")
 m2=$(<"$TEST_TMPDIR/m2.txt")
-[[ $m2 == "$expected_m2" ]]
+[[ $m2 == "$(printf 'go.tbhb.dev/tbhbdev/factory/config v0.1.12 %s clean\ngo.tbhb.dev/tbhbdev/factory/x none - dirty' "$c2")" ]]
 
 # Untagged release source change marks the module dirty.
 printf 'const Untagged = 1\n' >>factory/config/pkg/source.go
-git commit -qam 'Untagged release source change'
-git push -q origin main
+git commit -qam 'Untagged release source change' && git push -q origin main
 bash "$generator" --out "$TEST_TMPDIR/m3.txt"
-expected_m3=$(printf 'go.tbhb.dev/tbhbdev/factory/config v0.1.12 %s dirty\ngo.tbhb.dev/tbhbdev/factory/x none - dirty' "$c2")
 m3=$(<"$TEST_TMPDIR/m3.txt")
-[[ $m3 == "$expected_m3" ]]
+[[ $m3 == "$(printf 'go.tbhb.dev/tbhbdev/factory/config v0.1.12 %s dirty\ngo.tbhb.dev/tbhbdev/factory/x none - dirty' "$c2")" ]]
