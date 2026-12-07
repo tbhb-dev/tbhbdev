@@ -38,7 +38,7 @@ None.
 
 ## Resolution criteria
 
-- AC1: on [`main`](https://github.com/tbhb-dev/tbhbdev/blob/main/factory/cli/src/tbhbdev/agent/run_host/execution.py), assign distinct non-1 exit codes (or record failure classes) for `Invalid`/`OSError`/`ValueError`/`SubprocessError`. Log exception messages.
+- AC1: on [`main`](https://github.com/tbhb-dev/tbhbdev/blob/main/factory/cli/src/tbhbdev/agent/run_host/execution.py), assign `Invalid` and `OSError`/`ValueError`/`SubprocessError` distinct non-1 exit codes (or record failure classes). Log exception messages.
 
 ## Recurrence check
 
