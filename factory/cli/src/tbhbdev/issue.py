@@ -24,12 +24,13 @@ from tbhbdev import (
     issue_status,
     userconfig,
 )
-from tbhbdev.content import issue_client, issue_read, issue_relations, issue_restore
+from tbhbdev.content import issue_client, issue_read, issue_relations
 from tbhbdev.content import issues as content
 from tbhbdev.content.issue_client import GitHubClient, SubprocessError, visibility
 from tbhbdev.content.issues import IssueRef, WorkNote
 from tbhbdev.support import locks
 from tbhbdev.userconfig import ConfigError
+lazy from tbhbdev.content import issue_restore
 lazy from tbhbdev.pull_request import close, issue_creation
 
 _NOTE = re.compile(r"\A---(\r?\n)(.*?)^---[ \t]*(?=\r?$)", re.MULTILINE | re.DOTALL)
@@ -37,7 +38,7 @@ _NOTE = re.compile(r"\A---(\r?\n)(.*?)^---[ \t]*(?=\r?$)", re.MULTILINE | re.DOT
 EXIT_STALE = 75
 
 READ_VERBS = frozenset({"list", "show"})
-NEW_VERBS = READ_VERBS | set("update comment reopen view move export restore".split())  # noqa: SIM905
+NEW_VERBS = READ_VERBS | {"update", "comment", "reopen", "view", "move", "export"}
 
 
 class _UsageError(Exception):
@@ -510,6 +511,6 @@ def main(argv: list[str], prog: str) -> int:
         "move-touches",
     }:
         return _run_staged(argv, prog)
-    if argv and argv[0] in NEW_VERBS:
+    if argv and argv[0] in NEW_VERBS | {"restore"}:
         return _run_new(argv, prog)
     return close.main(["issue", *argv], prog=prog)

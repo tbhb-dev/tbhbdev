@@ -2,6 +2,7 @@
 
 import json
 import re
+from contextlib import suppress
 from hashlib import sha256
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple, cast
@@ -67,17 +68,12 @@ def _staged(staging: Path) -> dict[Path, Json]:
 
 
 def _records(raw: bytes) -> list[Json]:
-    try:
+    with suppress(AttributeError, KeyError, TypeError, ValueError):
         records = cast("list[Json]", json.loads(raw)["issues"])
-        valid = all(
-            {"address", "title", "state"} <= record.keys() for record in records
-        )
-    except AttributeError, KeyError, TypeError, ValueError:
-        valid = False
-    if not valid:
-        msg = "the bundle is not an issue export"
-        raise Refused(msg)
-    return records
+        if all({"address", "title", "state"} <= record.keys() for record in records):
+            return records
+    msg = "the bundle is not an issue export"
+    raise Refused(msg)
 
 
 def _matches(record: Json, staged: dict[Path, Json]) -> list[Path]:
@@ -91,6 +87,28 @@ def _matches(record: Json, staged: dict[Path, Json]) -> list[Path]:
     ]
 
 
+def _slug_for(record: Json, taken: set[str]) -> str:
+    """Reserve a slug no staged record or earlier record in the bundle uses."""
+    slug = base = _slug(record["title"])
+    count = 1
+    while slug in taken:
+        count += 1
+        slug = f"{base}-{count}"
+    taken.add(slug)
+    return slug
+
+
+def _steps(record: Json, match: Path | None, slug: str, staging: Path) -> list[_Step]:
+    path = f"{record.get('visibility', 'private')}/{record['state']}/{slug}.json"
+    text = _text(record)
+    if match is None:
+        return [_Step("create", path, text)]
+    steps = [_Step("move", path, text, str(match))] if str(match) != path else []
+    if (staging / match).read_text("utf-8") != text:
+        steps.append(_Step("replace", path, text))
+    return steps
+
+
 def _plan(
     records: list[Json], staged: dict[Path, Json], staging: Path
 ) -> tuple[list[_Step], list[str]]:
@@ -100,28 +118,18 @@ def _plan(
     seen: set[str] = set()
     for record in sorted(records, key=lambda r: str(r["address"])):
         address = str(record["address"])
-        place = record.get("visibility", "private")
         matches = _matches(record, staged)
-        if address in seen or len(matches) > 1 or place not in _PLACES:
+        if (
+            address in seen
+            or len(matches) > 1
+            or record.get("visibility", "private") not in _PLACES
+        ):
             conflicts.append(f"{address}: duplicate, ambiguous or unplaceable record")
             continue
         seen.add(address)
-        if matches:
-            slug = matches[0].stem
-        else:
-            slug = base = _slug(record["title"])
-            count = 1
-            while slug in taken:
-                count += 1
-                slug = f"{base}-{count}"
-            taken.add(slug)
-        path = f"{place}/{record['state']}/{slug}.json"
-        text = _text(record)
-        if matches and str(matches[0]) != path:
-            steps.append(_Step("move", path, text, str(matches[0])))
-        if not matches or (staging / matches[0]).read_text("utf-8") != text:
-            op = "replace" if matches else "create"
-            steps.append(_Step(op, path, text))
+        match = matches[0] if matches else None
+        slug = match.stem if match else _slug_for(record, taken)
+        steps += _steps(record, match, slug, staging)
     return steps, conflicts
 
 
