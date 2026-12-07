@@ -82,7 +82,7 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":issue_client",
-        ":issue_relationships",
+        ":issue_link_checks",
         ":issues",
         "//factory/cli/src/tbhbdev:content_model",
     ],
@@ -109,6 +109,18 @@ cli_py_library(
     deps = [
         ":issue_client",
         ":issue_journal",
+        ":issue_link_checks",
+        "//factory/cli/src/tbhbdev:content_model",
+    ],
+)
+
+cli_py_library(
+    name = "issue_link_checks",
+    srcs = ["issue_link_checks.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":issue_client",
         "//factory/cli/src/tbhbdev:content_model",
     ],
 )
@@ -120,7 +132,7 @@ cli_py_library(
     pyi_deps = [":issue_client"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        ":issue_relationships",
+        ":issue_link_checks",
         ":issues",
         "//factory/cli/src/tbhbdev:content_model",
     ],
@@ -198,7 +210,7 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":issue_client",
-        ":issue_relationships",
+        ":issue_link_checks",
         ":issue_transitions",
         "//factory/cli/src/tbhbdev:content_model",
     ],
