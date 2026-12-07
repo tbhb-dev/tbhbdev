@@ -219,16 +219,16 @@ def test_prepare_uses_one_worktree_and_private_destinations(
 
 def assert_stop_config(codex_home: Path, program: str = "tbhbdev") -> None:
     path = codex_home / "hooks.json"
-    command = f"{program} run-stop-hook codex # tbhbdev alpha install"
+    command = f"{program} run-stop-hook codex # tbhbdev install"
     handler = {"type": "command", "command": command, "timeout": 600}
     guard = {
         "type": "command",
-        "command": f"{program} guard-gh-poll # tbhbdev alpha install",
+        "command": f"{program} guard-gh-poll # tbhbdev install",
         "timeout": 600,
     }
     record = {
         "type": "command",
-        "command": f"{program} identity record codex # tbhbdev alpha install",
+        "command": f"{program} identity record codex # tbhbdev install",
         "timeout": 600,
     }
     assert json.loads(path.read_text()) == {

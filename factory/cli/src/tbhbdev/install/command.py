@@ -9,7 +9,7 @@ from tbhbdev.install.arguments import build_parser
 from tbhbdev.install.check_tools import install_check_tools
 from tbhbdev.install.config import install_config
 from tbhbdev.install.git.hooks import install_git_hooks
-from tbhbdev.install.model import CLAUDE, HARNESSES
+from tbhbdev.install.model import HARNESSES
 from tbhbdev.install.session import session_start
 from tbhbdev.install.shims import install_gh_shim, install_ssh_shim
 from tbhbdev.install.statusline.pin import install_statusline
@@ -36,12 +36,19 @@ def main(argv: list[str], prog: str) -> int:
     env = os.environ
     if args.hook:
         return session_start(env)
+    if args.hooks_only:
+        return install_harness_hooks(dry_run=False)
     status = install_check_tools(dry_run=args.dry_run)
     status |= install_git_hooks(None, dry_run=args.dry_run)
     status |= install_gh_shim(dry_run=args.dry_run)
     status |= install_ssh_shim(dry_run=args.dry_run)
+    status |= install_harness_hooks(dry_run=args.dry_run)
+    status |= install_statusline(env, dry_run=args.dry_run)
+    return status
+
+
+def install_harness_hooks(*, dry_run: bool) -> int:
+    status = 0
     for harness in HARNESSES:
-        status |= install_config(harness, env, dry_run=args.dry_run)
-        if harness == CLAUDE:
-            status |= install_statusline(env, dry_run=args.dry_run)
+        status |= install_config(harness, os.environ, dry_run=dry_run)
     return status

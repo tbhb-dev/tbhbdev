@@ -55,7 +55,7 @@ describe("handle", () => {
     );
   });
 
-  it("publishes exactly the seven modules", () => {
+  it("publishes exactly the eight modules", () => {
     expect([...MODULES].sort()).toEqual([
       "afakt",
       "afenc",
@@ -64,6 +64,39 @@ describe("handle", () => {
       "awrel",
       "event-gateway",
       "gomodscan",
+      "tbhbdev",
     ]);
+  });
+
+  it.each([
+    "/tbhbdev?go-get=1",
+    "/tbhbdev/factory/cli?go-get=1",
+    "/tbhbdev/factory/config?go-get=1",
+    "/tbhbdev/factory/x?go-get=1",
+    "/tbhbdev/factory/cli/cmd/tbhbdev-next?go-get=1",
+    "/tbhbdev/factory/config/internal/schema?go-get=1",
+    "/tbhbdev/factory/x/pkg?go-get=1",
+  ])("serves tbhbdev discovery for %s", async (path) => {
+    const response = get(path);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toBe(
+      "text/html; charset=utf-8",
+    );
+    expect(response.headers.get("cache-control")).toBe("public, max-age=300");
+    const repo = "https://github.com/tbhb-dev/tbhbdev";
+    expect(await response.text()).toBe(`<!doctype html>
+<html><head><meta charset="utf-8">
+<meta name="go-import" content="go.tbhb.dev/tbhbdev git ${repo}">
+<meta name="go-source" content="go.tbhb.dev/tbhbdev ${repo} ${repo}/tree/main{/dir} ${repo}/blob/main{/dir}/{file}#L{line}">
+</head><body>go get go.tbhb.dev/tbhbdev</body></html>
+`);
+  });
+
+  it("redirects tbhbdev module paths to pkg.go.dev", () => {
+    const response = get("/tbhbdev/factory/cli");
+    expect(response.status).toBe(302);
+    expect(response.headers.get("location")).toBe(
+      "https://pkg.go.dev/go.tbhb.dev/tbhbdev/factory/cli",
+    );
   });
 });

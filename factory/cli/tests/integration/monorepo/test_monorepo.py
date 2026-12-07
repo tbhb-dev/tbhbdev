@@ -688,7 +688,9 @@ def test_help_and_docs_name_only_jobs_that_ci_has(
     jobs = set(workflow["jobs"])
     assert run("--help") == 0
     help_text = capsys.readouterr().out
-    docs = (WORKSPACE / "factory/cli/docs/reference/alpha/monorepo.md").read_text()
+    docs = (
+        WORKSPACE / "factory/cli/docs/reference/agent-tools/monorepo.md"
+    ).read_text()
     for text in (help_text, docs):
         named = set(re.findall(r"`([\w-]+)` job\b", " ".join(text.split())))
         assert named <= jobs

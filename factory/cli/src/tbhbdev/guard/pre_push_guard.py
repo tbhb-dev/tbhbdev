@@ -27,8 +27,8 @@ from tbhbdev.gh_app.shim import RUN_NAME_ENV, agent_operation, session_root
 from tbhbdev.guard import push_rules as rules
 from tbhbdev.guard.payload import Refusal
 from tbhbdev.identity.commit.policy import AGENT_EMAIL
-from tbhbdev.pull_request import preflight_gate
 from tbhbdev.run_telemetry.refusals import send_refusal
+from tbhbdev.support import preflight_gate
 from tbhbdev.support.git import git, is_tbhb_dev_url
 from tbhbdev.support.process import run
 

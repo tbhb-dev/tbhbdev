@@ -25,4 +25,7 @@ def build_parser(prog: str) -> argparse.ArgumentParser:
             "hooks of the payload's worktree"
         ),
     )
+    mode.add_argument(
+        "--hooks-only", action="store_true", help="update user-level harness hooks"
+    )
     return parser

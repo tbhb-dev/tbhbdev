@@ -19,7 +19,7 @@ import sys
 def main(argv: list[str]) -> int:
     source, path = argv
     python_path = [source, *filter(None, [os.environ.get("PYTHONPATH")])]
-    command = [sys.executable, "-m", "tbhbdev", "alpha", "review", "policy", "check"]
+    command = [sys.executable, "-m", "tbhbdev", "review", "policy", "check"]
     result = subprocess.run(  # noqa: S603  # nosec B603
         [*command, path],
         check=False,

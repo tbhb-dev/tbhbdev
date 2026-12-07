@@ -40,6 +40,8 @@ No runtime IO, environment, decoder, `io/fs`, `os` or `koanf` imports in any con
 
 For `cli.github_timeout`, a default of `20s`, user setting of `8s`, environment value of `6s` and supplied flag of `5s` produce `5s` with the flag as origin. Accept positive durations through `20s`. Quota defaults are 300 for `gh_budget.hourly_limit` and 1000 for `core_floor`. Accept integer zero. Analytics defaults to port 5432 and accepts 1 to 65535. A present empty `PGPORT` is invalid. Port the non-blank strings, distinct roles and owner/user check. Compare shared Python/Go fixtures for agreed values, and record deliberate differences. Python accepts relative `XDG` home and ignores extra tables. Go falls back to the standard home and rejects unknown tables, including newly added Python tables until registered. Seed a quoted dotted key inside a declared map and an array of tables to check lossless decoding.
 
+The Go quota values and their origins in `config show` describe the request sent to the reservation helper. In an agent session, the helper also reads the operator source used by the ordinary Python shim. It enforces the smaller hourly limit and the larger core floor, preserving explicit zero. Reservation diagnostics report those enforced values and their origins. [Quota adapter](N-adapters.md)
+
 ## Port inventory
 
 | Python input | Go owner and parity fixture |

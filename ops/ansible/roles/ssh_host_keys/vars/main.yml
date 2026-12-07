@@ -1,4 +1,7 @@
 ---
+ssh_host_keys_peers: >-
+  {{ groups['agent_hosts'] | difference(groups['windows'] | default([]))
+  | difference([inventory_hostname]) | sort }}
 # These derive from the account being handled, so the argument specs can't validate them.
 ssh_host_keys_home: "{{ ('/Users' if ansible_facts.system == 'Darwin' else '/home') + '/' + ssh_host_keys_user }}"
 ssh_host_keys_directory: "{{ ssh_host_keys_home }}/.ssh"

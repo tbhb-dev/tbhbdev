@@ -98,7 +98,7 @@ def lock_is_free(path: Path) -> bool:
 def test_locked_holds_an_exclusive_lock_and_creates_the_store(
     tmp_path: Path,
 ) -> None:
-    store = tmp_path / "x" / "tbhb-alpha"
+    store = tmp_path / "x" / "tbhbdev-state"
     with storage.locked(store):
         assert not lock_is_free(store / "lock")
     assert lock_is_free(store / "lock")
@@ -111,7 +111,7 @@ def test_state_dir_and_repo_info(
     repo: Path, plain_checkout: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.chdir(repo)
-    store = repo / ".git" / "tbhb-alpha"
+    store = repo / ".git" / "tbhbdev-state"
     assert storage.state_dir() == store
     assert storage.state_dir(repo) == store
     assert storage.state_dir(plain_checkout) is None
@@ -123,18 +123,18 @@ def test_state_dir_and_repo_info(
 
 def test_stores_in_a_path_with_a_space(tmp_path: Path) -> None:
     spaced = init_repo(tmp_path / "a b")
-    store = spaced / ".git" / "tbhb-alpha"
+    store = spaced / ".git" / "tbhbdev-state"
     assert storage.stores(spaced) == [store]
 
 
 def test_each_worktree_has_its_own_store(repo: Path, tmp_path: Path) -> None:
     tree = add_worktree(repo, tmp_path / "wt")
     common = repo / ".git"
-    own = common / "worktrees" / "wt" / "tbhb-alpha"
-    assert storage.repo_info(tree) == storage.Repo(tree, own, common / "tbhb-alpha")
+    own = common / "worktrees" / "wt" / "tbhbdev-state"
+    assert storage.repo_info(tree) == storage.Repo(tree, own, common / "tbhbdev-state")
     assert storage.state_dir(tree) == own
-    assert storage.stores(tree) == [common / "tbhb-alpha", own]
-    assert storage.stores(repo) == [own, common / "tbhb-alpha"]
+    assert storage.stores(tree) == [common / "tbhbdev-state", own]
+    assert storage.stores(repo) == [own, common / "tbhbdev-state"]
 
 
 def test_the_repository_record_outranks_the_user_store(repo: Path) -> None:
@@ -143,14 +143,15 @@ def test_the_repository_record_outranks_the_user_store(repo: Path) -> None:
         storage.user_store() / f"{'a' * 16}.json", {"model": "u", "effort": "high"}
     )
     storage.write_json(
-        repo / ".git" / "tbhb-alpha" / "sessions" / f"{'a' * 16}.json", {"model": "m"}
+        repo / ".git" / "tbhbdev-state" / "sessions" / f"{'a' * 16}.json",
+        {"model": "m"},
     )
     assert sessions.load_record(ROOT) == {"model": "m", "effort": "high"}
 
 
 def test_the_user_store_is_private(repo: Path, tmp_path: Path) -> None:
     user = storage.user_store()
-    assert user == tmp_path / "home" / ".local" / "state" / "tbhbdev" / "tbhb-alpha"
+    assert user == tmp_path / "home" / ".local" / "state" / "tbhbdev" / "tbhbdev-state"
     user.mkdir(parents=True, mode=0o755)
     user.chmod(0o755)
     leftover = user / f"{'a' * 16}.json.{os.getpid()}.tmp"
@@ -173,7 +174,7 @@ def test_a_user_store_it_cant_write_keeps_the_repository_record(repo: Path) -> N
     storage.user_store().parent.mkdir(parents=True)
     storage.user_store().write_text("not a directory")
     sessions.write_record(ROOT, {"model": "m"}, repo)
-    path = repo / ".git" / "tbhb-alpha" / "sessions" / f"{'a' * 16}.json"
+    path = repo / ".git" / "tbhbdev-state" / "sessions" / f"{'a' * 16}.json"
     assert loaded(path) == {"model": "m"}
     assert storage.user_store().read_text() == "not a directory"
 
@@ -182,11 +183,11 @@ def test_the_user_store_follows_xdg_state_home(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
-    assert storage.user_store() == tmp_path / "state" / "tbhbdev" / "tbhb-alpha"
+    assert storage.user_store() == tmp_path / "state" / "tbhbdev" / "tbhbdev-state"
     monkeypatch.setenv("XDG_STATE_HOME", "")
     assert (
         storage.user_store()
-        == Path.home() / ".local" / "state" / "tbhbdev" / "tbhb-alpha"
+        == Path.home() / ".local" / "state" / "tbhbdev" / "tbhbdev-state"
     )
 
 
@@ -233,7 +234,7 @@ def test_the_user_store_keeps_commands_private(repo: Path) -> None:
         assert stat.S_IMODE(path.stat().st_mode) == 0o600
         assert (
             path.name
-            == next((repo / ".git" / "tbhb-alpha" / "cmds").rglob("*.json")).name
+            == next((repo / ".git" / "tbhbdev-state" / "cmds").rglob("*.json")).name
         )
         claude_commands.finish_command(ROOT, "ls", CHILD, repo)
     finally:
@@ -288,7 +289,7 @@ def test_repo_info_handles_spaces_in_paths(
 ) -> None:
     path = init_repo(tmp_path / "my repo")
     monkeypatch.chdir(path)
-    store = path / ".git" / "tbhb-alpha"
+    store = path / ".git" / "tbhbdev-state"
     assert storage.repo_info() == storage.Repo(path, store, store)
 
 

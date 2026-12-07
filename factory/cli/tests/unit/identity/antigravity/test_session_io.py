@@ -183,7 +183,8 @@ def test_cmd_record_agy_edit(repo: Path, monkeypatch: pytest.MonkeyPatch) -> Non
     }
     assert no_start(loaded(storage.user_store() / name)) == expected
     assert (
-        no_start(loaded(repo / ".git" / "tbhb-alpha" / "sessions" / name)) == expected
+        no_start(loaded(repo / ".git" / "tbhbdev-state" / "sessions" / name))
+        == expected
     )
     (got,) = receipts_of(repo, records.sha256_64(CONV))
     assert (got["path"], got["effort"], got["surface"]) == ("hello.txt", "low", "cli")
@@ -443,7 +444,7 @@ def test_cmd_record_agy_claims_the_launch_and_keeps_the_start(
     name = f"{records.hx(sid)}.json"
     for store in (
         storage.user_store() / name,
-        repo / ".git" / "tbhb-alpha" / "sessions" / name,
+        repo / ".git" / "tbhbdev-state" / "sessions" / name,
     ):
         assert {k: loaded(store).get(k) for k in want} == want
 
