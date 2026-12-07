@@ -16,7 +16,7 @@ parent: README.md
 
 <!-- cspell:words forbidigo stdlib -->
 
-File this Epic with the Initiative ‘The factory runs on a Go command-line tool’ as its parent. Set the Epic’s `parent_slug` to `initiative-the-factory-runs-on-a-go-cli`.
+Before filing the Epic, look up the Initiative titled ‘The factory runs on a Go command-line tool’ in the tracker by exact title and confirm its type. If the tracker confirms the Initiative is missing, file it first and use the reference the tracker returns. Record the reference in the filing draft’s required `parent` field in `owner/repo#N` format. The public issue search returned an empty result for this title. Keep Epic filing blocked until the real reference is available, and keep private tracker identifiers out of public text. [Epic schema](../../../cli/src/tbhbdev/pm/schemas/issue.epic.cue)
 
 After approval file the remaining rows in this appendix and the [tooling](H-bootstrap-tooling.md), [checks](H-bootstrap-checks.md), and delivery appendices. Skip rows marked **complete** or **file later**. Lists give direct blockers. Repository rows include tests and BUILD changes in one PR (400 code lines, 1,500 raw). File plan records for loop tooling issues B1, B3, and D1b so their blockers resolve. Use generic briefs through B3. [Delivery](H-bootstrap-delivery.md) · [Checks and command-line arc42 sections](H-bootstrap-checks.md)
 
@@ -67,7 +67,7 @@ Index each standard on merge. Check headings, links, and rule IDs. [Standards an
 | 12c. Bind the config loader | [10, 12] | Pin config and connect the resolver to the loader for work commands. Verify the local Bazel edge, standalone zip and golden worktree origins through the Factory. |
 | 12a. Class dispatch and hook fixture | [12c] | Classify before parsing. Create the test-only `tbhbdev-next-e2e` main and link its hook through the production input, dispatch, and invocation path. Declare the fixture binary as `data` in the linked-process `go_test`. Check fixed stdin, exact response/status and untouched wrapper `argv`. |
 | 12b. Version leaf (**file later**) | [12] | Check both help forms and version JSON against the linked stamp. |
-| 13. Config inspection (**file later**) | [12c] | Wire both leaves to the Factory snapshot. Test origins, masks, and offline failures. Check that `config show` reports the quota limit as zero and identifies the worktree as its source. Check Gazelle’s sibling edge, standalone build, lint, arch, pin, and package checks. |
+| 13. Config inspection (**file later**) | [12c] | Wire both leaves to the Factory snapshot. Test origins, masks, and offline failures. Check that `config show` reports both requested quota values and their Go origins, including a zero limit from the worktree and defaults under `--no-user-config`. Issue 17 checks the enforced values in reservation diagnostics. Check Gazelle’s sibling edge, standalone build, lint, arch, pin, and package checks. |
 
 ## Parallel width
 
