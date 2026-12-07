@@ -3,7 +3,7 @@
 import json
 from datetime import datetime
 
-type Json = dict[str, Json] | list[Json] | str | int | float | bool | None
+lazy from tbhbdev.support.json import JSONValue
 
 
 def timestamp(value: object) -> datetime:
@@ -33,7 +33,7 @@ TOKEN_SCHEMA: Schema = {
 }
 
 
-def json_type(value: Json) -> str:
+def json_type(value: JSONValue) -> str:
     return {
         dict: "object",
         list: "array",
@@ -45,7 +45,7 @@ def json_type(value: Json) -> str:
     }[type(value)]
 
 
-def field(value: Json, expected: str | Schema, key: str) -> str | None:
+def field(value: JSONValue, expected: str | Schema, key: str) -> str | None:
     if isinstance(expected, dict):
         return None if value is None else fields(value, expected, key)
     if value is None and expected == "optional string":
@@ -55,7 +55,7 @@ def field(value: Json, expected: str | Schema, key: str) -> str | None:
     return None
 
 
-def fields(value: Json, schema: Schema, key: str) -> str | None:
+def fields(value: JSONValue, schema: Schema, key: str) -> str | None:
     if not isinstance(value, dict):
         return f"{key}: found {json_type(value)}; expected object"
     for name, item in value.items():
@@ -70,7 +70,9 @@ def fields(value: Json, schema: Schema, key: str) -> str | None:
     return None
 
 
-def refresh_time(source: dict[str, Json], refreshed: dict[str, Json]) -> str | None:
+def refresh_time(
+    source: dict[str, JSONValue], refreshed: dict[str, JSONValue]
+) -> str | None:
     if "last_refresh" not in refreshed:
         return None
     for document in (source, refreshed):
@@ -92,8 +94,8 @@ def refresh_time(source: dict[str, Json], refreshed: dict[str, Json]) -> str | N
 
 def validate(before: str | None, after: str) -> str | None:
     try:
-        source: Json = json.loads(before) if before is not None else {}
-        refreshed: Json = json.loads(after)
+        source: JSONValue = json.loads(before) if before is not None else {}
+        refreshed: JSONValue = json.loads(after)
     except ValueError, TypeError:
         return "auth: found invalid JSON"
     if not isinstance(source, dict):
