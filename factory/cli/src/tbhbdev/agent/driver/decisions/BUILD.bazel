@@ -54,6 +54,7 @@ cli_py_library(
         ":credentials",
         "//factory/cli/src/tbhbdev/agent:model",
         "//factory/cli/src/tbhbdev/agent/decisions:request",
+        "//factory/cli/src/tbhbdev/support:preflight_policy",
     ],
 )
 
