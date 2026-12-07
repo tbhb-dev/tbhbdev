@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package telemetry resolves OTLP endpoint settings and enforces the destination allowlist.
+// Package telemetry exports command invocations to allowed OTLP destinations.
 package telemetry
 
 import (

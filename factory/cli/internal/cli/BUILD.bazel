@@ -14,11 +14,19 @@ go_library(
     srcs = ["root.go"],
     importpath = "go.tbhb.dev/tbhbdev/factory/cli/internal/cli",
     visibility = ["//factory/cli:__subpackages__"],
+    deps = ["//factory/cli/internal/adapters/telemetry"],
 )
 
 go_test(
     name = "cli_test",
     srcs = ["root_test.go"],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = [":cli"],
+    deps = [
+        ":cli",
+        "@io_opentelemetry_go_proto_otlp//collector/logs/v1:logs",
+        "@io_opentelemetry_go_proto_otlp//collector/trace/v1:trace",
+        "@io_opentelemetry_go_proto_otlp//common/v1:common",
+        "@io_opentelemetry_go_proto_otlp//trace/v1:trace",
+        "@org_golang_google_protobuf//proto",
+    ],
 )

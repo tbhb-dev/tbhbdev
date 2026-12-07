@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+[build-binary] env GOCACHE=$WORK/go-cache GOWORK=off GOTOOLCHAIN=local
+[build-binary] exec go -C $CLI_MODULE build -o $E2E_BINARY ./cmd/tbhbdev-next-e2e
+
+env OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:1
+env TBHB_TELEMETRY_ALLOW_HOSTS=allowed.invalid
+env OTEL_RESOURCE_ATTRIBUTES=broken
+
+exec sh -c '"$E2E_BINARY" hook --help --unknown-flag -- first second < allow.txt; echo "status=$?"'
+cmp stdout allow-out.txt
+cmp stderr empty.txt
+
+exec sh -c '"$E2E_BINARY" hook --help --unknown-flag -- first second < deny.txt; echo "status=$?"'
+cmp stdout deny-out.txt
+cmp stderr empty.txt
+
+! exec $E2E_BINARY unknown --unknown-flag
+cmp stdout empty.txt
+cmp stderr unknown.txt
+
+-- allow.txt --
+allow
+-- deny.txt --
+deny
+-- allow-out.txt --
+{"decision":"allow","args":["--help","--unknown-flag","--","first","second"]}
+status=0
+-- deny-out.txt --
+{"decision":"deny","args":["--help","--unknown-flag","--","first","second"]}
+status=2
+-- unknown.txt --
+unknown command "unknown"
+-- empty.txt --

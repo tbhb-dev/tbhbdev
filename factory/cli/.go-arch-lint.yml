@@ -9,21 +9,27 @@ allow:
   deepScan: false
 
 vendors:
+  logr: {in: github.com/go-logr/logr}
+  otel: {in: [go.opentelemetry.io/otel, go.opentelemetry.io/otel/**]}
   packages: {in: golang.org/x/tools/go/packages}
+  otlp: {in: go.opentelemetry.io/proto/otlp/**}
+  protobuf: {in: google.golang.org/protobuf/proto}
   testscript: {in: github.com/rogpeppe/go-internal/testscript}
 
 components:
   cli: {in: internal/cli}
   e2e: {in: internal/e2e}
+  e2e_main: {in: cmd/tbhbdev-next-e2e}
   gometrics: {in: cmd/gometrics}
   main: {in: cmd/tbhbdev-next}
   repo: {in: internal/domain/repo}
   telemetry: {in: internal/adapters/telemetry}
 
 deps:
-  cli: {mayDependOn: [cli]}
+  cli: {mayDependOn: [cli, telemetry], canUse: [otlp, protobuf]}
   e2e: {mayDependOn: [e2e], canUse: [testscript]}
+  e2e_main: {mayDependOn: [e2e_main, cli]}
   gometrics: {mayDependOn: [gometrics], canUse: [packages]}
   main: {mayDependOn: [main, cli]}
   repo: {mayDependOn: [repo]}
-  telemetry: {mayDependOn: [telemetry]}
+  telemetry: {mayDependOn: [telemetry], canUse: [logr, otel, otlp, protobuf]}
