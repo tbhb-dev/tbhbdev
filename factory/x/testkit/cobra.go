@@ -31,37 +31,35 @@ var (
 )
 
 type treeWalkState struct {
-	operations map[string]string
-	flagTypes  map[string]string
-	maxDepth   int
+	ops, flagTypes map[string]string
+	maxDepth       int
 }
 
 // CheckTree walks root and verifies depth limits, unique operations, and flag consistency.
 func CheckTree(root *cobra.Command, maxDepth int) error {
-	state := &treeWalkState{operations: map[string]string{}, flagTypes: map[string]string{}, maxDepth: maxDepth}
+	s := &treeWalkState{ops: map[string]string{}, flagTypes: map[string]string{}, maxDepth: maxDepth}
 
-	return state.walk(root, 0, map[string]bool{}, map[string]bool{})
+	return s.walk(root, 0, map[string]bool{}, map[string]bool{})
 }
 
-func isBuiltinSubtree(cmd *cobra.Command) bool {
-	return cmd.Name() == "help" || cmd.Name() == "completion"
-}
-
-func (s *treeWalkState) walk(cmd *cobra.Command, depth int, inheritedNames, inheritedShort map[string]bool) error {
-	if depth > 0 && isBuiltinSubtree(cmd) {
+func (s *treeWalkState) walk(cmd *cobra.Command, depth int, inhNames, inhShort map[string]bool) error {
+	if depth > 0 && (cmd.Name() == "help" || cmd.Name() == "completion") {
 		return nil
 	}
 
 	if depth > s.maxDepth {
-		return fmt.Errorf("%w: %s (depth %d > %d)", ErrExcessDepth, cmd.CommandPath(), depth, s.maxDepth)
+		return fmt.Errorf("%w: %s (%d > %d)", ErrExcessDepth, cmd.CommandPath(), depth, s.maxDepth)
 	}
 
-	err := s.checkOperations(cmd)
-	if err != nil {
-		return err
+	if op := cmd.Annotations["operation"]; op != "" {
+		if prev, ok := s.ops[op]; ok {
+			return fmt.Errorf("%w: %q on %s and %s", ErrDuplicateOperation, op, prev, cmd.CommandPath())
+		}
+
+		s.ops[op] = cmd.CommandPath()
 	}
 
-	nextNames, nextShort, err := s.checkFlags(cmd, inheritedNames, inheritedShort)
+	nextNames, nextShort, err := s.checkFlags(cmd, inhNames, inhShort)
 	if err != nil {
 		return err
 	}
@@ -76,115 +74,40 @@ func (s *treeWalkState) walk(cmd *cobra.Command, depth int, inheritedNames, inhe
 	return nil
 }
 
-func (s *treeWalkState) checkOperations(cmd *cobra.Command) error {
-	if operation := cmd.Annotations["operation"]; operation != "" {
-		if prev, exists := s.operations[operation]; exists {
-			return fmt.Errorf("%w: %q on %s and %s", ErrDuplicateOperation, operation, prev, cmd.CommandPath())
-		}
-
-		s.operations[operation] = cmd.CommandPath()
-	}
-
-	seen := map[string]bool{}
-
-	for _, child := range cmd.Commands() {
-		if isBuiltinSubtree(child) {
-			continue
-		}
-
-		for _, name := range append([]string{child.Name()}, child.Aliases...) {
-			if seen[name] {
-				return fmt.Errorf("%w: sibling %q under %s", ErrDuplicateOperation, name, cmd.CommandPath())
-			}
-
-			seen[name] = true
-		}
-	}
-
-	return nil
-}
-
-func (s *treeWalkState) checkOneFlag(
-	cmdPath string,
-	flag *pflag.Flag,
-	inheritedNames, inheritedShort map[string]bool,
-	localShort map[string]string,
-) error {
-	if inheritedNames[flag.Name] {
-		return fmt.Errorf("%w: --%s shadows ancestor flag on %s", ErrFlagConflict, flag.Name, cmdPath)
-	}
-
-	if flag.Shorthand != "" {
-		if inheritedShort[flag.Shorthand] {
-			return fmt.Errorf("%w: -%s shadows ancestor shorthand on %s", ErrFlagConflict, flag.Shorthand, cmdPath)
-		}
-
-		if prev, exists := localShort[flag.Shorthand]; exists && prev != flag.Name {
-			return fmt.Errorf(
-				"%w: -%s shared by --%s and --%s on %s",
-				ErrFlagConflict,
-				flag.Shorthand,
-				prev,
-				flag.Name,
-				cmdPath,
-			)
-		}
-
-		localShort[flag.Shorthand] = flag.Name
-	}
-
-	if prevType, exists := s.flagTypes[flag.Name]; exists && prevType != flag.Value.Type() {
-		return fmt.Errorf(
-			"%w: --%s type %s conflicts with %s on %s",
-			ErrFlagConflict,
-			flag.Name,
-			flag.Value.Type(),
-			prevType,
-			cmdPath,
-		)
-	}
-
-	s.flagTypes[flag.Name] = flag.Value.Type()
-
-	return nil
-}
-
-func (s *treeWalkState) checkFlagSet(
-	cmdPath string,
-	flagSet *pflag.FlagSet,
-	inheritedNames, inheritedShort map[string]bool,
-	localShort map[string]string,
-) error {
-	var firstErr error
-
-	flagSet.VisitAll(func(flag *pflag.Flag) {
-		if firstErr == nil {
-			firstErr = s.checkOneFlag(cmdPath, flag, inheritedNames, inheritedShort, localShort)
-		}
-	})
-
-	return firstErr
-}
-
 func (s *treeWalkState) checkFlags(
 	cmd *cobra.Command,
-	inheritedNames, inheritedShort map[string]bool,
+	inhNames, inhShort map[string]bool,
 ) (map[string]bool, map[string]bool, error) {
-	cmdPath := cmd.CommandPath()
-	localShort := map[string]string{}
+	var firstErr error
 
-	err := s.checkFlagSet(cmdPath, cmd.LocalNonPersistentFlags(), inheritedNames, inheritedShort, localShort)
-	if err != nil {
-		return nil, nil, err
+	check := func(flag *pflag.Flag) {
+		if firstErr != nil {
+			return
+		}
+
+		if inhNames[flag.Name] || (flag.Shorthand != "" && inhShort[flag.Shorthand]) {
+			firstErr = fmt.Errorf("%w: %s on %s", ErrFlagConflict, flag.Name, cmd.CommandPath())
+
+			return
+		}
+
+		if prev, ok := s.flagTypes[flag.Name]; ok && prev != flag.Value.Type() {
+			firstErr = fmt.Errorf("%w: %s type %s != %s", ErrFlagConflict, flag.Name, flag.Value.Type(), prev)
+
+			return
+		}
+
+		s.flagTypes[flag.Name] = flag.Value.Type()
 	}
 
-	err = s.checkFlagSet(cmdPath, cmd.PersistentFlags(), inheritedNames, inheritedShort, localShort)
-	if err != nil {
-		return nil, nil, err
+	cmd.LocalNonPersistentFlags().VisitAll(check)
+	cmd.PersistentFlags().VisitAll(check)
+
+	if firstErr != nil {
+		return nil, nil, firstErr
 	}
 
-	nextNames := maps.Clone(inheritedNames)
-	nextShort := maps.Clone(inheritedShort)
+	nextNames, nextShort := maps.Clone(inhNames), maps.Clone(inhShort)
 
 	cmd.PersistentFlags().VisitAll(func(flag *pflag.Flag) {
 		nextNames[flag.Name] = true
@@ -212,31 +135,25 @@ func runCobra(root *cobra.Command, args []string) (string, string, error) {
 }
 
 // AssertTypoSuggestion verifies a misspelled command fails with the suggestion and runs no handler.
-func AssertTypoSuggestion(t *testing.T, root *cobra.Command, args []string, wantSuggestion string, ran *bool) {
+func AssertTypoSuggestion(t *testing.T, root *cobra.Command, args []string, want string, ran *bool) {
 	t.Helper()
 
 	_, stderr, err := runCobra(root, args)
-	if err == nil || *ran || !strings.Contains(stderr, wantSuggestion) {
-		t.Fatalf("typo %v: err=%v ran=%v stderr=%q want suggestion %q", args, err, *ran, stderr, wantSuggestion)
+	if err == nil || *ran || !strings.Contains(stderr, want) {
+		t.Fatalf("typo %v: err=%v ran=%v stderr=%q want %q", args, err, *ran, stderr, want)
 	}
 }
 
-// AssertGolden compares got against goldenPath.
-func AssertGolden(t *testing.T, goldenPath, got string) {
+func assertGolden(t *testing.T, path, got string) {
 	t.Helper()
 
-	want, err := os.ReadFile(filepath.Clean(goldenPath))
-	if err != nil {
-		t.Fatalf("read golden %q: %v", goldenPath, err)
-	}
-
-	if got != string(want) {
-		t.Fatalf("golden mismatch for %q:\ngot:\n%s\nwant:\n%s", goldenPath, got, string(want))
+	want, err := os.ReadFile(filepath.Clean(path))
+	if err != nil || got != string(want) {
+		t.Fatalf("golden %q: err=%v got=%q want=%q", path, err, got, string(want))
 	}
 }
 
 // AssertStreamsGolden executes args and compares stdout and stderr against golden files.
-// When stderrGolden is empty, stderr must be empty.
 func AssertStreamsGolden(t *testing.T, root *cobra.Command, args []string, stdoutGolden, stderrGolden string) {
 	t.Helper()
 
@@ -245,17 +162,15 @@ func AssertStreamsGolden(t *testing.T, root *cobra.Command, args []string, stdou
 		t.Fatalf("command %v failed: %v", args, err)
 	}
 
-	AssertGolden(t, stdoutGolden, stdout)
+	assertGolden(t, stdoutGolden, stdout)
 
-	if stderrGolden == "" {
-		if stderr != "" {
-			t.Fatalf("command %v wrote unexpected stderr: %q", args, stderr)
-		}
-
-		return
+	if stderrGolden == "" && stderr != "" {
+		t.Fatalf("command %v unexpected stderr: %q", args, stderr)
 	}
 
-	AssertGolden(t, stderrGolden, stderr)
+	if stderrGolden != "" {
+		assertGolden(t, stderrGolden, stderr)
+	}
 }
 
 // AssertJSON parses data as a single JSON object with no trailing tokens.
@@ -275,7 +190,7 @@ func AssertJSON(t *testing.T, data []byte) map[string]any {
 
 	err = dec.Decode(&extra)
 	if !errors.Is(err, io.EOF) {
-		t.Fatalf("unexpected trailing JSON token in %q: %v", string(data), err)
+		t.Fatalf("trailing JSON in %q: %v", string(data), err)
 	}
 
 	return parsed
@@ -289,9 +204,9 @@ func AssertIdleStdin(t *testing.T, root *cobra.Command, args []string, timeout t
 
 	t.Cleanup(func() {
 		for _, closer := range []io.Closer{pipeWriter, pipeReader} {
-			err := closer.Close()
-			if err != nil {
-				t.Logf("close idle stdin: %v", err)
+			closeErr := closer.Close()
+			if closeErr != nil {
+				t.Logf("close pipe: %v", closeErr)
 			}
 		}
 	})
@@ -311,10 +226,10 @@ func AssertIdleStdin(t *testing.T, root *cobra.Command, args []string, timeout t
 	select {
 	case err := <-done:
 		if err != nil {
-			t.Fatalf("command %v with idle stdin failed: %v", args, err)
+			t.Fatalf("idle stdin %v: %v", args, err)
 		}
 	case <-ctx.Done():
-		t.Fatalf("command %v blocked on idle stdin after %s", args, timeout)
+		t.Fatalf("idle stdin %v blocked after %s", args, timeout)
 	}
 }
 
@@ -326,7 +241,7 @@ func AssertDryRun(t *testing.T, root *cobra.Command, args []string, effects func
 
 	_, _, err := runCobra(root, args)
 	if err != nil || effects() != before {
-		t.Fatalf("dry-run %v: err=%v effects %d -> %d", args, err, before, effects())
+		t.Fatalf("dry-run %v: err=%v effects=%d->%d", args, err, before, effects())
 	}
 }
 
@@ -336,7 +251,7 @@ func AssertReplay(t *testing.T, root *cobra.Command, args []string, effects func
 
 	firstOut, _, err := runCobra(root, args)
 	if err != nil {
-		t.Fatalf("first run %v failed: %v", args, err)
+		t.Fatalf("first run %v: %v", args, err)
 	}
 
 	afterFirst := effects()

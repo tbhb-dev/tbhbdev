@@ -23,17 +23,13 @@ const (
 	cmdRepo      = "repo"
 	cmdView      = "view"
 	cmdApply     = "apply"
-	annOperation = "operation"
+	annOp        = "operation"
 )
 
 type fixtureState struct {
 	applied map[string]bool
 	effects int
 	ran     bool
-}
-
-func newFixtureState() *fixtureState {
-	return &fixtureState{applied: map[string]bool{}, effects: 0, ran: false}
 }
 
 func newCmd(use, short string) *cobra.Command {
@@ -60,7 +56,7 @@ func newFixtureTree(state *fixtureState) *cobra.Command {
 	var jsonOut, dryRun bool
 
 	view := newCmd(cmdView, "View a repository record")
-	view.Annotations = map[string]string{annOperation: "repo.view"}
+	view.Annotations = map[string]string{annOp: "repo.view"}
 	view.Flags().BoolVar(&jsonOut, "json", false, "write JSON output")
 	view.RunE = func(cmd *cobra.Command, _ []string) error {
 		state.ran = true
@@ -78,7 +74,7 @@ func newFixtureTree(state *fixtureState) *cobra.Command {
 	}
 
 	apply := newCmd(cmdApply, "Apply a record change")
-	apply.Annotations = map[string]string{annOperation: "repo.apply"}
+	apply.Annotations = map[string]string{annOp: "repo.apply"}
 	apply.Flags().BoolVar(&dryRun, "dry-run", false, "preview without writing")
 	apply.RunE = func(cmd *cobra.Command, _ []string) error {
 		state.ran = true
@@ -109,9 +105,12 @@ func newFixtureTree(state *fixtureState) *cobra.Command {
 func TestCheckTree(t *testing.T) {
 	t.Parallel()
 
-	err := testkit.CheckTree(newFixtureTree(newFixtureState()), testMaxDepth)
+	err := testkit.CheckTree(
+		newFixtureTree(&fixtureState{applied: map[string]bool{}, effects: 0, ran: false}),
+		testMaxDepth,
+	)
 	if err != nil {
-		t.Fatalf("CheckTree returned unexpected error: %v", err)
+		t.Fatalf("CheckTree: %v", err)
 	}
 
 	cases := []struct {
@@ -123,7 +122,7 @@ func TestCheckTree(t *testing.T) {
 			name:    "excess depth",
 			wantErr: testkit.ErrExcessDepth,
 			mutate: func(repoCmd *cobra.Command) {
-				deep := newCmd("extra", "Extra group")
+				deep := newCmd("extra", "Extra")
 				deep.AddCommand(newCmd("leaf", "Too deep"))
 				repoCmd.AddCommand(deep)
 			},
@@ -132,8 +131,8 @@ func TestCheckTree(t *testing.T) {
 			name:    "duplicate operation",
 			wantErr: testkit.ErrDuplicateOperation,
 			mutate: func(repoCmd *cobra.Command) {
-				dup := newCmd("show", "Duplicate operation")
-				dup.Annotations = map[string]string{annOperation: "repo.view"}
+				dup := newCmd("show", "Dup")
+				dup.Annotations = map[string]string{annOp: "repo.view"}
 				repoCmd.AddCommand(dup)
 			},
 		},
@@ -141,8 +140,8 @@ func TestCheckTree(t *testing.T) {
 			name:    "conflicting flags",
 			wantErr: testkit.ErrFlagConflict,
 			mutate: func(repoCmd *cobra.Command) {
-				conflict := newCmd("check", "Conflicting flag")
-				conflict.Flags().String("verbose", "", "shadows persistent bool flag")
+				conflict := newCmd("check", "Conflict")
+				conflict.Flags().String("verbose", "", "shadows persistent flag")
 				repoCmd.AddCommand(conflict)
 			},
 		},
@@ -152,18 +151,18 @@ func TestCheckTree(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			root := newFixtureTree(newFixtureState())
+			root := newFixtureTree(&fixtureState{applied: map[string]bool{}, effects: 0, ran: false})
 
 			repoCmd, _, findErr := root.Find([]string{cmdRepo})
 			if findErr != nil {
-				t.Fatalf("Find(repo): %v", findErr)
+				t.Fatalf("Find: %v", findErr)
 			}
 
 			testCase.mutate(repoCmd)
 
 			checkErr := testkit.CheckTree(root, testMaxDepth)
 			if !errors.Is(checkErr, testCase.wantErr) {
-				t.Fatalf("CheckTree error = %v, want %v", checkErr, testCase.wantErr)
+				t.Fatalf("CheckTree = %v, want %v", checkErr, testCase.wantErr)
 			}
 		})
 	}
@@ -172,62 +171,46 @@ func TestCheckTree(t *testing.T) {
 func TestCobraUX(t *testing.T) {
 	t.Parallel()
 
-	t.Run("typo suggestion runs nothing", func(t *testing.T) {
-		t.Parallel()
+	typoState := &fixtureState{applied: map[string]bool{}, effects: 0, ran: false}
+	testkit.AssertTypoSuggestion(t, newFixtureTree(typoState), []string{"rpo"}, cmdRepo, &typoState.ran)
 
-		state := newFixtureState()
-		testkit.AssertTypoSuggestion(t, newFixtureTree(state), []string{"rpo"}, cmdRepo, &state.ran)
+	root := newFixtureTree(&fixtureState{applied: map[string]bool{}, effects: 0, ran: false})
+	helpGolden := filepath.Join("testdata", "help.golden")
+	testkit.AssertStreamsGolden(t, root, []string{cmdRepo, cmdView, "--help"}, helpGolden, "")
+	testkit.AssertStreamsGolden(
+		t,
+		root,
+		[]string{cmdRepo, cmdApply},
+		filepath.Join("testdata", "stdout.golden"),
+		filepath.Join("testdata", "stderr.golden"),
+	)
+
+	jsonRoot := newFixtureTree(&fixtureState{applied: map[string]bool{}, effects: 0, ran: false})
+
+	var out bytes.Buffer
+
+	jsonRoot.SetOut(&out)
+	jsonRoot.SetErr(&bytes.Buffer{})
+	jsonRoot.SetArgs([]string{cmdRepo, cmdView, "--json"})
+
+	err := jsonRoot.Execute()
+	if err != nil {
+		t.Fatalf("Execute: %v", err)
+	}
+
+	if parsed := testkit.AssertJSON(t, out.Bytes()); parsed["name"] != "tbhbdev" {
+		t.Fatalf("parsed[name] = %v, want tbhbdev", parsed["name"])
+	}
+
+	testkit.AssertIdleStdin(t, jsonRoot, []string{cmdRepo, cmdView, "--json"}, time.Second)
+
+	dryState := &fixtureState{applied: map[string]bool{}, effects: 0, ran: false}
+	testkit.AssertDryRun(t, newFixtureTree(dryState), []string{cmdRepo, cmdApply, "--dry-run"}, func() int {
+		return dryState.effects
 	})
 
-	t.Run("help and stream golden files", func(t *testing.T) {
-		t.Parallel()
-
-		root := newFixtureTree(newFixtureState())
-		helpGolden := filepath.Join("testdata", "help.golden")
-		testkit.AssertStreamsGolden(t, root, []string{cmdRepo, cmdView, "--help"}, helpGolden, "")
-		testkit.AssertStreamsGolden(
-			t,
-			root,
-			[]string{cmdRepo, cmdApply},
-			filepath.Join("testdata", "stdout.golden"),
-			filepath.Join("testdata", "stderr.golden"),
-		)
-	})
-
-	t.Run("json and idle stdin", func(t *testing.T) {
-		t.Parallel()
-
-		root := newFixtureTree(newFixtureState())
-
-		var out bytes.Buffer
-
-		root.SetOut(&out)
-		root.SetErr(&bytes.Buffer{})
-		root.SetArgs([]string{cmdRepo, cmdView, "--json"})
-
-		err := root.Execute()
-		if err != nil {
-			t.Fatalf("Execute returned error: %v", err)
-		}
-
-		if parsed := testkit.AssertJSON(t, out.Bytes()); parsed["name"] != "tbhbdev" {
-			t.Fatalf("parsed[name] = %v, want tbhbdev", parsed["name"])
-		}
-
-		testkit.AssertIdleStdin(t, root, []string{cmdRepo, cmdView, "--json"}, time.Second)
-	})
-
-	t.Run("dry-run and replay", func(t *testing.T) {
-		t.Parallel()
-
-		dryState := newFixtureState()
-		testkit.AssertDryRun(t, newFixtureTree(dryState), []string{cmdRepo, cmdApply, "--dry-run"}, func() int {
-			return dryState.effects
-		})
-
-		replayState := newFixtureState()
-		testkit.AssertReplay(t, newFixtureTree(replayState), []string{cmdRepo, cmdApply}, func() int {
-			return replayState.effects
-		})
+	replayState := &fixtureState{applied: map[string]bool{}, effects: 0, ran: false}
+	testkit.AssertReplay(t, newFixtureTree(replayState), []string{cmdRepo, cmdApply}, func() int {
+		return replayState.effects
 	})
 }
