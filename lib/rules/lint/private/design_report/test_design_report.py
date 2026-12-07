@@ -3,6 +3,10 @@
 # cspell:words gometrics rdeps
 
 import json
+import os
+import shutil
+from contextlib import redirect_stdout
+from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase, main
@@ -14,6 +18,14 @@ from design_report import main as run_report
 from design_report import read_tree, snapshot
 
 FIXTURES = Path(__file__).with_name("testdata")
+
+
+def failure(argv: list[str]) -> type[Exception]:
+    try:
+        run_report(argv)
+    except (ValueError, OSError) as error:
+        return type(error)
+    raise AssertionError(argv)
 
 
 class DesignReportTest(TestCase):
@@ -67,6 +79,35 @@ class DesignReportTest(TestCase):
         assert "<code>d</code> (new) — fan out 0 → 1, functions 0 → 1" in report
         assert "<code>c</code> — fan in 2 → 3" in report
         assert median_test_reach(head) == 0
+
+    def test_standard_report_appends_go_section(self) -> None:
+        # The shared entry point reads two Python trees and the Go collector
+        # output of each side, as preflight and CI call it.
+        go = ["--go", str(FIXTURES / "go_base.json"), str(FIXTURES / "go_head.json")]
+        python, combined = StringIO(), StringIO()
+        with TemporaryDirectory() as tmp:
+            (Path(tmp) / "tests").mkdir()
+            shutil.copytree(FIXTURES / "src", Path(tmp) / "src")
+            argv = [tmp, tmp]
+            cwd = Path.cwd()
+            os.chdir(tmp)
+            try:
+                with redirect_stdout(python):
+                    assert run_report(argv) == 0
+                with redirect_stdout(combined):
+                    assert run_report([*argv, *go]) == 0
+                # A broken collection must not give a Python-only report.
+                assert failure([*argv, "--go", go[1]]) is ValueError
+                missing = failure([*argv, "--go", "missing.json", "missing.json"])
+                assert missing is FileNotFoundError
+            finally:
+                os.chdir(cwd)
+        report = combined.getvalue()
+        assert report.startswith(python.getvalue())
+        python_part, go_part = report.split("# Go design report")
+        assert "cumulative component dependency | 2 | 2 | +0 |" in python_part
+        assert "| cumulative component dependency | 3 | 4 | +1 |" in go_part
+        assert "<code>d</code> (new)" in go_part
 
     def test_difference(self) -> None:
         base = measure({"pkg.a": "pass"}, {})

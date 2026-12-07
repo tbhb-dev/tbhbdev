@@ -1181,12 +1181,18 @@ def test_design_report_writes_the_report_into_the_scratch_directory(
 
     target = "@tbhb_rules//lint/private/design_report"
     tested = next(c for c in events if c[:3] == preflight.BAZEL_TEST)
-    generated = next(c for c in events if c[:3] == preflight.BAZEL_RUN)
+    runs = [c for c in events if c[:3] == preflight.BAZEL_RUN]
+    collected, generated = runs[:-1], runs[-1]
     assert tested == (*preflight.BAZEL_TEST, f"{target}:design_report_test")
+    # The head's collector measures the base and then the head directory.
+    assert [c[3:5] for c in collected] == [(preflight.GO_METRICS, "--")] * 2
+    assert all(str(c[5]).endswith("factory/cli") for c in collected)
     assert f"--run_under=cd {tmp_path} &&" in generated
-    assert generated[-4:-2] == (target, "--")
-    assert [Path(str(path)).is_absolute() for path in generated[-2:]] == [True, True]
-    assert all(str(path).endswith("factory/cli") for path in generated[-2:])
+    paths = generated[generated.index("--") + 1 :]
+    assert [Path(str(path)).is_absolute() for path in paths[:2]] == [True, True]
+    assert all(str(path).endswith("factory/cli") for path in paths[:2])
+    assert paths[2:] == ("--go", tmp_path / "go-base.json", tmp_path / "go-head.json")
+    assert (tmp_path / "go-head.json").read_text(encoding="utf-8") == "report\n"
     assert events.index(tested) < events.index(generated)
     assert not any("-m" in command or "PYTHONPATH" in command for command in events)
     assert not any(envs)
