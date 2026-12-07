@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
+# cspell:words hotspots
+
 
 from collections import Counter
 from itertools import combinations
