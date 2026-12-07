@@ -8,6 +8,8 @@ from pathlib import Path
 from time import time
 from typing import TYPE_CHECKING
 
+from tbhbdev.support.base_dirs import load_base_dirs
+
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
@@ -27,11 +29,12 @@ def main(_argv: list[str], _prog: str) -> int:
     apply = os.environ.get("TBHB_WORKTREE_APPLY", "")
     if "" in (classify, apply):
         return 0
-    home = Path.home()
+    dirs = load_base_dirs()
+    home = dirs.home
     env = os.environ | {
         "PATH": f"/opt/homebrew/bin:/usr/local/bin:{home}/.local/bin:/usr/bin:/bin"
     }
-    state = Path(os.environ.get("XDG_STATE_HOME") or home / ".local/state")
+    state = dirs.state_home
     stamp = datetime.fromtimestamp(time(), UTC).strftime("%Y%m%dT%H%M%SZ")
     directory = state / "tbhb/2026-11-13-tools-worktree-sweep" / stamp
     directory.mkdir(parents=True, exist_ok=True)
