@@ -1,1 +1,1 @@
-"""Shared low-level helpers for CLI modules."""
+"""Shared low-level helpers and types for CLI modules."""
