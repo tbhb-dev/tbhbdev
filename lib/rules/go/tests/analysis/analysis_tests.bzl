@@ -135,7 +135,7 @@ def _test_arch_lint_source_outside_siblings(name):
     )
     analysis_test(
         name = name,
-        impl = _expect_failure("tests/golangci/fixture/a/a.go is not in the module directory tests/siblings/app/"),
+        impl = _expect_failure("tests/golangci/fixture/a/a.go is not in the module directory *tests/siblings/app/"),
         target = name + "_subject",
         expect_failure = True,
     )

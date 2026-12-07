@@ -957,7 +957,8 @@ func TestRunSetupErrors(t *testing.T) {
 				if stage == "config" {
 					rel = "../gomutants.yml/child"
 				}
-				c.manifest = write(t, t.TempDir(), "manifest", "data\t"+c.manifest+"\t"+rel+"\n")
+				// The go.mod is there for the sibling check the blocker triggers.
+				c.manifest = write(t, t.TempDir(), "manifest", "mod\t"+c.manifest+"\tgo.mod\ndata\t"+c.manifest+"\t"+rel+"\n")
 				suffix = filepath.Base(filepath.Dir(rel))
 				if stage == "directory" {
 					suffix = "bin"
