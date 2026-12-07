@@ -67,12 +67,8 @@ def _positive_int(raw: str) -> int:
     return _int_at_least(raw, 1)
 
 
-def _non_negative_int(raw: str) -> int:
-    return _int_at_least(raw, 0)
-
-
 def _cursor(raw: str) -> int | str:
-    return raw if raw.startswith("snap:") else _non_negative_int(raw)
+    return raw if raw.startswith("snap:") else _int_at_least(raw, 0)
 
 
 def _non_blank(raw: str) -> str:
@@ -160,9 +156,8 @@ def _run_read(args: argparse.Namespace) -> str:
         raise content.Refused(msg)
     issues = cast("list[dict[str, object]]", store["issues"])
     if args.verb == "list":
-        issues = members(issues, args.plan)
         end = args.cursor + args.limit if args.limit is not None else None
-        page = issues[args.cursor : end]
+        page = members(issues, args.plan)[args.cursor : end]
         if args.json:
             return json.dumps({"issues": page})
         rows = (
