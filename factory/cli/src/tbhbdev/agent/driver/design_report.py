@@ -4,7 +4,7 @@ import io
 import json
 import subprocess  # nosec B404
 import zipfile
-from typing import Any
+from typing import cast
 
 from tbhbdev.agent import transport
 from tbhbdev.agent.decisions import repo
@@ -34,35 +34,44 @@ def api(path: str) -> bytes:
     return gh_command.run(argv, stdin=b"", timeout=_TIMEOUT).stdout
 
 
-def _json(path: str) -> Any:  # noqa: ANN401 -- GitHub's JSON, read by key.
+def _json(path: str) -> object:
     return json.loads(api(path))
 
 
-def _from_run(run: Any, slug: str, number: int, base: str, head: str) -> bool:  # noqa: ANN401
+def _at(value: object, *keys: str) -> object:
+    """The value under KEYS in GitHub's JSON; a different shape raises."""
+    for key in keys:
+        value = cast("dict[str, object]", value)[key]
+    return value
+
+
+def _from_run(run: object, slug: str, number: int, base: str, head: str) -> bool:
     """Whether RUN is a pull request run of SLUG for NUMBER with BASE and HEAD."""
+    requests = cast("list[object]", _at(run, "pull_requests"))
     return (
-        run["event"] == "pull_request"
-        and run["head_sha"] == head
-        and run["repository"]["full_name"].casefold() == slug.casefold()
+        _at(run, "event") == "pull_request"
+        and _at(run, "head_sha") == head
+        and str(_at(run, "repository", "full_name")).casefold() == slug.casefold()
         and any(
-            item["number"] == number and item["base"]["sha"] == base
-            for item in run["pull_requests"]
+            _at(item, "number") == number and _at(item, "base", "sha") == base
+            for item in requests
         )
     )
 
 
 def _find(slug: str, number: int, head: str) -> str | None:
     root = f"repos/{slug}"
-    base = _json(f"{root}/pulls/{number}")["base"]["sha"]
+    base = str(_at(_json(f"{root}/pulls/{number}"), "base", "sha"))
     listed = _json(f"{root}/actions/artifacts?name={ARTIFACT}&per_page=100")
-    for artifact in listed["artifacts"]:
-        run = artifact["workflow_run"]
-        if artifact["expired"] or run["head_sha"] != head:
-            continue
-        if _from_run(
-            _json(f"{root}/actions/runs/{run['id']}"), slug, number, base, head
+    for artifact in cast("list[object]", _at(listed, "artifacts")):
+        run_id = _at(artifact, "workflow_run", "id")
+        if (
+            _at(artifact, "expired")
+            or _at(artifact, "workflow_run", "head_sha") != head
         ):
-            data = api(f"{root}/actions/artifacts/{artifact['id']}/zip")
+            continue
+        if _from_run(_json(f"{root}/actions/runs/{run_id}"), slug, number, base, head):
+            data = api(f"{root}/actions/artifacts/{_at(artifact, 'id')}/zip")
             with zipfile.ZipFile(io.BytesIO(data)) as archive:
                 return archive.read(REPORT_FILE).decode("utf-8")
     return None

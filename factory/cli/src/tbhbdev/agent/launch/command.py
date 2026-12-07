@@ -95,7 +95,7 @@ def _scan_config(profile: Profile) -> source.ScanConfig:
 def _brief(args: argparse.Namespace, request: RunRequest) -> str:
     """The checked brief; a review brief also gets the design report for its commit."""
     text = brief_inputs.checked_prompt(args)
-    if request.profile is not Profile.REVIEW:
+    if request.profile is not Profile.REVIEW or request.commit is None:
         return text
     return design_report.with_report(text, request.repo, request.commit)
 

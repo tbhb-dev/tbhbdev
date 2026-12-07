@@ -1013,6 +1013,10 @@ def fake_github(
     return get
 
 
+def unreachable(path: str) -> NoReturn:
+    raise OSError(path)
+
+
 def review_brief(*, delta: bool) -> str:
     fields = {
         "run": "sample",
@@ -1073,7 +1077,7 @@ def test_review_brief_ships_the_matching_design_report(
         fake_github(head=STALE),
         fake_github(base=STALE),
         fake_github(event="push"),
-        lambda path: (_ for _ in ()).throw(OSError(path)),
+        unreachable,
     ],
     ids=["wrong-head", "wrong-base", "not-a-pull-request-run", "unreachable"],
 )
