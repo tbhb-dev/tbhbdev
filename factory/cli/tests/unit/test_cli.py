@@ -616,7 +616,7 @@ def test_writer_selects_one_store(
     monkeypatch.setenv("TBHBDEV_ISSUE_WRITER", "vault")
     client = Mock()
     monkeypatch.setattr("tbhbdev.issue.GitHubClient", Mock(return_value=client))
-    monkeypatch.setattr("tbhbdev.issue.audit", Mock())
+    monkeypatch.setattr("tbhbdev.content.issue_client.audit", Mock())
     monkeypatch.setattr("tbhbdev.issue.visibility", Mock(return_value="PUBLIC"))
     monkeypatch.setattr("tbhbdev.issue.content.check_text", Mock())
     comment = Mock(return_value={"id": 7})
