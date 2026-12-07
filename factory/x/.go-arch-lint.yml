@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
+# cspell:words processtest
 
 ---
 version: 3
@@ -11,6 +12,8 @@ allow:
 components:
   x: {in: "."}
   errs: {in: "errs"}
+  process: {in: "process"}
+  processtest: {in: "process/processtest"}
   testkit: {in: testkit}
 
 vendors:
@@ -19,6 +22,8 @@ vendors:
 deps:
   x: {mayDependOn: [x]}
   errs: {mayDependOn: [errs]}
+  process: {mayDependOn: [process]}
+  processtest: {mayDependOn: [process, processtest]}
   testkit:
     mayDependOn: [testkit]
     canUse: [testscript]
