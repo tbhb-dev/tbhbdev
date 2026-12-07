@@ -80,6 +80,7 @@ cli_py_library(
     srcs = ["auth.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
+    deps = ["//factory/cli/src/tbhbdev/support:json"],
 )
 
 cli_py_library(
