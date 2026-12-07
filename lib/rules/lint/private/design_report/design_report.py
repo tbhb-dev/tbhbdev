@@ -41,6 +41,25 @@ def check(budget: Path, root: Path) -> int:
     return bool(failures)
 
 
+def go_report(base_path: Path, head_path: Path) -> int:
+    go_base, go_head = snapshot(base_path), snapshot(head_path)
+    sys.stdout.write("\n" + difference(go_base, go_head, "Go design report"))
+    failures = []
+    for name, metrics in sorted(go_head["modules"].items()):
+        previous = go_base["modules"].get(name, {})
+        for metric, unit, target in GO_BUDGETS:
+            ceiling = max(target, previous.get(metric, 0))
+            if (count := metrics[metric]) > ceiling:
+                message = f"{count:g} {unit} (ceiling {ceiling:g})"
+                failures.append(f"- {label(name)} — {message}\n")
+                sys.stderr.write(f"{name}: {message}\n")
+    if failures:
+        sys.stdout.write("\n## Go packages over budget\n\n")
+        sys.stdout.writelines(failures)
+        return 1
+    return 0
+
+
 def main(argv: list[str]) -> int:
     if argv[:1] == ["--check"]:
         return check(Path(argv[1]), Path(argv[2]))
@@ -59,21 +78,7 @@ def main(argv: list[str]) -> int:
     sys.stdout.write(difference(base, head))
     sys.stdout.write(f"\nMedian test reach: {median_test_reach(head):g}\n")
     if go:
-        go_base, go_head = (snapshot(Path(path)) for path in go)
-        sys.stdout.write("\n" + difference(go_base, go_head, "Go design report"))
-        failures = []
-        for name, metrics in sorted(go_head["modules"].items()):
-            previous = go_base["modules"].get(name, {})
-            for metric, unit, target in GO_BUDGETS:
-                ceiling = max(target, previous.get(metric, 0))
-                if (count := metrics[metric]) > ceiling:
-                    message = f"{count:g} {unit} (ceiling {ceiling:g})"
-                    failures.append(f"- {label(name)} — {message}\n")
-                    sys.stderr.write(f"{name}: {message}\n")
-        if failures:
-            sys.stdout.write("\n## Go packages over budget\n\n")
-            sys.stdout.writelines(failures)
-            return 1
+        return go_report(Path(go[0]), Path(go[1]))
     return 0
 
 
