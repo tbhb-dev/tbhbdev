@@ -347,6 +347,9 @@ def run_if_requested(args: argparse.Namespace) -> int | None:
             or isinstance(args.cursor, str)
             or snapshot_flag
         ):
+            if getattr(args, "plan", None) is not None:
+                msg = "--plan requires the local JSON issue store"
+                raise argparse.ArgumentTypeError(msg)
             return _run(args, filters)
     return None
 
