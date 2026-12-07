@@ -148,6 +148,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/agent/driver:lifecycle",
         "//factory/cli/src/tbhbdev/agent/driver:metadata",
         "//factory/cli/src/tbhbdev/agent/driver/decisions:output",
+        "//factory/cli/src/tbhbdev/support:polling",
         "//factory/cli/tests:conftest",
         "//factory/cli/tests:driver_scenarios",
         "@cli_pip//pytest",
