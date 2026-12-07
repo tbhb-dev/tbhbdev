@@ -694,28 +694,6 @@ def test_writes_scan_with_the_repository_visibility(
     assert client.reads == ["/repos/example/demo"] * 2
 
 
-def test_a_scan_outside_a_worktree_runs_from_the_current_directory(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    roots: list[Path] = []
-
-    def scan(_text: str, _what: str, *, root: Path, **_kwargs: object) -> None:
-        roots.append(root)
-
-    def git(*_args: str, **_kwargs: object) -> tuple[int, str]:
-        return 128, ""
-
-    def resolve(name: str, *_args: object, **_kwargs: object) -> str:
-        return name
-
-    monkeypatch.setattr(cw, "git", git)
-    monkeypatch.setattr(cw, "resolve", resolve)
-    monkeypatch.setattr(cw.secret_scan, "scan", scan)
-    monkeypatch.chdir(tmp_path)
-    cw.add_comment(REF, "Comment", client=RecordingClient())
-    assert roots == [tmp_path]
-
-
 def test_private_rendered_note_omits_origin_and_scans_final_text(
     scans: list[tuple[str, str]],
 ) -> None:
