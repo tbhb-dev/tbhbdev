@@ -15,6 +15,11 @@ from tbhbdev.agent import credentials as agent_credentials
 from tbhbdev.content import issue_client, issue_journal, issues
 from tbhbdev.content import org_fields as of
 from tbhbdev.content.issue_edit import IssueEdit, edit_issue
+from tbhbdev.content.issue_snapshot import (
+    DeliveryEvent,
+    IssueSnapshotStore,
+    SnapshotScope,
+)
 from tbhbdev.content.issues import TransitionContext
 from tbhbdev.content_model import Json, Refused
 from tbhbdev.content_vet import Finding
@@ -872,3 +877,148 @@ def test_off_table_issues_lists_rows_outside_the_table() -> None:
         ("f", None, None, None),
     ]
     assert of.off_table_issues(rows) == ["b", "d", "f"]
+
+
+class _SnapClient:
+    def __init__(self, fn: Callable[[str, Json], Json]) -> None:
+        self._fn = fn
+
+    def rest(self, method: str, path: str, payload: Json | None = None) -> Json:
+        msg = f"unexpected REST call: {method} {path} ({payload is not None})"
+        raise AssertionError(msg)
+
+    def graphql(self, query: str, variables: Json) -> Json:
+        return self._fn(query, variables)
+
+
+def _sp(nodes: list[object], cur: str | None = None) -> Json:
+    return {
+        "nodes": nodes,
+        "pageInfo": {"hasNextPage": cur is not None, "endCursor": cur},
+    }
+
+
+def _snap_issue(num: int, title: str, *, more_comments: bool = False) -> Json:
+    comments: list[object] = [{"id": "IC_1", "body": "First"}] if more_comments else []
+    return {
+        "id": f"ISSUE_{num}",
+        "number": num,
+        "title": title,
+        "state": "OPEN",
+        "issueFieldValues": _sp([]),
+        "labels": _sp([]),
+        "comments": _sp(comments, "C1" if more_comments else None),
+    }
+
+
+def _snap_repo(issues: list[object], cursor: str | None = None) -> Json:
+    repo = {"nameWithOwner": "tbhb-dev/alpha", "issues": _sp(issues, cursor)}
+    return {"data": {"repository": repo}}
+
+
+_SCOPE = SnapshotScope("app-cred-1", ("tbhb-dev/alpha",))
+
+
+def test_v1_edit_during_bootstrap_is_replayed_and_published(tmp_path: Path) -> None:
+    store = IssueSnapshotStore(tmp_path / "v1.sqlite3", _SCOPE)
+
+    def handler(query: str, variables: Json) -> Json:
+        if "repository(" in query:
+            if variables.get("cursor") is None:
+                return _snap_repo([_snap_issue(1, "Before edit")], cursor="PAGE2")
+            patch: Json = {"title": "Edited", "state": "closed"}
+            store.deliver(DeliveryEvent("issue", "upsert", "tbhb-dev/alpha#1", patch))
+            return _snap_repo([_snap_issue(2, "Second page")])
+        fv = _sp([{"field": None}, {"name": "Todo", "field": {"name": "Status"}}])
+        c = {"number": 1, "repository": {"nameWithOwner": "tbhb-dev/alpha"}}
+        item: Json = {"id": "PVTI_1", "content": c, "fieldValues": fv}
+        return {"data": {"node": {"id": "PVT_WORK", "items": _sp([item])}}}
+
+    store.bootstrap(_SnapClient(handler), work_project="PVT_WORK")
+    rows = store.list_rows("issue")
+    assert [r["address"] for r in rows] == ["tbhb-dev/alpha#1", "tbhb-dev/alpha#2"]
+    assert (rows[0]["title"], rows[0]["state"]) == ("Edited", "closed")
+    assert len(store.list_rows("repository")) == 1
+    work = store.list_rows("work_item")
+    assert (work[0]["issue_address"], work[0]["status"]) == ("tbhb-dev/alpha#1", "Todo")
+
+
+def test_v2_failed_nested_page_publishes_nothing(tmp_path: Path) -> None:
+    store = IssueSnapshotStore(tmp_path / "v2.sqlite3", _SCOPE)
+
+    def handler(query: str, _variables: Json) -> Json:
+        if "repository(" in query:
+            return _snap_repo([_snap_issue(1, "Nested", more_comments=True)])
+        raise RuntimeError
+
+    with pytest.raises(Refused, match="nested page"):
+        store.bootstrap(_SnapClient(handler))
+    assert all(store.list_rows(k) == [] for k in ("issue", "repository", "work_item"))
+
+
+def test_snapshot_nested_page_delete_and_scope_mismatch(tmp_path: Path) -> None:
+    db = tmp_path / "s.sqlite3"
+    store = IssueSnapshotStore(db, _SCOPE)
+
+    def handler(query: str, _variables: Json) -> Json:
+        if "repository(" in query:
+            store.deliver(DeliveryEvent("issue", "delete", "tbhb-dev/alpha#1"))
+            return _snap_repo([_snap_issue(1, "Nested", more_comments=True)])
+        return {"data": {"node": {"comments": _sp([{"id": "IC_2", "body": "2"}])}}}
+
+    store.bootstrap(_SnapClient(handler))
+    assert store.list_rows("issue") == []
+    with pytest.raises(Refused, match="outside bootstrap"):
+        store.deliver(DeliveryEvent("issue", "delete", "tbhb-dev/alpha#1"))
+    with pytest.raises(Refused, match="scope mismatch"):
+        IssueSnapshotStore(db, SnapshotScope("other", ("tbhb-dev/alpha",)))
+
+
+def test_snapshot_scope_validation() -> None:
+    for cred, repos, match in [("", ("a/b",), "blank"), ("c", ("bad",), "invalid")]:
+        with pytest.raises(Refused, match=match):
+            SnapshotScope(cred, repos)
+
+
+def _bad_repo(issues: object) -> Json:
+    return {"data": {"repository": {"issues": issues}}}
+
+
+def _bad_work(items: object) -> Json:
+    return {"data": {"node": {"items": items}}}
+
+
+_REFUSAL_CASES: list[tuple[Json, Json | None, str]] = [
+    ({"errors": [1]}, None, "GraphQL error"),
+    ({"data": None}, None, "missing data"),
+    ({"data": {"repository": None}}, None, "restricted"),
+    (_bad_repo(None), None, "missing connection"),
+    (_bad_repo({"nodes": "x", "pageInfo": {}}), None, "invalid page"),
+    (_bad_repo({"nodes": [], "pageInfo": {"hasNextPage": True}}), None, "pageInfo"),
+    (_snap_repo([None]), None, "restricted node"),
+    (_snap_repo([], cursor="C1"), None, "repeated cursor"),
+    (_snap_repo([{"id": 1}]), None, "invalid issue"),
+    (_snap_repo([]), {"data": {"node": None}}, "restricted"),
+    (_snap_repo([]), _bad_work(_sp([{"id": 1}])), "invalid item"),
+    (
+        _snap_repo([]),
+        _bad_work(_sp([{"id": "I1", "fieldValues": _sp([], "C1")}])),
+        "nested",
+    ),
+]
+
+
+@pytest.mark.parametrize(("repo_resp", "work_resp", "match"), _REFUSAL_CASES)
+def test_snapshot_bootstrap_refusals(
+    tmp_path: Path, repo_resp: Json, work_resp: Json | None, match: str
+) -> None:
+    store = IssueSnapshotStore(tmp_path / "r.sqlite3", _SCOPE)
+
+    def handler(query: str, _v: Json) -> Json:
+        if "ProjectV2" in query and work_resp is not None:
+            return work_resp
+        return repo_resp
+
+    wp = "PVT" if work_resp else None
+    with pytest.raises(Refused, match=match):
+        store.bootstrap(_SnapClient(handler), work_project=wp)

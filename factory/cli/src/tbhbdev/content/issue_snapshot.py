@@ -116,12 +116,9 @@ def _page_info(conn: object, context: str) -> tuple[list[Json], bool, str | None
     has_next, cursor = info.get("hasNextPage"), info.get("endCursor")
     if not isinstance(has_next, bool) or (has_next and not isinstance(cursor, str)):
         _refuse(f"{context}: invalid pageInfo")
-    typed = [
-        cast("Json", n) for n in cast("list[object]", nodes) if isinstance(n, dict)
-    ]
-    if len(typed) != len(nodes):
+    if not all(isinstance(n, dict) for n in cast("list[object]", nodes)):
         _refuse(f"{context}: restricted node in page")
-    return typed, has_next, cast("str | None", cursor)
+    return cast("list[Json]", nodes), has_next, cast("str | None", cursor)
 
 
 def _paginate(
@@ -132,9 +129,9 @@ def _paginate(
         nodes, has_next, cursor = _page_info(initial, context)
     while has_next:
         if initial is not None or cursor is not None:
-            if cursor is None or cursor in seen:
+            if cursor in seen:
                 _refuse(f"{context}: missing or repeated cursor")
-            seen.add(cursor)
+            seen.add(cast("str", cursor))
         batch, has_next, cursor = _page_info(page_fn(cursor), context)
         nodes.extend(batch)
         initial = True
@@ -174,6 +171,7 @@ def _issue_row(api: Client, repo: str, node: Json) -> Json:
             return it.get(fn) if isinstance(it, dict) else None
 
         nested[fname] = _paginate(_fetch, ctx, initial=node.get(fname))
+    lbls = nested["labels"]
     return {
         "address": addr,
         "repo": repo,
@@ -183,9 +181,7 @@ def _issue_row(api: Client, repo: str, node: Json) -> Json:
         "state": str(node.get("state", "")).lower(),
         "body": str(node.get("body", "")),
         "fields": _extract_fields(nested["issueFieldValues"]),
-        "labels": [
-            r["name"] for r in nested["labels"] if isinstance(r.get("name"), str)
-        ],
+        "labels": [r["name"] for r in lbls if isinstance(r.get("name"), str)],
         "comments": nested["comments"],
         "updated_at": node.get("updatedAt"),
     }
@@ -293,28 +289,24 @@ class IssueSnapshotStore:
     def bootstrap(self, api: Client, *, work_project: str | None = None) -> None:
         """Page repository states and Work items under capture, replay, and publish."""
         self._capture_buffer = []
+        t: dict[str, dict[str, Json]] = {"repository": {}, "issue": {}, "work_item": {}}
         try:
-            targets: dict[str, dict[str, Json]] = {
-                "repository": {},
-                "issue": {},
-                "work_item": {},
-            }
             for repo in self.scope.access_set:
-                targets["repository"][repo], repo_issues = self._page_repo(api, repo)
-                targets["issue"].update(repo_issues)
+                t["repository"][repo], repo_issues = self._page_repo(api, repo)
+                t["issue"].update(repo_issues)
             if work_project:
-                targets["work_item"] = self._page_work_items(api, work_project)
+                t["work_item"] = self._page_work_items(api, work_project)
             buffered = list(self._capture_buffer)
         finally:
             self._capture_buffer = None
 
         for ev in buffered:
-            t = targets[ev.kind]
+            bucket = t[ev.kind]
             if ev.action == "delete":
-                t.pop(ev.key, None)
+                bucket.pop(ev.key, None)
             else:
-                t[ev.key] = t.get(ev.key, {}) | ev.payload
-        self._publish(targets)
+                bucket[ev.key] = bucket.get(ev.key, {}) | ev.payload
+        self._publish(t)
 
     def list_rows(
         self, kind: Literal["repository", "issue", "work_item"]
