@@ -188,7 +188,7 @@ def test_dispatch(scratch: Scratch, base: str, count: str) -> None:
     ("env", "reason"),
     [
         ({"EVENT": "push"}, "a 'push' event tests everything"),
-        ({"EVENT": "schedule"}, "a 'schedule' event tests everything"),
+        ({"EVENT": "schedule", "BASE_SHA": ""}, "the base '' is missing"),
         ({"EVENT": ""}, "a '' event tests everything"),
         ({"HEAD_SHA": ""}, "no event head"),
         ({"BASE_SHA": ""}, "the base '' is missing"),

@@ -25,7 +25,7 @@ def decide(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
     ("event", "want", "query", "reason"),
     [
         ("push", "", "one\ntwo", "no event head to check the checkout head against"),
-        ("schedule", "other", "", "a 'schedule' event tests everything"),
+        ("schedule", "head", "", ""),
         ("", "other", "", "a '' event tests everything"),
         ("merge_group", "other", "", "the checkout head is not the event's head other"),
         ("pull_request", "head", "one\ntwo", "the query is not one line"),
