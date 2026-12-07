@@ -41,8 +41,8 @@ def check(budget: Path, root: Path) -> int:
     return bool(failures)
 
 
-def go_report(base_path: Path, head_path: Path) -> int:
-    go_base, go_head = snapshot(base_path), snapshot(head_path)
+def go_report(go: list[str]) -> int:
+    go_base, go_head = (snapshot(Path(path)) for path in go)
     sys.stdout.write("\n" + difference(go_base, go_head, "Go design report"))
     failures = []
     for name, metrics in sorted(go_head["modules"].items()):
@@ -78,7 +78,7 @@ def main(argv: list[str]) -> int:
     sys.stdout.write(difference(base, head))
     sys.stdout.write(f"\nMedian test reach: {median_test_reach(head):g}\n")
     if go:
-        return go_report(Path(go[0]), Path(go[1]))
+        return go_report(go)
     return 0
 
 
