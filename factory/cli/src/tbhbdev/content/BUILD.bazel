@@ -176,6 +176,18 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "issue_read",
+    srcs = ["issue_read.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":issue_client",
+        "//factory/cli/src/tbhbdev:content_model",
+        "//factory/cli/src/tbhbdev/pull_request:close",
+    ],
+)
+
+cli_py_library(
     name = "issue_roll_up",
     srcs = ["issue_roll_up.py"],
     imports = ["../.."],

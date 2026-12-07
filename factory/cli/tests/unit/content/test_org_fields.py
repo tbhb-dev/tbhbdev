@@ -389,7 +389,7 @@ def test_actions_job_token_replaces_the_vault_token(
 
     monkeypatch.setattr(issue_client.subprocess, "run", run)
 
-    issue_client.GhClient().rest("PATCH", "/repos/example/demo/issues/1", {})
+    issue_client.GitHubClient().rest("PATCH", "/repos/example/demo/issues/1", {})
 
     assert isinstance(envs[0], dict)
     assert envs[0]["GH_TOKEN"] == expected

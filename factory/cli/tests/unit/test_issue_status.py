@@ -1,13 +1,10 @@
 import json
-from typing import TYPE_CHECKING
+from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 from tbhbdev import cli, issue_status
-
-if TYPE_CHECKING:
-    from pathlib import Path
-
 
 LEGACY_NOTES = (
     issue_status.LegacyNote("open", "Feature", "Open"),
@@ -227,3 +224,36 @@ merged-pr: 1
     assert captured.out == ""
     assert "Refused feat: ready must be true or false" in captured.err
     assert "Refused other: merged-pr must be true or false" in captured.err
+
+
+def test_live_issue_reads(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = Path(__file__).with_name("testdata") / "issue_reads.json"
+    fixture = json.loads(path.read_text(encoding="utf-8"))
+    replies: dict[str, dict[str, object]] = fixture["replies"]
+    cases: list[
+        tuple[list[str], str, int, object, str, list[tuple[str, str, object]]]
+    ] = fixture["cases"]
+
+    def graphql(_client: object, query: str, variables: object) -> dict[str, object]:
+        field, reply, expected = next(responses)
+        assert field in query
+        assert expected is None or variables == expected
+        if reply == "unavailable":
+            raise OSError
+        return replies[reply]
+
+    monkeypatch.setattr("tbhbdev.content.issue_client.GitHubClient.graphql", graphql)
+    for argv, repo, status, stdout, stderr, requests in cases:
+
+        def gh(_argv: list[str], repo: str = repo) -> SimpleNamespace:
+            return SimpleNamespace(returncode=0, stdout=repo)
+
+        monkeypatch.setattr("tbhbdev.pull_request.close.gh", gh)
+        responses = iter(requests)
+        assert cli.main(["issue", *argv]) == status, argv
+        output = capsys.readouterr()
+        actual = json.loads(output.out) if isinstance(stdout, dict) else output.out
+        assert (actual, output.err) == (stdout, stderr), argv
+        assert next(responses, None) is None, argv

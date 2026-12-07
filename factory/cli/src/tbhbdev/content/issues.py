@@ -16,7 +16,7 @@ from tbhbdev.content import (
     issue_transitions,
     issue_work_notes,
 )
-from tbhbdev.content.issue_client import Client, GhClient, IssueRef
+from tbhbdev.content.issue_client import Client, GitHubClient, IssueRef
 from tbhbdev.content.issue_client import audit as _audit
 from tbhbdev.content.issue_client import visibility as _visibility
 from tbhbdev.content.issue_projects import ProjectFields
@@ -36,7 +36,7 @@ __all__ = [
     "SET_FIELD",
     "WORK_NOTE_KINDS",
     "Client",
-    "GhClient",
+    "GitHubClient",
     "IssueRef",
     "Json",
     "ProjectFields",
@@ -86,8 +86,8 @@ def _client(
 ) -> Client:
     if client is not None:
         return client
-    api = GhClient()
-    if isinstance(GhClient, type) and isinstance(api, GhClient):
+    api = GitHubClient()
+    if isinstance(GitHubClient, type) and isinstance(api, GitHubClient):
         api.configure(repository, projects=projects)
     return api
 
@@ -312,7 +312,7 @@ def link_sub_issue(
     caller: str = "tbhbdev",  # pragma: no mutate
     dry_run: bool = False,
 ) -> Json | None:
-    """Delegate sub-issue linking to issue_relationships using issues.GhClient."""
+    """Delegate sub-issue linking to issue_relationships using issues.GitHubClient."""
     api = _client(client, f"{parent.owner}/{parent.repo}")
     return issue_relationships.link_sub_issue(
         parent, child, client=api, caller=caller, dry_run=dry_run
@@ -327,7 +327,7 @@ def unlink_sub_issue(
     caller: str = "tbhbdev",
     dry_run: bool = False,
 ) -> Json | None:
-    """Delegate sub-issue unlinking to issue_relationships using issues.GhClient."""
+    """Delegate sub-issue unlinking to issue_relationships using issues.GitHubClient."""
     api = _client(client, f"{parent.owner}/{parent.repo}")
     return issue_relationships.unlink_sub_issue(
         parent, child, client=api, caller=caller, dry_run=dry_run
@@ -342,7 +342,7 @@ def link_dependency(
     caller: str = "tbhbdev",
     dry_run: bool = False,
 ) -> Json | None:
-    """Delegate dependency linking to issue_relationships using issues.GhClient."""
+    """Delegate dependency linking to issue_relationships using issues.GitHubClient."""
     api = _client(client, f"{blocked.owner}/{blocked.repo}")
     return issue_relationships.link_dependency(
         blocked, blocker, client=api, caller=caller, dry_run=dry_run
@@ -357,7 +357,7 @@ def unlink_dependency(
     caller: str = "tbhbdev",
     dry_run: bool = False,
 ) -> Json | None:
-    """Delegate dependency unlinking to issue_relationships using issues.GhClient."""
+    """Delegate dependency unlinking to issue_relationships via issues.GitHubClient."""
     api = _client(client, f"{blocked.owner}/{blocked.repo}")
     return issue_relationships.unlink_dependency(
         blocked, blocker, client=api, caller=caller, dry_run=dry_run

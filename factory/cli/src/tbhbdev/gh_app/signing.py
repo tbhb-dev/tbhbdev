@@ -10,7 +10,7 @@ from cryptography.exceptions import UnsupportedAlgorithm
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
-from tbhbdev.gh_app.runtime import GhAppError, fill
+from tbhbdev.gh_app.runtime import GitHubAppError, fill
 
 if TYPE_CHECKING:
     from tbhbdev.gh_app.runtime import Env
@@ -73,15 +73,15 @@ def sign(env: Env, app_id: str, key: str) -> str:
         described = env.openssl(["pkey", "-in", keyfile, "-noout", "-text"])
         if described.returncode:
             message = "private_key does not parse"
-            raise GhAppError(message)
+            raise GitHubAppError(message)
         if not is_rsa(described.stdout):
             message = "the app private key is not an RSA key"
-            raise GhAppError(message)
+            raise GitHubAppError(message)
         data = signing_input(app_id, env.now())
         done = env.openssl(["dgst", "-sha256", "-sign", keyfile], data)
     if done.returncode or not done.stdout:
         message = "cannot sign the JWT"
-        raise GhAppError(message)
+        raise GitHubAppError(message)
     return f"{data.decode()}.{b64url(done.stdout)}"
 
 
@@ -93,10 +93,10 @@ def sign_in_memory(env: Env, app_id: str, pem: str) -> str:
         )
     except ValueError, TypeError, UnsupportedAlgorithm:
         message = "private_key does not parse"
-        raise GhAppError(message) from None
+        raise GitHubAppError(message) from None
     if not isinstance(key, rsa.RSAPrivateKey):
         message = "the app private key is not an RSA key"
-        raise GhAppError(message)
+        raise GitHubAppError(message)
     data = signing_input(app_id, env.now())
     signature = key.sign(data, padding.PKCS1v15(), hashes.SHA256())
     return f"{data.decode()}.{b64url(signature)}"
