@@ -48,7 +48,7 @@ class RecordingClient:
             return {"visibility": self.other_visibility, "full_name": "example/other"}
         self.calls.append((method, path, payload))
         if path.endswith(BLOCKED_BY):
-            return cast("cw.Json", [])
+            return cast("cw.Json", cast("object", []))
         return {
             "number": 7,
             "id": 456 if path == REF.path else 123,
@@ -507,22 +507,6 @@ def test_alpha_issue_relationship(
         assert output.out == ""
         (entry,) = audit(tmp_path)
         assert entry["caller"] == "tbhbdev issue"
-
-
-def test_alpha_issue_relationship_reports_api_error(
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    tmp_path: Path,
-) -> None:
-    def fail(argv: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
-        assert argv == ["gh", "api", "--method", "GET", "/repos/example/other/issues/9"]
-        raise subprocess.CalledProcessError(4, argv, stderr="issue missing\n")
-
-    monkeypatch.setattr(cw.subprocess, "run", fail)
-    args = ["issue", "unlink-sub", "example/demo#7", "example/other#9"]
-    assert close_main(args, prog="tbhbdev issue") == 4
-    assert capsys.readouterr() == ("", "issue missing\n")
-    assert not (tmp_path / "audit.jsonl").exists()
 
 
 @pytest.mark.parametrize("ref", ["7", "#0", "#-7", "#²", "bad#7", "example/..#7"])

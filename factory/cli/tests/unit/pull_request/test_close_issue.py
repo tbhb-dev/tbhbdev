@@ -65,6 +65,23 @@ def test_issue_relationship_reports_refusal(
     assert capsys.readouterr() == ("", f"{message}\n")
 
 
+@pytest.mark.usefixtures("scans")
+def test_issue_relationship_reports_api_error(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+) -> None:
+    def fail(argv: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        assert argv == ["gh", "api", "--method", "GET", "/repos/example/other/issues/9"]
+        raise subprocess.CalledProcessError(4, argv, stderr="issue missing\n")
+
+    monkeypatch.setattr(cw.subprocess, "run", fail)
+    args = ["issue", "unlink-sub", "example/demo#7", "example/other#9"]
+    assert close.main(args, prog="tbhbdev issue") == 4
+    assert capsys.readouterr() == ("", "issue missing\n")
+    assert not (tmp_path / "audit.jsonl").exists()
+
+
 @pytest.mark.parametrize("case", [({}, True, 0), (None, False, 0), (None, True, 4)])
 @pytest.mark.usefixtures("gh")
 def test_issue_blocks_using_local_references(
