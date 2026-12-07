@@ -18,6 +18,8 @@ filegroup(
     srcs = [
         ":repo_files",
         "//factory/x/errs:repo_files",
+        "//factory/x/process:repo_files",
+        "//factory/x/process/processtest:repo_files",
     ],
 )
 
@@ -31,10 +33,13 @@ go_library(
 X_GO_TARGETS = [
     ":x",
     "//factory/x/errs",
+    "//factory/x/process",
 ]
 
 X_TEST_TARGETS = [
     "//factory/x/errs:errs_test",
+    "//factory/x/process:process_test",
+    "//factory/x/process/processtest:processtest_test",
 ]
 
 go_arch_lint_test(
