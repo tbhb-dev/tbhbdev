@@ -13,12 +13,14 @@ Antigravity, which runs user-level hooks in its own config directory, sends
 
 import json
 import re
-import subprocess  # nosec B404
 import sys
 from pathlib import Path
 from typing import cast
 
 from tbhbdev.identity.trailers import utc
+from tbhbdev.support import process
+
+git = process.git
 
 type Json = dict[str, object]
 
@@ -39,27 +41,6 @@ TBHB_DEV_ORIGIN_ERE = (
 TBHB_DEV_ORIGIN = re.compile(
     TBHB_DEV_ORIGIN_ERE.replace("[:space:]", r"\s"), re.IGNORECASE | re.ASCII
 )
-
-
-def git(
-    *args: str, cwd: Path | None = None, executable: str = "git"
-) -> tuple[int, str]:
-    """Run git; return its exit code and stdout without trailing newlines.
-
-    A `cwd` that no longer exists is exit 128, git's own status for a
-    directory it can't use.
-    """
-    try:
-        result = subprocess.run(  # nosec B603 B607
-            [executable, *args],
-            capture_output=True,
-            text=True,
-            cwd=cwd,
-            check=False,
-        )
-    except OSError:
-        return 128, ""
-    return result.returncode, result.stdout.strip("\n")
 
 
 def branch_created_at(top: Path) -> str | None:

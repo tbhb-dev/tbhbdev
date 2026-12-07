@@ -185,10 +185,10 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent/bundle:home",
         "//factory/cli/src/tbhbdev/gh_app:shim",
         "//factory/cli/src/tbhbdev/guard:pre_push_guard",
-        "//factory/cli/src/tbhbdev/guard:preflight_gate",
         "//factory/cli/src/tbhbdev/identity/commit:policy",
         "//factory/cli/src/tbhbdev/install:scripts",
         "//factory/cli/src/tbhbdev/repo:location",
+        "//factory/cli/src/tbhbdev/support:preflight_gate",
     ],
 )
 

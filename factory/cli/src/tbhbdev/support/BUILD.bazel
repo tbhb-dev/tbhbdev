@@ -84,3 +84,14 @@ cli_py_library(
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
 )
+
+cli_py_library(
+    name = "preflight_gate",
+    srcs = ["preflight_gate.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":files",
+        ":process",
+    ],
+)

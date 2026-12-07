@@ -1,4 +1,4 @@
-"""Run a program with a time limit and report how it ended."""
+"""Run subprocesses and report how they ended."""
 
 import subprocess  # nosec B404
 from dataclasses import dataclass
@@ -83,3 +83,24 @@ def run(
         return Result(Outcome.MISSING, None, b"", b"")
     outcome = Outcome.OK if done.returncode == 0 else Outcome.FAILED
     return Result(outcome, done.returncode, done.stdout or b"", done.stderr or b"")
+
+
+def git(
+    *args: str, cwd: Path | None = None, executable: str = "git"
+) -> tuple[int, str]:
+    """Run git; return its exit code and stdout without trailing newlines.
+
+    A `cwd` that no longer exists is exit 128, git's own status for a
+    directory it can't use.
+    """
+    try:
+        result = subprocess.run(  # nosec B603 B607
+            [executable, *args],
+            capture_output=True,
+            text=True,
+            cwd=cwd,
+            check=False,
+        )
+    except OSError:
+        return 128, ""
+    return result.returncode, result.stdout.strip("\n")

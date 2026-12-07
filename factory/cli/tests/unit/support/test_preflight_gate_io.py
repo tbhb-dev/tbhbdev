@@ -8,8 +8,8 @@ from unittest.mock import Mock
 
 import pytest
 
-from tbhbdev.guard import preflight_gate
-from tbhbdev.repo.location import git
+from tbhbdev.support import preflight_gate
+from tbhbdev.support.process import git
 
 if TYPE_CHECKING:
     from pathlib import Path

@@ -61,17 +61,6 @@ cli_py_library(
 )
 
 cli_py_library(
-    name = "preflight_gate",
-    srcs = ["preflight_gate.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        "//factory/cli/src/tbhbdev/agent:runfiles",
-        "//factory/cli/src/tbhbdev/repo:location",
-    ],
-)
-
-cli_py_library(
     name = "push_rules",
     srcs = ["push_rules.py"],
     imports = ["../.."],
@@ -213,7 +202,6 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":payload",
-        ":preflight_gate",
         ":push_rules",
         "//factory/cli/src/tbhbdev:userconfig",
         "//factory/cli/src/tbhbdev/agent:signing_keys",
@@ -223,6 +211,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/identity/commit:policy",
         "//factory/cli/src/tbhbdev/repo:location",
         "//factory/cli/src/tbhbdev/run_telemetry:refusals",
+        "//factory/cli/src/tbhbdev/support:preflight_gate",
         "//factory/cli/src/tbhbdev/support:process",
     ],
 )

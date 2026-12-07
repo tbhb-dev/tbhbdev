@@ -14,7 +14,6 @@ from unit.pull_request import pr_test_support
 from unit.pull_request.pr_draft_samples import replace_once
 
 import tbhbdev
-from tbhbdev.guard import preflight_gate
 from tbhbdev.pull_request import command as pr_command
 from tbhbdev.pull_request import draft as pr_draft
 from tbhbdev.pull_request import draft_io as pr_draft_io
@@ -57,6 +56,7 @@ from unit.pull_request.pr_test_support import (
 
 from tbhbdev.identity.commit.policy import AGENT_EMAIL
 from tbhbdev.identity.trailers import replace_trailer_fields
+from tbhbdev.support import preflight_gate
 
 agent = pr_test_support.agent
 draft_world = pr_test_support.draft_world
