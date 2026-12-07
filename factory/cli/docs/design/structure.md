@@ -30,7 +30,7 @@ An `__init__.py` holds a docstring that describes the package, without imports, 
 
 ## Type names
 
-Capitalize every letter of the acronyms `API`, `GH`, `JSON`, and `OS` in class names and `type` aliases. For example, write `JSONReader` or `RemoteAPI`. Types that wrap the `gh` command can use `Gh` if their full name is in the allowlist. The `//factory/cli:lint_guards_test` target checks these names and lists the existing JSON aliases that are exempt.
+Capitalize every letter of the acronyms `API`, `GH`, `JSON`, and `OS` in class names and `type` aliases, as in `JSONReader` and `RemoteAPI`. Types that wrap the `gh` command can use `Gh` if their full name is in the allowlist. The `//factory/cli:lint_guards_test` target checks these names and lists the existing JSON aliases that are exempt.
 
 ## Layers
 
