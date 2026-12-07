@@ -230,3 +230,34 @@ def test_move_touches_error_exits(
 
     monkeypatch.setattr("tbhbdev.issue_move_touches.GitHubClient", ErrorClient)
     assert cli.main(["issue", "move-touches", "o/r#8"]) == 2
+
+
+def test_move_touches_keeps_touches_outside_four_backtick_fence(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    issues_by_number: dict[int, dict[str, object]] = {
+        9: {
+            "number": 9,
+            "title": "Four-backtick fence",
+            "version": 1,
+            "body": (
+                "Touches: `i.py`\n\n"
+                "## Context\n\nBody.\n\n"
+                "````\n```\n## Notes\n```\n````\n\n"
+                "## Verification\n\n- V1\n"
+            ),
+        },
+    }
+    client_cls = _make_move_touches_client(issues_by_number, {})
+    monkeypatch.setattr("tbhbdev.issue_move_touches.GitHubClient", client_cls)
+    monkeypatch.setattr("tbhbdev.content.issues._scan", _noop_scan)
+    monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
+    monkeypatch.setenv("HOME", str(tmp_path))
+
+    assert cli.main(["issue", "move-touches", "o/r#9"]) == 0
+    assert client_cls.patched["/repos/o/r/issues/9"]["body"] == (
+        "## Context\n\nBody.\n\n"
+        "````\n```\n## Notes\n```\n````\n\n"
+        "Touches: `i.py`\n\n"
+        "## Verification\n\n- V1\n"
+    )

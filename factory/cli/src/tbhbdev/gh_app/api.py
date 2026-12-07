@@ -10,13 +10,13 @@ import httpx2
 from tbhbdev import github_tls
 from tbhbdev.gh_app.runtime import GitHubAppError
 from tbhbdev.gh_app.signing import sign_in_memory
+lazy from tbhbdev.support.json import JSON
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
     from tbhbdev.gh_app.runtime import Env
 
-type Json = dict[str, object]
 # A run this long of token characters in a failure message may be a credential.
 SECRET_LIKE = re.compile(r"[A-Za-z0-9_.~+/=-]{20,}")
 TOKEN_PATTERN = re.compile(r"[A-Za-z0-9_.~+/=-]+")
@@ -59,14 +59,14 @@ def token_body(
     *,
     all_repos: bool,
     permissions: Mapping[str, str] | tuple[tuple[str, str], ...] = (),
-) -> Json:
-    body: Json = {} if all_repos else {"repositories": [repo.partition("/")[2]]}
+) -> JSON:
+    body: JSON = {} if all_repos else {"repositories": [repo.partition("/")[2]]}
     if permissions:
         body["permissions"] = dict(permissions)
     return body
 
 
-def json_object(response: httpx2.Response) -> Json:
+def json_object(response: httpx2.Response) -> JSON:
     try:
         payload = response.json()
     except ValueError:
@@ -74,7 +74,7 @@ def json_object(response: httpx2.Response) -> Json:
     return payload if isinstance(payload, dict) else {}
 
 
-def detail(payload: Json) -> str:
+def detail(payload: JSON) -> str:
     """GitHub's own `message` field, minus anything that looks like a credential."""
     reason = payload.get("message")
     if not isinstance(reason, str) or not reason:
@@ -100,7 +100,7 @@ def expiry(value: object) -> int | None:
     return None if moment.tzinfo is None else int(moment.timestamp())
 
 
-def parse_token(payload: Json) -> Minted:
+def parse_token(payload: JSON) -> Minted:
     """The token and its expiry in GitHub's reply.
 
     Raises:
@@ -160,7 +160,7 @@ def exchange_token(  # noqa: PLR0913  # Optional installation cache seams.
     env: Env,
     repository: str,
     jwt: str,
-    body: Json,
+    body: JSON,
     *,
     known_installation: int | None = None,
     installation_found: Callable[[int], None] | None = None,

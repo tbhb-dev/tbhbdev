@@ -25,7 +25,7 @@ _REFERENCE = re.compile(r"(?P<owner>[\w.-]+)/(?P<repo>[\w.-]+)#(?P<number>[1-9][
 _AREA_LABEL = re.compile(r"^area:[a-z0-9][a-z0-9-]*(/[a-z0-9][a-z0-9-]*)*$")
 _PARENT_TYPES = {"feature": "Epic", "epic": "Initiative"}
 # The issues app writes Initiative through Task issues only.
-_APP_TYPES = frozenset({"Initiative", "Epic", "Feature", "Defect", "Chore", "Task"})
+APP_TYPES = frozenset({"Initiative", "Epic", "Feature", "Defect", "Chore", "Task"})
 _HELD_READINESS = frozenset({"Parked", "Needs info"})
 _COMMENT_MARKER = "<!-- tbhbdev:issue-check -->"
 
@@ -248,7 +248,7 @@ def _evaluate(
     kind = (type_name or "").casefold()
     if kind not in content_vet.WORK_VARIANTS:
         _fail("issue-type", "type", f"Unknown or missing issue type: {type_name!r}.")
-    if (set_readiness or comment) and type_name not in _APP_TYPES:
+    if (set_readiness or comment) and type_name not in APP_TYPES:
         _fail("issue-type", "type", f"The issues app cannot write a {type_name} issue.")
     lint = content_vet.lint(f"# {issue['title']}\n\n{raw_body or ''}", kind, schemas)
     findings = [

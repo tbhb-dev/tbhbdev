@@ -8,7 +8,9 @@ from unittest.mock import ANY, Mock, call
 import pytest
 
 from tbhbdev import content_vet, issue, issue_check
+from tbhbdev.guard import secret_scan
 from tbhbdev.identity import trailers
+from tbhbdev.scan_config import path as scan_config_path
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -496,6 +498,53 @@ def test_comment_lifecycle_v1_and_v2(
     assert trailers.has_generated_trailer(body2)
 
 
+def test_comment_scans_under_the_staged_config(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+) -> None:
+    """What the hosted job stages: no config stops the write, a config guards it."""
+    real_scan = secret_scan.scan
+    comments: list[dict[str, object]] = []
+    writes, _ = _comment_client(monkeypatch, tmp_path, _payload("task"), comments)
+    home = tmp_path / "home"
+    monkeypatch.setattr("pathlib.Path.home", lambda: home)
+    monkeypatch.setattr("tbhbdev.content.issues.secret_scan.scan", real_scan)
+    scanned: list[Path] = []
+    monkeypatch.setattr(
+        secret_scan,
+        "run_gitleaks",
+        lambda _text, _what, config, **_k: scanned.append(config),
+    )
+
+    def run_with(refusals: tuple[content_vet.Finding, ...]) -> int:
+        monkeypatch.setattr(
+            "tbhbdev.issue_check.content_vet.lint",
+            lambda *_a, **_k: content_vet.CheckResult(refusals=refusals),
+        )
+        code = issue.main(["check", "o/r#1", "--json", "--comment"], "tbhbdev")
+        capsys.readouterr()
+        return code
+
+    invalid = (content_vet.Finding("cue", "blocks.outcome", "Missing outcome"),)
+    assert run_with(invalid) == 2
+    assert writes == []
+    assert scanned == []
+
+    config = scan_config_path.resolve()
+    assert config == home / ".config/gitleaks/private.toml"
+    config.parent.mkdir(parents=True)
+    config.write_text('[[rules]]\nid = "tbhb-private-canary"\nregex = "canary"\n')
+    assert run_with(invalid) == 1
+    assert [write[0] for write in writes] == ["POST"]
+    assert len(scanned) == 1
+    assert run_with(()) == 0
+    assert [write[0] for write in writes] == ["POST", "PATCH"]
+    assert writes[1][1] == "/repos/o/r/issues/comments/900"
+    assert len(comments) == 1
+    assert len(scanned) == 2
+
+
 def test_comment_pass_without_existing_comment_posts_nothing(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -759,3 +808,103 @@ def test_unconfirmed_write_stays_pending(
         call("GET", f"{ISSUE}/comments?per_page=100&page=1"),
     ]
     assert not (tmp_path / "audit.jsonl").exists()
+
+
+def _skip_run(
+    monkeypatch: pytest.MonkeyPatch, outcome: dict[str, object] | Exception
+) -> list[str]:
+    paths: list[str] = []
+
+    class Client:
+        def rest(self, method: str, path: str) -> dict[str, object]:
+            assert method == "GET"
+            paths.append(path)
+            if isinstance(outcome, Exception):
+                raise outcome
+            return outcome
+
+    monkeypatch.setattr("tbhbdev.issue.GitHubClient", Client)
+    return paths
+
+
+@pytest.mark.parametrize("kind", ["Incident", "Problem", "Request", "Decision", None])
+def test_skip_other_types_leaves_other_issue_types_alone(
+    kind: str | None,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    paths = _skip_run(monkeypatch, {"type": {"name": kind} if kind else None})
+    check = Mock(side_effect=AssertionError("must not check"))
+    monkeypatch.setattr("tbhbdev.issue.issue_check.run", check)
+
+    code = issue.main(["check", "o/r#1", "--skip-other-types"], "tbhbdev")
+
+    assert code == 0
+    assert paths == ["/repos/o/r/issues/1"]
+    check.assert_not_called()
+    assert "skipped" in capsys.readouterr().out
+
+
+def test_skip_other_types_checks_the_issues_app_types(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _skip_run(monkeypatch, {"type": {"name": "Feature"}})
+    check = Mock(return_value=0)
+    monkeypatch.setattr("tbhbdev.issue.issue_check.run", check)
+
+    argv = ["check", "o/r#1", "--skip-other-types", "--set-readiness", "--comment"]
+    assert issue.main(argv, "tbhbdev") == 0
+    check.assert_called_once_with(
+        "o/r#1",
+        json_output=False,
+        schemas=content_vet.SCHEMAS,
+        set_readiness=True,
+        comment=True,
+    )
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        subprocess.CalledProcessError(1, ["gh", "api"]),
+        OSError("no gh"),
+        ValueError("bad json"),
+    ],
+)
+def test_skip_other_types_fails_when_the_type_read_fails(
+    failure: Exception,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _skip_run(monkeypatch, failure)
+    check = Mock()
+    monkeypatch.setattr("tbhbdev.issue.issue_check.run", check)
+
+    assert issue.main(["check", "o/r#1", "--skip-other-types"], "tbhbdev") == 2
+    check.assert_not_called()
+    assert "cannot read the issue type" in capsys.readouterr().err
+
+
+def test_skip_other_types_needs_a_reference(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert issue.main(["check", "nope", "--skip-other-types"], "tbhbdev") == 2
+    assert "owner/repo#N" in capsys.readouterr().err
+
+
+def test_forced_api_error_fails_and_leaves_readiness_alone(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    class Client:
+        def rest(self, method: str, path: str) -> dict[str, object]:
+            raise subprocess.CalledProcessError(1, ["gh", "api", method, path])
+
+    writes = Mock()
+    monkeypatch.setattr("tbhbdev.issue_check.GitHubClient", Client)
+    monkeypatch.setattr("tbhbdev.issue_check.org_fields.set_org_fields", writes)
+    monkeypatch.setattr("tbhbdev.issue_check.issues.add_comment", writes)
+
+    argv = ["check", "o/r#1", "--json", "--set-readiness", "--comment"]
+    assert issue.main(argv, "tbhbdev") == 2
+    assert json.loads(capsys.readouterr().out)["outcome"] == "error"
+    writes.assert_not_called()

@@ -15,7 +15,7 @@ from tbhbdev.content.issues import (
 from tbhbdev.content_model import Json, Refused
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Iterable, Mapping
 
 _FIELD_TYPES = (
     "IssueFieldText",
@@ -84,6 +84,14 @@ _VAULT_STATUS_BY_FIELDS: dict[
     ("Done", None, None): "Closed",
     ("Not planned", None, None): "Superseded",
     ("Duplicate", None, None): "Superseded",
+}
+_BACKLOG_STATUSES = ("Draft", "Needs info", "Parked", "Unverified")
+_WORK_STATUS_BY_VAULT = {
+    "Ready": "Todo",
+    "In progress": "In progress",
+    "In review": "In review",
+    "Closed": "Done",
+    "Superseded": "Not planned",
 }
 
 
@@ -312,3 +320,52 @@ def set_work_field(
         if _field_value(current, "Work status") == "Todo":
             updates["Work status"] = "Backlog"
     adapter.set_org_fields(ref, updates, client=api)
+
+
+def write_vault_status(
+    ref: IssueRef,
+    vault_status: str,
+    adapter: OrgFieldAdapter,
+    *,
+    client: Client | None = None,
+) -> None:
+    """Write a vault status as Status, Readiness, and Verification together.
+
+    Only the check sets Readiness Ready, so Ready, In progress, and In review
+    need Readiness already Ready. The write must land on a row of the table.
+    """
+    api = client if client is not None else GitHubClient()
+    if work_status := _WORK_STATUS_BY_VAULT.get(vault_status):
+        set_work_field(ref, "Work status", work_status, adapter, client=api)
+        return
+    if vault_status not in _BACKLOG_STATUSES:
+        message = f"{vault_status!r} is not a vault status that can be written"
+        raise Refused(message)
+    unverified = vault_status == "Unverified"
+    updates: dict[str, str | float] = {
+        "Readiness": "Draft" if unverified else vault_status,
+        "Work status": "Backlog",
+    }
+    if unverified:
+        if _issue_type(api.rest("GET", ref.path)) != "Defect":
+            message = "only a Defect can be Unverified"
+            raise Refused(message)
+        updates["Verification"] = "Unverified"
+    elif _field_value(adapter.read_org_fields(ref, client=api), "Verification") == (
+        "Unverified"
+    ):
+        message = f"verify the Defect before writing {vault_status}"
+        raise Refused(message)
+    adapter.set_org_fields(ref, updates, client=api)
+
+
+def off_table_issues(
+    rows: Iterable[tuple[str, str | None, str | float | None, str | float | None]],
+) -> list[str]:
+    """List the IDs whose (Status, Readiness, Verification) is not a table row."""
+    return [
+        issue_id
+        for issue_id, status, readiness, verification in rows
+        if (status, None, None) not in _VAULT_STATUS_BY_FIELDS
+        and (status, readiness, verification) not in _VAULT_STATUS_BY_FIELDS
+    ]
