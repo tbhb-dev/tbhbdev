@@ -73,7 +73,6 @@ of the inherited environment.
 import hashlib
 import json
 import os
-import re
 import shlex
 import shutil
 import subprocess  # nosec B404
@@ -104,9 +103,6 @@ POLL_REASON = (
     "it arrives. Bulk and polling GitHub reads are blocked."
 )
 SHIM_MARK = "# tbhbdev gh-shim (tbhbdev install)"
-_SHIM_MARK = re.compile(
-    rb"# tbhbdev (?:[a-z]+ )?gh-shim \(tbhbdev (?:[a-z]+ )?install\)"
-)
 ROOT_ENV = "TBHB_GH_ROOT_SESSION"
 AGENT_ENV = "TBHB_GH_AGENT"
 # Variables whose value names a root session, most specific first.
@@ -176,7 +172,7 @@ def is_shim(path: str) -> bool:
             head = handle.read(HEAD)
     except OSError:
         return False
-    return _SHIM_MARK.search(head) is not None
+    return SHIM_MARK.encode() in head
 
 
 def real_gh(env: Mapping[str, str] | None = None) -> str | None:

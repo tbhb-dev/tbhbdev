@@ -26,7 +26,7 @@ function Swatch({
   return (
     <button
       type="button"
-      className={`tbhb-swatch ${alpha ? "tbhb-alpha" : "tbhb-solid"}`}
+      className={`tbhb-swatch ${alpha ? "tbhb-swatch-alpha" : "tbhb-solid"}`}
       data-scale={scale}
       data-step={swatchStep(step, alpha)}
       aria-label={swatchName(scale, step, alpha)}

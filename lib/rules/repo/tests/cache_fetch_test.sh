@@ -14,6 +14,7 @@ touch "$scratch/root/MODULE.bazel" "$scratch/root/go/MODULE.bazel" "$scratch/roo
 cat >"$scratch/bin/bazelisk" <<'MOCK'
 #!/usr/bin/env bash
 set -euo pipefail
+echo x >>"$COMMAND_LOG"
 if [[ $1 == mod ]]; then
   if [[ ${FAIL_MAPPING:-false} == true ]]; then
     exit 1
@@ -74,7 +75,20 @@ chmod +x "$scratch/bin/sleep"
 export PATH="$scratch/bin:$PATH" LOG="$scratch/log" SLEEP_LOG="$scratch/sleep-log"
 export TARGETS=@default BUDGET=0 WORKSPACES='. go typescript . go'
 export GITHUB_OUTPUT="$scratch/output"
+export COMMAND_LOG="$scratch/commands"
 cd "$scratch/root"
+# An exact cache hit skips the entire default prefetch, including selection.
+WORKSPACES=. REPOSITORY_CACHE_HIT=true bash "$script"
+[[ ! -e $COMMAND_LOG ]]
+grep -qxF 'seconds=0' "$GITHUB_OUTPUT"
+: >"$GITHUB_OUTPUT"
+# Jobs that disable prefetch also report zero without invoking Bazel.
+TARGETS='' bash "$script"
+[[ ! -e $COMMAND_LOG ]]
+grep -qxF 'seconds=0' "$GITHUB_OUTPUT"
+: >"$GITHUB_OUTPUT"
+# A fallback restore can supply downloads, but still needs prefetching.
+export REPOSITORY_CACHE_HIT=false
 bash "$script"
 for entry in 'root //:gitleaks_history' 'root //tools:pip_audit' 'go //:gazelle' 'go //tests/self:govulncheck' 'typescript //:pnpm_audit'; do
   workspace=${entry%% *}
@@ -127,7 +141,7 @@ if [[ -s $GITHUB_OUTPUT ]]; then
   exit 1
 fi
 # Explicit targets preserve the existing input behavior.
-TARGETS='//:custom //:other' WORKSPACES=. bash "$script"
+TARGETS='//:custom //:other' WORKSPACES=. REPOSITORY_CACHE_HIT=true bash "$script"
 grep -qF 'fetch --config=ci //:custom //:other' "$LOG"
 # A target error must stop immediately, even with time left to retry.
 # Fake sleep keeps the old script's 30-second retry observable without waiting.

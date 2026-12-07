@@ -415,7 +415,6 @@ def _run(
         raise argparse.ArgumentTypeError(msg)
     if args.offline or args.snapshot or isinstance(cursor, str):
         ops = SnapshotReadOps(
-            resolve_repos=_repositories,
             validate_repo=close.issue_repository,
             resolve_reference=_resolve_reference,
             view_issue=_view_issue,

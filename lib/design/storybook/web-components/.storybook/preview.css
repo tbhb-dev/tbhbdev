@@ -58,7 +58,7 @@ button.tbhb-swatch:focus-visible {
 }
 
 /* An alpha step over a checkerboard, so its transparency shows. */
-.tbhb-alpha {
+.tbhb-swatch-alpha {
   background:
     linear-gradient(var(--tbhb-swatch), var(--tbhb-swatch)),
     repeating-conic-gradient(
@@ -89,7 +89,7 @@ button.tbhb-swatch:focus-visible {
 }
 
 .tbhb-colors:has(input[value="alpha"]:checked) .tbhb-solid,
-.tbhb-colors:has(input[value="solid"]:checked) .tbhb-alpha {
+.tbhb-colors:has(input[value="solid"]:checked) .tbhb-swatch-alpha {
   display: none;
 }
 
