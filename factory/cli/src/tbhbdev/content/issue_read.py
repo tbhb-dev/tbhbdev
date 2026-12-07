@@ -2,13 +2,16 @@
 
 import argparse
 import json
+import os
 import re
 import sys
 from contextlib import suppress
+from pathlib import Path
 from typing import TYPE_CHECKING, cast
 from uuid import UUID
 
 from tbhbdev.content.issue_client import GitHubClient, IssueRef, SubprocessError
+from tbhbdev.content.issue_snapshot import IssueSnapshotStore, SnapshotScope
 from tbhbdev.content_model import Refused, split_issue_record
 lazy from tbhbdev.pull_request import close
 
@@ -63,6 +66,14 @@ _PR_REF = re.compile(
 )
 
 
+def add_freshness_flags(parser: argparse.ArgumentParser) -> None:
+    """Register mutually exclusive freshness flags on an issue read parser."""
+    freshness = parser.add_mutually_exclusive_group()
+    freshness.add_argument("--offline", action="store_true")
+    freshness.add_argument("--snapshot", action="store_true")
+    freshness.add_argument("--fresh", action="store_true")
+
+
 def add_live_read_flags(
     listing: argparse.ArgumentParser,
     view: argparse.ArgumentParser,
@@ -70,6 +81,7 @@ def add_live_read_flags(
 ) -> None:
     view.add_argument("ref", type=non_blank)
     view.add_argument("--json", action="store_true")
+    add_freshness_flags(view)
     for parser in (listing, view):
         parser.add_argument("--repo", action="append", metavar="OWNER/REPO")
         parser.add_argument("--include", action="append", choices=SECTIONS)
@@ -258,10 +270,10 @@ def _matches(row: Json, filters: Mapping[str, str]) -> bool:
     prs = cast("list[str]", row.get("pull_requests", []))
     values = {
         "state": [row["state"]],
-        "type": [row["type"]],
+        "type": [row.get("type")],
         "status": [_at(row, "fields", "Work status")],
         "priority": [_at(row, "fields", "Priority")],
-        "label": cast("list[str]", row["labels"]),
+        "label": cast("list[str]", row.get("labels", [])),
         "run": cast("list[str]", row.get("runs", [])),
         "pr": prs + [pr.rpartition("#")[2] for pr in prs],
     }
@@ -279,7 +291,11 @@ def _matches(row: Json, filters: Mapping[str, str]) -> bool:
 
 def _resolve_reference(rows: list[Json], reference: str) -> list[Json]:
     if identifier := _uuid(reference):
-        return [row for row in rows if row["id"] == identifier]
+        return [
+            row
+            for row in rows
+            if (row.get("id") or _uuid(_at(row, "fields", "ID"))) == identifier
+        ]
     return [
         row
         for row in rows
@@ -321,7 +337,17 @@ def run_if_requested(args: argparse.Namespace) -> int | None:
     if args.verb == "list":
         flags = vars(args)
         filters = {name: flags[name] for name in _FILTERS if flags[name] is not None}
-        if args.repo or args.fresh or args.include or filters:
+        snapshot_flag = (args.offline or args.snapshot) and bool(
+            os.environ.get("TBHBDEV_ISSUE_SNAPSHOT")
+        )
+        if (
+            args.repo
+            or args.fresh
+            or args.include
+            or filters
+            or isinstance(args.cursor, str)
+            or snapshot_flag
+        ):
             return _run(args, filters)
     return None
 
@@ -351,21 +377,94 @@ def _view_issue(
 
 def _print_rows(rows: list[Json], sections: Sequence[str], problems: list[str]) -> None:
     for row in rows:
-        head = f"{row['id'] or '-'}\t{row['address']}\t{row['state']}"
+        identifier = row.get("id") or _uuid(_at(row, "fields", "ID")) or "-"
+        head = f"{identifier}\t{row['address']}\t{row['state']}"
         print(f"{head}\t{row['title']}")
         for section in sections:
-            print(f"{section}: {json.dumps(row[section], ensure_ascii=False)}")
+            value = (
+                row.get("comments", [])
+                if section == "notes" and section not in row
+                else row.get(section)
+            )
+            print(f"{section}: {json.dumps(value, ensure_ascii=False)}")
     if not rows and not problems:
         print("(no issues)")
     sys.stderr.writelines(f"{problem}\n" for problem in problems)
 
 
+def _emit_result(
+    args: argparse.Namespace,
+    result: Json,
+    rows: list[Json],
+    sections: Sequence[str],
+    problems: list[str],
+) -> int:
+    if args.json:
+        print(json.dumps(result))
+    else:
+        _print_rows(rows, sections, problems)
+    return 2 if problems else 0
+
+
+def _run_snapshot(
+    args: argparse.Namespace, filters: dict[str, str], ref: IssueRef | str | None
+) -> int:
+    sections = args.include or []
+    repos = (
+        [close.issue_repository(f"{ref.owner}/{ref.repo}")]
+        if isinstance(ref, IssueRef) and not args.repo
+        else _repositories(args.repo or [], ref)
+    )
+    db_path = Path(
+        os.environ.get("TBHBDEV_ISSUE_SNAPSHOT") or ".tbhbdev/issue-snapshot.sqlite3"
+    )
+    credential = os.environ.get("TBHBDEV_SNAPSHOT_CREDENTIAL") or "default"
+    reader = os.environ.get("TBHBDEV_SNAPSHOT_READER") or "default"
+    store = IssueSnapshotStore(db_path, SnapshotScope(credential, tuple(repos)))
+    snapshot = store.run_snapshot(offline=True)
+    result: Json = {"schema_version": 1, "complete": True, "problems": []}
+    rows = snapshot.rows["issue"]
+    if repos:
+        repo_set = {repo.casefold() for repo in repos}
+        rows = [row for row in rows if str(row.get("repo", "")).casefold() in repo_set]
+    if ref is not None:
+        matched = (
+            [
+                row
+                for row in rows
+                if str(row.get("address", "")).casefold() == ref.issue_id.casefold()
+            ]
+            if isinstance(ref, IssueRef)
+            else _resolve_reference(rows, ref)
+        )
+        result["issue"] = _view_issue(matched, [], ref)
+        return _emit_result(args, result, matched, sections, [])
+    if isinstance(args.cursor, str) or (
+        args.limit is not None and not filters and args.cursor == 0
+    ):
+        limit = args.limit or max(len(rows), 1)
+        cursor_arg = args.cursor if isinstance(args.cursor, str) else None
+        rows, next_cursor = store.page("issue", reader, limit=limit, cursor=cursor_arg)
+        result.update(issues=rows, next_cursor=next_cursor)
+        return _emit_result(args, result, rows, sections, [])
+    if filters:
+        rows = [row for row in rows if _matches(row, filters)]
+    offset = cast("int", args.cursor)
+    end = offset + args.limit if args.limit is not None else len(rows)
+    page, cursor = rows[offset:end], end if end < len(rows) else None
+    result.update(issues=page, next_cursor=cursor)
+    return _emit_result(args, result, page, sections, [])
+
+
 def _run(
     args: argparse.Namespace, filters: dict[str, str], ref: IssueRef | str | None = None
 ) -> int:
-    if ref is None and (args.offline or args.snapshot):
-        msg = "GitHub list options require a live read"
+    cursor = getattr(args, "cursor", 0)
+    if args.fresh and isinstance(cursor, str):
+        msg = "snapshot cursor cannot be used with --fresh"
         raise argparse.ArgumentTypeError(msg)
+    if args.offline or args.snapshot or isinstance(cursor, str):
+        return _run_snapshot(args, filters, ref)
     sections = args.include or []
     repos = _repositories(args.repo or [], ref)
     rows, problems = _read_github_issues(repos, ref, sections, filters)
@@ -373,11 +472,8 @@ def _run(
     if ref is not None:
         result["issue"] = _view_issue(rows, problems, ref)
     else:
-        end = args.cursor + args.limit if args.limit is not None else len(rows)
-        rows, cursor = rows[args.cursor : end], end if end < len(rows) else None
+        offset = cast("int", args.cursor)
+        end = offset + args.limit if args.limit is not None else len(rows)
+        rows, cursor = rows[offset:end], end if end < len(rows) else None
         result.update(issues=rows, next_cursor=cursor)
-    if args.json:
-        print(json.dumps(result))
-    else:
-        _print_rows(rows, sections, problems)
-    return 2 if problems else 0
+    return _emit_result(args, result, rows, sections, problems)
