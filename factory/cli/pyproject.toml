@@ -189,6 +189,23 @@ min-similarity-lines = 4
 ignore-imports = true
 ignore-docstrings = true
 
+[tool.type-definition-guard.baseline.alias]
+# Existing copies by body and module. An additional module fails the guard.
+"dict[str, object]" = [
+  "tbhbdev.agy",
+  "tbhbdev.bazel.build_events",
+  "tbhbdev.content_model",
+  "tbhbdev.content_vet",
+  "tbhbdev.gh_app.shim",
+  "tbhbdev.install.model",
+  "tbhbdev.merge.loop_queue",
+  "tbhbdev.repo.settings",
+  "tbhbdev.review.review_threads",
+  "tbhbdev.secrets_connect",
+  "tbhbdev.support.hook_input",
+  "tbhbdev.support.json",
+]
+
 [tool.pyrefly]
 project-includes = ["src", "tests"]
 # Tests name the fakes in tests/conftest.py in their annotations.

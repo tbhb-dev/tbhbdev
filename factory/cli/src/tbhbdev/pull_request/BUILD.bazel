@@ -239,6 +239,22 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "issue_creation",
+    srcs = ["issue_creation.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":close",
+        "//factory/cli/src/tbhbdev:issue_check",
+        "//factory/cli/src/tbhbdev/content:issue_client",
+        "//factory/cli/src/tbhbdev/content:issue_create",
+        "//factory/cli/src/tbhbdev/content:issue_journal",
+        "//factory/cli/src/tbhbdev/content:issues",
+        "//factory/cli/src/tbhbdev/content:task_parent",
+    ],
+)
+
+cli_py_library(
     name = "metadata",
     srcs = ["metadata.py"],
     imports = ["../.."],

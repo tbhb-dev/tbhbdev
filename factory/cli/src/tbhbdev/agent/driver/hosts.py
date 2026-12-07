@@ -16,7 +16,7 @@ if TYPE_CHECKING:
     import argparse
 
     from tbhbdev.agent.driver.decisions.metadata import Run
-    from tbhbdev.agent.model import Host, Os, Settings
+    from tbhbdev.agent.model import OS, Host, Settings
 
 type Probe = tuple[limits.AdmissionReading | None, limits.Decision]
 type UsableEntry = tuple[float, Host, str, limits.AdmissionReading]
@@ -143,7 +143,7 @@ def slot_is_full(
 
 def usable_hosts(
     settings: Settings,
-    system: Os,
+    system: OS,
     args: argparse.Namespace,
     deadline: float,
     *,
