@@ -7,6 +7,8 @@ load("//factory:go.bzl", "go_test")
 
 repo_files(visibility = ["//factory/cli:__pkg__"])
 
+# gazelle:exclude pin_check_test.go
+
 exports_files(
     ["pin_check_test.go"],
     visibility = ["//factory:__subpackages__"],
