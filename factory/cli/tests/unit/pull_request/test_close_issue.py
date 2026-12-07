@@ -82,25 +82,6 @@ def test_issue_relationship_reports_api_error(
     assert not (tmp_path / "audit.jsonl").exists()
 
 
-@pytest.mark.usefixtures("scans")
-def test_issue_unblock_accepts_githubs_empty_delete_response(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    def run(argv: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
-        method, path = argv[-2:]
-        if method == "GET":
-            assert path == CHILD.path
-            return subprocess.CompletedProcess(argv, 0, stdout='{"id":123}')
-        assert (method, path) == ("DELETE", f"{REF.path}/dependencies/blocked_by/123")
-        return subprocess.CompletedProcess(argv, 0, stdout="")
-
-    monkeypatch.setenv("GITHUB_ACTIONS", "true")
-    monkeypatch.setenv("GH_TOKEN", "test-token")
-    monkeypatch.setattr(cw.subprocess, "run", run)
-    assert close.main(["issue", "unblock", REF.issue_id, "--by", CHILD.issue_id]) == 0
-    assert capsys.readouterr() == ("", "")
-
-
 @pytest.mark.parametrize("case", [({}, True, 0), (None, False, 0), (None, True, 4)])
 @pytest.mark.usefixtures("gh")
 def test_issue_blocks_using_local_references(

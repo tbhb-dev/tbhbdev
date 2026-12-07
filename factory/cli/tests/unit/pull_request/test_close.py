@@ -7,7 +7,7 @@ import json
 import subprocess
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
-from unittest.mock import Mock
+from unittest.mock import Mock, call
 
 import pytest
 from agent_example import settings
@@ -31,6 +31,113 @@ POSTING = (
     "session=sha-256-64:aaaaaaaaaaaaaaaa"
 )
 BODY = f"Why.\n\n{OPENED_LINE}\n"
+LINK_ISSUE = "/repos/example/demo/issues/7"
+LINK_TARGET = "/repos/example/other/issues/9"
+
+
+@pytest.fixture
+def link_api(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Mock:
+    replies = {
+        LINK_ISSUE: {"id": 456, "node_id": "DUP"},
+        LINK_TARGET: {"id": 123, "node_id": "CANONICAL", "url": LINK_TARGET},
+        f"{LINK_TARGET}/dependencies/blocked_by?per_page=100": [],
+        "/repos/example/demo": {"full_name": "example/demo", "visibility": "public"},
+        "/repos/example/other": {"full_name": "example/other", "visibility": "public"},
+    }
+    api = Mock()
+    api.rest.side_effect = lambda method, path, *_: (
+        replies[path] if method == "GET" else {}
+    )
+    monkeypatch.setattr(close.content, "GitHubClient", lambda: api)
+    monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
+    return api
+
+
+@pytest.mark.parametrize(
+    ("flag", "directions", "write"),
+    [
+        (
+            "--parent",
+            ("parent", "sub_issue"),
+            call("POST", f"{LINK_TARGET}/sub_issues", {"sub_issue_id": 456}),
+        ),
+        (
+            "--blocked-by",
+            ("blocked_by", "blocks"),
+            call("POST", f"{LINK_ISSUE}/dependencies/blocked_by", {"issue_id": 123}),
+        ),
+    ],
+)
+def test_link_reports_the_written_edge(
+    flag: str,
+    directions: tuple[str, str],
+    write: object,
+    link_api: Mock,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert close.main(["issue", "link", "example/demo#7", flag, "example/other#9"]) == 0
+    assert link_api.rest.call_args == write
+    forward, reverse = directions
+    assert json.loads(capsys.readouterr().out) == {
+        "issue": "example/demo#7",
+        "target": "example/other#9",
+        "forward": forward,
+        "reverse": reverse,
+    }
+
+
+@pytest.mark.parametrize("remove", [False, True])
+def test_link_duplicate_reports_the_written_edge(
+    remove: bool, link_api: Mock, capsys: pytest.CaptureFixture[str]
+) -> None:
+    link_api.graphql.return_value = {
+        "data": {"unmarkIssueAsDuplicate": {"duplicate": {"state": "OPEN"}}}
+    }
+    argv = ["issue", "link", "example/demo#7", "--duplicate-of", "example/other#9"]
+    assert close.main([*argv, *(["--remove"] if remove else [])]) == 0
+    query, variables = link_api.graphql.call_args.args
+    if remove:
+        assert "unmarkIssueAsDuplicate" in query
+        assert variables == {
+            "input": {"duplicateId": "DUP", "canonicalId": "CANONICAL"}
+        }
+    else:
+        assert "closeIssue" in query
+        assert variables == {
+            "input": {
+                "issueId": "DUP",
+                "duplicateIssueId": "CANONICAL",
+                "stateReason": "DUPLICATE",
+            }
+        }
+    assert json.loads(capsys.readouterr().out) == {
+        "issue": "example/demo#7",
+        "target": "example/other#9",
+        "forward": "duplicate_of",
+        "reverse": "duplicates",
+    }
+
+
+def test_issue_unblock_accepts_githubs_empty_delete_response(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    def run(argv: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        method, path = argv[-2:]
+        if method == "GET":
+            assert path == LINK_TARGET
+            return subprocess.CompletedProcess(argv, 0, stdout='{"id":123}')
+        assert (method, path) == ("DELETE", f"{LINK_ISSUE}/dependencies/blocked_by/123")
+        return subprocess.CompletedProcess(argv, 0, stdout="")
+
+    monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.setenv("GH_TOKEN", "test-token")
+    monkeypatch.setattr(subprocess, "run", run)
+    assert (
+        close.main(["issue", "unblock", "example/demo#7", "--by", "example/other#9"])
+        == 0
+    )
+    assert capsys.readouterr() == ("", "")
 
 
 @dataclass
