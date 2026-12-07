@@ -474,10 +474,10 @@ async def pr_size(revisions: Revisions, checkout: Path) -> None:
     await run(*BAZEL_RUN, target, "--", base, head, cwd=checkout, env=env)
 
 
-async def go_metrics(module: Path, report: Path) -> None:
+async def go_metrics(workspace: Path, report: Path) -> None:
     # The head's collector measures both sides, so one SDK and one collector
     # produce comparable numbers. A failure raises and fails the check.
-    data = await run(*BAZEL_RUN, GO_METRICS, "--", module, capture=True)
+    data = await run(*BAZEL_RUN, GO_METRICS, "--", workspace, capture=True)
     await asyncio.to_thread(report.write_bytes, data)
 
 
@@ -485,8 +485,8 @@ async def design_report(checkout: Path, scratch: Path) -> None:
     target, root = "@tbhb_rules//lint/private/design_report", Path.cwd()
     await run(*BAZEL_TEST, f"{target}:design_report_test")
     go = scratch / "go-base.json", scratch / "go-head.json"
-    await go_metrics((checkout / "factory/cli").resolve(), go[0])
-    await go_metrics((root / "factory/cli").resolve(), go[1])
+    await go_metrics(checkout, go[0])
+    await go_metrics(root, go[1])
     report = await run(
         *BAZEL_RUN,
         f"--run_under=cd {shlex.quote(str(scratch))} &&",

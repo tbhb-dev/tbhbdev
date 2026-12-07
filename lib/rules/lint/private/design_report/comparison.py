@@ -57,7 +57,7 @@ def difference(base: Report, head: Report, title: str = "CLI design report") -> 
     offenders = [
         f"- {label(name)} — {', '.join(limits)}"
         for name in sorted(after.keys() - before)
-        if (limits := module_limits(after[name]))
+        if "test_files" in after[name] and (limits := module_limits(after[name]))
     ]
     if offenders:
         result.extend(("", "## New modules over limits", "", *offenders))

@@ -3,36 +3,36 @@
     "cumulative_component_dependency": 4
   },
   "modules": {
-    "a": {
+    "fixture/a": {
       "fan_in": 0,
       "fan_out": 2,
       "functions": 1,
       "instability": 1,
-      "lines": 11,
+      "lines": 4,
       "public_names": 1
     },
-    "b": {
+    "fixture/b": {
       "fan_in": 1,
       "fan_out": 1,
       "functions": 1,
       "instability": 0.5,
-      "lines": 5,
+      "lines": 1,
       "public_names": 1
     },
-    "c": {
+    "fixture/c": {
       "fan_in": 3,
       "fan_out": 0,
       "functions": 1,
       "instability": 0,
-      "lines": 3,
+      "lines": 1,
       "public_names": 1
     },
-    "d": {
+    "fixture/d": {
       "fan_in": 0,
       "fan_out": 1,
       "functions": 1,
       "instability": 1,
-      "lines": 5,
+      "lines": 1,
       "public_names": 1
     }
   }

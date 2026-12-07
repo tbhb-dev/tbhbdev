@@ -5,7 +5,7 @@
 import json
 import os
 import shutil
-from contextlib import redirect_stdout
+from contextlib import chdir, redirect_stderr, redirect_stdout
 from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -56,7 +56,8 @@ class DesignReportTest(TestCase):
         for name, metrics in go["modules"].items():
             with self.subTest(name=name):
                 assert {k: metrics[k] for k in shared} == {
-                    k: python["modules"][name][k] for k in shared
+                    k: python["modules"][name.removeprefix("fixture/")][k]
+                    for k in shared
                 }
         total = "cumulative_component_dependency"
         assert go["totals"][total] == python["totals"][total] == 3
@@ -66,8 +67,8 @@ class DesignReportTest(TestCase):
         head = snapshot(FIXTURES / "go_head.json")
         report = difference(base, head)
         assert "| cumulative component dependency | 3 | 4 | +1 |" in report
-        assert "<code>d</code> (new) — fan out 0 → 1, functions 0 → 1" in report
-        assert "<code>c</code> — fan in 2 → 3" in report
+        assert "<code>fixture/d</code> (new) — fan out 0 → 1, functions 0 → 1" in report
+        assert "<code>fixture/c</code> — fan in 2 → 3" in report
         assert median_test_reach(head) == 0
 
     def test_standard_report_appends_go_section(self) -> None:
@@ -97,7 +98,48 @@ class DesignReportTest(TestCase):
         python_part, go_part = report.split("# Go design report")
         assert "cumulative component dependency | 2 | 2 | +0 |" in python_part
         assert "| cumulative component dependency | 3 | 4 | +1 |" in go_part
-        assert "<code>d</code> (new)" in go_part
+        assert "<code>fixture/d</code> (new)" in go_part
+
+    def test_go_package_budget_ratchets_each_metric(self) -> None:
+        cases = (
+            (2000, 40, 2000, 40, ""),
+            (1999, 39, 2000, 40, ""),
+            (2000, 40, 2001, 40, "2001 code lines (ceiling 2000)"),
+            (2000, 40, 2000, 41, "41 exports (ceiling 40)"),
+            (2100, 45, 2099, 44, ""),
+            (2100, 45, 2100, 45, ""),
+            (2100, 45, 2101, 44, "2101 code lines (ceiling 2100)"),
+            (2100, 45, 2099, 46, "46 exports (ceiling 45)"),
+            (0, 0, 2001, 40, "2001 code lines (ceiling 2000)"),
+            (2100, 45, 0, 0, ""),
+        )
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "src").mkdir()
+            (root / "tests").mkdir()
+            base, head = root / "go-base.json", root / "go-head.json"
+            for old_lines, old_names, lines, names, message in cases:
+                with self.subTest(case=(old_lines, old_names, lines, names)):
+                    for path, loc, exports in (
+                        (base, old_lines, old_names),
+                        (head, lines, names),
+                    ):
+                        modules = {
+                            "example/pkg": {"lines": loc, "public_names": exports}
+                        }
+                        data = {"totals": {}, "modules": modules if loc else {}}
+                        path.write_text(json.dumps(data), encoding="utf-8")
+                    errors = StringIO()
+                    with (
+                        chdir(root),
+                        redirect_stdout(StringIO()),
+                        redirect_stderr(errors),
+                    ):
+                        status = run_report([tmp, tmp, "--go", str(base), str(head)])
+                    assert status == bool(message)
+                    assert errors.getvalue() == (
+                        f"example/pkg: {message}\n" if message else ""
+                    )
 
     def test_difference(self) -> None:
         base = measure({"pkg.a": "pass"}, {})

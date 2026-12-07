@@ -24,7 +24,7 @@ This standard applies to all Go modules and Go source, test, and build files in 
 | `go-007` | `must` | Write type-aware custom lint rules as `golang.org/x/tools/go/analysis` analyzers under `tools/lint` registered in `//:nogo`, and syntactic lint rules as `ast-grep` rules under `lib/rules/lint/ast_grep/rules/`. | Type-aware rules catch aliases and symbol misuse at compile time, while syntactic rules remain declarative. | Pull request review |
 | `go-008` | `must` | Cap each pull request at 400 added code lines and 1,500 added raw lines, and mark `go.sum` and generated files as `linguist-generated`. | Small pull requests remain reviewable and isolate failures. | `@tbhb_rules//lint:pr_size` (`pr-size` CI job, tested by `@tbhb_rules//lint:pr_size_test`) |
 | `go-009` | `must` | Cap non-test Go source files at 400 code lines and Go test files at 800 code lines, moving excess test cases to `testdata/`. | Bounded files stay cohesive and quick to read and review. | Pull request review (automated file ceiling check per module planned) |
-| `go-010` | `must` | Ratchet each Go package to at most 2,000 code lines and 40 exported symbols. | Bounded packages prevent monoliths and keep public APIs minimal. | Pull request review (automated base-vs-head package ratchet planned) |
+| `go-010` | `must` | Ratchet each Go package to at most 2,000 code lines and 40 exported symbols. | Bounded packages prevent monoliths and keep public APIs minimal. | `design-report` CI job for packages in `go.work` |
 | `go-011` | `must` | Cap function cognitive complexity at 15, `cyclop` max complexity at 15 with package average at 10.0, and `funlen` at 60 lines and 40 statements. | Small, shallow functions are easier to reason about, test, and maintain. | `golangci_lint_test` (`gocognit`, `cyclop`, `funlen`) |
 | `go-012` | `must` | Include the Apache-2.0 SPDX license header and copyright notice at the top of every Go file. | Consistent license headers meet repository compliance checks. | `golangci_lint_test` (`goheader`) and `reuse_test` |
 
@@ -33,6 +33,9 @@ This standard applies to all Go modules and Go source, test, and build files in 
 Each Go module declares Bazel test targets for `golangci_lint_test`, `go_mod_tidy_test`, `go_mod_scan_test`, `go_deadcode_test`, `govulncheck_test`, and `format_test`.
 Root `//:nogo` checks Go packages during compilation, and `//:gazelle_test` verifies generated `BUILD.bazel` files.
 `@tbhb_rules//lint:pr_size` enforces pull request line limits in the `pr-size` CI job.
+The `design-report` job compares packages in the Go workspace on the base and head of a pull request or merge group.
+Each metric has a ceiling of its target or the base count, whichever is higher.
+The job counts lines with code in non-test declarations and counts exported package-level names.
 Reviewers check rules whose `enforced_by` cites pull request review against changed files until the repository merges those automated checks.
 
 ## Exceptions

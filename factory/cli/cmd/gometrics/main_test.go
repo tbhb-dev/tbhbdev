@@ -4,6 +4,8 @@
 package main
 
 import (
+	"go/parser"
+	"go/token"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -24,7 +26,7 @@ func TestMain(m *testing.M) {
 			"GOTOOLCHAIN": "local",
 			"GOCACHE":     filepath.Join(tmp, "gocache"),
 			"GOPATH":      filepath.Join(tmp, "gopath"),
-			"GOFLAGS":     "-mod=mod",
+			"GOFLAGS":     "-mod=readonly",
 			"GOPROXY":     "off",
 		} {
 			err := os.Setenv(key, value)
@@ -55,9 +57,9 @@ func TestMeasureSharedMetrics(t *testing.T) {
 	}
 
 	want := map[string]Metrics{
-		"a": shared(0, 2, 1, 11),
-		"b": shared(1, 1, 0.5, 5),
-		"c": shared(2, 0, 0, 3),
+		"fixture/a": shared(0, 2, 1, 4),
+		"fixture/b": shared(1, 1, 0.5, 1),
+		"fixture/c": shared(2, 0, 0, 1),
 	}
 	if !reflect.DeepEqual(got.Modules, want) {
 		t.Errorf("modules = %+v, want %+v", got.Modules, want)
@@ -83,16 +85,131 @@ func TestMeasureKnownChange(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if got := head.Modules["d"]; got[fanOut] != 1 || got["instability"] != 1 {
+	if got := head.Modules["fixture/d"]; got[fanOut] != 1 || got["instability"] != 1 {
 		t.Errorf("d = %+v, want one import and instability 1", got)
 	}
 
-	if base.Modules["c"][fanIn] != 2 || head.Modules["c"][fanIn] != 3 {
+	if base.Modules["fixture/c"][fanIn] != 2 || head.Modules["fixture/c"][fanIn] != 3 {
 		t.Errorf("c fan-in = %v then %v, want 2 then 3",
-			base.Modules["c"][fanIn], head.Modules["c"][fanIn])
+			base.Modules["fixture/c"][fanIn], head.Modules["fixture/c"][fanIn])
 	}
 
 	if head.Totals["cumulative_component_dependency"] != 4 {
 		t.Errorf("head totals = %v, want cumulative dependency 4", head.Totals)
+	}
+}
+
+func TestMeasureSplitPackage(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+
+	files := map[string]string{
+		"go.mod": "module fixture\n\ngo 1.27\n",
+		"a.go": "package fixture\nimport \"fmt\"\n\n// A comment\n" +
+			"func First() { fmt.Print(\"/* not a comment */\") }\n\n" +
+			"func Second() { fmt.Print(`first\nsecond`) }\n" +
+			"var Public, private = 1, 2",
+	}
+
+	for name, source := range files {
+		err := os.WriteFile(filepath.Join(dir, name), []byte(source), 0o600)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	base, err := measure(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := base.Modules["fixture"]
+	if want["lines"] != 4 || want["public_names"] != 3 {
+		t.Fatalf("base = %v, want four code lines and three exports", want)
+	}
+
+	for name, source := range map[string]string{
+		"a.go": "package fixture\nimport \"fmt\"\nfunc First() { fmt.Print(\"/* not a comment */\") }\n",
+		"b.go": "package fixture\nimport \"fmt\"\nfunc Second() { fmt.Print(`first\nsecond`) }\n" +
+			"/* one\n   two */ var Public, private = 1, 2",
+	} {
+		err = os.WriteFile(filepath.Join(dir, name), []byte(source), 0o600)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	head, err := measure(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got := head.Modules["fixture"]; !reflect.DeepEqual(got, want) {
+		t.Errorf("split package = %v, want %v", got, want)
+	}
+}
+
+func TestLoadWorkspace(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+
+	files := map[string]string{
+		"go.work":      "go 1.27\n\nuse (\n ./one\n two\n)\n",
+		"one/go.mod":   "module fixture/one\n\ngo 1.27\n",
+		"one/pkg/a.go": "package pkg\nfunc First() {}\n",
+		"two/go.mod":   "module fixture/two\n\ngo 1.27\n",
+		"two/pkg/a.go": "package pkg\nfunc Second() {}\nfunc Third() {}\n",
+	}
+
+	for path, source := range files {
+		name := filepath.Join(dir, path)
+
+		err := os.MkdirAll(filepath.Dir(name), 0o750)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		err = os.WriteFile(name, []byte(source), 0o600)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	loaded, err := load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	paths := map[string]bool{}
+	for _, pkg := range loaded {
+		paths[pkg.PkgPath] = true
+	}
+
+	if !paths["fixture/one/pkg"] || !paths["fixture/two/pkg"] || len(loaded) != 2 {
+		t.Errorf("unexpected workspace packages: %v", paths)
+	}
+}
+
+func TestCountDeclarationsOnPhysicalLines(t *testing.T) {
+	t.Parallel()
+
+	source := []byte("package fixture\nimport \"fmt\"\n" +
+		"//line adjusted.go:100\ntype Exported struct{}\n" +
+		"func (Exported) Method() { fmt.Println() }\nconst Public, private = 1, 2")
+	files := token.NewFileSet()
+
+	file, err := parser.ParseFile(files, "test.go", source, parser.SkipObjectResolution)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	metrics := Metrics{}
+	start := countDeclarations(file.Decls, metrics)
+	lines := codeLines(files.File(start), start, source)
+
+	if lines != 3 || metrics["public_names"] != 2 || metrics["functions"] != 1 {
+		t.Errorf("counted %d lines with %v, want three lines, two exports and one method", lines, metrics)
 	}
 }

@@ -7,8 +7,10 @@ import sys
 import tokenize
 from pathlib import Path
 
-from comparison import difference
+from comparison import difference, label
 from metrics import Report, budget_failures, measure, median_test_reach
+
+GO_BUDGETS = (("lines", "code lines", 2000), ("public_names", "exports", 40))
 
 
 def read_tree(root: Path) -> dict[str, str]:
@@ -59,6 +61,19 @@ def main(argv: list[str]) -> int:
     if go:
         go_base, go_head = (snapshot(Path(path)) for path in go)
         sys.stdout.write("\n" + difference(go_base, go_head, "Go design report"))
+        failures = []
+        for name, metrics in sorted(go_head["modules"].items()):
+            previous = go_base["modules"].get(name, {})
+            for metric, unit, target in GO_BUDGETS:
+                ceiling = max(target, previous.get(metric, 0))
+                if (count := metrics[metric]) > ceiling:
+                    message = f"{count:g} {unit} (ceiling {ceiling:g})"
+                    failures.append(f"- {label(name)} — {message}\n")
+                    sys.stderr.write(f"{name}: {message}\n")
+        if failures:
+            sys.stdout.write("\n## Go packages over budget\n\n")
+            sys.stdout.writelines(failures)
+            return 1
     return 0
 
 
