@@ -246,7 +246,7 @@ cli_py_library(
     pyi_deps = [":issue_client"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        ":issue_client",
+        ":issue_link_checks",
         "//factory/cli/src/tbhbdev:content_model",
     ],
 )
