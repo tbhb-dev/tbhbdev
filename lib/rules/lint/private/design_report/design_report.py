@@ -8,6 +8,7 @@ import tokenize
 from pathlib import Path
 
 from comparison import difference
+from coupling import commits, ranking
 from metrics import Report, budget_failures, measure, median_test_reach
 
 
@@ -39,7 +40,21 @@ def check(budget: Path, root: Path) -> int:
     return bool(failures)
 
 
+def history(log: Path, root: Path) -> str:
+    # The log is `git log --name-only --format=%x00`. Advisory: it never gates.
+    changes = commits(log.read_text(encoding="utf-8"))
+    complexity = {
+        name: (root / name).read_bytes().count(b"\n")
+        for name in set().union(*changes)
+        if (root / name).is_file()
+    }
+    return ranking(changes, complexity)
+
+
 def main(argv: list[str]) -> int:
+    if argv[:1] == ["--history"]:
+        sys.stdout.write(history(Path(argv[1]), Path(argv[2])))
+        return 0
     if argv[:1] == ["--check"]:
         return check(Path(argv[1]), Path(argv[2]))
     # The Go section follows `--go BASE.json HEAD.json`, the output of the
