@@ -21,6 +21,11 @@ import (
 const mode = packages.NeedName | packages.NeedFiles | packages.NeedImports |
 	packages.NeedSyntax | packages.NeedModule
 
+const (
+	fanIn  = "fan_in"
+	fanOut = "fan_out"
+)
+
 var errUsage = errors.New("usage: gometrics MODULE_DIR")
 
 // Metrics holds the per-package numbers that the Python report also has,
@@ -95,7 +100,7 @@ func measure(dir string) (Report, error) {
 	}
 
 	edges := map[string][]string{}
-	fanIn := map[string]int{}
+	fanInCount := map[string]int{}
 
 	for _, pkg := range loaded {
 		module := names[pkg.PkgPath]
@@ -103,7 +108,7 @@ func measure(dir string) (Report, error) {
 		for path := range pkg.Imports {
 			if target, ok := names[path]; ok {
 				edges[module] = append(edges[module], target)
-				fanIn[target]++
+				fanInCount[target]++
 			}
 		}
 	}
@@ -114,8 +119,8 @@ func measure(dir string) (Report, error) {
 		module := names[pkg.PkgPath]
 		metrics := count(pkg)
 		fanOut := len(edges[module])
-		metrics["fan_in"], metrics["fan_out"] = float64(fanIn[module]), float64(fanOut)
-		metrics["instability"] = float64(fanOut) / float64(max(1, fanIn[module]+fanOut))
+		metrics[fanIn], metrics[fanOut] = float64(fanInCount[module]), float64(fanOut)
+		metrics["instability"] = float64(fanOut) / float64(max(1, fanInCount[module]+fanOut))
 		report.Modules[module] = metrics
 		report.Totals["cumulative_component_dependency"] += len(reachable(edges, module))
 	}
