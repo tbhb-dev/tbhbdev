@@ -261,6 +261,8 @@ cli_py_library(
         ":model",
         ":runfiles",
         ":worktree_git",
+        ":worktree_mirror",
+        "//factory/cli/src/tbhbdev/agent/decisions:runfiles_names",
         "//factory/cli/src/tbhbdev/support:process",
     ],
 )
@@ -295,7 +297,6 @@ cli_py_library(
         ":model",
         ":runfiles",
         "//factory/cli/src/tbhbdev:content_review",
-        "//factory/cli/src/tbhbdev:github_tls",
         "//factory/cli/src/tbhbdev/agent/decisions:repo",
         "//factory/cli/src/tbhbdev/agent/decisions:request",
         "//factory/cli/src/tbhbdev/gh_app:api",
@@ -308,6 +309,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/pull_request:size_gate",
         "//factory/cli/src/tbhbdev/review",
         "//factory/cli/src/tbhbdev/review:review_doc",
+        "//factory/cli/src/tbhbdev/support:github_tls",
         "@cli_pip//httpx2",
     ],
 )
@@ -335,6 +337,7 @@ cli_py_library(
         ":model",
         ":process_group",
         ":runfiles",
+        "//factory/cli/src/tbhbdev/support:polling",
     ],
 )
 
@@ -357,6 +360,7 @@ cli_py_library(
         ":model",
         ":runfiles",
         "//factory/cli/src/tbhbdev/agent/decisions:run_state",
+        "//factory/cli/src/tbhbdev/support:polling",
     ],
 )
 
@@ -416,6 +420,7 @@ cli_py_library(
     deps = [
         ":model",
         "//factory/cli/src/tbhbdev/pull_request:body",
+        "//factory/cli/src/tbhbdev/support:preflight_policy",
     ],
 )
 
@@ -442,7 +447,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent/decisions:argv",
         "//factory/cli/src/tbhbdev/agent/decisions:remote_run",
         "//factory/cli/src/tbhbdev/agent/decisions:runfiles_names",
-        "//factory/cli/src/tbhbdev/guard:terminal",
+        "//factory/cli/src/tbhbdev/support:terminal",
     ],
 )
 

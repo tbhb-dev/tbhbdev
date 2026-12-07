@@ -94,6 +94,21 @@ func TestExitCodeTable(t *testing.T) {
 			}),
 			want: errs.ExitRefused,
 		},
+		{
+			name: "nested_explicit_error",
+			err: &errs.Error{
+				Cause: &errs.Error{
+					Cause:     nil,
+					Code:      "",
+					Message:   "note is stale",
+					Hint:      "",
+					ExitClass: errs.ExitStaleNote,
+					Reported:  false,
+				},
+				Code: "", Message: "cannot read note", Hint: "", ExitClass: errs.ExitOK, Reported: false,
+			},
+			want: errs.ExitStaleNote,
+		},
 	}
 
 	for _, testCase := range cases {
@@ -176,6 +191,10 @@ func TestRedactAndSecret(t *testing.T) {
 
 	if got != want {
 		t.Fatalf("Redact() = %q, want %q", got, want)
+	}
+
+	if masked := errs.Redact("long-token redacted", "long-token", "redacted"); masked != "[redacted] [redacted]" {
+		t.Fatalf("Redact() replaced part of a mask: %q", masked)
 	}
 
 	secret := errs.Secret("super-secret-token")

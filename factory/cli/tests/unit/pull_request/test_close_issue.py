@@ -111,7 +111,13 @@ def test_issue_blocks_using_local_references(
         ("link-sub", ["#7", "#9"], ["#9", "--parent", "#7"]),
         ("unlink-sub", ["#7", "#9"], ["#9", "--parent", "#7", "--remove"]),
         ("block", ["#7", "--by", "#9"], ["#7", "--blocked-by", "#9"]),
+        ("block", ["#9", "--blocking", "#7"], ["#7", "--blocked-by", "#9"]),
         ("unblock", ["#7", "--by", "#9"], ["#7", "--blocked-by", "#9", "--remove"]),
+        (
+            "unblock",
+            ["#9", "--blocking", "#7"],
+            ["#7", "--blocked-by", "#9", "--remove"],
+        ),
     ],
 )
 @pytest.mark.parametrize("dry_run", [False, True])
@@ -130,8 +136,23 @@ def test_issue_link_matches_old_spellings(
     for argv in (["issue", verb, *old, *flags], ["issue", "link", *new, *flags]):
         assert close.main(argv) == 0
         outputs.append(capsys.readouterr())
-    assert outputs[0] == outputs[1]
     assert outputs[0].out == ('{"id": 5}\n' if dry_run else "")
+    assert not outputs[0].err
+    assert not outputs[1].err
+    if dry_run:
+        assert outputs[0] == outputs[1]
+    else:
+        parent = verb.endswith("-sub")
+        issue, target = (9, 7) if parent else (7, 9)
+        forward, reverse = (
+            ("parent", "sub_issue") if parent else ("blocked_by", "blocks")
+        )
+        assert json.loads(outputs[1].out) == {
+            "issue": f"tbhb-dev/tbhbdev#{issue}",
+            "target": f"tbhb-dev/tbhbdev#{target}",
+            "forward": forward,
+            "reverse": reverse,
+        }
     assert write.call_args_list[0] == write.call_args_list[1]
     assert write.call_args.kwargs == {"caller": "tbhbdev issue", "dry_run": dry_run}
 
@@ -141,7 +162,10 @@ def test_issue_link_needs_one_relation(capsys: pytest.CaptureFixture[str]) -> No
         with pytest.raises(SystemExit) as exc:
             close.main(["issue", "link", "#9", *extra])
         assert exc.value.code == 2
-    assert "one of the arguments --parent --blocked-by" in capsys.readouterr().err
+    assert (
+        "one of the arguments --parent --blocked-by --duplicate-of"
+        in capsys.readouterr().err
+    )
 
 
 ISSUE_REPO = "tbhb-dev/work-private"

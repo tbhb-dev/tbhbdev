@@ -508,6 +508,7 @@ cli_py_test(
     deps = [
         "//factory/cli/src/tbhbdev/agent:model",
         "//factory/cli/src/tbhbdev/agent:render",
+        "//factory/cli/src/tbhbdev/support:preflight_policy",
         "//factory/cli/tests:conftest",
     ],
 )
