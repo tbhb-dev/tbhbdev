@@ -28,8 +28,8 @@ def module_limits(metrics: ModuleMetrics) -> list[str]:
     limits = []
     if metrics["lines"] > LINE_LIMIT:
         limits.append(f"{metrics['lines']} lines (limit {LINE_LIMIT})")
-    if metrics["initializer_statements"]:
-        limits.append(f"{metrics['initializer_statements']} initializer statements")
+    if statements := metrics.get("initializer_statements"):
+        limits.append(f"{statements} initializer statements")
     return limits
 
 
@@ -46,6 +46,10 @@ def changed_row(name: str, old: ModuleMetrics, new: ModuleMetrics) -> str:
 
 def difference(base: Report, head: Report) -> str:
     result = ["# CLI design report", "", totals_table(base["totals"], head["totals"])]
+    if path := head.get("commandImportPath"):
+        heading = f"## Longest command import path (depth {len(path) - 1})"
+        chain = " → ".join(label(name) for name in path)
+        result.extend(("", heading, "", chain))
     before, after = base["modules"], head["modules"]
     rows = [
         changed_row(name, before.get(name, {}), after.get(name, {}))

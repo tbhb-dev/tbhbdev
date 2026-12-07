@@ -1,0 +1,40 @@
+{
+  "commandImportPath": ["cmd/app", "internal/bridge", "internal/domain/deep"],
+  "totals": {
+    "cumulative_component_dependency": 4
+  },
+  "modules": {
+    "a": {
+      "fan_in": 0,
+      "fan_out": 2,
+      "functions": 1,
+      "instability": 1,
+      "lines": 11,
+      "public_names": 1
+    },
+    "b": {
+      "fan_in": 1,
+      "fan_out": 1,
+      "functions": 1,
+      "instability": 0.5,
+      "lines": 5,
+      "public_names": 1
+    },
+    "c": {
+      "fan_in": 3,
+      "fan_out": 0,
+      "functions": 1,
+      "instability": 0,
+      "lines": 3,
+      "public_names": 1
+    },
+    "d": {
+      "fan_in": 0,
+      "fan_out": 1,
+      "functions": 1,
+      "instability": 1,
+      "lines": 5,
+      "public_names": 1
+    }
+  }
+}
