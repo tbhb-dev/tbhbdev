@@ -508,11 +508,14 @@ def test_event_refresh_matches_full_read_after_a_gap_and_work_removal(
     assert store.run_snapshot(offline=True).rows == full.run_snapshot(offline=True).rows
     assert len(store.list_rows("issue")) == 2
     assert store.list_rows("work_item") == []
-    pages[5] = {"last_seq": 6, "events": [_event(6, "old", "sub_issues")]}
+    pages[5] = {
+        "last_seq": 7,
+        "events": [_event(6, "old", "sub_issues"), _event(7, "ignored", "push")],
+    }
     budget_check = RefreshClient(Mock(side_effect=AssertionError))
     store.refresh_events(budget_check, events, work_project="WORK")
-    stale = _event(7, "old", "sub_issues") | {"received_at": "2000-01-01T00:00:00Z"}
-    pages[6] = {"last_seq": 7, "events": [stale]}
+    stale = _event(8, "old", "sub_issues") | {"received_at": "2000-01-01T00:00:00Z"}
+    pages[7] = {"last_seq": 8, "events": [stale]}
     with pytest.raises(AssertionError):
         store.refresh_events(budget_check, events, work_project="WORK")
     store.refresh_events(api, events, work_project="WORK")
@@ -522,16 +525,45 @@ def test_event_refresh_matches_full_read_after_a_gap_and_work_removal(
     store.refresh_events(api, events, work_project="WORK")
     assert store.list_rows("issue")[0]["title"] == "Nightly edit"
 
+    invalid_pages: list[tuple[Json, str]] = [
+        ({}, "invalid event gateway page"),
+        (
+            {"last_seq": 9, "events": [_event(10, "update", "issues")]},
+            "invalid event gateway sequence",
+        ),
+        ({"last_seq": 9, "events": []}, "cursor does not match"),
+    ]
+    for page, problem in invalid_pages:
+        pages[8] = page
+        with pytest.raises(Refused, match=problem):
+            store.refresh_events(budget_check, events, work_project="WORK")
 
-def test_throttled_refresh_keeps_rows_and_cursor(tmp_path: Path) -> None:
+
+@pytest.mark.parametrize(
+    ("problem", "calls"),
+    [
+        ("reserve", 1),
+        ("after one retry", 4),
+        ("request failed", 2),
+        ("quota unavailable", 2),
+    ],
+)
+def test_failed_refresh_keeps_rows_and_cursor(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, problem: str, calls: int
+) -> None:
     store = _bootstrap(tmp_path / "s.sqlite3", ["Old"])
+    sleep = Mock()
+    monkeypatch.setattr(snap, "sleep", sleep)
 
-    def throttle(_query: str, _variables: Json) -> Json:
-        api.remaining = 1
-        msg = "HTTP 429"
+    def fail(_query: str, _variables: Json) -> Json:
+        if problem == "reserve":
+            api.remaining = 1
+        if problem == "quota unavailable":
+            return {}
+        msg = "request failed" if problem == "request failed" else "HTTP 429"
         raise subprocess.SubprocessError(msg)
 
-    read = Mock(side_effect=throttle)
+    read = Mock(side_effect=fail)
     api = RefreshClient(read)
     pages: dict[int, Json] = {
         0: {"last_seq": 2, "events": [_event(2, "update", "issues")]},
@@ -539,8 +571,9 @@ def test_throttled_refresh_keeps_rows_and_cursor(tmp_path: Path) -> None:
     }
     events = Mock(side_effect=pages.__getitem__)
     for _ in range(2):
-        with pytest.raises(Refused, match="reserve"):
+        with pytest.raises(Refused, match=problem):
             store.refresh_events(api, events)
-    assert read.call_count == 1
+    assert read.call_count == calls
+    assert sleep.call_count == (2 if problem == "after one retry" else 0)
     assert [call.args[0] for call in events.call_args_list] == [0, 2, 0, 2]
     assert store.list_rows("issue")[0]["title"] == "Old"

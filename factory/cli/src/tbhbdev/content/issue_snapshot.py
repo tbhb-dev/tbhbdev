@@ -4,12 +4,13 @@ import json
 import sqlite3
 from contextlib import closing
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 from pathlib import Path
+from subprocess import SubprocessError  # nosec B404
+from time import sleep
 from typing import TYPE_CHECKING, Literal, NoReturn, cast
 
-from tbhbdev.content import issue_snapshot_source as source
 from tbhbdev.content_model import Refused
 
 if TYPE_CHECKING:
@@ -17,6 +18,8 @@ if TYPE_CHECKING:
 
     from tbhbdev.content.issue_client import Client
     from tbhbdev.content_model import Json
+
+    type ReadGraphQL = Callable[[str, Json], Json]
 
 _F_VALS = """... on IssueFieldTextValue { text: value field {
 ... on IssueFieldText { name } } } ... on IssueFieldNumberValue { number: value
@@ -73,12 +76,108 @@ CREATE TABLE IF NOT EXISTS snapshot_revoked (credential TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS snapshot_pins (snapshot_id TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS snapshot_pin_rows (snapshot_id TEXT NOT NULL,
 kind TEXT NOT NULL, row_key TEXT NOT NULL, row_json TEXT NOT NULL,
-PRIMARY KEY (snapshot_id, kind, row_key));"""
+PRIMARY KEY (snapshot_id, kind, row_key));
+CREATE TABLE IF NOT EXISTS snapshot_event_position (
+id INTEGER PRIMARY KEY CHECK (id = 1), seq INTEGER NOT NULL,
+compared_on TEXT NOT NULL, work_project TEXT);
+CREATE TABLE IF NOT EXISTS snapshot_deliveries (delivery TEXT PRIMARY KEY);"""
 _PREFIX = "snap"
+_MAX_BACKLOG = timedelta(seconds=60)
+# Keep 1,000 points in reserve and allow 10 points for the next page.
+_MIN_GRAPHQL_REMAINING = 1010
 
 
 def _refuse(message: str) -> NoReturn:
     raise Refused(message)
+
+
+def _remaining(answer: Json, root: str, key: str) -> int:
+    data = answer.get(root)
+    limit = data.get(key) if isinstance(data, dict) else None
+    remaining = limit.get("remaining") if isinstance(limit, dict) else None
+    if type(remaining) is not int:
+        _refuse("GitHub GraphQL quota unavailable")
+    return remaining
+
+
+class _RefreshClient:
+    """Keep a GitHub GraphQL reserve available during a refresh."""
+
+    def __init__(self, api: Client) -> None:
+        self.api = api
+        self.remaining = self._quota()
+
+    def _quota(self) -> int:
+        return _remaining(self.api.rest("GET", "/rate_limit"), "resources", "graphql")
+
+    def graphql(self, query: str, variables: Json) -> Json:
+        query = query.replace("{", "{ rateLimit { remaining } ", 1)
+        retried = False
+        while True:
+            if self.remaining < _MIN_GRAPHQL_REMAINING:
+                _refuse("GitHub GraphQL reserve reached")
+            try:
+                answer = self.api.graphql(query, variables)
+            except SubprocessError as exc:
+                detail = f"{exc} {getattr(exc, 'stderr', '')}".casefold()
+                if "429" not in detail and "rate limit" not in detail:
+                    raise
+                if retried:
+                    _refuse("GitHub throttled the refresh after one retry")
+                retried = True
+                self.remaining = self._quota()
+                if self.remaining >= _MIN_GRAPHQL_REMAINING:
+                    sleep(60)
+                continue
+            self.remaining = _remaining(answer, "data", "rateLimit")
+            return answer
+
+
+def _consume_page(
+    conn: sqlite3.Connection, page: Json, cursor: int
+) -> tuple[int, bool]:
+    match page:
+        case {"last_seq": int(after), "events": list(events)} if after >= cursor:
+            pass
+        case _:
+            _refuse("invalid event gateway page")
+    gap = bool(page.get("gap"))
+    refresh = gap
+    backlog_cutoff = datetime.now(UTC) - _MAX_BACKLOG
+    previous = cursor
+    for event in cast("list[Json]", events):
+        seq = cast("int", event["seq"])
+        if not previous < seq <= after:
+            _refuse("invalid event gateway sequence")
+        received_at = datetime.fromisoformat(cast("str", event["received_at"]))
+        refresh |= seq != previous + 1 or received_at < backlog_cutoff
+        previous = seq
+        kind = cast("str", event["event"])
+        if event["provider"] == "github" and (
+            kind in {"issues", "sub_issues", "label", "repository"}
+            or kind.startswith(("issue_", "projects_v2", "pull_request"))
+        ):
+            inserted = conn.execute(
+                "INSERT OR IGNORE INTO snapshot_deliveries VALUES (?)",
+                (event["delivery"],),
+            )
+            refresh |= inserted.rowcount == 1
+    if previous != after and (events or not gap):
+        _refuse("event gateway cursor does not match its deliveries")
+    return after, refresh
+
+
+def _catch_up(
+    conn: sqlite3.Connection, page: Callable[[int], Json], cursor: int
+) -> tuple[int, bool]:
+    """Drain the unfiltered feed and deduplicate in the caller's transaction."""
+    refresh = False
+    while True:
+        after, dirty = _consume_page(conn, page(cursor), cursor)
+        refresh |= dirty
+        if after == cursor:
+            return cursor, refresh
+        cursor = after
 
 
 def _digest(*parts: object) -> str:
@@ -126,6 +225,50 @@ class DeliveryEvent:
     payload: Json = field(default_factory=dict)
 
 
+def _graphql(read: ReadGraphQL, query: str, variables: Json, context: str) -> Json:
+    try:
+        resp = read(query, variables)
+    except (OSError, RuntimeError, ValueError, SubprocessError) as exc:
+        _refuse(f"{context}: {exc}")
+    if not isinstance(resp, dict) or resp.get("errors"):
+        _refuse(f"{context}: GraphQL error")
+    data = resp.get("data")
+    if not isinstance(data, dict):
+        _refuse(f"{context}: missing data")
+    return data
+
+
+def _page_info(conn: object, context: str) -> tuple[list[Json], bool, str | None]:
+    if not isinstance(conn, dict):
+        _refuse(f"{context}: missing connection")
+    nodes, info = conn.get("nodes"), conn.get("pageInfo")
+    if not isinstance(nodes, list) or not isinstance(info, dict):
+        _refuse(f"{context}: invalid page")
+    has_next, cursor = info.get("hasNextPage"), info.get("endCursor")
+    if not isinstance(has_next, bool) or (has_next and not isinstance(cursor, str)):
+        _refuse(f"{context}: invalid pageInfo")
+    if not all(isinstance(n, dict) for n in cast("list[object]", nodes)):
+        _refuse(f"{context}: restricted node in page")
+    return cast("list[Json]", nodes), has_next, cast("str | None", cursor)
+
+
+def _paginate(
+    page_fn: Callable[[str | None], object], context: str, initial: object = None
+) -> list[Json]:
+    nodes, seen, cursor, has_next = cast("list[Json]", []), set[str](), None, True
+    if initial is not None:
+        nodes, has_next, cursor = _page_info(initial, context)
+    while has_next:
+        if initial is not None or cursor is not None:
+            if cursor in seen:
+                _refuse(f"{context}: missing or repeated cursor")
+            seen.add(cast("str", cursor))
+        batch, has_next, cursor = _page_info(page_fn(cursor), context)
+        nodes.extend(batch)
+        initial = True
+    return nodes
+
+
 def _extract_fields(nodes: list[Json]) -> Json:
     out: Json = {}
     keys = ("text", "number", "date", "selected", "multi", "name")
@@ -138,13 +281,22 @@ def _extract_fields(nodes: list[Json]) -> Json:
     return out
 
 
+def _link_address(node: object) -> str | None:
+    repo = node.get("repository") if isinstance(node, dict) else None
+    name = repo.get("nameWithOwner") if isinstance(repo, dict) else None
+    number = node.get("number") if isinstance(node, dict) else None
+    if isinstance(name, str) and type(number) is int:
+        return f"{name.casefold()}#{number}"
+    return None
+
+
 def _addresses(nodes: list[Json]) -> list[str]:
-    return sorted(a for n in nodes if (a := source.link_address(n)))
+    return sorted(a for n in nodes if (a := _link_address(n)))
 
 
 def _graph(node: Json, nested: dict[str, list[Json]]) -> Json:
     return {
-        "parent": source.link_address(node.get("parent")),
+        "parent": _link_address(node.get("parent")),
         "sub_issues": _addresses(nested["subIssues"]),
         "blocked_by": _addresses(nested["blockedBy"]),
         "blocking": _addresses(nested["blocking"]),
@@ -152,7 +304,7 @@ def _graph(node: Json, nested: dict[str, list[Json]]) -> Json:
     }
 
 
-def _issue_row(read: Callable[[str, Json], Json], repo: str, node: Json) -> Json:
+def _issue_row(read: ReadGraphQL, repo: str, node: Json) -> Json:
     number, node_id = node.get("number"), node.get("id")
     if type(number) is not int or not isinstance(node_id, str):
         _refuse(f"repository {repo}: invalid issue node")
@@ -170,10 +322,10 @@ def _issue_row(read: Callable[[str, Json], Json], repo: str, node: Json) -> Json
         def _fetch(
             c: str | None, q: str = q, fn: str = fname, ctx: str = ctx
         ) -> object:
-            it = source.graphql(read, q, {"id": node_id, "cursor": c}, ctx).get("node")
+            it = _graphql(read, q, {"id": node_id, "cursor": c}, ctx).get("node")
             return it.get(fn) if isinstance(it, dict) else None
 
-        nested[fname] = source.paginate(_fetch, ctx, initial=node.get(fname))
+        nested[fname] = _paginate(_fetch, ctx, initial=node.get(fname))
     lbls = nested["labels"]
     return {
         "address": addr,
@@ -196,16 +348,14 @@ def _work_item_row(node: Json, project: str) -> Json:
     item_id = node.get("id")
     if not isinstance(item_id, str):
         _refuse(f"Work project {project}: invalid item node")
-    fnodes, has_next, _ = source.page_info(
-        node.get("fieldValues"), f"Work item {item_id}"
-    )
+    fnodes, has_next, _ = _page_info(node.get("fieldValues"), f"Work item {item_id}")
     if has_next:
         _refuse(f"Work item {item_id}: nested fieldValues unsupported")
     fields = _extract_fields(fnodes)
     status = fields.get("Status")
     return {
         "item_id": item_id,
-        "issue_address": source.link_address(node.get("content")),
+        "issue_address": _link_address(node.get("content")),
         "status": status if isinstance(status, str) else None,
         "fields": fields,
         "updated_at": node.get("updatedAt"),
@@ -220,7 +370,7 @@ class IssueSnapshotStore:
         self._capture_buffer: list[DeliveryEvent] | None = None
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         with closing(sqlite3.connect(self.db_path)) as conn, conn:
-            conn.executescript(_SCHEMA + source.EVENT_SCHEMA)
+            conn.executescript(_SCHEMA)
             row = conn.execute(
                 "SELECT scope_key FROM snapshot_meta WHERE id = 1"
             ).fetchone()
@@ -257,16 +407,14 @@ class IssueSnapshotStore:
             _refuse("cannot buffer delivery outside bootstrap capture")
         self._capture_buffer.append(event)
 
-    def _page_repo(
-        self, read: Callable[[str, Json], Json], repo: str
-    ) -> tuple[Json, dict[str, Json]]:
+    def _page_repo(self, read: ReadGraphQL, repo: str) -> tuple[Json, dict[str, Json]]:
         owner, name = repo.split("/", 1)
         repo_state: Json | None = None
 
         def page_fn(cursor: str | None) -> object:
             nonlocal repo_state
             v: Json = {"owner": owner, "name": name, "cursor": cursor}
-            r = source.graphql(read, _REPO_QUERY, v, repo).get("repository")
+            r = _graphql(read, _REPO_QUERY, v, repo).get("repository")
             if not isinstance(r, dict):
                 _refuse(f"repository {repo}: restricted or unavailable")
             if repo_state is None:
@@ -280,27 +428,24 @@ class IssueSnapshotStore:
                 }
             return r.get("issues")
 
-        rows = [_issue_row(read, repo, n) for n in source.paginate(page_fn, repo)]
+        rows = [_issue_row(read, repo, n) for n in _paginate(page_fn, repo)]
         return cast("Json", repo_state), {cast("str", r["address"]): r for r in rows}
 
-    def _page_work_items(
-        self, read: Callable[[str, Json], Json], work_project: str
-    ) -> dict[str, Json]:
+    def _page_work_items(self, read: ReadGraphQL, work_project: str) -> dict[str, Json]:
         def page_fn(cursor: str | None) -> object:
             v: Json = {"project": work_project, "cursor": cursor}
-            p = source.graphql(read, _WORK_QUERY, v, work_project).get("node")
+            p = _graphql(read, _WORK_QUERY, v, work_project).get("node")
             if not isinstance(p, dict):
                 _refuse(f"Work project {work_project}: restricted or unavailable")
             return p.get("items")
 
         rows = [
-            _work_item_row(n, work_project)
-            for n in source.paginate(page_fn, work_project)
+            _work_item_row(n, work_project) for n in _paginate(page_fn, work_project)
         ]
         return {cast("str", r["item_id"]): r for r in rows}
 
     def _read_rows(
-        self, read: Callable[[str, Json], Json], work_project: str | None
+        self, read: ReadGraphQL, work_project: str | None
     ) -> dict[str, dict[str, Json]]:
         repositories: dict[str, Json] = {}
         issues: dict[str, Json] = {}
@@ -315,11 +460,11 @@ class IssueSnapshotStore:
     ) -> None:
         s, now = self.scope, datetime.now(UTC).isoformat()
         meta = (s.key, s.credential, json.dumps(list(s.access_set)), now)
-        rows = sorted(
+        rows = [
             (k, key, json.dumps(r, sort_keys=True))
-            for k, rs in targets.items()
-            for key, r in rs.items()
-        )
+            for k, rs in sorted(targets.items())
+            for key, r in sorted(rs.items())
+        ]
         conn.execute(
             "INSERT OR REPLACE INTO snapshot_meta VALUES (1, ?, ?, ?, ?)", meta
         )
@@ -363,10 +508,9 @@ class IssueSnapshotStore:
             ).fetchone()
             cursor, compared_on, project = prior or (0, "", None)
             today = datetime.now(UTC).date().isoformat()
-            refresh = compared_on != today or project != work_project
-            cursor, dirty = source.catch_up(conn, page, cursor)
-            if refresh or dirty:
-                rows = self._read_rows(source.RefreshClient(api).graphql, work_project)
+            cursor, dirty = _catch_up(conn, page, cursor)
+            if dirty or compared_on != today or project != work_project:
+                rows = self._read_rows(_RefreshClient(api).graphql, work_project)
                 self._publish(conn, rows)
             conn.execute(
                 "INSERT OR REPLACE INTO snapshot_event_position VALUES (1, ?, ?, ?)",

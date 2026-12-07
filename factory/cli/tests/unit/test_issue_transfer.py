@@ -1,6 +1,6 @@
 import json
 from typing import TYPE_CHECKING
-from unittest.mock import Mock
+from unittest.mock import MagicMock, Mock
 
 import pytest
 from unit.content import snapshot_cases as sc
@@ -386,6 +386,47 @@ def test_list_rejects_fresh_with_snap_cursor(
 def _list_snapshot(*extra: str) -> int:
     base = ["issue", "list", "--repo", "tbhb-dev/alpha", "--limit", "1", "--json"]
     return cli.main([*base, *extra])
+
+
+@pytest.mark.parametrize(("source", "status"), [("env", 0), ("file", 0), (None, 2)])
+def test_list_refreshes_from_the_configured_gateway(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    source: str | None,
+    status: int,
+) -> None:
+    db = tmp_path / "snap.sqlite3"
+    _seed_cli_snapshot(db, ["Stored"])
+    monkeypatch.setenv("TBHBDEV_ISSUE_SNAPSHOT", str(db))
+    monkeypatch.setenv("EVENT_GATEWAY_URL", "https://gateway.example")
+    if source == "env":
+        monkeypatch.setenv("EVENT_GATEWAY_TOKEN", "test-read-token")
+    elif source == "file":
+        token_path = tmp_path / "token"
+        token_path.write_text("test-read-token\n")
+        monkeypatch.setenv("EVENT_GATEWAY_TOKEN_FILE", str(token_path))
+    gateway = MagicMock()
+    get = gateway.return_value.__enter__.return_value.get
+    page = {"last_seq": 0, "events": []}
+    get.return_value.raise_for_status.return_value.json.return_value = page
+    monkeypatch.setattr("tbhbdev.content.issue_read_snapshot.httpx2.Client", gateway)
+    refresh = Mock(side_effect=lambda _api, fetch, **_opts: fetch(0))
+    monkeypatch.setattr(snap.IssueSnapshotStore, "refresh_events", refresh)
+
+    assert _list_snapshot("--snapshot") == status
+    result = json.loads(capsys.readouterr().out)
+    assert result["complete"] is (status == 0)
+    if status:
+        assert result["problems"][0].endswith("event gateway read token is missing")
+        gateway.assert_not_called()
+    else:
+        assert result["issues"][0]["title"] == "Stored"
+        assert (
+            gateway.call_args.kwargs["headers"]["Authorization"]
+            == "Bearer test-read-token"
+        )
+        get.assert_called_once_with("v1/events", params={"after": 0})
 
 
 def test_list_refuses_a_snap_cursor_under_another_reader(
