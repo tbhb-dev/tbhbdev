@@ -37,12 +37,11 @@ from tomlkit.exceptions import TOMLKitError
 from tomlkit.items import Table
 
 from tbhbdev.install.hooks import ours
+from tbhbdev.support.json import Json, as_dict
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Mapping
     from pathlib import PurePath
-
-type Json = dict[str, object]
 
 CAMEL_BOUNDARY = re.compile(r"(?<!^)(?=[A-Z])")
 HASH_KEY = "trusted_hash"
@@ -83,11 +82,6 @@ def hook_hash(label: str, matcher: object, command: object, timeout: object) -> 
 def as_list(value: object) -> list[object] | None:
     """VALUE as a list of objects, None when it is not a list."""
     return list[object](value) if isinstance(value, list) else None
-
-
-def as_dict(value: object) -> Json | None:
-    """VALUE as an object, None when it is not one."""
-    return dict[str, object](value) if isinstance(value, dict) else None
 
 
 def groups_of(config: Mapping[str, object]) -> Iterator[tuple[str, int, Json]]:

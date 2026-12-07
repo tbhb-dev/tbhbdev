@@ -44,7 +44,7 @@ from tbhbdev.gh_app.args import (
 from tbhbdev.gh_app.runtime import (
     RUN_ENV,
     Env,
-    GhAppError,
+    GitHubAppError,
     Reader,
 )
 from tbhbdev.gh_app.state import (
@@ -64,8 +64,8 @@ from tbhbdev.gh_app.state import (
 from tbhbdev.support.exit_codes import EXIT_ERROR, EXIT_FAILURE, EXIT_TEMPFAIL
 
 
-def unreadable(args: Args, name: str) -> GhAppError:
-    return GhAppError(f"cannot read {name} from {args.vault}/github-app-{args.app}")
+def unreadable(args: Args, name: str) -> GitHubAppError:
+    return GitHubAppError(f"cannot read {name} from {args.vault}/github-app-{args.app}")
 
 
 def read_field(store: Reader, args: Args, name: str) -> str:
@@ -101,7 +101,7 @@ def request_token(env: Env, args: Args, jwt: str) -> Minted:
     except InstallationMissingError:
         owner, _ = split_repo(args.repo)
         message = f"app {args.app} has no installation for {args.repo} or {owner}"
-        raise GhAppError(message) from None
+        raise GitHubAppError(message) from None
 
 
 def mint(args: Args, env: Env) -> int:
@@ -188,7 +188,7 @@ def main(argv: list[str], prog: str, *, env: Env | None = None) -> int:
         return EXIT_FAILURE
     try:
         return dispatch(args, env or gh_app_runtime.default_env())
-    except GhAppError as exc:
+    except GitHubAppError as exc:
         sys.stderr.write(f"{exc}\n")
         return EXIT_FAILURE
     except OSError as exc:

@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Protocol
 
 from tbhbdev import secrets
 lazy from tbhbdev.agent import host_tools
-lazy from tbhbdev.agent.model import Invalid
+lazy from tbhbdev.support.model import Invalid
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -21,7 +21,7 @@ RUN_ENV = "TBHBDEV_AGENT_RUN"  # Set by exec in every run's environment.
 NO_CHECK = False
 
 
-class GhAppError(Exception):
+class GitHubAppError(Exception):
     """A mint failed. The message never holds a token, a key or a JWT."""
 
 
@@ -29,7 +29,7 @@ class Reader(Protocol):
     def read(self, ref: str, /) -> str: ...
 
 
-class OpenSsl(Protocol):
+class OpenSSL(Protocol):
     def __call__(
         self, argv: list[str], data: bytes | None = None, /
     ) -> subprocess.CompletedProcess[bytes]: ...
@@ -40,7 +40,7 @@ class Env:
     state: Path
     now: Callable[[], int]
     store: Callable[[], Reader]
-    openssl: OpenSsl
+    openssl: OpenSSL
     transport: httpx2.BaseTransport | None = None
 
 
@@ -61,7 +61,7 @@ def run_openssl(
         )
     except FileNotFoundError, Invalid:
         message = "openssl isn't installed"
-        raise GhAppError(message) from None
+        raise GitHubAppError(message) from None
 
 
 def clock() -> int:

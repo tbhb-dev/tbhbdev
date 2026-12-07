@@ -12,10 +12,11 @@ from tbhbdev.content import (
     issue_journal,
     issue_projects,
     issue_relationships,
+    issue_roll_up,
     issue_transitions,
     issue_work_notes,
 )
-from tbhbdev.content.issue_client import Client, GhClient, IssueRef
+from tbhbdev.content.issue_client import Client, GitHubClient, IssueRef
 from tbhbdev.content.issue_client import audit as _audit
 from tbhbdev.content.issue_client import visibility as _visibility
 from tbhbdev.content.issue_projects import ProjectFields
@@ -35,7 +36,7 @@ __all__ = [
     "SET_FIELD",
     "WORK_NOTE_KINDS",
     "Client",
-    "GhClient",
+    "GitHubClient",
     "IssueRef",
     "Json",
     "ProjectFields",
@@ -50,6 +51,8 @@ __all__ = [
     "link_sub_issue",
     "move_issue",
     "reopen_issue",
+    "repair_roll_up",
+    "roll_up_ancestors",
     "split_issue_record",
     "unlink_dependency",
     "unlink_sub_issue",
@@ -83,8 +86,8 @@ def _client(
 ) -> Client:
     if client is not None:
         return client
-    api = GhClient()
-    if isinstance(GhClient, type) and isinstance(api, GhClient):
+    api = GitHubClient()
+    if isinstance(GitHubClient, type) and isinstance(api, GitHubClient):
         api.configure(repository, projects=projects)
     return api
 
@@ -248,7 +251,10 @@ def close_issue(  # noqa: PLR0913 -- Public plugin interface.
         "duplicate": "duplicate",
     }[reason]
     api = _client(client, f"{ref.owner}/{ref.repo}")
-    return _write_text(ref, (api, caller), comment, state_reason, dry_run=dry_run)
+    result = _write_text(ref, (api, caller), comment, state_reason, dry_run=dry_run)
+    if not dry_run:
+        roll_up_ancestors(ref, client=api, caller=caller)
+    return result
 
 
 def _check_completed_close(api: Client, ref: IssueRef) -> None:
@@ -306,7 +312,7 @@ def link_sub_issue(
     caller: str = "tbhbdev",  # pragma: no mutate
     dry_run: bool = False,
 ) -> Json | None:
-    """Delegate sub-issue linking to issue_relationships using issues.GhClient."""
+    """Delegate sub-issue linking to issue_relationships using issues.GitHubClient."""
     api = _client(client, f"{parent.owner}/{parent.repo}")
     return issue_relationships.link_sub_issue(
         parent, child, client=api, caller=caller, dry_run=dry_run
@@ -321,7 +327,7 @@ def unlink_sub_issue(
     caller: str = "tbhbdev",
     dry_run: bool = False,
 ) -> Json | None:
-    """Delegate sub-issue unlinking to issue_relationships using issues.GhClient."""
+    """Delegate sub-issue unlinking to issue_relationships using issues.GitHubClient."""
     api = _client(client, f"{parent.owner}/{parent.repo}")
     return issue_relationships.unlink_sub_issue(
         parent, child, client=api, caller=caller, dry_run=dry_run
@@ -336,7 +342,7 @@ def link_dependency(
     caller: str = "tbhbdev",
     dry_run: bool = False,
 ) -> Json | None:
-    """Delegate dependency linking to issue_relationships using issues.GhClient."""
+    """Delegate dependency linking to issue_relationships using issues.GitHubClient."""
     api = _client(client, f"{blocked.owner}/{blocked.repo}")
     return issue_relationships.link_dependency(
         blocked, blocker, client=api, caller=caller, dry_run=dry_run
@@ -351,7 +357,7 @@ def unlink_dependency(
     caller: str = "tbhbdev",
     dry_run: bool = False,
 ) -> Json | None:
-    """Delegate dependency unlinking to issue_relationships using issues.GhClient."""
+    """Delegate dependency unlinking to issue_relationships via issues.GitHubClient."""
     api = _client(client, f"{blocked.owner}/{blocked.repo}")
     return issue_relationships.unlink_dependency(
         blocked, blocker, client=api, caller=caller, dry_run=dry_run
@@ -380,9 +386,12 @@ def move_issue(
     """Move an open issue to a new Work status with a reason and one note."""
     opts = ctx or TransitionContext()
     api = _client(opts.client, f"{ref.owner}/{ref.repo}", projects=True)
-    return issue_transitions.move_issue(
+    result = issue_transitions.move_issue(
         ref, status, reason, (api, _check_text), ctx=opts
     )
+    if status == "In progress" and not opts.dry_run:
+        roll_up_ancestors(ref, client=api, caller=opts.caller)
+    return result
 
 
 def reopen_issue(
@@ -398,6 +407,22 @@ def reopen_issue(
     return issue_transitions.reopen_issue(
         ref, (api, _check_text), status=status, reason=reason, ctx=opts
     )
+
+
+def roll_up_ancestors(
+    ref: IssueRef, *, client: Client | None = None, caller: str = "tbhbdev"
+) -> list[str]:
+    """Move each Ready Epic or Initiative above ref to In progress."""
+    api = _client(client, f"{ref.owner}/{ref.repo}", projects=True)
+    return issue_roll_up.roll_up_ancestors(ref, (api, _check_text), caller)
+
+
+def repair_roll_up(
+    ref: IssueRef, *, client: Client | None = None, caller: str = "tbhbdev"
+) -> list[str]:
+    """Move each Ready Epic or Initiative in ref's tree that has started work."""
+    api = _client(client, f"{ref.owner}/{ref.repo}", projects=True)
+    return issue_roll_up.repair_roll_up(ref, (api, _check_text), caller)
 
 
 check_text = _check_text

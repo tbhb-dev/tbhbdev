@@ -19,6 +19,8 @@ from tbhbdev.content.issues import TransitionContext
 from tbhbdev.content_model import Json, Refused
 from tbhbdev.content_vet import Finding
 
+pytestmark = pytest.mark.usefixtures("private_issue_scans")
+
 REF = issues.IssueRef("example", "demo", 7)
 
 
@@ -44,29 +46,6 @@ COMPLETE_VALUES: dict[str, str | float] = {
     "Readiness": "Ready",
     "ID": 1,
 }
-
-
-@pytest.fixture(autouse=True)
-def scans(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[tuple[str, str]]:
-    seen: list[tuple[str, str]] = []
-
-    def scan(
-        text: str, what: str, *, root: Path, gitleaks: str, visibility: str
-    ) -> None:
-        assert (root, gitleaks) == (tmp_path, "gitleaks")
-        assert visibility == "PRIVATE"
-        seen.append((text, what))
-
-    monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
-    monkeypatch.setenv("TBHBDEV_ISSUE_JOURNAL", str(tmp_path / "journal"))
-    monkeypatch.setattr(issues, "root", lambda: tmp_path)
-
-    def find_tool(name: str, **_kwargs: object) -> str:
-        return name
-
-    monkeypatch.setattr(issues, "find_tool", find_tool)
-    monkeypatch.setattr(issues.secret_scan, "scan", scan)
-    return seen
 
 
 @dataclass
@@ -320,10 +299,10 @@ def test_preview_lists_ids_and_visibility_without_mutation() -> None:
 
 
 def test_org_field_write_is_audited_and_scanned(
-    scans: list[tuple[str, str]], tmp_path: Path
+    private_issue_scans: list[tuple[str, str]], tmp_path: Path
 ) -> None:
     of.set_org_fields(REF, {"Readiness": "Ready"}, client=OrgClient(), caller="t")
-    assert scans == [("Ready", "issue field")]
+    assert private_issue_scans == [("Ready", "issue field")]
     (entry,) = (tmp_path / "audit.jsonl").read_text().splitlines()
     assert json.loads(entry)["verb"] == "set_org_fields"
 
@@ -410,7 +389,7 @@ def test_actions_job_token_replaces_the_vault_token(
 
     monkeypatch.setattr(issue_client.subprocess, "run", run)
 
-    issue_client.GhClient().rest("PATCH", "/repos/example/demo/issues/1", {})
+    issue_client.GitHubClient().rest("PATCH", "/repos/example/demo/issues/1", {})
 
     assert isinstance(envs[0], dict)
     assert envs[0]["GH_TOKEN"] == expected

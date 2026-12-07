@@ -1,1 +1,3 @@
-"""Shared support modules for the tbhbdev command line."""
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+"""Shared low-level helpers and types for CLI modules, with no domain dependencies."""

@@ -241,6 +241,7 @@ def test_close_issue(reason: str, comment: str | None, tmp_path: Path) -> None:
     assert client.calls == [
         *expected,
         ("PATCH", REF.path, payload),
+        ("GET", REF.path, None),
     ]
     assert audit(tmp_path)[-1]["verb"] == "close_issue"
 
@@ -310,7 +311,9 @@ def test_journal_retries_only_pending_writes(
     with journal.request("original", expected_revision=0):
         write(client, "Done")
         write(client, "Done")
-    assert client.calls == baseline.calls
+    # A replayed close repeats only the read that looks for ancestors to roll up.
+    replayed: list[Call] = [("GET", REF.path, None)] if kind == "close" else []
+    assert client.calls == [*baseline.calls, *replayed]
     receipt = journal.receipt("original")
     assert receipt is not None
     assert (receipt.status, receipt.revisions["current"]) == ("completed", 1)
@@ -466,7 +469,7 @@ def test_alpha_issue_relationship(
         return client
 
     monkeypatch.setattr(pr_repository, "origin_repository", origin)
-    monkeypatch.setattr(cw, "GhClient", client_factory)
+    monkeypatch.setattr(cw, "GitHubClient", client_factory)
     cmd = ["issue", *argv]
     if dry_run:
         cmd.append("--dry-run")
@@ -752,7 +755,7 @@ def test_create_issue_refuses_tbhbdev_repo(
 
     body = tmp_path / "body.md"
     body.write_text("Body\n", encoding="utf-8")
-    monkeypatch.setattr(cw, "GhClient", lambda: client)
+    monkeypatch.setattr(cw, "GitHubClient", lambda: client)
     monkeypatch.setattr("tbhbdev.pull_request.close.trailer", _trailer)
     flags = ("--repo", "tbhb-dev/tbhbdev", "--type", "Research", "--title", "Title")
     cmd = ["issue", "create", *flags, "--body-file", str(body)]
