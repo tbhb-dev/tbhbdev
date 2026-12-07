@@ -11,8 +11,11 @@ import (
 	"errors"
 	"fmt"
 	"go/ast"
+	"maps"
+	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"golang.org/x/tools/go/packages"
@@ -30,13 +33,17 @@ var errUsage = errors.New("usage: gometrics MODULE_DIR")
 
 // Metrics holds the per-package numbers that the Python report also has,
 // under the Python report's names: fan_in, fan_out, instability, lines,
-// functions and public_names.
+// functions and public_names. It adds abstractness, the share of types that
+// are interfaces, and distance, how far the package is from the main sequence
+// where abstractness plus instability is one.
 type Metrics map[string]float64
 
 // Report is the JSON the Python design report reads in place of a source tree.
 type Report struct {
 	Totals  map[string]int     `json:"totals"`
 	Modules map[string]Metrics `json:"modules"`
+	// Layers names the go-arch-lint component that holds each package.
+	Layers map[string]string `json:"layers"`
 }
 
 func main() {
@@ -90,13 +97,14 @@ func measure(dir string) (Report, error) {
 	}
 
 	names := map[string]string{}
+	root := ""
 
 	for _, pkg := range loaded {
 		if len(pkg.Errors) > 0 {
 			return Report{}, pkg.Errors[0]
 		}
 
-		names[pkg.PkgPath] = name(pkg)
+		names[pkg.PkgPath], root = name(pkg), pkg.Module.Dir
 	}
 
 	edges := map[string][]string{}
@@ -113,7 +121,7 @@ func measure(dir string) (Report, error) {
 		}
 	}
 
-	report := Report{Totals: map[string]int{}, Modules: map[string]Metrics{}}
+	report := Report{Totals: map[string]int{}, Modules: map[string]Metrics{}, Layers: nil}
 
 	for _, pkg := range loaded {
 		module := names[pkg.PkgPath]
@@ -121,8 +129,14 @@ func measure(dir string) (Report, error) {
 		in, out := fanInCount[module], len(edges[module])
 		metrics[fanIn], metrics[fanOut] = float64(in), float64(out)
 		metrics["instability"] = float64(out) / float64(max(1, in+out))
+		metrics["distance"] = math.Abs(metrics["abstractness"] + metrics["instability"] - 1)
 		report.Modules[module] = metrics
 		report.Totals["cumulative_component_dependency"] += len(reachable(edges, module))
+	}
+
+	report.Layers, err = layers(root, slices.Sorted(maps.Keys(report.Modules)))
+	if err != nil {
+		return Report{}, err
 	}
 
 	return report, nil
@@ -161,7 +175,8 @@ func reachable(edges map[string][]string, start string) []string {
 
 // count measures the files of one package.
 func count(pkg *packages.Package) Metrics {
-	metrics := Metrics{"lines": 0, "functions": 0, "public_names": 0}
+	metrics := Metrics{"lines": 0, "functions": 0, "public_names": 0, "abstractness": 0}
+	types, interfaces := 0, 0
 
 	for _, file := range pkg.GoFiles {
 		text, err := os.ReadFile(filepath.Clean(file))
@@ -179,12 +194,29 @@ func count(pkg *packages.Package) Metrics {
 			case *ast.GenDecl:
 				for _, spec := range decl.Specs {
 					metrics["public_names"] += float64(specNames(spec))
+					types, interfaces = countType(spec, types, interfaces)
 				}
 			}
 		}
 	}
 
+	metrics["abstractness"] = float64(interfaces) / float64(max(1, types))
+
 	return metrics
+}
+
+// countType adds a type declaration to the totals of types and interfaces.
+func countType(spec ast.Spec, types, interfaces int) (int, int) {
+	typeSpec, ok := spec.(*ast.TypeSpec)
+	if !ok {
+		return types, interfaces
+	}
+
+	if _, abstract := typeSpec.Type.(*ast.InterfaceType); abstract {
+		interfaces++
+	}
+
+	return types + 1, interfaces
 }
 
 func specNames(spec ast.Spec) int {
