@@ -6,7 +6,9 @@ from enum import Enum, auto
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
     from pathlib import Path
+    from typing import Literal
 
 
 class Outcome(Enum):
@@ -26,9 +28,9 @@ class Outcome(Enum):
 class Result:
     """What a run produced.
 
-    ``stdout`` and ``stderr`` are what the program wrote before it ended; both
-    are empty for ``MISSING``. ``returncode`` is the exit status for ``OK`` and
-    ``FAILED`` and ``None`` otherwise.
+    ``stdout`` and ``stderr`` hold captured output. A discarded stream or a
+    missing program yields empty bytes. ``returncode`` is the exit status for
+    ``OK`` and ``FAILED`` and ``None`` otherwise.
     """
 
     outcome: Outcome
@@ -41,14 +43,16 @@ class Result:
         return self.outcome is Outcome.OK
 
 
-def run(
+def run(  # noqa: PLR0913 -- Input, output, and process settings are independent.
     argv: list[str],
     *,
     timeout: float,
     stdin: bytes | None = None,
     cwd: Path | None = None,
+    env: Mapping[str, str] | None = None,
+    capture: Literal["all", "stdout", "none"] = "all",
 ) -> Result:
-    """Run ``argv`` for at most ``timeout`` seconds, capturing its output.
+    """Run ``argv`` for at most ``timeout`` seconds, discarding uncaptured streams.
 
     A timeout, a missing program and a nonzero exit are returned as outcomes,
     never raised. Any other ``OSError``, such as a program that is not
@@ -58,9 +62,11 @@ def run(
         done = subprocess.run(  # nosec B603
             argv,
             input=stdin,
-            capture_output=True,
+            stdout=subprocess.DEVNULL if capture == "none" else subprocess.PIPE,
+            stderr=subprocess.PIPE if capture == "all" else subprocess.DEVNULL,
             timeout=timeout,
             cwd=cwd,
+            env=env,
             check=False,
         )
     except subprocess.TimeoutExpired as error:
@@ -68,4 +74,4 @@ def run(
     except FileNotFoundError:
         return Result(Outcome.MISSING, None, b"", b"")
     outcome = Outcome.OK if done.returncode == 0 else Outcome.FAILED
-    return Result(outcome, done.returncode, done.stdout, done.stderr)
+    return Result(outcome, done.returncode, done.stdout or b"", done.stderr or b"")

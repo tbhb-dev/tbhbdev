@@ -1,7 +1,7 @@
 """Synchronize a version mismatch once before the driver launches a run."""
 
+import locale
 import os
-import subprocess  # nosec B404
 import sys
 import time
 from pathlib import Path
@@ -16,6 +16,7 @@ from tbhbdev.agent.driver.decisions.hosts import select_host
 from tbhbdev.agent.launch.decisions.launch import check_retry, same_version
 from tbhbdev.agent.model import Invalid
 from tbhbdev.install import cli_build, version_check
+from tbhbdev.support import process
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -51,24 +52,29 @@ def heal_env(cwd: str) -> dict[str, str]:
     }
 
 
+def _run_isolated(argv: list[str], timeout: float) -> process.Result:
+    with TemporaryDirectory(dir=_TEMP_ROOT) as cwd:
+        return process.run(
+            argv,
+            cwd=Path(cwd),
+            env=heal_env(cwd),
+            stdin=b"",
+            capture="stdout",
+            timeout=timeout,
+        )
+
+
 def read_origin(argv: list[str], timeout: float) -> tuple[int, str]:
     flags = ("-c", "credential.helper=", "-c", "http.extraHeader=")
     try:
-        with TemporaryDirectory(dir=_TEMP_ROOT) as cwd:
-            result = subprocess.run(  # nosec B603
-                [argv[0], *flags, *argv[1:]],
-                cwd=cwd,
-                env=heal_env(cwd),
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.DEVNULL,
-                errors="replace",
-                timeout=timeout,
-                check=False,
-            )
-    except OSError, subprocess.TimeoutExpired:
+        result = _run_isolated([argv[0], *flags, *argv[1:]], timeout)
+    except OSError:
         return 1, ""
-    return result.returncode, result.stdout
+    if result.returncode is None:
+        return 1, ""
+    return result.returncode, result.stdout.decode(
+        locale.getpreferredencoding(do_setlocale=False), errors="replace"
+    )
 
 
 def retrying() -> bool:
@@ -132,19 +138,17 @@ def sync(
         if retrying():
             message = "driver already restarted once"
             raise OSError(message)
-        with TemporaryDirectory(dir=_TEMP_ROOT) as cwd:
-            result = subprocess.run(  # nosec B603
-                ["/bin/sh", "-c", install],
-                cwd=cwd,
-                env=heal_env(cwd),
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.DEVNULL,
-                errors="replace",
-                timeout=_remaining(deadline),
-                check=False,
-            )
-        report_install(result.stdout.strip(), failed=result.returncode != 0)
+        result = _run_isolated(["/bin/sh", "-c", install], _remaining(deadline))
+        if result.outcome is process.Outcome.TIMED_OUT:
+            message = "local install timed out"
+            raise TimeoutError(message)
+        if result.outcome is process.Outcome.MISSING:
+            message = "local install shell could not start"
+            raise FileNotFoundError(message)
+        summary = result.stdout.decode(
+            locale.getpreferredencoding(do_setlocale=False), errors="replace"
+        ).strip()
+        report_install(summary, failed=not result.ok)
         restart(f"version mismatch: driver {local!r}; host {installed!r}")
     return head
 
@@ -168,7 +172,7 @@ def heal_candidate(
             mismatch_text = str(mismatch)
             end = time.monotonic() + timeout if deadline is None else deadline
             sync(settings, host, local, installed, end)
-    except (LookupError, OSError, subprocess.SubprocessError) as exc:
+    except (LookupError, OSError) as exc:
         _ATTEMPTED[key] = (mismatch_text, str(exc))
         return _ATTEMPTED[key]
     _ATTEMPTED[key] = (mismatch_text, None)
@@ -189,7 +193,7 @@ def heal_hosts(settings: Settings, names: Sequence[str]) -> int:
                 after = before
                 if version_check.parse_stamp(before) != head:
                     after = _installed(settings, host)
-            except (Invalid, LookupError, OSError, subprocess.SubprocessError) as exc:
+            except (Invalid, LookupError, OSError) as exc:
                 print(f"{name}: heal failed: {exc}")
                 failed = True
                 continue
@@ -220,7 +224,7 @@ def check(settings: Settings, host: Host, local: str, installed: str) -> str | N
             sync(settings, host, local, installed)
         except LookupError:
             raise mismatch from None
-        except (OSError, subprocess.SubprocessError) as exc:
+        except OSError as exc:
             message = f"{mismatch} (version sync failed: {exc})"
             raise Invalid(message) from None
         return str(mismatch)
