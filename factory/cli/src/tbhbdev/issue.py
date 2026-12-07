@@ -4,12 +4,10 @@ import argparse
 import json
 import os
 import re
-import sqlite3
 import subprocess  # nosec B404
 import sys
 from argparse import ArgumentTypeError
 from contextlib import nullcontext
-from datetime import UTC, date, datetime
 from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -29,11 +27,10 @@ from tbhbdev import (
 from tbhbdev.content import issue_client, issue_read, issue_relations, issue_transfer
 from tbhbdev.content import issues as content
 from tbhbdev.content.issue_client import GitHubClient, SubprocessError, visibility
-from tbhbdev.content.issue_read_snapshot import snapshot_store
 from tbhbdev.content.issues import IssueRef, WorkNote
 from tbhbdev.support import locks
 from tbhbdev.userconfig import ConfigError
-lazy from tbhbdev.adr_decision import read_rulings
+lazy from tbhbdev.content import issue_read_snapshot
 lazy from tbhbdev.pull_request import close, issue_creation
 
 _NOTE = re.compile(r"\A---(\r?\n)(.*?)^---[ \t]*(?=\r?$)", re.MULTILINE | re.DOTALL)
@@ -41,7 +38,7 @@ _NOTE = re.compile(r"\A---(\r?\n)(.*?)^---[ \t]*(?=\r?$)", re.MULTILINE | re.DOT
 EXIT_STALE = 75
 
 READ_VERBS = frozenset({"list", "show"})
-NEW_VERBS = READ_VERBS | {"update", "comment", "reopen", "view", "move", "decision"}
+NEW_VERBS = READ_VERBS | {"update", "comment", "reopen", "view", "move"}
 
 
 class _UsageError(Exception):
@@ -116,24 +113,6 @@ def _build_new_parser(prog: str) -> _Parser:
 
     view = sub.add_parser("view", help="View a GitHub issue.")
     issue_transfer.add_flags(sub.add_parser, listing, view, _non_blank)
-
-    decision = sub.add_parser("decision", help="Read rulings from an issue snapshot.")
-    decisions = decision.add_subparsers(dest="decision_verb", required=True)
-    common = _Parser(add_help=False)
-    common.add_argument("--repo", action="append", required=True, metavar="OWNER/REPO")
-    common.add_argument(
-        "--at", type=date.fromisoformat, default=datetime.now(UTC).date()
-    )
-    common.add_argument(
-        "--history", action="store_true", help="Include issue comments."
-    )
-    common.add_argument("--json", action="store_true")
-    for verb in ("show", "view", "search", "list", "precedent"):
-        read = decisions.add_parser(verb, parents=[common])
-        if verb != "list":
-            read.add_argument("term", type=_non_blank)
-        if verb == "precedent":
-            read.add_argument("--scope", action="append", type=_non_blank, default=[])
 
     update = sub.add_parser("update", help="Update an existing issue.")
     update.add_argument("--title", type=_non_blank, default=None)
@@ -340,9 +319,6 @@ def _run_new(argv: list[str], prog: str) -> int:
         args = parser.parse_args(argv)
         if args.verb == "update" and args.title is None and args.state is None:
             parser.error("update needs --title or --state")
-        if args.verb == "decision":
-            print(_read_decisions(args))
-            return 0
         if (status := issue_transfer.run_if_requested(args)) is not None:
             return status
         output = _run_read(args) if args.verb in READ_VERBS else _run_write(args)
@@ -351,14 +327,7 @@ def _run_new(argv: list[str], prog: str) -> int:
         if isinstance(exc, _StaleNote):
             return EXIT_STALE
         return 1 if isinstance(exc, content.Refused) else 64
-    except (
-        OSError,
-        RuntimeError,
-        TypeError,
-        ValueError,
-        SubprocessError,
-        sqlite3.Error,
-    ) as exc:
+    except (OSError, RuntimeError, TypeError, ValueError, SubprocessError) as exc:
         request = getattr(args, "request_id", None)
         suffix = f" (request ID {request})" if request else ""
         print(f"{prog}: {exc}{suffix}", file=sys.stderr)
@@ -416,21 +385,19 @@ def _run_staged(argv: list[str], prog: str) -> int:
     )
     record_audit.add_argument("file", type=Path)
     args = parser.parse_args(argv)
-    auditors = {
+    readers = {
         "relations-audit": issue_relations.audit,
         "record-audit": issue_record_audit.run,
+        "ids": issue_ids.run,
+        "import": _run_import,
     }
-    if auditor := auditors.get(args.command):
-        return auditor(args.file, prog)
+    if reader := readers.get(args.command):
+        return reader(args.file, prog)
     if args.command == "move-touches":
         return issue_move_touches.run(args.targets, dry_run=args.dry_run, prog=prog)
     if args.command == "lint":
         return _lint(args, prog)
-    if args.command == "check":
-        return _run_check(args, prog)
-    if args.command == "ids":
-        return issue_ids.run(args.file, prog)
-    return _run_import(args.file, prog)
+    return _run_check(args, prog)
 
 
 def _run_check(args: argparse.Namespace, prog: str) -> int:
@@ -528,29 +495,11 @@ def _lint(args: argparse.Namespace, prog: str) -> int:
     return 1 if result.refusals else 0
 
 
-def _read_decisions(args: argparse.Namespace) -> str:
-    store = snapshot_store(args.repo)
-    snapshot = store.run_snapshot(offline=True)
-    rows = [
-        row
-        for row in snapshot.rows["issue"]
-        if row.get("repo") in store.scope.access_set
-    ]
-    decisions = read_rulings(rows, args)
-    if not (args.json or decisions):
-        return "No matching decisions."
-    result = {
-        "decisions": decisions,
-        "result": "matches" if decisions else "no matches",
-        "index_age_seconds": snapshot.age_seconds,
-    }
-    return json.dumps(result, indent=None if args.json else 2)
-
-
 def main(argv: list[str], prog: str) -> int:
     """Dispatch issue commands to their implementations."""
-    if argv[:1] == ["create"]:
-        return issue_creation.main(argv[1:], prog)
+    if argv[:1] in (["create"], ["decision"]):
+        command = issue_creation if argv[0] == "create" else issue_read_snapshot
+        return command.main(argv[1:], prog)
     if argv and argv[0] in {
         "import",
         "ids",

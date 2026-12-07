@@ -31,8 +31,7 @@ _LINK_LINE = re.compile(rf"^{ADR_LINK_KEY}:[ \t]*({_PULL_URL})[ \t]*$", re.MULTI
 _HEADING = re.compile(r"^##[ \t]+(.+?)[ \t]*$", re.MULTILINE)
 _OPTION = re.compile(r"^[ \t]*([1-9][0-9]*)\.[ \t]+(.+? - .+)$", re.MULTILINE)
 _REPLACED = "superseded_by"
-_AMENDED = "amended_by"
-_FOLLOW = (_REPLACED, _AMENDED)
+_FOLLOW = (_REPLACED, "amended_by")
 _PRECEDENT_LIMIT = 10
 _INVERSE = LINK_INVERSES | {
     inverse: forward for forward, inverse in LINK_INVERSES.items()
@@ -198,13 +197,13 @@ def _precedents(
         seen.add(key)
         if key in eligible and validity[key] != "superseded":
             matches.append(key)
-        for link in _FOLLOW:
+        for link in reversed(_FOLLOW):
             stack.extend(sorted(graph[key][link], reverse=True))
     return matches
 
 
 def _result(row: _Ruling, links: _Links, validity: str, endpoints: set[str]) -> Json:
-    receipt = row.record.private_receipt() if row.record else {}
+    receipt = row.record.private_receipt() if row.record else {"basis": []}
     return receipt | {
         "id": receipt.get("id", row.issue["address"]),
         "address": row.issue["address"],
@@ -212,7 +211,6 @@ def _result(row: _Ruling, links: _Links, validity: str, endpoints: set[str]) -> 
         "state": row.issue["state"],
         "body": row.body,
         "duty": row.values.get("duty"),
-        "basis": receipt.get("basis", []),
         "authority_basis": row.values.get("authority_basis"),
         "links": {name: sorted(ids) for name, ids in links.items() if ids},
         "validity": validity,
@@ -240,11 +238,9 @@ def _validity(
     }:
         unknown.update(gaps)
     replaced = {key for key in effective if graph[key][_REPLACED] & effective}
-    return (
-        validity
-        | dict.fromkeys(replaced, "superseded")
-        | dict.fromkeys(unknown, "unknown")
-    )
+    validity.update(dict.fromkeys(replaced, "superseded"))
+    validity.update(dict.fromkeys(unknown, "unknown"))
+    return validity
 
 
 def read_rulings(rows: list[Json], args: argparse.Namespace) -> list[Json]:

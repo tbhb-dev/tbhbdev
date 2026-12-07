@@ -28,6 +28,18 @@ cli_py_library(
 )
 
 cli_py_test(
+    name = "test_issue_read_snapshot",
+    srcs = ["test_issue_read_snapshot.py"],
+    data = ["testdata/decision_reads.json"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/content:issue_read_snapshot",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
     name = "test_issues",
     srcs = ["test_issues.py"],
     imports = ["../.."],

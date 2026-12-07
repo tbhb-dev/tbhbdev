@@ -1,14 +1,20 @@
 """Execute snapshot-backed issue view and list commands."""
 
+import argparse
+import json
 import os
+import sqlite3
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple, cast
 
+from tbhbdev import runner
+from tbhbdev.adr_decision import read_rulings
 from tbhbdev.content.issue_client import IssueRef
 from tbhbdev.content.issue_snapshot import IssueSnapshotStore, SnapshotScope
+from tbhbdev.content_model import Refused
 
 if TYPE_CHECKING:
-    import argparse
     from collections.abc import Callable, Mapping, Sequence
 
     from tbhbdev.content_model import Json
@@ -103,3 +109,50 @@ def snapshot_store(repos: Sequence[str]) -> IssueSnapshotStore:
     )
     credential = os.environ.get("TBHBDEV_SNAPSHOT_CREDENTIAL") or "default"
     return IssueSnapshotStore(db_path, SnapshotScope(credential, tuple(repos)))
+
+
+def _read_decisions(args: argparse.Namespace) -> int:
+    try:
+        store = snapshot_store(args.repo)
+        snapshot = store.run_snapshot(offline=True)
+        rows = [
+            row
+            for row in snapshot.rows["issue"]
+            if row.get("repo") in store.scope.access_set
+        ]
+        decisions = read_rulings(rows, args)
+    except (OSError, sqlite3.Error) as exc:
+        raise Refused(str(exc)) from exc
+    if not (args.json or decisions):
+        print("No matching decisions.")
+        return 0
+    result = {
+        "decisions": decisions,
+        "result": "matches" if decisions else "no matches",
+        "index_age_seconds": snapshot.age_seconds,
+    }
+    print(json.dumps(result, indent=None if args.json else 2))
+    return 0
+
+
+def main(argv: list[str], prog: str) -> int:
+    """Read Decision records from the authorized issue snapshot."""
+    parser = argparse.ArgumentParser(prog=f"{prog} decision")
+    decisions = parser.add_subparsers(dest="decision_verb", required=True)
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--repo", action="append", required=True, metavar="OWNER/REPO")
+    common.add_argument(
+        "--at", type=date.fromisoformat, default=datetime.now(UTC).date()
+    )
+    common.add_argument(
+        "--history", action="store_true", help="Include issue comments."
+    )
+    common.add_argument("--json", action="store_true")
+    for verb in ("show", "view", "search", "list", "precedent"):
+        read = decisions.add_parser(verb, parents=[common])
+        if verb != "list":
+            read.add_argument("term")
+        if verb == "precedent":
+            read.add_argument("--scope", action="append", default=[])
+    parser.set_defaults(run=_read_decisions)
+    return runner.main(parser, argv, Refused)
