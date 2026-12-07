@@ -2,7 +2,8 @@
 # Copyright Tony Burns
 """Read the pull request, its repository rules and its merge queue from GitHub."""
 
-from typing import cast
+import json
+from typing import TYPE_CHECKING, cast
 from urllib.parse import quote
 
 from tbhbdev.identity.commit.policy import AGENT_EMAIL
@@ -30,6 +31,10 @@ from tbhbdev.merge.rules import (
 )
 from tbhbdev.pull_request.metadata import NAME_WITH_OWNER, target_of_pr
 from tbhbdev.pull_request.tools import GH, find_tool, run
+from tbhbdev.support.github_graphql import GhResult, GraphQLError, graphql
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 VIEW_FIELDS = (
     "title,body,headRefOid,baseRefName,state,isDraft,mergeable,"
@@ -87,20 +92,28 @@ def fetch(number: int) -> PullRequest:
     return parse_pull_request(done.stdout, AGENT_EMAIL)
 
 
+def _gh(argv: Sequence[str]) -> GhResult:
+    return run([find_tool(GH), *argv])
+
+
 def fetch_reviews(target: str, number: int, head: str) -> list[Review]:
     """Read review authors with their GitHub account type."""
     if not NAME_WITH_OWNER.fullmatch(target):
         error = "not merging: can't tell which repository the PR is in"
         raise SystemExit(error)
     owner, repo = target.split("/", 1)
-    done = run([
-        find_tool(GH), "api", "graphql", "-f", f"query={REVIEWS_QUERY}",
-        "-f", f"owner={owner}", "-f", f"repo={repo}", "-F", f"number={number}",
-    ])  # fmt: skip
-    if done.returncode != 0:
-        error = f"gh review lookup failed: {' '.join(done.stderr.split())}"
-        raise SystemExit(error)
-    return review_snapshot(done.stdout, head)
+    try:
+        data = graphql(_gh, REVIEWS_QUERY, owner=owner, repo=repo, number=number)
+    except GraphQLError as exc:
+        if isinstance(exc.__cause__, ValueError):
+            error = "gh review lookup returned invalid JSON"
+            raise SystemExit(error) from None
+        if str(exc) == "GitHub returned no GraphQL data":
+            message = "gh review lookup returned no usable pull request review data"
+            raise EvidenceError(message) from None
+        error = f"gh review lookup failed: {exc}"
+        raise SystemExit(error) from exc
+    return review_snapshot(data, head)
 
 
 def own_commits(target: str, base: str, head: str) -> frozenset[str]:
@@ -172,11 +185,9 @@ def branch_rules(target: str, base: str) -> list[object]:
 def queue_state(target: str, number: int) -> dict[str, object]:
     """Read the PR's queue status."""
     owner, repo = target.split("/", 1)
-    done = run([
-        find_tool(GH), "api", "graphql", "-f", f"query={QUEUE_QUERY}",
-        "-f", f"owner={owner}", "-f", f"repo={repo}", "-F", f"number={number}",
-    ])  # fmt: skip
-    if done.returncode != 0:
-        error = f"gh merge queue lookup failed: {' '.join(done.stderr.split())}"
-        raise SystemExit(error)
-    return parse_queue_state(done.stdout)
+    try:
+        data = graphql(_gh, QUEUE_QUERY, owner=owner, repo=repo, number=number)
+    except GraphQLError as exc:
+        error = f"gh merge queue lookup failed: {exc}"
+        raise SystemExit(error) from exc
+    return parse_queue_state(json.dumps({"data": data}))

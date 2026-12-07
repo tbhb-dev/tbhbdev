@@ -44,6 +44,13 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "github_graphql",
+    srcs = ["github_graphql.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
     name = "github",
     srcs = ["github.py"],
     imports = ["../.."],
