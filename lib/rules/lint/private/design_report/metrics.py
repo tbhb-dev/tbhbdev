@@ -17,6 +17,7 @@ if TYPE_CHECKING:
 
 FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
 NOQA = re.compile(r"(?i)#\s*noqa\b(?:\s*:\s*([A-Z]+\d+(?:\s*,\s*[A-Z]+\d+)*))?")
+IGNORE = re.compile(r"(?i)#\s*(type|pyright|pyrefly)\s*:\s*ignore\b(?:\[([^\]]*)\])?")
 EXIT = "sys.exit or SystemExit"
 CALLS = {
     "cast": {"cast", "typing.cast"},
@@ -185,11 +186,22 @@ def call_counts(node: ast.Call, names: dict[str, str], totals: Counter[str]) -> 
         totals["stderr_writes"] += graph.qualified(file, names) == "sys.stderr"
 
 
+def exception_uses(comment: str) -> Counter[str]:
+    """Count each inline exception in a comment once per use, by rule ID."""
+    uses: Counter[str] = Counter()
+    for match in NOQA.finditer(comment):
+        codes = match[1].upper().split(",") if match[1] else ["bare"]
+        uses.update({f"noqa {code.strip()}" for code in codes})
+    for match in IGNORE.finditer(comment):
+        codes = match[2].split(",") if match[2] else ["bare"]
+        uses.update({f"{match[1].lower()} ignore {code.strip()}" for code in codes})
+    return uses
+
+
 def source_counts(text: str, tree: ast.Module, totals: Counter[str]) -> None:
     for token in tokenize.generate_tokens(io.StringIO(text).readline):
-        if token.type == tokenize.COMMENT and (match := NOQA.match(token.string)):
-            codes = match[1].upper().split(",") if match[1] else ["bare"]
-            totals.update({f"noqa {code.strip()}" for code in codes})
+        if token.type == tokenize.COMMENT:
+            totals.update(exception_uses(token.string))
 
     names, type_names = graph.aliases(tree.body), graph.aliases(ast.walk(tree))
     for node in ast.walk(tree):
