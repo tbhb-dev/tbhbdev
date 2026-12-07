@@ -14,3 +14,4 @@ Contributors and automation read `docs/`. Products depend on `lib/` only and mus
 
 - [Command-line UX for agents](standards/ux-cli-agent.md) — Rules for command output and repeatable writes.
 - [Standard for writing standards](standards/standards.md) — How to write and change a repository standard.
+- [Configuration standard](standards/configuration.md) — Layers, permissions, and origins for command-line tool settings.
