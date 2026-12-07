@@ -2,6 +2,7 @@
 
 import pytest
 
+from tbhbdev.agent import render
 from tbhbdev.agent.driver.decisions import prompt
 from tbhbdev.agent.model import Profile
 
@@ -226,3 +227,31 @@ def test_brief_about_the_trailer_hook_has_no_problem_or_warning(
 ) -> None:
     assert prompt.prompt_launch_problems(GUARD_BRIEF, profile, [], None) == []
     assert prompt.branch_warnings(GUARD_BRIEF, run="sample-run") == []
+
+
+OLD_BUILD_BRIEF = (
+    "1. Run affected-tests. Do not run the prose or pr-size stages by hand.\n"
+    "Push and open the draft pull request as soon as the first tests of your "
+    "change pass, before running any wider checks.\n"
+    "Right after the first push, run the lint-baselines and gazelle stages.\n"
+)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        OLD_BUILD_BRIEF,
+        "Do not run the prose stage by hand.",
+        "Push as soon as the first re-run of what failed passes.",
+        "Right after the first push, run lint-baselines and gazelle.",
+    ],
+)
+def test_old_push_instructions_fail_gate_check(text: str) -> None:
+    problems = prompt.prompt_launch_problems(text, Profile.BUILD, [], None)
+    assert problems
+    assert prompt.prompt_launch_problems(text, Profile.REVIEW, [], None) == []
+
+
+def test_current_build_brief_passes_gate_check() -> None:
+    current = render.brief("Fix the bug.\n", profile=Profile.BUILD)
+    assert prompt.prompt_launch_problems(current, Profile.BUILD, [], None) == []

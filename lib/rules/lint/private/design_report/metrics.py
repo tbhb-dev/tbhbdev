@@ -77,7 +77,12 @@ class Budget(TypedDict, total=False):
 
 
 def median_test_reach(report: Report) -> float:
-    reach = [int(metrics["test_files"]) for metrics in report["modules"].values()]
+    # A Go package has no test reach until the Go report counts it.
+    reach = [
+        int(metrics["test_files"])
+        for metrics in report["modules"].values()
+        if "test_files" in metrics
+    ]
     return statistics.median(reach) if reach else 0
 
 
