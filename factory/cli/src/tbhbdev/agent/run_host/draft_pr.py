@@ -9,7 +9,6 @@ from typing import TYPE_CHECKING
 
 import httpx2
 
-from tbhbdev import github_tls
 from tbhbdev.agent import credentials, host_tools, push, runfiles
 from tbhbdev.agent.decisions import repo
 from tbhbdev.agent.decisions.runfiles_names import PR
@@ -21,6 +20,7 @@ from tbhbdev.pull_request.body import UNFINISHED_MARK
 from tbhbdev.pull_request.description import trailer_lines
 from tbhbdev.pull_request.draft import Checked
 from tbhbdev.pull_request.metadata import remote_head
+from tbhbdev.support import github_tls
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

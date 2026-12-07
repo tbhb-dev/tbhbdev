@@ -7,9 +7,9 @@ from typing import TYPE_CHECKING
 
 import httpx2
 
-from tbhbdev import github_tls
 from tbhbdev.gh_app.runtime import GhAppError
 from tbhbdev.gh_app.signing import sign_in_memory
+from tbhbdev.support import github_tls
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping

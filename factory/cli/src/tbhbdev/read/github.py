@@ -6,8 +6,9 @@ import time
 
 import httpx2
 
-from tbhbdev import github_tls, userconfig
+from tbhbdev import userconfig
 from tbhbdev.gh_app import shim as gh_shim
+from tbhbdev.support import github_tls
 
 API = "https://api.github.com"
 HOST = "github.com"

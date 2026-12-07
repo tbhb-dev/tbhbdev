@@ -160,9 +160,9 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":trailers",
-        "//factory/cli/src/tbhbdev/guard:terminal",
         "//factory/cli/src/tbhbdev/identity/commit:grammar",
         "//factory/cli/src/tbhbdev/identity/commit:picking",
         "//factory/cli/src/tbhbdev/identity/commit:policy",
+        "//factory/cli/src/tbhbdev/support:terminal",
     ],
 )

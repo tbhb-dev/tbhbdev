@@ -98,7 +98,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent:transport",
         "//factory/cli/src/tbhbdev/agent/decisions:remote_inspection",
         "//factory/cli/src/tbhbdev/agent/decisions:remote_run",
-        "//factory/cli/src/tbhbdev/guard:terminal",
+        "//factory/cli/src/tbhbdev/support:terminal",
     ],
 )
 
@@ -214,7 +214,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent/decisions:remote_host",
         "//factory/cli/src/tbhbdev/agent/decisions:remote_shell",
         "//factory/cli/src/tbhbdev/agent/driver/decisions:steering",
-        "//factory/cli/src/tbhbdev/guard:terminal",
+        "//factory/cli/src/tbhbdev/support:terminal",
     ],
 )
 
