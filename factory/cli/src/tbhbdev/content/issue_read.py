@@ -6,12 +6,11 @@ import os
 import re
 import sys
 from contextlib import suppress
-from pathlib import Path
 from typing import TYPE_CHECKING, cast
 from uuid import UUID
 
 from tbhbdev.content.issue_client import GitHubClient, IssueRef, SubprocessError
-from tbhbdev.content.issue_snapshot import IssueSnapshotStore, SnapshotScope
+from tbhbdev.content.issue_read_snapshot import SnapshotReadOps, run_snapshot_read
 from tbhbdev.content_model import Refused, split_issue_record
 lazy from tbhbdev.pull_request import close
 
@@ -406,71 +405,6 @@ def _emit_result(
     return 2 if problems else 0
 
 
-def _snapshot_repos(args: argparse.Namespace, ref: IssueRef | str | None) -> list[str]:
-    if isinstance(ref, IssueRef) and not args.repo:
-        return [close.issue_repository(f"{ref.owner}/{ref.repo}")]
-    return _repositories(args.repo or [], ref)
-
-
-def _snapshot_view(
-    rows: list[Json], ref: IssueRef | str
-) -> tuple[list[Json], Json | None]:
-    matched = (
-        [
-            row
-            for row in rows
-            if str(row.get("address", "")).casefold() == ref.issue_id.casefold()
-        ]
-        if isinstance(ref, IssueRef)
-        else _resolve_reference(rows, ref)
-    )
-    return matched, _view_issue(matched, [], ref)
-
-
-def _snapshot_list(
-    args: argparse.Namespace,
-    store: IssueSnapshotStore,
-    rows: list[Json],
-    filters: dict[str, str],
-) -> tuple[list[Json], int | str | None]:
-    cursor_val = getattr(args, "cursor", 0)
-    if isinstance(cursor_val, str) or (
-        args.limit is not None and not filters and cursor_val == 0
-    ):
-        reader = os.environ.get("TBHBDEV_SNAPSHOT_READER") or "default"
-        limit = args.limit or max(len(rows), 1)
-        cursor_arg = cursor_val if isinstance(cursor_val, str) else None
-        return store.page("issue", reader, limit=limit, cursor=cursor_arg)
-    filtered = [row for row in rows if _matches(row, filters)] if filters else rows
-    offset = cast("int", cursor_val)
-    end = offset + args.limit if args.limit is not None else len(filtered)
-    return filtered[offset:end], end if end < len(filtered) else None
-
-
-def _run_snapshot(
-    args: argparse.Namespace, filters: dict[str, str], ref: IssueRef | str | None
-) -> int:
-    sections = args.include or []
-    repos = _snapshot_repos(args, ref)
-    db_path = Path(
-        os.environ.get("TBHBDEV_ISSUE_SNAPSHOT") or ".tbhbdev/issue-snapshot.sqlite3"
-    )
-    credential = os.environ.get("TBHBDEV_SNAPSHOT_CREDENTIAL") or "default"
-    store = IssueSnapshotStore(db_path, SnapshotScope(credential, tuple(repos)))
-    rows = store.run_snapshot(offline=True).rows["issue"]
-    if repos:
-        repo_set = {repo.casefold() for repo in repos}
-        rows = [row for row in rows if str(row.get("repo", "")).casefold() in repo_set]
-    result: Json = {"schema_version": 1, "complete": True, "problems": []}
-    if ref is not None:
-        matched, issue = _snapshot_view(rows, ref)
-        result["issue"] = issue
-        return _emit_result(args, result, matched, sections, [])
-    page, next_cursor = _snapshot_list(args, store, rows, filters)
-    result.update(issues=page, next_cursor=next_cursor)
-    return _emit_result(args, result, page, sections, [])
-
-
 def _run(
     args: argparse.Namespace, filters: dict[str, str], ref: IssueRef | str | None = None
 ) -> int:
@@ -479,7 +413,15 @@ def _run(
         msg = "snapshot cursor cannot be used with --fresh"
         raise argparse.ArgumentTypeError(msg)
     if args.offline or args.snapshot or isinstance(cursor, str):
-        return _run_snapshot(args, filters, ref)
+        ops = SnapshotReadOps(
+            resolve_repos=_repositories,
+            validate_repo=close.issue_repository,
+            resolve_reference=_resolve_reference,
+            view_issue=_view_issue,
+            matches=_matches,
+            emit=_emit_result,
+        )
+        return run_snapshot_read(args, filters, ref, ops)
     sections = args.include or []
     repos = _repositories(args.repo or [], ref)
     rows, problems = _read_github_issues(repos, ref, sections, filters)

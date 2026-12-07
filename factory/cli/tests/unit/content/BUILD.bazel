@@ -69,6 +69,7 @@ cli_py_test(
     imports = ["../.."],
     deps = [
         ":snapshot_cases",
+        "//factory/cli/src/tbhbdev:cli",
         "//factory/cli/src/tbhbdev:content_model",
         "//factory/cli/src/tbhbdev/content:issue_snapshot",
         "//factory/cli/tests:conftest",
