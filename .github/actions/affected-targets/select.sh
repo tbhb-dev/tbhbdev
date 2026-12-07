@@ -351,12 +351,16 @@ select_targets() {
     mv "$out/combined" "$file" || return
   fi
   [[ -s $file ]] || return 0
-  targets=$(label_sets "$file") || return
-  run_step 'the cquery of manual tags' bazelisk cquery --output=jsonproto "${opts[@]}" \
-    "attr(tags, '$manual', $targets)" >"$out/tags.json" || return
-  jq -es "length == 1 and (.[0] | type == \"object\" and ((.results // []) |
-    type == \"array\" and all(.[]; .target.rule | ($manual_tags | not))))" "$out/tags.json" >/dev/null 2>>"$log" ||
-    finish all 'an affected test is tagged manual, or its tags are unreadable'
+  # Each cquery argument stays under Linux's 128 KiB limit on one argument.
+  step='the cquery of manual tags'
+  label_sets "$file" 40000 >"$out/tag-chunks" || return
+  while IFS= read -r targets; do
+    run_step "$step" bazelisk cquery --output=jsonproto "${opts[@]}" \
+      "attr(tags, '$manual', $targets)" >"$out/tags.json" || return
+    jq -es "length == 1 and (.[0] | type == \"object\" and ((.results // []) |
+      type == \"array\" and all(.[]; .target.rule | ($manual_tags | not))))" "$out/tags.json" >/dev/null 2>>"$log" ||
+      finish all 'an affected test is tagged manual, or its tags are unreadable'
+  done <"$out/tag-chunks"
 }
 
 : >"$file"

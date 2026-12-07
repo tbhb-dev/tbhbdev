@@ -4,6 +4,8 @@
 """Tests for reading merge evidence through gh."""
 
 import json
+from typing import cast
+from unittest.mock import call, patch
 
 import pytest
 from unit.merge.fake_github import (
@@ -140,6 +142,32 @@ def test_unmergeable_prs_are_refused_with_gh_s_reason(
             "failing checks: lint, ci/x"
         )
     assert len(tools.calls()) == 1
+
+
+def test_merge_retries_until_github_computes_mergeability(tools: Tools) -> None:
+    tools.view(mergeable="UNKNOWN", mergeStateStatus="UNKNOWN")
+
+    def finish_computing(_: float) -> None:
+        tools.view()
+
+    with patch("time.sleep", side_effect=finish_computing) as sleep:
+        assert run_main("12") == 0
+    sleep.assert_called_once_with(0.5)
+    first, second, merge = tools.calls()
+    view = ["pr", "view", "12", "--json", VIEW_FIELDS]
+    assert first["argv"] == second["argv"] == view
+    assert cast("list[str]", merge["argv"])[:3] == ["pr", "merge", "12"]
+
+
+def test_merge_refuses_when_mergeability_stays_unknown(tools: Tools) -> None:
+    tools.view(mergeable="UNKNOWN", mergeStateStatus="UNKNOWN")
+    with patch("time.sleep") as sleep:
+        code = run_main("12")
+    assert "GitHub is still computing mergeability" in str(code)
+    assert sleep.call_args_list == [call(0.5), call(1), call(2)]
+    assert [entry["argv"] for entry in tools.calls()] == [
+        ["pr", "view", "12", "--json", VIEW_FIELDS]
+    ] * 4
 
 
 def test_gh_view_failure_is_reported(tools: Tools) -> None:

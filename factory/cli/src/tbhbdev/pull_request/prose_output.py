@@ -61,19 +61,6 @@ def parse_styles(text: str) -> list[str]:
     return sorted({name for name in named if name and name != BUILTIN_STYLE})
 
 
-def title_findings(title: str, limit: int, status: int, stderr: str) -> list[str]:
-    """Report title length and Conventional Commit verification findings."""
-    problems = []
-    if len(title) > limit:
-        problems.append(f"title is {len(title)} characters; the limit is {limit}")
-    if status != 0:
-        why = " ".join(stderr.split())
-        problems.append(
-            f"title is not a Conventional Commit header (cog verify): {why}"
-        )
-    return problems
-
-
 def lint_findings(
     name: str,
     parse: Callable[[str], list[Problem]],

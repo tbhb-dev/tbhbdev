@@ -1,0 +1,10 @@
+exec env
+stdout 'TERM=dumb'
+stdout 'NO_COLOR=1'
+stdout 'TESTKIT_CUSTOM=ok'
+! stdout 'HOME=/sentinel/home'
+exists $HOME
+exists $XDG_CACHE_HOME
+exists $XDG_CONFIG_HOME
+exists $XDG_DATA_HOME
+exists $XDG_STATE_HOME
