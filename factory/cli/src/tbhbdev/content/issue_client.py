@@ -36,6 +36,12 @@ class Client(Protocol):
     def graphql(self, query: str, variables: Json) -> Json: ...
 
 
+class CheckText(Protocol):
+    def __call__(
+        self, api: Client, text: str, what: str, visibility: str, *, repo: str = ""
+    ) -> None: ...
+
+
 def _repo_from_path(path: str) -> str | None:
     match path.lstrip("/").split("/"):
         case ["repos", owner, name, *_]:
