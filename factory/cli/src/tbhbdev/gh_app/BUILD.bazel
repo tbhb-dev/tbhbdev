@@ -31,6 +31,7 @@ cli_py_library(
         ":runtime",
         ":signing",
         "//factory/cli/src/tbhbdev:github_tls",
+        "//factory/cli/src/tbhbdev/support:json",
         "@cli_pip//httpx2",
     ],
 )

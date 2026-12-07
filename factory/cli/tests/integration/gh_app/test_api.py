@@ -107,7 +107,7 @@ def test_a_minted_token_stays_out_of_its_repr() -> None:
     ],
 )
 def test_parse_token_quotes_only_the_message_from_github(
-    payload: gh_app_api.Json, detail: str
+    payload: gh_app_api.JSON, detail: str
 ) -> None:
     with pytest.raises(gh_app_runtime.GhAppError) as caught:
         gh_app_api.parse_token(payload)
@@ -124,7 +124,7 @@ def test_parse_token_quotes_only_the_message_from_github(
         ({}, "no message"),
     ],
 )
-def test_detail(payload: gh_app_api.Json, text: str) -> None:
+def test_detail(payload: gh_app_api.JSON, text: str) -> None:
     assert gh_app_api.detail(payload) == text
 
 
