@@ -372,3 +372,12 @@ def test_api_reads_a_path_through_gh(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(design_report.gh_command, "run", run)
     assert design_report.api("repos/a/b") == b"{}"
     assert calls == [["gh", "api", "--method", "GET", "repos/a/b"]]
+
+
+def test_report_is_not_fetched_from_a_host_other_than_github(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(design_report, "api", unreachable)
+    text = loop_brief("initial")
+    prompt = design_report.with_report(text, "git.example.test/org/repo", COMMIT)
+    assert prompt.endswith(f"No design report is available for {COMMIT}.\n")
