@@ -235,14 +235,28 @@ start=$SECONDS ran=1
 
 run_step() {
   step=$1
+  step_error=''
   shift
-  local left=$((seconds + start - SECONDS))
+  local left=$((seconds + start - SECONDS)) status=0
   ((left > 0)) || return 124
-  deadline "$left" "${isolate[@]}" "$@" 2>>"$log"
+  deadline "$left" "${isolate[@]}" "$@" 2>"$out/stderr" || status=$?
+  cat "$out/stderr" >>"$log" || return
+  if ((status != 0)); then
+    IFS= read -r step_error <"$out/stderr" || true
+  fi
+  return "$status"
 }
 
-label_set() {
-  jq -Rrs 'split("\n") | map(select(length > 0) | @json) | "set(" + join(" ") + ")"' "$1"
+label_sets() {
+  jq -Rr 'select(length > 0) | @json' "$1" |
+    LC_ALL=C awk -v limit="${2:-0}" '
+      chunk != "" && limit && length(chunk) + length($0) + 6 > limit {
+        printf "set(%s)\n", chunk
+        chunk = ""
+      }
+      { chunk = (chunk == "" ? $0 : chunk " " $0) }
+      END { printf "set(%s)\n", chunk }
+    '
 }
 
 # Bazel renders list attributes with brackets and a comma-space separator.
@@ -277,6 +291,7 @@ check_base_candidates() {
   query_candidates "$out/base/$prefix" "$scope" --batch >"$out/base-candidates" || status=$?
   git worktree remove --force "$out/base" >>"$log" 2>&1 || {
     step='removing the base worktree'
+    step_error=''
     return 1
   }
   ((status == 0)) || return "$status"
@@ -304,13 +319,16 @@ select_targets() {
   if [[ -s $out/candidates ]]; then
     check_base_candidates "$scope" || return
     if [[ -s $out/common-candidates ]]; then
-      targets=$(label_set "$out/common-candidates") || return
-
-      # The determinator queries the same labels at both revisions and hashes
-      # configured dependencies in local overrides too.
-      run_step target-determinator "$TD" -verbose -bazel bazelisk \
-        -nocache_results -delete-cached-worktree -before-query-error-behavior=fatal \
-        -targets "$targets" "${opts[@]/#/-bazel-opts=}" "$BASE_SHA" >"$td_output" || return
+      # TD repeats the set in its compatibility cquery. Bound the encoded bytes
+      # to leave room in Linux's 128 KiB limit on a single argument.
+      step='chunking common candidate tests'
+      label_sets "$out/common-candidates" 40000 >"$out/chunks" || return
+      while IFS= read -r targets; do
+        # TD queries these labels at both revisions, including local overrides.
+        run_step target-determinator "$TD" -verbose -bazel bazelisk \
+          -nocache_results -delete-cached-worktree -before-query-error-behavior=fatal \
+          -targets "$targets" "${opts[@]/#/-bazel-opts=}" "$BASE_SHA" >>"$td_output" || return
+      done <"$out/chunks"
       # Verbose stdout includes optional reasons and can repeat a label for different configurations.
       step='reading target-determinator explanations'
       cat "$td_output" >>"$log" || return
@@ -333,7 +351,7 @@ select_targets() {
     mv "$out/combined" "$file" || return
   fi
   [[ -s $file ]] || return 0
-  targets=$(label_set "$file") || return
+  targets=$(label_sets "$file") || return
   run_step 'the cquery of manual tags' bazelisk cquery --output=jsonproto "${opts[@]}" \
     "attr(tags, '$manual', $targets)" >"$out/tags.json" || return
   jq -es "length == 1 and (.[0] | type == \"object\" and ((.results // []) |
@@ -349,5 +367,5 @@ select_targets || status=$?
 [[ $status != 0 ]] || finish selected "$selection_reason"
 # The log comes from the change too.
 tail -n 40 "$log" | show >&2
-[[ $status != 124 ]] || finish all "$step timed out after $seconds seconds"
-finish all "$step failed with exit status $status"
+[[ $status != 124 ]] || finish all "$step timed out after $seconds seconds${step_error:+: $step_error}"
+finish all "$step failed with exit status $status${step_error:+: $step_error}"
