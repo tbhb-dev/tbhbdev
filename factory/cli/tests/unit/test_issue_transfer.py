@@ -373,6 +373,14 @@ def test_offline_list_resolves_local_github_origin_without_repo(
     out = _issue_json(capsys, "list", "--offline")
     assert [row["title"] for row in out["issues"]] == ["Alpha one"]
 
+    git_mock.side_effect = [
+        (0, "/var/cache/agent-mirrors/github.com/tbhb-dev/tbhbdev.git"),
+        (0, f"https://github.com/{_REPO}.git"),
+    ]
+    out = _issue_json(capsys, "list", "--offline")
+    assert [row["title"] for row in out["issues"]] == ["Alpha one"]
+
+    git_mock.side_effect = None
     git_mock.return_value = (0, f"https://gitlab.com/{_REPO}.git")
     assert cli.main(["issue", "list", "--offline", "--json"]) == 2
     assert "supply --repo" in capsys.readouterr().err
