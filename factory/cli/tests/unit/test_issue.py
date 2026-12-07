@@ -739,6 +739,24 @@ def test_new_issue_verbs_exit_and_stream_contract(
         assert captured.err.strip() != ""
 
 
+def test_list_by_plan_ranks_members_and_keeps_memberships(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    store = tmp_path / "issues.json"
+    positions: list[dict[str, int] | None] = [{"a": 2, "b": 1}, {"a": 1}, {"b": 5}]
+    rows = [{"id": str(n), "plan_positions": p} for n, p in enumerate(positions)]
+    store.write_text(json.dumps({"issues": rows}), encoding="utf-8")
+    monkeypatch.setenv("TBHBDEV_ISSUE_STORE", str(store))
+
+    assert cli.main(["issue", "list", "--json", "--plan", "a"]) == 0
+
+    listed = json.loads(capsys.readouterr().out)["issues"]
+    assert [(i["id"], i["rank"]) for i in listed] == [("1", 1), ("0", 2)]
+    assert listed[1]["plan_positions"] == {"a": 2, "b": 1}
+
+
 @pytest.mark.parametrize(
     ("argv", "version"),
     [
