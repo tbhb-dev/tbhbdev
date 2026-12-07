@@ -80,7 +80,7 @@ def test_review_posts_the_identity_recorded_at_session_start(
         "origin",
         "https://github.com/tbhb-dev/example-repo.git",
     )
-    directory = workspace / ".git" / "tbhb-alpha"
+    directory = workspace / ".git" / "tbhbdev-state"
     directory.mkdir()
     launch = identity_records.sha256_64(run.files.name)
     session = "01a19ebf-adec-7210-8ba8-550921c2b924"
@@ -236,7 +236,7 @@ def test_review_post_failure_sets_the_completion_status(
     monkeypatch.setattr(host_harness, "run_harness", Mock(return_value=0))
     run.files.write("out.final", f"VERDICT: GO {run.request.commit}\n")
     if failure is None or isinstance(failure, TimeoutError):
-        directory = Path(prepared.paths.worktree) / ".git" / "tbhb-alpha"
+        directory = Path(prepared.paths.worktree) / ".git" / "tbhbdev-state"
         (directory / "sessions").mkdir(parents=True)
         root = identity_records.sha256_64("session")
         (directory / "sessions" / f"{identity_records.hx(root)}.json").write_text(

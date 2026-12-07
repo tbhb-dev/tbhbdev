@@ -7,7 +7,7 @@ leave a final comment that holds the reason and the posting agent's
 ``Generated-by`` trailer. Each refuses anything that isn't open, and an
 invoker that isn't a recognized agent session, because the trailer names one.
 
-Provisional, until @tbhb decides open question 11 of the alpha-review
+Provisional, until @tbhb decides open question 11 of the review
 proposal: a session closes a pull request it opened freely, which the opened
 ledger decides. It closes another agent's pull request only with a reason,
 which the comment records along with the fact that the closer isn't the opener.
