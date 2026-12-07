@@ -7,6 +7,8 @@ import tomllib
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, cast
 
+from tbhbdev.support.fence import next_fence
+
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
@@ -14,7 +16,6 @@ type Problem = tuple[int, str]
 
 
 HEADING = re.compile(r" {0,3}(#{1,6}) +(\S.*?) *")
-FENCE = re.compile(r" {0,3}(`{3,}|~{3,})")
 COMMENT = re.compile(r"<!--.*?(?:-->|\Z)", re.DOTALL)
 INLINE_CODE = re.compile(r"(`+).+?\1")
 LINK = re.compile(r"!?\[([^\]]*)\]\([^)]*\)")
@@ -120,15 +121,11 @@ def fence_flags(raw: Sequence[str]) -> tuple[list[bool], int | None]:
     marker = ""  # pragma: no mutate -- None is as falsy
     opened = 0  # pragma: no mutate -- read only once marker is set
     for index, line in enumerate(raw):
-        match = FENCE.match(line)
-        if not marker:
-            if match:
-                marker, opened = match[1], index
-            flags.append(bool(marker))
-            continue
-        flags.append(True)
-        if match and set(match[1]) == set(marker) and len(match[1]) >= len(marker):
-            marker = "" if line.strip() == match[1] else marker
+        after = next_fence(marker, line)
+        if after and not marker:
+            opened = index
+        flags.append(bool(marker or after))
+        marker = after
     return flags, (opened if marker else None)
 
 

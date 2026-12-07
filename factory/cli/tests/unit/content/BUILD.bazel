@@ -86,3 +86,16 @@ cli_py_library(
     ],
     visibility = ["//factory/cli/tests:__subpackages__"],
 )
+
+cli_py_test(
+    name = "test_issue_link_edges",
+    srcs = ["test_issue_link_edges.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev:content_model",
+        "//factory/cli/src/tbhbdev/content:issue_client",
+        "//factory/cli/src/tbhbdev/content:issue_link_edges",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
