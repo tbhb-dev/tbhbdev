@@ -52,6 +52,7 @@ exports_files(
 filegroup(
     name = "go_files",
     srcs = [
+        "//factory/cli/cmd/gometrics:repo_files",
         "//factory/cli/cmd/tbhbdev-next:repo_files",
         "//factory/cli/internal/adapters/telemetry:repo_files",
         "//factory/cli/internal/domain/repo:repo_files",
@@ -250,6 +251,24 @@ tree_check_test(
     ],
     path_tools = [":import_linter_test.tool"],
     tool = ":lint_guards_test_tool",
+)
+
+python_tool(
+    name = "api_diff_test_tool",
+    testonly = True,
+    data = ["//factory/cli/cmd/gometrics:go_command"],
+    main = "checks/test_api_diff.py",
+    tags = ["manual"],
+)
+
+tree_check_test(
+    name = "api_diff_test",
+    srcs = [":go.mod"],
+    path_tools = [
+        "//factory/cli/cmd/gometrics",
+        "@tbhb_rules//lint/private/design_report",
+    ],
+    tool = ":api_diff_test_tool",
 )
 
 # Test reach: how many test files depend, directly or through other modules,

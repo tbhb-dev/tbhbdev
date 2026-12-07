@@ -1,16 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
+# cspell:words gometrics
 
 import json
+import os
+import stat
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase, main
 
 from comparison import difference
-from metrics import measure
+from metrics import measure, median_test_reach
 
 from design_report import main as run_report
-from design_report import read_tree
+from design_report import read_tree, snapshot
 
 FIXTURES = Path(__file__).with_name("testdata")
 
@@ -26,6 +29,36 @@ class DesignReportTest(TestCase):
         assert (init["fan_in"], init["test_files"]) == (1, 2)
         assert report["totals"]["cumulative_component_dependency"] == 2
         assert report["totals"]["initializers_with_statements"] == 0
+
+    def test_go_report_matches_python_shared_metrics(self) -> None:
+        # factory/cli/cmd/gometrics measures the same three packages and
+        # expects these numbers in its Go test.
+        python = measure(
+            {
+                "a": "import b\nimport c\n\n\ndef run():\n    b.g()\n    c.f()\n",
+                "b": "import c\n\n\ndef g():\n    c.f()\n",
+                "c": "def f():\n    pass\n",
+            },
+            {},
+        )
+        go = snapshot(FIXTURES / "go_base.json")
+        shared = ("fan_in", "fan_out", "instability", "functions", "public_names")
+        for name, metrics in go["modules"].items():
+            with self.subTest(name=name):
+                assert {k: metrics[k] for k in shared} == {
+                    k: python["modules"][name][k] for k in shared
+                }
+        total = "cumulative_component_dependency"
+        assert go["totals"][total] == python["totals"][total] == 3
+
+    def test_go_base_and_head_change(self) -> None:
+        base = snapshot(FIXTURES / "go_base.json")
+        head = snapshot(FIXTURES / "go_head.json")
+        report = difference(base, head)
+        assert "| cumulative component dependency | 3 | 4 | +1 |" in report
+        assert "<code>d</code> (new) — fan out 0 → 1, functions 0 → 1" in report
+        assert "<code>c</code> — fan in 2 → 3" in report
+        assert median_test_reach(head) == 0
 
     def test_difference(self) -> None:
         base = measure({"pkg.a": "pass"}, {})
@@ -104,6 +137,90 @@ class DesignReportTest(TestCase):
                 totals = measure({"sample": text}, {})["totals"]
                 assert totals["Any"] == int(expected_any)
                 assert totals["dict_str_object_annotations"] == int(expected_mapping)
+
+    def test_api_changes_distinguishes_addition_from_breaking_change(self) -> None:
+        base = measure({"pkg.a": "pass"}, {})
+        head = measure({"pkg.a": "pass"}, {})
+        breaking_msg = "func Load: changed from func(string) error to func(int) error"
+        head["api_changes"] = {
+            "factory/config": {
+                "compatible": ["func Added: added"],
+                "incompatible": [breaking_msg],
+            },
+            "factory/support": {
+                "compatible": ["type Helper: added"],
+                "incompatible": [],
+            },
+        }
+        report = difference(base, head)
+        assert "## Exported API changes" in report
+        assert "<code>factory/config</code>" in report
+        assert "<code>factory/support</code>" in report
+        breaking, _, additions = report.partition("Additions (compatible):")
+        assert breaking_msg in breaking
+        assert "func Added: added" in additions
+        assert "type Helper: added" in additions
+
+    def test_collect_api_changes_uses_both_module_paths(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for side in ("base", "head"):
+                (root / side / "src").mkdir(parents=True)
+                (root / side / "tests").mkdir(parents=True)
+                for module in ("factory/config", "factory/support"):
+                    mod_dir = root / side / module
+                    mod_dir.mkdir(parents=True)
+                    (mod_dir / "go.mod").write_text(
+                        f"module go.tbhb.dev/tbhbdev/{module}\n", encoding="utf-8"
+                    )
+            calls_log = root / "calls.txt"
+            tool = root / "fake_apidiff.py"
+            tool.write_text(
+                "#!/usr/bin/env python3\n"
+                "import json, sys\n"
+                "from pathlib import Path\n"
+                f"log = Path({str(calls_log)!r})\n"
+                "with log.open('a', encoding='utf-8') as f:\n"
+                "    f.write(f'{sys.argv[2]}|{sys.argv[3]}\\n')\n"
+                "if 'factory/config' in sys.argv[2]:\n"
+                "    out = {\n"
+                "        'compatible': ['func Added: added'],\n"
+                "        'incompatible': ['func Broken: changed'],\n"
+                "    }\n"
+                "else:\n"
+                "    out = {\n"
+                "        'compatible': ['func SupportNew: added'],\n"
+                "        'incompatible': [],\n"
+                "    }\n"
+                "print(json.dumps(out))\n",
+                encoding="utf-8",
+            )
+            tool.chmod(tool.stat().st_mode | stat.S_IXUSR)
+
+            old_env = os.environ.get("DESIGN_REPORT_APIDIFF")
+            old_cwd = Path.cwd()
+            os.environ["DESIGN_REPORT_APIDIFF"] = str(tool)
+            os.chdir(root)
+            try:
+                assert run_report([str(root / "base"), str(root / "head")]) == 0
+            finally:
+                os.chdir(old_cwd)
+                if old_env is None:
+                    os.environ.pop("DESIGN_REPORT_APIDIFF", None)
+                else:
+                    os.environ["DESIGN_REPORT_APIDIFF"] = old_env
+
+            calls = calls_log.read_text(encoding="utf-8").splitlines()
+            assert len(calls) == 2
+            assert any("factory/config" in c for c in calls)
+            assert any("factory/support" in c for c in calls)
+            head_data = json.loads((root / "head.json").read_text(encoding="utf-8"))
+            assert head_data["api_changes"]["factory/config"]["incompatible"] == [
+                "func Broken: changed"
+            ]
+            assert head_data["api_changes"]["factory/support"]["compatible"] == [
+                "func SupportNew: added"
+            ]
 
 
 if __name__ == "__main__":

@@ -8,7 +8,7 @@ import re
 import statistics
 import tokenize
 from collections import Counter
-from typing import TYPE_CHECKING, TypedDict
+from typing import TYPE_CHECKING, NotRequired, TypedDict
 
 import graph
 
@@ -66,9 +66,15 @@ MAPPINGS = {"dict", "builtins.dict", "typing.Dict"} | {
 }
 
 
+class APIChanges(TypedDict, total=False):
+    compatible: list[str]
+    incompatible: list[str]
+
+
 class Report(TypedDict):
     totals: dict[str, int]
     modules: dict[str, graph.ModuleMetrics]
+    api_changes: NotRequired[dict[str, APIChanges]]
 
 
 class Budget(TypedDict, total=False):
@@ -77,7 +83,12 @@ class Budget(TypedDict, total=False):
 
 
 def median_test_reach(report: Report) -> float:
-    reach = [int(metrics["test_files"]) for metrics in report["modules"].values()]
+    # A Go package has no test reach until the Go report counts it.
+    reach = [
+        int(metrics["test_files"])
+        for metrics in report["modules"].values()
+        if "test_files" in metrics
+    ]
     return statistics.median(reach) if reach else 0
 
 

@@ -1,13 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
+# cspell:words apidiff gometrics
 
 import json
+import os
+import shutil
+import subprocess
 import sys
 import tokenize
 from pathlib import Path
 
 from comparison import difference
-from metrics import Report, budget_failures, measure, median_test_reach
+from metrics import APIChanges, Report, budget_failures, measure, median_test_reach
+
+API_MODULES = ("factory/config", "factory/support")
 
 
 def read_tree(root: Path) -> dict[str, str]:
@@ -23,6 +29,11 @@ def read_tree(root: Path) -> dict[str, str]:
 
 
 def snapshot(root: Path) -> Report:
+    # A Go module arrives as the JSON report that factory/cli/cmd/gometrics
+    # prints, since go/packages loads it.
+    if root.suffix == ".json":
+        report: Report = json.loads(root.read_text(encoding="utf-8"))
+        return report
     return measure(read_tree(root / "src"), read_tree(root / "tests"))
 
 
@@ -33,10 +44,45 @@ def check(budget: Path, root: Path) -> int:
     return bool(failures)
 
 
+def module_dir(root: Path, module_path: str) -> Path:
+    if (root / module_path).is_dir():
+        return root / module_path
+    if root.name == "cli" and root.parent.name == "factory":
+        return root.parent.parent / module_path
+    return root / module_path
+
+
+def collect_api_changes(base_root: Path, head_root: Path) -> dict[str, APIChanges]:
+    if not (base_root.is_dir() and head_root.is_dir()):
+        return {}
+    tool = os.environ.get("DESIGN_REPORT_APIDIFF") or shutil.which("gometrics")
+    if not tool:
+        return {}
+    changes: dict[str, APIChanges] = {}
+    for module_path in API_MODULES:
+        old = module_dir(base_root, module_path)
+        new = module_dir(head_root, module_path)
+        if not ((old / "go.mod").is_file() and (new / "go.mod").is_file()):
+            continue
+        result = subprocess.run(  # noqa: S603
+            [tool, "--apidiff", str(old), str(new)],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        entry: APIChanges = json.loads(result.stdout)
+        if entry.get("compatible") or entry.get("incompatible"):
+            changes[module_path] = entry
+    return changes
+
+
 def main(argv: list[str]) -> int:
     if argv[:1] == ["--check"]:
         return check(Path(argv[1]), Path(argv[2]))
-    base, head = (snapshot(Path(path)) for path in argv)
+    base_path, head_path = Path(argv[0]), Path(argv[1])
+    base, head = snapshot(base_path), snapshot(head_path)
+    if api_changes := collect_api_changes(base_path, head_path):
+        head["api_changes"] = api_changes
     for name, report in (("base", base), ("head", head)):
         data = json.dumps(report, indent=2, sort_keys=True)
         Path(f"{name}.json").write_text(data + "\n", encoding="utf-8")

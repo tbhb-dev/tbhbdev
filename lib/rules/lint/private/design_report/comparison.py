@@ -8,7 +8,7 @@ from graph import LINE_LIMIT
 
 if TYPE_CHECKING:
     from graph import ModuleMetrics
-    from metrics import Report
+    from metrics import APIChanges, Report
 
 
 def totals_table(base: dict[str, int], head: dict[str, int]) -> str:
@@ -28,8 +28,8 @@ def module_limits(metrics: ModuleMetrics) -> list[str]:
     limits = []
     if metrics["lines"] > LINE_LIMIT:
         limits.append(f"{metrics['lines']} lines (limit {LINE_LIMIT})")
-    if metrics["initializer_statements"]:
-        limits.append(f"{metrics['initializer_statements']} initializer statements")
+    if statements := metrics.get("initializer_statements"):
+        limits.append(f"{statements} initializer statements")
     return limits
 
 
@@ -42,6 +42,25 @@ def changed_row(name: str, old: ModuleMetrics, new: ModuleMetrics) -> str:
     ]
     detail = f" — {', '.join(changes)}" if changes else ""
     return f"- {label(name)}{status}{detail}"
+
+
+def api_changes_section(changes: dict[str, APIChanges]) -> list[str]:
+    lines: list[str] = []
+    for module_path in sorted(changes):
+        entry = changes[module_path]
+        incompatible = entry.get("incompatible", [])
+        compatible = entry.get("compatible", [])
+        if not (incompatible or compatible):
+            continue
+        lines.extend(("", f"### {label(module_path)}"))
+        for heading, items in (
+            ("Breaking (incompatible):", incompatible),
+            ("Additions (compatible):", compatible),
+        ):
+            if items:
+                lines.extend(("", heading, ""))
+                lines.extend(f"- {label(item)}" for item in items)
+    return ["", "## Exported API changes", *lines] if lines else []
 
 
 def difference(base: Report, head: Report) -> str:
@@ -61,4 +80,6 @@ def difference(base: Report, head: Report) -> str:
     ]
     if offenders:
         result.extend(("", "## New modules over limits", "", *offenders))
+    if api_changes := head.get("api_changes"):
+        result.extend(api_changes_section(api_changes))
     return "\n".join(result) + "\n"
