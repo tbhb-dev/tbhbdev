@@ -196,7 +196,6 @@ use_repo(
     "io_temporal_go_api",
     "io_temporal_go_sdk",
     "org_golang_google_protobuf",
-    "org_golang_x_exp_typeparams",
     "org_golang_x_sys",
     "org_golang_x_tools",
     "org_uber_go_nilaway",
