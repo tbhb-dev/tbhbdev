@@ -18,7 +18,7 @@ NAME = model.NAME
 Harness = model.Harness
 Host = model.Host
 Invalid = model.Invalid
-Os = model.Os
+OS = model.OS
 Profile = model.Profile
 
 DEFAULT_BAZEL_BASE_MIN_AGE_DAYS = config_model.DEFAULT_BAZEL_BASE_MIN_AGE_DAYS

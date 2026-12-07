@@ -4,7 +4,7 @@ import math
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal
 
-from tbhbdev.agent.model import Os
+from tbhbdev.agent.model import OS
 
 if TYPE_CHECKING:
     from tbhbdev.agent.model import Host
@@ -155,7 +155,7 @@ def _pressure(host: Host, found: Reading) -> tuple[list[str], list[str]]:
             return warnings, []
         limit, name = MAX_SWAP_IN_PAGES_PER_SECOND, "swap-in"
         unit = " pages/s"
-    elif host.os is Os.MACOS:
+    elif host.os is OS.MACOS:
         limit, name = host.max_memory_pressure_level, "memory pressure level"
     else:
         limit, name = host.max_memory_pressure_avg10, "memory pressure avg10"

@@ -2,7 +2,7 @@
 
 import argparse
 
-from tbhbdev.agent.model import Os
+from tbhbdev.agent.model import OS
 from tbhbdev.config import agent as config
 from tbhbdev.identity import worker_identity
 
@@ -23,9 +23,9 @@ def parser(prog: str) -> argparse.ArgumentParser:
     target.add_argument("--host", help="launch on this configured host")
     target.add_argument(
         "--os",
-        type=Os,
-        choices=list(Os),
-        default=Os.LINUX,
+        type=OS,
+        choices=list(OS),
+        default=OS.LINUX,
         help="OS for automatic host selection (default: linux)",
     )
     execute.add_argument("--repo", required=True)

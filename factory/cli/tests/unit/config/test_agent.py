@@ -8,7 +8,7 @@ import pytest
 
 from tbhbdev.config import agent as config
 from tbhbdev.config import model
-from tbhbdev.support.model import Host, Invalid, Os
+from tbhbdev.support.model import OS, Host, Invalid
 
 type Table = dict[str, object]
 
@@ -133,7 +133,7 @@ EXPECTED = model.Settings(
     hosts=(
         Host(  # noqa: S604 -- a config key, not a subprocess flag
             name="example-linux",
-            os=Os.LINUX,
+            os=OS.LINUX,
             shell="bash",
             account="agent",
             accounts=("agent",),
