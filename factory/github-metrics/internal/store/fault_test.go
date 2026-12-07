@@ -20,6 +20,8 @@ import (
 	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/store"
 )
 
+var _ error = (*time.ParseError)(nil)
+
 const (
 	queueName       = "queue"
 	queueIDsName    = "queue_deliveries"

@@ -13,6 +13,7 @@ _SOURCES = [
     "design_report.py",
     "graph.py",
     "comparison.py",
+    "coupling.py",
     "metrics.py",
 ]
 
