@@ -24,11 +24,10 @@ def migrate_state(parent: Path, *, dry_run: bool) -> int:
     old = parent / LEGACY_AGENT_STATE
     new = parent / AGENT_STATE
     try:
+        destination_exists = new.is_symlink() or new.exists()
         if not stat.S_ISDIR(old.lstat().st_mode):
             problem = f"{old} is not a directory"
-        elif new.is_symlink() or new.exists():
-            if not old.is_dir():
-                return 0
+        elif destination_exists:
             problem = f"{new} already exists"
         elif dry_run:
             print(f"would move {old} to {new}")
