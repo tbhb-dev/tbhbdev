@@ -3,6 +3,7 @@
 import argparse
 import fcntl
 import json
+import os
 import re
 import subprocess  # nosec B404
 import sys
@@ -24,7 +25,15 @@ from tbhbdev import (
     issue_status,
     userconfig,
 )
-from tbhbdev.content import issue_client, issue_read, issue_relations, issue_transfer
+from tbhbdev.content import (
+    issue_client,
+    issue_export,
+    issue_journal,
+    issue_read,
+    issue_relations,
+    issue_snapshot,
+    issue_transfer,
+)
 from tbhbdev.content import issues as content
 from tbhbdev.content.issue_client import GitHubClient, SubprocessError, visibility
 from tbhbdev.content.issues import IssueRef, WorkNote
@@ -36,7 +45,7 @@ _NOTE = re.compile(r"\A---(\r?\n)(.*?)^---[ \t]*(?=\r?$)", re.MULTILINE | re.DOT
 EXIT_STALE = 75
 
 READ_VERBS = frozenset({"list", "show"})
-NEW_VERBS = READ_VERBS | {"update", "comment", "reopen", "view", "move"}
+NEW_VERBS = READ_VERBS | {"update", "comment", "reopen", "view", "move", "export"}
 
 
 class _UsageError(Exception):
@@ -69,6 +78,10 @@ def _non_negative_int(raw: str) -> int:
     return _int_at_least(raw, 0)
 
 
+def _cursor(raw: str) -> int | str:
+    return raw if raw.startswith("snap:") else _non_negative_int(raw)
+
+
 def _non_blank(raw: str) -> str:
     if not raw.strip():
         msg = "blank"
@@ -78,12 +91,9 @@ def _non_blank(raw: str) -> str:
 
 def _add_read_flags(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--json", action="store_true")
-    freshness = parser.add_mutually_exclusive_group()
-    freshness.add_argument("--offline", action="store_true")
-    freshness.add_argument("--snapshot", action="store_true")
-    freshness.add_argument("--fresh", action="store_true")
+    issue_read.add_freshness_flags(parser)
     parser.add_argument("--limit", type=_positive_int, default=None)
-    parser.add_argument("--cursor", type=_non_negative_int, default=0)
+    parser.add_argument("--cursor", type=_cursor, default=0)
 
 
 def _add_write_flags(parser: argparse.ArgumentParser) -> None:
@@ -111,6 +121,11 @@ def _build_new_parser(prog: str) -> _Parser:
     view = sub.add_parser("view", help="View a GitHub issue.")
     issue_transfer.add_flags(sub.add_parser, listing, view, _non_blank)
 
+    export = sub.add_parser("export", help="Export issues changed in the journal.")
+    export.add_argument("--repo", action="append", required=True, metavar="OWNER/REPO")
+    export.add_argument("--since", type=Path, help="A previous export to continue.")
+    export.add_argument("--work-project", help="Work project node ID.")
+
     update = sub.add_parser("update", help="Update an existing issue.")
     update.add_argument("--title", type=_non_blank, default=None)
     update.add_argument("--state", choices=("open", "closed"), default=None)
@@ -126,6 +141,24 @@ def _build_new_parser(prog: str) -> _Parser:
         _add_write_flags(writer)
 
     return parser
+
+
+def _run_export(args: argparse.Namespace) -> int:
+    since = json.loads(args.since.read_text(encoding="utf-8")) if args.since else {}
+    credential = os.environ.get("TBHBDEV_SNAPSHOT_CREDENTIAL") or "default"
+    cache = (
+        os.environ.get("TBHBDEV_ISSUE_SNAPSHOT") or ".tbhbdev/issue-snapshot.sqlite3"
+    )
+    scope = issue_snapshot.SnapshotScope(credential, tuple(args.repo))
+    result = issue_export.export_changes(
+        GitHubClient(),
+        issue_snapshot.IssueSnapshotStore(cache, scope),
+        issue_journal.IssueJournal(),
+        since=since,
+        work_project=args.work_project,
+    )
+    print(json.dumps(result, indent=2))
+    return 0 if result["complete"] else 1
 
 
 def _load_store(path: Path) -> dict[str, object]:
@@ -319,6 +352,8 @@ def _run_new(argv: list[str], prog: str) -> int:
             parser.error("update needs --title or --state")
         if (status := issue_transfer.run_if_requested(args)) is not None:
             return status
+        if args.verb == "export":
+            return _run_export(args)
         output = _run_read(args) if args.verb in READ_VERBS else _run_write(args)
     except (_UsageError, ArgumentTypeError, content.Refused, ConfigError) as exc:
         print(f"{prog}: {exc}", file=sys.stderr)

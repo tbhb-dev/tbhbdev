@@ -871,3 +871,21 @@ def test_record_audit(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> Non
     assert capsys.readouterr() == ("", "")
     assert cli.main(["issue", "record-audit", str(tmp_path / "m.json")]) == 2
     assert "cannot read issue records:" in capsys.readouterr().err
+
+
+def test_export_reports_an_incomplete_inventory(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    class Hidden:
+        def graphql(self, query: str, variables: dict[str, object]) -> object:
+            raise RuntimeError((query, variables))
+
+    monkeypatch.setattr("tbhbdev.issue.GitHubClient", Hidden)
+    monkeypatch.setenv("TBHBDEV_ISSUE_SNAPSHOT", str(tmp_path / "cache.sqlite3"))
+    argv = ["issue", "export", "--repo", "tbhb-dev/alpha"]
+    assert cli.main(argv) == 1
+    result = json.loads(capsys.readouterr().out)
+    assert result["complete"] is False
+    assert result["issues"] == []

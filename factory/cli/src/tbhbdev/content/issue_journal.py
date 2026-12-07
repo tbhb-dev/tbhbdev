@@ -124,20 +124,15 @@ class IssueJournal:
     def receipt(self, request_id: str) -> IssueReceipt | None:
         """Load a persisted receipt by request ID."""
         raw = self._load(self._key("req", request_id))
-        if raw is None:
-            return None
-        return IssueReceipt(
-            cast("str", raw["request_id"]),
-            cast("str | None", raw.get("issue_id")),
-            cast("str | None", raw.get("origin")),
-            cast("str", raw["request_digest"]),
-            cast("str", raw["opaque_marker"]),
-            cast("dict[str, int]", raw["revisions"]),
-            tuple(cast("list[str]", raw["completed_steps"])),
-            tuple(cast("list[str]", raw["pending_steps"])),
-            cast("str", raw["status"]),
-            cast("dict[str, str | int]", raw.get("data", {})),
+        return None if raw is None else _receipt_from(raw)
+
+    def receipts(self) -> list[IssueReceipt]:
+        """Load every persisted receipt, ordered by request ID."""
+        stored = (
+            cast("Json", json.loads(path.read_text(encoding="utf-8")))
+            for path in self.root.glob("req-*.json")
         )
+        return sorted((_receipt_from(raw) for raw in stored), key=_request_id)
 
     def origin_of(self, issue: IssueRef | str) -> str | None:
         """Return the recorded origin for an issue ID, or None."""
@@ -257,6 +252,25 @@ class IssueJournal:
         )
         self._save_receipt(upd)
         return upd
+
+
+def _request_id(receipt: IssueReceipt) -> str:
+    return receipt.request_id
+
+
+def _receipt_from(raw: Json) -> IssueReceipt:
+    return IssueReceipt(
+        cast("str", raw["request_id"]),
+        cast("str | None", raw.get("issue_id")),
+        cast("str | None", raw.get("origin")),
+        cast("str", raw["request_digest"]),
+        cast("str", raw["opaque_marker"]),
+        cast("dict[str, int]", raw["revisions"]),
+        tuple(cast("list[str]", raw["completed_steps"])),
+        tuple(cast("list[str]", raw["pending_steps"])),
+        cast("str", raw["status"]),
+        cast("dict[str, str | int]", raw.get("data", {})),
+    )
 
 
 def _check_revision(issue_id: str, expected: int | None, current: int) -> None:
