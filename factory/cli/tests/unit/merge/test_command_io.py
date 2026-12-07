@@ -252,7 +252,7 @@ def test_the_script_never_adds_human_trailers(tools: Tools) -> None:
 
 
 @pytest.mark.usefixtures("tools")
-def test_runs_as_tbhbdev_alpha_merge(tmp_path: Path) -> None:
+def test_runs_as_tbhbdev_merge(tmp_path: Path) -> None:
     env = {**os.environ, "PYTHONPATH": pythonpath(SRC)}
     env.pop("MUTANT_UNDER_TEST", None)
     done = subprocess.run(

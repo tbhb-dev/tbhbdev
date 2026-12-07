@@ -297,7 +297,7 @@ OPENER = (
 
 def ledgers(world: World) -> Path:
     """The directory of opened ledgers in the world's user store."""
-    return world.root.parent / "state" / "tbhbdev" / "tbhb-alpha" / "opened"
+    return world.root.parent / "state" / "tbhbdev" / "tbhbdev-state" / "opened"
 
 
 def seed_session(world: World, model: str | None = "claude-opus-5-5") -> None:

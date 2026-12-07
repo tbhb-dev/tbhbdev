@@ -68,6 +68,15 @@ def test_main_installs_the_git_hooks_and_every_harness(
     assert (world.hooks / "commit-msg").is_file()
 
 
+def test_main_hooks_only_installs_every_harness(world: World) -> None:
+    assert command.main(["--hooks-only"], "tbhbdev install") == 0
+    assert (world.home / ".claude" / "settings.json").is_file()
+    assert (world.home / ".codex" / "hooks.json").is_file()
+    assert (world.home / ".gemini" / "config" / "hooks.json").is_file()
+    assert world.prek_calls() == []
+    assert not gh_shim.bin_dir().exists()
+
+
 def test_main_hook_installs_only_the_payloads_git_hooks(
     world: World,
     tmp_path: Path,

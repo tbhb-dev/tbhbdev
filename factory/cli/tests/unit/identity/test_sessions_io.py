@@ -80,7 +80,7 @@ def test_write_record_merges_without_clobbering(repo: Path) -> None:
     sessions.write_record(ROOT, {"model": "m", "effort": None})
     sessions.write_record(ROOT, {"effort": "low", "model": ""})
     assert sessions.load_record(ROOT) == {"model": "m", "effort": "low"}
-    path = repo / ".git" / "tbhb-alpha" / "sessions" / f"{'a' * 16}.json"
+    path = repo / ".git" / "tbhbdev-state" / "sessions" / f"{'a' * 16}.json"
     assert loaded(path) == {"model": "m", "effort": "low"}
 
 
@@ -88,7 +88,7 @@ def test_records_honor_the_cwd_argument(repo: Path, plain_checkout: Path) -> Non
     # `plain` is the working directory; `repo` is only reachable by argument.
     sessions.write_record(ROOT, {"model": "m"}, repo)
     assert sessions.load_record(ROOT, repo) == {"model": "m"}
-    assert loaded(repo / ".git" / "tbhb-alpha" / "sessions" / f"{'a' * 16}.json")
+    assert loaded(repo / ".git" / "tbhbdev-state" / "sessions" / f"{'a' * 16}.json")
     assert list(plain_checkout.iterdir()) == []
 
 
@@ -100,7 +100,7 @@ def test_a_session_is_known_in_another_clone(
     monkeypatch.chdir(other)
     assert sessions.load_record(ROOT) == {"model": "m", "effort": "low"}
     assert sessions.load_record(ROOT, other) == {"model": "m", "effort": "low"}
-    assert not (other / ".git" / "tbhb-alpha").exists()
+    assert not (other / ".git" / "tbhbdev-state").exists()
 
 
 def test_load_record_takes_the_latest_switch_as_a_pair(
@@ -110,10 +110,10 @@ def test_load_record_takes_the_latest_switch_as_a_pair(
     user = storage.user_store() / f"{records.hx(SESSION_HASH)}.json"
     storage.write_json(user, {"switch_model": "u", "switch_at": 5.0, "version": "u"})
     storage.write_json(
-        session_file(repo / ".git" / "tbhb-alpha"),
+        session_file(repo / ".git" / "tbhbdev-state"),
         {"switch_model": "main", "switch_at": 9.0, "version": "main"},
     )
-    own = session_file(repo / ".git" / "worktrees" / "wt" / "tbhb-alpha")
+    own = session_file(repo / ".git" / "worktrees" / "wt" / "tbhbdev-state")
     storage.write_json(own, {"switch_model": "own", "switch_at": 7.0, "version": "own"})
     # Other fields: the committing worktree wins. The switch: the latest wins.
     assert sessions.load_record(SESSION_HASH, tree) == {
@@ -158,7 +158,7 @@ def test_write_record_sets_once_fields_only_where_absent(repo: Path) -> None:
     )
     expected = {"model": "n", "started_at": EARLY, "launch": LAUNCH}
     name = f"{'a' * 16}.json"
-    assert loaded(repo / ".git" / "tbhb-alpha" / "sessions" / name) == expected
+    assert loaded(repo / ".git" / "tbhbdev-state" / "sessions" / name) == expected
     assert loaded(storage.user_store() / name) == expected
     sessions.write_user_record(ROOT, {"model": "o"})
     assert loaded(storage.user_store() / name) == {**expected, "model": "o"}
@@ -197,7 +197,7 @@ def test_claim_launch_without_a_file_or_a_repository(
     assert sessions.claim_launch(ROOT) == {}
     assert sessions.claim_launch(ROOT, plain_checkout) == {}
     assert sessions.claim_launch(ROOT, repo) == {}
-    assert not (repo / ".git" / "tbhb-alpha" / "launch.json").exists()
+    assert not (repo / ".git" / "tbhbdev-state" / "launch.json").exists()
 
 
 @pytest.mark.usefixtures("clock")

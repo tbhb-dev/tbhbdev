@@ -169,7 +169,7 @@ filegroup(
 
 filegroup(
     name = "agent_docs",
-    srcs = glob(["docs/reference/alpha/**"]),
+    srcs = glob(["docs/reference/agent-tools/**"]),
     visibility = [
         "//factory/cli/tests:__pkg__",
         "//factory/cli/tests/integration/monorepo:__pkg__",
@@ -242,7 +242,7 @@ write_file(
         json.encode({
             "median": 32,
             "modules": {
-                "tbhbdev.__init__": 407,
+                "tbhbdev.__init__": 408,
                 "tbhbdev.agent.__init__": 225,
                 "tbhbdev.agent.decisions.__init__": 184,
                 "tbhbdev.agent.model": 217,

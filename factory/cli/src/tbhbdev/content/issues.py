@@ -4,6 +4,7 @@ import re
 import subprocess  # nosec B404
 from contextlib import suppress
 from html import unescape
+from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.parse import unquote
 
@@ -25,7 +26,8 @@ from tbhbdev.content.issue_work_notes import WORK_NOTE_KINDS, WorkNote
 from tbhbdev.content_model import Json, Refused, normalize, split_issue_record
 from tbhbdev.content_vet import check, check_close, format_refusal
 from tbhbdev.guard import secret_scan
-from tbhbdev.support.tools import find_tool, root
+from tbhbdev.support.git import git
+from tbhbdev.support.resolve import resolve
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -94,11 +96,13 @@ def _client(
 
 def _scan(text: str, what: str, visibility: str) -> None:
     try:
+        code, top = git("rev-parse", "--show-toplevel")
+        root = Path(top) if code == 0 else Path.cwd()
         secret_scan.scan(
             text,
             what,
-            root=root(),
-            gitleaks=find_tool("gitleaks", unwrapped=True),
+            root=root,
+            gitleaks=resolve("gitleaks", root, unwrapped=True),
             visibility=visibility,
         )
     except secret_scan.FindingRefusal as exc:

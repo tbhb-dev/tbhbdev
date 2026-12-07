@@ -2,7 +2,7 @@
 type: Design Draft
 title: GitHub read commands
 description: GitHub queries, compact output, event waits, and one rule for agent use of the command-line tool.
-tags: [alpha, design, github]
+tags: [agent-tools, design, github]
 status: draft
 generated:
   - role: generated
@@ -38,21 +38,21 @@ The operator's decision record of 2026-11-27 (GitHub read commands: credential a
 
 - **Credential.** Read commands use a repository-scoped token with the review run's read permissions. Build runs get a separate read token from the existing App. This uses existing accounts, Apps, and capabilities. If the operator reverses the decision, limit the commands to sessions with an existing read credential.
 - **Enforcement.** After deployment, agents must use the commands for reads they cover. The rule first records what it would refuse on each host. Then enable enforcement on that host. If the operator reverses the decision, keep the three existing `gh` hooks and make the commands voluntary.
-- The tool maintainer puts all reads under `read` and keeps the existing write commands. They maintain the output and cache defaults. [Alpha command reference](../reference/alpha/commands.md)
-- Use the [event-first rule](../reference/alpha/github-polling.md) and the blocking interface of [agent wait](../reference/alpha/commands/agent.md) as precedents for the tool maintainer.
+- The tool maintainer puts all reads under `read` and keeps the existing write commands. They maintain the output and cache defaults. [Agent command reference](../reference/agent-tools/commands.md)
+- Use the [event-first rule](../reference/agent-tools/github-polling.md) and the blocking interface of [agent wait](../reference/agent-tools/commands/agent.md) as precedents for the tool maintainer.
 - Use REST and share budget accounting with the shim. The tool maintainer follows the precedent for conditional requests in the [GitHub metrics decision](../../../github-metrics/docs/architecture/decisions/0008-the-service-reads-github-through-rest-with-condi.md).
 
 ## Proposal
 
 ### Command set
 
-Register `read` in alpha help and `COMMANDS`. See the [command table](#command-fields-and-refusal-hints).
+Register `read` in the command-line help and `COMMANDS`. See the [command table](#command-fields-and-refusal-hints).
 
-The read commands are a package named `read` directly under `factory/cli/src/tbhbdev/`, not under `alpha/`, with tests under `factory/cli/tests/unit/read/`.
+The read commands are a package named `read` directly under `factory/cli/src/tbhbdev/`, with tests under `factory/cli/tests/unit/read/`.
 
 The command module holds arguments, output, and exit status. Handler modules do the work and never import argument parsing.
 
-The alpha dispatcher binds `read` by name, and command names remain `tbhbdev read ...`.
+The command dispatcher binds `read` by name, and command names remain `tbhbdev read ...`.
 
 Build `read pr state <pr>` with `--repo` and `--fields` first. The second build adds `read pr show [<pr|sha>]`, which resolves the head once and reads state and checks. Add files, commits, and reviews on request with `--files`, `--commits`, and `--reviews`.
 
@@ -62,7 +62,7 @@ Use a positive decimal argument as a PR number. Resolve a full or abbreviated he
 
 Without an argument in a clone, pick the unique open PR for the current branch and head repository. Require an argument outside a clone or on a detached head. Take the repository from the clone's `origin`, including for SSH, unless the caller gives `--repo <owner>/<repo>` or a positional repository.
 
-Move `alpha pr checks` to `alpha read pr checks`. Keep a temporary alias with the old output until callers migrate. Drafts still use `alpha pr check`.
+Move `tbhbdev pr checks` to `tbhbdev read pr checks`. Keep a temporary alias with the old output until callers migrate. Drafts still use `tbhbdev pr check`.
 
 Use the [escape hatch](#guard) for comments, releases, search, GraphQL reads, auth inspection, and raw REST when the poll guard allows those reads.
 
@@ -132,7 +132,7 @@ Use a repository-scoped token with `REVIEW_PERMISSIONS` from `agent/credentials.
 
 Review runs reuse their read token from the private `GH_CONFIG_DIR` handoff. Build runs use a separate token with the same read permissions.
 
-For interactive use, request a repository-scoped token from the existing App with `alpha gh-app --permissions`. Check the credential scope. A session without a suitable read credential gets exit 6 with a setup message.
+For interactive use, request a repository-scoped token from the existing App with `tbhbdev gh-app --permissions`. Check the credential scope. A session without a suitable read credential gets exit 6 with a setup message.
 
 Use direct REST for pagination, cache validation, and request accounting. The existing credential provider handles token exchange outside the read transport. Enforce GET, forbid request bodies, and test method rejection before any network request.
 
@@ -145,9 +145,9 @@ Replace the three hooks with `guard-gh`. Share its GitHub rules with the shim in
 Agents may use these forms.
 
 - `gh auth status` for inspection. Turn token display off.
-- `gh query` for one-off reads beyond the supported views, including comments, releases, search, and raw REST. Apply the [existing poll restrictions](../reference/alpha/github-polling.md) and accept read operations. Reject GraphQL mutations, opaque input, and requests with more than one GraphQL operation.
+- `gh query` for one-off reads beyond the supported views, including comments, releases, search, and raw REST. Apply the [existing poll restrictions](../reference/agent-tools/github-polling.md) and accept read operations. Reject GraphQL mutations, opaque input, and requests with more than one GraphQL operation.
 - `gh release download` for a named release and asset.
-- `gh pr review --comment` for direct feedback where no alpha command exists. Route approving reviews through review runs and require explicit entries for any further writes.
+- `gh pr review --comment` for direct feedback where no agent command exists. Route approving reviews through review runs and require explicit entries for any further writes.
 
 Deny agents multi-run listings.
 
@@ -161,11 +161,11 @@ For run state, use the single-run reads the poll guard already passes.
 
 Use `read run jobs` for a run's jobs and `read wait checks` to wait for checks.
 
-Give refused reads the [replacement command and flags](#command-fields-and-refusal-hints), and give writes their existing alpha command. Allow projections the replacement lacks.
+Give refused reads the [replacement command and flags](#command-fields-and-refusal-hints), and give writes their existing agent command. Allow projections the replacement lacks.
 
 Scan commands in pipes, loops, and shell groups in parentheses, including those in literal `bash -c` text and remote commands passed to `ssh`. Refuse repeated GitHub calls in visible loops and point to `read wait` where it fits. On agent hosts the PATH shim checks the actual arguments, config, and budget, including scripts the hook sees as a filename.
 
-Refuse changes to the assigned `GH_CONFIG_DIR`. Alpha write commands use the internal invocation path after validation. Human terminal calls outside agent sessions pass through.
+Refuse changes to the assigned `GH_CONFIG_DIR`. Write commands use the internal invocation path after validation. Human terminal calls outside agent sessions pass through.
 
 Keep the 1Password token-unset check, `verdict` in `factory/cli/src/tbhbdev/guard/git_hooks.py` (called from `guard/gh_poll/command.py`), and the self-matching `pgrep -f` loop check. The operator's write controls in `guard-gh-pr` are unchanged. PR 122 already split the guard code: `guard/shell_commands.py` scans shell commands, `guard/gh_options.py` and `guard/options.py` parse `gh` options, `guard/gh_poll/decision.py` and `guard/gh_poll/token.py` hold the poll rules, and `guard/gh_pr/decision.py` holds the PR write rules. The unified hook reuses and extends these modules and keeps each under 400 code lines. It builds on them instead of adding parallel ones.
 
@@ -184,7 +184,7 @@ Use `telemetry.py` for the commands, hook, and shim. Record the command family, 
 | Metric | Baseline | Target |
 | --- | --- | --- |
 | Calls per merged PR | 43,389 observed invocations. The merge count for that window is unknown. | 50% fewer GitHub operations per merge. Count REST attempts plus the legacy invocation proxy over the same window as unique merged PR events. Publish both numerator parts. |
-| Raw `gh` share | All 43,389 sampled invocations use the raw path, including 78% through `gh query`. The denominator across existing alpha commands is unknown. | At most 15% of GitHub-facing agent invocations, including the escape hatch in the numerator. Count an alpha command once even if it uses a subprocess. |
+| Raw `gh` share | All 43,389 sampled invocations use the raw path, including 78% through `gh query`. The denominator across agent commands is unknown. | At most 15% of GitHub-facing agent invocations, including the escape hatch in the numerator. Count an agent command once even if it uses a subprocess. |
 | Refusals per day | About 907 in the interactive sample. The number of observed days and headless refusals are unknown. | 75% fewer refusals per observed day at comparable agent volume. Count command policy refusals across instrumented hosts, with separate reason counts. |
 | Estimated read tokens | 43,209 audit reads, with payload sizes unknown. | 50% fewer estimated tokens per merge. Estimate from read bytes returned to the agent, including any saved command output the agent retrieves and the instrumentation can count. |
 
@@ -197,7 +197,7 @@ Raw invocation counts miss part of the cost. A combined command can replace pair
 | Risk or unknown | Effect | What handles it | Evidence |
 | --- | --- | --- | --- |
 | Existing CI status semantics differ across API surfaces | A check could appear green before it finishes | Compare checks and status contexts with the old rollup, including missing checks and mixed outcomes | Existing `pull_request/checks.py` and `pull_request/check_results.py` |
-| Relay loses events | The wait might detect completion at the deadline | Subscribe before reading and re-read after signals and at the deadline | [Existing relay use](../reference/alpha/github-polling.md) |
+| Relay loses events | The wait might detect completion at the deadline | Subscribe before reading and re-read after signals and at the deadline | [Existing relay use](../reference/agent-tools/github-polling.md) |
 | Interactive auth and rules access vary | Some reads may require setup or the escape hatch | Test the review permission set against each endpoint and deploy the repository-scoped read credential before enforcement | Existing review credentials |
 | A script skips the shim or runs remotely with a different PATH | Its direct `gh` command may escape local argument checks | Install the shim on agent hosts and check the remote entry points. Keep GitHub credential controls in force. | Existing shim docs |
 | GitHub caps file lists, trees, and patches | A result can omit data even after local pagination | Report upstream caps and give the applicable Git or narrow REST retrieval path | Existing REST API |
@@ -226,12 +226,12 @@ The call figures come from an analysis of recorded agent sessions. The repositor
 
 ### Sources and current behavior
 
-- **Existing.** Repository facts refer to `origin/main` at `79609f48d4d1bb75518621bb82098a483d9a9098`. See `factory/cli/src/tbhbdev/alpha/command.py`, the `factory/cli/src/tbhbdev/pull_request/` package (the checks read is in `pull_request/checks.py`, where the GraphQL call starts at line 15, and the outcome rules are in `pull_request/check_results.py`), `gh_app.py`, `agent/credentials.py`, `gh_shim.py`, and the [command references](../reference/alpha/commands.md).
+- **Existing.** Repository facts refer to `origin/main` at `79609f48d4d1bb75518621bb82098a483d9a9098`. See the command table and the `factory/cli/src/tbhbdev/pull_request/` package (the checks read is in `pull_request/checks.py`, where the GraphQL call starts at line 15, and the outcome rules are in `pull_request/check_results.py`), `gh_app.py`, `agent/credentials.py`, `gh_shim.py`, and the [command references](../reference/agent-tools/commands.md).
 - **Existing.** PR tooling calls `gh` via `find_tool("gh")`. `pr checks N` prints the head commit ID and check names with outcomes. Its paginated `gh api graphql` read targets that commit. It returns 0 for green, 1 for failed or unknown, 3 for pending or absent, and 2 on argument errors from the parser. `pr check` checks a draft.
 - **Existing.** `agent wait` blocks, reading the remote run about every 30 seconds. It returns the run result and uses exit 75 after 240 seconds of continuous transport failure. It has no caller-supplied deadline for the entire wait. See `factory/cli/src/tbhbdev/agent/driver/lifecycle.py`.
-- **Existing.** Main still registers three separate guards. PR 122 split the guard code into modules under `factory/cli/src/tbhbdev/guard/`: `shell_commands.py` (315 raw lines), `gh_options.py` (21), `options.py` (54), `gh_poll/decision.py` (271), `gh_poll/token.py` (154), `gh_poll/command.py` (22), `gh_pr/decision.py` (242), `gh_pr/command.py` (29), and `gh_config_dir.py` (142). The config guard also rejects overrides of the assigned directory. See [poll guard](../reference/alpha/commands/guard-gh-poll.md), [PR guard](../reference/alpha/commands/guard-gh-pr.md), and [config guard](../reference/alpha/commands/guard-gh-config-dir.md).
-- **Existing.** The [polling reference](../reference/alpha/github-polling.md) documents how the guard handles `gh query`. In the review environment, `gh query --help` exited 1 with `unknown command "query" for "gh"`. Both `gh alias list` and `gh extension list` exited 0 with no output. These checks established neither the command's definition nor its handling of non-GET methods.
-- **Existing.** `alpha gh-app` can narrow installation tokens with `--permissions NAME:read`. The review set and private config handoff are in `agent/credentials.py`. The [shim](../reference/alpha/commands/gh-shim.md) keeps a count for the past hour and a core quota floor for agents and passes through outside agent sessions.
+- **Existing.** Main still registers three separate guards. PR 122 split the guard code into modules under `factory/cli/src/tbhbdev/guard/`: `shell_commands.py` (315 raw lines), `gh_options.py` (21), `options.py` (54), `gh_poll/decision.py` (271), `gh_poll/token.py` (154), `gh_poll/command.py` (22), `gh_pr/decision.py` (242), `gh_pr/command.py` (29), and `gh_config_dir.py` (142). The config guard also rejects overrides of the assigned directory. See [poll guard](../reference/agent-tools/commands/guard-gh-poll.md), [PR guard](../reference/agent-tools/commands/guard-gh-pr.md), and [config guard](../reference/agent-tools/commands/guard-gh-config-dir.md).
+- **Existing.** The [polling reference](../reference/agent-tools/github-polling.md) documents how the guard handles `gh query`. In the review environment, `gh query --help` exited 1 with `unknown command "query" for "gh"`. Both `gh alias list` and `gh extension list` exited 0 with no output. These checks established neither the command's definition nor its handling of non-GET methods.
+- **Existing.** `tbhbdev gh-app` can narrow installation tokens with `--permissions NAME:read`. The review set and private config handoff are in `agent/credentials.py`. The [shim](../reference/agent-tools/commands/gh-shim.md) keeps a count for the past hour and a core quota floor for agents and passes through outside agent sessions.
 - **Existing.** `factory/cli/src/tbhbdev/telemetry.py` preserves command behavior when telemetry export fails. [GitHub's REST guidance](https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api#make-requests-that-can-be-cached) documents the authorized 304 quota exemption.
 - **New.** Command interfaces, policy, budgets, and measurement targets in the main text are design choices. See [Guard](#guard) for the proposed change to the poll guard's standing rule for bounded wait fallback.
 

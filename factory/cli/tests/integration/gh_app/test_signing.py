@@ -19,7 +19,6 @@ from integration.gh_app.fakes import (
     mode,
 )
 
-from tbhbdev.agent import host_tools
 from tbhbdev.gh_app import runtime as gh_app_runtime
 from tbhbdev.gh_app import signing as gh_app_signing
 
@@ -200,7 +199,7 @@ def test_a_failed_signature_is_an_error(
 def test_openssl_missing_is_an_error(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, rsa: Key
 ) -> None:
-    monkeypatch.setattr(host_tools, "search", lambda: str(tmp_path))
+    monkeypatch.setenv("PATH", str(tmp_path))
     with pytest.raises(gh_app_runtime.GitHubAppError, match="openssl isn't installed"):
         gh_app_signing.sign(signing_env(tmp_path), APP_ID, rsa.pem)
 

@@ -64,7 +64,7 @@ def test_draft_prints_path_and_writes_skeleton(
 ) -> None:
     head(world)
     assert run_main("draft", "7") == 0
-    path = world.root / ".git" / "tbhb-alpha" / "review-7.md"
+    path = world.root / ".git" / "tbhbdev-state" / "review-7.md"
     assert capsys.readouterr() == (f"{path}\n", "")
     assert (
         path.read_text() == FRONT.replace("event: COMMENT", "event:") + review.TEMPLATE
@@ -134,7 +134,12 @@ def test_subdirectory_and_linked_worktrees_have_their_own_state(
     path = review.draft(7, force=False)
     assert (
         path
-        == world.root / ".git" / "worktrees" / "linked" / "tbhb-alpha" / "review-7.md"
+        == world.root
+        / ".git"
+        / "worktrees"
+        / "linked"
+        / "tbhbdev-state"
+        / "review-7.md"
     )
     assert path != main_path
     assert path.read_text() == main_path.read_text()

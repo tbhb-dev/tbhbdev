@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-"""Tests for tbhbdev pr close and alpha issue close, with a stubbed gh."""
+"""Tests for tbhbdev pr close and tbhbdev issue close, with a stubbed gh."""
 
 import json
 import subprocess

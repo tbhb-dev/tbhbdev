@@ -107,7 +107,7 @@
       block:
         - name: account | Run the harness installer with stdin closed
           ansible.builtin.command:
-            argv: "{{ ['tbhbdev', 'alpha', 'install'] + (['--dry-run'] if ansible_check_mode else []) }}"
+            argv: "{{ ['tbhbdev', 'install'] + (['--dry-run'] if ansible_check_mode else []) }}"
             chdir: "{{ agent_harness_repository }}"
             stdin: ""
           register: agent_harness_install

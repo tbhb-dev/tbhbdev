@@ -199,8 +199,8 @@ def test_a_repository_run_needs_a_repo() -> None:
 
 
 def test_unknown_fields_are_named() -> None:
-    assert refused(made(BUILD, zeta=1, alpha=2)) == (
-        "request has unknown fields: alpha, zeta"
+    assert refused(made(BUILD, zeta=1, delta=2)) == (
+        "request has unknown fields: delta, zeta"
     )
     assert refused(made(BUILD, token="x")) == "request has unknown fields: token"  # noqa: S106
 

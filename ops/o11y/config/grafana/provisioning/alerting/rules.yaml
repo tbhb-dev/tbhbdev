@@ -1301,7 +1301,7 @@ groups:
               refId: A
               instant: true
               expr: >-
-                sum(increase(traces_spanmetrics_calls_total{span_name=~"tbhbdev alpha agent (exec|launch)"}[1h]))
+                sum(increase(traces_spanmetrics_calls_total{span_name=~"tbhbdev agent (exec|launch)"}[1h]))
                 or vector(0)
           - refId: C
             datasourceUid: __expr__

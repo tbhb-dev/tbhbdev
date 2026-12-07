@@ -18,12 +18,13 @@ parent: README.md
 
 These rows continue the [bootstrap Epic](H-bootstrap-epic.md). DOC1 supplies the shared docs schema.
 
-## Follow-ups to filed issues
+## Follow-ups to completed issues
+
+D1a is complete. The design-report job in `.github/workflows/ci.yml` appends the same Markdown it uploads to the step summary. [PR 1413](https://github.com/tbhb-dev/tbhbdev/pull/1413)
 
 | Issue | `blocked_by` | Touches and verification |
 | --- | --- | --- |
 | S0b. Enforce the standard | [S0, DOC1] | Put `enforced_by` on each rule in CUE. Derive TEMPLATE, WRITING, and REVIEW from S0. Test missing and orphan checks, prose-only rules, retired IDs and inline exceptions with IDs and reasons. |
-| D1a. Write the PR step summary | [D1] | Append the base-to-head report to the CI step summary. Check its contents match the uploaded Markdown. |
 | D1b. Attach the report to reviews | [D1] | In the review launcher, attach the matching artifact diff to generic and Go briefs in both initial and delta rounds. Test a known diff and a missing artifact. [Review brief](R-go-briefs.md) |
 | D1c. Count inline exceptions | [D1, S0] | In `lib/rules/lint/private/design_report`, count inline exceptions by rule ID. Check base and head on a fixture with two IDs and a repeated exception. |
 
@@ -53,7 +54,7 @@ These rows continue the [bootstrap Epic](H-bootstrap-epic.md). DOC1 supplies the
 | T7b. Explicit golden updates | [4] | Add the Go rule directory and valid/invalid cases. Use existing `ast_grep_test`, then `ast_grep_lint` on Go tests with a clean-scan `sh_test`. Reject a true update default, accept false. [Targets](E-custom-lint.md) |
 | T8. Check sleeps in Go tests | [4, S2] | Reject `time.Sleep` outside a `synctest` bubble. Check a failing bare sleep, a passing bubble and an inline rule exception with a reason. |
 | U1. Command and UX test kit | [12] | Walk a fixture Cobra tree. Reject excess depth, duplicate operations, and conflicting flags. Test a typo suggestion with zero execution, help/stream golden files, parseable JSON, idle stdin, replay and dry-run. |
-| U1b. Check released vocabulary (**file later**) | [U1, 12b, 13, 17] | Walk the real tree and compare each released leaf’s help, flags, status, streams, JSON and closed-stdin timeout with the [approved inventory](S-command-vocabulary.md). |
+| U1b. Check released vocabulary (**file later**) | [U1, 12b, 13, 17] | Walk the real tree and compare each released leaf’s help, flags, status, streams, JSON and closed-stdin timeout with the [reviewed inventory for the later release](S-command-vocabulary.md). |
 | U2. Generate the config reference | [8, S6] | Generate the environment table from the registry. Check defaults, types, owners, secret flags and Python names including constants and filtered names. Fail on stale output, schema keys without a reader, or reads outside the schema. Track planned port bindings explicitly. |
 | X1. Process runner | [4, 6] | Publish `x/process` and `testonly` `processtest`. Run a controlled child, preserve exit and cancellation and record `argv` and streams with the fake. Verify the tag before issue 15. |
 | X2. Rooted file access (**file later**) | [4, 6] | File with the first port that needs `x/fsys`. Prove a permitted read and a refused escape under a real temporary directory. Publish the tested API and adjacent fake. |

@@ -4,8 +4,11 @@
 # app is a module that imports its sibling module lib (go.mod `replace`s it
 # with ../lib). Every rule that runs over a module takes the sibling.
 
+load("@bazel_skylib//:bzl_library.bzl", "bzl_library")
 load("@tbhb_rules//repo:defs.bzl", "repo_files")
+load("@tbhb_rules//testing:defs.bzl", "expect_failure_test")
 load("//:defs.bzl", "go_arch_lint_test", "gobco_test", "gomutants_test", "govulncheck_test")
+load(":linters.bzl", "app_lint_test", "lib_lint_test")
 
 repo_files()
 
@@ -40,3 +43,54 @@ gomutants_test(
     siblings = SIBLINGS,
     tests = ["//tests/siblings/app/label:label_test"],
 )
+
+bzl_library(
+    name = "linters_bzl",
+    srcs = ["linters.bzl"],
+    visibility = ["//tests:__subpackages__"],
+    deps = ["//:defs"],
+)
+
+# A clean sibling module adds nothing to the consumer's lint report.
+app_lint_test(
+    name = "app_lint_test",
+    srcs = ["//tests/siblings/app/label:label_test"],
+)
+
+# A dirty sibling module adds nothing to a clean consumer's lint report.
+app_lint_test(
+    name = "clean_consumer_lint_test",
+    srcs = ["//tests/siblings/app/clean"],
+)
+
+PROOF_TAGS = ["manual"]
+
+app_lint_test(
+    name = "proof_app_findings",
+    srcs = ["//tests/siblings/app/dirty:dirty_test"],
+    tags = PROOF_TAGS,
+)
+
+lib_lint_test(
+    name = "proof_lib_findings",
+    srcs = ["//tests/siblings/lib/dirty:dirty_test"],
+    tags = PROOF_TAGS,
+)
+
+PROOF_CHECKS = {
+    "proof_app_finding_count": (":proof_app_findings", "reported 2 issues in 2 linted targets"),
+    "proof_app_lib_finding": (":proof_app_findings", "tests/siblings/app/dirty/dirty\\.go:.*\\(errcheck\\)"),
+    "proof_app_test_finding": (":proof_app_findings", "tests/siblings/app/dirty/dirty_test\\.go:.*\\(errcheck\\)"),
+    "proof_lib_finding_count": (":proof_lib_findings", "reported 2 issues in 2 linted targets"),
+    "proof_lib_lib_finding": (":proof_lib_findings", "tests/siblings/lib/dirty/dirty\\.go:.*\\(misspell\\)"),
+    "proof_lib_test_finding": (":proof_lib_findings", "tests/siblings/lib/dirty/dirty_test\\.go:.*\\(misspell\\)"),
+}
+
+[
+    expect_failure_test(
+        name = name + "_fails",
+        pattern = pattern,
+        test = target,
+    )
+    for name, (target, pattern) in PROOF_CHECKS.items()
+]

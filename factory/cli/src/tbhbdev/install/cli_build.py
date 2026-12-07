@@ -6,7 +6,7 @@ import shlex
 from tbhbdev.support import resolve
 
 # This program runs even when the host's installed CLI cannot be imported.
-_INSTALL = r'''
+_INSTALL = r"""
 import fcntl
 import os
 import re
@@ -21,13 +21,6 @@ from pathlib import Path
 from urllib.parse import parse_qsl, quote, urlencode, urlsplit, urlunsplit
 
 SHA = r"[0-9a-f]{40}"
-PROOF = """
-from importlib import import_module
-from tbhbdev.command import COMMAND_MODULES
-
-for module, function in COMMAND_MODULES.values():
-    getattr(import_module(module), function)
-"""
 
 
 def requirement(row):
@@ -135,10 +128,7 @@ def install(revision, source, live, builds, log, lock):
         raise ValueError("retained build has different extra requirements")
     if stamp(entry) != revision:
         raise ValueError("new entry point did not report the requested revision")
-    subprocess.run(
-        [build / "tbhbdev/bin/python", "-I", "-c", PROOF],
-        stdout=log, stderr=log, check=True,
-    )
+    run_candidate(entry, "guard-gh-poll", log=log, payload="{}\n")
     previous = builds / "previous"
     if not already_live:
         verified.touch()
@@ -147,6 +137,23 @@ def install(revision, source, live, builds, log, lock):
         if old.is_file():
             replace_link(previous, old)
         replace_link(live, entry)
+    return entry, previous
+
+
+def run_candidate(entry, *args, log, payload=""):
+    result = subprocess.run(
+        [entry, *args], input=payload, stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT, text=True, check=False,
+    )
+    log.write(result.stdout)
+    if result.returncode:
+        raise ValueError(
+            f"{' '.join(args)} exited {result.returncode}: {result.stdout.strip()}"
+        )
+
+
+def refresh_hooks(entry, builds, previous, log):
+    run_candidate(entry, "install", "--hooks-only", log=log)
     try:
         prune(builds, entry, previous)
     except (OSError, subprocess.SubprocessError):
@@ -177,9 +184,12 @@ def main(revision, source):
             except (OSError, subprocess.SubprocessError):
                 traceback.print_exc(file=log)
             try:
-                install(revision, source, live, builds, log, lock)
-                after, result = revision, "ok"
-            except (Exception, SystemExit):
+                entry, previous = install(revision, source, live, builds, log, lock)
+                after = revision
+                refresh_hooks(entry, builds, previous, log)
+                result = "ok"
+            except (Exception, SystemExit) as exc:
+                print(f"tbhbdev install cli: {exc} (log: {log_path})", file=sys.stderr)
                 traceback.print_exc(file=log)
     finally:
         print(f"{before} {after} {result} {time.monotonic() - started:.1f}s")
@@ -187,7 +197,7 @@ def main(revision, source):
 
 
 sys.exit(main(*sys.argv[1:]))
-'''
+"""
 
 
 def script(revision: str, repo_url: str) -> str:

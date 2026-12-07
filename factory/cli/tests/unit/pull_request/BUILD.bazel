@@ -168,11 +168,11 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/pull_request:command",
         "//factory/cli/src/tbhbdev/pull_request:draft",
         "//factory/cli/src/tbhbdev/pull_request:draft_io",
-        "//factory/cli/src/tbhbdev/pull_request:preflight_gate",
         "//factory/cli/src/tbhbdev/pull_request:publish",
         "//factory/cli/src/tbhbdev/pull_request:sizing",
         "//factory/cli/src/tbhbdev/pull_request:tools",
         "//factory/cli/src/tbhbdev/support:git",
+        "//factory/cli/src/tbhbdev/support:preflight_gate",
         "//factory/cli/src/tbhbdev/support:tools",
         "//factory/cli/tests:conftest",
         "//factory/cli/tests:fake_tool",
@@ -575,18 +575,6 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/identity:sessions",
         "//factory/cli/src/tbhbdev/identity/claude:ancestry",
         "//factory/cli/src/tbhbdev/pull_request:opened",
-        "//factory/cli/tests:conftest",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_preflight_gate_io",
-    srcs = ["test_preflight_gate_io.py"],
-    imports = ["../.."],
-    deps = [
-        "//factory/cli/src/tbhbdev/pull_request:preflight_gate",
-        "//factory/cli/src/tbhbdev/support:git",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
