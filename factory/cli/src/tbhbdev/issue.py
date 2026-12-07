@@ -20,6 +20,7 @@ from tbhbdev import (
     issue_ids,
     issue_import,
     issue_move_touches,
+    issue_record_audit,
     issue_status,
 )
 from tbhbdev.content import issue_relations
@@ -32,10 +33,6 @@ _REFERENCE = re.compile(r"(?P<owner>[\w.-]+)/(?P<repo>[\w.-]+)#(?P<number>[1-9][
 _NOTE = re.compile(r"\A---(\r?\n)(.*?)^---[ \t]*(?=\r?$)", re.MULTILINE | re.DOTALL)
 
 EXIT_STALE = 75
-
-VAULT_RECORD_KEYS = frozenset(
-    ["destination", "stack_on", "stack_reason", "needs", "blocked_by_unlinked"]
-)
 
 READ_VERBS = frozenset({"list", "show"})
 WRITE_VERBS = frozenset({"update", "comment", "reopen"})
@@ -387,7 +384,7 @@ def _run_staged(argv: list[str], prog: str) -> int:
     args = parser.parse_args(argv)
     auditors = {
         "relations-audit": issue_relations.audit,
-        "record-audit": _audit_record_blocks,
+        "record-audit": issue_record_audit.run,
     }
     if auditor := auditors.get(args.command):
         return auditor(args.file, prog)
@@ -511,51 +508,6 @@ _STAGED = frozenset(
         "move-touches",
     }
 )
-
-
-def _missing_record_keys(entry: dict[str, object]) -> tuple[str, list[str]] | None:
-    issue_id = str(entry["id"])
-    if entry.get("state", "open") != "open" or not entry.get("imported", True):
-        return None
-    vault = cast("dict[str, object]", entry.get("vault") or {})
-    raw_body = entry.get("body")
-    _, existing = content.split_issue_record("" if raw_body is None else str(raw_body))
-    present = existing if isinstance(existing, dict) else {}
-    missing = [
-        k
-        for k, v in vault.items()
-        if k in VAULT_RECORD_KEYS and v is not None and k not in present
-    ]
-    return (issue_id, missing) if missing else None
-
-
-def _load_record_findings(file: Path) -> list[tuple[str, list[str]]]:
-    raw = cast("dict[str, object]", json.loads(file.read_text(encoding="utf-8")))
-    raw_issues = cast("list[dict[str, object]]", raw["issues"])
-    return [
-        finding
-        for entry in raw_issues
-        if (finding := _missing_record_keys(entry)) is not None
-    ]
-
-
-def _audit_record_blocks(file: Path, prog: str) -> int:
-    try:
-        findings = _load_record_findings(file)
-    except (
-        OSError,
-        UnicodeError,
-        json.JSONDecodeError,
-        TypeError,
-        ValueError,
-        KeyError,
-        AttributeError,
-    ) as exc:
-        print(f"{prog}: cannot read issue records: {exc}", file=sys.stderr)
-        return 2
-    for issue_id, missing in findings:
-        print(f"{issue_id}: {', '.join(missing)}")
-    return 1 if findings else 0
 
 
 def main(argv: list[str], prog: str) -> int:
