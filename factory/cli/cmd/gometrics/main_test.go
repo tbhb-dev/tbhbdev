@@ -37,13 +37,6 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-func shared(in, out, instability, lines float64) Metrics {
-	return Metrics{
-		fanIn: in, fanOut: out, "instability": instability, "lines": lines,
-		"functions": 1, "public_names": 1,
-	}
-}
-
 // The Python design report test measures the same graph of three modules
 // and expects these shared numbers.
 func TestMeasureSharedMetrics(t *testing.T) {
@@ -55,9 +48,18 @@ func TestMeasureSharedMetrics(t *testing.T) {
 	}
 
 	want := map[string]Metrics{
-		"a": shared(0, 2, 1, 11),
-		"b": shared(1, 1, 0.5, 5),
-		"c": shared(2, 0, 0, 3),
+		"a": {
+			fanIn: 0, fanOut: 2, instability: 1, abstractness: 0, distance: 0,
+			lines: 11, functions: 1, publicNames: 1,
+		},
+		"b": {
+			fanIn: 1, fanOut: 1, instability: 0.5, abstractness: 0.5, distance: 0,
+			lines: 11, functions: 1, publicNames: 1,
+		},
+		"c": {
+			fanIn: 2, fanOut: 0, instability: 0, abstractness: 1, distance: 0,
+			lines: 7, functions: 1, publicNames: 1,
+		},
 	}
 	if !reflect.DeepEqual(got.Modules, want) {
 		t.Errorf("modules = %+v, want %+v", got.Modules, want)
@@ -83,8 +85,12 @@ func TestMeasureKnownChange(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if got := head.Modules["d"]; got[fanOut] != 1 || got["instability"] != 1 {
+	if got := head.Modules["d"]; got[fanOut] != 1 || got[instability] != 1 {
 		t.Errorf("d = %+v, want one import and instability 1", got)
+	}
+
+	if got := head.Modules["c"]; got[abstractness] != 0 || got[distance] != 1 {
+		t.Errorf("c = %+v, want abstractness 0 and distance 1", got)
 	}
 
 	if base.Modules["c"][fanIn] != 2 || head.Modules["c"][fanIn] != 3 {

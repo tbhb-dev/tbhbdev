@@ -4,6 +4,8 @@
   },
   "modules": {
     "a": {
+      "abstractness": 0,
+      "distance": 0,
       "fan_in": 0,
       "fan_out": 2,
       "functions": 1,
@@ -12,19 +14,23 @@
       "public_names": 1
     },
     "b": {
+      "abstractness": 0.5,
+      "distance": 0,
       "fan_in": 1,
       "fan_out": 1,
       "functions": 1,
       "instability": 0.5,
-      "lines": 5,
+      "lines": 11,
       "public_names": 1
     },
     "c": {
+      "abstractness": 1,
+      "distance": 0,
       "fan_in": 2,
       "fan_out": 0,
       "functions": 1,
       "instability": 0,
-      "lines": 3,
+      "lines": 7,
       "public_names": 1
     }
   }

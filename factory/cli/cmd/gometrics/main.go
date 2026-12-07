@@ -11,6 +11,8 @@ import (
 	"errors"
 	"fmt"
 	"go/ast"
+	"go/types"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -19,18 +21,23 @@ import (
 )
 
 const mode = packages.NeedName | packages.NeedFiles | packages.NeedImports |
-	packages.NeedSyntax | packages.NeedModule
+	packages.NeedSyntax | packages.NeedTypes | packages.NeedModule
 
 const (
-	fanIn  = "fan_in"
-	fanOut = "fan_out"
+	abstractness = "abstractness"
+	distance     = "distance"
+	fanIn        = "fan_in"
+	fanOut       = "fan_out"
+	functions    = "functions"
+	instability  = "instability"
+	lines        = "lines"
+	publicNames  = "public_names"
 )
 
 var errUsage = errors.New("usage: gometrics MODULE_DIR")
 
-// Metrics holds the per-package numbers that the Python report also has,
-// under the Python report's names: fan_in, fan_out, instability, lines,
-// functions and public_names.
+// Metrics holds the per-package numbers read by the design report.
+// Shared metrics use the same names as the Python metrics.
 type Metrics map[string]float64
 
 // Report is the JSON the Python design report reads in place of a source tree.
@@ -120,7 +127,8 @@ func measure(dir string) (Report, error) {
 		metrics := count(pkg)
 		in, out := fanInCount[module], len(edges[module])
 		metrics[fanIn], metrics[fanOut] = float64(in), float64(out)
-		metrics["instability"] = float64(out) / float64(max(1, in+out))
+		metrics[instability] = float64(out) / float64(max(1, in+out))
+		metrics[distance] = math.Abs(metrics[abstractness] + metrics[instability] - 1)
 		report.Modules[module] = metrics
 		report.Totals["cumulative_component_dependency"] += len(reachable(edges, module))
 	}
@@ -161,53 +169,43 @@ func reachable(edges map[string][]string, start string) []string {
 
 // count measures the files of one package.
 func count(pkg *packages.Package) Metrics {
-	metrics := Metrics{"lines": 0, "functions": 0, "public_names": 0}
+	metrics := Metrics{lines: 0, functions: 0, publicNames: 0}
 
 	for _, file := range pkg.GoFiles {
 		text, err := os.ReadFile(filepath.Clean(file))
 		if err == nil {
-			metrics["lines"] += float64(bytes.Count(text, []byte("\n")))
+			metrics[lines] += float64(bytes.Count(text, []byte("\n")))
 		}
 	}
 
 	for _, file := range pkg.Syntax {
 		for _, decl := range file.Decls {
-			switch decl := decl.(type) {
-			case *ast.FuncDecl:
-				metrics["functions"]++
-				metrics["public_names"] += float64(exported(decl.Recv == nil, decl.Name))
-			case *ast.GenDecl:
-				for _, spec := range decl.Specs {
-					metrics["public_names"] += float64(specNames(spec))
-				}
+			if _, ok := decl.(*ast.FuncDecl); ok {
+				metrics[functions]++
 			}
 		}
 	}
 
-	return metrics
-}
+	// Abstractness is the fraction of defined types that are interfaces.
+	// Aliases refer to existing types and do not add to either count.
+	scope := pkg.Types.Scope()
+	typeCounts := map[bool]int{}
 
-func specNames(spec ast.Spec) int {
-	switch spec := spec.(type) {
-	case *ast.TypeSpec:
-		return exported(true, spec.Name)
-	case *ast.ValueSpec:
-		total := 0
-
-		for _, ident := range spec.Names {
-			total += exported(true, ident)
+	for _, symbol := range scope.Names() {
+		if ast.IsExported(symbol) {
+			metrics[publicNames]++
 		}
 
-		return total
+		decl, ok := scope.Lookup(symbol).(*types.TypeName)
+		if !ok || decl.IsAlias() {
+			continue
+		}
+
+		typeCounts[types.IsInterface(decl.Type())]++
 	}
 
-	return 0
-}
+	interfaces, concrete := typeCounts[true], typeCounts[false]
+	metrics[abstractness] = float64(interfaces) / float64(max(1, interfaces+concrete))
 
-func exported(top bool, ident *ast.Ident) int {
-	if top && ident.IsExported() {
-		return 1
-	}
-
-	return 0
+	return metrics
 }

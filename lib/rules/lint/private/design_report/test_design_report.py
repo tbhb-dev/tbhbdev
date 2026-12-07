@@ -67,7 +67,10 @@ class DesignReportTest(TestCase):
         report = difference(base, head)
         assert "| cumulative component dependency | 3 | 4 | +1 |" in report
         assert "<code>d</code> (new) — fan out 0 → 1, functions 0 → 1" in report
-        assert "<code>c</code> — fan in 2 → 3" in report
+        assert (
+            "<code>c</code> — abstractness 1 → 0, distance 0 → 1, fan in 2 → 3"
+            in report
+        )
         assert median_test_reach(head) == 0
 
     def test_standard_report_appends_go_section(self) -> None:
@@ -78,6 +81,11 @@ class DesignReportTest(TestCase):
         with TemporaryDirectory() as tmp:
             (Path(tmp) / "tests").mkdir()
             shutil.copytree(FIXTURES / "src", Path(tmp) / "src")
+            (Path(tmp) / ".go-arch-lint.yml").write_text(
+                "version: 3\ncomponents:\n  entry: {in: [a, d*]}\n"
+                "  services: {in: b}\n  domain: {in: c}\n",
+                encoding="utf-8",
+            )
             argv = [tmp, tmp]
             cwd = Path.cwd()
             os.chdir(tmp)
@@ -98,6 +106,19 @@ class DesignReportTest(TestCase):
         assert "cumulative component dependency | 2 | 2 | +0 |" in python_part
         assert "| cumulative component dependency | 3 | 4 | +1 |" in go_part
         assert "<code>d</code> (new)" in go_part
+        base_table, head_table = go_part.split("### Head")
+        assert "### Base" in base_table
+        assert "| <code>c</code> | <code>domain</code> | 0 | 1 | 0 |" in base_table
+        assert (
+            "Instability | Abstractness | Distance from the main sequence |"
+            in head_table
+        )
+        assert "| <code>a</code> | <code>entry</code> | 1 | 0 | 0 |" in head_table
+        assert (
+            "| <code>b</code> | <code>services</code> | 0.5 | 0.5 | 0 |" in head_table
+        )
+        assert "| <code>c</code> | <code>domain</code> | 0 | 0 | 1 |" in head_table
+        assert "| <code>d</code> | <code>entry</code> | 1 | 0 | 0 |" in head_table
 
     def test_difference(self) -> None:
         base = measure({"pkg.a": "pass"}, {})

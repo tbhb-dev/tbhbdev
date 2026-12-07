@@ -2,6 +2,7 @@
 # Copyright Tony Burns
 
 from html import escape
+from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
 from graph import LINE_LIMIT
@@ -20,8 +21,32 @@ def totals_table(base: dict[str, int], head: dict[str, int]) -> str:
 
 
 def label(name: str) -> str:
-    safe = escape(name).replace("`", "&#96;").replace("\n", " ")
+    safe = escape(name).replace("`", "&#96;").replace("|", "&#124;").replace("\n", " ")
     return f"<code>{safe}</code>"
+
+
+def package_table(
+    modules: dict[str, ModuleMetrics], layers: list[tuple[str, str]]
+) -> str:
+    rows = [
+        (
+            "| Package | Layer | Instability | Abstractness "
+            "| Distance from the main sequence |"
+        ),
+        "| --- | --- | ---: | ---: | ---: |",
+    ]
+    for name, metrics in sorted(modules.items()):
+        package = PurePosixPath(*name.split("."))
+        matches = [
+            label(layer) for pattern, layer in layers if package.full_match(pattern)
+        ]
+        layer_names = ", ".join(dict.fromkeys(matches)) or "—"
+        values = [
+            f"{metrics[key]:g}" if key in metrics else "—"
+            for key in ("instability", "abstractness", "distance")
+        ]
+        rows.append("| " + " | ".join([label(name), layer_names, *values]) + " |")
+    return "\n".join(rows)
 
 
 def module_limits(metrics: ModuleMetrics) -> list[str]:

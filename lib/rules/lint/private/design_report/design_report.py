@@ -7,7 +7,8 @@ import sys
 import tokenize
 from pathlib import Path
 
-from comparison import difference
+import yaml
+from comparison import difference, package_table
 from metrics import Report, budget_failures, measure, median_test_reach
 
 
@@ -39,6 +40,22 @@ def check(budget: Path, root: Path) -> int:
     return bool(failures)
 
 
+def layer_patterns(root: Path) -> list[tuple[str, str]]:
+    architecture = root / ".go-arch-lint.yml"
+    if not architecture.is_file():
+        return []
+    config = yaml.safe_load(architecture.read_text(encoding="utf-8"))
+    components: dict[str, dict[str, str | list[str]]] = config["components"]
+    layers = []
+    for layer, component in sorted(components.items()):
+        paths = component["in"]
+        layers.extend(
+            (pattern, layer)
+            for pattern in ([paths] if isinstance(paths, str) else paths)
+        )
+    return layers
+
+
 def main(argv: list[str]) -> int:
     if argv[:1] == ["--check"]:
         return check(Path(argv[1]), Path(argv[2]))
@@ -50,7 +67,8 @@ def main(argv: list[str]) -> int:
         if "--go" in argv
         else (argv, [])
     )
-    base, head = (snapshot(Path(path)) for path in argv)
+    base_root, head_root = map(Path, argv)
+    base, head = snapshot(base_root), snapshot(head_root)
     for name, report in (("base", base), ("head", head)):
         data = json.dumps(report, indent=2, sort_keys=True)
         Path(f"{name}.json").write_text(data + "\n", encoding="utf-8")
@@ -59,6 +77,12 @@ def main(argv: list[str]) -> int:
     if go:
         go_base, go_head = (snapshot(Path(path)) for path in go)
         sys.stdout.write("\n" + difference(go_base, go_head, "Go design report"))
+        base_packages = package_table(go_base["modules"], layer_patterns(base_root))
+        head_packages = package_table(go_head["modules"], layer_patterns(head_root))
+        sys.stdout.write(
+            f"\n## Package metrics\n\n### Base\n\n{base_packages}\n"
+            f"\n### Head\n\n{head_packages}\n"
+        )
     return 0
 
 
