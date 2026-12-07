@@ -5,8 +5,9 @@
 name: ci
 
 on:
-  # The merge queue run gates main, so there is no push run by design.
-  # Only Bazel jobs gate a merge.
+  # The merge queue gates main. Push runs publish reviewed module tags.
+  push:
+    branches: [main]
   pull_request:
   merge_group:
   workflow_dispatch:
@@ -24,7 +25,70 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  publish-go-modules:
+    if: >-
+      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      (vars.GO_CONFIG_FIRST_RELEASE != '' || vars.GO_X_FIRST_RELEASE != '')
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    environment: go-module-release
+    steps:
+      - name: Checkout main with release history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: refs/heads/main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Get the module release App token
+        id: release-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc  # v3.4.0
+        with:
+          client-id: ${{ secrets.GO_MODULE_RELEASE_CLIENT_ID }}
+          private-key: ${{ secrets.GO_MODULE_RELEASE_PRIVATE_KEY }}
+          permission-contents: write
+
+      - name: Verify tag rulesets
+        shell: bash
+        env:
+          GH_TOKEN: ${{ steps.release-token.outputs.token }}
+          CREATION_RULESET: ${{ vars.GO_MODULE_CREATION_RULESET }}
+          IMMUTABILITY_RULESET: ${{ vars.GO_MODULE_IMMUTABILITY_RULESET }}
+        run: |
+          check_ruleset() {
+            local id=$1 bypass=$2 rules=$3
+            [[ $id =~ ^[1-9][0-9]*$ ]] || { echo 'Missing module tag ruleset ID.' >&2; return 1; }
+            gh api "repos/$GITHUB_REPOSITORY/rulesets/$id" | jq -e \
+              --arg bypass "$bypass" --argjson rules "$rules" '
+              .target == "tag" and .enforcement == "active" and
+              .current_user_can_bypass == $bypass and
+              .conditions.ref_name.exclude == [] and
+              (.conditions.ref_name.include | sort) == ["refs/tags/factory/config/v*", "refs/tags/factory/x/v*"] and
+              ($rules - [.rules[].type] | length) == 0' >/dev/null || {
+              echo "Module tag ruleset $id does not enforce the required protection." >&2
+              return 1
+            }
+          }
+          check_ruleset "$CREATION_RULESET" always '["creation"]'
+          check_ruleset "$IMMUTABILITY_RULESET" never '["update", "deletion"]'
+
+      - name: Publish Go module tags
+        shell: bash
+        env:
+          GH_TOKEN: ${{ steps.release-token.outputs.token }}
+          CONFIG_FIRST: ${{ vars.GO_CONFIG_FIRST_RELEASE }}
+          X_FIRST: ${{ vars.GO_X_FIRST_RELEASE }}
+        run: |
+          gh auth setup-git
+          if [[ -n $CONFIG_FIRST ]]; then
+            bash factory/go-vanity/publish_module.sh config "$CONFIG_FIRST"
+          fi
+          if [[ -n $X_FIRST ]]; then
+            bash factory/go-vanity/publish_module.sh x "$X_FIRST"
+          fi
+
   affected-targets:
+    if: github.event_name != 'push'
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     environment: ${{ (github.event_name == 'push' || github.event_name == 'merge_group') && 'cache' || '' }}
@@ -318,6 +382,7 @@ jobs:
 
   gazelle-current:
     name: gazelle-current
+    if: github.event_name != 'push'
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     # Use the same cache environment as bazel so merge queue checks can use the main token.
@@ -455,7 +520,7 @@ jobs:
 
   conclusion:
     name: conclusion
-    if: always()
+    if: always() && github.event_name != 'push'
     needs:
       - affected-targets
       - bazel
