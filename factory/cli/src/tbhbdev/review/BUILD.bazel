@@ -101,7 +101,10 @@ cli_py_library(
     srcs = ["review_threads.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = [":review_doc"],
+    deps = [
+        ":review_doc",
+        "//factory/cli/src/tbhbdev/support:github_graphql",
+    ],
 )
 
 filegroup(

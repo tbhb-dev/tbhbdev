@@ -210,17 +210,14 @@ jobs:
             # runner loads and builds nothing else.
             macos_tag='(^\[|, )macos(, |\]$)'
             nightly_tag='(^\[|, )nightly-only(, |\]$)'
-            positive=$(LC_ALL=C sort "$TARGETS" | awk 'NF && !/^-/' | paste -sd+ -)
-            excluded=$(LC_ALL=C sort "$TARGETS" | awk 'NF && /^-/ { print substr($0, 2) }' | paste -sd+ -)
+            positive=$(awk 'NF && !/^-/' "$TARGETS" | jq -Rr '@json' | paste -sd ' ' -)
+            excluded=$(awk 'NF && /^-/ { print substr($0, 2) }' "$TARGETS" | jq -Rr '@json' | paste -sd ' ' -)
             if [[ -z $positive ]]; then
               echo "No macos targets."
               exit 0
             fi
-            query="attr(tags, '$macos_tag', $positive)"
-            if [[ -n $excluded ]]; then
-              query="attr(tags, '$macos_tag', ($positive) except ($excluded))"
-            fi
-            query="($query) except attr(tags, '$nightly_tag', $positive)"
+            query="let selected = set($positive) except set($excluded) in
+              attr(tags, '$macos_tag', \$selected) except attr(tags, '$nightly_tag', \$selected)"
             bazel query --config=ci --output=label "$query" >"$shard_targets"
             if [[ ! -s $shard_targets ]]; then
               echo "No macos targets."
@@ -391,6 +388,50 @@ jobs:
           fi
           # A stacked diff can use a synthetic base tree. Read policy from the actual base.
           PR_SIZE_POLICY_BASE="$BASE_SHA" bazel run --config=ci @tbhb_rules//lint:pr_size -- "$base" "$head"
+
+  design-report:
+    name: design-report
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout head
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      - name: Checkout base
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: design-base
+          persist-credentials: false
+
+      - name: Set up Bazel for CI
+        uses: ./.github/actions/setup-bazel-ci
+        with:
+          disk-cache: ${{ github.workflow }}-${{ github.job }}-ubuntu-26.04
+          # The report tool is the only target this job builds.
+          targets: ""
+
+      - name: Use the remote cache
+        uses: tbhb-dev/bazel-r2-cache/.github/actions/remote-cache@bdd7e71f0281998f10a52f253bcf4b9ec81396e8  # main
+        with:
+          pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
+
+      - name: Compare design metrics
+        run: |
+          bazel run --config=ci --run_under="cd $PWD &&" \
+            @tbhb_rules//lint/private/design_report -- design-base/factory/cli factory/cli > design-report.md
+          cat design-report.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload design report
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: design-report
+          path: design-report.md
+          if-no-files-found: error
 
   conclusion:
     name: conclusion

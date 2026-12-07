@@ -539,7 +539,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/pull_request:close",
         "//factory/cli/src/tbhbdev/pull_request:opened",
         "//factory/cli/src/tbhbdev/pull_request:repository",
-        "//factory/cli/src/tbhbdev/pull_request:tools",
+        "//factory/cli/src/tbhbdev/support:tools",
         "//factory/cli/tests:agent_example",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",

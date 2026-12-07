@@ -10,7 +10,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import TYPE_CHECKING
 
-from tbhbdev.support import github_refresh
+from tbhbdev.support import gh_command, github_refresh
 from tbhbdev.support.process import git as repo_git
 from tbhbdev.support.resolve import resolve
 
@@ -19,7 +19,7 @@ if TYPE_CHECKING:
 
 
 BAZEL_ENV = ".bazel_env"
-GH = "gh"
+GH = gh_command.GH
 GIT = "git"
 MISE = "mise"
 # Tools that stay on PATH; every other tool runs at its pin from the resolver.
@@ -82,12 +82,24 @@ def find_tools(
     return {name: _locate(name, top, unwrapped=name in unwrapped) for name in names}
 
 
-def _refresh_for_gh(argv: Sequence[str]) -> None:
-    if argv and Path(argv[0]).name == GH:
-        try:
-            github_refresh.refresh_if_served()
-        except github_refresh.RefreshError as exc:
-            raise SystemExit(str(exc)) from None
+def _gh_result[T: (str, bytes)](
+    argv: Sequence[str], stdin: T, cwd: Path | None = None
+) -> subprocess.CompletedProcess[T]:
+    try:
+        github_refresh.refresh_if_served()
+    except github_refresh.RefreshError as exc:
+        raise SystemExit(str(exc)) from None
+    try:
+        return gh_command.run(argv, stdin=stdin, cwd=cwd)
+    except gh_command.GHCommandError as exc:
+        return subprocess.CompletedProcess(
+            exc.cmd, exc.returncode, exc.stdout, exc.stderr
+        )
+
+
+def gh(argv: Sequence[str]) -> subprocess.CompletedProcess[str]:
+    """Run the resolved gh and return the result for CLI diagnostics."""
+    return run([find_tool(GH), *argv])
 
 
 def run(
@@ -98,7 +110,8 @@ def run(
     Stdin is a pipe, never a terminal, so gh cannot prompt, and a prompt could
     push a branch.
     """
-    _refresh_for_gh(argv)
+    if argv and Path(argv[0]).name == GH:
+        return _gh_result(argv, stdin, cwd)
     # Argv comes from fixed names and validated draft fields.
     return subprocess.run(  # nosec B603
         list(argv),
@@ -112,15 +125,7 @@ def run(
 
 def run_bytes(argv: Sequence[str]) -> subprocess.CompletedProcess[bytes]:
     """Run a command and keep its output as bytes, so line endings stay as written."""
-    _refresh_for_gh(argv)
-    # Argv comes from fixed names and a validated pull request number.
-    return subprocess.run(  # nosec B603
-        list(argv),
-        capture_output=True,
-        check=False,  # pragma: no mutate -- the default, spelled for the linter
-        # An inherited stdin behaves like the empty pipe for these gh reads.
-        input=b"",  # pragma: no mutate
-    )
+    return _gh_result(argv, b"")
 
 
 def git_executable() -> str:

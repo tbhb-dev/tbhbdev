@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from collections.abc import Generator, Mapping
 
-from tbhbdev.agent.model import Invalid, Os, Settings
+from tbhbdev.agent.model import OS, Invalid, Settings
 from tbhbdev.pinned_tools import pins as tool_pins
 from tbhbdev.support import resolve as pinned_resolve
 
@@ -20,9 +20,9 @@ _SEARCH: ContextVar[str] = ContextVar(
 )
 
 
-def search_path(settings: Settings, os: Os) -> tuple[str, ...]:
+def search_path(settings: Settings, os: OS) -> tuple[str, ...]:
     entries = ["/usr/bin", "/bin", "/usr/sbin", "/sbin"]
-    if os is Os.MACOS:
+    if os is OS.MACOS:
         entries.extend(("/opt/homebrew/bin", "/usr/local/bin"))
     return (*entries, *settings.sandbox.host_path)
 
@@ -107,7 +107,7 @@ def search() -> str:
 
 
 @contextmanager
-def configured(settings: Settings, os: Os) -> Generator[None]:
+def configured(settings: Settings, os: OS) -> Generator[None]:
     token = _SEARCH.set(":".join(search_path(settings, os)))
     try:
         yield

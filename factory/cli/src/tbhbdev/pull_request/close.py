@@ -33,7 +33,7 @@ from textwrap import indent
 from typing import TYPE_CHECKING
 
 from tbhbdev import issue_import, userconfig
-from tbhbdev.agent import settings as agent_settings
+from tbhbdev.config import loader
 from tbhbdev.content import issues as content
 from tbhbdev.content import task_parent
 from tbhbdev.identity import trailers as identity_trailers
@@ -45,7 +45,7 @@ from tbhbdev.pull_request import github as pr_github
 from tbhbdev.pull_request import metadata as pr_metadata
 from tbhbdev.pull_request import opened
 from tbhbdev.pull_request import repository as pr_repository
-from tbhbdev.pull_request import tools as pr_tools
+from tbhbdev.pull_request.tools import gh
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -58,11 +58,6 @@ RELATIONSHIP_WRITES = {
     "block": content.link_dependency,
     "unblock": content.unlink_dependency,
 }
-
-
-def gh(argv: Sequence[str]) -> subprocess.CompletedProcess[str]:
-    """Run gh with the arguments."""
-    return pr_tools.run([pr_tools.find_tool(pr_tools.GH), *argv])
 
 
 def view(kind: str, number: int, repo: str | None = None) -> dict[str, object]:
@@ -118,7 +113,7 @@ def closer(env: Mapping[str, str], workflow: str | None) -> str:
     if workflow is None or pr_attribution.posting_value(env) is not None:
         return trailer(env)
     try:
-        registered = agent_settings.load().worker_path
+        registered = loader.load_agent().worker_path
     except userconfig.ConfigError as exc:
         raise SystemExit(str(exc)) from exc
     if why := worker_identity.refusal(registered):

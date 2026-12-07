@@ -13,7 +13,8 @@ from agent_example import settings
 
 from tbhbdev import userconfig
 from tbhbdev.identity import trailers as identity_trailers
-from tbhbdev.pull_request import attribution, close, opened, repository, tools
+from tbhbdev.pull_request import attribution, close, opened, repository
+from tbhbdev.support import tools
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -340,7 +341,7 @@ def test_a_non_blank_reason_is_kept_as_given(gh: Gh) -> None:
     assert "  why  \n" in gh.calls[-1][-1]
 
 
-def test_the_real_gh_runs_through_pr_run(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_real_gh_runs_through_shared_tools(monkeypatch: pytest.MonkeyPatch) -> None:
     seen: list[list[str]] = []
 
     def fake_run(argv: list[str], **_: object) -> subprocess.CompletedProcess[str]:
@@ -622,7 +623,7 @@ def worker(monkeypatch: pytest.MonkeyPatch, gh: Gh) -> Worker:
         return replace(settings(), worker_path=stub.registered)
 
     monkeypatch.setattr(close.worker_identity, "refusal", refusal)
-    monkeypatch.setattr(close.agent_settings, "load", load)
+    monkeypatch.setattr(close.loader, "load_agent", load)
     return stub
 
 
@@ -691,7 +692,7 @@ def test_an_unreadable_config_closes_nothing(
         message = "/cfg/config.toml: [agent] table is required"
         raise userconfig.ConfigError(message)
 
-    monkeypatch.setattr(close.agent_settings, "load", load)
+    monkeypatch.setattr(close.loader, "load_agent", load)
     with pytest.raises(SystemExit) as caught:
         close.main([*ISSUE, "--worker-workflow", "w"], env={})
     assert str(caught.value) == "/cfg/config.toml: [agent] table is required"

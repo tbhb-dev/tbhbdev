@@ -15,7 +15,7 @@ from agent_host_example import commit, git, local_mirror_fetches, make_run, repo
 
 from tbhbdev.agent import host_tools, worktree_checkout
 from tbhbdev.agent.decisions import repo
-from tbhbdev.agent.model import Harness, Os, RunPaths
+from tbhbdev.agent.model import OS, Harness, RunPaths
 from tbhbdev.agent.run_host import command_line, environment
 from tbhbdev.agent.run_host.paths import planned_paths
 lazy from tbhbdev.agent.run_host.state import Run
@@ -35,7 +35,7 @@ def real_clone(
     run = dataclasses.replace(
         run,
         host=dataclasses.replace(
-            run.host, os=Os.MACOS if sys.platform == "darwin" else Os.LINUX
+            run.host, os=OS.MACOS if sys.platform == "darwin" else OS.LINUX
         ),
     )
     parent = Path(repo.clone_path(run.home, run.request.repo)).parent

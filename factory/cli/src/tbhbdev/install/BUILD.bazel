@@ -173,6 +173,7 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":hooks",
+        "//factory/cli/src/tbhbdev/support:json",
         "@cli_pip//tomlkit",
     ],
 )
