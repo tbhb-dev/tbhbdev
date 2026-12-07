@@ -17,16 +17,17 @@ from tbhbdev.support import files as support_files
 
 if TYPE_CHECKING:
     from collections.abc import Generator
-    from typing import TextIO
 
     from tbhbdev.agent.model import RunRequest
+
+append_text = support_files.append_text
+open_log = support_files.open_log
 
 INDEX = "index.jsonl"
 INDEX_LOCK = "index.lock"
 # Layout version of an index row: bump it when a field is renamed or removed,
 # so readers outside the repo can tell which field names a row uses.
 INDEX_VERSION = 1
-_RUN_LOG_MODE = 0o640
 _RUN_DIR_ACL_MODE = 0o750
 
 
@@ -189,34 +190,6 @@ def latest(root: Path) -> dict[str, dict[str, object]]:
     with locked(root / INDEX_LOCK):
         text = support_files.read_text(root / INDEX)
         return index_entries(text) if text is not None else {}
-
-
-def _log_fd(path: str, flags: int) -> int:
-    fd = os.open(path, flags | os.O_NOFOLLOW, 0o600)
-    try:
-        if stat.S_IMODE(os.fstat(fd).st_mode) != _RUN_LOG_MODE:
-            os.fchmod(fd, _RUN_LOG_MODE)
-    except BaseException:
-        os.close(fd)
-        raise
-    return fd
-
-
-def open_log(path: Path) -> TextIO:
-    """Open a run log and enable read access for its inherited Alloy ACL."""
-    return open(path, "a", encoding="utf-8", opener=_log_fd)
-
-
-def append_text(path: Path, text: str) -> None:
-    if path.suffix == runfiles_names.LOG:
-        stream = open_log(path)
-    else:
-        fd = os.open(path, os.O_CREAT | os.O_APPEND | os.O_WRONLY, 0o600)
-        stream = os.fdopen(fd, "a")
-    with stream as out:
-        out.write(text)
-        out.flush()
-        os.fsync(out.fileno())
 
 
 _RECORD_LIMIT = 512

@@ -9,7 +9,7 @@ import sys
 from contextlib import suppress
 from pathlib import Path
 
-from tbhbdev.agent import runfiles
+from tbhbdev.support.files import append_text
 from tbhbdev.support.git import git
 
 REFUSE = True
@@ -74,7 +74,7 @@ def report(sha: str, reason: str) -> None:
         sys.stderr.write(line)
     if path := os.environ.get(RUN_LOG_ENV):
         with suppress(OSError, ValueError):
-            runfiles.append_text(Path(path), line)
+            append_text(Path(path), line)
 
 
 def check(sha: str) -> str:

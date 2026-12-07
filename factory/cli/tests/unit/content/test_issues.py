@@ -88,13 +88,14 @@ def scans(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[tuple[str, st
             raise SystemExit(message)
 
     monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
-    monkeypatch.setattr(cw, "root", lambda: tmp_path)
 
-    def find_tool(name: str, **_kwargs: object) -> str:
-        assert _kwargs == {"unwrapped": True}
+    monkeypatch.setattr(cw, "git", Mock(return_value=(0, str(tmp_path))))
+
+    def resolve(name: str, top: Path, **_kwargs: object) -> str:
+        assert (top, _kwargs) == (tmp_path, {"unwrapped": True})
         return name
 
-    monkeypatch.setattr(cw, "find_tool", find_tool)
+    monkeypatch.setattr(cw, "resolve", resolve)
     monkeypatch.setattr(cw.secret_scan, "scan", scan)
     return seen
 
