@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 
 from tbhbdev.agent import host_tools, runfiles, worktree_git
 from tbhbdev.agent.model import Profile
+from tbhbdev.support import process
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
@@ -202,23 +203,32 @@ def history_git(
         PATH=host_tools.search(),
     )
     env.update(extra_env or {})
-    return subprocess.run(  # nosec B603
-        [
-            host_tools.resolve("git"),
-            "-c",
-            "core.hooksPath=/dev/null",
-            "-C",
-            str(directory),
-            *args,
-        ],
+    argv = [
+        host_tools.resolve("git"),
+        "-c",
+        "core.hooksPath=/dev/null",
+        "-C",
+        str(directory),
+        *args,
+    ]
+    result = process.run(
+        argv,
+        timeout=HISTORY_TIMEOUT,
+        stdin=revisions.encode() if revisions is not None else None,
         cwd=directory,
         env=env,
-        input=revisions,
-        capture_output=True,
-        text=True,
-        check=True,
-        timeout=HISTORY_TIMEOUT,
-    ).stdout
+    )
+    if result.outcome is process.Outcome.TIMED_OUT:
+        raise subprocess.TimeoutExpired(
+            argv, HISTORY_TIMEOUT, result.stdout, result.stderr
+        )
+    if result.outcome is process.Outcome.MISSING:
+        raise FileNotFoundError(argv[0])
+    if not result.ok:
+        raise subprocess.CalledProcessError(
+            result.returncode or 1, argv, result.stdout, result.stderr
+        )
+    return result.stdout.decode(errors="replace")
 
 
 def head(workspace: Path, branch: str) -> str:

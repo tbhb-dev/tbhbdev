@@ -426,7 +426,7 @@ def test_run_builds_required_shims_before_harness(
         return subprocess.CompletedProcess([], 1, b"", b"")
 
     call = Mock(side_effect=build)
-    monkeypatch.setattr(shims.subprocess, "run", call)
+    monkeypatch.setattr(subprocess, "run", call)
     assert host_execution.execute(run, "example") == expected
     assert run.files.path("exit_code").read_text() == f"{expected}\n"
     assert not base.exists()
@@ -437,9 +437,11 @@ def test_run_builds_required_shims_before_harness(
         which.assert_called_once()
         call.assert_called_once_with(
             ["/tools/bazelisk", "run", "//:bazel_env"],
-            cwd=workspace,
+            input=None,
             capture_output=True,
             timeout=shims.SHIM_SECONDS,
+            cwd=workspace,
+            env=None,
             check=False,
         )
     else:

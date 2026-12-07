@@ -99,10 +99,10 @@ def reading(
     if title is not None:
         monkeypatch.setenv("TMUX_PANE", "%9")
 
-        def answer(*_: object, **__: object) -> subprocess.CompletedProcess[str]:
-            return subprocess.CompletedProcess([], 0, f"{title}\n", "")
+        def answer(*_: object, **__: object) -> subprocess.CompletedProcess[bytes]:
+            return subprocess.CompletedProcess([], 0, f"{title}\n".encode(), b"")
 
-        monkeypatch.setattr(launcher.subprocess, "run", answer)
+        monkeypatch.setattr("tbhbdev.support.process.subprocess.run", answer)
     return REAL_SESSION()
 
 
@@ -123,17 +123,26 @@ def test_the_session_has_no_name_without_a_pane_or_title(
 
 
 @pytest.mark.parametrize(
-    "error", [OSError("no tmux"), subprocess.TimeoutExpired("t", 5)]
+    "outcome",
+    [
+        OSError("no tmux"),
+        FileNotFoundError("no tmux"),
+        subprocess.TimeoutExpired("t", 5),
+        subprocess.CompletedProcess([], 1, b"", b"failed"),
+    ],
 )
 def test_the_session_has_no_name_when_tmux_fails(
-    monkeypatch: pytest.MonkeyPatch, error: Exception
+    monkeypatch: pytest.MonkeyPatch, outcome: object
 ) -> None:
     monkeypatch.setenv("TMUX_PANE", "%9")
 
-    def fail(*_: object, **__: object) -> None:
-        raise error
+    def fail(*_: object, **__: object) -> subprocess.CompletedProcess[bytes]:
+        if isinstance(outcome, BaseException):
+            raise outcome
+        assert isinstance(outcome, subprocess.CompletedProcess)
+        return outcome
 
-    monkeypatch.setattr(launcher.subprocess, "run", fail)
+    monkeypatch.setattr("tbhbdev.support.process.subprocess.run", fail)
     monkeypatch.delenv("CLAUDE_CODE_SESSION_ID", raising=False)
     assert REAL_SESSION() == (None, None)
 
@@ -301,22 +310,24 @@ def test_the_session_asks_tmux_for_the_pane_title(
 ) -> None:
     calls: list[tuple[list[str], dict[str, object]]] = []
 
-    def run(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+    def run(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[bytes]:
         calls.append((argv, kwargs))
-        return subprocess.CompletedProcess(argv, 0, "helper\n", "")
+        return subprocess.CompletedProcess(argv, 0, b"helper\n", b"")
 
     monkeypatch.setenv("TMUX_PANE", "%9")
     monkeypatch.delenv("CLAUDE_CODE_SESSION_ID", raising=False)
-    monkeypatch.setattr(launcher.subprocess, "run", run)
+    monkeypatch.setattr("tbhbdev.support.process.subprocess.run", run)
     assert REAL_SESSION() == ("helper", None)
     assert calls == [
         (
             ["tmux", "display-message", "-p", "-t", "%9", "#{pane_title}"],
             {
+                "input": None,
                 "capture_output": True,
-                "text": True,
                 "timeout": launcher.TMUX_TIMEOUT_SECONDS,
-                "check": True,
+                "cwd": None,
+                "env": None,
+                "check": False,
             },
         )
     ]

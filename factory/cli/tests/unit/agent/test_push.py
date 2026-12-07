@@ -493,7 +493,7 @@ def test_history_lookup_has_a_deadline(
             "XDG_DATA_HOME": str(directory),
             "XDG_STATE_HOME": str(directory),
         }
-        assert options["check"] is True
+        assert options["check"] is False
         assert options["timeout"] == 30
         raise subprocess.TimeoutExpired(command, 30)
 

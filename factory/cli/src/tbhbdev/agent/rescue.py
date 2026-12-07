@@ -11,6 +11,7 @@ from tbhbdev.agent.decisions import repo
 from tbhbdev.agent.model import Invalid, Profile
 from tbhbdev.gh_app.runtime import GitHubAppError
 from tbhbdev.guard import pre_push_guard, secret_scan
+from tbhbdev.support import process
 
 if TYPE_CHECKING:
     from tbhbdev.agent import runfiles
@@ -253,8 +254,9 @@ def scan(directory: Path, base: str, tip: str, exclude: list[str]) -> str | None
             "--report-path=-",
             f"--report-template={report}",
         )
-        done = subprocess.run(  # nosec B603 -- resolved tool and pinned history
+        done = process.run(
             [host_tools.resolve("gitleaks"), "git", *args, str(directory)],
+            timeout=SCAN_SECONDS,
             cwd=directory,
             env={
                 "PATH": host_tools.search(),
@@ -262,22 +264,22 @@ def scan(directory: Path, base: str, tip: str, exclude: list[str]) -> str | None
                 "GIT_CONFIG_NOSYSTEM": "1",
                 "GIT_NO_REPLACE_OBJECTS": "1",
             },
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=SCAN_SECONDS,
         )
     except FAILURES:
         return "secret scan unavailable"
+    if done.outcome in (process.Outcome.TIMED_OUT, process.Outcome.MISSING):
+        return "secret scan unavailable"
+    stdout = done.stdout.decode(errors="replace")
+    stderr = done.stderr.decode(errors="replace")
     if done.returncode == FINDING:
-        found = re.match(r"([0-9a-f]{40}(?:[0-9a-f]{24})?) ([\w.-]+)\n", done.stdout)
+        found = re.match(r"([0-9a-f]{40}(?:[0-9a-f]{24})?) ([\w.-]+)\n", stdout)
         where = f" in commit {found[1][:7]} (rule {found[2]})" if found else ""
         return f"secret scan found a secret{where}"
     # Gitleaks can exit zero when its Git subprocess fails.
-    if done.returncode or re.search(r"\bERR\b", done.stderr):
+    if done.returncode or re.search(r"\bERR\b", stderr):
         return "secret scan unavailable"
     added_lines = re.search(r"(?m)^[1-9][0-9]*\t", stats)
-    scanned = re.search(r"\b[1-9][0-9]* commits scanned\b", done.stderr)
+    scanned = re.search(r"\b[1-9][0-9]* commits scanned\b", stderr)
     return "secret scan unavailable" if added_lines and not scanned else None
 
 

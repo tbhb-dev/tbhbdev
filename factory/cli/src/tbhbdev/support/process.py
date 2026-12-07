@@ -6,6 +6,7 @@ from enum import Enum, auto
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
     from pathlib import Path
 
 
@@ -47,6 +48,7 @@ def run(
     timeout: float,
     stdin: bytes | None = None,
     cwd: Path | None = None,
+    env: Mapping[str, str] | None = None,
 ) -> Result:
     """Run ``argv`` for at most ``timeout`` seconds, capturing its output.
 
@@ -61,6 +63,7 @@ def run(
             capture_output=True,
             timeout=timeout,
             cwd=cwd,
+            env=env,
             check=False,
         )
     except subprocess.TimeoutExpired as error:

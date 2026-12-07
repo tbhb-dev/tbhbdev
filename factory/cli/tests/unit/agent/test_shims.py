@@ -52,12 +52,18 @@ def test_build_succeeds_with_only_referenced_shim(
         return subprocess.CompletedProcess(command, rc, b"", b"direnv is unavailable")
 
     fake = Mock(side_effect=run)
-    monkeypatch.setattr(shims.subprocess, "run", fake)
+    monkeypatch.setattr(subprocess, "run", fake)
     shims.build(tmp_path, command[0])
     assert not (package / ".bazel_env/bin/cog").exists()
     assert not shims.needed(tmp_path, Profile.BUILD)
     fake.assert_called_once_with(
-        command, cwd=tmp_path, capture_output=True, timeout=600, check=False
+        command,
+        input=None,
+        capture_output=True,
+        timeout=600,
+        cwd=tmp_path,
+        env=None,
+        check=False,
     )
 
 
@@ -69,7 +75,7 @@ def test_build_requires_referenced_shim_and_sanitizes_error(
     result = subprocess.CompletedProcess(
         [], rc, b"ignored", b"failed \xff in /private/path\nsecond line"
     )
-    monkeypatch.setattr(shims.subprocess, "run", Mock(return_value=result))
+    monkeypatch.setattr(subprocess, "run", Mock(return_value=result))
     expected = (
         f"hook shims: bazel run //:bazel_env failed (exit_code={rc}); "
         "missing .bazel_env/bin/gitleaks: failed \ufffd"
@@ -91,14 +97,14 @@ def test_build_refuses_subprocess_failures(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error: Exception, message: str
 ) -> None:
     (tmp_path / "prek.toml").write_text(".bazel_env/bin/gitleaks")
-    monkeypatch.setattr(shims.subprocess, "run", Mock(side_effect=error))
+    monkeypatch.setattr(subprocess, "run", Mock(side_effect=error))
     with pytest.raises(Invalid, match=message):
         shims.build(tmp_path, "/tools/bazelisk")
 
 
 def test_build_requires_bazel(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     fake = Mock()
-    monkeypatch.setattr(shims.subprocess, "run", fake)
+    monkeypatch.setattr(subprocess, "run", fake)
     with pytest.raises(Invalid, match=r"^hook shims: bazelisk or bazel is required$"):
         shims.build(tmp_path, None)
     fake.assert_not_called()
@@ -111,7 +117,7 @@ def test_bare_directory_reference(
     (tmp_path / "prek.toml").write_text("tools/.bazel_env/bin/")
     assert shims.needed(tmp_path, Profile.BUILD)
     fake = Mock(return_value=subprocess.CompletedProcess([], 0, b"", b"detail"))
-    monkeypatch.setattr(shims.subprocess, "run", fake)
+    monkeypatch.setattr(subprocess, "run", fake)
     if exists:
         (tmp_path / "tools/.bazel_env/bin").mkdir(parents=True)
         shims.build(tmp_path, "bazel")
@@ -135,7 +141,7 @@ def test_all_configs_and_shims_are_required(
     # Existing directories still skip preparation, even with missing shims.
     assert not shims.needed(tmp_path, Profile.BUILD)
     monkeypatch.setattr(
-        shims.subprocess,
+        subprocess,
         "run",
         Mock(return_value=subprocess.CompletedProcess([], 0, b"", b"detail")),
     )
@@ -150,7 +156,7 @@ def test_multiple_packages_and_no_references(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     fake = Mock(return_value=subprocess.CompletedProcess([], 0, b"", b""))
-    monkeypatch.setattr(shims.subprocess, "run", fake)
+    monkeypatch.setattr(subprocess, "run", fake)
     shims.build(tmp_path, "bazel")
     fake.assert_not_called()
     (tmp_path / "prek.toml").write_text(
