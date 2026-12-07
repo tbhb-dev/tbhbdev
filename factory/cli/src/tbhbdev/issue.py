@@ -14,7 +14,14 @@ from tempfile import TemporaryDirectory
 from typing import NoReturn, cast, override
 from uuid import uuid4
 
-from tbhbdev import content_vet, issue_check, issue_ids, issue_import, issue_status
+from tbhbdev import (
+    content_vet,
+    issue_check,
+    issue_ids,
+    issue_import,
+    issue_move_touches,
+    issue_status,
+)
 from tbhbdev.content import issue_read, issue_relations, issue_transfer
 from tbhbdev.content import issues as content
 from tbhbdev.content.issue_client import GhClient, SubprocessError, audit, visibility
@@ -366,6 +373,14 @@ def _run_staged(argv: list[str], prog: str) -> int:
         "relations-audit", help="Audit issue relations on a snapshot."
     )
     relations.add_argument("file", type=Path)
+    move_touches = commands.add_parser(
+        "move-touches",
+        help="Move Touches: lines before ## Context to the end of ## Context.",
+    )
+    move_touches.add_argument(
+        "targets", nargs="+", help="owner/repo or owner/repo#N targets."
+    )
+    move_touches.add_argument("--dry-run", action="store_true")
     record_audit = commands.add_parser(
         "record-audit",
         help="Compare open imported issues against their record blocks.",
@@ -378,6 +393,8 @@ def _run_staged(argv: list[str], prog: str) -> int:
     }
     if auditor := auditors.get(args.command):
         return auditor(args.file, prog)
+    if args.command == "move-touches":
+        return issue_move_touches.run(args.targets, dry_run=args.dry_run, prog=prog)
     if args.command == "lint":
         return _lint(args, prog)
     if args.command == "check":
@@ -456,6 +473,19 @@ def _lint(args: argparse.Namespace, prog: str) -> int:
     return 1 if result.refusals else 0
 
 
+_STAGED = frozenset(
+    {
+        "import",
+        "ids",
+        "lint",
+        "check",
+        "relations-audit",
+        "record-audit",
+        "move-touches",
+    }
+)
+
+
 def _missing_record_keys(entry: dict[str, object]) -> tuple[str, list[str]] | None:
     issue_id = str(entry["id"])
     if entry.get("state", "open") != "open" or not entry.get("imported", True):
@@ -503,16 +533,8 @@ def _audit_record_blocks(file: Path, prog: str) -> int:
 
 def main(argv: list[str], prog: str) -> int:
     """Dispatch issue commands to their implementations."""
-    verb = argv[:1]
-    if verb in (
-        ["import"],
-        ["ids"],
-        ["lint"],
-        ["check"],
-        ["relations-audit"],
-        ["record-audit"],
-    ):
+    if argv and argv[0] in _STAGED:
         return _run_staged(argv, prog)
-    if verb and verb[0] in NEW_VERBS:
+    if argv and argv[0] in NEW_VERBS:
         return _run_new(argv, prog)
     return close.main(["issue", *argv], prog=prog)

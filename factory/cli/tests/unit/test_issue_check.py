@@ -1,17 +1,15 @@
 import json
 import shlex
 import subprocess  # nosec B404
+from pathlib import Path
 from types import SimpleNamespace
-from typing import TYPE_CHECKING, Any
+from typing import Any
 from unittest.mock import ANY, Mock, call
 
 import pytest
 
 from tbhbdev import content_vet, issue, issue_check
 from tbhbdev.identity import trailers
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 type IssueMap = dict[str, dict[str, object]]
 
@@ -759,3 +757,33 @@ def test_unconfirmed_write_stays_pending(
         call("GET", f"{ISSUE}/comments?per_page=100&page=1"),
     ]
     assert not (tmp_path / "audit.jsonl").exists()
+
+
+def test_live_issue_reads(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = Path(__file__).with_name("testdata") / "issue_reads.json"
+    fixture = json.loads(path.read_text(encoding="utf-8"))
+    replies: dict[str, dict[str, object]] = fixture["replies"]
+    cases: list[
+        tuple[list[str], str, int, object, str, list[tuple[str, str, object]]]
+    ] = fixture["cases"]
+
+    def graphql(_client: object, query: str, variables: object) -> dict[str, object]:
+        field, reply, expected = next(responses)
+        assert field in query
+        assert expected is None or variables == expected
+        if reply == "unavailable":
+            raise OSError
+        return replies[reply]
+
+    monkeypatch.setattr("tbhbdev.content.issue_client.GhClient.graphql", graphql)
+    for argv, repo, status, stdout, stderr, requests in cases:
+        gh = Mock(return_value=SimpleNamespace(returncode=0, stdout=repo))
+        monkeypatch.setattr("tbhbdev.pull_request.close.gh", gh)
+        responses = iter(requests)
+        assert issue.main(argv, "tbhbdev issue") == status, argv
+        output = capsys.readouterr()
+        actual = json.loads(output.out) if isinstance(stdout, dict) else output.out
+        assert (actual, output.err) == (stdout, stderr), argv
+        assert next(responses, None) is None, argv

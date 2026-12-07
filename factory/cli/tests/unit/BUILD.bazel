@@ -214,6 +214,7 @@ cli_py_test(
 cli_py_test(
     name = "test_issue_check",
     srcs = ["test_issue_check.py"],
+    data = ["testdata/issue_reads.json"],
     imports = [".."],
     deps = [
         "//factory/cli/src/tbhbdev:content_vet",
@@ -385,6 +386,17 @@ cli_py_test(
         "//factory/cli/src/tbhbdev:content_vet",
         "//factory/cli/src/tbhbdev:cue_runtime",
         "//factory/cli/src/tbhbdev/pull_request:frontmatter",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_issue_move_touches",
+    srcs = ["test_issue_move_touches.py"],
+    imports = [".."],
+    deps = [
+        "//factory/cli/src/tbhbdev:cli",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],

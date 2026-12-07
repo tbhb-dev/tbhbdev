@@ -12,12 +12,14 @@ from tbhbdev.content import (
     issue_journal,
     issue_projects,
     issue_relationships,
+    issue_transitions,
     issue_work_notes,
 )
 from tbhbdev.content.issue_client import Client, GhClient, IssueRef
 from tbhbdev.content.issue_client import audit as _audit
 from tbhbdev.content.issue_client import visibility as _visibility
 from tbhbdev.content.issue_projects import ProjectFields
+from tbhbdev.content.issue_transitions import OPEN_WORK_STATUSES, TransitionContext
 from tbhbdev.content.issue_work_notes import WORK_NOTE_KINDS, WorkNote
 from tbhbdev.content_model import Json, Refused, normalize, split_issue_record
 from tbhbdev.content_vet import check, check_close, format_refusal
@@ -29,6 +31,7 @@ if TYPE_CHECKING:
 
 __all__ = [
     "ADD_ITEM",
+    "OPEN_WORK_STATUSES",
     "SET_FIELD",
     "WORK_NOTE_KINDS",
     "Client",
@@ -37,6 +40,7 @@ __all__ = [
     "Json",
     "ProjectFields",
     "Refused",
+    "TransitionContext",
     "WorkNote",
     "add_comment",
     "add_to_project",
@@ -44,6 +48,8 @@ __all__ = [
     "create_issue",
     "link_dependency",
     "link_sub_issue",
+    "move_issue",
+    "reopen_issue",
     "split_issue_record",
     "unlink_dependency",
     "unlink_sub_issue",
@@ -365,6 +371,32 @@ def add_to_project(  # noqa: PLR0913 -- Public plugin interface.
     api = _client(client, f"{ref.owner}/{ref.repo}", projects=True)
     return issue_projects.add_to_project(
         ref, project, fields, (api, caller, _check_text), dry_run=dry_run
+    )
+
+
+def move_issue(
+    ref: IssueRef, status: str, reason: str, *, ctx: TransitionContext | None = None
+) -> Json:
+    """Move an open issue to a new Work status with a reason and one note."""
+    opts = ctx or TransitionContext()
+    api = _client(opts.client, f"{ref.owner}/{ref.repo}", projects=True)
+    return issue_transitions.move_issue(
+        ref, status, reason, (api, _check_text), ctx=opts
+    )
+
+
+def reopen_issue(
+    ref: IssueRef,
+    *,
+    status: str = "Backlog",
+    reason: str | None = None,
+    ctx: TransitionContext | None = None,
+) -> Json:
+    """Reopen a closed issue, restore an open Work status, and append one note."""
+    opts = ctx or TransitionContext()
+    api = _client(opts.client, f"{ref.owner}/{ref.repo}", projects=True)
+    return issue_transitions.reopen_issue(
+        ref, (api, _check_text), status=status, reason=reason, ctx=opts
     )
 
 
