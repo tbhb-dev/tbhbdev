@@ -126,39 +126,50 @@ func TestNewRejectsBadInput(t *testing.T) {
 	}
 }
 
-func TestNewRejectsCrossFieldErrors(t *testing.T) {
+func TestNewAcceptsIndependentBudgetBounds(t *testing.T) {
 	t.Parallel()
 
-	_, err := config.New(
-		user(map[string]any{hourlyLimitKey: 500}),
+	cfg, err := config.New(
+		user(map[string]any{hourlyLimitKey: 300}),
 		config.Input{
 			Layer:  config.LayerWorktree,
 			Source: worktreeSource,
 			Values: map[string]any{coreFloorKey: 1000},
 		},
 	)
-	if err == nil {
-		t.Fatal("New() error = nil; want cross-field error")
-	}
-
-	for _, want := range []string{coreFloorKey, hourlyLimitKey, userSource, worktreeSource} {
-		if !strings.Contains(err.Error(), want) {
-			t.Errorf("New() error = %v; want it to contain %q", err, want)
-		}
-	}
-}
-
-func TestNewAllowsEqualFloorAndLimit(t *testing.T) {
-	t.Parallel()
-
-	cfg, err := config.New(user(map[string]any{hourlyLimitKey: 1000, coreFloorKey: 1000}))
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
 	}
 
-	got, ok := cfg.Get(coreFloorKey)
-	if !ok || got.Value != 1000 {
-		t.Errorf("Get(%s) = %+v, %v; want 1000", coreFloorKey, got, ok)
+	limit, ok := cfg.Get(hourlyLimitKey)
+	wantLimitOrigin := config.Origin{Layer: config.LayerUser, Source: userSource}
+	if !ok || limit.Value != 300 || limit.Origin != wantLimitOrigin {
+		t.Errorf("Get(%s) = %+v, %v; want 300 from %+v", hourlyLimitKey, limit, ok, wantLimitOrigin)
+	}
+
+	floor, ok := cfg.Get(coreFloorKey)
+	wantFloorOrigin := config.Origin{Layer: config.LayerWorktree, Source: worktreeSource}
+	if !ok || floor.Value != 1000 || floor.Origin != wantFloorOrigin {
+		t.Errorf("Get(%s) = %+v, %v; want 1000 from %+v", coreFloorKey, floor, ok, wantFloorOrigin)
+	}
+}
+
+func TestNewAcceptsZeroHourlyLimitWithPositiveCoreFloor(t *testing.T) {
+	t.Parallel()
+
+	cfg, err := config.New(user(map[string]any{hourlyLimitKey: 0, coreFloorKey: 1000}))
+	if err != nil {
+		t.Fatalf("New() error = %v", err)
+	}
+
+	limit, ok := cfg.Get(hourlyLimitKey)
+	if !ok || limit.Value != 0 {
+		t.Errorf("Get(%s) = %+v, %v; want 0", hourlyLimitKey, limit, ok)
+	}
+
+	floor, ok := cfg.Get(coreFloorKey)
+	if !ok || floor.Value != 1000 {
+		t.Errorf("Get(%s) = %+v, %v; want 1000", coreFloorKey, floor, ok)
 	}
 }
 

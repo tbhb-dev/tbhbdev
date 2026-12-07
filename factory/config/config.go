@@ -74,11 +74,6 @@ func New(inputs ...Input) (Config, error) {
 		return Config{}, errors.Join(errs...)
 	}
 
-	err := checkCrossField(values)
-	if err != nil {
-		return Config{}, err
-	}
-
 	return Config{values: values}, nil
 }
 
@@ -152,29 +147,4 @@ func toInt(raw any) (int, bool) {
 	}
 
 	return 0, false
-}
-
-func checkCrossField(values map[string]Value) error {
-	limitVal := values[keyHourlyLimit]
-	floorVal := values[keyCoreFloor]
-
-	limit, limitOK := limitVal.Value.(int)
-	floor, floorOK := floorVal.Value.(int)
-
-	if !limitOK || !floorOK || floor <= limit {
-		return nil
-	}
-
-	return &Error{
-		Key:    keyCoreFloor,
-		Origin: floorVal.Origin,
-		Reason: fmt.Sprintf(
-			"%d exceeds %s (%d from %s %s)",
-			floor,
-			keyHourlyLimit,
-			limit,
-			limitVal.Origin.Layer,
-			limitVal.Origin.Source,
-		),
-	}
 }
