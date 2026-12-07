@@ -169,17 +169,16 @@ def _visible_links(
     return graph, unknown
 
 
-def _authority(row: _Ruling, endpoints: set[str]) -> str:
-    basis = row.values.get("authority_basis")
-    if not row.record or not isinstance(basis, dict):
+def _authority(record: DecisionRecord, basis: object, endpoints: set[str]) -> str:
+    if not isinstance(basis, dict):
         return "unknown"
     evidence, kind = basis.get("evidence"), basis.get("kind")
-    if not isinstance(evidence, str) or evidence not in row.record.basis:
+    if not isinstance(evidence, str) or evidence not in record.basis:
         return "unknown"
     if evidence.startswith(("issue:", "decision:")) and evidence not in endpoints:
         return "unknown"
     if kind == "pre-authorization" or (
-        kind == "operator-direct" and row.record.decided_by in {"tbhb", "@tbhb"}
+        kind == "operator-direct" and record.decided_by in {"tbhb", "@tbhb"}
     ):
         return "operator"
     return "unknown"
@@ -206,6 +205,7 @@ def _precedents(
 
 def _result(row: _Ruling, links: _Links, validity: str, endpoints: set[str]) -> Json:
     receipt = row.record.private_receipt() if row.record else {"basis": []}
+    basis = row.values.get("authority_basis")
     return receipt | {
         "id": receipt.get("id", row.issue["address"]),
         "address": row.issue["address"],
@@ -213,10 +213,12 @@ def _result(row: _Ruling, links: _Links, validity: str, endpoints: set[str]) -> 
         "state": row.issue["state"],
         "body": row.body,
         "duty": row.values.get("duty"),
-        "authority_basis": row.values.get("authority_basis"),
+        "authority_basis": basis,
         "links": {name: sorted(ids) for name, ids in links.items() if ids},
         "validity": validity,
-        "authority": "unknown" if validity == "unknown" else _authority(row, endpoints),
+        "authority": _authority(row.record, basis, endpoints)
+        if row.record and validity != "unknown"
+        else "unknown",
     }
 
 

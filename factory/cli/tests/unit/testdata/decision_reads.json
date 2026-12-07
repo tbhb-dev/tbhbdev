@@ -37,7 +37,7 @@
       "dates": {"decided": "2026-06-01"},
       "authority_basis": {"kind": "pre-authorization", "evidence": "issue:example/demo#7"}
     }],
-    [3, "Amendment", {
+    [3, "Runtime amendment", {
       "scope": [],
       "links": {"amends": ["decision:2"]},
       "dates": {"decided": "2026-06-03"}
@@ -48,6 +48,37 @@
     [5, "Runtime partial", {"pending_steps": ["link"]}],
     [6, "Runtime outside scope", {"scope": ["docs"]}],
     [8, "Runtime inaccessible", {"links": {"amended_by": ["decision:hidden"]}}],
-    [9, "Runtime unsupported", {"decided_by": "agent"}]
+    [9, "Runtime unsupported", {"decided_by": "agent"}],
+    [22, "Draft ruling", {"status": "proposed"}],
+    [23, "Withdrawn ruling", {"status": "revoked", "authority_basis": null}],
+    [24, "Unlinked ruling", {"status": "superseded"}],
+    [25, "Dependent ruling", {"links": {"amended_by": ["decision:8"]}}],
+    [26, "Unrecorded basis", {
+      "authority_basis": {"kind": "operator-direct", "evidence": "issue:example/demo#99"}
+    }],
+    [27, "Inaccessible basis", {
+      "basis": ["issue:example/demo#99"],
+      "authority_basis": {"kind": "operator-direct", "evidence": "issue:example/demo#99"}
+    }],
+    [28, "Stable issue ID basis", {
+      "basis": ["issue:12345678-1234-4234-8234-123456789abc"],
+      "authority_basis": {"kind": "operator-direct", "evidence": "issue:12345678-1234-4234-8234-123456789abc"}
+    }]
+  ],
+  "issues": [
+    [7, "Authority evidence", {
+      "issueType": {"name": "Task"},
+      "issueFieldValues": {
+        "nodes": [{"text": "12345678-1234-4234-8234-123456789abc", "field": {"name": "ID"}}],
+        "pageInfo": {"hasNextPage": false, "endCursor": null}
+      }
+    }],
+    [29, "Malformed legacy ruling", {
+      "labels": {
+        "nodes": [{"name": "adr"}],
+        "pageInfo": {"hasNextPage": false, "endCursor": null}
+      },
+      "body": "```json tbhbdev-record\n{\"version\": 1, \"values\": null}\n```\n"
+    }]
   ]
 }
