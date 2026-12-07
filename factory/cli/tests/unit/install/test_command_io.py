@@ -377,55 +377,36 @@ def test_main_twice_trusts_every_codex_hook_and_sets_the_environment(
     }
 
 
-def test_main_removes_home_mise_files(
-    world: World, capsys: pytest.CaptureFixture[str]
-) -> None:
-    mise_dir = world.home / ".config" / "mise"
-    mise_dir.mkdir(parents=True)
-    config = mise_dir / "config.toml"
-    lock = mise_dir / "mise.lock"
-    config.write_text('[tools]\ncue = "0.18.0"\n', encoding="utf-8")
-    lock.write_text("", encoding="utf-8")
-
-    assert command.main(["--dry-run"], "tbhbdev install") == 0
-    out = capsys.readouterr().out
-    assert f"would remove {config}\n" in out
-    assert f"would remove {lock}\n" in out
-    assert config.exists()
-    assert lock.exists()
-
-    assert command.main([], "tbhbdev install") == 0
-    assert not config.exists()
-    assert not lock.exists()
-
-
-def test_main_hooks_only_removes_home_mise_files(world: World) -> None:
-    mise_dir = world.home / ".config" / "mise"
-    mise_dir.mkdir(parents=True)
-    config = mise_dir / "config.toml"
-    lock = mise_dir / "mise.lock"
-    config.write_text('[tools]\ncue = "0.18.0"\n', encoding="utf-8")
-    lock.write_text("", encoding="utf-8")
-
-    assert command.main(["--hooks-only"], "tbhbdev install") == 0
-    assert not config.exists()
-    assert not lock.exists()
-
-
-def test_main_reports_unremovable_home_mise_file(
+@pytest.mark.parametrize("argv", [[], ["--hooks-only"], ["--dry-run"]])
+@pytest.mark.parametrize("explicit_xdg", [False, True])
+def test_main_preserves_home_mise_files(
     world: World,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
+    argv: list[str],
+    *,
+    explicit_xdg: bool,
 ) -> None:
-    mise_dir = world.home / ".config" / "mise"
+    if explicit_xdg:
+        xdg_config = world.home.parent / "explicit-xdg"
+        monkeypatch.setenv("XDG_CONFIG_HOME", str(xdg_config))
+        mise_dir = xdg_config / "mise"
+    else:
+        monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
+        mise_dir = world.home / ".config" / "mise"
     mise_dir.mkdir(parents=True)
     config = mise_dir / "config.toml"
-    config.write_text('[tools]\ncue = "0.18.0"\n', encoding="utf-8")
+    lock = mise_dir / "mise.lock"
+    config_bytes = b'[tools]\ncue = "0.18.0"\n'
+    lock_bytes = b'[tools.cue]\nversion = "0.18.0"\n'
+    config.write_bytes(config_bytes)
+    lock.write_bytes(lock_bytes)
 
-    def fail_unlink(self: Path, *, missing_ok: bool = False) -> None:
-        del self, missing_ok
-        raise OSError
-
-    monkeypatch.setattr(type(config), "unlink", fail_unlink)
-    assert command.main(["--hooks-only"], "tbhbdev install") == 1
-    assert f"could not remove {config}:" in capsys.readouterr().err
+    assert command.main(argv, "tbhbdev install") == 0
+    out = capsys.readouterr().out
+    assert config.read_bytes() == config_bytes
+    assert lock.read_bytes() == lock_bytes
+    if argv == ["--dry-run"]:
+        assert "would remove" not in out
+        assert str(config) not in out
+        assert str(lock) not in out
