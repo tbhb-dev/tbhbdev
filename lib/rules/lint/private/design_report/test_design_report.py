@@ -109,10 +109,11 @@ class DesignReportTest(TestCase):
             cwd = Path.cwd()
             os.chdir(tmp)
             try:
+                empty: dict[str, tuple[int, int]] = {}
                 for base, head, failures in (
-                    ({}, {"pkg": (2000, 40)}, ()),
-                    ({}, {"pkg": (2001, 40)}, ("2001 code lines (limit 2000)",)),
-                    ({}, {"pkg": (2000, 41)}, ("41 exports (limit 40)",)),
+                    (empty, {"pkg": (2000, 40)}, ()),
+                    (empty, {"pkg": (2001, 40)}, ("2001 code lines (limit 2000)",)),
+                    (empty, {"pkg": (2000, 41)}, ("41 exports (limit 40)",)),
                     ({"pkg": (2002, 42)}, {"pkg": (2002, 42)}, ()),
                     ({"pkg": (2002, 42)}, {"pkg": (2001, 41)}, ()),
                     (
@@ -125,7 +126,7 @@ class DesignReportTest(TestCase):
                         {"pkg": (2002, 40)},
                         ("2002 code lines (limit 2001)",),
                     ),
-                    ({"pkg": (2001, 41)}, {}, ()),
+                    ({"pkg": (2001, 41)}, empty, ()),
                 ):
                     with self.subTest(base=base, head=head):
                         for path, packages in ((old, base), (new, head)):

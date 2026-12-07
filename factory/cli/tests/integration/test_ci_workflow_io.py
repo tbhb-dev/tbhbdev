@@ -457,8 +457,7 @@ def test_ci_gates_merges_on_bazel_jobs_only() -> None:
         "pr-size",
         "conclusion",
     }
-    conclusion = _mapping(jobs["conclusion"])
-    assert set(_list(conclusion["needs"])) == set(jobs) - {
+    assert set(_list(_mapping(jobs["conclusion"])["needs"])) == set(jobs) - {
         "conclusion",
         "publish-go-modules",
     }
@@ -516,11 +515,9 @@ def test_ci_go_module_publisher_requires_an_authorized_app(
     assert result.returncode == status, result.stderr
 
 
-def test_ci_design_report_gates_pull_requests_and_uploads_an_artifact() -> None:
-    jobs = _workflow_jobs()
-    report = _mapping(jobs["design-report"])
+def test_ci_design_report_is_a_pull_request_only_artifact() -> None:
+    report = _mapping(_workflow_jobs()["design-report"])
     assert report["if"] == "github.event_name == 'pull_request'"
-    assert "design-report" in _list(_mapping(jobs["conclusion"])["needs"])
 
     steps = _workflow_steps(report)
     runs = [str(step["run"]) for step in steps if "run" in step]
@@ -617,9 +614,8 @@ def test_ci_conclusion_requires_the_selection_digest(
     event: str, targets: bytes | None, pr_size: str, accepted: bool
 ) -> None:
     conclusion = _mapping(_workflow_jobs()["conclusion"])
-    required = _list(conclusion["needs"])
     needs: dict[object, dict[str, object]] = {
-        job: {"result": "success"} for job in required
+        job: {"result": "success"} for job in _list(conclusion["needs"])
     }
     needs["pr-size"]["result"] = pr_size
     if event != "pull_request":
