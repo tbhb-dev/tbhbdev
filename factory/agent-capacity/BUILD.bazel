@@ -3,7 +3,7 @@
 
 load("@tbhb_rules//format:defs.bzl", "format_test")
 load("@tbhb_rules//repo:defs.bzl", "repo_files")
-load("@tbhb_rules_go//:defs.bzl", "go_arch_lint_test", "go_deadcode_test", "go_mod_scan_test", "go_mod_tidy_test", "gobco_test", "gomutants_test", "govulncheck", "govulncheck_test")
+load("@tbhb_rules_go//:defs.bzl", "go_arch_lint_test", "go_deadcode_test", "go_fix_test", "go_mod_scan_test", "go_mod_tidy_test", "gobco_test", "gomutants_test", "govulncheck", "govulncheck_test")
 load(":go_lint.bzl", "golangci_lint_test")
 
 # gazelle:go_visibility //factory/agent-capacity:__subpackages__
@@ -50,6 +50,14 @@ golangci_lint_test(
 go_deadcode_test(
     name = "go_deadcode_test",
     srcs = GO_TARGETS,
+)
+
+go_fix_test(
+    name = "go_fix_test",
+    srcs = GO_TARGETS,
+    go_mod = ":go.mod",
+    go_sum = ":go.sum",
+    proxy = "@agent_capacity_go_mod_proxy//:proxy",
 )
 
 go_arch_lint_test(

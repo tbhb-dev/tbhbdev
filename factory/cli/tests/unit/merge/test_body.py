@@ -17,19 +17,19 @@ from tbhbdev.merge.body import (
     wrap,
 )
 from tbhbdev.pull_request.body import (
-    FENCE,
     INLINE_CODE,
     heading_of,
     scan,
     split_blocks,
 )
+from tbhbdev.support.fence import next_fence
 
 
 def body_text(body: str) -> str:
     lines, _ = scan(body.splitlines(), 1)
     preamble, blocks, _ = split_blocks(lines)
     sections = [("", preamble), *((block.heading, block.lines) for block in blocks)]
-    parts = render_body(sections, Syntax(FENCE, INLINE_CODE, heading_of))
+    parts = render_body(sections, Syntax(INLINE_CODE, heading_of))
     return "\n\n".join(parts) + "\n" if parts else ""
 
 
@@ -255,3 +255,28 @@ def test_one_line_paragraphs_still_wrap_at_72() -> None:
 
 def test_an_empty_fence_does_not_make_a_preamble() -> None:
     assert body_text("```\n```\n") == ""
+
+
+@pytest.mark.parametrize(
+    ("marker", "line", "expected"),
+    [
+        ("", "plain text", ""),
+        ("", "```", "```"),
+        ("", "~~~~ info", "~~~~"),
+        ("", "   ```py", "```"),
+        ("", "    ```", ""),
+        ("```", "x", "```"),
+        ("```", "```", ""),
+        ("```", "  ```  ", ""),
+        ("```", "`````", ""),
+        ("```", "``` info", "```"),
+        ("````", "```", "````"),
+        ("````", "`````", ""),
+        ("```", "~~~", "```"),
+        ("~~~", "```", "~~~"),
+        ("~~~", "~~~~", ""),
+        ("```", "    ```", "```"),
+    ],
+)
+def test_next_fence(marker: str, line: str, expected: str) -> None:
+    assert next_fence(marker, line) == expected
