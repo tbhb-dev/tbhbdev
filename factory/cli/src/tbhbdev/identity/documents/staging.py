@@ -11,7 +11,7 @@ lazy from pathlib import Path
 from tbhbdev.identity.diagnostics import PROG
 from tbhbdev.identity.documents.frontmatter import Entry, stamp_text
 from tbhbdev.identity.documents.selection import stampable_docs
-from tbhbdev.repo import location as git_repo
+from tbhbdev.support import git as git_repo
 
 MERGE_HEAD = "MERGE_HEAD"
 

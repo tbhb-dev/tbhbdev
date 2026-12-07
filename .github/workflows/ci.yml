@@ -210,17 +210,14 @@ jobs:
             # runner loads and builds nothing else.
             macos_tag='(^\[|, )macos(, |\]$)'
             nightly_tag='(^\[|, )nightly-only(, |\]$)'
-            positive=$(LC_ALL=C sort "$TARGETS" | awk 'NF && !/^-/' | paste -sd+ -)
-            excluded=$(LC_ALL=C sort "$TARGETS" | awk 'NF && /^-/ { print substr($0, 2) }' | paste -sd+ -)
+            positive=$(awk 'NF && !/^-/' "$TARGETS" | jq -Rr '@json' | paste -sd ' ' -)
+            excluded=$(awk 'NF && /^-/ { print substr($0, 2) }' "$TARGETS" | jq -Rr '@json' | paste -sd ' ' -)
             if [[ -z $positive ]]; then
               echo "No macos targets."
               exit 0
             fi
-            query="attr(tags, '$macos_tag', $positive)"
-            if [[ -n $excluded ]]; then
-              query="attr(tags, '$macos_tag', ($positive) except ($excluded))"
-            fi
-            query="($query) except attr(tags, '$nightly_tag', $positive)"
+            query="let selected = set($positive) except set($excluded) in
+              attr(tags, '$macos_tag', \$selected) except attr(tags, '$nightly_tag', \$selected)"
             bazel query --config=ci --output=label "$query" >"$shard_targets"
             if [[ ! -s $shard_targets ]]; then
               echo "No macos targets."

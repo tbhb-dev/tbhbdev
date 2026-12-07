@@ -12,8 +12,8 @@ from pathlib import PurePath
 from typing import TYPE_CHECKING
 
 from tbhbdev.identity.records import Json, as_dict, sha256_64
-from tbhbdev.repo.location import read_hook_stdin
 from tbhbdev.run_telemetry import records
+from tbhbdev.support.hook_input import read_hook_stdin
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
