@@ -193,12 +193,26 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "issue_read_snapshot",
+    srcs = ["issue_read_snapshot.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":issue_client",
+        ":issue_snapshot",
+        "//factory/cli/src/tbhbdev:content_model",
+        "@cli_pip//httpx2",
+    ],
+)
+
+cli_py_library(
     name = "issue_read",
     srcs = ["issue_read.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":issue_client",
+        ":issue_read_snapshot",
         "//factory/cli/src/tbhbdev:content_model",
         "//factory/cli/src/tbhbdev/pull_request:close",
     ],
@@ -233,10 +247,23 @@ cli_py_library(
     name = "issue_snapshot",
     srcs = ["issue_snapshot.py"],
     imports = ["../.."],
+    pyi_deps = [":issue_client"],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":issue_snapshot_source",
+        "//factory/cli/src/tbhbdev:content_model",
+    ],
+)
+
+cli_py_library(
+    name = "issue_snapshot_source",
+    srcs = ["issue_snapshot_source.py"],
+    imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":issue_client",
         "//factory/cli/src/tbhbdev:content_model",
+        "//factory/cli/src/tbhbdev/gh_app:shim",
     ],
 )
 

@@ -26,7 +26,9 @@ def snap_issue(num: int, title: str, *, more_comments: bool = False) -> Json:
     c: list[object] = [{"id": "IC_1", "body": "First"}] if more_comments else []
     base: Json = {"id": f"ISSUE_{num}", "number": num, "title": title, "state": "OPEN"}
     e, cur = sp([]), "C1" if more_comments else None
-    return base | {"issueFieldValues": e, "labels": e, "comments": sp(c, cur)}
+    nested = {"issueFieldValues": e, "labels": e, "comments": sp(c, cur)}
+    extras = ("blocking", "relatesTo", "closedByPullRequestsReferences")
+    return base | nested | {"subIssues": e, "blockedBy": e} | dict.fromkeys(extras, e)
 
 
 def snap_repo(issues: list[object], cursor: str | None = None) -> Json:

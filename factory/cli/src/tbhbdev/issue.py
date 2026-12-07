@@ -69,6 +69,10 @@ def _non_negative_int(raw: str) -> int:
     return _int_at_least(raw, 0)
 
 
+def _cursor(raw: str) -> int | str:
+    return raw if raw.startswith("snap:") else _non_negative_int(raw)
+
+
 def _non_blank(raw: str) -> str:
     if not raw.strip():
         msg = "blank"
@@ -78,12 +82,9 @@ def _non_blank(raw: str) -> str:
 
 def _add_read_flags(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--json", action="store_true")
-    freshness = parser.add_mutually_exclusive_group()
-    freshness.add_argument("--offline", action="store_true")
-    freshness.add_argument("--snapshot", action="store_true")
-    freshness.add_argument("--fresh", action="store_true")
+    issue_read.add_freshness_flags(parser)
     parser.add_argument("--limit", type=_positive_int, default=None)
-    parser.add_argument("--cursor", type=_non_negative_int, default=0)
+    parser.add_argument("--cursor", type=_cursor, default=0)
 
 
 def _add_write_flags(parser: argparse.ArgumentParser) -> None:
