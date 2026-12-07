@@ -135,9 +135,9 @@ case $FAKE in
   two_and_buildifier) printf '//go:lib_test\n//go:cmd_test\n//:buildifier_test\n' ;;
   tagged) printf '//go:lib_test\n//go:manual_test\n//go:cmd_test\n' ;;
   cli_leaf)
-    [[ $(git diff --name-only "${!#}" HEAD) == factory/cli/src/tbhbdev/alpha/repo_token.py ]] || exit 8
+    [[ $(git diff --name-only "${!#}" HEAD) == factory/cli/src/tbhbdev/repo_token/command.py ]] || exit 8
     printf '//factory/cli:%s_test\n' bandit complexipy deptry pip_audit pylint pyrefly ruff vulture
-    printf '//factory/cli/tests:test_alpha_%s\n' agent_invariants repo_token
+    printf '//factory/cli/tests:test_%s\n' agent_invariants repo_token
     if [[ $* == *'"//factory/cli:mutmut_test"'* ]]; then
       printf '//factory/cli:mutmut_test\n'
     fi
@@ -416,10 +416,10 @@ FAKE_CQUERY=fail run 'tag cquery failure' pull_request "$docs_head"
 [[ $reason == 'the cquery of manual tags failed with exit status 7: ERROR: analysis failed' ]] ||
   fail 'tag cquery failure: wrong reason'
 
-cli_head=$(commit factory/cli/src/tbhbdev/alpha/repo_token.py)
+cli_head=$(commit factory/cli/src/tbhbdev/repo_token/command.py)
 BASE_SHA=$docs_head FAKE=cli_leaf run 'CLI leaf edit' pull_request "$cli_head" false 12
 cli_tests=$(printf '%s\n' "$targets" | grep '^//factory/cli/tests:')
-[[ $cli_tests == $'//factory/cli/tests:test_alpha_agent_invariants\n//factory/cli/tests:test_alpha_repo_token' ]] ||
+[[ $cli_tests == $'//factory/cli/tests:test_agent_invariants\n//factory/cli/tests:test_repo_token' ]] ||
   fail 'CLI leaf edit: wrong per-file tests'
 [[ $targets != *mutmut_test* ]] || fail 'CLI leaf edit: selected nightly mutation test'
 grep -qF 'Selected 12 test targets' "$GITHUB_STEP_SUMMARY" || fail 'CLI leaf edit: summary count'

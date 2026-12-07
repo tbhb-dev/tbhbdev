@@ -13,7 +13,7 @@ type: Reference
 
 # Gitleaks check
 
-`tbhbdev.gitleaks_check` scans text for secrets before a tool posts it. It's a thin public wrapper over the [secret scan](alpha/secret-scan.md) of `tbhbdev pr` and `tbhbdev merge`, which describes the private config, the canary rule and the visibility rules.
+`tbhbdev.gitleaks_check` scans text for secrets before a tool posts it. It's a thin public wrapper over the [secret scan](agent-tools/secret-scan.md) of `tbhbdev pr` and `tbhbdev merge`, which describes the private config, the canary rule and the visibility rules.
 
 ```python
 scan_text(text: str, what: str, *, root: Path, gitleaks: str, visibility: str) -> None

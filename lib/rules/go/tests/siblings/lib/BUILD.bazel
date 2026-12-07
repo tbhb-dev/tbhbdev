@@ -7,7 +7,10 @@ load("@tbhb_rules//repo:defs.bzl", "repo_files")
 repo_files()
 
 exports_files(
-    ["go.mod"],
+    [
+        ".golangci.yml",
+        "go.mod",
+    ],
     visibility = ["//tests:__subpackages__"],
 )
 
