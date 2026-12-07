@@ -15,3 +15,5 @@ Contributors and automation read `docs/`. Products depend on `lib/` only and mus
 - [Command-line UX for agents](standards/ux-cli-agent.md) — Rules for command output and repeatable writes.
 - [Standard for writing standards](standards/standards.md) — How to write and change a repository standard.
 - [Configuration standard](standards/configuration.md) — Layers, permissions, and origins for command-line tool settings.
+- [Go standard](standards/go.md) — Go module, toolchain, size, and error-handling rules.
+- [Go boundaries standard](standards/go-boundaries.md) — Go package layering, module placement, and import rules.
