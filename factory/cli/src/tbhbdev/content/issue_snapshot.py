@@ -302,17 +302,13 @@ class IssueSnapshotStore:
     def _read_rows(
         self, read: Callable[[str, Json], Json], work_project: str | None
     ) -> dict[str, dict[str, Json]]:
-        rows: dict[str, dict[str, Json]] = {
-            "repository": {},
-            "issue": {},
-            "work_item": {},
-        }
+        repositories: dict[str, Json] = {}
+        issues: dict[str, Json] = {}
         for repo in self.scope.access_set:
-            rows["repository"][repo], issues = self._page_repo(read, repo)
-            rows["issue"].update(issues)
-        if work_project:
-            rows["work_item"] = self._page_work_items(read, work_project)
-        return rows
+            repositories[repo], repo_issues = self._page_repo(read, repo)
+            issues.update(repo_issues)
+        work = self._page_work_items(read, work_project) if work_project else {}
+        return {"repository": repositories, "issue": issues, "work_item": work}
 
     def _publish(
         self, conn: sqlite3.Connection, targets: dict[str, dict[str, Json]]

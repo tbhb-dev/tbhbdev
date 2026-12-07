@@ -346,6 +346,7 @@ def run_if_requested(args: argparse.Namespace) -> int | None:
             or filters
             or isinstance(args.cursor, str)
             or snapshot_flag
+            or (args.snapshot and os.environ.get("EVENT_GATEWAY_URL"))
         ):
             return _run(args, filters)
     return None

@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, NoReturn, cast
 
 from tbhbdev.content.issue_client import SubprocessError
 from tbhbdev.content_model import Refused
-lazy from tbhbdev.gh_app.shim import limits
+from tbhbdev.gh_app.shim import limits
 
 if TYPE_CHECKING:
     import sqlite3
