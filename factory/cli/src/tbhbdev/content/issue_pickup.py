@@ -73,10 +73,8 @@ class _Pickup:
         self.plans = sorted(
             cast("list[_Plan]", context["plans"]), key=lambda plan: plan["priority"]
         )
-        history = {
-            self.resolve(entry["issue"]): entry
-            for entry in cast("list[_Run]", context["watcher_history"])
-        }
+        runs: list[_Run] = cast("list[_Run]", context["watcher_history"])
+        history = {self.resolve(run["issue"]): run for run in runs}
         self.active = {key: run for key, run in history.items() if run["active"]}
         self.claims = {key: _paths(run["touches"]) for key, run in self.active.items()}
         self.memberships: defaultdict[str, list[Json]] = defaultdict(list)
@@ -154,9 +152,8 @@ class _Pickup:
         stack = None
         if target := fields.get("stack_on"):
             stack = self.resolve(str(target))
-            if not fields.get("stack_reason") or not self.active.get(stack, {}).get(
-                "allow_stack"
-            ):
+            allow_stack = self.active.get(stack, {}).get("allow_stack")
+            if not fields.get("stack_reason") or not allow_stack:
                 return f"stack on {stack} is not permitted"
         if reason := self.prerequisites(key, stack):
             return reason
