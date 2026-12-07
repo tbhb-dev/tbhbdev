@@ -58,6 +58,13 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "gh_command",
+    srcs = ["gh_command.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
     name = "github",
     srcs = ["github.py"],
     imports = ["../.."],

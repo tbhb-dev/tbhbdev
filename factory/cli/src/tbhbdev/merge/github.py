@@ -3,7 +3,7 @@
 """Read the pull request, its repository rules and its merge queue from GitHub."""
 
 import json
-from typing import TYPE_CHECKING, cast
+from typing import cast
 from urllib.parse import quote
 
 from tbhbdev.identity.commit.policy import AGENT_EMAIL
@@ -30,11 +30,8 @@ from tbhbdev.merge.rules import (
     required_checks,
 )
 from tbhbdev.pull_request.metadata import NAME_WITH_OWNER, target_of_pr
-from tbhbdev.pull_request.tools import GH, find_tool, run
-from tbhbdev.support.github_graphql import GhResult, GraphQLError, graphql
-
-if TYPE_CHECKING:
-    from collections.abc import Sequence
+from tbhbdev.pull_request.tools import gh
+from tbhbdev.support.github_graphql import GraphQLError, graphql
 
 VIEW_FIELDS = (
     "title,body,headRefOid,baseRefName,state,isDraft,mergeable,"
@@ -84,16 +81,11 @@ def fetch(number: int) -> PullRequest:
     Raises:
         SystemExit: gh fails or does not return JSON.
     """
-    argv = [find_tool(GH), "pr", "view", str(number), "--json", VIEW_FIELDS]
-    done = run(argv)
+    done = gh(["pr", "view", str(number), "--json", VIEW_FIELDS])
     if done.returncode != 0:
         error = f"gh pr view failed: {' '.join(done.stderr.split())}"
         raise SystemExit(error)
     return parse_pull_request(done.stdout, AGENT_EMAIL)
-
-
-def _gh(argv: Sequence[str]) -> GhResult:
-    return run([find_tool(GH), *argv])
 
 
 def fetch_reviews(target: str, number: int, head: str) -> list[Review]:
@@ -103,7 +95,7 @@ def fetch_reviews(target: str, number: int, head: str) -> list[Review]:
         raise SystemExit(error)
     owner, repo = target.split("/", 1)
     try:
-        data = graphql(_gh, REVIEWS_QUERY, owner=owner, repo=repo, number=number)
+        data = graphql(gh, REVIEWS_QUERY, owner=owner, repo=repo, number=number)
     except GraphQLError as exc:
         if isinstance(exc.__cause__, ValueError):
             error = "gh review lookup returned invalid JSON"
@@ -119,7 +111,7 @@ def fetch_reviews(target: str, number: int, head: str) -> list[Review]:
 def own_commits(target: str, base: str, head: str) -> frozenset[str]:
     """Read the SHAs of the commits the head holds and the base branch does not."""
     endpoint = f"repos/{target}/compare/{quote(base, safe='')}...{head}"
-    done = run([find_tool(GH), "api", "--paginate", endpoint, "--jq", ".commits[].sha"])
+    done = gh(["api", "--paginate", endpoint, "--jq", ".commits[].sha"])
     if done.returncode != 0:
         error = f"gh commit ancestry lookup failed: {' '.join(done.stderr.split())}"
         raise SystemExit(error)
@@ -162,7 +154,7 @@ def verify_head(
 
 def check_repository(target: str) -> None:
     """Read the repository's merge setting and require it to be enabled."""
-    done = run([find_tool(GH), "repo", "view", target, "--json", MERGE_FIELD])
+    done = gh(["repo", "view", target, "--json", MERGE_FIELD])
     if done.returncode != 0:
         error = f"gh repo view failed: {' '.join(done.stderr.split())}"
         raise SystemExit(error)
@@ -175,7 +167,7 @@ def branch_rules(target: str, base: str) -> list[object]:
         error = "not merging: gh pr view returned no base branch"
         raise SystemExit(error)
     endpoint = f"repos/{target}/rules/branches/{quote(base, safe='')}"
-    done = run([find_tool(GH), "api", "--paginate", "--slurp", endpoint])
+    done = gh(["api", "--paginate", "--slurp", endpoint])
     if done.returncode != 0:
         error = f"gh branch rules lookup failed: {' '.join(done.stderr.split())}"
         raise SystemExit(error)
@@ -186,7 +178,7 @@ def queue_state(target: str, number: int) -> dict[str, object]:
     """Read the PR's queue status."""
     owner, repo = target.split("/", 1)
     try:
-        data = graphql(_gh, QUEUE_QUERY, owner=owner, repo=repo, number=number)
+        data = graphql(gh, QUEUE_QUERY, owner=owner, repo=repo, number=number)
     except GraphQLError as exc:
         error = f"gh merge queue lookup failed: {exc}"
         raise SystemExit(error) from exc

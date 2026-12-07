@@ -8,6 +8,7 @@ import httpx2
 
 from tbhbdev import github_tls, userconfig
 from tbhbdev.gh_app import shim as gh_shim
+from tbhbdev.support import gh_command
 
 API = "https://api.github.com"
 HOST = "github.com"
@@ -32,17 +33,15 @@ class NotFoundError(Exception):
 def _token(gh: str) -> str:
     """The `gh` login's token, from a local read that makes no GitHub request."""
     try:
-        done = subprocess.run(  # nosec B603 -- the resolved gh, fixed arguments
+        done = gh_command.run(
             [gh, "auth", "token", "--hostname", HOST],
-            capture_output=True,
-            text=True,
-            check=False,
+            stdin="",
             timeout=TIMEOUT,
         )
     except OSError, subprocess.SubprocessError:
         raise ToolError(SETUP) from None
     token = done.stdout.strip()
-    if done.returncode != 0 or not token:
+    if not token:
         raise ToolError(SETUP)
     return token
 
