@@ -32,7 +32,7 @@ def state(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
     monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path))
     monkeypatch.chdir(tmp_path)
-    return tmp_path / "state" / "tbhbdev" / "tbhb-alpha" / "opened"
+    return tmp_path / "state" / "tbhbdev" / "tbhbdev-state" / "opened"
 
 
 def test_the_ledger_path_is_the_root_hex_in_the_user_store(state: Path) -> None:
@@ -69,7 +69,7 @@ def test_record_uses_the_home_state_directory_when_xdg_is_unset(
         / ".local"
         / "state"
         / "tbhbdev"
-        / "tbhb-alpha"
+        / "tbhbdev-state"
         / "opened"
         / f"{identity_records.hx(ROOT)}.json"
     )

@@ -44,7 +44,9 @@ def test_a_newer_switch_in_another_worktree_wins(repo: Path, tmp_path: Path) -> 
         }
         claude_hooks.handle_claude(data, CLAUDE_HOOK_ENV)
     assert (
-        storage.read_record(session_file(repo / ".git" / "tbhb-alpha"))["switch_model"]
+        storage.read_record(session_file(repo / ".git" / "tbhbdev-state"))[
+            "switch_model"
+        ]
         == HAIKU
     )
     got = attribution.committer_identity(CLAUDE_COMMIT_ENV, [])

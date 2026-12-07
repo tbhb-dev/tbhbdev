@@ -1,3 +1,5 @@
+import sqlite3
+from contextlib import closing
 from typing import TYPE_CHECKING
 
 import pytest
@@ -79,3 +81,57 @@ def test_page_refuses_without_a_published_snapshot_or_a_positive_limit(
         store.page("issue", "alice", limit=1)
     with pytest.raises(Refused, match="limit"):
         store.page("issue", "alice", limit=0)
+
+
+def _age(path: Path, seconds: int) -> None:
+    with closing(sqlite3.connect(path)) as conn, conn:
+        conn.execute(
+            "UPDATE snapshot_meta SET published_at = datetime('now', ?) || '+00:00'",
+            (f"-{seconds} seconds",),
+        )
+
+
+def test_v1_offline_returns_the_last_snapshot_with_its_age(tmp_path: Path) -> None:
+    store = _bootstrap(tmp_path / "s.sqlite3", ["a", "b"])
+    _age(tmp_path / "s.sqlite3", 90)
+    result = store.run_snapshot(offline=True)
+    assert [r["address"] for r in result.rows["issue"]] == _ADDRESSES[:2]
+    assert 90 <= result.age_seconds < 120
+
+
+def test_fresh_requires_an_authorized_client_and_resets_the_age(
+    tmp_path: Path,
+) -> None:
+    store = _bootstrap(tmp_path / "s.sqlite3", ["a"])
+    _age(tmp_path / "s.sqlite3", 90)
+    with pytest.raises(Refused, match="authorized"):
+        store.run_snapshot()
+    client = sc.SnapClient(lambda _q, _v: sc.snap_repo([sc.snap_issue(1, "new")]))
+    result = store.run_snapshot(client)
+    assert result.rows["issue"][0]["title"] == "new"
+    assert result.age_seconds < 60
+
+
+def test_offline_without_a_snapshot_is_refused(tmp_path: Path) -> None:
+    store = snap.IssueSnapshotStore(tmp_path / "s.sqlite3", _SCOPE)
+    with pytest.raises(Refused, match="no snapshot published"):
+        store.run_snapshot(offline=True)
+
+
+def test_v2_revoked_credential_is_refused_offline_and_fresh(tmp_path: Path) -> None:
+    store = _bootstrap(tmp_path / "s.sqlite3", ["a", "b", "c"])
+    _, cursor = store.page("issue", "alice", limit=1)
+    assert cursor is not None
+    store.revoke_credential()
+    with pytest.raises(Refused, match="credential revoked"):
+        store.run_snapshot(offline=True)
+    with pytest.raises(Refused, match="credential revoked"):
+        store.list_rows("issue")
+    with pytest.raises(Refused, match="credential revoked"):
+        store.page("issue", "alice", limit=1, cursor=cursor)
+    client = sc.SnapClient(lambda _q, _v: sc.snap_repo([sc.snap_issue(1, "x")]))
+    with pytest.raises(Refused, match="credential revoked"):
+        store.run_snapshot(client)
+    reopened = snap.IssueSnapshotStore(tmp_path / "s.sqlite3", _SCOPE)
+    with pytest.raises(Refused, match="credential revoked"):
+        reopened.run_snapshot(offline=True)

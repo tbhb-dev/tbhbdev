@@ -104,7 +104,7 @@ def test_delegating_root_reads_the_record_in_the_given_directory(
     repo: Path, plain_checkout: Path
 ) -> None:
     # Only the repository's store has the record, not the user's.
-    sessions = repo / ".git" / "tbhb-alpha" / "sessions"
+    sessions = repo / ".git" / "tbhbdev-state" / "sessions"
     storage.write_json(
         sessions / f"{records.hx(SESSION_HASH)}.json", {"version": "3.1"}
     )

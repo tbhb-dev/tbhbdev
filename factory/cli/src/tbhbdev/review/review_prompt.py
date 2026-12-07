@@ -88,18 +88,20 @@ def _fill(text: str, values: Mapping[str, str | int]) -> str:
     return filled
 
 
-def render(
+def render(  # noqa: PLR0913 -- Shared selection arguments plus two keyword options.
     tier: Tier,
     delta: bool,  # noqa: FBT001 -- Shared selection arguments for both renderers.
     variant: Variant,
     fields: Mapping[str, str | int],
     *,
     design_report: str | None = None,
+    go: bool = False,
 ) -> str:
     """Render reviewer instructions, the five lenses and the design report.
 
     Pass head, repo, and pr in fields. Delta reviews also require base_reviewed.
     Pass the design report built for head; None says that no report exists.
+    Set go=True to include the opt-in Go review section.
     """
     values = _values(tier, variant, fields, delta=delta)
     instructions, _ = _common()
@@ -108,7 +110,8 @@ def render(
         depth += _escalation_rules()
     scope = _load("delta.txt") if delta else ""
     lenses = "\n".join(_load(f"{lens}.txt") for lens in _LENSES)
-    opening = _fill(f"{scope}{depth}\n{lenses}\n", values)
+    extra = f"\n{_load('go.txt')}" if go else ""
+    opening = _fill(f"{scope}{depth}\n{lenses}{extra}\n", values)
     report = report_section(str(values["head"]), design_report)
     return f"{opening}{report}\n{_fill(instructions, values)}"
 

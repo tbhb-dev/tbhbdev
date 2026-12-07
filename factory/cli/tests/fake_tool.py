@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-"""Fake command-line tools for the alpha tests."""
+"""Fake command-line tools for CLI tests."""
 
 import os
 import shlex
@@ -77,9 +77,7 @@ def write_test_hooks(hooks: Path) -> None:
     ):
         hook = hooks / name
         hook.write_text(
-            "#!/bin/sh\n"
-            "# tbhbdev alpha agent identity hook (tbhbdev alpha install)\n"
-            "exit 0\n"
+            "#!/bin/sh\n# tbhbdev agent identity hook (tbhbdev install)\nexit 0\n"
         )
         hook.chmod(0o755)
 

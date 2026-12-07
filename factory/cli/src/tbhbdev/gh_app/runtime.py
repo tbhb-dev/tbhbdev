@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Protocol
 lazy from collections.abc import Callable
 
 from tbhbdev import secrets
+from tbhbdev.support.base_dirs import load_base_dirs
 lazy from tbhbdev.support.model import Invalid
 
 if TYPE_CHECKING:
@@ -44,8 +45,7 @@ class Env:
 
 
 def state_root(environ: dict[str, str], home: Path) -> Path:
-    base = environ.get("XDG_STATE_HOME") or str(home / ".local" / "state")
-    return Path(base) / "gh-app"
+    return load_base_dirs(env=environ, home=home).state_home / "gh-app"
 
 
 def _resolve_openssl(resolve: Callable[[str], str] | None) -> str:

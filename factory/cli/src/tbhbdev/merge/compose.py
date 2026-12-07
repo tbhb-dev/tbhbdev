@@ -14,7 +14,6 @@ from tbhbdev.merge.message import (
     split_trailers,
 )
 from tbhbdev.pull_request.body import (
-    FENCE,
     INLINE_CODE,
     UNFINISHED_MARK,
     fence_flags,
@@ -28,7 +27,7 @@ from tbhbdev.pull_request.description import OPENED_LINE
 from tbhbdev.pull_request.prose import title_problems
 from tbhbdev.pull_request.tools import GIT, find_tool, run
 
-SYNTAX = Syntax(FENCE, INLINE_CODE, heading_of)
+SYNTAX = Syntax(INLINE_CODE, heading_of)
 REQUIRED_SECTIONS = ("Why", "Behavior change", "Verification")
 
 

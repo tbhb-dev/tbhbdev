@@ -25,6 +25,7 @@ from typing import TYPE_CHECKING, cast
 from tbhbdev import gh_agent, plugins
 from tbhbdev.repo import settings
 from tbhbdev.support import gh_command
+from tbhbdev.support.base_dirs import load_base_dirs
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -127,8 +128,7 @@ def load_config() -> settings.Config:
 
 def log_path(env: Mapping[str, str]) -> Path:
     """The log: ``tbhbdev/repo-bootstrap.jsonl`` under the XDG state directory."""
-    state = env.get("XDG_STATE_HOME") or str(Path.home() / ".local" / "state")
-    return Path(state) / "tbhbdev" / LOG_NAME
+    return load_base_dirs(env=env).state_home / "tbhbdev" / LOG_NAME
 
 
 def append_log(entry: Mapping[str, object]) -> None:

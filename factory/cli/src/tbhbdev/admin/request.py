@@ -7,8 +7,8 @@ import stat
 import tomllib
 from dataclasses import dataclass, field, replace
 from importlib.resources import files
-from pathlib import Path
 from typing import NamedTuple, cast
+lazy from pathlib import Path
 
 import httpx2
 
@@ -17,6 +17,7 @@ from tbhbdev.admin import approvals, policy, policy_paths
 from tbhbdev.admin.audit import Audit, RefusedError, record
 from tbhbdev.gh_app import api as gh_app_api
 from tbhbdev.gh_app import runtime as gh_app_runtime
+from tbhbdev.support.base_dirs import load_base_dirs
 
 MAX_RESPONSE = 1024 * 1024
 HTTP_OK = 200
@@ -56,7 +57,7 @@ class Runtime:
 
 
 def default_runtime() -> Runtime:
-    root = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state")
+    root = load_base_dirs().state_home
     directory = root / "tbhb/admin-app"
     return Runtime(
         Audit(directory), gh_app_runtime.default_env(), marker=directory / "enabled"

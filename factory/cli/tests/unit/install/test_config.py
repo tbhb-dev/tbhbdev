@@ -128,7 +128,7 @@ def test_install_config_dry_run_prints_the_diff_and_writes_nothing(
     assert harness_config.install_config("antigravity", {}, dry_run=True) == 0
     out = capsys.readouterr().out
     assert out.startswith(f"--- {path}\n+++ {path}\n@@ -0,0 +1,")
-    assert '+  "tbhbdev-alpha-identity": {\n' in out
+    assert '+  "tbhbdev-identity": {\n' in out
     assert not path.exists()
     path.parent.mkdir(parents=True)
     path.write_text('{"mine": {}}\n')

@@ -35,13 +35,13 @@ def test_ours(entry: object, *, expected: bool) -> None:
 
 
 def test_command_defaults_to_tbhbdev() -> None:
-    assert hooks.command("x") == "tbhbdev x # tbhbdev alpha install"
+    assert hooks.command("x") == "tbhbdev x # tbhbdev install"
 
 
 def test_command_quotes_the_program(tmp_path: Path) -> None:
     program = tmp_path / "state with spaces/agent-runs/n.cli/bin/tbhbdev"
     command = hooks.command("x", program=str(program))
-    assert command == f"'{program}' x # tbhbdev alpha install"
+    assert command == f"'{program}' x # tbhbdev install"
     assert hooks.ours({"command": command})
 
 
@@ -209,10 +209,10 @@ def test_agy_hooks() -> None:
         "timeout": 30,
     }
     assert hooks.agy_hooks() == {
-        "tbhbdev-alpha-run-stop": {
+        "tbhbdev-run-stop": {
             "Stop": [{**record, "command": hooks.command("run-stop-hook antigravity")}],
         },
-        "tbhbdev-alpha-identity": {
+        "tbhbdev-identity": {
             "SessionStart": [
                 {
                     "type": "command",
@@ -222,7 +222,7 @@ def test_agy_hooks() -> None:
             "PreToolUse": [{"matcher": "run_command", "hooks": [record]}],
             "PostToolUse": [{"matcher": edits, "hooks": [record]}],
         },
-        "tbhbdev-alpha-op-account": {
+        "tbhbdev-op-account": {
             "PreToolUse": [
                 {
                     "matcher": matcher,
@@ -237,7 +237,7 @@ def test_agy_hooks() -> None:
                 for matcher in ("run_command", edits)
             ],
         },
-        "tbhbdev-alpha-pull-request": {
+        "tbhbdev-pull-request": {
             "PreToolUse": [
                 {
                     "matcher": "run_command",
@@ -263,7 +263,7 @@ def test_agy_hooks() -> None:
                 }
             ],
         },
-        "tbhbdev-alpha-gh-poll": {
+        "tbhbdev-gh-poll": {
             "PreToolUse": [
                 {
                     "matcher": "run_command",
@@ -277,7 +277,7 @@ def test_agy_hooks() -> None:
                 }
             ],
         },
-        "tbhbdev-alpha-gh-config-dir": {
+        "tbhbdev-gh-config-dir": {
             "PreToolUse": [
                 {
                     "matcher": "run_command",
@@ -291,7 +291,7 @@ def test_agy_hooks() -> None:
                 }
             ],
         },
-        "tbhbdev-alpha-scripts": {
+        "tbhbdev-scripts": {
             "PreToolUse": [
                 {
                     "matcher": "run_command|write_file",
@@ -328,7 +328,7 @@ def guard_groups(groups: list[dict[str, object]]) -> list[dict[str, object]]:
         (
             cast(
                 "dict[str, list[dict[str, object]]]",
-                hooks.agy_hooks()["tbhbdev-alpha-pull-request"],
+                hooks.agy_hooks()["tbhbdev-pull-request"],
             )["PreToolUse"],
             "run_command",
         ),
@@ -340,7 +340,7 @@ def test_every_harness_config_runs_the_guard(
     (group,) = guard_groups(groups)
     assert group["matcher"] == matcher
     (handler,) = cast("list[dict[str, str]]", group["hooks"])
-    assert handler["command"] == "tbhbdev guard-gh-pr # tbhbdev alpha install"
+    assert handler["command"] == "tbhbdev guard-gh-pr # tbhbdev install"
 
 
 def test_private_run_hooks_record_sessions_and_guard_git_hooks() -> None:

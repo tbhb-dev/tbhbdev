@@ -218,6 +218,15 @@ def _lint(target, ctx):
     )
     return [report, covers]
 
+def _in_module(target, ctx):
+    if not hasattr(ctx.attr, "_go_mod"):
+        return True
+    mod_pkg = ctx.attr._go_mod.label.package
+    if not mod_pkg:
+        return True
+    pkg = target.label.package
+    return pkg == mod_pkg or pkg.startswith(mod_pkg + "/")
+
 def _golangci_lint_aspect_impl(target, ctx):
     transitive = []
     for attr in ("deps", "embed"):
@@ -228,6 +237,7 @@ def _golangci_lint_aspect_impl(target, ctx):
     direct = []
     if (ctx.rule.kind in ctx.attr._rule_kinds and
         target.label.repo_name in ("", ctx.attr._config.label.repo_name) and
+        _in_module(target, ctx) and
         GoPkgInfo in target and
         GoArchive in target and
         _own_go_files(ctx)):
@@ -285,9 +295,10 @@ def golangci_lint_aspect_factory(
         config: Label of the golangci-lint config: a `Label`, or a string
             `//pkg:file` in the main repository.
         go_mod: Label of the module's go.mod, like `config`. golangci-lint
-            then runs from its directory, as it would outside Bazel, and
-            takes the Go version from it; without it, the version is the
-            SDK's.
+            then runs from its directory, as it would outside Bazel, takes
+            the Go version from it, and lints only targets in that module's
+            package and its descendants; without it, the version is the
+            SDK's and all main-repository packages are linted.
         tool: The golangci-lint binary, a label like `config`.
         data: Files the config refers to (a depguard list, a custom
             dictionary), labels like `config`.

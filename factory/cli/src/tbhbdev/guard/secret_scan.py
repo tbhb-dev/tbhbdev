@@ -49,7 +49,7 @@ from typing import cast
 
 import tomlkit
 
-from tbhbdev.scan_config import path as scan_config_path
+from tbhbdev.guard import scan_config_path
 
 GITLEAKS_EXTENDS = ".gitleaks.toml"
 GITLEAKS_CANARY = "tbhb-private-canary"

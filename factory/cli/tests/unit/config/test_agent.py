@@ -660,8 +660,8 @@ def test_unknown_keys_name_the_full_table_and_each_key(
     node: object = table
     for step in path:
         node = cast("dict[str | int, object]", node)[step]
-    cast("Table", node).update({"zeta": 1, "alpha": 2})
-    assert refused(table) == f"{label} alpha, zeta not recognized"
+    cast("Table", node).update({"zeta": 1, "delta": 2})
+    assert refused(table) == f"{label} delta, zeta not recognized"
 
 
 def test_a_worker_is_not_registered_by_default() -> None:
