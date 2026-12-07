@@ -53,10 +53,11 @@ def test_main_fails_when_only_the_statusline_step_fails(
     assert command.main([], "p") == 1
 
 
-def test_main_installs_the_git_hooks_and_every_harness(
-    world: World, capsys: pytest.CaptureFixture[str]
+@pytest.mark.parametrize("flags", [[], ["--hooks-only"]])
+def test_main_installs_every_harness(
+    world: World, capsys: pytest.CaptureFixture[str], flags: list[str]
 ) -> None:
-    assert command.main([], "tbhbdev install") == 0
+    assert command.main(flags, "tbhbdev install") == 0
     out = capsys.readouterr().out
     for path in (
         world.home / ".claude" / "settings.json",
@@ -65,7 +66,7 @@ def test_main_installs_the_git_hooks_and_every_harness(
     ):
         assert f"wrote {path}\n" in out
         assert path.is_file()
-    assert (world.hooks / "commit-msg").is_file()
+    assert (world.hooks / "commit-msg").is_file() == (not flags)
 
 
 def test_main_hook_installs_only_the_payloads_git_hooks(

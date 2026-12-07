@@ -1,7 +1,6 @@
 """Exercise the installer script against a legacy install in a temporary home."""
 
 import os
-import shlex
 import subprocess
 import sys
 from typing import TYPE_CHECKING
@@ -24,15 +23,28 @@ FAKE_UV = r"""#!/bin/sh
 printf '%s\n' "$UV_TOOL_DIR" "$UV_TOOL_BIN_DIR" "$@" > "$HOME/uv.args"
 echo 'output from uv' >&2
 test "$INSTALL_FAIL" != uv || exit 1
-mkdir -p "$UV_TOOL_BIN_DIR" "$UV_TOOL_DIR/tbhbdev/bin"
-ln -s "$HOME/proof-python" "$UV_TOOL_DIR/tbhbdev/bin/python"
-cat > "$UV_TOOL_BIN_DIR/tbhbdev" <<EOF
+mkdir -p "$UV_TOOL_BIN_DIR"
+cat > "$UV_TOOL_BIN_DIR/tbhbdev" <<'EOF'
 #!/bin/sh
-if test "\$1" = --version; then echo "tbhbdev 0 ($TEST_REVISION)"
-elif test -n "${ADMITTED_RC:-}"; then
-  echo 'agent admission slot must be owned by the current uid' >&2
-  exit "${ADMITTED_RC}"
-else echo "${ADMITTED:-0}"; fi
+printf '%s\n' "$*" >> "$HOME/entry.calls"
+case "$*" in
+  --version) echo "tbhbdev 0 ($TEST_REVISION)" ;;
+  'alpha guard-gh-poll'|guard-gh-poll)
+    read -r event
+    test "$event" = '{}' || exit 2
+    if test "$INSTALL_FAIL" = probe; then
+      echo 'hook startup failed' >&2
+      exit 3
+    fi ;;
+  'install --hooks-only') test "$(readlink "$HOME/.local/bin/tbhbdev")" = "$0" ;;
+  'agent admitted')
+    if test -n "$ADMITTED_RC"; then
+      echo 'agent admission slot must be owned by the current uid' >&2
+      exit "$ADMITTED_RC"
+    fi
+    echo "${ADMITTED:-0}" ;;
+  *) exit 2 ;;
+esac
 EOF
 chmod +x "$UV_TOOL_BIN_DIR/tbhbdev"
 """
@@ -60,16 +72,8 @@ def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         "\n"
         "]\n"
     )
-    modules = tmp_path / "modules"
-    (modules / "tbhbdev").mkdir(parents=True)
-    (modules / "tbhbdev/__init__.py").touch()
-    table = {"first": ("math", "sqrt"), "last": ("last", "main")}
-    (modules / "tbhbdev/command.py").write_text(f"COMMAND_MODULES = {table!r}\n")
-    (modules / "last.py").write_text("main = None\n")
-    proof = f"import sys; sys.path.insert(0, {str(modules)!r}); exec(sys.argv[-1])"
-    interpreter = shlex.join([sys.executable, "-I", "-c", proof])
-    executable(tmp_path / "proof-python", f'#!/bin/sh\nexec {interpreter} "$@"\n')
     executable(live.with_name("uv"), FAKE_UV)
+    live.with_name("python3").symlink_to(sys.executable)
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("PATH", f"{live.parent}{os.pathsep}{os.environ['PATH']}")
     monkeypatch.setenv("TEST_REVISION", REVISION)
@@ -103,6 +107,7 @@ def test_script_uses_checkout_uv_pin(
     account_bin = home / ".local/bin"
     executable(account_bin / "uv", "#!/bin/sh\nexit 1\n")
     if not system_python:
+        (account_bin / "python3").unlink()
         executable(account_bin / "python3", "#!/bin/sh\nexit 1\n")
         (home / OLD_ENV / "bin/python").symlink_to(sys.executable)
 
@@ -133,22 +138,30 @@ def test_cli_switches_live_link(home: Path, capfd: pytest.CaptureFixture[str]) -
     old = home / OLD_ENV / "bin/tbhbdev"
     assert (home / BUILDS / "previous").readlink() == old
     assert old.exists()
+    assert (home / "entry.calls").read_text().splitlines() == [
+        "--version",
+        "alpha guard-gh-poll",
+        "guard-gh-poll",
+        "install --hooks-only",
+        "agent admitted",
+    ]
     assert capfd.readouterr().out.split()[:3] == [OLD, REVISION, "ok"]
 
 
-@pytest.mark.parametrize("failure", ["uv", "import", "revision"])
+@pytest.mark.parametrize("failure", ["uv", "probe", "revision"])
 def test_failed_build_keeps_live_link(
     home: Path, monkeypatch: pytest.MonkeyPatch, failure: str
 ) -> None:
     monkeypatch.setenv("INSTALL_FAIL", failure)
     monkeypatch.setenv("TEST_REVISION", OLD if failure == "revision" else REVISION)
-    if failure == "import":
-        (home / "modules/last.py").unlink()
     result = run_install()
     assert result.returncode != 0
     assert result.stdout.split()[:3] == [OLD, OLD, "failed"]
     assert (home / ".local/bin/tbhbdev").readlink() == home / OLD_ENV / "bin/tbhbdev"
     assert "output from uv" in (home / LOG).read_text()
+    if failure == "probe":
+        assert "probe exited 3: hook startup failed" in result.stderr
+        assert "install --hooks-only" not in (home / "entry.calls").read_text()
     if failure == "revision":
         monkeypatch.setenv("TEST_REVISION", REVISION)
         assert run_install().returncode == 0

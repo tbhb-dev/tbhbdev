@@ -36,12 +36,14 @@ def main(argv: list[str], prog: str) -> int:
     env = os.environ
     if args.hook:
         return session_start(env)
-    status = install_check_tools(dry_run=args.dry_run)
-    status |= install_git_hooks(None, dry_run=args.dry_run)
-    status |= install_gh_shim(dry_run=args.dry_run)
-    status |= install_ssh_shim(dry_run=args.dry_run)
+    status = 0
+    if not args.hooks_only:
+        status |= install_check_tools(dry_run=args.dry_run)
+        status |= install_git_hooks(None, dry_run=args.dry_run)
+        status |= install_gh_shim(dry_run=args.dry_run)
+        status |= install_ssh_shim(dry_run=args.dry_run)
     for harness in HARNESSES:
         status |= install_config(harness, env, dry_run=args.dry_run)
-        if harness == CLAUDE:
+        if harness == CLAUDE and not args.hooks_only:
             status |= install_statusline(env, dry_run=args.dry_run)
     return status

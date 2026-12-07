@@ -76,6 +76,10 @@ def usage(tools: Mapping[str, Tool]) -> str:
 def main(argv: Sequence[str] | None = None) -> int:
     """Run the tool argv names, passing it the rest of argv."""
     args = list(sys.argv[1:] if argv is None else argv)
+    # Keep hooks loaded by running sessions working across upgrades from
+    # builds before 4203c38e.
+    if args[:1] == ["alpha"]:
+        args = args[1:]
     if os.environ.get(_RUN_LOG_ENV) and os.environ.get(_RUN_STAMP_DIR_ENV):
         stamp.record(args)
     if args and args[0] in {"-V", "--version"}:

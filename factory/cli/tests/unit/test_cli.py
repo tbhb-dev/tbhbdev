@@ -52,6 +52,14 @@ def test_help_prints_usage_to_stdout(
 def test_usage_lists_every_tool() -> None:
     for name in cli.TOOLS:
         assert f"  {name}\n" in USAGE
+    assert "alpha" not in USAGE
+
+
+def test_legacy_prefix_preserves_version(capsys: pytest.CaptureFixture[str]) -> None:
+    assert cli.main(["--version"]) == 0
+    output = capsys.readouterr()
+    assert cli.main(["alpha", "--version"]) == 0
+    assert capsys.readouterr() == output
 
 
 @pytest.mark.parametrize("name", ["nope", "unknown-tool"])
@@ -64,18 +72,24 @@ def test_unknown_tool_fails_with_usage(
     assert captured.err == f"tbhbdev: unknown tool {name!r}\n{USAGE}"
 
 
+@pytest.mark.parametrize("prefix", [[], ["alpha"]])
 def test_tool_gets_the_rest_of_argv_and_its_program_name(
     monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    prefix: list[str],
 ) -> None:
     calls: list[tuple[list[str], str]] = []
 
     def tool(argv: list[str], prog: str) -> int:
         calls.append((argv, prog))
+        sys.stdout.write("tool output\n")
+        sys.stderr.write("tool error\n")
         return 7
 
     monkeypatch.setitem(cli.TOOLS, "fake", tool)
-    assert cli.main(["fake", "a", "--b"]) == 7
+    assert cli.main([*prefix, "fake", "a", "--b"]) == 7
     assert calls == [(["a", "--b"], "tbhbdev fake")]
+    assert capsys.readouterr() == ("tool output\n", "tool error\n")
 
 
 def test_main_reads_sys_argv_by_default(monkeypatch: pytest.MonkeyPatch) -> None:

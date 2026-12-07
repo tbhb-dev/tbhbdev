@@ -14,6 +14,7 @@ def build_parser(prog: str) -> argparse.ArgumentParser:
         ),
     )
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--hooks-only", action="store_true", help=argparse.SUPPRESS)
     mode.add_argument(
         "--dry-run", action="store_true", help="print the changes, write nothing"
     )

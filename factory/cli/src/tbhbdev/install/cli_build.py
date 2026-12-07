@@ -6,7 +6,7 @@ import shlex
 from tbhbdev.pinned_tools import resolve
 
 # This program runs even when the host's installed CLI cannot be imported.
-_INSTALL = r'''
+_INSTALL = r"""
 import fcntl
 import os
 import re
@@ -17,17 +17,11 @@ import sys
 import time
 import tomllib
 import traceback
+from contextlib import suppress
 from pathlib import Path
 from urllib.parse import parse_qsl, quote, urlencode, urlsplit, urlunsplit
 
 SHA = r"[0-9a-f]{40}"
-PROOF = """
-from importlib import import_module
-from tbhbdev.command import COMMAND_MODULES
-
-for module, function in COMMAND_MODULES.values():
-    getattr(import_module(module), function)
-"""
 
 
 def requirement(row):
@@ -86,6 +80,17 @@ def stamp(entry):
     return found[1] if found else "unknown"
 
 
+def probe_hook(entry):
+    for args in (("alpha", "guard-gh-poll"), ("guard-gh-poll",)):
+        result = subprocess.run(
+            [entry, *args], input="{}\n", capture_output=True, text=True, check=False
+        )
+        if result.returncode != 0:
+            detail = result.stderr.strip() or result.stdout.strip()
+            message = f"{' '.join(args)} probe exited {result.returncode}"
+            raise ValueError(f"{message}: {detail}" if detail else message)
+
+
 def prune(builds, entry, previous):
     admitted = subprocess.run(
         [entry, "agent", "admitted"],
@@ -135,10 +140,7 @@ def install(revision, source, live, builds, log, lock):
         raise ValueError("retained build has different extra requirements")
     if stamp(entry) != revision:
         raise ValueError("new entry point did not report the requested revision")
-    subprocess.run(
-        [build / "tbhbdev/bin/python", "-I", "-c", PROOF],
-        stdout=log, stderr=log, check=True,
-    )
+    probe_hook(entry)
     previous = builds / "previous"
     if not already_live:
         verified.touch()
@@ -147,6 +149,11 @@ def install(revision, source, live, builds, log, lock):
         if old.is_file():
             replace_link(previous, old)
         replace_link(live, entry)
+    # Both hook spellings work through the new link, including during a partial refresh.
+    subprocess.run(
+        [entry, "install", "--hooks-only"], stdin=subprocess.DEVNULL,
+        stdout=log, stderr=log, check=True, pass_fds=(lock.fileno(),),
+    )
     try:
         prune(builds, entry, previous)
     except (OSError, subprocess.SubprocessError):
@@ -179,15 +186,18 @@ def main(revision, source):
             try:
                 install(revision, source, live, builds, log, lock)
                 after, result = revision, "ok"
-            except (Exception, SystemExit):
+            except (Exception, SystemExit) as exc:
                 traceback.print_exc(file=log)
+                print(f"install cli: {exc}\nSee {log_path}", file=sys.stderr)
+                with suppress(OSError, subprocess.SubprocessError):
+                    after = stamp(live)
     finally:
         print(f"{before} {after} {result} {time.monotonic() - started:.1f}s")
     return result != "ok"
 
 
 sys.exit(main(*sys.argv[1:]))
-'''
+"""
 
 
 def script(revision: str, repo_url: str) -> str:
