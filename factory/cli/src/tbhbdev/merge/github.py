@@ -31,10 +31,9 @@ from tbhbdev.merge.rules import (
 )
 from tbhbdev.pull_request.metadata import NAME_WITH_OWNER, target_of_pr
 from tbhbdev.pull_request.tools import GH, find_tool, run
-from tbhbdev.support.github_graphql import GraphQLError, graphql
+from tbhbdev.support.github_graphql import GhResult, GraphQLError, graphql
 
 if TYPE_CHECKING:
-    import subprocess
     from collections.abc import Sequence
 
 VIEW_FIELDS = (
@@ -93,7 +92,7 @@ def fetch(number: int) -> PullRequest:
     return parse_pull_request(done.stdout, AGENT_EMAIL)
 
 
-def _gh(argv: Sequence[str]) -> subprocess.CompletedProcess[str]:
+def _gh(argv: Sequence[str]) -> GhResult:
     return run([find_tool(GH), *argv])
 
 

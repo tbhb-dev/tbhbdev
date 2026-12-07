@@ -6,7 +6,6 @@ import json
 from typing import TYPE_CHECKING, Protocol, cast, runtime_checkable
 
 if TYPE_CHECKING:
-    import subprocess
     from collections.abc import Callable, Sequence
 
 
@@ -23,7 +22,20 @@ class RestTransport(Protocol):
     ) -> object: ...
 
 
-type GhTransport = Callable[[Sequence[str]], subprocess.CompletedProcess[str]]
+class GhResult(Protocol):
+    """Completed process attributes read from a gh invocation."""
+
+    @property
+    def returncode(self) -> int: ...
+
+    @property
+    def stdout(self) -> str: ...
+
+    @property
+    def stderr(self) -> str: ...
+
+
+type GhTransport = Callable[[Sequence[str]], GhResult]
 type Transport = RestTransport | GhTransport
 
 
