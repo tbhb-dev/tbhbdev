@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@rules_go//go:def.bzl", "go_binary", "go_library")
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+
+# gazelle:go_visibility //factory/cli/go_checks:__pkg__
+# gazelle:go_visibility //factory/cli/internal/e2e:__pkg__
+
+repo_files(visibility = ["//factory/cli:__pkg__"])
+
+go_library(
+    name = "tbhbdev-next-e2e_lib",
+    testonly = True,
+    srcs = ["main.go"],
+    importpath = "go.tbhb.dev/tbhbdev/factory/cli/cmd/tbhbdev-next-e2e",
+    visibility = ["//factory/cli/go_checks:__pkg__"],
+    deps = ["//factory/cli/internal/cli"],
+)
+
+go_binary(
+    name = "tbhbdev-next-e2e",
+    testonly = True,
+    embed = [":tbhbdev-next-e2e_lib"],
+    visibility = ["//factory/cli/internal/e2e:__pkg__"],
+)
