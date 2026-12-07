@@ -13,12 +13,14 @@ import unit.guard.test_pre_push_guard_hooks_io as shared
 from unit.guard.test_pre_push_guard_hooks_io import ZERO, commit, git, guard, origin_url
 
 import tbhbdev.guard.pre_push_guard as pg
+from tbhbdev.support.process import Outcome, run
 
 # Fixtures the shared module defines, bound here so pytest finds them.
 isolated_agent_environment = shared.isolated_agent_environment
 repo = shared.repo
 signing_key_request = shared.signing_key_request
 
+PYTHON = sys.executable
 AGENT = "tbhb.dev Agent"
 AGENT_MAIL = "agent@tonyburns.net"
 
@@ -148,12 +150,12 @@ def test_an_unreadable_object_query_refuses_the_push(
         if query == "for-each-ref" and query in argv:
             return subprocess.CompletedProcess(argv, 1, "")
         if query == "batch" and argv[-1].startswith("--batch-check"):
-            return subprocess.CompletedProcess(argv, 1, "")
+            return subprocess.CompletedProcess(argv, 1, b"", b"")
         if query == "commit" and "cat-file" in argv and "commit" in argv:
-            return subprocess.CompletedProcess(argv, 1, b"")
+            return subprocess.CompletedProcess(argv, 1, b"", b"")
         return run(argv, **kwargs)
 
-    monkeypatch.setattr(pg.subprocess, "run", fail_object_query)
+    monkeypatch.setattr("tbhbdev.support.process.subprocess.run", fail_object_query)
     assert push_agent(monkeypatch, head) == 1
     tool = query if query == "for-each-ref" else "cat-file"
     assert f"git {tool}" in capsys.readouterr().err
@@ -544,3 +546,37 @@ def test_signing_refuses_when_an_agent_socket_is_set(
     monkeypatch.setenv("SSH_AUTH_SOCK", "/nonexistent")
     with pytest.raises(AssertionError, match="never reach an agent"):
         agent_commit(repo, None)
+
+
+def test_a_zero_exit_returns_its_output() -> None:
+    done = run(
+        [PYTHON, "-c", "import sys; sys.stdout.write(sys.stdin.read() + '!')"],
+        timeout=30,
+        stdin=b"hi",
+    )
+    assert (done.outcome, done.returncode, done.stdout) == (Outcome.OK, 0, b"hi!")
+    assert done.ok
+
+
+def test_a_nonzero_exit_is_failed_and_keeps_the_output() -> None:
+    script = "import sys; sys.stderr.write('bad'); sys.exit(3)"
+    done = run([PYTHON, "-c", script], timeout=30)
+    assert (done.outcome, done.returncode, done.stderr) == (Outcome.FAILED, 3, b"bad")
+    assert not done.ok
+
+
+def test_a_program_past_the_limit_is_timed_out() -> None:
+    done = run([PYTHON, "-c", "import time; time.sleep(60)"], timeout=0.5)
+    assert (done.outcome, done.returncode) == (Outcome.TIMED_OUT, None)
+    assert not done.ok
+
+
+def test_a_missing_program_is_missing() -> None:
+    done = run(["tbhbdev-no-such-program"], timeout=30)
+    assert (done.outcome, done.returncode, done.stdout) == (Outcome.MISSING, None, b"")
+
+
+def test_the_program_runs_in_the_given_directory(tmp_path: Path) -> None:
+    script = "import os; print(os.getcwd())"
+    done = run([PYTHON, "-c", script], timeout=30, cwd=tmp_path)
+    assert done.stdout.decode().strip() == str(tmp_path.resolve())

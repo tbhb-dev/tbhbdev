@@ -30,6 +30,13 @@ filegroup(
 )
 
 cli_py_library(
+    name = "process",
+    srcs = ["process.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
     name = "files",
     srcs = ["files.py"],
     imports = ["../.."],
