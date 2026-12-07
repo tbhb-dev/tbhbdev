@@ -19,6 +19,81 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  go-race-stress:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Find the last successful nightly revision
+        id: base
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          base=$(gh run list --workflow mutation-nightly.yml --event schedule \
+            --branch "$GITHUB_REF_NAME" --status success --limit 1 --json headSha \
+            --jq '.[0].headSha // empty')
+          printf 'sha=%s\n' "$base" >>"$GITHUB_OUTPUT"
+
+      - name: Set up Bazel for CI
+        uses: ./.github/actions/setup-bazel-ci
+        with:
+          targets: ""
+
+      - name: Select affected Go tests
+        id: affected
+        uses: ./.github/actions/affected-targets
+        with:
+          base: ${{ steps.base.outputs.sha }}
+          query: kind('^go_test rule$', set(//... @tbhb_rules_go//...))
+          bazel-opts: --config=ci --@rules_go//go/config:race
+
+      - name: Repeat affected Go tests with race detection
+        id: stress
+        shell: bash
+        timeout-minutes: 25
+        env:
+          TARGETS: ${{ steps.affected.outputs.file }}
+        run: |
+          # The selector also emits workspace checks, or wildcard patterns on
+          # a fallback. Keep only runnable Go tests in either case.
+          query="$RUNNER_TEMP/go-race.query"
+          {
+            printf '%s\n' "let go = kind('^go_test rule$', set("
+            jq -Rr 'select(length > 0 and (startswith("-") | not)) | @json' "$TARGETS"
+            printf '%s\n' ")) in \$go except attr(tags, '(^\\[|, )manual(, |\\]\$)', \$go)"
+          } >"$query"
+          patterns="$RUNNER_TEMP/go-race-targets.txt"
+          bazelisk query --query_file="$query" >"$patterns"
+          if [[ ! -s $patterns ]]; then
+            echo 'No affected Go tests.'
+            exit 0
+          fi
+
+          bazelisk test --config=ci --@rules_go//go/config:race \
+            --runs_per_test=20 --nocache_test_results --flaky_test_attempts=1 \
+            --test_output=errors --skip_incompatible_explicit_targets \
+            --build_event_json_file="$RUNNER_TEMP/go-race-events.json" \
+            --target_pattern_file="$patterns" 2>&1 | tee "$RUNNER_TEMP/go-race-stress.log"
+
+      - name: Upload race stress failure logs
+        if: failure() && steps.stress.outcome == 'failure'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: go-race-stress-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/go-race-stress.log
+            ${{ runner.temp }}/go-race-events.json
+
   cli-coverage:
     name: factory/cli branch coverage
     runs-on: ubuntu-26.04

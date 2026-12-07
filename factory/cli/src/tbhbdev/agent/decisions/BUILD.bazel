@@ -92,13 +92,6 @@ cli_py_library(
 )
 
 cli_py_library(
-    name = "host_names",
-    srcs = ["host_names.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-)
-
-cli_py_library(
     name = "limits",
     srcs = ["limits.py"],
     imports = ["../.."],

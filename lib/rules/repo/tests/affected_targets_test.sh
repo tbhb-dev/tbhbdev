@@ -332,7 +332,7 @@ BASE_SHA=$starlark_base FAKE_QUERY=empty run 'empty candidate query' pull_reques
 BASE_SHA=$starlark_base FAKE_WORKSPACE=empty run 'workspace checks not found' pull_request "$starlark_head"
 [[ $reason == 'the query of workspace checks failed with exit status 1' ]] || fail 'workspace checks not found: wrong reason'
 
-for event in push schedule ''; do
+for event in push ''; do
   run "event '$event'" "$event" "$docs_head"
   [[ $reason == "a '$event' event tests everything" ]] || fail 'unsupported event: wrong reason'
 done
@@ -347,6 +347,10 @@ git -c user.name=test -c user.email=test@example.invalid -c commit.gpgsign=false
 dispatch_head=$(git rev-parse HEAD)
 BASE_SHA=$base FAKE=dispatch run 'dispatch with explicit base' workflow_dispatch "$dispatch_head" false 4
 [[ $targets == $'//:gazelle_test\n//:gitleaks_history_test\n//go:cmd_test\n//go:lib_test' ]] || fail 'dispatch explicit base: wrong targets'
+BASE_SHA=$base FAKE=dispatch run 'schedule with explicit base' schedule "$dispatch_head" false 4
+[[ $targets == $'//:gazelle_test\n//:gitleaks_history_test\n//go:cmd_test\n//go:lib_test' ]] || fail 'schedule explicit base: wrong targets'
+BASE_SHA='' run 'first schedule' schedule "$dispatch_head"
+[[ $reason == *'missing from the checkout'* ]] || fail 'first schedule: expected all targets'
 BASE_SHA='' FAKE=dispatch run 'dispatch with default base' workflow_dispatch "$dispatch_head" false 3
 [[ $targets == $'//:gazelle_test\n//:gitleaks_history_test\n//go:cmd_test' ]] || fail 'dispatch default base: wrong targets'
 last=$(tail -n 1 "$ARGS_LOG")

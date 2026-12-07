@@ -26,11 +26,36 @@ cat >"$dir/bazelisk" <<'SH'
 set -euo pipefail
 case $1 in
 query)
+  if [[ $CASE == stress_* ]]; then
+    query=$(<"${2#--query_file=}")
+    [[ $query == *"kind('^go_test rule$'"* && $query == *'manual'* ]]
+    if [[ $CASE == stress_empty ]]; then
+      [[ $query == *'//:gazelle_test'* ]]
+    else
+      [[ $query == *'//example:go_test'* ]]
+      echo '//example:go_test'
+    fi
+    exit 0
+  fi
   [[ $CASE != query_failure ]] || exit 7
   [[ $CASE != empty ]] || exit 0
   echo '//example:mutation_test'
   ;;
 test)
+  if [[ $CASE == stress_* ]]; then
+    [[ $CASE == stress_flake ]]
+    [[ " $* " == *' --@rules_go//go/config:race '* ]]
+    [[ " $* " == *' --runs_per_test=20 --nocache_test_results --flaky_test_attempts=1 '* ]]
+    [[ " $* " == *' --test_output=errors '* ]]
+    for arg in "$@"; do
+      case $arg in
+      --target_pattern_file=*) cmp "${arg#*=}" <(echo '//example:go_test') ;;
+      --build_event_json_file=*) printf '{"run":2}\n' >"${arg#*=}" ;;
+      esac
+    done
+    echo 'FAIL: //example:go_test (run 2): planted flake' >&2
+    exit 3
+  fi
   if [[ $* == 'test --config=ci //factory/agent-capacity:gomutants_test' ]]; then
     # Signal the workflow shell while it is still running the gate.
     [[ $CASE != interrupted ]] || kill -TERM "$PPID"
@@ -123,6 +148,46 @@ for scenario in interrupted gate_failure success; do
   fi
 done
 
+awk '
+  /^on:$/ { triggers = 1; next }
+  /^[^ ]/ { triggers = 0 }
+  triggers && /^  schedule:/ { schedule = 1 }
+  triggers && /^  pull_request(_target)?:/ { pull_request = 1 }
+  /^  go-race-stress:$/ { job = 1; next }
+  /^  [^ ]/ { job = 0 }
+  job && /^    if: github.event_name == '\''schedule'\''$/ { nightly = 1 }
+  END { exit !(schedule && nightly && !pull_request) }
+' "$workflow" || {
+  echo 'FAIL: Go race stress must run only on the schedule' >&2
+  exit 1
+}
+
+awk '
+  /^      - name: Repeat affected Go tests with race detection$/ { found = 1; next }
+  found && /^        run: \|$/ { body = 1; next }
+  body && /^          / { sub(/^          /, ""); print; next }
+  body && /^$/ { print; next }
+  body { exit }
+' "$workflow" >"$dir/stress.sh"
+[[ -s $dir/stress.sh ]]
+for scenario in stress_empty stress_flake; do
+  echo '//:gazelle_test' >"$dir/affected"
+  [[ $scenario != stress_flake ]] || echo '//example:go_test' >>"$dir/affected"
+  status=0
+  PATH="$dir:$PATH" RUNNER_TEMP="$dir" CASE="$scenario" TARGETS="$dir/affected" \
+    bash -euo pipefail "$dir/stress.sh" || status=$?
+  if [[ $scenario == stress_empty ]]; then
+    [[ $status == 0 && ! -e $dir/go-race-stress.log ]]
+  else
+    [[ $status == 3 ]]
+    grep -q 'run 2): planted flake' "$dir/go-race-stress.log"
+    grep -q '"run":2' "$dir/go-race-events.json"
+  fi
+done
+grep -Fq 'if: failure() && steps.stress.outcome == '\''failure'\''' "$workflow"
+grep -Fq "\${{ runner.temp }}/go-race-stress.log" "$workflow"
+grep -Fq "\${{ runner.temp }}/go-race-events.json" "$workflow"
+
 # The Go module checks run on the schedule and by hand. Pull requests and
 # pushes to main skip them.
 grep -Eq '^  schedule:$' "$workflow" || {
@@ -206,4 +271,4 @@ for scenario in success fuzz_failure no_targets; do
     exit 1
   }
 done
-echo 'PASS: mutation runs, query errors, empty selections, test failures, gate step limit, timing statuses, pull request skips, advisory rescans and timed fuzzing'
+echo 'PASS: mutation runs, query errors, empty selections, test failures, gate step limit, timing statuses, pull request skips, advisory rescans, timed fuzzing, and Go race stress with its planted flaky run and logs'

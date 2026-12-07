@@ -297,6 +297,7 @@ cli_py_test(
         ":conftest",
         "//factory/cli/src/tbhbdev/agent:bazel_servers",
         "//factory/cli/src/tbhbdev/agent:credentials",
+        "//factory/cli/src/tbhbdev/agent:gh_refresh",
         "//factory/cli/src/tbhbdev/agent:host_tools",
         "//factory/cli/src/tbhbdev/agent:model",
         "//factory/cli/src/tbhbdev/agent:process_group",
