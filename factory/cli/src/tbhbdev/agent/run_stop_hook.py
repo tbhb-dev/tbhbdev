@@ -12,7 +12,7 @@ from tbhbdev.agent import push, runfiles
 from tbhbdev.identity.records import as_str, parse_line
 from tbhbdev.identity.storage import read_tail
 from tbhbdev.pull_request.size_gate import SIZE_REVIEW, size_verdict
-from tbhbdev.repo.location import git
+from tbhbdev.support.git import git
 from tbhbdev.support.hook_input import read_hook_stdin
 
 if TYPE_CHECKING:

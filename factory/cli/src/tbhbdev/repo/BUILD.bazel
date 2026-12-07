@@ -23,13 +23,6 @@ cli_py_library(
 )
 
 cli_py_library(
-    name = "location",
-    srcs = ["location.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-)
-
-cli_py_library(
     name = "bootstrap",
     srcs = ["bootstrap.py"],
     imports = ["../.."],

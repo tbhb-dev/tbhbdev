@@ -1,7 +1,4 @@
-"""Git and the GitHub `tbhb-dev` origin check.
-
-`tbhbdev.support.hook_input` builds the hook checks on these.
-"""
+"""Git commands and the GitHub `tbhb-dev` origin check."""
 
 import re
 import subprocess  # nosec B404
@@ -50,3 +47,9 @@ def git(
 def is_tbhb_dev_url(url: str) -> bool:
     """Whether a remote URL names a repository of the GitHub tbhb-dev org."""
     return TBHB_DEV_ORIGIN.fullmatch(url) is not None
+
+
+def in_tbhb_dev(cwd: Path | None = None) -> bool:
+    """Whether `cwd` is in a repository whose origin is a tbhb-dev repository."""
+    code, url = git("remote", "get-url", "--push", "origin", cwd=cwd)
+    return code == 0 and is_tbhb_dev_url(url)

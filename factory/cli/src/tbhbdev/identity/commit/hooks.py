@@ -43,7 +43,7 @@ from tbhbdev.identity.models import Ident, detect
 from tbhbdev.identity.receipts import load_edits
 from tbhbdev.identity.records import AttributionError
 from tbhbdev.identity.trailers import KEY_GEN, llm_trailers, trailer_start, utc
-from tbhbdev.repo import location as git_repo
+from tbhbdev.support import git as git_repo
 
 
 def branch_created_at(top: Path) -> str | None:

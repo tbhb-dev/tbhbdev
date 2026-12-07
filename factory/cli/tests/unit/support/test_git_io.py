@@ -1,4 +1,4 @@
-"""Tests for tbhbdev.repo.location and the hook input helpers."""
+"""Tests for Git origin detection and hook payload input."""
 
 import io
 import subprocess
@@ -8,18 +8,18 @@ from pathlib import Path
 import pytest
 from origin_urls import OTHER_URLS, TBHB_DEV_URLS
 
-from tbhbdev.repo import location
+from tbhbdev.support import git as git_repo
 from tbhbdev.support import hook_input
 
 
 @pytest.mark.parametrize("url", TBHB_DEV_URLS)
 def test_tbhb_dev_urls(url: str) -> None:
-    assert location.is_tbhb_dev_url(url)
+    assert git_repo.is_tbhb_dev_url(url)
 
 
 @pytest.mark.parametrize("url", OTHER_URLS)
 def test_other_urls(url: str) -> None:
-    assert not location.is_tbhb_dev_url(url)
+    assert not git_repo.is_tbhb_dev_url(url)
 
 
 def init(path: Path, origin: str | None) -> Path:
@@ -43,30 +43,30 @@ def isolated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_git(tmp_path: Path) -> None:
-    assert location.git("--version")[0] == 0
-    assert location.git("--version")[1].startswith("git version ")
-    assert not location.git("--version")[1].endswith("\n")
-    assert location.git("rev-parse", cwd=tmp_path)[0] == 128
-    assert location.git("--version", cwd=tmp_path / "missing") == (128, "")
+    assert git_repo.git("--version")[0] == 0
+    assert git_repo.git("--version")[1].startswith("git version ")
+    assert not git_repo.git("--version")[1].endswith("\n")
+    assert git_repo.git("rev-parse", cwd=tmp_path)[0] == 128
+    assert git_repo.git("--version", cwd=tmp_path / "missing") == (128, "")
 
 
 def test_in_tbhb_dev(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     ours = init(tmp_path / "ours", "https://github.com/tbhb-dev/x")
-    assert hook_input.in_tbhb_dev(ours)
+    assert git_repo.in_tbhb_dev(ours)
     (ours / "sub").mkdir()
-    assert hook_input.in_tbhb_dev(ours / "sub")
+    assert git_repo.in_tbhb_dev(ours / "sub")
     monkeypatch.chdir(ours / "sub")
-    assert hook_input.in_tbhb_dev()
-    assert not hook_input.in_tbhb_dev(init(tmp_path / "theirs", "git@github.com:a/x"))
-    assert not hook_input.in_tbhb_dev(init(tmp_path / "none", None))
+    assert git_repo.in_tbhb_dev()
+    assert not git_repo.in_tbhb_dev(init(tmp_path / "theirs", "git@github.com:a/x"))
+    assert not git_repo.in_tbhb_dev(init(tmp_path / "none", None))
     (tmp_path / "plain").mkdir()
-    assert not hook_input.in_tbhb_dev(tmp_path / "plain")
-    assert not hook_input.in_tbhb_dev(tmp_path / "missing")
+    assert not git_repo.in_tbhb_dev(tmp_path / "plain")
+    assert not git_repo.in_tbhb_dev(tmp_path / "missing")
 
 
 def test_in_tbhb_dev_reads_the_push_url(tmp_path: Path) -> None:
     run = init(tmp_path / "run", str(tmp_path / "mirror.git"))
-    assert not hook_input.in_tbhb_dev(run)
+    assert not git_repo.in_tbhb_dev(run)
     subprocess.run(
         [
             "git",
@@ -78,7 +78,7 @@ def test_in_tbhb_dev_reads_the_push_url(tmp_path: Path) -> None:
         ],
         check=True,
     )
-    assert hook_input.in_tbhb_dev(run)
+    assert git_repo.in_tbhb_dev(run)
 
 
 def test_in_tbhb_dev_in_a_linked_worktree(tmp_path: Path) -> None:
@@ -96,7 +96,7 @@ def test_in_tbhb_dev_in_a_linked_worktree(tmp_path: Path) -> None:
     subprocess.run(
         ["git", "-C", str(ours), "worktree", "add", "-q", str(tree)], check=True
     )
-    assert hook_input.in_tbhb_dev(tree)
+    assert git_repo.in_tbhb_dev(tree)
 
 
 @pytest.mark.parametrize(

@@ -14,11 +14,17 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "git",
+    srcs = ["git.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
     name = "hook_input",
     srcs = ["hook_input.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = ["//factory/cli/src/tbhbdev/repo:location"],
 )
 
 cli_py_library(

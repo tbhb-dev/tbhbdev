@@ -14,8 +14,7 @@ from tbhbdev.install import model
 from tbhbdev.install import scripts as git_templates
 from tbhbdev.install.git import hooks as git_hooks
 from tbhbdev.install.git import shims as git_shims
-from tbhbdev.repo import location
-from tbhbdev.support import hook_input
+from tbhbdev.support import git as git_repo
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -347,8 +346,8 @@ def test_the_shims_pattern_agrees_with_repo(
     done = run_shim(world, "commit-msg", None)
     assert done.returncode in {0, 1}
     shell = done.returncode == 1
-    assert location.is_tbhb_dev_url(url) is expected
-    assert hook_input.in_tbhb_dev(world.repo) is expected
+    assert git_repo.is_tbhb_dev_url(url) is expected
+    assert git_repo.in_tbhb_dev(world.repo) is expected
     assert shell is expected
 
 

@@ -1,9 +1,4 @@
-"""What an alpha hook payload says: its directory, its JSON and its origin.
-
-Every harness hook that `tbhbdev install` writes is user-level, so it
-fires in every repository the harness works in. Each one first asks
-`in_tbhb_dev` whether the repository it runs for has a GitHub `tbhb-dev`
-origin, and exits 0 with no output when it doesn't.
+"""The JSON and working directory from a harness hook payload.
 
 The repository comes from the hook payload, never from `$CLAUDE_PROJECT_DIR`
 or a path relative to the hook: Claude Code and Codex send `cwd`, and
@@ -16,15 +11,7 @@ import sys
 from pathlib import Path
 from typing import cast
 
-from tbhbdev.repo.location import git, is_tbhb_dev_url
-
 type Json = dict[str, object]
-
-
-def in_tbhb_dev(cwd: Path | None = None) -> bool:
-    """Whether `cwd` is in a repository whose origin is a tbhb-dev repository."""
-    code, url = git("remote", "get-url", "--push", "origin", cwd=cwd)
-    return code == 0 and is_tbhb_dev_url(url)
 
 
 def hook_cwd(data: Json) -> Path | None:

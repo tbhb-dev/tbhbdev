@@ -5,7 +5,8 @@
 from tbhbdev.guard.gh_pr.decision import approval_message, repository_message
 from tbhbdev.guard.payload import command_of, deny
 from tbhbdev.run_telemetry.refusals import send_refusal
-from tbhbdev.support.hook_input import hook_cwd, in_tbhb_dev, read_hook_stdin
+from tbhbdev.support.git import in_tbhb_dev
+from tbhbdev.support.hook_input import hook_cwd, read_hook_stdin
 
 HOOK = "guard-gh-pr"
 

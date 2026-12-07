@@ -9,7 +9,8 @@ from tbhbdev.gh_app.shim import bin_dir
 from tbhbdev.install.git.hooks import install_git_hooks
 from tbhbdev.install.model import PROG
 from tbhbdev.install.scripts import path_export
-from tbhbdev.support.hook_input import hook_cwd, in_tbhb_dev, read_hook_stdin
+from tbhbdev.support.git import in_tbhb_dev
+from tbhbdev.support.hook_input import hook_cwd, read_hook_stdin
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

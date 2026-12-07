@@ -6,8 +6,7 @@ from pathlib import Path
 from tbhbdev.install.model import PROG, InstallError
 from tbhbdev.pinned_tools import pins as tool_pins
 from tbhbdev.pinned_tools.resolve import resolve
-from tbhbdev.repo.location import git
-from tbhbdev.support.hook_input import in_tbhb_dev
+from tbhbdev.support.git import git, in_tbhb_dev
 
 
 def _resolve_pins(pins: dict[str, str], top: Path) -> None:

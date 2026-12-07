@@ -13,7 +13,8 @@ from tbhbdev.identity.models import ANTIGRAVITY, CODEX
 from tbhbdev.pull_request import draft_io as pr_draft_io
 from tbhbdev.pull_request import tools as pr_tools
 from tbhbdev.pull_request.draft import DRAFT
-from tbhbdev.support.hook_input import hook_cwd, in_tbhb_dev, read_hook_stdin
+from tbhbdev.support.git import in_tbhb_dev
+from tbhbdev.support.hook_input import hook_cwd, read_hook_stdin
 
 AGY_EDITS = agy_payload.AGY_EDIT_TOOLS
 

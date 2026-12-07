@@ -9,7 +9,7 @@ from tbhbdev.install.files import free_name, stamp
 from tbhbdev.install.git.prek import prek_install, prek_run
 from tbhbdev.install.model import PROG, InstallError
 from tbhbdev.install.scripts import SHIM_MARK, identity_shim, pre_push_shim
-from tbhbdev.repo.location import TBHB_DEV_ORIGIN, TBHB_DEV_ORIGIN_ERE
+from tbhbdev.support.git import TBHB_DEV_ORIGIN, TBHB_DEV_ORIGIN_ERE
 
 # The identity shims this command and the old install script write.
 SHIM_MARKS = (
