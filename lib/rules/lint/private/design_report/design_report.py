@@ -5,7 +5,7 @@
 import json
 import os
 import shutil
-import subprocess
+import subprocess  # nosec B404
 import sys
 import tokenize
 from pathlib import Path
@@ -64,7 +64,7 @@ def collect_api_changes(base_root: Path, head_root: Path) -> dict[str, APIChange
         new = module_dir(head_root, module_path)
         if not ((old / "go.mod").is_file() and (new / "go.mod").is_file()):
             continue
-        result = subprocess.run(  # noqa: S603
+        result = subprocess.run(  # noqa: S603  # nosec B603
             [tool, "--apidiff", str(old), str(new)],
             check=True,
             capture_output=True,
