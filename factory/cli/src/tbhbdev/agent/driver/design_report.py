@@ -81,18 +81,16 @@ def with_report(prompt: str, repository: str, head: str) -> str:
 
     The report must come from a live design-report artifact of a pull request
     run on the same repository, pull request, base and HEAD. Any failure to find
-    it leaves the brief's missing-report statement in place.
+    it leaves one missing-report statement in the brief.
     """
     number = review_brief.pull_request_of(prompt)
     if number is None:
         return prompt
+    report = None
     try:
         git_host, owner, project = repo.parts(repository)
-        report = (
-            _find(f"{owner}/{project}", number, head) if git_host == GITHUB else None
-        )
+        if git_host == GITHUB:
+            report = _find(f"{owner}/{project}", number, head)
     except _REFUSALS:
-        return prompt
-    if report is None:
-        return prompt
+        report = None
     return review_brief.attach_report(prompt, head, report)

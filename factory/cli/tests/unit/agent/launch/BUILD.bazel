@@ -45,6 +45,7 @@ cli_py_test(
     srcs = ["test_ship.py"],
     imports = ["../../.."],
     deps = [
+        "//factory/cli/src/tbhbdev:pr_loop_review_brief",
         "//factory/cli/src/tbhbdev:secrets",
         "//factory/cli/src/tbhbdev:userconfig",
         "//factory/cli/src/tbhbdev/agent:cli_bundle",

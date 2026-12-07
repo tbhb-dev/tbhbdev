@@ -16,7 +16,7 @@ import pytest
 from agent_example import LINUX, settings
 from unit.agent.decisions.test_request import BUILD
 
-from tbhbdev import secrets, userconfig
+from tbhbdev import pr_loop_review_brief, secrets, userconfig
 from tbhbdev.agent import cli_bundle, transport
 from tbhbdev.agent import settings as agent_settings
 from tbhbdev.agent.decisions import request
@@ -299,6 +299,56 @@ def test_review_brief_states_a_missing_design_report(
     prompt = shipped_prompt(brief, monkeypatch, text, github)
     assert prompt == text
     assert f"No design report is available for {COMMIT}.\n" in prompt
+
+
+LOOP_BRIEFS = {
+    "initial": (1, None, None),
+    "delta": (2, PRIOR, None),
+    "merge": (3, PRIOR, PRIOR),
+}
+
+
+def loop_brief(kind: str) -> str:
+    """The PR loop's own brief: no generic PR sentence and no placeholder."""
+    round_number, previous, merged = LOOP_BRIEFS[kind]
+    return pr_loop_review_brief.review_brief(
+        "example", 7, COMMIT, "main", round_number, previous, merged
+    )
+
+
+@pytest.mark.parametrize("kind", LOOP_BRIEFS)
+def test_loop_brief_ships_the_matching_design_report(
+    brief: Path, monkeypatch: pytest.MonkeyPatch, kind: str
+) -> None:
+    text = loop_brief(kind)
+    assert "No design report" not in text
+    prompt = shipped_prompt(brief, monkeypatch, text, fake_github())
+    section = f"Design report for {COMMIT}:\n{REPORT}\n"
+    assert prompt.startswith(text.rstrip("\n"))
+    assert prompt.endswith(section)
+    assert prompt.count(REPORT) == 1
+    assert "No design report" not in prompt
+
+
+@pytest.mark.parametrize("kind", LOOP_BRIEFS)
+@pytest.mark.parametrize(
+    "github",
+    [fake_github(head=STALE), fake_github(base=STALE), unreachable],
+    ids=["wrong-head", "wrong-base", "unreachable"],
+)
+def test_loop_brief_states_a_missing_design_report_once(
+    brief: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    github: Callable[[str], bytes],
+    kind: str,
+) -> None:
+    text = loop_brief(kind)
+    prompt = shipped_prompt(brief, monkeypatch, text, github)
+    notice = f"No design report is available for {COMMIT}.\n"
+    assert prompt.startswith(text.rstrip("\n"))
+    assert prompt.endswith(notice)
+    assert prompt.count("No design report") == 1
+    assert "Design report for" not in prompt
 
 
 def test_brief_without_a_pull_request_is_shipped_unchanged(
