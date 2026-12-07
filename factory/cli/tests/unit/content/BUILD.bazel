@@ -35,7 +35,6 @@ cli_py_test(
     deps = [
         ":issue_create_cases",
         "//factory/cli/src/tbhbdev/content:issue_relationships",
-        "//factory/cli/src/tbhbdev/content:issue_snapshot",
         "//factory/cli/src/tbhbdev/content:issues",
         "//factory/cli/src/tbhbdev/pull_request:close",
         "//factory/cli/src/tbhbdev/pull_request:repository",

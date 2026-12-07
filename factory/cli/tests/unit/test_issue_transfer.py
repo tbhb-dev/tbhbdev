@@ -1,9 +1,12 @@
 import json
+from dataclasses import dataclass
 from unittest.mock import Mock
+lazy from pathlib import Path
 
 import pytest
 
 from tbhbdev import cli
+from tbhbdev.content import issue_snapshot as snap
 
 _ID = "12345678-1234-4234-8234-123456789abc"
 
@@ -226,3 +229,99 @@ def test_issue_move_refuses_incomplete_history(
     assert _move() == 1
     assert "cannot scan incomplete issue history" in capsys.readouterr().err
     github.scan.assert_not_called()
+
+
+SNAP_REPO = "example/demo"
+
+
+@dataclass
+class SnapFake:
+    """Two issues, the first with two Work items on separate pages."""
+
+    buffered: list[snap.Change]
+    edit_on_page: dict[str, object] | None = None
+    broken: tuple[str, int, int] | None = None
+
+    def issues(self, repo: str, page: int) -> list[dict[str, object]]:
+        if self.edit_on_page is not None:
+            self.buffered.append(snap.Change(repo, 1, self.edit_on_page))
+        stored: list[dict[str, object]] = [
+            {"number": 1, "title": "old"},
+            {"number": 2, "title": "two"},
+        ]
+        return stored if page == 1 else []
+
+    def work_items(self, repo: str, issue: int, page: int) -> list[dict[str, object]]:
+        if self.broken == (repo, issue, page):
+            message = "page failed"
+            raise RuntimeError(message)
+        if issue != 1 or page > 2:
+            return []
+        return [{"number": page, "title": f"item {page}"}]
+
+
+def store(
+    tmp_path: Path, credential: str = "token", access: tuple[str, ...] = (SNAP_REPO,)
+) -> snap.Snapshot:
+    return snap.Snapshot(tmp_path / "snap.db", snap.scope_key(credential, access))
+
+
+def test_edit_during_bootstrap_is_published(tmp_path: Path) -> None:
+    buffered: list[snap.Change] = []
+    source = SnapFake(buffered, edit_on_page={"number": 1, "title": "new"})
+    db = store(tmp_path)
+
+    db.bootstrap(source, [SNAP_REPO], buffered)
+
+    assert db.issues(SNAP_REPO)[1]["title"] == "new"
+    assert db.issues(SNAP_REPO)[2]["title"] == "two"
+    assert [item["title"] for item in db.work_items(SNAP_REPO, 1)] == [
+        "item 1",
+        "item 2",
+    ]
+
+
+def test_buffered_delete_removes_the_issue_and_its_work_items(tmp_path: Path) -> None:
+    db = store(tmp_path)
+
+    db.bootstrap(SnapFake([]), [SNAP_REPO], [snap.Change(SNAP_REPO, 1, None)])
+
+    assert list(db.issues(SNAP_REPO)) == [2]
+    assert db.work_items(SNAP_REPO, 1) == []
+
+
+def test_failed_nested_page_publishes_nothing(tmp_path: Path) -> None:
+    db = store(tmp_path)
+    db.bootstrap(SnapFake([]), [SNAP_REPO], [])
+    failing = SnapFake([], broken=(SNAP_REPO, 1, 2))
+
+    with pytest.raises(RuntimeError, match="page failed"):
+        db.bootstrap(
+            failing,
+            [SNAP_REPO],
+            [snap.Change(SNAP_REPO, 2, {"number": 2, "title": "x"})],
+        )
+
+    assert db.issues(SNAP_REPO)[2]["title"] == "two"
+    assert len(db.work_items(SNAP_REPO, 1)) == 2
+
+
+def test_failed_first_bootstrap_leaves_the_store_empty(tmp_path: Path) -> None:
+    db = store(tmp_path)
+
+    with pytest.raises(RuntimeError, match="page failed"):
+        db.bootstrap(SnapFake([], broken=(SNAP_REPO, 1, 1)), [SNAP_REPO], [])
+
+    assert db.issues(SNAP_REPO) == {}
+
+
+def test_another_access_set_does_not_see_the_rows(tmp_path: Path) -> None:
+    store(tmp_path).bootstrap(SnapFake([]), [SNAP_REPO], [])
+
+    assert store(tmp_path, access=(SNAP_REPO, "example/other")).issues(SNAP_REPO) == {}
+    assert store(tmp_path, credential="other").issues(SNAP_REPO) == {}
+    assert set(store(tmp_path).issues(SNAP_REPO)) == {1, 2}
+
+
+def test_scope_key_ignores_access_order() -> None:
+    assert snap.scope_key("t", ["b", "a"]) == snap.scope_key("t", ("a", "b", "a"))
