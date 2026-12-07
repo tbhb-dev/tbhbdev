@@ -1,18 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
+# cspell:words gometrics
 
 import json
+import os
+import shutil
+from contextlib import redirect_stdout
+from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase, main
 
 from comparison import difference
-from metrics import measure
+from metrics import measure, median_test_reach
 
 from design_report import main as run_report
-from design_report import read_tree
+from design_report import read_tree, snapshot
 
 FIXTURES = Path(__file__).with_name("testdata")
+
+
+def failure(argv: list[str]) -> type[Exception]:
+    try:
+        run_report(argv)
+    except (ValueError, OSError) as error:
+        return type(error)
+    raise AssertionError(argv)
 
 
 class DesignReportTest(TestCase):
@@ -26,6 +39,99 @@ class DesignReportTest(TestCase):
         assert (init["fan_in"], init["test_files"]) == (1, 2)
         assert report["totals"]["cumulative_component_dependency"] == 2
         assert report["totals"]["initializers_with_statements"] == 0
+
+    def test_go_report_matches_python_shared_metrics(self) -> None:
+        # factory/cli/cmd/gometrics measures the same three packages and
+        # expects these numbers in its Go test.
+        python = measure(
+            {
+                "a": "import b\nimport c\n\n\ndef run():\n    b.g()\n    c.f()\n",
+                "b": "import c\n\n\ndef g():\n    c.f()\n",
+                "c": "def f():\n    pass\n",
+            },
+            {},
+        )
+        go = snapshot(FIXTURES / "go_base.json")
+        shared = ("fan_in", "fan_out", "instability", "functions", "public_names")
+        for name, metrics in go["modules"].items():
+            with self.subTest(name=name):
+                assert {k: metrics[k] for k in shared} == {
+                    k: python["modules"][name][k] for k in shared
+                }
+        total = "cumulative_component_dependency"
+        assert go["totals"][total] == python["totals"][total] == 3
+
+    def test_go_base_and_head_change(self) -> None:
+        base = snapshot(FIXTURES / "go_base.json")
+        head = snapshot(FIXTURES / "go_head.json")
+        report = difference(base, head)
+        assert "| cumulative component dependency | 3 | 4 | +1 |" in report
+        assert "<code>d</code> (new) — fan out 0 → 1, functions 0 → 1" in report
+        assert "<code>c</code> — fan in 2 → 3" in report
+        assert median_test_reach(head) == 0
+
+    def test_standard_report_appends_go_section(self) -> None:
+        # The shared entry point reads two Python trees and the Go collector
+        # output of each side, as preflight and CI call it.
+        go = ["--go", str(FIXTURES / "go_base.json"), str(FIXTURES / "go_head.json")]
+        python, combined = StringIO(), StringIO()
+        with TemporaryDirectory() as tmp:
+            (Path(tmp) / "tests").mkdir()
+            shutil.copytree(FIXTURES / "src", Path(tmp) / "src")
+            argv = [tmp, tmp]
+            cwd = Path.cwd()
+            os.chdir(tmp)
+            try:
+                with redirect_stdout(python):
+                    assert run_report(argv) == 0
+                with redirect_stdout(combined):
+                    assert run_report([*argv, *go]) == 0
+                # A broken collection must not give a Python-only report.
+                assert failure([*argv, "--go", go[1]]) is ValueError
+                missing = failure([*argv, "--go", "missing.json", "missing.json"])
+                assert missing is FileNotFoundError
+            finally:
+                os.chdir(cwd)
+        report = combined.getvalue()
+        assert report.startswith(python.getvalue())
+        python_part, go_part = report.split("# Go design report")
+        assert "cumulative component dependency | 2 | 2 | +0 |" in python_part
+        assert "| cumulative component dependency | 3 | 4 | +1 |" in go_part
+        assert "<code>d</code> (new)" in go_part
+
+    def test_apidiff_distinguishes_additions_from_breaking_changes(self) -> None:
+        go = ["--go", str(FIXTURES / "go_base.json"), str(FIXTURES / "go_head.json")]
+        apidiff = ["--apidiff", str(FIXTURES / "apidiff.json")]
+        output = StringIO()
+        with TemporaryDirectory() as tmp:
+            (Path(tmp) / "tests").mkdir()
+            shutil.copytree(FIXTURES / "src", Path(tmp) / "src")
+            argv = [tmp, tmp]
+            cwd = Path.cwd()
+            os.chdir(tmp)
+            try:
+                with redirect_stdout(output):
+                    assert run_report([*argv, *go, *apidiff]) == 0
+                assert failure([*argv, "--apidiff"]) is ValueError
+                assert (
+                    failure([*argv, "--apidiff", "missing.json"]) is FileNotFoundError
+                )
+            finally:
+                os.chdir(cwd)
+        report = output.getvalue()
+        assert "## Exported API changes" in report
+        api_part = report.split("## Exported API changes")[1]
+        assert "<code>go.tbhb.dev/tbhbdev/factory/config</code>" in api_part
+        assert "<code>go.tbhb.dev/tbhbdev/factory/support</code>" in api_part
+        config_part, support_part = api_part.split(
+            "<code>go.tbhb.dev/tbhbdev/factory/support</code>"
+        )
+        breaking, additions = config_part.split("Additions:")
+        assert "Breaking:" in breaking
+        assert "Load: changed from func(string) string to func(int) string" in breaking
+        assert "Reload: added" in additions
+        assert "Breaking:" not in support_part
+        assert "Extra: added" in support_part
 
     def test_difference(self) -> None:
         base = measure({"pkg.a": "pass"}, {})

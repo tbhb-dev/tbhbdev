@@ -2,13 +2,22 @@
 # Copyright Tony Burns
 
 from html import escape
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypedDict
 
 from graph import LINE_LIMIT
 
 if TYPE_CHECKING:
     from graph import ModuleMetrics
     from metrics import Report
+
+
+class APIDiffModule(TypedDict):
+    breaking: list[str]
+    additions: list[str]
+
+
+class APIDiffReport(TypedDict):
+    modules: dict[str, APIDiffModule]
 
 
 def totals_table(base: dict[str, int], head: dict[str, int]) -> str:
@@ -28,8 +37,8 @@ def module_limits(metrics: ModuleMetrics) -> list[str]:
     limits = []
     if metrics["lines"] > LINE_LIMIT:
         limits.append(f"{metrics['lines']} lines (limit {LINE_LIMIT})")
-    if metrics["initializer_statements"]:
-        limits.append(f"{metrics['initializer_statements']} initializer statements")
+    if statements := metrics.get("initializer_statements"):
+        limits.append(f"{statements} initializer statements")
     return limits
 
 
@@ -44,8 +53,8 @@ def changed_row(name: str, old: ModuleMetrics, new: ModuleMetrics) -> str:
     return f"- {label(name)}{status}{detail}"
 
 
-def difference(base: Report, head: Report) -> str:
-    result = ["# CLI design report", "", totals_table(base["totals"], head["totals"])]
+def difference(base: Report, head: Report, title: str = "CLI design report") -> str:
+    result = [f"# {title}", "", totals_table(base["totals"], head["totals"])]
     before, after = base["modules"], head["modules"]
     rows = [
         changed_row(name, before.get(name, {}), after.get(name, {}))
@@ -61,4 +70,27 @@ def difference(base: Report, head: Report) -> str:
     ]
     if offenders:
         result.extend(("", "## New modules over limits", "", *offenders))
+    return "\n".join(result) + "\n"
+
+
+def apidiff_section(report: APIDiffReport) -> str:
+    result = ["## Exported API changes"]
+    modules = report.get("modules", {})
+    if not modules:
+        result.extend(("", "- No modules checked."))
+        return "\n".join(result) + "\n"
+    for name in sorted(modules):
+        diff = modules[name]
+        result.extend(("", f"### {label(name)}"))
+        breaking = diff.get("breaking", [])
+        additions = diff.get("additions", [])
+        if not breaking and not additions:
+            result.extend(("", "- No exported API changes."))
+            continue
+        if breaking:
+            result.extend(("", "Breaking:", *(f"- {label(item)}" for item in breaking)))
+        if additions:
+            result.extend(
+                ("", "Additions:", *(f"- {label(item)}" for item in additions))
+            )
     return "\n".join(result) + "\n"

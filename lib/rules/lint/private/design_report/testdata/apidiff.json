@@ -1,0 +1,18 @@
+{
+  "modules": {
+    "go.tbhb.dev/tbhbdev/factory/config": {
+      "breaking": [
+        "go.tbhb.dev/tbhbdev/factory/config: Load: changed from func(string) string to func(int) string"
+      ],
+      "additions": [
+        "go.tbhb.dev/tbhbdev/factory/config: Reload: added"
+      ]
+    },
+    "go.tbhb.dev/tbhbdev/factory/support": {
+      "breaking": [],
+      "additions": [
+        "go.tbhb.dev/tbhbdev/factory/support: Extra: added"
+      ]
+    }
+  }
+}
