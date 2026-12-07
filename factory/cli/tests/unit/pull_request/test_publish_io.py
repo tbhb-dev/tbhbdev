@@ -34,6 +34,7 @@ from tbhbdev.identity import records, sessions
 from tbhbdev.identity.claude import commands
 from tbhbdev.identity.trailers import format_value, replace_trailer_fields
 from tbhbdev.pull_request import attribution as pr_attribution
+from tbhbdev.pull_request import github as pr_github
 from tbhbdev.pull_request import opened
 from tbhbdev.pull_request.draft import DRAFT
 
@@ -50,6 +51,13 @@ def built(value: str) -> str:
 
 def value(**attrs: str) -> str:
     return format_value(attrs)
+
+
+def test_gh_dry_run_reports_success_and_no_output(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert pr_github.invoke_gh(["gh", "pr"], "b\n", dry_run=True) == (0, "")
+    assert capsys.readouterr().out == "gh pr\n\nb\n"
 
 
 def test_create_scans_the_final_title_and_body(

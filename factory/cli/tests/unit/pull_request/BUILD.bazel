@@ -344,6 +344,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/identity/claude:commands",
         "//factory/cli/src/tbhbdev/pull_request:attribution",
         "//factory/cli/src/tbhbdev/pull_request:draft",
+        "//factory/cli/src/tbhbdev/pull_request:github",
         "//factory/cli/src/tbhbdev/pull_request:opened",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
@@ -446,22 +447,6 @@ cli_py_test(
         ":pr_test_support",
         "//factory/cli/src/tbhbdev/pull_request:repository",
         "//factory/cli/src/tbhbdev/pull_request:size_gate",
-        "//factory/cli/src/tbhbdev/pull_request:tools",
-        "//factory/cli/tests:conftest",
-        "//factory/cli/tests:fake_tool",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_tools_io",
-    srcs = ["test_tools_io.py"],
-    data = ["//:cli_check_inputs"],
-    imports = ["../.."],
-    deps = [
-        ":pr_test_support",
-        "//factory/cli/src/tbhbdev/pinned_tools:pins",
-        "//factory/cli/src/tbhbdev/pull_request:github",
         "//factory/cli/src/tbhbdev/pull_request:tools",
         "//factory/cli/tests:conftest",
         "//factory/cli/tests:fake_tool",
