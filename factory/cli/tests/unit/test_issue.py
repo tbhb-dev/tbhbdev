@@ -1,16 +1,15 @@
+import hashlib
 import io
 import json
 import shlex
 import uuid
+from pathlib import Path
 from types import SimpleNamespace
-from typing import TYPE_CHECKING
+from typing import cast
 
 import pytest
 
 from tbhbdev import cli, issue_import
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 
 @pytest.mark.parametrize("verb", ["link", "link-sub", "unlink-sub", "block", "unblock"])
@@ -882,3 +881,98 @@ def test_record_audit(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> Non
     assert capsys.readouterr() == ("", "")
     assert cli.main(["issue", "record-audit", str(tmp_path / "m.json")]) == 2
     assert "cannot read issue records:" in capsys.readouterr().err
+
+
+@pytest.fixture
+def decision_snapshot(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    fixture = Path(__file__).with_name("testdata") / "decision_reads.json"
+    data = json.loads(fixture.read_text(encoding="utf-8"))
+    cases = data["cases"] + [
+        {"number": n, "title": "Extra", "record": {"scope": ["extra"]}}
+        for n in range(10, 22)
+    ]
+    nodes = []
+    for case in cases:
+        n = case["number"]
+        record = data["record"] | {
+            "id": f"decision:{n}",
+            "basis": [f"issue:example/rulings#{n}"],
+        }
+        envelope = json.dumps({"version": 1, "values": record | case.get("record", {})})
+        node = data["issue"] | {"id": f"I_{n}", "number": n, "title": case["title"]}
+        node["body"] = f"Ruling text.\n\n```json tbhbdev-record\n{envelope}\n```\n"
+        nodes.append(node | case.get("issue", {}))
+    journal = tmp_path / "journal"
+    journal.mkdir()
+    key = hashlib.sha256(b"example/rulings#6").hexdigest()
+    (journal / f"issue-{key}.json").write_text(
+        '{"pending_steps": ["link"]}', encoding="utf-8"
+    )
+
+    def graphql(*_args: object) -> dict[str, object]:
+        issues = {"nodes": nodes, "pageInfo": {"hasNextPage": False}}
+        return {"data": {"repository": {"issues": issues}}}
+
+    monkeypatch.setenv("TBHBDEV_ISSUE_JOURNAL", str(tmp_path / "journal"))
+    monkeypatch.setenv("TBHBDEV_ISSUE_SNAPSHOT", str(tmp_path / "rulings.sqlite3"))
+    monkeypatch.setenv("TBHBDEV_SNAPSHOT_CREDENTIAL", "decision-test")
+    monkeypatch.setattr("tbhbdev.content.issue_client.GitHubClient.graphql", graphql)
+
+
+@pytest.mark.usefixtures("decision_snapshot")
+def test_decision_precedent_at_two_dates(capsys: pytest.CaptureFixture[str]) -> None:
+    def read(query: str, at: str, *flags: str) -> list[dict[str, object]]:
+        command = ["issue", "decision", "precedent", query, "--repo", "example/rulings"]
+        assert (
+            cli.main([*command, "--at", at, "--scope", "delivery", "--json", *flags])
+            == 0
+        )
+        return cast(
+            "list[dict[str, object]]", json.loads(capsys.readouterr().out)["decisions"]
+        )
+
+    before = read("courier", "2026-12-02", "--fresh")
+    assert [(row["id"], row["validity"]) for row in before] == [("decision:1", "valid")]
+    after = read("courier", "2026-12-06", "--history")
+    assert {row["id"] for row in after} == {"decision:2", "decision:3"}
+    assert all(row["history"] for row in after)
+    assert read("amendment", "2026-12-02") == []
+    for at in ("2026-12-02", "2026-12-06"):
+        [row] = read("restricted", at)
+        assert row["authority"] == row["validity"] == "unknown"
+        assert "decision:99" not in json.dumps(row["links"])
+    assert len(read("extra", "2026-12-06", "--scope", "extra")) == 10
+
+
+@pytest.mark.usefixtures("decision_snapshot")
+def test_decision_reads_report_basis_and_authority(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    common = ["--repo", "example/rulings", "--json", "--at", "2026-12-06"]
+    for verb, reference in (("show", "decision:1"), ("view", "example/rulings#1")):
+        assert cli.main(["issue", "decision", verb, reference, "--fresh", *common]) == 0
+        result = json.loads(capsys.readouterr().out)
+        [row] = result["decisions"]
+        assert result["index_age_seconds"] >= 0
+        assert row["state"] == "closed"
+        assert row["validity"] == "superseded"
+        assert row["decider"] == "Operator"
+        assert row["decided_by"] == "@tbhb"
+        assert row["basis"] == ["issue:example/rulings#1"]
+        assert row["links"]["superseded_by"] == ["decision:2"]
+        assert "history" not in row
+    assert cli.main(["issue", "decision", "list", *common]) == 0
+    rows = {row["id"]: row for row in json.loads(capsys.readouterr().out)["decisions"]}
+    assert [rows[f"decision:{n}"]["authority"] for n in (2, 5, 6, 8)] == [
+        "operator",
+        "unknown",
+        "unknown",
+        "operator",
+    ]
+    assert cli.main(["issue", "decision", "search", "relay", *common]) == 0
+    [relay] = json.loads(capsys.readouterr().out)["decisions"]
+    assert (relay["id"], relay["validity"]) == ("decision:5", "valid")
+    assert cli.main(["issue", "decision", "search", "nonexistent", *common]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["decisions"] == []
+    assert result["message"] == "No matching decisions."

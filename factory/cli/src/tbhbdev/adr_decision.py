@@ -1,7 +1,8 @@
-"""Read the Decision issue contract from a GitHub issue response."""
+"""Read Decision issues and their records."""
 
 import re
 from dataclasses import dataclass
+from datetime import date, datetime
 from typing import Self, cast
 
 from tbhbdev.content_model import Json, Refused
@@ -74,3 +75,31 @@ class Decision:
             " ".join(options[selected].split()),
             " ".join(_required(sections, UNDO).split()),
         )
+
+
+def _operator_source(source: Json, at: date) -> bool:
+    operator = {"login": "tbhb"}
+    edited = source.get("lastEditedAt")
+    stamp = edited or source.get("createdAt")
+    return (
+        source.get("author") == operator
+        and (not edited or source.get("editor") == operator)
+        and isinstance(stamp, str)
+        and datetime.fromisoformat(stamp).date() <= at
+    )
+
+
+def operator_basis(
+    issue: Json, evidence: tuple[str, ...], record_id: str, at: date
+) -> bool:
+    """Check the cited primary Decision issue or its Operator comment."""
+    basis = f"issue:{issue['address']}"
+    if basis in evidence and _operator_source(issue, at):
+        return True
+    return any(
+        f"{basis}#issuecomment-{comment['databaseId']}" in evidence
+        and f"Decision: {record_id}" in str(comment.get("body", "")).splitlines()
+        and _operator_source(comment, at)
+        for comment in cast("list[Json]", issue.get("comments", []))
+        if comment.get("databaseId") is not None
+    )

@@ -194,12 +194,28 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "issue_read_snapshot",
+    srcs = ["issue_read_snapshot.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":issue_client",
+        ":issue_journal",
+        ":issue_snapshot",
+        "//factory/cli/src/tbhbdev:adr_decision",
+        "//factory/cli/src/tbhbdev:content_decision_record",
+        "//factory/cli/src/tbhbdev:content_model",
+    ],
+)
+
+cli_py_library(
     name = "issue_read",
     srcs = ["issue_read.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":issue_client",
+        ":issue_read_snapshot",
         "//factory/cli/src/tbhbdev:content_model",
         "//factory/cli/src/tbhbdev/pull_request:close",
     ],

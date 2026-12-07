@@ -8,6 +8,7 @@ import subprocess  # nosec B404
 import sys
 from argparse import ArgumentTypeError
 from contextlib import nullcontext
+from datetime import UTC, date, datetime
 from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -27,6 +28,7 @@ from tbhbdev import (
 from tbhbdev.content import issue_client, issue_read, issue_relations, issue_transfer
 from tbhbdev.content import issues as content
 from tbhbdev.content.issue_client import GitHubClient, SubprocessError, visibility
+from tbhbdev.content.issue_read_snapshot import read_decisions, snapshot_store
 from tbhbdev.content.issues import IssueRef, WorkNote
 from tbhbdev.support import locks
 from tbhbdev.userconfig import ConfigError
@@ -37,7 +39,7 @@ _NOTE = re.compile(r"\A---(\r?\n)(.*?)^---[ \t]*(?=\r?$)", re.MULTILINE | re.DOT
 EXIT_STALE = 75
 
 READ_VERBS = frozenset({"list", "show"})
-NEW_VERBS = READ_VERBS | {"update", "comment", "reopen", "view", "move"}
+NEW_VERBS = READ_VERBS | {"update", "comment", "reopen", "view", "move", "decision"}
 
 
 class _UsageError(Exception):
@@ -70,6 +72,10 @@ def _non_negative_int(raw: str) -> int:
     return _int_at_least(raw, 0)
 
 
+def _cursor(raw: str) -> int | str:
+    return raw if raw.startswith("snap:") else _non_negative_int(raw)
+
+
 def _non_blank(raw: str) -> str:
     if not raw.strip():
         msg = "blank"
@@ -79,12 +85,9 @@ def _non_blank(raw: str) -> str:
 
 def _add_read_flags(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--json", action="store_true")
-    freshness = parser.add_mutually_exclusive_group()
-    freshness.add_argument("--offline", action="store_true")
-    freshness.add_argument("--snapshot", action="store_true")
-    freshness.add_argument("--fresh", action="store_true")
+    issue_read.add_freshness_flags(parser)
     parser.add_argument("--limit", type=_positive_int, default=None)
-    parser.add_argument("--cursor", type=_non_negative_int, default=0)
+    parser.add_argument("--cursor", type=_cursor, default=0)
 
 
 def _add_write_flags(parser: argparse.ArgumentParser) -> None:
@@ -111,6 +114,23 @@ def _build_new_parser(prog: str) -> _Parser:
 
     view = sub.add_parser("view", help="View a GitHub issue.")
     issue_transfer.add_flags(sub.add_parser, listing, view, _non_blank)
+
+    decision = sub.add_parser("decision", help="Read Decision records.")
+    reads = decision.add_subparsers(dest="read", required=True)
+    for name in ("show", "view", "search", "list", "precedent"):
+        reader = reads.add_parser(name)
+        reader.set_defaults(ref=None, query=None, scope=[])
+        if name in {"show", "view"}:
+            reader.add_argument("ref", type=_non_blank)
+        if name in {"search", "precedent"}:
+            reader.add_argument("query", type=_non_blank)
+        if name == "precedent":
+            reader.add_argument("--scope", action="append", type=_non_blank)
+        reader.add_argument("--at", type=date.fromisoformat, metavar="YYYY-MM-DD")
+        reader.add_argument("--repo", action="append", metavar="OWNER/REPO")
+        reader.add_argument("--json", action="store_true")
+        reader.add_argument("--history", action="store_true")
+        reader.add_argument("--fresh", action="store_true")
 
     update = sub.add_parser("update", help="Update an existing issue.")
     update.add_argument("--title", type=_non_blank, default=None)
@@ -310,6 +330,32 @@ def _run_snapshot_write(args: argparse.Namespace) -> str:
     return json.dumps({"dry_run": args.dry_run, "issue": updated})
 
 
+def _run_decision(args: argparse.Namespace) -> int:
+    ref = issue_read.qualified_ref(args.ref) if args.ref else None
+    repos = args.repo or ([f"{ref.owner}/{ref.repo}"] if ref else [])
+    repos = issue_read.repositories(repos, None)
+    store = snapshot_store(repos)
+    snapshot = store.run_snapshot(
+        GitHubClient() if args.fresh else None, offline=not args.fresh
+    )
+    args.at = args.at or datetime.now(UTC).date()
+    rows = [
+        row
+        for row in snapshot.rows["issue"]
+        if row.get("repo") in store.scope.access_set
+    ]
+    decisions = read_decisions(rows, args, userconfig.issue_journal_path())
+    result = {
+        "decisions": decisions,
+        "at": args.at.isoformat(),
+        "index_age_seconds": snapshot.age_seconds,
+    }
+    if not decisions:
+        result["message"] = "No matching decisions."
+    print(json.dumps(result, indent=None if args.json else 2, ensure_ascii=False))
+    return 0
+
+
 def _run_new(argv: list[str], prog: str) -> int:
     args = argparse.Namespace()
     try:
@@ -317,6 +363,8 @@ def _run_new(argv: list[str], prog: str) -> int:
         args = parser.parse_args(argv)
         if args.verb == "update" and args.title is None and args.state is None:
             parser.error("update needs --title or --state")
+        if args.verb == "decision":
+            return _run_decision(args)
         if (status := issue_transfer.run_if_requested(args)) is not None:
             return status
         output = _run_read(args) if args.verb in READ_VERBS else _run_write(args)

@@ -106,10 +106,20 @@ class IssueJournal:
         Path(stream.name).replace(self.root / f"{name}.json")
 
     def _load(self, name: str) -> Json | None:
-        path = self.root / f"{name}.json"
-        if path.is_file():
+        return self._read(self.root / f"{name}.json")
+
+    @staticmethod
+    def _read(path: Path) -> Json | None:
+        try:
             return cast("Json", json.loads(path.read_text(encoding="utf-8")))
-        return None
+        except FileNotFoundError:
+            return None
+
+    @classmethod
+    def has_pending_steps(cls, root: Path, issue_id: str) -> bool:
+        """Check the existing journal without creating files."""
+        state = cls._read(root / f"{cls._key('issue', issue_id)}.json") or {}
+        return bool(state.get("pending_steps"))
 
     @contextmanager
     def lock_ids(self, ids: Sequence[str]) -> Generator[None]:

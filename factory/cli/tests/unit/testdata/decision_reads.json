@@ -1,0 +1,81 @@
+{
+  "record": {
+    "type": "Decision",
+    "status": "active",
+    "decider": "Operator",
+    "decided_by": "@tbhb",
+    "reversible": true,
+    "dates": {
+      "decided": "2026-12-01"
+    },
+    "undo": "Revert the ruling.",
+    "scope": [
+      "delivery"
+    ]
+  },
+  "issue": {
+    "issueFieldValues": {"nodes": [], "pageInfo": {"hasNextPage": false}},
+    "comments": {"nodes": [], "pageInfo": {"hasNextPage": false}},
+    "labels": {"nodes": [], "pageInfo": {"hasNextPage": false}},
+    "subIssues": {"nodes": [], "pageInfo": {"hasNextPage": false}},
+    "blockedBy": {"nodes": [], "pageInfo": {"hasNextPage": false}},
+
+    "state": "CLOSED",
+    "author": {
+      "login": "tbhb"
+    },
+    "createdAt": "2026-12-01T00:00:00Z",
+    "issueType": {
+      "name": "Decision"
+    }
+  },
+  "cases": [
+    {"number": 1, "title": "Courier ruling", "record": {"status": "superseded"}},
+    {
+      "number": 2,
+      "title": "Replacement",
+      "record": {
+        "status": "amended",
+        "dates": {"decided": "2026-12-04"},
+        "links": {"supersedes": ["decision:1"]}
+      }
+    },
+    {
+      "number": 3,
+      "title": "Amendment",
+      "record": {
+        "dates": {"decided": "2026-12-05"},
+        "scope": [],
+        "links": {"amends": ["decision:2"]}
+      }
+    },
+    {
+      "number": 4,
+      "title": "Restricted case",
+      "record": {"status": "superseded", "links": {"superseded_by": ["decision:99"]}}
+    },
+    {
+      "number": 5,
+      "title": "Relay",
+      "record": {"basis": ["issue:example/rulings#5", "report:operator-chat-2026-12-01"]},
+      "issue": {"author": {"login": "builder"}}
+    },
+    {"number": 6, "title": "Pending"},
+    {"number": 7, "title": "Other courier ruling", "record": {"scope": ["billing"]}},
+    {
+      "number": 8,
+      "title": "Recorded authorization",
+      "record": {"basis": ["issue:example/rulings#8#issuecomment-42"]},
+      "issue": {
+        "author": {"login": "builder"},
+        "comments": {
+          "nodes": [{
+            "databaseId": 42, "author": {"login": "tbhb"},
+            "body": "Decision: decision:8", "createdAt": "2026-12-01T00:00:00Z"
+          }],
+          "pageInfo": {"hasNextPage": false}
+        }
+      }
+    }
+  ]
+}

@@ -413,9 +413,9 @@
     ],
     [
       ["list", "--repo", "octo/demo", "--offline"],
-      "", 64,
+      "", 1,
       "",
-      "tbhbdev issue: GitHub list options require a live read\n",
+      "tbhbdev issue: no snapshot published\n",
       []
     ],
     [
