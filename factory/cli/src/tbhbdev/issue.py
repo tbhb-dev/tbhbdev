@@ -248,11 +248,8 @@ def _run_vault(args: argparse.Namespace, vault: Path) -> str:
     if not note.is_relative_to(vault):
         msg = "the issue note must be inside the vault"
         raise _UsageError(msg)
-    with (
-        nullcontext()
-        if args.lock_held
-        else locks.locked_path(vault / ".lock", os.O_WRONLY | os.O_APPEND | os.O_CREAT)
-    ):
+    flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT
+    with nullcontext() if args.lock_held else locks.locked_path(vault / ".lock", flags):
         raw = note.read_bytes()
         if args.if_sha != sha256(raw).hexdigest():
             msg = "vault note changed or --if-sha was omitted"
