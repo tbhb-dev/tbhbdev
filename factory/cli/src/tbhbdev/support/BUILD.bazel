@@ -176,3 +176,10 @@ cli_py_library(
         ":resolve",
     ],
 )
+
+cli_py_library(
+    name = "locks",
+    srcs = ["locks.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)

@@ -1,7 +1,6 @@
 """Check and reserve host-wide launch slots."""
 
 import argparse
-import fcntl
 import os
 import pwd
 import stat
@@ -12,6 +11,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from tbhbdev.agent.model import Invalid, Profile
+from tbhbdev.support import locks
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -99,7 +99,7 @@ def _claim_time(directory: int, name: str, owner_ids: set[int]) -> float | None:
         stamp = f"claim-{name}-{uid}"
         with suppress(FileNotFoundError), _slot(directory, stamp, owner_ids) as fd:
             try:
-                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                locks.acquire(fd, blocking=False)
             except BlockingIOError:
                 return os.fstat(fd).st_mtime
     return None
@@ -115,7 +115,7 @@ def _stamp_claim(
     stamp_name = f"claim-{name}-{os.getuid()}"
     with ExitStack() as stamp, suppress(PermissionError):
         fd = stamp.enter_context(_slot(directory, stamp_name, owner_ids, create=True))
-        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        locks.acquire(fd, blocking=False)
         os.utime(fd)
         slot.push(stamp.pop_all())
 
@@ -129,7 +129,7 @@ def _active(
         if name.startswith(f"{profile}-"):
             with _slot(directory, name, owner_ids) as fd:
                 try:
-                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    locks.acquire(fd, blocking=False)
                 except BlockingIOError:
                     active[name] = _claim_time(directory, name, owner_ids)
     return active
@@ -157,7 +157,7 @@ def _available(
         _directory(root) as directory,
         _slot(directory, "admission.lock", owner_ids, create=True) as guard,
     ):
-        fcntl.flock(guard, fcntl.LOCK_EX)
+        locks.acquire(guard)
         held = _held(directory, owner_ids)
         if sum(map(len, held.values())) >= limit:
             message = (
@@ -189,7 +189,7 @@ def reserve(
             names = (f"{profile}-{i}" for i in range(len(active) + 1))
             name = next(candidate for candidate in names if candidate not in active)
             fd = slot.enter_context(_slot(directory, name, owner_ids, create=True))
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            locks.acquire(fd, blocking=False)
             _stamp_claim(slot, directory, name, owner_ids)
         yield
 
@@ -205,7 +205,7 @@ def active_count(root: Path, accounts: tuple[str, ...]) -> tuple[int, int]:
         _directory(root) as directory,
         _slot(directory, "admission.lock", owner_ids, create=True) as guard,
     ):
-        fcntl.flock(guard, fcntl.LOCK_EX)
+        locks.acquire(guard)
         now = time.time()
         claimed = [
             at

@@ -3,7 +3,7 @@
 import httpx2
 import pytest
 
-from tbhbdev.agent import signing_keys
+from tbhbdev.guard import signing_keys
 
 
 def keys_transport(
