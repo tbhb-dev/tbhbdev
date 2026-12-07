@@ -33,8 +33,8 @@ from typing import TYPE_CHECKING
 
 from tbhbdev import issue_import, issue_link, userconfig
 from tbhbdev.config import loader
+from tbhbdev.content import issue_link_edges, task_parent
 from tbhbdev.content import issues as content
-from tbhbdev.content import task_parent
 from tbhbdev.identity import trailers as identity_trailers
 from tbhbdev.identity import worker_identity
 from tbhbdev.identity.commit import grammar as identity_commit_grammar
@@ -373,6 +373,8 @@ def relationship_edge(
     if verb == "link" and args.parent is not None:
         return "unlink-sub" if args.remove else "link-sub", args.parent, first
     if verb == "link":
+        if args.duplicate_of is not None:
+            return "duplicate", first, args.duplicate_of
         verb = "unblock" if args.remove else "block"
     return verb, first, second
 
@@ -381,21 +383,45 @@ def write_relationship(args: argparse.Namespace) -> int:
     """Send the relationship write to content."""
     verb, first, second = relationship_edge(args)
     repo = pr_repository.origin_repository() if not first[0] or not second[0] else ""
+    first_ref, second_ref = issue_ref(first, repo), issue_ref(second, repo)
     try:
-        result = RELATIONSHIP_WRITES[verb](
-            issue_ref(first, repo),
-            issue_ref(second, repo),
-            caller="tbhbdev issue",
-            dry_run=args.dry_run,
-        )
+        if verb == "duplicate":
+            edge = content.write_duplicate(
+                first_ref, second_ref, remove=args.remove, dry_run=args.dry_run
+            )
+            result = None
+        else:
+            result = RELATIONSHIP_WRITES[verb](
+                first_ref, second_ref, caller="tbhbdev issue", dry_run=args.dry_run
+            )
+            edge = (
+                issue_link_edges.Edge.between(
+                    issue_link_edges.Kind.PARENT, second_ref, first_ref
+                )
+                if verb.endswith("-sub")
+                else issue_link_edges.Edge.between(
+                    issue_link_edges.Kind.BLOCKER, first_ref, second_ref
+                )
+            )
     except subprocess.CalledProcessError as exc:
         print(exc.stderr, end="", file=sys.stderr)
         return exc.returncode
-    except content.Refused as exc:
+    except (content.Refused, RuntimeError) as exc:
         print(exc, file=sys.stderr)
         return 1
     if result is not None:
         print(json.dumps(result))
+    elif args.verb == "link":
+        print(
+            json.dumps(
+                {
+                    "issue": edge.issue.issue_id,
+                    "target": edge.target.issue_id,
+                    "forward": edge.forward,
+                    "reverse": edge.reverse,
+                }
+            )
+        )
     return 0
 
 
@@ -406,7 +432,11 @@ def build_parser(prog: str | None = None) -> argparse.ArgumentParser:
     )
     sub = parser.add_subparsers(dest="kind", required=True)
     for kind in ("pr", "issue"):
-        one = sub.add_parser(kind).add_subparsers(dest="verb", required=True)
+        suffix = f" {kind}"
+        kind_prog = parser.prog.removesuffix(suffix) + suffix
+        one = sub.add_parser(kind, prog=kind_prog).add_subparsers(
+            dest="verb", required=True
+        )
         closing = one.add_parser("close")
         closing.add_argument("number", type=int)
         closing.add_argument("--dry-run", action="store_true")

@@ -447,6 +447,13 @@ def test_relationship_write(
             1,
         ),
         (
+            ["block", "#9", "--blocking", "example/demo#7"],
+            ("POST", "/dependencies/blocked_by", {"issue_id": 123}),
+            "example/demo",
+            {"issue_id": 123},
+            1,
+        ),
+        (
             ["unblock", "example/demo#7", "--blocked-by", "example/other#9"],
             ("DELETE", "/dependencies/blocked_by/123", None),
             "example/other",
@@ -508,6 +515,79 @@ def test_issue_relationship(
         assert output.out == ""
         (entry,) = audit(tmp_path)
         assert entry["caller"] == "tbhbdev issue"
+
+
+@pytest.mark.parametrize(
+    ("flag", "directions", "write"),
+    [
+        (
+            "--parent",
+            ("parent", "sub_issue"),
+            ("POST", f"{CHILD.path}/sub_issues", {"sub_issue_id": 456}),
+        ),
+        (
+            "--blocked-by",
+            ("blocked_by", "blocks"),
+            ("POST", f"{REF.path}/dependencies/blocked_by", {"issue_id": 123}),
+        ),
+    ],
+)
+def test_link_reports_the_written_edge(
+    flag: str,
+    directions: tuple[str, str],
+    write: Call,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    client = RecordingClient(visibility="public")
+    monkeypatch.setattr(cw, "GitHubClient", lambda: client)
+    argv = ["issue", "link", REF.issue_id, flag, CHILD.issue_id]
+    assert close_main(argv, prog="tbhbdev issue") == 0
+    assert client.calls[-1] == write
+    forward, reverse = directions
+    assert json.loads(capsys.readouterr().out) == {
+        "issue": REF.issue_id,
+        "target": CHILD.issue_id,
+        "forward": forward,
+        "reverse": reverse,
+    }
+
+
+@pytest.mark.parametrize("remove", [False, True])
+def test_link_duplicate_reports_the_written_edge(
+    remove: bool, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    client = RecordingClient(
+        visibility="public",
+        issues={REF.path: {"node_id": "DUP"}, CHILD.path: {"node_id": "CANONICAL"}},
+    )
+    answer = {"data": {"unmarkIssueAsDuplicate": {"duplicate": {"state": "OPEN"}}}}
+    graphql = Mock(return_value=answer)
+    monkeypatch.setattr(client, "graphql", graphql)
+    monkeypatch.setattr(cw, "GitHubClient", lambda: client)
+    argv = ["issue", "link", REF.issue_id, "--duplicate-of", CHILD.issue_id]
+    assert close_main([*argv, *(["--remove"] if remove else [])]) == 0
+    query, variables = graphql.call_args.args
+    if remove:
+        assert "unmarkIssueAsDuplicate" in query
+        assert variables == {
+            "input": {"duplicateId": "DUP", "canonicalId": "CANONICAL"}
+        }
+    else:
+        assert "closeIssue" in query
+        assert variables == {
+            "input": {
+                "issueId": "DUP",
+                "duplicateIssueId": "CANONICAL",
+                "stateReason": "DUPLICATE",
+            }
+        }
+    assert json.loads(capsys.readouterr().out) == {
+        "issue": REF.issue_id,
+        "target": CHILD.issue_id,
+        "forward": "duplicate_of",
+        "reverse": "duplicates",
+    }
 
 
 @pytest.mark.parametrize("ref", ["7", "#0", "#-7", "#²", "bad#7", "example/..#7"])

@@ -659,6 +659,20 @@ def test_depth_at_the_limit_is_accepted() -> None:
     assert checks.check_sub_issue(api, PARENT, CHILD) == (1001, 1002)
 
 
+def test_adding_a_subtree_checks_the_depth_of_its_descendants() -> None:
+    api = fake_for_link()
+    above = None
+    for number in range(100, 100 + checks.MAX_DEPTH - 2):
+        ref = issue_client.IssueRef("example", "demo", number)
+        api.put(ref, kind="Feature", parent=above)
+        above = ref
+    api.put(PARENT, kind="Feature", parent=above)
+    api.put(CHILD, children=1)
+
+    with pytest.raises(Refused, match="deeper than 8 levels"):
+        checks.check_sub_issue(api, PARENT, CHILD)
+
+
 def test_sub_issue_cycle_is_refused() -> None:
     api = fake_for_link()
     api.put(PARENT, kind="Feature", parent=CHILD)

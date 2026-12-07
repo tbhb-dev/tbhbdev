@@ -11,6 +11,7 @@ from urllib.parse import unquote
 from tbhbdev.content import (
     issue_create,
     issue_journal,
+    issue_link_edges,
     issue_projects,
     issue_relationships,
     issue_roll_up,
@@ -366,6 +367,23 @@ def unlink_dependency(
     return issue_relationships.unlink_dependency(
         blocked, blocker, client=api, caller=caller, dry_run=dry_run
     )
+
+
+def write_duplicate(
+    issue: IssueRef, target: IssueRef, *, remove: bool, dry_run: bool
+) -> issue_link_edges.Edge:
+    """Write and audit a duplicate relationship with the issues App."""
+    api = _client(None, f"{issue.owner}/{issue.repo}")
+    edge = issue_link_edges.write_duplicate(
+        api, issue, target, remove=remove, dry_run=dry_run
+    )
+    if not dry_run:
+        _audit(
+            issue,
+            "unlink_duplicate" if remove else "link_duplicate",
+            caller="tbhbdev issue",
+        )
+    return edge
 
 
 def add_to_project(  # noqa: PLR0913 -- Public plugin interface.
