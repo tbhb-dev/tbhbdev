@@ -9,7 +9,7 @@ lazy from pathlib import Path
 from tbhbdev.agent import credentials, host_tools, push
 from tbhbdev.agent.decisions import repo
 from tbhbdev.agent.model import Invalid, Profile
-from tbhbdev.gh_app.runtime import GhAppError
+from tbhbdev.gh_app.runtime import GitHubAppError
 from tbhbdev.guard import pre_push_guard, secret_scan
 
 if TYPE_CHECKING:
@@ -95,7 +95,7 @@ def publish(run: Run, workspace: Path, *, save_dirty: bool = True) -> str:
             return publish_commit(run, directory, ref, base, tip)
     except Invalid as exc:
         return f"kept local: {exc}"
-    except (*FAILURES, GhAppError) as exc:
+    except (*FAILURES, GitHubAppError) as exc:
         # Never format subprocess errors with str(): it would leak command arguments.
         if isinstance(exc, subprocess.CalledProcessError):
             detail = f"exit status {exc.returncode}"

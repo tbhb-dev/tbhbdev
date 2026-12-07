@@ -74,7 +74,7 @@ class ReviewSubmission:
     metadata: dict[str, object] | None = None
 
 
-class Api(Protocol):
+class ReviewAPI(Protocol):
     def request(
         self, method: str, path: str, payload: dict[str, object] | None = None
     ) -> object: ...
@@ -189,7 +189,14 @@ def _active_id(entry: object, expected: Marker, author: str, state: str) -> int 
 
 
 def find_existing(  # noqa: PLR0913, PLR0917
-    api: Api, repo: str, pr: int, head_sha: str, run: str, author: str, *, state: str
+    api: ReviewAPI,
+    repo: str,
+    pr: int,
+    head_sha: str,
+    run: str,
+    author: str,
+    *,
+    state: str,
 ) -> int | None:
     """Page through GET /repos/{repo}/pulls/{pr}/reviews?per_page=100.
 
@@ -215,7 +222,7 @@ def find_existing(  # noqa: PLR0913, PLR0917
         page += 1
 
 
-def check_head(api: Api, path: str, commit: str) -> None:
+def check_head(api: ReviewAPI, path: str, commit: str) -> None:
     """Refuse a draft for a head that is no longer current."""
     live = api.request("GET", path)
     match cast("_Pull", live):  # pragma: no mutate -- runtime no-op
@@ -226,7 +233,7 @@ def check_head(api: Api, path: str, commit: str) -> None:
             raise ReviewError(message)
 
 
-def send_review(api: Api, review: ReviewSubmission) -> int | None:
+def send_review(api: ReviewAPI, review: ReviewSubmission) -> int | None:
     """Submit the review and return the ID if provided."""
     return submit_review(
         api.request,
@@ -287,7 +294,7 @@ def attribution(value: str | None) -> str:
 
 
 def post(
-    api: Api, doc: ReviewDoc, *, author: str, identity_value: str | None
+    api: ReviewAPI, doc: ReviewDoc, *, author: str, identity_value: str | None
 ) -> tuple[Literal["posted", "exists"], int | None]:
     """Post the schema 2 verdict as a GitHub review event after validation.
 
@@ -317,7 +324,7 @@ def post(
 
 
 def dismiss(
-    api: Api,
+    api: ReviewAPI,
     repo: str,
     pr: int,
     review_id: int,
@@ -353,7 +360,7 @@ def dismiss(
 
 
 def reply(
-    api: Api,
+    api: ReviewAPI,
     repo: str,
     pr: int,
     review_id: int,

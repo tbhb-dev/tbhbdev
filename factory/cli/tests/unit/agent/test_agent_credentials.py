@@ -147,7 +147,7 @@ def test_each_credential_only_reaches_its_destination(
         ValueError,
         KeyError,
         TypeError,
-        runtime.GhAppError,
+        runtime.GitHubAppError,
     ],
 )
 def test_review_token_failure_never_delivers_the_broad_token(
@@ -233,7 +233,7 @@ def test_installation_token_is_read_only(
         seen.append(keywords)
         if failure == "mint":
             message = "request failed"
-            raise runtime.GhAppError(message)
+            raise runtime.GitHubAppError(message)
         return api.Minted("example-installation", 2000)
 
     monkeypatch.setattr(api, "mint_token", mint)
@@ -245,7 +245,7 @@ def test_installation_token_is_read_only(
     references = host_settings().credentials[0]
     if failure:
         with pytest.raises(
-            Invalid if failure == "host" else runtime.GhAppError
+            Invalid if failure == "host" else runtime.GitHubAppError
         ) as caught:
             credentials.installation_token(references, repository)
         if failure == "host":
@@ -340,7 +340,7 @@ def test_missing_credentials_report_only_label_and_reference(
 
     def installation(*_args: object) -> str:
         message = "unprinted-marker"
-        raise runtime.GhAppError(message)
+        raise runtime.GitHubAppError(message)
 
     monkeypatch.setattr(secrets, "read", read)
     if profile != "app":
@@ -571,14 +571,14 @@ def test_build_refuses_when_the_pull_requests_app_token_fails(
     def fail(*_args: object, **keywords: object) -> api.Minted:
         seen.append(keywords)
         message = "never-log"
-        raise runtime.GhAppError(message)
+        raise runtime.GitHubAppError(message)
 
     monkeypatch.setattr(api, "mint_token", fail)
     monkeypatch.setitem(VALUES, "example/app/pem", "example-pem")
     with pytest.raises(Invalid) as caught:
         credentials.deliver(run_request(), pull_requests_settings(), tmp_path)
     assert len(seen) == 1
-    assert str(caught.value) == f"{BUILD_REFUSAL} (step: mint; error: GhAppError)"
+    assert str(caught.value) == f"{BUILD_REFUSAL} (step: mint; error: GitHubAppError)"
     assert caught.value.__cause__ is None
     assert not (tmp_path / "gh" / "hosts.yml").exists()
 

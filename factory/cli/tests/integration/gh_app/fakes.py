@@ -106,7 +106,7 @@ def env_for(
     github: Github,
     *,
     now: int = NOW,
-    openssl: gh_app_runtime.OpenSsl = gh_app_runtime.run_openssl,
+    openssl: gh_app_runtime.OpenSSL = gh_app_runtime.run_openssl,
 ) -> gh_app_runtime.Env:
     return gh_app_runtime.Env(
         tmp_path / "state", lambda: now, store.factory, openssl, github.transport

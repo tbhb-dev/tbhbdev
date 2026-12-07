@@ -23,9 +23,9 @@ from tbhbdev import (
     issue_record_audit,
     issue_status,
 )
-from tbhbdev.content import issue_read, issue_relations
+from tbhbdev.content import issue_client, issue_read, issue_relations
 from tbhbdev.content import issues as content
-from tbhbdev.content.issue_client import GhClient, SubprocessError, audit, visibility
+from tbhbdev.content.issue_client import GitHubClient, SubprocessError, visibility
 from tbhbdev.content.issues import IssueRef, WorkNote
 lazy from tbhbdev.pull_request import close
 
@@ -178,7 +178,7 @@ def _run_github(args: argparse.Namespace, ref: IssueRef) -> str:
         request = (args.request_id, args.if_version)
         note = WorkNote(args.body, args.kind, args.corrects, original, request)
         return json.dumps(content.add_comment(ref, note, dry_run=args.dry_run))
-    api = GhClient()
+    api = GitHubClient()
     current = api.rest("GET", ref.path)
     _check_version(args, current.get("version"))
     payload = _fields(args, current.get("state"))
@@ -190,7 +190,7 @@ def _run_github(args: argparse.Namespace, ref: IssueRef) -> str:
     if args.dry_run:
         return json.dumps({"dry_run": True, "issue": current | payload})
     updated = api.rest("PATCH", ref.path, dict(payload))
-    audit(ref, args.verb, "pass")
+    issue_client.audit(ref, args.verb, "pass")
     return json.dumps({"dry_run": False, "issue": updated})
 
 
@@ -420,7 +420,7 @@ def _skip_other_type(source: str, prog: str) -> int | None:
         print(f"{prog}: expected owner/repo#N, got {source!r}", file=sys.stderr)
         return 2
     try:
-        found = GhClient().rest("GET", ref.path)
+        found = GitHubClient().rest("GET", ref.path)
     except (OSError, subprocess.SubprocessError, ValueError) as exc:
         print(f"{prog}: cannot read the issue type: {exc}", file=sys.stderr)
         return 2
@@ -465,7 +465,7 @@ def _read(source: str) -> tuple[str, str | None]:
         return sys.stdin.read(), None
     if (ref := issue_read.qualified_ref(source)) is None:
         return Path(source).read_text(encoding="utf-8"), None
-    issue = GhClient().rest("GET", ref.path)
+    issue = GitHubClient().rest("GET", ref.path)
     text = f"# {issue['title']}\n\n{issue.get('body') or ''}"
     return text, issue_check.issue_type_name(issue)
 

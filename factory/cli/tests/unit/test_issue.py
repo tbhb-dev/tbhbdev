@@ -569,7 +569,7 @@ def test_lint_reads_a_reference_without_the_vault(
             }
 
     calls = fake_lint(monkeypatch)
-    monkeypatch.setattr("tbhbdev.issue.GhClient", Client)
+    monkeypatch.setattr("tbhbdev.issue.GitHubClient", Client)
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.chdir(tmp_path)
     assert cli.main(["issue", "lint", "o/r#7"]) == 0

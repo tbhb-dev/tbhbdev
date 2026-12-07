@@ -210,8 +210,8 @@ def test_fault_publication(
     ("error", "cause"),
     [
         (
-            rescue.GhAppError("installation unavailable"),
-            "GhAppError: installation unavailable",
+            rescue.GitHubAppError("installation unavailable"),
+            "GitHubAppError: installation unavailable",
         ),
         (ValueError("x" * 400), "ValueError: " + "x" * 400),
         (

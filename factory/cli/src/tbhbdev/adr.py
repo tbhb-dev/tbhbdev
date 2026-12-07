@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING
 
 from tbhbdev import runner
 from tbhbdev.adr_decision import Decision
-from tbhbdev.content.issue_client import Client, GhClient
+from tbhbdev.content.issue_client import Client, GitHubClient
 from tbhbdev.content_decision_record import check_decision_record
 from tbhbdev.content_model import Refused
 from tbhbdev.pull_request.frontmatter import parse_frontmatter
@@ -137,7 +137,7 @@ def _write_next(
 
 
 def _new(args: Namespace, client: Client | None, clock: Callable[[], date]) -> int:
-    api = GhClient() if client is None else client
+    api = GitHubClient() if client is None else client
     try:
         repo = args.repo or origin_repository()
         issue = api.rest("GET", f"/repos/{repo}/issues/{args.from_decision}")
