@@ -225,17 +225,6 @@ cli_py_test(
         ":conftest",
         "//factory/cli/src/tbhbdev/install:cli_build",
         "//factory/cli/src/tbhbdev/install:command",
-        "//factory/cli/tests:conftest",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_stage_io",
-    srcs = ["test_stage_io.py"],
-    imports = ["../.."],
-    deps = [
-        ":conftest",
         "//factory/cli/src/tbhbdev/install:stage",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
