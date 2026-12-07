@@ -1,0 +1,55 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+id: go-golden-update
+valid:
+  - |
+      package example_test
+
+      import "flag"
+
+      var update = flag.Bool("update", false, "update golden files")
+  - |
+      package example_test
+
+      import "flag"
+
+      var verbose = flag.Bool("verbose", true, "verbose test output")
+  - |
+      package example_test
+
+      import "flag"
+
+      var update bool
+
+      func init() {
+          flag.BoolVar(&update, "update", false, "update golden files")
+      }
+  - |
+      package example_test
+
+      import "flag"
+
+      var verbose bool
+
+      func init() {
+          flag.BoolVar(&verbose, "verbose", true, "verbose test output")
+      }
+invalid:
+  - |
+      package example_test
+
+      import "flag"
+
+      var update = flag.Bool("update", true, "update golden files")
+  - |
+      package example_test
+
+      import "flag"
+
+      var update bool
+
+      func init() {
+          flag.BoolVar(&update, "update", true, "update golden files")
+      }

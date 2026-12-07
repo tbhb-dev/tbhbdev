@@ -109,47 +109,66 @@ def _installed(settings: Settings, host: Host, timeout: float = 30) -> str:
     return transport.shell(settings, host, script, timeout=timeout).strip()
 
 
+def _main_revision(deadline: float | None = None) -> str:
+    timeout = min(version_check.TIMEOUT, _remaining(deadline))
+    head = version_check.latest(lambda argv: read_origin(argv, timeout))
+    if head is None:
+        message = f"cannot read main of {version_check.REPO_URL}"
+        raise LookupError(message)
+    return head
+
+
+def _install_host(
+    settings: Settings,
+    host: Host,
+    target: str,
+    deadline: float | None = None,
+) -> None:
+    install = cli_build.script(target, version_check.REPO_URL)
+    # SSH drops stdout on a nonzero exit. Carry the status in-band.
+    script = remote_shell.PREFIX + f"(\n{install}) || printf '%s\\n' '{_FAILED}'\n"
+    summary = transport.shell(
+        settings, host, script, timeout=_remaining(deadline)
+    ).strip()
+    failed = summary.endswith(_FAILED)
+    report_install(summary.removesuffix(_FAILED).strip(), failed=failed)
+
+
+def _install_driver(
+    local: str, installed: str, target: str, deadline: float | None = None
+) -> None:
+    if retrying():
+        message = "driver already restarted once"
+        raise OSError(message)
+    install = cli_build.script(target, version_check.REPO_URL)
+    result = _run_isolated(["/bin/sh", "-c", install], _remaining(deadline))
+    if result.outcome is process.Outcome.TIMED_OUT:
+        message = "local install timed out"
+        raise TimeoutError(message)
+    if result.outcome is process.Outcome.MISSING:
+        message = "local install shell could not start"
+        raise FileNotFoundError(message)
+    summary = result.stdout.decode(
+        locale.getpreferredencoding(do_setlocale=False), errors="replace"
+    ).strip()
+    report_install(summary, failed=not result.ok)
+    restart(f"version mismatch: driver {local!r}; host {installed!r}")
+
+
 def sync(
     settings: Settings,
     host: Host,
     local: str,
     installed: str,
     deadline: float | None = None,
-) -> str:
-    """Return the target commit after syncing, or restart if the driver updates."""
-    timeout = min(version_check.TIMEOUT, _remaining(deadline))
-    head = version_check.latest(lambda argv: read_origin(argv, timeout))
-    if head is None:
-        message = f"cannot read main of {version_check.REPO_URL}"
-        raise LookupError(message)
-    host_commit = version_check.parse_stamp(installed) or version.UNKNOWN
-    driver_commit = version_check.parse_stamp(local) or version.UNKNOWN
-    install = cli_build.script(head, version_check.REPO_URL)
-    if host_commit != head:
-        # SSH drops stdout on a nonzero exit. Carry the status in-band.
-        script = remote_shell.PREFIX + f"(\n{install}) || printf '%s\\n' '{_FAILED}'\n"
-        summary = transport.shell(
-            settings, host, script, timeout=_remaining(deadline)
-        ).strip()
-        failed = summary.endswith(_FAILED)
-        report_install(summary.removesuffix(_FAILED).strip(), failed=failed)
-    if driver_commit != head:
-        if retrying():
-            message = "driver already restarted once"
-            raise OSError(message)
-        result = _run_isolated(["/bin/sh", "-c", install], _remaining(deadline))
-        if result.outcome is process.Outcome.TIMED_OUT:
-            message = "local install timed out"
-            raise TimeoutError(message)
-        if result.outcome is process.Outcome.MISSING:
-            message = "local install shell could not start"
-            raise FileNotFoundError(message)
-        summary = result.stdout.decode(
-            locale.getpreferredencoding(do_setlocale=False), errors="replace"
-        ).strip()
-        report_install(summary, failed=not result.ok)
-        restart(f"version mismatch: driver {local!r}; host {installed!r}")
-    return head
+) -> None:
+    """Sync to the driver's commit, falling back to main for unstamped drivers."""
+    driver_commit = version_check.parse_stamp(local)
+    target = driver_commit or _main_revision(deadline)
+    if version_check.parse_stamp(installed) != target:
+        _install_host(settings, host, target, deadline)
+    if driver_commit is None:
+        _install_driver(local, installed, target, deadline)
 
 
 def heal_candidate(
@@ -188,9 +207,14 @@ def heal_hosts(settings: Settings, names: Sequence[str]) -> int:
                 before = _installed(settings, host)
                 # A driver update restarts this run, so keep the original version.
                 print(f"{name}: before {before}", flush=True)
-                head = sync(settings, host, local, before)
+                head = _main_revision()
+                stale = version_check.parse_stamp(before) != head
+                if stale:
+                    _install_host(settings, host, head)
+                if version_check.parse_stamp(local) != head:
+                    _install_driver(local, before, head)
                 after = before
-                if version_check.parse_stamp(before) != head:
+                if stale:
                     after = _installed(settings, host)
             except (Invalid, LookupError, OSError) as exc:
                 print(f"{name}: heal failed: {exc}")

@@ -128,6 +128,7 @@ jobs:
           TARGETS: ${{ steps.affected.outputs.file }}
           SORTED_TARGETS: ${{ runner.temp }}/affected-targets.txt
           ALL: ${{ steps.affected.outputs.all }}
+          REASON: ${{ steps.affected.outputs.reason }}
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || inputs.base }}
           HEAD_SHA: ${{ github.event.merge_group.head_sha || github.sha }}
           EVENT: ${{ github.event_name }}
@@ -157,6 +158,11 @@ jobs:
             cli=false
           fi
           echo "cli=$cli" >>"$GITHUB_OUTPUT"
+
+          if [[ $ALL == true ]]; then
+            # The selector supplies one line. Escape percent signs for the runner.
+            printf '::warning::Affected target selection fell back to every test (%s).\n' "${REASON//%/%25}"
+          fi
 
           token=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
           echo "::stop-commands::$token"
@@ -311,8 +317,30 @@ jobs:
             exit 0
           fi
           # The history scan runs in its own step, with its range.
-          LC_ALL=C sort "$TARGETS" | awk -v shard="$SHARD" -v count="$SHARD_COUNT" \
-            'NF && !/^-/ && !/^(@@)?\/\/:gitleaks_history_test$/ && (positive++ % count == shard - 1)' >"$shard_targets"
+          if awk 'NF && !/^-/ && /(^|\/)\.\.\.$/ { found = 1; exit } END { exit !found }' "$TARGETS"; then
+            positive=$(awk 'NF && !/^-/' "$TARGETS" | jq -Rr '@json' | paste -sd ' ' -)
+            excluded=$(awk 'NF && /^-/ { print substr($0, 2) }' "$TARGETS" | jq -Rr '@json' | paste -sd ' ' -)
+            query="kind('.*_test rule|test_suite rule', set($positive) except set($excluded //:gitleaks_history_test))"
+            bazel query --config=ci --output=label "$query" |
+              sed 's/:[^:]*$//' |
+              LC_ALL=C sort |
+              uniq -c |
+              LC_ALL=C sort -k1,1nr -k2,2 |
+              awk -v shard="$SHARD" -v count="$SHARD_COUNT" '
+                {
+                  min = 1
+                  for (i = 2; i <= count; i++) {
+                    if (load[i] < load[min]) min = i
+                  }
+                  load[min] += $1
+                  if (min == shard) print $2 ":all"
+                }
+              ' >"$shard_targets"
+          else
+            LC_ALL=C sort "$TARGETS" | awk -v shard="$SHARD" -v count="$SHARD_COUNT" \
+              'NF && !/^-/ && !/^(@@)?\/\/:gitleaks_history_test$/ &&
+                (positive++ % count == shard - 1)' >"$shard_targets"
+          fi
           if [[ ! -s $shard_targets ]]; then
             echo "No targets in shard $SHARD."
             exit 0
@@ -497,7 +525,7 @@ jobs:
         uses: ./.github/actions/setup-bazel-ci
         with:
           disk-cache: ${{ github.workflow }}-${{ github.job }}-ubuntu-26.04
-          # The report tool is the only target this job builds.
+          # The report tools are the only targets this job builds.
           targets: ""
 
       - name: Use the remote cache
@@ -507,8 +535,15 @@ jobs:
 
       - name: Compare design metrics
         run: |
+          # The head's collector measures both sides with the pinned Go SDK.
+          for side in base head; do
+            dir=factory/cli
+            [ "$side" = base ] && dir=design-base/factory/cli
+            bazel run --config=ci //factory/cli/cmd/gometrics:report -- "$PWD/$dir" > "go-$side.json"
+          done
           bazel run --config=ci --run_under="cd $PWD &&" \
-            @tbhb_rules//lint/private/design_report -- design-base/factory/cli factory/cli > design-report.md
+            @tbhb_rules//lint/private/design_report -- design-base/factory/cli factory/cli \
+            --go go-base.json go-head.json > design-report.md
           cat design-report.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload design report

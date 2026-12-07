@@ -53,7 +53,9 @@ def refusals(request: PullRequest) -> list[str]:
         reasons.append(f"the PR is {request.state.lower()}")
     if request.draft:
         reasons.append("the PR is a draft")
-    if request.mergeable != "MERGEABLE":
+    if request.mergeable == "UNKNOWN":
+        reasons.append("GitHub is still computing mergeability (mergeable=UNKNOWN)")
+    elif request.mergeable != "MERGEABLE":
         reasons.append(f"gh reports mergeable={request.mergeable}")
     if request.merge_state not in PASSING_STATES:
         reasons.append(f"gh reports mergeStateStatus={request.merge_state}")
