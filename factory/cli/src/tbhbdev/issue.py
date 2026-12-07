@@ -511,4 +511,4 @@ def main(argv: list[str], prog: str) -> int:
         return _run_staged(argv, prog)
     if argv and argv[0] in NEW_VERBS:
         return _run_new(argv, prog)
-    return close.main(["issue", *argv], prog=prog)
+    return close.main(["issue", *argv], prog=prog.removesuffix(" issue"))
