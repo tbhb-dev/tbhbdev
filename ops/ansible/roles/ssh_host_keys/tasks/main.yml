@@ -6,6 +6,15 @@
       - ssh_host_keys_users | length > 0
     quiet: true
 
+- name: Require a pinned host key for every Unix agent peer
+  ansible.builtin.command:
+    argv: [ssh-keygen, -F, "{{ item }}", -f, "{{ ssh_host_keys_known_hosts_src }}"]
+  delegate_to: localhost
+  become: false
+  check_mode: false
+  changed_when: false
+  loop: "{{ ssh_host_keys_peers }}"
+
 - name: Prepare each account
   ansible.builtin.include_tasks: user.yml
   loop: "{{ ssh_host_keys_users }}"
