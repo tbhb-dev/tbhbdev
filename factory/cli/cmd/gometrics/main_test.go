@@ -4,9 +4,11 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -40,7 +42,7 @@ func TestMain(m *testing.M) {
 func shared(in, out, instability, lines float64) Metrics {
 	return Metrics{
 		fanIn: in, fanOut: out, "instability": instability, "lines": lines,
-		"functions": 1, "public_names": 1,
+		"functions": 1, "public_names": 1, "abstractness": 0, "distance": 1 - instability,
 	}
 }
 
@@ -83,7 +85,7 @@ func TestMeasureKnownChange(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if got := head.Modules["d"]; got[fanOut] != 1 || got["instability"] != 1 {
+	if got := head.Modules["d"]; got[fanOut] != 1 || got["instability"] != 1 || got["distance"] != 0 {
 		t.Errorf("d = %+v, want one import and instability 1", got)
 	}
 
@@ -94,5 +96,53 @@ func TestMeasureKnownChange(t *testing.T) {
 
 	if head.Totals["cumulative_component_dependency"] != 4 {
 		t.Errorf("head totals = %v, want cumulative dependency 4", head.Totals)
+	}
+}
+
+func TestMeasureCommandImportDepth(t *testing.T) {
+	t.Parallel()
+
+	report, err := measure("testdata/command")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	data, err := json.Marshal(report)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := `"chain":["cmd/app","internal/bridge","internal/domain/deep"]`
+	if !strings.Contains(string(data), want) {
+		t.Errorf("report = %s, want %s", data, want)
+	}
+}
+
+// The core package has one interface and one struct, and the app package
+// imports it, so core is stable and half abstract and app is unstable and
+// concrete. Each package carries the go-arch-lint component of its directory.
+func TestMeasureDistanceAndLayers(t *testing.T) {
+	t.Parallel()
+
+	got, err := measure("testdata/layers")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for name, want := range map[string][3]float64{
+		"core": {0, 0.5, 0.5},
+		"app":  {1, 0, 0},
+	} {
+		metrics := got.Modules[name]
+		if have := [3]float64{
+			metrics["instability"], metrics["abstractness"], metrics["distance"],
+		}; have != want {
+			t.Errorf("%s instability, abstractness, distance = %v, want %v", name, have, want)
+		}
+	}
+
+	wantLayers := map[string]string{"core": "domain", "app": "entry"}
+	if !reflect.DeepEqual(got.Layers, wantLayers) {
+		t.Errorf("layers = %v, want %v", got.Layers, wantLayers)
 	}
 }

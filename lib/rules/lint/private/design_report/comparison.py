@@ -44,8 +44,25 @@ def changed_row(name: str, old: ModuleMetrics, new: ModuleMetrics) -> str:
     return f"- {label(name)}{status}{detail}"
 
 
+def layers_table(head: Report) -> str:
+    rows = [
+        "| Package | Layer | Instability | Abstractness | Distance |",
+        "| --- | --- | ---: | ---: | ---: |",
+    ]
+    for name, layer in sorted(head.get("layers", {}).items()):
+        metrics = head["modules"][name]
+        keys = ("instability", "abstractness", "distance")
+        figures = " | ".join(f"{metrics[key]:.2f}" for key in keys)
+        rows.append(f"| {label(name)} | {label(layer)} | {figures} |")
+    return "\n".join(rows)
+
+
 def difference(base: Report, head: Report, title: str = "CLI design report") -> str:
     result = [f"# {title}", "", totals_table(base["totals"], head["totals"])]
+    if chain := head.get("chain"):
+        heading = f"## Longest command import path (depth {len(chain) - 1})"
+        path = " → ".join(label(name) for name in chain)
+        result.extend(("", heading, "", path))
     before, after = base["modules"], head["modules"]
     rows = [
         changed_row(name, before.get(name, {}), after.get(name, {}))
@@ -61,4 +78,6 @@ def difference(base: Report, head: Report, title: str = "CLI design report") -> 
     ]
     if offenders:
         result.extend(("", "## New modules over limits", "", *offenders))
+    if head.get("layers"):
+        result.extend(("", "## Go packages by layer", "", layers_table(head)))
     return "\n".join(result) + "\n"

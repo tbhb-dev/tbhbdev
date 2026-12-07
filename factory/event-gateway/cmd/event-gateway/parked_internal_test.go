@@ -28,6 +28,8 @@ import (
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 )
 
+var _ error = (*json.SyntaxError)(nil)
+
 const (
 	parkedPayloadFixture  = "private-payload-fixture"
 	parkedPayloadJSON     = `{"value":"` + parkedPayloadFixture + `"}`

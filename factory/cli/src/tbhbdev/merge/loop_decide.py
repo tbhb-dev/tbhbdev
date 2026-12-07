@@ -5,7 +5,7 @@ from typing import Literal
 
 MAX_ROUNDS = 3
 
-type _Kind = Literal["done", "wait", "act", "needs_model"]
+type _Kind = Literal["done", "wait", "act", "needs_model", "stop"]
 type _Action = Literal[
     "merge_main", "mark_ready", "launch_review", "merge", "rerun_ci", "fix_body"
 ]
@@ -108,7 +108,7 @@ def _checks_step(observed: Observed, recorded: Recorded) -> Step | None:
 def _next_review_step(observed: Observed, recorded: Recorded, rounds_left: int) -> Step:
     head = observed.head
     if rounds_left <= 0:
-        return _step(head, "needs_model", "faulted")
+        return _step(head, "stop", "faulted")
     if observed.is_draft:
         return _step(head, "act", "mark ready", "mark_ready")
     return _step(
@@ -145,7 +145,8 @@ def _review_run_step(
                 reason = f"{rounds_left} {unit} left, needs a fix brief"
         case _:
             return None
-    return _step(head, "needs_model", reason)
+    kind: _Kind = "stop" if reason.startswith("faulted") else "needs_model"
+    return _step(head, kind, reason)
 
 
 def _approved_step(observed: Observed, recorded: Recorded) -> Step | None:
@@ -158,7 +159,7 @@ def _approved_step(observed: Observed, recorded: Recorded) -> Step | None:
     if not judged:
         return None
     if recorded.held:
-        return _step(head, "needs_model", "HELD, not merged")
+        return _step(head, "stop", "HELD, not merged")
     if observed.is_draft:
         return _step(head, "act", "mark ready", "mark_ready")
     return _step(head, "act", "merge", "merge")

@@ -164,7 +164,7 @@ def test_conflict_takes_merge_main_before_rerun_ci() -> None:
             "needs_model",
             "1 round left, needs a fix brief",
         ),
-        ("ended_ok", "CHANGES_REQUESTED", 3, "needs_model", "faulted, no rounds left"),
+        ("ended_ok", "CHANGES_REQUESTED", 3, "stop", "faulted, no rounds left"),
         ("ended_ok", "APPROVED", 1, "act", "merge"),
     ],
 )
@@ -172,7 +172,7 @@ def test_review_run_at_head(
     phase: Literal["running", "stalled", "ended_ok", "ended_badly"],
     decision: Literal["", "CHANGES_REQUESTED", "APPROVED"],
     rounds: int,
-    kind: Literal["act", "needs_model", "wait"],
+    kind: Literal["act", "needs_model", "stop", "wait"],
     reason: str,
 ) -> None:
     observed = replace(GREEN, review_run=phase, review_decision=decision)
@@ -212,7 +212,7 @@ def test_review_relaunch_obeys_round_budget(
         "act", "launch_review", f"abcd1234 launch review round {loop.MAX_ROUNDS}"
     )
     step = loop.decide(observed, replace(recorded, rounds=loop.MAX_ROUNDS))
-    assert step == loop.Step("needs_model", None, "abcd1234 faulted")
+    assert step == loop.Step("stop", None, "abcd1234 faulted")
 
 
 def test_approval_at_head_can_supply_judgment() -> None:
@@ -252,10 +252,10 @@ def test_unknown_mergeability_waits(judged_head: str | None, *, is_draft: bool) 
     )
 
 
-def test_exhausted_round_budget_needs_model_before_ready() -> None:
+def test_exhausted_round_budget_stops_before_ready() -> None:
     assert loop.decide(
         replace(GREEN, is_draft=True), replace(START, rounds=3)
-    ) == loop.Step("needs_model", None, "abcd1234 faulted")
+    ) == loop.Step("stop", None, "abcd1234 faulted")
 
 
 @pytest.mark.parametrize("review_head", [None, HEAD])
@@ -285,7 +285,7 @@ def test_held_approval_never_merges(
     observed = replace(GREEN, review_decision="APPROVED", mergeable=mergeable)
     assert loop.decide(
         observed, replace(START, judged_head=HEAD, held=True)
-    ) == loop.Step("needs_model", None, "abcd1234 HELD, not merged")
+    ) == loop.Step("stop", None, "abcd1234 HELD, not merged")
 
 
 def test_rereview_at_same_head_uses_remaining_round() -> None:

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
-# cspell:words gometrics
+# cspell:words gometrics hotspots
 
 import json
 import os
@@ -68,7 +68,23 @@ class DesignReportTest(TestCase):
         assert "| cumulative component dependency | 3 | 4 | +1 |" in report
         assert "<code>d</code> (new) — fan out 0 → 1, functions 0 → 1" in report
         assert "<code>c</code> — fan in 2 → 3" in report
+        assert "## Longest command import path (depth 2)" in report
+        assert (
+            "<code>cmd/app</code> → <code>internal/bridge</code> → "
+            "<code>internal/domain/deep</code>"
+        ) in report
         assert median_test_reach(head) == 0
+
+    def test_go_packages_listed_with_layer_and_distance(self) -> None:
+        # The same two packages that the Go test measures in its layers fixture.
+        report = snapshot(FIXTURES / "go_layers.json")
+        table = difference(report, report).split("## Go packages by layer")[1]
+        core = "| <code>core</code> | <code>domain</code> | 0.00 | 0.50 | 0.50 |"
+        app = "| <code>app</code> | <code>entry</code> | 1.00 | 0.00 | 0.00 |"
+        assert core in table
+        assert app in table
+        empty = measure({}, {})
+        assert "Go packages by layer" not in difference(empty, empty)
 
     def test_standard_report_appends_go_section(self) -> None:
         # The shared entry point reads two Python trees and the Go collector
@@ -99,9 +115,36 @@ class DesignReportTest(TestCase):
         assert "| cumulative component dependency | 3 | 4 | +1 |" in go_part
         assert "<code>d</code> (new)" in go_part
 
+    def test_history_ranks_coupling_and_hotspots(self) -> None:
+        # Three commits: a and b change together twice, c once with both.
+        log = "\0\na.py\nb.py\n\0\na.py\nb.py\nc.py\n\0\na.py\n"
+        output = StringIO()
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "log.txt").write_text(log, encoding="utf-8")
+            for name, lines in (("a.py", 1), ("b.py", 10), ("c.py", 100)):
+                (root / name).write_text("x\n" * lines, encoding="utf-8")
+            with redirect_stdout(output):
+                assert run_report(["--history", str(root / "log.txt"), tmp]) == 0
+        report = output.getvalue()
+        coupling, hotspots = report.split("## Hotspots")
+        pairs = [line for line in coupling.splitlines() if line.startswith("| `")]
+        assert pairs == [
+            "| `a.py` | `b.py` | 2 |",
+            "| `a.py` | `c.py` | 1 |",
+            "| `b.py` | `c.py` | 1 |",
+        ]
+        rows = [line for line in hotspots.splitlines() if line.startswith("| `")]
+        assert rows == [
+            "| `c.py` | 1 | 100 | 100 |",
+            "| `b.py` | 2 | 10 | 20 |",
+            "| `a.py` | 3 | 1 | 3 |",
+        ]
+
     def test_difference(self) -> None:
         base = measure({"pkg.a": "pass"}, {})
         assert "| Any | 0 | 0 | +0 |" in difference(base, base)
+        assert "Longest command import path" not in difference(base, base)
         head = measure({"pkg.a": "pass\n" * 301, "pkg.__init__": "value = 1"}, {})
         report = difference(base, head)
         assert "| modules over 300 lines | 0 | 1 | +1 |" in report
