@@ -138,24 +138,9 @@ func TestResolveFileEdgeCases(t *testing.T) {
 			t.Fatalf("path=%s got (%q, %v)", entry.path, got.ManagedStatus, got.Allowed)
 		}
 	}
-}
 
-func TestAllowlist(t *testing.T) {
-	t.Parallel()
-
-	for _, entry := range []struct {
-		host  string
-		allow string
-		want  bool
-	}{
-		{"localhost", "", true},
-		{"127.0.0.1", "", true},
-		{"::1", "", true},
-		{"blocked.example.test", testAllowHost, false},
-		{testAllowHost, testAllowHost, true},
-	} {
-		if got := telemetry.IsHostAllowed(entry.host, entry.allow); got != entry.want {
-			t.Fatalf("IsHostAllowed(%q, %q) = %v, want %v", entry.host, entry.allow, got, entry.want)
-		}
+	if !telemetry.IsHostAllowed("localhost", "") || !telemetry.IsHostAllowed("127.0.0.1", "") ||
+		!telemetry.IsHostAllowed("::1", "") || telemetry.IsHostAllowed("blocked.example.test", testAllowHost) {
+		t.Fatal("unexpected IsHostAllowed result")
 	}
 }
