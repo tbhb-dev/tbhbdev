@@ -190,23 +190,40 @@ def test_ci_shards_affected_targets(tmp_path: Path) -> None:
     }
 
     targets = tmp_path / "affected targets.txt"
+    # The query answers for the wildcards: three packages with three, two and
+    # one test rules, and one with none.
     fake_bazel = """bazel() {
+        if [[ $1 == query ]]; then
+            [[ "$2 $3 $4" == "--config=ci --output=label_kind //...+@rules//..." ]]
+            printf '%s\n' 'py_test rule //b:t1' 'py_library rule //b:lib' \
+                'sh_test rule //:t' 'py_test rule //b:t2' 'go_test rule @rules//c:t1' \
+                'filegroup rule //d:files' 'go_test rule @rules//c:t2' \
+                'go_test rule @rules//c:t3'
+            return
+        fi
         [[ "$1 $2 $3 $4" == "test --config=ci --build_tests_only"* ]]
         [[ "$4" == --test_tag_filters=-macos ]]
         cat "${5#--target_pattern_file=}"
     }
     """
-    no_exclusions: list[str] = []
-    empty_case: tuple[list[str], list[str]] = ([], [])
-    for selected, exclusions in (
-        (["//:d", "//:a", "//:e", "//:b", "//:c"], no_exclusions),
-        (["@rules//...", "//..."], ["-//:manual", "-@rules//:manual"]),
-        empty_case,
-    ):
+    labels = ["//:d", "//:a", "//:e", "//:b", "//:c"]
+    # Each case is the selection, its exclusions, and the targets of each shard.
+    cases: list[tuple[list[str], list[str], list[list[str]]]] = [
+        (labels, [], [sorted(labels)[shard::4] for shard in range(4)]),
+        (
+            ["@rules//...", "//..."],
+            ["-//:manual", "-@rules//:manual"],
+            # The heaviest package first, then the package without tests
+            # joins the lightest shard.
+            [["@rules//c:all"], ["//b:all"], ["//:all"], ["//d:all"]],
+        ),
+        ([], [], [[], [], [], []]),
+    ]
+    for selected, exclusions, split in cases:
         targets.write_text(
             "".join(f"{target}\n" for target in [*selected, *exclusions])
         )
-        for shard in shards:
+        for shard, expected in zip(shards, split, strict=True):
             assert isinstance(shard, int)
             run = subprocess.run(
                 _shell_command(test, fake_bazel),
@@ -221,7 +238,6 @@ def test_ci_shards_affected_targets(tmp_path: Path) -> None:
                 capture_output=True,
                 text=True,
             )
-            expected = sorted(selected)[shard - 1 :: len(shards)]
             expected_output = (
                 [*expected, *exclusions, "-//:gitleaks_history_test"]
                 if expected

@@ -230,8 +230,23 @@ jobs:
             exit 0
           fi
           # The history scan runs in its own step, with its range.
-          LC_ALL=C sort "$TARGETS" | awk -v shard="$SHARD" -v count="$SHARD_COUNT" \
-            'NF && !/^-/ && !/^(@@)?\/\/:gitleaks_history_test$/ && (positive++ % count == shard - 1)' >"$shard_targets"
+          weighted=$(mktemp "${RUNNER_TEMP}/bazel-weighted.XXXXXXXX")
+          LC_ALL=C sort "$TARGETS" |
+            awk 'NF && !/^-/ && !/^(@@)?\/\/:gitleaks_history_test$/ && !/\/\.\.\.$/ { print 1, $0 }' >"$weighted"
+          # A `...` pattern holds a whole workspace, which would land in one
+          # shard. Each of its packages goes to a shard as `:all` instead,
+          # which selects the same tests, weighted by its count of test rules.
+          wildcards=$(LC_ALL=C sort "$TARGETS" | awk '!/^-/ && /\/\.\.\.$/' | paste -sd+ -)
+          if [[ -n $wildcards ]]; then
+            bazel query --config=ci --output=label_kind "$wildcards" | awk '
+              { package = $NF; sub(/:[^:]*$/, "", package); tests[package] += ($1 ~ /_test$/) }
+              END { for (package in tests) print tests[package], package ":all" }' >>"$weighted"
+          fi
+          # The heaviest entry goes first, each to the shard with the least
+          # weight so far, so every shard computes the same split.
+          LC_ALL=C sort -k1,1nr -k2,2 "$weighted" | awk -v shard="$SHARD" -v count="$SHARD_COUNT" '
+            { least = 1; for (i = 2; i <= count; i++) if (load[i] < load[least]) least = i
+              load[least] += $1; if (least == shard) print $2 }' >"$shard_targets"
           if [[ ! -s $shard_targets ]]; then
             echo "No targets in shard $SHARD."
             exit 0
