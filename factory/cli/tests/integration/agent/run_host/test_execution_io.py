@@ -561,8 +561,10 @@ def test_the_brief_carries_the_harness_subagent_rule(
             (True, "go"),
             (True, "mixed"),
             (True, "python"),
+            (True, "standalone"),
         )
-    ],
+    ]
+    + [("read", True, "go"), ("review", True, "missing-base")],
 )
 def test_go_evaluation_brief(
     tmp_path: Path,
@@ -584,33 +586,37 @@ def test_go_evaluation_brief(
     checks.mkdir()
     (checks / "BUILD.bazel").write_text('go_fix_test(name = "go_fix_test")\n')
     (package / "BUILD.bazel").write_text('go_test(name = "example_test")\n')
-    source = package / "example.go"
+    source = (checkout if selection == "standalone" else package) / "example.go"
     source.write_text("package example\n")
     base = commit(checkout, "add Go package")
     paths = []
     if selection != "python":
         source.unlink()
-        paths.append("factory/cli/internal/example/example.go")
-    if selection != "go":
+        paths.append(source.relative_to(checkout).as_posix())
+    if selection in {"mixed", "python"}:
         (module / "example.py").write_text("# Python change\n")
         paths.append("factory/cli/example.py")
     head = commit(checkout, "change package")
     git(checkout, "push", "origin", "main", "HEAD:refs/heads/fix")
-    review = kind == "review"
+    pinned = kind in {"read", "review"}
     attributes = {"tbhb.brief.go-sections": "true"} if enabled else {}
-    if enabled and kind != "build":
+    if enabled and kind in {"review", "ci_fix"} and selection != "missing-base":
         attributes["tbhb.brief.go-base"] = base
     run = make_run(
         tmp_path,
-        profile="review" if review else "build",
-        commit=head if review else None,
+        profile=kind if pinned else "build",
+        commit=head if pinned else None,
         role=kind,
-        expect_commit=not review,
+        expect_commit=not pinned,
         attributes=attributes,
         fetch_refs=["refs/heads/fix"] if kind == "ci_fix" else [],
         start_ref="refs/heads/fix" if kind == "ci_fix" else None,
     )
     monkeypatch.setenv("HOME", str(run.home))
+    if selection == "missing-base":
+        with pytest.raises(Invalid, match="Go evaluation reviews and CI fixes need"):
+            worktree_checkout.create(clone, run.files.name, run.request)
+        return
     worktree = worktree_checkout.create(clone, run.files.name, run.request)
     text = "## Outcome\n\nKeep this task.\n\n## Verification\n\nKeep this check.\n"
     if kind == "build":
@@ -623,11 +629,15 @@ def test_go_evaluation_brief(
         harness=run.request.harness,
         start_ref=run.request.start_ref,
     )
-    if not enabled or selection == "python":
+    if not enabled or selection == "python" or kind == "read":
         assert actual == generic
         return
     section = actual.removeprefix(generic)
     assert section.startswith("\n\n## Go ")
+    if selection == "standalone":
+        assert "affected module declarations" not in section
+        assert re.findall(r"`(//[^`]+)`", section) == ["//:gazelle_test"]
+        return
     assert re.findall(r"`([^`]+\.md)`", section) == [
         "docs/standards/go.md",
         "docs/standards/go-boundaries.md",
