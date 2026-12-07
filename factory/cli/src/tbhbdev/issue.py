@@ -486,10 +486,8 @@ def _lint(args: argparse.Namespace, prog: str) -> int:
     pinned = schemas == content_vet.SCHEMAS
     version = f"version {content_vet.SCHEMA_VERSION}" if pinned else schemas
     print(f"schema: {version}")
-    for severity, findings in (
-        ("error", result.refusals),
-        ("warning", result.warnings),
-    ):
+    groups = {"error": result.refusals, "warning": result.warnings}
+    for severity, findings in groups.items():
         for finding in findings:
             section = content_vet.section(finding)
             print(f"{severity} {finding.code} [{section}] {finding.message}")

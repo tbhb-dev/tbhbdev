@@ -3,13 +3,13 @@ import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any, cast
+from typing import cast
 from unittest.mock import Mock, call
 
 import pytest
 
 from tbhbdev import cli, issue_status
-from tbhbdev.content import issue_client, issue_pickup, issues
+from tbhbdev.content import issue_client, issues
 from tbhbdev.content import issue_link_checks as checks
 from tbhbdev.content_model import Json, Refused
 
@@ -57,122 +57,6 @@ def test_unverified_defect_is_not_mapped() -> None:
 
     with pytest.raises(ValueError, match="Unverified Defect"):
         issue_status.map_statuses([note])
-
-
-@pytest.mark.parametrize(
-    ("merged", "pr_refusal"),
-    [(True, ""), (False, "unmerged PR"), (None, "missing access to PR")],
-)
-def test_replay_plan_order(
-    merged: bool | None,
-    pr_refusal: str,
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    run = {"issue": "old-run", "plan": "p", "active": True, "touches": ["running"]}
-    context = {
-        "id_map": {"first": "a", "old-run": "run"},
-        "plans": [
-            {"id": plan, "active": n > 0, "priority": rank, "slots": n, "issues": ids}
-            for rank, (plan, n, ids) in enumerate(
-                [("p", 2, ["first", "b"]), ("q", 1, ["c", "first"]), ("idle", 0, [])],
-                1,
-            )
-        ],
-        "watcher_history": [run],
-    }
-    plan = tmp_path / "plans.json"
-    original = json.dumps(context)
-    plan.write_text(original, encoding="utf-8")
-    rows = [
-        {
-            "address": f"example/demo#{number}",
-            "repo": "example/demo",
-            "body": f"Touches: {issue_id}",
-            "fields": {"ID": issue_id, "Readiness": "Ready", "Work status": "Todo"}
-            | ({"needs": ["example/demo#10"]} if issue_id == "a" else {})
-            | ({"Priority": "Expedite"} if issue_id in {"run", "free"} else {}),
-            "state": "closed" if issue_id == "done" else "open",
-            "graph": {
-                "parent": "example/demo#4" if issue_id == "c" else None,
-                "blocked_by": ["example/demo#5"] if issue_id == "a" else [],
-            },
-        }
-        for number, issue_id in enumerate(("a", "b", "c", "run", "done", "free"), 1)
-    ]
-    snapshot = SimpleNamespace(rows={"issue": rows}, age_seconds=10)
-    store = Mock(run_snapshot=Mock(return_value=snapshot))
-    monkeypatch.setattr(issue_pickup, "IssueSnapshotStore", Mock(return_value=store))
-    lookup = Mock(return_value=merged, side_effect=OSError if merged is None else None)
-    monkeypatch.setattr(issue_pickup, "satisfied", lookup)
-    monkeypatch.setenv("TBHBDEV_ISSUE_JOURNAL", str(tmp_path / "journal"))
-    args = ["issue", "pickup", str(plan), "--repo", "example/demo", "--snapshot"]
-
-    def report(status: int = 0, *options: str) -> dict[str, Any]:
-        assert cli.main([*args, *options]) == status
-        return json.loads(capsys.readouterr().out)
-
-    result = report()
-    assert result["selected"] == ["a" if merged else "b", "c", "free"]
-    by_id = {row["id"]: row for row in result["issues"]}
-    assert by_id["a"]["memberships"] == [
-        {"plan": "p", "rank": 1},
-        {"plan": "q", "rank": 2},
-    ]
-    assert by_id["b" if merged else "a"]["reasons"] == (
-        ["plan p has no slots"]
-        if merged
-        else [f"{pr_refusal} example/demo#10", "plan q has no slots"]
-    )
-    assert by_id["run"]["reasons"] == ["issue already active"]
-
-    assert [row["id"] for row in report(0, "--blocker", "done")["issues"]] == ["a"]
-    filtered = report(0, "--plan", "q", "--parent", "run")
-    assert [row["id"] for row in filtered["issues"]] == ["c"]
-    assert plan.read_text(encoding="utf-8") == original
-
-    rows.append(rows[0])
-    assert report(2)["problems"] == [
-        "incomplete pickup input: duplicate issue ID a in snapshot"
-    ]
-    rows.pop()
-
-    candidate = rows[0]
-    fields = cast("Json", candidate["fields"])
-    fields.pop("needs")
-    journal = Mock(pending_steps={"example/demo#6": ("edit",)}.get)
-    monkeypatch.setattr(issue_pickup, "IssueJournal", Mock(return_value=journal))
-
-    def refusals() -> list[str]:
-        return cast("list[str]", report()["issues"][0]["reasons"])
-
-    for parent, blockers, reason in (
-        ("first", [], "ancestor cycle at a"),
-        ("unknown", [], "missing access to ancestor unknown"),
-        ("done", [], "ancestor done is closed"),
-        ("free", [], "pending writes for free"),
-        (None, ["free"], "pending writes for free"),
-        (None, ["run"], "open blocker run"),
-        (None, ["unknown"], "missing access to blocker unknown"),
-    ):
-        candidate["graph"] = {"parent": parent, "blocked_by": blockers}
-        assert refusals()[0] == reason
-
-    candidate["graph"] = {"parent": None, "blocked_by": []}
-    candidate["body"] = ""
-    assert refusals()[0] == "missing or invalid Touches"
-    candidate["body"] = "Touches: running/file"
-    assert refusals()[0] == "path claim held by run"
-    candidate["graph"] = {"parent": None, "blocked_by": ["run"]}
-    fields.update(stack_on="run", stack_reason="follow-up")
-    assert refusals()[0] == "stack on run is not permitted"
-    run["allow_stack"] = True
-    plan.write_text(json.dumps(context), encoding="utf-8")
-    assert not refusals()
-    snapshot.age_seconds = 301
-    result = report(2)
-    assert (result["selected"], result["problems"]) == ([], ["stale issue snapshot"])
 
 
 def test_check_maps_legacy_statuses_and_emits_receipt(

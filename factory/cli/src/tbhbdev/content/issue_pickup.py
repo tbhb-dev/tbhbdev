@@ -105,7 +105,7 @@ class _Pickup:
                 return f"missing access to ancestor {ancestor}"
             if row["state"] != "open":
                 return f"ancestor {ancestor} is closed"
-            if self.journal.pending_steps(str(row["address"])):
+            if self.journal.has_pending_steps(str(row["address"])):
                 return f"pending writes for {ancestor}"
             if reason := self.dependencies(row, stack if ancestor == key else None):
                 return reason
@@ -131,7 +131,7 @@ class _Pickup:
                 if reason := self._missing_dependency(reference, needs):
                     return reason
                 continue
-            if self.journal.pending_steps(str(blocker["address"])):
+            if self.journal.has_pending_steps(str(blocker["address"])):
                 return f"pending writes for {key}"
             if blocker["state"] != "closed" and key != stack:
                 return f"open blocker {key}"

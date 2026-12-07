@@ -143,10 +143,9 @@ class IssueJournal:
         state = self._load(self._key("issue", issue_id)) or {}
         return cast("str | None", state.get("origin"))
 
-    def pending_steps(self, issue: str) -> tuple[str, ...]:
-        """Read the steps still pending for an issue address."""
-        state = self._load(self._key("issue", issue)) or {}
-        return tuple(cast("list[str]", state.get("pending_steps", [])))
+    def has_pending_steps(self, issue: str) -> bool:
+        """Return whether an issue address has unfinished write steps."""
+        return bool((self._load(self._key("issue", issue)) or {}).get("pending_steps"))
 
     @contextmanager
     def request(
@@ -282,10 +281,8 @@ def _receipt_from(raw: Json) -> IssueReceipt:
 
 def _check_revision(issue_id: str, expected: int | None, current: int) -> None:
     if expected not in (None, current):
-        message = (
-            f"revision conflict for {issue_id}: expected {expected}, got {current}"
-        )
-        raise JournalConflict(message)
+        msg = f"revision conflict for {issue_id}: expected {expected}, got {current}"
+        raise JournalConflict(msg)
 
 
 def request_digest(operation: str, inputs: Json) -> str:
