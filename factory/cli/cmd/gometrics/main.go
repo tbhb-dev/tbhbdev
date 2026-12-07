@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"go/ast"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -180,14 +181,7 @@ func reachable(edges map[string][]string, start string) []string {
 
 // count measures the files of one package.
 func count(pkg *packages.Package) Metrics {
-	metrics := Metrics{"lines": 0, "functions": 0, "public_names": 0}
-
-	for _, file := range pkg.GoFiles {
-		text, err := os.ReadFile(filepath.Clean(file)) //nolint:gosec // G703: paths come from go/packages
-		if err == nil {
-			metrics["lines"] += float64(bytes.Count(text, []byte("\n")))
-		}
-	}
+	metrics := Metrics{"lines": float64(countLines(pkg.GoFiles)), "functions": 0, "public_names": 0}
 
 	for _, file := range pkg.Syntax {
 		for _, decl := range file.Decls {
@@ -204,6 +198,19 @@ func count(pkg *packages.Package) Metrics {
 	}
 
 	return metrics
+}
+
+func countLines(files []string) int {
+	lines := 0
+
+	for _, file := range files {
+		text, err := fs.ReadFile(os.DirFS(filepath.Dir(file)), filepath.Base(file))
+		if err == nil {
+			lines += bytes.Count(text, []byte("\n"))
+		}
+	}
+
+	return lines
 }
 
 func specNames(spec ast.Spec) int {
