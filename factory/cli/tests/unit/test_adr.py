@@ -64,7 +64,7 @@ def drafts(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> Drafts:
     unexpected = Mock(side_effect=AssertionError("unexpected real GitHub access"))
-    monkeypatch.setattr(adr, "GhClient", unexpected)
+    monkeypatch.setattr(adr, "GitHubClient", unexpected)
     monkeypatch.setattr(adr, "origin_repository", unexpected)
     root = tmp_path / "records"
     root.mkdir()
@@ -182,7 +182,7 @@ def test_cli_defaults_and_check_findings(
     drafts.issue["title"] = "Search?"
     drafts.repo = "example/other"
     monkeypatch.setattr(adr, "origin_repository", lambda: drafts.repo)
-    monkeypatch.setattr(adr, "GhClient", lambda: drafts)
+    monkeypatch.setattr(adr, "GitHubClient", lambda: drafts)
     assert cli.TOOLS["adr"] is adr.main
     assert cli.main(["adr", *NEW]) == 0
     out, err = drafts.capture.readouterr()

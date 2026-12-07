@@ -110,7 +110,7 @@ def check_review(
                 check=False,
                 timeout=10,
             )
-    except (cue_runtime.CueError, OSError, subprocess.TimeoutExpired) as exc:
+    except (cue_runtime.CUEError, OSError, subprocess.TimeoutExpired) as exc:
         return [f"Review validation could not run: {exc}"]
     if done.returncode:
         return [_review_refusal(done.stderr, draft, posted=posted)]

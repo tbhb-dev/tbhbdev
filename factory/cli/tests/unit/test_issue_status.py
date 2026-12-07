@@ -244,7 +244,7 @@ def test_live_issue_reads(
             raise OSError
         return replies[reply]
 
-    monkeypatch.setattr("tbhbdev.content.issue_client.GhClient.graphql", graphql)
+    monkeypatch.setattr("tbhbdev.content.issue_client.GitHubClient.graphql", graphql)
     for argv, repo, status, stdout, stderr, requests in cases:
 
         def gh(_argv: list[str], repo: str = repo) -> SimpleNamespace:
