@@ -38,7 +38,7 @@ None.
 
 ## Resolution criteria
 
-- AC1: On `main`, [code](factory/cli/src/tbhbdev/agent/run_host/execution.py) logs exception messages and distinguishes `Invalid` and `OSError`/`ValueError`/`SubprocessError` by non-1 codes or failure class.
+- AC1: on `main`, [code](factory/cli/src/tbhbdev/agent/run_host/execution.py) logs exception messages and distinguishes `Invalid` and `OSError`/`ValueError`/`SubprocessError` by non-1 codes or failure class.
 
 ## Recurrence check
 
