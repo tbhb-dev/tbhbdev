@@ -1,12 +1,12 @@
 """Validate Markdown pull request reviews against the CUE schema."""
 
 import json
-import subprocess  # nosec B404
 from importlib.resources import as_file, files
 from typing import TYPE_CHECKING, cast
 
 from tbhbdev import cue_runtime
 from tbhbdev.content_model import normalize
+from tbhbdev.support.process import Outcome, run
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -90,7 +90,7 @@ def check_review(
         cue = cue_runtime.resolve(root)
         with as_file(files().joinpath("schemas")) as schemas:
             # Fixed schema names and pinned executable. Draft JSON goes on stdin.
-            done = subprocess.run(  # nosec B603
+            done = run(
                 [
                     str(cue),
                     "vet",
@@ -103,15 +103,22 @@ def check_review(
                     "json:",
                     "-",
                 ],
-                cwd=schemas,
-                input=payload,
-                capture_output=True,
-                encoding="utf-8",
-                check=False,
                 timeout=10,
+                stdin=payload.encode("utf-8"),
+                cwd=schemas,
             )
-    except (cue_runtime.CUEError, OSError, subprocess.TimeoutExpired) as exc:
+    except (cue_runtime.CUEError, OSError) as exc:
         return [f"Review validation could not run: {exc}"]
-    if done.returncode:
-        return [_review_refusal(done.stderr, draft, posted=posted)]
+    if done.outcome is Outcome.TIMED_OUT:
+        return ["Review validation could not run: cue timed out after 10 seconds"]
+    if done.outcome is Outcome.MISSING:
+        return [f"Review validation could not run: {cue} was not found"]
+    if not done.ok:
+        return [
+            _review_refusal(
+                done.stderr.decode("utf-8", errors="replace"),
+                draft,
+                posted=posted,
+            )
+        ]
     return []

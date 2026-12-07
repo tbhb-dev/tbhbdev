@@ -22,7 +22,7 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ed25519, rsa, x25519
 from onepasswordconnectsdk.client import Client
 
-from tbhbdev import secrets
+from tbhbdev import secrets, secrets_connect
 from tbhbdev.agent import credentials
 
 if TYPE_CHECKING:
@@ -186,7 +186,7 @@ def fail_at(monkeypatch: pytest.MonkeyPatch, error: type[Exception]) -> None:
                 raise error(message)
             return super().build_request(method, path, body)
 
-    monkeypatch.setattr(secrets.connect_client, "Client", Failing)
+    monkeypatch.setattr(secrets_connect.connect_client, "Client", Failing)
 
 
 @pytest.mark.parametrize("error", [httpx.ConnectError, httpx.ConnectTimeout])
@@ -398,9 +398,9 @@ def test_each_client_has_the_timeout(
             super().__init__(url, token, config)
             made.append(self)
 
-    monkeypatch.setattr(secrets.connect_client, "Client", Recording)
+    monkeypatch.setattr(secrets_connect.connect_client, "Client", Recording)
     secrets.Connect(fake.token, [fake.url]).vaults()
-    assert [client.session.timeout for client in made] == [secrets.TIMEOUT]
+    assert [client.session.timeout for client in made] == [secrets_connect.TIMEOUT]
 
 
 def test_connect_repr_leaves_out_the_token(fake: FakeConnect) -> None:
@@ -461,7 +461,7 @@ def test_any_other_httpx_error_is_final_and_hides_the_url(
             message = f"cannot reach {self.url}"
             raise error(message)
 
-    monkeypatch.setattr(secrets.connect_client, "Client", Failing)
+    monkeypatch.setattr(secrets_connect.connect_client, "Client", Failing)
     backend = secrets.Connect("a-token", [f"https://nas-a.{SUFFIX}"])
     with pytest.raises(secrets.SecretsError) as caught:
         backend.item("v1", "i1")
@@ -844,9 +844,10 @@ def test_converted_key_reaches_only_ssh_add_stdin(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(
-        secrets, "connect", lambda: secrets.Connect(fake.token, [fake.url])
-    )
+    def fake_connect(**_kwargs: object) -> secrets.Connect:
+        return secrets.Connect(fake.token, [fake.url])
+
+    monkeypatch.setattr(secrets, "connect", fake_connect)
     settings = build_settings()
     refs = dataclasses.replace(
         settings.credentials[0],
@@ -862,11 +863,11 @@ def test_converted_key_reaches_only_ssh_add_stdin(
     agent = Mock(spec=subprocess.Popen)
     monkeypatch.setattr(subprocess, "Popen", Mock(return_value=agent))
     monkeypatch.setattr(credentials, "agent_ready", Mock())
-    add = Mock()
+    add = Mock(return_value=subprocess.CompletedProcess([], 0))
     monkeypatch.setattr(subprocess, "run", add)
     assert credentials.signing_agent(delivery.signing, tmp_path, 10) is agent
     assert add.call_args.args == ([credentials.host_tools.resolve("ssh-add"), "-"],)
-    assert add.call_args.kwargs["input"] == delivery.signing
+    assert add.call_args.kwargs["input"] == delivery.signing.encode()
     for path in tmp_path.rglob("*"):
         if path.is_file():
             content = path.read_bytes()

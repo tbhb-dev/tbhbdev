@@ -9,8 +9,8 @@ import tomllib
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
-from tbhbdev.config.loader import load_base_dirs
 from tbhbdev.pinned_tools.resolve import installed_executable
+from tbhbdev.support.base_dirs import load_base_dirs
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

@@ -8,7 +8,7 @@ from pathlib import Path
 from time import time
 from typing import TYPE_CHECKING
 
-from tbhbdev.config.loader import load_base_dirs
+from tbhbdev.support.base_dirs import load_base_dirs
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

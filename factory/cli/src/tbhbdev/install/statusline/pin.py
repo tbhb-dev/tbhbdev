@@ -9,7 +9,6 @@ import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from tbhbdev.config.loader import load_base_dirs
 from tbhbdev.install.files import read_config, write_config
 from tbhbdev.install.model import CLAUDE, PROG, InstallError
 from tbhbdev.install.settings import config_path, format_config
@@ -21,6 +20,7 @@ from tbhbdev.install.statusline.command import (
     statusline_package,
     statusline_script,
 )
+from tbhbdev.support.base_dirs import load_base_dirs
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping

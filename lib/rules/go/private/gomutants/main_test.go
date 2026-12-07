@@ -193,6 +193,38 @@ func TestMakeSlice(t *testing.T) {
 	}
 }
 
+func TestRepoRelative(t *testing.T) {
+	if got := repoRelative("../repo"); got != "" {
+		t.Errorf("repoRelative(%q) = %q, want empty string", "../repo", got)
+	}
+}
+
+// A sibling module's file is placed at ../lib/... in the scratch module, but
+// quality's change set keys it by its repository path.
+func TestMakeSliceSibling(t *testing.T) {
+	dir := t.TempDir()
+	entries := []scratch.Entry{
+		{Role: scratch.RoleMut, Src: write(t, dir, "src/label.go", pkgSource), Rel: "label/label.go"},
+		{Role: scratch.RoleMod, Src: write(t, dir, "src/lib.go", "package lib\n"), Rel: "../lib/lib.go"},
+		{Role: scratch.RoleMod, Src: write(t, dir, "src/lib.mod", "module lib\n"), Rel: "../lib/go.mod"},
+	}
+	for name, prefix := range map[string]string{
+		"standalone":          "tests/siblings/app/",
+		"external repository": "../+_repo_rules+tbhb_rules_go/tests/siblings/app/",
+	} {
+		for _, file := range []string{"lib/lib.go", "lib/go.mod"} {
+			changes := write(t, dir, "c.json", `{"version":1,"files":{"tests/siblings/`+file+`":[[1,1]]}}`)
+			got, err := makeSlice(changes, entries, prefix)
+			if err != nil {
+				t.Fatalf("%s %s: %v", name, file, err)
+			}
+			if !reflect.DeepEqual(got, fullSlice) {
+				t.Errorf("%s %s: slice = %+v, want full", name, file, got)
+			}
+		}
+	}
+}
+
 func TestMakeSliceRejects(t *testing.T) {
 	dir, entries := unit(t)
 	for name, changes := range map[string]string{
@@ -957,7 +989,8 @@ func TestRunSetupErrors(t *testing.T) {
 				if stage == "config" {
 					rel = "../gomutants.yml/child"
 				}
-				c.manifest = write(t, t.TempDir(), "manifest", "data\t"+c.manifest+"\t"+rel+"\n")
+				// The go.mod is there for the sibling check the blocker triggers.
+				c.manifest = write(t, t.TempDir(), "manifest", "mod\t"+c.manifest+"\tgo.mod\ndata\t"+c.manifest+"\t"+rel+"\n")
 				suffix = filepath.Base(filepath.Dir(rel))
 				if stage == "directory" {
 					suffix = "bin"

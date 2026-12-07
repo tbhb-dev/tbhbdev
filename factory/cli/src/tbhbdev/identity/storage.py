@@ -11,8 +11,8 @@ from dataclasses import dataclass
 from pathlib import Path
 lazy from collections.abc import Generator
 
-from tbhbdev.config.loader import load_base_dirs
-from tbhbdev.repo import location as git_repo
+from tbhbdev.support import git as git_repo
+from tbhbdev.support.base_dirs import load_base_dirs
 lazy from tbhbdev.identity.records import Json
 
 STORE = "tbhb-alpha"

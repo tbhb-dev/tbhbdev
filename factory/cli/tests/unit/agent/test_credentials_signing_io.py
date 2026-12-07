@@ -116,10 +116,16 @@ def test_signing_agent_start_failure_is_bounded(
     assert stops == [(23, 0)]
 
 
-@pytest.mark.parametrize("failed", [False, True])
+@pytest.mark.parametrize(
+    "error",
+    [None, subprocess.CalledProcessError, subprocess.TimeoutExpired, FileNotFoundError],
+)
 @pytest.mark.parametrize("remaining", [-1, 8])
 def test_signing_delivery_uses_private_stdin_and_a_dedicated_group(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failed: bool, remaining: int
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    error: type[Exception] | None,
+    remaining: int,
 ) -> None:
     events: list[str] = []
     key = "example-key"
@@ -159,20 +165,25 @@ def test_signing_delivery_uses_private_stdin_and_a_dedicated_group(
         assert deadline == 10
         events.append("ready")
 
-    def add(command: list[str], **kwargs: object) -> None:
+    def add(command: list[str], **kwargs: object) -> subprocess.CompletedProcess[bytes]:
         assert command == [credentials.host_tools.resolve("ssh-add"), "-"]
         assert kwargs == {
-            "input": key,
+            "input": key.encode(),
+            "cwd": None,
             "env": {"SSH_AUTH_SOCK": str(socket)},
             "stdout": subprocess.DEVNULL,
             "stderr": subprocess.DEVNULL,
-            "text": True,
-            "check": True,
+            "check": False,
             "timeout": max(0, remaining),
         }
         events.append("add")
-        if failed:
-            raise subprocess.CalledProcessError(1, command)
+        if error is subprocess.TimeoutExpired:
+            raise subprocess.TimeoutExpired(command, max(0, remaining))
+        if error is FileNotFoundError:
+            raise FileNotFoundError
+        return subprocess.CompletedProcess(
+            command, 1 if error is subprocess.CalledProcessError else 0
+        )
 
     def stop(group: int, grace: float, *_args: object) -> None:
         assert (group, grace) == (23, 0)
@@ -186,12 +197,12 @@ def test_signing_delivery_uses_private_stdin_and_a_dedicated_group(
     monkeypatch.setattr(subprocess, "run", add)
     monkeypatch.setattr(time, "monotonic", lambda: 10 - remaining)
     monkeypatch.setattr(process_group, "stop_started", stop)
-    if failed:
-        with pytest.raises(subprocess.CalledProcessError):
+    if error is not None:
+        with pytest.raises(error):
             credentials.signing_agent(key, tmp_path, 10)
     else:
         assert credentials.signing_agent(key, tmp_path, 10) is agent
-    assert events == ["spawn", "ready", "add", *(["stop", "wait"] if failed else [])]
+    assert events == ["spawn", "ready", "add", *(["stop", "wait"] if error else [])]
 
 
 def test_signer_cleanup_denial_keeps_original_error(

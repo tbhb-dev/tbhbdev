@@ -9,10 +9,11 @@ from typing import TYPE_CHECKING
 lazy import argparse
 
 from tbhbdev.agent import runfiles, settings
-from tbhbdev.agent.decisions import config, request
+from tbhbdev.agent.decisions import request
 from tbhbdev.agent.model import Invalid
 from tbhbdev.agent.ownership import RunExistsError
 from tbhbdev.agent.run_host.state import Run
+from tbhbdev.config import agent as config
 
 if TYPE_CHECKING:
     from tbhbdev.agent.model import Claude, Host, RunRequest

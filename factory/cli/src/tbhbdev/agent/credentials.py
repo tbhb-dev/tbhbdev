@@ -1,5 +1,6 @@
 """Read credentials through the secrets library and deliver private handoffs."""
 
+import errno
 import json
 import os
 import stat
@@ -13,11 +14,12 @@ import yaml
 from tbhbdev import secrets, userconfig
 from tbhbdev.agent import host_tools, process_group, runfiles
 from tbhbdev.agent import settings as agent_settings
-from tbhbdev.agent.decisions import auth, config, repo
+from tbhbdev.agent.decisions import auth, repo
 from tbhbdev.agent.model import Harness, Invalid, Profile
+from tbhbdev.config import agent as config
 from tbhbdev.gh_app import api as gh_app_api
 from tbhbdev.gh_app import runtime as gh_app_runtime
-from tbhbdev.support import polling
+from tbhbdev.support import polling, process
 lazy from tbhbdev.support.json import JSONValue
 
 if TYPE_CHECKING:
@@ -62,7 +64,7 @@ class Delivery:
 
 def read(reference: str, *, label: str) -> str:
     try:
-        value = secrets.read(reference)
+        value = secrets.read(reference, resolve=host_tools.resolve)
     except secrets.SecretsError, OSError, ValueError:
         value = ""
     if not value.strip():
@@ -175,7 +177,7 @@ def _app_token(
         step = "mint"
         # Explicit permissions, so the token stays narrow whatever the App holds.
         return gh_app_api.mint_token(
-            gh_app_runtime.default_env(),
+            gh_app_runtime.default_env(resolve=host_tools.resolve),
             app_id=client_id,
             pem=pem,
             repository=f"{owner}/{name}",
@@ -390,23 +392,29 @@ def signing_agent(key: str, tmpdir: Path, deadline: float) -> subprocess.Popen[s
         start_new_session=True,
         text=True,
     )
+    keep_agent = False
     try:
         agent_ready(agent, socket, deadline)
-        subprocess.run(  # nosec B603 B607
-            [host_tools.resolve("ssh-add"), "-"],
-            input=key,
-            env={"SSH_AUTH_SOCK": str(socket)},
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            text=True,
-            check=True,
-            timeout=max(0, deadline - time.monotonic()),
+        command = [host_tools.resolve("ssh-add"), "-"]
+        timeout = max(0, deadline - time.monotonic())
+        result = process.run(
+            command,
+            stdin=key.encode(),
+            options=process.Options(env={"SSH_AUTH_SOCK": str(socket)}, capture="none"),
+            timeout=timeout,
         )
-    except BaseException:
-        with process_group.ignore_signals():
-            if process_group.stop_started(agent.pid, 0, agent.poll) is not False:
-                agent.wait()
-        raise
+        keep_agent = result.ok
+    finally:
+        if not keep_agent:
+            with process_group.ignore_signals():
+                if process_group.stop_started(agent.pid, 0, agent.poll) is not False:
+                    agent.wait()
+    if result.outcome is process.Outcome.TIMED_OUT:
+        raise subprocess.TimeoutExpired(command, timeout)
+    if result.outcome is process.Outcome.MISSING:
+        raise FileNotFoundError(errno.ENOENT, os.strerror(errno.ENOENT), command[0])
+    if result.returncode:
+        raise subprocess.CalledProcessError(result.returncode, command)
     return agent
 
 

@@ -11,6 +11,7 @@ from typing import Protocol, cast
 from tbhbdev.agent import credentials as agent_credentials
 from tbhbdev.agent.model import Invalid
 from tbhbdev.content_model import Json, Refused
+from tbhbdev.support import gh_command
 
 CalledProcessError = subprocess.CalledProcessError
 SubprocessError = subprocess.SubprocessError
@@ -34,6 +35,12 @@ class IssueRef:
 class Client(Protocol):
     def rest(self, method: str, path: str, payload: Json | None = None) -> Json: ...
     def graphql(self, query: str, variables: Json) -> Json: ...
+
+
+class CheckText(Protocol):
+    def __call__(
+        self, api: Client, text: str, what: str, visibility: str, *, repo: str = ""
+    ) -> None: ...
 
 
 def _repo_from_path(path: str) -> str | None:
@@ -94,18 +101,10 @@ class GitHubClient:
         *,
         env: dict[str, str] | None = None,
     ) -> Json:
-        argv = ["gh", "api", "--method", method, path]
+        argv = [gh_command.GH, "api", "--method", method, path]
         if payload is not None:
             argv += ["--input", "-"]
-        # Fixed gh command and API arguments; content is JSON on stdin.
-        done = subprocess.run(  # nosec B603
-            argv,
-            input=json.dumps(payload),
-            capture_output=True,
-            text=True,
-            check=True,
-            env=env,
-        )
+        done = gh_command.run(argv, stdin=json.dumps(payload), env=env)
         return cast("Json", json.loads(done.stdout))
 
     def rest(self, method: str, path: str, payload: Json | None = None) -> Json:

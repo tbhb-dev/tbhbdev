@@ -19,7 +19,7 @@ from tbhbdev.identity.payload import parse_stdin, tool_input_of
 from tbhbdev.identity.receipts import write_edit
 from tbhbdev.identity.records import Json, as_str
 from tbhbdev.identity.sessions import start_fields, write_record
-from tbhbdev.repo.location import hook_cwd
+from tbhbdev.support.hook_input import hook_cwd
 
 
 def codex_hook_ident(root_raw: str, data: Json, env: Mapping[str, str]) -> Ident:

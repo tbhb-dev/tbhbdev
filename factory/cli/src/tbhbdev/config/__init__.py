@@ -1,1 +1,1 @@
-"""Configuration models and loader for tbhbdev."""
+"""Shared CLI configuration."""

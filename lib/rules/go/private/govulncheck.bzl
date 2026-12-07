@@ -70,7 +70,7 @@ _govulncheck = rule(
     toolchains = [GO_TOOLCHAIN] + SHELL_TOOLCHAINS,
 )
 
-def govulncheck(name, srcs, go_mod, go_sum = None, proxy = None, data = [], **kwargs):
+def govulncheck(name, srcs, go_mod, go_sum = None, proxy = None, siblings = [], data = [], **kwargs):
     """`bazel run` companion of govulncheck_test: the same scan, outside the test sandbox.
 
     Run it as `bazel run //path:name`, and add `-- --sarif=<file>` to write
@@ -85,6 +85,7 @@ def govulncheck(name, srcs, go_mod, go_sum = None, proxy = None, data = [], **kw
         go_sum: The module's go.sum, when it has requirements.
         proxy: A go_mod_proxy repository's `:proxy` target made from go.sum,
             when the module has requirements.
+        siblings: The go.mod of each sibling module the module depends on.
         data: Other files the packages read, in the module directory.
         **kwargs: Passed to the rule.
     """
@@ -94,12 +95,13 @@ def govulncheck(name, srcs, go_mod, go_sum = None, proxy = None, data = [], **kw
         go_mod = go_mod,
         go_sum = go_sum,
         proxy = proxy,
+        siblings = siblings,
         data = data,
         testonly = True,
         **kwargs
     )
 
-def govulncheck_test(name, srcs, go_mod, go_sum = None, proxy = None, data = [], tags = [], cacheable = False, **kwargs):
+def govulncheck_test(name, srcs, go_mod, go_sum = None, proxy = None, siblings = [], data = [], tags = [], cacheable = False, **kwargs):
     """Fails when the code of a Go module can reach a known vulnerability.
 
     govulncheck loads the module's packages in source mode, against its
@@ -160,6 +162,7 @@ def govulncheck_test(name, srcs, go_mod, go_sum = None, proxy = None, data = [],
         go_sum: The module's go.sum, when it has requirements.
         proxy: A go_mod_proxy repository's `:proxy` target made from go.sum,
             when the module has requirements.
+        siblings: The go.mod of each sibling module the module depends on.
         data: Other files the packages read (embedded files), in the module
             directory.
         tags: More tags.
@@ -173,6 +176,7 @@ def govulncheck_test(name, srcs, go_mod, go_sum = None, proxy = None, data = [],
         go_mod = go_mod,
         go_sum = go_sum,
         proxy = proxy,
+        siblings = siblings,
         data = data,
         tags = (["requires-network"] if cacheable else ["requires-network", "external", "manual"]) + tags,
         **kwargs

@@ -37,6 +37,6 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":resolve",
-        "//factory/cli/src/tbhbdev/config:loader",
+        "//factory/cli/src/tbhbdev/support:base_dirs",
     ],
 )

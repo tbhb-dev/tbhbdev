@@ -1,6 +1,7 @@
 """Launch the harness and shut down its process group."""
 
 import json
+import re
 import subprocess  # nosec B404
 import time
 from contextlib import ExitStack, suppress
@@ -33,6 +34,7 @@ from tbhbdev.identity.records import sha256_64
 from tbhbdev.identity.sessions import LAUNCH_FILE
 from tbhbdev.identity.trailers import utc
 from tbhbdev.install.hooks import run_hooks
+from tbhbdev.support.model import LAUNCH_VERSION_ENV
 
 if TYPE_CHECKING:
     from tbhbdev.agent.run_host.state import Prepared, Run
@@ -59,6 +61,7 @@ def run_harness(
         )
         | telemetry.claude_export(run.settings.otel_endpoint, run.request.harness)
         | {RUN_MODEL_ENV: run.request.model}
+        | launch_version(run.request.harness, executable)
         | trace.environment(run.files.name, run.traceparent)
         | {build_events.COUNTS_ENV: str(run.files.path(build_events.COUNTS_SUFFIX))}
     )
@@ -123,6 +126,28 @@ def run_harness(
                     runfiles.copy_final(
                         run.tmpdir / "out.final", run.files.path("out.final")
                     )
+
+
+def launch_version(harness: Harness, executable: str) -> dict[str, str]:
+    """The version of the harness binary about to launch, for its hooks.
+
+    Claude and Antigravity do not export their version to hooks, and the review
+    post needs it. Codex does export one.
+    """
+    if harness is Harness.CODEX:
+        return {}
+    try:
+        out = subprocess.run(  # nosec B603
+            [executable, "--version"],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=15,
+        ).stdout
+    except OSError, subprocess.SubprocessError:
+        return {}
+    found = re.search(r"\b\d+\.\d+\.\d+\b", out)
+    return {LAUNCH_VERSION_ENV: found.group()} if found else {}
 
 
 def _record_review_launch(run: Run, workspace: Path) -> None:

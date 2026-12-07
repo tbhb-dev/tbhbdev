@@ -7,9 +7,9 @@ from typing import TYPE_CHECKING
 
 import httpx2
 
-from tbhbdev import github_tls
 from tbhbdev.gh_app.runtime import GitHubAppError
 from tbhbdev.gh_app.signing import sign_in_memory
+from tbhbdev.support import github_auth, github_rest
 lazy from tbhbdev.support.json import JSON
 
 if TYPE_CHECKING:
@@ -19,9 +19,8 @@ if TYPE_CHECKING:
 
 # A run this long of token characters in a failure message may be a credential.
 SECRET_LIKE = re.compile(r"[A-Za-z0-9_.~+/=-]{20,}")
-TOKEN_PATTERN = re.compile(r"[A-Za-z0-9_.~+/=-]+")
-API = "https://api.github.com"
-TIMEOUT = httpx2.Timeout(10.0, connect=5.0)
+API = github_rest.ROOT
+TIMEOUT = github_rest.APP.timeout
 MINT_FAILURE = "GitHub App token mint failed"
 
 
@@ -109,7 +108,7 @@ def parse_token(payload: JSON) -> Minted:
     """
     token = payload.get("token")
     epoch = expiry(payload.get("expires_at"))
-    if isinstance(token, str) and TOKEN_PATTERN.fullmatch(token) and epoch is not None:
+    if isinstance(token, str) and github_auth.is_token(token) and epoch is not None:
         return Minted(token, epoch)
     message = f"GitHub did not return a token: {detail(payload)}"
     raise GitHubAppError(message)
@@ -142,18 +141,7 @@ def github_client(
     bearer: str, *, transport: httpx2.BaseTransport | None = None
 ) -> httpx2.Client:
     """A GitHub API client that sends BEARER and ignores the proxy environment."""
-    return httpx2.Client(
-        base_url=API,
-        headers={
-            "Accept": "application/vnd.github+json",
-            "X-GitHub-Api-Version": "2022-11-28",
-            "Authorization": f"Bearer {bearer}",
-        },
-        timeout=TIMEOUT,
-        transport=transport,
-        trust_env=False,
-        verify=github_tls.public_roots(),
-    )
+    return github_rest.client(github_rest.APP, bearer, transport=transport)
 
 
 def exchange_token(  # noqa: PLR0913  # Optional installation cache seams.

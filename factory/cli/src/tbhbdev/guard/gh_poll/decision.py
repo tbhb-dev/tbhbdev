@@ -36,9 +36,11 @@ POLL_RULE = "gh-poll"
 
 POLL_REASON = Refusal(
     POLL_RULE,
-    "Don't poll GitHub. Subscribe to the awrel event instead, for example "
-    "check_run conclusion events for the repository through awrel, and act when "
-    "it arrives. Bulk and polling GitHub reads are blocked.",
+    "Don't poll GitHub. To watch status, subscribe to awrel webhook relay "
+    "events instead, for example check_run conclusion events for the "
+    "repository, and act when one arrives. For a bounded one-off read, put "
+    "it in a versioned script with a fixed number of calls. Bulk and "
+    "polling GitHub reads are blocked.",
 )
 
 
