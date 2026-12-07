@@ -26,7 +26,7 @@ from tbhbdev import (
 from tbhbdev.content import issue_client, issue_relations
 from tbhbdev.content import issues as content
 from tbhbdev.content.issue_client import GitHubClient, SubprocessError, visibility
-from tbhbdev.content.issues import IssueRef, WorkNote
+from tbhbdev.content.issues import IssueRef, WorkNote, _outgoing_body
 lazy from tbhbdev.pull_request import close
 
 _REFERENCE = re.compile(r"(?P<owner>[\w.-]+)/(?P<repo>[\w.-]+)#(?P<number>[1-9][0-9]*)")
@@ -367,9 +367,8 @@ def _create_on_github(args: argparse.Namespace, receipt: content.Json) -> None:
     body = args.body_file.read_text(encoding="utf-8")
     close.validate_issue(args, body)
     marker = f"<!-- tbhbdev-issue-id:{receipt['request_id']} -->"
-    # Keep the same source-only frontmatter redaction as the existing writer.
-    body = content._outgoing_body(body)  # noqa: SLF001
-    body = f"{body.rstrip()}\n\n{marker}"
+    body = _outgoing_body(body).rstrip("\r\n")
+    body = f"{body}\n\n{marker}"
     payload: content.Json = {
         "title": args.title,
         "body": body,
