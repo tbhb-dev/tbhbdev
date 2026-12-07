@@ -4,10 +4,10 @@
 
 set -euo pipefail
 
-runfiles=${RUNFILES_DIR:-$0.runfiles}
-go_command=$runfiles/$1
-metrics=$runfiles/$2
-report=$runfiles/$3
+export RUNFILES_DIR=${RUNFILES_DIR:-$0.runfiles}
+go_command=$RUNFILES_DIR/$1
+metrics=$RUNFILES_DIR/$2
+report=$RUNFILES_DIR/$3
 shift 3
 
 scratch=$(mktemp -d)

@@ -107,19 +107,19 @@ class DesignReportTest(TestCase):
                 encoding="utf-8",
             )
             for name, lines, exports, diagnostics in (
-                ("large", 2200, 45, []),
-                ("large", 2199, 44, []),
-                ("large", 2201, 44, ["large: 2201 code lines (ceiling 2200)"]),
-                ("large", 2199, 46, ["large: 46 exports (ceiling 45)"]),
-                ("new", 2000, 40, []),
+                ("large", 2200, 45, ()),
+                ("large", 2199, 44, ()),
+                ("large", 2201, 44, ("large: 2201 code lines (ceiling 2200)",)),
+                ("large", 2199, 46, ("large: 46 exports (ceiling 45)",)),
+                ("new", 2000, 40, ()),
                 (
                     "new",
                     2001,
                     41,
-                    [
+                    (
                         "new: 2001 code lines (ceiling 2000)",
                         "new: 41 exports (ceiling 40)",
-                    ],
+                    ),
                 ),
             ):
                 with self.subTest(name=name, lines=lines, exports=exports):
@@ -137,7 +137,7 @@ class DesignReportTest(TestCase):
                     with redirect_stderr(stderr):
                         status = run_report(["--check-go", str(base), str(head)])
                     assert status == bool(diagnostics)
-                    assert stderr.getvalue().splitlines() == diagnostics
+                    assert tuple(stderr.getvalue().splitlines()) == diagnostics
 
     def test_inline_exceptions_by_rule_id(self) -> None:
         base = (
