@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from tbhbdev.gh_app.shim import agent_operation
+from tbhbdev.install.files import migrate_state
 from tbhbdev.install.git.lock import LOCK_WAIT, hooks_lock
 from tbhbdev.install.git.prek import find_prek, prek_install
 from tbhbdev.install.git.shims import (
@@ -37,6 +38,9 @@ def install_git_hooks(cwd: Path | None, *, dry_run: bool) -> int:
     if not in_tbhb_dev(top):
         print(f"{PROG}: origin is not a tbhb-dev repository; skipping the git hooks")
         return 0
+    status = migrate_state(common, dry_run=dry_run)
+    for worktree in (common / "worktrees").glob("*"):
+        status |= migrate_state(worktree, dry_run=dry_run)
     _, hooks_path = git(*HOOKS_PATH, cwd=top)
     if hooks_path:
         print(
@@ -44,7 +48,7 @@ def install_git_hooks(cwd: Path | None, *, dry_run: bool) -> int:
             " not installing git hooks",
             file=sys.stderr,
         )
-        return 0
+        return status
     hooks = common / "hooks"
     try:
         require_pre_push_hook(hooks)
@@ -54,7 +58,7 @@ def install_git_hooks(cwd: Path | None, *, dry_run: bool) -> int:
                 "would install prek's pre-commit and pre-push hooks"
                 f" and the {names} identity hooks in {hooks}"
             )
-            return 0
+            return status
         prek = find_prek(top)
         hooks.mkdir(exist_ok=True)
         with hooks_lock(hooks, LOCK_WAIT):
@@ -69,7 +73,7 @@ def install_git_hooks(cwd: Path | None, *, dry_run: bool) -> int:
         print(f"{PROG}: error: {exc}", file=sys.stderr)
         return 1
     print(f"{PROG}: installed git hooks in {hooks}")
-    return 0
+    return status
 
 
 def git_hooks_problem() -> str:

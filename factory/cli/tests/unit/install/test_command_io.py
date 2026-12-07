@@ -33,6 +33,37 @@ def test_main_installs_the_ssh_shim_beside_gh(world: World) -> None:
     del world
 
 
+def test_main_migrates_alpha_user_state(world: World) -> None:
+    parent = world.home.parent / "xdg-state" / "tbhbdev"
+    old = parent / "tbhb-alpha"
+    new = parent / "tbhbdev-state"
+    old.mkdir(mode=0o700, parents=True)
+    (old / "identity.json").write_text("{}")
+
+    assert command.main(["--dry-run"], "p") == 0
+    assert old.is_dir()
+    assert not new.exists()
+    assert command.main([], "p") == 0
+    assert not old.exists()
+    assert not old.is_symlink()
+    assert (new / "identity.json").read_text() == "{}"
+    assert new.stat().st_mode & 0o777 == 0o700
+    assert command.main([], "p") == 0
+
+
+def test_main_reports_colliding_state_directories(world: World) -> None:
+    parent = world.home.parent / "xdg-state" / "tbhbdev"
+    old = parent / "tbhb-alpha"
+    new = parent / "tbhbdev-state"
+    for path in (old, new):
+        path.mkdir(parents=True)
+        (path / "identity.json").write_text(path.name)
+
+    assert command.main([], "p") == 1
+    assert (old / "identity.json").read_text() == old.name
+    assert (new / "identity.json").read_text() == new.name
+
+
 def test_main_fails_when_only_the_statusline_step_fails(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

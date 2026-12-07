@@ -130,6 +130,7 @@ cli_py_library(
         ":records",
         ":storage",
         ":trailers",
+        "//factory/cli/src/tbhbdev/support:files",
     ],
 )
 

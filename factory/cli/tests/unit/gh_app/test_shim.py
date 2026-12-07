@@ -193,8 +193,11 @@ def test_is_shim(world: World, tmp_path: Path) -> None:
     assert gh_shim.HEAD == 512
 
 
-def test_real_gh_skips_the_shim(world: World, tmp_path: Path) -> None:
-    (world.shim / "gh").write_text(gh_shim.wrapper_text())
+@pytest.mark.parametrize(
+    "mark", [gh_shim.SHIM_MARK, "# tbhbdev alpha gh-shim (tbhbdev alpha install)"]
+)
+def test_real_gh_skips_the_shim(world: World, tmp_path: Path, mark: str) -> None:
+    (world.shim / "gh").write_text(f"#!/bin/sh\n{mark}\n")
     (world.shim / "gh").chmod(0o755)
     path = f"{world.shim}{os.pathsep}{os.pathsep}{world.real}"
     assert gh_shim.real_gh({"PATH": path}) == world.gh

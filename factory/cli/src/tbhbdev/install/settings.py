@@ -92,7 +92,12 @@ def merged_config(harness: str, config: Json) -> Json:
         return {**merged, "env": {**fields, **AGENT_ENVIRONMENT}}
     if harness == CODEX:
         return merge_events(config, codex_hooks())
-    return {**config, **agy_hooks()}
+    desired = agy_hooks()
+    legacy = {key.replace("tbhbdev-", "tbhbdev-alpha-", 1) for key in desired}
+    return {
+        **{key: value for key, value in config.items() if key not in legacy},
+        **desired,
+    }
 
 
 def parse_config(text: str | None) -> Json:

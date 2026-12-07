@@ -95,12 +95,15 @@ def test_merge_events_is_idempotent_and_keeps_everything_else() -> None:
     assert settings.merge_events(once, DESIRED) == once
 
 
-def test_merge_events_replaces_its_own_where_they_stood() -> None:
+@pytest.mark.parametrize(
+    "marked", [MINE, {"command": "tbhbdev alpha old # tbhbdev alpha install"}]
+)
+def test_merge_events_replaces_its_own_where_they_stood(marked: Json) -> None:
     config: Json = {
         "hooks": {
             "Pre": [
                 {"matcher": "A", "hooks": [THEIRS]},
-                {"matcher": "Bash", "hooks": [MINE]},
+                {"matcher": "Bash", "hooks": [marked]},
                 {"matcher": "Z", "hooks": [THEIRS]},
             ],
             "Gone": [{"hooks": [MINE]}],
@@ -137,7 +140,11 @@ def test_merge_events_refuses_a_config_it_cannot_read(
 
 
 def test_merge_groups_sets_its_named_groups_and_keeps_the_rest() -> None:
-    config: Json = {"mine": {"Pre": []}, "tbhbdev-identity": {"old": []}}
+    config: Json = {
+        "mine": {"Pre": []},
+        "tbhbdev-identity": {"old": []},
+        "tbhbdev-alpha-identity": {"old": []},
+    }
     merged = settings.merged_config("antigravity", config)
     assert merged == {"mine": {"Pre": []}, **hooks.agy_hooks()}
     assert list(merged)[:2] == ["mine", "tbhbdev-identity"]
