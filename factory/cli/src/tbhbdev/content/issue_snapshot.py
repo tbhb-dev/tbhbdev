@@ -7,9 +7,9 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from hashlib import sha256
 from pathlib import Path
+from subprocess import SubprocessError  # nosec B404
 from typing import TYPE_CHECKING, Literal, NoReturn, cast
 
-from tbhbdev.content.issue_client import SubprocessError
 from tbhbdev.content_model import Refused
 
 if TYPE_CHECKING:

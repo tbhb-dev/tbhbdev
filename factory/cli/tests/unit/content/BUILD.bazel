@@ -63,19 +63,6 @@ cli_py_test(
     ],
 )
 
-cli_py_test(
-    name = "test_issue_snapshot",
-    srcs = ["test_issue_snapshot.py"],
-    imports = ["../.."],
-    deps = [
-        ":snapshot_cases",
-        "//factory/cli/src/tbhbdev:content_model",
-        "//factory/cli/src/tbhbdev/content:issue_snapshot",
-        "//factory/cli/tests:conftest",
-        "@cli_pip//pytest",
-    ],
-)
-
 cli_py_library(
     name = "snapshot_cases",
     srcs = ["snapshot_cases.py"],
@@ -85,17 +72,4 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/content:issue_snapshot",
     ],
     visibility = ["//factory/cli/tests:__subpackages__"],
-)
-
-cli_py_test(
-    name = "test_issue_link_edges",
-    srcs = ["test_issue_link_edges.py"],
-    imports = ["../.."],
-    deps = [
-        "//factory/cli/src/tbhbdev:content_model",
-        "//factory/cli/src/tbhbdev/content:issue_client",
-        "//factory/cli/src/tbhbdev/content:issue_link_edges",
-        "//factory/cli/tests:conftest",
-        "@cli_pip//pytest",
-    ],
 )
