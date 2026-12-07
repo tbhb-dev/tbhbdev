@@ -281,15 +281,20 @@ def _fake_live_graphql(_client: object, query: str, _v: object) -> dict[str, obj
     empty: dict[str, object] = {
         "nodes": [],
         "totalCount": 0,
-        "pageInfo": {"hasNextPage": False},
+        "pageInfo": {"hasNextPage": False, "endCursor": None},
     }
     if "issue(number:" in query:
         return {"data": {"repository": {"issue": node}}}
     if "page: issues(" in query:
-        return {"data": {"repository": {"page": {**empty, "nodes": [node]}}}}
+        page = {**empty, "nodes": [node], "totalCount": 1}
+        return {"data": {"repository": {"page": page}}}
     if "page: issueFieldValues(" in query:
-        field = {"field": {"name": "ID"}, "text": _ID}
-        return {"data": {"node": {"page": {**empty, "nodes": [field]}}}}
+        page = {
+            **empty,
+            "nodes": [{"field": {"name": "ID"}, "text": _ID}],
+            "totalCount": 1,
+        }
+        return {"data": {"node": {"page": page}}}
     return {"data": {"node": {"page": empty}}}
 
 
