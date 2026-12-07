@@ -14,7 +14,7 @@ lazy from collections.abc import Generator
 from tbhbdev.support import git as git_repo
 lazy from tbhbdev.identity.records import Json
 
-STORE = "tbhb-alpha"
+STORE = git_repo.STATE_DIRECTORY
 
 
 @dataclass(frozen=True)

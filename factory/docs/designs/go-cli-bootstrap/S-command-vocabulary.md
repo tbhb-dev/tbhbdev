@@ -5,6 +5,14 @@ description: Use one list of nouns, one list of verbs and one cached tree check.
 tags: [cli, go, design]
 status: draft
 parent: README.md
+generated:
+  - role: generated
+    harness: codex:0.171.0
+    model: openai:gpt-6.2-sol
+    effort: high
+    surface: exec
+    session: sha-256-64:5791e98cf8338ef1
+    at: "2026-12-07T13:33:40Z"
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -54,4 +62,4 @@ Product names, established abbreviations and fixed hook subjects are literal ent
 
 ## Cached test for the Cobra command tree
 
-Build the real root with inert providers. Skip Cobra's built-in `help` and `completion` subtrees by name. Walk all other registered children, including hidden commands and aliases. Assert two or three words per runnable path. Check groups against the noun list and leaves against the verb list. Reject an `alpha` group. Match each canonical leaf to one operation in the reviewed map. Fail on duplicate operation IDs or a missing or extra release path. Reject runnable groups and collisions between aliases and leaves. Check that the two root flags identify the same build and every experimental leaf shows its stability in help and warns on use. Mark future ports as planned in the inventory so the bootstrap test requires only released leaves. Test the checker against an extra level, plural group, unknown verb, and two paths for one operation. Bazel declares the vocabulary, expected operations, and command packages as inputs. The cached check runs without IO or a clock. [Epic](H-bootstrap-epic.md)
+Build the real root with inert providers. Skip Cobra's built-in `help` and `completion` subtrees by name. Walk all other registered children, including hidden commands and aliases. Assert two or three words per runnable path. Check groups against the noun list and leaves against the verb list. Match each canonical leaf to one operation in the reviewed map. Fail on duplicate operation IDs or a missing or extra release path. Reject runnable groups and collisions between aliases and leaves. Check that the two root flags identify the same build and every experimental leaf shows its stability in help and warns on use. Mark future ports as planned in the inventory so the bootstrap test requires only released leaves. Test the checker against an extra level, plural group, unknown verb, and two paths for one operation. Bazel declares the vocabulary, expected operations, and command packages as inputs. The cached check runs without IO or a clock. [Epic](H-bootstrap-epic.md)

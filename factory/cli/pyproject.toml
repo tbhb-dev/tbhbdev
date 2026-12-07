@@ -602,7 +602,7 @@ addopts = [
   "--strict-config",
   "--import-mode=importlib",
 ]
-# The alpha tests share fake_tool.py.
+# The CLI tests share fake_tool.py.
 pythonpath = ["tests"]
 testpaths = ["tests"]
 

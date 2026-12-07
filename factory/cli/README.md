@@ -10,7 +10,7 @@ uv run --package tbhbdev tbhbdev <tool> [args...]
 
 `tbhbdev` with no arguments lists the tools. After the tool's name come that tool's own arguments, and it exits with its own codes.
 
-To put `tbhbdev` on PATH, which the `alpha` harness and git hooks need, install it as a uv tool:
+To put `tbhbdev` on PATH, which the agent harness and Git hooks need, install it as a uv tool:
 
 ```sh
 uv tool install "git+https://github.com/tbhb-dev/tbhbdev#subdirectory=factory/cli"
@@ -30,7 +30,7 @@ uv tool install "git+https://github.com/tbhb-dev/tbhbdev#subdirectory=factory/cl
 - `session-archive fetch` copies each ended Codex and Claude run's session files and a manifest into `$XDG_STATE_HOME/tbhbdev/sessions/raw/RUN/`, and marks agy runs `unsupported`.
 - `host` manages agent hosts from the operator's Mac.
 - `issue import FILE --check` validates staged GitHub issue blocks.
-- `alpha` holds the interim agent tools that the tbhb-dev repositories used to carry in `tools/interim`. They may change or go away without notice. `tbhbdev version-check` compares the installed build across hosts.
+- `version-check` compares the installed CLI build across hosts.
 
 Plugins can use `tbhbdev.content.issues` to write GitHub issues and project data with secret scanning and audit logs. See [Content writes](docs/reference/content.md).
 
@@ -129,12 +129,11 @@ The GitHub credential (`gh`) is optional. Without it, a build run requests its G
 - [Prose check](docs/reference/prose-check.md)
 - [Agent hosts](docs/reference/agent-hosts.md)
 - [Plugins](docs/reference/plugins.md)
-- [Alpha commands](docs/reference/alpha/commands/index.md)
+- [Agent commands](docs/reference/agent/commands/index.md)
 
 ## Layout
 
 - `src/tbhbdev/` is the package. Each tool is a module there, registered in `cli.py`.
-- `src/tbhbdev/alpha/` is the `alpha` package, one module for each alpha command.
 - `tests/` holds the tests, one `test_<tool>.py` for each tool.
 
 ## Checks

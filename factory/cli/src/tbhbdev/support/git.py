@@ -4,6 +4,8 @@ import re
 import subprocess  # nosec B404
 lazy from pathlib import Path
 
+STATE_DIRECTORY = "tbhbdev-state"
+
 # git@github.com:tbhb-dev/x, ssh://git@github.com/tbhb-dev/x(.git) and
 # https://github.com/tbhb-dev/x, with an optional user, port and trailing slash,
 # and whitespace around it.

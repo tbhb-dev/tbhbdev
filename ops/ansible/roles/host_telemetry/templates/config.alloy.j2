@@ -110,7 +110,7 @@ loki.process "run_logs" {
 // waits for a missing file.
 loki.source.file "bypass_merge" {
   targets = [{
-    __path__     = "{{ '/Users/agent' if (ansible_facts | default({})).get('system') == 'Darwin' else '/home/agent' }}/.local/state/tbhbdev/tbhb-alpha/bypass-merges.jsonl",
+    __path__     = "{{ '/Users/agent' if (ansible_facts | default({})).get('system') == 'Darwin' else '/home/agent' }}/.local/state/tbhbdev/tbhbdev-state/bypass-merges.jsonl",
     host         = constants.hostname,
     job          = "bypass-merge",
     service_name = "bypass-merge",

@@ -278,7 +278,7 @@ def test_new_hints_leave_other_commands_alone(text: str) -> None:
         ),
     ],
 )
-def test_every_denial_names_the_command_and_the_alpha_footer(
+def test_every_denial_names_the_command_and_the_footer(
     command: str,
     named: str,
 ) -> None:

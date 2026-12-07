@@ -21,6 +21,7 @@ from tbhbdev.pull_request import prose as pr_prose
 from tbhbdev.pull_request import repository as pr_repository
 from tbhbdev.pull_request import tools as pr_tools
 from tbhbdev.review import review_doc, review_policy, review_threads
+from tbhbdev.support.git import STATE_DIRECTORY
 
 SCHEMA = {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -53,7 +54,7 @@ def draft_directory() -> Path:
     if code != 0:
         message = "review drafts require a git worktree"
         raise SystemExit(message)
-    return Path(directory).resolve() / "tbhb-alpha"
+    return Path(directory).resolve() / STATE_DIRECTORY
 
 
 def draft_path(number: int, *, directory: Path | None = None) -> Path:

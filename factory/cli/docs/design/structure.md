@@ -6,9 +6,12 @@ tags: [design, structure]
 status: draft
 generated:
   - role: generated
-    harness: claude-code
-    model: anthropic:claude-sonnet-5-5
-    at: "2026-12-01T00:00:00Z"
+    harness: codex:0.171.0
+    model: openai:gpt-6.2-sol
+    effort: high
+    surface: exec
+    session: sha-256-64:5791e98cf8338ef1
+    at: "2026-12-07T13:33:40Z"
 ---
 
 # Command-line tool structure
@@ -38,7 +41,7 @@ The `cli-layers` contract in `factory/cli/pyproject.toml` orders the packages fr
 
 ## Command registration
 
-Put a new module in `factory/cli/src/tbhbdev/<package>/`, with the package named for its subject, and put its tests at the mirrored path. Keep new files out of `factory/cli/src/tbhbdev/alpha/`. CI rejects them there except on cleanup branches. Bind a new command by adding one entry to the command table in `factory/cli/src/tbhbdev/cli.py`.
+Put a new module in `factory/cli/src/tbhbdev/<package>/`, with the package named for its subject, and put its tests at the mirrored path. Bind a new command by adding one entry to the command table in `factory/cli/src/tbhbdev/cli.py`.
 
 ## Logic apart from I/O
 

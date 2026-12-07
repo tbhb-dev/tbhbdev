@@ -100,7 +100,7 @@ POLL_REASON = (
     "check_run conclusion events for the repository through awrel, and act when "
     "it arrives. Bulk and polling GitHub reads are blocked."
 )
-SHIM_MARK = "# tbhbdev alpha gh-shim (tbhbdev alpha install)"
+SHIM_MARK = "# tbhbdev gh-shim (tbhbdev install)"
 ROOT_ENV = "TBHB_GH_ROOT_SESSION"
 AGENT_ENV = "TBHB_GH_AGENT"
 # Variables whose value names a root session, most specific first.

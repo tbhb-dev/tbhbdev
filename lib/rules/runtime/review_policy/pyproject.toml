@@ -2,7 +2,7 @@
 # Copyright Tony Burns
 
 # What `tbhbdev review policy check` imports, for //lint:review_policy_test.
-# tbhbdev loads every alpha module eagerly, so the check needs the whole
+# tbhbdev loads every command module eagerly, so the check needs the whole
 # package's dependencies; they get their own lock rather than weighing on
 # runtime/tools. Keep them at the versions of the tbhb-dev/tools commit that
 # lint/review_policy.bzl's archive pins (MODULE.bazel). The `runtime` extension

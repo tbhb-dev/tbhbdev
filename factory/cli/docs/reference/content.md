@@ -6,8 +6,8 @@ generated:
     model: openai:gpt-6.2-sol
     effort: high
     surface: exec
-    session: sha-256-64:21ed95b52a1eaffe
-    at: "2026-11-27T04:18:41Z"
+    session: sha-256-64:5791e98cf8338ef1
+    at: "2026-12-07T13:33:40Z"
 status: stable
 tags: [plugins]
 title: Content writes
@@ -105,7 +105,7 @@ Title shape and criteria that appear to join two checks with “and” produce w
 
 Issue writes scan the exact title, body, and comment text with `tbhbdev.guard.secret_scan.scan`. A scan refusal blocks the write and raises `Refused` with the scanner's diagnostic. Tests use a recording client and a fake scanner.
 
-Tool lookup finds gitleaks for the scan, which uses the current Git worktree root. Install the private gitleaks config before scanning. When the worktree has no `.gitleaks.toml`, gitleaks uses its defaults alongside the private config. GitHub must confirm the exact repository name and report it as private for the scanner to use private visibility. See [Secret scan](alpha/secret-scan.md) for scanner configuration.
+Tool lookup finds gitleaks for the scan, which uses the current Git worktree root. Install the private gitleaks config before scanning. When the worktree has no `.gitleaks.toml`, gitleaks uses its defaults alongside the private config. GitHub must confirm the exact repository name and report it as private for the scanner to use private visibility. See [Secret scan](agent/secret-scan.md) for scanner configuration.
 
 ## Audit log
 
