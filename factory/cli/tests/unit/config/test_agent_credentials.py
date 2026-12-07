@@ -4,7 +4,7 @@ import copy
 from typing import cast
 
 import pytest
-from unit.agent.test_config import (
+from unit.config.test_agent import (
     GH_REFERENCE,
     GOOD,
     GOOD_ACCOUNT,
@@ -17,7 +17,7 @@ from unit.agent.test_config import (
     refused,
 )
 
-from tbhbdev.agent.decisions import config
+from tbhbdev.config import agent as config
 
 
 def test_reference_parts_may_hold_dots_underscores_and_hyphens() -> None:

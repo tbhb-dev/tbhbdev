@@ -21,14 +21,14 @@ SANDBOX = model.Sandbox(
 LIVE = model.Codex(model.WebSearch.LIVE, model.WebSearch.LIVE)
 LINUX = model.Host(  # noqa: S604 -- a config key, not a subprocess flag
     name="example-linux",
-    os=model.Os.LINUX,
+    os=model.OS.LINUX,
     shell="bash",
     account="agent",
     accounts=("agent", "ops"),
 )
 MACOS = model.Host(  # noqa: S604 -- a config key, not a subprocess flag
     name="example-macos",
-    os=model.Os.MACOS,
+    os=model.OS.MACOS,
     shell="zsh",
     account="agent",
     accounts=("agent", "ops"),
