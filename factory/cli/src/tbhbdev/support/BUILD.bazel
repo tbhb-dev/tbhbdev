@@ -56,3 +56,22 @@ cli_py_library(
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
 )
+
+cli_py_library(
+    name = "github_auth",
+    srcs = ["github_auth.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
+    name = "github_rest",
+    srcs = ["github_rest.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":github_auth",
+        "//factory/cli/src/tbhbdev:github_tls",
+        "@cli_pip//httpx2",
+    ],
+)

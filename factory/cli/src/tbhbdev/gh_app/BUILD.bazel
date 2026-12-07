@@ -30,7 +30,8 @@ cli_py_library(
     deps = [
         ":runtime",
         ":signing",
-        "//factory/cli/src/tbhbdev:github_tls",
+        "//factory/cli/src/tbhbdev/support:github_auth",
+        "//factory/cli/src/tbhbdev/support:github_rest",
         "//factory/cli/src/tbhbdev/support:json",
         "@cli_pip//httpx2",
     ],
