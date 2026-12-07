@@ -26,6 +26,8 @@ def test_v1_paging_during_an_edit_returns_the_pinned_rows(tmp_path: Path) -> Non
     page1, cursor = store.page("issue", "alice", limit=2)
     assert cursor is not None
     assert cursor.startswith("snap:")
+    repeated_page, _ = store.page("issue", "alice", limit=2)
+    assert repeated_page == page1
 
     _bootstrap(tmp_path / "s.sqlite3", ["a", "EDITED", "c", "d", "e", "f"])
     assert len(store.list_rows("issue")) == 6
