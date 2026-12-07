@@ -10,18 +10,17 @@ from pathlib import Path
 from tbhbdev.agent import (
     admission,
     credentials,
+    go_sections,
     host_tools,
     process_group,
     push,
     render,
     shims,
-    worktree_git,
 )
 from tbhbdev.agent.model import Invalid, Profile
 from tbhbdev.agent.run_host import (
     completion,
     environment,
-    go_sections,
     harness,
     preflight,
     publication,
@@ -131,50 +130,23 @@ def prepare_brief(
     needs_shims = not preflight_only and shims.needed(workspace, run.request.profile)
     if needs_shims:
         build_shims(run, workspace)
-    section = ""
-    request = run.request
-    attributes = dict(request.attributes)
-    if attributes.get("tbhb.brief.go-sections") == "true" and request.profile in {
-        Profile.BUILD,
-        Profile.REVIEW,
-    }:
-        kind = "review" if request.profile is Profile.REVIEW else "build"
-        if kind == "build" and request.role == "ci_fix":
-            kind = "ci_fix"
-        paths: list[str] = []
+    prompt = render.brief(
+        text,
+        profile=run.request.profile,
+        harness=run.request.harness,
+        start_ref=run.request.start_ref,
+    )
+    if (evaluation := go_sections.evaluation(run.request)) is not None:
+        kind, _ = evaluation
+        snapshot = (workspace / go_sections.SNAPSHOT).read_text(encoding="utf-8")
+        changed, tracked = snapshot.split("\0\0", maxsplit=1)
+        paths = changed.split("\0")
         if kind == "build" or any(
             line.startswith("Touches:") for line in text.splitlines()
         ):
-            paths = [path.partition(":")[0] for path in parse_touches(text)]
-        if kind != "build":
-            if not (base := attributes.get("tbhb.brief.go-base")):
-                message = (
-                    "Go evaluation reviews and CI fixes need "
-                    "--attr tbhb.brief.go-base=REF"
-                )
-                raise Invalid(message)
-            changed = worktree_git.git(
-                workspace,
-                "diff",
-                "--name-only",
-                "-z",
-                "--no-renames",
-                f"{base}...HEAD",
-                "--",
-            )
-            paths.extend(changed.split("\0"))
-        tracked = worktree_git.git(workspace, "ls-files", "-z").split("\0")
-        section = go_sections.render(kind, workspace, paths, tracked)
-    run.files.write(
-        "prompt",
-        render.brief(
-            text,
-            profile=run.request.profile,
-            harness=run.request.harness,
-            start_ref=run.request.start_ref,
-        )
-        + section,
-    )
+            paths.extend(path.partition(":")[0] for path in parse_touches(text))
+        prompt += go_sections.render(kind, workspace, paths, tracked.split("\0"))
+    run.files.write("prompt", prompt)
     if not needs_shims:
         run.files.write("phase", "brief")
 

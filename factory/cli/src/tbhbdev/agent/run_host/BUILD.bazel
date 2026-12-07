@@ -269,7 +269,6 @@ cli_py_library(
     deps = [
         ":completion",
         ":environment",
-        ":go_sections",
         ":harness",
         ":preflight",
         ":publication",
@@ -279,22 +278,15 @@ cli_py_library(
         ":workspace",
         "//factory/cli/src/tbhbdev/agent:admission",
         "//factory/cli/src/tbhbdev/agent:credentials",
+        "//factory/cli/src/tbhbdev/agent:go_sections",
         "//factory/cli/src/tbhbdev/agent:host_tools",
         "//factory/cli/src/tbhbdev/agent:model",
         "//factory/cli/src/tbhbdev/agent:process_group",
         "//factory/cli/src/tbhbdev/agent:push",
         "//factory/cli/src/tbhbdev/agent:render",
         "//factory/cli/src/tbhbdev/agent:shims",
-        "//factory/cli/src/tbhbdev/agent:worktree_git",
         "//factory/cli/src/tbhbdev/support:touches",
     ],
-)
-
-cli_py_library(
-    name = "go_sections",
-    srcs = ["go_sections.py"],
-    imports = ["../../.."],
-    visibility = ["//factory/cli:__subpackages__"],
 )
 
 cli_py_library(

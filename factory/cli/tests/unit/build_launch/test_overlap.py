@@ -7,6 +7,31 @@ import pytest
 from tbhbdev.build_launch import overlap as bo
 
 
+def test_parse_touches_strips_backticks_and_commas() -> None:
+    brief = "# Build\n\nTouches: `a/b.py`, `c/d_test.py`\n\nBody"
+    assert bo.parse_touches(brief) == ["a/b.py", "c/d_test.py"]
+
+
+def test_parse_touches_without_line_raises() -> None:
+    with pytest.raises(ValueError, match="Touches:"):
+        bo.parse_touches("# Build\n\nNo list here")
+
+
+def test_parse_touches_rejects_parenthesized_note() -> None:
+    with pytest.raises(ValueError, match=r"\(only the new file\)"):
+        bo.parse_touches("Touches: a/b.py (only the new file)")
+
+
+def test_parse_touches_rejects_bracketed_note() -> None:
+    with pytest.raises(ValueError, match=r"\[maybe\]"):
+        bo.parse_touches("Touches: a/b.py [maybe]")
+
+
+def test_parse_touches_rejects_glob_token() -> None:
+    with pytest.raises(ValueError, match=r"a/\*\.py"):
+        bo.parse_touches("Touches: x.py a/*.py")
+
+
 def test_shared_file_without_ranges_launches_and_names_the_pr() -> None:
     result = bo.overlaps(["a/b.py", "c.py"], {7: ("Edit b", ["a/b.py", "z.py"])})
     assert not result.refused
@@ -28,6 +53,7 @@ def test_same_hunk_refuses_with_the_pr_named() -> None:
 
 def test_empty_touches_never_refuse() -> None:
     assert not bo.overlaps([], {7: ("Edit b", ["a/b.py:1-10"])}).refused
+    assert bo.parse_touches("Touches:\n") == []
 
 
 def test_replay_of_pr_629_files_launches_the_chore() -> None:
@@ -36,6 +62,10 @@ def test_replay_of_pr_629_files_launches_the_chore() -> None:
     result = bo.overlaps(bo.parse_touches(brief), {629: ("Merge queue", pr_629)})
     assert not result.refused
     assert result.notes == [(629, "Merge queue", ["ci/merge.py"])]
+
+
+def test_parse_touches_reads_a_line_range() -> None:
+    assert bo.parse_touches("Touches: a/b.py:3-9 c.py") == ["a/b.py:3-9", "c.py"]
 
 
 def test_no_shared_file_does_not_refuse() -> None:

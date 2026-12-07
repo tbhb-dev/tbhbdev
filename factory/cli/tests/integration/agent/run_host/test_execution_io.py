@@ -22,6 +22,7 @@ import pytest
 from agent_host_example import (
     commit,
     constant,
+    git,
     local_mirror_fetches,
     make_run,
     repository,
@@ -564,10 +565,16 @@ def test_the_brief_carries_the_harness_subagent_rule(
     ],
 )
 def test_go_evaluation_brief(
-    tmp_path: Path, kind: str, selection: str, *, enabled: bool
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    kind: str,
+    selection: str,
+    *,
+    enabled: bool,
 ) -> None:
     # Use a local checkout so the review and CI-fix cases see a real deletion.
-    checkout, _ = repository(tmp_path / "repo")
+    checkout, clone = repository(tmp_path / "repo")
+    local_mirror_fetches(monkeypatch, checkout.parent / "origin")
     module = checkout / "factory/cli"
     package = module / "internal/example"
     package.mkdir(parents=True)
@@ -588,6 +595,7 @@ def test_go_evaluation_brief(
         (module / "example.py").write_text("# Python change\n")
         paths.append("factory/cli/example.py")
     head = commit(checkout, "change package")
+    git(checkout, "push", "origin", "main", "HEAD:refs/heads/fix")
     review = kind == "review"
     attributes = {"tbhb.brief.go-sections": "true"} if enabled else {}
     if enabled and kind != "build":
@@ -599,14 +607,21 @@ def test_go_evaluation_brief(
         role=kind,
         expect_commit=not review,
         attributes=attributes,
+        fetch_refs=["refs/heads/fix"] if kind == "ci_fix" else [],
+        start_ref="refs/heads/fix" if kind == "ci_fix" else None,
     )
+    monkeypatch.setenv("HOME", str(run.home))
+    worktree = worktree_checkout.create(clone, run.files.name, run.request)
     text = "## Outcome\n\nKeep this task.\n\n## Verification\n\nKeep this check.\n"
     if kind == "build":
         text += f"\nTouches: {', '.join(paths)}\n"
-    host_execution.prepare_brief(run, checkout, text, preflight_only=True)
+    host_execution.prepare_brief(run, worktree, text, preflight_only=True)
     actual = run.files.path("prompt").read_text()
     generic = render.brief(
-        text, profile=run.request.profile, harness=run.request.harness
+        text,
+        profile=run.request.profile,
+        harness=run.request.harness,
+        start_ref=run.request.start_ref,
     )
     if not enabled or selection == "python":
         assert actual == generic
