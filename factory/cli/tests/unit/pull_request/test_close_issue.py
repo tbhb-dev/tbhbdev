@@ -162,10 +162,10 @@ def issue_client(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Mock:
         ("GET", public): {"full_name": "tbhb-dev/public-repo", "visibility": "public"},
         ("POST", f"{repo}/issues"): {"number": 9},
         ("POST", f"{public}/issues"): {"number": 9},
-        ("GET", f"{repo}/issues/9"): {"id": 123, "type": {"name": "Feature"}},
+        ("GET", f"{repo}/issues/9"): {"id": 123, "type": {"name": "Epic"}},
         ("GET", f"{public}/issues/9"): {"id": 123, "type": {"name": "Chore"}},
-        ("GET", f"{repo}/issues/8"): {"type": {"name": "Epic"}},
-        ("GET", f"{other}/issues/8"): {"type": {"name": "Epic"}},
+        ("GET", f"{repo}/issues/8"): {"id": 122, "type": {"name": "Epic"}},
+        ("GET", f"{other}/issues/8"): {"id": 124, "type": {"name": "Epic"}},
         ("POST", f"{repo}/issues/8/sub_issues"): {},
         ("POST", f"{other}/issues/8/sub_issues"): {},
     }
@@ -667,7 +667,10 @@ def test_issue_create_links_task_under_allowed_parent(
     override_rest(
         issue_client,
         {
-            ("GET", f"/repos/{ISSUE_REPO}/issues/8"): {"type": {"name": parent_type}},
+            ("GET", f"/repos/{ISSUE_REPO}/issues/8"): {
+                "id": 122,
+                "type": {"name": parent_type},
+            },
             ("GET", f"/repos/{ISSUE_REPO}/issues/9"): {
                 "id": 123,
                 "type": {"name": "Task"},
