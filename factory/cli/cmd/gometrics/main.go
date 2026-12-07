@@ -44,6 +44,7 @@ type Report struct {
 	Modules map[string]Metrics `json:"modules"`
 	// Layers names the go-arch-lint component that holds each package.
 	Layers map[string]string `json:"layers"`
+	Chain  []string          `json:"chain,omitempty"`
 }
 
 func main() {
@@ -104,7 +105,8 @@ func measure(dir string) (Report, error) {
 			return Report{}, pkg.Errors[0]
 		}
 
-		names[pkg.PkgPath], root = name(pkg), pkg.Module.Dir
+		names[pkg.PkgPath] = strings.TrimPrefix(strings.TrimPrefix(pkg.PkgPath, pkg.Module.Path), "/")
+		root = pkg.Module.Dir
 	}
 
 	edges := map[string][]string{}
@@ -121,7 +123,8 @@ func measure(dir string) (Report, error) {
 		}
 	}
 
-	report := Report{Totals: map[string]int{}, Modules: map[string]Metrics{}, Layers: nil}
+	report := Report{Totals: map[string]int{}, Modules: map[string]Metrics{}, Layers: nil, Chain: nil}
+	paths := map[string][]string{}
 
 	for _, pkg := range loaded {
 		module := names[pkg.PkgPath]
@@ -130,8 +133,13 @@ func measure(dir string) (Report, error) {
 		metrics[fanIn], metrics[fanOut] = float64(in), float64(out)
 		metrics["instability"] = float64(out) / float64(max(1, in+out))
 		metrics["distance"] = math.Abs(metrics["abstractness"] + metrics["instability"] - 1)
-		report.Modules[module] = metrics
+		report.Modules[strings.ReplaceAll(module, "/", ".")] = metrics
 		report.Totals["cumulative_component_dependency"] += len(reachable(edges, module))
+
+		if pkg.Name == "main" {
+			path := longestDomainPath(edges, module, paths)
+			report.Chain = longerPath(report.Chain, path)
+		}
 	}
 
 	report.Layers, err = layers(root, slices.Sorted(maps.Keys(report.Modules)))
@@ -142,11 +150,33 @@ func measure(dir string) (Report, error) {
 	return report, nil
 }
 
-// name is the package path below its module, with dots as in the Python report.
-func name(pkg *packages.Package) string {
-	rest := strings.TrimPrefix(strings.TrimPrefix(pkg.PkgPath, pkg.Module.Path), "/")
+// longestDomainPath reuses paths through shared imports in the acyclic Go graph.
+func longestDomainPath(edges map[string][]string, start string, paths map[string][]string) []string {
+	if path, ok := paths[start]; ok {
+		return path
+	}
 
-	return strings.ReplaceAll(rest, "/", ".")
+	var path []string
+
+	for _, next := range edges[start] {
+		path = longerPath(path, longestDomainPath(edges, next, paths))
+	}
+
+	if len(path) > 0 || strings.HasPrefix(start, "internal/domain/") {
+		path = append([]string{start}, path...)
+	}
+
+	paths[start] = path
+
+	return path
+}
+
+func longerPath(first, second []string) []string {
+	if len(second) > len(first) || (len(second) == len(first) && slices.Compare(second, first) < 0) {
+		return second
+	}
+
+	return first
 }
 
 // reachable lists the packages that start imports, directly or not.

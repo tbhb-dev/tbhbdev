@@ -68,6 +68,11 @@ class DesignReportTest(TestCase):
         assert "| cumulative component dependency | 3 | 4 | +1 |" in report
         assert "<code>d</code> (new) — fan out 0 → 1, functions 0 → 1" in report
         assert "<code>c</code> — fan in 2 → 3" in report
+        assert "## Longest command import path (depth 2)" in report
+        assert (
+            "<code>cmd/app</code> → <code>internal/bridge</code> → "
+            "<code>internal/domain/deep</code>"
+        ) in report
         assert median_test_reach(head) == 0
 
     def test_go_packages_listed_with_layer_and_distance(self) -> None:
@@ -139,6 +144,7 @@ class DesignReportTest(TestCase):
     def test_difference(self) -> None:
         base = measure({"pkg.a": "pass"}, {})
         assert "| Any | 0 | 0 | +0 |" in difference(base, base)
+        assert "Longest command import path" not in difference(base, base)
         head = measure({"pkg.a": "pass\n" * 301, "pkg.__init__": "value = 1"}, {})
         report = difference(base, head)
         assert "| modules over 300 lines | 0 | 1 | +1 |" in report

@@ -4,9 +4,11 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -94,6 +96,25 @@ func TestMeasureKnownChange(t *testing.T) {
 
 	if head.Totals["cumulative_component_dependency"] != 4 {
 		t.Errorf("head totals = %v, want cumulative dependency 4", head.Totals)
+	}
+}
+
+func TestMeasureCommandImportDepth(t *testing.T) {
+	t.Parallel()
+
+	report, err := measure("testdata/command")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	data, err := json.Marshal(report)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := `"chain":["cmd/app","internal/bridge","internal/domain/deep"]`
+	if !strings.Contains(string(data), want) {
+		t.Errorf("report = %s, want %s", data, want)
 	}
 }
 
