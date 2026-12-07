@@ -37,12 +37,7 @@ func TestDefaultsMatchPython(t *testing.T) {
 		"scan.config":                   nil,
 	}
 
-	for name, value := range want {
-		got, ok := cfg.Get(name)
-		if !ok || got.Value != value || got.Origin.Layer != config.LayerDefaults {
-			t.Errorf("Get(%s) = %+v, %v; want default %v", name, got, ok, value)
-		}
-	}
+	assertDefaultScalars(t, cfg, want)
 }
 
 func TestNestedAgentSettingsLoad(t *testing.T) {
