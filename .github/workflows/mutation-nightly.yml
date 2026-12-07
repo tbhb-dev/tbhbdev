@@ -125,6 +125,81 @@ jobs:
       - name: Audit the locked Python dependencies
         run: bazelisk run --config=ci //factory/cli:pip_audit
 
+  go-advisories:
+    if: github.event_name != 'push'
+    name: govulncheck (Go modules)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Bazel for CI
+        uses: ./.github/actions/setup-bazel-ci
+        with:
+          cache-save: false
+          targets: ""
+
+      # The scans are cacheable, so a pull request reuses a result until an
+      # input changes. New advisories change no input: run them again.
+      - name: Scan the Go modules for live advisories
+        run: |
+          targets="$RUNNER_TEMP/advisory-targets"
+          bazelisk query 'attr("generator_function", "govulncheck_test", //factory/...)' >"$targets"
+          test -s "$targets"
+          bazelisk test --config=ci --nocache_test_results --target_pattern_file="$targets"
+
+  go-fuzz:
+    if: github.event_name != 'push'
+    name: timed fuzzing (Go modules)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    env:
+      FUZZTIME: 30s
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Bazel for CI
+        uses: ./.github/actions/setup-bazel-ci
+        with:
+          cache-save: false
+          targets: ""
+
+      # Go fuzzes one target per invocation. A failing input is minimized and
+      # written under the package's testdata/fuzz, where the next step keeps
+      # it for committing as a seed. Every target runs before the step fails.
+      - name: Fuzz each target
+        run: |
+          targets="$RUNNER_TEMP/fuzz-targets"
+          grep -rEo --include='*_test.go' '^func Fuzz[A-Za-z0-9_]+' factory |
+            sed -E 's/:func /:/' >"$targets"
+          test -s "$targets"
+          failed=0
+          while IFS=: read -r file name; do
+            dir=$(dirname "$file")
+            if (cd "$dir" && bazelisk run --config=ci @rules_go//go -- \
+              test -run='^$' -fuzz="^${name}\$" -fuzztime="$FUZZTIME" .); then
+              echo "fuzz ${dir} ${name}: ok" >>"$GITHUB_STEP_SUMMARY"
+            else
+              echo "fuzz ${dir} ${name}: FAIL" >>"$GITHUB_STEP_SUMMARY"
+              failed=1
+            fi
+          done <"$targets"
+          exit "$failed"
+
+      - name: Keep the reduced failures
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: fuzz-reproducers
+          path: factory/**/testdata/fuzz/**
+          if-no-files-found: ignore
+
   agent-capacity-mutation:
     name: factory/agent-capacity mutation gate
     runs-on: ubuntu-26.04

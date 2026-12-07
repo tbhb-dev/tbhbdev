@@ -2,6 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
+# cspell:words fuzztime rescans
+
 # Exercise the workflow's actual commands without a runner or mutation tools.
 set -euo pipefail
 workflow=${1:-${TEST_SRCDIR:-.}/${WORKFLOW_RLOCATIONPATH:-.github/workflows/mutation-nightly.yml}}
@@ -120,4 +122,88 @@ for scenario in interrupted gate_failure success; do
     exit 1
   fi
 done
-echo 'PASS: mutation runs, query errors, empty selections, test failures, gate step limit and timing statuses'
+
+# The Go module checks run on the schedule and by hand. Pull requests and
+# pushes to main skip them.
+grep -Eq '^  schedule:$' "$workflow" || {
+  echo 'FAIL: no schedule trigger' >&2
+  exit 1
+}
+if grep -Eq '^  (pull_request|pull_request_target|merge_group):' "$workflow"; then
+  echo 'FAIL: a pull request trigger would run the nightly checks' >&2
+  exit 1
+fi
+for job in go-fuzz go-advisories; do
+  awk -v job="  $job:" '$0 == job { found = 1; next }
+    found && /^  [a-z]/ { exit }
+    found && /^    if: github.event_name != .push.$/ { skipped = 1 }
+    END { exit !skipped }' "$workflow" || {
+    echo "FAIL: $job does not skip pushes" >&2
+    exit 1
+  }
+done
+
+step_body() {
+  awk -v job="  $1:" -v step="      - name: $2" '
+    $0 == job { in_job = 1; next }
+    in_job && /^  [a-z]/ { exit }
+    in_job && $0 == step { in_step = 1; next }
+    in_step && /^      - name:/ { exit }
+    in_step && /^        run: \|$/ { body = 1; next }
+    body && /^          / { sub(/^          /, ""); print }' "$workflow"
+}
+
+# Live advisories: the cacheable scans must run again, over every module.
+step_body go-advisories 'Scan the Go modules for live advisories' >"$dir/advisories.sh"
+[[ -s $dir/advisories.sh ]] || {
+  echo 'FAIL: missing advisory commands' >&2
+  exit 1
+}
+cat >"$dir/bazelisk" <<'SH'
+#!/usr/bin/env bash
+echo "$*" >>"$RUNNER_TEMP/advisory-calls"
+[[ $1 != query ]] || echo '//factory/x:govulncheck_test'
+SH
+: >"$dir/advisory-calls"
+PATH="$dir:$PATH" RUNNER_TEMP="$dir" bash -euo pipefail "$dir/advisories.sh"
+grep -Eq '^query .*govulncheck_test.* //factory/' "$dir/advisory-calls" || {
+  echo 'FAIL: advisory scan does not select the module scans' >&2
+  exit 1
+}
+grep -Eq '^test .*--nocache_test_results .*--target_pattern_file=' "$dir/advisory-calls" || {
+  echo 'FAIL: advisory scan reuses cached results' >&2
+  exit 1
+}
+
+# Timed fuzzing: one invocation per discovered target, run in its package.
+step_body go-fuzz 'Fuzz each target' >"$dir/fuzz.sh"
+[[ -s $dir/fuzz.sh ]] || {
+  echo 'FAIL: missing fuzz commands' >&2
+  exit 1
+}
+cat >"$dir/bazelisk" <<'SH'
+#!/usr/bin/env bash
+echo "${PWD##*/repo/} $*" >>"$RUNNER_TEMP/fuzz-calls"
+[[ $CASE != fuzz_failure || $* != *'^FuzzA$'* ]] || exit 5
+SH
+mkdir -p "$dir/repo/factory/m/p" "$dir/empty/factory"
+printf 'func FuzzA(f *testing.F) {}\nfunc FuzzB(f *testing.F) {}\nfunc TestC(t *testing.T) {}\n' >"$dir/repo/factory/m/p/p_test.go"
+for scenario in success fuzz_failure no_targets; do
+  : >"$dir/fuzz-calls"
+  : >"$dir/summary"
+  root=$dir/repo
+  [[ $scenario != no_targets ]] || root=$dir/empty
+  status=0
+  (cd "$root" && PATH="$dir:$PATH" RUNNER_TEMP="$dir" GITHUB_STEP_SUMMARY="$dir/summary" FUZZTIME=30s CASE="$scenario" bash -euo pipefail "$dir/fuzz.sh") || status=$?
+  calls=$(<"$dir/fuzz-calls")
+  call_count=$(wc -l <"$dir/fuzz-calls")
+  case $scenario in
+  success) [[ $status == 0 && $call_count == 2 ]] && grep -Fq 'factory/m/p run --config=ci @rules_go//go -- test -run=^$ -fuzz=^FuzzA$ -fuzztime=30s .' <<<"$calls" ;;
+  fuzz_failure) [[ $status != 0 ]] && grep -q 'FuzzB' <<<"$calls" && grep -q 'FuzzA.*FAIL' "$dir/summary" ;;
+  no_targets) [[ $status != 0 && -z $calls ]] ;;
+  esac || {
+    echo "FAIL: fuzz $scenario returned $status with calls '$calls'" >&2
+    exit 1
+  }
+done
+echo 'PASS: mutation runs, query errors, empty selections, test failures, gate step limit, timing statuses, pull request skips, advisory rescans and timed fuzzing'
