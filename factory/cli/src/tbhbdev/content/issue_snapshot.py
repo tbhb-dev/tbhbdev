@@ -174,30 +174,21 @@ def _extract_fields(nodes: list[Json]) -> Json:
     return out
 
 
-def _link_address(node: object) -> str | None:
+def _link_address(node: object) -> str:
     repo = node.get("repository") if isinstance(node, dict) else None
     name = repo.get("nameWithOwner") if isinstance(repo, dict) else None
     number = node.get("number") if isinstance(node, dict) else None
     if isinstance(name, str) and type(number) is int:
         return f"{name.casefold()}#{number}"
-    return None
+    _refuse("restricted relation endpoint")
 
 
 def _graph(node: Json, nested: dict[str, list[Json]]) -> Json:
-    def addresses(name: str) -> list[str]:
-        found = [_link_address(endpoint) for endpoint in nested[name]]
-        if None in found:
-            _refuse(f"{name}: restricted relation endpoint")
-        return sorted(cast("list[str]", found))
-
-    parent = _link_address(node.get("parent"))
-    if node.get("parent") is not None and parent is None:
-        _refuse("parent: restricted relation endpoint")
-
+    parent = node.get("parent")
     return {
-        "parent": parent,
-        "sub_issues": addresses("subIssues"),
-        "blocked_by": addresses("blockedBy"),
+        "parent": _link_address(parent) if parent is not None else None,
+        "sub_issues": sorted(map(_link_address, nested["subIssues"])),
+        "blocked_by": sorted(map(_link_address, nested["blockedBy"])),
     }
 
 
