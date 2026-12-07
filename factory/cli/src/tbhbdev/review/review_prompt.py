@@ -87,18 +87,27 @@ def _fill(text: str, values: Mapping[str, str | int]) -> str:
     return filled
 
 
-def render(
+def _design_report(report: str | None, head: str | int) -> str:
+    body = report.strip() if report is not None else ""
+    if body:
+        return f"### Design report\n{body}"
+    return f"### Design report\nMissing: no matching design-report artifact for {head}."
+
+
+def render(  # noqa: PLR0913 -- Explicit brief selection and optional attachments.
     tier: Tier,
     delta: bool,  # noqa: FBT001 -- Shared selection arguments for both renderers.
     variant: Variant,
     fields: Mapping[str, str | int],
     *,
     go: bool = False,
+    design_report: str | None = None,
 ) -> str:
     """Render reviewer instructions and the five lenses.
 
     Pass head, repo, and pr in fields. Delta reviews also require base_reviewed.
     Set go=True to include the opt-in Go review section.
+    Pass design_report to attach the matching design-report diff, or None when missing.
     """
     values = _values(tier, variant, fields, delta=delta)
     instructions, _ = _common()
@@ -108,7 +117,10 @@ def render(
     scope = _load("delta.txt") if delta else ""
     lenses = "\n".join(_load(f"{lens}.txt") for lens in _LENSES)
     extra = f"\n{_load('go.txt')}" if go else ""
-    return _fill(f"{scope}{depth}\n{lenses}{extra}\n{instructions}", values)
+    lead = _fill(f"{scope}{depth}\n{lenses}{extra}", values)
+    report = _design_report(design_report, values["head"])
+    tail = _fill(instructions, values)
+    return f"{lead}\n{report}\n{tail}"
 
 
 def skeleton(
