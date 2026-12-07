@@ -201,7 +201,6 @@ cli_py_library(
         ":issue_client",
         ":issue_snapshot",
         "//factory/cli/src/tbhbdev:content_model",
-        "//factory/cli/src/tbhbdev/pull_request:metadata",
         "//factory/cli/src/tbhbdev/support:git",
     ],
 )

@@ -2,19 +2,28 @@
 
 import argparse
 import os
+import re
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple, cast
 
 from tbhbdev.content.issue_client import IssueRef
 from tbhbdev.content.issue_snapshot import IssueSnapshotStore, SnapshotScope
 from tbhbdev.content_model import Refused
-from tbhbdev.pull_request import metadata as pr_metadata
 from tbhbdev.support.git import git
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
 
     from tbhbdev.content_model import Json
+
+_GITHUB_REMOTE = re.compile(
+    r"(?:[a-z][a-z0-9+.-]*://(?:[^/@\s]+@)?(?:ssh\.)?github\.com(?::\d+)?/"
+    r"|(?:[^@/:\s]+@)?github\.com:)",
+    re.IGNORECASE,
+)
+_NAME_WITH_OWNER = re.compile(
+    r"[A-Za-z0-9][A-Za-z0-9-]*/(?!\.+(?:/|\Z))[A-Za-z0-9_.-]+"
+)
 
 
 class SnapshotReadOps(NamedTuple):
@@ -32,9 +41,9 @@ class SnapshotReadOps(NamedTuple):
 def _origin_repo() -> str:
     code, url = git("remote", "get-url", "origin")
     cleaned = url.strip()
-    if code == 0 and (prefix := pr_metadata.GITHUB_REMOTE.match(cleaned)):
+    if code == 0 and (prefix := _GITHUB_REMOTE.match(cleaned)):
         repo = cleaned[prefix.end() :].removesuffix("/").removesuffix(".git")
-        if pr_metadata.NAME_WITH_OWNER.fullmatch(repo):
+        if _NAME_WITH_OWNER.fullmatch(repo):
             return repo
     msg = "cannot resolve the current GitHub repository; supply --repo"
     raise RuntimeError(msg)
