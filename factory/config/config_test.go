@@ -19,6 +19,8 @@ const (
 	hourlyLimitKey   = "gh_budget.hourly_limit"
 	coreFloorKey     = "gh_budget.core_floor"
 	analyticsFileKey = "analytics.password_file"
+	maskedValue      = "********"
+	unknownKey       = "unknown key"
 )
 
 func user(values map[string]any) config.Input {
@@ -100,7 +102,7 @@ func TestNewRejectsBadInput(t *testing.T) {
 		},
 		{
 			name:  "unknown key",
-			want:  "cli.nope (user user.toml): unknown key",
+			want:  "cli.nope (user user.toml): " + unknownKey,
 			input: user(map[string]any{"cli.nope": 1}),
 		},
 		{
@@ -227,7 +229,7 @@ func TestSecretValueIsMaskedAndNeverInErrors(t *testing.T) {
 	}
 
 	got, _ := cfg.Get(analyticsFileKey)
-	if got.Display() != "********" {
+	if got.Display() != maskedValue {
 		t.Errorf("Display() = %q; want masked", got.Display())
 	}
 
