@@ -118,9 +118,9 @@ func measure(dir string) (Report, error) {
 	for _, pkg := range loaded {
 		module := names[pkg.PkgPath]
 		metrics := count(pkg)
-		fanOut := len(edges[module])
-		metrics[fanIn], metrics[fanOut] = float64(fanInCount[module]), float64(fanOut)
-		metrics["instability"] = float64(fanOut) / float64(max(1, fanInCount[module]+fanOut))
+		in, out := fanInCount[module], len(edges[module])
+		metrics[fanIn], metrics[fanOut] = float64(in), float64(out)
+		metrics["instability"] = float64(out) / float64(max(1, in+out))
 		report.Modules[module] = metrics
 		report.Totals["cumulative_component_dependency"] += len(reachable(edges, module))
 	}
