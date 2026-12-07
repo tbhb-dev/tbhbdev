@@ -159,6 +159,7 @@ cli_py_test(
     srcs = ["test_rescue_io.py"],
     imports = ["../.."],
     path_tools = [
+        "@tbhb_rules_cog//:cog",
         "@tbhb_rules_gitleaks//:gitleaks",
         "@tbhb_rules_scc//:scc",
     ],

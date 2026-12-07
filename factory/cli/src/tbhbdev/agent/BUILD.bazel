@@ -261,6 +261,8 @@ cli_py_library(
         ":model",
         ":runfiles",
         ":worktree_git",
+        ":worktree_mirror",
+        "//factory/cli/src/tbhbdev/agent/decisions:runfiles_names",
         "//factory/cli/src/tbhbdev/support:process",
     ],
 )
