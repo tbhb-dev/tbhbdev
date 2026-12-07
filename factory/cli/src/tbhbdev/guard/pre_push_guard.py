@@ -28,8 +28,8 @@ from tbhbdev.guard import push_rules as rules
 from tbhbdev.guard.payload import Refusal
 from tbhbdev.identity.commit.policy import AGENT_EMAIL
 from tbhbdev.pull_request import preflight_gate
-from tbhbdev.repo.location import git, is_tbhb_dev_url
 from tbhbdev.run_telemetry.refusals import send_refusal
+from tbhbdev.support.git import git, is_tbhb_dev_url
 from tbhbdev.support.process import run
 
 if TYPE_CHECKING:

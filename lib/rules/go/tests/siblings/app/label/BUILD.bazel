@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+
+repo_files()
+
+go_library(
+    name = "label",
+    srcs = ["label.go"],
+    importpath = "example.com/siblings/app/label",
+    visibility = ["//tests:__subpackages__"],
+    deps = ["//tests/siblings/lib"],
+)
+
+go_test(
+    name = "label_test",
+    srcs = ["label_test.go"],
+    embed = [":label"],
+    tags = ["manual"],
+    visibility = ["//tests:__subpackages__"],
+)

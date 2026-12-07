@@ -25,7 +25,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
 
     from tbhbdev.guard.scripts.paths import Write
-    from tbhbdev.repo.location import Json
+    from tbhbdev.support.hook_input import Json
 
 
 FD = re.compile(r"[0-9]+")

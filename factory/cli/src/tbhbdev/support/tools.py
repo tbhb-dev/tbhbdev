@@ -11,7 +11,7 @@ from types import MappingProxyType
 from typing import TYPE_CHECKING
 
 from tbhbdev.support import gh_command, github_refresh
-from tbhbdev.support.process import git as repo_git
+from tbhbdev.support.git import git as repo_git
 from tbhbdev.support.resolve import resolve
 
 if TYPE_CHECKING:

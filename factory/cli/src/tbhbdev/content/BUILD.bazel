@@ -215,3 +215,14 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/pull_request:close",
     ],
 )
+
+cli_py_library(
+    name = "issue_snapshot",
+    srcs = ["issue_snapshot.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":issue_client",
+        "//factory/cli/src/tbhbdev:content_model",
+    ],
+)

@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from tbhbdev.identity.antigravity.payload import agy_edit_path, agy_tool
-from tbhbdev.repo.location import hook_cwd
+from tbhbdev.support.hook_input import hook_cwd
 
 if TYPE_CHECKING:
     from collections.abc import Iterator

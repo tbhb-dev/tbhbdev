@@ -15,7 +15,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/identity:sessions",
         "//factory/cli/src/tbhbdev/identity:trailers",
         "//factory/cli/src/tbhbdev/identity/commit:hooks",
-        "//factory/cli/src/tbhbdev/repo:location",
+        "//factory/cli/src/tbhbdev/support:git",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
