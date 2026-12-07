@@ -10,6 +10,7 @@ from tbhbdev.content.issue_journal import IssueJournal
 from tbhbdev.content.issue_read import _GitHubReader
 
 if TYPE_CHECKING:
+    from tbhbdev.content.issue_journal import IssueReceipt
     from tbhbdev.content_model import Json
 
 _TRANSITIONS = (
@@ -46,16 +47,7 @@ def _run(args: argparse.Namespace) -> tuple[str, int]:
     issues = [_export(reader, row) for row in reader.summaries(args.repo, None)]
     end = journal.watermark()
     receipts = [r for r in journal.receipts() if r.issue_id]
-    present = {str(issue["address"]).casefold() for issue in issues}
-    repos = {repo.casefold() for repo in args.repo}
-    removed = sorted(
-        {
-            str(r.issue_id)
-            for r in receipts
-            if str(r.issue_id).casefold().split("#")[0] in repos
-            and str(r.issue_id).casefold() not in present
-        }
-    )
+    removed = _removed_issues(args.repo, issues, receipts)
     for issue in issues:
         mine = [r for r in receipts if str(r.issue_id).casefold() == issue["address"]]
         issue["origin"] = next((r.origin for r in reversed(mine) if r.origin), None)
@@ -74,6 +66,21 @@ def _run(args: argparse.Namespace) -> tuple[str, int]:
         "issues": issues,
     }
     return json.dumps(result), 1 if problems else 0
+
+
+def _removed_issues(
+    repositories: list[str], issues: list[Json], receipts: list[IssueReceipt]
+) -> list[str]:
+    present = {str(issue["address"]).casefold() for issue in issues}
+    repos = {repo.casefold() for repo in repositories}
+    return sorted(
+        {
+            str(receipt.issue_id)
+            for receipt in receipts
+            if str(receipt.issue_id).casefold().split("#")[0] in repos
+            and str(receipt.issue_id).casefold() not in present
+        }
+    )
 
 
 def _export(reader: _GitHubReader, row: Json) -> Json:
