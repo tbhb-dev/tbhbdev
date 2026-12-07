@@ -279,18 +279,13 @@ def create_args(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[str]:
     return [
         "issue",
         "create",
-        "--repo",
-        _CREATE_REPO,
-        "--type",
-        "Chore",
-        "--title",
-        "Send reports to readers",
+        f"--repo={_CREATE_REPO}",
+        "--type=Chore",
+        "--title=Send reports to readers",
         "--body-file",
         str(body),
-        "--label",
-        "reports",
-        "--label",
-        "delivery",
+        "--label=reports",
+        "--label=delivery",
     ]
 
 
