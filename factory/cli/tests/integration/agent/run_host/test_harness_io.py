@@ -38,9 +38,9 @@ from tbhbdev.agent import (
     runfiles,
 )
 from tbhbdev.agent.model import (
+    OS,
     Harness,
     Invalid,
-    Os,
     Profile,
 )
 from tbhbdev.agent.run_host import bazel_shutdown as host_bazel_shutdown
@@ -355,7 +355,7 @@ def tmux_environment_probe(root: Path, harness: Harness) -> None:
 def test_tmux_server_and_parent_markers_do_not_reach_a_harness(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, harness: Harness
 ) -> None:
-    operating_system = Os.MACOS if sys.platform == "darwin" else Os.LINUX
+    operating_system = OS.MACOS if sys.platform == "darwin" else OS.LINUX
     with host_tools.configured(host_settings(), operating_system):
         try:
             tmux = host_tools.resolve("tmux")

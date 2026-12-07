@@ -131,6 +131,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent/launch:launcher",
         "//factory/cli/src/tbhbdev/agent/launch/decisions:launch",
         "//factory/cli/src/tbhbdev/agent/launch/decisions:launcher",
+        "//factory/cli/src/tbhbdev/support:process",
         "@cli_pip//opentelemetry_api",
     ],
 )
@@ -234,6 +235,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent/launch/decisions:launch",
         "//factory/cli/src/tbhbdev/install:cli_build",
         "//factory/cli/src/tbhbdev/install:version_check",
+        "//factory/cli/src/tbhbdev/support:process",
     ],
 )
 

@@ -19,13 +19,13 @@ from tbhbdev.agent.model import (
     DEFAULT_RUN_MEMORY_MIB,
     HOST_NAME,
     NAME,
+    OS,
     Claude,
     ClaudeProfile,
     Codex,
     Credentials,
     Host,
     Invalid,
-    Os,
     Sandbox,
     SandboxPath,
     Settings,
@@ -320,7 +320,7 @@ def _host(table: Table) -> Host:
         "proven_harnesses",
     )
     name = _check_name(table, "name", table.text("name"), HOST_NAME)
-    os = table.choice("os", Os)
+    os = table.choice("os", OS)
     shell = table.text("shell")
     if shell not in _PROGRAMS:
         table.fail("shell", f"must be one of {', '.join(_PROGRAMS)}")

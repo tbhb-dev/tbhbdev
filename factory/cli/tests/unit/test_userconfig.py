@@ -18,6 +18,38 @@ if TYPE_CHECKING:
 URL = "https://connect-a.example.ts.net"
 
 
+def test_issue_config_parses_writer_and_store(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("TBHBDEV_ISSUE_WRITER", "vault")
+    monkeypatch.setenv("TBHBDEV_ISSUE_STORE", str(tmp_path))
+
+    config = userconfig.load_issue()
+
+    assert config.writer == "vault"
+    assert config.store == tmp_path
+
+
+def test_issue_config_rejects_an_unknown_writer(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("TBHBDEV_ISSUE_WRITER", "unknown")
+
+    with pytest.raises(userconfig.ConfigError) as caught:
+        userconfig.load_issue()
+
+    assert str(caught.value) == "TBHBDEV_ISSUE_WRITER must be vault or github"
+
+
+def test_issue_journal_uses_cache_when_override_is_empty(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("TBHBDEV_ISSUE_JOURNAL", "")
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
+
+    assert userconfig.issue_journal_path() == tmp_path / "tbhb" / "issue-journal"
+
+
 def test_the_file_is_in_xdg_config_home(config_file: Path) -> None:
     assert userconfig.path() == config_file
 

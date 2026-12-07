@@ -44,6 +44,32 @@ def pr_checkout(
     return root
 
 
+@pytest.fixture
+def private_issue_scans(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> list[tuple[str, str]]:
+    """Record issue scans and isolate writes for a private repository."""
+    seen: list[tuple[str, str]] = []
+
+    def scan(
+        text: str, what: str, *, root: Path, gitleaks: str, visibility: str
+    ) -> None:
+        assert (root, gitleaks) == (tmp_path, "gitleaks")
+        assert visibility == "PRIVATE"
+        seen.append((text, what))
+
+    monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
+    monkeypatch.setenv("TBHBDEV_ISSUE_JOURNAL", str(tmp_path / "journal"))
+    monkeypatch.setattr("tbhbdev.content.issues.root", lambda: tmp_path)
+
+    def find_tool(name: str, **_kwargs: object) -> str:
+        return name
+
+    monkeypatch.setattr("tbhbdev.content.issues.find_tool", find_tool)
+    monkeypatch.setattr("tbhbdev.content.issues.secret_scan.scan", scan)
+    return seen
+
+
 # The fake Connect API's own token, which reaches every vault.
 TOKEN = "fake-test-token"  # noqa: S105
 

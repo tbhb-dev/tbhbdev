@@ -30,6 +30,13 @@ filegroup(
 )
 
 cli_py_library(
+    name = "model",
+    srcs = ["model.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
     name = "process",
     srcs = ["process.py"],
     imports = ["../.."],
@@ -46,6 +53,20 @@ cli_py_library(
 cli_py_library(
     name = "github_graphql",
     srcs = ["github_graphql.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
+    name = "github",
+    srcs = ["github.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
+    name = "github_auth",
+    srcs = ["github_auth.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
 )
