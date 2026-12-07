@@ -26,7 +26,13 @@ const (
 	opAccountValue   = "example.1password.com"
 	connectURL       = "https://connect.example.com"
 	analyticsDBName  = "analytics"
+	maskedValue      = "********"
+	unknownKey       = "unknown key"
 )
+
+func user(values map[string]any) config.Input {
+	return layerInput(config.LayerUser, values)
+}
 
 func layerInput(layer config.Layer, values map[string]any) config.Input {
 	source := userSource
@@ -69,12 +75,7 @@ func TestNewLoadsDefaults(t *testing.T) {
 		"analytics.loader_enabled":        false,
 	}
 
-	for key, want := range wantScalars {
-		gotValue, found := cfg.Get(key)
-		if !found || gotValue.Value != want || gotValue.Origin.Layer != config.LayerDefaults {
-			t.Errorf("Get(%s) = %+v, %v; want default %v", key, gotValue, found, want)
-		}
-	}
+	assertDefaultScalars(t, cfg, wantScalars)
 
 	for _, key := range []string{connectKey, "admin.protected_repositories"} {
 		gotValue, found := cfg.Get(key)
@@ -82,6 +83,17 @@ func TestNewLoadsDefaults(t *testing.T) {
 
 		if !found || !isSlice || len(gotSlice) != 0 || gotValue.Origin.Layer != config.LayerDefaults {
 			t.Errorf("Get(%s) = %+v, %v; want empty []string default", key, gotValue, found)
+		}
+	}
+}
+
+func assertDefaultScalars(t *testing.T, cfg config.Config, wantScalars map[string]any) {
+	t.Helper()
+
+	for key, want := range wantScalars {
+		gotValue, found := cfg.Get(key)
+		if !found || gotValue.Value != want || gotValue.Origin.Layer != config.LayerDefaults {
+			t.Errorf("Get(%s) = %+v, %v; want default %v", key, gotValue, found, want)
 		}
 	}
 }

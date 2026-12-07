@@ -3,6 +3,8 @@
 
 package config
 
+import "slices"
+
 // Kind is the native type a key accepts.
 type Kind int
 
@@ -12,12 +14,16 @@ const (
 	KindString
 	KindBool
 	KindStrings
+	KindDuration
+	KindTables
+	KindAny
 )
 
 // Key declares one setting: its type, default, bounds and where it may appear.
 type Key struct {
 	Default any
 	Name    string
+	Choices []string
 	Kind    Kind
 	Min     int
 	Max     int
@@ -53,7 +59,7 @@ const (
 
 const (
 	defaultGitHubTimeout = 30
-	defaultHourlyLimit   = 5000
+	defaultHourlyLimit   = 300
 	defaultCoreFloor     = 1000
 	defaultAnalyticsPort = 5432
 	defaultAnalyticsDB   = "analytics"
@@ -63,20 +69,35 @@ const (
 )
 
 func stringKey(name, def string, secret bool) Key {
-	return Key{Name: name, Kind: KindString, Default: def, Min: 0, Max: 0, Secret: secret, RepoSafe: false}
+	return Key{
+		Name:     name,
+		Kind:     KindString,
+		Default:  def,
+		Choices:  nil,
+		Min:      0,
+		Max:      0,
+		Secret:   secret,
+		RepoSafe: false,
+	}
 }
 
 func intKey(name string, def, minVal, maxVal int, repoSafe bool) Key {
-	return Key{Name: name, Kind: KindInt, Default: def, Min: minVal, Max: maxVal, Secret: false, RepoSafe: repoSafe}
+	return Key{
+		Name: name, Kind: KindInt, Default: def, Choices: nil, Min: minVal, Max: maxVal, Secret: false,
+		RepoSafe: repoSafe,
+	}
 }
 
 func stringsKey(name string, minLen int) Key {
-	return Key{Name: name, Kind: KindStrings, Default: []string{}, Min: minLen, Max: 0, Secret: false, RepoSafe: false}
+	return Key{
+		Name: name, Kind: KindStrings, Default: []string{}, Choices: nil, Min: minLen, Max: 0, Secret: false,
+		RepoSafe: false,
+	}
 }
 
 // schema returns the closed key registry by name.
 func schema() map[string]Key {
-	keys := []Key{
+	keys := slices.Concat(legacyKeys(), []Key{
 		intKey(keyGitHubTimeout, defaultGitHubTimeout, 1, maxGitHubTimeout, true),
 		intKey(keyHourlyLimit, defaultHourlyLimit, 0, maxBudgetValue, false),
 		intKey(keyCoreFloor, defaultCoreFloor, 0, maxBudgetValue, false),
@@ -101,12 +122,13 @@ func schema() map[string]Key {
 			Name:     keyAnalyticsLoaderEnabled,
 			Kind:     KindBool,
 			Default:  false,
+			Choices:  nil,
 			Min:      0,
 			Max:      0,
 			Secret:   false,
 			RepoSafe: false,
 		},
-	}
+	})
 	byName := make(map[string]Key, len(keys))
 
 	for _, key := range keys {
