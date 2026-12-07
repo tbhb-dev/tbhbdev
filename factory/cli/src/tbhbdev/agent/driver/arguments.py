@@ -2,8 +2,8 @@
 
 import argparse
 
-from tbhbdev.agent.decisions import config
 from tbhbdev.agent.model import Os
+from tbhbdev.config import agent as config
 from tbhbdev.identity import worker_identity
 
 
