@@ -1,6 +1,5 @@
 """Store and retrieve private local run records."""
 
-import fcntl
 import json
 import os
 from contextlib import contextmanager
@@ -16,6 +15,7 @@ from tbhbdev.agent.driver.decisions.metadata import (
     record_fields,
 )
 from tbhbdev.agent.model import Invalid
+from tbhbdev.support import locks
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -61,14 +61,10 @@ def launch_lock() -> Generator[None]:
     folder = directory()
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     folder.chmod(0o700)
-    descriptor = os.open(
+    with locks.locked_path(
         folder / "launch.lock", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600
-    )
-    try:
-        fcntl.flock(descriptor, fcntl.LOCK_EX)
+    ):
         yield
-    finally:
-        os.close(descriptor)
 
 
 def archive_metadata(path: Path, stamp: str) -> None:

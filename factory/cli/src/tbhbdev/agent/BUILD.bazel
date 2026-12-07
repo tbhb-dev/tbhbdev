@@ -18,7 +18,10 @@ cli_py_library(
     srcs = ["admission.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = [":model"],
+    deps = [
+        ":model",
+        "//factory/cli/src/tbhbdev/support:locks",
+    ],
 )
 
 cli_py_library(
@@ -80,6 +83,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent/decisions:runfiles_names",
         "//factory/cli/src/tbhbdev/support:base_dirs",
         "//factory/cli/src/tbhbdev/support:files",
+        "//factory/cli/src/tbhbdev/support:locks",
     ],
 )
 
@@ -399,6 +403,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent/decisions:runfiles_names",
         "//factory/cli/src/tbhbdev/agent/run_host:bazel_cache",
         "//factory/cli/src/tbhbdev/agent/run_host:record_export",
+        "//factory/cli/src/tbhbdev/support:locks",
     ],
 )
 

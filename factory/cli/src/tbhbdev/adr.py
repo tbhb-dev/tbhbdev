@@ -2,7 +2,6 @@
 
 # cspell:words adrs
 
-import fcntl
 import json
 import os
 import re
@@ -24,6 +23,7 @@ from tbhbdev.content_model import Refused
 from tbhbdev.pull_request.frontmatter import parse_frontmatter
 from tbhbdev.pull_request.repository import origin_repository
 from tbhbdev.repo.bootstrap import repo_name
+from tbhbdev.support import locks
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -80,12 +80,8 @@ def _write(
         message = "issue title needs an ASCII letter or digit for the filename"
         raise Refused(message)
     directory.mkdir(parents=True, exist_ok=True)
-    descriptor = os.open(directory, os.O_DIRECTORY)
-    try:
-        fcntl.flock(descriptor, fcntl.LOCK_EX)
+    with locks.locked_path(directory, os.O_DIRECTORY):
         return _write_next(directory, slug, supersedes, decision, today)
-    finally:
-        os.close(descriptor)
 
 
 def _write_next(
