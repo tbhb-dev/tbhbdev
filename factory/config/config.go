@@ -147,8 +147,10 @@ func convert(key Key, raw any) (any, string) {
 		return convertDuration(raw)
 	case KindString:
 		return convertString(key, raw)
+	case KindBool:
+		return convertBool(raw)
 	case KindStrings:
-		return convertStrings(raw)
+		return convertStrings(key, raw)
 	case KindTables:
 		return convertTables(raw)
 	case KindAny:
@@ -228,12 +230,30 @@ func convertString(key Key, raw any) (any, string) {
 	return text, ""
 }
 
-func convertStrings(raw any) (any, string) {
+func convertBool(raw any) (any, string) {
+	b, ok := raw.(bool)
+	if !ok {
+		return nil, fmt.Sprintf("want a boolean, got %T", raw)
+	}
+
+	return b, ""
+}
+
+func convertStrings(key Key, raw any) (any, string) {
 	var items []any
 
 	switch list := raw.(type) {
 	case []string:
-		return slices.Clone(list), ""
+		texts := slices.Clone(list)
+		if key.Min > 0 && len(texts) < key.Min {
+			return nil, "must not be empty"
+		}
+
+		if slices.Contains(texts, "") {
+			return nil, "contains an empty string"
+		}
+
+		return texts, ""
 	case []any:
 		items = list
 	default:
@@ -249,6 +269,14 @@ func convertStrings(raw any) (any, string) {
 		}
 
 		texts = append(texts, text)
+	}
+
+	if key.Min > 0 && len(texts) < key.Min {
+		return nil, "must not be empty"
+	}
+
+	if slices.Contains(texts, "") {
+		return nil, "contains an empty string"
 	}
 
 	return texts, ""

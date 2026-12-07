@@ -16,9 +16,11 @@ components:
   main: {in: cmd/tbhbdev-next}
   repo: {in: internal/domain/repo}
   telemetry: {in: internal/adapters/telemetry}
+  worktree: {in: internal/adapters/worktree}
 
 deps:
   gometrics: {mayDependOn: [gometrics], canUse: [packages]}
   main: {mayDependOn: [main, repo]}
   repo: {mayDependOn: [repo]}
   telemetry: {mayDependOn: [telemetry]}
+  worktree: {mayDependOn: [worktree]}

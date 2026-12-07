@@ -1,0 +1,34 @@
+[
+  {
+    "name": "forbidden_secret_in_repository",
+    "error": "analytics.password_file (repository <ROOT_SECRET>/.tbhbdev/config.toml): not allowed in the committed repository layer"
+  },
+  {
+    "name": "forbidden_non_reposafe_in_repository",
+    "error": "gh_budget.hourly_limit (repository <ROOT_NONSAFE>/.tbhbdev/config.toml): not allowed in the committed repository layer"
+  },
+  {
+    "name": "shadowed_unknown_key_in_repository",
+    "error": "cli.unknown (repository <ROOT_SHADOW>/.tbhbdev/config.toml): unknown key"
+  },
+  {
+    "name": "symlink_in_repository_config",
+    "error": "<ROOT_SYMLINK>/.tbhbdev/config.toml: symlink not allowed in committed repository config"
+  },
+  {
+    "name": "restricted_replacement_with_secret",
+    "error": "analytics.password_file (repository <CUSTOM>): not allowed in the committed repository layer"
+  },
+  {
+    "name": "missing_replacement_file",
+    "error": "<MISSING>: open missing.toml: no such file or directory"
+  },
+  {
+    "name": "malformed_toml_file",
+    "error": "<BAD_HOME>/.config/tbhbdev/config.toml (user): invalid TOML: unterminated array"
+  },
+  {
+    "name": "empty_pgport_env",
+    "error": "analytics.port (environment PGPORT): want an integer, got \"\""
+  }
+]

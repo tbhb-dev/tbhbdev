@@ -1,0 +1,453 @@
+[
+  {
+    "name": "defaults_only",
+    "entries": [
+      {
+        "key": "cli.github_timeout",
+        "value": "30",
+        "layer": "defaults",
+        "source": "schema"
+      },
+      {
+        "key": "analytics.host",
+        "value": "localhost",
+        "layer": "defaults",
+        "source": "schema"
+      },
+      {
+        "key": "analytics.port",
+        "value": "5432",
+        "layer": "defaults",
+        "source": "schema"
+      },
+      {
+        "key": "connect.endpoints",
+        "value": "[]",
+        "layer": "defaults",
+        "source": "schema"
+      },
+      {
+        "key": "admin.protected_repositories",
+        "value": "[]",
+        "layer": "defaults",
+        "source": "schema"
+      },
+      {
+        "key": "agent.host",
+        "value": "<nil>",
+        "layer": "defaults",
+        "source": "schema"
+      }
+    ]
+  },
+  {
+    "name": "system_layer",
+    "entries": [
+      {
+        "key": "cli.github_timeout",
+        "value": "10",
+        "layer": "system",
+        "source": "<SYS1>/tbhbdev/config.toml"
+      },
+      {
+        "key": "analytics.host",
+        "value": "localhost",
+        "layer": "defaults",
+        "source": "schema"
+      },
+      {
+        "key": "analytics.port",
+        "value": "5432",
+        "layer": "defaults",
+        "source": "schema"
+      },
+      {
+        "key": "connect.endpoints",
+        "value": "[]",
+        "layer": "defaults",
+        "source": "schema"
+      },
+      {
+        "key": "admin.protected_repositories",
+        "value": "[]",
+        "layer": "defaults",
+        "source": "schema"
+      },
+      {
+        "key": "agent.host",
+        "value": "<nil>",
+        "layer": "defaults",
+        "source": "schema"
+      }
+    ]
+  },
+  {
+    "name": "user_relative_xdg_fallback",
+    "entries": [
+      {
+        "key": "cli.github_timeout",
+        "value": "20",
+        "layer": "user",
+        "source": "<HOME>/.config/tbhbdev/config.toml"
+      },
+      {
+        "key": "analytics.host",
+        "value": "localhost",
+        "layer": "defaults",
+        "source": "schema"
+      },
+      {
+        "key": "analytics.port",
+        "value": "5433",
+        "layer": "user",
+        "source": "<HOME>/.config/tbhbdev/config.toml"
+      },
+      {
+        "key": "connect.endpoints",
+        "value": "[]",
+        "layer": "defaults",
+        "source": "schema"
+      },
+      {
+        "key": "admin.protected_repositories",
+        "value": "[]",
+        "layer": "defaults",
+        "source": "schema"
+      },
+      {
+        "key": "agent.host",
+        "value": "<nil>",
+        "layer": "defaults",
+        "source": "schema"
+      }
+    ]
+  },
+  {
+    "name": "user_explicit_xdg",
+    "entries": [
+      {
+        "key": "cli.github_timeout",
+        "value": "25",
+        "layer": "user",
+        "source": "<XDG_CONFIG>/tbhbdev/config.toml"
+      },
+      {
+        "key": "analytics.host",
+        "value": "localhost",
+        "layer": "defaults",
+        "source": "schema"
+      },
+      {
+        "key": "analytics.port",
+        "value": "5432",
+        "layer": "defaults",
+        "source": "schema"
+      },
+      {
+        "key": "connect.endpoints",
+        "value": "[https://a.example.com]",
+        "layer": "user",
+        "source": "<XDG_CONFIG>/tbhbdev/config.toml"
+      },
+      {
+        "key": "admin.protected_repositories",
+        "value": "[]",
+        "layer": "defaults",
+        "source": "schema"
+      },
+      {
+        "key": "agent.host",
+        "value": "<nil>",
+        "layer": "defaults",
+        "source": "schema"
+      }
+    ]
+  },
+  {
+    "name": "repository_layer",
+    "entries": [
+      {
+        "key": "cli.github_timeout",
+        "value": "40",
+        "layer": "repository",
+        "source": "<ROOT>/.tbhbdev/config.toml"
+      },
+      {
+        "key": "analytics.host",
+        "value": "localhost",
+        "layer": "defaults",
+        "source": "schema"
+      },
+      {
+        "key": "analytics.port",
+        "value": "5432",
+        "layer": "defaults",
+        "source": "schema"
+      },
+      {
+        "key": "connect.endpoints",
+        "value": "[https://a.example.com]",
+        "layer": "user",
+        "source": "<XDG_CONFIG>/tbhbdev/config.toml"
+      },
+      {
+        "key": "admin.protected_repositories",
+        "value": "[]",
+        "layer": "defaults",
+        "source": "schema"
+      },
+      {
+        "key": "agent.host",
+        "value": "<nil>",
+        "layer": "defaults",
+        "source": "schema"
+      }
+    ]
+  },
+  {
+    "name": "local_layer",
+    "entries": [
+      {
+        "key": "cli.github_timeout",
+        "value": "50",
+        "layer": "local",
+        "source": "<COMMON>/tbhbdev/config.toml"
+      },
+      {
+        "key": "analytics.host",
+        "value": "db.local",
+        "layer": "local",
+        "source": "<COMMON>/tbhbdev/config.toml"
+      },
+      {
+        "key": "analytics.port",
+        "value": "5432",
+        "layer": "defaults",
+        "source": "schema"
+      },
+      {
+        "key": "connect.endpoints",
+        "value": "[https://a.example.com]",
+        "layer": "user",
+        "source": "<XDG_CONFIG>/tbhbdev/config.toml"
+      },
+      {
+        "key": "admin.protected_repositories",
+        "value": "[r1]",
+        "layer": "local",
+        "source": "<COMMON>/tbhbdev/config.toml"
+      },
+      {
+        "key": "agent.host",
+        "value": "<nil>",
+        "layer": "defaults",
+        "source": "schema"
+      }
+    ]
+  },
+  {
+    "name": "worktree_layer",
+    "entries": [
+      {
+        "key": "cli.github_timeout",
+        "value": "60",
+        "layer": "worktree",
+        "source": "<GITDIR>/tbhbdev/config.worktree.toml"
+      },
+      {
+        "key": "analytics.host",
+        "value": "db.local",
+        "layer": "local",
+        "source": "<COMMON>/tbhbdev/config.toml"
+      },
+      {
+        "key": "analytics.port",
+        "value": "5432",
+        "layer": "defaults",
+        "source": "schema"
+      },
+      {
+        "key": "connect.endpoints",
+        "value": "[https://wt.example.com]",
+        "layer": "worktree",
+        "source": "<GITDIR>/tbhbdev/config.worktree.toml"
+      },
+      {
+        "key": "admin.protected_repositories",
+        "value": "[]",
+        "layer": "worktree",
+        "source": "<GITDIR>/tbhbdev/config.worktree.toml"
+      },
+      {
+        "key": "agent.host",
+        "value": "[map[name:h1]]",
+        "layer": "worktree",
+        "source": "<GITDIR>/tbhbdev/config.worktree.toml"
+      }
+    ]
+  },
+  {
+    "name": "environment_layer",
+    "entries": [
+      {
+        "key": "cli.github_timeout",
+        "value": "70",
+        "layer": "environment",
+        "source": "TBHBDEV_GITHUB_TIMEOUT"
+      },
+      {
+        "key": "analytics.host",
+        "value": "db.local",
+        "layer": "local",
+        "source": "<COMMON>/tbhbdev/config.toml"
+      },
+      {
+        "key": "analytics.port",
+        "value": "5434",
+        "layer": "environment",
+        "source": "PGPORT"
+      },
+      {
+        "key": "connect.endpoints",
+        "value": "[https://wt.example.com]",
+        "layer": "worktree",
+        "source": "<GITDIR>/tbhbdev/config.worktree.toml"
+      },
+      {
+        "key": "admin.protected_repositories",
+        "value": "[]",
+        "layer": "worktree",
+        "source": "<GITDIR>/tbhbdev/config.worktree.toml"
+      },
+      {
+        "key": "agent.host",
+        "value": "[map[name:h1]]",
+        "layer": "worktree",
+        "source": "<GITDIR>/tbhbdev/config.worktree.toml"
+      }
+    ]
+  },
+  {
+    "name": "flags_layer",
+    "entries": [
+      {
+        "key": "cli.github_timeout",
+        "value": "80",
+        "layer": "flags",
+        "source": "flags"
+      },
+      {
+        "key": "analytics.host",
+        "value": "db.local",
+        "layer": "local",
+        "source": "<COMMON>/tbhbdev/config.toml"
+      },
+      {
+        "key": "analytics.port",
+        "value": "5432",
+        "layer": "defaults",
+        "source": "schema"
+      },
+      {
+        "key": "connect.endpoints",
+        "value": "[https://wt.example.com]",
+        "layer": "worktree",
+        "source": "<GITDIR>/tbhbdev/config.worktree.toml"
+      },
+      {
+        "key": "admin.protected_repositories",
+        "value": "[]",
+        "layer": "worktree",
+        "source": "<GITDIR>/tbhbdev/config.worktree.toml"
+      },
+      {
+        "key": "agent.host",
+        "value": "[map[name:h1]]",
+        "layer": "worktree",
+        "source": "<GITDIR>/tbhbdev/config.worktree.toml"
+      }
+    ]
+  },
+  {
+    "name": "no_user_config_skip",
+    "entries": [
+      {
+        "key": "cli.github_timeout",
+        "value": "40",
+        "layer": "repository",
+        "source": "<ROOT>/.tbhbdev/config.toml"
+      },
+      {
+        "key": "analytics.host",
+        "value": "localhost",
+        "layer": "defaults",
+        "source": "schema"
+      },
+      {
+        "key": "analytics.port",
+        "value": "5432",
+        "layer": "defaults",
+        "source": "schema"
+      },
+      {
+        "key": "connect.endpoints",
+        "value": "[]",
+        "layer": "defaults",
+        "source": "schema"
+      },
+      {
+        "key": "admin.protected_repositories",
+        "value": "[]",
+        "layer": "defaults",
+        "source": "schema"
+      },
+      {
+        "key": "agent.host",
+        "value": "<nil>",
+        "layer": "defaults",
+        "source": "schema"
+      }
+    ]
+  },
+  {
+    "name": "replacement_unrestricted",
+    "entries": [
+      {
+        "key": "cli.github_timeout",
+        "value": "45",
+        "layer": "user",
+        "source": "<CUSTOM>"
+      },
+      {
+        "key": "analytics.host",
+        "value": "localhost",
+        "layer": "defaults",
+        "source": "schema"
+      },
+      {
+        "key": "analytics.port",
+        "value": "5432",
+        "layer": "defaults",
+        "source": "schema"
+      },
+      {
+        "key": "connect.endpoints",
+        "value": "[]",
+        "layer": "defaults",
+        "source": "schema"
+      },
+      {
+        "key": "admin.protected_repositories",
+        "value": "[]",
+        "layer": "defaults",
+        "source": "schema"
+      },
+      {
+        "key": "agent.host",
+        "value": "<nil>",
+        "layer": "defaults",
+        "source": "schema"
+      }
+    ]
+  }
+]

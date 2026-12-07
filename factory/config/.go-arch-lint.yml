@@ -12,7 +12,9 @@ allow:
 components:
   config: {in: "."}
   configtest: {in: "configtest"}
+  load: {in: "load"}
 
 deps:
   config: {mayDependOn: [config]}
   configtest: {mayDependOn: [config, configtest]}
+  load: {mayDependOn: [config, load]}
