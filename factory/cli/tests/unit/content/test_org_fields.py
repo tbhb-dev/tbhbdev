@@ -4,7 +4,8 @@ import subprocess
 import uuid
 from dataclasses import dataclass, field
 from types import SimpleNamespace
-lazy from collections.abc import Mapping
+from typing import cast
+lazy from collections.abc import Callable, Mapping
 lazy from pathlib import Path
 
 import pytest
@@ -13,6 +14,7 @@ from tbhbdev.agent import credentials as agent_credentials
 from tbhbdev.content import issue_client, issue_journal, issues
 from tbhbdev.content import org_fields as of
 from tbhbdev.content.issue_edit import IssueEdit, edit_issue
+from tbhbdev.content.issues import TransitionContext
 from tbhbdev.content_model import Json, Refused
 from tbhbdev.content_vet import Finding
 
@@ -55,6 +57,7 @@ def scans(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[tuple[str, st
         seen.append((text, what))
 
     monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
+    monkeypatch.setenv("TBHBDEV_ISSUE_JOURNAL", str(tmp_path / "journal"))
     monkeypatch.setattr(issues, "root", lambda: tmp_path)
 
     def find_tool(name: str, **_kwargs: object) -> str:
@@ -663,3 +666,233 @@ def test_edit_issue_refusals_and_conflicts(
     with pytest.raises(issue_journal.JournalConflict):
         edit_issue(ref, IssueEdit(title="First", expected_version=1), client=racing)
     assert not racing.patched
+
+
+READY: Json = {"selected": "Ready", "field": {"name": "Readiness"}}
+OPTIONS = [{"id": status, "name": status} for status in issues.OPEN_WORK_STATUSES]
+WORK_STATUS: Json = {"id": "F_WS", "name": "Work status", "options": OPTIONS}
+
+
+@dataclass
+class TransitionClient:
+    issue: Json = field(default_factory=lambda: {"state": "open"})
+    fields: list[Json] = field(default_factory=lambda: [WORK_STATUS])
+    values: list[Json] = field(default_factory=list)
+    comments: list[Json] = field(default_factory=list)
+
+    def rest(self, method: str, path: str, payload: Json | None = None) -> Json:
+        if method == "GET" and path.startswith(f"{REF.path}/comments"):
+            return cast("Json", cast("object", self.comments))
+        if method == "POST":
+            self.comments.append({"id": 900, **(payload or {})})
+            return self.comments[-1]
+        if method == "PATCH":
+            assert payload == {"state": "open", "state_reason": "reopened"}
+            self.issue["state"] = "open"
+        repo = {"full_name": "example/demo", "visibility": "private"}
+        return {"node_id": "ISSUE", **repo, **self.issue}
+
+    def graphql(self, query: str, variables: Json) -> Json:
+        if "issueFields(" in query and variables["owner"] == REF.owner:
+            return {"data": {"organization": {"issueFields": {"nodes": self.fields}}}}
+        if "issueFieldValues(" in query:
+            issue = {"issueFieldValues": {"nodes": self.values}}
+            return {"data": {"repository": {"issue": issue}}}
+        return {}
+
+
+def _retry(
+    monkeypatch: pytest.MonkeyPatch, failed_step: str, transition: Callable[[], Json]
+) -> Json:
+    journal = issue_journal.IssueJournal()
+    advance = journal.advance
+
+    def crash(
+        receipt: issue_journal.IssueReceipt,
+        step: str,
+        issue_id: str,
+        data: dict[str, int | str] | None = None,
+    ) -> issue_journal.IssueReceipt:
+        if step == failed_step == "add_comment":
+            raise RuntimeError(step)
+        result = advance(receipt, step, issue_id, data=data)
+        if step == failed_step:
+            raise RuntimeError(step)
+        return result
+
+    with monkeypatch.context() as patch, journal.request("r", expected_revision=0):
+        patch.setattr(journal, "advance", crash)
+        with pytest.raises(RuntimeError):
+            transition()
+    with journal.request("r", expected_revision=0):
+        return transition()
+
+
+@pytest.mark.parametrize("failed_step", ["set_work_status", "add_comment"])
+def test_move_retries(monkeypatch: pytest.MonkeyPatch, failed_step: str) -> None:
+    client = TransitionClient(values=[{}, READY])
+    ctx = TransitionContext(actor="Generated-by: agent", client=client)
+    result = _retry(
+        monkeypatch, failed_step, lambda: issues.move_issue(REF, "Todo", "R", ctx=ctx)
+    )
+    assert (result["work_status"], len(client.comments)) == ("Todo", 1)
+
+
+def test_reopen_retries(monkeypatch: pytest.MonkeyPatch) -> None:
+    client = TransitionClient(issue={"state": "closed"})
+    ctx = TransitionContext(actor="Closed-by: worker/wf-1", client=client)
+    result = _retry(
+        monkeypatch,
+        "add_comment",
+        lambda: issues.reopen_issue(REF, reason="Fix", ctx=ctx),
+    )
+    assert result["state"] == client.issue["state"] == "open"
+    assert (result["work_status"], len(client.comments)) == ("Backlog", 1)
+
+
+def test_move_request_modes() -> None:
+    client = TransitionClient()
+    for dry_run, key in [(True, None), (False, None), (False, "q1")]:
+        ctx = TransitionContext(client=client, dry_run=dry_run, request=(key, 0))
+        assert issues.move_issue(REF, "Backlog", "R", ctx=ctx)["dry_run"] == dry_run
+
+
+def test_transition_refusals() -> None:
+    no_option = TransitionClient(fields=[{**WORK_STATUS, "options": []}])
+    defect = TransitionClient(issue={"type": {"name": "Defect"}}, values=[READY])
+    for status, client, message in [
+        ("Backlog", TransitionClient(issue={"state": "closed"}), "closed"),
+        ("Done", TransitionClient(), "invalid Work status"),
+        ("Backlog", TransitionClient(fields=[]), "no Work status field"),
+        ("Todo", no_option, "no option"),
+        ("Todo", TransitionClient(), "Readiness must be Ready"),
+        ("Todo", defect, "Verification"),
+    ]:
+        with pytest.raises(Refused, match=message):
+            issues.move_issue(REF, status, "R", ctx=TransitionContext(client=client))
+    with pytest.raises(Refused, match="already open"):
+        issues.reopen_issue(REF, ctx=TransitionContext(client=TransitionClient()))
+
+
+API = "https://api.github.com/repos/example/demo/issues"
+# number: (type, parent, state, Work status, Readiness)
+TREE = {
+    1: ("Initiative", None, "open", "Todo", "Ready"),
+    2: ("Epic", 1, "open", "Todo", "Ready"),
+    3: ("Feature", 2, "open", "Todo", "Ready"),
+    4: ("Task", 3, "open", "Todo", "Ready"),
+    5: ("Epic", 1, "open", "Todo", "Ready"),
+    6: ("Task", 5, "open", "Todo", "Ready"),
+    7: ("Epic", 1, "open", "Backlog", "Ready"),
+    8: ("Task", 7, "closed", "In progress", "Ready"),
+    9: ("Epic", 1, "open", "Todo", "Draft"),
+    10: ("Task", 9, "open", "In review", "Ready"),
+    11: ("Epic", 1, "open", "In progress", "Ready"),
+    12: ("Task", 11, "open", "In progress", "Ready"),
+}
+
+
+@dataclass
+class TreeClient:
+    """Serve a fixed issue tree and record each Work status write by issue."""
+
+    tree: dict[int, tuple[str, int | None, str, str, str]] = field(
+        default_factory=lambda: dict(TREE)
+    )
+    moves: list[tuple[int, str]] = field(default_factory=list)
+    comments: list[int] = field(default_factory=list)
+
+    def _issue(self, number: int) -> Json:
+        kind, parent, state, _, _ = self.tree[number]
+        parent_url = f"{API}/{parent}" if parent else None
+        return {
+            "node_id": f"N{number}",
+            "url": f"{API}/{number}",
+            "type": {"name": kind},
+            "state": state,
+            "parent_issue_url": parent_url,
+        }
+
+    def rest(self, method: str, path: str, payload: Json | None = None) -> Json:
+        if path == "/repos/example/demo":
+            return {"visibility": "private", "full_name": "example/demo"}
+        number = int(path.split("/")[5])
+        if path.endswith("/comments"):
+            self.comments.append(number)
+        elif method == "PATCH":
+            assert payload is not None
+            assert payload["state"] == "closed"
+            self.tree[number] = (
+                *self.tree[number][:2],
+                "closed",
+                *self.tree[number][3:],
+            )
+        elif path.endswith("/sub_issues?per_page=100&page=1"):
+            children = [n for n, node in self.tree.items() if node[1] == number]
+            return cast("Json", cast("object", [self._issue(n) for n in children]))
+        return {"id": 900, **self._issue(number)}
+
+    def graphql(self, query: str, variables: Json) -> Json:
+        if "issueFields(" in query:
+            return {"data": {"organization": {"issueFields": {"nodes": [WORK_STATUS]}}}}
+        if "issueFieldValues(" in query:
+            _, _, _, work, ready = self.tree[cast("int", variables["number"])]
+            nodes = [
+                {"selected": ready, "field": {"name": "Readiness"}},
+                {"selected": work, "field": {"name": "Work status"}},
+            ]
+            issue = {"issueFieldValues": {"nodes": nodes}}
+            return {"data": {"repository": {"issue": issue}}}
+        number = int(cast("str", variables["issue"])[1:])
+        entry = cast("list[Json]", variables["fields"])[0]
+        status = cast("str", entry["singleSelectOptionId"])
+        self.moves.append((number, status))
+        kind, parent, state, _, ready = self.tree[number]
+        self.tree[number] = (kind, parent, state, status, ready)
+        return {}
+
+
+def _start_task(client: TreeClient, how: str) -> None:
+    ctx = TransitionContext(client=client)
+    if how == "move":
+        issues.move_issue(
+            issues.IssueRef("example", "demo", 4), "In progress", "R", ctx=ctx
+        )
+    else:
+        issues.close_issue(
+            issues.IssueRef("example", "demo", 4), "not-planned", client=client
+        )
+
+
+@pytest.mark.parametrize("how", ["move", "close"])
+def test_starting_or_closing_a_sub_issue_rolls_up_ready_ancestors(how: str) -> None:
+    client = TreeClient()
+    _start_task(client, how)
+    expected = [(4, "In progress")] if how == "move" else []
+    assert client.moves == [*expected, (2, "In progress"), (1, "In progress")]
+    assert client.comments[-2:] == [2, 1]
+
+
+def test_other_moves_do_not_roll_up() -> None:
+    client = TreeClient()
+    ctx = TransitionContext(client=client)
+    issues.move_issue(issues.IssueRef("example", "demo", 4), "In review", "R", ctx=ctx)
+    assert client.moves == [(4, "In review")]
+
+
+def test_repair_moves_only_ready_ancestors_of_started_work() -> None:
+    client = TreeClient()
+    client.tree[4] = ("Task", 3, "open", "In progress", "Ready")
+    root = issues.IssueRef("example", "demo", 1)
+    assert issues.repair_roll_up(root, client=client) == [
+        "example/demo#2",
+        "example/demo#1",
+    ]
+    assert client.moves == [(2, "In progress"), (1, "In progress")]
+    assert issues.repair_roll_up(root, client=client) == []
+    assert len(client.moves) == 2
+    assert {n: client.tree[n][2:4] for n in (5, 7, 9)} == {
+        5: ("open", "Todo"),
+        7: ("open", "Backlog"),
+        9: ("open", "Todo"),
+    }
