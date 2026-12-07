@@ -24,7 +24,12 @@ from tbhbdev import (
 )
 from tbhbdev.content import issue_relations
 from tbhbdev.content import issues as content
-from tbhbdev.content.issue_client import GhClient, SubprocessError, audit, visibility
+from tbhbdev.content.issue_client import (
+    GitHubClient,
+    SubprocessError,
+    audit,
+    visibility,
+)
 from tbhbdev.content.issues import IssueRef, WorkNote
 lazy from tbhbdev.pull_request import close
 
@@ -180,7 +185,7 @@ def _run_github(args: argparse.Namespace, ref: IssueRef) -> str:
         request = (args.request_id, args.if_version)
         note = WorkNote(args.body, args.kind, args.corrects, original, request)
         return json.dumps(content.add_comment(ref, note, dry_run=args.dry_run))
-    api = GhClient()
+    api = GitHubClient()
     current = api.rest("GET", ref.path)
     _check_version(args, current.get("version"))
     payload = _fields(args, current.get("state"))
@@ -442,7 +447,7 @@ def _read(source: str) -> tuple[str, str | None]:
     if match is None:
         return Path(source).read_text(encoding="utf-8"), None
     ref = IssueRef(match["owner"], match["repo"], int(match["number"]))
-    issue = GhClient().rest("GET", ref.path)
+    issue = GitHubClient().rest("GET", ref.path)
     text = f"# {issue['title']}\n\n{issue.get('body') or ''}"
     return text, issue_check.issue_type_name(issue)
 

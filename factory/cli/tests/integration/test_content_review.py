@@ -307,7 +307,7 @@ def test_check_review_reports_normalization_refusal() -> None:
 def test_check_review_reports_missing_cue(monkeypatch: pytest.MonkeyPatch) -> None:
     def missing(_root: Path | None = None) -> Path:
         message = "cue 0.18.0 is not installed"
-        raise cue_runtime.CueError(message)
+        raise cue_runtime.CUEError(message)
 
     monkeypatch.setattr(cue_runtime, "resolve", missing)
     assert check_review(SUMMARY + VERIFICATION) == [

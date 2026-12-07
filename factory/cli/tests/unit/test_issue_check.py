@@ -42,7 +42,7 @@ def _run(
                 raise subprocess.CalledProcessError(1, ["gh", "api", path])
             return responses[path]
 
-    monkeypatch.setattr("tbhbdev.issue_check.GhClient", Client)
+    monkeypatch.setattr("tbhbdev.issue_check.GitHubClient", Client)
     monkeypatch.setattr(
         "tbhbdev.issue_check.content_vet.lint",
         lambda *_a, **_kw: lint_result or content_vet.CheckResult(),
@@ -236,7 +236,7 @@ def test_check_text_output(
             assert method == "GET"
             return _payload("chore")[path]
 
-    monkeypatch.setattr("tbhbdev.issue_check.GhClient", Client)
+    monkeypatch.setattr("tbhbdev.issue_check.GitHubClient", Client)
     monkeypatch.setattr(
         "tbhbdev.issue_check.content_vet.lint",
         lambda *_a, **_kw: content_vet.CheckResult(
@@ -284,7 +284,7 @@ def _readiness_run(
     result = content_vet.CheckResult(
         refusals=(content_vet.Finding("shape", "blocks.ac", "Bad"),) if refused else ()
     )
-    monkeypatch.setattr("tbhbdev.issue_check.GhClient", Client)
+    monkeypatch.setattr("tbhbdev.issue_check.GitHubClient", Client)
     monkeypatch.setattr(
         "tbhbdev.issue_check.content_vet.lint", lambda *_a, **_k: result
     )
@@ -422,7 +422,7 @@ def _comment_client(
             raise AssertionError(msg)
 
     monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
-    monkeypatch.setattr("tbhbdev.issue_check.GhClient", Client)
+    monkeypatch.setattr("tbhbdev.issue_check.GitHubClient", Client)
     monkeypatch.setattr("tbhbdev.content.issues.root", lambda: tmp_path)
     monkeypatch.setattr("tbhbdev.content.issues.find_tool", lambda name, **_k: name)
     monkeypatch.setattr(
@@ -598,7 +598,7 @@ def test_comment_posting_trailer_and_invalid_comments_payload(
         def rest(self, _method: str, path: str, _body: object = None) -> object:
             return {} if path.endswith("/comments") else _payload("task")[path]
 
-    monkeypatch.setattr("tbhbdev.issue_check.GhClient", BadCommentsClient)
+    monkeypatch.setattr("tbhbdev.issue_check.GitHubClient", BadCommentsClient)
     assert issue.main(["check", "o/r#1", "--json", "--comment"], "tbhbdev") == 2
     assert json.loads(capsys.readouterr().out)["findings"][0]["rule"] == "api-error"
 
@@ -633,7 +633,7 @@ def test_work_notes_recover_a_lost_reply_and_keep_attribution(
     monkeypatch.setenv("TBHBDEV_ISSUE_JOURNAL", str(tmp_path / "journal"))
     monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(audit))
     api = SimpleNamespace(rest=rest, graphql=Mock(return_value=VIEWER))
-    monkeypatch.setattr("tbhbdev.content.issues.GhClient", Mock(return_value=api))
+    monkeypatch.setattr("tbhbdev.content.issues.GitHubClient", Mock(return_value=api))
     monkeypatch.setattr("tbhbdev.content.issues._scan", scan)
     vet = Mock(return_value=content_vet.CheckResult())
     monkeypatch.setattr("tbhbdev.content.issues.check", vet)
@@ -674,7 +674,7 @@ def note_client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Mock:
     api.graphql.return_value = VIEWER
     monkeypatch.setenv("TBHBDEV_ISSUE_JOURNAL", str(tmp_path / "journal"))
     monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
-    monkeypatch.setattr("tbhbdev.content.issues.GhClient", Mock(return_value=api))
+    monkeypatch.setattr("tbhbdev.content.issues.GitHubClient", Mock(return_value=api))
     monkeypatch.setattr("tbhbdev.content.issues._scan", Mock())
     monkeypatch.setattr(
         "tbhbdev.content.issues.check", Mock(return_value=content_vet.CheckResult())

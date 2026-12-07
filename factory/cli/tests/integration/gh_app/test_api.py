@@ -109,7 +109,7 @@ def test_a_minted_token_stays_out_of_its_repr() -> None:
 def test_parse_token_quotes_only_the_message_from_github(
     payload: gh_app_api.Json, detail: str
 ) -> None:
-    with pytest.raises(gh_app_runtime.GhAppError) as caught:
+    with pytest.raises(gh_app_runtime.GitHubAppError) as caught:
         gh_app_api.parse_token(payload)
     assert str(caught.value) == f"GitHub did not return a token: {detail}"
 
@@ -471,7 +471,7 @@ def test_mint_token_lookup_falls_back_only_on_404(
             "/app/installations/7/access_tokens",
         ]
     else:
-        with pytest.raises(gh_app_runtime.GhAppError) as caught:
+        with pytest.raises(gh_app_runtime.GitHubAppError) as caught:
             gh_app_api.mint_token(
                 env,
                 app_id=APP_ID,
@@ -489,7 +489,7 @@ def test_mint_token_refuses_permissions_before_request(
     permissions: dict[str, str],
 ) -> None:
     github = Github()
-    with pytest.raises(gh_app_runtime.GhAppError, match="permissions") as caught:
+    with pytest.raises(gh_app_runtime.GitHubAppError, match="permissions") as caught:
         gh_app_api.mint_token(
             env_for(tmp_path, Store({}), github),
             app_id=APP_ID,
@@ -511,7 +511,7 @@ def test_mint_token_refuses_keys_without_disclosing_them(
 ) -> None:
     pem = ec_key.pem if kind == "ec" else "invalid secret key"
     github = Github()
-    with pytest.raises(gh_app_runtime.GhAppError) as caught:
+    with pytest.raises(gh_app_runtime.GitHubAppError) as caught:
         gh_app_api.mint_token(
             env_for(tmp_path, Store({}), github),
             app_id=APP_ID,
@@ -552,7 +552,7 @@ def test_mint_token_errors_never_disclose_tokens(
         env_for(tmp_path, Store({}), github),
         transport=httpx2.MockTransport(transport),
     )
-    with pytest.raises(gh_app_runtime.GhAppError) as caught:
+    with pytest.raises(gh_app_runtime.GitHubAppError) as caught:
         gh_app_api.mint_token(
             env,
             app_id=APP_ID,
