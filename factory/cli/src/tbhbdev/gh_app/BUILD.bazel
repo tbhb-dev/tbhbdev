@@ -103,5 +103,6 @@ cli_py_library(
         "//factory/cli/src/tbhbdev:userconfig",
         "//factory/cli/src/tbhbdev/identity:storage",
         "//factory/cli/src/tbhbdev/identity/commit:policy",
+        "//factory/cli/src/tbhbdev/support:gh_command",
     ],
 )
