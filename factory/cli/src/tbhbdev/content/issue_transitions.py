@@ -2,11 +2,11 @@
 
 from contextlib import nullcontext
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, NoReturn, Protocol, cast
+from typing import TYPE_CHECKING, NoReturn, cast
 from uuid import uuid4
 
 from tbhbdev.content import issue_journal, issue_work_notes
-from tbhbdev.content.issue_client import Client, IssueRef
+from tbhbdev.content.issue_client import CheckText, Client, IssueRef
 from tbhbdev.content.issue_client import audit as _audit
 from tbhbdev.content.issue_client import visibility as _visibility
 from tbhbdev.content_model import Json, Refused
@@ -31,12 +31,6 @@ _SET_ORG_FIELDS_MUTATION = (
     "setIssueFieldValue(input: {issueId: $issue, issueFields: $fields}) "
     "{ issue { id } } }"
 )
-
-
-class _CheckText(Protocol):
-    def __call__(
-        self, api: Client, text: str, what: str, visibility: str, *, repo: str = ""
-    ) -> None: ...
 
 
 @dataclass(frozen=True)
@@ -116,13 +110,13 @@ def _apply_work_status(
     _audit(ref, "set_work_status", "not-needed", caller=caller)
 
 
-def _check_note(api: Client, ref: IssueRef, text: str, check_text: _CheckText) -> None:
+def _check_note(api: Client, ref: IssueRef, text: str, check_text: CheckText) -> None:
     repo = f"{ref.owner}/{ref.repo}"
     check_text(api, text, "issue comment", _visibility(api, repo), repo=repo)
 
 
 def _post_note(
-    target: tuple[Client, IssueRef, _CheckText],
+    target: tuple[Client, IssueRef, CheckText],
     body: str,
     marker_state: tuple[str, bool],
     caller: str,
@@ -149,7 +143,7 @@ def _format_note(lines: Sequence[str], actor: str) -> str:
 
 
 def _validate_transition(
-    target: tuple[Client, IssueRef, _CheckText],
+    target: tuple[Client, IssueRef, CheckText],
     issue: Json,
     state: tuple[str, bool, str],
     pending: Sequence[str],
@@ -167,7 +161,7 @@ def _validate_transition(
 
 def _execute_step(
     step: str,
-    target: tuple[Client, IssueRef, _CheckText],
+    target: tuple[Client, IssueRef, CheckText],
     issue: Json,
     opts: TransitionContext,
     info: tuple[str, str | None, bool, str, str, bool],
@@ -190,7 +184,7 @@ def _execute_step(
 
 
 def _run_journaled(
-    target: tuple[Client, IssueRef, _CheckText],
+    target: tuple[Client, IssueRef, CheckText],
     issue: Json,
     opts: TransitionContext,
     info: tuple[str, str | None, bool, str, tuple[str, ...]],
@@ -224,7 +218,7 @@ def _run_journaled(
 
 def _transition(
     ref: IssueRef,
-    ops: tuple[Client, _CheckText],
+    ops: tuple[Client, CheckText],
     opts: TransitionContext,
     params: tuple[str, str | None, bool],
 ) -> Json:
@@ -267,7 +261,7 @@ def move_issue(
     ref: IssueRef,
     status: str,
     reason: str,
-    ops: tuple[Client, _CheckText],
+    ops: tuple[Client, CheckText],
     *,
     ctx: TransitionContext | None = None,
 ) -> Json:
@@ -277,7 +271,7 @@ def move_issue(
 
 def reopen_issue(
     ref: IssueRef,
-    ops: tuple[Client, _CheckText],
+    ops: tuple[Client, CheckText],
     *,
     status: str = "Backlog",
     reason: str | None = None,

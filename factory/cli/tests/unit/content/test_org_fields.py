@@ -19,6 +19,8 @@ from tbhbdev.content.issues import TransitionContext
 from tbhbdev.content_model import Json, Refused
 from tbhbdev.content_vet import Finding
 
+pytestmark = pytest.mark.usefixtures("private_issue_scans")
+
 REF = issues.IssueRef("example", "demo", 7)
 
 
@@ -44,32 +46,6 @@ COMPLETE_VALUES: dict[str, str | float] = {
     "Readiness": "Ready",
     "ID": 1,
 }
-
-
-@pytest.fixture(autouse=True)
-def scans(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[tuple[str, str]]:
-    seen: list[tuple[str, str]] = []
-
-    def scan(
-        text: str, what: str, *, root: Path, gitleaks: str, visibility: str
-    ) -> None:
-        assert (root, gitleaks) == (tmp_path, "gitleaks")
-        assert visibility == "PRIVATE"
-        seen.append((text, what))
-
-    monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
-    monkeypatch.setenv("TBHBDEV_ISSUE_JOURNAL", str(tmp_path / "journal"))
-
-    def git(*_args: str, **_kwargs: object) -> tuple[int, str]:
-        return 0, str(tmp_path)
-
-    def resolve(name: str, *_args: object, **_kwargs: object) -> str:
-        return name
-
-    monkeypatch.setattr(issues, "git", git)
-    monkeypatch.setattr(issues, "resolve", resolve)
-    monkeypatch.setattr(issues.secret_scan, "scan", scan)
-    return seen
 
 
 @dataclass
@@ -323,10 +299,10 @@ def test_preview_lists_ids_and_visibility_without_mutation() -> None:
 
 
 def test_org_field_write_is_audited_and_scanned(
-    scans: list[tuple[str, str]], tmp_path: Path
+    private_issue_scans: list[tuple[str, str]], tmp_path: Path
 ) -> None:
     of.set_org_fields(REF, {"Readiness": "Ready"}, client=OrgClient(), caller="t")
-    assert scans == [("Ready", "issue field")]
+    assert private_issue_scans == [("Ready", "issue field")]
     (entry,) = (tmp_path / "audit.jsonl").read_text().splitlines()
     assert json.loads(entry)["verb"] == "set_org_fields"
 
@@ -896,3 +872,14 @@ def test_off_table_issues_lists_rows_outside_the_table() -> None:
         ("f", None, None, None),
     ]
     assert of.off_table_issues(rows) == ["b", "d", "f"]
+
+
+def test_scan_outside_a_worktree_runs_from_the_current_directory(
+    private_issue_scans: list[tuple[str, str]],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    monkeypatch.setattr(issues, "git", Mock(return_value=(128, "")))
+    monkeypatch.chdir(tmp_path)
+    of.set_org_fields(REF, {"Readiness": "Ready"}, client=OrgClient(), caller="t")
+    assert private_issue_scans

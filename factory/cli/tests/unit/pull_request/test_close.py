@@ -622,7 +622,7 @@ def worker(monkeypatch: pytest.MonkeyPatch, gh: Gh) -> Worker:
         return replace(settings(), worker_path=stub.registered)
 
     monkeypatch.setattr(close.worker_identity, "refusal", refusal)
-    monkeypatch.setattr(close.agent_settings, "load", load)
+    monkeypatch.setattr(close.loader, "load_agent", load)
     return stub
 
 
@@ -691,7 +691,7 @@ def test_an_unreadable_config_closes_nothing(
         message = "/cfg/config.toml: [agent] table is required"
         raise userconfig.ConfigError(message)
 
-    monkeypatch.setattr(close.agent_settings, "load", load)
+    monkeypatch.setattr(close.loader, "load_agent", load)
     with pytest.raises(SystemExit) as caught:
         close.main([*ISSUE, "--worker-workflow", "w"], env={})
     assert str(caught.value) == "/cfg/config.toml: [agent] table is required"

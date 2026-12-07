@@ -5,9 +5,9 @@ import dataclasses
 import pytest
 
 from tbhbdev.agent.decisions import limits
-from tbhbdev.agent.model import Host, Os
+from tbhbdev.agent.model import OS, Host
 
-LINUX = Host("example-linux", Os.LINUX, "bash", "agent", ("agent", "ops"))
+LINUX = Host("example-linux", OS.LINUX, "bash", "agent", ("agent", "ops"))
 FINE = limits.Reading(1.0, 8, 1000, 500, 100, 10, None)
 
 
@@ -70,7 +70,7 @@ def test_decide_uses_the_configured_limits() -> None:
 
 
 FULL_SWAP = limits.Reading(1.0, 8, 1000, 500, 100, 99, 0.5)
-MAC = dataclasses.replace(LINUX, os=Os.MACOS)
+MAC = dataclasses.replace(LINUX, os=OS.MACOS)
 
 
 def test_full_swap_with_low_pressure_launches_with_a_warning() -> None:

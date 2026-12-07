@@ -106,19 +106,6 @@ cli_py_test(
 )
 
 cli_py_test(
-    name = "test_config",
-    srcs = ["test_config.py"],
-    imports = ["../.."],
-    tags = ["imported"],
-    deps = [
-        "//factory/cli/src/tbhbdev/agent:model",
-        "//factory/cli/src/tbhbdev/agent/decisions:config",
-        "//factory/cli/tests:conftest",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
     name = "test_build_fetch",
     srcs = ["test_build_fetch.py"],
     imports = ["../.."],
@@ -419,44 +406,6 @@ cli_py_test(
         "//factory/cli/tests:agent_driver_example",
         "//factory/cli/tests:agent_example",
         "//factory/cli/tests:conftest",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_config_credentials",
-    srcs = ["test_config_credentials.py"],
-    imports = ["../.."],
-    deps = [
-        "//factory/cli/src/tbhbdev/agent/decisions:config",
-        "//factory/cli/tests:conftest",
-        "//factory/cli/tests/unit/agent:test_config_support",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_config_hosts",
-    srcs = ["test_config_hosts.py"],
-    imports = ["../.."],
-    deps = [
-        "//factory/cli/src/tbhbdev/agent:model",
-        "//factory/cli/src/tbhbdev/agent/decisions:config",
-        "//factory/cli/tests:conftest",
-        "//factory/cli/tests/unit/agent:test_config_support",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_config_otel",
-    srcs = ["test_config_otel.py"],
-    imports = ["../.."],
-    deps = [
-        "//factory/cli/src/tbhbdev/agent:model",
-        "//factory/cli/src/tbhbdev/agent/decisions:config",
-        "//factory/cli/tests:conftest",
-        "//factory/cli/tests/unit/agent:test_config_support",
         "@cli_pip//pytest",
     ],
 )

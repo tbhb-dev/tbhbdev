@@ -8,8 +8,8 @@ from functools import partial
 from typing import TYPE_CHECKING, cast
 
 from tbhbdev import userconfig
-from tbhbdev.agent import settings
 from tbhbdev.agent.decisions import host_names
+from tbhbdev.config import loader
 from tbhbdev.gh_app.shim import agent_operation
 from tbhbdev.guard import preflight_gate
 from tbhbdev.identity.records import AttributionError
@@ -68,7 +68,7 @@ def _can_create(env: Mapping[str, str]) -> bool:
     if code or not branch:
         print("tbhbdev pr: cannot read the current branch", file=sys.stderr)
         return False
-    if host_names.contains_host_name(branch, settings.known_host_names()):
+    if host_names.contains_host_name(branch, loader.known_host_names()):
         print("tbhbdev pr: branch name contains a host name", file=sys.stderr)
         return False
     if agent_operation(env):
