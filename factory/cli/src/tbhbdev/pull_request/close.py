@@ -45,7 +45,7 @@ from tbhbdev.pull_request import github as pr_github
 from tbhbdev.pull_request import metadata as pr_metadata
 from tbhbdev.pull_request import opened
 from tbhbdev.pull_request import repository as pr_repository
-from tbhbdev.pull_request import tools as pr_tools
+from tbhbdev.pull_request.tools import gh
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -58,11 +58,6 @@ RELATIONSHIP_WRITES = {
     "block": content.link_dependency,
     "unblock": content.unlink_dependency,
 }
-
-
-def gh(argv: Sequence[str]) -> subprocess.CompletedProcess[str]:
-    """Run gh with the arguments."""
-    return pr_tools.run([pr_tools.find_tool(pr_tools.GH), *argv])
 
 
 def view(kind: str, number: int, repo: str | None = None) -> dict[str, object]:

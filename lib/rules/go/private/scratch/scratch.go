@@ -95,6 +95,10 @@ func New(prefix string, entries []Entry, goBin, proxy string) (*Work, error) {
 		w.Close()
 		return nil, err
 	}
+	if err := pointSiblings(entries, w.Mod); err != nil {
+		w.Close()
+		return nil, err
+	}
 	for _, sub := range []string{"home", "tmp"} {
 		if err := os.Mkdir(filepath.Join(w.Dir, sub), 0o755); err != nil {
 			w.Close()
@@ -127,6 +131,27 @@ func copyTree(entries []Entry, root string) error {
 		}
 	}
 	return nil
+}
+
+// pointSiblings makes the `replace` directives of mod's go.mod that name a
+// sibling module (`=> ../name`) absolute, when entries place one next to mod.
+// A tool that copies the module elsewhere, as gobco does, keeps working: a
+// relative path would leave the copy.
+func pointSiblings(entries []Entry, mod string) error {
+	sibling := false
+	for _, e := range entries {
+		sibling = sibling || strings.HasPrefix(e.Rel, "../")
+	}
+	if !sibling {
+		return nil
+	}
+	name := filepath.Join(mod, "go.mod")
+	data, err := os.ReadFile(name)
+	if err != nil {
+		return err
+	}
+	parent := filepath.ToSlash(filepath.Dir(mod)) + "/"
+	return os.WriteFile(name, []byte(strings.ReplaceAll(string(data), "=> ../", "=> "+parent)), 0o644)
 }
 
 // Command is name run in dir with env, its output appended to out.
