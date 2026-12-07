@@ -31,7 +31,7 @@ class Profile(StrEnum):
     SCRATCH = "scratch"
 
 
-class Os(StrEnum):
+class OS(StrEnum):
     LINUX = "linux"
     MACOS = "macos"
 
@@ -39,7 +39,7 @@ class Os(StrEnum):
 @dataclass(frozen=True)
 class Host:
     name: str
-    os: Os
+    os: OS
     shell: str
     account: str
     accounts: tuple[str, ...]
