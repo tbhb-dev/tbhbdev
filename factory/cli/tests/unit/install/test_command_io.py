@@ -72,7 +72,7 @@ def test_main_hooks_only_replaces_legacy_harness_hooks(world: World) -> None:
     settings = world.home / ".claude" / "settings.json"
     settings.parent.mkdir()
     legacy = "tbhbdev alpha guard-gh-poll # tbhbdev alpha install"
-    handler = {"type": "command", "command": legacy}
+    handler: dict[str, object] = {"type": "command", "command": legacy}
     settings.write_text(
         json.dumps({"hooks": {"PreToolUse": [hooks.group("Bash", handler)]}})
     )
