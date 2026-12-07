@@ -886,3 +886,12 @@ def test_update_comment(scans: list[tuple[str, str]], tmp_path: Path) -> None:
         cw.update_comment(REF, 555, "Again", client=client, caller="check")
     assert client.calls[0][:2] == ("PATCH", "/repos/example/demo/issues/comments/555")
     assert [c[2] for c in client.calls] == [{"body": "Ok"}, {"body": "Again"}]
+
+
+def test_scan_outside_a_worktree_runs_from_the_current_directory(
+    scans: list[tuple[str, str]], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(cw, "git", lambda *_a, **_k: (128, ""))
+    monkeypatch.chdir(tmp_path)
+    create_demo(client=RecordingClient(), dry_run=True)
+    assert scans
