@@ -207,6 +207,13 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "issue_plans",
+    srcs = ["issue_plans.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
     name = "issue_read",
     srcs = ["issue_read.py"],
     imports = ["../.."],

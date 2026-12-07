@@ -24,7 +24,13 @@ from tbhbdev import (
     issue_status,
     userconfig,
 )
-from tbhbdev.content import issue_client, issue_read, issue_relations, issue_transfer
+from tbhbdev.content import (
+    issue_client,
+    issue_plans,
+    issue_read,
+    issue_relations,
+    issue_transfer,
+)
 from tbhbdev.content import issues as content
 from tbhbdev.content.issue_client import GitHubClient, SubprocessError, visibility
 from tbhbdev.content.issues import IssueRef, WorkNote
@@ -149,23 +155,6 @@ def _find_issue(
     raise content.Refused(msg)
 
 
-def _plan_members(
-    issues: list[dict[str, object]], plan: str
-) -> list[dict[str, object]]:
-    """Return the issues in a plan by rank, with all of their memberships kept.
-
-    Each issue keeps an independent position per plan in ``plan_positions``.
-    """
-    ranked: list[tuple[int, dict[str, object]]] = [
-        (positions[plan], item)
-        for item in issues
-        if isinstance(positions := item.get("plan_positions"), dict)
-        and isinstance(positions.get(plan), int)
-    ]
-    ranked.sort(key=lambda pair: pair[0])
-    return [item | {"rank": rank} for rank, item in ranked]
-
-
 def _run_read(args: argparse.Namespace) -> str:
     if args.fresh:
         msg = "live issue source is unavailable"
@@ -177,7 +166,7 @@ def _run_read(args: argparse.Namespace) -> str:
     issues = cast("list[dict[str, object]]", store["issues"])
     if args.verb == "list":
         if args.plan:
-            issues = _plan_members(issues, args.plan)
+            issues = issue_plans.members(issues, args.plan)
         end = args.cursor + args.limit if args.limit is not None else None
         page = issues[args.cursor : end]
         if args.json:
