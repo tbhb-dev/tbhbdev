@@ -12,11 +12,20 @@ allow:
 components:
   x: {in: "."}
   errs: {in: "errs"}
+  output: {in: "output"}
   process: {in: "process"}
   processtest: {in: "process/processtest"}
+  testkit: {in: testkit}
+
+vendors:
+  testscript: {in: github.com/rogpeppe/go-internal/testscript}
 
 deps:
   x: {mayDependOn: [x]}
   errs: {mayDependOn: [errs]}
+  output: {mayDependOn: [errs, output]}
   process: {mayDependOn: [process]}
   processtest: {mayDependOn: [process, processtest]}
+  testkit:
+    mayDependOn: [testkit]
+    canUse: [testscript]

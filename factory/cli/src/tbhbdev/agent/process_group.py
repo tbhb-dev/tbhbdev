@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, cast
 from tbhbdev.agent import host_tools, runfiles
 from tbhbdev.agent.decisions.run_state import Group, owns
 from tbhbdev.agent.model import Invalid
+from tbhbdev.support import polling
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
@@ -123,19 +124,6 @@ def _signal(pgid: int, number: signal.Signals) -> bool:
     return True
 
 
-def _wait_stopped(
-    pgid: int, deadline: float, reap: Callable[[], object] | None
-) -> bool:
-    while True:
-        if reap is not None:
-            reap()
-        if not alive(pgid):
-            return True
-        if time.monotonic() >= deadline:
-            return False
-        time.sleep(0.02)
-
-
 def stop_started(
     pgid: int,
     grace: float,
@@ -143,11 +131,17 @@ def stop_started(
     report: Callable[[str], None] | None = None,
 ) -> bool:
     """Reap the leader and prove ESRCH, escalating even after an EPERM."""
+
+    def stopped() -> bool:
+        if reap is not None:
+            reap()
+        return not alive(pgid)
+
     for number, delay in ((signal.SIGTERM, grace), (signal.SIGKILL, 0.2)):
         try:
             if not _signal(pgid, number) and report is not None:
                 report(f"permission denied sending {number.name} to run group\n")
-            if _wait_stopped(pgid, time.monotonic() + delay, reap):
+            if polling.until(stopped, deadline=time.monotonic() + delay, interval=0.02):
                 return True
         except OSError:
             continue

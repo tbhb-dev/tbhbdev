@@ -375,3 +375,38 @@ def test_main_twice_trusts_every_codex_hook_and_sets_the_environment(
         for p in world.home.rglob("*")
         if p.is_file()
     }
+
+
+@pytest.mark.parametrize("argv", [[], ["--hooks-only"], ["--dry-run"]])
+@pytest.mark.parametrize("explicit_xdg", [False, True])
+def test_main_preserves_home_mise_files(
+    world: World,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    argv: list[str],
+    *,
+    explicit_xdg: bool,
+) -> None:
+    if explicit_xdg:
+        xdg_config = world.home.parent / "explicit-xdg"
+        monkeypatch.setenv("XDG_CONFIG_HOME", str(xdg_config))
+        mise_dir = xdg_config / "mise"
+    else:
+        monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
+        mise_dir = world.home / ".config" / "mise"
+    mise_dir.mkdir(parents=True)
+    config = mise_dir / "config.toml"
+    lock = mise_dir / "mise.lock"
+    config_bytes = b'[tools]\ncue = "0.18.0"\n'
+    lock_bytes = b'[tools.cue]\nversion = "0.18.0"\n'
+    config.write_bytes(config_bytes)
+    lock.write_bytes(lock_bytes)
+
+    assert command.main(argv, "tbhbdev install") == 0
+    out = capsys.readouterr().out
+    assert config.read_bytes() == config_bytes
+    assert lock.read_bytes() == lock_bytes
+    if argv == ["--dry-run"]:
+        assert "would remove" not in out
+        assert str(config) not in out
+        assert str(lock) not in out

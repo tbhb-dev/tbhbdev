@@ -21,6 +21,7 @@ if TYPE_CHECKING:
 BAZEL_ENV = ".bazel_env"
 GH = gh_command.GH
 GIT = "git"
+COG = "cog"
 MISE = "mise"
 # Tools that stay on PATH; every other tool runs at its pin from the resolver.
 PATH_TOOLS = frozenset({GH, GIT})
@@ -45,14 +46,14 @@ def root(cwd: Path | None = None) -> Path:
     return Path(out) if code == 0 else (cwd or Path.cwd())
 
 
-def find_tool(name: str, *, unwrapped: bool = False) -> str:
+def find_tool(name: str, *, unwrapped: bool = False, cwd: Path | None = None) -> str:
     """Find a tool: gh and git on PATH or through mise, the rest at their pin.
 
     ``unwrapped`` selects the raw shim. The gitleaks text scan writes its own
     config with ``[extend]``, which the rules wrapper refuses.
     """
     return _TOOL_PATHS.get().get((name, unwrapped)) or _locate(
-        name, root(), unwrapped=unwrapped
+        name, cwd or root(), unwrapped=unwrapped
     )
 
 

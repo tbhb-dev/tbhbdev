@@ -31,12 +31,14 @@ Steering requires a build without `--schema`. If the run is unknown or its threa
 ## Version and launch options
 
 When `tbhbdev agent exec` evaluates a candidate host, it reads the host's installed command-line tool version and heals a mismatch before checking limits, admitted runs, or slots.
-It looks up the head of `tbhb-dev/tbhbdev` on `main` and installs that commit on each side that differs, at most once per host per driver invocation.
+Automatic healing installs the driver's commit on each mismatched host, at most once per host per driver invocation.
+Successful installs appear on standard error.
 If a heal fails, the host's refusal message includes `heal failed: <cause>`, and automatic selection continues to the next candidate host.
-It logs each successful install to standard error.
-If it updates the driver, it re-executes the command with the original arguments.
+
+Without a driver commit stamp, healing uses the head of `tbhb-dev/tbhbdev` on `main` and installs that commit on each side that differs.
+Updating the driver re-executes the command with the original arguments.
 The retry reads the host version again.
-If the versions still differ, it reports the original mismatch with `after one sync` and refuses the launch.
+A persistent mismatch produces the original error with `after one sync` and stops the launch.
 
 `tbhbdev agent exec --fetch-ref REF` makes `refs/heads/<branch>` available as `origin/fetched/heads/<branch>` and `refs/pull/N/head` as `origin/fetched/pull/N/head`.
 Repeat `--fetch-ref` up to eight times with either profile.
