@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 lazy import argparse
 lazy from collections.abc import Callable
 
+from tbhbdev.content import issue_transfer
 from tbhbdev.content.issue_journal import IssueJournal
 from tbhbdev.content.issue_read import _GitHubReader
 
@@ -17,14 +18,28 @@ _TRANSITIONS = (
 _TRANSITION_TYPES = ", itemTypes: [CLOSED_EVENT, REOPENED_EVENT]"
 
 
-def add_flags(add: Callable[..., argparse.ArgumentParser]) -> None:
-    """Add the export verb to the issue command."""
+def add_flags(
+    add: Callable[..., argparse.ArgumentParser],
+    listing: argparse.ArgumentParser,
+    view: argparse.ArgumentParser,
+    text: Callable[[str], str],
+) -> None:
+    """Add the export verb and the verbs the transfer module adds."""
+    issue_transfer.add_flags(add, listing, view, text)
     export = add("export", help="Export issues with their private journal origin.")
     export.add_argument("--repo", action="append", required=True, metavar="OWNER/REPO")
 
 
-def run(args: argparse.Namespace) -> tuple[str, int]:
-    """Return the export as JSON and an exit status: 1 when it is incomplete."""
+def run_if_requested(args: argparse.Namespace) -> int | None:
+    """Run the export verb, or defer to the transfer module's verbs."""
+    if args.verb != "export":
+        return issue_transfer.run_if_requested(args)
+    output, status = _run(args)
+    print(output)
+    return status
+
+
+def _run(args: argparse.Namespace) -> tuple[str, int]:
     journal = IssueJournal()
     start = journal.watermark()
     reader = _GitHubReader()

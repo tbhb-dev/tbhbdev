@@ -134,12 +134,8 @@ class IssueJournal:
 
     def receipts(self) -> list[IssueReceipt]:
         """Load every persisted receipt, oldest write first."""
-        stored = (
-            cast("Json", json.loads(path.read_text(encoding="utf-8")))
-            for path in self.root.glob("req-*.json")
-        )
-        ordered = sorted(stored, key=lambda raw: cast("int", raw.get("seq", 0)))
-        return [_receipt_from(raw) for raw in ordered]
+        raws = [json.loads(p.read_text("utf-8")) for p in self.root.glob("req-*.json")]
+        return [_receipt_from(r) for r in sorted(raws, key=lambda r: r.get("seq", 0))]
 
     def origin_of(self, issue: IssueRef | str) -> str | None:
         """Return the recorded origin for an issue ID, or None."""
@@ -165,13 +161,11 @@ class IssueJournal:
             current_request.reset(token)
 
     def _save_receipt(self, rec: IssueReceipt) -> None:
-        with locks.locked_path(
-            self.root / "watermark.lock", os.O_CREAT | os.O_RDWR, 0o600
-        ):
+        with self.lock_ids(["watermark"]):
             seq = self.watermark() + 1
             self._save("watermark", {"seq": seq})
-            payload = asdict(rec) | {"seq": seq}
-            self._save(self._key("req", rec.request_id), cast("Json", payload))
+            payload = cast("Json", asdict(rec) | {"seq": seq})
+            self._save(self._key("req", rec.request_id), payload)
 
     def reserve(
         self, digest: str, steps: Sequence[str], issue_id: str | None = None
