@@ -24,8 +24,8 @@ inputs:
     default: "false"
   cache-save:
     description: >-
-      Whether this run may save the Bazel caches. Only the push-to-main
-      linux-cache-fill workflow and the merge-queue ci jobs pass true.
+      Whether this run may save the Bazel caches. The push-to-main cache-fill
+      workflows and the merge-queue CI jobs pass true.
     required: false
     default: "false"
   targets:
@@ -91,12 +91,6 @@ runs:
         bazelisk-version: 1.30.0
         bazelisk-cache: true
         disk-cache: ${{ inputs.disk-cache }}
-        # cache_contract_test checks every copy of this hash list.
-        repository-cache: |
-          - MODULE.bazel
-          - MODULE.bazel.lock
-          - pins/*.bzl
-          - uv.lock
         cache-save: ${{ inputs.cache-save }}
 
     - name: Wait before retrying the Bazel setup
@@ -115,12 +109,6 @@ runs:
         bazelisk-version: 1.30.0
         bazelisk-cache: true
         disk-cache: ${{ inputs.disk-cache }}
-        # cache_contract_test checks every copy of this hash list.
-        repository-cache: |
-          - MODULE.bazel
-          - MODULE.bazel.lock
-          - pins/*.bzl
-          - uv.lock
         cache-save: ${{ inputs.cache-save }}
 
     - name: Wait before the last Bazel setup attempt
@@ -137,12 +125,6 @@ runs:
         bazelisk-version: 1.30.0
         bazelisk-cache: true
         disk-cache: ${{ inputs.disk-cache }}
-        # cache_contract_test checks every copy of this hash list.
-        repository-cache: |
-          - MODULE.bazel
-          - MODULE.bazel.lock
-          - pins/*.bzl
-          - uv.lock
         cache-save: ${{ inputs.cache-save }}
 
     # setup-bazel installs the pinned bazelisk under the name `bazel`, so a
@@ -246,31 +228,8 @@ runs:
       shell: bash
       run: reg add 'HKLM\SYSTEM\CurrentControlSet\Control\FileSystem' //v LongPathsEnabled //t REG_DWORD //d 1 //f
 
-    # Fetching hits go.dev's release list (go_sdk.from_file), PyPI, GitHub
-    # and the BCR mirror, which can fail for longer than Bazel's own
-    # download retries wait. The fetch retries with pauses of 30 seconds,
-    # doubling, until the next pause would pass the retry budget. It then
-    # fails with the last URL in the output, so a long outage ends in a
-    # failure instead of the job's timeout cancelling it. Only the fetch is
-    # retried: a test failure never is.
-    - name: Fetch, retrying transient failures
-      id: fetch
-      if: inputs.targets != ''
-      shell: bash
-      working-directory: ${{ inputs.working-directory }}
-      env:
-        BUDGET: ${{ inputs.retry-budget-minutes }}
-        TARGETS: ${{ inputs.targets }}
-        WORKSPACES: . ${{ inputs.fetch-workspaces }}
-        # MSYS Bash turns a leading `//` into `/` in an argument to a native
-        # program, which breaks a label such as `//tools:pip_audit`.
-        MSYS2_ARG_CONV_EXCL: "*"
-      run: bash "${GITHUB_ACTION_PATH}/fetch.sh"
-
-    # setup-bazel's post-if is !cancelled(), even after a failed fetch. Remove
-    # the incomplete repository cache so its post step cannot archive it.
-    - name: Discard an incomplete warm cache
-      if: failure() && inputs.cache-save == 'true'
+    - name: Configure the Bazel repository cache
+      id: repository_cache
       shell: bash
       run: |
         cache="$HOME/.cache/bazel-repo"
@@ -280,4 +239,53 @@ runs:
             *) cache=C:/_bazel-repo ;;
           esac
         fi
-        rm -rf -- "$cache"
+        printf 'path=%s\n' "$cache" >>"$GITHUB_OUTPUT"
+        printf '\ncommon --repository_cache="%s"\n' "$cache" >>"$HOME/.bazelrc"
+
+    - name: Restore the Bazel repository cache
+      id: restore_repository_cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+      with:
+        path: ${{ steps.repository_cache.outputs.path }}
+        key: >-
+          bazel-repo-v1-${{ runner.os }}-${{ runner.arch }}-${{
+            hashFiles('.bazelversion', '.bazelrc', 'MODULE.bazel', 'MODULE.bazel.lock',
+                      'pins/*.bzl', 'uv.lock', '.github/actions/setup-bazel-ci/fetch.sh',
+                      '.github/actions/setup-bazel-ci/fetch-targets.txt')
+          }}
+        restore-keys: bazel-repo-v1-${{ runner.os }}-${{ runner.arch }}-
+
+    # Fetching hits go.dev's release list (go_sdk.from_file), PyPI, GitHub
+    # and the BCR mirror, which can fail for longer than Bazel's own
+    # download retries wait. The fetch retries with pauses of 30 seconds,
+    # doubling, until the next pause would pass the retry budget. It then
+    # fails with the last URL in the output, so a long outage ends in a
+    # failure instead of the job's timeout cancelling it. Only the fetch is
+    # retried: a test failure never is.
+    - name: Fetch, retrying transient failures
+      id: fetch
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        BUDGET: ${{ inputs.retry-budget-minutes }}
+        TARGETS: ${{ inputs.targets }}
+        WORKSPACES: . ${{ inputs.fetch-workspaces }}
+        REPOSITORY_CACHE_HIT: >-
+          ${{ steps.restore_repository_cache.outputs.cache-hit == 'true' &&
+              inputs.working-directory == '.' && inputs.fetch-workspaces == '' }}
+        # MSYS Bash turns a leading `//` into `/` in an argument to a native
+        # program, which breaks a label such as `//tools:pip_audit`.
+        MSYS2_ARG_CONV_EXCL: "*"
+      run: bash "${GITHUB_ACTION_PATH}/fetch.sh"
+
+    # An exact hit certifies that the default root fetch succeeded. Saving here
+    # keeps failed fetches and jobs with narrower fetches out of this cache key.
+    - name: Save the Bazel repository cache
+      if: >-
+        success() && inputs.cache-save == 'true' && inputs.targets == '@default' &&
+        inputs.working-directory == '.' && inputs.fetch-workspaces == '' &&
+        steps.restore_repository_cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+      with:
+        path: ${{ steps.repository_cache.outputs.path }}
+        key: ${{ steps.restore_repository_cache.outputs.cache-primary-key }}

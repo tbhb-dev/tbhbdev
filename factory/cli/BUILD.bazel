@@ -53,6 +53,7 @@ filegroup(
     name = "go_files",
     srcs = [
         "//factory/cli/cmd/tbhbdev-next:repo_files",
+        "//factory/cli/internal/adapters/telemetry:repo_files",
         "//factory/cli/internal/domain/repo:repo_files",
     ],
     visibility = ["//factory/cli/go_checks:__pkg__"],

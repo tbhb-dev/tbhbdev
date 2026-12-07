@@ -71,6 +71,8 @@ def _failed_ci_step(observed: Observed) -> Step:
 
 def _refusal_step(observed: Observed, recorded: Recorded) -> Step | None:
     head = observed.head
+    if observed.mergeable == "UNKNOWN":
+        return _step(head, "wait", "GitHub is still computing mergeability")
     if observed.gate_refusal in ("body", "trailer"):
         # A merge from main cannot change the body or a trailer the gate reads.
         return _step(
@@ -145,8 +147,6 @@ def _approved_step(observed: Observed, recorded: Recorded) -> Step:
         return _step(head, "needs_model", "no judged head recorded")
     if recorded.held:
         return _step(head, "needs_model", "HELD, not merged")
-    if observed.mergeable != "MERGEABLE":
-        return _step(head, "needs_model", "mergeability unknown")
     if observed.is_draft:
         return _step(head, "needs_model", "approved PR is still a draft")
     return _step(head, "act", "merge", "merge")

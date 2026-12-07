@@ -36,14 +36,20 @@ go_test(
 go_arch_lint_test(
     name = "go_arch_lint_test",
     size = "small",
-    srcs = [":config"],
+    srcs = [
+        ":config",
+        "//factory/config/configtest:configtest_test",
+    ],
     config = ".go-arch-lint.yml",
     go_mod = "go.mod",
 )
 
 go_fix_test(
     name = "go_fix_test",
-    srcs = [":config"],
+    srcs = [
+        ":config",
+        "//factory/config/configtest:configtest_test",
+    ],
     go_mod = "go.mod",
     go_sum = "go.sum",
     proxy = "@config_go_mod_proxy//:proxy",
@@ -54,6 +60,7 @@ golangci_lint_test(
     srcs = [
         ":config",
         ":config_test",
+        "//factory/config/configtest:configtest_test",
     ],
     expect_linted = [":repo_files"],
 )
