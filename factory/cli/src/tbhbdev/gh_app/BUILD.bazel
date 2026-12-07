@@ -55,6 +55,7 @@ cli_py_library(
         ":signing",
         ":state",
         "//factory/cli/src/tbhbdev:secrets",
+        "//factory/cli/src/tbhbdev/support:exit_codes",
     ],
 )
 
