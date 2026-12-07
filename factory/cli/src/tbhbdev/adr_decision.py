@@ -152,17 +152,19 @@ def _visible_links(
     rulings: dict[str, _Ruling], endpoints: set[str]
 ) -> tuple[dict[str, _Links], set[str]]:
     graph: dict[str, _Links] = {key: defaultdict(set) for key in rulings}
-    unknown: set[str] = set()
-    for key, row in rulings.items():
-        if row.record is None or row.values.get("pending_steps"):
-            unknown.add(key)
-        links = row.record.links.to_dict() if row.record else {}
-        for direction, targets in links.items():
-            visible = endpoints if direction == "resolves" else rulings.keys()
-            graph[key][direction].update(visible & set(targets))
-            if set(targets) - visible:
+    records = {key: row.record for key, row in rulings.items() if row.record}
+    unknown = rulings.keys() - records.keys()
+    unknown.update(
+        key for key, row in rulings.items() if row.values.get("pending_steps")
+    )
+    allowed = defaultdict(lambda: set(rulings), resolves=endpoints)
+    for key, record in records.items():
+        for direction, links in record.links.to_dict().items():
+            targets = set(links)
+            graph[key][direction].update(targets & allowed[direction])
+            if targets - allowed[direction]:
                 unknown.add(key)
-            for target in rulings.keys() & set(targets):
+            for target in rulings.keys() & targets:
                 graph[target][_INVERSE[direction]].add(key)
     return graph, unknown
 
@@ -243,6 +245,27 @@ def _validity(
     return validity
 
 
+def _select(rulings: dict[str, _Ruling], args: argparse.Namespace) -> list[str]:
+    if args.decision_verb == "list":
+        return list(rulings)
+    if args.decision_verb in {"search", "precedent"}:
+        return _matches(rulings, args.term)
+    ref = args.term.casefold()
+    return [
+        key
+        for key, row in rulings.items()
+        if ref in (key.casefold(), str(row.issue["address"]).casefold())
+    ]
+
+
+def _issue_endpoints(rows: list[Json]) -> set[str]:
+    endpoints = {f"issue:{row['address']}" for row in rows}
+    for row in rows:
+        if isinstance(fields := row.get("fields"), dict) and fields.get("ID"):
+            endpoints.add(f"issue:{fields['ID']}")
+    return endpoints
+
+
 def read_rulings(rows: list[Json], args: argparse.Namespace) -> list[Json]:
     """Read rulings and assess their validity as of the requested day."""
     rulings = {
@@ -250,25 +273,10 @@ def read_rulings(rows: list[Json], args: argparse.Namespace) -> list[Json]:
         for row in rows
         if (ruling := _ruling(row))
     }
-    endpoints = set(rulings) | {f"issue:{row['address']}" for row in rows}
-    endpoints.update(
-        f"issue:{fields['ID']}"
-        for row in rows
-        if isinstance(fields := row.get("fields"), dict) and fields.get("ID")
-    )
+    endpoints = rulings.keys() | _issue_endpoints(rows)
     graph, unknown = _visible_links(rulings, endpoints)
     validity = _validity(rulings, graph, unknown, args.at)
-    if args.decision_verb == "list":
-        keys = list(rulings)
-    elif args.decision_verb in {"search", "precedent"}:
-        keys = _matches(rulings, args.term)
-    else:
-        ref = args.term.casefold()
-        keys = [
-            key
-            for key, row in rulings.items()
-            if ref in (key.casefold(), str(row.issue["address"]).casefold())
-        ]
+    keys = _select(rulings, args)
     if args.decision_verb == "precedent":
         scope = set(cast("list[str]", args.scope))
         eligible = {
