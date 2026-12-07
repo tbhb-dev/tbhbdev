@@ -262,13 +262,10 @@ class IssueSnapshotStore:
                 "INSERT OR IGNORE INTO snapshot_revoked VALUES (?)",
                 (self.scope.credential,),
             )
-            for table in (
-                "snapshot_meta",
-                "snapshot_rows",
-                "snapshot_pins",
-                "snapshot_pin_rows",
-            ):
-                conn.execute(f"DELETE FROM {table}")  # noqa: S608
+            conn.execute("DELETE FROM snapshot_meta")
+            conn.execute("DELETE FROM snapshot_rows")
+            conn.execute("DELETE FROM snapshot_pins")
+            conn.execute("DELETE FROM snapshot_pin_rows")
 
     def deliver(self, event: DeliveryEvent) -> None:
         """Buffer a delivery event while bootstrap capture is active."""
