@@ -12,8 +12,8 @@ from tbhbdev.identity import trailers as identity_trailers
 from tbhbdev.identity.commit import grammar as identity_commit_grammar
 from tbhbdev.pull_request import frontmatter
 from tbhbdev.pull_request import prose as pr_prose
-from tbhbdev.pull_request import tools as pr_tools
 from tbhbdev.review import review_inline
+from tbhbdev.support import tools
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -86,7 +86,7 @@ LINT_PATH = Path(".github") / "PULL_REQUEST_REVIEW_DRAFT.md"
 def lint_post(body: str) -> list[str]:
     """Run the repository's Vale rules before posting if configured."""
     try:
-        if not (pr_tools.root() / pr_prose.VALE_INI).exists():
+        if not (tools.root() / pr_prose.VALE_INI).exists():
             return []
         problems = pr_prose.lint(
             body.splitlines(),

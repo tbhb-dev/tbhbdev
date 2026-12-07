@@ -55,7 +55,7 @@ def _go_mod_proxy_repo_impl(rctx):
     rctx.file("BUILD.bazel", """\
 filegroup(
     name = "proxy",
-    srcs = ["go_mod_proxy.root"] + glob(["**/@v/*"]),
+    srcs = ["go_mod_proxy.root"] + glob(["**/@v/*"], allow_empty = True),
     visibility = ["//visibility:public"],
 )
 """)

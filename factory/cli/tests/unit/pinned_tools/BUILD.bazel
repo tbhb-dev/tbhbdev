@@ -18,17 +18,6 @@ filegroup(
     visibility = ["//factory/cli/tests:__pkg__"],
 )
 
-cli_py_test(
-    name = "test_resolve",
-    srcs = ["test_resolve.py"],
-    imports = ["../.."],
-    deps = [
-        "//factory/cli/src/tbhbdev/pinned_tools:resolve",
-        "//factory/cli/tests:conftest",
-        "@cli_pip//pytest",
-    ],
-)
-
 genrule(
     name = "rules_tool_pins",
     testonly = True,

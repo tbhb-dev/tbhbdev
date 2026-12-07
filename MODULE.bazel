@@ -187,7 +187,27 @@ go_mod_proxy.from_file(
     name = "event_gateway_go_mod_proxy",
     go_sum = "//factory/event-gateway:go.sum",
 )
-use_repo(go_mod_proxy, "agent_capacity_go_mod_proxy", "event_gateway_go_mod_proxy", "github_metrics_go_mod_proxy")
+go_mod_proxy.from_file(
+    name = "cli_go_mod_proxy",
+    go_sum = "//factory/cli:go.sum",
+)
+go_mod_proxy.from_file(
+    name = "config_go_mod_proxy",
+    go_sum = "//factory/config:go.sum",
+)
+go_mod_proxy.from_file(
+    name = "x_go_mod_proxy",
+    go_sum = "//factory/x:go.sum",
+)
+use_repo(
+    go_mod_proxy,
+    "agent_capacity_go_mod_proxy",
+    "cli_go_mod_proxy",
+    "config_go_mod_proxy",
+    "event_gateway_go_mod_proxy",
+    "github_metrics_go_mod_proxy",
+    "x_go_mod_proxy",
+)
 
 python_toolchains = use_extension("@rules_python//python/extensions:python.bzl", "python")
 python_toolchains.toolchain(python_version = "3.15")

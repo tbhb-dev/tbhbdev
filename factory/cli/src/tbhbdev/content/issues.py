@@ -26,8 +26,8 @@ from tbhbdev.content.issue_work_notes import WORK_NOTE_KINDS, WorkNote
 from tbhbdev.content_model import Json, Refused, normalize, split_issue_record
 from tbhbdev.content_vet import check, check_close, format_refusal
 from tbhbdev.guard import secret_scan
-from tbhbdev.pinned_tools.resolve import resolve
 from tbhbdev.support.git import git
+from tbhbdev.support.resolve import resolve
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

@@ -6,6 +6,8 @@
 # Stub for the Go CLI port (stdlib-only-front): enable `front` and `lib`
 # when their directories exist. Keep `front` free of `canUse` vendor
 # entries so `depOnAnyVendor: false` keeps the front layer stdlib-only.
+# The CLI, config, and x workspace modules enforce their own import contracts
+# through the architecture config at each module root.
 version: 3
 
 allow:

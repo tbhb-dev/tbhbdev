@@ -3,7 +3,7 @@
 import inspect
 import shlex
 
-from tbhbdev.pinned_tools import resolve
+from tbhbdev.support import resolve
 
 # This program runs even when the host's installed CLI cannot be imported.
 _INSTALL = r"""
