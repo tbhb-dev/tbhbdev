@@ -116,3 +116,37 @@ func TestLegacySettingsRejectBadInput(t *testing.T) {
 		})
 	}
 }
+
+func TestReviewMemoryInheritsBuildMemory(t *testing.T) {
+	t.Parallel()
+
+	const runKey, reviewKey = "agent.run_memory_mib", "agent.review_memory_mib"
+
+	build := func(source string, values map[string]any) config.Input {
+		return config.Input{Layer: config.LayerLocal, Source: source, Values: values}
+	}
+	low, high := build("low.toml", map[string]any{runKey: 3072}), build("high.toml", map[string]any{runKey: 4096})
+	both := build("both.toml", map[string]any{runKey: 3072, reviewKey: 2048})
+	tests := map[string]struct {
+		wantSource string
+		inputs     []config.Input
+		wantReview int
+	}{
+		"omitted review follows build":    {"low.toml", []config.Input{low}, 3072},
+		"highest build layer wins":        {"high.toml", []config.Input{low, high}, 4096},
+		"explicit review survives layers": {"both.toml", []config.Input{both, high}, 2048},
+	}
+
+	for name, testCase := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			cfg, err := config.New(testCase.inputs...)
+			got, _ := cfg.Get(reviewKey)
+
+			if err != nil || got.Value != testCase.wantReview || got.Origin.Source != testCase.wantSource {
+				t.Errorf("review memory = %+v, %v; want %d from %s", got, err, testCase.wantReview, testCase.wantSource)
+			}
+		})
+	}
+}

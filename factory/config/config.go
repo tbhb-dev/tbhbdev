@@ -71,6 +71,11 @@ func New(inputs ...Input) (Config, error) {
 		return Config{}, errors.Join(errs...)
 	}
 
+	// An omitted review reservation takes the effective build reservation and its origin.
+	if values[reviewMemoryKey].Value == nil {
+		values[reviewMemoryKey] = values[runMemoryKey]
+	}
+
 	return Config{values: values}, nil
 }
 

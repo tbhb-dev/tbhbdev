@@ -17,10 +17,11 @@ const (
 	analyticsFileKey = "analytics.password_file"
 	maskedValue      = "********"
 	unknownKey       = "unknown key"
+	userSource       = "user.toml"
 )
 
 func user(values map[string]any) config.Input {
-	return config.Input{Layer: config.LayerUser, Source: "user.toml", Values: values}
+	return config.Input{Layer: config.LayerUser, Source: userSource, Values: values}
 }
 
 func TestNewLoadsDefaults(t *testing.T) {

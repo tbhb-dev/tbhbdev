@@ -19,6 +19,8 @@ const (
 	tableAgent            = "agent."
 	tableSandbox          = "agent.sandbox."
 	tableSearch           = "agent.codex.web_search."
+	runMemoryKey          = tableAgent + "run_memory_mib"
+	reviewMemoryKey       = tableAgent + "review_memory_mib"
 )
 
 func declare(name string, kind Kind, def any) Key {
@@ -65,8 +67,8 @@ func agentKeys() []Key {
 		declare(tableAgent+"agy_build_timeout", KindDuration, defaultBuildTimeout),
 		positive(tableAgent+"kill_grace_seconds", nil),
 		positive(tableAgent+"max_run_minutes", nil),
-		positive(tableAgent+"run_memory_mib", defaultRunMemoryMiB),
-		positive(tableAgent+"review_memory_mib", defaultRunMemoryMiB),
+		positive(runMemoryKey, defaultRunMemoryMiB),
+		positive(reviewMemoryKey, nil),
 		positive(tableAgent+"bazel_base_min_age_days", defaultBaseMinAgeDays),
 		declare(tableAgent+"sockets_dir", KindString, nil),
 		declare(tableAgent+"otel.endpoint", KindString, nil),
