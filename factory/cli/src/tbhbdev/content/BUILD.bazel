@@ -303,3 +303,10 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/support:git",
     ],
 )
+
+cli_py_library(
+    name = "issue_plans",
+    srcs = ["issue_plans.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
