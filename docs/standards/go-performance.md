@@ -1,5 +1,7 @@
 # Go performance standard
 
+<!-- cspell:words benchmem benchstat cuelang inittrace -->
+
 ## Purpose
 
 Use this standard to limit the start time and size of the Go command-line tool.
