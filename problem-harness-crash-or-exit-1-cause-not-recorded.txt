@@ -1,0 +1,53 @@
+---
+issue_id: 08e58b02-74f4-46df-9d34-6af3415c6b08
+type: Problem
+title: "harness crash or exit 1, cause not recorded"
+labels: [area/agent]
+parent: none
+parent_slug: none
+target: tbhb-dev/tbhbdev
+parent_target: tbhb-dev/tbhbdev
+blocked_by: []
+origin: [incident-slo-20261206-0628-cbf38e49]
+priority: Standard
+source: Incident
+status: Draft
+generated:
+  - role: generated
+    harness: agy
+    model: gcp.gemini:gemini-4-hydrogen
+    effort: high
+mech: returned
+not_ready: "mechanical check: length_cap: vet: cue blocks.'resolution-criteria'.content.0.items.0._criterion.metrics.visible.words invalid value 36 (out of bound <=20)"
+---
+## Summary
+
+execution.run leaves rc=1 for Invalid setup/mise-pin errors, swallowed OSError/ValueError/SubprocessError exceptions, and harness exit 1 alike without recording a distinct exit code or exception detail.
+
+## Related incidents
+
+- incident-slo-20261206-0628-cbf38e49
+
+## Cause
+
+execution.run leaves rc=1 for Invalid setup/mise-pin errors, swallowed OSError/ValueError/SubprocessError exceptions, and harness exit 1 alike without recording a distinct exit code or exception detail.
+
+## Workaround
+
+None.
+
+## Resolution criteria
+
+- AC1: On `main`, [code](factory/cli/src/tbhbdev/agent/run_host/execution.py) logs exception messages and distinguishes `Invalid` and `OSError`/`ValueError`/`SubprocessError` by non-1 codes or failure class.
+
+## Recurrence check
+
+- Check: the class's lost runs in the service-level data.
+- Expected: none in 7 days.
+- Schedule: daily
+- Window: 7 days
+- Last run: 2026-12-07, not yet run.
+
+## Next step
+
+In `execution.py`, assign distinct non-1 exit codes or record failure classes for `Invalid` and `OSError`/`ValueError`/`SubprocessError`. Log the exception message.
