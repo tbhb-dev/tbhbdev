@@ -5,7 +5,6 @@ import json
 import subprocess
 import sys
 from hashlib import sha256
-from types import SimpleNamespace
 from typing import TYPE_CHECKING
 from unittest.mock import Mock
 
@@ -741,7 +740,7 @@ def test_create_github_reserves_and_verifies_issue(
             return {"number": 7}
         return created | mutation
 
-    monkeypatch.setattr(_CREATE_CLIENT, lambda: SimpleNamespace(rest=rest))
+    monkeypatch.setattr(_CREATE_CLIENT, Mock(return_value=Mock(rest=rest)))
     command = [
         *create_args,
         "--reason",
