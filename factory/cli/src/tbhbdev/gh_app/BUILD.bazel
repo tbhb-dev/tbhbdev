@@ -32,6 +32,7 @@ cli_py_library(
         ":signing",
         "//factory/cli/src/tbhbdev:github_tls",
         "//factory/cli/src/tbhbdev/support:github_auth",
+        "//factory/cli/src/tbhbdev/support:json",
         "@cli_pip//httpx2",
     ],
 )
