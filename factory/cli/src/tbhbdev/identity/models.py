@@ -44,17 +44,23 @@ for _orchestrator in ("gemini-pro-orchestrator", "gemini-pro-orchestrator-argon"
     AGY_MODELS[_orchestrator] = ("gcp.gemini", _orchestrator, None)
 
 
+# The launcher sets this from the binary it started: hooks of a managed run do
+# not see the variables the harness exports to its tools.
+LAUNCH_VERSION_ENV = "TBHB_HARNESS_VERSION"
+
+
 def version(
     key: Literal["claude", "codex", "antigravity"], env: Mapping[str, str]
 ) -> str | None:
     """The harness version from its environment, or None."""
+    launched = env.get(LAUNCH_VERSION_ENV) or None
     if key == "claude":
         path = env.get("CLAUDE_CODE_EXECPATH")
-        return PurePath(path).name if path else None
+        return PurePath(path).name if path else launched
     if key == "codex":
         return env.get("CODEX_VERSION") or None
     ls_version = env.get("ANTIGRAVITY_LS_VERSION")
-    return ls_version.removeprefix("cli-") if ls_version else None
+    return ls_version.removeprefix("cli-") if ls_version else launched
 
 
 def surface_ok(value: object) -> str | None:
