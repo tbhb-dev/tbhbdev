@@ -10,11 +10,13 @@ from typing import cast
 lazy from collections.abc import Iterable, Mapping
 lazy from uuid import UUID
 
+from tbhbdev.support.json import Json, as_dict, as_str
+
+# Re-exported until the other modules import these from `tbhbdev.support.json`.
+__all__ = ["Json", "as_dict", "as_str"]
+
 HASH_RE = re.compile(r"sha-256-64:[0-9a-f]{16}")
 RUN_SLUG_NAME_LIMIT = 54  # A 63-character label reserves nine for "-" and the suffix.
-
-
-type Json = dict[str, object]
 
 
 def sha256_64(raw: object) -> str:
@@ -52,18 +54,6 @@ def format_run_references(
 def hx(hashed: str) -> str:
     """The hex part of a ``sha-256-64:`` hash."""
     return hashed.split(":")[1]
-
-
-def as_str(value: object) -> str | None:
-    """The value if it is a non-empty string, else None."""
-    return value if isinstance(value, str) and value else None
-
-
-def as_dict(value: object) -> Json | None:
-    """The value if it is a JSON object, else None."""
-    if isinstance(value, dict):
-        return cast("Json", value)  # pragma: no mutate -- a runtime no-op
-    return None
 
 
 def first_str(data: Json, *names: str) -> str | None:

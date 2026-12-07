@@ -37,6 +37,13 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "polling",
+    srcs = ["polling.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
     name = "github",
     srcs = ["github.py"],
     imports = ["../.."],
