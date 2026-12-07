@@ -12,6 +12,7 @@ from tbhbdev.content.issue_client import visibility as _visibility
 from tbhbdev.content.issues import IssueRef
 from tbhbdev.content_model import Json, render_issue_body, split_issue_record
 from tbhbdev.pull_request.body import fence_flags
+from tbhbdev.support.exit_codes import EXIT_ERROR, EXIT_FAILURE, EXIT_OK, EXIT_USAGE
 
 _REFERENCE = re.compile(r"(?P<owner>[\w.-]+)/(?P<repo>[\w.-]+)#(?P<number>[1-9][0-9]*)")
 _REPO = re.compile(r"(?P<owner>[\w.-]+)/(?P<repo>[\w.-]+)")
@@ -20,11 +21,6 @@ _USER_CONTENT_EDITS = (
     "repository(owner: $owner, name: $repo) { issue(number: $number) { "
     "userContentEdits(first: 100) { nodes { editor { login __typename } } } } } }"
 )
-
-EXIT_OK = 0
-EXIT_REFUSED = 1
-EXIT_UNAVAILABLE = 2
-EXIT_USAGE = 64
 
 
 class _UsageError(Exception):
@@ -150,8 +146,8 @@ def run(targets: list[str], *, dry_run: bool, prog: str) -> int:
         return EXIT_USAGE
     except (content.Refused, issue_journal.JournalConflict) as exc:
         print(f"{prog}: {exc}", file=sys.stderr)
-        return EXIT_REFUSED
+        return EXIT_FAILURE
     except (OSError, RuntimeError, TypeError, ValueError, SubprocessError) as exc:
         print(f"{prog}: {exc}", file=sys.stderr)
-        return EXIT_UNAVAILABLE
+        return EXIT_ERROR
     return EXIT_OK
