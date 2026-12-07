@@ -54,11 +54,21 @@ _SCHEMA = """CREATE TABLE IF NOT EXISTS snapshot_meta (
 id INTEGER PRIMARY KEY CHECK (id = 1), scope_key TEXT NOT NULL,
 credential TEXT NOT NULL, access_set_json TEXT NOT NULL, published_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS snapshot_rows (kind TEXT NOT NULL, row_key TEXT NOT NULL,
-row_json TEXT NOT NULL, PRIMARY KEY (kind, row_key));"""
+row_json TEXT NOT NULL, PRIMARY KEY (kind, row_key));
+CREATE TABLE IF NOT EXISTS snapshot_revoked (credential TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS snapshot_pins (snapshot_id TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS snapshot_pin_rows (snapshot_id TEXT NOT NULL,
+kind TEXT NOT NULL, row_key TEXT NOT NULL, row_json TEXT NOT NULL,
+PRIMARY KEY (snapshot_id, kind, row_key));"""
+_PREFIX = "snap"
 
 
 def _refuse(message: str) -> NoReturn:
     raise Refused(message)
+
+
+def _digest(*parts: object) -> str:
+    return sha256(json.dumps(parts).encode("utf-8")).hexdigest()[:16]
 
 
 @dataclass(frozen=True)
@@ -82,6 +92,14 @@ class SnapshotScope:
     def key(self) -> str:
         b = json.dumps([self.credential, list(self.access_set)]).encode("utf-8")
         return sha256(b).hexdigest()
+
+
+@dataclass(frozen=True)
+class SnapshotResult:
+    """Published rows by kind and the seconds since they were published."""
+
+    rows: dict[str, list[Json]]
+    age_seconds: float
 
 
 @dataclass(frozen=True)
@@ -227,6 +245,31 @@ class IssueSnapshotStore:
             if row is not None and row[0] != self.scope.key:
                 _refuse("snapshot store scope mismatch")
 
+    def _refuse_if_revoked(self) -> None:
+        with closing(sqlite3.connect(self.db_path)) as conn:
+            hit = conn.execute(
+                "SELECT 1 FROM snapshot_revoked WHERE credential = ?",
+                (self.scope.credential,),
+            ).fetchone()
+        if hit is not None:
+            _refuse("credential revoked")
+
+    def revoke_credential(self) -> None:
+        """Drop this credential's cached data so later reads are refused."""
+        with closing(sqlite3.connect(self.db_path)) as conn, conn:
+            conn.execute("BEGIN IMMEDIATE")
+            conn.execute(
+                "INSERT OR IGNORE INTO snapshot_revoked VALUES (?)",
+                (self.scope.credential,),
+            )
+            for table in (
+                "snapshot_meta",
+                "snapshot_rows",
+                "snapshot_pins",
+                "snapshot_pin_rows",
+            ):
+                conn.execute(f"DELETE FROM {table}")  # noqa: S608
+
     def deliver(self, event: DeliveryEvent) -> None:
         """Buffer a delivery event while bootstrap capture is active."""
         if self._capture_buffer is None:
@@ -288,6 +331,7 @@ class IssueSnapshotStore:
 
     def bootstrap(self, api: Client, *, work_project: str | None = None) -> None:
         """Page repository states and Work items under capture, replay, and publish."""
+        self._refuse_if_revoked()
         self._capture_buffer = []
         t: dict[str, dict[str, Json]] = {"repository": {}, "issue": {}, "work_item": {}}
         try:
@@ -312,9 +356,90 @@ class IssueSnapshotStore:
         self, kind: Literal["repository", "issue", "work_item"]
     ) -> list[Json]:
         """Return published rows for the given snapshot kind."""
+        self._refuse_if_revoked()
         with closing(sqlite3.connect(self.db_path)) as conn:
             rows = conn.execute(
                 "SELECT row_json FROM snapshot_rows WHERE kind = ? ORDER BY row_key",
                 (kind,),
             ).fetchall()
             return [cast("Json", json.loads(r[0])) for r in rows]
+
+    def _pin(self, conn: sqlite3.Connection) -> str:
+        meta = conn.execute("SELECT published_at FROM snapshot_meta").fetchone()
+        if meta is None:
+            _refuse("no snapshot published")
+        sid = _digest(meta[0])
+        conn.execute("INSERT OR IGNORE INTO snapshot_pins VALUES (?)", (sid,))
+        conn.execute(
+            "INSERT OR IGNORE INTO snapshot_pin_rows SELECT ?, kind, row_key, row_json "
+            "FROM snapshot_rows",
+            (sid,),
+        )
+        return sid
+
+    def page(
+        self,
+        kind: Literal["repository", "issue", "work_item"],
+        reader: str,
+        *,
+        limit: int,
+        cursor: str | None = None,
+    ) -> tuple[list[Json], str | None]:
+        """Return one page of rows pinned to a snapshot and the next cursor.
+
+        A cursor is a ``snap:`` token binding the snapshot, query, and reader.
+        """
+        self._refuse_if_revoked()
+        if limit < 1:
+            _refuse("page limit must be positive")
+        who, query = _digest(reader), _digest(kind, limit)
+        with closing(sqlite3.connect(self.db_path)) as conn, conn:
+            conn.execute("BEGIN IMMEDIATE")
+            if cursor is None:
+                sid, offset = self._pin(conn), 0
+            else:
+                tag, sid, c_query, c_who, c_offset = (cursor.split(":") + [""] * 5)[:5]
+                if tag != _PREFIX or not c_offset.isdigit():
+                    _refuse("invalid snapshot cursor")
+                if c_who != who:
+                    _refuse("snapshot cursor belongs to another reader")
+                if c_query != query:
+                    _refuse("snapshot cursor belongs to another query")
+                offset = int(c_offset)
+                known = conn.execute(
+                    "SELECT 1 FROM snapshot_pins WHERE snapshot_id = ?", (sid,)
+                ).fetchone()
+                if known is None:
+                    _refuse("unknown snapshot")
+            rows = conn.execute(
+                "SELECT row_json FROM snapshot_pin_rows WHERE snapshot_id = ? "
+                "AND kind = ? ORDER BY row_key LIMIT ? OFFSET ?",
+                (sid, kind, limit + 1, offset),
+            ).fetchall()
+        more = len(rows) > limit
+        nxt = f"{_PREFIX}:{sid}:{query}:{who}:{offset + limit}" if more else None
+        return [cast("Json", json.loads(r[0])) for r in rows[:limit]], nxt
+
+    def run_snapshot(
+        self,
+        api: Client | None = None,
+        *,
+        offline: bool = False,
+        work_project: str | None = None,
+    ) -> SnapshotResult:
+        """Return published rows and their age, refreshing first unless offline.
+
+        Offline serves the last complete snapshot; fresh needs an authorized client.
+        """
+        if not offline:
+            if api is None:
+                _refuse("fresh snapshot requires an authorized client")
+            self.bootstrap(api, work_project=work_project)
+        self._refuse_if_revoked()
+        with closing(sqlite3.connect(self.db_path)) as conn:
+            meta = conn.execute("SELECT published_at FROM snapshot_meta").fetchone()
+        if meta is None:
+            _refuse("no snapshot published")
+        age = (datetime.now(UTC) - datetime.fromisoformat(meta[0])).total_seconds()
+        kinds = ("repository", "issue", "work_item")
+        return SnapshotResult({k: self.list_rows(k) for k in kinds}, age)
