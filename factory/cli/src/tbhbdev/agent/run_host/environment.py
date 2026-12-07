@@ -6,13 +6,13 @@ from pathlib import PurePosixPath
 from tbhbdev.agent.bundle import home as bundle_home
 from tbhbdev.agent.bundle import stamp as bundle_stamp
 from tbhbdev.agent.model import (
+    OS,
     AgyPolicy,
     ClaudePolicy,
     CodexPolicy,
     Harness,
     Host,
     Invalid,
-    Os,
     Policy,
     Profile,
     RunPaths,
@@ -36,7 +36,7 @@ def resolve(home: str, path: str) -> str:
 
 def tool_path(settings: Settings, host: Host, home: str) -> str:
     search = settings.sandbox.path
-    entries = search.linux if host.os is Os.LINUX else search.macos
+    entries = search.linux if host.os is OS.LINUX else search.macos
     return ":".join(resolve(home, e) for e in entries)
 
 
@@ -94,7 +94,7 @@ def environment(
         "USER": account,
         "LOGNAME": account,
         "SHELL": f"/bin/{host.shell}",
-        "LANG": LINUX_LANG if host.os is Os.LINUX else MACOS_LANG,
+        "LANG": LINUX_LANG if host.os is OS.LINUX else MACOS_LANG,
         "TMPDIR": paths.tmpdir,
         "CLAUDE_CODE_TMPDIR": paths.tmpdir,
         "TMPPREFIX": resolve(paths.tmpdir, "zsh"),
