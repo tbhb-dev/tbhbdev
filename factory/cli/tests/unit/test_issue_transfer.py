@@ -442,15 +442,15 @@ def test_list_refreshes_from_the_configured_gateway(
     _seed(tmp_path, monkeypatch, ["Stored"])
     monkeypatch.setenv("EVENT_GATEWAY_URL", "https://gateway.example")
     if source == "env":
-        monkeypatch.setenv("EVENT_GATEWAY_TOKEN", "test-read-token")
+        monkeypatch.setenv("EVENT_GATEWAY_TOKEN", "read")
     elif source == "file":
         token_path = tmp_path / "token"
-        token_path.write_text("test-read-token\n")
+        token_path.write_text("read\n")
         monkeypatch.setenv("EVENT_GATEWAY_TOKEN_FILE", str(token_path))
     gateway = MagicMock()
     get = gateway.return_value.__enter__.return_value.get
-    page = {"last_seq": 0, "events": []}
-    get.return_value.raise_for_status.return_value.json.return_value = page
+    response = get.return_value.raise_for_status.return_value
+    response.json.return_value = {"last_seq": 0, "events": []}
     monkeypatch.setattr("tbhbdev.content.issue_read_snapshot.httpx2.Client", gateway)
     refresh = Mock(side_effect=lambda _api, fetch, **_opts: fetch(0))
     monkeypatch.setattr(snap.IssueSnapshotStore, "refresh_events", refresh)
@@ -463,10 +463,7 @@ def test_list_refreshes_from_the_configured_gateway(
         gateway.assert_not_called()
     else:
         assert result["issues"][0]["title"] == "Stored"
-        assert (
-            gateway.call_args.kwargs["headers"]["Authorization"]
-            == "Bearer test-read-token"
-        )
+        assert gateway.call_args.kwargs["headers"]["Authorization"] == "Bearer read"
         get.assert_called_once_with("v1/events", params={"after": 0})
 
 

@@ -484,6 +484,10 @@ def _event(seq: int, delivery: str, kind: str) -> Json:
     }
 
 
+def _event_page(last_seq: int, *events: Json, **metadata: object) -> Json:
+    return {"last_seq": last_seq, "events": list(events), **metadata}
+
+
 def test_event_refresh_matches_full_read_after_a_gap_and_work_removal(
     tmp_path: Path,
 ) -> None:
@@ -502,36 +506,33 @@ def test_event_refresh_matches_full_read_after_a_gap_and_work_removal(
     pages: dict[int, Json] = {}
 
     def events(after: int) -> Json:
-        return pages.get(after, {"last_seq": after, "events": []})
+        return pages.get(after, _event_page(after))
 
     store.refresh_events(api, events, work_project="WORK")
     assert len(store.list_rows("work_item")) == 1
     parent.update(title="Current", subIssues=sc.sp([{"number": 2, "repository": repo}]))
     child["parent"] = {"number": 1, "repository": repo}
     items.clear()
-    pages[0] = {
-        "last_seq": 5,
-        "gap": {"from": 1, "to": 2},
-        "events": [
-            _event(3, "new", "projects_v2_item"),
-            _event(4, "old", "sub_issues"),
-            _event(5, "new", "projects_v2_item"),
-        ],
-    }
+    pages[0] = _event_page(
+        5,
+        _event(3, "new", "projects_v2_item"),
+        _event(4, "old", "sub_issues"),
+        _event(5, "new", "projects_v2_item"),
+        gap={"from": 1, "to": 2},
+    )
     store.refresh_events(api, events, work_project="WORK")
     full = snap.IssueSnapshotStore(tmp_path / "full.db", _SCOPE)
     full.bootstrap(api, work_project="WORK")
-    assert store.run_snapshot(offline=True).rows == full.run_snapshot(offline=True).rows
-    assert len(store.list_rows("issue")) == 2
-    assert store.list_rows("work_item") == []
-    pages[5] = {
-        "last_seq": 7,
-        "events": [_event(6, "old", "sub_issues"), _event(7, "ignored", "push")],
-    }
+    rows = store.run_snapshot(offline=True).rows
+    assert rows == full.run_snapshot(offline=True).rows
+    assert (len(rows["issue"]), rows["work_item"]) == (2, [])
+    pages[5] = _event_page(
+        7, _event(6, "old", "sub_issues"), _event(7, "ignored", "push")
+    )
     budget_check = RefreshClient(Mock(side_effect=AssertionError))
     store.refresh_events(budget_check, events, work_project="WORK")
     stale = _event(8, "old", "sub_issues") | {"received_at": "2000-01-01T00:00:00Z"}
-    pages[7] = {"last_seq": 8, "events": [stale]}
+    pages[7] = _event_page(8, stale)
     with pytest.raises(AssertionError):
         store.refresh_events(budget_check, events, work_project="WORK")
     store.refresh_events(api, events, work_project="WORK")
@@ -541,35 +542,25 @@ def test_event_refresh_matches_full_read_after_a_gap_and_work_removal(
     store.refresh_events(api, events, work_project="WORK")
     assert store.list_rows("issue")[0]["title"] == "Nightly edit"
 
-    invalid_pages: list[tuple[Json, str]] = [
+    for page, problem in (
         ({}, "invalid event gateway page"),
-        (
-            {"last_seq": 9, "events": [_event(10, "update", "issues")]},
-            "invalid event gateway sequence",
-        ),
-        ({"last_seq": 9, "events": []}, "cursor does not match"),
-    ]
-    for page, problem in invalid_pages:
+        (_event_page(9, {"seq": 10}), "invalid event gateway sequence"),
+        (_event_page(9), "cursor does not match"),
+    ):
         pages[8] = page
         with pytest.raises(Refused, match=problem):
             store.refresh_events(budget_check, events, work_project="WORK")
 
 
 @pytest.mark.parametrize(
-    ("problem", "calls"),
-    [
-        ("reserve", 1),
-        ("after one retry", 4),
-        ("request failed", 2),
-        ("quota unavailable", 2),
-    ],
+    "problem", ["reserve", "after one retry", "request failed", "quota unavailable"]
 )
 def test_failed_refresh_keeps_rows_and_cursor(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, problem: str, calls: int
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, problem: str
 ) -> None:
     store = _bootstrap(tmp_path / "s.sqlite3", ["Old"])
     sleep = Mock()
-    monkeypatch.setattr(snap, "sleep", sleep)
+    monkeypatch.setattr("tbhbdev.content.issue_snapshot_source.sleep", sleep)
 
     def fail(_query: str, _variables: Json) -> Json:
         if problem == "reserve":
@@ -581,15 +572,12 @@ def test_failed_refresh_keeps_rows_and_cursor(
 
     read = Mock(side_effect=fail)
     api = RefreshClient(read)
-    pages: dict[int, Json] = {
-        0: {"last_seq": 2, "events": [_event(2, "update", "issues")]},
-        2: {"last_seq": 2, "events": []},
-    }
+    pages = {0: _event_page(2, _event(2, "update", "issues")), 2: _event_page(2)}
     events = Mock(side_effect=pages.__getitem__)
     for _ in range(2):
         with pytest.raises(Refused, match=problem):
             store.refresh_events(api, events)
-    assert read.call_count == calls
+    assert read.call_count == {"reserve": 1, "after one retry": 4}.get(problem, 2)
     assert sleep.call_count == (2 if problem == "after one retry" else 0)
     assert [call.args[0] for call in events.call_args_list] == [0, 2, 0, 2]
     assert store.list_rows("issue")[0]["title"] == "Old"
