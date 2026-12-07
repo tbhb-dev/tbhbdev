@@ -17,7 +17,6 @@ from tbhbdev.merge.body import (
     wrap,
 )
 from tbhbdev.pull_request.body import (
-    FENCE,
     INLINE_CODE,
     heading_of,
     scan,
@@ -29,7 +28,7 @@ def body_text(body: str) -> str:
     lines, _ = scan(body.splitlines(), 1)
     preamble, blocks, _ = split_blocks(lines)
     sections = [("", preamble), *((block.heading, block.lines) for block in blocks)]
-    parts = render_body(sections, Syntax(FENCE, INLINE_CODE, heading_of))
+    parts = render_body(sections, Syntax(INLINE_CODE, heading_of))
     return "\n\n".join(parts) + "\n" if parts else ""
 
 
