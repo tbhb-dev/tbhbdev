@@ -1,5 +1,6 @@
 """The issue writer scans from the worktree root, or the directory outside one."""
 
+from unittest.mock import Mock
 lazy from pathlib import Path
 
 lazy import pytest
@@ -25,5 +26,6 @@ def test_a_scan_outside_a_worktree_runs_from_the_current_directory(
     monkeypatch.setattr(cw, "resolve", resolve)
     monkeypatch.setattr(cw.secret_scan, "scan", scan)
     monkeypatch.chdir(tmp_path)
-    cw._scan("Comment", "an issue comment", "PRIVATE")  # noqa: SLF001
-    assert roots == [tmp_path]
+    api = Mock(rest=Mock(return_value={"visibility": "private", "full_name": "a/b"}))
+    cw.create_issue("a/b", "Title", "Body", issue_type="Task", client=api, dry_run=True)
+    assert set(roots) == {tmp_path}
