@@ -459,9 +459,18 @@ def test_ref_snapshot_reads_packed_branches_and_ignores_locks(
     assert push.local_refs(workspace) == ({ref: sha, "HEAD": sha}, f"ref: {ref}")
 
 
+@pytest.mark.parametrize(
+    ("error", "error_name"),
+    [
+        (subprocess.TimeoutExpired("git", 30), "TimeoutExpired"),
+        (FileNotFoundError("git"), "FileNotFoundError"),
+    ],
+)
 def test_history_lookup_has_a_deadline(
     local_run: LocalRun,
     monkeypatch: pytest.MonkeyPatch,
+    error: Exception,
+    error_name: str,
 ) -> None:
     run, prepared, _target = local_run
     workspace = Path(prepared.paths.worktree)
@@ -495,7 +504,7 @@ def test_history_lookup_has_a_deadline(
         }
         assert options["check"] is False
         assert options["timeout"] == 30
-        raise subprocess.TimeoutExpired(command, 30)
+        raise error
 
     def expires(actual: state.Run, paths: state.Prepared, stack: ExitStack) -> int:
         rc = harness(actual, paths, stack)
@@ -505,7 +514,7 @@ def test_history_lookup_has_a_deadline(
     with ExitStack() as stack:
         assert push.run(run, prepared, stack, expires) == 4
     assert run.files.path("log").read_text() == (
-        "commit check failed: cannot check new commits (TimeoutExpired)\n"
+        f"commit check failed: cannot check new commits ({error_name})\n"
     )
 
 

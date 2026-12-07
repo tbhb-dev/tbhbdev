@@ -91,6 +91,7 @@ def test_build_requires_referenced_shim_and_sanitizes_error(
     [
         (subprocess.TimeoutExpired("bazelisk", 600), "timed out after 600 seconds"),
         (FileNotFoundError(), "could not start"),
+        (PermissionError(), "could not start"),
     ],
 )
 def test_build_refuses_subprocess_failures(
