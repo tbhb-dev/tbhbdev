@@ -41,7 +41,10 @@ def push_account(
         for part in source.parts:
             if part.lower() == ".git":
                 assert part == ".git"
-        if source.name.lower() in ("head", "packed-refs"):
+        if source.parent.name == ".git" and source.name.lower() in (
+            "head",
+            "packed-refs",
+        ):
             assert source.name in ("HEAD", "packed-refs")
         expected = {
             "HEAD": (1024, "run HEAD"),
@@ -150,6 +153,23 @@ def test_build_records_commit_without_publishing(
     )
     assert not run.files.path("branch").exists()
     assert not run.files.path("pr").exists()
+
+
+def test_build_records_the_fetched_tip_before_the_harness(local_run: LocalRun) -> None:
+    run, prepared, _ = local_run
+    workspace = Path(prepared.paths.worktree)
+    run.request = replace(run.request, fetch_refs=("refs/pull/12/head",))
+    tracking = "refs/remotes/origin/fetched/pull/12/head"
+    tip = git(workspace, "rev-parse", "HEAD")
+    git(workspace, "update-ref", tracking, tip)
+
+    def fault(_run: state.Run, _prepared: state.Prepared, _stack: ExitStack) -> int:
+        git(workspace, "update-ref", "-d", tracking)
+        return 124
+
+    with ExitStack() as stack:
+        assert push.run(run, prepared, stack, fault) == 124
+    assert run.files.path("fetched_bases").read_text().splitlines() == [tip]
 
 
 @pytest.mark.parametrize("rc", [0, 9])

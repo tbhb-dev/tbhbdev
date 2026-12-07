@@ -2,6 +2,7 @@
 
 from tbhbdev.agent import render
 from tbhbdev.agent.model import Harness, Profile
+from tbhbdev.support import preflight_policy
 
 FINAL_ONLY = (
     "Put the result in your final answer; progress updates are allowed. "
@@ -40,12 +41,12 @@ def test_new_pull_request_brief() -> None:
     assert ".github/PULL_REQUEST_DRAFT.md" not in build
     assert "driver" not in build
     assert build.endswith("\nexample\n")
-    publish_early = (
-        "Push and open the draft pull request as soon as the first tests of your "
-        "change pass, before running any wider checks."
-    )
     assert build.index(TIME_LIMIT) < build.index("example\n")
-    assert build.index(publish_early) < build.index("example\n")
+    assert build.index(render.BEFORE_PUSH) < build.index("example\n")
+    for stage in preflight_policy.REQUIRED_STAGES:
+        assert f"`{stage}`" in render.BEFORE_PUSH
+    assert "before running any wider checks" not in build
+    assert "Open the draft pull request on your first push." in build
     assert "Push again after later commits." in build
     assert (
         "Use one long wait for a long command instead of polling it repeatedly."
@@ -112,9 +113,9 @@ def test_start_ref_brief_uses_an_explicit_lease() -> None:
         'git push "--force-with-lease=refs/heads/fix/topic:$expected" '
         "origin HEAD:refs/heads/fix/topic" in brief
     )
-    push_early = "Push as soon as the first re-run of what failed passes."
     assert brief.index(TIME_LIMIT) < brief.index("example")
-    assert brief.index(push_early) < brief.index("example")
+    assert brief.index(render.BEFORE_PUSH) < brief.index("example")
+    assert "first re-run of what failed" not in brief
     assert "pr create" not in brief
     assert "write the real body" in brief
     assert "`tbhbdev pr edit`" in brief
