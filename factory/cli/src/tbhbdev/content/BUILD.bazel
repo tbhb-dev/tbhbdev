@@ -198,12 +198,25 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":issue_client",
+        ":issue_read_sources",
+        "//factory/cli/src/tbhbdev:content_model",
+        "//factory/cli/src/tbhbdev/pull_request:close",
+    ],
+)
+
+cli_py_library(
+    name = "issue_read_sources",
+    srcs = ["issue_read_sources.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":issue_client",
         ":issue_snapshot",
         "//factory/cli/src/tbhbdev:content_model",
         "//factory/cli/src/tbhbdev:userconfig",
-        "//factory/cli/src/tbhbdev/pull_request:close",
         "//factory/cli/src/tbhbdev/support:gh_command",
         "//factory/cli/src/tbhbdev/support:git",
+        "//factory/cli/src/tbhbdev/support:github",
     ],
 )
 

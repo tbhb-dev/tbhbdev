@@ -3,7 +3,7 @@ import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import SimpleNamespace
-from typing import cast
+from typing import TYPE_CHECKING, cast
 from unittest.mock import Mock
 
 import pytest
@@ -12,6 +12,10 @@ from tbhbdev import cli, issue_status
 from tbhbdev.content import issue_client, issues
 from tbhbdev.content import issue_link_checks as checks
 from tbhbdev.content_model import Json, Refused
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
 
 LEGACY_NOTES = (
     issue_status.LegacyNote("open", "Feature", "Open"),
@@ -264,6 +268,85 @@ def test_live_issue_reads(
         actual = json.loads(output.out) if isinstance(stdout, dict) else output.out
         assert (actual, output.err) == (stdout, stderr), argv
         assert next(responses, None) is None, argv
+
+
+type SnapshotCommands = tuple[
+    Callable[[list[str]], dict[str, object]], list[dict[str, object]], list[object]
+]
+
+
+@pytest.fixture
+def snapshot_commands(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> SnapshotCommands:
+    path = Path(__file__).with_name("testdata") / "issue_reads.json"
+    reply = json.loads(path.read_text(encoding="utf-8"))["snapshot"]
+    nodes = reply["data"]["repository"]["issues"]["nodes"]
+    requests: list[object] = []
+
+    def gh(argv: list[str], *, stdin: str) -> SimpleNamespace:
+        assert argv == ["gh", "auth", "token"]
+        assert stdin == ""
+        return SimpleNamespace(returncode=0, stdout="test-credential\n")
+
+    def graphql(_client: object, query: str, variables: object) -> dict[str, object]:
+        assert "issues(first:" in query
+        assert variables == {"owner": "octo", "name": "demo", "cursor": None}
+        requests.append(variables)
+        return cast("dict[str, object]", reply)
+
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
+    monkeypatch.delenv("TBHBDEV_ISSUE_STORE", raising=False)
+    monkeypatch.setattr("tbhbdev.content.issue_read_sources.gh_command.run", gh)
+    monkeypatch.setattr("tbhbdev.content.issue_client.GitHubClient.graphql", graphql)
+
+    def run(argv: list[str]) -> dict[str, object]:
+        assert cli.main(["issue", *argv, "--repo", "octo/demo", "--json"]) == 0
+        output = capsys.readouterr()
+        assert output.err == ""
+        return cast("dict[str, object]", json.loads(output.out))
+
+    return run, nodes, requests
+
+
+@pytest.mark.parametrize(
+    ("argv", "key"), [(["view", "octo/demo#7"], "issue"), (["list"], "issues")]
+)
+def test_issue_snapshot_flags(
+    argv: list[str],
+    key: str,
+    snapshot_commands: SnapshotCommands,
+) -> None:
+    run, nodes, requests = snapshot_commands
+    original = run([*argv, "--fresh"])[key]
+    assert original
+    nodes[0]["title"] = "Edited issue"
+    assert run([*argv, "--offline"])[key] == original
+    assert run([*argv, "--snapshot"])[key] == original
+    assert len(requests) == 1
+    assert run([*argv, "--fresh"])[key] != original
+    assert len(requests) == 2
+
+
+def test_issue_list_snapshot_cursor_keeps_pinned_rows(
+    snapshot_commands: SnapshotCommands,
+) -> None:
+    run, nodes, requests = snapshot_commands
+    args = ["list", "--limit", "1"]
+    first = run([*args, "--fresh"])
+    rows = cast("list[dict[str, object]]", first["issues"])
+    assert [row["title"] for row in rows] == ["Closed issue"]
+    cursor = first["next_cursor"]
+    assert isinstance(cursor, str)
+    assert cursor.startswith("snap:")
+
+    nodes[1]["title"] = "Edited issue"
+    run(["list", "--fresh"])
+    second = run([*args, "--cursor", cursor])
+    rows = cast("list[dict[str, object]]", second["issues"])
+    assert [row["title"] for row in rows] == ["Open issue"]
+    assert second["next_cursor"] is None
+    assert len(requests) == 2
 
 
 _CREATE_REPO = "tbhb-dev/tbhbdev"

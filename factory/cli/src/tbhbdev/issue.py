@@ -24,7 +24,13 @@ from tbhbdev import (
     issue_status,
     userconfig,
 )
-from tbhbdev.content import issue_client, issue_read, issue_relations, issue_transfer
+from tbhbdev.content import (
+    issue_client,
+    issue_read,
+    issue_read_sources,
+    issue_relations,
+    issue_transfer,
+)
 from tbhbdev.content import issues as content
 from tbhbdev.content.issue_client import GitHubClient, SubprocessError, visibility
 from tbhbdev.content.issues import IssueRef, WorkNote
@@ -90,8 +96,8 @@ def _build_new_parser(prog: str) -> _Parser:
     listing = sub.add_parser("list", help="List issues.")
     show = sub.add_parser("show", help="Show one issue.")
     show.add_argument("id", type=_non_blank)
-    issue_read.add_read_flags(show)
-    issue_read.add_page_flags(show)
+    issue_read_sources.add_read_flags(show)
+    issue_read_sources.add_page_flags(show)
 
     view = sub.add_parser("view", help="View a GitHub issue.")
     issue_transfer.add_flags(sub.add_parser, listing, view, _non_blank)
@@ -150,7 +156,9 @@ def _run_write(args: argparse.Namespace) -> str:
         msg = "work notes require a live issue reference (owner/repo#N)"
         raise _UsageError(msg)
     if writer == "vault":
-        return _run_vault(args, issue_read.local_store(".tbhbdev/issues").resolve())
+        return _run_vault(
+            args, issue_read_sources.local_store(".tbhbdev/issues").resolve()
+        )
     if args.if_sha is not None or args.lock_held:
         msg = "--if-sha and --lock-held require TBHBDEV_ISSUE_WRITER=vault"
         raise _UsageError(msg)
@@ -226,10 +234,10 @@ def _edit_note(args: argparse.Namespace, text: str) -> str:
 
 
 def _run_snapshot_write(args: argparse.Namespace) -> str:
-    store_path = issue_read.local_store()
-    store = issue_read.load_store(store_path)
+    store_path = issue_read_sources.local_store()
+    store = issue_read_sources.load_store(store_path)
     issues = cast("list[dict[str, object]]", store["issues"])
-    index, item = issue_read.find_issue(issues, args.id)
+    index, item = issue_read_sources.find_issue(issues, args.id)
     version = item.get("version", 0)
     _check_version(args, version)
     updated = item | _fields(args, item.get("state"))
