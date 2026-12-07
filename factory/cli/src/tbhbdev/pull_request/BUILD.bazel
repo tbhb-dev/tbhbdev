@@ -61,6 +61,7 @@ cli_py_library(
     srcs = ["body.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
+    deps = ["//factory/cli/src/tbhbdev/support:fence"],
 )
 
 cli_py_library(
@@ -405,13 +406,7 @@ cli_py_library(
     srcs = ["tools.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        "//factory/cli/src/tbhbdev/agent:gh_refresh",
-        "//factory/cli/src/tbhbdev/agent:model",
-        "//factory/cli/src/tbhbdev/pinned_tools:resolve",
-        "//factory/cli/src/tbhbdev/support:gh_command",
-        "//factory/cli/src/tbhbdev/support:git",
-    ],
+    deps = ["//factory/cli/src/tbhbdev/support:tools"],
 )
 
 cli_py_library(
@@ -454,6 +449,7 @@ cli_py_library(
         ":repository",
         ":tools",
         "//factory/cli/src/tbhbdev:issue_import",
+        "//factory/cli/src/tbhbdev:issue_link",
         "//factory/cli/src/tbhbdev:userconfig",
         "//factory/cli/src/tbhbdev/config:loader",
         "//factory/cli/src/tbhbdev/content:issues",

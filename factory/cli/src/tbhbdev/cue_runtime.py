@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from tbhbdev.pinned_tools import resolve as pinned_resolve
+from tbhbdev.support import resolve as pinned_resolve
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

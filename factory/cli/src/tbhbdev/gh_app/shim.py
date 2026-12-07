@@ -80,6 +80,7 @@ import sys
 import time
 import uuid
 from contextlib import contextmanager
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -234,24 +235,59 @@ def agent_operation(env: Mapping[str, str]) -> bool:
     return config.returncode == 0 and config.stdout.strip("\n") == AGENT_EMAIL
 
 
-def whole(section: Json, key: str, default: int) -> int:
-    """A [gh_budget] value: a whole number, or the default when it's unset."""
-    value = section.get(key, default)
+@dataclass(frozen=True)
+class QuotaLimit:
+    """One resolved quota limit or floor and its origin."""
+
+    value: int
+    origin: str
+
+
+def _load_operator_table() -> tuple[Path, Json] | None:
+    """Load [gh_budget] from userconfig.path(), or None if the file is absent."""
+    config_path = userconfig.path()
+    if not config_path.exists() and not config_path.is_symlink():
+        return None
+    try:
+        section = userconfig.table(TABLE)
+    except UnicodeDecodeError as exc:
+        message = f"cannot parse {config_path}: {exc}"
+        raise userconfig.ConfigError(message) from exc
+    return config_path, section or {}
+
+
+def _operator_value(
+    config_path: Path, section: Json, key: str, default: int
+) -> QuotaLimit:
+    """A [gh_budget] value and its origin, or the operator default when unset."""
+    if key not in section:
+        return QuotaLimit(default, "operator default")
+    value = section[key]
     if type(value) is not int or value < 0:
-        message = f"{userconfig.path()}: [{TABLE}] {key} must be a whole number"
+        message = f"{config_path}: [{TABLE}] {key} must be a whole number"
         raise userconfig.ConfigError(message)
-    return value
+    return QuotaLimit(value, f"{config_path}: [{TABLE}] {key}")
+
+
+def operator_limits() -> tuple[QuotaLimit, QuotaLimit]:
+    """(hourly_limit, core_floor) with origins from the optional [gh_budget]."""
+    loaded = _load_operator_table()
+    if loaded is None:
+        return (
+            QuotaLimit(DEFAULT_LIMIT, "operator default"),
+            QuotaLimit(DEFAULT_FLOOR, "operator default"),
+        )
+    config_path, section = loaded
+    return (
+        _operator_value(config_path, section, "hourly_limit", DEFAULT_LIMIT),
+        _operator_value(config_path, section, "core_floor", DEFAULT_FLOOR),
+    )
 
 
 def limits() -> tuple[int, int]:
     """(hourly_limit, core_floor) from the config's optional [gh_budget]."""
-    if not userconfig.path().is_file():
-        return DEFAULT_LIMIT, DEFAULT_FLOOR
-    section = userconfig.table(TABLE) or {}
-    return (
-        whole(section, "hourly_limit", DEFAULT_LIMIT),
-        whole(section, "core_floor", DEFAULT_FLOOR),
-    )
+    limit, floor = operator_limits()
+    return limit.value, floor.value
 
 
 def read_state(path: Path) -> Json:
@@ -337,7 +373,7 @@ def record(
     write_private_json(path, {"calls": [*calls, now]})
 
 
-def reserve(gh: str, root: str, now: float, limit: int, floor: int) -> None:
+def reserve(gh: str, root: str, now: float | None, limit: int, floor: int) -> None:
     """Count one call against the root's budget, or refuse it.
 
     The ``rate_limit`` sample never runs under the lock.
@@ -345,22 +381,131 @@ def reserve(gh: str, root: str, now: float, limit: int, floor: int) -> None:
     store = state_dir()
     path = store / f"{hashlib.sha256(root.encode()).hexdigest()}.json"
     core = store / CORE
+    t1 = time.time() if now is None else now
     with private_lock(store):
-        due, remaining = core_state(store, now)
+        due, remaining = core_state(store, t1)
         if not due:
-            record(path, now, limit, floor, remaining)
+            record(path, t1, limit, floor, remaining)
             return
-        within_budget(path, now, limit)  # a refused call doesn't sample
+        within_budget(path, t1, limit)  # a refused call doesn't sample
         # Claim the sample, keeping the old answer for calls made meanwhile.
-        write_private_json(core, {"checked": now, "remaining": remaining})
+        write_private_json(core, {"checked": t1, "remaining": remaining})
     sampled = sample(gh)
+    t2 = time.time() if now is None else now
     with private_lock(store):
-        write_private_json(core, {"checked": now, "remaining": sampled})
-        record(path, now, limit, floor, sampled)
+        write_private_json(core, {"checked": t2, "remaining": sampled})
+        record(path, t2, limit, floor, sampled)
+
+
+def _payload_limit(data: Json, value_key: str, origin_key: str) -> QuotaLimit:
+    if value_key not in data:
+        message = f"invalid quota payload: missing {value_key}"
+        raise userconfig.ConfigError(message)
+    value = data[value_key]
+    if type(value) is not int or value < 0:
+        message = f"invalid quota payload: {value_key} must be a whole number"
+        raise userconfig.ConfigError(message)
+    if origin_key not in data:
+        message = f"invalid quota payload: missing {origin_key}"
+        raise userconfig.ConfigError(message)
+    origin = data[origin_key]
+    if not isinstance(origin, str) or not origin.strip():
+        message = f"invalid quota payload: {origin_key} must be a non-empty string"
+        raise userconfig.ConfigError(message)
+    return QuotaLimit(value, origin)
+
+
+def _parse_reserve_payload(text: str) -> tuple[QuotaLimit, QuotaLimit]:
+    """Parse the JSON quota request from stdin."""
+    try:
+        data: object = json.loads(text)
+    except ValueError as exc:
+        message = f"invalid quota payload: {exc}"
+        raise userconfig.ConfigError(message) from exc
+    if not isinstance(data, dict):
+        message = "invalid quota payload: expected a JSON object"
+        raise userconfig.ConfigError(message)
+    return (
+        _payload_limit(data, "hourly_limit", "hourly_limit_origin"),
+        _payload_limit(data, "core_floor", "core_floor_origin"),
+    )
+
+
+def _enforce(op: QuotaLimit, req: QuotaLimit, *, pick_min: bool) -> QuotaLimit:
+    if op.value == req.value:
+        origin = (
+            op.origin if op.origin == req.origin else f"{op.origin} and {req.origin}"
+        )
+        return QuotaLimit(op.value, origin)
+    op_wins = op.value < req.value if pick_min else op.value > req.value
+    return op if op_wins else req
+
+
+def _refuse_io(exc: Exception) -> int:
+    print(
+        f"{PROG}: refused, the agent gh budget can't read or write its "
+        f"config or state: {exc}",
+        file=sys.stderr,
+    )
+    return REFUSED
+
+
+def _reserve_enforced(
+    gh: str, root: str, req_limit: QuotaLimit, req_floor: QuotaLimit
+) -> int:
+    try:
+        op_limit, op_floor = operator_limits()
+        enforced_limit = _enforce(op_limit, req_limit, pick_min=True)
+        enforced_floor = _enforce(op_floor, req_floor, pick_min=False)
+        try:
+            reserve(gh, root, None, enforced_limit.value, enforced_floor.value)
+        except RefusalError as exc:
+            print(
+                f"{PROG}: refused by the agent gh budget ([{TABLE}] in "
+                f"{userconfig.path()}; enforced hourly_limit={enforced_limit.value} "
+                f"({enforced_limit.origin}), core_floor={enforced_floor.value} "
+                f"({enforced_floor.origin})): {exc}. {POLL_REASON}",
+                file=sys.stderr,
+            )
+            return REFUSED
+    except (userconfig.ConfigError, OSError) as exc:
+        return _refuse_io(exc)
+    return 0
+
+
+def _reserve_only() -> int:
+    """Reserve one quota slot for an external caller without exec'ing gh."""
+    try:
+        req_limit, req_floor = _parse_reserve_payload(sys.stdin.read())
+    except (userconfig.ConfigError, OSError) as exc:
+        print(f"{PROG}: refused, {exc}", file=sys.stderr)
+        return REFUSED
+    root = session_root(os.environ)
+    if root is None:
+        return 0
+    gh = real_gh()
+    if gh is None:
+        print(f"{PROG}: no gh on PATH besides the shim", file=sys.stderr)
+        return NOT_FOUND
+    return _reserve_enforced(gh, root, req_limit, req_floor)
+
+
+def quota_protocol(argv: list[str], prog: str) -> int:
+    """Report the quota reservation protocol version without writing state."""
+    if argv:
+        print(f"usage: {prog}", file=sys.stderr)
+        return 2
+    print("1")
+    return 0
 
 
 def main(argv: list[str], _prog: str) -> int:  # noqa: RET503 -- execv doesn't return
     """Check an agent session's budget, then exec the real gh."""
+    if argv[:1] == ["--reserve-only"]:
+        if len(argv) != 1:
+            print(f"usage: {_prog} --reserve-only", file=sys.stderr)
+            return 2
+        return _reserve_only()
     gh = real_gh()
     if gh is None:
         print(f"{PROG}: no gh on PATH besides the shim", file=sys.stderr)
@@ -369,7 +514,7 @@ def main(argv: list[str], _prog: str) -> int:  # noqa: RET503 -- execv doesn't r
     if root is not None:
         try:
             limit, floor = limits()
-            reserve(gh, root, time.time(), limit, floor)
+            reserve(gh, root, None, limit, floor)
         except RefusalError as exc:
             print(
                 f"{PROG}: refused by the agent gh budget ([{TABLE}] in "
@@ -378,12 +523,7 @@ def main(argv: list[str], _prog: str) -> int:  # noqa: RET503 -- execv doesn't r
             )
             return REFUSED
         except (userconfig.ConfigError, OSError) as exc:
-            print(
-                f"{PROG}: refused, the agent gh budget can't read or write its "
-                f"config or state: {exc}",
-                file=sys.stderr,
-            )
-            return REFUSED
+            return _refuse_io(exc)
     os.execve(gh, [gh, *argv], env_without_shims(os.environ))  # noqa: S606 # nosec B606 -- the resolved gh
 
 

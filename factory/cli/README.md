@@ -2,6 +2,8 @@
 
 The `tbhbdev` package contains commands for tbhb-dev repositories and agent sessions. It depends on the shared Bazel rules in `lib/rules` and the Python packages pinned in the workspace lock.
 
+The Go module contains the `tbhbdev-next` command and its domain packages. The initial command depends on the Go standard library. Bazel runs its architecture and Go fix checks in `//factory/cli/go_checks`.
+
 ## Running a tool
 
 ```sh
