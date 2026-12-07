@@ -14,9 +14,10 @@ tool (
 	golang.org/x/vuln/cmd/govulncheck
 )
 
-require github.com/bazelbuild/buildtools v0.0.0-20260904073137-eaa4d125b423
+require github.com/bazelbuild/buildtools v1.0.0-rc.1
 
 require (
+	github.com/bazel-contrib/buildtools/v10 v10.2.0 // indirect
 	github.com/gomutants/gomutants v0.7.4 // indirect
 	github.com/rillig/gobco v1.3.4 // indirect
 	golang.org/x/mod v0.43.0 // indirect
