@@ -284,7 +284,6 @@ filegroup(
         "//factory/cli/tests/integration/monorepo:package_files",
         "//factory/cli/tests/integration/pull_request:package_files",
         "//factory/cli/tests/integration/review:package_files",
-        "//factory/cli/tests/integration/support:package_files",
         "//factory/cli/tests/unit:test_adr.py",
         "//factory/cli/tests/unit:test_agy.py",
         "//factory/cli/tests/unit:test_cli.py",

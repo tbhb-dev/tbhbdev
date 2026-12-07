@@ -4,6 +4,7 @@ import dataclasses
 import json
 import os
 import signal
+import socket
 import subprocess
 import sys
 import tempfile
@@ -52,6 +53,8 @@ from tbhbdev.agent.run_host import preflight as host_preflight
 from tbhbdev.identity.commit.policy import RUN_MODEL_ENV
 from tbhbdev.identity.records import sha256_64
 from tbhbdev.identity.trailers import start_ok
+from tbhbdev.support import gh_refresh
+from tbhbdev.support.run_log import open_log
 lazy from tbhbdev.agent.run_host import state
 
 __all__ = ["pytestmark"]
@@ -840,6 +843,27 @@ def check_launch_contract(
         assert "--output-last-message" not in spec.command
 
 
+def test_log_open_failure_closes_the_descriptor(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    opened: list[int] = []
+    real_open = os.open
+
+    def record(path: str, flags: int, mode: int) -> int:
+        opened.append(real_open(path, flags, mode))
+        return opened[-1]
+
+    def refuse(_fd: int, _mode: int) -> None:
+        raise PermissionError
+
+    monkeypatch.setattr(os, "open", record)
+    monkeypatch.setattr(os, "fchmod", refuse)
+    with pytest.raises(PermissionError):
+        open_log(tmp_path / "run.log")
+    with pytest.raises(OSError, match="Bad file descriptor"):
+        os.fstat(opened[0])
+
+
 def test_run_harness_serves_gh_refresh_while_running(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -861,3 +885,16 @@ def test_run_harness_serves_gh_refresh_while_running(
     with ExitStack() as stack:
         assert host_harness.run_harness(run, prepared, stack) == 0
     assert (seen, sock.exists()) == ([True], False)
+
+
+def test_missing_or_dead_socket(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("GH_CONFIG_DIR", raising=False)
+    gh_refresh.refresh_if_served()
+    monkeypatch.setenv("GH_CONFIG_DIR", str(tmp_path))
+    gh_refresh.refresh_if_served()
+    with socket.socket(socket.AF_UNIX) as dead:
+        dead.bind(str(tmp_path / gh_refresh.SOCKET_NAME))
+    with pytest.raises(Invalid, match=gh_refresh.FRESH_REFUSAL):
+        gh_refresh.refresh_if_served()
