@@ -1,14 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-"""Narrow parsed JSON to the shape a caller expects.
+"""JSON objects and decoded JSON values, and helpers that narrow parsed JSON.
 
-Every helper here returns None for a value of the wrong shape. None of them
+Every ``as_*`` helper returns None for a value of the wrong shape. None of them
 raises.
 """
 
 from typing import cast
 
+type JSON = dict[str, object]
+type JSONValue = (
+    dict[str, JSONValue] | list[JSONValue] | str | int | float | bool | None
+)
 type Json = dict[str, object]
 
 

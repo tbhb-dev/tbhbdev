@@ -1,1 +1,1 @@
-"""Shared helpers the CLI modules use in common."""
+"""Shared helpers and types the CLI modules call instead of repeating their own."""
