@@ -11,11 +11,12 @@ expose a repository, or reach a security setting.
 """
 
 import json
-import re
 import tomllib
 from dataclasses import dataclass
 from datetime import UTC
 from typing import TYPE_CHECKING
+
+from tbhbdev.support.github import valid_repo
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -60,9 +61,6 @@ KEYS = (
 COMMIT_PAIRS = ((TITLE, MESSAGE), (MERGE_TITLE, MERGE_MESSAGE))
 
 TABLES = ("defaults", "repos")
-# An owner can't start with a dot. A repository name can, as in ``.github``, but
-# can't be ``.`` or ``..``, which would climb out of the endpoint path.
-REPO = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9_.-]*/(?!\.{1,2}\Z)[A-Za-z0-9_.-]+\Z")
 
 
 class ConfigError(Exception):
@@ -78,11 +76,6 @@ class Config:
 
     defaults: Settings
     repos: dict[str, Settings]
-
-
-def valid_repo(name: str) -> bool:
-    """Whether NAME is ``owner/name`` with characters GitHub allows."""
-    return REPO.match(name) is not None
 
 
 def check_table(table: object, where: str) -> Settings:
