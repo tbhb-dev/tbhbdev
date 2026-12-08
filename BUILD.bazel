@@ -440,6 +440,7 @@ filegroup(
         ],
     ) + [
         "//docs/models/pr-loop:repo_files",
+        "//docs/standards:repo_files",
         "//factory:repo_files",
         "//lib:repo_files",
         "//ops:repo_files",
