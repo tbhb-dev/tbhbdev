@@ -85,15 +85,15 @@ def test_size_count_matches_rules_counting(
         "-qm",
         "change",
     )
-    runner = sg.subprocess.run
+    runner = sg.process.run
 
     def without_bazel(
-        argv: list[str], *, capture_output: bool, text: bool, check: bool
-    ) -> subprocess.CompletedProcess[str]:
+        argv: list[str], *, timeout: float, options: sg.process.Options | None
+    ) -> sg.process.Result:
         assert "bazel" not in argv[0], "the controller must not start Bazel"
-        return runner(argv, capture_output=capture_output, text=text, check=check)
+        return runner(argv, timeout=timeout, options=options)
 
-    monkeypatch.setattr(sg.subprocess, "run", without_bazel)
+    monkeypatch.setattr(sg.process, "run", without_bazel)
     assert sg.size_counts(base, "HEAD") == expected
 
 

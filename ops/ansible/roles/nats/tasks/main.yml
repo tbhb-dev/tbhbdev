@@ -1,4 +1,12 @@
 ---
+- name: Run the storage variant
+  ansible.builtin.include_tasks: storage.yml
+  when: nats_host_class == 'storage'
+
+- name: End the role on the storage host class
+  ansible.builtin.meta: end_role
+  when: nats_host_class == 'storage'
+
 - name: Create the service account
   ansible.builtin.user:
     name: "{{ nats_user }}"

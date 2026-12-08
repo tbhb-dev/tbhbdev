@@ -250,7 +250,8 @@ def _evaluate(
         _fail("issue-type", "type", f"Unknown or missing issue type: {type_name!r}.")
     if (set_readiness or comment) and type_name not in APP_TYPES:
         _fail("issue-type", "type", f"The issues app cannot write a {type_name} issue.")
-    lint = content_vet.lint(f"# {issue['title']}\n\n{raw_body or ''}", kind, schemas)
+    body = trailers.LLM_LINES.sub("", raw_body or "").rstrip()
+    lint = content_vet.lint(f"# {issue['title']}\n\n{body}", kind, schemas)
     findings = [
         CheckFinding(f.code, content_vet.section(f), "error", f.message)
         for f in lint.refusals

@@ -1,0 +1,55 @@
+---
+- name: storage | Create the config directory
+  ansible.builtin.file:
+    path: "{{ nats_config_dir }}"
+    state: directory
+    owner: root
+    group: "{{ nats_container_id }}"
+    mode: "0750"
+
+- name: storage | Render the server config
+  ansible.builtin.template:
+    src: "{{ role_path }}/../../../apps/nats/nats.conf.j2"
+    dest: "{{ nats_config }}"
+    owner: root
+    group: "{{ nats_container_id }}"
+    mode: "0640"
+  vars:
+    node_class: storage
+    server_name: "{{ inventory_hostname }}"
+    client_addr: 0.0.0.0
+    client_port: "{{ nats_client_port }}"
+    cluster_name: "{{ nats_cluster_name }}"
+    cluster_addr: 0.0.0.0
+    cluster_port: "{{ nats_cluster_port }}"
+    route_user: "{{ nats_route_user }}"
+    route_password: "{{ nats_route_password }}"
+    route_auth_timeout: "{{ nats_route_auth_timeout }}"
+    routes: "{{ nats_routes }}"
+    lame_duck_duration: "{{ nats_lame_duck_seconds }}s"
+    lame_duck_grace_period: "{{ nats_lame_duck_grace_seconds }}s"
+    operator_jwt: "{{ nats_operator_jwt }}"
+    system_account: "{{ nats_system_account }}"
+    accounts: "{{ nats_accounts }}"
+  no_log: true
+  notify: Restart NATS
+
+- name: storage | Install the boot script
+  ansible.builtin.template:
+    src: start-on-boot.sh.j2
+    dest: "{{ nats_boot_script }}"
+    owner: root
+    group: root
+    mode: "0755"
+
+# The definition goes in on stdin, so no Compose file is read from disk.
+- name: storage | Create the container
+  ansible.builtin.command:
+    argv: [docker, compose, --file, "-", up, --detach]
+    stdin: "{{ lookup('ansible.builtin.template', 'compose.yaml.j2') }}"
+  register: nats_up
+  changed_when: nats_up.stderr is search('Created|Recreated|Started')
+  when: not ansible_check_mode
+
+- name: storage | Apply the pending restarts
+  ansible.builtin.meta: flush_handlers

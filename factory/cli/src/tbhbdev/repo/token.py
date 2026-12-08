@@ -13,7 +13,6 @@ import os
 import shlex
 import shutil
 import stat
-import subprocess  # nosec B404
 import sys
 import tempfile
 from dataclasses import dataclass, field
@@ -25,6 +24,7 @@ import httpx2
 from tbhbdev import secrets
 from tbhbdev.gh_app import api as gh_app_api
 from tbhbdev.gh_app import runtime as gh_app_runtime
+from tbhbdev.support import process
 lazy from tbhbdev.gh_app.api import Minted
 
 if TYPE_CHECKING:
@@ -44,7 +44,6 @@ MESSAGES: dict[Kind, str] = {
     "mint": "Cannot mint the repository token",
     "git": "Cannot run Git with the repository token",
 }
-NO_CHECK = False
 PRIVATE_MODE = 0o600
 TWO_PARTS = 2
 DIRECTORY_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC
@@ -230,7 +229,7 @@ def _git(  # noqa: PLR0913  # Private input seam for the real Git probe.
     env: Mapping[str, str],
     timeout: float,
     input_text: str | None = None,
-) -> subprocess.CompletedProcess[str]:
+) -> process.Result:
     descriptor = None
     try:
         path = env.get("PATH")
@@ -256,7 +255,7 @@ def _git(  # noqa: PLR0913  # Private input seam for the real Git probe.
             ]
         )
         child_env["GIT_TERMINAL_PROMPT"] = "0"
-        return subprocess.run(  # nosec B603
+        done = process.run(
             [
                 executable,
                 "-c",
@@ -267,17 +266,17 @@ def _git(  # noqa: PLR0913  # Private input seam for the real Git probe.
                 "core.hooksPath=/dev/null",
                 *args,
             ],
-            cwd=cwd,
-            env=child_env,
             timeout=timeout,
-            capture_output=True,
-            text=True,
-            pass_fds=descriptors,
-            input=input_text,
-            check=NO_CHECK,
+            stdin=None if input_text is None else input_text.encode(),
+            cwd=cwd,
+            options=process.Options(env=child_env, pass_fds=descriptors),
         )
-    except OSError, subprocess.TimeoutExpired, ValueError:
+    except OSError, ValueError:
         raise RepoTokenError(kind="git") from None
+    else:
+        if done.outcome in {process.Outcome.TIMED_OUT, process.Outcome.MISSING}:
+            raise RepoTokenError(kind="git")
+        return done
     finally:
         if descriptor is not None:
             os.close(descriptor)
@@ -290,6 +289,6 @@ def git(
     cwd: Path,
     env: Mapping[str, str],
     timeout: float = 120,
-) -> subprocess.CompletedProcess[str]:
+) -> process.Result:
     """Run Git with an in-memory token, disabled hooks and no terminal prompts."""
     return _git(token, args, cwd=cwd, env=env, timeout=timeout)

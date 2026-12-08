@@ -1,0 +1,10 @@
+---
+- name: Prepare the Docker fixture
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Install the Docker fixture
+      ansible.builtin.copy:
+        src: docker
+        dest: /usr/local/bin/docker
+        mode: "0755"

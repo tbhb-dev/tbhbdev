@@ -1,0 +1,32 @@
+---
+- name: Verify
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Read the server config
+      ansible.builtin.slurp:
+        src: /etc/nats/nats.conf
+      register: nats_conf
+
+    - name: Read what the container was created from
+      ansible.builtin.slurp:
+        src: /var/tmp/docker-fixture/compose.yaml
+      register: nats_compose
+
+    - name: Check the server joins the voters and keeps JetStream off
+      ansible.builtin.assert:
+        that:
+          - "'jetstream' not in nats_conf.content | b64decode"
+          - "'@10.0.0.9:6222' in nats_conf.content | b64decode"
+          - "'@10.0.0.10:6222' in nats_conf.content | b64decode"
+          - "'stop_signal: SIGUSR2' in nats_compose.content | b64decode"
+          - "'127.0.0.1:8222:8222/tcp' in nats_compose.content | b64decode"
+
+    - name: Read the restarts
+      ansible.builtin.slurp:
+        src: /var/tmp/docker-fixture/restarts
+      register: nats_restarts
+
+    - name: Check the first converge restarted the container by name once
+      ansible.builtin.assert:
+        that: (nats_restarts.content | b64decode).splitlines() | length == 1
