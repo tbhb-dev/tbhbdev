@@ -278,6 +278,7 @@ filegroup(
     ) + [
         "//factory/cli/tests/integration:test_ci_workflow_io.py",
         "//factory/cli/tests/integration:test_content_review.py",
+        "//factory/cli/tests/integration:test_issue.py",
         "//factory/cli/tests/integration:test_issue_checks_workflow_io.py",
         "//factory/cli/tests/integration/agent:package_files",
         "//factory/cli/tests/integration/agent/decisions:package_files",
