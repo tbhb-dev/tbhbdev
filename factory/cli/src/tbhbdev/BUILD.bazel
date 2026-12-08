@@ -237,11 +237,13 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":content_model",
+        ":prose_check",
         "//factory/cli/src/tbhbdev/content:issue_client",
         "//factory/cli/src/tbhbdev/content:issue_journal",
         "//factory/cli/src/tbhbdev/content:issues",
         "//factory/cli/src/tbhbdev/pull_request:body",
         "//factory/cli/src/tbhbdev/support:exit_codes",
+        "//factory/cli/src/tbhbdev/support:tools",
     ],
 )
 

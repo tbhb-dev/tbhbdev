@@ -1,6 +1,6 @@
 from typing import TYPE_CHECKING, ClassVar
 
-lazy import pytest
+import pytest
 
 from tbhbdev import cli
 
@@ -10,6 +10,12 @@ if TYPE_CHECKING:
 
 def _noop_scan(*_args: object, **_kwargs: object) -> None:
     return None
+
+
+@pytest.fixture(autouse=True)
+def _stub_prose_lint(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setattr("tbhbdev.issue_move_touches.root", lambda: tmp_path)
+    monkeypatch.setattr("tbhbdev.pull_request.prose.lint", lambda *_a, **_k: [])
 
 
 def _make_move_touches_client(
@@ -230,6 +236,38 @@ def test_move_touches_error_exits(
 
     monkeypatch.setattr("tbhbdev.issue_move_touches.GitHubClient", ErrorClient)
     assert cli.main(["issue", "move-touches", "o/r#8"]) == 2
+
+
+def test_move_touches_refuses_body_with_vale_error_before_any_write(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    issues_by_number: dict[int, dict[str, object]] = {
+        9: {
+            "number": 9,
+            "title": "Vale error",
+            "version": 1,
+            "body": "Touches: `i.py`\n\n## Context\n\nBody nine.\n",
+        },
+    }
+    client_cls = _make_move_touches_client(issues_by_number, {})
+    checked: list[list[str]] = []
+
+    def refuse(
+        lines: list[str], *_args: object, **_kwargs: object
+    ) -> list[tuple[int, str]]:
+        checked.append(lines)
+        return [(3, "Vale.Error")]
+
+    monkeypatch.setattr("tbhbdev.issue_move_touches.GitHubClient", client_cls)
+    monkeypatch.setattr("tbhbdev.content.issues._scan", _noop_scan)
+    monkeypatch.setattr("tbhbdev.pull_request.prose.lint", refuse)
+    monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
+    monkeypatch.setenv("HOME", str(tmp_path))
+
+    assert cli.main(["issue", "move-touches", "o/r#9"]) == 1
+    assert "Vale.Error" in capsys.readouterr().err
+    assert checked == [["## Context", "", "Body nine.", "", "Touches: `i.py`"]]
+    assert client_cls.patched == {}
 
 
 def test_move_touches_keeps_touches_outside_four_backtick_fence(
