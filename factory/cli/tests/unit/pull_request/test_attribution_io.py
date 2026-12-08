@@ -91,6 +91,20 @@ def test_branch_trailers_stop_at_the_merge_base(world: World) -> None:
     assert pr_attribution.branch_trailers("topic") == []
 
 
+def test_branch_trailers_skip_main_commits_merged_into_a_stacked_branch(
+    world: World,
+) -> None:
+    world.git("switch", "-q", "-c", "stack")
+    world.commit(f"stacked\n\nGenerated-by: {OTHER}")
+    world.git("switch", "-q", "main")
+    world.commit(f"landed\n\nGenerated-by: {OTHER}")
+    world.git("update-ref", "refs/remotes/origin/main", "HEAD")
+    world.git("switch", "-q", "-c", "topic", "stack")
+    world.commit(f"mine\n\nGenerated-by: {GEN}")
+    world.git("merge", "-q", "--no-ff", "-m", "chore: merge main", "main")
+    assert pr_attribution.branch_trailers("stack") == [("Generated-by", GEN)]
+
+
 def test_branch_trailers_prefer_the_remote_base(world: World) -> None:
     world.commit(f"upstream\n\nGenerated-by: {OTHER}")
     world.git("update-ref", "refs/remotes/origin/main", "HEAD")
@@ -112,6 +126,14 @@ def test_branch_trailers_ignore_a_tag_named_like_the_remote_base(
     world.commit(f"mine\n\nGenerated-by: {GEN}")
     world.git("tag", "origin/main")
     assert pr_attribution.branch_trailers("main") == [("Generated-by", GEN)]
+
+
+def test_branch_trailers_work_in_a_repository_without_main(world: World) -> None:
+    world.git("branch", "-m", "main", "trunk")
+    world.git("update-ref", "-d", "refs/remotes/origin/main")
+    world.git("switch", "-q", "-c", "topic")
+    world.commit(f"mine\n\nGenerated-by: {GEN}")
+    assert pr_attribution.branch_trailers("trunk") == [("Generated-by", GEN)]
 
 
 def test_branch_trailers_need_a_known_base(world: World) -> None:
@@ -434,7 +456,7 @@ def test_branch_git_calls_run_in_the_current_directory(
 
     monkeypatch.setattr(pr_tools, "git", spy)
     pr_attribution.branch_trailers("main")
-    assert seen == [None, None]
+    assert seen == [None, None, None]
 
 
 @pytest.mark.usefixtures("world")

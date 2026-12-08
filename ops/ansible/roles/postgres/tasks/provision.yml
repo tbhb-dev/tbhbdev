@@ -1,0 +1,20 @@
+---
+- name: provision | Read the provisioning SQL
+  ansible.builtin.slurp:
+    src: "{{ postgres_root }}/provision.sql"
+  register: postgres_provision_sql
+
+# The vault lookups run on the controller. The passwords reach psql on stdin
+# only, never in argv or in a file. The SQL is idempotent, so a rerun is safe.
+- name: provision | Create the roles and databases
+  ansible.builtin.command:
+    argv: [docker, compose, exec, -T, postgres, psql, -U, postgres, -v, ON_ERROR_STOP=1]
+    chdir: "{{ postgres_root }}"
+    stdin: |
+      {% for role, ref in postgres_role_password_refs.items() %}
+      {% set secret = lookup('ansible.builtin.pipe', postgres_lookup_command + ' ' + (ref | quote)) %}
+      \set {{ role }}_password '{{ secret | replace("\\", "\\\\") | replace("'", "''") }}'
+      {% endfor %}
+      {{ postgres_provision_sql.content | b64decode }}
+  changed_when: false
+  no_log: true
