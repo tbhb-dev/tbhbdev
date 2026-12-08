@@ -1,10 +1,7 @@
 """Bounded ssh calls and one private input stream; no lifecycle decisions."""
 
-import asyncio  # noqa: F401 -- keep transport.asyncio patchable in tests
 import io
 import re
-import shutil  # noqa: F401 -- keep transport.shutil patchable in tests
-import sys  # noqa: F401 -- keep transport.sys patchable in tests
 import tarfile
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
@@ -14,21 +11,19 @@ from tbhbdev.agent.decisions import argv, remote_run
 from tbhbdev.agent.decisions import runfiles_names as files
 from tbhbdev.agent.model import Invalid
 from tbhbdev.support import ssh
-from tbhbdev.support.ssh import (
-    TransportError as TransportError,  # noqa: PLC0414
-)
-from tbhbdev.support.ssh import (
-    executable as executable,  # noqa: PLC0414
-)
-from tbhbdev.support.ssh import (
-    execute as execute,  # noqa: PLC0414
-)
 
 # Keep the transport's existing terminal_text export.
 from tbhbdev.support.terminal import terminal_text as terminal_text  # noqa: PLC0414
 
 if TYPE_CHECKING:
     from tbhbdev.agent.model import Host, Settings
+
+asyncio = ssh.asyncio
+shutil = ssh.shutil
+sys = ssh.sys
+TransportError = ssh.TransportError
+executable = ssh.executable
+execute = ssh.execute
 
 
 COLLISION = 73
