@@ -21,6 +21,7 @@ from tbhbdev import command as cli_command
 from tbhbdev import userconfig
 from tbhbdev.agent.model import OS, Host
 from tbhbdev.host import command as hc
+from tbhbdev.support import ssh
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -316,3 +317,51 @@ def test_run_all_runs_every_check(monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(hc, name, Mock(return_value=name))
     monkeypatch.setattr(hc, "load_checks", Mock(return_value=["load"]))
     assert hc.run_all(Mock(), Mock(), fetch=False) == [*names, "load"]
+
+
+PROBE_HOSTS = (
+    Host("linux-box", OS.LINUX, "bash", "agent", ("agent",)),
+    Host("mac-box", OS.MACOS, "zsh", "ops", ("ops",)),
+)
+
+
+@pytest.mark.parametrize(("host", "exit_code"), zip(PROBE_HOSTS, (0, 7), strict=True))
+def test_probe_selects_host_and_forwards_result(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    host: Host,
+    exit_code: int,
+) -> None:
+    monkeypatch.setattr(hc.settings, "load", lambda: SimpleNamespace(hosts=PROBE_HOSTS))
+    probe = Mock(return_value=(exit_code, b"remote-out\n", b"remote-err\n"))
+    monkeypatch.setattr(ssh, "probe", probe)
+
+    assert hc.main(["probe", host.name, "uname -a"], "tbhbdev host") == exit_code
+    probe.assert_called_once_with(
+        host.name, "uname -a", account=host.account, login_shell=host.shell
+    )
+    assert capsys.readouterr() == ("remote-out\n", "remote-err\n")
+
+
+@pytest.mark.parametrize("failure", ["config", "unknown-host", "ssh"])
+@pytest.mark.usefixtures("isolated_home")
+def test_probe_reports_one_error_line(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], failure: str
+) -> None:
+    host = "unknown-host" if failure == "unknown-host" else "linux-box"
+    if failure == "config":
+        config = userconfig.path()
+        config.parent.mkdir(parents=True, exist_ok=True)
+        config.write_text("not = [valid toml\n")
+    else:
+        monkeypatch.setattr(
+            hc.settings, "load", lambda: SimpleNamespace(hosts=PROBE_HOSTS)
+        )
+    monkeypatch.setattr(ssh, "probe", Mock(side_effect=ssh.TransportError("offline")))
+
+    assert hc.main(["probe", host, "true"], "tbhbdev host") == 2
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert len(err.splitlines()) == 1
+    if failure != "config":
+        assert ("offline" if failure == "ssh" else host) in err

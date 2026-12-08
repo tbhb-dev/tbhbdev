@@ -3,7 +3,7 @@
 from typing import TYPE_CHECKING
 
 from tbhbdev.agent import model
-lazy from tbhbdev.agent import transport
+lazy from tbhbdev.support import ssh
 
 if TYPE_CHECKING:
     import pytest
@@ -90,4 +90,4 @@ def trusted_executables(monkeypatch: pytest.MonkeyPatch) -> None:
         assert path.startswith("/usr/bin:/bin:/usr/sbin:/sbin")
         return f"/usr/bin/{name}"
 
-    monkeypatch.setattr(transport.shutil, "which", which)
+    monkeypatch.setattr(ssh.shutil, "which", which)

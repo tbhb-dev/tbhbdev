@@ -15,6 +15,7 @@ from tbhbdev.agent.driver.decisions.reviews import (
 )
 from tbhbdev.agent.driver.metadata import directory, load
 from tbhbdev.agent.model import Invalid, Profile
+from tbhbdev.support import ssh
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -100,7 +101,7 @@ def _live_runs(settings: Settings, matches: Callable[[Run], bool]) -> Iterator[R
                 ).exit_code
                 is not None
             )
-        except transport.TransportError:
+        except ssh.TransportError:
             ended = False
         if not ended:
             yield other
