@@ -179,7 +179,6 @@ cli_py_test(
     name = "test_cue_runtime",
     srcs = ["test_cue_runtime.py"],
     imports = [".."],
-    tags = ["io"],
     deps = [
         "//factory/cli/src/tbhbdev:cue_runtime",
         "//factory/cli/tests:conftest",

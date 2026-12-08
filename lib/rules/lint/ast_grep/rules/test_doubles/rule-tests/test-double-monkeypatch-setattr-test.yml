@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+id: test-double-monkeypatch-setattr
+valid:
+  - monkeypatch.setenv("HOME", "/tmp")
+  - monkeypatch.chdir(path)
+invalid:
+  - monkeypatch.setattr(module, "func", fake)
+  - monkeypatch.setattr("pkg.mod.func", fake)
