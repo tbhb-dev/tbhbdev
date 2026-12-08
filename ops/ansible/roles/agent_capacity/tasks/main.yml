@@ -7,9 +7,46 @@
       - agent_capacity_user is match('^[a-z_][a-z0-9_-]{0,31}$')
       - agent_capacity_interval is match('^[0-9]+(ns|us|µs|ms|s|m|h)$')
       - agent_capacity_otlp_protocol in ['grpc', 'http/protobuf']
-      - agent_capacity_otlp_endpoint == '' or agent_capacity_otlp_endpoint is match('^https?://[^/\s"]+$')
+      - agent_capacity_otlp_service is match('^[a-z0-9-]+$')
       - agent_capacity_codex_account is match('^[a-z0-9][a-z0-9_-]{0,31}$')
       - agent_capacity_claude_account is match('^([a-z0-9][a-z0-9_-]{0,31}|/.*)$')
+    quiet: true
+
+- name: Locate tailscale on macOS
+  ansible.builtin.stat:
+    path: /Applications/Tailscale.app/Contents/MacOS/Tailscale
+  register: agent_capacity_macos_tailscale
+  when:
+    - ansible_facts.system == 'Darwin'
+    - agent_capacity_otlp_endpoint | length == 0
+
+- name: Set the tailscale command
+  ansible.builtin.set_fact:
+    agent_capacity_tailscale_bin: >-
+      {{ '/Applications/Tailscale.app/Contents/MacOS/Tailscale'
+      if (ansible_facts.system == 'Darwin'
+      and (agent_capacity_macos_tailscale.stat.exists | default(false)))
+      else 'tailscale' }}
+  when: agent_capacity_otlp_endpoint | length == 0
+
+- name: Read the tailnet's MagicDNS suffix
+  ansible.builtin.command:
+    argv: ["{{ agent_capacity_tailscale_bin }}", status, --json]
+  register: agent_capacity_ts_status
+  changed_when: false
+  check_mode: false
+  when: agent_capacity_otlp_endpoint | length == 0
+
+- name: Build the OTLP endpoint from the service name and the suffix
+  ansible.builtin.set_fact:
+    agent_capacity_otlp_endpoint: >-
+      http://{{ agent_capacity_otlp_service }}.{{ (agent_capacity_ts_status.stdout | from_json).MagicDNSSuffix }}:4318
+  when: agent_capacity_otlp_endpoint | length == 0
+
+- name: Check the resolved OTLP endpoint
+  ansible.builtin.assert:
+    that:
+      - agent_capacity_otlp_endpoint is match('^https?://[^/\s"]+$')
     quiet: true
 
 - name: Read the collector account home and IDs
@@ -40,6 +77,12 @@
     agent_capacity_effective_spool_dir: >-
       {{ agent_capacity_spool_dir if agent_capacity_spool_dir | length > 0
       else (agent_capacity_lookup.stdout | from_json).home ~ '/.local/state/agent-capacity/spool' }}
+    agent_capacity_effective_codex_home: >-
+      {{ agent_capacity_codex_home if agent_capacity_codex_home | length > 0
+      else (agent_capacity_lookup.stdout | from_json).home ~ '/.codex' }}
+    agent_capacity_effective_claude_transcripts: >-
+      {{ agent_capacity_claude_transcripts if agent_capacity_claude_transcripts | length > 0
+      else (agent_capacity_lookup.stdout | from_json).home ~ '/.claude/projects' }}
     agent_capacity_target: "{{ goos_map[ansible_facts.system] }}-{{ goarch_map[ansible_facts.architecture] }}"
 
 - name: Inspect the shared state parents under the collector home

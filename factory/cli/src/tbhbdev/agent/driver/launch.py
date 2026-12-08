@@ -24,7 +24,6 @@ from tbhbdev.agent.decisions import remote_host, remote_run, remote_shell, repo,
 from tbhbdev.agent.driver import startup, version_heal
 from tbhbdev.agent.driver.decisions.hosts import select_host
 from tbhbdev.agent.driver.decisions.metadata import Run, check_name
-from tbhbdev.agent.driver.decisions.output import sandbox
 from tbhbdev.agent.driver.hosts import launch_host
 from tbhbdev.agent.driver.inputs import checked_prompt, checked_schema
 from tbhbdev.agent.driver.metadata import (
@@ -35,7 +34,7 @@ from tbhbdev.agent.driver.metadata import (
     save,
 )
 from tbhbdev.agent.driver.reviews import refuse_live_duplicate
-from tbhbdev.agent.launch import launcher
+from tbhbdev.agent.launch import launcher, usage
 from tbhbdev.agent.launch.decisions import launch as plan
 from tbhbdev.agent.launch.decisions.launcher import check as check_launcher
 from tbhbdev.agent.model import Invalid, Profile
@@ -128,6 +127,7 @@ def prepare(
         existing_name=args.name if metadata_path(args.name).exists() else None,
         ref=args.ref,
     )
+    usage.check_launch_usage(run)
     result = Run(
         args.name,
         host,
@@ -233,13 +233,8 @@ def execute(settings: Settings, args: argparse.Namespace) -> int:
     except transport.CollisionError:
         archive_metadata(metadata_path(run.name), run.started)
         raise
-    except transport.TransportError:
-        startup.recover_transfer(settings, run)
-        print(
-            f"{run.name}: launch unconfirmed host={run.host.name} phase=unreachable"
-            + sandbox(run.request.authorized_by)
-        )
-        return 75
+    except transport.TransportError as exc:
+        return startup.start_error(settings, run, exc)
     try:
         return startup.poll_launch(settings, run, deadline)
     except transport.CollisionError:

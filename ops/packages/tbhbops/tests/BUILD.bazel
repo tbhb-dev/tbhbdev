@@ -162,6 +162,7 @@ HOST_AND_SERVICES_TESTS = [
     "test_launchers.py",
     "test_mac_snapshot_thin.py",
     "test_op_connect.py",
+    "test_postgres_role.py",
     "test_postgres_volumes.py",
     "test_role_sources.py",
     "test_runner_pool_egress.py",
@@ -194,6 +195,7 @@ OBSERVABILITY_TESTS = glob([
     "test_grafana_*.py",
     "test_o11y*.py",
 ]) + [
+    "test_agent_capacity.py",
     "test_host_telemetry.py",
     "test_host_telemetry_recorder_block.py",
     "test_host_telemetry_run_log_block.py",

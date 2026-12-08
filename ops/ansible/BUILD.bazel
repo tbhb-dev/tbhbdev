@@ -59,6 +59,7 @@ ansible_syntax_check_test(
     inventory = "molecule/syntax_inventory.yml",
     playbooks = [
         "playbooks/agent-accounts.yml",
+        "playbooks/agent-capacity.yml",
         "playbooks/agent-workspace.yml",
         "playbooks/ca-backup.yml",
         "playbooks/ca-client-trust.yml",
@@ -86,6 +87,7 @@ ansible_syntax_check_test(
         "playbooks/o11y-rollback.yml",
         "playbooks/o11y.yml",
         "playbooks/ops-tbhbdev.yml",
+        "playbooks/postgres.yml",
         "playbooks/runner-pool.yml",
         "playbooks/temporal.yml",
         "playbooks/temporal-worker.yml",
