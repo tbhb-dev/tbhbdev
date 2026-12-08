@@ -28,6 +28,7 @@ from tbhbdev.agent.decisions import limits, remote_host, repo
 from tbhbdev.agent.model import DEFAULT_RUN_MEMORY_MIB, OS, Harness, Host, Invalid
 from tbhbdev.host import repair
 from tbhbdev.pinned_tools import pins as tool_pins
+from tbhbdev.support import ssh
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -350,15 +351,36 @@ def _push_credential_check() -> Check:
     )
 
 
+def _probe_remote(host_name: str, remote: str) -> int:
+    host = next(
+        (host for host in settings.load().hosts if host.name == host_name), None
+    )
+    if host is None:
+        message = f"host {host_name!r} isn't configured"
+        raise Invalid(message)
+    code, output, stderr = ssh.probe(
+        host.name, remote, account=host.account, login_shell=host.shell
+    )
+    sys.stdout.write(output.decode(errors="replace"))
+    sys.stderr.write(stderr.decode(errors="replace"))
+    return code
+
+
 def main(argv: list[str], prog: str) -> int:
     parser = argparse.ArgumentParser(prog=prog)
-    parser.add_argument("verb", choices=["check", "repair"])
-    parser.add_argument("--json", action="store_true")
-    mode = "--dry-run" if "repair" in argv else "--no-fetch"
-    parser.add_argument(mode, action="store_true")
+    subparsers = parser.add_subparsers(dest="verb", required=True)
+    for verb, option in (("check", "--no-fetch"), ("repair", "--dry-run")):
+        subparser = subparsers.add_parser(verb)
+        subparser.add_argument("--json", action="store_true")
+        subparser.add_argument(option, action="store_true")
+    probe_parser = subparsers.add_parser("probe")
+    probe_parser.add_argument("host")
+    probe_parser.add_argument("remote")
     args = parser.parse_args(argv)
     home, start = Path.home(), time.monotonic()
     try:
+        if args.verb == "probe":
+            return _probe_remote(args.host, args.remote)
         clone = Path(repo.clone_path(home, REPOSITORY))
         if args.verb == "repair":
             return _repair(
@@ -366,8 +388,14 @@ def main(argv: list[str], prog: str) -> int:
             )
         found = _all_checks(clone, home, fetch=not args.no_fetch)
         report = _write_fitness(home, found, start)
-    except (OSError, ValueError, subprocess.SubprocessError) as exc:
-        print(f"{prog}: {exc}", file=sys.stderr)
+    except (
+        userconfig.ConfigError,
+        OSError,
+        ValueError,
+        subprocess.SubprocessError,
+    ) as exc:
+        line = " ".join(str(exc).splitlines())
+        print(f"{prog}: {line}", file=sys.stderr)
         return 2
     if args.json:
         print(json.dumps(report))

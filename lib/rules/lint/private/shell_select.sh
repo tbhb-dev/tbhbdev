@@ -55,9 +55,13 @@ while IFS= read -r -d '' file; do
     # shellcheck disable=SC2053 # The pattern is a glob on purpose.
     [[ $file == $pattern ]] && continue 2
   done
-  if [[ $file == *.sh || $file == *.bash || $file == *.bats ]] ||
-    head -n 1 -- "$file" | grep -Eq -- "$shebang"; then
+  if [[ $file == *.sh || $file == *.bash || $file == *.bats ]]; then
     scripts+=("$file")
+  else
+    first_line=$(head -n 1 -- "$file")
+    if grep -Eq -- "$shebang" <<<"$first_line"; then
+      scripts+=("$file")
+    fi
   fi
 done <"$listing"
 

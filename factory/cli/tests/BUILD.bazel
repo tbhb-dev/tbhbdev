@@ -45,7 +45,7 @@ cli_py_library(
     visibility = ["//factory/cli/tests:__subpackages__"],
     deps = [
         "//factory/cli/src/tbhbdev:version",
-        "//factory/cli/src/tbhbdev/agent:transport",
+        "//factory/cli/src/tbhbdev/support:ssh",
     ],
 )
 
@@ -56,7 +56,7 @@ cli_py_library(
     visibility = ["//factory/cli/tests:__subpackages__"],
     deps = [
         "//factory/cli/src/tbhbdev/agent:model",
-        "//factory/cli/src/tbhbdev/agent:transport",
+        "//factory/cli/src/tbhbdev/support:ssh",
     ],
 )
 
@@ -278,6 +278,7 @@ filegroup(
     ) + [
         "//factory/cli/tests/integration:test_ci_workflow_io.py",
         "//factory/cli/tests/integration:test_content_review.py",
+        "//factory/cli/tests/integration:test_issue.py",
         "//factory/cli/tests/integration:test_issue_checks_workflow_io.py",
         "//factory/cli/tests/integration/agent:package_files",
         "//factory/cli/tests/integration/agent/decisions:package_files",

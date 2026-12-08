@@ -15,12 +15,14 @@ STAGED = frozenset(
 )
 
 _COMMANDS: tuple[tuple[str, str], ...] = (
+    ("amend", "Amend an active Decision ruling and keep it active."),
     ("block", "Block one issue on another."),
     ("check", "Check a live GitHub issue."),
     ("close", "Close an issue."),
     ("comment", "Append a note to owner/repo#N."),
     ("create", "Create and verify a typed GitHub issue."),
     ("decision", "Read and list decision issues."),
+    ("expire", "End a Decision ruling because it expired."),
     ("export", "Export issues with their private journal origin."),
     ("ids", "Audit the shared ID namespace."),
     ("import", "Check staged issue blocks."),
@@ -36,10 +38,12 @@ _COMMANDS: tuple[tuple[str, str], ...] = (
     ("reopen", "Reopen a closed issue."),
     ("restore", "Check or apply a restore of exported issues."),
     ("show", "Show one issue."),
+    ("supersede", "Replace a Decision ruling with a later one."),
     ("unblock", "Remove a blocker between issues."),
     ("unlink-sub", "Unlink a child issue from a parent."),
     ("update", "Update an existing issue."),
     ("view", "View a GitHub issue."),
+    ("withdraw", "End a Decision ruling by withdrawing it."),
 )
 
 

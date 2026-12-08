@@ -4,8 +4,11 @@
     "fixture/internal/bridge",
     "fixture/internal/domain/deep"
   ],
+  "dependencies": ["a", "b", "d"],
   "totals": {
-    "cumulative_component_dependency": 4
+    "direct_dependencies": 3,
+    "cumulative_component_dependency": 4,
+    "transitive_dependencies": 5
   },
   "modules": {
     "fixture/a": {

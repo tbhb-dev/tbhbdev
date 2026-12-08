@@ -57,7 +57,7 @@ if ((first_line_only)); then
   # variable, which would drop NUL bytes ("ri\0ght" would match '^right$');
   # -a reads a line with a NUL as text instead of as a binary file.
   if [[ -s $log ]]; then
-    head -n 1 "$log" | grep -Eaq -- "$pattern" || match=$?
+    head -n 1 "$log" | grep -Ea -- "$pattern" >/dev/null || match=$?
   else
     match=1
   fi
