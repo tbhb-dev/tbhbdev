@@ -80,6 +80,7 @@ cli_py_library(
     deps = [
         ":issue_client",
         ":issue_create",
+        ":issue_decisions",
         ":issue_journal",
         ":issue_link_edges",
         ":issue_projects",
@@ -87,7 +88,6 @@ cli_py_library(
         ":issue_roll_up",
         ":issue_transitions",
         ":issue_work_notes",
-        "//factory/cli/src/tbhbdev:content_decision_record",
         "//factory/cli/src/tbhbdev:content_model",
         "//factory/cli/src/tbhbdev:content_vet",
         "//factory/cli/src/tbhbdev/guard:secret_scan",
@@ -329,4 +329,19 @@ cli_py_library(
     srcs = ["issue_plans.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
+    name = "issue_decisions",
+    srcs = ["issue_decisions.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":issue_client",
+        ":issue_journal",
+        ":issue_work_notes",
+        "//factory/cli/src/tbhbdev:content_decision_record",
+        "//factory/cli/src/tbhbdev:content_model",
+        "//factory/cli/src/tbhbdev:userconfig",
+    ],
 )
