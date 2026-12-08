@@ -12,7 +12,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"strings"
 	"time"
 
 	"github.com/google/go-github/v90/github"
@@ -64,10 +63,6 @@ func New(
 		return nil, fmt.Errorf("%w: %q", ErrBadOrigin, origin)
 	}
 
-	if !strings.HasSuffix(base.Path, "/") {
-		base.Path += "/"
-	}
-
 	transport := new(http.Transport)
 	transport.TLSClientConfig = new(tls.Config)
 	transport.TLSClientConfig.RootCAs = pool
@@ -80,9 +75,7 @@ func New(
 		return http.ErrUseLastResponse
 	}
 
-	root := base.String()
-
-	api, err := github.NewClient(github.WithHTTPClient(httpClient), github.WithURLs(&root, nil))
+	api, err := github.NewClient(github.WithHTTPClient(httpClient), github.WithURLs(&origin, nil))
 	if err != nil {
 		return nil, fmt.Errorf("github: %w", err)
 	}

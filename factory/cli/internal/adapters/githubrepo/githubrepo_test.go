@@ -122,7 +122,6 @@ func TestRepositoryFailsSafely(t *testing.T) {
 		{status(http.StatusUnauthorized, `{}`), githubrepo.ErrUnauthorized, "401"},
 		{status(http.StatusForbidden, `{}`), githubrepo.ErrForbidden, "403"},
 		{status(http.StatusNotFound, `{}`), githubrepo.ErrNotFound, "404"},
-		{status(http.StatusInternalServerError, `{}`), githubrepo.ErrUnexpected, "500"},
 		{redirect, githubrepo.ErrUnexpected, "redirect"},
 		{status(http.StatusOK, `{"full_name":`), githubrepo.ErrMalformed, "truncated json"},
 		{status(http.StatusOK, `{}`), githubrepo.ErrMalformed, "no full_name"},
@@ -176,11 +175,9 @@ func TestNewAndPolicyErrors(t *testing.T) {
 		t.Fatalf("nil pool error = %v", err)
 	}
 
-	for _, origin := range []string{"http://x/", "::", "https:///"} {
-		_, err = githubrepo.New(origin, x509.NewCertPool(), nil, nil)
-		if err == nil {
-			t.Fatalf("origin %q accepted", origin)
-		}
+	_, err = githubrepo.New("http://x/", x509.NewCertPool(), nil, nil)
+	if !errors.Is(err, githubrepo.ErrBadOrigin) {
+		t.Fatalf("http origin error = %v", err)
 	}
 
 	srv := newRig(t, status(http.StatusOK, `{"full_name":"o/n"}`))

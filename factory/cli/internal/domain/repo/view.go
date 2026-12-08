@@ -57,21 +57,15 @@ func View(ctx context.Context, reader Reader, full string) (Info, error) {
 }
 
 func validOwner(owner string) bool {
-	if owner == "" || len(owner) > maxOwnerLen || owner[0] == '-' || owner[len(owner)-1] == '-' {
-		return false
-	}
-
-	return !strings.ContainsFunc(owner, func(r rune) bool { return !isAlnum(r) && r != '-' })
+	return validPart(owner, maxOwnerLen, "-") && owner[0] != '-' && owner[len(owner)-1] != '-'
 }
 
 func validName(name string) bool {
-	if name == "" || len(name) > maxNameLen || name == "." || name == ".." {
-		return false
-	}
-
-	return !strings.ContainsFunc(name, func(r rune) bool { return !isAlnum(r) && r != '-' && r != '_' && r != '.' })
+	return validPart(name, maxNameLen, "-_.") && name != "." && name != ".."
 }
 
-func isAlnum(r rune) bool {
-	return r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9'
+func validPart(part string, limit int, extra string) bool {
+	return part != "" && len(part) <= limit && !strings.ContainsFunc(part, func(r rune) bool {
+		return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune(extra, r))
+	})
 }
