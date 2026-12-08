@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-//nolint:exhaustruct_v5 // The fixture uses SDK defaults for unrelated options.
 package hosthealth
 
 import (
@@ -28,10 +27,15 @@ const (
 func TestRunPollsEachQueue(t *testing.T) {
 	t.Parallel()
 
-	var options testsuite.DevServerOptions
+	var (
+		client  sdk.Options
+		options testsuite.DevServerOptions
+	)
+
+	client.Namespace = Namespace
 
 	options.ExistingPath = filepath.Join(os.Getenv("TEST_SRCDIR"), os.Getenv("TEMPORAL_CLI"))
-	options.ClientOptions = &sdk.Options{Namespace: Namespace}
+	options.ClientOptions = &client
 	options.LogLevel = "error"
 
 	server, err := testsuite.StartDevServer(t.Context(), options)
