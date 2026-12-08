@@ -17,6 +17,7 @@ from tbhbdev.identity.storage import (
     write_private_json,
 )
 from tbhbdev.identity.trailers import start_ok, utc
+from tbhbdev.support.files import AGENT_STATE, LEGACY_AGENT_STATE
 
 LAUNCH_FILE = "launch.json"
 
@@ -122,9 +123,14 @@ def session_stores(
         [store for store in stores(project) if store not in local] if project else []
     )
     for path in (user_store() / "cmd-stores" / hx(root)).glob("*.json"):
-        store = as_str(storage.read_record(path).get("store"))
-        if store and Path(store) not in local and Path(store) not in registered:
-            registered.append(Path(store))
+        recorded = as_str(storage.read_record(path).get("store"))
+        if not recorded:
+            continue
+        store = Path(recorded)
+        if store.name == LEGACY_AGENT_STATE and not store.exists():
+            store = store.with_name(AGENT_STATE)
+        if store not in local and store not in registered:
+            registered.append(store)
     return [*registered, *local]
 
 

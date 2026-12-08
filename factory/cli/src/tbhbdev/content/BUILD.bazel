@@ -48,6 +48,22 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "issue_pickup",
+    srcs = ["issue_pickup.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":issue_client",
+        ":issue_journal",
+        ":issue_link_edges",
+        ":issue_read",
+        ":issue_snapshot",
+        "//factory/cli/src/tbhbdev:content_model",
+        "//factory/cli/src/tbhbdev/support:touches",
+    ],
+)
+
+cli_py_library(
     name = "issue_relations",
     srcs = ["issue_relations.py"],
     imports = ["../.."],
@@ -302,4 +318,11 @@ cli_py_library(
         "//factory/cli/src/tbhbdev:runner",
         "//factory/cli/src/tbhbdev/support:git",
     ],
+)
+
+cli_py_library(
+    name = "issue_plans",
+    srcs = ["issue_plans.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
 )

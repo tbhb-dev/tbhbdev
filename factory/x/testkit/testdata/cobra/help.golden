@@ -1,0 +1,14 @@
+View an item
+
+Usage:
+  fixture repo item view [flags]
+
+Aliases:
+  view, show
+
+Flags:
+  -h, --help   help for view
+  -j, --json   Write JSON
+
+Global Flags:
+  -p, --plain   Write plain text

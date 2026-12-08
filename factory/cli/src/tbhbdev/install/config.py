@@ -18,19 +18,24 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
 
 
-def install_config(harness: str, env: Mapping[str, str], *, dry_run: bool) -> int:
+def install_config(
+    harness: str, env: Mapping[str, str], *, dry_run: bool, refresh: bool = False
+) -> int:
     """Merge one harness's hooks into its user-level config.
 
-    Codex's hooks are then trusted in its `config.toml`, whether or not
-    `hooks.json` changed.
+    A refresh preserves existing Claude and Codex configs without managed hooks.
+    When merging Codex hooks, also update trust in its `config.toml`.
     """
     path = config_path(harness, env, Path.home())
     try:
         old, config = read_config(path)
-        merged = merged_config(harness, config)
+        install_missing = not refresh or old is None
+        merged = merged_config(harness, config, install_missing=install_missing)
     except InstallError as exc:
         print(f"{PROG}: {harness}: cannot merge into {path}: {exc}", file=sys.stderr)
         return 1
+    if merged is config:
+        return 0
     if old is not None and merged == config:
         print(f"{harness}: {path} is up to date")
         status = 0
@@ -38,7 +43,7 @@ def install_config(harness: str, env: Mapping[str, str], *, dry_run: bool) -> in
         new = format_config(merged)
         status = apply_config(harness, path, old, new, dry_run=dry_run)
     if harness == CODEX and status == 0:
-        status = trust_codex_hooks(path, merged, env, dry_run=dry_run)
+        status = trust_codex_hooks(path, config, merged, env, dry_run=dry_run)
     return status
 
 

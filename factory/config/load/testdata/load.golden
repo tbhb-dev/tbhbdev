@@ -1,0 +1,16 @@
+cli.github_timeout 30 defaults schema
+cli.github_timeout 1 system $root/system/tbhbdev/config.toml
+cli.github_timeout 2 user $root/.config/tbhbdev/config.toml
+cli.github_timeout 3 repository $root/.tbhbdev/config.toml
+cli.github_timeout 4 local $root/common/tbhbdev/config.toml
+cli.github_timeout 5 worktree $root/git/tbhbdev/config.worktree.toml
+cli.github_timeout 6 environment TBHBDEV_GITHUB_TIMEOUT
+cli.github_timeout 7 flags --github-timeout
+harness.hosts [one] local $root/common/tbhbdev/config.toml
+harness.hosts [] worktree $root/git/tbhbdev/config.worktree.toml
+validate settings: analytics.password_file (repository $root/.tbhbdev/config.toml): not allowed in the committed repository layer
+cli.github_timeout (repository $root/.tbhbdev/config.toml): want an integer, got bool
+cli.missing (repository $root/.tbhbdev/config.toml): unknown key
+harness.hosts (worktree $root/git/tbhbdev/config.worktree.toml): want a list of strings, got []interface {}
+load.file (repository $root/.tbhbdev/config.toml): invalid TOML at line 1, column 5
+load.file (user $root/missing.toml): inspect configuration: stat $root/missing.toml: no such file or directory
