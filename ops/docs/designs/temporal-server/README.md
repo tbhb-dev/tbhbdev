@@ -5,7 +5,7 @@ description: A Temporal server with its databases in the shared Postgres instanc
 tags: [temporal, postgres, deployment, design]
 status: draft
 owner: ops
-updated: "2026-11-29"
+updated: "2026-12-08"
 decisions_open: 0
 ---
 
@@ -16,7 +16,7 @@ decisions_open: 0
 
 | Status | Owner | Updated | Needs from tbhb |
 | --- | --- | --- | --- |
-| Draft | ops | 2026-11-29 | Nothing |
+| Draft | ops | 2026-12-08 | Nothing |
 
 ## Summary
 
@@ -32,7 +32,7 @@ None.
 
 ## Already decided
 
-The operator decided D1, D2, and D3, and ops decided D4 to D14, all on 2026-11-24. On 2026-11-29 tbhb reversed D9 and moved Temporal onto the shared Postgres instance, which amends D8, D9, and D11 to D14. [Appendix D](D-decisions.md) gives each rule, reason, and way back.
+The operator decided D1, D2, and D3, and ops decided D4 to D14, all on 2026-11-24. On 2026-11-29 tbhb reversed D9 and moved Temporal onto the shared Postgres instance, which amends D8, D9, and D11 to D14. On 2026-12-08 ops decided D15 to D17 for the host-health worker, which amends D7. [Appendix D](D-decisions.md) gives each rule, reason, and way back.
 
 - [D1](D-decisions.md#d1-may-ops-add-a-tailnet-tag-two-tailscale-services-and-their-grants-for-temporal): yes, one new tailnet tag serves the Temporal sidecar and comes with grants and policy tests.
 - [D2](D-decisions.md#d2-is-mutual-transport-layer-security-the-only-access-control-on-the-frontend): yes, mutual TLS is the only access control on the frontend for now.
@@ -40,7 +40,7 @@ The operator decided D1, D2, and D3, and ops decided D4 to D14, all on 2026-11-2
 - [D4](D-decisions.md#d4-does-temporal-run-as-one-process-or-as-separate-services): one process runs all four services.
 - [D5](D-decisions.md#d5-how-do-schema-setup-and-upgrades-run): a schema job runs before the server on every deploy, and upgrades move one minor version at a time.
 - [D6](D-decisions.md#d6-how-does-the-web-ui-serve-the-operator): the Web UI answers through an HTTPS proxy and a Tailscale Service, read-only.
-- [D7](D-decisions.md#d7-which-namespaces-exist-and-who-creates-them): ops creates `workflows` with 14 days of retention and `sandbox` with 1 day.
+- [D7](D-decisions.md#d7-which-namespaces-exist-and-who-creates-them): ops creates `workflows` with 14 days of retention and `sandbox` with 1 day, and `workflows` carries the `host-health` task queue.
 - [D8](D-decisions.md#d8-how-are-the-databases-backed-up): the shared instance's nightly encrypted dump covers both databases and keeps 7 daily and 4 weekly copies, and a dump precedes every upgrade.
 - [D9](D-decisions.md#d9-where-does-the-temporal-database-live): the databases live in the shared Postgres instance, with no second instance.
 - [D10](D-decisions.md#d10-where-do-the-credentials-live): credentials live in a new vault, and git holds only references.
@@ -48,6 +48,9 @@ The operator decided D1, D2, and D3, and ops decided D4 to D14, all on 2026-11-2
 - [D12](D-decisions.md#d12-which-versions-run-and-how-are-they-pinned): server 1.32.2, every image pinned by digest, and the shared instance stays on a Postgres version that Temporal lists.
 - [D13](D-decisions.md#d13-how-much-memory-does-each-container-get): a memory limit on each Temporal container.
 - [D14](D-decisions.md#d14-does-the-server-connect-through-pgbouncer): no. Temporal connects straight to the shared instance and skips its PgBouncer.
+- [D15](D-decisions.md#d15-how-does-the-host-health-worker-sweep-hosts): a schedule starts one sweep at a time, with one check per host.
+- [D16](D-decisions.md#d16-which-identity-does-the-host-health-worker-use): the host-health worker has its own client leaf and identity.
+- [D17](D-decisions.md#d17-how-does-the-host-health-worker-renew-its-certificate): a daily timer on the worker's host renews the leaf.
 
 ## Proposal
 
@@ -155,3 +158,4 @@ These wait for a need, and nothing in today's deploy depends on them:
 - [B. Alternatives considered](B-alternatives.md): the options not taken, and why.
 - [C. Deployment](C-deployment.md): the Compose sketch, ports, credentials, observability, and backups.
 - [D. Decisions](D-decisions.md): 0 open, then the decided record.
+- [E. Host-health worker](E-host-health-worker.md): the sweep, the identity, and the renewal path of the host-health worker.
