@@ -842,3 +842,31 @@ def test_named_host_filled_during_review_lookup_refuses_without_fallback(
         command.main(pool.argv("--host", "first"), PROG)
     assert not pool.shipped
     assert not metadata.metadata_path("sample").exists()
+
+
+def test_a_refused_pick_with_no_other_host_reports_its_own_refusal(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    refused = hosts.RefusalError("load 9 >= limit 4", reason="load", reading=None)
+    monkeypatch.setattr(hosts, "check_named_host", Mock(side_effect=refused))
+    args = Mock(host=None, os=LINUX.os, account=None, profile="build")
+    run = Mock(host=LINUX)
+    with pytest.raises(hosts.NoHostError, match="load 9 >= limit 4"):
+        hosts.admit_launch_host(CONFIG, args, run, 1e9)
+
+
+def test_a_replacement_host_warning_is_printed(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(hosts, "check_named_host", Mock(side_effect=Invalid("full")))
+    spare = dataclasses.replace(LINUX, name="spare")
+    ranked = [(0.0, spare, "warning: spare is busy", None)]
+    monkeypatch.setattr(hosts, "rank_hosts", Mock(return_value=(ranked, [], None)))
+    args = Mock(host=None, os=LINUX.os, account=None, profile="build")
+    picked = hosts.admit_launch_host(CONFIG, args, Mock(host=LINUX), 1e9)
+    assert picked == (spare, None)
+    assert "warning: spare is busy" in capsys.readouterr().err
+
+
+def test_launch_with_unparsable_arguments_exits_with_the_parser_code() -> None:
+    assert command.main(["--no-such-option"], PROG) == 2
