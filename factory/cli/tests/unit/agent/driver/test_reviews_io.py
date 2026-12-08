@@ -20,6 +20,7 @@ from tbhbdev.agent.driver import (
     reviews,
 )
 from tbhbdev.agent.model import Invalid, Profile, RunRequest
+from tbhbdev.support import ssh
 
 if TYPE_CHECKING:
     from agent_driver_example import Remote
@@ -65,7 +66,7 @@ def test_an_unreachable_host_still_counts_the_first_run_as_live(
 
     def unreachable(*_args: object, **_kwargs: object) -> transport.Reading:
         message = "example-linux: transport failed"
-        raise transport.TransportError(message)
+        raise ssh.TransportError(message)
 
     monkeypatch.setattr(transport, "read", unreachable)
     with pytest.raises(Invalid, match="hasn't ended"):

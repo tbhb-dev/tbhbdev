@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from tbhbdev import version
-from tbhbdev.agent import transport
+from tbhbdev.support import ssh
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -236,7 +236,7 @@ def setup(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Remote:
     def executable(name: str) -> str:
         return str(tools / name)
 
-    monkeypatch.setattr(transport, "executable", executable)
+    monkeypatch.setattr(ssh, "executable", executable)
     (root / "control.json").write_text(json.dumps({"version": version.line()}))
     monkeypatch.setenv("EXAMPLE_REMOTE", str(root))
     monkeypatch.setenv("PATH", str(tools) + os.pathsep + os.environ["PATH"])
