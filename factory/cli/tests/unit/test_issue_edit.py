@@ -2,6 +2,7 @@ import json
 from typing import TYPE_CHECKING
 
 import pytest
+lazy import pytest_mock
 
 from tbhbdev import cli
 from tbhbdev.content_model import Refused
@@ -13,7 +14,7 @@ if TYPE_CHECKING:
 @pytest.mark.parametrize("dry_run", [False, True])
 def test_issue_edit_calls_edit_issue(
     dry_run: bool,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: pytest_mock.MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     calls: list[tuple[SimpleNamespace, SimpleNamespace, bool]] = []
@@ -24,7 +25,7 @@ def test_issue_edit_calls_edit_issue(
         calls.append((ref, patch, bool(kwargs["dry_run"])))
         return {"dry_run": kwargs["dry_run"], "issue": ref.issue_id}
 
-    monkeypatch.setattr("tbhbdev.issue_edit.edit_issue", fake)
+    mocker.patch("tbhbdev.issue_edit.edit_issue", autospec=True, side_effect=fake)
     argv = ["issue", "edit", "o/r#7", "--title", "New", "--section", "Outcome=Done."]
     argv += ["--clear-field", "Severity", "--if-version", "3"]
     code = cli.main([*argv, "--dry-run"] if dry_run else argv)
@@ -62,12 +63,9 @@ def test_issue_edit_usage_errors(
 def test_issue_edit_failures(
     error: Exception,
     expected: int,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: pytest_mock.MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    def fake(*_args: object, **_kwargs: object) -> dict[str, object]:
-        raise error
-
-    monkeypatch.setattr("tbhbdev.issue_edit.edit_issue", fake)
+    mocker.patch("tbhbdev.issue_edit.edit_issue", autospec=True, side_effect=error)
     assert cli.main(["issue", "edit", "o/r#7"]) == expected
     assert capsys.readouterr().err.startswith("tbhbdev issue edit: ")

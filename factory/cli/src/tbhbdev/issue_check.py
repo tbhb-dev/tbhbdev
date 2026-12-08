@@ -7,7 +7,8 @@ import re
 import subprocess  # nosec B404
 import sys
 from dataclasses import asdict, dataclass
-from typing import TYPE_CHECKING, NoReturn, cast
+from pathlib import Path
+from typing import NoReturn, cast
 from urllib.parse import urlparse
 
 from tbhbdev import content_vet
@@ -17,12 +18,11 @@ from tbhbdev.content.issue_read import qualified_ref
 from tbhbdev.content.issues import IssueRef
 from tbhbdev.identity import trailers
 from tbhbdev.pull_request import attribution as pr_attribution
+from tbhbdev.pull_request import prose as pr_prose
 from tbhbdev.pull_request.frontmatter import FrontmatterError, parse_frontmatter
 
-if TYPE_CHECKING:
-    from pathlib import Path
-
 EXIT_PASS, EXIT_FAIL, EXIT_ERROR = 0, 1, 2
+LINT_PATH = Path(".github") / "ISSUE_CHECK_COMMENT.md"
 _REFERENCE = re.compile(r"(?P<owner>[\w.-]+)/(?P<repo>[\w.-]+)#(?P<number>[1-9][0-9]*)")
 _AREA_LABEL = re.compile(r"^area:[a-z0-9][a-z0-9-]*(/[a-z0-9][a-z0-9-]*)*$")
 _PARENT_TYPES = {"feature": "Epic", "epic": "Initiative"}
@@ -139,24 +139,30 @@ def _check_parent(
     return []
 
 
-def _set_readiness(
+def _plan_readiness(
     ref: IssueRef, client: GitHubClient, issue: dict[str, object], *, passed: bool
-) -> list[CheckFinding]:
+) -> tuple[list[CheckFinding], str | None]:
+    """Return the readiness warning and the target to write, without writing."""
     target = "Ready" if passed else "Draft"
     fields = org_fields.read_org_fields(ref, client=client)
     current = fields.get("Readiness")
     held = current.value if current is not None else None
     if issue.get("state") == "closed":
         msg = "Readiness not set: the issue is closed."
-        return [CheckFinding("readiness", "readiness", "warning", msg)]
+        return [CheckFinding("readiness", "readiness", "warning", msg)], None
     if held in _HELD_READINESS:
         msg = f"Readiness not set: the issue is {held}."
-        return [CheckFinding("readiness", "readiness", "warning", msg)]
+        return [CheckFinding("readiness", "readiness", "warning", msg)], None
     if current is not None and current.value == target:
-        return []
+        return [], None
+    return [], target
+
+
+def _write_readiness(ref: IssueRef, client: GitHubClient, target: str | None) -> None:
+    if target is None:
+        return
     client.configure(f"{ref.owner}/{ref.repo}")
     org_fields.set_work_field(ref, "Readiness", target, org_fields, client=client)
-    return []
 
 
 def _comment_trailer() -> str:
@@ -201,31 +207,51 @@ def _same_comment(existing: str, desired: str) -> bool:
     )
 
 
-def _sync_comment(
+def _vet_prose(body: str) -> None:
+    """Refuse a comment body that Vale flags as an error, before any request."""
+    problems = pr_prose.lint(
+        body.splitlines(), 1, path=LINT_PATH, vale_only=True, drop=frozenset()
+    )
+    if problems:
+        details = "; ".join(f"line {line}: {message}" for line, message in problems)
+        message = f"issue check comment fails Vale: {details}"
+        raise issues.Refused(message)
+
+
+def _prepare_comment(
     ref: IssueRef,
     client: GitHubClient,
     issue: dict[str, object],
     findings: list[CheckFinding],
     *,
     passed: bool,
-) -> None:
+) -> tuple[int | None, str] | None:
+    """Lint the comment to write; return its id (None to create) and body."""
     if issue.get("state") == "closed":
-        return
+        return None
     existing = _find_check_comment(ref, client)
     if passed and existing is None:
-        return
+        return None
     desired = _format_comment(findings, passed=passed)
-    if existing is not None:
-        comment_id, current_body = existing
-        if _same_comment(current_body, desired):
-            return
-        client.configure(f"{ref.owner}/{ref.repo}")
+    if existing is not None and _same_comment(existing[1], desired):
+        return None
+    _vet_prose(desired)
+    return (existing[0] if existing is not None else None), desired
+
+
+def _write_comment(
+    ref: IssueRef, client: GitHubClient, prepared: tuple[int | None, str] | None
+) -> None:
+    if prepared is None:
+        return
+    comment_id, desired = prepared
+    client.configure(f"{ref.owner}/{ref.repo}")
+    if comment_id is None:
+        issues.add_comment(ref, desired, client=client, caller="issue-check")
+    else:
         issues.update_comment(
             ref, comment_id, desired, client=client, caller="issue-check"
         )
-        return
-    client.configure(f"{ref.owner}/{ref.repo}")
-    issues.add_comment(ref, desired, client=client, caller="issue-check")
 
 
 def _evaluate(
@@ -264,12 +290,17 @@ def _evaluate(
     )
     findings.extend(_check_area_label(issue.get("labels", [])))
     findings.extend(_check_parent(client, issue, kind))
+    target = None
     if set_readiness:
         passed = not any(f.severity == "error" for f in findings)
-        findings.extend(_set_readiness(ref, client, issue, passed=passed))
+        warnings, target = _plan_readiness(ref, client, issue, passed=passed)
+        findings.extend(warnings)
+    prepared = None
     if comment:
         passed = not any(f.severity == "error" for f in findings)
-        _sync_comment(ref, client, issue, findings, passed=passed)
+        prepared = _prepare_comment(ref, client, issue, findings, passed=passed)
+    _write_readiness(ref, client, target)
+    _write_comment(ref, client, prepared)
     return findings
 
 
