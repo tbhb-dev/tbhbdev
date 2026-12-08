@@ -166,6 +166,23 @@ def test_refusal_lists_all_stages_when_base_is_unresolvable(
     assert preflight_gate.problem(head) == _all_missing(head)
 
 
+def test_refusal_lists_all_stages_when_base_has_no_merge_base(
+    pr_checkout: Path,
+) -> None:
+    base, head, records = _commit_preflight(pr_checkout)
+    _, tree = git("rev-parse", f"{head}^{{tree}}")
+    code, unrelated = git("commit-tree", tree, "-m", "Unrelated history")
+    assert code == 0
+    assert git("update-ref", "refs/remotes/origin/main", unrelated)[0] == 0
+    assert git("merge-base", unrelated, head)[0] != 0
+    (records / f"{head}.stages").write_text(
+        f"base {unrelated} merge-base {base}\ngazelle PASS\nprose PASS\n",
+        encoding="utf-8",
+    )
+
+    assert preflight_gate.problem(head) == _all_missing(head)
+
+
 def test_report_when_run_log_is_unwritable(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
