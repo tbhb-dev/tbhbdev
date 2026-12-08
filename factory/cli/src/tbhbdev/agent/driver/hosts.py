@@ -237,6 +237,29 @@ def rank_hosts(
     return ranked, causes, refusal
 
 
+def _no_host(
+    settings: Settings,
+    args: argparse.Namespace,
+    causes: list[str],
+    refusal: Probe | None,
+) -> NoHostError:
+    """The refusal naming every host automatic selection passed over or lost."""
+    message = "; ".join(
+        [
+            f"no usable {args.os} hosts for automatic selection",
+            "check auto_select and host limits",
+            *passed_over(settings, args.os, args.account),
+            *causes,
+        ]
+    )
+    if refusal is not None and refusal[1].reason is not None:
+        telemetry.attributes(
+            **{"tbhb.agent.reason": refusal[1].reason},
+            **reading_attributes(refusal[0]),
+        )
+    return NoHostError(message)
+
+
 def select_exec_host(
     settings: Settings,
     args: argparse.Namespace,
@@ -256,20 +279,7 @@ def select_exec_host(
         heal=heal,
     )
     if not usable:
-        message = "; ".join(
-            [
-                f"no usable {args.os} hosts for automatic selection",
-                "check auto_select and host limits",
-                *passed_over(settings, args.os, args.account),
-                *causes,
-            ]
-        )
-        if refusal is not None and refusal[1].reason is not None:
-            telemetry.attributes(
-                **{"tbhb.agent.reason": refusal[1].reason},
-                **reading_attributes(refusal[0]),
-            )
-        raise NoHostError(message)
+        raise _no_host(settings, args, causes, refusal)
     _, host, message, reading = usable[0]
     if message:
         print(message, file=sys.stderr)
@@ -358,3 +368,33 @@ def launch_host(
         telemetry.attributes(**{"tbhb.agent.outcome": "refused"})
         raise
     return run.host, reading
+
+
+def admit_launch_host(
+    settings: Settings, args: argparse.Namespace, run: Run, deadline: float
+) -> tuple[Host, limits.AdmissionReading | None]:
+    """Admit the launch host without healing; an automatic pick may be replaced.
+
+    A refused automatic pick is dropped for the rest of the launch and the
+    remaining eligible hosts are ranked within the same DEADLINE. A named host
+    keeps its refusal.
+    """
+    if args.host is not None:
+        return launch_host(settings, args, run, deadline, heal=False)
+    try:
+        return run.host, check_named_host(settings, args, run, deadline, heal=False)
+    except Invalid as exc:
+        first = exc
+    others = candidates(settings, args.os, args.account, run.host.name)
+    usable, causes, refusal = rank_hosts(settings, others, args, deadline, heal=False)
+    if not usable:
+        if refusal is None and isinstance(first, RefusalError):
+            decision = limits.Decision(
+                refuse=True, message=str(first), reason=first.reason
+            )
+            refusal = (first.reading, decision)
+        raise _no_host(settings, args, [str(first), *causes], refusal)
+    _, host, message, reading = usable[0]
+    if message:
+        print(message, file=sys.stderr)
+    return host, reading

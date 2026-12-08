@@ -6,6 +6,7 @@ import sys
 import time
 from dataclasses import replace
 from importlib import metadata as pkg
+from typing import TYPE_CHECKING
 
 from tbhbdev import secrets, telemetry, userconfig
 from tbhbdev.agent import cli_bundle, host_tools, settings, transport
@@ -28,6 +29,9 @@ from tbhbdev.agent.run_host.publication import REVIEW_RESERVE, SLOT_FULL
 from tbhbdev.config import host_names
 from tbhbdev.identity import worker_identity
 from tbhbdev.scan_config import source
+
+if TYPE_CHECKING:
+    from tbhbdev.agent.driver.decisions.metadata import Run
 
 _OPTIONAL = ("--ref", "--start-ref", "--reason", "--claude-profile")
 _EXTRA = ("--unsandboxed", "--schema", "--variant", "--role", "--job-kind")
@@ -95,6 +99,22 @@ def _scan_config(profile: Profile) -> source.ScanConfig:
     return scan
 
 
+def _admit(
+    loaded: Settings, args: argparse.Namespace, run: Run, deadline: float
+) -> None:
+    host, run.admission = hosts.admit_launch_host(loaded, args, run, deadline)
+    if host is not run.host:
+        # A host filled during the review lookup; the resolved commit stays.
+        run.host = host
+        run.request = replace(
+            run.request,
+            account=host.account,
+            max_concurrent_runs=host.max_concurrent_runs,
+        )
+        usage.check_launch_usage(run.request)
+        driver_launch.launch_attributes(run)
+
+
 def _execute(args: argparse.Namespace) -> int:
     loaded = settings.load()
     _refuse_host_names(args, loaded)
@@ -123,7 +143,7 @@ def _execute(args: argparse.Namespace) -> int:
     bundle, run.cli_commit, run.cli_sha256 = cli_bundle.installed()
     deadline = time.monotonic() + loaded.launch_wait_seconds
     # The launch ships its own bundle, so the host is judged but never healed.
-    _, run.admission = hosts.launch_host(loaded, args, run, deadline, heal=False)
+    _admit(loaded, args, run, deadline)
     telemetry.attributes(**hosts.reading_attributes(run.admission))
     with metadata.launch_lock():
         if review:
