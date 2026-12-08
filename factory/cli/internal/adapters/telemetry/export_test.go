@@ -77,11 +77,7 @@ func (r *receiver) body(path string) []byte {
 }
 
 func settings(endpoint string, disabled, allowed bool) telemetry.Settings {
-	var set telemetry.Settings
-
-	set.Endpoint, set.Disabled, set.Allowed = endpoint, disabled, allowed
-
-	return set
+	return telemetry.Settings{Endpoint: endpoint, Disabled: disabled, Allowed: allowed}
 }
 
 func observe(t *testing.T, set telemetry.Settings, flush time.Duration) (int, string, string) {
@@ -124,8 +120,8 @@ func TestObserveExportsSpanAndLog(t *testing.T) {
 		t.Fatalf("decode logs: %v", err)
 	}
 
-	span := traces.GetResourceSpans()[0].GetScopeSpans()[0].GetSpans()[0]
-	record := logs.GetResourceLogs()[0].GetScopeLogs()[0].GetLogRecords()[0]
+	span := traces.ResourceSpans[0].ScopeSpans[0].Spans[0]
+	record := logs.ResourceLogs[0].ScopeLogs[0].LogRecords[0]
 
 	traceID, spanID := span.GetTraceId(), span.GetSpanId()
 	if len(traceID) != 16 || len(spanID) != 8 ||
