@@ -7,6 +7,7 @@ load("@rules_python_gazelle_plugin//manifest:defs.bzl", "gazelle_python_manifest
 load("@rules_python_gazelle_plugin//modules_mapping:def.bzl", "modules_mapping")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load("@tbhb_rules//docs:defs.bzl", "arc42_docs")
 load("@tbhb_rules//lint:defs.bzl", "ast_grep_lint", "tombi_test", "tree_check_test")
 load("@tbhb_rules//repo:defs.bzl", "repo_files")
 load(
@@ -187,6 +188,16 @@ filegroup(
     name = "config_docs",
     srcs = ["docs/reference/environment.md"],
     visibility = ["//factory/cli/tests/integration/config:__pkg__"],
+)
+
+# Only sections 01, 02, 06, 08, 09 and 12 are merged. Drop
+# `require_all_sections` once the other six land, so the layout check covers
+# all twelve.
+arc42_docs(
+    name = "arc42_docs_test",
+    srcs = glob(["docs/architecture/**"]),
+    require_all_sections = False,
+    strip_prefix = "factory/cli/docs/architecture",
 )
 
 filegroup(
