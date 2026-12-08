@@ -78,7 +78,10 @@ class DesignReportTest(TestCase):
         report = difference(base, head)
         assert "| cumulative component dependency | 3 | 4 | +1 |" in report
         assert "<code>fixture/d</code> (new) — fan out 0 → 1, functions 0 → 1" in report
-        assert "<code>fixture/c</code> — fan in 2 → 3" in report
+        assert (
+            "<code>fixture/c</code> — abstractness 1 → 0, distance 0 → 1, fan in 2 → 3"
+            in report
+        )
         assert "## Longest command import path (depth 2)" in report
         assert (
             "<code>fixture/cmd/app</code> → <code>fixture/internal/bridge</code> → "
@@ -127,6 +130,26 @@ class DesignReportTest(TestCase):
         assert "cumulative component dependency | 2 | 2 | +0 |" in python_part
         assert "| cumulative component dependency | 3 | 4 | +1 |" in go_part
         assert "<code>fixture/d</code> (new)" in go_part
+        base_table, head_table = go_part.split("### Head")
+        assert "### Base" in base_table
+        assert (
+            "| <code>fixture/c</code> | <code>domain</code> | 0.00 | 1.00 | 0.00 |"
+            in (base_table)
+        )
+        assert (
+            "Instability | Abstractness | Distance from the main sequence |"
+            in head_table
+        )
+        for package, layer, metrics in (
+            ("a", "entry", "1.00 | 0.00 | 0.00"),
+            ("b", "services", "0.50 | 0.50 | 0.00"),
+            ("c", "domain", "0.00 | 0.00 | 1.00"),
+            ("d", "entry", "1.00 | 0.00 | 0.00"),
+        ):
+            assert (
+                f"| <code>fixture/{package}</code> | <code>{layer}</code> | {metrics} |"
+                in (head_table)
+            )
 
     def test_go_package_budget_ratchets_each_metric(self) -> None:
         cases = (

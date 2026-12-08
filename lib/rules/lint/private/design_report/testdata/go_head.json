@@ -1,10 +1,16 @@
 {
-  "chain": ["fixture/cmd/app", "fixture/internal/bridge", "fixture/internal/domain/deep"],
+  "chain": [
+    "fixture/cmd/app",
+    "fixture/internal/bridge",
+    "fixture/internal/domain/deep"
+  ],
   "totals": {
     "cumulative_component_dependency": 4
   },
   "modules": {
     "fixture/a": {
+      "abstractness": 0,
+      "distance": 0,
       "fan_in": 0,
       "fan_out": 2,
       "functions": 1,
@@ -13,14 +19,18 @@
       "public_names": 1
     },
     "fixture/b": {
+      "abstractness": 0.5,
+      "distance": 0,
       "fan_in": 1,
       "fan_out": 1,
       "functions": 1,
       "instability": 0.5,
-      "lines": 1,
+      "lines": 4,
       "public_names": 1
     },
     "fixture/c": {
+      "abstractness": 0,
+      "distance": 1,
       "fan_in": 3,
       "fan_out": 0,
       "functions": 1,
@@ -29,6 +39,8 @@
       "public_names": 1
     },
     "fixture/d": {
+      "abstractness": 0,
+      "distance": 0,
       "fan_in": 0,
       "fan_out": 1,
       "functions": 1,
@@ -36,5 +48,11 @@
       "lines": 1,
       "public_names": 1
     }
+  },
+  "layers": {
+    "fixture/a": "entry",
+    "fixture/b": "services",
+    "fixture/c": "domain",
+    "fixture/d": "entry"
   }
 }
