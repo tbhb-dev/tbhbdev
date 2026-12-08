@@ -24,7 +24,7 @@ const (
 	usage           = "Usage: tbhbdev-next [--help] [--version [--json]]\n"
 )
 
-// version is "dev" unless a release build stamps it with the release version.
+// version is "dev" unless a release build stamps it as "<version>+<commit>".
 var version = "dev"
 
 var (
@@ -118,15 +118,30 @@ func runRoot(args []string, stdout, stderr io.Writer) int {
 		return writeResult(stderr, err)
 	}
 
+	ver, rev := buildVersion()
+
 	if *jsonOutput {
-		err := json.NewEncoder(stdout).Encode(map[string]any{"schema_version": 1, "version": version, "commit": ""})
+		err := json.NewEncoder(stdout).Encode(map[string]any{"schema_version": 1, "version": ver, "commit": rev})
 
 		return writeResult(stderr, err)
 	}
 
-	_, err := io.WriteString(stdout, "tbhbdev-next "+version+"\n")
+	_, err := io.WriteString(stdout, "tbhbdev-next "+ver+"\n")
 
 	return writeResult(stderr, err)
+}
+
+func buildVersion() (string, string) {
+	ver, rev, hasCommit := strings.Cut(version, "+")
+	if ver == "" {
+		ver = "dev"
+	}
+
+	if hasCommit && rev != "" {
+		return ver, rev
+	}
+
+	return ver, ""
 }
 
 func writeResult(stderr io.Writer, err error) int {

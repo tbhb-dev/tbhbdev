@@ -111,6 +111,11 @@ func appendRunLog(logPath, line string) {
 }
 
 func buildCommit() string {
+	_, rev := buildVersion()
+	if rev != "" {
+		return rev
+	}
+
 	info, ok := debug.ReadBuildInfo()
 	if !ok {
 		return unknownValue
@@ -142,10 +147,7 @@ func recordStamp(args []string, getenv func(string) string) {
 		return
 	}
 
-	ver := version
-	if ver == "" {
-		ver = "dev"
-	}
+	ver, _ := buildVersion()
 
 	rev := buildCommit()
 
