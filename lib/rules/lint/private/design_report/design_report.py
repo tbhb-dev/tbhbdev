@@ -14,6 +14,8 @@ from dependencies import unjustified
 from drift import drift_section
 from metrics import Report, budget_failures, measure, median_test_reach
 
+Allowance = dict[str, dict[str, int | str]]
+
 GO_BUDGETS = (("lines", "code lines", 2000), ("public_names", "exports", 40))
 DEPENDENCY_BUDGETS = (
     ("direct_dependencies", "direct dependencies", 20, "direct"),
@@ -79,13 +81,13 @@ def require_dependencies(report: Report, path: str) -> None:
         raise ValueError(message)
 
 
-def read_allowance(path: Path) -> dict[str, dict[str, int | str]]:
+def read_allowance(path: Path) -> Allowance:
     """Read the reviewed config of per-module dependency allowances.
 
     It maps a module to the `direct` and `transitive` dependencies that adding
     the module may bring, and the `reason` it is worth them.
     """
-    allowance = json.loads(path.read_text(encoding="utf-8"))
+    allowance: Allowance = json.loads(path.read_text(encoding="utf-8"))
     for name, entry in allowance.items():
         if not str(entry.get("reason", "")).strip():
             message = f"{path} lists {name} without a reason"
@@ -97,7 +99,7 @@ def dependency_failures(
     base: Report,
     head: Report,
     body: str | None,
-    allowance: dict[str, dict[str, int | str]],
+    allowance: Allowance,
 ) -> list[str]:
     added = sorted(
         set(head.get("dependencies", ())) - set(base.get("dependencies", ()))
@@ -118,9 +120,7 @@ def dependency_failures(
     return failures
 
 
-def go_report(
-    go: list[str], body: str | None, allowance: dict[str, dict[str, int | str]]
-) -> int:
+def go_report(go: list[str], body: str | None, allowance: Allowance) -> int:
     go_base, go_head = (snapshot(Path(path)) for path in go)
     for path, report in zip(go, (go_base, go_head), strict=True):
         require_dependencies(report, path)
@@ -204,7 +204,7 @@ def main(argv: list[str]) -> int:
         body = Path(argv[position + 1]).read_text(encoding="utf-8")
         del argv[position : position + 2]
     # A reviewed config may allow a module more dependencies than the targets.
-    allowance = {}
+    allowance: Allowance = {}
     if "--allowance" in argv:
         position = argv.index("--allowance")
         allowance = read_allowance(Path(argv[position + 1]))
