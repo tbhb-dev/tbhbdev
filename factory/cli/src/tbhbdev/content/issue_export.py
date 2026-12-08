@@ -52,12 +52,29 @@ def run_if_requested(args: argparse.Namespace) -> int | None:
     """Run the export verb, or defer to the transfer module's verbs."""
     if args.verb != "export":
         return issue_transfer.run_if_requested(args)
-    output, status = _run(args)
-    print(output)
-    return status
+    result = _run(args)
+    if args.recovery is not None and result["complete"]:
+        result["repositories"] = sorted({repo.casefold() for repo in args.repo})
+        try:
+            root: Path = args.recovery
+            manifest = json.loads((root / "manifest.json").read_bytes())
+            _verify_interval(manifest, result)
+            payloads = _verified_payloads(
+                manifest,
+                lambda name, page: (root / f"{name}-{page}.json").read_bytes().decode(),
+            )
+            manifest["issues"] = _issue_inventory(cast("list[Json]", result["issues"]))
+            result.update(
+                manifest=manifest, manifest_sha256=_digest(manifest), payloads=payloads
+            )
+        except (OSError, ValueError, Refused) as exc:
+            result["complete"] = False
+            cast("list[str]", result["problems"]).append(str(exc))
+    print(json.dumps(result))
+    return 0 if result["complete"] else 1
 
 
-def _run(args: argparse.Namespace) -> tuple[str, int]:
+def _run(args: argparse.Namespace) -> Json:
     journal = IssueJournal()
     start = journal.watermark()
     reader = _GitHubReader()
@@ -78,31 +95,13 @@ def _run(args: argparse.Namespace) -> tuple[str, int]:
         problems.append(f"journal advanced during export: {start} to {end}")
     if args.recovery is not None and any(r.pending_steps for r in receipts):
         problems.append("issue journal has pending writes")
-    result: Json = {
+    return {
         "watermarks": {"start": start, "end": end},
         "complete": not problems,
         "problems": problems,
         "removed": removed,
         "issues": issues,
     }
-    if args.recovery is not None and not problems:
-        result["repositories"] = sorted({repo.casefold() for repo in args.repo})
-        try:
-            root: Path = args.recovery
-            manifest = json.loads((root / "manifest.json").read_bytes())
-            _verify_interval(manifest, result)
-            payloads = _verified_payloads(
-                manifest,
-                lambda name, page: (root / f"{name}-{page}.json").read_bytes().decode(),
-            )
-            manifest["issues"] = _issue_inventory(issues)
-            result.update(
-                manifest=manifest, manifest_sha256=_digest(manifest), payloads=payloads
-            )
-        except (OSError, ValueError, Refused) as exc:
-            result["complete"] = False
-            problems.append(str(exc))
-    return json.dumps(result), 1 if problems else 0
 
 
 def _digest(value: object) -> str:
@@ -144,17 +143,18 @@ def _verify_interval(manifest: Json, export: Json) -> None:
     if len(revisions) != len(issues) or manifest.get("revisions") != revisions:
         msg = "recovery manifest issue revisions do not match the export"
         raise Refused(msg)
+    index = manifest.get("payloads")
+    if not isinstance(index, dict) or index.keys() != _PAYLOADS:
+        msg = "recovery manifest must list every recovery payload"
+        raise Refused(msg)
 
 
 def _verified_payloads(
     manifest: Json, read_page: Callable[[str, int], object]
 ) -> dict[str, list[str]]:
-    index = manifest.get("payloads")
-    if not isinstance(index, dict) or index.keys() != _PAYLOADS:
-        msg = "recovery manifest must list every recovery payload"
-        raise Refused(msg)
+    index = cast("dict[str, Json]", manifest["payloads"])
     payloads: dict[str, list[str]] = {}
-    for name, entry in cast("dict[str, Json]", index).items():
+    for name, entry in index.items():
         match entry:
             case {"count": int(count), "pages": list(hashes)} if type(count) is int:
                 pass

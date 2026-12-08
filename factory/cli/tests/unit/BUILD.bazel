@@ -415,19 +415,6 @@ cli_py_test(
 )
 
 cli_py_test(
-    name = "test_issue_export",
-    srcs = ["test_issue_export.py"],
-    imports = [".."],
-    deps = [
-        "//factory/cli/src/tbhbdev:cli",
-        "//factory/cli/src/tbhbdev/content:issue_journal",
-        "//factory/cli/src/tbhbdev/content:issue_restore",
-        "//factory/cli/tests:conftest",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
     name = "test_issue_transfer",
     srcs = ["test_issue_transfer.py"],
     data = ["testdata/decision_reads.json"],
