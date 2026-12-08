@@ -64,7 +64,7 @@ sequenceDiagram
     R-->>C: repo.Info
 ```
 
-`TestRepositoryProjectsResponse` confirms the same request. Its server records the first request, and the test compares it with `GET /repos/o/n` and the `Authorization` header that carries the test token. Failure tests check that each response follows one reservation and one request. A refusal test checks that a failed reservation, a failed token lookup, an expired deadline, and an untrusted certificate each fail before the adapter sends a request without a reservation.
+`TestRepositoryProjectsResponse` confirms the same request. Its server records the first request, and the test compares it with `GET /repos/o/n` and the `Authorization` header with the test token. Failure tests check that each response follows one reservation and one request. A refusal test checks that a failed reservation, a failed token lookup, an expired deadline, and an untrusted certificate each fail before the adapter sends a request without a reservation.
 
 ## Scope
 
