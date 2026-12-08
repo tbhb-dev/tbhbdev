@@ -94,25 +94,35 @@ def _delivery(event: Json) -> Delivery | None:
     return None
 
 
-def _refresh_from_gateway(store: IssueSnapshotStore, url: str) -> None:
-    """Apply gateway events after the stored cursor, one page at a time."""
+def read_gateway_page(url: str, after: int) -> tuple[Json, list[Json], int]:
+    """Read one unfiltered gateway page after AFTER: the page, its events, last_seq."""
     headers = {
         "Authorization": f"Bearer {os.environ.get('TBHBDEV_EVENT_GATEWAY_TOKEN')}"
     }
+    try:
+        reply = httpx2.get(
+            f"{url.rstrip('/')}/v1/events",
+            params={"after": after},
+            headers=headers,
+            timeout=10.0,
+        )
+        page = reply.raise_for_status().json()
+        return page, cast("list[Json]", page["events"]), int(page["last_seq"])
+    except (httpx2.HTTPError, ValueError, KeyError, TypeError) as exc:
+        msg = f"event gateway read failed: {exc}"
+        raise Refused(msg) from exc
+
+
+def gateway_checkpoint(url: str, after: int) -> int:
+    """Return the sequence a full rebuild may replay from, even across a gap."""
+    return read_gateway_page(url, after)[2]
+
+
+def _refresh_from_gateway(store: IssueSnapshotStore, url: str) -> None:
+    """Apply gateway events after the stored cursor, one page at a time."""
     api, after = GitHubClient(), store.event_cursor()
     while True:
-        try:
-            reply = httpx2.get(
-                f"{url.rstrip('/')}/v1/events",
-                params={"after": after},
-                headers=headers,
-                timeout=10.0,
-            )
-            page = reply.raise_for_status().json()
-            events, last = cast("list[Json]", page["events"]), int(page["last_seq"])
-        except (httpx2.HTTPError, ValueError, KeyError, TypeError) as exc:
-            msg = f"event gateway read failed: {exc}"
-            raise Refused(msg) from exc
+        page, events, last = read_gateway_page(url, after)
         if gap := page.get("gap"):
             msg = (
                 f"event gateway retention gap: sequences {gap.get('from')} through "

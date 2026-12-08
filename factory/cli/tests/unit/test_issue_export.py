@@ -10,13 +10,14 @@ import pytest
 from unit.content import snapshot_cases as sc
 
 from tbhbdev import cli
-from tbhbdev.content import issue_journal
+from tbhbdev.content import issue_journal, issue_pickup
 from tbhbdev.content import issue_read_snapshot as reads
 from tbhbdev.content import issue_restore as restore
 from tbhbdev.content import issue_snapshot as snap
 from tbhbdev.content_model import Refused
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
     from tbhbdev.content_model import Json
@@ -775,7 +776,7 @@ def test_v6_unrelated_page_advances_the_cursor_and_mixed_pages_fetch_in_scope(
     assert store.event_cursor() == 3
 
 
-def test_v7_gap_page_refuses_and_keeps_rows_and_cursor(
+def test_v7_gap_refuses_then_a_rebuild_checkpoints_and_the_next_list_replays(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     path = tmp_path / "s.sqlite3"
@@ -783,26 +784,47 @@ def test_v7_gap_page_refuses_and_keeps_rows_and_cursor(
     reads.refresh_events(store, _world({1: "a"}, []), [], 2)
     rows = store.list_rows("issue")
     ops = _gateway_env(monkeypatch, path)
-    fetched: list[object] = []
-    monkeypatch.setattr(reads, "GitHubClient", lambda: fetched.append("gh"))
-    gap = {"from": 3, "to": 9}
-    page = {
-        "gap": gap,
-        "events": [_issue_event(10, "tbhb-dev/alpha", 1)],
-        "last_seq": 10,
-    }
-    _pages(monkeypatch, {2: page})
+    monkeypatch.setenv("TBHBDEV_ISSUE_JOURNAL", str(tmp_path / "journal"))
+    clients = [_world({1: "a"}, [])]
+    monkeypatch.setattr(reads, "GitHubClient", lambda: clients[0])
+    monkeypatch.setattr(issue_pickup, "GitHubClient", lambda: clients[0])
+    gap, late = {"from": 3, "to": 9}, _issue_event(10, "tbhb-dev/alpha", 1)
+    page = {"gap": gap, "events": [late], "last_seq": 10}
     args = argparse.Namespace(
         repo=["tbhb-dev/alpha"], include=None, limit=None, cursor=0, offline=False
     )
-    match = r"3 through 9.*full snapshot resynchronization is required"
-    with pytest.raises(Refused, match=match):
-        reads.run_snapshot_read(args, {}, None, ops)
-    assert store.list_rows("issue") == rows
-    assert store.event_cursor() == 2
-    assert fetched == ["gh"]
+    plan = tmp_path / "plans.json"
+    plan.write_text('{"id_map": {}, "plans": [], "watcher_history": []}', "utf-8")
+    pickup = ["issue", "pickup", str(plan), "--repo", "tbhb-dev/alpha"]
+
+    def keeps(pages: dict[int, dict[str, object]], run: Callable[[], object]) -> None:
+        _pages(monkeypatch, pages)
+        with pytest.raises(Refused, match=r"3 through 9.*resynchronization"):
+            run()
+        assert (store.list_rows("issue"), store.event_cursor()) == (rows, 2)
+
+    def list_issues() -> object:
+        return reads.run_snapshot_read(args, {}, None, ops)
+
+    empty = {2: {**page, "events": [], "last_seq": 9}}
+    keeps({2: page}, list_issues)
     cast("Mock", ops.emit).assert_not_called()
-    _pages(monkeypatch, {2: {**page, "events": []}})
-    with pytest.raises(Refused, match="retention gap"):
-        reads.run_snapshot_read(args, {}, None, ops)
-    assert store.event_cursor() == 2
+    keeps(empty, list_issues)
+    _pages(monkeypatch, empty)
+    clients[0] = sc.SnapClient(Mock(side_effect=RuntimeError))
+    assert cli.main(pickup) != 0
+    assert (store.list_rows("issue"), store.event_cursor()) == (rows, 2)
+    monkeypatch.setattr(httpx2, "get", Mock(side_effect=httpx2.ConnectError("down")))
+    clients[0] = _world({1: "edited"}, [])
+    assert cli.main(pickup) != 0
+    assert (store.list_rows("issue"), store.event_cursor()) == (rows, 2)
+    _pages(monkeypatch, empty)
+    cli.main(pickup)
+    assert store.event_cursor() == 9
+    assert [r["title"] for r in store.list_rows("issue")] == ["edited"]
+    seen = _pages(monkeypatch, {9: {"events": [late], "last_seq": 10}})
+    clients[0] = _world({1: "newest"}, [])
+    assert list_issues() == 0
+    assert seen == [9, 10]
+    assert [r["title"] for r in store.list_rows("issue")] == ["newest"]
+    assert store.event_cursor() == 10
