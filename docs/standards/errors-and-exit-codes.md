@@ -11,6 +11,8 @@ updated: "2026-12-08"
 
 # Errors and exit codes standard
 
+<!-- cspell:words forbidigo -->
+
 ## Purpose
 
 Use this standard so that a caller can read the exit status and the error line of any command in the same way, whatever language the command uses.
