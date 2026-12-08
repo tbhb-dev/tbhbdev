@@ -98,9 +98,17 @@ cli_py_test(
     ],
 )
 
+# The test walks the source tree, which Bazel cannot declare across packages, so it runs unsandboxed and uncached (external forces a rerun).
 cli_py_test(
     name = "test_ast_grep_scan_inputs_io",
     srcs = ["test_ast_grep_scan_inputs_io.py"],
+    # Every file under the CLI tests tree, BUILD files included, so a changed test or BUILD file selects this test.
+    data = ["//factory/cli/tests:repo_files"],
     imports = [".."],
+    tags = [
+        "external",
+        "local",
+        "no-cache",
+    ],
     deps = ["//factory/cli/tests:conftest"],
 )
