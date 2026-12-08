@@ -79,7 +79,8 @@ otelcol.receiver.loki "default" {
 }
 
 otelcol.storage.file "queue" {
-	directory = "/var/lib/alloy/data/queue"
+	directory        = "/var/lib/alloy/data/queue"
+	create_directory = true
 }
 
 otelcol.exporter.otlphttp "stack" {

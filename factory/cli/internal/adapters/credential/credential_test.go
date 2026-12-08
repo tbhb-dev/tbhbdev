@@ -20,7 +20,6 @@ import (
 
 const (
 	shimHeader   = "#!/bin/sh\n# tbhbdev gh-shim (tbhbdev install)\nexec python -m tbhbdev gh-shim \"$@\"\n"
-	legacyHeader = "#!/bin/sh\n# tbhbdev alpha gh-shim (tbhbdev alpha install)\nexec python -m tbhbdev gh-shim \"$@\"\n"
 	shimPadBytes = 512
 )
 
@@ -105,13 +104,11 @@ func TestRealGHSkipsShimsAndNonExecutables(t *testing.T) {
 
 	root := t.TempDir()
 	shimDir := filepath.Join(root, "shim")
-	legacyDir := filepath.Join(root, "legacy")
 	nonExecDir := filepath.Join(root, "nonexec")
 	dirOnly := filepath.Join(root, "dironly")
 	realDir := filepath.Join(root, "real")
 
 	writeGH(t, shimDir, shimHeader, 0o755)
-	writeGH(t, legacyDir, legacyHeader, 0o755)
 	writeGH(t, nonExecDir, "#!/bin/sh\necho real\n", 0o644)
 
 	err := os.MkdirAll(filepath.Join(dirOnly, "gh"), 0o750)
@@ -122,7 +119,7 @@ func TestRealGHSkipsShimsAndNonExecutables(t *testing.T) {
 	realGH := writeGH(t, realDir, "#!/bin/sh\necho real\n", 0o755)
 
 	pathVal := strings.Join(
-		[]string{"", shimDir, legacyDir, nonExecDir, dirOnly, realDir},
+		[]string{"", shimDir, nonExecDir, dirOnly, realDir},
 		string(os.PathListSeparator),
 	)
 

@@ -42,6 +42,7 @@ RULES = (
     "ac-proj-reset-hours",
     "ac-projection-6h",
     "ca-backup-unhealthy",
+    "event-gateway-store-unavailable",
     "host-fs-inodes-high",
     "host-fs-space-high",
     "host-load-high",
@@ -65,6 +66,9 @@ RULES = (
     "o11y-service-down",
     "run-time-limit-end",
     "temporal-dev-down",
+    "temporal-persistence-latency-high",
+    "temporal-server-down",
+    "temporal-task-backlog-growing",
 )
 CONTACT_POINT_COUNT = 2
 SOURCES = ("loki", "mimir", "tempo")

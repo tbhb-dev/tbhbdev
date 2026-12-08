@@ -36,17 +36,29 @@ cli_py_test(
     data = [
         "//:.github/prose-lint.sh",
         "//:.github/workflows/ci.yml",
+        "//:.github/workflows/mutation-nightly.yml",
         "//:.pre-commit-config.yaml",
-        "//factory/cli:combine_coverage.sh",
+        "//:mise.lock",
         "//factory/cli/tests:cspell_advisory_fixture",
         "//factory/cli/tests:pytest.bzl",
     ],
     imports = [".."],
     deps = [
         "//factory/cli/tests:conftest",
-        "@cli_pip//coverage",
         "@cli_pip//pytest",
         "@cli_pip//pyyaml",
+    ],
+)
+
+cli_py_test(
+    name = "test_combine_coverage_io",
+    srcs = ["test_combine_coverage_io.py"],
+    data = ["//factory/cli:combine_coverage.sh"],
+    imports = [".."],
+    deps = [
+        "//factory/cli/tests:conftest",
+        "@cli_pip//coverage",
+        "@cli_pip//pytest",
     ],
 )
 

@@ -165,6 +165,8 @@ def test_alloy_collects_the_project_telemetry(compose: dict[str, Any]) -> None:
     assert "otelcol.receiver.otlp" in config
     assert "otelcol.exporter.otlphttp" in config
     assert "otelcol.storage.file" in config
+    queue = config.split('otelcol.storage.file "queue" {', 1)[1].split("}", 1)[0]
+    assert "create_directory = true" in queue
     assert "sending_queue" in config
     assert "storage = otelcol.storage.file" in config
     for signal in ("metrics", "logs", "traces"):

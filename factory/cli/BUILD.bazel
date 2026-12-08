@@ -100,9 +100,12 @@ modules_mapping(
         "@cli_pip//onepasswordconnectsdk:whl",
         "@cli_pip//opentelemetry_sdk:whl",
         "@cli_pip//psycopg:whl",
+        "@cli_pip//pyfakefs:whl",
         "@cli_pip//pytest:whl",
+        "@cli_pip//pytest_mock:whl",
         "@cli_pip//pyyaml:whl",
         "@cli_pip//tbhb_telemetry:whl",
+        "@cli_pip//time_machine:whl",
         "@cli_pip//tomlkit:whl",
     ],
 )

@@ -115,6 +115,9 @@ services:
       - /etc/alloy/alloy.alloy
       - --stability.level=public-preview
       - --storage.path=/var/lib/alloy/data
+      # The queue's otelcol.storage.file is public-preview, which Alloy
+      # refuses to load below that stability level.
+      - --stability.level=public-preview
     environment:
       TEMPORAL_OTLP_ENDPOINT: ${TEMPORAL_OTLP_ENDPOINT:?Set the OTLP endpoint}
     volumes:

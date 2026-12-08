@@ -133,8 +133,10 @@ manifest:
     psycopg_binary: psycopg_binary
     py: pytest
     pycparser: pycparser
+    pyfakefs: pyfakefs
     pygments: pygments
     pytest: pytest
+    pytest_mock: pytest_mock
     referencing: referencing
     requests: requests
     rfc3339_validator: rfc3339_validator
@@ -143,6 +145,7 @@ manifest:
     six: six
     sortedcontainers: sortedcontainers
     tbhb_telemetry: tbhb_telemetry
+    time_machine: time_machine
     tomlkit: tomlkit
     truststore: truststore
     typing_extensions: typing_extensions
@@ -153,4 +156,4 @@ manifest:
     yaml: pyyaml
   pip_repository:
     name: cli_pip
-integrity: 991509608892951f6a21a742dd0eb763a82389f2042caa8adcd9c9dfb2a3bf48
+integrity: 55e276fddac41dbc9199a812bdc264fcb11350deafcc736986f73614efbbb6e1
