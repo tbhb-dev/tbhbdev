@@ -16,9 +16,11 @@ import (
 	"testing"
 	"time"
 
+	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/protobuf/proto"
 
 	logspb "go.opentelemetry.io/proto/otlp/collector/logs/v1"
+	commonpb "go.opentelemetry.io/proto/otlp/common/v1"
 	tracepb "go.opentelemetry.io/proto/otlp/collector/trace/v1"
 
 	"go.tbhb.dev/tbhbdev/factory/cli/internal/adapters/telemetry"
@@ -28,6 +30,21 @@ const (
 	sentinel     = "SENTINEL-4f1c9a"
 	exportStatus = 3
 )
+
+var (
+	parentTraceID = trace.TraceID{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}
+	parentSpanID  = trace.SpanID{8, 7, 6, 5, 4, 3, 2, 1}
+)
+
+// attrValues flattens exported attributes into string|int value text by key.
+func attrValues(attrs []*commonpb.KeyValue) map[string]string {
+	values := make(map[string]string, len(attrs))
+	for _, attr := range attrs {
+		values[attr.GetKey()] = fmt.Sprintf("%s|%d", attr.GetValue().GetStringValue(), attr.GetValue().GetIntValue())
+	}
+
+	return values
+}
 
 type receiver struct {
 	server *httptest.Server
@@ -84,13 +101,24 @@ func settings(endpoint string, disabled, allowed bool) telemetry.Settings {
 	return set
 }
 
+// parentContext carries a remote parent span that the exported span must inherit.
+func parentContext(t *testing.T) context.Context {
+	t.Helper()
+
+	var cfg trace.SpanContextConfig
+
+	cfg.TraceID, cfg.SpanID, cfg.TraceFlags, cfg.Remote = parentTraceID, parentSpanID, trace.FlagsSampled, true
+
+	return trace.ContextWithRemoteSpanContext(t.Context(), trace.NewSpanContext(cfg))
+}
+
 func observe(t *testing.T, set telemetry.Settings, flush time.Duration) (int, string, string) {
 	t.Helper()
 
 	var stdout, stderr bytes.Buffer
 
 	exp := telemetry.Exporter{Settings: set, FlushTimeout: flush}
-	code := exp.Observe(t.Context(), "hook", func(context.Context) int {
+	code := exp.Observe(parentContext(t), "hook", func(context.Context) int {
 		stdout.WriteString("out " + sentinel)
 		stderr.WriteString("err")
 
@@ -135,12 +163,17 @@ func TestObserveExportsSpanAndLog(t *testing.T) {
 		t.Errorf("span IDs %x %x differ from log IDs %x %x", traceID, spanID, record.GetTraceId(), record.GetSpanId())
 	}
 
-	for _, attrs := range []any{span.GetAttributes(), record.GetAttributes()} {
-		got := fmt.Sprint(attrs)
-		for _, want := range []string{"tbhbdev.command", "tbhbdev.exit_status", "tbhbdev.duration_ms"} {
-			if !strings.Contains(got, want) {
-				t.Errorf("attributes %q lack %q", got, want)
-			}
+	if !bytes.Equal(traceID, parentTraceID[:]) || !bytes.Equal(span.GetParentSpanId(), parentSpanID[:]) {
+		t.Errorf("span trace %x parent %x, want trace %x parent %x",
+			traceID, span.GetParentSpanId(), parentTraceID[:], parentSpanID[:])
+	}
+
+	for name, attrs := range map[string][]*commonpb.KeyValue{"span": span.GetAttributes(), "log": record.GetAttributes()} {
+		got := attrValues(attrs)
+		if got["tbhbdev.command"] != "hook|0" ||
+			got["tbhbdev.exit_status"] != "|3" ||
+			!strings.HasPrefix(got["tbhbdev.duration_ms"], "|") {
+			t.Errorf("%s attributes = %v", name, got)
 		}
 	}
 
@@ -164,18 +197,31 @@ func TestObserveKeepsResultWithoutExport(t *testing.T) {
 	}{
 		{"off", settings("", true, false), time.Second},
 		{"denied", settings("http://203.0.113.9:4318", false, false), time.Second},
-		{"stalled", settings(stalled.server.URL, false, true), 200 * time.Millisecond},
+		{"stalled", settings(stalled.server.URL, false, true), 100 * time.Millisecond},
 	}
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
+			start := time.Now()
 			code, stdout, stderr := observe(t, test.set, test.flush)
+
+			if elapsed := time.Since(start); elapsed > time.Second {
+				t.Errorf("returned after %v, want within the flush deadline", elapsed)
+			}
 
 			if code != exportStatus || stdout != "out "+sentinel || stderr != "err" {
 				t.Errorf("result = %d %q %q", code, stdout, stderr)
 			}
 		})
+	}
+}
+
+func TestNewExporterSharesOneHundredMilliseconds(t *testing.T) {
+	t.Parallel()
+
+	if got := telemetry.NewExporter().FlushTimeout; got != 100*time.Millisecond {
+		t.Errorf("FlushTimeout = %v, want 100ms", got)
 	}
 }

@@ -5,13 +5,14 @@ package e2e_test
 
 import (
 	"bytes"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"sync/atomic"
+	"sync"
 	"testing"
 )
 
@@ -25,10 +26,20 @@ func TestHookExportsSpanAndLog(t *testing.T) {
 		t.Skip("TBHBDEV_NEXT_E2E_BINARY is not set")
 	}
 
-	var requests atomic.Int32
+	var (
+		mu       sync.Mutex
+		requests = map[string]int{}
+		bodies   = map[string]string{}
+	)
 
-	server := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
-		requests.Add(1)
+	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, request *http.Request) {
+		body, _ := io.ReadAll(request.Body)
+
+		mu.Lock()
+		defer mu.Unlock()
+
+		requests[request.URL.Path]++
+		bodies[request.URL.Path] = string(body)
 	}))
 	t.Cleanup(server.Close)
 
@@ -63,7 +74,18 @@ func TestHookExportsSpanAndLog(t *testing.T) {
 		t.Errorf("stderr = %q, want empty", stderr.String())
 	}
 
-	if requests.Load() != 2 {
-		t.Errorf("requests = %d, want one trace and one log export", requests.Load())
+	mu.Lock()
+	defer mu.Unlock()
+
+	if len(requests) != 2 || requests["/v1/traces"] != 1 || requests["/v1/logs"] != 1 {
+		t.Errorf("requests = %v, want one export each to /v1/traces and /v1/logs", requests)
+	}
+
+	for path, body := range bodies {
+		for _, want := range []string{"tbhbdev.command", "tbhbdev.exit_status"} {
+			if !strings.Contains(body, want) {
+				t.Errorf("%s body lacks %q", path, want)
+			}
+		}
 	}
 }

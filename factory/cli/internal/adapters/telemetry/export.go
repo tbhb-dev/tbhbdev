@@ -31,8 +31,8 @@ import (
 const (
 	serviceName = "tbhbdev-next"
 
-	// flushTimeout caps how long a command waits for the endpoint after it ends.
-	flushTimeout = 2 * time.Second
+	// flushTimeout is the total time both shutdowns share after a command ends.
+	flushTimeout = 100 * time.Millisecond
 )
 
 // Exporter sends one span and one log record for each observed command run.
@@ -115,7 +115,8 @@ func (e Exporter) providers(ctx context.Context) (*sdktrace.TracerProvider, *sdk
 		return nil, nil, fmt.Errorf("create exporter: %w", err)
 	}
 
-	logExp, err := otlploghttp.New(ctx, otlploghttp.WithEndpointURL(e.signalURL("/v1/logs")))
+	logExp, err := otlploghttp.New(ctx, otlploghttp.WithEndpointURL(e.signalURL("/v1/logs")),
+		otlploghttp.WithRetry(otlploghttp.RetryConfig{Enabled: false, InitialInterval: 0, MaxInterval: 0, MaxElapsedTime: 0}))
 	if err != nil {
 		return nil, nil, fmt.Errorf("create exporter: %w", err)
 	}
