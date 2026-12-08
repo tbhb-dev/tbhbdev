@@ -20,6 +20,7 @@ from tbhbdev.content_model import Json, Refused, split_issue_record
 from tbhbdev.support.touches import parse_touches
 
 _MAX_SNAPSHOT_AGE = 300
+_MIN_PICKS = 50
 
 
 class _Plan(TypedDict):
@@ -224,6 +225,8 @@ def _destination(row: Json) -> object:
 
 def main(argv: list[str], prog: str) -> int:
     """Print the selected IDs and per-issue membership and refusal reasons."""
+    if argv[0] == "replay":
+        return replay(argv[1:], prog)
     parser = argparse.ArgumentParser(
         prog=f"{prog} pickup",
         description="Select eligible GitHub issues in plan order and print JSON.",
@@ -235,9 +238,21 @@ def main(argv: list[str], prog: str) -> int:
     parser.add_argument("context", type=Path, help="Plan owner JSON export.")
     parser.add_argument("--repo", action="append", metavar="OWNER/REPO", required=True)
     parser.add_argument("--snapshot", action="store_true", help="Use cache (max 5 min)")
+    _add_selectors(parser)
+    result = decide(parser.parse_args(argv[1:]))
+    print(json.dumps(result))
+    return 2 if result["problems"] else 0
+
+
+def _add_selectors(
+    parser: argparse.ArgumentParser, help_text: str | None = None
+) -> None:
     for selector in ("plan", "parent", "blocker"):
-        parser.add_argument(f"--{selector}")
-    args = parser.parse_args(argv)
+        parser.add_argument(f"--{selector}", help=help_text)
+
+
+def decide(args: argparse.Namespace) -> Json:
+    """Read the snapshot, make the picks and return the report."""
     result: Json = {"selected": [], "issues": [], "problems": []}
     try:
         context = cast("Json", json.loads(args.context.read_text(encoding="utf-8")))
@@ -290,5 +305,59 @@ def main(argv: list[str], prog: str) -> int:
         sqlite3.Error,
     ) as exc:
         result["problems"] = [f"incomplete pickup input: {exc}"]
-    print(json.dumps(result))
-    return 2 if result["problems"] else 0
+    return result
+
+
+def _by_id(report: Json) -> dict[str, Json]:
+    return {str(row["id"]): row for row in cast("list[Json]", report["issues"])}
+
+
+def _differences(recorded: Json, replayed: Json) -> list[str]:
+    """List every pick, plan or reason that the two reports do not share."""
+    before, after = _by_id(recorded), _by_id(replayed)
+    found = [
+        f"{key}: missing from {side}"
+        for side, a, b in (("replay", before, after), ("record", after, before))
+        for key in a
+        if key not in b
+    ]
+    for key in before.keys() & after.keys():
+        found.extend(
+            f"{key}: {field} {before[key][field]!r} != {after[key][field]!r}"
+            for field in ("selected_plan", "reasons")
+            if before[key][field] != after[key][field]
+        )
+    if recorded["selected"] != replayed["selected"]:
+        found.append(f"selected {recorded['selected']!r} != {replayed['selected']!r}")
+    return sorted(found)
+
+
+def replay(argv: list[str], prog: str) -> int:
+    """Print the replay result; exit 2 when the readers differ or a pick is short."""
+    parser = argparse.ArgumentParser(
+        prog=f"{prog} replay",
+        description="Replay a recorded pickup report against the issue snapshot.",
+    )
+    parser.add_argument("context", type=Path, help="Plan owner JSON export.")
+    parser.add_argument("recorded", type=Path, help="Saved pickup output to replay.")
+    parser.add_argument("--repo", action="append", metavar="OWNER/REPO", required=True)
+    parser.add_argument("--min-picks", type=int, default=_MIN_PICKS)
+    _add_selectors(parser, "The filter the recorded pickup was run with.")
+    args = parser.parse_args(argv)
+    recorded = cast("Json", json.loads(args.recorded.read_text(encoding="utf-8")))
+    options = argparse.Namespace(
+        context=args.context,
+        repo=args.repo,
+        snapshot=True,
+        plan=args.plan,
+        parent=args.parent,
+        blocker=args.blocker,
+    )
+    replayed = decide(options)
+    problems = cast("list[str]", replayed["problems"])
+    picks = len(cast("list[str]", recorded["selected"]))
+    if picks < args.min_picks:
+        problems.append(f"only {picks} picks recorded; need {args.min_picks}")
+    found: list[str] = [] if problems else _differences(recorded, replayed)
+    print(json.dumps({"picks": picks, "differences": found, "problems": problems}))
+    return 2 if found or problems else 0
