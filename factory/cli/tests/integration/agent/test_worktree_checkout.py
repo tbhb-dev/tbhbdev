@@ -397,6 +397,7 @@ def test_prelaunch_git_protocol(
         (mirror, ("ls-remote", "--symref", "--end-of-options", "origin", "HEAD")),
         (mirror, ("check-ref-format", "--branch", "main")),
         (mirror, ("fetch",)),
+        (mirror, ("symbolic-ref", "HEAD", "refs/heads/main")),
         (
             mirror,
             ("rev-parse", "--verify", "--end-of-options", reference + "^{commit}"),
@@ -412,6 +413,7 @@ def test_prelaunch_git_protocol(
                 "+refs/heads/*:refs/remotes/origin/*",
             ),
         ),
+        (workspace, ("remote", "set-head", "origin", "--auto")),
         (workspace, checkout),
     ]
     assert workspace.is_dir()
@@ -781,6 +783,36 @@ def test_start_ref_rebase_and_push(
         assert result.returncode != 0
         assert "remote tip changed since fetch" in result.stderr
     assert git(remote, "rev-parse", branch) == remote_tip
+
+
+@pytest.mark.usefixtures("run_tools")
+def test_start_ref_size_ignores_default_branch_lines_after_a_rebase(
+    tmp_path: Path,
+) -> None:
+    seed, clone = repository(tmp_path)
+    branch = "refs/heads/fix/topic"
+    git(seed, "switch", "-c", "fix/topic")
+    (seed / "topic").write_text("topic change\n")
+    start = commit(seed, "topic")
+    git(seed, "push", "origin", branch)
+    git(seed, "switch", "main")
+    (seed / "upstream.py").write_text("".join(f"x{i} = {i}\n" for i in range(700)))
+    commit(seed, "upstream")
+    git(seed, "push", "origin", "main")
+
+    request = run_request(start_ref=branch, fetch_refs=[branch])
+    workspace = worktree_checkout.create(clone, "example", request)
+    files = runfiles.RunFiles(tmp_path / "state", "example")
+    stop = run_stop_hook.run_context(request, str(workspace), files, tmp_path, start)
+    assert stop["size_base"] == "refs/remotes/origin/main"
+    git(
+        workspace,
+        "-c", "user.name=Example",
+        "-c", "user.email=example@example.test",
+        "-c", "commit.gpgsign=false",
+        "rebase", "origin/main",
+    )  # fmt: skip
+    assert run_stop_hook.build_reason(stop) is None
 
 
 @pytest.mark.usefixtures("run_tools")

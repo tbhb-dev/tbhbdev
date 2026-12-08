@@ -37,6 +37,7 @@ class StopRun(TypedDict):
     log: str
     size_head: NotRequired[str]
     rewrite_bases: NotRequired[list[str]]
+    size_base: NotRequired[str]
 
 
 def run_context(
@@ -60,6 +61,13 @@ def run_context(
     if start is not None and request.start_ref is not None:
         refs, _ = push.local_refs(Path(workspace))
         context["rewrite_bases"] = list(dict.fromkeys(refs.values()))
+        # The run may rebase onto an advanced default branch, which would
+        # count that branch's lines against the old start.
+        code, default = git(
+            "symbolic-ref", "--quiet", "refs/remotes/origin/HEAD", cwd=Path(workspace)
+        )
+        if code == 0 and default.startswith("refs/remotes/origin/"):
+            context["size_base"] = default
     return context
 
 
@@ -127,7 +135,9 @@ def size_reason(run: StopRun, start: str) -> str | None:
     try:
         with contextlib.chdir(run["workspace"]):
             counts = size_gate.size_counts(
-                start, reference, head_branch=reference.removeprefix("refs/heads/")
+                run.get("size_base", start),
+                reference,
+                head_branch=reference.removeprefix("refs/heads/"),
             )
     except size_gate.SizeCountError, OSError:
         return None

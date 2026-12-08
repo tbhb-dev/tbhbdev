@@ -161,6 +161,32 @@ def test_build_blocks_an_over_limit_branch_until_the_cap(
     assert stop("claude", CLAUDE) == ""
 
 
+def test_build_sizes_a_start_ref_run_against_the_pull_request_base(
+    run: run_stop_hook.StopRun,
+    stop: Callable[[str, Mapping[str, object]], str],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _, clone = repository(tmp_path)
+    git(clone, "switch", "-c", "agent/example")
+    run.update(profile="build", start=git(clone, "rev-parse", "HEAD"))
+    commit(clone, "finished")
+    calls: list[tuple[str, str]] = []
+
+    def count(base: str, head: str, **_: object) -> run_stop_hook.size_gate.SizeCounts:
+        calls.append((base, head))
+        return run_stop_hook.size_gate.SizeCounts(12, 400, 12, 1500, None)
+
+    monkeypatch.setattr(run_stop_hook.size_gate, "size_counts", count)
+    assert stop("claude", CLAUDE) == ""
+    run["size_base"] = "refs/remotes/origin/main"
+    assert stop("claude", CLAUDE) == ""
+    assert calls == [
+        (run["start"], run["reference"]),
+        ("refs/remotes/origin/main", run["reference"]),
+    ]
+
+
 def test_build_allows_an_under_limit_or_unreadable_count(
     run: run_stop_hook.StopRun,
     stop: Callable[[str, Mapping[str, object]], str],
