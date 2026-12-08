@@ -1,0 +1,9 @@
+---
+galaxy_info:
+  author: tbhb
+  description: Install the pinned nats-server release and run it with JetStream under systemd
+  license: Apache-2.0
+  platforms:
+    - name: Ubuntu
+      versions:
+        - resolute

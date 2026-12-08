@@ -1,0 +1,23 @@
+# {{ ansible_managed }}
+[Unit]
+Description=NATS server with JetStream
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User={{ nats_user }}
+ExecStart={{ nats_binary }} -c {{ nats_config }} -m {{ nats_monitor_port }}
+# SIGUSR2 puts the server in lame duck mode; it exits when the period ends.
+KillSignal=SIGUSR2
+TimeoutStopSec={{ nats_lame_duck_seconds + nats_lame_duck_grace_seconds + 30 }}s
+Restart=on-failure
+LimitNOFILE=800000
+MemoryMax={{ nats_memory_max }}
+CPUWeight={{ nats_cpu_weight }}
+IOWeight={{ nats_io_weight }}
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths={{ nats_store_dir }} {{ nats_log_dir }}
+
+[Install]
+WantedBy=multi-user.target
