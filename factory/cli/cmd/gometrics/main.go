@@ -6,6 +6,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,6 +18,7 @@ import (
 	"maps"
 	"math"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -137,7 +139,9 @@ func load(dir string) ([]*packages.Package, error) {
 	patterns := []string{"./..."}
 
 	if workspace != "off" {
-		output, listErr := goOutput(dir, workspace, "list", "-m", "-f", "{{.Path}}/...")
+		output, listErr := goOutput(
+			exec.CommandContext(context.Background(), "go", "list", "-m", "-f", "{{.Path}}/..."), dir, workspace,
+		)
 		if listErr != nil {
 			return nil, fmt.Errorf("list Go workspace modules: %w", listErr)
 		}

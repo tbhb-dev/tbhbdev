@@ -10,14 +10,13 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 )
 
-// goOutput runs the go command in dir with the workspace the report measures.
-func goOutput(dir, workspace string, args ...string) (string, error) {
-	//nolint:gosec // Only this package's fixed go subcommands are run.
-	command := exec.CommandContext(context.Background(), "go", args...)
+// goOutput runs a go command in dir with the workspace the report measures.
+func goOutput(command *exec.Cmd, dir, workspace string) (string, error) {
 	command.Dir = dir
 
 	var stderr bytes.Buffer
@@ -28,7 +27,7 @@ func goOutput(dir, workspace string, args ...string) (string, error) {
 
 	output, err := command.Output()
 	if err != nil {
-		return "", fmt.Errorf("go %s: %w: %s", strings.Join(args, " "), err, strings.TrimSpace(stderr.String()))
+		return "", fmt.Errorf("%s: %w: %s", strings.Join(command.Args, " "), err, strings.TrimSpace(stderr.String()))
 	}
 
 	return string(output), nil
@@ -57,7 +56,9 @@ func dependencies(dir string) ([]string, int, error) {
 		return nil, 0, err
 	}
 
-	listing, err := goOutput(dir, workspace, "list", "-m", "-f", "{{.Path}} {{.GoMod}}")
+	listing, err := goOutput(
+		exec.CommandContext(context.Background(), "go", "list", "-m", "-f", "{{.Path}} {{.GoMod}}"), dir, workspace,
+	)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -81,7 +82,7 @@ func dependencies(dir string) ([]string, int, error) {
 	direct := []string{}
 
 	for _, manifest := range manifests {
-		required, editErr := requirements(dir, workspace, manifest)
+		required, editErr := requirements(workspace, manifest)
 		if editErr != nil {
 			return nil, 0, editErr
 		}
@@ -100,18 +101,20 @@ func dependencies(dir string) ([]string, int, error) {
 }
 
 // requirements reads the modules that a go.mod requires without "// indirect".
-func requirements(dir, workspace, manifest string) ([]string, error) {
-	text, err := goOutput(dir, workspace, "mod", "edit", "-json", manifest)
+func requirements(workspace, manifest string) ([]string, error) {
+	text, err := goOutput(
+		exec.CommandContext(context.Background(), "go", "mod", "edit", "-json"), filepath.Dir(manifest), workspace,
+	)
 	if err != nil {
 		return nil, err
 	}
 
-	//nolint:tagliatelle // go mod edit -json spells its keys in Pascal case.
+	// go mod edit -json spells its keys in Pascal case, which the decoder matches without tags.
 	var parsed struct {
 		Require []struct {
-			Path     string `json:"Path"`
-			Indirect bool   `json:"Indirect"`
-		} `json:"Require"`
+			Path     string
+			Indirect bool
+		}
 	}
 
 	err = json.Unmarshal([]byte(text), &parsed)
@@ -133,7 +136,7 @@ func requirements(dir, workspace, manifest string) ([]string, error) {
 // reachableModules counts the external module paths that the workspace
 // modules reach in `go mod graph`.
 func reachableModules(dir, workspace string, own map[string]bool, external func(string) bool) (int, error) {
-	graph, err := goOutput(dir, workspace, "mod", "graph")
+	graph, err := goOutput(exec.CommandContext(context.Background(), "go", "mod", "graph"), dir, workspace)
 	if err != nil {
 		return 0, err
 	}
