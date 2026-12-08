@@ -24,14 +24,14 @@ None.
 
 - **Decided:** 2026-12-08, by ops.
 - **Rule:** a systemd timer on the worker's host renews the leaf every 24 hours and writes it to `<certificate-directory>`, the same path the other workers use. The worker reloads the files without a restart. [Appendix E](E-host-health-worker.md#renewal-path) gives the steps.
-- **Why:** leaves last 72 hours, so a daily renewal leaves two failed runs of slack, and the alert at 24 hours of life left covers a stuck timer.
+- **Why:** leaves last 72 hours. A daily renewal leaves room for two failed runs, and the alert at 24 hours of life left catches a stuck timer.
 - **Undo:** two-way door. Change the timer or its interval in a reviewed pull request.
 - **Record:** the pull request that adds this decision.
 
 ### D16: which identity does the host-health worker use?
 
 - **Decided:** 2026-12-08, by ops.
-- **Rule:** the worker presents its own client leaf from the internal certificate authority, with the identity `<host-health-identity>`, which no other client shares. The leaf gets no rights beyond those every valid client certificate has under [D2](#d2-is-mutual-transport-layer-security-the-only-access-control-on-the-frontend).
+- **Rule:** the worker presents its own client leaf from the internal certificate authority. The leaf has the identity `<host-health-identity>`, and no other client shares it. The leaf has the same rights as every valid client certificate under [D2](#d2-is-mutual-transport-layer-security-the-only-access-control-on-the-frontend).
 - **Why:** a distinct identity lets ops revoke this worker alone and tell its requests apart in the server logs.
 - **Undo:** two-way door. Issue a new leaf with another identity.
 - **Record:** the pull request that adds this decision.
@@ -107,7 +107,7 @@ None.
 ### D7. Which namespaces exist, and who creates them?
 
 - **Decided:** 2026-11-24, by ops. Amended 2026-12-08.
-- **Rule:** ops creates `workflows` with 14 days of retention and `sandbox` with 1 day, through a one-shot job that skips a namespace that already exists. Archival stays off. The `workflows` namespace also carries the `host-health` task queue, which the host-health worker polls ([Appendix E](E-host-health-worker.md)).
+- **Rule:** ops creates `workflows` with 14 days of retention and `sandbox` with 1 day, through a one-shot job that skips a namespace that already exists. Archival stays off. The `workflows` namespace also holds the `host-health` task queue, which the host-health worker polls ([Appendix E](E-host-health-worker.md)).
 - **Undo:** two-way door. Change the retention, or delete a namespace.
 - **Record:** the pull request that amends this decision.
 

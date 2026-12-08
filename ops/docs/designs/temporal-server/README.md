@@ -40,7 +40,7 @@ The operator decided D1, D2, and D3, and ops decided D4 to D14, all on 2026-11-2
 - [D4](D-decisions.md#d4-does-temporal-run-as-one-process-or-as-separate-services): one process runs all four services.
 - [D5](D-decisions.md#d5-how-do-schema-setup-and-upgrades-run): a schema job runs before the server on every deploy, and upgrades move one minor version at a time.
 - [D6](D-decisions.md#d6-how-does-the-web-ui-serve-the-operator): the Web UI answers through an HTTPS proxy and a Tailscale Service, read-only.
-- [D7](D-decisions.md#d7-which-namespaces-exist-and-who-creates-them): ops creates `workflows` with 14 days of retention and `sandbox` with 1 day, and `workflows` carries the `host-health` task queue.
+- [D7](D-decisions.md#d7-which-namespaces-exist-and-who-creates-them): ops creates `workflows` with 14 days of retention and `sandbox` with 1 day, and `workflows` holds the `host-health` task queue.
 - [D8](D-decisions.md#d8-how-are-the-databases-backed-up): the shared instance's nightly encrypted dump covers both databases and keeps 7 daily and 4 weekly copies, and a dump precedes every upgrade.
 - [D9](D-decisions.md#d9-where-does-the-temporal-database-live): the databases live in the shared Postgres instance, with no second instance.
 - [D10](D-decisions.md#d10-where-do-the-credentials-live): credentials live in a new vault, and git holds only references.
@@ -158,4 +158,4 @@ These wait for a need, and nothing in today's deploy depends on them:
 - [B. Alternatives considered](B-alternatives.md): the options not taken, and why.
 - [C. Deployment](C-deployment.md): the Compose sketch, ports, credentials, observability, and backups.
 - [D. Decisions](D-decisions.md): 0 open, then the decided record.
-- [E. Host-health worker](E-host-health-worker.md): the sweep, the identity, and the renewal path of the host-health worker.
+- [E. Host-health worker](E-host-health-worker.md): how the host-health worker sweeps hosts, which identity it uses, and how its certificate renews.
