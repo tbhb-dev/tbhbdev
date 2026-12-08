@@ -1,5 +1,6 @@
 """Move Touches: lines before ## Context to the end of ## Context."""
 
+import contextlib
 import re
 import sys
 from typing import cast
@@ -11,8 +12,9 @@ from tbhbdev.content.issue_client import audit as _audit
 from tbhbdev.content.issue_client import visibility as _visibility
 from tbhbdev.content.issues import IssueRef
 from tbhbdev.content_model import Json, render_issue_body, split_issue_record
-from tbhbdev.prose_check import ProseRefused, check_prose
+from tbhbdev.pull_request import prose as pr_prose
 from tbhbdev.pull_request.body import fence_flags
+from tbhbdev.pull_request.draft import DRAFT
 from tbhbdev.support.exit_codes import EXIT_ERROR, EXIT_FAILURE, EXIT_OK, EXIT_USAGE
 from tbhbdev.support.tools import root
 
@@ -117,7 +119,11 @@ def _patch_body(
 ) -> None:
     repo = f"{ref.owner}/{ref.repo}"
     content.check_text(api, new_body, "issue body", _visibility(api, repo), repo=repo)
-    check_prose(new_body, "issue body", root=root())
+    with contextlib.chdir(root()):
+        problems = pr_prose.lint(new_body.splitlines(), 1, path=DRAFT)
+    if problems:
+        lines = [f"line {n}: {rule}" for n, rule in problems]
+        raise content.Refused("\n".join(["issue body", *lines]))
     if dry_run:
         return
     latest = api.rest("GET", ref.path)
@@ -147,7 +153,7 @@ def run(targets: list[str], *, dry_run: bool, prog: str) -> int:
     except _UsageError as exc:
         print(f"{prog}: {exc}", file=sys.stderr)
         return EXIT_USAGE
-    except (content.Refused, issue_journal.JournalConflict, ProseRefused) as exc:
+    except (content.Refused, issue_journal.JournalConflict) as exc:
         print(f"{prog}: {exc}", file=sys.stderr)
         return EXIT_FAILURE
     except (OSError, RuntimeError, TypeError, ValueError, SubprocessError) as exc:
