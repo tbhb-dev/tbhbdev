@@ -81,6 +81,7 @@ func main() {
 		Stdin:  os.Stdin,
 		Stdout: os.Stdout,
 		Stderr: os.Stderr,
+		Getenv: nil,
 	}, map[string]cli.Command{
 		"hook": runHook,
 		"work": func(_ context.Context, command cli.CommandInvocation) int {
