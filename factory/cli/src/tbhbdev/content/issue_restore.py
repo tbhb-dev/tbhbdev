@@ -300,9 +300,10 @@ def _restore(bundle: Path, staging: Path, expected: str | None, *, apply: bool) 
     names: dict[str, str] = {}
     ids: dict[str, str] = {}
     steps, conflicts = _plan(records, _staged(staging), staging, names, ids)
-    more, clashes = _state(staging, payloads, names, ids)
-    steps += more
-    conflicts += clashes
+    if payloads:
+        more, clashes = _state(staging, payloads, names, ids)
+        steps += more
+        conflicts += clashes
     result |= {"conflicts": conflicts}
     result["operations"] = [
         {"op": s.op, "path": s.path, "sha256": sha256(s.text.encode()).hexdigest()}

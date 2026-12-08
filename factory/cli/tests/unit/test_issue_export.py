@@ -629,3 +629,65 @@ def test_restore_reports_plan_rows_it_cannot_place(
     _reseal(recovery, "plan_order", ["plan-a", _ADDRESS])
     with pytest.raises(restore.Refused):
         _restored(recovery, stage, capsys, apply=False)
+
+
+def _reseal_empty(recovery: Path, name: str) -> None:
+    (recovery / f"{name}-1.json").unlink()
+    manifest = json.loads((recovery / "manifest.json").read_bytes())
+    manifest["payloads"][name] = {"count": 0, "pages": []}
+    (recovery / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+
+@pytest.mark.usefixtures("github")
+def test_restore_of_an_issue_only_export_leaves_recovery_files_alone(
+    recovery: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    stage = tmp_path / "stage"
+    _restored(recovery, stage, capsys)
+    recovery_files = [
+        stage / "plans/plan-a.json",
+        stage / "state/leases.json",
+        stage / restore.BASE,
+    ]
+    saved = {path: path.read_bytes() for path in recovery_files}
+
+    status, plain = _export(capsys)
+    assert status == 0
+    assert "payloads" not in plain
+    issues = cast("list[dict[str, object]]", plain["issues"])
+    issues[0]["title"] = "Retitled"
+    bundle = tmp_path / "plain.json"
+    bundle.write_text(json.dumps(plain), encoding="utf-8")
+
+    restore.run_if_requested(_namespace(bundle, stage))
+    checked = _output(capsys)
+    assert checked["conflicts"] == []
+    assert checked["operations"]
+    assert all(
+        not op["path"].startswith(("plans/", "state/")) and op["path"] != restore.BASE
+        for op in checked["operations"]
+    )
+
+    digest = checked["digest"]
+    restore.run_if_requested(_namespace(bundle, stage, digest, apply=True))
+    assert _output(capsys)["applied"] is True
+    titles = [
+        json.loads(p.read_text("utf-8"))["title"] for p in stage.glob("*/*/*.json")
+    ]
+    assert "Retitled" in titles
+    assert {path: path.read_bytes() for path in recovery_files} == saved
+
+
+@pytest.mark.usefixtures("github")
+def test_restore_of_a_sealed_snapshot_without_plan_rows_removes_saved_positions(
+    recovery: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    stage = tmp_path / "stage"
+    _restored(recovery, stage, capsys)
+    plan = stage / "plans/plan-a.json"
+    assert json.loads(plan.read_text("utf-8")) == {"positions": {"issue-title": 3}}
+
+    _reseal_empty(recovery, "plan_order")
+    result = _restored(recovery, stage, capsys)
+    assert (result["conflicts"], result["applied"]) == ([], True)
+    assert json.loads(plan.read_text("utf-8")) == {"positions": {}}
