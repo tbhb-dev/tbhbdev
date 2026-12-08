@@ -15,15 +15,19 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
+STAGES = "affected-tests gazelle prose lint-baselines"
+MISSING = "no preflight result for {sha}: stages without a pass: " + STAGES
+
+
 @pytest.mark.parametrize(
     ("case", "reason"),
     [
         ("pass", ""),
-        ("absent", "no preflight result for {sha}"),
-        ("other", "no preflight result for {sha}"),
-        ("invalid", "no preflight result for {sha}"),
-        ("base", "no preflight result for {sha}"),
-        ("result", "no preflight result for {sha}"),
+        ("absent", MISSING),
+        ("other", MISSING),
+        ("invalid", MISSING),
+        ("base", MISSING),
+        ("result", MISSING),
         ("tree", "record for {sha} names a different tree"),
         ("fail", "preflight failed at {sha}: gazelle prose"),
         ("exempt", ""),
@@ -68,7 +72,27 @@ def test_problem_reports_git_errors(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(preflight_gate.subprocess, "run", Mock(return_value=probe))
 
     assert preflight_gate.problem(sha) == (
-        f"no preflight result for {sha}; CI is the full check"
+        MISSING.format(sha=sha) + "; CI is the full check"
+    )
+
+
+def test_refusal_lists_stages_without_a_pass(pr_checkout: Path) -> None:
+    _, base = git("rev-parse", "HEAD")
+    source = pr_checkout / "lib/rules/lint/preflight/preflight.py"
+    source.parent.mkdir(parents=True)
+    source.touch()
+    assert git("add", str(source))[0] == 0
+    assert git("commit", "-qm", "Add preflight")[0] == 0
+    _, head = git("rev-parse", "HEAD")
+    records = pr_checkout / ".git" / "tbhbdev-preflight"
+    records.mkdir()
+    (records / f"{head}.stages").write_text(
+        f"base {base} merge-base {base}\ngazelle PASS\nprose PASS\n", encoding="utf-8"
+    )
+
+    assert preflight_gate.problem(head) == (
+        f"no preflight result for {head}: stages without a pass: "
+        "affected-tests lint-baselines; CI is the full check"
     )
 
 
@@ -94,7 +118,10 @@ def test_stage_record_does_not_satisfy_gate(pr_checkout: Path) -> None:
     (records / f"{head}.stages").write_text(
         f"base {base}\ngazelle PASS\n", encoding="utf-8"
     )
-    no_result = f"no preflight result for {head}; CI is the full check"
+    no_result = (
+        f"no preflight result for {head}: stages without a pass: "
+        "affected-tests prose lint-baselines; CI is the full check"
+    )
 
     assert preflight_gate.problem(head) == no_result
 
@@ -122,7 +149,7 @@ def test_check_refuses_without_passing_result(pr_checkout: Path, record: str) ->
             f"tree {tree}\nbase {base}\nresult {result}\n", encoding="utf-8"
         )
     expected = {
-        "missing": f"no preflight result for {head}; CI is the full check",
+        "missing": MISSING.format(sha=head) + "; CI is the full check",
         "fail": f"preflight failed at {head}: pyrefly-cli; CI is the full check",
         "pass": "",
     }[record]
@@ -135,7 +162,7 @@ def test_check_refuses_without_passing_result(pr_checkout: Path, record: str) ->
     ("case", "reason"),
     [
         ("pass", ""),
-        ("incomplete", "no preflight result for {sha}"),
+        ("incomplete", MISSING),
         ("tree", "record for {sha} names a different tree"),
         ("fail", "preflight failed at {sha}: prose"),
         ("full-fail", "preflight failed at {sha}: actionlint"),
