@@ -211,7 +211,7 @@ def test_clean_and_ensure_head(
     )
     assert not edge.clean(repo, env)
     _git(repo, env, "checkout", "-q", base)
-    git.side_effect = fail_on("submodule")
+    git.mock.configure_mock(side_effect=fail_on("submodule"))
     sub_err = io.StringIO()
     assert not edge.ensure_head(head, ran=True, cwd=repo, env=env, stderr=sub_err)
     _assert_stopped(sub_err.getvalue())
