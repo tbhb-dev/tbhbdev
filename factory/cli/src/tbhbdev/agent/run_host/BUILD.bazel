@@ -302,6 +302,7 @@ cli_py_library(
         ":command_line",
         ":environment",
         ":preflight",
+        ":run_usage",
         ":telemetry",
         ":trace",
         "//factory/cli/src/tbhbdev/agent:app_server",
