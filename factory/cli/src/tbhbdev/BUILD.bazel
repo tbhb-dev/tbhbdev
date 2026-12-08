@@ -240,7 +240,6 @@ cli_py_library(
         ":content_model",
         "//factory/cli/src/tbhbdev/content:issue_client",
         "//factory/cli/src/tbhbdev/content:issue_edit",
-        "//factory/cli/src/tbhbdev/content:issue_journal",
         "//factory/cli/src/tbhbdev/content:issue_read",
         "//factory/cli/src/tbhbdev/support:exit_codes",
     ],

@@ -5,7 +5,6 @@ import json
 import sys
 from typing import NoReturn, override
 
-from tbhbdev.content import issue_journal
 from tbhbdev.content.issue_client import IssueRef, SubprocessError
 from tbhbdev.content.issue_edit import IssueEdit, edit_issue
 from tbhbdev.content.issue_read import qualified_ref
@@ -76,7 +75,7 @@ def main(argv: list[str], prog: str) -> int:
     except _UsageError as exc:
         print(f"{prog} edit: {exc}", file=sys.stderr)
         return EXIT_USAGE
-    except (Refused, issue_journal.JournalConflict) as exc:
+    except Refused as exc:
         print(f"{prog} edit: {exc}", file=sys.stderr)
         return EXIT_FAILURE
     except (OSError, RuntimeError, TypeError, ValueError, SubprocessError) as exc:

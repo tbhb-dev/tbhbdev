@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from tbhbdev import cli
+from tbhbdev.content_model import Refused
 
 if TYPE_CHECKING:
     from types import SimpleNamespace
@@ -40,9 +41,33 @@ def test_issue_edit_calls_edit_issue(
     assert json.loads(capsys.readouterr().out)["dry_run"] is dry_run
 
 
-@pytest.mark.parametrize("argv", [["edit", "not-a-ref"], ["edit", "o/r#7", "--bogus"]])
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["edit", "not-a-ref"],
+        ["edit", "o/r#7", "--bogus"],
+        ["edit", "o/r#7", "--section", "no-separator"],
+    ],
+)
 def test_issue_edit_usage_errors(
     argv: list[str], capsys: pytest.CaptureFixture[str]
 ) -> None:
     assert cli.main(["issue", *argv]) == 64
+    assert capsys.readouterr().err.startswith("tbhbdev issue edit: ")
+
+
+@pytest.mark.parametrize(
+    ("error", "expected"), [(Refused("no"), 1), (ValueError("bad"), 2)]
+)
+def test_issue_edit_failures(
+    error: Exception,
+    expected: int,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    def fake(*_args: object, **_kwargs: object) -> dict[str, object]:
+        raise error
+
+    monkeypatch.setattr("tbhbdev.issue_edit.edit_issue", fake)
+    assert cli.main(["issue", "edit", "o/r#7"]) == expected
     assert capsys.readouterr().err.startswith("tbhbdev issue edit: ")

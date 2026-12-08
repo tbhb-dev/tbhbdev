@@ -424,6 +424,7 @@ cli_py_test(
     imports = [".."],
     deps = [
         "//factory/cli/src/tbhbdev:cli",
+        "//factory/cli/src/tbhbdev:content_model",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
