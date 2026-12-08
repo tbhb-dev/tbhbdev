@@ -1,0 +1,16 @@
+---
+- name: stop | Ask the server for lame duck mode
+  ansible.builtin.command:
+    argv: "{{ nats_stop_command }}"
+  changed_when: true
+
+# The stop command returns before the server drains and exits, so wait for the process itself.
+- name: stop | Wait for the old process to exit
+  ansible.builtin.command:
+    argv: [ps, -p, "{{ nats_old_pid }}"]
+  register: nats_old_alive
+  until: nats_old_alive.rc != 0
+  retries: "{{ nats_stop_wait_retries }}"
+  delay: "{{ nats_stop_wait_delay }}"
+  changed_when: false
+  failed_when: nats_old_alive.rc == 0

@@ -1,0 +1,23 @@
+# {{ ansible_managed }}
+[Unit]
+Description=NATS server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User={{ nats_user }}
+Group={{ nats_group }}
+ExecStart={{ nats_bin }} -c {{ nats_config }}
+ExecReload=/bin/kill -HUP $MAINPID
+# SIGUSR2 puts the server into lame duck mode, so a plain stop drains clients.
+KillSignal=SIGUSR2
+TimeoutStopSec={{ nats_stop_timeout }}
+Restart=on-failure
+LimitNOFILE=800000
+MemoryMax={{ nats_memory_limit }}
+CPUWeight={{ nats_cpu_weight }}
+IOWeight={{ nats_io_weight }}
+
+[Install]
+WantedBy=multi-user.target

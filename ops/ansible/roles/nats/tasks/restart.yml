@@ -1,0 +1,27 @@
+---
+- name: restart | Read the main process of the unit
+  ansible.builtin.command:
+    argv: [systemctl, show, nats, --property=MainPID, --value]
+  register: nats_main_pid
+  changed_when: false
+  failed_when: false
+  when: ansible_facts.system == 'Linux'
+
+- name: restart | Read the process of the daemon
+  ansible.builtin.command:
+    argv: [/bin/launchctl, print, "system/{{ nats_launchd_label }}"]
+  register: nats_daemon_state
+  changed_when: false
+  failed_when: false
+  when: ansible_facts.system == 'Darwin'
+
+- name: restart | Take the old process ID
+  ansible.builtin.set_fact:
+    nats_old_pid: >-
+      {{ (nats_main_pid.stdout | default('') | trim) if ansible_facts.system == 'Linux'
+      else (nats_daemon_state.stdout | default('') | regex_search('pid = ([0-9]+)', '\\1') | first | default('')) }}
+  when: not ansible_check_mode
+
+- name: restart | Stop the old server and wait for it to exit
+  ansible.builtin.include_tasks: stop.yml
+  when: not ansible_check_mode and nats_old_pid not in ['', '0']

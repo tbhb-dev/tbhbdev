@@ -1,0 +1,40 @@
+---
+- name: install | Create the service group
+  ansible.builtin.group:
+    name: "{{ nats_group }}"
+    system: true
+
+- name: install | Create the service account
+  ansible.builtin.user:
+    name: "{{ nats_user }}"
+    group: "{{ nats_group }}"
+    system: true
+    shell: /usr/bin/false
+    create_home: false
+
+- name: install | Create the install directory
+  ansible.builtin.file:
+    path: "{{ nats_bin | dirname }}"
+    state: directory
+    owner: root
+    mode: "0755"
+
+- name: install | Download the release archive
+  ansible.builtin.get_url:
+    url: "https://github.com/nats-io/nats-server/releases/download/v{{ nats_version }}/{{ nats_archive }}"
+    dest: "{{ nats_root }}/{{ nats_archive }}"
+    checksum: "sha256:{{ nats_archive_sha256[nats_platform] }}"
+    owner: root
+    mode: "0644"
+  vars:
+    nats_archive: "nats-server-v{{ nats_version }}-{{ nats_platform | replace('_', '-') }}.tar.gz"
+
+- name: install | Unpack the binary
+  ansible.builtin.unarchive:
+    src: "{{ nats_root }}/nats-server-v{{ nats_version }}-{{ nats_platform | replace('_', '-') }}.tar.gz"
+    dest: "{{ nats_bin | dirname }}"
+    remote_src: true
+    extra_opts: [--strip-components=1]
+    creates: "{{ nats_bin }}"
+    owner: root
+  notify: Stop NATS in lame duck mode

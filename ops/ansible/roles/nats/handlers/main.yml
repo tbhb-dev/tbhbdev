@@ -1,0 +1,4 @@
+---
+# The server starts again in start.yml, after every changed file is in place.
+- name: Stop NATS in lame duck mode
+  ansible.builtin.include_tasks: restart.yml

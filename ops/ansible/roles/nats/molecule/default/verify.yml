@@ -1,0 +1,74 @@
+---
+- name: Verify
+  hosts: nats
+  become: true
+  tasks:
+    - name: Read the configuration file
+      ansible.builtin.stat:
+        path: /etc/nats/nats.conf
+      register: nats_conf
+
+    - name: Check the configuration is closed to others
+      ansible.builtin.assert:
+        that:
+          - nats_conf.stat.mode == '0640'
+          - nats_conf.stat.pw_name == 'root'
+          - nats_conf.stat.gr_name == 'nats'
+
+    - name: Read the server's account
+      ansible.builtin.command: ps -o user= -C nats-server
+      register: nats_process
+      changed_when: false
+
+    - name: Check the server runs as the service account
+      ansible.builtin.assert:
+        that: nats_process.stdout | trim == 'nats'
+
+- name: Verify the cluster
+  hosts: nats[0]
+  become: true
+  vars:
+    nats_trust_file: "{{ lookup('env', 'MOLECULE_EPHEMERAL_DIRECTORY') }}/trust.json"
+  tasks:
+    - name: Write the user credentials
+      ansible.builtin.copy:
+        content: "{{ (lookup('file', nats_trust_file) | from_json).creds }}"
+        dest: /tmp/app.creds
+        mode: "0600"
+      no_log: true
+
+    - name: Add a replicated stream
+      ansible.builtin.command:
+        argv:
+          - nats
+          - --server
+          - nats://127.0.0.1:4222
+          - --creds
+          - /tmp/app.creds
+          - stream
+          - add
+          - TEST
+          - --subjects
+          - "test.>"
+          - --replicas
+          - "3"
+          - --storage
+          - file
+          - --defaults
+      changed_when: true
+      retries: 10
+      delay: 3
+      register: nats_stream
+      until: nats_stream.rc == 0
+
+    - name: Read the stream
+      ansible.builtin.command:
+        argv: [nats, --server, "nats://127.0.0.1:4222", --creds, /tmp/app.creds, stream, info, TEST, --json]
+      register: nats_info
+      changed_when: false
+
+    - name: Check three replicas serve it
+      ansible.builtin.assert:
+        that:
+          - (nats_info.stdout | from_json).config.num_replicas == 3
+          - (nats_info.stdout | from_json).cluster.replicas | length == 2

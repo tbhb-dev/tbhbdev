@@ -1,0 +1,45 @@
+---
+- name: config | Create the directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: "{{ item.owner }}"
+    group: "{{ nats_group }}"
+    mode: "0750"
+  loop:
+    - {path: "{{ nats_config | dirname }}", owner: root}
+    - {path: "{{ nats_store_dir }}", owner: "{{ nats_user }}"}
+    - {path: "{{ nats_log_dir }}", owner: "{{ nats_user }}"}
+
+# The file holds the route password, so only the service group reads it.
+- name: config | Render the server configuration
+  ansible.builtin.template:
+    src: "{{ role_path }}/../../../apps/nats/nats.conf.j2"
+    dest: "{{ nats_config }}"
+    owner: root
+    group: "{{ nats_group }}"
+    mode: "0640"
+    validate: "{{ nats_bin }} -t -c %s"
+  vars:
+    node_class: voter
+    server_name: "{{ nats_server_name }}"
+    client_addr: "{{ nats_client_addr }}"
+    client_port: "{{ nats_client_port }}"
+    cluster_name: "{{ nats_cluster_name }}"
+    cluster_addr: "{{ nats_cluster_addr }}"
+    cluster_port: "{{ nats_cluster_port }}"
+    routes: "{{ nats_routes }}"
+    route_user: "{{ nats_route_user }}"
+    route_password: "{{ nats_route_password }}"
+    route_auth_timeout: "{{ nats_route_auth_timeout }}"
+    lame_duck_duration: "{{ nats_lame_duck_duration }}"
+    lame_duck_grace_period: "{{ nats_lame_duck_grace_period }}"
+    log_file: "{{ nats_log_dir }}/nats.log"
+    log_size_limit: "{{ nats_log_size_limit }}"
+    log_max_num: "{{ nats_log_max_num }}"
+    store_dir: "{{ nats_store_dir }}"
+    operator_jwt: "{{ nats_operator_jwt }}"
+    system_account: "{{ nats_system_account }}"
+    accounts: "{{ nats_accounts }}"
+  no_log: true
+  notify: Stop NATS in lame duck mode

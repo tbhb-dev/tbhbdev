@@ -1,0 +1,22 @@
+---
+- name: start | Enable and start the unit
+  ansible.builtin.systemd_service:
+    name: nats
+    enabled: true
+    state: started
+  when: ansible_facts.system == 'Linux'
+
+# The daemon stays loaded after a lame duck exit, and kickstart starts it without killing a running one.
+- name: start | Start the daemon
+  ansible.builtin.command:
+    argv: [/bin/launchctl, kickstart, "system/{{ nats_launchd_label }}"]
+  changed_when: false
+  when: ansible_facts.system == 'Darwin'
+
+# The server greets every client connection with an INFO line once it accepts clients.
+- name: start | Wait for the server to accept clients
+  ansible.builtin.wait_for:
+    host: "{{ nats_client_addr }}"
+    port: "{{ nats_client_port }}"
+    search_regex: '^INFO '
+    timeout: 60

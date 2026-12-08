@@ -1,0 +1,6 @@
+---
+- name: launchd | Install the LaunchDaemon
+  ansible.builtin.include_tasks: "{{ role_path }}/../../tasks/launch-daemon.yml"
+  vars:
+    launch_daemon_label: "{{ nats_launchd_label }}"
+    launch_daemon_source: nats.plist.j2

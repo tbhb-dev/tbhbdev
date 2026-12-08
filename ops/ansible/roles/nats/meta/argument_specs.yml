@@ -1,0 +1,63 @@
+---
+argument_specs:
+  main:
+    short_description: Run a NATS voter server from the pinned release binary
+    description:
+      - >-
+          Downloads the release archive and checks its SHA-256, renders the server configuration,
+          and runs the server as a dedicated service account. The role holds no value of any host,
+          so the caller sets every required variable.
+    options:
+      nats_server_name:
+        type: str
+        required: true
+        description: Server name, unique in the cluster.
+      nats_client_addr:
+        type: str
+        required: true
+        description: Address the client port listens on.
+      nats_cluster_name:
+        type: str
+        required: true
+        description: Cluster name shared by every voter.
+      nats_cluster_addr:
+        type: str
+        required: true
+        description: Address the route port listens on.
+      nats_routes:
+        type: list
+        elements: str
+        required: true
+        description: host:port of the other servers' route ports.
+      nats_route_user:
+        type: str
+        required: true
+        description: User name of the route authorization.
+      nats_route_password:
+        type: str
+        required: true
+        description: Password of the route authorization.
+      nats_operator_jwt:
+        type: str
+        required: true
+        description: Operator JWT.
+      nats_system_account:
+        type: str
+        required: true
+        description: Public key of the system account.
+      nats_accounts:
+        type: dict
+        required: true
+        description: Account JWTs by public key, preloaded into the memory resolver.
+      nats_version:
+        type: str
+        description: Release of nats-server to install; the archive checksums must match it.
+      nats_archive_sha256:
+        type: dict
+        description: SHA-256 of the release archive for each of linux_amd64, linux_arm64, darwin_amd64 and darwin_arm64.
+      nats_memory_limit:
+        type: str
+        description: systemd MemoryMax of the unit.
+      nats_credential_min_days:
+        type: int
+        description: Days of validity every credential with an expiry must have left.

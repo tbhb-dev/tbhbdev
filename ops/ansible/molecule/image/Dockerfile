@@ -174,3 +174,18 @@ RUN useradd --create-home --shell /bin/bash ops \
     && chmod 0440 /etc/sudoers.d/ops
 
 FROM base AS agent_capacity
+
+FROM base AS nats
+# The verify step creates the test stream with the nats CLI, pinned by checksum.
+RUN apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends unzip \
+    && rm -rf /var/lib/apt/lists/* \
+    && arch="$(dpkg --print-architecture)" \
+    && case "$arch" in \
+        amd64) sum=9dddf92072bba154c11a08165718fb6ee42af1f25ce4f1bb284d2fc141abcff2 ;; \
+        arm64) sum=7ecb342d66e67eb236d634cd8e9741ab69c53063dc0020e7e4cde05669533404 ;; \
+    esac \
+    && curl --fail --silent --show-error --location -o /tmp/nats.zip "https://github.com/nats-io/natscli/releases/download/v0.5.2/nats-0.5.2-linux-$arch.zip" \
+    && echo "$sum  /tmp/nats.zip" | sha256sum --check \
+    && unzip -j /tmp/nats.zip '*/nats' -d /usr/local/bin \
+    && rm /tmp/nats.zip

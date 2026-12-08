@@ -1,0 +1,10 @@
+---
+# nats is a placeholder group: the deployment inventory names the voter hosts.
+# One host at a time, so a restart never takes two voters down together.
+- name: Run the NATS voters
+  hosts: nats
+  serial: 1
+  gather_facts: true
+  become: true
+  roles:
+    - nats

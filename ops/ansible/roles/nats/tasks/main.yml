@@ -1,0 +1,35 @@
+---
+- name: Check the credentials
+  ansible.builtin.assert:
+    that:
+      - >-
+        ((item.split('.')[1] | replace('-', '+') | replace('_', '/') ~ '===')
+        | b64decode | from_json).exp | default(4102444800)
+        - now(utc=true).timestamp() > nats_credential_min_days * 86400
+    quiet: true
+  loop: "{{ [nats_operator_jwt] + (nats_accounts.values() | list) }}"
+  loop_control:
+    label: credential
+  no_log: true
+
+- name: Install the release binary
+  ansible.builtin.include_tasks: install.yml
+
+- name: Render the configuration
+  ansible.builtin.include_tasks: config.yml
+
+- name: Run the server under systemd
+  ansible.builtin.include_tasks: systemd.yml
+  when: ansible_facts.system == 'Linux'
+
+- name: Run the server under launchd
+  ansible.builtin.include_tasks: launchd.yml
+  when: ansible_facts.system == 'Darwin'
+
+# A changed binary, configuration or unit stops the server in lame duck mode here.
+- name: Apply the changes
+  ansible.builtin.meta: flush_handlers
+
+- name: Start the server
+  ansible.builtin.include_tasks: start.yml
+  when: not ansible_check_mode

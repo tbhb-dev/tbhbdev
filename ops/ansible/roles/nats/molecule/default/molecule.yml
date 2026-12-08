@@ -1,0 +1,44 @@
+---
+# Three privileged containers run systemd as PID 1 on one Docker network, so
+# the servers form routes by container name.
+dependency:
+  name: galaxy
+  enabled: false
+driver:
+  name: docker
+platforms:
+  - &voter
+    name: nats-1-${MOLECULE_RUN_ID:-local}
+    groups: [nats]
+    image: ${MOLECULE_IMAGE}
+    pre_build_image: true
+    privileged: true
+    command: /sbin/init
+    cgroupns_mode: host
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+    tmpfs:
+      - /run
+      - /tmp
+    networks:
+      - name: nats-${MOLECULE_RUN_ID:-local}
+  - <<: *voter
+    name: nats-2-${MOLECULE_RUN_ID:-local}
+  - <<: *voter
+    name: nats-3-${MOLECULE_RUN_ID:-local}
+prerun: false
+provisioner:
+  name: ansible
+  connection_options:
+    ansible_connection: community.docker.docker_api
+verifier:
+  name: ansible
+scenario:
+  test_sequence:
+    - destroy
+    - syntax
+    - create
+    - converge
+    - idempotence
+    - verify
+    - destroy

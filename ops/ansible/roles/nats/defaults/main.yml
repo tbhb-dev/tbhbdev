@@ -1,0 +1,40 @@
+---
+nats_version: "2.15.3"
+# From the release's own SHA256SUMS file.
+nats_archive_sha256:
+  linux_amd64: 32e18c1e78d7ef4f86e483070eef3abb2647c3d4d67e29668077c7ad81da0797
+  linux_arm64: 4a2088b3ec7103bf79d6484f55e80ab5d10204811d9ae6f7a33e8544d98dd45d
+  darwin_amd64: d274cfb9d6e26ffbb04007bfe744d46a8b4f4e5d218741f8ee89aa687c658bc1
+  darwin_arm64: a7e25e32247024449e32dcb7129ff416dca3a2cd569fe3c205603ecf8fe5f810
+
+nats_user: nats
+nats_group: nats
+nats_root: /opt/nats
+nats_bin: "{{ nats_root }}/{{ nats_version }}/nats-server"
+nats_config_dir: /etc/nats
+nats_config: /etc/nats/nats.conf
+nats_store_dir: /var/lib/nats
+nats_log_dir: /var/log/nats
+
+nats_client_port: 4222
+nats_cluster_port: 6222
+nats_route_auth_timeout: 2
+nats_lame_duck_duration: 2m
+nats_lame_duck_grace_period: 10s
+nats_log_size_limit: 52428800
+nats_log_max_num: 7
+
+# The unit's limits. launchd has no equivalent.
+nats_memory_limit: 2G
+nats_cpu_weight: 200
+nats_io_weight: 200
+nats_stop_timeout: 180
+nats_launchd_label: io.nats.server
+
+# A credential with less validity left than this fails the run.
+nats_credential_min_days: 14
+
+# The stop command asks for lame duck mode and returns at once; the restart then waits for the exit.
+nats_stop_command: ["{{ nats_bin }}", --signal, "ldm={{ nats_old_pid }}"]
+nats_stop_wait_retries: 60
+nats_stop_wait_delay: 5

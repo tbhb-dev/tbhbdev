@@ -1,0 +1,34 @@
+---
+# The trust is made once, so a second converge renders the same files.
+- name: Make the credentials
+  hosts: localhost
+  gather_facts: false
+  vars:
+    nats_trust_file: "{{ lookup('env', 'MOLECULE_EPHEMERAL_DIRECTORY') }}/trust.json"
+  tasks:
+    - name: Generate an operator, accounts and a user
+      ansible.builtin.command:
+        argv: [python3, "{{ playbook_dir }}/files/trust.py", "{{ nats_trust_file }}"]
+        creates: "{{ nats_trust_file }}"
+
+- name: Converge
+  hosts: nats
+  become: true
+  vars:
+    nats_trust_file: "{{ lookup('env', 'MOLECULE_EPHEMERAL_DIRECTORY') }}/trust.json"
+  roles:
+    - role: nats
+      vars:
+        nats_trust: "{{ lookup('file', nats_trust_file) | from_json }}"
+        nats_server_name: "{{ inventory_hostname }}"
+        nats_client_addr: 0.0.0.0
+        nats_cluster_name: molecule
+        nats_cluster_addr: 0.0.0.0
+        nats_routes: >-
+          {{ groups['nats'] | difference([inventory_hostname])
+          | map('regex_replace', '$', ':6222') | list }}
+        nats_route_user: route
+        nats_route_password: molecule-route-secret
+        nats_operator_jwt: "{{ nats_trust.operator_jwt }}"
+        nats_system_account: "{{ nats_trust.system_account }}"
+        nats_accounts: "{{ nats_trust.accounts }}"
