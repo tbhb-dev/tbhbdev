@@ -11,7 +11,7 @@ updated: "2026-12-08"
 
 # Go command-line tool standard
 
-<!-- cspell:words cobra pflag testscript -->
+<!-- cspell:words forbidigo testscript -->
 
 ## Purpose
 
@@ -20,7 +20,7 @@ Stable rule IDs (`go-cli-NNN`) let reviews and build briefs cite the same obliga
 
 ## Scope
 
-This standard applies to every Go binary in this repository, including service binaries, and to each command in its tree.
+This standard applies to every Go binary in this repository, service binaries included, and to each command in its tree.
 The [human command-line experience](ux-cli-human.md), [agent command-line experience](ux-cli-agent.md), and [configuration](configuration.md) standards set the output, input, and settings these commands use.
 The [output and exit status design](../../factory/docs/designs/go-cli-bootstrap/C-output-and-errors.md) sets the exit classes.
 
@@ -33,14 +33,14 @@ The [output and exit status design](../../factory/docs/designs/go-cli-bootstrap/
 | `go-cli-003` | `must` | Let a namespace construct and register only its own children. | A command can move or go away without edits elsewhere. | `go_arch_lint_test` (per-module `.go-arch-lint.yml`) and pull request review |
 | `go-cli-004` | `must` | Build the tree without reading configuration, credentials, or the network, and defer those reads to the command's run function. | Help, version, and completion work with a broken environment. | Pull request review (`TestTreeBuildReadsNothing`) |
 | `go-cli-005` | `must` | Give each command a runner argument that a test can replace, and keep the parsing in the constructor separate from the work in the runner. | A test checks the parsed request without running the command. | Pull request review (`TestConstructorPassesRequest`) |
-| `go-cli-006` | `must` | Copy into a command's options only the factory fields that the command uses, and pass domain code values instead of the factory. | The options show a command's dependencies, and domain code stays free of the command layer. | `go_arch_lint_test` and pull request review |
+| `go-cli-006` | `must` | Copy into a command's options only the factory fields that the command uses, and pass domain code values instead of the factory. | The options show a command's dependencies, and domain code has no import of the command layer. | `go_arch_lint_test` and pull request review |
 | `go-cli-007` | `must` | Name each runnable path `<noun> <verb>` or `<noun> <noun> <verb>`, and add a noun in the pull request with its first command. | Callers can predict a command's path. | Pull request review (`TestCommandPathVocabulary`) |
 | `go-cli-008` | `must` | Return errors from the runner to the shared exit function in `internal/cli`, and call `os.Exit` and `fmt.Print*` from no command. | One function maps each error to its exit class and writes each diagnostic once. | `golangci_lint_test` (`forbidigo`) and pull request review (`TestExitTable`) |
 | `go-cli-009` | `must` | Exercise each changed command as a built binary through `testscript`, and compare each stream and the exit status. | A linked process shows the real arguments, streams, and status. | [Linked binary check](go-testing.md#linked-binary-check) |
 
 ## How it's checked
 
-Reviewers check each rule against the changed commands and the tests that its `enforced_by` cell names.
+Reviewers check each rule against the changed commands and the tests in its `enforced_by` cell.
 `go_arch_lint_test` and `golangci_lint_test` enforce the import and call rules where a module defines them.
 Until the command and UX test kit supplies the named tests, reviewers check each case against the changed command and its tests.
 
