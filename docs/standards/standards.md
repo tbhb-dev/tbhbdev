@@ -61,3 +61,4 @@ This standard has no exceptions.
 - [Human command-line experience](ux-cli-human.md)
 - [Naming standard](naming.md)
 - [Security standard](security.md)
+- [Shell standard](shell.md)
