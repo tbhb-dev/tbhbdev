@@ -2,10 +2,8 @@
 
 import dataclasses
 import json
-import time
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
-from unittest.mock import DEFAULT, Mock
 
 import pytest
 from driver_scenarios import (
@@ -28,6 +26,7 @@ from tbhbdev.support import polling, ssh
 
 if TYPE_CHECKING:
     from agent_driver_example import Remote
+    from pytest_mock import MockerFixture
 
 
 @pytest.mark.parametrize("verb", ["status", "wait", "unreachable", "finished"])
@@ -179,7 +178,7 @@ def test_status(
 def test_status_reports_an_unreachable_host_with_the_local_record(
     remote: Remote,
     capsys: pytest.CaptureFixture[str],
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
 ) -> None:
     assert launch(remote) == 0
     capsys.readouterr()
@@ -188,7 +187,7 @@ def test_status_reports_an_unreachable_host_with_the_local_record(
         message = "example-linux: transport failed"
         raise ssh.TransportError(message)
 
-    monkeypatch.setattr(transport, "read", unreachable)
+    mocker.patch.object(transport, "read", autospec=True, side_effect=unreachable)
     assert command("status") == 1
     output = capsys.readouterr()
     started = json.loads(metadata.metadata_path("sample").read_text())["started"]
@@ -303,6 +302,7 @@ def test_kill_waits_for_host_rc(
 def test_wait_poll_and_transport_budget(
     remote: Remote,
     monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     assert launch(remote) == 0
@@ -341,7 +341,7 @@ def test_wait_poll_and_transport_budget(
             raise ssh.TransportError(message)
         return reading
 
-    monkeypatch.setattr(transport, "read", read)
+    mocker.patch.object(transport, "read", autospec=True, side_effect=read)
     expected = kept()
     assert command("wait") == 0
     assert timeouts == [30, 20, 30, 20]
@@ -353,17 +353,16 @@ def test_wait_poll_and_transport_budget(
 
 
 def test_wait_defaults_and_failure_deadline(
-    remote: Remote, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    remote: Remote,
+    mocker: MockerFixture,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     assert launch(remote) == 0
     capsys.readouterr()
     ticks = iter([0, 0, 240, 240])
     sleeps: list[float] = []
-    monkeypatch.setattr(
-        lifecycle,
-        "time",
-        SimpleNamespace(monotonic=lambda: next(ticks), sleep=sleeps.append),
-    )
+    clock = SimpleNamespace(monotonic=lambda: next(ticks), sleep=sleeps.append)
+    mocker.patch.object(lifecycle, "time", autospec=False, new=clock)
     timeouts: list[float] = []
 
     def read(
@@ -379,7 +378,7 @@ def test_wait_defaults_and_failure_deadline(
         message = "example"
         raise ssh.TransportError(message)
 
-    monkeypatch.setattr(transport, "read", read)
+    mocker.patch.object(transport, "read", autospec=True, side_effect=read)
     assert command("wait") == 75
     assert capsys.readouterr() == (
         "sample: exit_code=unreachable\n" + output.INSPECTION_WARNING + "\n",
@@ -391,7 +390,7 @@ def test_wait_defaults_and_failure_deadline(
 
 @pytest.mark.parametrize("grace", [10, 80])
 def test_kill_grace_and_poll_bounds(
-    remote: Remote, monkeypatch: pytest.MonkeyPatch, grace: int
+    remote: Remote, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture, grace: int
 ) -> None:
     assert launch(remote) == 0
     config = dataclasses.replace(CONFIG, kill_grace_seconds=grace)
@@ -429,8 +428,8 @@ def test_kill_grace_and_poll_bounds(
             "stopping", None, launched=True, session=False, text=""
         )
 
-    monkeypatch.setattr(transport, "shell", shell)
-    monkeypatch.setattr(transport, "read", read)
+    mocker.patch.object(transport, "shell", autospec=True, side_effect=shell)
+    mocker.patch.object(transport, "read", autospec=True, side_effect=read)
     assert lifecycle.kill(config, run) == 0
     assert timeouts == [min(30, grace + 2), 1]
     assert sleeps == [0.5]
@@ -443,25 +442,30 @@ def test_kill_grace_and_poll_bounds(
 @pytest.mark.parametrize("operation", ["shell", "read"])
 @pytest.mark.parametrize("exhausted", [False, True])
 def test_kill_retries_failed_transport(
-    remote: Remote, monkeypatch: pytest.MonkeyPatch, operation: str, exhausted: bool
+    remote: Remote, mocker: MockerFixture, operation: str, exhausted: bool
 ) -> None:
     assert launch(remote) == 0
     run = metadata.load(CONFIG, "sample")
     attempts = [
         ssh.TransportError,
-        ssh.TransportError if exhausted else DEFAULT,
+        ssh.TransportError if exhausted else mocker.DEFAULT,
     ]
-    shell = Mock(
-        return_value="", side_effect=attempts if operation == "shell" else None
+    shell = mocker.patch.object(
+        transport,
+        "shell",
+        autospec=True,
+        return_value="",
+        side_effect=attempts if operation == "shell" else None,
     )
-    read = Mock(
+    read = mocker.patch.object(
+        transport,
+        "read",
+        autospec=True,
         return_value=transport.Reading(
             "ended", 143, launched=True, session=False, text=""
         ),
         side_effect=attempts if operation == "read" else None,
     )
-    monkeypatch.setattr(transport, "shell", shell)
-    monkeypatch.setattr(transport, "read", read)
 
     if exhausted:
         with pytest.raises(
@@ -476,15 +480,18 @@ def test_kill_retries_failed_transport(
     assert read.call_count == (2 if operation == "read" else int(not exhausted))
 
 
-def test_kill_does_not_retry_collision(
-    remote: Remote, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_kill_does_not_retry_collision(remote: Remote, mocker: MockerFixture) -> None:
     assert launch(remote) == 0
     run = metadata.load(CONFIG, "sample")
-    shell = Mock(side_effect=transport.CollisionError)
-    read = Mock(side_effect=AssertionError("unexpected read after collision"))
-    monkeypatch.setattr(transport, "shell", shell)
-    monkeypatch.setattr(transport, "read", read)
+    shell = mocker.patch.object(
+        transport, "shell", autospec=True, side_effect=transport.CollisionError
+    )
+    mocker.patch.object(
+        transport,
+        "read",
+        autospec=True,
+        side_effect=AssertionError("unexpected read after collision"),
+    )
 
     with pytest.raises(transport.CollisionError):
         lifecycle.kill(CONFIG, run)
@@ -537,8 +544,10 @@ def test_wait_keeps_an_unsandboxed_success(
     assert metadata.metadata_path("sample").exists()
 
 
-def test_until_checks_once_after_deadline(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(time, "monotonic", lambda: 10)
+def test_until_checks_once_after_deadline(mocker: MockerFixture) -> None:
+    sleeps: list[float] = []
+    clock = SimpleNamespace(monotonic=lambda: 10, sleep=sleeps.append)
+    mocker.patch.object(polling, "time", autospec=False, new=clock)
     checks: list[int] = []
 
     def condition() -> bool:
@@ -550,22 +559,22 @@ def test_until_checks_once_after_deadline(monkeypatch: pytest.MonkeyPatch) -> No
 
 
 def test_until_sleeps_the_interval_until_the_condition_holds(
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
 ) -> None:
     sleeps: list[float] = []
-    monkeypatch.setattr(time, "monotonic", lambda: 0)
-    monkeypatch.setattr(time, "sleep", sleeps.append)
+    clock = SimpleNamespace(monotonic=lambda: 0, sleep=sleeps.append)
+    mocker.patch.object(polling, "time", autospec=False, new=clock)
     answers = iter([False, False, True])
 
     assert polling.until(lambda: next(answers), deadline=5, interval=0.25) is True
     assert sleeps == [0.25, 0.25]
 
 
-def test_until_returns_false_at_the_deadline(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_until_returns_false_at_the_deadline(mocker: MockerFixture) -> None:
     sleeps: list[float] = []
     now = iter([0, 1, 2])
-    monkeypatch.setattr(time, "monotonic", lambda: next(now))
-    monkeypatch.setattr(time, "sleep", sleeps.append)
+    clock = SimpleNamespace(monotonic=lambda: next(now), sleep=sleeps.append)
+    mocker.patch.object(polling, "time", autospec=False, new=clock)
 
     assert polling.until(lambda: False, deadline=2, interval=3) is False
     assert sleeps == [3, 3]

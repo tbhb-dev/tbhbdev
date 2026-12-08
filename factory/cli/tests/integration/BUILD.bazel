@@ -7,6 +7,7 @@ load("//factory/cli/tests:pytest.bzl", "cli_py_test")
 repo_files(visibility = ["//factory/cli:__subpackages__"])
 
 exports_files([
+    "test_ast_grep_scan_inputs_io.py",
     "test_ci_workflow_io.py",
     "test_combine_coverage_io.py",
     "test_content_review.py",
@@ -95,4 +96,11 @@ cli_py_test(
         "@cli_pip//pytest",
         "@cli_pip//pyyaml",
     ],
+)
+
+cli_py_test(
+    name = "test_ast_grep_scan_inputs_io",
+    srcs = ["test_ast_grep_scan_inputs_io.py"],
+    imports = [".."],
+    deps = ["//factory/cli/tests:conftest"],
 )

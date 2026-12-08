@@ -1,5 +1,7 @@
 """The run's root span links to its launch and names the trace for its children."""
 
+from typing import TYPE_CHECKING
+
 import pytest
 from opentelemetry import trace as otel
 from opentelemetry.sdk.trace import ReadableSpan, TracerProvider
@@ -10,11 +12,16 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import (
 
 from tbhbdev.agent.run_host import trace
 
+if TYPE_CHECKING:
+    from pytest_mock import MockerFixture
+
 LAUNCH = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
 
 
 @pytest.fixture
-def spans(monkeypatch: pytest.MonkeyPatch) -> InMemorySpanExporter:
+def spans(
+    monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
+) -> InMemorySpanExporter:
     monkeypatch.setenv("OTEL_SDK_DISABLED", "false")
     exporter = InMemorySpanExporter()
     provider = TracerProvider()
@@ -23,7 +30,7 @@ def spans(monkeypatch: pytest.MonkeyPatch) -> InMemorySpanExporter:
     def get_tracer(*_args: object) -> otel.Tracer:
         return provider.get_tracer("t")
 
-    monkeypatch.setattr(otel, "get_tracer", get_tracer)
+    mocker.patch.object(otel, "get_tracer", autospec=True, side_effect=get_tracer)
     return exporter
 
 

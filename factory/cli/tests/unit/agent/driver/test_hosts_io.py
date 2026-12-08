@@ -2,8 +2,8 @@
 
 import dataclasses
 import json
+from argparse import Namespace
 from typing import TYPE_CHECKING
-from unittest.mock import Mock
 
 import pytest
 from agent_cli_example import run_agent
@@ -24,19 +24,23 @@ from tbhbdev.support import ssh
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from pytest_mock import MockerFixture
+
 pytestmark = pytest.mark.usefixtures("isolated_home")  # noqa: V107
 
 CONFIG = settings(reference=f"{MARKER}/{MARKER}/{MARKER}")
 
 
 @pytest.fixture
-def host(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Remote:
+def host(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
+) -> Remote:
     result = setup(tmp_path, monkeypatch)
 
     def load() -> Settings:
         return CONFIG
 
-    monkeypatch.setattr(agent_settings, "load", load)
+    mocker.patch.object(agent_settings, "load", autospec=False, new=load)
     return result
 
 
@@ -62,14 +66,16 @@ def test_a_busy_host_refuses_before_any_transfer(
 
 
 @pytest.fixture
-def host_pool(host: Remote, monkeypatch: pytest.MonkeyPatch) -> Remote:
+def host_pool(host: Remote, mocker: MockerFixture) -> Remote:
     busy = dataclasses.replace(LINUX, auto_select=True, load_limit=24)
     active = dataclasses.replace(busy, name="example-active")
     idle = dataclasses.replace(busy, name="example-idle")
     laptop = dataclasses.replace(LINUX, name="example-laptop")
     mac = dataclasses.replace(CONFIG.hosts[1], auto_select=True)
     config = dataclasses.replace(CONFIG, hosts=(busy, active, idle, laptop, mac))
-    monkeypatch.setattr(agent_settings, "load", lambda: config)
+    mocker.patch.object(
+        agent_settings, "load", autospec=True, side_effect=lambda: config
+    )
     host.configure(
         limits="1.5 32 33554432 16777216 100 0 - -",
         limits_by_host={
@@ -97,23 +103,24 @@ def test_exec_without_host_uses_the_idle_linux_host(
 
 
 @pytest.mark.parametrize(
-    ("launch_wait", "delayed_probe", "probe_timeouts"),
+    ("launch_wait", "probe"),
     [
-        (120, "slot", [30, 29]),
-        (20, "slot", [5, 4]),
-        (20, "limits at deadline", [5]),
-        (20, "limits timeout", [5]),
-        (20, "install lock", [5]),
-        (20, "heal at deadline", []),
+        (120, ("slot", [30, 29])),
+        (20, ("slot", [5, 4])),
+        (20, ("limits at deadline", [5])),
+        (20, ("limits timeout", [5])),
+        (20, ("install lock", [5])),
+        (20, ("heal at deadline", [])),
     ],
 )
 def test_exec_preserves_preflight_time_after_a_slow_probe(
     host: Remote,
     monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     launch_wait: int,
-    delayed_probe: str,
-    probe_timeouts: list[float],
+    probe: tuple[str, list[float]],
 ) -> None:
+    delayed_probe, probe_timeouts = probe
     preferred = dataclasses.replace(LINUX, auto_select=True)
     slow = dataclasses.replace(preferred, name="example-slow")
     last = dataclasses.replace(preferred, name="example-last")
@@ -123,7 +130,9 @@ def test_exec_preserves_preflight_time_after_a_slow_probe(
     config = dataclasses.replace(
         CONFIG, hosts=candidates, launch_wait_seconds=launch_wait
     )
-    monkeypatch.setattr(agent_settings, "load", lambda: config)
+    mocker.patch.object(
+        agent_settings, "load", autospec=True, side_effect=lambda: config
+    )
     current = f"tbhbdev 0 ({'a' * 40})"
     host.configure(
         limits="1 4 12582912 6291456 100 0 - -",
@@ -133,8 +142,8 @@ def test_exec_preserves_preflight_time_after_a_slow_probe(
     )
     elapsed = 0.0
     set_clock(monkeypatch, lambda: elapsed)
-    monkeypatch.setattr(version_check, "latest", Mock(return_value="a" * 40))
-    monkeypatch.setattr(version, "line", lambda: current)
+    mocker.patch.object(version_check, "latest", autospec=True, return_value="a" * 40)
+    mocker.patch.object(version, "line", autospec=True, side_effect=lambda: current)
     real_shell = transport.shell
     slow_timeouts: list[float] = []
 
@@ -162,7 +171,7 @@ def test_exec_preserves_preflight_time_after_a_slow_probe(
             assert timeout >= launch_wait / 2
         return real_shell(settings, target, script, stdin, timeout=timeout)
 
-    monkeypatch.setattr(transport, "shell", shell)
+    mocker.patch.object(transport, "shell", autospec=True, side_effect=shell)
     assert launch(host, target=None) == 0
     assert slow_timeouts == probe_timeouts
     assert metadata.load(config, "sample").host == preferred
@@ -348,7 +357,7 @@ def test_a_quiet_host_launches_without_a_warning(
 
 
 def test_a_disabled_host_refuses_even_with_limit_overrides(
-    host: Remote, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    host: Remote, mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
 ) -> None:
     disabled = dataclasses.replace(
         CONFIG.hosts[0], max_concurrent_runs=0, limits_warn_only=True
@@ -357,7 +366,7 @@ def test_a_disabled_host_refuses_even_with_limit_overrides(
     def load() -> Settings:
         return dataclasses.replace(CONFIG, hosts=(disabled, *CONFIG.hosts[1:]))
 
-    monkeypatch.setattr(agent_settings, "load", load)
+    mocker.patch.object(agent_settings, "load", autospec=True, side_effect=load)
     assert launch(host, "--ignore-limits") == 1
     assert "max_concurrent_runs is 0" in capsys.readouterr().err
     assert host.records("ssh", limits=True) == []
@@ -375,7 +384,7 @@ def test_build_reservation_uses_available_memory(
 
 
 def test_review_uses_its_own_reservation_at_the_boundary(
-    host: Remote, monkeypatch: pytest.MonkeyPatch
+    host: Remote, mocker: MockerFixture
 ) -> None:
     config = dataclasses.replace(CONFIG, review_memory_mib=1024)
     config_host = config.hosts[0]
@@ -386,8 +395,8 @@ def test_review_uses_its_own_reservation_at_the_boundary(
     def session(*_: object) -> tuple[str, None]:
         return "tools", None
 
-    monkeypatch.setattr(agent_settings, "load", load)
-    monkeypatch.setattr(launcher, "session", session)
+    mocker.patch.object(agent_settings, "load", autospec=True, side_effect=load)
+    mocker.patch.object(launcher, "session", autospec=True, side_effect=session)
     host.configure(limits="0.5 4 4194304 1048575 0 0 - -")
     with pytest.raises(Invalid, match="reservation 1024 MiB"):
         hosts.check_limits(config, config_host, Profile.REVIEW, ignore=False)
@@ -429,15 +438,23 @@ REAL_SHELL = transport.shell
 
 
 def _stale_shell(
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     limits_reply: str = "9 4 12582912 6291456 0 0 - -",
     slot_reply: str = "",
     fail_host: str | None = None,
 ) -> list[tuple[str, str]]:
     head, old = "a" * 40, f"tbhbdev 0 ({'b' * 40})"
     new = f"tbhbdev 0 ({head})"
-    monkeypatch.setattr(version, "line", lambda: new)
-    monkeypatch.setattr(version_check, "latest", Mock(return_value=head))
+    # Plain fakes rather than mocks: a test patches these again on each call.
+
+    def line() -> str:
+        return new
+
+    def latest(_runner: object) -> str:
+        return head
+
+    mocker.patch.object(version, "line", autospec=False, new=line)
+    mocker.patch.object(version_check, "latest", autospec=False, new=latest)
     events: list[tuple[str, str]] = []
 
     def shell(
@@ -466,46 +483,52 @@ def _stale_shell(
         events.append((t.name, "check-slot"))
         return slot_reply
 
-    monkeypatch.setattr(transport, "shell", shell)
+    mocker.patch.object(transport, "shell", autospec=False, new=shell)
     return events
 
 
 def test_stale_host_is_healed_before_limits_admitted_and_slot(
-    host: Remote, monkeypatch: pytest.MonkeyPatch
+    host: Remote, mocker: MockerFixture
 ) -> None:
     candidate = dataclasses.replace(LINUX, name="host-1", auto_select=True)
     cfg = dataclasses.replace(CONFIG, hosts=(candidate,))
-    monkeypatch.setattr(agent_settings, "load", lambda: cfg)
+    mocker.patch.object(agent_settings, "load", autospec=True, side_effect=lambda: cfg)
     cases = [
         ("host-1", "9 4 12582912 6291456 0 0 - -", ""),
         ("host-1", "0.5 4 12582912 1048576 0 0 - -", ""),
         (None, "0.5 4 12582912 6291456 0 0 - -", admission.SLOT_FULL),
     ]
     for target, limits_reply, slot_reply in cases:
-        events = _stale_shell(monkeypatch, limits_reply, slot_reply)
+        events = _stale_shell(mocker, limits_reply, slot_reply)
         assert launch(host, target=target) == 1
         tail = ["check-slot"] if slot_reply else []
         assert [s for _, s in events] == ["version", "install", "limits", *tail]
 
 
 def test_failed_heal_and_once_per_invocation(
-    host: Remote, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    host: Remote,
+    mocker: MockerFixture,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     h1 = dataclasses.replace(LINUX, name="host-1", auto_select=True)
     h2 = dataclasses.replace(LINUX, name="host-2", auto_select=True)
     config = dataclasses.replace(CONFIG, hosts=(h1, h2))
-    monkeypatch.setattr(agent_settings, "load", lambda: config)
-    monkeypatch.setattr(version_check, "latest", Mock(side_effect=AssertionError))
+    mocker.patch.object(
+        agent_settings, "load", autospec=True, side_effect=lambda: config
+    )
+    mocker.patch.object(
+        version_check, "latest", autospec=True, side_effect=AssertionError
+    )
     hosts.check_limits(CONFIG, CONFIG.hosts[0], Profile.BUILD, ignore=False)
 
-    events = _stale_shell(monkeypatch)
+    events = _stale_shell(mocker)
     with pytest.raises(Invalid, match="load 9 >= limit 4"):
         hosts.check_limits(config, h1, Profile.BUILD, ignore=False)
-    args = Mock(profile="build", account=None)
+    args = Namespace(profile="build", account=None)
     assert not hosts.usable_hosts(config, h1.os, args, 1e9)[0]
     assert [n for n, step in events if step == "install"] == ["host-1", "host-2"]
 
-    events = _stale_shell(monkeypatch, fail_host="host-1")
+    events = _stale_shell(mocker, fail_host="host-1")
     assert launch(host, target="host-1") == 1
     err = capsys.readouterr().err
     assert "heal failed: network down" in err
@@ -516,19 +539,21 @@ def test_failed_heal_and_once_per_invocation(
 
 
 def test_the_refusal_names_the_host_and_the_heal_cause(
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
 ) -> None:
     only = dataclasses.replace(LINUX, name="host-1", auto_select=True)
     config = dataclasses.replace(CONFIG, hosts=(only,))
-    monkeypatch.setattr(agent_settings, "load", lambda: config)
-    _stale_shell(monkeypatch, fail_host="host-1")
-    args = Mock(os=LINUX.os, ignore_limits=False, profile="build", account=None)
+    mocker.patch.object(
+        agent_settings, "load", autospec=True, side_effect=lambda: config
+    )
+    _stale_shell(mocker, fail_host="host-1")
+    args = Namespace(os=LINUX.os, ignore_limits=False, profile="build", account=None)
     with pytest.raises(Invalid, match=r"host limits; host-1: network down"):
         hosts.select_exec_host(config, args, 1e9)
 
 
 def _ranked(
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     slots: dict[str, str | None],
     cores: dict[str, tuple[int, int]] | None = None,
 ) -> list[str]:
@@ -541,8 +566,10 @@ def _ranked(
     )
     config = dataclasses.replace(CONFIG, hosts=pool)
     head = "a" * 40
-    monkeypatch.setattr(version, "line", lambda: f"tbhbdev 0 ({head})")
-    monkeypatch.setattr(version_check, "latest", Mock(return_value=head))
+    mocker.patch.object(
+        version, "line", autospec=True, side_effect=lambda: f"tbhbdev 0 ({head})"
+    )
+    mocker.patch.object(version_check, "latest", autospec=True, return_value=head)
 
     def shell(
         _settings: Settings, t: Host, script: str, *_: object, **__: object
@@ -557,37 +584,37 @@ def _ranked(
             raise ssh.TransportError(message)
         return slot
 
-    monkeypatch.setattr(transport, "shell", shell)
-    args = Mock(profile="build", account=None)
+    mocker.patch.object(transport, "shell", autospec=True, side_effect=shell)
+    args = Namespace(profile="build", account=None)
     ranked, _, _ = hosts.usable_hosts(config, LINUX.os, args, 1e9)
     return [entry.name for _, entry, _, _ in ranked]
 
 
 def test_a_confirmed_free_slot_ranks_ahead_of_a_timed_out_check(
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
 ) -> None:
     slots = {"host-light": None, "host-heavy": ""}
-    assert _ranked(monkeypatch, slots) == ["host-heavy", "host-light"]
+    assert _ranked(mocker, slots) == ["host-heavy", "host-light"]
 
 
 def test_hosts_whose_slot_checks_all_time_out_rank_by_load(
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
 ) -> None:
     slots: dict[str, str | None] = {"host-b": None, "host-a": None, "host-c": None}
-    assert _ranked(monkeypatch, slots) == ["host-b", "host-a", "host-c"]
+    assert _ranked(mocker, slots) == ["host-b", "host-a", "host-c"]
 
 
-def test_hosts_rank_by_load_per_core(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_hosts_rank_by_load_per_core(mocker: MockerFixture) -> None:
     slots: dict[str, str | None] = {"host-small": "", "host-large": ""}
     cores = {"host-small": (6, 8), "host-large": (10, 32)}
-    assert _ranked(monkeypatch, slots, cores) == ["host-large", "host-small"]
+    assert _ranked(mocker, slots, cores) == ["host-large", "host-small"]
 
 
 def test_a_host_answering_full_is_absent_from_the_ranking(
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
 ) -> None:
     slots = {"host-full": admission.SLOT_FULL, "host-slow": None, "host-free": ""}
-    assert _ranked(monkeypatch, slots) == ["host-free", "host-slow"]
+    assert _ranked(mocker, slots) == ["host-free", "host-slow"]
 
 
 @pytest.mark.parametrize(
@@ -613,13 +640,15 @@ def test_a_host_answering_full_is_absent_from_the_ranking(
 )
 def test_refusal_records_reason_and_host_numbers(
     host: Remote,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     probe: tuple[str, str | None],
     reason: str,
     numbers: tuple[float, int, int, float, int, int] | None,
 ) -> None:
     recorded: dict[str, str | int | float] = {}
-    monkeypatch.setattr(telemetry, "attributes", recorded.update)
+    mocker.patch.object(
+        telemetry, "attributes", autospec=True, side_effect=recorded.update
+    )
     host.configure(limits=probe[0], admitted=probe[1])
     assert launch(host) == 1
     assert (recorded["tbhb.agent.outcome"], recorded["tbhb.agent.reason"]) == (
@@ -640,13 +669,14 @@ def test_refusal_records_reason_and_host_numbers(
 
 
 def test_heal_and_auto_select_refusals_record_reason(
-    host: Remote, monkeypatch: pytest.MonkeyPatch
+    host: Remote, mocker: MockerFixture
 ) -> None:
     recorded: dict[str, str | int | float] = {}
-    monkeypatch.setattr(telemetry, "attributes", recorded.update)
-    with monkeypatch.context() as patch:
-        _stale_shell(patch, fail_host="example-linux")
-        assert launch(host) == 1
+    mocker.patch.object(
+        telemetry, "attributes", autospec=True, side_effect=recorded.update
+    )
+    _stale_shell(mocker, fail_host="example-linux")
+    assert launch(host) == 1
     assert (recorded["tbhb.agent.outcome"], recorded["tbhb.agent.reason"]) == (
         "refused",
         "heal",
@@ -656,7 +686,9 @@ def test_heal_and_auto_select_refusals_record_reason(
     recorded.clear()
     only = dataclasses.replace(LINUX, name="host-1", auto_select=True)
     config = dataclasses.replace(CONFIG, hosts=(only,))
-    monkeypatch.setattr(agent_settings, "load", lambda: config)
+    mocker.patch.object(
+        agent_settings, "load", autospec=True, side_effect=lambda: config
+    )
     host.configure(limits="9 4 12582912 6291456 100 0 2.0 -", admitted="3 1")
     assert launch(host, target=None) == 1
     assert (recorded["tbhb.agent.outcome"], recorded["tbhb.agent.reason"]) == (
@@ -668,10 +700,12 @@ def test_heal_and_auto_select_refusals_record_reason(
 
 
 def test_a_named_host_marked_unfit_is_refused_with_reason_unfit(
-    host: Remote, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    host: Remote, mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
 ) -> None:
     recorded: dict[str, str | int | float] = {}
-    monkeypatch.setattr(telemetry, "attributes", recorded.update)
+    mocker.patch.object(
+        telemetry, "attributes", autospec=True, side_effect=recorded.update
+    )
     host.configure(unfit_hosts=["example-linux"])
     assert launch(host) == 1
     assert "example-linux: host fitness check failed" in capsys.readouterr().err
