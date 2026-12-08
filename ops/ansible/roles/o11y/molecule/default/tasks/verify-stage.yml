@@ -45,6 +45,8 @@
           for name, expected in {
               'alert_discord_webhook_url': 'molecule-discord-canary-42',
               'alert_smtp_password': 'molecule-smtp-canary-84',
+              'alert_gateway_url': 'https://gateway.example.invalid',
+              'alert_gateway_secret': 'molecule-gateway-canary-63',
               'grafana_agents_password': 'MoleculeAgentsCanary42\n',
           }.items():
               path = Path('/srv/o11y-data/secrets') / name

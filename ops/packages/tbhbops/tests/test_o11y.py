@@ -86,6 +86,8 @@ def test_required_inputs_have_no_defaults_and_spec_defaults_match() -> None:
         "alert_smtp_user",
         "alert_discord_webhook_ref",
         "alert_smtp_password_ref",
+        "alert_gateway_url_ref",
+        "alert_gateway_secret_ref",
         "secrets_vault",
         "lookup_command",
         "release_id",
