@@ -621,8 +621,6 @@ variance-mismatch = "error"
 # Branch coverage, not just line coverage.
 branch = true
 relative_files = true
-# The helpers tests share are test code, not product code.
-omit = ["*/tbhbdev/testing/*"]
 # Most tests run a tool as its own process, the way people call it, so
 # coverage follows Python subprocesses too.
 patch = ["subprocess"]

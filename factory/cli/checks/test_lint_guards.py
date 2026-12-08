@@ -603,9 +603,8 @@ def test_listed_test_tree_import_passes_until_it_goes_stale(
     ]
 
 
-def test_testing_package_stays_out_of_coverage_mutmut_and_the_wheel() -> None:
+def test_testing_package_stays_out_of_mutmut_and_the_wheel() -> None:
     config = tomllib.loads(CONFIG.read_text(encoding="utf-8"))["tool"]
-    assert "*/tbhbdev/testing/*" in config["coverage"]["run"]["omit"]
     assert "src/tbhbdev/testing/*" in config["mutmut"]["do_not_mutate"]
     assert "tbhbdev/testing/**" in config["uv"]["build-backend"]["wheel-exclude"]
 
