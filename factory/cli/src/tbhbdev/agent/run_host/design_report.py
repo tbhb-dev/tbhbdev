@@ -3,7 +3,7 @@
 import io
 import re
 import zipfile
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import httpx2
 
@@ -165,7 +165,7 @@ def _matches_run(wr: dict[str, object], pr: tuple[int, str], head_sha: str) -> b
         and base.get("sha") == base_sha
         and isinstance(head := entry.get("head"), dict)
         and head.get("sha") == head_sha
-        for entry in pull_requests
+        for entry in cast("list[object]", pull_requests)
     )
 
 
