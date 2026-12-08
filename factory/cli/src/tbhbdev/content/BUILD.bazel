@@ -57,6 +57,7 @@ cli_py_library(
         ":issue_journal",
         ":issue_link_edges",
         ":issue_read",
+        ":issue_read_snapshot",
         ":issue_snapshot",
         "//factory/cli/src/tbhbdev:content_model",
         "//factory/cli/src/tbhbdev/support:touches",
