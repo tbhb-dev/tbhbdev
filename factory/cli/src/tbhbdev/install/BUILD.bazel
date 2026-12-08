@@ -193,6 +193,13 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "stage",
+    srcs = ["stage.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
     name = "version_check",
     srcs = ["version_check.py"],
     imports = ["../.."],
