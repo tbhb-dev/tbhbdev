@@ -14,7 +14,7 @@ from pathlib import Path
 from tbhbdev.agent import runfiles
 from tbhbdev.agent.decisions import runfiles_names
 from tbhbdev.agent.model import NAME
-from tbhbdev.session_archive import keep
+from tbhbdev.session_archive import keep, upload
 
 _ID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
 # Only a file named like a session is taken, so credentials and settings that
@@ -109,8 +109,35 @@ def fetch(home: Path) -> int:
 
 def main(argv: list[str], prog: str) -> int:
     parser = argparse.ArgumentParser(prog=prog, description=__doc__)
-    parser.add_subparsers(dest="command", required=True).add_parser(
-        "fetch", help="copy ended runs' session files into the raw archive"
+    sub = parser.add_subparsers(dest="command", required=True)
+    sub.add_parser("fetch", help="copy ended runs' session files into the raw archive")
+    up = sub.add_parser(
+        "upload", help="copy fetched session sets to the sessions bucket"
     )
-    parser.parse_args(argv)
+    up.add_argument("--endpoint", default="", help="S3 endpoint URL")
+    up.add_argument("--bucket", default="sessions", help="target S3 bucket name")
+    up.add_argument("--region", default="us-east-1", help="S3 signing region")
+    up.add_argument(
+        "--credentials-file",
+        default="",
+        help="JSON file with access_key and secret_key",
+    )
+    up.add_argument(
+        "--loki-url",
+        default="",
+        help="Loki base URL (defaults to TBHBDEV_LOKI_URL)",
+    )
+    ns = parser.parse_args(argv)
+    if ns.command == "upload":
+        creds = Path(ns.credentials_file) if ns.credentials_file else None
+        return upload.run(
+            Path.home(),
+            upload.Config(
+                endpoint=ns.endpoint,
+                bucket=ns.bucket,
+                region=ns.region,
+                credentials_file=creds,
+                loki_url=ns.loki_url,
+            ),
+        )
     return fetch(Path.home())
