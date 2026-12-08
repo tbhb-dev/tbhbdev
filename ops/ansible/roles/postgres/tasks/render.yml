@@ -1,0 +1,82 @@
+---
+- name: render | Create the secrets directory
+  ansible.builtin.file:
+    path: "{{ postgres_root }}/.secrets"
+    state: directory
+    owner: root
+    group: root
+    mode: '0700'
+
+# pipe executes on the controller. Never retain copy results in registered vars.
+- name: render | Deliver the Postgres superuser password file
+  ansible.builtin.copy:
+    content: "{{ lookup('ansible.builtin.pipe', postgres_lookup_command + ' ' + (postgres_password_ref | quote)) }}"
+    dest: "{{ postgres_root }}/.secrets/postgres_password"
+    owner: '999'
+    group: '999'
+    mode: '0600'
+  no_log: true
+  diff: false
+
+- name: render | Deliver the PgBouncer userlist file
+  ansible.builtin.copy:
+    content: >-
+      {{
+        lookup(
+          'ansible.builtin.pipe',
+          postgres_lookup_command + ' ' + (postgres_pgbouncer_userlist_ref | quote)
+        )
+      }}
+
+    dest: "{{ postgres_root }}/.secrets/pgbouncer_userlist"
+    owner: root
+    group: root
+    mode: '0600'
+  no_log: true
+  diff: false
+
+- name: render | Deliver the postgres-exporter environment file
+  ansible.builtin.copy:
+    content: |
+      DATA_SOURCE_URI=postgres:5432/postgres?sslmode=disable
+      DATA_SOURCE_USER=postgres_exporter
+      DATA_SOURCE_PASS={{
+        lookup(
+          'ansible.builtin.pipe',
+          postgres_lookup_command + ' ' + (postgres_exporter_password_ref | quote)
+        )
+      }}
+    dest: "{{ postgres_root }}/.secrets/postgres-exporter.env"
+    owner: root
+    group: root
+    mode: '0600'
+  no_log: true
+  diff: false
+
+- name: render | Deliver the pgbouncer-exporter environment file
+  ansible.builtin.copy:
+    content: |
+      PGBOUNCER_EXPORTER_CONNECTION_STRING=postgres://pgbouncer_exporter:{{
+        lookup(
+          'ansible.builtin.pipe',
+          postgres_lookup_command + ' ' + (postgres_pgbouncer_exporter_password_ref | quote)
+        ) | urlencode
+      }}@pgbouncer:6432/pgbouncer?sslmode=disable
+    dest: "{{ postgres_root }}/.secrets/pgbouncer-exporter.env"
+    owner: root
+    group: root
+    mode: '0600'
+  no_log: true
+  diff: false
+
+- name: render | Write the Compose environment file
+  ansible.builtin.copy:
+    content: |
+      POSTGRES_DATA_DIR={{ postgres_data_dir }}
+      POSTGRES_LOG_DIR={{ postgres_log_dir }}
+      POSTGRES_OTLP_ENDPOINT={{ postgres_otlp_endpoint }}
+      POSTGRES_OVERLAY_HOST={{ postgres_overlay_host }}
+    dest: "{{ postgres_root }}/.env"
+    owner: root
+    group: root
+    mode: '0600'

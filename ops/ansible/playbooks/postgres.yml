@@ -1,0 +1,9 @@
+---
+# postgres is a placeholder group: the deployment inventory names the host
+# that runs the shared Postgres server.
+- name: Run the shared Postgres server
+  hosts: postgres
+  gather_facts: false
+  become: true
+  roles:
+    - postgres
