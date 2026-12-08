@@ -276,11 +276,13 @@ filegroup(
         ["**"],
         exclude = ["BUILD.bazel"],
     ) + [
+        "//factory/cli/tests/integration:test_ast_grep_scan_inputs_io.py",
         "//factory/cli/tests/integration:test_ci_workflow_io.py",
         "//factory/cli/tests/integration:test_combine_coverage_io.py",
         "//factory/cli/tests/integration:test_content_review.py",
         "//factory/cli/tests/integration:test_issue.py",
         "//factory/cli/tests/integration:test_issue_checks_workflow_io.py",
+        "//factory/cli/tests/integration:test_release_publish_workflow_io.py",
         "//factory/cli/tests/integration/agent:package_files",
         "//factory/cli/tests/integration/agent/decisions:package_files",
         "//factory/cli/tests/integration/agent/run_host:package_files",
@@ -347,6 +349,28 @@ filegroup(
         "//factory/cli/tests/unit/run_telemetry:package_files",
         "//factory/cli/tests/unit/session_archive:package_files",
         "//factory/cli/tests/unit/support:package_files",
+    ],
+    visibility = ["//factory/cli:__pkg__"],
+)
+
+# The ast-grep test double scan reads the package files plus the unit issue tests and the scan_config and
+# support tests. Those tests fail the type check or pylint or raise the test reach
+# budget, so they stay out of package_files, which feeds those checks, until fixed.
+filegroup(
+    name = "test_double_scan_files",
+    testonly = False,
+    srcs = [
+        ":package_files",
+        "//factory/cli/tests/integration/support:package_files",
+        "//factory/cli/tests/unit:test_issue_check.py",
+        "//factory/cli/tests/unit:test_issue_decision.py",
+        "//factory/cli/tests/unit:test_issue_export.py",
+        "//factory/cli/tests/unit:test_issue_move_touches.py",
+        "//factory/cli/tests/unit:test_issue_plan.py",
+        "//factory/cli/tests/unit:test_issue_replay.py",
+        "//factory/cli/tests/unit:test_issue_status.py",
+        "//factory/cli/tests/unit:test_issue_transfer.py",
+        "//factory/cli/tests/unit/scan_config:package_files",
     ],
     visibility = ["//factory/cli:__pkg__"],
 )
