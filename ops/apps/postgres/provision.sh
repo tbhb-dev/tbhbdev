@@ -73,7 +73,7 @@ printf '"pgbouncer_auth" "%s"\n' "${pgbouncer_auth_escaped}" >>"${tmp_userlist}"
 
 current_uid=$(id -u)
 current_gids=$(id -G)
-if [[ "${current_uid}" -eq 0 ]] || tr ' ' '\n' <<<"${current_gids}" | grep -qx "${pgbouncer_gid}"; then
+if [[ "${current_uid}" -eq 0 || " ${current_gids} " == *" ${pgbouncer_gid} "* ]]; then
   chgrp "${pgbouncer_gid}" "${userlist_dir}" "${tmp_userlist}"
 fi
 
