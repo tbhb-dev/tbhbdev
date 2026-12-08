@@ -923,3 +923,60 @@ def test_decision_export_carries_an_issue_cited_by_uuid(
     rows = cast("list[dict[str, object]]", full["issues"])
     assert [r["address"] for r in scoped["issues"]] == ["o/source#7", "o/source#11"]
     assert scoped["issues"] == [r for r in rows if r["address"] != "o/source#12"]
+
+
+def _render(out: Path) -> int:
+    return cli.main(["issue", "render", "--repo", "tbhb-dev/alpha", "--out", str(out)])
+
+
+def test_render_writes_identical_notes_with_the_old_directories_unreadable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "s.sqlite3"
+    _work_store(path, _world({2: 'Second "quoted"', 1: "First"}, []))
+    _gateway_env(monkeypatch, path)
+    monkeypatch.delenv("TBHBDEV_EVENT_GATEWAY")
+    monkeypatch.chdir(tmp_path)
+    old = tmp_path / ".tbhbdev" / "issues"
+    old.mkdir(parents=True)
+    (old / "note.md").write_text("keep", encoding="utf-8")
+    old.chmod(0o000)
+    try:
+        assert [_render(tmp_path / name) for name in ("one", "two")] == [0, 0]
+    finally:
+        old.chmod(0o755)
+    one = {p.name: p.read_bytes() for p in (tmp_path / "one").rglob("*.md")}
+    two = {p.name: p.read_bytes() for p in (tmp_path / "two").rglob("*.md")}
+    assert one == two != {}
+    assert sorted(one) == ["1.md", "2.md"]
+    assert one["2.md"].decode() == (
+        '---\naddress: "tbhb-dev/alpha#2"\ntitle: "Second \\"quoted\\""\n'
+        'state: "open"\ntype: null\nlabels: []\nfields: {}\n'
+        'graph: {"blocked_by": [], "parent": null, "sub_issues": []}\n'
+        "updated_at: null\n---\n\n\n"
+    )
+    assert (old / "note.md").read_text(encoding="utf-8") == "keep"
+    assert _render(tmp_path / "one") == 1
+
+
+def test_render_refuses_a_gap_a_backlog_and_a_missing_snapshot(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = tmp_path / "s.sqlite3"
+    _work_store(path, _world({1: "a"}, []))
+    _gateway_env(monkeypatch, path)
+    stale = _issue_event(1, "tbhb-dev/alpha", 1) | {
+        "received_at": "2020-01-01T00:00:00Z"
+    }
+    gap = {"gap": {"from": 1, "to": 9}, "events": [], "last_seq": 9}
+    for page, message in (
+        (gap, "retention gap"),
+        ({"events": [stale], "last_seq": 1}, "older than 60 seconds"),
+    ):
+        _pages(monkeypatch, {0: page})
+        assert _render(tmp_path / "out") == 1
+        assert message in capsys.readouterr().err
+    assert not (tmp_path / "out").exists()
+    monkeypatch.setenv("TBHBDEV_ISSUE_SNAPSHOT", str(tmp_path / "none.sqlite3"))
+    assert _render(tmp_path / "out") == 1
+    assert not (tmp_path / "none.sqlite3").exists()
