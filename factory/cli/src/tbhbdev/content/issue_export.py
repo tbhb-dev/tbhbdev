@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, cast
 lazy import argparse
 lazy from collections.abc import Callable
 
+from tbhbdev import adr_decision_trail
 from tbhbdev.content import issue_transfer
 from tbhbdev.content.issue_journal import IssueJournal
 from tbhbdev.content.issue_read import _GitHubReader
@@ -45,6 +46,11 @@ def add_flags(
     export.add_argument("--repo", action="append", required=True, metavar="OWNER/REPO")
     export.add_argument(
         "--recovery", type=Path, metavar="DIR", help="Seal with the local checkpoint."
+    )
+    export.add_argument(
+        "--decision",
+        metavar="ID",
+        help="Export one Decision, the endpoints of its links, and its evidence.",
     )
 
 
@@ -95,13 +101,17 @@ def _run(args: argparse.Namespace) -> Json:
         problems.append(f"journal advanced during export: {start} to {end}")
     if args.recovery is not None and any(r.pending_steps for r in receipts):
         problems.append("issue journal has pending writes")
+    scoped: Json = {}
+    if args.decision is not None:
+        issues, decisions = adr_decision_trail.export_trail(issues, args.decision)
+        scoped["decisions"] = decisions
     return {
         "watermarks": {"start": start, "end": end},
         "complete": not problems,
         "problems": problems,
         "removed": removed,
         "issues": issues,
-    }
+    } | scoped
 
 
 def _digest(value: object) -> str:
