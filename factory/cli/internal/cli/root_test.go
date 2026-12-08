@@ -144,14 +144,7 @@ func TestInstrumentObservesNamedCommands(t *testing.T) {
 		"hook": func(context.Context, cli.CommandInvocation) int { return 2 },
 	}, observe)
 
-	var stdout, stderr bytes.Buffer
-
-	inv := cli.Invocation{
-		Args:   []string{"hook", "a", "b"},
-		Stdin:  strings.NewReader(""),
-		Stdout: &stdout,
-		Stderr: &stderr,
-	}
+	inv := cli.Invocation{Args: []string{"hook", "a"}, Stdin: strings.NewReader(""), Stdout: io.Discard, Stderr: io.Discard}
 	if code := cli.Run(t.Context(), inv, commands); code != 2 {
 		t.Errorf("exit = %d, want 2", code)
 	}
