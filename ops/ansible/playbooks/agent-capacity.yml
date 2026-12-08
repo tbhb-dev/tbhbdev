@@ -1,0 +1,10 @@
+---
+# Deploy the agent-capacity collector from the monorepo build, one host at a time.
+#   mise run playbook -- playbooks/agent-capacity.yml --limit HOST --check --diff
+- name: Deploy the agent-capacity collector
+  hosts: agent_hosts:!windows
+  serial: 1
+  gather_facts: true
+  become: true
+  roles:
+    - agent_capacity

@@ -8,7 +8,7 @@ import signal
 import sys
 import tempfile
 from pathlib import Path
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock  # noqa: TID251
 
 import pytest
 
@@ -1176,6 +1176,8 @@ def test_design_report_writes_the_report_into_the_scratch_directory(
         return b"report\n" if kwargs.get("capture") else b""
 
     monkeypatch.setattr(preflight, "run", fake_run)
+    # A draft in the real checkout must not change this report command.
+    monkeypatch.chdir(tmp_path)
 
     asyncio.run(preflight.check("design-report", REVISIONS, tmp_path))
 
@@ -1198,6 +1200,35 @@ def test_design_report_writes_the_report_into_the_scratch_directory(
     assert not any(envs)
     assert (tmp_path / "design-report.md").read_text(encoding="utf-8") == "report\n"
     assert not any("bash" in command for command in events)
+
+
+def test_design_report_passes_the_draft_as_the_pull_request_body(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    commands: list[tuple[object, ...]] = []
+
+    async def fake_run(*command: object, **kwargs: object) -> bytes:
+        commands.append(command)
+        return b"report\n" if kwargs.get("capture") else b""
+
+    monkeypatch.setattr(preflight, "run", fake_run)
+    work, scratch = tmp_path / "work", tmp_path / "scratch"
+    (work / ".github").mkdir(parents=True)
+    scratch.mkdir()
+    monkeypatch.chdir(work)
+
+    def generated() -> tuple[object, ...]:
+        commands.clear()
+        asyncio.run(preflight.design_report(tmp_path / "base", scratch))
+        return next(c for c in commands if "--go" in c)
+
+    assert "--pr-body" not in generated()
+    draft = work / ".github" / "PULL_REQUEST_DRAFT.md"
+    draft.write_text("Dependency: `d` — why\n", encoding="utf-8")
+    command = generated()
+    position = command.index("--pr-body")
+    assert command[position + 1] == draft.resolve()
+    assert position < command.index("--go")
 
 
 def test_pr_size_after_a_stack_conflict_measures_from_the_default_branch_merge_base(

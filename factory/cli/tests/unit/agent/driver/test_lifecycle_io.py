@@ -24,7 +24,7 @@ from tbhbdev.agent.driver import (
     metadata,
 )
 from tbhbdev.agent.driver.decisions import output
-from tbhbdev.support import polling
+from tbhbdev.support import polling, ssh
 
 if TYPE_CHECKING:
     from agent_driver_example import Remote
@@ -186,7 +186,7 @@ def test_status_reports_an_unreachable_host_with_the_local_record(
 
     def unreachable(*_args: object, **_kwargs: object) -> transport.Reading:
         message = "example-linux: transport failed"
-        raise transport.TransportError(message)
+        raise ssh.TransportError(message)
 
     monkeypatch.setattr(transport, "read", unreachable)
     assert command("status") == 1
@@ -338,7 +338,7 @@ def test_wait_poll_and_transport_budget(
         reading = next(readings)
         if reading is None:
             message = "example"
-            raise transport.TransportError(message)
+            raise ssh.TransportError(message)
         return reading
 
     monkeypatch.setattr(transport, "read", read)
@@ -377,7 +377,7 @@ def test_wait_defaults_and_failure_deadline(
         assert answer is True
         timeouts.append(timeout)
         message = "example"
-        raise transport.TransportError(message)
+        raise ssh.TransportError(message)
 
     monkeypatch.setattr(transport, "read", read)
     assert command("wait") == 75
@@ -448,8 +448,8 @@ def test_kill_retries_failed_transport(
     assert launch(remote) == 0
     run = metadata.load(CONFIG, "sample")
     attempts = [
-        transport.TransportError,
-        transport.TransportError if exhausted else DEFAULT,
+        ssh.TransportError,
+        ssh.TransportError if exhausted else DEFAULT,
     ]
     shell = Mock(
         return_value="", side_effect=attempts if operation == "shell" else None

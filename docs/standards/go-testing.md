@@ -1,3 +1,14 @@
+---
+type: Standard
+id: go-testing
+practice: software-development
+title: Go testing standard
+description: Specify what Go tests must show about safety and progress.
+status: active
+owner: tools
+updated: "2026-12-08"
+---
+
 # Go testing standard
 
 <!-- cspell:words testscript -->

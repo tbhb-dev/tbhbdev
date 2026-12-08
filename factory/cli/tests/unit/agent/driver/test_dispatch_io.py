@@ -14,6 +14,7 @@ from tbhbdev.agent import settings as agent_settings
 from tbhbdev.agent.decisions.run_state import Group
 from tbhbdev.agent.driver import dispatch, metadata
 from tbhbdev.install import version_check
+from tbhbdev.support import ssh
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -255,7 +256,7 @@ def test_failed_transfer_cannot_control_other_owner(
         remote.file(".owner", "another-owner\n")
         remote.file(".exit_code", "0\n")
         message = "transfer failed"
-        raise transport.TransportError(message)
+        raise ssh.TransportError(message)
 
     monkeypatch.setattr(transport, "stream", fail)
     assert launch(remote) == 1
@@ -311,7 +312,7 @@ def test_heal_verb_syncs_reports_failures_and_rejects_unknown_host(
             return ""
         if fail_install:
             msg = "SSH down"
-            raise transport.TransportError(msg)
+            raise ssh.TransportError(msg)
         versions[target.name] = new
         return f"{'b' * 40} {head} ok 0.1s"
 

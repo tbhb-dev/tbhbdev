@@ -187,6 +187,18 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "issue_ruling",
+    srcs = ["issue_ruling.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":issue_decision_validity",
+        ":issue_read",
+        ":issues",
+    ],
+)
+
+cli_py_library(
     name = "issue_decision_validity",
     srcs = ["issue_decision_validity.py"],
     imports = ["../.."],
@@ -261,6 +273,7 @@ cli_py_library(
         ":issue_journal",
         ":issue_read",
         ":issue_transfer",
+        "//factory/cli/src/tbhbdev:adr_decision_trail",
         "//factory/cli/src/tbhbdev:content_model",
     ],
 )
@@ -331,6 +344,7 @@ cli_py_library(
         ":issue_snapshot",
         ":issue_snapshot_source",
         "//factory/cli/src/tbhbdev:adr_decision",
+        "//factory/cli/src/tbhbdev:adr_decision_trail",
         "//factory/cli/src/tbhbdev:content_model",
         "//factory/cli/src/tbhbdev:runner",
         "//factory/cli/src/tbhbdev/support:git",

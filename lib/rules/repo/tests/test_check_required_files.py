@@ -6,7 +6,7 @@
 import json
 import tomllib
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock  # noqa: TID251
 
 import pytest
 

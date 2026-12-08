@@ -9,12 +9,12 @@ import os
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import patch  # noqa: TID251
 
 from tbhb_rules_swift_simulator import create_simulator
 
 
-class CreateSimulatorTest(unittest.TestCase):
+class CreateSimulatorTest(unittest.TestCase):  # noqa: TID251
     def test_runner_environment_and_stdout(self) -> None:
         runtimes = Path(__file__).with_name("testdata").joinpath("runtimes.json")
         for reuse_value, expected in [("1", True), ("true", True), ("", False)]:

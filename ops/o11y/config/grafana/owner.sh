@@ -14,16 +14,16 @@ response=$(mktemp)
 trap 'rm -f "$response"' EXIT
 # Renderer validation limits the login to characters safe in JSON and curl config.
 login=${O11Y_GRAFANA_OWNER_LOGIN:?}
-throwaway=$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
+throwaway_raw=$(od -An -N32 -tx1 /dev/urandom)
+throwaway=$(printf '%s' "$throwaway_raw" | tr -d ' \n')
 request() {
+  curl_cfg=$(printf 'user = "admin:%s"\n' "$password")
+  if [ -n "${3:-}" ]; then
+    data=$(printf '%s' "$3" | sed 's/"/\\"/g')
+    curl_cfg=$(printf '%s\ndata = "%s"\n' "$curl_cfg" "$data")
+  fi
   status=$(
-    {
-      printf 'user = "admin:%s"\n' "$password"
-      if [ -n "${3:-}" ]; then
-        data=$(printf '%s' "$3" | sed 's/"/\\"/g')
-        printf 'data = "%s"\n' "$data"
-      fi
-    } | curl -sS -m 30 -K - -X "$1" -H 'Content-Type: application/json' \
+    printf '%s\n' "$curl_cfg" | curl -sS -m 30 -K - -X "$1" -H 'Content-Type: application/json' \
       -o "$response" -w '%{http_code}' "http://grafana:3000$2"
   ) || fail
   [ "$status" = 200 ] || [ "$status" = "${4:-200}" ] || fail
@@ -46,8 +46,7 @@ echo 'grafana-owner: org Admin reconciled'
 # The image has no JSON tool. Split the flat org-user objects with tr and
 # read their scalar fields with sed, using the same API format as the lookup.
 request GET /api/org/users
-viewers=$(tr -d '\n' <"$response" | tr '}' '\n' |
-  sed -n '/"role"[[:space:]]*:[[:space:]]*"Viewer"/p')
+viewers=$(awk 'BEGIN { RS="}" } { gsub(/\n/, "") } /"role"[[:space:]]*:[[:space:]]*"Viewer"/ { print }' "$response")
 printf '%s\n' "$viewers" | while IFS= read -r user; do
   [ -n "$user" ] || continue
   user_login=$(printf '%s' "$user" | sed -n 's/.*"login"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')
@@ -58,8 +57,7 @@ printf '%s\n' "$viewers" | while IFS= read -r user; do
     echo "grafana-owner: user lookup failed for id $user_id; skipping" >&2
     continue
   fi
-  server_admin=$(tr -d '\n' <"$response" |
-    sed -n 's/.*"isGrafanaAdmin"[[:space:]]*:[[:space:]]*\(true\).*/\1/p')
+  server_admin=$(awk '{ lines = lines $0 } END { if (match(lines, /"isGrafanaAdmin"[[:space:]]*:[[:space:]]*true/)) print "true" }' "$response")
   [ "$server_admin" != true ] || continue
   request PATCH "/api/org/users/$user_id" '{"role":"Editor"}'
 done

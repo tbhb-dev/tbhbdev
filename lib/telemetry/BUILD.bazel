@@ -86,5 +86,8 @@ tombi_test(
         ":pyproject.toml",
     ],
     config = "//:tombi.toml",
-    schemas = {"https://www.schemastore.org/ruff.json": "@schemastore_ruff//file"},
+    schemas = {
+        "https://www.schemastore.org/complexipy.json": "@schemastore_complexipy//file",
+        "https://www.schemastore.org/ruff.json": "@schemastore_ruff//file",
+    },
 )

@@ -24,6 +24,7 @@ from tbhbdev.agent.driver import launch, metadata, startup, version_heal
 from tbhbdev.agent.driver.inputs import checked_prompt
 from tbhbdev.agent.model import Invalid
 from tbhbdev.install import cli_build, version_check
+from tbhbdev.support import ssh
 
 CONFIG = settings()
 HOST = CONFIG.hosts[0]
@@ -216,7 +217,7 @@ def test_heal_checks_main_when_driver_and_host_match(
 def test_heal_runs_host_repair_and_reports_repair_failure(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    shell = Mock(side_effect=[NEW_LINE, transport.TransportError("repair failed")])
+    shell = Mock(side_effect=[NEW_LINE, ssh.TransportError("repair failed")])
     monkeypatch.setattr(version_heal.version, "line", lambda: NEW_LINE)
     monkeypatch.setattr(subprocess, "run", Mock(return_value=ORIGIN))
     monkeypatch.setattr(version_heal.transport, "shell", shell)
@@ -395,7 +396,7 @@ def test_module_restart_uses_switched_entry_point(
     ("local", "installed", "failure"),
     [
         (UNSTAMPED_LINE, NEW_LINE, PermissionError("cannot start installer")),
-        (NEW_LINE, OLD_LINE, transport.TransportError("SSH failed")),
+        (NEW_LINE, OLD_LINE, ssh.TransportError("SSH failed")),
     ],
 )
 def test_sync_failure_preserves_the_mismatch(
