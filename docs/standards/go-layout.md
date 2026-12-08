@@ -21,8 +21,7 @@ Stable rule IDs (`go-layout-NNN`) let reviews, build briefs, and checks cite the
 ## Scope
 
 This standard applies to every Go module under `factory/` and to each new or changed Go program.
-The [Go boundaries standard](go-boundaries.md) sets the layers and import edges inside a module, and the [Go standard](go.md) sets size caps. This page doesn't restate them.
-New module paths apply only to new modules. Existing modules keep their published paths.
+The [Go boundaries standard](go-boundaries.md) sets the layers and import edges inside a module and the [Go standard](go.md) sets size caps, so this page links to them. New module paths apply to new modules, and existing modules keep their published paths.
 
 ## Rules
 
@@ -36,7 +35,7 @@ New module paths apply only to new modules. Existing modules keep their publishe
 | `go-layout-006` | `must` | Put every other package of a module under `internal/`, with one directory per package and the layer folders from the [Go boundaries standard](go-boundaries.md). | `internal/` stops other modules from importing a package that has no stable API. | `go_arch_lint_test` |
 | `go-layout-007` | `must` | Give each package a doc comment that states what it does. | Readers and generated documentation can tell what a package is for. | Pull request review |
 | `go-layout-008` | `must` | Give each Go package its own `BUILD.bazel` file that Gazelle generates, with `# gazelle:map_kind go_test go_test //factory:go.bzl` set in the module root. | Package-level targets keep builds incremental and make the race-enabled `go_test` wrapper the default. | `//:gazelle_test` |
-| `go-layout-009` | `must` | Put a test in `<file>_test.go` beside the code it tests, and put fixtures in `testdata/` beside the test. | A test and its fixtures stay next to the code they cover, and the Go tool ignores `testdata/`. | Pull request review |
+| `go-layout-009` | `must` | Put a test in `<file>_test.go` beside the code it tests, and put fixtures in `testdata/` beside the test. | Keeping a test and its fixtures beside the code they cover makes them easy to find, and the Go tool ignores `testdata/` when it builds packages. | Pull request review |
 | `go-layout-010` | `must` | Import another module by its module path, with a `require` entry in `go.mod` and no `replace` directive. | A `replace` directive hides a module boundary and breaks isolated module checks. | Pull request review |
 
 ## How it's checked
