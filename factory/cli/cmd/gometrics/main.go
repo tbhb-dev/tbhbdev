@@ -1,19 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Command gometrics prints the design metrics of a Go module as the JSON
+// Command gometrics prints the design metrics of a Go workspace or module as the JSON
 // report that the shared design report reads next to the Python metrics.
 package main
 
 import (
-	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"go/ast"
+	"go/parser"
+	"go/scanner"
+	"go/token"
+	"go/types"
 	"maps"
 	"math"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -22,14 +27,20 @@ import (
 )
 
 const mode = packages.NeedName | packages.NeedFiles | packages.NeedImports |
-	packages.NeedSyntax | packages.NeedModule
+	packages.NeedSyntax | packages.NeedTypes | packages.NeedModule
 
 const (
-	fanIn  = "fan_in"
-	fanOut = "fan_out"
+	abstractness = "abstractness"
+	distance     = "distance"
+	fanIn        = "fan_in"
+	fanOut       = "fan_out"
+	functions    = "functions"
+	instability  = "instability"
+	lines        = "lines"
+	publicNames  = "public_names"
 )
 
-var errUsage = errors.New("usage: gometrics MODULE_DIR")
+var errUsage = errors.New("usage: gometrics WORKSPACE_OR_MODULE_DIR")
 
 // Metrics holds the per-package numbers that the Python report also has,
 // under the Python report's names: fan_in, fan_out, instability, lines,
@@ -78,8 +89,46 @@ func run(args []string, out *os.File) error {
 	return nil
 }
 
-// measure loads the packages of the module in dir and counts them.
-func measure(dir string) (Report, error) {
+// load reads the workspace's modules, or the single module in dir.
+func load(dir string) ([]*packages.Package, error) {
+	dir, err := filepath.Abs(dir)
+	if err != nil {
+		return nil, fmt.Errorf("resolve the checkout: %w", err)
+	}
+
+	workspace := "off"
+	patterns := []string{"./..."}
+
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, fmt.Errorf("open the checkout: %w", err)
+	}
+
+	_, statErr := root.Stat("go.work")
+
+	err = root.Close()
+	if err != nil {
+		return nil, fmt.Errorf("close the checkout: %w", err)
+	}
+
+	if statErr == nil {
+		workspace = filepath.Join(dir, "go.work")
+		command := exec.CommandContext(context.Background(), "go", "list", "-m", "-f", "{{.Path}}/...")
+		command.Dir = dir
+		command.Stderr = os.Stderr
+
+		command.Env = append(os.Environ(), "GOWORK="+workspace)
+
+		output, listErr := command.Output()
+		if listErr != nil {
+			return nil, fmt.Errorf("list Go workspace modules: %w", listErr)
+		}
+
+		patterns = strings.Fields(string(output))
+	} else if !errors.Is(statErr, os.ErrNotExist) {
+		return nil, fmt.Errorf("find the Go workspace: %w", statErr)
+	}
+
 	loaded, err := packages.Load(&packages.Config{
 		Mode:       mode,
 		Dir:        dir,
@@ -90,35 +139,45 @@ func measure(dir string) (Report, error) {
 		ParseFile:  nil,
 		Tests:      false,
 		Overlay:    nil,
-		// The module is read alone, even inside the repository workspace.
-		Env: append(os.Environ(), "GOWORK=off"),
-	}, "./...")
+		Env:        append(os.Environ(), "GOWORK="+workspace),
+	}, patterns...)
 	if err != nil {
-		return Report{}, fmt.Errorf("load %s: %w", dir, err)
+		return nil, fmt.Errorf("load %s: %w", dir, err)
 	}
-
-	names := map[string]string{}
-	root := ""
 
 	for _, pkg := range loaded {
 		if len(pkg.Errors) > 0 {
-			return Report{}, pkg.Errors[0]
+			return nil, pkg.Errors[0]
 		}
+	}
 
-		names[pkg.PkgPath] = strings.TrimPrefix(strings.TrimPrefix(pkg.PkgPath, pkg.Module.Path), "/")
-		root = pkg.Module.Dir
+	return loaded, nil
+}
+
+// measure counts the checkout's packages by import path.
+func measure(dir string) (Report, error) {
+	loaded, err := load(dir)
+	if err != nil {
+		return Report{}, err
 	}
 
 	edges := map[string][]string{}
 	fanInCount := map[string]int{}
 
+	domain := map[string]bool{}
+
 	for _, pkg := range loaded {
-		module := names[pkg.PkgPath]
+		edges[pkg.PkgPath] = nil
+		domain[pkg.PkgPath] = strings.HasPrefix(relative(pkg), "internal/domain/")
+	}
+
+	for _, pkg := range loaded {
+		module := pkg.PkgPath
 
 		for path := range pkg.Imports {
-			if target, ok := names[path]; ok {
-				edges[module] = append(edges[module], target)
-				fanInCount[target]++
+			if _, ok := edges[path]; ok {
+				edges[module] = append(edges[module], path)
+				fanInCount[path]++
 			}
 		}
 	}
@@ -127,22 +186,27 @@ func measure(dir string) (Report, error) {
 	paths := map[string][]string{}
 
 	for _, pkg := range loaded {
-		module := names[pkg.PkgPath]
-		metrics := count(pkg)
+		module := pkg.PkgPath
+
+		metrics, countErr := count(pkg)
+		if countErr != nil {
+			return Report{}, countErr
+		}
+
 		in, out := fanInCount[module], len(edges[module])
 		metrics[fanIn], metrics[fanOut] = float64(in), float64(out)
-		metrics["instability"] = float64(out) / float64(max(1, in+out))
-		metrics["distance"] = math.Abs(metrics["abstractness"] + metrics["instability"] - 1)
-		report.Modules[strings.ReplaceAll(module, "/", ".")] = metrics
+		metrics[instability] = float64(out) / float64(max(1, in+out))
+		metrics[distance] = math.Abs(metrics[abstractness] + metrics[instability] - 1)
+		report.Modules[module] = metrics
 		report.Totals["cumulative_component_dependency"] += len(reachable(edges, module))
 
 		if pkg.Name == "main" {
-			path := longestDomainPath(edges, module, paths)
+			path := longestDomainPath(edges, domain, module, paths)
 			report.Chain = longerPath(report.Chain, path)
 		}
 	}
 
-	report.Layers, err = layers(root, slices.Sorted(maps.Keys(report.Modules)))
+	report.Layers, err = packageLayers(loaded)
 	if err != nil {
 		return Report{}, err
 	}
@@ -150,8 +214,43 @@ func measure(dir string) (Report, error) {
 	return report, nil
 }
 
+// relative is the package path below its module.
+func relative(pkg *packages.Package) string {
+	return strings.TrimPrefix(strings.TrimPrefix(pkg.PkgPath, pkg.Module.Path), "/")
+}
+
+// packageLayers maps each package to the go-arch-lint component of its module
+// that holds it, keyed by import path.
+func packageLayers(loaded []*packages.Package) (map[string]string, error) {
+	found := map[string]string{}
+	dirs := map[string]map[string]string{}
+
+	for _, pkg := range loaded {
+		if dirs[pkg.Module.Dir] == nil {
+			dirs[pkg.Module.Dir] = map[string]string{}
+		}
+
+		dirs[pkg.Module.Dir][strings.ReplaceAll(relative(pkg), "/", ".")] = pkg.PkgPath
+	}
+
+	for _, dir := range slices.Sorted(maps.Keys(dirs)) {
+		named, err := layers(dir, slices.Sorted(maps.Keys(dirs[dir])))
+		if err != nil {
+			return nil, err
+		}
+
+		for name, component := range named {
+			found[dirs[dir][name]] = component
+		}
+	}
+
+	return found, nil
+}
+
 // longestDomainPath reuses paths through shared imports in the acyclic Go graph.
-func longestDomainPath(edges map[string][]string, start string, paths map[string][]string) []string {
+func longestDomainPath(
+	edges map[string][]string, domain map[string]bool, start string, paths map[string][]string,
+) []string {
 	if path, ok := paths[start]; ok {
 		return path
 	}
@@ -159,10 +258,10 @@ func longestDomainPath(edges map[string][]string, start string, paths map[string
 	var path []string
 
 	for _, next := range edges[start] {
-		path = longerPath(path, longestDomainPath(edges, next, paths))
+		path = longerPath(path, longestDomainPath(edges, domain, next, paths))
 	}
 
-	if len(path) > 0 || strings.HasPrefix(start, "internal/domain/") {
+	if len(path) > 0 || domain[start] {
 		path = append([]string{start}, path...)
 	}
 
@@ -204,49 +303,110 @@ func reachable(edges map[string][]string, start string) []string {
 }
 
 // count measures the files of one package.
-func count(pkg *packages.Package) Metrics {
-	metrics := Metrics{"lines": 0, "functions": 0, "public_names": 0, "abstractness": 0}
-	types, interfaces := 0, 0
+func count(pkg *packages.Package) (Metrics, error) {
+	metrics := Metrics{lines: 0, functions: 0, publicNames: 0}
 
-	for _, file := range pkg.GoFiles {
-		text, err := os.ReadFile(filepath.Clean(file))
-		if err == nil {
-			metrics["lines"] += float64(bytes.Count(text, []byte("\n")))
+	for _, path := range pkg.GoFiles {
+		// Bazel's runfiles can link to sources outside the package directory.
+		resolved, err := filepath.EvalSymlinks(path)
+		if err != nil {
+			return nil, fmt.Errorf("resolve Go source: %w", err)
+		}
+
+		root, err := os.OpenRoot(filepath.Dir(resolved))
+		if err != nil {
+			return nil, fmt.Errorf("open Go source directory: %w", err)
+		}
+
+		text, readErr := root.ReadFile(filepath.Base(resolved))
+
+		err = errors.Join(readErr, root.Close())
+		if err != nil {
+			return nil, fmt.Errorf("read Go source: %w", err)
+		}
+
+		files := token.NewFileSet()
+
+		file, err := parser.ParseFile(files, path, text, parser.SkipObjectResolution)
+		if err != nil {
+			return nil, fmt.Errorf("parse Go source: %w", err)
+		}
+
+		start := countDeclarations(file.Decls, metrics)
+		if start.IsValid() {
+			metrics[lines] += float64(codeLines(files.File(start), start, text))
 		}
 	}
 
-	for _, file := range pkg.Syntax {
-		for _, decl := range file.Decls {
-			switch decl := decl.(type) {
-			case *ast.FuncDecl:
-				metrics["functions"]++
-				metrics["public_names"] += float64(exported(decl.Recv == nil, decl.Name))
-			case *ast.GenDecl:
-				for _, spec := range decl.Specs {
-					metrics["public_names"] += float64(specNames(spec))
-					types, interfaces = countType(spec, types, interfaces)
-				}
-			}
-		}
-	}
+	metrics[abstractness] = interfaceFraction(pkg.Types.Scope())
 
-	metrics["abstractness"] = float64(interfaces) / float64(max(1, types))
-
-	return metrics
+	return metrics, nil
 }
 
-// countType adds a type declaration to the totals of types and interfaces.
-func countType(spec ast.Spec, types, interfaces int) (int, int) {
-	typeSpec, ok := spec.(*ast.TypeSpec)
-	if !ok {
-		return types, interfaces
+// countDeclarations counts symbols and returns the first non-import position.
+func countDeclarations(decls []ast.Decl, metrics Metrics) token.Pos {
+	var start token.Pos
+
+	for _, decl := range decls {
+		switch decl := decl.(type) {
+		case *ast.FuncDecl:
+			metrics[functions]++
+			metrics[publicNames] += float64(exported(decl.Recv == nil, decl.Name))
+		case *ast.GenDecl:
+			if decl.Tok == token.IMPORT {
+				continue
+			}
+
+			for _, spec := range decl.Specs {
+				metrics[publicNames] += float64(specNames(spec))
+			}
+		}
+
+		if !start.IsValid() {
+			start = decl.Pos()
+		}
 	}
 
-	if _, abstract := typeSpec.Type.(*ast.InterfaceType); abstract {
-		interfaces++
+	return start
+}
+
+// codeLines counts lines with tokens after the package and imports.
+func codeLines(file *token.File, start token.Pos, source []byte) int {
+	var scan scanner.Scanner
+	scan.Init(file, source, nil, 0)
+
+	lines, last := 0, 0
+
+	for pos, tok, literal := scan.Scan(); tok != token.EOF; pos, tok, literal = scan.Scan() {
+		if pos < start || (tok == token.SEMICOLON && literal == "\n") {
+			continue
+		}
+
+		first := file.PositionFor(pos, false).Line
+		end := first + strings.Count(literal, "\n")
+		lines += end - max(last, first-1)
+		last = end
 	}
 
-	return types + 1, interfaces
+	return lines
+}
+
+// interfaceFraction counts defined types. Aliases add to neither count.
+func interfaceFraction(scope *types.Scope) float64 {
+	counts := map[bool]int{}
+
+	for _, name := range scope.Names() {
+		decl, ok := scope.Lookup(name).(*types.TypeName)
+		if !ok || decl.IsAlias() {
+			continue
+		}
+
+		counts[types.IsInterface(decl.Type())]++
+	}
+
+	interfaces, concrete := counts[true], counts[false]
+
+	return float64(interfaces) / float64(max(1, interfaces+concrete))
 }
 
 func specNames(spec ast.Spec) int {

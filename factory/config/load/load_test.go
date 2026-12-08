@@ -5,6 +5,7 @@ package load_test
 
 import (
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -85,6 +86,72 @@ func TestLayers(t *testing.T) {
 	if actual := strings.ReplaceAll(got.String(), root, "$root"); actual != string(want) {
 		t.Errorf("got:\n%s\nwant:\n%s", actual, want)
 	}
+}
+
+// TestSharedFixtures reads the analytics tables the CUE schema and the Python reader also read.
+func TestSharedFixtures(t *testing.T) {
+	t.Parallel()
+
+	dir := filepath.Join("..", "..", "cli", "schemas", "testdata", "analytics-settings")
+
+	fixtures := os.DirFS(dir)
+
+	names, err := fs.Glob(fixtures, "*.toml")
+	if err != nil || len(names) == 0 {
+		t.Fatalf("no fixtures in %s: %v", dir, err)
+	}
+
+	for _, fixture := range names {
+		name := strings.TrimSuffix(fixture, ".toml")
+
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			loadErr := readFixture(t, fixtures, fixture)
+			if valid := strings.HasPrefix(name, "valid_"); valid != (loadErr == nil) {
+				t.Errorf("valid fixture = %t, error = %v", valid, loadErr)
+			}
+		})
+	}
+}
+
+// readFixture loads one analytics table as a user config file and returns the loader's error.
+func readFixture(t *testing.T, fixtures fs.FS, file string) error {
+	t.Helper()
+
+	table, err := fs.ReadFile(fixtures, file)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	root := t.TempDir()
+
+	home, err := os.OpenRoot(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = home.MkdirAll(".config/tbhbdev", 0o700)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = home.WriteFile(".config/tbhbdev/config.toml", append([]byte("[analytics]\n"), table...), 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var options load.Options
+
+	options.Home, options.Root = root, root
+	options.Env = map[string]string{"XDG_CONFIG_HOME": "relative"}
+
+	_, err = load.Read(options)
+	if err != nil {
+		return fmt.Errorf("read fixture %s: %w", file, err)
+	}
+
+	return nil
 }
 
 func write(t *testing.T, root, name, content string) {

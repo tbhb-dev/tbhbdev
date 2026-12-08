@@ -1,0 +1,13 @@
+host = "db.internal"
+port = 6543
+database = "metrics"
+user = "owner"
+password_file = "/run/secrets/owner"
+reader_password_file = "/run/secrets/reader"
+grafana_password_file = "/run/secrets/grafana"
+loader_password_file = "/run/secrets/loader"
+owner_role = "o"
+loader_role = "l"
+reader_role = "r"
+grafana_role = "g"
+loader_enabled = true
