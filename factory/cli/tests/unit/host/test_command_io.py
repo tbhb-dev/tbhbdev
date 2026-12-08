@@ -339,7 +339,7 @@ def test_probe_runs_transport_ssh_and_exits_with_remote_code(
         )
     )
     monkeypatch.setattr(hc.settings, "load", lambda: loaded)
-    monkeypatch.setattr(hc.transport, "executable", Mock(return_value="/usr/bin/ssh"))
+    monkeypatch.setattr(hc.ssh, "executable", Mock(return_value="/usr/bin/ssh"))
     seen: list[tuple[tuple[str, ...], bytes]] = []
 
     async def fake_execute(
@@ -348,11 +348,11 @@ def test_probe_runs_transport_ssh_and_exits_with_remote_code(
         seen.append((args, data))
         return exit_code, b"remote-out\n", b"remote-err\n"
 
-    monkeypatch.setattr(hc.transport, "execute", fake_execute)
+    monkeypatch.setattr(hc.ssh, "execute", fake_execute)
     code = hc.main(["probe", host.name, "uname -a"], "tbhbdev host")
     captured = capsys.readouterr()
     assert code == exit_code
-    assert seen == [(hc.transport.ssh_argv(host, ("/bin/sh", "-c", "uname -a")), b"")]
+    assert seen == [(hc.ssh.ssh_argv(host, ("/bin/sh", "-c", "uname -a")), b"")]
     assert captured.out == "remote-out\n"
     assert captured.err == "remote-err\n"
 
@@ -382,14 +382,14 @@ def test_probe_unknown_host_and_malformed_config(
     assert len(captured.err.splitlines()) == 1
     assert "unknown-host" in captured.err
 
-    monkeypatch.setattr(hc.transport, "executable", Mock(return_value="/usr/bin/ssh"))
+    monkeypatch.setattr(hc.ssh, "executable", Mock(return_value="/usr/bin/ssh"))
 
     async def timeout_execute(
         _args: tuple[str, ...], _data: bytes
     ) -> tuple[int, bytes, bytes]:
         raise TimeoutError
 
-    monkeypatch.setattr(hc.transport, "execute", timeout_execute)
+    monkeypatch.setattr(hc.ssh, "execute", timeout_execute)
     code = hc.main(["probe", "linux-box", "true"], "tbhbdev host")
     captured = capsys.readouterr()
     assert code != 0

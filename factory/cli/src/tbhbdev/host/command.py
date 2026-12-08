@@ -22,13 +22,13 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from tbhbdev import command, userconfig, version
-from tbhbdev.agent import admission, credentials, host_tools, settings, transport
+from tbhbdev.agent import admission, credentials, host_tools, settings
 from tbhbdev.agent.bundle import home as bundle_home
 from tbhbdev.agent.decisions import limits, remote_host, repo
-from tbhbdev.agent.driver.decisions.hosts import select_host
 from tbhbdev.agent.model import DEFAULT_RUN_MEMORY_MIB, OS, Harness, Host, Invalid
 from tbhbdev.host import repair
 from tbhbdev.pinned_tools import pins as tool_pins
+from tbhbdev.support import ssh
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -367,8 +367,12 @@ def _parse_args(argv: list[str], prog: str) -> argparse.Namespace:
 
 
 def _probe_remote(host_name: str, remote: str) -> int:
-    host = select_host(settings.load(), host_name, None)
-    code, output, stderr = transport.probe(host, remote)
+    loaded = settings.load()
+    host = next((item for item in loaded.hosts if item.name == host_name), None)
+    if host is None:
+        message = f"host {host_name!r} isn't configured"
+        raise Invalid(message)
+    code, output, stderr = ssh.probe(host, remote)
     if output:
         sys.stdout.write(output.decode(errors="replace"))
     if stderr:
