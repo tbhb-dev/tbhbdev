@@ -818,7 +818,9 @@ def test_v8_a_stale_backlog_stops_pickup_until_issue_refresh(
     ]
     _pages(monkeypatch, {2: {"gap": {"from": 3, "to": 9}, "events": [], "last_seq": 9}})
     cli.main(pickup)
-    assert "retention gap" in json.loads(capsys.readouterr().out)["problems"][0]
+    assert "retention gap" in (g := json.loads(capsys.readouterr().out)["problems"][0])
+    assert "pickup without --snapshot" in g
+    assert "issue refresh" not in g
     _pages(
         monkeypatch,
         {

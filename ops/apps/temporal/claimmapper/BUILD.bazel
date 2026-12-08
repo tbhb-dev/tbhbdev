@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@rules_go//go:def.bzl", "go_library")
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+load("//factory:go.bzl", "go_test")
+
+repo_files(visibility = ["//ops/apps/temporal:__pkg__"])
+
+go_library(
+    name = "claimmapper",
+    srcs = ["claimmapper.go"],
+    importpath = "go.tbhb.dev/tbhbdev/ops/apps/temporal/claimmapper",
+    visibility = ["//ops/apps/temporal:__subpackages__"],
+    deps = [
+        "@io_temporal_go_server//common/api",
+        "@io_temporal_go_server//common/authorization",
+    ],
+)
+
+go_test(
+    name = "claimmapper_test",
+    srcs = ["claimmapper_test.go"],
+    deps = [
+        ":claimmapper",
+        "@io_temporal_go_server//common/authorization",
+        "@org_golang_google_grpc//credentials",
+    ],
+)

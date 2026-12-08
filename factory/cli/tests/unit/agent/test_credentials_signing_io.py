@@ -173,6 +173,7 @@ def test_signing_delivery_uses_private_stdin_and_a_dedicated_group(
             "env": {"SSH_AUTH_SOCK": str(socket)},
             "stdout": subprocess.DEVNULL,
             "stderr": subprocess.DEVNULL,
+            "pass_fds": (),
             "check": False,
             "timeout": max(0, remaining),
         }
