@@ -15,7 +15,11 @@ exports_files([
 cli_py_test(
     name = "test_content_review",
     srcs = ["test_content_review.py"],
-    data = ["//factory/cli:review_body_examples"],
+    data = [
+        "//factory/cli:analytics_settings_examples",
+        "//factory/cli:review_body_examples",
+        "//factory/cli:schemas",
+    ],
     imports = [".."],
     deps = [
         "//factory/cli/src/tbhbdev:content_review",

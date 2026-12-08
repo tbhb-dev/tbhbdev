@@ -20,6 +20,7 @@ components:
   main: {in: cmd/tbhbdev-next}
   repo: {in: internal/domain/repo}
   telemetry: {in: internal/adapters/telemetry}
+  worktree: {in: internal/adapters/worktree}
 
 deps:
   cli: {mayDependOn: [cli]}
@@ -29,3 +30,4 @@ deps:
   main: {mayDependOn: [main, cli]}
   repo: {mayDependOn: [repo]}
   telemetry: {mayDependOn: [telemetry]}
+  worktree: {mayDependOn: [worktree], canUse: [testscript]}
