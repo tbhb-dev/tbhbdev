@@ -21,7 +21,7 @@ go_library(
 go_test(
     name = "load_test",
     srcs = ["load_test.go"],
-    data = glob(["testdata/**"]),
+    data = glob(["testdata/**"]) + ["//factory/cli:analytics_settings_examples"],
     visibility = ["//factory/config:__pkg__"],
     deps = [":load"],
 )
