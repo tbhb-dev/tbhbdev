@@ -70,6 +70,7 @@ Edge = issue_link_edges.Edge
 EdgeKind = issue_link_edges.Kind
 
 _VAULT_ONLY_REPO = "tbhb-dev/tbhbdev"
+_REQUESTS_APP_TYPES = frozenset({"Decision", "Request"})
 _PRIVATE_PATH = re.compile(
     r"(?<![\w.-])(?:(?:Decisions|Reports|Designs|Plans|Issues)[\\/]"
     r"|(?:\.bazel_env|\.local[\\/](?:bin|share[\\/](?:mise|tbhbdev)"
@@ -89,13 +90,17 @@ _ORIGIN = re.compile(
 
 
 def _client(
-    client: Client | None, repository: str, *, projects: bool = False
+    client: Client | None,
+    repository: str,
+    *,
+    projects: bool = False,
+    app: str = "issues",
 ) -> Client:
     if client is not None:
         return client
     api = GitHubClient()
     if isinstance(GitHubClient, type) and isinstance(api, GitHubClient):
-        api.configure(repository, projects=projects)
+        api.configure(repository, projects=projects, app=app)
     return api
 
 
@@ -163,7 +168,8 @@ def create_issue(  # noqa: PLR0913 -- Public plugin interface.
             "create a local issue file instead of a GitHub issue"
         )
         raise Refused(message)
-    api = _client(client, repo, projects=project is not None)
+    app = "requests" if issue_type in _REQUESTS_APP_TYPES else "issues"
+    api = _client(client, repo, projects=project is not None, app=app)
     visibility = _visibility(api, repo)
     body = _outgoing_body(body)
     labels = list(labels)

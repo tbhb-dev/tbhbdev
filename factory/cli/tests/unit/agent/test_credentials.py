@@ -152,6 +152,47 @@ def test_issues_app_token(monkeypatch: pytest.MonkeyPatch) -> None:
         credentials.issues_write_token("example/demo")
 
 
+def test_requests_write_token_never_falls_back_to_the_issues_app(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    settings = ex.host_settings()
+    issues_only = dataclasses.replace(
+        settings.credentials[0], issues_app_client_id="v/i/c", issues_app_pem="v/i/p"
+    )
+    both = dataclasses.replace(
+        issues_only, requests_app_client_id="v/r/c", requests_app_pem="v/r/p"
+    )
+    values = {"v/r/c": "rid", "v/r/p": "rpem"}
+
+    def fake_read(ref: str, **_kwargs: object) -> str:
+        return values[ref]
+
+    monkeypatch.setattr(secrets, "read", fake_read)
+    apps: list[str] = []
+
+    def fake_mint(
+        _env: object, *, app_id: str, pem: str, repository: str, **_kw: object
+    ) -> gh_app_api.Minted:
+        apps.append(f"{app_id}:{pem}:{repository}")
+        return gh_app_api.Minted("requests-tok", 3600)
+
+    monkeypatch.setattr(gh_app_api, "mint_token", fake_mint)
+    monkeypatch.setattr(
+        credentials.agent_settings,
+        "load",
+        lambda: dataclasses.replace(settings, credentials=(issues_only,)),
+    )
+    with pytest.raises(Invalid, match="requests App credentials"):
+        credentials.requests_write_token("example/demo")
+    monkeypatch.setattr(
+        credentials.agent_settings,
+        "load",
+        lambda: dataclasses.replace(settings, credentials=(both,)),
+    )
+    assert credentials.requests_write_token("example/demo") == "requests-tok"
+    assert apps == ["rid:rpem:example/demo"]
+
+
 REVIEW_VALUES = {
     "example/app/client": "fake-review-client-value",
     "example/app/pem": "fake-review-key-value",

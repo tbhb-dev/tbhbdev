@@ -211,6 +211,8 @@ def _credentials(table: Table) -> tuple[Credentials, ...]:
             "pull_requests_app_pem",
             "issues_app_client_id",
             "issues_app_pem",
+            "requests_app_client_id",
+            "requests_app_pem",
             "signing",
             "reviews_app_id",
         )
@@ -219,6 +221,7 @@ def _credentials(table: Table) -> tuple[Credentials, ...]:
             entry, "pull_requests_app"
         )
         issues_client_id, issues_pem = _app_pair(entry, "issues_app")
+        requests_client_id, requests_pem = _app_pair(entry, "requests_app")
         gh = entry.reference("gh") if "gh" in entry.values else None
         if gh is not None and pull_requests_pem is not None:
             entry.fail("gh", "must not be set with the pull_requests_app keys")
@@ -234,6 +237,8 @@ def _credentials(table: Table) -> tuple[Credentials, ...]:
                 pull_requests_app_pem=pull_requests_pem,
                 issues_app_client_id=issues_client_id,
                 issues_app_pem=issues_pem,
+                requests_app_client_id=requests_client_id,
+                requests_app_pem=requests_pem,
             )
         )
     return tuple(accounts)

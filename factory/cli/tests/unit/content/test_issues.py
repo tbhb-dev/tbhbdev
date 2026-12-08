@@ -2,7 +2,7 @@ import json
 import subprocess
 from dataclasses import dataclass, field, replace
 from functools import partial
-from typing import Protocol, cast
+from typing import Protocol, cast, override
 from unittest.mock import Mock
 lazy from collections.abc import Callable
 lazy from pathlib import Path
@@ -68,6 +68,36 @@ class RecordingClient:
             }
         self.calls.append(("graphql", query, variables))
         return ITEM
+
+
+@pytest.mark.parametrize(
+    ("issue_type", "app"),
+    [("Decision", "requests"), ("Request", "requests"), ("Task", "issues")],
+)
+def test_create_issue_picks_the_app_by_issue_type(
+    issue_type: str, app: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    apps: list[str] = []
+    client = RecordingClient()
+
+    class Spy(cw.GitHubClient):
+        @override
+        def configure(
+            self, repository: str, *, projects: bool = False, app: str = "issues"
+        ) -> None:
+            apps.append(app)
+
+        @override
+        def rest(
+            self, method: str, path: str, payload: cw.Json | None = None
+        ) -> cw.Json:
+            return client.rest(method, path, payload)
+
+    monkeypatch.setattr(cw, "GitHubClient", Spy)
+    cw.create_issue(
+        "example/demo", "Title", "Body", issue_type=issue_type, dry_run=True
+    )
+    assert apps == [app]
 
 
 @pytest.fixture

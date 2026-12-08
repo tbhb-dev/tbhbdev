@@ -401,6 +401,31 @@ def test_actions_job_token_replaces_the_vault_token(
     assert vault.call_count == vault_calls
 
 
+def test_requests_app_ignores_the_actions_job_token(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.setenv("GH_TOKEN", "job-token")
+    issues_vault = Mock(return_value="issues-token")
+    requests_vault = Mock(return_value="requests-token")
+    monkeypatch.setattr(agent_credentials, "issues_write_token", issues_vault)
+    monkeypatch.setattr(agent_credentials, "requests_write_token", requests_vault)
+    envs: list[object] = []
+
+    def run(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        envs.append(kwargs["env"])
+        return subprocess.CompletedProcess(argv, 0, "{}")
+
+    monkeypatch.setattr(issue_client.subprocess, "run", run)
+    api = issue_client.GitHubClient()
+    api.configure("example/demo", app="requests")
+    api.rest("POST", "/repos/example/demo/issues", {})
+
+    assert isinstance(envs[0], dict)
+    assert envs[0]["GH_TOKEN"] == requests_vault.return_value
+    assert (issues_vault.call_count, requests_vault.call_count) == (0, 1)
+
+
 @dataclass(frozen=True)
 class FieldValue:
     value: str | None

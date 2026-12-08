@@ -58,6 +58,8 @@ class Credentials:
     pull_requests_app_pem: str | None = None
     issues_app_client_id: str | None = None
     issues_app_pem: str | None = None
+    requests_app_client_id: str | None = None
+    requests_app_pem: str | None = None
 
 
 @dataclass(frozen=True)
