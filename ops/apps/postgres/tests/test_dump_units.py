@@ -148,6 +148,19 @@ def test_status_recorder_writes_without_a_marker(tmp_path: Path) -> None:
     assert record["exit_code"] == 1
 
 
+def test_status_recorder_replaces_a_stale_status_without_a_marker(
+    tmp_path: Path,
+) -> None:
+    status = tmp_path / "status.json"
+    status.write_text('{"time":"x","size":4096,"exit_code":0}\n', encoding="utf-8")
+    done = _run_status(status, "exit-code", "1", tmp_path / "missing")
+    assert done.returncode == 0, done.stderr
+    record = json.loads(status.read_text(encoding="utf-8"))
+    datetime.strptime(record["time"], "%Y-%m-%dT%H:%M:%SZ")
+    assert record["size"] == 0
+    assert record["exit_code"] == 1
+
+
 @pytest.mark.parametrize(
     "name",
     ["postgres-dump.service", "postgres-dump.sh", "postgres-dump-status.sh"],

@@ -7,7 +7,8 @@
 # a failed unit would leave the last good status behind. When the unit did not
 # succeed and this run recorded nothing, record the failure in the same shape
 # as postgres-dump.sh. A status file newer than the start marker was written by
-# this run, so its size and exit code are kept.
+# this run, so its size and exit code are kept. Without the marker nothing shows
+# which run wrote the status file, so it is replaced.
 set -euo pipefail
 
 status=${POSTGRES_DUMP_STATUS:?Set the status file path}
@@ -17,7 +18,7 @@ if [[ ${SERVICE_RESULT:-} == success ]]; then
   exit 0
 fi
 
-if [[ -e ${status} && ${status} -nt ${started} ]]; then
+if [[ -e ${started} && -e ${status} && ${status} -nt ${started} ]]; then
   exit 0
 fi
 
