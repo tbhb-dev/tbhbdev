@@ -149,11 +149,14 @@ def behind_gateway(store: IssueSnapshotStore, url: str) -> str | None:
     """Say why the snapshot may not be trusted, or None when it keeps up."""
     page, events, _ = read_gateway_page(url, store.event_cursor())
     if page.get("gap"):
-        return "event gateway retention gap; run tbhbdev issue refresh"
+        return (
+            "event gateway retention gap; "
+            "rebuild with tbhbdev issue pickup without --snapshot"
+        )
     stamps = [
-        datetime.fromisoformat(e["received_at"])
+        datetime.fromisoformat(stamp)
         for e in events
-        if isinstance(e.get("received_at"), str)
+        if isinstance(stamp := e.get("received_at"), str)
     ]
     if stamps and (datetime.now(UTC) - min(stamps)).total_seconds() > BACKLOG_SECONDS:
         return "gateway backlog older than 60 seconds; run tbhbdev issue refresh"
