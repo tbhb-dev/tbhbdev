@@ -16,6 +16,12 @@ argument_specs:
         type: str
         required: true
         description: Tailnet host name of the server, the TEMPORAL_OVERLAY_HOST of the project.
+      temporal_otlp_endpoint:
+        type: str
+        required: true
+        description: >-
+          Full OTLP/HTTP base URL (http or https) that the project's Alloy sends metrics,
+          logs and traces to, for example https://otlp.example.test/otlp.
       temporal_postgres_host:
         type: str
         required: true

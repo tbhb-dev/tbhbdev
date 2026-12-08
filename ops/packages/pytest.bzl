@@ -27,7 +27,11 @@ def ops_py_test(name, data = [], deps = [], paths = None, tags = [], block_io = 
         name = name,
         args = ["-c", project + "/pyproject.toml", "-p", "no:cacheprovider"] + io_args + test_paths,
         data = data + ["//ops/packages:" + project.removeprefix("ops/packages/") + "/pyproject.toml"],
-        deps = deps + io_deps,
+        deps = deps + io_deps + [
+            "@cli_pip//pyfakefs",
+            "@cli_pip//pytest_mock",
+            "@cli_pip//time_machine",
+        ],
         legacy_create_init = False,
         main_module = "pytest",
         tags = tags + io_tags,

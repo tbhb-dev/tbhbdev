@@ -34,7 +34,7 @@ from tbhbdev.agent.driver.metadata import (
     save,
 )
 from tbhbdev.agent.driver.reviews import refuse_live_duplicate
-from tbhbdev.agent.launch import launcher
+from tbhbdev.agent.launch import launcher, usage
 from tbhbdev.agent.launch.decisions import launch as plan
 from tbhbdev.agent.launch.decisions.launcher import check as check_launcher
 from tbhbdev.agent.model import Invalid, Profile
@@ -127,6 +127,7 @@ def prepare(
         existing_name=args.name if metadata_path(args.name).exists() else None,
         ref=args.ref,
     )
+    usage.check_launch_usage(run)
     result = Run(
         args.name,
         host,

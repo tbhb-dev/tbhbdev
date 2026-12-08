@@ -25,7 +25,9 @@ case "$*" in
 *"ps --all"*) printf '%s\\n' "$FAKE_PS" ;;
 esac
 """
-SERVICES = ["temporal", "ui", "ui-tls", "ts"]
+SERVICES = ["temporal", "ui", "ui-tls", "ts", "alloy"]
+# The Alloy image defines no health check, so Compose reports a blank Health.
+BLANK_HEALTH = {"alloy"}
 
 
 def _container(service: str, state: str = "running", health: str = "healthy") -> dict:
@@ -36,7 +38,11 @@ def _lines(containers: list[dict]) -> str:
     return "\n".join(json.dumps(container) for container in containers)
 
 
-HEALTHY = _lines([_container(service) for service in SERVICES])
+def _healthy(service: str) -> dict:
+    return _container(service, health="" if service in BLANK_HEALTH else "healthy")
+
+
+HEALTHY = _lines([_healthy(service) for service in SERVICES])
 
 
 def _load(name: str) -> list[dict]:
@@ -137,7 +143,7 @@ def test_no_step_starts_or_probes_a_postgres_container(tmp_path: Path) -> None:
 
 
 def test_a_json_array_of_containers_passes_the_gate(tmp_path: Path) -> None:
-    array = json.dumps([_container(service) for service in SERVICES])
+    array = json.dumps([_healthy(service) for service in SERVICES])
     assert _run_up(tmp_path, ps=array).commands[-2:] == _gate(tmp_path)
 
 
@@ -153,14 +159,35 @@ def test_a_json_array_of_containers_passes_the_gate(tmp_path: Path) -> None:
 def test_one_container_not_running_and_healthy_fails_before_the_health_command(
     tmp_path: Path, broken: dict
 ) -> None:
-    containers = [_container(s) for s in SERVICES if s != broken["Service"]]
+    containers = [_healthy(s) for s in SERVICES if s != broken["Service"]]
     run = _run_up(tmp_path, ps=_lines([*containers, broken]))
     assert run.failed
     assert run.commands[-1] == PS
 
 
 def test_a_missing_long_running_container_fails_the_gate(tmp_path: Path) -> None:
-    containers = [_container(service) for service in SERVICES[:-1]]
+    containers = [_healthy(service) for service in SERVICES[:-1]]
+    run = _run_up(tmp_path, ps=_lines(containers))
+    assert run.failed
+    assert run.commands[-1] == PS
+
+
+def test_running_alloy_with_blank_health_passes_the_gate(tmp_path: Path) -> None:
+    assert _run_up(tmp_path).commands[-1] == HEALTH.format(root=tmp_path)
+
+
+@pytest.mark.parametrize("state", ["exited", "restarting", "created"])
+def test_a_stopped_alloy_fails_before_the_health_command(
+    tmp_path: Path, state: str
+) -> None:
+    containers = [_healthy(s) for s in SERVICES if s != "alloy"]
+    run = _run_up(tmp_path, ps=_lines([*containers, _container("alloy", state, "")]))
+    assert run.failed
+    assert run.commands[-1] == PS
+
+
+def test_a_missing_alloy_fails_before_the_health_command(tmp_path: Path) -> None:
+    containers = [_healthy(s) for s in SERVICES if s != "alloy"]
     run = _run_up(tmp_path, ps=_lines(containers))
     assert run.failed
     assert run.commands[-1] == PS

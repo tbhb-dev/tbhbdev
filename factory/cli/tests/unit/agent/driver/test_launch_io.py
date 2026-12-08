@@ -7,6 +7,7 @@ import json
 import shlex
 import subprocess
 import tarfile
+import time
 from importlib.metadata import PathDistribution
 from typing import TYPE_CHECKING
 from unittest.mock import Mock
@@ -37,6 +38,7 @@ from tbhbdev.agent.driver import (
     metadata,
     version_heal,
 )
+from tbhbdev.agent.launch import usage
 from tbhbdev.agent.model import Invalid
 from tbhbdev.support import ssh
 
@@ -464,6 +466,22 @@ def test_agy_review_uses_the_review_timeout(remote: Remote) -> None:
     assert launch(remote, *options, "--profile", "review", "--ref", "topic") == 0
     record = json.loads((remote.state / "sample.request.json").read_text())
     assert record["timeout"] == 900
+
+
+def test_exec_refuses_agy_at_the_account_quota_limit(
+    remote: Remote, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    now = time.time()
+    reset = now + 1800
+    expected_reset = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(reset))
+    read = Mock(return_value=(usage.AgyWindow("5h", "gemini", 0.97, reset, now),))
+    monkeypatch.setattr(usage, "read_agy_usage", read)
+
+    options = ("--harness", "agy", "--model", "gemini-example", "--account", "ops")
+    assert launch(remote, *options) == 1
+    read.assert_called_once_with("ops")
+    assert expected_reset in capsys.readouterr().err
+    assert not (remote.state / "sample.request.json").exists()
 
 
 @pytest.mark.parametrize(
