@@ -33,7 +33,7 @@ Field names, cardinality limits, and destinations belong to the language-neutral
 | `go-observability-004` | `must` | Take the log handler, `TracerProvider`, and `MeterProvider` from the caller. Don't read the environment or set a global provider outside `main`. Fall back to a no-op provider when one is nil. | Tests and libraries don't depend on ambient state, and a missing collector doesn't cost the program anything. | Pull request review |
 | `go-observability-005` | `must` | Give each span a fixed name, such as the command path or route pattern, and set a bounded error class on failure. | A span name from user input floods the trace backend with unique names. | Pull request review |
 | `go-observability-006` | `must` | Extract the W3C parent context in the boundary middleware and start a child span for a valid parent. | A request or command joins the trace of its caller. | Pull request review |
-| `go-observability-007` | `must` | Record each request in one middleware. It starts the span, logs one completion line while the span is active, records the status, and records the duration. | One middleware writes every signal for a request, so a handler can't omit them. | Pull request review |
+| `go-observability-007` | `must` | Record each request in one middleware. It starts the span and logs one completion line while the span is active. It also records the status and the duration. | One middleware writes every signal for a request, so a handler can't omit them. | Pull request review |
 | `go-observability-008` | `must` | Create each metric instrument once at construction with a constant name. Take attribute values from a fixed set. | A per-call instrument or an open-ended value grows memory and series without bound. | Pull request review |
 | `go-observability-009` | `must` | End the span before flushing, flush logs, traces, and metrics under one shutdown deadline with retries off, discard output from the SDK logger and error handler, and keep the exit status when an export fails. | A slow or absent collector can't delay or change the result of the work. | Pull request review and each service's test against a receiver fixture |
 
@@ -42,7 +42,7 @@ Field names, cardinality limits, and destinations belong to the language-neutral
 ## How it's checked
 
 Reviewers check each rule against the changed files.
-For a service or command, use an in-memory recorder and a local `OTLP` receiver fixture to assert one completion log and one span with matching trace and span IDs, the inherited parent, and allowed attributes alone. Assert them on the wire record, not on the SDK object.
+For a service or command, use an in-memory recorder and a local `OTLP` receiver fixture to assert one completion log and one span. Check that their trace and span IDs match, that the span has the inherited parent, and that it carries allowed attributes alone. Assert them on the wire record, not on the SDK object.
 Test a collector that's off, denied, absent, and stalled. Before release, follow one log line in Loki to its trace.
 
 ## Exceptions
