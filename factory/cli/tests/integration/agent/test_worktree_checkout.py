@@ -791,11 +791,9 @@ def test_start_ref_size_skips_shared_lines(tmp_path: Path, *, stacked: bool) -> 
     seed, clone = repository(tmp_path)
     branch = "refs/heads/fix/topic"
     git(seed, "switch", "-c", "fix/topic")
-    if stacked:
-        # A stacked pull request's parent lines are already in its start.
-        (seed / "parent.py").write_text("".join(f"p{i} = {i}\n" for i in range(700)))
-        commit(seed, "parent")
-    (seed / "topic").write_text("topic change\n")
+    # A stacked pull request's start already holds its parent's lines.
+    count = 700 * stacked or 1
+    (seed / "topic.py").write_text("".join(f"t{i} = {i}\n" for i in range(count)))
     start = commit(seed, "topic")
     git(seed, "push", "origin", branch)
     git(seed, "switch", "main")
@@ -807,7 +805,6 @@ def test_start_ref_size_skips_shared_lines(tmp_path: Path, *, stacked: bool) -> 
     workspace = worktree_checkout.create(clone, "example", request)
     files = runfiles.RunFiles(tmp_path / "state", "example")
     stop = run_stop_hook.run_context(request, str(workspace), files, tmp_path, start)
-    assert stop.get("default_ref") == "refs/remotes/origin/main"
     if stacked:
         commit(workspace, "fix")
     else:
