@@ -328,6 +328,7 @@ def api(monkeypatch: pytest.MonkeyPatch) -> Mock:
     monkeypatch.setattr(gate, "contexts_pass", Mock(return_value=True))
     monkeypatch.setattr(gate, "changed_paths", Mock(return_value=(["README.md"], True)))
     monkeypatch.setattr(gate, "commit_authors", Mock(return_value=["writer"]))
+    monkeypatch.setattr(gate, "clean_merge_parent", Mock(return_value=None))
     return request
 
 
@@ -789,6 +790,255 @@ def test_commits_unavailable_falls_back_to_paths(
     monkeypatch.setattr(gate, "api", request)
     monkeypatch.setattr(gate, "contexts_pass", Mock(return_value=True))
     monkeypatch.setattr(gate, "changed_paths", Mock(return_value=(paths, True)))
+    monkeypatch.setattr(gate, "clean_merge_parent", Mock(return_value=None))
     result = gate.decide(RUN, TIER_ENV)
     assert (result["tier"], result["tier_reason"], result["reason"]) == expected
     assert result["decision"] == "hold"
+
+
+def _git(repo: Path, *args: str) -> str:
+    return subprocess.check_output(
+        ["git", "-C", str(repo), *args], encoding="utf-8"
+    ).strip()
+
+
+def _commit_file(repo: Path, name: str, content: str, message: str) -> str:
+    (repo / name).write_text(content, encoding="utf-8")
+    _git(repo, "add", name)
+    _git(repo, "commit", "-m", message)
+    return _git(repo, "rev-parse", "HEAD")
+
+
+def test_clean_merge_parent_identical_and_changed(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    remote = tmp_path / "remote.git"
+    work = tmp_path / "work"
+    _git(tmp_path, "init", "--bare", "-b", "main", str(remote))
+    _git(tmp_path, "clone", str(remote), str(work))
+    _git(work, "config", "user.email", "writer@example.com")
+    _git(work, "config", "user.name", "Writer")
+
+    _commit_file(work, "app.py", "print('v1')\n", "init")
+    _git(work, "checkout", "-b", "feat")
+    old_head = _commit_file(work, "feat.py", "x = 1\n", "feat change")
+
+    _git(work, "checkout", "main")
+    _commit_file(work, "other.py", "y = 2\n", "main advance")
+    _git(work, "push", "origin", "main")
+
+    _git(work, "checkout", "feat")
+    _git(work, "merge", "--no-edit", "main")
+    clean_head = _git(work, "rev-parse", "HEAD")
+    _git(work, "push", "origin", "feat")
+
+    # Advance main further so base is ahead of the merged main commit.
+    _git(work, "checkout", "main")
+    latest_main = _commit_file(work, "other2.py", "z = 3\n", "main advance 2")
+    _git(work, "push", "origin", "main")
+
+    monkeypatch.setattr(gate, "repo_url", Mock(return_value=str(remote)))
+    assert gate.clean_merge_parent(REPO, latest_main, clean_head) == old_head
+
+    # An extra commit after the merge is not a merge commit.
+    _git(work, "checkout", "feat")
+    after_head = _commit_file(work, "feat.py", "x = 2\n", "extra commit")
+    _git(work, "push", "origin", "feat")
+    assert gate.clean_merge_parent(REPO, latest_main, after_head) is None
+
+    # A merge that resolves a conflict is rejected.
+    _git(work, "checkout", "-b", "conflict-feat", old_head)
+    _commit_file(work, "shared.py", "side = 'feat'\n", "feat shared")
+    _git(work, "checkout", "main")
+    main_conflict = _commit_file(work, "shared.py", "side = 'main'\n", "main shared")
+    _git(work, "push", "origin", "main")
+    _git(work, "checkout", "conflict-feat")
+    subprocess.run(
+        ["git", "-C", str(work), "merge", "--no-commit", "main"],
+        check=False,
+        capture_output=True,
+    )
+    conflict_head = _commit_file(work, "shared.py", "side = 'both'\n", "resolve")
+    _git(work, "push", "origin", "conflict-feat")
+    assert gate.clean_merge_parent(REPO, main_conflict, conflict_head) is None
+
+    # A clean merge with an evil-merge tree edit is rejected.
+    _git(work, "checkout", "-b", "evil-feat", old_head)
+    _git(work, "merge", "--no-edit", "main")
+    (work / "feat.py").write_text("x = 999\n", encoding="utf-8")
+    _git(work, "add", "feat.py")
+    _git(work, "commit", "--amend", "--no-edit")
+    evil_head = _git(work, "rev-parse", "HEAD")
+    _git(work, "push", "origin", "evil-feat")
+    assert gate.clean_merge_parent(REPO, main_conflict, evil_head) is None
+
+    # Merging a non-main branch is rejected.
+    _git(work, "checkout", "-b", "side", old_head)
+    _commit_file(work, "side.py", "s = 1\n", "side branch")
+    _git(work, "checkout", "-b", "side-merge", old_head)
+    _git(work, "merge", "--no-edit", "side")
+    side_merge_head = _git(work, "rev-parse", "HEAD")
+    _git(work, "push", "origin", "side-merge")
+    assert gate.clean_merge_parent(REPO, main_conflict, side_merge_head) is None
+
+
+def test_clean_merge_parent_rejects_changed_range_diff(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        gate,
+        "command",
+        Mock(
+            side_effect=[
+                "",
+                "",
+                f"{HEAD} {BASE} {'c' * 40}\n",
+                "",
+                f"{'d' * 40}\n",
+                "1:  1111111 ! 1:  2222222 changed diff\n",
+            ]
+        ),
+    )
+    assert gate.clean_merge_parent(REPO, BASE, HEAD) is None
+
+
+def _rev(
+    rid: int,
+    state: str,
+    login: str = "tbhb-dev-agent-reviews[bot]",
+    assoc: str = "NONE",
+    commit: str = BASE,
+) -> gate.Record:
+    return {
+        "id": rid,
+        "state": state,
+        "commit_id": commit,
+        "user": {"login": login},
+        "author_association": assoc,
+    }
+
+
+_OMIT = object()
+
+
+def _dismissed(rid: int, state: str, commit: object = HEAD) -> list[list[gate.Record]]:
+    dismissed: gate.Record = {"review_id": rid, "state": state}
+    if commit is not _OMIT:
+        dismissed["dismissal_commit_id"] = commit
+    return [
+        [
+            {"event": "committed"},
+            {"event": "review_dismissed", "dismissed_review": dismissed},
+        ]
+    ]
+
+
+@pytest.mark.parametrize(
+    ("reviews", "timeline", "expected"),
+    [
+        ([_rev(10, "APPROVED"), _rev(21, "COMMENTED")], None, True),
+        ([_rev(11, "DISMISSED")], _dismissed(11, "approved", HEAD), True),
+        ([_rev(11, "DISMISSED")], _dismissed(11, "approved", _OMIT), False),
+        ([_rev(11, "DISMISSED")], _dismissed(11, "approved", None), False),
+        ([_rev(11, "DISMISSED")], _dismissed(11, "approved", "c" * 40), False),
+        ([_rev(11, "DISMISSED")], _dismissed(11, "approved", "bad"), False),
+        ([_rev(11, "DISMISSED")], _dismissed(99, "approved", HEAD), False),
+        ([_rev(12, "DISMISSED")], _dismissed(12, "changes_requested", HEAD), False),
+        ([_rev(13, "APPROVED", login=BOT["login"])], None, True),
+        ([_rev(14, "APPROVED", login="maintainer", assoc="OWNER")], None, True),
+        ([_rev(15, "APPROVED", login=WRITER["login"], assoc="OWNER")], None, False),
+        ([_rev(16, "APPROVED", login="stranger", assoc="NONE")], None, False),
+        (
+            [
+                _rev(17, "APPROVED"),
+                _rev(18, "CHANGES_REQUESTED", login="maintainer", assoc="MEMBER"),
+            ],
+            None,
+            False,
+        ),
+        (
+            [
+                _rev(19, "APPROVED"),
+                _rev(
+                    20,
+                    "CHANGES_REQUESTED",
+                    login="maintainer",
+                    assoc="MEMBER",
+                    commit=HEAD,
+                ),
+            ],
+            None,
+            False,
+        ),
+    ],
+)
+def test_previous_head_approved(
+    monkeypatch: pytest.MonkeyPatch,
+    reviews: list[gate.Record],
+    timeline: list[list[gate.Record]] | None,
+    expected: bool,
+) -> None:
+    responses: list[object] = [[reviews]]
+    if timeline is not None:
+        responses.append(timeline)
+    monkeypatch.setattr(gate, "api", Mock(side_effect=responses))
+    assert gate.previous_head_approved(REPO, 5, BASE, HEAD, WRITER["login"]) is expected
+
+
+def test_decide_clean_base_merge_enforce(
+    api: Mock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(gate, "changed_paths", Mock(return_value=(["app.py"], True)))
+    monkeypatch.setattr(gate, "clean_merge_parent", Mock(return_value=BASE))
+    monkeypatch.setattr(gate, "previous_head_approved", Mock(return_value=True))
+    result = gate.decide(RUN, ENV | {"MODE": "enforce"})
+    assert result == {
+        "decision": "approve",
+        "reason": "clean-base-merge",
+        "head_sha": HEAD,
+        "pr": 5,
+        "files": 1,
+        "tier": 1,
+        "tier_reason": "default",
+    }
+    assert api.call_args_list[-1] == call(
+        REPO,
+        "pulls/5/reviews",
+        "--method",
+        "POST",
+        "-f",
+        f"commit_id={HEAD}",
+        "-f",
+        "event=APPROVE",
+    )
+
+
+@pytest.mark.usefixtures("api")
+def test_decide_clean_base_merge_falls_back_when_unapproved(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(gate, "changed_paths", Mock(return_value=(["app.py"], True)))
+    monkeypatch.setattr(gate, "clean_merge_parent", Mock(return_value=BASE))
+    monkeypatch.setattr(gate, "previous_head_approved", Mock(return_value=False))
+    result = gate.decide(RUN, ENV | {"MODE": "enforce"})
+    assert (result["decision"], result["reason"]) == ("hold", "path-outside-tier0")
+
+
+def test_decide_clean_base_merge_holds_on_revoked_approval(
+    api: Mock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    api.configure_mock(
+        side_effect=(
+            *EVIDENCE[:4],
+            [[_rev(11, "DISMISSED")]],
+            _dismissed(11, "approved", _OMIT),
+        )
+    )
+    monkeypatch.setattr(gate, "changed_paths", Mock(return_value=(["app.py"], True)))
+    monkeypatch.setattr(gate, "clean_merge_parent", Mock(return_value=BASE))
+    result = gate.decide(RUN, ENV | {"MODE": "enforce"})
+    assert (result["decision"], result["reason"]) == ("hold", "path-outside-tier0")
+    assert api.call_args_list[-2:] == [
+        call(REPO, "pulls/5/reviews", "--paginate", "--slurp"),
+        call(REPO, "issues/5/timeline", "--paginate", "--slurp"),
+    ]

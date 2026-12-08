@@ -17,6 +17,7 @@ from uuid import uuid4
 from tbhbdev import (
     content_vet,
     issue_check,
+    issue_help,
     issue_ids,
     issue_import,
     issue_move_touches,
@@ -493,20 +494,14 @@ def _lint(args: argparse.Namespace, prog: str) -> int:
 
 def main(argv: list[str], prog: str) -> int:
     """Dispatch issue commands to their implementations."""
+    if argv[:1] in (["-h"], ["--help"]):
+        issue_help.run(argv, prog)
     if argv[:1] in (["create"], ["decision"]):
         command = issue_creation if argv[0] == "create" else issue_read_snapshot
         return command.main(argv[1:], prog)
     if argv[:1] == ["pickup"]:
         return issue_pickup.main(argv[1:], prog)
-    if argv and argv[0] in {
-        "import",
-        "ids",
-        "lint",
-        "check",
-        "relations-audit",
-        "record-audit",
-        "move-touches",
-    }:
+    if argv and argv[0] in issue_help.STAGED:
         return _run_staged(argv, prog)
     if argv and argv[0] in NEW_VERBS | {"restore"}:
         return _run_new(argv, prog)
