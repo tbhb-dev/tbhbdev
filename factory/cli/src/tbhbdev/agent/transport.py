@@ -119,6 +119,21 @@ def call(
     return call_bytes(host, command, stdin, timeout=timeout).decode(errors="replace")
 
 
+def _run(
+    host: Host,
+    command: tuple[str, ...],
+    data: bytes = b"",
+    *,
+    timeout: float = 30,
+) -> tuple[int, bytes, bytes]:
+    args = ssh_argv(host, command)
+    try:
+        return asyncio.run(asyncio.wait_for(execute(args, data), max(0.001, timeout)))
+    except (OSError, TimeoutError) as exc:
+        message = f"{host.name}: transport failed"
+        raise TransportError(message) from exc
+
+
 def call_bytes(
     host: Host,
     command: tuple[str, ...],
@@ -127,14 +142,7 @@ def call_bytes(
     timeout: float = 30,
 ) -> bytes:
     data = b"" if stdin is None else stdin.encode()
-    args = ssh_argv(host, command)
-    try:
-        code, output, stderr = asyncio.run(
-            asyncio.wait_for(execute(args, data), max(0.001, timeout))
-        )
-    except (OSError, TimeoutError) as exc:
-        message = f"{host.name}: transport failed"
-        raise TransportError(message) from exc
+    code, output, stderr = _run(host, command, data, timeout=timeout)
     if code == COLLISION:
         message = f"{host.name}: run name collision"
         raise CollisionError(message)
@@ -145,6 +153,16 @@ def call_bytes(
             message = f"{message}: {detail}"
         raise TransportError(message)
     return output
+
+
+def probe(
+    host: Host,
+    script: str,
+    *,
+    timeout: float = 30,
+) -> tuple[int, bytes, bytes]:
+    """Run SCRIPT on HOST through the launch ssh command and return its result."""
+    return _run(host, ("/bin/sh", "-c", script), timeout=timeout)
 
 
 async def execute(args: tuple[str, ...], data: bytes) -> tuple[int, bytes, bytes]:

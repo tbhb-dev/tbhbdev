@@ -22,9 +22,10 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from tbhbdev import command, userconfig, version
-from tbhbdev.agent import admission, credentials, host_tools, settings
+from tbhbdev.agent import admission, credentials, host_tools, settings, transport
 from tbhbdev.agent.bundle import home as bundle_home
 from tbhbdev.agent.decisions import limits, remote_host, repo
+from tbhbdev.agent.driver.decisions.hosts import select_host
 from tbhbdev.agent.model import DEFAULT_RUN_MEMORY_MIB, OS, Harness, Host, Invalid
 from tbhbdev.host import repair
 from tbhbdev.pinned_tools import pins as tool_pins
@@ -350,15 +351,37 @@ def _push_credential_check() -> Check:
     )
 
 
-def main(argv: list[str], prog: str) -> int:
+def _parse_args(argv: list[str], prog: str) -> argparse.Namespace:
     parser = argparse.ArgumentParser(prog=prog)
-    parser.add_argument("verb", choices=["check", "repair"])
-    parser.add_argument("--json", action="store_true")
-    mode = "--dry-run" if "repair" in argv else "--no-fetch"
-    parser.add_argument(mode, action="store_true")
-    args = parser.parse_args(argv)
+    subparsers = parser.add_subparsers(dest="verb", required=True)
+    check = subparsers.add_parser("check")
+    check.add_argument("--json", action="store_true")
+    check.add_argument("--no-fetch", action="store_true")
+    repair_parser = subparsers.add_parser("repair")
+    repair_parser.add_argument("--json", action="store_true")
+    repair_parser.add_argument("--dry-run", action="store_true")
+    probe_parser = subparsers.add_parser("probe")
+    probe_parser.add_argument("host")
+    probe_parser.add_argument("remote")
+    return parser.parse_args(argv)
+
+
+def _probe_remote(host_name: str, remote: str) -> int:
+    host = select_host(settings.load(), host_name, None)
+    code, output, stderr = transport.probe(host, remote)
+    if output:
+        sys.stdout.write(output.decode(errors="replace"))
+    if stderr:
+        sys.stderr.write(stderr.decode(errors="replace"))
+    return code
+
+
+def main(argv: list[str], prog: str) -> int:
+    args = _parse_args(argv, prog)
     home, start = Path.home(), time.monotonic()
     try:
+        if args.verb == "probe":
+            return _probe_remote(args.host, args.remote)
         clone = Path(repo.clone_path(home, REPOSITORY))
         if args.verb == "repair":
             return _repair(
@@ -366,8 +389,15 @@ def main(argv: list[str], prog: str) -> int:
             )
         found = _all_checks(clone, home, fetch=not args.no_fetch)
         report = _write_fitness(home, found, start)
-    except (OSError, ValueError, subprocess.SubprocessError) as exc:
-        print(f"{prog}: {exc}", file=sys.stderr)
+    except (
+        userconfig.ConfigError,
+        Invalid,
+        OSError,
+        ValueError,
+        subprocess.SubprocessError,
+    ) as exc:
+        line = " ".join(str(exc).splitlines())
+        print(f"{prog}: {line}", file=sys.stderr)
         return 2
     if args.json:
         print(json.dumps(report))

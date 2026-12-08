@@ -421,3 +421,35 @@ def test_execute_preserves_nonzero_status(tmp_path: Path) -> None:
     program = tmp_path / "example-tool"
     write_standalone_fake(program, "import sys\nprint('failed')\nsys.exit(9)\n")
     assert asyncio.run(transport.execute((str(program),), b"")) == (9, b"failed\n", b"")
+
+
+def test_probe_preserves_nonzero_status_and_uses_default_timeout(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def run(args: tuple[str, ...], data: bytes) -> tuple[int, bytes, bytes]:
+        assert args == transport.ssh_argv(LINUX, ("/bin/sh", "-c", "echo hi"))
+        assert data == b""
+        return 7, b"out\n", b"err\n"
+
+    async def wait_for(
+        future: Awaitable[tuple[int, bytes, bytes]], seconds: float
+    ) -> tuple[int, bytes, bytes]:
+        assert seconds == 30
+        return await future
+
+    monkeypatch.setattr(transport.asyncio, "wait_for", wait_for)
+    monkeypatch.setattr(transport, "execute", run)
+    assert transport.probe(LINUX, "echo hi") == (7, b"out\n", b"err\n")
+
+
+def test_probe_raises_transport_error_on_failure(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def fail(*_args: object, **_kwargs: object) -> tuple[int, bytes, bytes]:
+        raise TimeoutError
+
+    monkeypatch.setattr(transport, "execute", fail)
+    with pytest.raises(
+        transport.TransportError, match="example-linux: transport failed"
+    ):
+        transport.probe(LINUX, "true")
