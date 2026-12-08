@@ -190,12 +190,15 @@ def opener_note(data: Mapping[str, object], env: Mapping[str, str]) -> str:
 def close_comment(reason: str, note: str, line: str, repo: str) -> str:
     """The final comment: a note, the reason, then the trailer.
 
-    The text passes the secret scan and Vale before anything is sent.
+    The whole text passes the secret scan before anything is sent. Vale reads
+    only the note and the reason: the trailer line isn't prose, and its
+    semicolons would trip the semicolon rule.
 
     Raises:
         SystemExit: The scan or Vale refuses the text, or can't run.
     """
-    text = f"{note}{reason}\n\n{line}\n"
+    prose = f"{note}{reason}"
+    text = f"{prose}\n\n{line}\n"
     try:
         api = content.resolve_client(None, repo)
         content.check_outgoing(api, text, "close comment", repo)
@@ -203,7 +206,7 @@ def close_comment(reason: str, note: str, line: str, repo: str) -> str:
         raise SystemExit(str(exc)) from exc
     try:
         problems = pr_prose.lint(
-            text.splitlines(),
+            prose.splitlines(),
             1,
             path=CLOSE_COMMENT_PATH,
             vale_only=True,
