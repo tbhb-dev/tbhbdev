@@ -28,9 +28,6 @@
     routes: "{{ nats_routes }}"
     lame_duck_duration: "{{ nats_lame_duck_seconds }}s"
     lame_duck_grace_period: "{{ nats_lame_duck_grace_seconds }}s"
-    log_file: /dev/stdout
-    log_size_limit: "{{ nats_log_size_limit }}"
-    log_max_num: "{{ nats_log_max_num }}"
     operator_jwt: "{{ nats_operator_jwt }}"
     system_account: "{{ nats_system_account }}"
     accounts: "{{ nats_accounts }}"

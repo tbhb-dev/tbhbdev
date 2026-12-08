@@ -27,6 +27,8 @@ VARS = {
     "nats_lame_duck_seconds": 120,
     "nats_lame_duck_grace_seconds": 10,
     "nats_boot_wait_seconds": 300,
+    "nats_container_log_size": "100m",
+    "nats_container_log_files": 7,
 }
 # A host-wide setting on a storage host: the key and a value that sets it.
 FORBIDDEN: dict[str, Any] = {
@@ -157,3 +159,31 @@ def test_the_restart_task_restarts_the_container_by_name() -> None:
     argv = tasks[0]["ansible.builtin.command"]["argv"]
     assert argv[:2] == ["docker", "restart"]
     assert argv[-1] == "{{ nats_container_name }}"
+
+
+def _storage_config_vars() -> dict[str, str]:
+    tasks = yaml.safe_load((ROLE / "tasks/storage.yml").read_text())
+    (task,) = (t for t in tasks if t["name"] == "storage | Render the server config")
+    return {name: f"{name}-value" for name in task["vars"]} | {
+        "routes": [],
+        "accounts": {},
+    }
+
+
+def test_the_storage_config_leaves_logging_to_the_default_stderr_logger() -> None:
+    env = jinja2.Environment(
+        loader=jinja2.FileSystemLoader(ROLE.parents[2] / "apps/nats"),
+        undefined=jinja2.StrictUndefined,
+        trim_blocks=True,
+        keep_trailing_newline=True,
+    )
+    text = env.get_template("nats.conf.j2").render(_storage_config_vars())
+    assert "server_name:" in text
+    for directive in ("log_file", "log_size_limit", "log_max_num"):
+        assert directive not in text
+
+
+def test_docker_bounds_its_own_log_growth() -> None:
+    logging = _service()["logging"]
+    assert logging["driver"] == "json-file"
+    assert logging["options"] == {"max-size": "100m", "max-file": "7"}

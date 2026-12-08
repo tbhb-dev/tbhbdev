@@ -34,5 +34,8 @@ nats_backup_path: /usr/local/bin:/usr/bin:/bin
 nats_container_name: nats
 nats_container_id: 65532
 nats_container_pids: 256
+# Docker's own log for the container: the server logs to stderr, and Docker rotates it.
+nats_container_log_size: 100m
+nats_container_log_files: 7
 nats_boot_script: /usr/local/bin/nats-start-on-boot.sh
 nats_boot_wait_seconds: 300

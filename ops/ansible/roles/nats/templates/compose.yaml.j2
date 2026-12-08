@@ -15,6 +15,11 @@ services:
     security_opt: [no-new-privileges:true]
     mem_limit: {{ nats_memory_max | lower }}
     pids_limit: {{ nats_container_pids }}
+    logging:
+      driver: json-file
+      options:
+        max-size: "{{ nats_container_log_size }}"
+        max-file: "{{ nats_container_log_files }}"
     ports:
       - "{{ nats_bind_addr }}:{{ nats_client_port }}:{{ nats_client_port }}/tcp"
       - "{{ nats_bind_addr }}:{{ nats_cluster_port }}:{{ nats_cluster_port }}/tcp"

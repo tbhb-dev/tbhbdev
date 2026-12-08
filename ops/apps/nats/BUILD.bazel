@@ -20,6 +20,7 @@ py_test(
         "//ops/ansible:roles/nats/files/stream-backup.py",
         "//ops/ansible:roles/nats/tasks/backup.yml",
         "//ops/ansible:roles/nats/tasks/restart_storage.yml",
+        "//ops/ansible:roles/nats/tasks/storage.yml",
         "//ops/ansible:roles/nats/templates/compose.yaml.j2",
         "//ops/ansible:roles/nats/templates/start-on-boot.sh.j2",
     ] + select({
