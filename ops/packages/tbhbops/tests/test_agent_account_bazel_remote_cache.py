@@ -50,21 +50,18 @@ def render(**variables: object) -> str:
     return template.render(DEFAULTS | variables)
 
 
-def default_remote_cache(system: str) -> bool:
-    templar = Templar(
-        loader=DataLoader(),
-        variables=DEFAULTS | {"ansible_facts": {"system": system}},
-    )
-    return templar.template(
-        trust_as_template(DEFAULTS["agent_account_bazel_remote_cache"])
-    )
-
-
 @pytest.mark.parametrize(("system", "expected"), [("Darwin", True), ("Linux", False)])
 def test_remote_cache_defaults_to_on_for_mac_hosts_only(
     system: str, expected: bool
 ) -> None:
-    assert default_remote_cache(system) is expected
+    templar = Templar(
+        loader=DataLoader(),
+        variables=DEFAULTS | {"ansible_facts": {"system": system}},
+    )
+    default = templar.template(
+        trust_as_template(DEFAULTS["agent_account_bazel_remote_cache"])
+    )
+    assert default is expected
     option = ARGUMENT_SPECS["argument_specs"]["main"]["options"][
         "agent_account_bazel_remote_cache"
     ]
