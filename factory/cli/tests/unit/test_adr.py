@@ -186,6 +186,13 @@ def test_refuses_secret_and_prose_before_writing(
     drafts.refuse("the decision record\nline 9: Vale.Terms", "--supersedes", "7")
     assert lint.call_args.kwargs == {"vale_only": True}
     assert lint.call_args.args[0] == scan.call_args.args[0].splitlines()
+    broken = Mock(side_effect=FileNotFoundError(2, "No such file"))
+    monkeypatch.setattr(adr.prose, "lint", broken)
+    drafts.refuse(
+        "cannot check the decision record: a tool cannot run (No such file)",
+        "--supersedes",
+        "7",
+    )
     assert list(drafts.root.iterdir()) == [old]
     assert old.read_bytes() == (PRIOR + END).encode()
 
