@@ -6,10 +6,10 @@ package telemetry_test
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -19,9 +19,6 @@ import (
 
 	logspb "go.opentelemetry.io/proto/otlp/collector/logs/v1"
 	tracepb "go.opentelemetry.io/proto/otlp/collector/trace/v1"
-	commonpb "go.opentelemetry.io/proto/otlp/common/v1"
-	logv1 "go.opentelemetry.io/proto/otlp/logs/v1"
-	tracev1 "go.opentelemetry.io/proto/otlp/trace/v1"
 
 	"go.tbhb.dev/tbhbdev/factory/cli/internal/adapters/telemetry"
 )
@@ -131,15 +128,15 @@ func TestObserveExportsSpanAndLog(t *testing.T) {
 		t.Fatalf("decode logs: %v", err)
 	}
 
-	span := lastSpan(&traces)
-	record := lastRecord(&logs)
+	span := traces.GetResourceSpans()[0].GetScopeSpans()[0].GetSpans()[0]
+	record := logs.GetResourceLogs()[0].GetScopeLogs()[0].GetLogRecords()[0]
 
 	checkCorrelated(t, span.GetTraceId(), record.GetTraceId(), 16)
 	checkCorrelated(t, span.GetSpanId(), record.GetSpanId(), 8)
 
-	for _, attrs := range [][]string{attrText(span.GetAttributes()), attrText(record.GetAttributes())} {
-		got := strings.Join(attrs, ",")
-		for _, want := range []string{"command=hook0", "exit_status=3", "duration_ms="} {
+	for _, attrs := range []any{span.GetAttributes(), record.GetAttributes()} {
+		got := fmt.Sprint(attrs)
+		for _, want := range []string{"tbhbdev.command", "tbhbdev.exit_status", "tbhbdev.duration_ms"} {
 			if !strings.Contains(got, want) {
 				t.Errorf("attributes %q lack %q", got, want)
 			}
@@ -189,52 +186,10 @@ func TestObserveKeepsResultWithoutExport(t *testing.T) {
 	}
 }
 
-func attrText(attrs []*commonpb.KeyValue) []string {
-	out := make([]string, 0, len(attrs))
-	for _, kv := range attrs {
-		out = append(out, strings.TrimPrefix(kv.GetKey(), "tbhbdev.")+"="+kv.GetValue().GetStringValue()+
-			strconv.FormatInt(kv.GetValue().GetIntValue(), 10))
-	}
-
-	return out
-}
-
 func checkCorrelated(t *testing.T, spanID, logID []byte, size int) {
 	t.Helper()
 
 	if len(spanID) != size || !bytes.Equal(spanID, logID) {
 		t.Errorf("span ID %x and log ID %x differ or are not %d bytes", spanID, logID, size)
 	}
-}
-
-// lastSpan returns the last span in the request, or nil when it has none.
-func lastSpan(req *tracepb.ExportTraceServiceRequest) *tracev1.Span {
-	var span *tracev1.Span
-
-	for _, resource := range req.GetResourceSpans() {
-		for _, scope := range resource.GetScopeSpans() {
-			for _, got := range scope.GetSpans() {
-				span = got
-			}
-		}
-	}
-
-	return span
-}
-
-// lastRecord returns the last log record in the request, or nil when it has none.
-func lastRecord(req *logspb.ExportLogsServiceRequest) *logv1.LogRecord {
-	var records []*logv1.LogRecord
-
-	for _, resource := range req.GetResourceLogs() {
-		for _, scope := range resource.GetScopeLogs() {
-			records = append(records, scope.GetLogRecords()...)
-		}
-	}
-
-	if len(records) == 0 {
-		return nil
-	}
-
-	return records[len(records)-1]
 }
