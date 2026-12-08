@@ -89,10 +89,6 @@ func TestRepositoryProjectsResponse(t *testing.T) {
 	}
 
 	req := srv.first.Load()
-	if req == nil {
-		t.Fatal("no request reached the server")
-	}
-
 	if req.Method != http.MethodGet || req.URL.Path != "/repos/o/n" || req.Header.Get("Authorization") != "Bearer tok" {
 		t.Fatalf("request = %s %s auth=%q", req.Method, req.URL.Path, req.Header.Get("Authorization"))
 	}
