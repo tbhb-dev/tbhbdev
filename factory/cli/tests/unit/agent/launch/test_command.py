@@ -481,10 +481,7 @@ def test_nonzero_remote_exit_does_not_report_unreachable(
     failure = transport.RemoteExitError("example-linux: remote command failed (2): x")
     monkeypatch.setattr(ship, "send", noop)
     monkeypatch.setattr(transport, "call", raising(failure))
-    monkeypatch.setattr(startup, "recover_transfer", noop)
     args = command.build_parser(PROG).parse_args(launch_argv(brief))
-    monkeypatch.setattr(launch, "listing", noop)
-    monkeypatch.setattr(transport, "stream", noop)
     monkeypatch.setattr(launch, "launch_host", Mock(return_value=(LINUX, READING)))
     monkeypatch.setattr(version_heal, "check", Mock(return_value=None))
     for verb in ("launch", "exec"):
