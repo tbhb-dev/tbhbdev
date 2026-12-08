@@ -14,7 +14,7 @@ from tbhbdev.content.issue_client import GitHubClient, SubprocessError
 from tbhbdev.content.issue_journal import IssueJournal
 from tbhbdev.content.issue_link_edges import satisfied
 from tbhbdev.content.issue_read import qualified_ref
-from tbhbdev.content.issue_read_snapshot import gateway_checkpoint
+from tbhbdev.content.issue_read_snapshot import behind_gateway, gateway_checkpoint
 from tbhbdev.content.issue_snapshot import IssueSnapshotStore, SnapshotScope
 from tbhbdev.content_model import Json, Refused, split_issue_record
 from tbhbdev.support.touches import parse_touches
@@ -237,7 +237,13 @@ def main(argv: list[str], prog: str) -> int:
     parser.add_argument("--snapshot", action="store_true", help="Use cache (max 5 min)")
     for selector in ("plan", "parent", "blocker"):
         parser.add_argument(f"--{selector}")
-    args = parser.parse_args(argv)
+    result = decide(parser.parse_args(argv))
+    print(json.dumps(result))
+    return 2 if result["problems"] else 0
+
+
+def decide(args: argparse.Namespace) -> Json:
+    """Read the snapshot, make the picks and return the report."""
     result: Json = {"selected": [], "issues": [], "problems": []}
     try:
         context = cast("Json", json.loads(args.context.read_text(encoding="utf-8")))
@@ -253,6 +259,8 @@ def main(argv: list[str], prog: str) -> int:
         )
         pickup = _Pickup(snapshot.rows["issue"], context, api)
         problems = pickup.unavailable()
+        if gateway and args.snapshot and (behind := behind_gateway(store, gateway)):
+            problems.append(behind)
         if not 0 <= snapshot.age_seconds <= _MAX_SNAPSHOT_AGE:
             problems.append("stale issue snapshot")
         empty: tuple[dict[str, str | None], dict[str, list[str]]] = ({}, {})
@@ -288,5 +296,4 @@ def main(argv: list[str], prog: str) -> int:
         sqlite3.Error,
     ) as exc:
         result["problems"] = [f"incomplete pickup input: {exc}"]
-    print(json.dumps(result))
-    return 2 if result["problems"] else 0
+    return result
