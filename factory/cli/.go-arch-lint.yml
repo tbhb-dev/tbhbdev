@@ -9,6 +9,11 @@ allow:
   deepScan: false
 
 vendors:
+  otel:
+    in:
+      - go.opentelemetry.io/otel
+      - go.opentelemetry.io/otel/**
+  otlp_proto: {in: [go.opentelemetry.io/proto/otlp/**, google.golang.org/protobuf/proto]}
   packages: {in: golang.org/x/tools/go/packages}
   testscript: {in: github.com/rogpeppe/go-internal/testscript}
 
@@ -27,7 +32,7 @@ deps:
   e2e: {mayDependOn: [e2e], canUse: [testscript]}
   e2e_main: {mayDependOn: [e2e_main, cli]}
   gometrics: {mayDependOn: [gometrics], canUse: [packages]}
-  main: {mayDependOn: [main, cli]}
+  main: {mayDependOn: [main, cli, telemetry]}
   repo: {mayDependOn: [repo]}
-  telemetry: {mayDependOn: [telemetry]}
+  telemetry: {mayDependOn: [telemetry], canUse: [otel, otlp_proto]}
   worktree: {mayDependOn: [worktree], canUse: [testscript]}

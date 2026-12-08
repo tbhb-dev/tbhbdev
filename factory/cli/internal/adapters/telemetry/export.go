@@ -1,0 +1,155 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package telemetry
+
+import (
+	"context"
+	"strings"
+	"sync"
+	"time"
+
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploghttp"
+	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp"
+	"go.opentelemetry.io/otel/sdk/resource"
+
+	otellog "go.opentelemetry.io/otel/log"
+	sdklog "go.opentelemetry.io/otel/sdk/log"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+)
+
+const (
+	serviceName = "tbhbdev-next"
+	keyCommand  = "tbhbdev.command"
+	keyStatus   = "tbhbdev.exit_status"
+	keyDuration = "tbhbdev.duration_ms"
+)
+
+// allowed reports whether a record may carry the attribute. Arguments, streams
+// and the environment are never exported.
+func allowed(key attribute.Key) bool {
+	switch key {
+	case keyCommand, keyStatus, keyDuration:
+		return true
+	default:
+		return false
+	}
+}
+
+// Exporter sends one span and one log record for each observed command run.
+type Exporter struct {
+	Settings Settings
+	// FlushTimeout bounds how long Observe waits for the endpoint after the command ends.
+	FlushTimeout time.Duration
+}
+
+// Observe runs the command and returns its exit status unchanged. When the
+// settings allow it, the run is exported as a span and a log record that share
+// trace and span IDs. Export failures and stalls never change the result.
+func (e Exporter) Observe(ctx context.Context, name string, run func(context.Context) int) int {
+	if e.Settings.Disabled || e.Settings.Endpoint == "" || !e.Settings.Allowed {
+		return run(ctx)
+	}
+
+	traces, logs, err := e.providers(ctx)
+	if err != nil {
+		return run(ctx)
+	}
+
+	runCtx, span := traces.Tracer(serviceName).Start(ctx, "command "+name)
+	start := time.Now()
+	status := run(runCtx)
+	attrs := keepAllowed(
+		attribute.String(keyCommand, name),
+		attribute.Int(keyStatus, status),
+		attribute.Int64(keyDuration, time.Since(start).Milliseconds()),
+	)
+
+	span.SetAttributes(attrs...)
+
+	if status != 0 {
+		span.SetStatus(codes.Error, "")
+	}
+
+	span.End()
+
+	var record otellog.Record
+
+	record.SetTimestamp(time.Now())
+	record.SetBody(attribute.StringValue("command " + name))
+	record.SetSeverity(otellog.SeverityInfo)
+
+	record.AddAttributes(attrs...)
+
+	logs.Logger(serviceName).Emit(runCtx, record)
+	flush(ctx, e.FlushTimeout, traces.Shutdown, logs.Shutdown)
+
+	return status
+}
+
+func (e Exporter) providers(ctx context.Context) (*sdktrace.TracerProvider, *sdklog.LoggerProvider, error) {
+	// A failing endpoint must not write to the command's streams.
+	otel.SetErrorHandler(otel.ErrorHandlerFunc(func(error) {}))
+
+	res := resource.NewSchemaless(attribute.String("service.name", serviceName))
+
+	traceExp, err := otlptracehttp.New(ctx, otlptracehttp.WithEndpointURL(e.signalURL("/v1/traces")))
+	if err != nil {
+		return nil, nil, err //nolint:wrapcheck // The caller only tests for failure.
+	}
+
+	logExp, err := otlploghttp.New(ctx, otlploghttp.WithEndpointURL(e.signalURL("/v1/logs")))
+	if err != nil {
+		return nil, nil, err //nolint:wrapcheck // The caller only tests for failure.
+	}
+
+	return sdktrace.NewTracerProvider(sdktrace.WithResource(res), sdktrace.WithBatcher(traceExp)),
+		sdklog.NewLoggerProvider(sdklog.WithResource(res), sdklog.WithProcessor(sdklog.NewBatchProcessor(logExp))),
+		nil
+}
+
+// signalURL appends the OTLP path for a signal to the endpoint, which names only the collector.
+func (e Exporter) signalURL(path string) string {
+	return strings.TrimSuffix(e.Settings.Endpoint, "/") + path
+}
+
+func keepAllowed(attrs ...attribute.KeyValue) []attribute.KeyValue {
+	kept := attrs[:0]
+
+	for _, attr := range attrs {
+		if allowed(attr.Key) {
+			kept = append(kept, attr)
+		}
+	}
+
+	return kept
+}
+
+// flush runs the shutdowns at the same time and returns when they finish or
+// the timeout passes, whichever comes first. The context is detached so an
+// interrupted command still gets to send what it recorded.
+func flush(ctx context.Context, timeout time.Duration, shutdowns ...func(context.Context) error) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), timeout)
+	defer cancel()
+
+	var group sync.WaitGroup
+
+	for _, shutdown := range shutdowns {
+		group.Go(func() { otel.Handle(shutdown(ctx)) })
+	}
+
+	done := make(chan struct{})
+
+	go func() {
+		group.Wait()
+		close(done)
+	}()
+
+	select {
+	case <-done:
+	case <-ctx.Done():
+	}
+}
