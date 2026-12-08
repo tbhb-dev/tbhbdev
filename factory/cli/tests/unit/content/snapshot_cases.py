@@ -89,6 +89,11 @@ REFUSAL_CASES: list[tuple[Json, Json | None, str]] = [
     (snap_repo([None]), None, "restricted node"),
     (snap_repo([], cursor="C1"), None, "repeated cursor"),
     (snap_repo([{"id": 1}]), None, "invalid issue"),
+    (
+        snap_repo([snap_issue(1, "Blocked") | {"blockedBy": sp([{"number": 2}])}]),
+        None,
+        "restricted relation endpoint",
+    ),
     (snap_repo([]), {"data": {"node": None}}, "restricted"),
     (snap_repo([]), {"data": {"node": {"items": sp([{"id": 1}])}}}, "invalid item"),
     (snap_repo([]), {"data": {"node": {"items": sp([_NESTED_WORK_ITEM])}}}, "nested"),

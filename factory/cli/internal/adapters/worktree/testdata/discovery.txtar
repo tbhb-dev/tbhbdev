@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+env GIT_CONFIG_NOSYSTEM=1
+env GIT_CONFIG_GLOBAL=/dev/null
+env GIT_TEMPLATE_DIR=
+env GIT_AUTHOR_NAME=Fixture
+env GIT_COMMITTER_NAME=Fixture
+env GIT_AUTHOR_EMAIL=fixture@example.invalid
+env GIT_COMMITTER_EMAIL=fixture@example.invalid
+
+git init -q -b main primary
+git -C primary commit --allow-empty -qm initial
+git -C primary worktree add -qb linked ../linked
+git init -q --separate-git-dir=metadata external
+git -C primary -c protocol.file.allow=always submodule add -q $WORK/primary sub
+git init -q --bare primary/bare
+mkdir primary/nested linked/nested external/nested primary/sub/nested
+
+git -C primary/nested rev-parse --path-format=absolute --show-toplevel --absolute-git-dir --git-common-dir
+cp stdout want
+resolve primary/nested
+cmp stdout want
+
+git -C linked/nested rev-parse --path-format=absolute --show-toplevel --absolute-git-dir --git-common-dir
+cp stdout want
+resolve linked/nested
+cmp stdout want
+
+git -C external/nested rev-parse --path-format=absolute --show-toplevel --absolute-git-dir --git-common-dir
+cp stdout want
+resolve external/nested
+cmp stdout want
+
+git -C primary/sub/nested rev-parse --path-format=absolute --show-toplevel --absolute-git-dir --git-common-dir
+cp stdout want
+resolve primary/sub/nested
+cmp stdout want
+
+env GIT_DIR=ignored GIT_WORK_TREE=ignored GIT_COMMON_DIR=ignored
+resolve primary/sub/nested
+cmp stdout want
+
+resolve .
+! stdout .
+resolve primary/.git/refs
+! stdout .
+resolve primary/bare
+! stdout .
+resolve primary/.git/worktrees/linked
+! stdout .
