@@ -236,6 +236,7 @@ cli_py_test(
         ":conftest",
         "//factory/cli/src/tbhbdev/install:go_asset",
         "//factory/cli/src/tbhbdev/install:model",
+        "//factory/cli/src/tbhbdev/install:release_gate_bin",
         "//factory/cli/src/tbhbdev/install:version_check",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",

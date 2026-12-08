@@ -18,6 +18,11 @@ on:
         description: Base commit to compare against. Defaults to the dispatched commit's first parent.
         required: false
         type: string
+      release:
+        description: Publish the skeleton release from this commit of main. Leave off to rehearse with a draft.
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -578,6 +583,103 @@ jobs:
           release/"$ASSET" --version --json | tee version.json
           grep -q '"schema_version":1' version.json
           grep -Eq '"version":"0\.0\.0-[0-9a-f]{12}"' version.json
+
+  # Publishes the skeleton release as an immutable release: the four stamped
+  # assets and their manifest, uploaded to a draft, gated, tagged, then
+  # published. A manual dispatch on main only. Without `release`, it rehearses:
+  # the draft is built, checked and run, and nothing is tagged or published.
+  # A retry on the same commit resumes; any other commit fails at the gate.
+  release-publish:
+    name: release-publish
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    concurrency:
+      group: release-publish
+      cancel-in-progress: false
+    env:
+      VERSION: 0.1.0
+      PUBLISH: ${{ inputs.release }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: Set up Bazel for CI
+        uses: ./.github/actions/setup-bazel-ci
+        with:
+          disk-cache: ${{ github.workflow }}-${{ github.job }}-ubuntu-26.04
+          targets: ""
+
+      - name: Build and verify the assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          flags=(--stamp --workspace_status_command=factory/release_status.sh)
+          bazelisk build "${flags[@]}" //factory:release_assets
+          mkdir release
+          root=$(bazelisk info execution_root 2>/dev/null)
+          bazelisk cquery "${flags[@]}" --output=files //factory:release_assets 2>/dev/null |
+            while read -r file; do cp "$root/$file" release/; done
+          chmod -R u+w release
+          short=$(git rev-parse --short=12 HEAD)
+          bazelisk run //factory/cli/cmd/releaseverify -- "$PWD/release" "0.0.0-$short"
+          release/tbhbdev-next_linux_amd64 --help
+          version=$(release/tbhbdev-next_linux_amd64 --version --json)
+          grep -q '"schema_version":1' <<<"$version"
+
+      - name: Rehearse the hook fixture dispatch
+        run: bazelisk test //factory/cli/internal/e2e:e2e_test
+
+      - name: Gate the pin and the tag
+        shell: bash
+        run: |
+          set -euo pipefail
+          # A tag from an earlier attempt must be on this commit.
+          tag=$(git rev-parse -q --verify "refs/tags/v$VERSION^{commit}" || true)
+          bazelisk run //factory/cli/src/tbhbdev/install:release_gate_bin -- \
+            "$VERSION" "$GITHUB_SHA" "$PWD/release" ${tag:+--tag-commit "$tag"}
+
+      - name: Upload the draft and gate it
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view "v$VERSION" --json isDraft >/dev/null 2>&1; then
+            draft=$(gh release view "v$VERSION" --json isDraft --jq .isDraft)
+            # An earlier draft must target this commit before it is touched.
+            target=$(gh release view "v$VERSION" --json targetCommitish --jq .targetCommitish)
+            if [[ $target != "$GITHUB_SHA" ]]; then
+              echo "::error::release v$VERSION targets $target, not $GITHUB_SHA" >&2
+              exit 1
+            fi
+          else
+            gh release create "v$VERSION" --draft --target "$GITHUB_SHA" --title "v$VERSION" \
+              --notes "Skeleton release $VERSION."
+            draft=true
+          fi
+          # A published release is immutable: a retry only checks it.
+          [[ $draft == true ]] && gh release upload "v$VERSION" release/* --clobber
+          gh release view "v$VERSION" --json isDraft,targetCommitish,assets >draft.json
+          state=$(bazelisk run //factory/cli/src/tbhbdev/install:release_gate_bin -- \
+            "$VERSION" "$GITHUB_SHA" "$PWD/release" --release "$PWD/draft.json")
+          echo "state=$state" >>"$GITHUB_ENV"
+
+      - name: Tag and publish
+        if: env.PUBLISH == 'true' && env.state == 'draft'
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null ||
+            git tag -a "v$VERSION" -m "tbhbdev $VERSION" "$GITHUB_SHA"
+          git push origin "refs/tags/v$VERSION"
+          gh release edit "v$VERSION" --draft=false
 
   pr-size:
     name: pr-size
