@@ -133,6 +133,10 @@ def test_a_slot_full_launch_sweeps_once_and_is_refused(
     assert "no agent slot available" in log(run)
 
 
+def _pr(b: str, h: str, n: int = 1516) -> dict[str, object]:
+    return {"number": n, "state": "open", "base": {"sha": b}, "head": {"sha": h}}
+
+
 def _mock_design_report(
     monkeypatch: pytest.MonkeyPatch,
     *,
@@ -142,12 +146,7 @@ def _mock_design_report(
     overrides: Mapping[str, object] | None = None,
 ) -> dict[str, object]:
     base, head = "a" * 40, "c" * 40
-    open_pr: dict[str, object] = {
-        "number": 1516,
-        "state": "open",
-        "base": {"sha": base},
-        "head": {"sha": head},
-    }
+    open_pr = _pr(base, head)
     wr: dict[str, object] = {
         "id": 77,
         "event": "pull_request",
@@ -229,12 +228,7 @@ def test_prepare_brief_attaches_design_report_for_review(
     report_body = "# CLI design report\n\n| Metric | Base | Head | Difference |"
     r_head = "0" * 40 if case == "wrong-head" else head
     r_base = "0" * 40 if case == "wrong-base" else pr_base
-    open_pr = {
-        "number": 1516,
-        "state": "open",
-        "base": {"sha": pr_base},
-        "head": {"sha": head},
-    }
+    open_pr = _pr(pr_base, head)
     pr_ref = {"number": 1516, "base": {"sha": r_base}, "head": {"sha": r_head}}
     wr = {
         "id": 77,
@@ -242,7 +236,7 @@ def test_prepare_brief_attaches_design_report_for_review(
         "head_sha": r_head,
         "pull_requests": [pr_ref],
     }
-    extra = [open_pr | {"number": 1518}] if case == "ambiguous-open" else []
+    extra = [_pr(pr_base, head, 1518)] if case == "ambiguous-open" else []
     _mock_design_report(
         monkeypatch,
         zip_entry=("design-report.md", report_body),
@@ -277,10 +271,7 @@ def test_design_report_edge_cases(
 
     _mock_design_report(monkeypatch, auth=None)
     assert host_design_report.fetch(run, "no pr") is None
-    assert (
-        host_design_report.fetch(make_run(tmp_path / "nc", commit=None), "no pr")
-        is None
-    )
+    assert host_design_report.fetch(make_run(tmp_path / "nc", commit=None), "") is None
     assert fetch({"/pulls": []}) is None
     assert fetch({"/pulls": [open_pr | {"base": {}}]}) is None
     two = [open_pr, open_pr | {"number": 1518, "head": {"sha": "0" * 40}}]
