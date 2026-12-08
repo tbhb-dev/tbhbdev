@@ -350,6 +350,9 @@ async def affected_tests(
     # A retry reuses the scratch directory: drop the earlier attempt's clone
     # (a --shared clone is not a registered worktree).
     await asyncio.to_thread(shutil.rmtree, checkout, ignore_errors=True)
+    # select.sh appends to GITHUB_OUTPUT, so a retry would otherwise read the
+    # first attempt's file= entry ahead of its own.
+    await asyncio.to_thread(output.unlink, missing_ok=True)
     await run("git", "clone", "--quiet", "--shared", "--no-checkout", ".", checkout)
     await run("git", "checkout", "--quiet", "--detach", head, cwd=checkout)
     try:

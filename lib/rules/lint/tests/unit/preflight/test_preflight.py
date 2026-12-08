@@ -526,14 +526,14 @@ def test_affected_tests_filters_tags_and_reports_fallback(
         "//ops/ansible:lint_test\n//ops/ansible:syntax_test\n", encoding="utf-8"
     )
     reason = "target-determinator failed with exit status 1: cquery failed"
-    (tmp_path / "selection").write_text(
-        f"all={str(fallback).lower()}\nreason={reason}\nfile={targets}\n",
-        encoding="utf-8",
-    )
+    selection = f"all={str(fallback).lower()}\nreason={reason}\nfile={targets}\n"
     commands: list[tuple[object, ...]] = []
 
     async def fake_run(*command: object, **_kwargs: object) -> bytes:
         commands.append(command)
+        if _is_select_command(command):
+            # affected_tests clears the selection before running select.sh.
+            (tmp_path / "selection").write_text(selection, encoding="utf-8")
         return b""
 
     monkeypatch.setattr(preflight, "run", fake_run)
@@ -1420,6 +1420,16 @@ def _fake_clone(target: Path) -> None:
     (target / "HEAD").write_text("cloned", encoding="utf-8")
 
 
+def _append_selection(env: dict[str, str] | None, *, first: bool) -> None:
+    """Append to the shared output like select.sh; the first attempt is stale."""
+    assert env is not None
+    name, contents = ("stale", "//stale:test\n") if first else ("fresh", "")
+    targets = Path(env["RUNNER_TEMP"]) / f"{name}-targets.txt"
+    targets.write_text(contents, encoding="utf-8")
+    with Path(env["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as output:
+        output.write(f"file={targets}\nall=false\n")
+
+
 def test_affected_tests_retry_clones_over_the_stale_checkout(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1434,10 +1444,13 @@ def test_affected_tests_retry_clones_over_the_stale_checkout(
             _fake_clone(Path(str(command[-1])))
         elif _is_select_command(command):
             selects.append(True)
+            _append_selection(env, first=len(selects) == 1)
             if len(selects) == 1:
                 message = "select.sh timed out"
                 raise TimeoutError(message)
-            _write_empty_selection(env)
+        elif command[: len(preflight.BAZEL_TEST)] == preflight.BAZEL_TEST:
+            msg = "the retry ran the first attempt's stale targets"
+            raise AssertionError(msg)
         return b""
 
     async def fake_shutdown(_workspace: Path) -> None:
