@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
-# cspell:words apidiff gometrics hotspots modgraph rdeps
+# cspell:words apidiff gometrics hotspots rdeps
 
 import json
 import os
@@ -179,8 +179,15 @@ class DesignReportTest(TestCase):
                         modules = {
                             "example/pkg": {"lines": loc, "public_names": exports}
                         }
-                        totals: dict[str, int] = {}
-                        data = {"totals": totals, "modules": modules if loc else {}}
+                        totals = {
+                            "direct_dependencies": 0,
+                            "transitive_dependencies": 0,
+                        }
+                        data = {
+                            "totals": totals,
+                            "dependencies": [],
+                            "modules": modules if loc else {},
+                        }
                         path.write_text(json.dumps(data), encoding="utf-8")
                     errors = StringIO()
                     with (
@@ -211,6 +218,7 @@ class DesignReportTest(TestCase):
             for text in (
                 "Why\n",
                 "Dependency: `d` -\n",
+                "Dependency: `other` — parses the report format\n",
                 "Dependency: `d` — parses the report format\n",
             ):
                 body.write_text(text, encoding="utf-8")
@@ -219,18 +227,47 @@ class DesignReportTest(TestCase):
                 with chdir(root), redirect_stdout(StringIO()), redirect_stderr(errors):
                     outcomes.append((run_report(argv), errors.getvalue()))
             missing = "d is a new dependency without a justification line\n"
-            assert outcomes == [(1, missing), (1, missing), (0, "")]
-            wide = root / "wide.json"
-            wide.write_text((FIXTURES / "go_head.json").read_text("utf-8"), "utf-8")
-            wide.with_suffix(".modgraph").write_text(
-                "".join(f"fixture m{n}@v1\n" for n in range(21)), encoding="utf-8"
-            )
+            assert outcomes == [(1, missing)] * 3 + [(0, "")]
+            head = json.loads((FIXTURES / "go_head.json").read_text("utf-8"))
             errors = StringIO()
-            with chdir(root), redirect_stdout(StringIO()), redirect_stderr(errors):
-                argv = [tmp, tmp, "--go", *go[1:2], str(wide)]
-                status = run_report(argv)
-            assert status == 1
-            assert errors.getvalue() == "21 direct dependencies (ceiling 20)\n"
+            for name, totals, message in (
+                ("wide", {"direct_dependencies": 21}, "21 direct dependencies"),
+                (
+                    "deep",
+                    {"transitive_dependencies": 151},
+                    "151 transitive dependencies",
+                ),
+                ("zero", {"direct_dependencies": 0}, ""),
+            ):
+                report = {**head, "totals": {**head["totals"], **totals}}
+                path = root / f"{name}.json"
+                path.write_text(json.dumps(report), encoding="utf-8")
+                errors = StringIO()
+                argv = [tmp, tmp, "--go", go[1], str(path)]
+                with chdir(root), redirect_stdout(StringIO()), redirect_stderr(errors):
+                    status = run_report(argv)
+                got = errors.getvalue().split(" (")[0]
+                assert (status, got) == (int(bool(message)), message)
+
+    def test_go_report_without_dependency_data_is_an_error(self) -> None:
+        head = json.loads((FIXTURES / "go_head.json").read_text("utf-8"))
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "src").mkdir()
+            (root / "tests").mkdir()
+            old = root / "old.json"
+            totals = {"cumulative_component_dependency": 4}
+            old.write_text(json.dumps({**head, "totals": totals}), encoding="utf-8")
+            full = str(FIXTURES / "go_head.json")
+            messages = []
+            for go in ([full, str(old)], [str(old), full]):
+                with chdir(root), redirect_stdout(StringIO()):
+                    try:
+                        run_report([tmp, tmp, "--go", *go])
+                    except ValueError as error:
+                        messages.append(str(error))
+            assert [m.split(" has")[0] for m in messages] == [str(old)] * 2
+            assert all("no dependency data" in m for m in messages)
 
     def test_go_interface_check_fails_for_head_violations(self) -> None:
         output, errors = StringIO(), StringIO()

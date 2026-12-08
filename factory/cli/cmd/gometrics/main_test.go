@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -302,5 +303,45 @@ func TestCountDeclarationsOnPhysicalLines(t *testing.T) {
 
 	if physicalLines != 3 || metrics[publicNames] != 2 || metrics[functions] != 1 {
 		t.Errorf("counted %d lines with %v, want three lines, two exports and one method", physicalLines, metrics)
+	}
+}
+
+// The workspace holds two modules. The first requires the other, one external
+// module that it uses, and one that only the external module needs.
+func TestMeasureDependencies(t *testing.T) {
+	t.Parallel()
+
+	report, err := measure("testdata/dependencies")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if want := []string{"example.test/direct"}; !slices.Equal(report.Dependencies, want) {
+		t.Errorf("dependencies = %v, want %v", report.Dependencies, want)
+	}
+
+	if report.Totals["direct_dependencies"] != 1 || report.Totals["transitive_dependencies"] != 2 {
+		t.Errorf("totals = %v, want 1 direct and 2 transitive", report.Totals)
+	}
+}
+
+// A module without requirements reports explicit zeros, not missing data.
+func TestMeasureWithoutDependencies(t *testing.T) {
+	t.Parallel()
+
+	report, err := measure("testdata/base")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	data, err := json.Marshal(report)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, want := range []string{`"dependencies":[]`, `"direct_dependencies":0`, `"transitive_dependencies":0`} {
+		if !strings.Contains(string(data), want) {
+			t.Errorf("report = %s, want %s", data, want)
+		}
 	}
 }

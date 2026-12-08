@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
-# cspell:words apidiff gometrics modgraph rdeps
+# cspell:words apidiff gometrics rdeps
 
 import json
 import sys
@@ -10,7 +10,7 @@ from pathlib import Path
 from api import api_section
 from comparison import difference, label
 from coupling import commits, ranking
-from dependencies import dependencies, unjustified
+from dependencies import unjustified
 from metrics import Report, budget_failures, measure, median_test_reach
 
 GO_BUDGETS = (("lines", "code lines", 2000), ("public_names", "exports", 40))
@@ -55,13 +55,6 @@ def snapshot(root: Path) -> Report:
         rdeps = root.with_suffix(".rdeps")
         if rdeps.is_file():
             go_test_reach(report, rdeps.read_text(encoding="utf-8"))
-        # The text of `go mod graph` beside it gives the dependency counts.
-        graph = root.with_suffix(".modgraph")
-        if graph.is_file():
-            direct, transitive = dependencies(graph.read_text(encoding="utf-8"))
-            report["dependencies"] = direct
-            report["totals"]["direct_dependencies"] = len(direct)
-            report["totals"]["transitive_dependencies"] = transitive
         return report
     return measure(read_tree(root / "src"), read_tree(root / "tests"))
 
@@ -73,16 +66,26 @@ def check(budget: Path, root: Path) -> int:
     return bool(failures)
 
 
+def require_dependencies(report: Report, path: str) -> None:
+    # The collector counts dependencies, so a report without them is stale or
+    # broken. An explicit zero is data; an absent count is not.
+    totals = report["totals"]
+    missing = [m for m, _, _ in DEPENDENCY_BUDGETS if m not in totals]
+    if "dependencies" not in report:
+        missing.append("dependencies")
+    if missing:
+        message = f"{path} has no dependency data: {', '.join(missing)}"
+        raise ValueError(message)
+
+
 def dependency_failures(base: Report, head: Report, body: str | None) -> list[str]:
     failures = []
     for metric, unit, target in DEPENDENCY_BUDGETS:
-        ceiling = max(target, base["totals"].get(metric, 0))
-        if (count := head["totals"].get(metric, 0)) > ceiling:
+        ceiling = max(target, base["totals"][metric])
+        if (count := head["totals"][metric]) > ceiling:
             failures.append(f"{count} {unit} (ceiling {ceiling})")
     if body is not None:
-        added = sorted(
-            set(head.get("dependencies", ())) - set(base.get("dependencies", ()))
-        )
+        added = sorted(set(head["dependencies"]) - set(base["dependencies"]))
         failures.extend(
             f"{name} is a new dependency without a justification line"
             for name in unjustified(added, body)
@@ -92,6 +95,8 @@ def dependency_failures(base: Report, head: Report, body: str | None) -> list[st
 
 def go_report(go: list[str], body: str | None) -> int:
     go_base, go_head = (snapshot(Path(path)) for path in go)
+    for path, report in zip(go, (go_base, go_head), strict=True):
+        require_dependencies(report, path)
     sys.stdout.write("\n" + difference(go_base, go_head, "Go design report"))
     failures = []
     for name, metrics in sorted(go_head["modules"].items()):

@@ -1,6 +1,9 @@
 {
+  "dependencies": ["a", "b"],
   "totals": {
-    "cumulative_component_dependency": 3
+    "direct_dependencies": 2,
+    "cumulative_component_dependency": 3,
+    "transitive_dependencies": 3
   },
   "modules": {
     "fixture/a": {
