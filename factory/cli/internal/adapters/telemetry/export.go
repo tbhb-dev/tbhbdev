@@ -6,7 +6,6 @@ package telemetry
 import (
 	"context"
 	"fmt"
-	"os"
 	"strings"
 	"sync"
 	"time"
@@ -45,7 +44,7 @@ type Exporter struct {
 func NewExporter() Exporter {
 	var settings Settings
 
-	resolved, err := Resolve(Options{Getenv: os.Getenv, HomeDir: os.UserHomeDir, ManagedPath: ""})
+	resolved, err := Resolve(Options{Getenv: nil, HomeDir: nil, ManagedPath: ""})
 	if err == nil {
 		settings = resolved
 	}
