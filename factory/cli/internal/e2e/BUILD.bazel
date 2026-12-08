@@ -21,12 +21,5 @@ go_test(
         "TBHBDEV_NEXT_E2E_BINARY": "$(rlocationpath //factory/cli/cmd/tbhbdev-next-e2e)",
     },
     visibility = ["//factory/cli/go_checks:__pkg__"],
-    deps = [
-        "@com_github_rogpeppe_go_internal//testscript",
-        "@io_opentelemetry_go_proto_otlp//collector/logs/v1:logs",
-        "@io_opentelemetry_go_proto_otlp//collector/trace/v1:trace",
-        "@io_opentelemetry_go_proto_otlp//common/v1:common",
-        "@io_opentelemetry_go_proto_otlp//logs/v1:logs",
-        "@org_golang_google_protobuf//proto",
-    ],
+    deps = ["@com_github_rogpeppe_go_internal//testscript"],
 )
