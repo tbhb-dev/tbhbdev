@@ -6,7 +6,8 @@ import os
 import re
 import subprocess  # nosec B404
 from dataclasses import asdict, dataclass
-from typing import TYPE_CHECKING, NoReturn, cast
+from pathlib import Path
+from typing import NoReturn, cast
 from urllib.parse import urlparse
 
 from tbhbdev import content_vet
@@ -15,12 +16,11 @@ from tbhbdev.content.issue_client import GitHubClient
 from tbhbdev.content.issues import IssueRef
 from tbhbdev.identity import trailers
 from tbhbdev.pull_request import attribution as pr_attribution
+from tbhbdev.pull_request import prose as pr_prose
 from tbhbdev.pull_request.frontmatter import FrontmatterError, parse_frontmatter
 
-if TYPE_CHECKING:
-    from pathlib import Path
-
 EXIT_PASS, EXIT_FAIL, EXIT_ERROR = 0, 1, 2
+LINT_PATH = Path(".github") / "ISSUE_CHECK_COMMENT.md"
 _REFERENCE = re.compile(r"(?P<owner>[\w.-]+)/(?P<repo>[\w.-]+)#(?P<number>[1-9][0-9]*)")
 _AREA_LABEL = re.compile(r"^area:[a-z0-9][a-z0-9-]*(/[a-z0-9][a-z0-9-]*)*$")
 _PARENT_TYPES = {"feature": "Epic", "epic": "Initiative"}
@@ -199,6 +199,17 @@ def _same_comment(existing: str, desired: str) -> bool:
     )
 
 
+def _vet_prose(body: str) -> None:
+    """Refuse a comment body that Vale flags as an error, before any request."""
+    problems = pr_prose.lint(
+        body.splitlines(), 1, path=LINT_PATH, vale_only=True, drop=frozenset()
+    )
+    if problems:
+        details = "; ".join(f"line {line}: {message}" for line, message in problems)
+        message = f"issue check comment fails Vale: {details}"
+        raise issues.Refused(message)
+
+
 def _sync_comment(
     ref: IssueRef,
     client: GitHubClient,
@@ -217,11 +228,13 @@ def _sync_comment(
         comment_id, current_body = existing
         if _same_comment(current_body, desired):
             return
+        _vet_prose(desired)
         client.configure(f"{ref.owner}/{ref.repo}")
         issues.update_comment(
             ref, comment_id, desired, client=client, caller="issue-check"
         )
         return
+    _vet_prose(desired)
     client.configure(f"{ref.owner}/{ref.repo}")
     issues.add_comment(ref, desired, client=client, caller="issue-check")
 

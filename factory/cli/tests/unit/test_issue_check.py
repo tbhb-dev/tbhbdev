@@ -434,6 +434,7 @@ def _comment_client(
     monkeypatch.setattr(
         "tbhbdev.content.issues.secret_scan.scan", lambda *_a, **_k: None
     )
+    monkeypatch.setattr("tbhbdev.issue_check.pr_prose.lint", lambda *_a, **_k: [])
     return writes, configured
 
 
@@ -547,6 +548,37 @@ def test_comment_scans_under_the_staged_config(
     assert writes[1][1] == "/repos/o/r/issues/comments/900"
     assert len(comments) == 1
     assert len(scanned) == 2
+
+
+def test_comment_refused_for_a_vale_error_before_any_request(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+) -> None:
+    comments: list[dict[str, object]] = []
+    writes, configured = _comment_client(
+        monkeypatch, tmp_path, _payload("task"), comments
+    )
+    linted: list[dict[str, object]] = []
+
+    def lint(_lines: object, _first: int, **kwargs: object) -> list[tuple[int, str]]:
+        linted.append(kwargs)
+        return [(3, "vale Google.Passive: avoid the passive voice")]
+
+    monkeypatch.setattr("tbhbdev.issue_check.pr_prose.lint", lint)
+    monkeypatch.setattr(
+        "tbhbdev.issue_check.content_vet.lint",
+        lambda *_a, **_k: content_vet.CheckResult(
+            refusals=(content_vet.Finding("cue", "blocks.outcome", "Missing outcome"),)
+        ),
+    )
+    assert issue.main(["check", "o/r#1", "--json", "--comment"], "tbhbdev") == 2
+    out = json.loads(capsys.readouterr().out)
+    assert "Google.Passive" in out["findings"][0]["message"]
+    assert linted[0]["vale_only"] is True
+    assert writes == []
+    assert configured == []
+    assert comments == []
 
 
 def test_comment_pass_without_existing_comment_posts_nothing(
