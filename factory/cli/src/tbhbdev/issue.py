@@ -24,11 +24,12 @@ from tbhbdev import (
     issue_record_audit,
     issue_rehearse,
     issue_status,
+    issue_title,
     userconfig,
 )
 from tbhbdev.content import issue_client, issue_read, issue_relations, issue_restore
 from tbhbdev.content import issues as content
-from tbhbdev.content.issue_client import GitHubClient, SubprocessError, visibility
+from tbhbdev.content.issue_client import GitHubClient, SubprocessError
 from tbhbdev.content.issue_plans import members
 from tbhbdev.content.issues import IssueRef, WorkNote
 from tbhbdev.support import locks
@@ -185,13 +186,12 @@ def _run_github(args: argparse.Namespace, ref: IssueRef) -> str:
         request = (args.request_id, args.if_version)
         note = WorkNote(args.body, args.kind, args.corrects, original, request)
         return json.dumps(content.add_comment(ref, note, dry_run=args.dry_run))
+    issue_title.refuse_vale(getattr(args, "title", None))
     api = GitHubClient()
     current = api.rest("GET", ref.path)
     _check_version(args, current.get("version"))
     payload = _fields(args, current.get("state"))
-    if title := payload.get("title"):
-        repo = f"{ref.owner}/{ref.repo}"
-        content.check_text(api, title, "issue title", visibility(api, repo), repo=repo)
+    issue_title.scan(api, ref, payload.get("title"))
     if payload.get("state") == "closed":
         content.close_issue(ref, "completed", client=api, dry_run=True)
     if args.dry_run:

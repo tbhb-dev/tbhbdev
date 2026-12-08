@@ -197,6 +197,7 @@ cli_py_library(
         ":issue_record_audit",
         ":issue_rehearse",
         ":issue_status",
+        ":issue_title",
         ":userconfig",
         "//factory/cli/src/tbhbdev/content:issue_client",
         "//factory/cli/src/tbhbdev/content:issue_pickup",
@@ -505,6 +506,18 @@ cli_py_library(
     srcs = ["issue_status.py"],
     imports = [".."],
     visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
+    name = "issue_title",
+    srcs = ["issue_title.py"],
+    imports = [".."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        "//factory/cli/src/tbhbdev/content:issue_client",
+        "//factory/cli/src/tbhbdev/content:issues",
+        "//factory/cli/src/tbhbdev/pull_request:prose",
+    ],
 )
 
 cli_py_library(

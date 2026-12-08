@@ -7,6 +7,8 @@ version = 1
 path = [
   "factory/config/go.mod",
   "factory/config/go.sum",
+  "factory/content/go.mod",
+  "factory/content/go.sum",
   "factory/event-gateway/go.mod",
   "factory/event-gateway/go.sum",
   "factory/go-vanity/pnpm-lock.yaml",

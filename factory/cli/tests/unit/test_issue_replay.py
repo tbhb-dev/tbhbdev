@@ -73,7 +73,53 @@ def test_replay_blocks_the_switch_on_any_difference(
     assert third.startswith("selected ['i1', 'i2'")
     rows[0]["state"] = "open"
 
-    saved.write_text(json.dumps({**json.loads(recorded), "issues": []}), "utf-8")
+    blank = {**json.loads(recorded), "issues": [], "selected": []}
+    saved.write_text(json.dumps(blank), "utf-8")
     assert report(2)["problems"] == ["only 0 picks recorded; need 50"]
+    saved.write_text(json.dumps({**json.loads(recorded), "issues": []}), "utf-8")
+    assert report(2)["picks"] == 60
+    saved.write_text(json.dumps(blank), "utf-8")
     short = cast("list[str]", report(2, "--min-picks", "0")["differences"])
     assert short[0].endswith("missing from record")
+
+    refused = {**json.loads(recorded), "selected": []}
+    saved.write_text(json.dumps(refused), "utf-8")
+    assert report(2)["problems"] == ["only 0 picks recorded; need 50"]
+
+
+def test_replay_applies_the_filter_the_pickup_used(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    context = json.loads(_FIXTURE.read_text(encoding="utf-8"))["context"]
+    context["plans"] = [
+        {
+            "id": "p",
+            "active": True,
+            "priority": 1,
+            "slots": 60,
+            "issues": [f"i{n}" for n in range(1, 61)],
+        },
+        {"id": "q", "active": True, "priority": 2, "slots": 1, "issues": ["i61"]},
+    ]
+    context["watcher_history"] = []
+    snapshot = SimpleNamespace(rows={"issue": _rows(61)}, age_seconds=10)
+    store = SimpleNamespace(run_snapshot=lambda *_args, **_kw: snapshot)
+    monkeypatch.setattr(issue_pickup, "IssueSnapshotStore", lambda *_args: store)
+    monkeypatch.setenv("TBHBDEV_ISSUE_JOURNAL", str(tmp_path / "journal"))
+    plan, saved = tmp_path / "plans.json", tmp_path / "recorded.json"
+    plan.write_text(json.dumps(context), encoding="utf-8")
+    base = ["--repo", "example/demo"]
+    assert (
+        cli.main(["issue", "pickup", str(plan), *base, "--snapshot", "--plan", "p"])
+        == 0
+    )
+    saved.write_text(capsys.readouterr().out, encoding="utf-8")
+    replay = ["issue", "replay", str(plan), str(saved), *base]
+
+    assert cli.main(replay) == 2
+    unfiltered = json.loads(capsys.readouterr().out)
+    assert "i61: missing from record" in unfiltered["differences"]
+    assert cli.main([*replay, "--plan", "p"]) == 0
+    assert json.loads(capsys.readouterr().out)["differences"] == []

@@ -238,11 +238,17 @@ def main(argv: list[str], prog: str) -> int:
     parser.add_argument("context", type=Path, help="Plan owner JSON export.")
     parser.add_argument("--repo", action="append", metavar="OWNER/REPO", required=True)
     parser.add_argument("--snapshot", action="store_true", help="Use cache (max 5 min)")
-    for selector in ("plan", "parent", "blocker"):
-        parser.add_argument(f"--{selector}")
+    _add_selectors(parser)
     result = decide(parser.parse_args(argv[1:]))
     print(json.dumps(result))
     return 2 if result["problems"] else 0
+
+
+def _add_selectors(
+    parser: argparse.ArgumentParser, help_text: str | None = None
+) -> None:
+    for selector in ("plan", "parent", "blocker"):
+        parser.add_argument(f"--{selector}", help=help_text)
 
 
 def decide(args: argparse.Namespace) -> Json:
@@ -336,19 +342,20 @@ def replay(argv: list[str], prog: str) -> int:
     parser.add_argument("recorded", type=Path, help="Saved pickup output to replay.")
     parser.add_argument("--repo", action="append", metavar="OWNER/REPO", required=True)
     parser.add_argument("--min-picks", type=int, default=_MIN_PICKS)
+    _add_selectors(parser, "The filter the recorded pickup was run with.")
     args = parser.parse_args(argv)
     recorded = cast("Json", json.loads(args.recorded.read_text(encoding="utf-8")))
     options = argparse.Namespace(
         context=args.context,
         repo=args.repo,
         snapshot=True,
-        plan=None,
-        parent=None,
-        blocker=None,
+        plan=args.plan,
+        parent=args.parent,
+        blocker=args.blocker,
     )
     replayed = decide(options)
     problems = cast("list[str]", replayed["problems"])
-    picks = len(_by_id(recorded))
+    picks = len(cast("list[str]", recorded["selected"]))
     if picks < args.min_picks:
         problems.append(f"only {picks} picks recorded; need {args.min_picks}")
     found: list[str] = [] if problems else _differences(recorded, replayed)

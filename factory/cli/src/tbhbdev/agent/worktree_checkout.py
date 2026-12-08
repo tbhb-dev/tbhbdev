@@ -239,6 +239,7 @@ def create(
                 "--no-recurse-submodules", str(mirror),
                 "+refs/heads/*:refs/remotes/origin/*",
             )  # fmt: skip
+            worktree_git.git(worktree, "remote", "set-head", "origin", "--auto")
             if request.profile is Profile.BUILD:
                 worktree_git.git(
                     worktree, "checkout", "-b", f"agent/{name}", commit, "--"
