@@ -73,3 +73,37 @@
       - temporal
     chdir: "{{ temporal_root }}"
   changed_when: false
+
+# The first apply proves the namespace job's result: the workflows namespace
+# answers over mutual TLS, so a run that created nothing fails here.
+- name: up | Describe the workflows namespace over mutual TLS
+  ansible.builtin.command:
+    argv:
+      - docker
+      - compose
+      - run
+      - --rm
+      - --no-deps
+      - --volume
+      - "{{ temporal_root }}/certs/ui-client:/certs:ro"
+      - --entrypoint
+      - temporal
+      - namespaces
+      - operator
+      - namespace
+      - describe
+      - --namespace
+      - workflows
+      - --address
+      - temporal:7233
+      - --tls
+      - --tls-ca-path
+      - /certs/ca.pem
+      - --tls-cert-path
+      - /certs/client.pem
+      - --tls-key-path
+      - /certs/client-key.pem
+      - --tls-server-name
+      - temporal
+    chdir: "{{ temporal_root }}"
+  changed_when: false
