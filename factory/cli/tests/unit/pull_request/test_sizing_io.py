@@ -13,6 +13,7 @@ from unit.pull_request import pr_test_support
 from unit.pull_request.pr_draft_samples import BASE
 from unit.pull_request.pr_test_support import (
     REAL_GIT,
+    REAL_RUN,
     REAL_SCC,
     REAL_SIZE_COUNTS,
     REAL_TARGET_IS_ORIGIN,
@@ -56,6 +57,7 @@ def test_size_counts_only_the_drafts_own_lines(
     path = (os.environ["PATH"], str(Path(REAL_SCC).absolute().parent), os.defpath)
     mocker.patch.dict(os.environ, {"PATH": os.pathsep.join(path)})
     as_mock(pr_tools.git).side_effect = REAL_GIT
+    as_mock(pr_tools.run).side_effect = REAL_RUN
     as_mock(size_gate.size_counts).side_effect = REAL_SIZE_COUNTS
 
     world.git("switch", "-qc", "parent")
@@ -93,6 +95,7 @@ def test_check_counts_an_explicit_base_with_gh_repo(
     remote_default(world, tmp_path, "trunk")
     monkeypatch.setenv("GH_REPO", "tbhb-dev/example")
     as_mock(pr_tools.git).side_effect = REAL_GIT
+    as_mock(pr_tools.run).side_effect = REAL_RUN
     counter = as_mock(size_gate.size_counts)
     counter.return_value = size_gate.SizeCounts(401, 400, 401, 1500, "code")
     write_draft(world, "---\nbase: trunk\n---\n" + BASE)

@@ -102,6 +102,8 @@ cli_py_test(
 cli_py_test(
     name = "test_ast_grep_scan_inputs_io",
     srcs = ["test_ast_grep_scan_inputs_io.py"],
+    # Every file under the CLI tests tree, BUILD files included, so a changed test or BUILD file selects this test.
+    data = ["//factory/cli/tests:repo_files"],
     imports = [".."],
     tags = [
         "external",

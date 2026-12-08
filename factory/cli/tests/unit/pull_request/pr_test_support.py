@@ -35,6 +35,8 @@ from tbhbdev.pull_request import size_gate
 from tbhbdev.pull_request import tools as pr_tools
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from pytest_mock import MockerFixture, MockType
 
 # Tests can run from the project or a copy made by mutmut.
@@ -159,6 +161,23 @@ class World:
 REAL_SIZE_COUNTS = size_gate.size_counts
 REAL_TARGET_IS_ORIGIN = pr_repository.target_is_origin
 REAL_GIT = pr_tools.git
+REAL_RUN = pr_tools.run
+
+
+def offline_fetch(mocker: MockerFixture) -> None:
+    """Keep the seeded tracking refs: a base fetch succeeds offline."""
+    other = pr_tools.run
+
+    def run(
+        argv: Sequence[str], *, cwd: Path | None = None, stdin: str = ""
+    ) -> subprocess.CompletedProcess[str]:
+        if argv[1:2] == ["fetch"]:
+            return subprocess.CompletedProcess(argv, 0, "", "")
+        return other(argv, cwd=cwd, stdin=stdin)
+
+    mocker.patch.object(pr_tools, "run", autospec=REAL_RUN, side_effect=run)
+
+
 REAL_SCC = shutil.which("scc")
 
 
@@ -256,6 +275,7 @@ def world(
         return REAL_GIT(*argv, cwd=cwd)
 
     mocker.patch.object(pr_tools, "git", autospec=True, side_effect=offline_git)
+    offline_fetch(mocker)
     return made
 
 
@@ -270,12 +290,10 @@ def draft_world(
     monkeypatch.setenv("PATH", f"{made.bin}{os.pathsep}{git_dir}")
     monkeypatch.chdir(made.root)
     base = "refs/remotes/origin/main"
-    fetch_options = ("--quiet", "--no-tags", "--no-write-fetch-head", "--refmap=")
     answers: dict[tuple[str, ...], tuple[int, str]] = {
         ("rev-parse", "--show-toplevel"): (0, str(made.root.resolve())),
         ("ls-remote", "--symref", "origin", "HEAD"): (128, ""),
         ("symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"): (0, base),
-        ("fetch", *fetch_options, "origin", f"+refs/heads/main:{base}"): (0, ""),
         ("rev-parse", "--verify", "--quiet", f"{base}^{{commit}}"): (0, ""),
         ("branch", "--show-current"): (0, "agent/topic"),
     }
@@ -284,6 +302,7 @@ def draft_world(
         return answers[argv]
 
     mocker.patch.object(pr_tools, "git", autospec=True, side_effect=answer_git)
+    offline_fetch(mocker)
     return made
 
 
