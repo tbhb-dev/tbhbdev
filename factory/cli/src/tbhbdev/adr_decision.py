@@ -302,43 +302,59 @@ def read_rulings(rows: list[Json], args: argparse.Namespace) -> list[Json]:
     ]
 
 
+type _Edge = tuple[str, str, str]
+
+
+def _edges(graph: dict[str, _Links], key: str) -> set[_Edge]:
+    return {
+        (key, link, t) if link in LINK_INVERSES else (t, _INVERSE[link], key)
+        for link, targets in graph.get(key, {}).items()
+        for t in targets
+    }
+
+
+def _walk(
+    graph: dict[str, _Links], start: list[str], depth: int
+) -> tuple[dict[str, int], set[_Edge]]:
+    depths: dict[str, int] = {}
+    edges: set[_Edge] = set()
+    frontier = start
+    for level in range(depth + 1):
+        fresh = [key for key in dict.fromkeys(frontier) if key not in depths]
+        depths.update(dict.fromkeys(fresh, level))
+        found = {e for key in fresh for e in _edges(graph, key)}
+        frontier = sorted({key for edge in found for key in (edge[0], edge[2])})
+        edges |= found
+    edges = {e for e in edges if e[0] in depths and e[2] in depths}
+    return depths, edges
+
+
+def _node(key: str, row: _Ruling | None, seen: _Links, *, history: bool) -> Json:
+    node: Json = {"id": key}
+    if row is None:
+        return node
+    held = row.record.links.to_dict() if row.record else {}
+    node |= {
+        "title": row.issue["title"],
+        "state": row.issue["state"],
+        "hidden_links": sum(len(set(held[link]) - seen[link]) for link in held),
+    }
+    if history:
+        node["history"] = row.issue.get("comments", [])
+    return node
+
+
 def graph_rulings(rows: list[Json], args: argparse.Namespace) -> Json:
     """Walk the visible links from the named rulings out to ``args.depth``."""
     rulings, endpoints = _load(rows)
     graph, unknown = _visible_links(rulings, endpoints)
     validity = _validity(rulings, graph, unknown, args.at)
-    depths: dict[str, int] = {}
-    edges: set[tuple[str, str, str]] = set()
-    frontier = _select(rulings, args)
-    for depth in range(args.depth + 1):
-        following: list[str] = []
-        for key in dict.fromkeys(frontier):
-            if key in depths:
-                continue
-            depths[key] = depth
-            for link, targets in graph.get(key, {}).items():
-                for target in targets if depth < args.depth else ():
-                    edges.add(
-                        (key, link, target)
-                        if link in LINK_INVERSES
-                        else (target, _INVERSE[link], key)
-                    )
-                    following.append(target)
-        frontier = following
-    nodes: list[Json] = []
-    for key, depth in depths.items():
-        node: Json = {"id": key, "depth": depth, "validity": validity[key]}
-        if row := rulings.get(key):
-            seen = graph[key]
-            held = row.record.links.to_dict() if row.record else {}
-            node |= {
-                "title": row.issue["title"],
-                "state": row.issue["state"],
-                "hidden_links": sum(len(set(held[link]) - seen[link]) for link in held),
-            }
-            if args.history:
-                node["history"] = row.issue.get("comments", [])
-        nodes.append(node)
+    depths, edges = _walk(graph, _select(rulings, args), args.depth)
+    nodes = [
+        _node(key, rulings.get(key), graph.get(key, {}), history=args.history)
+        | {"depth": depth, "validity": validity.get(key, "unknown")}
+        for key, depth in depths.items()
+    ]
     return {"nodes": nodes, "edges": [list(edge) for edge in sorted(edges)]}
 
 
