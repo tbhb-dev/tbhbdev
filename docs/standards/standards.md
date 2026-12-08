@@ -54,4 +54,5 @@ This standard has no exceptions.
 - [Observability standard](observability.md)
 - [Repository instructions](../../AGENTS.md)
 - [Constitution](../constitution/README.md)
+- [Dependencies standard](dependencies.md)
 - [Human command-line experience](ux-cli-human.md)
