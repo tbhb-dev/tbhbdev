@@ -32,12 +32,7 @@ from tbhbdev.content.issue_plans import members
 from tbhbdev.content.issues import IssueRef, WorkNote
 from tbhbdev.support import locks
 from tbhbdev.userconfig import ConfigError
-lazy from tbhbdev.content import (
-    issue_pickup,
-    issue_read_snapshot,
-    issue_replay,
-    issue_ruling,
-)
+lazy from tbhbdev.content import issue_pickup, issue_read_snapshot, issue_ruling
 lazy from tbhbdev.pull_request import close, issue_creation
 
 _NOTE = re.compile(r"\A---(\r?\n)(.*?)^---[ \t]*(?=\r?$)", re.MULTILINE | re.DOTALL)
@@ -505,8 +500,8 @@ def main(argv: list[str], prog: str) -> int:
     if argv[:1] == ["refresh"]:
         return issue_read_snapshot.refresh_main(argv[1:], prog)
     if argv[:1] in (["pickup"], ["replay"]):
-        runner = issue_pickup if argv[0] == "pickup" else issue_replay
-        return runner.main(argv[1:], prog)
+        command = issue_pickup.main if argv[0] == "pickup" else issue_pickup.replay
+        return command(argv[1:], prog)
     if argv and argv[0] in issue_help.STAGED:
         return _run_staged(argv, prog)
     if argv and argv[0] in NEW_VERBS | {"restore"} | issue_ruling.VERBS:

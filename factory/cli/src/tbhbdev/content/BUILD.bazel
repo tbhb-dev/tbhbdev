@@ -65,17 +65,6 @@ cli_py_library(
 )
 
 cli_py_library(
-    name = "issue_replay",
-    srcs = ["issue_replay.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        ":issue_pickup",
-        "//factory/cli/src/tbhbdev:content_model",
-    ],
-)
-
-cli_py_library(
     name = "issue_relations",
     srcs = ["issue_relations.py"],
     imports = ["../.."],
