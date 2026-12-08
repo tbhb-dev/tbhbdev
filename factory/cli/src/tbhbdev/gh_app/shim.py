@@ -88,7 +88,7 @@ from tbhbdev import userconfig
 from tbhbdev.gh_app.runtime import RUN_ENV
 from tbhbdev.identity.commit.policy import AGENT_EMAIL
 from tbhbdev.identity.storage import locked, write_private_json
-from tbhbdev.support import gh_command
+from tbhbdev.support import gh_command, process
 from tbhbdev.support.base_dirs import load_base_dirs
 
 if TYPE_CHECKING:
@@ -124,6 +124,7 @@ DEFAULT_FLOOR = 1000
 HOUR = 3600
 CACHE_SECONDS = 60
 SAMPLE_TIMEOUT = 15
+GIT_CONFIG_TIMEOUT = 10
 CORE = "core.json"
 REFUSED = 1
 NOT_FOUND = 127
@@ -223,16 +224,12 @@ def agent_operation(env: Mapping[str, str]) -> bool:
         return True
     if env.get("GIT_COMMITTER_EMAIL") == AGENT_EMAIL:
         return True
-    try:
-        config = subprocess.run(  # nosec B603 B607
-            ["git", "config", "--get", "user.email"],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-    except OSError:
-        return False
-    return config.returncode == 0 and config.stdout.strip("\n") == AGENT_EMAIL
+    config = process.run(
+        ["git", "config", "--get", "user.email"],
+        timeout=GIT_CONFIG_TIMEOUT,
+        options=process.Options(env=os.environ, capture="stdout"),
+    )
+    return config.ok and config.stdout.decode().strip("\n") == AGENT_EMAIL
 
 
 @dataclass(frozen=True)

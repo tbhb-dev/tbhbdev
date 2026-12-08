@@ -10,5 +10,6 @@ use (
 	./factory/github-metrics
 	./factory/host-health
 	./factory/x
+	./ops/apps/temporal/claimmapper
 	./tools/lint
 )

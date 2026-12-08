@@ -85,15 +85,15 @@ def test_size_count_matches_rules_counting(
         "-qm",
         "change",
     )
-    runner = sg.subprocess.run
+    runner = sg.process.run
 
     def without_bazel(
-        argv: list[str], *, capture_output: bool, text: bool, check: bool
-    ) -> subprocess.CompletedProcess[str]:
+        argv: list[str], *, timeout: float, options: sg.process.Options | None
+    ) -> sg.process.Result:
         assert "bazel" not in argv[0], "the controller must not start Bazel"
-        return runner(argv, capture_output=capture_output, text=text, check=check)
+        return runner(argv, timeout=timeout, options=options)
 
-    monkeypatch.setattr(sg.subprocess, "run", without_bazel)
+    monkeypatch.setattr(sg.process, "run", without_bazel)
     assert sg.size_counts(base, "HEAD") == expected
 
 
@@ -348,6 +348,17 @@ def gh_targets_origin(monkeypatch: pytest.MonkeyPatch) -> None:
 FETCH = ["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--refmap="]
 
 
+def fetch_result(code: int = 0, stderr: str = "") -> subprocess.CompletedProcess[str]:
+    return subprocess.CompletedProcess([], code, "", stderr)
+
+
+@pytest.fixture(autouse=True)
+def fetch_succeeds(monkeypatch: pytest.MonkeyPatch) -> Mock:
+    run = Mock(return_value=fetch_result())
+    monkeypatch.setattr(pr_tools, "run", run)
+    return run
+
+
 def git_exits(code: int = 0) -> Mock:
     """A git mock that exits ``code`` with no output."""
     return Mock(return_value=(code, ""))
@@ -358,6 +369,7 @@ def git_exits(code: int = 0) -> Mock:
 def test_pr_create_size(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
+    fetch_succeeds: Mock,
     failure: str,
 ) -> None:
     counts = sg.SizeCounts(401, 400, 500, 1500, "code")
@@ -401,7 +413,7 @@ def test_pr_create_size(
     else:
         assert captured.err.startswith("size count unavailable: ")
     fetched = [*FETCH, "origin", "+refs/heads/main:refs/remotes/origin/main"]
-    assert call(*fetched) in git.call_args_list
+    fetch_succeeds.assert_called_once_with(["/tools/git", *fetched])
     if failure in ("count", "over"):
         counter.assert_called_once_with(
             "refs/remotes/origin/main",
@@ -439,7 +451,10 @@ def test_size_reports_verified_imports(
 
 @pytest.mark.parametrize("direct_ref", [True, False])
 def test_both_stacked_refs_are_refreshed_without_tags_then_counted(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, direct_ref: bool
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    fetch_succeeds: Mock,
+    direct_ref: bool,
 ) -> None:
     counter = Mock(return_value=sg.SizeCounts(5, 400, 9, 1500, None))
     monkeypatch.setattr(sg, "size_counts", counter)
@@ -454,7 +469,6 @@ def test_both_stacked_refs_are_refreshed_without_tags_then_counted(
             (0, advertised),
             (0, ""),
             (0, ""),
-            (0, ""),
         ]
     )
     monkeypatch.setattr(pr_tools, "git", git)
@@ -466,12 +480,17 @@ def test_both_stacked_refs_are_refreshed_without_tags_then_counted(
     assert checked.problems == []
     assert git.call_args_list[0] == call("remote", "get-url", "origin")
     assert git.call_args_list[1] == call("ls-remote", "origin", topic_ref, mirror_ref)
-    assert git.call_args_list[2] == call(
-        *FETCH,
-        "origin",
-        f"+{topic_ref if direct_ref else mirror_ref}:refs/remotes/origin/topic",
-        "+refs/heads/main:refs/remotes/origin/main",
-    )
+    assert fetch_succeeds.call_args_list == [
+        call(
+            [
+                "git",
+                *FETCH,
+                "origin",
+                f"+{topic_ref if direct_ref else mirror_ref}:refs/remotes/origin/topic",
+                "+refs/heads/main:refs/remotes/origin/main",
+            ]
+        )
+    ]
     counter.assert_called_once_with(
         "refs/remotes/origin/topic",
         "HEAD",
@@ -484,45 +503,92 @@ def test_both_stacked_refs_are_refreshed_without_tags_then_counted(
 
 
 def test_a_failed_fetch_refuses_and_never_counts_a_stale_ref(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    fetch_succeeds: Mock,
 ) -> None:
     counter = Mock(return_value=sg.SizeCounts(411, 400, 500, 1500, "code"))
     monkeypatch.setattr(sg, "size_counts", counter)
-
+    fetch_succeeds.return_value = fetch_result(
+        128, "fatal: couldn't find remote ref refs/heads/main\n"
+    )
     git = git_exits(1)
     monkeypatch.setattr(pr_tools, "git", git)
     monkeypatch.setattr(pr_repository, "base_of", Mock(return_value="main"))
     checked = pr_draft.Checked([])
     pr_sizing.check_size(argparse.Namespace(command="create", draft="d.md"), checked)
-    assert checked.problems == [(1, "size count unavailable: cannot fetch main")]
-    assert capsys.readouterr().err == "size count unavailable: cannot fetch main\n"
+    message = (
+        "size count unavailable: cannot fetch main: "
+        "fatal: couldn't find remote ref refs/heads/main"
+    )
+    assert checked.problems == [(1, message)]
+    assert capsys.readouterr().err == f"{message}\n"
     counter.assert_not_called()
-    assert [c.args[0] for c in git.call_args_list] == ["fetch"]
-    assert "--refmap=" in git.call_args_list[0].args
+    assert "--refmap=" in fetch_succeeds.call_args.args[0]
+    git.assert_not_called()
+
+
+def test_a_failed_fetch_without_git_output_still_names_the_branch(
+    monkeypatch: pytest.MonkeyPatch, fetch_succeeds: Mock
+) -> None:
+    fetch_succeeds.return_value = fetch_result(1)
+    monkeypatch.setattr(pr_tools, "git", git_exits())
+    monkeypatch.setattr(pr_repository, "base_of", Mock(return_value="main"))
+    checked = pr_draft.Checked([])
+    pr_sizing.check_size(argparse.Namespace(command="create", draft="d.md"), checked)
+    assert checked.problems == [(1, "size count unavailable: cannot fetch main")]
 
 
 def test_a_failed_stacked_fetch_from_github_refuses_without_retrying(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, fetch_succeeds: Mock
 ) -> None:
     counter = Mock()
     monkeypatch.setattr(sg, "size_counts", counter)
-    git = Mock(side_effect=[(0, "https://github.com/o/r.git"), (1, "")])
+    fetch_succeeds.return_value = fetch_result(1, "boom")
+    git = Mock(side_effect=[(0, "https://github.com/o/r.git")])
     monkeypatch.setattr(pr_tools, "git", git)
     monkeypatch.setattr(pr_repository, "default_base", Mock(return_value="main"))
     checked = pr_draft.Checked([], meta={"base": "topic"})
     pr_sizing.check_size(argparse.Namespace(command="create", draft="d.md"), checked)
 
-    assert checked.problems == [(1, "size count unavailable: cannot fetch topic")]
-    assert git.call_args_list == [
-        call("remote", "get-url", "origin"),
-        call(
+    assert checked.problems == [(1, "size count unavailable: cannot fetch topic: boom")]
+    assert git.call_args_list == [call("remote", "get-url", "origin")]
+    fetch_succeeds.assert_called_once_with(
+        [
+            "git",
             *FETCH,
             "origin",
             "+refs/heads/topic:refs/remotes/origin/topic",
             "+refs/heads/main:refs/remotes/origin/main",
-        ),
-    ]
+        ]
+    )
     counter.assert_not_called()
+
+
+def test_a_mirror_base_without_a_default_branch_is_fetched_and_counted(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, fetch_succeeds: Mock
+) -> None:
+    counter = Mock(return_value=sg.SizeCounts(5, 400, 9, 1500, None))
+    monkeypatch.setattr(sg, "size_counts", counter)
+    mirror_ref = "refs/heads/fetched/heads/topic"
+    git = Mock(
+        side_effect=[
+            (0, str(tmp_path / "mirror.git")),
+            (0, f"def\t{mirror_ref}"),
+            (0, ""),
+            (0, ""),
+        ]
+    )
+    monkeypatch.setattr(pr_tools, "git", git)
+    monkeypatch.setattr(pr_repository, "default_base", Mock(side_effect=SystemExit(1)))
+    checked = pr_draft.Checked([], meta={"base": "topic"})
+    pr_sizing.check_size(argparse.Namespace(command="create", draft="d.md"), checked)
+    assert checked.problems == []
+    fetch_succeeds.assert_called_once_with(
+        ["git", *FETCH, "origin", f"+{mirror_ref}:refs/remotes/origin/topic"]
+    )
+    assert counter.call_args.args[0] == "refs/remotes/origin/topic"
+    assert counter.call_args.kwargs["default_ref"] is None
 
 
 def test_create_refuses_when_gh_targets_another_repository(

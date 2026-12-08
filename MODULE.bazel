@@ -145,6 +145,12 @@ go_sdk.nogo(
 go_deps = use_extension("@gazelle//:extensions.bzl", "go_deps")
 go_deps.from_file(go_work = "//:go.work")
 
+# Temporal's server module ships generated Go beside its proto sources; use the Go.
+go_deps.gazelle_override(
+    directives = ["gazelle:proto disable_global"],
+    path = "go.temporal.io/server",
+)
+
 # Root nogo's analyzers and their dependencies are build tools.
 go_deps.module(
     path = "fillmore-labs.com/errortype",
@@ -200,7 +206,9 @@ use_repo(
     "io_opentelemetry_go_proto_otlp",
     "io_temporal_go_api",
     "io_temporal_go_sdk",
+    "io_temporal_go_server",
     "net_pgregory_rapid",
+    "org_golang_google_grpc",
     "org_golang_google_protobuf",
     "org_golang_x_sys",
     "org_golang_x_tools",
@@ -516,18 +524,18 @@ http_archive(
     name = "age_linux_amd64",
     build_file_content = 'exports_files(["age", "age-keygen"])',
     dev_dependency = True,
-    sha256 = "7df45a6cc87d4da11cc03a539a7470c15b1041ab2b396af088fe9990f7c79d50",
+    sha256 = "63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd",
     strip_prefix = "age",
-    urls = ["https://github.com/FiloSottile/age/releases/download/v1.2.1/age-v1.2.1-linux-amd64.tar.gz"],
+    urls = ["https://github.com/FiloSottile/age/releases/download/v1.4.0/age-v1.4.0-linux-amd64.tar.gz"],
 )
 
 http_archive(
     name = "age_linux_arm64",
     build_file_content = 'exports_files(["age", "age-keygen"])',
     dev_dependency = True,
-    sha256 = "57fd79a7ece5fe501f351b9dd51a82fbee1ea8db65a8839db17f5c080245e99f",
+    sha256 = "2d6f8a8c3eb30f365103993601a71fce71e57eeccf6a4c43c42192f899eab436",
     strip_prefix = "age",
-    urls = ["https://github.com/FiloSottile/age/releases/download/v1.2.1/age-v1.2.1-linux-arm64.tar.gz"],
+    urls = ["https://github.com/FiloSottile/age/releases/download/v1.4.0/age-v1.4.0-linux-arm64.tar.gz"],
 )
 
 cue_test_tool = use_repo_rule("//factory/cli/tests:cue_test_tool.bzl", "cue_test_tool")

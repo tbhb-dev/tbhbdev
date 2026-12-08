@@ -242,6 +242,39 @@ def test_committer_email_identifies_agent_operation() -> None:
     assert gh_shim.agent_operation({"GIT_COMMITTER_EMAIL": gh_shim.AGENT_EMAIL})
 
 
+@pytest.mark.parametrize(
+    ("result", "expected"),
+    [
+        (gh_shim.process.Result(gh_shim.process.Outcome.OK, 0, b"agent\n", b""), True),
+        (gh_shim.process.Result(gh_shim.process.Outcome.OK, 0, b"me\n", b""), False),
+        (gh_shim.process.Result(gh_shim.process.Outcome.FAILED, 1, b"", b""), False),
+        (
+            gh_shim.process.Result(gh_shim.process.Outcome.MISSING, None, b"", b""),
+            False,
+        ),
+        (
+            gh_shim.process.Result(gh_shim.process.Outcome.TIMED_OUT, None, b"", b""),
+            False,
+        ),
+    ],
+)
+def test_agent_operation_reads_the_git_email_with_a_time_limit(
+    monkeypatch: pytest.MonkeyPatch, result: gh_shim.process.Result, expected: bool
+) -> None:
+    monkeypatch.setattr(gh_shim, "AGENT_EMAIL", "agent")
+    calls: list[tuple[list[str], float]] = []
+
+    def run(
+        argv: list[str], *, timeout: float, **_kwargs: object
+    ) -> gh_shim.process.Result:
+        calls.append((argv, timeout))
+        return result
+
+    monkeypatch.setattr(gh_shim.process, "run", run)
+    assert gh_shim.agent_operation({}) is expected
+    assert calls == [(["git", "config", "--get", "user.email"], 10)]
+
+
 def test_markers_are_the_harness_variables() -> None:
     assert gh_shim.ROOT_IDS == (
         "TBHB_GH_ROOT_SESSION",

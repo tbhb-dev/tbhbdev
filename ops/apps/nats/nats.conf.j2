@@ -10,10 +10,13 @@ port: {{ client_port }}
 lame_duck_duration: {{ q(lame_duck_duration) }}
 lame_duck_grace_period: {{ q(lame_duck_grace_period) }}
 
+{# Without log_file the server logs to stderr, which a container runtime captures. #}
+{% if log_file is defined %}
 log_file: {{ q(log_file) }}
 log_size_limit: {{ log_size_limit }}
 log_max_num: {{ log_max_num }}
 
+{% endif %}
 cluster {
   name: {{ q(cluster_name) }}
   host: {{ q(cluster_addr) }}

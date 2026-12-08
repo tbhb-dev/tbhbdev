@@ -1,5 +1,6 @@
 """Check the versions of tools used by commits and pull requests."""
 
+import errno
 import json
 import os
 import re
@@ -9,6 +10,7 @@ import tomllib
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
+from tbhbdev.support import process
 from tbhbdev.support.base_dirs import load_base_dirs
 from tbhbdev.support.resolve import installed_executable
 
@@ -143,18 +145,23 @@ def tool_command(
     cwd: Path | None = None,
     timeout: int = 10,
 ) -> subprocess.CompletedProcess[str]:
-    try:
-        return subprocess.run(  # nosec B603
-            args,
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=timeout,
-            env=env,
-            cwd=cwd,
-        )
-    except subprocess.TimeoutExpired as exc:
-        raise TimeoutError(str(exc)) from exc
+    done = process.run(
+        args,
+        timeout=timeout,
+        cwd=cwd,
+        options=None if env is None else process.Options(env=env),
+    )
+    if done.outcome is process.Outcome.TIMED_OUT:
+        message = f"{args[0]} did not finish within {timeout} seconds"
+        raise TimeoutError(message)
+    if done.outcome is process.Outcome.MISSING:
+        raise FileNotFoundError(errno.ENOENT, os.strerror(errno.ENOENT), args[0])
+    return subprocess.CompletedProcess(
+        args,
+        cast("int", done.returncode),
+        done.stdout.decode(),
+        done.stderr.decode(errors="replace"),
+    )
 
 
 def reported_version(

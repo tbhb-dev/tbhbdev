@@ -1,0 +1,19 @@
+---
+- name: restart_storage | Restart the server's container
+  ansible.builtin.command:
+    argv:
+      - docker
+      - restart
+      - --time
+      - "{{ nats_lame_duck_seconds + nats_lame_duck_grace_seconds + 30 }}"
+      - "{{ nats_container_name }}"
+  changed_when: true
+
+- name: restart_storage | Check the server health
+  ansible.builtin.uri:
+    url: http://127.0.0.1:{{ nats_monitor_port }}/healthz
+    status_code: 200
+  register: nats_health
+  until: nats_health.status == 200
+  retries: 30
+  delay: 2
