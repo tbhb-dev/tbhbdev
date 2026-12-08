@@ -475,6 +475,10 @@ resolve_client = _client
 
 _ACTIVE_DECISION_STATUSES = frozenset({"active", "decided"})
 _SUCCESSOR_DECISION_STATUSES = frozenset({"proposed", "decided", "active"})
+_DECISION_STEPS: dict[bool, tuple[str, ...]] = {
+    True: ("write_target", "write_successor", "add_note", "verify_pair"),
+    False: ("write_target", "add_note"),
+}
 _DECISION_OPERATIONS: dict[str, tuple[bool, str | None, str | None, str | None]] = {
     "supersede": (True, "supersedes", "superseded_by", "superseded"),
     "amend": (True, "amends", "amended_by", None),
@@ -683,6 +687,118 @@ def _verify_decision_pair(
     _audit(target, f"{action}_verify", "pass", caller=caller)
 
 
+def _advance_receipt(
+    journal: issue_journal.IssueJournal | None,
+    receipt: issue_journal.IssueReceipt | None,
+    step: str,
+    issue_id: str,
+) -> issue_journal.IssueReceipt | None:
+    return journal.advance(receipt, step, issue_id) if journal and receipt else receipt
+
+
+def _step_add_note(
+    target: IssueRef,
+    target_api: Client,
+    note_body: str,
+    meta: tuple[str, str],
+    receipt: issue_journal.IssueReceipt | None,
+) -> None:
+    action, caller = meta
+    seen_note = (
+        receipt
+        and receipt.completed_steps
+        and issue_work_notes.find_comment_by_marker(target_api, target, note_body)
+    )
+    if not seen_note:
+        target_api.rest("POST", f"{target.path}/comments", {"body": note_body})
+        _audit(target, f"{action}_note", "pass", caller=caller)
+
+
+def _step_write_endpoint(
+    ref: IssueRef,
+    api: Client,
+    body: str,
+    step: tuple[str, str, str],
+    journal_ctx: tuple[
+        issue_journal.IssueJournal | None, issue_journal.IssueReceipt | None, str
+    ],
+) -> issue_journal.IssueReceipt | None:
+    step_name, audit_verb, caller = step
+    journal, receipt, target_id = journal_ctx
+    api.rest("PATCH", ref.path, {"body": body})
+    _audit(ref, audit_verb, "pass", caller=caller)
+    return _advance_receipt(journal, receipt, step_name, target_id)
+
+
+def _apply_pair_steps(
+    target_ctx: tuple[IssueRef, Client],
+    successor_ctx: tuple[
+        IssueRef, Client, str, Json, tuple[str, str] | None, DecisionRecord
+    ],
+    ids: tuple[str, str | None, str | None, str, str],
+    pending: Sequence[str],
+    state: tuple[issue_journal.IssueJournal | None, issue_journal.IssueReceipt | None],
+) -> issue_journal.IssueReceipt | None:
+    target, target_api = target_ctx
+    journal, receipt = state
+    t_id, forward, inverse, action, caller = ids
+    s_ref, s_api, s_prose, s_vals, s_link, s_rec = successor_ctx
+    if "write_successor" in pending:
+        rem = [s for s in pending if s not in ("write_target", "write_successor")]
+        receipt = _step_write_endpoint(
+            s_ref,
+            s_api,
+            _decision_body(s_prose, s_vals, s_link, rem),
+            ("write_successor", f"{action}_successor", caller),
+            (journal, receipt, target.issue_id),
+        )
+    if forward and inverse and "verify_pair" in pending:
+        _verify_decision_pair(
+            (target_api, s_api),
+            (target, s_ref),
+            (t_id, s_rec.id),
+            (forward, inverse),
+            (action, caller),
+        )
+        receipt = _advance_receipt(journal, receipt, "verify_pair", target.issue_id)
+    return receipt
+
+
+def _apply_endpoint_writes(
+    target_ctx: tuple[IssueRef, Client, str, Json, tuple[str, str] | None, Json],
+    successor_ctx: tuple[
+        IssueRef, Client, str, Json, tuple[str, str] | None, DecisionRecord
+    ]
+    | None,
+    pending: Sequence[str],
+    meta: tuple[str, str],
+    state: tuple[issue_journal.IssueJournal | None, issue_journal.IssueReceipt | None],
+) -> issue_journal.IssueReceipt | None:
+    target, target_api, t_prose, t_vals, t_link, t_extra = target_ctx
+    action, caller = meta
+    journal, receipt = state
+    if "write_target" in pending:
+        rem = [s for s in pending if s != "write_target"] if successor_ctx else None
+        receipt = _step_write_endpoint(
+            target,
+            target_api,
+            _decision_body(t_prose, t_vals, t_link, rem, t_extra),
+            ("write_target", f"{action}_target", caller),
+            (journal, receipt, target.issue_id),
+        )
+    if successor_ctx is not None and "write_successor" in pending:
+        s_ref, s_api, s_prose, s_vals, s_link, _ = successor_ctx
+        rem = [s for s in pending if s not in ("write_target", "write_successor")]
+        receipt = _step_write_endpoint(
+            s_ref,
+            s_api,
+            _decision_body(s_prose, s_vals, s_link, rem),
+            ("write_successor", f"{action}_successor", caller),
+            (journal, receipt, target.issue_id),
+        )
+    return receipt
+
+
 def _apply_decision_steps(
     target_ctx: tuple[IssueRef, Client, str, Json, tuple[str, str] | None, Json],
     successor_ctx: tuple[
@@ -693,7 +809,7 @@ def _apply_decision_steps(
     meta: tuple[str, str, str, tuple[str, ...]],
     state: tuple[issue_journal.IssueJournal, issue_journal.IssueReceipt] | None,
 ) -> None:
-    target, target_api, t_prose, t_vals, t_link, t_extra = target_ctx
+    target, target_api, _, _, _, _ = target_ctx
     t_id, effective, forward, inverse = ids
     action, reason, caller, steps = meta
     journal, receipt = state or (None, None)
@@ -701,50 +817,89 @@ def _apply_decision_steps(
         return
     pending = receipt.pending_steps if receipt is not None else steps
     marker = receipt.opaque_marker if receipt is not None else uuid4().hex
-    paired = successor_ctx is not None
     s_note = (successor_ctx[0], successor_ctx[5]) if successor_ctx else None
     note_body = _decision_note(action, effective, reason, s_note, marker)
-    if "write_target" in pending:
-        rem = [s for s in pending if s != "write_target"] if paired else None
-        target_api.rest(
-            "PATCH",
-            target.path,
-            {"body": _decision_body(t_prose, t_vals, t_link, rem, t_extra)},
-        )
-        _audit(target, f"{action}_target", "pass", caller=caller)
-        if journal and receipt:
-            receipt = journal.advance(receipt, "write_target", target.issue_id)
-    if successor_ctx and "write_successor" in pending:
-        s_ref, s_api, s_prose, s_vals, s_link, _ = successor_ctx
-        rem = [s for s in pending if s not in ("write_target", "write_successor")]
-        s_api.rest(
-            "PATCH", s_ref.path, {"body": _decision_body(s_prose, s_vals, s_link, rem)}
-        )
-        _audit(s_ref, f"{action}_successor", "pass", caller=caller)
-        if journal and receipt:
-            receipt = journal.advance(receipt, "write_successor", target.issue_id)
+    receipt = _apply_endpoint_writes(
+        target_ctx, successor_ctx, pending, (action, caller), (journal, receipt)
+    )
     if "add_note" in pending:
-        seen_note = (
-            receipt
-            and receipt.completed_steps
-            and issue_work_notes.find_comment_by_marker(target_api, target, note_body)
+        _step_add_note(target, target_api, note_body, (action, caller), receipt)
+        receipt = _advance_receipt(journal, receipt, "add_note", target.issue_id)
+    if successor_ctx is not None:
+        _apply_pair_steps(
+            (target, target_api),
+            successor_ctx,
+            (t_id, forward, inverse, action, caller),
+            ("verify_pair",) if "verify_pair" in pending else (),
+            (journal, receipt),
         )
-        if not seen_note:
-            target_api.rest("POST", f"{target.path}/comments", {"body": note_body})
-            _audit(target, f"{action}_note", "pass", caller=caller)
-        if journal and receipt:
-            receipt = journal.advance(receipt, "add_note", target.issue_id)
-    if successor_ctx and forward and inverse and "verify_pair" in pending:
-        s_ref, s_api, _, _, _, s_rec = successor_ctx
-        _verify_decision_pair(
-            (target_api, s_api),
-            (target, s_ref),
-            (t_id, s_rec.id),
-            (forward, inverse),
-            (action, caller),
+
+
+def _target_extra(
+    target_status: str | None,
+    t_vals: Json,
+    effective: str,
+    reason: str,
+    *,
+    paired: bool,
+) -> Json:
+    extra: Json = {}
+    if target_status is not None:
+        dates = dict(cast("Mapping[str, object]", t_vals.get("dates") or {}))
+        extra.update(status=target_status, dates={**dates, "closed": effective})
+    if not paired:
+        extra.update(reason=reason.strip(), effective_date=effective)
+    return extra
+
+
+def _validate_decision_update(
+    action: str,
+    target_ctx: tuple[
+        IssueRef, Client, Json, str, Json, DecisionRecord, tuple[str, str] | None, Json
+    ],
+    successor: tuple[IssueRef, Client, tuple[Json, str, Json, DecisionRecord]] | None,
+    s_link: tuple[str, str] | None,
+    meta: tuple[str, str, str, Sequence[str]],
+) -> None:
+    target, target_api, t_issue, t_prose, t_vals, t_rec, t_link, t_extra = target_ctx
+    effective, reason, actor, pending = meta
+    if "write_target" in pending and (
+        t_rec.status not in _ACTIVE_DECISION_STATUSES or t_vals.get("pending_steps")
+    ):
+        msg = f"cannot {action} inactive or pending decision {target.issue_id}"
+        raise Refused(msg)
+    t_repo = f"{target.owner}/{target.repo}"
+    t_vis = _visibility(target_api, t_repo)
+    if successor is not None:
+        s_ref, s_api, s_data = successor
+        _validate_decision_pair(
+            action,
+            (target, target_api, t_issue, t_vals, t_rec, t_vis),
+            (s_ref, s_api, *s_data),
+            s_link,
+            pending,
         )
-        if journal and receipt:
-            journal.advance(receipt, "verify_pair", target.issue_id)
+    elif _is_operator_ruling(t_rec, t_vals) and actor not in {"tbhb", "@tbhb"}:
+        msg = f"unauthorized {action} of operator ruling {target.issue_id}"
+        raise Refused(msg)
+    _check_text(
+        target_api,
+        _decision_body(t_prose, t_vals, t_link, None, t_extra),
+        "issue body",
+        t_vis,
+        repo=t_repo,
+    )
+    s_note = (successor[0], successor[2][3]) if successor else None
+    note = _decision_note(action, effective, reason, s_note, "dry-run")
+    _check_text(target_api, note, "issue comment", t_vis, repo=t_repo)
+
+
+def _decision_request_ctx(request_id: str | None) -> object:
+    return (
+        nullcontext()
+        if issue_journal.current_request.get() is not None
+        else issue_journal.IssueJournal().request(request_id or uuid4().hex)
+    )
 
 
 def _update_decision(  # noqa: PLR0913 -- Shared ruling mutation helper.
@@ -764,80 +919,38 @@ def _update_decision(  # noqa: PLR0913 -- Shared ruling mutation helper.
     if not paired and not reason.strip():
         msg = f"{action} requires a non-empty reason"
         raise Refused(msg)
-    target_repo = f"{target.owner}/{target.repo}"
-    target_api = _client(client, target_repo, app="requests")
-    successor_api = (
+    target_api = _client(client, f"{target.owner}/{target.repo}", app="requests")
+    s_api = (
         _client(client, f"{successor.owner}/{successor.repo}", app="requests")
         if successor
         else None
     )
     t_issue, t_prose, t_vals, t_rec = _parse_decision_issue(target_api, target)
     s_data = (
-        _parse_decision_issue(cast("Client", successor_api), successor)
-        if successor
-        else None
+        _parse_decision_issue(cast("Client", s_api), successor) if successor else None
     )
     effective = _parse_effective_date(effective_date, t_rec.dates.decided)
-    t_extra: Json = {}
-    if target_status is not None:
-        dates = dict(cast("Mapping[str, object]", t_vals.get("dates") or {}))
-        t_extra.update(status=target_status, dates={**dates, "closed": effective})
-    if not paired:
-        t_extra.update(reason=reason.strip(), effective_date=effective)
+    t_extra = _target_extra(target_status, t_vals, effective, reason, paired=paired)
     t_link = (inverse, s_data[3].id) if inverse and s_data else None
     s_link = (forward, t_rec.id) if forward else None
-
-    def validate(pending: Sequence[str]) -> None:
-        if "write_target" in pending and (
-            t_rec.status not in _ACTIVE_DECISION_STATUSES or t_vals.get("pending_steps")
-        ):
-            msg = f"cannot {action} inactive or pending decision {target.issue_id}"
-            raise Refused(msg)
-        t_vis = _visibility(target_api, target_repo)
-        if s_data is not None and successor is not None:
-            _validate_decision_pair(
-                action,
-                (target, target_api, t_issue, t_vals, t_rec, t_vis),
-                (successor, cast("Client", successor_api), *s_data),
-                s_link,
-                pending,
-            )
-        elif _is_operator_ruling(t_rec, t_vals) and actor not in {"tbhb", "@tbhb"}:
-            msg = f"unauthorized {action} of operator ruling {target.issue_id}"
-            raise Refused(msg)
-        _check_text(
-            target_api,
-            _decision_body(t_prose, t_vals, t_link, None, t_extra),
-            "issue body",
-            t_vis,
-            repo=target_repo,
-        )
-        note = _decision_note(
-            action,
-            effective,
-            reason,
-            (successor, s_data[3]) if successor and s_data else None,
-            "dry-run",
-        )
-        _check_text(target_api, note, "issue comment", t_vis, repo=target_repo)
-
-    steps = (
-        ("write_target", "write_successor", "add_note", "verify_pair")
-        if paired
-        else ("write_target", "add_note")
+    s_info = (
+        (successor, cast("Client", s_api), s_data) if successor and s_data else None
     )
+    steps = _DECISION_STEPS[paired]
     out: Json = {
         "dry_run": dry_run,
         "operation": action,
         "target": target.issue_id,
         "effective_date": effective,
+        **({"successor": successor.issue_id} if successor else {}),
     }
-    if successor:
-        out["successor"] = successor.issue_id
+    t_ctx = (target, target_api, t_issue, t_prose, t_vals, t_rec, t_link, t_extra)
     if dry_run:
-        validate(steps)
+        _validate_decision_update(
+            action, t_ctx, s_info, s_link, (effective, reason, actor, steps)
+        )
         return out
-    refs = (target, successor) if successor is not None else (target,)
+    refs = (target, successor) if successor else (target,)
     inputs: Json = {
         "op": action,
         "target": target.issue_id,
@@ -845,27 +958,21 @@ def _update_decision(  # noqa: PLR0913 -- Shared ruling mutation helper.
         "effective_date": effective,
         "reason": reason,
     }
-    req_ctx = (
-        nullcontext()
-        if issue_journal.current_request.get() is not None
-        else issue_journal.IssueJournal().request(request_id or uuid4().hex)
-    )
     s_ctx = (
-        (
-            successor,
-            cast("Client", successor_api),
-            s_data[1],
-            s_data[2],
-            s_link,
-            s_data[3],
-        )
+        (successor, cast("Client", s_api), s_data[1], s_data[2], s_link, s_data[3])
         if successor and s_data
         else None
     )
     with (
-        req_ctx,
+        cast("nullcontext[None]", _decision_request_ctx(request_id)),
         issue_journal.write_request(
-            refs, f"decision_{action}", inputs, steps, validate
+            refs,
+            f"decision_{action}",
+            inputs,
+            steps,
+            lambda p: _validate_decision_update(
+                action, t_ctx, s_info, s_link, (effective, reason, actor, p)
+            ),
         ) as state,
     ):
         _apply_decision_steps(

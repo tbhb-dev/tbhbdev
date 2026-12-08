@@ -560,17 +560,18 @@ def _run_decision_write(argv: list[str], prog: str) -> int:
     return 0
 
 
+def _decision_write_args(argv: list[str], prog: str) -> tuple[list[str], str] | None:
+    if argv[:1] == ["decision"] and argv[1:2] and argv[1] in _DECISION_WRITE_VERBS:
+        return argv[1:], f"{prog} decision"
+    if argv and argv[0] in _DECISION_WRITE_VERBS:
+        return argv, prog
+    return None
+
+
 def main(argv: list[str], prog: str) -> int:
     """Dispatch issue commands to their implementations."""
-    if argv and (
-        argv[0] in _DECISION_WRITE_VERBS
-        or (
-            argv[0] == "decision" and len(argv) > 1 and argv[1] in _DECISION_WRITE_VERBS
-        )
-    ):
-        sub_argv = argv[1:] if argv[0] == "decision" else argv
-        sub_prog = f"{prog} decision" if argv[0] == "decision" else prog
-        return _run_decision_write(sub_argv, sub_prog)
+    if decision_args := _decision_write_args(argv, prog):
+        return _run_decision_write(*decision_args)
     if argv[:1] in (["create"], ["decision"]):
         command = issue_creation if argv[0] == "create" else issue_read_snapshot
         return command.main(argv[1:], prog)
