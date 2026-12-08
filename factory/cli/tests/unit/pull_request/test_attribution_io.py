@@ -128,6 +128,14 @@ def test_branch_trailers_ignore_a_tag_named_like_the_remote_base(
     assert pr_attribution.branch_trailers("main") == [("Generated-by", GEN)]
 
 
+def test_branch_trailers_work_in_a_repository_without_main(world: World) -> None:
+    world.git("branch", "-m", "main", "trunk")
+    world.git("update-ref", "-d", "refs/remotes/origin/main")
+    world.git("switch", "-q", "-c", "topic")
+    world.commit(f"mine\n\nGenerated-by: {GEN}")
+    assert pr_attribution.branch_trailers("trunk") == [("Generated-by", GEN)]
+
+
 def test_branch_trailers_need_a_known_base(world: World) -> None:
     del world
     with pytest.raises(
