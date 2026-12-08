@@ -7,6 +7,8 @@ load("@tbhb_rules//repo:defs.bzl", "repo_files")
 # gazelle:python_root
 # gazelle:python_generation_mode file
 # gazelle:python_resolve_sibling_imports true
+# gazelle:resolve py pytest @cli_pip//pytest
+# gazelle:resolve py pytest_mock @cli_pip//pytest_mock
 
 package(default_testonly = True)
 
