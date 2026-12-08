@@ -72,9 +72,34 @@ class _Pickup:
             self.refs[address] = identifier
         plans = cast("list[_Plan]", context["plans"])
         self.plans = sorted(plans, key=lambda plan: plan["priority"])
-        runs: list[_Run] = cast("list[_Run]", context["watcher_history"])
-        history = {self.resolve(run["issue"]): run for run in runs}
-        self.active = {key: run for key, run in history.items() if run["active"]}
+        runs = cast("list[_Run | str]", context["watcher_history"])
+        history = {
+            self.resolve(run["issue"]): run for run in runs if isinstance(run, dict)
+        }
+        clock = cast("int | float | None", context.get("clock"))
+        now = float("-inf") if clock is None else clock
+        leases = {
+            self.resolve(str(entry["issue"])): entry
+            for entry in cast("list[Json]", context.get("leases", []))
+            if (expires := cast("int | float | None", entry.get("expires_at"))) is None
+            or expires > now
+        }
+        self.holds = {
+            self.resolve(str(entry["issue"])): "issue retry is scheduled"
+            for entry in cast("list[Json]", context.get("retries", []))
+            if (due := cast("int | float | None", entry.get("due_at"))) is not None
+            and due > now
+        } | dict.fromkeys(leases, "issue already leased")
+        self.active: dict[str, _Run] = {
+            key: {
+                "issue": key,
+                "plan": cast("str | None", lease.get("plan")),
+                "active": True,
+                "touches": cast("list[str]", lease.get("touches", [])),
+            }
+            for key, lease in leases.items()
+        }
+        self.active.update({key: run for key, run in history.items() if run["active"]})
         self.claims = {key: _paths(run["touches"]) for key, run in self.active.items()}
         self.memberships: defaultdict[str, list[Json]] = defaultdict(list)
         for plan in self.plans:
@@ -141,7 +166,9 @@ class _Pickup:
         row = self.rows[key]
         fields = _fields(row)
         state = row["state"], fields.get("Readiness"), fields.get("Work status")
-        reason = "issue already active" if key in self.active else ""
+        reason = self.holds.get(key) or (
+            "issue already active" if key in self.active else ""
+        )
         if reason or not fields.get("ID") or state != ("open", "Ready", "Todo"):
             return reason or "issue needs an ID and must be open, Ready and Todo"
         stack = None
@@ -228,7 +255,9 @@ def main(argv: list[str], prog: str) -> int:
         epilog="Context keys are id_map (names to issue IDs), plans (id, active,"
         " priority, slots, ordered issues), and watcher_history (issue, plan, active,"
         " touches, optional allow_stack). Lower priority numbers go first. The latest"
-        " watcher entry per issue sets slot and path usage. Filters narrow the output.",
+        " watcher entry per issue sets slot and path usage. A saved clock, lease"
+        " expires_at and retry due_at use Unix seconds. A lease can hold a plan slot"
+        " and paths through its plan and touches fields. Filters narrow the output.",
     )
     parser.add_argument("context", type=Path, help="Plan owner JSON export.")
     parser.add_argument("--repo", action="append", metavar="OWNER/REPO", required=True)

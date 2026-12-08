@@ -1,21 +1,25 @@
 """Restore exported issue records into a staging directory."""
 
 import json
+import os
 import re
 from contextlib import suppress
 from hashlib import sha256
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple, cast
 lazy import argparse
-lazy from collections.abc import Callable
+lazy from collections.abc import Callable, Sequence
 
 from tbhbdev.content import issue_export
 from tbhbdev.content_model import Refused
+from tbhbdev.support import locks
 
 if TYPE_CHECKING:
     from tbhbdev.content_model import Json
 
 JOURNAL = ".restore-journal.json"
+_ORDER = "plan-order.json"
+_PICKUP = "pickup.json"
 _PLACES = ("public", "private")
 
 
@@ -34,7 +38,13 @@ def add_flags(
 ) -> None:
     """Add the restore verb and the verbs the export module adds."""
     issue_export.add_flags(add, listing, view, text)
-    restore = add("restore", help="Check or apply a restore of exported issues.")
+    restore = add(
+        "restore",
+        help="Check or apply a restore of exported issues.",
+        epilog="Sealed bundles compare picker plan_positions with plan_order and any"
+        " local edits in DIR/plan-order.json. Use [plan ID, issue ID, position] rows."
+        " Pass DIR/pickup.json to issue pickup to replay the restored state.",
+    )
     restore.add_argument("bundle", type=Path, help="Private export bundle (JSON).")
     restore.add_argument("--staging", type=Path, required=True, metavar="DIR")
     restore.add_argument("--digest", help="Bundle digest reported by a check.")
@@ -48,16 +58,36 @@ def run_if_requested(args: argparse.Namespace) -> int | None:
     if args.apply and args.digest is None:
         msg = "apply needs the bundle digest reported by a check"
         raise Refused(msg)
-    result = _restore(args.bundle, args.staging, args.digest, apply=args.apply)
-    print(json.dumps(result))
-    return 1 if result["conflicts"] else 0
+    raw = args.bundle.read_bytes()
+    digest = sha256(raw).hexdigest()
+    result: Json = {"digest": digest, "applied": False, "operations": []}
+    if args.digest is not None and args.digest != digest:
+        conflicts = [f"bundle digest {digest} is not {args.digest}"]
+    else:
+        export = _bundle(raw)
+        staging: Path = args.staging
+        if args.apply:
+            staging.mkdir(parents=True, exist_ok=True)
+            with locks.locked_path(staging, os.O_RDONLY):
+                steps, conflicts = _restore(export, staging)
+                if steps and not conflicts:
+                    _apply(staging, digest, steps)
+                    result["applied"] = True
+        else:
+            steps, conflicts = _restore(export, staging)
+        result["operations"] = [
+            {"op": s.op, "path": s.path, "sha256": sha256(s.text.encode()).hexdigest()}
+            for s in steps
+        ]
+    print(json.dumps(result | {"conflicts": conflicts}))
+    return 1 if conflicts else 0
 
 
 def _slug(title: object) -> str:
     return re.sub(r"[^a-z0-9]+", "-", str(title).casefold()).strip("-") or "issue"
 
 
-def _text(record: Json) -> str:
+def _text(record: object) -> str:
     return json.dumps(record, indent=2, sort_keys=True) + "\n"
 
 
@@ -67,11 +97,19 @@ def _staged(staging: Path) -> dict[Path, Json]:
     return {p.relative_to(staging): json.loads(p.read_text("utf-8")) for p in found}
 
 
-def _records(raw: bytes) -> list[Json]:
+def _bundle(raw: bytes) -> Json:
     with suppress(AttributeError, KeyError, TypeError, ValueError):
-        records = cast("list[Json]", json.loads(raw)["issues"])
+        export = cast("Json", json.loads(raw))
+        records = cast("list[Json]", export["issues"])
         if all({"address", "title", "state"} <= record.keys() for record in records):
-            return records
+            if export.get("complete") is False:
+                msg = "the issue export is incomplete"
+                raise Refused(msg)
+            if {"manifest", "manifest_sha256", "payloads"} & export.keys() and (
+                problem := issue_export.seal_problem(export)
+            ):
+                raise Refused(problem)
+            return export
     msg = "the bundle is not an issue export"
     raise Refused(msg)
 
@@ -104,33 +142,77 @@ def _steps(record: Json, match: Path | None, slug: str, staging: Path) -> list[_
     if match is None:
         return [_Step("create", path, text)]
     steps = [_Step("move", path, text, str(match))] if str(match) != path else []
-    if (staging / match).read_text("utf-8") != text:
-        steps.append(_Step("replace", path, text))
-    return steps
+    return steps + _replacement(staging / match, path, text)
+
+
+def _replacement(current: Path, target: str, text: str) -> list[_Step]:
+    if not current.exists():
+        return [_Step("create", target, text)]
+    return (
+        [] if current.read_text("utf-8") == text else [_Step("replace", target, text)]
+    )
 
 
 def _plan(
-    records: list[Json], staged: dict[Path, Json], staging: Path
+    records: list[Json],
+    staged: dict[Path, Json],
+    staging: Path,
+    ids: dict[str, str],
+    slugs: dict[str, str],
 ) -> tuple[list[_Step], list[str]]:
     taken = {path.stem for path in staged}
     steps: list[_Step] = []
     conflicts: list[str] = []
     seen: set[str] = set()
     for record in sorted(records, key=lambda r: str(r["address"])):
-        address = str(record["address"])
+        address = str(record["address"]).casefold()
+        identifier = str(record.get("id") or address).casefold()
         matches = _matches(record, staged)
         if (
             address in seen
+            or identifier in seen
             or len(matches) > 1
             or record.get("visibility", "private") not in _PLACES
         ):
             conflicts.append(f"{address}: duplicate, ambiguous or unplaceable record")
             continue
-        seen.add(address)
+        seen.update((address, identifier))
         match = matches[0] if matches else None
         slug = match.stem if match else _slug_for(record, taken)
+        slugs[identifier] = slug
+        ids.update({address: identifier, slug.casefold(): identifier})
+        for old in cast("list[str]", record.get("previous", [])):
+            ids[old.casefold()] = identifier
+        if match:
+            ids[str(staged[match]["address"]).casefold()] = identifier
         steps += _steps(record, match, slug, staging)
     return steps, conflicts
+
+
+def _positions(
+    rows: Sequence[object], ids: dict[str, str]
+) -> dict[tuple[str, str], int]:
+    positions: dict[tuple[str, str], int] = {}
+    msg = "expected a plan ID, issue reference and integer position"
+    for row in rows:
+        if not isinstance(row, list):
+            raise Refused(msg)
+        try:
+            plan, ref, rank = cast("list[object]", row)
+        except ValueError as exc:
+            raise Refused(msg) from exc
+        if (
+            not isinstance(plan, str)
+            or not isinstance(ref, str)
+            or type(rank) is not int
+        ):
+            raise Refused(msg)
+        key = plan, ids.get(ref.casefold(), ref)
+        if key in positions:
+            duplicate = f"{plan}: duplicate position for {key[1]}"
+            raise Refused(duplicate)
+        positions[key] = rank
+    return positions
 
 
 def _write(path: Path, text: str) -> None:
@@ -166,19 +248,92 @@ def _apply(staging: Path, digest: str, steps: list[_Step]) -> None:
     _journal(staging, digest, steps, "done")
 
 
-def _restore(bundle: Path, staging: Path, expected: str | None, *, apply: bool) -> Json:
-    raw = bundle.read_bytes()
-    digest = sha256(raw).hexdigest()
-    result: Json = {"digest": digest, "applied": False, "operations": []}
-    if expected is not None and expected != digest:
-        return result | {"conflicts": [f"bundle digest {digest} is not {expected}"]}
-    steps, conflicts = _plan(_records(raw), _staged(staging), staging)
-    result |= {"conflicts": conflicts}
-    result["operations"] = [
-        {"op": s.op, "path": s.path, "sha256": sha256(s.text.encode()).hexdigest()}
-        for s in steps
+def _restore(export: Json, staging: Path) -> tuple[list[_Step], list[str]]:
+    """Plan issue writes and merge membership by stable ID before staging replay."""
+    pickup = staging / _PICKUP
+    pages = cast("dict[str, list[str]]", export.get("payloads", {}))
+    current: Json = json.loads(pickup.read_bytes()) if pages and pickup.exists() else {}
+    ids = cast("dict[str, str]", current.get("id_map", {})).copy()
+    payloads = {
+        name: [row for page in raw for row in json.loads(page)]
+        for name, raw in pages.items()
+    }
+    picker = cast("list[Json]", payloads.get("picker", []))
+    checkpoint: Json = next((row for row in picker if "plans" in row), {})
+    slugs: dict[str, str] = {}
+    steps, conflicts = _plan(
+        cast("list[Json]", export["issues"]), _staged(staging), staging, ids, slugs
+    )
+    if not pages or conflicts:
+        return steps, conflicts
+
+    aliases = cast("dict[str, str]", checkpoint.get("id_map", {}))
+    identities = {identifier: identifier for identifier in slugs}
+    source_ids = ids | aliases | identities
+    ids = aliases | ids | identities
+    base_rows = [
+        [plan, row["id"], rank]
+        for row in picker
+        for plan, rank in cast("dict[str, int]", row.get("plan_positions", {})).items()
     ]
-    if apply and steps and not conflicts:
-        _apply(staging, digest, steps)
-        result["applied"] = True
-    return result
+    order = staging / _ORDER
+    base = _positions(base_rows, source_ids)
+    local = _positions(json.loads(order.read_bytes()), ids) if order.exists() else base
+    saved = _positions(payloads["plan_order"], source_ids)
+    changed = {
+        key: saved.get(key)
+        for key in base.keys() | saved.keys()
+        if saved.get(key) != base.get(key)
+    }
+    conflicts.extend(
+        f"{key[0]}: overlapping plan edit for {key[1]}"
+        for key, rank in sorted(changed.items())
+        if local.get(key) not in {base.get(key), rank}
+    )
+    merged = sorted(
+        ((*key, rank) for key, rank in (local | changed).items() if rank is not None),
+        key=lambda row: (row[0], row[2], row[1]),
+    )
+
+    plans: dict[str, Json] = {
+        str(plan["id"]): plan | {"issues": []}
+        for source in (checkpoint, current)
+        for plan in cast("list[Json]", source.get("plans", []))
+    }
+    for plan, identifier, _rank in merged:
+        entry = plans.setdefault(
+            plan, {"id": plan, "active": False, "priority": 0, "slots": 0, "issues": []}
+        )
+        cast("list[str]", entry["issues"]).append(slugs.get(identifier, identifier))
+    names = {
+        alias: slugs.get(identifier, identifier)
+        for alias, identifier in source_ids.items()
+    }
+    context = (
+        current
+        | checkpoint
+        | {
+            "plans": list(plans.values()),
+            "id_map": ids,
+            "id_to_slug": slugs,
+        }
+    )
+    for kind in (
+        "leases",
+        "retries",
+        "timers",
+        "seen_revisions",
+        "completed_keys",
+        "watcher_history",
+    ):
+        context[kind] = [
+            row | {"issue": names.get(ref.casefold(), ref)}
+            if isinstance(row, dict) and isinstance(ref := row.get("issue"), str)
+            else row
+            for row in payloads[kind]
+        ]
+    if isinstance(focus := context.get("focus"), str):
+        context["focus"] = names.get(focus.casefold(), focus)
+    steps += _replacement(order, _ORDER, _text(merged))
+    steps += _replacement(pickup, _PICKUP, _text(context))
+    return steps, conflicts
