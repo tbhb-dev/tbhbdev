@@ -415,7 +415,12 @@ def test_v3_list_with_the_gateway_configured_refreshes_first(
                 "repository": {"full_name": "tbhb-dev/alpha"},
             },
         }
-        page = {"events": [event] if seen else [], "last_seq": 4}
+        hints = [
+            {"delivery_id": "w", "payload": {"projects_v2_item": {"node_id": "I9"}}},
+            {"seq": 3, "payload": {"projects_v2_item": {"node_id": 5}}},
+            {"seq": 2},
+        ]
+        page = {"events": [event, *hints] if seen else [], "last_seq": 4}
         return httpx2.Response(200, json=page, request=httpx2.Request("GET", url))
 
     monkeypatch.setattr(httpx2, "get", get)
@@ -439,3 +444,22 @@ def test_v3_list_with_the_gateway_configured_refreshes_first(
     assert [row["title"] for row in listed[0]] == ["edited"]
     assert [params for params, _ in calls] == [{"after": 0}, {"after": 4}]
     assert calls[0][1] == {"Authorization": f"Bearer {FAKE}"}
+
+    def down(*_a: object, **_k: object) -> httpx2.Response:
+        msg = "down"
+        raise httpx2.ConnectError(msg)
+
+    monkeypatch.setattr(httpx2, "get", down)
+    with pytest.raises(Refused, match="gateway read failed"):
+        reads.run_snapshot_read(args, {}, None, ops)
+
+
+def test_v4_refresh_refuses_a_bad_address_and_an_unpublished_store(
+    tmp_path: Path,
+) -> None:
+    world = _world({}, [])
+    with pytest.raises(Refused, match="invalid issue address"):
+        reads.fetch_issue(world, "no-number")
+    store = snap.IssueSnapshotStore(tmp_path / "empty.sqlite3", _SCOPE)
+    with pytest.raises(Refused, match="no snapshot published"):
+        store.apply_refresh({}, {}, 1)
