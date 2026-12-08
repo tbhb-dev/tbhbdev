@@ -28,17 +28,22 @@ failure='S3_BIND_ADDR did not appear on a host interface.'
 attempt=0
 while [ "$attempt" -lt 60 ]; do
   attempt=$((attempt + 1))
-  if ip address show | awk -v bind="$bind_addr" '
-    $1 == "inet" || $1 == "inet6" {
-      split($2, address, "/")
-      if (address[1] == bind) found = 1
-    }
-    END { exit !found }
-  '; then
-    if "$@" --env-file compose.env up -d rustfs; then
-      exit 0
+  if ip_addrs=$(ip address show); then
+    if awk -v bind="$bind_addr" '
+      $1 == "inet" || $1 == "inet6" {
+        split($2, address, "/")
+        if (address[1] == bind) found = 1
+      }
+      END { exit !found }
+    ' <<EOF
+$ip_addrs
+EOF
+    then
+      if "$@" --env-file compose.env up -d rustfs; then
+        exit 0
+      fi
+      failure='Compose up failed after S3_BIND_ADDR appeared.'
     fi
-    failure='Compose up failed after S3_BIND_ADDR appeared.'
   fi
   if [ "$attempt" -lt 60 ]; then
     sleep 5
