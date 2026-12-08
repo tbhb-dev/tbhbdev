@@ -87,6 +87,7 @@ cli_py_library(
         ":issue_roll_up",
         ":issue_transitions",
         ":issue_work_notes",
+        "//factory/cli/src/tbhbdev:content_decision_record",
         "//factory/cli/src/tbhbdev:content_model",
         "//factory/cli/src/tbhbdev:content_vet",
         "//factory/cli/src/tbhbdev/guard:secret_scan",

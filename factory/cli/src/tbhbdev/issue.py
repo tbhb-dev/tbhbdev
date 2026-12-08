@@ -491,8 +491,86 @@ def _lint(args: argparse.Namespace, prog: str) -> int:
     return 1 if result.refusals else 0
 
 
+_DECISION_WRITE_VERBS = frozenset({"supersede", "amend", "withdraw", "expire"})
+
+
+def _require_ref(raw: str) -> IssueRef:
+    ref = issue_read.qualified_ref(raw)
+    if ref is None:
+        msg = f"expected owner/repo#N, got {raw!r}"
+        raise _UsageError(msg)
+    return ref
+
+
+def _run_decision_write(argv: list[str], prog: str) -> int:
+    parser = _Parser(
+        prog=prog, description="Amend, supersede, withdraw, or expire a ruling."
+    )
+    sub = parser.add_subparsers(dest="verb", required=True)
+    for verb in sorted(_DECISION_WRITE_VERBS):
+        cmd = sub.add_parser(verb)
+        cmd.add_argument("id", type=_non_blank)
+        cmd.add_argument("--date", type=_non_blank, default=None)
+        cmd.add_argument("--dry-run", action="store_true")
+        cmd.add_argument("--request-id", type=_non_blank, default=None)
+        if verb in {"supersede", "amend"}:
+            cmd.add_argument("--by", required=True, type=_non_blank)
+            cmd.add_argument("--reason", default="")
+        else:
+            cmd.add_argument("--reason", required=True, type=_non_blank)
+            cmd.add_argument("--actor", type=_non_blank, default="@tbhb")
+    try:
+        args = parser.parse_args(argv)
+        target = _require_ref(args.id)
+        if args.verb in {"supersede", "amend"}:
+            fn = (
+                content.supersede_decision
+                if args.verb == "supersede"
+                else content.amend_decision
+            )
+            out = fn(
+                target,
+                _require_ref(args.by),
+                reason=args.reason,
+                effective_date=args.date,
+                dry_run=args.dry_run,
+                request_id=args.request_id,
+            )
+        else:
+            fn = (
+                content.withdraw_decision
+                if args.verb == "withdraw"
+                else content.expire_decision
+            )
+            out = fn(
+                target,
+                args.reason,
+                effective_date=args.date,
+                actor=args.actor,
+                dry_run=args.dry_run,
+                request_id=args.request_id,
+            )
+    except (_UsageError, ArgumentTypeError, content.Refused, ConfigError) as exc:
+        print(f"{prog}: {exc}", file=sys.stderr)
+        return 1 if isinstance(exc, content.Refused) else 64
+    except (OSError, RuntimeError, TypeError, ValueError, SubprocessError) as exc:
+        print(f"{prog}: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(out))
+    return 0
+
+
 def main(argv: list[str], prog: str) -> int:
     """Dispatch issue commands to their implementations."""
+    if argv and (
+        argv[0] in _DECISION_WRITE_VERBS
+        or (
+            argv[0] == "decision" and len(argv) > 1 and argv[1] in _DECISION_WRITE_VERBS
+        )
+    ):
+        sub_argv = argv[1:] if argv[0] == "decision" else argv
+        sub_prog = f"{prog} decision" if argv[0] == "decision" else prog
+        return _run_decision_write(sub_argv, sub_prog)
     if argv[:1] in (["create"], ["decision"]):
         command = issue_creation if argv[0] == "create" else issue_read_snapshot
         return command.main(argv[1:], prog)

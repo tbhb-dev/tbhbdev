@@ -2,11 +2,13 @@
 
 import re
 import subprocess  # nosec B404
-from contextlib import suppress
+from contextlib import nullcontext, suppress
+from datetime import UTC, date, datetime
 from html import unescape
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 from urllib.parse import unquote
+from uuid import uuid4
 
 from tbhbdev.content import (
     issue_create,
@@ -24,14 +26,21 @@ from tbhbdev.content.issue_client import visibility as _visibility
 from tbhbdev.content.issue_projects import ProjectFields
 from tbhbdev.content.issue_transitions import OPEN_WORK_STATUSES, TransitionContext
 from tbhbdev.content.issue_work_notes import WORK_NOTE_KINDS, WorkNote
-from tbhbdev.content_model import Json, Refused, normalize, split_issue_record
+from tbhbdev.content_decision_record import DECISION_TYPE, DecisionRecord
+from tbhbdev.content_model import (
+    Json,
+    Refused,
+    normalize,
+    render_issue_body,
+    split_issue_record,
+)
 from tbhbdev.content_vet import check, check_close, format_refusal
 from tbhbdev.guard import secret_scan
 from tbhbdev.support.git import git
 from tbhbdev.support.resolve import resolve
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Mapping, Sequence
 
 __all__ = [
     "ADD_ITEM",
@@ -50,8 +59,10 @@ __all__ = [
     "WorkNote",
     "add_comment",
     "add_to_project",
+    "amend_decision",
     "close_issue",
     "create_issue",
+    "expire_decision",
     "link_dependency",
     "link_sub_issue",
     "move_issue",
@@ -59,9 +70,11 @@ __all__ = [
     "repair_roll_up",
     "roll_up_ancestors",
     "split_issue_record",
+    "supersede_decision",
     "unlink_dependency",
     "unlink_sub_issue",
     "update_comment",
+    "withdraw_decision",
 ]
 
 ADD_ITEM = issue_journal.ADD_ITEM
@@ -459,3 +472,509 @@ def repair_roll_up(
 
 check_text = _check_text
 resolve_client = _client
+
+_ACTIVE_DECISION_STATUSES = frozenset({"active", "decided"})
+_SUCCESSOR_DECISION_STATUSES = frozenset({"proposed", "decided", "active"})
+_DECISION_OPERATIONS: dict[str, tuple[bool, str | None, str | None, str | None]] = {
+    "supersede": (True, "supersedes", "superseded_by", "superseded"),
+    "amend": (True, "amends", "amended_by", None),
+    "withdraw": (False, None, None, "revoked"),
+    "expire": (False, None, None, "deprecated"),
+}
+
+
+def _parse_decision_issue(
+    api: Client, ref: IssueRef
+) -> tuple[Json, str, Json, DecisionRecord]:
+    issue = api.rest("GET", ref.path)
+    if "pull_request" in issue:
+        msg = f"{ref.issue_id} is a pull request, not a Decision issue"
+        raise Refused(msg)
+    kind = issue.get("type")
+    if isinstance(kind, dict) and kind.get("name") != DECISION_TYPE:
+        msg = f"{ref.issue_id} is not a {DECISION_TYPE} issue"
+        raise Refused(msg)
+    prose, values = split_issue_record(str(issue.get("body") or ""))
+    if values is None:
+        msg = f"{ref.issue_id} has no decision record"
+        raise Refused(msg)
+    return issue, prose, dict(values), DecisionRecord.from_dict(values)
+
+
+def _is_operator_ruling(record: DecisionRecord, values: Mapping[str, object]) -> bool:
+    basis = values.get("authority_basis")
+    if not isinstance(basis, dict):
+        return False
+    evidence, kind = basis.get("evidence"), basis.get("kind")
+    if not isinstance(evidence, str) or evidence not in record.basis:
+        return False
+    return kind == "pre-authorization" or (
+        kind == "operator-direct" and record.decided_by in {"tbhb", "@tbhb"}
+    )
+
+
+def _check_decision_cycle(
+    api: Client,
+    target_ref: IssueRef,
+    target_rec: DecisionRecord,
+    successor_rec: DecisionRecord,
+) -> None:
+    if successor_rec.id in (*target_rec.links.supersedes, *target_rec.links.amends) or (
+        target_rec.id
+        in (*successor_rec.links.superseded_by, *successor_rec.links.amended_by)
+    ):
+        msg = "the link would form a cycle"
+        raise Refused(msg)
+    seen, pending = (
+        {target_rec.id},
+        [*target_rec.links.supersedes, *target_rec.links.amends],
+    )
+    while pending:
+        node_id = pending.pop()
+        if node_id == successor_rec.id:
+            msg = "the link would form a cycle"
+            raise Refused(msg)
+        if node_id in seen:
+            continue
+        seen.add(node_id)
+        _, _, raw_num = node_id.partition(":")
+        if raw_num.isdigit():
+            with suppress(
+                Refused, OSError, KeyError, ValueError, subprocess.SubprocessError
+            ):
+                _, _, _, rec = _parse_decision_issue(
+                    api, IssueRef(target_ref.owner, target_ref.repo, int(raw_num))
+                )
+                pending.extend((*rec.links.supersedes, *rec.links.amends))
+
+
+def _with_record_link(values: Json, direction: str, link_id: str) -> Json:
+    links = dict(cast("Mapping[str, object]", values.get("links") or {}))
+    existing = list(cast("Sequence[str]", links.get(direction) or ()))
+    if link_id not in existing:
+        existing.append(link_id)
+    return {**values, "links": {**links, direction: existing}}
+
+
+def _parse_effective_date(raw: str | None, decided: str) -> str:
+    effective = raw or datetime.now(UTC).date().isoformat()
+    try:
+        eff_date = date.fromisoformat(effective)
+    except ValueError as exc:
+        msg = f"invalid effective date: {effective!r}"
+        raise Refused(msg) from exc
+    if eff_date < date.fromisoformat(decided):
+        msg = f"effective date {effective} precedes ruling date {decided}"
+        raise Refused(msg)
+    return effective
+
+
+def _decision_note(
+    action: str,
+    effective: str,
+    reason: str,
+    successor: tuple[IssueRef, DecisionRecord] | None,
+    marker: str,
+) -> str:
+    verb = {
+        "supersede": "Superseded",
+        "amend": "Amended",
+        "withdraw": "Withdrawn",
+        "expire": "Expired",
+    }[action]
+    by = f" by {successor[0].issue_id} ({successor[1].id})" if successor else ""
+    detail = f" Reason: {reason.strip()}" if reason.strip() else ""
+    return (
+        f"{verb}{by} effective {effective}.{detail}\n\n<!-- tbhbdev-note:{marker} -->"
+    )
+
+
+def _decision_body(
+    prose: str,
+    base: Json,
+    link: tuple[str, str] | None,
+    pending_list: Sequence[str] | None,
+    extra: Mapping[str, object] | None = None,
+) -> str:
+    vals = _with_record_link(base, *link) if link else dict(base)
+    if extra:
+        vals.update(extra)
+    if pending_list:
+        vals["pending_steps"] = list(pending_list)
+    else:
+        vals.pop("pending_steps", None)
+    return render_issue_body(prose, vals)
+
+
+def _clear_pending(api: Client, ref: IssueRef, caller: str, action: str) -> None:
+    _, prose, vals, _ = _parse_decision_issue(api, ref)
+    if "pending_steps" in vals:
+        api.rest("PATCH", ref.path, {"body": _decision_body(prose, vals, None, None)})
+        _audit(ref, f"{action}_clear_pending", "pass", caller=caller)
+
+
+def _validate_decision_pair(
+    action: str,
+    target: tuple[IssueRef, Client, Json, Json, DecisionRecord, str],
+    successor: tuple[IssueRef, Client, Json, str, Json, DecisionRecord],
+    s_link: tuple[str, str] | None,
+    pending: Sequence[str],
+) -> None:
+    t_ref, t_api, t_issue, t_vals, t_rec, t_vis = target
+    s_ref, s_api, s_issue, s_prose, s_vals, s_rec = successor
+    if t_ref == s_ref or t_issue.get("id") == s_issue.get("id") or t_rec.id == s_rec.id:
+        msg = f"{s_ref.issue_id} cannot {action} itself"
+        raise Refused(msg)
+    if "write_successor" in pending and (
+        s_rec.status not in _SUCCESSOR_DECISION_STATUSES or s_vals.get("pending_steps")
+    ):
+        msg = f"successor {s_ref.issue_id} is inactive or has pending steps"
+        raise Refused(msg)
+    if "write_target" in pending:
+        _check_decision_cycle(t_api, t_ref, t_rec, s_rec)
+    if date.fromisoformat(s_rec.dates.decided) < date.fromisoformat(
+        t_rec.dates.decided
+    ):
+        msg = (
+            f"successor date {s_rec.dates.decided} precedes "
+            f"ruling date {t_rec.dates.decided}"
+        )
+        raise Refused(msg)
+    if _is_operator_ruling(t_rec, t_vals) and not _is_operator_ruling(s_rec, s_vals):
+        msg = f"unauthorized {action} of operator ruling {t_ref.issue_id}"
+        raise Refused(msg)
+    s_repo = f"{s_ref.owner}/{s_ref.repo}"
+    s_vis = (
+        t_vis if s_repo == f"{t_ref.owner}/{t_ref.repo}" else _visibility(s_api, s_repo)
+    )
+    if t_vis == "PRIVATE" and s_vis != "PRIVATE":
+        msg = f"a public successor cannot link to private ruling {t_ref.issue_id}"
+        raise Refused(msg)
+    _check_text(
+        s_api,
+        _decision_body(s_prose, s_vals, s_link, None),
+        "issue body",
+        s_vis,
+        repo=s_repo,
+    )
+
+
+def _verify_decision_pair(
+    apis: tuple[Client, Client],
+    refs: tuple[IssueRef, IssueRef],
+    ids: tuple[str, str],
+    dirs: tuple[str, str],
+    ops: tuple[str, str],
+) -> None:
+    t_api, s_api = apis
+    target, successor = refs
+    t_id, s_id = ids
+    forward, inverse = dirs
+    action, caller = ops
+    _, _, _, latest_t = _parse_decision_issue(t_api, target)
+    _, _, _, latest_s = _parse_decision_issue(s_api, successor)
+    if s_id not in cast(
+        "Sequence[str]", getattr(latest_t.links, inverse)
+    ) or t_id not in cast("Sequence[str]", getattr(latest_s.links, forward)):
+        msg = "decision link pair verification failed"
+        raise Refused(msg)
+    _clear_pending(t_api, target, caller, action)
+    _clear_pending(s_api, successor, caller, action)
+    _audit(target, f"{action}_verify", "pass", caller=caller)
+
+
+def _apply_decision_steps(
+    target_ctx: tuple[IssueRef, Client, str, Json, tuple[str, str] | None, Json],
+    successor_ctx: tuple[
+        IssueRef, Client, str, Json, tuple[str, str] | None, DecisionRecord
+    ]
+    | None,
+    ids: tuple[str, str, str | None, str | None],
+    meta: tuple[str, str, str, tuple[str, ...]],
+    state: tuple[issue_journal.IssueJournal, issue_journal.IssueReceipt] | None,
+) -> None:
+    target, target_api, t_prose, t_vals, t_link, t_extra = target_ctx
+    t_id, effective, forward, inverse = ids
+    action, reason, caller, steps = meta
+    journal, receipt = state or (None, None)
+    if receipt is not None and not receipt.pending_steps:
+        return
+    pending = receipt.pending_steps if receipt is not None else steps
+    marker = receipt.opaque_marker if receipt is not None else uuid4().hex
+    paired = successor_ctx is not None
+    s_note = (successor_ctx[0], successor_ctx[5]) if successor_ctx else None
+    note_body = _decision_note(action, effective, reason, s_note, marker)
+    if "write_target" in pending:
+        rem = [s for s in pending if s != "write_target"] if paired else None
+        target_api.rest(
+            "PATCH",
+            target.path,
+            {"body": _decision_body(t_prose, t_vals, t_link, rem, t_extra)},
+        )
+        _audit(target, f"{action}_target", "pass", caller=caller)
+        if journal and receipt:
+            receipt = journal.advance(receipt, "write_target", target.issue_id)
+    if successor_ctx and "write_successor" in pending:
+        s_ref, s_api, s_prose, s_vals, s_link, _ = successor_ctx
+        rem = [s for s in pending if s not in ("write_target", "write_successor")]
+        s_api.rest(
+            "PATCH", s_ref.path, {"body": _decision_body(s_prose, s_vals, s_link, rem)}
+        )
+        _audit(s_ref, f"{action}_successor", "pass", caller=caller)
+        if journal and receipt:
+            receipt = journal.advance(receipt, "write_successor", target.issue_id)
+    if "add_note" in pending:
+        seen_note = (
+            receipt
+            and receipt.completed_steps
+            and issue_work_notes.find_comment_by_marker(target_api, target, note_body)
+        )
+        if not seen_note:
+            target_api.rest("POST", f"{target.path}/comments", {"body": note_body})
+            _audit(target, f"{action}_note", "pass", caller=caller)
+        if journal and receipt:
+            receipt = journal.advance(receipt, "add_note", target.issue_id)
+    if successor_ctx and forward and inverse and "verify_pair" in pending:
+        s_ref, s_api, _, _, _, s_rec = successor_ctx
+        _verify_decision_pair(
+            (target_api, s_api),
+            (target, s_ref),
+            (t_id, s_rec.id),
+            (forward, inverse),
+            (action, caller),
+        )
+        if journal and receipt:
+            journal.advance(receipt, "verify_pair", target.issue_id)
+
+
+def _update_decision(  # noqa: PLR0913 -- Shared ruling mutation helper.
+    action: str,
+    target: IssueRef,
+    successor: IssueRef | None,
+    *,
+    reason: str = "",
+    effective_date: str | None = None,
+    actor: str = "@tbhb",
+    client: Client | None = None,
+    caller: str = "tbhbdev",
+    dry_run: bool = False,
+    request_id: str | None = None,
+) -> Json:
+    paired, forward, inverse, target_status = _DECISION_OPERATIONS[action]
+    if not paired and not reason.strip():
+        msg = f"{action} requires a non-empty reason"
+        raise Refused(msg)
+    target_repo = f"{target.owner}/{target.repo}"
+    target_api = _client(client, target_repo, app="requests")
+    successor_api = (
+        _client(client, f"{successor.owner}/{successor.repo}", app="requests")
+        if successor
+        else None
+    )
+    t_issue, t_prose, t_vals, t_rec = _parse_decision_issue(target_api, target)
+    s_data = (
+        _parse_decision_issue(cast("Client", successor_api), successor)
+        if successor
+        else None
+    )
+    effective = _parse_effective_date(effective_date, t_rec.dates.decided)
+    t_extra: Json = {}
+    if target_status is not None:
+        dates = dict(cast("Mapping[str, object]", t_vals.get("dates") or {}))
+        t_extra.update(status=target_status, dates={**dates, "closed": effective})
+    if not paired:
+        t_extra.update(reason=reason.strip(), effective_date=effective)
+    t_link = (inverse, s_data[3].id) if inverse and s_data else None
+    s_link = (forward, t_rec.id) if forward else None
+
+    def validate(pending: Sequence[str]) -> None:
+        if "write_target" in pending and (
+            t_rec.status not in _ACTIVE_DECISION_STATUSES or t_vals.get("pending_steps")
+        ):
+            msg = f"cannot {action} inactive or pending decision {target.issue_id}"
+            raise Refused(msg)
+        t_vis = _visibility(target_api, target_repo)
+        if s_data is not None and successor is not None:
+            _validate_decision_pair(
+                action,
+                (target, target_api, t_issue, t_vals, t_rec, t_vis),
+                (successor, cast("Client", successor_api), *s_data),
+                s_link,
+                pending,
+            )
+        elif _is_operator_ruling(t_rec, t_vals) and actor not in {"tbhb", "@tbhb"}:
+            msg = f"unauthorized {action} of operator ruling {target.issue_id}"
+            raise Refused(msg)
+        _check_text(
+            target_api,
+            _decision_body(t_prose, t_vals, t_link, None, t_extra),
+            "issue body",
+            t_vis,
+            repo=target_repo,
+        )
+        note = _decision_note(
+            action,
+            effective,
+            reason,
+            (successor, s_data[3]) if successor and s_data else None,
+            "dry-run",
+        )
+        _check_text(target_api, note, "issue comment", t_vis, repo=target_repo)
+
+    steps = (
+        ("write_target", "write_successor", "add_note", "verify_pair")
+        if paired
+        else ("write_target", "add_note")
+    )
+    out: Json = {
+        "dry_run": dry_run,
+        "operation": action,
+        "target": target.issue_id,
+        "effective_date": effective,
+    }
+    if successor:
+        out["successor"] = successor.issue_id
+    if dry_run:
+        validate(steps)
+        return out
+    refs = (target, successor) if successor is not None else (target,)
+    inputs: Json = {
+        "op": action,
+        "target": target.issue_id,
+        "successor": successor.issue_id if successor else None,
+        "effective_date": effective,
+        "reason": reason,
+    }
+    req_ctx = (
+        nullcontext()
+        if issue_journal.current_request.get() is not None
+        else issue_journal.IssueJournal().request(request_id or uuid4().hex)
+    )
+    s_ctx = (
+        (
+            successor,
+            cast("Client", successor_api),
+            s_data[1],
+            s_data[2],
+            s_link,
+            s_data[3],
+        )
+        if successor and s_data
+        else None
+    )
+    with (
+        req_ctx,
+        issue_journal.write_request(
+            refs, f"decision_{action}", inputs, steps, validate
+        ) as state,
+    ):
+        _apply_decision_steps(
+            (target, target_api, t_prose, t_vals, t_link, t_extra),
+            s_ctx,
+            (t_rec.id, effective, forward, inverse),
+            (action, reason, caller, steps),
+            state,
+        )
+    return out
+
+
+def supersede_decision(  # noqa: PLR0913 -- Public decision interface.
+    target: IssueRef,
+    successor: IssueRef,
+    *,
+    reason: str = "",
+    effective_date: str | None = None,
+    client: Client | None = None,
+    caller: str = "tbhbdev",
+    dry_run: bool = False,
+    request_id: str | None = None,
+) -> Json:
+    """Replace an active Decision ruling with a successor Decision ruling."""
+    return _update_decision(
+        "supersede",
+        target,
+        successor,
+        reason=reason,
+        effective_date=effective_date,
+        client=client,
+        caller=caller,
+        dry_run=dry_run,
+        request_id=request_id,
+    )
+
+
+def amend_decision(  # noqa: PLR0913 -- Public decision interface.
+    target: IssueRef,
+    successor: IssueRef,
+    *,
+    reason: str = "",
+    effective_date: str | None = None,
+    client: Client | None = None,
+    caller: str = "tbhbdev",
+    dry_run: bool = False,
+    request_id: str | None = None,
+) -> Json:
+    """Amend an active Decision ruling while keeping the original active."""
+    return _update_decision(
+        "amend",
+        target,
+        successor,
+        reason=reason,
+        effective_date=effective_date,
+        client=client,
+        caller=caller,
+        dry_run=dry_run,
+        request_id=request_id,
+    )
+
+
+def withdraw_decision(  # noqa: PLR0913 -- Public decision interface.
+    target: IssueRef,
+    reason: str,
+    *,
+    effective_date: str | None = None,
+    actor: str = "@tbhb",
+    client: Client | None = None,
+    caller: str = "tbhbdev",
+    dry_run: bool = False,
+    request_id: str | None = None,
+) -> Json:
+    """Withdraw an active Decision ruling, preserving reason and effective date."""
+    return _update_decision(
+        "withdraw",
+        target,
+        None,
+        reason=reason,
+        effective_date=effective_date,
+        actor=actor,
+        client=client,
+        caller=caller,
+        dry_run=dry_run,
+        request_id=request_id,
+    )
+
+
+def expire_decision(  # noqa: PLR0913 -- Public decision interface.
+    target: IssueRef,
+    reason: str,
+    *,
+    effective_date: str | None = None,
+    actor: str = "@tbhb",
+    client: Client | None = None,
+    caller: str = "tbhbdev",
+    dry_run: bool = False,
+    request_id: str | None = None,
+) -> Json:
+    """Expire an active Decision ruling, preserving reason and effective date."""
+    return _update_decision(
+        "expire",
+        target,
+        None,
+        reason=reason,
+        effective_date=effective_date,
+        actor=actor,
+        client=client,
+        caller=caller,
+        dry_run=dry_run,
+        request_id=request_id,
+    )

@@ -882,3 +882,41 @@ def test_record_audit(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> Non
     assert capsys.readouterr() == ("", "")
     assert cli.main(["issue", "record-audit", str(tmp_path / "m.json")]) == 2
     assert "cannot read issue records:" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("argv", "func_name"),
+    [
+        (
+            ["issue", "decision", "supersede", "o/r#1", "--by", "o/r#2"],
+            "supersede_decision",
+        ),
+        (["issue", "amend", "o/r#1", "--by", "o/r#2"], "amend_decision"),
+        (
+            ["issue", "decision", "withdraw", "o/r#1", "--reason", "r"],
+            "withdraw_decision",
+        ),
+        (["issue", "expire", "o/r#1", "--reason", "r"], "expire_decision"),
+    ],
+)
+def test_decision_write_cli_dispatch(
+    argv: list[str],
+    func_name: str,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    called: list[tuple[str, object]] = []
+
+    def stub(*args: object, **kwargs: object) -> dict[str, object]:
+        called.append((func_name, args, kwargs))  # type: ignore[arg-type]
+        return {"ok": True}
+
+    monkeypatch.setattr("tbhbdev.content.issues." + func_name, stub)
+    assert cli.main(argv) == 0
+    assert len(called) == 1
+    assert json.loads(capsys.readouterr().out) == {"ok": True}
+
+
+def test_decision_write_cli_errors(capsys: pytest.CaptureFixture[str]) -> None:
+    assert cli.main(["issue", "decision", "withdraw", "bad-ref", "--reason", "r"]) == 64
+    assert "owner/repo#N" in capsys.readouterr().err
