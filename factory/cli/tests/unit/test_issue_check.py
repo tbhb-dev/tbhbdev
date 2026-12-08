@@ -601,6 +601,35 @@ def test_comment_skips_closed_error_and_vale_outcomes(
     assert writes_vale == []
 
 
+def test_vale_refusal_precedes_readiness_and_comment_writes(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+) -> None:
+    comments: list[dict[str, object]] = []
+    writes, _ = _comment_client(monkeypatch, tmp_path, _payload("task"), comments)
+    field_writes = Mock()
+    monkeypatch.setattr(
+        "tbhbdev.issue_check.org_fields.read_org_fields",
+        lambda *_a, **_k: {"Readiness": SimpleNamespace(value="Ready", readable=True)},
+    )
+    monkeypatch.setattr("tbhbdev.issue_check.org_fields.set_org_fields", field_writes)
+    monkeypatch.setattr(
+        "tbhbdev.issue_check.content_vet.lint",
+        lambda *_a, **_k: content_vet.CheckResult(
+            refusals=(content_vet.Finding("cue", "blocks.verification", "Missing"),)
+        ),
+    )
+    vale = Mock(return_value=[(3, "vale Google.Passive: avoid the passive voice")])
+    monkeypatch.setattr("tbhbdev.issue_check.pr_prose.lint", vale)
+    argv = ["check", "o/r#1", "--json", "--set-readiness", "--comment"]
+    assert issue.main(argv, "tbhbdev") == 2
+    assert "Google.Passive" in capsys.readouterr().out
+    assert field_writes.call_args_list == []
+    assert writes == []
+    assert comments == []
+
+
 @pytest.mark.parametrize("kind", ["spike", "research", "incident"])
 def test_comment_refuses_types_outside_the_issues_app(
     kind: str,
