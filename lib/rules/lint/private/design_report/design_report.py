@@ -7,10 +7,11 @@ import sys
 import tokenize
 from pathlib import Path
 
-import yaml
-from comparison import difference, package_table
+from comparison import difference, label
 from coupling import commits, ranking
 from metrics import Report, budget_failures, measure, median_test_reach
+
+GO_BUDGETS = (("lines", "code lines", 2000), ("public_names", "exports", 40))
 
 
 def read_tree(root: Path) -> dict[str, str]:
@@ -59,20 +60,23 @@ def check(budget: Path, root: Path) -> int:
     return bool(failures)
 
 
-def layer_patterns(root: Path) -> list[tuple[str, str]]:
-    architecture = root / ".go-arch-lint.yml"
-    if not architecture.is_file():
-        return []
-    config = yaml.safe_load(architecture.read_text(encoding="utf-8"))
-    components: dict[str, dict[str, str | list[str]]] = config["components"]
-    layers = []
-    for layer, component in sorted(components.items()):
-        paths = component["in"]
-        layers.extend(
-            (pattern, layer)
-            for pattern in ([paths] if isinstance(paths, str) else paths)
-        )
-    return layers
+def go_report(go: list[str]) -> int:
+    go_base, go_head = (snapshot(Path(path)) for path in go)
+    sys.stdout.write("\n" + difference(go_base, go_head, "Go design report"))
+    failures = []
+    for name, metrics in sorted(go_head["modules"].items()):
+        previous = go_base["modules"].get(name, {})
+        for metric, unit, target in GO_BUDGETS:
+            ceiling = max(target, previous.get(metric, 0))
+            if (count := metrics[metric]) > ceiling:
+                message = f"{count:g} {unit} (ceiling {ceiling:g})"
+                failures.append(f"- {label(name)} — {message}\n")
+                sys.stderr.write(f"{name}: {message}\n")
+    if failures:
+        sys.stdout.write("\n## Go packages over budget\n\n")
+        sys.stdout.writelines(failures)
+        return 1
+    return 0
 
 
 def history(log: Path, root: Path) -> str:
@@ -100,22 +104,14 @@ def main(argv: list[str]) -> int:
         if "--go" in argv
         else (argv, [])
     )
-    base_root, head_root = map(Path, argv)
-    base, head = snapshot(base_root), snapshot(head_root)
+    base, head = (snapshot(Path(path)) for path in argv)
     for name, report in (("base", base), ("head", head)):
         data = json.dumps(report, indent=2, sort_keys=True)
         Path(f"{name}.json").write_text(data + "\n", encoding="utf-8")
     sys.stdout.write(difference(base, head))
     sys.stdout.write(f"\nMedian test reach: {median_test_reach(head):g}\n")
     if go:
-        go_base, go_head = (snapshot(Path(path)) for path in go)
-        sys.stdout.write("\n" + difference(go_base, go_head, "Go design report"))
-        base_packages = package_table(go_base["modules"], layer_patterns(base_root))
-        head_packages = package_table(go_head["modules"], layer_patterns(head_root))
-        sys.stdout.write(
-            f"\n## Package metrics\n\n### Base\n\n{base_packages}\n"
-            f"\n### Head\n\n{head_packages}\n"
-        )
+        return go_report(go)
     return 0
 
 

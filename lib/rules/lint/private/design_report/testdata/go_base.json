@@ -3,35 +3,40 @@
     "cumulative_component_dependency": 3
   },
   "modules": {
-    "a": {
+    "fixture/a": {
       "abstractness": 0,
       "distance": 0,
       "fan_in": 0,
       "fan_out": 2,
       "functions": 1,
       "instability": 1,
-      "lines": 11,
+      "lines": 4,
       "public_names": 1
     },
-    "b": {
+    "fixture/b": {
       "abstractness": 0.5,
       "distance": 0,
       "fan_in": 1,
       "fan_out": 1,
       "functions": 1,
       "instability": 0.5,
-      "lines": 11,
+      "lines": 4,
       "public_names": 1
     },
-    "c": {
+    "fixture/c": {
       "abstractness": 1,
       "distance": 0,
       "fan_in": 2,
       "fan_out": 0,
       "functions": 1,
       "instability": 0,
-      "lines": 7,
+      "lines": 3,
       "public_names": 1
     }
+  },
+  "layers": {
+    "fixture/a": "entry",
+    "fixture/b": "services",
+    "fixture/c": "domain"
   }
 }

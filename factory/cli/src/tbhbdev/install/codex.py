@@ -8,7 +8,7 @@ from tbhbdev.install.environment import with_environment
 from tbhbdev.install.files import read_text, write_config
 from tbhbdev.install.model import PROG, InstallError
 from tbhbdev.install.settings import config_diff
-from tbhbdev.install.trust import our_hashes, trusted_text
+from tbhbdev.install.trust import our_hashes, trusted_text, user_hook_keys
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -18,7 +18,12 @@ if TYPE_CHECKING:
 
 
 def trust_codex_hooks(
-    hooks_path: Path, merged: Json, env: Mapping[str, str], *, dry_run: bool
+    hooks_path: Path,
+    config: Json,
+    merged: Json,
+    env: Mapping[str, str],
+    *,
+    dry_run: bool,
 ) -> int:
     """Trust each Codex hook of ours in `config.toml`, and only those.
 
@@ -30,10 +35,18 @@ def trust_codex_hooks(
     path = codex_home(env) / "config.toml"
     hooks = hooks_path.absolute()
     wanted = our_hashes(hooks, merged)
+    # The merge preserves user handlers and their relative order.
+    moves = {
+        before: after
+        for before, after in zip(
+            user_hook_keys(hooks, config), user_hook_keys(hooks, merged), strict=True
+        )
+        if before != after
+    }
     status = 0
     try:
         old = read_text(path)
-        new = trusted_text(old, hooks, wanted)
+        new = trusted_text(old, hooks, wanted, moves=moves)
         try:
             new = with_environment(new)
         except InstallError as exc:

@@ -31,7 +31,7 @@ from tbhbdev.content.issue_plans import members
 from tbhbdev.content.issues import IssueRef, WorkNote
 from tbhbdev.support import locks
 from tbhbdev.userconfig import ConfigError
-lazy from tbhbdev.content import issue_read_snapshot
+lazy from tbhbdev.content import issue_pickup, issue_read_snapshot
 lazy from tbhbdev.pull_request import close, issue_creation
 
 _NOTE = re.compile(r"\A---(\r?\n)(.*?)^---[ \t]*(?=\r?$)", re.MULTILINE | re.DOTALL)
@@ -482,10 +482,8 @@ def _lint(args: argparse.Namespace, prog: str) -> int:
     pinned = schemas == content_vet.SCHEMAS
     version = f"version {content_vet.SCHEMA_VERSION}" if pinned else schemas
     print(f"schema: {version}")
-    for severity, findings in (
-        ("error", result.refusals),
-        ("warning", result.warnings),
-    ):
+    groups = {"error": result.refusals, "warning": result.warnings}
+    for severity, findings in groups.items():
         for finding in findings:
             section = content_vet.section(finding)
             print(f"{severity} {finding.code} [{section}] {finding.message}")
@@ -498,6 +496,8 @@ def main(argv: list[str], prog: str) -> int:
     if argv[:1] in (["create"], ["decision"]):
         command = issue_creation if argv[0] == "create" else issue_read_snapshot
         return command.main(argv[1:], prog)
+    if argv[:1] == ["pickup"]:
+        return issue_pickup.main(argv[1:], prog)
     if argv and argv[0] in {
         "import",
         "ids",

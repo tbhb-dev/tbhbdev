@@ -16,7 +16,7 @@ against Codex yet; see `hook_hash`.
 This module computes those keys and hashes for the handlers a predicate
 recognizes as ours, and edits the TOML text so that only those entries
 change. Every other table, key, comment and entry stays as it was. A hook
-that is not ours is never trusted, changed or removed.
+that moves keeps its existing trust entry at its new position.
 
 An entry goes only when its key names this `hooks.json` and its hash is one
 of ours, held by a key that no handler of ours now has. That entry is our own
@@ -121,6 +121,14 @@ def our_hashes(
     return found
 
 
+def user_hook_keys(path: PurePath, config: Json) -> Iterator[str]:
+    """The positional keys of user handlers in their original order."""
+    for label, at, group in groups_of(config):
+        for number, item in enumerate(as_list(group.get("hooks")) or []):
+            if not ours(item):
+                yield hook_key(path, label, at, number)
+
+
 def sub_table(
     parent: Table | OutOfOrderTableProxy | tomlkit.TOMLDocument, name: str, label: str
 ) -> Table | OutOfOrderTableProxy:
@@ -157,7 +165,23 @@ def trailing_newlines(text: str) -> int:
     return len(text) - len(text.rstrip("\n"))
 
 
-def trusted_text(old: str | None, path: PurePath, wanted: Mapping[str, str]) -> str:
+def move_user_trust(
+    state: Table | OutOfOrderTableProxy, moves: Mapping[str, str]
+) -> None:
+    """Relocate existing entries together so overlapping moves retain their trust."""
+    moved: dict[str, object] = {target: state.get(key) for key, target in moves.items()}
+    for key in moves.keys() | moves.values():
+        state.pop(key, None)
+    state.update({key: value for key, value in moved.items() if value is not None})
+
+
+def trusted_text(
+    old: str | None,
+    path: PurePath,
+    wanted: Mapping[str, str],
+    *,
+    moves: Mapping[str, str] | None = None,
+) -> str:
     """The `config.toml` text with WANTED trusted and our old entries gone.
 
     OLD is None for a missing file. WANTED maps each key to its hash, as
@@ -171,6 +195,7 @@ def trusted_text(old: str | None, path: PurePath, wanted: Mapping[str, str]) -> 
         message = f"it is not valid TOML ({exc})"
         raise ValueError(message) from exc
     state = sub_table(sub_table(doc, "hooks", "hooks"), "state", "hooks.state")
+    move_user_trust(state, moves or {})
     hashes = set(wanted.values())
     stale = [
         key
