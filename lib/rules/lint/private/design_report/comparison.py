@@ -59,6 +59,10 @@ def layers_table(head: Report) -> str:
 
 def difference(base: Report, head: Report, title: str = "CLI design report") -> str:
     result = [f"# {title}", "", totals_table(base["totals"], head["totals"])]
+    if chain := head.get("chain"):
+        heading = f"## Longest command import path (depth {len(chain) - 1})"
+        path = " → ".join(label(name) for name in chain)
+        result.extend(("", heading, "", path))
     before, after = base["modules"], head["modules"]
     rows = [
         changed_row(name, before.get(name, {}), after.get(name, {}))

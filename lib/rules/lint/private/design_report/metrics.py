@@ -69,6 +69,7 @@ MAPPINGS = {"dict", "builtins.dict", "typing.Dict"} | {
 class Report(TypedDict):
     totals: dict[str, int]
     modules: dict[str, graph.ModuleMetrics]
+    chain: NotRequired[list[str]]
     # The go-arch-lint component of each Go package.
     layers: NotRequired[dict[str, str]]
 

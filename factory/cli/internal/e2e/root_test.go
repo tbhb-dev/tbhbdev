@@ -11,10 +11,22 @@ import (
 	"github.com/rogpeppe/go-internal/testscript"
 )
 
+func setBinaryEnv(env *testscript.Env, module, relPath, envKey, exeName string) {
+	if relPath == "" {
+		env.Setenv("CLI_MODULE", module)
+		env.Setenv(envKey, filepath.Join(env.WorkDir, exeName))
+
+		return
+	}
+
+	env.Setenv(envKey, filepath.Join(os.Getenv("TEST_SRCDIR"), relPath))
+}
+
 func TestRootBinary(t *testing.T) {
 	t.Parallel()
 
 	binary := os.Getenv("TBHBDEV_NEXT_BINARY")
+	e2eBinary := os.Getenv("TBHBDEV_NEXT_E2E_BINARY")
 
 	module, err := filepath.Abs("../..")
 	if err != nil {
@@ -25,15 +37,11 @@ func TestRootBinary(t *testing.T) {
 
 	params.Dir = "testdata"
 	params.Condition = func(name string) (bool, error) {
-		return name == "build-binary" && binary == "", nil
+		return name == "build-binary" && (binary == "" || e2eBinary == ""), nil
 	}
 	params.Setup = func(env *testscript.Env) error {
-		if binary == "" {
-			env.Setenv("CLI_MODULE", module)
-			env.Setenv("CLI_BINARY", filepath.Join(env.WorkDir, "tbhbdev-next.exe"))
-		} else {
-			env.Setenv("CLI_BINARY", filepath.Join(os.Getenv("TEST_SRCDIR"), binary))
-		}
+		setBinaryEnv(env, module, binary, "CLI_BINARY", "tbhbdev-next.exe")
+		setBinaryEnv(env, module, e2eBinary, "E2E_BINARY", "tbhbdev-next-e2e.exe")
 
 		return nil
 	}

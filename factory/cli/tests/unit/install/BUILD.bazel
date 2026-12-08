@@ -84,10 +84,7 @@ cli_py_test(
     name = "test_config",
     srcs = ["test_config.py"],
     imports = ["../.."],
-    pyi_deps = [
-        "//factory/cli/src/tbhbdev/install:model",
-        "@cli_pip//pytest",
-    ],
+    pyi_deps = ["//factory/cli/src/tbhbdev/install:model"],
     deps = [
         ":conftest",
         ":expectations",
@@ -95,6 +92,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/install:files",
         "//factory/cli/src/tbhbdev/install:hooks",
         "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
     ],
 )
 

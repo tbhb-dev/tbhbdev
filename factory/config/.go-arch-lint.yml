@@ -9,10 +9,15 @@ allow:
   depOnAnyVendor: false
   deepScan: false
 
+vendors:
+  toml: {in: github.com/pelletier/go-toml/v2}
+
 components:
   config: {in: "."}
   configtest: {in: "configtest"}
+  load: {in: "load"}
 
 deps:
   config: {mayDependOn: [config]}
   configtest: {mayDependOn: [config, configtest]}
+  load: {mayDependOn: [config, load], canUse: [toml]}

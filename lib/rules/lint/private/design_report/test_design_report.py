@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
-# cspell:words gometrics hotspots
+# cspell:words gometrics hotspots rdeps
 
 import json
 import os
@@ -61,6 +61,16 @@ class DesignReportTest(TestCase):
         total = "cumulative_component_dependency"
         assert go["totals"][total] == python["totals"][total] == 3
 
+    def test_go_test_reach_counts_tests_sharing_a_dependency(self) -> None:
+        # The rdeps file is what `bazel query 'kind(go_test, rdeps(//..., LIB))'`
+        # prints for each package: two tests, t1 on a and t2 on b, share c.
+        modules = snapshot(FIXTURES / "go_base.json")["modules"]
+        assert {name: m["test_files"] for name, m in modules.items()} == {
+            "a": 1,
+            "b": 2,
+            "c": 2,
+        }
+
     def test_go_base_and_head_change(self) -> None:
         base = snapshot(FIXTURES / "go_base.json")
         head = snapshot(FIXTURES / "go_head.json")
@@ -68,6 +78,11 @@ class DesignReportTest(TestCase):
         assert "| cumulative component dependency | 3 | 4 | +1 |" in report
         assert "<code>d</code> (new) — fan out 0 → 1, functions 0 → 1" in report
         assert "<code>c</code> — fan in 2 → 3" in report
+        assert "## Longest command import path (depth 2)" in report
+        assert (
+            "<code>cmd/app</code> → <code>internal/bridge</code> → "
+            "<code>internal/domain/deep</code>"
+        ) in report
         assert median_test_reach(head) == 0
 
     def test_go_packages_listed_with_layer_and_distance(self) -> None:
@@ -139,6 +154,7 @@ class DesignReportTest(TestCase):
     def test_difference(self) -> None:
         base = measure({"pkg.a": "pass"}, {})
         assert "| Any | 0 | 0 | +0 |" in difference(base, base)
+        assert "Longest command import path" not in difference(base, base)
         head = measure({"pkg.a": "pass\n" * 301, "pkg.__init__": "value = 1"}, {})
         report = difference(base, head)
         assert "| modules over 300 lines | 0 | 1 | +1 |" in report

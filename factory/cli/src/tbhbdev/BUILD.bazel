@@ -58,7 +58,10 @@ cli_py_library(
     srcs = ["adr_decision.py"],
     imports = [".."],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = [":content_model"],
+    deps = [
+        ":content_decision_record",
+        ":content_model",
+    ],
 )
 
 cli_py_library(
@@ -182,7 +185,10 @@ cli_py_library(
         ":issue_status",
         ":userconfig",
         "//factory/cli/src/tbhbdev/content:issue_client",
+        "//factory/cli/src/tbhbdev/content:issue_pickup",
+        "//factory/cli/src/tbhbdev/content:issue_plans",
         "//factory/cli/src/tbhbdev/content:issue_read",
+        "//factory/cli/src/tbhbdev/content:issue_read_snapshot",
         "//factory/cli/src/tbhbdev/content:issue_relations",
         "//factory/cli/src/tbhbdev/content:issue_restore",
         "//factory/cli/src/tbhbdev/content:issues",
