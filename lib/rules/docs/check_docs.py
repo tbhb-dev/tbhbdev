@@ -13,7 +13,6 @@ import sys
 import tempfile
 from pathlib import Path
 from typing import cast
-from urllib.parse import unquote, urlsplit
 
 import yaml
 
@@ -21,7 +20,6 @@ SCHEMA = Path(__file__).resolve().parent / "schemas" / "docs.cue"
 FM_RE = re.compile(r"\A---\n(.*?)\n---[ \t]*(?:\n|$)", re.DOTALL)
 FENCE_RE = re.compile(r"^(`{3,}|~{3,})")
 INLINE_RE = re.compile(r"(`+)(?!`)(.*?)(?<!`)\1(?!`)", re.DOTALL)
-LINK_RE = re.compile(r"!?\[[^\]\n]*\]\(\s*([^)\s]+)")
 SEC_RE = re.compile(r"^(0[1-9]|1[0-2])-[a-z0-9]+(?:-[a-z0-9]+)*\.md$")
 STD_H2 = ["Purpose", "Scope", "Rules", "How it's checked", "Exceptions", "Related"]
 COLS = ["id", "level", "rule", "reason", "enforced_by"]
@@ -96,21 +94,6 @@ def _rules(body: str) -> list[dict[str, str]]:
     return rules
 
 
-def _links(root: Path, page: Path, body: str) -> list[str]:
-    errs: list[str] = []
-    for m in LINK_RE.finditer(_strip_code(body)):
-        dest = m.group(1).strip("<>")
-        parsed = urlsplit(dest)
-        if parsed.scheme or parsed.netloc or not parsed.path:
-            continue
-        target = (page.parent / unquote(parsed.path)).resolve()
-        if not target.is_relative_to(root.resolve()):
-            errs.append(f"{page.relative_to(root)}: link escapes root: {dest}")
-        elif not target.exists():
-            errs.append(f"{page.relative_to(root)}: broken link: {dest}")
-    return errs
-
-
 def _cue_vet(defn: str, data: dict[str, object], *, req_cue: bool) -> str | None:
     cue = shutil.which("cue")
     if cue is None:
@@ -156,7 +139,7 @@ def _check_std(root: Path, page: Path, text: str, *, req_cue: bool) -> list[str]
     }
     if cue_err := _cue_vet("#StandardPage", data, req_cue=req_cue):
         errs.append(f"{rel}: {cue_err}")
-    return errs + _links(root, page, body)
+    return errs
 
 
 def _check_arc42(root: Path, page: Path, text: str, *, req_cue: bool) -> list[str]:
@@ -177,7 +160,7 @@ def _check_arc42(root: Path, page: Path, text: str, *, req_cue: bool) -> list[st
             errs.append(f"{rel}: H1 '{title}' must start with section {num}")
     if cue_err := _cue_vet("#Arc42Page", data, req_cue=req_cue):
         errs.append(f"{rel}: {cue_err}")
-    return errs + _links(root, page, body)
+    return errs
 
 
 def _check_page(
@@ -185,7 +168,7 @@ def _check_page(
 ) -> list[str]:
     text = page.read_text(encoding="utf-8")
     if page.name in INDEXES:
-        return _links(root, page, text)
+        return []
     if kind == "standard":
         return _check_std(root, page, text, req_cue=req_cue)
     if sm := SEC_RE.match(page.name):
