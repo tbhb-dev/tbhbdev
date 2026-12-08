@@ -50,8 +50,10 @@ This standard has no exceptions.
 ## Related
 
 - [Bazel standard](bazel.md)
+- [Go command-line tool standard](go-cli.md)
 - [Go observability standard](go-observability.md)
 - [Go testing standard](go-testing.md)
+- [Go security standard](go-security.md)
 - [Observability standard](observability.md)
 - [Repository instructions](../../AGENTS.md)
 - [Constitution](../constitution/README.md)
