@@ -70,12 +70,7 @@ func (e Exporter) Observe(ctx context.Context, name string, run func(context.Con
 		return run(ctx)
 	}
 
-	tracer := traces.Tracer(serviceName)
-	if tracer == nil {
-		return run(ctx)
-	}
-
-	runCtx, span := tracer.Start(ctx, "command "+name)
+	runCtx, span := traces.Tracer(serviceName).Start(ctx, "command "+name)
 	start := time.Now()
 	status := run(runCtx)
 	attrs := []attribute.KeyValue{

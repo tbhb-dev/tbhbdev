@@ -77,7 +77,6 @@ func runHook(_ context.Context, command cli.CommandInvocation) int {
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	exporter := telemetry.NewExporter()
 	code := cli.Run(ctx, cli.Invocation{
 		Args:        os.Args[1:],
 		Stdin:       os.Stdin,
@@ -98,7 +97,7 @@ func main() {
 
 			return exitOK
 		},
-	}, exporter.Observe))
+	}, telemetry.NewExporter().Observe))
 
 	stop()
 	os.Exit(code)

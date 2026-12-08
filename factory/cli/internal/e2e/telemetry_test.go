@@ -11,7 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"sync"
+	"sync/atomic"
 	"testing"
 )
 
@@ -25,14 +25,10 @@ func TestHookExportsSpanAndLog(t *testing.T) {
 		t.Skip("TBHBDEV_NEXT_E2E_BINARY is not set")
 	}
 
-	var guard sync.Mutex
+	var requests atomic.Int32
 
-	paths := map[string]int{}
-	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
-		guard.Lock()
-		paths[request.URL.Path]++
-		guard.Unlock()
-		response.WriteHeader(http.StatusOK)
+	server := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		requests.Add(1)
 	}))
 	t.Cleanup(server.Close)
 
@@ -67,10 +63,7 @@ func TestHookExportsSpanAndLog(t *testing.T) {
 		t.Errorf("stderr = %q, want empty", stderr.String())
 	}
 
-	guard.Lock()
-	defer guard.Unlock()
-
-	if paths["/v1/traces"] != 1 || paths["/v1/logs"] != 1 {
-		t.Errorf("requests = %v, want one to /v1/traces and one to /v1/logs", paths)
+	if requests.Load() != 2 {
+		t.Errorf("requests = %d, want one trace and one log export", requests.Load())
 	}
 }

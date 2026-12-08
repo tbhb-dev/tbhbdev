@@ -9,10 +9,7 @@ allow:
   deepScan: false
 
 vendors:
-  otel:
-    in:
-      - go.opentelemetry.io/otel
-      - go.opentelemetry.io/otel/**
+  otel: {in: [go.opentelemetry.io/otel, go.opentelemetry.io/otel/**]}
   otlp_proto: {in: [go.opentelemetry.io/proto/otlp/**, google.golang.org/protobuf/proto]}
   packages: {in: golang.org/x/tools/go/packages}
   testscript: {in: github.com/rogpeppe/go-internal/testscript}
