@@ -118,6 +118,39 @@ func TestMeasureCommandImportDepth(t *testing.T) {
 	}
 }
 
+func TestMeasureConsumerInterfaces(t *testing.T) {
+	t.Parallel()
+
+	report, err := measure("testdata/interfaces")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	data, err := json.Marshal(report)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var checks struct {
+		InterfaceViolations []string `json:"violations"`
+	}
+
+	err = json.Unmarshal(data, &checks)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := []string{
+		"consumer.Generated has a generated fake (consumer.GeneratedFake)",
+		"consumer.Generated requires a hand-written test double",
+		"consumer.Missing requires a hand-written test double",
+		"consumer.Wide has 6 methods (limit 5)",
+	}
+	if !reflect.DeepEqual(checks.InterfaceViolations, want) {
+		t.Errorf("interface violations = %q, want %q", checks.InterfaceViolations, want)
+	}
+}
+
 // The core package has one interface and one struct, and the app package
 // imports it, so core is stable and half abstract and app is unstable and
 // concrete. Each package carries the go-arch-lint component of its directory.

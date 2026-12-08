@@ -5,7 +5,7 @@
 import json
 import os
 import shutil
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -124,6 +124,30 @@ class DesignReportTest(TestCase):
         assert "cumulative component dependency | 2 | 2 | +0 |" in python_part
         assert "| cumulative component dependency | 3 | 4 | +1 |" in go_part
         assert "<code>d</code> (new)" in go_part
+
+    def test_go_interface_check_fails_for_head_violations(self) -> None:
+        output, errors = StringIO(), StringIO()
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            clean = FIXTURES.resolve() / "go_head.json"
+            broken = root / "broken.json"
+            report = snapshot(clean)
+            violation = "consumer.Wide has 6 methods (limit 5)"
+            broken.write_text(
+                json.dumps({**report, "violations": [violation]}),
+                encoding="utf-8",
+            )
+            (root / "src").mkdir()
+            (root / "tests").mkdir()
+            cwd = Path.cwd()
+            os.chdir(root)
+            try:
+                with redirect_stdout(output), redirect_stderr(errors):
+                    assert run_report([tmp, tmp, "--go", str(broken), str(clean)]) == 0
+                    assert run_report([tmp, tmp, "--go", str(clean), str(broken)]) == 1
+            finally:
+                os.chdir(cwd)
+        assert errors.getvalue() == f"{violation}\n"
 
     def test_history_ranks_coupling_and_hotspots(self) -> None:
         # Three commits: a and b change together twice, c once with both.

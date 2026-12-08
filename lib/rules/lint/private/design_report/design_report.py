@@ -92,6 +92,9 @@ def main(argv: list[str]) -> int:
     if go:
         go_base, go_head = (snapshot(Path(path)) for path in go)
         sys.stdout.write("\n" + difference(go_base, go_head, "Go design report"))
+        violations = go_head.get("violations", [])
+        sys.stderr.writelines(f"{violation}\n" for violation in violations)
+        return int(bool(violations))
     return 0
 
 

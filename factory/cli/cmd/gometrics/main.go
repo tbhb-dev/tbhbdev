@@ -22,7 +22,7 @@ import (
 )
 
 const mode = packages.NeedName | packages.NeedFiles | packages.NeedImports |
-	packages.NeedSyntax | packages.NeedModule
+	packages.NeedSyntax | packages.NeedModule | packages.NeedTypes | packages.NeedForTest
 
 const (
 	fanIn  = "fan_in"
@@ -43,8 +43,9 @@ type Report struct {
 	Totals  map[string]int     `json:"totals"`
 	Modules map[string]Metrics `json:"modules"`
 	// Layers names the go-arch-lint component that holds each package.
-	Layers map[string]string `json:"layers"`
-	Chain  []string          `json:"chain,omitempty"`
+	Layers              map[string]string `json:"layers"`
+	Chain               []string          `json:"chain,omitempty"`
+	InterfaceViolations []string          `json:"violations,omitempty"`
 }
 
 func main() {
@@ -88,7 +89,7 @@ func measure(dir string) (Report, error) {
 		BuildFlags: nil,
 		Fset:       nil,
 		ParseFile:  nil,
-		Tests:      false,
+		Tests:      true,
 		Overlay:    nil,
 		// The module is read alone, even inside the repository workspace.
 		Env: append(os.Environ(), "GOWORK=off"),
@@ -97,14 +98,23 @@ func measure(dir string) (Report, error) {
 		return Report{}, fmt.Errorf("load %s: %w", dir, err)
 	}
 
-	names := map[string]string{}
-	root := ""
-
 	for _, pkg := range loaded {
 		if len(pkg.Errors) > 0 {
 			return Report{}, pkg.Errors[0]
 		}
+	}
 
+	report := Report{
+		Totals: map[string]int{}, Modules: map[string]Metrics{}, Layers: nil, Chain: nil,
+		InterfaceViolations: checkInterfaces(loaded),
+	}
+	production := slices.DeleteFunc(loaded, func(pkg *packages.Package) bool {
+		return pkg.ForTest != "" || isTestBinary(pkg)
+	})
+	names := map[string]string{}
+	root := ""
+
+	for _, pkg := range production {
 		names[pkg.PkgPath] = strings.TrimPrefix(strings.TrimPrefix(pkg.PkgPath, pkg.Module.Path), "/")
 		root = pkg.Module.Dir
 	}
@@ -112,7 +122,7 @@ func measure(dir string) (Report, error) {
 	edges := map[string][]string{}
 	fanInCount := map[string]int{}
 
-	for _, pkg := range loaded {
+	for _, pkg := range production {
 		module := names[pkg.PkgPath]
 
 		for path := range pkg.Imports {
@@ -123,10 +133,9 @@ func measure(dir string) (Report, error) {
 		}
 	}
 
-	report := Report{Totals: map[string]int{}, Modules: map[string]Metrics{}, Layers: nil, Chain: nil}
 	paths := map[string][]string{}
 
-	for _, pkg := range loaded {
+	for _, pkg := range production {
 		module := names[pkg.PkgPath]
 		metrics := count(pkg)
 		in, out := fanInCount[module], len(edges[module])
@@ -143,11 +152,8 @@ func measure(dir string) (Report, error) {
 	}
 
 	report.Layers, err = layers(root, slices.Sorted(maps.Keys(report.Modules)))
-	if err != nil {
-		return Report{}, err
-	}
 
-	return report, nil
+	return report, err
 }
 
 // longestDomainPath reuses paths through shared imports in the acyclic Go graph.
