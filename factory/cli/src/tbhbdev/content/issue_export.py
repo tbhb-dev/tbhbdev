@@ -20,17 +20,15 @@ _TRANSITIONS = (
     "__typename ... on ClosedEvent { createdAt } ... on ReopenedEvent { createdAt }"
 )
 _TRANSITION_TYPES = ", itemTypes: [CLOSED_EVENT, REOPENED_EVENT]"
-_PAYLOADS = {
-    "plan_order",
+LOOP_PAYLOADS = {
     "leases",
     "retries",
     "timers",
     "seen_revisions",
     "completed_keys",
     "watcher_history",
-    "picker",
-    "precedent",
 }
+_PAYLOADS = LOOP_PAYLOADS | {"plan_order", "picker", "precedent"}
 
 
 def add_flags(

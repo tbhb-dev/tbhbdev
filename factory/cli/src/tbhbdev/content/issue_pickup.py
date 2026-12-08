@@ -76,8 +76,7 @@ class _Pickup:
         history = {
             self.resolve(run["issue"]): run for run in runs if isinstance(run, dict)
         }
-        clock = cast("int | float | None", context.get("clock"))
-        now = float("-inf") if clock is None else clock
+        now = cast("int | float", context.get("clock", float("-inf")))
         leases = {
             self.resolve(str(entry["issue"])): entry
             for entry in cast("list[Json]", context.get("leases", []))

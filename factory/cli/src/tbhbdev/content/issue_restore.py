@@ -61,7 +61,7 @@ def run_if_requested(args: argparse.Namespace) -> int | None:
     raw = args.bundle.read_bytes()
     digest = sha256(raw).hexdigest()
     result: Json = {"digest": digest, "applied": False, "operations": []}
-    if args.digest is not None and args.digest != digest:
+    if args.digest not in {None, digest}:
         conflicts = [f"bundle digest {digest} is not {args.digest}"]
     else:
         export = _bundle(raw)
@@ -91,10 +91,8 @@ def _text(record: object) -> str:
     return json.dumps(record, indent=2, sort_keys=True) + "\n"
 
 
-def _staged(staging: Path) -> dict[Path, Json]:
-    """Load the records already placed as <visibility>/<state>/<slug>.json."""
-    found = sorted(staging.glob("*/*/*.json"))
-    return {p.relative_to(staging): json.loads(p.read_text("utf-8")) for p in found}
+def _staged(path: Path, default: object) -> object:
+    return cast("object", json.loads(path.read_bytes())) if path.exists() else default
 
 
 def _bundle(raw: bytes) -> Json:
@@ -155,11 +153,15 @@ def _replacement(current: Path, target: str, text: str) -> list[_Step]:
 
 def _plan(
     records: list[Json],
-    staged: dict[Path, Json],
     staging: Path,
     ids: dict[str, str],
     slugs: dict[str, str],
 ) -> tuple[list[_Step], list[str]]:
+    found = sorted(staging.glob("*/*/*.json"))
+    staged = {
+        path.relative_to(staging): cast("Json", json.loads(path.read_bytes()))
+        for path in found
+    }
     taken = {path.stem for path in staged}
     steps: list[_Step] = []
     conflicts: list[str] = []
@@ -180,7 +182,9 @@ def _plan(
         match = matches[0] if matches else None
         slug = match.stem if match else _slug_for(record, taken)
         slugs[identifier] = slug
-        ids.update({address: identifier, slug.casefold(): identifier})
+        ids.update(
+            {address: identifier, slug.casefold(): identifier, identifier: identifier}
+        )
         for old in cast("list[str]", record.get("previous", [])):
             ids[old.casefold()] = identifier
         if match:
@@ -213,6 +217,36 @@ def _positions(
             raise Refused(duplicate)
         positions[key] = rank
     return positions
+
+
+def _rows(pages: list[str]) -> list[object]:
+    return [row for page in pages for row in json.loads(page)]
+
+
+def _edits(
+    base: dict[tuple[str, str], int], version: dict[tuple[str, str], int]
+) -> dict[tuple[str, str], int | None]:
+    return {
+        key: version.get(key)
+        for key in base.keys() | version.keys()
+        if version.get(key) != base.get(key)
+    }
+
+
+def _plan_settings(context: Json) -> dict[str, Json]:
+    return {
+        str(plan["id"]): plan | {"issues": []}
+        for plan in cast("list[Json]", context.get("plans", []))
+    }
+
+
+def _renamed(
+    record: object, field: str, ids: dict[str, str], slugs: dict[str, str]
+) -> object:
+    if isinstance(record, dict) and isinstance(ref := record.get(field), str):
+        identifier = ids.get(ref.casefold(), ref)
+        return record | {field: slugs.get(identifier, identifier)}
+    return record
 
 
 def _write(path: Path, text: str) -> None:
@@ -252,63 +286,48 @@ def _restore(export: Json, staging: Path) -> tuple[list[_Step], list[str]]:
     """Plan issue writes and merge membership by stable ID before staging replay."""
     pickup = staging / _PICKUP
     pages = cast("dict[str, list[str]]", export.get("payloads", {}))
-    current: Json = json.loads(pickup.read_bytes()) if pages and pickup.exists() else {}
+    current = cast("Json", _staged(pickup, {}) if pages else {})
     ids = cast("dict[str, str]", current.get("id_map", {})).copy()
-    payloads = {
-        name: [row for page in raw for row in json.loads(page)]
-        for name, raw in pages.items()
-    }
-    picker = cast("list[Json]", payloads.get("picker", []))
+    picker = cast("list[Json]", _rows(pages.get("picker", [])))
     checkpoint: Json = next((row for row in picker if "plans" in row), {})
     slugs: dict[str, str] = {}
-    steps, conflicts = _plan(
-        cast("list[Json]", export["issues"]), _staged(staging), staging, ids, slugs
-    )
+    steps, conflicts = _plan(cast("list[Json]", export["issues"]), staging, ids, slugs)
     if not pages or conflicts:
         return steps, conflicts
 
     aliases = cast("dict[str, str]", checkpoint.get("id_map", {}))
-    identities = {identifier: identifier for identifier in slugs}
-    source_ids = ids | aliases | identities
-    ids = aliases | ids | identities
+    source_ids = ids | aliases
+    ids = aliases | ids
     base_rows = [
         [plan, row["id"], rank]
         for row in picker
         for plan, rank in cast("dict[str, int]", row.get("plan_positions", {})).items()
     ]
     order = staging / _ORDER
-    base = _positions(base_rows, source_ids)
-    local = _positions(json.loads(order.read_bytes()), ids) if order.exists() else base
-    saved = _positions(payloads["plan_order"], source_ids)
-    changed = {
-        key: saved.get(key)
-        for key in base.keys() | saved.keys()
-        if saved.get(key) != base.get(key)
-    }
+    base = _positions(base_rows, ids)
+    local = _positions(cast("list[object]", _staged(order, base_rows)), ids)
+    saved = _positions(_rows(pages["plan_order"]), source_ids)
+    local_edits, saved_edits = _edits(base, local), _edits(base, saved)
     conflicts.extend(
         f"{key[0]}: overlapping plan edit for {key[1]}"
-        for key, rank in sorted(changed.items())
-        if local.get(key) not in {base.get(key), rank}
+        for key in sorted(local_edits.keys() & saved_edits.keys())
+        if local_edits[key] != saved_edits[key]
     )
     merged = sorted(
-        ((*key, rank) for key, rank in (local | changed).items() if rank is not None),
+        (
+            (*key, rank)
+            for key, rank in (local | saved_edits).items()
+            if rank is not None
+        ),
         key=lambda row: (row[0], row[2], row[1]),
     )
 
-    plans: dict[str, Json] = {
-        str(plan["id"]): plan | {"issues": []}
-        for source in (checkpoint, current)
-        for plan in cast("list[Json]", source.get("plans", []))
-    }
+    plans = _plan_settings(checkpoint) | _plan_settings(current)
     for plan, identifier, _rank in merged:
         entry = plans.setdefault(
             plan, {"id": plan, "active": False, "priority": 0, "slots": 0, "issues": []}
         )
         cast("list[str]", entry["issues"]).append(slugs.get(identifier, identifier))
-    names = {
-        alias: slugs.get(identifier, identifier)
-        for alias, identifier in source_ids.items()
-    }
     context = (
         current
         | checkpoint
@@ -318,22 +337,12 @@ def _restore(export: Json, staging: Path) -> tuple[list[_Step], list[str]]:
             "id_to_slug": slugs,
         }
     )
-    for kind in (
-        "leases",
-        "retries",
-        "timers",
-        "seen_revisions",
-        "completed_keys",
-        "watcher_history",
-    ):
+    for kind in issue_export.LOOP_PAYLOADS:
         context[kind] = [
-            row | {"issue": names.get(ref.casefold(), ref)}
-            if isinstance(row, dict) and isinstance(ref := row.get("issue"), str)
-            else row
-            for row in payloads[kind]
+            _renamed(row, "issue", source_ids, slugs) for row in _rows(pages[kind])
         ]
-    if isinstance(focus := context.get("focus"), str):
-        context["focus"] = names.get(focus.casefold(), focus)
     steps += _replacement(order, _ORDER, _text(merged))
-    steps += _replacement(pickup, _PICKUP, _text(context))
+    steps += _replacement(
+        pickup, _PICKUP, _text(_renamed(context, "focus", source_ids, slugs))
+    )
     return steps, conflicts
