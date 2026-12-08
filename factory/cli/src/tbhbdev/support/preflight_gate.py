@@ -15,15 +15,31 @@ from tbhbdev.support.preflight_policy import REFUSE, REQUIRED_STAGES
 
 RUN_LOG_ENV = "TBHBDEV_RUN_LOG"
 PREFLIGHT = "lib/rules/lint/preflight/preflight.py"
+BASE = "origin/main"
 RERUN = "; CI is the full check"
 
 
+def _header(sha: str) -> str | None:
+    """The stage record header preflight writes for this commit, if resolvable."""
+    code, tip = git("rev-parse", "--verify", "--end-of-options", f"{BASE}^{{commit}}")
+    if code or not tip:
+        return None
+    code, merge_base = git("merge-base", tip, sha)
+    if code or not merge_base:
+        return None
+    return f"base {tip} merge-base {merge_base}"
+
+
 def _missing(sha: str, stages: Path) -> str:
+    passed: set[str] = set()
     try:
-        text = stages.read_text(encoding="utf-8")
+        lines = stages.read_text(encoding="utf-8").splitlines()
     except OSError:
-        text = ""
-    passed = {line.removesuffix(" PASS") for line in text.splitlines()[1:]}
+        lines: list[str] = []
+    if lines and lines[0] == _header(sha):
+        passed = {
+            line.removesuffix(" PASS") for line in lines[1:] if line.endswith(" PASS")
+        }
     names = " ".join(stage for stage in REQUIRED_STAGES if stage not in passed)
     return f"no preflight result for {sha}: stages without a pass: {names}{RERUN}"
 
