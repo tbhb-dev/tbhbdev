@@ -6,9 +6,9 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
-from agent_host_example import commit, git, repository
+from agent_host_example import commit, git, repository, run_request
 
-from tbhbdev.agent import run_stop_hook
+from tbhbdev.agent import run_stop_hook, runfiles
 from tbhbdev.agent.run_stop_hook import main
 
 if TYPE_CHECKING:
@@ -217,3 +217,19 @@ def test_git_failure_is_actionable_and_counter_failure_allows_stop(
     assert "Restore the run worktree" in json.loads(stop("claude", CLAUDE))["reason"]
     Path(run["counter"]).write_text("corrupt")
     assert stop("claude", CLAUDE) == ""
+
+
+def test_start_ref_run_sizes_against_the_default_branch_when_it_is_known(
+    tmp_path: Path,
+) -> None:
+    _, clone = repository(tmp_path)
+    request = run_request(start_ref="refs/heads/topic", fetch_refs=["refs/heads/topic"])
+    files = runfiles.RunFiles(tmp_path / "state", "example")
+    start = git(clone, "rev-parse", "HEAD")
+
+    def context() -> run_stop_hook.StopRun:
+        return run_stop_hook.run_context(request, str(clone), files, tmp_path, start)
+
+    assert context().get("size_base") == "refs/remotes/origin/main"
+    git(clone, "symbolic-ref", "--delete", "refs/remotes/origin/HEAD")
+    assert "size_base" not in context()
