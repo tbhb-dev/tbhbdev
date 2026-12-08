@@ -107,3 +107,6 @@
 - name: Install the nightly stream snapshots
   ansible.builtin.include_tasks: backup.yml
   when: nats_backup_accounts | default([]) | length > 0
+
+- name: Send the server's metrics and logs to the collector
+  ansible.builtin.include_tasks: telemetry.yml

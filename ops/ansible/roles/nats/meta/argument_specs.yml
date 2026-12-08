@@ -54,6 +54,13 @@ argument_specs:
         required: true
         no_log: true
         description: Account JWT by public key, preloaded into the memory resolver.
+      nats_otlp_endpoint:
+        type: str
+        required: false
+        description: >-
+          OTLP HTTP endpoint of the collector, without a path. The voter host class needs it: its
+          Alloy sends the exporter's metrics and the server log there, and the host's own Alloy
+          package must already be installed. The storage host class ignores it.
       nats_backup_accounts:
         type: list
         elements: str
