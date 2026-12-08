@@ -267,6 +267,7 @@ class DesignReportTest(TestCase):
                 "listed": {"d": listed},
                 "unlisted": {"other": listed},
                 "no reason": {"d": {**listed, "reason": " "}},
+                "none": None,
             }
             outcomes = []
             for name, totals in (
@@ -279,9 +280,11 @@ class DesignReportTest(TestCase):
                 report = {**head, "totals": {**head["totals"], **totals}}
                 path.write_text(json.dumps(report), encoding="utf-8")
                 for kind, allowance in allowances.items():
-                    config = root / "allowance.json"
-                    config.write_text(json.dumps(allowance), encoding="utf-8")
-                    argv = [tmp, tmp, "--allowance", str(config), "--go", base]
+                    config = root / "dependency_allowance.json"
+                    config.unlink(missing_ok=True)
+                    if allowance is not None:
+                        config.write_text(json.dumps(allowance), encoding="utf-8")
+                    argv = [tmp, tmp, "--go", base]
                     errors = StringIO()
                     with chdir(root), redirect_stdout(StringIO()):
                         try:
@@ -295,15 +298,19 @@ class DesignReportTest(TestCase):
                 ("at", "listed", 0, ""),
                 ("at", "unlisted", 1, "27 "),
                 ("at", "no reason", -1, ""),
+                ("at", "none", 1, "27 "),
                 ("over direct", "listed", 1, "28 "),
                 ("over direct", "unlisted", 1, "28 "),
                 ("over direct", "no reason", -1, ""),
+                ("over direct", "none", 1, "28 "),
                 ("over transitive", "listed", 1, "164"),
                 ("over transitive", "unlisted", 1, "164"),
                 ("over transitive", "no reason", -1, ""),
+                ("over transitive", "none", 1, "164"),
                 ("unlisted", "listed", 0, ""),
                 ("unlisted", "unlisted", 1, "21 "),
                 ("unlisted", "no reason", -1, ""),
+                ("unlisted", "none", 1, "21 "),
             ]
 
     def test_go_report_without_dependency_data_is_an_error(self) -> None:

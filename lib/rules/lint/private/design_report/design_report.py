@@ -203,12 +203,13 @@ def main(argv: list[str]) -> int:
         position = argv.index("--pr-body")
         body = Path(argv[position + 1]).read_text(encoding="utf-8")
         del argv[position : position + 2]
-    # A reviewed config may allow a module more dependencies than the targets.
+    # A reviewed config in the base tree may allow a module more dependencies
+    # than the targets. It comes from the base, so a change never weakens its
+    # own control. A `.json` positional is a Go snapshot, not a tree.
     allowance: Allowance = {}
-    if "--allowance" in argv:
-        position = argv.index("--allowance")
-        allowance = read_allowance(Path(argv[position + 1]))
-        del argv[position : position + 2]
+    config = Path(argv[0]) / "dependency_allowance.json"
+    if Path(argv[0]).is_dir() and config.is_file():
+        allowance = read_allowance(config)
     base, head = (snapshot(Path(path)) for path in argv)
     for name, report in (("base", base), ("head", head)):
         data = json.dumps(report, indent=2, sort_keys=True)
