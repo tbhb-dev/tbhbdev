@@ -746,3 +746,28 @@ def test_decision_lint_reports_broken_links_dates_and_authority_by_severity(
     assert [row["severity"] for row in found] == sorted(
         (row["severity"] for row in found), key=("error", "warning").index
     )
+
+
+@pytest.mark.usefixtures("decision_snapshot")
+def test_decision_index_is_stable_and_check_never_rewrites(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    index = tmp_path / "index.md"
+    args = ["issue", "decision", "index", "--repo", "example/demo", "--file"]
+    assert cli.main([*args, str(index)]) == 0
+    first = json.loads(capsys.readouterr().out)
+    text = index.read_text(encoding="utf-8")
+    assert list(first["months"]) == sorted(first["months"])
+    assert text.index("## 2026-01") < text.index("## 2026-06")
+    links = "amended_by decision:3, supersedes decision:1"
+    row = f"| decision:2 | example/demo#2 | active | {links} | Replacement |"
+    assert row in text
+    assert cli.main([*args, str(index), "--check"]) == 0
+    assert json.loads(capsys.readouterr().out)["months"] == first["months"]
+    index.write_text(text.replace("Replacement", "Edited"), encoding="utf-8")
+    drifted = index.read_text(encoding="utf-8")
+    assert cli.main([*args, str(index), "--check"]) == 1
+    assert json.loads(capsys.readouterr().out)["written"] is False
+    assert index.read_text(encoding="utf-8") == drifted
+    assert cli.main([*args, str(index)]) == 0
+    assert index.read_text(encoding="utf-8") == text
