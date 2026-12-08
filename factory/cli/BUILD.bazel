@@ -56,6 +56,7 @@ filegroup(
         "//factory/cli/cmd/releaseverify:repo_files",
         "//factory/cli/cmd/tbhbdev-next:repo_files",
         "//factory/cli/cmd/tbhbdev-next-e2e:repo_files",
+        "//factory/cli/internal/adapters/credential:repo_files",
         "//factory/cli/internal/adapters/telemetry:repo_files",
         "//factory/cli/internal/adapters/worktree:repo_files",
         "//factory/cli/internal/cli:repo_files",
