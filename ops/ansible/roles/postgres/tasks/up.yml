@@ -28,6 +28,7 @@
     chdir: "{{ postgres_root }}"
   environment:
     SOURCE_COMMIT: "{{ lookup('ansible.builtin.pipe', 'git -C ' + (role_path | quote) + ' rev-parse HEAD') }}"
+  changed_when: true
   when: postgres_image.rc != 0
 
 - name: up | Start the Compose project and wait for health
