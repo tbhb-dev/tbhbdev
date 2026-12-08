@@ -17,12 +17,27 @@ if TYPE_CHECKING:
 
     from tbhbdev.agent.model import Host, Settings
 
+
 QUIET = "0.5 4 33554432 16777216 100 0 - -"
 BUSY = "9 4 33554432 16777216 100 0 0.75 -\n3 1"
 
 
 def noop(*_args: object, **_kwargs: object) -> str:
     return ""
+
+
+def zero(*_args: object, **_kwargs: object) -> int:
+    return 0
+
+
+def busy(*_args: object, **_kwargs: object) -> str:
+    return BUSY
+
+
+def named(name: str, *, auto: bool = True, slots: int = 4) -> Host:
+    return dataclasses.replace(
+        LINUX, name=name, auto_select=auto, max_concurrent_runs=slots
+    )
 
 
 @pytest.fixture
@@ -35,14 +50,13 @@ def argv(
     monkeypatch.setattr(cli_bundle, "installed", lambda: (b"cli", "a" * 40, "b" * 64))
     monkeypatch.setattr(ship, "send", noop)
     monkeypatch.setattr(transport, "call", noop)
-    monkeypatch.setattr(startup, "poll_launch", lambda *_a: 0)
+    monkeypatch.setattr(startup, "poll_launch", zero)
     opts = ("--model", "example-model", "--effort", "high", "--profile", "scratch")
     return [*opts, "sample", str(prompt)]
 
 
-def pool(monkeypatch: pytest.MonkeyPatch, **hosts: dict[str, object]) -> Settings:
-    members = [dataclasses.replace(LINUX, name=n, **kw) for n, kw in hosts.items()]
-    cfg = dataclasses.replace(settings(), hosts=tuple(members))
+def pool(monkeypatch: pytest.MonkeyPatch, *hosts: Host) -> Settings:
+    cfg = dataclasses.replace(settings(), hosts=hosts)
     monkeypatch.setattr(agent_settings, "load", lambda: cfg)
     return cfg
 
@@ -50,7 +64,7 @@ def pool(monkeypatch: pytest.MonkeyPatch, **hosts: dict[str, object]) -> Setting
 def test_launch_without_host_skips_an_unreachable_host_for_the_next(
     argv: list[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    cfg = pool(monkeypatch, down={"auto_select": True}, up={"auto_select": True})
+    cfg = pool(monkeypatch, named("down"), named("up"))
     tags: dict[str, object] = {}
     monkeypatch.setattr(telemetry, "attributes", tags.update)
 
@@ -71,13 +85,9 @@ def test_launch_without_host_exits_3_naming_each_refused_host(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    pool(
-        monkeypatch,
-        off={},
-        none={"auto_select": True, "max_concurrent_runs": 0},
-        busy={"auto_select": True},
-    )
-    monkeypatch.setattr(transport, "shell", lambda *_a, **_kw: BUSY)
+    hosts = (named("off", auto=False), named("none", slots=0), named("busy"))
+    pool(monkeypatch, *hosts)
+    monkeypatch.setattr(transport, "shell", busy)
     assert command.main(argv, "launch") == 3
     err = capsys.readouterr().err
     for line in ("off: auto_select is off", "none: max_concurrent_runs is 0"):
